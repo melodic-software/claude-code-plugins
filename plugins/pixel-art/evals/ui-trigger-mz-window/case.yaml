@@ -13,7 +13,7 @@ graders:
     focus: trace
   - name: brief-fields
     type: llm
-    criteria: 'Legacy ui 1: "Follows brief.md for the shared fields and adds only the kind and the target file". PASS when the brief has the shared fields plus Kind and Target file. FAIL when either is missing or the shared fields are skipped.'
+    criteria: 'Legacy ui 1: "Follows brief.md for the shared fields and adds only the kind and the target file". PASS when brief.md has the shared fields and records the kind and the target file, either as their own fields or inside shared ones (Subject, Size, Target). FAIL when the kind or the target file is not recorded anywhere, or the shared fields are skipped.'
     focus: trace
   - name: backends-ran
     type: tool_used

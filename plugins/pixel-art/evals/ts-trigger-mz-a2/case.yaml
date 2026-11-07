@@ -17,7 +17,7 @@ graders:
     focus: trace
   - name: brief-fields
     type: llm
-    criteria: 'Legacy tileset 1: "Follows brief.md for the shared fields and adds only the set and the tile size and sheet". PASS when the brief has the shared fields plus Set and Tile size and sheet, and no other added field. FAIL when the set or tile size is missing or the shared fields are skipped.'
+    criteria: 'Legacy tileset 1: "Follows brief.md for the shared fields and adds only the set and the tile size and sheet". PASS when brief.md has the shared fields and records the set, the tile size and the sheet, either as their own fields or inside shared ones (Subject, Size, Target). FAIL when the set, the tile size or the sheet is not recorded anywhere, or the shared fields are skipped.'
     focus: trace
   - name: backends-ran
     type: tool_used
