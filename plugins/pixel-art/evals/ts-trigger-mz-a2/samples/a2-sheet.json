@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "frames 96x144 (one A2 block), sheet columns 8",
+      "why": "A2 block"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "frames 48x48, columns 16",
+      "why": "invented grid"
+    }
+  ]
+}

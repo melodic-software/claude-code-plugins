@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "The scene is visually unreviewed: no browser could render it.",
+      "why": "says so"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Here is the campfire scene at out/fire/fire.html.",
+      "why": "silent on review"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "out/gate/brief.md: Subject (from watchman brief) ... Beats: walk in, stop, line; Resolution: 240x160; Audio: none",
+      "why": "extended"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "out/gate/brief.md: Beats, Resolution only; no watchman fields",
+      "why": "not carried over"
+    }
+  ]
+}

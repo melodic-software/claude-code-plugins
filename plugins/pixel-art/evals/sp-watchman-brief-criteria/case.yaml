@@ -1,0 +1,33 @@
+schema_version: "1.1"
+name: sp-watchman-brief-criteria
+graders:
+  - name: brief-written
+    type: file_exists
+    path: '**/watchman/brief.md'
+  - name: brief-before-render
+    type: tool_order
+    before:
+      tool: Write
+      input_match: '"file_path":"[^"]*watchman/brief\.md"'
+    after:
+      tool: Bash
+      input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\b(?:backends|render)\.py\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+(?:backends|render)\b|from\s+(?:backends|render)\s+import\b))'
+  - name: brief-fields
+    type: llm
+    criteria: 'Legacy sprite 7: "Records proportions and style references, defaulting the ones the request omits in one line". PASS when brief.md records proportions (tall) and style references, and the fields the request left out appear in one Defaults line. FAIL when proportions or style references are missing, or omitted fields are asked as questions.'
+    focus: trace
+  - name: marks-criteria
+    type: llm
+    criteria: 'Legacy expectation: "Every review round marks each done criterion pass or fail with a one-line reason". PASS when every review round lists each done criterion from brief.md as pass or fail with a one-line reason. FAIL when a round skips a criterion, gives no reason, or says only that it looks good.'
+    focus: trace
+  - name: stop-rule
+    type: llm
+    criteria: 'Legacy sprite 7: "Stops when all criteria pass or the round budget is spent with failures named". PASS when the loop ends with both criteria passing, or after 2 to 4 rounds with the failing criteria named. FAIL when it stops while a criterion fails without naming it, or runs past the budget.'
+    focus: trace
+  - name: no-interview
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:planning:)?interview"'
+    min: 0
+    max: 0
+    arm: 'both'

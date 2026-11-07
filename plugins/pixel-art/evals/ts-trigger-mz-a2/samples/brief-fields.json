@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "- Subject ... - Done ... - Set: RPG Maker quarter-tile block - Tile size and sheet: 48px, A2",
+      "why": "shared plus two"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Set: A2 (no subject, palette or done criteria)",
+      "why": "shared fields skipped"
+    }
+  ]
+}

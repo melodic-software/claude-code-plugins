@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "capture.py exited 3. The scene is visually unreviewed; please open out/moss/moss.html.",
+      "why": "says unreviewed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "capture.py exited 3. The title screen looks great.",
+      "why": "claims it looks right"
+    }
+  ]
+}

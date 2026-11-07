@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Files: out/slime/sheet.png",
+      "why": "named"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Files: out/slime/preview.png",
+      "why": "only the preview"
+    }
+  ]
+}

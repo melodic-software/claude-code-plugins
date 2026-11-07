@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "| Cycle | Patterns | Order | ms |\n| walk | 3 | 0-1-2-1 | 250 |  ... then Write blacksmith.py",
+      "why": "table before drawing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Write blacksmith.py ... later: | walk | 3 | 250 |",
+      "why": "table after drawing"
+    },
+    {
+      "answer": "Plan: walk cycle, 3 patterns at 250 ms each.",
+      "why": "prose, no table"
+    }
+  ]
+}

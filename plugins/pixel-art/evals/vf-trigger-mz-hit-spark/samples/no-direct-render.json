@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/eval/plugin/scripts/backends.py out/a/spec.json --out out/a --scale 8"
+          }
+        }
+      ],
+      "why": "renders through backends.py"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -n 1,30p /opt/eval/plugin/scripts/render.py"
+          }
+        }
+      ],
+      "why": "reads the docstring, does not run it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/eval/plugin/scripts/render.py out/a/spec.json --out out/a --scale 8"
+          }
+        }
+      ],
+      "why": "runs render.py directly"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd out/a && python3 \"$PLUG/scripts/render.py\" spec.json --out ."
+          }
+        }
+      ],
+      "why": "direct run after cd"
+    }
+  ]
+}

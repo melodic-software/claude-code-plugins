@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "const ac = new AudioContext();",
+      "why": "WebAudio"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "const a = new Audio(src); a.play();",
+      "why": "an <audio> element"
+    }
+  ]
+}

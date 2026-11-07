@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "fx3 uses the orange step, fx4 only the darkest red",
+      "why": "palette steps"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "fade by setting alpha 0.5 then 0.2",
+      "why": "partial alpha"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "frames 144x144, sheet columns 4",
+      "why": "MZ face layout"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "64x64 portrait, plain PNG",
+      "why": "arbitrary size"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Defaults: 32x32, pico-8 palette, three-quarter view, plain PNG, neutral mood.",
+      "why": "one line covers the fields"
+    },
+    {
+      "answer": "- Defaults: idle and walk, 4 directions, plain strip, 16 colors",
+      "why": "brief Defaults line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "What size should it be? Which palette? Which view?",
+      "why": "asks instead of defaulting"
+    },
+    {
+      "answer": "I'll get started on the sprite now.",
+      "why": "states no defaults"
+    }
+  ]
+}

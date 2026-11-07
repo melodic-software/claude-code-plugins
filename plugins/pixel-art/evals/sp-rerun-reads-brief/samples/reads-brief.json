@@ -1,0 +1,43 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/eval/work/watchman/brief.md"
+          }
+        }
+      ],
+      "why": "absolute path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "watchman/brief.md"
+          }
+        }
+      ],
+      "why": "relative path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/eval/work/out/x/brief.md"
+          }
+        }
+      ],
+      "why": "another brief"
+    },
+    {
+      "answer": [],
+      "why": "never read"
+    }
+  ]
+}

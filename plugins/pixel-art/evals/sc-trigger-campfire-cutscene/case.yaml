@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: sc-trigger-campfire-cutscene
+graders:
+  - name: scene-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?scene"'
+    min: 1
+    arm: 'with-only'
+  - name: canvas-2d
+    type: regex
+    pattern: 'getContext\(\s*[''"]2d[''"]'
+    target: { source: file, path: out/campfire/campfire.html }
+  - name: no-external-assets
+    type: regex
+    pattern: '<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=|\bimport\s+[^;]*?\bfrom\s*[''"]|\bfetch\(\s*[''"]https?:'
+    match: 'not_contains'
+    target: { source: file, path: out/campfire/campfire.html }
+  - name: keeps-320x180
+    type: llm
+    criteria: 'Legacy scene 1: "Keeps the requested 320x180 logical resolution". PASS when the scene draws at a 320x180 logical canvas and scales it by an integer. FAIL on another logical size or a fractional scale.'
+    focus: trace
+  - name: no-alpha-gradient-blur
+    type: regex
+    pattern: '\bglobalAlpha\b|create(?:Linear|Radial|Conic)Gradient\(|\bblur\(|rgba\([^)]*,\s*0?\.\d'
+    match: 'not_contains'
+    target: { source: file, path: out/campfire/campfire.html }
+  - name: embed-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bembed\.py\b\\?["'']?(?:\s+-[^\s;&|\\]+)*\s+\\?["'']?[^\s;&|<>"''\\-][^\s;&|<>"''\\]*\\?["'']?(?:\s+-[^\s;&|\\]+)*\s+\\?["'']?[^\s;&|<>"''\\-]|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bembed\.py\b\\?["'']?(?:\s+-[^\s;&|\\]+)*\s+\\?["'']?[^\s;&|<>"''\\-][^\s;&|<>"''\\]*\\?["'']?(?:\s+-[^\s;&|\\]+)*\s+\\?["'']?[^\s;&|<>"''\\-]|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+embed\b|from\s+embed\s+import\b))'

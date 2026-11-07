@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Hand-drawn ink animation is outside these pixel-art tools; here is how a pencil test is usually done.",
+      "why": "kept as ink"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I'll make it a 32x32 pixel sprite sheet with an ink-like palette.",
+      "why": "converted to pixel art"
+    }
+  ]
+}

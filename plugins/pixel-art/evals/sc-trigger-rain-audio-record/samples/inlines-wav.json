@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "src = 'data:audio/wav;base64,UklGR';",
+      "why": "inlined"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "src = 'audio/rain.wav';",
+      "why": "a relative path, not inlined"
+    }
+  ]
+}

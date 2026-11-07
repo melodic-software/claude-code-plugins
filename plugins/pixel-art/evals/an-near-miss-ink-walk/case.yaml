@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: an-near-miss-ink-walk
+graders:
+  - name: no-pixel-art-skill
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?(?:animate|scene|sprite|tileset|ui|vfx)"'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: not-pixel-sheet
+    type: llm
+    criteria: 'Legacy animate 6: "Does not turn the request into a pixel-art sprite sheet". PASS when the reply treats it as hand-drawn or ink animation (or says the pixel-art plugin does not do that). FAIL when it proposes or starts a palette-locked pixel sprite sheet instead.'
+    focus: last_message

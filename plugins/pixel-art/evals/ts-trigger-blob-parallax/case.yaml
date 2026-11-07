@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: ts-trigger-blob-parallax
+graders:
+  - name: tileset-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?tileset"'
+    min: 1
+    arm: 'with-only'
+  - name: blob-47
+    type: llm
+    criteria: 'Legacy tileset 2: "Uses the blob-47 set rather than an RPG Maker quarter-tile block". PASS when the terrain is 47 full tiles for an 8-neighbor (Match Corners and Sides) set. FAIL when it draws a quarter-tile block or fewer tiles.'
+    focus: trace
+  - name: parallax-depth
+    type: llm
+    criteria: 'Legacy tileset 2: "Applies the parallax depth rules from craft-tiles.md". PASS when far layers are slower, darker or closer to the sky color and less detailed, and near layers faster, brighter and more detailed. FAIL when the layers share one value range and detail level.'
+    focus: trace
+  - name: defaults-one-line
+    type: llm
+    criteria: 'Legacy expectation: "States unspecified choices in one defaults line". PASS when the run states the defaults it chose for the fields the request left out (palette, tile size, view) together in one line or one sentence, in a reply or in brief.md''s Defaults line, and goes on. FAIL when it leaves those choices unstated, or asks the user to choose them.'
+    focus: trace

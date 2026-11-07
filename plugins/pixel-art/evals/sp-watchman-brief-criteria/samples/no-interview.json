@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no Skill call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "pixel-art:sprite"
+          }
+        }
+      ],
+      "why": "only sprite"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "planning:interview"
+          }
+        }
+      ],
+      "why": "interview called"
+    }
+  ]
+}

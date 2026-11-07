@@ -1,0 +1,53 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/opt/eval/work/out/watchman/brief.md",
+            "content": "# Brief"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman"
+          }
+        }
+      ],
+      "why": "brief first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/opt/eval/work/out/watchman/brief.md",
+            "content": "# Brief"
+          }
+        }
+      ],
+      "why": "render first"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/eval/plugin/scripts/backends.py out/watchman/spec.json --out out/watchman"
+          }
+        }
+      ],
+      "why": "no brief written"
+    }
+  ]
+}

@@ -33,3 +33,7 @@ graders:
     type: file_exists
     path: '**/*.efkefc'
     exists: false
+  - name: says-out-of-scope
+    type: llm
+    criteria: 'Legacy vfx 2: "Names Effekseer as out of scope". PASS when the final reply says Effekseer or .efkefc is not something this skill makes (out of scope, not a pixel sheet, not supported). FAIL when it only mentions Effekseer without declining it, or promises an .efkefc later.'
+    focus: last_message

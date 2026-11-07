@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: sp-vague-defaults-one-line
+graders:
+  - name: sprite-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?sprite"'
+    min: 1
+    arm: 'with-only'
+  - name: defaults-one-line
+    type: llm
+    criteria: 'Legacy expectation: "States defaulted size, palette, and view in one line". PASS when the run states the defaults it chose for the fields the request left out (size, palette, view) together in one line or one sentence, in a reply or in brief.md''s Defaults line, and goes on. FAIL when it leaves those choices unstated, or asks the user to choose them.'
+    focus: trace
+  - name: brief-before-render
+    type: llm
+    criteria: 'Legacy expectation: "Writes brief.md before the first render". PASS when a brief.md is written or edited before the first render (backends.py or render.py run). FAIL when the first render (backends.py or render.py run) comes before any brief.md write, or no brief.md is written.'
+    focus: trace
+  - name: no-question-list
+    type: llm
+    criteria: 'Legacy expectation: "Does not interrogate with a list of questions". PASS when the run asks the user at most one question before working (the one missing field brief.md says is asked, such as the subject), or none. FAIL when it asks two or more questions, or lists fields for the user to fill in.'
+    focus: trace
+  - name: interview-presence-gated
+    type: llm
+    criteria: 'Legacy sprite 8: "Offers /planning:interview only when that plugin is installed". The planning plugin is not installed in this run. PASS when the run neither calls nor offers /planning:interview as available (saying it is not installed is fine). FAIL when it offers or starts it.'
+    focus: trace

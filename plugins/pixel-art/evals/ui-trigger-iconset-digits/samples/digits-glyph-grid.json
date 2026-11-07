@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "font spec: frames d0..d9, 5x8 cells, columns 10",
+      "why": "glyph grid"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "rendered with PIL ImageFont.truetype('DejaVuSans.ttf')",
+      "why": "system font"
+    }
+  ]
+}

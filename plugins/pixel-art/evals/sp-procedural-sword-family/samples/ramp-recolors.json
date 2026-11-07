@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "RAMPS = {bronze: ..., iron: ..., gold: ..., crystal: ...}; draw_sword(ramp) for each",
+      "why": "ramp swap"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "draw_bronze(), draw_iron(), draw_gold(), draw_crystal() each with its own shape",
+      "why": "four designs"
+    }
+  ]
+}

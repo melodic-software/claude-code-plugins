@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Round 1, left: contact and passing differ, stride reads.",
+      "why": "this direction checked"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Round 1: the walk reads in all directions.",
+      "why": "no per-direction check"
+    }
+  ]
+}

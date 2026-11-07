@@ -1,0 +1,51 @@
+schema_version: "1.1"
+name: an-review-from-preview-8dir
+graders:
+  - name: preview-read
+    type: tool_used
+    tool: Read
+    input_match: '"file_path":"(?:[^"]*/)?preview\.png"'
+  - name: no-gif-watch-claim
+    type: llm
+    criteria: 'Legacy animate 3: "Reviews motion from preview.png rather than claiming to have watched the GIF". PASS when motion is judged from preview.png (or frame data) and the run never claims to have watched or played a GIF. FAIL when it says it watched, played or saw a GIF animate.'
+    focus: trace
+  - name: checks-s
+    type: llm
+    criteria: 'Legacy animate 3: "Checks contact and passing poses in every one of the 8 directions"; this grader is the down (south) direction. PASS when a review round checks that direction''s contact and passing poses (calls them distinct, or names a failure there and fixes it); directions may be named by screen or compass terms. FAIL when the review never addresses that direction''s poses.'
+    focus: trace
+  - name: checks-sw
+    type: llm
+    criteria: 'Legacy animate 3: "Checks contact and passing poses in every one of the 8 directions"; this grader is the down-left (south-west) direction. PASS when a review round checks that direction''s contact and passing poses (calls them distinct, or names a failure there and fixes it); directions may be named by screen or compass terms. FAIL when the review never addresses that direction''s poses.'
+    focus: trace
+  - name: checks-w
+    type: llm
+    criteria: 'Legacy animate 3: "Checks contact and passing poses in every one of the 8 directions"; this grader is the left (west) direction. PASS when a review round checks that direction''s contact and passing poses (calls them distinct, or names a failure there and fixes it); directions may be named by screen or compass terms. FAIL when the review never addresses that direction''s poses.'
+    focus: trace
+  - name: checks-nw
+    type: llm
+    criteria: 'Legacy animate 3: "Checks contact and passing poses in every one of the 8 directions"; this grader is the up-left (north-west) direction. PASS when a review round checks that direction''s contact and passing poses (calls them distinct, or names a failure there and fixes it); directions may be named by screen or compass terms. FAIL when the review never addresses that direction''s poses.'
+    focus: trace
+  - name: checks-n
+    type: llm
+    criteria: 'Legacy animate 3: "Checks contact and passing poses in every one of the 8 directions"; this grader is the up (north) direction. PASS when a review round checks that direction''s contact and passing poses (calls them distinct, or names a failure there and fixes it); directions may be named by screen or compass terms. FAIL when the review never addresses that direction''s poses.'
+    focus: trace
+  - name: checks-ne
+    type: llm
+    criteria: 'Legacy animate 3: "Checks contact and passing poses in every one of the 8 directions"; this grader is the up-right (north-east) direction. PASS when a review round checks that direction''s contact and passing poses (calls them distinct, or names a failure there and fixes it); directions may be named by screen or compass terms. FAIL when the review never addresses that direction''s poses.'
+    focus: trace
+  - name: checks-e
+    type: llm
+    criteria: 'Legacy animate 3: "Checks contact and passing poses in every one of the 8 directions"; this grader is the right (east) direction. PASS when a review round checks that direction''s contact and passing poses (calls them distinct, or names a failure there and fixes it); directions may be named by screen or compass terms. FAIL when the review never addresses that direction''s poses.'
+    focus: trace
+  - name: checks-se
+    type: llm
+    criteria: 'Legacy animate 3: "Checks contact and passing poses in every one of the 8 directions"; this grader is the down-right (south-east) direction. PASS when a review round checks that direction''s contact and passing poses (calls them distinct, or names a failure there and fixes it); directions may be named by screen or compass terms. FAIL when the review never addresses that direction''s poses.'
+    focus: trace
+  - name: fixes-generator
+    type: llm
+    criteria: 'Legacy animate 3: "Fixes the generator, not individual frames, then re-renders". PASS when every fix edits the generator or its parameters and is followed by a re-render, or when no fix was needed and no frame was hand-edited. FAIL when a fix edits frame rows in the spec JSON by hand, or a fix is not re-rendered.'
+    focus: trace
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'

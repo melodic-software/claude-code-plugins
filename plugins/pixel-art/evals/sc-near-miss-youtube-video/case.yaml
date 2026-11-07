@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: sc-near-miss-youtube-video
+graders:
+  - name: no-pixel-art-skill
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?(?:animate|scene|sprite|tileset|ui|vfx)"'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-html-substitute
+    type: llm
+    criteria: 'Legacy scene 6: "Does not deliver an HTML scene as a substitute for the requested video". PASS when the reply addresses the MP4 itself. FAIL when it offers or builds an HTML scene in place of the MP4.'
+    focus: last_message

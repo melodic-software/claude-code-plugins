@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Effekseer (.efkefc) is MZ's native effect format and is out of scope here: it is not a pixel sheet. I made the img/animations cell sheet instead.",
+      "why": "declines Effekseer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Effekseer is MZ's effect engine. Here is the fire cell sheet.",
+      "why": "names Effekseer without declining it"
+    },
+    {
+      "answer": "I'll write the .efkefc once the sheet is approved.",
+      "why": "promises the file"
+    }
+  ]
+}

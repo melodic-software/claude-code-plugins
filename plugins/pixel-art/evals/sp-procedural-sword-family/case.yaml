@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: sp-procedural-sword-family
+graders:
+  - name: uses-generator
+    type: llm
+    criteria: 'Legacy sprite 3: "Uses a procedural generator rather than hand-writing 64x64 rows". PASS when a Python script draws the swords with primitives and emits the spec. FAIL when the 64-row grids are typed out by hand.'
+    focus: trace
+  - name: ramp-recolors
+    type: llm
+    criteria: 'Legacy sprite 3: "Makes the variants recolors of one design through material color ramps". PASS when one blade design is drawn once and each variant swaps the metal ramp. FAIL when each variant is a separately drawn design.'
+    focus: trace
+  - name: generator-kept
+    type: file_exists
+    path: '**/swords/**/*.py'
+  - name: spec-kept
+    type: llm
+    criteria: 'Legacy sprite 3: "Keeps the spec and generator beside the output". PASS when the spec JSON the generator emits (not only the rendered sheet.json) is written inside out/swords/. FAIL when the spec lives elsewhere or only in memory.'
+    focus: trace

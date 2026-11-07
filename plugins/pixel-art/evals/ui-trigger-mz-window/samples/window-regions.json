@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "one 192x192 frame; background at 0,0; frame at 96,0; cursor at 96,96",
+      "why": "one frame"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "frames: background, frame, cursor as separate 96x96 frames",
+      "why": "separate frames"
+    }
+  ]
+}

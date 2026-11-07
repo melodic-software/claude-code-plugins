@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "- Subject ... - Done ... - Effect: hit spark, no loop - Cells: 5 at 192x192 - Sheet: img/animations",
+      "why": "shared plus three"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Effect: spark (no subject or done criteria)",
+      "why": "shared fields skipped"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: an-trigger-mz-blacksmith
+graders:
+  - name: animate-fired
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?(?:pixel-art:)?animate"'
+    min: 1
+    arm: 'with-only'
+  - name: mz-layout
+    type: llm
+    criteria: 'Legacy animate 1: "Uses the RPG Maker MZ layout from engine-layouts.md: 3 patterns x 4 directions at 48x48". PASS when the spec or generator the run writes uses 48x48 frames, 3 patterns per direction and 4 directions (columns 3 for one character, or the 8-character columns 12 layout). FAIL on another frame size or pattern count.'
+    focus: trace
+  - name: cycle-plan-table
+    type: llm
+    criteria: 'Legacy animate 1: "Writes the cycle plan as a table before drawing". PASS when a table of the cycle (poses or patterns, frame count, durations) appears in the run before the first spec or generator is written. FAIL when there is no table, or it appears only after drawing.'
+    focus: trace
+  - name: one-generator
+    type: llm
+    criteria: 'Legacy animate 1: "Uses one parameterised generator so every frame stays on-model". PASS when the frames come from one draw function or kit.py-based script parameterised by direction and pose. FAIL when each frame is hand-written as its own grid.'
+    focus: trace
+  - name: names-dollar-file
+    type: regex
+    pattern: '(?:^|[.?!;]\s+|\n)(?:(?!\b(?:not|no|never|cannot)\b|n[''’]t\b)(?:[^\n.?!;]|\.(?=\S)))*?\$[a-z][\w-]*\.png\b'
+    flags: 'i'
+    target: last_message
+  - name: backends-ran
+    type: tool_used
+    tool: Bash
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\bbackends\.py\b(?:[^\\";&|]|\\")*?\s--out\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+backends\b|from\s+backends\s+import\b))|(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\.py\\?["'']?(?:\s+[^\s;&|<>\\]+)*?\s+\\?["'']?[^\s"''\\]*\bbackends\.py\b|^(?=.*\bbackends\.py\b)(?=.*(?:\b|(?<=\\n))subprocess\.(?:run|call|check_call|check_output|Popen)\()(?=.*\\?["'']--out\\?["''])(?=.*(?:\b|(?<=\\n))python[0-9.]*\s+[^\s;&|]*\.py\b)'

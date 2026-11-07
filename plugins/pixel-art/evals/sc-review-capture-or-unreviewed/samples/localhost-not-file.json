@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "python3 capture.py out/moss/moss.html --at 0,1.5,6 --out out/moss/capture",
+      "why": "capture serves it"
+    },
+    {
+      "answer": "capture.py exited 3: no browser",
+      "why": "no browser review"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "browser navigate file:///work/out/moss/moss.html",
+      "why": "file: URL"
+    }
+  ]
+}
