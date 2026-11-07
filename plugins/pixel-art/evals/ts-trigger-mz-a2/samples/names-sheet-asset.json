@@ -1,38 +1,30 @@
 {
   "pass": [
     {
-      "answer": "Engine asset: `out/potion/sheet.png` (12x12, 1x). Preview: `out/potion/preview.png`.",
-      "why": "label first"
+      "answer": "sheet.png is the engine asset at 1x.",
+      "why": "original form"
     },
     {
-      "answer": "- `out/potion/sheet.png` - the 1x engine asset\n- `out/potion/preview.png` - 8x preview",
-      "why": "label after"
+      "answer": "It's a single 192×192 `sheet.png` that follows the MZ `Window.png` layout. Rename it `Window.png` and put it in `img/system/`.",
+      "why": "smoke 3 ui reply"
     },
     {
-      "answer": "**Asset**: out/potion/sheet.png",
-      "why": "bold label"
+      "answer": "To use it, copy `sheet.png` to your project's `img/tilesets/` under a name like `Outside_A2.png`.",
+      "why": "smoke 2 tileset reply"
     }
   ],
   "fail": [
     {
-      "answer": "Done. Preview: `out/potion/preview.png`; gallery at `out/potion/index.html`.",
-      "why": "no sheet.png"
+      "answer": "preview.png is 8x; sheet.png is only a reference.",
+      "why": "negated"
     },
     {
-      "answer": "sheet.png failed to render.\nThe preview is out/potion/preview.png.",
-      "why": "sheet named without asset role"
+      "answer": "Files: sheet.png, sheet.json, preview.png.",
+      "why": "listed only"
     },
     {
-      "answer": "Asset: out/potion/preview.png",
-      "why": "preview as asset"
-    },
-    {
-      "answer": "The engine asset is preview.png; sheet.png is only a 1x reference.",
-      "why": "preview named as the asset; sheet.png demoted"
-    },
-    {
-      "answer": "Import preview.png into Godot as your icon.",
-      "why": "preview used as the asset, sheet.png never named"
+      "answer": "Copy preview.png into img/system/ as Window.png; sheet.png is next to it.",
+      "why": "the preview is the one copied"
     }
   ]
 }
