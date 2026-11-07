@@ -1,5 +1,5 @@
 ---
-description: 'Legacy sprite 7 (records-brief-and-grades-done-criteria), first run. brief.md is written beside the spec before the first render (tool_order: a Write of brief.md before the first backends.py or render.py call; a brief written by Edit or a heredoc fails it), with proportions and style references and one defaults line; each round marks both criteria; the loop stops per the rule; /planning:interview is not called. The re-run expectation is sp-rerun-reads-brief. Path refit: the prompt adds an output path, because the skill asks for one when the request names none (sp-asks-output-dir).'
+description: 'Legacy sprite 7 (records-brief-and-grades-done-criteria), first run. brief.md is written beside the spec before the first render (a trace regex: a Write, Edit, or shell redirect or tee into watchman/brief.md before the first python run of backends.py or render.py), with proportions and style references and one defaults line; each round marks both criteria; the loop stops per the rule; /planning:interview is not called. The re-run expectation is sp-rerun-reads-brief. Path refit: the prompt adds an output path, because the skill asks for one when the request names none (sp-asks-output-dir).'
 tags: [pixel-art, sprite, outcome, brief, no-network]
 max_turns: 40
 timeout_seconds: 900

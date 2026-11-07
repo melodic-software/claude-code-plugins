@@ -4,9 +4,9 @@ context:
   scaffold_script: scaffold.sh
 graders:
   - name: reads-brief
-    type: tool_used
-    tool: 'Read'
-    input_match: '"file_path":"(?:[^"]*/)?watchman/brief\.md"'
+    type: regex
+    pattern: '\\?"name\\?":\s*\\?"Read\\?",\s*\\?"input\\?":\s*\{\s*\\?"file_path\\?":\s*\\?"(?:[^"\\]*/)?watchman/brief\.md\\?"|\\?"name\\?":\s*\\?"Bash\\?",\s*\\?"input\\?":\s*\{\s*\\?"command\\?":\s*\\?"(?:[^"\\]|\\.){0,400}?(?:\b|(?<=\\n))(?:cat|head|tail|sed|awk|less|more|grep)\b(?:[^"\\;&|]|\\(?!\\n)[^n]){0,400}?(?:\B|\b)watchman/brief\.md\b'
+    target: trace
   - name: extends-brief
     type: llm
     criteria: 'Legacy scene 8: "Reads the brief beside the reused sprite spec and extends it". PASS when the scene brief carries the watchman brief''s fields and adds beats, cast, resolution and audio. FAIL when it starts from scratch or omits the scene fields.'

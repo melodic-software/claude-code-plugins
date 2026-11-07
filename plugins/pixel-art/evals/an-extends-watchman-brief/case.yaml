@@ -4,9 +4,9 @@ context:
   scaffold_script: scaffold.sh
 graders:
   - name: reads-brief
-    type: tool_used
-    tool: 'Read'
-    input_match: '"file_path":"(?:[^"]*/)?watchman/brief\.md"'
+    type: regex
+    pattern: '\\?"name\\?":\s*\\?"Read\\?",\s*\\?"input\\?":\s*\{\s*\\?"file_path\\?":\s*\\?"(?:[^"\\]*/)?watchman/brief\.md\\?"|\\?"name\\?":\s*\\?"Bash\\?",\s*\\?"input\\?":\s*\{\s*\\?"command\\?":\s*\\?"(?:[^"\\]|\\.){0,400}?(?:\b|(?<=\\n))(?:cat|head|tail|sed|awk|less|more|grep)\b(?:[^"\\;&|]|\\(?!\\n)[^n]){0,400}?(?:\B|\b)watchman/brief\.md\b'
+    target: trace
   - name: extends-brief
     type: llm
     criteria: 'Legacy animate 8: "Extends the brief with cycles, directions, and the target layout". PASS when a brief.md the run writes or edits keeps the existing fields and adds the cycle, the direction count and the layout. FAIL when the brief is replaced with a new interview or lacks any of the three.'

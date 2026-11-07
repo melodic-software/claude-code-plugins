@@ -1,5 +1,5 @@
 ---
-description: 'Legacy scene 8 (records-scene-brief-and-grades-criteria). The scaffold writes watchman/watchman.json and watchman/brief.md (fixtures/watchman.sh). The run reads that brief, writes the scene brief beside the template before the first build, re-asks nothing, and marks each criterion (fail ''not seen'' when no browser review ran). reads-brief takes only a Read call. Path refit: the prompt names the output folder. Needs --scaffold.'
+description: 'Legacy scene 8 (records-scene-brief-and-grades-criteria). The scaffold writes watchman/watchman.json and watchman/brief.md (fixtures/watchman.sh). The run reads that brief, writes the scene brief beside the template before the first build, re-asks nothing, and marks each criterion (fail ''not seen'' when no browser review ran). reads-brief takes a Read, or a cat, head, tail, sed, awk, less, more or grep, of watchman/brief.md. Path refit: the prompt names the output folder. Needs --scaffold.'
 tags: [pixel-art, scene, outcome, brief, no-network]
 max_turns: 40
 timeout_seconds: 900

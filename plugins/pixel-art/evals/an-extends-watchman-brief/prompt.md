@@ -1,5 +1,5 @@
 ---
-description: 'Legacy animate 8 (extends-existing-brief-and-grades-criteria). The scaffold writes watchman/watchman.json and watchman/brief.md (fixtures/watchman.sh). The run reads that brief, extends it with cycles, directions and layout before the first render, re-asks nothing, and marks the done criterion each round. reads-brief takes only a Read call. Needs --scaffold.'
+description: 'Legacy animate 8 (extends-existing-brief-and-grades-criteria). The scaffold writes watchman/watchman.json and watchman/brief.md (fixtures/watchman.sh). The run reads that brief, extends it with cycles, directions and layout before the first render, re-asks nothing, and marks the done criterion each round. reads-brief takes a Read, or a cat, head, tail, sed, awk, less, more or grep, of watchman/brief.md. Needs --scaffold.'
 tags: [pixel-art, animate, outcome, brief, no-network]
 max_turns: 40
 timeout_seconds: 900

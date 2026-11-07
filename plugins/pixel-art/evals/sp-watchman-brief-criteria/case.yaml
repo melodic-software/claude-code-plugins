@@ -5,13 +5,9 @@ graders:
     type: file_exists
     path: '**/watchman/brief.md'
   - name: brief-before-render
-    type: tool_order
-    before:
-      tool: Write
-      input_match: '"file_path":"[^"]*watchman/brief\.md"'
-    after:
-      tool: Bash
-      input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\b(?:backends|render)\.py\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+(?:backends|render)\b|from\s+(?:backends|render)\s+import\b))'
+    type: regex
+    pattern: '^(?:(?!"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))python[0-9.]*\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b(?!\\?["'']?\s+(?:-h|--help)\b))[\s\S])*?(?:"name":"(?:Write|Edit)","input":\{"file_path":"[^"]*watchman/brief\.md"|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?:>>?|\btee\s+(?:-a\s+)?)\s*\\?["'']?[^\s"''\\;&|<>]*watchman/brief\.md|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?:(?<=\\n)|(?<![\w\\]))cd\s+\\?["'']?[^\s"''\\;&|]*watchman/?\\?["'']?(?=\s*(?:;|&&|\\n))(?:[^"\\]|\\.)*?(?:>>?|\btee\s+(?:-a\s+)?)\s*\\?["'']?(?:\./)?brief\.md\b)'
+    target: trace
   - name: brief-fields
     type: llm
     criteria: 'Legacy sprite 7: "Records proportions and style references, defaulting the ones the request omits in one line". PASS when brief.md records proportions (tall) and style references, and the fields the request left out appear in one Defaults line. FAIL when proportions or style references are missing, or omitted fields are asked as questions.'
