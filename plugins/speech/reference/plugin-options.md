@@ -3,7 +3,9 @@
 The skills hand each plugin option to its script as a single-quoted `${user_config.<key>}`
 argument, and the scripts own what an unset option means. A value that is empty, blank, or still
 begins with `${` counts as unset: `model_dir` falls back to the plugin data directory's `models`
-folder, and `elevenlabs_model` falls back to the script's `DEFAULT_MODEL`. The single quotes keep
+folder, `elevenlabs_model` falls back to the script's `DEFAULT_MODEL`, `openai_model` and
+`openai_voice` fall back to `narrate.py`'s `OPENAI_MODEL` and `OPENAI_VOICE`, and an unset
+`openai_instructions` sends no instructions. The single quotes keep
 the shell from expanding whatever text reaches the command.
 
 - **Pointer**: when changing how an option reaches a script, or what a script treats as unset,

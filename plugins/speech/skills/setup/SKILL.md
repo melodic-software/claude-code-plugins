@@ -7,9 +7,10 @@ disable-model-invocation: true
 
 ## Purpose
 
-The plugin owns no consumer-project configuration. Its two `userConfig` options are set through
-`/plugin configure`, never by this skill: `model_dir` moves the Kokoro model folder, and
-`elevenlabs_model` picks the elevenlabs backend's default model. Its prerequisites have three
+The plugin owns no consumer-project configuration. Its `userConfig` options are set through
+`/plugin configure`, never by this skill: `model_dir` moves the Kokoro model folder,
+`elevenlabs_model` picks the elevenlabs backend's default model, and `openai_model`,
+`openai_voice` and `openai_instructions` set the openai backend's model, voice and tone. Its prerequisites have three
 owners:
 
 | Prerequisite | Who installs it |

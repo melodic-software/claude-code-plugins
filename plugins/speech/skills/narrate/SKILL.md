@@ -67,13 +67,20 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py" run --data-dir "${CLAUDE_PLUGI
   "${CLAUDE_PLUGIN_ROOT}/scripts/narrate.py" --data-dir "${CLAUDE_PLUGIN_DATA}" \
   --model-dir '${user_config.model_dir}' \
   --script <script file> --out <output folder> --backend-chain <name,...> \
+  --openai-model '${user_config.openai_model}' --openai-voice '${user_config.openai_voice}' \
+  --openai-instructions '${user_config.openai_instructions}' \
   [--voice <backend>:<voice>]... [--command '<template>'] [--timeout <s>] [--allow-paid-voice] \
   [--scan-pattern <regex>]...
 ```
 
+Keep the three `--openai-*` arguments exactly as shown, in single quotes: they carry the plugin's
+`openai_model`, `openai_voice` and `openai_instructions` options, and the script handles unset
+ones ([reference/plugin-options.md](../../reference/plugin-options.md)). A `--voice openai:<name>`
+the caller passes wins over `openai_voice`.
+
 The backends, their default voices, the retries, the timeout and the scan are in `narrate.py`'s
-docstring. Besides `narration.wav` and `words.json` the run writes `voice.json`: the backend and
-voice that spoke, and every attempt.
+docstring. Besides `narration.wav` and `words.json` the run writes `voice.json`: the backend,
+voice and model that spoke, and every attempt.
 
 - Pass each `--scan-pattern` the caller hands over (a team's `scan.extra_patterns`): the scan
   refuses those too, on top of its floor.
