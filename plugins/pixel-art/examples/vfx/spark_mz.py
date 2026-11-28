@@ -4,6 +4,7 @@ Cell size and column count are the img/animations row in reference/engine-layout
 The spark grows, steps down its palette ramp (bright, then dark), and ends on an empty cell,
 so it fades by palette step, not alpha, and is gone before it loops.
 """
+
 import json
 import pathlib
 
@@ -16,7 +17,7 @@ def frame(radius, core_key, rim_key):
     if radius == 0:
         return ["." * SIZE] * SIZE
     center = SIZE // 2
-    core_sq, rim_sq = max(2, radius // 3) ** 2, radius ** 2
+    core_sq, rim_sq = max(2, radius // 3) ** 2, radius**2
 
     def pixel(x, y):
         dist = (x - center) ** 2 + (y - center) ** 2

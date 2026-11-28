@@ -72,8 +72,10 @@ A consumer's own `CLAUDE.md` or rules may refine these defaults.
 ```bash
 ${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh                      # whole repo, every analyzer
 ${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --max 20             # cap the adjudication set
-${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --analyzer grep src/     # one analyzer, scoped candidates
-${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --root <root>        # another repository's root
+${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --analyzer grep src/ # one analyzer, scoped candidates
+${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --root <root>        # another repository's root (--repo alias)
+${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --json               # structured JSON output
+${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --unattended --json  # read-only unattended run (skips knip so no repo JS/TS config executes)
 ${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --help               # usage and exit codes
 ```
 
@@ -171,8 +173,7 @@ Bounded by design. Evidence catalogue: [context/adjudication.md](context/adjudic
 - **knip executes a repo-controlled config module.** Disclose it on every run that loads one.
   It is narrower than a build, which is why the analyzer accepts it; vulture, measured, is pure. The
   observation behind both is in [context/analyzers.md](context/analyzers.md) "knip: TS/JS".
-- **`**/evals/fixtures/**` is never scanning input**, matching `ruff.toml`: a detector's
-  planted-defect corpus is not the consumer's dead code.
+- **`**/fixtures/**`, `**/__fixtures__/**`, and `**/testdata/**` (including `**/evals/fixtures/**`) are never scanning input**: a test or detector fixture corpus is not the consumer's dead code.
 
 ## When coverage is incomplete
 

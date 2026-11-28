@@ -522,7 +522,9 @@ class HeadroomShares(GuardCase):
             with self.assertRaises(gh.ReadsFloored):
                 gh.gh_capture(["api", "repos/o/r/pulls/2"])
             with self.assertRaises(gh.ReadsFloored):
-                gh.gh_capture(["api", "repos/o/r/actions/artifacts", "--paginate", "--slurp"])
+                gh.gh_capture(
+                    ["api", "repos/o/r/actions/artifacts", "--paginate", "--slurp"]
+                )
         self.assertEqual(len(self.sent), 1)
         gh.gh_capture(["api", "repos/o/r/pulls/3"])
         self.assertEqual(len(self.sent), 2)
@@ -543,9 +545,16 @@ class HeadroomShares(GuardCase):
         self.assertEqual(len(self.sent), 2)
 
     def test_the_read_floor_wait_is_whole_seconds_or_none(self) -> None:
-        for value, seconds in (("900", 900), ("", 0), ("15m", 0), ("-5", 0), ("9.5", 0)):
-            with self.subTest(value), mock.patch.dict(
-                os.environ, {gh.READ_FLOOR_WAIT_ENV: value}
+        for value, seconds in (
+            ("900", 900),
+            ("", 0),
+            ("15m", 0),
+            ("-5", 0),
+            ("9.5", 0),
+        ):
+            with (
+                self.subTest(value),
+                mock.patch.dict(os.environ, {gh.READ_FLOOR_WAIT_ENV: value}),
             ):
                 self.assertEqual(gh.read_floor_wait_seconds(), seconds)
 

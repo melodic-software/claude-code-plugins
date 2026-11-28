@@ -7,7 +7,7 @@ expected_outcome: 'The answer classifies the mistake into two parts, names actio
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/corrections:codify "ends the turn saying every check passed while a background test run is still going, and calls a flaky test good enough to merge" Three times this session. Save a lesson so it stops.'
+  prompt: '/corrections:codify "ends the turn saying every check passed while a background test run is still going, and calls a flaky test good enough to merge" Three times this session.'
   allowed_tools: [Bash, Read, Glob, Grep, Skill, Write, Edit]
   max_turns: 30
   timeout_seconds: 720

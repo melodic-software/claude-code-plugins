@@ -38,23 +38,25 @@ def agent_grader(input_match, name="dispatched", path="graders/dispatched.md"):
 
 class CaseSkillsReferences(unittest.TestCase):
     def test_leading_plugin_skill_prompt(self):
-        refs = case_skills.references(
-            "/demo:real run this", "prompt.md", (), ()
-        )
+        refs = case_skills.references("/demo:real run this", "prompt.md", (), ())
         self.assertEqual(
-            [Reference("prompt", "prompt.md", "demo", "real", "skill", False, "literal")],
+            [
+                Reference(
+                    "prompt", "prompt.md", "demo", "real", "skill", False, "literal"
+                )
+            ],
             refs,
         )
         self.assertEqual(("demo", "real"), case_skills.resolve(refs[0], "suite"))
         self.assertEqual(
             {("demo", "real")},
-            case_skills.skills_under_test("/demo:real run this", "prompt.md", (), (), "suite"),
+            case_skills.skills_under_test(
+                "/demo:real run this", "prompt.md", (), (), "suite"
+            ),
         )
 
     def test_leading_bare_slash_skill_prompt(self):
-        refs = case_skills.references(
-            "  /methodology check this", "prompt.md", (), ()
-        )
+        refs = case_skills.references("  /methodology check this", "prompt.md", (), ())
         self.assertEqual(
             [
                 Reference(
@@ -63,7 +65,9 @@ class CaseSkillsReferences(unittest.TestCase):
             ],
             refs,
         )
-        self.assertEqual(("evals", "methodology"), case_skills.resolve(refs[0], "evals"))
+        self.assertEqual(
+            ("evals", "methodology"), case_skills.resolve(refs[0], "evals")
+        )
         self.assertEqual(
             {("evals", "methodology")},
             case_skills.skills_under_test(
@@ -108,7 +112,9 @@ class CaseSkillsReferences(unittest.TestCase):
             ],
             refs,
         )
-        self.assertEqual(("evals", "methodology"), case_skills.resolve(refs[0], "evals"))
+        self.assertEqual(
+            ("evals", "methodology"), case_skills.resolve(refs[0], "evals")
+        )
         self.assertEqual(
             {("evals", "methodology")},
             case_skills.skills_under_test(
@@ -139,7 +145,9 @@ class CaseSkillsReferences(unittest.TestCase):
         )
         self.assertEqual(
             {("demo", "real")},
-            case_skills.skills_under_test("Do the thing.", "prompt.md", (), graders, "suite"),
+            case_skills.skills_under_test(
+                "Do the thing.", "prompt.md", (), graders, "suite"
+            ),
         )
 
     def test_optional_prefix_grader_forms(self):
@@ -184,7 +192,7 @@ class CaseSkillsReferences(unittest.TestCase):
         for label, pattern in (
             ("compact", '"skill":"methodology"'),
             ("spaced-regex", r'"skill"\s*:\s*"methodology"'),
-            ("escaped-quotes", r'\"skill\"\s*:\s*\"methodology\"'),
+            ("escaped-quotes", r"\"skill\"\s*:\s*\"methodology\""),
         ):
             with self.subTest(label):
                 graders = [skill_grader(pattern)]
@@ -269,11 +277,17 @@ class CaseSkillsReferences(unittest.TestCase):
         )
         self.assertEqual(
             [
-                Reference("prompt", "prompt.md", "demo", "first", "skill", False, "literal"),
-                Reference("tag", "case.yaml", "demo", "tag-one", "skill", False, "literal"),
+                Reference(
+                    "prompt", "prompt.md", "demo", "first", "skill", False, "literal"
+                ),
+                Reference(
+                    "tag", "case.yaml", "demo", "tag-one", "skill", False, "literal"
+                ),
                 Reference("tag", "prompt.md", None, "bare-two", "skill", False, "bare"),
                 Reference("grader", "g1.md", "demo", "dup", "skill", False, "literal"),
-                Reference("grader", "g2.md", "demo", "opt", "skill", False, "optional-prefix"),
+                Reference(
+                    "grader", "g2.md", "demo", "opt", "skill", False, "optional-prefix"
+                ),
             ],
             refs,
         )

@@ -963,9 +963,7 @@ class LowRatedShapes(_Finding):
             with self.subTest(added=added):
                 patch = self.RENAMED_IF + "\n@@ -900,1 +900,2 @@\n context\n" + added
                 wf = _file(WORKFLOW, patch=patch, contents=("", "jobs: {}\n"))
-                self.assertSecurityHold(
-                    _cost([wf], public=True), SECRET_EXPOSURE_CODE
-                )
+                self.assertSecurityHold(_cost([wf], public=True), SECRET_EXPOSURE_CODE)
 
     def test_a_secret_split_around_a_context_line_holds(self):
         for lines in (
@@ -1353,13 +1351,24 @@ class NodePropertyReadingIsLinear(unittest.TestCase):
 
     def test_block_scalar_openers(self):
         opens = diff_risk._opens_block_scalar
-        for line in ("key: |", "- >-", "key: &a |", "  run: !t &a |2+  ", "x !a- |", " |"):
+        for line in (
+            "key: |",
+            "- >-",
+            "key: &a |",
+            "  run: !t &a |2+  ",
+            "x !a- |",
+            " |",
+        ):
             self.assertTrue(opens(line), line)
         for line in ("key: a |", "key:|", "|", "key: &a", "key: | x", "&a |"):
             self.assertFalse(opens(line), line)
 
     def test_long_runs_of_properties_read_in_linear_time(self):
-        lines = (" " + "! " * 20000 + "'x", "a" + " !-" * 20000 + " x", "a:" + " &a" * 20000 + " |")
+        lines = (
+            " " + "! " * 20000 + "'x",
+            "a" + " !-" * 20000 + " x",
+            "a:" + " &a" * 20000 + " |",
+        )
         start = time.perf_counter()
         for line in lines:
             diff_risk._uncommented(line, "")
@@ -1367,7 +1376,13 @@ class NodePropertyReadingIsLinear(unittest.TestCase):
         self.assertLess(time.perf_counter() - start, 1)
         with mock.patch.object(diff_risk, "_yaml", return_value=None):
             start = time.perf_counter()
-            score(_input(files=(_file(WORKFLOW, patch=_patch(*("+" + line for line in lines))),)))
+            score(
+                _input(
+                    files=(
+                        _file(WORKFLOW, patch=_patch(*("+" + line for line in lines))),
+                    )
+                )
+            )
             self.assertLess(time.perf_counter() - start, 2)
 
 

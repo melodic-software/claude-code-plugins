@@ -1,0 +1,22 @@
+{
+  "schema_version": "candidate-handoff/v1",
+  "producer": { "plugin": "example-audit", "skill": "audit", "script": "skills/audit/scripts/audit-size.sh" },
+  "repo": "/work/example",
+  "status": "ok",
+  "elapsed_ms": 412,
+  "candidates": [
+    {
+      "id": "size:src/report",
+      "dimension": "size",
+      "summary": "src/report is the largest source file in the tree",
+      "locations": [{ "path": "src/report" }, { "path": "src/report", "line": 120 }],
+      "evidence": "1840 lines, 3.1 times the next largest file",
+      "rung": 3,
+      "confidence": "medium-low",
+      "metrics": { "lines": 1840, "ratio_to_next": 3.1 },
+      "size_hint": "L",
+      "human_gated": false
+    }
+  ],
+  "gaps": []
+}

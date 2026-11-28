@@ -104,7 +104,13 @@ class BaseFreshnessHarness(unittest.TestCase):
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
         ):
             return merge.evaluate(
-                "owner/repo", PR_NUMBER, HEAD, {"owner"}, self_logins, False, False,
+                "owner/repo",
+                PR_NUMBER,
+                HEAD,
+                {"owner"},
+                self_logins,
+                False,
+                False,
             )
 
     def _freshness_blockers(self, result: dict[str, Any]) -> list[str]:

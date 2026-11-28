@@ -997,6 +997,7 @@ jobs:
           SCHEMA_FILE: ${{ runner.temp }}/lane-verdict-schema/verdict.schema.json
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           BOT_SENDER_IDS: ${{ format('41898282 {0}', vars.AUTOMATION_LANES_APP_SENDER_ID) }}
+          LANES_APP_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
         run: node .base/.github/scripts/intake-triage/write-intake-issue.mjs
 
       - name: Apply the Claude managed settings

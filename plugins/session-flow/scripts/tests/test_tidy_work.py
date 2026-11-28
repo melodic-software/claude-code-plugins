@@ -1153,4 +1153,3 @@ def test_an_archive_stays_when_a_hot_file_of_its_chain_is_refused(env):
     assert (
         f"refused: {(repo / '.work' / 'handoffs' / ROOT3).as_posix()}" in result.stdout
     )
-

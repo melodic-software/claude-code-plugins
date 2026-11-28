@@ -1237,13 +1237,9 @@ class LanePathFloorTests(unittest.TestCase):
                     _lane_input((_file(path),), lanes=unreviewed, path_holds=True)
                 )
                 self.assertEqual(result.score, Risk.HIGH, result.reasons)
-                self.assertTrue(
-                    any(diff_risk.is_path_hold(r) for r in result.reasons)
-                )
+                self.assertTrue(any(diff_risk.is_path_hold(r) for r in result.reasons))
                 live = score(_lane_input((_file(path),), lanes=unreviewed))
-                self.assertFalse(
-                    any(diff_risk.is_path_hold(r) for r in live.reasons)
-                )
+                self.assertFalse(any(diff_risk.is_path_hold(r) for r in live.reasons))
                 self.assertNotEqual(live.skipped, ())
 
     def test_trusted_paths_off_the_floor_merge(self):
@@ -1720,7 +1716,10 @@ class PersonReasonsTests(unittest.TestCase):
         blob, other = "a" * 40, "b" * 40
         no_patch = {"has_patch": False, "additions": 0, "deletions": 0}
         renamed = _file(
-            "scripts/new.sh", status="renamed", previous_path="scripts/old.sh", **no_patch
+            "scripts/new.sh",
+            status="renamed",
+            previous_path="scripts/old.sh",
+            **no_patch,
         )
         added = _file("scripts/new.sh", status="added", **no_patch)
         for name, changed in (
@@ -2186,7 +2185,9 @@ class CredentialedWorkflowsAreGate(unittest.TestCase):
                 rows = dict(sync.floor_classes())
             finally:
                 sync.WORKFLOWS = original
-            self.assertEqual(rows.get(".github/workflows/pr-test-platforms.yml"), "gate")
+            self.assertEqual(
+                rows.get(".github/workflows/pr-test-platforms.yml"), "gate"
+            )
 
     def test_dropping_a_review_workflow_from_the_class_fails_the_check(self):
         for name in ("pr-review-hosted", "pr-review-security-hosted", "pr-review-main"):
@@ -2339,7 +2340,14 @@ class ReviewClearedFloorTests(unittest.TestCase):
         path = B + "babysit_verify_evidence.py"
         caller = ".github/workflows/pr-review-security-hosted.yml"
         lanes = babysit_review_evidence.bind(
-            "a" * 40, [], [], [], is_human=lambda _: False, changed_paths=[path, caller], floor=diff_risk.floor_for())
+            "a" * 40,
+            [],
+            [],
+            [],
+            is_human=lambda _: False,
+            changed_paths=[path, caller],
+            floor=diff_risk.floor_for(),
+        )
         self.assertEqual(
             {lane.unbound_reason for lane in lanes}, {"lane-source-changed"}
         )

@@ -408,7 +408,9 @@ class MarkerFormTests(unittest.TestCase):
         self.repo.view_path.parent.mkdir(parents=True, exist_ok=True)
 
     def write_view(self, *marker_lines):
-        text = "# Kept header\n" + "".join(f"{line}\nold body\n" for line in marker_lines)
+        text = "# Kept header\n" + "".join(
+            f"{line}\nold body\n" for line in marker_lines
+        )
         self.repo.view_path.write_text(text, encoding="utf-8")
         return text
 
@@ -458,12 +460,16 @@ class MarkerFormTests(unittest.TestCase):
         text = self.write_view(*GENERATED_MARKERS, *GENERATED_MARKERS)
         self.assert_refused(text, "has unbalanced markers")
 
-    def test_a_begin_generated_line_with_other_instruction_text_names_the_expected_line(self):
+    def test_a_begin_generated_line_with_other_instruction_text_names_the_expected_line(
+        self,
+    ):
         text = self.write_view(
             "<!-- BEGIN GENERATED: native-surfaces. Run overlap.py generate -->",
             GENERATED_MARKERS[1],
         )
-        self.assert_refused(text, f"differs from the expected line {GENERATED_MARKERS[0]}")
+        self.assert_refused(
+            text, f"differs from the expected line {GENERATED_MARKERS[0]}"
+        )
 
     def test_the_more_than_one_form_message_lists_the_markers_found(self):
         text = self.write_view(*OLD_MARKERS, GENERATED_MARKERS[1])
@@ -480,7 +486,9 @@ class MarkerFormTests(unittest.TestCase):
         self.assertEqual(self.repo.generate(), 1)
         self.assertEqual(self.repo.view_path.read_text(encoding="utf-8"), text)
         _, error = overlap.render_view([row], text)
-        self.assertIn(f"generated content holding the marker line {OLD_MARKERS[1]}", error)
+        self.assertIn(
+            f"generated content holding the marker line {OLD_MARKERS[1]}", error
+        )
         self.repo.view_path.unlink()
         self.assertEqual(self.repo.generate(), 1)
         self.assertFalse(self.repo.view_path.exists())

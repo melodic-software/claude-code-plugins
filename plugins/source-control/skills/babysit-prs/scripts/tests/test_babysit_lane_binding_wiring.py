@@ -44,7 +44,9 @@ def summary(body: str, at: str = "2026-01-01T00:30:00Z") -> dict[str, Any]:
 
 
 class EvidenceTests(Base):
-    def test_a_bound_finding_counts_only_when_accepted_and_reads_its_severity(self) -> None:
+    def test_a_bound_finding_counts_only_when_accepted_and_reads_its_severity(
+        self,
+    ) -> None:
         body = binding("finding\nseverity: IMPORTANT")
         runs = [whole("claude-review", S), whole(SEC, S, n=1, k=1)]
         for value, blocking in ((True, 0), (False, 1), (None, 1)):
@@ -57,7 +59,9 @@ class EvidenceTests(Base):
 
     def test_a_legacy_finding_still_counts(self) -> None:
         runs = [whole("claude-review", S), whole(SEC, S, n=1, k=1)]
-        item = thread(f"finding\nseverity: IMPORTANT\n\nclaude-lane: {SEC}", author=ACTIONS)
+        item = thread(
+            f"finding\nseverity: IMPORTANT\n\nclaude-lane: {SEC}", author=ACTIONS
+        )
         self.assertEqual(self.bind(runs, threads=[item])[SEC].blocking_findings, 0)
 
     def test_a_bound_summary_counts_only_when_accepted_and_reads_its_line(self) -> None:
@@ -66,7 +70,9 @@ class EvidenceTests(Base):
         for value, blocking in ((True, 0), (False, 2), (None, 2)):
             with self.subTest(verdict=value):
                 comments = [*ev_tests.both_markers(), verdict(summary(body), value)]
-                self.assertEqual(self.bind(runs, comments=comments)[SEC].blocking_findings, blocking)
+                self.assertEqual(
+                    self.bind(runs, comments=comments)[SEC].blocking_findings, blocking
+                )
 
     def test_a_claude_app_comment_is_unchanged(self) -> None:
         runs = [whole("claude-review", S), whole(SEC, S, n=1, k=1)]
@@ -80,7 +86,9 @@ class LanePostedTests(unittest.TestCase):
     them as not posted would let a re-run trade that run's verdict away."""
 
     def posted(self, comments: list[dict[str, Any]], threads: Any = ()) -> bool:
-        return ev.lane_posted("claude-review", S, "2026-01-01T00:00:00Z", None, comments, list(threads))
+        return ev.lane_posted(
+            "claude-review", S, "2026-01-01T00:00:00Z", None, comments, list(threads)
+        )
 
     def test_a_footed_comment_reads_as_posted_whatever_its_verdict(self) -> None:
         body = binding("summary", lane="claude-review")
@@ -97,9 +105,15 @@ class LanePostedTests(unittest.TestCase):
                 self.assertTrue(self.posted([], [item]))
 
     def test_a_lost_first_attempts_rejected_post_still_holds_the_rerun(self) -> None:
-        item = thread(binding("finding", lane="claude-review"), author=ACTIONS, created="2026-01-01T00:50:00Z")
+        item = thread(
+            binding("finding", lane="claude-review"),
+            author=ACTIONS,
+            created="2026-01-01T00:50:00Z",
+        )
         verdict(item["comments"][0], False)
-        lane_run = ev_tests.run("claude-review", S, attempts=[ev_tests.lost(), ev_tests.rerun_ok()])
+        lane_run = ev_tests.run(
+            "claude-review", S, attempts=[ev_tests.lost(), ev_tests.rerun_ok()]
+        )
         result = ev_tests.by_lane(
             ev.bind(
                 S,
@@ -134,8 +148,16 @@ class AttachTests(unittest.TestCase):
 
     def test_a_listed_comment_is_accepted_and_an_unlisted_one_rejected(self) -> None:
         comments = [
-            {"id": 5, "user": {"login": "github-actions[bot]"}, "body": self.issue_body},
-            {"id": 9, "user": {"login": "github-actions[bot]"}, "body": self.issue_body},
+            {
+                "id": 5,
+                "user": {"login": "github-actions[bot]"},
+                "body": self.issue_body,
+            },
+            {
+                "id": 9,
+                "user": {"login": "github-actions[bot]"},
+                "body": self.issue_body,
+            },
         ]
         first = {"databaseId": 6, "author": ACTIONS, "body": self.thread_body}
         self.attach(comments, [{"comments": [first]}])
@@ -146,7 +168,11 @@ class AttachTests(unittest.TestCase):
 
     def test_other_comments_get_no_verdict_and_cost_no_read(self) -> None:
         comments = [
-            {"id": 1, "user": {"login": "github-actions[bot]"}, "body": "x\n\nclaude-lane: claude-review"},
+            {
+                "id": 1,
+                "user": {"login": "github-actions[bot]"},
+                "body": "x\n\nclaude-lane: claude-review",
+            },
             {"id": 2, "user": {"login": "claude[bot]"}, "body": self.issue_body},
             {"id": 3, "user": {"login": "someone"}, "body": self.issue_body},
             {"id": 4, "user": {"login": "github-actions[bot]"}, "body": "no footer"},
@@ -158,7 +184,11 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(self.api.calls, [])
 
     def test_a_failed_read_raises(self) -> None:
-        comment = {"id": 5, "user": {"login": "github-actions[bot]"}, "body": lb_tests.bound("x", run=999)}
+        comment = {
+            "id": 5,
+            "user": {"login": "github-actions[bot]"},
+            "body": lb_tests.bound("x", run=999),
+        }
         with self.assertRaises(RuntimeError):
             self.attach([comment])
 
@@ -169,13 +199,19 @@ class LaneEvidenceReadTests(unittest.TestCase):
     reads as `evidence-missing`."""
 
     def read(self, comments: list[dict[str, Any]], checker: Any) -> Any:
-        pr = {"head": {"ref": "feat", "sha": S}, "user": {"login": "agent"}, "commits": 0}
+        pr = {
+            "head": {"ref": "feat", "sha": S},
+            "user": {"login": "agent"},
+            "commits": 0,
+        }
 
         def paginated(endpoint: str, label: str, **_: Any) -> list[dict[str, Any]]:
             return comments if "/comments?" in endpoint else []
 
         with (
-            mock.patch.dict("os.environ", {merge.verify_evidence.TOKEN_ENV: "job-token"}),
+            mock.patch.dict(
+                "os.environ", {merge.verify_evidence.TOKEN_ENV: "job-token"}
+            ),
             mock.patch.object(merge, "fetch_paginated_api", side_effect=paginated),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
             mock.patch.object(merge, "collect_lane_runs", return_value=[]),
@@ -210,8 +246,12 @@ class LaneEvidenceReadTests(unittest.TestCase):
         comment = summary(binding("summary"))
         _, comments = self.read([comment], factory)
         repo, number, workflows, env = factory.call_args.args
-        self.assertEqual((repo, number, env), ("owner/repo", 7, {"GH_TOKEN": "job-token"}))
-        self.assertEqual(workflows, {lane: path for lane, (path, _) in ev.LANES.items()})
+        self.assertEqual(
+            (repo, number, env), ("owner/repo", 7, {"GH_TOKEN": "job-token"})
+        )
+        self.assertEqual(
+            workflows, {lane: path for lane, (path, _) in ev.LANES.items()}
+        )
         self.assertIs(comments[0][lb.VERDICT], True)
 
 
@@ -222,7 +262,9 @@ class RetargetedAtTests(unittest.TestCase):
         return {"event": name, "created_at": at}
 
     def test_never_retargeted(self) -> None:
-        self.assertIsNone(merge._retargeted_at([self.event("2026-01-02T00:00:00Z", "renamed")]))
+        self.assertIsNone(
+            merge._retargeted_at([self.event("2026-01-02T00:00:00Z", "renamed")])
+        )
 
     def test_the_newest_of_several_retargets(self) -> None:
         timeline = [
@@ -240,7 +282,10 @@ class RetargetedAtTests(unittest.TestCase):
                 self.assertEqual(at_value, "")
                 lanes = ev.bind(
                     S,
-                    [{**whole(lane, S), "created_at": "2026-01-05T00:00:00Z"} for lane in ev.LANES],
+                    [
+                        {**whole(lane, S), "created_at": "2026-01-05T00:00:00Z"}
+                        for lane in ev.LANES
+                    ],
                     ev_tests.both_markers(),
                     [],
                     is_human=ev_tests.is_human,
@@ -248,7 +293,9 @@ class RetargetedAtTests(unittest.TestCase):
                     changed_paths=(),
                     floor=ev_tests.risk.floor_for(),
                 )
-                self.assertEqual({lane.unbound_reason for lane in lanes}, {"evidence-error"})
+                self.assertEqual(
+                    {lane.unbound_reason for lane in lanes}, {"evidence-error"}
+                )
 
 
 if __name__ == "__main__":

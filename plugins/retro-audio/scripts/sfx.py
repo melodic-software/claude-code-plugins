@@ -10,6 +10,7 @@ vibrato_depth (Hz), vibrato_rate (Hz), attack, sustain, decay (seconds),
 punch (0-1), volume (0-1), repeat (seconds, 0 off), arp_time (seconds),
 arp_ratio (frequency multiplier), lpf and hpf (Hz, 0 off).
 """
+
 import argparse
 import json
 import sys
@@ -106,7 +107,11 @@ def main(argv=None):
             params = dict(presets.SFX_PRESETS[args.preset])
         else:
             raw = args.params.strip()
-            params = json.loads(raw) if raw.startswith("{") else json.loads(Path(raw).read_text())
+            params = (
+                json.loads(raw)
+                if raw.startswith("{")
+                else json.loads(Path(raw).read_text())
+            )
         samples = render_sfx(params, args.rate)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"sfx.py: {exc}", file=sys.stderr)

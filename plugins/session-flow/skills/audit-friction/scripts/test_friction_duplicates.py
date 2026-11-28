@@ -7,7 +7,9 @@ SCRIPTS = Path(__file__).resolve().parent
 
 
 def load_friction():
-    spec = importlib.util.spec_from_file_location("friction_duplicates_under_test", SCRIPTS / "friction.py")
+    spec = importlib.util.spec_from_file_location(
+        "friction_duplicates_under_test", SCRIPTS / "friction.py"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

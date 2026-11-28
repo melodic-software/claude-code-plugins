@@ -14,7 +14,9 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SPEC = importlib.util.spec_from_file_location("count_capture_sources", HERE / "count-capture-sources.py")
+SPEC = importlib.util.spec_from_file_location(
+    "count_capture_sources", HERE / "count-capture-sources.py"
+)
 ccs = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ccs)
 
@@ -45,8 +47,13 @@ class WidenTest(unittest.TestCase):
         )
 
     def test_other_globs_and_lines_stay_as_written(self) -> None:
-        line = "- docs | features/docs.md | entry points: 1 | sources: docs/**, README.md"
-        self.assertEqual(ccs.widen(line), "- docs | features/docs.md | entry points: 1 | sources: docs/**, README.md")
+        line = (
+            "- docs | features/docs.md | entry points: 1 | sources: docs/**, README.md"
+        )
+        self.assertEqual(
+            ccs.widen(line),
+            "- docs | features/docs.md | entry points: 1 | sources: docs/**, README.md",
+        )
         self.assertEqual(ccs.widen("## Features"), "## Features")
 
 
@@ -73,9 +80,21 @@ class CountTest(unittest.TestCase):
 
     def git(self, *args: str) -> None:
         subprocess.run(
-            ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@example.com",
-             "-c", "commit.gpgsign=false", *args],
-            check=True, capture_output=True, env=ENV,
+            [
+                "git",
+                "-C",
+                self.repo,
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            check=True,
+            capture_output=True,
+            env=ENV,
         )
 
     def write(self, rel: str, text: str) -> None:
@@ -100,27 +119,45 @@ class CountTest(unittest.TestCase):
             },
         )
         self.assertEqual(result["prs"], 4)
-        self.assertEqual(result["totals"]["current"], {"prs_driven": 1, "features_driven": 1})
-        self.assertEqual(result["totals"]["wider"], {"prs_driven": 3, "features_driven": 3})
+        self.assertEqual(
+            result["totals"]["current"], {"prs_driven": 1, "features_driven": 1}
+        )
+        self.assertEqual(
+            result["totals"]["wider"], {"prs_driven": 3, "features_driven": 3}
+        )
 
     def test_report_names_the_extra_captures(self) -> None:
         out = io.StringIO()
         with redirect_stdout(out):
-            code = ccs.main(["count", "--repo", self.repo, "--ref", "main", "--hub", HUB])
+            code = ccs.main(
+                ["count", "--repo", self.repo, "--ref", "main", "--hub", HUB]
+            )
         self.assertEqual(code, 0)
-        self.assertIn("current: 1 of 4 pull requests driven, 1 feature drives", out.getvalue())
-        self.assertIn("wider: 3 of 4 pull requests driven, 3 feature drives", out.getvalue())
-        self.assertIn("Extra captures under the wider pattern: 2 pull requests, 2 feature drives", out.getvalue())
+        self.assertIn(
+            "current: 1 of 4 pull requests driven, 1 feature drives", out.getvalue()
+        )
+        self.assertIn(
+            "wider: 3 of 4 pull requests driven, 3 feature drives", out.getvalue()
+        )
+        self.assertIn(
+            "Extra captures under the wider pattern: 2 pull requests, 2 feature drives",
+            out.getvalue(),
+        )
         self.assertIn("#2: 0 -> 1 (alpha)", out.getvalue())
 
     def test_json_carries_the_rows(self) -> None:
         out = io.StringIO()
         with redirect_stdout(out):
-            ccs.main(["count", "--repo", self.repo, "--ref", "main", "--hub", HUB, "--json"])
+            ccs.main(
+                ["count", "--repo", self.repo, "--ref", "main", "--hub", HUB, "--json"]
+            )
         self.assertEqual(json.loads(out.getvalue())["prs"], 4)
 
     def test_a_missing_hub_or_ref_exits_1(self) -> None:
-        for args in (["--hub", "nope/SKILL.md", "--ref", "main"], ["--hub", HUB, "--ref", "no-such-ref"]):
+        for args in (
+            ["--hub", "nope/SKILL.md", "--ref", "main"],
+            ["--hub", HUB, "--ref", "no-such-ref"],
+        ):
             err = io.StringIO()
             with redirect_stderr(err):
                 self.assertEqual(ccs.main(["count", "--repo", self.repo, *args]), 1)

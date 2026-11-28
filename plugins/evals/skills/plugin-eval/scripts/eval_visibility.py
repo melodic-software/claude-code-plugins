@@ -20,7 +20,9 @@ def _load_module(name, path):
     return module
 
 
-select_mapping = _load_module("evals_select_mapping", os.path.join(HERE, "select_mapping.py"))
+select_mapping = _load_module(
+    "evals_select_mapping", os.path.join(HERE, "select_mapping.py")
+)
 suite_refs = select_mapping.suite_refs
 no_run_text = select_mapping.no_run_text
 
@@ -122,7 +124,9 @@ def _covers(ref, target):
 
 def deleted_lines(repo_root, merge_base, rel_path):
     """The lines `merge_base...HEAD` removes from `rel_path`, or None when git cannot say."""
-    done = select_mapping._git(repo_root, "diff", "-U0", merge_base, "HEAD", "--", rel_path)
+    done = select_mapping._git(
+        repo_root, "diff", "-U0", merge_base, "HEAD", "--", rel_path
+    )
     if done.returncode != 0:
         return None
     return [
@@ -136,8 +140,14 @@ def _comment_reader_texts(eval_norm, files):
     for dirpath, dirnames, filenames in os.walk(eval_norm):
         dirnames[:] = [d for d in dirnames if d not in ("node_modules", "__pycache__")]
         for filename in filenames:
-            if os.path.splitext(filename)[1].lower() in select_mapping.SCRIPT_EXTENSIONS:
-                yield select_mapping._read_text_safe(os.path.join(dirpath, filename)) or ""
+            if (
+                os.path.splitext(filename)[1].lower()
+                in select_mapping.SCRIPT_EXTENSIONS
+            ):
+                yield (
+                    select_mapping._read_text_safe(os.path.join(dirpath, filename))
+                    or ""
+                )
     for text, _ in files:
         yield text or ""
 
@@ -161,7 +171,9 @@ def _reads_deleted_comment(texts, deleted):
                 pattern = re.compile(token)
             except re.error:
                 continue
-            if any(pattern.search(line) or pattern.search(line.strip()) for line in deleted):
+            if any(
+                pattern.search(line) or pattern.search(line.strip()) for line in deleted
+            ):
                 return True
     return False
 
@@ -183,13 +195,17 @@ def _case_yaml_hidden(target, cases, eval_norm, deleted):
                 return False
         if fpath != target and _locates_itself(fpath, text or ""):
             return False
-        if os.path.splitext(fpath)[1].lower() in select_mapping.SCRIPT_EXTENSIONS and any(
+        if os.path.splitext(fpath)[
+            1
+        ].lower() in select_mapping.SCRIPT_EXTENSIONS and any(
             case_yaml_re.search(line.strip())
             for line in (text or "").splitlines()
             if not line.lstrip().startswith("#")
         ):
             return False
-    return not _reads_deleted_comment(_comment_reader_texts(eval_norm, files.values()), deleted)
+    return not _reads_deleted_comment(
+        _comment_reader_texts(eval_norm, files.values()), deleted
+    )
 
 
 def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=()):
@@ -231,7 +247,8 @@ def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=())
                 run_lines.add(line)
             if os.path.basename(fpath) == "case.yaml":
                 run_lines.update(
-                    line for line in (text or "").splitlines()
+                    line
+                    for line in (text or "").splitlines()
                     if line.strip().startswith("scaffold_script:")
                 )
             for line in (text or "").splitlines():

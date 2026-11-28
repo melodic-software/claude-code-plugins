@@ -75,6 +75,43 @@ class ScopeFilterTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("usage", result.stderr)
 
+    @unittest.skipIf(
+        os.name != "posix" or os.geteuid() == 0, "needs a non-root POSIX user"
+    )
+    def test_git_tracked_still_drops_unreadable_and_dangling_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ok.py").write_text("x = 1\n", encoding="utf-8")
+            locked = root / "locked.py"
+            locked.write_text("x = 2\n", encoding="utf-8")
+            locked.chmod(0)
+            os.symlink(root / "gone.py", root / "broken.py")
+            paths = root / "paths.txt"
+            tracked = root / "tracked.txt"
+            listing = "ok.py\nlocked.py\nbroken.py\n"
+            paths.write_text(listing, encoding="utf-8")
+            tracked.write_text(listing, encoding="utf-8")
+            try:
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        str(SCRIPT),
+                        "--paths-from",
+                        str(paths),
+                        "--git-tracked",
+                        str(tracked),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    cwd=root,
+                    check=False,
+                )
+            finally:
+                locked.chmod(0o644)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "ok.py\n")
+            self.assertIn("cannot read: locked.py", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

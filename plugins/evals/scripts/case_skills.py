@@ -18,12 +18,8 @@ import re
 
 MIN_PYTHON = (3, 8)
 
-LEADING_REFERENCE = re.compile(
-    r"^\s*/([A-Za-z][\w-]*):([A-Za-z][\w-]*)(?=[\s:,.;]|$)"
-)
-LEADING_BARE_REFERENCE = re.compile(
-    r"^\s*/([A-Za-z][\w-]*)(?=[\s,.;]|:(?![\w-])|$)"
-)
+LEADING_REFERENCE = re.compile(r"^\s*/([A-Za-z][\w-]*):([A-Za-z][\w-]*)(?=[\s:,.;]|$)")
+LEADING_BARE_REFERENCE = re.compile(r"^\s*/([A-Za-z][\w-]*)(?=[\s,.;]|:(?![\w-])|$)")
 TAG_REFERENCE = re.compile(r"^([A-Za-z][\w-]*):([A-Za-z][\w-]*)$")
 TAG_BARE_REFERENCE = re.compile(r"^([A-Za-z][\w-]*)$")
 HOLE = "\x00"
@@ -35,7 +31,11 @@ OPTIONAL_PREFIX_REFERENCE = re.compile(
 )
 _OPT_WS = r"(?:\s|\x00(?:[?*+]|\{[0-9,]+\})?)*"
 BARE_SKILL_REFERENCE = re.compile(
-    r'"skill"' + _OPT_WS + r":" + _OPT_WS + r'"(/?)([A-Za-z][\w-]*)(?![\w:(\[.?*+{\x00-])'
+    r'"skill"'
+    + _OPT_WS
+    + r":"
+    + _OPT_WS
+    + r'"(/?)([A-Za-z][\w-]*)(?![\w:(\[.?*+{\x00-])'
 )
 LOOKAROUNDS = ("(?=", "(?!", "(?<=", "(?<!")
 GROUP_OPENER = re.compile(r"\((?:\?:|\?P?<[A-Za-z_]\w*>)?(?!\?)")
@@ -237,9 +237,7 @@ def _grader_references(pattern, kind, path):
     text, starts, ends = literal_text(pattern)
     found = []
     for match in LITERAL_REFERENCE.finditer(text):
-        reach = reference_reach(
-            pattern, starts[match.start()], ends[match.end() - 1]
-        )
+        reach = reference_reach(pattern, starts[match.start()], ends[match.end() - 1])
         if reach is not None:
             slash, plugin, target = match.groups()
             found.append(
@@ -260,9 +258,7 @@ def _grader_references(pattern, kind, path):
         close_pos = starts[match.end(2) + 1]
         open_pos = _optional_prefix_open(pattern, starts[match.start(2)], close_pos)
         if open_pos is None and match.group(1) == "/":
-            open_pos = _optional_prefix_open(
-                pattern, starts[match.start(1)], close_pos
-            )
+            open_pos = _optional_prefix_open(pattern, starts[match.start(1)], close_pos)
         if open_pos is None:
             continue
         reach = reference_reach(pattern, open_pos, ends[match.end() - 1])

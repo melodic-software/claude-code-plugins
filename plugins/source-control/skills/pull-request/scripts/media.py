@@ -870,7 +870,9 @@ def cmd_shows(a: argparse.Namespace) -> int:
         if not isinstance(body, str):
             raise TypeError
     except (OSError, ValueError, KeyError, TypeError):
-        raise Refusal(2, "usage", "--facts must be a view facts file with a body") from None
+        raise Refusal(
+            2, "usage", "--facts must be a view facts file with a body"
+        ) from None
     status = status_of(split(body).block)
     if status.shown:
         print(status.shown)

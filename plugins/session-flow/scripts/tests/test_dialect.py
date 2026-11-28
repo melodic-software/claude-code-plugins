@@ -48,7 +48,9 @@ for number, line in enumerate(sys.stdin.buffer.read().split(b"\\n"), 1):
 sys.exit(2 if found else 0)
 """
 
-pytestmark = pytest.mark.skipif(os.name == "nt", reason="the stub typos is a shebang script")
+pytestmark = pytest.mark.skipif(
+    os.name == "nt", reason="the stub typos is a shebang script"
+)
 
 
 def bin_dir(root: Path, name: str, typos: bool) -> str:
@@ -74,7 +76,9 @@ def bare_path(tmp_path: Path) -> str:
 
 def test_an_authored_line_comes_back_american(stub_path, monkeypatch):
     monkeypatch.setenv("PATH", stub_path)
-    text, applied = dialect.americanize(f"─ We {UK_MODELED} the owner's {UK_COLOR} — twice.")
+    text, applied = dialect.americanize(
+        f"─ We {UK_MODELED} the owner's {UK_COLOR} — twice."
+    )
     assert text == "─ We modeled the owner's color — twice."
     assert applied == [(UK_MODELED, "modeled"), (UK_COLOR, "color")]
 
@@ -85,7 +89,9 @@ def test_a_single_quoted_phrase_keeps_its_spelling(stub_path, monkeypatch):
     assert dialect.americanize(quoted) == (quoted, [])
 
 
-def test_quoted_code_blockquote_and_path_text_keeps_its_spelling(stub_path, monkeypatch):
+def test_quoted_code_blockquote_and_path_text_keeps_its_spelling(
+    stub_path, monkeypatch
+):
     monkeypatch.setenv("PATH", stub_path)
     quoted = (
         f'The owner said "the {UK_COLOR} stays" and `{UK_COLOR}` is a key.\n'
@@ -98,7 +104,9 @@ def test_quoted_code_blockquote_and_path_text_keeps_its_spelling(stub_path, monk
     assert dialect.americanize(quoted) == (quoted, [])
 
 
-def test_americanize_all_matches_one_call_per_text_with_one_typos_run(stub_path, monkeypatch):
+def test_americanize_all_matches_one_call_per_text_with_one_typos_run(
+    stub_path, monkeypatch
+):
     monkeypatch.setenv("PATH", stub_path)
     texts = [
         f"```\nan open fence: {UK_COLOR}",
@@ -110,22 +118,34 @@ def test_americanize_all_matches_one_call_per_text_with_one_typos_run(stub_path,
     one_by_one = [dialect.americanize(text) for text in texts]
     calls = []
     real = dialect.subprocess.run
-    monkeypatch.setattr(dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k))
+    monkeypatch.setattr(
+        dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k)
+    )
     assert dialect.americanize_all(texts) == one_by_one
     assert len(calls) == 1
-    assert one_by_one[1] == ("We modeled it.\nThe color too.", [(UK_MODELED, "modeled"), (UK_COLOR, "color")])
-    assert one_by_one[4] == ("Last color, modeled.", [(UK_COLOR, "color"), (UK_MODELED, "modeled")])
+    assert one_by_one[1] == (
+        "We modeled it.\nThe color too.",
+        [(UK_MODELED, "modeled"), (UK_COLOR, "color")],
+    )
+    assert one_by_one[4] == (
+        "Last color, modeled.",
+        [(UK_COLOR, "color"), (UK_MODELED, "modeled")],
+    )
 
 
-IGNORE_NEXT = "# spellchecker" ":ignore-next-line"
+IGNORE_NEXT = "# spellchecker:ignore-next-line"
 
 
-def test_americanize_all_keeps_a_directive_from_reaching_the_next_text(stub_path, monkeypatch):
+def test_americanize_all_keeps_a_directive_from_reaching_the_next_text(
+    stub_path, monkeypatch
+):
     monkeypatch.setenv("PATH", stub_path)
     texts = [f"Notes\n{IGNORE_NEXT}", f"We {UK_COLOR} it."]
     calls = []
     real = dialect.subprocess.run
-    monkeypatch.setattr(dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k))
+    monkeypatch.setattr(
+        dialect.subprocess, "run", lambda *a, **k: calls.append(a) or real(*a, **k)
+    )
     assert dialect.americanize_all(texts) == [
         (texts[0], []),
         ("We color it.", [(UK_COLOR, "color")]),
@@ -133,7 +153,9 @@ def test_americanize_all_keeps_a_directive_from_reaching_the_next_text(stub_path
     assert len(calls) == 2
 
 
-def test_americanize_all_maps_findings_across_trailing_newlines_and_multiline_texts(stub_path, monkeypatch):
+def test_americanize_all_maps_findings_across_trailing_newlines_and_multiline_texts(
+    stub_path, monkeypatch
+):
     monkeypatch.setenv("PATH", stub_path)
     texts = [
         f"ends in a newline {UK_MODELED}\n",
@@ -145,11 +167,16 @@ def test_americanize_all_maps_findings_across_trailing_newlines_and_multiline_te
         ("ends in a newline modeled\n", [(UK_MODELED, "modeled")]),
         ("color first\n", [(UK_COLOR, "color")]),
         ("one\ntwo\nthree", []),
-        ("modeled on the first line\nand color on the second", [(UK_MODELED, "modeled"), (UK_COLOR, "color")]),
+        (
+            "modeled on the first line\nand color on the second",
+            [(UK_MODELED, "modeled"), (UK_COLOR, "color")],
+        ),
     ]
 
 
-def test_no_typos_on_path_leaves_the_text_and_prints_nothing(bare_path, monkeypatch, capsys):
+def test_no_typos_on_path_leaves_the_text_and_prints_nothing(
+    bare_path, monkeypatch, capsys
+):
     monkeypatch.setenv("PATH", bare_path)
     line = f"We {UK_MODELED} the {UK_COLOR}."
     assert dialect.americanize(line) == (line, [])
@@ -162,7 +189,9 @@ def made(tmp_path: Path) -> Path:
     return Path(out(result).strip())
 
 
-def test_fill_writes_authored_slots_american_and_keeps_the_owner_words(tmp_path, stub_path, monkeypatch):
+def test_fill_writes_authored_slots_american_and_keeps_the_owner_words(
+    tmp_path, stub_path, monkeypatch
+):
     path = made(tmp_path)
     monkeypatch.setenv("PATH", stub_path)
     filled = fill(
@@ -177,16 +206,30 @@ def test_fill_writes_authored_slots_american_and_keeps_the_owner_words(tmp_path,
     )
     assert filled.returncode == 0, err(filled) + out(filled)
     assert "We modeled the color pass on `main`" in body(path, "Resumption brief")
-    assert f'- [h1] start: the color pass (owner-directed, "keep the {UK_COLOR}").' in body(path, "Direction changes")
+    assert (
+        f'- [h1] start: the color pass (owner-directed, "keep the {UK_COLOR}").'
+        in body(path, "Direction changes")
+    )
     assert f"Fix the {UK_COLOR} of the banner please." in body(path, "Original goal")
-    assert f"/loop 10m check the {UK_COLOR} of the build badge" in body(path, "Resume prompt")
-    assert f"NOTE: slot 'brief': '{UK_MODELED}' written as 'modeled' (American spelling)" in err(filled)
+    assert f"/loop 10m check the {UK_COLOR} of the build badge" in body(
+        path, "Resume prompt"
+    )
+    assert (
+        f"NOTE: slot 'brief': '{UK_MODELED}' written as 'modeled' (American spelling)"
+        in err(filled)
+    )
 
 
-def test_fill_without_typos_writes_the_values_as_given(tmp_path, bare_path, monkeypatch):
+def test_fill_without_typos_writes_the_values_as_given(
+    tmp_path, bare_path, monkeypatch
+):
     path = made(tmp_path)
     monkeypatch.setenv("PATH", bare_path)
-    filled = fill(path, tmp_path, {"brief": f"We {UK_MODELED} the {UK_COLOR} pass; read Current rules first."})
+    filled = fill(
+        path,
+        tmp_path,
+        {"brief": f"We {UK_MODELED} the {UK_COLOR} pass; read Current rules first."},
+    )
     assert filled.returncode == 0, err(filled) + out(filled)
     assert f"We {UK_MODELED} the {UK_COLOR} pass" in body(path, "Resumption brief")
     assert "American spelling" not in err(filled)
@@ -198,12 +241,16 @@ def test_amend_writes_next_lines_american(tmp_path, stub_path, monkeypatch):
     payload = tmp_path / "amend.json"
     payload.write_text(f'{{"next": ["Finish the {UK_COLOR} pass"]}}', encoding="utf-8")
     monkeypatch.setenv("PATH", stub_path)
-    amended = run("amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z")
+    amended = run(
+        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    )
     assert amended.returncode == 0, err(amended) + out(amended)
     assert "Finish the color pass" in path.read_text(encoding="utf-8")
 
 
-def test_amend_writes_each_value_back_to_its_own_place(tmp_path, stub_path, monkeypatch):
+def test_amend_writes_each_value_back_to_its_own_place(
+    tmp_path, stub_path, monkeypatch
+):
     from test_save_point import hop_file
     from test_save_point_standing_decisions import SIDS, role_hop
 
@@ -213,7 +260,11 @@ def test_amend_writes_each_value_back_to_its_own_place(tmp_path, stub_path, monk
         json.dumps(
             {
                 "sections": {"Observations": f"- Alpha {UK_COLOR} observation."},
-                "append": {"Direction changes": [f"- [h1] bravo: the owner {UK_MODELED} it (owner-directed)."]},
+                "append": {
+                    "Direction changes": [
+                        f"- [h1] bravo: the owner {UK_MODELED} it (owner-directed)."
+                    ]
+                },
                 "next": [f"Charlie {UK_COLOR} next step"],
                 "retire": [{"ref": "[D1]", "reason": f"delta {UK_MODELED} reason"}],
             }
@@ -221,10 +272,14 @@ def test_amend_writes_each_value_back_to_its_own_place(tmp_path, stub_path, monk
         encoding="utf-8",
     )
     monkeypatch.setenv("PATH", stub_path)
-    amended = run("amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z")
+    amended = run(
+        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    )
     assert amended.returncode == 0, err(amended) + out(amended)
     assert body(path, "Observations") == "- Alpha color observation."
-    assert body(path, "Direction changes").endswith("- [h1] bravo: the owner modeled it (owner-directed).")
+    assert body(path, "Direction changes").endswith(
+        "- [h1] bravo: the owner modeled it (owner-directed)."
+    )
     assert "Charlie color next step" in body(path, "Resume prompt")
     own = hop_file(path.parent, path.name, 1, SIDS[0]).read_text(encoding="utf-8")
     assert "Retired: delta modeled reason" in own
@@ -238,11 +293,16 @@ def away_with_done(tmp_path: Path) -> Away:
     ctx.start("--kind", "trip", "--scope", f"the {UK_COLOR} pass")
     report = ctx.report()
     text = report.read_text(encoding="utf-8")
-    report.write_text(text[: text.index("## Done")] + DONE + text[text.index("## Found") :], encoding="utf-8")
+    report.write_text(
+        text[: text.index("## Done")] + DONE + text[text.index("## Found") :],
+        encoding="utf-8",
+    )
     return ctx
 
 
-def test_away_refresh_writes_its_sections_american_and_keeps_quotes_and_header(tmp_path, stub_path):
+def test_away_refresh_writes_its_sections_american_and_keeps_quotes_and_header(
+    tmp_path, stub_path
+):
     ctx = away_with_done(tmp_path)
     assert ctx.cli("refresh", env=ctx.env(PATH=stub_path)).returncode == 0
     text = ctx.report().read_text(encoding="utf-8")

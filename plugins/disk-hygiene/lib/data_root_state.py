@@ -135,9 +135,7 @@ class CleanRunStore:
     def marker_path(self, session_id: str) -> Path:
         return self.runs_dir / run_marker_filename(session_id)
 
-    def is_open(
-        self, session_id: str | None, *, now: float | None = None
-    ) -> bool:
+    def is_open(self, session_id: str | None, *, now: float | None = None) -> bool:
         if not session_id:
             return True
         try:
@@ -149,9 +147,7 @@ class CleanRunStore:
         current = time.time() if now is None else now
         return current - written < self.idle_timeout_seconds
 
-    def manual_lane_open(
-        self, session_id: str, *, now: float | None = None
-    ) -> bool:
+    def manual_lane_open(self, session_id: str, *, now: float | None = None) -> bool:
         if not self.is_open(session_id, now=now):
             return False
         try:

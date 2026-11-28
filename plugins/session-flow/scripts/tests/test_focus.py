@@ -24,7 +24,9 @@ LEAD = (
     "Session focus from session-flow. Keep each item below in the summary verbatim. Where it "
     "conflicts with the user's own /compact instructions, the user's instructions win."
 )
-PRECOMPACT_STDOUT_LIMIT = 10_000  # https://code.claude.com/docs/en/hooks#precompact-output
+PRECOMPACT_STDOUT_LIMIT = (
+    10_000  # https://code.claude.com/docs/en/hooks#precompact-output
+)
 GOAL_CLEAR_ALIASES = ("clear", "stop", "off", "reset", "none", "cancel")
 OPTION = "CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED"
 
@@ -33,7 +35,9 @@ OPTION = "CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED"
 def env(tmp_path: Path) -> dict[str, str]:
     home = tmp_path / "home"
     home.mkdir()
-    base = {key: value for key, value in os.environ.items() if not key.startswith("CLAUDE_")}
+    base = {
+        key: value for key, value in os.environ.items() if not key.startswith("CLAUDE_")
+    }
     base.update(HOME=str(home), CLAUDE_PLUGIN_DATA=str(tmp_path / "session-flow"))
     return base
 
@@ -45,7 +49,9 @@ def project(tmp_path: Path) -> Path:
     return repo
 
 
-def run(env: dict[str, str], *args: str, stdin: str = "", cwd: Path | None = None) -> subprocess.CompletedProcess:
+def run(
+    env: dict[str, str], *args: str, stdin: str = "", cwd: Path | None = None
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-I", str(SCRIPT), *args],
         input=stdin,
@@ -62,7 +68,9 @@ def focus_file(env: dict[str, str]) -> Path:
     return Path(env["CLAUDE_PLUGIN_DATA"]) / "focus" / f"{SESSION}.md"
 
 
-def set_focus(env: dict[str, str], *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+def set_focus(
+    env: dict[str, str], *args: str, cwd: Path | None = None
+) -> subprocess.CompletedProcess:
     result = run(env, "set", "--session", SESSION, *args, cwd=cwd)
     assert result.returncode == 0, result.stderr
     return result
@@ -86,12 +94,16 @@ def payload(event: str, project: Path, **fields: object) -> str:
     )
 
 
-def precompact(env: dict[str, str], project: Path, trigger: str = "auto") -> subprocess.CompletedProcess:
+def precompact(
+    env: dict[str, str], project: Path, trigger: str = "auto"
+) -> subprocess.CompletedProcess:
     body = payload("PreCompact", project, trigger=trigger, custom_instructions=None)
     return run(env, "hook", "PreCompact", stdin=body, cwd=project)
 
 
-def prompt_hook(env: dict[str, str], project: Path, prompt: str) -> subprocess.CompletedProcess:
+def prompt_hook(
+    env: dict[str, str], project: Path, prompt: str
+) -> subprocess.CompletedProcess:
     body = payload("UserPromptSubmit", project, permission_mode="auto", prompt=prompt)
     return run(env, "hook", "UserPromptSubmit", stdin=body, cwd=project)
 
@@ -99,21 +111,30 @@ def prompt_hook(env: dict[str, str], project: Path, prompt: str) -> subprocess.C
 def write_repo_setting(project: Path, value: str) -> None:
     conventions = project / "docs" / "conventions"
     conventions.mkdir(parents=True, exist_ok=True)
-    (conventions / "session-flow.yaml").write_text(f"compact_focus_enabled: {value}\n", encoding="utf-8")
+    (conventions / "session-flow.yaml").write_text(
+        f"compact_focus_enabled: {value}\n", encoding="utf-8"
+    )
 
 
 def test_precompact_prints_focus_file(env: dict[str, str], project: Path) -> None:
     set_focus(env, "--goal", "all tests in test/auth pass")
     result = precompact(env, project)
     assert result.returncode == 0
-    assert result.stdout.splitlines()[0] == LEAD, "the lead line opens the printed focus"
-    assert "If this /goal is still active, its condition: all tests in test/auth pass" in result.stdout
+    assert result.stdout.splitlines()[0] == LEAD, (
+        "the lead line opens the printed focus"
+    )
+    assert (
+        "If this /goal is still active, its condition: all tests in test/auth pass"
+        in result.stdout
+    )
 
 
 def test_precompact_setting_off_silent(env: dict[str, str], project: Path) -> None:
     set_focus(env, "--goal", "ship it")
     result = precompact({**env, OPTION: "false"}, project)
-    assert (result.returncode, result.stdout) == (0, ""), "a user-layer false prints nothing"
+    assert (result.returncode, result.stdout) == (0, ""), (
+        "a user-layer false prints nothing"
+    )
 
 
 def test_precompact_no_file_silent(env: dict[str, str], project: Path) -> None:
@@ -122,26 +143,49 @@ def test_precompact_no_file_silent(env: dict[str, str], project: Path) -> None:
 
 
 @pytest.mark.parametrize("event", ["PreCompact", "UserPromptSubmit"])
-@pytest.mark.parametrize("body", ["not json", "", "[1, 2]", '{"session_id": "../escape", "prompt": "/goal x"}'])
-def test_malformed_payload_exit0(env: dict[str, str], project: Path, event: str, body: str) -> None:
+@pytest.mark.parametrize(
+    "body",
+    ["not json", "", "[1, 2]", '{"session_id": "../escape", "prompt": "/goal x"}'],
+)
+def test_malformed_payload_exit0(
+    env: dict[str, str], project: Path, event: str, body: str
+) -> None:
     set_focus(env, "--goal", "kept")
     result = run(env, "hook", event, stdin=body, cwd=project)
-    assert (result.returncode, result.stdout) == (0, ""), "a malformed payload is silent and exits 0"
+    assert (result.returncode, result.stdout) == (0, ""), (
+        "a malformed payload is silent and exits 0"
+    )
     assert "kept" in printed(env), "a malformed payload leaves the focus file alone"
 
 
 def test_output_under_cap(env: dict[str, str], project: Path) -> None:
-    set_focus(env, "--goal", "g" * 20000, "--note", "n" * 3000, "--handoff", str(project / "h.md"))
+    set_focus(
+        env,
+        "--goal",
+        "g" * 20000,
+        "--note",
+        "n" * 3000,
+        "--handoff",
+        str(project / "h.md"),
+    )
     result = precompact(env, project)
     assert result.returncode == 0
-    assert 0 < len(result.stdout) < PRECOMPACT_STDOUT_LIMIT, "the printed focus stays under the PreCompact cap"
-    assert "(cut; full condition in the handoff file)" in result.stdout, "a cut goal says so"
-    assert "n" * 3000 in result.stdout, "cutting the goal keeps the other sections whole"
+    assert 0 < len(result.stdout) < PRECOMPACT_STDOUT_LIMIT, (
+        "the printed focus stays under the PreCompact cap"
+    )
+    assert "(cut; full condition in the handoff file)" in result.stdout, (
+        "a cut goal says so"
+    )
+    assert "n" * 3000 in result.stdout, (
+        "cutting the goal keeps the other sections whole"
+    )
 
 
 def test_goal_fire_stdout_empty(env: dict[str, str], project: Path) -> None:
     result = prompt_hook(env, project, "/goal every item in tasks.md is ticked")
-    assert (result.returncode, result.stdout) == (0, ""), "the prompt hook adds no context"
+    assert (result.returncode, result.stdout) == (0, ""), (
+        "the prompt hook adds no context"
+    )
     assert "its condition: every item in tasks.md is ticked" in printed(env)
 
 
@@ -158,7 +202,9 @@ def test_goal_alias_clears(env: dict[str, str], project: Path, alias: str) -> No
     result = prompt_hook(env, project, f"/goal {alias}")
     assert (result.returncode, result.stdout) == (0, "")
     text = printed(env)
-    assert "## Goal" not in text and "old condition" not in text, f"/goal {alias} clears the goal"
+    assert "## Goal" not in text and "old condition" not in text, (
+        f"/goal {alias} clears the goal"
+    )
     assert "keep me" in text, "clearing the goal keeps the other sections"
 
 
@@ -180,21 +226,31 @@ def test_bare_goal_noop(env: dict[str, str], project: Path, prompt: str) -> None
         "/goalkeeper tests",
     ],
 )
-def test_prompt_without_goal_directive_stays_quiet(env: dict[str, str], project: Path, prompt: str) -> None:
+def test_prompt_without_goal_directive_stays_quiet(
+    env: dict[str, str], project: Path, prompt: str
+) -> None:
     result = prompt_hook(env, project, prompt)
     assert (result.returncode, result.stdout) == (0, "")
-    assert not (Path(env["CLAUDE_PLUGIN_DATA"]) / "focus").exists(), "no focus folder is created"
+    assert not (Path(env["CLAUDE_PLUGIN_DATA"]) / "focus").exists(), (
+        "no focus folder is created"
+    )
 
 
-def test_prompt_hook_setting_off_writes_nothing(env: dict[str, str], project: Path) -> None:
+def test_prompt_hook_setting_off_writes_nothing(
+    env: dict[str, str], project: Path
+) -> None:
     prompt_hook({**env, OPTION: "false"}, project, "/goal tests pass")
     assert not focus_file(env).exists()
 
 
-def test_repo_false_turns_off_when_user_unset(env: dict[str, str], project: Path) -> None:
+def test_repo_false_turns_off_when_user_unset(
+    env: dict[str, str], project: Path
+) -> None:
     set_focus(env, "--goal", "repo says off")
     write_repo_setting(project, "false")
-    assert precompact(env, project).stdout == "", "the repository layer decides when the user set nothing"
+    assert precompact(env, project).stdout == "", (
+        "the repository layer decides when the user set nothing"
+    )
 
 
 def test_user_true_wins_over_repo_false(env: dict[str, str], project: Path) -> None:
@@ -213,7 +269,9 @@ def test_invalid_repo_value_is_dropped(env: dict[str, str], project: Path) -> No
     set_focus(env, "--goal", "default applies")
     write_repo_setting(project, '"false"')
     result = precompact(env, project)
-    assert "default applies" in result.stdout, "a quoted boolean is invalid and falls to the default"
+    assert "default applies" in result.stdout, (
+        "a quoted boolean is invalid and falls to the default"
+    )
     assert "compact_focus_enabled" in result.stderr, "the invalid value is named"
 
 
@@ -222,7 +280,9 @@ def test_repo_file_under_home_root_is_skipped(env: dict[str, str]) -> None:
     (home / ".git").mkdir()
     write_repo_setting(home, "false")
     set_focus(env, "--goal", "home repo ignored")
-    assert "home repo ignored" in precompact(env, home).stdout, "a git root at HOME has no repository layer"
+    assert "home repo ignored" in precompact(env, home).stdout, (
+        "a git root at HOME has no repository layer"
+    )
 
 
 def test_set_with_setting_off_writes_nothing(env: dict[str, str]) -> None:
@@ -231,20 +291,46 @@ def test_set_with_setting_off_writes_nothing(env: dict[str, str]) -> None:
     assert not focus_file(env).exists()
 
 
-def test_set_rendered_default_does_not_override_repo_false(env: dict[str, str], project: Path) -> None:
+def test_set_rendered_default_does_not_override_repo_false(
+    env: dict[str, str], project: Path
+) -> None:
     write_repo_setting(project, "false")
-    result = run(env, "set", "--session", SESSION, "--goal", "x", "--enabled", "true", cwd=project)
+    result = run(
+        env,
+        "set",
+        "--session",
+        SESSION,
+        "--goal",
+        "x",
+        "--enabled",
+        "true",
+        cwd=project,
+    )
     assert result.returncode == 0
-    assert not focus_file(env).exists(), "an unset option renders its default true; the repository false decides"
+    assert not focus_file(env).exists(), (
+        "an unset option renders its default true; the repository false decides"
+    )
 
 
 def test_set_user_false_wins_over_repo_true(env: dict[str, str], project: Path) -> None:
     write_repo_setting(project, "true")
-    run(env, "set", "--session", SESSION, "--goal", "x", "--enabled", "false", cwd=project)
+    run(
+        env,
+        "set",
+        "--session",
+        SESSION,
+        "--goal",
+        "x",
+        "--enabled",
+        "false",
+        cwd=project,
+    )
     assert not focus_file(env).exists()
 
 
-def test_set_rendered_default_writes_when_repo_unset(env: dict[str, str], project: Path) -> None:
+def test_set_rendered_default_writes_when_repo_unset(
+    env: dict[str, str], project: Path
+) -> None:
     set_focus(env, "--goal", "written", "--enabled", "true", cwd=project)
     assert "written" in printed(env)
 
@@ -252,14 +338,24 @@ def test_set_rendered_default_writes_when_repo_unset(env: dict[str, str], projec
 def test_invalid_user_value_is_dropped(env: dict[str, str], project: Path) -> None:
     set_focus(env, "--goal", "next layer decides")
     result = precompact({**env, OPTION: "yes"}, project)
-    assert "next layer decides" in result.stdout, "an invalid user value is dropped, not read as off"
+    assert "next layer decides" in result.stdout, (
+        "an invalid user value is dropped, not read as off"
+    )
     assert "compact_focus_enabled" in result.stderr, "the invalid value is named"
     write_repo_setting(project, "false")
-    assert precompact({**env, OPTION: "yes"}, project).stdout == "", "the repository layer then decides"
+    assert precompact({**env, OPTION: "yes"}, project).stdout == "", (
+        "the repository layer then decides"
+    )
 
 
 def test_unexpanded_enabled_placeholder_counts_as_unset(env: dict[str, str]) -> None:
-    set_focus(env, "--goal", "placeholder", "--enabled", "${user_config.compact_focus_enabled}")
+    set_focus(
+        env,
+        "--goal",
+        "placeholder",
+        "--enabled",
+        "${user_config.compact_focus_enabled}",
+    )
     assert "placeholder" in printed(env)
 
 
@@ -278,7 +374,9 @@ def test_set_keeps_other_sections(env: dict[str, str], tmp_path: Path) -> None:
     assert "## Note\nline one\nline two" in text
 
 
-def test_value_line_starting_like_a_heading_keeps_sections_apart(env: dict[str, str]) -> None:
+def test_value_line_starting_like_a_heading_keeps_sections_apart(
+    env: dict[str, str],
+) -> None:
     set_focus(env, "--note", "first\n## Goal\nnot a goal")
     set_focus(env, "--goal", "real goal")
     set_focus(env, "--note", "")
@@ -297,19 +395,31 @@ def test_step_away_task_file_roundtrip(env: dict[str, str], tmp_path: Path) -> N
     assert "Step-away task file" not in text and "its condition: g" in text
 
 
-def test_step_away_posture_reaches_precompact(env: dict[str, str], project: Path, tmp_path: Path) -> None:
+def test_step_away_posture_reaches_precompact(
+    env: dict[str, str], project: Path, tmp_path: Path
+) -> None:
     tasks = tmp_path / "tasks-11111111.md"
     set_focus(env, "--task-file", str(tasks), "--posture", "orchestrator")
     result = precompact(env, project)
     assert result.returncode == 0
     assert f"Step-away task file: {tasks}" in result.stdout
-    assert "## Posture\nStep-away orchestrator posture is on: invoke /session-flow:orchestrate" in result.stdout
+    assert (
+        "## Posture\nStep-away orchestrator posture is on: invoke /session-flow:orchestrate"
+        in result.stdout
+    )
     set_focus(env, "--posture", "off")
     text = printed(env)
-    assert "## Posture" not in text and "Step-away task file" in text, "posture off removes only its section"
+    assert "## Posture" not in text and "Step-away task file" in text, (
+        "posture off removes only its section"
+    )
     set_focus(env, "--posture", "orchestrator")
-    assert run(env, "clear", "--session", SESSION, "--task-file", "--posture").returncode == 0
-    assert not focus_file(env).exists(), "the return step clears both and leaves no file"
+    assert (
+        run(env, "clear", "--session", SESSION, "--task-file", "--posture").returncode
+        == 0
+    )
+    assert not focus_file(env).exists(), (
+        "the return step clears both and leaves no file"
+    )
 
 
 def test_step_away_posture_rejects_other_values(env: dict[str, str]) -> None:
@@ -318,8 +428,21 @@ def test_step_away_posture_rejects_other_values(env: dict[str, str]) -> None:
     assert not focus_file(env).exists()
 
 
-def test_step_away_set_with_focus_off_exits_0_and_writes_nothing(env: dict[str, str], project: Path) -> None:
-    result = run(env, "set", "--session", SESSION, "--task-file", "t.md", "--posture", "orchestrator", "--enabled", "false")
+def test_step_away_set_with_focus_off_exits_0_and_writes_nothing(
+    env: dict[str, str], project: Path
+) -> None:
+    result = run(
+        env,
+        "set",
+        "--session",
+        SESSION,
+        "--task-file",
+        "t.md",
+        "--posture",
+        "orchestrator",
+        "--enabled",
+        "false",
+    )
     assert result.returncode == 0 and "focus=skipped" in result.stdout
     assert not focus_file(env).exists()
     assert precompact({**env, OPTION: "false"}, project).stdout == ""
@@ -363,7 +486,11 @@ def test_data_root_argument_wins(env: dict[str, str], tmp_path: Path) -> None:
 def test_set_sweeps_files_older_than_14_days(env: dict[str, str]) -> None:
     folder = Path(env["CLAUDE_PLUGIN_DATA"]) / "focus"
     folder.mkdir(parents=True)
-    old, recent, old_lock = folder / "old.md", folder / "recent.md", folder / "gone.lock"
+    old, recent, old_lock = (
+        folder / "old.md",
+        folder / "recent.md",
+        folder / "gone.lock",
+    )
     for path in (old, recent, old_lock):
         path.write_text("x", encoding="utf-8")
     day = 86400

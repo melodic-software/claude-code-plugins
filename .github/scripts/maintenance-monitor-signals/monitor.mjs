@@ -129,6 +129,7 @@ export const statusLines = (plan) =>
 
 export const STATE_ARTIFACT = "monitor-signals-state";
 export const stateLines = (plan) => plan.status.filter((s) => s.on).map(({ signal, state }) => JSON.stringify({ signal, state }));
+export const loggedLines = (plan) => plan.logged.map((f) => `- logged, not filed: ${f.title} (${f.summary})`);
 
 const ERROR_SIGNALS = new Set(["11 post-merge unreadable"]);
 export const errorLines = (findings) => findings.filter((f) => ERROR_SIGNALS.has(f.signal)).map((f) => `::error::${f.title}: ${f.summary}`);
@@ -210,7 +211,7 @@ async function main(env = process.env) {
     `Window ${windowStart.toISOString()} to ${now.toISOString()}. Findings: ${findings.length}. Filed: ${list(done.filed)}. Updated: ${list(done.updated)}. Closed: ${list(done.closed)}. Rolling issues retired: ${list(done.retired)}. Calls: ${call.used()}.`,
     "",
     ...statusLines(plan),
-    ...plan.logged.map((f) => `- logged, not filed: ${f.title} (${f.summary})`),
+    ...loggedLines(plan),
     ...plan.file.map((p) => `- plan: file ${p.family.signal}`),
     ...plan.update.map((p) => `- plan: update #${p.number} ${p.family.signal}`),
     ...plan.close.map((p) => `- plan: clear and close #${p.number} ${p.family.signal}`),

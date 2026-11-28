@@ -113,7 +113,9 @@ def eval_dir_of(plugin_dir):
                 manifest = json.load(handle)
         except (OSError, ValueError):
             continue
-        experimental = manifest.get("experimental") if isinstance(manifest, dict) else None
+        experimental = (
+            manifest.get("experimental") if isinstance(manifest, dict) else None
+        )
         named = experimental.get("evals") if isinstance(experimental, dict) else None
         if isinstance(named, str) and EVAL_DIR_NAME.match(named):
             return named
@@ -175,8 +177,7 @@ def _strip_case_yaml(text):
     if shape is not None:
         header, items = shape
         paid = [
-            bool(PAID_RE.search("\n".join(lines[start:end])))
-            for start, end in items
+            bool(PAID_RE.search("\n".join(lines[start:end]))) for start, end in items
         ]
     else:
         header, items, paid = -1, [], []
@@ -331,9 +332,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
         for ref in refs
         if ref.kind == "skill" and ref.prefix
     }
-    agents = {
-        case_skills.resolve(ref, plugin) for ref in refs if ref.kind == "agent"
-    }
+    agents = {case_skills.resolve(ref, plugin) for ref in refs if ref.kind == "agent"}
     agent_prefixes = {
         case_skills.resolve(ref, plugin)
         for ref in refs
@@ -403,7 +402,18 @@ def plugin_diff_paths(repo_root, merge_base):
     """List the plugin paths changed since merge_base as compare-arms.sh lists
     them (no renames, git's default path quoting), or None when git fails."""
     diff = subprocess.run(
-        ["git", "-C", repo_root, "diff", "--no-renames", "--name-only", merge_base, "HEAD", "--", "plugins"],
+        [
+            "git",
+            "-C",
+            repo_root,
+            "diff",
+            "--no-renames",
+            "--name-only",
+            merge_base,
+            "HEAD",
+            "--",
+            "plugins",
+        ],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -418,7 +428,9 @@ def compare_plugins(repo_root, diff_paths):
     """Return the plugins a compare run takes: compare-arms.sh refuses a
     plugin with no changed path under its skills/, agents/, context/ or evals/.
     Returns None when the repository has no such script or git failed."""
-    if diff_paths is None or not os.path.isfile(os.path.join(repo_root, *COMPARE_ARMS_SH)):
+    if diff_paths is None or not os.path.isfile(
+        os.path.join(repo_root, *COMPARE_ARMS_SH)
+    ):
         return None
     return {
         parts[1]
@@ -457,7 +469,11 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     if done.returncode == 0:
         return {}
     lines = done.stderr.splitlines()
-    if done.returncode != 1 or not lines or not lines[0].startswith(SELECT_PLUGINS_HEADER):
+    if (
+        done.returncode != 1
+        or not lines
+        or not lines[0].startswith(SELECT_PLUGINS_HEADER)
+    ):
         return None
     refused = collections.defaultdict(list)
     for line in lines[1:]:
@@ -544,7 +560,9 @@ def select_cases(repo_root, diff_base, merge_base):
                     changed_agents[old_agent] = "cut"
                     skill_or_agent_plugins.add(old_agent[0])
                 continue
-            if select_mapping.is_no_run_file_change(repo_root, merge_base, path_a, path_b):
+            if select_mapping.is_no_run_file_change(
+                repo_root, merge_base, path_a, path_b
+            ):
                 no_run_paths.add(path_b)
                 expanded.append(("M", path_b))
                 continue
@@ -675,11 +693,11 @@ def select_cases(repo_root, diff_base, merge_base):
                     code, rel_path, eval_abs, sharing, owning_case
                 ):
                     no_run_cases[plugin].add(owning_case)
-                elif (
-                    inner in ("case.yaml", "prompt.md")
-                    and select_mapping.is_description_only_case_edit(
-                        repo_root, merge_base, rel_path, inner
-                    )
+                elif inner in (
+                    "case.yaml",
+                    "prompt.md",
+                ) and select_mapping.is_description_only_case_edit(
+                    repo_root, merge_base, rel_path, inner
                 ):
                     no_run_cases[plugin].add(owning_case)
                 else:

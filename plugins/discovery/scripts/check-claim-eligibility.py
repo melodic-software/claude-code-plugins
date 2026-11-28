@@ -91,13 +91,17 @@ def check_claim(claim: dict) -> list[str]:
     if not owner:
         problems.append("source_owner is missing or empty")
     if confidence not in CONFIDENCES:
-        problems.append(f"confidence is {confidence!r}, not one of {', '.join(CONFIDENCES)}")
+        problems.append(
+            f"confidence is {confidence!r}, not one of {', '.join(CONFIDENCES)}"
+        )
         return problems
 
     has_reason = bool(norm(claim.get("single_source")))
     if confidence == FLAG:
         if kind != "content":
-            problems.append(f"{FLAG} needs claim_kind: content; a {kind} claim gets no flag")
+            problems.append(
+                f"{FLAG} needs claim_kind: content; a {kind} claim gets no flag"
+            )
         if not has_reason:
             problems.append(f"{FLAG} needs a single_source: reason")
         if owner and not any(
@@ -128,7 +132,9 @@ def check_claim(claim: dict) -> list[str]:
         if confidence in ("HIGH", FLAG):
             problems.append(f"a subject_pool claim is at most MEDIUM, not {confidence}")
         if has_reason:
-            problems.append("a claim carries single_source: or subject_pool:, never both")
+            problems.append(
+                "a claim carries single_source: or subject_pool:, never both"
+            )
     return problems
 
 

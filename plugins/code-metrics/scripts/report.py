@@ -580,7 +580,11 @@ def render(
         f"{headline}. Scope: {scope.get('mode', '?')}"
         + (f" against `{scope['base']}`" if scope.get("base") else "")
         + f", {scope.get('files', 0)} file(s)"
-        + (f", {scope['unclassified']} in no language" if scope.get("unclassified") else "")
+        + (
+            f", {scope['unclassified']} in no language"
+            if scope.get("unclassified")
+            else ""
+        )
         + (f", {scope['excluded']} excluded" if scope.get("excluded") else "")
         + "."
         + (

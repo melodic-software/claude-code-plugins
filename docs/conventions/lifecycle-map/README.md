@@ -195,7 +195,7 @@ otherwise they run only in a person's own Claude Code session:
 `autonomy`, `bugs`, `codebase-health`, `computer-use`, `context-budget`, `context-usage`,
 `corrections`, `coupling`, `debugging`, `desktop-notification`, `developer-experience`,
 `discipline`, `disk-hygiene`, `display-redaction`, `docs-naming`, `domain-driven-design`,
-`education`, `engineering-concepts`, `eol-normalizer`, `event-storming`, `explainer-video`, `external-agents`, `fleet`,
+`education`, `engineering-guidance`, `eol-normalizer`, `event-storming`, `explainer-video`, `external-agents`, `fleet`,
 `gaming`, `github`, `go-format`, `harness-config`, `harness-memory`,
 `javascript-format`, `kindle-dedrm`, `machine-health`, `markdown-format`, `mcp-tools`, `miro`,
 `naming`, `overengineering`, `pixel-art`, `playgrounds`, `plugin-diagnostics`,

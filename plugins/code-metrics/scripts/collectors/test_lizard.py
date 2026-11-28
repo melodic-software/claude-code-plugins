@@ -155,6 +155,35 @@ class LizardAdapterTests(unittest.TestCase):
         self.assertEqual(run("collect", "python", "halstead", "x.py").returncode, 2)
         self.assertEqual(run("wat").returncode, 2)
 
+    def test_collect_passes_worker_threads_and_orders_rows_deterministically(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            argv_log = root / "argv.txt"
+            reversed_csv = root / "reversed.csv"
+            lines = CAPTURE.read_text(encoding="utf-8").splitlines()
+            reversed_csv.write_text("\n".join(reversed(lines)) + "\n", encoding="utf-8")
+            body = f'printf "%s\\n" "$@" > "{argv_log}"\ncat "{reversed_csv}"\n'
+            write_stub(root / "lizard", version_gate("1.24.0") + body)
+            result = run(
+                "collect",
+                "python",
+                "cyclomatic",
+                f"{SOURCES}/cm_sample.py",
+                path_prefix=root,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            argv = argv_log.read_text(encoding="utf-8").splitlines()
+            self.assertIn("-t", argv)
+            t_idx = argv.index("-t")
+            self.assertTrue(argv[t_idx + 1].isdigit() and int(argv[t_idx + 1]) >= 1)
+            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            self.assertEqual(
+                [(r["function"], r["start_line"]) for r in rows],
+                [("classify", 9), ("classify.inner", 12)],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

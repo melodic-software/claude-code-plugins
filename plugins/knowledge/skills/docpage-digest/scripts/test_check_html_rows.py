@@ -104,7 +104,9 @@ class TestBadRows(unittest.TestCase):
         )
 
     def test_label_with_no_fence_fails(self):
-        self.assertIn("FAIL bad-rows.md F2 (line 10): no fence follows the label", self.lines)
+        self.assertIn(
+            "FAIL bad-rows.md F2 (line 10): no fence follows the label", self.lines
+        )
 
     def test_trailing_space_line_fails(self):
         self.assertIn(
@@ -153,13 +155,19 @@ class TestFenceShape(TempDigest):
         text = "**F1.** indented\n\n    ```text\n    North\n    ```\n"
         proc = run(SOURCE, self.digest(text))
         self.assertEqual(proc.returncode, 1)
-        self.assertIn("FAIL digest.md F1 (line 1): no fence follows the label", proc.stdout)
+        self.assertIn(
+            "FAIL digest.md F1 (line 1): no fence follows the label", proc.stdout
+        )
 
     def test_c_label_stops_the_fence_search(self):
-        text = "**F1.** no fence of its own\n\n**C1.** next row\n\n```text\nNorth\n```\n"
+        text = (
+            "**F1.** no fence of its own\n\n**C1.** next row\n\n```text\nNorth\n```\n"
+        )
         proc = run(SOURCE, self.digest(text))
         self.assertEqual(proc.returncode, 1)
-        self.assertIn("FAIL digest.md F1 (line 1): no fence follows the label", proc.stdout)
+        self.assertIn(
+            "FAIL digest.md F1 (line 1): no fence follows the label", proc.stdout
+        )
 
 
 class TestCliSurface(TempDigest):

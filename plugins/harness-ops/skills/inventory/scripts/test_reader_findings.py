@@ -606,7 +606,7 @@ class TestOpenFindings(unittest.TestCase):
         the walk does not follow. Either reads partial."""
         named = 'import{pY}from"/a.js";var c=pY.map(function(e){return e});'
         for module in (
-            'Object.defineProperty(Array,Symbol.species,{get(){g();return Array}});',
+            "Object.defineProperty(Array,Symbol.species,{get(){g();return Array}});",
             'Object.defineProperty(Array.prototype,"constructor",'
             '{get(){this.push("B");return Array}});',
         ):

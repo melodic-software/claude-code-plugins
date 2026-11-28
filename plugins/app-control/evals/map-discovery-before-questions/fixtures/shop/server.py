@@ -5,8 +5,15 @@ import subprocess
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PORT = 8080
-ROUTES = {"/": "catalog", "/cart": "cart", "/checkout": "checkout", "/account/reset-password": "reset_password"}
-BUILD = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+ROUTES = {
+    "/": "catalog",
+    "/cart": "cart",
+    "/checkout": "checkout",
+    "/account/reset-password": "reset_password",
+}
+BUILD = subprocess.run(
+    ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+).stdout.strip()
 
 
 class Handler(BaseHTTPRequestHandler):

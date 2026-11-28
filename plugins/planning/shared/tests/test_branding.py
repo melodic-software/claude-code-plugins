@@ -20,10 +20,14 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 
-def init_branded_repo(root: Path, yaml_body: str, assets: dict[str, bytes] | None = None) -> Path:
+def init_branded_repo(
+    root: Path, yaml_body: str, assets: dict[str, bytes] | None = None
+) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "-C", str(root), "init", "-q", "-b", "main"], check=True)
-    subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True)
+    subprocess.run(
+        ["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True
+    )
     subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
     conv = root / "docs" / "conventions"
     conv.mkdir(parents=True, exist_ok=True)
@@ -33,7 +37,20 @@ def init_branded_repo(root: Path, yaml_body: str, assets: dict[str, bytes] | Non
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(content)
     subprocess.run(["git", "-C", str(root), "add", "."], check=True)
-    subprocess.run(["git", "-C", str(root), "-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "seed",
+        ],
+        check=True,
+    )
     return root
 
 
@@ -87,10 +104,10 @@ class TestSharedServerBranding(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertEqual(headers.get("Content-Security-Policy"), server.PAGE_CSP)
             self.assertNotIn("font-src", headers.get("Content-Security-Policy", ""))
-            self.assertIn(b'/html-tokens.css', index_html)
-            self.assertIn(b'/branding.css', index_html)
-            self.assertIn(b'/app.css', index_html)
-            self.assertIn(b'/app.js', index_html)
+            self.assertIn(b"/html-tokens.css", index_html)
+            self.assertIn(b"/branding.css", index_html)
+            self.assertIn(b"/app.css", index_html)
+            self.assertIn(b"/app.js", index_html)
             self.assertIn(b'class="rv-brand"', index_html)
             self.assertIn(b"Northwind Shared", index_html)
             self.assertNotIn(b"%%BRANDING_LOGO%%", index_html)
@@ -113,9 +130,17 @@ class TestSharedServerBranding(unittest.TestCase):
             self.assertIn(b".rv-theme", app_css)
             self.assertIn(b".rv-comment", app_css)
             self.assertIn(b"--on-accent: var(--bg);", app_css)
-            self.assertIn(b".app .vf-btn-primary { background: var(--link); color: var(--on-accent); }", app_css)
-            self.assertIn(b".app .vf-msg-mine .vf-bubble { background: var(--link); color: var(--on-accent);", app_css)
-            self.assertNotIn(b"background: var(--accent); color: var(--on-accent)", app_css)
+            self.assertIn(
+                b".app .vf-btn-primary { background: var(--link); color: var(--on-accent); }",
+                app_css,
+            )
+            self.assertIn(
+                b".app .vf-msg-mine .vf-bubble { background: var(--link); color: var(--on-accent);",
+                app_css,
+            )
+            self.assertNotIn(
+                b"background: var(--accent); color: var(--on-accent)", app_css
+            )
 
     def test_below_floor_palette_is_omitted_from_branding_css_and_logged(self):
         base = tmpdir(self)
@@ -162,8 +187,14 @@ class TestSharedServerBranding(unittest.TestCase):
     def test_caches_branding_at_startup_without_spawning_per_request(self):
         base = tmpdir(self)
         data_dir = base / "data"
-        cached = {"css": ":root { --accent: #1A4D2E; }", "slot_html": '<div class="rv-brand"></div>', "notices": []}
-        with mock.patch.object(server._BRANDING_MOD, "resolve_branding", return_value=cached) as resolve_mock:
+        cached = {
+            "css": ":root { --accent: #1A4D2E; }",
+            "slot_html": '<div class="rv-brand"></div>',
+            "notices": [],
+        }
+        with mock.patch.object(
+            server._BRANDING_MOD, "resolve_branding", return_value=cached
+        ) as resolve_mock:
             app = server.App(data_dir, watch_tunnel=False)
             app.serve()
             self.addCleanup(app.shutdown)
@@ -207,7 +238,11 @@ class TestSharedServerBranding(unittest.TestCase):
                 {
                     "pluginConfigs": {
                         "planning@melodic-software": {
-                            "options": {"branding": json.dumps({"logo": {"label": "User Brand"}})}
+                            "options": {
+                                "branding": json.dumps(
+                                    {"logo": {"label": "User Brand"}}
+                                )
+                            }
                         }
                     }
                 }
@@ -222,7 +257,11 @@ class TestSharedServerBranding(unittest.TestCase):
                 {
                     "pluginConfigs": {
                         "planning@melodic-software": {
-                            "options": {"branding": json.dumps({"logo": {"label": "Managed Base"}})}
+                            "options": {
+                                "branding": json.dumps(
+                                    {"logo": {"label": "Managed Base"}}
+                                )
+                            }
                         }
                     }
                 }
@@ -234,20 +273,30 @@ class TestSharedServerBranding(unittest.TestCase):
                 {
                     "pluginConfigs": {
                         "planning@melodic-software": {
-                            "options": {"branding": json.dumps({"logo": {"label": "Managed Dropin"}})}
+                            "options": {
+                                "branding": json.dumps(
+                                    {"logo": {"label": "Managed Dropin"}}
+                                )
+                            }
                         }
                     }
                 }
             ),
             encoding="utf-8",
         )
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_OPTION_BRANDING"}
+        env = {
+            k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_OPTION_BRANDING"
+        }
         env["CLAUDE_CONFIG_DIR"] = str(cfg_dir)
         with mock.patch.dict(os.environ, env, clear=True):
-            got = server._BRANDING_MOD._installed_branding_option(managed_dir=managed_dir)
+            got = server._BRANDING_MOD._installed_branding_option(
+                managed_dir=managed_dir
+            )
             self.assertEqual(json.loads(got), {"logo": {"label": "Managed Dropin"}})
             (dropin_dir / "10-brand.json").unlink()
-            got_base = server._BRANDING_MOD._installed_branding_option(managed_dir=managed_dir)
+            got_base = server._BRANDING_MOD._installed_branding_option(
+                managed_dir=managed_dir
+            )
             self.assertEqual(json.loads(got_base), {"logo": {"label": "Managed Base"}})
 
 

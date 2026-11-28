@@ -14,7 +14,11 @@ LEG = Path(__file__).resolve().parent / "lane-legs" / "leg.json"
 
 def sealed(tmp_path: Path, text: str | None = None) -> Path:
     path = tmp_path / "1-1-check-intent.json.gz"
-    path.write_bytes(gzip.compress((LEG.read_text(encoding="utf-8") if text is None else text).encode("utf-8")))
+    path.write_bytes(
+        gzip.compress(
+            (LEG.read_text(encoding="utf-8") if text is None else text).encode("utf-8")
+        )
+    )
     return path
 
 
@@ -45,7 +49,10 @@ def test_stream_fields_gain_their_transcript_names(tmp_path):
     assert init["version"] == "9.9.1"
     assert init["cwd"] == "/runner/work/widget"
     assert all(r["sessionId"] == "11111111-1111-4111-8111-111111111111" for r in got)
-    assert tool_result["toolUseResult"] == {"type": "text", "file": {"filePath": "/runner/work/widget/config.yaml"}}
+    assert tool_result["toolUseResult"] == {
+        "type": "text",
+        "file": {"filePath": "/runner/work/widget/config.yaml"},
+    }
     assert compact["compactMetadata"] == {"trigger": "auto", "preTokens": 150000}
 
 
@@ -53,7 +60,11 @@ def test_a_message_inside_a_subagent_is_a_sidechain_record(tmp_path):
     got = records(sealed(tmp_path))
 
     assert [r["uuid"][-1] for r in got if r.get("isSidechain")] == ["7", "8"]
-    assert all(r.get("isSidechain") is False for r in got if r["type"] in {"assistant", "user"} and r["parent_tool_use_id"] is None)
+    assert all(
+        r.get("isSidechain") is False
+        for r in got
+        if r["type"] in {"assistant", "user"} and r["parent_tool_use_id"] is None
+    )
 
 
 def test_the_original_stream_fields_stay(tmp_path):
@@ -76,7 +87,11 @@ def test_usage_counts_once_per_message_across_streamed_records(tmp_path):
 
 def test_a_transcript_jsonl_is_not_normalized(tmp_path):
     path = tmp_path / "s.jsonl"
-    path.write_text(json.dumps({"type": "user", "session_id": "x", "parent_tool_use_id": "t"}) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps({"type": "user", "session_id": "x", "parent_tool_use_id": "t"})
+        + "\n",
+        encoding="utf-8",
+    )
 
     (record,) = records(path)
 
@@ -109,7 +124,15 @@ def test_a_top_level_value_that_is_not_an_array_is_a_bad_line(tmp_path):
 
 
 def test_stream_only_message_types_are_known(tmp_path):
-    for kind in ("rate_limit_event", "stream_event", "tool_progress", "tool_use_summary", "auth_status", "prompt_suggestion", "conversation_reset"):
+    for kind in (
+        "rate_limit_event",
+        "stream_event",
+        "tool_progress",
+        "tool_use_summary",
+        "auth_status",
+        "prompt_suggestion",
+        "conversation_reset",
+    ):
         assert transcript_reader.record_kind({"type": kind}) == kind
 
 

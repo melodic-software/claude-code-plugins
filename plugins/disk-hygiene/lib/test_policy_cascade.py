@@ -43,7 +43,9 @@ class PolicyCascadeTests(unittest.TestCase):
         self.assertNotIn("MUTATED", p2["protected_exact_names"])
         self.assertGreater(len(p2["hints"]), 0)
 
-    def test_baseline_protected_names_does_not_reread_disk_after_first_load(self) -> None:
+    def test_baseline_protected_names_does_not_reread_disk_after_first_load(
+        self,
+    ) -> None:
         policy_cascade.load_baseline_snapshot.cache_clear()
         _ = policy_cascade.baseline_protected_names()
         with mock.patch.object(

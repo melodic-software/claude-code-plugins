@@ -5,6 +5,7 @@ The ring is drawn as a rounded band: an accent stroke on the line `gap` px outsi
 halo HALO strokes wide that starts half a stroke outside that line and reaches inward. The band's inner edge is
 therefore (HALO - 0.5) strokes inside the line, and the gap keeps CLEAR px more so the halo stays off the box.
 """
+
 from collections import namedtuple
 
 HALO = 1.8
@@ -13,7 +14,7 @@ SMALL_TARGET = 120
 SMALL_SCALE = 2.5
 SMALL_ZOOM_END = 1.1
 
-Ring = namedtuple('Ring', 'stroke gaps line outer bbox')
+Ring = namedtuple("Ring", "stroke gaps line outer bbox")
 
 
 def small_scale(box, z):

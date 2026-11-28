@@ -176,7 +176,11 @@ def _new_inline_subagent(sub_id: str, spawn: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _count_inline_subagent(event: dict[str, Any], subs: dict[str, dict[str, Any]], spawns: dict[str, dict[str, Any]]) -> None:
+def _count_inline_subagent(
+    event: dict[str, Any],
+    subs: dict[str, dict[str, Any]],
+    spawns: dict[str, dict[str, Any]],
+) -> None:
     sub_id = str(event.get("parent_tool_use_id"))
     sub = subs.setdefault(sub_id, _new_inline_subagent(sub_id, spawns.get(sub_id, {})))
     content = _as_list(_as_dict(event.get("message")).get("content"))
@@ -186,7 +190,13 @@ def _count_inline_subagent(event: dict[str, Any], subs: dict[str, dict[str, Any]
             if isinstance(item, dict) and item.get("type") == "tool_use":
                 sub["tools"][str(item.get("name", "unknown"))] += 1
     elif event.get("type") == "user":
-        sub["rejection_count"] += sum(1 for item in content if isinstance(item, dict) and item.get("type") == "tool_result" and item.get("is_error"))
+        sub["rejection_count"] += sum(
+            1
+            for item in content
+            if isinstance(item, dict)
+            and item.get("type") == "tool_result"
+            and item.get("is_error")
+        )
 
 
 def _leg_result(event: dict[str, Any]) -> dict[str, Any]:
@@ -197,13 +207,17 @@ def _leg_result(event: dict[str, Any]) -> dict[str, Any]:
         "is_error": event.get("is_error"),
         "num_turns": event.get("num_turns"),
         "duration_ms": event.get("duration_ms"),
-        "api_error_status": status if isinstance(status, int) and not isinstance(status, bool) else None,
+        "api_error_status": status
+        if isinstance(status, int) and not isinstance(status, bool)
+        else None,
         "models": sorted(_as_dict(event.get("modelUsage"))),
         "permission_denials": len(denials) if isinstance(denials, list) else 0,
     }
 
 
-def parse_main_transcript(filepath: Path, lane_leg: bool = False) -> dict[str, Any] | None:
+def parse_main_transcript(
+    filepath: Path, lane_leg: bool = False
+) -> dict[str, Any] | None:
     """Collect metrics from a main transcript read through the shared transcript reader.
 
     Tokens count once per assistant message; `human_messages` counts typed turns only. With
@@ -250,7 +264,11 @@ def parse_main_transcript(filepath: Path, lane_leg: bool = False) -> dict[str, A
             if event.get("type") == "result":
                 leg_result = _leg_result(event)
             for item in _as_list(_as_dict(event.get("message")).get("content")):
-                if isinstance(item, dict) and item.get("type") == "tool_use" and item.get("name") in {"Agent", "Task"}:
+                if (
+                    isinstance(item, dict)
+                    and item.get("type") == "tool_use"
+                    and item.get("name") in {"Agent", "Task"}
+                ):
                     agent_spawns[str(item.get("id"))] = _as_dict(item.get("input"))
         timestamp = event.get("timestamp")
         if isinstance(timestamp, str) and timestamp:
@@ -280,9 +298,7 @@ def parse_main_transcript(filepath: Path, lane_leg: bool = False) -> dict[str, A
                     metrics["stop_reasons"][stop] += 1
 
                 ledger.add(event)
-                _count_tools_and_extract_paths(
-                    _as_list(msg.get("content")), metrics
-                )
+                _count_tools_and_extract_paths(_as_list(msg.get("content")), metrics)
 
             case "user":
                 metrics["user_turns"] += 1
@@ -759,14 +775,28 @@ def parse_one_leg(path: Path) -> dict[str, Any]:
     leg_id = path.name.removesuffix(".gz").removesuffix(".json")
     metrics = parse_main_transcript(path, lane_leg=True)
     if metrics is None:
-        return {"id": leg_id, "path": str(path), "transcript_present": False, "error": f"No leg transcript at {path}"}
+        return {
+            "id": leg_id,
+            "path": str(path),
+            "transcript_present": False,
+            "error": f"No leg transcript at {path}",
+        }
     if metrics["decoded_records"] == 0:
-        return {"id": leg_id, "path": str(path), "transcript_present": False, "error": f"unreadable leg transcript at {path}: no message decoded"}
+        return {
+            "id": leg_id,
+            "path": str(path),
+            "transcript_present": False,
+            "error": f"unreadable leg transcript at {path}: no message decoded",
+        }
     data = build_session_data(leg_id, metrics, metrics["inline_subagents"])
     result = metrics["leg_result"]
     data["result"] = result
     data["timing_source"] = "timestamps" if metrics["first_timestamp"] else "none"
-    if not metrics["first_timestamp"] and result and isinstance(result.get("duration_ms"), int):
+    if (
+        not metrics["first_timestamp"]
+        and result
+        and isinstance(result.get("duration_ms"), int)
+    ):
         data["timing_source"] = "result"
         data["session"]["duration_minutes"] = round(result["duration_ms"] / 60000, 1)
     return {"id": leg_id, "path": str(path), "transcript_present": True, "data": data}
@@ -795,7 +825,11 @@ def build_legs_output(paths: list[Path]) -> dict[str, Any]:
             f"{totals['total_compactions']} compaction(s)"
         ),
         "legs": legs,
-        "aggregate": {**totals, "all_tools": dict(tools.most_common()), "all_models": sorted(models)},
+        "aggregate": {
+            **totals,
+            "all_tools": dict(tools.most_common()),
+            "all_models": sorted(models),
+        },
     }
 
 

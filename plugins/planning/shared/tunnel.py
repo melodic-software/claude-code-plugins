@@ -58,11 +58,20 @@ LOCK = ".shared-tunnel.lock"
 URL = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
 BANNER = re.compile(r"\|\s+(" + URL.pattern + r")/?\s+\|")
 READY = re.compile(r"Registered tunnel connection")
-CONNECTOR = re.compile(r"Generated Connector ID: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
-HOSTNAME = re.compile(r"(?=.{4,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
+CONNECTOR = re.compile(
+    r"Generated Connector ID: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+)
+HOSTNAME = re.compile(
+    r"(?=.{4,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]"
+)
 START_SECONDS = 30.0
 RETIRE_SECONDS = 600.0
-TOKEN_ENV = ("TUNNEL_TOKEN", "TUNNEL_TOKEN_FILE", "CLOUDFLARE_API_TOKEN", "CF_API_TOKEN")
+TOKEN_ENV = (
+    "TUNNEL_TOKEN",
+    "TUNNEL_TOKEN_FILE",
+    "CLOUDFLARE_API_TOKEN",
+    "CF_API_TOKEN",
+)
 EXE = "cloudflared.exe" if detached.WINDOWS else "cloudflared"
 MISSING = "missing prerequisite: cloudflared (not on PATH; see the planning plugin's prerequisites.json)"
 
@@ -148,12 +157,40 @@ def _windows_acl(path):
 
     advapi = ctypes.WinDLL("advapi32", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    advapi.GetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
-    advapi.GetSecurityDescriptorDacl.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL), ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL)]
-    advapi.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
-    advapi.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
-    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-    advapi.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    advapi.GetFileSecurityW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi.GetSecurityDescriptorDacl.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.BOOL),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(wintypes.BOOL),
+    ]
+    advapi.GetAce.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi.ConvertSidToStringSidW.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.LPWSTR),
+    ]
+    advapi.OpenProcessToken.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi.GetTokenInformation.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
     kernel.GetCurrentProcess.restype = wintypes.HANDLE
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel.LocalFree.argtypes = [ctypes.c_void_p]
@@ -168,7 +205,9 @@ def _windows_acl(path):
             kernel.LocalFree(out)
 
     token = wintypes.HANDLE()
-    if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
+    if not advapi.OpenProcessToken(
+        kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)
+    ):
         return None
     try:
         need = wintypes.DWORD()
@@ -185,7 +224,11 @@ def _windows_acl(path):
         return None
     sd = ctypes.create_string_buffer(need.value)
     present, defaulted, acl = wintypes.BOOL(), wintypes.BOOL(), ctypes.c_void_p()
-    if not advapi.GetFileSecurityW(path, 4, sd, need, ctypes.byref(need)) or not advapi.GetSecurityDescriptorDacl(sd, ctypes.byref(present), ctypes.byref(acl), ctypes.byref(defaulted)):
+    if not advapi.GetFileSecurityW(
+        path, 4, sd, need, ctypes.byref(need)
+    ) or not advapi.GetSecurityDescriptorDacl(
+        sd, ctypes.byref(present), ctypes.byref(acl), ctypes.byref(defaulted)
+    ):
         return None
     if not present.value or not acl.value:
         return me, ["S-1-1-0"]
@@ -194,7 +237,10 @@ def _windows_acl(path):
         ace = ctypes.c_void_p()
         if not advapi.GetAce(acl, i, ctypes.byref(ace)):
             return None
-        kind, flags = ctypes.c_uint8.from_address(ace.value).value, ctypes.c_uint8.from_address(ace.value + 1).value
+        kind, flags = (
+            ctypes.c_uint8.from_address(ace.value).value,
+            ctypes.c_uint8.from_address(ace.value + 1).value,
+        )
         if kind == 1 or flags & 0x08:
             continue
         sids.append((sid_text(ace.value + 8) or "?") if kind == 0 else "?")
@@ -225,14 +271,20 @@ def read(data_dir):
 
 
 def _write(data_dir, rec, path=None):
-    detached.write_private(path or Path(data_dir) / RECORD, json.dumps(rec, indent=2) + "\n")
+    detached.write_private(
+        path or Path(data_dir) / RECORD, json.dumps(rec, indent=2) + "\n"
+    )
 
 
 def _identity(rec):
     """(pid, marker, start) that detached.alive and stop check. The marker is only a program name,
     which another cloudflared, a reused pid, or on POSIX any command line naming it also carries;
     processStart is what names our process, so a record without one matches nothing."""
-    return rec["pid"], rec.get("marker") or "cloudflared", rec.get("processStart") or "unknown"
+    return (
+        rec["pid"],
+        rec.get("marker") or "cloudflared",
+        rec.get("processStart") or "unknown",
+    )
 
 
 def _legacy_start(rec):
@@ -241,7 +293,9 @@ def _legacy_start(rec):
     quick tunnel to the recorded port, and its start readable. A command line that cannot be read
     refuses it on every OS."""
     pid = rec["pid"]
-    if pid == os.getpid() or not detached.alive(pid, rec.get("marker") or "cloudflared"):
+    if pid == os.getpid() or not detached.alive(
+        pid, rec.get("marker") or "cloudflared"
+    ):
         return None
     args = detached.command_line(pid)
     if args is None or "tunnel" not in args or not _points_at(args, rec.get("port")):
@@ -292,8 +346,20 @@ def _wait_url(proc, log, seconds, pattern=BANNER):
     return None
 
 
-def _start(data_dir, port, hostname="", token_file="", retired_entry=None, verify=None, path=None, log_name=LOG, fields=None):
-    problem = hostname and (hostname_problem(hostname) or token_file_problem(token_file))
+def _start(
+    data_dir,
+    port,
+    hostname="",
+    token_file="",
+    retired_entry=None,
+    verify=None,
+    path=None,
+    log_name=LOG,
+    fields=None,
+):
+    problem = hostname and (
+        hostname_problem(hostname) or token_file_problem(token_file)
+    )
     if problem:
         raise TunnelDown(problem)
     exe = binary()
@@ -302,11 +368,17 @@ def _start(data_dir, port, hostname="", token_file="", retired_entry=None, verif
     d = Path(data_dir)
     log = d / log_name
     try:
-        proc = detached.spawn(_command(exe, port, hostname, token_file), log=log, env=child_env(), cwd=d)
+        proc = detached.spawn(
+            _command(exe, port, hostname, token_file), log=log, env=child_env(), cwd=d
+        )
     except OSError as exc:
         raise TunnelDown(f"cloudflared did not start: {exc}") from exc
     seconds = float(os.environ.get("SHARED_TUNNEL_SECONDS") or START_SECONDS)
-    url = (f"https://{hostname}" if _wait_url(proc, log, seconds, READY) else None) if hostname else _wait_url(proc, log, seconds)
+    url = (
+        (f"https://{hostname}" if _wait_url(proc, log, seconds, READY) else None)
+        if hostname
+        else _wait_url(proc, log, seconds)
+    )
     start = detached.started(proc.pid) if url else None
     problem = None
     if start is not None and verify:
@@ -319,13 +391,32 @@ def _start(data_dir, port, hostname="", token_file="", retired_entry=None, verif
             proc.kill()
             proc.wait()
         if problem:
-            raise TunnelDown(f"not switching: {problem}; the current tunnel keeps running")
+            raise TunnelDown(
+                f"not switching: {problem}; the current tunnel keeps running"
+            )
         if url is None:
-            what = f"no connection for {hostname}" if hostname else "no trycloudflare.com address"
+            what = (
+                f"no connection for {hostname}"
+                if hostname
+                else "no trycloudflare.com address"
+            )
             raise TunnelDown(f"cloudflared printed {what} in time (log: {log})")
-        raise TunnelDown(f"when cloudflared pid {proc.pid} started cannot be read, so it could not be told from a later program with its pid")
-    marker = Path((detached.describe(proc.pid) or exe) if detached.WINDOWS else exe).stem.lower()
-    rec = {**(fields or {}), "pid": proc.pid, "url": url, "port": port, "startedAt": time.time(), "marker": marker, "processStart": start, "adopted": False}
+        raise TunnelDown(
+            f"when cloudflared pid {proc.pid} started cannot be read, so it could not be told from a later program with its pid"
+        )
+    marker = Path(
+        (detached.describe(proc.pid) or exe) if detached.WINDOWS else exe
+    ).stem.lower()
+    rec = {
+        **(fields or {}),
+        "pid": proc.pid,
+        "url": url,
+        "port": port,
+        "startedAt": time.time(),
+        "marker": marker,
+        "processStart": start,
+        "adopted": False,
+    }
     if hostname:
         rec.update(hostname=hostname, tokenFile=token_file)
         with contextlib.suppress(OSError):
@@ -357,7 +448,12 @@ def ensure(data_dir, port, hostname="", token_file="", verify=None, fields=None)
                 rec.update(fields)
                 _write(d, rec)
             return rec
-        if hostname and rec and rec.get("port") == port and rec["url"] == f"https://{hostname}":
+        if (
+            hostname
+            and rec
+            and rec.get("port") == port
+            and rec["url"] == f"https://{hostname}"
+        ):
             _end(rec)
             rec = None
         old = (rec or read(d) or {}).get("retired")
@@ -365,13 +461,27 @@ def ensure(data_dir, port, hostname="", token_file="", verify=None, fields=None)
         if rec and not keep:
             _end(rec)
         if not keep:
-            return _start(d, port, hostname, token_file, retired_entry=old, fields=fields)
+            return _start(
+                d, port, hostname, token_file, retired_entry=old, fields=fields
+            )
         if verify is None:
             _end(keep)
             new = _start(d, port, hostname, token_file, fields=fields)
         else:
-            entry = {k: keep[k] for k in ("pid", "url", "marker", "processStart", "adopted") if k in keep} | {"until": time.time() + _retire_seconds()}
-            new = _start(d, port, hostname, token_file, retired_entry=entry, verify=verify, fields=fields)
+            entry = {
+                k: keep[k]
+                for k in ("pid", "url", "marker", "processStart", "adopted")
+                if k in keep
+            } | {"until": time.time() + _retire_seconds()}
+            new = _start(
+                d,
+                port,
+                hostname,
+                token_file,
+                retired_entry=entry,
+                verify=verify,
+                fields=fields,
+            )
         if old and detached.alive(*_identity(old)):
             _end(old)
         return new
@@ -387,8 +497,15 @@ def fall_back(data_dir, port):
         old = (rec or read(d) or {}).get("retired")
         if rec:
             _end(rec)
-        if _has_pid(old) and URL.fullmatch(str(old.get("url"))) and detached.alive(*_identity(old)):
-            back = {k: v for k, v in old.items() if k != "until"} | {"port": port, "startedAt": time.time()}
+        if (
+            _has_pid(old)
+            and URL.fullmatch(str(old.get("url")))
+            and detached.alive(*_identity(old))
+        ):
+            back = {k: v for k, v in old.items() if k != "until"} | {
+                "port": port,
+                "startedAt": time.time(),
+            }
             _write(d, back)
             return back
     return ensure(d, port)
@@ -433,7 +550,10 @@ def _points_at(args, port):
         to = (target.scheme, target.hostname, target.port)
     except ValueError:
         return False
-    return isinstance(port, int) and to in (("http", "127.0.0.1", port), ("http", "localhost", port))
+    return isinstance(port, int) and to in (
+        ("http", "127.0.0.1", port),
+        ("http", "localhost", port),
+    )
 
 
 def adoptable(pid, port):
@@ -443,7 +563,9 @@ def adoptable(pid, port):
     whose command line cannot be read is refused on every OS."""
     name = detached.exe_name(pid)
     if name is None or (name.lower() != EXE if detached.WINDOWS else name != EXE):
-        return f"no cloudflared runs as pid {pid}" + (f" (its program is {name})" if name else "")
+        return f"no cloudflared runs as pid {pid}" + (
+            f" (its program is {name})" if name else ""
+        )
     args = detached.command_line(pid)
     if args is None:
         return f"the command line of cloudflared pid {pid} cannot be read, so the port it points at is unknown"
@@ -461,10 +583,20 @@ def adopt(data_dir, pid, url, port):
         raise TunnelDown(why)
     start = detached.started(pid)
     if start is None:
-        raise TunnelDown(f"when cloudflared pid {pid} started cannot be read, so it could not be told from a later program with its pid")
+        raise TunnelDown(
+            f"when cloudflared pid {pid} started cannot be read, so it could not be told from a later program with its pid"
+        )
     d = Path(data_dir)
     with detached.locked(d / LOCK):
-        rec = {"pid": pid, "url": url.rstrip("/"), "port": port, "startedAt": time.time(), "marker": "cloudflared", "processStart": start, "adopted": True}
+        rec = {
+            "pid": pid,
+            "url": url.rstrip("/"),
+            "port": port,
+            "startedAt": time.time(),
+            "marker": "cloudflared",
+            "processStart": start,
+            "adopted": True,
+        }
         _write(d, rec)
         return rec
 
@@ -502,7 +634,11 @@ def read_live(path):
 def live_records(data_dir):
     """[(path, record)] for every live record in the data folder, by id."""
     folder = Path(data_dir) / LIVE_DIR
-    found = ((p, read_live(p)) for p in sorted(folder.glob("*.json"))) if folder.is_dir() else ()
+    found = (
+        ((p, read_live(p)) for p in sorted(folder.glob("*.json")))
+        if folder.is_dir()
+        else ()
+    )
     return [(p, rec) for p, rec in found if rec]
 
 
@@ -528,7 +664,11 @@ def _server(rec):
     srv = rec.get("server")
     if not _has_pid(srv):
         return None
-    return srv["pid"], srv.get("marker") or "liveserve", srv.get("processStart") or "unknown"
+    return (
+        srv["pid"],
+        srv.get("marker") or "liveserve",
+        srv.get("processStart") or "unknown",
+    )
 
 
 def tunnel_running(rec):
@@ -557,8 +697,16 @@ def start_live(path, port, server=None, fresh=False):
             raise TunnelDown(f"live prototype {rec['id']} was stopped")
         if tunnel_running(rec):
             detached.stop(*_identity(rec))
-        fields = {k: rec[k] for k in ("id", "server") if k in rec} | ({"server": server} if server else {})
-        new = _start(path.parent, port, path=path, log_name=f"{path.stem}.cloudflared.log", fields=fields)
+        fields = {k: rec[k] for k in ("id", "server") if k in rec} | (
+            {"server": server} if server else {}
+        )
+        new = _start(
+            path.parent,
+            port,
+            path=path,
+            log_name=f"{path.stem}.cloudflared.log",
+            fields=fields,
+        )
     if not URL.fullmatch(new["url"]):
         end_live(path, "failed")
         raise TunnelDown(f"{new['url']} is not a trycloudflare.com address")
@@ -592,7 +740,9 @@ def sweep_live(data_dir, every=False, reason="failed"):
     `every`, each one, stopping whatever of it still runs; the records ended."""
     out = []
     for path, rec in live_records(data_dir):
-        if "endedAt" in rec or (not every and (tunnel_running(rec) or server_running(rec))):
+        if "endedAt" in rec or (
+            not every and (tunnel_running(rec) or server_running(rec))
+        ):
             continue
         done = end_live(path, reason)
         if done:

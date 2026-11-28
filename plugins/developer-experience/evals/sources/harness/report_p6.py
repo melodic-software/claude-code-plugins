@@ -21,8 +21,16 @@ from pathlib import Path
 EVALS = Path(__file__).resolve().parent.parent
 TASK = ["S1", "S3", "S4", "S5", "S6", "S7", "T1", "T3"]
 HELD = ["H-build", "H-audit"]
-FIRE = {"S1": "build-cli", "S4": "build-cli", "S5": "build-cli", "S3": "audit-tools", "S6": "audit-tools",
-        "S7": "audit-tools", "H-build": "build-cli", "H-audit": "audit-tools"}
+FIRE = {
+    "S1": "build-cli",
+    "S4": "build-cli",
+    "S5": "build-cli",
+    "S3": "audit-tools",
+    "S6": "audit-tools",
+    "S7": "audit-tools",
+    "H-build": "build-cli",
+    "H-audit": "audit-tools",
+}
 QUIET = ["S2", "Q-build", "Q-audit", "NM-explain", "NM-script"]
 PASSFAIL = ["S2", "T2", "T4", "N1", "Q-build", "Q-audit", "NM-explain", "NM-script"]
 ARMS = ("A0", "A1", "A2")
@@ -35,7 +43,9 @@ def load(roots):
             meta = json.loads(mp.read_text())
             sp = mp.parent / "score.json"
             score = json.loads(sp.read_text()) if sp.exists() else None
-            runs[(meta["scenario"], meta["arm"], meta["model_alias"])].append((meta, score))
+            runs[(meta["scenario"], meta["arm"], meta["model_alias"])].append(
+                (meta, score)
+            )
     for v in runs.values():
         v.sort(key=lambda r: r[0]["run"])
     return runs
@@ -58,21 +68,32 @@ def fmt_cell(rs):
 
 def per_run(runs):
     print("## Per-run record\n")
-    print("| Scenario | Arm | Model | Run | CLI | Model id | Turns | Output tokens | Duration s | Valid | Skill calls |")
+    print(
+        "| Scenario | Arm | Model | Run | CLI | Model id | Turns | Output tokens | Duration s | Valid | Skill calls |"
+    )
     print("|---|---|---|---|---|---|---|---|---|---|---|")
     for (sc, arm, model), rs in sorted(runs.items()):
         for meta, score in rs:
-            calls = ", ".join(s.split(":")[-1] for s in (score or {}).get("skill_calls", [])) or "-"
-            print(f"| {sc} | {arm} | {model} | {meta['run']} | {meta['cli_version'].split()[0]} | "
-                  f"{meta.get('model_id')} | {meta['totals']['num_turns']} | {meta['totals']['output_tokens']} | "
-                  f"{meta['totals']['duration_ms'] / 1000:.0f} | {'yes' if meta['valid'] else 'NO'} | {calls} |")
+            calls = (
+                ", ".join(
+                    s.split(":")[-1] for s in (score or {}).get("skill_calls", [])
+                )
+                or "-"
+            )
+            print(
+                f"| {sc} | {arm} | {model} | {meta['run']} | {meta['cli_version'].split()[0]} | "
+                f"{meta.get('model_id')} | {meta['totals']['num_turns']} | {meta['totals']['output_tokens']} | "
+                f"{meta['totals']['duration_ms'] / 1000:.0f} | {'yes' if meta['valid'] else 'NO'} | {calls} |"
+            )
     print()
 
 
 def comparison(runs, scenarios, title):
     print(f"## {title}\n")
-    print("| Scenario | Max | A0 per run | A0 range | A0 mean | A1 per run | A1 range | A1 mean "
-          "| A2 per run | A2 range | A2 mean | NI (A2 >= A1 - 1) | A2 range overlaps | Saturated |")
+    print(
+        "| Scenario | Max | A0 per run | A0 range | A0 mean | A1 per run | A1 range | A1 mean "
+        "| A2 per run | A2 range | A2 mean | NI (A2 >= A1 - 1) | A2 range overlaps | Saturated |"
+    )
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     totals = defaultdict(float)
     complete = []
@@ -81,24 +102,36 @@ def comparison(runs, scenarios, title):
         row = [sc, str(max((c[1] for c in cells.values() if c), default=0))]
         for a in ARMS:
             c = cells[a]
-            row += ["n/a"] * 3 if not c else [", ".join(map(str, c[0])), f"{c[2]}-{c[3]}", f"{c[4]:.2f}"]
+            row += (
+                ["n/a"] * 3
+                if not c
+                else [", ".join(map(str, c[0])), f"{c[2]}-{c[3]}", f"{c[4]:.2f}"]
+            )
         c0, c1, c2 = cells["A0"], cells["A1"], cells["A2"]
         if c0 and c1 and c2:
             complete.append(sc)
             for a, c in (("A0", c0), ("A1", c1), ("A2", c2)):
                 totals[a] += c[4]
             ni = "yes" if c2[4] >= c1[4] - 1 else "NO"
-            ov = [a for a, c in (("A0", c0), ("A1", c1)) if c[2] <= c2[3] and c2[2] <= c[3]]
+            ov = [
+                a
+                for a, c in (("A0", c0), ("A1", c1))
+                if c[2] <= c2[3] and c2[2] <= c[3]
+            ]
             sat = "yes" if all(c[2] == c[1] for c in (c0, c1, c2)) else "no"
             row += [ni, ", ".join(ov) or "none", sat]
         else:
             row += ["not run", "-", "-"]
         print("| " + " | ".join(row) + " |")
-    print(f"\nTotals (sum of cell means over {', '.join(complete)}): "
-          + ", ".join(f"{a} {totals[a]:.2f}" for a in ARMS))
+    print(
+        f"\nTotals (sum of cell means over {', '.join(complete)}): "
+        + ", ".join(f"{a} {totals[a]:.2f}" for a in ARMS)
+    )
     for a in ("A0", "A1"):
         d = totals["A2"] - totals[a]
-        print(f"- A2 vs {a}: {d:+.2f} -> {'A2 higher' if d > 0 else 'not shown (tie or lower)'}")
+        print(
+            f"- A2 vs {a}: {d:+.2f} -> {'A2 higher' if d > 0 else 'not shown (tie or lower)'}"
+        )
     print()
 
 
@@ -108,12 +141,16 @@ def s5_item1(runs):
     print("|---|---|")
     for a in ARMS:
         rs = runs.get(("S5", a, "opus"), [])
-        print(f"| {a} | {', '.join(str((s or {}).get('s5_item1_pass')) for _, s in rs)} |")
+        print(
+            f"| {a} | {', '.join(str((s or {}).get('s5_item1_pass')) for _, s in rs)} |"
+        )
     print()
 
 
 def pass_fail(runs):
-    print("## Plugin-arm pass/fail items, Opus (pass^k = every one of the cell's k runs passes)\n")
+    print(
+        "## Plugin-arm pass/fail items, Opus (pass^k = every one of the cell's k runs passes)\n"
+    )
     print("| Case | Item | Per run | pass^k |")
     print("|---|---|---|---|")
     for sc in TASK + PASSFAIL + HELD:
@@ -126,8 +163,14 @@ def pass_fail(runs):
                 if it["class"] == "P":
                     items[str(it["item"])].append(it["pass"])
         for num, vals in items.items():
-            k = "pass" if all(v is True for v in vals) else ("unscored" if None in vals else "FAIL")
-            print(f"| {sc} | {num} | {', '.join(str(v) for v in vals)} | {k} ({len(vals)} runs) |")
+            k = (
+                "pass"
+                if all(v is True for v in vals)
+                else ("unscored" if None in vals else "FAIL")
+            )
+            print(
+                f"| {sc} | {num} | {', '.join(str(v) for v in vals)} | {k} ({len(vals)} runs) |"
+            )
     print()
 
 
@@ -145,13 +188,21 @@ def fires(runs):
                 ok = [any(c.endswith(":" + FIRE[sc]) for c in cs) for cs in calls]
                 expect = f"fires {FIRE[sc]}"
             elif sc in QUIET:
-                ok = [s is not None and all(i["pass"] for i in s["items"] if i["class"] == "P") for _, s in rs]
+                ok = [
+                    s is not None
+                    and all(i["pass"] for i in s["items"] if i["class"] == "P")
+                    for _, s in rs
+                ]
                 expect = "stays quiet (all checks)"
             else:
                 ok = [None] * len(rs)
                 expect = "(setup / named skill)"
-            shown = "; ".join(",".join(c.split(":")[-1] for c in cs) or "none" for cs in calls)
-            print(f"| {model} | {sc} | {expect} | {shown} | {sum(bool(o) for o in ok)}/{len(ok)} |")
+            shown = "; ".join(
+                ",".join(c.split(":")[-1] for c in cs) or "none" for cs in calls
+            )
+            print(
+                f"| {model} | {sc} | {expect} | {shown} | {sum(bool(o) for o in ok)}/{len(ok)} |"
+            )
     print()
 
 
@@ -163,9 +214,10 @@ def main(argv):
     if "--append-to" in args:
         i = args.index("--append-to")
         target = args[i + 1]
-        rest = args[:i] + args[i + 2:]
+        rest = args[:i] + args[i + 2 :]
         import contextlib
         import io
+
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             main(argv[:1] + rest)
@@ -180,11 +232,15 @@ def main(argv):
         per_run(runs)
     if "--per-run-only" in args:
         return 0
-    comparison(runs, TASK, "Task-outcome comparison (Opus, compared items, S5 #1 excluded)")
+    comparison(
+        runs, TASK, "Task-outcome comparison (Opus, compared items, S5 #1 excluded)"
+    )
     s5_item1(runs)
     pass_fail(runs)
     fires(runs)
-    comparison(runs, HELD, "Held-out (Opus, compared items, reported separately from the bar)")
+    comparison(
+        runs, HELD, "Held-out (Opus, compared items, reported separately from the bar)"
+    )
     return 0
 
 

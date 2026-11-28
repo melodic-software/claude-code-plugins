@@ -3,11 +3,18 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.4.4] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
 ## [11.4.3] - 2026-11-28
 
 ### Fixed
 
 - `/harness-ops:machine-profile` recorded no binary facts. Discovery now reads the prerequisites table by its header, refuses a table without one, skips `env` and `mcp` rows, and keeps the worst status of an id several plugins declare.
+- `/harness-ops:machine-profile` recorded a `node-pkg` or `python-pkg` the prerequisites check could not look for as found on `host PATH`. It is now `default-unexamined`, and each recorded source follows the row's kind.
 
 ## [11.4.2] - 2026-11-28
 

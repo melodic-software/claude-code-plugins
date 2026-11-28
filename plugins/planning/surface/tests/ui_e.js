@@ -8,7 +8,19 @@ async page => {
   const until = (fn, timeout) => page.waitForFunction(fn, null, {timeout}).then(() => true).catch(() => false);
   const focused = () => page.evaluate(() => { const a = document.activeElement; return a.name === "choice" ? "radio " + a.value : a.id || a.tagName; });
   const labels = () => page.$$eval("#choices .choice b", els => els.map(e => e.textContent));
-  const pick = async id => { await page.click('.rail-list .qbtn[data-q="' + id + '"]'); await page.waitForTimeout(250); };
+  const pick = async id => {
+    const q = '.qbtn[data-q="' + id + '"]', b = ".rail-list " + q;
+    await page.waitForFunction(s => !!document.querySelector(s), b, {timeout: 8000, polling: 50}).catch(() => {});
+    for (let i = 0; i < 4; i++) {
+      if (!(await page.isVisible(b))) await page.click('.sec[data-collapsed="true"]:has(' + q + ") .sec-h", {timeout: 2000}).catch(() => {});
+      if (await page.click(b, {timeout: 2000}).then(() => true, () => false)) {
+        await page.waitForFunction(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, {timeout: 4000, polling: 50}).catch(() => {});
+        return;
+      }
+    }
+    await page.click(b);
+    await page.waitForFunction(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, {timeout: 4000, polling: 50}).catch(() => {});
+  };
   const nudgeVisible = () => page.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
   try {
   await page.setViewportSize({width: 1400, height: 860});

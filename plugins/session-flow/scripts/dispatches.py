@@ -44,7 +44,12 @@ SCHEMA = "audit-sessions.dispatches/v1"
 
 
 def _emit(status: str, summary: str, data: dict, code: int) -> int:
-    print(json.dumps({"schema": SCHEMA, "status": status, "summary": summary, "data": data}, indent=2))
+    print(
+        json.dumps(
+            {"schema": SCHEMA, "status": status, "summary": summary, "data": data},
+            indent=2,
+        )
+    )
     return code
 
 
@@ -84,9 +89,17 @@ def collect_dispatches(
             if since and not (day[:1].isdigit() and day >= since):
                 continue
             raw_turns = item.get("turns")
-            turns = raw_turns if isinstance(raw_turns, int) and not isinstance(raw_turns, bool) else 0
+            turns = (
+                raw_turns
+                if isinstance(raw_turns, int) and not isinstance(raw_turns, bool)
+                else 0
+            )
             hit_max = bool(item.get("hit_max_turns"))
-            last_stop = item.get("last_stop_reason") if isinstance(item.get("last_stop_reason"), str) else None
+            last_stop = (
+                item.get("last_stop_reason")
+                if isinstance(item.get("last_stop_reason"), str)
+                else None
+            )
             resumed_after = item.get("resumed_after_turn")
             resumed_max = bool(item.get("resumed_after_max_turns"))
             hit = turns >= ceiling or hit_max
@@ -95,7 +108,9 @@ def collect_dispatches(
                 unfinished += 1
                 continue
             was_resumed = (
-                isinstance(resumed_after, int) and not isinstance(resumed_after, bool) and resumed_after >= ceiling
+                isinstance(resumed_after, int)
+                and not isinstance(resumed_after, bool)
+                and resumed_after >= ceiling
             ) or resumed_max
             rows.append(
                 {
@@ -113,12 +128,31 @@ def collect_dispatches(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Read per-subagent dispatch turn rows from the audit-sessions store.")
-    parser.add_argument("--data-dir", required=True, help="session-flow plugin data directory holding the store")
-    parser.add_argument("--sources-file", default="", help="optional transcript sources file for store header checks")
-    parser.add_argument("--agent-type", default="", help="optional comma-separated agentType filter")
-    parser.add_argument("--since", type=date.fromisoformat, metavar="YYYY-MM-DD", help="dispatches on or after this UTC date")
-    parser.add_argument("--ceiling", type=int, default=40, help="turn ceiling (default 40)")
+    parser = argparse.ArgumentParser(
+        description="Read per-subagent dispatch turn rows from the audit-sessions store."
+    )
+    parser.add_argument(
+        "--data-dir",
+        required=True,
+        help="session-flow plugin data directory holding the store",
+    )
+    parser.add_argument(
+        "--sources-file",
+        default="",
+        help="optional transcript sources file for store header checks",
+    )
+    parser.add_argument(
+        "--agent-type", default="", help="optional comma-separated agentType filter"
+    )
+    parser.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="dispatches on or after this UTC date",
+    )
+    parser.add_argument(
+        "--ceiling", type=int, default=40, help="turn ceiling (default 40)"
+    )
     return parser
 
 
@@ -143,18 +177,30 @@ def main(argv: list[str] | None = None) -> int:
     data_dir = Path(args.data_dir)
     store = census.store_dir(data_dir)
     if not store.is_dir():
-        return _emit("error", f"no audit-sessions store under {data_dir}; run collect first", {}, 3)
+        return _emit(
+            "error",
+            f"no audit-sessions store under {data_dir}; run collect first",
+            {},
+            3,
+        )
 
     try:
         records, skipped = census.load_records(data_dir)
     except OSError as exc:
         return _emit("error", str(exc), {}, 2)
     if skipped:
-        return _emit("error", f"{skipped} store files unreadable or not {census.RECORD_SCHEMA}; re-run collect", {}, 2)
+        return _emit(
+            "error",
+            f"{skipped} store files unreadable or not {census.RECORD_SCHEMA}; re-run collect",
+            {},
+            2,
+        )
 
     wanted = {t.strip() for t in args.agent_type.split(",") if t.strip()} or None
     since = args.since.isoformat() if args.since else None
-    rows, unfinished, missing = collect_dispatches(records, wanted=wanted, since=since, ceiling=args.ceiling)
+    rows, unfinished, missing = collect_dispatches(
+        records, wanted=wanted, since=since, ceiling=args.ceiling
+    )
 
     header = transcript_sources.store_header(store, sources)
     for source, count in missing.items():
@@ -170,7 +216,12 @@ def main(argv: list[str] | None = None) -> int:
         "sessions_read": len(records) - sum(missing.values()),
         "sessions_missing_dispatches": missing,
     }
-    return _emit("pass", f"{len(rows)} completed dispatch(es) from {len(records)} session(s)", data, 0)
+    return _emit(
+        "pass",
+        f"{len(rows)} completed dispatch(es) from {len(records)} session(s)",
+        data,
+        0,
+    )
 
 
 if __name__ == "__main__":

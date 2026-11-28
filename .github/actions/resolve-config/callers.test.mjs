@@ -3534,6 +3534,7 @@ test("pr-run-activity-read.yml: verdict mode gates the trigger on intake's sende
   assert.equal(evaluate(step("write-intake-issue").if, { ...issue, ...go }), false);
   assert.equal(step("write-intake-issue").run, "node .base/.github/scripts/intake-triage/write-intake-issue.mjs");
   assert.equal(step("write-intake-issue").env.GITHUB_TOKEN, "${{ github.token }}", "the job's read-only token");
+  assert.equal(step("write-intake-issue").env.LANES_APP_ID, "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}");
   const assertVerdict = named("Assert an intake activity hands on its structured output alone");
   const config = (overrides) => ({ ...verdict, "steps.config.outcome": "success", "steps.config.outputs.applied-by-triage-verdict": "post-triage", "steps.config.outputs.applied-by-patch": "", "steps.config.outputs.prepare": "", "steps.config.outputs.kind": "skill", ...overrides });
   assert.equal(evaluate(assertVerdict.if, config({})), false);

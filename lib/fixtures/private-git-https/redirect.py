@@ -22,7 +22,11 @@ def main():
         def log_message(self, fmt, *args):
             sys.stderr.write(
                 "redirect: %s %s auth=%s\n"
-                % (self.command, self.path.split("?")[0], "Authorization" in self.headers)
+                % (
+                    self.command,
+                    self.path.split("?")[0],
+                    "Authorization" in self.headers,
+                )
             )
 
         def redirect(self):

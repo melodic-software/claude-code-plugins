@@ -27,23 +27,31 @@ KNOWN = {
     "local": {"source": {"source": "directory", "path": "/x"}},
 }
 MANIFESTS = {
-    "mk": {"plugins": [
-        {"name": "fresh", "source": "./plugins/fresh"},
-        {"name": "aging", "source": "./plugins/aging"},
-        {"name": "boundary", "source": "./plugins/boundary"},
-        {"name": "vanished", "source": "./plugins/vanished"},
-    ]},
+    "mk": {
+        "plugins": [
+            {"name": "fresh", "source": "./plugins/fresh"},
+            {"name": "aging", "source": "./plugins/aging"},
+            {"name": "boundary", "source": "./plugins/boundary"},
+            {"name": "vanished", "source": "./plugins/vanished"},
+        ]
+    },
 }
-INSTALLED = {"plugins": {f"{n}@mk": [{}] for n in ("fresh", "aging", "boundary", "vanished")}}
+INSTALLED = {
+    "plugins": {f"{n}@mk": [{}] for n in ("fresh", "aging", "boundary", "vanished")}
+}
 
 
 class Ages(unittest.TestCase):
     def setUp(self):
-        self.out = {r["id"]: r for r in la.run(INSTALLED, KNOWN, MANIFESTS, recorded, TODAY)}
+        self.out = {
+            r["id"]: r for r in la.run(INSTALLED, KNOWN, MANIFESTS, recorded, TODAY)
+        }
 
     def test_fresh_plugin_has_no_flags(self):
         r = self.out["fresh@mk"]
-        self.assertEqual((r["last_commit"], r["age_days"], r["flags"]), ("2026-10-10", 8, []))
+        self.assertEqual(
+            (r["last_commit"], r["age_days"], r["flags"]), ("2026-10-10", 8, [])
+        )
 
     def test_stale_at_sixty_days_but_not_at_fifty_nine(self):
         self.assertEqual(self.out["boundary@mk"]["age_days"], 60)
@@ -66,7 +74,12 @@ class Ages(unittest.TestCase):
         self.assertEqual(r["moved_to"], "acme/gone-renamed")
 
     def test_missing_repository(self):
-        row = {"kind": "marketplace", "id": "x", "repo": "acme/deleted", "path": la.MARKETPLACE_MANIFEST}
+        row = {
+            "kind": "marketplace",
+            "id": "x",
+            "repo": "acme/deleted",
+            "path": la.MARKETPLACE_MANIFEST,
+        }
         res = la.evaluate(row, la.fetch_all([row], recorded), TODAY)
         self.assertEqual(res["flags"], ["repo-missing"])
 
@@ -76,28 +89,47 @@ class Ages(unittest.TestCase):
         self.assertIsNotNone(r["unknown"])
 
     def test_plugin_root_prefixes_bare_source(self):
-        manifests = {"mk": {"metadata": {"pluginRoot": "./plugins"}, "plugins": [{"name": "fresh", "source": "fresh"}]}}
+        manifests = {
+            "mk": {
+                "metadata": {"pluginRoot": "./plugins"},
+                "plugins": [{"name": "fresh", "source": "fresh"}],
+            }
+        }
         rows = la.build_rows({"plugins": {"fresh@mk": [{}]}}, KNOWN, manifests)
         self.assertEqual(rows[-1]["path"], "plugins/fresh")
 
     def test_non_github_plugin_source_is_unknown(self):
-        manifests = {"mk": {"plugins": [{"name": "n", "source": {"source": "npm", "package": "n"}}]}}
+        manifests = {
+            "mk": {
+                "plugins": [{"name": "n", "source": {"source": "npm", "package": "n"}}]
+            }
+        }
         res = la.run({"plugins": {"n@mk": [{}]}}, KNOWN, manifests, recorded, TODAY)[-1]
         self.assertEqual((res["last_commit"], res["flags"]), (None, []))
         self.assertIn("not a GitHub", res["unknown"])
 
     def test_plugin_missing_from_manifest_is_unknown_not_marketplace_age(self):
-        res = la.run({"plugins": {"ghost@mk": [{}]}}, KNOWN, MANIFESTS, recorded, TODAY)[-1]
+        res = la.run(
+            {"plugins": {"ghost@mk": [{}]}}, KNOWN, MANIFESTS, recorded, TODAY
+        )[-1]
         self.assertIsNone(res["last_commit"])
         self.assertIn("not listed", res["unknown"])
 
     def test_api_failure_is_unknown_not_a_flag(self):
-        res = la.run(INSTALLED, {"mk": KNOWN["mk"]}, MANIFESTS, lambda e: (403, "rate limited"), TODAY)
+        res = la.run(
+            INSTALLED,
+            {"mk": KNOWN["mk"]},
+            MANIFESTS,
+            lambda e: (403, "rate limited"),
+            TODAY,
+        )
         self.assertTrue(all(r["flags"] == [] and r["unknown"] for r in res))
 
     def test_each_endpoint_fetched_once(self):
         calls = []
-        la.run(INSTALLED, KNOWN, MANIFESTS, lambda e: calls.append(e) or recorded(e), TODAY)
+        la.run(
+            INSTALLED, KNOWN, MANIFESTS, lambda e: calls.append(e) or recorded(e), TODAY
+        )
         self.assertEqual(len(calls), len(set(calls)))
         self.assertEqual(calls.count("repos/acme/mk"), 1)
 
@@ -113,8 +145,11 @@ class MainExitCodes(unittest.TestCase):
             known = {"mk": {**KNOWN["mk"], "installLocation": str(mk)}}
             (root / "known_marketplaces.json").write_text(json.dumps(known))
             out, err = io.StringIO(), io.StringIO()
-            with mock.patch.object(la, "gh_api", api), \
-                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            with (
+                mock.patch.object(la, "gh_api", api),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(err),
+            ):
                 code = la.main(["--plugins-dir", tmp, "--today", TODAY.isoformat()])
         return code, out.getvalue(), err.getvalue()
 

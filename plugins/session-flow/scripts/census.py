@@ -115,7 +115,9 @@ def load_history(data_dir: Path) -> tuple[list[dict], int]:
 def _load(data_dir: Path, pattern: str, schema: str) -> tuple[list[dict], int]:
     store = store_dir(data_dir)
     if not store.is_dir():
-        raise FileNotFoundError(f"no audit-sessions store under {data_dir}; run collect first")
+        raise FileNotFoundError(
+            f"no audit-sessions store under {data_dir}; run collect first"
+        )
     records, skipped = [], 0
     for path in sorted(store.glob(pattern)):
         try:
@@ -135,10 +137,16 @@ def session_class(record: dict) -> str:
     A session resumed interactively after a headless start carries both and counts as interactive.
     """
     values = record.get("entrypoints")
-    known = [v for v in values if isinstance(v, str) and v != UNKNOWN_ENTRYPOINT] if isinstance(values, list) else []
+    known = (
+        [v for v in values if isinstance(v, str) and v != UNKNOWN_ENTRYPOINT]
+        if isinstance(values, list)
+        else []
+    )
     if not known:
         return "unknown"
-    return "automated" if all(v in AUTOMATED_ENTRYPOINTS for v in known) else "interactive"
+    return (
+        "automated" if all(v in AUTOMATED_ENTRYPOINTS for v in known) else "interactive"
+    )
 
 
 def load_canaries(path: Path) -> dict:
@@ -147,7 +155,9 @@ def load_canaries(path: Path) -> dict:
         raise ValueError(f"{path}: not an {CANARY_SCHEMA} file")
     entries = canaries.get("canaries", [])
     if not isinstance(entries, list) or not all(_valid_canary(c) for c in entries):
-        raise ValueError(f"{path}: each canary needs string key and record_type and a list of feeds")
+        raise ValueError(
+            f"{path}: each canary needs string key and record_type and a list of feeds"
+        )
     return canaries
 
 
@@ -165,39 +175,64 @@ def _valid_canary(canary: object) -> bool:
 def _counts(value: object) -> dict[str, int]:
     if not isinstance(value, dict):
         return {}
-    return {k: n for k, n in value.items() if isinstance(n, int) and not isinstance(n, bool)}
+    return {
+        k: n for k, n in value.items() if isinstance(n, int) and not isinstance(n, bool)
+    }
 
 
 def _rows(record: dict) -> dict[str, dict]:
     rows = record.get("census")
-    return {b: r for b, r in rows.items() if isinstance(r, dict)} if isinstance(rows, dict) else {}
+    return (
+        {b: r for b, r in rows.items() if isinstance(r, dict)}
+        if isinstance(rows, dict)
+        else {}
+    )
 
 
-def aggregate(records: list[dict], version: str | None = None, model: str | None = None) -> dict:
+def aggregate(
+    records: list[dict], version: str | None = None, model: str | None = None
+) -> dict:
     """`{"<version>|<model>": {records, sessions, keys}}` summed over records."""
     out: dict[str, dict] = {}
     for record in records:
         for bucket, keys in _rows(record).items():
             bucket_version, _, bucket_model = bucket.partition("|")
-            if (version is not None and bucket_version != version) or (model is not None and bucket_model != model):
+            if (version is not None and bucket_version != version) or (
+                model is not None and bucket_model != model
+            ):
                 continue
-            row = out.setdefault(bucket, {"records": 0, "sessions": 0, "keys": Counter()})
+            row = out.setdefault(
+                bucket, {"records": 0, "sessions": 0, "keys": Counter()}
+            )
             row["sessions"] += 1
             row["keys"].update(_counts(keys))
     for row in out.values():
-        row["records"] = sum(n for k, n in row["keys"].items() if k.startswith("record_type:"))
+        row["records"] = sum(
+            n for k, n in row["keys"].items() if k.startswith("record_type:")
+        )
         row["keys"] = dict(row["keys"])
     return out
 
 
-def drift(records: list[dict], canaries: list[dict], *, min_count: int, versions: int, session_floor: int) -> dict:
+def drift(
+    records: list[dict],
+    canaries: list[dict],
+    *,
+    min_count: int,
+    versions: int,
+    session_floor: int,
+) -> dict:
     by_version: dict[str, dict[str, dict]] = {}
     for bucket, row in aggregate(records).items():
         version, _, model = bucket.partition("|")
         if version != UNKNOWN_VERSION:
             by_version.setdefault(version, {})[model] = row
     ordered = sorted(by_version, key=version_key)
-    window = [v for v in ordered if sum(r["records"] for r in by_version[v].values()) >= min_count]
+    window = [
+        v
+        for v in ordered
+        if sum(r["records"] for r in by_version[v].values()) >= min_count
+    ]
     baseline = window[:-versions]
     newest = window[-1] if window else None
 
@@ -209,7 +244,13 @@ def drift(records: list[dict], canaries: list[dict], *, min_count: int, versions
 
     changes: list[dict] = []
     series = sorted(
-        {(m, k) for v in ordered for m, row in by_version[v].items() for k in row["keys"] if not k.startswith("invariant:")}
+        {
+            (m, k)
+            for v in ordered
+            for m, row in by_version[v].items()
+            for k in row["keys"]
+            if not k.startswith("invariant:")
+        }
     )
     if newest is not None:
         earlier = ordered[: ordered.index(newest)]
@@ -220,39 +261,87 @@ def drift(records: list[dict], canaries: list[dict], *, min_count: int, versions
                 and any(model in by_version[v] for v in earlier)
                 and not any(count(v, model, key) for v in earlier)
             ):
-                changes.append({"class": "new", "key": key, "model": model, "count": newest_count, "first_seen_version": newest})
+                changes.append(
+                    {
+                        "class": "new",
+                        "key": key,
+                        "model": model,
+                        "count": newest_count,
+                        "first_seen_version": newest,
+                    }
+                )
         for model, key in series:
             model_window = [v for v in window if model_records(v, model) >= min_count]
-            model_recent, model_baseline = model_window[-versions:], model_window[:-versions]
+            model_recent, model_baseline = (
+                model_window[-versions:],
+                model_window[:-versions],
+            )
             if not model_baseline:
                 continue
             seen = sum(count(v, model, key) for v in model_baseline)
             since_window = ordered[ordered.index(model_recent[0]) :]
-            if seen >= min_count and not any(count(v, model, key) for v in since_window):
-                last = max((v for v in ordered if count(v, model, key)), key=version_key)
-                changes.append({"class": "vanished", "key": key, "model": model, "count": seen, "last_seen_version": last})
+            if seen >= min_count and not any(
+                count(v, model, key) for v in since_window
+            ):
+                last = max(
+                    (v for v in ordered if count(v, model, key)), key=version_key
+                )
+                changes.append(
+                    {
+                        "class": "vanished",
+                        "key": key,
+                        "model": model,
+                        "count": seen,
+                        "last_seen_version": last,
+                    }
+                )
         for canary in canaries:
-            population = canary.get("population") or f"record_type:{canary['record_type']}"
-            pool = sum(row["keys"].get(population, 0) for row in by_version[newest].values())
+            population = (
+                canary.get("population") or f"record_type:{canary['record_type']}"
+            )
+            pool = sum(
+                row["keys"].get(population, 0) for row in by_version[newest].values()
+            )
             sessions = sum(
                 1
                 for r in records
-                if any(b.partition("|")[0] == newest and _counts(keys).get(population) for b, keys in _rows(r).items())
+                if any(
+                    b.partition("|")[0] == newest and _counts(keys).get(population)
+                    for b, keys in _rows(r).items()
+                )
             )
             if pool < min_count or sessions < session_floor:
                 continue
-            found = sum(row["keys"].get(canary["key"], 0) for row in by_version[newest].values())
+            found = sum(
+                row["keys"].get(canary["key"], 0) for row in by_version[newest].values()
+            )
             absent_expected = canary.get("expect", "present") == "absent"
             if (found >= min_count) if absent_expected else (found == 0):
                 changes.append(
-                    {"class": "canary-lost", "key": canary["key"], "model": None, "count": found, "feeds": list(canary["feeds"])}
+                    {
+                        "class": "canary-lost",
+                        "key": canary["key"],
+                        "model": None,
+                        "count": found,
+                        "feeds": list(canary["feeds"]),
+                    }
                 )
     unknown: Counter = Counter()
     for record in records:
         unknown_block = record.get("unknown")
-        unknown.update(_counts(unknown_block.get("record_types") if isinstance(unknown_block, dict) else None))
+        unknown.update(
+            _counts(
+                unknown_block.get("record_types")
+                if isinstance(unknown_block, dict)
+                else None
+            )
+        )
     for kind, total in sorted(unknown.items()):
-        seen_in = [v for v in ordered if any(count(v, m, f"record_type:{kind}") for m in by_version[v])]
+        seen_in = [
+            v
+            for v in ordered
+            if any(count(v, m, f"record_type:{kind}") for m in by_version[v])
+        ]
         changes.append(
             {
                 "class": "unknown-record-type",
@@ -263,8 +352,15 @@ def drift(records: list[dict], canaries: list[dict], *, min_count: int, versions
             }
         )
     return {
-        "window": {"newest_version": newest, "baseline_versions": baseline, "min_count": min_count, "versions_n": versions},
+        "window": {
+            "newest_version": newest,
+            "baseline_versions": baseline,
+            "min_count": min_count,
+            "versions_n": versions,
+        },
         "counts": {cls: sum(c["class"] == cls for c in changes) for cls in CLASSES},
         "changes": changes,
-        "degraded_metrics": sorted({m for c in changes if c["class"] == "canary-lost" for m in c["feeds"]}),
+        "degraded_metrics": sorted(
+            {m for c in changes if c["class"] == "canary-lost" for m in c["feeds"]}
+        ),
     }

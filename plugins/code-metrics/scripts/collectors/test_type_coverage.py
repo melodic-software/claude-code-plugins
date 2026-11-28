@@ -153,7 +153,9 @@ class TypeCoverageCollectTests(unittest.TestCase):
                     "any_count": 4,
                 },
             )
-            self.assertEqual((language_row["file"], language_row["function"]), (None, None))
+            self.assertEqual(
+                (language_row["file"], language_row["function"]), (None, None)
+            )
             self.assertEqual(language_row["language"], "typescript")
             self.assertEqual(language_row["collector"], "type-coverage")
             self.assertEqual(language_row["labels"], ["language-total"])

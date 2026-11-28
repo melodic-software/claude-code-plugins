@@ -112,7 +112,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--redact-identifiers", default="", help="the redact_identifiers option"
     )
     parser.add_argument(
-        "--data-dir", type=Path, help="the audit-sessions data dir: history prompts and header"
+        "--data-dir",
+        type=Path,
+        help="the audit-sessions data dir: history prompts and header",
     )
     parser.add_argument(
         "--scope",
@@ -144,13 +146,17 @@ def local_reader(sources: transcript_sources.Sources) -> tuple[str, float]:
     return local[0].name, sources.limits_for(local[0].host).lock_timeout_s
 
 
-def header_lines(args: argparse.Namespace, sources: transcript_sources.Sources, gaps: list) -> list[str]:
+def header_lines(
+    args: argparse.Namespace, sources: transcript_sources.Sources, gaps: list
+) -> list[str]:
     """The report header: this run's lock gap, else the store's last collections' gaps and stale sources."""
     store = None if args.data_dir is None else census.store_dir(args.data_dir)
     if gaps:
         written = None
         if store is not None and store.is_dir():
-            written = transcript_sources.write_lookup(store / transcript_sources.DIAGNOSTICS_DIR, gaps)
+            written = transcript_sources.write_lookup(
+                store / transcript_sources.DIAGNOSTICS_DIR, gaps
+            )
         return transcript_sources.report_header(written, gaps, [])
     return [] if store is None else transcript_sources.store_header(store, sources)
 
@@ -161,11 +167,18 @@ def project_slug(prompt: dict) -> str | None:
     slug, project = prompt.get("project_slug"), prompt.get("project")
     if isinstance(slug, str):
         return slug
-    return claude_projects.encode_project_slug(project) if isinstance(project, str) else None
+    return (
+        claude_projects.encode_project_slug(project)
+        if isinstance(project, str)
+        else None
+    )
 
 
 def history_matches(
-    data_dir: Path | None, terms: list[str], skip: set[str], projects: set[str] | None = None
+    data_dir: Path | None,
+    terms: list[str],
+    skip: set[str],
+    projects: set[str] | None = None,
 ) -> list[tuple[dict, str]]:
     """Each stored history-only prompt holding a term, with that term, newest first; with `projects`,
     only a prompt whose project's slug is one of those project directory names."""
@@ -185,7 +198,10 @@ def history_matches(
         term = next((t for t in terms if t.lower() in text.lower()), None)
         if term is not None:
             found.append((prompt, term))
-    found.sort(key=lambda item: str((item[0].get("time") or {}).get("start") or ""), reverse=True)
+    found.sort(
+        key=lambda item: str((item[0].get("time") or {}).get("start") or ""),
+        reverse=True,
+    )
     return found
 
 
@@ -196,7 +212,9 @@ def main(argv: list[str]) -> int:
     args = parse_args(argv)
     sources = transcript_sources.load_reported(args.sources_file)
     try:
-        publisher = publish.publisher(args.sources_file, args.redact_identifiers, sources=sources)
+        publisher = publish.publisher(
+            args.sources_file, args.redact_identifiers, sources=sources
+        )
     except publish.PublishError as exc:
         print(f"recall_scan: {exc}", file=sys.stderr)
         return 2
@@ -207,7 +225,11 @@ def main(argv: list[str]) -> int:
     if isinstance(locks, transcript_run.HostLock):
         refusal = transcript_run.lock_refusal(locks, waited_s=wait_s)
         gap = transcript_sources.Gap(
-            source, refusal["gap"], refusal["detail"], refusal["holder_pid"], tuple(transcript_sources.retry_argv(__file__, argv)),
+            source,
+            refusal["gap"],
+            refusal["detail"],
+            refusal["holder_pid"],
+            tuple(transcript_sources.retry_argv(__file__, argv)),
         )
         for line in header_lines(args, sources, [gap]):
             print(line, file=sys.stderr)
@@ -219,7 +241,9 @@ def main(argv: list[str]) -> int:
             lock.release()
 
 
-def scan(args: argparse.Namespace, publisher, sources: transcript_sources.Sources) -> int:
+def scan(
+    args: argparse.Namespace, publisher, sources: transcript_sources.Sources
+) -> int:
     for line in header_lines(args, sources, []):
         print(line, file=sys.stderr)
 
@@ -301,9 +325,13 @@ def scan(args: argparse.Namespace, publisher, sources: transcript_sources.Source
     )
     notes = []
     if capped_sessions:
-        notes.append(f"{capped_sessions} sessions stopped at {PER_SESSION} matches each")
+        notes.append(
+            f"{capped_sessions} sessions stopped at {PER_SESSION} matches each"
+        )
     if stopped_early:
-        notes.append(f"stopped at {MAX_MATCHES} matches; older transcripts were not read")
+        notes.append(
+            f"stopped at {MAX_MATCHES} matches; older transcripts were not read"
+        )
     if notes:
         print("capped: " + "; ".join(notes), file=sys.stderr)
     return 0

@@ -29,8 +29,7 @@ LEGACY_BEGIN = "<!-- BEGIN GENERATED: plugin options — edit plugin.json, then 
 END = "<!-- END GENERATED: plugin options -->"
 
 REPO = pathlib.Path(
-    os.environ.get("CHECK_DATA_ROOT")
-    or pathlib.Path(__file__).resolve().parent.parent
+    os.environ.get("CHECK_DATA_ROOT") or pathlib.Path(__file__).resolve().parent.parent
 )
 PLUGINS = REPO / "plugins"
 
@@ -54,10 +53,16 @@ UNINSTALL_DOCS = (
     "https://code.claude.com/docs/en/plugins/cli-reference"
     "#what-an-uninstall-deletes-and-keeps"
 )
-CONFIGURE_DOCS = "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure"
+CONFIGURE_DOCS = (
+    "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure"
+)
 INSTALL_DOCS = "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install"
-SESSION_DOCS = "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
-USER_CONFIG_DOCS = "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+SESSION_DOCS = (
+    "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+)
+USER_CONFIG_DOCS = (
+    "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+)
 PLUGIN_CONFIGS_DOCS = "https://code.claude.com/docs/en/settings-reference#pluginconfigs"
 
 
@@ -83,7 +88,11 @@ def render(plugin: str, marketplace: str, options: dict) -> str:
         if bounds:
             typ = f"{typ}<br>*{', '.join(bounds)}*"
         default = spec.get("default", "")
-        default = "*(none)*" if default == "" else "`" + json.dumps(default).replace("|", "\\|") + "`"
+        default = (
+            "*(none)*"
+            if default == ""
+            else "`" + json.dumps(default).replace("|", "\\|") + "`"
+        )
         desc = " ".join(str(spec.get("description", spec.get("title", ""))).split())
         desc = desc.replace("|", "\\|").replace("[", "\\[").replace("]", "\\]")
         if spec.get("sensitive"):
@@ -114,7 +123,9 @@ def render(plugin: str, marketplace: str, options: dict) -> str:
         f"  [`claude plugin configure`]({CONFIGURE_DOCS}). The configure command is the preferred",
         f"  headless route in {cite}, which records its limits.",
         *(
-            [f"- **By hand:** under [`pluginConfigs`]({PLUGIN_CONFIGS_DOCS}) in your **user** settings."]
+            [
+                f"- **By hand:** under [`pluginConfigs`]({PLUGIN_CONFIGS_DOCS}) in your **user** settings."
+            ]
             if settable_by_hand
             else []
         ),

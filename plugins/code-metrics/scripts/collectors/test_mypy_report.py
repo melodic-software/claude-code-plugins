@@ -34,6 +34,7 @@ CAPTURE = TOOL_OUTPUT / "mypy-any-exprs.txt"
 ABORTED = TOOL_OUTPUT / "mypy-any-exprs-aborted.txt"
 MODULES = TOOL_OUTPUT / "mypy-any-exprs-modules.txt"
 COLLISION = TOOL_OUTPUT / "mypy-any-exprs-collision.txt"
+SOURCE_FOUND_TWICE_CAPTURE = TOOL_OUTPUT / "mypy-source-found-twice.txt"
 DUPLICATE_LINE = (
     'b-dir/mod.py: error: Duplicate module named "mod" (also at "a-dir/mod.py")'
 )
@@ -57,7 +58,7 @@ def make_stub(
     stderr_line: str = "",
     argv_log: Path | None = None,
     reject_explicit_bases: bool = False,
-    refuse: tuple[str, str] | None = None,
+    refuse: tuple[str, str | Path] | None = None,
 ) -> None:
     """Write a `mypy` stub that replays the capture into the report directory.
 
@@ -88,16 +89,20 @@ def make_stub(
         if reject_explicit_bases
         else ""
     )
-    duplicate = (
-        'for arg in "$@"; do\n'
-        f'  if [[ "$arg" == "{refuse[0]}" ]]; then\n'
-        f"    printf '%s\\n' '{refuse[1]}'\n"
-        "    exit 2\n"
-        "  fi\n"
-        "done\n"
-        if refuse is not None
-        else ""
-    )
+    if refuse is not None:
+        refuse_emit = (
+            f'    cat "{refuse[1]}"\n'
+            if isinstance(refuse[1], Path)
+            else f"    printf '%s\\n' '{refuse[1]}'\n"
+        )
+        duplicate = (
+            'for arg in "$@"; do\n'
+            f'  if [[ "$arg" == "{refuse[0]}" ]]; then\n' + refuse_emit + "    exit 2\n"
+            "  fi\n"
+            "done\n"
+        )
+    else:
+        duplicate = ""
     write_stub(
         directory / "mypy",
         version_gate("mypy 1.19.1 (compiled: yes)")
@@ -168,7 +173,9 @@ class MypyReportCollectTests(unittest.TestCase):
                 (f"{SOURCES}/cm_sample.py", None, []),
             )
             self.assertEqual(file_row["values"], values)
-            self.assertEqual((language_row["file"], language_row["function"]), (None, None))
+            self.assertEqual(
+                (language_row["file"], language_row["function"]), (None, None)
+            )
             self.assertEqual(language_row["language"], "python")
             self.assertEqual(language_row["collector"], "mypy-report")
             self.assertEqual(language_row["values"], values)
@@ -193,7 +200,9 @@ class MypyReportCollectTests(unittest.TestCase):
             cwd=Path(tmp),
         )
 
-    def test_module_rows_map_to_scope_files_and_the_language_row_sums_them(self) -> None:
+    def test_module_rows_map_to_scope_files_and_the_language_row_sums_them(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = self._collect_modules(tmp, "pkg/a.py", "pkg-x/b.py", "c.py")
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -207,7 +216,9 @@ class MypyReportCollectTests(unittest.TestCase):
                     ("c.py", (0, 6, 100.0)),
                 ],
             )
-            self.assertEqual(rows[0]["labels"], ["language-total", "mypy-reported-errors"])
+            self.assertEqual(
+                rows[0]["labels"], ["language-total", "mypy-reported-errors"]
+            )
             self.assertEqual([r["labels"] for r in rows[1:]], [[], [], []])
 
     def test_a_src_layout_matches_the_shorter_names_a_config_base_gives(self) -> None:
@@ -304,7 +315,9 @@ class MypyReportCollectTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             language_row = rows_of(result)[0]
-            self.assertEqual(language_row["labels"], ["language-total", "mypy-reported-errors"])
+            self.assertEqual(
+                language_row["labels"], ["language-total", "mypy-reported-errors"]
+            )
             self.assertEqual(language_row["values"]["expressions_total"], 13)
             self.assertEqual(
                 result.stderr.strip(), "mypy reported 1 error (0 missing stubs)"
@@ -717,6 +730,44 @@ class MypyReportCollisionTests(unittest.TestCase):
         )
         self.assertIsNone(module._refused_duplicate(DUPLICATE_LINE, ["a-dir/mod.py"]))
         self.assertIsNone(module._refused_duplicate("mypy: error: bad flag", scope))
+        dual = SOURCE_FOUND_TWICE_CAPTURE.read_text(encoding="utf-8")
+        self.assertEqual(
+            module._refused_duplicate(dual, ["pkg/sub/mod.py", "ok/other.py"]),
+            ("pkg/sub/mod.py", "mod"),
+        )
+
+    def test_source_file_found_twice_is_held_out_and_remaining_files_measured(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            argv_log = Path(tmp) / "argv"
+            note = Path(tmp) / "partial"
+            make_stub(
+                Path(tmp),
+                capture=COLLISION,
+                argv_log=argv_log,
+                refuse=("pkg/sub/mod.py", SOURCE_FOUND_TWICE_CAPTURE),
+            )
+            result = run_adapter(
+                SCRIPT,
+                "mypy",
+                "collect",
+                "python",
+                "type_coverage",
+                "a-dir/mod.py",
+                "pkg/sub/mod.py",
+                "ok/other.py",
+                path_prefix=Path(tmp),
+                cwd=Path(tmp),
+                env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rows = rows_of(result)
+            self.assertEqual(
+                [r["file"] for r in rows], [None, "a-dir/mod.py", "ok/other.py"]
+            )
+            self.assertEqual(rows[0]["labels"], ["language-total", "partial"])
+            self.assertIn("pkg/sub/mod.py", note.read_text(encoding="utf-8"))
 
 
 class MypyReportErrorNoteTests(unittest.TestCase):

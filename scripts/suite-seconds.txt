@@ -51,6 +51,8 @@
 # against 118, 112, 94, 66 and 49 s for the parts. The -f row splits the first
 # part's 305 s main run of 2026-11-14 the same way: 88 s locally for the first
 # part, 45 s for -f.
+# The lib/hook-utils.test.sh and hook-utils-oracle-a and -b rows come from the
+# TIME lines of the split's own PR run 46180580516, 2026-11-28.
 .claude/hooks/cloud-bootstrap-author.test.sh 1
 .claude/hooks/cloud-bootstrap-plugins.test.sh 4
 .claude/hooks/hook-telemetry-sink.test.sh 1
@@ -58,7 +60,9 @@ lib/docs-cache.test.sh 32
 lib/exec-bash.resolver.test.sh 1
 lib/fetch-docs.test.sh 25
 lib/hook-test-sink.test.sh 1
-lib/hook-utils.test.sh 138
+lib/hook-utils-oracle-a.test.sh 39
+lib/hook-utils-oracle-b.test.sh 40
+lib/hook-utils.test.sh 40
 lib/html-escape.test.sh 1
 lib/index-regen.test.sh 1
 lib/media-render/media-render.test.sh 16
