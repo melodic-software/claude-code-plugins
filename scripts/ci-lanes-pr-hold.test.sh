@@ -816,10 +816,10 @@ EVENT=pull_request REF=refs/pull/7/merge PR_NUMBER=7 STUB_ARTIFACTS='{}' \
 export STUB_CONFIG=$'merge:\n  diff-check:\n    denied-paths: [docs/held/**]\n    path-holds: true'
 STUB_PULL="$(pull 'Closes #1')"
 stub_module() { printf 'export const switchHold = () => null;\nif (process.argv.length > 3) {\n%s\n}\n' "$2" >"$1"; }
-stub_module "$TMP_ROOT/old.mjs" 'console.log("#7: no hold path.");'
+stub_module "$TMP_ROOT/old.mjs" 'console.log("#7: no member veto and no hold path.");'
 STUB_ARTIFACTS="{\"pr-verify-7-$SHA-pass\":[11]}" STUB_MODULE="$TMP_ROOT/old.mjs"
 expect "in the merge queue, a base module that ignores the verdicts fails closed" 1 2 "::error::merge-holds.mjs exited 0 without its verifier verdict"
-stub_module "$TMP_ROOT/older.mjs" 'console.log("#7: no hold path.");
+stub_module "$TMP_ROOT/older.mjs" 'console.log("#7: no member veto and no hold path.");
 console.log("#7: no verifier hold: pr-verify passed this head.");'
 STUB_MODULE="$TMP_ROOT/older.mjs"
 expect "in the merge queue, a base module that ignores the reader's report fails closed" 1 2 "::error::merge-holds.mjs exited 0 without its pr-verify FAIL verdict"
@@ -827,7 +827,7 @@ stub_module "$TMP_ROOT/short-wording.mjs" 'console.log("#7: no hold path.");
 console.log("#7: no verifier hold: pr-verify passed this head.");
 console.log("#7: no pr-verify FAIL hold: none stands at this head.");'
 STUB_MODULE="$TMP_ROOT/short-wording.mjs"
-expect "in the merge queue, a base module that prints the short verdict wording passes" 0 2 "#7: no hold path."
+expect "in the merge queue, a base module that prints the short verdict wording fails closed" 1 2 "::error::merge-holds.mjs exited 0 without its verdict."
 stub_module "$TMP_ROOT/earliest-wording.mjs" 'console.log("#7: no body hold, no member veto and no hold path.");
 console.log("#7: no verifier hold: pr-verify passed this head.");
 console.log("#7: no pr-verify FAIL hold: none stands at this head.");'

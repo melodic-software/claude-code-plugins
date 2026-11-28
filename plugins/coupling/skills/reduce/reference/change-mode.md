@@ -37,7 +37,8 @@ the change.
 - **Longest form wins.** When two forms overlap at one position, the longer one is the site and the
   shorter is not reported again.
 - **Counted before read.** `--format summary` prints sites per file and per class, so the size of
-  the change is known before any file is opened.
+  the change is known before any file is opened. `--format json` emits the same site and skip rows
+  as a JSON array of objects.
 
 Each row is `class<TAB>path<TAB>line<TAB>col<TAB>form<TAB>reason<TAB>anchor<TAB>text`. The
 `anchor` is the first 12 hex digits of the SHA-256 of the line together with the line before and

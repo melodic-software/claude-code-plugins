@@ -27,6 +27,7 @@ export const evalHoldComment = (issueNumber, personHold = false) =>
     ? `Held for the before-and-after eval that cut item #${issueNumber} needs, and for a person to merge: the eval record alone does not lift this hold.\n\n<!-- pr-hold reason=eval -->\n${PERSON_HOLD_LINE}`
     : `Held for the before-and-after eval that cut item #${issueNumber} needs. The pr-merge release step lifts this hold when an eval-pair record exists for the current head.\n\n<!-- pr-hold reason=eval -->`;
 export const PERSON_HOLD_MARKER = "<!-- work-resolve-issue person-hold -->";
+export const TIDY_PASSED_MARKER = "<!-- tidy-diff: passed -->";
 export const personHoldComment = (issueNumber) =>
   [
     PERSON_HOLD_MARKER,
@@ -1150,6 +1151,7 @@ export function decide({
     });
   }
   const refs = outcome.remaining.length > 0;
+  const tidied = (outcome.steps ?? []).some((step) => step.activity === "tidy" && step.result === "pass");
   const hold = mustHold({ issueLabels, humanMerge, holdPaths, changedFiles, checks });
   const gaps = outcome.notDone.map(({ what }) => what);
   const body = [
@@ -1177,6 +1179,7 @@ export function decide({
     runUrl ? `- The lane run: ${runUrl}` : "- The lane run.",
     "",
     gaps.length ? "Left out: the items under Not verified." : "Left out: nothing the run reported.",
+    ...(tidied ? ["", TIDY_PASSED_MARKER] : []),
     "",
     "## Related",
     "",

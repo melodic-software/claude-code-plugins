@@ -14,6 +14,7 @@ import {
   decide,
   DECISION_LINE,
   REFINE_MARKER,
+  TIDY_PASSED_MARKER,
   doneEvidence,
   ESCALATION_MARKER,
   findPrior,
@@ -156,6 +157,21 @@ test("done opens a PR whose body starts with Closes #N", () => {
   const plan = decideDone();
   assert.equal(plan.action, "open-pr");
   assert.ok(plan.body.startsWith("Closes #77\n"), plan.body);
+  assert.ok(!plan.body.includes(TIDY_PASSED_MARKER), plan.body);
+});
+
+test("done marks the PR body as tidied only when the tidy step passed", () => {
+  const passed = bodyOf({ ...done, steps: [{ activity: "tidy", result: "pass", why: "tidied" }] });
+  assert.ok(passed.includes(`\n${TIDY_PASSED_MARKER}\n`), passed);
+  for (const steps of [
+    [],
+    [{ activity: "tidy", result: "skipped", why: "no edits" }],
+    [{ activity: "tidy", result: "fail", why: "errored" }],
+    [{ activity: "check", result: "pass", why: "green" }],
+  ]) {
+    const body = bodyOf({ ...done, steps });
+    assert.ok(!body.includes(TIDY_PASSED_MARKER), JSON.stringify(steps));
+  }
 });
 
 const bodyOf = (outcome) =>

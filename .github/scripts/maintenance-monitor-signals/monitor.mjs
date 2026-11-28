@@ -127,6 +127,15 @@ export const statusLines = (plan) =>
     ...(findings.length > 0 ? [""] : []),
   ]);
 
+export const STATE_ARTIFACT = "monitor-signals-state";
+export const stateLines = (plan) => plan.status.filter((s) => s.on).map(({ signal, state }) => JSON.stringify({ signal, state }));
+export const writeStateLines = (path, plan, log = console.log) => {
+  try {
+    writeFileSync(path, stateLines(plan).map((line) => `${line}\n`).join(""));
+  } catch (error) {
+    log(`::warning::monitoring lane: the signal state lines were not written: ${error.message}`);
+  }
+};
 export const loggedLines = (plan) => plan.logged.map((f) => `- logged, not filed: ${f.title} (${f.summary})`);
 
 const ERROR_SIGNALS = new Set(["11 post-merge unreadable"]);
@@ -185,6 +194,7 @@ async function main(env = process.env) {
       console.log(`::warning::monitoring lane: the job reads and signal timers were not carried: ${error.message}`);
     }
   }
+  if (env.STATE_LINES_PATH) writeStateLines(env.STATE_LINES_PATH, plan);
   const runUrl = `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${env.GITHUB_RUN_ID ?? 0}`;
 
   let done = nothingDone();

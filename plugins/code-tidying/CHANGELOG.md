@@ -3,6 +3,14 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.4.0] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- `audit-dead-code` (`dead-code-scan.sh`): eliminate per-file `dc_lang_of_path` subshell forks via in-process `dc_lang_of_path_reply`, exclude generic fixture directories (`**/fixtures/**`, `**/__fixtures__/**`, `**/testdata/**`) across all analyzers, and add `--repo <dir>` (alias of `--root`), `--json`, and read-only `--unattended` flags.
+
 ## [2.3.2] - 2026-11-28
 
 ### Fixed

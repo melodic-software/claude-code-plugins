@@ -592,6 +592,14 @@
       "reason": "Read by the next hourly run; 1 day is the minimum.",
       "scan": "upload"
     },
+    "monitor-signals-state": {
+      "retention-days": 3,
+      "readers": [
+        "plugins/work-items/skills/morning-brief/SKILL.md Monitors section (#19803) reads the newest run's state lines"
+      ],
+      "reason": "One JSON line per signal that is on ({signal, state}); 3 days lets a brief read after a weekend gap reach the last run.",
+      "scan": "upload"
+    },
     "pr-feedback-dispatched-*": {
       "retention-days": 1,
       "readers": [
