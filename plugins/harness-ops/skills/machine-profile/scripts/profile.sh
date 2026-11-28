@@ -158,7 +158,7 @@ gh_fact() {
 }
 
 binaries() {
-  local tool status mode plugins
+  local tool status mode plugins kind source
   jq -Rrn '(input | split("\t")) as $h
     | (["plugin", "id", "kind", "status", "check"] | map(. as $c | $h | index($c))) as [$p, $i, $k, $s, $c]
     | if [$p, $i, $k, $s, $c] | any(. == null) then error("the prerequisites table header lacks plugin, id, kind, status or check") else . end
@@ -168,14 +168,22 @@ binaries() {
     | [.[0][$i],
        (map(.[$s]) | max_by($rank[.])),
        (map(.[$c] // "") | if any(contains(":setup")) then "reproduced" else "observed" end),
-       (map(.[$p]) | unique | join(","))] | @tsv' <<<"$1" |
-    while IFS=$'\t' read -r tool status mode plugins; do
+       (map(.[$p]) | unique | join(",")),
+       .[0][$k]] | @tsv' <<<"$1" |
+    while IFS=$'\t' read -r tool status mode plugins kind; do
+      case "$kind" in
+        node-pkg) source="plugin data directory" ;;
+        python-pkg) source="Python import" ;;
+        *) source="host PATH" ;;
+      esac
       if [[ "$status" == missing ]]; then
         rec "binary.$tool" missing default-verified --arg observed_by "harness-ops:prerequisites (declared by $plugins)" \
           --arg mode "$mode" --arg observation "the prerequisites check did not find it"
+      elif [[ "$status" == unverified && "$kind" == *-pkg ]]; then
+        unexamined "binary.$tool" "the prerequisites check could not look: the plugin data directory is unknown to it"
       else
         rec "binary.$tool" "$status" set --arg observed_by "harness-ops:prerequisites (declared by $plugins)" \
-          --arg mode "$mode" --arg supplied_by "host PATH"
+          --arg mode "$mode" --arg supplied_by "$source"
       fi
     done
 }

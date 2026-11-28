@@ -27,6 +27,12 @@ find . -maxdepth 0 -printf '' >/dev/null 2>&1 || {
   exit 0
 }
 
+NODE="$(command -v node)" || {
+  echo "SKIP: node is not installed"
+  exit 0
+}
+PRODUCER="$SCRIPT_DIR/../../prerequisites/scripts/check-prerequisites.mjs"
+
 FIX="$(mktemp -d)"
 OUT="$(mktemp -d)"
 trap 'chmod -R u+w "$FIX" 2>/dev/null; rm -rf "$FIX" "$OUT"' EXIT
@@ -54,17 +60,49 @@ printf '[user]\n\temail = oss@example.invalid\n' >"$HOME/.gitconfig-oss"
 printf 'export GH_CONFIG_DIR="$HOME/.config/gh-work"\n' >"$HOME/work/.envrc"
 # shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$(pwd)/.gh"\n' >"$HOME/lab/.envrc"
-{
-  printf 'plugin\tid\tkind\tneed\tstatus\tcheck\tinstall\n'
-  printf 'plug-a\tfixture-present\tcli\trequired\tpresent\t/plug-a:check\tinstall a\n'
-  printf 'plug-b\tfixture-missing\tcli\toptional\tmissing\t/plug-b:setup check\t\n'
-  printf 'plug-a\tfixture-shared\tcli\trequired\tpresent\t\t\n'
-  printf 'plug-b\tfixture-shared\tcli\trequired\toutdated\t\t\n'
-  printf 'plug-b\tfixture-unread\tnode-pkg\toptional\tunverified\t\t\n'
-  printf 'plug-a\tfixture-env\tenv\toptional\tmissing\t\t\n'
-  printf 'plug-a\tfixture-mcp\tmcp\toptional\tagent-check\t\t\n'
-  printf 'missing=2 present=2\n'
-} >"$FIX/prereq.tsv"
+STUBS="$OUT/stubs"
+mkdir -p "$STUBS"
+stub() {
+  printf '#!/bin/sh\necho "%s"\n' "$2" >"$STUBS/$1"
+  chmod +x "$STUBS/$1"
+}
+req() {
+  local check=""
+  [[ -n "${5:-}" ]] && check=",\"check\":\"$5\""
+  printf '{"id":"%s","kind":"%s","need":"%s","for":["plugin"],"detect":%s,"degrade":"Without %s, the plugin does less.","install":{"docs":"install %s"}%s}' \
+    "$1" "$2" "$3" "$4" "$1" "$1" "$check"
+}
+plugin() {
+  local dir="$OUT/plugins/$1" joined
+  joined="$(
+    IFS=,
+    echo "${*:2}"
+  )"
+  mkdir -p "$dir/.claude-plugin"
+  printf '{"name":"%s"}\n' "$1" >"$dir/.claude-plugin/plugin.json"
+  printf '{"requires":[%s]}\n' "$joined" >"$dir/prerequisites.json"
+}
+produce() {
+  local args=() p
+  for p in "$@"; do args+=(--plugin-root "$OUT/plugins/$p"); done
+  PATH="$STUBS" "$NODE" "$PRODUCER" "${args[@]}"
+}
+unset PROFILE_TEST_UNSET_VAR
+stub fixture-present present
+stub fixture-shared "fixture-shared 1.0"
+stub fixture-unread "no version here"
+# shellcheck disable=SC2016  # the manifest holds the literal token
+pkg_detect='{"module":"fixture-pkg","paths":["${CLAUDE_PLUGIN_DATA}/node_modules"]}'
+plugin plug-a "$(req fixture-present cli required '{"any":["fixture-present"]}' /plug-a:check)" \
+  "$(req fixture-shared cli required '{"any":["fixture-shared"]}')" \
+  "$(req fixture-env env optional '{"name":"PROFILE_TEST_UNSET_VAR"}')" \
+  "$(req fixture-mcp mcp optional '{"server":"fixture-mcp"}')"
+plugin plug-b "$(req fixture-missing cli optional '{"any":["fixture-missing"]}' '/plug-b:setup check')" \
+  "$(req fixture-shared cli required '{"any":["fixture-shared"],"version":{"args":["--version"],"pattern":"([0-9.]+)","min":"2.0"}}')" \
+  "$(req fixture-unread cli optional '{"any":["fixture-unread"],"version":{"args":["--version"],"pattern":"v([0-9.]+)","min":"1.0"}}')" \
+  "$(req fixture-pkg node-pkg optional "$pkg_detect")"
+produce plug-a plug-b >"$FIX/prereq.tsv"
+expect_has "the producer wrote the fixture table" $'plug-b\tfixture-shared\tcli\trequired\toutdated' "$(cat "$FIX/prereq.tsv")"
 git -C "$FIX/repo" init -q
 git -C "$FIX/repo" -c user.name=fixture -c user.email=fixture@example.invalid commit --allow-empty -q -m init
 git -C "$FIX/repo" config 'includeIf.gitdir:~/scratch/.path' "$HOME/.gitconfig-oss"
@@ -107,7 +145,8 @@ expect_eq "a missing binary is default-verified with an observation" "default-ve
 expect_eq "a :setup check row is labeled reproduced" "reproduced" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-missing") | .mode' <<<"$first")"
 expect_eq "a :check row is labeled observed" "observed" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-present") | .mode' <<<"$first")"
 expect_eq "a binary declared by two plugins keeps its worst status and both plugins" "outdated set plug-a,plug-b" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-shared") | "\(.value) \(.verdict) \(.observed_by | capture("by (?<p>[^)]*)").p)"' <<<"$first")"
-expect_eq "an unverified version is recorded as such" "unverified" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-unread") | .value' <<<"$first")"
+expect_eq "a tool found on PATH with an unreadable version is set unverified from host PATH" "unverified set host PATH" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-unread") | "\(.value) \(.verdict) \(.supplied_by)"' <<<"$first")"
+expect_eq "a package the check could not look for is default-unexamined with no observation" "default-unexamined false" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-pkg") | "\(.verdict) \(has("observed_by"))"' <<<"$first")"
 expect_eq "env and mcp rows are not binaries" "0" "$(jq '[.machine.facts[].key | select(test("fixture-(env|mcp)"))] | length' <<<"$first")"
 printf 'tool\tplugin\tstatus\nx\tplug-a\tpresent\n' >"$OUT/old-header.tsv"
 msg="$(run discover --prerequisites "$OUT/old-header.tsv" 2>&1 </dev/null)"
@@ -132,7 +171,12 @@ expect_eq "an include path with a credential word keeps its fact" "writable" "$(
 expect_eq "no include-path fact key matches the credential pattern" "0" "$(jq '[.domains[].facts[].key | select(test("token|secret|password|credential"; "i"))] | length' <<<"$cred")"
 expect_has "the include path stays readable in its key" "[T]oken_dir/gitconfig" "$(jq -r '.domains[].facts[].key' <<<"$cred")"
 
-printf 'plugin\tid\tkind\tneed\tstatus\tcheck\tinstall\nplug-a\tsecret-tool\tcli\trequired\tpresent\t/plug-a:check\tx\nplug-a\tgit-credential-manager\tcli\trequired\tmissing\t/plug-a:check\tx\nplug-b\tdocker-credential-pass\tcli\trequired\tpresent\t/plug-b:check\t\nplug-b\tsecretoken\tcli\trequired\tpresent\t/plug-b:check\t\n' >"$OUT/credbin.tsv"
+for t in secret-tool docker-credential-pass secretoken; do stub "$t" present; done
+plugin cred-a "$(req secret-tool cli required '{"any":["secret-tool"]}' /plug-a:check)" \
+  "$(req git-credential-manager cli required '{"any":["git-credential-manager"]}' /plug-a:check)"
+plugin cred-b "$(req docker-credential-pass cli required '{"any":["docker-credential-pass"]}' /plug-b:check)" \
+  "$(req secretoken cli required '{"any":["secretoken"]}' /plug-b:check)"
+produce cred-a cred-b >"$OUT/credbin.tsv"
 CREDDATA="$OUT/creddata"
 credbin="$(run discover --prerequisites "$OUT/credbin.tsv" </dev/null)"
 rc=$?
