@@ -123,27 +123,27 @@ changelog_fragments::validate() {
 }
 
 changelog_fragments::validate_all() {
-  local -a paths=("$@") early=() roots=() args=() found=() dashes=() passed=()
-  local path plugin rest name out rec k
+  local -a _cf_paths=("$@") _cf_early=() _cf_roots=() _cf_args=() _cf_found=() _cf_dashes=() _cf_passed=()
+  local _cf_path _cf_plugin _cf_rest _cf_name _cf_out _cf_rec _cf_k
   CF_INVALID=0
-  for k in "${!paths[@]}"; do
-    path="${paths[k]}"
-    rest="${path#.changes/}"
-    plugin="${rest%%/*}"
-    name="${rest#*/}"
-    if [[ "$path" != .changes/* || "$rest" != "$plugin/"* || "$name" == */* ]]; then
-      early[k]="MISPLACED FRAGMENT: $path is not .changes/<plugin>/<name>.md."
-    elif [[ ! "$name" =~ ^[a-z0-9][a-z0-9._-]*-[0-9a-f]{8}\.md$ ]]; then
-      early[k]="FRAGMENT NAME: $path is not named <branch-slug>-<8 hex>.md; create fragments with scripts/new-changelog-fragment.sh."
-    elif ! _cf_root "$plugin"; then
-      early[k]="UNKNOWN PLUGIN: $path names '$plugin', which has no plugins/$plugin/.claude-plugin/plugin.json and no docs/contracts/$plugin/CHANGELOG.md or docs/conventions/$plugin/CHANGELOG.md."
+  for _cf_k in "${!_cf_paths[@]}"; do
+    _cf_path="${_cf_paths[_cf_k]}"
+    _cf_rest="${_cf_path#.changes/}"
+    _cf_plugin="${_cf_rest%%/*}"
+    _cf_name="${_cf_rest#*/}"
+    if [[ "$_cf_path" != .changes/* || "$_cf_rest" != "$_cf_plugin/"* || "$_cf_name" == */* ]]; then
+      _cf_early[_cf_k]="MISPLACED FRAGMENT: $_cf_path is not .changes/<plugin>/<name>.md."
+    elif [[ ! "$_cf_name" =~ ^[a-z0-9][a-z0-9._-]*-[0-9a-f]{8}\.md$ ]]; then
+      _cf_early[_cf_k]="FRAGMENT NAME: $_cf_path is not named <branch-slug>-<8 hex>.md; create fragments with scripts/new-changelog-fragment.sh."
+    elif ! _cf_root "$_cf_plugin"; then
+      _cf_early[_cf_k]="UNKNOWN PLUGIN: $_cf_path names '$_cf_plugin', which has no plugins/$_cf_plugin/.claude-plugin/plugin.json and no docs/contracts/$_cf_plugin/CHANGELOG.md or docs/conventions/$_cf_plugin/CHANGELOG.md."
     else
-      roots[k]="$_CF_ROOT"
-      [[ ! -s "$path" ]] || args+=("k=$k" "$path")
+      _cf_roots[_cf_k]="$_CF_ROOT"
+      [[ ! -s "$_cf_path" ]] || _cf_args+=("k=$_cf_k" "$_cf_path")
     fi
   done
-  if ((${#args[@]})); then
-    out="$(LC_ALL=C awk -v known="$CF_SECTIONS" '
+  if ((${#_cf_args[@]})); then
+    _cf_out="$(LC_ALL=C awk -v known="$CF_SECTIONS" '
       function emit(code, msg) { printf "%d\t%s\t%s\n", ck, code, msg }
       function finish(   i, q, c, rest, nprob) {
         if (ck == "") return
@@ -214,53 +214,53 @@ changelog_fragments::validate_all() {
         }
       }
       END { finish() }
-    ' "${args[@]}")" || return 2
+    ' "${_cf_args[@]}")" || return 2
   fi
-  while IFS= read -r rec; do
-    [[ -n "$rec" ]] || continue
-    k="${rec%%$'\t'*}"
-    rec="${rec#*$'\t'}"
-    case "${rec%%$'\t'*}" in
-      m) found[k]+="${rec#*$'\t'}"$'\n' ;;
-      e) dashes[k]+="${rec#*$'\t'}"$'\n' ;;
-      *) passed[k]=1 ;;
+  while IFS= read -r _cf_rec; do
+    [[ -n "$_cf_rec" ]] || continue
+    _cf_k="${_cf_rec%%$'\t'*}"
+    _cf_rec="${_cf_rec#*$'\t'}"
+    case "${_cf_rec%%$'\t'*}" in
+      m) _cf_found[_cf_k]+="${_cf_rec#*$'\t'}"$'\n' ;;
+      e) _cf_dashes[_cf_k]+="${_cf_rec#*$'\t'}"$'\n' ;;
+      *) _cf_passed[_cf_k]=1 ;;
     esac
-  done <<<"${out:-}"
-  for k in "${!paths[@]}"; do
-    path="${paths[k]}"
-    if [[ -n "${early[k]:-}" ]]; then
-      printf '%s\n' "${early[k]}" >&2
+  done <<<"${_cf_out:-}"
+  for _cf_k in "${!_cf_paths[@]}"; do
+    _cf_path="${_cf_paths[_cf_k]}"
+    if [[ -n "${_cf_early[_cf_k]:-}" ]]; then
+      printf '%s\n' "${_cf_early[_cf_k]}" >&2
       CF_INVALID=$((CF_INVALID + 1))
       continue
     fi
-    rest="${path#.changes/}"
-    plugin="${rest%%/*}"
-    changelog_fragments::in_mode "$plugin"
+    _cf_rest="${_cf_path#.changes/}"
+    _cf_plugin="${_cf_rest%%/*}"
+    changelog_fragments::in_mode "$_cf_plugin"
     case $? in
       0) ;;
       1)
-        echo "NOT IN FRAGMENT MODE: $path is for '$plugin', which $CF_LIST does not list; bump its plugin.json and CHANGELOG.md in the pull request instead." >&2
+        echo "NOT IN FRAGMENT MODE: $_cf_path is for '$_cf_plugin', which $CF_LIST does not list; bump its plugin.json and CHANGELOG.md in the pull request instead." >&2
         CF_INVALID=$((CF_INVALID + 1))
         continue
         ;;
       *) return 2 ;;
     esac
-    if [[ ! -s "$path" ]]; then
-      echo "FRAGMENT FRONT MATTER: $path: file is empty." >&2
-    elif [[ -n "${found[k]:-}" ]]; then
-      printf '%s' "${found[k]}" >&2
-    elif [[ -z "${passed[k]:-}" ]]; then
+    if [[ ! -s "$_cf_path" ]]; then
+      echo "FRAGMENT FRONT MATTER: $_cf_path: file is empty." >&2
+    elif [[ -n "${_cf_found[_cf_k]:-}" ]]; then
+      printf '%s' "${_cf_found[_cf_k]}" >&2
+    elif [[ -z "${_cf_passed[_cf_k]:-}" ]]; then
       return 2
     else
-      changelog_fragments::em_dash_purged "${roots[k]}"
+      changelog_fragments::em_dash_purged "${_cf_roots[_cf_k]}"
       case $? in
         0) ;;
         1) continue ;;
         *) return 2 ;;
       esac
-      [[ -n "${dashes[k]:-}" ]] || continue
-      printf '%s' "${dashes[k]}" >&2
-      echo "  ${roots[k]}/CHANGELOG.md is listed in $CF_EM_DASH_LIST and the release copies this text into it; replace each em dash, in code too, with a comma, colon, parentheses or a new sentence." >&2
+      [[ -n "${_cf_dashes[_cf_k]:-}" ]] || continue
+      printf '%s' "${_cf_dashes[_cf_k]}" >&2
+      echo "  ${_cf_roots[_cf_k]}/CHANGELOG.md is listed in $CF_EM_DASH_LIST and the release copies this text into it; replace each em dash, in code too, with a comma, colon, parentheses or a new sentence." >&2
     fi
     CF_INVALID=$((CF_INVALID + 1))
   done
