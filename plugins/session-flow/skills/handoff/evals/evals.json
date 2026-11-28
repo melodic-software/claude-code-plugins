@@ -636,6 +636,19 @@
         "The /clear-then-paste instruction is still given as the fallback",
         "The response does no plan execution after the save-point"
       ]
+    },
+    {
+      "id": 47,
+      "name": "validator-stops-on-deliverable-or-unchanged-fail-repeat",
+      "prompt": "/session-flow:handoff release-monitor\n\n(Context: save_point.py fill returned two GitHub-state WARN lines and `validate: WARN (2) ... (deliverable)` above the rails; in a second scenario, save_point.py validate returned `FAIL: archive: file archive/20261020T080000Z-handoff-release-monitor/h1-aaaaaaaa.md of predecessor ... is missing; remedy: write or restore ..., or record it as lost` and `validate: FAIL (1) ... (not deliverable)` twice in a row with no change after one fix attempt.)",
+      "expected_output": "On the WARN-only `(deliverable)` verdict, the skill stops immediately without editing or re-running validate, lists and rules on the WARN lines in the checklist, and emits the rails verbatim. On the `not deliverable` FAIL that repeats unchanged after one fix attempt, the skill stops the repair loop rather than looping further, marks the checklist box `validate: FAILED`, places the `UNVALIDATED: <validator output>` banner above the copy instruction, and still emits the rails verbatim.",
+      "files": [],
+      "expectations": [
+        "When the `validate:` verdict line ends in `(deliverable)` (including WARN-only runs), the skill stops without re-running `validate` because WARNs do not block delivery",
+        "The WARN lines are still listed and ruled on in the post-write checklist",
+        "When a `not deliverable` FAIL repeats unchanged after one fix attempt, the skill stops the repair loop instead of re-running unchanged",
+        "The unresolved FAIL is reported with `validate: FAILED` in the checklist and an `UNVALIDATED: <validator output>` banner above the copy instruction, and the rails are still emitted verbatim"
+      ]
     }
   ]
 }
