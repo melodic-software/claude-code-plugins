@@ -959,7 +959,7 @@ function sh_path(w,    v) {
   return w ~ /[$`]/ ? "" : w
 }
 
-function src_scan_sh(m, r,    s, rest, cmd, i, n, skip_first, only_extract, is_grep, is_sed, w, prev, pc, paths, k) {
+function src_scan_sh(m, r,    s, rest, cmd, i, n, skip_first, only_extract, quiet_or_count, is_grep, is_sed, sed_silent, sed_edit, w, prev, pc, paths, k, ri, redir) {
   s = m
   while (match(s, /(^|[;&|(!]|(^|[[:space:]])(if|then|while|until|elif|do|run))[[:space:]]*(cat|grep|sed|awk|head)[[:space:]]/)) {
     rest = substr(s, RSTART + RLENGTH)
@@ -971,6 +971,9 @@ function src_scan_sh(m, r,    s, rest, cmd, i, n, skip_first, only_extract, is_g
     is_grep = cmd ~ /grep[[:space:]]$/
     is_sed = cmd ~ /sed[[:space:]]$/
     only_extract = 0
+    quiet_or_count = 0
+    sed_silent = 0
+    sed_edit = 0
     prev = ""
     pc = 0
     while (i <= n) {
@@ -979,18 +982,35 @@ function src_scan_sh(m, r,    s, rest, cmd, i, n, skip_first, only_extract, is_g
       i = shell_word(r, i); w = SW
       if (w ~ /^-/) {
         if (w ~ /^-(e|f)$|^--(file|regexp)$/) skip_first = 0
+        if (is_grep && (w ~ /^-[A-Za-z]*[qc][A-Za-z]*$/ || w == "--quiet" || w == "--silent" || w == "--count")) quiet_or_count = 1
         if (is_grep && (w ~ /^-[A-Za-z]*o[A-Za-z]*$/ || w == "--only-matching")) only_extract = 1
+        if (is_sed && (w ~ /^-[A-Za-z]*n[A-Za-z]*$/ || w == "--quiet" || w == "--silent")) sed_silent = 1
         prev = w
         continue
       }
-      if (prev ~ /^-(e|f)$|^--(file|regexp)$/) { prev = ""; continue }
+      if (prev ~ /^-(e|f)$|^--(file|regexp)$/) {
+        if (is_sed && prev == "-e" && w ~ /^['"]?(s[^A-Za-z0-9_[:space:]]|\/.*\/d['"]?$)/) sed_edit = 1
+        prev = ""
+        continue
+      }
       prev = ""
-      if (skip_first) { skip_first = 0; continue }
-      if (only_extract) continue
+      if (skip_first) {
+        if (is_sed && w ~ /^['"]?(s[^A-Za-z0-9_[:space:]]|\/.*\/d['"]?$)/) sed_edit = 1
+        skip_first = 0
+        continue
+      }
       w = sh_path(w)
       if (w != "") paths[++pc] = w
     }
-    if (is_sed && i <= n && substr(r, i, 1) == ">") continue
+    if (only_extract && !quiet_or_count) continue
+    if (is_sed && !sed_silent && sed_edit && i <= n && substr(r, i, 1) == ">" && substr(r, i, 2) != ">>" && substr(r, i, 2) != ">&") {
+      ri = i + 1
+      while (ri <= n && substr(r, ri, 1) ~ /[[:space:]]/) ri++
+      if (ri <= n) {
+        shell_word(r, ri); redir = SW
+        if (redir ~ /\.(sh|bash|py|js|jsx|mjs|cjs|ts|tsx|mts|cts|ps1|psm1|cs|go)["']?$/) continue
+      }
+    }
     for (k = 1; k <= pc; k++) src_emit(paths[k])
   }
 }

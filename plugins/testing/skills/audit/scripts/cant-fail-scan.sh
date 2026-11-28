@@ -530,10 +530,9 @@ load_tracked_index() {
   [[ -n "$TOP" ]] || return 0
   TOP_PHYSICAL="$(cd "$TOP" 2>/dev/null && pwd -P)" || return 0
   local tf
-  while IFS= read -r tf; do
-    tf="${tf//$'\r'/}"
+  while IFS= read -r -d '' tf; do
     [[ -n "$tf" ]] && TRACKED_FILES["$tf"]=1
-  done < <(git -C "$TOP" ls-files 2>/dev/null)
+  done < <(git -C "$TOP" ls-files -z 2>/dev/null)
 }
 
 SOURCE_TARGET=""
@@ -1517,7 +1516,7 @@ emit_json() {
       rk = $2 SUBSEP $1
       if (!(rk in r_idx)) {
         r_idx[rk] = ++nr
-        r_slug[nr] = $2; r_sev[nr] = $1; r_tier[nr] = $7; r_cnt[nr] = 0
+        r_id[nr] = $2; r_slug[nr] = $3; r_sev[nr] = $1; r_tier[nr] = $7; r_cnt[nr] = 0
       }
       r_cnt[r_idx[rk]]++
     }
@@ -1526,8 +1525,8 @@ emit_json() {
         jstr(root), c_gate, c_adv, c_ro, nf
       for (i = 1; i <= nr; i++) {
         if (i > 1) printf ","
-        printf "{\"slug\":%s,\"severity\":%s,\"tier\":%s,\"count\":%d}",
-          jstr(r_slug[i]), jstr(r_sev[i]), jstr(r_tier[i]), r_cnt[i]
+        printf "{\"rule\":%s,\"slug\":%s,\"severity\":%s,\"tier\":%s,\"count\":%d}",
+          jstr(r_id[i]), jstr(r_slug[i]), jstr(r_sev[i]), jstr(r_tier[i]), r_cnt[i]
       }
       printf "],\"findings\":["
       for (i = 1; i <= nf; i++) {

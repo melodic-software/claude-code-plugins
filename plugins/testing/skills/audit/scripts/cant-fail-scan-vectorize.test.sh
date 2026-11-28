@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/testing/skills/audit/adapters/*.yaml
+# test-scope: plugins/testing/skills/audit/adapters/*.yaml plugins/testing/hooks/hooks.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -111,6 +111,9 @@ sed 's/^TIMEOUT_S=35$/TIMEOUT_S=2/' "$SCRIPT_DIR/tool.sh" >"$TMP_COPY/tool.sh"
 bash "$TMP_COPY/tool.sh" || exit 1
 
 grep -q 'TIMEOUT_S=35' "$SCRIPT_DIR/tool.sh" || exit 1
+grep -qo 'TIMEOUT_S=35' "$SCRIPT_DIR/tool.sh" || exit 1
+sed -n 's/^TIMEOUT_S=//p' "$SCRIPT_DIR/tool.sh" >"$TMP_COPY/val.txt"
+grep -q '^35$' "$TMP_COPY/val.txt" || exit 1
 EOF
 commit_all "$ST_REPO"
 
@@ -118,6 +121,8 @@ st_out="$(bash "$SCAN" --repo "$ST_REPO" --brief 2>&1)"
 assert_not_contains "grep -ohE token extraction does not fire rule-source-text-read" "$st_out" "tool.test.sh:6"
 assert_not_contains "sed staging redirect to temp copy does not fire rule-source-text-read" "$st_out" "tool.test.sh:9"
 assert_contains "grep -q assertion on tracked source still fires rule-source-text-read" "$st_out" "[rule-source-text-read] tool.test.sh:12"
+assert_contains "grep -qo assertion on tracked source still fires rule-source-text-read" "$st_out" "[rule-source-text-read] tool.test.sh:13"
+assert_contains "sed -n extraction redirect to non-script file still fires rule-source-text-read" "$st_out" "[rule-source-text-read] tool.test.sh:14"
 
 OUTSIDE="$TEST_TMPDIR/outside"
 mkdir -p "$OUTSIDE"
@@ -172,7 +177,10 @@ assert set(by_slug.keys()) == {"zero-assertion", "mock-only-oracle"}, by_slug.ke
 assert by_slug["zero-assertion"]["severity"] == "gating" and by_slug["zero-assertion"]["rule"] == "testing/audit/rule-zero-assertion"
 assert by_slug["mock-only-oracle"]["severity"] == "advisory" and by_slug["mock-only-oracle"]["tier"] == "IMPORTANT"
 assert all(isinstance(f["line"], int) and f["path"] == "alpha.test.js" and f["action"] for f in d["findings"])
-assert len(d["rules"]) == 2
+rules_by_slug = {r["slug"]: r for r in d["rules"]}
+assert set(rules_by_slug.keys()) == {"zero-assertion", "mock-only-oracle"}, rules_by_slug
+assert rules_by_slug["zero-assertion"] == {"rule": "testing/audit/rule-zero-assertion", "slug": "zero-assertion", "severity": "gating", "tier": "IMPORTANT", "count": 1}, rules_by_slug
+assert rules_by_slug["mock-only-oracle"] == {"rule": "testing/audit/rule-mock-only-oracle", "slug": "mock-only-oracle", "severity": "advisory", "tier": "IMPORTANT", "count": 1}, rules_by_slug
 ' <<<"$json_out" 2>&1)" || json_valid_rc=$?
 assert_eq "--json report schema and counts match findings" "0" "$json_valid_rc"
 [[ "$json_valid_rc" -ne 0 ]] && printf '  json err: %s\n' "$json_valid_err" >&2
