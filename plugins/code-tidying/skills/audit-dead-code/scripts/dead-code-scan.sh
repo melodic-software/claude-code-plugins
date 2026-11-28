@@ -57,8 +57,8 @@ instead of the one the caller is in, and resolves relative targets against
 --json emits one structured JSON object on stdout (analyzers, findings, gaps,
 uncovered, notes, summary) instead of plain-text records.
 
---unattended runs strictly read-only without prompts and keeps all scratch
-files outside the repository.
+--unattended runs strictly read-only without prompts and skips analyzers that
+would execute repository-controlled config modules (such as knip.config.*).
 
 --max <n> caps how many candidates are emitted, ordered by git recency,
 oldest-untouched first (0 = no cap). The detectors carry no usable confidence
@@ -169,16 +169,6 @@ case "$WORK" in
   *) ;;
 esac
 trap 'rm -rf "$WORK"' EXIT
-
-if [[ "$UNATTENDED" == '1' ]]; then
-  case "$WORK" in
-    "$REPO_ROOT" | "$REPO_ROOT"/*)
-      echo "dead-code-scan.sh: --unattended refuses scratch dir inside repository" >&2
-      exit 2
-      ;;
-    *) ;;
-  esac
-fi
 
 CAND="$WORK/candidates.tsv"
 ANALYZERS="$WORK/analyzers.txt"
@@ -473,6 +463,12 @@ analyzer_knip() {
       continue
     fi
     if cfg="$(dc_knip_config_module "$root_abs")"; then
+      if [[ "$UNATTENDED" == '1' ]]; then
+        analyzer_files knip "$root_rel" skipped \
+          "unattended mode skipped $(rebase_path "$root_rel" "$cfg") because knip evaluates repository-controlled config modules as code" \
+          "${repo_owned[@]}"
+        continue
+      fi
       note "knip evaluated $(rebase_path "$root_rel" "$cfg") through jiti — a DISCLOSED exception to the no-project-code rule, narrower than a build and stated rather than hidden"
     fi
     (cd "$root_abs" && "$bin" --reporter json --no-progress) >"$WORK/knip.out" 2>"$WORK/knip.err" || true

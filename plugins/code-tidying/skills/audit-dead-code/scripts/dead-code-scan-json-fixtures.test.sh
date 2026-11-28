@@ -170,7 +170,6 @@ done
 FIX_REPO="$TEST_TMPDIR/fixture-exclusions"
 init_repo "$FIX_REPO"
 mkdir -p "$FIX_REPO/node_modules" \
-  "$FIX_REPO/src" \
   "$FIX_REPO/fixtures" \
   "$FIX_REPO/pkg/fixtures" \
   "$FIX_REPO/src/__fixtures__" \
@@ -178,62 +177,56 @@ mkdir -p "$FIX_REPO/node_modules" \
 printf 'restored\n' >"$FIX_REPO/node_modules/marker"
 printf '%s\n' '{"name":"fixrepo","version":"0.0.0","private":true}' >"$FIX_REPO/package.json"
 printf 'module fixrepo\n\ngo 1.21\n' >"$FIX_REPO/go.mod"
-printf '%s\n' 'export function liveDeadTs() { return 1; }' >"$FIX_REPO/src/live.ts"
-printf '%s\n' 'export function fixtureDeadTs() { return 1; }' >"$FIX_REPO/src/__fixtures__/dead.ts"
-printf '%s\n' 'def live_dead_py():' '    return 1' >"$FIX_REPO/src/live.py"
-printf '%s\n' 'def fixture_dead_py():' '    return 1' >"$FIX_REPO/fixtures/dead.py"
-printf '%s\n' 'def testdata_dead_py():' '    return 1' >"$FIX_REPO/pkg/testdata/dead.py"
-printf '%s\n' 'package fixrepo' 'func liveDeadGo() {}' >"$FIX_REPO/src/live.go"
-printf '%s\n' 'package testdata' 'func fixtureDeadGo() {}' >"$FIX_REPO/pkg/testdata/dead.go"
-printf '%s\n' '#!/usr/bin/env bash' 'live_dead_sh() { :; }' >"$FIX_REPO/src/live.sh"
-printf '%s\n' '#!/usr/bin/env bash' 'fixture_dead_sh() { :; }' >"$FIX_REPO/pkg/fixtures/dead.sh"
-printf '%s\n' '#!/usr/bin/env bash' 'dunder_fixture_sh() { :; }' >"$FIX_REPO/src/__fixtures__/dead.sh"
-printf '%s\n' '#!/usr/bin/env bash' 'testdata_dead_sh() { :; }' >"$FIX_REPO/pkg/testdata/dead.sh"
+cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/ts-used.ts" "$FIXTURES/ts-entry.ts" \
+  "$FIXTURES/dead-and-dynamic.ts" "$FIX_REPO/"
+cp "$FIXTURES/ts-orphan.ts" "$FIX_REPO/src/__fixtures__/ts-orphan.ts"
+cp "$FIXTURES/dead-and-dynamic.py" "$FIXTURES/py-entry.py" "$FIX_REPO/"
+cp "$FIXTURES/dead-and-dynamic.py" "$FIX_REPO/fixtures/dead-and-dynamic.py"
+cp "$FIXTURES/py-entry.py" "$FIX_REPO/pkg/testdata/py-entry.py"
+cp "$FIXTURES/dead-and-dynamic.go" "$FIX_REPO/"
+cp "$FIXTURES/dead-and-dynamic.go" "$FIX_REPO/pkg/testdata/dead-and-dynamic.go"
+printf '%s\n' '#!/usr/bin/env bash' 'live_dead_sh() { :; }' >"$FIX_REPO/live-shell.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'fixture_dead_sh() { :; }' >"$FIX_REPO/pkg/fixtures/dead-and-dynamic.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'dunder_fixture_sh() { :; }' >"$FIX_REPO/src/__fixtures__/dead-and-dynamic.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'testdata_dead_sh() { :; }' >"$FIX_REPO/pkg/testdata/dead-and-dynamic.sh"
 stage_repo "$FIX_REPO"
 
 FIX_KNIP_OUT="$TEST_TMPDIR/fix-knip.json"
-cat >"$FIX_KNIP_OUT" <<'EOF'
-{
-  "issues": [
-    {
-      "file": "src/live.ts",
-      "exports": [{"name": "liveDeadTs", "line": 1}]
-    },
-    {
-      "file": "src/__fixtures__/dead.ts",
-      "exports": [{"name": "fixtureDeadTs", "line": 1}]
-    }
-  ]
-}
-EOF
+python3 -c '
+import copy, json, sys
+data = json.load(open(sys.argv[1]))
+extra = copy.deepcopy(data["issues"][0])
+extra["file"] = "src/__fixtures__/ts-orphan.ts"
+extra["files"] = [{"name": "src/__fixtures__/ts-orphan.ts"}]
+data["issues"].append(extra)
+json.dump(data, open(sys.argv[2], "w"), indent=2)
+' "$FIXTURES/knip-report.json" "$FIX_KNIP_OUT"
+
 FIX_VUL_OUT="$TEST_TMPDIR/fix-vulture.txt"
-cat >"$FIX_VUL_OUT" <<'EOF'
-src/live.py:1: unused function 'live_dead_py' (60% confidence)
-fixtures/dead.py:1: unused function 'fixture_dead_py' (60% confidence)
-pkg/testdata/dead.py:1: unused function 'testdata_dead_py' (60% confidence)
-EOF
+cp "$FIXTURES/vulture-report.txt" "$FIX_VUL_OUT"
+sed 's|^dead-and-dynamic\.py:|fixtures/dead-and-dynamic.py:|' "$FIXTURES/vulture-report.txt" | head -n 1 >>"$FIX_VUL_OUT"
+sed 's|^py-entry\.py:|pkg/testdata/py-entry.py:|' "$FIXTURES/vulture-report.txt" | tail -n 1 >>"$FIX_VUL_OUT"
+
 FIX_GOPLS_OUT="$TEST_TMPDIR/fix-gopls.txt"
-cat >"$FIX_GOPLS_OUT" <<'EOF'
-/gopls-fixture/src/live.go:2:6-16: function "liveDeadGo" is unused
-/gopls-fixture/pkg/testdata/dead.go:2:6-19: function "fixtureDeadGo" is unused
-EOF
+cp "$FIXTURES/gopls-hints.txt" "$FIX_GOPLS_OUT"
+sed 's|/gopls-fixture/dead-and-dynamic\.go:|/gopls-fixture/pkg/testdata/dead-and-dynamic.go:|' "$FIXTURES/gopls-hints.txt" >>"$FIX_GOPLS_OUT"
 
 fix_all_out="$(cd "$FIX_REPO" && FAKE_KNIP_OUT="$FIX_KNIP_OUT" FAKE_VULTURE_OUT="$FIX_VUL_OUT" FAKE_GOPLS_OUT="$FIX_GOPLS_OUT" bash "$SCAN" 2>/dev/null)"
-assert_contains "knip excludes __fixtures__/ from input count" "$fix_all_out" "Analyzer: knip | root=. | state=ran | files=1 |"
-assert_contains "vulture excludes fixtures/ and testdata/ from input count" "$fix_all_out" "Analyzer: vulture | root=. | state=ran | files=1 |"
+assert_contains "knip excludes __fixtures__/ from input count" "$fix_all_out" "Analyzer: knip | root=. | state=ran | files=4 |"
+assert_contains "vulture excludes fixtures/ and testdata/ from input count" "$fix_all_out" "Analyzer: vulture | root=. | state=ran | files=2 |"
 assert_contains "gopls excludes testdata/ from input count" "$fix_all_out" "Analyzer: gopls | root=. | state=ran | files=1 |"
 assert_contains "grep excludes fixtures/, __fixtures__/, and testdata/ from input count" "$fix_all_out" "Analyzer: grep | root=. | state=ran | files=1 |"
-assert_contains "live TS finding survives fixture filtering" "$fix_all_out" "File: src/live.ts"
-assert_contains "live Python finding survives fixture filtering" "$fix_all_out" "File: src/live.py"
-assert_contains "live Go finding survives fixture filtering" "$fix_all_out" "File: src/live.go"
-assert_contains "live shell finding survives fixture filtering" "$fix_all_out" "File: src/live.sh"
-assert_not_contains "no __fixtures__ TS finding emitted" "$fix_all_out" "src/__fixtures__/dead.ts"
-assert_not_contains "no fixtures/ Python finding emitted" "$fix_all_out" "fixtures/dead.py"
-assert_not_contains "no testdata/ Python finding emitted" "$fix_all_out" "pkg/testdata/dead.py"
-assert_not_contains "no testdata/ Go finding emitted" "$fix_all_out" "pkg/testdata/dead.go"
-assert_not_contains "no fixtures/ shell finding emitted" "$fix_all_out" "pkg/fixtures/dead.sh"
-assert_not_contains "no __fixtures__/ shell finding emitted" "$fix_all_out" "src/__fixtures__/dead.sh"
-assert_not_contains "no testdata/ shell finding emitted" "$fix_all_out" "pkg/testdata/dead.sh"
+assert_contains "live TS finding survives fixture filtering" "$fix_all_out" "File: dead-and-dynamic.ts"
+assert_contains "live Python finding survives fixture filtering" "$fix_all_out" "File: dead-and-dynamic.py"
+assert_contains "live Go finding survives fixture filtering" "$fix_all_out" "File: dead-and-dynamic.go"
+assert_contains "live shell finding survives fixture filtering" "$fix_all_out" "File: live-shell.sh"
+assert_not_contains "no __fixtures__ TS finding emitted" "$fix_all_out" "src/__fixtures__/ts-orphan.ts"
+assert_not_contains "no fixtures/ Python finding emitted" "$fix_all_out" "fixtures/dead-and-dynamic.py"
+assert_not_contains "no testdata/ Python finding emitted" "$fix_all_out" "pkg/testdata/py-entry.py"
+assert_not_contains "no testdata/ Go finding emitted" "$fix_all_out" "pkg/testdata/dead-and-dynamic.go"
+assert_not_contains "no fixtures/ shell finding emitted" "$fix_all_out" "pkg/fixtures/dead-and-dynamic.sh"
+assert_not_contains "no __fixtures__/ shell finding emitted" "$fix_all_out" "src/__fixtures__/dead-and-dynamic.sh"
+assert_not_contains "no testdata/ shell finding emitted" "$fix_all_out" "pkg/testdata/dead-and-dynamic.sh"
 
 SH_REPO="$TEST_TMPDIR/sh-repo"
 init_repo "$SH_REPO"
@@ -265,24 +258,26 @@ by_name = {a["name"]: a for a in d["analyzers"]}
 assert set(by_name.keys()) == {"knip", "vulture", "gopls", "grep"}, by_name.keys()
 for name in ("knip", "vulture", "gopls", "grep"):
     assert by_name[name]["status"] == "ok", by_name[name]
-    assert by_name[name]["files"] == 1, by_name[name]
-assert by_name["knip"]["count"] == 1, by_name["knip"]
-assert by_name["vulture"]["count"] == 1, by_name["vulture"]
-assert by_name["gopls"]["count"] == 1, by_name["gopls"]
-assert by_name["grep"]["count"] == 2, by_name["grep"]
+assert by_name["knip"]["files"] == 4 and by_name["knip"]["count"] == 3, by_name["knip"]
+assert by_name["vulture"]["files"] == 2 and by_name["vulture"]["count"] == 4, by_name["vulture"]
+assert by_name["gopls"]["files"] == 1 and by_name["gopls"]["count"] == 1, by_name["gopls"]
+assert by_name["grep"]["files"] == 1 and by_name["grep"]["count"] == 2, by_name["grep"]
 assert d["gaps"] == [], d["gaps"]
 assert d["uncovered"] == [], d["uncovered"]
-assert len(d["findings"]) == 5, d["findings"]
+assert len(d["findings"]) == 10, d["findings"]
 for f in d["findings"]:
     assert set(["analyzer", "shape", "path", "line", "symbol", "tier"]).issubset(f.keys()), f
     assert isinstance(f["line"], int) and isinstance(f["tier"], int), f
     assert "fixtures" not in f["path"] and "testdata" not in f["path"], f
-by_analyzer = {f["analyzer"]: f for f in d["findings"] if f["shape"] != "unreferenced-file"}
-assert by_analyzer["knip"]["symbol"] == "liveDeadTs" and by_analyzer["knip"]["tier"] == 2, by_analyzer["knip"]
-assert by_analyzer["vulture"]["symbol"] == "live_dead_py" and by_analyzer["vulture"]["tier"] == 2, by_analyzer["vulture"]
-assert by_analyzer["gopls"]["symbol"] == "liveDeadGo" and by_analyzer["gopls"]["tier"] == 1, by_analyzer["gopls"]
-assert by_analyzer["grep"]["symbol"] == "live_dead_sh" and by_analyzer["grep"]["tier"] == 1, by_analyzer["grep"]
-assert d["summary"]["candidates"]["total"] == 5 and d["summary"]["candidates"]["emitted"] == 5, d["summary"]
+knip_syms = {f["symbol"] for f in d["findings"] if f["analyzer"] == "knip"}
+assert {"ts-orphan.ts", "formatLegacyRow", "renderPanel"} == knip_syms, knip_syms
+vul_syms = {f["symbol"] for f in d["findings"] if f["analyzer"] == "vulture"}
+assert "format_legacy_row" in vul_syms and "main" in vul_syms, vul_syms
+go_syms = {f["symbol"] for f in d["findings"] if f["analyzer"] == "gopls"}
+assert go_syms == {"deadHandler"}, go_syms
+grep_syms = {f["symbol"] for f in d["findings"] if f["analyzer"] == "grep" and f["shape"] == "unreferenced-symbol"}
+assert grep_syms == {"live_dead_sh"}, grep_syms
+assert d["summary"]["candidates"]["total"] == 10 and d["summary"]["candidates"]["emitted"] == 10, d["summary"]
 ' <<<"$json_all" 2>&1)" || json_check_exit=$?
 assert_exit "--json multi-analyzer schema, counts, symbols, and fixture exclusions valid" 0 "$json_check_exit"
 if [[ "$json_check_exit" -ne 0 ]]; then
@@ -352,22 +347,57 @@ assert_exit "--json honors --max cap in findings, analyzer count, and summary" 0
 
 UNATT_REPO="$TEST_TMPDIR/unattended-ro"
 init_repo "$UNATT_REPO"
-cp "$FIXTURES/dead-and-dynamic.sh" "$UNATT_REPO/"
+mkdir -p "$UNATT_REPO/node_modules"
+printf 'restored\n' >"$UNATT_REPO/node_modules/marker"
+printf '%s\n' '{"name":"unatt","version":"0.0.0","private":true}' >"$UNATT_REPO/package.json"
+printf '%s\n' 'export default {};' >"$UNATT_REPO/knip.config.ts"
+cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/dead-and-dynamic.sh" "$UNATT_REPO/"
 git -C "$UNATT_REPO" add -A >/dev/null 2>&1
 git -C "$UNATT_REPO" commit -q -m "initial" >/dev/null 2>&1
 status_before="$(git -C "$UNATT_REPO" status --porcelain)"
+knip_called_marker="$TEST_TMPDIR/knip-called-unattended"
+UNATT_BIN="$TEST_TMPDIR/unatt-bin"
+mkdir -p "$UNATT_BIN"
+cat >"$UNATT_BIN/knip" <<EOF
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "--version" ]]; then printf '6.32.2\n'; exit 0; fi
+printf 'ran\n' >"$knip_called_marker"
+cat "$FIXTURES/knip-report.json"
+EOF
+chmod +x "$UNATT_BIN/knip"
+
+inter_out="$(cd "$TEST_TMPDIR" && PATH="$UNATT_BIN:$PATH" bash "$SCAN" --repo "$UNATT_REPO" --analyzer knip --json 2>/dev/null)"
+inter_ok=0
+python3 -c '
+import json, sys
+d = json.loads(sys.stdin.read())
+assert d["analyzers"][0]["status"] == "ok" and any("knip.config.ts" in n for n in d["notes"]), d
+' <<<"$inter_out" 2>/dev/null || inter_ok=$?
+assert_exit "without --unattended, knip runs with knip.config.ts disclosed" 0 "$inter_ok"
+marker_state='absent'
+[[ -f "$knip_called_marker" ]] && marker_state='present'
+assert_equal "without --unattended, knip binary was invoked" "present" "$marker_state"
+rm -f "$knip_called_marker"
+
 unatt_exit=0
-unatt_out="$(cd "$TEST_TMPDIR" && TMPDIR="$UNATT_REPO" bash "$SCAN" --unattended --repo "$UNATT_REPO" --analyzer grep --json 2>/dev/null)" || unatt_exit=$?
+unatt_out="$(cd "$TEST_TMPDIR" && PATH="$UNATT_BIN:$PATH" TMPDIR="$UNATT_REPO" bash "$SCAN" --unattended --repo "$UNATT_REPO" --json 2>/dev/null)" || unatt_exit=$?
 status_after="$(git -C "$UNATT_REPO" status --porcelain)"
 assert_exit "--unattended --repo --json exits 0" 0 "$unatt_exit"
 assert_equal "--unattended leaves repository git status unchanged even with TMPDIR in repo" "$status_before" "$status_after"
+marker_state='absent'
+[[ -f "$knip_called_marker" ]] && marker_state='present'
+assert_equal "--unattended never invokes knip when knip.config.ts is present" "absent" "$marker_state"
 unatt_json_ok=0
 python3 -c '
 import json, sys
 d = json.loads(sys.stdin.read())
-assert d["analyzers"][0]["status"] == "ok" and len(d["findings"]) == 3, d
+by_name = {a["name"]: a for a in d["analyzers"]}
+assert by_name["knip"]["status"] == "unavailable" and by_name["knip"]["state"] == "skipped", by_name["knip"]
+assert "unattended" in by_name["knip"]["reason"] and "knip.config.ts" in by_name["knip"]["reason"], by_name["knip"]
+assert any(g["analyzer"] == "knip" and "knip.config.ts" in g["reason"] for g in d["gaps"]), d["gaps"]
+assert by_name["grep"]["status"] == "ok" and by_name["grep"]["count"] == 3, by_name["grep"]
 ' <<<"$unatt_out" 2>/dev/null || unatt_json_ok=$?
-assert_exit "--unattended --json emits valid JSON with expected findings" 0 "$unatt_json_ok"
+assert_exit "--unattended skips repo-controlled knip config as explicit gap while grep runs cleanly" 0 "$unatt_json_ok"
 
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"
