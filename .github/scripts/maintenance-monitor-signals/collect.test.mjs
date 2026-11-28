@@ -843,6 +843,9 @@ test("the signal timers round-trip, and a stale, missing or misshapen carry read
   assert.throws(() => parseEpisodeCarry(carried({ at: "2026-10-19T15:52:00Z", signals }), "other/repo", now), /unexpected shape/);
   assert.throws(() => parseEpisodeCarry(carried({ at: "not a time", signals }), repo, now), /unexpected shape/);
   assert.throws(() => parseEpisodeCarry(carried({ at: "2026-10-19T15:52:00Z", signals: { x: { onSince: "not a time", clearSince: null } } }), repo, now), /unexpected shape/);
+  const seen = { "13 lane holds": { onSince: null, clearSince: null, seenThrough: "2026-10-19T15:40:00Z" } };
+  assert.deepEqual(parseEpisodeCarry(carried({ at: "2026-10-19T15:52:00Z", signals: seen }), repo, now), seen);
+  assert.throws(() => parseEpisodeCarry(carried({ at: "2026-10-19T15:52:00Z", signals: { x: { onSince: null, clearSince: null, seenThrough: "not a time" } } }), repo, now), /unexpected shape/);
 });
 
 const openPulls = (pulls) => (path) => {
