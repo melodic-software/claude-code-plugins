@@ -96,13 +96,13 @@ on:
       runs:
         description: Runs per case per arm for suite dispatch runs.
         required: false
-        type: string
-        default: "1"
+        type: number
+        default: 1
       max-cost-usd:
         description: Per-run cost ceiling in whole US dollars, 1 to 12.
         required: false
-        type: string
-        default: "5"
+        type: number
+        default: 5
       deterministic-only:
         description: Run only deterministic cases in suite dispatch mode.
         required: false

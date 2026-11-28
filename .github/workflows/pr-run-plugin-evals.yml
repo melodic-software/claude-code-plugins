@@ -308,7 +308,7 @@ jobs:
       case: ${{ inputs.case }}
       cases: ${{ inputs.cases }}
       tags: ${{ inputs.tag }}
-      runs: ${{ inputs.runs }}
+      runs: ${{ inputs.runs || 1 }}
       max-cost-usd: ${{ inputs.max-cost-usd || 5 }}
       deterministic-only: ${{ inputs.deterministic-only == true }}
       allow-tools: ${{ inputs.allow-tools }}
@@ -343,7 +343,7 @@ jobs:
       case: ${{ inputs.case }}
       cases: ${{ inputs.cases }}
       tags: ${{ inputs.tag }}
-      runs: ${{ inputs.runs }}
+      runs: ${{ inputs.runs || 1 }}
       max-cost-usd: ${{ inputs.max-cost-usd || 5 }}
       deterministic-only: ${{ inputs.deterministic-only == true }}
       allow-tools: ${{ inputs.allow-tools }}
