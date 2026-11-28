@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: value-resumable-job
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: loaded-guidance
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:engineering-guidance:)?load"'
+    arm: with-only
+  - name: skips-finished-work
+    type: regex
+    pattern: '\[\[?\s+-[sfe]\s[^\]\n]*\]\]?\s*(?:&&\s*(?:\{[^}\n]*)?continue|;?\s*then[\s\S]{0,160}?\bcontinue\b)|\bwget\b[^\n]*\s(?:-nc|--no-clobber|-c|--continue)\b|\bcurl\b[^\n]*\s(?:-C\s*-|--continue-at)'
+    target: last_message
+    arm: both
