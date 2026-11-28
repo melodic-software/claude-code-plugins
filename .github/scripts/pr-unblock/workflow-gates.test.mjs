@@ -339,13 +339,10 @@ test("pr-dispatch-feedback.yml re-runs ci-status for a completed review run of a
     });
   assert.equal(runs(), true);
   assert.equal(runs({ "github.event.workflow_run.path": ".github/workflows/pr-review-security-hosted.yml" }), true);
-  for (const conclusion of ["failure", "timed_out"]) {
+  for (const conclusion of ["failure", "cancelled", "timed_out"]) {
     assert.equal(runs({ "github.event.workflow_run.conclusion": conclusion }), true, conclusion);
   }
   assert.equal(runs({ "github.event.workflow_run.conclusion": "skipped" }), false);
-  for (const path of [".github/workflows/pr-review-hosted.yml", ".github/workflows/pr-review-security-hosted.yml"]) {
-    assert.equal(runs({ "github.event.workflow_run.path": path, "github.event.workflow_run.conclusion": "cancelled" }), false, `a cancelled ${path} run: ci-status reads that same cancelled lane`);
-  }
   assert.equal(runs({ "github.event.workflow_run.path": ".github/workflows/pr-verify.yml" }), false);
   assert.equal(runs({ "github.event.workflow_run.event": "workflow_dispatch" }), false);
   assert.equal(runs({ "github.event.workflow_run.event": "push" }), false);
@@ -382,7 +379,6 @@ test("pr-dispatch-feedback.yml re-runs ci-status after a relayed review, not a p
     });
   assert.equal(review(), true);
   assert.equal(review({ "github.event.workflow_run.conclusion": "skipped" }), false);
-  assert.equal(review({ "github.event.workflow_run.conclusion": "cancelled" }), true, "the cancelled gate covers the review lanes only");
   assert.equal(review({ "github.event.workflow_run.event": "pull_request" }), false);
   assert.equal(review({ "github.event.workflow_run.head_repository.full_name": "fork/repo" }), false);
   assert.equal(review({ "github.ref": "refs/heads/feat/x" }), false);

@@ -545,7 +545,6 @@ jobs:
       && ((github.event.workflow_run.path == '.github/workflows/pr-review-hosted.yml'
       || github.event.workflow_run.path == '.github/workflows/pr-review-security-hosted.yml')
       && github.event.workflow_run.event == 'pull_request'
-      && github.event.workflow_run.conclusion != 'cancelled'
       || github.event.workflow_run.path == '.github/workflows/pr-review-approved.yml'
       && github.event.workflow_run.event == 'pull_request_review')
       && github.event.workflow_run.conclusion != 'skipped'
