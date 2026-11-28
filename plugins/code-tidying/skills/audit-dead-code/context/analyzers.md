@@ -45,7 +45,7 @@ non-source paths are not in the coverage total.
   not condemn the others.
 - **Findings are filtered to what the root owns and what the caller asked for**: paths under that
   root and under no nested root, never a path excluded from candidate scope (`node_modules`, `dist`,
-  `build`, `vendor`, `**/evals/fixtures/**`), and never a file outside the scoped `TS_FILES` set.
+  `build`, `vendor`, `**/fixtures/**`, `**/__fixtures__/**`, `**/testdata/**`), and never a file outside the scoped `TS_FILES` set.
   Invoking knip at a root does not restrict what it *reports*: it walks the whole subtree, nested
   workspaces included, and has no per-file input mode that preserves cross-file usage. Without the
   ownership filter an outer root re-emits the very candidates a nested degraded root withheld, so
