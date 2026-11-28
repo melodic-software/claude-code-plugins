@@ -51,7 +51,7 @@ cm_require_python audit-size.sh
 
 cm_split_config "${ARGS[@]}"
 if [[ -z "$CM_REPO" ]]; then
-  cm_repo_from_paths "--base --file-lines --commits-since --scope-file --ladder --scope-json --language-globs --disable-language" \
+  cm_repo_from_paths "--base --file-lines --commits-since --scope-file --ladder --scope-json --language-globs --disable-language" "$WORK" \
     ${CM_PASS_ARGS[@]+"${CM_PASS_ARGS[@]}"}
   CM_PASS_ARGS=(${CM_NORMALIZED_ARGS[@]+"${CM_NORMALIZED_ARGS[@]}"})
 fi

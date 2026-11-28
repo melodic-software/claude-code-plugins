@@ -245,6 +245,15 @@ assert_doc "and reads that repository's reference" "$out" \
 out="$(outside --json small.txt "$TARGET/big.txt" 2>/dev/null)"
 assert_doc "paths across two repositories stay anchored at the working directory's" "$out" \
   "d['root']['path']!='$target_top' and 'small.txt' in [m['file'] for m in d['measures']]"
+printf 'small.txt\n' >"$ELSEWHERE/mixed-scope.txt"
+out="$(outside --json --scope-file mixed-scope.txt "$TARGET/big.txt" 2>/dev/null)"
+assert_eq "a caller-relative scope-file entry beside a path in another repository exits 0" 0 "$?"
+assert_doc "and stays anchored at the working directory's repository, measuring its own small.txt" "$out" \
+  "d['root']['path']!='$target_top' and 'small.txt' in [m['file'] for m in d['measures']] and len(d['measures'])==2"
+printf '%s\n' "$TARGET/small.txt" >"$ELSEWHERE/target-scope.txt"
+out="$(outside --json --scope-file target-scope.txt "$TARGET/big.txt" 2>/dev/null)"
+assert_doc "scope-file entries and paths all in another repository anchor the report there" "$out" \
+  "d['root']['path']=='$target_top' and sorted(m['file'] for m in d['measures'])==['big.txt', 'small.txt']"
 
 grep -q 'audit-size.sh \[--json\]' < <(bash "$SCRIPT" --help 2>&1)
 assert_eq "--help prints usage" 0 "$?"
