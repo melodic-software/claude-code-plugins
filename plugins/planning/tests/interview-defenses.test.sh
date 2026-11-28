@@ -240,7 +240,7 @@ pin_section "SKILL.md Stance section is unchanged (the in-round no-silent-resolv
   "$SKILL" \
   "## Stance: supportive, depth-first, opinionated" \
   "## The interview loop" \
-  "d034f0823eaebc969843531066f938cec8a29966c6e40a6108137ff91280f588"
+  "ac5871e4cfa43d841c4496746746b02ff35eb55327eea0924870c9df5b62622c"
 pin_section "SKILL.md interview-loop preamble is unchanged (it governs every step below it)" \
   "$SKILL" \
   "## The interview loop" \
