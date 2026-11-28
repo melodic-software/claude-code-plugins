@@ -5681,8 +5681,8 @@ def lane_eligibility(
     and carry none of `issue_holds` nor a held `issue_status`
     (`issue_hold_refusal`; empty `issue_holds` refuses).
     `pr` is the REST record, whose `changed_files` the file listing must
-    reach. Holds on the pull request (a hold label, a `Hold:` line) are the
-    gate's, and adoption's too."""
+    reach. A hold on the pull request (the hold label) is the gate's, and
+    adoption's too."""
     owner, name = _split_repo(repo)
     issue_number = None
     adoption = None
