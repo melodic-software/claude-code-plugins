@@ -26,7 +26,7 @@ export const FILING = {
   "3 throttling": { title: "Stop the lanes being throttled or refused tokens", priority: "high" },
   "4 merge-queue ejections": { title: "Find why the merge queue keeps ejecting groups", priority: "high" },
   "5 held PRs": { title: "Clear the pull requests held for over a day", priority: "medium" },
-  "6 report-only audit": { title: "Fix the failing report-only audit", priority: "medium" },
+  "6 report-only audit": { title: "Fix the failing scheduled workflow", priority: "medium" },
   "8 throughput": { title: "Find why no lane pull request is merging", priority: "high" },
   "9 lane stop": { title: "Find why issue lane runs keep stopping", priority: "medium" },
   "10 stalled lane stop": { title: "Clear the stalled lane stops on open pull requests", priority: "medium" },

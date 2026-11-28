@@ -245,15 +245,15 @@ export function heldFindings({ now, sweep = null }) {
 
 export function auditFindings({ audits = [] }) {
   return audits
-    .filter(({ run }) => run?.conclusion === "failure")
+    .filter(({ run }) => ["failure", "timed_out"].includes(run?.conclusion))
     .map(({ workflow, run }) =>
       finding({
         key: `audit:${slug(workflow)}`,
         signal: "6 report-only audit",
-        title: `Audit failed: the newest scheduled run of ${workflow} failed`,
-        area: "Maintenance audits",
-        summary: `The newest scheduled run of ${workflow} (${run.createdAt}) failed. A report-only audit fails when it has findings; the drift filer fails on a failed issue write, an unreachable upstream, or a check script that exited outside its exit contract, each after filing every issue, or its report job fails with nothing filed when a drift check could not finish. The run's annotations name the cause: ${run.url}`,
-        facts: (run.failedJobs ?? []).map((name) => `failed job: ${name}`),
+        title: `Scheduled run failed: ${workflow}`,
+        area: "Scheduled workflows",
+        summary: `The newest scheduled run of ${workflow} (${run.createdAt}) ended ${run.conclusion}. What a failure means differs by workflow (an audit fails on findings, a lane on an error), so the failure annotations below, read from the run, name the cause: ${run.url}`,
+        facts: [...(run.failedJobs ?? []).map((name) => `failed job: ${name}`), ...(run.failures ?? []).map((line) => `failure: ${line}`)],
         evidence: [`audit:${workflow}`, String(run.id)],
       }),
     );
