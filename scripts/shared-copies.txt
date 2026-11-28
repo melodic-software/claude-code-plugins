@@ -113,6 +113,7 @@ lib/org-standards.sh plugins/improvement/scripts/org-standards.sh
 lib/org-standards.sh plugins/harness-config/scripts/org-standards.sh
 lib/org-standards.sh plugins/discovery/scripts/org-standards.sh
 lib/org-standards.sh plugins/engineering-guidance/scripts/org-standards.sh
+lib/yaml-subset.awk plugins/engineering-guidance/lib/yaml-subset.awk
 docs/contracts/standards/README.md plugins/engineering-guidance/reference/standards-contract.md
 docs/contracts/enforcement-ladder/README.md plugins/review/context/enforcement-ladder.md
 docs/contracts/enforcement-ladder/README.md plugins/session-flow/skills/retro/reference/enforcement-ladder.md

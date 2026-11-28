@@ -23,12 +23,37 @@ function readIndex(dir) {
   const start = text.findIndex((l) => l.trim().startsWith("|") && cells(l).join("|") === HEADER.join("|"));
   if (start < 0) throw new UsageError(`${path}: no index table with the header | ${HEADER.join(" | ")} |`);
   const ids = new Map();
+  const dropped = [];
   for (let i = start + 2; i < text.length && text[i].trim().startsWith("|"); i++) {
+    const line = i + 1;
+    const why = rowProblem(text[i]);
+    if (why) {
+      dropped.push({ file: INDEX, line, rule: "bad-row", message: `the reader drops this row: it ${why}` });
+      continue;
+    }
     const [id, , cell] = cells(text[i]);
-    const row = { id, file: cell.replace(/^`(.*)`$/, "$1").trim(), line: i + 1 };
-    ids.set(id, [...(ids.get(id) ?? []), row]);
+    const file = cell.replace(/^`(.*)`$/, "$1").trim();
+    const bad = pathProblem(file);
+    if (bad) {
+      dropped.push({ file: INDEX, line, rule: "bad-path", message: `${file} ${bad}; the reader drops this row` });
+      continue;
+    }
+    ids.set(id, [...(ids.get(id) ?? []), { id, file, line }]);
   }
-  return { ids, hasContract: hasContractFrontmatter(text) };
+  return { ids, dropped, hasContract: hasContractFrontmatter(text) };
+}
+
+function rowProblem(line) {
+  if (!/^\|.*\|[ \t]*$/.test(line)) return "does not start and end with | at column 0";
+  if (line.includes("\\|")) return "holds an escaped \\|";
+  const n = cells(line).length;
+  return n === 3 ? "" : `has ${n} cells, not 3`;
+}
+
+function pathProblem(path) {
+  if (path.startsWith("/")) return "is absolute";
+  if (path.split("/").some((s) => s.trim() === "..")) return "has a '..' segment";
+  return /^[A-Za-z0-9._@+/ -]*$/.test(path) ? "" : "is not a relative forward-slash path";
 }
 
 function hasContractFrontmatter(text) {
@@ -79,6 +104,8 @@ const INDEX = "README.md";
 const MAX_LINES = 200;
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*$/;
 const rows = ({ ids }) => [...ids.values()].flat().sort((a, b) => a.line - b.line);
+
+const droppedRows = ({ dropped }) => dropped;
 
 function indexFrontmatter({ hasContract }) {
   return hasContract
@@ -146,7 +173,7 @@ function positionInTwoFiles({ positions }) {
   });
 }
 
-export const RULES = [indexFrontmatter, idShape, duplicateId, fileListedTwice, missingFile, fileUnlisted, frontmatter, tooLong, positionInTwoFiles];
+export const RULES = [indexFrontmatter, droppedRows, idShape, duplicateId, fileListedTwice, missingFile, fileUnlisted, frontmatter, tooLong, positionInTwoFiles];
 
 export function check(dir) {
   const model = { dir, ...readIndex(dir), topics: readTopics(dir) };

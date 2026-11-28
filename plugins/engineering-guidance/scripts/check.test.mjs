@@ -158,6 +158,30 @@ test("a File cell written as a code span resolves like a bare path", () => {
   assert.equal(r.code, 0, r.out.join("\n"));
 });
 
+test("a row the reader would drop is reported at its line, not thrown", () => {
+  for (const [row, why] of [
+    ["| design.x | two cells |", "has 2 cells, not 3"],
+    ["| design.x | a | design/testability.md | extra |", "has 4 cells, not 3"],
+    ["| design.x | a \\| b | design/testability.md |", "holds an escaped \\|"],
+  ]) {
+    const dir = guidanceDir((f) => ({ ...f, "README.md": `${INDEX}${row}\n` }));
+    const r = run([dir]);
+    assert.equal(r.code, 1, r.err);
+    assert.deepEqual(r.out, [`${join(dir, "README.md")}:13: bad-row: the reader drops this row: it ${why}`]);
+  }
+});
+
+test("a File the reader refuses is reported at its row", () => {
+  const dir = guidanceDir((f) => ({
+    ...f,
+    "README.md": `${INDEX}| design.up | outside | ../shared/x.md |\n`,
+    "../shared/x.md": "# Outside\n",
+  }));
+  const r = run([dir]);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.out, [`${join(dir, "README.md")}:13: bad-path: ../shared/x.md has a '..' segment; the reader drops this row`]);
+});
+
 test("a dir with no index is a usage error, exit 2, nothing on stdout", () => {
   const r = run([guidanceDir((f) => ({ ...f, "README.md": undefined }))]);
   assert.equal(r.code, 2);
