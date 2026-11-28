@@ -37,7 +37,7 @@ attribute) takes the comment lines directly above
 it as its reason, as `# jq filters are literal text.` does for a `# shellcheck disable=SC2016` on
 the next line. A blank line, a code line, another directive,
 a shebang or another tool's instruction (`# shellcheck source=...`) between them breaks that link.
-So does a documentation comment (`///`, or a `/** ... */` block): it documents the
+So does a C# or Java documentation comment (`///`, or a `/** ... */` block): it documents the
 member, not the suppression, so it is never a reason.
 
 Only real comments, pragmas and attributes count. A marker inside a string literal, a Markdown code
