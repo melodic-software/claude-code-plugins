@@ -844,7 +844,7 @@ jobs:
 
       - name: Prepare the branch push
         id: prepare
-        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: maintenance-measure-skill-edit
           activity: apply-skill-edit-branch
@@ -925,7 +925,7 @@ jobs:
 
       - name: Prepare the pull request publish
         id: prepare
-        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: maintenance-measure-skill-edit
           activity: publish-skill-edit-pr

@@ -1,4 +1,4 @@
-name: Prepare Maintenance Write
+name: Setup Maintenance Write
 description: >-
   Shared bootstrap, kill-switch, config resolution, artifact download/SHA-256
   verification, and OIDC lane-token mint for maintenance write jobs. Runs inside
@@ -168,7 +168,7 @@ runs:
         FILE_2: ${{ inputs.verify-file-2 }}
         SHA_2: ${{ inputs.verify-sha256-2 }}
         OPTIONAL_2: ${{ inputs.optional-file-2 }}
-      run: bash .base/.github/actions/prepare-maintenance-write/verify-artifact.sh
+      run: bash .base/.github/actions/setup-maintenance-write/verify-artifact.sh
 
     - name: Check out the base for the edit
       if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && (inputs.verify-file-1 == '' || steps.verify.outcome == 'success') && inputs.checkout-edit-sha != ''

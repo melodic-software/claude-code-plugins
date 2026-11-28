@@ -249,7 +249,7 @@ jobs:
 
       - name: Prepare the findings publish
         id: prepare
-        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: maintenance-scan-architecture
           activity: file-architecture-findings

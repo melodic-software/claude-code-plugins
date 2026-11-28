@@ -9,8 +9,8 @@ import { test } from "node:test";
 import { stepsOf, workflowText } from "../lib/workflow-text.mjs";
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
-const prepareAction = readFileSync(new URL("../../actions/prepare-maintenance-write/action.yml", import.meta.url), "utf8");
-const prepareVerify = readFileSync(new URL("../../actions/prepare-maintenance-write/verify-artifact.sh", import.meta.url), "utf8");
+const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
+const prepareVerify = readFileSync(new URL("../../actions/setup-maintenance-write/verify-artifact.sh", import.meta.url), "utf8");
 const code = (text) => text.replace(/^\s*#.*$/gm, "");
 const main = read("maintenance-measure-skill-edit.yml");
 const pass = read("maintenance-measure-skill-edit-pass.yml");
@@ -45,13 +45,13 @@ test("only push-branch and publish hold id-token, each for its one lane token; e
         if (/request-lane-token/.test(cleaned)) {
           return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
         }
-        if (/prepare-maintenance-write/.test(cleaned) && !/\n {10}mint-token: "false"\n/.test(cleaned)) {
+        if (/setup-maintenance-write/.test(cleaned) && !/\n {10}mint-token: "false"\n/.test(cleaned)) {
           return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
         }
         return [];
       });
       assert.deepEqual(mints, writer ? [WRITERS[name]] : [], `${file} ${name} mints`);
-      if (!writer) assert.doesNotMatch(code(block), /id-token|request-lane-token|prepare-maintenance-write|LANES_BROKER/, `${file} ${name}`);
+      if (!writer) assert.doesNotMatch(code(block), /id-token|request-lane-token|setup-maintenance-write|LANES_BROKER/, `${file} ${name}`);
     }
   }
   assert.doesNotMatch(jobs(main)["generate-edit"], /id-token|lane-token|GH_TOKEN/);

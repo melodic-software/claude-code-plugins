@@ -68,7 +68,7 @@ const ALLOWED = new Map([
 const GH_CALL =
   /(?:^|[\s;&|({`$])gh (?:api|issue|pr|run|workflow|release|label|search|repo)\b|handoff-evidence\.sh|dispatcher-current\.sh/m;
 const GH_ACTION =
-  /\/actions\/(?:resolve-config|check-trusted-trigger|prepare-maintenance-write)$/;
+  /\/actions\/(?:resolve-config|check-trusted-trigger|setup-maintenance-write)$/;
 const SCRIPT =
   /(?:^|[\s"'])(?:\.base\/)?((?:\.github\/)?scripts\/[\w./-]+\.(?:sh|bash))\b/g;
 const WRAP = /\bapi_budget_wrap_gh\b/;
@@ -178,8 +178,8 @@ const detector = ({ read, exists }) => {
       (path) => !scriptWraps(path) && !sourcedUnderWrap(path),
     );
     const actionSelfSetsBudget = (name) => {
-      if (name !== "prepare-maintenance-write") return false;
-      const raw = read(".github/actions/prepare-maintenance-write/action.yml");
+      if (name !== "setup-maintenance-write") return false;
+      const raw = read(".github/actions/setup-maintenance-write/action.yml");
       if (!raw) return false;
       const steps = parse(raw)?.runs?.steps ?? [];
       const resolveSteps = steps.filter((step) =>

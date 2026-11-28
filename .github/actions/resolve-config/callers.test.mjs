@@ -302,16 +302,16 @@ test("upstream-apply-changelog.yml: every resolve-config step resolves on schedu
   const dir = tempDir("upstream-resolve-");
   const eventPath = join(dir, "event.json");
   writeFileSync(eventPath, "{}");
-  const prepareAction = parse(readFileSync(new URL("../prepare-maintenance-write/action.yml", import.meta.url), "utf8"));
+  const prepareAction = parse(readFileSync(new URL("../setup-maintenance-write/action.yml", import.meta.url), "utf8"));
   const prepareResolve = prepareAction.runs.steps.find((step) => step.uses?.startsWith(RESOLVE));
-  assert.ok(prepareResolve, "prepare-maintenance-write invokes resolve-config");
+  assert.ok(prepareResolve, "setup-maintenance-write invokes resolve-config");
   assert.equal(prepareResolve.with.lane, "${{ inputs.lane }}");
   assert.equal(prepareResolve.with.activity, "${{ inputs.activity }}");
   assert.equal(prepareResolve.with["base-path"], ".base");
   assert.equal(prepareResolve.with["standards-path"], "${{ steps.standards.outputs.path }}");
   const steps = Object.entries(workflow("upstream-apply-changelog.yml").jobs).flatMap(([jobId, job]) =>
     (job.steps ?? [])
-      .filter((step) => step.uses?.startsWith(RESOLVE) || /\/prepare-maintenance-write$/.test(String(step.uses ?? "").split(" ")[0]))
+      .filter((step) => step.uses?.startsWith(RESOLVE) || /\/setup-maintenance-write$/.test(String(step.uses ?? "").split(" ")[0]))
       .map((step) =>
         step.uses?.startsWith(RESOLVE)
           ? step
@@ -326,7 +326,7 @@ test("upstream-apply-changelog.yml: every resolve-config step resolves on schedu
             },
       ),
   );
-  assert.equal(steps.length, 10, "all 10 upstream-apply-changelog resolve-config calls (including prepare-maintenance-write) are covered");
+  assert.equal(steps.length, 10, "all 10 upstream-apply-changelog resolve-config calls (including setup-maintenance-write) are covered");
   assert.ok(steps.some((step) => step.id === "models"));
   const github = async (method, path) => {
     throw new Error(`unexpected API call ${method} ${path}`);
@@ -8436,10 +8436,10 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
       assert.ok(!cond.includes(`needs.${id}.outputs.${skip} == 'kill-switch'`), `${name}:${otherId} never runs on ${id}'s kill-switch`);
     }
   };
-  const prepareAction = parse(readFileSync(new URL("../prepare-maintenance-write/action.yml", import.meta.url), "utf8"));
+  const prepareAction = parse(readFileSync(new URL("../setup-maintenance-write/action.yml", import.meta.url), "utf8"));
   assert.ok(
     prepareAction.runs.steps.some((step) => /request-lane-token$/.test(step.uses ?? "") && step.with?.["kill-switch-ok"] === true),
-    "prepare-maintenance-write passes kill-switch-ok: true to request-lane-token",
+    "setup-maintenance-write passes kill-switch-ok: true to request-lane-token",
   );
   const names = readdirSync(new URL("../../workflows/", import.meta.url)).filter((f) => /\.ya?ml$/.test(f));
   for (const name of names) {
@@ -8451,7 +8451,7 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
         (step) =>
           step.with?.["kill-switch-ok"] === true ||
           String(step.with?.["kill-switch-ok"] ?? "").includes("${{") ||
-          (/prepare-maintenance-write$/.test(String(step.uses ?? "").split(" ")[0]) && step.with?.["mint-token"] !== "false"),
+          (/setup-maintenance-write$/.test(String(step.uses ?? "").split(" ")[0]) && step.with?.["mint-token"] !== "false"),
       );
       if (at === -1) continue;
       callers.push(`${name}:${id}`);

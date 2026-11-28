@@ -319,7 +319,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   assert.match(check, /python3 "\$inventory" --binary "\$binary" --self-check/);
   assert.match(check, /--previous docs\/upstream\/claude-code-native-surfaces\.min\.json/);
   assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
-  const prepareAction = readFileSync(new URL("../../actions/prepare-maintenance-write/action.yml", import.meta.url), "utf8");
+  const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
   assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/resolve-config[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
   assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
   for (const [job, stepName, activity, command] of [
@@ -328,7 +328,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   ]) {
     assert.match(jobOf(job), /^    permissions:\n      contents: read\n      id-token: write/m);
     assert.ok(stepIn(job, stepName).includes(`activity: ${activity}`));
-    assert.ok(stepIn(job, stepName).includes("uses: ./.base/.github/actions/prepare-maintenance-write"));
+    assert.ok(stepIn(job, stepName).includes("uses: ./.base/.github/actions/setup-maintenance-write"));
     assert.match(jobOf(job), new RegExp(`native-baseline-publish\\.mjs ${command}$`, "m"));
     assert.doesNotMatch(jobOf(job), /secrets\./);
   }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/actions/prepare-maintenance-write/verify-artifact.sh .github/actions/prepare-maintenance-write/action.yml
+# test-scope: .github/actions/setup-maintenance-write/verify-artifact.sh .github/actions/setup-maintenance-write/action.yml
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"

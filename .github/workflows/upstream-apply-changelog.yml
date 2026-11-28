@@ -1872,7 +1872,7 @@ jobs:
 
       - name: Prepare the baseline branch push
         id: prepare
-        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: upstream-apply-changelog
           activity: push-native-baseline-branch
@@ -1929,7 +1929,7 @@ jobs:
 
       - name: Prepare the baseline pull request publish
         id: prepare
-        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: upstream-apply-changelog
           activity: publish-native-baseline-pr
@@ -2121,7 +2121,7 @@ jobs:
 
       - name: Prepare the branch push
         id: prepare
-        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog-branches
@@ -2194,7 +2194,7 @@ jobs:
 
       - name: Prepare the changelog publish
         id: prepare
-        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: upstream-apply-changelog
           activity: publish-changelog-intake

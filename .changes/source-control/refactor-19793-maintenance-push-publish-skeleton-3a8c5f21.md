@@ -2,4 +2,4 @@
 bump: none
 ---
 
-Update `test_floor_paths.py` hold-floor pins for `.github/actions/prepare-maintenance-write/**` (`class: trust`).
+Update `test_floor_paths.py` hold-floor pins for `.github/actions/setup-maintenance-write/**` (`class: trust`).

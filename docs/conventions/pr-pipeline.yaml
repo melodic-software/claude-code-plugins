@@ -813,7 +813,7 @@ merge:
         class: trust
       - glob: ".github/actions/request-lane-token/**"
         class: trust
-      - glob: ".github/actions/prepare-maintenance-write/**"
+      - glob: ".github/actions/setup-maintenance-write/**"
         class: trust
       - glob: ".github/source-control-settings.json"
         class: trust
