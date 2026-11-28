@@ -82,33 +82,19 @@ MIN_PYTHON = (3, 11)
 
 
 EXTENSIONS = {
-    "js": "clike-js",
-    "jsx": "clike-js",
-    "mjs": "clike-js",
-    "cjs": "clike-js",
-    "ts": "clike-js",
-    "tsx": "clike-js",
-    "mts": "clike-js",
-    "cts": "clike-js",
-    "vue": "clike-js",
-    "svelte": "clike-js",
-    "py": "python",
-    "pyi": "python",
-    "sh": "shell",
-    "bash": "shell",
-    "ksh": "shell",
-    "bats": "shell",
-    "cs": "csharp",
-    "go": "go",
-    "ps1": "powershell",
-    "psm1": "powershell",
-    "psd1": "powershell",
-    "md": "markdown",
-    "markdown": "markdown",
-    "rb": "ruby",
-    "rake": "ruby",
-    "gemspec": "ruby",
-    "java": "java",
+    ext: kind
+    for kind, exts in (
+        ("clike-js", "js jsx mjs cjs ts tsx mts cts vue svelte"),
+        ("python", "py pyi"),
+        ("shell", "sh bash ksh bats"),
+        ("csharp", "cs"),
+        ("go", "go"),
+        ("powershell", "ps1 psm1 psd1"),
+        ("markdown", "md markdown"),
+        ("ruby", "rb rake gemspec"),
+        ("java", "java"),
+    )
+    for ext in exts.split()
 }
 BASENAMES = {"Gemfile": "ruby", "Rakefile": "ruby"}
 SHEBANGS = (
@@ -933,23 +919,11 @@ def inventory(
 
 
 HUNK = re.compile(rb"^@@ -[0-9,]+ \+([0-9]+)(?:,([0-9]+))? @@")
+DIFF = ["diff", "--no-ext-diff", "--no-textconv", "-M"]
 
 
 def added_lines(base: str, paths: tuple[str, ...], top: str) -> set[int]:
-    out = git(
-        [
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-color",
-            "-M",
-            "-U0",
-            f"{base}...HEAD",
-            "--",
-            *paths,
-        ],
-        cwd=top,
-    )
+    out = git([*DIFF, "--no-color", "-U0", f"{base}...HEAD", "--", *paths], cwd=top)
     lines: set[int] = set()
     for raw in out.split(b"\n"):
         hunk = HUNK.match(raw)
@@ -976,17 +950,7 @@ def changed(
     )
     wanted = [display(p, top) for p in paths]
     status = git(
-        [
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            "-M",
-            "--name-status",
-            "-z",
-            "--diff-filter=AMR",
-            f"{base}...HEAD",
-        ],
-        cwd=top,
+        [*DIFF, "--name-status", "-z", "--diff-filter=AMR", f"{base}...HEAD"], cwd=top
     )
     fields = status.decode("utf-8", "surrogateescape").split("\0")
     entries: list[tuple[str, tuple[str, ...]]] = []
