@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.23.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
 ## [0.23.0] - 2026-11-28
 
 ### Removed

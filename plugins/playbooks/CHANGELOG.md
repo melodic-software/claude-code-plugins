@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.2] - 2026-11-28
+
+### Changed
+
+- Updated `skill-authoring` description length guidance in `reference/skill-criteria.md` to reflect the lowered `350`-character default `description_warn` threshold.
+
 ## [0.37.1] - 2026-11-28
 
 ### Changed
