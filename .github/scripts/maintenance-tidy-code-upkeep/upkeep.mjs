@@ -60,12 +60,6 @@ export function lookbackStart(pulls, now) {
 }
 
 export function postMergeSince({ sweeps = [], cleanSweeps = [], runs = [], now, currentRunId = "" }) {
-  let latest = 0;
-  for (const s of cleanSweeps ?? []) {
-    if (s?.slug === POST_MERGE_SLUG && Number.isFinite(s.at) && s.at > 0 && s.at < now && s.at > latest) {
-      latest = s.at;
-    }
-  }
   const completedRuns = (runs ?? [])
     .filter(
       (r) =>
@@ -80,12 +74,21 @@ export function postMergeSince({ sweeps = [], cleanSweeps = [], runs = [], now, 
       end: Date.parse(r.updated_at ?? ""),
     }))
     .filter((r) => Number.isFinite(r.start) && r.start > 0 && r.start < now);
+  const runStartFor = (ts) => {
+    const span = completedRuns.find((r) => r.start <= ts && (!Number.isFinite(r.end) || ts <= r.end + 60_000));
+    return span ? span.start : ts;
+  };
+  let latest = 0;
+  for (const s of cleanSweeps ?? []) {
+    if (s?.slug !== POST_MERGE_SLUG || !Number.isFinite(s.at) || s.at <= 0 || s.at >= now) continue;
+    const at = runStartFor(s.at);
+    if (at > latest) latest = at;
+  }
   for (const p of sweeps ?? []) {
     if (!POST_MERGE_BRANCH.test(p?.headRefName ?? "")) continue;
     const created = Date.parse(p?.createdAt ?? "");
     if (!Number.isFinite(created) || created <= 0 || created >= now) continue;
-    const span = completedRuns.find((r) => r.start <= created && (!Number.isFinite(r.end) || created <= r.end + 60_000));
-    const at = span ? span.start : created;
+    const at = runStartFor(created);
     if (at > latest) latest = at;
   }
   if (latest > 0) {
@@ -93,6 +96,32 @@ export function postMergeSince({ sweeps = [], cleanSweeps = [], runs = [], now, 
     return { since: Math.max(latest, floor), source: "previous-sweep" };
   }
   return { since: now - POST_MERGE_FALLBACK_DAYS * DAY_MS, source: "fallback" };
+}
+
+export function fetchMergedPulls(root, sinceMs, { limit = PULL_LIST_LIMIT, maxPages = 10, read = (args) => JSON.parse(gh(root, args)) } = {}) {
+  const startIso = new Date(sinceMs).toISOString();
+  const byNumber = new Map();
+  let upperIso = null;
+  for (let page = 0; page < maxPages; page++) {
+    const query = upperIso ? `merged:${startIso}..${upperIso}` : `merged:>=${startIso}`;
+    const rows = read(["pr", "list", "--state", "merged", "--base", "main", "--limit", String(limit), "--search", query, "--json", "number,headRefName,mergedAt,mergeCommit,body"]);
+    let oldest = Infinity;
+    for (const row of rows) {
+      if (Number.isSafeInteger(row?.number)) byNumber.set(row.number, row);
+      const merged = Date.parse(row?.mergedAt ?? "");
+      if (Number.isFinite(merged) && merged < oldest) oldest = merged;
+    }
+    if (rows.length < limit) return [...byNumber.values()];
+    if (!Number.isFinite(oldest) || oldest <= sinceMs) {
+      throw new Error(`merged pull request list reached limit ${limit} and could not narrow further`);
+    }
+    const nextUpper = new Date(oldest).toISOString();
+    if (nextUpper === upperIso) {
+      throw new Error(`merged pull request list reached limit ${limit} at ${nextUpper} and could not narrow further`);
+    }
+    upperIso = nextUpper;
+  }
+  throw new Error(`merged pull request list exceeded ${maxPages} pages of ${limit}`);
 }
 
 export function selectPostMergePulls({ mergedPulls, since, openPulls = [] }) {
@@ -314,8 +343,7 @@ async function gate(root, now) {
     now,
     currentRunId: process.env.GITHUB_RUN_ID ?? "",
   });
-  const mergedDay = new Date(pmSince).toISOString().slice(0, 10);
-  const mergedPulls = JSON.parse(gh(root, ["pr", "list", "--state", "merged", "--base", "main", "--limit", "200", "--search", `merged:>=${mergedDay}`, "--json", "number,headRefName,mergedAt,mergeCommit,body"]));
+  const mergedPulls = fetchMergedPulls(root, pmSince);
   const selectedPulls = selectPostMergePulls({ mergedPulls, since: pmSince, openPulls });
   const baseSha = run(root, "git", ["rev-parse", "HEAD"]).trim();
   const postMergeRaw = await postMergeLines(root, baseSha, selectedPulls);

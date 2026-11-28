@@ -215,11 +215,13 @@ otherwise they run only in a person's own Claude Code session:
   request body when every pass runs.
 - **Every other pull request**, except the batch's own `chore/tidy-adhoc-*` pull requests: after
   the merge, as a step in the scheduled batch of `maintenance-tidy-code-upkeep.yml`. The gate
-  looks back to the previous successful scheduled run (2-day fallback), skips pull requests
-  carrying `<!-- tidy-diff: passed -->` and `chore/tidy-adhoc-*` branches, builds a line list of
-  surviving changed lines, runs `code-tidying:tidy-diff`, and opens at most one pull request per
-  batch (`chore/tidy-adhoc-post-merge-<date>`) inside `upkeep_max_open` and the lanes kill switch
-  when anything changes.
+  looks back to the previous completed post-merge sweep (a clean post-merge sweep record or an
+  opened `chore/tidy-adhoc-post-merge-*` pull request, mapped to its run start time and capped at
+  14 days, with a 2-day fallback when none exists), skips pull requests carrying
+  `<!-- tidy-diff: passed -->` and `chore/tidy-adhoc-*` branches, builds a line list of surviving
+  changed lines, runs `code-tidying:tidy-diff`, and opens at most one pull request per batch
+  (`chore/tidy-adhoc-post-merge-<date>`) inside `upkeep_max_open` and the lanes kill switch when
+  anything changes.
 
 **Reason**: the pass must never slow the pull request. A pass inside an open pull request pushes a
 commit, and that commit starts CI and both reviews again on the new head. The in-run tidy is the

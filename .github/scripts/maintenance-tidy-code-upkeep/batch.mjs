@@ -434,8 +434,8 @@ async function lines(env) {
   if (!postMerge) return;
   const repo = env.REPO_DIR || process.cwd();
   const computed = await postMergeLines(repo, env.BASE_SHA, postMerge.prs);
-  const text = (computed?.rows ?? []).map((r) => `${r.start}\t${r.count}\t${r.path}`).join("\n");
-  const out = text ? `${text}\n` : "";
+  if (!computed?.rows?.length) throw new Error("post-merge lines could not be computed for the selected pull requests");
+  const out = `${computed.rows.map((r) => `${r.start}\t${r.count}\t${r.path}`).join("\n")}\n`;
   if (env.OUT_FILE) writeFileSync(env.OUT_FILE, out);
   else process.stdout.write(out);
 }

@@ -371,4 +371,13 @@ test("batch.mjs lines writes surviving start/count/path rows for POST_MERGE", ()
   assert.equal(res.status, 0, res.stderr || res.stdout);
   assert.equal(readFileSync(outFile, "utf8"), "3\t2\tscripts/b.sh\n");
   assert.equal(POST_MERGE_LINES_PATH, ".lane/post-merge-lines.tsv");
+
+  const missingOut = join(batchDir, "missing-lines.tsv");
+  const badPmEnv = JSON.stringify({ slug: "post-merge", prs: [{ number: 51, sha: "f".repeat(40) }], files: ["scripts/b.sh"] });
+  const failed = spawnSync("node", [BATCH_SCRIPT, "lines"], {
+    encoding: "utf8",
+    env: { ...process.env, REPO_DIR: repo, BASE_SHA: sha, POST_MERGE: badPmEnv, OUT_FILE: missingOut },
+  });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /post-merge lines could not be computed/);
 });

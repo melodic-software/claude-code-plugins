@@ -9,6 +9,7 @@ import {
   areaOf,
   collapseLines,
   detectAreas,
+  fetchMergedPulls,
   gh,
   lookbackStart,
   parseBlameLines,
@@ -459,11 +460,18 @@ test("postMergeSince tracks completed post-merge sweeps and retains pending merg
     source: "previous-sweep",
   });
 
-  const cleanAt = daysAgo(1);
-  assert.deepEqual(postMergeSince({ sweeps: [day1Pr], cleanSweeps: [{ slug: POST_MERGE_SLUG, at: cleanAt }], runs, now: NOW, currentRunId: "99" }), {
-    since: cleanAt,
-    source: "previous-sweep",
-  });
+  const cleanRunStart = daysAgo(1);
+  const cleanRecordAt = cleanRunStart + 8 * 60_000;
+  const cleanRuns = [
+    ...runs,
+    { id: 13, event: "schedule", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(cleanRunStart).toISOString(), updated_at: new Date(cleanRunStart + 12 * 60_000).toISOString() },
+  ];
+  const afterClean = postMergeSince({ sweeps: [day1Pr], cleanSweeps: [{ slug: POST_MERGE_SLUG, at: cleanRecordAt }], runs: cleanRuns, now: NOW, currentRunId: "99" });
+  assert.deepEqual(afterClean, { since: cleanRunStart, source: "previous-sweep" });
+  const midCleanMerge = [
+    { number: 303, headRefName: "feat/mid-clean", mergedAt: new Date(cleanRunStart + 5 * 60_000).toISOString(), mergeCommit: { oid: sha("c") }, body: "Closes #3" },
+  ];
+  assert.deepEqual(selectPostMergePulls({ mergedPulls: midCleanMerge, since: afterClean.since }), [{ number: 303, sha: sha("c") }]);
 
   assert.deepEqual(postMergeSince({ sweeps: [], cleanSweeps: [{ slug: POST_MERGE_SLUG, at: daysAgo(30) }], runs: [], now: NOW }), {
     since: daysAgo(POST_MERGE_MAX_LOOKBACK_DAYS),
@@ -473,6 +481,34 @@ test("postMergeSince tracks completed post-merge sweeps and retains pending merg
     since: daysAgo(POST_MERGE_FALLBACK_DAYS),
     source: "fallback",
   });
+});
+
+test("fetchMergedPulls narrows the window when a page hits the limit and refuses unnarrowable truncation", () => {
+  const since = daysAgo(2);
+  const t1 = new Date(since + 1000).toISOString();
+  const t2 = new Date(since + 2000).toISOString();
+  const t3 = new Date(since + 3000).toISOString();
+  const queries = [];
+  const rows = fetchMergedPulls(".", since, {
+    limit: 2,
+    read: (args) => {
+      const q = args[args.indexOf("--search") + 1];
+      queries.push(q);
+      if (queries.length === 1) return [{ number: 3, mergedAt: t3 }, { number: 2, mergedAt: t2 }];
+      if (queries.length === 2) return [{ number: 2, mergedAt: t2 }, { number: 1, mergedAt: t1 }];
+      return [{ number: 1, mergedAt: t1 }];
+    },
+  });
+  assert.equal(queries.length, 3);
+  assert.match(queries[0], /^merged:>=/);
+  assert.match(queries[1], new RegExp(`\\.\\.${t2.replace(/[:.]/g, "\\$&")}$`));
+  assert.match(queries[2], new RegExp(`\\.\\.${t1.replace(/[:.]/g, "\\$&")}$`));
+  assert.deepEqual(rows.map((r) => r.number).sort((a, b) => a - b), [1, 2, 3]);
+
+  assert.throws(
+    () => fetchMergedPulls(".", since, { limit: 2, read: () => [{ number: 10, mergedAt: t2 }, { number: 11, mergedAt: t2 }] }),
+    /could not narrow further/,
+  );
 });
 
 test("selectPostMergePulls keeps untidied merged PRs strictly after the watermark and skips tidied, adhoc, old, or blocked batches", () => {
