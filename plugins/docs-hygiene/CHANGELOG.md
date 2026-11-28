@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.8] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
 ## [5.0.7] - 2026-11-28
 
 ### Changed

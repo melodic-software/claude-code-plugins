@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.0.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
 ## [4.0.0] - 2026-11-28
 
 ### Changed
