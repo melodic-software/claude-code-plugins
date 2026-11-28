@@ -12,18 +12,27 @@ cm_usage_banner() {
   sed -n -e "2,${2}{" -e 's/^# \{0,1\}//' -e p -e '}' "$1" >&2
 }
 
-# JSON and ARGS are consumed by the sourcing script, not here.
+# JSON, CM_REPO, and ARGS are consumed by the sourcing script, not here.
 # shellcheck disable=SC2034
 cm_entry_args() {
   local file="$1" last="$2"
   shift 2
   JSON=0
+  CM_REPO=""
   ARGS=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
     --json)
       JSON=1
       shift
+      ;;
+    --repo)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "--repo needs a directory path" >&2
+        exit 2
+      fi
+      CM_REPO="$2"
+      shift 2
       ;;
     --user-file)
       cm_set_user_file "$@" || exit 2
@@ -39,6 +48,54 @@ cm_entry_args() {
       ;;
     esac
   done
+}
+
+cm_abs_path() {
+  local p="$1"
+  [[ -n "$p" ]] || return 0
+  if [[ "$p" == /* || "$p" == [A-Za-z]:/* || "$p" == [A-Za-z]:\\* ]]; then
+    printf '%s\n' "$p"
+  else
+    printf '%s/%s\n' "$PWD" "$p"
+  fi
+}
+
+# CM_NORMALIZED_ARGS is consumed by the sourcing script, not here.
+# shellcheck disable=SC2034
+cm_abs_forwarded_args() {
+  CM_NORMALIZED_ARGS=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+    --)
+      CM_NORMALIZED_ARGS+=("$@")
+      break
+      ;;
+    --scope-file | --ladder | --config | --scope-json)
+      if [[ $# -ge 2 ]]; then
+        CM_NORMALIZED_ARGS+=("$1" "$(cm_abs_path "$2")")
+        shift 2
+        continue
+      fi
+      ;;
+    *) ;;
+    esac
+    CM_NORMALIZED_ARGS+=("$1")
+    shift
+  done
+}
+
+cm_enter_repo() {
+  local target="$1"
+  [[ -n "$target" ]] || return 0
+  if [[ ! -d "$target" ]]; then
+    echo "--repo directory does not exist: $target" >&2
+    exit 2
+  fi
+  if [[ -n "${CODE_METRICS_USER_FILE:-}" ]]; then
+    CODE_METRICS_USER_FILE="$(cm_abs_path "$CODE_METRICS_USER_FILE")"
+    export CODE_METRICS_USER_FILE
+  fi
+  cd "$target" || exit 2
 }
 
 cm_set_user_file() {
