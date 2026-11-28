@@ -341,7 +341,10 @@ putp checker.py \
   '# pylint: disable=invalid-name' \
   'x = 1' \
   '# mypy: ignore-errors' \
-  '# pylint: disable=too-many-lines'
+  '# pylint: disable=too-many-lines' \
+  'y = 2' \
+  '# vim: set ts=4 sw=4 et :' \
+  '# pylint: disable=line-too-long'
 putp span.md \
   '`example()` <!-- describes the example -->' \
   '<!-- markdownlint-disable MD013 -->'
@@ -368,6 +371,7 @@ above.sh:17 shellcheck SC2155 no
 above.sh:19 shellcheck SC2046 yes
 checker.py:2 pylint invalid-name no
 checker.py:5 pylint too-many-lines no
+checker.py:8 pylint line-too-long no
 coding.py:2 pylint invalid-name no
 coding.py:5 pylint too-many-lines no
 span.md:2 markdownlint MD013 no

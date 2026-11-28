@@ -565,7 +565,8 @@ TOOL_COMMENT = re.compile(
     r"|(?:istanbul|c8)\s+ignore\b"
     r"|frozen_string_literal\s*:"
     r"|-\*-"
-    r"|(?:vim?\s*:.*?)?(?:file)?(?:en)?coding\s*[:=]\s*[-\w.]+"
+    r"|vim?\s*:"
+    r"|(?:file)?(?:en)?coding\s*[:=]\s*[-\w.]+"
     r")"
 )
 
