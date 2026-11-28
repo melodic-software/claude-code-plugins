@@ -139,6 +139,7 @@ expect_finding "a same-line literal before <style> is not masked by a verbatim p
 write_page "${PAGE}" "<style>${token_rules}</style><div style=\"--accent: #123456\"></div>"
 expect_finding "a same-line literal after </style> is not masked by a verbatim preamble" "TOKEN LITERAL: ${PAGE}:"
 write_page "${PAGE}" '<style></style>'
+expect_clean "an empty style element passes"
 
 write_page plugins/demo/scripts/theme.mjs 'root.style.setProperty("--accent", "var(--clay)");' 'root.style.setProperty('"'"'--sans'"'"', "Arial, sans-serif");'
 expect_finding "a literal set through style.setProperty fails" "TOKEN LITERAL: plugins/demo/scripts/theme.mjs:2: --sans: Arial, sans-serif"
