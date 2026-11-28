@@ -149,6 +149,13 @@ plan -- plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh pl
 is "$(key bash_needs)" '{"0":"","1":"animation inventory duckdb"}'
 check "a leg's needs name the optional toolchains of its own suites only" $?
 
+cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
+awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 90 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
+plan -- plugins/a/a.sh plugins/c/c.sh plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh
+cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh"],"1":["plugins/c/c.test.sh","plugins/animation/anim.test.sh"],"2":["plugins/harness-ops/skills/inventory/inv.test.sh"]}'
+check "a toolchain adds 5 s to its leg: 3 legs end by 100 s (inv 90 + inventory and duckdb), so 2 legs (a 100 + animation) would be slower" $?
+
 plan -- plugins/speech/sp.sh
 is "$(key bash_needs)" '{"0":"animation"}'
 check "a speech suite gets the animation wheels, where its numpy comes from" $?
@@ -401,13 +408,13 @@ is "$(key unmapped)" 1 && is "$(suites bash | wc -l | tr -d ' ')" 12 && is "$(ke
 check "an unmapped shell file runs the whole shell corpus and is counted" $?
 
 plan -- .github/workflows/pr-require-checks.yml
-is "$(key bash_legs)" "[0,1,2,3,4]" && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
+is "$(key bash_legs)" "[0,1,2]" && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
   is "$(suites python | wc -l | tr -d ' ')" 2 && is "$(key node_packages | wc -w | tr -d ' ')" 13 &&
   is "$(key windows_jobs)" "[]"
 check "a pr-require-checks.yml change runs every pr-require-checks.yml lane whole, and test-windows from the selection" $?
 
 plan -- .github/actions/download-full-history/action.yml
-is "$(key bash_legs)" "[0,1,2,3,4]" && is "$(key windows_jobs)" '["win-a","win-b"]'
+is "$(key bash_legs)" "[0,1,2]" && is "$(key windows_jobs)" '["win-a","win-b"]'
 check "the local action every lane runs plans every lane whole" $?
 
 plan -- .github/actions/other/action.yml
@@ -420,7 +427,7 @@ check "a pr-test-platforms.yml change runs every Windows step and no pr-require-
 
 plan
 is "$(suites bash)" "$(cd "$repo" && bash scripts/run-plugin-tests.sh --list | LC_ALL=C sort)" &&
-  is "$(key bash_legs)" "[0,1,2,3,4]"
+  is "$(key bash_legs)" "[0,1,2]"
 check "the whole tree plans the runner's whole corpus on the fewest of its 12 legs that keep a's 100 s" $?
 
 mk tools/outside/outside.test.sh "true"
