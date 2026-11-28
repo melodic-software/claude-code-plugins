@@ -612,10 +612,14 @@ test("main writes weaken-retry true on a head with no lane stop, false after one
   }
 });
 
-const TIP = "b".repeat(40);
+const captured = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
+const COMPARE = captured("compare-093169637a-537fbdc92d.json");
+const [TIP_RUN] = captured("check-runs-093169637a-lint-shell.json").check_runs;
+const TIP = COMPARE.base_commit.sha;
+const tipRun = (extra = {}) => ({ ...TIP_RUN, ...extra });
 const NO_MODEL_TURN = { name: "pr-unblock / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: no-model-turn" }, app: { id: 15368 } };
 
-function staleApi({ behind = 3, tipRuns = [run(21, "Lint Shell", "success")], compareError, tipError, ...overrides } = {}) {
+function staleApi({ behind = COMPARE.behind_by, tipRuns = [tipRun()], compareError, tipError, ...overrides } = {}) {
   const api = fakeApi(overrides);
   const headRuns = api.listCommitCheckRuns;
   const reads = [];
@@ -624,7 +628,7 @@ function staleApi({ behind = 3, tipRuns = [run(21, "Lint Shell", "success")], co
     compare: async (base, head) => {
       reads.push(`compare ${base}...${head}`);
       if (compareError) throw compareError;
-      return { behind_by: behind };
+      return { ...COMPARE, behind_by: behind };
     },
     listCommitCheckRuns: async (sha) => {
       if (sha !== TIP) return headRuns(sha);
@@ -647,10 +651,10 @@ test("a head behind main whose every failing check passed on main's tip takes th
 });
 
 for (const [why, tipRuns] of [
-  ["also fails on main's tip", [run(21, "Lint Shell", "failure")]],
-  ["is still running on main's tip", [{ ...run(21, "Lint Shell", null), status: "in_progress" }]],
-  ["never ran on main's tip", [run(21, "Lint Markdown", "success")]],
-  ["passed on main's tip only before a later failure", [run(21, "Lint Shell", "success"), run(22, "Lint Shell", "failure")]],
+  ["also fails on main's tip", [tipRun({ conclusion: "failure" })]],
+  ["is still running on main's tip", [tipRun({ status: "in_progress", conclusion: null, completed_at: null })]],
+  ["never ran on main's tip", [tipRun({ name: "Lint Markdown" })]],
+  ["passed on main's tip only before a later failure", [tipRun(), tipRun({ id: TIP_RUN.id + 1, conclusion: "failure" })]],
 ]) {
   test(`a stale head whose failing check ${why} runs the fixer`, async () => {
     const result = await staleSelect(staleApi({ tipRuns }));
@@ -661,8 +665,9 @@ for (const [why, tipRuns] of [
 
 test("one failing check main's tip did not pass is enough to run the fixer", async () => {
   const checkRuns = [run(11, "Lint Shell", "failure"), run(12, "Test Bash", "failure")];
-  assert.equal((await staleSelect(staleApi({ checkRuns, tipRuns: [run(21, "Lint Shell", "success"), run(22, "Test Bash", "success")] }))).decision, "stale-base");
-  assert.equal((await staleSelect(staleApi({ checkRuns, tipRuns: [run(21, "Lint Shell", "success"), run(22, "Test Bash", "failure")] }))).decision, "proceed");
+  const testBash = (conclusion) => tipRun({ id: TIP_RUN.id + 1, name: "Test Bash", conclusion });
+  assert.equal((await staleSelect(staleApi({ checkRuns, tipRuns: [tipRun(), testBash("success")] }))).decision, "stale-base");
+  assert.equal((await staleSelect(staleApi({ checkRuns, tipRuns: [tipRun(), testBash("failure")] }))).decision, "proceed");
 });
 
 test("a head that already holds main's tip runs the fixer", async () => {
