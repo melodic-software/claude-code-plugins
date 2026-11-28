@@ -2134,6 +2134,7 @@ class RunValidityTest(unittest.TestCase):
         allowed=(),
         session_id=None,
         arm="with",
+        is_error=False,
     ):
         """The clean result at two runs per arm, measurable-criterion's second
         run in arm scoring 0 against its sibling's 1 and denied each (tool,
@@ -2170,7 +2171,7 @@ class RunValidityTest(unittest.TestCase):
             + json.dumps({"type": "assistant", "message": {"content": uses}})
             + "\n"
             + json.dumps(
-                {"type": "result", "is_error": False, "permission_denials": entries}
+                {"type": "result", "is_error": is_error, "permission_denials": entries}
             )
             + "\n",
             encoding="utf-8",
@@ -2224,6 +2225,14 @@ class RunValidityTest(unittest.TestCase):
         ):
             proc = self.denied_in_sandbox(calls, arm=arm)
             self.assertDenials(proc, "FAIL")
+
+    def test_a_memory_denial_in_an_unfinished_without_arm_run_is_a_fail(self):
+        proc = self.denied_in_sandbox(
+            [("Read", {"file_path": self.own_memory("MEMORY.md")})],
+            arm="without",
+            is_error=True,
+        )
+        self.assertDenials(proc, "FAIL")
 
     def own_data(self, *parts):
         return str(
