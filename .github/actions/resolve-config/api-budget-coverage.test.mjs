@@ -67,7 +67,8 @@ const ALLOWED = new Map([
 
 const GH_CALL =
   /(?:^|[\s;&|({`$])gh (?:api|issue|pr|run|workflow|release|label|search|repo)\b|handoff-evidence\.sh|dispatcher-current\.sh/m;
-const GH_ACTION = /\/actions\/(?:resolve-config|check-trusted-trigger)$/;
+const GH_ACTION =
+  /\/actions\/(?:resolve-config|check-trusted-trigger|setup-maintenance-write)$/;
 const SCRIPT =
   /(?:^|[\s"'])(?:\.base\/)?((?:\.github\/)?scripts\/[\w./-]+\.(?:sh|bash))\b/g;
 const WRAP = /\bapi_budget_wrap_gh\b/;
@@ -176,11 +177,26 @@ const detector = ({ read, exists }) => {
     const unwrapped = scripts.filter(
       (path) => !scriptWraps(path) && !sourcedUnderWrap(path),
     );
+    const actionSelfSetsBudget = (name) => {
+      if (name !== "setup-maintenance-write") return false;
+      const raw = read(".github/actions/setup-maintenance-write/action.yml");
+      if (!raw) return false;
+      const steps = parse(raw)?.runs?.steps ?? [];
+      const resolveSteps = steps.filter((step) =>
+        /\/actions\/resolve-config$/.test(String(step.uses ?? "").split(" ")[0]),
+      );
+      return (
+        resolveSteps.length > 0 &&
+        resolveSteps.every((step) => Boolean(step.env?.API_BUDGET_TOKEN))
+      );
+    };
     const actionGaps = steps
-      .filter(
-        (s) =>
-          actionOf(s) && !job.env?.API_BUDGET_TOKEN && !s.env?.API_BUDGET_TOKEN,
-      )
+      .filter((s) => {
+        const name = actionOf(s);
+        if (!name) return false;
+        if (job.env?.API_BUDGET_TOKEN || s.env?.API_BUDGET_TOKEN) return false;
+        return !actionSelfSetsBudget(name);
+      })
       .map((s) => `${actionOf(s)} without API_BUDGET_TOKEN`);
     const stepGaps = steps
       .map((s, i) => [s, i])

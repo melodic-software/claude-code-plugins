@@ -224,14 +224,18 @@ test("File Findings alone files, on a lanes App token the broker grants its trac
   const { jobs } = parse(WORKFLOW_TEXT);
   const job = jobs["file-findings"];
   assert.deepEqual(job.permissions, { contents: "read", "id-token": "write" }, "GITHUB_TOKEN holds no issues write");
-  const request = job.steps.find((step) => /request-lane-token$/.test(step.uses ?? ""));
+  const prepareAction = parse(readFileSync(join(REPO_ROOT, ".github/actions/setup-maintenance-write/action.yml"), "utf8"));
+  const actionRequest = prepareAction.runs.steps.find((step) => /request-lane-token$/.test(step.uses ?? ""));
+  assert.ok(actionRequest, "setup-maintenance-write requests a lane token");
+  const request = job.steps.find((step) => /setup-maintenance-write$/.test(step.uses ?? ""));
   assert.deepEqual([request.with.lane, request.with.activity], ["maintenance-scan-architecture", "file-architecture-findings"]);
+  assert.notEqual(request.with["mint-token"], "false");
   const file = job.steps.find((step) => /file-findings\.mjs file$/.test(step.run ?? ""));
-  assert.equal(file.env.GITHUB_TOKEN, "${{ steps.lane-token.outputs.token }}");
+  assert.equal(file.env.GITHUB_TOKEN, "${{ steps.prepare.outputs.token }}");
   const revoke = job.steps.find((step) => /revoke-lane-token\.sh$/.test(step.run ?? ""));
   assert.match(revoke.if, /^always\(\) && /);
   for (const [name, other] of Object.entries(jobs).filter(([name]) => name !== "file-findings")) {
-    assert.ok(!JSON.stringify(other).includes("request-lane-token"), `${name} requests no lane token`);
+    assert.ok(!JSON.stringify(other).includes("request-lane-token") && !JSON.stringify(other).includes("setup-maintenance-write"), `${name} requests no lane token`);
   }
   assert.ok(!FIND_TEXT.includes("request-lane-token"), "no model leg holds a lane token");
   const config = parse(CONFIG);
@@ -337,10 +341,19 @@ test("a model leg goes red when its scan failed without a handoff or finished wi
 });
 
 test("every job that reads the improvement cascade installs resolve-config's packages first, since openItemCap loads yaml from them", () => {
+  const prepareAction = parse(readFileSync(join(REPO_ROOT, ".github/actions/setup-maintenance-write/action.yml"), "utf8"));
+  assert.ok(
+    prepareAction.runs.steps.some((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? "")),
+    "setup-maintenance-write installs resolve-config's packages when requested",
+  );
   for (const [name, job] of [WORKFLOW_TEXT, FIND_TEXT].flatMap((text) => Object.entries(parse(text).jobs))) {
     const reads = job.steps?.findIndex((step) => /(gate|file-findings)\.mjs (gate|file)$/.test(step.run ?? "")) ?? -1;
     if (reads === -1) continue;
-    const install = job.steps.findIndex((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? ""));
+    const install = job.steps.findIndex(
+      (step) =>
+        /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? "") ||
+        (/setup-maintenance-write$/.test(step.uses ?? "") && step.with?.["install-resolve-config-deps"] === "true"),
+    );
     assert.ok(install !== -1 && install < reads, `${name} installs resolve-config's packages before reading the cascade`);
   }
 });

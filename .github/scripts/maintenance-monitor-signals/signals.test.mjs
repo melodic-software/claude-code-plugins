@@ -361,23 +361,37 @@ test("signal 6: a failed scheduled audit fires per workflow, a green one stays q
   );
 });
 
-test("signal 6: a failed drift-filer run reads as a failure, not as findings", () => {
+test("signal 6: a failed lane run names its cause from the run's failure annotations, not as audit findings", () => {
+  const deny = "lane-token-denied: the broker answered 403 with reason event-not-allowed";
   const [found] = auditFindings({
     ...base,
     audits: [
       {
-        workflow: "maintenance-file-upstream-drift-issues",
-        run: { id: 7, url: "https://github.com/o/r/actions/runs/7", conclusion: "failure", createdAt: "2026-11-16T10:29:00Z", failedJobs: ["File Upstream Drift Issues"] },
+        workflow: "maintenance-scan-architecture",
+        run: {
+          id: 46122482068,
+          url: "https://github.com/o/r/actions/runs/46122482068",
+          conclusion: "failure",
+          createdAt: "2026-11-28T07:43:00Z",
+          failedJobs: ["Scan"],
+          failures: [`Scan: ${deny}`],
+        },
       },
     ],
   });
-  assert.equal(found.key, "audit:maintenance-file-upstream-drift-issues");
-  assert.doesNotMatch(found.title, /reported findings/);
-  assert.match(found.title, /maintenance-file-upstream-drift-issues/);
-  assert.match(found.summary, /failed issue write/);
-  assert.match(found.summary, /exit contract/);
-  assert.match(found.summary, /report job fails with nothing filed when a drift check could not finish/);
-  assert.match(found.summary, /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);
+  assert.equal(found.key, "audit:maintenance-scan-architecture");
+  assert.match(found.title, /maintenance-scan-architecture/);
+  assert.doesNotMatch(found.title, /^Audit/, "a lane is not titled as an audit");
+  assert.deepEqual(found.facts, ["failed job: Scan", `failure: Scan: ${deny}`]);
+  assert.match(found.summary, /https:\/\/github\.com\/o\/r\/actions\/runs\/46122482068/);
+});
+
+test("signal 6: a scheduled run that timed out fires like a failure", () => {
+  const run = { id: 8, url: "https://github.com/o/r/actions/runs/8", conclusion: "timed_out", createdAt: "2026-11-28T07:43:00Z", failedJobs: [] };
+  assert.deepEqual(
+    auditFindings({ ...base, audits: [{ workflow: "maintenance-tidy-code-upkeep", run }] }).map((f) => f.key),
+    ["audit:maintenance-tidy-code-upkeep"],
+  );
 });
 
 const incident = {
