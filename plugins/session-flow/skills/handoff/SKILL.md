@@ -423,12 +423,14 @@ the panel, the checklist and the prompt as it says, in this same order.
   actions are ordered by it where free; no section dropped, resume-prompt shape untouched, and a
   goal-conflicting purpose flagged rather than obeyed. No purpose given → nothing to tick
 - [ ] `fill`'s verdict quoted here as `validate: exit 0` (WARN lines listed and ruled on,
-  secret-shape hits included). A FAIL → fix what its lines name and re-run `validate`, at most
-  three attempts, except a `slot_size` FAIL, which is final after `fill`'s second call, and an
-  `OVER-CAP` line (engine doc, "Full path only"); still failing → this box reads `validate: FAILED`, an
-  `UNVALIDATED: <validator output>` banner sits above the copy instruction (outside the copy
-  region), and the rails are still emitted from the file's `## Resume prompt` section (engine
-  doc, full-path block). Never green-silent, never a withheld prompt
+  secret-shape hits included). Check the validator's last line (`deliverable` or `not deliverable`):
+  **stop on `deliverable`** (PASS, WARN-only, and `OVER-CAP`-only runs are deliverable; WARNs do not
+  block delivery). On `not deliverable` (FAIL), apply each finding's remedy line once and re-run
+  `validate`, at most three attempts total, and **stop after one unchanged repeat of a FAIL**, except
+  a `slot_size` FAIL, which is final after `fill`'s second call (engine doc, "Full path only"); still
+  failing → this box reads `validate: FAILED`, an `UNVALIDATED: <validator output>` banner sits above
+  the copy instruction (outside the copy region), and the rails are still emitted from the file's
+  `## Resume prompt` section (engine doc, full-path block). Never green-silent, never a withheld prompt
 - [ ] Resume prompt is the `save_point.py emit <file>` output (with the `--format` the surface
   file names) pasted verbatim, copy line through the below-rail `claude --resume` line (none on mobile), never retyped
   or regenerated. Include the launch command above the copy instructions when present. `Next:` holds 1 to 5 plain

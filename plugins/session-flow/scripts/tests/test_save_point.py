@@ -202,7 +202,11 @@ def test_validate_shape2_good_chain_passes_clean(tmp_path, name):
     assert result.returncode == 0, out(result) + err(result)
     assert "FAIL" not in out(result)
     assert "WARN" not in out(result)
-    assert out(result).strip().endswith(f"validate: PASS {real_posix(handoffs)}/{name}")
+    assert (
+        out(result)
+        .strip()
+        .endswith(f"validate: PASS {real_posix(handoffs)}/{name} (deliverable)")
+    )
 
 
 def test_validate_tolerates_crlf_line_endings(tmp_path):
@@ -4151,7 +4155,7 @@ def test_amend_rewrites_a_section_archives_the_old_body_and_emits(tmp_path):
         f"\n## Amended {AMEND_NOW} Remaining actions, in order\n\n1. Do the next thing.\n"
     )
     printed = out(result)
-    verdict = printed.index(f"validate: PASS {real_posix(hot)}\n")
+    verdict = printed.index(f"validate: PASS {real_posix(hot)} (deliverable)\n")
     assert verdict < printed.index("Read @"), printed
     assert printed.endswith(_section_body(hot, "Resume prompt")), printed
     assert strict(hot).returncode == 0, out(strict(hot))
