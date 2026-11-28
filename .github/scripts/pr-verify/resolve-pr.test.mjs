@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { allVendoredRows, CARRY_MAX, carryMain, closing, CONTRACT_LINE, CONTRACT_STEP, DEAD_LINKS_SPEC, demotionAlertSpec, DO_NOT_MERGE_LINE, DRAFT_STEP, failureAnnotation, HOLD_STEP, linkedIssues, main, monitorIncidentSpec, packReads, ratedBy, RELINK_QUERY, resolvePull, SIBLINGS_MAX, siblingNumbers, specChanged, takeReads, upstreamPages, vendoredNonFilesOnlySpecText, vendoredRows } from "./resolve-pr.mjs";
+import { allVendoredRows, CARRY_MAX, carryMain, closing, CONTRACT_LINE, CONTRACT_STEP, DEAD_LINKS_SPEC, demotionAlertSpec, DO_NOT_MERGE_LINE, DRAFT_STEP, failureAnnotation, HOLD_STEP, linkedIssues, main, monitorIncidentSpec, packReads, ratedBy, RELINK_QUERY, resolvePull, SIBLINGS_MAX, siblingNumbers, specChanged, takeReads, upstreamPages, vendoredNonFilesOnlySpecText, vendoredRows, VERIFY_HOLD_STEP, verifyHoldNote, verifyMissingLine, verifyNotPassedLine } from "./resolve-pr.mjs";
 import { FILING, renderBody } from "../maintenance-monitor-signals/issues.mjs";
 import { DEMOTION, FAILURE, recordMarker, SIGNALS as DEMOTION_SIGNALS } from "../post-merge-demotion-alert/demotion-record.mjs";
 import { KEPT_JOBS, keptJobs, shapeJobs } from "./upstream-jobs.mjs";
@@ -1339,6 +1339,52 @@ test("a contract failure other than do-not-merge, or a label line its step does 
     "the fail step's line twice": [`${contractLog(DO_NOT_MERGE_LINE)}\r\n2026-10-28T16:21:33.0000002Z ##[error]${CONTRACT_LINE}`, failing(CONTRACT_STEP)],
     "the fail step's line with no contract failure": [`${failStep}`, failing(CONTRACT_STEP)],
     "the old and new contract steps both failed": [contractLog(DO_NOT_MERGE_LINE), { jobs: heldJobs(ciJob([[OLD_CONTRACT_STEP, "failure"], ...CI_STEPS.map(([n, c]) => [n, n === CONTRACT_STEP ? "failure" : n === HOLD_STEP ? "success" : c])])) }],
+  };
+  for (const [name, [log, setup]] of Object.entries(cases)) {
+    assert.equal(await held(log, setup), "not-a-passing-run", name);
+  }
+});
+
+const VERIFY_STEP = "Require a pr-verify pass on this head";
+const REVIEW_STEP = "Require both review lanes on this head";
+const VERIFY_MISSING = `#41: pr-verify has no verdict on ${HEAD} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
+const VERIFY_FAILED = `#41: pr-verify's status on ${HEAD} is failure; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
+const VERIFY_CI_STEPS = [...CI_STEPS.slice(0, -1), [REVIEW_STEP, "success"], [VERIFY_STEP, "skipped"], ["Log the API budget at the end", "success"], CI_STEPS.at(-1)];
+const verifyFailing = (...names) => ({
+  jobs: heldJobs(ciJob(VERIFY_CI_STEPS.map(([n, c]) => [n, names.includes(n) ? "failure" : n === HOLD_STEP ? "success" : c]))),
+});
+const verifyLog = (line) =>
+  [`2026-11-28T16:30:00.0000000Z ##[error]${line}`, "2026-11-28T16:30:00.0000001Z ##[error]Process completed with exit code 1."].join("\r\n");
+
+test("the verify-hold step and its lines are the ones ci-status's step will write", () => {
+  assert.equal(VERIFY_HOLD_STEP, VERIFY_STEP);
+  assert.equal(verifyMissingLine(41, HEAD), VERIFY_MISSING);
+  assert.equal(verifyNotPassedLine(41, HEAD, "failure"), VERIFY_FAILED);
+  assert.ok(verifyHoldNote(VERIFY_MISSING) && verifyHoldNote(VERIFY_FAILED.replace("failure", "pending")), "the generic note matches both lines");
+  assert.ok(!verifyHoldNote(VERIFY_FAILED.replace("failure", "success")), "a success state is no hold");
+  assert.ok(!verifyHoldNote(`${VERIFY_MISSING} and more`));
+});
+
+test("a run that failed only on the verify hold, alone or beside another hold pr-verify judges, is judged", async () => {
+  assert.equal(await held(verifyLog(VERIFY_MISSING), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await held(verifyLog(VERIFY_FAILED), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await held(verifyLog(VERIFY_FAILED.replace("failure", "error")), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await held(`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(HOLD_STEP, VERIFY_STEP)), "ok");
+  assert.equal(await held(`${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(CONTRACT_STEP, VERIFY_STEP)), "ok");
+  assert.equal(await held(`${logOf(PATH_HOLD)}\r\n${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(HOLD_STEP, CONTRACT_STEP, VERIFY_STEP)), "ok");
+});
+
+test("a verify-hold failure the step does not account for starts nothing", async () => {
+  const cases = {
+    "another head": [verifyLog(VERIFY_MISSING.replace(HEAD, "d".repeat(40))), verifyFailing(VERIFY_STEP)],
+    "another pull request": [verifyLog(VERIFY_MISSING.replace("#41:", "#42:")), verifyFailing(VERIFY_STEP)],
+    "a success state": [verifyLog(VERIFY_FAILED.replace("failure", "success")), verifyFailing(VERIFY_STEP)],
+    "two lines": [`${verifyLog(VERIFY_MISSING)}\r\n${verifyLog(VERIFY_FAILED)}`.replace(/\r\n[^\r\n]*exit code 1\.(?=\r\n)/, ""), verifyFailing(VERIFY_STEP)],
+    "an extra error": [`${verifyLog(VERIFY_MISSING)}\r\n2026-11-28T16:30:00.0000002Z ##[error]could not read the commit status; re-run this run.`, verifyFailing(VERIFY_STEP)],
+    "no line": ["2026-11-28T16:30:00.0000001Z ##[error]Process completed with exit code 1.", verifyFailing(VERIFY_STEP)],
+    "the line while the step passed": [`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(HOLD_STEP)],
+    "a failed review-lanes step": [`${verifyLog("'claude-review' is missing.")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(REVIEW_STEP, VERIFY_STEP)],
+    "the step cancelled": [verifyLog(VERIFY_MISSING), { jobs: heldJobs(ciJob(VERIFY_CI_STEPS.map(([n, c]) => [n, n === VERIFY_STEP ? "cancelled" : n === HOLD_STEP ? "success" : c]))) }],
   };
   for (const [name, [log, setup]] of Object.entries(cases)) {
     assert.equal(await held(log, setup), "not-a-passing-run", name);

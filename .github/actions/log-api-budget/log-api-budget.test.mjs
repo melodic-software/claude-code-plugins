@@ -1664,7 +1664,7 @@ test("pr-dispatch-feedback.yml: post-verify-notes downloads the listed verdict b
     const result = downloadStep(dir, { [LISTING]: JSON.stringify(listing), "repos/o/r/actions/artifacts/555/zip": storedZip("verdict.json", verdict) });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(join(dir, "rt/verdict/verdict.json"), "utf8"), verdict);
-    assert.equal(readFileSync(join(dir, "out"), "utf8"), `name=${name}\n`);
+    assert.equal(readFileSync(join(dir, "out"), "utf8"), `name=${name}\npr=42\nhead=${"a".repeat(40)}\n`, "the verdict, its pull request and its head");
     assert.equal(
       state(join(dir, "rt"), "github-token"),
       "200 5000 4959 41 1792748042 core repos/{repo}/actions/runs/{n}/artifacts\n200 5000 4958 42 1792748042 core repos/{repo}/actions/artifacts/{n}/{x}\n",

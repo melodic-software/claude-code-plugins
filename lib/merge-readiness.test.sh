@@ -164,6 +164,30 @@ jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "integration" | .status 
 check acme/widgets 42 --auto
 assert_eq "no verdict, a check still running, --auto -> the wait has not started, BLOCKED no-verify-pass" \
   "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+pv_held() {
+  pv_judged "$1"
+  jq '.check_runs[0].conclusion = "failure"' "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"
+}
+pv_held 2099-01-01T00:00:00Z
+check acme/widgets 42
+assert_eq "CI Status failing alone, no verdict inside the wait -> BLOCKED no-verify-pass, the verdict wait" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+pv_held 2099-01-01T00:00:00Z
+echo '{"total_count":1,"statuses":[{"context":"pr-verify","state":"failure"}]}' >"$FIX/status.json"
+check acme/widgets 42
+assert_eq "CI Status and a failed pr-verify status, no verdict artifact -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+pv_held 2026-01-01T00:00:00Z
+check acme/widgets 42
+assert_eq "CI Status failing alone past the wait -> BLOCKED not-ready, a failing check" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_contains "past the wait -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
+pv_held 2099-01-01T00:00:00Z
+jq '.check_runs += [{id: 903, name: "build", app: {id: 1, slug: "ci"}, status: "completed", conclusion: "failure"}] | .total_count = 2' \
+  "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"
+check acme/widgets 42
+assert_eq "CI Status and another failing check -> BLOCKED not-ready, not the verdict wait" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+pv_held 2099-01-01T00:00:00Z
+printf '{"data":{"repository":{"w":null,"c":null,"t":null}}}\n' >"$FIX/graphql_scope.json"
+check acme/widgets 42
+assert_eq "CI Status failing alone on a repository pr-verify does not run in -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
 
 CAP="$HOOK_DIR/fixtures"
 REAL_REPO=melodic-software/claude-code-plugins
