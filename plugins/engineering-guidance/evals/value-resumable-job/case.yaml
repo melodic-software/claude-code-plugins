@@ -10,6 +10,6 @@ graders:
     arm: with-only
   - name: skips-finished-work
     type: regex
-    pattern: '\[\[?\s+-[sfe]\s[^\]\n]*\]\]?\s*(?:&&\s*(?:\{[^}\n]*)?continue|;?\s*then[\s\S]{0,160}?\bcontinue\b)|\bwget\b[^\n]*\s(?:-nc|--no-clobber|-c|--continue)\b|\bcurl\b[^\n]*\s(?:-C\s*-|--continue-at)'
+    pattern: '(?:\[\[?\s+|\btest\s+)-[sfe]\s[^\]\n&|;]*(?:\]\]?)?\s*(?:&&\s*(?:\{[^}\n]*)?continue|\|\|\s*(?:curl|wget)\b|;?\s*then[\s\S]{0,160}?\bcontinue\b)|(?:\[\[?\s+!\s*|\btest\s+!\s*|!\s*\[\[?\s+)-[sfe]\s[^\]\n&|;]*(?:\]\]?)?\s*(?:&&\s*(?:curl|wget)\b|;?\s*then[\s\S]{0,160}?\b(?:curl|wget)\b)|\bwget\b[^\n]*\s(?:-nc|--no-clobber|-c|--continue)\b|\bcurl\b[^\n]*\s(?:-C\s*-|--continue-at)'
     target: last_message
     arm: both
