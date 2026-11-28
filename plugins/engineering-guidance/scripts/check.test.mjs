@@ -7,6 +7,9 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { check } from "./check.mjs";
 
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 const CHECK = join(dirname(fileURLToPath(import.meta.url)), "check.mjs");
 const scratch = mkdtempSync(join(tmpdir(), "eg-check-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
