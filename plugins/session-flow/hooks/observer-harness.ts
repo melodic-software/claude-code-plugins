@@ -123,7 +123,7 @@ const settle = (s: HarnessState, tokens: number | undefined, o: HarnessOptions, 
   const row = { harness: 'cache-miss', cause, rewritten, written }
   if (cause === 'compaction' || cause === 'idle' || s.misses.includes(cause)) return { state: next, findings: [], rows: [row] }
   next.misses = [...s.misses, cause]
-  const rule = `observer_cache_miss_tokens: a turn rewrites under ${o.cacheMissTokens} tokens of cached prompt it could have read`
+  const rule = `a turn rewrites under ${o.cacheMissTokens} tokens of cached prompt it could have read (observer_cache_miss_tokens)`
   const evidence = `${rewritten} tokens rewritten (${written} written, context grew ${growth})`
   const f =
     cause === 'model-switch'

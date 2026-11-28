@@ -78,6 +78,14 @@ test('a mid-session cache rewrite with no break, compaction or model switch is r
   expect(r.rows).toContainEqual({ harness: 'cache-miss', cause: 'prefix-change', rewritten: 150_000, written: 160_000, finding: true })
 })
 
+test('the cache-miss rule survives a key: value secret redactor', () => {
+  const redact = (t: string) => t.replace(/\b(\w*(?:token|secret|password|key)s?)\s*[:=]\s*\S+/gi, '$1: [REDACTED]')
+  const r = run([...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 160_000), measured(110_000)])
+  const rule = r.findings[0]!.finding.rule
+  expect(rule).toContain('observer_cache_miss_tokens')
+  expect(redact(rule)).toBe(rule)
+})
+
 test('a cache write that only covers the context the turn added is no miss', () => {
   const r = run([...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 90_000), measured(190_000)])
   expect(r.findings).toEqual([])
