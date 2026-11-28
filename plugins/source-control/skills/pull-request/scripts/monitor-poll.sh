@@ -65,6 +65,7 @@ while [[ $# -gt 0 ]]; do
     shift
     continue
     ;;
+  *) ;;
   esac
   [[ $# -ge 2 ]] || usage
   case "$1" in
@@ -254,7 +255,9 @@ pv_print() {
 EV_TYPES="com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
 EV_ATTACH_TIMEOUT=${MONITOR_POLL_ATTACH_TIMEOUT:-5}
 [[ "$EV_ATTACH_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || EV_ATTACH_TIMEOUT=5
-if ((BASH_VERSINFO[0] >= 4)); then
+EV_BASH_MAJOR=${MONITOR_POLL_BASH_MAJOR:-${BASH_VERSINFO[0]}}
+[[ "$EV_BASH_MAJOR" =~ ^[0-9]+$ ]] || EV_BASH_MAJOR=${BASH_VERSINFO[0]}
+if ((EV_BASH_MAJOR >= 4)); then
   EV_DRAIN_TIMEOUT=0.2
 else
   EV_DRAIN_TIMEOUT=1
@@ -311,43 +314,70 @@ ev_start() {
   ev_stop
 }
 
+ev_ignore_line() {
+  [[ -z "$1" || "$1" == *"Changes made before this point"* ]]
+}
+
 ev_note_line() {
   [[ "$1" == *"com.github.pull_request.review.submitted.v1"* ]] && ev_review=1
   return 0
 }
 
+ev_read_timed_out() {
+  local rc=$1 elapsed=$2 timeout=$3
+  if ((EV_BASH_MAJOR >= 4)); then
+    ((rc > 128))
+  else
+    ((rc != 0 && elapsed >= timeout))
+  fi
+}
+
 ev_wait() {
-  local line rc drained
+  local line rc drained deadline rem t0
   ev_review=0
   ev_safety=0
   if [[ "$ev_active" -ne 1 ]]; then
     sleep "$INTERVAL"
     return 0
   fi
-  rc=0
-  IFS= read -r -t "$SAFETY_INTERVAL" line <&3 || rc=$?
-  if ((rc == 0)); then
-    ev_note_line "$line"
-    drained=0
-    while ((drained < 50)); do
-      rc=0
-      IFS= read -r -t "$EV_DRAIN_TIMEOUT" line <&3 || rc=$?
-      if ((rc == 0)); then
-        ev_note_line "$line"
-        drained=$((drained + 1))
-      else
-        ((rc <= 128)) && ev_stop
-        break
-      fi
-    done
+  deadline=$((SECONDS + SAFETY_INTERVAL))
+  while true; do
+    rem=$((deadline - SECONDS))
+    if ((rem <= 0)); then
+      ev_safety=1
+      return 0
+    fi
+    t0=$SECONDS
+    rc=0
+    IFS= read -r -t "$rem" line <&3 || rc=$?
+    if ((rc == 0)); then
+      line=${line%$'\r'}
+      ev_ignore_line "$line" && continue
+      ev_note_line "$line"
+      drained=0
+      while ((drained < 50)); do
+        t0=$SECONDS
+        rc=0
+        IFS= read -r -t "$EV_DRAIN_TIMEOUT" line <&3 || rc=$?
+        if ((rc == 0)); then
+          line=${line%$'\r'}
+          drained=$((drained + 1))
+          ev_ignore_line "$line" || ev_note_line "$line"
+        else
+          ev_read_timed_out "$rc" $((SECONDS - t0)) "$EV_DRAIN_TIMEOUT" || ev_stop
+          break
+        fi
+      done
+      return 0
+    fi
+    if ev_read_timed_out "$rc" $((SECONDS - t0)) "$rem"; then
+      ev_safety=1
+      return 0
+    fi
+    ev_stop
+    sleep "$INTERVAL"
     return 0
-  fi
-  if ((rc > 128)); then
-    ev_safety=1
-    return 0
-  fi
-  ev_stop
-  sleep "$INTERVAL"
+  done
 }
 
 if [[ "$USE_EVENTS" -eq 1 && -z "$SNAPSHOT_FILE" && "$VERDICT_ONLY" -eq 0 ]]; then

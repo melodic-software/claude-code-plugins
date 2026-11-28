@@ -50,6 +50,7 @@ if [[ "$1 $2" == "event listen" ]]; then
   feed)
     [[ -n "${STUB_EV_LOG:-}" ]] && echo "attached" >>"$STUB_EV_LOG"
     echo "Listening for events." >&2
+    echo "Changes made before this point are not reported; read the current state now." >&2
     while IFS= read -r ev_line; do
       [[ "$ev_line" == "__EOF__" ]] && exit 0
       printf '%s\n' "$ev_line"
@@ -58,6 +59,7 @@ if [[ "$1 $2" == "event listen" ]]; then
     ;;
   silent)
     echo "Listening for events." >&2
+    echo "Changes made before this point are not reported; read the current state now." >&2
     exec sleep 60
     ;;
   missing)
@@ -262,7 +264,8 @@ echo 0 >"$EV1/threads"
 mp_pid=$!
 
 wait_count "$EV1/threads_count" 1
-assert_eq "event stream: initial poll ran after attach" "1" "$(cat "$EV1/count" 2>/dev/null || echo 0)"
+sleep 0.4
+assert_eq "event stream: two-line gh attach banner does not trigger a spurious second poll" "1" "$(cat "$EV1/count" 2>/dev/null || echo 0)"
 assert_eq "event stream: attached before initial poll (no replay gap)" $'attached\npoll:1' "$(head -n 2 "$EV1/log")"
 ev_args=$(cat "$EV1/args" 2>/dev/null || true)
 assert_contains "event stream: passes --follow" "$ev_args" "--follow"
@@ -373,6 +376,67 @@ exec 5>&-
 assert_exit "mid-watch EOF: degrades to sleep and exits 0 on merge" 0 "$rc"
 assert_contains "mid-watch EOF: watch completes" "$(cat "$EV4/out")" "PR #5 MERGED — watch complete"
 assert_eq "mid-watch EOF: slept --interval instead of busy-spinning (>= 2s for 2 waits)" "yes" \
+  "$( ((elapsed >= 2)) && echo yes || echo "no (${elapsed}s)")"
+
+EV_B32_SAFE="$TEST_TMPDIR/ev-b32-safe"
+mkdir -p "$EV_B32_SAFE"
+out=$(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  MONITOR_POLL_BASH_MAJOR=3 \
+  GH_STUB_COUNT="$EV_B32_SAFE/count" \
+  STUB_EV_MODE=silent \
+  STUB_EV_PID="$EV_B32_SAFE/pid" \
+  STUB_STATUS_AT=2 \
+  STUB_MERGE_AT=3 \
+  timeout 15 bash "$POLL" --pr 5 --interval 60 --safety-interval 1 --checkout "$CHECKOUT" 2>&1)
+assert_exit "bash 3.2 safety timeout: stream stays open across timeout and exits 0 on merge" 0 "$?"
+assert_contains "bash 3.2 safety timeout: catches legacy commit status on safety poll" "$out" "ci/legacy: pass"
+assert_contains "bash 3.2 safety timeout: completes on merge" "$out" "PR #5 MERGED — watch complete"
+
+EV_B32_WAKE="$TEST_TMPDIR/ev-b32-wake"
+mkdir -p "$EV_B32_WAKE"
+mkfifo "$EV_B32_WAKE/feed"
+exec 6<>"$EV_B32_WAKE/feed"
+echo 99 >"$EV_B32_WAKE/merge_at"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  MONITOR_POLL_BASH_MAJOR=3 \
+  GH_STUB_COUNT="$EV_B32_WAKE/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED="$EV_B32_WAKE/feed" \
+  STUB_MERGE_FILE="$EV_B32_WAKE/merge_at" \
+  timeout 15 bash "$POLL" --pr 5 --interval 60 --safety-interval 60 --checkout "$CHECKOUT" >"$EV_B32_WAKE/out" 2>&1) &
+mp_pid=$!
+wait_count "$EV_B32_WAKE/count" 1
+printf '%s\n' '{"type":"com.github.pull_request.check_suite.status.changed.v1"}' >&6
+wait_count "$EV_B32_WAKE/count" 2
+echo 3 >"$EV_B32_WAKE/merge_at"
+printf '%s\n' '{"type":"com.github.pull_request.state.changed.v1"}' >&6
+wait "$mp_pid"
+rc=$?
+exec 6>&-
+assert_exit "bash 3.2 drain timeout: stream stays open for subsequent event and exits 0" 0 "$rc"
+assert_contains "bash 3.2 drain timeout: second event wakes immediately to merge" "$(cat "$EV_B32_WAKE/out")" "PR #5 MERGED — watch complete"
+
+EV_B32_EOF="$TEST_TMPDIR/ev-b32-eof"
+mkdir -p "$EV_B32_EOF"
+mkfifo "$EV_B32_EOF/feed"
+exec 7<>"$EV_B32_EOF/feed"
+t_start=$SECONDS
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  MONITOR_POLL_BASH_MAJOR=3 \
+  GH_STUB_COUNT="$EV_B32_EOF/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED="$EV_B32_EOF/feed" \
+  STUB_MERGE_AT=3 \
+  timeout 15 bash "$POLL" --pr 5 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EV_B32_EOF/out" 2>&1) &
+mp_pid=$!
+wait_count "$EV_B32_EOF/count" 1
+printf '__EOF__\n' >&7
+wait "$mp_pid"
+rc=$?
+elapsed=$((SECONDS - t_start))
+exec 7>&-
+assert_exit "bash 3.2 mid-watch EOF: degrades to sleep and exits 0 on merge" 0 "$rc"
+assert_eq "bash 3.2 mid-watch EOF: slept --interval instead of busy-spinning (>= 2s)" "yes" \
   "$( ((elapsed >= 2)) && echo yes || echo "no (${elapsed}s)")"
 
 [[ $FAILED -eq 0 ]] || exit 1
