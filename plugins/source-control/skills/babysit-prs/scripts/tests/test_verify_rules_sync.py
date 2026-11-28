@@ -522,7 +522,7 @@ class TheGateAndTheResolverAgree(unittest.TestCase):
         ).read_text()
         listing = re.findall(r"jq -r '(\.artifacts\[\][^']*)'", workflow)
         strict = re.findall(r"jq -Rr '([^']*)'", workflow)
-        self.assertEqual((len(listing), len(strict)), (1, 1), (listing, strict))
+        self.assertEqual((len(listing), len(set(listing)), len(strict)), (2, 1, 1), (listing, strict))
         names = list(self.NAMES)
 
         def jq(program: str, payload: Any) -> Any:

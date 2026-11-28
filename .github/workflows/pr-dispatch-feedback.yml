@@ -38,12 +38,31 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Look for a verdict
+        id: probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          LISTING_FILE: ${{ runner.temp }}/verdict-listing.json
+        run: |
+          [[ "$RUN_ID" =~ ^[1-9][0-9]{0,14}$ ]] || exit 0
+          listing=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100") || exit 0
+          jq -e '.artifacts | arrays' <<<"$listing" >/dev/null || exit 0
+          printf '%s\n' "$listing" >"$LISTING_FILE"
+          echo "read=true" >>"$GITHUB_OUTPUT"
+          if [ -z "$(jq -r '.artifacts[] | select(.expired == false) | .name | select(test("\\Apr-verify-[0-9]+-[0-9a-f]{40}-(fail|pass)"))' <<<"$listing")" ]; then
+            echo "::notice::run $RUN_ID uploaded no verdict; nothing to post"
+            echo "none=true" >>"$GITHUB_OUTPUT"
+          fi
+
       - name: Resolve main's tip
         id: tip
+        if: steps.probe.outputs.none != 'true'
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with:
           branch: main
       - name: Check out the default branch tip
+        if: steps.probe.outputs.none != 'true'
         uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
@@ -60,22 +79,25 @@ jobs:
 
       - name: Download standards
         id: standards
+        if: steps.probe.outputs.none != 'true'
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
 
       - name: Set up Node
+        if: steps.probe.outputs.none != 'true'
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
 
       - name: Check the kill switch
         id: kill
+        if: steps.probe.outputs.none != 'true'
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
 
       - name: Stop on the kill switch
-        if: steps.kill.outputs.proceed != 'true' && github.event.workflow_run.conclusion == 'success'
+        if: steps.probe.outputs.none != 'true' && steps.kill.outputs.proceed != 'true' && github.event.workflow_run.conclusion == 'success'
         env:
           REASON: ${{ steps.kill.outputs.reason }}
         run: |
@@ -88,6 +110,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          LISTING_FILE: ${{ runner.temp }}/verdict-listing.json
         run: |
           if [[ ! "$RUN_ID" =~ ^[1-9][0-9]{0,14}$ ]]; then
             echo "::error::the upstream run id is not a run id"
@@ -100,7 +123,11 @@ jobs:
           # hold: at most 194 characters, the digest optional, `-i` on a FAIL
           # only, its issues ascending and once each). A verdict-shaped name
           # no reader takes fails the run rather than being skipped.
-          listing=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100")
+          if [ -s "$LISTING_FILE" ]; then
+            listing=$(<"$LISTING_FILE")
+          else
+            listing=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100")
+          fi
           listed=$(jq -r '.artifacts[] | select(.expired == false) | .name | select(test("\\Apr-verify-[0-9]+-[0-9a-f]{40}-(fail|pass)"))' <<<"$listing")
           names=$(jq -Rr 'select(length <= 194 and (test("\\Apr-verify-[1-9][0-9]{0,9}-[0-9a-f]{40}-fail(-[0-9a-f]{16})?(-i[1-9][0-9]{0,9}([.][1-9][0-9]{0,9}){0,9})?\\z") or test("\\Apr-verify-[1-9][0-9]{0,9}-[0-9a-f]{40}-pass(-notes)?(-[0-9a-f]{16})?\\z")) and ((capture("-i(?<n>[0-9.]+)\\z") // {n: ""}).n | . == "" or ((split(".") | map(tonumber)) as $a | $a == ($a | unique))))' <<<"$listed")
           if [ "$names" != "$listed" ]; then
@@ -173,12 +200,13 @@ jobs:
           overwrite: true
 
       - name: Log the API budget at the end
-        if: always()
+        if: always() && steps.probe.outputs.none != 'true'
         continue-on-error: true
         timeout-minutes: 1
         uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
         with:
           tokens: github-token
+          outside: ${{ steps.probe.outputs.read == 'true' && 'probe:actions/runs/artifacts' || '' }}
 
   dispatch:
     name: Dispatch
