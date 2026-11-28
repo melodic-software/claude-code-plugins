@@ -6,7 +6,7 @@ request and on into post-merge, release and maintenance work. A task is one work
 in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-11-27, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-11-28, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity; triggers,
@@ -86,6 +86,10 @@ request.
 | Fix failing CI | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `fix-ci` | CI logs; PR head | fix pushed to the PR branch |
 | Sync shared copies | step in `pr-unblock.yml` | git host | no | `workflow_dispatch`, activity `sync-shared-copies` | PR head | shared-copy patch pushed to the PR branch |
 | Declare test scope | step in `pr-unblock.yml` | git host | no | `workflow_dispatch`, activity `fix-test-scope` | PR head | test-scope patch pushed to the PR branch |
+| Select an unblock activity (`pr-unblock-select.yml`) | step in `pr-unblock.yml` | runner | no | called by `pr-unblock.yml` select jobs | PR number, activity, dispatcher run id | gate outputs; staged context and patch artifacts |
+| Report an unrun unblock activity (`pr-unblock-not-run.yml`) | step in `pr-unblock.yml` | runner | no | called by `pr-unblock.yml` not-run jobs | activity, head SHA, skip or escalation reason | neutral or failure `pr-unblock / <activity>` check run |
+| Check unblock key-leg handoff (`pr-unblock-handoff.yml`) | step in `pr-unblock.yml` | orchestrator | no | called by `pr-unblock.yml` handoff jobs | first-leg job id; fallback token presence | `posted` and `fallback-ready` outputs |
+| Check unblock subscription-leg handoff (`pr-unblock-subscription-handoff.yml`) | step in `pr-unblock.yml` | orchestrator | no | called by `pr-unblock.yml` subscription-handoff jobs | subscription-leg job id | `handed-off` output |
 | Fix docs (`pr-refine.yml`) | own run | git host | yes | `workflow_dispatch` from `pr-unblock-dispatch.yml` | PR changed files and head | docs patch pushed to the PR branch; check runs |
 
 ## Merge

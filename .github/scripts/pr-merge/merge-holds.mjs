@@ -371,6 +371,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/pr-run-activity-write.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals.yml", "gate"],
   [".github/workflows/pr-unblock-dispatch.yml", "gate"],
+  [".github/workflows/pr-unblock-handoff.yml", "gate"],
   [".github/workflows/pr-unblock.yml", "gate"],
   [".github/workflows/pr-verify.yml", "gate"],
   [".github/workflows/release-generate-dependabot-changelog-fragments.yml", "gate"],

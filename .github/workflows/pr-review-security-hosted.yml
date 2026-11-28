@@ -305,6 +305,7 @@ jobs:
         .github/workflows/pr-run-activity-write.yml
         .github/workflows/pr-run-plugin-evals.yml
         .github/workflows/pr-unblock-dispatch.yml
+        .github/workflows/pr-unblock-handoff.yml
         .github/workflows/pr-unblock.yml
         .github/workflows/pr-verify.yml
         .github/workflows/release-generate-dependabot-changelog-fragments.yml
