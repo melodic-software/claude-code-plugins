@@ -53,8 +53,10 @@ one line per check, detail lines indented under it:
     skill loaded      no run's skill load aborted on its pre-computed command:
                       `Shell command failed for pattern` or `Shell command
                       permission check failed for pattern` in a user line's
-                      local-command-stderr (a slash-invoked skill) or in the
-                      result of a Skill call. Such a run scored the model
+                      local-command-stderr (a slash-invoked skill), in the
+                      result of a Skill call, or opening the last message (the
+                      result line's text, else the last assistant text) of a
+                      run at 0 turns. Such a run scored the model
                       without the skill, even when its Skill grader passed, so
                       it is a FAIL naming the case and run; in an
                       invocation-probe or --measured-fire case a failed Skill
@@ -360,6 +362,7 @@ PRE_COMMAND_STDERR = "local-command-stderr"
 PRE_COMMAND_FAILURE = re.compile(r"Shell command (?:permission check )?failed for pattern")
 SLASH_LOAD_FAILED = "a slash-invoked skill's pre-computed command failed"
 SKILL_CALL_LOAD_FAILED = "its Skill call returned a failed pre-computed command"
+ABORTED_LOAD_FAILED = "it took 0 turns and its last message is a failed pre-computed command"
 _QUOTED = r"[\"'\u2018]([^\"'\u2019\n]+)[\"'\u2019]"
 READ_ONLY_TARGET = re.compile(
     r"(?:%s|(?<![^\s:])(?!(?-i:E[A-Z0-9]+):|errno:|error:)([^\s:\"'\u2018\u2019]+))"
@@ -1005,10 +1008,32 @@ def user_texts(line):
     ]
 
 
+def last_message(run):
+    """The run's final reply as last-messages.mjs reads it: the last result
+    line's string result, else the last assistant line's text, else None."""
+    trace = run.trace or []
+    for line in reversed(trace):
+        if line.get(LINE_TYPE) == TRACE_RESULT and isinstance(line.get(TRACE_RESULT), str):
+            return line[TRACE_RESULT]
+    for line in reversed(trace):
+        if line.get(LINE_TYPE) != TRACE_ASSISTANT:
+            continue
+        texts = [
+            b.get("text")
+            for b in as_list(as_dict(line.get(MESSAGE)).get(CONTENT))
+            if b.get(BLOCK_TYPE) == "text" and isinstance(b.get("text"), str)
+        ]
+        if texts:
+            return "\n".join(texts)
+    return None
+
+
 def load_failure(run):
     """Where the run's trace shows a skill's load aborted by its pre-computed
-    command (SLASH_LOAD_FAILED or SKILL_CALL_LOAD_FAILED), or None. A
-    tool_result answering any call but a Skill call only quotes the text."""
+    command (SLASH_LOAD_FAILED, SKILL_CALL_LOAD_FAILED or ABORTED_LOAD_FAILED),
+    or None. A tool_result answering any call but a Skill call only quotes the
+    text, and so does the last message of a run that took a turn; a 0-turn
+    run's last message is the abort itself only when it opens with the text."""
     skill_calls = set()
     for line in run.trace or []:
         if any(
@@ -1025,6 +1050,10 @@ def load_failure(run):
                 and PRE_COMMAND_FAILURE.search(json.dumps(block.get(CONTENT)))
             ):
                 return SKILL_CALL_LOAD_FAILED
+    if is_number(run.row.get(RUN_TURNS)) and run.row[RUN_TURNS] == 0:
+        message = last_message(run)
+        if message and PRE_COMMAND_FAILURE.match(message.lstrip()):
+            return ABORTED_LOAD_FAILED
     return None
 
 

@@ -534,6 +534,66 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn("check session started: PASS", proc.stdout)
 
+    ABORT_TEXT = (
+        "Shell command permission check failed for pattern \"!`bash \"/x/inventory.sh\""
+        " 2>/dev/null || echo \"inventory unavailable\"`\": Permission to use Bash has"
+        " been denied."
+    )
+
+    def last_message_run(self, name, result_text, turns):
+        """The clean result with its first with-arm run pointed at a trace whose
+        result line reads result_text, at the given row turns."""
+        trace = self.dir / name
+        trace.write_text(
+            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
+            + json.dumps({"type": "result", "subtype": "success", "is_error": False,
+                          "num_turns": turns, "result": result_text}) + "\n",
+            encoding="utf-8",
+        )
+        result = self.write(self.clean())
+        data = load(result)
+        data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=turns)
+        result.write_text(json.dumps(data), encoding="utf-8")
+        return trace, self.run_script(result, "--runs", "1")
+
+    def test_a_zero_turn_run_whose_result_is_the_pre_command_failure_is_invalid(self):
+        trace, proc = self.last_message_run("aborted.jsonl", self.ABORT_TEXT, 0)
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout)
+        self.assertIn(
+            "  case measurable-criterion, with-arm run 1: it took 0 turns and its last"
+            " message is a failed pre-computed command (%s)" % trace,
+            proc.stdout,
+        )
+        self.assertNotIn("0 turns and no run error", proc.stdout)
+
+    def test_a_zero_turn_run_whose_last_assistant_text_is_the_failure_is_invalid(self):
+        trace = self.dir / "aborted-assistant.jsonl"
+        trace.write_text(
+            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
+            + json.dumps({"type": "assistant", "message": {"content": [
+                {"type": "text", "text": self.ABORT_TEXT}]}}) + "\n",
+            encoding="utf-8",
+        )
+        result = self.write(self.clean())
+        data = load(result)
+        data["cases"][1]["arms"]["with"][0].update(tracePath=str(trace), turns=0)
+        result.write_text(json.dumps(data), encoding="utf-8")
+        proc = self.run_script(result, "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout)
+
+    def test_a_zero_turn_run_with_no_failure_text_passes_skill_loaded(self):
+        _, proc = self.last_message_run("zero-turn.jsonl", "", 0)
+        self.assertIn("check skill loaded: PASS", proc.stdout)
+        self.assertIn(
+            "  case measurable-criterion, with-arm run 1: 0 turns and no run error", proc.stdout
+        )
+
+    def test_a_run_with_turns_whose_last_message_quotes_the_failure_passes(self):
+        _, proc = self.last_message_run("quotes.jsonl", self.ABORT_TEXT, 2)
+        self.assertIn("check skill loaded: PASS", proc.stdout)
+
     def test_a_forked_run_whose_tool_result_quotes_the_pre_command_failure_passes(self):
         quoted = {"type": "tool_result", "tool_use_id": "t1", "content": (
             "<local-command-stderr>Shell command failed for pattern</local-command-stderr>"
