@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const USAGE = `usage: check.mjs [<guidance dir>]
+Checks a guidance dir: its README.md index and the topic files it lists.
+With no argument, the dir is guidance_dir in ./docs/conventions/standards.yaml.
+Findings go to stdout, one per line: <file>:<line>: <rule>: <message>.
+Exit codes: 0 clean, 1 findings, 2 usage or unreadable input.`;
+const HEADER = ["Surface", "Applies when", "File"];
+
+class UsageError extends Error {}
+
+function cells(line) {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+}
+
+function readIndex(dir) {
+  const path = join(dir, INDEX);
+  if (!existsSync(path)) throw new UsageError(`no guidance index: ${path} does not exist`);
+  const text = readFileSync(path, "utf8").split(/\r?\n/);
+  const start = text.findIndex((l) => l.trim().startsWith("|") && cells(l).join("|") === HEADER.join("|"));
+  if (start < 0) throw new UsageError(`${path}: no index table with the header | ${HEADER.join(" | ")} |`);
+  const ids = new Map();
+  for (let i = start + 2; i < text.length && text[i].trim().startsWith("|"); i++) {
+    const [id, , file] = cells(text[i]);
+    const row = { id, file, line: i + 1 };
+    ids.set(id, [...(ids.get(id) ?? []), row]);
+  }
+  return ids;
+}
+
+function topicFiles(dir, sub = "") {
+  return readdirSync(join(dir, sub), { withFileTypes: true }).flatMap((e) => {
+    const rel = sub ? `${sub}/${e.name}` : e.name;
+    if (e.name.startsWith(".")) return [];
+    if (e.isDirectory()) return topicFiles(dir, rel);
+    return e.isFile() && e.name.endsWith(".md") && rel !== INDEX ? [rel] : [];
+  });
+}
+
+function readTopics(dir) {
+  const topics = new Map();
+  for (const rel of topicFiles(dir).sort()) {
+    const lines = readFileSync(join(dir, rel), "utf8").split(/\r?\n/);
+    if (lines.at(-1) === "") lines.pop();
+    topics.set(rel, lines);
+  }
+  return topics;
+}
+
+function normalize(position) {
+  return position.toLowerCase().replace(/\s+/g, " ").trim().replace(/\.$/, "");
+}
+
+function readPositions(topics) {
+  const positions = new Map();
+  for (const [file, lines] of topics) {
+    let fenced = false;
+    lines.forEach((l, i) => {
+      if (/^\s*(```|~~~)/.test(l)) fenced = !fenced;
+      const m = !fenced && /^\s*[-*]\s+(\S.*)$/.exec(l);
+      if (!m) return;
+      const key = normalize(m[1]);
+      positions.set(key, [...(positions.get(key) ?? []), { file, line: i + 1 }]);
+    });
+  }
+  return positions;
+}
+
+const INDEX = "README.md";
+const MAX_LINES = 200;
+const ID = /^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*$/;
+const rows = ({ ids }) => [...ids.values()].flat().sort((a, b) => a.line - b.line);
+
+function idShape(model) {
+  return rows(model)
+    .filter((r) => !ID.test(r.id))
+    .map((r) => ({ file: INDEX, line: r.line, rule: "id-shape", message: `${r.id} is not area.topic (lowercase kebab-case parts)` }));
+}
+
+function duplicateId({ ids }) {
+  return [...ids.values()].flatMap(([first, ...rest]) =>
+    rest.map((r) => ({ file: INDEX, line: r.line, rule: "duplicate-id", message: `${r.id} is also listed at line ${first.line}` })),
+  );
+}
+
+function fileListedTwice(model) {
+  const seen = new Map();
+  return rows(model).flatMap((r) => {
+    const first = seen.get(r.file);
+    if (!first) seen.set(r.file, r);
+    return first ? [{ file: INDEX, line: r.line, rule: "file-listed-twice", message: `${r.file} is also listed at line ${first.line}` }] : [];
+  });
+}
+
+function missingFile(model) {
+  return rows(model)
+    .filter((r) => !existsSync(join(model.dir, r.file)))
+    .map((r) => ({ file: INDEX, line: r.line, rule: "missing-file", message: `${r.file} does not exist` }));
+}
+
+function fileUnlisted(model) {
+  const listed = new Set(rows(model).map((r) => r.file));
+  return [...model.topics.keys()]
+    .filter((f) => !listed.has(f))
+    .map((f) => ({ file: f, line: 1, rule: "file-unlisted", message: `no index row lists ${f}` }));
+}
+
+function frontmatter({ topics }) {
+  return [...topics]
+    .filter(([, lines]) => lines[0]?.trim() === "---")
+    .map(([file]) => ({ file, line: 1, rule: "frontmatter", message: "a topic file holds no frontmatter" }));
+}
+
+function tooLong({ topics }) {
+  return [...topics]
+    .filter(([, lines]) => lines.length > MAX_LINES)
+    .map(([file, lines]) => ({
+      file,
+      line: MAX_LINES + 1,
+      rule: "too-long",
+      message: `${lines.length} lines, over the ${MAX_LINES}-line budget`,
+    }));
+}
+
+function positionInTwoFiles({ positions }) {
+  return [...positions.values()].flatMap((held) => {
+    const first = held[0];
+    return held
+      .filter((p) => p.file !== first.file)
+      .map((p) => ({ file: p.file, line: p.line, rule: "position-in-two-files", message: `also in ${first.file}:${first.line}` }));
+  });
+}
+
+export const RULES = [idShape, duplicateId, fileListedTwice, missingFile, fileUnlisted, frontmatter, tooLong, positionInTwoFiles];
+
+export function check(dir) {
+  const model = { dir, ids: readIndex(dir), topics: readTopics(dir) };
+  model.positions = readPositions(model.topics);
+  return { model, findings: RULES.flatMap((rule) => rule(model)) };
+}
+
+function guidanceDirFromConventions(cwd) {
+  const file = join(cwd, "docs", "conventions", "standards.yaml");
+  const m = existsSync(file) && /^guidance_dir:\s*["']?([^"'#\s]+)["']?\s*(#.*)?$/m.exec(readFileSync(file, "utf8"));
+  if (!m) throw new UsageError(`no guidance dir given and no guidance_dir in ${file}\n${USAGE}`);
+  return isAbsolute(m[1]) ? m[1] : join(cwd, m[1]);
+}
+
+export function main(argv, io = { out: console.log, err: console.error }, cwd = process.cwd()) {
+  try {
+    if (argv.includes("--help") || argv.includes("-h")) {
+      io.out(USAGE);
+      return 0;
+    }
+    if (argv.length > 1 || argv[0]?.startsWith("-")) throw new UsageError(USAGE);
+    const dir = argv[0] ?? guidanceDirFromConventions(cwd);
+    const { model, findings } = check(dir);
+    for (const f of findings) io.out(`${join(dir, f.file)}:${f.line}: ${f.rule}: ${f.message}`);
+    if (findings.length) return 1;
+    io.err(`check: ok (${model.ids.size} ids, ${model.topics.size} topic files)`);
+    return 0;
+  } catch (e) {
+    if (e instanceof UsageError) {
+      io.err(`check: ${e.message}`);
+      return 2;
+    }
+    io.err(`check: cannot read the guidance dir: ${e.stack ?? e}`);
+    return 2;
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main(process.argv.slice(2));

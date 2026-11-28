@@ -498,22 +498,15 @@ repository names as its org layer
 
 Avoid: preference pack, taste pack
 
-**shipped concepts**
+**guidance**
 
-The software engineering concept entries the `engineering-concepts` plugin ships as data: each a
-name, aliases, tags and a link to the concept's official source, with no definition
-([engineering-concepts](../plugins/engineering-concepts/README.md)).
+Advisory engineering positions a repository publishes beside its standards, one topic file per
+`area.topic` id: weighed below every standards layer and never enforced
+([standards contract](contracts/standards/README.md#guidance-layer)). The `engineering-guidance`
+plugin loads, adds and checks guidance and ships none
+([engineering-guidance](../plugins/engineering-guidance/README.md)).
 
-Avoid: built-in catalog, concept index
-
-**adopted standards**
-
-Shipped concepts a person or team chose and wrote into a standards file
-([engineering-concepts](../plugins/engineering-concepts/README.md#adopt-script)).
-
-Actions: adopt (Avoid: pick)
-
-Avoid: your picks
+Avoid: shipped concepts, concept catalog
 
 ### Planning
 

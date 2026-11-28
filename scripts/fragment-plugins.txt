@@ -38,7 +38,7 @@ docs-naming
 domain-driven-design
 dometrain
 education
-engineering-concepts
+engineering-guidance
 eol-normalizer
 evals
 event-storming
