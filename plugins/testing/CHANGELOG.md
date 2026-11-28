@@ -3,6 +3,14 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- `/testing:audit`'s description keeps its existing text and adds one closing sentence, "Load it to judge any test, even a pasted one.", so a request to audit a test pasted into the prompt loads the skill instead of being answered without it.
+
 ## [7.0.2] - 2026-11-28
 
 ### Changed

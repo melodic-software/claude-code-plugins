@@ -3,6 +3,14 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.3] - 2026-11-28
+
+### Fixed
+
+- `/corrections:codify` edits no instruction file outside `taste`, even when the person asks it to write the rule straight into `CLAUDE.md`: the rule goes in the proposal, and the person applies it.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
 ## [1.11.2] - 2026-11-28
 
 ### Fixed
