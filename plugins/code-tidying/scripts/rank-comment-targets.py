@@ -76,8 +76,12 @@ ADMIN = re.compile(
     re.IGNORECASE,
 )
 CENSUS = Path(__file__).with_name("comment-census.py")
+CODE_EXTS_FILE = Path(__file__).with_name("code-extensions.txt")
 FAN_IN_EXTS = frozenset("sh py ts tsx js mjs cs yml yaml toml json md ps1".split())
-_FAN_IN_TOKEN_RE = re.compile(rb"[A-Za-z0-9_.-]+")
+FAN_IN_GLOBS = [f"*.{e}" for e in sorted(FAN_IN_EXTS)]
+_SIMPLE_DOTTED_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*\.[A-Za-z0-9_]+$")
+_ERE_META_RE = re.compile(r"([.^$*+?{}\[\]\\|()])")
+_SEP_RE = re.compile(r"[.-]")
 
 
 def git(*args: str, input: str | None = None) -> str:
@@ -206,10 +210,13 @@ def churn_inputs(
     base_cmd = [
         "git",
         "diff-tree",
+        "-r",
         "--stdin",
         "--root",
         "--numstat",
         "--no-renames",
+        "--no-textconv",
+        "--no-ext-diff",
         "--pretty=format:@%ct\t%aN",
     ]
     if pathspecs:
@@ -228,12 +235,11 @@ def churn_inputs(
         return _parse_numstat(run_slice(revs), half_life_days, now)
 
     workers = min(8, os.cpu_count() or 4)
-    chunk = max(1, (len(revs) + workers - 1) // workers)
-    slices = [revs[i : i + chunk] for i in range(0, len(revs), chunk)]
+    slices = [revs[i::workers] for i in range(workers) if revs[i::workers]]
     weighted: dict[str, float] = defaultdict(float)
     raw: dict[str, float] = defaultdict(float)
     authors: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    with ThreadPoolExecutor(max_workers=len(slices)) as pool:
         for chunk_log in pool.map(run_slice, slices):
             cw, cr, ca = _parse_numstat(chunk_log, half_life_days, now)
             for p, val in cw.items():
@@ -247,60 +253,132 @@ def churn_inputs(
     return weighted, raw, authors
 
 
-def fan_in(paths: list[str], tracked: list[str] | None = None) -> dict[str, int]:
+def _ere_escape(s: str) -> str:
+    return _ERE_META_RE.sub(r"\\\1", s)
+
+
+def _match_dotted(
+    tok: str,
+    dotted_names: set[str],
+    out: Counter[str],
+    skip_name: str | None = None,
+) -> None:
+    if not tok:
+        return
+    if tok in dotted_names and tok != skip_name:
+        out[tok] += 1
+    for m in _SEP_RE.finditer(tok):
+        sub = tok[m.end() :]
+        if "." not in sub:
+            break
+        if sub in dotted_names and sub != skip_name:
+            out[sub] += 1
+
+
+def _grep_fan_in_tokens(exts: set[str], fixed: set[str]) -> list[str]:
+    branches: list[str] = []
+    if exts:
+        ext_alt = "|".join(sorted(_ere_escape(e) for e in exts))
+        branches.append(rf"[A-Za-z0-9_][A-Za-z0-9_.-]*\.({ext_alt})")
+    if fixed:
+        branches.extend(_ere_escape(n) for n in sorted(fixed))
+    if not branches:
+        return []
+    pattern = "(" + "|".join(branches) + ")" if len(branches) > 1 else branches[0]
+    proc = subprocess.run(
+        [
+            "git",
+            "-c",
+            "color.ui=false",
+            "-c",
+            "color.grep=false",
+            "grep",
+            "-I",
+            "-o",
+            "-z",
+            "-w",
+            "-E",
+            pattern,
+            "--",
+            *FAN_IN_GLOBS,
+        ],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    return proc.stdout.splitlines()
+
+
+def fan_in(
+    paths: list[str],
+    *,
+    prefetched: tuple[set[str], set[str], list[str]] | None = None,
+) -> dict[str, int]:
     names = sorted({os.path.basename(p) for p in paths})
     if not names:
         return {}
-    if tracked is None:
-        tracked = [os.path.normpath(p) for p in git("ls-files", "-z").split("\0") if p]
-    scan_files = [
-        p
-        for p in tracked
-        if "." in os.path.basename(p)
-        and os.path.basename(p).rsplit(".", 1)[1].lower() in FAN_IN_EXTS
-    ]
-    name_bytes = {n.encode("utf-8", "replace") for n in names}
+    dotted_names = {n for n in names if _SIMPLE_DOTTED_RE.match(n)}
+    fixed_names = {n for n in names if n not in dotted_names}
+    self_name_by_posix = {p.replace(os.sep, "/"): os.path.basename(p) for p in paths}
 
-    def scan_batch(batch: list[str]) -> Counter[bytes]:
-        local: Counter[bytes] = Counter()
-        for f in batch:
-            try:
-                with open(f, "rb") as fh:
-                    data = fh.read()
-                if b"\x00" in data[:8000]:
-                    continue
-            except OSError:
-                continue
-            for tok in _FAN_IN_TOKEN_RE.findall(data):
-                if tok in name_bytes:
-                    local[tok] += 1
-        return local
+    needed_exts = {n.rsplit(".", 1)[1] for n in dotted_names}
+    ere_fixed = {n for n in fixed_names if "." not in n and n[0].isalnum()}
+    other_fixed = fixed_names - ere_fixed
 
-    counts_b: Counter[bytes] = Counter()
-    if len(scan_files) <= 256:
-        counts_b.update(scan_batch(scan_files))
-    else:
-        workers = min(8, os.cpu_count() or 4)
-        batch_size = max(128, (len(scan_files) + workers * 2 - 1) // (workers * 2))
-        batches = [
-            scan_files[i : i + batch_size]
-            for i in range(0, len(scan_files), batch_size)
-        ]
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            for local in pool.map(scan_batch, batches):
-                counts_b.update(local)
+    lines: list[str] = []
+    if prefetched is not None:
+        prefetched_exts, prefetched_fixed, prefetched_lines = prefetched
+        lines.extend(prefetched_lines)
+        missing_exts = needed_exts - prefetched_exts
+        missing_fixed = ere_fixed - prefetched_fixed
+        if missing_exts or missing_fixed:
+            lines.extend(_grep_fan_in_tokens(missing_exts, missing_fixed))
+    elif needed_exts or ere_fixed:
+        lines = _grep_fan_in_tokens(needed_exts, ere_fixed)
 
-    out = {}
-    for p in paths:
-        name = os.path.basename(p)
-        nb = name.encode("utf-8", "replace")
-        try:
-            data = Path(p).read_bytes()
-            own = sum(1 for tok in _FAN_IN_TOKEN_RE.findall(data) if tok == nb)
-        except OSError:
-            own = 0
-        out[p] = max(0, counts_b[nb] - own)
-    return out
+    counts: Counter[str] = Counter()
+    for line in lines:
+        path, sep, tok = line.partition("\0")
+        if not sep:
+            continue
+        skip = self_name_by_posix.get(path)
+        if "." in tok:
+            _match_dotted(tok, dotted_names, counts, skip)
+        elif tok in ere_fixed and tok != skip:
+            counts[tok] += 1
+
+    if other_fixed:
+        proc = subprocess.run(
+            [
+                "git",
+                "-c",
+                "color.ui=false",
+                "-c",
+                "color.grep=false",
+                "grep",
+                "-I",
+                "-o",
+                "-z",
+                "-w",
+                "-F",
+                "-f",
+                "-",
+                "--",
+                *FAN_IN_GLOBS,
+            ],
+            input="\n".join(sorted(other_fixed)) + "\n",
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+        for line in proc.stdout.splitlines():
+            path, sep, tok = line.partition("\0")
+            if sep and tok != self_name_by_posix.get(path):
+                counts[tok] += 1
+
+    return {p: counts[os.path.basename(p)] for p in paths}
 
 
 @lru_cache(maxsize=None)
@@ -434,6 +512,50 @@ def main(argv: list[str] | None = None) -> int:
             os.chdir(old_cwd)
 
 
+def _filter_candidates(
+    tracked: list[str],
+    records: dict[str, dict],
+    allow_path: list[str],
+    override_exclusions: bool,
+    min_lines: int,
+) -> tuple[dict[str, int], dict[str, list[str]], dict[str, int], list[str]]:
+    gated: dict[str, int] = defaultdict(int)
+    generated = generated_paths([p for p in tracked if p in records])
+    candidates = []
+    for p in tracked:
+        r = records.get(p)
+        if r is None:
+            gated["not a code file"] += 1
+            continue
+        if ADMIN.search(p.replace(os.sep, "/")) and not admin_gate_lifted(
+            p, allow_path, override_exclusions
+        ):
+            gated["administrative path"] += 1
+            continue
+        if p in generated:
+            gated["generated"] += 1
+            continue
+        if r.get("lines", 0) < min_lines:
+            gated["below size floor"] += 1
+            continue
+        candidates.append(p)
+    by_hash: dict[str, list[str]] = defaultdict(list)
+    for p in candidates:
+        by_hash[records[p]["sha256"]].append(p)
+    canonical = {min(v): len(v) for v in by_hash.values()}
+    rows = sorted(canonical)
+    gated["byte-identical copies collapsed"] = len(candidates) - len(rows)
+    return gated, by_hash, canonical, rows
+
+
+def _is_shebang_file(path: str) -> bool:
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(2) == b"#!"
+    except OSError:
+        return False
+
+
 def _run_in_repo(args: argparse.Namespace) -> int:
     if (
         subprocess.run(
@@ -446,60 +568,76 @@ def _run_in_repo(args: argparse.Namespace) -> int:
         return EXIT_NOT_GIT
 
     shallow = git("rev-parse", "--is-shallow-repository").strip() == "true"
-    records, sources = census_records()
     tracked = [os.path.normpath(p) for p in git("ls-files", "-z").split("\0") if p]
-    gated: dict[str, int] = defaultdict(int)
-    code_tracked = [p for p in tracked if p in records]
-    generated = generated_paths(code_tracked)
-    candidates = []
-    for p in tracked:
-        r = records.get(p)
-        if r is None:
-            gated["not a code file"] += 1
-            continue
-        if ADMIN.search(p.replace(os.sep, "/")) and not admin_gate_lifted(
-            p, args.allow_path, args.override_exclusions
-        ):
-            gated["administrative path"] += 1
-            continue
-        if p in generated:
-            gated["generated"] += 1
-            continue
-        if r.get("lines", 0) < args.min_lines:
-            gated["below size floor"] += 1
-            continue
-        candidates.append(p)
-
-    by_hash: dict[str, list[str]] = defaultdict(list)
-    for p in candidates:
-        by_hash[records[p]["sha256"]].append(p)
-    canonical = {min(v): len(v) for v in by_hash.values()}
-    rows = sorted(canonical)
-    gated["byte-identical copies collapsed"] = len(candidates) - len(rows)
-
     now = time.time()
-    ext_specs = sorted(
+
+    code_exts = (
         {
-            f"*{os.path.splitext(os.path.basename(p))[1]}"
-            for p in candidates
-            if os.path.splitext(os.path.basename(p))[1]
+            "." + line.strip().lower()
+            for line in CODE_EXTS_FILE.read_text(encoding="utf-8").splitlines()
+            if line.strip()
         }
+        if CODE_EXTS_FILE.is_file()
+        else set()
     )
-    no_ext_specs = sorted(
-        {p for p in candidates if not os.path.splitext(os.path.basename(p))[1]}
-    )
-    churn_specs = ext_specs + no_ext_specs
+    prefetch_exts: set[str] = set()
+    prefetch_fixed: set[str] = set()
+    churn_specs: list[str] = []
+    if not shallow and not args.override_exclusions and not args.allow_path:
+        churn_specs.extend([":!.github/workflows", ":!.claude"])
+    seen_ext: set[str] = set()
+    no_ext: list[str] = []
+    for p in tracked:
+        base = os.path.basename(p)
+        ext = os.path.splitext(base)[1]
+        if ext:
+            if not code_exts or ext.lower() in code_exts:
+                seen_ext.add(f"*{ext}")
+                if _SIMPLE_DOTTED_RE.match(base):
+                    prefetch_exts.add(ext[1:])
+        elif _is_shebang_file(p):
+            no_ext.append(p)
+            if base and base[0].isalnum():
+                prefetch_fixed.add(base)
+    if not shallow:
+        churn_specs.extend(sorted(seen_ext))
+        churn_specs.extend(sorted(no_ext))
+
     if shallow:
-        weighted, raw, authors = {}, {}, {}
-        fin = fan_in(rows, tracked)
-    else:
         with ThreadPoolExecutor(max_workers=2) as pool:
+            census_fut = pool.submit(census_records)
+            grep_fut = pool.submit(_grep_fan_in_tokens, prefetch_exts, prefetch_fixed)
+            records, sources = census_fut.result()
+            gated, by_hash, canonical, rows = _filter_candidates(
+                tracked,
+                records,
+                args.allow_path,
+                args.override_exclusions,
+                args.min_lines,
+            )
+            weighted, raw, authors = {}, {}, {}
+            fin = fan_in(
+                rows, prefetched=(prefetch_exts, prefetch_fixed, grep_fut.result())
+            )
+    else:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            census_fut = pool.submit(census_records)
+            grep_fut = pool.submit(_grep_fan_in_tokens, prefetch_exts, prefetch_fixed)
             churn_fut = pool.submit(
                 churn_inputs, args.window_months, args.half_life_days, now, churn_specs
             )
-            fin_fut = pool.submit(fan_in, rows, tracked)
+            records, sources = census_fut.result()
+            gated, by_hash, canonical, rows = _filter_candidates(
+                tracked,
+                records,
+                args.allow_path,
+                args.override_exclusions,
+                args.min_lines,
+            )
+            fin = fan_in(
+                rows, prefetched=(prefetch_exts, prefetch_fixed, grep_fut.result())
+            )
             weighted, raw, authors = churn_fut.result()
-            fin = fin_fut.result()
 
     ratio_by_lang: dict[str, list[float]] = defaultdict(list)
     for p in rows:
@@ -568,9 +706,16 @@ def _run_in_repo(args: argparse.Namespace) -> int:
         )
     scored.sort(key=lambda r: (-r["score"], r["path"]))
     top = scored[: args.top] if args.top else scored
-    for row in top[: args.drift_top]:
-        d = drift_days(row["path"])
-        row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
+    drift_rows = top[: args.drift_top]
+    if len(drift_rows) <= 1:
+        for row in drift_rows:
+            d = drift_days(row["path"])
+            row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
+    else:
+        with ThreadPoolExecutor(max_workers=min(8, len(drift_rows))) as pool:
+            drifts = list(pool.map(drift_days, [r["path"] for r in drift_rows]))
+        for row, d in zip(drift_rows, drifts):
+            row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
 
     report = {
         "reading_order_not_evidence": True,

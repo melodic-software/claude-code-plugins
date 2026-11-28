@@ -229,5 +229,5 @@ fi
   for target in ${TARGETS[@]+"${TARGETS[@]}"}; do
     printf '%s\0%s\0' "$target" "$(cr_to_fs_path "$target")"
   done
-} | "$PY" "${py_args[@]}"
+} | PYTHONUTF8=1 "$PY" "${py_args[@]}"
 exit $?

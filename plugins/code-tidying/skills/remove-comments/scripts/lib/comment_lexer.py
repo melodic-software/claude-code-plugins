@@ -62,11 +62,15 @@ _EXT_KIND: dict[str, str] = {
 _C_RE = re.compile(
     r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`'
 )
+_JS_STEP_RE = re.compile(
+    r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|(?P<bt>`)|(?P<ob>\{)|(?P<cb>\})'
+)
+_JS_TPL_RE = re.compile(r"(?s)\\.|(?P<end>`)|(?P<expr>\$\{)")
 _CSHARP_RE = re.compile(
     r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|@"(?:""|[^"])*"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\''
 )
 _RUST_RE = re.compile(
-    r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|r(#*)"[\s\S]*?"\1|"(?:\\.|[^"\\])*"|\'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^\'\\\n])\''
+    r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|r(?P<rhash>#*)"[\s\S]*?"(?P=rhash)|"(?:\\.|[^"\\])*"|\'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^\'\\\n])\''
 )
 _PYTHON_RE = re.compile(
     r'(?s)(?P<line>#[^\n]*)|[rRuUbBfF]{0,2}(?:"""(?:\\.|(?!""").)*"""|\'\'\'(?:\\.|(?!\'\'\').)*\'\'\'|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')'
@@ -78,14 +82,14 @@ _SQL_RE = re.compile(
     r'(?s)(?P<line>--[^\n]*)|(?P<block>/\*.*?\*/)|\'(?:\'\'|[^\'])*\'|"(?:""|[^"])*"'
 )
 _LUA_RE = re.compile(
-    r'(?s)(?P<lblock>--\[(=*)\[.*?\]\2\])|(?P<line>--[^\n]*)|\[(=*)\[.*?\]\3\]|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\''
+    r'(?s)(?P<lblock>--\[(?P<leq>=*)\[.*?\]\2\])|(?P<line>--[^\n]*)|\[(?P<lseq>=*)\[.*?\]\4\]|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\''
 )
 _HTML_RE = re.compile(r"(?s)(?P<block><!--.*?-->)")
 _PS_RE = re.compile(
     r'(?s)(?P<block><#.*?#>)|(?P<line>#[^\n]*)|@"\r?\n.*?\r?\n"@|@\'\r?\n.*?\r?\n\'@|\'(?:\'\'|[^\'])*\'|"(?:`.|[^"`])*"'
 )
 _YAML_RE = re.compile(
-    r'(?m)(?P<line>(?:^|(?<=[ \t]))#[^\n]*)|\'(?:\'\'|[^\'])*\'|"(?:\\.|[^"\\\n])*"'
+    r'(?m)(?P<line>(?:^|(?<=[ \t]))#[^\n]*)|(?:^|(?<=[ \t:\[{,]))(?:\'(?:\'\'|[^\'\\\n])*\'|"(?:\\.|[^"\\\n])*")'
 )
 _TOML_RE = re.compile(
     r'(?s)(?P<line>#[^\n]*)|"""(?:\\.|(?!""").)*"""|\'\'\'(?:(?!\'\'\').)*\'\'\'|"(?:\\.|[^"\\\n])*"|\'[^\'\n]*\''
@@ -204,30 +208,89 @@ def _extract_shell_comments(text: str, n_lines: int) -> tuple[dict[int, str], se
     census = census_module()
     if census is None:
         return {}, set()
-    sc = census._ShellComments(text)
-    at = 0
-    if sc.s.startswith("#!"):
-        at = sc._line_end(0)
-        sc.spans.append(("hashbang", 0, at))
-    while True:
-        sc.i, sc.pending, sc.lost = at, [], None
-        sc._command(None, at)
-        if sc.lost is None:
-            if sc.i != sc.n:
-                sc._line_comments(at)
-            break
-        start, resume = sc.lost
-        sc.spans = [span for span in sc.spans if span[1] < start]
-        at = resume if resume > at else min(sc._line_end(at) + 1, sc.n)
+    spans = census._ShellComments(text).spans_sorted()
     starts = _line_starts(text)
     comment_text: dict[int, str] = {}
     comment_only: set[int] = set()
-    for kind, start, end in sorted(sc.spans, key=lambda span: span[1]):
+    for kind, start, end in spans:
         if kind != "comment":
             continue
         _add_comment_span(
             text, n_lines, starts, start, end, 1, 0, False, comment_text, comment_only
         )
+    return comment_text, comment_only
+
+
+def _extract_js_ts_comments(text: str, n_lines: int) -> tuple[dict[int, str], set[int]]:
+    if "/" not in text:
+        return {}, set()
+    if "`" not in text or "${" not in text:
+        return _extract_regex_comments("js_ts", text, n_lines)
+    starts = _line_starts(text)
+    comment_text: dict[int, str] = {}
+    comment_only: set[int] = set()
+    pos = 0
+    n = len(text)
+    tpl_depths: list[int] = []
+    in_template = False
+
+    while pos < n:
+        if in_template:
+            m = _JS_TPL_RE.search(text, pos)
+            if m is None:
+                break
+            pos = m.end()
+            if m.group("end") is not None:
+                in_template = False
+            elif m.group("expr") is not None:
+                tpl_depths.append(1)
+                in_template = False
+            continue
+
+        m = _JS_STEP_RE.search(text, pos)
+        if m is None:
+            break
+        pos = m.end()
+        line_grp = m.group("line")
+        if line_grp is not None:
+            start, end = m.span("line")
+            open_len = 3 if line_grp.startswith(("///", "//!")) else 2
+            _add_comment_span(
+                text,
+                n_lines,
+                starts,
+                start,
+                end,
+                open_len,
+                0,
+                False,
+                comment_text,
+                comment_only,
+            )
+        elif m.group("block") is not None:
+            start, end = m.span("block")
+            _add_comment_span(
+                text,
+                n_lines,
+                starts,
+                start,
+                end,
+                2,
+                2,
+                True,
+                comment_text,
+                comment_only,
+            )
+        elif m.group("bt") is not None:
+            in_template = True
+        elif m.group("ob") is not None and tpl_depths:
+            tpl_depths[-1] += 1
+        elif m.group("cb") is not None and tpl_depths:
+            tpl_depths[-1] -= 1
+            if tpl_depths[-1] == 0:
+                tpl_depths.pop()
+                in_template = True
+
     return comment_text, comment_only
 
 
@@ -237,14 +300,16 @@ def extract_pygments_comments(
     census = census_module()
     if census is None or not census.pygments_available():
         return None
+    from pygments.token import Comment
+    from pygments.util import ClassNotFound
+
     lexer = census.lexer_for(path, text)
     if lexer is None:
         return None
     try:
         stream = census.tokens(text, lexer)
-    except Exception:  # noqa: BLE001
+    except (ImportError, ClassNotFound, ValueError, RuntimeError):
         return None
-    from pygments.token import Comment
 
     starts = _line_starts(text)
     comment_text: dict[int, str] = {}
@@ -367,7 +432,7 @@ def _extract_regex_comments(
             )
         elif lblock_grp is not None:
             start, end = m.span("lblock")
-            eq = m.group(2) or ""
+            eq = gd.get("leq") or ""
             _add_comment_span(
                 text,
                 n_lines,
@@ -390,6 +455,9 @@ def extract_comments(
     kind = _language_kind(path, first_line)
     if kind == "shell":
         ct, co = _extract_shell_comments(text, n_lines)
+        return kind, ct, co
+    if kind == "js_ts":
+        ct, co = _extract_js_ts_comments(text, n_lines)
         return kind, ct, co
     if kind == "unknown":
         pyg = extract_pygments_comments(path, text, n_lines)

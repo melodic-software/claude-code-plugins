@@ -893,10 +893,10 @@ assert_contains "--added-since finds the one added line of a large file" "$cost_
 cost_added="$(detect_calls "$TEST_TMPDIR/cost-added.trace")"
 (cd "$REPOCOST" && DETECT_TRACE_CALLS=1 bash "$DETECT" big.py >/dev/null 2>"$TEST_TMPDIR/cost-whole.trace")
 cost_whole="$(detect_calls "$TEST_TMPDIR/cost-whole.trace")"
-if [[ "$cost_whole" =~ ^[0-9]+$ ]] && ((cost_whole >= 301)); then
+if [[ "$cost_whole" =~ ^[0-9]+$ ]] && ((cost_whole == 301)); then
   pass "the trace counts a detection call per comment line of a whole-file audit"
 else
-  fail "the trace counts a detection call per comment line of a whole-file audit" "at least 301" "$cost_whole"
+  fail "the trace counts a detection call per comment line of a whole-file audit" "exact 301" "$cost_whole"
 fi
 if [[ "$cost_added" =~ ^[0-9]+$ ]] && ((cost_added <= 10)); then
   pass "--added-since detection calls track the added lines, not the file length"
@@ -913,14 +913,14 @@ printf '<p>x</p>\n' >"$shared/page.html"
 printf 'x\n' >"$shared/legacy.kt"
 printf 'x\n' >"$shared/legacy.cc"
 printf 'x\n' >"$shared/notes.txt"
-kept="$(
-  # shellcheck source=lib/comment-shapes.sh
-  source "$SCRIPT_DIR/lib/comment-shapes.sh"
-  for f in tool old UPPER.CSS page.html legacy.kt legacy.cc notes.txt; do cr_is_code_file "$shared/$f" && printf '%s ' "$f"; done
-)"
-assert_contains "cr_is_code_file reads the shared extension list and shebang admission" "$kept" "tool UPPER.CSS page.html legacy.kt legacy.cc "
-assert_not_contains "cr_is_code_file admits no perl script" "$kept" "old"
-assert_not_contains "cr_is_code_file admits no unlisted extension" "$kept" "notes.txt"
+shared_out="$(bash "$DETECT" "$shared")"
+assert_contains "detect.sh admits extensionless bash shebang" "$shared_out" "Summary file: $shared/tool"
+assert_contains "detect.sh admits uppercase CSS extension" "$shared_out" "Summary file: $shared/UPPER.CSS"
+assert_contains "detect.sh admits HTML extension" "$shared_out" "Summary file: $shared/page.html"
+assert_contains "detect.sh admits Kotlin and C++ extensions" "$shared_out" "Summary file: $shared/legacy.kt"
+assert_contains "detect.sh admits legacy.cc extension" "$shared_out" "Summary file: $shared/legacy.cc"
+assert_not_contains "detect.sh admits no perl script" "$shared_out" "Summary file: $shared/old"
+assert_not_contains "detect.sh admits no unlisted extension" "$shared_out" "Summary file: $shared/notes.txt"
 
 gitdir="$TEST_TMPDIR/gitdir"
 mkdir -p "$gitdir/.git/hooks" "$gitdir/src/.git"
@@ -932,13 +932,10 @@ assert_contains "a directory target audits its own code files" "$gitdir_out" "Su
 assert_not_contains "a directory target never reads a file under a .git segment" "$gitdir_out" "/.git/"
 gitfile_out="$(bash "$DETECT" "$gitdir/.git/hooks/pre-commit")"
 assert_not_contains "a file target under a .git segment is not audited" "$gitfile_out" "Summary file:"
-html="$(
-  # shellcheck source=lib/comment-shapes.sh
-  source "$SCRIPT_DIR/lib/comment-shapes.sh"
-  cr_comment_text '<p>x</p> <!-- a note -->'
-  printf '%s' "$REPLY"
-)"
-assert_contains "cr_comment_text reads an HTML comment's text" "[$html]" "[ a note ]"
+HTML_FIX="$TEST_TMPDIR/note.html"
+printf '<p>x</p> <!-- used to render inline -->\n' >"$HTML_FIX"
+html_out="$(bash "$DETECT" "$HTML_FIX")"
+assert_contains "detect.sh reads an HTML comment's text" "$html_out" "Finding shape: history-narration"
 
 SHELL_FP="$TEST_TMPDIR/shell-fp.sh"
 cat >"$SHELL_FP" <<'EOF'
@@ -992,6 +989,40 @@ const url = `https://github.com/o/r/pull/45`;
 EOF
 js_regex_out="$(bash "$DETECT" "$JS_REGEX")"
 assert_contains "JS regex and template URLs are not flagged" "$js_regex_out" "T1=0 T2=0 T3=0"
+
+JS_TPL_EXPR="$TEST_TMPDIR/tpl-expr.js"
+cat >"$JS_TPL_EXPR" <<'EOF'
+const out = `prefix ${(() => {
+  // used to be slow
+  return 1;
+})()}`;
+EOF
+js_tpl_out="$(bash "$DETECT" "$JS_TPL_EXPR")"
+assert_contains "JS comment inside template expression is detected" "$js_tpl_out" "Finding shape: history-narration"
+
+RUST_RAW="$TEST_TMPDIR/raw.rs"
+cat >"$RUST_RAW" <<'EOF'
+let x = r#"a " b"#;
+// used to be slow
+let y = "ok";
+EOF
+rust_raw_out="$(bash "$DETECT" "$RUST_RAW")"
+assert_contains "Rust comment after raw string with embedded quote is detected" "$rust_raw_out" "Finding shape: history-narration"
+
+YAML_APOS="$TEST_TMPDIR/workflow.yml"
+cat >"$YAML_APOS" <<'EOF'
+name: Don't deploy
+# used to deploy nightly
+on: push
+env: {X: 'y'}
+EOF
+yaml_apos_out="$(bash "$DETECT" "$YAML_APOS")"
+assert_contains "YAML plain-scalar apostrophe does not hide later comments" "$yaml_apos_out" "Finding shape: history-narration"
+
+add_dot_out="$(cd "$REPOADD" && bash "$DETECT" --added-since HEAD .)"
+assert_contains "--added-since with dot target normalizes path and finds added line" "$add_dot_out" "Summary total: files=1 T1=0 T2=1 T3=0"
+add_rel_dot_out="$(cd "$REPOADD" && bash "$DETECT" --added-since HEAD ./old.py)"
+assert_contains "--added-since with ./file target normalizes path and finds added line" "$add_rel_dot_out" "Summary total: files=1 T1=0 T2=1 T3=0"
 
 if command -v python3 >/dev/null 2>&1 && python3 -c '' >/dev/null 2>&1; then
   PY=python3

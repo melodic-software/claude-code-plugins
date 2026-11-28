@@ -14,20 +14,32 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import importlib.util
 import json
 import os
+import posixpath
 import re
+import subprocess
 import sys
 from functools import lru_cache
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR / "lib"))
-from comment_lexer import (  # noqa: E402
-    SCRIPTS_DIR,
-    extract_comments,
-    extract_pygments_comments,
-)
+
+
+@lru_cache(maxsize=1)
+def _lexer_module():
+    spec = importlib.util.spec_from_file_location(
+        "_comment_lexer", SCRIPT_DIR / "lib" / "comment_lexer.py"
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError("comment_lexer.py unavailable")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[3] / "scripts"
 
 CODE_EXT_PATH = SCRIPTS_DIR / "code-extensions.txt"
 GENERATED_MARKER_PATH = SCRIPTS_DIR / "generated-marker.ere"
@@ -396,12 +408,13 @@ def audit_file(
         raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
     )
     lines = text.splitlines()
-    kind, comment_text, comment_only = extract_comments(fs_path, text, len(lines))
+    lexer = _lexer_module()
+    kind, comment_text, comment_only = lexer.extract_comments(fs_path, text, len(lines))
     findings = _audit_with_spans(
         display_path, lines, comment_text, comment_only, added_lines, trace_counter
     )
     if findings and kind == "js_ts":
-        pyg = extract_pygments_comments(fs_path, text, len(lines))
+        pyg = lexer.extract_pygments_comments(fs_path, text, len(lines))
         if pyg is not None:
             findings = _audit_with_spans(
                 display_path, lines, pyg[0], pyg[1], added_lines, None
@@ -410,14 +423,40 @@ def audit_file(
     return findings, upstream
 
 
+def _norm_posix(path: str) -> str:
+    s = path.replace("\\", "/")
+    if not s:
+        return ""
+    norm = posixpath.normpath(s)
+    return "" if norm == "." else norm
+
+
 def _strip_prefix(posix_path: str, prefixes: tuple[str, ...]) -> str | None:
+    norm_path = _norm_posix(posix_path)
+    cmp_path = norm_path.lower() if os.name == "nt" else norm_path
     for prefix in prefixes:
         if not prefix:
             continue
-        p = prefix.replace("\\", "/").rstrip("/") + "/"
-        if posix_path.startswith(p):
-            return posix_path[len(p) :]
+        p = _norm_posix(prefix).rstrip("/") + "/"
+        cmp_p = p.lower() if os.name == "nt" else p
+        if cmp_path.startswith(cmp_p):
+            return norm_path[len(p) :]
     return None
+
+
+@lru_cache(maxsize=256)
+def _git_dir_prefix(dir_path: str) -> str | None:
+    if not dir_path or not os.path.isdir(dir_path):
+        return None
+    proc = subprocess.run(
+        ["git", "-C", dir_path, "rev-parse", "--show-prefix"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip().replace("\r", "")
 
 
 def _repo_rel(
@@ -426,10 +465,10 @@ def _repo_rel(
     repo_roots: tuple[str, ...],
     real_repo_root: str,
 ) -> str:
-    norm_disp = display_path.replace("\\", "/")
-    norm_fs = fs_path.replace("\\", "/")
+    norm_disp = _norm_posix(display_path)
+    norm_fs = _norm_posix(fs_path)
     if not os.path.isabs(fs_path) and not norm_disp.startswith("/"):
-        return norm_disp[2:] if norm_disp.startswith("./") else norm_disp
+        return norm_disp
     stripped = _strip_prefix(norm_disp, repo_roots) or _strip_prefix(
         norm_fs, repo_roots
     )
@@ -437,12 +476,15 @@ def _repo_rel(
         return stripped
     if real_repo_root:
         try:
-            real_p = os.path.realpath(fs_path).replace("\\", "/")
+            real_p = _norm_posix(os.path.realpath(fs_path))
         except OSError:
             real_p = norm_fs
         stripped_real = _strip_prefix(real_p, (real_repo_root,))
         if stripped_real is not None:
             return stripped_real
+    prefix = _git_dir_prefix(os.path.dirname(fs_path))
+    if prefix is not None:
+        return f"{prefix}{os.path.basename(fs_path)}"
     return norm_disp
 
 
@@ -453,10 +495,9 @@ def _is_excluded(
     prefixes: tuple[str, ...],
 ) -> bool:
     for candidate in (display_path, fs_path):
-        norm = candidate.replace("\\", "/")
-        rel = _strip_prefix(norm, prefixes)
+        rel = _strip_prefix(candidate, prefixes)
         if rel is None:
-            rel = norm[2:] if norm.startswith("./") else norm
+            rel = _norm_posix(candidate)
         if any(fnmatch.fnmatch(rel, g) for g in globs):
             return True
     return False
@@ -515,6 +556,8 @@ def _parse_added_rows(raw: str) -> dict[str, set[int]]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     ap = argparse.ArgumentParser(description="Language-aware comment-residue detector")
     ap.add_argument("--json", action="store_true", dest="as_json")
     ap.add_argument("--has-added-rows", action="store_true")
