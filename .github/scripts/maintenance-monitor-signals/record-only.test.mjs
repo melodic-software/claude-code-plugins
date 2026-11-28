@@ -88,6 +88,39 @@ test("signal 13: a late scheduled run still counts a hold that arrived after the
   assert.deepEqual(runs[2].plan.file.map((p) => p.family.signal), [LANE_HOLDS], "holds kept arriving past open-hours");
 });
 
+const spaced = (gapHours) => {
+  const from = Date.parse("2026-11-28T05:32:00Z");
+  return Array.from({ length: Math.ceil(26 / gapHours) }, (_, k) => verifyHold(from + k * gapHours * HOUR, k));
+};
+
+test("signal 13: a steady fault holding once every open-hours, never twice in one hour, files one incident", () => {
+  const { open } = RULES[LANE_HOLDS];
+  const runs = replay({ times: hourly("2026-11-28T05:52:00Z", 25), holds: spaced(open) });
+  const filed = runs.flatMap((r) => r.plan.file.map((p) => p.family.signal));
+  assert.deepEqual(filed, [LANE_HOLDS]);
+  assert.ok(
+    runs.some((r) => /record-only: .* the open timer runs on/.test(stateOf(r.summary, LANE_HOLDS))),
+    "a quiet run between holds keeps the open timer",
+  );
+});
+
+test("signal 13: holds further apart than open-hours stay on in the job summary but file no incident", () => {
+  const { open } = RULES[LANE_HOLDS];
+  const runs = replay({ times: hourly("2026-11-28T05:52:00Z", 25), holds: spaced(open + 1) });
+  assert.ok(runs.some((r) => r.laneHolds.length >= HOLD_RULE.threshold), "the window reaches the threshold");
+  assert.deepEqual(runs.flatMap((r) => r.plan.file), []);
+});
+
+test("signal 13: a carried arrival time that is not a time counts as none", () => {
+  const now = new Date("2026-11-28T08:52:00Z");
+  const laneHolds = [3, 2, 1, 0].map((i) => verifyHold(Date.parse("2026-11-28T06:00:00Z") + i * 60_000, i));
+  const findings = detect({ now, windowStart: new Date(now.getTime() - 65 * 60_000), laneHolds, holdRule: HOLD_RULE });
+  const episodes = { [LANE_HOLDS]: { onSince: "2026-11-28T06:52:00Z", clearSince: null, seenThrough: laneHolds[0].at, arrivedAt: "not a time" } };
+  const plan = planIssues({ findings, existing: [], rules: RULES, episodes, now });
+  assert.equal(plan.episodes[LANE_HOLDS].onSince, null);
+  assert.match(plan.status.find((s) => s.signal === LANE_HOLDS).state, /open timer restarts/);
+});
+
 const DENY_19694 = "lane-token-denied: the broker answered 403 with reason pr-not-eligible: pull request 19636 is not open";
 const deniedRun = (id, message) => ({
   id,

@@ -181,13 +181,16 @@ export function planIssues({ findings, existing, unread = new Set(), partly = ne
     let onSince = prior.onSince ?? null;
     let clearSince = prior.clearSince ?? null;
     let seenThrough = prior.seenThrough ?? null;
+    let arrivedAt = Number.isNaN(Date.parse(prior.arrivedAt)) ? null : prior.arrivedAt;
     const arriving = family.findings.some((f) => !f.retried || seenThrough === null || Date.parse(f.observedAt) > Date.parse(seenThrough));
     if (read) {
-      onSince = arriving ? (onSince ?? nowIso) : null;
+      if (arriving) arrivedAt = family.findings.some((f) => f.retried) ? nowIso : null;
+      else if (!on || arrivedAt === null || hoursSince(arrivedAt, now) >= (rules[signal]?.open ?? 0)) arrivedAt = null;
+      onSince = arriving || arrivedAt !== null ? (onSince ?? nowIso) : null;
       clearSince = on || !open ? null : (clearSince ?? nowIso);
       seenThrough = on ? family.findings.filter((f) => f.retried).map((f) => f.observedAt).reduce(later, seenThrough) : null;
     }
-    if (onSince || clearSince || seenThrough) plan.episodes[signal] = { onSince, clearSince, ...(seenThrough && { seenThrough }) };
+    if (onSince || clearSince || seenThrough) plan.episodes[signal] = { onSince, clearSince, ...(seenThrough && { seenThrough }), ...(arrivedAt && { arrivedAt }) };
 
     const rule = rules[signal];
     const number = match?.issue.number ?? null;
@@ -221,7 +224,10 @@ export function planIssues({ findings, existing, unread = new Set(), partly = ne
     } else if (!on) {
       report("clear");
     } else if (!arriving) {
-      skip("record-only", `on, record-only: nothing newer than ${seenThrough} arrived, so no incident opens and the open timer restarts`);
+      skip(
+        "record-only",
+        `on, record-only: nothing newer than ${seenThrough} arrived, so no incident opens${onSince ? ` and the open timer runs on (${inHours(onFor)}) until ${rule.open}h pass with nothing new` : " and the open timer restarts"}`,
+      );
     } else if (
       unchanged &&
       Date.parse(onSince) <= Date.parse(match.issue.closed_at) &&

@@ -182,9 +182,9 @@ test("a partly read signal 13 with a lane at 4 holds opens its incident", () => 
   assert.deepEqual(findings.map((f) => f.key), ["lane-hold:work-unblock"]);
   const p = planIssues({ findings, existing: [], unread: unreadSignals(PARTLY), partly: partlyReadSignals(PARTLY), rules: HOLD_RULES, episodes: { [LANE_HOLDS]: { onSince: hoursAgo(2), clearSince: null } }, now });
   assert.deepEqual(p.file.map((f) => f.family.signal), [LANE_HOLDS]);
-  assert.deepEqual(p.episodes[LANE_HOLDS], { onSince: hoursAgo(2), clearSince: null, seenThrough: hoursAgo(1) });
+  assert.deepEqual(p.episodes[LANE_HOLDS], { onSince: hoursAgo(2), clearSince: null, seenThrough: hoursAgo(1), arrivedAt: now.toISOString() });
   const fresh = planIssues({ findings, existing: [], partly: partlyReadSignals(PARTLY), rules: HOLD_RULES, now });
-  assert.deepEqual(fresh.episodes[LANE_HOLDS], { onSince: now.toISOString(), clearSince: null, seenThrough: hoursAgo(1) }, "a partial read with a finding starts the open timer");
+  assert.deepEqual(fresh.episodes[LANE_HOLDS], { onSince: now.toISOString(), clearSince: null, seenThrough: hoursAgo(1), arrivedAt: now.toISOString() }, "a partial read with a finding starts the open timer");
 });
 
 test("a partly read signal 13 under 4 holds leaves its open incident open and its timers as they are", () => {
