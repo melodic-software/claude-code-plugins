@@ -43,9 +43,10 @@ every administrative path, for a run whose HARD-exclusion posture is advisory.
 The other gates stay (an untracked, generated, or sub-floor file is not a target
 whatever the exclusions say).
 
-Usage: rank-comment-targets.py [--top N] [--window-months M] [--half-life-days D]
-                               [--min-lines L] [--drift-top K]
-                               [--allow-path GLOB] [--override-exclusions] [--json]
+Usage: rank-comment-targets.py [--repo DIR] [--top N] [--window-months M]
+                               [--half-life-days D] [--min-lines L]
+                               [--drift-top K] [--allow-path GLOB]
+                               [--override-exclusions] [--json]
 Exit: 0 ranked; 1 not a git repository; 3 no reading layer; 2 usage.
 """
 
@@ -57,10 +58,12 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
@@ -73,10 +76,8 @@ ADMIN = re.compile(
     re.IGNORECASE,
 )
 CENSUS = Path(__file__).with_name("comment-census.py")
-FAN_IN_GREP = (
-    *"grep -I -o -h -w -F -f - --".split(),
-    *(f"*.{ext}" for ext in "sh py ts tsx js mjs cs yml yaml toml json md ps1".split()),
-)
+FAN_IN_EXTS = frozenset("sh py ts tsx js mjs cs yml yaml toml json md ps1".split())
+_FAN_IN_TOKEN_RE = re.compile(rb"[A-Za-z0-9_.-]+")
 
 
 def git(*args: str, input: str | None = None) -> str:
@@ -115,6 +116,28 @@ def generated_paths(paths: list[str]) -> set[str]:
 
 
 def census_records() -> tuple[dict[str, dict], dict]:
+    if shutil.which("scc") is not None:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(CENSUS),
+                ".",
+                "--json",
+                "--top",
+                "0",
+                "--layer",
+                "scc",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0:
+            rep = json.loads(proc.stdout)
+            if not rep["files"] or rep["sources"].get("lines") == "scc":
+                return {os.path.normpath(r["path"]): r for r in rep["files"]}, rep[
+                    "sources"
+                ]
     proc = subprocess.run(
         [sys.executable, str(CENSUS), ".", "--json", "--top", "0"],
         capture_output=True,
@@ -128,14 +151,9 @@ def census_records() -> tuple[dict[str, dict], dict]:
     return {os.path.normpath(r["path"]): r for r in rep["files"]}, rep["sources"]
 
 
-def churn_inputs(window_months: int, half_life_days: float, now: float):
-    log = git(
-        "log",
-        f"--since={window_months} months ago",
-        "--numstat",
-        "--no-renames",
-        "--pretty=format:@%ct\t%aN",
-    )
+def _parse_numstat(
+    log: str, half_life_days: float, now: float
+) -> tuple[dict[str, float], dict[str, float], dict[str, dict[str, int]]]:
     weighted: dict[str, float] = defaultdict(float)
     raw: dict[str, float] = defaultdict(float)
     authors: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
@@ -162,19 +180,126 @@ def churn_inputs(window_months: int, half_life_days: float, now: float):
     return weighted, raw, authors
 
 
-def fan_in(paths: list[str]) -> dict[str, int]:
+def churn_inputs(
+    window_months: int,
+    half_life_days: float,
+    now: float,
+    pathspecs: list[str] | None = None,
+):
+    rev_out = git(
+        "rev-list",
+        "--no-merges",
+        f"--since={window_months} months ago",
+        "--format=%H\t%aN",
+        "HEAD",
+    )
+    revs: list[str] = []
+    for line in rev_out.splitlines():
+        if line.startswith("commit ") or "\t" not in line:
+            continue
+        sha, _, author = line.partition("\t")
+        if sha and not BOT.search(author):
+            revs.append(sha)
+    if not revs:
+        return {}, {}, {}
+
+    base_cmd = [
+        "git",
+        "diff-tree",
+        "--stdin",
+        "--root",
+        "--numstat",
+        "--no-renames",
+        "--pretty=format:@%ct\t%aN",
+    ]
+    if pathspecs:
+        base_cmd.extend(["--", *pathspecs])
+
+    def run_slice(commit_slice: list[str]) -> str:
+        return subprocess.run(
+            base_cmd,
+            input="\n".join(commit_slice) + "\n",
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+
+    if len(revs) <= 200:
+        return _parse_numstat(run_slice(revs), half_life_days, now)
+
+    workers = min(8, os.cpu_count() or 4)
+    chunk = max(1, (len(revs) + workers - 1) // workers)
+    slices = [revs[i : i + chunk] for i in range(0, len(revs), chunk)]
+    weighted: dict[str, float] = defaultdict(float)
+    raw: dict[str, float] = defaultdict(float)
+    authors: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for chunk_log in pool.map(run_slice, slices):
+            cw, cr, ca = _parse_numstat(chunk_log, half_life_days, now)
+            for p, val in cw.items():
+                weighted[p] += val
+            for p, val in cr.items():
+                raw[p] += val
+            for p, auth_map in ca.items():
+                dest = authors[p]
+                for a, cnt in auth_map.items():
+                    dest[a] += cnt
+    return weighted, raw, authors
+
+
+def fan_in(paths: list[str], tracked: list[str] | None = None) -> dict[str, int]:
     names = sorted({os.path.basename(p) for p in paths})
     if not names:
         return {}
-    counts = Counter(git(*FAN_IN_GREP, input="\n".join(names) + "\n").splitlines())
+    if tracked is None:
+        tracked = [os.path.normpath(p) for p in git("ls-files", "-z").split("\0") if p]
+    scan_files = [
+        p
+        for p in tracked
+        if "." in os.path.basename(p)
+        and os.path.basename(p).rsplit(".", 1)[1].lower() in FAN_IN_EXTS
+    ]
+    name_bytes = {n.encode("utf-8", "replace") for n in names}
+
+    def scan_batch(batch: list[str]) -> Counter[bytes]:
+        local: Counter[bytes] = Counter()
+        for f in batch:
+            try:
+                with open(f, "rb") as fh:
+                    data = fh.read()
+                if b"\x00" in data[:8000]:
+                    continue
+            except OSError:
+                continue
+            for tok in _FAN_IN_TOKEN_RE.findall(data):
+                if tok in name_bytes:
+                    local[tok] += 1
+        return local
+
+    counts_b: Counter[bytes] = Counter()
+    if len(scan_files) <= 256:
+        counts_b.update(scan_batch(scan_files))
+    else:
+        workers = min(8, os.cpu_count() or 4)
+        batch_size = max(128, (len(scan_files) + workers * 2 - 1) // (workers * 2))
+        batches = [
+            scan_files[i : i + batch_size]
+            for i in range(0, len(scan_files), batch_size)
+        ]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for local in pool.map(scan_batch, batches):
+                counts_b.update(local)
+
     out = {}
     for p in paths:
         name = os.path.basename(p)
+        nb = name.encode("utf-8", "replace")
         try:
-            own = Path(p).read_text(encoding="utf-8", errors="replace").count(name)
+            data = Path(p).read_bytes()
+            own = sum(1 for tok in _FAN_IN_TOKEN_RE.findall(data) if tok == nb)
         except OSError:
             own = 0
-        out[p] = max(0, counts[name] - own)
+        out[p] = max(0, counts_b[nb] - own)
     return out
 
 
@@ -250,6 +375,11 @@ def admin_gate_lifted(path: str, allow: list[str], lift_all: bool) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument(
+        "--repo",
+        metavar="DIR",
+        help="repository directory to rank (default: current directory)",
+    )
     ap.add_argument("--top", type=int, default=25)
     ap.add_argument("--window-months", type=int, default=24)
     ap.add_argument("--half-life-days", type=float, default=90.0)
@@ -287,6 +417,24 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_USAGE
+
+    old_cwd = os.getcwd()
+    if args.repo is not None:
+        if not os.path.isdir(args.repo):
+            print(
+                f"rank-comment-targets: --repo is not a directory: {args.repo}",
+                file=sys.stderr,
+            )
+            return EXIT_USAGE
+        os.chdir(args.repo)
+    try:
+        return _run_in_repo(args)
+    finally:
+        if args.repo is not None:
+            os.chdir(old_cwd)
+
+
+def _run_in_repo(args: argparse.Namespace) -> int:
     if (
         subprocess.run(
             ["git", "rev-parse", "--is-inside-work-tree"],
@@ -301,7 +449,8 @@ def main(argv: list[str] | None = None) -> int:
     records, sources = census_records()
     tracked = [os.path.normpath(p) for p in git("ls-files", "-z").split("\0") if p]
     gated: dict[str, int] = defaultdict(int)
-    generated = generated_paths(tracked)
+    code_tracked = [p for p in tracked if p in records]
+    generated = generated_paths(code_tracked)
     candidates = []
     for p in tracked:
         r = records.get(p)
@@ -329,12 +478,28 @@ def main(argv: list[str] | None = None) -> int:
     gated["byte-identical copies collapsed"] = len(candidates) - len(rows)
 
     now = time.time()
-    weighted, raw, authors = (
-        ({}, {}, {})
-        if shallow
-        else churn_inputs(args.window_months, args.half_life_days, now)
+    ext_specs = sorted(
+        {
+            f"*{os.path.splitext(os.path.basename(p))[1]}"
+            for p in candidates
+            if os.path.splitext(os.path.basename(p))[1]
+        }
     )
-    fin = fan_in(rows)
+    no_ext_specs = sorted(
+        {p for p in candidates if not os.path.splitext(os.path.basename(p))[1]}
+    )
+    churn_specs = ext_specs + no_ext_specs
+    if shallow:
+        weighted, raw, authors = {}, {}, {}
+        fin = fan_in(rows, tracked)
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            churn_fut = pool.submit(
+                churn_inputs, args.window_months, args.half_life_days, now, churn_specs
+            )
+            fin_fut = pool.submit(fan_in, rows, tracked)
+            weighted, raw, authors = churn_fut.result()
+            fin = fin_fut.result()
 
     ratio_by_lang: dict[str, list[float]] = defaultdict(list)
     for p in rows:
