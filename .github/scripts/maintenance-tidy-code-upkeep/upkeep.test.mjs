@@ -426,6 +426,7 @@ test("postMergeSince tracks completed post-merge sweeps and retains pending merg
   const day1End = day1Start + 15 * 60_000;
   const day2SkippedStart = daysAgo(2);
   const runs = [
+    { id: 9, event: "push", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(day1PrCreated - 10_000).toISOString(), updated_at: new Date(day1PrCreated + 10_000).toISOString() },
     { id: 10, event: "schedule", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(day1Start).toISOString(), updated_at: new Date(day1End).toISOString() },
     { id: 11, event: "schedule", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(day2SkippedStart).toISOString(), updated_at: new Date(day2SkippedStart + 60_000).toISOString() },
   ];

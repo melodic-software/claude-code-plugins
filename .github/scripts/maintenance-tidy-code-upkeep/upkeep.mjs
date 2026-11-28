@@ -69,6 +69,7 @@ export function postMergeSince({ sweeps = [], cleanSweeps = [], runs = [], now, 
   const completedRuns = (runs ?? [])
     .filter(
       (r) =>
+        (r?.event === "schedule" || r?.event === "workflow_dispatch") &&
         r?.conclusion === "success" &&
         r?.head_branch === "main" &&
         (!r.status || r.status === "completed") &&
@@ -304,7 +305,7 @@ async function gate(root, now) {
   const openPulls = JSON.parse(gh(root, ["pr", "list", "--state", "open", "--limit", String(PULL_LIST_LIMIT), "--json", "headRefName,createdAt,state"]));
   const records = JSON.parse(gh(root, ["api", `repos/{owner}/{repo}/actions/artifacts?name=${SWEEP_ARTIFACT}&per_page=100`])).artifacts ?? [];
   const cleanSweeps = readCleanSweeps(records, (artifact) => downloadRecord(root, artifact));
-  const runsPayload = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?status=success&per_page=10"]));
+  const runsPayload = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=schedule&status=success&per_page=20"]));
   const { since: pmSince, source: pmSinceSource } = postMergeSince({
     sweeps,
     cleanSweeps,
