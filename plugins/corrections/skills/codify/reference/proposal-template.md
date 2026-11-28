@@ -57,7 +57,7 @@ was loaded and ignored or never loaded>
 <the count and how it was taken; the cleanup or ratchet offer, or none>
 
 ## Install
-<the install step, whether it blocks, and the build hand-off: the rung, the check and the builder>
+<the install step, whether it blocks, and the build hand-off: the rung, the check, the builder and the tool the repository already runs that the check is built in, by name>
 
 ## Adding the rule safely
 <how the rule lands safely, its rule tests and what it does not catch; or none>

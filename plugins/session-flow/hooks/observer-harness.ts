@@ -29,6 +29,8 @@ export type HarnessState = {
   rates: Readonly<Record<string, string>>
   context?: number
   turnStartedAt?: number
+  stepAt?: number
+  turnGap: number
   lastTurnEndedAt?: number
   ttlMinutes: number
   model?: string
@@ -41,11 +43,26 @@ export type HarnessState = {
   loops: readonly string[]
 }
 
-export const harnessInitial = (): HarnessState => ({ hooks: [], slow: {}, tools: [], zone: 0, rates: {}, ttlMinutes: 5, compacted: false, turns: 0, misses: [], fails: {}, loops: [] })
+export const harnessInitial = (): HarnessState => ({ hooks: [], slow: {}, tools: [], zone: 0, rates: {}, ttlMinutes: 5, compacted: false, turnGap: 0, turns: 0, misses: [], fails: {}, loops: [] })
+
+type MarkRow = { harness?: unknown; zone?: unknown; window?: unknown; resetsAt?: unknown; cause?: unknown; finding?: unknown }
+
+export const harnessResume = (rows: readonly object[]): HarnessState => {
+  const s = harnessInitial()
+  const rates: Record<string, string> = {}
+  const misses: string[] = []
+  for (const r of rows as readonly MarkRow[]) {
+    if (r.harness === 'context' && typeof r.zone === 'number') s.zone = r.zone
+    if (r.harness === 'rate-limit' && typeof r.window === 'string' && typeof r.resetsAt === 'string') rates[r.window] = r.resetsAt
+    if (r.harness === 'cache-miss' && r.finding === true && typeof r.cause === 'string' && !misses.includes(r.cause)) misses.push(r.cause)
+  }
+  return { ...s, rates, misses }
+}
 
 export type HarnessEvent =
   | { kind: 'hook-runs'; runs: readonly { hook: string; ms: number }[] }
   | { kind: 'turn-started'; at: number }
+  | { kind: 'step'; at: number }
   | { kind: 'turn-completed'; at: number; usage?: Usage }
   | { kind: 'compacted' }
   | { kind: 'tool-ran'; key: string; ms: number; error?: string }
@@ -142,6 +159,7 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
   const r = settle(s, e.tokens, o, where)
   let state = r.state
   const findings = [...r.findings]
+  const rows = [...r.rows]
   if (e.percent !== undefined) {
     const zone = o.contextPercents.filter(t => e.percent! >= t).length
     if (zone > s.zone) {
@@ -155,6 +173,7 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
           here('record every decision and pending question in a durable file, then compact, clear or hand off (/session-flow:workflow decides)'),
         ),
       )
+      rows.push({ harness: 'context', subject: findings.at(-1)!.finding.evidence, zone })
     }
     state = { ...state, zone }
   }
@@ -172,9 +191,10 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
         here('plan the remaining work around the reset: finish or save state before the limit stops the session'),
       ),
     )
+    rows.push({ harness: 'rate-limit', subject: findings.at(-1)!.finding.evidence, window: w.kind, resetsAt: mark })
   }
   state = { ...state, rates }
-  return { state, findings, rows: [...r.rows, ...findings.filter(f => f.check !== 'cache-miss').map(f => ({ harness: f.check, subject: f.finding.evidence }))] }
+  return { state, findings, rows }
 }
 
 export const errorKey = (text: string) =>
@@ -236,9 +256,12 @@ export const harness = (s: HarnessState, e: HarnessEvent, o: HarnessOptions, whe
     case 'hook-runs':
       return hookRuns(s, e, o, where)
     case 'turn-started':
-      return none({ ...s, turnStartedAt: e.at, turnContext: s.context })
+      return none({ ...s, turnStartedAt: e.at, stepAt: e.at, turnGap: 0, turnContext: s.context })
+    case 'step':
+      return none({ ...s, stepAt: e.at, turnGap: s.stepAt === undefined ? s.turnGap : Math.max(s.turnGap, e.at - s.stepAt) })
     case 'turn-completed': {
-      const idleMinutes = s.lastTurnEndedAt !== undefined && s.turnStartedAt !== undefined ? (s.turnStartedAt - s.lastTurnEndedAt) / 60_000 : undefined
+      const between = s.lastTurnEndedAt !== undefined && s.turnStartedAt !== undefined ? s.turnStartedAt - s.lastTurnEndedAt : undefined
+      const idleMinutes = between === undefined && s.turnGap === 0 ? undefined : Math.max(between ?? 0, s.turnGap) / 60_000
       return none({ ...s, lastTurnEndedAt: e.at, pending: e.usage ? { usage: e.usage, idleMinutes, from: s.turnContext } : s.pending })
     }
     case 'compacted':

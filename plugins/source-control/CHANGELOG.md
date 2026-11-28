@@ -3,6 +3,22 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.2.0] - 2026-11-28
+
+### Added
+
+- `worktree-claim.sh take <path> --session-id ID` takes a worktree for a session in one call. It claims an unlocked tree, keeps the session's own lock, refuses a lock with no reason or a claim that is not provably stale, and takes over a stale claim. When the branch is `[gone]` upstream, it replaces the stale claim with a new one.
+
+### Changed
+
+- `worktree-create.sh` now reuses an existing worktree through `worktree-claim.sh take`, so both scripts take over a stale lane lock that names no session. Before, `worktree-create.sh` refused it.
+
+## [17.1.0] - 2026-11-28
+
+### Added
+
+- `pull-request` monitor: `monitor-poll.sh` attaches a persistent `gh event listen` stream before its initial poll for immediate PR wakeups (coalescing bursts into one conditional poll pass, running `source-control-review-threads` immediately on submitted reviews, and running a `--safety-interval` safety poll defaulting to 600s) with automatic fallback to `--interval` polling when `gh event` is absent, returns an error, fails to attach, exits mid-watch, or is disabled via `--no-events` or `MONITOR_POLL_EVENTS=0`.
+
 ## [17.0.2] - 2026-11-28
 
 ### Changed

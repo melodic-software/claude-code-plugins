@@ -9,14 +9,29 @@ adding an optional layer or relaxing a rule additively is a minor bump.
 
 ## [Unreleased]
 
-Additive (minor bump): a linked worktree reads the personal override from the main checkout. The
-other entries below leave `contract_version` as it is.
+Additive (minor bump): a linked worktree reads the personal override from the main checkout, and a
+surface may declare the optional org layer. The other entries below leave `contract_version` as it
+is.
 
+- **An optional org layer, `<home>/<concern>.org.yaml`.** It sits between `userConfig` and team,
+  holds an organization baseline a sync writes into every repository, and is never edited in place.
+  A surface reads it only when its Implementers row declares how the team file merges with it.
+  `code-tidying` (`comment-policy`) is the first reader: lists concatenate org entries first, and the
+  team file may tighten the org `comment_lint` and `comment_posture`, never loosen them. Adding an
+  optional layer is a minor bump.
+
+- **The `code-tidying` comment policy keys read `<home>/comment-policy.yaml`.** `comment_lint`,
+  `comment_adr_dir` and the three lint lists move from `code-tidying.yaml` to the team file
+  `<home>/comment-policy.yaml`; `comment_posture`, `comment_keep_list` and `class_c_max_lines`
+  move there and to the personal override `<home>/comment-policy.local.yaml`, and get a row of
+  their own. A key a layer's comment-policy file does not set is still read from the same layer's
+  code-tidying file, with a warning on every run, under retirement records `code-tidying-r001` and
+  `code-tidying-r002`, until a later change removes the read. The layering axis is unchanged, so
+  `contract_version` stays.
 - **The `standards` concern file is on the location axis.** It moved from `.claude/standards.yaml`
   to `docs/conventions/standards.yaml` (standards contract 2.0.0), so the `standards` row names the
   new file and it leaves the list of `.claude/*` team-layer paths. The layering axis is unchanged,
   so `contract_version` stays.
-
 - **The `rendered-views` row covers `branding` in plain ADR 0075 order.** Alongside `medium`
   (which keeps its declared publish trust walk), `docs/conventions/rendered-views.yaml`,
   `docs/conventions/rendered-views.local.yaml` and the plugin's `branding` `userConfig` option

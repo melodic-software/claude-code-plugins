@@ -1308,7 +1308,7 @@ for (const [job, written] of [
   ["address-feedback-select", "\n"],
   ["review-dependency-select", "\n"],
 ]) test(`pr-unblock.yml: ${job} stops on a head outside this repository, before any sha output`, () => {
-  const script = stepScript(stepBlock(UNBLOCK, job, "Read the PR head"));
+  const script = headRun(job);
   const repo = "melodic-software/claude-code-plugins";
   const sha = "a".repeat(40);
   const dir = mkdtempSync(join(tmpdir(), "pr-head-"));
@@ -1348,26 +1348,36 @@ test("pr-unblock.yml: address-feedback-select hands the head step's PR read to t
   const file = (step) => /^ {10}PULL_FILE: (.+)$/m.exec(stepBlock(UNBLOCK, "address-feedback-select", step).join("\n"))?.[1];
   assert.match(file("Read the PR head") ?? "", /^\$\{\{ runner\.temp \}\}\/pr-head\.json$/);
   assert.equal(file("Select the review threads"), file("Read the PR head"));
-  assert.match(stepScript(stepBlock(UNBLOCK, "address-feedback-select", "Read the PR head")), /^printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
+  assert.match(HEAD_SCRIPT, /^  printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
 });
+
+const HEAD_SCRIPT = readFileSync(new URL("./check-pr-head.sh", import.meta.url), "utf8");
+
+function headRun(job) {
+  const activity = job.replace(/-select$/, "");
+  const run = `bash .base/.github/scripts/pr-unblock/check-pr-head.sh ${activity}`;
+  assert.ok(stepBlock(UNBLOCK, job, "Read the PR head").includes(`        run: ${run}`), `${job} reads its head with check-pr-head.sh ${activity}`);
+  return run;
+}
 
 function placeReader(dir) {
   const target = join(dir, ".base/.github/scripts/pr-unblock");
   mkdirSync(target, { recursive: true });
-  copyFileSync(new URL("./read-pr-head.bash", import.meta.url), join(target, "read-pr-head.bash"));
+  for (const name of ["read-pr-head.bash", "check-pr-head.sh"]) copyFileSync(new URL(`./${name}`, import.meta.url), join(target, name));
 }
 
-for (const job of ["resolve-conflicts-select", "sync-shared-copies-select", "address-feedback-select", "review-dependency-select"]) {
+for (const job of ["resolve-conflicts-select", "sync-shared-copies-select", "address-feedback-select", "review-dependency-select", "fix-test-scope-select"]) {
   test(`pr-unblock.yml: ${job} reads the PR head through the shared helper from the default branch checkout`, () => {
-    const script = stepScript(stepBlock(UNBLOCK, job, "Read the PR head"));
-    assert.match(script, /^\. \.base\/\.github\/scripts\/pr-unblock\/read-pr-head\.bash$/m);
-    assert.match(script, /^read_pr_fields "\$PR_NUMBER" '[^']+' \|\| exit 1$/m);
-    assert.doesNotMatch(script, /^ *\{ read .*< <\(gh api/m);
+    const activity = headRun(job).split(" ").at(-1);
+    const branch = new RegExp(`^${activity}\\)\\n([\\s\\S]*?)^  ;;$`, "m").exec(HEAD_SCRIPT)?.[1] ?? "";
+    assert.match(branch, /^ {2}read_pr_fields "\$PR_NUMBER" '[^']+' \|\| exit 1$/m, `${activity} reads through read_pr_fields`);
+    assert.match(HEAD_SCRIPT, /^\. \.base\/\.github\/scripts\/pr-unblock\/read-pr-head\.bash$/m);
+    assert.doesNotMatch(HEAD_SCRIPT, /^ *\{ read .*< <\(gh api/m);
   });
 }
 
 test("pr-unblock.yml: resolve-conflicts-select classifies a failed PR read and retries only a transient one", () => {
-  const script = stepScript(stepBlock(UNBLOCK, "resolve-conflicts-select", "Read the PR head"));
+  const script = headRun("resolve-conflicts-select");
   const repo = "melodic-software/claude-code-plugins";
   const sha = "a".repeat(40);
   const dir = mkdtempSync(join(tmpdir(), "pr-read-"));

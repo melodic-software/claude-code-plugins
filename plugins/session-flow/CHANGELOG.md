@@ -1,5 +1,35 @@
 # Changelog: session-flow plugin
 
+## [10.15.0] - 2026-11-28
+
+### Added
+
+- Observer auto-send: findings that arrive right after an observer turn are held until no check is in flight, then sent together, with any deferred findings, in one follow-up observer turn; `observer_followup_turns` (default 1, 0 keeps the old rule) caps those turns until the person writes again, after which a finding waits for the person's next message as before.
+
+### Fixed
+
+- Observer harness checks: after `/clear` the first turn of the new session is no longer scored as a cache miss against the previous session, and harness rows go to the new session's usage file.
+- Observer harness checks: a gap between two steps of one turn past the cache lifetime counts as idle, so a long tool run no longer reports a prefix-change cache miss.
+- Observer harness checks: a resumed session reads its context zone, rate-limit resets and shown cache-miss causes back from its usage rows, and rate-limit resets carry across `/clear`, so the same window or crossing is not shown again.
+- Observer: every answer row (`sent`, `noted`, `disputed`, `dismissed`, `ignored`, `resolved`, `auto_sent` and the answers after Dismiss) and each `shown` check row carry the finding's `category` and an 8-hex `key`, so answers can be counted per kind.
+- Observer: dedicated-session commands (codify, hook latency, cache miss, `fix: session`) start in the git top level of the project directory instead of the session's working directory.
+
+## [10.14.4] - 2026-11-28
+
+### Fixed
+
+- Observer: when the repository's `session-flow.yaml` does not parse or the default branch cannot be read, session start writes a `team_unread` usage row with the reader's note, which bare `/observer` counts, instead of dropping the note ([#19737](https://github.com/melodic-software/claude-code-plugins/issues/19737)).
+
+## [10.14.3] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+### Fixed
+
+- Observer: the cache-miss finding's rule names `observer_cache_miss_tokens` after its text, so the host's secret redactor no longer reads `observer_cache_miss_tokens: a ...` as a key and value and writes `[REDACTED] turn rewrites` into the band and the running-retro ledger.
+
 ## [10.14.2] - 2026-11-28
 
 ### Changed

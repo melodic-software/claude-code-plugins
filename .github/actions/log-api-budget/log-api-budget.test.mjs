@@ -1,4 +1,5 @@
 // test-scope: .github/workflows/*.yml
+// test-scope: .github/scripts/pr-unblock/check-pr-head.sh .github/scripts/pr-run-activity-read/report-pr-head.sh
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -1302,6 +1303,24 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
   const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
   const at = script.indexOf(selfWrap);
   assert.ok(at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m), `${filer} wraps gh before its first call`);
+});
+
+test("the PR-head scripts wrap gh before they source read-pr-head.bash and call read_pr_fields", () => {
+  const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
+  const helper = ". .base/.github/scripts/pr-unblock/read-pr-head.bash";
+  for (const [workflow, script] of [
+    ["pr-unblock.yml", ".github/scripts/pr-unblock/check-pr-head.sh"],
+    ["pr-run-activity-read.yml", ".github/scripts/pr-run-activity-read/report-pr-head.sh"],
+  ]) {
+    assert.ok(readFileSync(new URL(`../../workflows/${workflow}`, import.meta.url), "utf8").includes(`run: bash .base/${script}`), `${workflow} runs ${script}`);
+    const text = readFileSync(new URL(`../../../${script}`, import.meta.url), "utf8");
+    const at = text.indexOf(wrap);
+    const sourced = text.indexOf(helper);
+    const called = text.search(/^[^#\n]*\bread_pr_fields\b/m);
+    assert.ok(at > 0, `${script} wraps gh with api_budget_wrap_gh`);
+    assert.ok(sourced > at, `${script} sources read-pr-head.bash after the wrap`);
+    assert.ok(called > sourced, `${script} calls read_pr_fields after sourcing it`);
+  }
 });
 
 test("pr-review-main's report-review-counts job ends with its own api-calls notice in the emitter's shape", () =>

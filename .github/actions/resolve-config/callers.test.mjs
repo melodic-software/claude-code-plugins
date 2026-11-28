@@ -6247,7 +6247,8 @@ test("pr-unblock.yml: review-dependency-select reads the slot with the read runn
   const step = (id) => select.steps.find((s) => s.id === id);
   assert.equal(step("slot").with["applied-by-supported"], "patch dependency-verdict");
   assert.equal(step("slot").with.activity, "review-dependency");
-  assert.match(step("select").run, /CONTEXT_RUN_FILE="\$DEPENDENCY_DIR\/context\.json"/);
+  assert.equal(step("select").run, "bash .base/.github/scripts/pr-unblock/review-dependency-select.sh");
+  assert.match(readFileSync(new URL("../../scripts/pr-unblock/review-dependency-select.sh", import.meta.url), "utf8"), /CONTEXT_RUN_FILE="\$DEPENDENCY_DIR\/context\.json"/);
   assert.equal(step("upload").with.name, "dependency-context-${{ github.run_attempt }}");
   assert.deepEqual(stepSecrets(select), []);
 });

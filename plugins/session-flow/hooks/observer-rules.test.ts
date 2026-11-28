@@ -4,6 +4,7 @@ import { AUTO_NOTE, type Finding } from './observer-live.ts'
 import { initial, readOptions, step, type Card, type CheckRequest, type Event, type State } from './observer-machine.ts'
 
 const F: Finding = { finding: 'Merged without the verdict.', category: 'verification', rule: 'R6', evidence: 'gh pr merge ran first' }
+const ABOUT = { category: 'verification', key: '55136bbf' }
 const FINDING_REPLY = 'finding: Merged without the verdict.\ncategory: verification\nrule: R6\nevidence: gh pr merge ran first'
 
 const opts = (raw: Record<string, unknown> = {}) => readOptions(raw).options
@@ -106,7 +107,7 @@ test('check-replied "resolved: yes" for the open card records it, clears the car
   expect(r.state.card).toBeNull()
   expect(r.effects).toEqual([
     { kind: 'ledger', path: '/l.md', line: 'resolved', finding: F },
-    { kind: 'record', row: { answer: 'resolved' } },
+    { kind: 'record', row: { answer: 'resolved', ...ABOUT } },
     { kind: 'invalidate' },
     { kind: 'finish', req: req({ open: c }), outcome: 'none' },
   ])
@@ -166,8 +167,8 @@ test('finding-accepted appends while a submit is still waiting', () => {
   expect(r.state.pendingSubmit).toBeNull()
 })
 
-test('finding-accepted appends right after an observer turn', () => {
-  const r = accepted(on({ gen: 1, lastTurnWasObserver: true }), { observer_auto_send: true })
+test('with no follow-up turns, finding-accepted appends right after an observer turn', () => {
+  const r = accepted(on({ gen: 1, lastTurnWasObserver: true }), { observer_auto_send: true, observer_followup_turns: 0 })
   expect(r.effects.find(fx => fx.kind === 'deliver')).toMatchObject({ delivery: 'append' })
 })
 
@@ -190,7 +191,7 @@ test('delivered success for the current card records auto_sent, writes the ledge
   const r = step(on({ card: c }), { kind: 'delivered', cardId: 1, delivery: 'append', chars: 120, stepsLate: 2 }, opts())
   expect(r.state.card).toEqual({ ...c, sent: 'append' })
   expect(r.effects).toEqual([
-    { kind: 'record', row: { answer: 'auto_sent', delivery: 'append', chars: 120, stepsLate: 2 } },
+    { kind: 'record', row: { answer: 'auto_sent', delivery: 'append', chars: 120, stepsLate: 2, ...ABOUT } },
     { kind: 'ledger', path: '/l.md', line: 'auto-sent', finding: F, detail: 'append' },
     { kind: 'invalidate' },
   ])
@@ -198,7 +199,7 @@ test('delivered success for the current card records auto_sent, writes the ledge
 
 test('delivered success omits stepsLate from the row when it is unknown', () => {
   const r = step(on({ card: card() }), { kind: 'delivered', cardId: 1, delivery: 'submit', chars: 50 }, opts())
-  expect(r.effects[0]).toEqual({ kind: 'record', row: { answer: 'auto_sent', delivery: 'submit', chars: 50 } })
+  expect(r.effects[0]).toEqual({ kind: 'record', row: { answer: 'auto_sent', delivery: 'submit', chars: 50, ...ABOUT } })
   expect(r.state.card?.sent).toBe('submit')
 })
 
@@ -256,7 +257,7 @@ test('an unsent card cleared by a prompt records ignored and stores no skip with
   const r = typed(on({ card: card() }), { observer_clear_after_prompts: 1, observer_ignored_free: 1, observer_skip_max: 3 }, 0)
   expect(r.state.card).toBeNull()
   expect(r.effects).toEqual([
-    { kind: 'record', row: { answer: 'ignored' } },
+    { kind: 'record', row: { answer: 'ignored', ...ABOUT } },
     { kind: 'store', key: 'typedPast', value: 1 },
     { kind: 'store', key: 'skip', value: 0 },
     { kind: 'invalidate' },
@@ -270,7 +271,7 @@ test('an unsent card ignored past the free allowance of 0 stores a skip of 1, 2 
     const r = typed(on({ card: card() }), o, before)
     expect(r.effects).toContainEqual({ kind: 'store', key: 'typedPast', value: typedPast })
     expect(r.effects).toContainEqual({ kind: 'store', key: 'skip', value: skip })
-    expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'ignored' } })
+    expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'ignored', ...ABOUT } })
   }
 })
 
@@ -297,7 +298,7 @@ test('command off dismisses an open card with a dismissed row', () => {
   expect(r.state.card).toBeNull()
   expect(r.effects).toEqual([
     { kind: 'store', key: 'paused', value: true },
-    { kind: 'record', row: { answer: 'dismissed' } },
+    { kind: 'record', row: { answer: 'dismissed', ...ABOUT } },
     { kind: 'store', key: 'typedPast', value: 0 },
     { kind: 'store', key: 'skip', value: 0 },
     { kind: 'invalidate' },
@@ -310,7 +311,7 @@ test('noted with a written ledger toasts success and answers noted', () => {
   expect(r.state.card).toBeNull()
   expect(r.effects).toEqual([
     { kind: 'toast', text: 'observer: noted in the running-retro ledger' },
-    { kind: 'record', row: { answer: 'noted' } },
+    { kind: 'record', row: { answer: 'noted', ...ABOUT } },
     { kind: 'store', key: 'typedPast', value: 0 },
     { kind: 'store', key: 'skip', value: 0 },
     { kind: 'invalidate' },
@@ -320,7 +321,7 @@ test('noted with a written ledger toasts success and answers noted', () => {
 test('noted with a failed write toasts the ledger path', () => {
   const r = step(on({ card: card() }), { kind: 'noted', ok: false }, opts())
   expect(r.effects[0]).toEqual({ kind: 'toast', text: 'observer: could not write /l.md' })
-  expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'noted' } })
+  expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'noted', ...ABOUT } })
 })
 
 test('noted, send, dispute, why and dismiss do nothing without a card', () => {
@@ -335,7 +336,7 @@ test('send fills the input with a note about the finding and answers sent', () =
   const fill = r.effects.find(fx => fx.kind === 'fill')
   expect(fill).toBeDefined()
   expect(fill?.kind === 'fill' && fill.text).toContain('> verification: Merged without the verdict.')
-  expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'sent' } })
+  expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'sent', ...ABOUT } })
   expect(r.state.card).toBeNull()
 })
 
@@ -346,7 +347,7 @@ test('dispute stores the finding in the disputed list, writes the ledger and toa
     { kind: 'store', key: 'disputed', value: ['older one.', 'Merged without the verdict.'] },
     { kind: 'ledger', path: '/l.md', line: 'disputed', finding: F },
     { kind: 'toast', text: 'observer: disputed; it will not be reported again' },
-    { kind: 'record', row: { answer: 'disputed' } },
+    { kind: 'record', row: { answer: 'disputed', ...ABOUT } },
     { kind: 'store', key: 'typedPast', value: 0 },
     { kind: 'store', key: 'skip', value: 0 },
     { kind: 'invalidate' },
@@ -366,7 +367,7 @@ test('dismiss asks why, keeps the dismissed finding and schedules asked-expired'
   const after = r.effects.find(fx => fx.kind === 'after')
   expect(after).toMatchObject({ kind: 'after', event: { kind: 'asked-expired' } })
   expect(after?.kind === 'after' && after.ms).toBeGreaterThan(0)
-  expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'dismissed' } })
+  expect(r.effects).toContainEqual({ kind: 'record', row: { answer: 'dismissed', ...ABOUT } })
 })
 
 test('asked-expired clears asked', () => {
@@ -389,7 +390,7 @@ test('rate not_relevant stores the dismissed finding in the not-relevant list', 
   const r = step(on({ asked: true, dismissed: F }), { kind: 'rate', answer: 'not_relevant', notRelevant: ['old.'], unclear: 0 }, opts())
   expect(r.effects).toEqual([
     { kind: 'store', key: 'notRelevant', value: ['old.', 'Merged without the verdict.'] },
-    { kind: 'record', row: { answer: 'not_relevant' } },
+    { kind: 'record', row: { answer: 'not_relevant', ...ABOUT } },
     { kind: 'invalidate' },
   ])
 })
