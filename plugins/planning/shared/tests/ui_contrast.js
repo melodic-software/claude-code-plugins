@@ -19,13 +19,13 @@ function tokenMatrix(modes) {
     const tag = theme, need = (what, r, n) => { if (r + 0.005 < n) out.push(`${tag}: ${what} ${r.toFixed(2)}:1 < ${n}`); };
     bgs[theme] = rgb(tok("--bg")).join(",");
     for (const s of ["--bg", "--sunk", "--pane", "--raise"]) need(`--accent-text on ${s}`, ratio(tok("--accent-text"), tok(s)), 4.5);
-    need("--on-accent on --accent", ratio(tok("--on-accent"), tok("--accent")), 4.5);
+    need("--on-accent on --link", ratio(tok("--on-accent"), tok("--link")), 4.5);
     if (hb?.isConnected && hb.matches(":hover")) {
       const cs = getComputedStyle(hb), r = ratio(cs.color, cs.backgroundColor);
       hover.hovered++;
       for (const c of [cs.color, cs.backgroundColor]) { cx.fillStyle = "#000"; cx.fillStyle = c; if (cx.fillStyle === "#000000") hover.out.push(`${tag}: the canvas could not read ${c}`); }
       if (!hover.min || r < hover.min.r) hover.min = { tag, r: +r.toFixed(2) };
-      if (rgb(cs.backgroundColor).join() === rgb(tok("--accent")).join()) hover.out.push(`${tag}: hover fill equals --accent`);
+      if (rgb(cs.backgroundColor).join() === rgb(tok("--link")).join()) hover.out.push(`${tag}: hover fill equals --link`);
       if (r + 0.005 < 4.5) hover.out.push(`${tag}: ${r.toFixed(2)}:1 < 4.5`);
     }
     for (let i = 1; i <= 10; i++) {
