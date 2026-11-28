@@ -333,19 +333,21 @@ test("collect reads every source into the signals' data shape", async () => {
   );
 });
 
+const SCAN_RUN = JSON.parse(readFileSync(new URL("./fixtures/scan-architecture-run-46122482068.json", import.meta.url), "utf8"));
+const SCAN_RUN_ID = SCAN_RUN.runs.workflow_runs[0].id;
+const FILE_FINDINGS_JOB = SCAN_RUN.jobs.jobs.find((j) => j.name === "File Findings").id;
 const scheduledRuns = (failing) => (path) => {
   const file = /actions\/workflows\/([^/]+)\/runs\?event=schedule&status=completed/.exec(path)[1];
-  return { workflow_runs: file === failing ? [run(70, { name: file, conclusion: "failure", created_at: "2026-10-19T07:43:00Z" })] : [] };
+  return file === failing ? SCAN_RUN.runs : { total_count: 0, workflow_runs: [] };
 };
+const scanRoutes = (failing) => [
+  [/actions\/workflows\/[^/]+\/runs\?event=schedule&status=completed/, scheduledRuns(failing)],
+  [new RegExp(`runs/${SCAN_RUN_ID}/jobs`), SCAN_RUN.jobs],
+  [new RegExp(`check-runs/${FILE_FINDINGS_JOB}/annotations`), SCAN_RUN.annotations],
+];
 
 test("signal 6: a failed scheduled run of the architecture scan, a lane no list named, files a finding read from the repository's workflows", async () => {
-  const deny = "lane-token-denied: the broker answered 403 with reason event-not-allowed";
-  const api = fakeApi([
-    [/actions\/workflows\/[^/]+\/runs\?event=schedule&status=completed/, scheduledRuns("maintenance-scan-architecture.yml")],
-    [/runs\/70\/jobs/, { jobs: [{ id: 700, name: "Scan", conclusion: "failure" }, { id: 701, name: "Gate", conclusion: "success" }] }],
-    [/check-runs\/700\/annotations/, [{ annotation_level: "failure", message: deny }]],
-    ...routes(),
-  ]);
+  const api = fakeApi([...scanRoutes("maintenance-scan-architecture.yml"), ...routes()]);
   const data = await collect(input(api, { workflowsDir: undefined }));
   assert.ok(
     api.calls.some((p) => p.startsWith("/repos/o/r/actions/workflows/maintenance-scan-architecture.yml/runs?event=schedule&status=completed")),
@@ -355,7 +357,16 @@ test("signal 6: a failed scheduled run of the architecture scan, a lane no list 
   const found = detect(data).filter((f) => f.signal === "6 report-only audit");
   assert.deepEqual(
     found.map((f) => [f.key, f.facts]),
-    [["audit:maintenance-scan-architecture", ["failed job: Scan", `failure: Scan: ${deny}`]]],
+    [
+      [
+        "audit:maintenance-scan-architecture",
+        [
+          "failed job: File Findings",
+          "failure: File Findings: Process completed with exit code 1.",
+          "failure: File Findings: lane-token-denied: the broker answered 403 with reason event-not-allowed: schedule is allowed only for a pr-merge.yml or work-unblock.yml or upstream-apply-changelog.yml or maintenance-tidy-code-upkeep.yml mint",
+        ],
+      ],
+    ],
   );
 });
 
@@ -366,7 +377,7 @@ test("signal 6: a new scheduled workflow file is read with no list edited, and a
     "pr-review-main.yml": "name: y\non:\n  pull_request:\njobs: {}\n",
   });
   assert.deepEqual(scheduledWorkflows(dir), ["maintenance-audit-test-selection.yml", "maintenance-new-lane.yaml"]);
-  const api = fakeApi([[/actions\/workflows\/[^/]+\/runs\?event=schedule&status=completed/, scheduledRuns("maintenance-new-lane.yaml")], [/runs\/70\/jobs/, { jobs: [] }], ...routes()]);
+  const api = fakeApi([...scanRoutes("maintenance-new-lane.yaml"), ...routes()]);
   const data = await collect(input(api, { workflowsDir: dir }));
   assert.deepEqual(
     data.audits.map((a) => [a.workflow, a.run.conclusion]),
@@ -374,7 +385,7 @@ test("signal 6: a new scheduled workflow file is read with no list edited, and a
   );
 });
 
-const QUEUE_HOLD_STEP ="Fail a queued pull request a hold stops, before the lanes";
+const QUEUE_HOLD_STEP = "Fail a queued pull request a hold stops, before the lanes";
 const removalRoutes = ({ killSwitch = false } = {}) => [
   [
     /event=merge_group/,
