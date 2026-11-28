@@ -252,3 +252,14 @@ test('every answer row about a finding names its category and key', () => {
   const dismissed = step(s, { kind: 'dismiss' }, o).state
   expect(rows(step(dismissed, { kind: 'rate', answer: 'not_relevant', notRelevant: [], unclear: 0 }, o))).toEqual([{ answer: 'not_relevant', ...about }])
 })
+
+test('a finding after an observer turn is attached and marked queued, since no turn will read it until the person writes', () => {
+  const { options } = readOptions({ observer_auto_send: true })
+  const req = { trigger: 'turn-end' as const, turnId: 't2', step: -1, gen: 1, open: null }
+  const s = { ...initial(), on: true, gen: 1, turnRunning: false, lastTurnWasObserver: true }
+  const r = step(s, { kind: 'finding-accepted', req, finding: { finding: 'x.', category: 'skill', rule: 'r', evidence: 'e' }, ledger: '/l.md' }, options)
+  expect(r.effects).toContainEqual(expect.objectContaining({ kind: 'deliver', delivery: 'append' }))
+  expect(r.state.card?.queued).toBe(true)
+  const mid = step({ ...s, turnRunning: true, lastTurnWasObserver: false }, { kind: 'finding-accepted', req: { ...req, trigger: 'step' as const, step: 6 }, finding: { finding: 'y.', category: 'process', rule: 'r', evidence: 'e' }, ledger: '/l.md' }, options)
+  expect(mid.state.card?.queued).toBeUndefined()
+})

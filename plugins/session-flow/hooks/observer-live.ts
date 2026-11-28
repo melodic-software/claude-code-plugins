@@ -28,7 +28,7 @@ export const findingKey = (finding: string) => {
 
 export const about = (f: Finding) => ({ category: f.category, key: findingKey(f.finding) })
 
-export const remember =(list: readonly string[], line: string, max = LIST_MAX) => [...list.filter(l => keyOf(l) !== keyOf(line)), line].slice(-max)
+export const remember = (list: readonly string[], line: string, max = LIST_MAX) => [...list.filter(l => keyOf(l) !== keyOf(line)), line].slice(-max)
 
 export const isKnown = (line: string, ...lists: readonly (readonly string[])[]) =>
   lists.some(list => list.some(l => keyOf(l) === keyOf(line)))

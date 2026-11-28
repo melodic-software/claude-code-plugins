@@ -124,7 +124,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
 
 export type Delivery = 'append' | 'submit'
 
-export type Card = { id: number; finding: Finding; ledger: string; source: string; promptsSurvived: number; isOpen: boolean; sent?: Delivery }
+export type Card = { id: number; finding: Finding; ledger: string; source: string; promptsSurvived: number; isOpen: boolean; sent?: Delivery; queued?: boolean }
 
 export type State = {
   on: boolean
@@ -350,6 +350,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
         const delivery: Delivery = !s.turnRunning && !s.submitWaiting && !s.lastTurnWasObserver ? 'submit' : 'append'
         const text = noteFor(card.finding, 'plugin', o.autoNote)
         if (delivery === 'submit') Object.assign(state, { submitWaiting: true, pendingSubmit: text })
+        else if (!s.turnRunning) state.card = { ...card, queued: true }
         const stepsLate = e.req.step >= 0 && s.turnRunning ? s.lastStep + 1 - e.req.step : undefined
         effects.push({ kind: 'deliver', cardId: card.id, delivery, text, stepsLate })
       }

@@ -473,7 +473,7 @@ export const register: Register = (on, options) => {
           dispute: async () => run($, { kind: 'dispute', disputed: await list($, 'disputed') }),
           why: () => void run($, { kind: 'why' }),
           dismiss: () => run($, { kind: 'dismiss' }),
-        }, card.sent)}
+        }, card.queued ? 'queued' : card.sent)}
         {theirs}
       </Box>
     )
