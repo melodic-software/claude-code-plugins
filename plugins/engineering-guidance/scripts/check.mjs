@@ -24,11 +24,17 @@ function readIndex(dir) {
   if (start < 0) throw new UsageError(`${path}: no index table with the header | ${HEADER.join(" | ")} |`);
   const ids = new Map();
   for (let i = start + 2; i < text.length && text[i].trim().startsWith("|"); i++) {
-    const [id, , file] = cells(text[i]);
-    const row = { id, file, line: i + 1 };
+    const [id, , cell] = cells(text[i]);
+    const row = { id, file: cell.replace(/^`(.*)`$/, "$1").trim(), line: i + 1 };
     ids.set(id, [...(ids.get(id) ?? []), row]);
   }
-  return ids;
+  return { ids, hasContract: hasContractFrontmatter(text) };
+}
+
+function hasContractFrontmatter(text) {
+  if (text[0] !== "---") return false;
+  const end = text.indexOf("---", 1);
+  return end > 0 && text.slice(1, end).some((l) => l.startsWith("standards-contract:"));
 }
 
 function topicFiles(dir, sub = "") {
@@ -73,6 +79,12 @@ const INDEX = "README.md";
 const MAX_LINES = 200;
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*$/;
 const rows = ({ ids }) => [...ids.values()].flat().sort((a, b) => a.line - b.line);
+
+function indexFrontmatter({ hasContract }) {
+  return hasContract
+    ? []
+    : [{ file: INDEX, line: 1, rule: "index-frontmatter", message: "the index needs frontmatter with a standards-contract key" }];
+}
 
 function idShape(model) {
   return rows(model)
@@ -134,10 +146,10 @@ function positionInTwoFiles({ positions }) {
   });
 }
 
-export const RULES = [idShape, duplicateId, fileListedTwice, missingFile, fileUnlisted, frontmatter, tooLong, positionInTwoFiles];
+export const RULES = [indexFrontmatter, idShape, duplicateId, fileListedTwice, missingFile, fileUnlisted, frontmatter, tooLong, positionInTwoFiles];
 
 export function check(dir) {
-  const model = { dir, ids: readIndex(dir), topics: readTopics(dir) };
+  const model = { dir, ...readIndex(dir), topics: readTopics(dir) };
   model.positions = readPositions(model.topics);
   return { model, findings: RULES.flatMap((rule) => rule(model)) };
 }

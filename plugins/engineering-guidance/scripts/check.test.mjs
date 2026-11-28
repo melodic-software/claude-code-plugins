@@ -143,6 +143,21 @@ test("a topic file no row lists is reported at line 1", () => {
   assert.deepEqual(r.out, [`${join(dir, "design/stray.md")}:1: file-unlisted: no index row lists design/stray.md`]);
 });
 
+test("an index without standards-contract frontmatter is reported at line 1", () => {
+  const noFrontmatter = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace(/^---\nstandards-contract: 1\.2\.0\n---\n/, "") }));
+  const r = run([noFrontmatter]);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.out, [`${join(noFrontmatter, "README.md")}:1: index-frontmatter: the index needs frontmatter with a standards-contract key`]);
+  const noKey = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0", "kind: guidance") }));
+  assert.equal(run([noKey]).code, 1);
+});
+
+test("a File cell written as a code span resolves like a bare path", () => {
+  const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("| design/abstraction.md |", "| `design/abstraction.md` |") }));
+  const r = run([dir]);
+  assert.equal(r.code, 0, r.out.join("\n"));
+});
+
 test("a dir with no index is a usage error, exit 2, nothing on stdout", () => {
   const r = run([guidanceDir((f) => ({ ...f, "README.md": undefined }))]);
   assert.equal(r.code, 2);
