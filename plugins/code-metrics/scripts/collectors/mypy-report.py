@@ -118,6 +118,11 @@ DUPLICATE_MODULE = re.compile(
     r' \(also at "(?P<kept>[^"]+)"\)',
     re.MULTILINE,
 )
+SOURCE_FOUND_TWICE = re.compile(
+    r"^(?P<path>.+?): error: Source file found twice under different module names: "
+    r'"(?P<name>[^"]+)" and "(?P<other>[^"]+)"',
+    re.MULTILINE,
+)
 
 
 def probe() -> int:
@@ -261,12 +266,14 @@ def collect(language: str, measure: str, files: list[str]) -> int:
                 "namespace packages are off in the mypy config, so modules are "
                 "named from __init__.py packages rather than their paths"
             )
-        while result.returncode == FATAL_EXIT:
+        while result.returncode == FATAL_EXIT and scope:
             refused = _refused_duplicate(result.stdout, scope)
             if refused is None:
                 break
             scope = [path for path in scope if path != refused[0]]
             held_out.append(refused)
+            if not scope:
+                break
             result = _run_mypy(exe, report_dir, scope, explicit_bases)
         if result.returncode == FATAL_EXIT:
             said = " ".join(
@@ -356,13 +363,27 @@ def split_collisions(files: list[str]) -> tuple[list[str], list[tuple[str, str]]
     return scope, held_out
 
 
+def _match_scope_path(reported: str, scope: list[str]) -> str | None:
+    if reported in scope:
+        return reported
+    norm = os.path.normpath(reported).replace("\\", "/")
+    for path in scope:
+        if os.path.normpath(path).replace("\\", "/") == norm:
+            return path
+    return None
+
+
 def _refused_duplicate(stdout: str, scope: list[str]) -> tuple[str, str] | None:
-    """The (scope file, module name) mypy refused as a duplicate, or None when
-    its blocking error is anything else or names a file outside the scope."""
-    match = DUPLICATE_MODULE.search(stdout)
-    if match is None or match.group("path") not in scope:
-        return None
-    return match.group("path"), match.group("name")
+    """The (scope file, module name) mypy refused as a duplicate or dual-named
+    source, or None when its blocking error is anything else or outside scope."""
+    for regex in (DUPLICATE_MODULE, SOURCE_FOUND_TWICE):
+        match = regex.search(stdout)
+        if match is None:
+            continue
+        matched = _match_scope_path(match.group("path"), scope)
+        if matched is not None:
+            return matched, match.group("name")
+    return None
 
 
 def collision_reason(held_out: list[tuple[str, str]], total: int) -> str:

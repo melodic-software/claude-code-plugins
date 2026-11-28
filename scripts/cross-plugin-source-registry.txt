@@ -652,6 +652,15 @@ scripts/docs-cache.sh
 lib/docs-cache.sh -> plugins/*/scripts/docs-cache.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/docs-cache-notes.sh, carried beside each copy of docs-cache.sh, which
+# sources it for untrusted-block framing, summaries, notes, and note GC.
+scripts/docs-cache-notes.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
+# duplication audit: the root canonical and the copies.
+lib/docs-cache-notes.sh -> plugins/*/scripts/docs-cache-notes.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/fetch-docs-generic.sh, carried beside each copy of fetch-docs.sh, which
 # sources it for the generic profile.
 scripts/fetch-docs-generic.sh

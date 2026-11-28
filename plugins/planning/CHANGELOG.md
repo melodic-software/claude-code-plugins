@@ -3,6 +3,16 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- `tests/repin.sh` and `scripts/repin-digests.sh` no longer write the justification into `interview-defenses.test.sh` as a comment above each re-pinned call, which the comment lint rejects. They print it as a `why:` line after the `<label>: <old> -> <new>` lines, for the commit message.
+
+- `/planning:interview` reads each question alone before a round goes out and copies into its Context every definition and today's-state line it relies on from another question, with or without Bash (#18216).
+
 ## [7.1.0] - 2026-11-28
 
 ### Added

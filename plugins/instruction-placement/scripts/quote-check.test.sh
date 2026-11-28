@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/instruction-placement/scripts/fetch-docs.sh
 # test-scope: plugins/instruction-placement/scripts/docs-cache.sh
+# test-scope: plugins/instruction-placement/scripts/docs-cache-notes.sh
 
 set -uo pipefail
 

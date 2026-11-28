@@ -736,21 +736,27 @@ test("signal 13: pr-verify's resolver and trigger-gate holds parse to fixed reas
 
 test("signal 13: pr-review-main's unread file-list hold parses to a fixed reason, in every select step", () => {
   const workflow = readFileSync(new URL("../../workflows/pr-review-main.yml", import.meta.url), "utf8");
-  const notices = [...workflow.matchAll(/echo "(::notice title=pr-review-main::held: [^"]*)"/g)].map((m) => m[1].replace("$retry_call_unknown", "HTTP 502"));
-  assert.equal(notices.length, 4, "the check-trigger job's select step and each of three legs'");
+  const legWorkflow = readFileSync(new URL("../../workflows/pr-review-main-leg.yml", import.meta.url), "utf8");
+  const both = `${workflow}\n${legWorkflow}`;
+  const notices = [...both.matchAll(/echo "(::notice title=pr-review-main::held: [^"]*)"/g)].map((m) => m[1].replace("$retry_call_unknown", "HTTP 502"));
+  assert.equal(notices.length, 2, "the check-trigger job's select step and the shared review leg's");
   for (const line of notices) assert.deepEqual(parseHold(...annotation(line)), { item: null, reason: "file list unread" });
   assert.equal(parseHold("pr-verify", annotation(notices[0])[1]), null);
   assert.equal(parseHold("pr-review-main", "the file list read 12 files"), null);
   const lane = HOLD_LANES.find((l) => l.lane === "pr-review-main");
   assert.deepEqual([lane.workflow, lane.holdStep], ["pr-review-main.yml", "Note the hold"]);
-  for (const job of lane.jobs) assert.match(workflow, new RegExp(`\\n  ${job}:\\n`), job);
-  assert.equal([...workflow.matchAll(/echo "::notice title=pr-review-main::held: [^"]*"\n {12}echo "held=true" >>"\$GITHUB_OUTPUT"\n/g)].length, 4);
-  assert.equal([...workflow.matchAll(/- name: Note the hold\n {8}id: note-hold\n {8}if: steps\.select\.outputs\.held == 'true'\n/g)].length, 4);
-  assert.equal(holdJob(lane.names, "Review (claude-review, claude-review)"), true);
+  for (const job of lane.jobs) {
+    const [caller, callee] = job.split(" / ");
+    assert.match(workflow, new RegExp(`\\n  ${caller}:\\n`), job);
+    if (callee) assert.match(legWorkflow, new RegExp(`\\n  ${callee}:\\n`), job);
+  }
+  assert.equal([...both.matchAll(/echo "::notice title=pr-review-main::held: [^"]*"\n {12}echo "held=true" >>"\$GITHUB_OUTPUT"\n/g)].length, 2);
+  assert.equal([...both.matchAll(/- name: Note the hold\n {8}id: note-hold\n {8}if: steps\.select\.outputs\.held == 'true'\n/g)].length, 2);
+  assert.equal(holdJob(lane.names, "Review / Review (claude-review, claude-review)"), true);
   assert.equal(holdJob(lane.names, "Check Trigger"), true);
   assert.equal(holdJob(lane.names, "Review Handoffs"), false);
   assert.equal(holdJob(lane.names, "Record"), false);
-  assert.equal(holdJob(lane.jobs, "review (claude-review, claude-review)"), true);
+  assert.equal(holdJob(lane.jobs, "review / review (claude-review, claude-review)"), true);
   assert.equal(holdJob(lane.jobs, "check-trigger"), true);
   assert.equal(holdJob(lane.jobs, "review-handoffs"), false);
   assert.deepEqual(lane.earlier, ["Trigger", "trigger"]);

@@ -1,5 +1,13 @@
 # Changelog: session-flow plugin
 
+## [10.15.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- Print `deliverable` or `not deliverable` on the last line of `save_point.py validate`, add one-line remedies for `OVER-CAP`, missing predecessor archives, and bad retire refs, default empty `Open questions` to `None.` with a `WARN`, and instruct the handoff skill to stop on `deliverable` or after one unchanged repeat of a `FAIL`.
+
 ## [10.15.0] - 2026-11-28
 
 ### Added

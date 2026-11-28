@@ -1675,7 +1675,7 @@ const reviewJob = (id, name, held) => ({ id, name, conclusion: "success", steps:
 const unreadList = "held: the file list did not read (HTTP 502); no review, and the lost-run reconciler re-runs this run once";
 const reviewRoutes = () => [
   [/workflows\/pr-review-main\.yml\/runs/, { workflow_runs: [7000, 7001, 7002].map((id, i) => run(id, { event: "workflow_run", updated_at: `2026-10-19T16:0${i}:00Z` })).reverse() }],
-  [/runs\/7000\/jobs/, { jobs: [reviewJob(70000, "Check Trigger", false), reviewJob(70001, "Review (claude-review, claude-review)", true), reviewJob(70002, "Review (claude-security-review, claude-security-review)", false)] }],
+  [/runs\/7000\/jobs/, { jobs: [reviewJob(70000, "Check Trigger", false), reviewJob(70001, "Review / Review (claude-review, claude-review)", true), reviewJob(70002, "Review / Review (claude-security-review, claude-security-review)", false)] }],
   [/runs\/7001\/jobs/, { jobs: [reviewJob(70010, "Check Trigger", true)] }],
   [/runs\/7002\/jobs/, { jobs: [reviewJob(70020, "Check Trigger", false), reviewJob(70021, "Record", true)] }],
   [/check-runs\/70001\/annotations/, [notice("pr-review-main", unreadList)]],
@@ -1889,7 +1889,7 @@ test("lane variable runs: a failed listing or one over the cap is a gap, so sign
 
 const graphqlScenario = () => [
   [/workflows\/pr-review-main\.yml\/runs/, { workflow_runs: [run(7000, { event: "workflow_run" })] }],
-  [/runs\/7000\/jobs/, { jobs: [reviewJob(70000, "trigger", false), reviewJob(70001, "review (claude-review, claude-review)", true)] }],
+  [/runs\/7000\/jobs/, { jobs: [reviewJob(70000, "trigger", false), reviewJob(70001, "review / review (claude-review, claude-review)", true)] }],
   [/check-runs\/70000\/annotations/, []],
   [/check-runs\/70001\/annotations/, [notice("pr-review-main", unreadList)]],
   ...queueRoutes().slice(0, 3),
