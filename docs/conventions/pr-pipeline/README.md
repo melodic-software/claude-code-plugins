@@ -759,6 +759,22 @@ still be queued or going, and it sends at most `limits.fix-ci-per-run` per run,
 lowest number first. Their run ids join the dispatched-runs record. The dispatcher job's
 concurrency group cancels a run in progress, so a burst of pushes ends in one listing.
 
+A head that fails only on what main already fixed gets main merged in, not a model round. When the
+head is behind main's tip (one compare read) and every failing check `fix-ci-context` would hand
+the fixer ended `success` on that tip and `failure` or `timed_out` on the compare's merge base (one
+check-runs read each), `fix-ci-context` merges the tip into a
+checkout of the head with `prepare.sh` (the `merge-base` scripts, base code, read-only token).
+A clean merge skips the model calls (`pr-unblock / fix-ci` posts `Skipped: no-model-turn`), and
+`apply-base-merge` pushes it through `patch-rules.json`'s `merge-base` row with no patch, as a
+`Lane-Activity: pr-unblock/fix-ci` commit that counts toward `loop.fix-ci-rounds`. That row's
+`workflow-staged` refusal, for a merge that would push the pull request's own `.github/workflows/`
+changes, escalates as it does for resolve-conflicts. A merge that conflicts or escalates, a merge
+step that fails, a failed read, or a head that already carries the `no-model-turn` check runs the
+fixer as before, on the same context. So does a check that passed on the merge base or has no
+completed run there: main's tip lacks the pull request's change, so a failure the pull request
+causes passes there too. After a base merge the next head's merge base is the main commit it took,
+where the check passed, so a later head never takes a second merge for the same failure.
+
 `pr-refine`'s `fix-docs` runs the same way in three jobs of `pr-refine.yml`: `fix-docs` (a
 `read` skill in patch output mode with no prepare mode, on run-claude-cli with the pr-unblock
 role's API key) runs `ai-slop:audit fix` on the PR's changed Markdown files;

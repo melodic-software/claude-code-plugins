@@ -3603,7 +3603,7 @@ jobs:
       inputs.pr-number != '' && inputs.activity == 'fix-ci'
       && format('{0}', github.event.sender.id) != vars.AUTOMATION_LANES_APP_SENDER_ID
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
@@ -3611,11 +3611,19 @@ jobs:
       actions: read
       statuses: read
     outputs:
-      proceed: ${{ steps.context.outputs.proceed }}
+      proceed: >-
+        ${{ steps.context.outputs.stale-base-sha != ''
+        && (steps.prepare.outputs.merge-state == 'clean' && 'false' || 'true')
+        || steps.context.outputs.proceed }}
+      base-merge: ${{ steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state == 'clean' }}
+      base-sha: ${{ steps.context.outputs.stale-base-sha }}
+      conflict-tree: ${{ steps.prepare.outputs.conflict-tree }}
       head-sha: ${{ steps.context.outputs.head-sha }}
       escalation-reason: ${{ steps.context.outputs.escalation-reason }}
       context-sha256: ${{ steps.context.outputs.context-sha256 }}
-      skip-reason: ${{ steps.context.outputs.skip-reason }}
+      skip-reason: >-
+        ${{ steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state == 'clean' && 'no-model-turn'
+        || steps.context.outputs.skip-reason }}
       lane-escalated: ${{ steps.context.outputs.lane-escalated }}
       stop-resolved: ${{ steps.context.outputs.stop-resolved }}
       model-rung: ${{ steps.context.outputs.model-rung }}
@@ -3682,6 +3690,7 @@ jobs:
           CONTEXT_FILE: ${{ runner.temp }}/ci-context/context.json
           BASE_PATH: .base
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          TIP_SHA: ${{ steps.tip.outputs.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/ci-context"
           # The listed review bots' ids (review-threads.reviewer-ids), one per line.
@@ -3689,10 +3698,77 @@ jobs:
           export REVIEWER_IDS
           node .base/.github/scripts/pr-unblock/fix-ci-context.mjs
 
+      - name: Resolve the slot for the base merge
+        id: slot
+        if: steps.context.outputs.stale-base-sha != ''
+        continue-on-error: true
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        with:
+          lane: pr-unblock
+          activity: fix-ci
+          base-path: .base
+          output-path: ${{ runner.temp }}/resolved-config.json
+          pr-number: ${{ inputs.pr-number }}
+          head-sha: ${{ steps.context.outputs.head-sha }}
+          prepare-supported: "true"
+          applied-by-supported: patch
+          standards-path: ${{ steps.standards.outputs.path }}
+
+      - name: Copy the merge scripts from the base
+        id: merge-bin
+        if: steps.slot.outcome == 'success' && steps.slot.outputs.applies == 'true'
+        continue-on-error: true
+        env:
+          BIN: ${{ runner.temp }}/merge-base-bin
+          RESOLVED: ${{ runner.temp }}/resolved-config.json
+        run: >-
+          bash .base/.github/scripts/merge-base/stage-bin.sh
+          .base/.github/scripts/merge-base/prepare.sh
+          .base/plugins/source-control/scripts/resolve-version-bump-conflict.sh
+
+      - name: Check out the PR head for the base merge
+        id: head-checkout
+        if: steps.merge-bin.outcome == 'success'
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.context.outputs.head-sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge main's tip into the head
+        id: prepare
+        if: steps.head-checkout.outcome == 'success'
+        continue-on-error: true
+        working-directory: head
+        env:
+          GIT_AUTHOR_NAME: melodic-automation-lanes[bot]
+          GIT_AUTHOR_EMAIL: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}+melodic-automation-lanes[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: melodic-automation-lanes[bot]
+          GIT_COMMITTER_EMAIL: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}+melodic-automation-lanes[bot]@users.noreply.github.com
+          LOOP_NO_PROGRESS: ${{ steps.merge-bin.outputs.no-progress }}
+          GIT_NO_REPLACE_OBJECTS: "1"
+          BIN: ${{ runner.temp }}/merge-base-bin
+          OUT: ${{ runner.temp }}/merge-base-out
+          PREPARE_SHA256: ${{ steps.merge-bin.outputs.prepare-sha256 }}
+          BUMP_SHA256: ${{ steps.merge-bin.outputs.resolve-version-bump-conflict-sha256 }}
+          HEAD_SHA: ${{ steps.context.outputs.head-sha }}
+          BASE_SHA: ${{ steps.context.outputs.stale-base-sha }}
+        run: bash "$GITHUB_WORKSPACE/.base/.github/scripts/merge-base/run-prepare.sh"
+
+      - name: Report a base merge that falls back to the fixer
+        if: steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state != 'clean'
+        env:
+          SLOT: ${{ steps.slot.outcome }}/${{ steps.slot.outputs.applies }}
+          STATE: ${{ steps.prepare.outcome }}/${{ steps.prepare.outputs.merge-state }}/${{ steps.prepare.outputs.escalation-reason }}
+        run: echo "::notice::main's tip would not merge cleanly into the head (slot $SLOT, merge $STATE); the fixer round runs on the head as it is"
+
       - name: Scan the upload for credentials
         id: scan-upload
         if: >-
           steps.context.outputs.proceed == 'true'
+          || steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state != 'clean'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .base/lib/publish-gate.mjs
@@ -3701,7 +3777,9 @@ jobs:
       - name: Upload the context
         id: upload
         if: >-
-          (steps.context.outputs.proceed == 'true') && steps.scan-upload.outputs.clean == 'true'
+          (steps.context.outputs.proceed == 'true'
+          || steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state != 'clean')
+          && steps.scan-upload.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ci-context-${{ github.run_attempt }}
@@ -4003,6 +4081,36 @@ jobs:
       patch-head-sha: ${{ needs.fix-ci-context.outputs.head-sha }}
       patch-human-gate: ${{ needs.fix-ci-context.outputs.lane-escalated == 'true' && 'lane-escalation' || '' }}
       reply-attempt: ${{ needs.fix-ci-fallback.result != 'skipped' && needs.fix-ci-fallback.outputs.scan-reply-attempt || needs.fix-ci-fallback.result == 'skipped' && needs.fix-ci-subscription.result != 'skipped' && needs.fix-ci-subscription.outputs.scan-reply-attempt || needs.fix-ci-fallback.result == 'skipped' && needs.fix-ci-subscription.result == 'skipped' && needs.fix-ci.outputs.scan-reply-attempt || '' }}
+
+  apply-base-merge:
+    name: Apply Base Merge
+    needs: fix-ci-context
+    if: ${{ !cancelled() && needs.fix-ci-context.outputs.base-merge == 'true' }}
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+      checks: write
+      issues: write
+      id-token: write
+    concurrency:
+      group: pr-pipeline-write-${{ inputs.pr-number }}
+      queue: max
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    with:
+      role: pr-unblock
+      lane: pr-unblock
+      activity: apply-patch
+      pr-number: ${{ inputs.pr-number }}
+      dispatcher-run-id: ${{ inputs.dispatcher-run-id }}
+      trusted-base: default-tip
+      patch-activity: fix-ci
+      patch-prepare: merge-base
+      patch-head-sha: ${{ needs.fix-ci-context.outputs.head-sha }}
+      patch-merge-base-sha: ${{ needs.fix-ci-context.outputs.base-sha }}
+      patch-merge-state: clean
+      patch-conflict-tree: ${{ needs.fix-ci-context.outputs.conflict-tree }}
+      patch-human-gate: ${{ needs.fix-ci-context.outputs.lane-escalated == 'true' && 'lane-escalation' || '' }}
 
   fix-ci-rung-up:
     name: Fix CI Rung Up
@@ -4321,6 +4429,7 @@ jobs:
       - fix-ci-context
       - apply-patch
       - apply-patch-rung-up
+      - apply-base-merge
       - sync-shared-copies-select
       - apply-shared-copies
       - fix-test-scope-select
@@ -4345,6 +4454,7 @@ jobs:
       || needs.apply-cdn-pins-sync.outputs.escalation-reason != ''
       || needs.fix-ci-context.outputs.escalation-reason != ''
       || needs.apply-patch.outputs.escalation-reason != ''
+      || needs.apply-base-merge.outputs.escalation-reason != ''
       || needs.sync-shared-copies-select.outputs.escalation-reason != ''
       || needs.apply-shared-copies.outputs.escalation-reason != ''
       || needs.fix-test-scope-select.outputs.escalation-reason != ''
@@ -4361,6 +4471,7 @@ jobs:
       || needs.apply-cdn-pins-sync.result == 'success' && needs.apply-cdn-pins-sync.outputs.skip-reason == ''
       || needs.apply-patch.result == 'success' && needs.apply-patch.outputs.skip-reason == ''
       || needs.apply-patch-rung-up.result == 'success' && needs.apply-patch-rung-up.outputs.skip-reason == ''
+      || needs.apply-base-merge.result == 'success' && needs.apply-base-merge.outputs.skip-reason == ''
       || needs.apply-shared-copies.result == 'success' && needs.apply-shared-copies.outputs.skip-reason == ''
       || needs.apply-test-scope.result == 'success' && needs.apply-test-scope.outputs.skip-reason == ''
       || needs.address-feedback-select.result == 'success' && needs.address-feedback-select.outputs.stop-resolved == 'true'
@@ -4426,6 +4537,7 @@ jobs:
             || needs.fix-ci-context.outputs.escalation-reason
             || needs.apply-patch.outputs.escalation-reason
             || needs.apply-patch-rung-up.outputs.escalation-reason
+            || needs.apply-base-merge.outputs.escalation-reason
             || needs.apply-patch.outputs.rung-up == 'true'
             && !(needs.apply-patch-rung-up.result == 'success' && needs.apply-patch-rung-up.outputs.patch-skip-reason == '')
             && 'ci-fix-escalated'
@@ -4465,6 +4577,7 @@ jobs:
       - fix-ci-context
       - apply-patch
       - apply-patch-rung-up
+      - apply-base-merge
       - sync-shared-copies-select
       - apply-shared-copies
       - fix-test-scope-select
@@ -4487,6 +4600,7 @@ jobs:
       || needs.apply-cdn-pins-sync.outputs.escalation-reason != ''
       || needs.fix-ci-context.outputs.escalation-reason != ''
       || needs.apply-patch.outputs.escalation-reason != ''
+      || needs.apply-base-merge.outputs.escalation-reason != ''
       || needs.sync-shared-copies-select.outputs.escalation-reason != ''
       || needs.apply-shared-copies.outputs.escalation-reason != ''
       || needs.fix-test-scope-select.outputs.escalation-reason != ''
@@ -4528,6 +4642,7 @@ jobs:
         || needs.fix-ci-context.outputs.escalation-reason
         || needs.apply-patch.outputs.escalation-reason
         || needs.apply-patch-rung-up.outputs.escalation-reason
+        || needs.apply-base-merge.outputs.escalation-reason
         || needs.apply-patch.outputs.rung-up == 'true' && 'ci-fix-escalated'
         || needs.sync-shared-copies-select.outputs.escalation-reason
         || needs.apply-shared-copies.outputs.escalation-reason
