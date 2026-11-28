@@ -2279,6 +2279,7 @@ const readsFallback = (job) =>
   (job.steps ?? []).some((step) => isLauncherStep(step, "run-claude-cli") && step.with?.["fallback-token"] === FALLBACK_VALUE) ||
   evalLegReadsFallback(job) ||
   (job.uses === READ_RUNNER && job.with?.fallback === "fallback" && job.secrets?.["fallback-claude-code-oauth-token"] === FALLBACK_VALUE) ||
+  (job.uses === "./.github/workflows/pr-review-main-leg.yml" && job.with?.leg === "fallback" && job.secrets?.credential === FALLBACK_VALUE) ||
   (claudeReads(job).includes(FALLBACK_SECRET) && !claudeReads(withoutPresenceChecks(job)).includes(FALLBACK_SECRET));
 test("the fallback token is allowed only in a plugin eval leg's eval and probe steps", () => {
   const token = { CLAUDE_CODE_OAUTH_TOKEN: FALLBACK_VALUE };
@@ -8958,6 +8959,7 @@ test("every job that runs or reads untrusted head content has a read-only Action
     "maintenance-measure-skill-edit-pass.yml": ["run-eval"],
     "intake-triage.yml": ["refine-issue", "refine-issue-subscription"],
     "pr-review-main.yml": ["review", "review-subscription", "review-fallback"],
+    "pr-review-main-leg.yml": ["review"],
     "pr-verify.yml": ["check-intent", "check-intent-subscription", "check-intent-fallback"],
     "pr-rate-merge-risk.yml": ["rate-merge-risk", "rate-merge-risk-subscription", "rate-merge-risk-fallback"],
     "upstream-apply-changelog.yml": ["apply-changelog", "scan", "push-branches", "publish"],
@@ -9840,7 +9842,7 @@ for (const stage of ["generate", "triage"]) {
   });
 }
 
-const LEG_SUFFIX = /-(?:subscription|fallback|handoff)$/;
+const LEG_SUFFIX = /-(?:subscription|fallback|handoffs?)$/;
 function laneLegs(catalog, launched = (lane) => lane.currentSecrets) {
   const lanes = new Map();
   for (const role of catalog.roles) {
@@ -10048,6 +10050,12 @@ function markerNameProblems(files, load, readText) {
     const legRoles = new Set([
       ...selects.filter(([, s]) => s.with?.leg === "key").map(([, s]) => s.with.role),
       ...jobs.filter(([, job]) => job?.uses === READ_RUNNER).map(([, job]) => job.with?.role),
+      ...jobs
+        .filter(([, job]) => String(job?.uses ?? "").startsWith("./.github/workflows/") && job.with?.leg === "key")
+        .flatMap(([, job]) =>
+          Object.values(load(job.uses.slice("./.github/workflows/".length))?.jobs ?? {})
+            .flatMap((calleeJob) => (calleeJob?.steps ?? []).filter((s) => String(s?.uses ?? "").startsWith(SELECT_ACTION) && s.with?.leg === "key").map((s) => s.with.role)),
+        ),
     ]);
     for (const [id, step] of selects.filter(([, s]) => s.with?.leg === "start")) {
       const role = step.with?.role;
@@ -10142,7 +10150,7 @@ test("every select-model-credential next-leg call runs bare or under always(), n
     }
   }
   assert.ok(states.length >= 20, `found ${states.length} next-leg calls`);
-  for (const [where, condition] of states) assert.ok(condition === "" || condition === "${{ always() }}", `${where}: ${condition}`);
+  for (const [where, condition] of states) assert.ok(condition === "" || condition === "${{ always() }}" || condition === "${{ always() && inputs.leg != 'fallback' }}", `${where}: ${condition}`);
 });
 
 const EXPRESSION_KEYS = new Set(["default", "value", "env", "with", "if", "run"]);

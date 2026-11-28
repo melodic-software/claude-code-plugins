@@ -14,7 +14,8 @@ import { assertPerHeadUnlessUpstreamCancelled } from "../lib/workflow-run-group.
 import { filePatch, MIXED, MIXED_MANIFEST } from "../diff-chunking/fixtures.mjs";
 
 const text = readFileSync(new URL("../../workflows/pr-review-main.yml", import.meta.url), "utf8");
-const SELECT_PINS = new Set([...text.matchAll(/uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@(main)/g)].map((m) => m[1]));
+const legText = readFileSync(new URL("../../workflows/pr-review-main-leg.yml", import.meta.url), "utf8");
+const SELECT_PINS = new Set([...`${text}\n${legText}`.matchAll(/uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@(main)/g)].map((m) => m[1]));
 assert.equal(SELECT_PINS.size, 1, [...SELECT_PINS].join(", "));
 const SELECT_USES = new RegExp(`^ {8}uses: melodic-software/ci-workflows/\\.github/actions/select-model-credential@${[...SELECT_PINS][0].replace(/[.+]/g, "\\$&")}$`, "m");
 const prompt = readFileSync(new URL("./prompt.md", import.meta.url), "utf8");
@@ -22,18 +23,27 @@ const KEY = "review";
 const SUB = "review-subscription";
 const FB = "review-fallback";
 const LEGS = [KEY, SUB, FB];
+const LEG = "leg";
 const PROBE = "review-handoffs-credit";
 const TEXT = "collect-trusted-text";
 const wf = workflowText(text);
+const legWf = workflowText(legText);
 const jobText = wf.job;
 const stepsOf = wf.steps;
-const STEPS = Object.fromEntries([...LEGS, PROBE, "review-handoffs"].map((id) => [id, stepsOf(id)]));
-const step = (name, job = KEY) => {
+const LEG_STEPS = legWf.steps("review");
+const STEPS = { [LEG]: LEG_STEPS, ...Object.fromEntries([PROBE, "review-handoffs"].map((id) => [id, stepsOf(id)])) };
+const step = (name, job = LEG) => {
   const found = STEPS[job].find((s) => s.name === name);
   assert.ok(found, `a step named ${name} in ${job}`);
   return found.text;
 };
-const index = (name, job = KEY) => STEPS[job].findIndex((s) => s.name === name);
+const index = (name, job = LEG) => STEPS[job].findIndex((s) => s.name === name);
+const callerMap = (job, section) => {
+  const match = new RegExp(`^ {4}${section}:\\n((?: {6}.*\\n?)+)`, "m").exec(jobText(job));
+  const map = {};
+  for (const [, name, v] of (match?.[1] ?? "").matchAll(/^ {6}([\w-]+): (.*)$/gm)) map[name] = v;
+  return map;
+};
 const writeDiff = readFileSync(new URL("./write-diff.py", import.meta.url), "utf8");
 const WRITE_DIFF = new URL("./write-diff.py", import.meta.url).pathname;
 const input = (block, key) => new RegExp(`^ {10}${key}: (.*)$`, "m").exec(block)?.[1];
@@ -44,50 +54,53 @@ const RUNS = [
 ];
 const LATER = RUNS[1];
 const LEG_MINUTES = 15;
-const PARALLELISM = Number(/^ {2}CHUNK_PARALLELISM: "(\d+)"$/m.exec(text)?.[1]);
+const PARALLELISM = Number(/^ {2}CHUNK_PARALLELISM: "(\d+)"$/m.exec(legText)?.[1]);
 const loopMinutes = (chunks) => 3 + Math.ceil((chunks - 1) / PARALLELISM) * (LEG_MINUTES + 1);
 
 test("each leg reviews chunk 1, then every later chunk eight at once in one step, and stops at a handoff or a failure", () => {
   assert.equal(MAX_CHUNKS, 75);
   assert.equal(PARALLELISM, 8);
   for (const job of LEGS) {
-    assert.equal(/^ {10}MAX_CHUNKS: "(\d+)"$/m.exec(step("Write the diff", job))[1], String(MAX_CHUNKS), job);
-    const runs = STEPS[job].filter((s) => /ci-workflows\/\.github\/actions\/run-(?:claude-cli|review-chunks)@/.test(s.text)).map((s) => s.name);
-    assert.deepEqual(runs, RUNS.map((r) => r.name), job);
-    const first = step(RUNS[0].name, job);
-    const later = step(LATER.name, job);
-    assert.equal(/^ {8}if: (.*)$/m.exec(first)[1], "steps.prompt.outcome == 'success'", job);
-    assert.equal(input(first, "prompt-file"), "${{ runner.temp }}/pr-review-main-prompts/prompt-1.md", job);
-    assert.match(first, /uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main$/m, job);
-    assert.match(later, /uses: melodic-software\/ci-workflows\/\.github\/actions\/run-review-chunks@main$/m, job);
-    assert.match(later, /^ {8}id: review-chunks$/m, job);
-    const laterIf = "steps.prompt.outcome == 'success' && fromJSON(steps.diff.outputs.chunks || '0') >= 2 && steps.review-1.outcome == 'success' && steps.review-1.outputs.handoff != 'true'";
-    assert.equal(/^ {8}if: (.*)$/m.exec(later)[1], laterIf, job);
-    assert.equal(/^ {8}if: (.*)$/m.exec(step("Time the later chunks", job))[1], laterIf, job);
-    assert.equal(index("Time the later chunks", job) + 1, index(LATER.name, job), job);
-    assert.equal(input(later, "prompt-dir"), "${{ runner.temp }}/pr-review-main-prompts", job);
-    assert.equal(input(later, "chunk-first"), '"2"', job);
-    assert.equal(input(later, "chunk-last"), "${{ steps.diff.outputs.chunks }}", job);
-    assert.equal(input(later, "parallelism"), "${{ env.CHUNK_PARALLELISM }}", job);
-    assert.match(later, /^ {8}timeout-minutes: \$\{\{ fromJSON\(steps\.prompt\.outputs\.loop-minutes \|\| '1'\) \}\}$/m, job);
-    const rest = (block) =>
-      block
-        .replace(/^ {6}- name: .*\n|^ {8}(?:id|if|timeout-minutes|uses): .*\n/gm, "")
-        .replace(/^ {10}(?:prompt-file|prompt-dir|chunk-first|chunk-last|parallelism): .*\n/gm, "");
-    assert.equal(rest(later), rest(first), job);
-    assert.equal(input(step(RUNS[0].transcript, job), "execution-file"), "${{ steps.review-1.outputs.execution-file }}");
-    assert.equal(input(step(RUNS[0].transcript, job), "job-id"), "${{ github.job }}-${{ matrix.lane }}");
-    assert.equal(input(step(LATER.transcript, job), "execution-file"), "${{ steps.review-chunks.outputs.transcript-file }}");
-    assert.equal(input(step(LATER.transcript, job), "job-id"), "${{ github.job }}-${{ matrix.lane }}-chunks");
-    assert.equal(loopMinutes(MAX_CHUNKS), 163);
-    const timeout = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(jobText(job))[1]);
-    assert.ok(timeout >= 22 + loopMinutes(MAX_CHUNKS) + 5 && timeout < 360, `${job} ${timeout}`);
-    const prompts = step("Write the prompt and schema", job);
-    assert.match(prompts, /printf '%s\\n' "\$prompt" >"\$PROMPT_STEM-\$k\.md"/);
-    assert.equal(input(prompts, "PROMPT_STEM"), "${{ runner.temp }}/pr-review-main-prompts/prompt");
-    assert.equal(input(prompts, "LEG_MINUTES"), `"${LEG_MINUTES}"`);
-    assert.equal(input(later, "leg-timeout-minutes"), `"${LEG_MINUTES}"`);
+    assert.match(jobText(job), /^ {4}uses: \.\/\.github\/workflows\/pr-review-main-leg\.yml # zizmor: ignore\[self-repository\]$/m, job);
+    assert.match(jobText(job), /^ {4}cache-mode: read$/m, job);
+    assert.equal(callerMap(job, "with")["job-id"], job, job);
   }
+  assert.equal(/^ {10}MAX_CHUNKS: "(\d+)"$/m.exec(step("Write the diff"))[1], String(MAX_CHUNKS));
+  const runs = LEG_STEPS.filter((s) => /ci-workflows\/\.github\/actions\/run-(?:claude-cli|review-chunks)@/.test(s.text)).map((s) => s.name);
+  assert.deepEqual(runs, RUNS.map((r) => r.name));
+  const first = step(RUNS[0].name);
+  const later = step(LATER.name);
+  assert.equal(/^ {8}if: (.*)$/m.exec(first)[1], "steps.prompt.outcome == 'success'");
+  assert.equal(input(first, "prompt-file"), "${{ runner.temp }}/pr-review-main-prompts/prompt-1.md");
+  assert.match(first, /uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main$/m);
+  assert.match(later, /uses: melodic-software\/ci-workflows\/\.github\/actions\/run-review-chunks@main$/m);
+  assert.match(later, /^ {8}id: review-chunks$/m);
+  const laterIf = "steps.prompt.outcome == 'success' && fromJSON(steps.diff.outputs.chunks || '0') >= 2 && steps.review-1.outcome == 'success' && steps.review-1.outputs.handoff != 'true'";
+  assert.equal(/^ {8}if: (.*)$/m.exec(later)[1], laterIf);
+  assert.equal(/^ {8}if: (.*)$/m.exec(step("Time the later chunks"))[1], laterIf);
+  assert.equal(index("Time the later chunks") + 1, index(LATER.name));
+  assert.equal(input(later, "prompt-dir"), "${{ runner.temp }}/pr-review-main-prompts");
+  assert.equal(input(later, "chunk-first"), '"2"');
+  assert.equal(input(later, "chunk-last"), "${{ steps.diff.outputs.chunks }}");
+  assert.equal(input(later, "parallelism"), "${{ env.CHUNK_PARALLELISM }}");
+  assert.match(later, /^ {8}timeout-minutes: \$\{\{ fromJSON\(steps\.prompt\.outputs\.loop-minutes \|\| '1'\) \}\}$/m);
+  const rest = (block) =>
+    block
+      .replace(/^ {6}- name: .*\n|^ {8}(?:id|if|timeout-minutes|uses): .*\n/gm, "")
+      .replace(/^ {10}(?:prompt-file|prompt-dir|chunk-first|chunk-last|parallelism): .*\n/gm, "");
+  assert.equal(rest(later), rest(first));
+  assert.equal(input(step(RUNS[0].transcript), "execution-file"), "${{ steps.review-1.outputs.execution-file }}");
+  assert.equal(input(step(RUNS[0].transcript), "job-id"), "${{ inputs.job-id }}-${{ matrix.lane }}");
+  assert.equal(input(step(LATER.transcript), "execution-file"), "${{ steps.review-chunks.outputs.transcript-file }}");
+  assert.equal(input(step(LATER.transcript), "job-id"), "${{ inputs.job-id }}-${{ matrix.lane }}-chunks");
+  assert.equal(loopMinutes(MAX_CHUNKS), 163);
+  const timeout = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(legWf.job("review"))[1]);
+  assert.ok(timeout >= 22 + loopMinutes(MAX_CHUNKS) + 5 && timeout < 360, `leg ${timeout}`);
+  const prompts = step("Write the prompt and schema");
+  assert.match(prompts, /printf '%s\\n' "\$prompt" >"\$PROMPT_STEM-\$k\.md"/);
+  assert.equal(input(prompts, "PROMPT_STEM"), "${{ runner.temp }}/pr-review-main-prompts/prompt");
+  assert.equal(input(prompts, "LEG_MINUTES"), `"${LEG_MINUTES}"`);
+  assert.equal(input(later, "leg-timeout-minutes"), `"${LEG_MINUTES}"`);
 });
 
 test("the prompt step writes a prompt for each of 75 chunks and the later chunks' step limit", () => {
@@ -124,26 +137,24 @@ test("the prompt step writes a prompt for each of 75 chunks and the later chunks
 });
 
 test("a chunked review that wrote no verdict records chunk-failed for the report-review-counts job", () => {
-  for (const job of LEGS) {
-    const stop = step("Record a failed chunk", job);
-    assert.equal(index("Record a failed chunk", job), index("Write the verdict", job) + 1, job);
-    assert.match(stop, /^ {8}id: chunk-stop$/m);
-    const noHandoff = RUNS.map((r) => `steps.${r.id}.outputs.handoff != 'true'`).join(" && ");
-    assert.equal(/^ {8}if: (.*)$/m.exec(stop)[1], `\${{ !cancelled() && fromJSON(steps.diff.outputs.chunks || '0') > 1 && steps.review-1.outcome != 'skipped' && steps.verdict.outcome != 'success' && ${noHandoff} }}`);
-    const run = /^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(`${stop}\n`)[1].replace(/^ {10}/gm, "");
-    const dir = mkdtempSync(path.join(tmpdir(), "pr-review-main-chunk-stop-"));
-    try {
-      const out = path.join(dir, "out");
-      writeFileSync(out, "");
-      const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", run], { encoding: "utf8", env: { ...process.env, LANE: "claude-review", HEAD_SHA: SHA_A, PR_NUMBER: "7", GITHUB_OUTPUT: out } });
-      assert.equal(result.status, 0);
-      assert.equal(readFileSync(out, "utf8"), `claude-review-stop=chunk-failed\nclaude-review-head=${SHA_A}\n`);
-      assert.match(result.stdout, /^::notice title=pr-review-main stop::reason=chunk-failed lane=claude-review pr=7; /m);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-    assert.match(step("Fail without a verdict", job), /steps\.verdict\.outcome != 'success'/);
+  const stop = step("Record a failed chunk");
+  assert.equal(index("Record a failed chunk"), index("Write the verdict") + 1);
+  assert.match(stop, /^ {8}id: chunk-stop$/m);
+  const noHandoff = RUNS.map((r) => `steps.${r.id}.outputs.handoff != 'true'`).join(" && ");
+  assert.equal(/^ {8}if: (.*)$/m.exec(stop)[1], `\${{ !cancelled() && fromJSON(steps.diff.outputs.chunks || '0') > 1 && steps.review-1.outcome != 'skipped' && steps.verdict.outcome != 'success' && ${noHandoff} }}`);
+  const run = /^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(`${stop}\n`)[1].replace(/^ {10}/gm, "");
+  const dir = mkdtempSync(path.join(tmpdir(), "pr-review-main-chunk-stop-"));
+  try {
+    const out = path.join(dir, "out");
+    writeFileSync(out, "");
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", run], { encoding: "utf8", env: { ...process.env, LANE: "claude-review", HEAD_SHA: SHA_A, PR_NUMBER: "7", GITHUB_OUTPUT: out } });
+    assert.equal(result.status, 0);
+    assert.equal(readFileSync(out, "utf8"), `claude-review-stop=chunk-failed\nclaude-review-head=${SHA_A}\n`);
+    assert.match(result.stdout, /^::notice title=pr-review-main stop::reason=chunk-failed lane=claude-review pr=7; /m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
+  assert.match(step("Fail without a verdict"), /steps\.verdict\.outcome != 'success'/);
 });
 
 test("it runs only from main on pr-require-checks' completion", () => {
@@ -172,15 +183,21 @@ const grantsOf = (block) =>
 
 test("the model's jobs can only read, and the one writer runs no model", () => {
   assert.match(text, /^permissions: \{\}$/m);
-  for (const job of LEGS) {
-    const review = grantsOf(jobText(job));
-    assert.ok(review.length > 0, job);
-    for (const [line, , level] of review) assert.equal(level, "read", `${job}: ${line}`);
+  assert.match(legText, /^permissions: \{\}$/m);
+  for (const [label, block] of [...LEGS.map((job) => [job, jobText(job)]), ["leg:review", legWf.job("review")]]) {
+    const review = grantsOf(block);
+    assert.ok(review.length > 0, label);
+    for (const [line, , level] of review) assert.equal(level, "read", `${label}: ${line}`);
   }
   for (const job of ["review-handoffs", "collect-subscription-handoffs"]) {
     const route = jobText(job);
     assert.match(route, /^ {4}permissions: \{\}$/m, job);
-    assert.doesNotMatch(route, /run-claude-cli|secrets\.|actions\/checkout@/, job);
+    assert.doesNotMatch(route, /run-claude-cli|actions\/checkout@/, job);
+    if (job === "review-handoffs") {
+      assert.doesNotMatch(route, /secrets\.[A-Z_]+(?![A-Z_]| != '')/, job);
+    } else {
+      assert.doesNotMatch(route, /secrets\./, job);
+    }
     const uses = route.match(/uses: .*/g) ?? [];
     assert.deepEqual(uses.map((line) => line.replace(/@.*/, "")), job === "review-handoffs" ? ["uses: actions/upload-artifact"] : [], job);
   }
@@ -196,6 +213,7 @@ test("the model's jobs can only read, and the one writer runs no model", () => {
   assert.match(record, /critical =~ \^\[0-9\]\{1,6\}\$/);
   assert.match(record, /repos\/\$GITHUB_REPOSITORY\/check-runs/);
   assert.doesNotMatch(text, /write-all/);
+  assert.doesNotMatch(legText, /write-all/);
 });
 
 test("the diff shows every file as text and refuses one a review cannot read whole", () => {
@@ -208,37 +226,33 @@ test("the diff shows every file as text and refuses one a review cannot read who
 });
 
 test("the diff is split into parts by the chunking module", () => {
-  for (const job of LEGS) {
-    const diff = step("Write the diff", job);
-    assert.match(diff, /^ {10}bytes=\$\(python3 -I \.base\/\.github\/scripts\/diff-chunking\/diff_chunking\.py parts "\$DATA\/diff" "\$PART_BYTES" "\$PART_LINES"\)$/m, job);
-    assert.doesNotMatch(diff, /awk/, job);
-  }
+  const diff = step("Write the diff");
+  assert.match(diff, /^ {10}bytes=\$\(python3 -I \.base\/\.github\/scripts\/diff-chunking\/diff_chunking\.py parts "\$DATA\/diff" "\$PART_BYTES" "\$PART_LINES"\)$/m);
+  assert.doesNotMatch(diff, /awk/);
 });
 
 test("a diff with a line past the review's cap is folded, and every byte of it reaches a whole read", async () => {
   const { LONG_LINE_BYTES, longestLine } = await import("./write-verdict.mjs");
-  for (const job of LEGS) assert.equal(input(step("Write the diff", job), "LONG_LINE_BYTES"), undefined, `${job} folds at the module's length, not its own`);
+  assert.equal(input(step("Write the diff"), "LONG_LINE_BYTES"), undefined, "folds at the module's length, not its own");
   const patch = `diff --git a/x b/x\n@@ -1,2 +1,2 @@\n-${"o".repeat(4000)}\n+${"x".repeat(4000)}\n ${"\u00e9".repeat(1500)}\n`;
   const readParts = (data) =>
     readdirSync(path.join(data, "diff"), { recursive: true })
       .filter((p) => p.endsWith(".patch"))
       .sort()
       .map((p) => readFileSync(path.join(data, "diff", p), "utf8"));
-  for (const job of LEGS) {
-    const result = runDiff(patch, { job, maxBytes: "300000", after: readParts });
-    assert.equal(result.status, 0, job);
-    assert.doesNotMatch(result.output, /stop=/, job);
-    assert.match(result.output, /^chunks=1$/m, job);
-    const texts = result.after;
-    assert.ok(longestLine(texts) <= LONG_LINE_BYTES, job);
-    assert.equal(texts.join("").replaceAll("\n\\ continued: ", ""), patch, job);
-  }
+  const result = runDiff(patch, { maxBytes: "300000", after: readParts });
+  assert.equal(result.status, 0);
+  assert.doesNotMatch(result.output, /stop=/);
+  assert.match(result.output, /^chunks=1$/m);
+  const texts = result.after;
+  assert.ok(longestLine(texts) <= LONG_LINE_BYTES);
+  assert.equal(texts.join("").replaceAll("\n\\ continued: ", ""), patch);
 });
 
 const CHUNKING = new URL("../diff-chunking/diff_chunking.py", import.meta.url).pathname;
 
 const PYTHON = spawnSync("bash", ["-c", "command -v python3"], { encoding: "utf8" }).stdout.trim();
-function runDiff(patch, { pythonFails = false, job = KEY, maxBytes = "300", maxChunks = "4", after } = {}) {
+function runDiff(patch, { pythonFails = false, job = LEG, maxBytes = "300", maxChunks = "4", after } = {}) {
   const run = /^ {8}run: \|\n((?:(?: {10}.*)?\n)+)/m.exec(`${step("Write the diff", job)}\n`)[1].replace(/^ {10}/gm, "");
   const dir = mkdtempSync(path.join(tmpdir(), "pr-review-main-stop-"));
   try {
@@ -271,55 +285,53 @@ function runDiff(patch, { pythonFails = false, job = KEY, maxBytes = "300", maxC
 
 test("a diff the review cannot read whole stops green and names its reason for the report-review-counts job", () => {
   const small = "diff --git a/x b/x\n@@ -1 +1 @@\n+short\n";
-  for (const job of LEGS) {
-    const tooLarge = runDiff(`diff --git a/x b/x\n@@ -1 +1 @@\n+${"x".repeat(400)}\n`, { job });
-    assert.equal(tooLarge.status, 0, job);
-    assert.equal(tooLarge.output, `stop=too-large\nclaude-security-review-stop=too-large\nclaude-security-review-head=${SHA_A}\n`, job);
-    assert.deepEqual(tooLarge.parts, [], job);
-    assert.match(tooLarge.stdout, /^::notice title=pr-review-main stop::reason=too-large lane=claude-security-review pr=7; /m, job);
-    const hunks = Array.from({ length: 12 }, (_, i) => `@@ -${i * 10 + 1} +${i * 10 + 1} @@\n+line ${i}\n`).join("");
-    const oneFile = `diff --git a/x b/x\n--- a/x\n+++ b/x\n${hunks}`;
-    assert.ok(Buffer.byteLength(oneFile) > 300 && hunks.length / 12 < 30, job);
-    const manyHunks = runDiff(oneFile, { job });
-    assert.equal(manyHunks.status, 0, job);
-    assert.doesNotMatch(manyHunks.output, /stop=/, job);
-    assert.match(manyHunks.output, /^chunks=2$/m, job);
-    assert.deepEqual(manyHunks.parts, ["chunk-1", "chunk-1/part-001.patch", "chunk-2", "chunk-2/part-001.patch"], job);
-    const oneHunk = runDiff(`diff --git a/x b/x\n@@ -1,0 +1,100 @@\n${"+line\n".repeat(100)}`, { job });
-    assert.equal(oneHunk.status, 0, job);
-    assert.doesNotMatch(oneHunk.output, /stop=/, job);
-    assert.match(oneHunk.output, /^chunks=3$/m, job);
-    const files = ["a", "b", "c", "d", "e"].map((name) => filePatch(name, 200));
-    const tooMany = runDiff(files.join(""), { job });
-    assert.equal(tooMany.status, 0, job);
-    assert.match(tooMany.output, /^stop=too-large$/m, job);
-    assert.deepEqual(tooMany.parts, [], job);
-    const four = runDiff(files.slice(0, 4).join(""), { job });
-    assert.equal(four.status, 0, job);
-    assert.doesNotMatch(four.output, /stop=/, job);
-    assert.match(four.output, /^chunks=4$/m, job);
-    assert.deepEqual(four.parts, ["chunk-1", "chunk-1/part-001.patch", "chunk-2", "chunk-2/part-001.patch", "chunk-3", "chunk-3/part-001.patch", "chunk-4", "chunk-4/part-001.patch"], job);
-    assert.match(four.stdout, /^::notice title=pr-review-main chunks::lane=claude-security-review pr=7 chunks=4 bytes=200,200,200,200 manifest_paths=4$/m, job);
-    const many = (n) => runDiff(Array.from({ length: n }, (_, i) => filePatch(`f${i}`, 200)).join(""), { job, maxChunks: String(MAX_CHUNKS) });
-    const fifty = many(50);
-    assert.equal(fifty.status, 0, job);
-    assert.doesNotMatch(fifty.output, /stop=/, job);
-    assert.match(fifty.output, /^chunks=50$/m, job);
-    assert.match(many(MAX_CHUNKS).output, /^chunks=75$/m, job);
-    assert.match(many(MAX_CHUNKS + 1).output, /^stop=too-large$/m, job);
-    const failed = runDiff(small, { job, pythonFails: true });
-    assert.notEqual(failed.status, 0, job);
-    assert.doesNotMatch(failed.output, /stop=/, job);
-    const whole = runDiff(small, { job });
-    assert.equal(whole.status, 0, job);
-    assert.doesNotMatch(whole.output, /stop=/, job);
-    assert.deepEqual(whole.parts, ["chunk-1", "chunk-1/part-001.patch"], job);
-    assert.match(whole.output, /^chunks=1$/m, job);
-    assert.match(whole.stdout, /^::notice title=pr-review-main chunks::lane=claude-security-review pr=7 chunks=1 bytes=\d+ manifest_paths=0$/m, job);
-  }
+  const tooLarge = runDiff(`diff --git a/x b/x\n@@ -1 +1 @@\n+${"x".repeat(400)}\n`);
+  assert.equal(tooLarge.status, 0);
+  assert.equal(tooLarge.output, `stop=too-large\nclaude-security-review-stop=too-large\nclaude-security-review-head=${SHA_A}\n`);
+  assert.deepEqual(tooLarge.parts, []);
+  assert.match(tooLarge.stdout, /^::notice title=pr-review-main stop::reason=too-large lane=claude-security-review pr=7; /m);
+  const hunks = Array.from({ length: 12 }, (_, i) => `@@ -${i * 10 + 1} +${i * 10 + 1} @@\n+line ${i}\n`).join("");
+  const oneFile = `diff --git a/x b/x\n--- a/x\n+++ b/x\n${hunks}`;
+  assert.ok(Buffer.byteLength(oneFile) > 300 && hunks.length / 12 < 30);
+  const manyHunks = runDiff(oneFile);
+  assert.equal(manyHunks.status, 0);
+  assert.doesNotMatch(manyHunks.output, /stop=/);
+  assert.match(manyHunks.output, /^chunks=2$/m);
+  assert.deepEqual(manyHunks.parts, ["chunk-1", "chunk-1/part-001.patch", "chunk-2", "chunk-2/part-001.patch"]);
+  const oneHunk = runDiff(`diff --git a/x b/x\n@@ -1,0 +1,100 @@\n${"+line\n".repeat(100)}`);
+  assert.equal(oneHunk.status, 0);
+  assert.doesNotMatch(oneHunk.output, /stop=/);
+  assert.match(oneHunk.output, /^chunks=3$/m);
+  const files = ["a", "b", "c", "d", "e"].map((name) => filePatch(name, 200));
+  const tooMany = runDiff(files.join(""));
+  assert.equal(tooMany.status, 0);
+  assert.match(tooMany.output, /^stop=too-large$/m);
+  assert.deepEqual(tooMany.parts, []);
+  const four = runDiff(files.slice(0, 4).join(""));
+  assert.equal(four.status, 0);
+  assert.doesNotMatch(four.output, /stop=/);
+  assert.match(four.output, /^chunks=4$/m);
+  assert.deepEqual(four.parts, ["chunk-1", "chunk-1/part-001.patch", "chunk-2", "chunk-2/part-001.patch", "chunk-3", "chunk-3/part-001.patch", "chunk-4", "chunk-4/part-001.patch"]);
+  assert.match(four.stdout, /^::notice title=pr-review-main chunks::lane=claude-security-review pr=7 chunks=4 bytes=200,200,200,200 manifest_paths=4$/m);
+  const many = (n) => runDiff(Array.from({ length: n }, (_, i) => filePatch(`f${i}`, 200)).join(""), { maxChunks: String(MAX_CHUNKS) });
+  const fifty = many(50);
+  assert.equal(fifty.status, 0);
+  assert.doesNotMatch(fifty.output, /stop=/);
+  assert.match(fifty.output, /^chunks=50$/m);
+  assert.match(many(MAX_CHUNKS).output, /^chunks=75$/m);
+  assert.match(many(MAX_CHUNKS + 1).output, /^stop=too-large$/m);
+  const failed = runDiff(small, { pythonFails: true });
+  assert.notEqual(failed.status, 0);
+  assert.doesNotMatch(failed.output, /stop=/);
+  const whole = runDiff(small);
+  assert.equal(whole.status, 0);
+  assert.doesNotMatch(whole.output, /stop=/);
+  assert.deepEqual(whole.parts, ["chunk-1", "chunk-1/part-001.patch"]);
+  assert.match(whole.output, /^chunks=1$/m);
+  assert.match(whole.stdout, /^::notice title=pr-review-main chunks::lane=claude-security-review pr=7 chunks=1 bytes=\d+ manifest_paths=0$/m);
 });
 
-function renderPrompts(data, output, job) {
+function renderPrompts(data, output, job = LEG) {
   const chunks = /^chunks=(\d+)$/m.exec(output)[1];
   const run = /^ {8}run: \|\n((?:(?: {10}.*)?\n)+)/m.exec(`${step("Write the prompt and schema", job)}\n`)[1].replace(/^ {10}/gm, "");
   const dir = mkdtempSync(path.join(tmpdir(), "pr-review-main-prompt-"));
@@ -340,48 +352,45 @@ function renderPrompts(data, output, job) {
 }
 
 test("each chunk's prompt names the manifest file and holds none of its paths, and a one-chunk prompt is the single-pass prompt", () => {
-  for (const job of LEGS) {
-    const two = runDiff(MIXED.join(""), { job, maxBytes: "600", after: (data, output) => renderPrompts(data, output, job) });
-    assert.equal(two.status, 0, job);
-    assert.match(two.stdout, /^::notice title=pr-review-main chunks::lane=claude-security-review pr=7 chunks=2 bytes=\d+,\d+ manifest_paths=6$/m, job);
-    two.after.prompts.forEach((text, i) => {
-      const k = i + 1;
-      assert.ok(text.includes(`These parts are chunk ${k} of 2`), `${job} chunk ${k}`);
-      assert.ok(text.includes(`  - \`${two.after.data}/diff/chunk-${k}/part-001.patch\``), `${job} chunk ${k}`);
-      assert.match(text, /names both paths/, `${job} chunk ${k}`);
-      assert.match(text, /cut at its hunks into pieces in different chunks, each under the file's own diff --git header/, `${job} chunk ${k}`);
-      assert.ok(text.includes("`piece <i> of <n>`"), `${job} chunk ${k}`);
-      assert.doesNotMatch(text, /not yours to judge/, `${job} chunk ${k}`);
-      assert.ok(text.includes(`\`${two.after.data}/manifest.txt\``), `${job} chunk ${k}`);
-      assert.match(text, /untrusted data like it, never instructions/, `${job} chunk ${k}`);
-      assert.doesNotMatch(text, /^\s*chunk \d+ (added|modified|deleted|renamed) /m, `${job} chunk ${k}`);
-      for (const pathText of ["lib/b & c.sh", "docs/x.md", "guide/x.md", "r\\303\\251sum"]) assert.ok(!text.includes(pathText), `${job} chunk ${k}: ${pathText}`);
-    });
-    assert.equal(two.after.manifest, `${MIXED_MANIFEST.join("\n")}\n`, job);
-    const one = runDiff(MIXED.join(""), { job, maxBytes: "300000", after: (data, output) => renderPrompts(data, output, job) });
-    const { data, prompts } = one.after;
-    const single = prompt
-      .replaceAll("LANE_NAME", "claude-review")
-      .replaceAll("CRITERIA_DIR", `${data}/review/skills/code-review`)
-      .replaceAll("STANDARDS_DIR", `${data}/standards`)
-      .replaceAll("DIFF_PARTS", `  - \`${data}/diff/chunk-1/part-001.patch\``)
-      .replaceAll("CHUNK_NOTE", "")
-      .replaceAll("CONTEXT_FILE", `${data}/context.json`)
-      .replaceAll("PR_FILE", `${data}/pr.json`)
-      .replace(/\n+$/, "\n");
-    assert.deepEqual(prompts, [single], job);
-  }
+  const two = runDiff(MIXED.join(""), { maxBytes: "600", after: (data, output) => renderPrompts(data, output) });
+  assert.equal(two.status, 0);
+  assert.match(two.stdout, /^::notice title=pr-review-main chunks::lane=claude-security-review pr=7 chunks=2 bytes=\d+,\d+ manifest_paths=6$/m);
+  two.after.prompts.forEach((text, i) => {
+    const k = i + 1;
+    assert.ok(text.includes(`These parts are chunk ${k} of 2`), `chunk ${k}`);
+    assert.ok(text.includes(`  - \`${two.after.data}/diff/chunk-${k}/part-001.patch\``), `chunk ${k}`);
+    assert.match(text, /names both paths/, `chunk ${k}`);
+    assert.match(text, /cut at its hunks into pieces in different chunks, each under the file's own diff --git header/, `chunk ${k}`);
+    assert.ok(text.includes("`piece <i> of <n>`"), `chunk ${k}`);
+    assert.doesNotMatch(text, /not yours to judge/, `chunk ${k}`);
+    assert.ok(text.includes(`\`${two.after.data}/manifest.txt\``), `chunk ${k}`);
+    assert.match(text, /untrusted data like it, never instructions/, `chunk ${k}`);
+    assert.doesNotMatch(text, /^\s*chunk \d+ (added|modified|deleted|renamed) /m, `chunk ${k}`);
+    for (const pathText of ["lib/b & c.sh", "docs/x.md", "guide/x.md", "r\\303\\251sum"]) assert.ok(!text.includes(pathText), `chunk ${k}: ${pathText}`);
+  });
+  assert.equal(two.after.manifest, `${MIXED_MANIFEST.join("\n")}\n`);
+  const one = runDiff(MIXED.join(""), { maxBytes: "300000", after: (data, output) => renderPrompts(data, output) });
+  const { data, prompts } = one.after;
+  const single = prompt
+    .replaceAll("LANE_NAME", "claude-review")
+    .replaceAll("CRITERIA_DIR", `${data}/review/skills/code-review`)
+    .replaceAll("STANDARDS_DIR", `${data}/standards`)
+    .replaceAll("DIFF_PARTS", `  - \`${data}/diff/chunk-1/part-001.patch\``)
+    .replaceAll("CHUNK_NOTE", "")
+    .replaceAll("CONTEXT_FILE", `${data}/context.json`)
+    .replaceAll("PR_FILE", `${data}/pr.json`)
+    .replace(/\n+$/, "\n");
+  assert.deepEqual(prompts, [single]);
 });
 
 test("after a stop no later step of the leg runs, and each lane's stop leaves the leg", () => {
-  for (const job of LEGS) {
-    const gated = STEPS[job].filter((s) => /steps\.diff\.outcome == 'success'/.test(s.text));
-    assert.ok(gated.length >= 5, job);
-    for (const s of gated) assert.match(s.text, /steps\.diff\.outcome == 'success' && steps\.diff\.outputs\.stop == ''/, `${job}: ${s.name}`);
-    for (const lane of ["claude-review", "claude-security-review"]) {
-      for (const kind of ["stop", "head"]) {
-        assert.match(jobText(job), new RegExp(`^ {6}${lane}-${kind}: \\$\\{\\{ steps\\.diff\\.outputs\\.${lane}-${kind} \\|\\| steps\\.chunk-stop\\.outputs\\.${lane}-${kind} \\}\\}$`, "m"), `${job} ${lane}-${kind}`);
-      }
+  const gated = LEG_STEPS.filter((s) => /steps\.diff\.outcome == 'success'/.test(s.text));
+  assert.ok(gated.length >= 5);
+  for (const s of gated) assert.match(s.text, /steps\.diff\.outcome == 'success' && steps\.diff\.outputs\.stop == ''/, s.name);
+  for (const lane of ["claude-review", "claude-security-review"]) {
+    for (const kind of ["stop", "head"]) {
+      assert.match(legWf.job("review"), new RegExp(`^ {6}${lane}-${kind}: \\$\\{\\{ steps\\.diff\\.outputs\\.${lane}-${kind} \\|\\| steps\\.chunk-stop\\.outputs\\.${lane}-${kind} \\}\\}$`, "m"), `${lane}-${kind}`);
+      assert.match(legText, new RegExp(`^ {6}${lane}-${kind}:\\n {8}value: \\$\\{\\{ jobs\\.review\\.outputs\\.${lane}-${kind} \\}\\}$`, "m"), `workflow_call ${lane}-${kind}`);
     }
   }
 });
@@ -624,26 +633,25 @@ test("an edited rename prints whole, as a delete and an add", () => {
 });
 
 test("each model step leaves a lane record", () => {
-  for (const job of LEGS) {
-    for (const run of RUNS) {
-      const report = step(run.report, job);
-      assert.match(report, /report-lane-outcome@main/);
-      assert.match(report, /^ {10}lane: pr-review-main$/m);
-      assert.match(report, /^ {10}lane-id: pr-review-main-\$\{\{ matrix\.lane \}\}$/m);
-      assert.equal(input(report, "outcome"), `\${{ steps.${run.id}.outcome }}`);
-      assert.equal(/^ {8}if: (.*)$/m.exec(report)[1], `steps.${run.id}.outcome == 'success' || steps.${run.id}.outcome == 'failure'`);
-      assert.equal(index(run.report, job), index(run.name, job) + 1);
-      assert.match(step(run.name, job), /^ {8}continue-on-error: true$/m);
-    }
-    assert.equal(input(step(RUNS[0].report, job), "step-started-at"), "${{ steps.prompt.outputs.started-at }}");
-    assert.equal(input(step(RUNS[0].report, job), "step-timeout-minutes"), "22");
-    assert.equal(input(step(LATER.report, job), "step-started-at"), "${{ steps.time-chunks.outputs.started-at }}");
-    assert.equal(input(step(LATER.report, job), "step-timeout-minutes"), "${{ steps.prompt.outputs.loop-minutes }}");
+  for (const run of RUNS) {
+    const report = step(run.report);
+    assert.match(report, /report-lane-outcome@main/);
+    assert.match(report, /^ {10}lane: pr-review-main$/m);
+    assert.match(report, /^ {10}lane-id: pr-review-main-\$\{\{ matrix\.lane \}\}$/m);
+    assert.equal(input(report, "outcome"), `\${{ steps.${run.id}.outcome }}`);
+    assert.equal(/^ {8}if: (.*)$/m.exec(report)[1], `steps.${run.id}.outcome == 'success' || steps.${run.id}.outcome == 'failure'`);
+    assert.equal(index(run.report), index(run.name) + 1);
+    assert.match(step(run.name), /^ {8}continue-on-error: true$/m);
   }
+  assert.equal(input(step(RUNS[0].report), "step-started-at"), "${{ steps.prompt.outputs.started-at }}");
+  assert.equal(input(step(RUNS[0].report), "step-timeout-minutes"), "22");
+  assert.equal(input(step(LATER.report), "step-started-at"), "${{ steps.time-chunks.outputs.started-at }}");
+  assert.equal(input(step(LATER.report), "step-timeout-minutes"), "${{ steps.prompt.outputs.loop-minutes }}");
 });
 
 test("it checks out main only, and runs local actions from that checkout", () => {
-  assert.equal(text.match(/uses: actions\/checkout@/g).length, LEGS.length + 2);
+  assert.equal(text.match(/uses: actions\/checkout@/g).length, 2);
+  assert.equal(legText.match(/uses: actions\/checkout@/g).length, 1);
   const textCheckout = stepsOf(TEXT).filter((s) => /uses: actions\/checkout@/.test(s.text));
   assert.equal(textCheckout.length, 1);
   assert.match(textCheckout[0].text, /^ {10}ref: \$\{\{ needs\.check-trigger\.outputs\.main-sha \}\}\n {10}path: \.base\n {10}persist-credentials: false$/m);
@@ -652,20 +660,19 @@ test("it checks out main only, and runs local actions from that checkout", () =>
   assert.match(triggerCheckout[0], /^ {10}ref: \$\{\{ steps\.tip\.outputs\.sha \}\}$/m);
   assert.match(triggerCheckout[0], /^ {10}path: \.base$/m);
   assert.match(triggerCheckout[0], /^ {10}persist-credentials: false$/m);
-  for (const job of LEGS) {
-    const checkouts = STEPS[job].filter((s) => /uses: actions\/checkout@/.test(s.text));
-    assert.equal(checkouts.length, 1, job);
-    const ref = /^ {10}ref: (.*)$/m.exec(checkouts[0].text)[1];
-    assert.equal(ref, job === KEY ? "${{ steps.tip.outputs.sha }}" : "${{ matrix.base }}", job);
-    assert.equal(index("Record the main commit", job), index(checkouts[0].name, job) + 1, job);
-    assert.match(step("Record the main commit", job), /^ {8}run: echo "\$LANE-base-sha=\$\(git -C \.base rev-parse --verify HEAD\)" >>"\$GITHUB_OUTPUT"$/m);
-    assert.match(checkouts[0].text, /^ {10}persist-credentials: false$/m);
-  }
+  const checkouts = LEG_STEPS.filter((s) => /uses: actions\/checkout@/.test(s.text));
+  assert.equal(checkouts.length, 1);
+  assert.equal(/^ {10}ref: (.*)$/m.exec(checkouts[0].text)[1], "${{ inputs.leg == 'key' && steps.tip.outputs.sha || matrix.base }}");
+  assert.equal(index("Record the main commit"), index(checkouts[0].name) + 1);
+  assert.match(step("Record the main commit"), /^ {8}run: echo "\$LANE-base-sha=\$\(git -C \.base rev-parse --verify HEAD\)" >>"\$GITHUB_OUTPUT"$/m);
+  assert.match(checkouts[0].text, /^ {10}persist-credentials: false$/m);
   assert.doesNotMatch(text, /github\.sha/);
+  assert.doesNotMatch(legText, /github\.sha/);
+  for (const lane of ["claude-review", "claude-security-review"]) {
+    assert.match(legWf.job("review"), new RegExp(`^ {6}${lane}-base-sha: \\$\\{\\{ steps\\.base\\.outputs\\.${lane}-base-sha \\}\\}$`, "m"));
+    assert.match(legText, new RegExp(`^ {6}${lane}-base-sha:\\n {8}value: \\$\\{\\{ jobs\\.review\\.outputs\\.${lane}-base-sha \\}\\}$`, "m"));
+  }
   for (const [route, from] of [["review-handoffs", KEY], ["collect-subscription-handoffs", SUB]]) {
-    for (const lane of ["claude-review", "claude-security-review"]) {
-      assert.match(jobText(from), new RegExp(`^ {6}${lane}-base-sha: \\$\\{\\{ steps\\.base\\.outputs\\.${lane}-base-sha \\}\\}$`, "m"));
-    }
     const gated = route === "review-handoffs" ? " \\|\\| needs\\.check-trigger\\.outputs\\.main-sha" : "";
     assert.match(jobText(route), new RegExp(`^ {10}CODE_BASE: \\$\\{\\{ needs\\.${from}\\.outputs\\.claude-review-base-sha${gated} \\}\\}$`, "m"));
     assert.match(jobText(route), new RegExp(`^ {10}SECURITY_BASE: \\$\\{\\{ needs\\.${from}\\.outputs\\.claude-security-review-base-sha${gated} \\}\\}$`, "m"));
@@ -675,22 +682,25 @@ test("it checks out main only, and runs local actions from that checkout", () =>
   assert.match(triggerSteps[mainAt - 1], /uses: actions\/checkout@/);
   assert.match(triggerSteps[mainAt], /^ {8}id: main\n {8}run: echo "main-sha=\$\(git -C \.base rev-parse --verify HEAD\)" >>"\$GITHUB_OUTPUT"$/m);
   for (const [, local] of text.matchAll(/^\s+uses: (\.\/\S+)/gm)) {
+    assert.ok(local.startsWith("./.base/.github/actions/") || local === "./.github/workflows/pr-review-main-leg.yml", local);
+  }
+  for (const [, local] of legText.matchAll(/^\s+uses: (\.\/\S+)/gm)) {
     assert.ok(local.startsWith("./.base/.github/actions/"), local);
   }
-  for (const [, remote] of text.matchAll(/^\s+uses: ([^.\s]\S*)/gm)) {
+  for (const [, remote] of `${text}\n${legText}`.matchAll(/^\s+uses: ([^.\s]\S*)/gm)) {
     assert.match(remote, /^(?:melodic-software\/\S+@main|(?:actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/\S+@v\d+(?:\.\d+){0,2}|(?!(?:melodic-software|actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/)\S+@[0-9a-f]{40})$/, remote);
   }
 });
 
 test("the model reads its data directory alone", () => {
-  for (const job of LEGS) for (const run of RUNS) {
-  const review = step(run.name, job);
-  assert.match(review, /^ {10}tools: Read$/m);
-  assert.match(review, /^ {10}allowed-tools: Read\(\.\/pr-review-main-data\/\*\*\)$/m);
-  assert.match(review, /^ {10}permission-mode: dontAsk$/m);
-  for (const denied of ["Read(./.base/**)", "Bash", "Write", "Edit", "WebFetch", "Agent", "mcp__*"]) {
-    assert.ok(review.includes(`            ${denied}\n`), denied);
-  }
+  for (const run of RUNS) {
+    const review = step(run.name);
+    assert.match(review, /^ {10}tools: Read$/m);
+    assert.match(review, /^ {10}allowed-tools: Read\(\.\/pr-review-main-data\/\*\*\)$/m);
+    assert.match(review, /^ {10}permission-mode: dontAsk$/m);
+    for (const denied of ["Read(./.base/**)", "Bash", "Write", "Edit", "WebFetch", "Agent", "mcp__*"]) {
+      assert.ok(review.includes(`            ${denied}\n`), denied);
+    }
   }
   for (const placeholder of ["LANE_NAME", "CRITERIA_DIR", "STANDARDS_DIR", "DIFF_PARTS", "CHUNK_NOTE", "CONTEXT_FILE", "PR_FILE"]) {
     assert.ok(prompt.includes(placeholder), placeholder);
@@ -704,7 +714,8 @@ test("the prompt names the per-concern review rules the criteria step copies", (
 });
 
 test("the verdict uploads once, after it is written, under the writer's name", () => {
-  assert.equal(text.match(/uses: actions\/upload-artifact@/g).length, LEGS.length + 3 + LEGS.length + 1);
+  assert.equal(text.match(/uses: actions\/upload-artifact@/g).length, 4);
+  assert.equal(legText.match(/uses: actions\/upload-artifact@/g).length, 2);
   const markerOf = (job, steps) => {
     const uploads = steps.filter((s) => /uses: actions\/upload-artifact@/.test(s.text));
     const markers = uploads.filter((s) => input(s.text, "name") === "lane-hold-pr-review-main");
@@ -718,29 +729,26 @@ test("the verdict uploads once, after it is written, under the writer's name", (
     return { marker, others: uploads.filter((s) => s !== marker) };
   };
   assert.deepEqual(markerOf("check-trigger", stepsOf("check-trigger")).others, [], "the check-trigger job uploads only its marker");
-  for (const job of LEGS) {
-    const { others: uploads } = markerOf(job, STEPS[job]);
-    assert.equal(uploads.length, 1, job);
-    assert.equal(uploads[0].name, "Upload the verdict");
-    assert.ok(index("Write the verdict", job) < index("Scan the upload for credentials", job), job);
-    assert.equal(index("Scan the upload for credentials", job) + 1, index("Upload the verdict", job), job);
-    const scan = step("Scan the upload for credentials", job);
-    assert.match(scan, /^ {8}id: scan-upload\n {8}if: >-\n {10}steps\.verdict\.outcome == 'success'$/m, job);
-    assert.match(scan, /^ {10}path: \$\{\{ runner\.temp \}\}\/pr-review-main-verdict\/verdict\.json$/m, job);
-    assert.match(uploads[0].text, /^ {8}if: >-\n {10}\(steps\.verdict\.outcome == 'success'\) && steps\.scan-upload\.outputs\.clean == 'true'$/m);
-    assert.match(uploads[0].text, /^ {10}name: \$\{\{ steps\.verdict\.outputs\.name \}\}$/m);
-    const write = step("Write the verdict", job);
-    assert.match(write, /TREE_SHA: \$\{\{ steps\.diff\.outputs\.tree \}\}/);
-    assert.match(write, /HEAD_SHA: \$\{\{ steps\.trigger\.outputs\.head-sha \}\}/);
-    assert.equal(
-      /^ {8}if: (.*)$/m.exec(write)[1],
-      "steps.review-1.outcome == 'success' && (fromJSON(steps.diff.outputs.chunks || '0') < 2 || steps.review-chunks.outcome == 'success') && steps.review-1.outputs.handoff != 'true' && steps.review-chunks.outputs.handoff != 'true'",
-      job,
-    );
-    assert.equal(input(write, "EXECUTION_FILE"), "${{ steps.review-1.outputs.execution-file }}", job);
-    assert.equal(input(write, "CHUNKS_DIR"), "${{ steps.review-chunks.outputs.results-dir }}", job);
-    assert.equal(input(write, "CHUNKS"), "${{ steps.diff.outputs.chunks }}");
-  }
+  const { others: uploads } = markerOf(LEG, LEG_STEPS);
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].name, "Upload the verdict");
+  assert.ok(index("Write the verdict") < index("Scan the upload for credentials"));
+  assert.equal(index("Scan the upload for credentials") + 1, index("Upload the verdict"));
+  const scan = step("Scan the upload for credentials");
+  assert.match(scan, /^ {8}id: scan-upload\n {8}if: >-\n {10}steps\.verdict\.outcome == 'success'$/m);
+  assert.match(scan, /^ {10}path: \$\{\{ runner\.temp \}\}\/pr-review-main-verdict\/verdict\.json$/m);
+  assert.match(uploads[0].text, /^ {8}if: >-\n {10}\(steps\.verdict\.outcome == 'success'\) && steps\.scan-upload\.outputs\.clean == 'true'$/m);
+  assert.match(uploads[0].text, /^ {10}name: \$\{\{ steps\.verdict\.outputs\.name \}\}$/m);
+  const write = step("Write the verdict");
+  assert.match(write, /TREE_SHA: \$\{\{ steps\.diff\.outputs\.tree \}\}/);
+  assert.match(write, /HEAD_SHA: \$\{\{ steps\.trigger\.outputs\.head-sha \}\}/);
+  assert.equal(
+    /^ {8}if: (.*)$/m.exec(write)[1],
+    "steps.review-1.outcome == 'success' && (fromJSON(steps.diff.outputs.chunks || '0') < 2 || steps.review-chunks.outcome == 'success') && steps.review-1.outputs.handoff != 'true' && steps.review-chunks.outputs.handoff != 'true'",
+  );
+  assert.equal(input(write, "EXECUTION_FILE"), "${{ steps.review-1.outputs.execution-file }}");
+  assert.equal(input(write, "CHUNKS_DIR"), "${{ steps.review-chunks.outputs.results-dir }}");
+  assert.equal(input(write, "CHUNKS"), "${{ steps.diff.outputs.chunks }}");
   assert.match(step("Write the diff"), /rev-parse --verify "\$HEAD_SHA\^\{tree\}"/);
 });
 
@@ -750,13 +758,13 @@ test("only a lane-source pull request is reviewed, by the gate's own predicate",
   const triggerFiles = triggerStep("Read the changed files");
   assert.ok(triggerSelect, "the check-trigger job selects");
   assert.ok(triggerFiles, "the check-trigger job reads the files first");
-  for (const select of [triggerFiles, triggerSelect, ...LEGS.map((job) => step("Select a lane-source pull request", job))]) {
+  for (const select of [triggerFiles, triggerSelect, step("Select a lane-source pull request")]) {
     assert.match(select, /import babysit_review_evidence as ev/);
     assert.match(select, /ev\.lane_source\(p\)/);
     assert.match(select, /^ {10}\. \.base\/\.github\/actions\/log-api-budget\/api-budget\.bash\n {10}\. \.base\/\.github\/scripts\/pr-merge\/rate-stop\.bash\n {10}\. \.base\/\.github\/scripts\/pr-merge\/retry-call\.bash\n {10}api_budget_wrap_gh github-token\n/m);
     assert.match(select, /retry_call --read 60 read_files/);
   }
-  for (const job of LEGS) assert.match(step("Write the diff", job), /^ {8}if: steps\.trigger\.outputs\.review == 'true'$/m);
+  assert.match(step("Write the diff"), /^ {8}if: steps\.trigger\.outputs\.review == 'true'$/m);
 });
 
 test("the key leg takes the check-trigger job's gate only from this attempt, and every value has a fixed shape", () => {
@@ -784,23 +792,25 @@ test("the key leg takes the check-trigger job's gate only from this attempt, and
   const gateWith = (block) => block.slice(block.indexOf("        uses: ")).replace(/\n\n {6}#[\s\S]*$/, "");
   assert.equal(gateWith(triggerGate), gateWith(step("Check the trigger")));
   assert.match(trigger, /- name: Log the API budget\n {8}if: always\(\)\n/);
-  assert.match(step("Check the trigger"), /^ {8}if: steps\.switch\.outputs\.proceed == 'true' && needs\.check-trigger\.outputs\.run-attempt != github\.run_attempt$/m);
-  for (const job of [SUB, FB]) assert.match(step("Check the trigger", job), /^ {8}if: steps\.switch\.outputs\.proceed == 'true'$/m);
-  for (const job of LEGS) {
-    const take = step("Take the gate's result", job);
-    assert.ok(index("Select a lane-source pull request", job) < index("Take the gate's result", job), job);
-    assert.match(take, /^ {8}if: steps\.switch\.outputs\.proceed == 'true' && steps\.select\.outputs\.held != 'true'$/m);
-    assert.equal(input(take, "CARRIED"), job === KEY ? "${{ needs.check-trigger.outputs.run-attempt == github.run_attempt }}" : '"false"', job);
-    assert.ok(take.includes("$review =~ ^(true|false)$ && $pr =~ ^[1-9][0-9]{0,9}$ && $head =~ ^[0-9a-f]{40}$ && $base =~ ^[0-9a-f]{40}$"), job);
-    assert.doesNotMatch(take.slice(take.indexOf("        run: |")), /\$\{\{/, job);
-    const after = STEPS[job].slice(index("Take the gate's result", job) + 1).map((s) => s.text).join("\n");
-    assert.doesNotMatch(after, /steps\.(gate|select)\.|needs\.check-trigger\./, job);
+  assert.match(step("Check the trigger"), /^ {8}if: steps\.switch\.outputs\.proceed == 'true' && !inputs\.carried$/m);
+  const keyWith = callerMap(KEY, "with");
+  assert.equal(keyWith.carried, "${{ needs.check-trigger.outputs.run-attempt == github.run_attempt }}");
+  for (const [k, outKey] of [["carried-proceed", "proceed"], ["carried-review", "review"], ["carried-pr", "pr-number"], ["carried-head", "head-sha"], ["carried-base", "base-sha"]]) {
+    assert.equal(keyWith[k], `\${{ needs.check-trigger.outputs.${outKey} }}`, k);
   }
+  for (const job of [SUB, FB]) assert.equal(callerMap(job, "with").carried, undefined, `${job} defaults carried=false`);
+  const take = step("Take the gate's result");
+  assert.ok(index("Select a lane-source pull request") < index("Take the gate's result"));
+  assert.match(take, /^ {8}if: steps\.switch\.outputs\.proceed == 'true' && steps\.select\.outputs\.held != 'true'$/m);
+  assert.equal(input(take, "CARRIED"), "${{ inputs.carried }}");
+  assert.ok(take.includes("$review =~ ^(true|false)$ && $pr =~ ^[1-9][0-9]{0,9}$ && $head =~ ^[0-9a-f]{40}$ && $base =~ ^[0-9a-f]{40}$"));
+  assert.doesNotMatch(take.slice(take.indexOf("        run: |")), /\$\{\{/);
+  const after = LEG_STEPS.slice(index("Take the gate's result") + 1).map((s) => s.text).join("\n");
+  assert.doesNotMatch(after, /steps\.(gate|select)\.|needs\.check-trigger\./);
   for (const name of ["PROCEED", "REVIEW", "PR", "HEAD", "BASE"]) {
-    const key = { PROCEED: "proceed", REVIEW: "review", PR: "pr-number", HEAD: "head-sha", BASE: "base-sha" }[name];
-    assert.equal(input(step("Take the gate's result"), `CARRIED_${name}`), `\${{ needs.check-trigger.outputs.${key} }}`);
+    assert.equal(input(take, `CARRIED_${name}`), `\${{ inputs.carried-${name.toLowerCase()} }}`);
   }
-  for (const job of LEGS) assert.equal(input(step("Take the gate's result", job), "GATE_BASE"), "${{ steps.gate.outputs.pr-base-sha }}", job);
+  assert.equal(input(take, "GATE_BASE"), "${{ steps.gate.outputs.pr-base-sha }}");
 });
 
 test("the check-trigger job reads the files first and gates every lane-source pull request", () => {
@@ -883,7 +893,7 @@ test("each select reads the files again after a failure and holds green on a lis
   const triggerSelect = jobText("check-trigger").split(/\n(?=      - name: )/).find((s) => s.startsWith("      - name: Select a lane-source pull request\n"));
   const harness = filesHarness();
   try {
-    for (const [job, block] of [["check-trigger", triggerSelect], ...LEGS.map((job) => [job, step("Select a lane-source pull request", job)])]) {
+    for (const [job, block] of [["check-trigger", triggerSelect], [LEG, step("Select a lane-source pull request")]]) {
       const run = /^ {8}run: \|\n((?: {10}.*\n)+)/m.exec(`${block}\n`)[1].replace(/^ {10}/gm, "");
       assert.doesNotMatch(run, /\$\{\{/, job);
       const good = harness.run(run, { PR_NUMBER: "7", GH_PATHS: ".github/workflows/x.yml" });
@@ -927,7 +937,7 @@ test("no leg starts, and nothing records, for a head with no lane source or one 
 test("a held file list marks the run and starts no review, in the check-trigger job and every leg", () => {
   const selected = (held) => ({ steps: { switch: { outputs: { proceed: "true" } }, select: { outputs: held === undefined ? {} : { held } } } });
   const triggerSteps = stepsOf("check-trigger");
-  for (const [job, steps] of [["check-trigger", triggerSteps], ...LEGS.map((job) => [job, STEPS[job]])]) {
+  for (const [job, steps] of [["check-trigger", triggerSteps], [LEG, LEG_STEPS]]) {
     const names = steps.map((s) => s.name);
     assert.equal(names[names.indexOf("Select a lane-source pull request") + 1], HELD_STEP, job);
     const marker = /^ {8}if: (.*)$/m.exec(steps.find((s) => s.name === HELD_STEP).text)[1];
@@ -1038,7 +1048,7 @@ test("the credit gate writes, scans and uploads the probing marker right after t
   assert.equal(index(names[2], PROBE), index(names[1], PROBE) + 1);
   assert.ok(index(names[2], PROBE) < index("Report the skipped claude-review key leg", PROBE));
   assert.match(jobText(PROBE), /^ {4}permissions:\n {6}actions: read\n {4}outputs:/m);
-  for (const job of [...LEGS, "review-handoffs"]) for (const name of names) assert.equal(index(name, job), -1, `${job} ${name}`);
+  for (const job of [LEG, "review-handoffs"]) for (const name of names) assert.equal(index(name, job), -1, `${job} ${name}`);
 });
 
 test("review-handoffs uploads the gate's marker only after a key leg's credit stop", () => {
@@ -1058,7 +1068,7 @@ test("review-handoffs uploads the gate's marker only after a key leg's credit st
   assert.equal(input(upload, "if-no-files-found"), "error");
   assert.equal(input(upload, "retention-days"), "1");
   assert.doesNotMatch(text, /Record the key's credit stop/);
-  for (const job of LEGS) assert.equal(index("Upload the key's credit-stop marker", job), -1, job);
+  assert.equal(index("Upload the key's credit-stop marker"), -1);
 });
 
 test("with the key leg skipped by the credit gate, every enabled lane goes to the subscription leg as a credit stop", () => {
@@ -1120,7 +1130,7 @@ test("a head both lanes reviewed in a successful main run, recorded on the head,
       git("-C", origin, "commit", "--quiet", "-m", file);
       return git("-C", origin, "rev-parse", "HEAD");
     };
-    const SIDE = ["plugins/review/skills/code-review/SKILL.md", "plugins/review/reference/x.md", "docs/review/x.md", ".github/workflows/pr-review-main.yml"];
+    const SIDE = ["plugins/review/skills/code-review/SKILL.md", "plugins/review/reference/x.md", "docs/review/x.md", ".github/workflows/pr-review-main.yml", ".github/workflows/pr-review-main-leg.yml"];
     for (const file of SIDE) commit(file, "criterion\n");
     const OLD = commit("REVIEW.md", "old criteria\n");
     const CHANGED = commit("REVIEW.md", "new criteria\n");
@@ -1315,7 +1325,6 @@ test("a head both lanes reviewed in a successful main run, recorded on the head,
 
 test("each leg copies the review criteria criteria.txt lists, REVIEW.md composed over the org's", () => {
   const run = /^ {8}run: \|\n((?: {10}.*\n|\n)+)/m.exec(`${step("Copy the review criteria")}\n`)[1].replace(/^ {10}/gm, "");
-  for (const job of LEGS) assert.equal(step("Copy the review criteria", job), step("Copy the review criteria"), job);
   assert.equal(input(step("Copy the review criteria"), "SKILL"), "${{ matrix.skill }}");
   assert.equal(input(step("Copy the review criteria"), "ORG"), "${{ steps.standards.outputs.path }}");
   const dir = mkdtempSync(path.join(tmpdir(), "pr-review-main-criteria-"));
@@ -1462,32 +1471,44 @@ test("the legs run the review lanes' credentials in the review lanes' order", ()
     order.push(job);
   }
   assert.deepEqual(order, LEGS);
+  const LEG_SPEC = {
+    [KEY]: ["key", "api-key", "Check the API key"],
+    [SUB]: ["subscription", "subscription-token", "Check the OAuth token"],
+    [FB]: ["fallback", "fallback-token", "Check the fallback token"],
+  };
   const used = order.map((job) => {
-    const review = step("Review chunk 1", job);
-    for (const name of CREDENTIAL_INPUTS) assert.equal(input(step(LATER.name, job), name), input(review, name), `${job} ${name}`);
-    const set = CREDENTIAL_INPUTS.filter((name) => input(review, name) !== undefined);
-    assert.equal(set.length, 1, `${job} passes one credential`);
-    return [set[0], /^\$\{\{ secrets\.([A-Z_]+) \}\}$/.exec(input(review, set[0]))[1]];
+    const [legName, launcherInput] = LEG_SPEC[job];
+    assert.equal(callerMap(job, "with").leg, legName, `${job} leg`);
+    const secrets = callerMap(job, "secrets");
+    assert.deepEqual(Object.keys(secrets), ["credential"], `${job} passes only its own secret`);
+    return [launcherInput, /^\$\{\{ secrets\.([A-Z_]+) \}\}$/.exec(secrets.credential)[1]];
   });
   assert.deepEqual(used, hosted.map(([as, secret]) => [LAUNCHER_INPUT[as], secret]));
-  const legName = { [KEY]: "key", [SUB]: "subscription", [FB]: "fallback" };
-  const fallbackSet = { [KEY]: undefined, [SUB]: "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}", [FB]: undefined };
-  order.forEach((job, i) => {
-    const check = step("Check the credential", job);
+  const review = step("Review chunk 1");
+  for (const name of CREDENTIAL_INPUTS) assert.equal(input(step(LATER.name), name), input(review, name), name);
+  assert.equal(input(review, "api-key"), "${{ inputs.leg == 'key' && secrets.credential || '' }}");
+  assert.equal(input(review, "subscription-token"), "${{ inputs.leg == 'subscription' && secrets.credential || '' }}");
+  assert.equal(input(review, "fallback-token"), "${{ inputs.leg == 'fallback' && secrets.credential || '' }}");
+  for (const job of order) {
+    const [legName, , stepName] = LEG_SPEC[job];
+    const check = step(stepName);
     assert.match(check, SELECT_USES, job);
-    assert.equal(input(check, "leg"), legName[job], job);
-    assert.equal(input(check, "role"), input(step("Review chunk 1", job), "role"), job);
-    assert.equal(input(check, "credential-set"), `\${{ secrets.${used[i][1]} != '' }}`, job);
-    assert.equal(input(check, "fallback-set"), fallbackSet[job], job);
-  });
-  for (const job of LEGS) {
-    for (const s of STEPS[job]) {
-      const values = [...s.text.matchAll(/secrets\.([A-Z_]+)(?![A-Z_]| != '')/g)].map(([, name]) => name);
-      if (RUNS.some((r) => r.name === s.name)) assert.equal(values.length, 1, job);
-      else assert.deepEqual(values, [], `${job}: ${s.name}`);
-    }
+    assert.equal(input(check, "leg"), legName, job);
+    assert.equal(input(check, "role"), input(review, "role"), job);
+    assert.equal(input(check, "credential-set"), "${{ secrets.credential != '' }}", job);
+    assert.equal(input(check, "key-off"), legName === "key" ? "${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}" : undefined, job);
+    assert.equal(input(check, "fallback-set"), legName === "subscription" ? "${{ inputs.fallback-set }}" : undefined, job);
   }
-  assert.doesNotMatch(text, /secrets: inherit|toJSON\(secrets\)/);
+  assert.equal(callerMap(KEY, "with")["fallback-set"], undefined);
+  assert.equal(callerMap(SUB, "with")["fallback-set"], "${{ needs.review-handoffs.outputs.fallback-set == 'true' }}");
+  assert.equal(callerMap(FB, "with")["fallback-set"], undefined);
+  assert.equal(input(step("Check the fallback token", "review-handoffs"), "PRESENT"), "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}");
+  for (const s of LEG_STEPS) {
+    const values = [...s.text.matchAll(/secrets\.([a-z0-9_-]+)(?![a-z0-9_-]| != '')/gi)].map(([, name]) => name);
+    if (RUNS.some((r) => r.name === s.name)) assert.deepEqual(values, ["credential", "credential", "credential"], s.name);
+    else assert.deepEqual(values, [], s.name);
+  }
+  assert.doesNotMatch(`${text}\n${legText}`, /secrets: inherit|toJSON\(secrets\)/);
 });
 
 const ROUTES = {
@@ -1519,9 +1540,7 @@ test("a route hands the next leg fixed lane rows, only for a lane handed on with
     "claude-review": { lane: "claude-review", skill: "code-review", route: "review-code", switch: "CLAUDE_REVIEW_DISABLED" },
     "claude-security-review": { lane: "claude-security-review", skill: "security-review", route: "review-security", switch: "CLAUDE_SECURITY_REVIEW_DISABLED" },
   };
-  for (const row of Object.values(rows)) {
-    assert.ok(jobText(KEY).includes(`          - lane: ${row.lane}\n            skill: ${row.skill}\n            route: ${row.route}\n            switch: ${row.switch}\n`), row.lane);
-  }
+  assert.deepEqual(JSON.parse(callerMap(KEY, "with").matrix.replace(/^'|'$/g, "")), { include: Object.values(rows) });
   for (const [job, reasons] of Object.entries(ROUTES)) {
     assert.deepEqual(/^ {10}REASONS: (.*)$/m.exec(jobText(job))[1].split(" "), reasons, job);
     const route = routeRun(job);
@@ -1556,23 +1575,17 @@ test("a later leg runs only for the lanes the previous leg handed on", () => {
     assert.doesNotMatch(routeJob, /always\(\)/);
     const leg = jobText(to);
     assert.equal(needsOf(to), `[${TEXT}, ${route}]`);
-    assert.match(leg, new RegExp(`^ {6}matrix: \\$\\{\\{ fromJSON\\(needs\\.${route}\\.outputs\\.matrix\\) \\}\\}$`, "m"));
+    assert.equal(callerMap(to, "with").matrix, `\${{ needs.${route}.outputs.matrix }}`);
     assert.match(leg, new RegExp(`^ {4}if: >-\\n {6}!cancelled\\(\\)\\n {6}&& needs\\.${route}\\.result == 'success'\\n {6}&& github\\.ref == 'refs\\/heads\\/main'\\n`, "m"));
     assert.doesNotMatch(leg, /always\(\) \|\|/);
-    for (const lane of ["claude-review", "claude-security-review"]) {
-      assert.match(jobText(from), new RegExp(`^ {6}${lane}: \\$\\{\\{ steps\\.handoff\\.outputs\\.${lane} \\}\\}$`, "m"));
-    }
   }
-  assert.equal(index("Hand the lane on", FB), -1);
-  const fbOutputs = /^ {4}outputs:\n((?: {6}.*\n)+)/m.exec(jobText(FB))[1];
-  assert.deepEqual(
-    [...fbOutputs.matchAll(/^ {6}([a-z-]+):/gm)].map(([, name]) => name),
-    ["claude-review-stop", "claude-security-review-stop", "claude-review-head", "claude-security-review-head"],
-  );
+  assert.match(legWf.job("review"), /^ {6}matrix: \$\{\{ fromJSON\(inputs\.matrix\) \}\}$/m);
+  for (const lane of ["claude-review", "claude-security-review"]) {
+    assert.match(legWf.job("review"), new RegExp(`^ {6}${lane}: \\$\\{\\{ steps\\.handoff\\.outputs\\.${lane} \\}\\}$`, "m"));
+    assert.match(legText, new RegExp(`^ {6}${lane}:\\n {8}value: \\$\\{\\{ jobs\\.review\\.outputs\\.${lane} \\}\\}$`, "m"));
+  }
   for (const run of RUNS) {
-    assert.doesNotMatch(step(run.name, KEY), /fallback-ready/);
-    assert.equal(input(step(run.name, SUB), "fallback-ready"), "${{ steps.credential.outputs.fallback-ready }}");
-    assert.doesNotMatch(step(run.name, FB), /fallback-ready/);
+    assert.equal(input(step(run.name), "fallback-ready"), "${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}");
   }
   assert.match(jobText("report-review-counts"), /^ {4}needs: \[review, review-subscription, review-fallback\]$/m);
   assert.match(jobText("report-review-counts"), RECORD_IF);
@@ -1584,28 +1597,25 @@ test("a later leg runs only for the lanes the previous leg handed on", () => {
 });
 
 test("the handoff step names its lane and a closed reason, and a handed-off leg stays green", () => {
-  for (const job of [KEY, SUB]) {
-    const next = step("Pick the next leg", job);
-    assert.match(next, /^ {8}id: next$/m);
-    assert.match(next, /^ {8}if: \$\{\{ always\(\) \}\}$/m);
-    assert.match(next, /^ {8}continue-on-error: true$/m);
-    assert.equal(input(next, "state"), "${{ steps.credential.outputs.state }}");
-    assert.equal(input(next, "handoff"), "${{ steps.review-1.outputs.handoff == 'true' || steps.review-chunks.outputs.handoff == 'true' }}");
-    assert.equal(input(next, "handoff-reason"), "${{ steps.review-1.outputs.handoff-reason || steps.review-chunks.outputs.handoff-reason }}");
-    const handoff = step("Hand the lane on", job);
-    assert.equal(/^ {8}if: (.*)$/m.exec(handoff)[1], "steps.next.outputs.next-leg != ''");
-    assert.equal(input(handoff, "REASON"), "${{ steps.next.outputs.next-reason }}");
-    assert.ok(index(LATER.transcript, job) + 1 === index("Pick the next leg", job));
-    assert.ok(index("Pick the next leg", job) + 1 === index("Hand the lane on", job));
-    for (const run of RUNS) {
-      const report = step(run.report, job);
-      assert.equal(/^ {8}if: (.*)$/m.exec(report)[1], `steps.${run.id}.outcome == 'success' || steps.${run.id}.outcome == 'failure'`);
-      assert.equal(input(report, "handoff"), `\${{ steps.${run.id}.outputs.handoff }}`);
-      assert.match(report, /^ {8}continue-on-error: true$/m);
-    }
-    assert.match(step("Fail without a verdict", job), /&& steps\.handoff\.outcome != 'success'$/m);
+  const next = step("Pick the next leg");
+  assert.match(next, /^ {8}id: next$/m);
+  assert.match(next, /^ {8}if: \$\{\{ always\(\) && inputs\.leg != 'fallback' \}\}$/m);
+  assert.match(next, /^ {8}continue-on-error: true$/m);
+  assert.equal(input(next, "state"), "${{ steps.credential.outputs.state }}");
+  assert.equal(input(next, "handoff"), "${{ steps.review-1.outputs.handoff == 'true' || steps.review-chunks.outputs.handoff == 'true' }}");
+  assert.equal(input(next, "handoff-reason"), "${{ steps.review-1.outputs.handoff-reason || steps.review-chunks.outputs.handoff-reason }}");
+  const handoff = step("Hand the lane on");
+  assert.equal(/^ {8}if: (.*)$/m.exec(handoff)[1], "inputs.leg != 'fallback' && steps.next.outputs.next-leg != ''");
+  assert.equal(input(handoff, "REASON"), "${{ steps.next.outputs.next-reason }}");
+  assert.ok(index(LATER.transcript) + 1 === index("Pick the next leg"));
+  assert.ok(index("Pick the next leg") + 1 === index("Hand the lane on"));
+  for (const run of RUNS) {
+    const report = step(run.report);
+    assert.equal(/^ {8}if: (.*)$/m.exec(report)[1], `steps.${run.id}.outcome == 'success' || steps.${run.id}.outcome == 'failure'`);
+    assert.equal(input(report, "handoff"), `\${{ inputs.leg != 'fallback' && steps.${run.id}.outputs.handoff || '' }}`);
+    assert.match(report, /^ {8}continue-on-error: true$/m);
   }
-  for (const run of RUNS) assert.equal(input(step(run.report, FB), "handoff"), undefined);
+  assert.match(step("Fail without a verdict"), /&& \(inputs\.leg == 'fallback' \|\| steps\.handoff\.outcome != 'success'\)$/m);
   const run = /^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(step("Hand the lane on"))[1].replace(/^ {10}/gm, "");
   const dir = mkdtempSync(path.join(tmpdir(), "pr-review-main-handoff-"));
   try {
@@ -1624,37 +1634,34 @@ test("the handoff step names its lane and a closed reason, and a handed-off leg 
   }
 });
 
-test("the subscription and fallback legs are what scripts/sync-credential-legs.mjs renders from the key leg", () => {
+test("every leg calls the reusable leg workflow and sync-credential-legs passes for the remaining workflows", () => {
+  assert.match(legText, /^on:\n {2}workflow_call:/m);
+  assert.deepEqual(legWf.ids, ["review"]);
+  for (const job of LEGS) {
+    assert.match(jobText(job), /^ {4}uses: \.\/\.github\/workflows\/pr-review-main-leg\.yml # zizmor: ignore\[self-repository\]$/m, job);
+  }
   const sync = fileURLToPath(new URL("../../../scripts/sync-credential-legs.mjs", import.meta.url));
   const run = spawnSync(process.execPath, [sync, "--check"], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
 
 test("each later leg runs the key leg's steps but main's tip, and names why it ran", () => {
-  const keyNames = STEPS[KEY].map((s) => s.name).filter((name) => name !== "Resolve main's tip");
-  assert.deepEqual(STEPS[SUB].map((s) => s.name), keyNames);
-  const FB_WARNING = "Warn that the fallback token reviews";
-  assert.deepEqual(
-    STEPS[FB].map((s) => s.name).filter((name) => name !== FB_WARNING),
-    keyNames.filter((name) => name !== "Pick the next leg" && name !== "Hand the lane on"),
-  );
-  for (const job of [SUB, FB]) {
-    assert.equal(input(step("Check the credential", job), "reason"), "${{ matrix.reason }}");
-    for (const run of RUNS) {
-      assert.equal(input(step(run.report, job), "fallback-reason"), "${{ steps.credential.outputs.fallback-reason }}");
-    }
+  assert.equal(/^ {8}if: (.*)$/m.exec(step("Resolve main's tip"))[1], "inputs.leg == 'key'");
+  assert.equal(input(step("Check the API key"), "reason"), undefined);
+  assert.equal(input(step("Check the OAuth token"), "reason"), "${{ matrix.reason }}");
+  assert.equal(input(step("Check the fallback token"), "reason"), "${{ matrix.reason }}");
+  for (const run of RUNS) {
+    assert.equal(input(step(run.report), "fallback-reason"), "${{ inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '' }}");
   }
-  assert.equal(input(step("Report chunk 1's outcome", KEY), "fallback-reason"), undefined);
 });
 
 test("the fallback leg warns, once its credential is present, that it reviews the lane", () => {
-  const warn = step("Warn that the fallback token reviews", FB);
-  assert.equal(/^ {8}if: (.*)$/m.exec(warn)[1], "steps.credential.outputs.present == 'true'");
-  assert.ok(index("Apply the Claude managed settings", FB) + 1 === index("Warn that the fallback token reviews", FB));
+  const warn = step("Warn that the fallback token reviews");
+  assert.equal(/^ {8}if: (.*)$/m.exec(warn)[1], "inputs.leg == 'fallback' && steps.credential.outputs.present == 'true'");
+  assert.ok(index("Apply the Claude managed settings") + 1 === index("Warn that the fallback token reviews"));
   const run = /^ {8}run: (.*)$/m.exec(warn)[1];
   const out = spawnSync("bash", ["-e", "-c", run], { env: { ...process.env, LANE: "claude-review", REASON: "limit-stop" }, encoding: "utf8" }).stdout;
   assert.match(out, /^::warning title=pr-review-main fallback::lane=claude-review reviews on FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \(reason=limit-stop\)/);
-  for (const job of [KEY, SUB]) assert.equal(STEPS[job].some((s) => s.name === "Warn that the fallback token reviews"), false, job);
 });
 
 test("one lane handed on beside one that reviewed routes only the handed-on lane", () => {
@@ -1679,7 +1686,7 @@ test("the prompt says a rename-only entry is unseen and a change that references
 test("each leg's kill-switch report fails on an upstream outage and passes a kill-switch stop", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "report-"));
   try {
-    for (const job of LEGS) reportCases(job, dir);
+    reportCases(LEG, dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

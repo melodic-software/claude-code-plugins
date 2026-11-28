@@ -67,7 +67,7 @@ export const TRANSCRIPT_JOB_IDS = {
   "maintenance-scan-architecture-find.yml": legs("find-candidates"),
   "maintenance-tidy-code-upkeep.yml": legs("sweep-areas"),
   "post-merge-test-mutation.yml": [...legs("generate"), ...legs("triage")],
-  "pr-review-main.yml": legs("review", REVIEW_CHUNKS),
+  "pr-review-main-leg.yml": legs("review", REVIEW_CHUNKS),
   "pr-run-activity-read.yml": [
     ...legs("reuse-summary"),
     ...["fix-docs", "resolve-issue", "resolve-conflicts", "review-dependency", "triage-issue"].flatMap((activity) => legs(activity)),
@@ -88,6 +88,7 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  */
 export const TRANSCRIPT_CALLERS = {
   "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
+  "pr-review-main-leg.yml": ["pr-review-main.yml"],
   "pr-run-activity-read.yml": ["intake-triage.yml", "pr-refine.yml", "pr-unblock.yml", "work-resolve-issue.yml"],
   "ci-workflows/pr-review-cli.yml": ["pr-review-hosted.yml", "pr-review-security-hosted.yml"],
 };
