@@ -20,6 +20,10 @@ other entries below leave `contract_version` as it is.
   code-tidying file, with a warning on every run, under retirement records `code-tidying-r001` and
   `code-tidying-r002`, until a later change removes the read. The layering axis is unchanged, so
   `contract_version` stays.
+- **The `standards` concern file is on the location axis.** It moved from `.claude/standards.yaml`
+  to `docs/conventions/standards.yaml` (standards contract 2.0.0), so the `standards` row names the
+  new file and it leaves the list of `.claude/*` team-layer paths. The layering axis is unchanged,
+  so `contract_version` stays.
 - **The `rendered-views` row covers `branding` in plain ADR 0075 order.** Alongside `medium`
   (which keeps its declared publish trust walk), `docs/conventions/rendered-views.yaml`,
   `docs/conventions/rendered-views.local.yaml` and the plugin's `branding` `userConfig` option
