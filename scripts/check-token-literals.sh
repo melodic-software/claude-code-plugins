@@ -15,9 +15,10 @@ token layer defines, in a declaration (wrapped or not, in CSS, an inline style
 or a JS string or object) or in a style.setProperty call.
 
 Page sources: tracked and untracked .html .htm .css .js .mjs .cjs .jsx .ts .tsx
-.svg files under plugins/, skipping evals, tests, fixtures, probes and the
+.svg files under plugins/, skipping evals, tests, fixtures, probes, the
 token-layer copies registered in scripts/shared-copies.txt (copies of
-lib/html-tokens.css and lib/html-chrome.html).
+lib/html-tokens.css and lib/html-chrome.html), and any leading verbatim copy of
+lib/html-tokens.css at the start of an HTML <style> element.
 
 Pages not yet migrated are listed in scripts/token-literals-allowlist.txt as
 '<path> <count>', the count being the page's literal definitions today. A page
@@ -113,6 +114,37 @@ const stacks = declarations(lightBody).filter(([, v]) => GENERIC.test(v)).map(([
 if (roles.length === 0) die(`${TOKENS} names no palette role (no var() property in its :root[data-theme=dark] block)`);
 if (stacks.length === 0) die(`${TOKENS} names no type stack (no light :root property ending in a generic font family)`);
 const defined = new Set(declarations(tokens).map(([n]) => n));
+const tokenRules = tokens
+  .trim()
+  .split("\n")
+  .map((line) => line.replace(/^[ \t]+/, ""));
+const styleBlock = /<style(?:[ \t\n][^>]*)?>(.*?)<\/style>/gis;
+const verbatimPreambleRanges = (text) => {
+  const ranges = [];
+  for (const match of text.matchAll(styleBlock)) {
+    const body = match[1];
+    const bodyStart = match.index + match[0].indexOf(">") + 1;
+    const lines = body.split("\n");
+    let offset = 0;
+    let charPos = bodyStart;
+    while (offset < lines.length && lines[offset].trim() === "") {
+      charPos += lines[offset].length + 1;
+      offset += 1;
+    }
+    if (offset + tokenRules.length > lines.length) continue;
+    let same = true;
+    let len = 0;
+    for (let i = 0; i < tokenRules.length; i += 1) {
+      if (lines[offset + i].replace(/^[ \t]+/, "") !== tokenRules[i]) {
+        same = false;
+        break;
+      }
+      len += lines[offset + i].length + (i + 1 < tokenRules.length ? 1 : 0);
+    }
+    if (same) ranges.push([charPos, charPos + len]);
+  }
+  return ranges;
+};
 
 const exempt = new Set(
   read(COPIES)
@@ -169,6 +201,7 @@ const readValue = (text, start, quoted, stops) => {
 const findings = new Map();
 for (const path of sources) {
   const text = read(path);
+  const skipRanges = /\.html?$/.test(path) ? verbatimPreambleRanges(text) : null;
   const candidates = [];
   for (const match of text.matchAll(declaration)) {
     const [head, name, nameQuote] = match;
@@ -183,6 +216,7 @@ for (const path of sources) {
   for (const [index, name, raw] of candidates) {
     const value = raw.replace(/[ \t\n]+/g, " ").trim();
     if (defined.has(tokenRef.exec(value)?.[1])) continue;
+    if (skipRanges?.some(([start, end]) => index >= start && index < end)) continue;
     const line = text.slice(0, index).split("\n").length;
     const list = findings.get(path) ?? [];
     list.push(`TOKEN LITERAL: ${path}:${line}: --${name}: ${value}`);
