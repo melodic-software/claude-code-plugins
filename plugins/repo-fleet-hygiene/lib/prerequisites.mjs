@@ -485,13 +485,13 @@ export function detectEntry(entry, ctx) {
     }
     case "system-lib": {
       const [bin, ...args] = d.probe.args;
-      const found = which(bin, ctx.env, ctx.platform, ctx.fs);
+      const found = which(bin, ctx.env, ctx.platform, ctx.fs, false, true);
       if (!found) return { status: "missing", detail: `${bin} was not found on PATH to probe` };
       if (new RegExp(d.probe.pattern).test(run(found, args).out)) return { status: "present", detail: found };
       return { status: "missing", detail: `${bin} ${args.join(" ")} did not report ${d.probe.pattern}` };
     }
     case "python-pkg": {
-      const pythons = [...new Set(d.any.map((n) => which(n, ctx.env, ctx.platform, ctx.fs)).filter(Boolean))];
+      const pythons = [...new Set(d.any.map((n) => which(n, ctx.env, ctx.platform, ctx.fs, false, true)).filter(Boolean))];
       const [found] = pythons;
       if (!found) return { status: "missing", detail: `no Python interpreter (${d.any.join(", ")}) on PATH` };
       const env = { ...ctx.env, PYTHONSAFEPATH: "1" };
