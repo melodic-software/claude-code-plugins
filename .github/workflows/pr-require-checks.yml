@@ -5732,12 +5732,9 @@ jobs:
             printf '%s\n' "$out"
             exit 1
           }
-          # Exit 0 without the module's no-hold line ran no check: fail closed.
-          # The second line is the module's earlier wording: the module comes
-          # from main's tip, which a queued group that changes the wording has
-          # not reached yet.
+          # Exit 0 without the module's no-hold line ran no check: fail closed; the module prints this one wording.
           printf '%s\n' "$out"
-          grep -qxF -e "#$pr: no hold path." -e "#$pr: no member veto and no hold path." <<<"$out" || { echo "::error::merge-holds.mjs exited 0 without its verdict."; exit 1; }
+          grep -qxF "#$pr: no member veto and no hold path." <<<"$out" || { echo "::error::merge-holds.mjs exited 0 without its verdict."; exit 1; }
           if [ "${#verdicts[@]}" -gt 0 ] && ! grep -qE "^#$pr: no verifier hold: " <<<"$out"; then
             echo "::error::merge-holds.mjs exited 0 without its verifier verdict."
             exit 1
