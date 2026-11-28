@@ -174,13 +174,14 @@ assert_eq "harden: prune past grace window deletes expired note even under size 
   "$(grep -c "^evicted	note	notes/${KEY:0:16}/$EXP_ID	" <<<"$out") $([[ -e "$S/notes/${KEY:0:16}/$EXP_ID" ]] && echo 1 || echo 0) $([[ -f "$S/notes/${KEY:0:16}/$KEEP_ID" ]] && echo 1 || echo 0) $(notes_count)"
 
 S="$TEST_TMPDIR/s-gc-pinned"
-REF_V1="$(DOCS_CACHE_NOW=$T1 dc "$S" put "$URL" markdown "$BIG")"
-KEY="${REF_V1%-*}"
+KEY="$(DOCS_CACHE_NOW=$T1 dc "$S" put "$URL" markdown "$BIG")"
+V1_SHA="$(sha <"$BIG")"
+REF_V1="$KEY-$V1_SHA"
 DOCS_CACHE_NOW=$T2 dc "$S" put "$URL" markdown "$TEST_TMPDIR/gc-changed.md" >/dev/null
 V2_ID="$(printf 'S2 now says "body 2 rewritten".\n' | DOCS_CACHE_NOW=$T2 dc "$S" note put "$KEY" --model m --session s --question 'Q-v2' --sections 3)"
 V1_ID="$(printf 'S1 says "body 1".\n' | DOCS_CACHE_NOW=$((T2 + 5)) dc "$S" note put "$REF_V1" --model m --session s --question 'Q-v1' --sections 2)"
-assert_eq "harden: note put against an older pinned ref keeps notes valid on the current page" "1 1 2 valid" \
-  "$([[ -f "$S/notes/${KEY:0:16}/$V2_ID" ]] && echo 1 || echo 0) $([[ -f "$S/notes/${KEY:0:16}/$V1_ID" ]] && echo 1 || echo 0) $(notes_count) $(dc "$S" note list "$KEY" | awk -F'\t' -v id="$V2_ID" '$1 == id { print $2 }')"
+assert_eq "harden: note put against an older pinned ref keeps notes valid on the current page" "$V1_SHA 1 1 2 valid" \
+  "$(jq -r .page_sha256 "$S/notes/${KEY:0:16}/$V1_ID") $([[ -f "$S/notes/${KEY:0:16}/$V2_ID" ]] && echo 1 || echo 0) $([[ -f "$S/notes/${KEY:0:16}/$V1_ID" ]] && echo 1 || echo 0) $(notes_count) $(dc "$S" note list "$KEY" | awk -F'\t' -v id="$V2_ID" '$1 == id { print $2 }')"
 
 echo
 if [[ $FAILED -eq 0 ]]; then
