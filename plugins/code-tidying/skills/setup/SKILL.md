@@ -105,7 +105,8 @@ tidy sweep (that is `/code-tidying:tidy`).
 10. **Comment-lint CI re-run.** Run
     `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/comment-lint-ci-scan.py" --repo <repository root>` and
     report its `systems` and `callers`. A `script` caller with no decision against it is PASS,
-    named by file and line. An `unreached-caller` is a FAIL naming the target and the CI files
+    named by file and line, and so is an `action` or `reusable` caller: a shared CI action or
+    reusable workflow that runs the script for the job. An `unreached-caller` is a FAIL naming the target and the CI files
     checked: no CI job runs it or any other caller, remediation `apply install-ci`. A
     `local-caller` is INFO: a local target CI does not run, beside a caller CI does reach. A `drift` decision is a FAIL naming the call, its `args` and the
     `interface`, remediation `apply install-ci`. A `recipe-caller` is INFO: the job runs the lint

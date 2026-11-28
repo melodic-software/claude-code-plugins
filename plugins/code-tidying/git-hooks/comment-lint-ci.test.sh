@@ -220,6 +220,35 @@ git -C "$clone" fetch -q origin
 run_gate "$clone" >/dev/null
 check 'a comment the base added after the branch point is not the branch'"'"'s' '0' "$?"
 
+level_of() {
+  (cd "$1" && bash "$SUT" --level "$(git rev-parse HEAD)" origin/main 2>/dev/null)
+}
+
+clone="$(new_clone level-block block)"
+planted >>"$clone/src/app.py"
+printf 'comment_posture: necessary\ncomment_lint: off\n' >"$clone/$TEAM"
+commit_all "$clone" 'planted, level lowered'
+out="$(level_of "$clone")"
+check '--level exits 0 over a planted comment, running no lint' '0' "$?"
+check '--level prints the base level, not the one the branch sets' 'block' "$out"
+check '--level removes its worktree' '1' "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
+
+clone="$(new_clone level-report report)"
+check '--level prints report for a base at report' 'report' "$(level_of "$clone")"
+
+clone="$(new_clone level-off off)"
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/$TEAM"
+commit_all "$clone" 'level raised'
+check '--level prints off for a base at off that the branch raises' 'off' "$(level_of "$clone")"
+
+clone="$(org_clone level-org $'comment_lint: off\n')"
+check '--level prints the org level a looser base team file cannot lower' 'block' "$(level_of "$clone")"
+
+clone="$(new_clone level-invalid loud)"
+out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1 >/dev/null)"
+check '--level names an invalid base value on stderr' '1' "$(grep -c '^comment-lint-ci: comment_lint .*loud' <<<"$out")"
+check '--level prints off for an invalid base value' 'off' "$(level_of "$clone")"
+
 usage_exit() {
   (cd "$clone" && bash "$SUT" "$@" >/dev/null 2>&1)
   echo "$?"
@@ -230,6 +259,7 @@ check 'an option where a revision goes is a usage error' '2' "$(usage_exit --hea
 check 'a head that names no commit is a usage error' '2' "$(usage_exit nope origin/main)"
 check 'a base that names no commit is a usage error' '2' "$(usage_exit HEAD origin/nope)"
 check 'help exits 0' '0' "$(usage_exit --help)"
+check '--level with one revision is a usage error' '2' "$(usage_exit --level HEAD)"
 (cd "$TMP" && bash "$SUT" HEAD origin/main >/dev/null 2>&1)
 check 'outside a git clone is a usage error' '2' "$?"
 

@@ -144,6 +144,86 @@ class Callers(unittest.TestCase):
         )
 
 
+REUSABLE_JOB = """jobs:
+  checks:
+    permissions:
+      contents: read
+    uses: example-org/ci-workflows/.github/workflows/{name}@main
+    with:
+      runner: ubuntu-24.04
+{extra}  other:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo done
+"""
+
+
+class SharedCallers(unittest.TestCase):
+    def test_a_step_using_the_action_is_a_caller_needing_no_tools(self) -> None:
+        text = "    steps:\n      - uses: example-org/ci-workflows/.github/actions/check-comment-lint@0123456789abcdef0123456789abcdef01234567 # main\n"
+        result = scan({".github/workflows/ci.yml": text})
+        self.assertEqual([c["form"] for c in result["callers"]], ["action"])
+        self.assertEqual(result["callers"][0]["line"], 2)
+        self.assertEqual(result["decisions"], [])
+
+    def test_a_local_action_path_is_a_caller(self) -> None:
+        text = "      - uses: ./.github/actions/check-comment-lint\n"
+        result = scan({".github/workflows/ci.yml": text})
+        self.assertEqual([c["form"] for c in result["callers"]], ["action"])
+
+    def test_a_differently_named_action_is_no_caller(self) -> None:
+        text = "      - uses: example-org/ci-workflows/.github/actions/check-comment-markers@main\n"
+        self.assertEqual(kinds(scan({".github/workflows/ci.yml": text})), ["no-caller"])
+
+    def test_a_commented_out_action_step_is_no_caller(self) -> None:
+        text = "      # - uses: example-org/ci-workflows/.github/actions/check-comment-lint@main\n"
+        self.assertEqual(kinds(scan({".github/workflows/ci.yml": text})), ["no-caller"])
+
+    def test_each_reusable_workflow_call_is_a_caller(self) -> None:
+        for name in ("pr-run-checks.yml", "pr-run-checks-go.yml"):
+            with self.subTest(name=name):
+                text = REUSABLE_JOB.format(name=name, extra="")
+                result = scan({".github/workflows/pr-require-checks.yml": text})
+                self.assertEqual(
+                    [(c["form"], c["line"]) for c in result["callers"]],
+                    [("reusable", 5)],
+                )
+                self.assertEqual(result["decisions"], [])
+
+    def test_a_reusable_call_that_turns_the_lint_off_is_no_caller(self) -> None:
+        text = REUSABLE_JOB.format(
+            name="pr-run-checks.yml", extra="      comment-lint: false\n"
+        )
+        result = scan({".github/workflows/pr-require-checks.yml": text})
+        self.assertEqual(result["callers"], [])
+        self.assertEqual(kinds(result), ["no-caller"])
+
+    def test_a_later_job_turning_the_lint_off_does_not_hide_the_call(self) -> None:
+        text = REUSABLE_JOB.format(name="pr-run-checks.yml", extra="")
+        text += "    with:\n      comment-lint: false\n"
+        result = scan({".github/workflows/pr-require-checks.yml": text})
+        self.assertEqual([c["form"] for c in result["callers"]], ["reusable"])
+
+    def test_another_reusable_workflow_is_no_caller(self) -> None:
+        text = REUSABLE_JOB.format(name="pr-run-tests.yml", extra="")
+        self.assertEqual(
+            kinds(scan({".github/workflows/pr-require-checks.yml": text})),
+            ["no-caller"],
+        )
+
+    def test_a_shared_caller_makes_a_local_make_target_only_local(self) -> None:
+        result = scan(
+            {
+                ".github/workflows/pr-require-checks.yml": REUSABLE_JOB.format(
+                    name="pr-run-checks.yml", extra=""
+                ),
+                "Makefile": Reach.MAKEFILE,
+            }
+        )
+        self.assertIn("local-caller", kinds(result))
+        self.assertNotIn("unreached-caller", kinds(result))
+
+
 class Reach(unittest.TestCase):
     MAKEFILE = f'test:\n\tpytest\n\ncomment-lint:\n\t{CALL} "$HEAD" origin/main\n'
 
