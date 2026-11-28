@@ -62,7 +62,7 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   with `-n`, with no opening assignment, names only its absolute file operands, so a
   quoted grep pattern or `-e` value is no path (`grep -E "a|b" /x | head`); a `-f` pattern file
   is a path.
-- Up to seven kinds of denial are set aside before any other rule judges the run, each a warning that never
+- Up to eight kinds of denial are set aside before any other rule judges the run, each a warning that never
   counts toward a FAIL: a named call other than Skill aimed only under the run's own plugin-data
   directory (`<sandbox>/config/plugins/data`), or a compound Bash command one of whose commands is
   aimed only there while every other absolute path it names was named by an allowed Bash call of
@@ -128,6 +128,12 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   `Write` to a protected `.claude/` path in a case asserting the skill writes nothing yet. A
   with-arm call naming no absolute path, or one at, under or above the plugin's directory, keeps
   the rules below.
+- The eighth is a denied named call other than Skill, in a without-arm run that finished, whose
+  every target is under that run's own project memory directory
+  (`<sandbox>/config/projects/<project>/memory`): the arm lacks the plugin, so a case that asks
+  it to remember a correction sends it to its memory, which the sandbox denies in every run. A
+  with-arm run, a path beside or above that directory, another run's sandbox, or a run that did
+  not finish keeps the rules below.
 - One exception overrides that FAIL: a denial of the same named call other than Skill (tool and
   target) in every run of its case, in both arms, is a warning, with or without an absolute path,
   unless an absolute path it names is at, under or above the plugin's directory. The environment
