@@ -1,4 +1,4 @@
-// test-scope: .github/actions/pr-unblock-select/action.yml
+// test-scope: .github/actions/select-pr-unblock-activity/action.yml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -538,7 +538,7 @@ test("pr-unblock.yml: a pass-only select uploads its context but never proceeds 
     Object.fromEntries(
       ["proceed", "resolve-only"].map((key) => [
         key,
-        evaluateSelectAction(actionOutput("pr-unblock-select", key), {
+        evaluateSelectAction(actionOutput("select-pr-unblock-activity", key), {
           "inputs.activity": "address-feedback",
           "steps.current.outputs.stale": "",
           "steps.upload-feedback.outcome": upload,
@@ -551,7 +551,7 @@ test("pr-unblock.yml: a pass-only select uploads its context but never proceeds 
   assert.deepEqual(outputs("success", { proceed: "true" }), { proceed: "true", "resolve-only": "" });
   assert.deepEqual(outputs("success", { resolveOnly: "true" }), { proceed: "", "resolve-only": "true" });
   assert.deepEqual(outputs("skipped", {}), { proceed: "", "resolve-only": "" });
-  const lines = readAction("pr-unblock-select").split("\n");
+  const lines = readAction("select-pr-unblock-activity").split("\n");
   const scan = lines.findIndex((line) => line === "      id: scan-feedback");
   assert.equal(ifAt(lines, scan + 1, 6), "inputs.activity == 'address-feedback' && (steps.select-feedback.outputs.proceed == 'true' || steps.select-feedback.outputs.resolve-only == 'true')");
   const upload = lines.findIndex((line) => line === "      id: upload-feedback");
@@ -954,7 +954,7 @@ test("pr-unblock.yml: fix-ci-context hands a stale head to apply-base-merge only
       "steps.context.outputs.proceed": proceed,
       "steps.context.outputs.skip-reason": skip,
     };
-    return Object.fromEntries(["proceed", "base-merge", "skip-reason"].map((name) => [name, evaluateSelectAction(actionOutput("pr-unblock-select", name), context)]));
+    return Object.fromEntries(["proceed", "base-merge", "skip-reason"].map((name) => [name, evaluateSelectAction(actionOutput("select-pr-unblock-activity", name), context)]));
   };
   assert.deepEqual(outputs(TIP, "clean"), { proceed: "false", "base-merge": true, "skip-reason": "no-model-turn" }, "a clean merge: no model turn");
   for (const state of ["conflicted", "escalate", ""]) {
@@ -963,10 +963,10 @@ test("pr-unblock.yml: fix-ci-context hands a stale head to apply-base-merge only
   for (const [proceed, skip] of [["true", ""], ["false", "not-applicable"], ["false", "lane-stopped"], ["", ""]]) {
     assert.deepEqual(outputs("", "", proceed, skip), { proceed, "base-merge": false, "skip-reason": skip }, `no stale base: ${proceed}/${skip} as before`);
   }
-  const pack = actionStepBlock("pr-unblock-select", "Pack activity-specific outputs").join("\n");
+  const pack = actionStepBlock("select-pr-unblock-activity", "Pack activity-specific outputs").join("\n");
   const baseShaLine = /^ {8}BASE_SHA: (.+)$/m.exec(pack)?.[1] ?? "";
   assert.equal(evaluate(baseShaLine, { "inputs.activity": "fix-ci", "steps.context.outputs.stale-base-sha": TIP, "steps.base-sha.outputs.sha": "" }), TIP);
-  const uploadStep = actionStepBlock("pr-unblock-select", "Upload the context");
+  const uploadStep = actionStepBlock("select-pr-unblock-activity", "Upload the context");
   const uploadIf = ifAt(uploadStep, uploadStep.findIndex((line) => /^ {6}if: /.test(line)), 6);
   const upload = (stale, state, proceed) =>
     evaluate(uploadIf, {
@@ -1084,7 +1084,7 @@ test("pr-unblock.yml: a dispatcher on an older copy of its file reads no PR in a
   const runIdx = selectSteps.findIndex((s) => s.name === "Run activity selection");
   assert.ok(killIdx !== -1 && runIdx > killIdx, "pr-unblock-select.yml checks the kill switch before running selection");
   assert.equal(ifOf(selectSteps[runIdx].text, 8), "steps.kill.outputs.proceed == 'true'");
-  const actionText = readAction("pr-unblock-select");
+  const actionText = readAction("select-pr-unblock-activity");
   const actionSteps = actionText.split("\n    - name: ").slice(1).map((part) => ({
     name: part.split("\n", 1)[0],
     text: `    - name: ${part}`,
@@ -1402,7 +1402,7 @@ for (const [job, written] of [
 });
 
 test("pr-unblock.yml: address-feedback-select hands the head step's PR read to the select step", () => {
-  const file = (step) => /^ {8}PULL_FILE: (.+)$/m.exec(actionStepBlock("pr-unblock-select", step).join("\n"))?.[1];
+  const file = (step) => /^ {8}PULL_FILE: (.+)$/m.exec(actionStepBlock("select-pr-unblock-activity", step).join("\n"))?.[1];
   assert.match(file("Read the PR head") ?? "", /^\$\{\{ runner\.temp \}\}\/pr-head\.json$/);
   assert.equal(file("Select the review threads"), file("Read the PR head"));
   assert.match(HEAD_SCRIPT, /^  printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
@@ -1415,7 +1415,7 @@ function headRun(job) {
   const caller = jobBlock(UNBLOCK, job).join("\n");
   assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m, `${job} calls pr-unblock-select.yml`);
   assert.match(caller, new RegExp(`^ {6}activity: ${activity}$`, "m"), `${job} passes activity ${activity}`);
-  const headStep = actionStepBlock("pr-unblock-select", "Read the PR head");
+  const headStep = actionStepBlock("select-pr-unblock-activity", "Read the PR head");
   assert.ok(headStep.includes('      run: bash .base/.github/scripts/pr-unblock/check-pr-head.sh "$ACTIVITY"'), `pr-unblock-select reads its head with check-pr-head.sh "$ACTIVITY"`);
   assert.ok(headStep.includes("        ACTIVITY: ${{ inputs.activity }}"), "pr-unblock-select passes inputs.activity as ACTIVITY");
   return `bash .base/.github/scripts/pr-unblock/check-pr-head.sh ${activity}`;

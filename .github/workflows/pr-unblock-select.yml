@@ -1,7 +1,5 @@
 name: PR Unblock Select
 
-permissions: {}
-
 on:
   workflow_call:
     inputs:
@@ -63,13 +61,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
-    permissions:
-      actions: read
-      checks: read
-      contents: read
-      issues: read
-      pull-requests: read
-      statuses: read
     outputs:
       proceed: ${{ steps.select.outputs.proceed }}
       head-sha: ${{ steps.select.outputs.head-sha }}
@@ -110,7 +101,7 @@ jobs:
       - name: Run activity selection
         id: select
         if: steps.kill.outputs.proceed == 'true'
-        uses: ./.base/.github/actions/pr-unblock-select # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/select-pr-unblock-activity # zizmor: ignore[self-repository]
         with:
           activity: ${{ inputs.activity }}
           pr-number: ${{ inputs.pr-number }}

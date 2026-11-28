@@ -97,7 +97,11 @@ function evaluate(expression, context) {
     body = body.replaceAll(name, JSON.stringify(value));
   }
   assert.doesNotMatch(body, /[A-Za-z_][\w-]*\.[\w.-]+/, `an unresolved context reference in ${body}`);
-  return Function("fromJSON", `return (${body});`)(JSON.parse);
+  return Function("fromJSON", "toJSON", "format", `return (${body});`)(
+    JSON.parse,
+    JSON.stringify,
+    (template, ...args) => String(template).replace(/\{\{|\}\}|\{(\d+)\}/g, (m, i) => (i === undefined ? m[0] : String(args[Number(i)]))),
+  );
 }
 
 const action = (name) => parse(read(`../${name}/action.yml`));
@@ -1166,7 +1170,7 @@ function resolveNotRunContext(job, context) {
     return { steps: job.steps.filter((s) => s.uses === "./.base/.github/actions/report-check-run"), values: context };
   }
   const reusable = workflow("pr-unblock-not-run.yml");
-  const notRunAction = action("pr-unblock-not-run");
+  const notRunAction = action("report-pr-unblock-not-run");
   const resolved = { "steps.stop.outputs.skip": "", "inputs.github-token": "test-token", ...context };
   for (const [name, spec] of Object.entries(reusable.on.workflow_call.inputs)) {
     const raw = job.with?.[name] ?? spec.default ?? "";
@@ -3276,7 +3280,7 @@ test("API_BUDGET_HOLD is set step by step, only where the script holds, and neve
     }
   }
   assert.deepEqual(held.sort(), [
-    "actions/pr-unblock-select/action.yml: Check the human-gated hold",
+    "actions/select-pr-unblock-activity/action.yml: Check the human-gated hold",
     "intake-triage.yml apply-verdict: Write the verdict",
     "pr-merge.yml merge: List the candidate PRs",
     "pr-rate-merge-risk.yml rate-merge-risk-fallback: Resolve the pull request",
@@ -6286,10 +6290,10 @@ test("pr-unblock.yml: review-dependency is reported neutral when the select job 
 
 test("pr-unblock.yml: review-dependency-select reads the slot with the read runner's applied-by keys and uploads both files under its attempt", () => {
   const select = workflow("pr-unblock.yml").jobs["review-dependency-select"];
-  assert.deepEqual(select.permissions, { actions: "read", checks: "read", contents: "read", issues: "read", "pull-requests": "read", statuses: "read" });
+  assert.deepEqual(select.permissions, { contents: "read", "pull-requests": "read", checks: "read", issues: "read" });
   assert.equal(select.uses, "./.github/workflows/pr-unblock-select.yml", "calls the base select workflow, never a runner that checks out the head");
   assert.equal(select.with.activity, "review-dependency");
-  const selectAction = action("pr-unblock-select");
+  const selectAction = action("select-pr-unblock-activity");
   const step = (id) => selectAction.runs.steps.find((s) => s.id === id);
   assert.equal(evaluate(step("slot").with["applied-by-supported"], { "inputs.activity": "review-dependency" }), "patch dependency-verdict");
   assert.equal(step("slot").with.activity, "${{ inputs.activity }}");
@@ -6342,7 +6346,7 @@ test("pr-unblock.yml: no job takes a gate, head or reply input from an address-f
   assert.equal(apply["patch-threads-attempt"], SELECT_DATA("context-attempt"));
   assert.equal(apply["patch-threads-sha256"], SELECT_DATA("threads-sha256"));
   assert.equal(apply["patch-human-gate"], SELECT_DATA("human-gate"));
-  assert.equal(action("pr-unblock-select").runs.steps.find((s) => s.id === "pack").env.HUMAN_GATE, "${{ steps.select-feedback.outputs.human-gate }}");
+  assert.equal(action("select-pr-unblock-activity").runs.steps.find((s) => s.id === "pack").env.HUMAN_GATE, "${{ steps.select-feedback.outputs.human-gate }}");
   assert.equal(apply["patch-replies-attempt"], "${{ needs.address-feedback-fallback.result != 'skipped' && needs.address-feedback-fallback.outputs.feedback-attempt || needs.address-feedback-fallback.result == 'skipped' && needs.address-feedback-subscription.result != 'skipped' && needs.address-feedback-subscription.outputs.feedback-attempt || needs.address-feedback-fallback.result == 'skipped' && needs.address-feedback-subscription.result == 'skipped' && needs.address-feedback.outputs.feedback-attempt || '' }}");
   assert.equal(apply["patch-replies-sha256"], "${{ needs.address-feedback-fallback.result != 'skipped' && needs.address-feedback-fallback.outputs.feedback-sha256 || needs.address-feedback-fallback.result == 'skipped' && needs.address-feedback-subscription.result != 'skipped' && needs.address-feedback-subscription.outputs.feedback-sha256 || needs.address-feedback-fallback.result == 'skipped' && needs.address-feedback-subscription.result == 'skipped' && needs.address-feedback.outputs.feedback-sha256 || '' }}");
   assert.equal(apply["patch-replies-attempt"], jobs["publish-feedback"].with["review-replies-attempt"]);
@@ -6415,17 +6419,33 @@ test("pr-unblock.yml: the select job runs only base code with a read-only token 
   const select = jobs["address-feedback-select"];
   assert.equal(select.uses, "./.github/workflows/pr-unblock-select.yml", "calls the base select workflow, never a runner that runs a model");
   assert.equal(select.with.activity, "address-feedback");
-  assert.deepEqual(select.permissions, { actions: "read", checks: "read", contents: "read", issues: "read", "pull-requests": "read", statuses: "read" });
-  assert.match(select.with["verify-heads"], /inputs\.verify-earlier-fail-heads/);
+  assert.deepEqual(select.permissions, { contents: "read", "pull-requests": "read", checks: "read", actions: "read", issues: "read" });
   assert.equal(workflow("pr-unblock.yml").on.workflow_dispatch.inputs["verify-earlier-fail-heads"].type, "string");
   assert.doesNotMatch(JSON.stringify(select), /secrets\./);
-  const selectJob = workflow("pr-unblock-select.yml").jobs.select;
+  const selectWf = workflow("pr-unblock-select.yml");
+  assert.equal(selectWf.permissions, undefined, "inherits each caller's narrow permissions");
+  const selectJob = selectWf.jobs.select;
+  assert.equal(selectJob.permissions, undefined, "inherits each caller's narrow permissions");
   assert.doesNotMatch(JSON.stringify(selectJob), /secrets\./);
   for (const step of selectJob.steps.filter((s) => String(s.uses ?? "").startsWith("actions/checkout@"))) {
     assertMainTip(selectJob.steps, step, DEFAULT_BRANCH);
     assert.equal(step.with["persist-credentials"], false);
   }
-  const selectAction = action("pr-unblock-select");
+  const selectAction = action("select-pr-unblock-activity");
+  const feedbackEnv = selectAction.runs.steps.find((s) => s.id === "select-feedback").env;
+  for (const sample of [
+    { pass: "1".repeat(40), superseded: "2".repeat(40), earlierFail: `${"3".repeat(40)},${"4".repeat(40)}` },
+    { pass: "", superseded: "", earlierFail: "" },
+  ]) {
+    const packed = evaluate(select.with["verify-heads"], {
+      "inputs.verify-pass-head": sample.pass,
+      "inputs.verify-superseded-head": sample.superseded,
+      "inputs.verify-earlier-fail-heads": sample.earlierFail,
+    });
+    assert.equal(evaluate(feedbackEnv.VERIFY_PASS_HEAD, { "inputs.verify-heads": packed }), sample.pass);
+    assert.equal(evaluate(feedbackEnv.VERIFY_SUPERSEDED_HEAD, { "inputs.verify-heads": packed }), sample.superseded);
+    assert.equal(evaluate(feedbackEnv.VERIFY_EARLIER_FAIL_HEADS, { "inputs.verify-heads": packed }), sample.earlierFail);
+  }
   assert.doesNotMatch(JSON.stringify(selectAction), /secrets\./);
   const slot = selectAction.runs.steps.find((s) => s.id === "slot");
   assert.deepEqual(
@@ -7037,11 +7057,11 @@ test("pr-unblock.yml: resolve-conflicts is reported neutral when the select job 
 
 test("pr-unblock.yml: resolve-conflicts-select merges with the base's scripts, pinned to the tip it read, in a head checkout that keeps no credential", () => {
   const select = workflow("pr-unblock.yml").jobs["resolve-conflicts-select"];
-  assert.deepEqual(select.permissions, { actions: "read", checks: "read", contents: "read", issues: "read", "pull-requests": "read", statuses: "read" });
+  assert.deepEqual(select.permissions, { actions: "read", contents: "read", "pull-requests": "read" });
   assert.equal(select.uses, "./.github/workflows/pr-unblock-select.yml", "calls the base select workflow, never a runner");
   assert.equal(select.with.activity, "resolve-conflicts");
   assert.deepEqual(stepSecrets(select), []);
-  const selectAction = action("pr-unblock-select");
+  const selectAction = action("select-pr-unblock-activity");
   assert.deepEqual(stepSecrets(selectAction), []);
   const step = (id) => selectAction.runs.steps.find((s) => s.id === id);
   assert.equal(evaluate(step("slot").with["applied-by-supported"], { "inputs.activity": "resolve-conflicts" }), "patch");
@@ -7115,7 +7135,7 @@ test("pr-unblock.yml: resolve-conflicts-select skips a PR whose base is not the 
   const select = workflow("pr-unblock.yml").jobs["resolve-conflicts-select"];
   assert.equal(select.uses, "./.github/workflows/pr-unblock-select.yml");
   assert.equal(select.with.activity, "resolve-conflicts");
-  const selectAction = action("pr-unblock-select");
+  const selectAction = action("select-pr-unblock-activity");
   const step = (id) => selectAction.runs.steps.find((s) => s.id === id);
   const dir = tempDir("pr-unblock-base-");
   writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "${"d".repeat(40)}" "$FAKE_BASE" o/r\n`, { mode: 0o755 });
@@ -8878,7 +8898,7 @@ test("pr-unblock.yml: sync-shared-copies-select proceeds on a written or empty s
   const { jobs } = workflow("pr-unblock.yml");
   assert.equal(jobs["sync-shared-copies-select"].uses, "./.github/workflows/pr-unblock-select.yml");
   assert.equal(jobs["sync-shared-copies-select"].with.activity, "sync-shared-copies");
-  const selectAction = action("pr-unblock-select");
+  const selectAction = action("select-pr-unblock-activity");
   const outputs = Object.fromEntries(Object.entries(selectAction.outputs).map(([k, v]) => [k, v.value]));
   const packEnv = selectAction.runs.steps.find((step) => step.id === "pack").env;
   const STEPS = [
@@ -8926,7 +8946,7 @@ test("pr-unblock.yml: sync-shared-copies-select proceeds on a written or empty s
 
 test("pr-unblock.yml: apply-dependency-pin pushes only the select job's uploaded pin patch, under the install-script-pin row", () => {
   const { jobs } = workflow("pr-unblock.yml");
-  const selectAction = action("pr-unblock-select");
+  const selectAction = action("select-pr-unblock-activity");
   const upload = selectAction.runs.steps.find((step) => step.id === "upload-pin");
   assert.equal(upload.with.name, "patch-pr-unblock-review-dependency-${{ github.run_attempt }}", "the name the write runner downloads for patch-activity review-dependency");
   assert.equal(evaluate(upload.if, { "inputs.activity": "review-dependency", "steps.select-dependency.outputs.pin-state": "written", "steps.scan-pin.outputs.clean": "true" }), true);
@@ -8952,7 +8972,7 @@ test("pr-unblock.yml: apply-dependency-pin pushes only the select job's uploaded
 
 test("pr-unblock.yml: the group relock runs uv with no token, and only a base-code job's checked patch is pushed under the dependency-relock row", () => {
   const { jobs } = workflow("pr-unblock.yml");
-  const selectAction = action("pr-unblock-select");
+  const selectAction = action("select-pr-unblock-activity");
   assert.ok(!selectAction.runs.steps.some((step) => /setup-python/.test(step.uses ?? "")), "the token-holding select job installs no Python and runs no uv");
   const uploadRequest = selectAction.runs.steps.find((step) => step.id === "upload-relock");
   assert.equal(uploadRequest.with.name, "dependency-relock-request-${{ github.run_attempt }}");
@@ -10370,7 +10390,7 @@ test("pr-unblock.yml: fix-test-scope posts its check on every decided outcome, a
   const select = jobs["fix-test-scope-select"];
   assert.equal(select.uses, "./.github/workflows/pr-unblock-select.yml");
   assert.equal(select.with.activity, "fix-test-scope");
-  const selectAction = action("pr-unblock-select");
+  const selectAction = action("select-pr-unblock-activity");
   assert.equal(evaluate(selectAction.outputs.apply.value, { "steps.build.outputs.apply": "" }), "false", "an absent flag is off");
   const built = (outputs) => ({
     "inputs.activity": "fix-test-scope",

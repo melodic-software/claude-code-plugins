@@ -1313,7 +1313,7 @@ test("the PR-head scripts wrap gh before they source read-pr-head.bash and call 
   const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
   const helper = ". .base/.github/scripts/pr-unblock/read-pr-head.bash";
   for (const [caller, script] of [
-    ["actions/pr-unblock-select/action.yml", ".github/scripts/pr-unblock/check-pr-head.sh"],
+    ["actions/select-pr-unblock-activity/action.yml", ".github/scripts/pr-unblock/check-pr-head.sh"],
     ["workflows/pr-run-activity-read.yml", ".github/scripts/pr-run-activity-read/report-pr-head.sh"],
   ]) {
     assert.ok(readFileSync(new URL(`../../${caller}`, import.meta.url), "utf8").includes(`run: bash .base/${script}`), `${caller} runs ${script}`);

@@ -56,7 +56,7 @@ jobs:
           persist-credentials: false
 
       - name: Post the not-run check run
-        uses: ./.base/.github/actions/pr-unblock-not-run # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/report-pr-unblock-not-run # zizmor: ignore[self-repository]
         with:
           activity: ${{ inputs.activity }}
           extra-activity: ${{ inputs.extra-activity }}

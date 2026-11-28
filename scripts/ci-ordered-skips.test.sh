@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-unblock-select/action.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/select-pr-unblock-activity/action.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -138,7 +138,7 @@ for line in "        shard: \${{ fromJSON(needs.select-tests.outputs.selection_s
   if grep -qxF -- "$line" "$WORKFLOW"; then ok "test-selection carries '$line'"; else fail "test-selection lost '$line'"; fi
 done
 if grep -qxF -- "        pattern: selection-trace-\${{ steps.locate.outputs.run-id }}-\${{ steps.locate.outputs.run-attempt }}-*" \
-  "$ROOT/.github/actions/pr-unblock-select/action.yml"; then
+  "$ROOT/.github/actions/select-pr-unblock-activity/action.yml"; then
   ok "pr-unblock downloads every shard's trace artifact"
 else
   fail "pr-unblock's trace download does not match the shard artifacts"
