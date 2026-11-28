@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154,SC2292,SC2310 # the step body verbatim; the step env sets PR_NUMBER, and the runner GITHUB_OUTPUT; a failed read_pr_fields warns and leaves the head empty
 set -e
 # shellcheck source=/dev/null
 { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true

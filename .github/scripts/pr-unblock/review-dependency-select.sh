@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154,SC2292 # the step body verbatim; the step env sets DEPENDENCY_DIR, PIN_PATCH_FILE, RELOCK_DIR, CDN_SYNC_DIR and RESOLVED, and the runner GITHUB_OUTPUT
 set -e
 mkdir -p "$DEPENDENCY_DIR" "$(dirname "$PIN_PATCH_FILE")" "$RELOCK_DIR" "$CDN_SYNC_DIR"
 DEPENDENCY_REVIEW_ROUNDS=$(jq -r '.loop["dependency-review-rounds"] // empty' "$RESOLVED")

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154,SC2292 # the step body verbatim; the step env sets FEEDBACK_DIR and RESOLVED, and the runner GITHUB_OUTPUT
 set -e
 mkdir -p "$FEEDBACK_DIR"
 REVIEW_ROUNDS=$(jq -r '.loop["review-rounds"]' "$RESOLVED")
