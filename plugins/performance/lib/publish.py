@@ -50,8 +50,12 @@ def _safe(reason: str, extra: list[str]) -> str:
 
 
 def publisher(
-    sources_file: str, identifiers: str = "", *, rules: Path = redact.RULES_FILE,
-    sources: transcript_sources.Sources | None = None, allow: Iterable[str] = (),
+    sources_file: str,
+    identifiers: str = "",
+    *,
+    rules: Path = redact.RULES_FILE,
+    sources: transcript_sources.Sources | None = None,
+    allow: Iterable[str] = (),
 ) -> redact.PublishRedactor:
     extra = [item for item in identifiers.split(",") if item.strip()]
     try:
@@ -60,7 +64,9 @@ def publisher(
         reason = str(error).replace(error.file, "the sources file", 1)
         raise PublishError(_safe(f"nothing published: {reason}", extra)) from None
     if sources.warnings:
-        raise PublishError(_safe("nothing published: the sources file was not found", extra))
+        raise PublishError(
+            _safe("nothing published: the sources file was not found", extra)
+        )
     result = redact.publish_redactor(sources, extra=extra, path=rules, allow=allow)
     if result.fail_closed:
         raise PublishError("nothing published: the secret redaction rules did not load")
@@ -68,9 +74,15 @@ def publisher(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="publish.py", description="print stdin through the publish redactor")
-    parser.add_argument("--sources-file", default="", help="the transcript_sources_file option")
-    parser.add_argument("--redact-identifiers", default="", help="the redact_identifiers option")
+    parser = argparse.ArgumentParser(
+        prog="publish.py", description="print stdin through the publish redactor"
+    )
+    parser.add_argument(
+        "--sources-file", default="", help="the transcript_sources_file option"
+    )
+    parser.add_argument(
+        "--redact-identifiers", default="", help="the redact_identifiers option"
+    )
     args = parser.parse_args(argv)
     try:
         redactor = publisher(args.sources_file, args.redact_identifiers)

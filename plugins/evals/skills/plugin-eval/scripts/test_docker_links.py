@@ -122,9 +122,7 @@ class DockerLinksTest(unittest.TestCase):
     def test_command_starts_with_sigpipe_and_sigxfsz_at_default(self):
         result = self.wrapped('grep "^SigIgn:" /proc/self/status > "$HOME/sigign"')
         self.assertEqual(result.returncode, 0, result.stderr)
-        ignored = int(
-            (self.home / "sigign").read_text(encoding="utf-8").split()[1], 16
-        )
+        ignored = int((self.home / "sigign").read_text(encoding="utf-8").split()[1], 16)
         for sig in (signal.SIGPIPE, signal.SIGXFSZ):
             self.assertFalse(ignored & (1 << (sig - 1)), f"{sig.name} is ignored")
         self.assert_restored()

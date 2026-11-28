@@ -817,7 +817,9 @@ def validate_report(rows: Iterable[dict[str, Any]]) -> list[str]:
     return failures
 
 
-def _linux_mount_points(mountinfo: Path = Path("/proc/self/mountinfo")) -> frozenset[str]:
+def _linux_mount_points(
+    mountinfo: Path = Path("/proc/self/mountinfo"),
+) -> frozenset[str]:
     """Read Linux mount points for standalone CLI runs; empty set when unavailable."""
     try:
         text = mountinfo.read_text(encoding="utf-8", errors="replace")
@@ -828,9 +830,7 @@ def _linux_mount_points(mountinfo: Path = Path("/proc/self/mountinfo")) -> froze
         parts = line.split()
         if len(parts) < 5:
             continue
-        point = re.sub(
-            r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), parts[4]
-        )
+        point = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), parts[4])
         found.add(point)
     return frozenset(found)
 
@@ -877,7 +877,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     target_input = Path(args.target).expanduser()
     if not target_input.is_dir():
-        print(f"error: target is not an existing directory: {args.target}", file=sys.stderr)
+        print(
+            f"error: target is not an existing directory: {args.target}",
+            file=sys.stderr,
+        )
         return 2
     target = target_input.resolve()
     home = Path.home().resolve()

@@ -138,7 +138,11 @@ class PositionalLayerTests(unittest.TestCase):
             resolved = Path(tmp) / "resolved.json"
             resolved.write_text(
                 json.dumps(
-                    {"languages": {"python": {"collectors": {"cyclomatic\tx": ["radon"]}}}}
+                    {
+                        "languages": {
+                            "python": {"collectors": {"cyclomatic\tx": ["radon"]}}
+                        }
+                    }
                 ),
                 encoding="utf-8",
             )
@@ -256,9 +260,7 @@ class PositionalLayerTests(unittest.TestCase):
             result = run(str(user), str(team), str(local))
             doc = json.loads(result.stdout)
             self.assertEqual(doc["suppressions"]["correctness_rules"], ["CA2000"])
-            self.assertEqual(
-                doc["_layers"]["suppressions.correctness_rules"], "local"
-            )
+            self.assertEqual(doc["_layers"]["suppressions.correctness_rules"], "local")
 
     def test_an_unusable_exclude_glob_is_dropped_by_name(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -456,9 +458,7 @@ class DiscoveredLayerTests(unittest.TestCase):
             (home_dir / (golang + ".local.yaml")).write_text(
                 "enabled: false\n", encoding="utf-8"
             )
-            (legacy / (py + ".yaml")).write_text(
-                'globs: ["*.py"]\n', encoding="utf-8"
-            )
+            (legacy / (py + ".yaml")).write_text('globs: ["*.py"]\n', encoding="utf-8")
             result = run("--home", tmp, "--repo-root", str(root))
             self.assertEqual(result.returncode, 0, result.stderr)
             d = json.loads(result.stdout)
@@ -506,7 +506,8 @@ class DiscoveredLayerTests(unittest.TestCase):
                 "--home", tmp, "--repo-root", str(root), "--format", "dispatch-args"
             ).stdout.splitlines()
             self.assertEqual(
-                args, ["--language-globs python=**/*.py", "--language-globs rust=**/*.rs"]
+                args,
+                ["--language-globs python=**/*.py", "--language-globs rust=**/*.rs"],
             )
 
     def test_a_language_id_outside_kebab_case_is_dropped_by_name(self) -> None:
@@ -524,7 +525,10 @@ class DiscoveredLayerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             d = json.loads(result.stdout)
             self.assertTrue(
-                any("languages.Rust.enabled" in w and "kebab-case" in w for w in d["_warnings"]),
+                any(
+                    "languages.Rust.enabled" in w and "kebab-case" in w
+                    for w in d["_warnings"]
+                ),
                 d["_warnings"],
             )
             self.assertEqual(d["_ecosystems"], {})
@@ -534,7 +538,8 @@ class DiscoveredLayerTests(unittest.TestCase):
             root = Path(tmp) / "repo"
             (root / "docs" / "conventions").mkdir(parents=True)
             (root / "docs" / "conventions" / "code-metrics.yaml").write_text(
-                "languages:\n  rust: true\n  zig:\n    collectors: true\n", encoding="utf-8"
+                "languages:\n  rust: true\n  zig:\n    collectors: true\n",
+                encoding="utf-8",
             )
             result = run(
                 "--home", tmp, "--repo-root", str(root), "--ladder", str(LADDER)
@@ -543,7 +548,9 @@ class DiscoveredLayerTests(unittest.TestCase):
             d = json.loads(result.stdout)
             for key in ("languages.rust", "languages.zig.collectors"):
                 self.assertTrue(
-                    any(f"{key} = True: must be a mapping" in w for w in d["_warnings"]),
+                    any(
+                        f"{key} = True: must be a mapping" in w for w in d["_warnings"]
+                    ),
                     d["_warnings"],
                 )
             args = run(
@@ -644,7 +651,9 @@ class DiscoveredLayerTests(unittest.TestCase):
 
     def test_the_personal_layer_reads_the_docs_conventions_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            d, err, paths = self._personal(tmp, "size:\n  file_lines: 610\n", None, None)
+            d, err, paths = self._personal(
+                tmp, "size:\n  file_lines: 610\n", None, None
+            )
             self.assertEqual(
                 d["_provenance"]["size.file_lines"], {"value": 610, "layer": "local"}
             )

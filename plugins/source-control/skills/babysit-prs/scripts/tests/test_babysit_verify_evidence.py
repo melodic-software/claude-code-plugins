@@ -2915,7 +2915,9 @@ class ARefusalBelowTheReadFloorWaitsForTheReset(unittest.TestCase):
         slept: list[float] = []
         low = [True]
 
-        def run_command(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+        def run_command(
+            argv: list[str], **kwargs: Any
+        ) -> subprocess.CompletedProcess[Any]:
             args = argv[1:]
             include = args[:2] == ["api", "-i"]
             if include:
@@ -2931,7 +2933,9 @@ class ARefusalBelowTheReadFloorWaitsForTheReset(unittest.TestCase):
                     f"X-Ratelimit-Reset: {self.CLOCK + reset_in}\r\n"
                     "X-Ratelimit-Resource: core\r\n\r\n"
                 )
-                proc = subprocess.CompletedProcess(argv, 0, block + proc.stdout, proc.stderr)
+                proc = subprocess.CompletedProcess(
+                    argv, 0, block + proc.stdout, proc.stderr
+                )
             return proc
 
         def sleep(seconds: float) -> None:
@@ -3212,9 +3216,7 @@ class TheSpecMustBeTrusted(unittest.TestCase):
                 fake = passing()
                 fake.team_yaml, fake.actors, fake.standards_actors = team, ours, theirs
                 self.assertEqual(read(fake).refusal, expected)
-                read_standards = any(
-                    STANDARDS_REPO in " ".join(c) for c in fake.calls
-                )
+                read_standards = any(STANDARDS_REPO in " ".join(c) for c in fake.calls)
                 self.assertEqual(read_standards, team == OPTED_IN)
 
     def test_a_failed_standards_read_refuses_without_the_copy(self) -> None:
@@ -3227,7 +3229,11 @@ class TheSpecMustBeTrusted(unittest.TestCase):
                 self.enterContext(mock.patch.object(policy, "_STANDARDS_SHA", {}))
                 self.enterContext(mock.patch.object(policy, "_STANDARDS_TEXT", {}))
                 fake = passing()
-                fake.team_yaml, fake.actors, fake.standards_actors = OPTED_IN, valid, valid
+                fake.team_yaml, fake.actors, fake.standards_actors = (
+                    OPTED_IN,
+                    valid,
+                    valid,
+                )
                 fake.fail = {failing}
                 self.assertEqual(read(fake).refusal, "verify:unreadable")
                 self.assertFalse(
@@ -3958,8 +3964,7 @@ class OneRunSharesItsVerifierReads(unittest.TestCase):
     @staticmethod
     def trusted_reads(fake: FakeGitHub) -> int:
         return sum(
-            any("/contents/" in a and TEAM_YAML not in a for a in c)
-            for c in fake.calls
+            any("/contents/" in a and TEAM_YAML not in a for a in c) for c in fake.calls
         )
 
     def candidates(self, fake: FakeGitHub, count: int) -> None:
@@ -6408,7 +6413,6 @@ class TheColdReadHeadroomCoversTheListingCaps(unittest.TestCase):
         self.assertEqual(self.cold_cost(7_522, 264), 1_739)
 
 
-
 def evidence(refusal: str | None) -> ve.Evidence:
     return ve.Evidence(refusal=refusal, head=unattended.HEAD, verdicts=(), ignored=0)
 
@@ -8383,7 +8387,9 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
 
     def test_baseline_only_matches_the_lanes_app_and_exactly_the_file(self) -> None:
         lanes = pull(user=LANES_BOT)
-        self.assertTrue(policy.baseline_only(lanes, "agent-lanes", BASELINE, [BASELINE]))
+        self.assertTrue(
+            policy.baseline_only(lanes, "agent-lanes", BASELINE, [BASELINE])
+        )
         for paths in (
             [BASELINE, "docs/a.md"],
             [BASELINE, "docs/upstream/old.json"],
@@ -8408,7 +8414,9 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
         ):
             with self.subTest(author=author, identity=identity):
                 self.assertFalse(
-                    policy.baseline_only(pull(user=author), identity, BASELINE, [BASELINE])
+                    policy.baseline_only(
+                        pull(user=author), identity, BASELINE, [BASELINE]
+                    )
                 )
 
     def test_native_baseline_reads_the_files_whole(self) -> None:
@@ -8453,7 +8461,9 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
         fake = FakeGitHub([], {})
         with (
             mock.patch.object(
-                policy, "pull_request", return_value=pull(user=LANES_BOT, changed_files=1)
+                policy,
+                "pull_request",
+                return_value=pull(user=LANES_BOT, changed_files=1),
             ),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
             mock.patch.object(
@@ -8508,7 +8518,9 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
             fake.closing, fake.body = [], "No related issue: baseline.\n"
         out = io.StringIO()
         with (
-            mock.patch.object(policy, "pull_request", return_value=pull(user=LANES_BOT)),
+            mock.patch.object(
+                policy, "pull_request", return_value=pull(user=LANES_BOT)
+            ),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
             mock.patch.object(policy, "gh_capture", side_effect=fake),
             mock.patch.object(ve, "_native_baseline", return_value=baseline) as judged,
@@ -8560,7 +8572,8 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
     def test_any_other_pull_request_keeps_the_link_refusal(self) -> None:
         report, _ = self.cli(False, "--lane-reviews", "--rung", "C2")
         self.assertEqual(
-            (report["ineligible"], report["refusal"]), ("linked-issues:0", ve.INELIGIBLE)
+            (report["ineligible"], report["refusal"]),
+            ("linked-issues:0", ve.INELIGIBLE),
         )
         self.assertNotIn("reviews", report)
         report, judged = self.cli(True)
@@ -8683,8 +8696,16 @@ class AFailJudgedFromADraftRunCountsAsNone(unittest.TestCase):
 
     def test_the_draft_state_is_ci_status_s_not_its_alias_s(self) -> None:
         def renamed(jobs: dict[str, Any]) -> dict[str, Any]:
-            alias = {"id": 9009, "name": "ci-status", "conclusion": "success", "steps": []}
-            return {"total_count": 2, "jobs": [alias, {**jobs["jobs"][0], "name": "CI Status"}]}
+            alias = {
+                "id": 9009,
+                "name": "ci-status",
+                "conclusion": "success",
+                "steps": [],
+            }
+            return {
+                "total_count": 2,
+                "jobs": [alias, {**jobs["jobs"][0], "name": "CI Status"}],
+            }
 
         def draft_run(jobs: dict[str, Any]) -> bool:
             fake = FakeGitHub([], {})
@@ -8802,6 +8823,7 @@ class OneRunSharesADraftJudgmentReadWhole(unittest.TestCase):
 
     def test_a_judgment_cut_short_is_judged_again(self) -> None:
         fail_at = AFailJudgedFromADraftRunCountsAsNone.fail_at
+
         def listed_short(fake: FakeGitHub) -> None:
             fake.checks_total[HEAD] = 3
 
@@ -9025,7 +9047,11 @@ class FilesAtTheTipFromTheCheckout(unittest.TestCase):
         (self.root / ve.TRUSTED_ACTORS_PATH).write_text(json.dumps(actors))
         (self.root / policy.CONFIG_PATH).parent.mkdir(parents=True)
         (self.root / policy.CONFIG_PATH).write_text("merge:\n  rung: C2\n")
-        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        env = {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
         for args in (["init", "-q"], ["add", "-A"],
                      ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
                       "commit", "-q", "-m", "tip"]):  # fmt: skip
@@ -9045,12 +9071,16 @@ class FilesAtTheTipFromTheCheckout(unittest.TestCase):
         self.assertEqual(listing, {"version": 1, "actors": [MAINTAINER, LANES]})
 
     def test_the_pipeline_config_at_the_checkout_head_reads_no_api(self) -> None:
-        with mock.patch.object(policy, "_file_at", side_effect=AssertionError("API read")):
+        with mock.patch.object(
+            policy, "_file_at", side_effect=AssertionError("API read")
+        ):
             text = self.reader._text_file(policy.CONFIG_PATH, self.sha, "config")
         self.assertEqual(text, "merge:\n  rung: C2\n")
 
     def test_another_commit_reads_the_contents_api(self) -> None:
-        with mock.patch.object(ve, "_read", return_value={"version": 1, "actors": []}) as read:
+        with mock.patch.object(
+            ve, "_read", return_value={"version": 1, "actors": []}
+        ) as read:
             listing = self.reader._raw_file(ve.TRUSTED_ACTORS_PATH, MAIN_SHA, "list")
         self.assertEqual(listing, {"version": 1, "actors": []})
         self.assertIn(
@@ -9060,10 +9090,12 @@ class FilesAtTheTipFromTheCheckout(unittest.TestCase):
 
 
 RESOLVE_PR = (
-    pathlib.Path(__file__).resolve().parents[6] / ".github/scripts/pr-verify/resolve-pr.mjs"
+    pathlib.Path(__file__).resolve().parents[6]
+    / ".github/scripts/pr-verify/resolve-pr.mjs"
 )
 TRUSTED_LIB = (
-    pathlib.Path(__file__).resolve().parents[6] / ".github/scripts/lib/trusted-actors.mjs"
+    pathlib.Path(__file__).resolve().parents[6]
+    / ".github/scripts/lib/trusted-actors.mjs"
 )
 LIST_V1 = {"version": 1, "actors": [MAINTAINER, LANES]}
 LIST_V2 = {"version": 1, "actors": [MAINTAINER]}
@@ -9096,24 +9128,34 @@ class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
 
     def test_a_changed_list_is_stale_and_the_same_list_fresh(self) -> None:
         judged = ve.git_blob(json.dumps(LIST_V1).encode())
-        self.assertEqual(self.refusal(LIST_V2, trusted_actors_blob=judged), ve.SPEC_CHANGED)
+        self.assertEqual(
+            self.refusal(LIST_V2, trusted_actors_blob=judged), ve.SPEC_CHANGED
+        )
         self.assertIsNone(self.refusal(LIST_V1, trusted_actors_blob=judged))
         for malformed in (None, 7, judged.upper()):
             with self.subTest(malformed=malformed):
                 self.assertEqual(
-                    self.refusal(LIST_V1, trusted_actors_blob=malformed), ve.SPEC_CHANGED
+                    self.refusal(LIST_V1, trusted_actors_blob=malformed),
+                    ve.SPEC_CHANGED,
                 )
 
     def test_no_recorded_blob_stands_while_the_copy_is_there(self) -> None:
         self.assertIsNone(self.refusal(LIST_V2, changed="2026-10-20T00:00:00Z"))
 
-    def test_no_recorded_blob_without_the_copy_is_judged_by_the_list_s_change_time(self) -> None:
-        self.assertIsNone(self.refusal(LIST_V1, copy=None, changed="2026-10-01T00:00:00Z"))
+    def test_no_recorded_blob_without_the_copy_is_judged_by_the_list_s_change_time(
+        self,
+    ) -> None:
+        self.assertIsNone(
+            self.refusal(LIST_V1, copy=None, changed="2026-10-01T00:00:00Z")
+        )
         self.assertIsNone(self.refusal(LIST_V1, copy=None))
         self.assertEqual(
-            self.refusal(LIST_V1, copy=None, changed="2026-10-20T00:00:00Z"), ve.SPEC_CHANGED
+            self.refusal(LIST_V1, copy=None, changed="2026-10-20T00:00:00Z"),
+            ve.SPEC_CHANGED,
         )
-        self.assertEqual(self.refusal(LIST_V1, copy=None, changed=RUN_STARTED), ve.SPEC_CHANGED)
+        self.assertEqual(
+            self.refusal(LIST_V1, copy=None, changed=RUN_STARTED), ve.SPEC_CHANGED
+        )
 
     def test_a_copy_the_tip_checkout_lacks_reads_no_contents_for_it(self) -> None:
         copy_reads = (
@@ -9124,7 +9166,11 @@ class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
             with self.subTest(lacks=lacks):
                 fake = passing()
                 fake.records[named(HEAD, "pass")] = record()
-                fake.team_yaml, fake.actors, fake.standards_actors = OPTED_IN, None, LIST_V1
+                fake.team_yaml, fake.actors, fake.standards_actors = (
+                    OPTED_IN,
+                    None,
+                    LIST_V1,
+                )
                 fake.standards_list_changed = "2026-10-20T00:00:00Z"
                 with (
                     mock.patch.object(policy, "_STANDARDS_SHA", {}),
@@ -9141,7 +9187,9 @@ class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
 
     def test_the_blob_is_git_s_object_id(self) -> None:
         self.assertEqual(ve.git_blob(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
-        self.assertEqual(ve.git_blob(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a")
+        self.assertEqual(
+            ve.git_blob(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a"
+        )
 
 
 class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
@@ -9157,19 +9205,28 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
         self.enterContext(mock.patch.object(policy, "_STANDARDS_SHA", {}))
         self.enterContext(mock.patch.object(policy, "_STANDARDS_TEXT", {}))
         self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        self.env = {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
         self.git("init", "-q")
         self.commit("2026-10-01T00:00:00Z", list_text=json.dumps(LIST_V1), readme="one")
 
     def git(self, *args: str, at: str | None = None) -> str:
-        env = {**self.env, **({"GIT_AUTHOR_DATE": at, "GIT_COMMITTER_DATE": at} if at else {})}
+        env = {
+            **self.env,
+            **({"GIT_AUTHOR_DATE": at, "GIT_COMMITTER_DATE": at} if at else {}),
+        }
         return subprocess.run(
             ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@t",
              "-c", "commit.gpgsign=false", *args],
             check=True, capture_output=True, text=True, env=env,
         ).stdout.strip()  # fmt: skip
 
-    def commit(self, at: str, list_text: str | None = None, readme: str | None = None) -> None:
+    def commit(
+        self, at: str, list_text: str | None = None, readme: str | None = None
+    ) -> None:
         listed = self.root / policy.STANDARDS_TRUSTED_ACTORS
         if list_text is not None:
             listed.parent.mkdir(parents=True, exist_ok=True)
@@ -9195,11 +9252,15 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
             f"import {{ listBlob }} from {json.dumps(TRUSTED_LIB.as_uri())};"
             f"console.log(JSON.stringify(listBlob(readFileSync({json.dumps(str(listed))}))));"
         )
-        self.assertEqual(blob, self.git("rev-parse", f"HEAD:{policy.STANDARDS_TRUSTED_ACTORS}"))
+        self.assertEqual(
+            blob, self.git("rev-parse", f"HEAD:{policy.STANDARDS_TRUSTED_ACTORS}")
+        )
         return blob
 
     def list_changed(self) -> str:
-        return self.git("log", "-1", "--format=%cI", "--", policy.STANDARDS_TRUSTED_ACTORS)
+        return self.git(
+            "log", "-1", "--format=%cI", "--", policy.STANDARDS_TRUSTED_ACTORS
+        )
 
     def resolver_stale(self, started: str = PASS_STARTED) -> bool:
         changed = self.list_changed()
@@ -9228,7 +9289,9 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
         self.commit("2026-10-15T00:00:00Z", list_text=json.dumps(LIST_V2))
         self.assertEqual((self.gate_stale(blob), self.resolver_stale()), (True, True))
 
-    def test_another_standards_file_changed_after_the_pass_is_fresh_to_both(self) -> None:
+    def test_another_standards_file_changed_after_the_pass_is_fresh_to_both(
+        self,
+    ) -> None:
         blob = self.judged_blob()
         self.commit("2026-10-15T00:00:00Z", readme="two")
         self.assertEqual((self.gate_stale(blob), self.resolver_stale()), (False, False))
@@ -9236,7 +9299,9 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
     def test_no_recorded_blob_with_the_copy_there_is_fresh_to_both(self) -> None:
         self.assertEqual((self.gate_stale(None), self.resolver_stale()), (False, False))
 
-    def test_no_recorded_blob_with_the_copy_gone_weighs_the_list_s_change_time_for_both(self) -> None:
+    def test_no_recorded_blob_with_the_copy_gone_weighs_the_list_s_change_time_for_both(
+        self,
+    ) -> None:
         self.commit("2026-10-05T00:00:00Z", list_text=json.dumps(LIST_V2))
         fresh = (self.gate_stale(None, copy=False), self.resolver_stale(RUN_STARTED))
         self.commit("2026-10-20T00:00:00Z", list_text=json.dumps(LIST_V1))

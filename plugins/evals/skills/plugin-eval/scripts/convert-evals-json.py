@@ -153,6 +153,7 @@ def body_needs_bash(text):
                 return True
     return False
 
+
 TOOL_TOKEN = re.compile(r"([A-Za-z][\w.:-]*)\s*(?:\([^)]*\))?")
 
 NO_TRIGGER = re.compile(
@@ -185,7 +186,8 @@ SKILL_INVOKED = re.compile(
 SKILL_NOT_INVOKED = re.compile(
     r"^(?:(?:Does not|Does NOT|Never) (?:invoke|load|trigger|call)s? %s"
     r"|No Skill call reaches %s"
-    r"|(The `?[\w-]+`? skill) is (?:not|NOT|never) invoked)\.?$" % (SKILL_REF, SKILL_REF)
+    r"|(The `?[\w-]+`? skill) is (?:not|NOT|never) invoked)\.?$"
+    % (SKILL_REF, SKILL_REF)
 )
 COMMAND_RAN = re.compile(
     r"^(?:Runs|Executes) `([^`\n]+)`"
@@ -391,7 +393,16 @@ def own_skill(ref, plugin, skills):
 
 
 TEXT_ONLY = (
-    "echo", "printf", "cat", "grep", "rg", "git grep", "head", "tail", "less", "more"
+    "echo",
+    "printf",
+    "cat",
+    "grep",
+    "rg",
+    "git grep",
+    "head",
+    "tail",
+    "less",
+    "more",
 )
 COMMAND_START = (
     r'"command"\s*:\s*"(?:(?:[^"\\]|\\.)*?(?:&&|\|\||;|\||\\n)\s*)?'
@@ -414,7 +425,9 @@ def command_match(command, ran):
             for name in TEXT_ONLY
             if command != name and not command.startswith(name + " ")
         ]
-        start = COMMAND_SEGMENT + r"(?!\s*(?:%s)\b)" % "|".join(shown) + COMMAND_ANYWHERE
+        start = (
+            COMMAND_SEGMENT + r"(?!\s*(?:%s)\b)" % "|".join(shown) + COMMAND_ANYWHERE
+        )
     return start + COMMAND_GAP.join(words) + r"(?![^\s\"'\\;&|)])"
 
 
@@ -447,7 +460,9 @@ def command_samples(command, ran):
         absent.append(
             {"answer": bash(" ".join(reversed(words))), "why": "the words out of order"}
         )
-    return {"pass": present, "fail": absent} if ran else {"pass": absent, "fail": present}
+    return (
+        {"pass": present, "fail": absent} if ran else {"pass": absent, "fail": present}
+    )
 
 
 def deterministic(text, where, plugin, skill, skills, tools, slash_invoked, has_files):
@@ -456,8 +471,11 @@ def deterministic(text, where, plugin, skill, skills, tools, slash_invoked, has_
         name = own_skill(found.group(1), plugin, skills)
         if name == skill:
             return (
-                ["type: 'tool_used'", "tool: 'Skill'", "input_match: "
-                 + yaml_str(skill_match(plugin, name), where)],
+                [
+                    "type: 'tool_used'",
+                    "tool: 'Skill'",
+                    "input_match: " + yaml_str(skill_match(plugin, name), where),
+                ],
                 skill_samples(plugin, name),
                 None,
             )
@@ -467,9 +485,14 @@ def deterministic(text, where, plugin, skill, skills, tools, slash_invoked, has_
         if name:
             calls = skill_samples(plugin, name)
             return (
-                ["type: 'tool_used'", "tool: 'Skill'", "input_match: "
-                 + yaml_str(skill_match(plugin, name), where), "min: 0", "max: 0",
-                 "arm: 'both'"],
+                [
+                    "type: 'tool_used'",
+                    "tool: 'Skill'",
+                    "input_match: " + yaml_str(skill_match(plugin, name), where),
+                    "min: 0",
+                    "max: 0",
+                    "arm: 'both'",
+                ],
                 {"pass": calls["fail"], "fail": calls["pass"]},
                 name,
             )
@@ -482,8 +505,11 @@ def deterministic(text, where, plugin, skill, skills, tools, slash_invoked, has_
             return None
         if ran and "Bash" not in tools:
             return None
-        lines = ["type: 'tool_used'", "tool: 'Bash'",
-                 "input_match: " + yaml_str(command_match(command, ran), where)]
+        lines = [
+            "type: 'tool_used'",
+            "tool: 'Bash'",
+            "input_match: " + yaml_str(command_match(command, ran), where),
+        ]
         if not ran:
             lines += ["min: 0", "max: 0", "arm: 'both'"]
         return lines, command_samples(command, ran), None
@@ -505,8 +531,11 @@ def deterministic(text, where, plugin, skill, skills, tools, slash_invoked, has_
         if not absent:
             return None
         return (
-            ["type: 'regex'", "pattern: " + yaml_str(pattern, where),
-             "target: 'last_message'"],
+            [
+                "type: 'regex'",
+                "pattern: " + yaml_str(pattern, where),
+                "target: 'last_message'",
+            ],
             {
                 "pass": [{"answer": a, "why": "names it"} for a in present],
                 "fail": [{"answer": a, "why": "does not name it"} for a in absent],
@@ -703,7 +732,8 @@ def plan(plugin_dir):
                 continue
             if name in owners:
                 errors.append(
-                    "%s and %s both map to %s/%s" % (owners[name], where, EVALS_DIR, name)
+                    "%s and %s both map to %s/%s"
+                    % (owners[name], where, EVALS_DIR, name)
                 )
                 continue
             owners[name] = where
@@ -786,7 +816,12 @@ def main(argv=None):
     total = sum(len(planned) for _, _, planned in sources)
     print(
         "%s: %d cases from %d evals.json files%s"
-        % (plugin, total, len(sources), " (dry run, nothing written)" if args.dry_run else "")
+        % (
+            plugin,
+            total,
+            len(sources),
+            " (dry run, nothing written)" if args.dry_run else "",
+        )
     )
     for rel, _, planned in sources:
         print("  %s: %d case%s" % (rel, len(planned), "" if len(planned) == 1 else "s"))

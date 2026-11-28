@@ -1089,6 +1089,37 @@ if grep -qE "^- .*${R_BASE_UNRESOLVED}" <<<"$out"; then
 else
   fail "an unresolvable base ref should fail: $out"
 fi
+
+upstream_appends_r003_and_rewrites_r001_after_feature_branches() {
+  conforming_retirements_fixture
+  commit_fixture
+  fixture_git branch feature
+  {
+    valid_manifest | sed 's|^path: \.gitignore$|path: .git-ignore|'
+    printf -- '---\nid: alpha-r003\nretired: 2026-09-01\nplugin_version: 1.6.0\nkind: dir\npath: .claude/alpha-tmp\naction: delete\nnote: scratch dir no longer used\n'
+  } | write_manifest alpha
+  write_evals alpha alpha-r001 alpha-r002 alpha-r003
+  fixture_git commit -q -am "upstream moves on"
+  fixture_git branch upstream
+  fixture_git checkout -q feature
+}
+
+upstream_appends_r003_and_rewrites_r001_after_feature_branches
+out="$(run_fixture_with_base upstream)"
+if grep -q 'append-only' <<<"$out"; then
+  fail "records the base branch added or edited after the branch point should not fail the branch: $out"
+else
+  ok "a record the base branch added or edited after the branch point does not fail an untouched branch"
+fi
+
+upstream_appends_r003_and_rewrites_r001_after_feature_branches
+valid_manifest | sed '/^id: alpha-r002$/,$d' | write_manifest alpha
+out="$(run_fixture_with_base upstream)"
+if has_fail_line "$R_APPEND_ONLY" && grep -q 'record "alpha-r002" was present at the merge-base of upstream and HEAD' <<<"$out"; then
+  ok "deleting a record present at the merge-base still fails against a moved base branch"
+else
+  fail "a branch deleting a record present at the merge-base should fail append-only: $out"
+fi
 rm -rf "$TMP/.git"
 
 SKILLS_UNRESOLVED='resolves to no SKILL.md'

@@ -40,7 +40,9 @@ RUNS_STRING_RE = re.compile(
     r"|\|\s*(?:bash|zsh|sh)\b|\b(?:bash|zsh|sh)\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c\b"
 )
 CD_WORD_RE = re.compile(COMMAND_START + r"(?:cd|pushd|popd)\b")
-PLUGINS_FIELD_RE = re.compile(r"""^plugins:\s*\[\s*["'][^"']+["']\s*(?:,\s*["'][^"']+["']\s*)*\]\s*$""")
+PLUGINS_FIELD_RE = re.compile(
+    r"""^plugins:\s*\[\s*["'][^"']+["']\s*(?:,\s*["'][^"']+["']\s*)*\]\s*$"""
+)
 SCRIPT_RUN_RE = re.compile(
     r"""^(?:\(\s*cd\s+(?P<cd>"[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*)?"""
     r"""(?:(?:exec|command|then|do|else|!)\s+)*(?:(?:bash|sh|source|\.)\s+(?:-(?!c\b)[A-Za-z]+\s+)*)?"""
@@ -179,7 +181,11 @@ def _top_level_text(text):
 def _is_lone_assignment(line):
     """`line` (its trailing comment cut) only assigns one word: nothing runs after or with it."""
     start = no_run_text.shell_comment_start(line)
-    rhs = SHELL_ASSIGN_RE.match(line[:start] if start is not None else line).group(2).strip()
+    rhs = (
+        SHELL_ASSIGN_RE.match(line[:start] if start is not None else line)
+        .group(2)
+        .strip()
+    )
     top = _top_level_text(rhs)
     return top is not None and not re.search(r"[\s;&|<>()]", top)
 
@@ -208,10 +214,14 @@ def _shell_var_dirs(lines, base_dir):
         if cd_pwd:
             arg = cd_pwd.group("arg")
             for known_var, known_dir in list(var_dirs.items()):
-                use = re.match(r"\$\{?" + re.escape(known_var) + r"\}?(?![A-Za-z0-9_])", arg)
+                use = re.match(
+                    r"\$\{?" + re.escape(known_var) + r"\}?(?![A-Za-z0-9_])", arg
+                )
                 if use:
                     resolved = _resolve_shell_subpath(known_dir, arg[use.end() :])
-                    var_dirs[var_name] = _resolve_shell_subpath(resolved, cd_pwd.group("after"))
+                    var_dirs[var_name] = _resolve_shell_subpath(
+                        resolved, cd_pwd.group("after")
+                    )
                     assign_lines.add(line_no)
                     break
             continue
@@ -276,7 +286,11 @@ def _line_refs(line, base_dir, var_dirs, eval_norm, wide=None):
         keep(os.path.normpath(os.path.join(base_dir, token)))
     for var_name, var_dir in var_dirs.items():
         var_re = re.compile(
-            r"\$\{" + re.escape(var_name) + r"\}|\$" + re.escape(var_name) + r"(?![A-Za-z0-9_])"
+            r"\$\{"
+            + re.escape(var_name)
+            + r"\}|\$"
+            + re.escape(var_name)
+            + r"(?![A-Za-z0-9_])"
         )
         for match in var_re.finditer(line):
             suffix = _suffix_after(line, match.start(), match.end())
@@ -289,7 +303,9 @@ def runs_strings(lines, inside):
     runs a string (`eval`, `bash -c`, `trap`, `alias`) or sources a stream (`/dev/stdin`, `<(...)`, a here-string), so
     text this reading takes as literal may run."""
     return any(
-        number not in inside and not line.lstrip().startswith("#") and RUNS_STRING_RE.search(line)
+        number not in inside
+        and not line.lstrip().startswith("#")
+        and RUNS_STRING_RE.search(line)
         for number, line in enumerate(lines, 1)
     )
 
@@ -333,7 +349,10 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
                 os.path.normpath(os.path.join(base_dir, entry))
                 for entry in re.findall(r"""["']([^"']+)["']""", line)
             ]
-            if all(e == os.path.dirname(eval_norm) or not _holds_suite(e, eval_norm) for e in entries):
+            if all(
+                e == os.path.dirname(eval_norm) or not _holds_suite(e, eval_norm)
+                for e in entries
+            ):
                 wide = set()
             refs.update(e for e in entries if _in_eval_suite(e, eval_norm))
         if not refs and not wide:
@@ -342,7 +361,9 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
         shape = SCRIPT_RUN_RE.match(stripped) if is_shell else None
         if shape:
             path_refs = _line_refs(shape.group("path"), base_dir, var_dirs, eval_norm)
-            if len(path_refs) == 1 and _plain_cd_run(shape, base_dir, var_dirs, eval_norm):
+            if len(path_refs) == 1 and _plain_cd_run(
+                shape, base_dir, var_dirs, eval_norm
+            ):
                 runs = next(iter(path_refs))
                 rest = shape.group("rest")
                 rest_refs = _line_refs(rest, base_dir, var_dirs, eval_norm)
@@ -399,9 +420,7 @@ def _case_suite_files(case, eval_norm, visibility=False):
         if fpath in files:
             continue
         text = _read_text_safe(fpath)
-        sites = (
-            _suite_ref_sites(fpath, text, eval_norm, visibility) if text else []
-        )
+        sites = _suite_ref_sites(fpath, text, eval_norm, visibility) if text else []
         files[fpath] = (text, sites)
         for site in sites:
             for ref_path in site[1]:

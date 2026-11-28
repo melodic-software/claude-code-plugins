@@ -65,7 +65,9 @@ def api_token(path):
     try:
         token = Path(path).read_text(encoding="utf-8").strip()
     except OSError as exc:
-        raise Refused(1, f"the API token file {path} cannot be read: {exc.strerror}") from None
+        raise Refused(
+            1, f"the API token file {path} cannot be read: {exc.strerror}"
+        ) from None
     if not token or any(c.isspace() for c in token):
         raise Refused(1, f"the API token file {path} holds no token")
     return token
@@ -77,16 +79,28 @@ def api_base():
     if not base:
         return API
     u = urllib.parse.urlsplit(base)
-    if u.scheme == "https" or (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost", "::1")):
+    if u.scheme == "https" or (
+        u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost", "::1")
+    ):
         return base
-    raise Refused(1, f"SHARED_CF_API must be an https or loopback http URL, got {base!r}")
+    raise Refused(
+        1, f"SHARED_CF_API must be an https or loopback http URL, got {base!r}"
+    )
 
 
 def request(token, method, path, query=None, body=None):
     """One API call; the parsed `result` and `result_info`. Any API message quoting the token prints it as [token]."""
     url = api_base() + path + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+    )
 
     def refused(message):
         return Refused(1, f"{method} {path}: {message}".replace(token, "[token]"))
@@ -108,7 +122,11 @@ def request(token, method, path, query=None, body=None):
 
 
 def errors(doc):
-    msgs = [f"{e.get('code', '')} {e.get('message', '')}".strip() for e in doc.get("errors") or [] if isinstance(e, dict)]
+    msgs = [
+        f"{e.get('code', '')} {e.get('message', '')}".strip()
+        for e in doc.get("errors") or []
+        if isinstance(e, dict)
+    ]
     return "; ".join(msgs) or "no error message"
 
 
@@ -116,24 +134,45 @@ def zone_records(token, zone):
     """Every DNS record in the zone, one page at a time."""
     out = []
     for page in range(1, MAX_PAGES + 1):
-        result, info = request(token, "GET", f"/zones/{zone}/dns_records", {"page": page, "per_page": PER_PAGE})
+        result, info = request(
+            token,
+            "GET",
+            f"/zones/{zone}/dns_records",
+            {"page": page, "per_page": PER_PAGE},
+        )
         out += result or []
         if page >= int(info.get("total_pages") or 1):
             return out
-    raise Refused(1, f"the zone has more than {PER_PAGE * MAX_PAGES} records; this tool lists no more")
+    raise Refused(
+        1,
+        f"the zone has more than {PER_PAGE * MAX_PAGES} records; this tool lists no more",
+    )
 
 
 def planned(hostname, tunnel_id):
-    return {"type": "CNAME", "name": hostname, "content": f"{tunnel_id}.cfargotunnel.com", "proxied": True}
+    return {
+        "type": "CNAME",
+        "name": hostname,
+        "content": f"{tunnel_id}.cfargotunnel.com",
+        "proxied": True,
+    }
 
 
 def same(record, want):
-    return all(str(record.get(k)).lower() == str(want[k]).lower() for k in ("type", "name", "content")) and record.get("proxied") is True
+    return (
+        all(
+            str(record.get(k)).lower() == str(want[k]).lower()
+            for k in ("type", "name", "content")
+        )
+        and record.get("proxied") is True
+    )
 
 
 def in_zone(token, zone, hostname):
     """Refuse a hostname that is not the zone's name or under it."""
-    name = str((request(token, "GET", f"/zones/{zone}")[0] or {}).get("name", "")).lower()
+    name = str(
+        (request(token, "GET", f"/zones/{zone}")[0] or {}).get("name", "")
+    ).lower()
     if not name or not (hostname == name or hostname.endswith("." + name)):
         raise Refused(1, f"{hostname} is not in the zone {name or zone}")
 
@@ -143,9 +182,20 @@ def plan(token, zone, hostname, tunnel_id):
     in_zone(token, zone, hostname)
     want = planned(hostname, tunnel_id)
     records = zone_records(token, zone)
-    named = [{k: r.get(k) for k in RECORD_FIELDS} for r in records if str(r.get("name", "")).lower() == hostname]
+    named = [
+        {k: r.get(k) for k in RECORD_FIELDS}
+        for r in records
+        if str(r.get("name", "")).lower() == hostname
+    ]
     done = len(named) == 1 and same(named[0], want)
-    out = {"ok": True, "zoneRecords": len(records), "planned": want, "named": named, "inPlace": done, "clash": bool(named) and not done}
+    out = {
+        "ok": True,
+        "zoneRecords": len(records),
+        "planned": want,
+        "named": named,
+        "inPlace": done,
+        "clash": bool(named) and not done,
+    }
     return out, 4 if out["clash"] else 0
 
 
@@ -155,7 +205,11 @@ def matching(pattern, value, message):
 
 
 def checked(a):
-    matching(ID, a.zone_id, "--zone-id must be the zone's 32-character id (the zone's Overview page shows it)")
+    matching(
+        ID,
+        a.zone_id,
+        "--zone-id must be the zone's 32-character id (the zone's Overview page shows it)",
+    )
     problem = tunnel.hostname_problem(a.hostname)
     if problem:
         raise Refused(1, problem)
@@ -170,31 +224,62 @@ def cmd_plan(a):
 def cmd_write(a):
     checked(a)
     if a.confirm != a.hostname:
-        raise Refused(1, f"--confirm must repeat the hostname ({a.hostname}): the record is written only on that yes")
+        raise Refused(
+            1,
+            f"--confirm must repeat the hostname ({a.hostname}): the record is written only on that yes",
+        )
     token = api_token(a.api_token_file)
     out, code = plan(token, a.zone_id, a.hostname, a.tunnel_id)
     if code or out["inPlace"]:
         return {**out, "written": False}, code
-    result, _ = request(token, "POST", f"/zones/{a.zone_id}/dns_records", body=out["planned"])
-    return {**out, "written": True, "record": {k: (result or {}).get(k) for k in RECORD_FIELDS}}, 0
+    result, _ = request(
+        token, "POST", f"/zones/{a.zone_id}/dns_records", body=out["planned"]
+    )
+    return {
+        **out,
+        "written": True,
+        "record": {k: (result or {}).get(k) for k in RECORD_FIELDS},
+    }, 0
 
 
 def cmd_connectors(a):
     matching(ID, a.account_id, "--account-id must be the account's 32-character id")
     matching(UUID, a.tunnel_id, TUNNEL_ID)
-    result, _ = request(api_token(a.api_token_file), "GET", f"/accounts/{a.account_id}/cfd_tunnel/{a.tunnel_id}/connections")
+    result, _ = request(
+        api_token(a.api_token_file),
+        "GET",
+        f"/accounts/{a.account_id}/cfd_tunnel/{a.tunnel_id}/connections",
+    )
     connectors = [
-        {"id": c.get("id"), "version": c.get("version"), "runAt": c.get("run_at"), "originIps": sorted({x.get("origin_ip") for x in c.get("conns") or [] if x.get("origin_ip")})}
+        {
+            "id": c.get("id"),
+            "version": c.get("version"),
+            "runAt": c.get("run_at"),
+            "originIps": sorted(
+                {x.get("origin_ip") for x in c.get("conns") or [] if x.get("origin_ip")}
+            ),
+        }
         for c in result or []
     ]
     many = len(connectors) > 1
-    return {"ok": True, "connectors": connectors, "count": len(connectors), "clash": many}, 4 if many else 0
+    return {
+        "ok": True,
+        "connectors": connectors,
+        "count": len(connectors),
+        "clash": many,
+    }, 4 if many else 0
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("plan", cmd_plan), ("write", cmd_write), ("connectors", cmd_connectors)):
+    for name, fn in (
+        ("plan", cmd_plan),
+        ("write", cmd_write),
+        ("connectors", cmd_connectors),
+    ):
         s = sub.add_parser(name)
         s.add_argument("--api-token-file", help="a file holding the API token")
         s.add_argument("--tunnel-id", required=True)
@@ -204,7 +289,12 @@ def main(argv=None):
             s.add_argument("--zone-id", required=True)
             s.add_argument("--hostname", required=True, type=str.lower)
         if name == "write":
-            s.add_argument("--confirm", required=True, type=str.lower, help="the hostname again: the owner's yes to the planned record")
+            s.add_argument(
+                "--confirm",
+                required=True,
+                type=str.lower,
+                help="the hostname again: the owner's yes to the planned record",
+            )
         s.set_defaults(fn=fn)
     a = p.parse_args(argv)
     try:

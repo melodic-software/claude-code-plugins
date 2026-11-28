@@ -222,7 +222,9 @@ class TestRealStack(NotesCase):
         attrs = frame_of(body)
         self.assertNotIn("sandbox", attrs)
         self.assertNotIn("data-mockup-target", attrs)
-        self.assertNotIn(b'"*"', body, "the real-stack host page holds no wildcard target")
+        self.assertNotIn(
+            b'"*"', body, "the real-stack host page holds no wildcard target"
+        )
         self.assertEqual(attrs["data-dev-origin"], DEV)
         policy = self.last_headers["Content-Security-Policy"]
         self.assertEqual(policy, f"{nb.HOST_CSP}; frame-src {DEV}")
@@ -286,9 +288,7 @@ class TestOneHostSpelling(NotesCase):
             host,
         )
         self.assertIn("if (devOrigin) frame.src = `${devOrigin}/`;", host)
-        self.assertEqual(
-            self.hub.hosts, {f"{h}:{self.port}" for h in nb.BRIDGE_HOSTS}
-        )
+        self.assertEqual(self.hub.hosts, {f"{h}:{self.port}" for h in nb.BRIDGE_HOSTS})
         for dev in ("http://localhost:5173", "http://127.0.0.1:3000"):
             with self.subTest(dev=dev):
                 self.hub.dev_origin = dev
@@ -319,19 +319,27 @@ class TestDevOriginAtStart(unittest.TestCase):
     def test_a_host_the_bridge_does_not_answer_on_is_refused_at_start(self):
         for bad in ("http://app.test:3000", "https://localhost.example"):
             for cmd in ("ensure-running", "serve"):
-                with self.subTest(bad=bad, cmd=cmd), contextlib.redirect_stderr(
-                    io.StringIO()
-                ) as err, self.assertRaises(SystemExit) as stop:
+                with (
+                    self.subTest(bad=bad, cmd=cmd),
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                    self.assertRaises(SystemExit) as stop,
+                ):
                     nb.main(["--dir", "unused", cmd, "--dev-origin", bad])
                 self.assertEqual(stop.exception.code, 2)
                 self.assertIn("not on a host the bridge answers on", err.getvalue())
 
     def test_an_input_that_is_not_its_own_origin_is_refused_at_start(self):
-        for bad in ("http://localhost:80", "http://localhost:5173/", "HTTP://localhost:5173"):
+        for bad in (
+            "http://localhost:80",
+            "http://localhost:5173/",
+            "HTTP://localhost:5173",
+        ):
             for cmd in ("ensure-running", "serve"):
-                with self.subTest(bad=bad, cmd=cmd), contextlib.redirect_stderr(
-                    io.StringIO()
-                ) as err, self.assertRaises(SystemExit) as stop:
+                with (
+                    self.subTest(bad=bad, cmd=cmd),
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                    self.assertRaises(SystemExit) as stop,
+                ):
                     nb.main(["--dir", "unused", cmd, "--dev-origin", bad])
                 self.assertEqual(stop.exception.code, 2)
                 self.assertIn("is not its own origin", err.getvalue())
@@ -560,9 +568,13 @@ class TestNotes(NotesCase):
     def test_every_fixture_change_is_judged_as_the_fixtures_say(self):
         change = nb.SCHEMA["$defs"]["change"]
         for case in FIXTURES["changes"]["valid"]:
-            self.assertEqual(nb.problems(case["change"], change, "change"), [], case["why"])
+            self.assertEqual(
+                nb.problems(case["change"], change, "change"), [], case["why"]
+            )
         for case in FIXTURES["changes"]["invalid"]:
-            self.assertNotEqual(nb.problems(case["change"], change, "change"), [], case["why"])
+            self.assertNotEqual(
+                nb.problems(case["change"], change, "change"), [], case["why"]
+            )
 
     def test_the_page_name_is_a_plain_html_file_name(self):
         for bad in ("../x.html", "a/b.html", "x.txt", ".hidden.html"):
@@ -611,19 +623,29 @@ class TestRegionChange(NotesCase):
         first, second = self.hub.read_log()["events"]
         self.assertEqual({k: first[k] for k in MOVED}, MOVED)
         self.assertEqual((first["text"], first["kind"]), (REGION["text"], "region"))
-        self.assertEqual({k: second[k] for k in ("seq", "change", *MOVED)}, {"seq": 2, "change": 1, **MOVED})
+        self.assertEqual(
+            {k: second[k] for k in ("seq", "change", *MOVED)},
+            {"seq": 2, "change": 1, **MOVED},
+        )
         self.assertNotIn("text", second)
 
     def test_the_session_is_woken_with_the_change_naming_the_note(self):
         self.note(REGION)
         watch = {"X-Notes-Token": self.hub.watch_token}
-        code, body = self.request("GET", "/api/wait?after=0&timeout=5", headers=watch, token=False)
+        code, body = self.request(
+            "GET", "/api/wait?after=0&timeout=5", headers=watch, token=False
+        )
         self.assertEqual([e["seq"] for e in body["events"]], [1])
         self.change({"change": 1, **MOVED})
-        code, body = self.request("GET", "/api/wait?after=1&timeout=5", headers=watch, token=False)
+        code, body = self.request(
+            "GET", "/api/wait?after=1&timeout=5", headers=watch, token=False
+        )
         self.assertEqual(code, 200)
         self.assertEqual(body["note"], sb.DATA_NOTE)
-        self.assertEqual([(e["seq"], e["change"], e["rect"]) for e in body["events"]], [(2, 1, MOVED["rect"])])
+        self.assertEqual(
+            [(e["seq"], e["change"], e["rect"]) for e in body["events"]],
+            [(2, 1, MOVED["rect"])],
+        )
 
     def test_the_host_page_lists_one_row_for_a_changed_note(self):
         self.note(REGION)
@@ -647,7 +669,9 @@ class TestRegionChange(NotesCase):
 
     def test_a_change_without_the_token_is_refused(self):
         self.note(REGION)
-        code, _ = self.request("POST", "/api/note/change", {"change": 1, **MOVED}, token=False)
+        code, _ = self.request(
+            "POST", "/api/note/change", {"change": 1, **MOVED}, token=False
+        )
         self.assertEqual(code, 403)
 
 

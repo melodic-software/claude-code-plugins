@@ -42,7 +42,9 @@ def test_documented_example_token_is_replaced_with_its_rule_id() -> None:
 
 
 def test_a_match_ending_a_line_keeps_the_line_break_and_what_follows() -> None:
-    matched = "".join(("ke", "y path: message.usage.cache_creation.ephemeral_5m_input_tokens"))
+    matched = "".join(
+        ("ke", "y path: message.usage.cache_creation.ephemeral_5m_input_tokens")
+    )
     text = f"drift {matched}\nnext line\n"
     redacted = redact.load_redactor().redact(text)
     assert redacted == "drift <redacted:generic-api-key>\nnext line\n"
@@ -70,7 +72,11 @@ K8S_LATER = "".join(("c2Vjb25k", "c2VjcmV0dmFs"))
             "<redacted:microsoft-teams-webhook> ok",
         ),
         (
-            "data:\n  username: " + "".join(("Zmlyc3Rz", "ZWNyZXQ=")) + "\n  dbhost: " + K8S_LATER + "\nkind: Secret\n",
+            "data:\n  username: "
+            + "".join(("Zmlyc3Rz", "ZWNyZXQ="))
+            + "\n  dbhost: "
+            + K8S_LATER
+            + "\nkind: Secret\n",
             [K8S_LATER, "".join(("Zmlyc3Rz", "ZWNyZXQ="))],
             "<redacted:kubernetes-secret-yaml>\n\n\n\n",
         ),
@@ -81,7 +87,9 @@ def test_text_after_the_last_capture_group_is_kept_only_when_it_is_a_bare_termin
     text: str, secrets: list[str], expected: str
 ) -> None:
     redacted = redact.load_redactor().redact(text)
-    assert [s for s in secrets if s in redacted] == [], "no secret text survives the redaction"
+    assert [s for s in secrets if s in redacted] == [], (
+        "no secret text survives the redaction"
+    )
     assert redacted == expected
 
 
@@ -155,7 +163,10 @@ SHORT = "hun" + "ter2"
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ('{"password": "' + SHORT + '"}', '{"password": <redacted:generic-assignment>}'),
+        (
+            '{"password": "' + SHORT + '"}',
+            '{"password": <redacted:generic-assignment>}',
+        ),
         ("{'api_key':'" + SHORT + "'}", "{'api_key':<redacted:generic-assignment>}"),
         (
             'password="correct horse ' + 'battery staple" ok',
@@ -165,7 +176,9 @@ SHORT = "hun" + "ter2"
         ("DB_PASSWD: " + SHORT, "DB_PASSWD: <redacted:generic-assignment>"),
     ],
 )
-def test_generic_assignment_covers_quoted_keys_and_values(raw: str, expected: str) -> None:
+def test_generic_assignment_covers_quoted_keys_and_values(
+    raw: str, expected: str
+) -> None:
     assert redact.load_redactor().redact(raw) == expected
 
 
@@ -188,7 +201,12 @@ def test_generic_assignment_separators_and_keywords(raw: str, expected: str) -> 
 
 @pytest.mark.parametrize(
     ("scheme", "host"),
-    [("postgres", "h/db"), ("https", "host/"), ("mysql", "localhost:3306/app"), ("redis", "cache:6379")],
+    [
+        ("postgres", "h/db"),
+        ("https", "host/"),
+        ("mysql", "localhost:3306/app"),
+        ("redis", "cache:6379"),
+    ],
 )
 def test_url_credentials_are_redacted(scheme: str, host: str) -> None:
     raw = f"{scheme}://admin:{SHORT}@{host}"
@@ -202,7 +220,9 @@ def test_url_credentials_are_redacted(scheme: str, host: str) -> None:
     ["p@ss" + "1", "p/ss" + "1", "p@s/s@" + "1"],
     ids=["at", "slash", "both"],
 )
-def test_url_credential_password_runs_to_the_last_at_before_the_host(password: str) -> None:
+def test_url_credential_password_runs_to_the_last_at_before_the_host(
+    password: str,
+) -> None:
     raw = f"postgres://app:{password}@db:5432/x"
     assert redact.load_redactor().redact(f"use {raw} now") == (
         "use postgres://app:<redacted:url-credential>@db:5432/x now"
@@ -224,13 +244,18 @@ def test_url_credential_pass_stays_fast_on_long_tokens(text: str) -> None:
     ("raw", "expected"),
     [
         ("my password is " + SHORT, "my password is <redacted:prose-credential>"),
-        ("the password " + SHORT + " works", "the password <redacted:prose-credential> works"),
+        (
+            "the password " + SHORT + " works",
+            "the password <redacted:prose-credential> works",
+        ),
         ("password - " + SHORT, "password - <redacted:prose-credential>"),
         ("the password is wrong", "the password is wrong"),
         ("token count is high", "token count is high"),
     ],
 )
-def test_prose_credential_with_digit_or_symbol_is_redacted(raw: str, expected: str) -> None:
+def test_prose_credential_with_digit_or_symbol_is_redacted(
+    raw: str, expected: str
+) -> None:
     assert redact.load_redactor().redact(raw) == expected
 
 
@@ -256,21 +281,38 @@ PEM_BODY = "\n".join(["Q" * 64] * 3)
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        (f"here it is\n{PEM_BEGIN}\n{PEM_BODY}\nand more", "here it is\n<redacted:private-key>"),
-        (f"{PEM_BEGIN}\n{PEM_BODY}\n{PEM_END} then done", "<redacted:private-key> then done"),
+        (
+            f"here it is\n{PEM_BEGIN}\n{PEM_BODY}\nand more",
+            "here it is\n<redacted:private-key>",
+        ),
+        (
+            f"{PEM_BEGIN}\n{PEM_BODY}\n{PEM_END} then done",
+            "<redacted:private-key> then done",
+        ),
     ],
     ids=["no-end", "complete"],
 )
-def test_private_key_block_is_redacted_with_or_without_its_end(raw: str, expected: str) -> None:
+def test_private_key_block_is_redacted_with_or_without_its_end(
+    raw: str, expected: str
+) -> None:
     assert redact.load_redactor().redact(raw) == expected
 
 
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ("mysql -uroot -p" + SHORT + " app", "mysql -uroot -p<redacted:cli-password> app"),
-        ("mysqldump -h db -u admin -p" + SHORT + " app", "mysqldump -h db -u admin -p<redacted:cli-password> app"),
-        ("mariadb -u admin -p'" + SHORT + " x' app", "mariadb -u admin -p<redacted:cli-password> app"),
+        (
+            "mysql -uroot -p" + SHORT + " app",
+            "mysql -uroot -p<redacted:cli-password> app",
+        ),
+        (
+            "mysqldump -h db -u admin -p" + SHORT + " app",
+            "mysqldump -h db -u admin -p<redacted:cli-password> app",
+        ),
+        (
+            "mariadb -u admin -p'" + SHORT + " x' app",
+            "mariadb -u admin -p<redacted:cli-password> app",
+        ),
         ("mysql -u root -p app", "mysql -u root -p app"),
         ("mysql -P3306 -h db", "mysql -P3306 -h db"),
         ("find . -name x -print", "find . -name x -print"),
@@ -284,21 +326,25 @@ def test_attached_database_client_password_is_redacted(raw: str, expected: str) 
 
 @pytest.mark.parametrize(
     "template",
-    ["Authorization: Basic {}", '"Authorization": "Basic {}"', "{{'authorization': 'basic {}'}}"],
+    [
+        "Authorization: Basic {}",
+        '"Authorization": "Basic {}"',
+        "{{'authorization': 'basic {}'}}",
+    ],
     ids=["unquoted", "double-quoted", "single-quoted"],
 )
 def test_basic_auth_header_is_redacted(template: str) -> None:
     credential = "".join(("YWRtaW46", "c2VjcmV0MTIz"))  # spellchecker:disable-line
-    assert redact.load_redactor().redact(template.format(credential)) == template.format(
-        "<redacted:basic-auth>"
-    )
+    assert redact.load_redactor().redact(
+        template.format(credential)
+    ) == template.format("<redacted:basic-auth>")
 
 
 def test_bearer_credential_is_redacted() -> None:
     credential = "".join(("abcd", "EFGH", "1234", ".xyz"))
-    assert redact.load_redactor().redact(f"Authorization: Bearer {credential} sent") == (
-        "Authorization: Bearer <redacted:bearer> sent"
-    )
+    assert redact.load_redactor().redact(
+        f"Authorization: Bearer {credential} sent"
+    ) == ("Authorization: Bearer <redacted:bearer> sent")
 
 
 def test_email_becomes_placeholder() -> None:
@@ -339,7 +385,9 @@ GENERIC = "<redacted:generic-api-key>"
 
 def test_an_allowed_field_name_survives_while_the_same_rule_redacts_a_secret() -> None:
     redactor = redact.load_redactor(allow={FIELD})
-    assert redactor.redact(FIELD_TEXT + "\n" + SECRET_TEXT) == FIELD_TEXT + "\n" + GENERIC
+    assert (
+        redactor.redact(FIELD_TEXT + "\n" + SECRET_TEXT) == FIELD_TEXT + "\n" + GENERIC
+    )
 
 
 def test_a_name_only_sharing_a_prefix_with_an_allowed_one_is_still_redacted() -> None:
@@ -349,7 +397,9 @@ def test_a_name_only_sharing_a_prefix_with_an_allowed_one_is_still_redacted() ->
 
 def test_an_empty_allow_set_redacts_a_field_name_as_before() -> None:
     assert redact.load_redactor().allow == frozenset()
-    assert redact.load_redactor(allow=()).redact(FIELD_TEXT) == "unavailable: " + GENERIC
+    assert (
+        redact.load_redactor(allow=()).redact(FIELD_TEXT) == "unavailable: " + GENERIC
+    )
 
 
 def test_the_publish_redactor_passes_its_allow_set_to_the_secret_rules() -> None:
@@ -392,8 +442,18 @@ FLEET = transcript_sources.resolve(
         {
             "schema": "transcript-sources/v1",
             "sources": [
-                {"name": "host-a-wsl", "host": "host-a", "platform": "wsl", "config_dir": HOME_A + "/.claude"},
-                {"name": "host-a-win", "host": "host-a", "platform": "windows", "config_dir": "/mnt/c/" + "Users" + "/user-a/.claude"},
+                {
+                    "name": "host-a-wsl",
+                    "host": "host-a",
+                    "platform": "wsl",
+                    "config_dir": HOME_A + "/.claude",
+                },
+                {
+                    "name": "host-a-win",
+                    "host": "host-a",
+                    "platform": "windows",
+                    "config_dir": "/mnt/c/" + "Users" + "/user-a/.claude",
+                },
                 {
                     "name": "host-b-wsl",
                     "host": "host-b",
@@ -433,7 +493,16 @@ def test_same_host_maps_to_the_same_placeholder_across_two_strings() -> None:
         ("user-a@host-b", "<user>@<host-2>"),
         (f"open {HOME_A}/.claude.json", "open ~/.claude.json"),
     ],
-    ids=["host", "via-alias", "source-name", "config-dir", "remote-config-dir", "username", "ssh-destination", "home-path"],
+    ids=[
+        "host",
+        "via-alias",
+        "source-name",
+        "config-dir",
+        "remote-config-dir",
+        "username",
+        "ssh-destination",
+        "home-path",
+    ],
 )
 def test_each_identifier_kind_is_replaced(raw: str, expected: str) -> None:
     assert publisher().redact(raw) == expected
@@ -441,7 +510,14 @@ def test_each_identifier_kind_is_replaced(raw: str, expected: str) -> None:
 
 @pytest.mark.parametrize(
     "raw",
-    ["ghost-a stays", "host-ab stays", "v1.2.3.4 stays", "at 12:34:56 stays", "std::vector stays", "local stays"],
+    [
+        "ghost-a stays",
+        "host-ab stays",
+        "v1.2.3.4 stays",
+        "at 12:34:56 stays",
+        "std::vector stays",
+        "local stays",
+    ],
 )
 def test_text_that_only_resembles_an_identifier_is_kept(raw: str) -> None:
     assert publisher().redact(raw) == raw
@@ -449,7 +525,10 @@ def test_text_that_only_resembles_an_identifier_is_kept(raw: str) -> None:
 
 def test_this_machines_names_map_to_the_local_hosts_placeholder() -> None:
     p = publisher(machine=(("desk-77.corp.example",), ("person-q",)))
-    assert p.redact("on desk-77.corp.example and desk-77 as person-q") == "on <host-1> and <host-1> as <user>"
+    assert (
+        p.redact("on desk-77.corp.example and desk-77 as person-q")
+        == "on <host-1> and <host-1> as <user>"
+    )
 
 
 def test_extra_identifiers_get_a_typed_placeholder() -> None:
@@ -477,8 +556,19 @@ def test_a_config_dir_two_hosts_share_gets_a_typed_placeholder() -> None:
             {
                 "schema": "transcript-sources/v1",
                 "sources": [
-                    {"name": "a", "host": "host-a", "platform": "linux", "config_dir": "/srv/shared/.claude"},
-                    {"name": "b", "host": "host-b", "platform": "linux", "config_dir": "/srv/shared/.claude", "via": ["ssh", "host-b"]},
+                    {
+                        "name": "a",
+                        "host": "host-a",
+                        "platform": "linux",
+                        "config_dir": "/srv/shared/.claude",
+                    },
+                    {
+                        "name": "b",
+                        "host": "host-b",
+                        "platform": "linux",
+                        "config_dir": "/srv/shared/.claude",
+                        "via": ["ssh", "host-b"],
+                    },
                 ],
             }
         ),
@@ -489,9 +579,14 @@ def test_a_config_dir_two_hosts_share_gets_a_typed_placeholder() -> None:
 
 
 def test_default_sources_redact_the_local_config_dir_but_not_the_word_local() -> None:
-    default = transcript_sources.resolve(None, {"CLAUDE_CONFIG_DIR": "/srv/user-c/.claude"}, platform="linux")
+    default = transcript_sources.resolve(
+        None, {"CLAUDE_CONFIG_DIR": "/srv/user-c/.claude"}, platform="linux"
+    )
     p = redact.publish_redactor(default, machine=NO_MACHINE, extra=())
-    assert p.redact("local copy in /srv/user-c/.claude/x") == "local copy in <host-1:config>/x"
+    assert (
+        p.redact("local copy in /srv/user-c/.claude/x")
+        == "local copy in <host-1:config>/x"
+    )
 
 
 def test_missing_rules_mark_the_publish_redactor_failing_closed(tmp_path: Path) -> None:
@@ -516,33 +611,68 @@ WIN_A = "C:" + BS + "Users" + BS + "user-a" + BS + ".claude"
         ("host-b.tail9.ts.net and host-a.lan", "<host-2> and <host-1>"),
         ("link fe80::1ff:fe23:4567:890a and 2001::1", "link <ip> and <ip>"),
     ],
-    ids=["url-slash", "url-backslash", "json-escape", "digit-or-capital", "drive-backslash", "drive-slash", "git-bash",
-         "json-backslash", "dns-suffix", "ipv6-short"],
+    ids=[
+        "url-slash",
+        "url-backslash",
+        "json-escape",
+        "digit-or-capital",
+        "drive-backslash",
+        "drive-slash",
+        "git-bash",
+        "json-backslash",
+        "dns-suffix",
+        "ipv6-short",
+    ],
 )
 def test_escaped_and_alternate_spellings_are_replaced(raw: str, expected: str) -> None:
     assert publisher().redact(raw) == expected
 
 
-def test_a_config_dir_outside_home_drops_its_trailing_separator_and_names_its_user() -> None:
+def test_a_config_dir_outside_home_drops_its_trailing_separator_and_names_its_user() -> (
+    None
+):
     sources = transcript_sources.resolve(
-        json.dumps({"schema": "transcript-sources/v1", "sources": [
-            {"name": "d", "host": "host-d", "platform": "linux", "config_dir": "/srv/user-d/.claude/"}]}),
+        json.dumps(
+            {
+                "schema": "transcript-sources/v1",
+                "sources": [
+                    {
+                        "name": "d",
+                        "host": "host-d",
+                        "platform": "linux",
+                        "config_dir": "/srv/user-d/.claude/",
+                    }
+                ],
+            }
+        ),
         {},
     )
     p = redact.publish_redactor(sources, machine=NO_MACHINE)
-    assert p.redact("open /srv/user-d/.claude as user-d") == "open <host-1:config> as <user>"
+    assert (
+        p.redact("open /srv/user-d/.claude as user-d")
+        == "open <host-1:config> as <user>"
+    )
 
 
 def test_an_extra_home_relative_path_is_caught_after_the_home_pass() -> None:
     p = publisher(extra=("~/acme-zeta",))
-    assert p.redact(f"{HOME_A}/acme-zeta/file and ~/acme-zeta") == "<identifier>/file and <identifier>"
+    assert (
+        p.redact(f"{HOME_A}/acme-zeta/file and ~/acme-zeta")
+        == "<identifier>/file and <identifier>"
+    )
 
 
 def test_an_absolute_extra_under_a_home_also_claims_its_home_relative_form() -> None:
     p = publisher(extra=(HOME_A + "/proj-z",))
     home_c = "/" + "home/user-c"
-    assert p.redact("cd ~/proj-z and " + home_c + "/proj-z/f") == "cd <identifier> and <identifier>/f"
+    assert (
+        p.redact("cd ~/proj-z and " + home_c + "/proj-z/f")
+        == "cd <identifier> and <identifier>/f"
+    )
 
 
 def test_a_bare_tailnet_name_is_replaced() -> None:
-    assert publisher().redact("peer tail1234.ts.net and box.tail1234.ts.net up") == "peer <host> and <host> up"
+    assert (
+        publisher().redact("peer tail1234.ts.net and box.tail1234.ts.net up")
+        == "peer <host> and <host> up"
+    )

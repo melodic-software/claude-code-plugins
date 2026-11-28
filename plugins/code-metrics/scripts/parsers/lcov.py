@@ -119,7 +119,9 @@ def parse(path: str) -> dict[str, dict]:
             if record == "SF":
                 if section is not None:
                     _finish(section, starts, ends, hits, order)
-                section = files.setdefault(_norm(rest), {"lines": {}, "functions": None})
+                section = files.setdefault(
+                    _norm(rest), {"lines": {}, "functions": None}
+                )
                 starts, ends, hits, order, leaders = {}, {}, {}, [], {}
                 declared, counted = {}, {}
                 continue

@@ -9,6 +9,7 @@ The scene exposes window.__pixelScene.seek(seconds) and frameDataURL(scale)
 Exit 0 writes shot-<n>.png, optional scene.webm, and manifest.json.
 Exit 3 means no browser tool was found. The scene is visually unreviewed.
 """
+
 import argparse
 import base64
 import json
@@ -215,7 +216,9 @@ def _ws_connect(ws_url):
     path = parsed.path or "/"
     if parsed.query:
         path += "?" + parsed.query
-    sock = socket.create_connection((parsed.hostname, parsed.port), timeout=BROWSER_WAIT_SECONDS)
+    sock = socket.create_connection(
+        (parsed.hostname, parsed.port), timeout=BROWSER_WAIT_SECONDS
+    )
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     key = base64.b64encode(os.urandom(16)).decode()
     request = (
@@ -248,7 +251,9 @@ class DevTools:
         self.next_id += 1
         mid = self.next_id
         self.ws.sock.settimeout(timeout)
-        self.ws.send_text(json.dumps({"id": mid, "method": method, "params": params or {}}))
+        self.ws.send_text(
+            json.dumps({"id": mid, "method": method, "params": params or {}})
+        )
         deadline = time.time() + timeout
         while time.time() < deadline:
             self.ws.sock.settimeout(max(0.1, deadline - time.time()))
@@ -262,7 +267,9 @@ class DevTools:
 
 
 def _http_json(url, method="GET"):
-    request = urllib.request.Request(url, data=b"" if method != "GET" else None, method=method)
+    request = urllib.request.Request(
+        url, data=b"" if method != "GET" else None, method=method
+    )
     with urllib.request.urlopen(request, timeout=BROWSER_WAIT_SECONDS) as response:
         return json.loads(response.read().decode())
 
@@ -272,7 +279,9 @@ def _devtools_port(profile, proc):
     deadline = time.time() + BROWSER_WAIT_SECONDS
     while time.time() < deadline:
         if proc.poll() is not None:
-            raise RuntimeError(f"browser exited {proc.returncode} before the debugger opened")
+            raise RuntimeError(
+                f"browser exited {proc.returncode} before the debugger opened"
+            )
         if port_file.is_file():
             line = port_file.read_text().splitlines()
             if line and line[0].isdigit():
@@ -313,24 +322,46 @@ def _decode_data_url(value):
 def _mux_audio(webm, wav, seconds, work):
     """Return webm with wav looped under it, or None when ffmpeg is absent or cannot mux it."""
     if not shutil.which("ffmpeg"):
-        print("capture.py: scene.webm is video-only because ffmpeg is absent", file=sys.stderr)
+        print(
+            "capture.py: scene.webm is video-only because ffmpeg is absent",
+            file=sys.stderr,
+        )
         return None
     (work / "scene-in.webm").write_bytes(webm)
     (work / "audio.wav").write_bytes(wav)
     out = work / "scene-out.webm"
     profile = media_encode.PROFILES["pixel-art-webm"]
     try:
-        media_encode.run([
-            "-i", work / "scene-in.webm", "-stream_loop", "-1", "-i", work / "audio.wav",
-            "-map", "0:v", "-map", "1:a", *profile["video"], *profile["audio"], "-t", seconds, out,
-        ], timeout=max(30, seconds + 20))
+        media_encode.run(
+            [
+                "-i",
+                work / "scene-in.webm",
+                "-stream_loop",
+                "-1",
+                "-i",
+                work / "audio.wav",
+                "-map",
+                "0:v",
+                "-map",
+                "1:a",
+                *profile["video"],
+                *profile["audio"],
+                "-t",
+                seconds,
+                out,
+            ],
+            timeout=max(30, seconds + 20),
+        )
         reason = "" if out.exists() and out.stat().st_size else "ffmpeg wrote no output"
     except media_encode.EncodeError as exc:
         reason = str(exc)[-300:]
     except subprocess.TimeoutExpired:
         reason = "ffmpeg timed out"
     if reason:
-        print(f"capture.py: scene.webm is video-only because ffmpeg could not mux the audio: {reason}", file=sys.stderr)
+        print(
+            f"capture.py: scene.webm is video-only because ffmpeg could not mux the audio: {reason}",
+            file=sys.stderr,
+        )
         return None
     return out.read_bytes()
 
@@ -339,7 +370,11 @@ def capture_scene(scene, times, out_dir, record, scale, browser):
     scene = Path(scene).resolve()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    for stale in [*out_dir.glob("shot-*.png"), out_dir / "scene.webm", out_dir / "manifest.json"]:
+    for stale in [
+        *out_dir.glob("shot-*.png"),
+        out_dir / "scene.webm",
+        out_dir / "manifest.json",
+    ]:
         stale.unlink(missing_ok=True)
     served = Path(tempfile.mkdtemp(prefix="pixel-capture-"))
     profile = out_dir / ".chrome-profile"
@@ -388,13 +423,19 @@ def capture_scene(scene, times, out_dir, record, scale, browser):
         reloads = 0
         while time.time() < deadline:
             try:
-                probed = devtools.call("Runtime.evaluate", {"expression": SCENE_PROBE, "returnByValue": True})
+                probed = devtools.call(
+                    "Runtime.evaluate",
+                    {"expression": SCENE_PROBE, "returnByValue": True},
+                )
                 seen = probed.get("result", {}).get("value") or {}
             except RuntimeError as exc:
                 seen = {"error": str(exc)}
             if seen.get("ready"):
                 break
-            if str(seen.get("href", "")).startswith("chrome-error:") and reloads < SCENE_RELOADS:
+            if (
+                str(seen.get("href", "")).startswith("chrome-error:")
+                and reloads < SCENE_RELOADS
+            ):
                 reloads += 1
                 devtools.call("Page.navigate", {"url": page})
                 time.sleep(1)
@@ -435,7 +476,9 @@ def capture_scene(scene, times, out_dir, record, scale, browser):
             webm = base64.b64decode(payload["webm"]["b64"])
             audio = bool(payload["webm"].get("audio"))
             if payload.get("wav") and not audio:
-                muxed = _mux_audio(webm, base64.b64decode(payload["wav"]), record, served)
+                muxed = _mux_audio(
+                    webm, base64.b64decode(payload["wav"]), record, served
+                )
                 webm, audio = (muxed, True) if muxed is not None else (webm, False)
             (out_dir / "scene.webm").write_bytes(webm)
             video = "scene.webm"
@@ -479,10 +522,18 @@ def capture_scene(scene, times, out_dir, record, scale, browser):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scene", help="self-contained scene HTML")
-    parser.add_argument("--at", default="0,1.5,6", help="comma-separated timeline seconds")
-    parser.add_argument("--record", type=float, default=0, help="WebM length in seconds; 0 skips video")
-    parser.add_argument("--scale", type=int, default=3, help="nearest-neighbor scale of each shot")
-    parser.add_argument("--out", required=True, help="directory for shots, video, and manifest.json")
+    parser.add_argument(
+        "--at", default="0,1.5,6", help="comma-separated timeline seconds"
+    )
+    parser.add_argument(
+        "--record", type=float, default=0, help="WebM length in seconds; 0 skips video"
+    )
+    parser.add_argument(
+        "--scale", type=int, default=3, help="nearest-neighbor scale of each shot"
+    )
+    parser.add_argument(
+        "--out", required=True, help="directory for shots, video, and manifest.json"
+    )
     args = parser.parse_args(argv)
     scene = Path(args.scene)
     if not scene.is_file():
@@ -501,8 +552,17 @@ def main(argv=None):
         print(UNREVIEWED, file=sys.stderr)
         return 3
     try:
-        manifest = capture_scene(scene, times, args.out, args.record, args.scale, browser)
-    except (OSError, RuntimeError, TimeoutError, urllib.error.URLError, json.JSONDecodeError, ValueError) as exc:
+        manifest = capture_scene(
+            scene, times, args.out, args.record, args.scale, browser
+        )
+    except (
+        OSError,
+        RuntimeError,
+        TimeoutError,
+        urllib.error.URLError,
+        json.JSONDecodeError,
+        ValueError,
+    ) as exc:
         print(f"capture.py: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(manifest))

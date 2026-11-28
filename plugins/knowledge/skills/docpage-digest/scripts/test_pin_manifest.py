@@ -40,11 +40,17 @@ class PinManifestCase(unittest.TestCase):
 
     def run_script(self, *extra):
         return subprocess.run(
-            [sys.executable, SCRIPT, self.root, *extra], capture_output=True, text=True, check=False
+            [sys.executable, SCRIPT, self.root, *extra],
+            capture_output=True,
+            text=True,
+            check=False,
         )
 
     def manifest(self):
-        with open(os.path.join(self.root, "verification", "pin-manifest.json"), encoding="utf-8") as fh:
+        with open(
+            os.path.join(self.root, "verification", "pin-manifest.json"),
+            encoding="utf-8",
+        ) as fh:
             return json.load(fh)
 
 
@@ -60,15 +66,28 @@ class TestWrite(PinManifestCase):
         paths = [entry["path"] for entry in data["files"]]
         self.assertEqual(
             paths,
-            ["source.html", "source.md", "SOURCES.md", "digests/01-intro.md", "digests/02-usage.md"],
+            [
+                "source.html",
+                "source.md",
+                "SOURCES.md",
+                "digests/01-intro.md",
+                "digests/02-usage.md",
+            ],
         )
 
     def test_hashes_are_sha256_of_bytes(self):
         self.run_script()
         expected = hashlib.sha256(b"# Intro\n").hexdigest()
-        entry = next(e for e in self.manifest()["files"] if e["path"] == "digests/01-intro.md")
+        entry = next(
+            e for e in self.manifest()["files"] if e["path"] == "digests/01-intro.md"
+        )
         self.assertEqual(entry["sha256"], expected)
-        self.assertTrue(all(re.fullmatch(r"[0-9a-f]{64}", e["sha256"]) for e in self.manifest()["files"]))
+        self.assertTrue(
+            all(
+                re.fullmatch(r"[0-9a-f]{64}", e["sha256"])
+                for e in self.manifest()["files"]
+            )
+        )
 
     def test_refuses_slice_without_digests(self):
         shutil.rmtree(os.path.join(self.root, "digests"))

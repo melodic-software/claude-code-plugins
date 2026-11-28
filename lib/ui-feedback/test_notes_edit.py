@@ -46,7 +46,9 @@ class TestEditAndWithdraw(NotesCase):
             for case in FIXTURES[f"{kind}s"]["valid"]:
                 self.assertEqual(nb.problems(case[kind], node, kind), [], case["why"])
             for case in FIXTURES[f"{kind}s"]["invalid"]:
-                self.assertNotEqual(nb.problems(case[kind], node, kind), [], case["why"])
+                self.assertNotEqual(
+                    nb.problems(case[kind], node, kind), [], case["why"]
+                )
 
     def test_an_edit_replaces_the_text_and_reaches_the_session_naming_the_note(self):
         self.note()
@@ -55,10 +57,16 @@ class TestEditAndWithdraw(NotesCase):
         self.assertEqual((code, body["seq"]), (200, 2))
         first, second = self.hub.read_log()["events"]
         self.assertEqual((first["seq"], first["text"]), (1, "Bolder, and larger."))
-        self.assertEqual({k: second[k] for k in ("seq", "edit", "text")}, {"seq": 2, "edit": 1, "text": "Bolder, and larger."})
+        self.assertEqual(
+            {k: second[k] for k in ("seq", "edit", "text")},
+            {"seq": 2, "edit": 1, "text": "Bolder, and larger."},
+        )
         self.assertNotIn("kind", second)
         events = self.wait(1)["events"]
-        self.assertEqual([(e["seq"], e["edit"], e["text"]) for e in events], [(2, 1, "Bolder, and larger.")])
+        self.assertEqual(
+            [(e["seq"], e["edit"], e["text"]) for e in events],
+            [(2, 1, "Bolder, and larger.")],
+        )
         state, _ = self.hub.read_state()
         self.assertEqual([n["seq"] for n in state["notes"]], [1])
 
@@ -66,8 +74,14 @@ class TestEditAndWithdraw(NotesCase):
         self.note()
         self.edit({"edit": 1, "text": "Bolder, and larger."})
         _, body = self.request("GET", "/api/notes")
-        notes = [n for n in body["notes"] if not nb.problems({k: v for k, v in n.items() if k not in ("seq", "at")})]
-        self.assertEqual([(n["seq"], n["text"]) for n in notes], [(1, "Bolder, and larger.")])
+        notes = [
+            n
+            for n in body["notes"]
+            if not nb.problems({k: v for k, v in n.items() if k not in ("seq", "at")})
+        ]
+        self.assertEqual(
+            [(n["seq"], n["text"]) for n in notes], [(1, "Bolder, and larger.")]
+        )
 
     def test_a_withdraw_marks_the_note_withdrawn_and_tells_the_session(self):
         self.note()
@@ -76,7 +90,10 @@ class TestEditAndWithdraw(NotesCase):
         self.assertEqual((code, body["seq"]), (200, 3))
         self.assertEqual(self.hub.read_log()["events"][2]["withdraw"], 1)
         state, _ = self.hub.read_state()
-        self.assertEqual([(n["seq"], n.get("withdrawn")) for n in state["notes"]], [(1, True), (2, None)])
+        self.assertEqual(
+            [(n["seq"], n.get("withdrawn")) for n in state["notes"]],
+            [(1, True), (2, None)],
+        )
         self.assertEqual([e["seq"] for e in self.wait("handled")["events"]], [2, 3])
         self.assertEqual([e["seq"] for e in self.status()], [2, 3])
 
@@ -85,7 +102,9 @@ class TestEditAndWithdraw(NotesCase):
         self.withdraw({"withdraw": 1})
         self.assertEqual(self.edit({"edit": 1, "text": "x"})[0], 400)
         self.assertEqual(self.withdraw({"withdraw": 1})[0], 400)
-        self.assertEqual(self.request("POST", "/api/note/change", {"change": 1, **MOVED})[0], 400)
+        self.assertEqual(
+            self.request("POST", "/api/note/change", {"change": 1, **MOVED})[0], 400
+        )
         self.assertEqual(len(self.hub.read_log()["events"]), 2)
 
     def test_an_edit_or_withdraw_is_refused_unless_it_names_a_sent_note(self):
@@ -97,7 +116,11 @@ class TestEditAndWithdraw(NotesCase):
             ("empty text", self.edit, {"edit": 1, "text": ""}),
             ("no such note", self.withdraw, {"withdraw": 9}),
             ("an edit, not a note", self.withdraw, {"withdraw": 2}),
-            ("a field a withdraw does not carry", self.withdraw, {"withdraw": 1, "text": "x"}),
+            (
+                "a field a withdraw does not carry",
+                self.withdraw,
+                {"withdraw": 1, "text": "x"},
+            ),
         ):
             self.assertEqual(call(msg)[0], 400, why)
         self.assertEqual(len(self.hub.read_log()["events"]), 2)

@@ -5,10 +5,11 @@ USAGE="$(
   cat <<'EOF'
 /code-metrics:audit-coverage entry point: line coverage per file and function, and CRAP per
 function, read from coverage artifacts a build already produced.
-  audit-coverage.sh [--json] [--all] [--base <ref>] [--config <resolved.json>] [--artifacts <path>]... [<path>...]
+  audit-coverage.sh [--json] [--all] [--base <ref>] [--repo <dir>] [--config <resolved.json>] [--artifacts <path>]... [<path>...]
   --json                    print the code-metrics/v3 document instead of the report
   --all                     measure every file, not the change
   --base <ref>              measure the change from the merge-base with <ref>
+  --repo <dir>              anchor the scan inside <dir>
   --config <resolved.json>  a resolved configuration
   --artifacts <path>        a coverage artifact to read (repeatable)
 Exit: 0 report produced, including an empty one; 2 usage error, including a named artifact or
@@ -27,6 +28,7 @@ source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
 JSON=0
 CONFIG=""
+CM_REPO=""
 NAMED=()
 ARGS=()
 while [[ $# -gt 0 ]]; do
@@ -34,6 +36,14 @@ while [[ $# -gt 0 ]]; do
   --json)
     JSON=1
     shift
+    ;;
+  --repo)
+    if [[ $# -lt 2 || -z "$2" ]]; then
+      echo "audit-coverage.sh: --repo needs a directory path" >&2
+      exit 2
+    fi
+    CM_REPO="$2"
+    shift 2
     ;;
   --artifacts)
     if [[ $# -lt 2 ]]; then
@@ -71,6 +81,24 @@ trap 'rm -rf "$WORK"' EXIT
 # shellcheck source=../../../scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 cm_require_python audit-coverage.sh
+
+if [[ -n "$CM_REPO" ]]; then
+  [[ -z "$CONFIG" ]] || CONFIG="$(cm_abs_path "$CONFIG")"
+  if [[ ${#NAMED[@]} -gt 0 ]]; then
+    ABS_NAMED=()
+    for n in "${NAMED[@]}"; do
+      if [[ -f "$n" ]]; then
+        ABS_NAMED+=("$(cm_abs_path "$n")")
+      else
+        ABS_NAMED+=("$n")
+      fi
+    done
+    NAMED=("${ABS_NAMED[@]}")
+  fi
+  cm_abs_forwarded_args "${ARGS[@]}"
+  ARGS=("${CM_NORMALIZED_ARGS[@]}")
+  cm_enter_repo "$CM_REPO"
+fi
 
 if [[ -z "$CONFIG" ]]; then
   CONFIG="$WORK/config.json"
@@ -113,14 +141,17 @@ for named in ${NAMED[@]+"${NAMED[@]}"}; do
 done
 
 if [[ ${#ARTIFACT_PATHS[@]} -eq 0 ]]; then
+  FIND_PRED=()
   for name in "${WELL_KNOWN[@]}"; do
     SEARCHED+=("$name")
-    while IFS= read -r found; do
-      [[ -n "$found" ]] && ARTIFACT_PATHS+=("$found")
-    done < <(find "$ROOT" -maxdepth 3 \
-      \( -name node_modules -o -name .git -o -name vendor \) -prune -o \
-      -type f -path "*/$name" -print 2>/dev/null)
+    [[ ${#FIND_PRED[@]} -eq 0 ]] || FIND_PRED+=(-o)
+    FIND_PRED+=(-path "*/$name")
   done
+  while IFS= read -r found; do
+    [[ -n "$found" ]] && ARTIFACT_PATHS+=("$found")
+  done < <(find "$ROOT" -maxdepth 3 \
+    \( -name node_modules -o -name .git -o -name vendor \) -prune -o \
+    -type f \( "${FIND_PRED[@]}" \) -print 2>/dev/null)
 fi
 
 detect_format() {
@@ -167,19 +198,26 @@ for entry in ${SEARCHED[@]+"${SEARCHED[@]}"}; do
   SEARCHED_ARGS+=(--searched "$entry")
 done
 
-bash "$COMPLEXITY" --json --config "$CONFIG" --no-collapse --no-anchor ${ARGS[@]+"${ARGS[@]}"} >"$WORK/complexity.json"
-rc=$?
-if [[ $rc -ne 0 && $rc -ne 3 ]]; then
-  exit "$rc"
-fi
-
-"${PY[@]}" -I -c '
+if [[ ${#ARTIFACT_ARGS[@]} -eq 0 ]]; then
+  printf '{"measures": [], "run": []}\n' >"$WORK/complexity.json"
+  bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --config "$CONFIG" \
+    --print-scope --scope-json "$WORK/scope.json" ${ARGS[@]+"${ARGS[@]}"} >"$WORK/scope-files.txt"
+  rc=$?
+  [[ $rc -eq 0 ]] || exit "$rc"
+else
+  bash "$COMPLEXITY" --json --config "$CONFIG" --no-collapse --no-anchor ${ARGS[@]+"${ARGS[@]}"} >"$WORK/complexity.json"
+  rc=$?
+  if [[ $rc -ne 0 && $rc -ne 3 ]]; then
+    exit "$rc"
+  fi
+  "${PY[@]}" -I -c '
 import json, sys
 document = json.load(open(sys.argv[1]))
 json.dump(document.get("scope") or {}, open(sys.argv[2], "w"))
 ' "$WORK/complexity.json" "$WORK/scope.json" || exit 2
-bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --config "$CONFIG" \
-  --print-scope ${ARGS[@]+"${ARGS[@]}"} >"$WORK/scope-files.txt" || exit 2
+  bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --config "$CONFIG" \
+    --print-scope ${ARGS[@]+"${ARGS[@]}"} >"$WORK/scope-files.txt" || exit 2
+fi
 
 "${PY[@]}" "$SCRIPT_DIR/join.py" --complexity "$WORK/complexity.json" \
   --scope "$WORK/scope-files.txt" --root "$ROOT" \

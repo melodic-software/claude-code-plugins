@@ -144,24 +144,28 @@ STREAM_RECORD_TYPES = frozenset(
         "conversation_reset",
     }
 )
-RECORD_TYPES = IGNORED_RECORD_TYPES | STREAM_RECORD_TYPES | frozenset(
-    {
-        "ai-title",
-        "user",
-        "assistant",
-        "system",
-        "attachment",
-        "progress",
-        "queue-operation",
-        "last-prompt",
-        "custom-title",
-        "agent-name",
-        "pr-link",
-        "worktree-state",
-        "permission-mode",
-        "file-history-snapshot",
-        "result",
-    }
+RECORD_TYPES = (
+    IGNORED_RECORD_TYPES
+    | STREAM_RECORD_TYPES
+    | frozenset(
+        {
+            "ai-title",
+            "user",
+            "assistant",
+            "system",
+            "attachment",
+            "progress",
+            "queue-operation",
+            "last-prompt",
+            "custom-title",
+            "agent-name",
+            "pr-link",
+            "worktree-state",
+            "permission-mode",
+            "file-history-snapshot",
+            "result",
+        }
+    )
 )
 
 
@@ -227,11 +231,18 @@ def stream_record(message: dict) -> dict:
     for stream_name, transcript_name in aliases.items():
         if stream_name in message and transcript_name not in message:
             record[transcript_name] = message[stream_name]
-    if message.get("type") == "system" and message.get("subtype") == "init" and "claude_code_version" in message:
+    if (
+        message.get("type") == "system"
+        and message.get("subtype") == "init"
+        and "claude_code_version" in message
+    ):
         record.setdefault("version", message["claude_code_version"])
     compact = message.get("compact_metadata")
     if isinstance(compact, dict) and "compactMetadata" not in message:
-        record["compactMetadata"] = {"trigger": compact.get("trigger"), "preTokens": compact.get("pre_tokens")}
+        record["compactMetadata"] = {
+            "trigger": compact.get("trigger"),
+            "preTokens": compact.get("pre_tokens"),
+        }
     if message.get("type") in {"user", "assistant"} and "isSidechain" not in message:
         record["isSidechain"] = message.get("parent_tool_use_id") is not None
     return record
@@ -270,9 +281,15 @@ class Subagent(NamedTuple):
 
 
 def iter_subagents(main_path: Path) -> Iterator[Subagent]:
-    for path in sorted((Path(main_path).with_suffix("") / "subagents").glob("agent-*.jsonl")):
+    for path in sorted(
+        (Path(main_path).with_suffix("") / "subagents").glob("agent-*.jsonl")
+    ):
         try:
-            meta = json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8", errors="replace"))
+            meta = json.loads(
+                path.with_suffix(".meta.json").read_text(
+                    encoding="utf-8", errors="replace"
+                )
+            )
         except (OSError, ValueError):
             meta = None
         yield Subagent(path, meta if isinstance(meta, dict) else None)
@@ -320,13 +337,23 @@ class UsageLedger:
     def add(self, record: dict) -> None:
         message = _obj(record.get("message"))
         usage = message.get("usage")
-        key = next((k for k in (message.get("id"), record.get("uuid")) if isinstance(k, str) and k), None)
+        key = next(
+            (
+                k
+                for k in (message.get("id"), record.get("uuid"))
+                if isinstance(k, str) and k
+            ),
+            None,
+        )
         if not isinstance(usage, dict) or key is None:
             return
         self._by_message[key] = _usage_tokens(usage)
 
     def totals(self) -> dict[str, int]:
-        totals = {field: sum(u[field] for u in self._by_message.values()) for field in TOKEN_FIELDS}
+        totals = {
+            field: sum(u[field] for u in self._by_message.values())
+            for field in TOKEN_FIELDS
+        }
         totals["unique_messages"] = len(self._by_message)
         return totals
 
@@ -345,13 +372,21 @@ def user_text(record: dict) -> str | None:
 def typed_text(record: dict) -> str | None:
     if record.get("type") != "user":
         return None
-    if record.get("isMeta") or record.get("isCompactSummary") or record.get("isVisibleInTranscriptOnly"):
+    if (
+        record.get("isMeta")
+        or record.get("isCompactSummary")
+        or record.get("isVisibleInTranscriptOnly")
+    ):
         return None
     kind = _obj(record.get("origin")).get("kind")
     if kind and kind != "human":
         return None
     source = record.get("promptSource")
-    if kind != "human" and source and not (isinstance(source, str) and source in TYPED_PROMPT_SOURCES):
+    if (
+        kind != "human"
+        and source
+        and not (isinstance(source, str) and source in TYPED_PROMPT_SOURCES)
+    ):
         return None
     text = user_text(record)
     if text and kind == "human" and (reminder := LEADING_REMINDER_RE.match(text)):
@@ -374,7 +409,11 @@ def tool_result_text(record: dict) -> str:
         if isinstance(block, dict) and block.get("type") == "tool_result":
             inner = block.get("content")
             if isinstance(inner, list):
-                inner = "\n".join(b.get("text", "") for b in inner if isinstance(b, dict) and isinstance(b.get("text"), str))
+                inner = "\n".join(
+                    b.get("text", "")
+                    for b in inner
+                    if isinstance(b, dict) and isinstance(b.get("text"), str)
+                )
             return inner if isinstance(inner, str) else ""
     return ""
 
@@ -382,7 +421,11 @@ def tool_result_text(record: dict) -> str:
 def tool_result_id(record: dict) -> str | None:
     content = _obj(record.get("message")).get("content")
     for block in content if isinstance(content, list) else ():
-        if isinstance(block, dict) and block.get("type") == "tool_result" and isinstance(block.get("tool_use_id"), str):
+        if (
+            isinstance(block, dict)
+            and block.get("type") == "tool_result"
+            and isinstance(block.get("tool_use_id"), str)
+        ):
             return block["tool_use_id"]
     return None
 
@@ -407,7 +450,9 @@ def permission_event(record: dict) -> dict | None:
     reason_type = _str(decision.get("reasonType"))
     event = {
         "tool_use_id": tool_result_id(record),
-        "outcome": "denied" if kind is not None or decision.get("decision") == "reject" else "allowed",
+        "outcome": "denied"
+        if kind is not None or decision.get("decision") == "reject"
+        else "allowed",
         "source": _str(decision.get("source")),
         "reason_type": reason_type,
         "denial_kind": kind,
@@ -418,10 +463,20 @@ def permission_event(record: dict) -> dict | None:
     cause, reason, hook = "rule", reason_type, None
     if kind == "user-rejected" or text.startswith("User rejected"):
         cause, reason = "user-rejected", None
-    elif reason_type == "classifier" or kind == "automode-blocked" or (reason_type is None and CLASSIFIER_DENIAL in text):
+    elif (
+        reason_type == "classifier"
+        or kind == "automode-blocked"
+        or (reason_type is None and CLASSIFIER_DENIAL in text)
+    ):
         category = CLASSIFIER_REASON_RE.search(text)
         cause = "classifier"
-        reason = category.group(1) if category else "unexplained" if UNEXPLAINED_RE.search(text) else None
+        reason = (
+            category.group(1)
+            if category
+            else "unexplained"
+            if UNEXPLAINED_RE.search(text)
+            else None
+        )
     elif reason_type == "hook" or (reason_type is None and HOOK_ERROR_RE.search(text)):
         cause = "hook"
         hook, reason = _hook_cause(text)
@@ -430,7 +485,9 @@ def permission_event(record: dict) -> dict | None:
 
 
 def permission_denials(record: dict) -> list[dict]:
-    if record.get("type") != "result" or not isinstance(record.get("permission_denials"), list):
+    if record.get("type") != "result" or not isinstance(
+        record.get("permission_denials"), list
+    ):
         return []
     return [
         {

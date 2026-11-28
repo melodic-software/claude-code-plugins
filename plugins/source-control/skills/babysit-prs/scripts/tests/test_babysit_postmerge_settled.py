@@ -11,6 +11,7 @@ readable check judged it verified with no red run or running canary in its
 window and no empty record listing behind it, and a failed post is a
 warning. Each fixture states its marker by construction.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -635,7 +636,11 @@ class Settle(SettledCase):
         merged_at = datetime.fromisoformat(report["autoMerges"][0]["mergedAt"])
         for name, anchor, settled in (
             ("no anchor", None, []),
-            ("anchor before the merge", pm.Anchor(merged_at - timedelta(seconds=1)), []),
+            (
+                "anchor before the merge",
+                pm.Anchor(merged_at - timedelta(seconds=1)),
+                [],
+            ),
             ("anchor at the merge", pm.Anchor(merged_at), [NUMBER]),
         ):
             with self.subTest(name):

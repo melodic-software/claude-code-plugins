@@ -786,7 +786,7 @@ class GraderLookAtFixture(ValidatorTestCase):
         self.assert_fail(
             self.validate(),
             'bad-focus/case.yaml: focus "reply" is not a value',
-            'bad-focus/graders/listed.md: target "{\'source\': \'stdout\'}" is not',
+            "bad-focus/graders/listed.md: target \"{'source': 'stdout'}\" is not",
         )
 
     def test_every_documented_focus_and_target_loads(self):
@@ -1913,9 +1913,7 @@ class HistoryChain(ValidatorTestCase):
 
     def test_a_message_record_without_a_uuid_still_fails(self):
         summary = json.dumps({"type": "summary", "summary": "x", "leafUuid": "u2"})
-        self.resumed(
-            summary + "\n" + history_records(("u1", None), (Ellipsis, "u1"))
-        )
+        self.resumed(summary + "\n" + history_records(("u1", None), (Ellipsis, "u1")))
         self.assert_fail(self.validate(), "history_file record 3 has no uuid")
 
     def test_a_record_that_is_not_json_fails(self):
@@ -1933,13 +1931,16 @@ class StaleReferences(ValidatorTestCase):
         plugins = Path(self._tmp) / "plugins"
         self.eval_dir = plugins / "demo" / "evals"
         self.eval_dir.mkdir(parents=True)
-        write(plugins / "demo" / "skills" / "real" / "SKILL.md", "---\nname: real\n---\n")
+        write(
+            plugins / "demo" / "skills" / "real" / "SKILL.md", "---\nname: real\n---\n"
+        )
         write(plugins / "demo" / "agents" / "helper.md", "---\nname: helper\n---\n")
         write(plugins / "demo" / "agents" / "code-reviewer.md", "---\nname: cr\n---\n")
         write(plugins / "discovery" / "agents" / "explorer.md", "---\nname: x\n---\n")
 
-    def ref_case(self, prompt_line="/demo:real go", tags="[smoke]", context="",
-                 graders=""):
+    def ref_case(
+        self, prompt_line="/demo:real go", tags="[smoke]", context="", graders=""
+    ):
         return self.case(
             "refs",
             case_yaml='schema_version: "1.1"\nname: refs\ntags: %s\n%s'
@@ -2007,7 +2008,9 @@ class StaleReferences(ValidatorTestCase):
             "---\nname: gone-replacement\n---\n",
         )
         self.ref_case(
-            graders=self.tool_grader("non-capturing", "Skill", '"skill":"(?:demo:gone)"')
+            graders=self.tool_grader(
+                "non-capturing", "Skill", '"skill":"(?:demo:gone)"'
+            )
             + self.tool_grader("capturing", "Skill", '"skill":"(demo:gone)"')
             + self.tool_grader("open-group", "Skill", '"skill":"(demo:gone)')
             + self.tool_grader("alternative", "Skill", '"(?:demo:real|demo:gone)"')
@@ -2035,10 +2038,12 @@ class StaleReferences(ValidatorTestCase):
             context="context:\n  scaffold_script: scaffold.sh\n",
             graders=self.tool_grader("loads", "Skill", '"skill":"demo:real"')
             + self.tool_grader("optional-prefix", "Skill", '"(?:demo:)?real"')
-            + self.tool_grader("lookahead", "Skill", '^(?=.*demo:gone)')
-            + self.tool_grader("class", "Skill", '[demo:gone]')
+            + self.tool_grader("lookahead", "Skill", "^(?=.*demo:gone)")
+            + self.tool_grader("class", "Skill", "[demo:gone]")
             + self.tool_grader("agent", "Agent", "demo:helper")
-            + self.tool_grader("explorer", "Agent", '"subagent_type":"discovery:explorer"')
+            + self.tool_grader(
+                "explorer", "Agent", '"subagent_type":"discovery:explorer"'
+            )
             + self.tool_grader("prose", "Agent", "Intent: not stated")
             + self.tool_grader("open-prefix", "Agent", "discovery:explore")
             + self.tool_grader("slash-skill", "Agent", "/demo:real\\b")

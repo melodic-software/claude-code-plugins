@@ -9,10 +9,19 @@ changes). This package does not copy either program. Pulse duties are 12.5%,
 
 
 def _chip(bass_wave):
-    return {"channels": 4, "noise_channels": 1, "bass_wave": bass_wave, "duties": (0.125, 0.25, 0.5, 0.75)}
+    return {
+        "channels": 4,
+        "noise_channels": 1,
+        "bass_wave": bass_wave,
+        "duties": (0.125, 0.25, 0.5, 0.75),
+    }
 
 
-CHIPS = {"gameboy": _chip("wave"), "nes": _chip("triangle"), "pico-8": _chip("triangle")}
+CHIPS = {
+    "gameboy": _chip("wave"),
+    "nes": _chip("triangle"),
+    "pico-8": _chip("triangle"),
+}
 
 SFX_PRESETS = {
     "coin": {

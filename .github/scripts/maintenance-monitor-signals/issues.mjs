@@ -145,13 +145,14 @@ export function partlyReadSignals(gaps = []) {
 
 const hoursSince = (iso, now) => (now.getTime() - Date.parse(iso)) / 3600_000;
 const inHours = (hours) => `${Math.round(hours * 10) / 10}h`;
+const later = (a, b) => (a === null || Date.parse(b) > Date.parse(a) ? b : a);
 
 export function planIssues({ findings, existing, unread = new Set(), partly = new Set(), rules, episodes = {}, now = new Date() }) {
   const bySignal = new Map(SIGNALS.map((s) => [s, []]));
   const logged = [];
   const unknown = [];
   for (const f of findings) {
-    if (LOG_ONLY.has(f.signal)) logged.push(f);
+    if (LOG_ONLY.has(f.signal) || f.logOnly) logged.push(f);
     else if (bySignal.has(f.signal)) bySignal.get(f.signal).push(f);
     else unknown.push({ family: familyOf(f.signal), number: null, reason: "unknown signal" });
   }
@@ -179,11 +180,17 @@ export function planIssues({ findings, existing, unread = new Set(), partly = ne
     const prior = episodes[signal] ?? {};
     let onSince = prior.onSince ?? null;
     let clearSince = prior.clearSince ?? null;
+    let seenThrough = prior.seenThrough ?? null;
+    let arrivedAt = Number.isNaN(Date.parse(prior.arrivedAt)) ? null : prior.arrivedAt;
+    const arriving = family.findings.some((f) => !f.retried || seenThrough === null || Date.parse(f.observedAt) > Date.parse(seenThrough));
     if (read) {
-      onSince = on ? (onSince ?? nowIso) : null;
+      if (arriving) arrivedAt = family.findings.some((f) => f.retried) ? nowIso : null;
+      else if (!on || arrivedAt === null || hoursSince(arrivedAt, now) >= (rules[signal]?.open ?? 0)) arrivedAt = null;
+      onSince = arriving || arrivedAt !== null ? (onSince ?? nowIso) : null;
       clearSince = on || !open ? null : (clearSince ?? nowIso);
+      seenThrough = on ? family.findings.filter((f) => f.retried).map((f) => f.observedAt).reduce(later, seenThrough) : null;
     }
-    if (onSince || clearSince) plan.episodes[signal] = { onSince, clearSince };
+    if (onSince || clearSince || seenThrough) plan.episodes[signal] = { onSince, clearSince, ...(seenThrough && { seenThrough }), ...(arrivedAt && { arrivedAt }) };
 
     const rule = rules[signal];
     const number = match?.issue.number ?? null;
@@ -216,6 +223,11 @@ export function planIssues({ findings, existing, unread = new Set(), partly = ne
       else report(`clear, muted by #${number}`);
     } else if (!on) {
       report("clear");
+    } else if (!arriving) {
+      skip(
+        "record-only",
+        `on, record-only: nothing newer than ${seenThrough} arrived, so no incident opens${onSince ? ` and the open timer runs on (${inHours(onFor)}) until ${rule.open}h pass with nothing new` : " and the open timer restarts"}`,
+      );
     } else if (
       unchanged &&
       Date.parse(onSince) <= Date.parse(match.issue.closed_at) &&

@@ -4,6 +4,7 @@ The Lua script is the authoring step (`--batch --script`). A second `--batch`
 invocation exports `--sheet` and `--data --format json-hash`. Preview and GIFs
 stay on the native renderer so those files keep the plugin's shape.
 """
+
 import json
 import render
 
@@ -25,7 +26,11 @@ def sheet_order(spec):
 
 def export_plan(spec):
     """Frames in sheet order, including null cells as empty frames, plus tags."""
-    spec = render.palette_mod.prepare_spec(spec, None) if isinstance(spec.get("palette"), str) else spec
+    spec = (
+        render.palette_mod.prepare_spec(spec, None)
+        if isinstance(spec.get("palette"), str)
+        else spec
+    )
     width, height = render.validate(spec)
     order = sheet_order(spec)
     durations = {}
@@ -38,11 +43,13 @@ def export_plan(spec):
             frames.append({"name": None, "rows": None, "duration_ms": 100})
             continue
         index[name] = slot
-        frames.append({
-            "name": name,
-            "rows": spec["frames"][name],
-            "duration_ms": durations.get(name, 100),
-        })
+        frames.append(
+            {
+                "name": name,
+                "rows": spec["frames"][name],
+                "duration_ms": durations.get(name, 100),
+            }
+        )
     tags, split = [], []
     for name, anim in spec.get("animations", {}).items():
         slots = [index[frame] for frame in anim["frames"] if frame in index]
@@ -113,20 +120,31 @@ sprite:close()
 
 def script_argv(executable, lua_path, ase_path, spec_path):
     return [
-        executable, "--batch",
-        "--script-param", f"ase={ase_path}",
-        "--script-param", f"spec={spec_path}",
-        "--script", str(lua_path),
+        executable,
+        "--batch",
+        "--script-param",
+        f"ase={ase_path}",
+        "--script-param",
+        f"spec={spec_path}",
+        "--script",
+        str(lua_path),
     ]
 
 
 def export_argv(executable, ase_path, sheet_path, data_path, columns):
     return [
-        executable, "--batch", str(ase_path),
-        "--sheet", str(sheet_path),
-        "--data", str(data_path),
-        "--format", "json-hash",
+        executable,
+        "--batch",
+        str(ase_path),
+        "--sheet",
+        str(sheet_path),
+        "--data",
+        str(data_path),
+        "--format",
+        "json-hash",
         "--list-tags",
-        "--sheet-type", "rows",
-        "--sheet-columns", str(columns),
+        "--sheet-type",
+        "rows",
+        "--sheet-columns",
+        str(columns),
     ]

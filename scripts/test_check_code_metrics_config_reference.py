@@ -116,7 +116,9 @@ class DriftFailsTests(GateHarness):
     def test_a_wildcard_row_whose_leaves_stop_agreeing_fails(self) -> None:
         self.defaults["languages"]["go"]["enabled"] = False
         result = self.write()
-        self.assert_drift(result, "languages.<language>.enabled", "languages.go.enabled")
+        self.assert_drift(
+            result, "languages.<language>.enabled", "languages.go.enabled"
+        )
 
     def test_a_documented_undefaulted_key_that_gains_a_default_fails(self) -> None:
         self.defaults["languages"]["python"]["collectors"] = {"cyclomatic": ["lizard"]}

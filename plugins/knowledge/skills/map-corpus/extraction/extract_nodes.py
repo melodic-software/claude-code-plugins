@@ -32,7 +32,14 @@ from typing import NoReturn
 
 sys.dont_write_bytecode = True
 sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib")
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        os.pardir,
+        os.pardir,
+        os.pardir,
+        "lib",
+    ),
 )
 from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
 
@@ -277,7 +284,6 @@ def self_check(nodes, data: bytes) -> None:
         cursor = node["end_byte"]
     if cursor != n:
         fail(3, f"self-check: partition ends at {cursor}, snapshot is {n} bytes")
-
 
 
 def handle_markdown(data: bytes):

@@ -87,7 +87,9 @@ _BRANDING_SPEC = (
     if _BRANDING_PATH.is_file()
     else None
 )
-_BRANDING_MOD = importlib.util.module_from_spec(_BRANDING_SPEC) if _BRANDING_SPEC else None
+_BRANDING_MOD = (
+    importlib.util.module_from_spec(_BRANDING_SPEC) if _BRANDING_SPEC else None
+)
 if _BRANDING_SPEC and _BRANDING_SPEC.loader and _BRANDING_MOD is not None:
     _BRANDING_SPEC.loader.exec_module(_BRANDING_MOD)
 QUESTION_SHAPE = {
@@ -222,20 +224,32 @@ def convention_home(repo):
     the default docs/conventions. home is None, so no file layer applies, outside a git work tree,
     at a root that is $HOME or above it, or when the pointer FAILs (why then names the cause).
     """
-    top = run_quiet(["git", "-C", str(repo), "rev-parse", "--show-toplevel"]) if repo else None
+    top = (
+        run_quiet(["git", "-C", str(repo), "rev-parse", "--show-toplevel"])
+        if repo
+        else None
+    )
     if not top or top[0] != 0 or not top[1]:
         return None, None, None
     root = Path(top[1])
     got = run_quiet(["bash", str(HOME_SCRIPT), "--root", str(root)])
     if got is None:
-        return root, None, f"team and personal files skipped: {HOME_SCRIPT.name} did not run"
+        return (
+            root,
+            None,
+            f"team and personal files skipped: {HOME_SCRIPT.name} did not run",
+        )
     code, out, err = got
     if code == 0 and out:
         return root, root / out, None
     if code in (1, 4):
         home = root / DEFAULT_HOME
         if home.resolve() != root.resolve() / DEFAULT_HOME:
-            return root, None, f"team and personal files skipped: {DEFAULT_HOME} is reached through a symlink"
+            return (
+                root,
+                None,
+                f"team and personal files skipped: {DEFAULT_HOME} is reached through a symlink",
+            )
         return root, home, None
     if code == 5:
         return root, None, None
@@ -249,7 +263,9 @@ def yaml_section(path, label, note):
     shown = f"{label} file {path}"
     try:
         if path.is_symlink():
-            note(f"{shown} ignored: a symlink; a repository layer reads only regular files")
+            note(
+                f"{shown} ignored: a symlink; a repository layer reads only regular files"
+            )
             return {}
         doc = parse_yaml(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -322,7 +338,9 @@ class Settings:
             return
         self.note(message)
         try:
-            record.write_text(json.dumps({**seen, key: digest}) + "\n", encoding="utf-8")
+            record.write_text(
+                json.dumps({**seen, key: digest}) + "\n", encoding="utf-8"
+            )
         except OSError:
             pass
 
@@ -373,7 +391,9 @@ class Settings:
             if "themeTokens" not in data:
                 continue
             digest = hashlib.sha256(
-                json.dumps(data["themeTokens"], sort_keys=True, default=str).encode("utf-8")
+                json.dumps(data["themeTokens"], sort_keys=True, default=str).encode(
+                    "utf-8"
+                )
             ).hexdigest()
             self._note_once(
                 data_dir,
@@ -442,14 +462,20 @@ class Settings:
             data = json.loads(raw.decode("utf-8"))
         except ValueError:
             data = None
-        self.note(f"{shown} is no longer read, and none of its values apply; move each one:")
+        self.note(
+            f"{shown} is no longer read, and none of its values apply; move each one:"
+        )
         if not isinstance(data, dict):
-            self.note(f"  it is not a JSON object; its keys go to {SECTION} in {self.home_shown}/{TEAM_FILE}")
+            self.note(
+                f"  it is not a JSON object; its keys go to {SECTION} in {self.home_shown}/{TEAM_FILE}"
+            )
             data = {}
         for k in data:
             self.note(f"  {k} goes to {self.retired_destination(k)}")
         try:
-            record.write_text(json.dumps({**seen, shown: digest}) + "\n", encoding="utf-8")
+            record.write_text(
+                json.dumps({**seen, shown: digest}) + "\n", encoding="utf-8"
+            )
         except OSError:
             pass
 
@@ -715,7 +741,9 @@ def derive_states(doc, r):
                     if live.get(c):
                         stale.add(c)
     answers = {q["id"]: proposal_answer(q, r.get("events")) for q in qs}
-    archived = {q["id"] for q in qs if q.get("archived") or answers[q["id"]] == "decline"}
+    archived = {
+        q["id"] for q in qs if q.get("archived") or answers[q["id"]] == "decline"
+    }
     proposed = {qid for qid, a in answers.items() if a == "pending"} - archived
     stale -= archived
     pending = {c: ids for c, ids in pending.items() if c not in archived}

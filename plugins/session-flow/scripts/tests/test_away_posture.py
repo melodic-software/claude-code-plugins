@@ -27,7 +27,9 @@ def test_posture_on_shows_in_status(ctx):
     assert status["posture"] == "orchestrator"
 
 
-@pytest.mark.parametrize(("value", "printed"), [("true", "orchestrator"), ("false", "off")])
+@pytest.mark.parametrize(
+    ("value", "printed"), [("true", "orchestrator"), ("false", "off")]
+)
 def test_start_prints_the_posture_for_the_focus_file(ctx, value, printed):
     result = ctx.start("--kind", "bed", "--setting", f"away_orchestrate={value}")
     assert f"posture={printed}" in result.stdout.splitlines()
@@ -36,10 +38,14 @@ def test_start_prints_the_posture_for_the_focus_file(ctx, value, printed):
 def test_absence_runs_without_a_focus_file(ctx):
     task = ctx.repo / "tasks.md"
     task.write_text("- [ ] write the docs\n", encoding="utf-8")
-    ctx.start("--kind", "trip", "--task-file", str(task), "--setting", "away_orchestrate=true")
+    ctx.start(
+        "--kind", "trip", "--task-file", str(task), "--setting", "away_orchestrate=true"
+    )
     fill_report(ctx.report())
     assert "session-flow:orchestrate" in json.loads(ctx.hook("Stop", "stop"))["reason"]
-    assert not (ctx.data / "focus").exists(), "away.py neither writes nor needs the focus file"
+    assert not (ctx.data / "focus").exists(), (
+        "away.py neither writes nor needs the focus file"
+    )
 
 
 def test_posture_rejects_other_values(ctx):
@@ -49,7 +55,9 @@ def test_posture_rejects_other_values(ctx):
 
 
 def test_posture_unsubstituted_token_is_unset(ctx):
-    ctx.start("--kind", "bed", "--setting", "away_orchestrate=${user_config.away_orchestrate}")
+    ctx.start(
+        "--kind", "bed", "--setting", "away_orchestrate=${user_config.away_orchestrate}"
+    )
     assert ctx.state()["posture"] == "off"
 
 
@@ -71,20 +79,30 @@ def test_hook_notes_name_the_posture_only_when_on(ctx):
     ctx.start("--kind", "trip", "--task-file", str(task))
     fill_report(ctx.report())
     off_stop = json.loads(ctx.hook("Stop", "stop"))["reason"]
-    off_prompt = json.loads(ctx.hook("UserPromptSubmit", "user_prompt_typed"))["hookSpecificOutput"]["additionalContext"]
+    off_prompt = json.loads(ctx.hook("UserPromptSubmit", "user_prompt_typed"))[
+        "hookSpecificOutput"
+    ]["additionalContext"]
     assert "session-flow:orchestrate" not in off_stop
     assert "session-flow:orchestrate" not in off_prompt
     ctx.start("--kind", "trip", "--setting", "away_orchestrate=true")
     task.write_text("- [ ] write the docs\n- [ ] fix the test\n", encoding="utf-8")
     on_stop = json.loads(ctx.hook("Stop", "stop"))["reason"]
-    on_prompt = json.loads(ctx.hook("UserPromptSubmit", "user_prompt_typed"))["hookSpecificOutput"]["additionalContext"]
+    on_prompt = json.loads(ctx.hook("UserPromptSubmit", "user_prompt_typed"))[
+        "hookSpecificOutput"
+    ]["additionalContext"]
     assert "session-flow:orchestrate" in on_stop
     assert "session-flow:orchestrate" in on_prompt
 
 
 def test_new_absence_takes_the_option_from_the_environment(ctx):
     env = ctx.env(CLAUDE_PLUGIN_OPTION_AWAY_ORCHESTRATE="true")
-    ctx.start("--kind", "bed", "--setting", "away_orchestrate=${user_config.away_orchestrate}", env=env)
+    ctx.start(
+        "--kind",
+        "bed",
+        "--setting",
+        "away_orchestrate=${user_config.away_orchestrate}",
+        env=env,
+    )
     assert ctx.state()["posture"] == "orchestrator"
 
 
@@ -98,8 +116,12 @@ def test_reconcile_keeps_a_launch_word_choice_over_the_environment(ctx):
 def test_helper_reports_carry_the_posture_while_stop_stays_silent(ctx):
     task = ctx.repo / "tasks.md"
     task.write_text("- [ ] write the docs\n", encoding="utf-8")
-    ctx.start("--kind", "trip", "--task-file", str(task), "--setting", "away_orchestrate=true")
+    ctx.start(
+        "--kind", "trip", "--task-file", str(task), "--setting", "away_orchestrate=true"
+    )
     fill_report(ctx.report())
     assert ctx.hook("Stop", "stop", background_tasks=[{"id": "b1"}]) == ""
     report = json.loads(ctx.hook("UserPromptSubmit", "user_prompt_subagent_report"))
-    assert "session-flow:orchestrate" in report["hookSpecificOutput"]["additionalContext"]
+    assert (
+        "session-flow:orchestrate" in report["hookSpecificOutput"]["additionalContext"]
+    )

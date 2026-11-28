@@ -116,7 +116,7 @@ export const jobsCarryFile = (repo, runs, held = NO_HELD, episodes = NO_EPISODES
 export function parseEpisodeCarry(text, repo, now) {
   const data = JSON.parse(text);
   const episodes = data?.episodes ?? NO_EPISODES;
-  const entry = (e) => isObject(e) && isTimeOrNull(e.onSince ?? null) && isTimeOrNull(e.clearSince ?? null);
+  const entry = (e) => isObject(e) && isTimeOrNull(e.onSince ?? null) && isTimeOrNull(e.clearSince ?? null) && isTimeOrNull(e.seenThrough ?? null);
   if (data?.repository !== repo || !isObject(episodes.signals) || !isTimeOrNull(episodes.at) || !Object.values(episodes.signals).every(entry)) {
     throw new Error("the carried signal timers have an unexpected shape");
   }

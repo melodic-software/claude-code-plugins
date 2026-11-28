@@ -813,7 +813,9 @@ class CatalogScalingTests(unittest.TestCase):
             findings.append(_finding(dpath))
             for c in range(9):
                 entries.append(
-                    _entry(f"{dpath}/file_{c}", kind="file", inode=inode, logical_size=10)
+                    _entry(
+                        f"{dpath}/file_{c}", kind="file", inode=inode, logical_size=10
+                    )
                 )
                 inode += 1
         snapshot = _snapshot(*entries)
@@ -823,7 +825,11 @@ class CatalogScalingTests(unittest.TestCase):
         elapsed = time.perf_counter() - t0
         matched = sum(1 for e in entries if e.get("prior_disposition") == "keep")
         self.assertEqual(1000, matched)
-        self.assertLess(elapsed, 0.25, f"expected pre-indexed catalog ops < 0.25s, got {elapsed:.3f}s")
+        self.assertLess(
+            elapsed,
+            0.25,
+            f"expected pre-indexed catalog ops < 0.25s, got {elapsed:.3f}s",
+        )
 
 
 if __name__ == "__main__":

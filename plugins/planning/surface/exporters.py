@@ -698,7 +698,12 @@ def numbering(ids, held=None, gaps=()):
     taken = set(held.values())
     for i in ids:
         n = int(i[1:]) if QN.match(i) else None
-        if i not in pos and n and n not in taken and not any(a <= n <= b for a, b in gaps):
+        if (
+            i not in pos
+            and n
+            and n not in taken
+            and not any(a <= n <= b for a, b in gaps)
+        ):
             pos[i] = n
             taken.add(n)
     top = max([*taken, *(b for _, b in gaps)], default=0)
@@ -724,9 +729,7 @@ def accepted_gaps(text):
     """(low, high) of each gap line the gate accepts: one that covers no register row."""
     nums = [n for n, *_ in parse_register(text)]
     return [
-        (a, b)
-        for a, b, _, _ in gap_lines(text)
-        if not any(a <= n <= b for n in nums)
+        (a, b) for a, b, _, _ in gap_lines(text) if not any(a <= n <= b for n in nums)
     ]
 
 
@@ -863,9 +866,13 @@ def merged_register(d, text=None):
             return False
         rnd, was = entry
         posted = [
-            r["at"] for r in doc.get("rounds") or [] if r.get("at") and (r.get("round") or 0) >= rnd
+            r["at"]
+            for r in doc.get("rounds") or []
+            if r.get("at") and (r.get("round") or 0) >= rnd
         ]
-        stamps = [x.get("updatedAt") for x in (responses.get(q["id"]), q.get("terminal")) if x]
+        stamps = [
+            x.get("updatedAt") for x in (responses.get(q["id"]), q.get("terminal")) if x
+        ]
         if posted and any(s and s > min(posted) for s in stamps):
             return False
         return split_lead(split_tags(drop_stale(page_res))[0])[1] == was
@@ -965,7 +972,12 @@ def page_held(d):
     seeded = (doc.get("meta") or {}).get("seededFrom") or {}
     ids = [e.get("id") for e in resp.get("events") or []]
     for q in doc.get("questions") or []:
-        ids += [q.get("id"), q.get("supersedes"), q.get("followUpOf"), *(q.get("dependsOn") or [])]
+        ids += [
+            q.get("id"),
+            q.get("supersedes"),
+            q.get("followUpOf"),
+            *(q.get("dependsOn") or []),
+        ]
     for r in doc.get("rounds") or []:
         restate = r.get("restate") or {}
         ids += [*(restate.get("decided") or []), *(restate.get("open") or [])]
@@ -1106,7 +1118,9 @@ def confirmation_recap(d, cap, text=None, since=None):
         return out, len(out) <= cap
     rows = recap_rows(d, text)
     state = recap_state(rows)
-    kept = {n for n, line in state.items() if since is not None and since.get(n) == line}
+    kept = {
+        n for n, line in state.items() if since is not None and since.get(n) == line
+    }
     same = [r for r in rows if r["n"] in kept]
     shown = [r for r in rows if r["n"] not in kept]
     live = [r for r in shown if r["status"] != "withdrawn"]
@@ -1168,7 +1182,9 @@ def decision_words(answer):
 
 def arbiter_words(m):
     who = m.group(1).strip()
-    return "left for you to decide later" if who == "USER-RESERVED" else f"left to {who}"
+    return (
+        "left for you to decide later" if who == "USER-RESERVED" else f"left to {who}"
+    )
 
 
 def plain_answer(r, body):
@@ -1185,13 +1201,19 @@ def plain_answer(r, body):
     answer, note = fields.get("answer") or "", fields.get("note")
     parts = []
     if fields.get("proposal") is not None:
-        parts.append(f"the plan proposes {fields['proposal']} in place of {fields['was']}")
+        parts.append(
+            f"the plan proposes {fields['proposal']} in place of {fields['was']}"
+        )
     who, _, waits = (fields.get("hold") or "").partition(" ")
     if waits:
-        parts.append(f"waiting for you: {waits}" if who == "user" else f"waiting on {waits}")
+        parts.append(
+            f"waiting for you: {waits}" if who == "user" else f"waiting on {waits}"
+        )
     parts.append(decision_words(answer))
     if note:
-        parts.append(f"your condition: {note}" if answer.startswith("hedged: ") else note)
+        parts.append(
+            f"your condition: {note}" if answer.startswith("hedged: ") else note
+        )
     if r["status"] == "deferred" and note is None:
         parts.append("left for you to decide later")
     confirmed = [c for ok, c in marked if ok]
@@ -1235,7 +1257,9 @@ def terms_and_adrs(text):
             out.append(left)
             continue
         named = re.search(r"\(([^()]*)\)", left)
-        name = named.group(1) if named else re.sub(r"\bQ[0-9]+\b[/,\s]*", "", left).strip()
+        name = (
+            named.group(1) if named else re.sub(r"\bQ[0-9]+\b[/,\s]*", "", left).strip()
+        )
         out.append(f"{name}: {right}" if name else right)
     return out
 
@@ -1266,7 +1290,9 @@ def plain_recap(text, since=None):
     for n, _, before, _ in reopened_entries(text or ""):
         was[n] = decision_words(row_tags(before)[0].strip())
     state = recap_state(rows)
-    lines = {n: {"parts": [], "topic": None, "eye": False, "changed": False} for n in by_n}
+    lines = {
+        n: {"parts": [], "topic": None, "eye": False, "changed": False} for n in by_n
+    }
     for r in by_n.values():
         body, tags = row_tags(r["resolution"])
         body = split_lead(body)[1]
@@ -1274,17 +1300,25 @@ def plain_recap(text, since=None):
         cited = CITES.match(body)
         key = (part or cited) and (part or cited).group(1)
         key = key if key in by_n and key != r["n"] else r["n"]
-        answer, unconfirmed = plain_answer(r, body[cited.end() :] if cited and key != r["n"] else body)
+        answer, unconfirmed = plain_answer(
+            r, body[cited.end() :] if cited and key != r["n"] else body
+        )
         unsettled = r["status"] in (*UNSETTLED, "discussing")
         reopened = "reopened" in tags or r["n"] in was
         if reopened:
             before = was.get(r["n"])
-            answer += f" (changed from {before} after a new finding)" if before else (
-                " (answered again after a new finding)"
+            answer += (
+                f" (changed from {before} after a new finding)"
+                if before
+                else (" (answered again after a new finding)")
             )
         said = answer or (NO_ANSWER if unsettled else "")
         if key == r["n"] or part:
-            said = f"{plain_title(r['title'])}: {said}" if said else plain_title(r["title"])
+            said = (
+                f"{plain_title(r['title'])}: {said}"
+                if said
+                else plain_title(r["title"])
+            )
         line = lines[key]
         if said and key == r["n"]:
             line["parts"].insert(0, said)
@@ -1308,10 +1342,17 @@ def plain_recap(text, since=None):
         seen.add(said)
         return True
 
-    joined = [{**v, "said": "; ".join(v["parts"])} for v in lines.values() if v["parts"]]
+    joined = [
+        {**v, "said": "; ".join(v["parts"])} for v in lines.values() if v["parts"]
+    ]
     changed = [x["said"] for x in joined if x["changed"] and fresh(x["said"])]
-    eye = [x["said"] for x in joined if x["eye"] and not x["changed"] and fresh(x["said"])]
-    eye += [x[2:] if x.startswith("- ") else x for x in section_body(text, "captured assumptions")]
+    eye = [
+        x["said"] for x in joined if x["eye"] and not x["changed"] and fresh(x["said"])
+    ]
+    eye += [
+        x[2:] if x.startswith("- ") else x
+        for x in section_body(text, "captured assumptions")
+    ]
     groups = {}
     for x in joined:
         if not (x["eye"] or x["changed"]) and fresh(x["said"]):
@@ -1324,7 +1365,9 @@ def plain_recap(text, since=None):
     terms = terms_and_adrs(text)
     if terms:
         blocks.append(["**Terms and ADRs**", *terms])
-    return "".join("\n".join([b[0], *(f"- {x}" for x in b[1:])]) + "\n\n" for b in blocks)[:-1]
+    return "".join(
+        "\n".join([b[0], *(f"- {x}" for x in b[1:])]) + "\n\n" for b in blocks
+    )[:-1]
 
 
 def check_ledger(text, where):
@@ -1536,7 +1579,9 @@ def recap_head(said, answer):
     for m in re.finditer(r"\((\[[^\]\s]+\] )?", said) if base else ():
         shown = said[m.end() :]
         whole = shown == base or shown.startswith(base + "; confirmed: ")
-        cut = shown.endswith("…") and shown[:-1].strip() and answer.startswith(shown[:-1])
+        cut = (
+            shown.endswith("…") and shown[:-1].strip() and answer.startswith(shown[:-1])
+        )
         if whole or cut:
             return said[: m.end()]
     return None
@@ -1644,7 +1689,11 @@ def unanswered_asks(doc, events):
     notes; the page pins the same asks as loose ends."""
     notes = doc.get("notes") or []
     thread = sorted(
-        [(str(n.get("at") or ""), 0, i) for i, n in enumerate(notes) if n.get("needsAnswer")]
+        [
+            (str(n.get("at") or ""), 0, i)
+            for i, n in enumerate(notes)
+            if n.get("needsAnswer")
+        ]
         + [
             (str(e.get("at") or ""), 1, 0)
             for e in events
@@ -1734,8 +1783,7 @@ def export_brief(d, text=None):
     if sections.get("decisions"):
         sections = dict(sections, decisions=ticked_recap(sections["decisions"], rows))
     count = {
-        s: sum(1 for r in rows if r["status"] == s)
-        for s in (*SETTLED, *UNSETTLED)
+        s: sum(1 for r in rows if r["status"] == s) for s in (*SETTLED, *UNSETTLED)
     }
     answered = [r for r in rows if r["status"] == "answered"]
     replaced = replacements(rows)
@@ -1780,7 +1828,13 @@ def export_brief(d, text=None):
     out += ["", "### Intent", "", para(sections.get("intent")) or "none stated"]
     words = user_words(rows, resp.get("events") or [], sections.get("intent"))
     out += ["", *words] if words else []
-    out += ["", "### Goal", "", *goal_block(goal_lines(sections.get("goal")) or [para(title)]), ""]
+    out += [
+        "",
+        "### Goal",
+        "",
+        *goal_block(goal_lines(sections.get("goal")) or [para(title)]),
+        "",
+    ]
     out += [
         "### Work size",
         "",
@@ -1823,7 +1877,9 @@ def export_brief(d, text=None):
     ]
     out += lines or ["- none"]
     out += ["", "### Out-of-scope", ""]
-    archived = [r for r in rows if r["status"] == "withdrawn" and r["n"] not in replaced]
+    archived = [
+        r for r in rows if r["status"] == "withdrawn" and r["n"] not in replaced
+    ]
     out += [
         *bullets(sections.get("outOfScope")),
         *(
@@ -1887,7 +1943,9 @@ def merge_brief(plan, brief, where):
         if m:
             heads.append((i, len(m.group(1)), bare))
     if fence is not None:
-        refuse("a fenced block that never closes (it hides every heading after it)", where)
+        refuse(
+            "a fenced block that never closes (it hides every heading after it)", where
+        )
     starts = [i for i, _, text in heads if BRIEF_HEADING.match(text)]
     if not starts:
         refuse("no `## Brief` heading outside a fenced block", where)
@@ -1945,7 +2003,8 @@ def render_visual(v, d):
         if fmt == "html" and SCRIPT_TAG.search(content):
             head += "<p class=muted>This visual needs JavaScript, which the report does not run.</p>"
         return (
-            head + f'<iframe sandbox="" title="{name}" srcdoc="{esc(content)}"></iframe>'
+            head
+            + f'<iframe sandbox="" title="{name}" srcdoc="{esc(content)}"></iframe>'
         )
     if fmt == "image" and content.startswith("data:image/"):
         return head + f'<img alt="{name}" src="{esc(content)}">'
@@ -1957,9 +2016,7 @@ def render_visual(v, d):
 
 def visuals_for(doc, q):
     by_id = {v.get("id"): v for v in doc.get("visuals") or []}
-    listed = [
-        by_id.get(v) if isinstance(v, str) else v for v in q.get("visuals") or []
-    ]
+    listed = [by_id.get(v) if isinstance(v, str) else v for v in q.get("visuals") or []]
     scoped = [
         v for v in doc.get("visuals") or [] if v.get("scope") == f"question:{q['id']}"
     ]
@@ -2158,7 +2215,9 @@ def gap_lines(text, where=None):
     section outside fenced blocks, in file order. With `where` (a writer's), a gap line the gate
     would read as malformed is refused instead of skipped."""
     lines = text.splitlines()
-    found = [(parse_gap(lines[i]), i) for i, _ in scan_register(lines, GAP_CANDIDATE)[1]]
+    found = [
+        (parse_gap(lines[i]), i) for i, _ in scan_register(lines, GAP_CANDIDATE)[1]
+    ]
     for ends, i in found:
         if where and not ends:
             refuse(
@@ -2286,9 +2345,9 @@ def displaced_answer(old, qid, where):
 
 def decision_shaped(old):
     """True when `old` reads as an answer field's value (module docstring)."""
-    return old.startswith(("accepted: ", "hedged: ", "free-text: ", "deferred")) or bool(
-        ALT.match(old)
-    )
+    return old.startswith(
+        ("accepted: ", "hedged: ", "free-text: ", "deferred")
+    ) or bool(ALT.match(old))
 
 
 def supersede_row(text, qid, proposes, where):
@@ -2350,9 +2409,9 @@ def resolve_row(text, qid, how, note, where):
             new, old = older.groups()
         if how == "restore":
             if form is None:
-                guessed = decision_shaped(old) and len(ANSWER_FIELD.findall(text)) > len(
-                    ANSWER_FIELD.findall(res)
-                )
+                guessed = decision_shaped(old) and len(
+                    ANSWER_FIELD.findall(text)
+                ) > len(ANSWER_FIELD.findall(res))
                 form = "answer" if guessed else "plain"
             if form == "answer":
                 return "answered", lead + encode({"answer": old}, None)
@@ -2426,7 +2485,9 @@ def add_reopened(lines, entry):
     bare = [x.rstrip("\r\n") for x in lines]
     heads = headings(bare)
     own = [h for h, _, t in heads if t == "reopened answers"]
-    start, at = section_span(heads, own[0] if own else scan_register(bare)[0][0], len(lines))
+    start, at = section_span(
+        heads, own[0] if own else scan_register(bare)[0][0], len(lines)
+    )
     last = max([i for i in range(start + 1, at) if lines[i].strip()], default=None)
     new = [entry + eol]
     if not own:
@@ -2488,7 +2549,9 @@ def reopen_row(text, qid, rnd, fact, where):
         def add(tail):
             tags = parse_tags(tail, row, where)
             ids = [x for x in (tags.get("recheck") or "").split(", ") if x]
-            return format_tags({**tags, "recheck": ", ".join(ids + [n] * (n not in ids))})
+            return format_tags(
+                {**tags, "recheck": ", ".join(ids + [n] * (n not in ids))}
+            )
 
         return add
 

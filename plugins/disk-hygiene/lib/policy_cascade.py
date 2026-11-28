@@ -278,11 +278,10 @@ def snapshot_protected_exact_names(
     return baseline_protected_names(baseline_path) | extra
 
 
-def is_virtual_disk_name(
-    name: str, *, baseline_path: Path = BASELINE_POLICY
-) -> bool:
+def is_virtual_disk_name(name: str, *, baseline_path: Path = BASELINE_POLICY) -> bool:
     return any(
-        glob_matches(name, glob) for glob in baseline_disk_image_name_globs(baseline_path)
+        glob_matches(name, glob)
+        for glob in baseline_disk_image_name_globs(baseline_path)
     )
 
 
@@ -445,9 +444,7 @@ def validate_hint(hint: Any) -> None:
     if not isinstance(hint["os"], list) or not all(
         value in {"all", "windows", "linux", "macos"} for value in hint["os"]
     ):
-        raise PolicyError(
-            "hint os must be an array containing all/windows/linux/macos"
-        )
+        raise PolicyError("hint os must be an array containing all/windows/linux/macos")
     for field in ("id", "pattern", "reason"):
         if not isinstance(hint[field], str) or not hint[field]:
             raise PolicyError(f"hint {field} must be a non-empty string")
@@ -613,26 +610,22 @@ def load_policy(
     user_policy: str | None = None,
     *,
     baseline_path: Path = BASELINE_POLICY,
-    standing_paths_fn: Callable[
-        [Path | None, str | None, list[str] | None], list[Path]
-    ]
+    standing_paths_fn: Callable[[Path | None, str | None, list[str] | None], list[Path]]
     | None = None,
 ) -> dict[str, Any]:
     result = baseline_policy(baseline_path)
     warnings: list[str] = []
-    standing_fn = standing_policy_paths if standing_paths_fn is None else standing_paths_fn
+    standing_fn = (
+        standing_policy_paths if standing_paths_fn is None else standing_paths_fn
+    )
     overlays = (
         [overlay_path]
         if overlay_path is not None
         else standing_fn(project_dir, user_policy, warnings)
     )
-    repository = (
-        repository_policy_paths(project_dir) if overlay_path is None else set()
-    )
+    repository = repository_policy_paths(project_dir) if overlay_path is None else set()
     for path in overlays:
-        apply_policy_overlay(
-            result, path, project_scope=path.resolve() in repository
-        )
+        apply_policy_overlay(result, path, project_scope=path.resolve() in repository)
     result["policy_warnings"].extend(warnings)
     for rule in result["rules"]:
         if "class" in rule:

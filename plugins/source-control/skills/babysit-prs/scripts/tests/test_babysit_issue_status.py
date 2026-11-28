@@ -481,7 +481,7 @@ class TheConfigBlock(unittest.TestCase):
         listed = SMALL.replace(
             "    field-id: 48484079\n",
             "    field-id: 48484079\n    bot-setters:\n"
-            "      - id: 61\n        login: \"other-bot[bot]\"\n",
+            '      - id: 61\n        login: "other-bot[bot]"\n',
         )
         self.assertEqual(
             policy._issue_status_config(listed).bot_setters,  # type: ignore[union-attr]
@@ -590,7 +590,8 @@ class TheConfigBlock(unittest.TestCase):
         self.assertIsNone(status.error)
         self.assertEqual((status.hold_states, status.ready_state), (("a",), "b"))
         self.assertEqual(
-            policy.status_label_names("c", ["x", "y", "w"], status), ["x", "y", "w", "z"]
+            policy.status_label_names("c", ["x", "y", "w"], status),
+            ["x", "y", "w", "z"],
         )
         issue = issue_node(labels=[])
         reader = policy.IssueStatusReader(REPO, status)
@@ -792,7 +793,9 @@ class TheCappedClose(unittest.TestCase):
         labels: tuple[str, ...] = ("agent-ready",),
         field_events: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        events = {"repository": {"issue": {"timelineItems": {"nodes": field_events or []}}}}
+        events = {
+            "repository": {"issue": {"timelineItems": {"nodes": field_events or []}}}
+        }
         reader = StubReader(issue_labels=labels)
         reader.branch = "main"  # type: ignore[attr-defined]
         main = policy.PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
@@ -857,7 +860,10 @@ class TheCappedClose(unittest.TestCase):
     ) -> None:
         for name, rows in (
             ("failed", None),
-            ("other option", [{"issue_field_id": FIELD, "single_select_option": {"id": 86380003}}]),
+            (
+                "other option",
+                [{"issue_field_id": FIELD, "single_select_option": {"id": 86380003}}],
+            ),
         ):
             with self.subTest(name):
                 world = self.parked_world()
@@ -870,7 +876,9 @@ class TheCappedClose(unittest.TestCase):
                     self.run_close(world, lambda *a: "ready")
                 self.assertIn("Work status not set to confirmed", str(raised.exception))
                 self.assertEqual(world.calls()[-1], f"POST {base}/issue-field-values")
-                self.assertFalse(any(a.startswith("labels[]=") for w in world.writes for a in w))
+                self.assertFalse(
+                    any(a.startswith("labels[]=") for w in world.writes for a in w)
+                )
 
     def test_a_hold_set_before_the_park_keeps_the_issue_unparked(self) -> None:
         reads = iter(["ready", "needs-human"])
@@ -922,9 +930,7 @@ class TheCappedClose(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:
             self.run_close(world, lambda *a: "agent-ready")
         self.assertIn("Work status not set to agent-ready", str(raised.exception))
-        self.assertNotIn(
-            f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}", world.calls()
-        )
+        self.assertNotIn(f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}", world.calls())
 
     def restart_rerun(self) -> World:
         world = World()
@@ -933,7 +939,9 @@ class TheCappedClose(unittest.TestCase):
             comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= -->")
         ]
         world.comments[CAPPED_ISSUE] = [
-            comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 -->")
+            comment(
+                f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 -->"
+            )
         ]
         return world
 
@@ -961,8 +969,14 @@ class TheCappedClose(unittest.TestCase):
             f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
         ]
         for name, event in (
-            ("someone else's set", ("2026-10-29T11:00:00Z", setter(HUMAN_ID, "kyle-sexton", "User"))),
-            ("the App's set before the record", ("2026-10-29T09:00:00Z", setter(LANES_ID, "melodic-automation-lanes"))),
+            (
+                "someone else's set",
+                ("2026-10-29T11:00:00Z", setter(HUMAN_ID, "kyle-sexton", "User")),
+            ),
+            (
+                "the App's set before the record",
+                ("2026-10-29T09:00:00Z", setter(LANES_ID, "melodic-automation-lanes")),
+            ),
         ):
             with self.subTest(name):
                 world = self.restart_rerun()
@@ -985,7 +999,9 @@ class TheCappedClose(unittest.TestCase):
     def test_a_rerun_restarts_nothing_once_a_person_moved_the_field(self) -> None:
         world = self.restart_rerun()
         self.run_close(world, lambda *a: "ready")
-        self.assertEqual(world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"])
+        self.assertEqual(
+            world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
+        )
 
     def test_a_parked_rerun_with_the_field_confirmed_writes_nothing(self) -> None:
         world = World()
@@ -999,7 +1015,9 @@ class TheCappedClose(unittest.TestCase):
             )
         ]
         self.run_close(world, lambda *a: "confirmed", ("agent-ready",))
-        self.assertEqual(world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"])
+        self.assertEqual(
+            world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
+        )
 
     def test_a_held_field_keeps_it_open(self) -> None:
         world = World()
@@ -1167,11 +1185,7 @@ class TheDemotionRecord(CheckCase):
                 report = self.remediate()
                 self.assertIn("issue-field-values", self.gh.writes()[-1][3])
                 self.assertFalse(
-                    any(
-                        a.startswith("labels[]=")
-                        for w in self.gh.writes()
-                        for a in w
-                    )
+                    any(a.startswith("labels[]=") for w in self.gh.writes() for a in w)
                 )
                 self.assertEqual(len(report["errors"]), 1)
                 self.assertIn("Work status not set", report["errors"][0])
@@ -1218,7 +1232,9 @@ class TheDemotionRecord(CheckCase):
                 report = pm.remediate(PM_REPO, verdict, agent_identity=IDENTITY)
                 later = self.gh.writes()[before:]
                 holds = [
-                    w for w in later if w[3] == f"repos/{PM_REPO}/issues/9001/issue-field-values"
+                    w
+                    for w in later
+                    if w[3] == f"repos/{PM_REPO}/issues/9001/issue-field-values"
                 ]
                 self.assertEqual(len(holds), 1 if want_hold else 0, later)
                 self.assertFalse(

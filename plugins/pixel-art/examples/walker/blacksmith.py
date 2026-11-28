@@ -5,6 +5,7 @@ Copy this folder and <plugin>/scripts/kit.py somewhere writable, side by side, t
     python3 blacksmith.py
     python3 <plugin>/scripts/render.py blacksmith.json --out out --scale 4
 """
+
 import sys
 from pathlib import Path
 
@@ -29,7 +30,9 @@ def apron(canvas, lay, direction, step):
 
 
 def build():
-    return kit.Walker(size=48, preset="standard", ramps=RAMPS, hair="short", head="round", extra=apron).spec()
+    return kit.Walker(
+        size=48, preset="standard", ramps=RAMPS, hair="short", head="round", extra=apron
+    ).spec()
 
 
 if __name__ == "__main__":

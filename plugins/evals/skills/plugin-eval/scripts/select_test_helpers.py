@@ -8,7 +8,9 @@ from pathlib import Path
 from textwrap import dedent
 
 SCRIPT = Path(__file__).resolve().parent / "select-cases.py"
-COMPARE_ARMS = Path(__file__).resolve().parents[5] / ".github/scripts/plugin-eval/compare-arms.sh"
+COMPARE_ARMS = (
+    Path(__file__).resolve().parents[5] / ".github/scripts/plugin-eval/compare-arms.sh"
+)
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)

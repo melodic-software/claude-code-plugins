@@ -12,16 +12,25 @@ LEG = Path(__file__).resolve().parent / "lane-legs" / "leg.json"
 
 def sealed(tmp_path: Path, text: str | None = None) -> Path:
     path = tmp_path / "7-1-a.json.gz"
-    path.write_bytes(gzip.compress((LEG.read_text(encoding="utf-8") if text is None else text).encode("utf-8")))
+    path.write_bytes(
+        gzip.compress(
+            (LEG.read_text(encoding="utf-8") if text is None else text).encode("utf-8")
+        )
+    )
     return path
 
 
 def show(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=30)
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=30
+    )
 
 
 def lines(done: subprocess.CompletedProcess[str]) -> list[tuple[int, dict]]:
-    return [(int(i), json.loads(body)) for i, body in (line.split("\t", 1) for line in done.stdout.splitlines())]
+    return [
+        (int(i), json.loads(body))
+        for i, body in (line.split("\t", 1) for line in done.stdout.splitlines())
+    ]
 
 
 def test_every_message_prints_with_its_index(tmp_path):
@@ -41,7 +50,7 @@ def test_a_range_prints_only_those_indexes(tmp_path):
 
 
 def test_a_message_prints_as_stored(tmp_path):
-    (_, message), = lines(show(str(sealed(tmp_path)), "--from", "3", "--to", "3"))
+    ((_, message),) = lines(show(str(sealed(tmp_path)), "--from", "3", "--to", "3"))
 
     assert message == json.loads(LEG.read_text(encoding="utf-8"))[3]
 

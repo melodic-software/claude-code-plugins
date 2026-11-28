@@ -124,7 +124,7 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     pw run-code --filename "$(script_path "$1")" >"$2" 2>&1
     echo "$((SECONDS - start))" >"$2.secs"
   }
-  if [[ "$part" == journey ]]; then
+  if [[ "$part" == journey || "$part" == main || "$part" == page ]]; then
     PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0 pw open >/dev/null 2>&1
   else
     pw open >/dev/null 2>&1

@@ -1422,7 +1422,12 @@ class CollectLaneRunsTests(unittest.TestCase):
     from a fresh run read, annotations on the lane job only."""
 
     REPO = "owner/repo"
-    LANES = [(".github/workflows/pr-review-hosted.yml", ("pr-review / claude-review-status",))]
+    LANES = [
+        (
+            ".github/workflows/pr-review-hosted.yml",
+            ("pr-review / claude-review-status",),
+        )
+    ]
 
     def answers(self, *, fresh_attempts: int = 2) -> dict[str, Any]:
         base = f"repos/{self.REPO}/actions/runs/7"
@@ -1488,11 +1493,11 @@ class CollectLaneRunsTests(unittest.TestCase):
         ):
             with self.subTest(job=name):
                 answers = self.answers(fresh_attempts=1)
-                page = answers[f"repos/{self.REPO}/actions/runs/7/attempts/1/jobs?per_page=100"]
+                page = answers[
+                    f"repos/{self.REPO}/actions/runs/7/attempts/1/jobs?per_page=100"
+                ]
                 page[0]["jobs"][0]["name"] = name
-                with mock.patch.object(
-                    self, "LANES", [(self.LANES[0][0], names)]
-                ):
+                with mock.patch.object(self, "LANES", [(self.LANES[0][0], names)]):
                     jobs = self.collect(answers)[0]["attempts"][0]["jobs"]
                 self.assertEqual("annotations" in jobs[0], read)
 

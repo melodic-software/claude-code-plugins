@@ -77,7 +77,9 @@ def check_digest(path: str, failures: Failures) -> int:
         failures.add(f"{path}: {exc}.")
         return 0
     if not any(line.strip() for _idx, _section, line in lines):
-        failures.add(f"{path}: no prose outside fences; nothing to parse is not a PASS.")
+        failures.add(
+            f"{path}: no prose outside fences; nothing to parse is not a PASS."
+        )
         return 0
     for idx, section, line in lines:
         for label, pattern in TERMS:
