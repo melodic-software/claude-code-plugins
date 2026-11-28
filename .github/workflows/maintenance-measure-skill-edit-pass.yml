@@ -83,10 +83,6 @@ on:
 
 permissions: {}
 
-env:
-  EVAL_MODEL: claude-sonnet-5-5
-  EVAL_JUDGE_MODEL: claude-opus-5-5
-
 jobs:
   check-key-credit:
     name: Check Key Credit

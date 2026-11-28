@@ -78,7 +78,8 @@ on:
       model:
         description: >-
           Optional --model override for suite runs (full model ID such as
-          claude-opus-5-5). Empty uses EVAL_MODEL (claude-sonnet-5-5).
+          claude-opus-5-5). Empty uses EVAL_MODEL from pr-run-plugin-evals-leg.yml
+          (claude-sonnet-5-5).
         required: false
         type: string
         default: ""
@@ -127,10 +128,6 @@ concurrency:
     eval-${{ github.event_name == 'workflow_run'
     && format('pr-{0}', github.event.workflow_run.head_branch) || format('run-{0}', github.run_id) }}
   cancel-in-progress: false
-
-env:
-  EVAL_MODEL: claude-sonnet-5-5
-  EVAL_JUDGE_MODEL: claude-opus-5-5
 
 jobs:
   check-key-credit:
