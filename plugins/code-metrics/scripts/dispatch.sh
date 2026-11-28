@@ -373,7 +373,24 @@ if [[ "$in_git" == "true" && "$MODE" == "all" && ${#PATHS[@]} -eq 0 ]]; then
   # portability-ok: git grep --perl-regexp falls back to full sniff when PCRE2 is absent
   LC_ALL=C git -c core.quotePath=false grep --cached --full-name --perl-regexp -a -l -e '\x00' -- ':/' >"$WORK/nul-files" 2>/dev/null || nul_rc=$?
   if [[ $nul_rc -eq 0 || $nul_rc -eq 1 ]]; then
-    cat "$WORK/dirty-files" "$WORK/nul-files" >"$WORK/recheck-files"
+    : >"$WORK/encoded-files"
+    repo_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    attr_files=()
+    while IFS= read -r af; do
+      [[ -n "$af" && -f "$af" ]] && attr_files+=("$af")
+    done < <(
+      if [[ -n "$repo_top" ]]; then
+        git -C "$repo_top" -c core.quotePath=false ls-files --cached --others --exclude-standard -- '.gitattributes' ':(glob)**/.gitattributes' 2>/dev/null |
+          awk -v top="$repo_top" 'NF { print top "/" $0 }'
+      fi
+      git rev-parse --git-path info/attributes 2>/dev/null || true
+      git config --path --get core.attributesFile 2>/dev/null || true
+    )
+    if [[ -n "$repo_top" && ${#attr_files[@]} -gt 0 ]] && grep -q 'working-tree-encoding' "${attr_files[@]}" 2>/dev/null; then
+      cut -f2 "$WORK/tracked-stage" | git -C "$repo_top" -c core.quotePath=false check-attr --stdin working-tree-encoding 2>/dev/null |
+        awk -F': working-tree-encoding: ' 'NF == 2 && $2 != "unspecified" && $2 != "unset" { print $1 }' >"$WORK/encoded-files"
+    fi
+    cat "$WORK/dirty-files" "$WORK/nul-files" "$WORK/encoded-files" >"$WORK/recheck-files"
     awk -F'\t' '
       FILENAME == ARGV[1] { skip[$0] = 1; next }
       {

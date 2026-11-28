@@ -95,6 +95,8 @@ if [[ -n "$CM_REPO" ]]; then
     done
     NAMED=("${ABS_NAMED[@]}")
   fi
+  cm_abs_forwarded_args "${ARGS[@]}"
+  ARGS=("${CM_NORMALIZED_ARGS[@]}")
   cm_enter_repo "$CM_REPO"
 fi
 

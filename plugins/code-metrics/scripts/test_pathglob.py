@@ -163,6 +163,35 @@ class CommandLineTests(unittest.TestCase):
                 ],
             )
 
+    def test_exclude_from_normalizes_dot_and_parent_segments_at_root(self) -> None:
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            patterns = root / "patterns.txt"
+            patterns.write_text("generated/**\n", encoding="utf-8")
+            paths = root / "paths.txt"
+            paths.write_text("src/../generated/a.py\nsrc/./ok.py\n", encoding="utf-8")
+            kept = root / "kept.txt"
+            counts = root / "counts.json"
+            result = run(
+                "--exclude-from",
+                str(patterns),
+                "--paths-from",
+                str(paths),
+                "--kept-out",
+                str(kept),
+                "--counts-out",
+                str(counts),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                kept.read_text(encoding="utf-8").splitlines(), ["src/./ok.py"]
+            )
+            data = json.loads(counts.read_text(encoding="utf-8"))
+            self.assertEqual(data["excluded"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

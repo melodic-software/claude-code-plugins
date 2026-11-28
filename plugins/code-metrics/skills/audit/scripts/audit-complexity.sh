@@ -32,8 +32,9 @@ cm_require_python audit-complexity.sh
 if [[ -n "$CM_REPO" ]]; then
   cm_split_config "${ARGS[@]}"
   [[ -z "$CM_CONFIG" ]] || CM_CONFIG="$(cm_abs_path "$CM_CONFIG")"
+  cm_abs_forwarded_args "${CM_PASS_ARGS[@]}"
   cm_enter_repo "$CM_REPO"
-  ARGS=("${CM_PASS_ARGS[@]}")
+  ARGS=("${CM_NORMALIZED_ARGS[@]}")
   [[ -z "$CM_CONFIG" ]] || ARGS=(--config "$CM_CONFIG" "${ARGS[@]}")
 fi
 

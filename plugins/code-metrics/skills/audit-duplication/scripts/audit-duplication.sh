@@ -100,6 +100,8 @@ if [[ -n "$CM_REPO" ]]; then
     done
     REGISTRY_ARGS=("${ABS_REGISTRIES[@]}")
   fi
+  cm_abs_forwarded_args "${PASS_ARGS[@]}"
+  PASS_ARGS=("${CM_NORMALIZED_ARGS[@]}")
   cm_enter_repo "$CM_REPO"
 fi
 

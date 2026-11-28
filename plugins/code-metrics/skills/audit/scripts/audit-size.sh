@@ -49,6 +49,8 @@ cm_require_python audit-size.sh
 cm_split_config "${ARGS[@]}"
 if [[ -n "$CM_REPO" ]]; then
   [[ -z "$CM_CONFIG" ]] || CM_CONFIG="$(cm_abs_path "$CM_CONFIG")"
+  cm_abs_forwarded_args "${CM_PASS_ARGS[@]}"
+  CM_PASS_ARGS=("${CM_NORMALIZED_ARGS[@]}")
   cm_enter_repo "$CM_REPO"
 fi
 if [[ -z "$CM_CONFIG" ]]; then

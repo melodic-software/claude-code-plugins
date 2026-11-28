@@ -60,6 +60,29 @@ cm_abs_path() {
   fi
 }
 
+# CM_NORMALIZED_ARGS is consumed by the sourcing script, not here.
+# shellcheck disable=SC2034
+cm_abs_forwarded_args() {
+  CM_NORMALIZED_ARGS=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+    --)
+      CM_NORMALIZED_ARGS+=("$@")
+      break
+      ;;
+    --scope-file | --ladder | --config | --scope-json)
+      if [[ $# -ge 2 ]]; then
+        CM_NORMALIZED_ARGS+=("$1" "$(cm_abs_path "$2")")
+        shift 2
+        continue
+      fi
+      ;;
+    esac
+    CM_NORMALIZED_ARGS+=("$1")
+    shift
+  done
+}
+
 cm_enter_repo() {
   local target="$1"
   [[ -n "$target" ]] || return 0

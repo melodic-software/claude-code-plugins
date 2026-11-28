@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import sys
 
@@ -41,6 +42,17 @@ _USAGE = (
 
 def _normalize(path: str) -> str:
     path = path.replace("\\", "/")
+    trailing = path.endswith("/")
+    if (
+        "/./" in path
+        or "/../" in path
+        or "//" in path
+        or path.startswith("../")
+        or path.endswith(("/.", "/.."))
+    ):
+        path = posixpath.normpath(path)
+        if trailing and not path.endswith("/"):
+            path += "/"
     while path.startswith("./"):
         path = path[2:]
     return path

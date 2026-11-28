@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-metrics/scripts/dispatch.sh plugins/code-metrics/scripts/entry-common.sh plugins/code-metrics/scripts/pathglob.py plugins/code-metrics/scripts/scope-filter.py plugins/code-metrics/scripts/detect-languages.sh plugins/code-metrics/skills/audit/scripts/audit-size.sh plugins/code-metrics/skills/audit/scripts/audit-complexity.sh plugins/code-metrics/skills/audit/scripts/audit-type-debt.sh plugins/code-metrics/skills/audit-duplication/scripts/audit-duplication.sh plugins/code-metrics/skills/audit-coverage/scripts/audit-coverage.sh
+# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/yaml_subset.py
 set -o pipefail
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -109,6 +110,52 @@ assert_eq "clean repo subdirectory --all drops committed NUL .py and UTF-16 .ps1
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 assert_eq "cm_abs_path preserves Windows forward-slash drive path" "C:/repo/config.json" "$(cm_abs_path "C:/repo/config.json")"
 assert_eq "cm_abs_path preserves Windows backslash drive path" 'C:\repo\config.json' "$(cm_abs_path 'C:\repo\config.json')"
+
+printf 'src/app.py\n' >"$OUTSIDE/scope.txt"
+cp "$PLUGIN_ROOT/scripts/collector-ladder.tsv" "$OUTSIDE/ladder.tsv"
+rel_fwd_doc="$(cd "$OUTSIDE" && CODE_METRICS_HOME="$TMP" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/skills/audit/scripts/audit-size.sh" --repo "$REPO" --scope-file scope.txt --ladder ladder.tsv --json 2>/dev/null)"
+rel_fwd_rc=$?
+assert_eq "audit-size --repo preserves caller-relative --scope-file and --ladder" 0 "$rel_fwd_rc"
+rel_fwd_files="$(printf '%s' "$rel_fwd_doc" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["scope"]["files"])')"
+assert_eq "audit-size --repo with caller-relative --scope-file measures 1 file" 1 "$rel_fwd_files"
+
+EXCL_REPO="$TMP/excl-dotdot-repo"
+mkdir -p "$EXCL_REPO/src" "$EXCL_REPO/generated" "$EXCL_REPO/docs/conventions"
+printf 'x = 1\n' >"$EXCL_REPO/src/ok.py"
+printf 'y = 2\n' >"$EXCL_REPO/generated/a.py"
+cat >"$EXCL_REPO/docs/conventions/code-metrics.yaml" <<'EOF'
+scope:
+  exclude:
+    - "generated/**"
+EOF
+(
+  cd "$EXCL_REPO" &&
+    git init -q &&
+    git config user.email test@example.com &&
+    git config user.name test &&
+    git add -A &&
+    git commit --no-gpg-sign -qm init
+)
+excl_scope="$(cd "$EXCL_REPO" && CODE_METRICS_HOME="$TMP" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope src/../generated/a.py src/ok.py 2>/dev/null)"
+assert_eq "root exclusion normalizes src/../generated/a.py" $'python\tsrc/ok.py' "$excl_scope"
+
+ENC_REPO="$TMP/utf16-attr-repo"
+mkdir -p "$ENC_REPO/src"
+printf '*.ps1 text working-tree-encoding=UTF-16\n' >"$ENC_REPO/.gitattributes"
+printf 'x = 1\n' >"$ENC_REPO/src/ok.py"
+"$PY" -c 'open(r"'"$ENC_REPO"'/src/script.ps1", "wb").write("Write-Host hi\n".encode("utf-16"))'
+(
+  cd "$ENC_REPO" &&
+    git init -q &&
+    git config user.email test@example.com &&
+    git config user.name test &&
+    git add -A &&
+    git commit --no-gpg-sign -qm init
+)
+enc_root_scope="$(cd "$ENC_REPO" && CODE_METRICS_HOME="$TMP" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope --all 2>/dev/null)"
+assert_eq "working-tree-encoding=UTF-16 checkout is dropped at repo root" $'other\t.gitattributes\npython\tsrc/ok.py' "$enc_root_scope"
+enc_sub_scope="$(cd "$ENC_REPO/src" && CODE_METRICS_HOME="$TMP" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope --all 2>/dev/null)"
+assert_eq "working-tree-encoding=UTF-16 checkout is dropped from subdirectory" $'other\t../.gitattributes\npython\tok.py' "$enc_sub_scope"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit "$FAILED"
