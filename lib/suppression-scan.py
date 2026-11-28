@@ -247,6 +247,7 @@ def _markdown(line: str, state: LexState) -> Line:
             run = re.match(r"`+", line[i:]).group(0)
             close = line.find(run, i + len(run))
             i = len(line) if close < 0 else close + len(run)
+            result.code += run
             continue
         if line.startswith("<!--", i):
             end = line.find("-->", i + 4)
@@ -561,6 +562,7 @@ TOOL_COMMENT = re.compile(
     r"|(?:istanbul|c8)\s+ignore\b"
     r"|frozen_string_literal\s*:"
     r"|-\*-"
+    r"|(?:vim?\s*:.*?)?(?:file)?(?:en)?coding\s*[:=]\s*[-\w.]+"
     r")"
 )
 

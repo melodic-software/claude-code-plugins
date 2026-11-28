@@ -319,6 +319,15 @@ putp tools.sh \
 putp tools.py \
   '# -*- coding: utf-8 -*-' \
   '# pylint: disable=invalid-name'
+putp coding.py \
+  '# coding: utf-8' \
+  '# pylint: disable=invalid-name' \
+  'x = 1' \
+  '# vim: set fileencoding=utf-8 :' \
+  '# pylint: disable=too-many-lines'
+putp span.md \
+  '`example()` <!-- describes the example -->' \
+  '<!-- markdownlint-disable MD013 -->'
 out="$(cd "$PRE" && "$PY" "$SCANNER" .)"
 assert_eq "a comment block directly above a directive is its reason; a blank, code, directive, tool-comment, shebang or C#/Java doc-comment line above is not" \
   "above.cs:2 csharp CA1822 yes
@@ -340,6 +349,9 @@ above.sh:13 shellcheck SC2086 no
 above.sh:16 shellcheck SC2034 no
 above.sh:17 shellcheck SC2155 no
 above.sh:19 shellcheck SC2046 yes
+coding.py:2 pylint invalid-name no
+coding.py:5 pylint too-many-lines no
+span.md:2 markdownlint MD013 no
 tools.py:2 pylint invalid-name no
 tools.sh:2 shellcheck SC2016 no
 tools.sh:5 shellcheck SC1091 no" "$(printf '%s' "$out" | summarize)"
