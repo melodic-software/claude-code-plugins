@@ -622,7 +622,9 @@ class ReadOnlyTest(TempTree):
 class SharedLibDeepeningTest(TempTree):
     """H1 (`plugin_cache_versions`) and H2 (`claude_projects`) regression tests."""
 
-    def test_temp_git_nested_dirs_are_not_misclassified_as_plugin_versions(self) -> None:
+    def test_temp_git_nested_dirs_are_not_misclassified_as_plugin_versions(
+        self,
+    ) -> None:
         cache = self.mkdir("claude/plugins/cache")
         self.mkdir("claude/plugins/cache/mkt/alpha/1.0.0")
         self.write("claude/plugins/cache/mkt/alpha/1.0.0/plugin.json", "{}")
@@ -823,7 +825,9 @@ class SharedLibDeepeningTest(TempTree):
 class DeepInventoryArchitectureTest(TempTree):
     """D5 single-pass sizing, subpath targets, read-only locks, and standalone CLI."""
 
-    def test_single_pass_respects_mount_point_inside_categorized_directory(self) -> None:
+    def test_single_pass_respects_mount_point_inside_categorized_directory(
+        self,
+    ) -> None:
         claude = self.mkdir("home/.claude")
         ver = self.mkdir("home/.claude/plugins/cache/mkt/plug/1.0.0")
         self.write("home/.claude/plugins/cache/mkt/plug/1.0.0/local.txt", "12345")
@@ -860,7 +864,10 @@ class DeepInventoryArchitectureTest(TempTree):
         stale_ts = NOW - (di.TMP_MIN_AGE_DAYS + 2.0) * di.DAY
         os.utime(temp_git, (stale_ts, stale_ts))
         temp_git_fresh = self.mkdir("custom-claude/plugins/cache/temp_git_fresh")
-        self.write("custom-claude/plugins/cache/temp_git_fresh/.git/HEAD", "ref: refs/heads/main\n")
+        self.write(
+            "custom-claude/plugins/cache/temp_git_fresh/.git/HEAD",
+            "ref: refs/heads/main\n",
+        )
         fresh_ts = NOW - 1.0 * di.DAY
         os.utime(temp_git_fresh, (fresh_ts, fresh_ts))
         self.write(

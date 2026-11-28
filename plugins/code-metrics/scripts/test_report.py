@@ -444,7 +444,14 @@ class AssembleTests(unittest.TestCase):
                     "reason": "not applicable to shell",
                 },
             ],
-            [{"file": None, "function": None, "language": "python", "values": {"x": 1}}],
+            [
+                {
+                    "file": None,
+                    "function": None,
+                    "language": "python",
+                    "values": {"x": 1},
+                }
+            ],
             [],
         )
         self.assertEqual(doc["status"], "complete")
@@ -465,7 +472,14 @@ class AssembleTests(unittest.TestCase):
                     "reason": "C# language deferred",
                 },
             ],
-            [{"file": "a.py", "function": "f", "language": "python", "values": {"x": 1}}],
+            [
+                {
+                    "file": "a.py",
+                    "function": "f",
+                    "language": "python",
+                    "values": {"x": 1},
+                }
+            ],
             [],
         )
         self.assertEqual(doc["status"], "partial")
@@ -1226,7 +1240,9 @@ class CloneGroupRowTests(unittest.TestCase):
         self.assertIn("so the 2 file(s) holding nothing but excluded", rendered.stdout)
 
 
-def clone_row(language: str, first: str, second: str, lines: int, tokens: int = 90) -> dict:
+def clone_row(
+    language: str, first: str, second: str, lines: int, tokens: int = 90
+) -> dict:
     return {
         "file": None,
         "function": None,
@@ -1791,7 +1807,12 @@ def cwd_relative_doc() -> dict:
         "measures": [
             {"file": "inner.py", "function": "f", "values": {}, "over_reference": []},
             {"file": "../lib/a.py", "function": None, "values": {}},
-            {"file": None, "language": "python", "values": {}, "labels": ["language-total"]},
+            {
+                "file": None,
+                "language": "python",
+                "values": {},
+                "labels": ["language-total"],
+            },
             {
                 "file": "../lib/c.py",
                 "function": "g",

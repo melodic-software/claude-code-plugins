@@ -151,7 +151,11 @@ def split_row(line: str) -> list[str]:
 def key_table(doc_text: str) -> list[tuple[int, list[str]]]:
     lines = doc_text.splitlines()
     start = next(
-        (index + 1 for index, line in enumerate(lines) if line.strip() == SECTION_HEADING),
+        (
+            index + 1
+            for index, line in enumerate(lines)
+            if line.strip() == SECTION_HEADING
+        ),
         None,
     )
     if start is None:

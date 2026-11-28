@@ -915,7 +915,9 @@ def union_seconds(spans: list[tuple[float, float]]) -> float:
 
 
 def peak_overlap(spans: list[tuple[float, float]]) -> int:
-    events = sorted([(start, 1) for start, _ in spans] + [(end, -1) for _, end in spans])
+    events = sorted(
+        [(start, 1) for start, _ in spans] + [(end, -1) for _, end in spans]
+    )
     peak = depth = 0
     for _, step in events:
         depth += step
@@ -925,7 +927,9 @@ def peak_overlap(spans: list[tuple[float, float]]) -> int:
 
 def slowest_first(rows: list[dict]) -> None:
     rows.sort(
-        key=lambda r: tuple(-1 if r[k] is None else r[k] for k in ("p95_ms", "p50_ms", "max_ms")),
+        key=lambda r: tuple(
+            -1 if r[k] is None else r[k] for k in ("p95_ms", "p50_ms", "max_ms")
+        ),
         reverse=True,
     )
 
@@ -982,7 +986,11 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
             span = (call["at"], call["until"]) if "until" in call else None
             if span:
                 waits.setdefault(name, []).append(span)
-            if name == "Bash" and isinstance(command, str) and not TASK_OUTPUT.search(command):
+            if (
+                name == "Bash"
+                and isinstance(command, str)
+                and not TASK_OUTPUT.search(command)
+            ):
                 entry = commands.setdefault(command, {"runs": 0, "spans": []})
                 entry["runs"] += 1
                 entry["spans"] += [span] if span else []
@@ -993,7 +1001,9 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
     shown_repeats: dict[str, dict] = {}
     for command, entry in commands.items():
         if entry["runs"] > 1:
-            pooled = shown_repeats.setdefault(shown_command(command), {"runs": 0, "spans": []})
+            pooled = shown_repeats.setdefault(
+                shown_command(command), {"runs": 0, "spans": []}
+            )
             pooled["runs"] += entry["runs"]
             pooled["spans"] += entry["spans"]
     repeated = []
@@ -1005,8 +1015,12 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
                 "command": shown,
                 "runs": entry["runs"],
                 "samples": n,
-                "p50_ms": round(percentile(ordered, 50) * 1000) if n >= P50_FLOOR else None,
-                "p95_ms": round(percentile(ordered, 95) * 1000) if n >= P95_FLOOR else None,
+                "p50_ms": round(percentile(ordered, 50) * 1000)
+                if n >= P50_FLOOR
+                else None,
+                "p95_ms": round(percentile(ordered, 95) * 1000)
+                if n >= P95_FLOOR
+                else None,
                 "max_ms": round(ordered[-1] * 1000) if n else None,
                 "peak": peak_overlap(entry["spans"]) if n else None,
             }
@@ -1340,9 +1354,7 @@ def cmd_status_timing(args: argparse.Namespace) -> int:
     return 0
 
 
-RUN_FIELDS = (
-    "databaseId,attempt,createdAt,startedAt,updatedAt,conclusion,workflowDatabaseId,workflowName"
-)
+RUN_FIELDS = "databaseId,attempt,createdAt,startedAt,updatedAt,conclusion,workflowDatabaseId,workflowName"
 JOBS_JQ = (
     "[.jobs[] | {name, conclusion, created_at, started_at, completed_at,"
     " steps: [(.steps // [])[] | {name, conclusion, started_at, completed_at}]}]"
@@ -1448,7 +1460,9 @@ def workflow_timing(
         outcome = inert(str(run.get("conclusion") or "unknown"))
         outcomes[outcome] = outcomes.get(outcome, 0) + 1
     succeeded = [r for r in listed if r.get("conclusion") == "success"]
-    dated = [(t, r) for r in succeeded if (t := parse_ts(r.get("createdAt"))) is not None]
+    dated = [
+        (t, r) for r in succeeded if (t := parse_ts(r.get("createdAt"))) is not None
+    ]
     dated.sort(key=lambda tr: tr[0], reverse=True)
     newest = [r for _, r in dated[:job_runs]]
     waits: list[int] = []
@@ -1672,8 +1686,16 @@ def main() -> int:
     p.add_argument("--run", required=True)
     p.set_defaults(fn=cmd_finish)
     for command in (p, sub.choices["render"]):
-        command.add_argument("--sources-file", default="", help="the transcript_sources_file option, whose identifiers the report redacts")
-        command.add_argument("--redact-identifiers", default="", help="the redact_identifiers option: more names and paths the report redacts")
+        command.add_argument(
+            "--sources-file",
+            default="",
+            help="the transcript_sources_file option, whose identifiers the report redacts",
+        )
+        command.add_argument(
+            "--redact-identifiers",
+            default="",
+            help="the redact_identifiers option: more names and paths the report redacts",
+        )
     p = sub.add_parser("status-timing")
     p.add_argument("--data", required=True)
     p.add_argument("--runs", type=int, default=5)

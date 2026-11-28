@@ -101,13 +101,9 @@ def commented(n_lines: int, comments: int) -> str:
 def build(repo: Path) -> None:
     git(repo, "init", "-q", "-b", "main")
     (repo / ".gitattributes").write_text("gen.sh linguist-generated\n")
-    (repo / "hot.sh").write_text(
-        commented(40, 12)
-    )
+    (repo / "hot.sh").write_text(commented(40, 12))
     (repo / "cold.sh").write_text(commented(40, 12))
-    (repo / "plain.sh").write_text(
-        commented(40, 0)
-    )
+    (repo / "plain.sh").write_text(commented(40, 0))
     (repo / "tiny.sh").write_text(commented(5, 3))
     (repo / "gen.sh").write_text(commented(40, 12))
     (repo / "CHANGELOG.md").write_text("# log\n")
@@ -230,7 +226,11 @@ class Ranking(unittest.TestCase):
             check=True,
             capture_output=True,
             env={
-                **{k: v for k, v in os.environ.items() if not k.startswith("GIT_CONFIG")},
+                **{
+                    k: v
+                    for k, v in os.environ.items()
+                    if not k.startswith("GIT_CONFIG")
+                },
                 "GIT_CONFIG_GLOBAL": os.devnull,
                 "GIT_CONFIG_NOSYSTEM": "1",
             },

@@ -288,9 +288,7 @@ def native_build(binary: Any) -> bool | None:
         return True
     size = binary.get("size")
     return (
-        isinstance(size, int)
-        and not isinstance(size, bool)
-        and size > NATIVE_MIN_BYTES
+        isinstance(size, int) and not isinstance(size, bool) and size > NATIVE_MIN_BYTES
     )
 
 

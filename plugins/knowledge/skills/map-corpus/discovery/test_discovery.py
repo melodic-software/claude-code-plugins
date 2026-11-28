@@ -439,10 +439,14 @@ class TestLinkMapGate(LinkMapHarness):
 TREE_FIXTURE = os.path.join(HERE, "fixtures", "github-tree-pstack.json")
 REF = "1" * 40
 PSTACK_GLOBS = [
-    "--include", "pstack/skills/**",
-    "--include", "pstack/agents/**",
-    "--include", "pstack/docs/**",
-    "--exclude", "**/.DS_Store",
+    "--include",
+    "pstack/skills/**",
+    "--include",
+    "pstack/agents/**",
+    "--include",
+    "pstack/docs/**",
+    "--exclude",
+    "**/.DS_Store",
 ]
 RAW = f"https://raw.githubusercontent.com/cursor/plugins/{REF}/"
 REPO_SEED = f"https://github.com/cursor/plugins/tree/{REF}"
@@ -451,8 +455,17 @@ REPO_SEED = f"https://github.com/cursor/plugins/tree/{REF}"
 class TestRepoTreeRung(Base):
     def run_tree(self, snapshot=TREE_FIXTURE, extra=(), expect_code=0, ref=REF):
         cmd = [
-            sys.executable, PARSER, snapshot, "--rung", "repo-tree",
-            "--owner", "cursor", "--repo", "plugins", "--ref", ref,
+            sys.executable,
+            PARSER,
+            snapshot,
+            "--rung",
+            "repo-tree",
+            "--owner",
+            "cursor",
+            "--repo",
+            "plugins",
+            "--ref",
+            ref,
         ] + list(extra)
         proc = subprocess.run(cmd, capture_output=True)
         if proc.returncode != expect_code:
@@ -547,7 +560,12 @@ class TestRepoTreeRung(Base):
             "seeds": ["https://agent-plugins.org"],
             "bounds": {"max_resources": 10},
             "rows": [
-                {"url": u, "rungs": ["repo-tree"], "classification": "ignore", "reason": "r"}
+                {
+                    "url": u,
+                    "rungs": ["repo-tree"],
+                    "classification": "ignore",
+                    "reason": "r",
+                }
                 for u in doc["urls"]
             ],
         }

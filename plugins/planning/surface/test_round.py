@@ -336,7 +336,10 @@ class TestRefusals(DirCase):
         self.assertIn("Q4 alternative (a) repeats or contains the recommendation", out)
 
     def test_add_alternative_with_recommended_marker_is_refused(self):
-        alts = [{"key": "a", "text": "Yes (Recommended)"}, {"key": "b", "text": "Later"}]
+        alts = [
+            {"key": "a", "text": "Yes (Recommended)"},
+            {"key": "b", "text": "Later"},
+        ]
         out = self.assert_refused(
             "add", "--file", self.file("q.json", question("Q4", alternatives=alts))
         )
@@ -356,7 +359,10 @@ class TestRefusals(DirCase):
         self.assertNotIn("Q4", {x["id"] for x in self.doc()["questions"]})
 
     def test_apply_with_a_restating_alternative_writes_nothing(self):
-        dup = question("Q4", alternatives=[{"key": "a", "text": "Yes"}, {"key": "b", "text": "Later"}])
+        dup = question(
+            "Q4",
+            alternatives=[{"key": "a", "text": "Yes"}, {"key": "b", "text": "Later"}],
+        )
         ops = {"ops": [{"op": "add", "question": dup}]}
         out = self.assert_refused("apply", "--file", self.file("a.json", ops))
         self.assertIn("Q4 alternative (a) repeats or contains the recommendation", out)
@@ -371,14 +377,20 @@ class TestRefusals(DirCase):
         q = question(
             "Q4",
             recommendation="No.",
-            alternatives=[{"key": "a", "text": "Not yet"}, {"key": "b", "text": "Later"}],
+            alternatives=[
+                {"key": "a", "text": "Not yet"},
+                {"key": "b", "text": "Later"},
+            ],
         )
         rc, out, err = self.rp("add", "--file", self.file("q.json", q))
         self.assertEqual(rc, 0, out + err)
         q = question(
             "Q5",
             recommendation="Yes.",
-            alternatives=[{"key": "a", "text": "Yes, but only for X"}, {"key": "b", "text": "Later"}],
+            alternatives=[
+                {"key": "a", "text": "Yes, but only for X"},
+                {"key": "b", "text": "Later"},
+            ],
         )
         out = self.assert_refused("add", "--file", self.file("q.json", q))
         self.assertIn("Q5 alternative (a)", out)
@@ -387,7 +399,10 @@ class TestRefusals(DirCase):
         q = question(
             "Q4",
             recommendation="Withheld: whether we ship now depends on the load test.",
-            alternatives=[{"key": "a", "text": "Ship now"}, {"key": "b", "text": "Later"}],
+            alternatives=[
+                {"key": "a", "text": "Ship now"},
+                {"key": "b", "text": "Later"},
+            ],
         )
         rc, out, err = self.rp("add", "--file", self.file("q.json", q))
         self.assertEqual(rc, 0, out + err)
@@ -456,7 +471,9 @@ class TestRefusals(DirCase):
     TABLE = "| AC | Criterion |\n|---|---|\n| AC1 | builds reuse the cache |"
     VISUAL_WARNING = "recommendation refers to a table or visual"
 
-    def test_add_warns_on_a_recommendation_that_points_at_a_table_it_does_not_carry(self):
+    def test_add_warns_on_a_recommendation_that_points_at_a_table_it_does_not_carry(
+        self,
+    ):
         q = question(
             "Q4",
             recommendation="Adopt the ten criteria in the table as written.",
@@ -749,7 +766,13 @@ class TestAffects(DirCase):
                 },
             ]
         )
-        rec = {"id": "Q1", "rec": "New.", "affects": "none", "seq": 1, "keepAlternatives": True}
+        rec = {
+            "id": "Q1",
+            "rec": "New.",
+            "affects": "none",
+            "seq": 1,
+            "keepAlternatives": True,
+        }
         for name in ("reply", "revise"):
             out = self.op_refused(name, **rec)
             self.assertIn("refused", out)
@@ -771,7 +794,12 @@ class TestAffects(DirCase):
         self.assertEqual(rc, 0, out + err)
         self.write_events([*events, {**accept, "seq": 3, "at": at}])
         out = self.op_refused(
-            "revise", id="Q1", rec="Newer.", affects="none", seq=1, keepAlternatives=True
+            "revise",
+            id="Q1",
+            rec="Newer.",
+            affects="none",
+            seq=1,
+            keepAlternatives=True,
         )
         self.assertIn("#3", out)
 
@@ -804,7 +832,9 @@ class TestContextField(DirCase):
         q = question("Q4", context="The cache is shared by every job today.")
         rc, out, err = self.rp("add", "--file", self.file("q.json", q))
         self.assertEqual(rc, 0, out + err)
-        self.assertEqual(self.q("Q4")["context"], "The cache is shared by every job today.")
+        self.assertEqual(
+            self.q("Q4")["context"], "The cache is shared by every job today."
+        )
         self.assertIn(f"Q4 {self.WARNING}", err)
 
     def test_referenced_context_is_quiet(self):
@@ -822,17 +852,25 @@ class TestContextField(DirCase):
         self.assertIn("Q4 context links a repo file by branch", err)
 
     def test_revise_context_records_the_change(self):
-        rc, out, err = self.op("revise", id="Q1", context="Jobs share it ([ci](https://example.com/ci#cache)).")
+        rc, out, err = self.op(
+            "revise",
+            id="Q1",
+            context="Jobs share it ([ci](https://example.com/ci#cache)).",
+        )
         self.assertEqual(rc, 0, out + err)
         q = self.q("Q1")
-        self.assertEqual(q["context"], "Jobs share it ([ci](https://example.com/ci#cache)).")
+        self.assertEqual(
+            q["context"], "Jobs share it ([ci](https://example.com/ci#cache))."
+        )
         self.assertIn("context", q["history"][-1]["changed"])
         rc, out, err = self.op("revise", id="Q1", context="Jobs share it.")
         self.assertEqual(rc, 0, out + err)
         self.assertIn(f"Q1 {self.WARNING}", err)
 
     def test_context_over_the_shared_cap_is_refused(self):
-        self.assert_refused("add", "--file", self.file("q.json", question("Q4", context="x" * 4001)))
+        self.assert_refused(
+            "add", "--file", self.file("q.json", question("Q4", context="x" * 4001))
+        )
 
 
 class TestSharedQuestionShape(DirCase):
@@ -845,14 +883,36 @@ class TestSharedQuestionShape(DirCase):
         rc, out, err = self.op("revise", id="Q1", short="x" * 80)
         self.assertEqual(rc, 0, out + err)
         for args in (
-            ("apply", "--file", self.file("r.json", {"ops": [{"op": "revise", "id": "Q1", "short": "x" * 81}]})),
-            ("apply", "--file", self.file("a.json", {"ops": [{"op": "add", "question": question("Q4", short="x" * 81)}]})),
+            (
+                "apply",
+                "--file",
+                self.file(
+                    "r.json", {"ops": [{"op": "revise", "id": "Q1", "short": "x" * 81}]}
+                ),
+            ),
+            (
+                "apply",
+                "--file",
+                self.file(
+                    "a.json",
+                    {
+                        "ops": [
+                            {"op": "add", "question": question("Q4", short="x" * 81)}
+                        ]
+                    },
+                ),
+            ),
         ):
             with self.subTest(args=args[:2]):
-                self.assertIn("allows at most 80 characters, has 81", self.assert_refused(*args))
+                self.assertIn(
+                    "allows at most 80 characters, has 81", self.assert_refused(*args)
+                )
 
     def test_an_alternative_keeps_its_tradeoff(self):
-        alts = [{"key": "a", "text": "No", "tradeoff": "Two writers"}, {"key": "b", "text": "Later"}]
+        alts = [
+            {"key": "a", "text": "No", "tradeoff": "Two writers"},
+            {"key": "b", "text": "Later"},
+        ]
         rc, out, err = self.apply(
             {"op": "revise", "id": "Q1", "alternatives": alts},
             {"op": "add", "question": question("Q4", alternatives=alts)},
@@ -862,13 +922,18 @@ class TestSharedQuestionShape(DirCase):
             self.assertEqual(self.q(qid)["alternatives"], alts)
 
     def test_a_tradeoff_over_the_line_cap_is_refused(self):
-        alts = [{"key": "a", "text": "No", "tradeoff": "x" * 501}, {"key": "b", "text": "Later"}]
+        alts = [
+            {"key": "a", "text": "No", "tradeoff": "x" * 501},
+            {"key": "b", "text": "Later"},
+        ]
         for op in (
             {"op": "revise", "id": "Q1", "alternatives": alts},
             {"op": "add", "question": question("Q4", alternatives=alts)},
         ):
             with self.subTest(op=op["op"]):
-                out = self.assert_refused("apply", "--file", self.file("ops.json", {"ops": [op]}))
+                out = self.assert_refused(
+                    "apply", "--file", self.file("ops.json", {"ops": [op]})
+                )
                 self.assertRegex(out, "the cap is 500|allows at most 500")
 
 
@@ -886,8 +951,25 @@ class TestStoredLongShort(DirCase):
 
     def test_an_answer_and_a_revise_of_other_fields_are_accepted(self):
         for args in (
-            ("apply", "--file", self.file("t.json", {"ops": [{"op": "record-terminal", "id": "Q1", "decision": "accept"}]})),
-            ("apply", "--file", self.ops_file("revise", {"id": "Q1", "title": "New title?", "facts": "New facts."})),
+            (
+                "apply",
+                "--file",
+                self.file(
+                    "t.json",
+                    {
+                        "ops": [
+                            {"op": "record-terminal", "id": "Q1", "decision": "accept"}
+                        ]
+                    },
+                ),
+            ),
+            (
+                "apply",
+                "--file",
+                self.ops_file(
+                    "revise", {"id": "Q1", "title": "New title?", "facts": "New facts."}
+                ),
+            ),
         ):
             with self.subTest(args=args[:2]):
                 rc, out, err = self.rp(*args)
@@ -897,11 +979,17 @@ class TestStoredLongShort(DirCase):
 
     def test_setting_a_long_short_is_refused(self):
         for args in (
-            ("apply", "--file", self.ops_file("revise", {"id": "Q2", "short": self.LONG})),
+            (
+                "apply",
+                "--file",
+                self.ops_file("revise", {"id": "Q2", "short": self.LONG}),
+            ),
             ("add", "--file", self.file("q.json", question("Q4", short=self.LONG))),
         ):
             with self.subTest(args=args[:2]):
-                self.assertIn("allows at most 80 characters, has 90", self.assert_refused(*args))
+                self.assertIn(
+                    "allows at most 80 characters, has 90", self.assert_refused(*args)
+                )
 
 
 class TestRecAlternativeCollision(DirCase):
@@ -922,7 +1010,11 @@ class TestRecAlternativeCollision(DirCase):
 
     def test_revise_rec_with_alt_that_removes_the_collision_saves(self):
         rc, out, err = self.op(
-            "revise", id="Q1", rec="No", affects="none", alternatives=["a:Yes", "b:Later"]
+            "revise",
+            id="Q1",
+            rec="No",
+            affects="none",
+            alternatives=["a:Yes", "b:Later"],
         )
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.q("Q1")["recommendation"], "No")
@@ -1043,7 +1135,9 @@ class TestRegroup(DirCase):
 
     def test_unknown_group_or_a_no_op_move_is_refused(self):
         self.assertIn("unknown group", self.op_refused("revise", id="Q1", group="g9"))
-        self.assertIn("nothing to revise", self.op_refused("revise", id="Q1", group="g1"))
+        self.assertIn(
+            "nothing to revise", self.op_refused("revise", id="Q1", group="g1")
+        )
 
     def test_group_order_reorders_the_groups(self):
         rc, out, err = self.rp("group-order", "g2", "g1")
@@ -1218,7 +1312,9 @@ class TestDeclaredDepends(DirCase):
         self.assertNotIn("dependsOn", err)
         self.assertEqual(self.q("Q4")["dependsOn"], [])
         q = question("Q5", short="S", title="T?", recommendation="Yes.")
-        rc, out, err = self.rp("add", "--file", self.file("q5.json", q), "--depends", "none")
+        rc, out, err = self.rp(
+            "add", "--file", self.file("q5.json", q), "--depends", "none"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("dependsOn", err)
         self.assertEqual(self.q("Q5")["dependsOn"], [])
@@ -1234,7 +1330,16 @@ class TestDeclaredDepends(DirCase):
     def test_a_decided_or_earlier_round_prerequisite_does_not_warn(self):
         at = "2026-10-01T00:00:00Z"
         self.write_events(
-            [{"seq": 1, "id": "Q3", "kind": "accept", "alt": None, "text": "", "at": at}]
+            [
+                {
+                    "seq": 1,
+                    "id": "Q3",
+                    "kind": "accept",
+                    "alt": None,
+                    "text": "",
+                    "at": at,
+                }
+            ]
         )
         rc, out, err = self.add(question("Q4", round=1, dependsOn=["Q3"]))
         self.assertEqual(rc, 0, out + err)
@@ -1297,14 +1402,26 @@ class TestRecChangeStampsPageSeq(DirCase):
 
     def test_revise_and_reply_with_rec_stamp_the_seq_and_other_changes_do_not(self):
         rc, out, err = self.op(
-            "revise", id="Q1", rec="New.", affects="Q3", force=True, keepAlternatives=True
+            "revise",
+            id="Q1",
+            rec="New.",
+            affects="Q3",
+            force=True,
+            keepAlternatives=True,
         )
         self.assertEqual(rc, 0, out + err)
         rc, out, err = self.op(
-            "reply", id="Q1", rec="Newer.", affects="none", force=True, keepAlternatives=True
+            "reply",
+            id="Q1",
+            rec="Newer.",
+            affects="none",
+            force=True,
+            keepAlternatives=True,
         )
         self.assertEqual(rc, 0, out + err)
-        rc, out, err = self.op("revise", id="Q1", title="Renamed?", affects="Q3", force=True)
+        rc, out, err = self.op(
+            "revise", id="Q1", title="Renamed?", affects="Q3", force=True
+        )
         self.assertEqual(rc, 0, out + err)
         lines = self.q("Q1")["history"][-3:]
         self.assertEqual([h.get("pageSeq") for h in lines], [4, 4, None])
@@ -1323,7 +1440,14 @@ class TestReconfirm(DirCase):
         at = "2026-09-24T10:00:00Z"
         self.write_events(
             [
-                {"seq": 1, "id": "Q1", "kind": "accept", "alt": None, "text": "", "at": at},
+                {
+                    "seq": 1,
+                    "id": "Q1",
+                    "kind": "accept",
+                    "alt": None,
+                    "text": "",
+                    "at": at,
+                },
                 {"seq": 2, "id": "Q1", "kind": "alt", "alt": "a", "text": "", "at": at},
             ]
         )
@@ -1337,7 +1461,9 @@ class TestReconfirm(DirCase):
         self.assertEqual(self.upstream_changed(), [{"id": "Q2", "changedBy": ["Q1"]}])
         rc, out, err = self.rp("status")
         self.assertIn("upstream changed: Q2 (Q1 changed); revise or reconfirm it", out)
-        ops = {"ops": [{"op": "reconfirm", "ids": ["Q2"], "why": "It holds either way."}]}
+        ops = {
+            "ops": [{"op": "reconfirm", "ids": ["Q2"], "why": "It holds either way."}]
+        }
         rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(rc, 0, out + err)
         line = self.q("Q2")["history"][-1]
@@ -1397,7 +1523,9 @@ class TestSupersedeRepoint(DirCase):
 
     def add(self, *extra):
         q = question("Q6", short="S", title="T?", recommendation="Yes.")
-        return self.rp("add", "--file", self.file("q6.json", q), "--supersedes", "Q1", *extra)
+        return self.rp(
+            "add", "--file", self.file("q6.json", q), "--supersedes", "Q1", *extra
+        )
 
     def test_without_the_flag_it_only_names_the_dependents(self):
         rc, out, err = self.add()
@@ -1459,7 +1587,9 @@ class TestMassSupersede(DirCase):
 
     def test_superseding_three_questions_one_for_one_warns_naming_revise(self):
         rnd = {"questions": self.replacements("Q1", "Q2", "Q3")}
-        rc, out, err = self.rp("add-round", "--file", self.file("r.json", rnd), "--round", "2")
+        rc, out, err = self.rp(
+            "add-round", "--file", self.file("r.json", rnd), "--round", "2"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertIn("supersedes 3 questions one for one", err)
         self.assertIn("Q1 by RQ1, Q2 by RQ2, Q3 by RQ3", err)
@@ -1467,14 +1597,21 @@ class TestMassSupersede(DirCase):
         self.assertEqual(self.q("Q3")["supersededBy"], "RQ3")
 
     def test_the_apply_add_ops_of_one_write_count_together(self):
-        ops = {"ops": [{"op": "add", "question": q} for q in self.replacements("Q1", "Q2", "Q3")]}
+        ops = {
+            "ops": [
+                {"op": "add", "question": q}
+                for q in self.replacements("Q1", "Q2", "Q3")
+            ]
+        }
         rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(rc, 0, out + err)
         self.assertIn("revise <id>", err)
 
     def test_two_supersedes_do_not_warn(self):
         rnd = {"questions": self.replacements("Q1", "Q2")}
-        rc, out, err = self.rp("add-round", "--file", self.file("r.json", rnd), "--round", "2")
+        rc, out, err = self.rp(
+            "add-round", "--file", self.file("r.json", rnd), "--round", "2"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("one for one", out + err)
 
@@ -1487,7 +1624,9 @@ class TestSupersedeShortAndDuplicateId(DirCase):
         new = question("Q6", supersedes="Q1", short=f"  {short.upper()} ")
         before = self.doc()
         rc, out, err = self.rp(
-            "apply", "--file", self.file("ops.json", {"ops": [{"op": "add", "question": new}]})
+            "apply",
+            "--file",
+            self.file("ops.json", {"ops": [{"op": "add", "question": new}]}),
         )
         self.assertNotEqual(rc, 0, out + err)
         self.assertIn("reuses its short title", out + err)
@@ -1628,7 +1767,10 @@ class TestStatusLive(DirCase):
         doc["questions"] += [
             question("Q4", group="g1", round=1, supersededBy="Q2"),
             question(
-                "Q5", group="g1", round=1, archived={"why": "Off path.", "at": "2026-09-24T10:00:00Z"}
+                "Q5",
+                group="g1",
+                round=1,
+                archived={"why": "Off path.", "at": "2026-09-24T10:00:00Z"},
             ),
         ]
         self.write_doc(doc)
@@ -1679,7 +1821,9 @@ class TestStatusLive(DirCase):
 
         self.assertEqual(counts(), (1, "answered"))
         q = question("Q6", short="S", title="T?", recommendation="Yes.")
-        rc, out, err = self.rp("add", "--file", self.file("q6.json", q), "--supersedes", "Q1")
+        rc, out, err = self.rp(
+            "add", "--file", self.file("q6.json", q), "--supersedes", "Q1"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(counts(), (0, "withdrawn"))
 
@@ -1701,7 +1845,9 @@ class TestStatusLive(DirCase):
         )
         rc, out, err = self.rp("status")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn('  Q1 Short Q1 accepted, to confirm: ["No network"]', out.splitlines())
+        self.assertIn(
+            '  Q1 Short Q1 accepted, to confirm: ["No network"]', out.splitlines()
+        )
 
     def test_a_hedged_row_is_named_and_an_own_answer_is_not(self):
         doc = base_doc()
@@ -2236,10 +2382,16 @@ class TestClaudeActivity(DirCase):
         self.assertNotIn("glossary", self.doc())
         self.apply({"op": "glossary", "term": "the lane", "definition": "One CI job."})
         (entry,) = self.doc()["glossary"]
-        self.assertEqual((entry["term"], entry["definition"]), ("the lane", "One CI job."))
+        self.assertEqual(
+            (entry["term"], entry["definition"]), ("the lane", "One CI job.")
+        )
         self.assertTrue(entry["at"])
         self.apply(
-            {"op": "glossary", "term": "the lane", "definition": "One CI job and its checks."},
+            {
+                "op": "glossary",
+                "term": "the lane",
+                "definition": "One CI job and its checks.",
+            },
             {"op": "glossary", "term": "G12", "definition": "The shorthand gap."},
         )
         self.assertEqual(
@@ -2360,7 +2512,9 @@ class TestClaudeActivity(DirCase):
             ]
         )
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
 
     def test_a_terminal_answer_before_the_set_aside_does_not_count(self):
         doc = base_doc()
@@ -2381,7 +2535,9 @@ class TestClaudeActivity(DirCase):
         }
         self.write_doc(doc)
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q1 Short Q1", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q1 Short Q1", out.splitlines()
+        )
         doc["questions"][0]["terminal"]["updatedAt"] = "2026-09-25T10:00:01Z"
         self.write_doc(doc)
         rc, out, err = self.rp("status")
@@ -2409,7 +2565,9 @@ class TestClaudeActivity(DirCase):
         same_second = {**own, "seq": 2, "kind": "accept", "at": q["setAsideAt"]}
         self.write_events([own, same_second])
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
 
     def test_a_terminal_answer_in_the_second_of_a_hold_counts_after_it(self):
         self.apply({"op": "wait", "id": "Q1", "by": "user", "waitsOn": "x"})
@@ -2421,7 +2579,9 @@ class TestClaudeActivity(DirCase):
         q["terminal"]["updatedAt"] = q["setAsideAt"]
         self.write_doc(doc)
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
 
     def test_wait_by_claude_drops_a_user_hold(self):
         self.apply({"op": "wait", "id": "Q3", "by": "user", "waitsOn": "x"})
@@ -2517,14 +2677,18 @@ class TestClaudeActivity(DirCase):
             {"op": "record-terminal", "id": "Q1", "decision": "accept"},
         )
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
         self.apply(
             {"op": "record-terminal", "id": "Q2", "decision": "accept"},
             {"op": "wait", "id": "Q2", "by": "user", "waitsOn": "y"},
             {"op": "wait", "id": "Q2", "clear": True},
         )
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
 
     def test_same_text_entries_in_one_second_get_distinct_seqs(self):
         self.apply(
@@ -2695,7 +2859,10 @@ class TestClaudeActivity(DirCase):
         ):
             with self.subTest(line=line):
                 out = self.refused(
-                    {"op": "restate", "sections": {"acceptance": f"- AC1: it ships\n{line}"}}
+                    {
+                        "op": "restate",
+                        "sections": {"acceptance": f"- AC1: it ships\n{line}"},
+                    }
                 )
                 self.assertIn("acceptance line asks the user something", out)
 
@@ -2903,7 +3070,10 @@ class TestRecordTerminalOffPath(DirCase):
 
     def test_archived_is_refused(self):
         doc = base_doc()
-        doc["questions"][2]["archived"] = {"why": "Off path.", "at": "2026-09-24T10:00:00Z"}
+        doc["questions"][2]["archived"] = {
+            "why": "Off path.",
+            "at": "2026-09-24T10:00:00Z",
+        }
         self.write_doc(doc)
         out = self.op_refused("record-terminal", id="Q3", decision="accept")
         self.assertIn("refused: Q3 is archived", out)
@@ -2918,7 +3088,9 @@ class TestRecordTerminalHedged(DirCase):
         self.assertNotIn("terminal", self.q("Q1"))
 
     def test_a_hedged_answer_is_recorded_and_validates(self):
-        rc, out, err = self.op("record-terminal", id="Q1", decision="hedged", text="if cheap")
+        rc, out, err = self.op(
+            "record-terminal", id="Q1", decision="hedged", text="if cheap"
+        )
         self.assertEqual(rc, 0, out + err)
         t = self.q("Q1")["terminal"]
         self.assertEqual((t["decision"], t["text"]), ("hedged", "if cheap"))
@@ -3062,7 +3234,9 @@ class TestReviseSetsAsideOwn(DirCase):
             self.assertEqual(rc, 0, out + err)
             q = self.q("Q1")
             self.assertEqual(q["setAsideSeq"], 1)
-            self.assertEqual(q["asideRecommendation"]["text"], "Yes. It keeps things simple.")
+            self.assertEqual(
+                q["asideRecommendation"]["text"], "Yes. It keeps things simple."
+            )
             self.assertEqual(q["asideRecommendation"]["seq"], 1)
             self.assertIsNone(self.latest())
             self.assertIn(self.OPEN, self.status())
@@ -3115,7 +3289,9 @@ class TestReviseSetsAsideOwn(DirCase):
     def test_a_terminal_own_record_after_the_revision_counts(self):
         self.answer("own", "what are the patterns?")
         self.assertEqual(self.op("revise", id="Q1", **self.REC, seq=1)[0], 0)
-        rc, out, err = self.op("record-terminal", id="Q1", decision="own", text="the patterns")
+        rc, out, err = self.op(
+            "record-terminal", id="Q1", decision="own", text="the patterns"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.latest()["decision"], "own")
         self.assertEqual(self.latest()["text"], "the patterns")
@@ -3207,7 +3383,9 @@ class TestPropose(DirCase):
     }
 
     def apply_ops(self, *ops):
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", {"ops": list(ops)}))
+        rc, out, err = self.rp(
+            "apply", "--file", self.file("ops.json", {"ops": list(ops)})
+        )
         self.assertEqual(rc, 0, out + err)
         return out + err
 
@@ -3234,12 +3412,16 @@ class TestPropose(DirCase):
 
     def refused(self, *ops):
         before = self.raw()
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", {"ops": list(ops)}))
+        rc, out, err = self.rp(
+            "apply", "--file", self.file("ops.json", {"ops": list(ops)})
+        )
         self.assertEqual(rc, 1, out + err)
         self.assertEqual(self.raw(), before, "a refused op changed questions.json")
         return out + err
 
-    def test_propose_adds_a_proposed_question_with_no_recommendation_and_no_register_row(self):
+    def test_propose_adds_a_proposed_question_with_no_recommendation_and_no_register_row(
+        self,
+    ):
         self.apply_ops(self.PROPOSE)
         q = self.q("Q4")
         self.assertEqual(self.state("Q4"), "proposed")
@@ -3253,7 +3435,9 @@ class TestPropose(DirCase):
         rc, out, err = self.rp("status", "--json")
         self.assertEqual(rc, 0, out + err)
         g1 = json.loads(out)["groups"][0]
-        self.assertEqual((g1["proposed"], g1["open"], g1["live"]), (["Q4"], ["Q1", "Q2"], 2))
+        self.assertEqual(
+            (g1["proposed"], g1["open"], g1["live"]), (["Q4"], ["Q1", "Q2"], 2)
+        )
 
     def test_an_accepted_proposal_writes_its_row(self):
         self.apply_ops(self.PROPOSE)
@@ -3551,7 +3735,9 @@ class TestRestartsAnOldServer(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.dir = self.tmp / "data"
         self.dir.mkdir()
-        (self.dir / "questions.json").write_text(json.dumps(base_doc()), encoding="utf-8")
+        (self.dir / "questions.json").write_text(
+            json.dumps(base_doc()), encoding="utf-8"
+        )
         old = self.tmp / "old" / "surface"
         old.mkdir(parents=True)
         for f in HERE.glob("*.py"):
@@ -3564,7 +3750,14 @@ class TestRestartsAnOldServer(unittest.TestCase):
         )
         self.addCleanup(run_round, self.dir, "stop")
         self.old = subprocess.Popen(
-            [sys.executable, str(old / "interview_server.py"), "--dir", str(self.dir), "--nonce", "old"],
+            [
+                sys.executable,
+                str(old / "interview_server.py"),
+                "--dir",
+                str(self.dir),
+                "--nonce",
+                "old",
+            ],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -3583,7 +3776,9 @@ class TestRestartsAnOldServer(unittest.TestCase):
                 self.s = s
                 break
             time.sleep(0.05)
-        self.assertEqual(self.s.get("pluginVersion"), "0.0.0-old", "the old server did not start")
+        self.assertEqual(
+            self.s.get("pluginVersion"), "0.0.0-old", "the old server did not start"
+        )
 
     def test_ensure_running_starts_the_installed_version_in_its_place(self):
         installed = json.loads(
@@ -3592,10 +3787,13 @@ class TestRestartsAnOldServer(unittest.TestCase):
         rc, out, err = run_round(self.dir, "ensure-running")
         self.assertEqual(rc, 0, out + err)
         self.assertIn(
-            f"restarted the page server: it runs 0.0.0-old, this plugin is {installed}", err
+            f"restarted the page server: it runs 0.0.0-old, this plugin is {installed}",
+            err,
         )
         self.assertIsNotNone(self.old.wait(timeout=10))
-        s = json.loads((self.dir / ".interview-session.json").read_text(encoding="utf-8"))
+        s = json.loads(
+            (self.dir / ".interview-session.json").read_text(encoding="utf-8")
+        )
         self.assertNotEqual(s["pid"], self.s["pid"])
         if os.name == "posix":
             self.assertEqual(s["port"], self.s["port"])
@@ -3611,9 +3809,9 @@ class TestRestartsAnOldServer(unittest.TestCase):
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("restarted", err)
         self.assertEqual(
-            json.loads((self.dir / ".interview-session.json").read_text(encoding="utf-8"))[
-                "pid"
-            ],
+            json.loads(
+                (self.dir / ".interview-session.json").read_text(encoding="utf-8")
+            )["pid"],
             s["pid"],
         )
 
@@ -3709,7 +3907,9 @@ class TestMeta(DirCase):
         ops = {"ops": [{"op": "meta", "set": {"repo": "o/r", "commit": sha}}]}
         rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(rc, 0, out + err)
-        self.assertEqual((self.doc()["meta"]["repo"], self.doc()["meta"]["commit"]), ("o/r", sha))
+        self.assertEqual(
+            (self.doc()["meta"]["repo"], self.doc()["meta"]["commit"]), ("o/r", sha)
+        )
         spec = {"meta": {"commit": ""}, "questions": [question("Q4", group="g1")]}
         rc, out, err = self.rp("add-round", "--file", self.file("r.json", spec))
         self.assertEqual(rc, 0, out + err)
@@ -4017,9 +4217,14 @@ class TestDoctor(DirCase):
         template = (
             HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
         ).read_text(encoding="utf-8")
-        copied = template[template.index("Planning version:"):]
-        copied = re.sub(r"^Planning version: .*$", f"Planning version: {self.running()}",
-                        copied, count=1, flags=re.M)
+        copied = template[template.index("Planning version:") :]
+        copied = re.sub(
+            r"^Planning version: .*$",
+            f"Planning version: {self.running()}",
+            copied,
+            count=1,
+            flags=re.M,
+        )
         self.assertNotRegex(copied, r"(?m)^- C\d+ \|", "the copy records no constraint")
         rc, out, err = self.rp("doctor", "--ledger", self.ledger(copied))
         self.assertEqual(rc, 0, out + err)
@@ -4690,7 +4895,11 @@ class TestSupersedeResolve(DirCase):
             + exporters.encode({"answer": "accepted: SQS", "note": "n; m"}, None)
             + "\n- Q2 | answered | round 1 | Which store? | "
             + exporters.encode(
-                {"proposal": "SQLite", "was": "accepted: Postgres", "answer": "accepted: SQLite"},
+                {
+                    "proposal": "SQLite",
+                    "was": "accepted: Postgres",
+                    "answer": "accepted: SQLite",
+                },
                 None,
             )
             + "\n\n## Deferred questions\n\nNone.\n",
@@ -4731,7 +4940,8 @@ class TestSupersedeResolve(DirCase):
             "# Interview ledger\n\n## Open-question register\n\n"
             "- Q1 | answered | round 1 | Which queue? | "
             + exporters.encode(
-                {"answer": "accepted: SQS", "note": "n; m"}, [(True, "A; b"), (False, "C")]
+                {"answer": "accepted: SQS", "note": "n; m"},
+                [(True, "A; b"), (False, "C")],
             )
             + "\n\n## Deferred questions\n\nNone.\n",
             encoding="utf-8",
@@ -4808,8 +5018,12 @@ class TestSupersedeResolve(DirCase):
             )
             self.assertEqual(p.returncode, 1, (args, p.stdout, p.stderr))
         rc, out, err = self.cmd(
-            "supersede", "Q1", "--proposes-file", str(self.tmp / "missing.txt"),
-            "--ledger", str(self.ledger),
+            "supersede",
+            "Q1",
+            "--proposes-file",
+            str(self.tmp / "missing.txt"),
+            "--ledger",
+            str(self.ledger),
         )
         self.assertEqual(rc, 1, out + err)
         self.assertIn("refused: cannot read proposal file", err)
@@ -4855,7 +5069,9 @@ class TestReopen(DirCase):
         return str(path)
 
     def reopen(self, qid, rnd, fact):
-        rc, out, err = self.cmd(qid, "--round", str(rnd), "--fact-file", self.fact(fact))
+        rc, out, err = self.cmd(
+            qid, "--round", str(rnd), "--fact-file", self.fact(fact)
+        )
         self.assertEqual(rc, 0, out + err)
         return out
 
@@ -4885,7 +5101,9 @@ class TestReopen(DirCase):
         self.reopen("Q1", 3, "the host has no Postgres")
         rc, out, err = self.cmd("--rechecked", "Q2", "Q3")
         self.assertEqual(rc, 0, out + err)
-        rows = [x for x in self.text().splitlines() if re.match(r"^- Q[234] \| answered", x)]
+        rows = [
+            x for x in self.text().splitlines() if re.match(r"^- Q[234] \| answered", x)
+        ]
         self.assertEqual(
             rows,
             [
@@ -4933,8 +5151,12 @@ class TestReopen(DirCase):
 
     def gate(self):
         p = subprocess.run(
-            [shutil.which("bash"), str(HERE.parent / "scripts" / "check-open-questions.sh"),
-             "--ledger", str(self.ledger)],
+            [
+                shutil.which("bash"),
+                str(HERE.parent / "scripts" / "check-open-questions.sh"),
+                "--ledger",
+                str(self.ledger),
+            ],
             capture_output=True,
             text=True,
             timeout=60,
@@ -4949,7 +5171,9 @@ class TestReopen(DirCase):
         )
         self.reopen("Q1", 3, "the host has no Postgres")
         rows = [
-            x for x in self.text().splitlines() if re.match(r"^- Q[12] \| (open|answered) ", x)
+            x
+            for x in self.text().splitlines()
+            if re.match(r"^- Q[12] \| (open|answered) ", x)
         ]
         self.assertEqual(
             rows,
@@ -5107,7 +5331,9 @@ class TestLedgerCheck(DirCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         log = self.activity()
         self.assertEqual(log[0], "Applied one op")
-        self.assertTrue(any(x.startswith("Ledger out of sync") and "Q2" in x for x in log), log)
+        self.assertTrue(
+            any(x.startswith("Ledger out of sync") and "Q2" in x for x in log), log
+        )
 
     def test_wake_with_a_matching_ledger_logs_no_drift(self):
         r = self.wake(ops={"ops": [{"op": "activity", "text": "Applied one op"}]})
@@ -5146,9 +5372,7 @@ class TestConfirmationRecap(DirCase):
             }
             for i in range(1, self.LIVE + 1)
         ]
-        rc, out, err = self.rp(
-            "apply", "--file", self.file("ops.json", {"ops": ops})
-        )
+        rc, out, err = self.rp("apply", "--file", self.file("ops.json", {"ops": ops}))
         self.assertEqual(rc, 0, out + err)
 
     def recap(self):
@@ -5221,7 +5445,11 @@ class TestRecapFromTheLedger(unittest.TestCase):
         self.write_ledger(self.ROWS)
 
     def write_ledger(self, rows):
-        text = "# Interview ledger\n\n## Open-question register\n\n" + "\n".join(rows) + "\n"
+        text = (
+            "# Interview ledger\n\n## Open-question register\n\n"
+            + "\n".join(rows)
+            + "\n"
+        )
         self.ledger.write_text(text, encoding="utf-8")
 
     def recap(self, *extra):
@@ -5288,15 +5516,25 @@ class TestRecapFromTheLedger(unittest.TestCase):
         long = "x" * 21000
         self.write_ledger([f"- Q1 | answered | round 1 | Share the cache? | {long}"])
         p = subprocess.run(
-            [sys.executable, str(ROUND), "export-ledger", "--recap", "--ledger",
-             str(self.ledger), "--out", str(self.tmp / "recap.md")],
+            [
+                sys.executable,
+                str(ROUND),
+                "export-ledger",
+                "--recap",
+                "--ledger",
+                str(self.ledger),
+                "--out",
+                str(self.tmp / "recap.md"),
+            ],
             capture_output=True,
             text=True,
             timeout=60,
         )
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         self.assertIn("refused: the compact recap is", p.stderr)
-        self.assertFalse(self.state.exists(), "an unshown recap became the first one seen")
+        self.assertFalse(
+            self.state.exists(), "an unshown recap became the first one seen"
+        )
 
     def test_an_unreadable_saved_recap_warns_and_lists_every_row(self):
         self.state.write_text("not json", encoding="utf-8")
@@ -5305,7 +5543,9 @@ class TestRecapFromTheLedger(unittest.TestCase):
         self.assertIn("cannot read the last recap", err)
 
     def test_a_ledger_with_no_register_is_refused(self):
-        self.ledger.write_text("# Interview ledger\n\nNo register here.\n", encoding="utf-8")
+        self.ledger.write_text(
+            "# Interview ledger\n\nNo register here.\n", encoding="utf-8"
+        )
         out_path = self.tmp / "recap.md"
         p = subprocess.run(
             [
@@ -5376,14 +5616,14 @@ class TestCliHygiene(DirCase):
         self.assertEqual(data["rev"], 3)
         self.assertEqual([g["id"] for g in data["groups"]], ["g1", "g2"])
         g1 = data["groups"][0]
-        self.assertEqual(
-            (g1["total"], g1["closed"], g1["open"]), (2, 0, ["Q1", "Q2"])
-        )
+        self.assertEqual((g1["total"], g1["closed"], g1["open"]), (2, 0, ["Q1", "Q2"]))
         self.assertEqual(data["unhandled"], [])
         for key in ("pageSeq", "handledSeq", "roundDrift", "meta"):
             self.assertIn(key, data)
         rc, text, _ = self.rp("status")
-        self.assertIn("First group: 0 of 2 live answered; open: Q1 Short Q1, Q2 Short Q2", text)
+        self.assertIn(
+            "First group: 0 of 2 live answered; open: Q1 Short Q1, Q2 Short Q2", text
+        )
         self.assertFalse(text.lstrip().startswith("{"))
 
     def test_status_json_gives_the_raw_wait(self):
@@ -5594,7 +5834,11 @@ class TestRoundRestate(DirCase):
     """G7: a round with questions opens with a restate, as R1 requires `commits`."""
 
     def spec(self, **restate):
-        body = {"text": "Q1 is settled. Q4 is open. The round turns on Q4.", "decided": ["Q1"], "open": ["Q4"]}
+        body = {
+            "text": "Q1 is settled. Q4 is open. The round turns on Q4.",
+            "decided": ["Q1"],
+            "open": ["Q4"],
+        }
         body.update(restate)
         return {"questions": [question("Q4", round=2)], "restate": body}
 
@@ -5657,7 +5901,11 @@ class TestSweepRound(DirCase):
         q = question("Q4", round=2, dependsOn=[], reconciles=["Q1"], **extra)
         body = {
             "questions": [q],
-            "restate": {"text": "Q1 is settled. Q4 is open. The round turns on Q4.", "decided": ["Q1"], "open": ["Q4"]},
+            "restate": {
+                "text": "Q1 is settled. Q4 is open. The round turns on Q4.",
+                "decided": ["Q1"],
+                "open": ["Q4"],
+            },
         }
         body["meta"] = {"kind": "sweep"} if meta is None else meta
         return body
@@ -5702,7 +5950,9 @@ class TestSweepRound(DirCase):
     def test_apply_refuses_an_unknown_reconciles_id(self):
         spec = self.spec()
         spec["questions"][0]["reconciles"] = ["Q42"]
-        out = self.assert_refused("apply", "--file", self.post({"ops": [{"op": "add-round", **spec}]}))
+        out = self.assert_refused(
+            "apply", "--file", self.post({"ops": [{"op": "add-round", **spec}]})
+        )
         self.assertIn("Q42", out)
 
     def test_reconciles_must_be_a_list_of_ids(self):
@@ -5712,18 +5962,26 @@ class TestSweepRound(DirCase):
         self.assertIn("reconciles", out)
 
     def test_an_unknown_kind_is_refused(self):
-        out = self.assert_refused("add-round", "--file", self.post(self.spec(meta={"kind": "audit"})))
+        out = self.assert_refused(
+            "add-round", "--file", self.post(self.spec(meta={"kind": "audit"}))
+        )
         self.assertIn("meta.kind", out)
 
     def test_a_kind_on_a_round_without_questions_is_refused(self):
         out = self.assert_refused(
-            "add-round", "--file", self.post({"meta": {"kind": "sweep"}, "groups": [{"id": "g3", "title": "T"}]})
+            "add-round",
+            "--file",
+            self.post(
+                {"meta": {"kind": "sweep"}, "groups": [{"id": "g3", "title": "T"}]}
+            ),
         )
         self.assertIn("meta.kind", out)
 
     def test_reconciles_may_not_name_a_question_of_the_same_write(self):
         spec = self.spec()
-        spec["questions"].append(question("Q5", round=2, dependsOn=[], reconciles=["Q4"]))
+        spec["questions"].append(
+            question("Q5", round=2, dependsOn=[], reconciles=["Q4"])
+        )
         out = self.assert_refused("add-round", "--file", self.post(spec))
         self.assertIn("Q5 reconciles Q4", out)
 
@@ -5731,7 +5989,11 @@ class TestSweepRound(DirCase):
         self.rp("add-round", "--file", self.post(self.spec()))
         more = {
             "questions": [question("Q5", round=2, stage="interview", dependsOn=[])],
-            "restate": {"text": "Q4 is open. Q5 joins it.", "decided": [], "open": ["Q4", "Q5"]},
+            "restate": {
+                "text": "Q4 is open. Q5 joins it.",
+                "decided": [],
+                "open": ["Q4", "Q5"],
+            },
         }
         rc, out, err = self.rp("add-round", "--file", self.post(more))
         self.assertEqual(rc, 0, out + err)
@@ -5783,7 +6045,16 @@ class TestConstraintRecheck(DirCase):
 
     def answer_q1(self):
         self.write_events(
-            [{"seq": 1, "id": "Q1", "kind": "accept", "alt": None, "text": "", "at": self.AT}]
+            [
+                {
+                    "seq": 1,
+                    "id": "Q1",
+                    "kind": "accept",
+                    "alt": None,
+                    "text": "",
+                    "at": self.AT,
+                }
+            ]
         )
 
     def test_a_new_constraint_marks_open_and_answered_questions(self):
@@ -6074,9 +6345,9 @@ class TestRoundShow(unittest.TestCase):
             path = Path(tmp) / "round-3.md"
             text = ROUND_FULL.read_text(encoding="utf-8")
             path.write_bytes(
-                text.replace(anchor, anchor + "".join(b + "\n" for b in bullets)).encode(
-                    "utf-8"
-                )
+                text.replace(
+                    anchor, anchor + "".join(b + "\n" for b in bullets)
+                ).encode("utf-8")
             )
             out = self.show("standard", path).decode("utf-8").splitlines()
         at = out.index("- No reader is named yet.")
@@ -6087,7 +6358,9 @@ class TestRoundShow(unittest.TestCase):
         text = ROUND_FULL.read_text(encoding="utf-8")
         for anchor, added in edits:
             self.assertIn(anchor + "\n", text)
-            text = text.replace(anchor + "\n", anchor + "\n" + "".join(x + "\n" for x in added), 1)
+            text = text.replace(
+                anchor + "\n", anchor + "\n" + "".join(x + "\n" for x in added), 1
+            )
         with tempfile.TemporaryDirectory(prefix="iv-show-") as tmp:
             path = Path(tmp) / "round-3.md"
             path.write_bytes(text.encode("utf-8"))
@@ -6103,7 +6376,10 @@ class TestRoundShow(unittest.TestCase):
             "**Discovery** first: who reads the entries.",
         ]
         edits = (
-            ("Basis: verified, `src/retry.ts:12` and the audit guide's Writes section", protected[:2]),
+            (
+                "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section",
+                protected[:2],
+            ),
             ("- The store depends on the queue lookup.", protected[2:]),
         )
         for level in ("full", "standard", "minimal"):
@@ -6114,7 +6390,11 @@ class TestRoundShow(unittest.TestCase):
 
     def test_a_source_with_no_link_prints_nothing_at_standard(self):
         out = self.show_variant(
-            "standard", ("- No reader is named yet.", ["", "Source: the team wiki, quoted", "> No reader yet."])
+            "standard",
+            (
+                "- No reader is named yet.",
+                ["", "Source: the team wiki, quoted", "> No reader yet."],
+            ),
         )
         self.assertNotIn("Source: the team wiki, quoted", out)
         self.assertNotIn("> No reader yet.", out)
@@ -6122,7 +6402,9 @@ class TestRoundShow(unittest.TestCase):
 
     def test_inline_alternatives_are_kept_as_written(self):
         inline = "Alternatives: (a) a dashboard; (b) a weekly email."
-        anchor = "Discovery: who reads the entries settles whether they need a dashboard."
+        anchor = (
+            "Discovery: who reads the entries settles whether they need a dashboard."
+        )
         for level in ("standard", "minimal"):
             with self.subTest(level=level):
                 out = self.show_variant(level, (anchor, ["", inline]))
@@ -6139,7 +6421,9 @@ class TestRoundShow(unittest.TestCase):
             self.show("standard", ROUND_NEW).decode("utf-8").splitlines(), NEW_STANDARD
         )
 
-    def test_minimal_of_the_new_layout_keeps_the_answer_bullets_and_the_discovery_pair(self):
+    def test_minimal_of_the_new_layout_keeps_the_answer_bullets_and_the_discovery_pair(
+        self,
+    ):
         self.assertEqual(
             self.show("minimal", ROUND_NEW).decode("utf-8").splitlines(), NEW_MINIMAL
         )
@@ -6148,7 +6432,8 @@ class TestRoundShow(unittest.TestCase):
 def register(rows):
     """A ledger whose register holds `rows`, each (n, status, round, title)."""
     return "# Interview ledger\n\n## Open-question register\n\n" + "".join(
-        f"- Q{n} | {status} | round {rnd} | {title} | x\n" for n, status, rnd, title in rows
+        f"- Q{n} | {status} | round {rnd} | {title} | x\n"
+        for n, status, rnd, title in rows
     )
 
 
@@ -6160,7 +6445,8 @@ def round_text(n, asked, held=None):
         entries = ", ".join(json.dumps({"title": t, "waits": w}) for t, w in held)
         head += f"```held-back\n[{entries}]\n```\n"
     body = "".join(
-        f"\n❓ Q{q}: **{title}**\n\n➡️ My recommendation: **yes**\n" for q, title in asked
+        f"\n❓ Q{q}: **{title}**\n\n➡️ My recommendation: **yes**\n"
+        for q, title in asked
     )
     return head + body
 
@@ -6172,7 +6458,10 @@ def answered(first, last, rnd):
 EXPOSING_LEDGER = register(
     answered(1, 8, 1)[:4]
     + answered(5, 8, 2)
-    + [(9, "answered", 3, "Which log format?"), (10, "answered", 3, "Who reads the log?")]
+    + [
+        (9, "answered", 3, "Which log format?"),
+        (10, "answered", 3, "Who reads the log?"),
+    ]
     + answered(11, 12, 3)
 )
 EXPOSING_ROUNDS = {
@@ -6184,8 +6473,17 @@ EXPOSING_ROUNDS = {
     ),
     3: round_text(
         3,
-        [(9, "Which log format?"), (10, "Who reads the log?"), (11, "Question 11?"), (12, "Question 12?")],
-        [("How long is the log kept?", "next"), ("Who may delete it?", "next"), ("replay controls", "later")],
+        [
+            (9, "Which log format?"),
+            (10, "Who reads the log?"),
+            (11, "Question 11?"),
+            (12, "Question 12?"),
+        ],
+        [
+            ("How long is the log kept?", "next"),
+            ("Who may delete it?", "next"),
+            ("replay controls", "later"),
+        ],
     ),
 }
 
@@ -6296,7 +6594,9 @@ class TestRoundShowLightning(unittest.TestCase):
             "Withheld: until the queue lookup returns.",
             "**Discovery** first: who reads the entries.",
         ]
-        basis = "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section\n"
+        basis = (
+            "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section\n"
+        )
         store = "- The store depends on the queue lookup.\n"
         text = ROUND_FULL.read_text(encoding="utf-8")
         text = text.replace(basis, basis + "".join(x + "\n" for x in protected[:2]), 1)
@@ -6360,7 +6660,12 @@ class TestScopeCheck(unittest.TestCase):
 
     def scope(self, *args):
         return self.run_ok(
-            "scope-check", "--ledger", str(self.ledger), "--rounds-dir", str(self.rounds), *args
+            "scope-check",
+            "--ledger",
+            str(self.ledger),
+            "--rounds-dir",
+            str(self.rounds),
+            *args,
         )
 
     def next_ids(self, *args):
@@ -6369,13 +6674,16 @@ class TestScopeCheck(unittest.TestCase):
     def counts(self):
         return self.ledger.read_bytes().decode("utf-8").split("## Round counts\n", 1)[1]
 
-    def test_rounds_whose_answers_expose_more_than_they_settle_print_a_wayfind_line(self):
+    def test_rounds_whose_answers_expose_more_than_they_settle_print_a_wayfind_line(
+        self,
+    ):
         """Every question asked is answered. Round 2 asks Q5-Q8 and holds back two (6 opened,
         4 closed); round 3 asks those two as Q9 and Q10 plus Q11 and Q12, and holds back three
         (2 new rows + 3 held = 5 opened, 4 closed)."""
         self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
         self.assertEqual(
-            self.scope("--round", "4"), "Scope check: 12 questions asked so far\n" + WAYFIND_LINE
+            self.scope("--round", "4"),
+            "Scope check: 12 questions asked so far\n" + WAYFIND_LINE,
         )
         self.assertEqual(
             self.counts(),
@@ -6389,7 +6697,9 @@ class TestScopeCheck(unittest.TestCase):
         (0 opened, Q4-Q6 closed); round 3 restates the skipped Q7 and asks Q8, which is skipped
         (0 opened, Q7 closed)."""
         self.given(SKIPPING_LEDGER, SKIPPING_ROUNDS)
-        self.assertEqual(self.scope("--round", "4"), "Scope check: 8 questions asked so far\n")
+        self.assertEqual(
+            self.scope("--round", "4"), "Scope check: 8 questions asked so far\n"
+        )
         self.assertEqual(
             self.counts(),
             "\nround 2 | opened 0 | closed 3\n"
@@ -6401,12 +6711,19 @@ class TestScopeCheck(unittest.TestCase):
         """Round 1 asks Q1-Q4 and holds back one (5 opened, 4 closed), but one round is not
         two."""
         held = [("Who reads the log?", "later")]
-        self.given(register(answered(1, 4, 1)), {1: round_text(1, [(n, f"Question {n}?") for n in range(1, 5)], held)})
+        self.given(
+            register(answered(1, 4, 1)),
+            {1: round_text(1, [(n, f"Question {n}?") for n in range(1, 5)], held)},
+        )
         for rnd in ("2", "1"):
             with self.subTest(round=rnd):
-                self.assertEqual(self.scope("--round", rnd), "Scope check: 4 questions asked so far\n")
                 self.assertEqual(
-                    self.counts(), "\nround 1 | opened 5 | closed 4\nround 2 | opened unknown | closed 0\n"
+                    self.scope("--round", rnd),
+                    "Scope check: 4 questions asked so far\n",
+                )
+                self.assertEqual(
+                    self.counts(),
+                    "\nround 1 | opened 5 | closed 4\nround 2 | opened unknown | closed 0\n",
                 )
 
     def test_the_rounds_dir_names_the_rounds_that_were_shown(self):
@@ -6415,12 +6732,23 @@ class TestScopeCheck(unittest.TestCase):
         self.given(
             register(answered(1, 2, 1) + answered(3, 4, 3)),
             {
-                1: round_text(1, [(1, "Question 1?"), (2, "Question 2?")], [("Who reads the log?", "later")]),
-                3: round_text(3, [(3, "Question 3?"), (4, "Question 4?")], [("Who may delete it?", "later")]),
+                1: round_text(
+                    1,
+                    [(1, "Question 1?"), (2, "Question 2?")],
+                    [("Who reads the log?", "later")],
+                ),
+                3: round_text(
+                    3,
+                    [(3, "Question 3?"), (4, "Question 4?")],
+                    [("Who may delete it?", "later")],
+                ),
                 5: round_text(5, [], []),
             },
         )
-        self.assertEqual(self.scope("--round", "5"), "Scope check: 4 questions asked so far\n" + WAYFIND_LINE)
+        self.assertEqual(
+            self.scope("--round", "5"),
+            "Scope check: 4 questions asked so far\n" + WAYFIND_LINE,
+        )
         self.assertEqual(
             self.counts(),
             "\nround 1 | opened 3 | closed 2\nround 3 | opened 3 | closed 2\nround 5 | opened 0 | closed 0\n",
@@ -6435,7 +6763,10 @@ class TestScopeCheck(unittest.TestCase):
     def test_a_rerun_rewrites_each_round_line(self):
         self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
         self.ledger.write_bytes(
-            (EXPOSING_LEDGER + "\n## Round counts\n\nround 2 | opened 9 | closed 9\n\n## Notes\n\n- keep me\n").encode("utf-8")
+            (
+                EXPOSING_LEDGER
+                + "\n## Round counts\n\nround 2 | opened 9 | closed 9\n\n## Notes\n\n- keep me\n"
+            ).encode("utf-8")
         )
         for _ in range(2):
             self.scope("--round", "4")
@@ -6448,17 +6779,27 @@ class TestScopeCheck(unittest.TestCase):
         )
 
     def test_round_files_without_a_held_back_list_record_opened_unknown(self):
-        old = {n: re.sub(r"```held-back\n.*?\n```\n", "", t, flags=re.S) for n, t in EXPOSING_ROUNDS.items()}
+        old = {
+            n: re.sub(r"```held-back\n.*?\n```\n", "", t, flags=re.S)
+            for n, t in EXPOSING_ROUNDS.items()
+        }
         self.given(EXPOSING_LEDGER, old)
-        self.assertEqual(self.scope("--round", "4"), "Scope check: 12 questions asked so far\n")
+        self.assertEqual(
+            self.scope("--round", "4"), "Scope check: 12 questions asked so far\n"
+        )
         self.assertEqual(
             self.counts(),
             "\nround 2 | opened unknown | closed 4\n"
             "round 3 | opened unknown | closed 4\n"
             "round 4 | opened unknown | closed 0\n",
         )
-        out = self.run_ok("show", "--level", "standard", str(self.rounds / "round-2.md"))
-        self.assertTrue(out.startswith("Round 2\nScope check: 1 questions asked so far\n\n❓ Q5:"), out)
+        out = self.run_ok(
+            "show", "--level", "standard", str(self.rounds / "round-2.md")
+        )
+        self.assertTrue(
+            out.startswith("Round 2\nScope check: 1 questions asked so far\n\n❓ Q5:"),
+            out,
+        )
 
     def test_without_a_rounds_dir_no_round_has_a_list_and_nothing_fires(self):
         self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
@@ -6469,7 +6810,9 @@ class TestScopeCheck(unittest.TestCase):
     def test_next_id_with_round_prints_the_ids_then_the_line_counting_them(self):
         self.given(EXPOSING_LEDGER, EXPOSING_ROUNDS)
         self.assertEqual(
-            self.next_ids("--count", "2", "--round", "4", "--rounds-dir", str(self.rounds)),
+            self.next_ids(
+                "--count", "2", "--round", "4", "--rounds-dir", str(self.rounds)
+            ),
             "Q13\nQ14\nScope check: 14 questions asked so far\n" + WAYFIND_LINE,
         )
         self.assertIn("round 4 | opened unknown | closed 0\n", self.counts())
@@ -6488,7 +6831,9 @@ class TestScopeCheck(unittest.TestCase):
 
     def test_a_round_below_one_is_refused(self):
         self.given(EXPOSING_LEDGER, {})
-        rc, out, err = run_bytes("scope-check", "--ledger", str(self.ledger), "--round", "0")
+        rc, out, err = run_bytes(
+            "scope-check", "--ledger", str(self.ledger), "--round", "0"
+        )
         self.assertNotEqual(rc, 0)
         self.assertEqual(out, b"")
         self.assertIn("--round", err)
@@ -6499,7 +6844,13 @@ class TestScopeCheck(unittest.TestCase):
         rounds[3] = round_text(3, [], [("Which log format?", "soon")])
         self.given(EXPOSING_LEDGER, rounds)
         rc, out, err = run_bytes(
-            "scope-check", "--ledger", str(self.ledger), "--rounds-dir", str(self.rounds), "--round", "4"
+            "scope-check",
+            "--ledger",
+            str(self.ledger),
+            "--rounds-dir",
+            str(self.rounds),
+            "--round",
+            "4",
         )
         self.assertNotEqual(rc, 0)
         self.assertIn("held-back", err)
@@ -6544,10 +6895,13 @@ class TestHeldBackHeader(unittest.TestCase):
 
     def test_an_empty_list_prints_no_line(self):
         out = self.show("full", EXPOSING_ROUNDS[1])
-        self.assertTrue(out.startswith("Round 1\nScope check: 1 questions asked so far\n\n❓ Q1:"), out)
+        self.assertTrue(
+            out.startswith("Round 1\nScope check: 1 questions asked so far\n\n❓ Q1:"),
+            out,
+        )
 
     def test_a_list_with_an_unknown_key_is_refused(self):
-        text = "Round 3\n```held-back\n[{\"title\": \"x\", \"waits\": \"next\", \"id\": \"Q9\"}]\n```\n"
+        text = 'Round 3\n```held-back\n[{"title": "x", "waits": "next", "id": "Q9"}]\n```\n'
         with tempfile.TemporaryDirectory(prefix="iv-held-") as tmp:
             path = Path(tmp) / "round-3.md"
             path.write_bytes(text.encode("utf-8"))
@@ -6678,7 +7032,16 @@ class TestCitationLinks(unittest.TestCase):
     def test_an_unknown_link_form_is_refused(self):
         path = self.write_round(self.tmp / "loose")
         p = subprocess.run(
-            [sys.executable, str(ROUND), "show", "--level", "full", "--links", "html", str(path)],
+            [
+                sys.executable,
+                str(ROUND),
+                "show",
+                "--level",
+                "full",
+                "--links",
+                "html",
+                str(path),
+            ],
             capture_output=True,
             timeout=60,
         )
@@ -6693,7 +7056,11 @@ class TestAddRoundCap(DirCase):
     def spec(self, n):
         return self.file(
             "capped-round.json",
-            {"questions": [question(f"Q{k}", round=2, dependsOn=[]) for k in range(4, 4 + n)]},
+            {
+                "questions": [
+                    question(f"Q{k}", round=2, dependsOn=[]) for k in range(4, 4 + n)
+                ]
+            },
         )
 
     def test_a_round_over_the_cap_is_refused_naming_the_count_and_the_cap(self):
@@ -6702,7 +7069,9 @@ class TestAddRoundCap(DirCase):
         self.assertIn("cap is 2", out)
 
     def test_check_refuses_it_too(self):
-        out = self.assert_refused("add-round", "--file", self.spec(3), "--cap", "2", "--check")
+        out = self.assert_refused(
+            "add-round", "--file", self.spec(3), "--cap", "2", "--check"
+        )
         self.assertIn("cap is 2", out)
 
     def test_a_round_at_the_cap_is_posted(self):
@@ -6721,7 +7090,11 @@ class TestRestateDecided(DirCase):
     def test_a_restate_with_an_empty_decided_list_is_posted(self):
         spec = {
             "questions": [question("Q4", round=2, dependsOn=[])],
-            "restate": {"text": "Q4 is open. The round turns on it.", "decided": [], "open": ["Q4"]},
+            "restate": {
+                "text": "Q4 is open. The round turns on it.",
+                "decided": [],
+                "open": ["Q4"],
+            },
         }
         path = self.tmp / "restate.json"
         path.write_text(json.dumps(spec), encoding="utf-8")
@@ -6776,15 +7149,23 @@ class TestMeasures(unittest.TestCase):
         ledger.write_bytes(
             (
                 "# Interview ledger\n\n## Open-question register\n\n"
-                + "".join(f"- Q{n} | answered | round 1 | Q {n}? | yes\n" for n in range(1, 6))
+                + "".join(
+                    f"- Q{n} | answered | round 1 | Q {n}? | yes\n" for n in range(1, 6)
+                )
             ).encode("utf-8")
         )
         for qid, fact in cls.FACTS.items():
             fact_file = cls.base / f"fact-{qid}.txt"
             fact_file.write_bytes(fact.encode("utf-8"))
             rc, out, err = run_bytes(
-                "reopen", "--ledger", str(ledger), qid, "--round", "3",
-                "--fact-file", str(fact_file),
+                "reopen",
+                "--ledger",
+                str(ledger),
+                qid,
+                "--round",
+                "3",
+                "--fact-file",
+                str(fact_file),
             )
             assert rc == 0, err
         cls.ledger_bytes = ledger.read_bytes()
@@ -6814,7 +7195,8 @@ class TestMeasures(unittest.TestCase):
         )
         self.round_of(2, 7)
         self.assertEqual(
-            self.measures("full"), "rounds=2 median_lines=5.5 reopened=5 after_lookup=3\n"
+            self.measures("full"),
+            "rounds=2 median_lines=5.5 reopened=5 after_lookup=3\n",
         )
 
     def measures(self, level):
@@ -6842,7 +7224,8 @@ class TestMeasures(unittest.TestCase):
     def test_median_lines_count_the_round_at_the_shown_level(self):
         (self.rounds / "round-3.md").write_bytes(ROUND_FULL.read_bytes())
         self.assertEqual(
-            self.measures("full"), "rounds=1 median_lines=58 reopened=5 after_lookup=3\n"
+            self.measures("full"),
+            "rounds=1 median_lines=58 reopened=5 after_lookup=3\n",
         )
         self.assertEqual(
             self.measures("minimal"),

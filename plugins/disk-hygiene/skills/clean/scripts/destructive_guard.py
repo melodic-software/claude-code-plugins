@@ -1569,7 +1569,9 @@ def _preview_plan_file(words: list[str]) -> str | None:
         return plan
     snapshot = _argv_flag_value(words, "--snapshot")
     tier = _argv_flag_value(words, "--tier")
-    return engine_grammar.inline_plan_path(snapshot, tier) if snapshot and tier else None
+    return (
+        engine_grammar.inline_plan_path(snapshot, tier) if snapshot and tier else None
+    )
 
 
 def _record_run_step(

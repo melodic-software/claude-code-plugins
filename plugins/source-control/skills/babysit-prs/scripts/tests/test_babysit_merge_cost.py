@@ -154,7 +154,11 @@ class Lanes:
     def get(self, endpoint: str, env: Any = None) -> tuple[int | None, Any]:
         self.reads.append(endpoint)
         if "/git/ref/heads/" in endpoint:
-            return (404, None) if self.unreadable == "ref" else (200, {"object": {"sha": TIP}})
+            return (
+                (404, None)
+                if self.unreadable == "ref"
+                else (200, {"object": {"sha": TIP}})
+            )
         if endpoint.endswith(f"...{TIP}"):
             parent = endpoint.split("/compare/", 1)[1].split("...")[0]
             return 200, {"status": "ahead" if parent == MAIN else "diverged"}
@@ -291,7 +295,9 @@ class CostDecision(unittest.TestCase):
                 "&direction=desc&per_page=100",
             ],
         )
-        self.assertFalse(any("/compare/main" in r or r.endswith("...main") for r in self.reads))
+        self.assertFalse(
+            any("/compare/main" in r or r.endswith("...main") for r in self.reads)
+        )
 
     def test_a_decision_on_the_pull_request_itself_clears(self) -> None:
         link = "https://github.com/owner/repo/pull/99#issuecomment-7"
@@ -489,7 +495,10 @@ class CostDecision(unittest.TestCase):
         self,
     ) -> None:
         branch = [
-            {"sha": f"{n:040x}", "parents": [{"sha": f"{n - 1:040x}" if n > 1 else MAIN}]}
+            {
+                "sha": f"{n:040x}",
+                "parents": [{"sha": f"{n - 1:040x}" if n > 1 else MAIN}],
+            }
             for n in range(1, 259)
         ]
         branch.append({"sha": OLD, "parents": [{"sha": branch[-1]["sha"]}]})
@@ -498,7 +507,11 @@ class CostDecision(unittest.TestCase):
         now = _net(TF) | {"commits": [*branch, merge], "total_commits": 260}
         self.assertEqual(self.later({OLD: then, HEAD: now}), LINK)
         self.assertEqual(
-            [r for r in self.reads if r.startswith(f"repos/owner/repo/compare/{TIP}...{HEAD}")],
+            [
+                r
+                for r in self.reads
+                if r.startswith(f"repos/owner/repo/compare/{TIP}...{HEAD}")
+            ],
             [f"repos/owner/repo/compare/{TIP}...{HEAD}"]
             + [
                 f"repos/owner/repo/compare/{TIP}...{HEAD}?per_page=100&page={page}"

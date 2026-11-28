@@ -69,7 +69,9 @@ def leg_key(row: dict) -> str:
 
 
 def leg_kind(key: str) -> str:
-    return next((kind for kind in ("subscription", "fallback") if f"-{kind}" in key), "key")
+    return next(
+        (kind for kind in ("subscription", "fallback") if f"-{kind}" in key), "key"
+    )
 
 
 def leg_chunk(key: str) -> int | None:
@@ -82,7 +84,9 @@ def leg_chunk(key: str) -> int | None:
 def has_outcome(row: dict, outcome: str) -> bool:
     if row.get("is_error") is not True:
         return row.get("outcome") == outcome
-    return outcome == "error" or (outcome != "success" and (row.get("subtype") or row.get("outcome")) == outcome)
+    return outcome == "error" or (
+        outcome != "success" and (row.get("subtype") or row.get("outcome")) == outcome
+    )
 
 
 def parse_ref(token: str) -> tuple[str, int | None]:
@@ -97,7 +101,10 @@ def matches_filters(row: dict, ns: argparse.Namespace) -> bool:
     return (
         (ns.lane is None or row.get("lane") == ns.lane)
         and (ns.branch is None or row.get("head_branch") == ns.branch)
-        and (ns.model is None or any(isinstance(m, str) and ns.model in m for m in models))
+        and (
+            ns.model is None
+            or any(isinstance(m, str) and ns.model in m for m in models)
+        )
         and (ns.outcome is None or has_outcome(row, ns.outcome))
         and (ns.since is None or str(row.get("date")) >= ns.since)
         and (ns.until is None or str(row.get("date")) <= ns.until)
@@ -122,7 +129,9 @@ def leg_out(row: dict, sink: Path) -> dict:
         "duration_ms": row.get("duration_ms"),
         "input_tokens": row.get("input_tokens"),
         "output_tokens": row.get("output_tokens"),
-        "transcript": str(sink / stored) if isinstance(stored, str) and stored else None,
+        "transcript": str(sink / stored)
+        if isinstance(stored, str) and stored
+        else None,
     }
 
 
@@ -147,11 +156,15 @@ def group_runs(rows: list[dict], sink: Path) -> list[dict]:
             },
         )
         run["legs"].append(leg_out(row, sink))
-    return sorted(runs.values(), key=lambda r: str(r["legs"][-1]["created_at"]), reverse=True)
+    return sorted(
+        runs.values(), key=lambda r: str(r["legs"][-1]["created_at"]), reverse=True
+    )
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="lane_legs.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        prog="lane_legs.py", description=__doc__.splitlines()[0]
+    )
     parser.add_argument("--sink", required=True, type=Path)
     parser.add_argument("runs", nargs="*")
     parser.add_argument("--lane")
@@ -167,7 +180,9 @@ def main(argv: list[str]) -> int:
     if ns.runs and any(f is not None for f in filters):
         fail("give either run references or filters, not both")
     if not ns.runs and all(f is None for f in filters):
-        fail("name runs, or select them with --lane, --branch, --since, --until, --outcome or --model")
+        fail(
+            "name runs, or select them with --lane, --branch, --since, --until, --outcome or --model"
+        )
     for date in (ns.since, ns.until):
         if date is not None and not DATE.match(date):
             fail("--since and --until take YYYY-MM-DD")
@@ -184,7 +199,12 @@ def main(argv: list[str]) -> int:
         chosen: list[dict] = []
         for token in ns.runs:
             ref, attempt = parse_ref(token)
-            found = [r for r in rows if run_ref(r) == ref and (attempt is None or int(r.get("run_attempt") or 1) == attempt)]
+            found = [
+                r
+                for r in rows
+                if run_ref(r) == ref
+                and (attempt is None or int(r.get("run_attempt") or 1) == attempt)
+            ]
             if not found:
                 unmatched.append(token)
             chosen.extend(r for r in found if r not in chosen)
@@ -195,7 +215,17 @@ def main(argv: list[str]) -> int:
             runs = runs[: ns.last]
 
     pruned = sum(1 for run in runs for leg in run["legs"] if leg["transcript"] is None)
-    print(json.dumps({"sink": str(ns.sink), "runs": runs, "unmatched": unmatched, "pruned_legs": pruned}, indent=2))
+    print(
+        json.dumps(
+            {
+                "sink": str(ns.sink),
+                "runs": runs,
+                "unmatched": unmatched,
+                "pruned_legs": pruned,
+            },
+            indent=2,
+        )
+    )
     return 0 if runs else 1
 
 

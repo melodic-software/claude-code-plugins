@@ -82,7 +82,9 @@ class LiftBlock(unittest.TestCase):
         self.assertEqual(policy.line_hash(b""), "e3b0c44298fc")
 
     def test_a_block_round_trips_its_counts(self) -> None:
-        block = policy.lift_block([("a.py", b"x = 1"), ("a.py", b"x = 1"), ("b/c.md", b"")])
+        block = policy.lift_block(
+            [("a.py", b"x = 1"), ("a.py", b"x = 1"), ("b/c.md", b"")]
+        )
         self.assertEqual(
             policy.read_lift_block("intro\n" + block + "\n"),
             {
@@ -113,7 +115,10 @@ class LiftBlock(unittest.TestCase):
             ("no block", "no block here"),
             ("bad json", "<!-- lift-content v1 {nope} -->"),
             ("short hash", '<!-- lift-content v1 {"paths":{"a":{"abc":1}}} -->'),
-            ("zero count", '<!-- lift-content v1 {"paths":{"a":{"e3b0c44298fc":0}}} -->'),
+            (
+                "zero count",
+                '<!-- lift-content v1 {"paths":{"a":{"e3b0c44298fc":0}}} -->',
+            ),
             ("not indented alone", ' <!-- lift-content v1 {"paths":{}} -->'),
         ):
             with self.subTest(name):
@@ -190,7 +195,9 @@ class DeletedLines(unittest.TestCase):
     def test_a_deleted_line_holding_tabs_is_kept_whole(self) -> None:
         repo = Fixture(self)
         repo.commit("base", {"keep.txt": "k\n"})
-        repo.commit("feat: add (#5)", {"f.go": "func f() {\n\tone()\n\ta\tb\n\t\tc\n}\n"})
+        repo.commit(
+            "feat: add (#5)", {"f.go": "func f() {\n\tone()\n\ta\tb\n\t\tc\n}\n"}
+        )
         silent = repo.commit("feat: other (#6)", {"f.go": "func f() {\n}\n"})
         self.with_canary(repo)
         with mock.patch.dict(os.environ, {"SILENT_REVERT_THRESHOLD": "3"}):
@@ -211,18 +218,34 @@ class DeletedLines(unittest.TestCase):
         repo.commit("base", {"f.py": "a\nb\n"})
         revert = repo.commit("revert: drop b", {"f.py": "a\n"})
         out = subprocess.run(
-            [sys.executable, str(pathlib.Path(lift.__file__)), "revert-block",
-             "--repo-dir", repo.dir, revert],
-            capture_output=True, text=True, check=False,
+            [
+                sys.executable,
+                str(pathlib.Path(lift.__file__)),
+                "revert-block",
+                "--repo-dir",
+                repo.dir,
+                revert,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
         )
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(
             policy.read_lift_block(out.stdout), {"f.py": {policy.line_hash(b"b"): 1}}
         )
         bad = subprocess.run(
-            [sys.executable, str(pathlib.Path(lift.__file__)), "revert-block",
-             "--repo-dir", repo.dir, "0" * 40],
-            capture_output=True, text=True, check=False,
+            [
+                sys.executable,
+                str(pathlib.Path(lift.__file__)),
+                "revert-block",
+                "--repo-dir",
+                repo.dir,
+                "0" * 40,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
         )
         self.assertEqual((bad.returncode, bad.stdout), (1, ""))
 
@@ -263,14 +286,17 @@ class Gh:
             number = int(next(a for a in args if a.startswith("n="))[2:])
             if "PolicyRecordLift" in query:
                 issue = {
-                    "timelineItems": {"pageInfo": {"hasNextPage": False}, "nodes": [
-                        {
-                            "actor": {"__typename": "Bot", "login": "agent-lanes"},
-                            "referencedAt": "2026-10-13T08:00:00Z",
-                            "source": p,
-                        }
-                        for p in self.references
-                    ]},
+                    "timelineItems": {
+                        "pageInfo": {"hasNextPage": False},
+                        "nodes": [
+                            {
+                                "actor": {"__typename": "Bot", "login": "agent-lanes"},
+                                "referencedAt": "2026-10-13T08:00:00Z",
+                                "source": p,
+                            }
+                            for p in self.references
+                        ],
+                    },
                     "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []},
                 }
                 return ok({"data": {"repository": {"issue": issue}}})
@@ -288,9 +314,12 @@ class Gh:
         if "/issues?state=open" in endpoint:
             if "github-actions" not in endpoint:
                 return ok("")
-            return ok("\n".join(
-                json.dumps({"number": n, "body": b}) for n, b in self.records.items()
-            ))
+            return ok(
+                "\n".join(
+                    json.dumps({"number": n, "body": b})
+                    for n, b in self.records.items()
+                )
+            )
         if endpoint == f"repos/{REPO}/git/ref/heads/main":
             return ok({"object": {"sha": FIX_MERGE}})
         if endpoint in self.files:
@@ -302,9 +331,13 @@ class Gh:
 
 def merged_pull() -> dict[str, Any]:
     return {
-        "__typename": "PullRequest", "number": 7, "merged": True,
-        "mergedAt": "2026-10-13T09:00:00Z", "baseRefName": "main",
-        "headRefOid": "f" * 40, "mergeCommit": {"oid": FIX_MERGE},
+        "__typename": "PullRequest",
+        "number": 7,
+        "merged": True,
+        "mergedAt": "2026-10-13T09:00:00Z",
+        "baseRefName": "main",
+        "headRefOid": "f" * 40,
+        "mergeCommit": {"oid": FIX_MERGE},
         "repository": {"nameWithOwner": REPO},
         "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []},
     }
@@ -335,7 +368,10 @@ class CloseLifted(unittest.TestCase):
         self.assertIn(f"pull request #7 merged at {FIX_MERGE}", gh.writes[0][-1])
 
     def test_a_stack_layer_merged_into_main_lifts_the_record(self) -> None:
-        layer = merged_pull() | {"baseRefName": "feat/lower", "stack": {"baseRefName": "main"}}
+        layer = merged_pull() | {
+            "baseRefName": "feat/lower",
+            "stack": {"baseRefName": "main"},
+        }
         gh = Gh({9: REVERT}, [layer])
         self.assertEqual(self.run_close(gh), 1)
         self.assertIn(f"pull request #7 merged at {FIX_MERGE}", gh.writes[0][-1])
@@ -363,11 +399,14 @@ class CloseLifted(unittest.TestCase):
 
     def test_a_content_lift_pins_the_commit_it_was_found_at(self) -> None:
         body = REVERT + "\n" + policy.lift_block([("f.py", b"gone")])
-        gh = Gh({9: body}, [], {f"repos/{REPO}/contents/f.py?ref={FIX_MERGE}": "gone\n"})
+        gh = Gh(
+            {9: body}, [], {f"repos/{REPO}/contents/f.py?ref={FIX_MERGE}": "gone\n"}
+        )
         self.assertEqual(self.run_close(gh), 1)
         comment = gh.writes[0][-1]
         self.assertTrue(
-            comment.startswith(f"body=<!-- lift-evidence sha={FIX_MERGE} -->\n"), comment
+            comment.startswith(f"body=<!-- lift-evidence sha={FIX_MERGE} -->\n"),
+            comment,
         )
         self.assertIn("the deleted content is on main at", comment)
 
@@ -383,7 +422,9 @@ class CloseLifted(unittest.TestCase):
     def test_a_failed_evidence_comment_leaves_the_record_open(self) -> None:
         gh = Gh({9: REVERT}, [merged_pull()])
 
-        def comment_fails(args: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        def comment_fails(
+            args: list[str], **kw: Any
+        ) -> subprocess.CompletedProcess[str]:
             if "POST" in args:
                 gh.writes.append(args)
                 return fail(502)
@@ -395,9 +436,7 @@ class CloseLifted(unittest.TestCase):
             mock.patch("sys.stdout"),
         ):
             self.assertEqual(lift.close_lifted(REPO, IDENTITY), 0)
-        self.assertEqual(
-            [(w[w.index("-X") + 1]) for w in gh.writes], ["POST"]
-        )
+        self.assertEqual([(w[w.index("-X") + 1]) for w in gh.writes], ["POST"])
 
     def test_a_record_that_has_not_lifted_stays_open(self) -> None:
         gh = Gh({9: REVERT}, [])

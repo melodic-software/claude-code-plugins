@@ -335,7 +335,9 @@ class NotesHub(view.ViewHub):
                 (e for e in log["events"] if e["seq"] == seq and is_note(e)), None
             )
             if note is None or (kinds and note.get("kind") not in kinds):
-                raise ValueError(f"{field}: no {kinds[0] + ' ' if kinds else ''}note {seq} in this run")
+                raise ValueError(
+                    f"{field}: no {kinds[0] + ' ' if kinds else ''}note {seq} in this run"
+                )
             if seq in withdrawn(log):
                 raise ValueError(f"{field}: note {seq} was withdrawn")
             if len(log["events"]) >= MAX_NOTES:
@@ -352,7 +354,9 @@ class NotesHub(view.ViewHub):
 
     def record_change(self, msg):
         """A sent region note moved or resized: its anchor, rect and elements."""
-        return self.record_naming(msg, "change", ("region",), ("anchor", "rect", "elements"))
+        return self.record_naming(
+            msg, "change", ("region",), ("anchor", "rect", "elements")
+        )
 
     def record_edit(self, msg):
         """A sent note's new text."""

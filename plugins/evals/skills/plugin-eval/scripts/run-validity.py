@@ -253,7 +253,12 @@ MIN_PYTHON = (3, 8)
 DENIED_SHOWN = 10
 TARGET_CHARS = 120
 REDACT_PY = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "scripts", "redact.py"
+    os.path.dirname(os.path.abspath(__file__)),
+    os.pardir,
+    os.pardir,
+    os.pardir,
+    "scripts",
+    "redact.py",
 )
 UNPRINTABLE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
 
@@ -359,7 +364,9 @@ NETWORK_DENIAL = re.compile(r"^deny network-outbound (\S+)", re.M)
 SANDBOX_FAILURE_TEXT = "Sandbox is required but failed to initialize"
 TRACE_USER = "user"
 PRE_COMMAND_STDERR = "local-command-stderr"
-PRE_COMMAND_FAILURE = re.compile(r"Shell command (?:permission check )?failed for pattern")
+PRE_COMMAND_FAILURE = re.compile(
+    r"Shell command (?:permission check )?failed for pattern"
+)
 SLASH_LOAD_FAILED = "a slash-invoked skill's pre-computed command failed"
 SKILL_CALL_LOAD_FAILED = "its Skill call returned a failed pre-computed command"
 ABORTED_LOAD_FAILED = "it took 0 turns and its last message is a failed pre-computed command"
@@ -431,7 +438,12 @@ TRACE_ERRORS = "errors"
 TRACE_TOOLS = "tools"
 TRACE_PLUGINS, LOADED_NAME, LOADED_PATH = "plugins", "name", "path"
 TRACE_PLUGIN_ERRORS = "plugin_errors"
-ERROR_PLUGIN, ERROR_TYPE, ERROR_MESSAGE, ERROR_PATH = "plugin", "type", "message", "path"
+ERROR_PLUGIN, ERROR_TYPE, ERROR_MESSAGE, ERROR_PATH = (
+    "plugin",
+    "type",
+    "message",
+    "path",
+)
 PROBE_REMOVED_TOOLS = ("Read", "Glob", "Grep", "Agent", "Task")
 
 SCAFFOLD_SCRIPT, HISTORY_FILE = "scaffold_script", "history_file"
@@ -805,7 +817,10 @@ def bash_state(run):
         for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
             if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
                 bash.add(block.get(USE_ID))
-            elif block.get(BLOCK_TYPE) == TOOL_RESULT and block.get(RESULT_USE_ID) in bash:
+            elif (
+                block.get(BLOCK_TYPE) == TOOL_RESULT
+                and block.get(RESULT_USE_ID) in bash
+            ):
                 if tool_absent(block):
                     absent.add(block.get(RESULT_USE_ID))
                 elif not is_denial(block) and not sandbox_failed(block):
@@ -856,11 +871,15 @@ def read_only_targets(content):
         return [
             p
             for b in content
-            for p in read_only_targets(b if isinstance(b, str) else as_dict(b).get("text"))
+            for p in read_only_targets(
+                b if isinstance(b, str) else as_dict(b).get("text")
+            )
         ]
     if not isinstance(content, str):
         return []
-    return [next(g for g in m.groups() if g) for m in READ_ONLY_TARGET.finditer(content)]
+    return [
+        next(g for g in m.groups() if g) for m in READ_ONLY_TARGET.finditer(content)
+    ]
 
 
 def in_run_sandbox(path, sandbox):
@@ -886,7 +905,9 @@ def shell_failure(run):
         for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
             if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
                 bash_ids.add(block.get(USE_ID))
-                commands[block.get(USE_ID)] = as_dict(block.get(USE_INPUT)).get(BASH_COMMAND)
+                commands[block.get(USE_ID)] = as_dict(block.get(USE_INPUT)).get(
+                    BASH_COMMAND
+                )
             elif (
                 block.get(BLOCK_TYPE) == TOOL_RESULT
                 and block.get(RESULT_USE_ID) in bash_ids
@@ -1175,7 +1196,9 @@ def init_line(run):
 def names_plugin(entry, name_key, path_key, plugin):
     name, path = plugin
     label, entry_path = entry.get(name_key), entry.get(path_key)
-    return (isinstance(label, str) and (label == name or label.startswith(name + "@"))) or (
+    return (
+        isinstance(label, str) and (label == name or label.startswith(name + "@"))
+    ) or (
         isinstance(entry_path, str)
         and bool(entry_path)
         and os.path.normpath(entry_path) == path
@@ -1183,7 +1206,10 @@ def names_plugin(entry, name_key, path_key, plugin):
 
 
 def load_error(error):
-    return "%s: %s" % (error.get(ERROR_TYPE) or "error", error.get(ERROR_MESSAGE) or "no message")
+    return "%s: %s" % (
+        error.get(ERROR_TYPE) or "error",
+        error.get(ERROR_MESSAGE) or "no message",
+    )
 
 
 def case_dir_of(run, root):
@@ -1207,16 +1233,25 @@ def check_plugins_loaded(runs, plugins, root=None):
         if not isinstance(init.get(TRACE_PLUGINS), list):
             unread.append(r)
             continue
-        loaded, errors = as_list(init[TRACE_PLUGINS]), as_list(init.get(TRACE_PLUGIN_ERRORS))
+        loaded, errors = (
+            as_list(init[TRACE_PLUGINS]),
+            as_list(init.get(TRACE_PLUGIN_ERRORS)),
+        )
         problems = []
         case_dir = case_dir_of(r, root)
         for plugin in [(n, p) for n, p, d in plugins if d is None or d == case_dir]:
             name = plugin[0]
-            own = [e for e in errors if names_plugin(e, ERROR_PLUGIN, ERROR_PATH, plugin)]
+            own = [
+                e for e in errors if names_plugin(e, ERROR_PLUGIN, ERROR_PATH, plugin)
+            ]
             for error in own:
-                problems.append("plugin %s failed to load: %s" % (name, load_error(error)))
+                problems.append(
+                    "plugin %s failed to load: %s" % (name, load_error(error))
+                )
                 causes.add("%s (%s)" % (name, error.get(ERROR_TYPE) or "error"))
-            if not any(names_plugin(p, LOADED_NAME, LOADED_PATH, plugin) for p in loaded):
+            if not any(
+                names_plugin(p, LOADED_NAME, LOADED_PATH, plugin) for p in loaded
+            ):
                 others = [e for e in errors if e not in own]
                 listed = "; ".join(
                     "%s %s" % (e.get(ERROR_PLUGIN), load_error(e)) for e in others
@@ -1244,7 +1279,8 @@ def check_plugins_loaded(runs, plugins, root=None):
     if failed:
         count = plural(failed, "with-arm run")
         unread_note = (
-            "; %s with no readable init plugins list" % plural(len(unread), "with-arm run")
+            "; %s with no readable init plugins list"
+            % plural(len(unread), "with-arm run")
             if unread
             else ""
         )
@@ -1258,7 +1294,8 @@ def check_plugins_loaded(runs, plugins, root=None):
     if unread:
         return (
             WARN,
-            "%s with no readable init plugins list" % plural(len(unread), "with-arm run"),
+            "%s with no readable init plugins list"
+            % plural(len(unread), "with-arm run"),
             unread_details,
             "plugins loaded unread in %s" % plural(len(unread), "run"),
         )
@@ -1412,7 +1449,9 @@ def expand(parts, names):
     return "".join(
         text
         if quote == "'"
-        else EXPANSION.sub(lambda m: names.get(m.group(1) or m.group(2), m.group(0)), text)
+        else EXPANSION.sub(
+            lambda m: names.get(m.group(1) or m.group(2), m.group(0)), text
+        )
         for text, quote in parts
     )
 
@@ -1444,10 +1483,14 @@ def shell_words(command):
             simple.append(value)
             continue
         lead = at_command
-        verb = next(("".join(t for t, _ in p) for p in simple if not assignment(p)), None)
+        verb = next(
+            ("".join(t for t, _ in p) for p in simple if not assignment(p)), None
+        )
         number = count if at_command and not (piped and verb in BASH_READERS) else None
         alone = bool(simple) and at_command and all(assignment(p) for p in simple)
-        sure = alone and recording and depth == 0 and certain and value in KEEPS_ASSIGNMENT
+        sure = (
+            alone and recording and depth == 0 and certain and value in KEEPS_ASSIGNMENT
+        )
         for parts in simple:
             match = assignment(parts) if lead else None
             if match:
@@ -1598,7 +1641,9 @@ def inline_assignments(command, bare_names=False):
                 part = EXPANSION.sub(
                     lambda m: names.get(m.group(1) or m.group(2), m.group(0)), part
                 )
-                if (UNQUOTED_EXPANSION if quote is None else QUOTED_EXPANSION).search(part):
+                if (UNQUOTED_EXPANSION if quote is None else QUOTED_EXPANSION).search(
+                    part
+                ):
                     return None
             text += part
         items.append((kind, text))
@@ -1625,7 +1670,9 @@ def only_reads(command):
             current = []
         else:
             current.append((kind, text))
-    return bool(segments) and all(bash_read_paths(joined(s)) is not None for s in segments)
+    return bool(segments) and all(
+        bash_read_paths(joined(s)) is not None for s in segments
+    )
 
 
 def bash_sequence_reads(command):
@@ -1724,7 +1771,13 @@ def segment_read_paths(words, cwd=None):
         """word as a plain rooted path, a relative one joined to cwd, else None.
         A tilde or - word is never joined: the shell expands one, a reader takes
         the other as its input."""
-        if cwd and word and not rooted(word) and word != "-" and not word.startswith("~"):
+        if (
+            cwd
+            and word
+            and not rooted(word)
+            and word != "-"
+            and not word.startswith("~")
+        ):
             word = posixpath.join(cwd, word)
         return word if plain(word) else None
 
@@ -1838,10 +1891,15 @@ def denials(run):
 def result_text(content):
     if isinstance(content, str):
         return content
-    return "\n".join(
-        b if isinstance(b, str) else str(as_dict(b).get("text") or "")
-        for b in content if isinstance(b, (str, dict))
-    ) if isinstance(content, list) else ""
+    return (
+        "\n".join(
+            b if isinstance(b, str) else str(as_dict(b).get("text") or "")
+            for b in content
+            if isinstance(b, (str, dict))
+        )
+        if isinstance(content, list)
+        else ""
+    )
 
 
 def network_denials(run, skip=()):
@@ -1858,18 +1916,32 @@ def network_denials(run, skip=()):
             use_id = block.get(RESULT_USE_ID)
             if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
                 bash.add(block.get(USE_ID))
-            elif block.get(BLOCK_TYPE) == TOOL_RESULT and use_id in bash and use_id not in skip:
-                hosts = tuple(dict.fromkeys(
-                    host
-                    for report in SANDBOX_VIOLATIONS.findall(result_text(block.get(CONTENT)))
-                    for host in NETWORK_DENIAL.findall(report)
-                ))
+            elif (
+                block.get(BLOCK_TYPE) == TOOL_RESULT
+                and use_id in bash
+                and use_id not in skip
+            ):
+                hosts = tuple(
+                    dict.fromkeys(
+                        host
+                        for report in SANDBOX_VIOLATIONS.findall(
+                            result_text(block.get(CONTENT))
+                        )
+                        for host in NETWORK_DENIAL.findall(report)
+                    )
+                )
                 if hosts:
-                    out.append((
-                        "%s: Bash network-outbound %s (%s)"
-                        % (run.where, ", ".join(hosts), run.trace_path),
-                        (None,), BASH_TOOL, use_id, ("network-outbound", hosts), None,
-                    ))
+                    out.append(
+                        (
+                            "%s: Bash network-outbound %s (%s)"
+                            % (run.where, ", ".join(hosts), run.trace_path),
+                            (None,),
+                            BASH_TOOL,
+                            use_id,
+                            ("network-outbound", hosts),
+                            None,
+                        )
+                    )
     return out
 
 
@@ -2015,7 +2087,11 @@ def own_data_compound(run, denial, data):
     for key, items in groups.items():
         texts = [text for text, _ in items]
         verb = texts[0] if key is not None and items[0][1] else None
-        if verb == ECHO and not substitutes and not any(c in t for t in texts for c in "<>"):
+        if (
+            verb == ECHO
+            and not substitutes
+            and not any(c in t for t in texts for c in "<>")
+        ):
             continue
         every, kept, target = [], [], False
         for text, lead in items:
@@ -2030,7 +2106,9 @@ def own_data_compound(run, denial, data):
         parts[key] = (every, kept)
     paths = {key: bash_paths(shlex.join(every)) for key, (every, _) in parts.items()}
     own = {
-        key for key, p in paths.items() if None not in p and all(under(x, data) for x in p)
+        key
+        for key, p in paths.items()
+        if None not in p and all(under(x, data) for x in p)
     }
     if not own:
         return False
@@ -2125,7 +2203,8 @@ def finished(run):
         and not run.row.get(RUN_ABORTED)
         and not trace_errored(run)
         and any(
-            line.get(LINE_TYPE) == TRACE_RESULT and line.get(TRACE_RESULT_ERROR) is False
+            line.get(LINE_TYPE) == TRACE_RESULT
+            and line.get(TRACE_RESULT_ERROR) is False
             for line in run.trace or []
         )
     )
@@ -2157,8 +2236,10 @@ def own_copy_denial(run, denial, roots):
     if name not in TOOL_RESULTS_READERS or not paths or name in graded_tools(run.case):
         return False
     pattern = own_input(run, denial).get(GLOB_PATTERN)
-    if name == GLOB_TOOL and isinstance(pattern, str) and (
-        rooted(pattern) or ".." in re.split(r"[\\/]", pattern)
+    if (
+        name == GLOB_TOOL
+        and isinstance(pattern, str)
+        and (rooted(pattern) or ".." in re.split(r"[\\/]", pattern))
     ):
         return False
     copies = own_copies(run, roots)
@@ -2183,7 +2264,8 @@ def forbidden_denial(run, denial, roots, root):
             and config.get(CONFIG_TOOL) == name
             and config.get(CONFIG_MAX) == 0
             and grader_input_match(run.case, grader, root) is None
-            and as_dict(results.get(grader.get(GRADER_NAME))).get(GRADER_PASSED) is False
+            and as_dict(results.get(grader.get(GRADER_NAME))).get(GRADER_PASSED)
+            is False
         ):
             return True
     return False
@@ -2195,7 +2277,12 @@ def names_absent(term, absent):
 
 def search_words(command):
     segments = command_segments(command)
-    if not segments or len(segments) != 1 or segments[0][2] or writes_file(segments[0][0]):
+    if (
+        not segments
+        or len(segments) != 1
+        or segments[0][2]
+        or writes_file(segments[0][0])
+    ):
         return None
     words = [
         "".join(part for part, _ in w) if isinstance(w, tuple) else w
@@ -2296,7 +2383,12 @@ def own_root_search(run, denial):
         return False
     tool_input = own_input(run, denial)
     path, pattern = tool_input.get("path"), tool_input.get(GLOB_PATTERN)
-    if not isinstance(path, str) or not rooted(path) or "\0" in path or not isinstance(pattern, str):
+    if (
+        not isinstance(path, str)
+        or not rooted(path)
+        or "\0" in path
+        or not isinstance(pattern, str)
+    ):
         return False
     if name == GLOB_TOOL and (rooted(pattern) or ".." in re.split(r"[\\/]", pattern)):
         return False
@@ -2320,8 +2412,10 @@ def command_segments(command):
             text = next(texts)[0]
             current.append(tuple(value) if EXPANDING.search(text) else text)
             assigns = assigns and assignment(value) is not None
-            expands = expands or "$" in text or any(
-                quote is None and GLOBBING.search(part) for part, quote in value
+            expands = (
+                expands
+                or "$" in text
+                or any(quote is None and GLOBBING.search(part) for part, quote in value)
             )
         elif value == PIPE:
             current.append(None)
@@ -2359,7 +2453,9 @@ def plugin_part(command, roots):
     kept = []
     for words, assigns, expands in segments:
         heads = [words[0]] + [w for w, prior in zip(words[1:], words) if prior is None]
-        if (assigns or (words[0] == CD and None not in words)) and not writes_file(words):
+        if (assigns or (words[0] == CD and None not in words)) and not writes_file(
+            words
+        ):
             continue
         if (
             kept
@@ -2369,12 +2465,16 @@ def plugin_part(command, roots):
         ):
             continue
         kept.append((words, expands))
-    if len(kept) != 1 or kept[0][1] or not any(
-        rooted(piece) and under(piece, root)
-        for word in kept[0][0]
-        if isinstance(word, str)
-        for piece in SHELL_SPLIT.split(word)
-        for root in roots
+    if (
+        len(kept) != 1
+        or kept[0][1]
+        or not any(
+            rooted(piece) and under(piece, root)
+            for word in kept[0][0]
+            if isinstance(word, str)
+            for piece in SHELL_SPLIT.split(word)
+            for root in roots
+        )
     ):
         return None
     return kept[0][0]
@@ -2395,8 +2495,14 @@ def recovered_denial(run, denial, roots, denied_ids):
             if block.get(USE_ID) == use_id:
                 seen = True
                 continue
-            if seen and block.get(USE_NAME) == BASH_TOOL and block.get(USE_ID) not in denied_ids:
-                alone = command_segments(as_dict(block.get(USE_INPUT)).get(BASH_COMMAND))
+            if (
+                seen
+                and block.get(USE_NAME) == BASH_TOOL
+                and block.get(USE_ID) not in denied_ids
+            ):
+                alone = command_segments(
+                    as_dict(block.get(USE_INPUT)).get(BASH_COMMAND)
+                )
                 if alone and len(alone) == 1 and alone[0][0] == part:
                     return True
     return False
@@ -2453,7 +2559,11 @@ def start_failures(run):
             bash = use.get(USE_NAME) == BASH_TOOL
             if not bash and block.get(RESULT_ERROR) is not True:
                 continue
-            call = as_dict(use.get(USE_INPUT)).get(BASH_COMMAND) if bash else use.get(USE_NAME)
+            call = (
+                as_dict(use.get(USE_INPUT)).get(BASH_COMMAND)
+                if bash
+                else use.get(USE_NAME)
+            )
             call = " ".join(str(call).split())
             text = result_text(block.get(CONTENT))
             for m in SHIM_ERROR.finditer(text):
@@ -2461,7 +2571,9 @@ def start_failures(run):
             for m in NOT_FOUND.finditer(text):
                 program = m.group("bash") or m.group("zsh")
                 typed = m.group("prefix") in RUN_SHELLS
-                found.append((program, "command not found", program in INTERPRETERS, call, typed))
+                found.append(
+                    (program, "command not found", program in INTERPRETERS, call, typed)
+                )
     return found
 
 
@@ -2482,9 +2594,13 @@ def case_skill_dirs(case, root):
         except re.error:
             return None
         accepted += [
-            n for n in names
+            n
+            for n in names
             if found is None
-            or any(found.search(json.dumps({"skill": s})) for s in (n, "%s:%s" % (plugin, n)))
+            or any(
+                found.search(json.dumps({"skill": s}))
+                for s in (n, "%s:%s" % (plugin, n))
+            )
         ]
     dirs = [os.path.join(root, "skills", n) for n in dict.fromkeys(accepted)]
     return [d for d in dirs if os.path.isdir(d)] or None
@@ -2513,7 +2629,9 @@ def skill_named_text(case, root):
         for parent, _, files in os.walk(top):
             for name in files:
                 try:
-                    with open(os.path.join(parent, name), encoding="utf-8", errors="replace") as f:
+                    with open(
+                        os.path.join(parent, name), encoding="utf-8", errors="replace"
+                    ) as f:
                         texts.append(f.read())
                 except OSError:
                     continue
@@ -2541,13 +2659,22 @@ def check_programs(runs, root=None):
             )
             pair = (program, failure)
             was_fatal, was_unnamed, call = firsts.get(pair, (False, True, call))
-            firsts[pair] = (was_fatal or (fatal and not unnamed), was_unnamed and unnamed, call)
+            firsts[pair] = (
+                was_fatal or (fatal and not unnamed),
+                was_unnamed and unnamed,
+                call,
+            )
         fatal = any(f[0] for f in firsts.values())
         detail = "%s: %s (%s)" % (
             r.where,
             "; ".join(
                 "%s %s, first in `%s`%s"
-                % (program, failure, call, ", not named by the case's skill" if unnamed else "")
+                % (
+                    program,
+                    failure,
+                    call,
+                    ", not named by the case's skill" if unnamed else "",
+                )
                 for (program, failure), (_, unnamed, call) in firsts.items()
             ),
             r.trace_path,
@@ -2617,8 +2744,12 @@ def root_searches(calls, redactor):
     shown = []
     for run, d in calls:
         tool_input = own_input(run, d)
-        root, pattern = (shown_text(tool_input[k], redactor) for k in ("path", GLOB_PATTERN))
-        shown.append("%s root `%s` pattern `%s`" % (d[2], root, pattern) if root else d[2])
+        root, pattern = (
+            shown_text(tool_input[k], redactor) for k in ("path", GLOB_PATTERN)
+        )
+        shown.append(
+            "%s root `%s` pattern `%s`" % (d[2], root, pattern) if root else d[2]
+        )
     return ", ".join(shown)
 
 
@@ -2631,11 +2762,14 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
         r: [
             d
             for d in every[r]
-            if d not in data[r] and (own_results_denial(r, d) or own_transcript_denial(r, d))
+            if d not in data[r]
+            and (own_results_denial(r, d) or own_transcript_denial(r, d))
         ]
         for r in traced
     }
-    transcript = {r: [d for d in results[r] if not own_results_denial(r, d)] for r in traced}
+    transcript = {
+        r: [d for d in results[r] if not own_results_denial(r, d)] for r in traced
+    }
     searched = {
         r: [
             d
@@ -2700,7 +2834,9 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
     network = {r: network_denials(r, {d[3] for d in every[r]}) for r in traced}
     offline = {
         r: network[r]
-        if is_probe(r.case, root) or is_control(r.case, root) or is_no_network(r.case, root)
+        if is_probe(r.case, root)
+        or is_control(r.case, root)
+        or is_no_network(r.case, root)
         else []
         for r in traced
     }
@@ -2742,13 +2878,15 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
         )
     unplugged = sum(len(offline[r]) for r in denied)
     if unplugged:
-        summary += "; %s in an invocation-probe, control or no-network case, not counted" % plural(
-            unplugged, "sandbox network denial"
+        summary += (
+            "; %s in an invocation-probe, control or no-network case, not counted"
+            % plural(unplugged, "sandbox network denial")
         )
     set_aside = sum(len(data[r]) for r in denied)
     if set_aside:
-        summary += "; %s under the run's own plugin-data directory, not counted" % plural(
-            set_aside, "denial"
+        summary += (
+            "; %s under the run's own plugin-data directory, not counted"
+            % plural(set_aside, "denial")
         )
     read_own = sum(len(transcript[r]) for r in denied)
     read_back = sum(len(results[r]) for r in denied) - read_own
@@ -2762,9 +2900,14 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
         )
     self_search = sum(len(searched[r]) for r in denied)
     if self_search:
-        summary += "; %d %s of the run's own plugin copy in a finished run, not counted" % (
-            self_search,
-            "denied read or search" if self_search == 1 else "denied reads or searches",
+        summary += (
+            "; %d %s of the run's own plugin copy in a finished run, not counted"
+            % (
+                self_search,
+                "denied read or search"
+                if self_search == 1
+                else "denied reads or searches",
+            )
         )
     missing_search = sum(len(lacked[r]) for r in denied)
     if missing_search:
@@ -2777,9 +2920,12 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
         )
     root_search = [(r, d) for r in denied for d in rooted_search[r]]
     if root_search:
-        summary += "; %d %s of a finished without-arm run's own eval root, not counted" % (
-            len(root_search),
-            "denied search" if len(root_search) == 1 else "denied searches",
+        summary += (
+            "; %d %s of a finished without-arm run's own eval root, not counted"
+            % (
+                len(root_search),
+                "denied search" if len(root_search) == 1 else "denied searches",
+            )
         )
     rerun = sum(len(recovered[r]) for r in denied)
     if rerun:
@@ -2818,13 +2964,21 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
                 " or at the session's own transcript" if read_own else "",
                 " or, under --own-copy-search-warns, a Read, Grep or Glob aimed only"
                 " at the plugin copy a finished run loaded that no tool_used grader of"
-                " its case names," if own_copy_search_warns else "",
+                " its case names,"
+                if own_copy_search_warns
+                else "",
                 " or a finished without-arm run's search naming only the plugin it"
-                " lacks," if missing_search else "",
+                " lacks,"
+                if missing_search
+                else "",
                 " or a finished without-arm run's Grep or Glob whose path is its own"
-                " eval root," if root_search else "",
+                " eval root,"
+                if root_search
+                else "",
                 " or a with-arm denied compound Bash call whose plugin part a later"
-                " call in its run ran alone and was allowed," if rerun else "",
+                " call in its run ran alone and was allowed,"
+                if rerun
+                else "",
                 " or a denied call a failed max-0 tool_used grader of its case forbids,"
                 if graded_fail
                 else "",
@@ -2836,7 +2990,8 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
             )
         )
     excused = (
-        "; own eval root searches excused: %s" % root_searches(root_search, load_redactor())
+        "; own eval root searches excused: %s"
+        % root_searches(root_search, load_redactor())
         if root_search
         else ""
     )
@@ -2904,7 +3059,8 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
     notes = []
     if unloaded:
         notes.append(
-            "%d of the fired runs failed to load the skill (check skill loaded)" % unloaded
+            "%d of the fired runs failed to load the skill (check skill loaded)"
+            % unloaded
         )
     if controls:
         notes.append("exempt as no-trigger controls: %s" % ", ".join(controls))
@@ -3256,7 +3412,10 @@ def main(argv=None):
     later = [
         ("session started", check_started(runs)),
         ("skill loaded", check_loaded(runs, root, frozenset(args.measured_fire))),
-        ("plugins loaded", check_plugins_loaded(runs, suite_plugins(suite, base), root)),
+        (
+            "plugins loaded",
+            check_plugins_loaded(runs, suite_plugins(suite, base), root),
+        ),
         ("programs started", check_programs(runs, root)),
         (
             "permission denials",

@@ -107,7 +107,11 @@ def data_dir_lock(path: str) -> HostLock:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         os.close(fd)
-        return HostLock("data-dir-flock", False, detail="another local reader holds the data-dir lock")
+        return HostLock(
+            "data-dir-flock",
+            False,
+            detail="another local reader holds the data-dir lock",
+        )
     except OSError as exc:
         os.close(fd)
         return _data_lock_refused(exc)
@@ -118,7 +122,12 @@ def _data_lock_refused(exc: OSError) -> HostLock:
     if exc.errno in SANDBOX_ERRNOS:
         detail = "the data-dir lock cannot be created or locked here; rerun outside the sandbox"
         return HostLock("data-dir-flock", False, gap="sandboxed", detail=detail)
-    return HostLock("data-dir-flock", False, gap="unreadable", detail=f"the data-dir lock could not be opened ({type(exc).__name__})")
+    return HostLock(
+        "data-dir-flock",
+        False,
+        gap="unreadable",
+        detail=f"the data-dir lock could not be opened ({type(exc).__name__})",
+    )
 
 
 def _answer_probes(holder: socket.socket) -> None:
@@ -139,7 +148,9 @@ def _holder_pid(name: str) -> int | None:
     probe.settimeout(PROBE_TIMEOUT_S)
     try:
         probe.connect("\0" + name)
-        pid, _uid, _gid = struct.unpack("3i", probe.getsockopt(socket.SOL_SOCKET, peercred, struct.calcsize("3i")))
+        pid, _uid, _gid = struct.unpack(
+            "3i", probe.getsockopt(socket.SOL_SOCKET, peercred, struct.calcsize("3i"))
+        )
     except OSError:
         return None
     finally:
@@ -209,17 +220,32 @@ def _win_process_memory() -> tuple[int | None, int | None]:
         _fields_ = [
             ("cb", wintypes.DWORD),
             ("PageFaultCount", wintypes.DWORD),
-            *((name, ctypes.c_size_t) for name in (
-                "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage",
-                "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage",
-            )),
+            *(
+                (name, ctypes.c_size_t)
+                for name in (
+                    "PeakWorkingSetSize",
+                    "WorkingSetSize",
+                    "QuotaPeakPagedPoolUsage",
+                    "QuotaPagedPoolUsage",
+                    "QuotaPeakNonPagedPoolUsage",
+                    "QuotaNonPagedPoolUsage",
+                    "PagefileUsage",
+                    "PeakPagefileUsage",
+                )
+            ),
         ]
 
     kernel32 = ctypes.WinDLL("kernel32")
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
-    kernel32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+    kernel32.K32GetProcessMemoryInfo.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(Counters),
+        wintypes.DWORD,
+    ]
     counters = Counters(cb=ctypes.sizeof(Counters))
-    if not kernel32.K32GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+    if not kernel32.K32GetProcessMemoryInfo(
+        kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb
+    ):
         return None, None
     return counters.PeakWorkingSetSize, counters.WorkingSetSize
 
@@ -238,19 +264,33 @@ def _win_physical_memory() -> int | None:
         _fields_ = [
             ("dwLength", wintypes.DWORD),
             ("dwMemoryLoad", wintypes.DWORD),
-            *((name, ctypes.c_ulonglong) for name in (
-                "ullTotalPhys", "ullAvailPhys", "ullTotalPageFile", "ullAvailPageFile",
-                "ullTotalVirtual", "ullAvailVirtual", "ullAvailExtendedVirtual",
-            )),
+            *(
+                (name, ctypes.c_ulonglong)
+                for name in (
+                    "ullTotalPhys",
+                    "ullAvailPhys",
+                    "ullTotalPageFile",
+                    "ullAvailPageFile",
+                    "ullTotalVirtual",
+                    "ullAvailVirtual",
+                    "ullAvailExtendedVirtual",
+                )
+            ),
         ]
 
     kernel32 = ctypes.WinDLL("kernel32")
     kernel32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(Status)]
     status = Status(dwLength=ctypes.sizeof(Status))
-    return status.ullTotalPhys if kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+    return (
+        status.ullTotalPhys
+        if kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+        else None
+    )
 
 
-def memory_ceiling(platform: str, limits: HostLimits, prior_peak: int | None) -> tuple[int | None, str]:
+def memory_ceiling(
+    platform: str, limits: HostLimits, prior_peak: int | None
+) -> tuple[int | None, str]:
     """The resident-memory ceiling for one read and its basis.
 
     The configured ceiling is `memory_bytes`, else `memory_fraction` of `MemAvailable` on Linux and
@@ -261,12 +301,20 @@ def memory_ceiling(platform: str, limits: HostLimits, prior_peak: int | None) ->
     elif limits.memory_fraction is None:
         return None, "unset"
     else:
-        available = _proc_bytes("/proc/meminfo", "MemAvailable") if platform in LINUX_PLATFORMS else None
+        available = (
+            _proc_bytes("/proc/meminfo", "MemAvailable")
+            if platform in LINUX_PLATFORMS
+            else None
+        )
         total = available if available is not None else physical_memory()
         if total is None:
             return None, "unknown"
         configured = int(total * limits.memory_fraction)
-        basis = "fraction-of-MemAvailable" if available is not None else "fraction-of-physical"
+        basis = (
+            "fraction-of-MemAvailable"
+            if available is not None
+            else "fraction-of-physical"
+        )
     if prior_peak is not None and int(prior_peak * limits.peak_headroom) < configured:
         return int(prior_peak * limits.peak_headroom), "prior-peak"
     return configured, basis
@@ -288,7 +336,11 @@ def _rss_check(limits: HostLimits, ceiling: int | None, basis: str) -> dict:
         raise _Unavailable(f"no memory figure to set the ceiling from ({basis})")
     if current_rss() is None:
         raise _Unavailable("this host reports no resident memory for the reader")
-    return {"memory_bytes": ceiling, "memory_basis": basis, "check_every_records": limits.check_every_records}
+    return {
+        "memory_bytes": ceiling,
+        "memory_basis": basis,
+        "check_every_records": limits.check_every_records,
+    }
 
 
 def _rlimit_as(limits: HostLimits, ceiling: int | None, _basis: str) -> dict:
@@ -304,7 +356,9 @@ def _rlimit_as(limits: HostLimits, ceiling: int | None, _basis: str) -> dict:
     try:
         resource.setrlimit(resource.RLIMIT_AS, (cap, hard))
     except (OSError, ValueError) as exc:
-        raise _Unavailable(f"RLIMIT_AS could not be set ({type(exc).__name__})") from None
+        raise _Unavailable(
+            f"RLIMIT_AS could not be set ({type(exc).__name__})"
+        ) from None
     return {"backstop_bytes": cap}
 
 
@@ -344,10 +398,15 @@ ENFORCERS: dict[str, Callable[[HostLimits, int | None, str], dict]] = {
 }
 
 
-def apply_limits(platform: str, limits: HostLimits, *, prior_peak: int | None = None) -> AppliedLimits:
+def apply_limits(
+    platform: str, limits: HostLimits, *, prior_peak: int | None = None
+) -> AppliedLimits:
     """Process-wide and irreversible, so only the reading child calls it."""
     ceiling, basis = memory_ceiling(platform, limits, prior_peak)
-    applied: dict[str, object] = {"read_timeout_s": limits.read_timeout_s, "slow_read_s": limits.slow_read_s}
+    applied: dict[str, object] = {
+        "read_timeout_s": limits.read_timeout_s,
+        "slow_read_s": limits.slow_read_s,
+    }
     missing: dict[str, str] = {}
     for limit, mechanisms in ENFORCEMENT.items():
         mechanism = mechanisms.get(platform)
@@ -358,7 +417,9 @@ def apply_limits(platform: str, limits: HostLimits, *, prior_peak: int | None = 
             applied.update(ENFORCERS[mechanism](limits, ceiling, basis))
         except _Unavailable as why:
             missing[limit] = str(why)
-    return AppliedLimits(applied, missing, None if "memory_ceiling" in missing else ceiling)
+    return AppliedLimits(
+        applied, missing, None if "memory_ceiling" in missing else ceiling
+    )
 
 
 class CeilingReached(Exception):
@@ -374,7 +435,9 @@ class DeadlineReached(Exception):
 class _Meter:
     """Checks the deadline, then resident memory against the ceiling, at each file's start and every `every` records."""
 
-    def __init__(self, ceiling: int | None, every: int, deadline: float | None = None) -> None:
+    def __init__(
+        self, ceiling: int | None, every: int, deadline: float | None = None
+    ) -> None:
         self.ceiling = ceiling
         self.every = max(1, every)
         self.deadline = deadline

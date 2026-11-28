@@ -1468,7 +1468,11 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
     def test_rate_limits_in_lanes_beside_a_kill_switch_stop_are_not_counted(
         self,
     ) -> None:
-        self.jobs[9] = [_job(2, GATE), _job(3, "Check Plugins"), _job(4, "Check Managed Files")]
+        self.jobs[9] = [
+            _job(2, GATE),
+            _job(3, "Check Plugins"),
+            _job(4, "Check Managed Files"),
+        ]
         self.annotations |= {
             2: KILL_SWITCH_GATE,
             3: RATE_LIMITED_PLUGINS,
@@ -1504,7 +1508,12 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
         self.jobs[9].append(_job(3, "Test Bash"))
         self.annotations |= {
             2: [EXIT],
-            3: [_annotation("failure", "The self-hosted runner lost communication with the server.")],
+            3: [
+                _annotation(
+                    "failure",
+                    "The self-hosted runner lost communication with the server.",
+                )
+            ],
         }
 
     def test_a_lost_runner_is_counted_before_the_default_hour_passes(self) -> None:
@@ -1641,7 +1650,10 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
         self.assert_excused("main-red")
 
     def test_a_job_main_failed_on_other_lines_is_counted(self) -> None:
-        self._main("failure", main_lines=[EXIT, _annotation("failure", "AssertionError: 3 != 4")])
+        self._main(
+            "failure",
+            main_lines=[EXIT, _annotation("failure", "AssertionError: 3 != 4")],
+        )
         self.assert_counted()
 
     def test_a_job_failing_on_its_exit_line_alone_is_not_main_red(self) -> None:
@@ -1673,8 +1685,11 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
 
     def test_older_removals_are_read_past_the_first_page(self) -> None:
         others = [
-            {**self._run(100 + i, "7" * 40), "head_branch": "gh-readonly-queue/main/pr-6-x",
-             "created_at": "2026-11-19T11:00:00Z"}
+            {
+                **self._run(100 + i, "7" * 40),
+                "head_branch": "gh-readonly-queue/main/pr-6-x",
+                "created_at": "2026-11-19T11:00:00Z",
+            }
             for i in range(100)
         ]
         pages = {1: others, 2: self.runs}
@@ -1692,7 +1707,13 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
             mock.patch.object(merge, "_now", return_value=self.now),
         ):
             gate = merge.queue_ejection_hold(
-                "owner/repo", "main", 5, HEAD, 2, 2, [INFRA_REMOVED_AT] * 2,
+                "owner/repo",
+                "main",
+                5,
+                HEAD,
+                2,
+                2,
+                [INFRA_REMOVED_AT] * 2,
                 excluded=excluded,
             )
         self.assertEqual(gate, (None, None, None))

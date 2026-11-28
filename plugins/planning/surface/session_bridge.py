@@ -262,7 +262,9 @@ class LoopbackWatcher(Transport):
     def lease_view(self):
         """The lease as the page sees it, or None when none is held or it has expired."""
         lease = self.lease
-        if lease is None or not self.lease_live(lease, time.time(), self.lease_timeout()):
+        if lease is None or not self.lease_live(
+            lease, time.time(), self.lease_timeout()
+        ):
             return None
         return {
             "watcher": lease["watcher"],
@@ -297,7 +299,12 @@ class LoopbackWatcher(Transport):
                 )
             lease = None
         if lease is None:
-            lease = self.lease = {"watcher": watcher, "since": now, "last": now, "inflight": 0}
+            lease = self.lease = {
+                "watcher": watcher,
+                "since": now,
+                "last": now,
+                "inflight": 0,
+            }
         lease["inflight"] += 1
         lease["last"] = now
         lease["pid"] = pid
@@ -523,13 +530,18 @@ class LoopbackHandler(BaseHTTPRequestHandler):
             timeout = max(1, min(WAIT_MAX, asked))
         except ValueError:
             return self.send(
-                400, {"error": "after is an integer or handled; replayed and timeout are integers"}
+                400,
+                {
+                    "error": "after is an integer or handled; replayed and timeout are integers"
+                },
             )
         watcher = (query.get("watcher") or [None])[0]
         pid = (query.get("pid") or [""])[0]
         pid = int(pid) if pid.isdigit() else None
         try:
-            result = self.hub.wait(after, timeout, self.client_gone, replayed, watcher, pid)
+            result = self.hub.wait(
+                after, timeout, self.client_gone, replayed, watcher, pid
+            )
         except Conflict as e:
             return self.send(409, e.payload)
         if result is None:
@@ -600,7 +612,11 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         gate = self.watch_token_ok if url.path == "/api/lease" else self.token_ok
         if not gate():
             return self.send(403, {"error": "token required"})
-        if not self.headers.get("Content-Type", "").lower().startswith("application/json"):
+        if (
+            not self.headers.get("Content-Type", "")
+            .lower()
+            .startswith("application/json")
+        ):
             return self.send(415, {"error": "application/json required"})
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -715,7 +731,9 @@ def read_session(d, name):
 
 
 def same_dir(a, b):
-    return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(str(Path(b).resolve()))
+    return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(
+        str(Path(b).resolve())
+    )
 
 
 def running(d, s):
@@ -1095,7 +1113,11 @@ def read_registry(hive):
         except subprocess.SubprocessError:
             return UNREADABLE
         if r.returncode != 0:
-            return None if "unable to find" in (r.stdout + r.stderr).lower() else UNREADABLE
+            return (
+                None
+                if "unable to find" in (r.stdout + r.stderr).lower()
+                else UNREADABLE
+            )
         m = re.search(r"^\s*Settings\s+REG_(?:EXPAND_)?SZ\s+(.*)$", r.stdout, re.M)
         if not m:
             return UNREADABLE
@@ -1134,7 +1156,11 @@ def mdm_policy(plist, registry, env):
         return None, None
     found = [("macOS managed preferences", plist())]
     hklm = registry("HKLM")
-    if on_wsl(env) and isinstance(hklm, dict) and hklm.get("wslInheritsWindowsSettings") is not True:
+    if (
+        on_wsl(env)
+        and isinstance(hklm, dict)
+        and hklm.get("wslInheritsWindowsSettings") is not True
+    ):
         hklm = None
     found.append(("Windows HKLM registry", hklm))
     for name, d in found:
@@ -1145,7 +1171,9 @@ def mdm_policy(plist, registry, env):
     return None, None
 
 
-def managed_policy(config_dir=None, system_dir=None, plist=read_plist, registry=read_registry, env=None):
+def managed_policy(
+    config_dir=None, system_dir=None, plist=read_plist, registry=read_registry, env=None
+):
     """(source, settings): the first managed source that sets a policy key and that this process
     can read, ranked as Claude Code ranks them: the server-managed cache, MDM policy (macOS
     managed preferences, then the HKLM registry), then the managed settings files, or (None,
@@ -1208,7 +1236,10 @@ def select_transport(entries, flags=READ, auth=READ, policy=READ, env=None):
         return loopback(
             "the session's launch flags cannot be read here, so its channel opt-in is unknown"
         )
-    named = {f: [e for e in flags.get(f, []) if e in entries] for f in (DEV_FLAG, CHANNELS_FLAG)}
+    named = {
+        f: [e for e in flags.get(f, []) if e in entries]
+        for f in (DEV_FLAG, CHANNELS_FLAG)
+    }
     flag = next((f for f, e in named.items() if e), None)
     if flag is None:
         return loopback(
@@ -1225,7 +1256,9 @@ def select_transport(entries, flags=READ, auth=READ, policy=READ, env=None):
         )
     source, settings = managed_policy() if policy is READ else policy
     if source is not None and settings is None:
-        return loopback(f"the {source} policy exists but cannot be read, so channels stay off")
+        return loopback(
+            f"the {source} policy exists but cannot be read, so channels stay off"
+        )
     plan = auth.get("subscriptionType")
     if source is None and plan in ORG_PLANS:
         return loopback(
@@ -1241,7 +1274,9 @@ def select_transport(entries, flags=READ, auth=READ, policy=READ, env=None):
             f"{entry} is not on the organization's allowedChannelPlugins, and {CHANNELS_FLAG} "
             f"registers only allowlisted plugins; {DEV_FLAG} {entry} loads it for development"
         )
-    org = f"the {source} enable channels" if source else "no organization policy applies"
+    org = (
+        f"the {source} enable channels" if source else "no organization policy applies"
+    )
     return {
         "transport": "channels",
         "reason": f"{entry} is opted in with {flag}, auth is {auth.get('authMethod')}, and {org}",
@@ -1260,7 +1295,9 @@ def read_conf(here):
         if "=" in line and not line.startswith("#")
     )
     name, control = conf.get("NAME", "").strip(), conf.get("CONTROL", "").strip()
-    if re.fullmatch(r"[a-z][a-z0-9-]*", name) and re.fullmatch(r"[A-Za-z0-9._-]+", control):
+    if re.fullmatch(r"[a-z][a-z0-9-]*", name) and re.fullmatch(
+        r"[A-Za-z0-9._-]+", control
+    ):
         return name, control
     return None
 
@@ -1412,7 +1449,9 @@ class ChannelRelay(Transport):
                 if isinstance(holder, str) and re.fullmatch(
                     r"[A-Za-z0-9._-]{1,64}", holder
                 ):
-                    print(f"session-bridge relay: lease held by {holder}", file=sys.stderr)
+                    print(
+                        f"session-bridge relay: lease held by {holder}", file=sys.stderr
+                    )
                 return self.stop(
                     {
                         "lease held": "another session holds this page's lease",
@@ -1511,9 +1550,18 @@ class ChannelServer:
         """A channel event naming the data dir and counts only, never page text."""
         params = {
             "content": f"session-bridge: {text} in {relay.dir}",
-            "meta": {"data_dir": str(relay.dir), **{k: str(v) for k, v in meta.items()}},
+            "meta": {
+                "data_dir": str(relay.dir),
+                **{k: str(v) for k, v in meta.items()},
+            },
         }
-        self.send({"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": params})
+        self.send(
+            {
+                "jsonrpc": "2.0",
+                "method": "notifications/claude/channel",
+                "params": params,
+            }
+        )
 
     @staticmethod
     def _data_dir(args):
@@ -1587,7 +1635,10 @@ class ChannelServer:
                     raise ToolError(f"unknown tool: {params.get('name')}")
                 result = {"content": [{"type": "text", "text": tool(args)}]}
             except ToolError as e:
-                result = {"content": [{"type": "text", "text": str(e)}], "isError": True}
+                result = {
+                    "content": [{"type": "text", "text": str(e)}],
+                    "isError": True,
+                }
         else:
             error = {"code": -32601, "message": f"method not found: {method}"}
             return self.send({"jsonrpc": "2.0", "id": mid, "error": error})

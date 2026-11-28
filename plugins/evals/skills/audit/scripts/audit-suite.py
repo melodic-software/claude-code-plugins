@@ -181,12 +181,16 @@ def _is_negated_skill_grader(options):
         return False
     if options.get("type") != "tool_used" or options.get("tool") != "Skill":
         return False
-    return _is_whole(options.get("min")) and options.get("min") == 0 and (
-        _is_whole(options.get("max")) and options.get("max") == 0
+    return (
+        _is_whole(options.get("min"))
+        and options.get("min") == 0
+        and (_is_whole(options.get("max")) and options.get("max") == 0)
     )
 
 
-def _grader_targets_skill(grader, plugin, skill, prompt_file, suite_plugin, negated=False):
+def _grader_targets_skill(
+    grader, plugin, skill, prompt_file, suite_plugin, negated=False
+):
     direct = case_skills.skills_under_test("", prompt_file, (), [grader], suite_plugin)
     if (plugin, skill) in direct:
         return True
@@ -200,7 +204,9 @@ def _grader_targets_skill(grader, plugin, skill, prompt_file, suite_plugin, nega
         )
 
     try:
-        if not negated and (accepts("%s:zz-unrelated-skill" % plugin) or accepts("zz-unrelated-skill")):
+        if not negated and (
+            accepts("%s:zz-unrelated-skill" % plugin) or accepts("zz-unrelated-skill")
+        ):
             return False
         return accepts("%s:%s" % (plugin, skill)) or accepts(skill)
     except validate_cases.Unmirrored:
@@ -277,7 +283,9 @@ def audit(target):
                 if _is_positive_skill_grader(options) and _grader_targets_skill(
                     grader, plugin, ref_skill, prompt_file, plugin
                 ):
-                    accepted = _skills_grader_accepts(grader, plugin, skills, prompt_file)
+                    accepted = _skills_grader_accepts(
+                        grader, plugin, skills, prompt_file
+                    )
                     if accepted == {(plugin, ref_skill)}:
                         has_det_trigger.add(ref_skill)
                     else:
@@ -413,7 +421,13 @@ def format_text(report):
     for item in report["judged_without_samples"]:
         lines.append(
             "  %s/%s (%s): %s [%s]"
-            % (item["case"], item["grader"], item["type"], item["reason"], item["route"])
+            % (
+                item["case"],
+                item["grader"],
+                item["type"],
+                item["reason"],
+                item["route"],
+            )
         )
 
     lines.append(

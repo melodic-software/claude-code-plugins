@@ -140,9 +140,7 @@ class ParseTests(unittest.TestCase):
         self.assert_error("a:\n  b: 1\n c: 2\n", 3, "unexpected indent")
 
     def test_quotes_and_comments_in_plain_values(self) -> None:
-        self.assertEqual(
-            parse("title: it's fine # comment\n"), {"title": "it's fine"}
-        )
+        self.assertEqual(parse("title: it's fine # comment\n"), {"title": "it's fine"})
         self.assertEqual(parse('say: a"b # c\n'), {"say": 'a"b'})
         self.assertEqual(
             parse("name: 'quoted # kept' # dropped\n"), {"name": "quoted # kept"}

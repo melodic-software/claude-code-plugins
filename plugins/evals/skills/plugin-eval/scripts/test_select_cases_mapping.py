@@ -108,14 +108,22 @@ class SelectCasesMappingTest(unittest.TestCase):
     def test_case_owned_scaffold_selects_the_cases_that_call_it(self):
         for name, scaffold in (
             ("posture-necessary", 'mkdir -p out\necho "$1" > out/mode\n'),
-            ("posture-none", 'bash "$(dirname "${BASH_SOURCE[0]}")/../posture-necessary/scaffold.sh" none\n'),
+            (
+                "posture-none",
+                'bash "$(dirname "${BASH_SOURCE[0]}")/../posture-necessary/scaffold.sh" none\n',
+            ),
         ):
             _write(
                 self.repo,
                 "plugins/alpha/evals/%s/case.yaml" % name,
-                'schema_version: "1.1"\nname: %s\ncontext:\n  scaffold_script: scaffold.sh\n' % name,
+                'schema_version: "1.1"\nname: %s\ncontext:\n  scaffold_script: scaffold.sh\n'
+                % name,
             )
-            _write(self.repo, "plugins/alpha/evals/%s/prompt.md" % name, "/alpha:one check\n")
+            _write(
+                self.repo,
+                "plugins/alpha/evals/%s/prompt.md" % name,
+                "/alpha:one check\n",
+            )
             _write(
                 self.repo,
                 "plugins/alpha/evals/%s/scaffold.sh" % name,
@@ -130,13 +138,17 @@ class SelectCasesMappingTest(unittest.TestCase):
         _git(self.repo, "branch", "-f", "base")
 
         path = self.repo / "plugins/alpha/evals/posture-necessary/scaffold.sh"
-        path.write_text(path.read_text(encoding="utf-8") + "touch out/ready\n", encoding="utf-8")
+        path.write_text(
+            path.read_text(encoding="utf-8") + "touch out/ready\n", encoding="utf-8"
+        )
         _commit_all(self.repo, "edit the shared scaffold")
 
         res = _run_select(self.repo)
         self.assertEqual(0, res.returncode, res.stderr)
         blocks = _parse_blocks(res.stdout)
-        self.assertEqual("posture-necessary posture-none", blocks["plugins/alpha"]["cases"])
+        self.assertEqual(
+            "posture-necessary posture-none", blocks["plugins/alpha"]["cases"]
+        )
 
     def test_finding_04_transitive_fixture_dependency_through_helper(self):
         _write(
@@ -194,7 +206,9 @@ class SelectCasesMappingTest(unittest.TestCase):
         _commit_all(self.repo, "add transitive fixture")
         _git(self.repo, "branch", "-f", "base")
 
-        path = self.repo / "plugins/alpha/evals/fixtures/checkout-service/src/pricing.js"
+        path = (
+            self.repo / "plugins/alpha/evals/fixtures/checkout-service/src/pricing.js"
+        )
         path.write_text("export const price = 20;\n", encoding="utf-8")
         _commit_all(self.repo, "edit nested fixture file")
 
@@ -746,7 +760,9 @@ class SelectCasesMappingTest(unittest.TestCase):
         self.assertIn("committed", res.stderr.lower())
 
         case_yaml.write_text(original_yaml, encoding="utf-8")
-        (self.repo / "docs/guide.md").write_text("# Uncommitted outside plugins\n", encoding="utf-8")
+        (self.repo / "docs/guide.md").write_text(
+            "# Uncommitted outside plugins\n", encoding="utf-8"
+        )
         res_outside = _run_select(self.repo)
         self.assertEqual(0, res_outside.returncode, res_outside.stderr)
         blocks = _parse_blocks(res_outside.stdout)

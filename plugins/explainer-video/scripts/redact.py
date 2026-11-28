@@ -71,7 +71,9 @@ _HOME = re.compile(
 _EMAIL = re.compile(
     r"(?<![\w.%+-])[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
 )
-_KEYWORD = r"key|secret|token|passw(?:or)?d|passphrase|pwd|(?<![a-z])(?:pass|pw)(?![a-z])"
+_KEYWORD = (
+    r"key|secret|token|passw(?:or)?d|passphrase|pwd|(?<![a-z])(?:pass|pw)(?![a-z])"
+)
 _ASSIGNMENT = re.compile(
     rf"""(?i)({_KEYWORD})(["']?(?:\s*[:=]+>?)+\s*)(?!<redacted:)("[^"]*"|'[^']*'|\S+)"""
 )
@@ -146,7 +148,9 @@ class Redactor:
         lowered = text.lower()
         for rule in self.rules:
             if not rule.keywords or any(k in lowered for k in rule.keywords):
-                text = rule.pattern.sub(_placeholder(f"<redacted:{rule.id}>", self.allow), text)
+                text = rule.pattern.sub(
+                    _placeholder(f"<redacted:{rule.id}>", self.allow), text
+                )
         for pattern, replacement in _PASSES:
             text = pattern.sub(replacement, text)
         for index, (_, label) in enumerate(_PRE_PASSES):
@@ -163,18 +167,25 @@ class Redactor:
 _TERMINATOR = re.compile(r"""[`'"\s;]|\\[nr]|""")
 
 
-def _placeholder(label: str, allow: frozenset[str] = frozenset()) -> Callable[[re.Match[str]], str]:
+def _placeholder(
+    label: str, allow: frozenset[str] = frozenset()
+) -> Callable[[re.Match[str]], str]:
     """Replace a whole rule match, keeping each line break it held and, after the last capture group,
     the one bare terminator gitleaks rules match after a secret. A rule whose groups mark only part
     of the secret (jwt-base64's header markers) leaves secret text on either side of them."""
 
     def swap(match: re.Match[str]) -> str:
-        groups = [i for i in range(1, (match.re.groups or 0) + 1) if match.start(i) >= 0]
+        groups = [
+            i for i in range(1, (match.re.groups or 0) + 1) if match.start(i) >= 0
+        ]
         first = min((match.start(i) for i in groups), default=match.start())
         cut = max((match.end(i) for i in groups), default=match.end())
         if match.string[first:cut] in allow:
             return match[0]
-        lead, tail = match.string[match.start():first], match.string[cut:match.end()]
+        lead, tail = (
+            match.string[match.start() : first],
+            match.string[cut : match.end()],
+        )
         kept = tail if _TERMINATOR.fullmatch(tail) else "\n" * tail.count("\n")
         return label + "\n" * lead.count("\n") + kept
 
@@ -193,7 +204,9 @@ def load_redactor(path: Path = RULES_FILE, allow: Iterable[str] = ()) -> Redacto
         data = json.loads(path.read_text(encoding="utf-8"))
         entries = list(data["rules"])
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return Redactor((), {path.name: f"{type(exc).__name__}: {exc}"}, allow=frozenset(allow))
+        return Redactor(
+            (), {path.name: f"{type(exc).__name__}: {exc}"}, allow=frozenset(allow)
+        )
     rules: list[Rule] = []
     skipped: dict[str, str] = {}
     for index, entry in enumerate(entries):
@@ -210,11 +223,15 @@ def load_redactor(path: Path = RULES_FILE, allow: Iterable[str] = ()) -> Redacto
             )
         except (re.error, Warning, KeyError, TypeError) as exc:
             skipped[rule_id] = f"{type(exc).__name__}: {exc}"
-    return Redactor(tuple(rules), skipped, str(data.get("source_version", "")), frozenset(allow))
+    return Redactor(
+        tuple(rules), skipped, str(data.get("source_version", "")), frozenset(allow)
+    )
 
 
 MIN_NAME = 2
-_PLACEHOLDER = re.compile(r"(<(?:host-\d+(?::[\w-]+)?|" + "|".join(_KINDS) + r"|redacted:[\w-]+)>)")
+_PLACEHOLDER = re.compile(
+    r"(<(?:host-\d+(?::[\w-]+)?|" + "|".join(_KINDS) + r"|redacted:[\w-]+)>)"
+)
 _OCTET = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
 _IPV4 = re.compile(rf"(?<![\w.]){_OCTET}(?:\.{_OCTET}){{3}}(?!\.?\d|\w)")
 _HEX = r"[0-9A-Fa-f]{1,4}"
@@ -265,14 +282,21 @@ class PublishRedactor:
 
     def _swap(self, match: re.Match[str]) -> str:
         placeholder = self.placeholders.get(match["name"].lower(), _TYPED["identifier"])
-        return placeholder if placeholder.startswith("<host") else placeholder + (match["dns"] or "")
+        return (
+            placeholder
+            if placeholder.startswith("<host")
+            else placeholder + (match["dns"] or "")
+        )
 
     def redact(self, text: str) -> str:
         text = self._paths(_EMAIL.sub(_TYPED["email"], text))
         text = self._paths(self.redactor.redact(text))
         if self.names:
             parts = _PLACEHOLDER.split(text)
-            text = "".join(part if index % 2 else self.names.sub(self._swap, part) for index, part in enumerate(parts))
+            text = "".join(
+                part if index % 2 else self.names.sub(self._swap, part)
+                for index, part in enumerate(parts)
+            )
         text = _TAILNET.sub(_TYPED["host"], text)
         return _IPV6.sub(_TYPED["ip"], _IPV4.sub(_TYPED["ip"], text))
 
@@ -290,13 +314,23 @@ def _settle(claimed: set[str]) -> str:
         return next(iter(claimed))
     if all(p.endswith(":config>") for p in claimed):
         return _TYPED["config"]
-    return _TYPED["host"] if all(p.startswith("<host-") for p in claimed) else _TYPED["identifier"]
+    return (
+        _TYPED["host"]
+        if all(p.startswith("<host-") for p in claimed)
+        else _TYPED["identifier"]
+    )
 
 
 def _path_pattern(path: str) -> re.Pattern[str]:
     parts = [part for part in re.split(_SEP, path) if part]
     letter = None
-    if path[0] in "\\/" and len(parts) > 1 and parts[0].lower() == "mnt" and len(parts[1]) == 1 and parts[1].isalpha():
+    if (
+        path[0] in "\\/"
+        and len(parts) > 1
+        and parts[0].lower() == "mnt"
+        and len(parts[1]) == 1
+        and parts[1].isalpha()
+    ):
         letter, parts = parts[1], parts[2:]
     elif re.fullmatch(r"[A-Za-z]:", parts[0]):
         letter, parts = parts[0][0], parts[1:]
@@ -318,13 +352,21 @@ def publish_redactor(
 ) -> PublishRedactor:
     machine_hosts, machine_users = _this_machine() if machine is None else machine
     entries = sources.all()
-    ordinal = {host: f"<host-{n}>" for n, host in enumerate(sorted({e.host for e in entries}), 1)}
+    ordinal = {
+        host: f"<host-{n}>"
+        for n, host in enumerate(sorted({e.host for e in entries}), 1)
+    }
     local = next((e.host for e in entries if e.via is None), None)
     machine_tag = ordinal[local] if local is not None else f"<host-{len(ordinal) + 1}>"
     names: dict[str, set[str]] = {}
     paths: dict[str, set[str]] = {}
 
-    def claim(table: dict[str, set[str]], identifier: str, placeholder: str, minimum: int = MIN_NAME) -> None:
+    def claim(
+        table: dict[str, set[str]],
+        identifier: str,
+        placeholder: str,
+        minimum: int = MIN_NAME,
+    ) -> None:
         identifier = identifier.strip()
         if table is paths:
             identifier = identifier.rstrip("\\/")
@@ -358,18 +400,34 @@ def publish_redactor(
         claim(names, name, _TYPED["user"])
     for item in extra:
         item = item.strip()
-        claim(paths if "/" in item or "\\" in item else names, item, _TYPED["identifier"], 1)
+        claim(
+            paths if "/" in item or "\\" in item else names,
+            item,
+            _TYPED["identifier"],
+            1,
+        )
         home = _HOME.match(item)
-        if home and item[home.end():]:
-            claim(paths, "~" + item[home.end():], _TYPED["identifier"], 1)
-    placeholders = {key: _settle(claimed) for key, claimed in {**names, **paths}.items()}
+        if home and item[home.end() :]:
+            claim(paths, "~" + item[home.end() :], _TYPED["identifier"], 1)
+    placeholders = {
+        key: _settle(claimed) for key, claimed in {**names, **paths}.items()
+    }
     ordered = sorted(names, key=len, reverse=True)
     return PublishRedactor(
         load_redactor(path, allow),
         placeholders,
-        tuple((_path_pattern(key), placeholders[key]) for key in sorted(paths, key=len, reverse=True)),
+        tuple(
+            (_path_pattern(key), placeholders[key])
+            for key in sorted(paths, key=len, reverse=True)
+        ),
         re.compile(
-            _NAME_BEFORE + "(?P<name>" + "|".join(map(re.escape, ordered)) + ")" + _DNS_SUFFIX + _NAME_AFTER, re.I
+            _NAME_BEFORE
+            + "(?P<name>"
+            + "|".join(map(re.escape, ordered))
+            + ")"
+            + _DNS_SUFFIX
+            + _NAME_AFTER,
+            re.I,
         )
         if ordered
         else None,

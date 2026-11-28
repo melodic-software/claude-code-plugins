@@ -916,6 +916,7 @@ def test_plugin_usage_counts_plugin_skills_only(tmp_path):
 
 def test_plugin_usage_counts_user_typed_commands(tmp_path):
     """A typed `/<plugin>:<skill>` never reaches the Skill tool but still counts."""
+
     def typed(name):
         return (
             f"<command-message>x</command-message>\n<command-name>{name}</command-name>"

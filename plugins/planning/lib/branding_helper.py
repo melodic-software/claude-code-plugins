@@ -23,8 +23,15 @@ MANAGED_DIRS = {
     "linux": Path("/etc/claude-code"),
     "win32": Path("C:/Program Files/ClaudeCode"),
 }
-FONT_DATA_URL_RE = re.compile(r"url\(data:(font/(?:woff2|woff|ttf|otf));base64,([A-Za-z0-9+/=]+)\)")
-FONT_EXT = {"font/woff2": "woff2", "font/woff": "woff", "font/ttf": "ttf", "font/otf": "otf"}
+FONT_DATA_URL_RE = re.compile(
+    r"url\(data:(font/(?:woff2|woff|ttf|otf));base64,([A-Za-z0-9+/=]+)\)"
+)
+FONT_EXT = {
+    "font/woff2": "woff2",
+    "font/woff": "woff",
+    "font/ttf": "ttf",
+    "font/otf": "otf",
+}
 
 LOGO_SLOT_CSS = "\n".join(
     (
@@ -57,9 +64,13 @@ def logo_slot_html(logo: dict | None) -> str:
         parts.append(str(logo["svg"]))
     elif kind == "image" and logo.get("dataUrl"):
         aria = html.escape(label or "Brand logo", quote=True)
-        parts.append(f'<span class="rv-brand-mark rv-logo" role="img" aria-label="{aria}"></span>')
+        parts.append(
+            f'<span class="rv-brand-mark rv-logo" role="img" aria-label="{aria}"></span>'
+        )
     if label:
-        parts.append(f'<span class="rv-brand-label">{html.escape(label, quote=True)}</span>')
+        parts.append(
+            f'<span class="rv-brand-label">{html.escape(label, quote=True)}</span>'
+        )
     return f'<div class="rv-brand">{"".join(parts)}</div>'
 
 
@@ -80,7 +91,9 @@ def _managed_settings_files(managed_dir: Path | None = None) -> list[Path]:
     try:
         if dropin.is_dir():
             names = sorted(
-                p.name for p in dropin.iterdir() if p.name.endswith(".json") and not p.name.startswith(".")
+                p.name
+                for p in dropin.iterdir()
+                if p.name.endswith(".json") and not p.name.startswith(".")
             )
             files.extend(dropin / name for name in names)
     except OSError:
@@ -122,7 +135,12 @@ def _installed_branding_option(managed_dir: Path | None = None) -> str | None:
     user_settings = None
     if "cache" in parts:
         idx = len(parts) - 1 - parts[::-1].index("cache")
-        if idx > 0 and parts[idx - 1] == "plugins" and len(parts) - idx == 4 and all(parts[idx + 1 :]):
+        if (
+            idx > 0
+            and parts[idx - 1] == "plugins"
+            and len(parts) - idx == 4
+            and all(parts[idx + 1 :])
+        ):
             marketplace, name = parts[idx + 1], parts[idx + 2]
             plugin_id = f"{name}@{marketplace}"
             config_root = "/".join(parts[: idx - 1]) or "/"
@@ -131,7 +149,11 @@ def _installed_branding_option(managed_dir: Path | None = None) -> str | None:
         cfg_dir = os.environ.get("CLAUDE_CONFIG_DIR")
         if cfg_dir:
             user_settings = Path(cfg_dir) / "settings.json"
-    resolved = _read_branding_from_file(user_settings, plugin_id) if user_settings is not None else None
+    resolved = (
+        _read_branding_from_file(user_settings, plugin_id)
+        if user_settings is not None
+        else None
+    )
     for managed_file in _managed_settings_files(managed_dir):
         val = _read_branding_from_file(managed_file, plugin_id)
         if val is not None:
@@ -139,7 +161,12 @@ def _installed_branding_option(managed_dir: Path | None = None) -> str | None:
     return resolved or None
 
 
-def resolve_branding(project_root: Path | str | None = None, *, option: str | None = None, team_ref: str | None = None) -> dict:
+def resolve_branding(
+    project_root: Path | str | None = None,
+    *,
+    option: str | None = None,
+    team_ref: str | None = None,
+) -> dict:
     """Resolve branding for `project_root` via `lib/view-settings.mjs branding`."""
     if not VIEW_SETTINGS.is_file():
         return dict(EMPTY)
@@ -157,7 +184,15 @@ def resolve_branding(project_root: Path | str | None = None, *, option: str | No
     else:
         env.pop("CLAUDE_PROJECT_DIR", None)
     try:
-        proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=10, check=False, env=env)
+        proc = subprocess.run(
+            cmd,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            env=env,
+        )
     except (OSError, subprocess.SubprocessError):
         return dict(EMPTY)
     if proc.returncode != 0:
@@ -167,7 +202,11 @@ def resolve_branding(project_root: Path | str | None = None, *, option: str | No
         data = json.loads(first)
     except ValueError:
         return dict(EMPTY)
-    logo = data.get("logo") if isinstance(data.get("logo"), dict) else {"kind": None, "label": None}
+    logo = (
+        data.get("logo")
+        if isinstance(data.get("logo"), dict)
+        else {"kind": None, "label": None}
+    )
     slot_css = logo_slot_css(logo)
     raw_css = str(data.get("css") or "")
     fonts: dict[str, tuple[str, bytes]] = {}

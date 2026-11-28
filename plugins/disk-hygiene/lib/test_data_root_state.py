@@ -93,13 +93,11 @@ class CrossLanguageParityTests(unittest.TestCase):
             "id-٢",
         )
         sh_text = RUN_PYTHON_HOOK_SH.read_text(encoding="utf-8")
-        self.assertIn('${session//[^a-zA-Z0-9_-]/_}', sh_text)
+        self.assertIn("${session//[^a-zA-Z0-9_-]/_}", sh_text)
 
         bash_bin = shutil.which("bash")
         self.assertIsNotNone(bash_bin, "bash required for cross-language parity test")
-        bash_script = (
-            'for session in "$@"; do printf "%s\\n" "${session//[^a-zA-Z0-9_-]/_}"; done'
-        )
+        bash_script = 'for session in "$@"; do printf "%s\\n" "${session//[^a-zA-Z0-9_-]/_}"; done'
         bash_run = subprocess.run(
             [bash_bin, "-c", bash_script, "_", *cases],
             capture_output=True,
@@ -145,7 +143,9 @@ class CrossLanguageParityTests(unittest.TestCase):
                 py_safe = data_root_state.sanitize_session_id(raw)
                 self.assertEqual(bash_safe, py_safe)
                 self.assertEqual(node_safe, py_safe)
-                self.assertEqual(f"{py_safe}.json", engine_grammar.run_marker_filename(raw))
+                self.assertEqual(
+                    f"{py_safe}.json", engine_grammar.run_marker_filename(raw)
+                )
                 monitor_path = guard_launch_monitor._marker_path_candidates(
                     "/r", raw, ".warned"
                 )[0]
@@ -198,7 +198,9 @@ class DataRootAndCleanRunStoreTests(unittest.TestCase):
             {"version": 1, "ends_with": plan},
         )
         self.assertFalse(
-            store.is_open("sess-1", now=marker.stat().st_mtime + store.idle_timeout_seconds + 1.0)
+            store.is_open(
+                "sess-1", now=marker.stat().st_mtime + store.idle_timeout_seconds + 1.0
+            )
         )
 
     def test_manual_lane_survives_preview_step(self) -> None:

@@ -180,7 +180,10 @@ class EachSense(unittest.TestCase):
         self.assertEqual((code, out), (0, ""))
 
     def test_a_sense_ending_its_line_ignores_the_next_line(self):
-        lines = ["Edit the settings.json surface", "the next line starts with an article"]
+        lines = [
+            "Edit the settings.json surface",
+            "the next line starts with an article",
+        ]
         code, out, err = run_gate({"docs/guide.md": "\n".join(lines)})
         self.assertEqual(code, 1, out + err)
         self.assertEqual(out, f"docs/guide.md:1: surface-config: {lines[0]}\n")

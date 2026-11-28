@@ -273,7 +273,9 @@ class TestExportLedger(SessionCase):
         self.assertNotIn("[Q7]", rows[0])
         self.assertIn("[J1]", rows[1])
         self.assertIn("[J2]", rows[2])
-        self.assertIn("- gap | Q1-Q6 | never assigned\n", ledger.read_text(encoding="utf-8"))
+        self.assertIn(
+            "- gap | Q1-Q6 | never assigned\n", ledger.read_text(encoding="utf-8")
+        )
         rc, out = self.check("--ledger", ledger)
         self.assertEqual(rc, 0, out)
 
@@ -378,7 +380,9 @@ class TestExportLedger(SessionCase):
     def test_a_new_id_never_lands_in_a_declared_gap(self):
         self.session([question("Q1"), question("J1")], [])
         _, rows, _ = exporters.merged_register(self.dir, self.GAPPED)
-        self.assertEqual([(r["n"], r["id"]) for r in rows], [("Q1", "Q1"), ("Q10", "J1")])
+        self.assertEqual(
+            [(r["n"], r["id"]) for r in rows], [("Q1", "Q1"), ("Q10", "J1")]
+        )
         self.assertTrue(rows[1]["resolution"].startswith("[J1]"), rows[1])
         self.assertEqual(
             exporters.numbering(["Q1", "J1"], {"Q1": 1}, [(2, 9)]), {"Q1": 1, "J1": 10}
@@ -387,10 +391,14 @@ class TestExportLedger(SessionCase):
     def test_a_page_q_id_inside_a_declared_gap_is_numbered_after_it(self):
         self.session([question("Q1"), question("Q5")], [])
         _, rows, _ = exporters.merged_register(self.dir, self.GAPPED)
-        self.assertEqual([(r["n"], r["id"]) for r in rows], [("Q1", "Q1"), ("Q10", "Q5")])
+        self.assertEqual(
+            [(r["n"], r["id"]) for r in rows], [("Q1", "Q1"), ("Q10", "Q5")]
+        )
         self.assertTrue(rows[1]["resolution"].startswith("[Q5]"), rows[1])
 
-    def test_export_ledger_keeps_a_gap_line_past_the_last_row_and_the_gate_accepts_it(self):
+    def test_export_ledger_keeps_a_gap_line_past_the_last_row_and_the_gate_accepts_it(
+        self,
+    ):
         self.session([question("Q1"), question("Q2")], [])
         ledger = self.tmp / "ledger.md"
         ledger.write_text(
@@ -695,13 +703,16 @@ class TestExportBrief(SessionCase):
         self.assertEqual(
             merged, self.PLAN_HEAD + self.brief_section(ledger) + self.PLAN_TAIL
         )
-        rc, out = self.check("--ledger", with_records(ledger), "--brief", plan, "--procedure")
+        rc, out = self.check(
+            "--ledger", with_records(ledger), "--brief", plan, "--procedure"
+        )
         self.assertEqual(rc, 0, out)
         self.assertIn("brief=ok", out)
 
     def test_into_keeps_a_crlf_file_crlf(self):
         head, stale, tail = (
-            x.replace("\n", "\r\n") for x in (self.PLAN_HEAD, self.STALE, self.PLAN_TAIL)
+            x.replace("\n", "\r\n")
+            for x in (self.PLAN_HEAD, self.STALE, self.PLAN_TAIL)
         )
         ledger, plan = self.merged_plan(head + stale + tail)
         self.assertEqual(
@@ -728,7 +739,9 @@ class TestExportBrief(SessionCase):
         )
 
     def test_into_reads_fences_as_the_gate_does(self):
-        nested = "## Brief\n\n### TLDR\n\n````markdown\n```\n## Plan\n```\n~~~\n````\n\n"
+        nested = (
+            "## Brief\n\n### TLDR\n\n````markdown\n```\n## Plan\n```\n~~~\n````\n\n"
+        )
         ledger, plan = self.merged_plan(self.PLAN_HEAD + nested + self.PLAN_TAIL)
         self.assertEqual(
             plan.read_bytes().decode("utf-8"),
@@ -745,7 +758,8 @@ class TestExportBrief(SessionCase):
                 "2 `## Brief` headings",
             ),
             (
-                self.PLAN_HEAD + "## Brief\n\n```\nnever closed\n\n## Plan\n\n1. First step.\n",
+                self.PLAN_HEAD
+                + "## Brief\n\n```\nnever closed\n\n## Plan\n\n1. First step.\n",
                 "a fenced block that never closes",
             ),
         ):
@@ -769,10 +783,18 @@ class TestExportBrief(SessionCase):
 
     def test_merged_plan_passes_markdownlint(self):
         if not MARKDOWNLINT:
-            self.skipTest("markdownlint-cli2 not installed; `npm ci` at the repository root")
+            self.skipTest(
+                "markdownlint-cli2 not installed; `npm ci` at the repository root"
+            )
         _, plan = self.merged_plan(self.PLAN_HEAD + self.STALE + self.PLAN_TAIL)
         org = subprocess.run(
-            ["bash", str(REPO / "lib" / "org-standards.sh"), "dir", "--root", str(REPO)],
+            [
+                "bash",
+                str(REPO / "lib" / "org-standards.sh"),
+                "dir",
+                "--root",
+                str(REPO),
+            ],
             capture_output=True,
             text=True,
             timeout=120,
@@ -781,9 +803,13 @@ class TestExportBrief(SessionCase):
         if (org.returncode != 0 or not config.is_file()) and (
             os.environ.get("CI") or os.environ.get("STANDARDS_DIR")
         ):
-            self.fail("the standards org layer's .markdownlint-cli2.jsonc could not be read, and CI or STANDARDS_DIR says it must be")
+            self.fail(
+                "the standards org layer's .markdownlint-cli2.jsonc could not be read, and CI or STANDARDS_DIR says it must be"
+            )
         if org.returncode != 0 or not config.is_file():
-            self.skipTest("the standards org layer's .markdownlint-cli2.jsonc could not be read")
+            self.skipTest(
+                "the standards org layer's .markdownlint-cli2.jsonc could not be read"
+            )
         shutil.copy(config, self.tmp)
         p = subprocess.run(
             [MARKDOWNLINT, plan.name],
@@ -863,7 +889,9 @@ class TestExportBrief(SessionCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("brief=ok", out)
 
-    def test_confirmed_commitment_stays_on_its_decision_and_archived_is_out_of_scope(self):
+    def test_confirmed_commitment_stays_on_its_decision_and_archived_is_out_of_scope(
+        self,
+    ):
         self.decided()
         text = self.export("brief").read_text(encoding="utf-8")
         assumptions = text.split("### Captured assumptions")[1].split("###")[0]
@@ -873,7 +901,9 @@ class TestExportBrief(SessionCase):
         scope = text.split("### Out-of-scope")[1].split("###")[0]
         self.assertIn("Off the chosen path.", scope)
 
-    COVERAGE = "Are the criteria missing an unwanted-behavior case and a state-driven case?"
+    COVERAGE = (
+        "Are the criteria missing an unwanted-behavior case and a state-driven case?"
+    )
 
     SECOND = "Which reader is the report for?"
 
@@ -888,7 +918,12 @@ class TestExportBrief(SessionCase):
         path = self.dir / "questions.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["notes"] = [
-            {"at": "2026-09-24T10:05:00Z", "by": "claude", "text": self.COVERAGE, "needsAnswer": True},
+            {
+                "at": "2026-09-24T10:05:00Z",
+                "by": "claude",
+                "text": self.COVERAGE,
+                "needsAnswer": True,
+            },
             *asks,
         ]
         path.write_text(json.dumps(doc), encoding="utf-8")
@@ -896,25 +931,37 @@ class TestExportBrief(SessionCase):
         return text.split("### Captured assumptions")[1].split("###")[0]
 
     def test_an_unanswered_notes_ask_is_reported_under_captured_assumptions(self):
-        before = {**event(2, None, "note", text="An earlier note."), "at": "2026-09-24T10:01:00Z"}
+        before = {
+            **event(2, None, "note", text="An earlier note."),
+            "at": "2026-09-24T10:01:00Z",
+        }
         assumptions = self.with_coverage_prompt([before])
         self.assertIn(f"- asked in Notes, not answered: {self.COVERAGE}\n", assumptions)
 
     def test_an_answered_notes_ask_is_not_reported(self):
-        reply = {**event(2, None, "note", text="Neither applies."), "at": "2026-09-24T10:06:00Z"}
+        reply = {
+            **event(2, None, "note", text="Neither applies."),
+            "at": "2026-09-24T10:06:00Z",
+        }
         assumptions = self.with_coverage_prompt([reply])
         self.assertNotIn("asked in Notes", assumptions)
 
     def test_one_reply_answers_only_the_oldest_of_two_asks(self):
         second = self.ask("2026-09-24T10:05:00Z")
-        reply = {**event(2, None, "note", text="Neither applies."), "at": "2026-09-24T10:06:00Z"}
+        reply = {
+            **event(2, None, "note", text="Neither applies."),
+            "at": "2026-09-24T10:06:00Z",
+        }
         assumptions = self.with_coverage_prompt([reply], second)
         self.assertNotIn(self.COVERAGE, assumptions)
         self.assertIn(f"- asked in Notes, not answered: {self.SECOND}\n", assumptions)
 
     def test_a_reply_before_an_ask_does_not_answer_it(self):
         later = self.ask("2026-09-24T10:07:00Z")
-        reply = {**event(2, None, "note", text="Neither applies."), "at": "2026-09-24T10:06:00Z"}
+        reply = {
+            **event(2, None, "note", text="Neither applies."),
+            "at": "2026-09-24T10:06:00Z",
+        }
         assumptions = self.with_coverage_prompt([reply], later)
         self.assertNotIn(self.COVERAGE, assumptions)
         self.assertIn(f"- asked in Notes, not answered: {self.SECOND}\n", assumptions)
@@ -1020,7 +1067,9 @@ class TestBriefIds(SessionCase):
         )
         return ledger
 
-    def test_the_ledger_constraint_section_fills_constraints_without_a_restatement(self):
+    def test_the_ledger_constraint_section_fills_constraints_without_a_restatement(
+        self,
+    ):
         self.session([question("Q1")], [])
         text = self.brief_with(self.constraint_ledger())
         constraints = text.split("### Constraints")[1].split("###")[0]
@@ -1085,7 +1134,9 @@ class TestBriefIds(SessionCase):
         self.assertNotIn("[Q4]", text)
         ledger = self.export("ledger")
         brief = self.export("brief")
-        self.assertIn("- gap | Q2-Q2 | never assigned\n", ledger.read_text(encoding="utf-8"))
+        self.assertIn(
+            "- gap | Q2-Q2 | never assigned\n", ledger.read_text(encoding="utf-8")
+        )
         rc, out = self.check("--ledger", ledger, "--brief", brief)
         self.assertEqual(rc, 0, out)
         declared = ledger.read_text(encoding="utf-8").replace(
@@ -1142,7 +1193,8 @@ class TestBriefRestatements(SessionCase):
             text,
         )
         self.assertEqual(
-            self.section(text, "Goal"), ["Cut p75 load time.", "", "- Finish line: not settled yet"]
+            self.section(text, "Goal"),
+            ["Cut p75 load time.", "", "- Finish line: not settled yet"],
         )
         self.assertEqual(
             self.section(text, "Acceptance criteria"),
@@ -1172,7 +1224,8 @@ class TestBriefRestatements(SessionCase):
             "- Restatement: UNCONFIRMED (latest rev 1); no rev was confirmed", text
         )
         self.assertEqual(
-            self.section(text, "Goal"), ["Export test", "", "- Finish line: not settled yet"]
+            self.section(text, "Goal"),
+            ["Export test", "", "- Finish line: not settled yet"],
         )
         self.assertIn("- none recorded in the interview surface", text)
 
@@ -1192,7 +1245,8 @@ class TestBriefRestatements(SessionCase):
         text = self.export("brief").read_text(encoding="utf-8")
         self.assertIn("- Restatement: confirmed at rev 1,", text)
         self.assertEqual(
-            self.section(text, "Goal"), ["Legacy goal.", "", "- Finish line: not settled yet"]
+            self.section(text, "Goal"),
+            ["Legacy goal.", "", "- Finish line: not settled yet"],
         )
 
     def test_restated_problem_and_work_size_fill_their_sections(self):
@@ -1215,7 +1269,11 @@ class TestBriefRestatements(SessionCase):
     def test_restated_tldr_leads_the_tldr_ahead_of_the_counts(self):
         tldr = ["- Ships the build cache", "- Leaves remote caching out"]
         text = self.brief(
-            [self.rev(1, goal="Ship it.", acceptance="- it ships", tldr="\n".join(tldr))],
+            [
+                self.rev(
+                    1, goal="Ship it.", acceptance="- it ships", tldr="\n".join(tldr)
+                )
+            ],
             [self.confirm(2, 1)],
         )
         lines = self.section(text, "TLDR")
@@ -1262,16 +1320,16 @@ class TestBriefRestatements(SessionCase):
             self.section(text, "Deferred questions"),
             [f"- {x}; **arbiter: /planning:plan**" for x in deferred + owned],
         )
-        self.assertEqual(
-            self.section(text, "Decisions"), [f"- {x}" for x in decisions]
-        )
+        self.assertEqual(self.section(text, "Decisions"), [f"- {x}" for x in decisions])
         self.assertNotIn("- none", self.section(text, "Deferred questions"))
         rc, out = self.check(
             "--ledger", self.export("ledger"), "--brief", self.export("brief")
         )
         self.assertEqual(rc, 0, out)
 
-    def test_restated_adr_verdicts_get_their_own_section_before_deferred_questions(self):
+    def test_restated_adr_verdicts_get_their_own_section_before_deferred_questions(
+        self,
+    ):
         verdicts = [
             "Q3 failed-delivery storage: ADR recorded; passes the test's hard-to-reverse part",
             "Q4 alert channel: no ADR; a process decision",
@@ -1287,8 +1345,12 @@ class TestBriefRestatements(SessionCase):
             ],
             [self.confirm(2, 1)],
         )
-        self.assertEqual(self.section(text, "ADR verdicts"), [f"- {x}" for x in verdicts])
-        self.assertLess(text.index("### ADR verdicts"), text.index("### Deferred questions"))
+        self.assertEqual(
+            self.section(text, "ADR verdicts"), [f"- {x}" for x in verdicts]
+        )
+        self.assertLess(
+            text.index("### ADR verdicts"), text.index("### Deferred questions")
+        )
         rc, out = self.check(
             "--ledger", self.export("ledger"), "--brief", self.export("brief")
         )
@@ -1301,7 +1363,11 @@ class TestBriefRestatements(SessionCase):
 
     def test_a_restated_deferred_of_none_is_no_entry(self):
         text = self.brief(
-            [self.rev(1, deferred="- none", planningOwned="- None.\n- cache key layout")],
+            [
+                self.rev(
+                    1, deferred="- none", planningOwned="- None.\n- cache key layout"
+                )
+            ],
             [self.confirm(2, 1)],
         )
         self.assertEqual(
@@ -1408,7 +1474,8 @@ class TestBriefRestatements(SessionCase):
         text = self.export("brief").read_text(encoding="utf-8")
         self.assertIn("- Restatement: UNCONFIRMED (no restatement posted)", text)
         self.assertEqual(
-            self.section(text, "Goal"), ["Export test", "", "- Finish line: not settled yet"]
+            self.section(text, "Goal"),
+            ["Export test", "", "- Finish line: not settled yet"],
         )
         rc, out = self.check(
             "--ledger", self.export("ledger"), "--brief", self.export("brief")
@@ -1432,7 +1499,8 @@ class TestBriefRestatements(SessionCase):
         text = self.brief([self.rev(1, acceptance="- a")], [self.confirm(2, 1)])
         self.assertIn("- Restatement: confirmed at rev 1,", text)
         self.assertEqual(
-            self.section(text, "Goal"), ["Export test", "", "- Finish line: not settled yet"]
+            self.section(text, "Goal"),
+            ["Export test", "", "- Finish line: not settled yet"],
         )
         rc, out = self.gate()
         self.assertEqual(rc, 1, out)
@@ -1581,20 +1649,23 @@ class TestBriefDecisionsOnce(SessionCase):
                 self.assertEqual(
                     sorted(x for x in set(lines) if lines.count(x) > 1), []
                 )
-                leads = [
-                    x.split()[1] for x in lines if re.match(r"^- Q[0-9]+\b", x)
-                ]
+                leads = [x.split()[1] for x in lines if re.match(r"^- Q[0-9]+\b", x)]
                 twice = sorted({q for q in leads if leads.count(q) > 1})
                 self.assertEqual(twice, [])
                 answered = {f"Q{i}" for i in range(1, 29)} - {"Q13"}
                 if name == "restated":
                     self.assertNotIn("- Q2 Short Q2:", text)
-                    self.assertIn("- stdlib only (Q2)", self.section(text, "Constraints"))
+                    self.assertIn(
+                        "- stdlib only (Q2)", self.section(text, "Constraints")
+                    )
                 self.assertEqual(set(leads), answered)
 
     def test_a_cut_stale_or_uncopied_restatement_line_keeps_the_row_line(self):
         long = " ".join(["Keep the build cache on the runner's local disk."] * 8)
-        qs = [question("Q1", recommendation=long), *(question(f"Q{i}") for i in (2, 3, 4))]
+        qs = [
+            question("Q1", recommendation=long),
+            *(question(f"Q{i}") for i in (2, 3, 4)),
+        ]
         events = [event(i, f"Q{i}", "accept") for i in range(1, 5)]
         self.session(qs, events)
         recap, _ = exporters.confirmation_recap(self.dir, 20000)
@@ -1611,7 +1682,9 @@ class TestBriefDecisionsOnce(SessionCase):
         self.assertIn(f"- Q1 Short Q1: accepted: {long}\n", constraints)
         self.assertIn("- Q2 Short Q2: alt a: Alt a of Q2\n", constraints)
         self.assertEqual(text.splitlines().count(f"- {own}"), 1)
-        self.assertIn("- Q4 Short Q4: accepted: Recommended answer for Q4.", constraints)
+        self.assertIn(
+            "- Q4 Short Q4: accepted: Recommended answer for Q4.", constraints
+        )
 
     def test_commitments_ticked_at_confirm_leave_one_line_in_its_final_status(self):
         qs = [
@@ -1719,11 +1792,13 @@ class TestChangedRowsRecap(SessionCase):
         self.assertTrue(fits)
         got = self.sections(recap)
         self.assertEqual(
-            list(got), ["Needs your eye", "Caching", "Runners", "Other", "Terms and ADRs"]
+            list(got),
+            ["Needs your eye", "Caching", "Runners", "Other", "Terms and ADRs"],
         )
         eye = got["Needs your eye"]
         self.assertEqual(
-            self.titles(eye), ["Keep the lock file", "Who pays for storage", "Retry flaky steps"]
+            self.titles(eye),
+            ["Keep the lock file", "Who pays for storage", "Retry flaky steps"],
         )
         self.assertIn("if the build stays under ten minutes", eye[0])
         self.assertTrue(eye[0].startswith("Keep the lock file: keep it"), eye[0])
@@ -1740,11 +1815,21 @@ class TestChangedRowsRecap(SessionCase):
         self.assertEqual(got["Other"], ["Publish the report: weekly"])
         self.assertEqual(got["Terms and ADRs"], self.TERMS)
         self.assertNotIn("tip", self.titles(got["Terms and ADRs"]))
-        for word in ("::", "accepted", "hedged", "arbiter", "USER-RESERVED", "Q1", "answered"):
+        for word in (
+            "::",
+            "accepted",
+            "hedged",
+            "arbiter",
+            "USER-RESERVED",
+            "Q1",
+            "answered",
+        ):
             self.assertNotIn(word, recap)
 
     def test_changed_rows_compare_against_the_first_recap_and_appear_once(self):
-        first = exporters.first_recap_state(None, exporters.recap_rows(None, self.LEDGER))
+        first = exporters.first_recap_state(
+            None, exporters.recap_rows(None, self.LEDGER)
+        )
         second = self.LEDGER.replace("the slim image", "the full image")
         kept = exporters.first_recap_state(first, exporters.recap_rows(None, second))
         self.assertEqual(kept["Q2"], first["Q2"])
@@ -1760,24 +1845,39 @@ class TestChangedRowsRecap(SessionCase):
         got = self.sections(recap)
         self.assertEqual(
             list(got),
-            ["Needs your eye", "Caching", "Other", "Changed after you first saw it",
-             "Terms and ADRs"],
+            [
+                "Needs your eye",
+                "Caching",
+                "Other",
+                "Changed after you first saw it",
+                "Terms and ADRs",
+            ],
         )
         changed = got["Changed after you first saw it"]
-        self.assertEqual(self.titles(changed), ["Which runner image", "Keep the lock file"])
+        self.assertEqual(
+            self.titles(changed), ["Which runner image", "Keep the lock file"]
+        )
         self.assertEqual(changed[0], "Which runner image: the medium image")
         self.assertIn("drop it", changed[1])
-        self.assertEqual(self.titles(got["Needs your eye"]), ["Who pays for storage",
-                                                             "Retry flaky steps"])
-        self.assertEqual(self.titles(got["Other"]), ["Publish the report", "Name the job"])
+        self.assertEqual(
+            self.titles(got["Needs your eye"]),
+            ["Who pays for storage", "Retry flaky steps"],
+        )
+        self.assertEqual(
+            self.titles(got["Other"]), ["Publish the report", "Name the job"]
+        )
         self.assertNotIn("Unchanged", recap)
         said = [x for lines in got.values() for x in lines]
         self.assertEqual(len(said), len(set(said)), said)
 
     def test_with_nothing_changed_there_is_no_changed_section(self):
-        first = exporters.first_recap_state(None, exporters.recap_rows(None, self.LEDGER))
+        first = exporters.first_recap_state(
+            None, exporters.recap_rows(None, self.LEDGER)
+        )
         recap, _ = exporters.confirmation_recap(None, 20000, self.LEDGER, first)
-        self.assertEqual(recap, exporters.confirmation_recap(None, 20000, self.LEDGER)[0])
+        self.assertEqual(
+            recap, exporters.confirmation_recap(None, 20000, self.LEDGER)[0]
+        )
 
     def test_a_section_with_no_line_is_left_out(self):
         ledger = (
@@ -1787,7 +1887,9 @@ class TestChangedRowsRecap(SessionCase):
         recap, _ = exporters.confirmation_recap(None, 20000, ledger)
         self.assertEqual(recap, "**Other**\n- Share the cache: share it\n")
 
-    def test_commitments_fold_into_their_line_and_an_unconfirmed_one_needs_your_eye(self):
+    def test_commitments_fold_into_their_line_and_an_unconfirmed_one_needs_your_eye(
+        self,
+    ):
         ledger = (
             "# Interview ledger\n\n## Open-question register\n\n"
             "- Q1 | answered | round 1 | One writer? | answer:: accepted: yes; "
@@ -1801,7 +1903,9 @@ class TestChangedRowsRecap(SessionCase):
         got = self.sections(recap)
         self.assertEqual(list(got), ["Needs your eye", "Other"])
         eye = got["Needs your eye"]
-        self.assertEqual(self.titles(eye), ["Two writers", "Which runner image", "Quality bar"])
+        self.assertEqual(
+            self.titles(eye), ["Two writers", "Which runner image", "Quality bar"]
+        )
         self.assertTrue(eye[0].startswith("Two writers: no; "), eye[0])
         self.assertLess(eye[0].index("a lock"), eye[0].index("a queue"))
         self.assertEqual(eye[2], "Quality bar: production")
@@ -1836,7 +1940,10 @@ class TestChangedRowsRecap(SessionCase):
         self.assertNotIn("…", recap)
         for marker in ("::", "answered", "accepted:", "withdrawn", "arbiter", "Q30"):
             self.assertNotIn(marker, recap)
-        rows = {f"Q{n}": (title, res) for n, _, _, title, res, _ in exporters.parse_register(text)}
+        rows = {
+            f"Q{n}": (title, res)
+            for n, _, _, title, res, _ in exporters.parse_register(text)
+        }
         q38_title = rows["Q38"][0].rstrip("?")
         (q38,) = [x for x in lines if x.startswith(f"- {q38_title}: ")]
         self.assertIn("/planning:design", q38)
@@ -1848,12 +1955,21 @@ class TestChangedRowsRecap(SessionCase):
         self.assertNotEqual(cited, q18_answer)
         self.assertGreater(q31.index(cited), q31.index(q31_answer))
         self.assertNotIn(q18_title.rstrip("?"), recap)
-        self.assertIn("- Where is the limit set: an account setting with a team default. "
-                      "Basis: docs/settings.md:40-52", lines)
-        self.assertIn("- Is there a per-section item limit today: No: \"no limit on items per "
-                      "section except the shared digest's\"", lines)
-        self.assertIn("- every other decision: declined: layout rules with no trigger beyond "
-                      "the weighed alternative", lines)
+        self.assertIn(
+            "- Where is the limit set: an account setting with a team default. "
+            "Basis: docs/settings.md:40-52",
+            lines,
+        )
+        self.assertIn(
+            '- Is there a per-section item limit today: No: "no limit on items per '
+            "section except the shared digest's\"",
+            lines,
+        )
+        self.assertIn(
+            "- every other decision: declined: layout rules with no trigger beyond "
+            "the weighed alternative",
+            lines,
+        )
         said = [x for x in lines if x]
         self.assertEqual(len(said), len(set(said)), said)
 
@@ -1867,7 +1983,9 @@ class TestChangedRowsRecap(SessionCase):
         lines = recap.splitlines()
         self.assertEqual(len(lines), 2, lines)
         self.assertTrue(lines[0].startswith("Q2 answered: "), lines)
-        self.assertEqual(lines[1], "Unchanged since the last recap (2): 1 answered, 1 open")
+        self.assertEqual(
+            lines[1], "Unchanged since the last recap (2): 1 answered, 1 open"
+        )
 
 
 class TestSupersededCommitments(SessionCase):
@@ -1916,9 +2034,7 @@ class TestResolvedOwnAnswer(SessionCase):
         )
         ops = self.tmp / "reply.json"
         ops.write_text(
-            json.dumps(
-                {"ops": [{"op": "reply", "id": "Q1", "resolution": self.READ}]}
-            ),
+            json.dumps({"ops": [{"op": "reply", "id": "Q1", "resolution": self.READ}]}),
             encoding="utf-8",
         )
         rc, out = self.rp("apply", "--file", str(ops))
@@ -2059,8 +2175,13 @@ class TestBriefIntent(SessionCase):
     def test_intent_holds_the_live_asks_and_note_verbatim_before_the_goal(self):
         events = [
             event(1, "Q1", "ask", text="Does the cache survive a runner restart?"),
-            event(2, None, "note", text="I mostly care about the nightly job | not PRs."),
-            {**event(3, "Q2", "ask", text="Skip the cache entirely?"), "withdrawn": True},
+            event(
+                2, None, "note", text="I mostly care about the nightly job | not PRs."
+            ),
+            {
+                **event(3, "Q2", "ask", text="Skip the cache entirely?"),
+                "withdrawn": True,
+            },
             event(4, "Q2", "ask", text="Which bucket holds it?"),
             event(5, "Q3", "own", text="Keep it on local disk."),
         ]
@@ -2195,7 +2316,10 @@ class TestBriefIntent(SessionCase):
             decisions="- Q2 accepted: Recommended answer for Q2.",
         )
         self.session(
-            [question("Q1"), question("Q2", basis="Shared buckets leak between forks.")],
+            [
+                question("Q1"),
+                question("Q2", basis="Shared buckets leak between forks."),
+            ],
             events,
             restatements=revs,
         )
@@ -2330,7 +2454,9 @@ class TestCommitmentsCarriedByAnswerKind(SessionCase):
         self.assertNotIn("Part of Q2", risks)
         self.assertNotIn("Part of Q3", risks)
 
-    def test_an_own_answer_drops_a_ticked_commitment_of_the_recommendation_it_replaced(self):
+    def test_an_own_answer_drops_a_ticked_commitment_of_the_recommendation_it_replaced(
+        self,
+    ):
         qs = [question("Q1", commits=["Cleanup runs after the nightly report"])]
         events = [
             event(1, "Q1", "accept"),
@@ -2712,11 +2838,17 @@ class TestImportLedger(SessionCase):
         )
 
     def test_the_seeded_count_agrees_with_its_noun(self):
-        for rows, said in ((1, "seeded 1 question from"), (2, "seeded 2 questions from")):
+        for rows, said in (
+            (1, "seeded 1 question from"),
+            (2, "seeded 2 questions from"),
+        ):
             ledger = self.tmp / f"count-{rows}.md"
             ledger.write_text(
                 "# Interview ledger\n\n## Open-question register\n\n"
-                + "".join(f"- Q{i} | open | round 1 | Ask {i}? |\n" for i in range(1, rows + 1)),
+                + "".join(
+                    f"- Q{i} | open | round 1 | Ask {i}? |\n"
+                    for i in range(1, rows + 1)
+                ),
                 encoding="utf-8",
             )
             fresh = self.tmp / f"fresh-{rows}"
@@ -5374,7 +5506,14 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
         fact = self.tmp / "fact.txt"
         fact.write_text("the tracker says otherwise (user, round 2)", encoding="utf-8")
         rc, out = self.rp(
-            "reopen", "--ledger", str(ledger), "Q1", "--round", "2", "--fact-file", str(fact)
+            "reopen",
+            "--ledger",
+            str(ledger),
+            "Q1",
+            "--round",
+            "2",
+            "--fact-file",
+            str(fact),
         )
         self.assertEqual(register_rows(ledger)[0], self.REOPENED_Q1, out)
         return ledger
@@ -5382,11 +5521,19 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
     def answer_q1_again(self, kind, alt=None, at=AT, round_2_at=None):
         """The page's Q1 answered again by `kind` at `at`; round 2 posted at `round_2_at`."""
         doc = self.doc()
-        events = [event(n, qid, "accept") for n, qid in enumerate(("Q1", "Q2", "Q4"), start=1)]
-        self.session(doc["questions"], [*events, {**event(4, "Q1", kind, alt=alt), "at": at}])
+        events = [
+            event(n, qid, "accept") for n, qid in enumerate(("Q1", "Q2", "Q4"), start=1)
+        ]
+        self.session(
+            doc["questions"], [*events, {**event(4, "Q1", kind, alt=alt), "at": at}]
+        )
         if round_2_at:
             doc = self.doc()
-            restate = {"text": "Q1 asked again.", "decided": ["Q2", "Q4"], "open": ["Q1"]}
+            restate = {
+                "text": "Q1 asked again.",
+                "decided": ["Q2", "Q4"],
+                "open": ["Q1"],
+            }
             doc["rounds"] = [
                 {"round": 2, "stage": "interview", "at": round_2_at, "restate": restate}
             ]
@@ -5397,7 +5544,9 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
         rc, out = self.rp("sync-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out)
         self.assertEqual(
-            register_rows(ledger)[0], self.REOPENED_Q1, "sync restored the reopened answer"
+            register_rows(ledger)[0],
+            self.REOPENED_Q1,
+            "sync restored the reopened answer",
         )
         rc, out = self.rp("export-ledger", "--diff", str(ledger))
         self.assertIn("Q1 status: kept the ledger's reopened 'open'", out)
@@ -5413,7 +5562,9 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
         self.assertIn("Alt a of Q1", row)
         self.assertTrue(row.endswith("reopened:: round 2"), row)
 
-    def test_the_same_page_answer_given_after_the_reopen_round_posts_wins_the_sync(self):
+    def test_the_same_page_answer_given_after_the_reopen_round_posts_wins_the_sync(
+        self,
+    ):
         ledger = self.reopened_q1()
         self.answer_q1_again(
             "accept", at="2026-09-24T12:00:00Z", round_2_at="2026-09-24T11:00:00Z"
@@ -5487,7 +5638,9 @@ class TestRegisterTags(SessionCase):
     )
 
     NAMED = {
-        ROWS[0]: "- Q1 | answered | round 1 | Who writes? | answer:: free-text: staff\\; then "
+        ROWS[
+            0
+        ]: "- Q1 | answered | round 1 | Who writes? | answer:: free-text: staff\\; then "
         "contractors; kind:: discovery; problem:: P1",
         ROWS[3]: "- Q4 | answered | round 2 | Which queue? | answer:: accepted: SQS; "
         "depends:: Q3; recheck:: Q3",
@@ -5509,7 +5662,10 @@ class TestRegisterTags(SessionCase):
 
     def test_split_tags_peels_only_a_tail_of_whole_tags(self):
         cases = {
-            "free-text: a; b; depends:: Q1, Q2": ("free-text: a; b", "depends:: Q1, Q2"),
+            "free-text: a; b; depends:: Q1, Q2": (
+                "free-text: a; b",
+                "depends:: Q1, Q2",
+            ),
             "kind:: discovery": ("", "kind:: discovery"),
             "[J1] reopened:: round 3": ("[J1]", "reopened:: round 3"),
             "answer:: x\\\\; recheck:: Q4": ("answer:: x\\\\", "recheck:: Q4"),
@@ -5549,7 +5705,11 @@ class TestRegisterTags(SessionCase):
         self.assertEqual((rechecks, empty), (5, {"Q3", "Q4", "Q11"}))
         ledger = self.tmp / "parity.md"
         ledger.write_bytes(
-            ("# Interview ledger\n\n## Open-question register\n\n" + "\n".join(rows) + "\n").encode()
+            (
+                "# Interview ledger\n\n## Open-question register\n\n"
+                + "\n".join(rows)
+                + "\n"
+            ).encode()
         )
         _, out = self.check("--ledger", ledger, "--procedure")
         self.assertIn(f" recheck={rechecks} ", out)
@@ -5577,7 +5737,9 @@ class TestRegisterTags(SessionCase):
             "# Interview ledger\n\n## Open-question register\n\n"
             "- Q1 | answered | round 1 | One? | three tries\n"
         )
-        new, _ = exporters.reopen_row(text, "Q1", 3, "the lookup | found otherwise", "the test")
+        new, _ = exporters.reopen_row(
+            text, "Q1", 3, "the lookup | found otherwise", "the test"
+        )
         self.assertEqual(
             exporters.reopened_entries(new),
             [("Q1", 3, "three tries", "the lookup / found otherwise")],
@@ -5608,10 +5770,14 @@ class TestRegisterTags(SessionCase):
         _, fresh = self.imported()
         rows = register_rows(self.export("ledger", d=fresh))
         self.assertEqual(rows, [self.NAMED.get(r, r) for r in self.ROWS])
-        again, fresh = self.imported("\n".join(["## Open-question register", *rows]), "again")
+        again, fresh = self.imported(
+            "\n".join(["## Open-question register", *rows]), "again"
+        )
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
 
-    def test_an_import_then_sync_leaves_the_register_and_reopened_answers_byte_identical(self):
+    def test_an_import_then_sync_leaves_the_register_and_reopened_answers_byte_identical(
+        self,
+    ):
         ledger, fresh = self.imported()
         rc, out = self.rp("sync-ledger", "--ledger", str(ledger), d=fresh)
         self.assertEqual(rc, 0, out)
@@ -5633,14 +5799,18 @@ class TestRegisterTags(SessionCase):
     def test_export_ledger_keeps_the_problems_and_reopened_answers_sections(self):
         ledger, fresh = self.imported()
         out = self.tmp / "exported.md"
-        rc, text = self.rp("export-ledger", "--ledger", str(ledger), "--out", str(out), d=fresh)
+        rc, text = self.rp(
+            "export-ledger", "--ledger", str(ledger), "--out", str(out), d=fresh
+        )
         self.assertEqual(rc, 0, text)
         exported = out.read_text(encoding="utf-8")
         want = self.exported(self.LEDGER).split("## Problems")[1]
         self.assertTrue(exported.endswith("## Problems" + want), exported)
         self.assertEqual(exported.count("## Reopened answers"), 1)
         again = self.tmp / "again.md"
-        rc, text = self.rp("export-ledger", "--ledger", str(out), "--out", str(again), d=fresh)
+        rc, text = self.rp(
+            "export-ledger", "--ledger", str(out), "--out", str(again), d=fresh
+        )
         self.assertEqual(rc, 0, text)
         self.assertEqual(again.read_bytes(), out.read_bytes())
 
@@ -5652,7 +5822,9 @@ class TestRegisterTags(SessionCase):
         (again / "fresh.md").write_bytes(first)
         second = again / "data"
         second.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(again / "fresh.md"), d=second)
+        rc, out = self.rp(
+            "import-ledger", "--ledger", str(again / "fresh.md"), d=second
+        )
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.export("ledger", d=second).read_bytes(), first)
 
@@ -5671,7 +5843,9 @@ class TestRegisterTags(SessionCase):
         superseded = exporters.supersede_row(text, "Q2", "SQLite", "the ledger")
         self.assertTrue(superseded.endswith("; depends:: Q1\n"), superseded)
         self.assertIn("| superseded-by-plan |", superseded)
-        restored = exporters.resolve_row(superseded, "Q2", "restore", None, "the ledger")
+        restored = exporters.resolve_row(
+            superseded, "Q2", "restore", None, "the ledger"
+        )
         self.assertEqual(restored, text)
 
     def test_the_brief_reads_a_ledger_only_row_without_its_tags(self):
@@ -5687,10 +5861,18 @@ class TestRegisterTags(SessionCase):
 
     def test_a_recap_reads_the_answer_without_its_tags(self):
         rows = [
-            {"n": "Q2", "status": "answered", "title": "Which store?",
-             "resolution": "answer:: accepted: Postgres; depends:: Q1"},
-            {"n": "Q3", "status": "answered", "title": "Which queue?",
-             "resolution": "accepted: SQS; recheck:: Q3"},
+            {
+                "n": "Q2",
+                "status": "answered",
+                "title": "Which store?",
+                "resolution": "answer:: accepted: Postgres; depends:: Q1",
+            },
+            {
+                "n": "Q3",
+                "status": "answered",
+                "title": "Which queue?",
+                "resolution": "accepted: SQS; recheck:: Q3",
+            },
         ]
         self.assertEqual(exporters.recap_answer(rows[0]), "accepted: Postgres")
         self.assertEqual(exporters.recap_answer(rows[1]), "accepted: SQS")
@@ -5715,7 +5897,8 @@ class TestNeverAssigned(SessionCase):
     def test_without_a_ledger_ids_the_page_never_held_are_declared(self):
         self.session([question("Q1"), question("Q4"), question("Q600")], [])
         lines = [
-            x for x in self.export("ledger").read_text(encoding="utf-8").splitlines()
+            x
+            for x in self.export("ledger").read_text(encoding="utf-8").splitlines()
             if x.startswith("- Q") or x.startswith("- gap")
         ]
         self.assertEqual(
@@ -5731,7 +5914,10 @@ class TestNeverAssigned(SessionCase):
         rc, out = self.rp("sync-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out)
         once = ledger.read_bytes()
-        self.assertIn(b"- Q1 | open | round 1 | Question Q1? |\n- gap | Q2-Q4 | never assigned\n", once)
+        self.assertIn(
+            b"- Q1 | open | round 1 | Question Q1? |\n- gap | Q2-Q4 | never assigned\n",
+            once,
+        )
         rc, out = self.rp("sync-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out)
         self.assertEqual(ledger.read_bytes(), once)
@@ -5779,7 +5965,9 @@ class TestNeverAssigned(SessionCase):
         doc = json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
         self.assertEqual(doc["meta"]["ledgerSync"]["rows"], ["Q2"])
         self.drop_question("Q2")
-        self.assertNotIn("never assigned", self.export("ledger").read_text(encoding="utf-8"))
+        self.assertNotIn(
+            "never assigned", self.export("ledger").read_text(encoding="utf-8")
+        )
 
     def test_a_question_lost_with_no_record_is_declared_the_limit(self):
         self.session([question("Q1"), question("Q2"), question("Q3")], [])
@@ -5801,7 +5989,9 @@ class TestTopicTag(SessionCase):
         "- Q3 | answered | round 2 | Which queue? | answer:: accepted: SQS; kind:: discovery; "
         "topic:: Messaging: queues & topics",
     ]
-    LEDGER = "# Interview ledger\n\n## Open-question register\n\n" + "\n".join(ROWS) + "\n"
+    LEDGER = (
+        "# Interview ledger\n\n## Open-question register\n\n" + "\n".join(ROWS) + "\n"
+    )
 
     def test_split_tags_peels_a_topic(self):
         cases = {
@@ -5825,12 +6015,20 @@ class TestTopicTag(SessionCase):
         ]
         ledger = self.tmp / "topic.md"
         ledger.write_bytes(
-            ("# Interview ledger\n\n## Open-question register\n\n" + "\n".join(rows) + "\n").encode()
+            (
+                "# Interview ledger\n\n## Open-question register\n\n"
+                + "\n".join(rows)
+                + "\n"
+            ).encode()
         )
         _, out = self.check("--ledger", ledger, "--procedure")
         self.assertIn(" recheck=1 ", out)
-        self.assertEqual(re.findall(r"(Q\d+): answered row has an empty resolution", out), ["Q1"])
-        self.assertEqual(exporters.split_tags(rows[0].split(" | ")[-1]), ("", "topic:: Layout"))
+        self.assertEqual(
+            re.findall(r"(Q\d+): answered row has an empty resolution", out), ["Q1"]
+        )
+        self.assertEqual(
+            exporters.split_tags(rows[0].split(" | ")[-1]), ("", "topic:: Layout")
+        )
 
     def test_an_import_then_export_and_sync_write_each_topic_back_byte_for_byte(self):
         ledger = self.tmp / "topics.md"
@@ -5857,7 +6055,7 @@ class TestLedgerSectionsCarry(SessionCase):
         "adr outcomes": "## ADR outcomes\n\n- every other decision | declined: easy to reverse\n",
         "round counts": "## Round counts\n\n- round 1 | opened 2 | closed 1\n",
         "self-answered facts": "## Self-answered facts\n\n- F1 | answered-from-codebase | "
-        "Which queue? | SQS | infra.md:3 \"queue: sqs\"\n",
+        'Which queue? | SQS | infra.md:3 "queue: sqs"\n',
         "assumption sweep": "## Assumption sweep\n\n- sweep 1 | register through Q1\n"
         "- S1 | sweep 1 | undecided | decision | Q1 recommendation, retries | Q2\n\n"
         "- sweep 2 | register through Q2\n"
@@ -5909,11 +6107,20 @@ class TestLedgerSectionsCarry(SessionCase):
             with self.subTest(name):
                 self.assertEqual(text.count(block), 1, text)
 
-    def test_a_real_ledger_exported_from_the_page_still_passes_the_procedure_check(self):
-        exported =self.exported(self.imported(SESSION_LEDGER.read_text(encoding="utf-8")))
+    def test_a_real_ledger_exported_from_the_page_still_passes_the_procedure_check(
+        self,
+    ):
+        exported = self.exported(
+            self.imported(SESSION_LEDGER.read_text(encoding="utf-8"))
+        )
         text = exported.read_text(encoding="utf-8")
-        for heading in ("## Glossary lookup", "## ADR outcomes", "## Assumption sweep",
-                        "## Self-answered facts", "## Reopened answers"):
+        for heading in (
+            "## Glossary lookup",
+            "## ADR outcomes",
+            "## Assumption sweep",
+            "## Self-answered facts",
+            "## Reopened answers",
+        ):
             self.assertEqual(text.count(f"\n{heading}\n"), 1, heading)
         brief = self.tmp / "PLAN.md"
         brief.write_text(

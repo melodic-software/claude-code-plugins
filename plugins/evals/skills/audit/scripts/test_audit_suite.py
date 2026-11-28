@@ -293,7 +293,10 @@ class AuditSuiteTests(unittest.TestCase):
 
             self.assertEqual(report["counts"]["judged_without_samples"], 3)
             self.assertEqual(
-                [(i["case"], i["grader"], i["type"]) for i in report["judged_without_samples"]],
+                [
+                    (i["case"], i["grader"], i["type"])
+                    for i in report["judged_without_samples"]
+                ],
                 [
                     ("judged-only-case", "empty-samples-llm", "llm"),
                     ("judged-only-case", "uncalibrated-baseline", "baseline"),
@@ -592,7 +595,7 @@ class AuditSuiteTests(unittest.TestCase):
             )
             write_file(
                 plugin / "my-evals" / "no-fire" / "graders" / "quiet.md",
-                '---\ntype: tool_used\ntool: Skill\nmin: 0\nmax: 0\n---\n',
+                "---\ntype: tool_used\ntool: Skill\nmin: 0\nmax: 0\n---\n",
             )
 
             run = run_audit(str(plugin), "--json")

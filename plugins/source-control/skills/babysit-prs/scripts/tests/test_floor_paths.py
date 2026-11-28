@@ -174,9 +174,7 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
-        self.assertEqual(
-            dict(risk.FLOOR_CLASSES).get(policy.CONFIG_PATH), "trust"
-        )
+        self.assertEqual(dict(risk.FLOOR_CLASSES).get(policy.CONFIG_PATH), "trust")
         self.assertIn(policy.CONFIG_PATH, floor_for().high)
         self.assertNotIn(policy.CONFIG_PATH, floor_for().author_review)
 

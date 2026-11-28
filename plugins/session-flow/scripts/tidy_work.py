@@ -167,7 +167,9 @@ SELF_IGNORE = plugin_paths.SELF_IGNORE
 CHECKLIST = "workflow-checklist.md"
 SLICE_INDEX = "INDEX.md"
 RETRO_NAME_RE = re.compile(r"^\d{8}T\d{6}Z-running-retro-(?P<topic>[^/\\]+)\.md$")
-HANDOFF_SIDECAR_RE = re.compile(r"^(\d{8}T\d{6}Z-handoff-[^/\\]+)\.(?:slots\.json|prompt\.txt)$")
+HANDOFF_SIDECAR_RE = re.compile(
+    r"^(\d{8}T\d{6}Z-handoff-[^/\\]+)\.(?:slots\.json|prompt\.txt)$"
+)
 OVER_BUDGET_RE = re.compile(r"^\.(\d{8}T\d{6}Z-handoff-[^/\\]+\.md)\.over-budget$")
 ARCHIVE_SUFFIXES = (".bundle", ".tar", ".tar.gz", ".tgz", ".zip")
 NON_REMOVABLE_KINDS = frozenset({"unknown", "concern", "git-clone", "recovery-archive"})
@@ -185,7 +187,10 @@ SLUG_DIR_RE = re.compile(r"^(?P<owner>[A-Za-z0-9_.-]+)--(?P<repo>[A-Za-z0-9_.-]+
 
 
 def _sidecars(path: Path) -> list[Path]:
-    companions = [path.with_suffix(".slots.json"), path.with_name(f".{path.name}.over-budget")]
+    companions = [
+        path.with_suffix(".slots.json"),
+        path.with_name(f".{path.name}.over-budget"),
+    ]
     if save_point.HANDOFF_NAME_RE.match(path.name):
         companions.append(path.with_suffix(".prompt.txt"))
     return [p for p in companions if _plain_file(p)]
@@ -469,7 +474,11 @@ def _resolve_concern_dirs(
     yaml_extras = cfg.get("extra_concern_dirs")
     if isinstance(yaml_extras, list):
         for raw in yaml_extras:
-            if isinstance(raw, str) and _valid_concern_dir_name(raw) and raw not in names:
+            if (
+                isinstance(raw, str)
+                and _valid_concern_dir_name(raw)
+                and raw not in names
+            ):
                 names.append(raw)
     for raw in extra_cli or ():
         if not _valid_concern_dir_name(raw):
@@ -505,7 +514,11 @@ def inventory(
             stats = [_tree_stats(p) for p in (path, *extras)]
         except OSError:
             return
-        default_repo = _retro_repo(link_file, label) if (link_file and kind == "running-retro") else None
+        default_repo = (
+            _retro_repo(link_file, label)
+            if (link_file and kind == "running-retro")
+            else None
+        )
         links = _refs_of(link_file, default_repo=default_repo) if link_file else []
         if kind == "scratch":
             links = _name_refs(path.name)
@@ -782,9 +795,7 @@ def _survey(
         table = _load_link_table(args.link_state)
         roots, notes = resolve_roots(args.memory_dir, scope=args.scope)
         top = plugin_paths.git_toplevel(Path.cwd()) if args.scope != "home" else None
-        concern_dirs = _resolve_concern_dirs(
-            args.extra_concern_dir, top, _home_path()
-        )
+        concern_dirs = _resolve_concern_dirs(args.extra_concern_dir, top, _home_path())
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return None

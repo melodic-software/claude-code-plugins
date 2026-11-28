@@ -14,13 +14,22 @@ from test_collect import collect, records, store_root
 from test_collect_fleet import collect_sources
 
 CAPTURE_PROJ = FIXTURES / "dispatches" / "proj-a"
-CAPTURE_MAIN = [json.loads(line) for line in (CAPTURE_PROJ / "sess-cap.jsonl").read_text(encoding="utf-8").splitlines()]
+CAPTURE_MAIN = [
+    json.loads(line)
+    for line in (CAPTURE_PROJ / "sess-cap.jsonl")
+    .read_text(encoding="utf-8")
+    .splitlines()
+]
 CAPTURE_SUB = [
     json.loads(line)
-    for line in (CAPTURE_PROJ / "sess-cap" / "subagents" / "agent-cap1.jsonl").read_text(encoding="utf-8").splitlines()
+    for line in (CAPTURE_PROJ / "sess-cap" / "subagents" / "agent-cap1.jsonl")
+    .read_text(encoding="utf-8")
+    .splitlines()
 ]
 CAPTURE_META = json.loads(
-    (CAPTURE_PROJ / "sess-cap" / "subagents" / "agent-cap1.meta.json").read_text(encoding="utf-8")
+    (CAPTURE_PROJ / "sess-cap" / "subagents" / "agent-cap1.meta.json").read_text(
+        encoding="utf-8"
+    )
 )
 
 
@@ -30,7 +39,11 @@ def _split_captured_turns() -> tuple[dict, list[list[dict]], list[dict]]:
     groups: list[list[dict]] = []
     cur_id: str | None = None
     for rec in CAPTURE_SUB[1:]:
-        mid = (rec.get("message") or {}).get("id") if rec.get("type") == "assistant" else None
+        mid = (
+            (rec.get("message") or {}).get("id")
+            if rec.get("type") == "assistant"
+            else None
+        )
         if mid and mid != cur_id:
             groups.append([rec])
             cur_id = mid
@@ -42,7 +55,15 @@ def _split_captured_turns() -> tuple[dict, list[list[dict]], list[dict]]:
 CAPTURED_PROMPT, CAPTURED_TOOL_TURNS, CAPTURED_FINAL_TURN = _split_captured_turns()
 
 
-def _retag(rec: dict, *, sid: str, agent_id: str, day: str, msg_id: str | None = None, stop_reason: str | None = None) -> dict:
+def _retag(
+    rec: dict,
+    *,
+    sid: str,
+    agent_id: str,
+    day: str,
+    msg_id: str | None = None,
+    stop_reason: str | None = None,
+) -> dict:
     cloned = copy.deepcopy(rec)
     cloned["sessionId"] = sid
     if "agentId" in cloned:
@@ -57,12 +78,20 @@ def _retag(rec: dict, *, sid: str, agent_id: str, day: str, msg_id: str | None =
     return cloned
 
 
-def _derive_captured_session(projects: Path, proj: str, sid: str, dispatches: list[dict]) -> None:
+def _derive_captured_session(
+    projects: Path, proj: str, sid: str, dispatches: list[dict]
+) -> None:
     """Materialize a session and subagent transcripts cloned from the sanitized Claude Code capture."""
     proj_dir = projects / proj
     proj_dir.mkdir(parents=True, exist_ok=True)
-    main_lines = [_retag(rec, sid=sid, agent_id=sid, day="2026-09-20") for rec in CAPTURE_MAIN]
-    (proj_dir / f"{sid}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in main_lines), encoding="utf-8", newline="\n")
+    main_lines = [
+        _retag(rec, sid=sid, agent_id=sid, day="2026-09-20") for rec in CAPTURE_MAIN
+    ]
+    (proj_dir / f"{sid}.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in main_lines),
+        encoding="utf-8",
+        newline="\n",
+    )
     sub_dir = proj_dir / sid / "subagents"
     sub_dir.mkdir(parents=True, exist_ok=True)
 
@@ -72,49 +101,118 @@ def _derive_captured_session(projects: Path, proj: str, sid: str, dispatches: li
         if spec.get("agent_type") is not None:
             meta = copy.deepcopy(CAPTURE_META)
             meta["agentType"] = spec["agent_type"]
-            (sub_dir / f"agent-{name}.meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8", newline="\n")
+            (sub_dir / f"agent-{name}.meta.json").write_text(
+                json.dumps(meta) + "\n", encoding="utf-8", newline="\n"
+            )
 
         if spec.get("verbatim"):
-            lines = [_retag(rec, sid=sid, agent_id=name, day=day) for rec in CAPTURE_SUB]
+            lines = [
+                _retag(rec, sid=sid, agent_id=name, day=day) for rec in CAPTURE_SUB
+            ]
         else:
             turns = spec["turns"]
             stop_final = spec.get("stop_reason", "end_turn")
             lines = [_retag(CAPTURED_PROMPT, sid=sid, agent_id=name, day=day)]
             for i in range(turns):
                 is_last = i == turns - 1
-                template = CAPTURED_FINAL_TURN if (is_last and stop_final != "tool_use") else CAPTURED_TOOL_TURNS[i % len(CAPTURED_TOOL_TURNS)]
+                template = (
+                    CAPTURED_FINAL_TURN
+                    if (is_last and stop_final != "tool_use")
+                    else CAPTURED_TOOL_TURNS[i % len(CAPTURED_TOOL_TURNS)]
+                )
                 stop = stop_final if is_last else "tool_use"
                 for rec in template:
-                    lines.append(_retag(rec, sid=sid, agent_id=name, day=day, msg_id=f"msg_{name}_{i:03d}", stop_reason=stop))
+                    lines.append(
+                        _retag(
+                            rec,
+                            sid=sid,
+                            agent_id=name,
+                            day=day,
+                            msg_id=f"msg_{name}_{i:03d}",
+                            stop_reason=stop,
+                        )
+                    )
             if spec.get("resumed"):
                 lines.append(_retag(CAPTURED_PROMPT, sid=sid, agent_id=name, day=day))
                 extra = spec.get("after_resume_turns", 0)
                 for j in range(extra):
                     is_last = j == extra - 1
-                    template = CAPTURED_FINAL_TURN if is_last else CAPTURED_TOOL_TURNS[j % len(CAPTURED_TOOL_TURNS)]
+                    template = (
+                        CAPTURED_FINAL_TURN
+                        if is_last
+                        else CAPTURED_TOOL_TURNS[j % len(CAPTURED_TOOL_TURNS)]
+                    )
                     stop = "end_turn" if is_last else "tool_use"
                     for rec in template:
-                        lines.append(_retag(rec, sid=sid, agent_id=name, day=day, msg_id=f"msg_{name}_r{j:03d}", stop_reason=stop))
-        (sub_dir / f"agent-{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in lines), encoding="utf-8", newline="\n")
+                        lines.append(
+                            _retag(
+                                rec,
+                                sid=sid,
+                                agent_id=name,
+                                day=day,
+                                msg_id=f"msg_{name}_r{j:03d}",
+                                stop_reason=stop,
+                            )
+                        )
+        (sub_dir / f"agent-{name}.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in lines), encoding="utf-8", newline="\n"
+        )
 
 
 def run_dispatches(data_dir: Path, *extra: str) -> subprocess.CompletedProcess[str]:
     return run_cli("dispatches.py", "--data-dir", str(data_dir), *extra)
 
 
-def test_collect_writes_per_dispatch_rows_and_dispatches_script_filters(data_dir, tmp_path):
+def test_collect_writes_per_dispatch_rows_and_dispatches_script_filters(
+    data_dir, tmp_path
+):
     projects = tmp_path / "cfg" / "projects"
     _derive_captured_session(
         projects,
         "proj-a",
         "sess-1",
         [
-            {"name": "cap1", "agent_type": "discovery:researcher", "date": "2026-08-01", "verbatim": True},
-            {"name": "ceil", "agent_type": "discovery:explorer", "date": "2026-08-02", "turns": 40},
-            {"name": "resumed", "agent_type": "discovery:researcher", "date": "2026-08-05", "turns": 40, "resumed": True, "after_resume_turns": 2},
-            {"name": "maxturns", "agent_type": "discovery:research-verifier", "date": "2026-08-06", "turns": 30, "stop_reason": "max_turns", "resumed": True},
-            {"name": "running", "agent_type": "discovery:researcher", "date": "2026-09-11", "turns": 6, "stop_reason": "tool_use"},
-            {"name": "other", "agent_type": "general-purpose", "date": "2026-08-04", "turns": 7},
+            {
+                "name": "cap1",
+                "agent_type": "discovery:researcher",
+                "date": "2026-08-01",
+                "verbatim": True,
+            },
+            {
+                "name": "ceil",
+                "agent_type": "discovery:explorer",
+                "date": "2026-08-02",
+                "turns": 40,
+            },
+            {
+                "name": "resumed",
+                "agent_type": "discovery:researcher",
+                "date": "2026-08-05",
+                "turns": 40,
+                "resumed": True,
+                "after_resume_turns": 2,
+            },
+            {
+                "name": "maxturns",
+                "agent_type": "discovery:research-verifier",
+                "date": "2026-08-06",
+                "turns": 30,
+                "stop_reason": "max_turns",
+                "resumed": True,
+            },
+            {
+                "name": "running",
+                "agent_type": "discovery:researcher",
+                "date": "2026-09-11",
+                "turns": 6,
+                "stop_reason": "tool_use",
+            },
+            {
+                "name": "other",
+                "agent_type": "general-purpose",
+                "date": "2026-08-04",
+                "turns": 7,
+            },
             {"name": "nometa", "agent_type": None, "date": "2026-08-07", "turns": 3},
         ],
     )
@@ -160,13 +258,17 @@ def test_collect_writes_per_dispatch_rows_and_dispatches_script_filters(data_dir
     assert by_date["2026-08-06"]["hit_ceiling"] is True
     assert by_date["2026-08-06"]["resumed"] == "yes"
 
-    since_res = run_dispatches(data_dir, "--agent-type", "discovery:researcher", "--since", "2026-09-01")
+    since_res = run_dispatches(
+        data_dir, "--agent-type", "discovery:researcher", "--since", "2026-09-01"
+    )
     assert since_res.returncode == 0
     since_data = envelope(since_res)["data"]
     assert since_data["dispatches"] == []
     assert since_data["unfinished"] == 1
 
-    low = run_dispatches(data_dir, "--agent-type", "discovery:researcher", "--ceiling", "5")
+    low = run_dispatches(
+        data_dir, "--agent-type", "discovery:researcher", "--ceiling", "5"
+    )
     assert low.returncode == 0
     low_by_date = {row["date"]: row for row in envelope(low)["data"]["dispatches"]}
     assert low_by_date["2026-08-01"]["hit_ceiling"] is True
@@ -174,7 +276,9 @@ def test_collect_writes_per_dispatch_rows_and_dispatches_script_filters(data_dir
     assert low_by_date["2026-09-11"]["hit_ceiling"] is True
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the sh -c via and fake claude are POSIX shell")
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="the sh -c via and fake claude are POSIX shell"
+)
 def test_fleet_collect_reports_every_host_with_no_unread_source(data_dir, tmp_path):
     host_a = tmp_path / "host-a" / "config"
     host_b = tmp_path / "host-b" / "config"
@@ -182,13 +286,27 @@ def test_fleet_collect_reports_every_host_with_no_unread_source(data_dir, tmp_pa
         host_a / "projects",
         "proj-a",
         "sess-a",
-        [{"name": "a1", "agent_type": "discovery:researcher", "date": "2026-09-01", "turns": 12}],
+        [
+            {
+                "name": "a1",
+                "agent_type": "discovery:researcher",
+                "date": "2026-09-01",
+                "turns": 12,
+            }
+        ],
     )
     _derive_captured_session(
         host_b / "projects",
         "proj-b",
         "sess-b",
-        [{"name": "b1", "agent_type": "discovery:explorer", "date": "2026-09-02", "turns": 25}],
+        [
+            {
+                "name": "b1",
+                "agent_type": "discovery:explorer",
+                "date": "2026-09-02",
+                "turns": 25,
+            }
+        ],
     )
     sources = tmp_path / "sources.json"
     sources.write_text(
@@ -196,8 +314,19 @@ def test_fleet_collect_reports_every_host_with_no_unread_source(data_dir, tmp_pa
             {
                 "schema": "transcript-sources/v1",
                 "sources": [
-                    {"name": "host-a-wsl", "host": "host-a", "platform": "wsl", "config_dir": str(host_a)},
-                    {"name": "host-b-wsl", "host": "host-b", "platform": "wsl", "config_dir": str(host_b), "via": ["sh", "-c"]},
+                    {
+                        "name": "host-a-wsl",
+                        "host": "host-a",
+                        "platform": "wsl",
+                        "config_dir": str(host_a),
+                    },
+                    {
+                        "name": "host-b-wsl",
+                        "host": "host-b",
+                        "platform": "wsl",
+                        "config_dir": str(host_b),
+                        "via": ["sh", "-c"],
+                    },
                 ],
             }
         ),
@@ -206,7 +335,13 @@ def test_fleet_collect_reports_every_host_with_no_unread_source(data_dir, tmp_pa
     collected = collect_sources(data_dir, sources, dict())
     assert collected.returncode == 0, collected.stdout + collected.stderr
 
-    res = run_dispatches(data_dir, "--sources-file", str(sources), "--agent-type", "discovery:researcher,discovery:explorer")
+    res = run_dispatches(
+        data_dir,
+        "--sources-file",
+        str(sources),
+        "--agent-type",
+        "discovery:researcher,discovery:explorer",
+    )
     assert res.returncode == 0, res.stdout + res.stderr
     data = envelope(res)["data"]
     assert data["header"] == [], "every configured source was collected cleanly"
@@ -216,13 +351,22 @@ def test_fleet_collect_reports_every_host_with_no_unread_source(data_dir, tmp_pa
     ]
 
 
-def test_older_records_without_dispatches_stay_readable_and_named_in_header(data_dir, tmp_path):
+def test_older_records_without_dispatches_stay_readable_and_named_in_header(
+    data_dir, tmp_path
+):
     projects = tmp_path / "cfg" / "projects"
     _derive_captured_session(
         projects,
         "proj-a",
         "sess-new",
-        [{"name": "n1", "agent_type": "discovery:researcher", "date": "2026-09-05", "turns": 9}],
+        [
+            {
+                "name": "n1",
+                "agent_type": "discovery:researcher",
+                "date": "2026-09-05",
+                "turns": 9,
+            }
+        ],
     )
     assert collect(data_dir, projects).returncode == 0
 
@@ -231,7 +375,9 @@ def test_older_records_without_dispatches_stay_readable_and_named_in_header(data
     legacy["session_id"] = "sess-legacy"
     legacy["status"] = "carried-over"
     legacy["subagents"].pop("dispatches")
-    (new_path.parent / "sess-legacy.json").write_text(json.dumps(legacy), encoding="utf-8")
+    (new_path.parent / "sess-legacy.json").write_text(
+        json.dumps(legacy), encoding="utf-8"
+    )
 
     res = run_dispatches(data_dir, "--agent-type", "discovery:researcher")
     assert res.returncode == 0, res.stdout + res.stderr
@@ -239,7 +385,11 @@ def test_older_records_without_dispatches_stay_readable_and_named_in_header(data
     assert len(data["dispatches"]) == 1
     assert data["sessions_read"] == 1
     assert data["sessions_missing_dispatches"] == {"local": 1}
-    assert any("Not read by this skill: local (1 stored session record(s) lack per-dispatch rows" in line for line in data["header"])
+    assert any(
+        "Not read by this skill: local (1 stored session record(s) lack per-dispatch rows"
+        in line
+        for line in data["header"]
+    )
 
     swept = run_cli("sweep.py", "--data-dir", str(data_dir), "--format", "json")
     assert swept.returncode in (0, 1), swept.stdout + swept.stderr

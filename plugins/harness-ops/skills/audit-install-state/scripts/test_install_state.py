@@ -1395,9 +1395,7 @@ class TestSharedInstallTreeDeepening(unittest.TestCase):
             root = Path(tmp)
             (root / "settings.json").write_bytes(b'{"cleanupPeriodDays": 7}\xff')
             retention = engine.read_retention(root)
-            self.assertTrue(
-                str(retention["user_settings_parse"]).startswith("failed:")
-            )
+            self.assertTrue(str(retention["user_settings_parse"]).startswith("failed:"))
             ids = [f["id"] for f in retention["findings"]]
             self.assertIn("settings-unparsable-pauses-sweep", ids)
 
@@ -1554,11 +1552,17 @@ class TestManagedSettingsDropins(unittest.TestCase):
             ("Linux", "linux-gnu", {}),
             ("Darwin", "darwin23", {}),
             ("Windows", "msys", {}),
-            ("Windows", "msys", {"PROGRAMFILES": r"D:\Apps", "ProgramFiles": r"D:\Apps"}),
+            (
+                "Windows",
+                "msys",
+                {"PROGRAMFILES": r"D:\Apps", "ProgramFiles": r"D:\Apps"},
+            ),
         ]
         for py_sys, ostype, extra_env in cases:
             with self.subTest(system=py_sys, env=extra_env):
-                env = {k: v for k, v in os.environ.items() if k.upper() != "PROGRAMFILES"}
+                env = {
+                    k: v for k, v in os.environ.items() if k.upper() != "PROGRAMFILES"
+                }
                 env.update(extra_env)
                 proc = subprocess.run(
                     [
@@ -1566,7 +1570,7 @@ class TestManagedSettingsDropins(unittest.TestCase):
                         "-c",
                         (
                             f'OSTYPE="{ostype}"; source "{scope_sh.as_posix()}"; '
-                            'mscope::base_file; mscope::dropin_dir'
+                            "mscope::base_file; mscope::dropin_dir"
                         ),
                     ],
                     env=env,
@@ -1576,10 +1580,10 @@ class TestManagedSettingsDropins(unittest.TestCase):
                 )
                 sh_base, sh_dropin = proc.stdout.splitlines()
                 py_base = str(managed_settings.base_file(system=py_sys, env=extra_env))
-                py_dropin = str(managed_settings.dropin_dir(system=py_sys, env=extra_env))
-                self.assertEqual(
-                    py_base.replace("\\", "/"), sh_base.replace("\\", "/")
+                py_dropin = str(
+                    managed_settings.dropin_dir(system=py_sys, env=extra_env)
                 )
+                self.assertEqual(py_base.replace("\\", "/"), sh_base.replace("\\", "/"))
                 self.assertEqual(
                     py_dropin.replace("\\", "/"), sh_dropin.replace("\\", "/")
                 )

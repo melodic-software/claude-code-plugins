@@ -119,7 +119,6 @@ class GateCase(unittest.TestCase):
             text=True,
         )
 
-
     def test_canonical_alone_passes(self) -> None:
         result = self.run_gate()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -170,7 +169,6 @@ class GateCase(unittest.TestCase):
         self.write("docs/notes.md", "Widgets must be blue.\n")
         result = self.run_gate("--exclude", "docs")
         self.assertEqual(result.returncode, 0, result.stderr)
-
 
     def test_tagged_restatement_missing_a_qualifier_fails(self) -> None:
         self.write(
@@ -263,7 +261,6 @@ class GateCase(unittest.TestCase):
         result = self.run_gate()
         self.assertEqual(result.returncode, 1)
         self.assertIn("gamma", result.stderr)
-
 
     def test_missing_registry_refuses(self) -> None:
         self.registry.unlink()

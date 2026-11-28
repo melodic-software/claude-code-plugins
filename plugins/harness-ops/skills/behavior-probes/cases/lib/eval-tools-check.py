@@ -159,9 +159,21 @@ def main() -> int:
 
 def report(plugin: Path, out: Path, tmp: Path) -> int:
     argv = [
-        "claude", "plugin", "eval", str(plugin),
-        "--runs", "1", "--ablation", "none", "--trust-plugin", "--keep-temp",
-        "--no-publish", "--max-cost-usd", "1", "--json", str(out),
+        "claude",
+        "plugin",
+        "eval",
+        str(plugin),
+        "--runs",
+        "1",
+        "--ablation",
+        "none",
+        "--trust-plugin",
+        "--keep-temp",
+        "--no-publish",
+        "--max-cost-usd",
+        "1",
+        "--json",
+        str(out),
     ]
     try:
         subprocess.run(  # noqa: S603 - argv list, no shell

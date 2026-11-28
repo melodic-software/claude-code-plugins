@@ -259,12 +259,18 @@ def main(argv=None) -> int:
             "--ref and --include instead of --base-url).",
         )
     if repo_rung and args.base_url:
-        fail(2, "repo-tree builds its base URL from the repository seed; drop --base-url.")
+        fail(
+            2,
+            "repo-tree builds its base URL from the repository seed; drop --base-url.",
+        )
 
     if not repo_rung and (
         args.owner or args.repo or args.ref or args.include or args.exclude
     ):
-        fail(2, f"--owner/--repo/--ref/--include/--exclude apply to repo-tree, not {args.rung}.")
+        fail(
+            2,
+            f"--owner/--repo/--ref/--include/--exclude apply to repo-tree, not {args.rung}.",
+        )
     if not repo_rung and normalize_url(args.base_url) is None:
         fail(2, f"--base-url {args.base_url!r} is not a valid http(s) URL.")
 

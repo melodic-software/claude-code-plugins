@@ -29,7 +29,7 @@ def png_size(path):
 
 
 def rgb_of(hex_color):
-    return tuple(int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+    return tuple(int(hex_color[i : i + 2], 16) for i in (1, 3, 5))
 
 
 class ExampleSheetTest(unittest.TestCase):
@@ -43,8 +43,12 @@ class ExampleSheetTest(unittest.TestCase):
             self.assertNotEqual(sheet[0][0][3], 0)
             meta = json.loads((out / "sheet.json").read_text())
             self.assertEqual(meta["meta"]["size"], {"w": 768, "h": 576})
-            self.assertEqual(meta["frames"]["b00"]["frame"], {"x": 0, "y": 0, "w": 96, "h": 144})
-            self.assertEqual(meta["frames"]["b08"]["frame"], {"x": 0, "y": 144, "w": 96, "h": 144})
+            self.assertEqual(
+                meta["frames"]["b00"]["frame"], {"x": 0, "y": 0, "w": 96, "h": 144}
+            )
+            self.assertEqual(
+                meta["frames"]["b08"]["frame"], {"x": 0, "y": 144, "w": 96, "h": 144}
+            )
             self.assertEqual(len(meta["frames"]), 32)
             lip = {rgb_of("#c2a15a"), rgb_of("#9a7a3a")}
             for x, y in ((2, 100), (93, 100), (48, 50), (48, 141)):
@@ -72,7 +76,9 @@ class ExampleSheetTest(unittest.TestCase):
             self.assertEqual(sheet[150][102][:3], rgb_of(module.text_hex(0)))
             self.assertEqual(sheet[186][186][:3], rgb_of(module.text_hex(31)))
             meta = json.loads((out / "sheet.json").read_text())
-            self.assertEqual(meta["frames"]["window"]["frame"], {"x": 0, "y": 0, "w": 192, "h": 192})
+            self.assertEqual(
+                meta["frames"]["window"]["frame"], {"x": 0, "y": 0, "w": 192, "h": 192}
+            )
             self.assertEqual(meta["meta"]["size"], {"w": 192, "h": 192})
 
     def test_spark_sheet_is_five_columns(self):
@@ -86,12 +92,18 @@ class ExampleSheetTest(unittest.TestCase):
             self.assertEqual(sheet[96][116][3], 0)
             self.assertEqual(sheet[96][384 + 116][3], 255)
             self.assertEqual(sheet[96][576 + 96][:3], rgb_of("#e05020"))
-            self.assertTrue(all(sheet[y][x][3] == 0 for y in range(192) for x in range(768, 960)))
+            self.assertTrue(
+                all(sheet[y][x][3] == 0 for y in range(192) for x in range(768, 960))
+            )
             self.assertTrue((out / "spark.gif").exists())
             meta = json.loads((out / "sheet.json").read_text())
             self.assertEqual(meta["meta"]["size"], {"w": 960, "h": 192})
-            self.assertEqual(meta["frames"]["fx0"]["frame"], {"x": 0, "y": 0, "w": 192, "h": 192})
-            self.assertEqual(meta["frames"]["fx2"]["frame"], {"x": 384, "y": 0, "w": 192, "h": 192})
+            self.assertEqual(
+                meta["frames"]["fx0"]["frame"], {"x": 0, "y": 0, "w": 192, "h": 192}
+            )
+            self.assertEqual(
+                meta["frames"]["fx2"]["frame"], {"x": 384, "y": 0, "w": 192, "h": 192}
+            )
             self.assertEqual(meta["meta"]["frameTags"][0]["name"], "spark")
 
 
@@ -107,12 +119,20 @@ class BackendRoutingTest(unittest.TestCase):
         for name, relative, scale in ROUTED:
             with self.subTest(example=name), tempfile.TemporaryDirectory() as tmp:
                 module = load(name, relative)
-                direct, routed = pathlib.Path(tmp) / "direct", pathlib.Path(tmp) / "routed"
+                direct, routed = (
+                    pathlib.Path(tmp) / "direct",
+                    pathlib.Path(tmp) / "routed",
+                )
                 expected = render.render(module.build(), direct, scale)
                 with contextlib.redirect_stdout(io.StringIO()):
-                    written = backends.run(module.build(), routed, "native", scale, None, {})
+                    written = backends.run(
+                        module.build(), routed, "native", scale, None, {}
+                    )
                 self.assertEqual(sorted(written), sorted(expected))
-                self.assertEqual((routed / "sheet.png").read_bytes(), (direct / "sheet.png").read_bytes())
+                self.assertEqual(
+                    (routed / "sheet.png").read_bytes(),
+                    (direct / "sheet.png").read_bytes(),
+                )
 
     def test_missing_aseprite_notice_then_native_artifact_for_tileset(self):
         module = load("a2_ground", "examples/tileset/a2_ground.py")
@@ -121,7 +141,9 @@ class BackendRoutingTest(unittest.TestCase):
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 backends.run(module.build(), out, "aseprite", 1, None, {"PATH": tmp})
-            self.assertEqual(buf.getvalue().strip(), backends.NOTICES["aseprite-missing"])
+            self.assertEqual(
+                buf.getvalue().strip(), backends.NOTICES["aseprite-missing"]
+            )
             self.assertTrue((out / "sheet.png").is_file())
             self.assertFalse((out / "source.aseprite").exists())
 

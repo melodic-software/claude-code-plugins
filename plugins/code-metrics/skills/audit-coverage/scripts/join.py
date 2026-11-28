@@ -669,7 +669,8 @@ def join(
             (
                 row
                 for row in complexity.get("run") or []
-                if row.get("language") == language and row.get("measure") == "cyclomatic"
+                if row.get("language") == language
+                and row.get("measure") == "cyclomatic"
             ),
             None,
         )

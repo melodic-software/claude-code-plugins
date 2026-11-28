@@ -44,7 +44,8 @@ class SelectCasesHiddenTest(unittest.TestCase):
             self.repo,
             CASE,
             'schema_version: "1.1"\nname: one-basic\ndescription: "Basic case for alpha:one"\n'
-            "tags: [alpha:one]\ncontext:\n  scaffold_script: scaffold.sh\n" + case_extra,
+            "tags: [alpha:one]\ncontext:\n  scaffold_script: scaffold.sh\n"
+            + case_extra,
         )
         _write(self.repo, SCAFFOLD, "#!/usr/bin/env bash\n" + scaffold)
         _write(self.repo, SETUP, "#!/usr/bin/env bash\n# Prints the fixture.\n" + setup)
@@ -89,7 +90,10 @@ class SelectCasesHiddenTest(unittest.TestCase):
         self.assert_runs(block, "the # sat in a quoted string the workspace gets")
 
     def test_trailing_comment_in_a_heredoc_still_runs(self):
-        self._base(scaffold=RUN_SETUP + "cat >notes.md <<'MD'\nkeep this # the agent reads\nMD\n")
+        self._base(
+            scaffold=RUN_SETUP
+            + "cat >notes.md <<'MD'\nkeep this # the agent reads\nMD\n"
+        )
         block = self._select(SCAFFOLD, " # the agent reads", "")
         self.assert_runs(block, "a heredoc line lands in the workspace")
 
@@ -104,7 +108,10 @@ class SelectCasesHiddenTest(unittest.TestCase):
         self.assert_runs(block, "the # was part of the quoted value")
 
     def test_trailing_case_yaml_comment_on_a_copied_case_still_runs(self):
-        self._base(scaffold=RUN_SETUP + 'cp -r "$(dirname "$0")/.." ws/\n', case_extra="runs: 2 # two\n")
+        self._base(
+            scaffold=RUN_SETUP + 'cp -r "$(dirname "$0")/.." ws/\n',
+            case_extra="runs: 2 # two\n",
+        )
         block = self._select(CASE, " # two", "")
         self.assert_runs(block, "the copy puts case.yaml in the workspace")
 
@@ -138,7 +145,10 @@ class SelectCasesHiddenTest(unittest.TestCase):
             with self.subTest(setup=setup):
                 self._base(setup=setup)
                 block = self._select(SETUP, "# Prints the fixture.\n", "")
-                self.assert_runs(block, "a printed name or path can reach a caller or a shell, so it is read as code")
+                self.assert_runs(
+                    block,
+                    "a printed name or path can reach a caller or a shell, so it is read as code",
+                )
 
     def test_helper_naming_itself_in_a_heredoc_it_runs_still_runs(self):
         self._base(
@@ -164,14 +174,16 @@ class SelectCasesHiddenTest(unittest.TestCase):
 
     def test_unquoted_heredoc_copying_the_helper_still_runs(self):
         self._base(
-            scaffold=RUN_SETUP + 'cat >copy.sh <<EOF\n$(cat "$(dirname "$0")/../fixtures/setup.sh")\nEOF\n'
+            scaffold=RUN_SETUP
+            + 'cat >copy.sh <<EOF\n$(cat "$(dirname "$0")/../fixtures/setup.sh")\nEOF\n'
         )
         block = self._select(SETUP, "# Prints the fixture.\n", "")
         self.assert_runs(block, "an unquoted heredoc runs its command substitution")
 
     def test_heredoc_fed_to_bash_still_runs(self):
         self._base(
-            scaffold=RUN_SETUP + "bash <<'EOF'\ncp \"$(dirname \"$0\")/../fixtures/setup.sh\" ws/\nEOF\n"
+            scaffold=RUN_SETUP
+            + 'bash <<\'EOF\'\ncp "$(dirname "$0")/../fixtures/setup.sh" ws/\nEOF\n'
         )
         block = self._select(SETUP, "# Prints the fixture.\n", "")
         self.assert_runs(block, "bash runs the heredoc")
@@ -187,7 +199,9 @@ class SelectCasesHiddenTest(unittest.TestCase):
             with self.subTest(copy=copy):
                 self._copy_base(copy)
                 block = self._select(SETUP, "# Prints the fixture.\n", "")
-                self.assert_runs(block, "$1 may hold .. and reach a folder holding setup.sh")
+                self.assert_runs(
+                    block, "$1 may hold .. and reach a folder holding setup.sh"
+                )
 
     def test_quoted_copy_with_no_suffix_still_runs(self):
         self._copy_base('cp "$fixtures/$1" ws/\n')
@@ -217,7 +231,9 @@ class SelectCasesHiddenTest(unittest.TestCase):
     def test_plugins_entry_above_the_plugin_still_runs(self):
         self._base(case_extra='plugins: ["../../.."]\n')
         block = self._select(SETUP, "# Prints the fixture.\n", "")
-        self.assert_runs(block, "the plugins folder holds the suite and is not the plugin")
+        self.assert_runs(
+            block, "the plugins folder holds the suite and is not the plugin"
+        )
 
     def test_plugins_entry_inside_a_case_copy_of_the_helper_runs(self):
         self._base(case_extra='plugins: ["../fixtures"]\n')
@@ -252,7 +268,8 @@ class SelectCasesHiddenTest(unittest.TestCase):
 
     def test_cd_pwd_variable_outside_the_suite_is_no_run(self):
         self._base(
-            scaffold=RUN_SETUP + 'here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"\n'
+            scaffold=RUN_SETUP
+            + 'here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"\n'
             'plugin="$(cd "$here/../.." && pwd)"\nbash "$plugin/scripts/util.sh"\n'
         )
         block = self._select(SETUP, "# Prints the fixture.\n", "")
@@ -260,7 +277,8 @@ class SelectCasesHiddenTest(unittest.TestCase):
 
     def test_cd_pwd_variable_copied_whole_still_runs(self):
         self._base(
-            scaffold=RUN_SETUP + 'here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"\n'
+            scaffold=RUN_SETUP
+            + 'here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"\n'
             'plugin="$(cd "$here/../.." && pwd)"\ncp -r "$plugin" ws/\n'
         )
         block = self._select(SETUP, "# Prints the fixture.\n", "")
@@ -280,12 +298,17 @@ class SelectCasesHiddenTest(unittest.TestCase):
         self.assert_runs(block, "the copy takes the whole evals folder")
 
     def test_cd_prefix_then_a_relative_copy_still_runs(self):
-        self._copy_base('(cd "$fixtures" && bash "$fixtures/setup.sh" && cp -r . ../ws/)\n')
+        self._copy_base(
+            '(cd "$fixtures" && bash "$fixtures/setup.sh" && cp -r . ../ws/)\n'
+        )
         block = self._select(SETUP, "# Prints the fixture.\n", "")
         self.assert_runs(block, "cp -r . copies the fixtures folder")
 
     def test_cd_into_the_suite_then_a_bare_name_still_runs(self):
-        self._base(scaffold=RUN_SETUP + 'cd "$(dirname "${BASH_SOURCE[0]}")"\ncd ..\ntar c fixtures | tar x -C ws\n')
+        self._base(
+            scaffold=RUN_SETUP
+            + 'cd "$(dirname "${BASH_SOURCE[0]}")"\ncd ..\ntar c fixtures | tar x -C ws\n'
+        )
         block = self._select(SETUP, "# Prints the fixture.\n", "")
         self.assert_runs(block, "after the cd, fixtures names the helper's folder")
 
@@ -311,16 +334,25 @@ class SelectCasesHiddenTest(unittest.TestCase):
 
     def test_literal_heredoc_in_a_file_that_pipes_to_bash_still_runs(self):
         self._base(
-            scaffold=RUN_SETUP + "body() {\n  cat <<'EOF'\ncp \"$(dirname \"$0\")\"/../fixtures/setup.sh ws/\nEOF\n}\n"
+            scaffold=RUN_SETUP
+            + 'body() {\n  cat <<\'EOF\'\ncp "$(dirname "$0")"/../fixtures/setup.sh ws/\nEOF\n}\n'
             "body | bash\n"
         )
         block = self._select(SETUP, "# Prints the fixture.\n", "")
         self.assert_runs(block, "the heredoc body runs once piped to bash")
 
     def test_quoted_copy_whose_tail_matches_a_holding_folder_still_runs(self):
-        _write(self.repo, "plugins/alpha/evals/fixtures/hooks.d/setup.sh", "#!/usr/bin/env bash\n# Hook.\n")
-        self._copy_base('bash "$fixtures/hooks.d/setup.sh"\ncp -r "$fixtures/$1.d" ws/\n')
-        block = self._select("plugins/alpha/evals/fixtures/hooks.d/setup.sh", "# Hook.\n", "")
+        _write(
+            self.repo,
+            "plugins/alpha/evals/fixtures/hooks.d/setup.sh",
+            "#!/usr/bin/env bash\n# Hook.\n",
+        )
+        self._copy_base(
+            'bash "$fixtures/hooks.d/setup.sh"\ncp -r "$fixtures/$1.d" ws/\n'
+        )
+        block = self._select(
+            "plugins/alpha/evals/fixtures/hooks.d/setup.sh", "# Hook.\n", ""
+        )
         self.assert_runs(block, "$1.d can name hooks.d, which holds the helper")
 
     def test_trailing_comment_after_an_escaped_blank_still_runs(self):
@@ -330,11 +362,14 @@ class SelectCasesHiddenTest(unittest.TestCase):
 
     def test_case_yaml_comments_a_case_script_greps_still_run(self):
         self._base(
-            scaffold=RUN_SETUP + 'grep "#" "$(dirname "${BASH_SOURCE[0]}")/case.yaml" >notes.txt\n',
+            scaffold=RUN_SETUP
+            + 'grep "#" "$(dirname "${BASH_SOURCE[0]}")/case.yaml" >notes.txt\n',
             case_extra="runs: 2 # two are enough\n",
         )
         block = self._select(CASE, " # two are enough", "")
-        self.assert_runs(block, "the scaffold writes case.yaml's comments into the workspace")
+        self.assert_runs(
+            block, "the scaffold writes case.yaml's comments into the workspace"
+        )
 
     def test_ansi_c_string_reads_and_keeps_the_exemption(self):
         self._base(setup="printf $'a\\tb\\'c\\n' >data.txt\n")
@@ -342,15 +377,26 @@ class SelectCasesHiddenTest(unittest.TestCase):
         self.assert_free(block, "an ANSI-C string reads cleanly")
 
     def test_skill_evals_folder_yaml_comment_still_runs_the_skill(self):
-        _write(self.repo, "plugins/alpha/skills/one/evals/notes.yaml", "# Calibration notes.\nk: v\n")
+        _write(
+            self.repo,
+            "plugins/alpha/skills/one/evals/notes.yaml",
+            "# Calibration notes.\nk: v\n",
+        )
         _commit_all(self.repo, "add skill evals file")
         _git(self.repo, "branch", "-f", "base", "HEAD")
-        block = self._select("plugins/alpha/skills/one/evals/notes.yaml", "# Calibration notes.\n", "")
-        self.assertIn("one-basic", block.get("cases", "").split(), "the agent can read a skill folder")
+        block = self._select(
+            "plugins/alpha/skills/one/evals/notes.yaml", "# Calibration notes.\n", ""
+        )
+        self.assertIn(
+            "one-basic",
+            block.get("cases", "").split(),
+            "the agent can read a skill folder",
+        )
 
     def test_pushd_into_the_suite_still_runs(self):
         self._base(
-            scaffold=RUN_SETUP + 'pushd "$(dirname "${BASH_SOURCE[0]}")"\npushd ..\ntar c fixtures | tar x -C ws\n'
+            scaffold=RUN_SETUP
+            + 'pushd "$(dirname "${BASH_SOURCE[0]}")"\npushd ..\ntar c fixtures | tar x -C ws\n'
         )
         block = self._select(SETUP, "# Prints the fixture.\n", "")
         self.assert_runs(block, "after the pushd, fixtures names the helper's folder")
@@ -368,7 +414,10 @@ class SelectCasesHiddenTest(unittest.TestCase):
         self.assertNotIn("cases", block, "the # sits inside the quoted description")
 
     def test_dropping_a_comment_after_an_apostrophe_is_not_description_only(self):
-        for line in ('description: "Don\'t break alpha" # keep tabs', "description: Don't panic # keep tabs"):
+        for line in (
+            'description: "Don\'t break alpha" # keep tabs',
+            "description: Don't panic # keep tabs",
+        ):
             with self.subTest(line=line):
                 _write(
                     self.repo,
@@ -379,15 +428,23 @@ class SelectCasesHiddenTest(unittest.TestCase):
                 _write(
                     self.repo,
                     SCAFFOLD,
-                    "#!/usr/bin/env bash\n" + RUN_SETUP + 'grep "#" "$(dirname "$0")/case.yaml" >notes.txt\n',
+                    "#!/usr/bin/env bash\n"
+                    + RUN_SETUP
+                    + 'grep "#" "$(dirname "$0")/case.yaml" >notes.txt\n',
                 )
                 _commit_all(self.repo, "comment after apostrophe")
                 _git(self.repo, "branch", "-f", "base", "HEAD")
                 block = self._select(CASE, " # keep tabs", "")
-                self.assert_runs(block, "the scaffold writes the comment into the workspace")
+                self.assert_runs(
+                    block, "the scaffold writes the comment into the workspace"
+                )
 
     def _editorconfig_select(self, rel, old, new):
-        _write(self.repo, rel, "root = true\n# Tabs for fixtures.\n; Kept as is.\n[*]\nindent_style = tab # x\n")
+        _write(
+            self.repo,
+            rel,
+            "root = true\n# Tabs for fixtures.\n; Kept as is.\n[*]\nindent_style = tab # x\n",
+        )
         _commit_all(self.repo, "add editorconfig")
         _git(self.repo, "branch", "-f", "base", "HEAD")
         return self._select(rel, old, new)
@@ -395,27 +452,49 @@ class SelectCasesHiddenTest(unittest.TestCase):
     def test_editorconfig_hash_and_semicolon_comment_lines_are_no_run(self):
         for old in ("# Tabs for fixtures.\n", "; Kept as is.\n"):
             with self.subTest(old=old):
-                block = self._editorconfig_select("plugins/alpha/skills/one/.editorconfig", old, "")
-                self.assertNotIn("cases", block, "an .editorconfig comment line changes no setting")
+                block = self._editorconfig_select(
+                    "plugins/alpha/skills/one/.editorconfig", old, ""
+                )
+                self.assertNotIn(
+                    "cases", block, "an .editorconfig comment line changes no setting"
+                )
                 self.assertIn("one-basic", block.get("affected-no-run", "").split())
 
     def test_editorconfig_hash_after_a_value_is_not_a_comment(self):
         block = self._editorconfig_select(
-            "plugins/alpha/skills/one/.editorconfig", "indent_style = tab # x", "indent_style = tab"
+            "plugins/alpha/skills/one/.editorconfig",
+            "indent_style = tab # x",
+            "indent_style = tab",
         )
-        self.assertIn("one-basic", block.get("cases", "").split(), "the # is part of the value")
+        self.assertIn(
+            "one-basic", block.get("cases", "").split(), "the # is part of the value"
+        )
 
     def test_editorconfig_comment_in_an_evals_folder_is_no_run(self):
-        for rel in ("plugins/alpha/skills/one/evals/.editorconfig", "plugins/alpha/evals/one-basic/.editorconfig"):
+        for rel in (
+            "plugins/alpha/skills/one/evals/.editorconfig",
+            "plugins/alpha/evals/one-basic/.editorconfig",
+        ):
             with self.subTest(rel=rel):
                 block = self._editorconfig_select(rel, "# Tabs for fixtures.\n", "")
-                self.assertNotIn("cases", block, "an editor-settings comment changes nothing the agent does")
+                self.assertNotIn(
+                    "cases",
+                    block,
+                    "an editor-settings comment changes nothing the agent does",
+                )
 
     def test_editorconfig_key_change_in_an_evals_folder_still_runs(self):
-        for old, new in (("root = true", "root = false"), ("indent_style = tab # x", "indent_style = tab")):
+        for old, new in (
+            ("root = true", "root = false"),
+            ("indent_style = tab # x", "indent_style = tab"),
+        ):
             with self.subTest(old=old):
-                block = self._editorconfig_select("plugins/alpha/skills/one/evals/.editorconfig", old, new)
-                self.assertIn("one-basic", block.get("cases", "").split(), "a setting changed")
+                block = self._editorconfig_select(
+                    "plugins/alpha/skills/one/evals/.editorconfig", old, new
+                )
+                self.assertIn(
+                    "one-basic", block.get("cases", "").split(), "a setting changed"
+                )
 
 
 class CommandStartTest(unittest.TestCase):
@@ -426,22 +505,67 @@ class CommandStartTest(unittest.TestCase):
 
     def test_every_command_position_is_seen(self):
         for prefix in (
-            "", "  ", "a; ", "a && ", "a || ", "a | ", "a & ", "( ", "{ ", "$( ", "`", "! ",
-            "if ", "elif ", "then ", "else ", "do ", "while ", "until ", "x) ", "time ", "nohup ",
-            "env ", "env A=1 ", "A=1 ", "exec ", "command ", "builtin ", "sudo ", "xargs ",
-            "time -p ", "env -i ", "env -u X ", "command -p ", "sudo -E ", "exec -a name ", "nice ",
-            "timeout 60 ", "stdbuf -oL ", "setsid ", "coproc ", "<( ", 'A="x y" ', "f() { ",
+            "",
+            "  ",
+            "a; ",
+            "a && ",
+            "a || ",
+            "a | ",
+            "a & ",
+            "( ",
+            "{ ",
+            "$( ",
+            "`",
+            "! ",
+            "if ",
+            "elif ",
+            "then ",
+            "else ",
+            "do ",
+            "while ",
+            "until ",
+            "x) ",
+            "time ",
+            "nohup ",
+            "env ",
+            "env A=1 ",
+            "A=1 ",
+            "exec ",
+            "command ",
+            "builtin ",
+            "sudo ",
+            "xargs ",
+            "time -p ",
+            "env -i ",
+            "env -u X ",
+            "command -p ",
+            "sudo -E ",
+            "exec -a name ",
+            "nice ",
+            "timeout 60 ",
+            "stdbuf -oL ",
+            "setsid ",
+            "coproc ",
+            "<( ",
+            'A="x y" ',
+            "f() { ",
         ):
             with self.subTest(prefix=prefix):
-                self.assertTrue(self.runs.search(prefix + "eval \"$x\""), prefix)
-                self.assertTrue(self.runs.search(prefix + "source /dev/stdin <<<'x'"), prefix)
+                self.assertTrue(self.runs.search(prefix + 'eval "$x"'), prefix)
+                self.assertTrue(
+                    self.runs.search(prefix + "source /dev/stdin <<<'x'"), prefix
+                )
                 self.assertTrue(self.runs.search(prefix + ". <(cat x)"), prefix)
                 self.assertTrue(self.cd.search(prefix + "cd dir"), prefix)
 
     def test_words_that_only_look_like_commands(self):
         for line in (
-            "git config user.name eval", "echo resource", "cp -r . ws", "abcd x",
-            '. "$here/lib.sh"', 'value="\\"bash x.sh"',
+            "git config user.name eval",
+            "echo resource",
+            "cp -r . ws",
+            "abcd x",
+            '. "$here/lib.sh"',
+            'value="\\"bash x.sh"',
         ):
             with self.subTest(line=line):
                 self.assertIsNone(self.runs.search(line), line)

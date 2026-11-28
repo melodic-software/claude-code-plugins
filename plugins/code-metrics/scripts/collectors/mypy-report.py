@@ -307,7 +307,9 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         *(["mypy-reported-errors"] if result.returncode else []),
     ]
     by_path = {path: name for name, path in matched.items()}
-    file_rows = [_row(language, p, modules[by_path[p]], []) for p in scope if p in by_path]
+    file_rows = [
+        _row(language, p, modules[by_path[p]], []) for p in scope if p in by_path
+    ]
     if file_rows:
         language_counts = _summed([modules[name] for name in matched])
         left_out = len(modules) - len(matched)

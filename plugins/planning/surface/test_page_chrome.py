@@ -38,13 +38,23 @@ class TestPageChrome(unittest.TestCase):
 
     def test_toggle_opens_on_system(self):
         self.assertRegex(self.page, r'data-rv-theme="system" aria-pressed="true"')
-        self.assertNotRegex(self.page, r'data-rv-theme="(light|dark)" aria-pressed="true"')
+        self.assertNotRegex(
+            self.page, r'data-rv-theme="(light|dark)" aria-pressed="true"'
+        )
 
     def test_no_theme_override_or_other_theme_control(self):
-        for gone in ("themeOverride", "applyTheme", "data.theme", 'setting("theme")', 'row("theme"'):
+        for gone in (
+            "themeOverride",
+            "applyTheme",
+            "data.theme",
+            'setting("theme")',
+            'row("theme"',
+        ):
             with self.subTest(gone=gone):
                 self.assertNotIn(gone, self.page)
-        self.assertNotRegex(self.page, r"(?i)data-accent|data-palette|accent picker|palette picker")
+        self.assertNotRegex(
+            self.page, r"(?i)data-accent|data-palette|accent picker|palette picker"
+        )
 
     def test_chrome_tokens_are_defined(self):
         root = re.search(r"(?m)^:root\s*\{([^}]*)\}", self.page)
