@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { matchesHoldPath } from "../pr-merge/merge-holds.mjs";
+import { loadHoldPaths } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TIDY_SCRIPTS = join(HERE, "../../../plugins/code-tidying/skills/tidy/scripts");
 const API_BUDGET = join(HERE, "../../actions/log-api-budget/api-budget.bash");
@@ -12,8 +15,13 @@ const WINDOW_DAYS = { daily: 1, weekly: 7, monthly: 30 };
 const PULL_LIST_LIMIT = 1000;
 const NEVER_SWEPT_DAYS = 90;
 export const SWEEP_ARTIFACT = "tidy-code-upkeep-sweeps";
+export const POST_MERGE_SLUG = "post-merge";
+export const POST_MERGE_FALLBACK_DAYS = 2;
+export const TIDY_PASSED_RE = /<!--\s*tidy-diff:\s*passed\s*-->/;
 const SAFE_AREA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9._-]+)?$/;
 const ADHOC_BRANCH = /^chore\/tidy-adhoc-(.+)-\d{4}-\d{2}-\d{2}$/;
+const POST_MERGE_BRANCH = /^chore\/tidy-adhoc-post-merge-\d{4}-\d{2}-\d{2}$/;
+const SHA40 = /^[0-9a-f]{40}$/;
 
 const dayOf = (ms) => Math.floor(ms / DAY_MS);
 
@@ -53,8 +61,112 @@ export function lookbackStart(pulls, now) {
   return Math.min(now - NEVER_SWEPT_DAYS * DAY_MS, ...sweeps);
 }
 
-export function plan({ paths, commits, pulls, cleanSweeps = [], cadence, backstop, limit, open, throttled, now }) {
-  const stop = (reason) => ({ proceed: false, reason, areas: [] });
+export function postMergeSince(runs, now, currentRunId = "") {
+  let latest = 0;
+  for (const r of runs ?? []) {
+    if (r?.event !== "schedule" || r?.conclusion !== "success" || r?.head_branch !== "main") continue;
+    if (r.status && r.status !== "completed") continue;
+    if (currentRunId && String(r.id ?? "") === String(currentRunId)) continue;
+    const at = Date.parse(r.run_started_at ?? r.created_at ?? "");
+    if (Number.isFinite(at) && at > 0 && at < now && at > latest) latest = at;
+  }
+  return latest > 0 ? { since: latest, source: "previous-run" } : { since: now - POST_MERGE_FALLBACK_DAYS * DAY_MS, source: "fallback" };
+}
+
+export function selectPostMergePulls({ mergedPulls, since, openPulls = [] }) {
+  if (openPulls.some((p) => p?.state === "OPEN" && POST_MERGE_BRANCH.test(p?.headRefName ?? ""))) return [];
+  return (mergedPulls ?? [])
+    .filter((p) => {
+      const merged = Date.parse(p?.mergedAt ?? "");
+      if (!Number.isFinite(merged) || merged < since) return false;
+      if (!Number.isSafeInteger(p?.number) || p.number <= 0) return false;
+      if (!SHA40.test(p?.mergeCommit?.oid ?? "")) return false;
+      const branch = p?.headRefName ?? "";
+      if (ADHOC_BRANCH.test(branch) || branch.startsWith("chore/tidy-adhoc-")) return false;
+      if (TIDY_PASSED_RE.test(p?.body ?? "")) return false;
+      return true;
+    })
+    .sort((a, b) => a.number - b.number)
+    .map((p) => ({ number: p.number, sha: p.mergeCommit.oid }));
+}
+
+export function collapseLines(lineNumbers, path) {
+  const sorted = [...new Set(lineNumbers)].filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b);
+  const rows = [];
+  for (const n of sorted) {
+    const prev = rows[rows.length - 1];
+    if (prev && n === prev.start + prev.count) prev.count++;
+    else rows.push({ start: n, count: 1, path });
+  }
+  return rows;
+}
+
+export function parseBlameLines(porcelain, commitSet) {
+  const hits = [];
+  for (const line of porcelain.split("\n")) {
+    const m = /^([0-9a-f]{40}) \d+ (\d+)/.exec(line);
+    if (m && commitSet.has(m[1])) hits.push({ sha: m[1], line: Number(m[2]) });
+  }
+  return hits;
+}
+
+export function postMergeLines(root, baseSha, pulls, { run: runCmd = run, holdGlobs = loadHoldPaths() } = {}) {
+  if (!pulls?.length) return null;
+  const candidateFiles = new Map();
+  for (const pull of pulls) {
+    let diff;
+    try {
+      diff = runCmd(root, "git", ["-c", "core.quotepath=false", "diff", "--numstat", "--no-renames", "--diff-filter=AM", `${pull.sha}^1`, pull.sha]);
+    } catch {
+      continue;
+    }
+    for (const line of diff.split("\n")) {
+      if (!line) continue;
+      const parts = line.split("\t");
+      if (parts.length < 3) continue;
+      const [added, deleted, path] = parts;
+      if (added === "-" && deleted === "-") continue;
+      if (!path || path.startsWith("/") || path.split("/").includes("..") || path.startsWith(".changes/") || /[\s`$\r\n]/.test(path)) continue;
+      if (holdGlobs.some((g) => matchesHoldPath(path, g))) continue;
+      if (!candidateFiles.has(path)) candidateFiles.set(path, new Set());
+      candidateFiles.get(path).add(pull.sha);
+    }
+  }
+  if (!candidateFiles.size) return null;
+  const rows = [];
+  const files = [];
+  const activeShas = new Set();
+  for (const path of [...candidateFiles.keys()].sort()) {
+    let tree;
+    try {
+      tree = runCmd(root, "git", ["-c", "core.quotepath=false", "ls-tree", baseSha, "--", path]).trim();
+    } catch {
+      continue;
+    }
+    const mode = tree.split(/\s+/)[0];
+    if (mode !== "100644" && mode !== "100755") continue;
+    let porcelain;
+    try {
+      porcelain = runCmd(root, "git", ["blame", "--first-parent", "--line-porcelain", baseSha, "--", path]);
+    } catch {
+      continue;
+    }
+    const hits = parseBlameLines(porcelain, candidateFiles.get(path));
+    for (const hit of hits) activeShas.add(hit.sha);
+    const fileRows = collapseLines(hits.map((h) => h.line), path);
+    if (fileRows.length) {
+      files.push(path);
+      rows.push(...fileRows);
+    }
+  }
+  if (!rows.length) return null;
+  const prs = pulls.filter((p) => activeShas.has(p.sha)).map((p) => ({ number: p.number, sha: p.sha }));
+  return { slug: POST_MERGE_SLUG, prs, files, rows };
+}
+
+export function plan({ paths, commits, pulls, cleanSweeps = [], postMerge = undefined, cadence, backstop, limit, open, throttled, now }) {
+  const withPostMerge = postMerge !== undefined;
+  const stop = (reason) => (withPostMerge ? { proceed: false, reason, areas: [], postMerge: null } : { proceed: false, reason, areas: [] });
   const windowDays = WINDOW_DAYS[backstop];
 
   const { last, open: openSlugs, merges } = sweepsOf(pulls);
@@ -82,8 +194,12 @@ export function plan({ paths, commits, pulls, cleanSweeps = [], cadence, backsto
   const overdue = (row) => dayOf(now) - dayOf(row.unswept) >= windowDays;
   const eligible = [...rows.values()].filter((row) => row.unswept !== Infinity && !openSlugs.has(row.slug));
   eligible.sort((a, b) => Number(overdue(b)) - Number(overdue(a)) || a.unswept - b.unswept || a.area.localeCompare(b.area));
-  const areas = eligible.slice(0, slots).map((row) => ({ area: row.area, glob: row.glob, slug: row.slug, overdue: overdue(row) }));
-  return { proceed: areas.length > 0, reason: areas.length > 0 ? "due" : "nothing-due", areas };
+  const pm = withPostMerge && postMerge?.rows?.length > 0 ? postMerge : null;
+  const areaSlots = pm ? slots - 1 : slots;
+  const areas = eligible.slice(0, areaSlots).map((row) => ({ area: row.area, glob: row.glob, slug: row.slug, overdue: overdue(row) }));
+  const proceed = areas.length > 0 || pm !== null;
+  const reason = proceed ? "due" : "nothing-due";
+  return withPostMerge ? { proceed, reason, areas, postMerge: pm } : { proceed, reason, areas };
 }
 
 export function readCleanSweeps(artifacts, read) {
@@ -165,10 +281,18 @@ function gate(root, now) {
   const openPulls = JSON.parse(gh(root, ["pr", "list", "--state", "open", "--limit", String(PULL_LIST_LIMIT), "--json", "headRefName,createdAt,state"]));
   const records = JSON.parse(gh(root, ["api", `repos/{owner}/{repo}/actions/artifacts?name=${SWEEP_ARTIFACT}&per_page=100`])).artifacts ?? [];
   const cleanSweeps = readCleanSweeps(records, (artifact) => downloadRecord(root, artifact));
+  const runsPayload = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=schedule&status=success&per_page=10"]));
+  const { since: pmSince, source: pmSinceSource } = postMergeSince(runsPayload.workflow_runs ?? [], now, process.env.GITHUB_RUN_ID ?? "");
+  const mergedDay = new Date(pmSince).toISOString().slice(0, 10);
+  const mergedPulls = JSON.parse(gh(root, ["pr", "list", "--state", "merged", "--base", "main", "--limit", "200", "--search", `merged:>=${mergedDay}`, "--json", "number,headRefName,mergedAt,mergeCommit,body"]));
+  const selectedPulls = selectPostMergePulls({ mergedPulls, since: pmSince, openPulls });
+  const baseSha = run(root, "git", ["rev-parse", "HEAD"]).trim();
+  const postMergeRaw = postMergeLines(root, baseSha, selectedPulls);
+  const postMerge = postMergeRaw ? { ...postMergeRaw, since: new Date(pmSince).toISOString(), sinceSource: pmSinceSource } : null;
   const since = new Date(lookbackStart(sweeps, now)).toISOString();
   const commits = parseLog(run(root, "git", ["log", `--since=${since}`, "--no-renames", "--name-only", "--format=%x00%H %ct"]));
   const paths = run(root, "git", ["ls-files"]).split("\n").filter(Boolean);
-  const result = plan({ paths, commits, pulls: [...sweeps, ...openPulls], cleanSweeps, cadence: cadence.value, backstop: backstop.value, ...count, now });
+  const result = plan({ paths, commits, pulls: [...sweeps, ...openPulls], cleanSweeps, postMerge, cadence: cadence.value, backstop: backstop.value, ...count, now });
   return { ...result, settings: { upkeep_cadence: cadence, upkeep_backstop: backstop, upkeep_max_open: count.limit, upkeep_spec_issue: specIssue }, open: count.open };
 }
 
@@ -209,7 +333,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(JSON.stringify(result, null, 2));
       if (process.env.GITHUB_OUTPUT) {
         const date = new Date(now).toISOString().slice(0, 10);
-        appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\n`);
+        const pmOut = result.postMerge
+          ? JSON.stringify({ slug: result.postMerge.slug, since: result.postMerge.since, prs: result.postMerge.prs, files: result.postMerge.files })
+          : "";
+        appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\npost-merge=${pmOut}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\n`);
       }
     } catch (error) {
       console.error(`upkeep gate: ${error.message.split("\n")[0]}`);
