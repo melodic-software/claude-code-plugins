@@ -122,8 +122,9 @@ async page => {
   await page.keyboard.press("Escape"); await page.keyboard.press("3");
   await until(() => !!document.querySelector(".choice.armed"), null, 4000);
   const n2 = (await events()).length;
-  await page.focus("[data-save]"); await page.keyboard.press("Enter"); await page.waitForTimeout(200);
-  ok("plain Enter on a focused Save button does not submit", (await events()).length === n2);
+  await page.focus("[data-save]"); await page.keyboard.press("Enter");
+  const fired = await until(() => document.getElementById("toast")?.textContent === "Saving." || (window.__io && window.__io.pending > 0), null, 400);
+  ok("plain Enter on a focused Save button does not submit", !fired && (await events()).length === n2);
   await page.click("[data-save]"); await waitSaved();
   const ev3 = await events();
   ok("click Save records the armed alternative", ev3[ev3.length - 1].kind === "alt" && ev3[ev3.length - 1].alt === "a");
