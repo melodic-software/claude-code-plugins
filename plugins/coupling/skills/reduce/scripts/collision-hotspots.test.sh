@@ -404,11 +404,11 @@ printf '[includeIf "gitdir:%s/"]\n\tpath = %s\n' "$W" "$INC_EXTRA" >"$INC_GLOBAL
 REL_EXTRA="$W/rel-extra.gitconfig"
 printf '[url "%s"]\n\tinsteadOf = https://relalias.example/octo/demo.git\n' "$REMOTE" >"$REL_EXTRA"
 git -C "$W" config --add include.path "../rel-extra.gitconfig"
-OUT="$(cd "$W" && GIT_CONFIG_GLOBAL="$INC_GLOBAL" STUB_GH_NWO=octo/demo STUB_GH_URL="https://alias.example/octo/demo.git" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>/dev/null)"
+OUT="$(cd "$W" && GIT_CONFIG_GLOBAL="$INC_GLOBAL" STUB_GH_URL="https://alias.example/octo/demo.git" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>/dev/null)"
 RC=$?
 assert_exit "temp fetch honors global includeIf gitdir config" 0 "$RC"
 assert_eq "includeIf gitdir fetch ranks shared.txt" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
-OUT="$(cd "$W" && STUB_GH_NWO=octo/demo STUB_GH_URL="https://relalias.example/octo/demo.git" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>/dev/null)"
+OUT="$(cd "$W" && STUB_GH_URL="https://relalias.example/octo/demo.git" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>/dev/null)"
 RC=$?
 assert_exit "temp fetch honors relative include.path in repo config" 0 "$RC"
 assert_eq "relative include.path fetch ranks shared.txt" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
