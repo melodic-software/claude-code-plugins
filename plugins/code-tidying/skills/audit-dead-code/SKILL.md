@@ -75,7 +75,7 @@ ${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --max 20             # cap the adj
 ${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --analyzer grep src/ # one analyzer, scoped candidates
 ${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --root <root>        # another repository's root (--repo alias)
 ${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --json               # structured JSON output
-${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --unattended --json  # read-only unattended run (skips repo-controlled knip config modules)
+${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --unattended --json  # read-only unattended run (skips knip so no repo JS/TS config executes)
 ${CLAUDE_SKILL_DIR}/scripts/dead-code-scan.sh --help               # usage and exit codes
 ```
 

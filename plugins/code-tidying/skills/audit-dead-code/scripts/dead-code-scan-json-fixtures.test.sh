@@ -393,11 +393,38 @@ import json, sys
 d = json.loads(sys.stdin.read())
 by_name = {a["name"]: a for a in d["analyzers"]}
 assert by_name["knip"]["status"] == "unavailable" and by_name["knip"]["state"] == "skipped", by_name["knip"]
-assert "unattended" in by_name["knip"]["reason"] and "knip.config.ts" in by_name["knip"]["reason"], by_name["knip"]
-assert any(g["analyzer"] == "knip" and "knip.config.ts" in g["reason"] for g in d["gaps"]), d["gaps"]
+assert "unattended" in by_name["knip"]["reason"] and "config modules" in by_name["knip"]["reason"], by_name["knip"]
+assert any(g["analyzer"] == "knip" and "unattended" in g["reason"] for g in d["gaps"]), d["gaps"]
 assert by_name["grep"]["status"] == "ok" and by_name["grep"]["count"] == 3, by_name["grep"]
 ' <<<"$unatt_out" 2>/dev/null || unatt_json_ok=$?
-assert_exit "--unattended skips repo-controlled knip config as explicit gap while grep runs cleanly" 0 "$unatt_json_ok"
+assert_exit "--unattended skips knip as explicit gap while grep runs cleanly" 0 "$unatt_json_ok"
+
+VITEST_REPO="$TEST_TMPDIR/unattended-vitest"
+init_repo "$VITEST_REPO"
+mkdir -p "$VITEST_REPO/node_modules"
+printf 'restored\n' >"$VITEST_REPO/node_modules/marker"
+printf '%s\n' '{"name":"unatt-vitest","version":"0.0.0","private":true}' >"$VITEST_REPO/package.json"
+printf '%s\n' 'export default { test: {} };' >"$VITEST_REPO/vitest.config.ts"
+cp "$FIXTURES/ts-orphan.ts" "$VITEST_REPO/"
+git -C "$VITEST_REPO" add -A >/dev/null 2>&1
+git -C "$VITEST_REPO" commit -q -m "initial" >/dev/null 2>&1
+rm -f "$knip_called_marker"
+vitest_exit=0
+vitest_out="$(cd "$TEST_TMPDIR" && PATH="$UNATT_BIN:$PATH" bash "$SCAN" --unattended --repo "$VITEST_REPO" --json 2>/dev/null)" || vitest_exit=$?
+assert_exit "--unattended --repo with vitest.config.ts (no knip.config.*) exits 0" 0 "$vitest_exit"
+marker_state='absent'
+[[ -f "$knip_called_marker" ]] && marker_state='present'
+assert_equal "--unattended never invokes knip when only vitest.config.ts is present" "absent" "$marker_state"
+vitest_ok=0
+python3 -c '
+import json, sys
+d = json.loads(sys.stdin.read())
+by_name = {a["name"]: a for a in d["analyzers"]}
+assert by_name["knip"]["status"] == "unavailable" and by_name["knip"]["state"] == "skipped", by_name["knip"]
+assert any(g["analyzer"] == "knip" and "unattended" in g["reason"] for g in d["gaps"]), d["gaps"]
+assert d["findings"] == [], d["findings"]
+' <<<"$vitest_out" 2>/dev/null || vitest_ok=$?
+assert_exit "--unattended skips knip on vitest.config.ts root with explicit gap and zero findings" 0 "$vitest_ok"
 
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"
