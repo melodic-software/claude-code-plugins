@@ -124,6 +124,64 @@ OUT=$(crd "$(host_path "$A")" "$(host_path "$TEST_TMPDIR/plain")" 2>/dev/null)
 assert_exit "E2: a folder with no commit leaves one repo and exits 2" 2 $?
 assert_contains "E3: the unreadable folder is a skip row" "$OUT" $'skip\tplain\t'
 
+S1=$(new_repo s1)
+S2=$(new_repo s2)
+put "$S1" plugins/a/evals/case1/prompt.md 'same eval prompt'
+put "$S2" plugins/b/evals/case1/prompt.md 'same eval prompt'
+put "$S1" tests/unit/util.py 'def helper(): return 1'
+put "$S2" test/unit/util.py 'def helper(): return 1'
+put "$S1" src/unrelated.py 'alpha = 1' 'beta = 2' 'gamma = 3' 'delta = 4'
+put "$S2" lib/unrelated.py 'one = "x"' 'two = "y"' 'three = "z"' 'four = "w"'
+put "$S1" src/drifted.py 'a = 1' 'b = 2' 'c = 3' 'd = 4'
+put "$S2" lib/drifted.py 'a = 1' 'b = 2' 'c = 3' 'd = 9'
+for i in $(seq 1 15); do
+  put "$S1" "batch/f$i.txt" "shared batch payload $i"
+  put "$S2" "batch/f$i.txt" "shared batch payload $i"
+done
+commit "$S1"
+commit "$S2"
+
+OUT=$(crd "$(host_path "$S1")" "$(host_path "$S2")")
+assert_exit "F1: batch and filter run exits 0" 0 $?
+assert_not_contains "F2: evals/ path excluded" "$OUT" "prompt.md"
+assert_not_contains "F3: tests/ and test/ paths excluded" "$OUT" "util.py"
+assert_contains "F4: eval and test files counted as path exclusions" "$OUT" $'excluded\tpath\t4'
+assert_not_contains "F5: unrelated <0.35 diverged collision dropped by default" "$(row diverged "$OUT")" "unrelated.py"
+assert_contains "F6: drifted 0.75 copy kept at default min-similarity" "$(row diverged "$OUT")" $'diverged\t2\t2\t0.75\tdrifted.py'
+assert_contains "F7: batch cat-file reads all 15 exact copies" "$(row exact "$OUT")" "batch/f15.txt"
+
+OUT_ZERO=$(crd --min-similarity 0.0 "$(host_path "$S1")" "$(host_path "$S2")")
+assert_contains "F8: --min-similarity 0.0 keeps low-similarity collision" "$(row diverged "$OUT_ZERO")" $'diverged\t2\t2\t0.00\tunrelated.py'
+
+OUT_HIGH=$(crd --min-similarity 0.90 "$(host_path "$S1")" "$(host_path "$S2")")
+assert_not_contains "F9: --min-similarity 0.90 drops 0.75 drifted copy" "$(row diverged "$OUT_HIGH")" "drifted.py"
+
+crd --min-similarity 1.5 "$(host_path "$S1")" "$(host_path "$S2")" >/dev/null 2>&1
+assert_exit "F10: --min-similarity >1.0 exits 2" 2 $?
+crd --min-similarity -0.1 "$(host_path "$S1")" "$(host_path "$S2")" >/dev/null 2>&1
+assert_exit "F11: negative --min-similarity exits 2" 2 $?
+
+JOUT=$(crd --json "$(host_path "$A")" "$(host_path "$B")" "$(host_path "$C")")
+assert_exit "J1: --json exits 0" 0 $?
+JCHECK=$(python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+assert isinstance(rows, list)
+kinds = {r["kind"] for r in rows}
+assert {"ref", "exact", "diverged", "excluded"} <= kinds, kinds
+div = [r for r in rows if r["kind"] == "diverged"]
+assert len(div) == 1 and div[0]["name"] == "slugify.py" and div[0]["similarity"] == 0.75
+ex = [r for r in rows if r["kind"] == "exact" and "retry.sh" in r["list"]]
+assert len(ex) == 1 and ex[0]["repos"] == 3 and ex[0]["copies"] == 3
+print("ok")
+' <<<"$JOUT")
+assert_eq "J2: --json matches TSV fields and values" "ok" "$JCHECK"
+
+JERR=$(crd --json "$(host_path "$A")" "$(host_path "$TEST_TMPDIR/plain")" 2>/dev/null)
+assert_exit "J3: --json with <2 readable repos exits 2" 2 $?
+JERR_CHECK=$(python3 -c 'import json, sys; rows = json.load(sys.stdin); assert any(r["kind"] == "skip" and r["label"] == "plain" for r in rows); print("ok")' <<<"$JERR")
+assert_eq "J4: --json error path still emits valid JSON skip row" "ok" "$JERR_CHECK"
+
 echo
 echo "cross-repo-dups.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
 if [[ "$FAILED" -gt 0 ]]; then

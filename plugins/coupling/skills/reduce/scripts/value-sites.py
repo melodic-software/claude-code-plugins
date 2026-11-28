@@ -2,7 +2,7 @@
 """Find and substitute every site that states one value, for coupling:reduce change mode.
 
 Usage:
-  value-sites.py find --old V [--root DIR] [--format tsv|summary] [PATH...]
+  value-sites.py find --old V [--root DIR] [--format tsv|summary|json] [PATH...]
   value-sites.py apply --old V --new W [--root DIR] [--allow-fixture] SITE...
   value-sites.py rules
 
@@ -45,6 +45,9 @@ than treated as setup. `rules` prints every rule as
 `class<TAB>kind<TAB>pattern` in the order classify applies them.
 summary lines: `file<TAB>path<TAB>n`, `class<TAB>name<TAB>n`, `sites: n`,
 `skipped: n`.
+json output: a JSON array of objects with the same fields as the TSV rows
+(`class`, `path`, `line`, `col`, `form`, `reason`, `anchor`, `text` for sites;
+`class: "skip"`, `path`, `reason` for skipped files).
 
 apply takes SITE as `path:line:col:anchor`, copied from a find row; a bare
 `path:line` is a usage error. A SITE must name a tracked file inside the root
@@ -76,6 +79,7 @@ import argparse
 import fnmatch
 import hashlib
 import io
+import json
 import os
 import posixpath
 import re
@@ -348,15 +352,47 @@ def resolve(
     return kept
 
 
-def matches(line: str, spellings: list[tuple[str, str]]) -> list[tuple[int, int, str]]:
+def compile_spellings(
+    spellings: list[tuple[str, str]],
+) -> tuple[
+    tuple[str, ...],
+    list[tuple[str, re.Pattern[str], re.Pattern[str]]],
+]:
+    lowered = tuple({text.lower() for _, text in spellings})
+    compiled = [
+        (
+            tag,
+            re.compile(f"(?=({re.escape(text)}))"),
+            re.compile(f"(?=({re.escape(text)}))", re.IGNORECASE),
+        )
+        for tag, text in spellings
+    ]
+    return lowered, compiled
+
+
+def matches(
+    line: str,
+    spellings: list[tuple[str, str]],
+    compiled: tuple[tuple[str, ...], list[tuple[str, re.Pattern[str], re.Pattern[str]]]]
+    | None = None,
+) -> list[tuple[int, int, str]]:
+    lowered, patterns = (
+        compiled if compiled is not None else compile_spellings(spellings)
+    )
+    line_lower = line.lower()
+    if not any(needle in line_lower for needle in lowered):
+        return []
     exact = []
     folded = []
-    for tag, text in spellings:
-        for flags, bucket in ((0, exact), (re.IGNORECASE, folded)):
-            for m in re.finditer(f"(?=({re.escape(text)}))", line, flags):
+    for tag, exact_re, folded_re in patterns:
+        for pat, bucket, out_tag in (
+            (exact_re, exact, tag),
+            (folded_re, folded, f"case:{tag}"),
+        ):
+            for m in pat.finditer(line):
                 start, end = m.start(1), m.end(1)
                 if bounded(line, start, end, tag):
-                    bucket.append((start, end, tag if flags == 0 else f"case:{tag}"))
+                    bucket.append((start, end, out_tag))
     taken: list[tuple[int, int]] = []
     kept = resolve(exact, taken)
     kept += resolve(folded, taken)
@@ -391,23 +427,92 @@ def classify(rel: str, head: str) -> tuple[str, str]:
     return "setup", "default"
 
 
+def normalize_prefixes(prefixes: list[str]) -> list[str]:
+    wanted = [posixpath.normpath(p.replace("\\", "/")) for p in prefixes]
+    return [] if "." in wanted else wanted
+
+
+def matches_prefixes(rel: str, wanted: list[str]) -> bool:
+    return not wanted or any(rel == p or rel.startswith(p + "/") for p in wanted)
+
+
 def tracked(root: Path, prefixes: list[str]) -> list[str]:
     proc = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-z"], capture_output=True
     )
     if proc.returncode != 0:
         raise UsageError(f"not a git work tree: {root}")
-    wanted = [posixpath.normpath(p.replace("\\", "/")) for p in prefixes]
-    if "." in wanted:
-        wanted = []
+    wanted = normalize_prefixes(prefixes)
     files = []
     for rel in proc.stdout.decode("utf-8", "surrogateescape").split("\0"):
-        if rel and (
-            not wanted or any(rel == p or rel.startswith(p + "/") for p in wanted)
-        ):
-            if (root / rel).is_file():
-                files.append(rel)
+        if rel and matches_prefixes(rel, wanted) and (root / rel).is_file():
+            files.append(rel)
     return files
+
+
+def pcre_escape(text: str) -> str:
+    return "".join(ch if ch.isalnum() else f"\\x{ord(ch):02x}" for ch in text)
+
+
+def prefilter_candidates(
+    root: Path, prefixes: list[str], spellings: list[tuple[str, str]]
+) -> list[str] | None:
+    if any(ord(ch) > 127 or ch in "\n\r\x00" for _, text in spellings for ch in text):
+        return None
+    wanted = normalize_prefixes(prefixes)
+    env = {**os.environ, "LC_ALL": "C"}
+    path_args = ["--", *wanted] if wanted else []
+    pattern = (
+        "(?i:"
+        + "|".join(pcre_escape(text) for _, text in spellings)
+        + r")|\x00|\xff\xfe|\xfe\xff"
+    )
+    p_ls = subprocess.Popen(
+        ["git", "-C", str(root), "ls-files", "-s", "-z"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    p_grep = subprocess.Popen(
+        [
+            "git",
+            "-C",
+            str(root),
+            "grep",
+            "-P",
+            "-a",
+            "-l",
+            "-z",
+            "-e",
+            pattern,
+            *path_args,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    g_out, _ = p_grep.communicate()
+    ls_out, _ = p_ls.communicate()
+    if p_ls.returncode != 0:
+        raise UsageError(f"not a git work tree: {root}")
+    if p_grep.returncode not in (0, 1):
+        return None
+    all_files: list[str] = []
+    symlinks: set[str] = set()
+    for rec in ls_out.split(b"\0"):
+        if not rec:
+            continue
+        meta, name = rec.split(b"\t", 1)
+        rel = name.decode("utf-8", "surrogateescape")
+        if matches_prefixes(rel, wanted):
+            all_files.append(rel)
+            if meta.startswith(b"120000 "):
+                symlinks.add(rel)
+    matched = {
+        rel for rel in g_out.decode("utf-8", "surrogateescape").split("\0") if rel
+    }
+    needed = matched | symlinks
+    return [rel for rel in all_files if rel in needed and (root / rel).is_file()]
 
 
 def unreadable(data: bytes) -> str | None:
@@ -470,9 +575,15 @@ def cmd_find(args: argparse.Namespace) -> int:
     root = Path(args.root)
     base = root.resolve()
     spellings = forms(args.old)
+    compiled = compile_spellings(spellings)
+    candidates: list[str] | None = None
+    if not getattr(args, "no_prefilter", False):
+        candidates = prefilter_candidates(root, args.paths, spellings)
+    if candidates is None:
+        candidates = tracked(root, args.paths)
     rows = []
     skips = []
-    for rel in tracked(root, args.paths):
+    for rel in candidates:
         where = (root / rel).resolve()
         if not where.is_relative_to(base):
             skips.append((rel, "outside-root"))
@@ -486,7 +597,7 @@ def cmd_find(args: argparse.Namespace) -> int:
         cls, reason = classify(where.relative_to(base).as_posix(), text)
         lines = text.split("\n")
         for num, line in enumerate(lines, 1):
-            found = matches(line, spellings)
+            found = matches(line, spellings, compiled)
             if found:
                 mark = anchor(lines, num - 1)
                 rows += [
@@ -502,6 +613,23 @@ def cmd_find(args: argparse.Namespace) -> int:
             print(f"class\t{cls}\t{per_class[cls]}")
         print(f"sites: {len(rows)}")
         print(f"skipped: {len(skips)}")
+    elif args.format == "json":
+        payload = [
+            {"class": "skip", "path": rel, "reason": why} for rel, why in skips
+        ] + [
+            {
+                "class": row[0],
+                "path": row[1],
+                "line": row[2],
+                "col": row[3],
+                "form": row[4],
+                "reason": row[5],
+                "anchor": row[6],
+                "text": row[7],
+            }
+            for row in rows
+        ]
+        print(json.dumps(payload, indent=2))
     else:
         for rel, why in skips:
             print(f"skip\t{rel}\t{why}")
@@ -666,7 +794,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     find.add_argument("--old", required=True)
     find.add_argument("--root", default=".")
-    find.add_argument("--format", choices=("tsv", "summary"), default="tsv")
+    find.add_argument("--format", choices=("tsv", "summary", "json"), default="tsv")
+    find.add_argument("--no-prefilter", action="store_true", help=argparse.SUPPRESS)
     find.add_argument("paths", nargs="*", metavar="PATH")
     apply = sub.add_parser(
         "apply", help="substitute the value on listed path:line:col:anchor sites"

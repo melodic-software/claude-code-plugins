@@ -237,8 +237,9 @@ W="$(fresh_clone)"
 OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$FAILBIN:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
 RC=$?
 assert_exit "a failing merge-tree exits 2" 2 "$RC"
+assert_contains "the failing run reached merge-tree replay" "$OUT" "git merge-tree failed on PRs #"
 if git -C "$W" cat-file -e "$PR1_SHA^{commit}" 2>/dev/null; then fetched=yes; else fetched=no; fi
-assert_eq "the failing run had fetched the heads" yes "$fetched"
+assert_eq "the failing run did not write fetched heads into .git/objects" no "$fetched"
 assert_eq "run namespace is gone after a failure" 0 "$(ref_count "$W")"
 
 for compat in default 51; do
@@ -292,6 +293,85 @@ done
 mkdir -p "$TEST_TMPDIR/plain"
 run "$TEST_TMPDIR/plain" "$LISTING" --prs 5
 assert_exit "outside a repository exits 2" 2 "$RC"
+
+W="$(fresh_clone)"
+before_objs="$(find "$W/.git/objects" | LC_ALL=C sort)"
+before_refs="$(find "$W/.git/refs" | LC_ALL=C sort)"
+if [[ "$(id -u 2>/dev/null)" != "0" ]]; then
+  chmod -R a-w "$W/.git"
+fi
+run "$W" "$LISTING" --prs 50
+if [[ "$(id -u 2>/dev/null)" != "0" ]]; then
+  chmod -R u+w "$W/.git"
+fi
+assert_exit "read-only .git full run exits 0" 0 "$RC"
+assert_eq "read-only .git ranks shared.txt" yes "$(has_row "$OUT" "$(printf '1\t3\tshared.txt')")"
+assert_eq "read-only .git leaves .git/objects untouched" "$before_objs" "$(find "$W/.git/objects" | LC_ALL=C sort)"
+assert_eq "read-only .git leaves .git/refs untouched" "$before_refs" "$(find "$W/.git/refs" | LC_ALL=C sort)"
+
+OLDGIT="$TEST_TMPDIR/oldgit"
+mkdir -p "$OLDGIT"
+cp "$BIN/gh" "$OLDGIT/gh"
+cat >"$OLDGIT/git" <<EOF
+#!/usr/bin/env bash
+if [[ "\$1" == merge-tree && "\$2" == -h ]]; then
+  printf 'usage: git merge-tree <base-tree> <branch1> <branch2>\n' >&2
+  exit 129
+fi
+exec "$GIT_BIN" "\$@"
+EOF
+chmod +x "$OLDGIT/git"
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$OLDGIT:$PATH" bash "$SCRIPT" --prs 50 2>&1)"
+RC=$?
+assert_exit "git without merge-tree --write-tree exits 2" 2 "$RC"
+assert_contains "git without merge-tree --write-tree reports missing capability" "$OUT" "has no 'merge-tree --write-tree'"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json)"
+RC=$?
+assert_exit "--json exits 0" 0 "$RC"
+assert_eq "--json emits valid ranked array" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_JSON="$HOSTILE_LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json)"
+RC=$?
+assert_exit "--json handles hostile names and exits 0" 0 "$RC"
+assert_eq "--json encodes all 4 hostile paths" "4" "$("$JQ_BIN" 'length' <<<"$OUT")"
+assert_eq "--json marks a[1] with 1 conflict" "1" "$("$JQ_BIN" '[.[] | select(.path == "a[1]")][0].conflicts' <<<"$OUT")"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --exclude 'shared.*' --json)"
+RC=$?
+assert_exit "--json empty result exits 0" 0 "$RC"
+assert_eq "--json empty result is []" "[]" "$("$JQ_BIN" -c '.' <<<"$OUT")"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --dry-run --json)"
+RC=$?
+assert_exit "--dry-run --json exits 0" 0 "$RC"
+assert_eq "--dry-run --json lists 3 pairs" "3" "$("$JQ_BIN" 'length' <<<"$OUT")"
+
+W="$(fresh_clone)"
+# spellchecker:ignore-next-line
+OUT="$(cd "$W" && STUB_GH_NWO=up/stream STUB_GH_URL="$NOWHERE" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" \
+  bash "$SCRIPT" --prs 50 --unattended 2>&1 >/dev/null)"
+RC=$?
+assert_exit "--unattended exits 2 when no PR head can be fetched" 2 "$RC"
+assert_eq "--unattended failure emits one stderr line" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
+assert_contains "--unattended failure names the fetch error" "$OUT" "could not fetch any PR head"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_FAIL=1 STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --unattended 2>&1 >/dev/null)"
+RC=$?
+assert_exit "--unattended failed gh exits 2" 2 "$RC"
+assert_eq "--unattended failed gh emits one stderr line" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --unattended --json)"
+RC=$?
+assert_exit "--unattended --json succeeds on readable run" 0 "$RC"
+assert_eq "--unattended --json returns valid ranked JSON" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
 
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 [[ "$FAILED" -eq 0 ]]

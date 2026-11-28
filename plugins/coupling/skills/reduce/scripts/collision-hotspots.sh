@@ -6,28 +6,39 @@ GH_FILE_LIMIT=100
 BUMP_GLOBS=('CHANGELOG*' '*.lock' '*-lock.*' 'package.json' 'plugin.json')
 
 die() {
-  printf 'collision-hotspots: %s\n' "$1" >&2
+  local msg="${1//$'\n'/ }"
+  printf 'collision-hotspots: %s\n' "$msg" >&2
   exit 2
 }
-usage() { die "$1 (usage: --prs <n> [--repo <owner>/<repo>] [--max-pairs <m>] [--exclude <glob>]... [--dry-run])"; }
+usage() { die "$1 (usage: --prs <n> [--repo <owner>/<repo>] [--max-pairs <m>] [--exclude <glob>]... [--dry-run] [--json] [--unattended])"; }
 
-prs="" repo="" max_pairs=200 dry_run=0
+prs="" repo="" max_pairs=200 dry_run=0 json_out=0 unattended=0
 excludes=()
 while (($#)); do
   case "$1" in
-  --dry-run)
-    dry_run=1
-    shift
-    continue
-    ;;
-  --prs | --repo | --max-pairs | --exclude) (($# >= 2)) || usage "$1 needs a value" ;;
-  *) usage "unknown argument: $1" ;;
+    --dry-run)
+      dry_run=1
+      shift
+      continue
+      ;;
+    --json)
+      json_out=1
+      shift
+      continue
+      ;;
+    --unattended)
+      unattended=1
+      shift
+      continue
+      ;;
+    --prs | --repo | --max-pairs | --exclude) (($# >= 2)) || usage "$1 needs a value" ;;
+    *) usage "unknown argument: $1" ;;
   esac
   case "$1" in
-  --prs) prs="$2" ;;
-  --repo) repo="$2" ;;
-  --max-pairs) max_pairs="$2" ;;
-  *) excludes+=("$2") ;;
+    --prs) prs="$2" ;;
+    --repo) repo="$2" ;;
+    --max-pairs) max_pairs="$2" ;;
+    *) excludes+=("$2") ;;
   esac
   shift 2
 done
@@ -37,17 +48,27 @@ if [[ -n "$repo" && ! "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   usage "--repo must be <owner>/<repo>"
 fi
 
+export GIT_TERMINAL_PROMPT=0
+if ((unattended)); then
+  export GH_PROMPT_DISABLED=1
+fi
+
 fallback="; rank co-change from version-control history instead"
 for tool in gh jq git; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool not found$fallback"
 done
 git rev-parse --verify -q HEAD >/dev/null 2>&1 || die "run from a git repository with at least one commit"
-git merge-tree --write-tree --name-only HEAD HEAD >/dev/null 2>&1 ||
+merge_tree_help="$(git merge-tree -h 2>&1 || true)"
+[[ "$merge_tree_help" == *"--write-tree"* ]] ||
   die "this git has no 'merge-tree --write-tree'$fallback"
 
 view_args=()
 [[ -n "$repo" ]] && view_args=("$repo")
-view="$(gh repo view "${view_args[@]}" --json nameWithOwner,url,sshUrl)" || die "gh repo view failed$fallback"
+if ((unattended)); then
+  view="$(gh repo view "${view_args[@]}" --json nameWithOwner,url,sshUrl 2>/dev/null)" || die "gh repo view failed$fallback"
+else
+  view="$(gh repo view "${view_args[@]}" --json nameWithOwner,url,sshUrl)" || die "gh repo view failed$fallback"
+fi
 repo="$(jq -r '.nameWithOwner // empty' <<<"$view")"
 gh_url="$(jq -r '.url // empty' <<<"$view")" gh_ssh="$(jq -r '.sshUrl // empty' <<<"$view")"
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "gh reported no repository name"
@@ -56,8 +77,13 @@ list_repo="$repo"
 if [[ "$gh_url" =~ ^https?://([^/@]+@)?([^/:]+) && "${BASH_REMATCH[2],,}" != github.com ]]; then
   list_repo="${BASH_REMATCH[2]}/$repo"
 fi
-listing="$(gh pr list --state all --limit "$prs" --json number,createdAt,closedAt,files --repo "$list_repo")" ||
-  die "gh pr list failed$fallback"
+if ((unattended)); then
+  listing="$(gh pr list --state all --limit "$prs" --json number,createdAt,closedAt,files --repo "$list_repo" 2>/dev/null)" ||
+    die "gh pr list failed$fallback"
+else
+  listing="$(gh pr list --state all --limit "$prs" --json number,createdAt,closedAt,files --repo "$list_repo")" ||
+    die "gh pr list failed$fallback"
+fi
 
 origin_url="$(git config --get remote.origin.url 2>/dev/null)" || origin_url=""
 origin_path="" origin_ssh=0
@@ -76,7 +102,6 @@ elif ((origin_ssh)) && [[ -n "$gh_ssh" ]]; then
 else
   remote="$gh_url"
 fi
-export GIT_TERMINAL_PROMPT=0
 
 bad="$(jq -r '
   if type != "array" then "the gh listing is not an array"
@@ -89,8 +114,10 @@ bad="$(jq -r '
   end' <<<"$listing")" || die "could not parse the gh listing"
 [[ -z "$bad" ]] || die "$bad"
 
-jq -r --argjson limit "$GH_FILE_LIMIT" '.[] | select((.files // []) | length >= $limit)
-  | "gap: PR #\(.number) lists \($limit) files, gh\u0027s limit; files past it are not counted"' <<<"$listing"
+if ((! json_out)); then
+  jq -r --argjson limit "$GH_FILE_LIMIT" '.[] | select((.files // []) | length >= $limit)
+    | "gap: PR #\(.number) lists \($limit) files, gh\u0027s limit; files past it are not counted"' <<<"$listing"
+fi
 
 excluded=""
 while IFS= read -r path; do
@@ -108,12 +135,14 @@ while IFS= read -r path; do
   ((hit)) && excluded+="$path"$'\n'
 done < <(jq -r '[.[] | (.files // [])[].path] | unique | .[]' <<<"$listing")
 
-bump="$(jq -r --arg excl "$excluded" '
-  ($excl | split("\n") | map(select(length > 0))) as $ex
-  | [.[] | [(.files // [])[].path] | unique | .[] | select(IN($ex[]))]
-  | group_by(.) | map(select(length > 1) | {p: .[0], n: length})
-  | sort_by(-.n, .p) | map("\(.p) (\(.n) PRs)") | join(", ")' <<<"$listing")"
-printf 'known bump hotspots: changelogs, lockfiles and version manifests conflict on every version bump, not through design, so they are left out of the ranking: %s\n' "${bump:-none}"
+if ((! json_out)); then
+  bump="$(jq -r --arg excl "$excluded" '
+    ($excl | split("\n") | map(select(length > 0))) as $ex
+    | [.[] | [(.files // [])[].path] | unique | .[] | select(IN($ex[]))]
+    | group_by(.) | map(select(length > 1) | {p: .[0], n: length})
+    | sort_by(-.n, .p) | map("\(.p) (\(.n) PRs)") | join(", ")' <<<"$listing")"
+  printf 'known bump hotspots: changelogs, lockfiles and version manifests conflict on every version bump, not through design, so they are left out of the ranking: %s\n' "${bump:-none}"
+fi
 
 pairs="$(jq -r --arg excl "$excluded" '
   ($excl | split("\n") | map(select(length > 0)) | map({key: ., value: true}) | from_entries) as $ex
@@ -136,36 +165,77 @@ pairs="$(jq -r --arg excl "$excluded" '
 paths=() pair_lines=()
 while IFS= read -r line; do
   case "$line" in
-  p$'\t'*) paths+=("${line#p$'\t'}") ;;
-  r$'\t'*)
-    line="${line#r$'\t'}"
-    [[ "$line" =~ ^[0-9]+$'\t'[0-9]+($'\t'[0-9]+)+$ ]] || die "unexpected pair line"
-    pair_lines+=("$line")
-    ;;
-  *) ;;
+    p$'\t'*) paths+=("${line#p$'\t'}") ;;
+    r$'\t'*)
+      line="${line#r$'\t'}"
+      [[ "$line" =~ ^[0-9]+$'\t'[0-9]+($'\t'[0-9]+)+$ ]] || die "unexpected pair line"
+      pair_lines+=("$line")
+      ;;
+    *) ;;
   esac
 done <<<"$pairs"
 total=${#pair_lines[@]}
 replay=$((total < max_pairs ? total : max_pairs))
-printf 'pairs: %d overlapping pairs share a ranked file; replaying %d (--max-pairs %d), skipped %d\n' \
-  "$total" "$replay" "$max_pairs" $((total - replay))
+if ((! json_out)); then
+  printf 'pairs: %d overlapping pairs share a ranked file; replaying %d (--max-pairs %d), skipped %d\n' \
+    "$total" "$replay" "$max_pairs" $((total - replay))
+fi
 pair_lines=("${pair_lines[@]:0:replay}")
 
 if ((dry_run)); then
-  for line in "${pair_lines[@]}"; do
-    IFS=$'\t' read -r a b shared_rest <<<"$line"
-    IFS=$'\t' read -r -a shared <<<"$shared_rest"
-    printf 'would replay: #%s #%s (%d shared files)\n' "$a" "$b" "${#shared[@]}"
-  done
+  if ((json_out)); then
+    if ((${#pair_lines[@]} == 0)); then
+      printf '[]\n'
+    else
+      dry_rows=()
+      for line in "${pair_lines[@]}"; do
+        IFS=$'\t' read -r a b shared_rest <<<"$line"
+        IFS=$'\t' read -r -a shared <<<"$shared_rest"
+        dry_rows+=("$(printf '%s\t%s\t%d' "$a" "$b" "${#shared[@]}")")
+      done
+      printf '%s\n' "${dry_rows[@]}" | jq -R -s '
+        split("\n") | map(select(length > 0) | split("\t")
+          | {a: (.[0] | tonumber), b: (.[1] | tonumber), shared_files: (.[2] | tonumber)})
+      '
+    fi
+  else
+    for line in "${pair_lines[@]}"; do
+      IFS=$'\t' read -r a b shared_rest <<<"$line"
+      IFS=$'\t' read -r -a shared <<<"$shared_rest"
+      printf 'would replay: #%s #%s (%d shared files)\n' "$a" "$b" "${#shared[@]}"
+    done
+  fi
   exit 0
 fi
 
-ns="refs/collision-hotspots/${EPOCHSECONDS:-0}-$$-$RANDOM"
+if ((replay == 0)); then
+  if ((json_out)); then
+    printf '[]\n'
+  else
+    printf 'ranked: none; no file was shared by %d or more replayed pairs\n' "$MIN_PAIRS"
+  fi
+  exit 0
+fi
+
+git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir)" || die "could not locate git common directory"
+git_obj_dir="$(git rev-parse --path-format=absolute --git-path objects)" || die "could not locate git objects directory"
+tmp_git="$(mktemp -d)" || die "could not create temporary git directory"
 cleanup() {
-  git for-each-ref --format='delete %(refname)' "$ns/" | git update-ref --stdin >/dev/null 2>&1
+  rm -rf "$tmp_git"
 }
 trap cleanup EXIT
 trap 'exit 2' INT TERM HUP
+
+git init -q --bare "$tmp_git" >/dev/null 2>&1 || die "could not initialize temporary git directory"
+printf '%s\n' "$git_obj_dir" >"$tmp_git/objects/info/alternates"
+if [[ -f "$git_common_dir/config" ]]; then
+  cp "$git_common_dir/config" "$tmp_git/config" || die "could not copy git config"
+  chmod u+w "$tmp_git/config" 2>/dev/null || true
+  GIT_DIR="$tmp_git" git config --bool core.bare true >/dev/null 2>&1 || die "could not configure temporary git directory"
+  GIT_DIR="$tmp_git" git config --unset core.worktree >/dev/null 2>&1 || true
+fi
+
+ns="refs/collision-hotspots/${EPOCHSECONDS:-0}-$$-$RANDOM"
 
 wanted=() fetch_err=()
 for line in "${pair_lines[@]}"; do
@@ -181,9 +251,9 @@ for ((i = 0; i < ${#numbers[@]}; i += 50)); do
   done
   # An empty --refmap makes git ignore remote.<name>.fetch; only the command-line refspecs apply.
   # https://git-scm.com/docs/git-fetch
-  if ! git fetch --quiet --no-tags --no-write-fetch-head --refmap= "$remote" "${specs[@]}" >/dev/null 2>&1; then
+  if ! GIT_DIR="$tmp_git" git fetch --quiet --no-tags --no-write-fetch-head --refmap= "$remote" "${specs[@]}" >/dev/null 2>&1; then
     for spec in "${specs[@]}"; do
-      if ! err="$(git fetch --quiet --no-tags --no-write-fetch-head --refmap= "$remote" "$spec" 2>&1 >/dev/null)"; then
+      if ! err="$(GIT_DIR="$tmp_git" git fetch --quiet --no-tags --no-write-fetch-head --refmap= "$remote" "$spec" 2>&1 >/dev/null)"; then
         n="${spec#+refs/pull/}"
         err="${err%%$'\n'*}"
         fetch_err[${n%%/*}]="${err//[[:cntrl:]]/ }"
@@ -191,22 +261,29 @@ for ((i = 0; i < ${#numbers[@]}; i += 50)); do
     done
   fi
 done
-fetched=()
+fetched=() first_fetch_err=""
 for n in "${numbers[@]}"; do
-  if git rev-parse --verify -q "$ns/pr/$n^{commit}" >/dev/null; then
+  if GIT_DIR="$tmp_git" git rev-parse --verify -q "$ns/pr/$n^{commit}" >/dev/null; then
     fetched[n]=1
   else
-    printf 'gap: PR #%s head could not be fetched from %s: %s; its pairs are not replayed\n' \
-      "$n" "$remote" "${fetch_err[n]:-no error reported}"
+    [[ -z "$first_fetch_err" ]] && first_fetch_err="${fetch_err[n]:-no error reported}"
+    if ((! json_out)); then
+      printf 'gap: PR #%s head could not be fetched from %s: %s; its pairs are not replayed\n' \
+        "$n" "$remote" "${fetch_err[n]:-no error reported}"
+    fi
   fi
 done
+
+if ((unattended && ${#fetched[@]} == 0)); then
+  die "could not fetch any PR head from $remote: ${first_fetch_err:-no error reported}"
+fi
 
 pair_count=() conflict_count=()
 for line in "${pair_lines[@]}"; do
   IFS=$'\t' read -r a b shared_rest <<<"$line"
   [[ -n "${fetched[a]:-}" && -n "${fetched[b]:-}" ]] || continue
   IFS=$'\t' read -r -a shared <<<"$shared_rest"
-  mapfile -d '' -t out < <(git merge-tree --write-tree --name-only --no-messages -z "$ns/pr/$a" "$ns/pr/$b")
+  mapfile -d '' -t out < <(GIT_DIR="$tmp_git" git merge-tree --write-tree --name-only --no-messages -z "$ns/pr/$a" "$ns/pr/$b")
   wait $!
   rc=$?
   ((rc <= 1)) || die "git merge-tree failed on PRs #$a and #$b (exit $rc)"
@@ -227,6 +304,18 @@ for idx in "${!pair_count[@]}"; do
   ((n >= MIN_PAIRS)) &&
     rows+=("$(printf '%d\t%d\t%s' "${conflict_count[idx]:-0}" "$n" "${paths[idx]}")")
 done
+if ((json_out)); then
+  if ((${#rows[@]} == 0)); then
+    printf '[]\n'
+  else
+    printf '%s\n' "${rows[@]}" | jq -R -s '
+      split("\n") | map(select(length > 0) | split("\t")
+        | {conflicts: (.[0] | tonumber), pairs: (.[1] | tonumber), path: .[2]})
+      | sort_by(-.conflicts, -.pairs, .path)
+    '
+  fi
+  exit 0
+fi
 if ((${#rows[@]} == 0)); then
   printf 'ranked: none; no file was shared by %d or more replayed pairs\n' "$MIN_PAIRS"
   exit 0

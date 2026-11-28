@@ -705,6 +705,72 @@ assert_eq "G4: NEL, LS, PS and bidi controls show as \\uXXXX" \
   'a\u0085b\u2028c\u2029d\u202ee\u2066f v D:/data' "$(printf '%s\n' "$OUT" | awk -F'\t' '$2 == "u.md" { print $8 }')"
 assert_eq "G4: the row stays on one line" "1" "$(row_count "$OUT")"
 
+FX=$(new_fixture parity)
+put "$FX" README.md 'Data lives in D:\data\cfg and d:/data/cfg.'
+put "$FX" app.json '{"dir": "D:\\data\\cfg"}'
+put "$FX" scripts/run.sh 'cd /d/data/cfg && cd /mnt/d/data/cfg'
+put "$FX" scripts/hyphen.sh 'flag -old/val here'
+put "$FX" docs/nonascii.md 'See CAFÉ/path here'
+put "$FX" docs/unrelated.md 'nothing relevant here'
+put "$FX" target.md 'inside symlink target D:\data\cfg'
+python3 -c 'import pathlib, sys; pathlib.Path(sys.argv[1]).write_bytes("See D:\\data\\cfg here\n".encode("utf-16"))' "$(host_path "$FX/real-u16.txt")"
+printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRunrelated' >"$FX/other.bin"
+if MSYS=winsymlinks:nativestrict ln -s target.md "$FX/inside-link.md" 2>/dev/null && [[ -L "$FX/inside-link.md" ]]; then
+  HAS_INLINK=1
+else
+  HAS_INLINK=0
+fi
+stage "$FX"
+ROOT=$(host_path "$FX")
+PRE_OUT=$(vs find --old 'D:\data\cfg' --root "$ROOT")
+FULL_OUT=$(vs find --no-prefilter --old 'D:\data\cfg' --root "$ROOT")
+assert_eq "P1: pre-filtered find matches unprefiltered scan identically" "$FULL_OUT" "$PRE_OUT"
+assert_contains "P1b: pre-filtered find skips real UTF-16LE file containing value" "$PRE_OUT" $'skip\treal-u16.txt\tutf-16'
+assert_contains "P1c: pre-filtered find skips unrelated binary file" "$PRE_OUT" $'skip\tother.bin\tbinary'
+PRE_SUM=$(vs find --old 'D:\data\cfg' --root "$ROOT" --format summary)
+FULL_SUM=$(vs find --no-prefilter --old 'D:\data\cfg' --root "$ROOT" --format summary)
+assert_eq "P1d: pre-filtered summary matches unprefiltered summary identically" "$FULL_SUM" "$PRE_SUM"
+if [[ "$HAS_INLINK" -eq 1 ]]; then
+  assert_contains "P2: pre-filtered find follows tracked in-root symlink" "$PRE_OUT" $'\tinside-link.md\t1\t'
+else
+  skip "P2: pre-filtered find follows tracked in-root symlink" "cannot create a symlink here"
+fi
+HYPH_PRE=$(vs find --old=-old/val --root "$ROOT")
+HYPH_FULL=$(vs find --no-prefilter --old=-old/val --root "$ROOT")
+assert_eq "P3: leading-hyphen value matches identically with pre-filter" "$HYPH_FULL" "$HYPH_PRE"
+assert_contains "P3b: leading-hyphen value finds scripts/hyphen.sh" "$HYPH_PRE" $'\tscripts/hyphen.sh\t1\t6\texact\t'
+UNI_PRE=$(vs find --old 'café/path' --root "$ROOT")
+UNI_FULL=$(vs find --no-prefilter --old 'café/path' --root "$ROOT")
+assert_eq "P4: non-ASCII case-folded value matches identically via fallback" "$UNI_FULL" "$UNI_PRE"
+assert_contains "P5: non-ASCII match tagged case:exact" "$UNI_PRE" $'\tdocs/nonascii.md\t1\t5\tcase:exact\t'
+
+JOUT=$(vs find --old 'D:\data\cfg' --root "$ROOT" --format json)
+assert_exit "J1: --format json exits 0 when sites found" 0 $?
+JCHECK=$(python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+assert isinstance(rows, list) and len(rows) >= 7
+site_keys = {"class", "path", "line", "col", "form", "reason", "anchor", "text"}
+skip_keys = {"class", "path", "reason"}
+skips = [r for r in rows if r["class"] == "skip"]
+sites = [r for r in rows if r["class"] != "skip"]
+assert {(r["path"], r["reason"]) for r in skips} == {("other.bin", "binary"), ("real-u16.txt", "utf-16")}, skips
+for r in skips:
+    assert set(r.keys()) == skip_keys, r
+for r in sites:
+    assert set(r.keys()) == site_keys, r
+    assert isinstance(r["line"], int) and isinstance(r["col"], int)
+forms = {r["form"] for r in sites}
+assert {"exact", "case:swap", "doubled", "msys", "wsl"} <= forms, forms
+print("ok")
+' <<<"$JOUT")
+assert_eq "J2: --format json emits site and skip objects matching TSV columns" "ok" "$JCHECK"
+
+rc=0
+JEMPTY=$(vs find --old 'Z:\absent\value' --root "$ROOT" --format json README.md) || rc=$?
+assert_exit "J3: --format json exits 1 when no sites found" 1 "$rc"
+assert_eq "J4: --format json emits valid empty JSON array on no matches" "[]" "$(python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)))' <<<"$JEMPTY")"
+
 echo
 echo "value-sites.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed, $SKIPPED skipped"
 if [[ "$FAILED" -gt 0 ]]; then
