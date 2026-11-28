@@ -8,6 +8,7 @@ All notable changes to the `harness-ops` plugin are documented here. Format foll
 ### Fixed
 
 - `/harness-ops:machine-profile` recorded no binary facts. Discovery now reads the prerequisites table by its header, refuses a table without one, skips `env` and `mcp` rows, and keeps the worst status of an id several plugins declare.
+- `/harness-ops:machine-profile` recorded a `node-pkg` or `python-pkg` the prerequisites check could not look for as found on `host PATH`. It is now `default-unexamined`, and each recorded source follows the row's kind.
 
 ## [11.4.2] - 2026-11-28
 
