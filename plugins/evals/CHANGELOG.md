@@ -1,5 +1,13 @@
 # Changelog: evals
 
+## [0.30.5] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- `run-validity.py`'s `skill loaded` check now fails a run at 0 turns whose last message (the result line's text, else the last assistant text) opens with `Shell command failed for pattern` or `Shell command permission check failed for pattern`. A prompt-invoked skill whose pre-computed command was denied aborts with that text as its only reply, so the run measured the model without the skill and the verdict no longer reads VALID over it. A run that took a turn and only quotes the text still passes.
+
 ## [0.30.4] - 2026-11-28
 
 ### Changed
