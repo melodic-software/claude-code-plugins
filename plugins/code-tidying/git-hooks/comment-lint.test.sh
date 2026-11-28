@@ -146,6 +146,20 @@ for fixture in shape1.py.txt shape2.sh.txt shape3.sh.txt shape4.py.txt shape5.ym
 done
 
 new_repo 'comment_lint: block'
+stage_fixture permissions.yml.txt .github/workflows/permissions.yml
+expect "block, a workflow: a reason on a permissions scope passes, except contents: read" \
+  "1|$(planted .github/workflows/permissions.yml necessary)" "$(check "$REPO")"
+new_repo 'comment_lint: block'
+stage_fixture permissions.yml.txt src/permissions.yml
+expect "block, the same YAML outside .github/workflows: every reason fails" \
+  "1|$(finding src/permissions.yml 4 necessary)
+$(finding src/permissions.yml 5 necessary)
+$(finding src/permissions.yml 10 necessary)
+$(finding src/permissions.yml 11 necessary)
+$(finding src/permissions.yml 12 necessary)
+$(finding src/permissions.yml 16 necessary)" "$(check "$REPO")"
+
+new_repo 'comment_lint: block'
 stage_fixture quiet.sh.txt src/quiet.sh
 expect "stay quiet: a --flag, \${#name}, a quoted # and a heredoc body are no comment" "0|" "$(check "$REPO")"
 
