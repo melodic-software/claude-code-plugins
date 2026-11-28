@@ -85,7 +85,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs" --user-ratchet-offer '$
 Report the threshold and the layer it prints, with any stderr note (an invalid value it names was
 dropped), and one line for `ratchet_offer` when a proposal is at stake, for example
 `ratchet_offer: false (docs/conventions/corrections.yaml)`. When the script cannot run, use 2, `true`
-and 20, and say so. Below the threshold, report the count and stop: no rung, check or proof; a forecast of one is a proposal too. Two exceptions act at once, whatever the count:
+and 20, and say so. Below the threshold, report the count and stop. Two exceptions act at once, whatever the count:
 
 - A person's direct "codify this", typed in the session or as the invocation itself.
 - A finding the ladder's guardrail criterion calls policy-class.
@@ -202,8 +202,8 @@ answer in the proposal next to the rung, so the fix can be context as well as a 
 The proposal fills every section of [reference/proposal-template.md](reference/proposal-template.md),
 in order, writing `none` where one does not apply; the template says what each section takes. For
 a checking rung the install step is the build hand-off: hand over the rung and the check, naming
-`/implementation:implement` (if enabled) as the builder, to build it in the repository's own
-tooling; otherwise the proposal ends with the rung and the check. Either way the check's message
+`/implementation:implement` (if enabled) as the builder, to build it in the tool the repository
+runs, named from its config; otherwise the proposal ends with the rung and the check. Either way the check's message
 must name the fix, so whoever trips it knows what to do instead.
 
 ## Report
@@ -211,7 +211,8 @@ must name the fix, so whoever trips it knows what to do instead.
 When section 6 writes a proposal file, write it before this report. Problems first: a mistake
 that meets the ladder's "Guardrail criterion" with no check in the repository yet, stated in those
 words as a "no guardrail" finding naming that section; an unproven check; a count below threshold;
-no old ref, plant or fixture; "no rung above holds it", in those words. Then the count, the classification, the
+no old ref, plant or fixture; "no rung above holds it", in those words. Then the count; a run section 1 stopped ends there.
+Otherwise the classification, the
 rung for each part by its id, each rung considered and rejected with its `## Next` route (an
 `action-guard` or a model-judged hook: `/harness-config:audit-automation-gaps`), the scope, the
 proof line from the script, and the written proposal's path or why nothing was written. On a person's invocation,

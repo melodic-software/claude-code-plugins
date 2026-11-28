@@ -9,6 +9,8 @@ import { test } from "node:test";
 import { stepsOf, workflowText } from "../lib/workflow-text.mjs";
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
+const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
+const prepareVerify = readFileSync(new URL("../../actions/setup-maintenance-write/verify-artifact.sh", import.meta.url), "utf8");
 const code = (text) => text.replace(/^\s*#.*$/gm, "");
 const main = read("maintenance-measure-skill-edit.yml");
 const pass = read("maintenance-measure-skill-edit-pass.yml");
@@ -39,9 +41,18 @@ test("only push-branch and publish hold id-token, each for its one lane token; e
           ? ["contents: read", "actions: read"]
           : ["contents: read"];
       assert.deepEqual(keys, writer ? ["contents: read", "id-token: write"] : reads, `${file} ${name}`);
-      const mints = [...code(block).matchAll(/request-lane-token[^]*?\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
+      const mints = stepsOf(block).flatMap((s) => {
+        const cleaned = code(s.text);
+        if (/request-lane-token/.test(cleaned)) {
+          return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
+        }
+        if (/setup-maintenance-write/.test(cleaned) && !/\n {10}mint-token: "false"\n/.test(cleaned)) {
+          return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
+        }
+        return [];
+      });
       assert.deepEqual(mints, writer ? [WRITERS[name]] : [], `${file} ${name} mints`);
-      if (!writer) assert.doesNotMatch(code(block), /id-token|request-lane-token|LANES_BROKER/, `${file} ${name}`);
+      if (!writer) assert.doesNotMatch(code(block), /id-token|request-lane-token|setup-maintenance-write|LANES_BROKER/, `${file} ${name}`);
     }
   }
   assert.doesNotMatch(jobs(main)["generate-edit"], /id-token|lane-token|GH_TOKEN/);
@@ -53,12 +64,14 @@ test("the writes run only after a verified win, check what they carry before the
   assert.match(publish, /needs\.push-branch\.result == 'success'\n\s+&& needs\.push-branch\.outputs\.skip-reason == ''/);
   for (const block of [push, publish]) {
     assert.doesNotMatch(block, /run-claude-cli|claude plugin eval|claude -p|secrets\./);
-    assert.match(block, /kill-switch-ok: true\n/);
     assert.match(step(block, "Revoke the lane token"), /revoke-lane-token\.sh/);
   }
-  assert.ok(push.indexOf("- name: Check the edit") < push.indexOf("- name: Request the lane token"));
-  assert.match(step(push, "Check the edit"), /\[ "\$\{sum%% \*\}" != "\$WANT" \]/);
-  assert.match(step(push, "Check the edit"), /WANT: \$\{\{ needs\.scan\.outputs\.sha256 \}\}/);
+  assert.match(publish, /kill-switch-ok: true\n/);
+  assert.match(prepareAction, /kill-switch-ok: true\n/);
+  assert.ok(prepareAction.indexOf("- name: Verify the artifact") < prepareAction.indexOf("- name: Request the lane token"));
+  assert.match(prepareVerify, /\[\[ "\$\{sum%% \*\}" != "\$want" \]\]/);
+  assert.match(step(push, "Prepare the branch push"), /verify-file-1: edit\.patch\n/);
+  assert.match(step(push, "Prepare the branch push"), /verify-sha256-1: \$\{\{ needs\.scan\.outputs\.sha256 \}\}\n/);
   assert.match(step(push, "Push the branch"), /hill-climb-publish\.mjs push\n/);
   assert.match(step(push, "Push the branch"), /EDIT_DIR: \$\{\{ github\.workspace \}\}\/\.edit\n/);
   assert.ok(publish.indexOf("- name: Scan the pull request text") < publish.indexOf("- name: Request the lane token"));

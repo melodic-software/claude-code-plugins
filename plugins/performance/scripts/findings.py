@@ -22,11 +22,13 @@ folder passed as a literal argument. Subcommands:
     transcript-counts <transcript.jsonl>
     stop-hook-timing <transcript.jsonl> per-hook Stop durations from stop_hook_summary records
     status-timing --data <dir> [--runs N]  time git status in the current repository via trace2
-    ci-timing --repo OWNER/REPO [--runs N] [--job-runs M]
-                                        list N completed runs (default 20), group them by
-                                        workflow, fetch jobs for each workflow's M newest
-                                        successful runs (default 5), print per workflow its
-                                        outcomes, queue wait, run length, slowest step, test
+    ci-timing --repo OWNER/REPO [--window-hours H] [--now T] [--runs N] [--top K] [--job-runs M]
+                                        list up to N completed runs (default 1000) created in
+                                        the last H hours (default 24), rank workflows by their
+                                        summed run minutes, fetch jobs for the M newest
+                                        successful runs (default 10) of the K costliest
+                                        (default 5), print per workflow its cost, outcomes,
+                                        queue wait, run length, slowest step and jobs, test
                                         steps and re-runs as JSON
     pr-timing [--limit N]               list N merged PRs (default 20), print open to first
                                         review, open to merge and PR size as JSON
@@ -53,10 +55,23 @@ something other than JSON exits 1 with one line naming the call. A job or step n
 repository's own text, a fork's included, so it leaves as one code span of at most 60 characters,
 whitespace collapsed and backticks turned to quotes.
 
-ci-timing reports each workflow apart, under workflows, most runs listed first: its name (a code
-span, like a job name), runs_listed, outcomes (conclusion to count) and re-runs over every run of
-it listed, runs_excluded (its successful runs with no parseable createdAt), and runs_timed plus
-the job and step numbers over its newest successful runs only. A
+ci-timing ranks workflows by cost before it times any: run_minutes is the sum, over every listed
+run of the workflow whatever its outcome, of updatedAt minus startedAt (wall minutes, not billed
+minutes; excluded counts runs without both). cost_ranking lists every workflow listed, costliest
+first (then most runs, then name), and window gives the hours asked, since (the --created bound
+sent), covered_from (the oldest createdAt listed) and truncated (the list reached --runs, so the
+runs cover less than the window). workflows holds the --top costliest, in that order: its name (a
+code span, like a job name), runs_listed, run_minutes, outcomes (conclusion to count) and re-runs
+over every run of it listed, runs_excluded (its successful runs with no parseable createdAt), and
+runs_timed plus the job and step numbers over its newest successful runs only. slowest_jobs holds
+its three jobs (matrix legs apart, by name) with the longest median completed_at minus started_at,
+each with max_ms and, when a file under .github/workflows in this checkout carries the workflow's
+name (or is its path) and declares a literal job-level timeout-minutes for that job,
+timeout_minutes, timeout_source and headroom_ms (the timeout minus max_ms); otherwise those three
+are null. A job matches a declared job by its name (its id when it has no name), plus " (...)" for
+a matrix leg; an expression in a name matches any text, and the literal text around it must match.
+A job two declared jobs with different timeouts both match gets null. --now (ISO 8601, default
+the clock) ends the window, so a test can fix it. A
 failed, cancelled or skipped run stops early, so its length is not a CI run's length, and a
 median across workflows describes no one pipeline. A workflow with no successful run listed has
 samples 0 in every timed number.
@@ -1424,10 +1439,106 @@ def stat(samples: Sequence[float], unit: str, command: str, excluded: int = 0) -
     }
 
 
-def ci_timing(repo: str, runs: int, job_runs: int) -> dict:
+SLOWEST_JOBS = 3
+
+
+Declared = list[tuple[re.Pattern[str], int]]
+
+
+def job_name_pattern(name: str) -> re.Pattern[str] | None:
+    """The run-time job names a declared name can produce, or None when it has no literal text."""
+    parts = re.split(r"\$\{\{.*?\}\}", name)
+    if not "".join(parts).strip():
+        return None
+    if len(parts) == 1:
+        return re.compile(re.escape(name) + r"( \(.+\))?")
+    return re.compile(".+".join(re.escape(p) for p in parts))
+
+
+def declared_timeouts(text: str) -> Declared:
+    """(job name pattern, minutes) per job with a literal job-level timeout-minutes."""
+    jobs: list[dict] = []
+    in_jobs, job_indent, prop_indent = False, None, None
+    for raw in text.splitlines():
+        line = re.sub(r"\s+#.*$", "", raw).rstrip()
+        stripped = line.lstrip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(stripped)
+        if indent == 0:
+            in_jobs = stripped == "jobs:"
+            continue
+        if not in_jobs:
+            continue
+        job_indent = indent if job_indent is None else job_indent
+        if indent == job_indent:
+            key = re.fullmatch(r"""["']?([\w-]+)["']?:""", stripped)
+            jobs.append({"id": key.group(1) if key else None})
+            prop_indent = None
+            continue
+        if not jobs or indent < job_indent:
+            continue
+        prop_indent = indent if prop_indent is None else prop_indent
+        if indent == prop_indent:
+            key, _, value = stripped.partition(":")
+            jobs[-1][key.strip()] = value.strip().strip("\"'")
+    found = []
+    for job in jobs:
+        minutes = job.get("timeout-minutes", "")
+        pattern = job_name_pattern(job.get("name") or job.get("id") or "")
+        if minutes.isdigit() and pattern:
+            found.append((pattern, int(minutes)))
+    return found
+
+
+def workflow_timeouts() -> dict[str, tuple[str, Declared]]:
+    """Workflow name and path to (path, declared timeouts), from this checkout's workflow files."""
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
+    )
+    if top.returncode != 0:
+        return {}
+    root = Path(top.stdout.strip())
+    found: dict[str, tuple[str, Declared]] = {}
+    for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rel = path.relative_to(root).as_posix()
+        named = re.search(r"^name:\s*(.+?)\s*$", text, re.MULTILINE)
+        entry = (rel, declared_timeouts(text))
+        for key in (rel, named.group(1).strip("\"'") if named else None):
+            if key:
+                found.setdefault(key, entry)
+    return found
+
+
+def job_timeout(job: str, declared: Declared) -> int | None:
+    """The timeout of the one declared job this name fits; None when none or several differ."""
+    matches = {minutes for pattern, minutes in declared if pattern.fullmatch(job)}
+    return matches.pop() if len(matches) == 1 else None
+
+
+def run_minutes(runs: list[dict], command: str) -> dict:
+    took = [span_ms(r.get("startedAt"), r.get("updatedAt")) for r in runs]
+    total = sum(t for t in took if t is not None)
+    return {
+        "value": whole(round(total / 60000, 2)),
+        "unit": "ci-minutes",
+        "samples": sum(t is not None for t in took),
+        "excluded": sum(t is None for t in took),
+        "command": command,
+    }
+
+
+def ci_timing(
+    repo: str, runs: int, job_runs: int, top: int, window_hours: float, now: float
+) -> dict:
+    since = iso((now - window_hours * 3600) // 60 * 60)
     listed, list_line = gh_list(
-        ["run", "list", "--repo", repo, "--limit", str(runs), "--status", "completed"]
-        + ["--json", RUN_FIELDS]
+        ["run", "list", "--repo", repo, "--created", f">={since}"]
+        + ["--limit", str(runs), "--status", "completed", "--json", RUN_FIELDS]
     )
     groups: dict[str, tuple[str, list[dict]]] = {}
     for run in listed:
@@ -1440,20 +1551,49 @@ def ci_timing(repo: str, runs: int, job_runs: int) -> dict:
             key = f"run:{run.get('databaseId')}"
             label = f"(unnamed run {run.get('databaseId')})"
         groups.setdefault(key, (label, []))[1].append(run)
+    costed = sorted(
+        (
+            (label, group, run_minutes(group, list_line))
+            for label, group in groups.values()
+        ),
+        key=lambda g: (-g[2]["value"], -len(g[1]), g[0]),
+    )
+    files = workflow_timeouts() if costed[:top] else {}
     workflows = [
-        workflow_timing(repo, label, group, job_runs, list_line)
-        for label, group in sorted(groups.values(), key=lambda g: (-len(g[1]), g[0]))
+        workflow_timing(repo, label, group, job_runs, list_line, cost, files.get(label))
+        for label, group, cost in costed[:top]
     ]
+    created = [t for r in listed if (t := parse_ts(r.get("createdAt"))) is not None]
     return {
         "repo": repo,
         "runs_listed": len(listed),
+        "window": {
+            "hours": whole(window_hours),
+            "since": since,
+            "covered_from": iso(min(created)) if created else None,
+            "truncated": len(listed) >= runs,
+        },
+        "cost_ranking": [
+            {
+                "workflow": code_span(label),
+                "runs_listed": len(group),
+                "run_minutes": cost["value"],
+            }
+            for label, group, cost in costed
+        ],
         "workflows": workflows,
         "commands": [list_line, *(line for w in workflows for line in w["commands"])],
     }
 
 
 def workflow_timing(
-    repo: str, name: str, listed: list[dict], job_runs: int, list_line: str
+    repo: str,
+    name: str,
+    listed: list[dict],
+    job_runs: int,
+    list_line: str,
+    cost: dict,
+    file: tuple[str, Declared] | None,
 ) -> dict:
     outcomes: dict[str, int] = {}
     for run in listed:
@@ -1471,6 +1611,8 @@ def workflow_timing(
     job_lines: list[str] = []
     no_wait = no_length = no_step = no_test = 0
     by_step: dict[tuple[str, str], list[int]] = {}
+    by_job: dict[str, list[int]] = {}
+    no_job = 0
     for run in newest:
         path = f"repos/{repo}/actions/runs/{run.get('databaseId')}/jobs"
         jobs, line = gh_list(["api", path, "--jq", JOBS_JQ])
@@ -1496,6 +1638,11 @@ def workflow_timing(
                 no_wait += 1
             else:
                 waits.append(wait)
+            ran = span_ms(job.get("started_at"), job.get("completed_at"))
+            if ran is None:
+                no_job += 1
+            else:
+                by_job.setdefault(str(job.get("name")), []).append(ran)
             for step in job.get("steps") or []:
                 if step.get("conclusion") == "skipped":
                     continue
@@ -1523,18 +1670,35 @@ def workflow_timing(
             "step": code_span(step_name),
             **stat(took, "elapsed-ms", jobs_cite, no_step),
         }
+    slowest_jobs = []
+    for job_name, took in sorted(
+        by_job.items(), key=lambda kv: (-(median(kv[1]) or 0), kv[0])
+    )[:SLOWEST_JOBS]:
+        minutes = job_timeout(job_name, file[1]) if file else None
+        slowest_jobs.append(
+            {
+                "job": code_span(job_name),
+                **stat(took, "elapsed-ms", jobs_cite, no_job),
+                "max_ms": max(took),
+                "timeout_minutes": minutes,
+                "timeout_source": file[0] if minutes is not None and file else None,
+                "headroom_ms": None if minutes is None else minutes * 60000 - max(took),
+            }
+        )
     reruns = [
         r for r in listed if isinstance(r.get("attempt"), int) and r["attempt"] > 1
     ]
     return {
         "workflow": code_span(name),
         "runs_listed": len(listed),
+        "run_minutes": cost,
         "outcomes": outcomes,
         "runs_timed": len(newest),
         "runs_excluded": len(succeeded) - len(dated),
         "queue_wait": stat(waits, "wait-ms", jobs_cite, no_wait),
         "run_length": length,
         "slowest_step": slowest,
+        "slowest_jobs": slowest_jobs,
         "test_steps": stat(tests, "elapsed-ms", jobs_cite, no_test),
         "reruns": {
             "value": len(reruns),
@@ -1601,7 +1765,14 @@ def print_gh_report(build: Callable[[], dict]) -> int:
 
 
 def cmd_ci_timing(args: argparse.Namespace) -> int:
-    return print_gh_report(lambda: ci_timing(args.repo, args.runs, args.job_runs))
+    now = time.time() if args.now is None else parse_ts(args.now)
+    if now is None:
+        die(f"--now is not an ISO 8601 time: {args.now}")
+    return print_gh_report(
+        lambda: ci_timing(
+            args.repo, args.runs, args.job_runs, args.top, args.window_hours, now
+        )
+    )
 
 
 def cmd_pr_timing(args: argparse.Namespace) -> int:
@@ -1702,8 +1873,13 @@ def main() -> int:
     p.set_defaults(fn=cmd_status_timing)
     p = sub.add_parser("ci-timing")
     p.add_argument("--repo", required=True)
-    p.add_argument("--runs", type=int, default=20)
-    p.add_argument("--job-runs", type=int, default=5)
+    p.add_argument("--window-hours", type=float, default=24)
+    p.add_argument(
+        "--now", help="the time the window ends, ISO 8601 (default: the clock)"
+    )
+    p.add_argument("--runs", type=int, default=1000)
+    p.add_argument("--top", type=int, default=5)
+    p.add_argument("--job-runs", type=int, default=10)
     p.set_defaults(fn=cmd_ci_timing)
     p = sub.add_parser("pr-timing")
     p.add_argument("--limit", type=int, default=20)
