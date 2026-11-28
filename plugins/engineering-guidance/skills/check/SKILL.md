@@ -22,16 +22,20 @@ directory. `--help` lists the rules' output shape and exit codes.
 - Exit 0: clean; stderr names the id and file counts.
 - Exit 1: each stdout line is one finding, `<file>:<line>: <rule>: <message>`. Report them as
   printed, grouped by rule. Fix one only when asked.
-- Exit 2: the dir, its `README.md` index or its index table could not be found or read; stderr
-  says which. Report it; it is not a finding.
+- Exit 2: the dir or its `README.md` index could not be found or read, or the standards reader
+  failed to run; stderr says which. Report it; it is not a finding.
 
 If the run is refused, report the refusal and stop; never reshape the command and retry.
 
-The rules, all from the topic-file shape the
+Which index lines and rows load is the standards reader's rule, not this script's: check runs the
+bundled reader over a copy of the dir and reports each line or row it drops, or its reason for
+refusing the whole index, as a `reader` finding in the reader's words. Its own rules then run over
+the rows the reader keeps and the topic files, from the topic-file shape the
 [Guidance layer](../../reference/standards-contract.md#guidance-layer) and its index follow:
 
 | Rule | Fails when |
 |---|---|
+| `reader` | the standards reader drops an index line or row, or finds no usable index |
 | `id-shape` | a `Surface` is not `area.topic`, each part lowercase kebab-case |
 | `duplicate-id` | an id is on two rows |
 | `file-listed-twice` | two rows name one file |

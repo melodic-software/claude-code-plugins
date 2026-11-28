@@ -60,6 +60,20 @@ function lines(n) {
   return `${Array.from({ length: n }, (_, i) => `line ${i + 1}`).join("\n")}\n`;
 }
 
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function readerFinding(dir, line, words) {
+  return new RegExp(`^${escape(join(dir, "README.md"))}:${line}: reader: .*${words.source}`);
+}
+
+function assertNoUsableIndex(dir, words) {
+  const r = run([dir]);
+  assert.equal(r.code, 1, r.err);
+  assert.ok(r.out.length > 0, "the reader reports why it has no usable index");
+  for (const l of r.out) assert.match(l, readerFinding(dir, 1, /./), "only reader findings, at line 1, when no index is usable");
+  assert.ok(r.out.some((l) => readerFinding(dir, 1, words).test(l)), r.out.join("\n"));
+}
+
 function run(args, cwd = scratch) {
   const r = spawnSync(process.execPath, [CHECK, ...args], { cwd, encoding: "utf8" });
   return { code: r.status, out: r.stdout.split("\n").filter(Boolean), err: r.stderr };
@@ -143,13 +157,9 @@ test("a topic file no row lists is reported at line 1", () => {
   assert.deepEqual(r.out, [`${join(dir, "design/stray.md")}:1: file-unlisted: no index row lists design/stray.md`]);
 });
 
-test("an index without standards-contract frontmatter is reported at line 1", () => {
-  const noFrontmatter = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace(/^---\nstandards-contract: 1\.2\.0\n---\n/, "") }));
-  const r = run([noFrontmatter]);
-  assert.equal(r.code, 1);
-  assert.deepEqual(r.out, [`${join(noFrontmatter, "README.md")}:1: index-frontmatter: the index needs frontmatter with a standards-contract key`]);
-  const noKey = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0", "kind: guidance") }));
-  assert.equal(run([noKey]).code, 1);
+test("an index without standards-contract frontmatter is a reader finding at line 1", () => {
+  assertNoUsableIndex(guidanceDir((f) => ({ ...f, "README.md": INDEX.replace(/^---\nstandards-contract: 1\.2\.0\n---\n/, "") })), /has no guidance index/);
+  assertNoUsableIndex(guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0", "kind: guidance") })), /has no guidance index/);
 });
 
 test("a File cell written as a code span resolves like a bare path", () => {
@@ -158,20 +168,21 @@ test("a File cell written as a code span resolves like a bare path", () => {
   assert.equal(r.code, 0, r.out.join("\n"));
 });
 
-test("a row the reader would drop is reported at its line, not thrown", () => {
-  for (const [row, why] of [
-    ["| design.x | two cells |", "has 2 cells, not 3"],
-    ["| design.x | a | design/testability.md | extra |", "has 4 cells, not 3"],
-    ["| design.x | a \\| b | design/testability.md |", "holds an escaped \\|"],
+test("a row the reader drops is a reader finding at its line, not thrown", () => {
+  for (const row of [
+    "| design.x | two cells |",
+    "| design.x | a | design/testability.md | extra |",
+    "| design.x | a \\| b | design/testability.md |",
   ]) {
     const dir = guidanceDir((f) => ({ ...f, "README.md": `${INDEX}${row}\n` }));
     const r = run([dir]);
     assert.equal(r.code, 1, r.err);
-    assert.deepEqual(r.out, [`${join(dir, "README.md")}:13: bad-row: the reader drops this row: it ${why}`]);
+    assert.equal(r.out.length, 1, r.out.join("\n"));
+    assert.match(r.out[0], readerFinding(dir, 13, /not a row of the index table/));
   }
 });
 
-test("a File the reader refuses is reported at its row", () => {
+test("a File the reader refuses is a reader finding at its row", () => {
   const dir = guidanceDir((f) => ({
     ...f,
     "README.md": `${INDEX}| design.up | outside | ../shared/x.md |\n`,
@@ -179,12 +190,12 @@ test("a File the reader refuses is reported at its row", () => {
   }));
   const r = run([dir]);
   assert.equal(r.code, 1);
-  assert.deepEqual(r.out, [`${join(dir, "README.md")}:13: bad-path: ../shared/x.md has a '..' segment; the reader drops this row`]);
+  assert.equal(r.out.length, 1, r.out.join("\n"));
+  assert.match(r.out[0], readerFinding(dir, 13, /File \.\.\/shared\/x\.md .*'\.\.'.*row dropped/));
 });
 
 test("index frontmatter follows the reader: CRLF fails, a missing closing fence passes", () => {
-  const crlf = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace(/\n/g, "\r\n") }));
-  assert.deepEqual(run([crlf]).out, [`${join(crlf, "README.md")}:1: index-frontmatter: the index needs frontmatter with a standards-contract key`]);
+  assertNoUsableIndex(guidanceDir((f) => ({ ...f, "README.md": INDEX.replace(/\n/g, "\r\n") })), /has no guidance index/);
   const unclosed = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0\n---\n", "standards-contract: 1.2.0\n") }));
   assert.equal(run([unclosed]).code, 0, run([unclosed]).out.join("\n"));
 });
@@ -196,15 +207,17 @@ test("a pipe line that is not a row is reported, and the rows after it still loa
   }));
   const r = run([dir]);
   assert.equal(r.code, 1);
-  assert.deepEqual(r.out, [`${join(dir, "README.md")}:12: bad-row: the reader drops this row: it does not start and end with | at column 0`]);
+  assert.equal(r.out.length, 1, r.out.join("\n"));
+  assert.match(r.out[0], readerFinding(dir, 12, /not a row of the index table/));
 });
 
 test("an empty File cell, or an empty code span, is a path the reader refuses", () => {
-  for (const [cell, why] of [["", "is empty"], ["``", "is not a relative forward-slash path"]]) {
+  for (const [cell, why] of [["", /is empty/], ["``", /is not a relative forward-slash path/]]) {
     const dir = guidanceDir((f) => ({ ...f, "README.md": `${INDEX}| design.none | nothing | ${cell} |\n` }));
     const r = run([dir]);
     assert.equal(r.code, 1, r.err);
-    assert.deepEqual(r.out, [`${join(dir, "README.md")}:13: bad-path: ${cell} ${why}; the reader drops this row`]);
+    assert.equal(r.out.length, 1, r.out.join("\n"));
+    assert.match(r.out[0], readerFinding(dir, 13, new RegExp(`File ${cell} ${why.source}; row dropped`)));
   }
 });
 
@@ -217,26 +230,27 @@ test("a malformed line between the header and its separator drops only that line
   const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("|---|---|---|", "| stray |\n|---|---|---|") }));
   const r = run([dir]);
   assert.equal(r.code, 1);
-  assert.deepEqual(r.out, [`${join(dir, "README.md")}:10: bad-row: the reader drops this row: it has 1 cells, not 3`]);
+  assert.equal(r.out.length, 1, r.out.join("\n"));
+  assert.match(r.out[0], readerFinding(dir, 10, /not a row of the index table/));
 });
 
-test("an empty or malformed standards-contract version is reported, as the reader refuses the index", () => {
+test("an empty or malformed standards-contract version is a reader finding, as the reader refuses the index", () => {
   for (const version of ["", "1.2 beta"]) {
     const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0", `standards-contract: ${version}`) }));
-    const r = run([dir]);
-    assert.equal(r.code, 1);
-    assert.deepEqual(r.out, [`${join(dir, "README.md")}:2: index-version: standards-contract ${version} is not a version`]);
+    assertNoUsableIndex(dir, new RegExp(`standards-contract ${escape(version)} is not a version`));
   }
 });
 
 test("a unit-separator byte or non-breaking-space padding is what the reader drops", () => {
   const us = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("deep versus shallow", "deep \u001f shallow") }));
-  assert.deepEqual(run([us]).out, [
-    `${join(us, "README.md")}:12: bad-row: the reader drops this row: it holds a unit-separator byte`,
-    `${join(us, "design/abstraction.md")}:1: file-unlisted: no index row lists design/abstraction.md`,
-  ]);
+  const r = run([us]);
+  assert.equal(r.out.length, 2, r.out.join("\n"));
+  assert.match(r.out[0], readerFinding(us, 12, /not a row of the index table/));
+  assert.equal(r.out[1], `${join(us, "design/abstraction.md")}:1: file-unlisted: no index row lists design/abstraction.md`);
   const nbsp = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("| design/abstraction.md |", "| design/abstraction.md |") }));
-  assert.equal(run([nbsp]).code, 1);
+  const n = run([nbsp]);
+  assert.equal(n.code, 1);
+  assert.match(n.out[0], readerFinding(nbsp, 12, /File .*design\/abstraction\.md.* is not a relative forward-slash path; row dropped/));
 });
 
 test("a line separator inside a cell is ordinary text, as it is to the reader", () => {
