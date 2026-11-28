@@ -933,7 +933,7 @@ fragrun
 fragbase="$(git_test_config "$frag" rev-parse refs/remotes/origin/main)"
 check "--uncommitted diffs from the branch base on origin/main" '[[ $ERR == *"$fragbase"* ]]'
 check "--uncommitted counts a fragment committed earlier on the branch" \
-  '[[ $ERR == *"changelog-fragments"* && $ERR != *"FAIL changelog-fragments"* && $ERR != *"MISSING FRAGMENT"* ]]'
+  '[[ $RC == 0 && $ERR != *"SKIP changelog-fragments"* && $ERR != *"FAIL changelog-fragments"* && $ERR != *"MISSING FRAGMENT"* ]]'
 git_test_config "$frag" restore --source=HEAD -- plugins/demo/skills/a.md
 git_test_config "$frag" switch -q -c no-fragment refs/remotes/origin/main
 printf 'v2\n' >"$frag/plugins/demo/skills/a.md"
