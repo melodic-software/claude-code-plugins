@@ -142,7 +142,7 @@ err="$(bash "$SCRIPT" --render https://docs.example.com/page 2>&1 >/dev/null)" |
 assert_eq "case 12: --render with no registry is refused" "2 docs-raw: --render needs a benchmark registry beside this script" "$rc $err"
 PLUG="$TEST_TMPDIR/plug"
 mkdir -p "$PLUG/scripts" "$PLUG/reference"
-cp "$SCRIPT_DIR"/docs-raw.sh "$SCRIPT_DIR"/fetch-docs.sh "$SCRIPT_DIR"/fetch-docs-generic.sh "$SCRIPT_DIR"/docs-cache.sh "$PLUG/scripts/"
+cp "$SCRIPT_DIR"/docs-raw.sh "$SCRIPT_DIR"/fetch-docs.sh "$SCRIPT_DIR"/fetch-docs-generic.sh "$SCRIPT_DIR"/docs-cache.sh "$SCRIPT_DIR"/docs-cache-notes.sh "$PLUG/scripts/"
 [[ ! -f "$SCRIPT_DIR/html2md.py" ]] || cp "$SCRIPT_DIR/html2md.py" "$PLUG/scripts/"
 printf '{"rows":[{"link":"https://docs.example.com/page","expect":"not in the page"}]}\n' >"$PLUG/reference/benchmarks.json"
 rc=0

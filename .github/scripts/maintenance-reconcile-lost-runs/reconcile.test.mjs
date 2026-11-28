@@ -547,8 +547,10 @@ test("pr-verify still names its judge step as the reconciler reads it, in every 
 });
 
 test("pr-review-main still names its review and write steps as the reconciler reads them, and takes its record, in every review leg", () => {
-  const legs = verifyLegs("pr-review-main.yml").filter(({ body }) => new RegExp(`^ {6}- name: ${REVIEW_STEP}$`, "m").test(body));
-  assert.equal(legs.length, 3);
+  const callers = verifyLegs("pr-review-main.yml").filter(({ body }) => /uses: \.\/\.github\/workflows\/pr-review-main-leg\.yml\b/.test(body));
+  assert.equal(callers.length, 3);
+  const legs = verifyLegs("pr-review-main-leg.yml").filter(({ body }) => new RegExp(`^ {6}- name: ${REVIEW_STEP}$`, "m").test(body));
+  assert.equal(legs.length, 1);
   for (const { name, body } of legs) {
     const steps = legSteps(body);
     const names = steps.map((s) => s.match(/^ {6}- name: (.+)$/m)[1]);
@@ -4128,10 +4130,22 @@ test("a floor's reset is the latest real reset its refusals name, a guessed one 
 
 test("every workflow whose trigger check takes this workflow's record is a recorded lane", () => {
   const dir = new URL("../../workflows/", import.meta.url);
-  const taking = readdirSync(dir)
-    .filter((f) => f.endsWith(".yml") && /\n[ ]+reconciler-workflow: \.github\/workflows\/maintenance-reconcile-lost-runs\.yml\n/.test(readFileSync(new URL(f, dir), "utf8")))
-    .map((f) => `.github/workflows/${f}`);
-  assert.deepEqual(taking.sort(), [...RECORDED_LANES.keys()].sort());
+  const files = readdirSync(dir).filter((f) => f.endsWith(".yml"));
+  const texts = new Map(files.map((f) => [f, readFileSync(new URL(f, dir), "utf8")]));
+  const taking = new Set();
+  for (const [f, text] of texts) {
+    if (!/\n[ ]+reconciler-workflow: \.github\/workflows\/maintenance-reconcile-lost-runs\.yml\n/.test(text)) continue;
+    const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? "";
+    const triggers = [...on.matchAll(/^ {2}([a-z_]+):/gm)].map(([, t]) => t);
+    if (triggers.length === 1 && triggers[0] === "workflow_call") {
+      const callersOf = files.filter((caller) => texts.get(caller).includes(`uses: ./.github/workflows/${f}`));
+      assert.ok(callersOf.length > 0, `${f} has a caller`);
+      for (const caller of callersOf) taking.add(`.github/workflows/${caller}`);
+    } else {
+      taking.add(`.github/workflows/${f}`);
+    }
+  }
+  assert.deepEqual([...taking].sort(), [...RECORDED_LANES.keys()].sort());
 });
 
 test("pr-rate-merge-risk still names its rate and write steps as the reconciler reads them, and takes its record, in every leg", () => {

@@ -148,15 +148,13 @@
       "scan": "upload",
       "pending-cut": "About 238 a day, 21,400 at 90 days. CRITICAL counts already carry on the report-review-counts job's check runs (babysit_merge.py carried_critical), but the below-CRITICAL total security_review_clean reads does not; a short window needs that total read from the check runs first.",
       "uploads": [
-        ".github/workflows/pr-review-main.yml#review",
-        ".github/workflows/pr-review-main.yml#review-subscription",
-        ".github/workflows/pr-review-main.yml#review-fallback"
+        ".github/workflows/pr-review-main-leg.yml#review"
       ]
     },
     "trusted-text-pr-review-main": {
       "retention-days": 1,
       "readers": [
-        ".github/scripts/pr-review-main/take-shared-text.sh runs in each leg of .github/workflows/pr-review-main.yml (review, review-subscription, review-fallback), which downloads it by name from its own run attempt and takes it only when its sha256 and what it was read for match the leg"
+        ".github/scripts/pr-review-main/take-shared-text.sh runs in .github/workflows/pr-review-main-leg.yml#review (called by review, review-subscription, review-fallback in .github/workflows/pr-review-main.yml), which downloads it by name from its own run attempt and takes it only when its sha256 and what it was read for match the leg"
       ],
       "reason": "Read only within its own run, whose legs end within a few hours; 1 day is the minimum. It holds the pull request text select-trusted-text kept, already public on the pull request, and is scanned before upload.",
       "scan": "upload"

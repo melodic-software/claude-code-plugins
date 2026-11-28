@@ -1102,6 +1102,8 @@ merge:
         class: gate
       - glob: ".github/workflows/pr-review-hosted.yml"
         class: gate
+      - glob: ".github/workflows/pr-review-main-leg.yml"
+        class: gate
       - glob: ".github/workflows/pr-review-main.yml"
         class: gate
       - glob: ".github/workflows/pr-review-security-hosted.yml"

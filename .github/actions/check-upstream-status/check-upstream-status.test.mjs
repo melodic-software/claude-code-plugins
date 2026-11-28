@@ -130,6 +130,7 @@ const GATED_WORKFLOWS = [
   "pr-dispatch-feedback.yml",
   "pr-review-hosted.yml",
   "pr-review-main.yml",
+  "pr-review-main-leg.yml",
   "pr-review-security-hosted.yml",
   "pr-unblock-dispatch.yml",
   "work-resolve-issue.yml",

@@ -450,7 +450,7 @@ export const HOLD_LANES = [
   },
   {
     lane: "pr-review-main",
-    ...holdJobs("pr-review-main.yml", ["check-trigger", "review", "review-subscription", "review-fallback"]),
+    ...holdJobs("pr-review-main.yml", ["check-trigger", ["review", "review"], ["review-subscription", "review"], ["review-fallback", "review"]]),
     area: "Review lanes (pr-review-main)",
     holdRuns: 70,
     listPages: 4,

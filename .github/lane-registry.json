@@ -48,9 +48,14 @@
     "pr-review-main.yml": {
       "jobs": {
         "check-trigger": { "name": "Check Trigger", "earlier": ["Trigger", "trigger"] },
-        "review": { "name": "Review" },
-        "review-subscription": { "name": "Review Subscription" },
-        "review-fallback": { "name": "Review Fallback" }
+        "review": { "name": "Review", "calls": "./.github/workflows/pr-review-main-leg.yml" },
+        "review-subscription": { "name": "Review Subscription", "calls": "./.github/workflows/pr-review-main-leg.yml" },
+        "review-fallback": { "name": "Review Fallback", "calls": "./.github/workflows/pr-review-main-leg.yml" }
+      }
+    },
+    "pr-review-main-leg.yml": {
+      "jobs": {
+        "review": { "name": "Review" }
       }
     },
     "pr-review-security-hosted.yml": {

@@ -221,7 +221,7 @@ assert_eq "no pins: exits 0" 0 "$RC"
 assert_contains "no pins: summary" "$OUT" "summary pins=0 drift=0 status=ok"
 
 mkdir -p "$T/cache-only/scripts"
-cp "$SCRIPT_DIR/../../../scripts/docs-cache.sh" "$T/cache-only/scripts/"
+cp "$SCRIPT_DIR/../../../scripts/docs-cache.sh" "$SCRIPT_DIR/../../../scripts/docs-cache-notes.sh" "$T/cache-only/scripts/"
 RC=0
 OUT="$(CLAUDE_PLUGIN_ROOT="$T/cache-only" SETTINGS_AUDIT_DOCS_FIXTURE_DIR='' bash "$SCRIPT" --docs-dir "$FX" --baseline "$BASE" --root "$ROOT" 2>&1)" || RC=$?
 assert_eq "docs-dir: the on-disk page is used without the fetcher" 0 "$RC"
