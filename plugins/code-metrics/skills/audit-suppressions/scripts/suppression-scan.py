@@ -17,9 +17,11 @@ comment pragmas), a further comment on the same line is the reason. A
 directive with no reason on its line (a comment directive, a C# `#pragma` or a
 C# or Java attribute) takes the comment lines directly above it as its reason:
 an unbroken run of comment-only lines that holds no directive, ending on the
-line before it. A blank line, a code line, a directive line, a shebang or
+line before it. A blank line, a code line, a directive line, a shebang,
 another tool's instruction comment (`# shellcheck source=...`,
-`# -*- coding: ... -*-`) ends the run.
+`# -*- coding: ... -*-`) or, in C# and Java, a documentation comment line
+(`///`, or a `/** ... */` block) ends the run, and a documentation comment is
+never a reason: it documents the member, not the suppression.
 
 Options:
   --diff <base>              report only lines that `git diff <base>...HEAD` adds,
@@ -144,6 +146,7 @@ def kind_of(path: str, first_line: str) -> str | None:
 class Segment:
     opener: str
     text: str
+    doc: bool = False
 
 
 @dataclass
@@ -157,6 +160,7 @@ class LexState:
     block: str | None = None
     string: str | None = None
     fence: str | None = None
+    doc: bool = False
 
 
 def _quotes(kind: str) -> tuple[str, ...]:
@@ -287,11 +291,12 @@ def lex(line: str, kind: str, state: LexState) -> Line:
     if state.block:
         end = line.find(state.block)
         if end < 0:
-            result.segments.append(Segment("", line))
+            result.segments.append(Segment("", line, state.doc))
             return result
-        result.segments.append(Segment("", line[:end]))
+        result.segments.append(Segment("", line[:end], state.doc))
         i = end + len(state.block)
         state.block = None
+        state.doc = False
     special = SPECIAL.get(kind) or SPECIAL.setdefault(kind, _special(kind))
     while i < len(line):
         found = special.search(line, i)
@@ -313,16 +318,19 @@ def lex(line: str, kind: str, state: LexState) -> Line:
             continue
         if kind in SLASH_KINDS and line.startswith("//", i):
             # `//nolint:x // reason` is one directive and one reason.
+            doc = line.startswith("///", i) and not line.startswith("////", i)
             for part in re.split(r"(?<=\S)\s+//", line[i + 2 :]):
-                result.segments.append(Segment("//", part))
+                result.segments.append(Segment("//", part, doc))
             break
         if kind in SLASH_KINDS and line.startswith("/*", i):
             end = line.find("*/", i + 2)
+            doc = line.startswith("/**", i) and end != i + 2
             if end < 0:
-                result.segments.append(Segment("/*", line[i + 2 :]))
+                result.segments.append(Segment("/*", line[i + 2 :], doc))
                 state.block = "*/"
+                state.doc = doc
                 break
-            result.segments.append(Segment("/*", line[i + 2 : end]))
+            result.segments.append(Segment("/*", line[i + 2 : end], doc))
             i = end + 2
             continue
         if kind == "powershell" and line.startswith("<#", i):
@@ -617,7 +625,7 @@ def _comment_records(lineno: int, kind: str, segments: list[Segment]) -> list[Re
             None,
         )
         if marker is None and not found_anywhere:
-            reason = _reason(text)
+            reason = None if _is_doc(kind, segment) else _reason(text)
             if reason:
                 trailing.append(reason)
             continue
@@ -658,11 +666,24 @@ def _call_text(lines: list[str], index: int, start: int) -> str:
     return text
 
 
+DOC_KINDS = ("csharp", "java")
+
+
+def _is_doc(kind: str, segment: Segment) -> bool:
+    """A C# or Java doc comment: it documents the member, not a suppression."""
+    return kind in DOC_KINDS and segment.doc
+
+
 def _code_records(
     lineno: int, kind: str, lexed: Line, lines: list[str]
 ) -> list[Record]:
     comment_reason = (
-        "; ".join(r for r in (_reason(s.text) for s in lexed.segments) if r) or None
+        "; ".join(
+            r
+            for r in (_reason(s.text) for s in lexed.segments if not _is_doc(kind, s))
+            if r
+        )
+        or None
     )
     if kind == "csharp" and (pragma := PRAGMA.match(lexed.code)):
         rest = lexed.code[pragma.end() :]
@@ -720,7 +741,9 @@ def scan_text(text: str, kind: str | None) -> list[Record]:
             or not lexed.segments
             or lexed.code.strip()
             or (index == 0 and line.startswith("#!"))
-            or any(TOOL_COMMENT.match(s.text) for s in lexed.segments)
+            or any(
+                TOOL_COMMENT.match(s.text) or _is_doc(kind, s) for s in lexed.segments
+            )
         ):
             above = []
         else:

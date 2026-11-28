@@ -273,13 +273,31 @@ putp above.sh \
 putp above.java \
   '// The raw list comes from a legacy API.' \
   '@SuppressWarnings("unchecked")' \
-  'class A {}'
+  'class A {}' \
+  '/**' \
+  ' * Returns the cached list.' \
+  ' */' \
+  '@SuppressWarnings("rawtypes")' \
+  '/// Markdown documentation.' \
+  '@SuppressWarnings("serial")' \
+  'class C {}' \
+  '/** Documents the method. */' \
+  '// The cast is checked by the caller.' \
+  '@SuppressWarnings("cast")' \
+  'class D {}'
 putp above.cs \
   '// The method is called through reflection.' \
   '#pragma warning disable CA1822' \
   '// The worker logs and retries.' \
   '[SuppressMessage("Design", "CA1031")]' \
-  'class B {}'
+  'class B {}' \
+  '/// <summary>Gets the value.</summary>' \
+  '[SuppressMessage("Design", "CA1062")]' \
+  'public int Get() { return 0; }' \
+  '/// <summary>Runs the job.</summary>' \
+  '// The job logs and retries.' \
+  '[SuppressMessage("Design", "CA1065")]' \
+  'public void Run() {}'
 putp above.js \
   '// The fixture logs to stdout on purpose.' \
   '// eslint-disable-next-line no-console' \
@@ -302,10 +320,15 @@ putp tools.py \
   '# -*- coding: utf-8 -*-' \
   '# pylint: disable=invalid-name'
 out="$(cd "$PRE" && "$PY" "$SCANNER" .)"
-assert_eq "a comment block directly above a directive is its reason; a blank, code, directive, tool-comment or shebang line above is not" \
+assert_eq "a comment block directly above a directive is its reason; a blank, code, directive, tool-comment, shebang or C#/Java doc-comment line above is not" \
   "above.cs:2 csharp CA1822 yes
 above.cs:4 csharp CA1031 yes
+above.cs:7 csharp CA1062 no
+above.cs:11 csharp CA1065 yes
 above.java:2 java unchecked yes
+above.java:7 java rawtypes no
+above.java:9 java serial no
+above.java:13 java cast yes
 above.js:2 eslint no-console yes
 above.md:2 markdownlint MD013 yes
 above.py:2 noqa F401 yes
@@ -329,7 +352,9 @@ for r in json.load(sys.stdin):
 assert_eq "the block's lines join into one reason, and an inline reason wins" \
   "above.cs:2 The method is called through reflection
 above.cs:4 The worker logs and retries
+above.cs:11 The job logs and retries
 above.java:2 The raw list comes from a legacy API
+above.java:13 The cast is checked by the caller
 above.js:2 The fixture logs to stdout on purpose
 above.sh:4 jq filters are literal text
 above.sh:9 The value is read from the environment so the linter cannot see it set
