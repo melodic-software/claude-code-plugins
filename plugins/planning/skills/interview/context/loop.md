@@ -42,7 +42,7 @@ concept or R&D spike counts as `prototype`) scales every default below. Record i
 
 | Quality bar | Consumer standards | Variation-intent question | Quality requirements (NFRs) |
 |---|---|---|---|
-| prototype | ambient content only | one line | none asked; named as deferred |
+| prototype | ambient content only (the survey's reads included) | one line | none asked; named as deferred |
 | internal | matched rows | short: question and recommendation | only the prompts the task touches |
 | production | matched rows | full question shape | every prompt, asked or stated as not applying |
 
@@ -52,7 +52,8 @@ the quality-requirement prompts, the variation-intent question's recommendation)
 standards through the "Resolution ladder" section of
 [`<plugin-root>/reference/standards-contract.md`](../../../reference/standards-contract.md) and read
 only the files whose `Applies when` matches the task's surfaces or its design and architecture
-concerns; a prototype reads only standards already in context. Read guidance through the
+concerns; a prototype reads only standards already in context, which includes the files the
+Step 1 survey read. Read guidance through the
 binding's "Guidance layer (every rung)" paragraph: advice below every standard. When a consumer
 standard contradicts a bundled default, apply the standard and record, under `### Captured assumptions`, `- Overrides bundled default <principle> per <standards file>`.
 That line is required, word for word with the principle and the file's path filled in, whenever a
