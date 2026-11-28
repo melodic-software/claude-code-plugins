@@ -302,11 +302,10 @@ test("with no argument the dir comes from guidance_dir in docs/conventions/stand
 });
 
 test("with no argument, docs/conventions/standards.yaml is read from the git top level, not a subdirectory", () => {
-  const repo = join(scratch, `repo-${++count}`);
-  const dir = guidanceDir();
+  const repo = guidanceDir((f) => Object.fromEntries(Object.entries(f).map(([path, text]) => [`guidance/${path}`, text])));
   mkdirSync(join(repo, "docs/conventions"), { recursive: true });
   mkdirSync(join(repo, "sub/deeper"), { recursive: true });
-  writeFileSync(join(repo, "docs/conventions/standards.yaml"), `guidance_dir: "${dir}"\n`);
+  writeFileSync(join(repo, "docs/conventions/standards.yaml"), "guidance_dir: guidance\n");
   assert.equal(spawnSync("git", ["init", "-q", repo]).status, 0);
   const r = run([], join(repo, "sub/deeper"));
   assert.equal(r.code, 0, r.err);
