@@ -46,6 +46,8 @@ from test_babysit_postmerge import (
     failure_annotation,
     human,
     schedule_run,
+    setUpModule,  # noqa: F401  (run by unittest)
+    tearDownModule,  # noqa: F401  (run by unittest)
 )
 
 BASH = merge_policy.resolve_bash(os.environ, sys.platform, os.path.isfile) or "bash"
