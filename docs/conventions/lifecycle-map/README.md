@@ -6,7 +6,7 @@ request and on into post-merge, release and maintenance work. A task is one work
 in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-11-27, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-11-28, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity; triggers,
@@ -86,6 +86,10 @@ request.
 | Fix failing CI | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `fix-ci` | CI logs; PR head | fix pushed to the PR branch |
 | Sync shared copies | step in `pr-unblock.yml` | git host | no | `workflow_dispatch`, activity `sync-shared-copies` | PR head | shared-copy patch pushed to the PR branch |
 | Declare test scope | step in `pr-unblock.yml` | git host | no | `workflow_dispatch`, activity `fix-test-scope` | PR head | test-scope patch pushed to the PR branch |
+| Select an unblock activity (`pr-unblock-select.yml`) | step in `pr-unblock.yml` | runner | no | called by `pr-unblock.yml` select jobs | PR number, activity, dispatcher run id | gate outputs; staged context and patch artifacts |
+| Report an unrun unblock activity (`pr-unblock-not-run.yml`) | step in `pr-unblock.yml` | runner | no | called by `pr-unblock.yml` not-run jobs | activity, head SHA, skip or escalation reason | neutral or failure `pr-unblock / <activity>` check run |
+| Check unblock key-leg handoff (`pr-unblock-handoff.yml`) | step in `pr-unblock.yml` | orchestrator | no | called by `pr-unblock.yml` handoff jobs | first-leg job id; fallback token presence | `posted` and `fallback-ready` outputs |
+| Check unblock subscription-leg handoff (`pr-unblock-subscription-handoff.yml`) | step in `pr-unblock.yml` | orchestrator | no | called by `pr-unblock.yml` subscription-handoff jobs | subscription-leg job id | `handed-off` output |
 | Fix docs (`pr-refine.yml`) | own run | git host | yes | `workflow_dispatch` from `pr-unblock-dispatch.yml` | PR changed files and head | docs patch pushed to the PR branch; check runs |
 
 ## Merge
@@ -206,21 +210,22 @@ otherwise they run only in a person's own Claude Code session:
 
 ## Simplify pass on every pull request
 
-**Built separately**: this map records only where the pass runs. The in-run half below exists
-already. The post-merge half does not exist yet and gets built under its own issue, not this map.
-No row above covers the pass, because no workflow runs it for every pull request.
-
 **Placement**: the pass runs in two places.
 
 - **A pull request opened by a `work-resolve-issue.yml` run**: inside that run, before the pull
   request opens. This is the run's tidy step (`tidy` in `docs/conventions/pr-pipeline.yaml`).
-  `code-tidying:tidy-diff` runs a simplify pass on the run's own lines. It runs only when the
-  change is within the tidy cutoffs.
-- **Every other pull request**, except the batch's own tidy pull requests: after the merge, as a
-  step in the scheduled batch of
-  `maintenance-tidy-code-upkeep.yml`. The step simplifies the lines each pull request changed if
-  that pull request merged since the last batch and was not tidied in its own run. It opens its
-  own pull request when it changes anything.
+  `code-tidying:tidy-diff` runs a simplify pass on the run's own lines when the change is within
+  the tidy cutoffs, and `report-outcome.mjs` records `<!-- tidy-diff: passed -->` in the pull
+  request body when every pass runs.
+- **Every other pull request**, except the batch's own `chore/tidy-adhoc-*` pull requests: after
+  the merge, as a step in the scheduled batch of `maintenance-tidy-code-upkeep.yml`. The gate
+  looks back to the previous completed post-merge sweep (a clean post-merge sweep record or an
+  opened `chore/tidy-adhoc-post-merge-*` pull request, mapped to its run start time and capped at
+  14 days, with a 2-day fallback when none exists), skips pull requests carrying
+  `<!-- tidy-diff: passed -->` and `chore/tidy-adhoc-*` branches, builds a line list of surviving
+  changed lines, runs `code-tidying:tidy-diff`, and opens at most one pull request per batch
+  (`chore/tidy-adhoc-post-merge-<date>`) inside `upkeep_max_open` and the lanes kill switch when
+  anything changes.
 
 **Reason**: the pass must never slow the pull request. A pass inside an open pull request pushes a
 commit, and that commit starts CI and both reviews again on the new head. The in-run tidy is the

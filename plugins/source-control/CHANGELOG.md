@@ -3,6 +3,24 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.2.4] - 2026-11-28
+
+### Changed
+
+- The babysit-prs merge-policy docstring no longer names a `Hold:` line as a pull request hold; the hold label is the only hold.
+
+## [17.2.3] - 2026-11-28
+
+### Changed
+
+- Overlap `pr-verify` config, trusted-actor, FAIL-index, and PASS artifact reads with checks/reviews/threads, cache commit-pinned standards reads, skip unused standards lookups when author eligibility is already settled, and cut redundant `jq` and option-reader forks in `merge-readiness.sh`.
+
+## [17.2.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
 ## [17.2.1] - 2026-11-28
 
 ### Fixed

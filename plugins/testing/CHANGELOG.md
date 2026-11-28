@@ -3,6 +3,17 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.0] - 2026-11-28
+
+### Added
+
+- Add `--json` structured report output (compatible with `--check` and `--strict`) and `--repo <dir>` root targeting to `testing:audit`'s `cant-fail-scan.sh`.
+
+### Changed
+
+- Speed up `cant-fail-scan.sh` full-repository scans with single-pass file classification (`classify-files.awk`), batched multi-file parallel `awk` execution, and a single cached tracked-file index.
+- Narrow `rule-recomputed-derived` (skip single-identifier literal-string prefix/suffix concatenation) and `rule-source-text-read` (skip `grep -o` token extraction and `sed ... >` temp-copy staging) to eliminate advisory false positives.
+
 ## [7.0.3] - 2026-11-28
 
 ### Fixed

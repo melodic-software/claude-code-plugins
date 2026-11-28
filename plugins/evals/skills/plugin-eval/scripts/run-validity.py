@@ -107,7 +107,12 @@ one line per check, detail lines indented under it:
                       Bash call qualifies when one command names only paths
                       there and each other one is an echo with no redirect or
                       command substitution, or names only paths an allowed
-                      Bash call of the run also named); so is a Read,
+                      Bash call of the run also named); so is, in a
+                      without-arm run that finished, a named call other than
+                      Skill aimed only under the run's own project memory
+                      directory (<sandbox>/config/projects/<project>/memory),
+                      which the sandbox denies and which that arm reaches for
+                      when a case asks it to remember a correction; so is a Read,
                       Grep or Glob aimed only under the session's own
                       <sandbox>/config/projects/*/*/tool-results/, where Claude
                       Code persists a large tool result the session already
@@ -2067,6 +2072,28 @@ def own_data_denial(run, denial):
     ) or own_data_compound(run, denial, data)
 
 
+def own_memory_denial(run, denial):
+    """True when a finished without-arm run's denial names a call other than Skill
+    whose every target path is under one of the run's own project memory
+    directories, <sandbox>/config/projects/<project>/memory. That arm lacks the
+    plugin, so a case that asks it to remember a correction sends it to its memory,
+    which the sandbox denies in every run."""
+    _, paths, name, _, _, _ = denial
+    sandbox = sandbox_dir(run)
+    if run.arm != "without" or not sandbox or name in (None, SKILL_TOOL) or not paths:
+        return False
+    projects = os.path.join(sandbox, *SANDBOX_PROJECTS)
+    return all(in_memory(p, projects) for p in paths) and finished(run)
+
+
+def in_memory(path, projects):
+    if not under(path, projects):
+        return False
+    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(projects))
+    parts = rel.split(os.sep)
+    return len(parts) >= 2 and parts[1] == "memory"
+
+
 def own_data_compound(run, denial, data):
     if not data or denial[2] != BASH_TOOL:
         return False
@@ -2757,7 +2784,10 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
     traced = [r for r in runs if r.trace is not None]
     every = {r: denials(r) for r in traced}
     absent = {n.lower() for n in plugin_names if isinstance(n, str) and n}
-    data = {r: [d for d in every[r] if own_data_denial(r, d)] for r in traced}
+    memory = {r: [d for d in every[r] if own_memory_denial(r, d)] for r in traced}
+    data = {
+        r: [d for d in every[r] if d in memory[r] or own_data_denial(r, d)] for r in traced
+    }
     results = {
         r: [
             d
@@ -2882,11 +2912,17 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
             "; %s in an invocation-probe, control or no-network case, not counted"
             % plural(unplugged, "sandbox network denial")
         )
-    set_aside = sum(len(data[r]) for r in denied)
+    remembered = sum(len(memory[r]) for r in denied)
+    set_aside = sum(len(data[r]) for r in denied) - remembered
     if set_aside:
         summary += (
             "; %s under the run's own plugin-data directory, not counted"
             % plural(set_aside, "denial")
+        )
+    if remembered:
+        summary += (
+            "; %s under a finished without-arm run's own project memory directory, not counted"
+            % plural(remembered, "denial")
         )
     read_own = sum(len(transcript[r]) for r in denied)
     read_back = sum(len(results[r]) for r in denied) - read_own
@@ -2956,12 +2992,14 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
             " run of its case was denied in both arms, none inside the plugin; and"
             " any named call other than Skill aimed only under the run's own"
             " plugin-data directory, or a Read, Grep, Glob or read-only Bash pipeline"
-            " aimed only at the session's own tool-results directory%s,%s%s%s%s%s%s which never"
-            " counts toward a"
+            " aimed only at the session's own tool-results directory%s,%s%s%s%s%s%s%s which"
+            " never counts toward a"
             " FAIL; a run's score was taken under such a denial, so compare it only"
             " with runs denied the same way): %s"
             % (
                 " or at the session's own transcript" if read_own else "",
+                " or a finished without-arm run's named call other than Skill aimed only"
+                " under its own project memory directory," if remembered else "",
                 " or, under --own-copy-search-warns, a Read, Grep or Glob aimed only"
                 " at the plugin copy a finished run loaded that no tool_used grader of"
                 " its case names,"

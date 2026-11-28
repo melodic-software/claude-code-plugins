@@ -559,14 +559,9 @@ const GATES = {
   "pr-run-activity-read.yml": { "check-broker": "first-call", run: "switch" },
   "pr-run-activity-write.yml": { run: "switch" },
   "pr-unblock-dispatch.yml": { dispatch: "switch", refine: "switch" },
+  "pr-unblock-select.yml": { select: "switch" },
   "pr-unblock.yml": {
-    "resolve-conflicts-select": "switch",
-    "sync-shared-copies-select": "switch",
-    "fix-test-scope-select": "switch",
-    "address-feedback-select": "switch",
     "adjudicate-feedback": "switch",
-    "review-dependency-select": "switch",
-    "fix-ci-context": "switch",
   },
   "pr-verify.yml": { "check-intent": ["switch", "defer"], "check-intent-subscription": "switch", "check-intent-fallback": "switch" },
   "upstream-apply-changelog.yml": {

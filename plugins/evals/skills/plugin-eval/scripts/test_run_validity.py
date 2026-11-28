@@ -2128,10 +2128,16 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check permission denials: FAIL", proc.stdout)
 
     def denied_in_sandbox(
-        self, calls, trace_at=("claude-eval-ab", "out"), allowed=(), session_id=None
+        self,
+        calls,
+        trace_at=("claude-eval-ab", "out"),
+        allowed=(),
+        session_id=None,
+        arm="with",
+        is_error=False,
     ):
         """The clean result at two runs per arm, measurable-criterion's second
-        with-arm run scoring 0 against its sibling's 1 and denied each (tool,
+        run in arm scoring 0 against its sibling's 1 and denied each (tool,
         input) in calls, its trace at <dir>/<trace_at...>/trace.jsonl, after an
         allowed Bash call for each command in allowed, its init line naming
         session_id when given. The sandbox's own plugin-data directory is
@@ -2165,7 +2171,7 @@ class RunValidityTest(unittest.TestCase):
             + json.dumps({"type": "assistant", "message": {"content": uses}})
             + "\n"
             + json.dumps(
-                {"type": "result", "is_error": False, "permission_denials": entries}
+                {"type": "result", "is_error": is_error, "permission_denials": entries}
             )
             + "\n",
             encoding="utf-8",
@@ -2175,11 +2181,58 @@ class RunValidityTest(unittest.TestCase):
         for case in data["cases"]:
             for name in ("with", "without"):
                 case["arms"][name].append(copy.deepcopy(case["arms"][name][0]))
-        row = data["cases"][1]["arms"]["with"][1]
+        row = data["cases"][1]["arms"][arm][1]
         row["tracePath"], row["score"] = str(trace), 0
         result = self.dir / "aggregate-result.json"
         result.write_text(json.dumps(data), encoding="utf-8")
         return self.run_script(result, "--runs", "2")
+
+    def own_memory(self, *parts):
+        return str(
+            self.dir.joinpath(
+                "claude-eval-ab", "config", "projects", "-home-cwd", "memory", *parts
+            )
+        )
+
+    def test_a_without_arm_denial_only_under_its_own_memory_is_a_warning(self):
+        for calls in (
+            [("Read", {"file_path": self.own_memory("MEMORY.md")})],
+            [("Write", {"file_path": self.own_memory("verify-before-done.md"), "content": "x"}),
+             ("Glob", {"path": self.own_memory(), "pattern": "*.md"})],
+            [("Bash", {"command": "ls " + self.own_memory()})],
+        ):
+            proc = self.denied_in_sandbox(calls, arm="without")
+            self.assertDenials(proc, "WARN")
+            self.assertIn(
+                "under a finished without-arm run's own project memory directory, not counted",
+                proc.stdout,
+            )
+
+    def test_a_memory_denial_in_the_with_arm_or_beside_memory_is_a_fail(self):
+        sandbox = self.dir / "claude-eval-ab"
+        projects = sandbox / "config" / "projects"
+        for calls, arm in (
+            ([("Read", {"file_path": self.own_memory("MEMORY.md")})], "with"),
+            ([("Read", {"file_path": str(projects / "-home-cwd" / "notes.md")})], "without"),
+            ([("Read", {"file_path": str(projects / "memory" / "MEMORY.md")})], "without"),
+            ([("Write", {"file_path": str(sandbox / "config" / "CLAUDE.md"), "content": "x"})],
+             "without"),
+            ([("Read", {"file_path": self.own_memory("MEMORY.md")}),
+              ("Read", {"file_path": "/etc/hosts"})], "without"),
+            ([("Read", {"file_path": str(self.dir.joinpath(
+                "claude-eval-zz", "config", "projects", "p", "memory", "MEMORY.md"))})],
+             "without"),
+        ):
+            proc = self.denied_in_sandbox(calls, arm=arm)
+            self.assertDenials(proc, "FAIL")
+
+    def test_a_memory_denial_in_an_unfinished_without_arm_run_is_a_fail(self):
+        proc = self.denied_in_sandbox(
+            [("Read", {"file_path": self.own_memory("MEMORY.md")})],
+            arm="without",
+            is_error=True,
+        )
+        self.assertDenials(proc, "FAIL")
 
     def own_data(self, *parts):
         return str(

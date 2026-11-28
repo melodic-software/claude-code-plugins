@@ -955,6 +955,10 @@ export function decide(pull, { bot, humanGated, holdPaths = null, pathHolds = tr
   if (detail === null) {
     return { action: "none", reason: "its discussion did not read" };
   }
+  const relabeled = holdReason({ ...pull, labels: detail.labels }, humanGated);
+  if (relabeled !== null) {
+    return { action: armed ? "disarm" : "none", reason: relabeled };
+  }
   const moved = armed ? pinMoved(detail.comments?.nodes, bot, pull.headRefOid) : null;
   if (moved !== null) {
     return { action: "disarm", reason: moved };
@@ -1764,8 +1768,10 @@ export async function main({ env = process.env, github, actions, laneReads, veri
                 console.log(`enable-auto-merge: #${pull.number} ${CI_CHECK} did not read: ${describe(error)}`);
               }
             }
-            detail = { ...detail, files, filesCapped: capped, costDecision: decision, lifters, unblockStops: stops, ciStatus };
-            let lift = widen && approvalLift(pull, detail, { bot: slug, label: humanGated, holdPaths, pathHolds });
+            const read = detail.labels?.totalCount <= (detail.labels?.nodes?.length ?? 0) ? detail.labels : await allLabels(github, repo[0], pull.number).catch(() => detail.labels);
+            const labels = judged === pull || !(read?.totalCount <= (read?.nodes?.length ?? 0)) ? read : unlabeledAs(read, humanGated);
+            detail = { ...detail, files, filesCapped: capped, costDecision: decision, lifters, unblockStops: stops, ciStatus, labels };
+            let lift = widen && holdReason({ ...judged, labels }, humanGated) === null && approvalLift(pull, detail, { bot: slug, label: humanGated, holdPaths, pathHolds });
             if (lift) {
               let kept;
               try {
