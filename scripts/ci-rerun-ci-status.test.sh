@@ -110,14 +110,14 @@ for want in 'id: tip' 'continue-on-error: true' 'branch: main' 'actions/resolve-
   if [[ "$tip_step" == *"$want"* ]]; then ok "the tip step carries '$want'"; else fail "the tip step lacks '$want'"; fi
 done
 # shellcheck disable=SC2016 # the ${{ }} text is workflow source, not shell
-for want in 'continue-on-error: true' 'uses: actions/checkout@' "if: steps.pair.outputs.later != 'true' && steps.tip.outputs.sha != ''" 'ref: ${{ steps.tip.outputs.sha }}' 'path: .base' 'persist-credentials: false' \
+for want in 'continue-on-error: true' 'uses: actions/checkout@' "if: steps.tip.outputs.sha != ''" 'ref: ${{ steps.tip.outputs.sha }}' 'path: .base' 'persist-credentials: false' \
   '/.github/actions/log-api-budget/' '/.github/actions/check-trusted-trigger/' \
   '/.github/actions/check-kill-switch/' "/${FIND_SCRIPT%/*}/" '/lib/publish-gate.mjs' \
   '/.node-version' 'sparse-checkout-cone-mode: false'; do
   if [[ "$scripts_step" == *"$want"* ]]; then ok "the scripts checkout carries '$want'"; else fail "the scripts checkout lacks '$want'"; fi
 done
 order="$(grep -nE '^      - name: ' <<<"$job" | cut -d: -f3- | paste -sd'|')"
-if [[ "$order" == " Look at the other review lane| Resolve main's tip| Check out the re-run scripts| Download standards| Set up Node| Check the kill switch| Find the ci-status to re-run| Scan the upload for credentials| Record the re-run| Re-run ci-status| Log the API budget at the end" ]]; then
+if [[ "$order" == " Resolve main's tip| Check out the re-run scripts| Look at the other review lane| Download standards| Set up Node| Check the kill switch| Find the ci-status to re-run| Scan the upload for credentials| Record the re-run| Re-run ci-status| Log the API budget at the end" ]]; then
   ok "the job checks the pair, reads the switch, finds, scans, records, re-runs, then logs the API budget"
 else
   fail "step order: '$order'"

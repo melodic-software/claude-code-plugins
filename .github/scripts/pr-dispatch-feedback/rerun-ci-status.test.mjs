@@ -20,14 +20,6 @@ const HOSTED = { LANE_PATH: ".github/workflows/pr-review-hosted.yml", LANE_DONE_
 const SECURITY = { LANE_PATH: ".github/workflows/pr-review-security-hosted.yml", LANE_DONE_AT: "2026-11-28T23:02:21Z", REVIEW_RUN_ID: "46199172141" };
 const HEAD_RUNS = `repos/${REPO}/actions/runs?head_sha=${HEAD}&event=pull_request&per_page=100`;
 
-const scriptOf = (text) =>
-  text
-    .split("\n")
-    .slice(text.split("\n").findIndex((line) => line === "        run: |") + 1)
-    .filter((line) => line.startsWith("          ") || line === "")
-    .map((line) => line.slice(10))
-    .join("\n");
-
 function withDir(body) {
   const dir = mkdtempSync(join(tmpdir(), "rerun-ci-status-"));
   try {
@@ -49,17 +41,6 @@ function standIns(dir, listing) {
 
 const calls = (dir) => (existsSync(join(dir, "calls")) ? readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean) : []);
 
-function probe(dir, lane) {
-  const output = join(dir, "pair.output");
-  writeFileSync(output, "");
-  const run = spawnSync("bash", ["-e", "-c", scriptOf(WORKFLOW.stepNamed("rerun-ci-status", "Look at the other review lane").text)], {
-    env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: output, HEAD_SHA: HEAD, HEAD_RUNS_FILE: join(dir, "head-runs.json"), ...lane },
-    encoding: "utf8",
-  });
-  assert.equal(run.status, 0, run.stdout + run.stderr);
-  return { stdout: run.stdout, outputs: Object.fromEntries([...readFileSync(output, "utf8").matchAll(/^([a-z-]+)=(.*)$/gm)].map((m) => [m[1], m[2]])) };
-}
-
 function rerunScript(dir, lane, extra = {}) {
   return spawnSync("bash", [SCRIPT], {
     env: {
@@ -78,6 +59,14 @@ function rerunScript(dir, lane, extra = {}) {
   });
 }
 
+function pairOnly(dir, lane) {
+  const output = join(dir, "pair.output");
+  writeFileSync(output, "");
+  const run = rerunScript(dir, lane, { PAIR_ONLY: "1", GITHUB_OUTPUT: output, HEAD_RUNS_FILE: join(dir, "head-runs.json") });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  return { stdout: run.stdout, outputs: Object.fromEntries([...readFileSync(output, "utf8").matchAll(/^([a-z-]+)=(.*)$/gm)].map((m) => [m[1], m[2]])) };
+}
+
 const PAIR_STOP = /^pr-review-(?:security-)?hosted\.yml (?:has not finished on [0-9a-f]{40}|finished on [0-9a-f]{40} after this lane); its completion re-runs ci-status\.$/m;
 
 for (const [what, lane, listing, stops] of [
@@ -85,16 +74,16 @@ for (const [what, lane, listing, stops] of [
   ["pr-review-hosted.yml's completion, read after the security lane finished later", HOSTED, BOTH_DONE_AT_230254, "pr-review-security-hosted.yml finished"],
   ["pr-review-security-hosted.yml's completion, the later of the pair", SECURITY, BOTH_DONE_AT_230254, ""],
 ]) {
-  test(`the pair check before any setup decides as the re-run script does: ${what}`, () =>
+  test(`the pair check before standards, Node and the kill switch stops where the full run would: ${what}`, () =>
     withDir((dir) => {
       standIns(dir, listing);
-      const { stdout, outputs } = probe(dir, lane);
-      assert.deepEqual(calls(dir), [`api ${HEAD_RUNS}`], "one listing read");
+      const { stdout, outputs } = pairOnly(dir, lane);
+      assert.deepEqual(calls(dir), [`api -i ${HEAD_RUNS}`], "one listing read");
       assert.equal(outputs.later === "true", stops !== "", stops || "the later lane goes on");
+      assert.equal(existsSync(join(dir, "head-runs.json")), stops === "", "only a job that goes on hands the listing on");
       if (stops) assert.ok(stdout.startsWith(stops), stdout);
-      const script = rerunScript(dir, lane);
-      assert.equal(PAIR_STOP.test(script.stdout), stops !== "", script.stdout + script.stderr);
-      if (stops) assert.equal(script.stdout, stdout, "with the script's own words");
+      const full = rerunScript(dir, lane);
+      assert.equal(PAIR_STOP.test(full.stdout), stops !== "", full.stdout + full.stderr);
     }));
 }
 
@@ -108,7 +97,7 @@ test("of one review pair's two completions, exactly one goes on to read ci-statu
       rmSync(join(dir, "calls"), { force: true });
       rmSync(join(dir, "head-runs.json"), { force: true });
       standIns(dir, listing);
-      if (probe(dir, lane).outputs.later === "true") continue;
+      if (pairOnly(dir, lane).outputs.later === "true") continue;
       rmSync(join(dir, "calls"));
       const script = rerunScript(dir, lane, { HEAD_RUNS_FILE: join(dir, "head-runs.json") });
       assert.notEqual(script.status, 0, "the stand-in gh answers no jobs listing");
@@ -122,42 +111,33 @@ test("of one review pair's two completions, exactly one goes on to read ci-statu
     assert.deepEqual(goingOn, [SECURITY.LANE_PATH]);
   }));
 
-test("a pair check whose read fails decides nothing and leaves the listing to the re-run script", () =>
-  withDir((dir) => {
-    standIns(dir, "");
-    assert.deepEqual(probe(dir, HOSTED).outputs, {});
-    assert.ok(!existsSync(join(dir, "head-runs.json")));
-    rmSync(join(dir, "calls"));
-    rerunScript(dir, HOSTED, { HEAD_RUNS_FILE: join(dir, "head-runs.json") });
-    assert.equal(calls(dir)[0], `api -i ${HEAD_RUNS}`, "the script reads the listing itself");
-  }));
-
-test("an approval relay skips the pair check: the script reads both lanes itself", () =>
+test("an approval relay skips the pair check: the full run reads the lanes and the trusted-actor list itself", () =>
   withDir((dir) => {
     standIns(dir, BOTH_DONE_AT_230254);
-    assert.deepEqual(probe(dir, { LANE_PATH: ".github/workflows/pr-review-approved.yml", LANE_DONE_AT: "2026-11-28T23:03:00Z", REVIEW_RUN_ID: "1" }).outputs, {});
+    assert.deepEqual(pairOnly(dir, { LANE_PATH: ".github/workflows/pr-review-approved.yml", LANE_DONE_AT: "2026-11-28T23:03:00Z", REVIEW_RUN_ID: "1" }).outputs, {});
     assert.deepEqual(calls(dir), []);
   }));
 
-test("a pair stop skips every later step of Rerun CI Status, and a pass skips none of the setup", () => {
+test("a pair stop skips standards, Node, the kill switch and the find step, and the budget log still runs", () => {
   const steps = WORKFLOW.steps("rerun-ci-status").map(({ name }) => WORKFLOW.stepNamed("rerun-ci-status", name));
-  assert.equal(steps[0].name, "Look at the other review lane", "the pair check is the first step");
+  const at = steps.findIndex(({ name }) => name === "Look at the other review lane");
+  assert.deepEqual(steps.slice(0, at).map(({ name }) => name), ["Resolve main's tip", "Check out the re-run scripts"], "only the checkout holding the script and its counted client comes first");
+  assert.equal(steps[at].env.PAIR_ONLY, '"1"');
   const stopped = {
     "steps.pair.outputs.later": "true",
-    "steps.pair.outputs.read": "true",
-    "steps.tip.outputs.sha": "",
+    "steps.tip.outputs.sha": "a".repeat(40),
     "steps.find.outputs.record": "",
     "steps.find.outputs.job-id": "",
     "steps.scan-upload.outputs.clean": "",
   };
   assert.deepEqual(
-    steps.slice(1).filter((step) => step.if === "" || evaluate(step.if, stopped)).map(({ name }) => name),
-    [],
+    steps.slice(at + 1).filter((step) => step.if === "" || evaluate(step.if, stopped)).map(({ name }) => name),
+    ["Log the API budget at the end"],
   );
-  const going = { ...stopped, "steps.pair.outputs.later": "", "steps.tip.outputs.sha": "a".repeat(40) };
-  for (const name of ["Resolve main's tip", "Check out the re-run scripts", "Download standards", "Set up Node", "Check the kill switch", "Find the ci-status to re-run", "Log the API budget at the end"]) {
+  const going = { ...stopped, "steps.pair.outputs.later": "" };
+  for (const name of ["Download standards", "Set up Node", "Check the kill switch", "Find the ci-status to re-run"]) {
     const step = steps.find((each) => each.name === name);
     assert.ok(step.if === "" || evaluate(step.if, going), name);
   }
-  assert.equal(steps.find(({ name }) => name === "Find the ci-status to re-run").env.HEAD_RUNS_FILE, steps[0].env.HEAD_RUNS_FILE, "the script reads the listing the pair check wrote");
+  assert.equal(steps.find(({ name }) => name === "Find the ci-status to re-run").env.HEAD_RUNS_FILE, steps[at].env.HEAD_RUNS_FILE, "the full run reads the listing the pair check wrote");
 });

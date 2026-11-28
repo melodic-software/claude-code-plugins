@@ -12,6 +12,7 @@ listed_human() {
   [[ $REVIEW_RERUNNER_ID =~ ^[1-9][0-9]{0,14}$ ]] &&
     jq -e --argjson id "$REVIEW_RERUNNER_ID" '.actors | any(.id == $id and .kind == "human")' "$TRUSTED_ACTORS" >/dev/null 2>&1
 }
+[[ -z ${PAIR_ONLY:-} || $LANE_PATH != "$approved" ]] || exit 0
 if [[ $LANE_PATH == "$approved" ]] && ! listed_human; then
   echo "The approval is by ${REVIEW_RERUNNER_ID:-an unnamed actor}, not a person on the trusted-actor list; it lifts no ci-status hold."
   exit 0
@@ -91,7 +92,7 @@ newest() {
     | max_by(.id) // empty'
 }
 head_runs=''
-if [[ -s ${HEAD_RUNS_FILE:-} ]]; then
+if [[ -z ${PAIR_ONLY:-} && -s ${HEAD_RUNS_FILE:-} ]]; then
   head_runs=$(<"$HEAD_RUNS_FILE")
 elif read_soft=1 read_api listing "the pull_request runs on $HEAD_SHA" \
   "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" &&
@@ -115,6 +116,7 @@ for other in $others; do
   if [ -n "$lane" ]; then
     if [ "$(jq -r .status <<<"$lane")" != completed ]; then
       echo "$other has not finished on $HEAD_SHA; its completion re-runs ci-status."
+      [[ -z ${PAIR_ONLY:-} ]] || echo "later=true" >>"$GITHUB_OUTPUT"
       exit 0
     fi
     other_at=$(jq -r '.updated_at // ""' <<<"$lane")
@@ -123,6 +125,7 @@ for other in $others; do
         and ((.updated_at | fromdateiso8601) as $t | ($own | fromdateiso8601) as $o
           | $t > $o or ($t == $o and .id > ($own_id | tonumber)))) catch false' <<<"$lane" >/dev/null; then
       echo "$other finished on $HEAD_SHA after this lane; its completion re-runs ci-status."
+      [[ -z ${PAIR_ONLY:-} ]] || echo "later=true" >>"$GITHUB_OUTPUT"
       exit 0
     fi
     if [[ $other_at > $done_at ]]; then
@@ -130,6 +133,10 @@ for other in $others; do
     fi
   fi
 done
+if [[ -n ${PAIR_ONLY:-} ]]; then
+  [[ -z $head_runs || -z ${HEAD_RUNS_FILE:-} ]] || printf '%s\n' "$head_runs" >"$HEAD_RUNS_FILE"
+  exit 0
+fi
 file_runs pr-require-checks.yml
 run=$(newest pr-require-checks.yml <<<"$runs")
 if [ -z "$run" ]; then
