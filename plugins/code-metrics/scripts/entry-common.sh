@@ -84,6 +84,40 @@ cm_abs_forwarded_args() {
   done
 }
 
+# shellcheck disable=SC2034
+cm_repo_from_paths() {
+  local value_opts=" $1 " top="" here dir found i
+  shift
+  CM_NORMALIZED_ARGS=("$@")
+  local -a path_at=()
+  local after_dashes=0
+  for ((i = 0; i < ${#CM_NORMALIZED_ARGS[@]}; i++)); do
+    local arg="${CM_NORMALIZED_ARGS[i]}"
+    if [[ "$after_dashes" -eq 0 && "$arg" == "--" ]]; then
+      after_dashes=1
+    elif [[ "$after_dashes" -eq 0 && "$value_opts" == *" $arg "* ]]; then
+      i=$((i + 1))
+    elif [[ "$after_dashes" -eq 1 || "$arg" != -* ]]; then
+      path_at+=("$i")
+    fi
+  done
+  [[ ${#path_at[@]} -gt 0 ]] || return 0
+  for i in "${path_at[@]}"; do
+    dir="${CM_NORMALIZED_ARGS[i]}"
+    [[ -d "$dir" ]] || dir="$(dirname -- "$dir")"
+    found="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 0
+    found="${found%$'\r'}"
+    [[ -n "$found" && (-z "$top" || "$found" == "$top") ]] || return 0
+    top="$found"
+  done
+  here="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  [[ "${here%$'\r'}" != "$top" ]] || return 0
+  for i in "${path_at[@]}"; do
+    CM_NORMALIZED_ARGS[i]="$(cm_abs_path "${CM_NORMALIZED_ARGS[i]}")"
+  done
+  CM_REPO="$top"
+}
+
 cm_enter_repo() {
   local target="$1"
   [[ -n "$target" ]] || return 0
