@@ -1,6 +1,6 @@
 ---
 description: "Loads the engineering guidance that fits a problem, or named area.topic entries, from the org and subscribed guidance indexes into the session as advisory context below every standard. Use when asked to load guidance or apply the team's engineering positions to a design, plan or review. Interface terms: /user-interface:glossary; domain terms: /domain-driven-design:ubiquitous-language."
-argument-hint: "<problem text | area.topic ...>"
+argument-hint: "<problem-text|area.topic...>"
 user-invocable: true
 disable-model-invocation: false
 metadata:
