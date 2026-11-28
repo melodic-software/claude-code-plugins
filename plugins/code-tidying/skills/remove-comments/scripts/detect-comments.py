@@ -16,6 +16,7 @@ import argparse
 import fnmatch
 import importlib.util
 import json
+import multiprocessing
 import os
 import posixpath
 import re
@@ -144,6 +145,16 @@ _TICKET_RES = (
     re.compile(r"(?:ticket|issue|jira|linear)(?:\s#?[a-z0-9]*-?[0-9]|-[0-9])"),
 )
 
+_ANY_SHAPE_CUE_RE = re.compile(
+    r"used\s+to|no\s+longer|previously|formerly|changed|renamed|refactored|"
+    r"switched|pivoted|migrated|now\s+|plan|replaces|in\s+this|"
+    r"request|conversation|discussion|chat|asked|discussed|mentioned|said|"
+    r"wanted|decided|ported|copied|adapted|borrowed|lifted|taken|"
+    r"added|merged|introduced|backported|before|always|old|phase|"
+    r"work|#|github\.com|branch|session|ticket|issue|jira|linear|"
+    r"(?:^|[^a-z0-9])(?:pr|mr)(?:[^a-z0-9]|$)"
+)
+
 TIER_1_SHAPES = frozenset(
     {"history-narration", "plan-reference", "conversational-antecedent", "origin-note"}
 )
@@ -242,6 +253,8 @@ def _detect_shapes_text(
     if not ct.strip():
         return []
     lc = ct.lower()
+    if not _ANY_SHAPE_CUE_RE.search(lc):
+        return []
     shapes: list[str] = []
 
     if any(r.search(lc) for r in _HISTORY_RES):
@@ -555,6 +568,14 @@ def _parse_added_rows(raw: str) -> dict[str, set[int]]:
     return by_file
 
 
+def _audit_entry_worker(
+    item: tuple[str, str, set[int] | None],
+) -> tuple[str, list[dict], bool]:
+    display, fs_path, added = item
+    findings, upstream = audit_file(display, fs_path, added, None)
+    return display, findings, upstream
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", newline="\n")
@@ -633,11 +654,37 @@ def main(argv: list[str] | None = None) -> int:
     notes: list[str] = []
     total_t1 = total_t2 = total_t3 = 0
 
-    for rel, display, fs_path in entries:
-        if not os.path.isfile(fs_path):
-            continue
-        added = added_by_rel.get(rel, set()) if added_by_rel is not None else None
-        findings, upstream = audit_file(display, fs_path, added, trace_counter)
+    work_items: list[tuple[str, str, set[int] | None]] = [
+        (
+            display,
+            fs_path,
+            added_by_rel.get(rel, set()) if added_by_rel is not None else None,
+        )
+        for rel, display, fs_path in entries
+        if os.path.isfile(fs_path)
+    ]
+
+    results: list[tuple[str, list[dict], bool]]
+    if len(work_items) > 256 and trace_counter is None and hasattr(os, "fork"):
+        _lexer_module()
+        _generated_marker_res()
+        workers = min(8, os.cpu_count() or 4)
+        try:
+            ctx = multiprocessing.get_context("fork")
+            with ctx.Pool(processes=workers) as pool:
+                results = pool.map(_audit_entry_worker, work_items, chunksize=64)
+        except (OSError, PermissionError):
+            results = [
+                (display, *audit_file(display, fs_path, added, trace_counter))
+                for display, fs_path, added in work_items
+            ]
+    else:
+        results = [
+            (display, *audit_file(display, fs_path, added, trace_counter))
+            for display, fs_path, added in work_items
+        ]
+
+    for display, findings, upstream in results:
         t1 = sum(1 for f in findings if f["tier"] == 1)
         t2 = sum(1 for f in findings if f["tier"] == 2)
         t3 = sum(1 for f in findings if f["tier"] == 3)
