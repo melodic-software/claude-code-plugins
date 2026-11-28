@@ -325,6 +325,23 @@ putp coding.py \
   'x = 1' \
   '# vim: set fileencoding=utf-8 :' \
   '# pylint: disable=too-many-lines'
+putp tools.go \
+  '//go:noinline' \
+  '//nolint:unused' \
+  'func helper() {}'
+putp tools.rb \
+  '# frozen_string_literal: true' \
+  '# typed: true' \
+  '# rubocop:disable Metrics/ClassLength' \
+  'x = 1' \
+  '# encoding: utf-8' \
+  '# rubocop:disable Style/Documentation'
+putp checker.py \
+  '# pyright: strict' \
+  '# pylint: disable=invalid-name' \
+  'x = 1' \
+  '# mypy: ignore-errors' \
+  '# pylint: disable=too-many-lines'
 putp span.md \
   '`example()` <!-- describes the example -->' \
   '<!-- markdownlint-disable MD013 -->'
@@ -349,10 +366,15 @@ above.sh:13 shellcheck SC2086 no
 above.sh:16 shellcheck SC2034 no
 above.sh:17 shellcheck SC2155 no
 above.sh:19 shellcheck SC2046 yes
+checker.py:2 pylint invalid-name no
+checker.py:5 pylint too-many-lines no
 coding.py:2 pylint invalid-name no
 coding.py:5 pylint too-many-lines no
 span.md:2 markdownlint MD013 no
+tools.go:2 golangci-lint unused no
 tools.py:2 pylint invalid-name no
+tools.rb:3 rubocop Metrics/ClassLength no
+tools.rb:6 rubocop Style/Documentation no
 tools.sh:2 shellcheck SC2016 no
 tools.sh:5 shellcheck SC1091 no" "$(printf '%s' "$out" | summarize)"
 reasons="$(printf '%s' "$out" | "$PY" -c '
