@@ -49,6 +49,8 @@ from test_babysit_postmerge import (  # noqa: E402
     identity_merge,
     merged_pr,
     schedule_run,
+    setUpModule,  # noqa: F401  (run by unittest)
+    tearDownModule,  # noqa: F401  (run by unittest)
 )
 from test_babysit_postmerge import pin as pin_comment  # noqa: E402
 

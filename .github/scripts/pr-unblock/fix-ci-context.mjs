@@ -8,7 +8,7 @@ import { loadRules, webHostsFrom } from "../intake-triage/admit.mjs";
 import { timeLimitNoted } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
 import { linkedIssues } from "../pr-verify/resolve-pr.mjs";
 import { anyListed, guardedFetch, createGitHubApi, humanGatedLabelFrom, keepThreads, laneReader, need, positive, readTriggers, reviewedHeads, reviewerIdFrom, reviewerIdsFrom, SHA, trustedHumansFrom, withLaneBinding } from "./address-feedback.mjs";
-import { failingChecks, prHold, reviewReader } from "./gate-source.mjs";
+import { failingChecks, latestRuns, prHold, reviewReader } from "./gate-source.mjs";
 import { ACTIONS_APP_ID, retryRung, stopSkip } from "./escalation-routes.mjs";
 import { FIX_TRAILER as FEEDBACK_TRAILER } from "./publish-feedback.mjs";
 
@@ -36,6 +36,38 @@ export const WEAKEN_BRIEF =
   "If the only way to green still weakens a check, escalate weaken-required: this round is the last before a person.";
 
 const earlierAttempt = (run) => run?.status === "completed" && run.app?.id === ACTIONS_APP_ID;
+
+export const BASE_MERGE_SKIP = "Skipped: no-model-turn";
+
+async function staleBase(api, { headSha, tipSha, names, fixCiRuns, log }) {
+  if (!SHA.test(String(tipSha ?? "")) || tipSha === headSha) {
+    return "";
+  }
+  try {
+    if ((await fixCiRuns()).some((run) => earlierAttempt(run) && run.output?.title === BASE_MERGE_SKIP)) {
+      log("::notice::an earlier fix-ci run on this head already took the stale-base merge; this round runs the fixer");
+      return "";
+    }
+    const compared = await api.compare(tipSha, headSha);
+    const behind = compared?.behind_by;
+    const mergeBase = String(compared?.merge_base_commit?.sha ?? "");
+    if (!(Number.isSafeInteger(behind) && behind > 0) || !SHA.test(mergeBase)) {
+      return "";
+    }
+    const concluded = async (sha, conclusions) => {
+      const runs = latestRuns(await api.listCommitCheckRuns(sha));
+      return names.every((name) => runs.get(name)?.status === "completed" && conclusions.includes(runs.get(name).conclusion));
+    };
+    if (!(await concluded(tipSha, ["success"])) || !(await concluded(mergeBase, ["failure", "timed_out"]))) {
+      return "";
+    }
+    log(`::notice::the head is ${behind} commit(s) behind main's tip ${tipSha}; every failing check failed on the merge base ${mergeBase} and passed on the tip, so the lane merges main instead of running the fixer`);
+    return tipSha;
+  } catch (error) {
+    log(`::warning::the stale-base check could not be read (${error.message}); the fixer runs on the head as it is`);
+    return "";
+  }
+}
 
 export const weakenStopped = (statuses) =>
   statuses.some(
@@ -143,7 +175,7 @@ async function reviewFindings(api, pr, { appId, reviewerId, reviewerIds, trusted
     .map((thread) => ({ path: String(thread.path ?? ""), line: thread.line, body: String(thread.comments[0].body).slice(0, MAX_FINDING) }));
 }
 
-export async function select({ api, pr, repository, appId, reviewerId, reviewerIds = [], trustedHumans = new Set(), maxRounds, humanGatedLabel = "needs-human", ownedBranches = [], readSpec = async () => [], log = (line) => console.log(line) }) {
+export async function select({ api, pr, repository, appId, reviewerId, reviewerIds = [], trustedHumans = new Set(), maxRounds, humanGatedLabel = "needs-human", ownedBranches = [], readSpec = async () => [], tipSha = "", log = (line) => console.log(line) }) {
   const pull = await api.getPull(pr);
   const headSha = pull.head?.sha;
   if (!SHA.test(String(headSha))) {
@@ -234,8 +266,11 @@ export async function select({ api, pr, repository, appId, reviewerId, reviewerI
     file.feedback_lines = null;
     log("::warning::the context file would pass 1 MiB; it holds no spec or feedback lines");
   }
-  const weakenRetry = modelRung === "" && !(await api.listCheckRuns(headSha, "pr-unblock / fix-ci")).some(earlierAttempt);
-  return { decision: "proceed", rounds, headSha, laneEscalated, modelRung, weakenRetry, file };
+  let fixRuns;
+  const fixCiRuns = async () => (fixRuns ??= await api.listCheckRuns(headSha, "pr-unblock / fix-ci"));
+  const weakenRetry = modelRung === "" && !(await fixCiRuns()).some(earlierAttempt);
+  const staleBaseSha = await staleBase(api, { headSha, tipSha, names: checks.map((check) => check.name), fixCiRuns, log });
+  return { decision: staleBaseSha ? "stale-base" : "proceed", rounds, headSha, laneEscalated, modelRung, weakenRetry, file, staleBaseSha };
 }
 
 const basePath = (env) => env.BASE_PATH || ".base";
@@ -295,7 +330,7 @@ export async function main(env, { api, actions, log = (line) => console.log(line
     const webHosts = await webHostsOf(env);
     return (await linkedIssues(graphql(false), graphql(true), env.GITHUB_REPOSITORY, pr, trustedHumans, appId, taskList, webHosts)).specText;
   };
-  const result = await select({ api: client, pr, repository: env.GITHUB_REPOSITORY, appId, reviewerId, reviewerIds, trustedHumans, maxRounds, humanGatedLabel, ownedBranches, readSpec, log });
+  const result = await select({ api: client, pr, repository: env.GITHUB_REPOSITORY, appId, reviewerId, reviewerIds, trustedHumans, maxRounds, humanGatedLabel, ownedBranches, readSpec, tipSha: env.TIP_SHA, log });
   let sha256 = "";
   if (result.file) {
     const text = contextText(result.file);
@@ -312,6 +347,7 @@ export async function main(env, { api, actions, log = (line) => console.log(line
   output("model-rung", result.modelRung ?? "");
   output("weaken-retry", String(result.weakenRetry === true));
   output("stop-resolved", String(result.resolved === true));
+  output("stale-base-sha", result.staleBaseSha ?? "");
   log(
     `${result.decision}: ${result.file?.checks.length ?? 0} failing check(s), ${result.file?.review_findings.length ?? 0} review finding(s), ${result.rounds ?? 0} earlier round(s)${result.escalationReason ? `, ${result.escalationReason}` : ""}`,
   );

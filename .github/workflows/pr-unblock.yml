@@ -178,38 +178,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr-number }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          # Each `gh api` call keeps its rate-limit reading for the job-end
-          # api-budget notice (.github/actions/log-api-budget).
-          # shellcheck source=/dev/null
-          { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
-          # shellcheck source=/dev/null
-          . .base/.github/scripts/pr-unblock/read-pr-head.bash
-          if ! [[ $PR_NUMBER =~ ^[1-9][0-9]{0,9}$ ]]; then
-            echo "::error::the pr-number input is not a PR number"
-            exit 1
-          fi
-          read_pr_fields "$PR_NUMBER" '.head.sha, .base.ref, .head.repo.full_name' || exit 1
-          { read -r sha && read -r base && read -r head_repo; } <<<"$pr_fields" || true
-          if ! [[ ${sha:-} =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the PR names no head SHA"
-            exit 1
-          fi
-          if [[ ${head_repo:-} != "$GITHUB_REPOSITORY" ]]; then
-            echo "::error::the PR's head is not in this repository"
-            exit 1
-          fi
-          if [[ -z ${base:-} || -z ${DEFAULT_BRANCH:-} ]]; then
-            echo "::error::the PR's base or the default branch is unknown"
-            exit 1
-          fi
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
-          if [[ $base == "$DEFAULT_BRANCH" ]]; then
-            echo "default-base=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "::notice::the PR's base is not the default branch; resolve-conflicts merges only the default branch"
-            echo "default-base=false" >>"$GITHUB_OUTPUT"
-          fi
+        run: bash .base/.github/scripts/pr-unblock/check-pr-head.sh resolve-conflicts
 
       - name: Resolve the slot
         id: slot
@@ -767,45 +736,7 @@ jobs:
           PR_NUMBER: ${{ inputs.pr-number }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-        run: |
-          # Each `gh api` call keeps its rate-limit reading for the job-end
-          # api-budget notice (.github/actions/log-api-budget).
-          # shellcheck source=/dev/null
-          { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
-          # shellcheck source=/dev/null
-          . .base/.github/scripts/pr-unblock/read-pr-head.bash
-          if ! [[ $PR_NUMBER =~ ^[1-9][0-9]{0,9}$ ]]; then
-            echo "::error::the pr-number input is not a PR number"
-            exit 1
-          fi
-          if ! [[ $APP_SENDER_ID =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::the AUTOMATION_LANES_APP_SENDER_ID variable must hold the lanes App bot's numeric user id"
-            exit 1
-          fi
-          read_pr_fields "$PR_NUMBER" '.head.sha, .base.ref, .head.repo.full_name, .user.id' || exit 1
-          { read -r sha && read -r base && read -r head_repo && read -r author; } <<<"$pr_fields" || true
-          if ! [[ ${sha:-} =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the PR names no head SHA"
-            exit 1
-          fi
-          if [[ ${head_repo:-} != "$GITHUB_REPOSITORY" ]]; then
-            echo "::error::the PR's head is not in this repository"
-            exit 1
-          fi
-          if [[ -z ${base:-} || -z ${DEFAULT_BRANCH:-} ]]; then
-            echo "::error::the PR's base or the default branch is unknown"
-            exit 1
-          fi
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
-          if [[ $base != "$DEFAULT_BRANCH" ]]; then
-            echo "::notice::the PR's base is not the default branch; sync-shared-copies merges only the default branch"
-            echo "applicable=false" >>"$GITHUB_OUTPUT"
-          elif [[ ${author:-} != "$APP_SENDER_ID" ]]; then
-            echo "::notice::the lanes App did not open the PR; sync-shared-copies works only lane pull requests"
-            echo "applicable=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "applicable=true" >>"$GITHUB_OUTPUT"
-          fi
+        run: bash .base/.github/scripts/pr-unblock/check-pr-head.sh sync-shared-copies
 
       - name: Resolve the slot
         id: slot
@@ -1137,28 +1068,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr-number }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          # shellcheck source=/dev/null
-          { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
-          # shellcheck source=/dev/null
-          . .base/.github/scripts/pr-unblock/read-pr-head.bash
-          if ! [[ $PR_NUMBER =~ ^[1-9][0-9]{0,9}$ ]]; then
-            echo "::error::the pr-number input is not a PR number"
-            exit 1
-          fi
-          read_pr_fields "$PR_NUMBER" '.head.sha, .base.ref, .head.repo.full_name, .user.login' || exit 1
-          { read -r sha && read -r base && read -r head_repo && read -r author; } <<<"$pr_fields" || true
-          if ! [[ ${sha:-} =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the PR names no head SHA"
-            exit 1
-          fi
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
-          if [[ ${head_repo:-} != "$GITHUB_REPOSITORY" || ${base:-} != "$DEFAULT_BRANCH" || ${author:-} == 'dependabot[bot]' ]]; then
-            echo "::notice::fix-test-scope works only same-repository pull requests into the default branch that Dependabot did not open"
-            echo "applicable=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "applicable=true" >>"$GITHUB_OUTPUT"
-          fi
+        run: bash .base/.github/scripts/pr-unblock/check-pr-head.sh fix-test-scope
 
       - name: Resolve the slot
         id: slot
@@ -1413,29 +1323,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr-number }}
           PULL_FILE: ${{ runner.temp }}/pr-head.json
-        run: |
-          # Each `gh api` call keeps its rate-limit reading for the job-end
-          # api-budget notice (.github/actions/log-api-budget).
-          # shellcheck source=/dev/null
-          { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
-          # shellcheck source=/dev/null
-          . .base/.github/scripts/pr-unblock/read-pr-head.bash
-          if ! [[ $PR_NUMBER =~ ^[1-9][0-9]{0,9}$ ]]; then
-            echo "::error::the pr-number input is not a PR number"
-            exit 1
-          fi
-          read_pr_fields "$PR_NUMBER" '.' || exit 1
-          printf '%s\n' "$pr_fields" >"$PULL_FILE"
-          { read -r sha && read -r head_repo; } <<<"$(jq -r '.head.sha // "", .head.repo.full_name // ""' "$PULL_FILE")" || true
-          if ! [[ ${sha:-} =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the PR names no head SHA"
-            exit 1
-          fi
-          if [[ ${head_repo:-} != "$GITHUB_REPOSITORY" ]]; then
-            echo "::error::the PR's head is not in this repository"
-            exit 1
-          fi
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+        run: bash .base/.github/scripts/pr-unblock/check-pr-head.sh address-feedback
 
       - name: Resolve the slot
         id: slot
@@ -1471,32 +1359,7 @@ jobs:
           VERIFY_EARLIER_FAIL_HEADS: ${{ inputs.verify-earlier-fail-heads }}
           DISPATCHER_RUN_ID: ${{ inputs.dispatcher-run-id }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        run: |
-          mkdir -p "$FEEDBACK_DIR"
-          REVIEW_ROUNDS=$(jq -r '.loop["review-rounds"]' "$RESOLVED")
-          export REVIEW_ROUNDS
-          # The listed review bots' ids (review-threads.reviewer-ids), one per line.
-          REVIEWER_IDS=$(jq -r '.["review-threads"]["reviewer-ids"] // [] | .[]' "$RESOLVED")
-          export REVIEWER_IDS
-          LANE_IDENTITY=$(yq '.merge."agent-identity" // ""' .base/docs/conventions/pr-pipeline.yaml)
-          export LANE_IDENTITY
-          # The base's pr_body_refresh (unset is on) and its
-          # pr_body_required_sections list, for the body sections a fix may
-          # refresh (address-feedback.mjs refreshableSections).
-          BODY_REFRESH=true BODY_SECTIONS=""
-          if [ -f .base/docs/conventions/source-control.yaml ]; then
-            BODY_REFRESH=$(yq '.pr_body_refresh' .base/docs/conventions/source-control.yaml)
-            BODY_SECTIONS=$(yq '.pr_body_required_sections | select(tag == "!!seq") | .[]' .base/docs/conventions/source-control.yaml)
-          fi
-          export BODY_REFRESH BODY_SECTIONS
-          THREAD_FILE="$FEEDBACK_DIR/threads.json" RUN_FILE="$FEEDBACK_DIR/run.json" \
-            node .base/.github/scripts/pr-unblock/address-feedback.mjs select
-          if [ -f "$FEEDBACK_DIR/threads.json" ]; then
-            for name in threads run; do
-              sum=$(sha256sum <"$FEEDBACK_DIR/$name.json")
-              echo "$name-sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-            done
-          fi
+        run: bash .base/.github/scripts/pr-unblock/address-feedback-select.sh
 
       - name: Scan the upload for credentials
         id: scan-upload
@@ -2946,28 +2809,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr-number }}
-        run: |
-          # Each `gh api` call keeps its rate-limit reading for the job-end
-          # api-budget notice (.github/actions/log-api-budget).
-          # shellcheck source=/dev/null
-          { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
-          # shellcheck source=/dev/null
-          . .base/.github/scripts/pr-unblock/read-pr-head.bash
-          if ! [[ $PR_NUMBER =~ ^[1-9][0-9]{0,9}$ ]]; then
-            echo "::error::the pr-number input is not a PR number"
-            exit 1
-          fi
-          read_pr_fields "$PR_NUMBER" '.head.sha, .head.repo.full_name' || exit 1
-          { read -r sha && read -r head_repo; } <<<"$pr_fields" || true
-          if ! [[ ${sha:-} =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the PR names no head SHA"
-            exit 1
-          fi
-          if [[ ${head_repo:-} != "$GITHUB_REPOSITORY" ]]; then
-            echo "::error::the PR's head is not in this repository"
-            exit 1
-          fi
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+        run: bash .base/.github/scripts/pr-unblock/check-pr-head.sh review-dependency
 
       - name: Resolve the slot
         id: slot
@@ -3002,21 +2844,7 @@ jobs:
           BASE_DIR: .base
           CDN_SYNC_DIR: ${{ runner.temp }}/cdn-pins-request
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        run: |
-          mkdir -p "$DEPENDENCY_DIR" "$(dirname "$PIN_PATCH_FILE")" "$RELOCK_DIR" "$CDN_SYNC_DIR"
-          DEPENDENCY_REVIEW_ROUNDS=$(jq -r '.loop["dependency-review-rounds"] // empty' "$RESOLVED")
-          export DEPENDENCY_REVIEW_ROUNDS
-          DEPENDENCY_FILE="$DEPENDENCY_DIR/dependency.json" CONTEXT_RUN_FILE="$DEPENDENCY_DIR/context.json" \
-            node .base/.github/scripts/pr-unblock/review-dependency.mjs select
-          if [ -f "$RELOCK_DIR/request.json" ]; then
-            cp .base/.github/scripts/pr-unblock/relock-requirements.sh .base/.github/requirements-relock.txt "$RELOCK_DIR/"
-          fi
-          if [ -f "$DEPENDENCY_DIR/dependency.json" ]; then
-            sum=$(sha256sum <"$DEPENDENCY_DIR/dependency.json")
-            echo "context-sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-            sum=$(sha256sum <"$DEPENDENCY_DIR/context.json")
-            echo "run-sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-          fi
+        run: bash .base/.github/scripts/pr-unblock/review-dependency-select.sh
 
       - name: Scan the upload for credentials
         id: scan-upload
@@ -3775,7 +3603,7 @@ jobs:
       inputs.pr-number != '' && inputs.activity == 'fix-ci'
       && format('{0}', github.event.sender.id) != vars.AUTOMATION_LANES_APP_SENDER_ID
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
@@ -3783,11 +3611,19 @@ jobs:
       actions: read
       statuses: read
     outputs:
-      proceed: ${{ steps.context.outputs.proceed }}
+      proceed: >-
+        ${{ steps.context.outputs.stale-base-sha != ''
+        && (steps.prepare.outputs.merge-state == 'clean' && 'false' || 'true')
+        || steps.context.outputs.proceed }}
+      base-merge: ${{ steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state == 'clean' }}
+      base-sha: ${{ steps.context.outputs.stale-base-sha }}
+      conflict-tree: ${{ steps.prepare.outputs.conflict-tree }}
       head-sha: ${{ steps.context.outputs.head-sha }}
       escalation-reason: ${{ steps.context.outputs.escalation-reason }}
       context-sha256: ${{ steps.context.outputs.context-sha256 }}
-      skip-reason: ${{ steps.context.outputs.skip-reason }}
+      skip-reason: >-
+        ${{ steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state == 'clean' && 'no-model-turn'
+        || steps.context.outputs.skip-reason }}
       lane-escalated: ${{ steps.context.outputs.lane-escalated }}
       stop-resolved: ${{ steps.context.outputs.stop-resolved }}
       model-rung: ${{ steps.context.outputs.model-rung }}
@@ -3854,6 +3690,7 @@ jobs:
           CONTEXT_FILE: ${{ runner.temp }}/ci-context/context.json
           BASE_PATH: .base
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          TIP_SHA: ${{ steps.tip.outputs.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/ci-context"
           # The listed review bots' ids (review-threads.reviewer-ids), one per line.
@@ -3861,10 +3698,77 @@ jobs:
           export REVIEWER_IDS
           node .base/.github/scripts/pr-unblock/fix-ci-context.mjs
 
+      - name: Resolve the slot for the base merge
+        id: slot
+        if: steps.context.outputs.stale-base-sha != ''
+        continue-on-error: true
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        with:
+          lane: pr-unblock
+          activity: fix-ci
+          base-path: .base
+          output-path: ${{ runner.temp }}/resolved-config.json
+          pr-number: ${{ inputs.pr-number }}
+          head-sha: ${{ steps.context.outputs.head-sha }}
+          prepare-supported: "true"
+          applied-by-supported: patch
+          standards-path: ${{ steps.standards.outputs.path }}
+
+      - name: Copy the merge scripts from the base
+        id: merge-bin
+        if: steps.slot.outcome == 'success' && steps.slot.outputs.applies == 'true'
+        continue-on-error: true
+        env:
+          BIN: ${{ runner.temp }}/merge-base-bin
+          RESOLVED: ${{ runner.temp }}/resolved-config.json
+        run: >-
+          bash .base/.github/scripts/merge-base/stage-bin.sh
+          .base/.github/scripts/merge-base/prepare.sh
+          .base/plugins/source-control/scripts/resolve-version-bump-conflict.sh
+
+      - name: Check out the PR head for the base merge
+        id: head-checkout
+        if: steps.merge-bin.outcome == 'success'
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.context.outputs.head-sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge main's tip into the head
+        id: prepare
+        if: steps.head-checkout.outcome == 'success'
+        continue-on-error: true
+        working-directory: head
+        env:
+          GIT_AUTHOR_NAME: melodic-automation-lanes[bot]
+          GIT_AUTHOR_EMAIL: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}+melodic-automation-lanes[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: melodic-automation-lanes[bot]
+          GIT_COMMITTER_EMAIL: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}+melodic-automation-lanes[bot]@users.noreply.github.com
+          LOOP_NO_PROGRESS: ${{ steps.merge-bin.outputs.no-progress }}
+          GIT_NO_REPLACE_OBJECTS: "1"
+          BIN: ${{ runner.temp }}/merge-base-bin
+          OUT: ${{ runner.temp }}/merge-base-out
+          PREPARE_SHA256: ${{ steps.merge-bin.outputs.prepare-sha256 }}
+          BUMP_SHA256: ${{ steps.merge-bin.outputs.resolve-version-bump-conflict-sha256 }}
+          HEAD_SHA: ${{ steps.context.outputs.head-sha }}
+          BASE_SHA: ${{ steps.context.outputs.stale-base-sha }}
+        run: bash "$GITHUB_WORKSPACE/.base/.github/scripts/merge-base/run-prepare.sh"
+
+      - name: Report a base merge that falls back to the fixer
+        if: steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state != 'clean'
+        env:
+          SLOT: ${{ steps.slot.outcome }}/${{ steps.slot.outputs.applies }}
+          STATE: ${{ steps.prepare.outcome }}/${{ steps.prepare.outputs.merge-state }}/${{ steps.prepare.outputs.escalation-reason }}
+        run: echo "::notice::main's tip would not merge cleanly into the head (slot $SLOT, merge $STATE); the fixer round runs on the head as it is"
+
       - name: Scan the upload for credentials
         id: scan-upload
         if: >-
           steps.context.outputs.proceed == 'true'
+          || steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state != 'clean'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .base/lib/publish-gate.mjs
@@ -3873,7 +3777,9 @@ jobs:
       - name: Upload the context
         id: upload
         if: >-
-          (steps.context.outputs.proceed == 'true') && steps.scan-upload.outputs.clean == 'true'
+          (steps.context.outputs.proceed == 'true'
+          || steps.context.outputs.stale-base-sha != '' && steps.prepare.outputs.merge-state != 'clean')
+          && steps.scan-upload.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ci-context-${{ github.run_attempt }}
@@ -4175,6 +4081,36 @@ jobs:
       patch-head-sha: ${{ needs.fix-ci-context.outputs.head-sha }}
       patch-human-gate: ${{ needs.fix-ci-context.outputs.lane-escalated == 'true' && 'lane-escalation' || '' }}
       reply-attempt: ${{ needs.fix-ci-fallback.result != 'skipped' && needs.fix-ci-fallback.outputs.scan-reply-attempt || needs.fix-ci-fallback.result == 'skipped' && needs.fix-ci-subscription.result != 'skipped' && needs.fix-ci-subscription.outputs.scan-reply-attempt || needs.fix-ci-fallback.result == 'skipped' && needs.fix-ci-subscription.result == 'skipped' && needs.fix-ci.outputs.scan-reply-attempt || '' }}
+
+  apply-base-merge:
+    name: Apply Base Merge
+    needs: fix-ci-context
+    if: ${{ !cancelled() && needs.fix-ci-context.outputs.base-merge == 'true' }}
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+      checks: write
+      issues: write
+      id-token: write
+    concurrency:
+      group: pr-pipeline-write-${{ inputs.pr-number }}
+      queue: max
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    with:
+      role: pr-unblock
+      lane: pr-unblock
+      activity: apply-patch
+      pr-number: ${{ inputs.pr-number }}
+      dispatcher-run-id: ${{ inputs.dispatcher-run-id }}
+      trusted-base: default-tip
+      patch-activity: fix-ci
+      patch-prepare: merge-base
+      patch-head-sha: ${{ needs.fix-ci-context.outputs.head-sha }}
+      patch-merge-base-sha: ${{ needs.fix-ci-context.outputs.base-sha }}
+      patch-merge-state: clean
+      patch-conflict-tree: ${{ needs.fix-ci-context.outputs.conflict-tree }}
+      patch-human-gate: ${{ needs.fix-ci-context.outputs.lane-escalated == 'true' && 'lane-escalation' || '' }}
 
   fix-ci-rung-up:
     name: Fix CI Rung Up
@@ -4493,6 +4429,7 @@ jobs:
       - fix-ci-context
       - apply-patch
       - apply-patch-rung-up
+      - apply-base-merge
       - sync-shared-copies-select
       - apply-shared-copies
       - fix-test-scope-select
@@ -4517,6 +4454,7 @@ jobs:
       || needs.apply-cdn-pins-sync.outputs.escalation-reason != ''
       || needs.fix-ci-context.outputs.escalation-reason != ''
       || needs.apply-patch.outputs.escalation-reason != ''
+      || needs.apply-base-merge.outputs.escalation-reason != ''
       || needs.sync-shared-copies-select.outputs.escalation-reason != ''
       || needs.apply-shared-copies.outputs.escalation-reason != ''
       || needs.fix-test-scope-select.outputs.escalation-reason != ''
@@ -4533,6 +4471,7 @@ jobs:
       || needs.apply-cdn-pins-sync.result == 'success' && needs.apply-cdn-pins-sync.outputs.skip-reason == ''
       || needs.apply-patch.result == 'success' && needs.apply-patch.outputs.skip-reason == ''
       || needs.apply-patch-rung-up.result == 'success' && needs.apply-patch-rung-up.outputs.skip-reason == ''
+      || needs.apply-base-merge.result == 'success' && needs.apply-base-merge.outputs.skip-reason == ''
       || needs.apply-shared-copies.result == 'success' && needs.apply-shared-copies.outputs.skip-reason == ''
       || needs.apply-test-scope.result == 'success' && needs.apply-test-scope.outputs.skip-reason == ''
       || needs.address-feedback-select.result == 'success' && needs.address-feedback-select.outputs.stop-resolved == 'true'
@@ -4598,6 +4537,7 @@ jobs:
             || needs.fix-ci-context.outputs.escalation-reason
             || needs.apply-patch.outputs.escalation-reason
             || needs.apply-patch-rung-up.outputs.escalation-reason
+            || needs.apply-base-merge.outputs.escalation-reason
             || needs.apply-patch.outputs.rung-up == 'true'
             && !(needs.apply-patch-rung-up.result == 'success' && needs.apply-patch-rung-up.outputs.patch-skip-reason == '')
             && 'ci-fix-escalated'
@@ -4637,6 +4577,7 @@ jobs:
       - fix-ci-context
       - apply-patch
       - apply-patch-rung-up
+      - apply-base-merge
       - sync-shared-copies-select
       - apply-shared-copies
       - fix-test-scope-select
@@ -4659,6 +4600,7 @@ jobs:
       || needs.apply-cdn-pins-sync.outputs.escalation-reason != ''
       || needs.fix-ci-context.outputs.escalation-reason != ''
       || needs.apply-patch.outputs.escalation-reason != ''
+      || needs.apply-base-merge.outputs.escalation-reason != ''
       || needs.sync-shared-copies-select.outputs.escalation-reason != ''
       || needs.apply-shared-copies.outputs.escalation-reason != ''
       || needs.fix-test-scope-select.outputs.escalation-reason != ''
@@ -4700,6 +4642,7 @@ jobs:
         || needs.fix-ci-context.outputs.escalation-reason
         || needs.apply-patch.outputs.escalation-reason
         || needs.apply-patch-rung-up.outputs.escalation-reason
+        || needs.apply-base-merge.outputs.escalation-reason
         || needs.apply-patch.outputs.rung-up == 'true' && 'ci-fix-escalated'
         || needs.sync-shared-copies-select.outputs.escalation-reason
         || needs.apply-shared-copies.outputs.escalation-reason

@@ -68,6 +68,17 @@ RUN_URL = f"https://github.com/{REPO}/actions/runs"
 AGAIN = "The post-merge check found this failure again: "
 
 
+_NO_HOST_CLONE = mock.patch.object(pm.policy, "_history_checkouts", return_value=[])
+
+
+def setUpModule() -> None:
+    _NO_HOST_CLONE.start()
+
+
+def tearDownModule() -> None:
+    _NO_HOST_CLONE.stop()
+
+
 def human(actor: Any) -> bool:
     """Design "Human", for a repository whose only writer is `maintainer`."""
     if not isinstance(actor, dict) or actor.get("__typename") != "User":

@@ -63,6 +63,8 @@ from test_babysit_postmerge import (  # noqa: E402
     failed_job,
     identity_merge,
     schedule_run,
+    setUpModule,  # noqa: F401  (run by unittest)
+    tearDownModule,  # noqa: F401  (run by unittest)
 )
 
 STAMP = "2026-10-12T10:20:00.1234567Z "

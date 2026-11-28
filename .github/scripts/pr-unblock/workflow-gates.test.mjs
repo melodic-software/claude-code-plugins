@@ -904,6 +904,60 @@ test("pr-unblock.yml: apply-patch runs on a written or empty patch, or a refused
   assert.equal(runs("skipped", [], ["", ""]), false, "a call that left no patch and refused none");
 });
 
+function jobOutput(file, job, name) {
+  const lines = jobBlock(file, job);
+  const at = lines.findIndex((line) => line.startsWith(`      ${name}: `));
+  assert.notEqual(at, -1, `${file}: job ${job} has output ${name}`);
+  const value = lines[at].slice(`      ${name}: `.length);
+  if (value !== ">-") return value;
+  const end = lines.findIndex((line, i) => i > at && !line.startsWith("        "));
+  return lines
+    .slice(at + 1, end)
+    .map((line) => line.trim())
+    .join(" ");
+}
+
+test("pr-unblock.yml: fix-ci-context hands a stale head to apply-base-merge only on a clean merge, else to the fixer as before", () => {
+  const TIP = "b".repeat(40);
+  const outputs = (stale, state, proceed = "false", skip = "") => {
+    const context = { "steps.context.outputs.stale-base-sha": stale, "steps.prepare.outputs.merge-state": state, "steps.context.outputs.proceed": proceed, "steps.context.outputs.skip-reason": skip };
+    return Object.fromEntries(["proceed", "base-merge", "skip-reason"].map((name) => [name, evaluate(jobOutput(UNBLOCK, "fix-ci-context", name), context)]));
+  };
+  assert.deepEqual(outputs(TIP, "clean"), { proceed: "false", "base-merge": true, "skip-reason": "no-model-turn" }, "a clean merge: no model turn");
+  for (const state of ["conflicted", "escalate", ""]) {
+    assert.deepEqual(outputs(TIP, state), { proceed: "true", "base-merge": false, "skip-reason": "" }, `merge state ${JSON.stringify(state)}: the fixer runs`);
+  }
+  for (const [proceed, skip] of [["true", ""], ["false", "not-applicable"], ["false", "lane-stopped"], ["", ""]]) {
+    assert.deepEqual(outputs("", "", proceed, skip), { proceed, "base-merge": false, "skip-reason": skip }, `no stale base: ${proceed}/${skip} as before`);
+  }
+  assert.equal(jobOutput(UNBLOCK, "fix-ci-context", "base-sha"), "${{ steps.context.outputs.stale-base-sha }}");
+  const upload = (stale, state, proceed) =>
+    evaluate(stepIf(UNBLOCK, "Upload the context"), {
+      "steps.context.outputs.stale-base-sha": stale,
+      "steps.prepare.outputs.merge-state": state,
+      "steps.context.outputs.proceed": proceed,
+      "steps.scan-upload.outputs.clean": "true",
+    });
+  assert.equal(upload("", "", "true"), true);
+  assert.equal(upload("", "", "false"), false);
+  assert.equal(upload(TIP, "conflicted", "false"), true, "the fallback round gets its context");
+  assert.equal(upload(TIP, "clean", "false"), false);
+});
+
+test("pr-unblock.yml: apply-base-merge pushes the clean merge through the merge-base row as a fix-ci commit, and only on base-merge", () => {
+  const { gate, needs } = jobGate(UNBLOCK, "apply-base-merge");
+  assert.deepEqual(needs, ["fix-ci-context"]);
+  for (const [value, runs] of [["true", true], ["false", false], ["", false]]) {
+    assert.equal(evaluate(gate, { "needs.fix-ci-context.outputs.base-merge": value }), runs, JSON.stringify(value));
+  }
+  const block = jobBlock(UNBLOCK, "apply-base-merge").join("\n");
+  for (const line of ["activity: apply-patch", "patch-activity: fix-ci", "patch-prepare: merge-base", "patch-merge-state: clean"]) {
+    assert.match(block, new RegExp(`^ {6}${line}$`, "m"), line);
+  }
+  assert.doesNotMatch(block, /^ {6}patch-state:/m, "no patch: a clean merge alone");
+  assert.doesNotMatch(block, /secrets:/);
+});
+
 test("pr-unblock.yml: address-feedback's and review-dependency's fallback calls start on base jobs alone, whatever a model call reports", () => {
   for (const [first, handoff, sub, select] of [
     ["address-feedback", "address-feedback-handoff", "address-feedback-subscription", "address-feedback-select"],
@@ -1254,7 +1308,7 @@ for (const [job, written] of [
   ["address-feedback-select", "\n"],
   ["review-dependency-select", "\n"],
 ]) test(`pr-unblock.yml: ${job} stops on a head outside this repository, before any sha output`, () => {
-  const script = stepScript(stepBlock(UNBLOCK, job, "Read the PR head"));
+  const script = headRun(job);
   const repo = "melodic-software/claude-code-plugins";
   const sha = "a".repeat(40);
   const dir = mkdtempSync(join(tmpdir(), "pr-head-"));
@@ -1294,26 +1348,36 @@ test("pr-unblock.yml: address-feedback-select hands the head step's PR read to t
   const file = (step) => /^ {10}PULL_FILE: (.+)$/m.exec(stepBlock(UNBLOCK, "address-feedback-select", step).join("\n"))?.[1];
   assert.match(file("Read the PR head") ?? "", /^\$\{\{ runner\.temp \}\}\/pr-head\.json$/);
   assert.equal(file("Select the review threads"), file("Read the PR head"));
-  assert.match(stepScript(stepBlock(UNBLOCK, "address-feedback-select", "Read the PR head")), /^printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
+  assert.match(HEAD_SCRIPT, /^  printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
 });
+
+const HEAD_SCRIPT = readFileSync(new URL("./check-pr-head.sh", import.meta.url), "utf8");
+
+function headRun(job) {
+  const activity = job.replace(/-select$/, "");
+  const run = `bash .base/.github/scripts/pr-unblock/check-pr-head.sh ${activity}`;
+  assert.ok(stepBlock(UNBLOCK, job, "Read the PR head").includes(`        run: ${run}`), `${job} reads its head with check-pr-head.sh ${activity}`);
+  return run;
+}
 
 function placeReader(dir) {
   const target = join(dir, ".base/.github/scripts/pr-unblock");
   mkdirSync(target, { recursive: true });
-  copyFileSync(new URL("./read-pr-head.bash", import.meta.url), join(target, "read-pr-head.bash"));
+  for (const name of ["read-pr-head.bash", "check-pr-head.sh"]) copyFileSync(new URL(`./${name}`, import.meta.url), join(target, name));
 }
 
-for (const job of ["resolve-conflicts-select", "sync-shared-copies-select", "address-feedback-select", "review-dependency-select"]) {
+for (const job of ["resolve-conflicts-select", "sync-shared-copies-select", "address-feedback-select", "review-dependency-select", "fix-test-scope-select"]) {
   test(`pr-unblock.yml: ${job} reads the PR head through the shared helper from the default branch checkout`, () => {
-    const script = stepScript(stepBlock(UNBLOCK, job, "Read the PR head"));
-    assert.match(script, /^\. \.base\/\.github\/scripts\/pr-unblock\/read-pr-head\.bash$/m);
-    assert.match(script, /^read_pr_fields "\$PR_NUMBER" '[^']+' \|\| exit 1$/m);
-    assert.doesNotMatch(script, /^ *\{ read .*< <\(gh api/m);
+    const activity = headRun(job).split(" ").at(-1);
+    const branch = new RegExp(`^${activity}\\)\\n([\\s\\S]*?)^  ;;$`, "m").exec(HEAD_SCRIPT)?.[1] ?? "";
+    assert.match(branch, /^ {2}read_pr_fields "\$PR_NUMBER" '[^']+' \|\| exit 1$/m, `${activity} reads through read_pr_fields`);
+    assert.match(HEAD_SCRIPT, /^\. \.base\/\.github\/scripts\/pr-unblock\/read-pr-head\.bash$/m);
+    assert.doesNotMatch(HEAD_SCRIPT, /^ *\{ read .*< <\(gh api/m);
   });
 }
 
 test("pr-unblock.yml: resolve-conflicts-select classifies a failed PR read and retries only a transient one", () => {
-  const script = stepScript(stepBlock(UNBLOCK, "resolve-conflicts-select", "Read the PR head"));
+  const script = headRun("resolve-conflicts-select");
   const repo = "melodic-software/claude-code-plugins";
   const sha = "a".repeat(40);
   const dir = mkdtempSync(join(tmpdir(), "pr-read-"));
