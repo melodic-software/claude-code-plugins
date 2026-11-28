@@ -122,6 +122,7 @@ for path in ${files+"${files[@]}"}; do
   fi
   stem="${path##*/}"
   stem="${stem%.yaml}"
+  stem="${stem%.org}"
   plugin_schema="plugins/$stem/schemas/$stem.schema.json"
   convention_schema="${path%/*}/$stem/$stem.schema.json"
   if [[ -f "$plugin_schema" ]]; then

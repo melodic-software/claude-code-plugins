@@ -9,8 +9,16 @@ adding an optional layer or relaxing a rule additively is a minor bump.
 
 ## [Unreleased]
 
-Additive (minor bump): a linked worktree reads the personal override from the main checkout. The
-other entries below leave `contract_version` as it is.
+Additive (minor bump): a linked worktree reads the personal override from the main checkout, and a
+surface may declare the optional org layer. The other entries below leave `contract_version` as it
+is.
+
+- **An optional org layer, `<home>/<concern>.org.yaml`.** It sits between `userConfig` and team,
+  holds an organization baseline a sync writes into every repository, and is never edited in place.
+  A surface reads it only when its Implementers row declares how the team file merges with it.
+  `code-tidying` (`comment-policy`) is the first reader: lists concatenate org entries first, and the
+  team file may tighten the org `comment_lint` and `comment_posture`, never loosen them. Adding an
+  optional layer is a minor bump.
 
 - **The `code-tidying` comment policy keys read `<home>/comment-policy.yaml`.** `comment_lint`,
   `comment_adr_dir` and the three lint lists move from `code-tidying.yaml` to the team file

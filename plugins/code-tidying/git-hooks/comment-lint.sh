@@ -29,6 +29,9 @@ run, default 2) come from the team file and the personal override
 <home>/comment-policy.local.yaml; a userConfig value never reaches a git hook.
 A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
+The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
+join the team's, and the team file may tighten its comment_lint and comment_posture,
+never loosen them (a looser team value is named on stderr).
 explanatory (and strict, balanced, conservative) runs nothing; auto and aggressive
 read as necessary.
 

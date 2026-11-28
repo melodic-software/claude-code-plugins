@@ -39,8 +39,21 @@ it, or it changes what the `necessary` posture keeps. A key that only tunes how
 
 Every file sits in `<home>`. `comment-policy.yaml` is validated by
 [`schemas/comment-policy.schema.json`](../schemas/comment-policy.schema.json), which serves the
-personal override too. `scripts/comment-settings.sh` is the one reader of the comment and remover
-keys; its `--files` prints the four file names in read order, and no other script names them.
+personal override and the org baseline too. `scripts/comment-settings.sh` is the one reader of the
+comment and remover keys; its `--files` prints the five file names in read order, and no other
+script names them.
+
+`comment-policy.org.yaml` is the org baseline, the lowest file layer for the policy keys: a sync
+writes it into each repository of the organization, and nobody edits it in place. The plugin ships
+none, so a repository without it resolves from its own files. Against it:
+
+- Each lint list is the org entries, then the team entries, each entry once.
+- The team file may tighten `comment_lint` (`off` < `report` < `block`) and `comment_posture`
+  (`explanatory` < `necessary` < `none`; a deprecated value ranks as the posture it reads as), never
+  loosen them: a looser team value is named on stderr and the org value stands.
+- For `comment_adr_dir`, `comment_keep_list` and `class_c_max_lines` the team value wins.
+- The personal override keeps its rules above: it may set `comment_posture`, `comment_keep_list`
+  and `class_c_max_lines`, and never a team-only key.
 
 A layer whose comment-policy file does not set a policy key is read from the same layer's
 code-tidying file for it. A comment-policy file that sets the key, with a valid value or not, wins,

@@ -128,6 +128,40 @@ commit_all "$clone" 'planted, comment-policy.yaml added at off'
 run_gate "$clone" >/dev/null
 check 'a branch that adds comment-policy.yaml at off still gets the base level' '1' "$?"
 
+ORG=docs/conventions/comment-policy.org.yaml
+org_clone() {
+  local clone
+  clone="$(new_clone "$1" off)"
+  git -C "$TMP/origin.$1" mv "$TEAM" "$ORG"
+  printf 'comment_posture: necessary\ncomment_lint: block\n' >"$TMP/origin.$1/$ORG"
+  [[ -n "${2:-}" ]] && printf '%s' "$2" >"$TMP/origin.$1/$TEAM"
+  commit_all "$TMP/origin.$1" 'the base takes its level from the org file'
+  git -C "$clone" fetch -q origin
+  git -C "$clone" checkout -q -B feature origin/main
+  printf '%s\n' "$clone"
+}
+
+clone="$(org_clone org)"
+planted >>"$clone/src/app.py"
+commit_all "$clone" planted
+run_gate "$clone" >/dev/null
+check 'a base level in the org file alone blocks' '1' "$?"
+
+clone="$(org_clone org-edited)"
+planted >>"$clone/src/app.py"
+printf 'comment_lint: off\n' >"$clone/$ORG"
+commit_all "$clone" 'planted, org file lowered'
+run_gate "$clone" >/dev/null
+check 'a branch that lowers the org file still gets the base level' '1' "$?"
+
+clone="$(org_clone org-loosened $'comment_lint: off\n')"
+planted >>"$clone/src/app.py"
+commit_all "$clone" planted
+out="$(run_gate "$clone")"
+check 'a base team file looser than the org file still blocks' '1' "$?"
+check 'a base team file looser than the org file is named' '1' \
+  "$(grep -c "^comment-settings: $TEAM sets comment_lint: off, looser than block in $ORG; block stands$" <<<"$out")"
+
 clone="$(new_clone personal block)"
 planted >>"$clone/src/app.py"
 printf 'comment_posture: explanatory\n' >"$clone/docs/conventions/comment-policy.local.yaml"

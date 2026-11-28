@@ -9,6 +9,8 @@ KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_un
 TEAM_ONLY_KEYS=" comment_lint comment_adr_dir "
 LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
 POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint comment_adr_dir comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
+TIGHTEN_KEYS=" comment_lint comment_posture "
+ORG_FILE=comment-policy.org.yaml
 POLICY_FILE=comment-policy.yaml
 POLICY_PERSONAL_FILE=comment-policy.local.yaml
 TEAM_FILE=code-tidying.yaml
@@ -16,10 +18,10 @@ PERSONAL_FILE=code-tidying.local.yaml
 
 help() {
   cat <<'EOF'
-Read the code-tidying comment settings from the repository's file layers: the team
-file and the personal override, the personal override winning key by key. <home> is
-the bound convention home (reference/config.md), docs/conventions when none is bound
-or it was declined.
+Read the code-tidying comment settings from the repository's file layers: the org
+baseline, the team file and the personal override, the personal override winning key
+by key. <home> is the bound convention home (reference/config.md), docs/conventions
+when none is bound or it was declined.
 
 The comment policy keys (comment_posture, comment_keep_list, class_c_max_lines,
 comment_lint, comment_adr_dir, comment_lint_allow, comment_lint_exclude and
@@ -29,6 +31,13 @@ set a policy key, that layer's code-tidying file is read for it instead, and eac
 code-tidying file that sets a policy key is named on stderr with the keys to move.
 comment_lint, comment_adr_dir and the three lists are read from the team layer only;
 code-tidying.local.yaml is named with any of them it sets as keys to delete.
+
+<home>/comment-policy.org.yaml is the org baseline, below the team layer, written by
+a sync and never edited in place; only policy keys are read from it. A list holds
+the org items, then the team items, each item once. The team layer may tighten
+comment_lint (off < report < block) and comment_posture (explanatory < necessary <
+none) from the org value, never loosen it: a looser team value is named on stderr
+and the org value stands. For the other policy keys the team value wins.
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
@@ -41,9 +50,9 @@ Usage: comment-settings.sh [<dir>]
   --keep-list  check one comment_keep_list value from another layer (userConfig)
                against the current directory's repository, printing its key line
                with the layer userConfig, or its invalid line.
-  --list       print the team layer's items for a list key, one per line; nothing
-               when the key is unset, the file does not parse (named on stderr)
-               or the layer does not apply.
+  --list       print the org then the team layer's items for a list key, one per
+               line, each once; a file that does not parse is named on stderr and
+               adds nothing; nothing when the layers do not apply.
   --files      print the names, relative to <home>, of the files a policy key is
                read from, in read order, one per line.
 
@@ -81,7 +90,7 @@ case "${1:-}" in
   ;;
 --files)
   (($# == 1)) || usage
-  printf '%s\n' "$POLICY_FILE" "$TEAM_FILE" "$POLICY_PERSONAL_FILE" "$PERSONAL_FILE"
+  printf '%s\n' "$ORG_FILE" "$POLICY_FILE" "$TEAM_FILE" "$POLICY_PERSONAL_FILE" "$PERSONAL_FILE"
   exit 0
   ;;
 *) ;;
@@ -154,6 +163,7 @@ TEAM="$conventions/$TEAM_FILE"
 PERSONAL="$conventions/$PERSONAL_FILE"
 POLICY="$conventions/$POLICY_FILE"
 POLICY_PERSONAL="$conventions/$POLICY_PERSONAL_FILE"
+ORG="$conventions/$ORG_FILE"
 
 sets_key() {
   [[ -f "$root/$1" ]] && grep -qE "^[\"']?${2}[\"']?[[:space:]]*:" "$root/$1"
@@ -170,12 +180,13 @@ layer_for() {
 }
 
 if [[ -n "$list_key" ]]; then
-  file="$(layer_for "$POLICY" "$list_key")"
-  [[ -f "$root/$file" ]] || exit 0
-  "$BASH" "$READER" --strict --list "$root/$file" "$list_key" 2>/dev/null
-  if (($? == 3)); then
-    printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$list_key" >&2
-  fi
+  for file in "$ORG" "$(layer_for "$POLICY" "$list_key")"; do
+    [[ -f "$root/$file" ]] || continue
+    "$BASH" "$READER" --strict --list "$root/$file" "$list_key" 2>/dev/null
+    if (($? == 3)); then
+      printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$list_key" >&2
+    fi
+  done | awk '!seen[$0]++'
   exit 0
 fi
 
@@ -218,24 +229,39 @@ read_layer() {
   fi
 }
 
+rank() {
+  case "$1" in
+  off | explanatory | strict | balanced | conservative) echo 0 ;;
+  report | auto | necessary | aggressive) echo 1 ;;
+  *) echo 2 ;;
+  esac
+}
+
 for key in "${KEYS[@]}"; do
   winner=""
   from=""
   layers=("$TEAM" "$PERSONAL")
   where="$TEAM or $PERSONAL"
   if [[ "$POLICY_KEYS" == *" $key "* ]]; then
-    layers=("$(layer_for "$POLICY" "$key")" "$(layer_for "$POLICY_PERSONAL" "$key")")
-    where="$POLICY, $POLICY_PERSONAL, $TEAM or $PERSONAL"
+    layers=("$ORG" "$(layer_for "$POLICY" "$key")" "$(layer_for "$POLICY_PERSONAL" "$key")")
+    where="$ORG, $POLICY, $POLICY_PERSONAL, $TEAM or $PERSONAL"
   fi
   if [[ "$TEAM_ONLY_KEYS" == *" $key "* ]]; then
-    layers=("${layers[0]}")
-    where="$POLICY or $TEAM"
+    layers=("${layers[@]:0:2}")
+    where="$ORG, $POLICY or $TEAM"
   fi
-  for layer in "${layers[@]}"; do
+  for i in "${!layers[@]}"; do
+    layer="${layers[i]}"
     read_layer "$layer" "$key"
     if [[ -n "$bad" ]]; then
       printf '%s\tinvalid\t%s: %s\n' "$key" "$layer" "$bad"
     elif [[ -n "$val" ]]; then
+      if ((i == 1)) && [[ "$from" == "$ORG" && "$TIGHTEN_KEYS" == *" $key "* ]] &&
+        (($(rank "$val") < $(rank "$winner"))); then
+        printf 'comment-settings: %s sets %s: %s, looser than %s in %s; %s stands\n' \
+          "$layer" "$key" "$val" "$winner" "$ORG" "$winner" >&2
+        continue
+      fi
       winner="$val"
       from="$layer"
     fi

@@ -101,4 +101,15 @@ run -- --base home-base
 check "a merge-base whose AGENTS.md points at a non-default home reads its comment_lint level there" \
   '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
 
+git_test_config "$repo" reset -q --hard lint-base
+git_test_config "$repo" mv docs/conventions/comment-policy.yaml docs/conventions/comment-policy.org.yaml
+git_test_config "$repo" commit -q -m org-base
+git_test_config "$repo" branch -q org-base
+cp "$planted" "$repo/tool.sh"
+printf 'comment_lint: off\n' >"$repo/docs/conventions/comment-policy.org.yaml"
+git_test_config "$repo" commit -q -am planted-tool-org-off
+run -- --base org-base
+check "the merge-base's org file sets the level, not the org file the branch edits" \
+  '[[ $RC == 1 && $ERR == *"FAIL comment-lint"* && $ERR == *"tool.sh:8:"* ]]'
+
 test_harness::report
