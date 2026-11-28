@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { tempDir } from "../../../lib/test-tmp.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
 import { collect, jobsCarryFile, JOBS_VERSION, scheduledWorkflows, KILL_SWITCH, LIMITS, listFiled, parseEpisodeCarry, parseHeldCarry, parseJobsCarry, PUBLISH_LANE_LEVEL_JOB, QUEUE_HOLD_STEPS, VARIABLE_STEPS } from "./collect.mjs";
 import { partlyReadSignals, planIssues, SIGNALS, unreadSignals } from "./issues.mjs";
@@ -185,7 +185,7 @@ const labeled = (createdAt, name) => ({ __typename: "LabeledEvent", createdAt, l
 
 const SCHEDULED = 'name: x\non:\n  schedule:\n    - cron: "41 7 * * *"\njobs: {}\n';
 function workflowsFixture(files) {
-  const dir = mkdtempSync(join(tmpdir(), "monitor-workflows-"));
+  const dir = tempDir("monitor-workflows-");
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   return dir;
 }
