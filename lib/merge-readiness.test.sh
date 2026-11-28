@@ -98,7 +98,7 @@ echo '{"pluginConfigs": []}' >"$CFG/settings.json"
 skill_check
 assert_exit "an unreadable guardrails setting -> UNCHECKED" 3 "$RC"
 assert_contains "unreadable setting -> says which" "$OUT" "merge_guard_ignored_checks setting could not be read"
-assert_contains "unreadable setting -> surfaces option reader stderr" "$OUT" "settings.json"
+assert_contains "unreadable setting -> prints option reader stderr" "$OUT" "settings.json"
 guardrails_setting "github-actions:Merge, ci:flaky-lint"
 OUT=$(env TMPDIR="$TEST_TMPDIR/no-such-tmp" PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$SKILL_COPY/merge-readiness.sh" acme/widgets 42 2>&1)
 RC=$?
