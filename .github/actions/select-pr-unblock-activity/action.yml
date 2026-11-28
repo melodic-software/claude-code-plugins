@@ -1,4 +1,4 @@
-name: PR Unblock Select
+name: Select PR Unblock Activity
 description: >
   Run the activity-specific selection, merge-preparation, and context/patch
   artifact staging steps for pr-unblock-select.yml after base checkout and

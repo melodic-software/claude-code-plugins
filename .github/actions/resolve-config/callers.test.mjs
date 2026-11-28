@@ -9492,8 +9492,20 @@ test("every tip step is the pinned resolve-branch-tip action reading this reposi
   const pins = new Set();
   const tips = [];
   const inline = [];
-  for (const file of workflowFiles()) {
-    const doc = workflow(file);
+  const docs = Object.fromEntries(workflowFiles().map((file) => [file, workflow(file)]));
+  const callersOf = (target) => {
+    const uses = `./.github/workflows/${target}`;
+    return Object.entries(docs).flatMap(([callerFile, callerDoc]) =>
+      Object.entries(callerDoc.jobs ?? {})
+        .filter(([, callerJob]) => callerJob.uses === uses)
+        .map(([callerJobId, callerJob]) => ({
+          where: `${callerFile}#${callerJobId} -> ${target}`,
+          contents: (callerJob.permissions ?? callerDoc.permissions)?.contents,
+        })),
+    );
+  };
+  for (const [file, doc] of Object.entries(docs)) {
+    const workflowCallOnly = doc.on && typeof doc.on === "object" && Object.keys(doc.on).length === 1 && Object.hasOwn(doc.on, "workflow_call");
     for (const [jobId, job] of Object.entries(doc.jobs ?? {})) {
       for (const step of job.steps ?? []) {
         const standardsSyncPinned = file === "pr-check-managed-files-hosted.yml";
@@ -9501,7 +9513,16 @@ test("every tip step is the pinned resolve-branch-tip action reading this reposi
         if (pin) pins.add(pin[1]);
         if (!/^Resolve main's tip/.test(step.name ?? "") && !String(step.uses ?? "").includes("/resolve-branch-tip@")) continue;
         if (step.uses === undefined) inline.push(`${file}#${jobId}`);
-        else tips.push({ where: `${file}#${jobId} ${step.name}`, step, contents: (job.permissions ?? doc.permissions)?.contents });
+        else {
+          const explicitPerms = job.permissions ?? doc.permissions;
+          tips.push({
+            file,
+            where: `${file}#${jobId} ${step.name}`,
+            step,
+            inheritedFromCaller: explicitPerms === undefined && workflowCallOnly,
+            contents: explicitPerms?.contents,
+          });
+        }
       }
     }
   }
@@ -9509,13 +9530,21 @@ test("every tip step is the pinned resolve-branch-tip action reading this reposi
   assert.equal(pins.size, 1, `one ci-workflows pin, got ${[...pins]}`);
   const [pin] = pins;
   assert.ok(tips.length >= 70, `only ${tips.length} tip steps found`);
-  for (const { where, step, contents } of tips) {
+  for (const { file, where, step, inheritedFromCaller, contents } of tips) {
     assert.equal(step.uses, `melodic-software/ci-workflows/.github/actions/resolve-branch-tip@${pin}`, where);
     assert.deepEqual(Object.keys(step.with ?? {}), ["branch"], `${where}: no repository or token override`);
     assert.ok(["main", DEFAULT_BRANCH].includes(step.with.branch), where);
     assert.equal(step.run, undefined, where);
     assert.equal(step.env, undefined, where);
-    assert.ok(["read", "write"].includes(contents), `${where}: the job token needs contents: read`);
+    if (inheritedFromCaller) {
+      const callers = callersOf(file);
+      assert.ok(callers.length > 0, `${where}: workflow_call workflow with inherited permissions has no caller`);
+      for (const caller of callers) {
+        assert.ok(["read", "write"].includes(caller.contents), `${where} (${caller.where}): the caller token needs contents: read`);
+      }
+    } else {
+      assert.ok(["read", "write"].includes(contents), `${where}: the job token needs contents: read`);
+    }
   }
 });
 

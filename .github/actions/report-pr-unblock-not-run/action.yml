@@ -1,4 +1,4 @@
-name: PR Unblock Not Run
+name: Report PR Unblock Not Run
 description: >
   Resolve an optional escalation skip reason and post the primary (and optional
   companion) neutral or failure check run for a pr-unblock activity that did not
