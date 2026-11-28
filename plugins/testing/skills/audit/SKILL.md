@@ -81,15 +81,17 @@ states the fired condition in the run's own values.
 ## Running the detector
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh"            # report + denominator
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --check    # gate: exit 1 findings, 2 gap, 0 clean
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --findings # findings file on stdout
-bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --file <path> # one test file, any mode above
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh"                 # report + denominator
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --check         # gate: exit 1 findings, 2 gap, 0 clean
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --json          # structured JSON report (also combines with --check / --strict)
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --repo <dir>    # scan a target directory directly
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --findings      # findings file on stdout
+bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/cant-fail-scan.sh" --file <path>   # one test file, any mode above
 ```
 
-Scan root: the current repo's git toplevel, or `$CANT_FAIL_SCAN_ROOT` to narrow or point it (a
-supported operator lever). A whole-tree scan runs the per-file engine on every core, or on
-`$CANT_FAIL_SCAN_JOBS` files at a time, with the serial run's output. Ecosystems, each defined by an
+Scan root: `--repo <dir>`, else `$CANT_FAIL_SCAN_ROOT`, else the current repo's git toplevel. A
+whole-tree scan classifies files in one pass and runs batched awk workers across available cores (or
+`$CANT_FAIL_SCAN_JOBS` workers), with the serial run's output. Ecosystems, each defined by an
 adapter file in `adapters/` ([format](reference/adapter-format.md)): JS/TS (`*.test.*`/`*.spec.*`: Jest, Vitest, node:test, Playwright),
 Python (`test_*.py`/`*_test.py`: pytest, unittest), C# (`*Test.cs`/`*Tests.cs`, Reqnroll <!-- portability-ok: R6 kept-adapter operation - cant-fail-scan.sh -->
 `*StepDefinitions.cs` with each `[Then]` step judged as a test, `UnitTest*.cs`, and any other

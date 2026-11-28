@@ -63,22 +63,10 @@ function load_adapter(    line, f, key, n, i, w, nw, wi) {
   R_FAILC = V["assertion.fail"]
   RULES_OFF = "|" V["rules_off"] "|"
   R_PROP = V["property_markers"]
+  R_ANY_BASE = R_ANY
   CS_VERIFY = 0
-  if (LEXER == "cs" && ARGV[1] != "") {
-    while ((getline line < ARGV[1]) > 0) {
-      if (line ~ /using[[:space:]]+(static[[:space:]]+)?Verify(Xunit|NUnit|MSTest|Tests)([^A-Za-z0-9_]|$)|\[[[:space:]]*UsesVerify/) CS_VERIFY = 1
-      if (line !~ /^[[:space:]]*(return|await)[[:space:]]/ && line ~ /^[[:space:]]*([A-Za-z]+[[:space:]]+)*[A-Za-z_][A-Za-z0-9_<>,.?]*[[:space:]]+Verify(Json|Xml|File)?[[:space:]]*(<[^<>]*>)?[[:space:]]*\(/) { CS_VERIFY = 0; break }
-    }
-    close(ARGV[1])
-  }
-  if (LEXER == "cs" && ARGV[1] != "") {
-    while ((getline line < ARGV[1]) > 0)
-      if (line ~ /^[[:space:]]*(global[[:space:]]+)?using[[:space:]]+([A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*)?Microsoft\.CodeAnalysis(\.[A-Za-z]+)*\.Testing([^A-Za-z0-9_]|$)/) {
-        R_ANY = R_ANY "|\\}[[:space:]]*\\.[[:space:]]*RunAsync[[:space:]]*\\("
-        break
-      }
-    close(ARGV[1])
-  }
+  if (!BATCH && LEXER == "cs" && ARGV[1] != "") init_cs_file(ARGV[1])
+  CUR_FILE = ""
 
   R_CALL2 = V["equality.call2"]
   N_CALL2 = split(R_CALL2, CALL2, "|")
@@ -94,6 +82,59 @@ function load_adapter(    line, f, key, n, i, w, nw, wi) {
     }
     RW_MATCH[wi] = RW_MATCH[wi] (RW_MATCH[wi] != "" ? "|" : "") substr(w[i], nw + 1)
   }
+}
+
+function init_cs_file(path,    line) {
+  CS_VERIFY = 0
+  R_ANY = R_ANY_BASE
+  if (LEXER != "cs" || path == "") return
+  while ((getline line < path) > 0) {
+    if (line ~ /using[[:space:]]+(static[[:space:]]+)?Verify(Xunit|NUnit|MSTest|Tests)([^A-Za-z0-9_]|$)|\[[[:space:]]*UsesVerify/) CS_VERIFY = 1
+    if (line !~ /^[[:space:]]*(return|await)[[:space:]]/ && line ~ /^[[:space:]]*([A-Za-z]+[[:space:]]+)*[A-Za-z_][A-Za-z0-9_<>,.?]*[[:space:]]+Verify(Json|Xml|File)?[[:space:]]*(<[^<>]*>)?[[:space:]]*\(/) { CS_VERIFY = 0; break }
+  }
+  close(path)
+  while ((getline line < path) > 0)
+    if (line ~ /^[[:space:]]*(global[[:space:]]+)?using[[:space:]]+([A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*)?Microsoft\.CodeAnalysis(\.[A-Za-z]+)*\.Testing([^A-Za-z0-9_]|$)/) {
+      R_ANY = R_ANY "|\\}[[:space:]]*\\.[[:space:]]*RunAsync[[:space:]]*\\("
+      break
+    }
+  close(path)
+}
+
+function reset_file_state() {
+  blocks = 0; in_test = 0; pending_skip = 0; pending_attr = 0; skip_cls = -1; file_mock = 0
+  prev_raw = ""; sr = 0; sr_depth = 0; sr_open = 0; last_sig = ""
+  bracket_depth = 0; depth = 0; call_depth = 0; body_open = 0; expr_body = 0
+  closing = 0; closed_at = 0; closed_lo = 0; block_hi = 0; block_last = 0; block_line = 0; block_code_last = 0
+  block_name = ""; block_cls = ""; block_masked = ""; block_exempt = 0; block_raw = 0; prev_code = ""; def_indent = 0
+  S_bc = 0; S_hd = 0; S_hd_dash = 0; S_hd_next = ""; S_hd_tag = ""; S_hs = ""; S_nsub = 0
+  S_q = ""; S_raw = 0; S_str = 0; S_tpl = 0; S_tq = ""; S_triple = 0; S_verb = 0; SET_E = 0
+  PEND = ""; BID = 0; DEF_N = 0; HK = 0; CLS_K = 0; ZA_N = 0; DP_N = 0; EX_N = 0
+  SH_CD = 0; SH_ACT = 0; SH_FN = 0; SOURCED = 0; PROP_PRE = 0; PROP_TEST = 0
+  BANG_LAST = 0; BANG_PEND = 0; BANG_SOLO = 0; RUN_PEND = 0; PS_PEND = 0; GO_IF = 0
+  BRK_OUT = ""; BRK_PEND = ""; SRC_PEND = ""; SRC_CD = 0; SRC_CL = 0; SRC_CM = 0; SRC_CN = ""; SRC_CR = ""
+  G8_BOUND = ""; G8_CAND = ""; SIG = ""; SIG_OPEN = 0; PM_NAME = ""; CS_SIG = ""
+  CS_HEAD = 0; CS_RET = 0; CS_WRAP = 0; PY_HEAD = 0; PY_D = 0; SP_D = 0; SP_K = 0
+  CD = 0; CR_N = 0; CR_LOOPS = 0; CR_BR = 0; CA_IN = 0; CA_OUT = 0; CA_LINE = 0; COND_NEXT = ""
+  ER_LINE = 0; ER_DONE = 0; ER_D = 0; CW_OPEN = 0; CW_IN = 0; CW_ARM = 0
+  OR_S = 0; OR_S0 = 0; OR_W = 0; OR_WLINE = 0; OR_P = 0; OR_PLINE = 0; OR_T = 0; OR_TLINE = 0
+  delete CLS_I; delete CLS_NAME; delete CR_K; delete CR_L
+  delete DEF_ARITY; delete DEF_ASSERTS; delete DEF_CALLS; delete DEF_CLS; delete DEF_NAME; delete DEF_SELF
+  delete DP_D; delete DP_K; delete DP_L; delete DV_END; delete DV_N; delete DV_RHS
+  delete EX_LINE; delete EX_NAME; delete EX_SNIP; delete EX_TYPE; delete EX_WEAK
+  delete HD; delete HI; delete NAME_ASSERTS; delete ORD; delete RES
+  delete SCOPE_ASSERTS; delete SCOPE_DEFS; delete SEG_M; delete SEG_R
+  delete SH_SET; delete SH_TMP; delete SP_A; delete SP_B; delete SP_S
+  delete SRC_CONST; delete S_sub; delete ZA_CALLS; delete ZA_CLS; delete ZA_REC
+}
+
+function finish_file(    i) {
+  if (INVENTORY && (mask_open() || S_bc || S_tpl || S_triple || S_verb)) print INVENTORY "\tunjudged"
+  else if (mask_open()) print "L\t1"
+  else if (in_test) close_block()
+  helper_verdicts()
+  for (i = 1; i <= ZA_N; i++) if (!calls_helper(ZA_CALLS[i], ZA_CLS[i])) printf "%s", ZA_REC[i]
+  if (!INVENTORY) printf "B\t%d\n", blocks
 }
 
 function alt(a, b) { return a == "" ? b : b == "" ? a : a "|" b }
@@ -918,7 +959,7 @@ function sh_path(w,    v) {
   return w ~ /[$`]/ ? "" : w
 }
 
-function src_scan_sh(m, r,    s, rest, cmd, i, n, skip_first, w, prev) {
+function src_scan_sh(m, r,    s, rest, cmd, i, n, skip_first, only_extract, is_grep, is_sed, w, prev, pc, paths, k) {
   s = m
   while (match(s, /(^|[;&|(!]|(^|[[:space:]])(if|then|while|until|elif|do|run))[[:space:]]*(cat|grep|sed|awk|head)[[:space:]]/)) {
     rest = substr(s, RSTART + RLENGTH)
@@ -927,22 +968,30 @@ function src_scan_sh(m, r,    s, rest, cmd, i, n, skip_first, w, prev) {
     i = length(m) - length(rest) + 1
     n = length(r)
     skip_first = cmd ~ /(grep|sed|awk)[[:space:]]$/
+    is_grep = cmd ~ /grep[[:space:]]$/
+    is_sed = cmd ~ /sed[[:space:]]$/
+    only_extract = 0
     prev = ""
+    pc = 0
     while (i <= n) {
       while (substr(r, i, 1) ~ /[[:space:]]/) i++
       if (i > n || substr(r, i, 1) ~ /[|;&><)]/) break
       i = shell_word(r, i); w = SW
       if (w ~ /^-/) {
         if (w ~ /^-(e|f)$|^--(file|regexp)$/) skip_first = 0
+        if (is_grep && (w ~ /^-[A-Za-z]*o[A-Za-z]*$/ || w == "--only-matching")) only_extract = 1
         prev = w
         continue
       }
       if (prev ~ /^-(e|f)$|^--(file|regexp)$/) { prev = ""; continue }
       prev = ""
       if (skip_first) { skip_first = 0; continue }
+      if (only_extract) continue
       w = sh_path(w)
-      if (w != "") src_emit(w)
+      if (w != "") paths[++pc] = w
     }
+    if (is_sed && i <= n && substr(r, i, 1) == ">") continue
+    for (k = 1; k <= pc; k++) src_emit(paths[k])
   }
 }
 
@@ -1237,6 +1286,7 @@ function derived_side(x, y,    name, args, key, short, e, ids, n, id, i, ar) {
   e = y
   gsub(/[{,][[:space:]]*(\.\.\.|\*\*)[[:space:]]*[A-Za-z_$][A-Za-z0-9_$.]*/, "{", e)
   if (e !~ /[+*]|(^|[^A-Za-z0-9_$])(reduce|sum|Sum|Aggregate|map)[[:space:]]*\(|[Mm]easure-[Oo]bject[^|]*-[Ss]um/) return 0  # spellchecker:disable-line
+  if (e ~ /^[[:space:]]*(("([^"\\]|\\.)*"|'([^'\\]|\\.)*'|`([^`\\]|\\.)*`)[[:space:]]*\+[[:space:]]*)*\$?[A-Za-z_$][A-Za-z0-9_$]*([[:space:]]*\+[[:space:]]*("([^"\\]|\\.)*"|'([^'\\]|\\.)*'|`([^`\\]|\\.)*`))*[[:space:]]*$/ && e ~ /["'`]/) return 0
   short = LEXER == "pwsh" ? tolower(name) : name
   sub(/^.*\./, "", short)
   if (index(LEXER == "pwsh" ? tolower(y) : y, short (LEXER == "pwsh" ? "" : "("))) return 0
@@ -1727,6 +1777,12 @@ function brace_decl() {
 
 
 {
+  if (BATCH && FNR == 1) {
+    if (CUR_FILE != "") { finish_file(); reset_file_state() }
+    CUR_FILE = FILENAME
+    init_cs_file(FILENAME)
+    print "FILE\t" FILENAME
+  }
   raw = $0
   sub(/\r$/, "", raw)
   if (LEXER == "js") masked = mask_js(raw)
@@ -1756,10 +1812,9 @@ function brace_decl() {
 
 END {
   if (FATAL) exit 2
-  if (INVENTORY && (mask_open() || S_bc || S_tpl || S_triple || S_verb)) print INVENTORY "\tunjudged"
-  else if (mask_open()) print "L\t1"
-  else if (in_test) close_block()
-  helper_verdicts()
-  for (i = 1; i <= ZA_N; i++) if (!calls_helper(ZA_CALLS[i], ZA_CLS[i])) printf "%s", ZA_REC[i]
-  if (!INVENTORY) printf "B\t%d\n", blocks
+  if (BATCH) {
+    if (CUR_FILE != "") finish_file()
+  } else {
+    finish_file()
+  }
 }
