@@ -12,7 +12,7 @@ metadata:
 
 ## Purpose
 
-A mistake that recurs is cheaper to stop than to keep correcting. This skill takes one described
+This skill takes one described
 mistake, counts how often it happened, picks the strongest rung of the enforcement ladder that can
 decide it, and proposes a check together with a proof that the check fails where the mistake is
 (the old code, or a fixture of the agent's action or turn) and passes where it is not. A check
@@ -85,7 +85,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs" --user-ratchet-offer '$
 Report the threshold and the layer it prints, with any stderr note (an invalid value it names was
 dropped), and one line for `ratchet_offer` when a proposal is at stake, for example
 `ratchet_offer: false (docs/conventions/corrections.yaml)`. When the script cannot run, use 2, `true`
-and 20, and say so. Below the threshold, report the count and stop with no proposal. Two exceptions act at once, whatever the count:
+and 20, and say so. Below the threshold, report the count and stop: no rung, check or proof, not even a likely one. Two exceptions act at once, whatever the count:
 
 - A person's direct "codify this", typed in the session or as the invocation itself.
 - A finding the ladder's guardrail criterion calls policy-class.
@@ -111,7 +111,8 @@ For each part, choose the **strongest** rung that can decide it and hold it to t
 criterion items its classify step assigns that part; a part that fails stays on the guidance tier
 or `human-review`. Name the rung by its id, never by where the check runs (the ladder's tier 2
 note), say which criterion items decided the choice, and note each stronger rung passed over and
-why. An `action-guard` or a model-judged hook goes to `/harness-config:audit-automation-gaps` (if
+why. A rung the repository has not built yet (no hook, reviewer or criteria file) is still
+chosen; building it is the hand-off. An `action-guard` or a model-judged hook goes to `/harness-config:audit-automation-gaps` (if
 enabled), which decides whether it earns its place.
 
 Ask the ladder's recurring-correction question: was the rule loaded and ignored, or never loaded.
@@ -138,7 +139,7 @@ Say which scope the lesson belongs in, and why:
 - **User scope**: it is about how this one person wants the agent to behave. Personal style only; a
   rule that changes what a stage produces or permits is project scope.
 
-When a lesson could fit more than one scope, place it in project scope: a tracked rule is reviewable and portable.
+When a lesson could fit more than one scope, place it in project scope.
 
 Before placing, search the chosen scope's instruction files, rules files and review criteria for
 the rule already stated as prose. When it is there, the proposal strengthens that text in place,
@@ -149,8 +150,7 @@ neither section 1 exception, stays a `note` row (`/corrections:codify note`), no
 one-off that either exception let through goes on to a proposal like a recurring mistake; a
 recurring mistake gets the checking rung section 2 picks when it meets the guardrail criterion; and
 a mistake that holds for every repository becomes a team standard. Recording the lesson is not the
-end: a run past the count ends in a proposed check, a placed rule or a filed work item, because a
-lesson that is only recorded is not acted on. Codify still only proposes; it never builds a rung
+end: a run past the count ends in a proposed check, a placed rule or a filed work item. Codify still only proposes; it never builds a rung
 (see Boundary).
 
 ## 4. Propose the check and prove it
@@ -176,8 +176,7 @@ own lines, and do not propose the check for install. Each proof asks first.
 
 When the mistake is a defect that escaped review, the proposal also answers one question: what did the
 model not have in front of it when it made the mistake (a file, a rule, a test, a tool result). Put the
-answer in the proposal next to the rung, so the fix can be context as well as a check. A mistake that
-did not escape review needs no answer.
+answer in the proposal next to the rung, so the fix can be context as well as a check.
 
 ## 6. Consent and write
 
@@ -212,7 +211,7 @@ must name the fix, so whoever trips it knows what to do instead.
 When section 6 writes a proposal file, write it before this report. Problems first: a mistake
 that meets the ladder's "Guardrail criterion" with no check in the repository yet, stated in those
 words as a "no guardrail" finding naming that section; an unproven check; a count below threshold;
-no old ref, plant or fixture; "no rung above holds it". Then the count, the classification, the
+no old ref, plant or fixture; "no rung above holds it", in those words. Then the count, the classification, the
 rung for each part by its id, each rung considered and rejected with its `## Next` route (an
 `action-guard` or a model-judged hook: `/harness-config:audit-automation-gaps`), the scope, the
 proof line from the script, and the written proposal's path or why nothing was written. On a person's invocation,

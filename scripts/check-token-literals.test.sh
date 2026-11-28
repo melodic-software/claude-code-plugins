@@ -126,6 +126,21 @@ expect_finding "a quoted family inside an inline style stays part of the value" 
 write_page "${PAGE}" '<div style="--accent: var(--clay)">x</div>'
 expect_clean "a token reference in an inline style attribute passes"
 
+token_rules="$(sed '1,/^[*]\//d' "${REPO_ROOT}/lib/html-tokens.css" | sed 's/^/  /')"
+write_page "${PAGE}" '<!doctype html>' '<style>' "${token_rules}" '  body { background: var(--bg); }' '</style>'
+expect_clean "an HTML style element opening verbatim with lib/html-tokens.css passes"
+write_page "${PAGE}" '<!doctype html>' '<style>' "${token_rules}" '  :root { --accent: #123456; }' '</style>'
+expect_finding "a literal token after a verbatim token preamble still fails" "TOKEN LITERAL: ${PAGE}:"
+drifted_rules="${token_rules/ui-serif, Georgia, serif/Times, serif}"
+write_page "${PAGE}" '<!doctype html>' '<style>' "${drifted_rules}" '</style>'
+expect_finding "a drifted token preamble fails" "TOKEN LITERAL: ${PAGE}:"
+write_page "${PAGE}" "<div style=\"--accent: #123456\"></div><style>${token_rules}</style>"
+expect_finding "a same-line literal before <style> is not masked by a verbatim preamble" "TOKEN LITERAL: ${PAGE}:1: --accent: #123456"
+write_page "${PAGE}" "<style>${token_rules}</style><div style=\"--accent: #123456\"></div>"
+expect_finding "a same-line literal after </style> is not masked by a verbatim preamble" "TOKEN LITERAL: ${PAGE}:"
+write_page "${PAGE}" '<style></style>'
+expect_clean "an empty style element passes"
+
 write_page plugins/demo/scripts/theme.mjs 'root.style.setProperty("--accent", "var(--clay)");' 'root.style.setProperty('"'"'--sans'"'"', "Arial, sans-serif");'
 expect_finding "a literal set through style.setProperty fails" "TOKEN LITERAL: plugins/demo/scripts/theme.mjs:2: --sans: Arial, sans-serif"
 write_page plugins/demo/scripts/theme.mjs 'root.style.setProperty("--accent", "var(--clay)");' 'root.style.setProperty("--fg", theme.fg);'

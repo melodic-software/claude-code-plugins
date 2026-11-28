@@ -213,6 +213,25 @@ describe("earlier reviews and blocking only", () => {
     assert.equal(result([skip]), 1);
   });
 
+  test("the summary comment this review edits in place renders no link to itself; a separate review keeps its link", () => {
+    const summary = JSON.parse(readFileSync(new URL("fixtures/security-review-summary-comment.json", import.meta.url), "utf8"));
+    const reviewUrl = "https://example.test/pull/1#pullrequestreview-9";
+    const collected = collect({
+      threads: [],
+      reviews: [{ url: reviewUrl, body: `Review finding\n\nclaude-lane: ${LANE}`, lastEditedAt: null, author: BOT, commit: { oid: v1 } }],
+      comments: [summary],
+      lane: LANE,
+      head: edited,
+      diff,
+    });
+    assert.equal(collected.reviewed, 2, "the captured summary's status line is read as a full review of its head");
+    const out = render({ lane: LANE, more: false, ...collected });
+    assert.ok(out.includes("No security issues found."), "the captured summary is listed");
+    assert.ok(!out.includes(summary.url), "the edited-in-place summary must not be offered as its own earlier post");
+    assert.match(out, /^- link: none \(this lane's summary comment/mu, "the summary entry says why it carries no link");
+    assert.match(out, new RegExp(`^- link: ${reviewUrl}$`, "mu"), "a review post, never edited in place, keeps its link");
+  });
+
   test("render states blocking only once the lane reviewed an earlier head", () => {
     assert.match(render({ lane: LANE, findings: [], reviewed: 0, more: false }), /^- blocking only: no$/mu);
     assert.match(render({ lane: LANE, findings: [], reviewed: 1, more: false }), /^- blocking only: yes$/mu);

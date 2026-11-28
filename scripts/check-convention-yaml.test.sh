@@ -104,6 +104,15 @@ else
   fail "$label: $(state)"
 fi
 
+label="an org baseline validates against its concern's schema"
+new_repo && put docs/conventions/alpha-extra.org.yaml 'mode: on' && put plugins/alpha/schemas/alpha-extra.schema.json '{}'
+run_sut
+if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha-extra.schema.json -- docs/conventions/alpha-extra.org.yaml" ]]; then
+  ok "$label"
+else
+  fail "$label: $(state)"
+fi
+
 label="missing schema exits 1 naming the file on stderr"
 new_repo && put docs/conventions/gamma.yaml 'mode: on'
 run_sut
