@@ -1,4 +1,4 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 import { DISPATCH_HOLDS, SHARED_COPY_HOLDS } from "../lib/lane-vocabulary.mjs";
 import { runAsScript } from "../lib/run-main.mjs";
@@ -15,7 +15,7 @@ import { prHold, reviewReader } from "./gate-source.mjs";
 import { shareWorkflowRuns } from "./feedback-dispatch.mjs";
 import { adoptableOwnerIds, DEFAULTS as CI_FIX_DEFAULTS, dispatchCiFixes, dispatchTestScope, humanGatedLabel } from "./fix-ci-dispatch.mjs";
 import { TRACKER_BINDING_PATH, trackerBindingText } from "../pr-merge/merge-holds.mjs";
-import { HISTORY_QUERY as DOCS_FIX_HISTORY_QUERY } from "./fix-docs-dispatch.mjs";
+import { DEFAULTS as DOCS_FIX_DEFAULTS, HISTORY_QUERY as DOCS_FIX_HISTORY_QUERY } from "./fix-docs-dispatch.mjs";
 import { anyHandles, cappedAt, headLagStop, laneStop, limitStop, pendingStop, permanentlyHandles, releasedBy, stopRelease } from "./limit-stop.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
 import { readConflictRecord } from "../lib/conflict-record.mjs";
@@ -679,6 +679,33 @@ export async function loadBaseTidyCutoffs(env) {
 
 export async function loadBaseRefineActivities(env) {
   return fromBase(env, "refineDispatchActivitiesFromBase");
+}
+
+export async function loadBaseDocsPlan(env, log = (line) => console.log(line)) {
+  const ownersPath = `${basePath(env)}/.github/CODEOWNERS`;
+  const codeowners = existsSync(ownersPath) ? readFileSync(ownersPath, "utf8") : undefined;
+  return docsPlanFrom(await fromBase(env, "configFromBase"), codeowners, log);
+}
+
+export async function docsPlanFrom(doc, codeowners, log) {
+  const { laneSlots, slotTargets } = await import(new URL("../../actions/resolve-config/resolve.mjs", import.meta.url).href);
+  const { planPasses } = await import(new URL("../pr-refine/plan-passes.mjs", import.meta.url).href);
+  let slots;
+  try {
+    slots = laneSlots(doc, "pr-refine");
+  } catch (error) {
+    if (error.code !== "undefined-lane") {
+      throw error;
+    }
+    log(`::warning::the base config has no pr-refine lane (${error.message}); fix-docs targets nothing and is not dispatched`);
+    return () => false;
+  }
+  if (!slots.some((slot) => slot.name === DOCS_FIX_DEFAULTS.activity)) {
+    log(`::warning::the base config's pr-refine lane has no ${DOCS_FIX_DEFAULTS.activity} slot; fix-docs targets nothing and is not dispatched`);
+    return () => false;
+  }
+  const targetsOf = (slot, paths) => ((slot.activity.inputs ?? []).includes("changed-paths") ? slotTargets(slot, paths, codeowners) : null);
+  return (paths) => planPasses({ slots, changedPaths: paths, targetsOf }).passes.some((pass) => pass.name === DOCS_FIX_DEFAULTS.activity);
 }
 
 export function wrapRunIds(base, env) {
