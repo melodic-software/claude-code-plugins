@@ -25,17 +25,10 @@ if [[ "$mode" == --check ]]; then
   if [[ -d .changes ]]; then
     mapfile -t fragments < <(find .changes -type f | LC_ALL=C sort)
   fi
-  invalid=0
-  for path in ${fragments[@]+"${fragments[@]}"}; do
-    changelog_fragments::validate "$path"
-    case $? in
-    0) ;;
-    1) invalid=$((invalid + 1)) ;;
-    *) exit 2 ;;
-    esac
-  done
-  if ((invalid > 0)); then
-    echo "$invalid of ${#fragments[@]} changelog fragment(s) are invalid; see docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md for the format." >&2
+  changelog_fragments::validate_all ${fragments[@]+"${fragments[@]}"}
+  (($? < 2)) || exit 2
+  if ((CF_INVALID > 0)); then
+    echo "$CF_INVALID of ${#fragments[@]} changelog fragment(s) are invalid; see docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md for the format." >&2
     gate_entry::finish 1
   fi
   echo "All ${#fragments[@]} changelog fragment(s) under .changes/ are valid."

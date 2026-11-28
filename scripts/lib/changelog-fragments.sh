@@ -34,16 +34,21 @@ changelog_fragments::in_mode() {
   [[ -n "${_CF_MODE[$1]:-}" ]]
 }
 
-changelog_fragments::root_of() {
+_cf_root() {
   if [[ -f "plugins/$1/.claude-plugin/plugin.json" ]]; then
-    printf 'plugins/%s\n' "$1"
+    _CF_ROOT="plugins/$1"
   elif [[ -f "docs/contracts/$1/CHANGELOG.md" ]]; then
-    printf 'docs/contracts/%s\n' "$1"
+    _CF_ROOT="docs/contracts/$1"
   elif [[ -f "docs/conventions/$1/CHANGELOG.md" ]]; then
-    printf 'docs/conventions/%s\n' "$1"
+    _CF_ROOT="docs/conventions/$1"
   else
     return 1
   fi
+}
+
+changelog_fragments::root_of() {
+  _cf_root "$1" || return 1
+  printf '%s\n' "$_CF_ROOT"
 }
 
 changelog_fragments::convention_of() {
@@ -114,85 +119,152 @@ changelog_fragments::body() {
 }
 
 changelog_fragments::validate() {
-  local path="$1" plugin rest bump problems line root
-  rest="${path#.changes/}"
-  plugin="${rest%%/*}"
-  if [[ "$path" != .changes/* || "$rest" != "$plugin/"* || "${rest#*/}" == */* ]]; then
-    echo "MISPLACED FRAGMENT: $path is not .changes/<plugin>/<name>.md." >&2
-    return 1
-  fi
-  if [[ ! "${rest#*/}" =~ ^[a-z0-9][a-z0-9._-]*-[0-9a-f]{8}\.md$ ]]; then
-    echo "FRAGMENT NAME: $path is not named <branch-slug>-<8 hex>.md; create fragments with scripts/new-changelog-fragment.sh." >&2
-    return 1
-  fi
-  if ! root="$(changelog_fragments::root_of "$plugin")"; then
-    echo "UNKNOWN PLUGIN: $path names '$plugin', which has no plugins/$plugin/.claude-plugin/plugin.json and no docs/contracts/$plugin/CHANGELOG.md or docs/conventions/$plugin/CHANGELOG.md." >&2
-    return 1
-  fi
-  changelog_fragments::in_mode "$plugin"
-  case $? in
-    0) ;;
-    1)
-      echo "NOT IN FRAGMENT MODE: $path is for '$plugin', which $CF_LIST does not list; bump its plugin.json and CHANGELOG.md in the pull request instead." >&2
-      return 1
-      ;;
-    *) return 2 ;;
-  esac
-  if ! bump="$(changelog_fragments::bump_of "$path")"; then
-    echo "FRAGMENT FRONT MATTER: $path: $bump." >&2
-    return 1
-  fi
-  if [[ "$bump" == none ]]; then
-    if ! grep -q '[^[:space:]]' < <(changelog_fragments::body "$path"); then
-      echo "FRAGMENT BODY: $path has bump: none and no line saying why no release is needed." >&2
-      return 1
+  changelog_fragments::validate_all "$1"
+}
+
+changelog_fragments::validate_all() {
+  local -a paths=("$@") early=() roots=() args=() found=() dashes=() passed=()
+  local path plugin rest name out rec k
+  CF_INVALID=0
+  for k in "${!paths[@]}"; do
+    path="${paths[k]}"
+    rest="${path#.changes/}"
+    plugin="${rest%%/*}"
+    name="${rest#*/}"
+    if [[ "$path" != .changes/* || "$rest" != "$plugin/"* || "$name" == */* ]]; then
+      early[k]="MISPLACED FRAGMENT: $path is not .changes/<plugin>/<name>.md."
+    elif [[ ! "$name" =~ ^[a-z0-9][a-z0-9._-]*-[0-9a-f]{8}\.md$ ]]; then
+      early[k]="FRAGMENT NAME: $path is not named <branch-slug>-<8 hex>.md; create fragments with scripts/new-changelog-fragment.sh."
+    elif ! _cf_root "$plugin"; then
+      early[k]="UNKNOWN PLUGIN: $path names '$plugin', which has no plugins/$plugin/.claude-plugin/plugin.json and no docs/contracts/$plugin/CHANGELOG.md or docs/conventions/$plugin/CHANGELOG.md."
+    else
+      roots[k]="$_CF_ROOT"
+      [[ ! -s "$path" ]] || args+=("k=$k" "$path")
     fi
-    return 0
-  fi
-  problems="$(changelog_fragments::body "$path" | awk -v known="$CF_SECTIONS" '
-    BEGIN { n = split(known, k, " "); for (i = 1; i <= n; i++) ok[k[i]] = 1 }
-    { all = all $0 "\n" }
-    /^###[ \t]/ {
-      cur = $0; sub(/^###[ \t]+/, "", cur); sub(/[ \t]+$/, "", cur)
-      if (!(cur in ok)) print "unknown section \"### " cur "\" (use " known ")"
-      if (!(cur in seen)) order[++sections] = cur
-      seen[cur] = 1
-      next
-    }
-    /^##?[ \t]/ { print "a # or ## heading would break the CHANGELOG structure: " $0; next }
-    /[^ \t]/ { if (cur == "") print "text before the first ### section: " $0; else filled[cur] = 1 }
-    END {
-      if (sections == 0) print "no ### section"
-      for (i = 1; i <= sections; i++) if (!(order[i] in filled)) print "section \"### " order[i] "\" is empty"
-      # An unclosed <!--, even inside a code span, hides every CHANGELOG line after it from the parity checks.
-      while ((q = index(all, "<!--")) > 0) {
-        all = substr(all, q + 4)
-        if ((c = index(all, "-->")) == 0) { print "<!-- is never closed with -->"; break }
-        all = substr(all, c + 3)
+  done
+  if ((${#args[@]})); then
+    out="$(LC_ALL=C awk -v known="$CF_SECTIONS" '
+      function emit(code, msg) { printf "%d\t%s\t%s\n", ck, code, msg }
+      function finish(   i, q, c, rest, nprob) {
+        if (ck == "") return
+        if (err == "" && !closed) err = "front matter is not closed with ---"
+        if (err == "" && bump !~ /^(major|minor|patch|none)$/) err = "bump must be major, minor, patch or none, not \"" bump "\""
+        if (err != "") { emit("m", "FRAGMENT FRONT MATTER: " cpath ": " err "."); return }
+        if (bump == "none") {
+          if (!nonblank) emit("m", "FRAGMENT BODY: " cpath " has bump: none and no line saying why no release is needed.")
+          else emit("p", "")
+          return
+        }
+        nprob = probs
+        if (sections == 0) prob[++nprob] = "no ### section"
+        for (i = 1; i <= sections; i++) if (!(order[i] in filled)) prob[++nprob] = "section \"### " order[i] "\" is empty"
+        # An unclosed <!--, even inside a code span, hides every CHANGELOG line after it from the parity checks.
+        rest = all
+        while ((q = index(rest, "<!--")) > 0) {
+          rest = substr(rest, q + 4)
+          if ((c = index(rest, "-->")) == 0) { prob[++nprob] = "<!-- is never closed with -->"; break }
+          rest = substr(rest, c + 3)
+        }
+        if (nprob) {
+          for (i = 1; i <= nprob; i++) emit("m", "FRAGMENT BODY: " cpath ": " prob[i] ".")
+          return
+        }
+        emit("p", "")
+        for (i = 1; i <= ndash; i++) emit("e", "FRAGMENT EM DASH: " cpath ": " dash[i])
       }
-    }
-  ')"
-  if [[ -n "$problems" ]]; then
-    while IFS= read -r line; do
-      echo "FRAGMENT BODY: $path: $line." >&2
-    done <<<"$problems"
-    return 1
+      BEGIN { n = split(known, kn, " "); for (i = 1; i <= n; i++) ok[kn[i]] = 1; ck = "" }
+      FNR == 1 {
+        finish()
+        ck = k; cpath = FILENAME
+        st = "fm"; err = ""; bump = ""; closed = 0; nonblank = 0; cur = ""; all = ""
+        sections = 0; probs = 0; ndash = 0
+        split("", seen); split("", order); split("", filled); split("", prob); split("", dash)
+      }
+      { sub(/\r$/, "") }
+      st == "skip" { next }
+      st == "fm" {
+        if (FNR == 1) {
+          if ($0 != "---") { err = "front matter must open with --- on line 1"; st = "skip" }
+          next
+        }
+        if ($0 == "---") { closed = 1; st = "body"; next }
+        if ($0 ~ /^[ \t]*$/) next
+        if ($0 ~ /^bump:/) {
+          if (bump != "") { err = "front matter sets bump twice"; st = "skip"; next }
+          bump = $0; sub(/^bump:[ \t]*/, "", bump); sub(/[ \t]+$/, "", bump)
+          next
+        }
+        err = "front matter has a key other than bump: " $0; st = "skip"
+        next
+      }
+      {
+        if ($0 ~ /[^[:space:]]/) nonblank = 1
+        if (index($0, "\342\200\224")) dash[++ndash] = $0
+        all = all $0 "\n"
+        if ($0 ~ /^###[ \t]/) {
+          cur = $0; sub(/^###[ \t]+/, "", cur); sub(/[ \t]+$/, "", cur)
+          if (!(cur in ok)) prob[++probs] = "unknown section \"### " cur "\" (use " known ")"
+          if (!(cur in seen)) order[++sections] = cur
+          seen[cur] = 1
+        } else if ($0 ~ /^##?[ \t]/) {
+          prob[++probs] = "a # or ## heading would break the CHANGELOG structure: " $0
+        } else if ($0 ~ /[^ \t]/) {
+          if (cur == "") prob[++probs] = "text before the first ### section: " $0
+          else filled[cur] = 1
+        }
+      }
+      END { finish() }
+    ' "${args[@]}")" || return 2
   fi
-  changelog_fragments::em_dash_purged "$root"
-  case $? in
-    0) ;;
-    1) return 0 ;;
-    *) return 2 ;;
-  esac
-  problems="$(changelog_fragments::em_dash_lines "$path")" || return 2
-  if [[ -n "$problems" ]]; then
-    while IFS= read -r line; do
-      echo "FRAGMENT EM DASH: $path: $line" >&2
-    done <<<"$problems"
-    echo "  $root/CHANGELOG.md is listed in $CF_EM_DASH_LIST and the release copies this text into it; replace each em dash, in code too, with a comma, colon, parentheses or a new sentence." >&2
-    return 1
-  fi
-  return 0
+  while IFS= read -r rec; do
+    [[ -n "$rec" ]] || continue
+    k="${rec%%$'\t'*}"
+    rec="${rec#*$'\t'}"
+    case "${rec%%$'\t'*}" in
+      m) found[k]+="${rec#*$'\t'}"$'\n' ;;
+      e) dashes[k]+="${rec#*$'\t'}"$'\n' ;;
+      *) passed[k]=1 ;;
+    esac
+  done <<<"${out:-}"
+  for k in "${!paths[@]}"; do
+    path="${paths[k]}"
+    if [[ -n "${early[k]:-}" ]]; then
+      printf '%s\n' "${early[k]}" >&2
+      CF_INVALID=$((CF_INVALID + 1))
+      continue
+    fi
+    rest="${path#.changes/}"
+    plugin="${rest%%/*}"
+    changelog_fragments::in_mode "$plugin"
+    case $? in
+      0) ;;
+      1)
+        echo "NOT IN FRAGMENT MODE: $path is for '$plugin', which $CF_LIST does not list; bump its plugin.json and CHANGELOG.md in the pull request instead." >&2
+        CF_INVALID=$((CF_INVALID + 1))
+        continue
+        ;;
+      *) return 2 ;;
+    esac
+    if [[ ! -s "$path" ]]; then
+      echo "FRAGMENT FRONT MATTER: $path: file is empty." >&2
+    elif [[ -n "${found[k]:-}" ]]; then
+      printf '%s' "${found[k]}" >&2
+    elif [[ -z "${passed[k]:-}" ]]; then
+      return 2
+    else
+      changelog_fragments::em_dash_purged "${roots[k]}"
+      case $? in
+        0) ;;
+        1) continue ;;
+        *) return 2 ;;
+      esac
+      [[ -n "${dashes[k]:-}" ]] || continue
+      printf '%s' "${dashes[k]}" >&2
+      echo "  ${roots[k]}/CHANGELOG.md is listed in $CF_EM_DASH_LIST and the release copies this text into it; replace each em dash, in code too, with a comma, colon, parentheses or a new sentence." >&2
+    fi
+    CF_INVALID=$((CF_INVALID + 1))
+  done
+  ((CF_INVALID == 0)) || return 1
 }
 
 changelog_fragments::bump_delivered() {

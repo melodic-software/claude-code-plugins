@@ -22,6 +22,8 @@ REAL_HEAD="$(git -C "$REPO_ROOT" rev-parse HEAD)" || exit 2
 OBJECTS="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)/objects" || exit 2
 f=""
 PATH_OVERRIDE=""
+DEADLINE_MS=600000
+TMP_OVERRIDE=""
 
 commit() { git_test_config "$1" add -A && git_test_config "$1" commit -qm "$2"; }
 
@@ -66,7 +68,8 @@ first_plugin() {
 run_hook() {
   local input
   input="refs/heads/topic $(git -C "$f" rev-parse HEAD) refs/heads/topic $ZERO"
-  out="$(cd "$f" && printf '%s\n' "${1:-$input}" | PATH="${PATH_OVERRIDE:-$PATH}" bash scripts/pre-push-branch-checks.sh origin 2>&1)"
+  out="$(cd "$f" && printf '%s\n' "${1:-$input}" | PATH="${PATH_OVERRIDE:-$PATH}" TMPDIR="${TMP_OVERRIDE:-${TMPDIR:-/tmp}}" \
+    PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$DEADLINE_MS" bash scripts/pre-push-branch-checks.sh origin 2>&1)"
   rc=$?
 }
 
@@ -240,6 +243,51 @@ awk '/<!-- END GENERATED: cheatsheet -->/ { print "stale row" } { print }' "$f/d
 commit "$f" cheatsheet
 run_hook
 expect "a stale cheat sheet stops the push" 1 "Cheat sheet drift" "cheatsheet failed; fix: node scripts/generate-cheatsheet.mjs --root ."
+
+topic
+cat >"$f/scripts/generate-cheatsheet.mjs" <<'EOF'
+import { spawn } from "node:child_process";
+import { appendFileSync } from "node:fs";
+const child = spawn("sleep", ["30"], { stdio: "ignore" });
+appendFileSync(process.env.STUB_PIDS, `${process.pid}\n${child.pid}\n`);
+setTimeout(() => {}, 30000);
+EOF
+commit "$f" sleeping-check
+export STUB_PIDS="$f/.git/stub-pids"
+: >"$STUB_PIDS"
+DEADLINE_MS=0
+run_hook
+expect "a check still running at the deadline is left to CI and does not stop the push" 0 \
+  "cheatsheet is left to CI (over the 3 s hook budget)"
+
+printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
+commit "$f" failing-check
+: >"$STUB_PIDS"
+TMP_OVERRIDE="$f/.git/tmp"
+mkdir -p "$TMP_OVERRIDE"
+DEADLINE_MS=8000
+run_hook
+expect "a check that fails inside the deadline still stops the push while a slower one is left to CI" 1 \
+  "catalog failed; fix: node scripts/generate-catalog.mjs" "cheatsheet is left to CI (over the 3 s hook budget)"
+mapfile -t stub_pids <"$STUB_PIDS"
+alive=""
+for p in "${stub_pids[@]}"; do
+  ! kill -0 "$p" 2>/dev/null || alive+=" $p"
+done
+if ((${#stub_pids[@]} == 2)) && [[ -z "$alive" ]]; then
+  ok "the stopped check and the process it started are gone when the hook exits"
+else
+  fail "want the stub check and its child (2 pids) gone, got pids '${stub_pids[*]}', still running:${alive:- none}"
+  for p in $alive; do kill "$p" 2>/dev/null; done
+fi
+if [[ -z "$(ls -A "$TMP_OVERRIDE")" ]]; then
+  ok "the stopped checks leave no temp files"
+else
+  fail "the hook left temp files: $(ls -A "$TMP_OVERRIDE")"
+fi
+DEADLINE_MS=600000
+TMP_OVERRIDE=""
+unset STUB_PIDS
 
 git_test_config "$f" update-ref -d refs/remotes/origin/main
 run_hook
