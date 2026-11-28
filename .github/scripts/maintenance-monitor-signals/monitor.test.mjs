@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
 
 import { FILING, SIGNALS, familyOf, planIssues, readMarker } from "./issues.mjs";
-import { errorLines, incidentFields, readHoldRule, readIncidentRules, readJobsCarry, statusLines, writePlan } from "./monitor.mjs";
+import { errorLines, incidentFields, readHoldRule, readIncidentRules, readJobsCarry, stateLines, statusLines, writePlan } from "./monitor.mjs";
 import { JOBS_ARTIFACT, jobsCarryFile } from "./collect.mjs";
 import { detect } from "./signals.mjs";
 import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
@@ -319,6 +319,25 @@ test("every signal's state is in the job summary, its evidence fenced", () => {
   for (const signal of SIGNALS) assert.ok(lines.includes(`- **${signal}**:`), signal);
   assert.match(lines, /- \*\*1 main red\*\*: clear/);
   assert.match(lines, /`broker-deny:500-unknown` \(.*\):\n\n```text\n/);
+});
+
+test("a run with signals 3 and 13 on writes exactly one state line for each, and no annotation carries one", () => {
+  const finding = (signal, key) => ({ signal, key, area: "x", title: signal, summary: `${signal} is on`, facts: [], observedAt: now.toISOString() });
+  const findings = [finding("3 throttling", "broker-deny:500-unknown"), finding("13 lane holds", "lane-holds:pr-verify")];
+  const plan = planIssues({ findings, existing: [], rules: RULES, now });
+  const lines = stateLines(plan);
+  const summary = statusLines(plan).join("\n");
+  assert.deepEqual(
+    lines.map((line) => JSON.parse(line).signal),
+    ["3 throttling", "13 lane holds"],
+  );
+  for (const line of lines) {
+    const { signal, state } = JSON.parse(line);
+    assert.ok(summary.includes(`- **${signal}**: ${state}`), `${signal}: the state line gives the job-summary state`);
+  }
+  const annotations = errorLines(findings).join("\n");
+  for (const line of lines) assert.ok(!annotations.includes(line));
+  assert.deepEqual(stateLines(planIssues({ findings: [], existing: [], rules: RULES, now })), []);
 });
 
 test("signal 11 prints one ::error line per run while it fires; other signals print none", () => {
