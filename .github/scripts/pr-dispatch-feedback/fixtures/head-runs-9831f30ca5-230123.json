@@ -1,0 +1,75 @@
+{
+  "total_count": 5,
+  "workflow_runs": [
+    {
+      "id": 46199171897,
+      "name": "PR Check Managed Files Hosted",
+      "path": ".github/workflows/pr-check-managed-files-hosted.yml",
+      "head_sha": "9831f30ca5cb4cb0a6ca94584c17555d01344a2d",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "updated_at": "2026-11-28T22:57:29Z",
+      "head_repository": {
+        "full_name": "melodic-software/claude-code-plugins"
+      }
+    },
+    {
+      "id": 46199171848,
+      "name": "PR Test Platforms",
+      "path": ".github/workflows/pr-test-platforms.yml",
+      "head_sha": "9831f30ca5cb4cb0a6ca94584c17555d01344a2d",
+      "event": "pull_request",
+      "status": "in_progress",
+      "conclusion": null,
+      "run_attempt": 1,
+      "updated_at": "2026-11-28T22:58:18Z",
+      "head_repository": {
+        "full_name": "melodic-software/claude-code-plugins"
+      }
+    },
+    {
+      "id": 46199172141,
+      "name": "PR Review Security Hosted",
+      "path": ".github/workflows/pr-review-security-hosted.yml",
+      "head_sha": "9831f30ca5cb4cb0a6ca94584c17555d01344a2d",
+      "event": "pull_request",
+      "status": "queued",
+      "conclusion": null,
+      "run_attempt": 1,
+      "updated_at": "2026-11-28T23:01:01Z",
+      "head_repository": {
+        "full_name": "melodic-software/claude-code-plugins"
+      }
+    },
+    {
+      "id": 46199172111,
+      "name": "PR Review Hosted",
+      "path": ".github/workflows/pr-review-hosted.yml",
+      "head_sha": "9831f30ca5cb4cb0a6ca94584c17555d01344a2d",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "updated_at": "2026-11-28T23:00:51Z",
+      "head_repository": {
+        "full_name": "melodic-software/claude-code-plugins"
+      }
+    },
+    {
+      "id": 46199171889,
+      "name": "PR Require Checks",
+      "path": ".github/workflows/pr-require-checks.yml",
+      "head_sha": "9831f30ca5cb4cb0a6ca94584c17555d01344a2d",
+      "event": "pull_request",
+      "status": "in_progress",
+      "conclusion": null,
+      "run_attempt": 1,
+      "updated_at": "2026-11-28T23:01:04Z",
+      "head_repository": {
+        "full_name": "melodic-software/claude-code-plugins"
+      }
+    }
+  ]
+}

@@ -91,7 +91,9 @@ newest() {
     | max_by(.id) // empty'
 }
 head_runs=''
-if read_soft=1 read_api listing "the pull_request runs on $HEAD_SHA" \
+if [[ -s ${HEAD_RUNS_FILE:-} ]]; then
+  head_runs=$(<"$HEAD_RUNS_FILE")
+elif read_soft=1 read_api listing "the pull_request runs on $HEAD_SHA" \
   "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" &&
   jq -e '(.total_count | numbers) <= (.workflow_runs | arrays | length)' <<<"$listing" >/dev/null 2>&1; then
   head_runs=$listing

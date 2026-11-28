@@ -559,14 +559,51 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Look at the other review lane
+        id: pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          LANE_PATH: ${{ github.event.workflow_run.path }}
+          LANE_DONE_AT: ${{ github.event.workflow_run.updated_at }}
+          REVIEW_RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_RUNS_FILE: ${{ runner.temp }}/rerun-ci-status-head-runs.json
+        run: |
+          case $LANE_PATH in
+          .github/workflows/pr-review-hosted.yml) other=pr-review-security-hosted.yml ;;
+          .github/workflows/pr-review-security-hosted.yml) other=pr-review-hosted.yml ;;
+          *) exit 0 ;;
+          esac
+          [[ $HEAD_SHA =~ ^[0-9a-f]{40}$ && $LANE_DONE_AT =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ && $REVIEW_RUN_ID =~ ^[1-9][0-9]{0,14}$ ]] || exit 0
+          listing=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100") || exit 0
+          jq -e '(.total_count | numbers) <= (.workflow_runs | arrays | length)' <<<"$listing" >/dev/null 2>&1 || exit 0
+          printf '%s\n' "$listing" >"$HEAD_RUNS_FILE"
+          echo "read=true" >>"$GITHUB_OUTPUT"
+          lane=$(jq -c --arg path ".github/workflows/$other" --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs[]
+            | select(.path == $path and .head_sha == $sha and .event == "pull_request"
+              and .head_repository.full_name == $repo)]
+            | max_by(.id) // empty' <<<"$listing")
+          [ -n "$lane" ] || exit 0
+          if [ "$(jq -r .status <<<"$lane")" != completed ]; then
+            echo "$other has not finished on $HEAD_SHA; its completion re-runs ci-status."
+          elif jq -e --arg own "$LANE_DONE_AT" --arg own_id "$REVIEW_RUN_ID" 'try (.conclusion != "skipped" and .run_attempt == 1
+            and ((.updated_at | fromdateiso8601) as $t | ($own | fromdateiso8601) as $o
+              | $t > $o or ($t == $o and .id > ($own_id | tonumber)))) catch false' <<<"$lane" >/dev/null; then
+            echo "$other finished on $HEAD_SHA after this lane; its completion re-runs ci-status."
+          else
+            exit 0
+          fi
+          echo "later=true" >>"$GITHUB_OUTPUT"
+
       - name: Resolve main's tip
         id: tip
+        if: steps.pair.outputs.later != 'true'
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with:
           branch: main
       - name: Check out the re-run scripts
-        if: steps.tip.outputs.sha != ''
+        if: steps.pair.outputs.later != 'true' && steps.tip.outputs.sha != ''
         continue-on-error: true
         uses: actions/checkout@v7
         with:
@@ -591,6 +628,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
 
       - name: Set up Node
+        if: steps.pair.outputs.later != 'true'
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -598,6 +636,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
+        if: steps.pair.outputs.later != 'true'
         continue-on-error: true
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
         with:
@@ -606,6 +645,7 @@ jobs:
 
       - name: Find the ci-status to re-run
         id: find
+        if: steps.pair.outputs.later != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           LANES_PROCEED: ${{ steps.kill.outputs.proceed }}
@@ -625,6 +665,7 @@ jobs:
           TRUSTED_ACTORS: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           RECONCILER_WORKFLOW: .github/workflows/maintenance-reconcile-lost-runs.yml
           RECONCILER_RECORD: .base/.github/actions/check-trusted-trigger/reconciler-record.mjs
+          HEAD_RUNS_FILE: ${{ runner.temp }}/rerun-ci-status-head-runs.json
         run: bash .base/.github/scripts/pr-dispatch-feedback/rerun-ci-status.sh
 
       - name: Scan the upload for credentials
@@ -664,12 +705,13 @@ jobs:
           echo "Re-ran ci-status (job $JOB_ID)."
 
       - name: Log the API budget at the end
-        if: always()
+        if: always() && steps.pair.outputs.later != 'true'
         continue-on-error: true
         timeout-minutes: 1
         uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
         with:
           tokens: github-token
+          outside: ${{ steps.pair.outputs.read == 'true' && 'pair:actions/runs' || '' }}
 
   lift-verify-fail:
     name: Lift Verify Fail

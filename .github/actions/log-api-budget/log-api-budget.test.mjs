@@ -1281,10 +1281,15 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       assert.match(block, new RegExp(`\\n {6,10}API_BUDGET_TOKEN: ${token}\\n`), `${file} ${job} names ${token}`);
       const steps = block.split(/\n {6}- name: /).filter((s) => !s.startsWith("Fail without a verdict\n"));
       const last = steps.at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-      const gate = file === "pr-run-activity-read.yml" && job === "check-issue-fields" ? " && steps\\.base\\.outcome == 'success'" : "";
+      const gate =
+        file === "pr-run-activity-read.yml" && job === "check-issue-fields"
+          ? " && steps\\.base\\.outcome == 'success'"
+          : file === "pr-dispatch-feedback.yml" && job === "rerun-ci-status"
+            ? " && steps\\.pair\\.outputs\\.later != 'true'"
+            : "";
       assert.match(last, new RegExp(`^Log the API budget[^\\n]*\\n {8}if: always\\(\\)${gate}\\n`), `${file} ${job} ends with the log step`);
       assert.match(last, /uses: \.\/\.base\/\.github\/actions\/log-api-budget /);
-      assert.match(last, new RegExp(`\\n {10}tokens: ${logged}\\n?\\s*$`), `${file} ${job} logs ${logged}`);
+      assert.match(last, new RegExp(`\\n {10}tokens: ${logged}(?:\\n {10}outside: [^\\n]*)?\\n?\\s*$`), `${file} ${job} logs ${logged}`);
     }
   }
 });
@@ -1566,8 +1571,9 @@ test("pr-dispatch-feedback.yml: each job that calls the API ends by logging its 
     const steps = jobText(job).split("\n      - name: ");
     assert.equal(
       steps.at(-1).split("\n").filter((line, i) => i === 0 || line.startsWith("        ")).join("\n"),
-      "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
-        "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]\n        with:\n          tokens: github-token",
+      `Log the API budget at the end\n        if: always()${job === "rerun-ci-status" ? " && steps.pair.outputs.later != 'true'" : ""}\n        continue-on-error: true\n        timeout-minutes: 1\n` +
+        "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]\n        with:\n          tokens: github-token" +
+        (job === "rerun-ci-status" ? "\n          outside: ${{ steps.pair.outputs.read == 'true' && 'pair:actions/runs' || '' }}" : ""),
       job,
     );
   }
