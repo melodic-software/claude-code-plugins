@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.0] - 2026-11-28
+
+### Added
+
+- Take rendered-page tokens and consumer branding from the shared rendered-views token layer across `plan`, `brainstorm`, `design`, the interview surface, and the shared interview server; expose the `branding` plugin option and retire `interview_page.themeTokens` and `theme.json` with one-time migration notices.
+
 ## [7.0.1] - 2026-11-28
 
 ### Changed
