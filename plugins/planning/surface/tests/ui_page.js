@@ -6,9 +6,32 @@ async page => {
   const PHASE = __PHASE__;
   const base = "http://127.0.0.1:__PORT__/";
   const text = async s => ((await page.textContent(s).catch(() => "")) || "").replace(/\s+/g, " ").trim();
+  const until = (fn, arg, timeout = 8000) => page.waitForFunction(fn, arg, {timeout, polling: 50}).then(() => true).catch(() => false);
+  const settle = async (ms = 6000) => {
+    const end = Date.now() + ms, left = () => Math.max(1, end - Date.now());
+    await page.evaluate(t => new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, t); }), Math.min(ms, 80)).catch(() => {});
+    if (!(await until(() => { const io = window.__io; return !!io && io.pending === 0 && performance.now() - io.done > 120; }, null, left()))) return;
+    const want = await page.evaluate(() => window.__io.fetch("/api/state?probe=1", {cache: "no-store"}).then(r => r.json()).then(window.__io.sig)).catch(() => null);
+    if (want !== null) await until(w => window.__io.applied === w && window.__io.pending === 0, want, left());
+  };
+  const waitSaved = () => until(() => { const t = document.getElementById("toast")?.textContent || ""; return !!t && t !== "Saving." && (!window.__io || window.__io.pending === 0); }, null, 10000);
+  const reloadReady = async () => { await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await settle(6000); };
   const pick = async id => {
-    if (await page.$eval('.rail-list .qbtn[data-q="' + id + '"]', el => !el.offsetParent).catch(() => false)) await page.click('.sec:has(.qbtn[data-q="' + id + '"]) .sec-h');
-    await page.click('.rail-list .qbtn[data-q="' + id + '"]'); await page.waitForTimeout(250);
+    const q = '.qbtn[data-q="' + id + '"]', b = ".rail-list " + q;
+    await until(s => !!document.querySelector(s), b, 8000);
+    const settled = async () => {
+      await until(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, 4000);
+      await until(() => !(document.getElementById("dscroll")?.getAnimations?.() || []).some(a => a.playState === "running"), null, 1500);
+    };
+    for (let i = 0; i < 4; i++) {
+      if (!(await page.isVisible(b))) await page.click('.sec[data-collapsed="true"]:has(' + q + ") .sec-h", {timeout: 2000}).catch(() => {});
+      if (await page.click(b, {timeout: 2000}).then(() => true, () => false)) {
+        await settled();
+        return;
+      }
+    }
+    await page.click(b);
+    await settled();
   };
   const token = async () => page.$eval('meta[name="interview-token"]', m => m.content);
   const post = async body => page.request.post(base + "api/answer", {headers: {"Content-Type": "application/json", "X-Interview-Token": await token()}, data: body});
@@ -17,10 +40,17 @@ async page => {
   try {
   if (PHASE === 1) {
     await page.setViewportSize({width: 1440, height: 900});
+    await page.addInitScript(() => {
+      const io = window.__io = {pending: 0, done: 0, applied: null, fetch: window.fetch.bind(window),
+        sig: s => JSON.stringify([s.questions, s.responses, s.theme, s.settings, s.watchSeq, s.instance, s.listener && [s.listener.state, s.listener.waiters > 0, !!s.listener.lease, s.listener.lastDeliverAt]])};
+      window.fetch = function () { io.pending++; const end = () => setTimeout(() => { io.pending--; io.done = performance.now(); }, 0); const p = io.fetch.apply(null, arguments); p.then(r => r.clone().text()).then(end, end); return p; };
+      const ES = window.EventSource;
+      if (ES) window.EventSource = class extends ES { constructor(...a) { super(...a); this.addEventListener("state", e => setTimeout(() => { try { io.applied = io.sig(JSON.parse(e.data)); } catch { io.applied = null; } }, 0)); } };
+    });
     await page.goto(base);
     await page.waitForSelector(".qbtn", {state: "attached"});
     await page.evaluate(() => localStorage.clear());
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(300);
+    await reloadReady();
 
     const pinState = () => page.evaluate(() => { const b = document.getElementById("pinBtn"); return {pinned: document.getElementById("layout").classList.contains("pinned"), pos: getComputedStyle(document.getElementById("fly")).position, pressed: b.getAttribute("aria-pressed"), label: b.innerText.trim(), shown: b.getClientRects().length > 0}; });
     await page.setViewportSize({width: 1280, height: 800}); await page.waitForTimeout(250);
@@ -98,7 +128,7 @@ async page => {
     ok("the group Accept all list shows every sentence of the recommendation", /Ship it on Monday\..*Watch the error logs.*Roll back on the first new error/.test(listed), listed);
     await page.click("#dlgCancel"); await page.waitForTimeout(150);
 
-    await post({id: "Q2", kind: "accept", alt: null, text: ""}); await page.waitForTimeout(900); await pick("Q7");
+    await post({id: "Q2", kind: "accept", alt: null, text: ""}); await settle(6000); await pick("Q7");
     for (const w of [1440, 390]) {
       await page.setViewportSize({width: w, height: w > 400 ? 900 : 844}); await page.waitForTimeout(250);
       if (w < 400 && await page.$eval("nav.rail", el => !el.offsetParent || el.getBoundingClientRect().width === 0).catch(() => true)) continue;
@@ -227,6 +257,7 @@ async page => {
     await tab.close();
   }
   if (PHASE === 2) {
+    await settle(6000);
     const banner = () => page.$$eval("#dscroll .banner", els => els.map(e => e.textContent).join(" | "));
     await pick("Q1");
     const first = await banner();
@@ -236,6 +267,7 @@ async page => {
     await pick("Q8");
   }
   if (PHASE === 3) {
+    await settle(6000);
     await pick("Q1");
     ok("a further revision brings the full banner back on the next open", /Recommendation revised\./.test(await text("#dscroll .banner")) && !(await page.$("#dscroll .revchip")), await text("#dscroll .banner"));
   }
@@ -243,31 +275,31 @@ async page => {
     const sel = () => page.evaluate(() => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q || null);
     const first = () => page.$eval("#choices .choice", el => el.textContent).catch(() => "");
     for (const id of ["Q7", "Q3", "Q5", "Q4", "Q6"]) await post({id, kind: "accept", alt: null, text: ""});
-    await page.waitForTimeout(900);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await settle(6000);
+    await page.selectOption("#filter", "all"); await until(() => !!document.querySelector('.rail-list .qbtn[data-q="Q7"]'), null, 4000);
     await pick("Q7");
     const b7 = await text("#dscroll .banner");
     ok("#5908: prerequisites first decided after this answer read 'was decided after you answered this'", /Stale: Q3Image was decided after you answered this; Q4Cache was decided after you answered this/.test(b7) && !/changed/.test(b7), b7);
     ok("#5908: the meter shows 1 to review and leaves the stale question out of answered", (await text("#revBtn")) === "1 to review" && (await text("#meterText")) === "5 of 9 answered", await text("#meterText") + " / " + await text("#revBtn"));
-    await pick("Q2"); await page.selectOption("#filter", "open"); await page.waitForTimeout(150);
-    await page.click('#choices .choice:has-text("A self-hosted machine")'); await page.click("[data-save]"); await page.waitForTimeout(1200);
+    await pick("Q2"); await page.selectOption("#filter", "open"); await page.waitForTimeout(100);
+    await page.click('#choices .choice:has-text("A self-hosted machine")'); await page.click("[data-save]"); await waitSaved();
     const toastT = await text("#toast");
     ok("#5909: the save lands on the first newly stale dependent and switches Show: Open to Review", await sel() === "Q3" && await page.$eval("#filter", el => el.value) === "review", await sel() + " / " + await page.$eval("#filter", el => el.value));
     ok("#5909: the toast names the newly stale questions and counts what waits on them", /^Saved Q2\. Q3 and Q5 need review; 2 more wait on them\. Now Q3\./.test(toastT), toastT);
     const b3 = await text("#dscroll .banner");
     ok("#5908: a prerequisite whose earlier decision was replaced reads 'changed'", /Stale: Q2Runner changed\. Your decision is kept/.test(b3), b3);
     ok("#5908: the meter now shows 3 to review and 3 of 9 answered", (await text("#revBtn")) === "3 to review" && (await text("#meterText")) === "3 of 9 answered", await text("#meterText") + " / " + await text("#revBtn"));
-    await page.click("#qhead"); await page.keyboard.press("n"); await page.waitForTimeout(250);
+    await page.click("#qhead"); await page.keyboard.press("n"); await until(() => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === "Q5", null, 4000);
     ok("#5909: n goes to the other newly stale dependent next", await sel() === "Q5", await sel());
     ok("#5910: a kept accept whose recommendation is unchanged still offers Reconfirm first", /^Reconfirm/.test((await first()).trim()), await first());
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await page.selectOption("#filter", "all"); await until(() => !!document.querySelector('.qbtn[data-q="Q6"]'), null, 4000);
     ok("#5922: a question two levels below the stale one waits on it, not on its direct prerequisite", /Waiting on Q3(?!,)/.test(await text('.qbtn[data-q="Q6"]')), await text('.qbtn[data-q="Q6"]'));
-    await page.click("#revBtn"); await page.waitForTimeout(150);
+    await page.click("#revBtn"); await until(() => document.getElementById("filter").value === "review", null, 4000);
     ok("#5908: the meter's review count opens Show: Review", await page.$eval("#filter", el => el.value) === "review");
   }
   if (PHASE === 5) {
-    await page.waitForTimeout(600);
-    const inShow = async v => { await page.selectOption("#filter", v); await page.waitForTimeout(150); return !!(await page.$('.rail-list .qbtn[data-q="Q3"]')); };
+    await settle(6000);
+    const inShow = async v => { await page.selectOption("#filter", v); await page.waitForTimeout(100); return !!(await page.$('.rail-list .qbtn[data-q="Q3"]')); };
     const underReview = await inShow("review"), underOpen = await inShow("open");
     ok("#11584: a revision that sets the accept aside moves Q3 from Show: Review to Show: Open", !underReview && underOpen, JSON.stringify({underReview, underOpen}));
     await pick("Q3");
@@ -275,23 +307,23 @@ async page => {
     ok("#5910: no Reconfirm once the recommendation changed since the accept; Rec shows the revised text", !cs.some(t => /Reconfirm/.test(t)) && /pinned by digest/.test(await text("#choices .choice.rec")), JSON.stringify(cs));
     ok("#5910: the banner says Pick an answer and Previous keeps the old recommendation", /Pick an answer\./.test(await text("#dscroll .banner")) && /The default image\./.test(await text("#dscroll")), await text("#dscroll .banner"));
     ok("the revised banner labels the why as Claude's reason, not the user's note", /Claude's reason:\s*A digest cannot move under a tag\./.test(await text("#dscroll")) && !/Your note:/.test(await text("#dscroll .banner")), await text("#dscroll"));
-    await page.click("#qhead"); await page.keyboard.press("a"); await page.waitForTimeout(150);
+    await page.click("#qhead"); await page.keyboard.press("a"); await until(() => !!document.querySelector("#choices .choice.armed"), null, 4000);
     ok("#5910: a arms Rec", /pinned by digest/.test(await text("#choices .choice.armed")), await text("#choices .choice.armed"));
   }
   if (PHASE === 6) {
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
-    await pick("Q8"); await page.fill("#note", "Who reads the notes first?"); await page.click("#note"); await page.keyboard.press("Control+Shift+Enter"); await page.waitForTimeout(700);
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
+    await pick("Q8"); await page.fill("#note", "Who reads the notes first?"); await page.click("#note"); await page.keyboard.press("Control+Shift+Enter"); await waitSaved();
   }
   if (PHASE === 7) {
     const REPLY = /The support team reads them first/;
-    await page.waitForTimeout(900); await pick("Q8");
+    await settle(6000); await pick("Q8");
     ok("#5817: Claude's reply to the ask is in the Thread, not only in the latest-reply box", REPLY.test(await text("#thread")) && REPLY.test(await text("#latest")), await text("#thread"));
-    await page.click("#qhead"); await page.keyboard.press("l"); await page.waitForTimeout(300);
+    await page.click("#qhead"); await page.keyboard.press("l"); await page.waitForSelector("#actNeeds", {state: "visible", timeout: 5000});
     const needs = await page.$eval("#actNeeds", h => (h.nextElementSibling || {}).textContent || "").catch(() => "");
     ok("#5817: the unanswered reply is listed under Activity: Needs you", /Replied on Q8/.test(needs), needs);
-    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
-    await page.fill("#note", "And who reads them after that?"); await page.click("#note"); await page.keyboard.press("Control+Shift+Enter"); await page.waitForTimeout(700);
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400); await pick("Q8");
+    await page.keyboard.press("Escape"); await until(() => !document.getElementById("fly").classList.contains("open"), null, 4000);
+    await page.fill("#note", "And who reads them after that?"); await page.click("#note"); await page.keyboard.press("Control+Shift+Enter"); await waitSaved();
+    await reloadReady(); await pick("Q8");
     const th = await text("#thread");
     ok("#5817: after a follow-up ask and a reload the reply is still in the Thread, after the ask it answers", REPLY.test(th) && th.indexOf("And who reads them after that") < th.search(REPLY) && th.search(REPLY) < th.indexOf("Who reads the notes first"), th);
   }
@@ -318,12 +350,12 @@ async page => {
     ok("with a short note and no conflict the body keeps the space it had", Math.abs(back.share - short.share) <= 0.02, JSON.stringify({short, back}));
   }
   if (PHASE === 9) {
-    await post({id: "Q8", kind: "accept", alt: null, text: ""}); await page.waitForTimeout(900);
+    await post({id: "Q8", kind: "accept", alt: null, text: ""}); await settle(6000);
   }
   if (PHASE === 10) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await post({id: "Q8", kind: "alt", alt: "a", text: ""}); await page.waitForTimeout(900);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await reloadReady();
+    await post({id: "Q8", kind: "alt", alt: "a", text: ""}); await settle(6000);
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     await pick("Q9");
     const b9 = await text("#dscroll .banner");
     ok("#5908: a terminal decision whose prerequisite's earlier page decision was replaced reads 'changed'", /Stale: Q8Notes changed\./.test(b9) && !/decided after you answered/.test(b9), b9);
@@ -331,9 +363,9 @@ async page => {
     ok("#5910: an older terminal accept (no rev) whose recommendation changed after it offers no Reconfirm", c9.length > 0 && !c9.some(t => /Reconfirm/.test(t)) && /support lead/.test(await text("#choices .choice.rec")), JSON.stringify(c9));
   }
   if (PHASE === 10) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
+    await reloadReady();
     const badge = await page.$eval("#actBadge", b => b.hidden ? 0 : +b.textContent.trim() || 0).catch(() => -1);
-    await page.click("#qhead"); await page.keyboard.press("l"); await page.waitForTimeout(300);
+    await page.click("#qhead"); await page.keyboard.press("l"); await page.waitForSelector("#actNeeds", {state: "visible", timeout: 5000});
     const split = await page.evaluate(() => {
       const h = document.getElementById("actNeeds"), n = h.nextElementSibling, log = document.getElementById("actLog");
       return {needs: (n ? n.textContent : "").replace(/\s+/g, " "), log: (log ? log.textContent : "").replace(/\s+/g, " "), count: +(h.textContent.match(/\((\d+)\)/) || [0, -1])[1], rows: n && n.matches("ol") ? n.children.length : 0, unseen: n && n.matches("ol") ? n.querySelectorAll("li.unseen").length : 0};
@@ -346,7 +378,7 @@ async page => {
   if (PHASE === 11) {
     const events = async () => (await (await page.request.get(base + "api/state")).json()).responses.events;
     await page.setViewportSize({width: 1440, height: 900});
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
+    await reloadReady();
     await page.selectOption("#filter", "all"); await pick("Q10");
     const kit = await page.evaluate(() => ({src: !!document.querySelector('script[src="/question-shape.js"]'), max: document.getElementById("note").maxLength, hint: document.getElementById("saveHint").textContent, place: document.getElementById("note").placeholder}));
     ok("the note box is the composer's: its limit, and the send key hint and placeholder in the composer's words", kit.src && kit.max === 20000 && kit.hint === QS_HINT("save") && kit.place.includes(QS_MOD + "+Enter saves"), JSON.stringify(kit));
@@ -360,16 +392,17 @@ async page => {
     ok("a long note grows up to 40% of the question pane, then scrolls inside", grown.h > 3 * grown.line && grown.h <= grown.pane * 0.4 + 2 && grown.over === "auto", JSON.stringify(grown));
     await page.fill("#note", ""); await page.click("#qhead"); await page.keyboard.press("1");
     await page.click("#note"); await page.keyboard.type("Fine by me."); const n0 = (await events()).length;
-    await page.keyboard.press("Control+Enter"); await page.waitForTimeout(800);
+    await page.keyboard.press("Control+Enter"); await waitSaved();
     const ev = await events(), last = ev[ev.length - 1] || {};
     ok("Ctrl+Enter in the note saves the armed choice once, with the note", ev.length === n0 + 1 && last.id === "Q10" && last.text === "Fine by me.", JSON.stringify({n0, n: ev.length, last}));
     await page.click("#qhead"); await page.keyboard.press("m"); await page.waitForSelector("#rv-comment-text");
     const panelHint = await page.$eval("#rv-comment-text", t => t.closest(".rv-comment").nextElementSibling.querySelector(".kbd").textContent);
+    const nc0 = await page.$$eval(".nthread .nmsg", els => els.length);
     await page.click("#rv-comment-text"); await page.keyboard.type("A note from the composer check."); const m0 = (await events()).length;
-    await page.keyboard.press("Control+Enter"); await page.waitForTimeout(800);
+    await page.keyboard.press("Control+Enter"); await until(n => document.querySelectorAll(".nthread .nmsg").length > n && /Sent\./.test(document.getElementById("noteToast")?.textContent || ""), nc0, 10000);
     const mv = await events(), ml = mv[mv.length - 1] || {};
     ok("Ctrl+Enter in the Notes panel sends one note, and the panel names the key the composer's way", mv.length === m0 + 1 && ml.kind === "note" && ml.text === "A note from the composer check." && panelHint === QS_HINT("send"), JSON.stringify({m0, n: mv.length, ml, panelHint}));
-    await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await until(() => !document.getElementById("fly").classList.contains("open"), null, 4000);
     await page.setViewportSize({width: 390, height: 844}); await page.waitForTimeout(300);
     await pick("Q1"); await page.click("#note"); await page.waitForTimeout(100);
     const pin = await page.evaluate(() => { const a = document.querySelector(".app"), cs = getComputedStyle(a); return {pos: cs.position, h: Math.round(a.getBoundingClientRect().height), vv: Math.round(visualViewport.height), page: document.scrollingElement.scrollHeight - innerHeight, scrolls: a.scrollHeight > a.clientHeight}; });
@@ -386,68 +419,68 @@ async page => {
     ok("a keyboard on the phone shrinks the page to what it leaves and the focused note stays in that part", kb.kb === "444px" && kb.dataKb && kb.app === 400 && kb.noteTop >= 0 && kb.noteBottom <= 400 && kb.focused === "note", JSON.stringify(kb));
     await page.keyboard.type("draft on Q1"); await pick("Q10"); await pick("Q1");
     const kept = await page.inputValue("#note");
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400); await pick("Q1");
+    await reloadReady(); await pick("Q1");
     ok("each question keeps its own note draft across a switch and a reload", kept === "draft on Q1" && await page.inputValue("#note") === "draft on Q1", kept);
     await page.fill("#note", ""); await page.setViewportSize({width: 1440, height: 900});
   }
   if (PHASE === 12) {
     await page.setViewportSize({width: 1440, height: 900});
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
+    await reloadReady();
     const sum = await text("#consSum");
     ok("the header shows \"Constraints (2)\" for two recorded constraints", sum.startsWith("Constraints (2)") && await page.$eval("#consPanel", el => !el.hidden), sum);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     const consTitle = await page.$eval('.qbtn[data-q="Q1"] .upchip', el => el.title).catch(e => String(e));
     ok("#5769: a constraint-marked question names the constraint, not an answer", /Constraint C2 was added/.test(consTitle) && !/answer to C2/.test(consTitle), consTitle);
     await pick("Q1");
     const consBan = await text("#upstreamChanged");
     ok("#5769: its detail pane says the same", /constraint C2 was added/.test(consBan) && !/answer to/.test(consBan), consBan);
-    await page.click("#consSum"); await page.waitForTimeout(150);
+    await page.click("#consSum"); await until(() => document.querySelectorAll("#consList li").length === 2, null, 4000);
     const items = await page.$$eval("#consList li", els => els.map(li => li.textContent));
     ok("the open panel lists each constraint with its id", items.length === 2 && items[0] === "C1Builds stop at ten minutes." && items[1] === "C2Stdlib only.", JSON.stringify(items));
   }
   const events = async () => (await (await page.request.get(base + "api/state")).json()).responses.events;
   const dialog = () => page.evaluate(() => { const a = document.getElementById("dlgAlt"); return {open: document.getElementById("dlg").open, title: document.getElementById("dlgTitle").textContent, ok: document.getElementById("dlgOk").textContent, alt: a.hidden ? null : a.textContent}; });
   if (PHASE === 13) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     const chip = await page.$eval('.qbtn[data-q="Q12"] .qmeta', el => ({text: el.textContent, lock: !!el.querySelector(".lockchip svg.padlock")})).catch(e => ({error: String(e)}));
     ok("#9709: the rail shows a padlock chip in place of Blocked on a question whose prerequisite is open", chip.lock && /Locked/.test(chip.text) && !/Blocked/.test(chip.text), JSON.stringify(chip));
     await pick("Q12"); await page.click("#choices .choice.rec"); const n0 = (await events()).length;
     await page.click("[data-save]"); await page.waitForSelector("#dlg[open]");
     const d1 = await dialog();
     ok("#9709: Save on a blocked question opens the confirm dialog with Go to and Answer anyway, and sends nothing yet", d1.title === "Q12 depends on Q11, which is still open." && d1.ok === "Go to Q11" && d1.alt === "Answer anyway" && (await events()).length === n0, JSON.stringify(d1));
-    await page.click("#dlgOk"); await page.waitForTimeout(300);
+    await page.click("#dlgOk"); await until(() => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === "Q11", null, 4000);
     const at = await page.evaluate(() => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q || null);
     ok("#9709: Go to opens the open prerequisite and saves nothing", at === "Q11" && (await events()).length === n0, at);
     await pick("Q12"); await page.click("#choices .choice.rec"); await page.click("[data-save]"); await page.waitForSelector("#dlg[open]");
-    await page.click("#dlgAlt"); await page.waitForTimeout(900);
+    await page.click("#dlgAlt"); await waitSaved();
     const ev = await events(), last = ev[ev.length - 1] || {};
     ok("#9709: Answer anyway saves the decision with outOfOrder naming the open prerequisite", ev.length === n0 + 1 && last.id === "Q12" && last.kind === "accept" && JSON.stringify(last.outOfOrder) === '["Q11"]', JSON.stringify(last));
   }
   if (PHASE === 14) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
-    await pick("Q12"); await page.click("#choices .choice.rec"); await page.fill("#note", "Why does this wait on the rollout?"); await page.waitForTimeout(150);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
+    await pick("Q12"); await page.click("#choices .choice.rec"); await page.fill("#note", "Why does this wait on the rollout?"); await page.waitForTimeout(100);
     const ctl = await page.evaluate(() => { const on = s => { const e = document.querySelector(s); return e ? !e.disabled : null; }; return {save: on("[data-save]"), ask: on('#talkRow [data-act="ask"]'), rephrase: on('#talkRow [data-act="rephrase"]'), research: on('#talkRow [data-research="research"]'), hint: document.getElementById("saveHint").textContent}; });
     ok("#9709: under hard, Save is disabled and names the lock while Ask, Rephrase and Research this stay enabled", ctl.save === false && ctl.ask === true && ctl.rephrase === true && ctl.research === true && ctl.hint === "Locked: answer Q11 first", JSON.stringify(ctl));
     const n0 = (await events()).length;
     await page.click("#note"); await page.keyboard.press("Control+Enter"); await page.waitForSelector("#dlg[open]");
     const d2 = await dialog();
     ok("#9709: Ctrl+Enter under hard offers Go to and no Answer anyway, and sends nothing", d2.title === "Q12 depends on Q11, which is still open." && d2.ok === "Go to Q11" && d2.alt === null && (await events()).length === n0, JSON.stringify(d2));
-    await page.click("#dlgCancel"); await page.waitForTimeout(150);
+    await page.click("#dlgCancel"); await until(() => !document.getElementById("dlg").open, null, 4000);
     const res = await post({id: "Q12", kind: "accept", alt: null, text: "", outOfOrder: ["Q11"]}), body = await res.json();
     ok("#9709: under hard the server answers a decision ahead of an open prerequisite 409 blocked", res.status() === 409 && body.error === "blocked" && JSON.stringify(body.waitsOn) === '["Q11"]', res.status() + " " + JSON.stringify(body));
-    await page.click('#talkRow [data-act="ask"]'); await page.waitForTimeout(800);
+    await page.click('#talkRow [data-act="ask"]'); await waitSaved();
     const ev = await events(), last = ev[ev.length - 1] || {};
     ok("#9709: Ask still sends under hard", ev.length === n0 + 1 && last.id === "Q12" && last.kind === "ask", JSON.stringify(last));
-    await post({id: "Q11", kind: "accept", alt: null, text: ""}); await page.waitForTimeout(600);
+    await post({id: "Q11", kind: "accept", alt: null, text: ""}); await settle(6000);
     const q12 = (await (await page.request.get(base + "api/state")).json()).questions.questions.find(q => q.id === "Q12") || {};
     ok("#9709: deciding the prerequisite marks the out-of-order answer stale", q12.state === "stale", q12.state);
   }
   if (PHASE === 15) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
-    await post({id: "Q11", kind: "alt", alt: "a", text: ""}); await page.waitForTimeout(900);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
+    await post({id: "Q11", kind: "alt", alt: "a", text: ""}); await settle(6000);
     const qs = (await (await page.request.get(base + "api/state")).json()).questions.questions, q13 = qs.find(q => q.id === "Q13") || {}, q12 = qs.find(q => q.id === "Q12") || {};
     ok("#9714: a changed answer marks the undecided dependent upstream-changed and keeps the decided one stale", q13.state === "upstream-changed" && JSON.stringify(q13.changedBy) === '["Q11"]' && q12.state === "stale", q13.state + " " + JSON.stringify(q13.changedBy) + " / " + q12.state);
     const chip = await page.$eval('.qbtn[data-q="Q13"] .qmeta', el => ({text: el.textContent, lock: !!el.querySelector(".upchip svg.padlock")})).catch(e => ({error: String(e)}));
@@ -455,29 +488,29 @@ async page => {
     await pick("Q13");
     const ban = await text("#upstreamChanged");
     ok("#9714: its detail pane names the changed question and says Save stays locked", /^Upstream changed, not handled yet: the answer to Q11.* changed or was reopened, and Claude has not revised or reconfirmed Q13 yet\. Save stays locked until it does/.test(ban), ban);
-    await page.click("#choices .choice.rec"); await page.fill("#note", "Does this still hold?"); await page.waitForTimeout(150);
+    await page.click("#choices .choice.rec"); await page.fill("#note", "Does this still hold?"); await page.waitForTimeout(100);
     const ctl = await page.evaluate(() => { const on = s => { const e = document.querySelector(s); return e ? !e.disabled : null; }; return {save: on("[data-save]"), ask: on('#talkRow [data-act="ask"]'), rephrase: on('#talkRow [data-act="rephrase"]'), hint: document.getElementById("saveHint").textContent}; });
     ok("#9714: under confirm, Save is disabled and names the change while Ask and Rephrase stay enabled", ctl.save === false && ctl.ask === true && ctl.rephrase === true && ctl.hint === "Locked: Claude reviews it after Q11 changed", JSON.stringify(ctl));
     const n0 = (await events()).length;
-    await page.click("#note"); await page.keyboard.press("Control+Enter"); await page.waitForTimeout(400);
+    await page.click("#note"); await page.keyboard.press("Control+Enter"); await until(() => /^Not saved:/.test(document.getElementById("toast")?.textContent || ""), null, 4000);
     const t = await text("#toast");
     ok("#9714: Ctrl+Enter sends nothing and says why", (await events()).length === n0 && /^Not saved: The answer to Q11 changed or was reopened/.test(t) && !(await page.evaluate(() => document.getElementById("dlg").open)), t);
     const res = await post({id: "Q13", kind: "accept", alt: null, text: ""}), body = await res.json();
     ok("#9714: the server answers a decision on it 409 upstream-changed, naming the changed question", res.status() === 409 && body.error === "upstream-changed" && JSON.stringify(body.changedBy) === '["Q11"]', res.status() + " " + JSON.stringify(body));
   }
   if (PHASE === 16) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     await pick("Q13");
     const q13 = (await (await page.request.get(base + "api/state")).json()).questions.questions.find(q => q.id === "Q13") || {};
     ok("#9714: a reconfirm clears the state, the banner and the rail mark", q13.state === "open" && !q13.changedBy && !(await page.$("#upstreamChanged")) && !(await page.$('.qbtn[data-q="Q13"] .upchip')), q13.state + " " + JSON.stringify(q13.changedBy));
     ok("#9714: the thread shows Claude's reconfirm line", /Reconfirmed after Q11.* changed: The rollback owner does not turn on the rollout width\./.test(await text("#thread")), await text("#thread"));
-    await page.click("#choices .choice.rec"); await page.waitForTimeout(150);
+    await page.click("#choices .choice.rec"); await until(() => !document.querySelector("[data-save]")?.disabled, null, 4000);
     ok("#9714: Save is enabled again", await page.$eval("[data-save]", el => !el.disabled), await text("#saveHint"));
   }
   if (PHASE === 17) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     const stateOf = async id => ((await (await page.request.get(base + "api/state")).json()).questions.questions.find(q => q.id === id) || {}).state;
     const chip = await text('.qbtn[data-q="Q14"] .qmeta');
     await pick("Q14");
@@ -485,22 +518,22 @@ async page => {
       return {text: c ? c.textContent.replace(/\s+/g, " ").trim() : "", buttons: c ? [...c.querySelectorAll("button[data-proposal]")].map(b => b.textContent) : [], decide: !document.getElementById("answer").hidden || !!document.querySelector("#dscroll .choice")}; });
     ok("#9694: a proposed question renders a card containing Claude proposes adding: with Accept, Edit and Not this and no Decide list", /Claude proposes adding: Should the rollout pause on a failed health check\?/.test(card.text) && JSON.stringify(card.buttons) === '["Accept","Edit","Not this"]' && !card.decide && /Proposed/.test(chip), JSON.stringify(card) + " " + chip);
     let n0 = (await events()).length;
-    await page.click('#proposal [data-proposal="accept"]'); await page.waitForTimeout(900);
+    await page.click('#proposal [data-proposal="accept"]'); await until(() => !document.getElementById("proposal") && !document.getElementById("answer").hidden, null, 10000);
     let ev = await events(), last = ev[ev.length - 1] || {};
     ok("#9694: Accept posts one proposal event, the question becomes open and the Decide list returns", ev.length === n0 + 1 && last.id === "Q14" && last.kind === "proposal" && last.alt === "accept" && await stateOf("Q14") === "open" && !(await page.$("#proposal")) && await page.$eval("#answer", el => !el.hidden), JSON.stringify(last));
-    await pick("Q15"); await page.click('#proposal [data-proposal="open-edit"]'); await page.waitForTimeout(150);
+    await pick("Q15"); await page.click('#proposal [data-proposal="open-edit"]'); await page.waitForSelector("#propText", {state: "visible", timeout: 5000});
     await page.fill("#propText", "Should a failed health check pause every region?"); n0 = (await events()).length;
-    await page.click('#proposal [data-proposal="edit"]'); await page.waitForTimeout(900);
+    await page.click('#proposal [data-proposal="edit"]'); await until(() => !document.getElementById("proposal"), null, 10000);
     ev = await events(); last = ev[ev.length - 1] || {};
     ok("#9694: Edit then Send edit posts the user's wording and the question becomes open", ev.length === n0 + 1 && last.id === "Q15" && last.alt === "edit" && last.text === "Should a failed health check pause every region?" && await stateOf("Q15") === "open", JSON.stringify(last));
     await pick("Q16"); n0 = (await events()).length;
-    await page.click('#proposal [data-proposal="decline"]'); await page.waitForTimeout(900);
+    await page.click('#proposal [data-proposal="decline"]'); await until(() => !document.getElementById("proposal"), null, 10000);
     ev = await events(); last = ev[ev.length - 1] || {};
     ok("#9694: Not this posts a decline and the question is archived", ev.length === n0 + 1 && last.id === "Q16" && last.alt === "decline" && await stateOf("Q16") === "archived", JSON.stringify(last));
   }
   if (PHASE === 18) {
     const banner = () => page.$eval("#oldServer", el => ({hidden: el.hidden, shown: el.getClientRects().length > 0, text: el.textContent}));
-    const load = async () => { await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400); };
+    const load = () => reloadReady();
     await load();
     const same = await banner();
     ok("gap G10: a page from the build its server started from shows no old-server banner", same.hidden && !same.shown, JSON.stringify(same));
@@ -517,9 +550,9 @@ async page => {
     await load();
   }
   if (PHASE === 19) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
-    await page.click('.seg button[data-view="groups"]'); await page.waitForTimeout(200);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
+    await page.click('.seg button[data-view="groups"]'); await page.waitForTimeout(100);
     const q19 = (await (await page.request.get(base + "api/state")).json()).questions.questions.find(q => q.id === "Q19") || {};
     ok("G6: the server derives Q19's whole supersede chain, first asked first", JSON.stringify((q19.supersedesChain || []).map(c => c.id + "@" + c.round)) === '["Q17@1","Q18@2"]', JSON.stringify(q19.supersedesChain));
     const dups = () => page.evaluate(() => [...document.querySelectorAll(".rail-list [id]")].map(e => e.id).filter((v, i, a) => a.indexOf(v) !== i));
@@ -532,24 +565,24 @@ async page => {
     await pick("Q19");
     const asked = await text("#askedAs");
     ok("G6: the detail pane shows the full chain, both earlier ids with their rounds", /^Asked as Q17.* in round 1, then Q18.* in round 2$/.test(asked), asked);
-    await page.click('.seg button[data-view="tree"]'); await page.waitForTimeout(200);
+    await page.click('.seg button[data-view="tree"]'); await until(() => !!document.querySelector(".rail-list ul.tree"), null, 4000);
     const tree = await page.evaluate(() => { const s = document.querySelector('.rail-list .sec[data-key="carry"]');
       return {pinned: !!s && [...s.querySelectorAll(".qbtn")].some(b => b.dataset.q === "Q19"), inTree: !!document.querySelector('.rail-list ul.tree .qbtn[data-q="Q19"]')}; });
     const tdup = await dups();
     ok("G6: Tree view pins the carried section too, keeps Q19 in the tree, and repeats no element id", tree.pinned && tree.inTree && tdup.length === 0, JSON.stringify(tree) + " dups " + JSON.stringify(tdup));
-    await page.click('.seg button[data-view="groups"]'); await page.waitForTimeout(150);
+    await page.click('.seg button[data-view="groups"]'); await page.waitForTimeout(100);
   }
   if (PHASE === 20) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     await pick("Q20");
     const card = await text("#roundRestate"), rec = await text("#reconciles"), head = await text("#dscroll .dids");
     ok("#9695: the sweep round's card is labeled Sweep: reconciling earlier answers", /^Sweep: reconciling earlier answers \(round 4\)/.test(card) && /Sweep/.test(head), card + " | " + head);
     ok("#9695: Q1's decision text shows beside Q20, which reconciles it", /^Earlier answers this reconciles\s*Q1.*Ship on Wednesday after the code freeze\./.test(rec), rec);
   }
   if (PHASE >= 21 && PHASE <= 23) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     await pick("Q20");
     const held = await page.$("#roundHeld") ? await text("#roundHeld") : null;
     if (PHASE === 21) {
@@ -563,8 +596,8 @@ async page => {
     }
   }
   if (PHASE === 24) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     await pick("Q21");
     const held = await page.$("#roundHeld") ? await text("#roundHeld") : null;
     ok("#11858: under single pacing a later question of the round carries the Held line, naming an earlier round's hold and its own round's, in id order", /^Held: Q12\s*Rollout gate waiting on the error-log baseline; Q20\s*Freeze conflict waiting on the freeze calendar$/.test(held || ""), held);
@@ -572,40 +605,40 @@ async page => {
     ok("#11858: the later question shows the Held line without the round's header", !head, JSON.stringify(head));
   }
   if (PHASE === 25) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     await pick("Q21");
     const why = await page.$eval("#why", el => el.textContent).catch(() => "");
     ok("#12103: the recommendation block shows the basis's flip condition, and Why leaves that line out", (await text("#flipIf")) === "Flips if: the team moves release talk to a chat channel" && /release calendar/.test(why) && !/Flips if/.test(why), await text("#flipIf") + " | " + why);
     await pick("Q2");
     ok("#12103: a recommendation whose basis states no flip shows Flips if: not stated", (await text("#flipIf")) === "Flips if: not stated", await text("#flipIf"));
-    await post({id: "Q21", kind: "own", text: "owner mails it, day before"}); await page.waitForTimeout(500);
+    await post({id: "Q21", kind: "own", text: "owner mails it, day before"}); await settle(6000);
   }
   if (PHASE === 26) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.selectOption("#filter", "all"); await page.waitForTimeout(150);
+    await reloadReady();
+    await page.selectOption("#filter", "all"); await page.waitForTimeout(100);
     await pick("Q21");
     const rb = await page.evaluate(() => { const r = document.getElementById("readback"); return r ? {inAnswer: !!r.closest("section.answer"), text: r.textContent.replace(/\s+/g, " ").trim(), btn: !!r.querySelector("[data-confirmreading]")} : null; });
     ok("#12103: Claude's read-back shows beside the answer it reads back, with Confirm reading", !!rb && rb.inAnswer && /^Claude read your answer as Understood as: the release owner emails the team the day before the freeze\./.test(rb.text) && rb.btn, JSON.stringify(rb));
-    await page.click("[data-confirmreading]"); await page.waitForTimeout(700);
+    await page.click("[data-confirmreading]"); await until(() => /You confirmed this reading/.test(document.getElementById("readback")?.textContent || "") && !document.querySelector("[data-confirmreading]"), null, 10000);
     const ev = (await events()).pop();
     ok("#12103: Confirm reading posts confirm-reading on Q21, and the read-back then reads confirmed", ev.kind === "confirm-reading" && ev.id === "Q21" && Number.isInteger(ev.answerSeq) && ev.readRev === 1 && /You confirmed this reading/.test(await text("#readback")) && !(await page.$("[data-confirmreading]")), JSON.stringify(ev) + " | " + await text("#readback"));
-    await page.click("#sumBtn"); await page.waitForTimeout(300);
+    await page.click("#sumBtn"); await until(() => !!document.getElementById("offText"), null, 4000);
     const n = (await events()).length;
-    await page.fill("#offText", "Q99"); await page.click('[data-understand="off"]'); await page.waitForTimeout(300);
+    await page.fill("#offText", "Q99"); await page.click('[data-understand="off"]'); await until(() => /No question Q99 on this page/.test(document.getElementById("restate")?.textContent || ""), null, 4000);
     ok("#12103: Change these refuses a number the page has no question for", (await events()).length === n && /No question Q99 on this page/.test(await text("#restate")), await text("#restate"));
-    await page.fill("#offText", "3 and Q5"); await page.click('[data-understand="off"]'); await page.waitForTimeout(700);
+    await page.fill("#offText", "3 and Q5"); await page.click('[data-understand="off"]'); await settle(6000);
     const off = (await events()).pop();
     ok("#12103: Change these posts the question numbers to change", off.kind === "confirm-understanding" && off.alt === "off" && off.text === "Change Q3, Q5" && off.contentRev === 1, JSON.stringify(off));
   }
   if (PHASE === 27) {
-    await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await page.waitForTimeout(400);
-    await page.click("#sumBtn"); await page.waitForTimeout(300);
-    await page.click('[data-understand="confirm"]'); await page.waitForTimeout(700);
+    await reloadReady();
+    await page.click("#sumBtn"); await page.waitForSelector('[data-understand="confirm"]', {state: "visible", timeout: 5000});
+    await page.click('[data-understand="confirm"]'); await until(() => /^Confirmed/.test(document.getElementById("uDone")?.textContent || ""), null, 10000);
     const cu = (await events()).pop();
     ok("#12103: Confirm posts confirm-understanding on the newest restatement", cu.kind === "confirm-understanding" && cu.alt === "confirm" && cu.contentRev === 2 && /^Confirmed/.test(await text("#uDone")), JSON.stringify(cu) + " | " + await text("#uDone"));
   }
   ok("zero console errors in phase " + PHASE, errors.length === 0, errors.join(" | "));
-  } catch (e) { R.push("ERROR " + e.message.split("\n")[0]); }
+  } catch (e) { R.push("ERROR " + e.message.split("\n").slice(0, 3).join(" | ").replace(/\s+/g, " ")); }
   return R.join("\n");
 }
