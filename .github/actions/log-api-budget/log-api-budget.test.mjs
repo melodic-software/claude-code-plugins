@@ -1281,15 +1281,10 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       assert.match(block, new RegExp(`\\n {6,10}API_BUDGET_TOKEN: ${token}\\n`), `${file} ${job} names ${token}`);
       const steps = block.split(/\n {6}- name: /).filter((s) => !s.startsWith("Fail without a verdict\n"));
       const last = steps.at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-      const gate =
-        file === "pr-run-activity-read.yml" && job === "check-issue-fields"
-          ? " && steps\\.base\\.outcome == 'success'"
-          : file === "pr-dispatch-feedback.yml" && job === "post-verify-notes"
-            ? " && steps\\.probe\\.outputs\\.none != 'true'"
-            : "";
+      const gate = file === "pr-run-activity-read.yml" && job === "check-issue-fields" ? " && steps\\.base\\.outcome == 'success'" : "";
       assert.match(last, new RegExp(`^Log the API budget[^\\n]*\\n {8}if: always\\(\\)${gate}\\n`), `${file} ${job} ends with the log step`);
       assert.match(last, /uses: \.\/\.base\/\.github\/actions\/log-api-budget /);
-      assert.match(last, new RegExp(`\\n {10}tokens: ${logged}(?:\\n {10}outside: [^\\n]*)?\\n?\\s*$`), `${file} ${job} logs ${logged}`);
+      assert.match(last, new RegExp(`\\n {10}tokens: ${logged}\\n?\\s*$`), `${file} ${job} logs ${logged}`);
     }
   }
 });
@@ -1571,9 +1566,8 @@ test("pr-dispatch-feedback.yml: each job that calls the API ends by logging its 
     const steps = jobText(job).split("\n      - name: ");
     assert.equal(
       steps.at(-1).split("\n").filter((line, i) => i === 0 || line.startsWith("        ")).join("\n"),
-      `Log the API budget at the end\n        if: always()${job === "post-verify-notes" ? " && steps.probe.outputs.none != 'true'" : ""}\n        continue-on-error: true\n        timeout-minutes: 1\n` +
-        "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]\n        with:\n          tokens: github-token" +
-        (job === "post-verify-notes" ? "\n          outside: ${{ steps.probe.outputs.read == 'true' && 'probe:actions/runs/artifacts' || '' }}" : ""),
+      "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
+        "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]\n        with:\n          tokens: github-token",
       job,
     );
   }
@@ -1637,8 +1631,8 @@ function storedZip(name, text, link = false) {
 }
 
 function downloadStep(dir, answers) {
-  const step = jobText("post-verify-notes").split("\n      - name: ").find((text) => text.startsWith("Download the verdict"));
-  const body = /\n {8}run: \|\n((?: {10}[^\n]*\n|\n)+)/.exec(`${step}\n`)[1].replace(/^ {10}/gm, "");
+  const steps = jobText("post-verify-notes").split("\n      - name: ");
+  const body = (name) => /\n {8}run: \|\n((?: {10}[^\n]*\n|\n)+)/.exec(`${steps.find((text) => text.startsWith(name))}\n`)[1].replace(/^ {10}/gm, "");
   for (const sub of [".base/.github/actions/log-api-budget", "bin", "rt", "answers"]) {
     mkdirSync(join(dir, sub), { recursive: true });
   }
@@ -1649,11 +1643,12 @@ function downloadStep(dir, answers) {
   });
   writeFileSync(join(dir, "bin/gh"), `#!/usr/bin/env bash\n${cases.join("")}echo "args: $*" >&2\nexit 9\n`);
   chmodSync(join(dir, "bin/gh"), 0o755);
-  return spawnSync("bash", ["-e", "-c", body], {
-    cwd: dir,
-    encoding: "utf8",
-    env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, RUNNER_TEMP: join(dir, "rt"), TMPDIR: dir, RUN_ID: "77", GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(dir, "out") },
-  });
+  const env = { PATH: `${join(dir, "bin")}:${process.env.PATH}`, RUNNER_TEMP: join(dir, "rt"), TMPDIR: dir, GITHUB_REPOSITORY: "o/r" };
+  writeFileSync(join(dir, "listed"), "");
+  const listed = spawnSync("bash", ["-e", "-c", body("List the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, RUN_ID: "77", GITHUB_OUTPUT: join(dir, "listed") } });
+  const outputs = Object.fromEntries([...readFileSync(join(dir, "listed"), "utf8").matchAll(/^([a-z]+)=(.*)$/gm)].map((m) => [m[1], m[2]]));
+  if (listed.status !== 0 || !outputs.name) return listed;
+  return spawnSync("bash", ["-e", "-c", body("Download the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, ARTIFACT_ID: outputs.id, NAME: outputs.name, GITHUB_OUTPUT: join(dir, "out") } });
 }
 
 const LISTING = "repos/o/r/actions/runs/77/artifacts?per_page=100";
