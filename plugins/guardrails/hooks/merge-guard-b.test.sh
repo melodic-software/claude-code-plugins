@@ -143,7 +143,10 @@ invoke "$(jq -n '{tool_name: "mcp__github__enable_pr_auto_merge", tool_input: {o
 assert_exit "pr-verify: MCP enable_pr_auto_merge before any verdict" 2 "$RC"
 assert_contains "MCP, no verdict -> refused" "$ERR" "no pr-verify PASS or PASS-NOTES verdict"
 pv_scenario
-assert_contains "pr-verify: the artifact read names the head" "$(invoke "$(command_json 'gh pr merge 42 --auto')"; calls)" "actions/artifacts?name=pr-verify-42-abc123-pass&"
+assert_contains "pr-verify: the artifact read names the head" "$(
+  invoke "$(command_json 'gh pr merge 42 --auto')"
+  calls
+)" "actions/artifacts?name=pr-verify-42-abc123-pass&"
 pv_scenario
 echo '{"errors":[{"message":"boom"}]}' >"$FIX/graphql_scope.json"
 touch "$FIX/graphql_refused"
@@ -203,6 +206,31 @@ echo '{"path":".github/workflows/pr-verify.yml"}' >"$FIX/contents_pr-verify.yml"
 run "pr-verify: GraphQL refused, the opt-in read over REST" 'gh pr merge 42 --auto' 2
 assert_contains "REST opt-in -> the base branch's source-control.yaml" "$(calls)" "contents/docs/conventions/source-control.yaml?ref=main"
 assert_contains "REST opt-in -> the standards list at one commit" "$(calls)" "trusted-actors.json?ref=$STD_SHA"
+
+pv_std $'trusted_actors_source: standards\nstandards_repository: acme/standards\n'
+jq '.data.repository.c.text = "merge:\n  verify-authors: any\n"' "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
+run "pr-verify: verify-authors any with standards and no verdict blocks without reading standards" 'gh pr merge 42 --auto' 2
+assert_absent "verify-authors any + no verdict -> no standards read" "$(calls)" "/git/ref/heads/main"
+
+pv_std $'trusted_actors_source: standards\nstandards_repository: acme/standards\n'
+jq '.data.repository.c.text = "merge:\n  verify-authors: lane\n  agent-identity: lane-bot\n"' "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
+jq '.user.login = "alice"' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+run "pr-verify: lane mode with standards and a human author skips without reading standards or artifacts" 'gh pr merge 42 --auto' 0
+assert_absent "lane mode + human -> no standards read" "$(calls)" "/git/ref/heads/main"
+assert_absent "lane mode + human -> no verdict read" "$(calls)" "actions/artifacts"
+
+STD_HUMAN_LOGIN="$(jq -r '[.actors[] | select(.kind == "human")][0].login' "$STD_FIX/standards-trusted-actors.json")"
+pv_std $'trusted_actors_source: standards\nstandards_repository: acme/standards\n'
+jq '.data.repository.c.text = "merge:\n  verify-authors: lane-or-owner\n  agent-identity: lane-bot\n"' "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
+jq --arg sha "$real_sha" '.head.sha = $sha | .user = {id: 999, login: "lane-bot[bot]", type: "Bot"}' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+cp "$CAP/pr-verify-index-sha-artifacts.json" "$FIX/artifacts.json"
+cp "$CAP/pr-verify-fail-run-artifacts.json" "$FIX/run_artifacts_$fail_run.json"
+jq '.repository.full_name = "acme/widgets" | .head_repository.full_name = "acme/widgets"' "$CAP/pr-verify-fail-run.json" >"$FIX/run_$fail_run.json"
+jq -n --argjson id "$STD_HUMAN" --arg login "$STD_HUMAN_LOGIN" --arg c "$real_sha" \
+  '[{user: {login: $login, id: $id, type: "User"}, state: "APPROVED", commit_id: $c, submitted_at: "2026-11-28T11:00:00Z"}]' >"$FIX/reviews.json"
+run "pr-verify: lane author FAIL with standards fetches trusted actors on demand and lifts on human approval" 'gh pr merge 42 --auto' 0
+assert_contains "lane author FAIL + standards -> reads trusted-actors at commit" "$(calls)" "trusted-actors.json?ref=$STD_SHA"
+assert_contains "lane author FAIL + human approval -> notice names approver" "$OUT" "$STD_HUMAN_LOGIN approved this head from the trusted-actor list"
 
 for c in 'gh pr edit 42 --remove-label pr-verify-failed' 'gh pr edit 42 --remove-label bug,PR-Verify-Failed' \
   'gh pr edit 42 --remove-label=pr-verify-failed' 'gh issue edit 42 -R acme/widgets --remove-label pr-verify-failed' \
