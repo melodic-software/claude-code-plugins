@@ -158,7 +158,8 @@ transcript (a full re-read) on:
 - redaction starting or stopping failing closed;
 - `--force`.
 
-Run collect in the background: it reads one source after another, and full re-reads over 4
+Run collect in the background, wait for its completion notification, and read its exit code
+before Step 2: it reads one source after another, and full re-reads over 4
 sources took 1,196 s and 1,173 s (measured 2026-11-27 and 2026-11-28 on Claude Code 2.1.332,
 session-flow 10.11.0 and 10.15.0; recheck when a full re-read's diagnostics `duration_s` falls
 outside 600 to 2,400 s).
