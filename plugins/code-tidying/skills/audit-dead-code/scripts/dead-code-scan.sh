@@ -19,14 +19,17 @@ TAB=$'\t'
 
 dc_anchor_path() {
   case "$1" in
-  /* | ?:[\\/]*) printf '%s' "$1" ;;
-  *) printf '%s/%s' "$INVOCATION_CWD" "$1" ;;
+    /* | ?:[\\/]*) printf '%s' "$1" ;;
+    *) printf '%s/%s' "$INVOCATION_CWD" "$1" ;;
   esac
 }
 
 MAX=0
 ANALYZER_SEL='all'
 ROOT_SEL=''
+ROOT_FLAG='--root'
+JSON_OUT=0
+UNATTENDED=0
 TARGETS=()
 
 usage() {
@@ -38,15 +41,24 @@ Usage:
   dead-code-scan.sh --max <n> [target]...
   dead-code-scan.sh --analyzer <knip|vulture|gopls|grep|all> [target]...
   dead-code-scan.sh --root <dir> [target]...
+  dead-code-scan.sh --repo <dir> [target]...
+  dead-code-scan.sh --json [target]...
+  dead-code-scan.sh --unattended [target]...
   dead-code-scan.sh --help
 
 Candidate scope is the given targets (default: the whole repository). The
 reference search is always repository-wide — a reference from anywhere still
 saves a symbol, whatever the candidate scope.
 
---root <dir> scans the repository that contains <dir> instead of the one the
-caller is in, and resolves relative targets against <dir>. It combines with
-every other option.
+--root <dir> (alias: --repo <dir>) scans the repository that contains <dir>
+instead of the one the caller is in, and resolves relative targets against
+<dir>. It combines with every other option.
+
+--json emits one structured JSON object on stdout (analyzers, findings, gaps,
+uncovered, notes, summary) instead of plain-text records.
+
+--unattended runs strictly read-only without prompts and skips knip because
+knip and its plugins evaluate repository-controlled JS/TS config modules as code.
 
 --max <n> caps how many candidates are emitted, ordered by git recency,
 oldest-untouched first (0 = no cap). The detectors carry no usable confidence
@@ -63,38 +75,47 @@ source "$SCRIPT_DIR/../../../lib/opt-value.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --max)
-    require_opt_value dead-code-scan.sh "$@"
-    MAX="$2"
-    shift 2
-    ;;
-  --analyzer)
-    require_opt_value dead-code-scan.sh "$@"
-    ANALYZER_SEL="$2"
-    shift 2
-    ;;
-  --root)
-    require_opt_value dead-code-scan.sh "$@"
-    ROOT_SEL="$2"
-    shift 2
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --)
-    shift
-    TARGETS+=("$@")
-    break
-    ;;
-  -*)
-    echo "dead-code-scan.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
-  *)
-    TARGETS+=("$1")
-    shift
-    ;;
+    --max)
+      require_opt_value dead-code-scan.sh "$@"
+      MAX="$2"
+      shift 2
+      ;;
+    --analyzer)
+      require_opt_value dead-code-scan.sh "$@"
+      ANALYZER_SEL="$2"
+      shift 2
+      ;;
+    --root | --repo)
+      require_opt_value dead-code-scan.sh "$@"
+      ROOT_FLAG="$1"
+      ROOT_SEL="$2"
+      shift 2
+      ;;
+    --json)
+      JSON_OUT=1
+      shift
+      ;;
+    --unattended)
+      UNATTENDED=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      TARGETS+=("$@")
+      break
+      ;;
+    -*)
+      echo "dead-code-scan.sh: unknown arg '$1'" >&2
+      exit 2
+      ;;
+    *)
+      TARGETS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -105,16 +126,16 @@ fi
 MAX=$((10#$MAX))
 
 case "$ANALYZER_SEL" in
-all | knip | vulture | gopls | grep) ;;
-*)
-  echo "dead-code-scan.sh: --analyzer must be one of knip, vulture, gopls, grep, all" >&2
-  exit 2
-  ;;
+  all | knip | vulture | gopls | grep) ;;
+  *)
+    echo "dead-code-scan.sh: --analyzer must be one of knip, vulture, gopls, grep, all" >&2
+    exit 2
+    ;;
 esac
 
 if [[ -n "$ROOT_SEL" ]]; then
   if ! INVOCATION_CWD="$(CDPATH='' cd -- "$ROOT_SEL" 2>/dev/null && pwd)"; then
-    echo "dead-code-scan.sh: --root must be a directory" >&2
+    echo "dead-code-scan.sh: $ROOT_FLAG must be a directory" >&2
     exit 2
   fi
   cd -- "$INVOCATION_CWD" || exit 2
@@ -137,24 +158,41 @@ WORK="$(mktemp -d)" || {
   echo "dead-code-scan.sh: could not create a temp directory" >&2
   exit 2
 }
+case "$WORK" in
+  "$REPO_ROOT" | "$REPO_ROOT"/*)
+    rm -rf "$WORK"
+    WORK="$(TMPDIR=/tmp mktemp -d)" || {
+      echo "dead-code-scan.sh: could not create a temp directory" >&2
+      exit 2
+    }
+    ;;
+  *) ;;
+esac
 trap 'rm -rf "$WORK"' EXIT
 
 CAND="$WORK/candidates.tsv"
 ANALYZERS="$WORK/analyzers.txt"
+ANALYZERS_TSV="$WORK/analyzers.tsv"
 NOTES="$WORK/notes.txt"
+NOTES_TSV="$WORK/notes.tsv"
 : >"$CAND"
 : >"$ANALYZERS"
+: >"$ANALYZERS_TSV"
 : >"$NOTES"
+: >"$NOTES_TSV"
 
 NOW="$(date -u +%s 2>/dev/null || echo 0)"
 
 analyzer_line() {
   printf 'Analyzer: %s | root=%s | state=%s | files=%s | detail=%s\n' \
     "$1" "$2" "$3" "$4" "$5" >>"$ANALYZERS"
+  printf '%s\t%s\t%s\t%s\t%s\n' \
+    "$1" "$2" "$3" "$4" "$5" >>"$ANALYZERS_TSV"
 }
 
 note() {
   printf 'Note: %s\n' "$1" >>"$NOTES"
+  printf '%s\n' "$1" >>"$NOTES_TSV"
 }
 
 declare -A DC_COVERED=()
@@ -185,11 +223,11 @@ dc_account_analyzer_files() {
   local state="$1"
   shift
   case "$state" in
-  ran) dc_mark_covered "$@" ;;
-  degraded) dc_mark_uncovered 'analyzer degraded' "$@" ;;
-  skipped) dc_mark_uncovered 'tool not installed' "$@" ;;
-  no-manifest) dc_mark_uncovered 'no manifest root' "$@" ;;
-  *) ;;
+    ran) dc_mark_covered "$@" ;;
+    degraded) dc_mark_uncovered 'analyzer degraded' "$@" ;;
+    skipped) dc_mark_uncovered 'tool not installed' "$@" ;;
+    no-manifest) dc_mark_uncovered 'no manifest root' "$@" ;;
+    *) ;;
   esac
 }
 
@@ -214,16 +252,31 @@ dc_repo_owned() {
   done
 }
 
-repo_relative() {
+repo_relative_reply() {
   local p="$1"
   case "$p" in
-  "$REPO_ROOT"/*) printf '%s' "${p#"$REPO_ROOT"/}" ;;
-  *) printf '%s' "$p" ;;
+    "$REPO_ROOT"/*) DC_REL="${p#"$REPO_ROOT"/}" ;;
+    *) DC_REL="$p" ;;
   esac
 }
 
+repo_relative() {
+  repo_relative_reply "$1"
+  printf '%s' "$DC_REL"
+}
+
 add_candidate() {
-  printf '%s\t%s\t%s\t%s\n' "$(repo_relative "$1")" "${2:-0}" "$3" "$(dc_trim_excerpt "$4")" >>"$CAND"
+  local raw_file="$1" line="${2:-0}" shape="$3" raw_excerpt="$4"
+  local analyzer="${5:-unknown}" root="${6:-.}" symbol="${7-}"
+  repo_relative_reply "$raw_file"
+  dc_trim_excerpt_reply "$raw_excerpt"
+  if [[ $# -lt 7 ]]; then
+    dc_extract_symbol_reply "$shape" "$DC_EXCERPT" "$DC_REL"
+    symbol="$DC_SYMBOL"
+  fi
+  [[ -n "$symbol" ]] || symbol='-'
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$DC_REL" "$line" "$shape" "$analyzer" "$root" "$symbol" "$DC_EXCERPT" >>"$CAND"
 }
 
 list_repo_files() {
@@ -265,6 +318,7 @@ GO_FILES=()
 SYM_FILES=()
 CS_FILES=()
 NOLANE_FILES=()
+declare -A NOLANE_IN_SCOPE=()
 SOURCE_FILES=()
 FILE_REF_FILES=()
 STANDALONE_TS_FILES=()
@@ -274,15 +328,17 @@ while IFS= read -r scope_line; do
   scope_line="${scope_line//$'\r'/}"
   [[ -n "$scope_line" ]] || continue
   dc_is_excluded_path "$scope_line" && continue
+  dc_lang_of_path_reply "$scope_line"
+  [[ "$DC_LANG" == 'other' ]] && continue
   [[ -f "$scope_line" ]] || continue
-  case "$(dc_lang_of_path "$scope_line")" in
-  ts) TS_FILES+=("$scope_line") TS_IN_SCOPE["$scope_line"]=1 SOURCE_FILES+=("$scope_line") ;;
-  py) PY_FILES+=("$scope_line") SOURCE_FILES+=("$scope_line") ;;
-  go) GO_FILES+=("$scope_line") SOURCE_FILES+=("$scope_line") ;;
-  shell | pwsh) SYM_FILES+=("$scope_line") SOURCE_FILES+=("$scope_line") ;;
-  cs) CS_FILES+=("$scope_line") SOURCE_FILES+=("$scope_line") ;;
-  nolane) NOLANE_FILES+=("$scope_line") SOURCE_FILES+=("$scope_line") ;;
-  *) ;;
+  case "$DC_LANG" in
+    ts) TS_FILES+=("$scope_line") TS_IN_SCOPE["$scope_line"]=1 SOURCE_FILES+=("$scope_line") ;;
+    py) PY_FILES+=("$scope_line") SOURCE_FILES+=("$scope_line") ;;
+    go) GO_FILES+=("$scope_line") SOURCE_FILES+=("$scope_line") ;;
+    shell | pwsh) SYM_FILES+=("$scope_line") SOURCE_FILES+=("$scope_line") ;;
+    cs) CS_FILES+=("$scope_line") SOURCE_FILES+=("$scope_line") ;;
+    nolane) NOLANE_FILES+=("$scope_line") NOLANE_IN_SCOPE["$scope_line"]=1 SOURCE_FILES+=("$scope_line") ;;
+    *) ;;
   esac
 done < <(list_scope_files | LC_ALL=C sort -u)
 
@@ -350,9 +406,9 @@ project_roots() {
   while IFS= read -r f; do
     f="${f//$'\r'/}"
     [[ -n "$f" ]] || continue
-    [[ "$(basename -- "$f")" == "$marker" ]] || continue
+    [[ "${f##*/}" == "$marker" ]] || continue
     dc_is_excluded_path "$f" && continue
-    root="$(dirname -- "$f")"
+    if [[ "$f" == */* ]]; then root="${f%/*}"; else root='.'; fi
     roots+=("$root")
   done < <(list_repo_files "*$marker")
   [[ ${#roots[@]} -eq 0 ]] && return 0
@@ -388,6 +444,12 @@ analyzer_knip() {
       continue
     fi
     if [[ "$root_rel" == "." ]]; then root_abs="$REPO_ROOT"; else root_abs="$REPO_ROOT/$root_rel"; fi
+    if [[ "$UNATTENDED" == '1' ]]; then
+      analyzer_files knip "$root_rel" skipped \
+        'unattended mode skips knip because knip and its plugins evaluate repository-controlled JS/TS config modules as code' \
+        "${repo_owned[@]}"
+      continue
+    fi
     if ! dc_find_nonempty_node_modules "$root_abs" "$REPO_ROOT" >/dev/null; then
       analyzer_files knip "$root_rel" degraded \
         'node_modules absent or empty by direct ancestor-walk probe — an unrestored knip run manufactures false unused-file findings, so this root emits no records' \
@@ -434,7 +496,7 @@ analyzer_knip() {
           foreign=$((foreign + 1))
           continue
         fi
-        add_candidate "$k_path" "$k_line" "$k_shape" "$k_name"
+        add_candidate "$k_path" "$k_line" "$k_shape" "$k_name" knip "$root_rel" "$k_name"
         rows=$((rows + 1))
       done <"$WORK/knip.rows"
       detail="$rows candidate(s)"
@@ -444,7 +506,7 @@ analyzer_knip() {
       analyzer_files knip "$root_rel" ran "$detail" "${repo_owned[@]}"
     else
       add_candidate "$root_rel" 0 detector-drift \
-        'knip produced output no parser recognized — its JSON shape may have changed'
+        'knip produced output no parser recognized — its JSON shape may have changed' knip "$root_rel" '-'
       analyzer_files knip "$root_rel" ran 'output not recognized — recorded as T3 drift, never as clean' "${repo_owned[@]}"
     fi
   done
@@ -503,12 +565,14 @@ analyzer_vulture() {
     v_line="${v_line//$'\r'/}"
     [[ -n "$v_line" ]] || continue
     if dc_parse_vulture_line "$v_line" row; then
-      parsed=$((parsed + 1))
       IFS="$TAB" read -r p_file p_line p_shape p_excerpt <<<"$row"
-      add_candidate "$p_file" "$p_line" "$p_shape" "$p_excerpt"
+      repo_relative_reply "$p_file"
+      dc_is_excluded_path "$DC_REL" && continue
+      parsed=$((parsed + 1))
+      add_candidate "$p_file" "$p_line" "$p_shape" "$p_excerpt" vulture '.'
     else
       drift=$((drift + 1))
-      add_candidate '-' 0 detector-drift "vulture line not in the finding grammar: $v_line"
+      add_candidate '-' 0 detector-drift "vulture line not in the finding grammar: $v_line" vulture '.' '-'
     fi
   done <"$WORK/vulture.out"
   dc_account_analyzer_files ran ${parsed_files[@]+"${parsed_files[@]}"}
@@ -586,23 +650,23 @@ analyzer_gopls() {
       [[ -n "$g_line" ]] || continue
       dc_parse_gopls_line "$g_line" row
       case "$?" in
-      0)
-        IFS="$TAB" read -r p_file p_line p_shape p_excerpt <<<"$row"
-        g_path="$(repo_relative "$(rebase_path "$root_rel" "$p_file")")"
-        if ! owns_path "$root_rel" root_nested "$g_path"; then
-          foreign=$((foreign + 1))
-          continue
-        fi
-        parsed=$((parsed + 1))
-        add_candidate "$g_path" "$p_line" "$p_shape" "$p_excerpt"
-        ;;
-      1) drift=$((drift + 1)) ;;
-      *) ;;
+        0)
+          IFS="$TAB" read -r p_file p_line p_shape p_excerpt <<<"$row"
+          g_path="$(repo_relative "$(rebase_path "$root_rel" "$p_file")")"
+          if ! owns_path "$root_rel" root_nested "$g_path"; then
+            foreign=$((foreign + 1))
+            continue
+          fi
+          parsed=$((parsed + 1))
+          add_candidate "$g_path" "$p_line" "$p_shape" "$p_excerpt" gopls "$root_rel"
+          ;;
+        1) drift=$((drift + 1)) ;;
+        *) ;;
       esac
     done <"$WORK/gopls.out"
     if [[ "$drift" -gt 0 ]]; then
       add_candidate "$root_rel" 0 detector-drift \
-        "$drift gopls stdout line(s) were not diagnostics in the file:line:col form"
+        "$drift gopls stdout line(s) were not diagnostics in the file:line:col form" gopls "$root_rel" '-'
     fi
     detail="$parsed unexported candidate(s), $drift unrecognized line(s); exported symbols are outside this analyzer"
     if [[ "$foreign" -gt 0 ]]; then
@@ -658,30 +722,31 @@ emit_unreferenced_files() {
   local -A KEY_SEEN=()
   local -A PAIR_SEEN=()
   FILE_REF_EMITTED=0
-  : >"$WORK/owners.tsv"
-  : >"$WORK/filekeys.txt"
+  exec 3>"$WORK/owners.tsv" 4>"$WORK/filekeys.txt"
   for f in ${FILE_REF_FILES[@]+"${FILE_REF_FILES[@]}"}; do
     [[ -n "$f" ]] || continue
     [[ $f != *$'\t'* && $f != *$'\n'* ]] || continue
     base="${f##*/}"
     stem=''
-    case "$(dc_lang_of_path "$f")" in
-    cs) stem="${base%%.*}" ;;
-    nolane) stem="${base%.*}" ;;
-    *) ;;
+    dc_lang_of_path_reply "$f"
+    case "$DC_LANG" in
+      cs) stem="${base%%.*}" ;;
+      nolane) stem="${base%.*}" ;;
+      *) ;;
     esac
     for key in "$base" "$f" ${stem:+"$stem"}; do
       dc_ref_key_ok "$key" || continue
       pair="${key}"$'\x1f'"${f}"
       [[ -n "${PAIR_SEEN[$pair]:-}" ]] && continue
       PAIR_SEEN["$pair"]=1
-      printf '%s\t%s\n' "$key" "$f" >>"$WORK/owners.tsv"
+      printf '%s\t%s\n' "$key" "$f" >&3
       if [[ -z "${KEY_SEEN[$key]:-}" ]]; then
         KEY_SEEN["$key"]=1
-        printf '%s\n' "$key" >>"$WORK/filekeys.txt"
+        printf '%s\n' "$key" >&4
       fi
     done
   done
+  exec 3>&- 4>&-
   [[ -s "$WORK/filekeys.txt" ]] || return 0
   : >"$WORK/refhits.txt"
   list_search_files_z |
@@ -720,7 +785,8 @@ emit_unreferenced_files() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     add_candidate "$f" 1 'unreferenced-file' \
-      'no literal basename or path reference; a computed path or glob can still load it (uncertain)'
+      'no literal basename or path reference; a computed path or glob can still load it (uncertain)' \
+      grep '.' "${f##*/}"
     FILE_REF_EMITTED=$((FILE_REF_EMITTED + 1))
   done <"$WORK/unreferenced.txt"
 }
@@ -752,15 +818,17 @@ analyzer_grep() {
       'grep -w -F did not run here — presence is proven by invocation, never by command -v'
     return 0
   fi
-  : >"$WORK/defs.tsv"
+  exec 3>"$WORK/defs.tsv"
   for f in ${DEF_FILES[@]+"${DEF_FILES[@]}"}; do
-    lang="$(dc_lang_of_path "$f")"
+    dc_lang_of_path_reply "$f"
+    lang="$DC_LANG"
     while IFS="$TAB" read -r d_line d_name d_shape d_text; do
       [[ -n "$d_name" ]] || continue
-      printf '%s\t%s\t%s\t%s\t%s\n' "$f" "$d_line" "$d_name" "$d_shape" "$d_text" >>"$WORK/defs.tsv"
+      printf '%s\t%s\t%s\t%s\t%s\n' "$f" "$d_line" "$d_name" "$d_shape" "$d_text" >&3
       DEFS["$d_name"]=$((${DEFS["$d_name"]:-0} + 1))
     done < <(dc_symbol_defs "$f" "$lang")
   done
+  exec 3>&-
   if [[ -s "$WORK/defs.tsv" ]]; then
     printf '%s\n' "${!DEFS[@]}" | LC_ALL=C sort -u >"$WORK/names.txt"
     : >"$WORK/hits.txt"
@@ -775,7 +843,7 @@ analyzer_grep() {
       defs="${DEFS["$d_name"]:-1}"
       hits="${HITS["$d_name"]:-0}"
       if [[ "$hits" -le "$defs" ]]; then
-        add_candidate "$f" "$d_line" "$d_shape" "$d_text"
+        add_candidate "$f" "$d_line" "$d_shape" "$d_text" grep '.' "$d_name"
         emitted=$((emitted + 1))
       fi
     done <"$WORK/defs.tsv"
@@ -807,19 +875,21 @@ analyzer_grep() {
 
 declare -A FILE_TS=()
 
-: >"$WORK/keyed.tsv"
-while IFS="$TAB" read -r c_file c_line c_shape c_excerpt; do
-  [[ -n "$c_shape" ]] || continue
-  ts="${FILE_TS[$c_file]:-}"
-  if [[ -z "$ts" ]]; then
-    if [[ "$GIT_OK" == '1' && -f "$c_file" ]]; then
-      ts="$(git log -1 --format=%ct -- "$c_file" 2>/dev/null | tr -d '\r')"
+{
+  while IFS="$TAB" read -r c_file c_line c_shape c_analyzer c_root c_symbol c_excerpt; do
+    [[ -n "$c_shape" ]] || continue
+    ts="${FILE_TS[$c_file]:-}"
+    if [[ -z "$ts" ]]; then
+      if [[ "$GIT_OK" == '1' && -f "$c_file" ]]; then
+        ts="$(git log -1 --format=%ct -- "$c_file" 2>/dev/null | tr -d '\r')"
+      fi
+      [[ -n "$ts" ]] || ts="$NOW"
+      FILE_TS["$c_file"]="$ts"
     fi
-    [[ -n "$ts" ]] || ts="$NOW"
-    FILE_TS["$c_file"]="$ts"
-  fi
-  printf '%s\t%s\t%s\t%s\t%s\n' "$ts" "$c_file" "$c_line" "$c_shape" "$c_excerpt" >>"$WORK/keyed.tsv"
-done <"$CAND"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$ts" "$c_file" "$c_line" "$c_shape" "$c_analyzer" "$c_root" "$c_symbol" "$c_excerpt"
+  done <"$CAND"
+} >"$WORK/keyed.tsv"
 
 LC_ALL=C sort -t"$TAB" -k1,1n -k2,2 -k3,3n "$WORK/keyed.tsv" >"$WORK/sorted.tsv"
 TOTAL_CAND="$(wc -l <"$WORK/sorted.tsv" | tr -d ' ')"
@@ -828,9 +898,6 @@ awk -F"$TAB" -v m="$MAX" 'm <= 0 || $4 == "detector-drift" || ++n <= m' "$WORK/s
 EMITTED="$(wc -l <"$WORK/emitted.tsv" | tr -d ' ')"
 DROPPED=$((TOTAL_CAND - EMITTED))
 
-cat "$ANALYZERS"
-cat "$NOTES"
-
 analyzers_ran=0
 analyzers_skipped=0
 analyzers_degraded=0
@@ -838,12 +905,12 @@ analyzers_zero=0
 analyzers_nomanifest=0
 while IFS= read -r l_line; do
   case "$l_line" in
-  *'state=ran '*) analyzers_ran=$((analyzers_ran + 1)) ;;
-  *'state=skipped '*) analyzers_skipped=$((analyzers_skipped + 1)) ;;
-  *'state=degraded '*) analyzers_degraded=$((analyzers_degraded + 1)) ;;
-  *'state=scanned-zero-files '*) analyzers_zero=$((analyzers_zero + 1)) ;;
-  *'state=no-manifest '*) analyzers_nomanifest=$((analyzers_nomanifest + 1)) ;;
-  *) ;;
+    *'state=ran '*) analyzers_ran=$((analyzers_ran + 1)) ;;
+    *'state=skipped '*) analyzers_skipped=$((analyzers_skipped + 1)) ;;
+    *'state=degraded '*) analyzers_degraded=$((analyzers_degraded + 1)) ;;
+    *'state=scanned-zero-files '*) analyzers_zero=$((analyzers_zero + 1)) ;;
+    *'state=no-manifest '*) analyzers_nomanifest=$((analyzers_nomanifest + 1)) ;;
+    *) ;;
   esac
 done <"$ANALYZERS"
 
@@ -861,51 +928,85 @@ flush_file() {
   printf 'Summary file: %s | T1=%s T2=%s T3=%s\n' "$cur_file" "$t1" "$t2" "$t3"
 }
 
-while IFS="$TAB" read -r e_file e_line e_shape e_excerpt; do
-  [[ -n "$e_shape" ]] || continue
-  if [[ "$e_file" != "$cur_file" ]]; then
-    flush_file
-    cur_file="$e_file"
-    files_audited=$((files_audited + 1))
-    t1=0
-    t2=0
-    t3=0
-  fi
-  tier="$(dc_shape_tier "$e_shape")"
-  printf 'File: %s\n' "$e_file"
-  printf 'Finding tier: %s\n' "$tier"
-  printf 'Finding shape: %s\n' "$e_shape"
-  printf 'Finding line: %s\n' "$e_line"
-  printf 'Finding excerpt: %s\n' "$e_excerpt"
-  printf '%s\n' '---'
-  case "$tier" in
-  1) t1=$((t1 + 1)) total_t1=$((total_t1 + 1)) ;;
-  2) t2=$((t2 + 1)) total_t2=$((total_t2 + 1)) ;;
-  *) t3=$((t3 + 1)) total_t3=$((total_t3 + 1)) ;;
-  esac
-done <"$WORK/emitted.tsv"
-flush_file
+if [[ "$JSON_OUT" == '0' ]]; then
+  cat "$ANALYZERS"
+  cat "$NOTES"
+  while IFS="$TAB" read -r e_file e_line e_shape _e_analyzer _e_root _e_symbol e_excerpt; do
+    [[ -n "$e_shape" ]] || continue
+    if [[ "$e_file" != "$cur_file" ]]; then
+      flush_file
+      cur_file="$e_file"
+      files_audited=$((files_audited + 1))
+      t1=0
+      t2=0
+      t3=0
+    fi
+    dc_shape_tier_reply "$e_shape"
+    tier="$DC_TIER"
+    printf 'File: %s\n' "$e_file"
+    printf 'Finding tier: %s\n' "$tier"
+    printf 'Finding shape: %s\n' "$e_shape"
+    printf 'Finding line: %s\n' "$e_line"
+    printf 'Finding excerpt: %s\n' "$e_excerpt"
+    printf '%s\n' '---'
+    case "$tier" in
+      1) t1=$((t1 + 1)) total_t1=$((total_t1 + 1)) ;;
+      2) t2=$((t2 + 1)) total_t2=$((total_t2 + 1)) ;;
+      *) t3=$((t3 + 1)) total_t3=$((total_t3 + 1)) ;;
+    esac
+  done <"$WORK/emitted.tsv"
+  flush_file
+else
+  {
+    while IFS="$TAB" read -r e_file e_line e_shape e_analyzer e_root e_symbol e_excerpt; do
+      [[ -n "$e_shape" ]] || continue
+      if [[ "$e_file" != "$cur_file" ]]; then
+        cur_file="$e_file"
+        files_audited=$((files_audited + 1))
+      fi
+      dc_shape_tier_reply "$e_shape"
+      tier="$DC_TIER"
+      case "$tier" in
+        1) total_t1=$((total_t1 + 1)) ;;
+        2) total_t2=$((total_t2 + 1)) ;;
+        *) total_t3=$((total_t3 + 1)) ;;
+      esac
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$e_file" "$e_line" "$e_shape" "$e_analyzer" "$e_root" "$e_symbol" "$tier" "$e_excerpt"
+    done <"$WORK/emitted.tsv"
+  } >"$WORK/emitted_tiered.tsv"
+fi
 
 covered_n=0
 uncovered_n=0
-: >"$WORK/uncovered.tsv"
-for cov_file in ${SOURCE_FILES[@]+"${SOURCE_FILES[@]}"}; do
-  if [[ -n "${DC_COVERED[$cov_file]:-}" ]]; then
-    covered_n=$((covered_n + 1))
-    continue
-  fi
-  cov_reason="${DC_UNCOVERED[$cov_file]:-}"
-  if [[ -z "$cov_reason" ]]; then
-    case "$(dc_lang_of_path "$cov_file")" in
-    nolane) cov_reason='no analyzer for the language' ;;
-    *) cov_reason='analyzer not selected' ;;
-    esac
-  fi
-  printf '%s\t%s\n' "$cov_file" "$cov_reason" >>"$WORK/uncovered.tsv"
-  uncovered_n=$((uncovered_n + 1))
-done
+{
+  for cov_file in ${SOURCE_FILES[@]+"${SOURCE_FILES[@]}"}; do
+    if [[ -n "${DC_COVERED[$cov_file]:-}" ]]; then
+      covered_n=$((covered_n + 1))
+      continue
+    fi
+    cov_reason="${DC_UNCOVERED[$cov_file]:-}"
+    if [[ -z "$cov_reason" ]]; then
+      if [[ -n "${NOLANE_IN_SCOPE[$cov_file]:-}" ]]; then
+        cov_reason='no analyzer for the language'
+      else
+        cov_reason='analyzer not selected'
+      fi
+    fi
+    printf '%s\t%s\n' "$cov_file" "$cov_reason"
+    uncovered_n=$((uncovered_n + 1))
+  done
+} >"$WORK/uncovered.tsv"
 if [[ -s "$WORK/uncovered.tsv" ]]; then
   LC_ALL=C sort -o "$WORK/uncovered.tsv" "$WORK/uncovered.tsv"
+fi
+
+if [[ "$JSON_OUT" == '1' ]]; then
+  dc_emit_json "$ANALYZERS_TSV" "$WORK/emitted_tiered.tsv" "$WORK/uncovered.tsv" "$NOTES_TSV" \
+    "$analyzers_ran" "$analyzers_skipped" "$analyzers_degraded" "$analyzers_zero" "$analyzers_nomanifest" \
+    "$covered_n" "$uncovered_n" "$TOTAL_CAND" "$EMITTED" "$DROPPED" "$MAX" \
+    "$files_audited" "$total_t1" "$total_t2" "$total_t3"
+  exit 0
 fi
 
 printf 'Summary analyzers: ran=%s skipped=%s degraded=%s scanned-zero-files=%s no-manifest=%s\n' \
