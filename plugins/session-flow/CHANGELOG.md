@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.15.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
 ## [10.15.1] - 2026-11-28
 
 ### Fixed

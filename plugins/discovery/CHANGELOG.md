@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.0.3] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
 ## [4.0.2] - 2026-11-28
 
 ### Fixed
