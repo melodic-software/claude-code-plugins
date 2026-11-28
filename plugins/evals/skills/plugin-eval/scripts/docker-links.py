@@ -165,7 +165,9 @@ def process_live(process):
         return False
     except PermissionError:
         pass
-    return process.get("start") is None or start_time(process["pid"]) == process["start"]
+    return (
+        process.get("start") is None or start_time(process["pid"]) == process["start"]
+    )
 
 
 def is_live(holder):

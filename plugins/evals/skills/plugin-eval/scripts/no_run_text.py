@@ -45,8 +45,15 @@ BLOCK_SCALAR_RE = re.compile(
     r"^(\s*)(?:-[ \t]+|\S[^#]*:[ \t]*)(?:[!&]\S*[ \t]+)*[|>][-+0-9]*[ \t]*(?:#.*)?$"
 )
 HERE_STRING_RE = re.compile(r"@([\"'])\s*$")
-STRING_QUOTES = {".py": ('"""', "'''"), ".toml": ('"""', "'''"), ".cs": ('"""',), ".go": ("`",)}
-STRING_QUOTES.update(dict.fromkeys([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"], ("`",)))
+STRING_QUOTES = {
+    ".py": ('"""', "'''"),
+    ".toml": ('"""', "'''"),
+    ".cs": ('"""',),
+    ".go": ("`",),
+}
+STRING_QUOTES.update(
+    dict.fromkeys([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"], ("`",))
+)
 CLAUSE_SPLIT_RE = re.compile(r"(?<=[.;])\s+")
 SWAP_TOKEN_RE = re.compile(r"[A-Za-z]+|[0-9]+|\s+|\\.|[^\sA-Za-z0-9]")
 HASH_COMMENT_EXTS = frozenset(
@@ -56,7 +63,18 @@ SLASH_COMMENT_EXTS = frozenset(
     [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsonc", ".go", ".cs"]
 )
 MEANING_FLIP_WORDS = frozenset(
-    ["not", "never", "no", "don't", "only", "except", "unless", "cannot", "can't", "won't"]
+    [
+        "not",
+        "never",
+        "no",
+        "don't",
+        "only",
+        "except",
+        "unless",
+        "cannot",
+        "can't",
+        "won't",
+    ]
 )
 SWAP_CONTEXT = 6
 MAX_DECIDED_TERM_WORDS = 3
@@ -91,13 +109,20 @@ def _parse_rejected_terms(text):
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         if not past_header:
-            past_header = bool(cells) and set(cells[0]) <= set("-: ") and "-" in cells[0]
+            past_header = (
+                bool(cells) and set(cells[0]) <= set("-: ") and "-" in cells[0]
+            )
             continue
         if len(cells) < 2:
             continue
         bold = re.match(r"\*\*([^*]+)\*\*", cells[1])
-        decided = _term_words(bold.group(1) if bold else re.split(r"[,;(]", cells[1])[0])
-        if not decided or sum(not t.isspace() for t in decided) > MAX_DECIDED_TERM_WORDS:
+        decided = _term_words(
+            bold.group(1) if bold else re.split(r"[,;(]", cells[1])[0]
+        )
+        if (
+            not decided
+            or sum(not t.isspace() for t in decided) > MAX_DECIDED_TERM_WORDS
+        ):
             continue
         for rejected in re.sub(r"\*\([^)]*\)\*", "", cells[0]).split("/"):
             words = _term_words(rejected)
@@ -156,14 +181,18 @@ def _is_swap_run(old_tokens, new_tokens, pairs):
     matches case-insensitively, whitespace and punctuation byte for byte."""
     if not old_tokens or not new_tokens:
         return not old_tokens and not new_tokens
-    if old_tokens[0] == new_tokens[0] and _is_swap_run(old_tokens[1:], new_tokens[1:], pairs):
+    if old_tokens[0] == new_tokens[0] and _is_swap_run(
+        old_tokens[1:], new_tokens[1:], pairs
+    ):
         return True
     for rejected, decided in pairs:
         for old_form, new_form in _swap_forms(rejected, decided):
             if (
                 tuple(t.lower() for t in old_tokens[: len(old_form)]) == old_form
                 and tuple(t.lower() for t in new_tokens[: len(new_form)]) == new_form
-                and _is_swap_run(old_tokens[len(old_form) :], new_tokens[len(new_form) :], pairs)
+                and _is_swap_run(
+                    old_tokens[len(old_form) :], new_tokens[len(new_form) :], pairs
+                )
             ):
                 return True
     return False
@@ -192,8 +221,12 @@ def _differs_only_by_swaps(old_tokens, new_tokens, pairs):
 def is_term_swap_only(old, new, pairs):
     """True when the texts differ and are byte-identical once each decided-term swap is
     replaced."""
-    return bool(pairs) and old != new and _differs_only_by_swaps(
-        SWAP_TOKEN_RE.findall(old), SWAP_TOKEN_RE.findall(new), pairs
+    return (
+        bool(pairs)
+        and old != new
+        and _differs_only_by_swaps(
+            SWAP_TOKEN_RE.findall(old), SWAP_TOKEN_RE.findall(new), pairs
+        )
     )
 
 
@@ -344,7 +377,11 @@ def yaml_comment_scan(line):
         elif char == "#" and index and line[index - 1] in " \t":
             return (index if line[:index].strip() else None), False
         elif not char.isspace():
-            start_ok = char in "[{," or char in "-:" and line[index + 1 : index + 2] in (" ", "")
+            start_ok = (
+                char in "[{,"
+                or char in "-:"
+                and line[index + 1 : index + 2] in (" ", "")
+            )
         index += 1
     return None, quote is not None
 
@@ -365,8 +402,10 @@ def _trailing_comments(path, text, inside, parse):
     lines = text.splitlines()
     found = {}
     for number, line in enumerate(lines, 1):
-        start = None if number in inside else (
-            _yaml_comment_start(line) if is_yaml else shell_comment_start(line)
+        start = (
+            None
+            if number in inside
+            else (_yaml_comment_start(line) if is_yaml else shell_comment_start(line))
         )
         if start is None or DIRECTIVE_RE.match(line[start:]):
             continue
@@ -375,7 +414,9 @@ def _trailing_comments(path, text, inside, parse):
             continue
         if is_yaml:
             try:
-                same = parse(text) == parse("\n".join(lines[: number - 1] + [code] + lines[number:]))
+                same = parse(text) == parse(
+                    "\n".join(lines[: number - 1] + [code] + lines[number:])
+                )
             except Exception:
                 same = False
             if not same:
@@ -392,7 +433,13 @@ def comment_style(path, text="", hidden=False, parse=None):
     cgo file, whose preamble comment is C code. An `.editorconfig` comment holds editor settings,
     never instructions, so its style holds under `evals/` too."""
     ext = os.path.splitext(path)[1].lower()
-    kind = "hash" if ext in HASH_COMMENT_EXTS else "slash" if ext in SLASH_COMMENT_EXTS else None
+    kind = (
+        "hash"
+        if ext in HASH_COMMENT_EXTS
+        else "slash"
+        if ext in SLASH_COMMENT_EXTS
+        else None
+    )
     if os.path.basename(path) == ".editorconfig":
         return "ini", frozenset(), {}
     if "/evals/" in "/" + path and not hidden or ext == ".go" and 'import "C"' in text:
@@ -424,7 +471,9 @@ def _comment_line_mask(lines, style):
             )
         elif in_block:
             closes = "*/" in stripped
-            mask.append(not closes or stripped.endswith("*/") and stripped.count("*/") == 1)
+            mask.append(
+                not closes or stripped.endswith("*/") and stripped.count("*/") == 1
+            )
             in_block = not closes
         elif not stripped or stripped.startswith("//"):
             mask.append(True)
@@ -459,7 +508,10 @@ def _hunk_is_no_run(old_lines, new_lines, pairs, style, old_start=1):
         if (
             len(kept) == len(new_lines)
             and all(new in (line, code) for (line, code), new in pairs_kept)
-            and (len(kept) < len(old_lines) or any(new != line for (line, _), new in pairs_kept))
+            and (
+                len(kept) < len(old_lines)
+                or any(new != line for (line, _), new in pairs_kept)
+            )
         ):
             return True
         old_lines = [line for line, _ in kept]

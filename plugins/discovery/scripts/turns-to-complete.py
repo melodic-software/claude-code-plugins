@@ -133,7 +133,9 @@ def _derive_data_dir(plugin_root: Path) -> Path | None:
     cache_dir = marketplace_dir.parent
     if cache_dir.name != "cache" or cache_dir.parent.name != "plugins":
         return None
-    plugin_id = re.sub(r"[^A-Za-z0-9_-]", "-", f"{plugin_dir.name}@{marketplace_dir.name}")
+    plugin_id = re.sub(
+        r"[^A-Za-z0-9_-]", "-", f"{plugin_dir.name}@{marketplace_dir.name}"
+    )
     return cache_dir.parent / "data" / plugin_id
 
 
@@ -183,18 +185,29 @@ def _managed_settings_files() -> list[Path]:
     files = [managed_dir / "managed-settings.json"]
     dropin = managed_dir / "managed-settings.d"
     try:
-        names = sorted(n for n in os.listdir(dropin) if n.endswith(".json") and not n.startswith("."))
+        names = sorted(
+            n
+            for n in os.listdir(dropin)
+            if n.endswith(".json") and not n.startswith(".")
+        )
     except OSError:
         names = []
     files.extend(dropin / name for name in names)
     return files
 
 
-def _enabled_plugins(config_dir: Path, project_dir: Path | None) -> tuple[bool, dict[str, bool]]:
+def _enabled_plugins(
+    config_dir: Path, project_dir: Path | None
+) -> tuple[bool, dict[str, bool]]:
     """Read `enabledPlugins` across Claude Code's settings layers; `(found, state)`."""
     files = [config_dir / "settings.json", config_dir / "settings.local.json"]
     if project_dir is not None:
-        files.extend([project_dir / ".claude" / "settings.json", project_dir / ".claude" / "settings.local.json"])
+        files.extend(
+            [
+                project_dir / ".claude" / "settings.json",
+                project_dir / ".claude" / "settings.local.json",
+            ]
+        )
     session_file = os.environ.get("SESSION_SETTINGS_FILE", "").strip()
     if session_file:
         files.append(Path(session_file).expanduser().resolve())
@@ -206,7 +219,9 @@ def _enabled_plugins(config_dir: Path, project_dir: Path | None) -> tuple[bool, 
         if doc is None:
             continue
         plugins = doc.get("enabledPlugins")
-        if isinstance(plugins, dict) and all(isinstance(v, bool) for v in plugins.values()):
+        if isinstance(plugins, dict) and all(
+            isinstance(v, bool) for v in plugins.values()
+        ):
             found = True
             state.update(plugins)
     return found, state
@@ -224,7 +239,11 @@ def find_session_flow(
         script = Path(script_override).expanduser()
         if not script.is_file():
             return None
-        data_dir = Path(data_dir_override).expanduser() if data_dir_override else _derive_data_dir(script.resolve().parents[1])
+        data_dir = (
+            Path(data_dir_override).expanduser()
+            if data_dir_override
+            else _derive_data_dir(script.resolve().parents[1])
+        )
         return (script, data_dir) if data_dir is not None else None
 
     registry = _read_json(config_dir / "plugins" / "installed_plugins.json")
@@ -246,14 +265,20 @@ def find_session_flow(
         best_rank = -1
         best_script: Path | None = None
         for entry in entries:
-            if not isinstance(entry, dict) or not isinstance(entry.get("installPath"), str):
+            if not isinstance(entry, dict) or not isinstance(
+                entry.get("installPath"), str
+            ):
                 continue
             scope = entry.get("scope", "user")
             if scope not in _SCOPE_RANK:
                 continue
-            if scope in ("project", "local") and not _same_dir(str(entry.get("projectPath") or ""), project):
+            if scope in ("project", "local") and not _same_dir(
+                str(entry.get("projectPath") or ""), project
+            ):
                 continue
-            script = Path(entry["installPath"]).expanduser() / "scripts" / "dispatches.py"
+            script = (
+                Path(entry["installPath"]).expanduser() / "scripts" / "dispatches.py"
+            )
             if not script.is_file():
                 continue
             if _SCOPE_RANK[scope] >= best_rank:
@@ -263,7 +288,10 @@ def find_session_flow(
             data_dir = (
                 Path(data_dir_override).expanduser()
                 if data_dir_override
-                else config_dir / "plugins" / "data" / re.sub(r"[^A-Za-z0-9_-]", "-", plugin_id)
+                else config_dir
+                / "plugins"
+                / "data"
+                / re.sub(r"[^A-Za-z0-9_-]", "-", plugin_id)
             )
             return best_script, data_dir
     return None
@@ -279,7 +307,15 @@ def read_store(
     ceiling: int,
 ) -> tuple[dict | None, str, str | None]:
     """Invoke session-flow's dispatches.py; `(data, fallback_reason, error)`."""
-    argv = [sys.executable or "python3", "-I", str(script), "--data-dir", str(data_dir), "--ceiling", str(ceiling)]
+    argv = [
+        sys.executable or "python3",
+        "-I",
+        str(script),
+        "--data-dir",
+        str(data_dir),
+        "--ceiling",
+        str(ceiling),
+    ]
     if sources_file:
         argv += ["--sources-file", sources_file]
     if agent_type:
@@ -287,11 +323,17 @@ def read_store(
     if since:
         argv += ["--since", since]
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        done = subprocess.run(
+            argv, capture_output=True, text=True, encoding="utf-8", timeout=120
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         return None, "", f"session-flow store reader failed to run: {exc}"
     if done.returncode == 3:
-        return None, "no session-flow store yet; run /session-flow:audit-sessions to collect", None
+        return (
+            None,
+            "no session-flow store yet; run /session-flow:audit-sessions to collect",
+            None,
+        )
     try:
         envelope = json.loads(done.stdout)
     except ValueError:
@@ -376,18 +418,39 @@ def table(headers: list[str], body: list[list[object]]) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--root", help="one transcripts root; default: session-flow store, else each local source's projects directory")
+    ap.add_argument(
+        "--root",
+        help="one transcripts root; default: session-flow store, else each local source's projects directory",
+    )
     ap.add_argument(
         "--agent-type", default=DEFAULT_TYPES, help="comma-separated agentType filter"
     )
     ap.add_argument("--since", type=date.fromisoformat, metavar="YYYY-MM-DD")
     ap.add_argument("--ceiling", type=int, default=40, help="turn ceiling (default 40)")
     ap.add_argument("--json", action="store_true", help="emit JSON instead of markdown")
-    ap.add_argument("--sources-file", default="", help="a transcript sources file, whose identifiers markdown redacts")
-    ap.add_argument("--redact-identifiers", default="", help="comma-separated names and paths markdown also redacts")
-    ap.add_argument("--diagnostics-dir", help="write a lookup gap here as a diagnostics record")
-    ap.add_argument("--session-flow-script", default="", help="path to session-flow's scripts/dispatches.py")
-    ap.add_argument("--session-flow-data-dir", default="", help="path to session-flow's plugin data directory")
+    ap.add_argument(
+        "--sources-file",
+        default="",
+        help="a transcript sources file, whose identifiers markdown redacts",
+    )
+    ap.add_argument(
+        "--redact-identifiers",
+        default="",
+        help="comma-separated names and paths markdown also redacts",
+    )
+    ap.add_argument(
+        "--diagnostics-dir", help="write a lookup gap here as a diagnostics record"
+    )
+    ap.add_argument(
+        "--session-flow-script",
+        default="",
+        help="path to session-flow's scripts/dispatches.py",
+    )
+    ap.add_argument(
+        "--session-flow-data-dir",
+        default="",
+        help="path to session-flow's plugin data directory",
+    )
     args = ap.parse_args()
 
     wanted = {t.strip() for t in args.agent_type.split(",") if t.strip()}
@@ -403,7 +466,9 @@ def main() -> int:
         try:
             list(os.scandir(roots[0]))
         except OSError as exc:
-            print(f"error: cannot read root {roots[0]}: {exc.strerror}", file=sys.stderr)
+            print(
+                f"error: cannot read root {roots[0]}: {exc.strerror}", file=sys.stderr
+            )
             return 2
         rows, skipped, unfinished = scan_local_roots(roots, wanted, since, args.ceiling)
     else:
@@ -450,7 +515,11 @@ def main() -> int:
             )
             gap_header = transcript_sources.report_header(diag_path, gaps, [])
             unread = {gap.source for gap in gaps}
-            roots = [Path(e.config_dir) / "projects" for e in sources.local() if e.name not in unread]
+            roots = [
+                Path(e.config_dir) / "projects"
+                for e in sources.local()
+                if e.name not in unread
+            ]
             header = [
                 f"Source: local sources ({fallback_reason})",
                 *gap_header,
@@ -460,7 +529,9 @@ def main() -> int:
                     if not entry.is_local
                 ),
             ]
-            rows, skipped, unfinished = scan_local_roots(roots, wanted, since, args.ceiling)
+            rows, skipped, unfinished = scan_local_roots(
+                roots, wanted, since, args.ceiling
+            )
 
     rows.sort(key=lambda r: (r["date"], r["agentType"]))
     summary = summarize(rows)
@@ -473,31 +544,37 @@ def main() -> int:
             file=sys.stderr,
         )
     if args.json:
-        print(json.dumps({"header": header, "dispatches": rows, "summary": summary}, indent=2))
+        print(
+            json.dumps(
+                {"header": header, "dispatches": rows, "summary": summary}, indent=2
+            )
+        )
         return 0
     try:
-        publisher = publish.publisher(args.sources_file, args.redact_identifiers, sources=sources)
+        publisher = publish.publisher(
+            args.sources_file, args.redact_identifiers, sources=sources
+        )
     except publish.PublishError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    dispatches = (
-        table(
-            ["date", "agentType", "turns", "hit_ceiling", "resumed"],
+    dispatches = table(
+        ["date", "agentType", "turns", "hit_ceiling", "resumed"],
+        [
             [
-                [
-                    r["date"],
-                    r["agentType"],
-                    r["turns"],
-                    "yes" if r["hit_ceiling"] else "no",
-                    r["resumed"],
-                ]
-                for r in rows
-            ],
-        )
+                r["date"],
+                r["agentType"],
+                r["turns"],
+                "yes" if r["hit_ceiling"] else "no",
+                r["resumed"],
+            ]
+            for r in rows
+        ],
     )
     cols = ("agentType", "n", "min", "p50", "p90", "max", "at_ceiling")
     totals = table(list(cols), [[s[k] for k in cols] for s in summary])
-    lead = "\n".join(transcript_sources.report_header_md(header)) + ("\n" if header else "")
+    lead = "\n".join(transcript_sources.report_header_md(header)) + (
+        "\n" if header else ""
+    )
     print(publisher.redact(f"{lead}{dispatches}\n\n{totals}"))
     return 0
 

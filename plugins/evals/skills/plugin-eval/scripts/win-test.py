@@ -132,7 +132,8 @@ def decide(results, health, validity, margin, max_cost):
     if NR.is_number(cost) and cost > max_cost:
         return stop(
             "cost",
-            "pass a cost %.2f USD, above the %.2f USD a pass may spend" % (cost, max_cost),
+            "pass a cost %.2f USD, above the %.2f USD a pass may spend"
+            % (cost, max_cost),
         )
     out = excluded_cells(health)
     rows = {label: NR.case_rows(doc)[0] for label, doc in results.items()}
@@ -170,7 +171,9 @@ def decide(results, health, validity, margin, max_cost):
             ),
         )
     if "b" not in rows:
-        lines.append("proceed: the baseline passes every gate (a/a upper end %+.2f)" % hi)
+        lines.append(
+            "proceed: the baseline passes every gate (a/a upper end %+.2f)" % hi
+        )
         return None, lines
     b = rows["b"]
     bm, blo, bhi, _ = change(b, a, names)
@@ -214,12 +217,20 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--a", required=True, help="result of the unchanged skill")
-    parser.add_argument("--a2", required=True, help="second result of the unchanged skill")
+    parser.add_argument(
+        "--a2", required=True, help="second result of the unchanged skill"
+    )
     parser.add_argument("--edit", help="result with the proposed edit applied")
-    parser.add_argument("--health", action="append", default=[], help="a summarize.mjs summary")
-    parser.add_argument("--validity", action="append", default=[], help="a run-validity output")
+    parser.add_argument(
+        "--health", action="append", default=[], help="a summarize.mjs summary"
+    )
+    parser.add_argument(
+        "--validity", action="append", default=[], help="a run-validity output"
+    )
     parser.add_argument("--margin", type=float, default=0.05, help="superiority margin")
-    parser.add_argument("--max-cost-usd", type=float, default=5.0, help="per-pass ceiling")
+    parser.add_argument(
+        "--max-cost-usd", type=float, default=5.0, help="per-pass ceiling"
+    )
     args = parser.parse_args(argv)
     try:
         results = {"a": load(args.a), "a2": load(args.a2)}

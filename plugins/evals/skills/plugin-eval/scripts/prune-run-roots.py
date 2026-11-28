@@ -50,8 +50,7 @@ STATE_PREFIX = ".docker-link-swap"
 
 def shared_dirs():
     return {
-        os.path.realpath(p)
-        for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())
+        os.path.realpath(p) for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())
     }
 
 
@@ -151,10 +150,14 @@ def classify(path, ev_root, home_root, now):
         return "refused", "%s itself, which holds every run's root" % ev_root
     legacy = is_legacy(real, home_root)
     if os.path.dirname(real) != ev_root and not legacy:
-        return "refused", "not directly under %s and not a legacy %s/.ev* or %s/ev* root" % (
-            ev_root,
-            home_root,
-            home_root,
+        return (
+            "refused",
+            "not directly under %s and not a legacy %s/.ev* or %s/ev* root"
+            % (
+                ev_root,
+                home_root,
+                home_root,
+            ),
         )
     try:
         if not has_sandbox(real):
@@ -164,7 +167,11 @@ def classify(path, ev_root, home_root, now):
                     "only after checking its contents" % SANDBOX_PREFIX
                 )
             return "kept", "holds no %s* sandbox" % SANDBOX_PREFIX
-        if legacy and not os.path.basename(real).startswith(".") and not only_sandboxes(real):
+        if (
+            legacy
+            and not os.path.basename(real).startswith(".")
+            and not only_sandboxes(real)
+        ):
             return "kept", (
                 "holds entries other than %s* sandboxes, so not a run root; remove it "
                 "by hand only after checking its contents" % SANDBOX_PREFIX
@@ -178,7 +185,9 @@ def classify(path, ev_root, home_root, now):
 
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
-        sys.stderr.write("error: prune-run-roots needs Python %d.%d or newer\n" % MIN_PYTHON)
+        sys.stderr.write(
+            "error: prune-run-roots needs Python %d.%d or newer\n" % MIN_PYTHON
+        )
         return 2
     parser = argparse.ArgumentParser(
         prog="prune-run-roots",
@@ -201,10 +210,14 @@ def main(argv=None):
     ev = os.path.join(home, ".ev")
     ev_root = os.path.realpath(ev)
     if ev_root in shared_dirs():
-        sys.stderr.write("error: %s resolves to %s, a shared directory\n" % (ev, ev_root))
+        sys.stderr.write(
+            "error: %s resolves to %s, a shared directory\n" % (ev, ev_root)
+        )
         return 2
     if not os.path.isdir("/proc/self/fd"):
-        sys.stderr.write("error: /proc cannot be read, so open files cannot be checked\n")
+        sys.stderr.write(
+            "error: /proc cannot be read, so open files cannot be checked\n"
+        )
         return 2
 
     if args.paths:

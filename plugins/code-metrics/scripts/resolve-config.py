@@ -155,7 +155,11 @@ def _invalid(
         )
     if key in threshold_keys and not (value is None or _is_number(value)):
         return "a reference must be a number or null"
-    if parts[0] == "languages" and len(parts) > 1 and not LANGUAGE_ID.fullmatch(parts[1]):
+    if (
+        parts[0] == "languages"
+        and len(parts) > 1
+        and not LANGUAGE_ID.fullmatch(parts[1])
+    ):
         return "a language id must be lowercase kebab-case"
     language_node = parts[0] == "languages" and (
         len(parts) == 2 or (len(parts) == 3 and parts[2] == "collectors")
@@ -165,7 +169,9 @@ def _invalid(
     default = _lookup(defaults, parts)
     if isinstance(default, dict):
         return "must be a mapping"
-    collectors = len(parts) == 4 and parts[0] == "languages" and parts[2] == "collectors"
+    collectors = (
+        len(parts) == 4 and parts[0] == "languages" and parts[2] == "collectors"
+    )
     if (isinstance(default, list) or collectors) and not (
         value is None or isinstance(value, list)
     ):
@@ -253,8 +259,13 @@ def ecosystem_layer_paths(
     home: str, root: str, language: str, warnings: list[str]
 ) -> list[tuple[str, str]]:
     """A language record's layers: the convention home, else the legacy .claude/ecosystems."""
-    paths = [("user-global", os.path.join(home, ".claude", "ecosystems", f"{language}.yaml"))]
-    for layer, name in (("team", f"{language}.yaml"), ("local", f"{language}.local.yaml")):
+    paths = [
+        ("user-global", os.path.join(home, ".claude", "ecosystems", f"{language}.yaml"))
+    ]
+    for layer, name in (
+        ("team", f"{language}.yaml"),
+        ("local", f"{language}.local.yaml"),
+    ):
         new = f"{root}/docs/conventions/ecosystems/{name}"
         old = f"{root}/.claude/ecosystems/{name}"
         if os.path.isfile(new) and os.path.isfile(old):
@@ -376,7 +387,9 @@ def resolve(
                 collectors[measure] = kept
     ecosystems: dict[str, Any] = {}
     listed = [
-        language for language in (config.get("languages") or {}) if LANGUAGE_ID.fullmatch(str(language))
+        language
+        for language in (config.get("languages") or {})
+        if LANGUAGE_ID.fullmatch(str(language))
     ]
     for language in listed if ecosystem_paths else []:
         eco: dict[str, Any] = {}

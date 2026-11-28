@@ -148,7 +148,10 @@ def stat_fields(pid):
     rest = raw[raw.rindex(b")") + 1 :].split()
     if len(rest) < 20:
         raise NoMatch(f"pid {pid} stat has too few fields")
-    ppid, start = rest[1].decode("ascii", "replace"), rest[19].decode("ascii", "replace")
+    ppid, start = (
+        rest[1].decode("ascii", "replace"),
+        rest[19].decode("ascii", "replace"),
+    )
     if not (INT.fullmatch(ppid) and INT.fullmatch(start)):
         raise NoMatch(f"pid {pid} stat fields are not integers")
     return ppid, start
@@ -196,9 +199,12 @@ def children(pid):
 
 
 def display(cmdline):
-    text = cmdline.rstrip(b"\0").replace(b"\0", b" ").decode("utf-8", "backslashreplace")
+    text = (
+        cmdline.rstrip(b"\0").replace(b"\0", b" ").decode("utf-8", "backslashreplace")
+    )
     return "".join(
-        c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in text
+        c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+        for c in text
     )
 
 
@@ -242,7 +248,9 @@ def parse(argv):
     if any(unprintable(a) for a in recorder):
         raise Usage("a recorder argument holds an unprintable character")
     if os.path.basename(recorder[0]) in ELEVATION:
-        raise Usage(f"the recorder starts with {recorder[0]}; drop it and pass --elevate")
+        raise Usage(
+            f"the recorder starts with {recorder[0]}; drop it and pass --elevate"
+        )
     if not any("<pid>" in a for a in recorder):
         raise Usage("the recorder names no <pid>")
     if not os.path.isabs(args.capture) or unprintable(args.capture):
@@ -283,7 +291,9 @@ def bind(args):
             raise NoMatch(f"pid {args.pid} has {len(kids)} child processes, not one")
         kid = live(kids[0])
         if kid["uid"] != own or kid["ppid"] != args.pid:
-            raise NoMatch(f"child pid {kid['pid']} is not this user's child of {args.pid}")
+            raise NoMatch(
+                f"child pid {kid['pid']} is not this user's child of {args.pid}"
+            )
         bound.append((f"child {kid['pid']} of {args.pid}", kid))
     return bound
 
@@ -297,7 +307,9 @@ def build(bound, recorder, capture, elevate):
         a = a.replace("<pid>", target)
         if not staged or "<file>" not in a:
             return shlex.quote(a.replace("<file>", capture))
-        return '"$stage/capture"'.join(shlex.quote(p) if p else "" for p in a.split("<file>"))
+        return '"$stage/capture"'.join(
+            shlex.quote(p) if p else "" for p in a.split("<file>")
+        )
 
     run = " ".join(word(a) for a in recorder)
     if elevate:
@@ -306,7 +318,7 @@ def build(bound, recorder, capture, elevate):
         run += ' >"$capture"'
     elif staged:
         run = (
-            f'stage=$({elevate} mktemp -d) || {{ printf \'could not make a stage directory\\n\' >&2; exit 1; }}\n'
+            f"stage=$({elevate} mktemp -d) || {{ printf 'could not make a stage directory\\n' >&2; exit 1; }}\n"
             + run
         )
     checks = [
@@ -319,8 +331,8 @@ def build(bound, recorder, capture, elevate):
         hand_back = (
             f'if {elevate} test -e "$stage/capture"; then\n'
             f'  {elevate} cat -- "$stage/capture" >"$capture" ||\n'
-            '    printf \'could not hand %s back\\n\' "$capture" >&2\n'
-            'fi\n'
+            "    printf 'could not hand %s back\\n' \"$capture\" >&2\n"
+            "fi\n"
             f'{elevate} rm -rf -- "$stage"\n'
         )
     values = {
@@ -359,7 +371,10 @@ def main(argv):
     try:
         write(args.write, text, 0o600 if args.elevate else 0o700)
     except OSError as e:
-        print(f"usage: cannot write a new script at {args.write}: {e.strerror}", file=sys.stderr)
+        print(
+            f"usage: cannot write a new script at {args.write}: {e.strerror}",
+            file=sys.stderr,
+        )
         return 2
     for label, proc in bound:
         print(f"# {describe(label, proc)}")

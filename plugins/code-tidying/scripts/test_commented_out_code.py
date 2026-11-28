@@ -191,13 +191,7 @@ class PowerShell(unittest.TestCase):
         self.assertEqual(lines(rows), {1}, rows)
 
     def test_comment_based_help_is_not_flagged(self):
-        src = (
-            "<#\n"
-            ".SYNOPSIS\n"
-            "    $result = Invoke-Thing -Name 'a'\n"
-            "#>\n"
-            "$x = 1\n"
-        )
+        src = "<#\n.SYNOPSIS\n    $result = Invoke-Thing -Name 'a'\n#>\n$x = 1\n"
         code, rows, err = scan(src, ".ps1")
         self.assertEqual(code, 0, err)
         self.assertEqual(rows, [], rows)

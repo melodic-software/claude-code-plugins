@@ -20,7 +20,9 @@ for _path in (str(SCRIPTS), str(PLUGIN_SCRIPTS)):
         sys.path.insert(0, _path)
 
 
-def run_cli(script: str, *args: str, env: dict | None = None) -> subprocess.CompletedProcess[str]:
+def run_cli(
+    script: str, *args: str, env: dict | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run an audit-sessions script, or a plugin-level one it uses, by subprocess, as a consumer would."""
     path = SCRIPTS / script if (SCRIPTS / script).is_file() else PLUGIN_SCRIPTS / script
     if script == "collect.py" and args[:1] in (("collect",), ("migrate",)):
@@ -37,16 +39,30 @@ def run_cli(script: str, *args: str, env: dict | None = None) -> subprocess.Comp
 
 def config_env(projects: Path, base: dict | None = None) -> dict:
     """An environment whose local transcript source is the configuration directory holding `projects`."""
-    return {**(os.environ if base is None else base), "CLAUDE_CONFIG_DIR": str(projects.parent)}
+    return {
+        **(os.environ if base is None else base),
+        "CLAUDE_CONFIG_DIR": str(projects.parent),
+    }
 
 
-def collect_cli(data_dir: Path, projects: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def collect_cli(
+    data_dir: Path, projects: Path, *args: str
+) -> subprocess.CompletedProcess[str]:
     """`collect.py collect` over the local source whose `projects` directory is `projects`."""
-    return run_cli("collect.py", "collect", "--data-dir", str(data_dir), *args, env=config_env(projects))
+    return run_cli(
+        "collect.py",
+        "collect",
+        "--data-dir",
+        str(data_dir),
+        *args,
+        env=config_env(projects),
+    )
 
 
 def stored_records(data_dir: Path, source: str = "local") -> list[Path]:
-    return sorted((data_dir / "audit-sessions" / "store" / "v2" / source).glob("p-*/*.json"))
+    return sorted(
+        (data_dir / "audit-sessions" / "store" / "v2" / source).glob("p-*/*.json")
+    )
 
 
 def envelope(result: subprocess.CompletedProcess[str]) -> dict:
@@ -63,6 +79,7 @@ def data_dir(tmp_path: Path) -> Path:
 @pytest.fixture
 def copy_fixture(tmp_path: Path):
     """Copy a named fixture tree under `fixtures/` to the `projects` directory of a configuration directory under `tmp_path`."""
+
     def _copy(name: str) -> Path:
         dest = tmp_path / "configs" / name / "projects"
         shutil.copytree(FIXTURES / name, dest)
@@ -125,15 +142,33 @@ def fleet(tmp_path, multi):
     shutil.copytree(root, other / "projects")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "claude").write_text(f"#!/bin/sh\necho '{FAKE_CC_VERSION} (Claude Code)'\n", encoding="utf-8")
+    (bin_dir / "claude").write_text(
+        f"#!/bin/sh\necho '{FAKE_CC_VERSION} (Claude Code)'\n", encoding="utf-8"
+    )
     (bin_dir / "claude").chmod(0o755)
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
     sources = tmp_path / "sources.json"
-    sources.write_text(json.dumps({
-        "schema": "transcript-sources/v1",
-        "sources": [
-            {"name": "host-a-wsl", "host": "host-a", "platform": "wsl", "config_dir": str(root.parent)},
-            {"name": "host-b-wsl", "host": "host-b", "platform": "wsl", "config_dir": str(other), "via": ["sh", "-c"]},
-        ],
-    }), encoding="utf-8")
+    sources.write_text(
+        json.dumps(
+            {
+                "schema": "transcript-sources/v1",
+                "sources": [
+                    {
+                        "name": "host-a-wsl",
+                        "host": "host-a",
+                        "platform": "wsl",
+                        "config_dir": str(root.parent),
+                    },
+                    {
+                        "name": "host-b-wsl",
+                        "host": "host-b",
+                        "platform": "wsl",
+                        "config_dir": str(other),
+                        "via": ["sh", "-c"],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
     return sources, env, root, other

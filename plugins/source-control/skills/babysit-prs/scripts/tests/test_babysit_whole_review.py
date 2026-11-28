@@ -559,9 +559,7 @@ class Toggle(unittest.TestCase):
             self.run_toggle([0, 0], pr_state(body=body)),
             ({"toggled": True}, ["draft", "ready"]),
         )
-        out, writes = self.run_toggle(
-            [], pr_state(labels=("do-not-merge",), body=body)
-        )
+        out, writes = self.run_toggle([], pr_state(labels=("do-not-merge",), body=body))
         self.assertEqual(out, {"toggled": False, "skipped": "hold-label"})
         self.assertEqual(writes, [])
 

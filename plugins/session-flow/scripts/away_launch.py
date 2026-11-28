@@ -23,7 +23,11 @@ def managed_base() -> Path:
     if sys.platform == "darwin":
         return Path("/Library/Application Support/ClaudeCode/managed-settings.json")
     if sys.platform == "win32":
-        return Path(os.environ.get("PROGRAMFILES") or "C:\\Program Files") / "ClaudeCode" / "managed-settings.json"
+        return (
+            Path(os.environ.get("PROGRAMFILES") or "C:\\Program Files")
+            / "ClaudeCode"
+            / "managed-settings.json"
+        )
     return Path("/etc/claude-code/managed-settings.json")
 
 
@@ -31,7 +35,9 @@ def managed_files(base: Path) -> list[Path]:
     """The base file, then its managed-settings.d drop-ins in name order, hidden and non-JSON skipped."""
     try:
         dropins = sorted(
-            p for p in (base.parent / "managed-settings.d").iterdir() if p.suffix == ".json" and not p.name.startswith(".")
+            p
+            for p in (base.parent / "managed-settings.d").iterdir()
+            if p.suffix == ".json" and not p.name.startswith(".")
         )
     except OSError:
         dropins = []
@@ -48,9 +54,14 @@ def _managed_setting(files: list[Path], *keys: str) -> tuple[Path | None, object
     return found
 
 
-def launch_warnings(config_dir: Path, project: Path, managed: Path | None = None) -> list[str]:
+def launch_warnings(
+    config_dir: Path, project: Path, managed: Path | None = None
+) -> list[str]:
     user = config_dir / "settings.json"
-    local, shared = project / ".claude" / "settings.local.json", project / ".claude" / "settings.json"
+    local, shared = (
+        project / ".claude" / "settings.local.json",
+        project / ".claude" / "settings.json",
+    )
     managed_set = managed_files(managed or managed_base())
     warnings = []
     # A project or local file that sets the key turns the feature off when managed and user leave it
@@ -61,7 +72,14 @@ def launch_warnings(config_dir: Path, project: Path, managed: Path | None = None
     if value is not None:
         off = path if value is False else None
     else:
-        off = next((p for p in (local, shared) if _setting(p, "autoContinueAtUsageLimit") is not None), None)
+        off = next(
+            (
+                p
+                for p in (local, shared)
+                if _setting(p, "autoContinueAtUsageLimit") is not None
+            ),
+            None,
+        )
     if off is not None:
         warnings.append(
             f"autoContinueAtUsageLimit is off ({off}): a usage limit ends the run instead of waiting for the reset."
@@ -76,5 +94,7 @@ def launch_warnings(config_dir: Path, project: Path, managed: Path | None = None
             f"sandboxing is on ({path}): a sandboxed command's network prompt cannot be refused by a "
             "hook and will wait for the person."
         )
-    warnings.append("keep the machine awake: after a long sleep the usage-limit resume waits for Enter.")
+    warnings.append(
+        "keep the machine awake: after a long sleep the usage-limit resume waits for Enter."
+    )
     return warnings

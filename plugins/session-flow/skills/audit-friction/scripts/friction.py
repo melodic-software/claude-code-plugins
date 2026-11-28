@@ -79,9 +79,13 @@ CLASS_HINTS = (
     ("interrupt", "A"),
     ("correction", "A"),
 )
-RULE_LINE = re.compile(r"^effective (allow|ask|deny) scopes=(\S+) precedence_basis=\S+ (.+)$")
+RULE_LINE = re.compile(
+    r"^effective (allow|ask|deny) scopes=(\S+) precedence_basis=\S+ (.+)$"
+)
 RULE_SPEC = re.compile(r"^([\w*.-]+)(?:\((.*)\))?$", re.S)
-SHAPE_FLAGS_MISS = frozenset({"cd-prefix", "env-prefix", "compound", "substitution", "heredoc", "multiline"})
+SHAPE_FLAGS_MISS = frozenset(
+    {"cd-prefix", "env-prefix", "compound", "substitution", "heredoc", "multiline"}
+)
 
 
 def unpublished(text: str) -> str:
@@ -89,13 +93,24 @@ def unpublished(text: str) -> str:
 
 
 def emit(
-    schema: str, status: str, summary: str, data: dict, code: int, fmt: str = "json", md: str = "",
+    schema: str,
+    status: str,
+    summary: str,
+    data: dict,
+    code: int,
+    fmt: str = "json",
+    md: str = "",
     md_out: Callable[[str], str] = unpublished,
 ) -> int:
     if fmt == "md":
         print(md_out(md or summary))
     else:
-        print(json.dumps({"schema": schema, "status": status, "summary": summary, "data": data}, indent=2))
+        print(
+            json.dumps(
+                {"schema": schema, "status": status, "summary": summary, "data": data},
+                indent=2,
+            )
+        )
     return code
 
 
@@ -120,9 +135,23 @@ def _ts(value: object) -> float | None:
         return None
 
 
-def collect_source(data_dir: Path, entry: transcript_sources.SourceEntry, since: str, args: argparse.Namespace) -> dict:
+def collect_source(
+    data_dir: Path,
+    entry: transcript_sources.SourceEntry,
+    since: str,
+    args: argparse.Namespace,
+) -> dict:
     """Collect one `--source` directory, and only it; a gap's `retry_argv` reaches it again through `--config-dir`."""
-    argv = ["--data-dir", str(data_dir), "--config-dir", entry.config_dir, "--source", entry.name, "--since", since]
+    argv = [
+        "--data-dir",
+        str(data_dir),
+        "--config-dir",
+        entry.config_dir,
+        "--source",
+        entry.name,
+        "--since",
+        since,
+    ]
     for flag in ("retention_days", "excerpt_chars", "excerpt_words", "lock_name"):
         if getattr(args, flag) is not None:
             argv += ["--" + flag.replace("_", "-"), str(getattr(args, flag))]
@@ -140,10 +169,14 @@ def stored_roots(records: list[dict], skip: set[str]) -> list[dict]:
         name, config = origin.get("source"), origin.get("config_dir")
         if isinstance(name, str) and isinstance(config, str) and name not in skip:
             roots.setdefault(name, str(Path(config) / "projects"))
-    return [{"root": root, "via": f"source {name}"} for name, root in sorted(roots.items())]
+    return [
+        {"root": root, "via": f"source {name}"} for name, root in sorted(roots.items())
+    ]
 
 
-def selected(record: dict, since: float, until: float, project: str | None, sessions: set[str]) -> bool:
+def selected(
+    record: dict, since: float, until: float, project: str | None, sessions: set[str]
+) -> bool:
     if sessions and record.get("session_id") not in sessions:
         return False
     block = record.get("time")
@@ -153,7 +186,9 @@ def selected(record: dict, since: float, until: float, project: str | None, sess
     if end is None or end < since or (start is not None and start >= until):
         return False
     if project:
-        haystack = " ".join(str(record.get(k) or "") for k in ("repo_identity", "cwd")).lower()
+        haystack = " ".join(
+            str(record.get(k) or "") for k in ("repo_identity", "cwd")
+        ).lower()
         return project.lower() in haystack
     return True
 
@@ -170,7 +205,9 @@ def aggregate(records: list[dict]) -> dict:
         friction = record.get("friction")
         active_s += (record.get("time") or {}).get("active_s") or 0
         turns += (record.get("human") or {}).get("turns") or 0
-        perf["usage_limit_notices"] += (record.get("rate_limit") or {}).get("usage_limit_notices") or 0
+        perf["usage_limit_notices"] += (record.get("rate_limit") or {}).get(
+            "usage_limit_notices"
+        ) or 0
         stop_hooks = record.get("stop_hooks") or {}
         perf["stop_hook_wait_ms"] += stop_hooks.get("wait_ms_total") or 0
         perf["stop_hook_ms"] += stop_hooks.get("ms_total") or 0
@@ -188,15 +225,31 @@ def aggregate(records: list[dict]) -> dict:
         dropped += friction.get("events_dropped") or 0
         duplicates += friction.get("duplicates_dropped") or 0
         for event in friction.get("events") or []:
-            if event.get("kind") in ("denied", "prompt-approved") and event.get("shape"):
-                shapes[(event["kind"], event.get("cause"), event.get("tool"), event["shape"])] += 1
+            if event.get("kind") in ("denied", "prompt-approved") and event.get(
+                "shape"
+            ):
+                shapes[
+                    (
+                        event["kind"],
+                        event.get("cause"),
+                        event.get("tool"),
+                        event["shape"],
+                    )
+                ] += 1
                 flags.update(event.get("flags") or [])
             if "next_tool" in event and event.get("key"):
                 tally = next_tools[(event.get("side"), event["key"])].setdefault(
-                    event["next_tool"] or "none", {"count": 0, "ok": 0, "failed": 0, "unknown": 0}
+                    event["next_tool"] or "none",
+                    {"count": 0, "ok": 0, "failed": 0, "unknown": 0},
                 )
                 tally["count"] += 1
-                tally["ok" if event.get("next_ok") is True else "failed" if event.get("next_ok") is False else "unknown"] += 1
+                tally[
+                    "ok"
+                    if event.get("next_ok") is True
+                    else "failed"
+                    if event.get("next_ok") is False
+                    else "unknown"
+                ] += 1
             if len(events) < EVENT_LIMIT:
                 events.append({"session_id": record.get("session_id"), **event})
             else:
@@ -211,7 +264,11 @@ def aggregate(records: list[dict]) -> dict:
             "per_session": round(c["count"] / len(records), 3),
             "per_active_hour": round(c["count"] / hours, 3) if hours else None,
             "class_hint": class_hint(key),
-            **({"next_tool": next_tools[(side, key)]} if (side, key) in next_tools else {}),
+            **(
+                {"next_tool": next_tools[(side, key)]}
+                if (side, key) in next_tools
+                else {}
+            ),
         }
         for (side, key), c in counts.items()
     ]
@@ -222,9 +279,14 @@ def aggregate(records: list[dict]) -> dict:
         "active_hours": round(hours, 2),
         "typed_turns": turns,
         "rows": rows,
-        "class_totals": dict(sum((Counter({r["class_hint"] or "-": r["count"]}) for r in rows), Counter())),
+        "class_totals": dict(
+            sum(
+                (Counter({r["class_hint"] or "-": r["count"]}) for r in rows), Counter()
+            )
+        ),
         "shapes": [
-            {"kind": k, "cause": c, "tool": t, "shape": s, "count": n} for (k, c, t, s), n in shapes.most_common(TOP * 2)
+            {"kind": k, "cause": c, "tool": t, "shape": s, "count": n}
+            for (k, c, t, s), n in shapes.most_common(TOP * 2)
         ],
         "shape_flags": dict(flags),
         "perf": dict(perf),
@@ -243,7 +305,9 @@ def render_mine(data: dict) -> str:
         f"{data['active_hours']} active hours, {data['typed_turns']} typed turns, "
         f"{data['duplicates_dropped']} duplicate result records dropped.",
         "",
-        "Projects roots: " + "; ".join(f"{r['root']} ({r['via']})" for r in data["projects_roots"]) + ".",
+        "Projects roots: "
+        + "; ".join(f"{r['root']} ({r['via']})" for r in data["projects_roots"])
+        + ".",
     ]
     lines[2:2] = transcript_sources.report_header_md(data["header"])
     lines += [f"\nWarning: {w}" for w in data["warnings"]]
@@ -261,18 +325,40 @@ def render_mine(data: dict) -> str:
         lines.append(f"\n{len(data['rows']) - TOP} more keys in the JSON output.")
     followed = [r for r in data["rows"] if r.get("next_tool")]
     if followed:
-        lines += ["", "Next tool after a hook-block denial (ok/failed/unknown):", "",
-                  "| Side | Key | Next tool | Count | Ok | Failed | Unknown |", "|---|---|---|---|---|---|---|"]
+        lines += [
+            "",
+            "Next tool after a hook-block denial (ok/failed/unknown):",
+            "",
+            "| Side | Key | Next tool | Count | Ok | Failed | Unknown |",
+            "|---|---|---|---|---|---|---|",
+        ]
         for row in followed[:TOP]:
             key = _cell(row["key"])
-            for tool, t in sorted(row["next_tool"].items(), key=lambda kv: (-kv[1]["count"], kv[0])):
-                lines.append(f"| {row['side']} | {key} | {_cell(tool)} | {t['count']} | {t['ok']} | {t['failed']} | {t['unknown']} |")
-    lines += ["", "Shape flags: " + (", ".join(f"{k} {v}" for k, v in sorted(data["shape_flags"].items())) or "none")]
+            for tool, t in sorted(
+                row["next_tool"].items(), key=lambda kv: (-kv[1]["count"], kv[0])
+            ):
+                lines.append(
+                    f"| {row['side']} | {key} | {_cell(tool)} | {t['count']} | {t['ok']} | {t['failed']} | {t['unknown']} |"
+                )
+    lines += [
+        "",
+        "Shape flags: "
+        + (
+            ", ".join(f"{k} {v}" for k, v in sorted(data["shape_flags"].items()))
+            or "none"
+        ),
+    ]
     perf = dict(data["perf"])
     wait, summed = perf.pop("stop_hook_wait_ms", 0), perf.pop("stop_hook_ms", 0)
-    lines += ["", f"Stop-hook wait: {wait} ms, the slowest hook per stop summed over stops "
-                  f"(parallel hook time, every hook's duration summed: {summed} ms)."]
-    lines += ["", "Perf: " + (", ".join(f"{k} {v}" for k, v in sorted(perf.items())) or "none")]
+    lines += [
+        "",
+        f"Stop-hook wait: {wait} ms, the slowest hook per stop summed over stops "
+        f"(parallel hook time, every hook's duration summed: {summed} ms).",
+    ]
+    lines += [
+        "",
+        "Perf: " + (", ".join(f"{k} {v}" for k, v in sorted(perf.items())) or "none"),
+    ]
     return "\n".join(lines)
 
 
@@ -280,15 +366,31 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     data_dir = Path(args.data_dir)
     now = datetime.now(timezone.utc)
     try:
-        since = _day(args.since) if args.since else (now - timedelta(days=args.days)).replace(hour=0, minute=0, second=0, microsecond=0)
-        until = _day(args.until) + timedelta(days=1) if args.until else now + timedelta(seconds=1)
+        since = (
+            _day(args.since)
+            if args.since
+            else (now - timedelta(days=args.days)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+        )
+        until = (
+            _day(args.until) + timedelta(days=1)
+            if args.until
+            else now + timedelta(seconds=1)
+        )
     except ValueError:
         return emit(MINE_SCHEMA, "error", "--since and --until take YYYY-MM-DD", {}, 2)
     sources, warnings = [], []
     for source in args.source or []:
         entry = collect.dir_source(source) if Path(source).is_dir() else None
         if entry is None:
-            return emit(MINE_SCHEMA, "error", f"--source holds no projects directory: {source}", {"source": source}, 2)
+            return emit(
+                MINE_SCHEMA,
+                "error",
+                f"--source holds no projects directory: {source}",
+                {"source": source},
+                2,
+            )
         outcome = collect_source(data_dir, entry, since.strftime("%Y-%m-%d"), args)
         sources.append({"source": source, "name": entry.name, **outcome})
         if outcome["status"] != "pass":
@@ -298,36 +400,63 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     except FileNotFoundError as exc:
         return emit(MINE_SCHEMA, "error", str(exc), {"data_dir": str(data_dir)}, 2)
     roots = stored_roots(records, {s["name"] for s in sources})
-    roots += [{"root": s["source"], "via": "--source"} for s in sources if s["status"] != "error"]
+    roots += [
+        {"root": s["source"], "via": "--source"}
+        for s in sources
+        if s["status"] != "error"
+    ]
     wanted: set[str] = set(args.session or ())
-    chosen = [r for r in records if selected(r, since.timestamp(), until.timestamp(), args.project, wanted)]
+    chosen = [
+        r
+        for r in records
+        if selected(r, since.timestamp(), until.timestamp(), args.project, wanted)
+    ]
     unmined = sum(1 for r in chosen if not isinstance(r.get("friction"), dict))
     data = {
-        "window": {"since": since.strftime("%Y-%m-%d"), "until": (until - timedelta(seconds=1)).strftime("%Y-%m-%d"),
-                   "project": args.project, "sessions_filter": sorted(wanted)},
+        "window": {
+            "since": since.strftime("%Y-%m-%d"),
+            "until": (until - timedelta(seconds=1)).strftime("%Y-%m-%d"),
+            "project": args.project,
+            "sessions_filter": sorted(wanted),
+        },
         "sources": sources,
         "projects_roots": roots,
-        "header": transcript_sources.store_header(census.store_dir(data_dir), args.sources),
+        "header": transcript_sources.store_header(
+            census.store_dir(data_dir), args.sources
+        ),
         "skipped_records": skipped,
         "records_without_friction": unmined,
         **aggregate(chosen),
     }
     if unmined:
-        warnings.append(f"{unmined} records predate friction mining; run collect.py collect to refresh them")
+        warnings.append(
+            f"{unmined} records predate friction mining; run collect.py collect to refresh them"
+        )
     data["warnings"] = warnings
-    payload = {"schema": MINE_SCHEMA, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "data": data}
+    payload = {
+        "schema": MINE_SCHEMA,
+        "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "data": data,
+    }
     written = []
     if args.out:
         census.write_atomic(Path(args.out), payload)
         written.append(args.out)
     if args.save_baseline:
-        path = data_dir / "audit-friction" / "baselines" / f"{now.strftime('%Y%m%dT%H%M%S%fZ')}.json"
+        path = (
+            data_dir
+            / "audit-friction"
+            / "baselines"
+            / f"{now.strftime('%Y%m%dT%H%M%S%fZ')}.json"
+        )
         census.write_atomic(path, payload)
         written.append(str(path))
     data["written"] = written
     summary = f"{sum(r['count'] for r in data['rows'])} friction events over {data['sessions']} sessions"
     status, code = ("warning", 1) if warnings else ("pass", 0)
-    return emit(MINE_SCHEMA, status, summary, data, code, args.format, render_mine(data), md_out)
+    return emit(
+        MINE_SCHEMA, status, summary, data, code, args.format, render_mine(data), md_out
+    )
 
 
 def load_payload(path: str) -> dict:
@@ -346,8 +475,15 @@ def parse_rules(text: str) -> list[dict]:
         rule = match.group(3).strip()
         spec = RULE_SPEC.match(rule)
         if spec:
-            rules.append({"kind": match.group(1), "scopes": match.group(2), "rule": rule,
-                          "tool": spec.group(1), "spec": spec.group(2)})
+            rules.append(
+                {
+                    "kind": match.group(1),
+                    "scopes": match.group(2),
+                    "rule": rule,
+                    "tool": spec.group(1),
+                    "spec": spec.group(2),
+                }
+            )
     return rules
 
 
@@ -366,14 +502,20 @@ def rule_matches(rule: dict, tool: str | None, text: str | None) -> bool:
     return fnmatch.fnmatchcase(text, spec)
 
 
-def cause_hint(kind: str, cause: str | None, flags: set[str], matched: list[dict], no_host: bool) -> str:
+def cause_hint(
+    kind: str, cause: str | None, flags: set[str], matched: list[dict], no_host: bool
+) -> str:
     kinds = {m["kind"] for m in matched}
     if kind == "prompt-approved":
         if "ask" in kinds:
             return "ask-rule"
         if "allow" in kinds:
             return "allow-rule-now-matches"
-        return "shape-defeats-prefix-rules" if flags & SHAPE_FLAGS_MISS else "no-allow-rule"
+        return (
+            "shape-defeats-prefix-rules"
+            if flags & SHAPE_FLAGS_MISS
+            else "no-allow-rule"
+        )
     if cause in ("classifier", "hook"):
         return cause
     if cause == "user-rejected":
@@ -388,7 +530,11 @@ def cause_hint(kind: str, cause: str | None, flags: set[str], matched: list[dict
 def cmd_cause(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     try:
         data = load_payload(args.friction)
-        rules = parse_rules(Path(args.merge).read_text(encoding="utf-8")) if args.merge else []
+        rules = (
+            parse_rules(Path(args.merge).read_text(encoding="utf-8"))
+            if args.merge
+            else []
+        )
     except (OSError, ValueError) as exc:
         return emit(CAUSE_SCHEMA, "error", str(exc), {}, 2)
     groups: dict[tuple, dict] = {}
@@ -398,35 +544,86 @@ def cmd_cause(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         text = event.get("excerpt") or event.get("shape")
         matched = [r for r in rules if rule_matches(r, event.get("tool"), text)]
         flags = set(event.get("flags") or [])
-        hint = cause_hint(event["kind"], event.get("cause"), flags, matched, bool(event.get("no_prompt_host")))
-        key = (event["kind"], event.get("cause"), event.get("reason") if event.get("cause") != "hook" else event.get("hook"),
-               event.get("tool"), event.get("shape"), hint)
-        group = groups.setdefault(key, {
-            "kind": key[0], "cause": key[1], "reason_or_hook": key[2], "tool": key[3], "shape": key[4], "hint": hint,
-            "count": 0, "sides": Counter(), "flags": Counter(), "rules": {}, "sessions": set(),
-        })
+        hint = cause_hint(
+            event["kind"],
+            event.get("cause"),
+            flags,
+            matched,
+            bool(event.get("no_prompt_host")),
+        )
+        key = (
+            event["kind"],
+            event.get("cause"),
+            event.get("reason") if event.get("cause") != "hook" else event.get("hook"),
+            event.get("tool"),
+            event.get("shape"),
+            hint,
+        )
+        group = groups.setdefault(
+            key,
+            {
+                "kind": key[0],
+                "cause": key[1],
+                "reason_or_hook": key[2],
+                "tool": key[3],
+                "shape": key[4],
+                "hint": hint,
+                "count": 0,
+                "sides": Counter(),
+                "flags": Counter(),
+                "rules": {},
+                "sessions": set(),
+            },
+        )
         group["count"] += 1
         group["sides"][event.get("side")] += 1
         group["flags"].update(flags)
         group["sessions"].add(event.get("session_id"))
         for rule in matched:
-            group["rules"][rule["rule"]] = {"kind": rule["kind"], "rule": rule["rule"], "scopes": rule["scopes"]}
+            group["rules"][rule["rule"]] = {
+                "kind": rule["kind"],
+                "rule": rule["rule"],
+                "scopes": rule["scopes"],
+            }
     rows = sorted(
-        ({**g, "sides": dict(g["sides"]), "flags": dict(g["flags"]), "rules": list(g["rules"].values()),
-          "sessions": len(g["sessions"])} for g in groups.values()),
+        (
+            {
+                **g,
+                "sides": dict(g["sides"]),
+                "flags": dict(g["flags"]),
+                "rules": list(g["rules"].values()),
+                "sessions": len(g["sessions"]),
+            }
+            for g in groups.values()
+        ),
         key=lambda r: (-r["count"], str(r["kind"]), str(r["shape"])),
     )
     out = {"rules_read": len(rules), "merge_input": bool(args.merge), "groups": rows}
     if args.out:
         census.write_atomic(Path(args.out), {"schema": CAUSE_SCHEMA, "data": out})
-    md = ["| Count | Kind | Cause | Reason or hook | Shape | Hint | Rules |", "|---|---|---|---|---|---|---|"]
+    md = [
+        "| Count | Kind | Cause | Reason or hook | Shape | Hint | Rules |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for row in rows[:TOP]:
         rules_text = "; ".join(f"{r['kind']} {r['rule']}" for r in row["rules"]) or "-"
-        cells = [row["count"], row["kind"], row["cause"] or "-", row["reason_or_hook"] or "-", row["shape"] or "-", row["hint"], rules_text]
+        cells = [
+            row["count"],
+            row["kind"],
+            row["cause"] or "-",
+            row["reason_or_hook"] or "-",
+            row["shape"] or "-",
+            row["hint"],
+            rules_text,
+        ]
         md.append("| " + " | ".join(_cell(c) for c in cells) + " |")
     status, code = ("pass", 0) if args.merge else ("warning", 1)
-    summary = f"{len(rows)} cause groups" + ("" if args.merge else "; no --merge input, so no rule was matched")
-    return emit(CAUSE_SCHEMA, status, summary, out, code, args.format, "\n".join(md), md_out)
+    summary = f"{len(rows)} cause groups" + (
+        "" if args.merge else "; no --merge input, so no rule was matched"
+    )
+    return emit(
+        CAUSE_SCHEMA, status, summary, out, code, args.format, "\n".join(md), md_out
+    )
 
 
 def cmd_estimate(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
@@ -437,21 +634,35 @@ def cmd_estimate(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     claims = inventory.get("claims") if isinstance(inventory, dict) else inventory
     if not isinstance(claims, list):
         return emit(ESTIMATE_SCHEMA, "error", "inventory holds no `claims` list", {}, 2)
-    consequential = [c for c in claims if isinstance(c, dict) and c.get("consequential")]
+    consequential = [
+        c for c in claims if isinstance(c, dict) and c.get("consequential")
+    ]
     recommendations = [c for c in consequential if c.get("type") == "recommendation"]
 
     def mode(verify: list, challenge: list, probes: int) -> dict:
-        agents = math.ceil(len(verify) / BATCH) + math.ceil(len(challenge) / CHALLENGE_BATCH)
+        agents = math.ceil(len(verify) / BATCH) + math.ceil(
+            len(challenge) / CHALLENGE_BATCH
+        )
         waves = math.ceil(agents / WAVE) if agents else 0
         steps = waves + 2 if agents else 0
         fixed = FIXED_TOKENS if agents else 0
         return {
-            "claims_checked": len(verify), "verifier_agents": agents, "waves": waves, "probe_cases": probes,
-            "tokens": [agents * a + fixed + probes * p for a, p in zip(AGENT_TOKENS, PROBE_TOKENS)],
-            "minutes": [max(steps * s, probes * p) for s, p in zip(STEP_MINUTES, PROBE_MINUTES)],
+            "claims_checked": len(verify),
+            "verifier_agents": agents,
+            "waves": waves,
+            "probe_cases": probes,
+            "tokens": [
+                agents * a + fixed + probes * p
+                for a, p in zip(AGENT_TOKENS, PROBE_TOKENS)
+            ],
+            "minutes": [
+                max(steps * s, probes * p) for s, p in zip(STEP_MINUTES, PROBE_MINUTES)
+            ],
         }
 
-    all_recs = [c for c in claims if isinstance(c, dict) and c.get("type") == "recommendation"]
+    all_recs = [
+        c for c in claims if isinstance(c, dict) and c.get("type") == "recommendation"
+    ]
     data = {
         "claims": len(claims),
         "consequential": len(consequential),
@@ -460,14 +671,23 @@ def cmd_estimate(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
             "consequential": mode(consequential, recommendations, args.probes),
             "full": mode(claims, all_recs, args.probes),
         },
-        "batch": BATCH, "challenge_batch": CHALLENGE_BATCH, "wave": WAVE,
+        "batch": BATCH,
+        "challenge_batch": CHALLENGE_BATCH,
+        "wave": WAVE,
     }
-    md = ["| Mode | Claims checked | Agents | Waves | Probe cases | Tokens | Wall-clock |", "|---|---|---|---|---|---|---|"]
+    md = [
+        "| Mode | Claims checked | Agents | Waves | Probe cases | Tokens | Wall-clock |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for name, m in data["modes"].items():
-        md.append(f"| {name} | {m['claims_checked']} | {m['verifier_agents']} | {m['waves']} | {m['probe_cases']} | "
-                  f"{m['tokens'][0] / 1e6:.2f}M-{m['tokens'][1] / 1e6:.2f}M | {m['minutes'][0]}-{m['minutes'][1]} min |")
+        md.append(
+            f"| {name} | {m['claims_checked']} | {m['verifier_agents']} | {m['waves']} | {m['probe_cases']} | "
+            f"{m['tokens'][0] / 1e6:.2f}M-{m['tokens'][1] / 1e6:.2f}M | {m['minutes'][0]}-{m['minutes'][1]} min |"
+        )
     summary = f"{len(claims)} claims, {len(consequential)} consequential"
-    return emit(ESTIMATE_SCHEMA, "pass", summary, data, 0, args.format, "\n".join(md), md_out)
+    return emit(
+        ESTIMATE_SCHEMA, "pass", summary, data, 0, args.format, "\n".join(md), md_out
+    )
 
 
 def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
@@ -476,9 +696,15 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         baseline_path = args.baseline
         if baseline_path is None:
             folder = Path(args.data_dir) / "audit-friction" / "baselines"
-            older = sorted(p for p in folder.glob("*.json") if p.resolve() != Path(args.current).resolve())
+            older = sorted(
+                p
+                for p in folder.glob("*.json")
+                if p.resolve() != Path(args.current).resolve()
+            )
             if not older:
-                return emit(DIFF_SCHEMA, "error", f"no saved baseline under {folder}", {}, 2)
+                return emit(
+                    DIFF_SCHEMA, "error", f"no saved baseline under {folder}", {}, 2
+                )
             baseline_path = str(older[-1])
         baseline = load_payload(baseline_path)
     except (OSError, ValueError) as exc:
@@ -493,27 +719,61 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         b, a = before.get((side, key)), after.get((side, key))
         b_rate = b["per_session"] if b else 0.0
         a_rate = a["per_session"] if a else 0.0
-        verdict = "new" if not b else "gone" if not a else "fewer" if a_rate < b_rate else "more" if a_rate > b_rate else "same"
-        rows.append({"side": side, "key": key, "class_hint": class_hint(key), "baseline_per_session": b_rate,
-                     "current_per_session": a_rate, "delta": round(a_rate - b_rate, 3), "verdict": verdict})
+        verdict = (
+            "new"
+            if not b
+            else "gone"
+            if not a
+            else "fewer"
+            if a_rate < b_rate
+            else "more"
+            if a_rate > b_rate
+            else "same"
+        )
+        rows.append(
+            {
+                "side": side,
+                "key": key,
+                "class_hint": class_hint(key),
+                "baseline_per_session": b_rate,
+                "current_per_session": a_rate,
+                "delta": round(a_rate - b_rate, 3),
+                "verdict": verdict,
+            }
+        )
     rows.sort(key=lambda r: (-abs(r["delta"]), r["key"]))
     worse = [r for r in rows if r["verdict"] in ("new", "more")]
     data = {
         "baseline": baseline_path,
-        "baseline_window": baseline["window"], "current_window": current["window"],
+        "baseline_window": baseline["window"],
+        "current_window": current["window"],
         "sessions": {"baseline": baseline["sessions"], "current": current["sessions"]},
         "rows": rows,
         "worse": len(worse),
     }
-    md = [f"Baseline {baseline['window']['since']}..{baseline['window']['until']} ({baseline['sessions']} sessions) vs "
-          f"{current['window']['since']}..{current['window']['until']} ({current['sessions']} sessions), events per session.",
-          "", "| Verdict | Class | Side | Key | Baseline | Current | Delta |", "|---|---|---|---|---|---|---|"]
+    md = [
+        f"Baseline {baseline['window']['since']}..{baseline['window']['until']} ({baseline['sessions']} sessions) vs "
+        f"{current['window']['since']}..{current['window']['until']} ({current['sessions']} sessions), events per session.",
+        "",
+        "| Verdict | Class | Side | Key | Baseline | Current | Delta |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for r in rows[:TOP]:
-        md.append(f"| {r['verdict']} | {r['class_hint'] or '-'} | {r['side']} | {_cell(r['key'])} | "
-                  f"{r['baseline_per_session']} | {r['current_per_session']} | {r['delta']:+} |")
+        md.append(
+            f"| {r['verdict']} | {r['class_hint'] or '-'} | {r['side']} | {_cell(r['key'])} | "
+            f"{r['baseline_per_session']} | {r['current_per_session']} | {r['delta']:+} |"
+        )
     status, code = ("warning", 1) if worse else ("pass", 0)
-    return emit(DIFF_SCHEMA, status, f"{len(rows)} keys compared, {len(worse)} new or more frequent", data, code,
-                args.format, "\n".join(md), md_out)
+    return emit(
+        DIFF_SCHEMA,
+        status,
+        f"{len(rows)} keys compared, {len(worse)} new or more frequent",
+        data,
+        code,
+        args.format,
+        "\n".join(md),
+        md_out,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -532,7 +792,11 @@ def main(argv: list[str] | None = None) -> int:
     mine.add_argument("--format", choices=("json", "md"), default="json")
     for flag in ("--retention-days", "--excerpt-chars", "--excerpt-words"):
         mine.add_argument(flag, type=int)
-    mine.add_argument("--lock-name", type=transcript_run.checked_lock_name, help="collect.py's --lock-name for each --source collect")
+    mine.add_argument(
+        "--lock-name",
+        type=transcript_run.checked_lock_name,
+        help="collect.py's --lock-name for each --source collect",
+    )
     mine.set_defaults(func=cmd_mine)
     cause = sub.add_parser("cause")
     cause.add_argument("--friction", required=True)
@@ -553,8 +817,16 @@ def main(argv: list[str] | None = None) -> int:
     diff.add_argument("--format", choices=("json", "md"), default="json")
     diff.set_defaults(func=cmd_diff)
     for command in (mine, cause, estimate, diff):
-        command.add_argument("--sources-file", default="", help="the transcript_sources_file option, whose identifiers markdown redacts")
-        command.add_argument("--redact-identifiers", default="", help="the redact_identifiers option: more names and paths markdown redacts")
+        command.add_argument(
+            "--sources-file",
+            default="",
+            help="the transcript_sources_file option, whose identifiers markdown redacts",
+        )
+        command.add_argument(
+            "--redact-identifiers",
+            default="",
+            help="the redact_identifiers option: more names and paths markdown redacts",
+        )
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -565,7 +837,9 @@ def main(argv: list[str] | None = None) -> int:
     args.sources = transcript_sources.load_reported(args.sources_file)
     if args.format == "md":
         try:
-            md_out = publish.publisher(args.sources_file, args.redact_identifiers, sources=args.sources).redact
+            md_out = publish.publisher(
+                args.sources_file, args.redact_identifiers, sources=args.sources
+            ).redact
         except publish.PublishError as exc:
             return emit("audit-friction/v1", "error", str(exc), {}, 2)
     return args.func(args, md_out)

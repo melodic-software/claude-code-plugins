@@ -46,7 +46,9 @@ SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
 SETTING = "compact_focus_enabled"
 OPTION_ENV = "CLAUDE_PLUGIN_OPTION_COMPACT_FOCUS_ENABLED"
 REPO_FILE = Path("docs") / "conventions" / "session-flow.yaml"
-REPO_LINE = re.compile(rf"^{SETTING}:[ \t]*(?P<value>[^#\r\n]*?)[ \t]*(?:#.*)?$", re.MULTILINE)
+REPO_LINE = re.compile(
+    rf"^{SETTING}:[ \t]*(?P<value>[^#\r\n]*?)[ \t]*(?:#.*)?$", re.MULTILINE
+)
 CAP = 9000
 LOCK_WAIT_SECONDS = 2.0
 SWEEP_AGE_SECONDS = 14 * 86400
@@ -70,7 +72,13 @@ RENDER = {
     "Posture": "{}",
     "Note": "{}",
 }
-FLAGS = {"goal": "Goal", "handoff": "Handoff", "task_file": "Task file", "posture": "Posture", "note": "Note"}
+FLAGS = {
+    "goal": "Goal",
+    "handoff": "Handoff",
+    "task_file": "Task file",
+    "posture": "Posture",
+    "note": "Note",
+}
 POSTURES = {
     "orchestrator": (
         "Step-away orchestrator posture is on: invoke /session-flow:orchestrate if its imperatives are "
@@ -146,7 +154,9 @@ def _repo_value(project_dir: Path, home: Path) -> str | None:
     return match.group("value") if match else None
 
 
-def enabled(env: Mapping[str, str], project_dir: Path, user_given: str | None = None) -> bool:
+def enabled(
+    env: Mapping[str, str], project_dir: Path, user_given: str | None = None
+) -> bool:
     user = _user_value(user_given, env)
     if user is not None:
         decided = _boolean(user)
@@ -159,7 +169,9 @@ def enabled(env: Mapping[str, str], project_dir: Path, user_given: str | None = 
         decided = _boolean(repo)
         if decided is not None:
             return decided
-        log("invalid_setting", key=SETTING, layer=str(REPO_FILE), value=json.dumps(repo))
+        log(
+            "invalid_setting", key=SETTING, layer=str(REPO_FILE), value=json.dumps(repo)
+        )
     return True
 
 
@@ -181,11 +193,25 @@ def parse(text: str) -> dict[str, str]:
 
 
 def _guard(value: str) -> str:
-    return "\n".join(f" {line}" if line.startswith("## ") else line for line in value.splitlines())
+    return "\n".join(
+        f" {line}" if line.startswith("## ") else line for line in value.splitlines()
+    )
 
 
 def _join(sections: Mapping[str, str]) -> str:
-    return "\n".join([LEAD, *(f"## {name}\n{sections[name]}" for name in SECTIONS if name in sections)]) + "\n"
+    return (
+        "\n".join(
+            [
+                LEAD,
+                *(
+                    f"## {name}\n{sections[name]}"
+                    for name in SECTIONS
+                    if name in sections
+                ),
+            ]
+        )
+        + "\n"
+    )
 
 
 def render(sections: Mapping[str, str]) -> str:
@@ -285,7 +311,11 @@ def cmd_set(args: argparse.Namespace, root: Path) -> int:
 
 
 def cmd_clear(args: argparse.Namespace, root: Path) -> int:
-    names = SECTIONS if args.all else [name for flag, name in FLAGS.items() if getattr(args, flag)]
+    names = (
+        SECTIONS
+        if args.all
+        else [name for flag, name in FLAGS.items() if getattr(args, flag)]
+    )
     if not names:
         raise FocusError("nothing_to_clear")
     path, _ = focus_paths(root, args.session)
@@ -353,7 +383,9 @@ def cmd_hook(args: argparse.Namespace) -> int:
 
 def posture_text(value: str) -> str:
     if value not in POSTURES:
-        raise argparse.ArgumentTypeError(f"takes {' or '.join(POSTURES)}, not {value!r}")
+        raise argparse.ArgumentTypeError(
+            f"takes {' or '.join(POSTURES)}, not {value!r}"
+        )
     return POSTURES[value]
 
 
@@ -363,18 +395,33 @@ def parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--session", required=True)
     common.add_argument("--data-root")
-    set_cmd = commands.add_parser("set", parents=[common], help="replace the named sections")
+    set_cmd = commands.add_parser(
+        "set", parents=[common], help="replace the named sections"
+    )
     set_cmd.add_argument("--goal")
     set_cmd.add_argument("--handoff")
     set_cmd.add_argument("--task-file")
-    set_cmd.add_argument("--posture", type=posture_text, help="the posture away.py start printed; off removes it")
+    set_cmd.add_argument(
+        "--posture",
+        type=posture_text,
+        help="the posture away.py start printed; off removes it",
+    )
     set_cmd.add_argument("--note")
-    set_cmd.add_argument("--enabled", help=f"the user's {SETTING} value; an unexpanded placeholder is unset")
-    clear_cmd = commands.add_parser("clear", parents=[common], help="remove the named sections")
+    set_cmd.add_argument(
+        "--enabled",
+        help=f"the user's {SETTING} value; an unexpanded placeholder is unset",
+    )
+    clear_cmd = commands.add_parser(
+        "clear", parents=[common], help="remove the named sections"
+    )
     for flag in ("--goal", "--handoff", "--task-file", "--posture", "--note", "--all"):
         clear_cmd.add_argument(flag, action="store_true")
-    commands.add_parser("print", parents=[common], help="print the focus file, cut to the cap")
-    hook_cmd = commands.add_parser("hook", help="hook entry; payload on stdin; always exits 0")
+    commands.add_parser(
+        "print", parents=[common], help="print the focus file, cut to the cap"
+    )
+    hook_cmd = commands.add_parser(
+        "hook", help="hook entry; payload on stdin; always exits 0"
+    )
     hook_cmd.add_argument("event", choices=["PreCompact", "UserPromptSubmit"])
     return top
 
@@ -387,7 +434,9 @@ def main(argv: list[str] | None = None) -> int:
         root = resolve_data_root(args.data_root, os.environ)
         if not valid_session(args.session):
             raise FocusError("invalid_session")
-        return {"set": cmd_set, "clear": cmd_clear, "print": cmd_print}[args.command](args, root)
+        return {"set": cmd_set, "clear": cmd_clear, "print": cmd_print}[args.command](
+            args, root
+        )
     except FocusError as error:
         if args.command == "print":
             return 0

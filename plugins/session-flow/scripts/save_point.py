@@ -369,9 +369,20 @@ FILL_MARK = "<!-- FILL"
 FILL_SLOT_RE = re.compile(r"<!-- FILL: (\S+) — (.*?) -->")
 VERBATIM_SLOTS = frozenset(
     {
-        "goal", "opening-ask", "intent", "vision", "amended", "goal-new",
-        "commands", "rules", "rules-new", "preferences", "preferences-new",
-        "goal-first", "goal-after", "below-rail",
+        "goal",
+        "opening-ask",
+        "intent",
+        "vision",
+        "amended",
+        "goal-new",
+        "commands",
+        "rules",
+        "rules-new",
+        "preferences",
+        "preferences-new",
+        "goal-first",
+        "goal-after",
+        "below-rail",
     }
 )
 VERBATIM_SECTIONS = frozenset(
@@ -826,7 +837,11 @@ def _check_standing_directive(doc: Doc, f: Findings, standing: str | None) -> No
 def _rail_regions(body: list[str], rails: list[int]):
     previous = 0
     for top, bottom in zip(rails[::2], rails[1::2]):
-        yield [line.strip() for line in body[previous:top]], body[top + 1 : bottom], bottom
+        yield (
+            [line.strip() for line in body[previous:top]],
+            body[top + 1 : bottom],
+            bottom,
+        )
         previous = bottom + 1
 
 
@@ -1675,9 +1690,7 @@ def _check_reminders(doc: Doc, f: Findings) -> None:
             continue
         open_ids.append(f"[M{n}]")
         if not REMINDER_RE.match(entry.text):
-            f.fail(
-                f"Reminders: [M{n}] is not {REMINDER_SHAPE}: {entry.text[:60]!r}"
-            )
+            f.fail(f"Reminders: [M{n}] is not {REMINDER_SHAPE}: {entry.text[:60]!r}")
     span = _next_span(doc)
     if open_ids and span is not None and doc.lines[span[0]] == NEXT_CLOSED:
         f.warn(
@@ -2299,7 +2312,11 @@ def _split_index(
     out = list(hot)
     for i in reversed(found):
         del out[i]
-    at = found[0] if found else _section_end(_content_doc(out), "Review before you continue")
+    at = (
+        found[0]
+        if found
+        else _section_end(_content_doc(out), "Review before you continue")
+    )
     out.insert(at, f"{INDEX_PREFIX}{rel}{term}")
     if prior is None:
         return out, "\n".join([*header, "", *added]) + "\n"
@@ -2913,14 +2930,21 @@ def _ps_quote(value: str) -> str:
     return "'" + re.sub("['‘’‚‛]", lambda m: m[0] * 2, value) + "'"
 
 
-def _launch_command(checkout: Path, command: str, prompt: Path, shell: str | None) -> str:
+def _launch_command(
+    checkout: Path, command: str, prompt: Path, shell: str | None
+) -> str:
     if not checkout.is_absolute() or not checkout.is_dir():
-        raise ValueError(f"launch checkout is not an existing absolute directory: {checkout}")
+        raise ValueError(
+            f"launch checkout is not an existing absolute directory: {checkout}"
+        )
     if not command.strip() or any(c in command for c in "`\r\n"):
         raise ValueError("--start-command must be one nonempty line without backticks")
     if shell is None:
         windows = sys.platform == "win32" and not os.environ.get("MSYSTEM")
-        powershell = Path(os.environ.get("SHELL", "")).stem.lower() in {"pwsh", "powershell"}
+        powershell = Path(os.environ.get("SHELL", "")).stem.lower() in {
+            "pwsh",
+            "powershell",
+        }
         shell = "powershell" if windows or powershell else "posix"
     prompt_path = prompt.absolute().as_posix()
     if shell == "powershell" or command.startswith("Remove-Item "):
@@ -2951,7 +2975,9 @@ def cmd_launch(args: argparse.Namespace) -> int:
     if not prompt.is_file():
         return _die(1, f"launch prompt file does not exist: {prompt}")
     try:
-        print(_launch_command(Path(args.checkout), args.start_command, prompt, args.shell))
+        print(
+            _launch_command(Path(args.checkout), args.start_command, prompt, args.shell)
+        )
     except ValueError as exc:
         return _die(1, str(exc))
     return 0
@@ -2966,8 +2992,14 @@ def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) 
             case [str(directory), str(command)]:
                 checkout = Path(directory)
             case _:
-                raise ValueError("launch frontmatter must contain a checkout and command, or an empty list")
-        if len(lines) >= 2 and lines[0].startswith(LAUNCH_CHECKOUT) and lines[1].startswith(LAUNCH_COMMAND):
+                raise ValueError(
+                    "launch frontmatter must contain a checkout and command, or an empty list"
+                )
+        if (
+            len(lines) >= 2
+            and lines[0].startswith(LAUNCH_CHECKOUT)
+            and lines[1].startswith(LAUNCH_COMMAND)
+        ):
             del lines[:2]
     else:
         copy = lines.index(COPY_LINE) if COPY_LINE in lines else 0
@@ -2975,7 +3007,9 @@ def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) 
             return
         checkout = _git_toplevel(path.parent)
         if checkout is None:
-            raise ValueError(f"cannot locate the checkout for the saved profile command in {path}")
+            raise ValueError(
+                f"cannot locate the checkout for the saved profile command in {path}"
+            )
         command = old[1]
         del lines[copy - 1]
 
@@ -3063,7 +3097,9 @@ def cmd_emit(args: argparse.Namespace) -> int:
         _emit_launch(out, doc, getattr(args, "shell", None), markdown)
     except ValueError as exc:
         launch_error = str(exc)
-        out[:0] = [f"No launch command: {exc}. Start the new session by hand with the copy region below."]
+        out[:0] = [
+            f"No launch command: {exc}. Start the new session by hand with the copy region below."
+        ]
     for notice in notices:
         print(notice, file=sys.stderr)
     if mode == "mobile":
@@ -3333,10 +3369,15 @@ def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
     """Each `(value, where)` value in American spelling, through one `typos` run."""
     fixed = []
     for (_, where), (value, applied) in zip(
-        items, dialect.americanize_all([value for value, _ in items], path.parent), strict=True
+        items,
+        dialect.americanize_all([value for value, _ in items], path.parent),
+        strict=True,
     ):
         for typo, correction in applied:
-            print(f"NOTE: {where}: {typo!r} written as {correction!r} (American spelling)", file=sys.stderr)
+            print(
+                f"NOTE: {where}: {typo!r} written as {correction!r} (American spelling)",
+                file=sys.stderr,
+            )
         fixed.append(value)
     return fixed
 
@@ -3892,7 +3933,11 @@ def cmd_amend(args: argparse.Namespace) -> int:
     if any(FILL_MARK in value for value in values):
         return _die(1, f"a value carries the literal {FILL_MARK!r}; rewrite it without")
     targets = [
-        *((sections, t, f"section {t!r}") for t in sections if t not in VERBATIM_SECTIONS),
+        *(
+            (sections, t, f"section {t!r}")
+            for t in sections
+            if t not in VERBATIM_SECTIONS
+        ),
         *(
             (lines, j, f"section {t!r}")
             for t, lines in append.items()
@@ -4408,7 +4453,9 @@ def _resume_prompt(
     if standing is not None:
         read_path = f"{_posix(standing)}{STANDING_THEN}{read_path}"
     settings = f' --settings "{settings_file}"' if settings_file else ""
-    instructions = [LAUNCH_CHECKOUT + launch[0], LAUNCH_COMMAND + launch[1]] if launch else []
+    instructions = (
+        [LAUNCH_CHECKOUT + launch[0], LAUNCH_COMMAND + launch[1]] if launch else []
+    )
     return [
         *instructions,
         _fill(
@@ -4608,9 +4655,7 @@ def build_skeleton(
 
     section(
         "Resume prompt",
-        _resume_prompt(
-            target, session_id, origin, origin_path, settings_file, launch
-        ),
+        _resume_prompt(target, session_id, origin, origin_path, settings_file, launch),
     )
 
     return "\n".join(fm + body) + "\n"
@@ -4819,9 +4864,7 @@ def build_skeleton_3(
     )
 
     def id_body(title: str, name: str, instruction: str) -> list[str]:
-        spec = next(
-            (s for s in ID_SPECS if s != RULES and title in s.sections), None
-        )
+        spec = next((s for s in ID_SPECS if s != RULES and title in s.sections), None)
         if spec == REMINDERS and converted:
             carried_lines = converted
         elif spec is None or not _carries(pred, spec):
@@ -5169,7 +5212,8 @@ def cmd_new(args: argparse.Namespace) -> int:
     if start_command or args.launch_dir:
         checkout = (
             Path(args.launch_dir).expanduser().resolve()
-            if args.launch_dir else repo_root or _git_toplevel(Path.cwd()) or Path.cwd()
+            if args.launch_dir
+            else repo_root or _git_toplevel(Path.cwd()) or Path.cwd()
         )
         if checkout.as_posix().splitlines() != [checkout.as_posix()]:
             return _die(2, "the launch checkout must fit on one line")
@@ -5317,7 +5361,10 @@ def build_parser() -> argparse.ArgumentParser:
         const="claude",
         help="emit a new-session launch using the plugin-profiles command, or plain claude when given without a value",
     )
-    p_new.add_argument("--launch-dir", help="destination checkout for a new session (default: the producing checkout)")
+    p_new.add_argument(
+        "--launch-dir",
+        help="destination checkout for a new session (default: the producing checkout)",
+    )
     p_new.add_argument("--now", help="ISO-8601 UTC timestamp override (tests)")
     p_new.add_argument(
         "--shape",
@@ -5379,9 +5426,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_val.set_defaults(func=cmd_validate)
 
-    p_emit = sub.add_parser("emit", help="print the stored copy regions and any new-session launch command")
+    p_emit = sub.add_parser(
+        "emit", help="print the stored copy regions and any new-session launch command"
+    )
     p_emit.add_argument("file")
-    p_emit.add_argument("--shell", choices=("posix", "powershell"), help="override the platform's launch shell")
+    p_emit.add_argument(
+        "--shell",
+        choices=("posix", "powershell"),
+        help="override the platform's launch shell",
+    )
     p_emit.add_argument(
         "--format",
         choices=("rails", "markdown", "mobile"),
@@ -5390,10 +5443,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_emit.set_defaults(func=cmd_emit)
 
-    p_launch = sub.add_parser("launch", help="print a new-session command for a prepared prompt-only file")
+    p_launch = sub.add_parser(
+        "launch", help="print a new-session command for a prepared prompt-only file"
+    )
     p_launch.add_argument("file")
-    p_launch.add_argument("--checkout", required=True, help="absolute destination checkout")
-    p_launch.add_argument("--start-command", default="claude", help="the command returned by plugin-profiles")
+    p_launch.add_argument(
+        "--checkout", required=True, help="absolute destination checkout"
+    )
+    p_launch.add_argument(
+        "--start-command",
+        default="claude",
+        help="the command returned by plugin-profiles",
+    )
     p_launch.add_argument("--shell", choices=("posix", "powershell"))
     p_launch.set_defaults(func=cmd_launch)
 

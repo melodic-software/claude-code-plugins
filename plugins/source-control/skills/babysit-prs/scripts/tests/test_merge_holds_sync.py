@@ -445,10 +445,15 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
             with self.subTest(path):
                 self.assertTrue(any(risk.glob_match(g, path) for g in FLOOR.all))
                 name = pathlib.PurePosixPath(path).name
-                gate = path in raised or name.startswith("babysit_merge") or name in {
-                    "diff_risk.py",
-                    "babysit_review_evidence.py",
-                }
+                gate = (
+                    path in raised
+                    or name.startswith("babysit_merge")
+                    or name
+                    in {
+                        "diff_risk.py",
+                        "babysit_review_evidence.py",
+                    }
+                )
                 self.assertEqual(held, gate)
                 self.assertEqual(path in FLOOR.review, not gate or path in raised)
         self.assertEqual(
@@ -580,7 +585,9 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
         self.assertEqual(json.loads(proc.stdout), list(policy.MERGE_HOLD_LABELS))
 
     def test_the_merge_guard_holds_the_same_labels(self) -> None:
-        shared = json.loads((ROOT / "lib/merge-hold-labels.json").read_text(encoding="utf-8"))
+        shared = json.loads(
+            (ROOT / "lib/merge-hold-labels.json").read_text(encoding="utf-8")
+        )
         self.assertEqual(shared, list(policy.MERGE_HOLD_LABELS))
 
 
@@ -848,16 +855,24 @@ def _plain(lane: str) -> dict[str, Any]:
 
 
 LISTING = json.loads(
-    (ROOT / ".github/scripts/pr-merge/fixtures/contents-listing.json").read_text(encoding="utf-8")
+    (ROOT / ".github/scripts/pr-merge/fixtures/contents-listing.json").read_text(
+        encoding="utf-8"
+    )
 )["workflows"]
 
 
 def _relisted(changes: dict[str, str]) -> list[dict[str, Any]]:
-    return [entry | {"sha": changes[entry["name"]]} if entry["name"] in changes else entry for entry in LISTING]
+    return [
+        entry | {"sha": changes[entry["name"]]} if entry["name"] in changes else entry
+        for entry in LISTING
+    ]
 
 
 def _many_at(base: str) -> dict[str, Any]:
-    return {"files": [TF, *({"filename": f"f{i}"} for i in range(299))], "merge_base_commit": {"sha": base}}
+    return {
+        "files": [TF, *({"filename": f"f{i}"} for i in range(299))],
+        "merge_base_commit": {"sha": base},
+    }
 
 
 CARRIES = {
@@ -890,17 +905,28 @@ CARRIES = {
     },
     "a notice at a 300-file head that changes a lane workflow since its merge base": {
         "compares": {HEAD: _many_at(MAIN)},
-        "workflows": {MAIN: LISTING, HEAD: _relisted({"pr-review-hosted.yml": "e" * 40})},
+        "workflows": {
+            MAIN: LISTING,
+            HEAD: _relisted({"pr-review-hosted.yml": "e" * 40}),
+        },
     },
     "a notice at a 300-file head whose own lane workflows cannot be listed": {
         "compares": {HEAD: _many_at(MAIN)},
-        "workflows": {MAIN: [e for e in LISTING if not e["name"].startswith("pr-review-")]},
+        "workflows": {
+            MAIN: [e for e in LISTING if not e["name"].startswith("pr-review-")]
+        },
     },
     "a notice at a 300-file head whose lane workflows listing is at the 1000-entry cap": {
         "compares": {HEAD: _many_at(MAIN)},
         "workflows": {
             MAIN: LISTING,
-            HEAD: [*LISTING, *({"name": f"w{i}.yml", "sha": "c" * 40} for i in range(1000 - len(LISTING)))],
+            HEAD: [
+                *LISTING,
+                *(
+                    {"name": f"w{i}.yml", "sha": "c" * 40}
+                    for i in range(1000 - len(LISTING))
+                ),
+            ],
         },
     },
     "a notice at a 300-file head with no merge base": {
@@ -1701,23 +1727,39 @@ class TheUngatedCarryIsTheGates(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(js, expected)
                 self.assertEqual(
-                    policy.ungated_since(merges, hold_paths, floor=FLOOR, diff=diff), expected
+                    policy.ungated_since(merges, hold_paths, floor=FLOOR, diff=diff),
+                    expected,
                 )
                 self.assertEqual(
                     policy.approval_carry(
-                        None, None, _OLD, set(), merges, None, None, None, hold_paths, floor=FLOOR,
-                        merge_diffs=[diff, None] if diff else None),
+                        None,
+                        None,
+                        _OLD,
+                        set(),
+                        merges,
+                        None,
+                        None,
+                        None,
+                        hold_paths,
+                        floor=FLOOR,
+                        merge_diffs=[diff, None] if diff else None,
+                    ),
                     expected,
                 )
         docs = _pushed(["docs/a.md"])
         self.assertTrue(
-            policy.approval_carry(None, None, _OLD, set(), docs, None, _H1, None, [], floor=FLOOR)
+            policy.approval_carry(
+                None, None, _OLD, set(), docs, None, _H1, None, [], floor=FLOOR
+            )
         )
         self.assertFalse(
             policy.approval_carry(
-                None, None, _OLD, set(), docs, None, "c" * 40, None, [], floor=FLOOR)
+                None, None, _OLD, set(), docs, None, "c" * 40, None, [], floor=FLOOR
+            )
         )
-        self.assertFalse(policy.approval_carry(None, None, _OLD, set(), docs, None, floor=FLOOR))
+        self.assertFalse(
+            policy.approval_carry(None, None, _OLD, set(), docs, None, floor=FLOOR)
+        )
 
 
 USES = re.compile(r"uses:\s*\./(?:\.base/)?(\.github/actions/[A-Za-z0-9_.-]+)")
@@ -1819,7 +1861,9 @@ class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
                     ),
                     f"{path} is loaded by a hold path but neither held nor in CARRY_REFUSES",
                 )
-                self.assertFalse(policy.ungated_since(_pushed([path]), [], floor=FLOOR), path)
+                self.assertFalse(
+                    policy.ungated_since(_pushed([path]), [], floor=FLOOR), path
+                )
 
     def test_the_carry_reads_the_config_rows_from_its_floor(self) -> None:
         path = "docs/standards/REVIEW.md"
@@ -1884,7 +1928,12 @@ console.log(JSON.stringify(cases.map(([diff, changed]) => baseMergeCarry(then, n
 class TheDiffNetChangeIsTheGates(unittest.TestCase):
     def test_both_read_the_same_files_and_net_change_from_the_diffs(self) -> None:
         proc = subprocess.run(
-            ["node", "--input-type=module", "-e", NODE_DIFF % json.dumps(MODULE.as_uri())],
+            [
+                "node",
+                "--input-type=module",
+                "-e",
+                NODE_DIFF % json.dumps(MODULE.as_uri()),
+            ],
             input=json.dumps([_LISTED, list(DIFF_CASES.values())]),
             capture_output=True,
             text=True,
@@ -1902,17 +1951,36 @@ class TheDiffNetChangeIsTheGates(unittest.TestCase):
                     js,
                 )
         self.assertEqual(
-            {name for name, (_, _, same) in zip(DIFF_CASES, answers, strict=True) if same},
+            {
+                name
+                for name, (_, _, same) in zip(DIFF_CASES, answers, strict=True)
+                if same
+            },
             {"the same diffs"},
         )
         self.assertFalse(policy.same_net_change(_LISTED, _LISTED), "the listing alone")
         self.assertEqual(len(policy.diff_files(_DIFF) or []), 301)
         one = "".join(re.split(r"(?m)^(?=diff --git )", _DIFF)[:-1])
         files = _LISTED["files"]
-        args = (_THEN | {"files": files}, {"files": files, **_MERGED}, _OLD, set(_IN_BASE))
+        args = (
+            _THEN | {"files": files},
+            {"files": files, **_MERGED},
+            _OLD,
+            set(_IN_BASE),
+        )
         js = subprocess.run(
-            ["node", "--input-type=module", "-e", NODE_DIFF_CARRY % json.dumps(MODULE.as_uri())],
-            input=json.dumps([[args[0], args[1], _OLD, list(_IN_BASE)], [[_DIFF, 301], [one, 301], [_DIFF, None]]]),
+            [
+                "node",
+                "--input-type=module",
+                "-e",
+                NODE_DIFF_CARRY % json.dumps(MODULE.as_uri()),
+            ],
+            input=json.dumps(
+                [
+                    [args[0], args[1], _OLD, list(_IN_BASE)],
+                    [[_DIFF, 301], [one, 301], [_DIFF, None]],
+                ]
+            ),
             capture_output=True,
             text=True,
             check=True,

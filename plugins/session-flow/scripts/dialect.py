@@ -32,7 +32,9 @@ QUOTED_RE = re.compile(
 def _blank(match: re.Match[str]) -> str:
     """Spaces with the matched text's UTF-8 byte length per line, so typos' line numbers and byte
     offsets still fit."""
-    return "\n".join(" " * len(part.encode("utf-8")) for part in match.group(0).split("\n"))
+    return "\n".join(
+        " " * len(part.encode("utf-8")) for part in match.group(0).split("\n")
+    )
 
 
 def _masked_lines(lines: list[str]) -> list[str]:
@@ -62,7 +64,9 @@ def _findings(masked: str, cwd: Path | None) -> list[dict]:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        sys.stderr.write(f"dialect: typos did not run, text left as written: {type(exc).__name__}: {exc}\n")
+        sys.stderr.write(
+            f"dialect: typos did not run, text left as written: {type(exc).__name__}: {exc}\n"
+        )
         return []
     if result.returncode not in (0, 2):
         sys.stderr.write(
@@ -126,16 +130,27 @@ def _check_together(
             results[i] = _apply(texts[i], mine, first - 1)
 
 
-def _apply(text: str, findings: list[dict], skip: int) -> tuple[str, list[tuple[str, str]]]:
+def _apply(
+    text: str, findings: list[dict], skip: int
+) -> tuple[str, list[tuple[str, str]]]:
     encoded = [line.encode("utf-8") for line in text.split("\n")]
     applied: list[tuple[str, str]] = []
-    for item in sorted(findings, key=lambda x: (x["line_num"], x["byte_offset"]), reverse=True):
+    for item in sorted(
+        findings, key=lambda x: (x["line_num"], x["byte_offset"]), reverse=True
+    ):
         index, offset = item["line_num"] - 1 - skip, item["byte_offset"]
         typo, fix = item["typo"], item["corrections"][0]
         word = typo.encode("utf-8")
-        if not 0 <= index < len(encoded) or encoded[index][offset : offset + len(word)] != word:
+        if (
+            not 0 <= index < len(encoded)
+            or encoded[index][offset : offset + len(word)] != word
+        ):
             continue
-        encoded[index] = encoded[index][:offset] + fix.encode("utf-8") + encoded[index][offset + len(word) :]
+        encoded[index] = (
+            encoded[index][:offset]
+            + fix.encode("utf-8")
+            + encoded[index][offset + len(word) :]
+        )
         applied.append((typo, fix))
     applied.reverse()
     return "\n".join(line.decode("utf-8") for line in encoded), applied

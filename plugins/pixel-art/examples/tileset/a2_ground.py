@@ -6,6 +6,7 @@ top-right tile carries the inner corners (lip where its four quarters meet), and
 carries the outer edges and corners (a lip band around a grass interior). The lip is the same
 thickness everywhere so any quarter meets any partner quarter.
 """
+
 import json
 import pathlib
 
@@ -17,7 +18,11 @@ COUNT = 32
 
 def is_lip(x, y):
     if y < TILE:
-        return x >= TILE and abs(x - (TILE + TILE // 2) + 0.5) < LIP and abs(y - TILE // 2 + 0.5) < LIP
+        return (
+            x >= TILE
+            and abs(x - (TILE + TILE // 2) + 0.5) < LIP
+            and abs(y - TILE // 2 + 0.5) < LIP
+        )
     return x < LIP or x >= W - LIP or y < TILE + LIP or y >= H - LIP
 
 

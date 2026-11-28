@@ -943,9 +943,11 @@ class TestCandidateBinaries(unittest.TestCase):
         def readlink(path, *args, **kwargs):
             return exe if path == "/proc/4242/exe" else real(path, *args, **kwargs)
 
-        with mock.patch.dict(os.environ, {"CLAUDE_PID": "4242"}), mock.patch.object(
-            inv.os, "readlink", side_effect=readlink
-        ) as spy, mock.patch.object(inv.shutil, "which", return_value=None):
+        with (
+            mock.patch.dict(os.environ, {"CLAUDE_PID": "4242"}),
+            mock.patch.object(inv.os, "readlink", side_effect=readlink) as spy,
+            mock.patch.object(inv.shutil, "which", return_value=None),
+        ):
             got = inv.candidate_binaries()
         spy.assert_any_call("/proc/4242/exe")
         return got
@@ -955,7 +957,9 @@ class TestCandidateBinaries(unittest.TestCase):
         self.assertEqual(self._candidates(exe)[0], pathlib.Path(exe))
 
     def test_node_launcher_is_not_a_candidate(self) -> None:
-        self.assertNotIn(pathlib.Path("/usr/bin/node"), self._candidates("/usr/bin/node"))
+        self.assertNotIn(
+            pathlib.Path("/usr/bin/node"), self._candidates("/usr/bin/node")
+        )
 
 
 def _cmd(src: str, name: str) -> dict:
@@ -3212,7 +3216,6 @@ class TestBuiltinPlugins(unittest.TestCase):
         lane = self._integrity(plugins, notes)["lanes"][inv.PLUGIN_LANE]
         self.assertEqual(lane["status"], "degraded")
 
-
     def _loader(self, before: str) -> dict:
         """The plugins with `before` inserted ahead of the loader's first call."""
         loader = _plugin_modules()[1].replace(
@@ -3342,8 +3345,7 @@ class TestBuiltinPlugins(unittest.TestCase):
 
     def test_a_plugin_loaded_twice_combines_its_conditions(self) -> None:
         call = (
-            'Xue("cc-plugin-claude-test",'
-            '()=>import.meta.require("/$bunfs/root/c5.js"))'
+            'Xue("cc-plugin-claude-test",()=>import.meta.require("/$bunfs/root/c5.js"))'
         )
         old = f"if(i){call}}}"
         self.assertIn(old, _plugin_modules()[1])
@@ -3833,14 +3835,45 @@ class CollectionHeaderTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         (self.tmp / "wsl" / "projects").mkdir(parents=True)
         (self.tmp / "windows").mkdir()
-        (self.tmp / "windows" / "projects").write_text("not a directory", encoding="utf-8")
+        (self.tmp / "windows" / "projects").write_text(
+            "not a directory", encoding="utf-8"
+        )
         self.sources = self.tmp / "sources.json"
-        self.sources.write_text(json.dumps({"schema": "transcript-sources/v1", "sources": [
-            {"name": "host-b-wsl", "host": "host-b", "platform": "wsl", "config_dir": "/srv/user-b/.claude", "via": ["ssh", "host-b"]},
-            {"name": "host-a-wsl", "host": "host-a", "platform": "wsl", "config_dir": str(self.tmp / "wsl")},
-            {"name": "host-a-windows", "host": "host-a", "platform": "windows", "config_dir": str(self.tmp / "windows")},
-        ]}), encoding="utf-8")
-        self.argv = ["--sources-file", str(self.sources), "--diagnostics-dir", str(self.tmp / "diag")]
+        self.sources.write_text(
+            json.dumps(
+                {
+                    "schema": "transcript-sources/v1",
+                    "sources": [
+                        {
+                            "name": "host-b-wsl",
+                            "host": "host-b",
+                            "platform": "wsl",
+                            "config_dir": "/srv/user-b/.claude",
+                            "via": ["ssh", "host-b"],
+                        },
+                        {
+                            "name": "host-a-wsl",
+                            "host": "host-a",
+                            "platform": "wsl",
+                            "config_dir": str(self.tmp / "wsl"),
+                        },
+                        {
+                            "name": "host-a-windows",
+                            "host": "host-a",
+                            "platform": "windows",
+                            "config_dir": str(self.tmp / "windows"),
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.argv = [
+            "--sources-file",
+            str(self.sources),
+            "--diagnostics-dir",
+            str(self.tmp / "diag"),
+        ]
 
     def expected_header(self) -> list[str]:
         (record,) = (self.tmp / "diag").glob("*.json")
@@ -3853,16 +3886,30 @@ class CollectionHeaderTest(unittest.TestCase):
 
     def test_header_lookup_gap(self) -> None:
         with mock.patch.object(inv, "managed_policy_dir", return_value=None):
-            report = inv.build_report(inv_args(project_dir=str(self.tmp), sources_file=str(self.sources),
-                                               diagnostics_dir=str(self.tmp / "diag"), argv=self.argv))
+            report = inv.build_report(
+                inv_args(
+                    project_dir=str(self.tmp),
+                    sources_file=str(self.sources),
+                    diagnostics_dir=str(self.tmp / "diag"),
+                    argv=self.argv,
+                )
+            )
         self.assertEqual(report["disk"]["config_dir"], str(self.tmp / "wsl"))
         self.assertEqual(report["header"], self.expected_header())
 
     def test_a_missing_sources_file_warns_on_stderr(self) -> None:
         err = io.StringIO()
-        with mock.patch.object(inv, "managed_policy_dir", return_value=None), contextlib.redirect_stderr(err):
-            report = inv.build_report(inv_args(config_dir=str(self.tmp / "wsl"), project_dir=str(self.tmp),
-                                               sources_file=str(self.tmp / "absent.json")))
+        with (
+            mock.patch.object(inv, "managed_policy_dir", return_value=None),
+            contextlib.redirect_stderr(err),
+        ):
+            report = inv.build_report(
+                inv_args(
+                    config_dir=str(self.tmp / "wsl"),
+                    project_dir=str(self.tmp),
+                    sources_file=str(self.tmp / "absent.json"),
+                )
+            )
         self.assertEqual((err.getvalue().count("not found"), report["header"]), (1, []))
 
 
@@ -3881,9 +3928,22 @@ class CustomConfigDirTest(unittest.TestCase):
 
     def sources_for(self, config_dir: pathlib.Path) -> inv.transcript_sources.Sources:
         path = self.tmp / "sources.json"
-        path.write_text(json.dumps({"schema": "transcript-sources/v1", "sources": [
-            {"name": "host-a-wsl", "host": "host-a", "platform": "wsl", "config_dir": str(config_dir)},
-        ]}), encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                {
+                    "schema": "transcript-sources/v1",
+                    "sources": [
+                        {
+                            "name": "host-a-wsl",
+                            "host": "host-a",
+                            "platform": "wsl",
+                            "config_dir": str(config_dir),
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
         return inv.transcript_sources.load(str(path))
 
     def test_a_sources_file_root_outside_home_is_custom(self) -> None:
@@ -3896,11 +3956,17 @@ class CustomConfigDirTest(unittest.TestCase):
 
     def test_no_sources_file_and_no_override_is_not_custom(self) -> None:
         sources = inv.transcript_sources.load("")
-        self.assertFalse(inv.custom_config_dir(None, sources, inv.transcript_sources.first_local_config_dir(sources)))
+        self.assertFalse(
+            inv.custom_config_dir(
+                None, sources, inv.transcript_sources.first_local_config_dir(sources)
+            )
+        )
 
     def test_a_config_dir_flag_is_custom(self) -> None:
         root = self.home / ".claude"
-        self.assertTrue(inv.custom_config_dir(str(root), inv.transcript_sources.load(""), root))
+        self.assertTrue(
+            inv.custom_config_dir(str(root), inv.transcript_sources.load(""), root)
+        )
 
 
 if __name__ == "__main__":

@@ -2106,6 +2106,7 @@ def _compare(lines: Lines, out: Path, base: dict, other: dict, specs, args):
     lines.say(
         f"pair {pair}: accuracy change {_paired(deltas, -1.0, 1.0)[0]} (delivered runs)"
     )
+
     def rate_change(counted) -> tuple[str, float | None]:
         return _paired(
             [

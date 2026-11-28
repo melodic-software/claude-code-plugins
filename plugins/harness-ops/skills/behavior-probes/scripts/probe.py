@@ -246,7 +246,9 @@ def print_problems(case: dict, target: dict, by_id: dict[str, dict]) -> list[str
         problems.append(
             f"{cid}: target.example (the output the dry run prints) must be text"
         )
-    elif not (pattern.search(first_line(example)) and shape.search(first_line(example))):
+    elif not (
+        pattern.search(first_line(example)) and shape.search(first_line(example))
+    ):
         problems.append(
             f"{cid}: target.example's first line does not match text_match "
             "and printed_match"
@@ -349,9 +351,7 @@ def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
         if not target.get("tool"):
             problems.append(f"{cid}: target.tool is required")
         if target.get("select", "first") not in SELECTS:
-            problems.append(
-                f"{cid}: target.select must be one of {', '.join(SELECTS)}"
-            )
+            problems.append(f"{cid}: target.select must be one of {', '.join(SELECTS)}")
         if not isinstance(target.get("example"), dict):
             problems.append(
                 f"{cid}: target.example (the input the dry run emits) is required"
@@ -955,13 +955,21 @@ def fake_runner(case: dict, cwd: Path, settings_file: Path, prompt: str) -> list
         return [json.dumps(init), json.dumps(done)]
     if case["outcome"] == REPLY:
         reply = target["example"]
-        turn_done = {"type": "result", "subtype": "success", "result": "", "total_cost_usd": 0.0}
+        turn_done = {
+            "type": "result",
+            "subtype": "success",
+            "result": "",
+            "total_cost_usd": 0.0,
+        }
         return [
             json.dumps(event)
             for event in (
                 init,
                 *[turn_done for _ in case.get("turns") or []],
-                {"type": "assistant", "message": {"content": [{"type": "text", "text": reply}]}},
+                {
+                    "type": "assistant",
+                    "message": {"content": [{"type": "text", "text": reply}]},
+                },
                 {
                     "type": "result",
                     "subtype": "success",

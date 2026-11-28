@@ -183,14 +183,18 @@ def main(argv: list[str]) -> int:
         captures = [Path(c).resolve() for c in a.captures]
         for capture in captures:
             if not capture.is_file() or capture.suffix.lower() not in MOVING | STILL:
-                raise Refusal(2, "usage", f"{capture.name} is not an image or video file")
+                raise Refusal(
+                    2, "usage", f"{capture.name} is not an image or video file"
+                )
         masks = []
         if a.mask_stdin:
             masks = [m for m in map(squeeze, sys.stdin.read().splitlines()) if m]
         print(scan(captures, a.mpdecimate_hi, masks))
         return 0
     except Refusal as refusal:
-        print(f"evidence-ocr: refused {refusal.code}: {refusal.detail}", file=sys.stderr)
+        print(
+            f"evidence-ocr: refused {refusal.code}: {refusal.detail}", file=sys.stderr
+        )
         return refusal.exit_code
 
 

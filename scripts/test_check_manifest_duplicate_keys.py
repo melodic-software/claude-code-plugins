@@ -98,12 +98,12 @@ class CliTests(unittest.TestCase):
     def test_catches_the_1492_shaped_duplicate_version_key(self) -> None:
         manifest = self.write(
             "plugin.json",
-            '{\n'
+            "{\n"
             '  "name": "skill-quality",\n'
             '  "version": "0.11.0",\n'
             '  "description": "Skill authoring QA.",\n'
             '  "version": "0.12.0"\n'
-            '}\n',
+            "}\n",
         )
         code, _out, err = self.run_cli([str(manifest)])
         self.assertEqual(1, code)
@@ -123,9 +123,7 @@ class CliTests(unittest.TestCase):
 
     def test_multiple_files_one_bad_one_good_fails_overall(self) -> None:
         good = self.write("good.json", json.dumps({"name": "ok"}))
-        bad = self.write(
-            "bad.json", '{"name": "x", "name": "y"}'
-        )
+        bad = self.write("bad.json", '{"name": "x", "name": "y"}')
         code, _out, err = self.run_cli([str(good), str(bad)])
         self.assertEqual(1, code)
         self.assertIn(str(bad), err)

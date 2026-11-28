@@ -168,7 +168,9 @@ class MypyReportCollectTests(unittest.TestCase):
                 (f"{SOURCES}/cm_sample.py", None, []),
             )
             self.assertEqual(file_row["values"], values)
-            self.assertEqual((language_row["file"], language_row["function"]), (None, None))
+            self.assertEqual(
+                (language_row["file"], language_row["function"]), (None, None)
+            )
             self.assertEqual(language_row["language"], "python")
             self.assertEqual(language_row["collector"], "mypy-report")
             self.assertEqual(language_row["values"], values)
@@ -193,7 +195,9 @@ class MypyReportCollectTests(unittest.TestCase):
             cwd=Path(tmp),
         )
 
-    def test_module_rows_map_to_scope_files_and_the_language_row_sums_them(self) -> None:
+    def test_module_rows_map_to_scope_files_and_the_language_row_sums_them(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = self._collect_modules(tmp, "pkg/a.py", "pkg-x/b.py", "c.py")
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -207,7 +211,9 @@ class MypyReportCollectTests(unittest.TestCase):
                     ("c.py", (0, 6, 100.0)),
                 ],
             )
-            self.assertEqual(rows[0]["labels"], ["language-total", "mypy-reported-errors"])
+            self.assertEqual(
+                rows[0]["labels"], ["language-total", "mypy-reported-errors"]
+            )
             self.assertEqual([r["labels"] for r in rows[1:]], [[], [], []])
 
     def test_a_src_layout_matches_the_shorter_names_a_config_base_gives(self) -> None:
@@ -304,7 +310,9 @@ class MypyReportCollectTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             language_row = rows_of(result)[0]
-            self.assertEqual(language_row["labels"], ["language-total", "mypy-reported-errors"])
+            self.assertEqual(
+                language_row["labels"], ["language-total", "mypy-reported-errors"]
+            )
             self.assertEqual(language_row["values"]["expressions_total"], 13)
             self.assertEqual(
                 result.stderr.strip(), "mypy reported 1 error (0 missing stubs)"

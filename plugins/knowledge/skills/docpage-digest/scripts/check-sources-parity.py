@@ -37,7 +37,14 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib")
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        os.pardir,
+        os.pardir,
+        os.pardir,
+        "lib",
+    ),
 )
 from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
 
@@ -155,16 +162,22 @@ def check(slice_dir):
         for cells in table_rows(body):
             level = LEVEL.match(cells[1]) if len(cells) > 1 else None
             if not cells[0].isdigit() or not level:
-                failures.append(f"SOURCES.md Headings row not parsed (want line, level): {'|'.join(cells)[:80]!r}")
+                failures.append(
+                    f"SOURCES.md Headings row not parsed (want line, level): {'|'.join(cells)[:80]!r}"
+                )
                 continue
             listed.append((int(cells[0]), int(level.group(1))))
         if not listed and not failures:
             failures.append("SOURCES.md Headings table parsed zero rows")
         truth = {(n, lv): t for n, lv, t in found}
         for key in sorted(set(truth) - set(listed)):
-            failures.append(f"source heading missing from SOURCES.md Headings: line {key[0]} H{key[1]} {truth[key][:60]!r}")
+            failures.append(
+                f"source heading missing from SOURCES.md Headings: line {key[0]} H{key[1]} {truth[key][:60]!r}"
+            )
         for key in sorted(set(listed) - set(truth)):
-            failures.append(f"SOURCES.md Headings row is no source heading: line {key[0]} H{key[1]}")
+            failures.append(
+                f"SOURCES.md Headings row is no source heading: line {key[0]} H{key[1]}"
+            )
         if len(listed) != len(set(listed)):
             failures.append("SOURCES.md Headings lists a heading more than once")
 
@@ -178,7 +191,9 @@ def check(slice_dir):
             name = DIGEST_NAME.search(cells[0])
             span = RANGE.match(cells[1]) if len(cells) > 1 else None
             if not name or not span:
-                failures.append(f"SOURCES.md Digest map row not parsed (want file, START-END): {'|'.join(cells)[:80]!r}")
+                failures.append(
+                    f"SOURCES.md Digest map row not parsed (want file, START-END): {'|'.join(cells)[:80]!r}"
+                )
                 continue
             mapped.append(name.group(0))
             ranges.append((int(span.group(1)), int(span.group(2)), name.group(0)))
@@ -189,20 +204,32 @@ def check(slice_dir):
             expected = 1
             for start, end, name in ranges:
                 if end < start:
-                    failures.append(f"digest map range for {name} runs backwards: {start}-{end}")
+                    failures.append(
+                        f"digest map range for {name} runs backwards: {start}-{end}"
+                    )
                 if start != expected:
                     kind = "gap" if start > expected else "overlap"
-                    failures.append(f"digest map {kind} before {name}: expected line {expected}, got {start}")
+                    failures.append(
+                        f"digest map {kind} before {name}: expected line {expected}, got {start}"
+                    )
                 expected = max(expected, end + 1)
             if expected - 1 != len(lines):
-                failures.append(f"digest map ends at line {expected - 1}, source has {len(lines)} line(s)")
+                failures.append(
+                    f"digest map ends at line {expected - 1}, source has {len(lines)} line(s)"
+                )
             want = {1, *h2_text}
             got = {r[0] for r in ranges}
             for line in sorted(want - got):
-                what = f"H2 {h2_text[line][:60]!r}" if line in h2_text else "the introduction"
+                what = (
+                    f"H2 {h2_text[line][:60]!r}"
+                    if line in h2_text
+                    else "the introduction"
+                )
                 failures.append(f"no digest unit starts at line {line} ({what})")
             for line in sorted(got - want):
-                failures.append(f"digest unit starts at line {line}, which is neither line 1 nor an H2")
+                failures.append(
+                    f"digest unit starts at line {line}, which is neither line 1 nor an H2"
+                )
 
     status = []
     body = section(sources_text, "Status")
@@ -216,10 +243,14 @@ def check(slice_dir):
             if name:
                 status.append(name.group(0))
             else:
-                failures.append(f"SOURCES.md Status row names no digest file: {line.strip()[:80]!r}")
+                failures.append(
+                    f"SOURCES.md Status row names no digest file: {line.strip()[:80]!r}"
+                )
         if not status:
             failures.append("SOURCES.md Status parsed zero rows")
-    print(f"digest map rows: {len(mapped)}, digest files: {len(on_disk)}, status rows: {len(status)}")
+    print(
+        f"digest map rows: {len(mapped)}, digest files: {len(on_disk)}, status rows: {len(status)}"
+    )
     sets = (("digest map", mapped), ("digests/", on_disk), ("Status", status))
     for label, names in sets:
         if len(names) != len(set(names)):
@@ -239,7 +270,9 @@ def main(argv=None):
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("slice_dir", help="work root holding source.md, SOURCES.md and digests/")
+    ap.add_argument(
+        "slice_dir", help="work root holding source.md, SOURCES.md and digests/"
+    )
     args = ap.parse_args(argv)
     try:
         failures = check(args.slice_dir)
@@ -248,7 +281,9 @@ def main(argv=None):
         return 2
     for message in failures:
         print(f"FAIL {message}")
-    print(f"{len(failures)} mismatch(es)" if failures else "PASS heading and unit parity")
+    print(
+        f"{len(failures)} mismatch(es)" if failures else "PASS heading and unit parity"
+    )
     return 1 if failures else 0
 
 

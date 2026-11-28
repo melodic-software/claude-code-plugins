@@ -23,7 +23,9 @@ def run(before: str, after: str, ext: str, *extra: str) -> tuple[int, str, str]:
     return run_bytes(before.encode(), after.encode(), ext, *extra)
 
 
-def run_bytes(before: bytes, after: bytes, ext: str, *extra: str) -> tuple[int, str, str]:
+def run_bytes(
+    before: bytes, after: bytes, ext: str, *extra: str
+) -> tuple[int, str, str]:
     with tempfile.TemporaryDirectory() as tmp:
         b = Path(tmp, f"before{ext}")
         a = Path(tmp, f"after{ext}")
@@ -523,7 +525,7 @@ class YamlVerdicts(unittest.TestCase):
         self.assertEqual(code, 20, out)
 
 
-PS_BASE = '''#Requires -Version 7.4
+PS_BASE = """#Requires -Version 7.4
 <#
 .SYNOPSIS
     Emits a banner.
@@ -538,7 +540,7 @@ function Get-Thing {
     Write-Output $oldName  # trailing comment
     Write-Output $banner
 }
-'''
+"""
 
 
 @unittest.skipUnless(powershell_available(), "no PowerShell host (pwsh) on PATH")
@@ -597,7 +599,9 @@ class PowerShellVerdicts(unittest.TestCase):
         self.assertEqual(code, 20, out)
 
     def test_unbalanced_brace_is_unprovable(self):
-        after = PS_BASE.replace("    Write-Output $banner\n}\n", "    Write-Output $banner\n")
+        after = PS_BASE.replace(
+            "    Write-Output $banner\n}\n", "    Write-Output $banner\n"
+        )
         code, out, _ = run(PS_BASE, after, ".ps1")
         self.assertEqual(code, 21, out)
         self.assertTrue(out.startswith("UNPROVABLE"), out)

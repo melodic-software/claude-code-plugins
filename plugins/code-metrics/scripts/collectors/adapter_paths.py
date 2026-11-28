@@ -196,7 +196,8 @@ def dispatch(
     if verb == "collect":
         if len(rest) < collect_min:
             print(
-                f"usage: {script} collect <language> <measure> <file>...", file=sys.stderr
+                f"usage: {script} collect <language> <measure> <file>...",
+                file=sys.stderr,
             )
             return 2
         return collect(rest[0], rest[1], files_from(rest[2:]))

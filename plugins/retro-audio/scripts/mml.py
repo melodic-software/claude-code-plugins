@@ -10,6 +10,7 @@ by 1.5. t sets tempo, o sets octave, l sets the default length, v sets volume
 1-15, @0 is the chip bass wave, @1-@4 are pulse duties 12.5, 25, 50, 75.
 < and > move the octave. [ ... ]N repeats.
 """
+
 import argparse
 import sys
 from pathlib import Path
@@ -103,14 +104,16 @@ def _parse_channel(text, chip):
                 else:
                     wave, duty = _voice(state["program"], chip)
                     hz = _hz(state["octave"], char, accidental)
-                notes.append({
-                    "hz": hz,
-                    "seconds": seconds,
-                    "wave": wave,
-                    "duty": duty,
-                    "volume": max(0.0, min(15.0, state["volume"])) / 15 * 0.8,
-                    "noise": char == "n",
-                })
+                notes.append(
+                    {
+                        "hz": hz,
+                        "seconds": seconds,
+                        "wave": wave,
+                        "duty": duty,
+                        "volume": max(0.0, min(15.0, state["volume"])) / 15 * 0.8,
+                        "noise": char == "n",
+                    }
+                )
             else:
                 raise ValueError(f"unexpected {char!r} in score")
         return index
@@ -131,7 +134,9 @@ def render_mml(score, chip_name, rate=22050):
     if not parts:
         raise ValueError("score is empty")
     if len(parts) > chip["channels"]:
-        raise ValueError(f"{chip_name} allows {chip['channels']} channels, score has {len(parts)}")
+        raise ValueError(
+            f"{chip_name} allows {chip['channels']} channels, score has {len(parts)}"
+        )
     channels = [_parse_channel(part, chip) for part in parts]
     noise_parts = sum(1 for notes in channels if any(note["noise"] for note in notes))
     if noise_parts > chip["noise_channels"]:
@@ -184,7 +189,9 @@ def main(argv=None):
     parser.add_argument("text", nargs="?", help="MML text when --score is omitted")
     args = parser.parse_args(argv)
     if bool(args.score) == bool(args.text):
-        print("mml.py: pass a score file or one quoted score, not both", file=sys.stderr)
+        print(
+            "mml.py: pass a score file or one quoted score, not both", file=sys.stderr
+        )
         return 2
     try:
         score = Path(args.score).read_text() if args.score else args.text

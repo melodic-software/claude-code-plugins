@@ -57,7 +57,9 @@ MESSAGE_INDEX = 10
 RESUME_TURNS = 3
 DEFAULT_MIN_PER_SIDE = 10
 RESUME_RE = re.compile(r"Read @([^\s`\"']*handoffs/[^\s`\"',]+\.md)")
-VERSION_RE = re.compile(r"plugins[/\\]+cache[/\\]+[\w.-]+[/\\]+session-flow[/\\]+(\d[\w.+-]*)")
+VERSION_RE = re.compile(
+    r"plugins[/\\]+cache[/\\]+[\w.-]+[/\\]+session-flow[/\\]+(\d[\w.+-]*)"
+)
 UNKNOWN = "unknown"
 
 
@@ -66,7 +68,14 @@ def _count(value: object) -> int:
 
 
 def context_tokens(usage: dict) -> int:
-    return sum(_count(usage.get(k)) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+    return sum(
+        _count(usage.get(k))
+        for k in (
+            "input_tokens",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+        )
+    )
 
 
 def default_projects_root() -> Path:
@@ -105,7 +114,11 @@ def read_session(path: Path) -> dict:
             if record.get("isSidechain"):
                 continue
             kind = record.get("type")
-            if kind == "user" and not resumed and (text := transcript_reader.typed_text(record)) is not None:
+            if (
+                kind == "user"
+                and not resumed
+                and (text := transcript_reader.typed_text(record)) is not None
+            ):
                 typed += 1
                 found = RESUME_RE.search(text)
                 if found:
@@ -113,12 +126,22 @@ def read_session(path: Path) -> dict:
                 elif typed >= RESUME_TURNS:
                     break
             elif kind == "assistant" and resumed:
-                message = record.get("message") if isinstance(record.get("message"), dict) else {}
+                message = (
+                    record.get("message")
+                    if isinstance(record.get("message"), dict)
+                    else {}
+                )
                 usage = message.get("usage")
-                key = message.get("id") if isinstance(message.get("id"), str) else f"line-{index}"
+                key = (
+                    message.get("id")
+                    if isinstance(message.get("id"), str)
+                    else f"line-{index}"
+                )
                 if key not in ctx:
                     usable = [k for k in order if ctx[k] > 0]
-                    if len(usable) >= MESSAGE_INDEX and (version_at_resume or version_after):
+                    if len(usable) >= MESSAGE_INDEX and (
+                        version_at_resume or version_after
+                    ):
                         break
                     ctx[key] = 0
                     order.append(key)
@@ -138,7 +161,9 @@ def read_session(path: Path) -> dict:
         "handoff": Path(handoff).name if handoff else None,
         "plugin_version": version_at_resume or version_after or UNKNOWN,
         "plugin_versions_seen": len(versions),
-        "ctx_msg10": usable[MESSAGE_INDEX - 1] if len(usable) >= MESSAGE_INDEX else None,
+        "ctx_msg10": usable[MESSAGE_INDEX - 1]
+        if len(usable) >= MESSAGE_INDEX
+        else None,
     }
 
 
@@ -182,23 +207,41 @@ def build_data(rows: list[dict], counts: dict, args: argparse.Namespace) -> dict
     for row in rows:
         if row["ctx_msg10"] is not None:
             groups.setdefault(row["plugin_version"], []).append(row["ctx_msg10"])
-    order = sorted(groups, key=lambda v: (v == UNKNOWN, census.version_key(v) if v != UNKNOWN else ()))
+    order = sorted(
+        groups,
+        key=lambda v: (v == UNKNOWN, census.version_key(v) if v != UNKNOWN else ()),
+    )
     values = [v for vs in groups.values() for v in vs]
     data = {
         "method": f"context at the {MESSAGE_INDEX}th main-chain assistant message after a handoff resume",
         "scope": {"cwd_prefixes": args.cwd_prefix or []},
-        "window": {"since": args.since and args.since.isoformat(), "until": args.until and args.until.isoformat()},
+        "window": {
+            "since": args.since and args.since.isoformat(),
+            "until": args.until and args.until.isoformat(),
+        },
         "min_per_side": args.min_per_side,
         "counts": counts,
-        "overall": {"n": len(values), "median": statistics.median(values) if values else None},
+        "overall": {
+            "n": len(values),
+            "median": statistics.median(values) if values else None,
+        },
         "groups": [side(groups, v, args.min_per_side) for v in order],
         "sessions": rows,
     }
     if args.baseline is not None:
         before = side(groups, args.baseline, args.min_per_side)
         after = side(groups, args.candidate, args.min_per_side)
-        rise = after["median"] > before["median"] if before["sufficient"] and after["sufficient"] else None
-        data["comparison"] = {"baseline": before, "candidate": after, "rise": rise, "miss_count": None}
+        rise = (
+            after["median"] > before["median"]
+            if before["sufficient"] and after["sufficient"]
+            else None
+        )
+        data["comparison"] = {
+            "baseline": before,
+            "candidate": after,
+            "rise": rise,
+            "miss_count": None,
+        }
     return data
 
 
@@ -224,7 +267,10 @@ def render_md(data: dict) -> str:
         "| Plugin version | Median context (tokens) | n | Sufficient |",
         "|---|---|---|---|",
     ]
-    lines += [f"| `{g['plugin_version']}` | {_fmt(g['median'])} | {g['n']} | {_fmt(g['sufficient'])} |" for g in data["groups"]]
+    lines += [
+        f"| `{g['plugin_version']}` | {_fmt(g['median'])} | {g['n']} | {_fmt(g['sufficient'])} |"
+        for g in data["groups"]
+    ]
     comparison = data.get("comparison")
     if comparison:
         b, a = comparison["baseline"], comparison["candidate"]
@@ -235,7 +281,11 @@ def render_md(data: dict) -> str:
             f"- Baseline `{b['plugin_version']}`: median {_fmt(b['median'])}, n {b['n']}",
             f"- Candidate `{a['plugin_version']}`: median {_fmt(a['median'])}, n {a['n']}",
             f"- Rise: {_fmt(comparison['rise'])}"
-            + (f" (decided once both sides reach {data['min_per_side']})" if comparison["rise"] is None else ""),
+            + (
+                f" (decided once both sides reach {data['min_per_side']})"
+                if comparison["rise"] is None
+                else ""
+            ),
             "- Miss count: to be filled by a retro or the owner",
         ]
     return "\n".join(lines) + "\n"
@@ -245,19 +295,33 @@ def emit(fmt: str, status: str, summary: str, data: dict, code: int) -> int:
     if fmt == "md" and status != "error":
         sys.stdout.write(render_md(data))
     else:
-        print(json.dumps({"schema": SCHEMA, "status": status, "summary": summary, "data": data}, indent=2))
+        print(
+            json.dumps(
+                {"schema": SCHEMA, "status": status, "summary": summary, "data": data},
+                indent=2,
+            )
+        )
     return code
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Context at the 10th resumed message, by session-flow plugin version.")
+    parser = argparse.ArgumentParser(
+        description="Context at the 10th resumed message, by session-flow plugin version."
+    )
     parser.add_argument("--projects-root", type=Path, default=None)
-    parser.add_argument("--cwd-prefix", nargs="+", action="extend", help="keep sessions whose cwd or handoff path starts with one")
+    parser.add_argument(
+        "--cwd-prefix",
+        nargs="+",
+        action="extend",
+        help="keep sessions whose cwd or handoff path starts with one",
+    )
     parser.add_argument("--since", type=date.fromisoformat)
     parser.add_argument("--until", type=date.fromisoformat)
     parser.add_argument("--baseline", help="plugin version before the change")
     parser.add_argument("--candidate", help="plugin version after the change")
-    parser.add_argument("--min-per-side", type=census._positive, default=DEFAULT_MIN_PER_SIDE)
+    parser.add_argument(
+        "--min-per-side", type=census._positive, default=DEFAULT_MIN_PER_SIDE
+    )
     parser.add_argument("--format", choices=("json", "md"), default="json")
     try:
         args = parser.parse_args(argv)
@@ -271,7 +335,15 @@ def main(argv: list[str] | None = None) -> int:
     if not root.is_dir():
         return emit("json", "error", f"projects root {root} is not a directory", {}, 2)
     prefixes = tuple(args.cwd_prefix or ())
-    counts = {"transcripts": 0, "in_scope": 0, "unattributed": 0, "automated_set_aside": 0, "resumed": 0, "reached_10": 0, "unreadable": 0}
+    counts = {
+        "transcripts": 0,
+        "in_scope": 0,
+        "unattributed": 0,
+        "automated_set_aside": 0,
+        "resumed": 0,
+        "reached_10": 0,
+        "unreadable": 0,
+    }
     rows = []
     for path in transcripts(root, args.since):
         counts["transcripts"] += 1
@@ -279,7 +351,10 @@ def main(argv: list[str] | None = None) -> int:
             row = read_session(path)
         except OSError as exc:
             counts["unreadable"] += 1
-            print(f"resumed_context.py: skipped unreadable transcript {path}: {exc!r}", file=sys.stderr)
+            print(
+                f"resumed_context.py: skipped unreadable transcript {path}: {exc!r}",
+                file=sys.stderr,
+            )
             continue
         if not in_window(row["start"], args.since, args.until):
             continue
@@ -290,7 +365,9 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             if not any(p.startswith(prefixes) for p in places):
                 continue
-        if row["entrypoints"] and all(e in census.AUTOMATED_ENTRYPOINTS for e in row["entrypoints"]):
+        if row["entrypoints"] and all(
+            e in census.AUTOMATED_ENTRYPOINTS for e in row["entrypoints"]
+        ):
             counts["automated_set_aside"] += 1
             continue
         counts["in_scope"] += 1
@@ -302,7 +379,9 @@ def main(argv: list[str] | None = None) -> int:
     summary = f"{counts['reached_10']} of {counts['resumed']} resumed sessions reached {MESSAGE_INDEX} messages"
     status, code = "pass", 0
     comparison = data.get("comparison")
-    if comparison and not (comparison["baseline"]["sufficient"] and comparison["candidate"]["sufficient"]):
+    if comparison and not (
+        comparison["baseline"]["sufficient"] and comparison["candidate"]["sufficient"]
+    ):
         status, code = "warning", 1
         summary += f"; a compared side has fewer than {args.min_per_side} sessions"
     return emit(args.format, status, summary, data, code)

@@ -3284,7 +3284,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             lookup = transcript_sources.lookup_report(
                 args.sources_file,
-                transcript_sources.retry_argv(__file__, sys.argv[1:] if argv is None else argv),
+                transcript_sources.retry_argv(
+                    __file__, sys.argv[1:] if argv is None else argv
+                ),
                 args.diagnostics_dir,
             )
             config_root = str(transcript_sources.first_local_config_dir(lookup.sources))
@@ -3432,7 +3434,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.render == "json":
         print(json.dumps(model, indent=2))
     else:
-        lead = "\n".join(transcript_sources.report_header_md(header)) + ("\n" if header else "")
+        lead = "\n".join(transcript_sources.report_header_md(header)) + (
+            "\n" if header else ""
+        )
         print(lead + _render_markdown(model))
     return 0
 

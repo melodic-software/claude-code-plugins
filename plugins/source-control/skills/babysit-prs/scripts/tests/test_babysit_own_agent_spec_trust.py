@@ -191,7 +191,11 @@ class FakeGitHub:
             if f"query={ve.COMMENT_PAGE_QUERY}" in args:
                 after = next(a for a in args if a.startswith("after="))
                 page = self.comment_page(int(after.removeprefix("after=")))
-                answer = {"data": {"repository": {"issue": {"number": ISSUE, "comments": page}}}}
+                answer = {
+                    "data": {
+                        "repository": {"issue": {"number": ISSUE, "comments": page}}
+                    }
+                }
                 return self.served("comment-page", args, kwargs, answer)
             if f"query={ve.merge_policy.ISSUE_STATUS_QUERY}" in args:
                 nodes = {"timelineItems": {"nodes": self.events}}
@@ -916,17 +920,35 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
                 self.assertIs(brief(**kwargs), False)
 
     def test_a_record_150_comments_back_still_counts(self) -> None:
-        chatter = {"createdAt": AFTER, "lastEditedAt": None, "body": "ok", "author": APP}
+        chatter = {
+            "createdAt": AFTER,
+            "lastEditedAt": None,
+            "body": "ok",
+            "author": APP,
+        }
         self.assertIs(brief(briefed=[record_comment(), *[chatter] * 150]), True)
 
     def test_a_record_on_the_second_page_counts(self) -> None:
-        chatter = {"createdAt": BEFORE, "lastEditedAt": None, "body": "ok", "author": APP}
+        chatter = {
+            "createdAt": BEFORE,
+            "lastEditedAt": None,
+            "body": "ok",
+            "author": APP,
+        }
         last = record_comment(at=AFTER)
         self.assertIs(brief(briefed=[*[chatter] * 150, last]), True)
 
     def test_a_comment_list_that_stays_short_is_unreadable(self) -> None:
         fake_short = [record_comment()] * 2
-        with mock.patch.object(FakeGitHub, "comment_page", lambda self, start: {"totalCount": 5, "pageInfo": {"hasNextPage": False}, "nodes": fake_short}):
+        with mock.patch.object(
+            FakeGitHub,
+            "comment_page",
+            lambda self, start: {
+                "totalCount": 5,
+                "pageInfo": {"hasNextPage": False},
+                "nodes": fake_short,
+            },
+        ):
             with self.assertRaises(ve._Unreadable):
                 brief()
 
@@ -945,9 +967,15 @@ class TheGateAndPrVerifyAgreeOnABrief(unittest.TestCase):
             "a human's record": ({}, [record_comment(author=HUMAN)]),
             "edited record": ({}, [record_comment(edited=AFTER)]),
             "body changed": ({"body": "other"}, [record_comment()]),
-            "needs-spec": ({"labels": {"totalCount": 1, "nodes": [{"name": "needs-spec"}]}}, [record_comment()]),
+            "needs-spec": (
+                {"labels": {"totalCount": 1, "nodes": [{"name": "needs-spec"}]}},
+                [record_comment()],
+            ),
             "hold line": ({"body": held}, [record_comment(body=held)]),
-            "cut labels": ({"labels": {"totalCount": 3, "nodes": []}}, [record_comment()]),
+            "cut labels": (
+                {"labels": {"totalCount": 3, "nodes": []}},
+                [record_comment()],
+            ),
         }
         nodes = {
             why: {

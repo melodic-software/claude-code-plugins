@@ -22,5 +22,7 @@ def read_wav(path):
             raise ValueError(f"{path} is not mono 16-bit")
         rate = handle.getframerate()
         frames = handle.readframes(handle.getnframes())
-    samples = [value / 32767 for value in struct.unpack(f"<{len(frames) // 2}h", frames)]
+    samples = [
+        value / 32767 for value in struct.unpack(f"<{len(frames) // 2}h", frames)
+    ]
     return rate, samples

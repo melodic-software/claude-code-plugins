@@ -53,7 +53,9 @@ class PruneRunRootsTest(unittest.TestCase):
         stamp = time.time() - seconds
         for dirpath, dirnames, filenames in os.walk(top, topdown=False):
             for name in dirnames + filenames:
-                os.utime(os.path.join(dirpath, name), (stamp, stamp), follow_symlinks=False)
+                os.utime(
+                    os.path.join(dirpath, name), (stamp, stamp), follow_symlinks=False
+                )
         os.utime(top, (stamp, stamp))
 
     def cli(self, *args, env=None):
@@ -362,15 +364,21 @@ class PruneRunRootsTest(unittest.TestCase):
         self.addCleanup(held.wait)
         self.addCleanup(held.kill)
         result = self.cli()
-        self.assertIn("kept (a process has a file open under it): %s" % root, result.stdout)
+        self.assertIn(
+            "kept (a process has a file open under it): %s" % root, result.stdout
+        )
         self.assertTrue(root.exists())
 
     def test_root_with_an_open_file_is_kept(self):
         root = self.run_root(self.ev, "open888")
         os.chmod(root / "claude-eval-abc123" / "sealed", 0o700)
-        with open(root / "claude-eval-abc123" / "out" / "trace.jsonl", encoding="utf-8"):
+        with open(
+            root / "claude-eval-abc123" / "out" / "trace.jsonl", encoding="utf-8"
+        ):
             result = self.cli()
-        self.assertIn("kept (a process has a file open under it): %s" % root, result.stdout)
+        self.assertIn(
+            "kept (a process has a file open under it): %s" % root, result.stdout
+        )
         self.assertTrue(root.exists())
 
     def test_missing_eval_root_removes_nothing(self):

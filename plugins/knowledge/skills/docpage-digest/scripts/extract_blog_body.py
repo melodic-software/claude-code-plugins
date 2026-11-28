@@ -13,7 +13,20 @@ from __future__ import annotations
 import sys
 from html.parser import HTMLParser
 
-VOID = {"area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+VOID = {
+    "area",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "source",
+    "track",
+    "wbr",
+}
 HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 FLUSH_ON_START = HEADINGS | {"p", "figcaption", "blockquote"}
 INLINE_MARKS = {"code": "`", "strong": "**", "b": "**", "em": "_", "i": "_"}
@@ -109,9 +122,13 @@ class BodyExtractor(HTMLParser):
         if tag == "img":
             self.blocks.append(f"[IMG alt={a.get('alt')!r} src={a.get('src')!r}]")
         if tag in ("video", "source"):
-            self.blocks.append(f"[{tag.upper()} " + " ".join(f"{k}={v!r}" for k, v in attrs) + "]")
+            self.blocks.append(
+                f"[{tag.upper()} " + " ".join(f"{k}={v!r}" for k, v in attrs) + "]"
+            )
         if tag == "svg":
-            kept = " ".join(f"{k}={v!r}" for k, v in attrs if k in ("aria-label", "role", "viewBox"))
+            kept = " ".join(
+                f"{k}={v!r}" for k, v in attrs if k in ("aria-label", "role", "viewBox")
+            )
             self.blocks.append("[SVG " + kept + "]")
         if tag == "br":
             self.buf.append(" ")
@@ -150,7 +167,10 @@ class BodyExtractor(HTMLParser):
                 if self.lists:
                     entry = self.lists[-1]
                     indent = " " * len(entry[2])
-                    rows = [entry[2] + self.table[0], *(indent + row for row in self.table[1:])]
+                    rows = [
+                        entry[2] + self.table[0],
+                        *(indent + row for row in self.table[1:]),
+                    ]
                     entry[2] = indent
                 else:
                     rows = self.table

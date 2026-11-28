@@ -161,7 +161,9 @@ class FakeGitHub:
         if len(args) == 2 and args[1].startswith(heads):
             branch = args[1].removeprefix(heads)
             if branch not in self.tips:
-                return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
+                return subprocess.CompletedProcess(
+                    args, 1, "", "gh: Not Found (HTTP 404)"
+                )
             answer = {"ref": f"refs/heads/{branch}", "object": self.tips[branch]}
             return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
         if args[:2] == ["api", "graphql"]:
@@ -381,9 +383,7 @@ class TheReadsNameACommit(unittest.TestCase):
     def test_each_read_names_a_sha_never_a_branch(self) -> None:
         self.assertTrue(self.judge())
         refs = self.fake.actors_refs() + self.fake.rules_refs()
-        self.assertEqual(
-            refs, [TIPS["feature-x"]["sha"], TIPS["trunk"]["sha"]]
-        )
+        self.assertEqual(refs, [TIPS["feature-x"]["sha"], TIPS["trunk"]["sha"]])
         heads = [
             args[1]
             for args, _ in self.fake.calls

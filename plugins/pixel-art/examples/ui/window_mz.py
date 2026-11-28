@@ -6,6 +6,7 @@ _refreshPauseSign, and ColorManager.textColor, fetched 2026-09-28. Recheck when 
 release changes those methods. render.py uses one frame size per spec, so the
 regions are drawn into that single frame.
 """
+
 import json
 import pathlib
 

@@ -165,7 +165,9 @@ class SourceEntry:
     def __post_init__(self) -> None:
         as_platform(self.platform)
         if self.via is not None:
-            if isinstance(self.via, str) or not all(isinstance(arg, str) for arg in self.via):
+            if isinstance(self.via, str) or not all(
+                isinstance(arg, str) for arg in self.via
+            ):
                 raise ValueError("via must be a sequence of strings")
             object.__setattr__(self, "via", tuple(self.via))
 
@@ -177,16 +179,30 @@ class SourceEntry:
 @dataclass(frozen=True)
 class HostLimits:
     memory_bytes: int | None = _limit(
-        None, LimitRule(int, 0, low_excluded=True), "a fixed resident-memory ceiling; when None, memory_fraction sets it"
+        None,
+        LimitRule(int, 0, low_excluded=True),
+        "a fixed resident-memory ceiling; when None, memory_fraction sets it",
     )
     memory_fraction: float | None = _limit(
-        0.25, LimitRule(NUMBER, 0, 1, low_excluded=True), "the share of available memory the ceiling is"
+        0.25,
+        LimitRule(NUMBER, 0, 1, low_excluded=True),
+        "the share of available memory the ceiling is",
     )
-    check_every_records: int = _limit(5000, LimitRule(int, 1), "records read between two memory checks")
-    lock_timeout_s: float = _limit(300, LimitRule(NUMBER, 0), "the longest a reader waits for the host lock")
-    slow_read_s: float = _limit(120, LimitRule(NUMBER, 0, low_excluded=True), "a read past this wall time adds a warning")
+    check_every_records: int = _limit(
+        5000, LimitRule(int, 1), "records read between two memory checks"
+    )
+    lock_timeout_s: float = _limit(
+        300, LimitRule(NUMBER, 0), "the longest a reader waits for the host lock"
+    )
+    slow_read_s: float = _limit(
+        120,
+        LimitRule(NUMBER, 0, low_excluded=True),
+        "a read past this wall time adds a warning",
+    )
     read_timeout_s: float = _limit(
-        1800, LimitRule(NUMBER, 0, low_excluded=True), "the wall time one source's read may take before it is stopped"
+        1800,
+        LimitRule(NUMBER, 0, low_excluded=True),
+        "the wall time one source's read may take before it is stopped",
     )
     peak_headroom: float = _limit(
         1.5,
@@ -194,7 +210,9 @@ class HostLimits:
         "the multiple of a source's prior peak resident memory that becomes its ceiling, never above the configured one",
     )
     backstop_ratio: float = _limit(
-        2.0, LimitRule(NUMBER, 1), "the multiple of the ceiling the address space may grow by before the Unix backstop"
+        2.0,
+        LimitRule(NUMBER, 1),
+        "the multiple of the ceiling the address space may grow by before the Unix backstop",
     )
     nice: int = _limit(10, LimitRule(int, 0, 19), "the reader's CPU priority increment")
 
@@ -207,7 +225,9 @@ class HostLimits:
         return HostLimits(**values)
 
 
-LIMIT_RULES: dict[str, LimitRule] = {limit.name: limit.metadata["rule"] for limit in fields(HostLimits)}
+LIMIT_RULES: dict[str, LimitRule] = {
+    limit.name: limit.metadata["rule"] for limit in fields(HostLimits)
+}
 LIMIT_KEYS = frozenset(LIMIT_RULES)
 
 
@@ -274,17 +294,29 @@ def load_reported(path: str | None, *, stream=None) -> Sources | None:
     return sources
 
 
-def first_local_config_dir(sources: Sources, env: Mapping[str, str] | None = None) -> Path:
+def first_local_config_dir(
+    sources: Sources, env: Mapping[str, str] | None = None
+) -> Path:
     local = sources.local()
-    return Path(local[0].config_dir if local else local_config_dir(os.environ if env is None else env))
+    return Path(
+        local[0].config_dir
+        if local
+        else local_config_dir(os.environ if env is None else env)
+    )
 
 
-def retry_argv(script: str, argv: Sequence[str], *, interpreter: str = "python3") -> list[str]:
+def retry_argv(
+    script: str, argv: Sequence[str], *, interpreter: str = "python3"
+) -> list[str]:
     return [interpreter, str(Path(script).resolve()), *argv]
 
 
 def resolve(
-    text: str | None, env: Mapping[str, str], *, file: str = "<stdin>", platform: str | None = None
+    text: str | None,
+    env: Mapping[str, str],
+    *,
+    file: str = "<stdin>",
+    platform: str | None = None,
 ) -> Sources:
     if text is None:
         local = as_platform(platform) if platform else local_platform()
@@ -297,7 +329,12 @@ def resolve(
     return _parse(data, file, env)
 
 
-def load(path: str | None, env: Mapping[str, str] | None = None, *, platform: str | None = None) -> Sources:
+def load(
+    path: str | None,
+    env: Mapping[str, str] | None = None,
+    *,
+    platform: str | None = None,
+) -> Sources:
     env = os.environ if env is None else env
     if not path:
         return resolve(None, env, platform=platform)
@@ -334,9 +371,15 @@ def _parse(data: object, file: str, env: Mapping[str, str]) -> Sources:
             raise SourcesError(file, f"source name {name!r} appears more than once")
     for entry in entries:
         if entry.platform == "windows" and not any(
-            other.platform == "wsl" and other.host == entry.host and other.via == entry.via for other in entries
+            other.platform == "wsl"
+            and other.host == entry.host
+            and other.via == entry.via
+            for other in entries
         ):
-            raise SourcesError(file, f"windows source {entry.name!r} has no wsl source with the same host and via to read it")
+            raise SourcesError(
+                file,
+                f"windows source {entry.name!r} has no wsl source with the same host and via to read it",
+            )
     defaults = HostLimits().merged(_limits(data.get("defaults", {}), file, "defaults"))
     hosts = data.get("hosts", {})
     if not isinstance(hosts, dict):
@@ -345,11 +388,16 @@ def _parse(data: object, file: str, env: Mapping[str, str]) -> Sources:
     for host in hosts:
         if host not in known:
             raise SourcesError(file, f"hosts names {host!r}, which no source uses")
-    limits = {host: defaults.merged(_limits(hosts.get(host, {}), file, f"hosts.{host!r}")) for host in known}
+    limits = {
+        host: defaults.merged(_limits(hosts.get(host, {}), file, f"hosts.{host!r}"))
+        for host in known
+    }
     return Sources(entries, "file", defaults, limits)
 
 
-def _keys(item: dict, allowed: frozenset[str], required: set[str], file: str, where: str) -> None:
+def _keys(
+    item: dict, allowed: frozenset[str], required: set[str], file: str, where: str
+) -> None:
     for key in item:
         if key not in allowed:
             raise SourcesError(file, f"{where} has unknown key {key!r}")
@@ -367,16 +415,38 @@ def _entry(item: object, index: int, file: str, env: Mapping[str, str]) -> Sourc
         if not isinstance(item[key], str) or not item[key]:
             raise SourcesError(file, f"{where}.{key} is not a non-empty string")
     if not STORE_DIR_NAME.fullmatch(item["name"]):
-        raise SourcesError(file, f"{where}.name {item['name']!r} is not letters, digits, '.', '_' and '-'")
+        raise SourcesError(
+            file,
+            f"{where}.name {item['name']!r} is not letters, digits, '.', '_' and '-'",
+        )
     if item["name"] in RESERVED_NAMES:
-        raise SourcesError(file, f"{where}.name {item['name']!r} is reserved for the store's own directories")
+        raise SourcesError(
+            file,
+            f"{where}.name {item['name']!r} is reserved for the store's own directories",
+        )
     via = item.get("via")
-    if via is not None and (not isinstance(via, list) or not via or not all(isinstance(arg, str) and arg for arg in via)):
-        raise SourcesError(file, f"{where}.via is not a non-empty list of non-empty strings")
+    if via is not None and (
+        not isinstance(via, list)
+        or not via
+        or not all(isinstance(arg, str) and arg for arg in via)
+    ):
+        raise SourcesError(
+            file, f"{where}.via is not a non-empty list of non-empty strings"
+        )
     try:
         platform = as_platform(item["platform"])
-        config_dir = item["config_dir"] if via is not None else _expanded(item["config_dir"], env)
-        return SourceEntry(item["name"], item["host"], platform, config_dir, None if via is None else tuple(via))
+        config_dir = (
+            item["config_dir"]
+            if via is not None
+            else _expanded(item["config_dir"], env)
+        )
+        return SourceEntry(
+            item["name"],
+            item["host"],
+            platform,
+            config_dir,
+            None if via is None else tuple(via),
+        )
     except ValueError as error:
         raise SourcesError(file, f"{where}: {error}") from None
 
@@ -391,7 +461,11 @@ def _limits(layer: object, file: str, where: str) -> dict:
         rule = LIMIT_RULES[key]
         if isinstance(value, bool) or not isinstance(value, rule.types):
             raise SourcesError(file, f"{where}.{key} is not a number of the right kind")
-        if value < rule.low or (rule.low_excluded and value == rule.low) or (rule.high is not None and value > rule.high):
+        if (
+            value < rule.low
+            or (rule.low_excluded and value == rule.low)
+            or (rule.high is not None and value > rule.high)
+        ):
             raise SourcesError(file, f"{where}.{key} {value!r} is out of range")
     return layer
 
@@ -418,7 +492,11 @@ class LookupReport(NamedTuple):
 
 
 def iso(epoch: float, timespec: str = "seconds") -> str:
-    return datetime.fromtimestamp(epoch, timezone.utc).isoformat(timespec=timespec).replace("+00:00", "Z")
+    return (
+        datetime.fromtimestamp(epoch, timezone.utc)
+        .isoformat(timespec=timespec)
+        .replace("+00:00", "Z")
+    )
 
 
 def _epoch(text: object) -> float | None:
@@ -426,11 +504,18 @@ def _epoch(text: object) -> float | None:
         parsed = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
     except ValueError:
         return None
-    return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).timestamp()
+    return (
+        parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    ).timestamp()
 
 
 def write_diagnostics(
-    diagnostics_dir: str | Path, record: dict, started: float, retention_days: float, *, now: float | None = None,
+    diagnostics_dir: str | Path,
+    record: dict,
+    started: float,
+    retention_days: float,
+    *,
+    now: float | None = None,
 ) -> Path:
     directory = Path(diagnostics_dir)
     directory.mkdir(parents=True, exist_ok=True)
@@ -447,7 +532,10 @@ def write_diagnostics(
                 continue
     run_id = secrets.token_hex(6)
     record = {**record, "run_id": run_id}
-    path = directory / f"{datetime.fromtimestamp(started, timezone.utc):%Y-%m-%d}-{run_id}.json"
+    path = (
+        directory
+        / f"{datetime.fromtimestamp(started, timezone.utc):%Y-%m-%d}-{run_id}.json"
+    )
     staging = path.with_suffix(STAGING_SUFFIX)
     staging.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
     os.replace(staging, path)
@@ -474,24 +562,46 @@ def lookup_gaps(sources: Sources, retry_argv: Sequence[str]) -> list[Gap]:
         except FileNotFoundError:
             continue
         except OSError as error:
-            gaps.append(Gap(entry.name, "unreadable", f"its projects directory could not be listed ({type(error).__name__})",
-                            None, tuple(retry_argv)))
+            gaps.append(
+                Gap(
+                    entry.name,
+                    "unreadable",
+                    f"its projects directory could not be listed ({type(error).__name__})",
+                    None,
+                    tuple(retry_argv),
+                )
+            )
     return gaps
 
 
 def write_lookup(
-    diagnostics_dir: str | Path, gaps: Sequence[Gap], *, retention_days: float = LOOKUP_RETENTION_DAYS, now: float | None = None,
+    diagnostics_dir: str | Path,
+    gaps: Sequence[Gap],
+    *,
+    retention_days: float = LOOKUP_RETENTION_DAYS,
+    now: float | None = None,
 ) -> Path | None:
     if not gaps:
         return None
     started = time.time() if now is None else now
-    record = {"schema": DIAGNOSTICS_SCHEMA, "kind": "lookup", "started_at": iso(started), "finished_at": iso(started),
-              "sources": [], "gaps": [_gap_dict(gap) for gap in gaps], "warnings": []}
+    record = {
+        "schema": DIAGNOSTICS_SCHEMA,
+        "kind": "lookup",
+        "started_at": iso(started),
+        "finished_at": iso(started),
+        "sources": [],
+        "gaps": [_gap_dict(gap) for gap in gaps],
+        "warnings": [],
+    }
     return write_diagnostics(diagnostics_dir, record, started, retention_days, now=now)
 
 
 def lookup_report(
-    sources_file: str, retry_argv: Sequence[str], diagnostics_dir: str | Path | None = None, *, stream=None,
+    sources_file: str,
+    retry_argv: Sequence[str],
+    diagnostics_dir: str | Path | None = None,
+    *,
+    stream=None,
 ) -> LookupReport:
     sources = load(sources_file)
     for warning in sources.warnings:
@@ -501,11 +611,20 @@ def lookup_report(
     return LookupReport(sources, gaps, report_header(path, gaps, []))
 
 
-def run_status(diagnostics_dir: str | Path, names: Iterable[str] | None = None, *, now: float | None = None) -> RunStatus:
+def run_status(
+    diagnostics_dir: str | Path,
+    names: Iterable[str] | None = None,
+    *,
+    now: float | None = None,
+) -> RunStatus:
     now = time.time() if now is None else now
     records = sorted(
-        ((str(record.get("finished_at") or ""), path, record) for path, record in read_diagnostics(diagnostics_dir)
-         if record.get("schema") == DIAGNOSTICS_SCHEMA and record.get("kind") == "ingest"),
+        (
+            (str(record.get("finished_at") or ""), path, record)
+            for path, record in read_diagnostics(diagnostics_dir)
+            if record.get("schema") == DIAGNOSTICS_SCHEMA
+            and record.get("kind") == "ingest"
+        ),
         key=lambda item: (_epoch(item[0]) or 0.0, item[1].name),
     )
     latest: dict[str, dict] = {}
@@ -523,7 +642,9 @@ def run_status(diagnostics_dir: str | Path, names: Iterable[str] | None = None, 
             if isinstance(days, int) and not isinstance(days, bool) and days >= 1:
                 cleanup[name] = days
     gaps = [
-        gap for name, record in latest.items() for gap in record.get("gaps") or ()
+        gap
+        for name, record in latest.items()
+        for gap in record.get("gaps") or ()
         if isinstance(gap, dict) and gap.get("source") == name
     ]
     stale = []
@@ -531,11 +652,19 @@ def run_status(diagnostics_dir: str | Path, names: Iterable[str] | None = None, 
         days = cleanup.get(name, DEFAULT_CLEANUP_DAYS)
         ok = _epoch(last_ok[name]) if name in last_ok else None
         if ok is None or now - ok > days * STALE_FRACTION * 86400:
-            stale.append({"source": name, "last_ok": last_ok.get(name), "cleanup_period_days": days})
+            stale.append(
+                {
+                    "source": name,
+                    "last_ok": last_ok.get(name),
+                    "cleanup_period_days": days,
+                }
+            )
     return RunStatus(records[-1][1] if records else None, gaps, stale)
 
 
-def store_header(store_dir: str | Path, sources: Sources | None, *, now: float | None = None) -> list[str]:
+def store_header(
+    store_dir: str | Path, sources: Sources | None, *, now: float | None = None
+) -> list[str]:
     names = None if sources is None else [entry.name for entry in sources.all()]
     status = run_status(Path(store_dir) / DIAGNOSTICS_DIR, names, now=now)
     return report_header(status.path, status.gaps, status.stale)
@@ -545,7 +674,9 @@ def _gap_dict(gap: Gap | Mapping) -> dict:
     return asdict(gap) if isinstance(gap, Gap) else dict(gap)
 
 
-def report_header(diagnostics: str | Path | None, gaps: Sequence[Gap | Mapping], stale: Sequence[dict]) -> list[str]:
+def report_header(
+    diagnostics: str | Path | None, gaps: Sequence[Gap | Mapping], stale: Sequence[dict]
+) -> list[str]:
     lines = []
     for gap in map(_gap_dict, gaps):
         lines.append(
@@ -558,7 +689,9 @@ def report_header(diagnostics: str | Path | None, gaps: Sequence[Gap | Mapping],
                 f"past half its cleanupPeriodDays of {source['cleanup_period_days']}."
             )
         else:
-            lines.append(f"Stale: {source['source']} has no collection without a gap in the retained diagnostics.")
+            lines.append(
+                f"Stale: {source['source']} has no collection without a gap in the retained diagnostics."
+            )
     if lines and diagnostics:
         lines.append(f"Diagnostics: {diagnostics}")
     return lines
@@ -571,9 +704,13 @@ def report_header_md(lines: Sequence[str]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="transcript_sources.py")
     commands = parser.add_subparsers(dest="command", required=True)
-    check = commands.add_parser("check", help="validate a sources file, or stdin with -; exit 0 valid, 2 not")
+    check = commands.add_parser(
+        "check", help="validate a sources file, or stdin with -; exit 0 valid, 2 not"
+    )
     check.add_argument("file")
-    local = commands.add_parser("local-config-dir", help="print each local source's configuration directory")
+    local = commands.add_parser(
+        "local-config-dir", help="print each local source's configuration directory"
+    )
     local.add_argument("--sources-file", default="")
     args = parser.parse_args(argv)
     try:
@@ -583,7 +720,9 @@ def main(argv: list[str] | None = None) -> int:
             if text is None:
                 raise SourcesError(label, "not found")
             sources = resolve(text, os.environ, file=label)
-            print(f"{label}: {len(sources.all())} sources on {len(sources.by_host())} hosts")
+            print(
+                f"{label}: {len(sources.all())} sources on {len(sources.by_host())} hosts"
+            )
             return 0
         sources = load(args.sources_file)
     except SourcesError as error:

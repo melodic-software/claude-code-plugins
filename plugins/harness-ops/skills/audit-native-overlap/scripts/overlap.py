@@ -984,12 +984,17 @@ def render_view(
     block = render_block(rows, dismissals or [])
     stray = [m for starts, ends in _scan_markers(block) for m in (*starts, *ends)]
     if stray:
-        return None, f"the view would get generated content holding the marker line {stray[0][1]}"
+        return (
+            None,
+            f"the view would get generated content holding the marker line {stray[0][1]}",
+        )
     if existing is None:
         return f"{VIEW_HEADER}\n{START_MARKER}\n\n{block}\n{END_MARKER}\n", None
     present = [
         (form, starts, ends)
-        for form, (starts, ends) in zip(MARKER_FORMS, _scan_markers(existing), strict=True)
+        for form, (starts, ends) in zip(
+            MARKER_FORMS, _scan_markers(existing), strict=True
+        )
         if starts or ends
     ]
     if not present:
@@ -1003,7 +1008,10 @@ def render_view(
             ", ".join(dict.fromkeys(text for _, text in (*starts, *ends)))
             for _, starts, ends in present
         )
-        return None, f"the view carries markers of more than one form ({found}); keep one form"
+        return (
+            None,
+            f"the view carries markers of more than one form ({found}); keep one form",
+        )
     (_, start_marker, end_marker), starts, ends = present[0]
     odd = [text for _, text in starts if text != start_marker]
     if odd:
@@ -1021,7 +1029,9 @@ def render_view(
     return f"{head}\n\n{block}\n{tail}", None
 
 
-def _scan_markers(text: str) -> list[tuple[list[tuple[int, str]], list[tuple[int, str]]]]:
+def _scan_markers(
+    text: str,
+) -> list[tuple[list[tuple[int, str]], list[tuple[int, str]]]]:
     found: list[tuple[list[tuple[int, str]], list[tuple[int, str]]]] = [
         ([], []) for _ in MARKER_FORMS
     ]
@@ -1029,7 +1039,9 @@ def _scan_markers(text: str) -> list[tuple[list[tuple[int, str]], list[tuple[int
     for raw in text.split("\n"):
         line = raw.strip()
         offset = at + raw.find(line)
-        for (prefix, _, end_marker), (starts, ends) in zip(MARKER_FORMS, found, strict=True):
+        for (prefix, _, end_marker), (starts, ends) in zip(
+            MARKER_FORMS, found, strict=True
+        ):
             if line.startswith(prefix):
                 starts.append((offset, line))
             elif line == end_marker:
