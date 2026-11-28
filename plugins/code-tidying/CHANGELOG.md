@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.3.1] - 2026-11-28
+
+### Changed
+
+- **`audit-dead-code` eval fixtures no longer give away their verdicts.** The `dead-and-dynamic.*`, `py-entry.py`, `ts-entry.ts`, `ts-used.ts` and `ts-orphan.ts` fixtures dropped the comments that named which symbols are dead, alive or entry points, so an eval run has to reach each verdict from the capture and the code. The canned knip, vulture and gopls captures and the scan test follow the new line numbers. The JS/TS grep figures in `SKILL.md` and `context/analyzers.md` now read 4 candidates over the trap corpus, 75% precision and 100% recall, because no comment spells `formatLegacyRow` any more. Those figures are labeled as derived from the candidate set `scripts/dead-code-scan.test.sh` asserts, not recorded from a separate scan.
+
 ## [2.3.0] - 2026-11-28
 
 ### Added
