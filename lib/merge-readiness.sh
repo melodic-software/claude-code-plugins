@@ -692,8 +692,22 @@ _mg_verify() {
   esac
 }
 
+_mg_want_opt=0
 _mg_read_opt() {
-  MG_OUT="$(node "$_MG_DIR/merge-guard-option.mjs")"
+  local errf rc=0
+  if [[ -n "$_mg_err_dir" ]]; then
+    errf="$(mktemp "$_mg_err_dir/err.XXXXXX" 2>/dev/null)" || errf=/dev/null
+  else
+    errf="$(mktemp 2>/dev/null)" || errf=/dev/null
+  fi
+  MG_OUT="$(node "$_MG_DIR/merge-guard-option.mjs" 2>"$errf")" || rc=$?
+  MG_ERR=""
+  if [[ "$errf" != /dev/null ]]; then
+    IFS= read -r MG_ERR <"$errf" || :
+    rm -f "$errf"
+  fi
+  MG_ERR="${MG_ERR:0:200}"
+  return "$rc"
 }
 _mg_sup_annotation() {
   _mg_api_pages "repos/$MG_REPO/check-runs/$1/annotations" . || return 1
@@ -731,13 +745,13 @@ merge_readiness::check() {
     _mg_pr_unreadable
   IFS=$'\x1f' read -r _mg_prline _mg_holds _mg_pv <<<"$MG_OUT"
   read -r _mg_state _mg_sha _mg_full _mg_base <<<"$_mg_prline"
-  if [[ -n "${_mg_pid_opt:-}" ]]; then
+  if ((_mg_want_opt)); then
     local _opt_rc=0
     _mg_join opt _mg_read_opt || _opt_rc=$?
     case "$_opt_rc" in
       0) CLAUDE_PLUGIN_OPTION_MERGE_GUARD_IGNORED_CHECKS="$MG_OUT" ;;
       1) ;;
-      *) _mg_unchecked "the guardrails merge_guard_ignored_checks setting could not be read" ;;
+      *) _mg_unchecked "the guardrails merge_guard_ignored_checks setting could not be read${MG_ERR:+ ($MG_ERR)}" ;;
     esac
   fi
   [[ "$_mg_state" == open ]] ||
@@ -927,6 +941,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   unset CLAUDE_PLUGIN_OPTION_MERGE_GUARD_IGNORED_CHECKS
   command -v node >/dev/null 2>&1 ||
     _mg_unchecked "node is not on PATH, so the guardrails merge_guard_ignored_checks setting cannot be read"
+  _mg_want_opt=1
   _mg_spawn opt _mg_read_opt
   merge_readiness::check
 fi
