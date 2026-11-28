@@ -830,7 +830,7 @@ jobs:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
-      skip-reason: ${{ steps.lane-token.outputs.skip-reason }}
+      skip-reason: ${{ steps.prepare.outputs.skip-reason }}
       branch: ${{ steps.push.outputs.branch }}
       head: ${{ steps.push.outputs.head }}
     steps:
@@ -842,90 +842,28 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.check-inputs.outputs.standards-sha }}
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Prepare the branch push
+        id: prepare
+        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: maintenance-measure-skill-edit
           activity: apply-skill-edit-branch
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Download the edit
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.scan.outputs.artifact-id }}
-          path: ${{ runner.temp }}/edit
-
-      - name: Check the edit
-        id: verify
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        env:
-          PATCH: ${{ runner.temp }}/edit/edit.patch
-          WANT: ${{ needs.scan.outputs.sha256 }}
-        run: |
-          if [ -L "$PATCH" ] || [ ! -f "$PATCH" ] || [ "$(stat -c %s "$PATCH")" -gt 1048576 ]; then
-            echo "::error::the edit artifact holds no edit.patch of at most 1 MiB"
-            exit 1
-          fi
-          sum=$(sha256sum <"$PATCH")
-          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
-            echo "::error::edit.patch does not match the SHA-256 the scan job recorded"
-            exit 1
-          fi
-
-      - name: Check out the base for the edit
-        if: steps.verify.outcome == 'success'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check-inputs.outputs.base-sha }}
-          path: .edit
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Request the lane token
-        id: lane-token
-        if: steps.verify.outcome == 'success'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.check-inputs.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: maintenance-measure-skill-edit
-          activity: apply-skill-edit-branch
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/edit
+          verify-file-1: edit.patch
+          verify-sha256-1: ${{ needs.scan.outputs.sha256 }}
+          checkout-edit-sha: ${{ needs.check-inputs.outputs.base-sha }}
 
       - name: Push the branch
         id: push
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
           API_BUDGET_TOKEN: lanes-app
           PLUGIN: ${{ needs.check-inputs.outputs.plugin }}
           SKILL: ${{ needs.check-inputs.outputs.skill }}
@@ -938,19 +876,19 @@ jobs:
       - name: Report a stop before the push
         if: always() && steps.push.outcome == 'skipped'
         env:
-          KILL: ${{ steps.kill.outputs.proceed }}
-          KILL_REASON: ${{ steps.kill.outputs.reason }}
-          APPLIES: ${{ steps.config.outputs.applies }}
-          SKIP: ${{ steps.lane-token.outputs.skip-reason }}
-          VERIFY: ${{ steps.verify.outcome }}
+          KILL: ${{ steps.prepare.outputs.kill-proceed }}
+          KILL_REASON: ${{ steps.prepare.outputs.kill-reason }}
+          APPLIES: ${{ steps.prepare.outputs.applies }}
+          SKIP: ${{ steps.prepare.outputs.skip-reason }}
+          VERIFY: ${{ steps.prepare.outputs.verify-outcome }}
         run: |
           echo "gate: push-branch: no branch pushed (kill switch proceed=${KILL:-unread} ${KILL_REASON}; config applies=${APPLIES:-unread}; edit check ${VERIFY}; lane token skip-reason=${SKIP:-none})" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
         run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Log the API budget at the end
@@ -985,47 +923,22 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.check-inputs.outputs.standards-sha }}
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Prepare the pull request publish
+        id: prepare
+        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: maintenance-measure-skill-edit
           activity: publish-skill-edit-pr
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Download the win
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.compare-passes.outputs.artifact-id }}
-          path: ${{ runner.temp }}/win
+          standards-sha: ${{ needs.check-inputs.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          artifact-id: ${{ needs.compare-passes.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/win
+          mint-token: "false"
 
       - name: Write the pull request text
         id: text
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
+        if: steps.prepare.outcome == 'success' && steps.prepare.outputs.applies == 'true'
         env:
           WIN_DIR: ${{ runner.temp }}/win
           WANT: ${{ needs.compare-passes.outputs.manifest-sha256 }}
@@ -1060,10 +973,10 @@ jobs:
           audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           lane: maintenance-measure-skill-edit
           activity: publish-skill-edit-pr
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
+          effect: ${{ steps.prepare.outputs.effect }}
+          contents: ${{ steps.prepare.outputs.contents }}
+          pull-requests: ${{ steps.prepare.outputs.pull-requests }}
+          issues: ${{ steps.prepare.outputs.issues }}
           kill-switch-ok: true
 
       - name: Open the draft pull request
@@ -1082,9 +995,9 @@ jobs:
       - name: Report a stop before the pull request
         if: always() && steps.open.outcome == 'skipped'
         env:
-          KILL: ${{ steps.kill.outputs.proceed }}
-          KILL_REASON: ${{ steps.kill.outputs.reason }}
-          APPLIES: ${{ steps.config.outputs.applies }}
+          KILL: ${{ steps.prepare.outputs.kill-proceed }}
+          KILL_REASON: ${{ steps.prepare.outputs.kill-reason }}
+          APPLIES: ${{ steps.prepare.outputs.applies }}
           TEXT: ${{ steps.text.outcome }}
           CLEAN: ${{ steps.scan-text.outputs.clean }}
           SKIP: ${{ steps.lane-token.outputs.skip-reason }}

@@ -619,6 +619,8 @@ test("only the issue lane's first-call read-runner calls pass start-gate", () =>
   assert.deepEqual(passing, START_CALLS);
 });
 
+const PREPARE_MAINTENANCE_WRITE = path.resolve(WORKFLOWS, "../actions/prepare-maintenance-write/action.yml");
+
 function gatesIn(file) {
   const lines = readFileSync(path.join(WORKFLOWS, file), "utf8").split("\n");
   const jobsAt = lines.indexOf("jobs:");
@@ -628,6 +630,16 @@ function gatesIn(file) {
   lines.forEach((line, i) => {
     const id = i > jobsAt && /^ {2}([a-z][a-z0-9-]*):$/.exec(line);
     if (id) [job, index] = [id[1], 0];
+    if (/^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/prepare-maintenance-write(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/.test(line)) {
+      const actionLines = readFileSync(PREPARE_MAINTENANCE_WRITE, "utf8").split("\n");
+      actionLines.forEach((aLine, ai) => {
+        if (!/^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/check-kill-switch(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/.test(aLine)) return;
+        const next = actionLines.findIndex((other, j) => j > ai && /^ {4}- /.test(other));
+        found.push({ job, index, step: actionLines.slice(ai, next < 0 ? undefined : next).join("\n") });
+        index += 1;
+      });
+      return;
+    }
     if (!/^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/check-kill-switch(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/.test(line)) return;
     const next = lines.findIndex((other, j) => j > i && /^ {6}- |^ {2}[a-z]/.test(other));
     found.push({ job, index, step: lines.slice(i, next < 0 ? undefined : next).join("\n") });

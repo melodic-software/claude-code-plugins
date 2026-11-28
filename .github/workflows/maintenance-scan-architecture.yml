@@ -247,85 +247,28 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.gate.outputs.standards-sha }}
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Download the findings
-        if: steps.kill.outputs.proceed == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.scan.outputs.artifact-id }}
-          path: ${{ runner.temp }}/findings
-
-      - name: Check the findings
-        id: verify
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          FILE: ${{ runner.temp }}/findings/findings.json
-          WANT: ${{ needs.scan.outputs.findings-sha256 }}
-        run: |
-          if [ -L "$FILE" ] || [ ! -f "$FILE" ] || [ "$(stat -c %s "$FILE")" -gt 131072 ]; then
-            echo "::error::the findings artifact holds no findings.json of at most 128 KiB"
-            exit 1
-          fi
-          sum=$(sha256sum <"$FILE")
-          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
-            echo "::error::findings.json does not match the SHA-256 the check job recorded"
-            exit 1
-          fi
-
-      - name: Install resolve-config's packages
-        if: steps.verify.outcome == 'success'
-        timeout-minutes: 5
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
-      - name: Resolve the config
-        id: config
-        if: steps.verify.outcome == 'success'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Prepare the findings publish
+        id: prepare
+        uses: ./.base/.github/actions/prepare-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: maintenance-scan-architecture
           activity: file-architecture-findings
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Request the lane token
-        id: lane-token
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.gate.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: maintenance-scan-architecture
-          activity: file-architecture-findings
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/findings
+          verify-file-1: findings.json
+          verify-sha256-1: ${{ needs.scan.outputs.findings-sha256 }}
+          verify-max-bytes: "131072"
+          install-resolve-config-deps: "true"
 
       - name: File the findings
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GITHUB_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GITHUB_TOKEN: ${{ steps.prepare.outputs.token }}
           API_BUDGET_TOKEN: lanes-app
           REPOSITORY: ${{ github.repository }}
           BASE_DIR: ${{ github.workspace }}/.base
@@ -333,10 +276,10 @@ jobs:
         run: node .base/.github/scripts/maintenance-scan-architecture/file-findings.mjs file
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
         run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Log the API budget at the end
