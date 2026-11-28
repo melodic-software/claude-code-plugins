@@ -53,7 +53,7 @@ cm_entry_args() {
 cm_abs_path() {
   local p="$1"
   [[ -n "$p" ]] || return 0
-  if [[ "$p" == /* ]]; then
+  if [[ "$p" == /* || "$p" == [A-Za-z]:/* || "$p" == [A-Za-z]:\\* ]]; then
     printf '%s\n' "$p"
   else
     printf '%s/%s\n' "$PWD" "$p"

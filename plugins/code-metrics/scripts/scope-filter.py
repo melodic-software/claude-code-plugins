@@ -120,6 +120,17 @@ def is_text_file(path: str) -> bool:
     return ok
 
 
+def _check_tracked_readable(path: str) -> tuple[bool, str | None]:
+    if not os.path.isfile(path):
+        return False, None
+    if not os.access(path, os.R_OK):
+        return (
+            False,
+            f"scope-filter.py: dropped, cannot read: {path} (Permission denied)",
+        )
+    return True, None
+
+
 def filter_paths(lines: list[str], tracked: set[str] | None = None) -> list[str]:
     seen: set[str] = set()
     unique: list[str] = []
@@ -129,30 +140,25 @@ def filter_paths(lines: list[str], tracked: set[str] | None = None) -> list[str]
             continue
         seen.add(path)
         unique.append(path)
-    if tracked:
-        need_sniff = [p for p in unique if not (p in tracked and _is_known_text_ext(p))]
-        if not need_sniff:
-            return unique
-        sniff_results: dict[str, bool] = {}
-        if len(need_sniff) < PARALLEL_THRESHOLD:
-            for p in need_sniff:
-                sniff_results[p] = is_text_file(p)
-        else:
-            workers = min(8, max(2, os.cpu_count() or 4))
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                for p, (ok, err) in zip(
-                    need_sniff, pool.map(_check_text_file, need_sniff)
-                ):
-                    if err:
-                        print(err, file=sys.stderr)
-                    sniff_results[p] = ok
-        return [p for p in unique if sniff_results.get(p, True)]
+
+    def _eval(path: str) -> tuple[bool, str | None]:
+        if tracked and path in tracked and _is_known_text_ext(path):
+            return _check_tracked_readable(path)
+        return _check_text_file(path)
+
     if len(unique) < PARALLEL_THRESHOLD:
-        return [path for path in unique if is_text_file(path)]
+        kept: list[str] = []
+        for path in unique:
+            ok, err = _eval(path)
+            if err:
+                print(err, file=sys.stderr)
+            elif ok:
+                kept.append(path)
+        return kept
     workers = min(8, max(2, os.cpu_count() or 4))
-    kept: list[str] = []
+    kept = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for path, (ok, err) in zip(unique, pool.map(_check_text_file, unique)):
+        for path, (ok, err) in zip(unique, pool.map(_eval, unique)):
             if err:
                 print(err, file=sys.stderr)
             elif ok:

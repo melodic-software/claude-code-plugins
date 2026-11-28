@@ -87,5 +87,28 @@ bad_rc=0
 (cd "$OUTSIDE" && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/skills/audit/scripts/audit-size.sh" --repo "$TMP/no-such-dir" --json --all >/dev/null 2>&1) || bad_rc=$?
 assert_eq "non-existent --repo exits 2" 2 "$bad_rc"
 
+CLEAN_REPO="$TMP/clean-nul-repo"
+mkdir -p "$CLEAN_REPO/src"
+printf 'x = 1\n' >"$CLEAN_REPO/src/ok.py"
+"$PY" -c 'open(r"'"$CLEAN_REPO"'/src/nul.py", "wb").write(b"a = 1\x00\n")'
+"$PY" -c 'open(r"'"$CLEAN_REPO"'/src/utf16.ps1", "wb").write("Write-Host hi\n".encode("utf-16"))'
+(
+  cd "$CLEAN_REPO" &&
+    git init -q &&
+    git config user.email test@example.com &&
+    git config user.name test &&
+    git add -A &&
+    git commit --no-gpg-sign -qm init
+)
+nul_scope="$(cd "$CLEAN_REPO" && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope --all 2>/dev/null)"
+assert_eq "clean repo --all drops committed NUL .py and UTF-16 .ps1" $'python\tsrc/ok.py' "$nul_scope"
+sub_nul_scope="$(cd "$CLEAN_REPO/src" && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-size --measures file_lines --print-scope --all 2>/dev/null)"
+assert_eq "clean repo subdirectory --all drops committed NUL .py and UTF-16 .ps1" $'python\tok.py' "$sub_nul_scope"
+
+# shellcheck source=entry-common.sh
+source "$PLUGIN_ROOT/scripts/entry-common.sh"
+assert_eq "cm_abs_path preserves Windows forward-slash drive path" "C:/repo/config.json" "$(cm_abs_path "C:/repo/config.json")"
+assert_eq "cm_abs_path preserves Windows backslash drive path" 'C:\repo\config.json' "$(cm_abs_path 'C:\repo\config.json')"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit "$FAILED"

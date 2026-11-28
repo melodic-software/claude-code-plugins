@@ -368,15 +368,21 @@ SCOPED="$WORK/scoped"
 SCOPE_FILTER_ARGS=(--paths-from "$FILES_LIST")
 if [[ "$in_git" == "true" && "$MODE" == "all" && ${#PATHS[@]} -eq 0 ]]; then
   git_listing "$WORK/tracked-stage" ls-files --cached --stage --full-name -- ':/'
-  git_listing "$WORK/deleted-files" diff-files --name-only --diff-filter=D
-  awk -F'\t' '
-    NR == FNR { del_file[$0] = 1; next }
-    {
-      mode = substr($1, 1, 6)
-      if ((mode == "100644" || mode == "100755") && !($2 in del_file)) print $2
-    }
-  ' "$WORK/deleted-files" "$WORK/tracked-stage" | rebase_onto_cwd >"$WORK/tracked-live"
-  SCOPE_FILTER_ARGS+=(--git-tracked "$WORK/tracked-live")
+  git_listing "$WORK/dirty-files" diff-files --name-only --diff-filter=DMT
+  nul_rc=0
+  # portability-ok: git grep --perl-regexp falls back to full sniff when PCRE2 is absent
+  LC_ALL=C git -c core.quotePath=false grep --cached --full-name --perl-regexp -a -l -e '\x00' -- ':/' >"$WORK/nul-files" 2>/dev/null || nul_rc=$?
+  if [[ $nul_rc -eq 0 || $nul_rc -eq 1 ]]; then
+    cat "$WORK/dirty-files" "$WORK/nul-files" >"$WORK/recheck-files"
+    awk -F'\t' '
+      FILENAME == ARGV[1] { skip[$0] = 1; next }
+      {
+        mode = substr($1, 1, 6)
+        if ((mode == "100644" || mode == "100755") && !($2 in skip)) print $2
+      }
+    ' "$WORK/recheck-files" "$WORK/tracked-stage" | rebase_onto_cwd >"$WORK/tracked-live"
+    SCOPE_FILTER_ARGS+=(--git-tracked "$WORK/tracked-live")
+  fi
 fi
 if ! "${PY[@]}" "$SCOPE_FILTER" "${SCOPE_FILTER_ARGS[@]}" >"$SCOPED"; then
   die_usage "the scope listing could not be filtered (see the message above)"
