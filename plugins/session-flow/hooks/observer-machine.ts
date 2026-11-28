@@ -52,6 +52,7 @@ export type Options = HarnessOptions & {
   improvementCheck: boolean
   deferKinds: readonly string[]
   codifyThreshold: number
+  followupTurns: number
 }
 
 const KINDS: readonly string[] = [...CATEGORIES, 'harness']
@@ -108,6 +109,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     improvementCheck: bool('observer_improvement_check', false),
     deferKinds: pick('observer_defer_kinds', [], v => typeof v === 'string' && v.split(',').every(k => k.trim() === '' || KINDS.includes(k.trim())), (v: string) => v.split(',').map(k => k.trim()).filter(Boolean)),
     codifyThreshold: int('observer_codify_threshold', 3, 0),
+    followupTurns: int('observer_followup_turns', 1, 0),
     harnessCheck: bool('observer_harness_check', false),
     hookLogDir: text('observer_hook_log_dir', '.observability/claude'),
     hookP95Ms: int('observer_hook_p95_ms', 1000, 1),
@@ -147,6 +149,8 @@ export type State = {
   changed: boolean
   refused: Readonly<Record<string, number>>
   deferred: readonly Card[]
+  held: readonly Card[]
+  followups: number
 }
 
 export const initial = (): State => ({
@@ -170,6 +174,8 @@ export const initial = (): State => ({
   changed: false,
   refused: {},
   deferred: [],
+  held: [],
+  followups: 0,
 })
 
 export type CheckRequest = { trigger: Trigger; turnId: string; step: number; gen: number; open: Card | null; source?: string }
@@ -190,9 +196,9 @@ export type Event =
   | { kind: 'check-requested'; trigger: Trigger; turnId: string; step: number; paused: boolean; skip: number }
   | { kind: 'check-replied'; req: CheckRequest; reply: Reply; paused: boolean; seen: readonly string[]; disputed: readonly string[] }
   | { kind: 'finding-accepted'; req: CheckRequest; finding: Finding; ledger: string | undefined }
-  | { kind: 'check-finished' }
+  | { kind: 'check-finished'; paused: boolean }
   | { kind: 'prompt-submitted'; byPerson: boolean; ours: boolean; paused: boolean; typedPast: number }
-  | { kind: 'delivered'; cardId: number; delivery: Delivery; chars: number; stepsLate?: number; deferred?: number; error?: string }
+  | { kind: 'delivered'; cardId: number; delivery: Delivery; chars: number; stepsLate?: number; deferred?: number; held?: number; error?: string }
   | { kind: 'command'; arg: 'on' | 'off' }
   | { kind: 'noted'; ok: boolean }
   | { kind: 'send' }
@@ -210,7 +216,7 @@ export type Effect =
   | { kind: 'store'; key: string; value: unknown }
   | { kind: 'record'; row: object }
   | { kind: 'ledger'; path: string; line: LedgerKind; finding: Finding; detail?: string }
-  | { kind: 'deliver'; cardId: number; delivery: Delivery; text: string; stepsLate?: number; deferred?: number }
+  | { kind: 'deliver'; cardId: number; delivery: Delivery; text: string; stepsLate?: number; deferred?: number; held?: number }
   | { kind: 'drop'; reason: string }
   | { kind: 'abort'; turnId: string }
   | { kind: 'gate-fork'; command: string }
@@ -233,7 +239,20 @@ const answered = (s: State, answer: string, toast?: string): Result => ({
   ],
 })
 
-const undefer = (s: State, card: Card | null): State => (card === null ? s : { ...s, deferred: s.deferred.filter(c => c.id !== card.id) })
+const undefer = (s: State, card: Card | null): State => (card === null ? s : { ...s, deferred: s.deferred.filter(c => c.id !== card.id), held: s.held.filter(c => c.id !== card.id) })
+
+const notes = (cards: readonly Card[], o: Options) => cards.map(c => noteFor(c.finding, 'plugin', o.autoNote)).join('\n\n')
+
+const followUp = (s: State, o: Options, paused: boolean): Result => {
+  if (s.held.length === 0 || s.inFlight || s.turnRunning || s.submitWaiting) return { state: s, effects: [] }
+  if (!s.on || paused || !o.autoSend) return { state: { ...s, held: [], deferred: [] }, effects: [] }
+  const batch = [...s.deferred, ...s.held]
+  const text = notes(batch, o)
+  return {
+    state: { ...s, held: [], deferred: [], submitWaiting: true, pendingSubmit: text, followups: s.followups + 1 },
+    effects: [{ kind: 'deliver', cardId: s.held[s.held.length - 1]!.id, delivery: 'submit', text, held: batch.length }],
+  }
+}
 
 const failure = ({ reason, lengths }: ParseFailure): ParseFailure => (lengths ? { reason, lengths } : { reason })
 
@@ -270,7 +289,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
     case 'session-started':
       return none({ ...s, ended: false, on: true })
     case 'session-changed':
-      return none({ ...s, card: null, deferred: [] })
+      return none({ ...s, card: null, deferred: [], held: [] })
     case 'session-ended':
       return none({ ...s, ended: true, on: false })
     case 'turn-started': {
@@ -289,8 +308,12 @@ export const step = (s: State, e: Event, o: Options): Result => {
         submitWaiting: false,
         observerTurnId: observer ? e.turnId : null,
         observerTurnMatched: matched,
+        held: [],
+        followups: observer ? s.followups : 0,
       }
-      return matched && (!s.on || e.paused) ? { state, effects: [{ kind: 'abort', turnId: e.turnId }] } : none(state)
+      const effects: Effect[] = s.held.length > 0 ? [{ kind: 'deliver', cardId: s.held[s.held.length - 1]!.id, delivery: 'append', text: notes(s.held, o), held: s.held.length }] : []
+      if (matched && (!s.on || e.paused)) effects.push({ kind: 'abort', turnId: e.turnId })
+      return { state, effects }
     }
     case 'tool-called':
       return none(e.main ? { ...s, tools: s.tools + 1, changed: s.changed || (o.changeCheck && o.changeTools.includes(e.name)) } : s)
@@ -327,7 +350,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
       if (s.on && o.turnEndCheck && !e.isAborted && s.tools > 0) effects.push({ kind: 'check', trigger: 'turn-end', turnId: e.turnId, step: -1 })
       if (wasObserver || state.deferred.length === 0 || s.submitWaiting) return { state, effects }
       if (!s.on || !o.autoSend) return { state: { ...state, deferred: [] }, effects }
-      const text = state.deferred.map(c => noteFor(c.finding, 'plugin', o.autoNote)).join('\n\n')
+      const text = notes(state.deferred, o)
       const last = state.deferred[state.deferred.length - 1]!
       effects.push({ kind: 'deliver', cardId: last.id, delivery: 'submit', text, deferred: state.deferred.length })
       return { state: { ...state, deferred: [], submitWaiting: true, pendingSubmit: text }, effects }
@@ -346,6 +369,9 @@ export const step = (s: State, e: Event, o: Options): Result => {
       const effects: Effect[] = [{ kind: 'invalidate' }]
       if (o.autoSend && s.on && e.finding.fix?.route !== 'session' && s.turnRunning && o.deferKinds.includes(e.finding.category)) {
         state.deferred = [...s.deferred, card]
+      } else if (o.autoSend && s.on && e.finding.fix?.route !== 'session' && !s.turnRunning && !s.submitWaiting && s.lastTurnWasObserver && s.followups < o.followupTurns) {
+        const r = followUp({ ...state, held: [...s.held, card] }, o, false)
+        return { state: r.state, effects: [...effects, ...r.effects, { kind: 'finish', req: e.req, outcome: 'shown' }] }
       } else if (o.autoSend && s.on && e.finding.fix?.route !== 'session') {
         const delivery: Delivery = !s.turnRunning && !s.submitWaiting && !s.lastTurnWasObserver ? 'submit' : 'append'
         const text = noteFor(card.finding, 'plugin', o.autoNote)
@@ -363,13 +389,13 @@ export const step = (s: State, e: Event, o: Options): Result => {
           state: e.delivery === 'submit' ? { ...s, submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false } : s,
           effects: [{ kind: 'record', row: { answer: 'auto_send_failed', delivery: e.delivery, error: e.error } }],
         }
-      const effects: Effect[] = [{ kind: 'record', row: { answer: 'auto_sent', delivery: e.delivery, chars: e.chars, ...(e.stepsLate === undefined ? {} : { stepsLate: e.stepsLate }), ...(e.deferred === undefined ? {} : { deferred: e.deferred }), ...(card ? about(card.finding) : {}) } }]
+      const effects: Effect[] = [{ kind: 'record', row: { answer: 'auto_sent', delivery: e.delivery, chars: e.chars, ...(e.stepsLate === undefined ? {} : { stepsLate: e.stepsLate }), ...(e.deferred === undefined ? {} : { deferred: e.deferred }), ...(e.held === undefined ? {} : { held: e.held }), ...(card ? about(card.finding) : {}) } }]
       if (card === null) return { state: s, effects }
       effects.push({ kind: 'ledger', path: card.ledger, line: 'auto-sent', finding: card.finding, detail: e.delivery }, { kind: 'invalidate' })
       return { state: { ...s, card: { ...card, sent: e.delivery } }, effects }
     }
     case 'check-finished':
-      return none({ ...s, inFlight: false })
+      return followUp({ ...s, inFlight: false }, o, e.paused)
     case 'prompt-submitted': {
       if (e.ours && s.submitWaiting) return !s.on || e.paused ? { state: { ...s, submitWaiting: false }, effects: [{ kind: 'drop', reason: 'observer off' }] } : none({ ...s, nextTurnIsObserver: true, pendingSubmit: null })
       const card = s.card
@@ -389,7 +415,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
       }
     }
     case 'command': {
-      const state = e.arg === 'on' ? { ...s, on: !s.ended } : { ...s, deferred: [] }
+      const state = e.arg === 'on' ? { ...s, on: !s.ended } : { ...s, deferred: [], held: [] }
       const pause: Effect = { kind: 'store', key: 'paused', value: e.arg === 'off' }
       if (e.arg === 'off' && s.card !== null) {
         const r = answered(state, 'dismissed')

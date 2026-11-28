@@ -1,6 +1,10 @@
 ---
-bump: patch
+bump: minor
 ---
+
+### Added
+
+- Observer auto-send: findings that arrive right after an observer turn are held until no check is in flight, then sent together, with any deferred findings, in one follow-up observer turn; `observer_followup_turns` (default 1, 0 keeps the old rule) caps those turns until the person writes again, after which a finding waits for the person's next message as before.
 
 ### Fixed
 

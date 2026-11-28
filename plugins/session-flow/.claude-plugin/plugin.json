@@ -158,6 +158,12 @@
       "description": "Comma-separated finding categories that auto-send holds until the turn ends instead of appending mid-turn, such as improvement; they are written to the ledger at once. A repository's observer.defer_kinds wins over this. Empty by default.",
       "default": ""
     },
+    "observer_followup_turns": {
+      "type": "number",
+      "title": "Observer follow-up turns",
+      "description": "With auto-send on, how many observer turns may follow an observer turn before the person writes again. Findings that arrive right after an observer turn are sent together in one follow-up turn; past this count they wait for the person's next message. 0 sends none. Default 1.",
+      "default": 1
+    },
     "observer_codify_threshold": {
       "type": "number",
       "title": "Observer codify threshold",

@@ -762,7 +762,7 @@ test('auto-send during a running turn appends the plugin-voice note and starts n
   await ui.unmount()
 })
 
-test('auto-send while idle starts one observer turn, and a finding after it appends instead', AUTO_IDLE, async ($, on) => {
+test('auto-send while idle starts one observer turn, and a finding after it starts one follow-up turn', AUTO_IDLE, async ($, on) => {
   const w = world(on)
   await start($)
   await idleFinding($, w, 't1')
@@ -773,8 +773,8 @@ test('auto-send while idle starts one observer turn, and a finding after it appe
   await bash($)
   await complete($, 't2', { usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 0, model: 'm' } })
   await settle()
-  expect(w.submits.length).toBe(1)
-  expect(w.appends.length).toBe(1)
+  expect([w.submits.length, w.appends.length]).toEqual([2, 0])
+  expect(live(w).filter(r => r.answer === 'auto_sent')[1]).toMatchObject({ delivery: 'submit', held: 1 })
   expect(live(w).find(r => r.observerTurn === 't2')).toMatchObject({ usage: { output_tokens: 2 } })
 })
 

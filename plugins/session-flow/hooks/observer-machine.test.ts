@@ -253,8 +253,8 @@ test('every answer row about a finding names its category and key', () => {
   expect(rows(step(dismissed, { kind: 'rate', answer: 'not_relevant', notRelevant: [], unclear: 0 }, o))).toEqual([{ answer: 'not_relevant', ...about }])
 })
 
-test('a finding after an observer turn is attached and marked queued, since no turn will read it until the person writes', () => {
-  const { options } = readOptions({ observer_auto_send: true })
+test('with no follow-up turns, a finding after an observer turn is attached and marked queued, since no turn will read it until the person writes', () => {
+  const { options } = readOptions({ observer_auto_send: true, observer_followup_turns: 0 })
   const req = { trigger: 'turn-end' as const, turnId: 't2', step: -1, gen: 1, open: null }
   const s = { ...initial(), on: true, gen: 1, turnRunning: false, lastTurnWasObserver: true }
   const r = step(s, { kind: 'finding-accepted', req, finding: { finding: 'x.', category: 'skill', rule: 'r', evidence: 'e' }, ledger: '/l.md' }, options)

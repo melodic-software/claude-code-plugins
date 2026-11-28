@@ -183,7 +183,7 @@ const dispatch = async ($: EngineInterface, e: Event) => {
 const run = async ($: EngineInterface, e: Event) => (await dispatch($, e)).outcome
 
 const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver' }>) => {
-  const done = (error?: string) => run($, { kind: 'delivered', cardId: fx.cardId, delivery: fx.delivery, chars: fx.text.length, stepsLate: fx.stepsLate, deferred: fx.deferred, error })
+  const done = (error?: string) => run($, { kind: 'delivered', cardId: fx.cardId, delivery: fx.delivery, chars: fx.text.length, stepsLate: fx.stepsLate, deferred: fx.deferred, held: fx.held, error })
   if (fx.delivery === 'submit') {
     void $.prompt.submit({ text: fx.text }).then(
       r => done('drop' in r && r.drop !== undefined ? `dropped: ${r.drop}` : undefined),
@@ -262,7 +262,8 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   } catch {
     outcome = 'error'
   } finally {
-    m = step(m, { kind: 'check-finished' }, opts).state
+    const paused = await $.store.get('paused').then(v => v === true, () => true)
+    await dispatch($, { kind: 'check-finished', paused }).catch(() => undefined)
     const latencyMs = (await $.clock.now()) - started
     await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...detail, ...(category ? { category, key, rule } : {}) }).catch(() => undefined)
   }

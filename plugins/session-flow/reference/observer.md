@@ -93,8 +93,14 @@ reaches the agent without a button press, framed as the observer's note, never t
 (`observer_auto_note` sets its lead). Found while a main turn runs, it is appended with
 `$.session.append` and rides the agent's next model request, starting no turn. Found while the
 session is idle, it starts one observer turn with `$.prompt.submit`, unless an observer prompt is
-already waiting or the last turn was itself an observer turn; such a finding is appended and rides
-the next turn, whoever starts it. Idle findings come from the end-of-turn check, so idle delivery
+already waiting, when it is appended and rides that turn. Found right after an observer turn, it is
+held until no check is in flight, then every held finding, with any deferred one, goes in one
+follow-up observer turn as one prompt; its `auto_sent` row carries `held`, the count sent.
+`observer_followup_turns` (default 1) caps the follow-up turns between two turns the person starts,
+and a person turn resets it. Past the cap, or at 0, the finding is appended, the band reads "queued
+for your next message", and it rides the next turn, whoever starts it; a person turn that starts
+while findings are held gets them appended. `/observer off` or a pause sends no held finding; each
+stays in the ledger. Idle findings come from the end-of-turn check, so idle delivery
 needs `observer_turn_end_check` on. The first main turn after an observer submit counts as the observer
 turn; when its start text matches the note, `/observer off` or Turn off before it starts aborts it,
 and when it does not, the turn runs and its usage row reads `matched: false`. The band keeps a delivered finding, marked sent, with

@@ -167,8 +167,8 @@ test('finding-accepted appends while a submit is still waiting', () => {
   expect(r.state.pendingSubmit).toBeNull()
 })
 
-test('finding-accepted appends right after an observer turn', () => {
-  const r = accepted(on({ gen: 1, lastTurnWasObserver: true }), { observer_auto_send: true })
+test('with no follow-up turns, finding-accepted appends right after an observer turn', () => {
+  const r = accepted(on({ gen: 1, lastTurnWasObserver: true }), { observer_auto_send: true, observer_followup_turns: 0 })
   expect(r.effects.find(fx => fx.kind === 'deliver')).toMatchObject({ delivery: 'append' })
 })
 
