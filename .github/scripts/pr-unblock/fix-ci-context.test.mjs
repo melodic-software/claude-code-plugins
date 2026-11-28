@@ -616,10 +616,12 @@ const captured = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`,
 const COMPARE = captured("compare-093169637a-537fbdc92d.json");
 const [TIP_RUN] = captured("check-runs-093169637a-lint-shell.json").check_runs;
 const TIP = COMPARE.base_commit.sha;
+const MERGE_BASE = COMPARE.merge_base_commit.sha;
 const tipRun = (extra = {}) => ({ ...TIP_RUN, ...extra });
+const baseRun = (extra = {}) => tipRun({ id: TIP_RUN.id - 100, head_sha: MERGE_BASE, conclusion: "failure", ...extra });
 const NO_MODEL_TURN = { name: "pr-unblock / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: no-model-turn" }, app: { id: 15368 } };
 
-function staleApi({ behind = COMPARE.behind_by, tipRuns = [tipRun()], compareError, tipError, ...overrides } = {}) {
+function staleApi({ behind = COMPARE.behind_by, mergeBase = MERGE_BASE, tipRuns = [tipRun()], baseRuns = [baseRun()], compareError, tipError, baseError, ...overrides } = {}) {
   const api = fakeApi(overrides);
   const headRuns = api.listCommitCheckRuns;
   const reads = [];
@@ -628,26 +630,66 @@ function staleApi({ behind = COMPARE.behind_by, tipRuns = [tipRun()], compareErr
     compare: async (base, head) => {
       reads.push(`compare ${base}...${head}`);
       if (compareError) throw compareError;
-      return { ...COMPARE, behind_by: behind };
+      return { ...COMPARE, behind_by: behind, merge_base_commit: { sha: mergeBase } };
     },
     listCommitCheckRuns: async (sha) => {
-      if (sha !== TIP) return headRuns(sha);
-      reads.push(`check-runs ${sha}`);
-      if (tipError) throw tipError;
-      return Object.assign([...tipRuns], { complete: true });
+      if (sha === TIP) {
+        reads.push(`check-runs ${sha}`);
+        if (tipError) throw tipError;
+        return Object.assign([...tipRuns], { complete: true });
+      }
+      if (sha === mergeBase) {
+        reads.push(`merge-base check-runs ${sha}`);
+        if (baseError) throw baseError;
+        return Object.assign([...baseRuns], { complete: true });
+      }
+      return headRuns(sha);
     },
   });
 }
 
 const staleSelect = (api, lines = []) => select({ api, pr: 42, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3, tipSha: TIP, log: (line) => lines.push(line) });
 
-test("a head behind main whose every failing check passed on main's tip takes the stale-base merge, keeping the fixer's context for a fallback", async () => {
+test("a head behind main whose every failing check failed on the merge base and passed on main's tip takes the stale-base merge, keeping the fixer's context for a fallback", async () => {
   const api = staleApi();
   const result = await staleSelect(api);
   assert.equal(result.decision, "stale-base");
   assert.equal(result.staleBaseSha, TIP);
   assert.deepEqual(result.file.checks.map((check) => check.name), ["Lint Shell"], "the context the fixer would get if the merge does not come out clean");
-  assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`, `check-runs ${TIP}`]);
+  assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`, `check-runs ${TIP}`, `merge-base check-runs ${MERGE_BASE}`]);
+  assert.equal((await staleSelect(staleApi({ baseRuns: [baseRun({ conclusion: "timed_out" })] }))).decision, "stale-base", "a merge-base time-out counts as a failure main fixed");
+});
+
+for (const [why, baseRuns] of [
+  ["passed on the merge base too, so the PR caused it", [baseRun({ conclusion: "success" })]],
+  ["has no completed run on the merge base", []],
+  ["is still running on the merge base", [baseRun({ status: "in_progress", conclusion: null, completed_at: null })]],
+  ["was cancelled on the merge base", [baseRun({ conclusion: "cancelled" })]],
+]) {
+  test(`a stale head whose failing check passed on main's tip but ${why} runs the fixer`, async () => {
+    const api = staleApi({ baseRuns });
+    const result = await staleSelect(api);
+    assert.equal(result.decision, "proceed");
+    assert.equal(result.staleBaseSha, "");
+    assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`, `check-runs ${TIP}`, `merge-base check-runs ${MERGE_BASE}`]);
+  });
+}
+
+test("the head after a base merge, whose merge base is the main point where the check passed, runs the fixer instead of a second merge", async () => {
+  const mergedTip = "5".repeat(40);
+  const api = staleApi({ mergeBase: mergedTip, baseRuns: [baseRun({ head_sha: mergedTip, conclusion: "success" })] });
+  const result = await staleSelect(api);
+  assert.equal(result.decision, "proceed");
+  assert.equal(result.staleBaseSha, "");
+  assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`, `check-runs ${TIP}`, `merge-base check-runs ${mergedTip}`]);
+});
+
+test("a compare answer naming no merge base runs the fixer without reading main's checks", async () => {
+  for (const mergeBase of [null, "", "main"]) {
+    const api = staleApi({ mergeBase });
+    assert.equal((await staleSelect(api)).decision, "proceed", String(mergeBase));
+    assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`]);
+  }
 });
 
 for (const [why, tipRuns] of [
@@ -666,8 +708,10 @@ for (const [why, tipRuns] of [
 test("one failing check main's tip did not pass is enough to run the fixer", async () => {
   const checkRuns = [run(11, "Lint Shell", "failure"), run(12, "Test Bash", "failure")];
   const testBash = (conclusion) => tipRun({ id: TIP_RUN.id + 1, name: "Test Bash", conclusion });
-  assert.equal((await staleSelect(staleApi({ checkRuns, tipRuns: [tipRun(), testBash("success")] }))).decision, "stale-base");
-  assert.equal((await staleSelect(staleApi({ checkRuns, tipRuns: [tipRun(), testBash("failure")] }))).decision, "proceed");
+  const baseRuns = [baseRun(), baseRun({ id: TIP_RUN.id - 99, name: "Test Bash" })];
+  assert.equal((await staleSelect(staleApi({ checkRuns, baseRuns, tipRuns: [tipRun(), testBash("success")] }))).decision, "stale-base");
+  assert.equal((await staleSelect(staleApi({ checkRuns, baseRuns, tipRuns: [tipRun(), testBash("failure")] }))).decision, "proceed");
+  assert.equal((await staleSelect(staleApi({ checkRuns, baseRuns: [baseRun()], tipRuns: [tipRun(), testBash("success")] }))).decision, "proceed", "one check with no merge-base failure runs the fixer");
 });
 
 test("a head that already holds main's tip runs the fixer", async () => {
@@ -699,8 +743,8 @@ test("a head an earlier fix-ci run already took the stale-base merge on runs the
   }
 });
 
-test("a compare or main check read that fails runs the fixer as today, with a warning", async () => {
-  for (const failure of [{ compareError: new Error("GET compare returned 502") }, { tipError: new Error("GET check-runs returned 403") }]) {
+test("a compare, main check or merge-base check read that fails runs the fixer as today, with a warning", async () => {
+  for (const failure of [{ compareError: new Error("GET compare returned 502") }, { tipError: new Error("GET check-runs returned 403") }, { baseError: new Error("GET check-runs returned 502") }]) {
     const lines = [];
     const result = await staleSelect(staleApi(failure), lines);
     assert.equal(result.decision, "proceed");

@@ -48,15 +48,20 @@ async function staleBase(api, { headSha, tipSha, names, fixCiRuns, log }) {
       log("::notice::an earlier fix-ci run on this head already took the stale-base merge; this round runs the fixer");
       return "";
     }
-    const behind = (await api.compare(tipSha, headSha))?.behind_by;
-    if (!(Number.isSafeInteger(behind) && behind > 0)) {
+    const compared = await api.compare(tipSha, headSha);
+    const behind = compared?.behind_by;
+    const mergeBase = String(compared?.merge_base_commit?.sha ?? "");
+    if (!(Number.isSafeInteger(behind) && behind > 0) || !SHA.test(mergeBase)) {
       return "";
     }
-    const onTip = latestRuns(await api.listCommitCheckRuns(tipSha));
-    if (!names.every((name) => onTip.get(name)?.status === "completed" && onTip.get(name).conclusion === "success")) {
+    const concluded = async (sha, conclusions) => {
+      const runs = latestRuns(await api.listCommitCheckRuns(sha));
+      return names.every((name) => runs.get(name)?.status === "completed" && conclusions.includes(runs.get(name).conclusion));
+    };
+    if (!(await concluded(tipSha, ["success"])) || !(await concluded(mergeBase, ["failure", "timed_out"]))) {
       return "";
     }
-    log(`::notice::the head is ${behind} commit(s) behind main's tip ${tipSha}, where every failing check passed; the lane merges main instead of running the fixer`);
+    log(`::notice::the head is ${behind} commit(s) behind main's tip ${tipSha}; every failing check failed on the merge base ${mergeBase} and passed on the tip, so the lane merges main instead of running the fixer`);
     return tipSha;
   } catch (error) {
     log(`::warning::the stale-base check could not be read (${error.message}); the fixer runs on the head as it is`);
