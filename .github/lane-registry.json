@@ -20,9 +20,14 @@
     },
     "pr-rate-merge-risk.yml": {
       "jobs": {
-        "rate-merge-risk": { "name": "Rate Merge Risk" },
-        "rate-merge-risk-subscription": { "name": "Rate Merge Risk Subscription" },
-        "rate-merge-risk-fallback": { "name": "Rate Merge Risk Fallback" }
+        "rate-merge-risk": { "name": "Rate Merge Risk", "calls": "./.github/workflows/pr-rate-merge-risk-leg.yml" },
+        "rate-merge-risk-subscription": { "name": "Rate Merge Risk Subscription", "calls": "./.github/workflows/pr-rate-merge-risk-leg.yml" },
+        "rate-merge-risk-fallback": { "name": "Rate Merge Risk Fallback", "calls": "./.github/workflows/pr-rate-merge-risk-leg.yml" }
+      }
+    },
+    "pr-rate-merge-risk-leg.yml": {
+      "jobs": {
+        "rate": { "name": "Rate Merge Risk" }
       }
     },
     "pr-refine.yml": {

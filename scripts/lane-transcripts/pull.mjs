@@ -75,7 +75,7 @@ export const TRANSCRIPT_JOB_IDS = {
   ],
   "pr-unblock.yml": ["0", "1", "2"].flatMap((n) => legs(`adjudicate-feedback-${n}`)),
   "pr-verify.yml": legs("check-intent", VERIFY_LEGS),
-  "pr-rate-merge-risk.yml": legs("rate-merge-risk"),
+  "pr-rate-merge-risk-leg.yml": legs("rate-merge-risk"),
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
   "ci-workflows/pr-review-cli.yml": ["code", "security"].flatMap((lane) => ["review-key", "review-subscription", "review-fallback"].flatMap((job) => CHUNKS.map((chunk) => `${lane}-${job}${chunk}`))),
 };
@@ -88,6 +88,7 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  */
 export const TRANSCRIPT_CALLERS = {
   "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
+  "pr-rate-merge-risk-leg.yml": ["pr-rate-merge-risk.yml"],
   "pr-review-main-leg.yml": ["pr-review-main.yml"],
   "pr-run-activity-read.yml": ["intake-triage.yml", "pr-refine.yml", "pr-unblock.yml", "work-resolve-issue.yml"],
   "ci-workflows/pr-review-cli.yml": ["pr-review-hosted.yml", "pr-review-security-hosted.yml"],

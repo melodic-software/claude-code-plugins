@@ -4150,8 +4150,10 @@ test("every workflow whose trigger check takes this workflow's record is a recor
 
 test("pr-rate-merge-risk still names its rate and write steps as the reconciler reads them, and takes its record, in every leg", () => {
   assert.deepEqual(RECORDED_LANES.get(RATER), { judge: RATE_STEP, write: RATE_WRITE_STEP });
-  const legs = verifyLegs("pr-rate-merge-risk.yml");
-  assert.equal(legs.length, 3);
+  const callers = verifyLegs("pr-rate-merge-risk.yml").filter(({ body }) => /uses: \.\/\.github\/workflows\/pr-rate-merge-risk-leg\.yml/.test(body));
+  assert.equal(callers.length, 3);
+  const legs = verifyLegs("pr-rate-merge-risk-leg.yml");
+  assert.equal(legs.length, 1);
   for (const { name, body } of legs) {
     const steps = legSteps(body);
     const names = steps.map((s) => s.match(/^ {6}- name: (.+)$/m)[1]);
@@ -4210,10 +4212,36 @@ test("a merge-risk run whose resolver ran is not re-run and is settled, so its j
   assert.deepEqual(settled.runs, [{ id: 44405353994, reason: "" }]);
 });
 
+test("a merge-risk run with reusable-workflow job names and a handoff job is still re-run when the switch stops the handed-off leg", async () => {
+  const stopped = recordedRater("switch-stopped-44405002826");
+  const [key, subscription, fallback] = stopped.jobs;
+  const resolvedKey = { ...key, name: `${key.name} / Rate Merge Risk`, steps: key.steps.map((step) => (step.name === RATER_RESOLVE_STEP ? { ...step, conclusion: "success" } : step)) };
+  const handoffJob = {
+    id: 9999999,
+    name: "Rate Merge Risk Handoff",
+    status: "completed",
+    conclusion: "success",
+    steps: [
+      { number: 1, name: "Set up job", status: "completed", conclusion: "success" },
+      { number: 2, name: "Check fallback token presence", status: "completed", conclusion: "success" },
+      { number: 3, name: "Complete job", status: "completed", conclusion: "success" },
+    ],
+  };
+  const stoppedSubscription = { ...subscription, name: `${subscription.name} / Rate Merge Risk`, conclusion: "success", steps: key.steps };
+  const skippedFallback = { ...fallback, name: `${fallback.name} / Rate Merge Risk` };
+  const handedOff = { ...stopped, jobs: [resolvedKey, handoffJob, stoppedSubscription, skippedFallback] };
+  const { code, reruns, settled } = await reconcile({ pulls: [stoppedPull], runs: [stoppedChecks, handedOff], now: PASS_2212, carry: null });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [44405002826]);
+  assert.deepEqual(settled.runs, []);
+});
+
 test("pr-rate-merge-risk still gates its resolver on the kill-switch step the reconciler reads, in every leg", () => {
-  const legs = verifyLegs("pr-rate-merge-risk.yml");
-  assert.equal(legs.length, 3);
-  assert.deepEqual(legs.map(({ body }) => /^ {4}name: (.*)$/m.exec(body)?.[1]), RATER_LEGS);
+  const callers = verifyLegs("pr-rate-merge-risk.yml").filter(({ body }) => /uses: \.\/\.github\/workflows\/pr-rate-merge-risk-leg\.yml/.test(body));
+  assert.equal(callers.length, 3);
+  assert.deepEqual(callers.map(({ body }) => /^ {4}name: (.*)$/m.exec(body)?.[1]), RATER_LEGS);
+  const legs = verifyLegs("pr-rate-merge-risk-leg.yml");
+  assert.equal(legs.length, 1);
   for (const { name, body } of legs) {
     const steps = legSteps(body);
     const kill = steps.find((s) => s.startsWith(`      - name: ${RATER_SWITCH_STEP}\n`));
