@@ -116,7 +116,12 @@ export async function main({ env = process.env, github, log = console.log } = {}
     const all = await paginate(client, `/repos/${repository}/issues/${number}/comments`);
     const comments = trustedComments(all, humans, bots);
     log(`write-intake-issue: ${comments.length} of ${all.length} comments go to the model; the rest are from untrusted authors or the lane`);
-    const splitParent = await splitParentFor({ github: client, repository, number, issue, humans, lanesAppId });
+    let splitParent;
+    try {
+      splitParent = await splitParentFor({ github: client, repository, number, issue, humans, lanesAppId });
+    } catch (error) {
+      log(`::warning::write-intake-issue: split_parent omitted (${error.message})`);
+    }
     let types = [];
     try {
       types = await issueTypes(client, repository);

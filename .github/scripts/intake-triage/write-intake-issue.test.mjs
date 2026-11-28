@@ -120,35 +120,29 @@ describe("write-intake-issue, over recorded GitHub answers", () => {
 });
 
 describe("split_parent", () => {
-  const HUMAN_ID = COMMENTS.find((c) => c.user.type === "User").user.id;
-  const LANES_ID = 337595936;
+  const SPLIT_CHILD_ISSUE = fixture("split-child-issue.json");
+  const SPLIT_PARENT = fixture("split-parent.json");
+  const SPLIT_CHILD_SPEC = fixture("split-child-spec.json");
+  const SPLIT_PARENT_SPEC = fixture("split-parent-spec.json");
+  const SPLIT_REPO = "melodic-software/claude-code-plugins";
+  const SPLIT_REPO_PATH = `/repos/${SPLIT_REPO}`;
+  const CHILD_NUM = SPLIT_CHILD_ISSUE.number;
+  const PARENT_NUM = SPLIT_PARENT.number;
+  const PARENT_BODY = SPLIT_PARENT_SPEC.data.repository.issue.body;
+  const CHILD_BODY = SPLIT_CHILD_ISSUE.body;
+  const HUMAN_ACTOR = SPLIT_PARENT_SPEC.data.repository.issue.author;
+  const LANES_ACTOR = SPLIT_CHILD_SPEC.data.repository.issue.author;
+  const LANES_ID = LANES_ACTOR.databaseId;
   const STRANGER_ID = 999999;
-  const PARENT_NUM = 19788;
-  const PARENT_BODY = [
-    "## Design",
-    "",
-    "| Workflow | Cadence |",
-    "| --- | --- |",
-    "| maintenance-monitor-signals.yml | hourly |",
-    "",
-    "## Done when",
-    "",
-    "- [ ] Update the listed workflow per the Design table.",
-    "- [ ] Cover the maintenance-monitor-signals.yml row with tests.",
-  ].join("\n");
-  const CHILD_BODY = `${splitChildHeader(PARENT_NUM, 2, 7)}\n- [ ] Update the listed workflow per the Design table.`;
-  const HUMAN_ACTOR = { __typename: "User", databaseId: HUMAN_ID };
-  const LANES_ACTOR = { __typename: "Bot", databaseId: LANES_ID };
-  const PARENT_REF = { number: PARENT_NUM, repository_url: "https://api.github.com/repos/o/r" };
 
   function splitRun({
     issueBody = CHILD_BODY,
-    issueUser = { login: "melodic-automation-lanes[bot]", id: LANES_ID, type: "Bot" },
+    issueUser = SPLIT_CHILD_ISSUE.user,
     childSpec = {},
-    parent = PARENT_REF,
+    parent = SPLIT_PARENT,
     parentStatus,
     parentSpec = {},
-    parentComments = [],
+    parentComments,
     env = {},
   } = {}) {
     const calls = [];
@@ -158,50 +152,29 @@ describe("split_parent", () => {
     const lines = [];
     const github = async (method, path, payload) => {
       calls.push(`${method} ${path}`);
-      if (path === `${REPO}/issues/${N}`) {
-        return { ...structuredClone(ISSUE), body: issueBody, user: issueUser };
+      if (path === `${SPLIT_REPO_PATH}/issues/${CHILD_NUM}`) {
+        return { ...structuredClone(SPLIT_CHILD_ISSUE), body: issueBody, user: structuredClone(issueUser) };
       }
-      if (path.startsWith(`${REPO}/issues/${N}/comments`)) return [];
-      if (path === `${REPO}/issues/${N}/parent`) {
+      if (path.startsWith(`${SPLIT_REPO_PATH}/issues/${CHILD_NUM}/comments`)) return [];
+      if (path === `${SPLIT_REPO_PATH}/issues/${CHILD_NUM}/parent`) {
         if (parentStatus) throw Object.assign(new Error(`HTTP ${parentStatus}`), { status: parentStatus });
         return structuredClone(parent);
       }
       if (path.includes("state=open")) return pageOf(path) === 1 ? structuredClone(OPEN) : [];
       if (path.includes("state=closed")) return pageOf(path) === 1 ? structuredClone(CLOSED) : [];
       if (method === "POST" && path === "/graphql") {
-        if (payload?.variables?.number === N) {
-          return {
-            data: {
-              repository: {
-                issue: {
-                  title: ISSUE.title,
-                  body: issueBody,
-                  lastEditedAt: null,
-                  author: LANES_ACTOR,
-                  editor: null,
-                  comments: { totalCount: 0, nodes: [] },
-                  ...childSpec,
-                },
-              },
-            },
-          };
+        if (payload?.variables?.number === CHILD_NUM) {
+          const response = structuredClone(SPLIT_CHILD_SPEC);
+          Object.assign(response.data.repository.issue, { body: issueBody, ...childSpec });
+          return response;
         }
         if (payload?.variables?.number === PARENT_NUM) {
-          return {
-            data: {
-              repository: {
-                issue: {
-                  title: "Parent design issue",
-                  body: PARENT_BODY,
-                  lastEditedAt: null,
-                  author: HUMAN_ACTOR,
-                  editor: null,
-                  comments: { totalCount: parentComments.length, nodes: parentComments },
-                  ...parentSpec,
-                },
-              },
-            },
-          };
+          const response = structuredClone(SPLIT_PARENT_SPEC);
+          Object.assign(response.data.repository.issue, parentSpec);
+          if (parentComments !== undefined) {
+            response.data.repository.issue.comments = { totalCount: parentComments.length, nodes: parentComments };
+          }
+          return response;
         }
         return structuredClone(TYPES);
       }
@@ -209,8 +182,8 @@ describe("split_parent", () => {
     };
     return main({
       env: {
-        GITHUB_REPOSITORY: "o/r",
-        ISSUE_NUMBER: String(N),
+        GITHUB_REPOSITORY: SPLIT_REPO,
+        ISSUE_NUMBER: String(CHILD_NUM),
         ISSUE_FILE: issueFile,
         SCHEMA_FILE: schemaFile,
         TRUSTED_ACTORS_PATH: ACTORS,
@@ -228,7 +201,7 @@ describe("split_parent", () => {
     }));
   }
 
-  test("attaches the trusted parent's body without mutating the child's body", async () => {
+  test("attaches the trusted parent's body from captured GitHub answers without mutating the child's body", async () => {
     const res = await splitRun();
     assert.equal(res.code, 0);
     assert.equal(res.issue.body, CHILD_BODY, "child body stays byte-identical");
@@ -241,7 +214,7 @@ describe("split_parent", () => {
     assert.equal(editedParent.code, 0);
     assert.deepEqual(editedParent.issue.split_parent, { number: PARENT_NUM, body: PARENT_BODY });
 
-    const tickedBody = `${splitChildHeader(PARENT_NUM, 2, 7)}\n- [x] Update the listed workflow per the Design table.`;
+    const tickedBody = CHILD_BODY.replace("\n- [ ] ", "\n- [x] ");
     const ticked = await splitRun({
       issueBody: tickedBody,
       childSpec: { body: tickedBody, lastEditedAt: "2026-11-28T17:30:00Z", editor: HUMAN_ACTOR },
@@ -249,12 +222,15 @@ describe("split_parent", () => {
     assert.equal(ticked.code, 0);
     assert.deepEqual(ticked.issue.split_parent, { number: PARENT_NUM, body: PARENT_BODY });
 
-    const scopedBody = `${splitChildHeader(PARENT_NUM, 2, 7, null, true)}\n- [ ] Cover the maintenance-monitor-signals.yml row with tests.\nScope: maintenance-monitor-signals.yml`;
+    const taskLine = CHILD_BODY.split("\n").find((line) => line.startsWith("- [ ] "));
+    const scopedBody = `${splitChildHeader(PARENT_NUM, 2, 7, null, true)}\n${taskLine}\nScope: docs/conventions/work-items.yaml`;
     const scoped = await splitRun({ issueBody: scopedBody });
     assert.equal(scoped.code, 0);
     assert.deepEqual(scoped.issue.split_parent, { number: PARENT_NUM, body: PARENT_BODY });
 
+    const baseComment = structuredClone(SPLIT_PARENT_SPEC.data.repository.issue.comments.nodes[0]);
     const refComment = {
+      ...baseComment,
       databaseId: 901,
       createdAt: "2026-11-28T17:00:00Z",
       updatedAt: "2026-11-28T17:00:00Z",
@@ -269,7 +245,7 @@ describe("split_parent", () => {
     assert.deepEqual(refined.issue.split_parent, { number: PARENT_NUM, body: PARENT_BODY });
   });
 
-  test("omits split_parent whenever any trust invariant fails", async () => {
+  test("omits split_parent whenever any trust invariant fails or the optional parent lookup errors", async () => {
     const cases = [
       ["extra prose not copied from parent", { issueBody: `${CHILD_BODY}\nExtra uncopied text.` }],
       ["child edited by an unlisted account", { childSpec: { lastEditedAt: "2026-11-28T17:30:00Z", editor: { __typename: "User", databaseId: STRANGER_ID } } }],
@@ -277,21 +253,25 @@ describe("split_parent", () => {
       ["parent authored by an unlisted human", { parentSpec: { author: { __typename: "User", databaseId: STRANGER_ID } } }],
       ["parent authored by a bot", { parentSpec: { author: LANES_ACTOR } }],
       ["parent edited by an unlisted account", { parentSpec: { lastEditedAt: "2026-11-28T17:30:00Z", editor: { __typename: "User", databaseId: STRANGER_ID } } }],
-      ["parent in another repository", { parent: { number: PARENT_NUM, repository_url: "https://api.github.com/repos/other/repo" } }],
+      ["parent in another repository", { parent: { ...structuredClone(SPLIT_PARENT), repository_url: "https://api.github.com/repos/other/repo" } }],
       ["no native parent (404)", { parentStatus: 404 }],
+      ["transient parent lookup error (502)", { parentStatus: 502 }],
     ];
     for (const [why, opts] of cases) {
       const res = await splitRun(opts);
       assert.equal(res.code, 0, why);
       assert.equal(res.issue.split_parent, undefined, why);
       assert.equal(res.issue.body, opts.issueBody ?? CHILD_BODY, `${why}: child body untouched`);
+      if (opts.parentStatus === 502) {
+        assert.ok(res.lines.some((line) => line.includes("split_parent omitted (HTTP 502)")), why);
+      }
     }
   });
 
   test("makes no parent or GraphQL spec call for non-split issues, non-app authors, or when LANES_APP_ID is unset", async () => {
     const cases = [
       ["plain issue without marker", { issueBody: ISSUE.body }],
-      ["human-authored issue with split marker", { issueUser: { login: "kyle-sexton", id: HUMAN_ID, type: "User" } }],
+      ["human-authored issue with split marker", { issueUser: { login: "kyle-sexton", id: HUMAN_ACTOR.databaseId, type: "User" } }],
       ["LANES_APP_ID omitted", { env: { LANES_APP_ID: "" } }],
     ];
     for (const [why, opts] of cases) {
