@@ -305,11 +305,12 @@ async function gate(root, now) {
   const openPulls = JSON.parse(gh(root, ["pr", "list", "--state", "open", "--limit", String(PULL_LIST_LIMIT), "--json", "headRefName,createdAt,state"]));
   const records = JSON.parse(gh(root, ["api", `repos/{owner}/{repo}/actions/artifacts?name=${SWEEP_ARTIFACT}&per_page=100`])).artifacts ?? [];
   const cleanSweeps = readCleanSweeps(records, (artifact) => downloadRecord(root, artifact));
-  const runsPayload = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=schedule&status=success&per_page=20"]));
+  const scheduleRuns = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=schedule&status=success&per_page=20"])).workflow_runs ?? [];
+  const dispatchRuns = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=workflow_dispatch&status=success&per_page=20"])).workflow_runs ?? [];
   const { since: pmSince, source: pmSinceSource } = postMergeSince({
     sweeps,
     cleanSweeps,
-    runs: runsPayload.workflow_runs ?? [],
+    runs: [...scheduleRuns, ...dispatchRuns],
     now,
     currentRunId: process.env.GITHUB_RUN_ID ?? "",
   });

@@ -359,7 +359,7 @@ test("gate: under API_BUDGET_TOKEN it plans the same and counts every gh call, o
   const result = runCli(["gate", "--root", repo], PATH, env);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).proceed, true);
-  assert.equal(readFileSync(join(temp, "api-budget/github-token"), "utf8").split("\n").filter(Boolean).length, 6);
+  assert.equal(readFileSync(join(temp, "api-budget/github-token"), "utf8").split("\n").filter(Boolean).length, 7);
 });
 
 test("gh: a gh api call gives its body byte for byte and records the reading", () => {
@@ -447,6 +447,17 @@ test("postMergeSince tracks completed post-merge sweeps and retains pending merg
       { number: 302, sha: sha("b") },
     ],
   );
+
+  const dispatchStart = daysAgo(2) + 3600_000;
+  const dispatchPr = { headRefName: "chore/tidy-adhoc-post-merge-2026-11-18", createdAt: new Date(dispatchStart + 600_000).toISOString(), state: "MERGED" };
+  const dispatchRuns = [
+    ...runs,
+    { id: 12, event: "workflow_dispatch", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(dispatchStart).toISOString(), updated_at: new Date(dispatchStart + 900_000).toISOString() },
+  ];
+  assert.deepEqual(postMergeSince({ sweeps: [day1Pr, dispatchPr], cleanSweeps: [], runs: dispatchRuns, now: NOW, currentRunId: "99" }), {
+    since: dispatchStart,
+    source: "previous-sweep",
+  });
 
   const cleanAt = daysAgo(1);
   assert.deepEqual(postMergeSince({ sweeps: [day1Pr], cleanSweeps: [{ slug: POST_MERGE_SLUG, at: cleanAt }], runs, now: NOW, currentRunId: "99" }), {
