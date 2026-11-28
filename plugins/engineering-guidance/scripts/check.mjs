@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const USAGE = `usage: check.mjs [<guidance dir>]
@@ -52,7 +52,7 @@ function readIndex(dir) {
       dropped.push({ file: INDEX, line, rule: "bad-path", message: `${cell} ${bad}; the reader drops this row` });
       return;
     }
-    ids.set(id, [...(ids.get(id) ?? []), { id, file, line }]);
+    ids.set(id, [...(ids.get(id) ?? []), { id, file: posix.normalize(file), line }]);
   });
   if (!sawHeader) throw new UsageError(`${path}: no index table with the header | ${HEADER.join(" | ")} |`);
   return { ids, dropped, hasContract: hasContractFrontmatter(raw), version: contractVersion(raw) };
@@ -63,10 +63,11 @@ function contractVersion(raw) {
   if (i < 0) return null;
   const value = raw[i]
     .slice("standards-contract:".length)
-    .replace(/^\s+/, "")
-    .replace(/\s#.*$/, "")
-    .replace(/\s+$/, "")
-    .replace(/^"(.*)"$|^'(.*)'$/, "$1$2");
+    .replace(/^[ \t\v\f\r]+/, "")
+    .replace(/[ \t\v\f\r]#[\s\S]*$/, "")
+    .replace(/[ \t\v\f\r]+$/, "")
+    .replace(/^"([\s\S]*)"$/, "$1")
+    .replace(/^'([\s\S]*)'$/, "$1");
   return { value, line: i + 1 };
 }
 

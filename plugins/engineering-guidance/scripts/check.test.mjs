@@ -244,6 +244,18 @@ test("a line separator inside a cell is ordinary text, as it is to the reader", 
   assert.equal(run([dir]).code, 0, run([dir]).out.join("\n"));
 });
 
+test("a File written with a leading ./ is the same topic file", () => {
+  const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("| design/abstraction.md |", "| ./design/abstraction.md |") }));
+  assert.equal(run([dir]).code, 0, run([dir]).out.join("\n"));
+});
+
+test("the version value is read as the reader reads it: nested quotes strip in turn, only ASCII blanks trim", () => {
+  const nested = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0", `standards-contract: "'1.2.0'"`) }));
+  assert.equal(run([nested]).code, 0, run([nested]).out.join("\n"));
+  const nbsp = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0", "standards-contract: 1.2.0 ") }));
+  assert.equal(run([nbsp]).code, 1);
+});
+
 test("a File that names a directory is a missing file, not a topic", () => {
   const dir = guidanceDir((f) => ({ ...f, "README.md": `${INDEX}| design.folder | a folder | design |\n` }));
   const r = run([dir]);
