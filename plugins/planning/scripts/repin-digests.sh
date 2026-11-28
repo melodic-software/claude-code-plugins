@@ -250,15 +250,12 @@ done
 
 tmp="$(mktemp "${TMPDIR:-/tmp}/repin.XXXXXX")" || exit 2
 trap 'rm -f "$tmp"' EXIT
-REPIN_NOTE="$justification" awk -v calls="${call_lines[*]}" -v shas="${sha_lines[*]}" -v news="${news[*]}" '
+awk -v shas="${sha_lines[*]}" -v news="${news[*]}" '
   BEGIN {
-    note = ENVIRON["REPIN_NOTE"]
-    n = split(calls, c, " ")
-    split(shas, s, " ")
+    n = split(shas, s, " ")
     split(news, d, " ")
-    for (i = 1; i <= n; i++) { is_call[c[i]] = 1; new_at[s[i]] = d[i] }
+    for (i = 1; i <= n; i++) new_at[s[i]] = d[i]
   }
-  NR in is_call { print "# " note }
   NR in new_at { sub(/[0-9a-f]+/, new_at[NR]) }
   { print }
 ' "$test_file" >"$tmp" || exit 2
@@ -267,3 +264,4 @@ cat "$tmp" >"$test_file" || exit 2
 for i in "${!pin_labels[@]}"; do
   echo "${pin_labels[$i]}: ${olds[$i]} -> ${news[$i]}"
 done
+printf 'why: %s\n' "$justification"
