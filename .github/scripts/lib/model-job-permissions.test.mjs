@@ -12,7 +12,16 @@ const runsModel = (step) => LAUNCHER.test(String(step.uses ?? "")) || /\bclaude\
 const MODEL_SECRET = /claude[-_](api[-_]key|code[-_]oauth[-_]token)$/i;
 const OFF = [undefined, "", false, "false"];
 
-export function modelJobViolations(workflow, expand = (step) => [step]) {
+const isCallerModelSecret = (name, callerSecrets) => {
+  const passed = callerSecrets?.get(name);
+  if (!Array.isArray(passed) || passed.length === 0) return false;
+  return passed.every((expr) => {
+    const match = /^\$\{\{\s*secrets\.([\w-]+)\s*\}\}$/.exec(String(expr ?? "").trim());
+    return match !== null && MODEL_SECRET.test(match[1]);
+  });
+};
+
+export function modelJobViolations(workflow, expand = (step) => [step], callerSecrets = null) {
   const found = [];
   for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
     const steps = (job.steps ?? []).flatMap(expand);
@@ -28,7 +37,9 @@ export function modelJobViolations(workflow, expand = (step) => [step]) {
     if (/toJSON\(\s*secrets\s*\)/.test(text)) bad("write credential", "toJSON(secrets)");
     for (const [, dotted, bracketed] of text.matchAll(/secrets(?:\.([\w-]+)|\[\s*'([^']+)'\s*\])/g)) {
       const name = dotted ?? bracketed;
-      if (!MODEL_SECRET.test(name) && name !== "GITHUB_TOKEN") bad("write credential", `secrets.${name}`);
+      if (!MODEL_SECRET.test(name) && name !== "GITHUB_TOKEN" && !isCallerModelSecret(name, callerSecrets)) {
+        bad("write credential", `secrets.${name}`);
+      }
     }
     for (const step of steps) {
       const uses = String(step.uses ?? "");
@@ -81,6 +92,14 @@ for (const [name, [workflow, rules, expand]] of Object.entries(CASES)) {
   });
 }
 
+test("model job rules: workflow_call secret passes only when every caller passes a Claude model secret", () => {
+  const leg = flow({ steps: [NODE, { uses: LAUNCH.uses, with: { "api-key": "${{ secrets.credential }}" } }] });
+  assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", ["${{ secrets.REVIEWS_CLAUDE_API_KEY }}", "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"]]])), []);
+  assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", ["${{ secrets.REVIEWS_CLAUDE_API_KEY }}", "${{ secrets.LANE_PAT }}"]]])).map((v) => v.split(": ")[1]), ["write credential"]);
+  assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", ["inherit"]]])).map((v) => v.split(": ")[1]), ["write credential"]);
+  assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", []]])).map((v) => v.split(": ")[1]), ["write credential"]);
+});
+
 const expand = (step) => {
   const local = /^\.\/(?:\.base\/)?(\.github\/actions\/[\w-]+)$/.exec(String(step.uses ?? ""));
   const file = local && new URL(`${local[1]}/action.yml`, ROOT);
@@ -88,19 +107,45 @@ const expand = (step) => {
   return [step, ...(parse(readFileSync(file, "utf8")).runs?.steps ?? []).flatMap(expand)];
 };
 
+function callerSecretsFor(file, workflow, allWorkflows) {
+  const triggers = Object.keys(workflow.on ?? {});
+  if (triggers.length !== 1 || triggers[0] !== "workflow_call") return null;
+  const declared = Object.keys(workflow.on.workflow_call?.secrets ?? {});
+  const bySecret = new Map(declared.map((name) => [name, []]));
+  const ref = `./.github/workflows/${file}`;
+  for (const caller of allWorkflows.values()) {
+    for (const job of Object.values(caller.jobs ?? {})) {
+      if (job?.uses !== ref) continue;
+      if (job.secrets === "inherit") {
+        for (const list of bySecret.values()) list.push("inherit");
+        continue;
+      }
+      for (const [name, expr] of Object.entries(job.secrets ?? {})) {
+        if (bySecret.has(name)) bySecret.get(name).push(expr);
+      }
+    }
+  }
+  return bySecret;
+}
+
 test("every model job in this repository's workflows holds no write scope, credential or cache", (t) => {
   const dir = new URL(".github/workflows/", ROOT);
+  const allWorkflows = new Map(
+    readdirSync(dir)
+      .filter((name) => /\.ya?ml$/.test(name))
+      .map((file) => [file, parse(readFileSync(new URL(file, dir), "utf8"))]),
+  );
   let jobs = 0;
   const files = new Set();
   const violations = [];
-  for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
-    const workflow = parse(readFileSync(new URL(file, dir), "utf8"));
+  for (const [file, workflow] of allWorkflows) {
     for (const job of Object.values(workflow.jobs ?? {})) {
       if (!(job.steps ?? []).flatMap(expand).some(runsModel)) continue;
       jobs++;
       files.add(file);
     }
-    violations.push(...modelJobViolations(workflow, expand).map((v) => `${file}#${v}`));
+    const callerSecrets = callerSecretsFor(file, workflow, allWorkflows);
+    violations.push(...modelJobViolations(workflow, expand, callerSecrets).map((v) => `${file}#${v}`));
   }
   t.diagnostic(`${jobs} model jobs in ${files.size} workflow files`);
   assert.deepEqual(violations, []);

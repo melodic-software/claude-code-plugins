@@ -7,6 +7,7 @@ import { admits } from "../lib/gate-expression.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const TEXT = readFileSync(new URL("../../workflows/pr-review-main.yml", import.meta.url), "utf8");
+const LEG_TEXT = readFileSync(new URL("../../workflows/pr-review-main-leg.yml", import.meta.url), "utf8");
 const memo = (fn) => {
   const seen = new Map();
   return (...args) => {
@@ -16,8 +17,17 @@ const memo = (fn) => {
   };
 };
 const parsed = workflowText(TEXT);
+const parsedLeg = workflowText(LEG_TEXT);
 const wf = { job: memo(parsed.job), jobIf: memo(parsed.jobIf), outputs: memo(parsed.outputs), step: memo(parsed.step), stepNamed: memo(parsed.stepNamed) };
-const S = await loadSelect(selectPin(TEXT));
+const legWf = { step: memo(parsedLeg.step), stepNamed: memo(parsedLeg.stepNamed) };
+const S = await loadSelect(selectPin(TEXT, LEG_TEXT));
+
+const callerMap = memo((job, section) => {
+  const match = new RegExp(`^ {4}${section}:\\n((?: {6}.*\\n?)+)`, "m").exec(wf.job(job));
+  const map = {};
+  for (const [, name, v] of (match?.[1] ?? "").matchAll(/^ {6}([\w-]+): (.*)$/gm)) map[name] = v;
+  return map;
+});
 
 const GATE = "review-handoffs-credit";
 const [KEY, SUB, FB] = ["review", "review-subscription", "review-fallback"];
@@ -34,7 +44,7 @@ const val = (text, ctx) => value(expr(text), ctx);
 const stepRuns = (condition, ctx, jobOk) => admits(expr(condition), ctx, { status: jobOk ? "success" : "failure" });
 const named = wf.stepNamed;
 
-const CASE = /case "\$REASON" in\n\s+([a-z| -]+)\) ;;/.exec(named(KEY, "Hand the lane on").text)[1].split("|").map((r) => r.trim());
+const CASE = /case "\$REASON" in\n\s+([a-z| -]+)\) ;;/.exec(legWf.stepNamed("review", "Hand the lane on").text)[1].split("|").map((r) => r.trim());
 
 const OLD = {
   key: "needs.review-handoffs-credit.outputs.skip-key != 'true' && !cancelled() && needs.check-trigger.result == 'success' && github.ref == 'refs/heads/main' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (needs.check-trigger.outputs.run-attempt != github.run_attempt || needs.check-trigger.outputs.review != 'false' && needs.check-trigger.outputs.judged != 'true' && needs.check-trigger.outputs.held != 'true')",
@@ -66,14 +76,23 @@ function chunks(ran, l, outcome) {
   return steps;
 }
 
-function legInstance(version, job, legName, s, l, reason) {
-  const base = { "inputs.matrix.lane": l.lane, "inputs.matrix.reason": reason, ...s.secrets };
+function legInstance(version, job, legName, s, l, reason, callerCtx = {}) {
+  const base = { "inputs.matrix.lane": l.lane, "inputs.matrix.reason": reason };
+  if (version === "old") {
+    Object.assign(base, s.secrets);
+  } else {
+    const withMap = callerMap(job, "with");
+    const secretMap = callerMap(job, "secrets");
+    base["inputs.leg"] = val(withMap.leg, callerCtx);
+    base["inputs.fallback-set"] = withMap["fallback-set"] === undefined ? false : val(withMap["fallback-set"], callerCtx) === "true";
+    for (const [k, v] of Object.entries(secretMap)) base[`secrets.${k}`] = val(v, { ...callerCtx, ...s.secrets });
+  }
   const reached = l.applies && !l.off;
   let credential = {};
   if (reached) {
     if (version === "old") credential = oldCredential(legName, s);
     else {
-      const call = wf.step(job, "credential");
+      const call = legWf.step("review", `credential-${legName}`);
       assert.equal(call.inputs.leg, legName, `${job} credential leg`);
       const input = (name) => (call.inputs[name] === undefined ? "" : val(call.inputs[name], base));
       credential = S.leg({ leg: legName, role: input("role"), credentialSet: input("credential-set"), fallbackSet: input("fallback-set"), keyOff: input("key-off"), selected: input("selected"), reason: input("reason") }).outputs;
@@ -87,7 +106,7 @@ function legInstance(version, job, legName, s, l, reason) {
   const result = { model: willRun };
   if (legName === "subscription") result["fallback-ready"] = credential["fallback-ready"] ?? "";
   if (legName !== "key" && ran) {
-    const record = named(job, "Report chunk 1's outcome").inputs["fallback-reason"];
+    const record = legWf.stepNamed("review", "Report chunk 1's outcome").inputs["fallback-reason"];
     result["fallback-reason"] = val(version === "old" ? OLD.fallbackReason : record, ctx);
   }
   let handedOn = "";
@@ -95,11 +114,12 @@ function legInstance(version, job, legName, s, l, reason) {
     let handoffIf = OLD.handoffIf;
     let reasonExpr = OLD.handoffReason;
     if (version === "new") {
-      const next = wf.step(job, "next");
-      assert.equal(next.if, "${{ always() }}", `${job} picks the next leg whatever failed before`);
+      const next = legWf.step("review", "next");
+      assert.equal(next.if, "${{ always() && inputs.leg != 'fallback' }}", `${job} picks the next leg whatever failed before`);
+      assert.ok(stepRuns(next.if, ctx, jobOk), `${job} runs next`);
       const decided = S.next({ state: val(next.inputs.state, ctx), handoff: val(next.inputs.handoff, ctx), handoffReason: val(next.inputs["handoff-reason"], ctx) });
       Object.assign(ctx, prefixed("steps.next.outputs", decided));
-      const hand = named(job, "Hand the lane on");
+      const hand = legWf.stepNamed("review", "Hand the lane on");
       handoffIf = hand.if;
       reasonExpr = hand.env.REASON;
     }
@@ -107,6 +127,9 @@ function legInstance(version, job, legName, s, l, reason) {
       const r = val(reasonExpr, ctx);
       handedOn = CASE.includes(r) ? r : "";
     }
+  } else if (version === "new") {
+    assert.ok(!stepRuns(legWf.step("review", "next").if, ctx, jobOk), "fallback never picks a next leg");
+    assert.ok(!stepRuns(legWf.stepNamed("review", "Hand the lane on").if, ctx, jobOk), "fallback never hands on");
   }
   return { result, handedOn };
 }
@@ -152,7 +175,7 @@ function chain(version, s) {
   if (runs(version === "old" ? OLD.key : wf.jobIf(KEY), ctx)) {
     out.started.push(KEY);
     s.lanes.forEach((l, i) => {
-      const { result, handedOn } = legInstance(version, KEY, "key", s, l, "");
+      const { result, handedOn } = legInstance(version, KEY, "key", s, l, "", ctx);
       out.legs[`${KEY}/${LANES[i].lane}`] = result;
       handed[LANES[i].lane] = handedOn;
     });
@@ -167,6 +190,11 @@ function chain(version, s) {
     const r = route("review-handoffs", (l) => (version === "old" ? OLD.routeEnv(l.lane, l.sw) : named("review-handoffs", "Route the handed-off lanes").env[l.env]), ctx);
     out.started.push(`review-handoffs:${r.result}`);
     ctx["needs.review-handoffs.result"] = r.result;
+    if (version === "new" && r.result === "success") {
+      const fbStep = named("review-handoffs", "Check the fallback token");
+      ctx["steps.fallback.outputs.ready"] = val(fbStep.env.PRESENT, { ...ctx, ...s.secrets });
+      ctx["needs.review-handoffs.outputs.fallback-set"] = val(wf.outputs("review-handoffs")["fallback-set"], ctx);
+    }
     rows = r.rows;
   } else ctx["needs.review-handoffs.result"] = "skipped";
   const later = (job, legName, nextRoute) => {
@@ -175,7 +203,7 @@ function chain(version, s) {
       for (const row of rows) {
         out.started.push(`${job}/${row.lane}`);
         const l = s.lanes[LANES.findIndex((x) => x.lane === row.lane)];
-        const r = legInstance(version, job, legName, s, l, row.reason);
+        const r = legInstance(version, job, legName, s, l, row.reason, ctx);
         out.legs[`${job}/${row.lane}`] = r.result;
         handedOn[row.lane] = r.handedOn;
       }
@@ -266,7 +294,7 @@ test("with both tokens empty, the subscription leg runs no model and hands nothi
 
 
 test("every reader of a leg's present compares it to true", () => {
-  const reads = [...TEXT.matchAll(/steps\.credential\.outputs\.present\b(.{0,12})/g)].map((m) => m[1]);
+  const reads = [...`${TEXT}\n${LEG_TEXT}`.matchAll(/steps\.credential\.outputs\.present\b(.{0,12})/g)].map((m) => m[1]);
   assert.ok(reads.length > 0);
   for (const rest of reads) assert.match(rest, /^ == 'true'/);
 });

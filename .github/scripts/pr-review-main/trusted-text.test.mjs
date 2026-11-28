@@ -9,19 +9,22 @@ import { admits } from "../lib/gate-expression.mjs";
 import { ifOf as stepIf, workflowText } from "../lib/workflow-text.mjs";
 
 const text = readFileSync(new URL("../../workflows/pr-review-main.yml", import.meta.url), "utf8");
+const legText = readFileSync(new URL("../../workflows/pr-review-main-leg.yml", import.meta.url), "utf8");
 const TAKE = new URL("./take-shared-text.sh", import.meta.url).pathname;
 const LEGS = ["review", "review-subscription", "review-fallback"];
 const TEXT = "collect-trusted-text";
 const wf = workflowText(text);
+const legWf = workflowText(legText);
 const jobText = wf.job;
 const stepsOf = wf.steps;
-const step = (job, name) => {
-  const found = stepsOf(job).find((s) => s.name === name);
+const step = (job, name, source = wf) => {
+  const found = source.steps(job).find((s) => s.name === name);
   assert.ok(found, `a step named ${name} in ${job}`);
   return found.text;
 };
 const ifOf = (block) => stepIf(block, 8);
 const envOf = (block, key) => new RegExp(`^ {10}${key}: (.*)$`, "m").exec(block)?.[1];
+const withOf = (job, key) => new RegExp(`^ {6}${key}: (.*)$`, "m").exec(jobText(job))?.[1];
 const jobGate = wf.jobIf;
 
 const PR = 7;
@@ -119,50 +122,61 @@ test("a leg takes the shared read only when its hash, main commit, PR, head and 
 });
 
 test("each leg reads its own text unless the shared read was taken, from the collect-trusted-text job's outputs", () => {
+  const sharedInputs = {
+    "shared-sha256": "${{ needs.collect-trusted-text.outputs.sha256 }}",
+    "shared-attempt": "${{ needs.collect-trusted-text.outputs.run-attempt }}",
+    "shared-main": "${{ needs.collect-trusted-text.outputs.main-sha }}",
+    "shared-pr": "${{ needs.collect-trusted-text.outputs.pr-number }}",
+    "shared-head": "${{ needs.collect-trusted-text.outputs.head-sha }}",
+    "shared-read-at": "${{ needs.collect-trusted-text.outputs.read-at }}",
+  };
   for (const job of LEGS) {
-    const names = stepsOf(job).map((s) => s.name);
-    const at = names.indexOf("Select the trusted PR text");
-    assert.deepEqual(names.slice(at - 2, at + 1), ["Download the shared trusted PR text", "Take the shared trusted PR text", "Select the trusted PR text"], job);
-    const download = step(job, "Download the shared trusted PR text");
-    assert.match(download, /^ {8}continue-on-error: true$/m, job);
-    assert.match(download, /^ {8}uses: actions\/download-artifact@v8$/m, job);
-    assert.match(download, /^ {10}name: trusted-text-pr-review-main$/m, job);
-    const take = step(job, "Take the shared trusted PR text");
-    assert.match(take, /^ {8}id: shared$/m, job);
-    assert.match(take, /^ {8}continue-on-error: true$/m, job);
-    assert.match(take, /^ {8}run: bash \.base\/\.github\/scripts\/pr-review-main\/take-shared-text\.sh$/m, job);
-    for (const [key, value] of Object.entries({
-      SHARED_FILE: "${{ runner.temp }}/pr-review-main-shared-text/context.json",
-      SHARED_SHA256: "${{ needs.collect-trusted-text.outputs.sha256 }}",
-      SHARED_ATTEMPT: "${{ needs.collect-trusted-text.outputs.run-attempt }}",
-      SHARED_MAIN: "${{ needs.collect-trusted-text.outputs.main-sha }}",
-      SHARED_PR: "${{ needs.collect-trusted-text.outputs.pr-number }}",
-      SHARED_HEAD: "${{ needs.collect-trusted-text.outputs.head-sha }}",
-      SHARED_READ_AT: "${{ needs.collect-trusted-text.outputs.read-at }}",
-      RUN_ATTEMPT: "${{ github.run_attempt }}",
-      PR_NUMBER: "${{ steps.trigger.outputs.pr-number }}",
-      HEAD_SHA: "${{ steps.trigger.outputs.head-sha }}",
-      BASE_DIR: ".base",
-      CONTEXT_FILE: "${{ github.workspace }}/pr-review-main-data/context.json",
-    })) {
-      assert.equal(envOf(take, key), value, `${job}: ${key}`);
+    for (const [key, value] of Object.entries(sharedInputs)) {
+      assert.equal(withOf(job, key), value, `${job}: ${key}`);
     }
-    assert.equal(envOf(take, "SHARED_TEXT_MAX_AGE_MINUTES"), undefined, job);
-    assert.match(text, /^env:\n(?: {2}#.*\n)* {2}SHARED_TEXT_MAX_AGE_MINUTES: "[1-9][0-9]*"$/m);
-    assert.equal(envOf(download, "path"), "${{ runner.temp }}/pr-review-main-shared-text", job);
-    const reviewed = { steps: { diff: { outcome: "success", outputs: { stop: "" } } } };
-    const select = ifOf(step(job, "Select the trusted PR text"));
-    for (const shared of [undefined, "", "false"]) {
-      const context = { steps: { ...reviewed.steps, shared: { outputs: shared === undefined ? {} : { shared } } } };
-      assert.ok(admits(select, context), `${job}: own read on ${shared}`);
-      assert.ok(admits(ifOf(take), context), `${job}: take runs`);
-    }
-    assert.ok(!admits(select, { steps: { ...reviewed.steps, shared: { outputs: { shared: "true" } } } }), `${job}: no own read once taken`);
-    const downloads = (outputs, attempt = "1") => admits(ifOf(download), { ...reviewed, github: { run_attempt: attempt }, needs: { [TEXT]: { outputs } } });
-    assert.ok(downloads({ sha256: "f".repeat(64), "run-attempt": "1" }), job);
-    assert.ok(!downloads({ sha256: "", "run-attempt": "1" }), job);
-    assert.ok(!downloads({ sha256: "f".repeat(64), "run-attempt": "1" }, "2"), job);
   }
+  const names = legWf.steps("review").map((s) => s.name);
+  const at = names.indexOf("Select the trusted PR text");
+  assert.deepEqual(names.slice(at - 2, at + 1), ["Download the shared trusted PR text", "Take the shared trusted PR text", "Select the trusted PR text"]);
+  const download = step("review", "Download the shared trusted PR text", legWf);
+  assert.match(download, /^ {8}continue-on-error: true$/m);
+  assert.match(download, /^ {8}uses: actions\/download-artifact@v8$/m);
+  assert.match(download, /^ {10}name: trusted-text-pr-review-main$/m);
+  const take = step("review", "Take the shared trusted PR text", legWf);
+  assert.match(take, /^ {8}id: shared$/m);
+  assert.match(take, /^ {8}continue-on-error: true$/m);
+  assert.match(take, /^ {8}run: bash \.base\/\.github\/scripts\/pr-review-main\/take-shared-text\.sh$/m);
+  for (const [key, value] of Object.entries({
+    SHARED_FILE: "${{ runner.temp }}/pr-review-main-shared-text/context.json",
+    SHARED_SHA256: "${{ inputs.shared-sha256 }}",
+    SHARED_ATTEMPT: "${{ inputs.shared-attempt }}",
+    SHARED_MAIN: "${{ inputs.shared-main }}",
+    SHARED_PR: "${{ inputs.shared-pr }}",
+    SHARED_HEAD: "${{ inputs.shared-head }}",
+    SHARED_READ_AT: "${{ inputs.shared-read-at }}",
+    RUN_ATTEMPT: "${{ github.run_attempt }}",
+    PR_NUMBER: "${{ steps.trigger.outputs.pr-number }}",
+    HEAD_SHA: "${{ steps.trigger.outputs.head-sha }}",
+    BASE_DIR: ".base",
+    CONTEXT_FILE: "${{ github.workspace }}/pr-review-main-data/context.json",
+  })) {
+    assert.equal(envOf(take, key), value, key);
+  }
+  assert.equal(envOf(take, "SHARED_TEXT_MAX_AGE_MINUTES"), undefined);
+  assert.match(legText, /^env:\n(?: {2}#.*\n)* {2}SHARED_TEXT_MAX_AGE_MINUTES: "[1-9][0-9]*"$/m);
+  assert.equal(envOf(download, "path"), "${{ runner.temp }}/pr-review-main-shared-text");
+  const reviewed = { steps: { diff: { outcome: "success", outputs: { stop: "" } } } };
+  const select = ifOf(step("review", "Select the trusted PR text", legWf));
+  for (const shared of [undefined, "", "false"]) {
+    const context = { steps: { ...reviewed.steps, shared: { outputs: shared === undefined ? {} : { shared } } } };
+    assert.ok(admits(select, context), `own read on ${shared}`);
+    assert.ok(admits(ifOf(take), context), "take runs");
+  }
+  assert.ok(!admits(select, { steps: { ...reviewed.steps, shared: { outputs: { shared: "true" } } } }), "no own read once taken");
+  const downloads = (inputs, attempt = "1") => admits(ifOf(download), { ...reviewed, github: { run_attempt: attempt }, inputs });
+  assert.ok(downloads({ "shared-sha256": "f".repeat(64), "shared-attempt": "1" }));
+  assert.ok(!downloads({ "shared-sha256": "", "shared-attempt": "1" }));
+  assert.ok(!downloads({ "shared-sha256": "f".repeat(64), "shared-attempt": "1" }, "2"));
 });
 
 const upstreamRun = { ref: "refs/heads/main", repository: "o/r", run_attempt: "1", event: { workflow_run: { event: "pull_request", conclusion: "success", head_repository: { full_name: "o/r" } } } };
