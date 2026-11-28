@@ -143,7 +143,10 @@ gh_fact() {
     unexamined gh_config_dir "the tree's .envrc does not export GH_CONFIG_DIR"
   else
     val="${line#*GH_CONFIG_DIR=}"
-    val="${val%\"}"; val="${val#\"}"; val="${val%\'}"; val="${val#\'}"
+    val="${val%\"}"
+    val="${val#\"}"
+    val="${val%\'}"
+    val="${val#\'}"
     val="$(expand_home "$val")"
     if [[ "$val" == *'$'* || "$val" == *'`'* || "$val" != /* ]]; then
       unexamined gh_config_dir "the tree's .envrc computes GH_CONFIG_DIR when evaluated; it is not read statically"
@@ -156,19 +159,23 @@ gh_fact() {
 
 binaries() {
   local tool status mode plugins
-  jq -Rrn '[inputs | split("\t") | select(length >= 3 and (.[2] == "present" or .[2] == "missing"))]
-    | group_by(.[0])[]
-    | [.[0][0],
-       (map(.[2]) | if any(. == "missing") then "missing" else "present" end),
-       (map(.[3] // "") | if any(contains(":setup")) then "reproduced" else "observed" end),
-       (map(.[1]) | unique | join(","))] | @tsv' <<<"$1" |
+  jq -Rrn '(input | split("\t")) as $h
+    | (["plugin", "id", "kind", "status", "check"] | map(. as $c | $h | index($c))) as [$p, $i, $k, $s, $c]
+    | if [$p, $i, $k, $s, $c] | any(. == null) then error("the prerequisites table header lacks plugin, id, kind, status or check") else . end
+    | {present: 0, unverified: 1, outdated: 2, missing: 3} as $rank
+    | [inputs | split("\t") | select(length > $s and $rank[.[$s]] != null and (.[$k] | IN("env", "mcp") | not))]
+    | group_by(.[$i])[]
+    | [.[0][$i],
+       (map(.[$s]) | max_by($rank[.])),
+       (map(.[$c] // "") | if any(contains(":setup")) then "reproduced" else "observed" end),
+       (map(.[$p]) | unique | join(","))] | @tsv' <<<"$1" |
     while IFS=$'\t' read -r tool status mode plugins; do
-      if [[ "$status" == present ]]; then
-        rec "binary.$tool" present set --arg observed_by "harness-ops:prerequisites (declared by $plugins)" \
-          --arg mode "$mode" --arg supplied_by "host PATH"
-      else
+      if [[ "$status" == missing ]]; then
         rec "binary.$tool" missing default-verified --arg observed_by "harness-ops:prerequisites (declared by $plugins)" \
-          --arg mode "$mode" --arg observation "not found on PATH or in the plugin's local bin"
+          --arg mode "$mode" --arg observation "the prerequisites check did not find it"
+      else
+        rec "binary.$tool" "$status" set --arg observed_by "harness-ops:prerequisites (declared by $plugins)" \
+          --arg mode "$mode" --arg supplied_by "host PATH"
       fi
     done
 }
@@ -198,12 +205,16 @@ discover() {
       [[ -r "$PREREQ" ]] || die "cannot read $PREREQ"
       table="$(cat -- "$PREREQ")"
     fi
-    while IFS= read -r line; do [[ -n "$line" ]] && machine+=("$line"); done < <(binaries "$table")
+    table="$(binaries "$table")" || die "cannot read the prerequisites table in $PREREQ" 1
+    while IFS= read -r line; do [[ -n "$line" ]] && machine+=("$line"); done <<<"$table"
   fi
 
   while IFS=$'\t' read -r origin pat inc; do
     [[ -n "$pat" && -n "$inc" ]] || continue
-    tree="$(expand_home "$pat")"; tree="${tree%/}"; tree="${tree%/\*\*}"; tree="${tree%/}"
+    tree="$(expand_home "$pat")"
+    tree="${tree%/}"
+    tree="${tree%/\*\*}"
+    tree="${tree%/}"
     inc="$(expand_home "$inc")"
     if [[ "$inc" != /* && ! "$inc" =~ ^[A-Za-z]:/ && ("$origin" == file:/* || "$origin" =~ ^file:[A-Za-z]:/) ]]; then
       inc="$(dirname "${origin#file:}")/$inc"
@@ -237,7 +248,10 @@ discover() {
 
 validate() {
   local problems
-  jq -e . >/dev/null 2>&1 <<<"$1" || { echo "profile.sh: refused: the document is not valid JSON" >&2; return 1; }
+  jq -e . >/dev/null 2>&1 <<<"$1" || {
+    echo "profile.sh: refused: the document is not valid JSON" >&2
+    return 1
+  }
   problems="$(jq -r --arg cred "$CRED_RE" --arg val "$VAL_RE" "$VALIDATE_JQ" <<<"$1")" || return 1
   [[ -z "$problems" ]] && return 0
   printf 'profile.sh: refused:\n  %s\n' "${problems//$'\n'/$'\n'  }" >&2
@@ -297,7 +311,10 @@ explain() {
   load_stored
   out="$(jq -r --arg q "$q" "$FLAT_JQ"'
     [flat(true) | select(.r != null and (.k == $q or .r.key == $q)) | "\(.k)\n" + (.r | tojson)] | .[]' <<<"$STORED")"
-  [[ -n "$out" ]] || { echo "no recorded value for $q" >&2; exit 1; }
+  [[ -n "$out" ]] || {
+    echo "no recorded value for $q" >&2
+    exit 1
+  }
   printf '%s\n' "$out"
 }
 
@@ -306,7 +323,8 @@ apply() {
   [[ ${#OPTIONS[@]} -gt 0 ]] || die "apply needs at least one --option KEY"
   load_stored
   for key in "${OPTIONS[@]}"; do
-    plugin="${key%%.*}"; opt="${key#*.}"
+    plugin="${key%%.*}"
+    opt="${key#*.}"
     hits="$(jq -c --arg k "$key" '
       ((.machine.options // [])[] | select(.key == $k) | {scope: "machine", r: .}),
       ((.domains // {}) | to_entries[] | .key as $d | (.value.options // [])[] | select(.key == $k) | {scope: $d, r: .})' <<<"$STORED")"
@@ -354,36 +372,51 @@ tool, 3 no profile stored, 4 diff found differences.
 EOF
 }
 
-[[ $# -ge 1 ]] || { usage >&2; exit 2; }
+[[ $# -ge 1 ]] || {
+  usage >&2
+  exit 2
+}
 CMD="$1"
 shift
 DATA_DIR="" PREREQ="" CONFIRM=0 STORE="" STORED=""
 OPTIONS=() POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --data-dir | --prerequisites | --option)
-    [[ $# -ge 2 ]] || die "$1 needs a value"
-    case "$1" in
-    --data-dir) DATA_DIR="$2" ;;
-    --prerequisites) PREREQ="$2" ;;
-    *) OPTIONS+=("$2") ;;
-    esac
-    shift 2
-    ;;
-  --confirm) CONFIRM=1; shift ;;
-  --help | -h) usage; exit 0 ;;
-  -) POS+=("-"); shift ;;
-  -*) die "unknown argument $1 (see --help)" ;;
-  *) POS+=("$1"); shift ;;
+    --data-dir | --prerequisites | --option)
+      [[ $# -ge 2 ]] || die "$1 needs a value"
+      case "$1" in
+        --data-dir) DATA_DIR="$2" ;;
+        --prerequisites) PREREQ="$2" ;;
+        *) OPTIONS+=("$2") ;;
+      esac
+      shift 2
+      ;;
+    --confirm)
+      CONFIRM=1
+      shift
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    -)
+      POS+=("-")
+      shift
+      ;;
+    -*) die "unknown argument $1 (see --help)" ;;
+    *)
+      POS+=("$1")
+      shift
+      ;;
   esac
 done
 
 case "$CMD" in
-discover) discover ;;
-record) record ;;
-diff) diff_cmd ;;
-explain) explain ;;
-apply) apply ;;
---help | -h) usage ;;
-*) die "unknown command $CMD (see --help)" ;;
+  discover) discover ;;
+  record) record ;;
+  diff) diff_cmd ;;
+  explain) explain ;;
+  apply) apply ;;
+  --help | -h) usage ;;
+  *) die "unknown command $CMD (see --help)" ;;
 esac

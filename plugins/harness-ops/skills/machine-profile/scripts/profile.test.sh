@@ -6,14 +6,26 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/profile.sh"
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }
-fail() { FAILED=$((FAILED + 1)); printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2; }
+fail() {
+  FAILED=$((FAILED + 1))
+  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
+}
 expect_eq() { if [[ "$3" == "$2" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 expect_has() { if [[ "$3" == *"$2"* ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 expect_lacks() { if [[ "$3" != *"$2"* ]]; then pass "$1"; else fail "$1" "no $2" "$3"; fi; }
 
-command -v jq >/dev/null 2>&1 || { echo "SKIP: jq is not installed"; exit 0; }
-command -v sha256sum >/dev/null 2>&1 || { echo "SKIP: sha256sum is not installed"; exit 0; }
-find . -maxdepth 0 -printf '' >/dev/null 2>&1 || { echo "SKIP: find -printf is not available"; exit 0; }
+command -v jq >/dev/null 2>&1 || {
+  echo "SKIP: jq is not installed"
+  exit 0
+}
+command -v sha256sum >/dev/null 2>&1 || {
+  echo "SKIP: sha256sum is not installed"
+  exit 0
+}
+find . -maxdepth 0 -printf '' >/dev/null 2>&1 || {
+  echo "SKIP: find -printf is not available"
+  exit 0
+}
 
 FIX="$(mktemp -d)"
 OUT="$(mktemp -d)"
@@ -42,7 +54,17 @@ printf '[user]\n\temail = oss@example.invalid\n' >"$HOME/.gitconfig-oss"
 printf 'export GH_CONFIG_DIR="$HOME/.config/gh-work"\n' >"$HOME/work/.envrc"
 # shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$(pwd)/.gh"\n' >"$HOME/lab/.envrc"
-printf 'tool\tplugin\tstatus\tcheck\tinstall\nfixture-present\tplug-a\tpresent\t/plug-a:check\tinstall a\nfixture-missing\tplug-b\tmissing\t/plug-b:setup check\t\nmissing=1 present=1\n' >"$FIX/prereq.tsv"
+{
+  printf 'plugin\tid\tkind\tneed\tstatus\tcheck\tinstall\n'
+  printf 'plug-a\tfixture-present\tcli\trequired\tpresent\t/plug-a:check\tinstall a\n'
+  printf 'plug-b\tfixture-missing\tcli\toptional\tmissing\t/plug-b:setup check\t\n'
+  printf 'plug-a\tfixture-shared\tcli\trequired\tpresent\t\t\n'
+  printf 'plug-b\tfixture-shared\tcli\trequired\toutdated\t\t\n'
+  printf 'plug-b\tfixture-unread\tnode-pkg\toptional\tunverified\t\t\n'
+  printf 'plug-a\tfixture-env\tenv\toptional\tmissing\t\t\n'
+  printf 'plug-a\tfixture-mcp\tmcp\toptional\tagent-check\t\t\n'
+  printf 'missing=2 present=2\n'
+} >"$FIX/prereq.tsv"
 git -C "$FIX/repo" init -q
 git -C "$FIX/repo" -c user.name=fixture -c user.email=fixture@example.invalid commit --allow-empty -q -m init
 git -C "$FIX/repo" config 'includeIf.gitdir:~/scratch/.path' "$HOME/.gitconfig-oss"
@@ -84,6 +106,13 @@ expect_eq "a binary on the table is present" "present" "$(jq -r '.machine.facts[
 expect_eq "a missing binary is default-verified with an observation" "default-verified" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-missing") | .verdict' <<<"$first")"
 expect_eq "a :setup check row is labeled reproduced" "reproduced" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-missing") | .mode' <<<"$first")"
 expect_eq "a :check row is labeled observed" "observed" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-present") | .mode' <<<"$first")"
+expect_eq "a binary declared by two plugins keeps its worst status and both plugins" "outdated set plug-a,plug-b" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-shared") | "\(.value) \(.verdict) \(.observed_by | capture("by (?<p>[^)]*)").p)"' <<<"$first")"
+expect_eq "an unverified version is recorded as such" "unverified" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-unread") | .value' <<<"$first")"
+expect_eq "env and mcp rows are not binaries" "0" "$(jq '[.machine.facts[].key | select(test("fixture-(env|mcp)"))] | length' <<<"$first")"
+printf 'tool\tplugin\tstatus\nx\tplug-a\tpresent\n' >"$OUT/old-header.tsv"
+msg="$(run discover --prerequisites "$OUT/old-header.tsv" 2>&1 </dev/null)"
+expect_eq "a table without the expected header is refused: exit 1" 1 "$?"
+expect_has "the refusal names the header" "header lacks" "$msg"
 no_table="$(run discover)"
 expect_eq "without a table, binaries is default-unexamined" "default-unexamined" "$(jq -r '.machine.facts[] | select(.key == "binaries") | .verdict' <<<"$no_table")"
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -103,13 +132,13 @@ expect_eq "an include path with a credential word keeps its fact" "writable" "$(
 expect_eq "no include-path fact key matches the credential pattern" "0" "$(jq '[.domains[].facts[].key | select(test("token|secret|password|credential"; "i"))] | length' <<<"$cred")"
 expect_has "the include path stays readable in its key" "[T]oken_dir/gitconfig" "$(jq -r '.domains[].facts[].key' <<<"$cred")"
 
-printf 'tool\tplugin\tstatus\tcheck\tinstall\nsecret-tool\tplug-a\tpresent\t/plug-a:check\tx\ngit-credential-manager\tplug-a\tmissing\t/plug-a:check\tx\ndocker-credential-pass\tplug-b\tpresent\t/plug-b:check\t\nsecretoken\tplug-b\tpresent\t/plug-b:check\t\n' >"$OUT/credbin.tsv"
+printf 'plugin\tid\tkind\tneed\tstatus\tcheck\tinstall\nplug-a\tsecret-tool\tcli\trequired\tpresent\t/plug-a:check\tx\nplug-a\tgit-credential-manager\tcli\trequired\tmissing\t/plug-a:check\tx\nplug-b\tdocker-credential-pass\tcli\trequired\tpresent\t/plug-b:check\t\nplug-b\tsecretoken\tcli\trequired\tpresent\t/plug-b:check\t\n' >"$OUT/credbin.tsv"
 CREDDATA="$OUT/creddata"
 credbin="$(run discover --prerequisites "$OUT/credbin.tsv" </dev/null)"
 rc=$?
 expect_eq "a declared binary named for a credential tool still discovers" 0 "$rc"
 expect_eq "each credential word in a binary key is bracketed, overlaps included" "binary.[s]ecre[t]oken binary.[s]ecret-tool binary.docker-[c]redential-pass binary.git-[c]redential-manager" "$(jq -r '[.machine.facts[].key | select(startswith("binary."))] | sort | join(" ")' <<<"$credbin")" # spellchecker:disable-line
-expect_eq "a credential-named binary keeps its observed value" "present" "$(jq -r '.machine.facts[] | select(.key == "binary.[s]ecret-tool") | .value' <<<"$credbin")" # spellchecker:disable-line
+expect_eq "a credential-named binary keeps its observed value" "present" "$(jq -r '.machine.facts[] | select(.key == "binary.[s]ecret-tool") | .value' <<<"$credbin")"                                                                                                                             # spellchecker:disable-line
 expect_eq "no discovered key matches the credential pattern" "0" "$(jq '[.machine.facts[].key | select(test("token|secret|password|credential"; "i"))] | length' <<<"$credbin")"
 run record --data-dir "$CREDDATA" --confirm - <<<"$credbin" >/dev/null 2>&1
 expect_eq "record accepts the discovered document" 0 "$?"
