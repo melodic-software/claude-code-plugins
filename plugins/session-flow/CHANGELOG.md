@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.14.4] - 2026-11-28
+
+### Fixed
+
+- Observer: when the repository's `session-flow.yaml` does not parse or the default branch cannot be read, session start writes a `team_unread` usage row with the reader's note, which bare `/observer` counts, instead of dropping the note ([#19737](https://github.com/melodic-software/claude-code-plugins/issues/19737)).
+
 ## [10.14.3] - 2026-11-28
 
 ### Changed
