@@ -3,6 +3,14 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.0.3] - 2026-11-28
+
+### Fixed
+
+- `code-review`: with no `loosened_check_*` lines from the wrapper, the lane keeps the `fail` default with no consumer entries and asks for no citation, but reports this only in the `Loosened checks would be marked: fail (default); patterns: 0` line, not in extra summary sentences.
+- `code-review`: the summary's last line reads `Verifier: not run (M candidates).` when no verifier ran, and `Verifier dropped N of M candidates.` only when one did.
+- `prior-findings.mjs`: the lane's reviewed-head summary comment, which each review edits in place, is listed with no link, so a restated summary finding no longer links to the comment that contains it.
+
 ## [13.0.2] - 2026-11-28
 
 ### Changed
