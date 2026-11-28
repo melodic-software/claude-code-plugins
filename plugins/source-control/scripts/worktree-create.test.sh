@@ -1383,6 +1383,27 @@ assert_eq "a stale takeover prints the same path" "$first" "$second"
 bash "$CLAIM" check-enter "$first" --repo-dir "$repo" --session-id s-next >/dev/null 2>&1
 assert_exit "after the takeover check-enter treats the tree as this session's" 0 "$?"
 
+if [[ "$(uname -s)" == Linux && -r "/proc/$$/stat" ]] && command -v jq >/dev/null 2>&1; then
+  sl_cfg="$TEST_TMPDIR/reuse-sl-config"
+  mkdir -p "$sl_cfg/projects/p" "$sl_cfg/sessions"
+  root="$TEST_TMPDIR/wtreuse-sessionless"
+  first=$(bash "$HELPER" --name feat/sl-stale --root "$root" --repo-dir "$repo" 2>/dev/null)
+  printf -v sl_now '%(%s)T' -1
+  TZ=UTC0 printf -v sl_since '%(%Y-%m-%dT%H:%M:%SZ)T' "$((sl_now - 10800))"
+  git -C "$repo" worktree unlock "$first" >/dev/null 2>&1
+  git -C "$repo" worktree lock --reason \
+    "worktree-create.sh: lane active on slhost since $sl_since; unlock when the owning lane is done" "$first"
+  code=0
+  second=$(CLAUDE_CONFIG_DIR="$sl_cfg" HOSTNAME=slhost bash "$HELPER" --name feat/sl-stale --root "$root" \
+    --session-id s-sl --repo-dir "$repo" 2>"$TEST_TMPDIR/reuse-sl.err") || code=$?
+  assert_exit "a session-less lock proved stale is taken over through take (exit 0)" 0 "$code"
+  assert_eq "the session-less takeover prints the same path" "$first" "$second"
+  bash "$CLAIM" check-enter "$first" --repo-dir "$repo" --session-id s-sl >/dev/null 2>&1
+  assert_exit "after the session-less takeover check-enter treats the tree as this session's" 0 "$?"
+else
+  skip_case "session-less takeover through create needs Linux /proc and jq"
+fi
+
 root="$TEST_TMPDIR/wtreuse-nosid"
 first=$(bash "$HELPER" --name feat/nosid-again --root "$root" --session-id s-a --repo-dir "$repo" 2>/dev/null)
 code=0
