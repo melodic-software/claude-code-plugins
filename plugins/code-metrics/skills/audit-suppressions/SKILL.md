@@ -32,11 +32,12 @@ the text there is the reason (ESLint and RuboCop after `--`, a `Justification` a
 PowerShell); otherwise a further comment on the same line is (a TypeScript directive's trailing
 text, a second `<!-- -->` after a markdownlint directive, a `//` comment after `@SuppressWarnings`,
 a second `#` comment after a Python or shell pragma). A directive with no reason on its line (a
-comment directive, a C# `#pragma` or a C# or Java attribute) takes the comment lines directly above
+comment directive, a `#pragma warning disable`, or a `[SuppressMessage]` or `@SuppressWarnings`
+attribute) takes the comment lines directly above
 it as its reason, as `# jq filters are literal text.` does for a `# shellcheck disable=SC2016` on
 the next line. A blank line, a code line, another directive,
 a shebang or another tool's instruction (`# shellcheck source=...`) between them breaks that link.
-So does a C# or Java documentation comment (`///`, or a `/** ... */` block): it documents the
+So does a documentation comment (`///`, or a `/** ... */` block): it documents the
 member, not the suppression, so it is never a reason.
 
 Only real comments, pragmas and attributes count. A marker inside a string literal, a Markdown code
