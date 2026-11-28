@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -16,6 +16,7 @@ import {
   parseLog,
   plan,
   POST_MERGE_FALLBACK_DAYS,
+  POST_MERGE_MAX_LOOKBACK_DAYS,
   POST_MERGE_SLUG,
   postMergeLines,
   postMergeSince,
@@ -403,29 +404,74 @@ test("detect: a push with no start warns and stays green", () => {
   assert.match(result.stdout, /^::warning::/);
 });
 
-test("postMergeSince picks the newest successful scheduled run on main, ignoring others, and falls back when none exist", () => {
-  const t1 = daysAgo(3);
-  const t2 = daysAgo(1);
-  const runs = [
-    { id: 10, event: "schedule", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(t1).toISOString() },
-    { id: 11, event: "schedule", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(t2).toISOString() },
-    { id: 12, event: "workflow_dispatch", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(NOW - 1000).toISOString() },
-    { id: 13, event: "schedule", conclusion: "failure", status: "completed", head_branch: "main", run_started_at: new Date(NOW - 500).toISOString() },
-    { id: 14, event: "schedule", conclusion: "success", status: "completed", head_branch: "feat/x", run_started_at: new Date(NOW - 500).toISOString() },
-  ];
-  assert.deepEqual(postMergeSince(runs, NOW, "99"), { since: t2, source: "previous-run" });
-  assert.deepEqual(postMergeSince(runs, NOW, "11"), { since: t1, source: "previous-run" });
-  assert.deepEqual(postMergeSince([], NOW, "99"), { since: daysAgo(POST_MERGE_FALLBACK_DAYS), source: "fallback" });
+test("detect: runs in a sparse checkout holding only upkeep.mjs without sibling script directories", () => {
+  const repo = fixture("detect-sparse", "");
+  const before = git(repo, "rev-parse", "HEAD");
+  mkdirSync(join(repo, "scripts"));
+  writeFileSync(join(repo, "scripts/y"), "1\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "second");
+  const head = git(repo, "rev-parse", "HEAD");
+  const sparse = join(dir, "sparse-only");
+  mkdirSync(sparse, { recursive: true });
+  copyFileSync(SCRIPT, join(sparse, "upkeep.mjs"));
+  const result = spawnSync("node", [join(sparse, "upkeep.mjs"), "detect", "--root", repo, "--before", before, "--after", head], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "scripts\n");
 });
 
-test("selectPostMergePulls keeps untidied merged PRs since the watermark and skips tidied, adhoc, old, or blocked batches", () => {
+test("postMergeSince tracks completed post-merge sweeps and retains pending merges across skipped runs", () => {
+  const day1Start = daysAgo(3);
+  const day1PrCreated = day1Start + 10 * 60_000;
+  const day1End = day1Start + 15 * 60_000;
+  const day2SkippedStart = daysAgo(2);
+  const runs = [
+    { id: 10, event: "schedule", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(day1Start).toISOString(), updated_at: new Date(day1End).toISOString() },
+    { id: 11, event: "schedule", conclusion: "success", status: "completed", head_branch: "main", run_started_at: new Date(day2SkippedStart).toISOString(), updated_at: new Date(day2SkippedStart + 60_000).toISOString() },
+  ];
+  const day1Pr = { headRefName: "chore/tidy-adhoc-post-merge-2026-11-17", createdAt: new Date(day1PrCreated).toISOString(), state: "MERGED" };
+
+  const afterSkipped = postMergeSince({ sweeps: [day1Pr], cleanSweeps: [], runs, now: NOW, currentRunId: "99" });
+  assert.deepEqual(afterSkipped, { since: day1Start, source: "previous-sweep" });
+
+  const sha = (c) => c.repeat(40);
+  const betweenMerges = [
+    { number: 301, headRefName: "feat/a", mergedAt: new Date(day1Start + 3600_000).toISOString(), mergeCommit: { oid: sha("a") }, body: "Closes #1" },
+    { number: 302, headRefName: "feat/b", mergedAt: new Date(day2SkippedStart - 60_000).toISOString(), mergeCommit: { oid: sha("b") }, body: "Closes #2" },
+  ];
+  assert.deepEqual(
+    selectPostMergePulls({ mergedPulls: betweenMerges, since: afterSkipped.since }),
+    [
+      { number: 301, sha: sha("a") },
+      { number: 302, sha: sha("b") },
+    ],
+  );
+
+  const cleanAt = daysAgo(1);
+  assert.deepEqual(postMergeSince({ sweeps: [day1Pr], cleanSweeps: [{ slug: POST_MERGE_SLUG, at: cleanAt }], runs, now: NOW, currentRunId: "99" }), {
+    since: cleanAt,
+    source: "previous-sweep",
+  });
+
+  assert.deepEqual(postMergeSince({ sweeps: [], cleanSweeps: [{ slug: POST_MERGE_SLUG, at: daysAgo(30) }], runs: [], now: NOW }), {
+    since: daysAgo(POST_MERGE_MAX_LOOKBACK_DAYS),
+    source: "previous-sweep",
+  });
+  assert.deepEqual(postMergeSince({ sweeps: [], cleanSweeps: [], runs, now: NOW, currentRunId: "99" }), {
+    since: daysAgo(POST_MERGE_FALLBACK_DAYS),
+    source: "fallback",
+  });
+});
+
+test("selectPostMergePulls keeps untidied merged PRs strictly after the watermark and skips tidied, adhoc, old, or blocked batches", () => {
   const since = daysAgo(1);
   const sha = (c) => c.repeat(40);
   const mergedPulls = [
     { number: 205, headRefName: "feat/b", mergedAt: new Date(since + 5000).toISOString(), mergeCommit: { oid: sha("b") }, body: "Closes #2" },
-    { number: 201, headRefName: "feat/a", mergedAt: new Date(since).toISOString(), mergeCommit: { oid: sha("a") }, body: "Closes #1" },
-    { number: 202, headRefName: "feat/tidied", mergedAt: new Date(since + 1000).toISOString(), mergeCommit: { oid: sha("c") }, body: "Closes #3\n\n<!-- tidy-diff: passed -->\n" },
-    { number: 203, headRefName: "chore/tidy-adhoc-scripts-2026-11-20", mergedAt: new Date(since + 2000).toISOString(), mergeCommit: { oid: sha("d") }, body: "Refs: #12894" },
+    { number: 201, headRefName: "feat/a", mergedAt: new Date(since + 1000).toISOString(), mergeCommit: { oid: sha("a") }, body: "Closes #1" },
+    { number: 200, headRefName: "feat/at-watermark", mergedAt: new Date(since).toISOString(), mergeCommit: { oid: sha("f") }, body: "Closes #0" },
+    { number: 202, headRefName: "feat/tidied", mergedAt: new Date(since + 2000).toISOString(), mergeCommit: { oid: sha("c") }, body: "Closes #3\n\n<!-- tidy-diff: passed -->\n" },
+    { number: 203, headRefName: "chore/tidy-adhoc-scripts-2026-11-20", mergedAt: new Date(since + 3000).toISOString(), mergeCommit: { oid: sha("d") }, body: "Refs: #12894" },
     { number: 204, headRefName: "feat/old", mergedAt: new Date(since - 1).toISOString(), mergeCommit: { oid: sha("e") }, body: "Closes #4" },
   ];
   assert.deepEqual(selectPostMergePulls({ mergedPulls, since }), [
@@ -451,7 +497,7 @@ test("collapseLines merges adjacent lines and parseBlameLines filters by commit 
   ]);
 });
 
-test("postMergeLines keeps only surviving non-binary non-held non-changelog lines", () => {
+test("postMergeLines keeps only surviving non-binary non-held non-changelog lines", async () => {
   const repo = join(dir, "pm-lines");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, ".changes/bugs"), { recursive: true });
@@ -477,7 +523,7 @@ test("postMergeLines keeps only surviving non-binary non-held non-changelog line
   const head = git(repo, "rev-parse", "HEAD");
 
   const holdGlobs = ["plugins/source-control/skills/babysit-prs/scripts/diff_risk.py"];
-  const result = postMergeLines(repo, head, [{ number: 101, sha: pr101 }], { holdGlobs });
+  const result = await postMergeLines(repo, head, [{ number: 101, sha: pr101 }], { holdGlobs });
   assert.deepEqual(result, {
     slug: POST_MERGE_SLUG,
     prs: [{ number: 101, sha: pr101 }],
@@ -488,7 +534,7 @@ test("postMergeLines keeps only surviving non-binary non-held non-changelog line
   writeFileSync(join(repo, "scripts/a.sh"), "line1\nreplaced2\nline3\noverwritten4\n");
   git(repo, "add", "scripts/a.sh");
   git(repo, "commit", "-qm", "overwrite-all");
-  assert.equal(postMergeLines(repo, git(repo, "rev-parse", "HEAD"), [{ number: 101, sha: pr101 }], { holdGlobs }), null);
+  assert.equal(await postMergeLines(repo, git(repo, "rev-parse", "HEAD"), [{ number: 101, sha: pr101 }], { holdGlobs }), null);
 });
 
 test("plan reserves one slot inside upkeep_max_open for postMerge and proceeds when only postMerge has work", () => {

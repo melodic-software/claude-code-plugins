@@ -4,9 +4,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { matchesHoldPath } from "../pr-merge/merge-holds.mjs";
-import { loadHoldPaths } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TIDY_SCRIPTS = join(HERE, "../../../plugins/code-tidying/skills/tidy/scripts");
 const API_BUDGET = join(HERE, "../../actions/log-api-budget/api-budget.bash");
@@ -17,6 +14,7 @@ const NEVER_SWEPT_DAYS = 90;
 export const SWEEP_ARTIFACT = "tidy-code-upkeep-sweeps";
 export const POST_MERGE_SLUG = "post-merge";
 export const POST_MERGE_FALLBACK_DAYS = 2;
+export const POST_MERGE_MAX_LOOKBACK_DAYS = 14;
 export const TIDY_PASSED_RE = /<!--\s*tidy-diff:\s*passed\s*-->/;
 const SAFE_AREA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9._-]+)?$/;
 const ADHOC_BRANCH = /^chore\/tidy-adhoc-(.+)-\d{4}-\d{2}-\d{2}$/;
@@ -61,16 +59,39 @@ export function lookbackStart(pulls, now) {
   return Math.min(now - NEVER_SWEPT_DAYS * DAY_MS, ...sweeps);
 }
 
-export function postMergeSince(runs, now, currentRunId = "") {
+export function postMergeSince({ sweeps = [], cleanSweeps = [], runs = [], now, currentRunId = "" }) {
   let latest = 0;
-  for (const r of runs ?? []) {
-    if (r?.event !== "schedule" || r?.conclusion !== "success" || r?.head_branch !== "main") continue;
-    if (r.status && r.status !== "completed") continue;
-    if (currentRunId && String(r.id ?? "") === String(currentRunId)) continue;
-    const at = Date.parse(r.run_started_at ?? r.created_at ?? "");
-    if (Number.isFinite(at) && at > 0 && at < now && at > latest) latest = at;
+  for (const s of cleanSweeps ?? []) {
+    if (s?.slug === POST_MERGE_SLUG && Number.isFinite(s.at) && s.at > 0 && s.at < now && s.at > latest) {
+      latest = s.at;
+    }
   }
-  return latest > 0 ? { since: latest, source: "previous-run" } : { since: now - POST_MERGE_FALLBACK_DAYS * DAY_MS, source: "fallback" };
+  const completedRuns = (runs ?? [])
+    .filter(
+      (r) =>
+        r?.conclusion === "success" &&
+        r?.head_branch === "main" &&
+        (!r.status || r.status === "completed") &&
+        (!currentRunId || String(r.id ?? "") !== String(currentRunId)),
+    )
+    .map((r) => ({
+      start: Date.parse(r.run_started_at ?? r.created_at ?? ""),
+      end: Date.parse(r.updated_at ?? ""),
+    }))
+    .filter((r) => Number.isFinite(r.start) && r.start > 0 && r.start < now);
+  for (const p of sweeps ?? []) {
+    if (!POST_MERGE_BRANCH.test(p?.headRefName ?? "")) continue;
+    const created = Date.parse(p?.createdAt ?? "");
+    if (!Number.isFinite(created) || created <= 0 || created >= now) continue;
+    const span = completedRuns.find((r) => r.start <= created && (!Number.isFinite(r.end) || created <= r.end + 60_000));
+    const at = span ? span.start : created;
+    if (at > latest) latest = at;
+  }
+  if (latest > 0) {
+    const floor = now - POST_MERGE_MAX_LOOKBACK_DAYS * DAY_MS;
+    return { since: Math.max(latest, floor), source: "previous-sweep" };
+  }
+  return { since: now - POST_MERGE_FALLBACK_DAYS * DAY_MS, source: "fallback" };
 }
 
 export function selectPostMergePulls({ mergedPulls, since, openPulls = [] }) {
@@ -78,7 +99,7 @@ export function selectPostMergePulls({ mergedPulls, since, openPulls = [] }) {
   return (mergedPulls ?? [])
     .filter((p) => {
       const merged = Date.parse(p?.mergedAt ?? "");
-      if (!Number.isFinite(merged) || merged < since) return false;
+      if (!Number.isFinite(merged) || merged <= since) return false;
       if (!Number.isSafeInteger(p?.number) || p.number <= 0) return false;
       if (!SHA40.test(p?.mergeCommit?.oid ?? "")) return false;
       const branch = p?.headRefName ?? "";
@@ -110,8 +131,10 @@ export function parseBlameLines(porcelain, commitSet) {
   return hits;
 }
 
-export function postMergeLines(root, baseSha, pulls, { run: runCmd = run, holdGlobs = loadHoldPaths() } = {}) {
+export async function postMergeLines(root, baseSha, pulls, { run: runCmd = run, holdGlobs = null } = {}) {
   if (!pulls?.length) return null;
+  const { matchesHoldPath } = await import("../pr-merge/merge-holds.mjs");
+  const globs = holdGlobs ?? (await import("../upstream-apply-changelog/upstream-apply-changelog.mjs")).loadHoldPaths();
   const candidateFiles = new Map();
   for (const pull of pulls) {
     let diff;
@@ -127,7 +150,7 @@ export function postMergeLines(root, baseSha, pulls, { run: runCmd = run, holdGl
       const [added, deleted, path] = parts;
       if (added === "-" && deleted === "-") continue;
       if (!path || path.startsWith("/") || path.split("/").includes("..") || path.startsWith(".changes/") || /[\s`$\r\n]/.test(path)) continue;
-      if (holdGlobs.some((g) => matchesHoldPath(path, g))) continue;
+      if (globs.some((g) => matchesHoldPath(path, g))) continue;
       if (!candidateFiles.has(path)) candidateFiles.set(path, new Set());
       candidateFiles.get(path).add(pull.sha);
     }
@@ -271,7 +294,7 @@ function downloadRecord(root, artifact) {
   }
 }
 
-function gate(root, now) {
+async function gate(root, now) {
   const specIssue = setting(root, "upkeep_spec_issue");
   if (!specIssue.value) throw new Error(`upkeep_spec_issue is not set (${specIssue.source}); every upkeep pull request links it as its spec, so the batch opens none`);
   const cadence = setting(root, "upkeep_cadence");
@@ -281,13 +304,19 @@ function gate(root, now) {
   const openPulls = JSON.parse(gh(root, ["pr", "list", "--state", "open", "--limit", String(PULL_LIST_LIMIT), "--json", "headRefName,createdAt,state"]));
   const records = JSON.parse(gh(root, ["api", `repos/{owner}/{repo}/actions/artifacts?name=${SWEEP_ARTIFACT}&per_page=100`])).artifacts ?? [];
   const cleanSweeps = readCleanSweeps(records, (artifact) => downloadRecord(root, artifact));
-  const runsPayload = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?event=schedule&status=success&per_page=10"]));
-  const { since: pmSince, source: pmSinceSource } = postMergeSince(runsPayload.workflow_runs ?? [], now, process.env.GITHUB_RUN_ID ?? "");
+  const runsPayload = JSON.parse(gh(root, ["api", "repos/{owner}/{repo}/actions/workflows/maintenance-tidy-code-upkeep.yml/runs?status=success&per_page=10"]));
+  const { since: pmSince, source: pmSinceSource } = postMergeSince({
+    sweeps,
+    cleanSweeps,
+    runs: runsPayload.workflow_runs ?? [],
+    now,
+    currentRunId: process.env.GITHUB_RUN_ID ?? "",
+  });
   const mergedDay = new Date(pmSince).toISOString().slice(0, 10);
   const mergedPulls = JSON.parse(gh(root, ["pr", "list", "--state", "merged", "--base", "main", "--limit", "200", "--search", `merged:>=${mergedDay}`, "--json", "number,headRefName,mergedAt,mergeCommit,body"]));
   const selectedPulls = selectPostMergePulls({ mergedPulls, since: pmSince, openPulls });
   const baseSha = run(root, "git", ["rev-parse", "HEAD"]).trim();
-  const postMergeRaw = postMergeLines(root, baseSha, selectedPulls);
+  const postMergeRaw = await postMergeLines(root, baseSha, selectedPulls);
   const postMerge = postMergeRaw ? { ...postMergeRaw, since: new Date(pmSince).toISOString(), sinceSource: pmSinceSource } : null;
   const since = new Date(lookbackStart(sweeps, now)).toISOString();
   const commits = parseLog(run(root, "git", ["log", `--since=${since}`, "--no-renames", "--name-only", "--format=%x00%H %ct"]));
@@ -327,21 +356,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (command === "detect") {
     detect(root, option(args, "--before", ""), option(args, "--after", ""));
   } else if (command === "gate") {
-    try {
-      const now = Date.now();
-      const result = gate(root, now);
-      console.log(JSON.stringify(result, null, 2));
-      if (process.env.GITHUB_OUTPUT) {
-        const date = new Date(now).toISOString().slice(0, 10);
-        const pmOut = result.postMerge
-          ? JSON.stringify({ slug: result.postMerge.slug, since: result.postMerge.since, prs: result.postMerge.prs, files: result.postMerge.files })
-          : "";
-        appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\npost-merge=${pmOut}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\n`);
-      }
-    } catch (error) {
-      console.error(`upkeep gate: ${error.message.split("\n")[0]}`);
-      process.exit(1);
-    }
+    const now = Date.now();
+    gate(root, now)
+      .then((result) => {
+        console.log(JSON.stringify(result, null, 2));
+        if (process.env.GITHUB_OUTPUT) {
+          const date = new Date(now).toISOString().slice(0, 10);
+          const pmOut = result.postMerge
+            ? JSON.stringify({ slug: result.postMerge.slug, since: result.postMerge.since, prs: result.postMerge.prs, files: result.postMerge.files })
+            : "";
+          appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${result.proceed}\nareas=${JSON.stringify(result.areas)}\npost-merge=${pmOut}\ndate=${date}\nspec-issue=${result.settings.upkeep_spec_issue.value}\n`);
+        }
+      })
+      .catch((error) => {
+        console.error(`upkeep gate: ${error.message.split("\n")[0]}`);
+        process.exit(1);
+      });
   } else {
     console.error("usage: upkeep.mjs detect --before <sha> --after <sha> [--root <dir>] | gate [--root <dir>]");
     process.exit(2);

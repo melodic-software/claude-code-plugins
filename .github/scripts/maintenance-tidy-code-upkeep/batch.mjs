@@ -289,7 +289,7 @@ export function sortSweeps(sweeps, areas, { rawOf, binary, postMerge = null, dif
       kept.push(sweep);
     } else {
       console.log(`::warning::sweeps[${i}] leaves its area, changes a hold path or a binary file; no pull request`);
-      recorded.push(sweep.slug);
+      if (sweep.slug !== POST_MERGE_SLUG) recorded.push(sweep.slug);
     }
   });
   return { kept, recorded };
@@ -330,7 +330,7 @@ export async function openPulls(read, repository, sweeps, heads, specIssue) {
   return opened;
 }
 
-function scan(env) {
+async function scan(env) {
   const { IN, OUT, RECORD_DIR, DATE: date, BASE_SHA: baseSha, REPO_DIR: repo } = env;
   const postMerge = parsePostMerge(env.POST_MERGE);
   const areas = parseAreas(env.AREAS, { allowEmpty: Boolean(postMerge) });
@@ -341,7 +341,7 @@ function scan(env) {
   const heads = sweeps.filter((sweep) => sweep.outcome === "pr").map((sweep) => sweep.head_sha);
   if (heads.length && !existsSync(bundle)) throw new Error("the plan names branches and the sweep-areas job left no bundle");
   for (const head of heads) git(repo, ["fetch", "--quiet", "--no-tags", bundle, `${head}:refs/scan/${head}`]);
-  const pmLines = postMerge && sweeps.some((s) => s.slug === POST_MERGE_SLUG && s.outcome === "pr") ? postMergeLines(repo, baseSha, postMerge.prs) : null;
+  const pmLines = postMerge && sweeps.some((s) => s.slug === POST_MERGE_SLUG && s.outcome === "pr") ? await postMergeLines(repo, baseSha, postMerge.prs) : null;
   const { kept, recorded } = sortSweeps(sweeps, areas, {
     postMerge,
     allowedRows: pmLines ? pmLines.rows : postMerge ? [] : null,
@@ -379,7 +379,7 @@ async function push(env) {
   const writer = createGitHubApi({ token: env.GH_TOKEN, repository, apiUrl: env.GITHUB_API_URL || "https://api.github.com", fetch: rateLimitLatch.guard(globalThis.fetch) });
   const heads = {};
   let slots = slotsLeft(parseCount(execFileSync("bash", [OPEN_PR_COUNT], { cwd: repo, encoding: "utf8", env: { ...process.env, GH_TOKEN: env.COUNT_TOKEN, CLAUDE_PROJECT_DIR: repo } })));
-  const pmLines = postMerge && sweeps.some((s) => s.slug === POST_MERGE_SLUG) ? postMergeLines(repo, baseSha, postMerge.prs) : null;
+  const pmLines = postMerge && sweeps.some((s) => s.slug === POST_MERGE_SLUG) ? await postMergeLines(repo, baseSha, postMerge.prs) : null;
   for (const [i, sweep] of sweeps.entries()) {
     const local = `refs/upkeep/${sweep.slug}`;
     const commit = fetchSynthetic(repo, BUNDLE_FILE, baseSha, synthetic[i], local, i);
@@ -428,12 +428,12 @@ function prompt(env) {
   writeFileSync(env.PROMPT_FILE, promptText({ areas, postMerge, date: env.DATE, baseSha: env.BASE_SHA }));
 }
 
-function lines(env) {
+async function lines(env) {
   if (!SHA.test(env.BASE_SHA ?? "")) throw new Error("the base is malformed");
   const postMerge = parsePostMerge(env.POST_MERGE);
   if (!postMerge) return;
   const repo = env.REPO_DIR || process.cwd();
-  const computed = postMergeLines(repo, env.BASE_SHA, postMerge.prs);
+  const computed = await postMergeLines(repo, env.BASE_SHA, postMerge.prs);
   const text = (computed?.rows ?? []).map((r) => `${r.start}\t${r.count}\t${r.path}`).join("\n");
   const out = text ? `${text}\n` : "";
   if (env.OUT_FILE) writeFileSync(env.OUT_FILE, out);

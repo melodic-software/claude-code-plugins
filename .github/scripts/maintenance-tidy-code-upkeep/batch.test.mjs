@@ -25,6 +25,8 @@ import {
   sweepRecord,
   validatePlan,
 } from "./batch.mjs";
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const BASE = "a".repeat(40);
 const HEAD = "b".repeat(40);
@@ -332,7 +334,15 @@ test("sortSweeps keeps an in-line-scope post-merge branch and drops an out-of-li
     diffOf: () => badDiff,
     binary: () => false,
   });
-  assert.deepEqual(dropped, { kept: [], recorded: ["post-merge"] });
+  assert.deepEqual(dropped, { kept: [], recorded: [] });
+  const clean = sortSweeps([{ slug: "post-merge", outcome: "clean" }], [], {
+    postMerge,
+    allowedRows,
+    rawOf: () => "",
+    diffOf: () => "",
+    binary: () => false,
+  });
+  assert.deepEqual(clean, { kept: [], recorded: ["post-merge"] });
 });
 
 const BATCH_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "batch.mjs");
