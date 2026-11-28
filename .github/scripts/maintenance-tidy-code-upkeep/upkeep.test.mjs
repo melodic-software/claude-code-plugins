@@ -483,30 +483,33 @@ test("postMergeSince tracks completed post-merge sweeps and retains pending merg
   });
 });
 
-test("fetchMergedPulls narrows the window when a page hits the limit and refuses unnarrowable truncation", () => {
+test("fetchMergedPulls bisects the window on a full page even when rows arrive out of merge order, and refuses unnarrowable truncation", () => {
   const since = daysAgo(2);
-  const t1 = new Date(since + 1000).toISOString();
-  const t2 = new Date(since + 2000).toISOString();
-  const t3 = new Date(since + 3000).toISOString();
+  const all = [
+    { number: 1, mergedAt: new Date(since + 6 * 3600_000).toISOString() },
+    { number: 2, mergedAt: new Date(since + 20 * 3600_000).toISOString() },
+    { number: 3, mergedAt: new Date(NOW - 6 * 3600_000).toISOString() },
+  ];
   const queries = [];
   const rows = fetchMergedPulls(".", since, {
     limit: 2,
+    now: NOW,
     read: (args) => {
       const q = args[args.indexOf("--search") + 1];
       queries.push(q);
-      if (queries.length === 1) return [{ number: 3, mergedAt: t3 }, { number: 2, mergedAt: t2 }];
-      if (queries.length === 2) return [{ number: 2, mergedAt: t2 }, { number: 1, mergedAt: t1 }];
-      return [{ number: 1, mergedAt: t1 }];
+      if (q.startsWith("merged:>=")) return [all[2], all[0]];
+      const [loIso, hiIso] = q.slice("merged:".length).split("..");
+      const lo = Date.parse(loIso);
+      const hi = Date.parse(hiIso);
+      return all.filter((r) => Date.parse(r.mergedAt) >= lo && Date.parse(r.mergedAt) <= hi).slice(0, 2);
     },
   });
-  assert.equal(queries.length, 3);
+  assert.ok(queries.length >= 3, JSON.stringify(queries));
   assert.match(queries[0], /^merged:>=/);
-  assert.match(queries[1], new RegExp(`\\.\\.${t2.replace(/[:.]/g, "\\$&")}$`));
-  assert.match(queries[2], new RegExp(`\\.\\.${t1.replace(/[:.]/g, "\\$&")}$`));
   assert.deepEqual(rows.map((r) => r.number).sort((a, b) => a - b), [1, 2, 3]);
 
   assert.throws(
-    () => fetchMergedPulls(".", since, { limit: 2, read: () => [{ number: 10, mergedAt: t2 }, { number: 11, mergedAt: t2 }] }),
+    () => fetchMergedPulls(".", since, { limit: 2, now: since + 500, read: () => [{ number: 10, mergedAt: new Date(since + 100).toISOString() }, { number: 11, mergedAt: new Date(since + 100).toISOString() }] }),
     /could not narrow further/,
   );
 });

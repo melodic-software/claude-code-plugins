@@ -98,30 +98,28 @@ export function postMergeSince({ sweeps = [], cleanSweeps = [], runs = [], now, 
   return { since: now - POST_MERGE_FALLBACK_DAYS * DAY_MS, source: "fallback" };
 }
 
-export function fetchMergedPulls(root, sinceMs, { limit = PULL_LIST_LIMIT, maxPages = 10, read = (args) => JSON.parse(gh(root, args)) } = {}) {
-  const startIso = new Date(sinceMs).toISOString();
+export function fetchMergedPulls(root, sinceMs, { limit = PULL_LIST_LIMIT, maxPages = 64, now = Date.now(), read = (args) => JSON.parse(gh(root, args)) } = {}) {
   const byNumber = new Map();
-  let upperIso = null;
-  for (let page = 0; page < maxPages; page++) {
-    const query = upperIso ? `merged:${startIso}..${upperIso}` : `merged:>=${startIso}`;
+  const stack = [[sinceMs, Math.max(now, sinceMs + 1000), true]];
+  let pages = 0;
+  while (stack.length) {
+    if (++pages > maxPages) throw new Error(`merged pull request list exceeded ${maxPages} pages of ${limit}`);
+    const [lo, rawHi, unbounded] = stack.pop();
+    const query = unbounded ? `merged:>=${new Date(lo).toISOString()}` : `merged:${new Date(lo).toISOString()}..${new Date(rawHi).toISOString()}`;
     const rows = read(["pr", "list", "--state", "merged", "--base", "main", "--limit", String(limit), "--search", query, "--json", "number,headRefName,mergedAt,mergeCommit,body"]);
-    let oldest = Infinity;
+    let hi = rawHi;
     for (const row of rows) {
       if (Number.isSafeInteger(row?.number)) byNumber.set(row.number, row);
       const merged = Date.parse(row?.mergedAt ?? "");
-      if (Number.isFinite(merged) && merged < oldest) oldest = merged;
+      if (unbounded && Number.isFinite(merged) && merged > hi) hi = merged;
     }
-    if (rows.length < limit) return [...byNumber.values()];
-    if (!Number.isFinite(oldest) || oldest <= sinceMs) {
-      throw new Error(`merged pull request list reached limit ${limit} and could not narrow further`);
-    }
-    const nextUpper = new Date(oldest).toISOString();
-    if (nextUpper === upperIso) {
-      throw new Error(`merged pull request list reached limit ${limit} at ${nextUpper} and could not narrow further`);
-    }
-    upperIso = nextUpper;
+    if (rows.length < limit) continue;
+    const span = hi - lo;
+    if (span <= 1000) throw new Error(`merged pull request list reached limit ${limit} at ${new Date(lo).toISOString()} and could not narrow further`);
+    const mid = lo + Math.floor(span / 2);
+    stack.push([mid, hi, false], [lo, mid, false]);
   }
-  throw new Error(`merged pull request list exceeded ${maxPages} pages of ${limit}`);
+  return [...byNumber.values()];
 }
 
 export function selectPostMergePulls({ mergedPulls, since, openPulls = [] }) {
@@ -343,7 +341,7 @@ async function gate(root, now) {
     now,
     currentRunId: process.env.GITHUB_RUN_ID ?? "",
   });
-  const mergedPulls = fetchMergedPulls(root, pmSince);
+  const mergedPulls = fetchMergedPulls(root, pmSince, { now });
   const selectedPulls = selectPostMergePulls({ mergedPulls, since: pmSince, openPulls });
   const baseSha = run(root, "git", ["rev-parse", "HEAD"]).trim();
   const postMergeRaw = await postMergeLines(root, baseSha, selectedPulls);
