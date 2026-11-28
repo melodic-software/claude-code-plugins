@@ -247,6 +247,142 @@ sec.py:11 bandit B105 yes
 sec.py:11 gitleaks - yes
 sec.sh:1 semgrep - no" "$out"
 
+PRE="$TEST_TMPDIR/preceding"
+mkdir -p "$PRE"
+putp() { printf '%s\n' "${@:2}" >"$PRE/$1"; }
+putp above.sh \
+  '#!/usr/bin/env bash' \
+  '# shellcheck disable=SC1091' \
+  '# jq filters are literal text.' \
+  '# shellcheck disable=SC2016' \
+  'jq -n "$x"' \
+  '# The value is read from the environment,' \
+  '#' \
+  '# so the linter cannot see it set.' \
+  '# shellcheck disable=SC2154' \
+  'echo "$v"' \
+  '# a comment the blank line separates' \
+  '' \
+  '# shellcheck disable=SC2086' \
+  '# a comment the code line separates' \
+  'x=1' \
+  '# shellcheck disable=SC2034' \
+  '# shellcheck disable=SC2155' \
+  '# the inline reason wins over this one' \
+  '# shellcheck disable=SC2046 # the words are split on purpose'
+putp above.java \
+  '// The raw list comes from a legacy API.' \
+  '@SuppressWarnings("unchecked")' \
+  'class A {}' \
+  '/**' \
+  ' * Returns the cached list.' \
+  ' */' \
+  '@SuppressWarnings("rawtypes")' \
+  '/// Markdown documentation.' \
+  '@SuppressWarnings("serial")' \
+  'class C {}' \
+  '/** Documents the method. */' \
+  '// The cast is checked by the caller.' \
+  '@SuppressWarnings("cast")' \
+  'class D {}'
+putp above.cs \
+  '// The method is called through reflection.' \
+  '#pragma warning disable CA1822' \
+  '// The worker logs and retries.' \
+  '[SuppressMessage("Design", "CA1031")]' \
+  'class B {}' \
+  '/// <summary>Gets the value.</summary>' \
+  '[SuppressMessage("Design", "CA1062")]' \
+  'public int Get() { return 0; }' \
+  '/// <summary>Runs the job.</summary>' \
+  '// The job logs and retries.' \
+  '[SuppressMessage("Design", "CA1065")]' \
+  'public void Run() {}'
+putp above.js \
+  '// The fixture logs to stdout on purpose.' \
+  '// eslint-disable-next-line no-console' \
+  'console.log(1);'
+putp above.py \
+  '# The module is imported for its side effects.' \
+  'import x  # noqa: F401' \
+  '' \
+  '# ruff: noqa: E402'
+putp above.md \
+  '<!-- the table rows cannot wrap -->' \
+  '<!-- markdownlint-disable MD013 -->'
+putp tools.sh \
+  '# shellcheck shell=bash' \
+  '# shellcheck disable=SC2016' \
+  'x=1' \
+  '# shellcheck source=lib.sh' \
+  '# shellcheck disable=SC1091'
+putp tools.py \
+  '# -*- coding: utf-8 -*-' \
+  '# pylint: disable=invalid-name'
+out="$(cd "$PRE" && "$PY" "$SCANNER" .)"
+assert_eq "a comment block directly above a directive is its reason; a blank, code, directive, tool-comment, shebang or C#/Java doc-comment line above is not" \
+  "above.cs:2 csharp CA1822 yes
+above.cs:4 csharp CA1031 yes
+above.cs:7 csharp CA1062 no
+above.cs:11 csharp CA1065 yes
+above.java:2 java unchecked yes
+above.java:7 java rawtypes no
+above.java:9 java serial no
+above.java:13 java cast yes
+above.js:2 eslint no-console yes
+above.md:2 markdownlint MD013 yes
+above.py:2 noqa F401 yes
+above.py:4 ruff E402 no
+above.sh:2 shellcheck SC1091 no
+above.sh:4 shellcheck SC2016 yes
+above.sh:9 shellcheck SC2154 yes
+above.sh:13 shellcheck SC2086 no
+above.sh:16 shellcheck SC2034 no
+above.sh:17 shellcheck SC2155 no
+above.sh:19 shellcheck SC2046 yes
+tools.py:2 pylint invalid-name no
+tools.sh:2 shellcheck SC2016 no
+tools.sh:5 shellcheck SC1091 no" "$(printf '%s' "$out" | summarize)"
+reasons="$(printf '%s' "$out" | "$PY" -c '
+import json, sys
+for r in json.load(sys.stdin):
+    if r["reason"] and r["file"] in ("above.cs", "above.java", "above.js", "above.sh"):
+        print("%s:%d %s" % (r["file"], r["line"], r["reason"]))
+')"
+assert_eq "the block's lines join into one reason, and an inline reason wins" \
+  "above.cs:2 The method is called through reflection
+above.cs:4 The worker logs and retries
+above.cs:11 The job logs and retries
+above.java:2 The raw list comes from a legacy API
+above.java:13 The cast is checked by the caller
+above.js:2 The fixture logs to stdout on purpose
+above.sh:4 jq filters are literal text
+above.sh:9 The value is read from the environment so the linter cannot see it set
+above.sh:19 the words are split on purpose" "$reasons"
+
+MANY="$TEST_TMPDIR/many"
+mkdir -p "$MANY"
+for i in $(seq 1 1200); do
+  if ((i % 2)); then
+    printf '%s\n' 'x=1' '# shellcheck disable=SC2086' >"$MANY/f$i.sh"
+  else
+    printf '%s\n' "# reason $i" '# shellcheck disable=SC2086' >"$MANY/f$i.sh"
+  fi
+  printf '%s\n' "notes $i" >"$MANY/n$i.txt"
+done
+out="$(cd "$MANY" && "$PY" "$SCANNER" --count --unread-to "$TEST_TMPDIR/many-unread.txt" .)"
+assert_eq "a scan large enough to fan out across workers counts every file" "suppressions=1200
+unjustified=600" "$out"
+assert_eq "and names every unread file" "1200" "$(grep -c . "$TEST_TMPDIR/many-unread.txt")"
+first="$(cd "$MANY" && "$PY" "$SCANNER" .)"
+second="$(cd "$MANY" && "$PY" "$SCANNER" .)"
+assert_eq "two runs over the same tree print the same document" "$first" "$second"
+assert_eq "records come out sorted by file then line" "f1.sh f10.sh f100.sh" \
+  "$(printf '%s' "$first" | "$PY" -c '
+import json, sys
+print(" ".join(r["file"] for r in json.load(sys.stdin)[:3]))
+')"
+
 EXC="$TEST_TMPDIR/exc"
 mkdir -p "$EXC/src" "$EXC/vendor/deep" "$EXC/gen"
 printf '%s\n' 'x = 1  # noqa: E501 kept' 'y = 2  # noqa' >"$EXC/src/app.py"

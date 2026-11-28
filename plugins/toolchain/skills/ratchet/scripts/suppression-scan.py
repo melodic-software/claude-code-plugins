@@ -9,11 +9,19 @@ With no option the output is a JSON array, one object per suppression, sorted
 by file then line: `file`, `line`, `tool`, `rules` (the rule ids the line
 names), `justified` and `reason` (the reason text, or null).
 
-A suppression is justified when its line carries a reason and, for a tool
+A suppression is justified when it carries a reason and, for a tool
 whose syntax can name a rule, at least one rule id. TypeScript's directives
 cannot name an error, so a reason alone justifies them. Where the tool has no
 reason slot of its own (TypeScript, markdownlint, Java annotations, and most
-comment pragmas), a further comment on the same line is the reason.
+comment pragmas), a further comment on the same line is the reason. A
+directive with no reason on its line (a comment directive, a C# `#pragma` or a
+C# or Java attribute) takes the comment lines directly above it as its reason:
+an unbroken run of comment-only lines that holds no directive, ending on the
+line before it. A blank line, a code line, a directive line, a shebang,
+another tool's instruction comment (`# shellcheck source=...`,
+`# -*- coding: ... -*-`) or, in C# and Java, a documentation comment line
+(`///`, or a `/** ... */` block) ends the run, and a documentation comment is
+never a reason: it documents the member, not the suppression.
 
 Options:
   --diff <base>              report only lines that `git diff <base>...HEAD` adds,
@@ -66,39 +74,27 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 
 MIN_PYTHON = (3, 11)
 
 
 EXTENSIONS = {
-    "js": "clike-js",
-    "jsx": "clike-js",
-    "mjs": "clike-js",
-    "cjs": "clike-js",
-    "ts": "clike-js",
-    "tsx": "clike-js",
-    "mts": "clike-js",
-    "cts": "clike-js",
-    "vue": "clike-js",
-    "svelte": "clike-js",
-    "py": "python",
-    "pyi": "python",
-    "sh": "shell",
-    "bash": "shell",
-    "ksh": "shell",
-    "bats": "shell",
-    "cs": "csharp",
-    "go": "go",
-    "ps1": "powershell",
-    "psm1": "powershell",
-    "psd1": "powershell",
-    "md": "markdown",
-    "markdown": "markdown",
-    "rb": "ruby",
-    "rake": "ruby",
-    "gemspec": "ruby",
-    "java": "java",
+    ext: kind
+    for kind, exts in (
+        ("clike-js", "js jsx mjs cjs ts tsx mts cts vue svelte"),
+        ("python", "py pyi"),
+        ("shell", "sh bash ksh bats"),
+        ("csharp", "cs"),
+        ("go", "go"),
+        ("powershell", "ps1 psm1 psd1"),
+        ("markdown", "md markdown"),
+        ("ruby", "rb rake gemspec"),
+        ("java", "java"),
+    )
+    for ext in exts.split()
 }
 BASENAMES = {"Gemfile": "ruby", "Rakefile": "ruby"}
 SHEBANGS = (
@@ -111,13 +107,20 @@ SHEBANGS = (
 )
 
 
-def kind_of(path: str, first_line: str) -> str | None:
+def kind_by_name(path: str) -> tuple[bool, str | None]:
     name = os.path.basename(path)
     if name in BASENAMES:
-        return BASENAMES[name]
+        return True, BASENAMES[name]
     stem, dot, ext = name.rpartition(".")
     if dot and stem:
-        return EXTENSIONS.get(ext.lower())
+        return True, EXTENSIONS.get(ext.lower())
+    return False, None
+
+
+def kind_of(path: str, first_line: str) -> str | None:
+    decided, kind = kind_by_name(path)
+    if decided:
+        return kind
     if first_line.startswith("#!"):
         for pattern, kind in SHEBANGS:
             if pattern.search(first_line):
@@ -129,6 +132,7 @@ def kind_of(path: str, first_line: str) -> str | None:
 class Segment:
     opener: str
     text: str
+    doc: bool = False
 
 
 @dataclass
@@ -142,6 +146,7 @@ class LexState:
     block: str | None = None
     string: str | None = None
     fence: str | None = None
+    doc: bool = False
 
 
 def _quotes(kind: str) -> tuple[str, ...]:
@@ -272,11 +277,12 @@ def lex(line: str, kind: str, state: LexState) -> Line:
     if state.block:
         end = line.find(state.block)
         if end < 0:
-            result.segments.append(Segment("", line))
+            result.segments.append(Segment("", line, state.doc))
             return result
-        result.segments.append(Segment("", line[:end]))
+        result.segments.append(Segment("", line[:end], state.doc))
         i = end + len(state.block)
         state.block = None
+        state.doc = False
     special = SPECIAL.get(kind) or SPECIAL.setdefault(kind, _special(kind))
     while i < len(line):
         found = special.search(line, i)
@@ -298,16 +304,19 @@ def lex(line: str, kind: str, state: LexState) -> Line:
             continue
         if kind in SLASH_KINDS and line.startswith("//", i):
             # `//nolint:x // reason` is one directive and one reason.
+            doc = line.startswith("///", i) and not line.startswith("////", i)
             for part in re.split(r"(?<=\S)\s+//", line[i + 2 :]):
-                result.segments.append(Segment("//", part))
+                result.segments.append(Segment("//", part, doc))
             break
         if kind in SLASH_KINDS and line.startswith("/*", i):
             end = line.find("*/", i + 2)
+            doc = line.startswith("/**", i) and end != i + 2
             if end < 0:
-                result.segments.append(Segment("/*", line[i + 2 :]))
+                result.segments.append(Segment("/*", line[i + 2 :], doc))
                 state.block = "*/"
+                state.doc = doc
                 break
-            result.segments.append(Segment("/*", line[i + 2 : end]))
+            result.segments.append(Segment("/*", line[i + 2 : end], doc))
             i = end + 2
             continue
         if kind == "powershell" and line.startswith("<#", i):
@@ -501,6 +510,68 @@ ANY_MARKER = re.compile(
     r"|gitleaks:allow",
     re.IGNORECASE,
 )
+MARKER_LITERALS = {
+    "eslint": ("eslint-disable",),
+    "typescript": ("@ts-",),
+    "ruff": ("noqa",),
+    "noqa": ("noqa",),
+    "mypy": ("ignore",),
+    "pyright": ("ignore",),
+    "pylint": ("pylint",),
+    "shellcheck": ("shellcheck",),
+    "golangci-lint": ("nolint",),
+    "markdownlint": ("markdownlint-disable",),
+    "rubocop": ("rubocop",),
+    "istanbul": ("ignore",),
+    "c8": ("ignore",),
+    "coverage.py": ("pragma", "PRAGMA"),
+    "stryker": ("Stryker",),
+    "bandit": ("nosec",),
+    "semgrep": ("nosemgrep",),
+    "gitleaks": ("gitleaks:allow",),
+}
+CODE_LITERALS = {"csharp": ("pragma", "SuppressMessage"), "java": ("SuppressWarnings",)}
+
+
+def _kind_literals(kind: str) -> tuple[str, ...] | None:
+    if kind == "powershell":
+        return None
+    found = {
+        literal
+        for m in COMMENT_MARKERS
+        if kind in m.kinds
+        for literal in MARKER_LITERALS[m.tool]
+    }
+    found.update(CODE_LITERALS.get(kind, ()))
+    return tuple(sorted(found))
+
+
+KIND_LITERALS = {kind: _kind_literals(kind) for kind in set(EXTENSIONS.values())}
+
+
+TOOL_COMMENT = re.compile(
+    r"\s*\*?\s*(?:"
+    r"shellcheck\s+[\w-]+="
+    r"|eslint-(?:enable|env)\b|eslint\s+[\w/@-]+\s*:"
+    r"|@ts-\w"
+    r"|prettier-ignore"
+    r"|(?:pylint|rubocop|isort|cspell|spellchecker)\s*:"
+    r"|fmt\s*:\s*(?:off|on|skip)\b"
+    r"|type\s*:"
+    r"|markdownlint-"
+    r"|Stryker\s+restore\b"
+    r"|(?:istanbul|c8)\s+ignore\b"
+    r"|frozen_string_literal\s*:"
+    r"|-\*-"
+    r")"
+)
+
+
+def _may_suppress(text: str, kind: str) -> bool:
+    literals = KIND_LITERALS[kind]
+    if literals is not None and not any(literal in text for literal in literals):
+        return False
+    return ANY_MARKER.search(text) is not None
 
 
 def _reason(text: str) -> str | None:
@@ -540,7 +611,7 @@ def _comment_records(lineno: int, kind: str, segments: list[Segment]) -> list[Re
             None,
         )
         if marker is None and not found_anywhere:
-            reason = _reason(text)
+            reason = None if _is_doc(kind, segment) else _reason(text)
             if reason:
                 trailing.append(reason)
             continue
@@ -581,11 +652,24 @@ def _call_text(lines: list[str], index: int, start: int) -> str:
     return text
 
 
+DOC_KINDS = ("csharp", "java")
+
+
+def _is_doc(kind: str, segment: Segment) -> bool:
+    """A C# or Java doc comment: it documents the member, not a suppression."""
+    return kind in DOC_KINDS and segment.doc
+
+
 def _code_records(
     lineno: int, kind: str, lexed: Line, lines: list[str]
 ) -> list[Record]:
     comment_reason = (
-        "; ".join(r for r in (_reason(s.text) for s in lexed.segments) if r) or None
+        "; ".join(
+            r
+            for r in (_reason(s.text) for s in lexed.segments if not _is_doc(kind, s))
+            if r
+        )
+        or None
     )
     if kind == "csharp" and (pragma := PRAGMA.match(lexed.code)):
         rest = lexed.code[pragma.end() :]
@@ -611,22 +695,45 @@ def _code_records(
     return [Record(lineno, kind, rules, True, reason)]
 
 
+FIRST_LINE = re.compile(
+    "[^\n\r\x0b\x0c\x1c\x1d\x1e\x85" + chr(0x2028) + chr(0x2029) + "]*"
+)
+
+
 def kind_of_text(path: str, text: str) -> str | None:
-    return kind_of(path, (text.splitlines() or [""])[0])
+    return kind_of(path, FIRST_LINE.match(text).group())
 
 
 def scan_text(text: str, kind: str | None) -> list[Record]:
     """The suppressions in `text`, read as `kind` (from kind_of_text)."""
-    if kind is None or not ANY_MARKER.search(text):
+    if kind is None or not _may_suppress(text, kind):
         return []
     lines = text.splitlines()
     state = LexState()
     records: list[Record] = []
+    above: list[str] = []
     for index, line in enumerate(lines):
         lexed = lex(line, kind, state)
-        records.extend(_comment_records(index + 1, kind, lexed.segments))
+        found = _comment_records(index + 1, kind, lexed.segments)
         if kind in CODE_MARKERS:
-            records.extend(_code_records(index + 1, kind, lexed, lines))
+            found.extend(_code_records(index + 1, kind, lexed, lines))
+        if above:
+            for record in found:
+                if record.reason is None:
+                    record.reason = " ".join(above)
+        records.extend(found)
+        if (
+            found
+            or not lexed.segments
+            or lexed.code.strip()
+            or (index == 0 and line.startswith("#!"))
+            or any(
+                TOOL_COMMENT.match(s.text) or _is_doc(kind, s) for s in lexed.segments
+            )
+        ):
+            above = []
+        else:
+            above.extend(r for r in (_reason(s.text) for s in lexed.segments) if r)
     return records
 
 
@@ -750,13 +857,49 @@ def exclusion_matcher(globs: list[str]):
     return lambda shown: any(r.match(shown) for r in regexes)
 
 
+BINARY_PROBE = 8192
+FILES_PER_WORKER = 500
+WINDOWS_MAX_WORKERS = 61
+
+
+def scan_file(job: tuple[str, str]) -> tuple[bool, list[Record]]:
+    path, shown = job
+    decided, kind = kind_by_name(shown)
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(BINARY_PROBE if decided and kind is None else -1)
+    except OSError as exc:
+        raise UsageError(f"cannot read {path}: {exc.strerror}") from exc
+    text = decode(data)
+    if text is None:
+        return False, []
+    if not decided:
+        kind = kind_of_text(shown, text)
+    return kind is None, scan_text(text, kind)
+
+
+def scan_files(jobs: list[tuple[str, str]]) -> list[tuple[bool, list[Record]]]:
+    cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    workers = min(cpus, len(jobs) // FILES_PER_WORKER)
+    if sys.platform == "win32":
+        workers = min(workers, WINDOWS_MAX_WORKERS)
+    if workers > 1:
+        try:
+            with ProcessPoolExecutor(workers) as pool:
+                chunk = max(1, len(jobs) // (workers * 4))
+                return list(pool.map(scan_file, jobs, chunksize=chunk))
+        except (OSError, NotImplementedError, BrokenProcessPool):
+            pass
+    return [scan_file(job) for job in jobs]
+
+
 def inventory(
     paths: list[str], excluded=lambda shown: False, unread: list[str] | None = None
 ) -> list[tuple[str, Record]]:
     top = repo_top()
     if not paths:
         paths = [top or "."]
-    found: list[tuple[str, Record]] = []
+    jobs: list[tuple[str, str]] = []
     seen: set[str] = set()
     for path in expand(paths, top):
         if not os.path.isfile(path):
@@ -765,40 +908,22 @@ def inventory(
         if shown in seen:
             continue
         seen.add(shown)
-        if excluded(shown):
-            continue
-        try:
-            with open(path, "rb") as handle:
-                text = decode(handle.read())
-        except OSError as exc:
-            raise UsageError(f"cannot read {path}: {exc.strerror}") from exc
-        if text is None:
-            continue
-        kind = kind_of_text(shown, text)
-        if unread is not None and kind is None:
+        if not excluded(shown):
+            jobs.append((path, shown))
+    found: list[tuple[str, Record]] = []
+    for (_, shown), (no_kind, records) in zip(jobs, scan_files(jobs)):
+        if unread is not None and no_kind:
             unread.append(shown)
-        found.extend((shown, r) for r in scan_text(text, kind))
+        found.extend((shown, r) for r in records)
     return found
 
 
 HUNK = re.compile(rb"^@@ -[0-9,]+ \+([0-9]+)(?:,([0-9]+))? @@")
+DIFF = ["diff", "--no-ext-diff", "--no-textconv", "-M"]
 
 
 def added_lines(base: str, paths: tuple[str, ...], top: str) -> set[int]:
-    out = git(
-        [
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-color",
-            "-M",
-            "-U0",
-            f"{base}...HEAD",
-            "--",
-            *paths,
-        ],
-        cwd=top,
-    )
+    out = git([*DIFF, "--no-color", "-U0", f"{base}...HEAD", "--", *paths], cwd=top)
     lines: set[int] = set()
     for raw in out.split(b"\n"):
         hunk = HUNK.match(raw)
@@ -825,17 +950,7 @@ def changed(
     )
     wanted = [display(p, top) for p in paths]
     status = git(
-        [
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            "-M",
-            "--name-status",
-            "-z",
-            "--diff-filter=AMR",
-            f"{base}...HEAD",
-        ],
-        cwd=top,
+        [*DIFF, "--name-status", "-z", "--diff-filter=AMR", f"{base}...HEAD"], cwd=top
     )
     fields = status.decode("utf-8", "surrogateescape").split("\0")
     entries: list[tuple[str, tuple[str, ...]]] = []
