@@ -112,6 +112,10 @@ class TestSharedServerBranding(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertIn(b".rv-theme", app_css)
             self.assertIn(b".rv-comment", app_css)
+            self.assertIn(b"--on-accent: var(--bg);", app_css)
+            self.assertIn(b".app .vf-btn-primary { background: var(--link); color: var(--on-accent); }", app_css)
+            self.assertIn(b".app .vf-msg-mine .vf-bubble { background: var(--link); color: var(--on-accent);", app_css)
+            self.assertNotIn(b"background: var(--accent); color: var(--on-accent)", app_css)
 
     def test_below_floor_palette_is_omitted_from_branding_css_and_logged(self):
         base = tmpdir(self)
