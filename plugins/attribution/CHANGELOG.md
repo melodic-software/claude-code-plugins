@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.23.3] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
 ## [0.23.2] - 2026-11-28
 
 ### Fixed

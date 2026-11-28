@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.30.6] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
 ## [0.30.5] - 2026-11-28
 
 ### Fixed
