@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { check } from "./check.mjs";
 
 const CHECK = join(dirname(fileURLToPath(import.meta.url)), "check.mjs");
 const scratch = mkdtempSync(join(tmpdir(), "eg-check-"));
@@ -295,4 +296,21 @@ test("with no argument the dir comes from guidance_dir in docs/conventions/stand
   const none = run([], bare);
   assert.equal(none.code, 2);
   assert.match(none.err, /guidance_dir/);
+});
+
+test("with no argument, docs/conventions/standards.yaml is read from the git top level, not a subdirectory", () => {
+  const repo = join(scratch, `repo-${++count}`);
+  const dir = guidanceDir();
+  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
+  mkdirSync(join(repo, "sub/deeper"), { recursive: true });
+  writeFileSync(join(repo, "docs/conventions/standards.yaml"), `guidance_dir: "${dir}"\n`);
+  assert.equal(spawnSync("git", ["init", "-q", repo]).status, 0);
+  const r = run([], join(repo, "sub/deeper"));
+  assert.equal(r.code, 0, r.err);
+});
+
+test("a reader that finds no usable index but prints no note is still a reader finding", () => {
+  const { findings } = check(guidanceDir(), () => ({ notes: [], keptRows: [], exitCode: 5 }));
+  assert.equal(findings.length, 1);
+  assert.deepEqual({ ...findings[0], message: undefined }, { file: "README.md", line: 1, rule: "reader", message: undefined });
 });
