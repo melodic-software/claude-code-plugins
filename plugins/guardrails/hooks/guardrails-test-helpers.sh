@@ -29,7 +29,13 @@ assert_eq() {
   if [[ "$3" == "$2" ]]; then ok "$1 ($3)"; else bad "$1: expected '$2', got '$3'"; fi
 }
 assert_exit() {
-  if [[ "$3" == "$2" ]]; then ok "$1 (exit $3)"; else bad "$1: expected exit $2, got $3"; fi
+  if [[ "$3" == "$2" ]]; then
+    ok "$1 (exit $3)"
+  elif [[ -n "${4-}" ]]; then
+    bad "$1: expected exit $2, got $3; guard stderr: $4"
+  else
+    bad "$1: expected exit $2, got $3"
+  fi
 }
 assert_contains() {
   if [[ "$2" == *"$3"* ]]; then ok "$1"; else bad "$1: '$3' not in output: $2"; fi
@@ -236,7 +242,7 @@ expect() {
   local label="$1" expected="$2"
   shift 2
   guard_invoke "$@"
-  assert_exit "$label" "$expected" "$GUARD_RC"
+  assert_exit "$label" "$expected" "$GUARD_RC" "$GUARD_ERR"
 }
 
 expect_both() {
