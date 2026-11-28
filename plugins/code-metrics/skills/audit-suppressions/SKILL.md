@@ -25,13 +25,16 @@ a rule the team counts as correctness rather than style.
 It reports and stops: no pass or fail, and the report carries no severity (a `--findings` file
 carries the tier its rule's row sets, below). Whether a suppression should go is the reader's call.
 
-A suppression is **justified** when its line carries a reason and, for a tool whose syntax can name
+A suppression is **justified** when it carries a reason and, for a tool whose syntax can name
 a rule, at least one rule id. TypeScript's `@ts-ignore`, `@ts-expect-error` and `@ts-nocheck`
 cannot name an error, so a reason alone justifies them. Where a tool has a reason slot of its own,
 the text there is the reason (ESLint and RuboCop after `--`, a `Justification` argument in C# and <!-- portability-ok: R6 kept-adapter operation - audit-suppressions.sh C# patterns -->
 PowerShell); otherwise a further comment on the same line is (a TypeScript directive's trailing
 text, a second `<!-- -->` after a markdownlint directive, a `//` comment after `@SuppressWarnings`,
-a second `#` comment after a Python or shell pragma).
+a second `#` comment after a Python or shell pragma). A comment directive with no reason on its line
+takes the comment lines directly above it as its reason, as `# jq filters are literal text.` does
+for a `# shellcheck disable=SC2016` on the next line. A blank line, a code line, another directive,
+a shebang or another tool's instruction (`# shellcheck source=...`) between them breaks that link.
 
 Only real comments, pragmas and attributes count. A marker inside a string literal, a Markdown code
 span or a fenced code block in a Markdown file is not a suppression.

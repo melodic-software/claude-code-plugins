@@ -9,11 +9,16 @@ With no option the output is a JSON array, one object per suppression, sorted
 by file then line: `file`, `line`, `tool`, `rules` (the rule ids the line
 names), `justified` and `reason` (the reason text, or null).
 
-A suppression is justified when its line carries a reason and, for a tool
+A suppression is justified when it carries a reason and, for a tool
 whose syntax can name a rule, at least one rule id. TypeScript's directives
 cannot name an error, so a reason alone justifies them. Where the tool has no
 reason slot of its own (TypeScript, markdownlint, Java annotations, and most
-comment pragmas), a further comment on the same line is the reason.
+comment pragmas), a further comment on the same line is the reason. A comment
+directive with no reason on its line takes the comment lines directly above it
+as its reason: an unbroken run of comment-only lines that holds no directive,
+ending on the line before it. A blank line, a code line, a directive line, a
+shebang or another tool's instruction comment (`# shellcheck source=...`,
+`# -*- coding: ... -*-`) ends the run.
 
 Options:
   --diff <base>              report only lines that `git diff <base>...HEAD` adds,
@@ -66,6 +71,8 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 
 MIN_PYTHON = (3, 11)
@@ -111,13 +118,20 @@ SHEBANGS = (
 )
 
 
-def kind_of(path: str, first_line: str) -> str | None:
+def kind_by_name(path: str) -> tuple[bool, str | None]:
     name = os.path.basename(path)
     if name in BASENAMES:
-        return BASENAMES[name]
+        return True, BASENAMES[name]
     stem, dot, ext = name.rpartition(".")
     if dot and stem:
-        return EXTENSIONS.get(ext.lower())
+        return True, EXTENSIONS.get(ext.lower())
+    return False, None
+
+
+def kind_of(path: str, first_line: str) -> str | None:
+    decided, kind = kind_by_name(path)
+    if decided:
+        return kind
     if first_line.startswith("#!"):
         for pattern, kind in SHEBANGS:
             if pattern.search(first_line):
@@ -501,6 +515,68 @@ ANY_MARKER = re.compile(
     r"|gitleaks:allow",
     re.IGNORECASE,
 )
+MARKER_LITERALS = {
+    "eslint": ("eslint-disable",),
+    "typescript": ("@ts-",),
+    "ruff": ("noqa",),
+    "noqa": ("noqa",),
+    "mypy": ("ignore",),
+    "pyright": ("ignore",),
+    "pylint": ("pylint",),
+    "shellcheck": ("shellcheck",),
+    "golangci-lint": ("nolint",),
+    "markdownlint": ("markdownlint-disable",),
+    "rubocop": ("rubocop",),
+    "istanbul": ("ignore",),
+    "c8": ("ignore",),
+    "coverage.py": ("pragma", "PRAGMA"),
+    "stryker": ("Stryker",),
+    "bandit": ("nosec",),
+    "semgrep": ("nosemgrep",),
+    "gitleaks": ("gitleaks:allow",),
+}
+CODE_LITERALS = {"csharp": ("pragma", "SuppressMessage"), "java": ("SuppressWarnings",)}
+
+
+def _kind_literals(kind: str) -> tuple[str, ...] | None:
+    if kind == "powershell":
+        return None
+    found = {
+        literal
+        for m in COMMENT_MARKERS
+        if kind in m.kinds
+        for literal in MARKER_LITERALS[m.tool]
+    }
+    found.update(CODE_LITERALS.get(kind, ()))
+    return tuple(sorted(found))
+
+
+KIND_LITERALS = {kind: _kind_literals(kind) for kind in set(EXTENSIONS.values())}
+
+
+TOOL_COMMENT = re.compile(
+    r"\s*\*?\s*(?:"
+    r"shellcheck\s+[\w-]+="
+    r"|eslint-(?:enable|env)\b|eslint\s+[\w/@-]+\s*:"
+    r"|@ts-\w"
+    r"|prettier-ignore"
+    r"|(?:pylint|rubocop|isort|cspell|spellchecker)\s*:"
+    r"|fmt\s*:\s*(?:off|on|skip)\b"
+    r"|type\s*:"
+    r"|markdownlint-"
+    r"|Stryker\s+restore\b"
+    r"|(?:istanbul|c8)\s+ignore\b"
+    r"|frozen_string_literal\s*:"
+    r"|-\*-"
+    r")"
+)
+
+
+def _may_suppress(text: str, kind: str) -> bool:
+    literals = KIND_LITERALS[kind]
+    if literals is not None and not any(literal in text for literal in literals):
+        return False
+    return ANY_MARKER.search(text) is not None
 
 
 def _reason(text: str) -> str | None:
@@ -611,22 +687,45 @@ def _code_records(
     return [Record(lineno, kind, rules, True, reason)]
 
 
+FIRST_LINE = re.compile(
+    "[^\n\r\x0b\x0c\x1c\x1d\x1e\x85" + chr(0x2028) + chr(0x2029) + "]*"
+)
+
+
 def kind_of_text(path: str, text: str) -> str | None:
-    return kind_of(path, (text.splitlines() or [""])[0])
+    return kind_of(path, FIRST_LINE.match(text).group())
 
 
 def scan_text(text: str, kind: str | None) -> list[Record]:
     """The suppressions in `text`, read as `kind` (from kind_of_text)."""
-    if kind is None or not ANY_MARKER.search(text):
+    if kind is None or not _may_suppress(text, kind):
         return []
     lines = text.splitlines()
     state = LexState()
     records: list[Record] = []
+    above: list[str] = []
     for index, line in enumerate(lines):
         lexed = lex(line, kind, state)
-        records.extend(_comment_records(index + 1, kind, lexed.segments))
+        found = _comment_records(index + 1, kind, lexed.segments)
+        if above:
+            for record in found:
+                if record.reason is None:
+                    record.reason = " ".join(above)
+        records.extend(found)
         if kind in CODE_MARKERS:
-            records.extend(_code_records(index + 1, kind, lexed, lines))
+            coded = _code_records(index + 1, kind, lexed, lines)
+            records.extend(coded)
+            found.extend(coded)
+        if (
+            found
+            or not lexed.segments
+            or lexed.code.strip()
+            or (index == 0 and line.startswith("#!"))
+            or any(TOOL_COMMENT.match(s.text) for s in lexed.segments)
+        ):
+            above = []
+        else:
+            above.extend(r for r in (_reason(s.text) for s in lexed.segments) if r)
     return records
 
 
@@ -750,13 +849,49 @@ def exclusion_matcher(globs: list[str]):
     return lambda shown: any(r.match(shown) for r in regexes)
 
 
+BINARY_PROBE = 8192
+FILES_PER_WORKER = 500
+WINDOWS_MAX_WORKERS = 61
+
+
+def scan_file(job: tuple[str, str]) -> tuple[bool, list[Record]]:
+    path, shown = job
+    decided, kind = kind_by_name(shown)
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(BINARY_PROBE if decided and kind is None else -1)
+    except OSError as exc:
+        raise UsageError(f"cannot read {path}: {exc.strerror}") from exc
+    text = decode(data)
+    if text is None:
+        return False, []
+    if not decided:
+        kind = kind_of_text(shown, text)
+    return kind is None, scan_text(text, kind)
+
+
+def scan_files(jobs: list[tuple[str, str]]) -> list[tuple[bool, list[Record]]]:
+    cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    workers = min(cpus, len(jobs) // FILES_PER_WORKER)
+    if sys.platform == "win32":
+        workers = min(workers, WINDOWS_MAX_WORKERS)
+    if workers > 1:
+        try:
+            with ProcessPoolExecutor(workers) as pool:
+                chunk = max(1, len(jobs) // (workers * 4))
+                return list(pool.map(scan_file, jobs, chunksize=chunk))
+        except (OSError, NotImplementedError, BrokenProcessPool):
+            pass
+    return [scan_file(job) for job in jobs]
+
+
 def inventory(
     paths: list[str], excluded=lambda shown: False, unread: list[str] | None = None
 ) -> list[tuple[str, Record]]:
     top = repo_top()
     if not paths:
         paths = [top or "."]
-    found: list[tuple[str, Record]] = []
+    jobs: list[tuple[str, str]] = []
     seen: set[str] = set()
     for path in expand(paths, top):
         if not os.path.isfile(path):
@@ -765,19 +900,13 @@ def inventory(
         if shown in seen:
             continue
         seen.add(shown)
-        if excluded(shown):
-            continue
-        try:
-            with open(path, "rb") as handle:
-                text = decode(handle.read())
-        except OSError as exc:
-            raise UsageError(f"cannot read {path}: {exc.strerror}") from exc
-        if text is None:
-            continue
-        kind = kind_of_text(shown, text)
-        if unread is not None and kind is None:
+        if not excluded(shown):
+            jobs.append((path, shown))
+    found: list[tuple[str, Record]] = []
+    for (_, shown), (no_kind, records) in zip(jobs, scan_files(jobs)):
+        if unread is not None and no_kind:
             unread.append(shown)
-        found.extend((shown, r) for r in scan_text(text, kind))
+        found.extend((shown, r) for r in records)
     return found
 
 
