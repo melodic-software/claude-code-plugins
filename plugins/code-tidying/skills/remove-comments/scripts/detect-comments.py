@@ -152,7 +152,7 @@ _ANY_SHAPE_CUE_RE = re.compile(
     r"wanted|decided|ported|copied|adapted|borrowed|lifted|taken|"
     r"added|merged|introduced|backported|before|always|old|phase|"
     r"work|#|github\.com|branch|session|ticket|issue|jira|linear|"
-    r"(?:^|[^a-z0-9])(?:pr|mr)(?:[^a-z0-9]|$)"
+    r"(?:^|[^a-z0-9])(?:pr|mr)"
 )
 
 TIER_1_SHAPES = frozenset(

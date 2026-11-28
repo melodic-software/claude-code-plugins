@@ -1019,6 +1019,16 @@ EOF
 yaml_apos_out="$(bash "$DETECT" "$YAML_APOS")"
 assert_contains "YAML plain-scalar apostrophe does not hide later comments" "$yaml_apos_out" "Finding shape: history-narration"
 
+COMPACT_PR="$TEST_TMPDIR/compact-pr.js"
+cat >"$COMPACT_PR" <<'EOF'
+// see PR123
+const a = 1;
+// fixed in MR7
+const b = 2;
+EOF
+compact_pr_out="$(bash "$DETECT" "$COMPACT_PR")"
+assert_contains "compact PR123/MR7 ticket references pass cue pre-filter" "$compact_pr_out" "Summary total: files=1 T1=0 T2=2 T3=0"
+
 add_dot_out="$(cd "$REPOADD" && bash "$DETECT" --added-since HEAD .)"
 assert_contains "--added-since with dot target normalizes path and finds added line" "$add_dot_out" "Summary total: files=1 T1=0 T2=1 T3=0"
 add_rel_dot_out="$(cd "$REPOADD" && bash "$DETECT" --added-since HEAD ./old.py)"
