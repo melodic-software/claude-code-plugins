@@ -41,6 +41,15 @@ THREADS_EOF
 chmod +x "$PLUGIN/scripts/source-control-review-threads"
 POLL="$PLUGIN/skills/pull-request/scripts/monitor-poll.sh"
 
+EV_FIXTURES="$SCRIPT_DIR/fixtures"
+EV_BANNER_FIXTURE="$EV_FIXTURES/gh-event-listen-attach.stderr.txt"
+EV_CHECK_SUITE_FIXTURE="$EV_FIXTURES/gh-event-listen-check-suite.jsonl"
+export EV_BANNER_FIXTURE
+
+ev_json() {
+  jq -c --arg t "$1" '.type = $t' "$EV_CHECK_SUITE_FIXTURE"
+}
+
 cat >"$STUB_DIR/gh" <<'STUB_EOF'
 #!/usr/bin/env bash
 if [[ "$1 $2" == "event listen" ]]; then
@@ -49,8 +58,7 @@ if [[ "$1 $2" == "event listen" ]]; then
   case "${STUB_EV_MODE:-}" in
   feed)
     [[ -n "${STUB_EV_LOG:-}" ]] && echo "attached" >>"$STUB_EV_LOG"
-    echo "Listening for events." >&2
-    echo "Changes made before this point are not reported; read the current state now." >&2
+    cat "$EV_BANNER_FIXTURE" >&2
     while IFS= read -r ev_line; do
       [[ "$ev_line" == "__EOF__" ]] && exit 0
       printf '%s\n' "$ev_line"
@@ -58,8 +66,7 @@ if [[ "$1 $2" == "event listen" ]]; then
     exit 0
     ;;
   silent)
-    echo "Listening for events." >&2
-    echo "Changes made before this point are not reported; read the current state now." >&2
+    cat "$EV_BANNER_FIXTURE" >&2
     exec sleep 60
     ;;
   missing)
@@ -274,24 +281,28 @@ assert_contains "event stream: subscribes to all five PR event types" "$ev_args"
   "com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
 assert_eq "event stream: poll 0 ran initial review-threads read" "1" "$(cat "$EV1/threads_count" 2>/dev/null || echo 0)"
 
+printf '%s\n%s\n\n' \
+  'Reconnecting to event stream...' \
+  'warning: transient stream error, retrying in 1s' >&4
+sleep 0.4
+assert_eq "event stream: non-JSON stderr diagnostics do not wake a poll" "1" "$(cat "$EV1/count" 2>/dev/null || echo 0)"
+
 echo completed >"$EV1/b_status"
-printf '%s\n%s\n%s\n' \
-  '{"type":"com.github.pull_request.check_suite.status.changed.v1","data":{"conclusion":"success"}}' \
-  '{"type":"com.github.pull_request.check_suite.status.changed.v1","data":{"conclusion":"success"}}' \
-  '{"type":"com.github.pull_request.check_suite.status.changed.v1","data":{"conclusion":"success"}}' >&4
+ev_check_suite=$(cat "$EV_CHECK_SUITE_FIXTURE")
+printf '%s\n%s\n%s\n' "$ev_check_suite" "$ev_check_suite" "$ev_check_suite" >&4
 wait_count "$EV1/count" 2
 sleep 0.4
 assert_eq "event stream: burst of 3 check_suite events coalesces into 1 poll pass" "2" "$(cat "$EV1/count" 2>/dev/null || echo 0)"
 assert_eq "event stream: check_suite wakeup skips non-review thread read" "1" "$(cat "$EV1/threads_count" 2>/dev/null || echo 0)"
 
 echo 2 >"$EV1/threads"
-printf '%s\n' '{"type":"com.github.pull_request.review.submitted.v1","data":{"state":"commented"}}' >&4
+ev_json "com.github.pull_request.review.submitted.v1" >&4
 wait_count "$EV1/threads_count" 2
 assert_eq "event stream: review.submitted wakes immediately for poll 3" "3" "$(cat "$EV1/count" 2>/dev/null || echo 0)"
 assert_eq "event stream: review.submitted triggers immediate thread read" "2" "$(cat "$EV1/threads_count" 2>/dev/null || echo 0)"
 
 echo 4 >"$EV1/merge_at"
-printf '%s\n' '{"type":"com.github.pull_request.state.changed.v1","data":{"state":"merged"}}' >&4
+ev_json "com.github.pull_request.state.changed.v1" >&4
 wait "$mp_pid"
 assert_exit "event stream: watch exits 0 on merge" 0 "$?"
 ev1_out=$(cat "$EV1/out")
@@ -406,15 +417,51 @@ echo 99 >"$EV_B32_WAKE/merge_at"
   timeout 15 bash "$POLL" --pr 5 --interval 60 --safety-interval 60 --checkout "$CHECKOUT" >"$EV_B32_WAKE/out" 2>&1) &
 mp_pid=$!
 wait_count "$EV_B32_WAKE/count" 1
-printf '%s\n' '{"type":"com.github.pull_request.check_suite.status.changed.v1"}' >&6
+cat "$EV_CHECK_SUITE_FIXTURE" >&6
 wait_count "$EV_B32_WAKE/count" 2
 echo 3 >"$EV_B32_WAKE/merge_at"
-printf '%s\n' '{"type":"com.github.pull_request.state.changed.v1"}' >&6
+ev_json "com.github.pull_request.state.changed.v1" >&6
 wait "$mp_pid"
 rc=$?
 exec 6>&-
 assert_exit "bash 3.2 drain timeout: stream stays open for subsequent event and exits 0" 0 "$rc"
 assert_contains "bash 3.2 drain timeout: second event wakes immediately to merge" "$(cat "$EV_B32_WAKE/out")" "PR #5 MERGED — watch complete"
+
+EV_STARVE="$TEST_TMPDIR/ev-starve"
+mkdir -p "$EV_STARVE"
+mkfifo "$EV_STARVE/feed"
+exec 8<>"$EV_STARVE/feed"
+echo 99 >"$EV_STARVE/merge_at"
+echo 0 >"$EV_STARVE/threads"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EV_STARVE/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED="$EV_STARVE/feed" \
+  STUB_MERGE_FILE="$EV_STARVE/merge_at" \
+  STUB_THREADS_FILE="$EV_STARVE/threads" \
+  STUB_THREADS_COUNT="$EV_STARVE/threads_count" \
+  timeout 15 bash "$POLL" --pr 5 --interval 60 --safety-interval 2 --checkout "$CHECKOUT" >"$EV_STARVE/out" 2>&1) &
+mp_pid=$!
+wait_count "$EV_STARVE/threads_count" 1
+echo 3 >"$EV_STARVE/threads"
+sleep 0.8
+cat "$EV_CHECK_SUITE_FIXTURE" >&8
+wait_count "$EV_STARVE/count" 2
+sleep 0.8
+cat "$EV_CHECK_SUITE_FIXTURE" >&8
+wait_count "$EV_STARVE/count" 3
+wait_count "$EV_STARVE/threads_count" 2
+starve_polls=$(cat "$EV_STARVE/count" 2>/dev/null || echo 0)
+assert_eq "persistent safety deadline: non-review events faster than safety interval still run thread read" "2" \
+  "$(cat "$EV_STARVE/threads_count" 2>/dev/null || echo 0)"
+assert_eq "persistent safety deadline: thread read fired before poll % 4 (<= 4 polls)" "yes" \
+  "$( ((starve_polls <= 4)) && echo yes || echo "no ($starve_polls)")"
+echo 1 >"$EV_STARVE/merge_at"
+ev_json "com.github.pull_request.state.changed.v1" >&8
+wait "$mp_pid"
+assert_exit "persistent safety deadline: exits 0 on merge" 0 "$?"
+assert_contains "persistent safety deadline: emits review-thread change" "$(cat "$EV_STARVE/out")" "REVIEW-THREADS unresolved=3"
+exec 8>&-
 
 EV_B32_EOF="$TEST_TMPDIR/ev-b32-eof"
 mkdir -p "$EV_B32_EOF"

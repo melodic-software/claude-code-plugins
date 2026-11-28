@@ -14,17 +14,17 @@ branch has .github/workflows/pr-verify.yml. Contract: reference/monitor.md 3.0.1
 pull-request skill; the GitHub facts behind each read: reference/providers/github/pull-request/monitor.md
 "Poll checks over REST" in this plugin.
 
-  --checkout         the checkout of the PR's repository; target-repo.sh resolves the repository
-  --repo             the PR's base repository, named explicitly (a triangular flow); wins over --checkout
-  --interval         seconds between polls in fallback mode, default 90; every read is a conditional
-                     request, so a poll where nothing changed counts nothing against the REST rate limit
-  --safety-interval  max seconds between safety polls while gh event listen is active, default 600
-                     (clamped up to --interval if --interval is larger)
-  --no-events        disable gh event listen and poll on --interval (same as MONITOR_POLL_EVENTS=0)
-  --baseline         re-arm only: the file a --snapshot run of this script wrote
-  --snapshot         read the checks and the verdicts once, write them to this file under a marker line, then exit
-  --once             exit 0 at the end of the first poll that printed a check, comment, thread or verdict line
-  --verdict          read the pr-verify verdicts at the head once, print them, then exit
+  --checkout          the checkout of the PR's repository; target-repo.sh resolves the repository
+  --repo              the PR's base repository, named explicitly (a triangular flow); wins over --checkout
+  --interval          seconds between polls in fallback mode, default 90; every read is a conditional
+                      request, so a poll where nothing changed counts nothing against the REST rate limit
+  --safety-interval   max seconds between safety polls while gh event listen is active, default 600
+                      (clamped up to --interval if --interval is larger)
+  --no-events         disable gh event listen and poll on --interval (same as MONITOR_POLL_EVENTS=0)
+  --baseline          re-arm only: the file a --snapshot run of this script wrote
+  --snapshot          read the checks and the verdicts once, write them to this file under a marker line, then exit
+  --once              exit 0 at the end of the first poll that printed a check, comment, thread or verdict line
+  --verdict           read the pr-verify verdicts at the head once, print them, then exit
 
 Exit 0: the PR is merged or closed, the snapshot was written, a --once poll printed a line, or
         a --verdict run read the verdicts.
@@ -267,6 +267,7 @@ ev_fd_open=0
 ev_pid=""
 ev_review=0
 ev_safety=0
+ev_next_safety=0
 
 ev_stop() {
   if [[ "$ev_fd_open" -eq 1 ]]; then
@@ -314,8 +315,8 @@ ev_start() {
   ev_stop
 }
 
-ev_ignore_line() {
-  [[ -z "$1" || "$1" == *"Changes made before this point"* ]]
+ev_is_wakeup_line() {
+  [[ "$1" == "{"* || "$1" == *"Listening for events."* ]]
 }
 
 ev_note_line() {
@@ -333,16 +334,15 @@ ev_read_timed_out() {
 }
 
 ev_wait() {
-  local line rc drained deadline rem t0
+  local line rc drained rem t0
   ev_review=0
   ev_safety=0
   if [[ "$ev_active" -ne 1 ]]; then
     sleep "$INTERVAL"
     return 0
   fi
-  deadline=$((SECONDS + SAFETY_INTERVAL))
   while true; do
-    rem=$((deadline - SECONDS))
+    rem=$((ev_next_safety - SECONDS))
     if ((rem <= 0)); then
       ev_safety=1
       return 0
@@ -352,7 +352,7 @@ ev_wait() {
     IFS= read -r -t "$rem" line <&3 || rc=$?
     if ((rc == 0)); then
       line=${line%$'\r'}
-      ev_ignore_line "$line" && continue
+      ev_is_wakeup_line "$line" || continue
       ev_note_line "$line"
       drained=0
       while ((drained < 50)); do
@@ -362,12 +362,15 @@ ev_wait() {
         if ((rc == 0)); then
           line=${line%$'\r'}
           drained=$((drained + 1))
-          ev_ignore_line "$line" || ev_note_line "$line"
+          ev_is_wakeup_line "$line" && ev_note_line "$line"
         else
           ev_read_timed_out "$rc" $((SECONDS - t0)) "$EV_DRAIN_TIMEOUT" || ev_stop
           break
         fi
       done
+      if ((SECONDS >= ev_next_safety)); then
+        ev_safety=1
+      fi
       return 0
     fi
     if ev_read_timed_out "$rc" $((SECONDS - t0)) "$rem"; then
@@ -495,6 +498,7 @@ while true; do
       [[ "$poll" -gt 0 ]] && echo "REVIEW-THREADS unresolved=$cur_threads" && emitted=1
       prev_threads="$cur_threads"
     fi
+    ev_next_safety=$((SECONDS + SAFETY_INTERVAL))
   fi
   if grep -qiE 'rate limit|HTTP 429' <<<"$errs"; then
     echo "RATE-LIMITED — watch stopped: $(grep -iE -m1 'rate limit|HTTP 429' <<<"$errs")"
