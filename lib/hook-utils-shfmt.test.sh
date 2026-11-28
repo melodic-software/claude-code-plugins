@@ -264,11 +264,13 @@ reason_is 'the refusal names a missing shfmt' 'shfmt is not on PATH' "$(stub_dir
 reason_is 'the refusal names a missing jq' 'jq is not on PATH' "$(stub_dir no-jq shfmt)"
 reason_is 'the refusal names the timeout' 'shfmt ran past 1 s' "$(stub_dir slow jq sleep)" 1
 reason_is 'the timeout refusal names status 142' 'shfmt ran past 1 s (status 142 after ' "$(stub_dir slow jq sleep)" 1
-d=$(stub_dir signalled jq)
+d=$(stub_dir signaled jq)
+# shellcheck disable=SC2016  # the stub expands these
 stub_shfmt "$d" 'kill -TERM $$'
 reason_is 'a signal death is not called a timeout' 'shfmt or jq ended on signal 15 after ' "$d"
 reason_is 'a signal death names its status' 'not on the 5 s bound (status 143)' "$d"
 d=$(stub_dir orphaned jq)
+# shellcheck disable=SC2016  # the stub expands these
 stub_shfmt "$d" 'kill -KILL $PPID'
 reason_is 'a lost exit status is not called a timeout' "shfmt's exit status never reached its reader" "$d"
 reason_is 'a lost exit status names status 254' 'inside the 5 s bound (status 254)' "$d"
