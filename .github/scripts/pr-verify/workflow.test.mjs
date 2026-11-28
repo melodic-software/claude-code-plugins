@@ -1,4 +1,4 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/pr-review-main/write-verdict.mjs .github/scripts/lib/trusted-actors.mjs lib/publish-gate.mjs .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.schema.json .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/pr-review-main/write-verdict.mjs .github/scripts/lib/trusted-actors.mjs lib/publish-gate.mjs .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.schema.json .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json .github/scripts/pr-verify/fixtures/status-api.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -1397,8 +1397,11 @@ const reportScript = () =>
 const HEAD = "a".repeat(40);
 const MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs";
 const TRUSTED = [{ id: 100, login: "maintainer", kind: "human" }, { id: 41898282, login: "github-actions[bot]", kind: "app" }];
-const review = (id, login, state, commit = HEAD, at = "2026-11-28T10:00:00Z") => ({ id: 1, user: { id, login, type: "User" }, state, commit_id: commit, submitted_at: at });
-const combined = (...statuses) => ({ state: "pending", statuses: statuses.map(([context, state]) => ({ context, state })) });
+const API = JSON.parse(readFileSync(new URL("fixtures/status-api.json", import.meta.url), "utf8"));
+const [REVIEW] = API.reviews;
+const [ENTRY] = API.combined_status.statuses;
+const review = (id, login, state, commit = HEAD, at = "2026-11-28T10:00:00Z") => ({ ...REVIEW, user: { ...REVIEW.user, id, login }, state, commit_id: commit, submitted_at: at });
+const combined = (...statuses) => ({ ...API.combined_status, sha: HEAD, state: "pending", statuses: statuses.map(([context, state]) => ({ ...ENTRY, context, state })) });
 const GH_STUB = (dir, args, fails) =>
   [
     "#!/bin/sh",

@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-merge/merge-holds.mjs
+// test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -77,12 +77,15 @@ test("lift-verify-fail's if: admits exactly the approval runs rerun-ci-status ad
   assert.equal(lifts, 1);
 });
 
-const review = (id, login, state, commit = HEAD, type = "User", at = "2026-11-28T10:00:00Z") => ({ id: 1, user: { id, login, type }, state, commit_id: commit, submitted_at: at });
-const pull = (overrides = {}) => ({ number: 41, state: "open", head: { sha: HEAD, repo: { full_name: REPO } }, base: { ref: "main" }, ...overrides });
-const status = (state) => ({
-  state: "failure",
-  statuses: [{ context: "CI Status", state: "success", updated_at: "2026-11-28T12:00:00Z" }, ...(state ? [{ context: "pr-verify", state, updated_at: "2026-11-28T09:00:00Z" }] : [])],
-});
+const API = JSON.parse(readFileSync(new URL("../pr-verify/fixtures/status-api.json", import.meta.url), "utf8"));
+const [REVIEW] = API.reviews;
+const [PULL] = API.commit_pulls;
+const [ENTRY] = API.combined_status.statuses;
+const review = (id, login, state, commit = HEAD, type = "User", at = "2026-11-28T10:00:00Z") => ({ ...REVIEW, user: { ...REVIEW.user, id, login, type }, state, commit_id: commit, submitted_at: at });
+const pull = (overrides = {}) => ({ ...PULL, number: 41, head: { ...PULL.head, sha: HEAD }, ...overrides });
+const entry = (context, state, updated_at = ENTRY.updated_at) => ({ ...ENTRY, context, state, updated_at });
+const combined = (state, ...statuses) => ({ ...API.combined_status, sha: HEAD, state, statuses });
+const status = (state) => combined("failure", entry("CI Status", "success", "2026-11-28T12:00:00Z"), ...(state ? [entry("pr-verify", state, "2026-11-28T09:00:00Z")] : []));
 const KYLE_APPROVES = [review(KYLE, "kyle-sexton", "APPROVED")];
 
 const STUB = (dir, args, fails) =>
@@ -175,7 +178,7 @@ test("lift-verify-fail cuts the success description to GitHub's 140 characters",
 
 test("a newer status in another context does not hide pr-verify's", () => {
   for (const [state, expected] of [["failure", 1], ["success", 0]]) {
-    const statuses = { state: "pending", statuses: [{ context: "pr-verify-notes", state: "success" }, { context: "CI Status", state: "pending" }, { context: "pr-verify", state }] };
+    const statuses = combined("pending", entry("pr-verify-notes", "success"), entry("CI Status", "pending"), entry("pr-verify", state));
     assert.equal(posts(lift({ statuses })), expected, state);
   }
 });
@@ -205,9 +208,9 @@ test("no single open same-repository pull request into main at the head gives a 
     ["zero", []],
     ["two", [pull(), pull({ number: 42 })]],
     ["closed", [pull({ state: "closed" })]],
-    ["moved head", [pull({ head: { sha: "b".repeat(40), repo: { full_name: REPO } } })]],
+    ["moved head", [pull({ head: { ...PULL.head, sha: "b".repeat(40) } })]],
     ["fork head", [pull({ head: { sha: HEAD, repo: { full_name: "fork/claude-code-plugins" } } })]],
-    ["not into main", [pull({ base: { ref: "release" } })]],
+    ["not into main", [pull({ base: { ...PULL.base, ref: "release" } })]],
   ]) {
     const run = lift({ pulls });
     assert.equal(run.status, 0, why);

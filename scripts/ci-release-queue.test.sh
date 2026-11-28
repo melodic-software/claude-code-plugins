@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh
+# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/pr-verify/fixtures/status-api.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -59,7 +59,8 @@ run() {
   LAST_STATUS=$?
   ENQUEUED="$(grep -c enqueuePullRequest "$TMP_ROOT/gh.log")"
 }
-status() { printf '[{"context":"pr-verify","state":"%s","creator":{"id":%s}}]' "$1" "${2:-41898282}"; }
+FIXTURE="$ROOT/.github/scripts/pr-verify/fixtures/status-api.json"
+status() { jq -c --arg state "$1" --argjson id "${2:-41898282}" '[.statuses[0] | .context = "pr-verify" | .state = $state | .creator.id = $id]' "$FIXTURE"; }
 
 for case in '[]|not posted' "$(status pending)|pending" "$(status success 12345)|not posted"; do
   run "${case%|*}"
