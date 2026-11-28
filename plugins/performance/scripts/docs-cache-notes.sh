@@ -280,7 +280,7 @@ dc_key_stale_notes() {
     | [inputs | (try fromjson catch null) as $j
        | select(($j | type) == "object" and $j.store_version == $v and $j.key == $k and ($j.sections | type) == "array")
        | {file: input_filename, note: $j, valid: all($j.sections[]; $ids[.sha256] != null)}] as $notes
-    | ($notes[] | select(.valid | not) | .file),
+    | ($notes[] | select((.valid | not) and .note.id != $keep) | .file),
       (if $cap > 0 then
         ($notes | map(select(.valid))
          | sort_by(.note.date, (.note.id == $keep), .note.id)
@@ -289,7 +289,7 @@ dc_key_stale_notes() {
 }
 
 dc_note_put() {
-  local model="" session="" question="" sections="" file="" text id ids=() bodies=() span found b secs="" json tf rc quoted_spans_count=0 stale_f
+  local model="" session="" question="" sections="" file="" text id ids=() bodies=() span found b secs="" json tf rc quoted_spans_count=0 stale_f cur_map=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
     --model | --session | --question | --sections | --file)
@@ -372,9 +372,15 @@ dc_note_put() {
     return 2
   fi
   DC_NOTE_ID="${id:0:16}"
-  while IFS= read -r stale_f; do
-    [[ -n "$stale_f" && -f "$stale_f" ]] || continue
-    rm -f "$stale_f"
-  done < <(dc_key_stale_notes "$DC_KEY" "$DC_ENTRY/map.tsv" "$DC_CFG_max_notes_per_key" "$id")
+  dc_ptr "${DC_KEY:0:16}"
+  if [[ "$P_NAME" =~ ^([0-9a-f]{64})-([0-9a-f]{64})$ ]]; then
+    cur_map="$DC_DIR/entries/${BASH_REMATCH[1]:0:16}-${BASH_REMATCH[2]:0:16}/map.tsv"
+  fi
+  if [[ -n "$cur_map" && -f "$cur_map" ]]; then
+    while IFS= read -r stale_f; do
+      [[ -n "$stale_f" && -f "$stale_f" ]] || continue
+      rm -f "$stale_f"
+    done < <(dc_key_stale_notes "$DC_KEY" "$cur_map" "$DC_CFG_max_notes_per_key" "$id")
+  fi
   dc_prune >/dev/null 2>&1 || true
 }
