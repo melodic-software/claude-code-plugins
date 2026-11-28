@@ -1432,7 +1432,7 @@ def _check_headings(doc: Doc, f: Findings, expected: tuple[str, ...]) -> None:
         if not body_lines:
             if title in OPEN_QUESTIONS_TITLES:
                 f.warn(
-                    f"{title}: empty; defaulted to 'None.' (add a half-line reason if none are open)"
+                    f"{title}: empty; write 'None.' plus a half-line reason (WARN only, does not block delivery)"
                 )
             else:
                 f.fail(f"{title}: empty; write 'None.' plus a reason")
@@ -1947,9 +1947,16 @@ def _size_finding_4(doc: Doc, rel: str) -> tuple[str, str] | None:
             key=lambda pair: pair[1],
         )
         over = core + carried - cap
+        if over <= held:
+            cut_hint = f"shrink {name} by at least {over} bytes"
+        else:
+            cut_hint = (
+                f"shrink {name} ({held} bytes) and other binding sections by at least "
+                f"{over} bytes total ({name} alone cannot clear the cap)"
+            )
         return (
             "OVER-CAP",
-            f"OVER-CAP: {name} holds {held} bytes, and the binding and carried sections alone are over the {cap}-byte handoff-file cap ({_size_text(core, carried, written)}); remedy: shrink {name} by at least {over} bytes (retire what no longer binds through the 'retire' list, and leave settled history in {rel} with a pointer from Review before you continue)",
+            f"OVER-CAP: {name} holds {held} bytes, and the binding and carried sections alone are over the {cap}-byte handoff-file cap ({_size_text(core, carried, written)}); remedy: {cut_hint} (retire what no longer binds through the 'retire' list, and leave settled history in {rel} with a pointer from Review before you continue)",
         )
     if size > cap:
         return (

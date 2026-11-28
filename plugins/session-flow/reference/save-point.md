@@ -671,7 +671,8 @@ to validate.
 For an [urgent handoff](#urgent-handoff), use its repair limit and failure banner.
 
 - **The verdict decides which rails are pasted.** `fill` writes the file, then prints its
-  verdict (ending in `deliverable` or `not deliverable`) and the rails, whatever the verdict.
+  `validate:` verdict line (ending in `deliverable` or `not deliverable`, above the rails in `fill`
+  and `amend`, and as the last line of `validate`) and the rails, whatever the verdict.
   **Stop on `deliverable`**: PASS, WARN-only, `UNVALIDATED`, and `OVER-CAP`-only runs are
   deliverable, WARNs never block delivery, and the rails `fill` printed are the block to paste.
   On `not deliverable` (FAIL), the rails `fill` printed are not the resume prompt yet: apply

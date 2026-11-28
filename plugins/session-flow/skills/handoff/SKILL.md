@@ -423,7 +423,8 @@ the panel, the checklist and the prompt as it says, in this same order.
   actions are ordered by it where free; no section dropped, resume-prompt shape untouched, and a
   goal-conflicting purpose flagged rather than obeyed. No purpose given → nothing to tick
 - [ ] `fill`'s verdict quoted here as `validate: exit 0` (WARN lines listed and ruled on,
-  secret-shape hits included). Check the validator's last line (`deliverable` or `not deliverable`):
+  secret-shape hits included). Check the `validate:` verdict line (last line of `validate`; line
+  above the rails in `fill` and `amend`):
   **stop on `deliverable`** (PASS, WARN-only, and `OVER-CAP`-only runs are deliverable; WARNs do not
   block delivery). On `not deliverable` (FAIL), apply each finding's remedy line once and re-run
   `validate`, at most three attempts total, and **stop after one unchanged repeat of a FAIL**, except

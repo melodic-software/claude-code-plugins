@@ -185,5 +185,32 @@ def test_empty_open_questions_defaults_to_none_with_warn_and_is_deliverable(tmp_
     )
     res = run("validate", str(hop1))
     assert res.returncode == 0, out(res) + err(res)
-    assert "WARN: Open questions: empty; defaulted to 'None.'" in out(res)
+    assert (
+        "WARN: Open questions: empty; write 'None.' plus a half-line reason (WARN only, does not block delivery)"
+        in out(res)
+    )
+    assert _last_line(res).endswith("(deliverable)"), out(res)
+
+
+def test_over_cap_notes_multiple_sections_when_overage_exceeds_largest(tmp_path):
+    repo = _make_repo(tmp_path)
+    hop1 = _new_shape4(repo, tmp_path)
+    big_rules = "\n".join(
+        f"- [R{i}] Rule {i}: keep every migration reversible and verified on staging."
+        for i in range(1, 320)
+    )
+    big_decisions = "\n".join(
+        f"- [D{i}] Decision {i}: keep every schema version backward-compatible across rollouts."
+        for i in range(1, 320)
+    )
+    values = _shape4_values(rules=big_rules, decisions=big_decisions)
+    filled = _fill(hop1, tmp_path, values)
+    assert filled.returncode == 0, out(filled) + err(filled)
+
+    res = run("validate", str(hop1))
+    assert res.returncode == 1, out(res) + err(res)
+    over_lines = [ln for ln in out(res).splitlines() if "OVER-CAP:" in ln]
+    assert len(over_lines) == 1, out(res)
+    assert "and other binding sections by at least" in over_lines[0]
+    assert "alone cannot clear the cap" in over_lines[0]
     assert _last_line(res).endswith("(deliverable)"), out(res)
