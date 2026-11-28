@@ -406,7 +406,7 @@ while IFS=$'\t' read -r c_kind c_a c_b; do
     TEST)
       id="$c_a"
       f="$c_b"
-      if [[ -z "$id" ]]; then
+      if [[ -z "$id" || "$id" == "-" ]]; then
         tc_unclaimed=$((tc_unclaimed + 1))
         file_adapter[$f]=""
         continue

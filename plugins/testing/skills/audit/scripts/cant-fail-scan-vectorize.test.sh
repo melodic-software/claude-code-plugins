@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
+# test-scope: plugins/testing/skills/audit/adapters/*.yaml
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/cant-fail-scan.sh"
@@ -254,6 +257,28 @@ assert d["counts"]["gating"] == 1, d["counts"]
 assert d["findings"][0]["path"] == "js_fail.test.js", d["findings"]
 ' <<<"$batch_out" 2>/dev/null || batch_ok=$?
 assert_eq "batched multi-file scan has zero cross-file state leaks and ignores ambient LINES" "0" "$batch_ok"
+
+UNCL_REPO="$TEST_TMPDIR/unclaimed-repo"
+init_repo "$UNCL_REPO"
+mkdir -p "$UNCL_REPO/docs/conventions" "$UNCL_REPO/extra"
+cat >"$UNCL_REPO/docs/conventions/testing.yaml" <<'EOF'
+paths:
+  include:
+    - extra/unclaimed.txt
+EOF
+printf 'not a test\n' >"$UNCL_REPO/extra/unclaimed.txt"
+cat >"$UNCL_REPO/ok.test.js" <<'EOF'
+import { test, expect } from "vitest";
+test("ok", () => {
+  expect(1 + 1).toBe(2);
+});
+EOF
+commit_all "$UNCL_REPO"
+uncl_rc=0
+uncl_out="$(bash "$SCAN" --repo "$UNCL_REPO" 2>&1)" || uncl_rc=$?
+assert_eq "paths.include unclaimed file does not error on empty adapter sentinel" "0" "$uncl_rc"
+assert_contains "paths.include unclaimed file is counted in coverage" "$uncl_out" "included but claimed by no adapter: 1"
+assert_not_contains "paths.include unclaimed file causes no bad array subscript" "$uncl_out" "bad array subscript"
 
 if [[ "$FAIL" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$PASS"

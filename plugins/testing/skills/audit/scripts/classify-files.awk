@@ -159,12 +159,12 @@ function classify_with_content(path, cand_n, cand_id, cand_kind,    i, id, ln, r
   }
 
   if (cand_n == 0) {
-    print "TEST\t\t" path
+    print "TEST\t-\t" path
     next
   }
 
   picked = classify_with_content(path, cand_n, cand_id, cand_kind)
   if (picked != "" || forced) {
-    print "TEST\t" picked "\t" path
+    print "TEST\t" (picked != "" ? picked : "-") "\t" path
   }
 }
