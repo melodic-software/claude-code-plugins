@@ -77,6 +77,7 @@ cm_abs_forwarded_args() {
         continue
       fi
       ;;
+    *) ;;
     esac
     CM_NORMALIZED_ARGS+=("$1")
     shift

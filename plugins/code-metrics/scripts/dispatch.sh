@@ -385,6 +385,7 @@ if [[ "$in_git" == "true" && "$MODE" == "all" && ${#PATHS[@]} -eq 0 ]]; then
       fi
       git rev-parse --git-path info/attributes 2>/dev/null || true
       git config --path --get core.attributesFile 2>/dev/null || true
+      printf '%s\n' "${XDG_CONFIG_HOME:-${HOME:-}/.config}/git/attributes" "/etc/gitattributes"
     )
     if [[ -n "$repo_top" && ${#attr_files[@]} -gt 0 ]] && grep -q 'working-tree-encoding' "${attr_files[@]}" 2>/dev/null; then
       cut -f2 "$WORK/tracked-stage" | git -C "$repo_top" -c core.quotePath=false check-attr --stdin working-tree-encoding 2>/dev/null |

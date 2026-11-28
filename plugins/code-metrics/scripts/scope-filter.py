@@ -101,7 +101,7 @@ def _check_text_file(path: str) -> tuple[bool, str | None]:
     if not stat.S_ISREG(st.st_mode):
         return False, None
     try:
-        fd = os.open(path, os.O_RDONLY)
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0))
     except OSError as exc:
         return False, f"scope-filter.py: dropped, cannot read: {path} ({exc.strerror})"
     try:
