@@ -1,5 +1,6 @@
 import {
   AUTO_NOTE,
+  about,
   CATEGORIES,
   CHECK_EVERY,
   CLEAR_AFTER_PROMPTS,
@@ -225,7 +226,7 @@ const answered = (s: State, answer: string, toast?: string): Result => ({
   state: { ...s, card: null, asked: false },
   effects: [
     ...(toast ? [{ kind: 'toast', text: toast } as const] : []),
-    { kind: 'record', row: { answer } },
+    { kind: 'record', row: { answer, ...(s.card ? about(s.card.finding) : {}) } },
     { kind: 'store', key: 'typedPast', value: 0 },
     { kind: 'store', key: 'skip', value: 0 },
     { kind: 'invalidate' },
@@ -253,7 +254,7 @@ const replied = (s: State, e: Extract<Event, { kind: 'check-replied' }>, o: Opti
   let state = s
   const effects: Effect[] = []
   if (isCurrent && open !== null && s.card?.id === open.id && isResolved(text)) {
-    effects.push({ kind: 'ledger', path: open.ledger, line: 'resolved', finding: open.finding }, { kind: 'record', row: { answer: 'resolved' } }, { kind: 'invalidate' })
+    effects.push({ kind: 'ledger', path: open.ledger, line: 'resolved', finding: open.finding }, { kind: 'record', row: { answer: 'resolved', ...about(open.finding) } }, { kind: 'invalidate' })
     state = { ...undefer(state, open), card: null }
   }
   if (!isCurrent) return finish(state, 'stale', effects, { held: parsed.kind === 'finding' })
@@ -361,7 +362,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
           state: e.delivery === 'submit' ? { ...s, submitWaiting: false, pendingSubmit: null, nextTurnIsObserver: false } : s,
           effects: [{ kind: 'record', row: { answer: 'auto_send_failed', delivery: e.delivery, error: e.error } }],
         }
-      const effects: Effect[] = [{ kind: 'record', row: { answer: 'auto_sent', delivery: e.delivery, chars: e.chars, ...(e.stepsLate === undefined ? {} : { stepsLate: e.stepsLate }), ...(e.deferred === undefined ? {} : { deferred: e.deferred }) } }]
+      const effects: Effect[] = [{ kind: 'record', row: { answer: 'auto_sent', delivery: e.delivery, chars: e.chars, ...(e.stepsLate === undefined ? {} : { stepsLate: e.stepsLate }), ...(e.deferred === undefined ? {} : { deferred: e.deferred }), ...(card ? about(card.finding) : {}) } }]
       if (card === null) return { state: s, effects }
       effects.push({ kind: 'ledger', path: card.ledger, line: 'auto-sent', finding: card.finding, detail: e.delivery }, { kind: 'invalidate' })
       return { state: { ...s, card: { ...card, sent: e.delivery } }, effects }
@@ -379,7 +380,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
       return {
         state: { ...s, card: null },
         effects: [
-          { kind: 'record', row: { answer: 'ignored' } },
+          { kind: 'record', row: { answer: 'ignored', ...about(card.finding) } },
           { kind: 'store', key: 'typedPast', value: typedPast },
           { kind: 'store', key: 'skip', value: checksToSkipAfterIgnored(typedPast, { free: o.ignoredFree, max: o.skipMax }) },
           { kind: 'invalidate' },
@@ -426,7 +427,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
       }
       if (e.answer === 'not_relevant' && s.dismissed !== null) effects.push({ kind: 'store', key: 'notRelevant', value: remember(e.notRelevant, s.dismissed.finding, o.listMax) })
       if (e.answer === 'unclear') effects.push({ kind: 'store', key: 'unclear', value: e.unclear + 1 })
-      effects.push({ kind: 'record', row: { answer: e.answer } }, { kind: 'invalidate' })
+      effects.push({ kind: 'record', row: { answer: e.answer, ...(s.dismissed ? about(s.dismissed) : {}) } }, { kind: 'invalidate' })
       return { state, effects }
     }
   }
