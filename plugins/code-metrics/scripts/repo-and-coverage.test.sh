@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# test-scope: plugins/code-metrics/scripts/dispatch.sh plugins/code-metrics/scripts/entry-common.sh plugins/code-metrics/scripts/pathglob.py plugins/code-metrics/scripts/scope-filter.py plugins/code-metrics/scripts/detect-languages.sh plugins/code-metrics/skills/audit/scripts/audit-size.sh plugins/code-metrics/skills/audit/scripts/audit-complexity.sh plugins/code-metrics/skills/audit/scripts/audit-type-debt.sh plugins/code-metrics/skills/audit-duplication/scripts/audit-duplication.sh plugins/code-metrics/skills/audit-coverage/scripts/audit-coverage.sh
+set -o pipefail
+
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
+PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+CASE_NUM=0
+FAILED=0
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
+
+PY=python3
+command -v python3 >/dev/null 2>&1 || PY=python
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+REPO="$TMP/sample-repo"
+mkdir -p "$REPO/src"
+cat >"$REPO/src/app.py" <<'EOF'
+def add(a: int, b: int) -> int:
+    return a + b
+EOF
+(
+  cd "$REPO" &&
+    git init -q &&
+    git config user.email test@example.com &&
+    git config user.name test &&
+    git add -A &&
+    git commit --no-gpg-sign -qm init
+)
+
+STUBS="$TMP/stubs"
+mkdir -p "$STUBS"
+MARKER="$TMP/lizard-ran"
+cat >"$STUBS/lizard" <<EOF
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "--version" ]]; then
+  echo "lizard 1.24.0"
+  exit 0
+fi
+touch "$MARKER"
+exit 0
+EOF
+chmod +x "$STUBS/lizard"
+
+OUTSIDE="$TMP/outside"
+mkdir -p "$OUTSIDE"
+
+cov_out="$(cd "$REPO" && PATH="$STUBS:$PATH" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/skills/audit-coverage/scripts/audit-coverage.sh" --json --all 2>/dev/null)"
+cov_rc=$?
+assert_eq "empty coverage short-circuits with exit 0" 0 "$cov_rc"
+assert_eq "empty coverage skips lizard complexity collector" 0 "$([[ -e "$MARKER" ]] && echo 1 || echo 0)"
+cov_status="$(printf '%s' "$cov_out" | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["status"])')"
+assert_eq "empty coverage reports status empty" "empty" "$cov_status"
+
+for pair in \
+  "audit-size:$PLUGIN_ROOT/skills/audit/scripts/audit-size.sh" \
+  "audit-complexity:$PLUGIN_ROOT/skills/audit/scripts/audit-complexity.sh" \
+  "audit-type-debt:$PLUGIN_ROOT/skills/audit/scripts/audit-type-debt.sh" \
+  "audit-duplication:$PLUGIN_ROOT/skills/audit-duplication/scripts/audit-duplication.sh" \
+  "audit-coverage:$PLUGIN_ROOT/skills/audit-coverage/scripts/audit-coverage.sh"; do
+  label="${pair%%:*}"
+  script="${pair#*:}"
+  in_doc="$(cd "$REPO" && CODE_METRICS_HOME="$TMP" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$script" --json --all 2>/dev/null)"
+  in_rc=$?
+  out_doc="$(cd "$OUTSIDE" && CODE_METRICS_HOME="$TMP" CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$script" --repo "$REPO" --json --all 2>/dev/null)"
+  out_rc=$?
+  assert_eq "$label --repo exits same as in-repo" "$in_rc" "$out_rc"
+  match="$(printf '%s\n\x1e%s' "$in_doc" "$out_doc" | "$PY" -c '
+import json, sys
+a, b = (json.loads(p) for p in sys.stdin.read().split("\x1e"))
+ok = (
+    a.get("skill") == b.get("skill")
+    and a.get("root") == b.get("root")
+    and a.get("status") == b.get("status")
+    and a.get("measures") == b.get("measures")
+)
+print("same" if ok else "diff")
+')"
+  assert_eq "$label --repo matches in-repo JSON" "same" "$match"
+done
+
+bad_rc=0
+(cd "$OUTSIDE" && CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$PLUGIN_ROOT/skills/audit/scripts/audit-size.sh" --repo "$TMP/no-such-dir" --json --all >/dev/null 2>&1) || bad_rc=$?
+assert_eq "non-existent --repo exits 2" 2 "$bad_rc"
+
+printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
+exit "$FAILED"

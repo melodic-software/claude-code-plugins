@@ -119,6 +119,50 @@ class CommandLineTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(result.stdout, "")
 
+    def test_exclude_from_batches_multiple_globs_in_one_call(self) -> None:
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            patterns = root / "patterns.txt"
+            patterns.write_text(
+                "**/vendor/**\n*.min.js\n**/empty/**\n", encoding="utf-8"
+            )
+            scope_map = root / "scope.tsv"
+            scope_map.write_text(
+                "src/a.py\t../src/a.py\n"
+                "pkg/vendor/x.py\t../pkg/vendor/x.py\n"
+                "web/app.min.js\t../web/app.min.js\n"
+                "pkg/vendor/lib.min.js\t../pkg/vendor/lib.min.js\n",
+                encoding="utf-8",
+            )
+            kept = root / "kept.txt"
+            counts = root / "counts.json"
+            result = run(
+                "--exclude-from",
+                str(patterns),
+                "--paths-from",
+                str(scope_map),
+                "--kept-out",
+                str(kept),
+                "--counts-out",
+                str(counts),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                kept.read_text(encoding="utf-8").splitlines(), ["../src/a.py"]
+            )
+            data = json.loads(counts.read_text(encoding="utf-8"))
+            self.assertEqual(data["excluded"], 3)
+            self.assertEqual(
+                data["rows"],
+                [
+                    {"pattern": "**/vendor/**", "files": 2},
+                    {"pattern": "*.min.js", "files": 2},
+                ],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

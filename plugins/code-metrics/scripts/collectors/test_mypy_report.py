@@ -168,7 +168,9 @@ class MypyReportCollectTests(unittest.TestCase):
                 (f"{SOURCES}/cm_sample.py", None, []),
             )
             self.assertEqual(file_row["values"], values)
-            self.assertEqual((language_row["file"], language_row["function"]), (None, None))
+            self.assertEqual(
+                (language_row["file"], language_row["function"]), (None, None)
+            )
             self.assertEqual(language_row["language"], "python")
             self.assertEqual(language_row["collector"], "mypy-report")
             self.assertEqual(language_row["values"], values)
@@ -193,7 +195,9 @@ class MypyReportCollectTests(unittest.TestCase):
             cwd=Path(tmp),
         )
 
-    def test_module_rows_map_to_scope_files_and_the_language_row_sums_them(self) -> None:
+    def test_module_rows_map_to_scope_files_and_the_language_row_sums_them(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = self._collect_modules(tmp, "pkg/a.py", "pkg-x/b.py", "c.py")
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -207,7 +211,9 @@ class MypyReportCollectTests(unittest.TestCase):
                     ("c.py", (0, 6, 100.0)),
                 ],
             )
-            self.assertEqual(rows[0]["labels"], ["language-total", "mypy-reported-errors"])
+            self.assertEqual(
+                rows[0]["labels"], ["language-total", "mypy-reported-errors"]
+            )
             self.assertEqual([r["labels"] for r in rows[1:]], [[], [], []])
 
     def test_a_src_layout_matches_the_shorter_names_a_config_base_gives(self) -> None:
@@ -304,7 +310,9 @@ class MypyReportCollectTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             language_row = rows_of(result)[0]
-            self.assertEqual(language_row["labels"], ["language-total", "mypy-reported-errors"])
+            self.assertEqual(
+                language_row["labels"], ["language-total", "mypy-reported-errors"]
+            )
             self.assertEqual(language_row["values"]["expressions_total"], 13)
             self.assertEqual(
                 result.stderr.strip(), "mypy reported 1 error (0 missing stubs)"
@@ -717,6 +725,51 @@ class MypyReportCollisionTests(unittest.TestCase):
         )
         self.assertIsNone(module._refused_duplicate(DUPLICATE_LINE, ["a-dir/mod.py"]))
         self.assertIsNone(module._refused_duplicate("mypy: error: bad flag", scope))
+        dual = (
+            "pkg/harness/stub.py: error: Source file found twice under different "
+            'module names: "stub" and "harness.stub"'
+        )
+        self.assertEqual(
+            module._refused_duplicate(dual + "\n", ["pkg/harness/stub.py", "ok.py"]),
+            ("pkg/harness/stub.py", "stub"),
+        )
+
+    def test_source_file_found_twice_is_held_out_and_remaining_files_measured(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            argv_log = Path(tmp) / "argv"
+            note = Path(tmp) / "partial"
+            dual_line = (
+                "b-dir/stub.py: error: Source file found twice under different "
+                'module names: "stub" and "b_dir.stub"'
+            )
+            make_stub(
+                Path(tmp),
+                capture=COLLISION,
+                argv_log=argv_log,
+                refuse=("b-dir/stub.py", dual_line),
+            )
+            result = run_adapter(
+                SCRIPT,
+                "mypy",
+                "collect",
+                "python",
+                "type_coverage",
+                "a-dir/mod.py",
+                "b-dir/stub.py",
+                "ok/other.py",
+                path_prefix=Path(tmp),
+                cwd=Path(tmp),
+                env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rows = rows_of(result)
+            self.assertEqual(
+                [r["file"] for r in rows], [None, "a-dir/mod.py", "ok/other.py"]
+            )
+            self.assertEqual(rows[0]["labels"], ["language-total", "partial"])
+            self.assertIn("b-dir/stub.py", note.read_text(encoding="utf-8"))
 
 
 class MypyReportErrorNoteTests(unittest.TestCase):

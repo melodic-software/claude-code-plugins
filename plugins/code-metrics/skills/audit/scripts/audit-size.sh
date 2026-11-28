@@ -6,7 +6,7 @@ USAGE="$(
 /code-metrics:audit size entry point: lines per file, comment-aware when
 `scc` resolves, comment-agnostic from the bundled counter otherwise.
 
-  audit-size.sh [--json] [--all] [--base <ref>] [--file-lines <n>] [--commits-since <date>] [--check] [--config <resolved.json>] [<path>...]
+  audit-size.sh [--json] [--all] [--base <ref>] [--repo <dir>] [--file-lines <n>] [--commits-since <date>] [--check] [--config <resolved.json>] [<path>...]
 
 `--file-lines <n>` replaces the resolved `size.file_lines` reference for this
 run, and the report names the option as the layer that supplied it.
@@ -47,6 +47,10 @@ source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 cm_require_python audit-size.sh
 
 cm_split_config "${ARGS[@]}"
+if [[ -n "$CM_REPO" ]]; then
+  [[ -z "$CM_CONFIG" ]] || CM_CONFIG="$(cm_abs_path "$CM_CONFIG")"
+  cm_enter_repo "$CM_REPO"
+fi
 if [[ -z "$CM_CONFIG" ]]; then
   CM_CONFIG="$WORK/config.json"
   cm_resolve_config "$CM_CONFIG" || exit 2

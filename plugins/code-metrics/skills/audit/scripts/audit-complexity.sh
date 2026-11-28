@@ -5,10 +5,11 @@ USAGE="$(
   cat <<'EOF'
 /code-metrics:audit complexity entry point: cyclomatic and cognitive complexity and Halstead
 difficulty for the files in scope.
-  audit-complexity.sh [--json] [--all] [--base <ref>] [--config <resolved.json>] [<path>...]
+  audit-complexity.sh [--json] [--all] [--base <ref>] [--repo <dir>] [--config <resolved.json>] [<path>...]
   --json                    print the code-metrics/v3 document instead of the report
   --all                     measure every file, not the change
   --base <ref>              measure the change from the merge-base with <ref>
+  --repo <dir>              anchor the scan inside <dir>
   --config <resolved.json>  a resolved configuration
 Exit: 0 report produced; 2 usage error; 3 a collector ran and produced nothing parseable.
 EOF
@@ -27,6 +28,14 @@ trap 'rm -rf "$WORK"' EXIT
 # shellcheck source=../../../scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 cm_require_python audit-complexity.sh
+
+if [[ -n "$CM_REPO" ]]; then
+  cm_split_config "${ARGS[@]}"
+  [[ -z "$CM_CONFIG" ]] || CM_CONFIG="$(cm_abs_path "$CM_CONFIG")"
+  cm_enter_repo "$CM_REPO"
+  ARGS=("${CM_PASS_ARGS[@]}")
+  [[ -z "$CM_CONFIG" ]] || ARGS=(--config "$CM_CONFIG" "${ARGS[@]}")
+fi
 
 bash "$DISPATCH" audit-complexity --measures cyclomatic,cognitive,halstead "${ARGS[@]}" >"$WORK/report.json"
 rc=$?
