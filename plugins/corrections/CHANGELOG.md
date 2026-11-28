@@ -3,6 +3,14 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.2] - 2026-11-28
+
+### Fixed
+
+- Below the threshold, `/corrections:codify` treats a forecast of the rung, check or proof as a proposal, so it stops at the count.
+- `/corrections:codify` puts the judgment part of a mixed mistake on `automated-review` when a reviewer can judge it, instead of picking any guidance rung.
+- A codify proposal's build hand-off names the tool the repository already runs that the check is built in.
+
 ## [1.11.1] - 2026-11-28
 
 ### Fixed
