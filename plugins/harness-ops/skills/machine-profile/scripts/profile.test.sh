@@ -6,14 +6,32 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/profile.sh"
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }
-fail() { FAILED=$((FAILED + 1)); printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2; }
+fail() {
+  FAILED=$((FAILED + 1))
+  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
+}
 expect_eq() { if [[ "$3" == "$2" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 expect_has() { if [[ "$3" == *"$2"* ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 expect_lacks() { if [[ "$3" != *"$2"* ]]; then pass "$1"; else fail "$1" "no $2" "$3"; fi; }
 
-command -v jq >/dev/null 2>&1 || { echo "SKIP: jq is not installed"; exit 0; }
-command -v sha256sum >/dev/null 2>&1 || { echo "SKIP: sha256sum is not installed"; exit 0; }
-find . -maxdepth 0 -printf '' >/dev/null 2>&1 || { echo "SKIP: find -printf is not available"; exit 0; }
+command -v jq >/dev/null 2>&1 || {
+  echo "SKIP: jq is not installed"
+  exit 0
+}
+command -v sha256sum >/dev/null 2>&1 || {
+  echo "SKIP: sha256sum is not installed"
+  exit 0
+}
+find . -maxdepth 0 -printf '' >/dev/null 2>&1 || {
+  echo "SKIP: find -printf is not available"
+  exit 0
+}
+
+NODE="$(command -v node)" || {
+  echo "SKIP: node is not installed"
+  exit 0
+}
+PRODUCER="$SCRIPT_DIR/../../prerequisites/scripts/check-prerequisites.mjs"
 
 FIX="$(mktemp -d)"
 OUT="$(mktemp -d)"
@@ -42,7 +60,49 @@ printf '[user]\n\temail = oss@example.invalid\n' >"$HOME/.gitconfig-oss"
 printf 'export GH_CONFIG_DIR="$HOME/.config/gh-work"\n' >"$HOME/work/.envrc"
 # shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$(pwd)/.gh"\n' >"$HOME/lab/.envrc"
-printf 'tool\tplugin\tstatus\tcheck\tinstall\nfixture-present\tplug-a\tpresent\t/plug-a:check\tinstall a\nfixture-missing\tplug-b\tmissing\t/plug-b:setup check\t\nmissing=1 present=1\n' >"$FIX/prereq.tsv"
+STUBS="$OUT/stubs"
+mkdir -p "$STUBS"
+stub() {
+  printf '#!/bin/sh\necho "%s"\n' "$2" >"$STUBS/$1"
+  chmod +x "$STUBS/$1"
+}
+req() {
+  local check=""
+  [[ -n "${5:-}" ]] && check=",\"check\":\"$5\""
+  printf '{"id":"%s","kind":"%s","need":"%s","for":["plugin"],"detect":%s,"degrade":"Without %s, the plugin does less.","install":{"docs":"install %s"}%s}' \
+    "$1" "$2" "$3" "$4" "$1" "$1" "$check"
+}
+plugin() {
+  local dir="$OUT/plugins/$1" joined
+  joined="$(
+    IFS=,
+    echo "${*:2}"
+  )"
+  mkdir -p "$dir/.claude-plugin"
+  printf '{"name":"%s"}\n' "$1" >"$dir/.claude-plugin/plugin.json"
+  printf '{"requires":[%s]}\n' "$joined" >"$dir/prerequisites.json"
+}
+produce() {
+  local args=() p
+  for p in "$@"; do args+=(--plugin-root "$OUT/plugins/$p"); done
+  PATH="$STUBS" "$NODE" "$PRODUCER" "${args[@]}"
+}
+unset PROFILE_TEST_UNSET_VAR
+stub fixture-present present
+stub fixture-shared "fixture-shared 1.0"
+stub fixture-unread "no version here"
+# shellcheck disable=SC2016  # the manifest holds the literal token
+pkg_detect='{"module":"fixture-pkg","paths":["${CLAUDE_PLUGIN_DATA}/node_modules"]}'
+plugin plug-a "$(req fixture-present cli required '{"any":["fixture-present"]}' /plug-a:check)" \
+  "$(req fixture-shared cli required '{"any":["fixture-shared"]}')" \
+  "$(req fixture-env env optional '{"name":"PROFILE_TEST_UNSET_VAR"}')" \
+  "$(req fixture-mcp mcp optional '{"server":"fixture-mcp"}')"
+plugin plug-b "$(req fixture-missing cli optional '{"any":["fixture-missing"]}' '/plug-b:setup check')" \
+  "$(req fixture-shared cli required '{"any":["fixture-shared"],"version":{"args":["--version"],"pattern":"([0-9.]+)","min":"2.0"}}')" \
+  "$(req fixture-unread cli optional '{"any":["fixture-unread"],"version":{"args":["--version"],"pattern":"v([0-9.]+)","min":"1.0"}}')" \
+  "$(req fixture-pkg node-pkg optional "$pkg_detect")"
+produce plug-a plug-b >"$FIX/prereq.tsv"
+expect_has "the producer wrote the fixture table" $'plug-b\tfixture-shared\tcli\trequired\toutdated' "$(cat "$FIX/prereq.tsv")"
 git -C "$FIX/repo" init -q
 git -C "$FIX/repo" -c user.name=fixture -c user.email=fixture@example.invalid commit --allow-empty -q -m init
 git -C "$FIX/repo" config 'includeIf.gitdir:~/scratch/.path' "$HOME/.gitconfig-oss"
@@ -84,6 +144,14 @@ expect_eq "a binary on the table is present" "present" "$(jq -r '.machine.facts[
 expect_eq "a missing binary is default-verified with an observation" "default-verified" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-missing") | .verdict' <<<"$first")"
 expect_eq "a :setup check row is labeled reproduced" "reproduced" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-missing") | .mode' <<<"$first")"
 expect_eq "a :check row is labeled observed" "observed" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-present") | .mode' <<<"$first")"
+expect_eq "a binary declared by two plugins keeps its worst status and both plugins" "outdated set plug-a,plug-b" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-shared") | "\(.value) \(.verdict) \(.observed_by | capture("by (?<p>[^)]*)").p)"' <<<"$first")"
+expect_eq "a tool found on PATH with an unreadable version is set unverified from host PATH" "unverified set host PATH" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-unread") | "\(.value) \(.verdict) \(.supplied_by)"' <<<"$first")"
+expect_eq "a package the check could not look for is default-unexamined with no observation" "default-unexamined false" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-pkg") | "\(.verdict) \(has("observed_by"))"' <<<"$first")"
+expect_eq "env and mcp rows are not binaries" "0" "$(jq '[.machine.facts[].key | select(test("fixture-(env|mcp)"))] | length' <<<"$first")"
+printf 'tool\tplugin\tstatus\nx\tplug-a\tpresent\n' >"$OUT/old-header.tsv"
+msg="$(run discover --prerequisites "$OUT/old-header.tsv" 2>&1 </dev/null)"
+expect_eq "a table without the expected header is refused: exit 1" 1 "$?"
+expect_has "the refusal names the header" "header lacks" "$msg"
 no_table="$(run discover)"
 expect_eq "without a table, binaries is default-unexamined" "default-unexamined" "$(jq -r '.machine.facts[] | select(.key == "binaries") | .verdict' <<<"$no_table")"
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -103,13 +171,18 @@ expect_eq "an include path with a credential word keeps its fact" "writable" "$(
 expect_eq "no include-path fact key matches the credential pattern" "0" "$(jq '[.domains[].facts[].key | select(test("token|secret|password|credential"; "i"))] | length' <<<"$cred")"
 expect_has "the include path stays readable in its key" "[T]oken_dir/gitconfig" "$(jq -r '.domains[].facts[].key' <<<"$cred")"
 
-printf 'tool\tplugin\tstatus\tcheck\tinstall\nsecret-tool\tplug-a\tpresent\t/plug-a:check\tx\ngit-credential-manager\tplug-a\tmissing\t/plug-a:check\tx\ndocker-credential-pass\tplug-b\tpresent\t/plug-b:check\t\nsecretoken\tplug-b\tpresent\t/plug-b:check\t\n' >"$OUT/credbin.tsv"
+for t in secret-tool docker-credential-pass secretoken; do stub "$t" present; done
+plugin cred-a "$(req secret-tool cli required '{"any":["secret-tool"]}' /plug-a:check)" \
+  "$(req git-credential-manager cli required '{"any":["git-credential-manager"]}' /plug-a:check)"
+plugin cred-b "$(req docker-credential-pass cli required '{"any":["docker-credential-pass"]}' /plug-b:check)" \
+  "$(req secretoken cli required '{"any":["secretoken"]}' /plug-b:check)"
+produce cred-a cred-b >"$OUT/credbin.tsv"
 CREDDATA="$OUT/creddata"
 credbin="$(run discover --prerequisites "$OUT/credbin.tsv" </dev/null)"
 rc=$?
 expect_eq "a declared binary named for a credential tool still discovers" 0 "$rc"
 expect_eq "each credential word in a binary key is bracketed, overlaps included" "binary.[s]ecre[t]oken binary.[s]ecret-tool binary.docker-[c]redential-pass binary.git-[c]redential-manager" "$(jq -r '[.machine.facts[].key | select(startswith("binary."))] | sort | join(" ")' <<<"$credbin")" # spellchecker:disable-line
-expect_eq "a credential-named binary keeps its observed value" "present" "$(jq -r '.machine.facts[] | select(.key == "binary.[s]ecret-tool") | .value' <<<"$credbin")" # spellchecker:disable-line
+expect_eq "a credential-named binary keeps its observed value" "present" "$(jq -r '.machine.facts[] | select(.key == "binary.[s]ecret-tool") | .value' <<<"$credbin")"                                                                                                                             # spellchecker:disable-line
 expect_eq "no discovered key matches the credential pattern" "0" "$(jq '[.machine.facts[].key | select(test("token|secret|password|credential"; "i"))] | length' <<<"$credbin")"
 run record --data-dir "$CREDDATA" --confirm - <<<"$credbin" >/dev/null 2>&1
 expect_eq "record accepts the discovered document" 0 "$?"
