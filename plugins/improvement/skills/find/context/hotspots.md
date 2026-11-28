@@ -23,14 +23,23 @@ Run the deterministic Stage 1 script:
 node "<plugin-root>/skills/find/scripts/hotspots.mjs" --repo "<target-root>" --json
 ```
 
-Pass any active `userConfig` values surfaced in `SKILL.md` when not already superseded by team or
-personal YAML:
+Pass any active `userConfig` values surfaced in `SKILL.md` (`churn_window`, `churn_exclude_defaults`,
+`churn_exclude`) via `--user-config '<json>'` so `hotspots.mjs` resolves them through the config
+cascade below team and personal YAML layers (`default` -> `userConfig` -> `team` -> `personal`):
 
-- `--since "<window>"`: overrides the change-frequency window (default `90 days ago`, validated
-  against `^[A-Za-z0-9 .:,/+-]+$` and never starting with `-`).
-- `--exclude "<ere>"` (repeatable): adds ERE exclusion patterns alongside config-cascade
-  `churn_exclude`.
-- `--exclude-author "<pattern>"` (repeatable): adds case-insensitive regexes matched against commit
+- **Shell quoting rule:** put every `--user-config`, `--since`, `--exclude`, and `--exclude-author`
+  value inside **single quotes (`'...'`), never double quotes**, so the shell cannot expand `$(...)`,
+  backticks, or variables before `hotspots.mjs` validates the input; skip any value containing a
+  single quote (`'`) or newline and record it as a config gap.
+- `--user-config '<json>'`: JSON object holding configured `userConfig` values (e.g.
+  `'{"churn_window":"60 days ago","churn_exclude_defaults":false}'`).
+- `--since '<window>'`: explicit per-run override above all config layers (default `90 days ago`,
+  validated against `^[A-Za-z0-9 .:,/+-]+$` and never starting with `-`).
+- `--exclude '<ere>'` (repeatable): adds POSIX ERE exclusion patterns (including manifest-implied
+  exclusions from Step 2 below) alongside config-cascade `churn_exclude`.
+- `--no-exclude-defaults` / `--exclude-defaults`: explicit per-run override of `.gitattributes`
+  mechanical exclusions.
+- `--exclude-author '<pattern>'` (repeatable): adds case-insensitive regexes matched against commit
   author names (`%an`) on top of the generic bot-author defaults (`\[bot\]$`, `noreply`,
   `renovate`, `dependabot`, `github-actions`). Pass `--all-authors` to disable those defaults.
 - `--no-config`: ignores `<home>/improvement.yaml` and `<home>/improvement.local.yaml`.
@@ -80,13 +89,16 @@ sources:
    `<home>/improvement.yaml`, and gitignored personal `<home>/improvement.local.yaml`), plus CLI
    `--exclude` patterns. Key contract: `../../../reference/config.md`. Malformed entries are
    skipped and reported in `gaps[]`.
-3. **Repository-native mechanical attributes**, unless `churn_exclude_defaults` is `false`:
-   `hotspots.mjs` queries `git check-attr` for `linguist-generated`, `linguist-vendored`, and
-   `export-ignore` across all `.gitattributes` files in the target repository. When drafting
-   `churn_exclude` additions during `/improvement:setup apply`, also inspect the repository's own
-   build and manifest files via [`reference/ecosystem-resolution.md`](../../../reference/ecosystem-resolution.md)
-   for lockfiles, generated output, snapshots, and vendored trees, turning each into a repo-relative
-   ERE anchored with `(^|/)` and `$` (file) or `/` (directory) and naming the file it came from.
+3. **Repository-native mechanical attributes and manifest-implied files**, unless
+   `churn_exclude_defaults` is `false`: `hotspots.mjs` queries `git check-attr` for
+   `linguist-generated`, `linguist-vendored`, and `export-ignore` across all `.gitattributes` files
+   in the target repository. Before invoking `hotspots.mjs`, also inspect the target repository's
+   build and manifest files via
+   [`reference/ecosystem-resolution.md`](../../../reference/ecosystem-resolution.md) for lockfiles,
+   generated or minified output, snapshots, and vendored trees not already marked in
+   `.gitattributes`, turn each into a repo-relative POSIX ERE anchored with `(^|/)` and `$` (file) or
+   `/` (directory), and pass them via single-quoted `--exclude '<ere>'` flags (naming the manifest
+   file each came from if cited or drafted during `/improvement:setup apply`).
 
 All config layers absent is a valid state. When `churn_exclude_defaults` is `true` and `.gitattributes`
 resolves no mechanical exclusions, `hotspots.mjs` emits a `gap:` line in `gaps[]` naming the

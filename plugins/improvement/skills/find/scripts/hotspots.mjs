@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readLayers } from "../../../lib/config-cascade.mjs";
+import { resolveConventionHome } from "../../../lib/hook-enabled.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(join(here, "../../../schemas/improvement.schema.json"), "utf8"));
@@ -20,15 +21,89 @@ export const DEFAULT_BOT_AUTHOR_PATTERNS = [
   "github-actions",
 ];
 
-const CONVENTION_HOME_BEGIN = "<!-- BEGIN GENERATED: convention-home -->";
-const CONVENTION_HOME_END = "<!-- END GENERATED: convention-home -->";
-const CONVENTION_HOME_SEG_RE = /^[A-Za-z0-9._-]+$/;
+const POSIX_CLASSES = {
+  alnum: "A-Za-z0-9",
+  alpha: "A-Za-z",
+  ascii: "\\x00-\\x7f",
+  blank: " \\t",
+  cntrl: "\\x00-\\x1f\\x7f",
+  digit: "0-9",
+  graph: "!-~",
+  lower: "a-z",
+  print: " -~",
+  punct: "!\"#$%&'()*+,\\-./:;<=>?@[\\\\\\]^_`{|}~",
+  space: " \\t\\r\\n\\v\\f",
+  upper: "A-Z",
+  word: "A-Za-z0-9_",
+  xdigit: "0-9A-Fa-f",
+};
 const ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
 const ATTR_BATCH_SIZE = 200;
 const MIN_SPAN_DAYS = 7;
 const MIN_SPAN_COMMITS = 5;
 
 const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+
+export function translatePosixEre(pattern) {
+  let out = "";
+  let inClass = false;
+  for (let i = 0; i < pattern.length; ) {
+    const ch = pattern[i];
+    if (!inClass) {
+      if (ch === "\\" && i + 1 < pattern.length) {
+        out += pattern.slice(i, i + 2);
+        i += 2;
+      } else if (ch === "[") {
+        inClass = true;
+        out += "[";
+        i += 1;
+        if (i < pattern.length && pattern[i] === "^") {
+          out += "^";
+          i += 1;
+        }
+        if (i < pattern.length && pattern[i] === "]") {
+          out += "\\]";
+          i += 1;
+        }
+      } else {
+        out += ch;
+        i += 1;
+      }
+    } else if (ch === "[" && i + 1 < pattern.length && (pattern[i + 1] === ":" || pattern[i + 1] === "." || pattern[i + 1] === "=")) {
+      const marker = pattern[i + 1];
+      const closeIdx = pattern.indexOf(`${marker}]`, i + 2);
+      if (closeIdx !== -1) {
+        if (marker === ":") {
+          const cls = pattern.slice(i + 2, closeIdx);
+          if (!Object.hasOwn(POSIX_CLASSES, cls)) {
+            throw new SyntaxError(`unsupported POSIX character class [:${cls}:]`);
+          }
+          out += POSIX_CLASSES[cls];
+          i = closeIdx + 2;
+          continue;
+        }
+        throw new SyntaxError(`unsupported POSIX bracket expression [${marker}...${marker}]`);
+      }
+      out += ch;
+      i += 1;
+    } else if (ch === "\\" && i + 1 < pattern.length) {
+      out += pattern.slice(i, i + 2);
+      i += 2;
+    } else if (ch === "]") {
+      inClass = false;
+      out += "]";
+      i += 1;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+export function compileEre(pattern) {
+  return new RegExp(translatePosixEre(pattern));
+}
 
 function usage() {
   return [
@@ -39,9 +114,12 @@ function usage() {
     "Options:",
     "  --repo <path>              Target repository path (default: .)",
     "  --home <dir>               Override convention home (default: from AGENTS.md/CLAUDE.md or docs/conventions)",
-    `  --since <window>           Change-frequency window (default: "${DEFAULT_WINDOW}")`,
+    `  --since <window>           Override change-frequency window (default: "${DEFAULT_WINDOW}")`,
+    "  --user-config <json>       Pass plugin userConfig object below team/personal YAML layers",
     "  --json                     Emit structured JSON report on stdout",
-    "  --exclude <ere>            Exclude matching repo-relative paths (repeatable)",
+    "  --exclude <ere>            Exclude matching repo-relative paths (POSIX ERE, repeatable)",
+    "  --no-exclude-defaults      Disable .gitattributes mechanical exclusions",
+    "  --exclude-defaults         Enable .gitattributes mechanical exclusions",
     "  --exclude-author <pattern> Exclude commits whose author name matches case-insensitive regex (repeatable)",
     "  --all-authors              Disable default bot-author exclusions",
     "  --no-config                Skip reading improvement.yaml / improvement.local.yaml",
@@ -70,6 +148,8 @@ export function parseArgs(argv) {
     repo: ".",
     home: null,
     since: null,
+    userConfig: null,
+    excludeDefaults: null,
     json: false,
     excludes: [],
     excludeAuthors: [],
@@ -95,14 +175,28 @@ export function parseArgs(argv) {
         throw new CliError(`--since ${JSON.stringify(raw)} is malformed; expected letters, digits, spaces and .:,/+- only (and not starting with '-')`);
       }
       opts.since = raw.trim();
-    } else if (flag === "--json") opts.json = true;
+    } else if (flag === "--user-config") {
+      const raw = value();
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (err) {
+        throw new CliError(`--user-config must be valid JSON: ${err.message}`);
+      }
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new CliError("--user-config must be a JSON object");
+      }
+      opts.userConfig = parsed;
+    } else if (flag === "--no-exclude-defaults") opts.excludeDefaults = false;
+    else if (flag === "--exclude-defaults") opts.excludeDefaults = true;
+    else if (flag === "--json") opts.json = true;
     else if (flag === "--exclude") {
       const pattern = value();
       if (pattern === "" || /[\r\n\0]/.test(pattern)) {
         throw new CliError(`--exclude ${JSON.stringify(pattern)} must be a non-empty single-line regex`);
       }
       try {
-        new RegExp(pattern);
+        compileEre(pattern);
       } catch (err) {
         throw new CliError(`--exclude ${JSON.stringify(pattern)} is not a valid regex: ${err.message}`);
       }
@@ -159,30 +253,7 @@ function readRegularFile(path) {
   }
 }
 
-export function resolveConventionHome(root) {
-  for (const name of ["AGENTS.md", "CLAUDE.md"]) {
-    const text = readRegularFile(join(root, name));
-    if (text === null) continue;
-    const begin = text.indexOf(CONVENTION_HOME_BEGIN);
-    if (begin < 0) continue;
-    const end = text.indexOf(CONVENTION_HOME_END, begin + CONVENTION_HOME_BEGIN.length);
-    if (end < 0) continue;
-    const region = text.slice(begin + CONVENTION_HOME_BEGIN.length, end);
-    if (/declined/i.test(region) && !/`[^`]+`/.test(region)) return { home: null, declined: true };
-    const match = /`([^`\r\n]+)`/.exec(region);
-    if (!match) continue;
-    const candidate = match[1].replace(/\/+$/, "");
-    const segs = candidate.split("/");
-    if (
-      candidate !== "" &&
-      !candidate.startsWith("/") &&
-      segs.every((seg) => seg !== "." && seg !== ".." && CONVENTION_HOME_SEG_RE.test(seg))
-    ) {
-      return { home: candidate, declined: false };
-    }
-  }
-  return { home: "docs/conventions", declined: false };
-}
+export { resolveConventionHome };
 
 function runGit(root, args, options = {}) {
   const run = spawnSync("git", ["-C", root, ...args], {
@@ -254,6 +325,16 @@ export function parseWindowCutoff(windowStr, nowMs = Date.now()) {
   return null;
 }
 
+export function resolveWindowCutoff(root, windowStr, nowMs) {
+  if (nowMs !== undefined) return parseWindowCutoff(windowStr, nowMs);
+  const run = runGit(root, ["rev-parse", `--since=${windowStr}`]);
+  if (run.status === 0) {
+    const match = /--max-age=(-?\d+)/.exec(run.stdout.trim());
+    if (match) return Number(match[1]);
+  }
+  return parseWindowCutoff(windowStr, Date.now());
+}
+
 function loadConfig(opts, root, userHome) {
   const result = {
     churn_window: DEFAULT_WINDOW,
@@ -263,39 +344,6 @@ function loadConfig(opts, root, userHome) {
     errors: [],
     gaps: [],
   };
-  if (!opts.config) {
-    if (opts.since !== null) result.churn_window = opts.since;
-    result.churn_exclude = [...opts.excludes];
-    return result;
-  }
-
-  if (isHomeOrAncestor(root, userHome)) {
-    result.gaps.push("gap: config -- repository root is $HOME or an ancestor; skipped repository team/local config layers");
-    if (opts.since !== null) result.churn_window = opts.since;
-    result.churn_exclude = [...opts.excludes];
-    return result;
-  }
-
-  let home = opts.home;
-  if (home === null) {
-    const resolved = resolveConventionHome(root);
-    if (resolved.declined) {
-      if (opts.since !== null) result.churn_window = opts.since;
-      result.churn_exclude = [...opts.excludes];
-      result.home = null;
-      return result;
-    }
-    home = resolved.home;
-  }
-  result.home = home;
-
-  const { layers } = readLayers({
-    plugin: "improvement",
-    projectRoot: root,
-    home,
-    schema,
-    userHome,
-  });
 
   const excludeSeen = new Set();
   const addExclude = (pattern, source) => {
@@ -304,7 +352,7 @@ function loadConfig(opts, root, userHome) {
       return;
     }
     try {
-      new RegExp(pattern);
+      compileEre(pattern);
     } catch (err) {
       result.errors.push(`${source}: churn_exclude entry ${JSON.stringify(pattern)} is not a valid regex (${err.message}) and skipped`);
       return;
@@ -315,37 +363,84 @@ function loadConfig(opts, root, userHome) {
     }
   };
 
-  for (const layer of layers) {
-    for (let i = 0; i < layer.errors.length; i += 1) {
-      const key = layer.error_keys[i];
-      if (
-        key === null ||
-        key === "churn_window" ||
-        key === "churn_exclude" ||
-        key === "churn_exclude_defaults" ||
-        key.startsWith("churn_exclude.")
-      ) {
-        result.errors.push(layer.errors[i]);
-      }
-    }
-    const vals = layer.values ?? {};
-    if (Object.hasOwn(vals, "churn_window")) {
-      if (validateWindow(vals.churn_window)) {
-        result.churn_window = vals.churn_window.trim();
+  let userConfigScalars;
+  let userExcludes = [];
+  if (opts.userConfig !== null) {
+    userConfigScalars = {};
+    for (const [k, v] of Object.entries(opts.userConfig)) {
+      if (k === "churn_exclude") {
+        if (v === undefined || v === null || v === "" || (typeof v === "string" && v.startsWith("${user_config."))) continue;
+        if (Array.isArray(v)) userExcludes = v;
+        else result.errors.push(`userConfig: churn_exclude expected an array of regex strings, got ${JSON.stringify(v)}`);
       } else {
-        result.errors.push(`${layer.name}${layer.path ? ` (${layer.path})` : ""}: churn_window ${JSON.stringify(vals.churn_window)} is malformed and ignored`);
+        userConfigScalars[k] = v;
       }
     }
-    if (Object.hasOwn(vals, "churn_exclude_defaults") && typeof vals.churn_exclude_defaults === "boolean") {
-      result.churn_exclude_defaults = vals.churn_exclude_defaults;
+  }
+
+  let projectRootForLayers = opts.config ? root : null;
+  let home = opts.home;
+  if (opts.config && isHomeOrAncestor(root, userHome)) {
+    result.gaps.push("gap: config -- repository root is $HOME or an ancestor; skipped repository team/local config layers");
+    projectRootForLayers = null;
+  } else if (opts.config && home === null) {
+    const resolved = resolveConventionHome(root);
+    if (resolved === null) {
+      projectRootForLayers = null;
+      result.home = null;
+    } else {
+      home = resolved;
+      result.home = home;
     }
-    if (Object.hasOwn(vals, "churn_exclude") && Array.isArray(vals.churn_exclude)) {
-      const source = `${layer.name}${layer.path ? ` (${layer.path})` : ""}`;
-      for (const pat of vals.churn_exclude) addExclude(pat, source);
+  } else if (home !== null) {
+    result.home = home;
+  }
+
+  if (projectRootForLayers !== null || userConfigScalars !== undefined) {
+    const { layers } = readLayers({
+      plugin: "improvement",
+      projectRoot: projectRootForLayers,
+      home: home ?? "docs/conventions",
+      schema,
+      userConfig: userConfigScalars,
+      userHome,
+    });
+
+    for (const pat of userExcludes) addExclude(pat, "userConfig");
+
+    for (const layer of layers) {
+      for (let i = 0; i < layer.errors.length; i += 1) {
+        const key = layer.error_keys[i];
+        if (
+          key === null ||
+          key === "churn_window" ||
+          key === "churn_exclude" ||
+          key === "churn_exclude_defaults" ||
+          key.startsWith("churn_exclude.")
+        ) {
+          result.errors.push(layer.errors[i]);
+        }
+      }
+      const vals = layer.values ?? {};
+      if (Object.hasOwn(vals, "churn_window")) {
+        if (validateWindow(vals.churn_window)) {
+          result.churn_window = vals.churn_window.trim();
+        } else {
+          result.errors.push(`${layer.name}${layer.path ? ` (${layer.path})` : ""}: churn_window ${JSON.stringify(vals.churn_window)} is malformed and ignored`);
+        }
+      }
+      if (Object.hasOwn(vals, "churn_exclude_defaults") && typeof vals.churn_exclude_defaults === "boolean") {
+        result.churn_exclude_defaults = vals.churn_exclude_defaults;
+      }
+      if (Object.hasOwn(vals, "churn_exclude") && Array.isArray(vals.churn_exclude)) {
+        const source = `${layer.name}${layer.path ? ` (${layer.path})` : ""}`;
+        for (const pat of vals.churn_exclude) addExclude(pat, source);
+      }
     }
   }
 
   for (const pat of opts.excludes) addExclude(pat, "argument");
+  if (opts.excludeDefaults !== null) result.churn_exclude_defaults = opts.excludeDefaults;
   if (opts.since !== null) result.churn_window = opts.since;
   return result;
 }
@@ -448,7 +543,7 @@ function repoHasMechanicalGitAttributes(root) {
   return false;
 }
 
-export function runHotspots(opts, { nowMs = Date.now(), userHome = homedir() } = {}) {
+export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
   const root = resolveGitRoot(opts.repo);
   const cfg = loadConfig(opts, root, userHome);
   const gaps = [...cfg.gaps];
@@ -506,13 +601,32 @@ export function runHotspots(opts, { nowMs = Date.now(), userHome = homedir() } =
     }
   }
 
-  const cutoffEpoch = parseWindowCutoff(cfg.churn_window, nowMs);
-  const nowEpoch = Math.floor(nowMs / 1000);
+  const cutoffEpoch = resolveWindowCutoff(root, cfg.churn_window, nowMs);
+  const nowEpoch = Math.floor((nowMs ?? Date.now()) / 1000);
   let effectiveWindow = cfg.churn_window;
   let windowClamped = false;
   let useSinceArg = true;
 
-  if (cutoffEpoch !== null && Number.isFinite(oldestEpoch) && oldestEpoch > cutoffEpoch) {
+  if (cutoffEpoch === null) {
+    gaps.push(
+      `gap: churn -- could not convert requested window '${cfg.churn_window}' to a cutoff timestamp to verify history depth`,
+    );
+    return {
+      status: "gap",
+      window: cfg.churn_window,
+      requested_window: cfg.churn_window,
+      window_clamped: false,
+      shallow: false,
+      oldest_commit_date: oldestDate,
+      median_churn: null,
+      median_indent: null,
+      hotspots: [],
+      rows: [],
+      gaps,
+    };
+  }
+
+  if (Number.isFinite(oldestEpoch) && oldestEpoch > cutoffEpoch) {
     const spanDays = Math.max(0, Math.floor((nowEpoch - oldestEpoch) / 86400));
     const countRun = runGit(root, ["rev-list", "--count", "HEAD"]);
     const totalCommits = countRun.status === 0 ? Number(countRun.stdout.trim()) : 0;
@@ -547,7 +661,7 @@ export function runHotspots(opts, { nowMs = Date.now(), userHome = homedir() } =
     ...opts.excludeAuthors,
   ];
   const authorRegexes = authorPatterns.map((p) => new RegExp(p, "i"));
-  const excludeRegexes = cfg.churn_exclude.map((p) => new RegExp(p));
+  const excludeRegexes = cfg.churn_exclude.map((p) => compileEre(p));
 
   const logArgs = [
     "-c",

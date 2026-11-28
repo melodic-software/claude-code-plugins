@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   classifyHotspots,
+  compileEre,
   computeIndent,
   lowerMedian,
   parseArgs,
@@ -332,7 +333,7 @@ test(".gitattributes exclusions (linguist-generated, linguist-vendored, export-i
         ].join("\n") + "\n",
       },
     });
-    assert.deepEqual(resolveConventionHome(repo), { home: "team/conv", declined: false });
+    assert.equal(resolveConventionHome(repo), "team/conv");
 
     for (let i = 0; i < 7; i += 1) {
       sb.commit(repo, {
@@ -429,6 +430,92 @@ test("empty repo, missing .gitattributes gap, non-JSON text mode, and error exit
     mkdirSync(notGit);
     const notGitRun = sb.runCli(["--repo", notGit]);
     assert.equal(notGitRun.status, 2);
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test("history-depth gate applies to all git approxidate window formats, POSIX ERE classes work, and --user-config respects cascade precedence", () => {
+  assert.equal(compileEre("generated[[:digit:]]+\\.txt$").test("generated123.txt"), true);
+  assert.equal(compileEre("(^|/)[[:alnum:]_-]+\\.lock$").test("sub/yarn.lock"), true);
+  assert.throws(() => compileEre("[[:bogus:]]"), /unsupported POSIX character class/);
+
+  const sb = makeSandbox();
+  try {
+    const tiny = sb.initRepo("tiny-approx");
+    sb.commit(tiny, { date: isoDaysAgo(2), files: { "src/a.js": "        a()\n" } });
+    sb.commit(tiny, { date: isoDaysAgo(1), files: { "src/a.js": "        a()\n        b()\n" } });
+    for (const win of ["2160 hours ago", "3.months.ago", "6 months"]) {
+      const rep = sb.runJson(tiny, ["--no-config", "--since", win]);
+      assert.equal(rep.status, "gap", win);
+      assert.equal(rep.window_clamped, true, win);
+      assert.ok(rep.gaps.some((g) => /too short/i.test(g)), `${win}: ${JSON.stringify(rep.gaps)}`);
+    }
+
+    const repo = sb.initRepo("ere-and-usercfg");
+    const deep = "function f() {\n    if (1) {\n        if (2) {\n            work();\n        }\n    }\n}\n";
+    sb.commit(repo, {
+      date: isoDaysAgo(120),
+      files: {
+        ".gitattributes": "gen/** linguist-generated\n",
+      },
+    });
+    for (let i = 0; i < 6; i += 1) {
+      sb.commit(repo, {
+        date: isoDaysAgo(20 - i),
+        files: {
+          "src/real.js": `${deep}// ${i}\n`,
+          "gen/auto.js": `${deep}// ${i}\n`,
+          "generated123.txt": `${deep}// ${i}\n`,
+          "yarn.lock": `${deep}// ${i}\n`,
+          "user-skip/u.js": `${deep}// ${i}\n`,
+        },
+      });
+    }
+
+    const ereRes = sb.runJson(repo, [
+      "--user-config",
+      JSON.stringify({
+        churn_window: "45 days ago",
+        churn_exclude_defaults: false,
+        churn_exclude: ["(^|/)user-skip/", "generated[[:digit:]]+\\.txt$", "(^|/)[[:alnum:]_-]+\\.lock$"],
+      }),
+    ]);
+    assert.equal(ereRes.status, "ok");
+    assert.equal(ereRes.window, "45 days ago");
+    assert.equal(ereRes.excluded_by_gitattributes, 0, "userConfig churn_exclude_defaults: false disables .gitattributes");
+    const erePaths = new Set(ereRes.rows.map((r) => r.path));
+    assert.ok(erePaths.has("gen/auto.js"), "gen/auto.js kept when userConfig disables defaults");
+    assert.ok(!erePaths.has("generated123.txt"), "POSIX [:digit:] ERE excludes generated123.txt");
+    assert.ok(!erePaths.has("yarn.lock"), "POSIX [:alnum:] ERE excludes yarn.lock");
+    assert.ok(!erePaths.has("user-skip/u.js"), "userConfig churn_exclude applied");
+
+    mkdirSync(join(repo, "docs/conventions"), { recursive: true });
+    writeFileSync(
+      join(repo, "docs/conventions/improvement.yaml"),
+      'churn_window: "60 days ago"\nchurn_exclude_defaults: true\n',
+    );
+    const teamWins = sb.runJson(repo, [
+      "--user-config",
+      JSON.stringify({
+        churn_window: "30 days ago",
+        churn_exclude_defaults: false,
+        churn_exclude: ["(^|/)user-skip/"],
+      }),
+    ]);
+    assert.equal(teamWins.window, "60 days ago", "team YAML churn_window overrides userConfig");
+    assert.equal(teamWins.excluded_by_gitattributes, 1, "team YAML churn_exclude_defaults: true overrides userConfig");
+    assert.ok(!teamWins.rows.some((r) => r.path === "user-skip/u.js"), "userConfig churn_exclude still unioned with team YAML");
+    assert.ok(!teamWins.rows.some((r) => r.path === "gen/auto.js"), "team YAML re-enables .gitattributes exclusion");
+
+    const badHome = sb.initRepo("bad-home");
+    sb.commit(badHome, {
+      date: isoDaysAgo(10),
+      files: {
+        "AGENTS.md": "<!-- BEGIN GENERATED: convention-home -->\nSee `.git`.\n<!-- END GENERATED: convention-home -->\n",
+      },
+    });
+    assert.equal(resolveConventionHome(badHome), null, "shared resolver rejects .git segment");
   } finally {
     sb.cleanup();
   }
