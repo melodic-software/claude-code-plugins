@@ -189,6 +189,7 @@ jobs:
       issues: read # check-label-sender.sh reads https://docs.github.com/en/rest/issues/events
       actions: read
     outputs:
+      attempt: ${{ github.run_attempt }}
       main-sha: ${{ steps.tip.outputs.sha }}
       pr-base-sha: ${{ steps.gate.outputs.pr-base-sha }}
     env:
@@ -285,7 +286,8 @@ jobs:
       && github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.head_repository.full_name == github.repository
-      && needs.check-trigger.result == 'success')) }}
+      && needs.check-trigger.result == 'success'
+      && needs.check-trigger.outputs.attempt == github.run_attempt)) }}
     cache-mode: read
     permissions:
       contents: read

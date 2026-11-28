@@ -162,10 +162,13 @@ test("pr-run-plugin-evals.yml: a suite dispatch runs the key first and the subsc
               };
               const gate = runs(wf.jobIf("check-key-credit"), ctx);
               const trigger = runs(wf.jobIf("check-trigger"), ctx);
-              const key = gate && runs(wf.jobIf("run-eval"), { ...ctx, "needs.check-key-credit.result": "success", "needs.check-trigger.result": trigger ? "success" : "skipped" });
+              const key = gate && runs(wf.jobIf("run-eval"), { ...ctx, "github.run_attempt": "1", "needs.check-key-credit.result": "success", "needs.check-trigger.result": trigger ? "success" : "skipped", "needs.check-trigger.outputs.attempt": trigger ? "1" : "" });
               const on = disabled === "false";
               const suite = dispatch && mode === "suite";
               const where = `${event} ${mode} ${ref} disabled=${disabled} filter=${JSON.stringify(filter)} ${state.label}`;
+              if (!dispatch && trigger) {
+                assert.equal(runs(wf.jobIf("run-eval"), { ...ctx, "github.run_attempt": "2", "needs.check-key-credit.result": "success", "needs.check-trigger.result": "success", "needs.check-trigger.outputs.attempt": "1" }), false, `${where}: a re-run cannot reuse attempt 1's check-trigger`);
+              }
               assert.equal(key, on && ((suite && ref === "refs/heads/main") || !dispatch), `${where}: the key leg as before`);
               assert.equal(gate, key, where);
               let keyResult = "success";

@@ -9632,6 +9632,8 @@ for (const [file, gateId, keyId, keyJob, marker, mode] of [
       [`needs.${gateId}.result`]: "success",
       [`needs.${gateId}.outputs.next-leg`]: "key",
       "needs.check-trigger.result": "skipped",
+      "needs.check-trigger.outputs.attempt": "",
+      "github.run_attempt": "1",
       "github.event_name": "workflow_dispatch",
       "github.ref": "refs/heads/main",
       "github.event.repository.default_branch": "main",
