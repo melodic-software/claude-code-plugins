@@ -85,7 +85,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs" --user-ratchet-offer '$
 Report the threshold and the layer it prints, with any stderr note (an invalid value it names was
 dropped), and one line for `ratchet_offer` when a proposal is at stake, for example
 `ratchet_offer: false (docs/conventions/corrections.yaml)`. When the script cannot run, use 2, `true`
-and 20, and say so. Below the threshold, report the count and stop: no rung, check or proof, not even a likely one. Two exceptions act at once, whatever the count:
+and 20, and say so. Below the threshold, report the count and stop: no rung, check or proof; a forecast of one is a proposal too. Two exceptions act at once, whatever the count:
 
 - A person's direct "codify this", typed in the session or as the invocation itself.
 - A finding the ladder's guardrail criterion calls policy-class.
@@ -104,8 +104,8 @@ first when its project instructions give one; the ladder's "Reordering" section 
 Classify first, by the criterion's opening step: deterministic, detect-then-judge or
 reasoning-only. A mistake that mixes them splits into parts, one tier each, and each part walks the
 ladder on its own: a forbidden action or turn-end claim a hook can see takes `action-guard`, and
-the judgment left over takes `automated-review` or another guidance rung. One instruction line for
-a mistake with a checkable part is the wrong answer.
+the judgment left over takes `automated-review` when a reviewer can judge it, else another
+guidance rung. One instruction line for a mistake with a checkable part is the wrong answer.
 
 For each part, choose the **strongest** rung that can decide it and hold it to the guardrail
 criterion items its classify step assigns that part; a part that fails stays on the guidance tier
