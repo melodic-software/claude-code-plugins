@@ -5,6 +5,8 @@ import { pathToFileURL } from "node:url";
 
 import { loadTrustedList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { createGitHub, paginate } from "../lib/github-client.mjs";
+import { baseAdmissionRules, parentOf, specOf, SPLIT_CHILD_MARKER, splitChildBody, writtenBy } from "./issue-spec.mjs";
+import { splitParentOf } from "./size-split.mjs";
 
 export const MARKER = "<!-- claude-lane intake-triage -->";
 export const OPEN_LIMIT = 200;
@@ -69,6 +71,30 @@ const parseIds = (text) => {
   return new Set(tokens.map(Number));
 };
 
+const parseOptionalId = (text) => {
+  const trimmed = String(text ?? "").trim();
+  if (trimmed === "") return undefined;
+  if (!/^[1-9][0-9]{0,15}$/.test(trimmed)) throw new Error("LANES_APP_ID must hold a positive integer id");
+  return Number(trimmed);
+};
+
+async function splitParentFor({ github, repository, number, issue, humans, lanesAppId }) {
+  const body = issue.body ?? "";
+  if (lanesAppId === undefined || issue.user?.type !== "Bot" || issue.user?.id !== lanesAppId || !body.startsWith(SPLIT_CHILD_MARKER)) {
+    return undefined;
+  }
+  const spec = await specOf(github, repository, number);
+  if (spec.author?.__typename !== "Bot" || spec.author.databaseId !== lanesAppId || spec.body !== body) {
+    return undefined;
+  }
+  const parent = await splitParentOf(github, repository, await parentOf(github, `/repos/${repository}/issues/${number}`), lanesAppId);
+  const taskList = baseAdmissionRules()["task-list"];
+  if (parent && writtenBy(humans)(parent.spec) && splitChildBody({ ...spec, splitParent: parent }, humans, taskList) !== null) {
+    return { number: parent.number, body: parent.spec.body };
+  }
+  return undefined;
+}
+
 export async function main({ env = process.env, github, log = console.log } = {}) {
   const file = env.ISSUE_FILE;
   try {
@@ -80,6 +106,7 @@ export async function main({ env = process.env, github, log = console.log } = {}
     const number = Number(env.ISSUE_NUMBER);
     const repository = env.GITHUB_REPOSITORY;
     const bots = parseIds(env.BOT_SENDER_IDS);
+    const lanesAppId = parseOptionalId(env.LANES_APP_ID);
     const { humans } = loadTrustedList(env.TRUSTED_ACTORS_PATH);
     const schema = JSON.parse(readFileSync(env.SCHEMA_FILE, "utf8"));
     const client = github ?? createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
@@ -89,6 +116,7 @@ export async function main({ env = process.env, github, log = console.log } = {}
     const all = await paginate(client, `/repos/${repository}/issues/${number}/comments`);
     const comments = trustedComments(all, humans, bots);
     log(`write-intake-issue: ${comments.length} of ${all.length} comments go to the model; the rest are from untrusted authors or the lane`);
+    const splitParent = await splitParentFor({ github: client, repository, number, issue, humans, lanesAppId });
     let types = [];
     try {
       types = await issueTypes(client, repository);
@@ -102,13 +130,14 @@ export async function main({ env = process.env, github, log = console.log } = {}
       labels: (issue.labels ?? []).map(labelName).filter((name) => typeof name === "string"),
       body: issue.body ?? "",
       comments: comments.map((comment) => ({ author: comment.user.login ?? "", url: comment.html_url ?? "", body: comment.body ?? "" })),
+      ...(splitParent && { split_parent: splitParent }),
       open_issues: await openIssues(client, repository, number),
       merged_pulls: await mergedPulls(client, repository),
     };
     writeFileSync(env.SCHEMA_FILE, `${JSON.stringify(narrowType(schema, types))}\n`);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
-    log(`write-intake-issue: #${number} written with ${record.open_issues.length} open issues, ${record.merged_pulls.length} merged pull requests and ${types.length} Issue Types`);
+    log(`write-intake-issue: #${number} written with ${record.open_issues.length} open issues, ${record.merged_pulls.length} merged pull requests and ${types.length} Issue Types${splitParent ? ` (split_parent #${splitParent.number})` : ""}`);
     return 0;
   } catch (error) {
     if (file) rmSync(file, { force: true });
