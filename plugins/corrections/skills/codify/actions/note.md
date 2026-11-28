@@ -26,7 +26,9 @@ Compose one row as a single-line JSON object with these fields:
   one. For an applied row it is the file the change edited.
 - `kind`: `applied`, only with `--applied`. A row without it is an observed mistake.
 
-Leave `obs_id` and `ts` to `buffer.sh`. Name no person in the row.
+Leave `obs_id` and `ts` to `buffer.sh`. Name no person in the row. Identical notes collapse:
+`obs_id` ignores `ts`, so the same observation with the same source is kept once, and a second
+occurrence needs its own source.
 
 ## 2. Write the row to a file
 
