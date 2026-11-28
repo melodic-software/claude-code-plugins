@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh
+# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-verify/fixtures/status-api.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -798,8 +798,9 @@ vjob() {
         + (if $st != "completed" then {} elif any($steps[]; .conclusion == "failure") then {conclusion: "failure"} else {conclusion: "success"} end)]}'
 }
 pv_status() {
-  jq -cn --arg s "$1" --argjson extra "${2:-0}" '([{context: "CI Status", state: "failure"}] + (if $s == "" then [] else [{context: "pr-verify", state: $s}] end))
-    | {total_count: (length + $extra), statuses: .}'
+  jq -c --arg s "$1" --argjson extra "${2:-0}" '.combined_status
+    | (if $s == "" then . else .statuses += [.statuses[0] + {context: "pr-verify", state: $s}] | .total_count += 1 end)
+    | .total_count += $extra' "$ROOT/.github/scripts/pr-verify/fixtures/status-api.json"
 }
 export STUB_STATUS
 verify_case() { LANE_PATH=$VERIFY expect "$@"; }
