@@ -227,6 +227,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/actions/resolve-config/**", "trust"],
   [".github/actions/check-kill-switch/**", "trust"],
   [".github/actions/request-lane-token/**", "trust"],
+  [".github/actions/prepare-maintenance-write/**", "trust"],
   [".github/source-control-settings.json", "trust"],
   [".github/verify-legacy-fails.json", "trust"],
   [".github/actions/log-api-budget/rate-guard.mjs", "gate"],
