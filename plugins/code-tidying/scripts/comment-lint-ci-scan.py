@@ -176,8 +176,13 @@ def uses_form(lines: list[str], line: int, text: str) -> str | None:
     if not (m := REUSABLE_CALL.match(text)):
         return None
     indent = len(m.group(1))
-    for nxt in lines[line:]:
-        if nxt.strip() and len(nxt) - len(nxt.lstrip()) < indent:
+
+    def outside(t: str) -> bool:
+        return bool(t.strip()) and len(t) - len(t.lstrip()) < indent
+
+    start = next((i for i in range(line - 2, -1, -1) if outside(lines[i])), -1)
+    for nxt in lines[start + 1 :]:
+        if outside(nxt):
             break
         if TURNED_OFF.match(nxt):
             return None

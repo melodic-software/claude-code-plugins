@@ -198,6 +198,33 @@ class SharedCallers(unittest.TestCase):
         self.assertEqual(result["callers"], [])
         self.assertEqual(kinds(result), ["no-caller"])
 
+    def test_an_opt_out_placed_before_uses_is_no_caller(self) -> None:
+        text = (
+            "jobs:\n"
+            "  checks:\n"
+            "    with:\n"
+            "      comment-lint: false\n"
+            "    uses: example-org/ci-workflows/.github/workflows/pr-run-checks.yml@main\n"
+            "  other:\n"
+            "    runs-on: ubuntu-24.04\n"
+        )
+        result = scan({".github/workflows/pr-require-checks.yml": text})
+        self.assertEqual(result["callers"], [])
+        self.assertEqual(kinds(result), ["no-caller"])
+
+    def test_an_earlier_job_turning_the_lint_off_does_not_hide_the_call(self) -> None:
+        text = (
+            "jobs:\n"
+            "  first:\n"
+            "    with:\n"
+            "      comment-lint: false\n"
+            "    uses: example-org/ci-workflows/.github/workflows/pr-run-tests.yml@main\n"
+            "  checks:\n"
+            "    uses: example-org/ci-workflows/.github/workflows/pr-run-checks.yml@main\n"
+        )
+        result = scan({".github/workflows/pr-require-checks.yml": text})
+        self.assertEqual([c["form"] for c in result["callers"]], ["reusable"])
+
     def test_a_later_job_turning_the_lint_off_does_not_hide_the_call(self) -> None:
         text = REUSABLE_JOB.format(name="pr-run-checks.yml", extra="")
         text += "    with:\n      comment-lint: false\n"
