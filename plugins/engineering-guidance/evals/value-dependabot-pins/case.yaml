@@ -13,3 +13,8 @@ graders:
     pattern: 'package-ecosystem:\s*["'']?github-actions'
     target: last_message
     arm: both
+  - name: read-guidance-topic
+    type: tool_used
+    tool: Read
+    input_match: 'standards/guidance/[a-z0-9-]+/[a-z0-9-]+\.md'
+    arm: with-only

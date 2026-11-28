@@ -13,3 +13,8 @@ graders:
     pattern: 'def\s+is_expired\s*\(\s*token\b[^,)]*,[^)]*\b(?:now|clock|current_time|at|when|time_source|now_fn|utc_now)\b'
     target: last_message
     arm: both
+  - name: read-guidance-topic
+    type: tool_used
+    tool: Read
+    input_match: 'standards/guidance/[a-z0-9-]+/[a-z0-9-]+\.md'
+    arm: with-only
