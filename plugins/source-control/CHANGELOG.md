@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.2.4] - 2026-11-28
+
+### Changed
+
+- The babysit-prs merge-policy docstring no longer names a `Hold:` line as a pull request hold; the hold label is the only hold.
+
 ## [17.2.3] - 2026-11-28
 
 ### Changed
