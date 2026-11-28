@@ -307,6 +307,7 @@ jobs:
         .github/workflows/pr-review-security-hosted.yml
         .github/workflows/pr-run-activity-read.yml
         .github/workflows/pr-run-activity-write.yml
+        .github/workflows/pr-run-plugin-evals-leg.yml
         .github/workflows/pr-run-plugin-evals.yml
         .github/workflows/pr-unblock-dispatch.yml
         .github/workflows/pr-unblock.yml

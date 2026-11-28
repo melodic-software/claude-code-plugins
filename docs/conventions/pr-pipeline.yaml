@@ -1112,6 +1112,8 @@ merge:
         class: gate
       - glob: ".github/workflows/pr-run-activity-write.yml"
         class: gate
+      - glob: ".github/workflows/pr-run-plugin-evals-leg.yml"
+        class: gate
       - glob: ".github/workflows/pr-run-plugin-evals.yml"
         class: gate
       - glob: ".github/workflows/pr-unblock-dispatch.yml"
