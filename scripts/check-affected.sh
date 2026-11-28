@@ -77,10 +77,18 @@ top="$(git -C "${CHECK_DATA_ROOT:-$tools}" rev-parse --show-toplevel 2>/dev/null
 cd "$top" || exit 2
 
 if ((uncommitted)); then
+  default_base=0
   if [[ -z "$base" ]]; then
-    base=HEAD
-  elif ((fetch)) && [[ "$base" == */* ]]; then
+    base=origin/main
+    default_base=1
+  fi
+  if ((fetch)) && [[ "$base" == */* ]]; then
     git fetch --quiet "${base%%/*}" "${base#*/}" 2>/dev/null || export CHECK_AFFECTED_FETCH_FAILED=1
+  fi
+  if ((default_base)) && ! git merge-base HEAD "$base" >/dev/null 2>&1; then
+    echo "check-affected: $base has no merge-base with HEAD here, so only the uncommitted change is checked, against HEAD" >&2
+    unset CHECK_AFFECTED_FETCH_FAILED
+    base=HEAD
   fi
   base="$(git rev-parse --verify --quiet "$base^{commit}")" || {
     echo "check-affected: cannot resolve the base to a commit" >&2
