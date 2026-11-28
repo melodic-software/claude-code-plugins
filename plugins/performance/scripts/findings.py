@@ -22,7 +22,7 @@ folder passed as a literal argument. Subcommands:
     transcript-counts <transcript.jsonl>
     stop-hook-timing <transcript.jsonl> per-hook Stop durations from stop_hook_summary records
     status-timing --data <dir> [--runs N]  time git status in the current repository via trace2
-    ci-timing --repo OWNER/REPO [--window-hours H] [--runs N] [--top K] [--job-runs M]
+    ci-timing --repo OWNER/REPO [--window-hours H] [--now T] [--runs N] [--top K] [--job-runs M]
                                         list up to N completed runs (default 1000) created in
                                         the last H hours (default 24), rank workflows by their
                                         summed run minutes, fetch jobs for the M newest
@@ -68,8 +68,10 @@ its three jobs (matrix legs apart, by name) with the longest median completed_at
 each with max_ms and, when a file under .github/workflows in this checkout carries the workflow's
 name (or is its path) and declares a literal job-level timeout-minutes for that job,
 timeout_minutes, timeout_source and headroom_ms (the timeout minus max_ms); otherwise those three
-are null. A job matches a declared job by its name, its id when it has no name, or that label
-followed by " (" for a matrix leg; a name with an expression matches by the text before it. A
+are null. A job matches a declared job by its name (its id when it has no name), plus " (...)" for
+a matrix leg; an expression in a name matches any text, and the literal text around it must match.
+A job two declared jobs with different timeouts both match gets null. --now (ISO 8601, default
+the clock) ends the window, so a test can fix it. A
 failed, cancelled or skipped run stops early, so its length is not a CI run's length, and a
 median across workflows describes no one pipeline. A workflow with no successful run listed has
 samples 0 in every timed number.
@@ -1440,8 +1442,21 @@ def stat(samples: Sequence[float], unit: str, command: str, excluded: int = 0) -
 SLOWEST_JOBS = 3
 
 
-def declared_timeouts(text: str) -> list[tuple[str, bool, int]]:
-    """(label, label had an expression, minutes) per job with a literal job-level timeout-minutes."""
+Declared = list[tuple[re.Pattern[str], int]]
+
+
+def job_name_pattern(name: str) -> re.Pattern[str] | None:
+    """The run-time job names a declared name can produce, or None when it has no literal text."""
+    parts = re.split(r"\$\{\{.*?\}\}", name)
+    if not "".join(parts).strip():
+        return None
+    if len(parts) == 1:
+        return re.compile(re.escape(name) + r"( \(.+\))?")
+    return re.compile(".+".join(re.escape(p) for p in parts))
+
+
+def declared_timeouts(text: str) -> Declared:
+    """(job name pattern, minutes) per job with a literal job-level timeout-minutes."""
     jobs: list[dict] = []
     in_jobs, job_indent, prop_indent = False, None, None
     for raw in text.splitlines():
@@ -1470,14 +1485,13 @@ def declared_timeouts(text: str) -> list[tuple[str, bool, int]]:
     found = []
     for job in jobs:
         minutes = job.get("timeout-minutes", "")
-        name = job.get("name") or job.get("id") or ""
-        label = name.split("${{")[0].strip()
-        if minutes.isdigit() and label:
-            found.append((label, "${{" in name, int(minutes)))
+        pattern = job_name_pattern(job.get("name") or job.get("id") or "")
+        if minutes.isdigit() and pattern:
+            found.append((pattern, int(minutes)))
     return found
 
 
-def workflow_timeouts() -> dict[str, tuple[str, list[tuple[str, bool, int]]]]:
+def workflow_timeouts() -> dict[str, tuple[str, Declared]]:
     """Workflow name and path to (path, declared timeouts), from this checkout's workflow files."""
     top = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
@@ -1485,7 +1499,7 @@ def workflow_timeouts() -> dict[str, tuple[str, list[tuple[str, bool, int]]]]:
     if top.returncode != 0:
         return {}
     root = Path(top.stdout.strip())
-    found: dict[str, tuple[str, list[tuple[str, bool, int]]]] = {}
+    found: dict[str, tuple[str, Declared]] = {}
     for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
         try:
             text = path.read_text(encoding="utf-8")
@@ -1500,15 +1514,10 @@ def workflow_timeouts() -> dict[str, tuple[str, list[tuple[str, bool, int]]]]:
     return found
 
 
-def job_timeout(job: str, declared: list[tuple[str, bool, int]]) -> int | None:
-    matches = [
-        (len(label), minutes)
-        for label, templated, minutes in declared
-        if job == label
-        or job.startswith(label + " (")
-        or (templated and job.startswith(label))
-    ]
-    return max(matches)[1] if matches else None
+def job_timeout(job: str, declared: Declared) -> int | None:
+    """The timeout of the one declared job this name fits; None when none or several differ."""
+    matches = {minutes for pattern, minutes in declared if pattern.fullmatch(job)}
+    return matches.pop() if len(matches) == 1 else None
 
 
 def run_minutes(runs: list[dict], command: str) -> dict:
@@ -1524,9 +1533,9 @@ def run_minutes(runs: list[dict], command: str) -> dict:
 
 
 def ci_timing(
-    repo: str, runs: int, job_runs: int, top: int, window_hours: float
+    repo: str, runs: int, job_runs: int, top: int, window_hours: float, now: float
 ) -> dict:
-    since = iso((time.time() - window_hours * 3600) // 60 * 60)
+    since = iso((now - window_hours * 3600) // 60 * 60)
     listed, list_line = gh_list(
         ["run", "list", "--repo", repo, "--created", f">={since}"]
         + ["--limit", str(runs), "--status", "completed", "--json", RUN_FIELDS]
@@ -1584,7 +1593,7 @@ def workflow_timing(
     job_runs: int,
     list_line: str,
     cost: dict,
-    file: tuple[str, list[tuple[str, bool, int]]] | None,
+    file: tuple[str, Declared] | None,
 ) -> dict:
     outcomes: dict[str, int] = {}
     for run in listed:
@@ -1756,9 +1765,12 @@ def print_gh_report(build: Callable[[], dict]) -> int:
 
 
 def cmd_ci_timing(args: argparse.Namespace) -> int:
+    now = time.time() if args.now is None else parse_ts(args.now)
+    if now is None:
+        die(f"--now is not an ISO 8601 time: {args.now}")
     return print_gh_report(
         lambda: ci_timing(
-            args.repo, args.runs, args.job_runs, args.top, args.window_hours
+            args.repo, args.runs, args.job_runs, args.top, args.window_hours, now
         )
     )
 
@@ -1862,6 +1874,9 @@ def main() -> int:
     p = sub.add_parser("ci-timing")
     p.add_argument("--repo", required=True)
     p.add_argument("--window-hours", type=float, default=24)
+    p.add_argument(
+        "--now", help="the time the window ends, ISO 8601 (default: the clock)"
+    )
     p.add_argument("--runs", type=int, default=1000)
     p.add_argument("--top", type=int, default=5)
     p.add_argument("--job-runs", type=int, default=10)

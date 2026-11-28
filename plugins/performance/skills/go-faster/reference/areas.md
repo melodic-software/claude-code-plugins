@@ -376,9 +376,12 @@ them live when a command's output, or the files you find, do not match the entry
 - **Run**: `"$PY" "$ROOT/scripts/findings.py" ci-timing --repo <OWNER/REPO>`. It lists up to
   1000 completed runs created in the last 24 hours in one `gh run list`, ranks workflows by summed
   run minutes under `cost_ranking`, and fetches jobs for the 10 newest successful runs of the five
-  costliest, which it reports under `workflows`. At most 10 list pages and 50 job reads, about 60
-  of the 5,000 REST requests an hour the login shares. Keep its JSON in context; `gates` and
-  `tests` read the same output.
+  costliest, which it reports under `workflows`. One list read and at most 50 job reads keep the
+  sweep a small share of the hourly REST budget every session on the login shares
+  ([primary rate limit for authenticated users](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-authenticated-users));
+  the list cap follows the filtered-search ceiling in
+  [List workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28#list-workflow-runs-for-a-repository).
+  Keep its JSON in context; `gates` and `tests` read the same output.
 - **Owner**: none.
 - **Record**: for each entry in `workflows`, a measured finding for its cost from its
   `run_minutes` (sum over every listed run of it, whatever its outcome, of `updatedAt` minus
