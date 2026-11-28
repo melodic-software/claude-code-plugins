@@ -98,6 +98,7 @@ function detail({ comments = [], reviews = [], disabledBy = null, autoMerge = di
     comments: page(comments),
     reviews: page(reviews),
     timelineItems: { nodes: autoMerge.filter(({ __typename }) => AUTO_MERGE_TYPES.includes(__typename)).slice(-1) },
+    labels: page(),
     unblockStops: [],
   };
 }
@@ -276,7 +277,7 @@ function world(pulls, { failArm = false, armErrors = {}, disarmErrors = {}, file
     }
     if (body.query === DETAIL_QUERY) {
       const found = pulls.find((candidate) => candidate.number === body.variables.number);
-      const read = found?.cutDiscussion ?? detail(found?.discussion);
+      const read = { ...(found?.cutDiscussion ?? detail(found?.discussion)), labels: found?.detailLabels ?? found?.labels };
       return { data: { repository: { pullRequest: found?.graphFiles === undefined ? read : { ...read, files: found.graphFiles } } } };
     }
     if (body.query === DISCUSSION_PAGE_QUERIES.comments) {
@@ -1749,6 +1750,21 @@ test("a member's comment saying not to merge holds nothing; the do-not-merge lab
   ]);
   assert.equal(code, 0);
   assert.deepEqual(writes.map(({ mutation, id }) => `${mutation} ${id}`).sort(), ["arm PR_1", "disarm PR_3"]);
+});
+
+test("a do-not-merge label added while the sweep reads the discussion refuses the lanes App arm, and disarms an armed one", async () => {
+  const added = labels("do-not-merge");
+  const { code, writes, verified } = await run([pull(1, { detailLabels: added }), pull(2, { autoMergeRequest: {}, detailLabels: added }), pull(3)]);
+  assert.equal(code, 0);
+  assert.deepEqual(writes.map(({ mutation, id }) => `${mutation} ${id}`).sort(), ["arm PR_3", "disarm PR_2"]);
+  assert.deepEqual(verified, [3], "the detail read's label refuses before the verifier verdict is read");
+  const options = { bot: LANES.login, humanGated: "needs-human", holdPaths: [] };
+  const judged = (overrides, armed = null) => decide(pull(1, { autoMergeRequest: armed }), options, { ...detail(), files: ["docs/a.md"], verify: PASSED, ...overrides });
+  assert.deepEqual(judged({ labels: added }), { action: "none", reason: "it carries do-not-merge" });
+  assert.deepEqual(judged({ labels: added }, {}), { action: "disarm", reason: "it carries do-not-merge" });
+  assert.deepEqual(judged({ labels: labels("needs-human") }), { action: "none", reason: "it carries needs-human" });
+  assert.deepEqual(judged({ labels: { totalCount: 101, nodes: [] } }, {}), { action: "disarm", reason: "its labels could not all be read" });
+  assert.deepEqual(judged({ labels: undefined }), { action: "none", reason: "its labels could not all be read" });
 });
 
 test("a pull request whose discussion cannot all be read is not armed", async () => {
@@ -3372,6 +3388,7 @@ test("a hold-path escalation lifts its label only on a trusted person's approval
     "a hold path beside a risk hold": held({ reviews: [reviewed("APPROVED")], comments: [lanesSaid(personNote(BOTH))] }),
     "a label with no lane escalation": held({ reviews: [reviewed("APPROVED")], comments: [] }),
     "an escalation at an earlier head": held({ reviews: [reviewed("APPROVED")], comments: [lanesSaid(personNote(HOLD_PATH_REASON).replaceAll(HEAD, "e".repeat(40)))] }),
+    "a do-not-merge label only the detail read sees": held({ reviews: [reviewed("APPROVED")], comments: escalated }, HELD, { detailLabels: labels("needs-human", "do-not-merge") }),
   };
   for (const [why, pr] of Object.entries(refused)) {
     const result = await run([pr], trustedKyle());
