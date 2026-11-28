@@ -182,6 +182,34 @@ assert_exit "J3: --json with <2 readable repos exits 2" 2 $?
 JERR_CHECK=$(python3 -c 'import json, sys; rows = json.load(sys.stdin); assert any(r["kind"] == "skip" and r["label"] == "plain" for r in rows); print("ok")' <<<"$JERR")
 assert_eq "J4: --json error path still emits valid JSON skip row" "ok" "$JERR_CHECK"
 
+BATCH_CHECK=$(python3 -c '
+import contextlib, importlib.util, io, sys
+spec = importlib.util.spec_from_file_location("cross_repo_dups", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+cmds = []
+orig_popen = mod.subprocess.Popen
+orig_run = mod.subprocess.run
+def wrapped_popen(cmd, *a, **kw):
+    cmds.append(list(cmd))
+    return orig_popen(cmd, *a, **kw)
+def wrapped_run(cmd, *a, **kw):
+    cmds.append(list(cmd))
+    return orig_run(cmd, *a, **kw)
+mod.subprocess.Popen = wrapped_popen
+mod.subprocess.run = wrapped_run
+sys.argv = [sys.argv[1], sys.argv[2], sys.argv[3]]
+with contextlib.redirect_stdout(io.StringIO()):
+    rc = mod.main()
+assert rc == 0, rc
+cat_calls = [c for c in cmds if "cat-file" in c]
+assert any("--batch" in c for c in cat_calls), cat_calls
+assert not any("blob" in c for c in cat_calls), cat_calls
+assert len(cat_calls) <= 2, cat_calls
+print("ok")
+' "$SCRIPT" "$(host_path "$S1")" "$(host_path "$S2")")
+assert_eq "F12: batch cat-file reads all 15 files with at most one cat-file --batch per repo" "ok" "$BATCH_CHECK"
+
 echo
 echo "cross-repo-dups.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
 if [[ "$FAILED" -gt 0 ]]; then

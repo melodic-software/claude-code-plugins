@@ -114,7 +114,10 @@ bad="$(jq -r '
   end' <<<"$listing")" || die "could not parse the gh listing"
 [[ -z "$bad" ]] || die "$bad"
 
-if ((! json_out)); then
+if ((json_out)); then
+  jq -r --argjson limit "$GH_FILE_LIMIT" '.[] | select((.files // []) | length >= $limit)
+    | "gap: PR #\(.number) lists \($limit) files, gh\u0027s limit; files past it are not counted"' <<<"$listing" >&2
+else
   jq -r --argjson limit "$GH_FILE_LIMIT" '.[] | select((.files // []) | length >= $limit)
     | "gap: PR #\(.number) lists \($limit) files, gh\u0027s limit; files past it are not counted"' <<<"$listing"
 fi
@@ -217,8 +220,8 @@ if ((replay == 0)); then
   exit 0
 fi
 
-git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir)" || die "could not locate git common directory"
 git_obj_dir="$(git rev-parse --path-format=absolute --git-path objects)" || die "could not locate git objects directory"
+obj_fmt="$(git rev-parse --show-object-format 2>/dev/null || printf 'sha1')"
 tmp_git="$(mktemp -d)" || die "could not create temporary git directory"
 cleanup() {
   rm -rf "$tmp_git"
@@ -226,14 +229,61 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 2' INT TERM HUP
 
-git init -q --bare "$tmp_git" >/dev/null 2>&1 || die "could not initialize temporary git directory"
+git init -q --bare --object-format="$obj_fmt" "$tmp_git" >/dev/null 2>&1 ||
+  git init -q --bare "$tmp_git" >/dev/null 2>&1 ||
+  die "could not initialize temporary git directory"
 printf '%s\n' "$git_obj_dir" >"$tmp_git/objects/info/alternates"
-if [[ -f "$git_common_dir/config" ]]; then
-  cp "$git_common_dir/config" "$tmp_git/config" || die "could not copy git config"
-  chmod u+w "$tmp_git/config" 2>/dev/null || true
-  GIT_DIR="$tmp_git" git config --bool core.bare true >/dev/null 2>&1 || die "could not configure temporary git directory"
-  GIT_DIR="$tmp_git" git config --unset core.worktree >/dev/null 2>&1 || true
-fi
+: >"$tmp_git/empty-config"
+
+git config --includes --list --null >"$tmp_git/raw-config" || die "could not read git config"
+{
+  while IFS= read -r -d '' entry; do
+    if [[ "$entry" == *$'\n'* ]]; then
+      key="${entry%%$'\n'*}"
+      val="${entry#*$'\n'}"
+      has_val=1
+    else
+      key="$entry"
+      val=""
+      has_val=0
+    fi
+    case "$key" in
+      include.* | includeif.* | extensions.* | core.bare | core.worktree | core.repositoryformatversion | core.sharedrepository | core.fsmonitor)
+        continue
+        ;;
+      *) ;;
+    esac
+    [[ "$key" == *.* ]] || continue
+    sec="${key%%.*}"
+    rest="${key#*.}"
+    if [[ "$rest" == *.* ]]; then
+      sub="${rest%.*}"
+      var="${rest##*.}"
+      esc_sub="${sub//\\/\\\\}"
+      esc_sub="${esc_sub//\"/\\\"}"
+      printf '[%s "%s"]\n' "$sec" "$esc_sub"
+    else
+      var="$rest"
+      printf '[%s]\n' "$sec"
+    fi
+    if ((has_val)); then
+      esc_val="${val//\\/\\\\}"
+      esc_val="${esc_val//\"/\\\"}"
+      esc_val="${esc_val//$'\n'/\\n}"
+      esc_val="${esc_val//$'\t'/\\t}"
+      esc_bs="\\"
+      esc_val="${esc_val//$'\010'/${esc_bs}b}"
+      printf '\t%s = "%s"\n' "$var" "$esc_val"
+    else
+      printf '\t%s\n' "$var"
+    fi
+  done <"$tmp_git/raw-config"
+} >>"$tmp_git/config"
+rm -f "$tmp_git/raw-config"
+
+tmp_git_cmd() {
+  GIT_DIR="$tmp_git" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp_git/empty-config" git "$@"
+}
 
 ns="refs/collision-hotspots/${EPOCHSECONDS:-0}-$$-$RANDOM"
 
@@ -251,9 +301,9 @@ for ((i = 0; i < ${#numbers[@]}; i += 50)); do
   done
   # An empty --refmap makes git ignore remote.<name>.fetch; only the command-line refspecs apply.
   # https://git-scm.com/docs/git-fetch
-  if ! GIT_DIR="$tmp_git" git fetch --quiet --no-tags --no-write-fetch-head --refmap= "$remote" "${specs[@]}" >/dev/null 2>&1; then
+  if ! tmp_git_cmd fetch --quiet --no-tags --no-write-fetch-head --refmap= "$remote" "${specs[@]}" >/dev/null 2>&1; then
     for spec in "${specs[@]}"; do
-      if ! err="$(GIT_DIR="$tmp_git" git fetch --quiet --no-tags --no-write-fetch-head --refmap= "$remote" "$spec" 2>&1 >/dev/null)"; then
+      if ! err="$(tmp_git_cmd fetch --quiet --no-tags --no-write-fetch-head --refmap= "$remote" "$spec" 2>&1 >/dev/null)"; then
         n="${spec#+refs/pull/}"
         err="${err%%$'\n'*}"
         fetch_err[${n%%/*}]="${err//[[:cntrl:]]/ }"
@@ -261,21 +311,31 @@ for ((i = 0; i < ${#numbers[@]}; i += 50)); do
     done
   fi
 done
-fetched=() first_fetch_err=""
+fetched=() failed_nums=() first_fetch_err=""
 for n in "${numbers[@]}"; do
-  if GIT_DIR="$tmp_git" git rev-parse --verify -q "$ns/pr/$n^{commit}" >/dev/null; then
+  if tmp_git_cmd rev-parse --verify -q "$ns/pr/$n^{commit}" >/dev/null; then
     fetched[n]=1
   else
+    failed_nums+=("$n")
     [[ -z "$first_fetch_err" ]] && first_fetch_err="${fetch_err[n]:-no error reported}"
-    if ((! json_out)); then
-      printf 'gap: PR #%s head could not be fetched from %s: %s; its pairs are not replayed\n' \
-        "$n" "$remote" "${fetch_err[n]:-no error reported}"
+    if ((! unattended)); then
+      if ((json_out)); then
+        printf 'gap: PR #%s head could not be fetched from %s: %s; its pairs are not replayed\n' \
+          "$n" "$remote" "${fetch_err[n]:-no error reported}" >&2
+      else
+        printf 'gap: PR #%s head could not be fetched from %s: %s; its pairs are not replayed\n' \
+          "$n" "$remote" "${fetch_err[n]:-no error reported}"
+      fi
     fi
   fi
 done
 
-if ((unattended && ${#fetched[@]} == 0)); then
-  die "could not fetch any PR head from $remote: ${first_fetch_err:-no error reported}"
+if ((unattended && ${#failed_nums[@]} > 0)); then
+  if ((${#fetched[@]} == 0)); then
+    die "could not fetch any PR head from $remote: ${first_fetch_err:-no error reported}"
+  else
+    die "could not fetch ${#failed_nums[@]} of ${#numbers[@]} PR heads from $remote (first: #${failed_nums[0]}: ${first_fetch_err:-no error reported})"
+  fi
 fi
 
 pair_count=() conflict_count=()
@@ -283,7 +343,7 @@ for line in "${pair_lines[@]}"; do
   IFS=$'\t' read -r a b shared_rest <<<"$line"
   [[ -n "${fetched[a]:-}" && -n "${fetched[b]:-}" ]] || continue
   IFS=$'\t' read -r -a shared <<<"$shared_rest"
-  mapfile -d '' -t out < <(GIT_DIR="$tmp_git" git merge-tree --write-tree --name-only --no-messages -z "$ns/pr/$a" "$ns/pr/$b")
+  mapfile -d '' -t out < <(tmp_git_cmd merge-tree --write-tree --name-only --no-messages -z "$ns/pr/$a" "$ns/pr/$b")
   wait $!
   rc=$?
   ((rc <= 1)) || die "git merge-tree failed on PRs #$a and #$b (exit $rc)"

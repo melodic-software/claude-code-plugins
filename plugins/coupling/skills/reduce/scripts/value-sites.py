@@ -355,10 +355,12 @@ def resolve(
 def compile_spellings(
     spellings: list[tuple[str, str]],
 ) -> tuple[
+    bool,
     tuple[str, ...],
     list[tuple[str, re.Pattern[str], re.Pattern[str]]],
 ]:
     lowered = tuple({text.lower() for _, text in spellings})
+    ascii_only = all(text.isascii() for text in lowered)
     compiled = [
         (
             tag,
@@ -367,21 +369,26 @@ def compile_spellings(
         )
         for tag, text in spellings
     ]
-    return lowered, compiled
+    return ascii_only, lowered, compiled
 
 
 def matches(
     line: str,
     spellings: list[tuple[str, str]],
-    compiled: tuple[tuple[str, ...], list[tuple[str, re.Pattern[str], re.Pattern[str]]]]
+    compiled: tuple[
+        bool,
+        tuple[str, ...],
+        list[tuple[str, re.Pattern[str], re.Pattern[str]]],
+    ]
     | None = None,
 ) -> list[tuple[int, int, str]]:
-    lowered, patterns = (
+    ascii_only, lowered, patterns = (
         compiled if compiled is not None else compile_spellings(spellings)
     )
-    line_lower = line.lower()
-    if not any(needle in line_lower for needle in lowered):
-        return []
+    if ascii_only and line.isascii():
+        line_lower = line.lower()
+        if not any(needle in line_lower for needle in lowered):
+            return []
     exact = []
     folded = []
     for tag, exact_re, folded_re in patterns:
@@ -450,8 +457,24 @@ def tracked(root: Path, prefixes: list[str]) -> list[str]:
     return files
 
 
+ASCII_UNICODE_FOLD: dict[str, str] = {
+    "i": r"(?:i|\xc4\xb0|\xc4\xb1)",
+    "k": r"(?:k|\xe2\x84\xaa)",
+    "s": r"(?:s|\xc5\xbf)",
+}
+
+
 def pcre_escape(text: str) -> str:
-    return "".join(ch if ch.isalnum() else f"\\x{ord(ch):02x}" for ch in text)
+    parts: list[str] = []
+    for ch in text:
+        folded = ASCII_UNICODE_FOLD.get(ch.lower())
+        if folded is not None:
+            parts.append(folded)
+        elif ch.isalnum():
+            parts.append(ch)
+        else:
+            parts.append(f"\\x{ord(ch):02x}")
+    return "".join(parts)
 
 
 def prefilter_candidates(
@@ -468,7 +491,7 @@ def prefilter_candidates(
         + r")|\x00|\xff\xfe|\xfe\xff"
     )
     p_ls = subprocess.Popen(
-        ["git", "-C", str(root), "ls-files", "-s", "-z"],
+        ["git", "-C", str(root), "ls-files", "-v", "-s", "-z"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=env,
@@ -476,9 +499,16 @@ def prefilter_candidates(
     p_grep = subprocess.Popen(
         [
             "git",
+            "-c",
+            "color.ui=false",
+            "-c",
+            "color.grep=false",
+            "-c",
+            "grep.fullName=false",
             "-C",
             str(root),
             "grep",
+            "--no-color",
             "-P",
             "-a",
             "-l",
@@ -498,7 +528,7 @@ def prefilter_candidates(
     if p_grep.returncode not in (0, 1):
         return None
     all_files: list[str] = []
-    symlinks: set[str] = set()
+    always_scan: set[str] = set()
     for rec in ls_out.split(b"\0"):
         if not rec:
             continue
@@ -506,12 +536,15 @@ def prefilter_candidates(
         rel = name.decode("utf-8", "surrogateescape")
         if matches_prefixes(rel, wanted):
             all_files.append(rel)
-            if meta.startswith(b"120000 "):
-                symlinks.add(rel)
+            parts = meta.split(b" ", 2)
+            tag = parts[0] if parts else b""
+            mode = parts[1] if len(parts) > 1 else b""
+            if mode == b"120000" or tag == b"S" or tag.islower():
+                always_scan.add(rel)
     matched = {
         rel for rel in g_out.decode("utf-8", "surrogateescape").split("\0") if rel
     }
-    needed = matched | symlinks
+    needed = matched | always_scan
     return [rel for rel in all_files if rel in needed and (root / rel).is_file()]
 
 

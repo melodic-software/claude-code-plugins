@@ -744,6 +744,61 @@ UNI_FULL=$(vs find --no-prefilter --old 'café/path' --root "$ROOT")
 assert_eq "P4: non-ASCII case-folded value matches identically via fallback" "$UNI_FULL" "$UNI_PRE"
 assert_contains "P5: non-ASCII match tagged case:exact" "$UNI_PRE" $'\tdocs/nonascii.md\t1\t5\tcase:exact\t'
 
+FX_CFG=$(new_fixture cfg-parity)
+put "$FX_CFG" sub/hit.md 'See D:\data\cfg here'
+put "$FX_CFG" sub/miss.md 'nothing relevant here'
+put "$FX_CFG" sub/skipwt.md 'placeholder'
+put "$FX_CFG" sub/assume.md 'placeholder'
+put "$FX_CFG" sub/unicode.md 'dotless ı/path kelvin K/path long ſ/path'
+stage "$FX_CFG"
+git -C "$FX_CFG" config color.ui always
+git -C "$FX_CFG" config color.grep always
+git -C "$FX_CFG" config grep.fullName true
+git -C "$FX_CFG" update-index --skip-worktree sub/skipwt.md
+git -C "$FX_CFG" update-index --assume-unchanged sub/assume.md
+put "$FX_CFG" sub/skipwt.md 'worktree edit D:\data\cfg here'
+put "$FX_CFG" sub/assume.md 'assume edit D:\data\cfg here'
+SUB_ROOT=$(host_path "$FX_CFG/sub")
+CFG_PRE=$(vs find --old 'D:\data\cfg' --root "$SUB_ROOT")
+CFG_FULL=$(vs find --no-prefilter --old 'D:\data\cfg' --root "$SUB_ROOT")
+assert_eq "P6: pre-filter matches unprefiltered under color.ui=always, grep.fullName=true, skip-worktree, assume-unchanged" "$CFG_FULL" "$CFG_PRE"
+assert_contains "P6b: subdir pre-filter finds hit.md under grep.fullName=true" "$CFG_PRE" $'\thit.md\t1\t5\texact\t'
+assert_contains "P6c: pre-filter finds modified skip-worktree file" "$CFG_PRE" $'\tskipwt.md\t1\t15\texact\t'
+assert_contains "P6d: pre-filter finds modified assume-unchanged file" "$CFG_PRE" $'\tassume.md\t1\t13\texact\t'
+for uval in 'i/path' 'k/path' 's/path'; do
+  U_PRE=$(vs find --old "$uval" --root "$SUB_ROOT")
+  U_FULL=$(vs find --no-prefilter --old "$uval" --root "$SUB_ROOT")
+  assert_eq "P7: Unicode re.IGNORECASE parity for $uval" "$U_FULL" "$U_PRE"
+  assert_contains "P7b: Unicode re.IGNORECASE finds unicode.md for $uval" "$U_PRE" $'\tunicode.md\t1\t'
+done
+
+FAST_CHECK=$(python3 -c '
+import contextlib, importlib.util, io, sys
+spec = importlib.util.spec_from_file_location("value_sites", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+cmds = []
+read_files = []
+orig_popen = mod.subprocess.Popen
+orig_read = mod.read
+def wrapped_popen(cmd, *a, **kw):
+    cmds.append(list(cmd))
+    return orig_popen(cmd, *a, **kw)
+def wrapped_read(root, rel):
+    read_files.append(rel)
+    return orig_read(root, rel)
+mod.subprocess.Popen = wrapped_popen
+mod.read = wrapped_read
+with contextlib.redirect_stdout(io.StringIO()):
+    rc = mod.main(["find", "--old", r"D:\data\cfg", "--root", sys.argv[2]])
+assert rc == 0, rc
+assert any("grep" in c and "-P" in c for c in cmds), cmds
+assert "docs/unrelated.md" not in read_files, read_files
+assert "README.md" in read_files, read_files
+print("ok")
+' "$SCRIPT" "$ROOT")
+assert_eq "P8: default find uses git-grep PCRE pre-filter and skips reading non-matching tracked files" "ok" "$FAST_CHECK"
+
 JOUT=$(vs find --old 'D:\data\cfg' --root "$ROOT" --format json)
 assert_exit "J1: --format json exits 0 when sites found" 0 $?
 JCHECK=$(python3 -c '

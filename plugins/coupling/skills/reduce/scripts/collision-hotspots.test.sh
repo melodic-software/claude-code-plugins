@@ -368,10 +368,50 @@ assert_exit "--unattended failed gh exits 2" 2 "$RC"
 assert_eq "--unattended failed gh emits one stderr line" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
 
 W="$(fresh_clone)"
-OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --unattended --json)"
+OUT="$(cd "$W" && STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --unattended --json 2>"$TEST_TMPDIR/unattended-json.err")"
 RC=$?
 assert_exit "--unattended --json succeeds on readable run" 0 "$RC"
 assert_eq "--unattended --json returns valid ranked JSON" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
+assert_contains "--json emits 100-file gap line on stderr" "$(cat "$TEST_TMPDIR/unattended-json.err")" "gap: PR #6 lists 100 files"
+
+PARTIAL_LISTING="$TEST_TMPDIR/partial.json"
+"$JQ_BIN" -n '[
+  {number: 1, createdAt: "2026-09-01T00:00:00Z", closedAt: null, files: [{path: "shared.txt"}]},
+  {number: 2, createdAt: "2026-09-01T01:00:00Z", closedAt: null, files: [{path: "shared.txt"}]},
+  {number: 3, createdAt: "2026-09-01T02:00:00Z", closedAt: null, files: [{path: "shared.txt"}]},
+  {number: 999, createdAt: "2026-09-01T03:00:00Z", closedAt: null, files: [{path: "shared.txt"}]}
+]' >"$PARTIAL_LISTING"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_JSON="$PARTIAL_LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>"$TEST_TMPDIR/partial-json.err")"
+RC=$?
+assert_exit "--json with unfetchable PR exits 0 with partial ranking" 0 "$RC"
+assert_eq "--json with unfetchable PR emits valid JSON on stdout" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
+assert_contains "--json with unfetchable PR emits gap line on stderr" "$(cat "$TEST_TMPDIR/partial-json.err")" "gap: PR #999 head could not be fetched"
+
+W="$(fresh_clone)"
+OUT="$(cd "$W" && STUB_GH_JSON="$PARTIAL_LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --unattended --json 2>&1 >/dev/null)"
+RC=$?
+assert_exit "--unattended exits 2 on partial PR head fetch failure" 2 "$RC"
+assert_eq "--unattended partial fetch failure emits one stderr line" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
+assert_contains "--unattended partial fetch failure reports missing head" "$OUT" "could not fetch 1 of 4 PR heads"
+
+W="$(fresh_clone)"
+INC_EXTRA="$TEST_TMPDIR/inc-extra.gitconfig"
+INC_GLOBAL="$TEST_TMPDIR/inc-global.gitconfig"
+printf '[url "%s"]\n\tinsteadOf = https://alias.example/octo/demo.git\n' "$REMOTE" >"$INC_EXTRA"
+printf '[includeIf "gitdir:%s/"]\n\tpath = %s\n' "$W" "$INC_EXTRA" >"$INC_GLOBAL"
+REL_EXTRA="$W/rel-extra.gitconfig"
+printf '[url "%s"]\n\tinsteadOf = https://relalias.example/octo/demo.git\n' "$REMOTE" >"$REL_EXTRA"
+git -C "$W" config --add include.path "../rel-extra.gitconfig"
+OUT="$(cd "$W" && GIT_CONFIG_GLOBAL="$INC_GLOBAL" STUB_GH_NWO=octo/demo STUB_GH_URL="https://alias.example/octo/demo.git" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>/dev/null)"
+RC=$?
+assert_exit "temp fetch honors global includeIf gitdir config" 0 "$RC"
+assert_eq "includeIf gitdir fetch ranks shared.txt" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
+OUT="$(cd "$W" && STUB_GH_NWO=octo/demo STUB_GH_URL="https://relalias.example/octo/demo.git" STUB_GH_JSON="$LISTING" PATH="$BIN:$PATH" bash "$SCRIPT" --prs 50 --json 2>/dev/null)"
+RC=$?
+assert_exit "temp fetch honors relative include.path in repo config" 0 "$RC"
+assert_eq "relative include.path fetch ranks shared.txt" '[{"conflicts":1,"pairs":3,"path":"shared.txt"}]' "$("$JQ_BIN" -c '.' <<<"$OUT")"
 
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 [[ "$FAILED" -eq 0 ]]
