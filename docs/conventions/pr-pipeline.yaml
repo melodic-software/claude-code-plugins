@@ -1118,6 +1118,8 @@ merge:
         class: gate
       - glob: ".github/workflows/pr-unblock-dispatch.yml"
         class: gate
+      - glob: ".github/workflows/pr-unblock-handoff.yml"
+        class: gate
       - glob: ".github/workflows/pr-unblock.yml"
         class: gate
       - glob: ".github/workflows/pr-verify.yml"

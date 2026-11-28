@@ -1243,8 +1243,12 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     "post-merge-test-mutation.yml": { report: "github-token" },
     "pr-refine.yml": { "select-passes": "github-token" },
     "post-merge-file-demotion-issues.yml": { "file-demotion-issue": "github-token", "report-red-main": "github-token" },
+    "pr-unblock-handoff.yml": { handoff: "github-token" },
+    "pr-unblock-not-run.yml": { "not-run": "github-token" },
+    "pr-unblock-select.yml": { select: "github-token" },
+    "pr-unblock-subscription-handoff.yml": { handoff: "github-token" },
     "pr-unblock.yml": Object.fromEntries(
-      ["resolve-conflicts-not-run", "check-conflict-scan-refusal", "address-feedback-not-run", "review-dependency-not-run", "fix-ci-not-run", "fix-ci-unreported", "report-stop-status"].map((job) => [job, "github-token"]),
+      ["check-conflict-scan-refusal", "fix-ci-unreported", "report-stop-status"].map((job) => [job, "github-token"]),
     ),
     "pr-review-hosted.yml": { "check-kill-switch": "github-token" },
     "pr-review-security-hosted.yml": { "check-kill-switch": "github-token" },
@@ -1308,11 +1312,11 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
 test("the PR-head scripts wrap gh before they source read-pr-head.bash and call read_pr_fields", () => {
   const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
   const helper = ". .base/.github/scripts/pr-unblock/read-pr-head.bash";
-  for (const [workflow, script] of [
-    ["pr-unblock.yml", ".github/scripts/pr-unblock/check-pr-head.sh"],
-    ["pr-run-activity-read.yml", ".github/scripts/pr-run-activity-read/report-pr-head.sh"],
+  for (const [caller, script] of [
+    ["actions/select-pr-unblock-activity/action.yml", ".github/scripts/pr-unblock/check-pr-head.sh"],
+    ["workflows/pr-run-activity-read.yml", ".github/scripts/pr-run-activity-read/report-pr-head.sh"],
   ]) {
-    assert.ok(readFileSync(new URL(`../../workflows/${workflow}`, import.meta.url), "utf8").includes(`run: bash .base/${script}`), `${workflow} runs ${script}`);
+    assert.ok(readFileSync(new URL(`../../${caller}`, import.meta.url), "utf8").includes(`run: bash .base/${script}`), `${caller} runs ${script}`);
     const text = readFileSync(new URL(`../../../${script}`, import.meta.url), "utf8");
     const at = text.indexOf(wrap);
     const sourced = text.indexOf(helper);

@@ -342,8 +342,9 @@ pack() {
         return L
       }
       # critical(L): the longest leg as the runner runs it: its suites over the
-      # workers longest first, then the serial ones, plus 25 s per toolchain
-      # (pr-require-checks.yml JOB COSTS: 15 s bare, 40 s with one).
+      # workers longest first, then the serial ones, plus 5 s per toolchain: the
+      # time before the run step rose about that much per toolchain across the 34
+      # test-bash legs of main runs 46188045729, 46190709434 and 46194314561.
       function critical(L,   l, i, k, m, t, worst) {
         worst = 0
         for (l = 0; l < L; l++) {
@@ -359,7 +360,7 @@ pack() {
           m = 0
           for (k = 1; k < workers; k++) if (wk[k] > wk[m]) m = k
           t += wk[m]
-          for (k = 1; k <= nt; k++) if ((l, toolchain[k]) in has) t += 25
+          for (k = 1; k <= nt; k++) if ((l, toolchain[k]) in has) t += 5
           if (t > worst) worst = t
         }
         return worst

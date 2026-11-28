@@ -16,8 +16,8 @@ Run the check script over a guidance dir and report what it prints:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/check.mjs" [<guidance dir>]
 ```
 
-With no argument it reads `guidance_dir` from `docs/conventions/standards.yaml` in the current
-directory. `--help` lists the rules' output shape and exit codes.
+With no argument it reads `guidance_dir` from `docs/conventions/standards.yaml` at the git top
+level (the current directory outside a repository). `--help` lists the rules' output shape and exit codes.
 
 - Exit 0: clean; stderr names the id and file counts.
 - Exit 1: each stdout line is one finding, `<file>:<line>: <rule>: <message>`. Report them as
