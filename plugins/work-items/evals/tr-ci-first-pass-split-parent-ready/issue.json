@@ -1,0 +1,25 @@
+{
+  "number": 99911,
+  "title": "docs-site: add status badge styles - part 2 of 3",
+  "author": "automation-bot[bot]",
+  "labels": [
+    "needs-triage"
+  ],
+  "body": "<!-- intake-triage size-split child -->\nPart 2 of 3 of #99980, split at intake. The done-when below is copied from #99980 as written.\n\n## Done when\n\n- [ ] `docs-site/plugin-index.html` styles the three status badges with the exact hex colors and border radius from the Design table.",
+  "comments": [],
+  "split_parent": {
+    "number": 99980,
+    "body": "## Design\n\nEvery plugin card carries one status badge styled with `4px` border radius and the single chosen palette below:\n\n| Status | Background | Foreground |\n| --- | --- | --- |\n| stable | `#e6f4ea` | `#137333` |\n| beta | `#fef7e0` | `#b06000` |\n| deprecated | `#fce8e6` | `#c5221f` |\n\n## Done when\n\n- [ ] Add a `status` field to `docs-site/manifest.json`.\n- [ ] `docs-site/plugin-index.html` styles the three status badges with the exact hex colors and border radius from the Design table.\n- [ ] Add a link-checker job for `docs-site/`.\n"
+  },
+  "open_issues": [
+    {
+      "number": 99950,
+      "title": "docs: fix a broken link in the hooks reference"
+    },
+    {
+      "number": 99949,
+      "title": "ci: cache the markdownlint install"
+    }
+  ],
+  "merged_pulls": []
+}
