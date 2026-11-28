@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -12,8 +12,10 @@ const HEADER = ["Surface", "Applies when", "File"];
 
 class UsageError extends Error {}
 
+const trimBlank = (s) => s.replace(/^[ \t]+|[ \t]+$/g, "");
+
 function cells(line) {
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  return line.replace(/[ \t]+$/, "").slice(1, -1).split("|").map(trimBlank);
 }
 
 function readIndex(dir) {
@@ -29,20 +31,22 @@ function readIndex(dir) {
     const line = i + 1;
     if (!text.includes("|")) return void (state = 0);
     const why = rowProblem(text);
-    const c = why ? [] : cells(text);
-    if (state === 0 && !why && c.map((x) => x.toLowerCase()).join("|") === HEADER.join("|").toLowerCase()) {
+    const drop = (reason) => dropped.push({ file: INDEX, line, rule: "bad-row", message: `the reader drops this row: it ${reason}` });
+    if (why) return void drop(why);
+    const c = cells(text);
+    if (state === 0) {
+      if (c.map((x) => x.toLowerCase()).join("|") !== HEADER.join("|").toLowerCase()) return void drop("is not inside the index table");
       state = 1;
       sawHeader = true;
       return;
     }
-    if (state === 1 && !why && c.every((x) => /^:?-+:?$/.test(x))) return void (state = 2);
-    if (why || state !== 2) {
-      if (state === 1) state = 0;
-      dropped.push({ file: INDEX, line, rule: "bad-row", message: `the reader drops this row: it ${why || "is not inside the index table"}` });
-      return;
+    if (state === 1) {
+      if (c.every((x) => /^:?-+:?$/.test(x))) return void (state = 2);
+      state = 0;
+      return void drop("is not inside the index table");
     }
     const [id, , cell] = c;
-    const file = (/^`[^`]+`$/.test(cell) ? cell.slice(1, -1) : cell).trim();
+    const file = trimBlank(/^`[^`]+`$/.test(cell) ? cell.slice(1, -1) : cell);
     const bad = file === "" ? "is empty" : pathProblem(file);
     if (bad) {
       dropped.push({ file: INDEX, line, rule: "bad-path", message: `${cell} ${bad}; the reader drops this row` });
@@ -51,12 +55,25 @@ function readIndex(dir) {
     ids.set(id, [...(ids.get(id) ?? []), { id, file, line }]);
   });
   if (!sawHeader) throw new UsageError(`${path}: no index table with the header | ${HEADER.join(" | ")} |`);
-  return { ids, dropped, hasContract: hasContractFrontmatter(raw) };
+  return { ids, dropped, hasContract: hasContractFrontmatter(raw), version: contractVersion(raw) };
+}
+
+function contractVersion(raw) {
+  const i = raw.findIndex((l) => l.startsWith("standards-contract:"));
+  if (i < 0) return null;
+  const value = raw[i]
+    .slice("standards-contract:".length)
+    .replace(/^\s+/, "")
+    .replace(/\s#.*$/, "")
+    .replace(/\s+$/, "")
+    .replace(/^"(.*)"$|^'(.*)'$/, "$1$2");
+  return { value, line: i + 1 };
 }
 
 function rowProblem(line) {
-  if (!/^\|.*\|[ \t]*$/.test(line)) return "does not start and end with | at column 0";
+  if (!/^\|[\s\S]*\|[ \t]*$/.test(line)) return "does not start and end with | at column 0";
   if (line.includes("\\|")) return "holds an escaped \\|";
+  if (line.includes("\u001f")) return "holds a unit-separator byte";
   const n = cells(line).length;
   return n === 3 ? "" : `has ${n} cells, not 3`;
 }
@@ -127,6 +144,12 @@ function indexFrontmatter({ hasContract }) {
     : [{ file: INDEX, line: 1, rule: "index-frontmatter", message: "the index needs frontmatter with a standards-contract key" }];
 }
 
+function indexVersion({ hasContract, version }) {
+  return hasContract && !/^[0-9A-Za-z.+-]+$/.test(version.value)
+    ? [{ file: INDEX, line: version.line, rule: "index-version", message: `standards-contract ${version.value} is not a version` }]
+    : [];
+}
+
 function idShape(model) {
   return rows(model)
     .filter((r) => !ID.test(r.id))
@@ -149,9 +172,11 @@ function fileListedTwice(model) {
 }
 
 function missingFile(model) {
-  return rows(model)
-    .filter((r) => !existsSync(join(model.dir, r.file)))
-    .map((r) => ({ file: INDEX, line: r.line, rule: "missing-file", message: `${r.file} does not exist` }));
+  return rows(model).flatMap((r) => {
+    const path = join(model.dir, r.file);
+    if (!existsSync(path)) return [{ file: INDEX, line: r.line, rule: "missing-file", message: `${r.file} does not exist` }];
+    return statSync(path).isFile() ? [] : [{ file: INDEX, line: r.line, rule: "missing-file", message: `${r.file} is not a file` }];
+  });
 }
 
 function fileUnlisted(model) {
@@ -187,7 +212,7 @@ function positionInTwoFiles({ positions }) {
   });
 }
 
-export const RULES = [indexFrontmatter, droppedRows, idShape, duplicateId, fileListedTwice, missingFile, fileUnlisted, frontmatter, tooLong, positionInTwoFiles];
+export const RULES = [indexFrontmatter, indexVersion, droppedRows, idShape, duplicateId, fileListedTwice, missingFile, fileUnlisted, frontmatter, tooLong, positionInTwoFiles];
 
 export function check(dir) {
   const model = { dir, ...readIndex(dir), topics: readTopics(dir) };

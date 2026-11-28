@@ -213,6 +213,44 @@ test("the header matches in any letter case, as the reader matches it", () => {
   assert.equal(run([dir]).code, 0);
 });
 
+test("a malformed line between the header and its separator drops only that line", () => {
+  const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("|---|---|---|", "| stray |\n|---|---|---|") }));
+  const r = run([dir]);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.out, [`${join(dir, "README.md")}:10: bad-row: the reader drops this row: it has 1 cells, not 3`]);
+});
+
+test("an empty or malformed standards-contract version is reported, as the reader refuses the index", () => {
+  for (const version of ["", "1.2 beta"]) {
+    const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0", `standards-contract: ${version}`) }));
+    const r = run([dir]);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.out, [`${join(dir, "README.md")}:2: index-version: standards-contract ${version} is not a version`]);
+  }
+});
+
+test("a unit-separator byte or non-breaking-space padding is what the reader drops", () => {
+  const us = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("deep versus shallow", "deep \u001f shallow") }));
+  assert.deepEqual(run([us]).out, [
+    `${join(us, "README.md")}:12: bad-row: the reader drops this row: it holds a unit-separator byte`,
+    `${join(us, "design/abstraction.md")}:1: file-unlisted: no index row lists design/abstraction.md`,
+  ]);
+  const nbsp = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("| design/abstraction.md |", "| design/abstraction.md |") }));
+  assert.equal(run([nbsp]).code, 1);
+});
+
+test("a line separator inside a cell is ordinary text, as it is to the reader", () => {
+  const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("deep versus shallow", "deep shallow") }));
+  assert.equal(run([dir]).code, 0, run([dir]).out.join("\n"));
+});
+
+test("a File that names a directory is a missing file, not a topic", () => {
+  const dir = guidanceDir((f) => ({ ...f, "README.md": `${INDEX}| design.folder | a folder | design |\n` }));
+  const r = run([dir]);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.out, [`${join(dir, "README.md")}:13: missing-file: design is not a file`]);
+});
+
 test("a dir with no index is a usage error, exit 2, nothing on stdout", () => {
   const r = run([guidanceDir((f) => ({ ...f, "README.md": undefined }))]);
   assert.equal(r.code, 2);
