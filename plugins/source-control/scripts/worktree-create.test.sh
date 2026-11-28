@@ -1373,6 +1373,16 @@ assert_eq "reuse does not copy .worktreeinclude files over the tree's edits" "ed
 assert_eq "reuse keeps the session's lock as it was" "$reason_before" "$(lock_reason_of "$first")"
 assert_contains "reuse is named on stderr" "$(cat "$TEST_TMPDIR/reuse-own.err")" "reusing"
 
+root="$TEST_TMPDIR/wtreuse-stale"
+first=$(CLAUDE_CONFIG_DIR="$reuse_cfg" bash "$HELPER" --name feat/relaunch --root "$root" --session-id s-gone --repo-dir "$repo" 2>/dev/null)
+code=0
+second=$(CLAUDE_CONFIG_DIR="$reuse_cfg" bash "$HELPER" --name feat/relaunch --root "$root" --session-id s-next \
+  --repo-dir "$repo" 2>"$TEST_TMPDIR/reuse-stale.err") || code=$?
+assert_exit "a stale foreign session's worktree is taken over through take (exit 0)" 0 "$code"
+assert_eq "a stale takeover prints the same path" "$first" "$second"
+bash "$CLAIM" check-enter "$first" --repo-dir "$repo" --session-id s-next >/dev/null 2>&1
+assert_exit "after the takeover check-enter treats the tree as this session's" 0 "$?"
+
 root="$TEST_TMPDIR/wtreuse-nosid"
 first=$(bash "$HELPER" --name feat/nosid-again --root "$root" --session-id s-a --repo-dir "$repo" 2>/dev/null)
 code=0
