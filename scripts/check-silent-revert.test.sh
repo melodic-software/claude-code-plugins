@@ -276,7 +276,10 @@ drop_py_functions() {
 t_cross_file_move_is_not_a_removal() {
   local repo sink
   mk_repo repo
-  { printf 'import os\n\n'; py_function alpha_guard 40; } >"$repo/feature.py"
+  {
+    printf 'import os\n\n'
+    py_function alpha_guard 40
+  } >"$repo/feature.py"
   commit_all "$repo" "feat: add the alpha guard"
   move_py_function "$repo" alpha_guard helpers.py
   drop_py_functions "$repo"
@@ -475,8 +478,14 @@ t_indented_chain_split_with_a_copied_chain_still_fires() {
   } >>"$repo/feature.txt"
   commit_all "$repo" "feat: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
-  { printf 'parent:\n  child:\n'; grep -E "$FIRST_HALF" "$repo/feature.txt"; } >"$repo/a.txt"
-  { printf 'parent:\n  child:\n'; grep -E "$SECOND_HALF" "$repo/feature.txt"; } >"$repo/b.txt"
+  {
+    printf 'parent:\n  child:\n'
+    grep -E "$FIRST_HALF" "$repo/feature.txt"
+  } >"$repo/a.txt"
+  {
+    printf 'parent:\n  child:\n'
+    grep -E "$SECOND_HALF" "$repo/feature.txt"
+  } >"$repo/b.txt"
   grep -vE '^(parent:|  child:|    the alpha guard)' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
   mv "$repo/feature.txt.tmp" "$repo/feature.txt"
   commit_all "$repo" "refactor: split the alpha guard (#99)"
@@ -488,7 +497,11 @@ t_markdown_body_under_an_unrecognized_heading_still_fires() {
   local repo culprit heading
   for heading in $'Actual heading\n==============' '  ## retained heading'; do
     mk_repo repo
-    { printf '%s\n\n' "$heading"; guard_lines ''; printf '\n# tail\n'; } >"$repo/doc.md"
+    {
+      printf '%s\n\n' "$heading"
+      guard_lines ''
+      printf '\n# tail\n'
+    } >"$repo/doc.md"
     commit_all "$repo" "docs: add the alpha guard"
     culprit="$(git -C "$repo" rev-parse HEAD)"
     grep 'the alpha guard rejects' "$repo/doc.md" >"$repo/a.txt"
@@ -503,7 +516,11 @@ t_markdown_body_under_an_unrecognized_heading_still_fires() {
 t_top_level_run_reordered_in_its_destination_still_fires() {
   local repo culprit
   mk_repo repo
-  { printf '\n'; guard_lines ''; printf '\ntail\n'; } >>"$repo/feature.txt"
+  {
+    printf '\n'
+    guard_lines ''
+    printf '\ntail\n'
+  } >>"$repo/feature.txt"
   commit_all "$repo" "feat: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   {
@@ -527,7 +544,10 @@ t_fenced_body_pasted_without_its_fences_still_fires() {
   } >"$repo/doc.md"
   commit_all "$repo" "docs: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
-  { printf '## h\n'; grep 'the alpha guard rejects' "$repo/doc.md"; } >"$repo/a.txt"
+  {
+    printf '## h\n'
+    grep 'the alpha guard rejects' "$repo/doc.md"
+  } >"$repo/a.txt"
   printf 'old\n# tail\n' >"$repo/doc.md"
   commit_all "$repo" "docs: move the alpha guard (#99)"
   expect_finding "$repo" "$culprit" 43 "a fenced Markdown body pasted with its heading but without its fences still fires on all 43 lines"
@@ -536,10 +556,17 @@ t_fenced_body_pasted_without_its_fences_still_fires() {
 t_duplicate_lines_need_their_own_copies_to_move() {
   local repo culprit
   mk_repo repo
-  { printf '\nparent:\nparent:\n'; guard_lines ''; printf '\ntail\n'; } >>"$repo/feature.txt"
+  {
+    printf '\nparent:\nparent:\n'
+    guard_lines ''
+    printf '\ntail\n'
+  } >>"$repo/feature.txt"
   commit_all "$repo" "feat: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
-  { printf 'parent:\n'; grep 'the alpha guard rejects' "$repo/feature.txt"; } >"$repo/a.txt"
+  {
+    printf 'parent:\n'
+    grep 'the alpha guard rejects' "$repo/feature.txt"
+  } >"$repo/a.txt"
   grep -vE '^(parent:|the alpha guard)' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
   mv "$repo/feature.txt.tmp" "$repo/feature.txt"
   commit_all "$repo" "refactor: move the alpha guard (#99)"
@@ -589,10 +616,16 @@ t_block_moved_into_a_changes_fragment_still_fires() {
   mk_repo repo
   mkdir -p "$repo/plugins/foo" "$repo/.changes/foo"
   printf '# Changelog\n' >"$repo/plugins/foo/CHANGELOG.md"
-  { printf '\n'; guard_lines ''; } >>"$repo/feature.txt"
+  {
+    printf '\n'
+    guard_lines ''
+  } >>"$repo/feature.txt"
   commit_all "$repo" "feat: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
-  { printf -- '---\nbump: none\n---\n\n'; grep 'the alpha guard rejects' "$repo/feature.txt"; } \
+  {
+    printf -- '---\nbump: none\n---\n\n'
+    grep 'the alpha guard rejects' "$repo/feature.txt"
+  } \
     >"$repo/.changes/foo/notes.md"
   grep -v 'the alpha guard rejects' "$repo/feature.txt" >"$repo/feature.txt.tmp" || true
   mv "$repo/feature.txt.tmp" "$repo/feature.txt"
@@ -605,9 +638,17 @@ t_markdown_body_under_no_atx_heading_still_fires() {
   for heading in '**The alpha guard**' '<h2>The alpha guard</h2>' $'Actual heading\r\n==============\r'; do
     mk_repo repo
     if [[ "$heading" == *$'\r' ]]; then
-      { printf '%s\n\r\n' "$heading"; guard_lines '' | sed 's/$/\r/'; printf '\r\n# tail\r\n'; } >"$repo/doc.md"
+      {
+        printf '%s\n\r\n' "$heading"
+        guard_lines '' | sed 's/$/\r/'
+        printf '\r\n# tail\r\n'
+      } >"$repo/doc.md"
     else
-      { printf '%s\n\n' "$heading"; guard_lines ''; printf '\n**Other**\n\nother text that stays where it is\n'; } >"$repo/doc.md"
+      {
+        printf '%s\n\n' "$heading"
+        guard_lines ''
+        printf '\n**Other**\n\nother text that stays where it is\n'
+      } >"$repo/doc.md"
     fi
     commit_all "$repo" "docs: add the alpha guard"
     culprit="$(git -C "$repo" rev-parse HEAD)"
@@ -642,7 +683,10 @@ t_markdown_after_a_nested_fence_still_fires() {
 t_single_lines_scattered_to_new_files_still_fire() {
   local repo culprit i=0 line
   mk_repo repo
-  { printf '\n'; guard_lines '' | awk '{ print; print "" }'; } >>"$repo/feature.txt"
+  {
+    printf '\n'
+    guard_lines '' | awk '{ print; print "" }'
+  } >>"$repo/feature.txt"
   commit_all "$repo" "feat: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   while IFS= read -r line; do
@@ -741,7 +785,10 @@ t_function_moved_into_a_changelog_shaped_path_still_fires() {
 t_flat_paragraphs_moved_to_new_files_still_fire() {
   local repo culprit
   mk_repo repo
-  { printf '\n'; guard_lines '' | head -n 39 | awk '{ print } NR % 3 == 0 { print "" }'; } >>"$repo/feature.txt"
+  {
+    printf '\n'
+    guard_lines '' | head -n 39 | awk '{ print } NR % 3 == 0 { print "" }'
+  } >>"$repo/feature.txt"
   commit_all "$repo" "feat: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   grep 'the alpha guard rejects' "$repo/feature.txt" | awk -v r="$repo" '{ print > (r "/part" int((NR - 1) / 3) ".txt") }'
@@ -787,7 +834,11 @@ t_markdown_tail_after_an_html_block_still_fires() {
 t_heredoc_body_moved_out_of_a_kept_function_still_fires() {
   local repo culprit
   mk_repo repo
-  { printf '\nemit_alpha_template() {\n  cat <<'"'"'EOF'"'"'\n\n'; guard_lines ''; printf '\nEOF\n}\n'; } >>"$repo/feature.sh"
+  {
+    printf '\nemit_alpha_template() {\n  cat <<'"'"'EOF'"'"'\n\n'
+    guard_lines ''
+    printf '\nEOF\n}\n'
+  } >>"$repo/feature.sh"
   commit_all "$repo" "feat: add the alpha template"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   guard_lines '' >"$repo/template.txt"
@@ -828,7 +879,11 @@ t_unmoved_duplicate_cannot_borrow_a_moved_block() {
 t_partial_move_counts_only_the_lines_not_re_added() {
   local repo sink culprit
   mk_repo repo
-  { py_function alpha_one 9 alpha; printf '\n'; py_function alpha_two 31 alpha; } >"$repo/feature.py"
+  {
+    py_function alpha_one 9 alpha
+    printf '\n'
+    py_function alpha_two 31 alpha
+  } >"$repo/feature.py"
   commit_all "$repo" "feat: add the alpha guard"
   culprit="$(git -C "$repo" rev-parse HEAD)"
   move_py_function "$repo" alpha_one helpers.py
@@ -1128,7 +1183,10 @@ t_counts_are_immune_to_ambient_git_config() {
 
   local move
   mk_repo move
-  { printf 'import os\n\n'; py_function alpha_guard 40; } >"$move/feature.py"
+  {
+    printf 'import os\n\n'
+    py_function alpha_guard 40
+  } >"$move/feature.py"
   commit_all "$move" "feat: add the alpha guard"
   move_py_function "$move" alpha_guard helpers.py
   drop_py_functions "$move"

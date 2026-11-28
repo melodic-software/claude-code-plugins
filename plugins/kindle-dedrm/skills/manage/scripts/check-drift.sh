@@ -68,13 +68,13 @@ echo
 echo "Kindle for PC installer:"
 HTTP=$(http_status "${PINNED_KFC_URL}")
 case "${HTTP}" in
-200) ok "${PINNED_KFC_URL} → HTTP 200 (URL still serving 2.8.0.70980)" ;;
-403 | 404)
-  unreachable "${PINNED_KFC_URL} → HTTP ${HTTP} (Amazon may have revoked)"
-  note "Find alternate mirror — see reference/sources.md 'How to add a new source'"
-  ;;
-000) unreachable "${PINNED_KFC_URL} → no response (network or DNS issue)" ;;
-*) stale "${PINNED_KFC_URL} → HTTP ${HTTP} (unexpected)" ;;
+  200) ok "${PINNED_KFC_URL} → HTTP 200 (URL still serving 2.8.0.70980)" ;;
+  403 | 404)
+    unreachable "${PINNED_KFC_URL} → HTTP ${HTTP} (Amazon may have revoked)"
+    note "Find alternate mirror — see reference/sources.md 'How to add a new source'"
+    ;;
+  000) unreachable "${PINNED_KFC_URL} → no response (network or DNS issue)" ;;
+  *) stale "${PINNED_KFC_URL} → HTTP ${HTTP} (unexpected)" ;;
 esac
 echo
 
@@ -93,25 +93,25 @@ echo
 echo "Kindle_Key_Finder zip (pinned direct URL — article-body discovery paywalled):"
 KKF_HTTP=$(http_status "${PINNED_KKF_URL}")
 case "${KKF_HTTP}" in
-200) ok "${PINNED_KKF_URL} → HTTP 200 (${PINNED_KKF_FILENAME} still served)" ;;
-403 | 404)
-  stale "${PINNED_KKF_URL} → HTTP ${KKF_HTTP} (revoked or rolled forward)"
-  note "Subscriber must read the current techy-notes article for the new zip URL, then re-pin reference/versions.md + recompute SHA256"
-  ;;
-000) unreachable "${PINNED_KKF_URL} → no response (network or DNS issue)" ;;
-*) stale "${PINNED_KKF_URL} → HTTP ${KKF_HTTP} (unexpected)" ;;
+  200) ok "${PINNED_KKF_URL} → HTTP 200 (${PINNED_KKF_FILENAME} still served)" ;;
+  403 | 404)
+    stale "${PINNED_KKF_URL} → HTTP ${KKF_HTTP} (revoked or rolled forward)"
+    note "Subscriber must read the current techy-notes article for the new zip URL, then re-pin reference/versions.md + recompute SHA256"
+    ;;
+  000) unreachable "${PINNED_KKF_URL} → no response (network or DNS issue)" ;;
+  *) stale "${PINNED_KKF_URL} → HTTP ${KKF_HTTP} (unexpected)" ;;
 esac
 echo
 
 echo "Tutorial article (techy-notes.com — subscriber-gated):"
 ART_HTTP=$(http_status "${PINNED_TUTORIAL_URL}")
 case "${ART_HTTP}" in
-200) note "${PINNED_TUTORIAL_URL} → HTTP 200 (slug resolves; body paywalled, not diffable)" ;;
-000) unreachable "${PINNED_TUTORIAL_URL} → no response" ;;
-*)
-  stale "${PINNED_TUTORIAL_URL} → HTTP ${ART_HTTP} (article moved again)"
-  note "Re-discover via https://techy-notes.com/sitemap-posts.xml, update reference/sources.md"
-  ;;
+  200) note "${PINNED_TUTORIAL_URL} → HTTP 200 (slug resolves; body paywalled, not diffable)" ;;
+  000) unreachable "${PINNED_TUTORIAL_URL} → no response" ;;
+  *)
+    stale "${PINNED_TUTORIAL_URL} → HTTP ${ART_HTTP} (article moved again)"
+    note "Re-discover via https://techy-notes.com/sitemap-posts.xml, update reference/sources.md"
+    ;;
 esac
 echo
 

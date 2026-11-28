@@ -30,9 +30,9 @@ for id in "$@"; do
 done
 
 case "$host" in
-code.claude.com) profile=anthropic ;;
-platform.claude.com) profile=platform ;;
-*) profile=generic ;;
+  code.claude.com) profile=anthropic ;;
+  platform.claude.com) profile=platform ;;
+  *) profile=generic ;;
 esac
 
 extra=()

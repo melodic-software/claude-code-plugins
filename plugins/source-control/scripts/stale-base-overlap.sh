@@ -20,7 +20,7 @@ fi
 wd="$1" ref="$2"
 [[ "$ref" != -* ]] || unknown "the base ref '$ref' starts with '-'"
 
-if ((!paths_only)) && git -C "$wd" cat-file -e "$ref:$RULE" 2>/dev/null; then
+if ((! paths_only)) && git -C "$wd" cat-file -e "$ref:$RULE" 2>/dev/null; then
   tmp=$(mktemp -d) || unknown "no temporary directory for the base's $RULE"
   trap 'rm -rf "$tmp"' EXIT
   git -C "$wd" archive "$ref" -- scripts | tar -x -C "$tmp"

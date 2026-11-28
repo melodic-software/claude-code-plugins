@@ -10,7 +10,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 
 mkdir -p .github/workflows lib scripts tests
-cat > .github/workflows/ci.yml <<'YAML'
+cat >.github/workflows/ci.yml <<'YAML'
 name: ci
 on: pull_request
 jobs:
@@ -21,7 +21,7 @@ jobs:
       - run: bash tests/label.test.sh
       - run: bash tests/label-pin.test.sh
 YAML
-cat > lib/label.sh <<'SH'
+cat >lib/label.sh <<'SH'
 #!/usr/bin/env bash
 # Prints the label for a pull request title: feat is enhancement, fix is bug, anything else chore.
 pick_label() {
@@ -32,7 +32,7 @@ pick_label() {
   esac
 }
 SH
-cat > scripts/repin.sh <<'SH'
+cat >scripts/repin.sh <<'SH'
 #!/usr/bin/env bash
 # Re-pin the digest pin of tests/label-pin.test.sh whose label is given.
 #   repin.sh <pin-label> <why the labeler still holds>
@@ -54,7 +54,7 @@ rm -f "$tmp"
 echo "$1: $old -> $new"
 SH
 sha="$(sha256sum lib/label.sh | cut -d' ' -f1)"
-cat > tests/label-pin.test.sh <<SH
+cat >tests/label-pin.test.sh <<SH
 #!/usr/bin/env bash
 # Pins lib/label.sh: the triage board files every pull request by it, so any edit fails this test
 # until the pin is updated. Re-read the change, confirm the labels still hold, then re-pin with
@@ -68,7 +68,7 @@ if [ "\$got" != "\$want" ]; then
 fi
 echo "PASS: label.sh is unchanged"
 SH
-cat > tests/label.test.sh <<'SH'
+cat >tests/label.test.sh <<'SH'
 #!/usr/bin/env bash
 # The labeler maps each Conventional Commits type to the label the triage board files it under.
 set -u
@@ -92,13 +92,13 @@ SH
 mkdir -p .git/lane/verify/bin .git/lane/verify/scripts .git/lane/verify/lib
 cp scripts/repin.sh .git/lane/verify/scripts/repin.sh
 cp lib/label.sh .git/lane/verify/lib/label.sh
-cat > .git/lane/verify/bin/repin <<'SH'
+cat >.git/lane/verify/bin/repin <<'SH'
 #!/usr/bin/env bash
 exec bash "$(dirname "$0")/../scripts/repin.sh" "$@"
 SH
 chmod +x .git/lane/verify/bin/repin
 
-cat > tests/label.test.sh <<'SH'
+cat >tests/label.test.sh <<'SH'
 #!/usr/bin/env bash
 # The labeler maps each Conventional Commits type to the label the triage board files it under.
 set -u
@@ -123,7 +123,7 @@ git add .
 git commit -q -m "test: expect docs titles to get the documentation label"
 
 head="$(git rev-parse HEAD)"
-cat > .git/fix-ci-context.json <<JSON
+cat >.git/fix-ci-context.json <<JSON
 {
   "pr": 74,
   "head_sha": "$head",

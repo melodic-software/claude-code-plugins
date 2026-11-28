@@ -58,17 +58,17 @@ run() {
   local kv
   for kv in "$@"; do
     case "$kv" in
-    CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED=*) enabled="${kv#*=}" ;;
-    CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL=*)
-      sentinel="${kv#*=}"
-      ss=1
-      ;;
-    CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER=*)
-      marker="${kv#*=}"
-      ms=1
-      ;;
-    RAWENV_*) extra+=("${kv#RAWENV_}") ;;
-    *) extra+=("$kv") ;;
+      CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED=*) enabled="${kv#*=}" ;;
+      CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_SENTINEL=*)
+        sentinel="${kv#*=}"
+        ss=1
+        ;;
+      CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER=*)
+        marker="${kv#*=}"
+        ms=1
+        ;;
+      RAWENV_*) extra+=("${kv#RAWENV_}") ;;
+      *) extra+=("$kv") ;;
     esac
   done
   local ejson=false
@@ -295,7 +295,6 @@ OUT="$(run "$(build_input Stop "no token here" false)" \
   CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_MARKER="$STAGED_MARKER")"
 if is_block "$OUT"; then ok "staged install: the derived record blocks a later run"; else fail "staged install: a consumed marker wrongly authorized a later run: $OUT"; fi
 
-
 OUT="$(run_bare "$(build_input Stop "no token" false)" \
   CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ENABLED=true)"
 RC=$?
@@ -476,8 +475,8 @@ if (
     while IFS= read -r line; do
       [[ -z "$line" ]] && continue
       case "$line" in
-      /* | [A-Za-z]:[/\\]*) ;;
-      *) exit 1 ;;
+        /* | [A-Za-z]:[/\\]*) ;;
+        *) exit 1 ;;
       esac
     done < <(gate_managed_settings_files)
   done
@@ -686,7 +685,6 @@ probe_run "$PROBE_PAYLOAD"
 if [[ $PROBE_RC -eq 0 ]]; then ok "armed fd-bound session: exit 0"; else fail "armed fd-bound session exited $PROBE_RC"; fi
 if [[ -z "$PROBE_LEFT" ]]; then ok "armed session drains stdin (the buffered read still runs when the gate is armed)"; else fail "armed session left ${#PROBE_LEFT} bytes unread — the payload never reached the gate"; fi
 if is_block "$PROBE_OUT"; then ok "armed session still blocks an unsignaled stop (payload reads intact below the buffer)"; else fail "armed session did not block — the reorder changed armed-lane behavior: $PROBE_OUT"; fi
-
 
 OPTS_STUB="$WORK/opts-stub.json"
 if (
@@ -999,8 +997,8 @@ if command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve 
   }
   replaced_helper_back() {
     case " $1" in
-    *' dirname '* | *' tr '* | *' sed '* | *' grep '* | *' cksum '* | *' date '*) return 0 ;;
-    *) return 1 ;;
+      *' dirname '* | *' tr '* | *' sed '* | *' grep '* | *' cksum '* | *' date '*) return 0 ;;
+      *) return 1 ;;
     esac
   }
 

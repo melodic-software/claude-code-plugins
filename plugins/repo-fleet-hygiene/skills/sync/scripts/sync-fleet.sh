@@ -48,8 +48,14 @@ read_lines_into() {
 add_scope() {
   local -n add_roots="$2" add_repos="$3"
   local path
-  for path in ${add_roots[@]+"${add_roots[@]}"}; do ROOTS+=("$path"); ROOT_RUNG["$path"]="$1"; done
-  for path in ${add_repos[@]+"${add_repos[@]}"}; do REPOS+=("$path"); REPO_RUNG["$path"]="$1"; done
+  for path in ${add_roots[@]+"${add_roots[@]}"}; do
+    ROOTS+=("$path")
+    ROOT_RUNG["$path"]="$1"
+  done
+  for path in ${add_repos[@]+"${add_repos[@]}"}; do
+    REPOS+=("$path")
+    REPO_RUNG["$path"]="$1"
+  done
 }
 
 scope_empty() {
@@ -58,85 +64,94 @@ scope_empty() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --repo)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--repo requires a directory"
-    REPOS+=("$2")
-    REPO_RUNG["$2"]="${REPO_RUNG["$2"]:-repo}"
-    shift 2
-    ;;
-  --root)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--root requires a directory"
-    ROOTS+=("$2")
-    ROOT_RUNG["$2"]="${ROOT_RUNG["$2"]:-root}"
-    shift 2
-    ;;
-  --repos-from)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--repos-from requires a file or -"
-    from_start=${#REPOS[@]}
-    read_lines_into REPOS "$2" --repos-from
-    for ((k = from_start; k < ${#REPOS[@]}; k++)); do
-      REPO_RUNG["${REPOS[$k]}"]="${REPO_RUNG["${REPOS[$k]}"]:-repos-from}"
-    done
-    REPOS_FROM_GIVEN=1
-    shift 2
-    ;;
-  --skip)
-    [[ $# -ge 2 ]] || fail "--skip requires a bare directory name"
-    validate_skip_name "$2" "--skip"
-    SKIP_NAMES+=("$2")
-    shift 2
-    ;;
-  --extend-skip)
-    [[ $# -ge 2 ]] || fail "--extend-skip requires a bare directory name"
-    validate_skip_name "$2" "--extend-skip"
-    SKIP_APPEND_NAMES+=("$2")
-    shift 2
-    ;;
-  --skip-from)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--skip-from requires a file"
-    from_names=()
-    read_lines_into from_names "$2" --skip-from
-    for name in ${from_names[@]+"${from_names[@]}"}; do
-      validate_skip_name "$name" "--skip-from"
-      SKIP_NAMES+=("$name")
-    done
-    shift 2
-    ;;
-  --named)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--named requires a directory"
-    NAMED+=("$2")
-    shift 2
-    ;;
-  --config)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--config requires a file"
-    CONFIG="$2"
-    shift 2
-    ;;
-  --project-dir)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--project-dir requires a directory"
-    PROJECT_DIR="$2"
-    shift 2
-    ;;
-  --apply) APPLY=1; shift ;;
-  --dry-run) DRY_RUN=1; shift ;;
-  --yes) YES=1; shift ;;
-  --worktree-root)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--worktree-root requires a directory"
-    WT_ROOT="$2"
-    shift 2
-    ;;
-  --worktree-create)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--worktree-create requires a path"
-    WT_CREATE="$2"
-    shift 2
-    ;;
-  -*) fail "unknown argument: $1" ;;
-  *)
-    [[ -n "$1" ]] || fail "bare path requires a directory"
-    ROOTS+=("$1")
-    ROOT_RUNG["$1"]="${ROOT_RUNG["$1"]:-root}"
-    shift
-    ;;
+    --repo)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--repo requires a directory"
+      REPOS+=("$2")
+      REPO_RUNG["$2"]="${REPO_RUNG["$2"]:-repo}"
+      shift 2
+      ;;
+    --root)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--root requires a directory"
+      ROOTS+=("$2")
+      ROOT_RUNG["$2"]="${ROOT_RUNG["$2"]:-root}"
+      shift 2
+      ;;
+    --repos-from)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--repos-from requires a file or -"
+      from_start=${#REPOS[@]}
+      read_lines_into REPOS "$2" --repos-from
+      for ((k = from_start; k < ${#REPOS[@]}; k++)); do
+        REPO_RUNG["${REPOS[$k]}"]="${REPO_RUNG["${REPOS[$k]}"]:-repos-from}"
+      done
+      REPOS_FROM_GIVEN=1
+      shift 2
+      ;;
+    --skip)
+      [[ $# -ge 2 ]] || fail "--skip requires a bare directory name"
+      validate_skip_name "$2" "--skip"
+      SKIP_NAMES+=("$2")
+      shift 2
+      ;;
+    --extend-skip)
+      [[ $# -ge 2 ]] || fail "--extend-skip requires a bare directory name"
+      validate_skip_name "$2" "--extend-skip"
+      SKIP_APPEND_NAMES+=("$2")
+      shift 2
+      ;;
+    --skip-from)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--skip-from requires a file"
+      from_names=()
+      read_lines_into from_names "$2" --skip-from
+      for name in ${from_names[@]+"${from_names[@]}"}; do
+        validate_skip_name "$name" "--skip-from"
+        SKIP_NAMES+=("$name")
+      done
+      shift 2
+      ;;
+    --named)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--named requires a directory"
+      NAMED+=("$2")
+      shift 2
+      ;;
+    --config)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--config requires a file"
+      CONFIG="$2"
+      shift 2
+      ;;
+    --project-dir)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--project-dir requires a directory"
+      PROJECT_DIR="$2"
+      shift 2
+      ;;
+    --apply)
+      APPLY=1
+      shift
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    --yes)
+      YES=1
+      shift
+      ;;
+    --worktree-root)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--worktree-root requires a directory"
+      WT_ROOT="$2"
+      shift 2
+      ;;
+    --worktree-create)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--worktree-create requires a path"
+      WT_CREATE="$2"
+      shift 2
+      ;;
+    -*) fail "unknown argument: $1" ;;
+    *)
+      [[ -n "$1" ]] || fail "bare path requires a directory"
+      ROOTS+=("$1")
+      ROOT_RUNG["$1"]="${ROOT_RUNG["$1"]:-root}"
+      shift
+      ;;
   esac
 done
 
@@ -195,10 +210,10 @@ EOF
   fb_repos=() fb_roots=() fb_rung=""
   while IFS=$'\t' read -r kind value || [[ -n "${kind:-}" ]]; do
     case "$kind" in
-    repo) fb_repos+=("$value") ;;
-    root) fb_roots+=("$value") ;;
-    provenance) fb_rung="$value" ;;
-    *) ;;
+      repo) fb_repos+=("$value") ;;
+      root) fb_roots+=("$value") ;;
+      provenance) fb_rung="$value" ;;
+      *) ;;
     esac
   done <"$fallback"
   rm -f "$fallback"
@@ -246,17 +261,26 @@ add_plan() {
 seen=""
 for repo in "${REPOS[@]}"; do
   rung="${REPO_RUNG["$repo"]:-config}"
-  [[ -d "$repo" ]] || { add_plan "$repo" skip "" "not-a-directory"; continue; }
+  [[ -d "$repo" ]] || {
+    add_plan "$repo" skip "" "not-a-directory"
+    continue
+  }
   canonical="$(main_worktree "$repo" 2>/dev/null || true)"
   [[ -n "$canonical" ]] || canonical="$repo"
   case " $seen " in
-  *" $canonical "*) continue ;;
-  *) ;;
+    *" $canonical "*) continue ;;
+    *) ;;
   esac
   seen="$seen $canonical"
   git -C "$canonical" status --porcelain >/dev/null 2>&1 ||
-    { add_plan "$canonical" skip "" "dubious-or-unreadable" "$?"; continue; }
-  branch="$(default_branch "$canonical")" || { add_plan "$canonical" skip "" "ls-remote" "$?"; continue; }
+    {
+      add_plan "$canonical" skip "" "dubious-or-unreadable" "$?"
+      continue
+    }
+  branch="$(default_branch "$canonical")" || {
+    add_plan "$canonical" skip "" "ls-remote" "$?"
+    continue
+  }
   current="$(git -C "$canonical" branch --show-current 2>/dev/null || true)"
   dirty="$(git -C "$canonical" status --porcelain 2>/dev/null || true)"
   if [[ -n "$dirty" && -z "$current" ]]; then
@@ -290,8 +314,11 @@ if [[ "$YES" -ne 1 ]]; then
   printf 'Apply this sync plan? [y/N] ' >&2
   read -r answer || answer=""
   case "$answer" in
-  y | Y) ;;
-  *) printf 'declined\n' >&2; exit 3 ;;
+    y | Y) ;;
+    *)
+      printf 'declined\n' >&2
+      exit 3
+      ;;
   esac
 fi
 
@@ -323,7 +350,10 @@ stash_park() {
   }
   while IFS= read -r line; do
     [[ "${line#*: }" == "$marker" ]] || continue
-    [[ -z "$found" ]] || { found=""; break; }
+    [[ -z "$found" ]] || {
+      found=""
+      break
+    }
     found="${line%% *}"
   done < <(git -C "$repo" stash list --format='%H %gs')
   [[ -n "$found" ]] || {
@@ -397,47 +427,47 @@ for ((i = 0; i < ${#PLAN_REPO[@]}; i++)); do
   note="${PLAN_NOTE[$i]}"
   rung="${PLAN_RUNG[$i]}"
   case "$action" in
-  skip)
-    case "$note" in
-    not-a-directory) remedy="check the path, then fix or remove it in the fleet config or the --repo and --root arguments" ;;
-    dubious-or-unreadable) remedy="if git names dubious ownership, run git config --global --add safe.directory '$repo' once you trust its owner; otherwise check that it is a readable git repository" ;;
-    ls-remote) remedy="check that origin is reachable and names a default branch: git -C '$repo' ls-remote --symref origin HEAD" ;;
-    detached-dirty) remedy="check out a branch or commit the work in '$repo', then rerun" ;;
-    worktree-create-missing) remedy="pass --worktree-create <path to source-control's scripts/worktree-create.sh> so the work can be parked, or park it by hand with /source-control:worktree create --existing-branch, or commit or stash it in '$repo'" ;;
-    *) remedy="see the reason" ;;
-    esac
-    report_skip "$repo" "$note" "${PLAN_RC[$i]}" "$remedy"
-    ;;
-  ff-only | checkout-default)
-    switch_default "$repo" "$branch" || {
-      report_skip "$repo" fetch-or-switch "$?" "git fetch or git switch to $branch failed; check that origin is reachable, then rerun"
-      continue
-    }
-    ff_pull "$repo" "$branch" || {
-      report_skip "$repo" non-fast-forward "$?" "git pull --ff-only origin $branch failed: local commits origin lacks, or origin is unreachable; rebase or merge by hand, nothing was reset"
-      continue
-    }
-    printf 'applied\t%s\t%s\n' "$repo" "$action"
-    ;;
-  park-existing)
-    stash_park "$repo" "$note" || continue
-    park_finish park-existing "$repo" "$branch" "$note" "$STASH_SHA"
-    ;;
-  park-dirty-default)
-    park="sync-park/$(date -u +%Y%m%dT%H%M%SZ)"
-    git -C "$repo" switch -c "$park" >/dev/null 2>&1 || {
-      report_skip "$repo" park-branch "$?" "git switch -c $park failed; check that the checkout is writable and the name is free, then rerun"
-      continue
-    }
-    if ! stash_park "$repo" "$park"; then
-      git -C "$repo" switch "$branch" >/dev/null 2>&1 && git -C "$repo" branch -d "$park" >/dev/null 2>&1
-      continue
-    fi
-    park_finish park-dirty-default "$repo" "$branch" "$park" "$STASH_SHA" "$branch"
-    ;;
-  *)
-    report_skip "$repo" unknown-action none "the plan named an action this script does not run; report this as a bug"
-    ;;
+    skip)
+      case "$note" in
+        not-a-directory) remedy="check the path, then fix or remove it in the fleet config or the --repo and --root arguments" ;;
+        dubious-or-unreadable) remedy="if git names dubious ownership, run git config --global --add safe.directory '$repo' once you trust its owner; otherwise check that it is a readable git repository" ;;
+        ls-remote) remedy="check that origin is reachable and names a default branch: git -C '$repo' ls-remote --symref origin HEAD" ;;
+        detached-dirty) remedy="check out a branch or commit the work in '$repo', then rerun" ;;
+        worktree-create-missing) remedy="pass --worktree-create <path to source-control's scripts/worktree-create.sh> so the work can be parked, or park it by hand with /source-control:worktree create --existing-branch, or commit or stash it in '$repo'" ;;
+        *) remedy="see the reason" ;;
+      esac
+      report_skip "$repo" "$note" "${PLAN_RC[$i]}" "$remedy"
+      ;;
+    ff-only | checkout-default)
+      switch_default "$repo" "$branch" || {
+        report_skip "$repo" fetch-or-switch "$?" "git fetch or git switch to $branch failed; check that origin is reachable, then rerun"
+        continue
+      }
+      ff_pull "$repo" "$branch" || {
+        report_skip "$repo" non-fast-forward "$?" "git pull --ff-only origin $branch failed: local commits origin lacks, or origin is unreachable; rebase or merge by hand, nothing was reset"
+        continue
+      }
+      printf 'applied\t%s\t%s\n' "$repo" "$action"
+      ;;
+    park-existing)
+      stash_park "$repo" "$note" || continue
+      park_finish park-existing "$repo" "$branch" "$note" "$STASH_SHA"
+      ;;
+    park-dirty-default)
+      park="sync-park/$(date -u +%Y%m%dT%H%M%SZ)"
+      git -C "$repo" switch -c "$park" >/dev/null 2>&1 || {
+        report_skip "$repo" park-branch "$?" "git switch -c $park failed; check that the checkout is writable and the name is free, then rerun"
+        continue
+      }
+      if ! stash_park "$repo" "$park"; then
+        git -C "$repo" switch "$branch" >/dev/null 2>&1 && git -C "$repo" branch -d "$park" >/dev/null 2>&1
+        continue
+      fi
+      park_finish park-dirty-default "$repo" "$branch" "$park" "$STASH_SHA" "$branch"
+      ;;
+    *)
+      report_skip "$repo" unknown-action none "the plan named an action this script does not run; report this as a bug"
+      ;;
   esac
 done
 

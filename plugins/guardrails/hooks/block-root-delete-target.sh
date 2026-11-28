@@ -75,165 +75,165 @@ rdt_emit_tel() {
 rdt_block() {
   local form="$1" target="${2:-}" msg
   case "$form" in
-  no-preserve-root)
-    printf -v msg '%s\n' \
-      'BLOCKED: this is a recursive delete carrying --no-preserve-root.' \
-      'Fix: drop --no-preserve-root and name the directory to remove explicitly, under the working tree.'
-    ;;
-  too-long)
-    printf -v msg '%s\n' \
-      'BLOCKED: the command is too long to parse, so a recursive delete inside it cannot be ruled out.' \
-      'Fix: split it into shorter commands, or write it to a script and run that.'
-    ;;
-  nesting-too-deep)
-    printf -v msg '%s\n' \
-      "BLOCKED: substitution nesting deeper than $MAX_SUBST_DEPTH." \
-      'Fix: flatten the command substitutions, or assign the inner results to variables in separate commands.'
-    ;;
-  eval-too-long)
-    printf -v msg '%s\n' \
-      'BLOCKED: eval, parallel, interpreter-spawned and substitution text exceeds MAX_COMMAND_LEN in total.' \
-      'Fix: drop the nested evals or parallel options, or run the inner command on its own.'
-    ;;
-  too-many-readings)
-    printf -v msg '%s\n' \
-      'BLOCKED: too many launcher readings to judge every one; flatten the command.' \
-      'Fix: drop the repeated launchers, or run the inner command on its own.'
-    ;;
-  nesting-too-deep-launcher)
-    printf -v msg '%s\n' \
-      "BLOCKED: launcher or eval nesting deeper than $MAX_SEGMENT_DEPTH; flatten the command." \
-      'Fix: drop the repeated launchers, or run the inner command on its own.'
-    ;;
-  too-many-abbreviations)
-    printf -v msg '%s\n' \
-      'BLOCKED: too many command segments with abbreviated launcher options to judge every reading; spell the options in full.' \
-      'Fix: spell the launcher options in full (flock --wait 5), or split the command into shorter ones.'
-    ;;
-  bodies-too-long)
-    printf -v msg '%s\n' \
-      'BLOCKED: substitution bodies exceed MAX_COMMAND_LEN in total.' \
-      'Fix: flatten the command substitutions, or assign the inner results to variables in separate commands.'
-    ;;
-  empty-operand)
-    printf -v msg '%s\n' \
-      'BLOCKED: this recursive delete has an empty operand ("").' \
-      'Fix: name the directory to remove explicitly, or drop the empty word.'
-    ;;
-  pipeline-target)
-    printf -v msg '%s\n' \
-      'BLOCKED: this recursive delete takes its target from the pipeline or a grouping, which this guard cannot name.' \
-      'Fix: write the directory to remove out literally: as a -Path or -LiteralPath value for a cmdlet, or as the path argument itself for robocopy or a .NET Delete call.'
-    ;;
-  pipeline-feed)
-    printf -v msg '%s\n' \
-      'BLOCKED: xargs or parallel runs a recursive delete on items no confined listing produced (read from a file, from the stdin of the shell, or from a command other than find or git ls-files), so this guard cannot name its targets.' \
-      'Fix: pipe find <dir> (without -printf, -ls or -exec) or git ls-files into it, through grep, sort, uniq, head or tail at most, or name the targets as operands.'
-    ;;
-  bare-variable)
-    # Single-quoted on purpose: the text shows a literal ${NAME:?}.
-    # shellcheck disable=SC2016
-    printf -v msg '%s\n' \
-      "BLOCKED: this recursive delete targets a bare variable ('$target'), whose value is not known until it runs." \
-      'Fix: write the path out literally, or use "${NAME:?}/sub" so an unset or empty value aborts the command before rm runs.'
-    ;;
-  outside-tree)
-    printf -v msg '%s\n' \
-      "BLOCKED: recursive delete of $target, outside the working tree, the temp directories, the session scratchpad and the roots in block_root_delete_target_allowed_roots." \
-      'Fix: delete only strictly under one of those (put scratch work under the working tree, for example a gitignored .work/), and do not retry the delete with another tool (find -delete, rmtree, git clean).' \
-      'Otherwise the user runs it, or lists its root in block_root_delete_target_allowed_roots (only the user can).'
-    ;;
-  protected-tree)
-    printf -v msg '%s\n' \
-      "BLOCKED: recursive delete of $target. A protected tree is refused even under the working tree, a temp root or an allowed root." \
-      'Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.' \
-      'Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can).'
-    ;;
-  too-many-origins)
-    printf -v msg '%s\n' \
-      "BLOCKED: too many directory changes to judge every place this delete may run from (more than $MAX_ORIGINS)." \
-      'Fix: cd once to an absolute directory, or run the delete as its own command.'
-    ;;
-  too-many-targets)
-    printf -v msg '%s\n' \
-      "BLOCKED: too many recursive delete targets to judge (more than $MAX_TARGETS directory-and-target pairs)." \
-      'Fix: delete a parent directory, or split the delete into shorter commands.'
-    ;;
-  too-many-glob-entries)
-    printf -v msg '%s\n' \
-      "BLOCKED: a glob in this recursive delete reads more than $MAX_GLOB directory entries, files included." \
-      'Fix: narrow the glob to the names you mean, or delete the parent directory whole.'
-    ;;
-  operand-too-long)
-    printf -v msg '%s\n' \
-      "BLOCKED: this recursive delete names $target." \
-      'Fix: check how the command was built; name the directory to remove directly.'
-    ;;
-  too-slow)
-    printf -v msg '%s\n' \
-      "BLOCKED: judging where this recursive delete lands ran out of time (a bound of $RDT_DEADLINE seconds for the judgment, $RDT_DEADLINE_ABS for the whole hook)." \
-      'Fix: delete fewer targets per command, or cd once to an absolute directory first.'
-    ;;
-  unplaceable)
-    printf -v msg '%s\n' \
-      "BLOCKED: recursive delete of $target, which cannot be judged (another user's home, a newline, \`..\` after a glob, or a cd CDPATH may redirect)." \
-      'Fix: write the target as an absolute or working-tree-relative path.'
-    ;;
-  interp-unplaceable)
-    printf -v msg '%s\n' \
-      "BLOCKED: interpreter code deletes or runs $target, which this guard cannot read: only a plain string literal is judged." \
-      'Fix: write the path or command in the code as a plain string literal, or delete with rm -rf <path> as its own command.'
-    ;;
-  brace)
-    printf -v msg '%s\n' \
-      "BLOCKED: this recursive delete has a brace expansion ($target) that cannot be judged alternative by alternative." \
-      'Fix: write each target out as its own operand.'
-    ;;
-  brace-too-large)
-    printf -v msg '%s\n' \
-      "BLOCKED: this recursive delete has a brace expansion ($target) too large to expand in time." \
-      'Fix: write each target out as its own operand.'
-    ;;
-  nul-field)
-    printf -v msg '%s\n' \
-      "BLOCKED: this recursive delete cannot be judged, because the hook payload's $target carries a NUL byte." \
-      'Fix: reissue the tool call; if it repeats, report the malformed payload.'
-    ;;
-  control-bytes)
-    printf -v msg '%s\n' \
-      "BLOCKED: recursive delete of $target, whose \$ signs cannot be read as literal or expanded because the command carries every control byte the guard could mark them with." \
-      'Fix: remove the control characters from the command.'
-    ;;
-  judge-error)
-    printf -v msg '%s\n' \
-      'BLOCKED: judging where this recursive delete lands failed unexpectedly.' \
-      'Fix: simplify the command, or run the delete on its own.'
-    ;;
-  decoder-sink)
-    printf -v msg '%s\n' \
-      'BLOCKED: decoded text (base64 -d, base32 -d, basenc -d, xxd -r or [Convert]::FromBase64String) is run as a command, by a shell, eval, source, Invoke-Expression or a substitution in command position, so this guard cannot read what would run.' \
-      'Fix: decode to a file, read it, and run the commands it holds as commands of their own.'
-    ;;
-  encoded-unreadable)
-    printf -v msg '%s\n' \
-      'BLOCKED: this -EncodedCommand is not a literal base64 string of UTF-16LE text this guard can read (printable ASCII, tab and line breaks), so a delete inside it cannot be ruled out.' \
-      'Fix: pass the command as -Command text, or run what it holds as a command of its own.'
-    ;;
-  *)
-    # Single-quoted on purpose: the Fix line shows the agent a literal $HOME.
-    # shellcheck disable=SC2016
-    printf -v msg '%s\n' \
-      "BLOCKED: recursive delete of a filesystem root (normalizes to '$target')." \
-      'Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded.'
-    ;;
+    no-preserve-root)
+      printf -v msg '%s\n' \
+        'BLOCKED: this is a recursive delete carrying --no-preserve-root.' \
+        'Fix: drop --no-preserve-root and name the directory to remove explicitly, under the working tree.'
+      ;;
+    too-long)
+      printf -v msg '%s\n' \
+        'BLOCKED: the command is too long to parse, so a recursive delete inside it cannot be ruled out.' \
+        'Fix: split it into shorter commands, or write it to a script and run that.'
+      ;;
+    nesting-too-deep)
+      printf -v msg '%s\n' \
+        "BLOCKED: substitution nesting deeper than $MAX_SUBST_DEPTH." \
+        'Fix: flatten the command substitutions, or assign the inner results to variables in separate commands.'
+      ;;
+    eval-too-long)
+      printf -v msg '%s\n' \
+        'BLOCKED: eval, parallel, interpreter-spawned and substitution text exceeds MAX_COMMAND_LEN in total.' \
+        'Fix: drop the nested evals or parallel options, or run the inner command on its own.'
+      ;;
+    too-many-readings)
+      printf -v msg '%s\n' \
+        'BLOCKED: too many launcher readings to judge every one; flatten the command.' \
+        'Fix: drop the repeated launchers, or run the inner command on its own.'
+      ;;
+    nesting-too-deep-launcher)
+      printf -v msg '%s\n' \
+        "BLOCKED: launcher or eval nesting deeper than $MAX_SEGMENT_DEPTH; flatten the command." \
+        'Fix: drop the repeated launchers, or run the inner command on its own.'
+      ;;
+    too-many-abbreviations)
+      printf -v msg '%s\n' \
+        'BLOCKED: too many command segments with abbreviated launcher options to judge every reading; spell the options in full.' \
+        'Fix: spell the launcher options in full (flock --wait 5), or split the command into shorter ones.'
+      ;;
+    bodies-too-long)
+      printf -v msg '%s\n' \
+        'BLOCKED: substitution bodies exceed MAX_COMMAND_LEN in total.' \
+        'Fix: flatten the command substitutions, or assign the inner results to variables in separate commands.'
+      ;;
+    empty-operand)
+      printf -v msg '%s\n' \
+        'BLOCKED: this recursive delete has an empty operand ("").' \
+        'Fix: name the directory to remove explicitly, or drop the empty word.'
+      ;;
+    pipeline-target)
+      printf -v msg '%s\n' \
+        'BLOCKED: this recursive delete takes its target from the pipeline or a grouping, which this guard cannot name.' \
+        'Fix: write the directory to remove out literally: as a -Path or -LiteralPath value for a cmdlet, or as the path argument itself for robocopy or a .NET Delete call.'
+      ;;
+    pipeline-feed)
+      printf -v msg '%s\n' \
+        'BLOCKED: xargs or parallel runs a recursive delete on items no confined listing produced (read from a file, from the stdin of the shell, or from a command other than find or git ls-files), so this guard cannot name its targets.' \
+        'Fix: pipe find <dir> (without -printf, -ls or -exec) or git ls-files into it, through grep, sort, uniq, head or tail at most, or name the targets as operands.'
+      ;;
+    bare-variable)
+      # Single-quoted on purpose: the text shows a literal ${NAME:?}.
+      # shellcheck disable=SC2016
+      printf -v msg '%s\n' \
+        "BLOCKED: this recursive delete targets a bare variable ('$target'), whose value is not known until it runs." \
+        'Fix: write the path out literally, or use "${NAME:?}/sub" so an unset or empty value aborts the command before rm runs.'
+      ;;
+    outside-tree)
+      printf -v msg '%s\n' \
+        "BLOCKED: recursive delete of $target, outside the working tree, the temp directories, the session scratchpad and the roots in block_root_delete_target_allowed_roots." \
+        'Fix: delete only strictly under one of those (put scratch work under the working tree, for example a gitignored .work/), and do not retry the delete with another tool (find -delete, rmtree, git clean).' \
+        'Otherwise the user runs it, or lists its root in block_root_delete_target_allowed_roots (only the user can).'
+      ;;
+    protected-tree)
+      printf -v msg '%s\n' \
+        "BLOCKED: recursive delete of $target. A protected tree is refused even under the working tree, a temp root or an allowed root." \
+        'Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.' \
+        'Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can).'
+      ;;
+    too-many-origins)
+      printf -v msg '%s\n' \
+        "BLOCKED: too many directory changes to judge every place this delete may run from (more than $MAX_ORIGINS)." \
+        'Fix: cd once to an absolute directory, or run the delete as its own command.'
+      ;;
+    too-many-targets)
+      printf -v msg '%s\n' \
+        "BLOCKED: too many recursive delete targets to judge (more than $MAX_TARGETS directory-and-target pairs)." \
+        'Fix: delete a parent directory, or split the delete into shorter commands.'
+      ;;
+    too-many-glob-entries)
+      printf -v msg '%s\n' \
+        "BLOCKED: a glob in this recursive delete reads more than $MAX_GLOB directory entries, files included." \
+        'Fix: narrow the glob to the names you mean, or delete the parent directory whole.'
+      ;;
+    operand-too-long)
+      printf -v msg '%s\n' \
+        "BLOCKED: this recursive delete names $target." \
+        'Fix: check how the command was built; name the directory to remove directly.'
+      ;;
+    too-slow)
+      printf -v msg '%s\n' \
+        "BLOCKED: judging where this recursive delete lands ran out of time (a bound of $RDT_DEADLINE seconds for the judgment, $RDT_DEADLINE_ABS for the whole hook)." \
+        'Fix: delete fewer targets per command, or cd once to an absolute directory first.'
+      ;;
+    unplaceable)
+      printf -v msg '%s\n' \
+        "BLOCKED: recursive delete of $target, which cannot be judged (another user's home, a newline, \`..\` after a glob, or a cd CDPATH may redirect)." \
+        'Fix: write the target as an absolute or working-tree-relative path.'
+      ;;
+    interp-unplaceable)
+      printf -v msg '%s\n' \
+        "BLOCKED: interpreter code deletes or runs $target, which this guard cannot read: only a plain string literal is judged." \
+        'Fix: write the path or command in the code as a plain string literal, or delete with rm -rf <path> as its own command.'
+      ;;
+    brace)
+      printf -v msg '%s\n' \
+        "BLOCKED: this recursive delete has a brace expansion ($target) that cannot be judged alternative by alternative." \
+        'Fix: write each target out as its own operand.'
+      ;;
+    brace-too-large)
+      printf -v msg '%s\n' \
+        "BLOCKED: this recursive delete has a brace expansion ($target) too large to expand in time." \
+        'Fix: write each target out as its own operand.'
+      ;;
+    nul-field)
+      printf -v msg '%s\n' \
+        "BLOCKED: this recursive delete cannot be judged, because the hook payload's $target carries a NUL byte." \
+        'Fix: reissue the tool call; if it repeats, report the malformed payload.'
+      ;;
+    control-bytes)
+      printf -v msg '%s\n' \
+        "BLOCKED: recursive delete of $target, whose \$ signs cannot be read as literal or expanded because the command carries every control byte the guard could mark them with." \
+        'Fix: remove the control characters from the command.'
+      ;;
+    judge-error)
+      printf -v msg '%s\n' \
+        'BLOCKED: judging where this recursive delete lands failed unexpectedly.' \
+        'Fix: simplify the command, or run the delete on its own.'
+      ;;
+    decoder-sink)
+      printf -v msg '%s\n' \
+        'BLOCKED: decoded text (base64 -d, base32 -d, basenc -d, xxd -r or [Convert]::FromBase64String) is run as a command, by a shell, eval, source, Invoke-Expression or a substitution in command position, so this guard cannot read what would run.' \
+        'Fix: decode to a file, read it, and run the commands it holds as commands of their own.'
+      ;;
+    encoded-unreadable)
+      printf -v msg '%s\n' \
+        'BLOCKED: this -EncodedCommand is not a literal base64 string of UTF-16LE text this guard can read (printable ASCII, tab and line breaks), so a delete inside it cannot be ruled out.' \
+        'Fix: pass the command as -Command text, or run what it holds as a command of its own.'
+      ;;
+    *)
+      # Single-quoted on purpose: the Fix line shows the agent a literal $HOME.
+      # shellcheck disable=SC2016
+      printf -v msg '%s\n' \
+        "BLOCKED: recursive delete of a filesystem root (normalizes to '$target')." \
+        'Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded.'
+      ;;
   esac
   rdt_emit_tel "blocked" "$form"
   case "$form" in
-  no-preserve-root | empty-operand | pipeline-target | pipeline-feed | bare-variable | outside-tree | protected-tree | unplaceable | interp-unplaceable | brace | root-operand)
-    hook::refuse "${msg%$'\n'}"
-    return 0
-    ;;
-  *) ;;
+    no-preserve-root | empty-operand | pipeline-target | pipeline-feed | bare-variable | outside-tree | protected-tree | unplaceable | interp-unplaceable | brace | root-operand)
+      hook::refuse "${msg%$'\n'}"
+      return 0
+      ;;
+    *) ;;
   esac
   printf '%s' "$msg" >&2
   exit 2
@@ -246,16 +246,16 @@ fi
 if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   rdt_ps_pre="${COMMAND,,}"
   case "$rdt_ps_pre" in
-  *rm* | *remove-item* | *erase* | *cmd* | *rd* | *del* | *robocopy* | *frombase64* | *pwsh* | *powershell* | \
-    *move* | *mv* | *clear-content* | *set-content*) ;;
-  *unlink* | *rsync* | *worktree* | *truncate* | *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd*) ;;
-  *) [[ "$rdt_ps_pre" =~ (^|[^[:alnum:]_])(ri|mi|clc)([^[:alnum:]_]|$) ]] || exit 0 ;;
+    *rm* | *remove-item* | *erase* | *cmd* | *rd* | *del* | *robocopy* | *frombase64* | *pwsh* | *powershell* | \
+      *move* | *mv* | *clear-content* | *set-content*) ;;
+    *unlink* | *rsync* | *worktree* | *truncate* | *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd*) ;;
+    *) [[ "$rdt_ps_pre" =~ (^|[^[:alnum:]_])(ri|mi|clc)([^[:alnum:]_]|$) ]] || exit 0 ;;
   esac
 else
   case "${COMMAND,,}" in
-  *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-    *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd* | *cmd*del* | *cmd*erase*) ;;
-  *) exit 0 ;;
+    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
+      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd* | *cmd*del* | *cmd*erase*) ;;
+    *) exit 0 ;;
   esac
 fi
 
@@ -291,15 +291,15 @@ rdt_strip_nameless_to() {
   local -a __sn_cuts=()
   for ((__sn_i = 0; __sn_i < ${#__sn_s}; __sn_i++)); do
     case "${__sn_s:__sn_i:1}" in
-    '$')
-      if [[ "${__sn_s:__sn_i+1:1}" == '{' ]]; then
-        __sn_d=$((__sn_d + 1))
-        __sn_i=$((__sn_i + 1))
-      fi
-      ;;
-    '}') ((__sn_d > 0)) && __sn_d=$((__sn_d - 1)) ;;
-    /) ((__sn_d == 0)) && __sn_cuts+=("$__sn_i") ;;
-    *) ;;
+      '$')
+        if [[ "${__sn_s:__sn_i+1:1}" == '{' ]]; then
+          __sn_d=$((__sn_d + 1))
+          __sn_i=$((__sn_i + 1))
+        fi
+        ;;
+      '}') ((__sn_d > 0)) && __sn_d=$((__sn_d - 1)) ;;
+      /) ((__sn_d == 0)) && __sn_cuts+=("$__sn_i") ;;
+      *) ;;
     esac
   done
   __sn_end=${#__sn_s}
@@ -320,8 +320,8 @@ rdt_is_root() {
   [[ -n "$s" ]] || return 1
   # shellcheck disable=SC2016  # matching the literal text, not expanding it
   case "$s" in
-  '/' | '~' | '$home' | '${home}') return 0 ;;
-  *) ;;
+    '/' | '~' | '$home' | '${home}') return 0 ;;
+    *) ;;
   esac
   [[ "$s" =~ ^/+$ ]] && return 0
   [[ "$s" =~ ^//[^/]+/[^/]+$ ]] && return 0
@@ -343,94 +343,94 @@ rdt_runuser_argv() {
   while ((k < n)); do
     w="${a[k]}"
     case "$w" in
-    --)
-      for ((m = k + 1; m < n; m++)); do
-        RDT_RU_ARGV+=("${a[m]}")
-        RDT_RU_QUOTED+=("${HOOK_SEG_WORD_QUOTED[off + m]:-0}")
-      done
-      return 0
-      ;;
-    --?*)
-      name="${w#--}"
-      name="${name%%=*}"
-      hit=""
-      hits=0
-      for opt in command session-command fast login preserve-environment pty no-pty shell group supp-group user whitelist-environment help version; do
-        if [[ "$opt" == "$name" ]]; then
-          hit="$opt"
-          hits=1
-          break
+      --)
+        for ((m = k + 1; m < n; m++)); do
+          RDT_RU_ARGV+=("${a[m]}")
+          RDT_RU_QUOTED+=("${HOOK_SEG_WORD_QUOTED[off + m]:-0}")
+        done
+        return 0
+        ;;
+      --?*)
+        name="${w#--}"
+        name="${name%%=*}"
+        hit=""
+        hits=0
+        for opt in command session-command fast login preserve-environment pty no-pty shell group supp-group user whitelist-environment help version; do
+          if [[ "$opt" == "$name" ]]; then
+            hit="$opt"
+            hits=1
+            break
+          fi
+          if [[ -n "$name" && "$opt" == "$name"* ]]; then
+            hit="$opt"
+            hits=$((hits + 1))
+          fi
+        done
+        ((hits == 1)) || hit=""
+        if [[ -z "$hit" ]]; then
+          if ((${#RDT_RU_ARGV[@]} == 0)); then
+            k=$((k + 1))
+            continue
+          fi
+          RDT_RU_ARGV+=("$w")
+          RDT_RU_QUOTED+=("${HOOK_SEG_WORD_QUOTED[off + k]:-0}")
+          k=$((k + 1))
+          continue
         fi
-        if [[ -n "$name" && "$opt" == "$name"* ]]; then
-          hit="$opt"
-          hits=$((hits + 1))
+        k=$((k + 1))
+        case "$hit" in
+          command | session-command | shell | group | supp-group | user | whitelist-environment)
+            if [[ "$w" == *=* ]]; then
+              val="${w#*=}"
+            else
+              val="${a[k]-}"
+              ((k < n)) && k=$((k + 1))
+            fi
+            if [[ "$hit" == "command" || "$hit" == "session-command" ]]; then
+              RDT_RU_CMDS+=("$val")
+              [[ "$val" == "--" ]] && ((k < n)) && RDT_RU_CMDS+=("${a[k]}")
+            fi
+            [[ "$hit" == "user" ]] && RDT_RU_U=1
+            [[ "$hit" == "shell" ]] && RDT_RU_SHELL="$val"
+            ;;
+          *) ;;
+        esac
+        continue
+        ;;
+      -?*)
+        bad=0
+        for ((m = 1; m < ${#w}; m++)); do
+          ch="${w:m:1}"
+          case "$ch" in
+            f | l | m | p | P | T | h | V) ;;
+            c | g | G | s | u | w) break ;;
+            *)
+              bad=1
+              break
+              ;;
+          esac
+        done
+        if ((bad == 0)); then
+          k=$((k + 1))
+          if ((m < ${#w})); then
+            val="${w:m+1}"
+            if [[ -z "$val" ]]; then
+              val="${a[k]-}"
+              ((k < n)) && k=$((k + 1))
+            fi
+            [[ "$ch" == "c" ]] && RDT_RU_CMDS+=("$val")
+            [[ "$ch" == "c" && "$val" == "--" ]] && ((k < n)) && RDT_RU_CMDS+=("${a[k]}")
+            [[ "$ch" == "u" ]] && RDT_RU_U=1
+            [[ "$ch" == "s" ]] && RDT_RU_SHELL="$val"
+          fi
+          continue
         fi
-      done
-      ((hits == 1)) || hit=""
-      if [[ -z "$hit" ]]; then
         if ((${#RDT_RU_ARGV[@]} == 0)); then
           k=$((k + 1))
           continue
         fi
-        RDT_RU_ARGV+=("$w")
-        RDT_RU_QUOTED+=("${HOOK_SEG_WORD_QUOTED[off + k]:-0}")
-        k=$((k + 1))
-        continue
-      fi
-      k=$((k + 1))
-      case "$hit" in
-      command | session-command | shell | group | supp-group | user | whitelist-environment)
-        if [[ "$w" == *=* ]]; then
-          val="${w#*=}"
-        else
-          val="${a[k]-}"
-          ((k < n)) && k=$((k + 1))
-        fi
-        if [[ "$hit" == "command" || "$hit" == "session-command" ]]; then
-          RDT_RU_CMDS+=("$val")
-          [[ "$val" == "--" ]] && ((k < n)) && RDT_RU_CMDS+=("${a[k]}")
-        fi
-        [[ "$hit" == "user" ]] && RDT_RU_U=1
-        [[ "$hit" == "shell" ]] && RDT_RU_SHELL="$val"
         ;;
       *) ;;
-      esac
-      continue
-      ;;
-    -?*)
-      bad=0
-      for ((m = 1; m < ${#w}; m++)); do
-        ch="${w:m:1}"
-        case "$ch" in
-        f | l | m | p | P | T | h | V) ;;
-        c | g | G | s | u | w) break ;;
-        *)
-          bad=1
-          break
-          ;;
-        esac
-      done
-      if ((bad == 0)); then
-        k=$((k + 1))
-        if ((m < ${#w})); then
-          val="${w:m+1}"
-          if [[ -z "$val" ]]; then
-            val="${a[k]-}"
-            ((k < n)) && k=$((k + 1))
-          fi
-          [[ "$ch" == "c" ]] && RDT_RU_CMDS+=("$val")
-          [[ "$ch" == "c" && "$val" == "--" ]] && ((k < n)) && RDT_RU_CMDS+=("${a[k]}")
-          [[ "$ch" == "u" ]] && RDT_RU_U=1
-          [[ "$ch" == "s" ]] && RDT_RU_SHELL="$val"
-        fi
-        continue
-      fi
-      if ((${#RDT_RU_ARGV[@]} == 0)); then
-        k=$((k + 1))
-        continue
-      fi
-      ;;
-    *) ;;
     esac
     if ((RDT_RU_POSIX)); then
       for ((m = k; m < n; m++)); do
@@ -461,8 +461,8 @@ rdt_su_shell_run() {
   name="${name,,}"
   name="${name%.exe}"
   case "$name" in
-  bash | sh | zsh | dash | ksh | mksh) return 0 ;;
-  *) ;;
+    bash | sh | zsh | dash | ksh | mksh) return 0 ;;
+    *) ;;
   esac
   local -a av=(${RDT_RU_ARGV[@]+"${RDT_RU_ARGV[@]}"}) avq=(${RDT_RU_QUOTED[@]+"${RDT_RU_QUOTED[@]}"})
   HOOK_SEG_WORD_QUOTED=(0 ${avq[@]+"${avq[@]:1}"})
@@ -474,25 +474,25 @@ rdt_short_cluster_arg() {
   local w="$2" ops opt="" k ch
   RDT_SC_NEXT=0
   case "$1" in
-  sudo)
-    ops="aCcDgpRrTtUu"
-    opt="h"
-    ;;
-  env) ops="aCu" ;;
-  prlimit)
-    ops="po"
-    opt="cdefilmnqrstuvxy"
-    ;;
-  systemd-run) ops="HMCupE" ;;
-  chrt) ops="DPTUX" ;;
-  flock) ops="wE" ;;
-  unshare) ops="RwSGl" ;;
-  nsenter)
-    ops="tNSG"
-    opt="muinpCUTrwW"
-    ;;
-  numactl) ops="iwpPcNCmSfoLMI" ;;
-  *) return 1 ;;
+    sudo)
+      ops="aCcDgpRrTtUu"
+      opt="h"
+      ;;
+    env) ops="aCu" ;;
+    prlimit)
+      ops="po"
+      opt="cdefilmnqrstuvxy"
+      ;;
+    systemd-run) ops="HMCupE" ;;
+    chrt) ops="DPTUX" ;;
+    flock) ops="wE" ;;
+    unshare) ops="RwSGl" ;;
+    nsenter)
+      ops="tNSG"
+      opt="muinpCUTrwW"
+      ;;
+    numactl) ops="iwpPcNCmSfoLMI" ;;
+    *) return 1 ;;
   esac
   for ((k = 1; k < ${#w}; k++)); do
     ch="${w:k:1}"
@@ -510,71 +510,71 @@ rdt_long_takes_arg() {
   local name="$2" ops fls o nop=0
   [[ -n "$name" ]] || return 1
   case "$1" in
-  sudo)
-    ops="other-user auth-type close-from login-class chdir group host prompt chroot role command-timeout type user"
-    fls="background preserve-env edit set-home login remove-timestamp list preserve-groups shell validate askpass bell help reset-timestamp no-update non-interactive stdin version"
-    ;;
-  env)
-    ops="unset chdir argv0 env0-from quoting-style"
-    fls="ignore-environment null block-signal default-signal ignore-signal list-signal-handling debug help version"
-    ;;
-  setpriv)
-    ops="inh-caps ambient-caps ruid euid rgid egid reuid regid groups bounding-set securebits pdeathsig ptracer selinux-label apparmor-profile landlock-access landlock-rule list-landlock-rights seccomp-filter" # spellchecker:disable-line
-    fls="dump nnp no-new-privs list-caps clear-groups keep-groups init-groups landlock-support list-landlock-access help reset-env version"
-    ;;
-  prlimit)
-    ops="pid output"
-    fls="as core cpu data fsize locks memlock msgqueue nice nofile nproc rss rtprio rttime sigpending stack version help noheadings raw verbose"
-    ;;
-  systemd-run)
-    ops="host machine capsule unit property description slice expand-environment service-type uid gid nice working-directory root-directory setenv output json job-mode background path-property socket-property timer-property on-active on-boot on-startup on-unit-active on-unit-inactive on-calendar"
-    fls="help version no-ask-password user system scope slice-inherit no-block remain-after-exit wait send-sighup same-dir same-root-dir tty pty pty-late pipe quiet verbose collect shell ignore-failure no-pager on-timezone-change on-clock-change"
-    ;;
-  timeout)
-    ops="signal kill-after"
-    fls="foreground preserve-status verbose help version"
-    ;;
-  nice)
-    ops="adjustment"
-    fls="help version"
-    ;;
-  ionice)
-    ops="class classdata pid pgid uid"
-    fls="ignore help version"
-    ;;
-  stdbuf)
-    ops="input output error"
-    fls="help version"
-    ;;
-  time)
-    ops="format output"
-    fls="append verbose portability quiet help version"
-    ;;
-  chrt)
-    ops="sched-runtime sched-period sched-deadline clamp-min clamp-max"
-    fls="all-tasks batch deadline deadline-overrun ext fifo idle pid help max other rr reset-on-fork reclaim-grub verbose version"
-    ;;
-  flock)
-    ops="timeout wait conflict-exit-code start length fd"
-    fls="shared exclusive unlock nonblocking nb close no-fork verbose fcntl help version"
-    ;;
-  unshare)
-    ops="map-user map-users map-group map-groups owner propagation setgroups setuid setgid root wd monotonic boottime load-interp whitelist-env"
-    fls="help version mount uts ipc net pid user cgroup time fork kill-child forward-signals mount-proc mount-binfmt map-root-user map-current-user map-auto map-subids keep-caps clear-env"
-    ;;
-  nsenter)
-    ops="target net-socket setuid setgid"
-    fls="all help version mount uts ipc net pid user cgroup time root wd wdns env no-fork join-cgroup preserve-credentials keep-caps user-parent follow-context"
-    ;;
-  numactl)
-    ops="interleave weighted-interleave preferred preferred-many cpubind cpunodebind physcpubind membind shm file offset length shmmode shmid"
-    fls="all show localalloc balancing hardware strict dump dump-nodes huge touch cpu-compress verify version"
-    ;;
-  chroot)
-    ops="userspec groups"
-    fls="skip-chdir help version"
-    ;;
-  *) return 1 ;;
+    sudo)
+      ops="other-user auth-type close-from login-class chdir group host prompt chroot role command-timeout type user"
+      fls="background preserve-env edit set-home login remove-timestamp list preserve-groups shell validate askpass bell help reset-timestamp no-update non-interactive stdin version"
+      ;;
+    env)
+      ops="unset chdir argv0 env0-from quoting-style"
+      fls="ignore-environment null block-signal default-signal ignore-signal list-signal-handling debug help version"
+      ;;
+    setpriv)
+      ops="inh-caps ambient-caps ruid euid rgid egid reuid regid groups bounding-set securebits pdeathsig ptracer selinux-label apparmor-profile landlock-access landlock-rule list-landlock-rights seccomp-filter" # spellchecker:disable-line
+      fls="dump nnp no-new-privs list-caps clear-groups keep-groups init-groups landlock-support list-landlock-access help reset-env version"
+      ;;
+    prlimit)
+      ops="pid output"
+      fls="as core cpu data fsize locks memlock msgqueue nice nofile nproc rss rtprio rttime sigpending stack version help noheadings raw verbose"
+      ;;
+    systemd-run)
+      ops="host machine capsule unit property description slice expand-environment service-type uid gid nice working-directory root-directory setenv output json job-mode background path-property socket-property timer-property on-active on-boot on-startup on-unit-active on-unit-inactive on-calendar"
+      fls="help version no-ask-password user system scope slice-inherit no-block remain-after-exit wait send-sighup same-dir same-root-dir tty pty pty-late pipe quiet verbose collect shell ignore-failure no-pager on-timezone-change on-clock-change"
+      ;;
+    timeout)
+      ops="signal kill-after"
+      fls="foreground preserve-status verbose help version"
+      ;;
+    nice)
+      ops="adjustment"
+      fls="help version"
+      ;;
+    ionice)
+      ops="class classdata pid pgid uid"
+      fls="ignore help version"
+      ;;
+    stdbuf)
+      ops="input output error"
+      fls="help version"
+      ;;
+    time)
+      ops="format output"
+      fls="append verbose portability quiet help version"
+      ;;
+    chrt)
+      ops="sched-runtime sched-period sched-deadline clamp-min clamp-max"
+      fls="all-tasks batch deadline deadline-overrun ext fifo idle pid help max other rr reset-on-fork reclaim-grub verbose version"
+      ;;
+    flock)
+      ops="timeout wait conflict-exit-code start length fd"
+      fls="shared exclusive unlock nonblocking nb close no-fork verbose fcntl help version"
+      ;;
+    unshare)
+      ops="map-user map-users map-group map-groups owner propagation setgroups setuid setgid root wd monotonic boottime load-interp whitelist-env"
+      fls="help version mount uts ipc net pid user cgroup time fork kill-child forward-signals mount-proc mount-binfmt map-root-user map-current-user map-auto map-subids keep-caps clear-env"
+      ;;
+    nsenter)
+      ops="target net-socket setuid setgid"
+      fls="all help version mount uts ipc net pid user cgroup time root wd wdns env no-fork join-cgroup preserve-credentials keep-caps user-parent follow-context"
+      ;;
+    numactl)
+      ops="interleave weighted-interleave preferred preferred-many cpubind cpunodebind physcpubind membind shm file offset length shmmode shmid"
+      fls="all show localalloc balancing hardware strict dump dump-nodes huge touch cpu-compress verify version"
+      ;;
+    chroot)
+      ops="userspec groups"
+      fls="skip-chdir help version"
+      ;;
+    *) return 1 ;;
   esac
   for o in $ops; do
     [[ "$o" == "$name" ]] && return 0
@@ -611,17 +611,17 @@ rdt_bare_var() {
       n=${#s}
       for ((i = 2; i < n; i++)); do
         case "${s:i:1}" in
-        '$')
-          if [[ "${s:i+1:1}" == '{' ]]; then
-            d=$((d + 1))
-            i=$((i + 1))
-          fi
-          ;;
-        '}')
-          d=$((d - 1))
-          ((d == 0)) && break
-          ;;
-        *) ;;
+          '$')
+            if [[ "${s:i+1:1}" == '{' ]]; then
+              d=$((d + 1))
+              i=$((i + 1))
+            fi
+            ;;
+          '}')
+            d=$((d - 1))
+            ((d == 0)) && break
+            ;;
+          *) ;;
         esac
       done
       ((i < n)) || return 0
@@ -777,8 +777,8 @@ RDT_PS_BASHC=0
 RDT_P_PSDOT=0
 RDT_WIN=0
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) RDT_WIN=1 ;;
-*) ;;
+  msys* | cygwin* | win32) RDT_WIN=1 ;;
+  *) ;;
 esac
 RDT_DOTS=0
 RDT_HOME="${HOME:-}"
@@ -862,9 +862,9 @@ rdt_lex_to() {
   while :; do
     __rl_c="${__rl_p%%/*}"
     case "$__rl_c" in
-    '' | .) ;;
-    ..) ((${#__rl_st[@]})) && __rl_st=("${__rl_st[@]:0:${#__rl_st[@]}-1}") ;;
-    *) __rl_st+=("$__rl_c") ;;
+      '' | .) ;;
+      ..) ((${#__rl_st[@]})) && __rl_st=("${__rl_st[@]:0:${#__rl_st[@]}-1}") ;;
+      *) __rl_st+=("$__rl_c") ;;
     esac
     [[ "$__rl_p" == */* ]] || break
     __rl_p="${__rl_p#*/}"
@@ -916,30 +916,30 @@ rdt_place_to() {
   if ((__rp_q < 2 || __rp_q == 4)); then
     # shellcheck disable=SC2088  # matching the literal text, expanded by hand below
     case "$__rp_t" in
-    '~' | '~/'*)
-      [[ -n "$RDT_HOME" ]] || return 1
-      __rp_t="$RDT_HOME${__rp_t#\~}"
-      ;;
-    '~+' | '~+/'*) __rp_t=".${__rp_t#\~+}" ;;
-    '~'*) return 2 ;;
-    *) ;;
+      '~' | '~/'*)
+        [[ -n "$RDT_HOME" ]] || return 1
+        __rp_t="$RDT_HOME${__rp_t#\~}"
+        ;;
+      '~+' | '~+/'*) __rp_t=".${__rp_t#\~+}" ;;
+      '~'*) return 2 ;;
+      *) ;;
     esac
   fi
   if ((__rp_q < 3)); then
     case "$__rp_t" in
-    '$HOME' | '$HOME/'*)
-      [[ -n "$RDT_HOME" ]] || return 1
-      __rp_t="$RDT_HOME${__rp_t#\$HOME}"
-      ;;
-    '${HOME}' | '${HOME}/'*)
-      [[ -n "$RDT_HOME" ]] || return 1
-      __rp_t="$RDT_HOME${__rp_t#\$\{HOME\}}"
-      ;;
-    *) ;;
+      '$HOME' | '$HOME/'*)
+        [[ -n "$RDT_HOME" ]] || return 1
+        __rp_t="$RDT_HOME${__rp_t#\$HOME}"
+        ;;
+      '${HOME}' | '${HOME}/'*)
+        [[ -n "$RDT_HOME" ]] || return 1
+        __rp_t="$RDT_HOME${__rp_t#\$\{HOME\}}"
+        ;;
+      *) ;;
     esac
     case "$__rp_t" in
-    *'$'* | *'`'*) return 1 ;;
-    *) ;;
+      *'$'* | *'`'*) return 1 ;;
+      *) ;;
     esac
   fi
   if rdt_is_abs "$__rp_t"; then
@@ -1069,20 +1069,20 @@ rdt_note_cd() {
   fi
   w="${a[k]}"
   case "$w" in
-  - | [+-][0-9]*)
-    rdt_cd_unknown=1
-    return 0
-    ;;
-  *) ;;
+    - | [+-][0-9]*)
+      rdt_cd_unknown=1
+      return 0
+      ;;
+    *) ;;
   esac
   if ((rdt_cdpath)); then
     # shellcheck disable=SC2088  # matching the literal text of the operand
     case "${w//\\//}" in
-    / | /* | [A-Za-z]:/* | . | .. | ./* | ../* | '~' | '~/'*) ;;
-    *)
-      rdt_cd_refuse=1
-      return 0
-      ;;
+      / | /* | [A-Za-z]:/* | . | .. | ./* | ../* | '~' | '~/'*) ;;
+      *)
+        rdt_cd_refuse=1
+        return 0
+        ;;
     esac
   fi
   rdt_add_origin "$w" "${HOOK_SEG_WORD_QUOTED[off + k]:-0}"
@@ -1104,24 +1104,24 @@ rdt_note_login() {
 # shellcheck disable=SC2329  # invoked from rdt_check_segment, itself a parser callback
 rdt_note_launcher_dir() {
   case "$1" in
-  env)
-    case "$2" in
-    -C | --c | --ch | --chd | --chdi | --chdir) (($3)) && rdt_add_origin "$4" "$6" ;;
-    --c=* | --ch=* | --chd=* | --chdi=* | --chdir=*) rdt_add_origin "${2#*=}" "$5" ;;
-    -C?*) rdt_add_origin "${2#-C}" "$5" ;;
+    env)
+      case "$2" in
+        -C | --c | --ch | --chd | --chdi | --chdir) (($3)) && rdt_add_origin "$4" "$6" ;;
+        --c=* | --ch=* | --chd=* | --chdi=* | --chdir=*) rdt_add_origin "${2#*=}" "$5" ;;
+        -C?*) rdt_add_origin "${2#-C}" "$5" ;;
+        *) ;;
+      esac
+      ;;
+    sudo)
+      case "$2" in
+        -D | --chdir) (($3)) && rdt_add_origin "$4" "$6" ;;
+        --chdir=*) rdt_add_origin "${2#*=}" "$5" ;;
+        -D?*) rdt_add_origin "${2#-D}" "$5" ;;
+        --login) rdt_cd_unknown=1 ;;
+        *) [[ "$2" =~ ^-[A-Za-z]+$ && "$2" == *i* ]] && rdt_cd_unknown=1 ;;
+      esac
+      ;;
     *) ;;
-    esac
-    ;;
-  sudo)
-    case "$2" in
-    -D | --chdir) (($3)) && rdt_add_origin "$4" "$6" ;;
-    --chdir=*) rdt_add_origin "${2#*=}" "$5" ;;
-    -D?*) rdt_add_origin "${2#-D}" "$5" ;;
-    --login) rdt_cd_unknown=1 ;;
-    *) [[ "$2" =~ ^-[A-Za-z]+$ && "$2" == *i* ]] && rdt_cd_unknown=1 ;;
-    esac
-    ;;
-  *) ;;
   esac
   return 0
 }
@@ -1135,7 +1135,7 @@ rdt_resolve_all() {
   for p in "$@"; do
     [[ -n "$p" && -z "${RDT_RES[$p]+x}" && -z "${seen[$p]+x}" ]] || continue
     seen[$p]=1
-    if rdt_is_unc "$p" || { ((!RDT_WIN)) && [[ "$p" =~ ^[A-Za-z]: ]]; }; then
+    if rdt_is_unc "$p" || { ((! RDT_WIN)) && [[ "$p" =~ ^[A-Za-z]: ]]; }; then
       rdt_lex_to r "$p"
       RDT_RES[$p]="$r"
       continue
@@ -1817,8 +1817,8 @@ rdt_judge_pending() {
   RDT_DOTS=0
   [[ "$TOOL_NAME" == PowerShell ]] && ((RDT_P_PSDOT)) && RDT_DOTS=1
   case "${COMMAND,,}" in
-  *dotglob* | *globignore* | *globdots* | *glob_dots*) RDT_DOTS=1 ;;
-  *) ;;
+    *dotglob* | *globignore* | *globdots* | *glob_dots*) RDT_DOTS=1 ;;
+    *) ;;
   esac
   RDT_CLAUDEC=()
   if [[ "$RDT_SPC" == */scratchpad ]]; then
@@ -1860,36 +1860,36 @@ rdt_sink_check() {
   b="${b,,}"
   b="${b%.exe}"
   case "$b" in
-  eval)
-    ((open && (k >= n || split))) && rdt_sink=1
-    return 0
-    ;;
-  source | .) ;;
-  bash | sh | zsh | dash | ksh | mksh)
-    while ((k < n)); do
-      w="${words[k]}"
-      case "$w" in
-      -- | -)
-        k=$((k + 1))
-        break
-        ;;
-      -o | +o | -O | +O | --rcfile | --init-file) k=$((k + 2)) ;;
-      [-+]?*)
-        if [[ "$w" =~ ^-[A-Za-z]+$ ]]; then
-          [[ "$w" == *c* ]] && c=1
-          [[ "$w" == *s* ]] && s=1
-        fi
-        k=$((k + 1))
-        ;;
-      *) break ;;
-      esac
-    done
-    if ((c)); then
-      ((open && (k >= n || (split && k == last)))) && rdt_sink=1
+    eval)
+      ((open && (k >= n || split))) && rdt_sink=1
       return 0
-    fi
-    ;;
-  *) return 0 ;;
+      ;;
+    source | .) ;;
+    bash | sh | zsh | dash | ksh | mksh)
+      while ((k < n)); do
+        w="${words[k]}"
+        case "$w" in
+          -- | -)
+            k=$((k + 1))
+            break
+            ;;
+          -o | +o | -O | +O | --rcfile | --init-file) k=$((k + 2)) ;;
+          [-+]?*)
+            if [[ "$w" =~ ^-[A-Za-z]+$ ]]; then
+              [[ "$w" == *c* ]] && c=1
+              [[ "$w" == *s* ]] && s=1
+            fi
+            k=$((k + 1))
+            ;;
+          *) break ;;
+        esac
+      done
+      if ((c)); then
+        ((open && (k >= n || (split && k == last)))) && rdt_sink=1
+        return 0
+      fi
+      ;;
+    *) return 0 ;;
   esac
   ((s || k >= n)) || [[ "${words[k]}" == /dev/stdin || "${words[k]}" == /dev/fd/0 || "${words[k]}" == /proc/self/fd/0 ]] || return 0
   ((${rdt_dec_feed:-0})) && rdt_block "decoder-sink"
@@ -1899,26 +1899,26 @@ rdt_sink_check() {
   r=$RDT_IN_R hd=$RDT_IN_HD
   if ((r >= 0)); then
     case "${HOOK_SEG_REDIR_OP[r]}" in
-    '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_hd_prog "$((rdt_hd_at + hd))" "${HOOK_SEG_REDIR_TARGET[r]-}" sh ;;
-    '<<<')
-      prog="${HOOK_SEG_REDIR_TARGET[r]-}"
-      has=1
-      ;;
-    *) ;;
+      '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_hd_prog "$((rdt_hd_at + hd))" "${HOOK_SEG_REDIR_TARGET[r]-}" sh ;;
+      '<<<')
+        prog="${HOOK_SEG_REDIR_TARGET[r]-}"
+        has=1
+        ;;
+      *) ;;
     esac
   else
     case "${rdt_text_feed:-}" in
-    [et]*)
-      prog="${rdt_text_feed:1}"
-      has=1
-      [[ "$rdt_text_feed" == e* ]] && dec=1
-      ;;
-    h*)
-      w="${rdt_text_feed:1}"
-      rdt_hd_prog "${w%%:*}" "${w#*:}" sh
-      ;;
-    x) rdt_block "eval-too-long" ;;
-    *) ;;
+      [et]*)
+        prog="${rdt_text_feed:1}"
+        has=1
+        [[ "$rdt_text_feed" == e* ]] && dec=1
+        ;;
+      h*)
+        w="${rdt_text_feed:1}"
+        rdt_hd_prog "${w%%:*}" "${w#*:}" sh
+        ;;
+      x) rdt_block "eval-too-long" ;;
+      *) ;;
     esac
   fi
   for ((c = 0; c < ${#HOOK_SEG_REDIR_OP[@]}; c++)); do
@@ -1926,8 +1926,8 @@ rdt_sink_check() {
     [[ "${HOOK_SEG_REDIR_OP[c]}" == '<<<' && "${HOOK_SEG_REDIR_FD[c]:-0}" == 0 ]] || continue
     # shellcheck disable=SC2016  # a literal `$(` and backtick, not an expansion
     case "${HOOK_SEG_REDIR_TARGET[c]}" in
-    *'$('* | *'`'*) herestr+=("${HOOK_SEG_REDIR_TARGET[c]}") ;;
-    *) ;;
+      *'$('* | *'`'*) herestr+=("${HOOK_SEG_REDIR_TARGET[c]}") ;;
+      *) ;;
     esac
   done
   ((${#herestr[@]} || has)) || return 0
@@ -2024,197 +2024,197 @@ rdt_check_segment() {
       continue
     fi
     case "$w" in
-    '{' | '}' | '!' | then | do | else | elif | if | while | until)
-      i=$((i + 1))
-      continue
-      ;;
-    function)
-      i=$((i + 2))
-      continue
-      ;;
-    coproc)
-      i=$((i + 1))
-      if ((i + 1 < n)) && [[ "${words[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-        case "${words[i + 1]}" in
-        '{' | if | while | until | for | case | select | '[[') i=$((i + 1)) ;;
-        *) ;;
-        esac
-      fi
-      continue
-      ;;
-    *) ;;
+      '{' | '}' | '!' | then | do | else | elif | if | while | until)
+        i=$((i + 1))
+        continue
+        ;;
+      function)
+        i=$((i + 2))
+        continue
+        ;;
+      coproc)
+        i=$((i + 1))
+        if ((i + 1 < n)) && [[ "${words[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+          case "${words[i + 1]}" in
+            '{' | if | while | until | for | case | select | '[[') i=$((i + 1)) ;;
+            *) ;;
+          esac
+        fi
+        continue
+        ;;
+      *) ;;
     esac
     base="${w##*/}"
     base="${base,,}"
     base="${base%.exe}"
     consume_bare=0
     case "$base" in
-    sudo | doas) optarg=" -u --user -g --group -p --prompt -C --close-from -D --chdir -r --role -t --type -T --command-timeout -U --other-user -h --host " ;;
-    taskset)
-      optarg=""
-      consume_bare=1
-      ;;
-    chrt)
-      optarg=" -D --sched-deadline -P --sched-period -T --sched-runtime -U --clamp-min -X --clamp-max "
-      consume_bare=1
-      ;;
-    flock)
-      optarg=" -w --wait --timeout -E --conflict-exit-code --start --length --fd "
-      consume_bare=1
-      ;;
-    unshare) optarg=" -R --root -w --wd -S --setuid -G --setgid -l --load-interp --map-user --map-users --map-group --map-groups --owner --propagation --setgroups --monotonic --boottime --whitelist-env " ;;
-    nsenter) optarg=" -t --target -N --net-socket -S --setuid -G --setgid " ;;
-    numactl) optarg=" -i --interleave -w --weighted-interleave -p --preferred -P --preferred-many -c --cpubind -N --cpunodebind -C --physcpubind -m --membind -S --shm -f --file -o --offset -L --length -M --shmmode -I --shmid " ;;
-    chroot)
-      optarg=" --userspec --groups "
-      consume_bare=1
-      ;;
-    setpriv) optarg=" --inh-caps --ambient-caps --ruid --euid --rgid --egid --reuid --regid --groups --bounding-set --securebits --pdeathsig --ptracer --selinux-label --apparmor-profile --landlock-access --landlock-rule --list-landlock-rights --seccomp-filter " ;; # spellchecker:disable-line
-    prlimit) optarg=" -p --pid -o --output " ;;
-    systemd-run) optarg=" -H --host -M --machine -C --capsule -u --unit -p --property --description --slice --expand-environment --service-type --uid --gid --nice --working-directory --root-directory -E --setenv --output --json --job-mode --background --path-property --socket-property --timer-property --on-active --on-boot --on-startup --on-unit-active --on-unit-inactive --on-calendar " ;;
-    sg)
-      j=$((i + 1))
-      if ((j < n)) && [[ "${words[j]}" == - || "${words[j]}" == -l ]]; then
-        ((RDT_ARM)) && rdt_cd_unknown=1
-        j=$((j + 1))
-      fi
-      ((j < n)) && [[ "${words[j]}" != -* ]] || return 0
-      j=$((j + 1))
-      ((j + 1 < n)) && [[ "${words[j]}" == -c ]] && j=$((j + 1))
-      ((j < n)) && rdt_parse "${words[j]}"
-      return 0
-      ;;
-    runuser)
-      ((RDT_ARM)) && rdt_note_login ${words[@]+"${words[@]:i+1}"}
-      local -a ru_cmds=() ru_argv=() ru_quoted=() ru_q0=()
-      local ru_u ru_cmd ru_posix ru_key ru_seen=""
-      ru_q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
-      for ru_posix in 0 1; do
-        HOOK_SEG_WORD_QUOTED=(${ru_q0[@]+"${ru_q0[@]}"})
-        RDT_RU_POSIX=$ru_posix
-        rdt_runuser_argv "$((i + 1))" ${words[@]+"${words[@]:i+1}"}
-        RDT_RU_POSIX=0
-        rdt_ru_key_to ru_key
-        [[ "$ru_key" == "$ru_seen" ]] && break
-        ru_seen=$ru_key
-        ru_u="$RDT_RU_U"
-        ru_cmds=(${RDT_RU_CMDS[@]+"${RDT_RU_CMDS[@]}"})
-        ru_argv=(${RDT_RU_ARGV[@]+"${RDT_RU_ARGV[@]}"})
-        ru_quoted=(${RDT_RU_QUOTED[@]+"${RDT_RU_QUOTED[@]}"})
-        rdt_su_shell_run
-        for ru_cmd in ${ru_cmds[@]+"${ru_cmds[@]}"}; do
-          rdt_parse "$ru_cmd"
-        done
-        if ((ru_u)); then
-          HOOK_SEG_WORD_QUOTED=(${ru_quoted[@]+"${ru_quoted[@]}"})
-          ((${#ru_argv[@]})) && rdt_check_segment "${ru_argv[@]}"
-        elif ((${#ru_argv[@]} > 1)); then
-          HOOK_SEG_WORD_QUOTED=()
-          rdt_check_segment su "${ru_argv[@]:1}"
+      sudo | doas) optarg=" -u --user -g --group -p --prompt -C --close-from -D --chdir -r --role -t --type -T --command-timeout -U --other-user -h --host " ;;
+      taskset)
+        optarg=""
+        consume_bare=1
+        ;;
+      chrt)
+        optarg=" -D --sched-deadline -P --sched-period -T --sched-runtime -U --clamp-min -X --clamp-max "
+        consume_bare=1
+        ;;
+      flock)
+        optarg=" -w --wait --timeout -E --conflict-exit-code --start --length --fd "
+        consume_bare=1
+        ;;
+      unshare) optarg=" -R --root -w --wd -S --setuid -G --setgid -l --load-interp --map-user --map-users --map-group --map-groups --owner --propagation --setgroups --monotonic --boottime --whitelist-env " ;;
+      nsenter) optarg=" -t --target -N --net-socket -S --setuid -G --setgid " ;;
+      numactl) optarg=" -i --interleave -w --weighted-interleave -p --preferred -P --preferred-many -c --cpubind -N --cpunodebind -C --physcpubind -m --membind -S --shm -f --file -o --offset -L --length -M --shmmode -I --shmid " ;;
+      chroot)
+        optarg=" --userspec --groups "
+        consume_bare=1
+        ;;
+      setpriv) optarg=" --inh-caps --ambient-caps --ruid --euid --rgid --egid --reuid --regid --groups --bounding-set --securebits --pdeathsig --ptracer --selinux-label --apparmor-profile --landlock-access --landlock-rule --list-landlock-rights --seccomp-filter " ;; # spellchecker:disable-line
+      prlimit) optarg=" -p --pid -o --output " ;;
+      systemd-run) optarg=" -H --host -M --machine -C --capsule -u --unit -p --property --description --slice --expand-environment --service-type --uid --gid --nice --working-directory --root-directory -E --setenv --output --json --job-mode --background --path-property --socket-property --timer-property --on-active --on-boot --on-startup --on-unit-active --on-unit-inactive --on-calendar " ;;
+      sg)
+        j=$((i + 1))
+        if ((j < n)) && [[ "${words[j]}" == - || "${words[j]}" == -l ]]; then
+          ((RDT_ARM)) && rdt_cd_unknown=1
+          j=$((j + 1))
         fi
-      done
-      return 0
-      ;;
-    env) optarg=" -u --unset -C --chdir " ;;
-    timeout)
-      optarg=" -s --signal -k --kill-after "
-      consume_bare=1
-      ;;
-    nice | ionice) optarg=" -n --adjustment -c --class --classdata -p --pid " ;;
-    stdbuf) optarg=" -i -o -e --input --output --error " ;;
-    time) optarg=" -f --format -o --output " ;;
-    exec) optarg=" -a " ;;
-    command | nohup | setsid | busybox) optarg="" ;;
-    *) break ;;
+        ((j < n)) && [[ "${words[j]}" != -* ]] || return 0
+        j=$((j + 1))
+        ((j + 1 < n)) && [[ "${words[j]}" == -c ]] && j=$((j + 1))
+        ((j < n)) && rdt_parse "${words[j]}"
+        return 0
+        ;;
+      runuser)
+        ((RDT_ARM)) && rdt_note_login ${words[@]+"${words[@]:i+1}"}
+        local -a ru_cmds=() ru_argv=() ru_quoted=() ru_q0=()
+        local ru_u ru_cmd ru_posix ru_key ru_seen=""
+        ru_q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
+        for ru_posix in 0 1; do
+          HOOK_SEG_WORD_QUOTED=(${ru_q0[@]+"${ru_q0[@]}"})
+          RDT_RU_POSIX=$ru_posix
+          rdt_runuser_argv "$((i + 1))" ${words[@]+"${words[@]:i+1}"}
+          RDT_RU_POSIX=0
+          rdt_ru_key_to ru_key
+          [[ "$ru_key" == "$ru_seen" ]] && break
+          ru_seen=$ru_key
+          ru_u="$RDT_RU_U"
+          ru_cmds=(${RDT_RU_CMDS[@]+"${RDT_RU_CMDS[@]}"})
+          ru_argv=(${RDT_RU_ARGV[@]+"${RDT_RU_ARGV[@]}"})
+          ru_quoted=(${RDT_RU_QUOTED[@]+"${RDT_RU_QUOTED[@]}"})
+          rdt_su_shell_run
+          for ru_cmd in ${ru_cmds[@]+"${ru_cmds[@]}"}; do
+            rdt_parse "$ru_cmd"
+          done
+          if ((ru_u)); then
+            HOOK_SEG_WORD_QUOTED=(${ru_quoted[@]+"${ru_quoted[@]}"})
+            ((${#ru_argv[@]})) && rdt_check_segment "${ru_argv[@]}"
+          elif ((${#ru_argv[@]} > 1)); then
+            HOOK_SEG_WORD_QUOTED=()
+            rdt_check_segment su "${ru_argv[@]:1}"
+          fi
+        done
+        return 0
+        ;;
+      env) optarg=" -u --unset -C --chdir " ;;
+      timeout)
+        optarg=" -s --signal -k --kill-after "
+        consume_bare=1
+        ;;
+      nice | ionice) optarg=" -n --adjustment -c --class --classdata -p --pid " ;;
+      stdbuf) optarg=" -i -o -e --input --output --error " ;;
+      time) optarg=" -f --format -o --output " ;;
+      exec) optarg=" -a " ;;
+      command | nohup | setsid | busybox) optarg="" ;;
+      *) break ;;
     esac
     i=$((i + 1))
     while ((i < n)); do
       w="${words[i]}"
       case "$w" in
-      --)
-        i=$((i + 1))
-        if ((consume_bare && i < n)); then
-          case "$base" in
-          chrt) [[ "${words[i]}" =~ ^[0-9]+$ ]] && i=$((i + 1)) ;;
-          timeout) [[ "${words[i]}" =~ ^[[:space:]]*[+-]?([0-9.]|[iI][nN][fF]|[nN][aA][nN]) ]] && i=$((i + 1)) ;;
-          *) i=$((i + 1)) ;;
-          esac
-          if [[ "$base" == "flock" ]] && ((i < n)) && [[ "${words[i]}" == "-c" || "${words[i]}" == "--command" ]]; then
+        --)
+          i=$((i + 1))
+          if ((consume_bare && i < n)); then
+            case "$base" in
+              chrt) [[ "${words[i]}" =~ ^[0-9]+$ ]] && i=$((i + 1)) ;;
+              timeout) [[ "${words[i]}" =~ ^[[:space:]]*[+-]?([0-9.]|[iI][nN][fF]|[nN][aA][nN]) ]] && i=$((i + 1)) ;;
+              *) i=$((i + 1)) ;;
+            esac
+            if [[ "$base" == "flock" ]] && ((i < n)) && [[ "${words[i]}" == "-c" || "${words[i]}" == "--command" ]]; then
+              ((i + 1 < n)) && rdt_parse "${words[i + 1]}"
+              return 0
+            fi
+          fi
+          break
+          ;;
+        -*)
+          if ((RDT_ARM)); then
+            rdt_note_launcher_dir "$base" "$w" "$((i + 1 < n))" "${words[i + 1]-}" \
+              "${HOOK_SEG_WORD_QUOTED[i]:-0}" "${HOOK_SEG_WORD_QUOTED[i + 1]:-0}"
+          fi
+          if [[ "$base" == "flock" && ("$w" == "-c" || "$w" == "--command") ]]; then
             ((i + 1 < n)) && rdt_parse "${words[i + 1]}"
             return 0
           fi
-        fi
-        break
-        ;;
-      -*)
-        if ((RDT_ARM)); then
-          rdt_note_launcher_dir "$base" "$w" "$((i + 1 < n))" "${words[i + 1]-}" \
-            "${HOOK_SEG_WORD_QUOTED[i]:-0}" "${HOOK_SEG_WORD_QUOTED[i + 1]:-0}"
-        fi
-        if [[ "$base" == "flock" && ("$w" == "-c" || "$w" == "--command") ]]; then
-          ((i + 1 < n)) && rdt_parse "${words[i + 1]}"
-          return 0
-        fi
-        [[ "$base" == "flock" && ("$w" == "--fd" || "$w" == --fd=*) ]] && consume_bare=0
-        if [[ "$base" == "env" ]]; then
-          case "$w" in
-          -S | --split-string)
-            rdt_env_split_check "${words[i + 1]-}" "$((i + 2))"
-            return 0
-            ;;
-          -S* | --split-string=*)
-            sval="${w#-S}"
-            rdt_env_split_check "${sval#--split-string=}" "$((i + 1))"
-            return 0
-            ;;
-          --s*)
-            sval="${w#--}"
-            if [[ "split-string" == "${sval%%=*}"* ]]; then
-              local -a env_q=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
-              if [[ "$w" == *=* ]]; then
-                rdt_env_split_check "${w#*=}" "$((i + 1))"
-              elif ((i + 1 < n)); then
-                rdt_env_split_check "${words[i + 1]}" "$((i + 2))"
-              fi
-              HOOK_SEG_WORD_QUOTED=(${env_q[@]+"${env_q[@]}"})
+          [[ "$base" == "flock" && ("$w" == "--fd" || "$w" == --fd=*) ]] && consume_bare=0
+          if [[ "$base" == "env" ]]; then
+            case "$w" in
+              -S | --split-string)
+                rdt_env_split_check "${words[i + 1]-}" "$((i + 2))"
+                return 0
+                ;;
+              -S* | --split-string=*)
+                sval="${w#-S}"
+                rdt_env_split_check "${sval#--split-string=}" "$((i + 1))"
+                return 0
+                ;;
+              --s*)
+                sval="${w#--}"
+                if [[ "split-string" == "${sval%%=*}"* ]]; then
+                  local -a env_q=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
+                  if [[ "$w" == *=* ]]; then
+                    rdt_env_split_check "${w#*=}" "$((i + 1))"
+                  elif ((i + 1 < n)); then
+                    rdt_env_split_check "${words[i + 1]}" "$((i + 2))"
+                  fi
+                  HOOK_SEG_WORD_QUOTED=(${env_q[@]+"${env_q[@]}"})
+                fi
+                ;;
+              *) ;;
+            esac
+          fi
+          if ((i + 1 < n)) && [[ "$w" == --?* && "$w" != *=* && "$optarg" != *" $w "* ]] &&
+            rdt_long_takes_arg "$base" "${w#--}"; then
+            if ((rdt_abbr)); then
+              i=$((i + 2))
+              continue
             fi
-            ;;
-          *) ;;
-          esac
-        fi
-        if ((i + 1 < n)) && [[ "$w" == --?* && "$w" != *=* && "$optarg" != *" $w "* ]] &&
-          rdt_long_takes_arg "$base" "${w#--}"; then
-          if ((rdt_abbr)); then
+            if ((abbr_forked == 0)); then
+              abbr_forked=1
+              rdt_resolved_walk ${words[@]+"${words[@]}"}
+            fi
+          fi
+          if [[ "$w" =~ ^-[A-Za-z]+$ && "$optarg" != *" $w "* ]] && rdt_short_cluster_arg "$base" "$w"; then
+            if ((rdt_abbr)); then
+              i=$((i + 1 + RDT_SC_NEXT))
+              continue
+            fi
+            if ((abbr_forked == 0)); then
+              abbr_forked=1
+              rdt_resolved_walk ${words[@]+"${words[@]}"}
+            fi
+          fi
+          if [[ -n "$optarg" && "$optarg" == *" $w "* ]]; then
             i=$((i + 2))
-            continue
+          else
+            i=$((i + 1))
           fi
-          if ((abbr_forked == 0)); then
-            abbr_forked=1
-            rdt_resolved_walk ${words[@]+"${words[@]}"}
-          fi
-        fi
-        if [[ "$w" =~ ^-[A-Za-z]+$ && "$optarg" != *" $w "* ]] && rdt_short_cluster_arg "$base" "$w"; then
-          if ((rdt_abbr)); then
-            i=$((i + 1 + RDT_SC_NEXT))
-            continue
-          fi
-          if ((abbr_forked == 0)); then
-            abbr_forked=1
-            rdt_resolved_walk ${words[@]+"${words[@]}"}
-          fi
-        fi
-        if [[ -n "$optarg" && "$optarg" == *" $w "* ]]; then
-          i=$((i + 2))
-        else
+          ;;
+        *)
+          ((consume_bare)) || break
+          [[ "$base" == "chrt" && ! "$w" =~ ^[0-9]+$ ]] && break
+          consume_bare=0
           i=$((i + 1))
-        fi
-        ;;
-      *)
-        ((consume_bare)) || break
-        [[ "$base" == "chrt" && ! "$w" =~ ^[0-9]+$ ]] && break
-        consume_bare=0
-        i=$((i + 1))
-        ;;
+          ;;
       esac
     done
   done
@@ -2228,13 +2228,13 @@ rdt_check_segment() {
   fi
   # shellcheck disable=SC2016  # the literal text the tokenizer hands over
   case "${words[i]}" in
-  '$SHELL' | '${SHELL}' | '$BASH' | '${BASH}')
-    if hook::shell_c_operand sh ${words[@]+"${words[@]:i+1}"}; then
-      rdt_parse "$HOOK_SHELL_C_OPERAND"
-      return 0
-    fi
-    ;;
-  *) ;;
+    '$SHELL' | '${SHELL}' | '$BASH' | '${BASH}')
+      if hook::shell_c_operand sh ${words[@]+"${words[@]:i+1}"}; then
+        rdt_parse "$HOOK_SHELL_C_OPERAND"
+        return 0
+      fi
+      ;;
+    *) ;;
   esac
 
   base="${words[i]##*/}"
@@ -2243,18 +2243,18 @@ rdt_check_segment() {
 
   if ((RDT_ARM)); then
     case "$base" in
-    cd | pushd | popd)
-      rdt_note_cd "$base" "$((i + 1))" ${words[@]+"${words[@]:i+1}"}
-      return 0
-      ;;
-    export | declare | typeset | readonly | local)
-      for w in ${words[@]+"${words[@]:i+1}"}; do
-        rdt_note_cdpath "$w"
-      done
-      return 0
-      ;;
-    su) rdt_note_login ${words[@]+"${words[@]:i+1}"} ;;
-    *) ;;
+      cd | pushd | popd)
+        rdt_note_cd "$base" "$((i + 1))" ${words[@]+"${words[@]:i+1}"}
+        return 0
+        ;;
+      export | declare | typeset | readonly | local)
+        for w in ${words[@]+"${words[@]:i+1}"}; do
+          rdt_note_cdpath "$w"
+        done
+        return 0
+        ;;
+      su) rdt_note_login ${words[@]+"${words[@]:i+1}"} ;;
+      *) ;;
     esac
   fi
 
@@ -2273,31 +2273,31 @@ rdt_check_segment() {
     [[ "$sulong" != "$su_key" ]] && rdt_su_shell_run
     for ((k = i + 1; k < n; k++)); do
       case "${words[k]}" in
-      --?*)
-        sulong="${words[k]#--}"
-        sulong="${sulong%%=*}"
-        if [[ -n "$sulong" && ("command" == "$sulong"* || ("${#sulong}" -ge 2 && "session-command" == "$sulong"*)) ]]; then
-          if [[ "${words[k]}" == *=* ]]; then
-            rdt_parse "${words[k]#*=}"
-            ((k + 1 < n)) && [[ "${words[k]#*=}" == "--" ]] && rdt_parse "${words[k + 1]}"
-          else
+        --?*)
+          sulong="${words[k]#--}"
+          sulong="${sulong%%=*}"
+          if [[ -n "$sulong" && ("command" == "$sulong"* || ("${#sulong}" -ge 2 && "session-command" == "$sulong"*)) ]]; then
+            if [[ "${words[k]}" == *=* ]]; then
+              rdt_parse "${words[k]#*=}"
+              ((k + 1 < n)) && [[ "${words[k]#*=}" == "--" ]] && rdt_parse "${words[k + 1]}"
+            else
+              ((k + 1 < n)) && rdt_parse "${words[k + 1]}"
+              ((k + 2 < n)) && [[ "${words[k + 1]}" == "--" ]] && rdt_parse "${words[k + 2]}"
+            fi
+          fi
+          ;;
+        -*)
+          if [[ "${words[k]}" =~ ^-[A-Za-z]+$ && "${words[k]}" == *c* ]]; then
             ((k + 1 < n)) && rdt_parse "${words[k + 1]}"
             ((k + 2 < n)) && [[ "${words[k + 1]}" == "--" ]] && rdt_parse "${words[k + 2]}"
           fi
-        fi
-        ;;
-      -*)
-        if [[ "${words[k]}" =~ ^-[A-Za-z]+$ && "${words[k]}" == *c* ]]; then
-          ((k + 1 < n)) && rdt_parse "${words[k + 1]}"
-          ((k + 2 < n)) && [[ "${words[k + 1]}" == "--" ]] && rdt_parse "${words[k + 2]}"
-        fi
-        if [[ "${words[k]}" =~ ^-[A-Zabd-z]*c. ]]; then
-          sulong="${words[k]#-}"
-          rdt_parse "${sulong#*c}"
-          ((k + 1 < n)) && [[ "${sulong#*c}" == "--" ]] && rdt_parse "${words[k + 1]}"
-        fi
-        ;;
-      *) ;;
+          if [[ "${words[k]}" =~ ^-[A-Zabd-z]*c. ]]; then
+            sulong="${words[k]#-}"
+            rdt_parse "${sulong#*c}"
+            ((k + 1 < n)) && [[ "${sulong#*c}" == "--" ]] && rdt_parse "${words[k + 1]}"
+          fi
+          ;;
+        *) ;;
       esac
     done
     return 0
@@ -2309,47 +2309,47 @@ rdt_check_segment() {
   fi
 
   case "$base" in
-  mv | truncate | shred | dd)
-    rdt_content_check "$i" "$base"
-    return 0
-    ;;
-  watch)
-    rdt_watch_check "$i"
-    return 0
-    ;;
-  cmd)
-    rdt_cmd_check "$i"
-    return 0
-    ;;
-  python | python[0-9]* | py | pypy | pypy[0-9]* | node | nodejs | perl | perl[0-9]* | ruby | ruby[0-9]*)
-    rdt_interp_check "$i" "$base"
-    return 0
-    ;;
-  find)
-    rdt_find_check "$i"
-    return 0
-    ;;
-  rsync)
-    rdt_rsync_check "$i"
-    return 0
-    ;;
-  robocopy)
-    rdt_robocopy_check "$i"
-    return 0
-    ;;
-  git)
-    rdt_git_worktree_check "$i"
-    return 0
-    ;;
-  xargs)
-    rdt_xargs_check "$i"
-    return 0
-    ;;
-  parallel)
-    rdt_parallel_check "$i"
-    return 0
-    ;;
-  *) ;;
+    mv | truncate | shred | dd)
+      rdt_content_check "$i" "$base"
+      return 0
+      ;;
+    watch)
+      rdt_watch_check "$i"
+      return 0
+      ;;
+    cmd)
+      rdt_cmd_check "$i"
+      return 0
+      ;;
+    python | python[0-9]* | py | pypy | pypy[0-9]* | node | nodejs | perl | perl[0-9]* | ruby | ruby[0-9]*)
+      rdt_interp_check "$i" "$base"
+      return 0
+      ;;
+    find)
+      rdt_find_check "$i"
+      return 0
+      ;;
+    rsync)
+      rdt_rsync_check "$i"
+      return 0
+      ;;
+    robocopy)
+      rdt_robocopy_check "$i"
+      return 0
+      ;;
+    git)
+      rdt_git_worktree_check "$i"
+      return 0
+      ;;
+    xargs)
+      rdt_xargs_check "$i"
+      return 0
+      ;;
+    parallel)
+      rdt_parallel_check "$i"
+      return 0
+      ;;
+    *) ;;
   esac
 
   [[ "$base" == "rm" ]] || return 0
@@ -2360,26 +2360,26 @@ rdt_check_segment() {
     w="${words[j]}"
     if ((end_of_opts == 0)); then
       case "$w" in
-      --)
-        end_of_opts=1
-        continue
-        ;;
-      --?*)
-        long="${w#--}"
-        if [[ "recursive" == "$long"* ]]; then
-          recursive=1
-        elif [[ "no-preserve-root" == "$long"* ]]; then
-          no_preserve=1
-        fi
-        continue
-        ;;
-      -?*)
-        if [[ "$w" =~ ^-[A-Za-z]+$ && "$w" == *[rR]* ]]; then
-          recursive=1
-        fi
-        continue
-        ;;
-      *) ;;
+        --)
+          end_of_opts=1
+          continue
+          ;;
+        --?*)
+          long="${w#--}"
+          if [[ "recursive" == "$long"* ]]; then
+            recursive=1
+          elif [[ "no-preserve-root" == "$long"* ]]; then
+            no_preserve=1
+          fi
+          continue
+          ;;
+        -?*)
+          if [[ "$w" =~ ^-[A-Za-z]+$ && "$w" == *[rR]* ]]; then
+            recursive=1
+          fi
+          continue
+          ;;
+        *) ;;
       esac
     fi
     operand_idx+=("$j")
@@ -2438,44 +2438,44 @@ rdt_watch_check() {
   while ((k < n)); do
     w="${words[k]}"
     case "$w" in
-    --)
-      k=$((k + 1))
-      break
-      ;;
-    --?*)
-      l="${w#--}"
-      if [[ "$l" != *=* ]]; then
-        hit=""
-        for c in beep color no-color differences errexit follow chgexit equexit exec help interval precise \
-          no-rerun shotsdir no-title no-wrap version; do
-          if [[ "$c" == "$l" ]]; then
-            hit=$c
-            break
-          fi
-          [[ "$c" == "$l"* ]] && hit+="$c "
+      --)
+        k=$((k + 1))
+        break
+        ;;
+      --?*)
+        l="${w#--}"
+        if [[ "$l" != *=* ]]; then
+          hit=""
+          for c in beep color no-color differences errexit follow chgexit equexit exec help interval precise \
+            no-rerun shotsdir no-title no-wrap version; do
+            if [[ "$c" == "$l" ]]; then
+              hit=$c
+              break
+            fi
+            [[ "$c" == "$l"* ]] && hit+="$c "
+          done
+          case "${hit% }" in
+            exec) x=1 ;;
+            interval | equexit | shotsdir) k=$((k + 1)) ;;
+            *) ;;
+          esac
+        fi
+        ;;
+      -?*)
+        for ((j = 1; j < ${#w}; j++)); do
+          c="${w:j:1}"
+          case "$c" in
+            x) x=1 ;;
+            d) break ;;
+            n | q | s)
+              ((j + 1 < ${#w})) || k=$((k + 1))
+              break
+              ;;
+            *) ;;
+          esac
         done
-        case "${hit% }" in
-        exec) x=1 ;;
-        interval | equexit | shotsdir) k=$((k + 1)) ;;
-        *) ;;
-        esac
-      fi
-      ;;
-    -?*)
-      for ((j = 1; j < ${#w}; j++)); do
-        c="${w:j:1}"
-        case "$c" in
-        x) x=1 ;;
-        d) break ;;
-        n | q | s)
-          ((j + 1 < ${#w})) || k=$((k + 1))
-          break
-          ;;
-        *) ;;
-        esac
-      done
-      ;;
-    *) break ;;
+        ;;
+      *) break ;;
     esac
     k=$((k + 1))
   done
@@ -2498,12 +2498,12 @@ rdt_cmd_check() {
     o="${words[k]}"
     [[ "$o" =~ ^//[^/] ]] && o="${o:1}"
     case "${o,,}" in
-    /c | /k) break ;;
-    /c?* | /k?*)
-      rdt_ps_cmd_split_to cw "${o:2}"
-      break
-      ;;
-    *) ;;
+      /c | /k) break ;;
+      /c?* | /k?*)
+        rdt_ps_cmd_split_to cw "${o:2}"
+        break
+        ;;
+      *) ;;
     esac
   done
   k=$((k + 1))
@@ -2513,16 +2513,16 @@ rdt_cmd_check() {
       w='&'
       ((j < n)) && w="${words[j]}"
       case "$w" in
-      '&' | '&&' | '|' | '||')
-        if ((j > s)); then
-          HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]:s:j-s}"})
-          rdt_check_segment "${words[@]:s:j-s}"
-          HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})
-          rdt_cmd_rd_bash "$s" "$j"
-        fi
-        s=$((j + 1))
-        ;;
-      *) ;;
+        '&' | '&&' | '|' | '||')
+          if ((j > s)); then
+            HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]:s:j-s}"})
+            rdt_check_segment "${words[@]:s:j-s}"
+            HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})
+            rdt_cmd_rd_bash "$s" "$j"
+          fi
+          s=$((j + 1))
+          ;;
+        *) ;;
       esac
     done
     return 0
@@ -2537,14 +2537,14 @@ rdt_cmd_check() {
   fi
   for w in ${cw[@]+"${cw[@]}"} '&'; do
     case "$w" in
-    '&' | '&&' | '|' | '||')
-      ((${#st[@]})) && rdt_ps_cmd_rd "${st[@]}"
-      st=()
-      ;;
-    *)
-      rdt_cmd_pct_to w "$w"
-      st+=("$w")
-      ;;
+      '&' | '&&' | '|' | '||')
+        ((${#st[@]})) && rdt_ps_cmd_rd "${st[@]}"
+        st=()
+        ;;
+      *)
+        rdt_cmd_pct_to w "$w"
+        st+=("$w")
+        ;;
     esac
   done
   return 0
@@ -2557,12 +2557,12 @@ rdt_cmd_rd_bash() {
   b="${words[$1]##*[\\/]}"
   b="${b,,}"
   case "${b%.exe}" in
-  rd | rmdir) ;;
-  del | erase)
-    sw='^(/[sqpf?]+)+$'
-    dl=1
-    ;;
-  *) return 0 ;;
+    rd | rmdir) ;;
+    del | erase)
+      sw='^(/[sqpf?]+)+$'
+      dl=1
+      ;;
+    *) return 0 ;;
   esac
   for ((j = $1 + 1; j < $2; j++)); do
     lw="${words[j],,}"
@@ -2604,48 +2604,48 @@ rdt_rsync_check() {
     w="${words[k]}"
     if ((eoo == 0)); then
       case "$w" in
-      --)
-        eoo=1
-        continue
-        ;;
-      --del | --delete | --delete-*)
-        del=1
-        continue
-        ;;
-      --remove-source-files | --remove-sent-files)
-        rsf=1
-        continue
-        ;;
-      --*=*) continue ;;
-      --?*)
-        case "${w#--}" in
-        info | debug | stderr | checksum-choice | chmod | chown | rsh | rsync-path | backup-dir | suffix | \
-          partial-dir | temp-dir | compare-dest | copy-dest | link-dest | filter | exclude | exclude-from | \
-          include | include-from | files-from | log-file | log-file-format | password-file | early-input | \
-          max-delete | max-size | min-size | max-alloc | usermap | groupmap | timeout | contimeout | \
-          compress-choice | compress-level | compress-threads | skip-compress | copy-as | address | port | \
-          sockopts | outbuf | out-format | bwlimit | stop-after | stop-at | write-batch | only-write-batch | \
-          read-batch | protocol | iconv | checksum-seed | block-size | remote-option | modify-window | \
-          config | dparam | log-format | time-limit | cc | zc | zl | zt)
-          k=$((k + 1))
+        --)
+          eoo=1
+          continue
+          ;;
+        --del | --delete | --delete-*)
+          del=1
+          continue
+          ;;
+        --remove-source-files | --remove-sent-files)
+          rsf=1
+          continue
+          ;;
+        --*=*) continue ;;
+        --?*)
+          case "${w#--}" in
+            info | debug | stderr | checksum-choice | chmod | chown | rsh | rsync-path | backup-dir | suffix | \
+              partial-dir | temp-dir | compare-dest | copy-dest | link-dest | filter | exclude | exclude-from | \
+              include | include-from | files-from | log-file | log-file-format | password-file | early-input | \
+              max-delete | max-size | min-size | max-alloc | usermap | groupmap | timeout | contimeout | \
+              compress-choice | compress-level | compress-threads | skip-compress | copy-as | address | port | \
+              sockopts | outbuf | out-format | bwlimit | stop-after | stop-at | write-batch | only-write-batch | \
+              read-batch | protocol | iconv | checksum-seed | block-size | remote-option | modify-window | \
+              config | dparam | log-format | time-limit | cc | zc | zl | zt)
+              k=$((k + 1))
+              ;;
+            *) ;;
+          esac
+          continue
+          ;;
+        -?*)
+          for ((c = 1; c < ${#w}; c++)); do
+            case "${w:c:1}" in
+              [efTBM@])
+                ((c + 1 < ${#w})) || k=$((k + 1))
+                break
+                ;;
+              *) ;;
+            esac
+          done
+          continue
           ;;
         *) ;;
-        esac
-        continue
-        ;;
-      -?*)
-        for ((c = 1; c < ${#w}; c++)); do
-          case "${w:c:1}" in
-          [efTBM@])
-            ((c + 1 < ${#w})) || k=$((k + 1))
-            break
-            ;;
-          *) ;;
-          esac
-        done
-        continue
-        ;;
-      *) ;;
       esac
     fi
     op+=("$k")
@@ -2708,19 +2708,19 @@ rdt_robocopy_scan() {
     [[ "$w" == //* ]] && w="${w#/}"
     [[ "$w" == -?* ]] && w="/${w#-}"
     case "${w%%:*}" in
-    /mir | /purge) RDT_RC_DEST=1 list=0 ;;
-    /move | /mov) RDT_RC_SRC=1 list=0 ;;
-    /xf | /xd | /if) list=1 ;;
-    /s | /e | /lev | /z | /b | /zb | /j | /efsraw | /copy | /dcopy | /sec | /copyall | /nocopy | \
-      /secfix | /timfix | /a+ | /a- | /create | /fat | /256 | /mon | /mot | /rh | /pf | /ipg | /sj | \
-      /sl | /mt | /nodcopy | /nooffload | /compress | /sparse | /noclone | /iomaxsize | /iorate | \
-      /threshold | /a | /m | /ia | /xa | /xc | /xn | /xo | /xx | /xl | /im | /is | /it | /max | /min | \
-      /maxage | /minage | /maxlad | /minlad | /xj | /fft | /dst | /xjd | /xjf | /r | /w | /reg | /tbd | \
-      /lfsm | /l | /x | /v | /ts | /fp | /bytes | /ns | /nc | /nfl | /ndl | /np | /eta | /log | /log+ | \
-      /unilog | /unilog+ | /tee | /njh | /njs | /unicode | /job | /save | /quit | /nosd | /nodd)
-      list=0
-      ;;
-    *) ((list)) || RDT_RC_OP+=("$((k - 1))") ;;
+      /mir | /purge) RDT_RC_DEST=1 list=0 ;;
+      /move | /mov) RDT_RC_SRC=1 list=0 ;;
+      /xf | /xd | /if) list=1 ;;
+      /s | /e | /lev | /z | /b | /zb | /j | /efsraw | /copy | /dcopy | /sec | /copyall | /nocopy | \
+        /secfix | /timfix | /a+ | /a- | /create | /fat | /256 | /mon | /mot | /rh | /pf | /ipg | /sj | \
+        /sl | /mt | /nodcopy | /nooffload | /compress | /sparse | /noclone | /iomaxsize | /iorate | \
+        /threshold | /a | /m | /ia | /xa | /xc | /xn | /xo | /xx | /xl | /im | /is | /it | /max | /min | \
+        /maxage | /minage | /maxlad | /minlad | /xj | /fft | /dst | /xjd | /xjf | /r | /w | /reg | /tbd | \
+        /lfsm | /l | /x | /v | /ts | /fp | /bytes | /ns | /nc | /nfl | /ndl | /np | /eta | /log | /log+ | \
+        /unilog | /unilog+ | /tee | /njh | /njs | /unicode | /job | /save | /quit | /nosd | /nodd)
+        list=0
+        ;;
+      *) ((list)) || RDT_RC_OP+=("$((k - 1))") ;;
     esac
   done
   return 0
@@ -2739,23 +2739,23 @@ rdt_robocopy_check() {
   for ((k = 0; k < $1; k++)); do
     w="${words[k]}"
     case "$w" in
-    MSYS_NO_PATHCONV=* | MSYS2_ARG_CONV_EXCL=*)
-      [[ "${w#*=}" == *['$`']* ]] && unknown=1
-      if [[ "$w" == MSYS_NO_PATHCONV=* ]]; then
-        msys=0
-      else
-        excl="${w#*=}"
-      fi
-      ;;
-    *)
-      w="${w##*/}"
-      w="${w,,}"
-      if [[ "${w%.exe}" == env ]]; then
-        envw=1
-      elif ((envw)) && [[ "${words[k]}" == -* ]]; then
-        unknown=1
-      fi
-      ;;
+      MSYS_NO_PATHCONV=* | MSYS2_ARG_CONV_EXCL=*)
+        [[ "${w#*=}" == *['$`']* ]] && unknown=1
+        if [[ "$w" == MSYS_NO_PATHCONV=* ]]; then
+          msys=0
+        else
+          excl="${w#*=}"
+        fi
+        ;;
+      *)
+        w="${w##*/}"
+        w="${w,,}"
+        if [[ "${w%.exe}" == env ]]; then
+          envw=1
+        elif ((envw)) && [[ "${words[k]}" == -* ]]; then
+          unknown=1
+        fi
+        ;;
     esac
   done
   if ((unknown)); then
@@ -2790,18 +2790,18 @@ rdt_git_worktree_check() {
   local -a op=()
   for ((k = 0; k < $1; k++)); do
     case "${words[k]}" in
-    GIT_DIR=* | GIT_WORK_TREE=* | GIT_COMMON_DIR=*) rel=1 ;;
-    *) ;;
+      GIT_DIR=* | GIT_WORK_TREE=* | GIT_COMMON_DIR=*) rel=1 ;;
+      *) ;;
     esac
   done
   for ((k = $1 + 1; k < n; k++)); do
     w="${words[k]}"
     case "$w" in
-    -C | --git-dir | --work-tree) rel=1 k=$((k + 1)) ;;
-    --git-dir=* | --work-tree=*) rel=1 ;;
-    -c | --namespace | --config-env | --super-prefix | --attr-source) k=$((k + 1)) ;;
-    -*) ;;
-    *) break ;;
+      -C | --git-dir | --work-tree) rel=1 k=$((k + 1)) ;;
+      --git-dir=* | --work-tree=*) rel=1 ;;
+      -c | --namespace | --config-env | --super-prefix | --attr-source) k=$((k + 1)) ;;
+      -*) ;;
+      *) break ;;
     esac
   done
   [[ "${words[k]-}" == worktree && "${words[k + 1]-}" == remove ]] || return 0
@@ -2809,19 +2809,19 @@ rdt_git_worktree_check() {
     w="${words[k]}"
     if ((eoo == 0)); then
       case "$w" in
-      --)
-        eoo=1
-        continue
-        ;;
-      --?*)
-        [[ "force" == "${w#--}"* ]] && force=1
-        continue
-        ;;
-      -?*)
-        [[ "$w" =~ ^-[A-Za-z]+$ && "$w" == *f* ]] && force=1
-        continue
-        ;;
-      *) ;;
+        --)
+          eoo=1
+          continue
+          ;;
+        --?*)
+          [[ "force" == "${w#--}"* ]] && force=1
+          continue
+          ;;
+        -?*)
+          [[ "$w" =~ ^-[A-Za-z]+$ && "$w" == *f* ]] && force=1
+          continue
+          ;;
+        *) ;;
       esac
     fi
     op+=("$k")
@@ -2835,8 +2835,8 @@ rdt_git_worktree_check() {
     if ((rel && RDT_ARM)); then
       # shellcheck disable=SC2016,SC2088  # matching the literal text of the operand
       case "$w" in
-      '~' | '~/'* | '$HOME' | '$HOME/'* | '${HOME}' | '${HOME}/'*) ;;
-      *) rdt_is_abs "$w" || rdt_block "unplaceable" "'${words[k]}' (a worktree named relative to a repository the command selects)" ;;
+        '~' | '~/'* | '$HOME' | '$HOME/'* | '${HOME}' | '${HOME}/'*) ;;
+        *) rdt_is_abs "$w" || rdt_block "unplaceable" "'${words[k]}' (a worktree named relative to a repository the command selects)" ;;
       esac
     fi
     rdt_delete_operand "${words[k]}" "${HOOK_SEG_WORD_QUOTED[k]:-0}"
@@ -2856,35 +2856,35 @@ rdt_gnu_scan() {
     if ((eoo == 0)); then
       take=0
       case "$w" in
-      --)
-        eoo=1
-        continue
-        ;;
-      --?*)
-        long="${w#--}"
-        long="${long%%=*}"
-        for x in "$@"; do
-          if [[ "${x#?:}" == "$long"* ]]; then
-            RDT_GNU_SEEN+="${x%%:*}"
-            [[ "$w" == *=* ]] || take=1
-            break
-          fi
-        done
-        ;;
-      -?*)
-        for ((c = 1; c < ${#w}; c++)); do
-          x="${w:c:1}"
-          if [[ "$letters" == *"$x"* ]]; then
-            RDT_GNU_SEEN+="$x"
-            ((c + 1 < ${#w})) || take=1
-            break
-          fi
-        done
-        ;;
-      *)
-        RDT_GNU_OP+=("$k")
-        continue
-        ;;
+        --)
+          eoo=1
+          continue
+          ;;
+        --?*)
+          long="${w#--}"
+          long="${long%%=*}"
+          for x in "$@"; do
+            if [[ "${x#?:}" == "$long"* ]]; then
+              RDT_GNU_SEEN+="${x%%:*}"
+              [[ "$w" == *=* ]] || take=1
+              break
+            fi
+          done
+          ;;
+        -?*)
+          for ((c = 1; c < ${#w}; c++)); do
+            x="${w:c:1}"
+            if [[ "$letters" == *"$x"* ]]; then
+              RDT_GNU_SEEN+="$x"
+              ((c + 1 < ${#w})) || take=1
+              break
+            fi
+          done
+          ;;
+        *)
+          RDT_GNU_OP+=("$k")
+          continue
+          ;;
       esac
       if ((take)); then
         k=$((k + 1))
@@ -2907,12 +2907,12 @@ rdt_content_check() {
       [[ "$w" == of=* ]] || continue
       of=1
       case "${w#of=}" in
-      /dev/null | /dev/stdout | /dev/stderr) continue ;;
-      '')
-        rdt_block "empty-operand"
-        continue
-        ;;
-      *) ;;
+        /dev/null | /dev/stdout | /dev/stderr) continue ;;
+        '')
+          rdt_block "empty-operand"
+          continue
+          ;;
+        *) ;;
       esac
       rdt_deleter=1
       rdt_delete_operand "${w#of=}" "${HOOK_SEG_WORD_QUOTED[k]:-0}"
@@ -2922,9 +2922,9 @@ rdt_content_check() {
   fi
   rdt_deleter=1
   case "$2" in
-  mv) rdt_gnu_scan "$1" tS t:target-directory S:suffix ;;
-  truncate) rdt_gnu_scan "$1" rs r:reference s:size ;;
-  *) rdt_gnu_scan "$1" ns n:iterations _:random-source s:size ;;
+    mv) rdt_gnu_scan "$1" tS t:target-directory S:suffix ;;
+    truncate) rdt_gnu_scan "$1" rs r:reference s:size ;;
+    *) rdt_gnu_scan "$1" ns n:iterations _:random-source s:size ;;
   esac
   tg=(${RDT_GNU_OP[@]+"${RDT_GNU_OP[@]}"})
   if [[ "$2" == mv && "$RDT_GNU_SEEN" != *t* ]] && ((${#tg[@]} > 1 && rdt_fed == 0)); then
@@ -2946,87 +2946,87 @@ rdt_interp_check() {
   local lang k j w c rest stdin=1 stop=0 last
   local -a code=() q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   case "$2" in
-  py | python* | pypy*) lang=py ;;
-  node | nodejs) lang=js ;;
-  perl*) lang=pl ;;
-  *) lang=rb ;;
+    py | python* | pypy*) lang=py ;;
+    node | nodejs) lang=js ;;
+    perl*) lang=pl ;;
+    *) lang=rb ;;
   esac
   for ((k = $1 + 1; k < n && stop == 0; k++)); do
     w="${words[k]}"
     case "$w" in
-    -) break ;;
-    --)
-      ((k + 1 < n)) && stdin=0
-      break
-      ;;
-    --?*)
-      case "$lang:$w" in
-      js:--eval | js:--print)
-        code+=("${words[k + 1]-}")
-        k=$((k + 1))
-        stdin=0
+      -) break ;;
+      --)
+        ((k + 1 < n)) && stdin=0
+        break
         ;;
-      js:--eval=* | js:--print=*)
-        code+=("${w#*=}")
-        stdin=0
-        ;;
-      py:--check-hash-based-pycs | js:--require | js:--import | js:--loader | js:--experimental-loader | js:--conditions | js:--input-type | js:--env-file | js:--title | rb:--encoding | rb:--external-encoding | rb:--internal-encoding)
-        k=$((k + 1))
-        ;;
-      *) ;;
-      esac
-      ;;
-    -?*)
-      if [[ "$lang" == js ]]; then
-        case "$w" in
-        -e | -p | -pe | -ep)
-          code+=("${words[k + 1]-}")
-          k=$((k + 1))
-          stdin=0
-          ;;
-        -r | -C) k=$((k + 1)) ;;
-        *) ;;
-        esac
-        continue
-      fi
-      for ((j = 1; j < ${#w} && j < 32; j++)); do
-        c="${w:j:1}"
-        rest="${w:j+1}"
-        case "$lang:$c" in
-        py:c | pl:e | pl:E | rb:e)
-          if [[ -n "$rest" ]]; then
-            code+=("$rest")
-          else
+      --?*)
+        case "$lang:$w" in
+          js:--eval | js:--print)
             code+=("${words[k + 1]-}")
             k=$((k + 1))
-          fi
-          stdin=0
-          [[ "$lang" == py ]] && stop=1
-          break
-          ;;
-        py:m)
-          stdin=0
-          stop=1
-          break
-          ;;
-        py:W | py:X | pl:I | pl:M | pl:m | rb:r | rb:I | rb:C | rb:E)
-          [[ -z "$rest" ]] && k=$((k + 1))
-          break
-          ;;
-        pl:l | pl:0)
-          [[ "$rest" =~ ^(x[0-9A-Fa-f]*|[0-7]*) ]]
-          j=$((j + ${#BASH_REMATCH[0]}))
-          ;;
-        pl:[ixdDCVF] | rb:[xiWKTF0]) break ;;
-        *) ;;
+            stdin=0
+            ;;
+          js:--eval=* | js:--print=*)
+            code+=("${w#*=}")
+            stdin=0
+            ;;
+          py:--check-hash-based-pycs | js:--require | js:--import | js:--loader | js:--experimental-loader | js:--conditions | js:--input-type | js:--env-file | js:--title | rb:--encoding | rb:--external-encoding | rb:--internal-encoding)
+            k=$((k + 1))
+            ;;
+          *) ;;
         esac
-      done
-      ((j >= 32 && j < ${#w})) && rdt_block "interp-unplaceable" "code after an option cluster too long to read (${w:0:40}...)"
-      ;;
-    *)
-      if ((${#code[@]} == 0)) && [[ "$w" != /dev/stdin ]]; then stdin=0; fi
-      break
-      ;;
+        ;;
+      -?*)
+        if [[ "$lang" == js ]]; then
+          case "$w" in
+            -e | -p | -pe | -ep)
+              code+=("${words[k + 1]-}")
+              k=$((k + 1))
+              stdin=0
+              ;;
+            -r | -C) k=$((k + 1)) ;;
+            *) ;;
+          esac
+          continue
+        fi
+        for ((j = 1; j < ${#w} && j < 32; j++)); do
+          c="${w:j:1}"
+          rest="${w:j+1}"
+          case "$lang:$c" in
+            py:c | pl:e | pl:E | rb:e)
+              if [[ -n "$rest" ]]; then
+                code+=("$rest")
+              else
+                code+=("${words[k + 1]-}")
+                k=$((k + 1))
+              fi
+              stdin=0
+              [[ "$lang" == py ]] && stop=1
+              break
+              ;;
+            py:m)
+              stdin=0
+              stop=1
+              break
+              ;;
+            py:W | py:X | pl:I | pl:M | pl:m | rb:r | rb:I | rb:C | rb:E)
+              [[ -z "$rest" ]] && k=$((k + 1))
+              break
+              ;;
+            pl:l | pl:0)
+              [[ "$rest" =~ ^(x[0-9A-Fa-f]*|[0-7]*) ]]
+              j=$((j + ${#BASH_REMATCH[0]}))
+              ;;
+            pl:[ixdDCVF] | rb:[xiWKTF0]) break ;;
+            *) ;;
+          esac
+        done
+        ((j >= 32 && j < ${#w})) && rdt_block "interp-unplaceable" "code after an option cluster too long to read (${w:0:40}...)"
+        ;;
+      *)
+        if ((${#code[@]} == 0)) && [[ "$w" != /dev/stdin ]]; then stdin=0; fi
+        break
+        ;;
     esac
   done
   if ((stdin && ${#code[@]} == 0)); then
@@ -3034,9 +3034,9 @@ rdt_interp_check() {
     last=$RDT_IN_R
     if ((last >= 0)); then
       case "${HOOK_SEG_REDIR_OP[last]}" in
-      '<<<') code+=("${HOOK_SEG_REDIR_TARGET[last]-}") ;;
-      '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_hd_prog "$((rdt_hd_at + RDT_IN_HD))" "${HOOK_SEG_REDIR_TARGET[last]-}" "$lang" ;;
-      *) ;;
+        '<<<') code+=("${HOOK_SEG_REDIR_TARGET[last]-}") ;;
+        '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_hd_prog "$((rdt_hd_at + RDT_IN_HD))" "${HOOK_SEG_REDIR_TARGET[last]-}" "$lang" ;;
+        *) ;;
       esac
     fi
   fi
@@ -3124,29 +3124,29 @@ rdt_ix_code() {
   local lang="$1" ix_m="" ix_cm="" ix_ri k
   local -a ix_v=() ix_k=() ix_re=()
   case "${2,,}" in
-  *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-    *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
-  *) return 0 ;;
+    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
+      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
+    *) return 0 ;;
   esac
   rdt_ix_lex "$2"
   case "$lang" in
-  py)
-    ix_re=(del '(^|[^A-Za-z0-9_])(rmtree|os\.remove|os\.unlink|os\.rmdir|os\.removedirs)'
-      run '(^|[^A-Za-z0-9_])(system|popen|run|call|check_call|check_output|Popen|getoutput|getstatusoutput)')
-    ;;
-  js)
-    ix_re=(del '(^|[^A-Za-z0-9_$])(rmSync|rmdirSync|unlinkSync)'
-      del '(\.)(rm|rmdir|unlink)'
-      run '(^|[^A-Za-z0-9_$])(exec|execSync|spawn|spawnSync|execFile|execFileSync)')
-    ;;
-  rb)
-    ix_re=(del '(^|[^A-Za-z0-9_])((FileUtils\.)?(rm_rf|rm_r|rmtree|remove_dir|remove_entry|remove_entry_secure)|FileUtils\.(rm|rm_f|remove|rmdir|remove_file|safe_unlink)|(File|Dir)\.(delete|unlink|rmdir))'
-      run '(^|[^A-Za-z0-9_])(system|exec|spawn|popen|popen2|popen2e|popen3|capture2|capture2e|capture3)')
-    ;;
-  *)
-    ix_re=(del '(^|[^A-Za-z0-9_$@%>])(rmtree|remove_tree|unlink|rmdir)'
-      run '(^|[^A-Za-z0-9_$@%>])(system|exec)')
-    ;;
+    py)
+      ix_re=(del '(^|[^A-Za-z0-9_])(rmtree|os\.remove|os\.unlink|os\.rmdir|os\.removedirs)'
+        run '(^|[^A-Za-z0-9_])(system|popen|run|call|check_call|check_output|Popen|getoutput|getstatusoutput)')
+      ;;
+    js)
+      ix_re=(del '(^|[^A-Za-z0-9_$])(rmSync|rmdirSync|unlinkSync)'
+        del '(\.)(rm|rmdir|unlink)'
+        run '(^|[^A-Za-z0-9_$])(exec|execSync|spawn|spawnSync|execFile|execFileSync)')
+      ;;
+    rb)
+      ix_re=(del '(^|[^A-Za-z0-9_])((FileUtils\.)?(rm_rf|rm_r|rmtree|remove_dir|remove_entry|remove_entry_secure)|FileUtils\.(rm|rm_f|remove|rmdir|remove_file|safe_unlink)|(File|Dir)\.(delete|unlink|rmdir))'
+        run '(^|[^A-Za-z0-9_])(system|exec|spawn|popen|popen2|popen2e|popen3|capture2|capture2e|capture3)')
+      ;;
+    *)
+      ix_re=(del '(^|[^A-Za-z0-9_$@%>])(rmtree|remove_tree|unlink|rmdir)'
+        run '(^|[^A-Za-z0-9_$@%>])(system|exec)')
+      ;;
   esac
   for ((ix_ri = 0; ix_ri < ${#ix_re[@]}; ix_ri += 2)); do
     rdt_ix_calls "${ix_re[ix_ri]}" "${ix_re[ix_ri + 1]}"
@@ -3159,9 +3159,9 @@ rdt_ix_code() {
       fi
     done
     case "$lang" in
-    rb) ix_ri='(`)|(%x)([^A-Za-z0-9]|$)' ;;
-    pl) ix_ri='(`)|(^|[^A-Za-z0-9_$@%>])(qx)([^A-Za-z0-9_]|$)' ;;
-    *) ix_ri="" ;;
+      rb) ix_ri='(`)|(%x)([^A-Za-z0-9]|$)' ;;
+      pl) ix_ri='(`)|(^|[^A-Za-z0-9_$@%>])(qx)([^A-Za-z0-9_]|$)' ;;
+      *) ix_ri="" ;;
     esac
     if [[ -n "$ix_ri" && "$ix_cm" =~ $ix_ri ]]; then
       if [[ -n "${BASH_REMATCH[1]}" ]]; then
@@ -3176,9 +3176,9 @@ rdt_ix_code() {
   fi
   for ((k = 0; k < ${#ix_k[@]}; k++)); do
     case "${ix_k[k]}" in
-    c) rdt_ix_shell "${ix_v[k]}" ;;
-    d) rdt_ix_unplaceable $'\001'"d$k"$'\002' "the command given as" ;;
-    *) ;;
+      c) rdt_ix_shell "${ix_v[k]}" ;;
+      d) rdt_ix_unplaceable $'\001'"d$k"$'\002' "the command given as" ;;
+      *) ;;
     esac
   done
   return 0
@@ -3191,10 +3191,10 @@ rdt_ix_lex() {
   r="${r//$'\001'/}"
   r="${r//$'\002'/}"
   case "$lang" in
-  py) re="^([^${dq}${apos}#]*)([${dq}${apos}#])" ;;
-  js) re="^([^${dq}${apos}${bt}/]*)([${dq}${apos}${bt}/])" ;;
-  rb) re="^([^${dq}${apos}${bt}#%]*)([${dq}${apos}${bt}#%])" ;;
-  *) re="^([^${dq}${apos}${bt}#q]*)([${dq}${apos}${bt}#q])" ;;
+    py) re="^([^${dq}${apos}#]*)([${dq}${apos}#])" ;;
+    js) re="^([^${dq}${apos}${bt}/]*)([${dq}${apos}${bt}/])" ;;
+    rb) re="^([^${dq}${apos}${bt}#%]*)([${dq}${apos}${bt}#%])" ;;
+    *) re="^([^${dq}${apos}${bt}#q]*)([${dq}${apos}${bt}#q])" ;;
   esac
   while [[ "$r" =~ $re ]]; do
     rdt_deadline
@@ -3203,96 +3203,96 @@ rdt_ix_lex() {
     r="${r:${#BASH_REMATCH[0]}}"
     kind=s mode=2 ip=n raw="" cl="$ch"
     case "$ch" in
-    '#')
-      if [[ "$lang" == pl && "$out" == *'$' ]]; then
-        out+='#'
-        continue
-      fi
-      [[ "$lang" != py && "${out##*$'\n'}" == */* ]] && ix_cm+="${r%%$'\n'*}"$'\n'
-      if [[ "$r" == *$'\n'* ]]; then r="${r#*$'\n'}"; else r=""; fi
-      out+=$'\n'
-      continue
-      ;;
-    /)
-      if [[ "$r" == /* ]]; then
-        [[ "${out##*$'\n'}" == */* ]] && ix_cm+="${r%%$'\n'*}"$'\n'
+      '#')
+        if [[ "$lang" == pl && "$out" == *'$' ]]; then
+          out+='#'
+          continue
+        fi
+        [[ "$lang" != py && "${out##*$'\n'}" == */* ]] && ix_cm+="${r%%$'\n'*}"$'\n'
         if [[ "$r" == *$'\n'* ]]; then r="${r#*$'\n'}"; else r=""; fi
         out+=$'\n'
-      elif [[ "$r" == '*'* ]]; then
-        r="${r:1}"
-        [[ "${out##*$'\n'}" == */* ]] && ix_cm+="${r%%"$ce"*}"$'\n'
-        if [[ "$r" == *"$ce"* ]]; then r="${r#*"$ce"}"; else r=""; fi
-        out+=' '
-      else
-        out+=/
-      fi
-      continue
-      ;;
-    %)
-      if ! [[ "$r" =~ $re_pct ]]; then
-        out+=%
         continue
-      fi
-      pfx="${BASH_REMATCH[1]}"
-      cl="${BASH_REMATCH[2]}"
-      r="${r:${#BASH_REMATCH[0]}}"
-      case "$pfx" in
-      x) kind=c ip=h ;;
-      q) mode=1 ;;
-      Q | '') ip=h ;;
-      *) kind=x ;;
-      esac
-      ;;
-    q)
-      if [[ -n "$out" && "${out: -1}" == [A-Za-z0-9_\$@%\&\>:] ]] || ! [[ "$r" =~ $re_q ]]; then # portability-ok: a bash pattern bracket holding an escaped >, not a GNU grep word boundary
-        out+=q
-        continue
-      fi
-      pfx="${BASH_REMATCH[1]}"
-      cl="${BASH_REMATCH[2]}"
-      r="${r:${#BASH_REMATCH[0]}}"
-      case "$pfx" in
-      x) kind=c ip=p ;;
-      '') mode=1 ;;
-      q) ip=p ;;
-      *) kind=x ;;
-      esac
-      ;;
-    *)
-      case "$lang:$ch" in
-      py:*)
-        tq="${out: -3}"
-        ((${#out} < 3)) && tq="$out"
-        if [[ "$tq" =~ (^|[^A-Za-z0-9_])([rRbBuUfF]{1,2})$ ]]; then
-          pfx="${BASH_REMATCH[2]}"
-          out="${out%"$pfx"}"
-          [[ "$pfx" == *[rR]* ]] && mode=r
-          [[ "$pfx" == *[fF]* ]] && ip=f
-        fi
-        if [[ "$r" == "$ch$ch"* ]]; then
-          r="${r:2}"
-          tq="$ch$ch$ch"
-          raw="${r%%"$tq"*}"
-          if [[ "$raw" == "$r" ]]; then r=""; else r="${r:${#raw}+3}"; fi
-          cl=""
-        fi
         ;;
-      js:"$bt") ip=t ;;
-      rb:"$apos" | pl:"$apos") mode=1 ;;
-      rb:"$bt") kind=c ip=h ;;
-      pl:"$bt") kind=c ip=p ;;
-      rb:*) ip=h ;;
-      pl:*) ip=p ;;
-      *) ;;
-      esac
-      ;;
+      /)
+        if [[ "$r" == /* ]]; then
+          [[ "${out##*$'\n'}" == */* ]] && ix_cm+="${r%%$'\n'*}"$'\n'
+          if [[ "$r" == *$'\n'* ]]; then r="${r#*$'\n'}"; else r=""; fi
+          out+=$'\n'
+        elif [[ "$r" == '*'* ]]; then
+          r="${r:1}"
+          [[ "${out##*$'\n'}" == */* ]] && ix_cm+="${r%%"$ce"*}"$'\n'
+          if [[ "$r" == *"$ce"* ]]; then r="${r#*"$ce"}"; else r=""; fi
+          out+=' '
+        else
+          out+=/
+        fi
+        continue
+        ;;
+      %)
+        if ! [[ "$r" =~ $re_pct ]]; then
+          out+=%
+          continue
+        fi
+        pfx="${BASH_REMATCH[1]}"
+        cl="${BASH_REMATCH[2]}"
+        r="${r:${#BASH_REMATCH[0]}}"
+        case "$pfx" in
+          x) kind=c ip=h ;;
+          q) mode=1 ;;
+          Q | '') ip=h ;;
+          *) kind=x ;;
+        esac
+        ;;
+      q)
+        if [[ -n "$out" && "${out: -1}" == [A-Za-z0-9_\$@%\&\>:] ]] || ! [[ "$r" =~ $re_q ]]; then # portability-ok: a bash pattern bracket holding an escaped >, not a GNU grep word boundary
+          out+=q
+          continue
+        fi
+        pfx="${BASH_REMATCH[1]}"
+        cl="${BASH_REMATCH[2]}"
+        r="${r:${#BASH_REMATCH[0]}}"
+        case "$pfx" in
+          x) kind=c ip=p ;;
+          '') mode=1 ;;
+          q) ip=p ;;
+          *) kind=x ;;
+        esac
+        ;;
+      *)
+        case "$lang:$ch" in
+          py:*)
+            tq="${out: -3}"
+            ((${#out} < 3)) && tq="$out"
+            if [[ "$tq" =~ (^|[^A-Za-z0-9_])([rRbBuUfF]{1,2})$ ]]; then
+              pfx="${BASH_REMATCH[2]}"
+              out="${out%"$pfx"}"
+              [[ "$pfx" == *[rR]* ]] && mode=r
+              [[ "$pfx" == *[fF]* ]] && ip=f
+            fi
+            if [[ "$r" == "$ch$ch"* ]]; then
+              r="${r:2}"
+              tq="$ch$ch$ch"
+              raw="${r%%"$tq"*}"
+              if [[ "$raw" == "$r" ]]; then r=""; else r="${r:${#raw}+3}"; fi
+              cl=""
+            fi
+            ;;
+          js:"$bt") ip=t ;;
+          rb:"$apos" | pl:"$apos") mode=1 ;;
+          rb:"$bt") kind=c ip=h ;;
+          pl:"$bt") kind=c ip=p ;;
+          rb:*) ip=h ;;
+          pl:*) ip=p ;;
+          *) ;;
+        esac
+        ;;
     esac
     case "$cl" in
-    '(') cl=')' ;;
-    '[') cl=']' ;;
-    '{') cl='}' ;;
-    '<') cl='>' ;;
-    *) ;;
+      '(') cl=')' ;;
+      '[') cl=']' ;;
+      '{') cl='}' ;;
+      '<') cl='>' ;;
+      *) ;;
     esac
     if [[ -n "$cl" ]]; then
       rdt_ix_until "$cl"
@@ -3300,9 +3300,9 @@ rdt_ix_lex() {
     fi
     rdt_ix_decode "$mode" "$ip" "$raw"
     case "$kind:$RDT_IX_DK" in
-    s:*) kind="$RDT_IX_DK" ;;
-    c:u) kind=d ;;
-    *) ;;
+      s:*) kind="$RDT_IX_DK" ;;
+      c:u) kind=d ;;
+      *) ;;
     esac
     out+=$'\001'"$kind${#ix_v[@]}"$'\002'
     ix_v+=("$RDT_IX_DV")
@@ -3337,49 +3337,49 @@ rdt_ix_until() {
 rdt_ix_decode() {
   local v="$3" bs='\' apos="'" dq='"' bt='`' sl='/' dl='$' ob='{' hs='#' k=s
   case "$1" in
-  r) ;;
-  1)
-    v="${v//"$bs$bs"/$'\001'}"
-    v="${v//"$bs$apos"/"$apos"}"
-    v="${v//$'\001'/"$bs"}"
-    ;;
-  *)
-    v="${v//"$bs$bs"/$'\001'}"
-    v="${v//"$bs$apos"/"$apos"}"
-    v="${v//"$bs$dq"/"$dq"}"
-    v="${v//"$bs$bt"/"$bt"}"
-    v="${v//"$bs$sl"/"$sl"}"
-    v="${v//"$bs"$'\n'/}"
-    v="${v//"${bs}t"/$'\t'}"
-    v="${v//"${bs}n"/$'\n'}"
-    v="${v//"${bs}r"/$'\r'}"
-    [[ "$v" == *"$bs"* ]] && k=u
-    v="${v//$'\001'/"$bs"}"
-    ;;
+    r) ;;
+    1)
+      v="${v//"$bs$bs"/$'\001'}"
+      v="${v//"$bs$apos"/"$apos"}"
+      v="${v//$'\001'/"$bs"}"
+      ;;
+    *)
+      v="${v//"$bs$bs"/$'\001'}"
+      v="${v//"$bs$apos"/"$apos"}"
+      v="${v//"$bs$dq"/"$dq"}"
+      v="${v//"$bs$bt"/"$bt"}"
+      v="${v//"$bs$sl"/"$sl"}"
+      v="${v//"$bs"$'\n'/}"
+      v="${v//"${bs}t"/$'\t'}"
+      v="${v//"${bs}n"/$'\n'}"
+      v="${v//"${bs}r"/$'\r'}"
+      [[ "$v" == *"$bs"* ]] && k=u
+      v="${v//$'\001'/"$bs"}"
+      ;;
   esac
   case "$2" in
-  f)
-    if [[ "$v" == *"$ob"* ]]; then
-      [[ "$k" == u ]] || k=x
-      v="${v//"$ob"/"$dl$ob"}"
-    fi
-    ;;
-  t) [[ "$v" == *"$dl$ob"* && "$k" != u ]] && k=x ;;
-  h)
-    if [[ "$v" == *"$hs$ob"* || "$v" == *"$hs@"* || "$v" == *"$hs$dl"* ]]; then
-      [[ "$k" == u ]] || k=x
-      v="${v//"$hs$ob"/"$dl$ob"}"
-      v="${v//"$hs@"/"$dl"}"
-      v="${v//"$hs$dl"/"$dl"}"
-    fi
-    ;;
-  p)
-    if [[ "$v" == *[\$@]* ]]; then
-      [[ "$k" == u ]] || k=x
-      v="${v//@/"$dl"}"
-    fi
-    ;;
-  *) ;;
+    f)
+      if [[ "$v" == *"$ob"* ]]; then
+        [[ "$k" == u ]] || k=x
+        v="${v//"$ob"/"$dl$ob"}"
+      fi
+      ;;
+    t) [[ "$v" == *"$dl$ob"* && "$k" != u ]] && k=x ;;
+    h)
+      if [[ "$v" == *"$hs$ob"* || "$v" == *"$hs@"* || "$v" == *"$hs$dl"* ]]; then
+        [[ "$k" == u ]] || k=x
+        v="${v//"$hs$ob"/"$dl$ob"}"
+        v="${v//"$hs@"/"$dl"}"
+        v="${v//"$hs$dl"/"$dl"}"
+      fi
+      ;;
+    p)
+      if [[ "$v" == *[\$@]* ]]; then
+        [[ "$k" == u ]] || k=x
+        v="${v//@/"$dl"}"
+      fi
+      ;;
+    *) ;;
   esac
   RDT_IX_DV="$v"
   RDT_IX_DK="$k"
@@ -3430,26 +3430,26 @@ rdt_ix_split() {
     ch="${BASH_REMATCH[2]}"
     r="${r:${#BASH_REMATCH[0]}}"
     case "$ch" in
-    '(' | '[' | '{')
-      d=$((d + 1))
-      argbuf+="$ch"
-      ;;
-    ',')
-      if ((d)); then
+      '(' | '[' | '{')
+        d=$((d + 1))
         argbuf+="$ch"
-      else
-        pieces+=("$argbuf")
-        argbuf=""
-      fi
-      ;;
-    *)
-      if ((d == 0)); then
-        r=""
-        break
-      fi
-      if [[ "$ch" != ';' && "$ch" != $'\n' ]]; then d=$((d - 1)); fi
-      argbuf+="$ch"
-      ;;
+        ;;
+      ',')
+        if ((d)); then
+          argbuf+="$ch"
+        else
+          pieces+=("$argbuf")
+          argbuf=""
+        fi
+        ;;
+      *)
+        if ((d == 0)); then
+          r=""
+          break
+        fi
+        if [[ "$ch" != ';' && "$ch" != $'\n' ]]; then d=$((d - 1)); fi
+        argbuf+="$ch"
+        ;;
     esac
   done
   pieces+=("$argbuf$r")
@@ -3477,12 +3477,12 @@ rdt_ix_del() {
   for a in "$@"; do
     k=$((k + 1))
     case "$lang" in
-    py | js) ((k > 1)) && break ;;
-    rb) [[ "$a" =~ $RDT_IX_KWARG_RE ]] && continue ;;
-    *)
-      [[ "$a" =~ ^[0-9]+$ ]] && continue
-      ((k == $#)) && [[ "$a" == '{'*'}' || "$a" =~ ^\\%[A-Za-z_][A-Za-z0-9_]*$ ]] && continue
-      ;;
+      py | js) ((k > 1)) && break ;;
+      rb) [[ "$a" =~ $RDT_IX_KWARG_RE ]] && continue ;;
+      *)
+        [[ "$a" =~ ^[0-9]+$ ]] && continue
+        ((k == $#)) && [[ "$a" == '{'*'}' || "$a" =~ ^\\%[A-Za-z_][A-Za-z0-9_]*$ ]] && continue
+        ;;
     esac
     rdt_ix_target "$a"
   done
@@ -3511,16 +3511,16 @@ rdt_ix_target() {
 rdt_ix_path() {
   local v="$1" h
   case "$v" in
-  *'$'* | *'`'*)
-    h="${v#\$HOME}"
-    [[ "$h" == "$v" ]] && h="${v#\$\{HOME\}}"
-    if [[ "$h" != "$v" && (-z "$h" || "$h" == /*) && "$h" != *[\$\`]* ]]; then
-      rdt_delete_operand "$v" 2
-    else
-      rdt_ix_unplaceable "'$v'"
-    fi
-    ;;
-  *) rdt_delete_operand "$v" 3 ;;
+    *'$'* | *'`'*)
+      h="${v#\$HOME}"
+      [[ "$h" == "$v" ]] && h="${v#\$\{HOME\}}"
+      if [[ "$h" != "$v" && (-z "$h" || "$h" == /*) && "$h" != *[\$\`]* ]]; then
+        rdt_delete_operand "$v" 2
+      else
+        rdt_ix_unplaceable "'$v'"
+      fi
+      ;;
+    *) rdt_delete_operand "$v" 3 ;;
   esac
 }
 
@@ -3548,40 +3548,40 @@ rdt_ix_run() {
   done
   ((${#ra[@]})) || return 0
   case "$lang:$name" in
-  js:spawn* | js:execFile*)
-    rc=0
-    rdt_ix_word_to w "${ra[0]}" || rc=$?
-    if ((rc == 2)); then
-      rdt_ix_unplaceable "${ra[0]}" "the command given as"
-      return 0
-    fi
-    ((rc == 0)) || return 0
-    rdt_ix_shell "$w"
-    argv=("$w")
-    if ((${#ra[@]} > 1)) && [[ "${ra[1]}" == '['*']' ]]; then
-      rdt_ix_list "${ra[1]}"
-      argv+=(${RDT_IX_L[@]+"${RDT_IX_L[@]}"})
-    fi
-    rdt_ix_argv "${argv[@]}"
-    return 0
-    ;;
-  rb:* | pl:*)
-    if ((${#ra[@]} > 1)); then
-      for a in "${ra[@]}"; do
-        if rdt_ix_word_to w "$a"; then
-          argv+=("$w")
-        elif [[ "$a" == '['*']' ]]; then
-          rdt_ix_list "$a"
-          argv+=(${RDT_IX_L[@]+"${RDT_IX_L[@]}"})
-        else
-          argv+=("$RDT_IX_HOLE")
-        fi
-      done
+    js:spawn* | js:execFile*)
+      rc=0
+      rdt_ix_word_to w "${ra[0]}" || rc=$?
+      if ((rc == 2)); then
+        rdt_ix_unplaceable "${ra[0]}" "the command given as"
+        return 0
+      fi
+      ((rc == 0)) || return 0
+      rdt_ix_shell "$w"
+      argv=("$w")
+      if ((${#ra[@]} > 1)) && [[ "${ra[1]}" == '['*']' ]]; then
+        rdt_ix_list "${ra[1]}"
+        argv+=(${RDT_IX_L[@]+"${RDT_IX_L[@]}"})
+      fi
       rdt_ix_argv "${argv[@]}"
       return 0
-    fi
-    ;;
-  *) ;;
+      ;;
+    rb:* | pl:*)
+      if ((${#ra[@]} > 1)); then
+        for a in "${ra[@]}"; do
+          if rdt_ix_word_to w "$a"; then
+            argv+=("$w")
+          elif [[ "$a" == '['*']' ]]; then
+            rdt_ix_list "$a"
+            argv+=(${RDT_IX_L[@]+"${RDT_IX_L[@]}"})
+          else
+            argv+=("$RDT_IX_HOLE")
+          fi
+        done
+        rdt_ix_argv "${argv[@]}"
+        return 0
+      fi
+      ;;
+    *) ;;
   esac
   a="${ra[0]}"
   rc=0
@@ -3643,26 +3643,26 @@ rdt_find_scan() {
   RDT_FIND_OUT=1
   for ((k = $1 + 1; k < n; k++)); do
     case "${words[k]}" in
-    -delete) del=1 ;;
-    -files0-from) files0=1 RDT_FIND_OUT=0 ;;
-    -printf | -fprintf | -ls | -fls) RDT_FIND_OUT=0 ;;
-    -H | -L | -follow) follow=1 ;;
-    -exec | -execdir | -ok | -okdir)
-      RDT_FIND_OUT=0
-      k=$((k + 1))
-      c="${words[k]-}"
-      c="${c##*/}"
-      c="${c,,}"
-      case "${c%.exe}" in
-      rm | rmdir | unlink) del=1 ;;
-      *) ;;
-      esac
-      while ((k < n)) && [[ "${words[k]}" != ';' ]] &&
-        [[ "${words[k]}" != '+' || "${words[k - 1]}" != '{}' ]]; do
+      -delete) del=1 ;;
+      -files0-from) files0=1 RDT_FIND_OUT=0 ;;
+      -printf | -fprintf | -ls | -fls) RDT_FIND_OUT=0 ;;
+      -H | -L | -follow) follow=1 ;;
+      -exec | -execdir | -ok | -okdir)
+        RDT_FIND_OUT=0
         k=$((k + 1))
-      done
-      ;;
-    *) [[ "${words[k]}" =~ ^-[EHLPXdsx]*[HL] ]] && follow=1 ;;
+        c="${words[k]-}"
+        c="${c##*/}"
+        c="${c,,}"
+        case "${c%.exe}" in
+          rm | rmdir | unlink) del=1 ;;
+          *) ;;
+        esac
+        while ((k < n)) && [[ "${words[k]}" != ';' ]] &&
+          [[ "${words[k]}" != '+' || "${words[k - 1]}" != '{}' ]]; do
+          k=$((k + 1))
+        done
+        ;;
+      *) [[ "${words[k]}" =~ ^-[EHLPXdsx]*[HL] ]] && follow=1 ;;
     esac
   done
   RDT_FIND_DEL=$del
@@ -3670,13 +3670,13 @@ rdt_find_scan() {
   k=$(($1 + 1))
   while ((k < n)); do
     case "${words[k]}" in
-    -H | -L | -P | -O*) k=$((k + 1)) ;;
-    -D) k=$((k + 2)) ;;
-    --)
-      k=$((k + 1))
-      break
-      ;;
-    *) break ;;
+      -H | -L | -P | -O*) k=$((k + 1)) ;;
+      -D) k=$((k + 2)) ;;
+      --)
+        k=$((k + 1))
+        break
+        ;;
+      *) break ;;
     esac
   done
   while ((k < n)); do
@@ -3760,11 +3760,11 @@ rdt_parse() {
     t="${t//"$b)"/}"
   fi
   case "$t" in
-  *[\(\)\`]*)
-    rdt_flat=0
-    rdt_feed_in=open
-    ;;
-  *) ;;
+    *[\(\)\`]*)
+      rdt_flat=0
+      rdt_feed_in=open
+      ;;
+    *) ;;
   esac
   local rdt_grp=$'(^|[;&|(\n])[[:space:]]*\\{[[:space:]]'
   if [[ "$t" =~ $rdt_grp ]]; then
@@ -3786,13 +3786,13 @@ rdt_segment() {
     if [[ "$rdt_sqv" != 2 ]]; then
       # shellcheck disable=SC2016  # literal substitution openers, not expansions
       case "$rdt_sx" in
-      '<('* | '>('*) continue ;;
-      *'$('*) rdt_sx="${rdt_sx%%'$('*}\$" ;;
-      *'`'*)
-        rdt_sx="${rdt_sx%%'`'*}"
-        [[ -n "$rdt_sx" ]] || continue
-        ;;
-      *) ;;
+        '<('* | '>('*) continue ;;
+        *'$('*) rdt_sx="${rdt_sx%%'$('*}\$" ;;
+        *'`'*)
+          rdt_sx="${rdt_sx%%'`'*}"
+          [[ -n "$rdt_sx" ]] || continue
+          ;;
+        *) ;;
       esac
     fi
     rdt_sw+=("$rdt_sx")
@@ -3829,8 +3829,8 @@ rdt_segment() {
 rdt_text_class() {
   rdt_text_out=""
   case "${*,,}" in
-  *echo* | *printf* | *cat*) ;;
-  *) return 0 ;;
+    *echo* | *printf* | *cat*) ;;
+    *) return 0 ;;
   esac
   local -a words=("$@")
   local n=$# i=0 b k w out nh=0 hd=0 r=-1
@@ -3842,8 +3842,8 @@ rdt_text_class() {
   b="${b,,}"
   b="${b%.exe}"
   case "$b" in
-  echo | printf | cat) ;;
-  *) return 0 ;;
+    echo | printf | cat) ;;
+    *) return 0 ;;
   esac
   for ((k = 0; k < ${#HOOK_SEG_REDIR_OP[@]}; k++)); do
     [[ "${HOOK_SEG_REDIR_OP[k]}" == '>'* && "${HOOK_SEG_REDIR_FD[k]:-1}" == 1 ]] && return 0
@@ -3854,36 +3854,36 @@ rdt_text_class() {
   done
   i=$((i + 1))
   case "$b" in
-  echo)
-    while ((i < n)) && [[ "${words[i]}" =~ ^-[neE]+$ ]]; do
-      i=$((i + 1))
-    done
-    rdt_text_out="e${words[*]:i}"
-    ;;
-  printf)
-    [[ "${words[i]-}" == -- ]] && i=$((i + 1))
-    ((i < n)) || return 0
-    w="${words[i]}"
-    [[ "$w" == -* || "$w" =~ %[^sb%] || "$w" =~ %$ ]] && return 0
-    if ((${#w} * (n - i) + ${#*} > MAX_COMMAND_LEN)); then
-      rdt_text_out=x
-      return 0
-    fi
-    # shellcheck disable=SC2059  # the command's own format, written out as that printf would
-    printf -v out -- "$w" ${words[@]+"${words[@]:i+1}"} 2>/dev/null || return 0
-    rdt_text_out="t$out"
-    ;;
-  *)
-    for ((; i < n; i++)); do
-      [[ "${words[i]}" == - ]] || return 0
-    done
-    ((r >= 0)) || return 0
-    case "${HOOK_SEG_REDIR_OP[r]}" in
-    '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_text_out="h$((rdt_hd_at + hd)):${HOOK_SEG_REDIR_TARGET[r]-}" ;;
-    '<<<') rdt_text_out="t${HOOK_SEG_REDIR_TARGET[r]-}" ;;
-    *) ;;
-    esac
-    ;;
+    echo)
+      while ((i < n)) && [[ "${words[i]}" =~ ^-[neE]+$ ]]; do
+        i=$((i + 1))
+      done
+      rdt_text_out="e${words[*]:i}"
+      ;;
+    printf)
+      [[ "${words[i]-}" == -- ]] && i=$((i + 1))
+      ((i < n)) || return 0
+      w="${words[i]}"
+      [[ "$w" == -* || "$w" =~ %[^sb%] || "$w" =~ %$ ]] && return 0
+      if ((${#w} * (n - i) + ${#*} > MAX_COMMAND_LEN)); then
+        rdt_text_out=x
+        return 0
+      fi
+      # shellcheck disable=SC2059  # the command's own format, written out as that printf would
+      printf -v out -- "$w" ${words[@]+"${words[@]:i+1}"} 2>/dev/null || return 0
+      rdt_text_out="t$out"
+      ;;
+    *)
+      for (( ; i < n; i++)); do
+        [[ "${words[i]}" == - ]] || return 0
+      done
+      ((r >= 0)) || return 0
+      case "${HOOK_SEG_REDIR_OP[r]}" in
+        '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_text_out="h$((rdt_hd_at + hd)):${HOOK_SEG_REDIR_TARGET[r]-}" ;;
+        '<<<') rdt_text_out="t${HOOK_SEG_REDIR_TARGET[r]-}" ;;
+        *) ;;
+      esac
+      ;;
   esac
   return 0
 }
@@ -3892,8 +3892,8 @@ rdt_text_class() {
 rdt_dec_class() {
   if ((rdt_dec_feed == 0)); then
     case "${*,,}" in
-    *base64* | *base32* | *basenc* | *xxd*) ;;
-    *) return 0 ;;
+      *base64* | *base32* | *basenc* | *xxd*) ;;
+      *) return 0 ;;
     esac
   fi
   local -a words=("$@")
@@ -3909,45 +3909,45 @@ rdt_dec_class() {
   b="${b,,}"
   b="${b%.exe}"
   case "$b" in
-  base64 | base32 | basenc)
-    for ((k = i + 1; k < n; k++)); do
-      w="${words[k]}"
-      case "$w" in
-      --) break ;;
-      --d*) dec=1 ;;
-      --o*) return 0 ;;
-      --*) ;;
-      -?*)
-        for ((c = 1; c < ${#w}; c++)); do
-          case "${w:c:1}" in
-          [dD]) dec=1 ;;
-          o) return 0 ;;
-          [bw]) break ;;
-          *) ;;
-          esac
-        done
-        ;;
-      *) ;;
-      esac
-    done
-    ;;
-  xxd)
-    for ((k = i + 1; k < n; k++)); do
-      w="${words[k]}"
-      if ((ops == 0)) && [[ "$w" == -?* ]]; then
+    base64 | base32 | basenc)
+      for ((k = i + 1; k < n; k++)); do
+        w="${words[k]}"
         case "$w" in
-        -r*) dec=1 ;;
-        -[cglosnR] | -cols | -groupsize | -len | -offset | -seek | -name) k=$((k + 1)) ;;
-        *) ;;
+          --) break ;;
+          --d*) dec=1 ;;
+          --o*) return 0 ;;
+          --*) ;;
+          -?*)
+            for ((c = 1; c < ${#w}; c++)); do
+              case "${w:c:1}" in
+                [dD]) dec=1 ;;
+                o) return 0 ;;
+                [bw]) break ;;
+                *) ;;
+              esac
+            done
+            ;;
+          *) ;;
         esac
-      else
-        ops=$((ops + 1))
-        ((ops == 2)) && [[ "$w" != - ]] && return 0
-      fi
-    done
-    ;;
-  less | more | most) ;;
-  *) dec="$rdt_dec_feed" ;;
+      done
+      ;;
+    xxd)
+      for ((k = i + 1; k < n; k++)); do
+        w="${words[k]}"
+        if ((ops == 0)) && [[ "$w" == -?* ]]; then
+          case "$w" in
+            -r*) dec=1 ;;
+            -[cglosnR] | -cols | -groupsize | -len | -offset | -seek | -name) k=$((k + 1)) ;;
+            *) ;;
+          esac
+        else
+          ops=$((ops + 1))
+          ((ops == 2)) && [[ "$w" != - ]] && return 0
+        fi
+      done
+      ;;
+    less | more | most) ;;
+    *) dec="$rdt_dec_feed" ;;
   esac
   rdt_dec_out=$dec
   return 0
@@ -3967,21 +3967,21 @@ rdt_feed_class() {
   base="${base,,}"
   base="${base%.exe}"
   case "$base" in
-  find)
-    rdt_find_scan "$i"
-    ((RDT_FIND_OUT)) || return 0
-    rdt_prev="f${#RDT_FW[@]}:${#RDT_FIND_SW[@]}"
-    RDT_FW+=(${RDT_FIND_SW[@]+"${RDT_FIND_SW[@]}"})
-    RDT_FQ+=(${RDT_FIND_SQ[@]+"${RDT_FIND_SQ[@]}"})
-    ;;
-  git)
-    [[ "${words[i + 1]-}" == ls-files ]] || return 0
-    for ((i = i + 2; i < n; i++)); do
-      [[ "${words[i]}" == --f[o]* ]] && return 0
-    done
-    rdt_prev=g
-    ;;
-  *) rdt_line_filter "${words[@]:i}" && rdt_prev="$rdt_seg_feed" ;;
+    find)
+      rdt_find_scan "$i"
+      ((RDT_FIND_OUT)) || return 0
+      rdt_prev="f${#RDT_FW[@]}:${#RDT_FIND_SW[@]}"
+      RDT_FW+=(${RDT_FIND_SW[@]+"${RDT_FIND_SW[@]}"})
+      RDT_FQ+=(${RDT_FIND_SQ[@]+"${RDT_FIND_SQ[@]}"})
+      ;;
+    git)
+      [[ "${words[i + 1]-}" == ls-files ]] || return 0
+      for ((i = i + 2; i < n; i++)); do
+        [[ "${words[i]}" == --f[o]* ]] && return 0
+      done
+      rdt_prev=g
+      ;;
+    *) rdt_line_filter "${words[@]:i}" && rdt_prev="$rdt_seg_feed" ;;
   esac
   return 0
 }
@@ -3992,11 +3992,11 @@ rdt_line_filter() {
   c="${c,,}"
   c="${c%.exe}"
   case "$c" in
-  grep | egrep | fgrep) f=vixwEFGPsqz a=ef max=1 ;;
-  sort) f=bdfghiMnRrsuVz a=kt ;;
-  uniq) f=diuz ;;
-  head | tail) f=z a=n ;;
-  *) return 1 ;;
+    grep | egrep | fgrep) f=vixwEFGPsqz a=ef max=1 ;;
+    sort) f=bdfghiMnRrsuVz a=kt ;;
+    uniq) f=diuz ;;
+    head | tail) f=z a=n ;;
+    *) return 1 ;;
   esac
   while ((k <= $#)); do
     w="${!k}"
@@ -4025,16 +4025,16 @@ rdt_line_filter() {
 rdt_feed_judge() {
   local o l k
   case "$1" in
-  f*:*)
-    o="${1#f}"
-    l="${o#*:}"
-    o="${o%%:*}"
-    for ((k = o; k < o + l; k++)); do
-      rdt_delete_operand "${RDT_FW[k]}" "${RDT_FQ[k]}"
-    done
-    ;;
-  g) rdt_delete_operand "$RDT_LS_ENTRY" 2 ;;
-  *) rdt_block "pipeline-feed" ;;
+    f*:*)
+      o="${1#f}"
+      l="${o#*:}"
+      o="${o%%:*}"
+      for ((k = o; k < o + l; k++)); do
+        rdt_delete_operand "${RDT_FW[k]}" "${RDT_FQ[k]}"
+      done
+      ;;
+    g) rdt_delete_operand "$RDT_LS_ENTRY" 2 ;;
+    *) rdt_block "pipeline-feed" ;;
   esac
   return 0
 }
@@ -4046,49 +4046,49 @@ rdt_xargs_check() {
   while ((k < n)); do
     w="${words[k]}"
     case "$w" in
-    --)
-      k=$((k + 1))
-      break
-      ;;
-    --?*)
-      name="${w#--}"
-      name="${name%%=*}"
-      hit=""
-      for x in arg-file delimiter max-args max-chars max-procs process-slot-var eof replace max-lines null open-tty interactive no-run-if-empty verbose show-limits exit version help; do
-        if [[ "$x" == "$name" ]]; then
-          hit="$x"
-          break
-        fi
-        if [[ "$x" == "$name"* ]]; then
-          [[ -z "$hit" ]] || return 0
-          hit="$x"
-        fi
-      done
-      [[ -n "$hit" ]] || return 0
-      [[ "$hit" == arg-file ]] && src=open
-      case "$hit" in
-      arg-file | delimiter | max-args | max-chars | max-procs | process-slot-var)
-        [[ "$w" == *=* ]] || k=$((k + 1))
+      --)
+        k=$((k + 1))
+        break
         ;;
-      *) ;;
-      esac
-      ;;
-    -?*)
-      for ((c = 1; c < ${#w}; c++)); do
-        x="${w:c:1}"
-        case "$x" in
-        [0oprtx]) ;;
-        [eil]) break ;;
-        [adEIJLnPRSs])
-          [[ "$x" == a ]] && src=open
-          ((c + 1 < ${#w})) || k=$((k + 1))
-          break
-          ;;
-        *) return 0 ;;
+      --?*)
+        name="${w#--}"
+        name="${name%%=*}"
+        hit=""
+        for x in arg-file delimiter max-args max-chars max-procs process-slot-var eof replace max-lines null open-tty interactive no-run-if-empty verbose show-limits exit version help; do
+          if [[ "$x" == "$name" ]]; then
+            hit="$x"
+            break
+          fi
+          if [[ "$x" == "$name"* ]]; then
+            [[ -z "$hit" ]] || return 0
+            hit="$x"
+          fi
+        done
+        [[ -n "$hit" ]] || return 0
+        [[ "$hit" == arg-file ]] && src=open
+        case "$hit" in
+          arg-file | delimiter | max-args | max-chars | max-procs | process-slot-var)
+            [[ "$w" == *=* ]] || k=$((k + 1))
+            ;;
+          *) ;;
         esac
-      done
-      ;;
-    *) break ;;
+        ;;
+      -?*)
+        for ((c = 1; c < ${#w}; c++)); do
+          x="${w:c:1}"
+          case "$x" in
+            [0oprtx]) ;;
+            [eil]) break ;;
+            [adEIJLnPRSs])
+              [[ "$x" == a ]] && src=open
+              ((c + 1 < ${#w})) || k=$((k + 1))
+              break
+              ;;
+            *) return 0 ;;
+          esac
+        done
+        ;;
+      *) break ;;
     esac
     k=$((k + 1))
   done
@@ -4106,15 +4106,15 @@ rdt_parallel_check() {
   local -a starts=() q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   for ((k = $1 + 1; k < n; k++)); do
     case "${words[k]}" in
-    ::: | :::+)
-      ((k < e)) && e=$k
-      args=1
-      ;;
-    :::: | ::::+)
-      ((k < e)) && e=$k
-      files=1
-      ;;
-    *) ;;
+      ::: | :::+)
+        ((k < e)) && e=$k
+        args=1
+        ;;
+      :::: | ::::+)
+        ((k < e)) && e=$k
+        files=1
+        ;;
+      *) ;;
     esac
   done
   for ((k = $1 + 1; k < e; k++)); do
@@ -4145,8 +4145,8 @@ rdt_parallel_check() {
     elif ((args)); then
       for ((k = e + 1; k < n; k++)); do
         case "${words[k]}" in
-        ::: | :::+) ;;
-        *) rdt_delete_operand "${words[k]}" "${q0[k]:-0}" ;;
+          ::: | :::+) ;;
+          *) rdt_delete_operand "${words[k]}" "${q0[k]:-0}" ;;
         esac
       done
     else
@@ -4155,10 +4155,10 @@ rdt_parallel_check() {
   fi
   for ((k = e + 1; k < n; k++)); do
     case "${words[k],,}" in
-    ::: | :::+ | :::: | ::::+) ;;
-    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) rdt_parse "${words[k]}" ;;
-    *) ;;
+      ::: | :::+ | :::: | ::::+) ;;
+      *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
+        *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) rdt_parse "${words[k]}" ;;
+      *) ;;
     esac
   done
   HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})
@@ -4220,9 +4220,9 @@ rdt_check_operand() {
   local w="$1" norm raw
   if [[ -n "$RDT_LIT_NAME" ]] && ((rdt_depth == 1 && rdt_in_subst == 0)); then
     case "$w" in
-    "\$$RDT_LIT_NAME" | "\$$RDT_LIT_NAME"/*) w="$RDT_LIT_VAL${w#"\$$RDT_LIT_NAME"}" ;;
-    "\${$RDT_LIT_NAME}" | "\${$RDT_LIT_NAME}"/*) w="$RDT_LIT_VAL${w#"\${$RDT_LIT_NAME}"}" ;;
-    *) ;;
+      "\$$RDT_LIT_NAME" | "\$$RDT_LIT_NAME"/*) w="$RDT_LIT_VAL${w#"\$$RDT_LIT_NAME"}" ;;
+      "\${$RDT_LIT_NAME}" | "\${$RDT_LIT_NAME}"/*) w="$RDT_LIT_VAL${w#"\${$RDT_LIT_NAME}"}" ;;
+      *) ;;
     esac
   fi
   rdt_normalize_to norm "$w"
@@ -4273,12 +4273,12 @@ rdt_brace_rec() {
       d=0
       for ((j = i + 1; j < n; j++)); do
         case "${s:j:1}" in
-        '{') d=$((d + 1)) ;;
-        '}')
-          d=$((d - 1))
-          ((d == 0)) && break
-          ;;
-        *) ;;
+          '{') d=$((d + 1)) ;;
+          '}')
+            d=$((d - 1))
+            ((d == 0)) && break
+            ;;
+          *) ;;
         esac
       done
       ((j < n)) || break
@@ -4290,21 +4290,21 @@ rdt_brace_rec() {
       st=$((i + 1))
       for ((j = i; j < n; j++)); do
         case "${s:j:1}" in
-        '{') d=$((d + 1)) ;;
-        '}')
-          d=$((d - 1))
-          if ((d == 0)); then
-            parts+=("${s:st:j-st}")
-            break
-          fi
-          ;;
-        ,)
-          if ((d == 1)); then
-            parts+=("${s:st:j-st}")
-            st=$((j + 1))
-          fi
-          ;;
-        *) ;;
+          '{') d=$((d + 1)) ;;
+          '}')
+            d=$((d - 1))
+            if ((d == 0)); then
+              parts+=("${s:st:j-st}")
+              break
+            fi
+            ;;
+          ,)
+            if ((d == 1)); then
+              parts+=("${s:st:j-st}")
+              st=$((j + 1))
+            fi
+            ;;
+          *) ;;
         esac
       done
       if ((j < n)); then
@@ -4334,9 +4334,9 @@ rdt_scan_body() {
   # shellcheck disable=SC2034  # read by hook::_bps_refuse through dynamic scope
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
   case "${b,,}" in
-  *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-    *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
-  *) return 0 ;;
+    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
+      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
+    *) return 0 ;;
   esac
   [[ "${rdt_span_gate:-}" == word ]] && rdt_span_prose "$b" && return 0
   local rdt_span_gate=
@@ -4357,8 +4357,8 @@ rdt_span_prose() {
 
 rdt_hd_plain() {
   case "$1" in
-  *[\;\&\|\(\)\`\$\<\>]*) return 1 ;; # portability-ok: a bash case-pattern bracket of escaped operators, not a GNU grep word boundary
-  *) return 0 ;;
+    *[\;\&\|\(\)\`\$\<\>]*) return 1 ;; # portability-ok: a bash case-pattern bracket of escaped operators, not a GNU grep word boundary
+    *) return 0 ;;
   esac
 }
 
@@ -4367,27 +4367,27 @@ rdt_hd_reader() {
   local -i j
   read -r -a hr_words <<<"$1"
   case "${hr_words[0]:-}" in
-  cat) return 0 ;;
-  gh)
-    case "${hr_words[1]:-}" in
-    pr | issue | api | release) return 0 ;;
-    *) return 1 ;;
-    esac
-    ;;
-  git)
-    [[ "$1" == *[\'\"\\]* ]] && return 1
-    case "${hr_words[1]:-}" in
-    commit | tag)
-      for ((j = 2; j + 1 < ${#hr_words[@]}; j++)); do
-        [[ "${hr_words[j]}" == -- ]] && return 1
-        [[ "${hr_words[j]}" == -F && "${hr_words[j + 1]}" == - ]] && return 0
-      done
-      return 1
+    cat) return 0 ;;
+    gh)
+      case "${hr_words[1]:-}" in
+        pr | issue | api | release) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+    git)
+      [[ "$1" == *[\'\"\\]* ]] && return 1
+      case "${hr_words[1]:-}" in
+        commit | tag)
+          for ((j = 2; j + 1 < ${#hr_words[@]}; j++)); do
+            [[ "${hr_words[j]}" == -- ]] && return 1
+            [[ "${hr_words[j]}" == -F && "${hr_words[j + 1]}" == - ]] && return 0
+          done
+          return 1
+          ;;
+        *) return 1 ;;
+      esac
       ;;
     *) return 1 ;;
-    esac
-    ;;
-  *) return 1 ;;
   esac
 }
 
@@ -4431,8 +4431,8 @@ rdt_scan_substitutions() {
       for ((k = 0; k < ${#hd_delim[@]}; k++)); do
         hend=$i
         ((hcmt >= hd_sfx[k])) && hend=$hcmt
-        rdt_hd_plain "${s:hd_sfx[k]:hend - hd_sfx[k]}" || hd_quoted[k]=0
-        [[ "${s:hd_sfx[k]:hend - hd_sfx[k]}" == *[![:space:]]* ]] && hd_interp[k]=0
+        rdt_hd_plain "${s:hd_sfx[k]:hend-hd_sfx[k]}" || hd_quoted[k]=0
+        [[ "${s:hd_sfx[k]:hend-hd_sfx[k]}" == *[![:space:]]* ]] && hd_interp[k]=0
       done
       i=$((i + 1))
       hd_body=()
@@ -4494,25 +4494,25 @@ rdt_scan_substitutions() {
         while ((i < len)); do
           c="${s:i:1}"
           case "$c" in
-          ' ' | $'\t' | $'\n' | ';' | '&' | '|' | '<' | '>' | '(' | ')' | '`') break ;;
-          "'" | '"')
-            hq=1
-            i=$((i + 1))
-            while ((i < len)) && [[ "${s:i:1}" != "$c" ]]; do
-              hd+="${s:i:1}"
+            ' ' | $'\t' | $'\n' | ';' | '&' | '|' | '<' | '>' | '(' | ')' | '`') break ;;
+            "'" | '"')
+              hq=1
               i=$((i + 1))
-            done
-            i=$((i + 1))
-            ;;
-          '\')
-            hq=1
-            hd+="${s:i+1:1}"
-            i=$((i + 2))
-            ;;
-          *)
-            hd+="$c"
-            i=$((i + 1))
-            ;;
+              while ((i < len)) && [[ "${s:i:1}" != "$c" ]]; do
+                hd+="${s:i:1}"
+                i=$((i + 1))
+              done
+              i=$((i + 1))
+              ;;
+            '\')
+              hq=1
+              hd+="${s:i+1:1}"
+              i=$((i + 2))
+              ;;
+            *)
+              hd+="$c"
+              i=$((i + 1))
+              ;;
           esac
         done
         if ! [[ -z "$nested" && hcmt -lt 0 && "$pre" == "$hfull" && "${s:hstart:i-hstart}" =~ $hd_word_re ]] ||
@@ -4548,8 +4548,8 @@ rdt_scan_substitutions() {
       if [[ "$q" == '"' ]]; then
         nx="${s:i+1:1}"
         case "$nx" in
-        '"' | '$' | '`' | '\') i=$((i + 2)) ;;
-        *) i=$((i + 1)) ;;
+          '"' | '$' | '`' | '\') i=$((i + 2)) ;;
+          *) i=$((i + 1)) ;;
         esac
       else
         i=$((i + 2))
@@ -4565,69 +4565,69 @@ rdt_scan_substitutions() {
       fi
     fi
     case "$c" in
-    '"')
-      if [[ "$q" == '"' ]]; then q=""; else q='"'; fi
-      ;;
-    "'")
-      if [[ "$q" != '"' ]]; then
-        q="'"
-        ((i > 0)) && [[ "${s:i-1:1}" == '$' ]] && ansi=1
-      fi
-      ;;
-    '$')
-      if [[ "${s:i+1:1}" == '(' ]]; then
-        if [[ "${s:i+2:1}" == '(' ]]; then
-          i=$((i + 1))
+      '"')
+        if [[ "$q" == '"' ]]; then q=""; else q='"'; fi
+        ;;
+      "'")
+        if [[ "$q" != '"' ]]; then
+          q="'"
+          ((i > 0)) && [[ "${s:i-1:1}" == '$' ]] && ansi=1
+        fi
+        ;;
+      '$')
+        if [[ "${s:i+1:1}" == '(' ]]; then
+          if [[ "${s:i+2:1}" == '(' ]]; then
+            i=$((i + 1))
+            continue
+          fi
+          sd=$((sd + 1))
+          ((sd > MAX_SUBST_DEPTH)) && rdt_block "nesting-too-deep"
+          st_kind[pd]=1
+          st_start[pd]=$((i + 2))
+          st_q[pd]="$q"
+          pd=$((pd + 1))
+          q=""
+          i=$((i + 2))
           continue
         fi
-        sd=$((sd + 1))
-        ((sd > MAX_SUBST_DEPTH)) && rdt_block "nesting-too-deep"
-        st_kind[pd]=1
-        st_start[pd]=$((i + 2))
-        st_q[pd]="$q"
-        pd=$((pd + 1))
-        q=""
-        i=$((i + 2))
-        continue
-      fi
-      ;;
-    '(')
-      if [[ "$q" != '"' ]]; then
-        st_kind[pd]=0
-        st_start[pd]=-1
-        st_q[pd]="$q"
-        pd=$((pd + 1))
-      fi
-      ;;
-    ')')
-      if [[ "$q" != '"' ]] && ((pd > 0)) && ((st_kind[pd - 1] != 2)); then
-        pd=$((pd - 1))
-        q="${st_q[pd]}"
-        if ((st_kind[pd] == 1)); then
+        ;;
+      '(')
+        if [[ "$q" != '"' ]]; then
+          st_kind[pd]=0
+          st_start[pd]=-1
+          st_q[pd]="$q"
+          pd=$((pd + 1))
+        fi
+        ;;
+      ')')
+        if [[ "$q" != '"' ]] && ((pd > 0)) && ((st_kind[pd - 1] != 2)); then
+          pd=$((pd - 1))
+          q="${st_q[pd]}"
+          if ((st_kind[pd] == 1)); then
+            sd=$((sd - 1))
+            st=${st_start[pd]}
+            rdt_scan_body "${s:st:i-st}"
+          fi
+        fi
+        ;;
+      '`')
+        if ((pd > 0)) && ((st_kind[pd - 1] == 2)); then
+          pd=$((pd - 1))
+          q="${st_q[pd]}"
           sd=$((sd - 1))
           st=${st_start[pd]}
-          rdt_scan_body "${s:st:i - st}"
+          rdt_scan_body "${s:st:i-st}"
+        else
+          sd=$((sd + 1))
+          ((sd > MAX_SUBST_DEPTH)) && rdt_block "nesting-too-deep"
+          st_kind[pd]=2
+          st_start[pd]=$((i + 1))
+          st_q[pd]="$q"
+          pd=$((pd + 1))
+          q=""
         fi
-      fi
-      ;;
-    '`')
-      if ((pd > 0)) && ((st_kind[pd - 1] == 2)); then
-        pd=$((pd - 1))
-        q="${st_q[pd]}"
-        sd=$((sd - 1))
-        st=${st_start[pd]}
-        rdt_scan_body "${s:st:i - st}"
-      else
-        sd=$((sd + 1))
-        ((sd > MAX_SUBST_DEPTH)) && rdt_block "nesting-too-deep"
-        st_kind[pd]=2
-        st_start[pd]=$((i + 1))
-        st_q[pd]="$q"
-        pd=$((pd + 1))
-        q=""
-      fi
-      ;;
-    *) ;;
+        ;;
+      *) ;;
     esac
     i=$((i + 1))
   done
@@ -4652,7 +4652,7 @@ rdt_ps_lit_kept=1
 # shellcheck disable=SC2329  # invoked through hook::_c_locale
 rdt_ps_quote_gap() {
   [[ "$COMMAND" == *'<#'* || "$COMMAND" == *'@"'* || "$COMMAND" == *"@'"* || "$COMMAND" == *[![:ascii:]]* ]] ||
-    [[ ( "$COMMAND" == *\$\(* || "$COMMAND" == *\$\{* ) && "$COMMAND" == *'"'* ]]
+    [[ ("$COMMAND" == *\$\(* || "$COMMAND" == *\$\{*) && "$COMMAND" == *'"'* ]]
 }
 hook::_c_locale rdt_ps_quote_gap && rdt_ps_lit_kept=0
 
@@ -4671,21 +4671,21 @@ rdt_ps_cmd_split_to() {
       __in=1
     else
       case "$__c" in
-      '"')
-        __q=1
-        __in=1
-        ;;
-      [[:space:]])
-        if ((__in)); then
-          __cs_out+=("$__w")
-          __w=""
-          __in=0
-        fi
-        ;;
-      *)
-        __w+="$__c"
-        __in=1
-        ;;
+        '"')
+          __q=1
+          __in=1
+          ;;
+        [[:space:]])
+          if ((__in)); then
+            __cs_out+=("$__w")
+            __w=""
+            __in=0
+          fi
+          ;;
+        *)
+          __w+="$__c"
+          __in=1
+          ;;
       esac
     fi
     __i=$((__i + 1))
@@ -4730,13 +4730,13 @@ rdt_ps_robocopy_check() {
   ((RDT_RC_DEST || RDT_RC_SRC)) || return 0
   for __k in ${RDT_RC_OP[@]+"${RDT_RC_OP[@]}"}; do
     case "${__w[__k]}" in
-    *'$'* | '(' | '{' | '('* | '@('*)
-      for __p in "${RDT_RC_OP[@]}"; do
-        __tg+=("${__w[__p]}")
-      done
-      break
-      ;;
-    *) ;;
+      *'$'* | '(' | '{' | '('* | '@('*)
+        for __p in "${RDT_RC_OP[@]}"; do
+          __tg+=("${__w[__p]}")
+        done
+        break
+        ;;
+      *) ;;
     esac
   done
   if ((${#__tg[@]} == 0)); then
@@ -4747,8 +4747,8 @@ rdt_ps_robocopy_check() {
     [[ -z "$__p" ]] && rdt_block "empty-operand"
     # shellcheck disable=SC2016  # a literal `$(` grouping
     case "$__p" in
-    '(' | '{' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__p" ;;
-    *) ;;
+      '(' | '{' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__p" ;;
+      *) ;;
     esac
     rdt_ps_operand "$__p"
   done
@@ -4762,30 +4762,30 @@ rdt_ps_cmd_rd() {
   __base="${__base##*[\\/]}"
   __base="${__base%.exe}"
   case "$__base" in
-  rd | rmdir) ;;
-  del | erase) __del=1 ;;
-  robocopy)
-    rdt_ps_robocopy_check "${__cw[@]:1}"
-    return 0
-    ;;
-  *) return 0 ;;
+    rd | rmdir) ;;
+    del | erase) __del=1 ;;
+    robocopy)
+      rdt_ps_robocopy_check "${__cw[@]:1}"
+      return 0
+      ;;
+    *) return 0 ;;
   esac
   local -a __paths=()
   for ((__i = 1; __i < ${#__cw[@]}; __i++)); do
     if ((__del)); then
       case "${__cw[__i]}" in
-      /*) [[ "${__cw[__i],,}" =~ (^|/)[^a/]*s ]] && __rec=1 ;;
-      *) __paths+=("${__cw[__i]}") ;;
+        /*) [[ "${__cw[__i],,}" =~ (^|/)[^a/]*s ]] && __rec=1 ;;
+        *) __paths+=("${__cw[__i]}") ;;
       esac
       continue
     fi
     case "${__cw[__i],,}" in
-    /s | /s/q | /q/s | /sq | /qs) __rec=1 ;;
-    /q | /f) ;;
-    /*)
-      [[ "${__cw[__i],,}" == /s* ]] && __rec=1
-      ;;
-    *) __paths+=("${__cw[__i]}") ;;
+      /s | /s/q | /q/s | /sq | /qs) __rec=1 ;;
+      /q | /f) ;;
+      /*)
+        [[ "${__cw[__i],,}" == /s* ]] && __rec=1
+        ;;
+      *) __paths+=("${__cw[__i]}") ;;
     esac
   done
   ((__rec)) || return 0
@@ -4813,23 +4813,23 @@ rdt_ps_cmd_line() {
   local -a __st=()
   for __w in "$@" '&'; do
     case "$__w" in
-    '&' | '&&' | '|' | '||')
-      if ((${#__st[@]})); then
-        __b="${__st[0],,}"
-        __b="${__b##*[\\/]}"
-        __b="${__b%.exe}"
-        case "$__b" in
-        pwsh | powershell) rdt_ps_shell_from "${__st[@]:1}" ;;
-        bash | sh | zsh | dash | ksh | mksh | wsl) rdt_ps_bash_from "$__b" "${__st[@]:1}" ;;
-        *) rdt_ps_cmd_rd "${__st[@]}" ;;
-        esac
-      fi
-      __st=()
-      ;;
-    *)
-      rdt_cmd_pct_to __w "$__w"
-      __st+=("$__w")
-      ;;
+      '&' | '&&' | '|' | '||')
+        if ((${#__st[@]})); then
+          __b="${__st[0],,}"
+          __b="${__b##*[\\/]}"
+          __b="${__b%.exe}"
+          case "$__b" in
+            pwsh | powershell) rdt_ps_shell_from "${__st[@]:1}" ;;
+            bash | sh | zsh | dash | ksh | mksh | wsl) rdt_ps_bash_from "$__b" "${__st[@]:1}" ;;
+            *) rdt_ps_cmd_rd "${__st[@]}" ;;
+          esac
+        fi
+        __st=()
+        ;;
+      *)
+        rdt_cmd_pct_to __w "$__w"
+        __st+=("$__w")
+        ;;
     esac
   done
   return 0
@@ -4848,8 +4848,8 @@ rdt_ps_bash_from() {
   ((rdt_depth > MAX_SEGMENT_DEPTH)) && rdt_block "nesting-too-deep-launcher"
   local RDT_PS_BASHC=$RDT_PS_BASHC
   case "$1" in
-  bash | sh | dash | mksh) RDT_PS_BASHC=1 ;;
-  *) ;;
+    bash | sh | dash | mksh) RDT_PS_BASHC=1 ;;
+    *) ;;
   esac
   rdt_shell_prog "$HOOK_SHELL_C_OPERAND" 0
 }
@@ -4861,23 +4861,23 @@ rdt_ps_cmd_from() {
   while ((__i < ${#__a[@]})); do
     __t="${__a[__i],,}"
     case "$__t" in
-    /c | /k)
-      __i=$((__i + 1))
-      ((__i < ${#__a[@]})) || return 0
-      if ((__i == ${#__a[@]} - 1)); then
-        rdt_ps_cmd_split_to __parts "${__a[__i]}"
+      /c | /k)
+        __i=$((__i + 1))
+        ((__i < ${#__a[@]})) || return 0
+        if ((__i == ${#__a[@]} - 1)); then
+          rdt_ps_cmd_split_to __parts "${__a[__i]}"
+          rdt_ps_cmd_line ${__parts[@]+"${__parts[@]}"}
+        else
+          rdt_ps_cmd_line "${__a[@]:__i}"
+        fi
+        return 0
+        ;;
+      /c?* | /k?*)
+        rdt_ps_cmd_split_to __parts "${__a[__i]:2}"
         rdt_ps_cmd_line ${__parts[@]+"${__parts[@]}"}
-      else
-        rdt_ps_cmd_line "${__a[@]:__i}"
-      fi
-      return 0
-      ;;
-    /c?* | /k?*)
-      rdt_ps_cmd_split_to __parts "${__a[__i]:2}"
-      rdt_ps_cmd_line ${__parts[@]+"${__parts[@]}"}
-      return 0
-      ;;
-    *) ;;
+        return 0
+        ;;
+      *) ;;
     esac
     __i=$((__i + 1))
   done
@@ -4897,49 +4897,49 @@ rdt_ps_ri_check() {
         outbuffer outvariable pipelinevariable path recurse stream usetransaction verbose \
         warningaction warningvariable whatif
       case "${__v,,}" in
-      -rf | -fr | -rf:* | -fr:*) __rec=1 ;;
-      *) ;;
+        -rf | -fr | -rf:* | -fr:*) __rec=1 ;;
+        *) ;;
       esac
       case "$__param" in
-      recurse)
-        if [[ "$__v" == *:* ]]; then
-          __att="${__v#*:}"
-          [[ -n "$RDT_PS_LIT" ]] && __att="${__att//"$RDT_PS_LIT"/\$}"
-          __att="${__att,,}"
-          __att="${__att#\$}"
-          if [[ "$__att" != "false" && "$__att" != "0" ]]; then
+        recurse)
+          if [[ "$__v" == *:* ]]; then
+            __att="${__v#*:}"
+            [[ -n "$RDT_PS_LIT" ]] && __att="${__att//"$RDT_PS_LIT"/\$}"
+            __att="${__att,,}"
+            __att="${__att#\$}"
+            if [[ "$__att" != "false" && "$__att" != "0" ]]; then
+              __rec=1
+            fi
+          else
             __rec=1
           fi
-        else
-          __rec=1
-        fi
-        ;;
-      path | literalpath)
-        if [[ "$__v" == *:* && "$__v" != *: ]]; then
-          __paths+=("${__v#*:}")
-        else
-          __i=$((__i + 1))
-          while ((__i < ${#__w[@]})) && { [[ "${__w[__i]}" != -* ]] || [[ "${__w[__i]}" == - ]]; }; do
-            __paths+=("${__w[__i]}")
+          ;;
+        path | literalpath)
+          if [[ "$__v" == *:* && "$__v" != *: ]]; then
+            __paths+=("${__v#*:}")
+          else
             __i=$((__i + 1))
-          done
-          __i=$((__i - 1))
-        fi
-        ;;
-      filter | include | exclude | credential | stream | erroraction | warningaction | \
-        informationaction | errorvariable | warningvariable | informationvariable | \
-        outvariable | outbuffer | pipelinevariable)
-        [[ "$__v" == *:* ]] || __i=$((__i + 1))
-        ;;
-      *) ;;
+            while ((__i < ${#__w[@]})) && { [[ "${__w[__i]}" != -* ]] || [[ "${__w[__i]}" == - ]]; }; do
+              __paths+=("${__w[__i]}")
+              __i=$((__i + 1))
+            done
+            __i=$((__i - 1))
+          fi
+          ;;
+        filter | include | exclude | credential | stream | erroraction | warningaction | \
+          informationaction | errorvariable | warningvariable | informationvariable | \
+          outvariable | outbuffer | pipelinevariable)
+          [[ "$__v" == *:* ]] || __i=$((__i + 1))
+          ;;
+        *) ;;
       esac
     else
       __vm="$__v"
-      [[ -n "$RDT_PS_LIT" ]] && ((!rdt_ps_lit_kept)) && __vm="${__v//"$RDT_PS_LIT"/\$}"
+      [[ -n "$RDT_PS_LIT" ]] && ((! rdt_ps_lit_kept)) && __vm="${__v//"$RDT_PS_LIT"/\$}"
       case "$__vm" in
-      /s | /s/q | /q/s | /sq | /qs) ;;
-      '('* | '$('*) rdt_block "pipeline-target" "$__vm" ;;
-      *) __paths+=("$__v") ;;
+        /s | /s/q | /q/s | /sq | /qs) ;;
+        '('* | '$('*) rdt_block "pipeline-target" "$__vm" ;;
+        *) __paths+=("$__v") ;;
       esac
     fi
     __i=$((__i + 1))
@@ -4947,8 +4947,8 @@ rdt_ps_ri_check() {
   local __p
   for __p in ${__paths[@]+"${__paths[@]}"}; do
     case "${__p,,}" in
-    '$_' | '$_.'* | '$psitem' | '$psitem.'*) rdt_ps_lvl_item=1 ;;
-    *) ;;
+      '$_' | '$_.'* | '$psitem' | '$psitem.'*) rdt_ps_lvl_item=1 ;;
+      *) ;;
     esac
   done
   if ((${#__paths[@]} == 0 && rdt_ps_piped)); then
@@ -4979,17 +4979,17 @@ rdt_ps_move_check() {
   shift
   local -a __w=("$@") __names=() __pv=() __pw=()
   case "$__kind" in
-  move) __names=(path literalpath pspath lp destination force filter include exclude passthru credential whatif confirm) ;;
-  clear) __names=(path literalpath pspath lp filter include exclude force credential whatif confirm stream) ;;
-  *) __names=(path literalpath pspath lp value passthru filter include exclude force credential whatif confirm nonewline encoding asbytestream stream) ;;
+    move) __names=(path literalpath pspath lp destination force filter include exclude passthru credential whatif confirm) ;;
+    clear) __names=(path literalpath pspath lp filter include exclude force credential whatif confirm stream) ;;
+    *) __names=(path literalpath pspath lp value passthru filter include exclude force credential whatif confirm nonewline encoding asbytestream stream) ;;
   esac
   for ((__i = 0; __i < ${#__w[@]}; __i++)); do
     if [[ "${__w[__i]}" == -?* ]]; then
       __v="${__w[__i]}"
       rdt_ps_pick_to __n "$__v" "${__names[@]}" "${RDT_PS_COMMON[@]}"
       case "$__n" in
-      path | literalpath | pspath | lp | destination | value | filter | include | exclude | credential | stream | encoding) ;;
-      *) rdt_ps_common_val "$__n" || continue ;;
+        path | literalpath | pspath | lp | destination | value | filter | include | exclude | credential | stream | encoding) ;;
+        *) rdt_ps_common_val "$__n" || continue ;;
       esac
       if [[ "$__v" == *:?* ]]; then
         RDT_PS_ARG="${__v#*:}"
@@ -5000,9 +5000,9 @@ rdt_ps_move_check() {
         continue
       fi
       case "$__n" in
-      path) __pv+=("$RDT_PS_ARG") __pw+=(1) ;;
-      literalpath | pspath | lp) __pv+=("$RDT_PS_ARG") __pw+=(0) ;;
-      *) ;;
+        path) __pv+=("$RDT_PS_ARG") __pw+=(1) ;;
+        literalpath | pspath | lp) __pv+=("$RDT_PS_ARG") __pw+=(0) ;;
+        *) ;;
       esac
       continue
     fi
@@ -5042,8 +5042,8 @@ rdt_ps_move_check() {
   ((${#__el[@]} > 1)) && __multi=1
   for __e in ${__el[@]+"${__el[@]}"}; do
     case "${__e,,}" in
-    '$_' | '$_.'* | '$psitem' | '$psitem.'*) __multi=2 ;;
-    *) ;;
+      '$_' | '$_.'* | '$psitem' | '$psitem.'*) __multi=2 ;;
+      *) ;;
     esac
   done
   [[ "$__kind" == set ]] && ((__multi == 0)) && return 0
@@ -5054,8 +5054,8 @@ rdt_ps_move_check() {
       continue
     fi
     case "$__e" in
-    '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__e" ;;
-    *) ;;
+      '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__e" ;;
+      *) ;;
     esac
     rdt_ps_operand "$__e"
   done
@@ -5067,10 +5067,10 @@ RDT_PS_COMMON=(debug verbose erroraction warningaction informationaction progres
   db vb ea wa infa proga ev wv iv ov ob pv)
 rdt_ps_common_val() {
   case "$1" in
-  erroraction | warningaction | informationaction | progressaction | errorvariable | \
-    warningvariable | informationvariable | outvariable | outbuffer | pipelinevariable | \
-    ea | wa | infa | proga | ev | wv | iv | ov | ob | pv) return 0 ;;
-  *) return 1 ;;
+    erroraction | warningaction | informationaction | progressaction | errorvariable | \
+      warningvariable | informationvariable | outvariable | outbuffer | pipelinevariable | \
+      ea | wa | infa | proga | ev | wv | iv | ov | ob | pv) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -5106,9 +5106,9 @@ rdt_ps_list_judge() {
   __c="${__c##*[\\/]}"
   __c="${__c%.exe}"
   case "$__c" in
-  get-childitem | gci | dir | ls) __gci=1 ;;
-  get-item | gi) ;;
-  *) return 1 ;;
+    get-childitem | gci | dir | ls) __gci=1 ;;
+    get-item | gi) ;;
+    *) return 1 ;;
   esac
   for ((__i = __i + 1; __i < ${#__lw[@]}; __i++)); do
     __v="${__lw[__i]}"
@@ -5117,12 +5117,12 @@ rdt_ps_list_judge() {
         attributes stream credential recurse force name directory file hidden readonly system \
         followsymlink "${RDT_PS_COMMON[@]}"
       case "$__n" in
-      path | literalpath | lp | pspath) __dest=1 ;;
-      filter | include | exclude | depth | attributes | stream | credential) __dest=0 ;;
-      *)
-        rdt_ps_common_val "$__n" || continue
-        __dest=0
-        ;;
+        path | literalpath | lp | pspath) __dest=1 ;;
+        filter | include | exclude | depth | attributes | stream | credential) __dest=0 ;;
+        *)
+          rdt_ps_common_val "$__n" || continue
+          __dest=0
+          ;;
       esac
       if [[ "$__v" == *:?* ]]; then
         __v="${__v#*:}"
@@ -5160,8 +5160,8 @@ rdt_ps_list_judge() {
       [[ -n "$__e" ]] || continue
       # shellcheck disable=SC2016  # a literal `$(` grouping
       case "$__e" in
-      '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__e" ;;
-      *) rdt_ps_operand "$__e" ;;
+        '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__e" ;;
+        *) rdt_ps_operand "$__e" ;;
       esac
     done
   done
@@ -5190,11 +5190,11 @@ rdt_ps_call_arg() {
   local __ca="$1"
   # shellcheck disable=SC2016  # a literal `$(` grouping
   case "$__ca" in
-  '(' | '{' | '@' | '('* | '$('* | '@('*)
-    rdt_block "pipeline-target" "$__ca"
-    return 0
-    ;;
-  *) ;;
+    '(' | '{' | '@' | '('* | '$('* | '@('*)
+      rdt_block "pipeline-target" "$__ca"
+      return 0
+      ;;
+    *) ;;
   esac
   if [[ "$__ca" != *,* && "${2-}" == "(" ]]; then
     rdt_block "pipeline-target" "$__ca"
@@ -5301,16 +5301,16 @@ rdt_ps_shell_from() {
       continue
     fi
     case "$__n" in
-    ex | ep | w | o | of | inp | if | config | settings | v) __k=$((__k + 1)) ;;
-    *)
-      for __full in executionpolicy windowstyle outputformat inputformat configurationname \
-        configurationfile custompipename settingsfile psconsolefile version encodedarguments; do
-        if ((${#__n} >= 3)) && [[ "$__full" == "$__n"* ]]; then
-          __k=$((__k + 1))
-          break
-        fi
-      done
-      ;;
+      ex | ep | w | o | of | inp | if | config | settings | v) __k=$((__k + 1)) ;;
+      *)
+        for __full in executionpolicy windowstyle outputformat inputformat configurationname \
+          configurationfile custompipename settingsfile psconsolefile version encodedarguments; do
+          if ((${#__n} >= 3)) && [[ "$__full" == "$__n"* ]]; then
+            __k=$((__k + 1))
+            break
+          fi
+        done
+        ;;
     esac
   done
   return 0
@@ -5351,8 +5351,8 @@ rdt_ps_iex() {
     rdt_ps_nested "${__f[0]}"
   elif ((${#__f[@]} == 2)); then
     case "${__f[0],,}" in
-    write-output | echo | write) rdt_ps_nested "${__f[1]}" ;;
-    *) ;;
+      write-output | echo | write) rdt_ps_nested "${__f[1]}" ;;
+      *) ;;
     esac
   fi
   return 0
@@ -5374,15 +5374,15 @@ rdt_ps_start() {
         windowstyle verb environment wait nonewwindow nnw passthru loaduserprofile lup \
         usenewenvironment whatif wi confirm cf "${RDT_PS_COMMON[@]}"
       case "$__n" in
-      filepath | path | pspath | argumentlist | args | workingdirectory) ;;
-      credential | redirectstandard* | rse | rsi | rso | windowstyle | verb | environment)
-        [[ "$__v" == *:* ]] || __k=$((__k + 1))
-        continue
-        ;;
-      *)
-        rdt_ps_common_val "$__n" && [[ "$__v" != *:* ]] && __k=$((__k + 1))
-        continue
-        ;;
+        filepath | path | pspath | argumentlist | args | workingdirectory) ;;
+        credential | redirectstandard* | rse | rsi | rso | windowstyle | verb | environment)
+          [[ "$__v" == *:* ]] || __k=$((__k + 1))
+          continue
+          ;;
+        *)
+          rdt_ps_common_val "$__n" && [[ "$__v" != *:* ]] && __k=$((__k + 1))
+          continue
+          ;;
       esac
       if [[ "$__v" == *:?* ]]; then
         __v="${__v#*:}"
@@ -5393,27 +5393,27 @@ rdt_ps_start() {
         continue
       fi
     else
-      if ((!__fp)); then
+      if ((! __fp)); then
         __n=filepath
-      elif ((!__al)); then
+      elif ((! __al)); then
         __n=argumentlist
       fi
     fi
     case "$__n" in
-    filepath | path | pspath)
-      __prog="$__v"
-      __fp=1
-      ;;
-    workingdirectory) rdt_ps_wd "$__v" ;;
-    argumentlist | args)
-      __al=1
-      __pr+=("$__v")
-      while ((__k < ${#__pa[@]})) && [[ "${__pr[${#__pr[@]} - 1]}" == *, || "${__pa[__k]}" == ,* ]]; do
-        __pr+=("${__pa[__k]}")
-        __k=$((__k + 1))
-      done
-      ;;
-    *) ;;
+      filepath | path | pspath)
+        __prog="$__v"
+        __fp=1
+        ;;
+      workingdirectory) rdt_ps_wd "$__v" ;;
+      argumentlist | args)
+        __al=1
+        __pr+=("$__v")
+        while ((__k < ${#__pa[@]})) && [[ "${__pr[${#__pr[@]} - 1]}" == *, || "${__pa[__k]}" == ,* ]]; do
+          __pr+=("${__pa[__k]}")
+          __k=$((__k + 1))
+        done
+        ;;
+      *) ;;
     esac
   done
   [[ -n "$__prog" ]] || return 0
@@ -5442,27 +5442,27 @@ rdt_ps_statement() {
   __cmd="${__cmd%.exe}"
   __i=$((__i + 1))
   case "$__cmd" in
-  remove-item | ri | rm | del | erase) rdt_ps_ri_check "${__w[@]:__i}" ;;
-  rd | rmdir)
-    rdt_ps_ri_check "${__w[@]:__i}"
-    rdt_ps_cmd_rd "$__cmd" "${__w[@]:__i}"
-    ;;
-  cmd) rdt_ps_cmd_from "${__w[@]:__i}" ;;
-  robocopy)
-    if ((__i < ${#__w[@]})); then
-      rdt_ps_robocopy_check "${__w[@]:__i}"
-    fi
-    ;;
-  move-item | mi | move | mv) rdt_ps_move_check move "${__w[@]:__i}" ;;
-  clear-content | clc) rdt_ps_move_check clear "${__w[@]:__i}" ;;
-  set-content) rdt_ps_move_check set "${__w[@]:__i}" ;;
-  invoke-expression | iex) rdt_ps_iex "${__w[@]:__i}" ;;
-  start-process | saps | start) rdt_ps_start "${__w[@]:__i}" ;;
-  pwsh | powershell) rdt_ps_shell_from "${__w[@]:__i}" ;;
-  bash | sh | zsh | dash | ksh | mksh | wsl) rdt_ps_bash_from "$__cmd" "${__w[@]:__i}" ;;
-  where-object | where | '?' | sort-object | sort) ((rdt_ps_piped)) && rdt_ps_pass=1 ;;
-  select-object | select) ((rdt_ps_piped)) && rdt_ps_select "${__w[@]:__i}" && rdt_ps_pass=1 ;;
-  *) ;;
+    remove-item | ri | rm | del | erase) rdt_ps_ri_check "${__w[@]:__i}" ;;
+    rd | rmdir)
+      rdt_ps_ri_check "${__w[@]:__i}"
+      rdt_ps_cmd_rd "$__cmd" "${__w[@]:__i}"
+      ;;
+    cmd) rdt_ps_cmd_from "${__w[@]:__i}" ;;
+    robocopy)
+      if ((__i < ${#__w[@]})); then
+        rdt_ps_robocopy_check "${__w[@]:__i}"
+      fi
+      ;;
+    move-item | mi | move | mv) rdt_ps_move_check move "${__w[@]:__i}" ;;
+    clear-content | clc) rdt_ps_move_check clear "${__w[@]:__i}" ;;
+    set-content) rdt_ps_move_check set "${__w[@]:__i}" ;;
+    invoke-expression | iex) rdt_ps_iex "${__w[@]:__i}" ;;
+    start-process | saps | start) rdt_ps_start "${__w[@]:__i}" ;;
+    pwsh | powershell) rdt_ps_shell_from "${__w[@]:__i}" ;;
+    bash | sh | zsh | dash | ksh | mksh | wsl) rdt_ps_bash_from "$__cmd" "${__w[@]:__i}" ;;
+    where-object | where | '?' | sort-object | sort) ((rdt_ps_piped)) && rdt_ps_pass=1 ;;
+    select-object | select) ((rdt_ps_piped)) && rdt_ps_select "${__w[@]:__i}" && rdt_ps_pass=1 ;;
+    *) ;;
   esac
   return 0
 }
@@ -5474,8 +5474,8 @@ rdt_ps_decoded() {
   rdt_ps_after_pipe=0
   for w in "$@"; do
     case "${w,,}" in
-    '[convert]::frombase64string' | '[system.convert]::frombase64string') d=1 ;;
-    *) ;;
+      '[convert]::frombase64string' | '[system.convert]::frombase64string') d=1 ;;
+      *) ;;
     esac
     [[ -z "$c" && "$w" != "&" ]] && c="$w"
   done
@@ -5514,11 +5514,11 @@ rdt_ps_walk() {
       fi
       rdt_ps_decoded "${__words[@]}"
       rdt_ps_statement "${__words[@]}"
-      if ((!rdt_ps_pass)); then
+      if ((! rdt_ps_pass)); then
         rdt_ps_feed=("${__words[@]}")
         rdt_ps_feed_in=$rdt_ps_piped
       fi
-      ((rdt_ps_item && !rdt_ps_piped)) && rdt_ps_lvl_item=1
+      ((rdt_ps_item && ! rdt_ps_piped)) && rdt_ps_lvl_item=1
       ((rdt_ps_nst < 2)) && rdt_ps_nst=$((rdt_ps_nst + 1))
       __words=()
       rdt_ps_piped=0 rdt_ps_item=0 rdt_ps_pass=0
@@ -5531,14 +5531,14 @@ rdt_ps_walk() {
     if [[ "$1" == "(" ]] && ((__nw)); then
       # shellcheck disable=SC2016  # literal `$_` and `$PSItem` member calls
       case "${__words[__nw - 1],,}" in
-      *']::delete') __call=1 ;;
-      '$_.delete' | '$psitem.delete') rdt_ps_lvl_item=1 ;;
-      .delete)
-        if ((__nw > 1)) && [[ "${__words[__nw - 2]}" == "(" ]]; then
-          rdt_ps_list_judge 0 ${rdt_ps_grp[@]+"${rdt_ps_grp[@]}"} || rdt_block "pipeline-target"
-        fi
-        ;;
-      *) ;;
+        *']::delete') __call=1 ;;
+        '$_.delete' | '$psitem.delete') rdt_ps_lvl_item=1 ;;
+        .delete)
+          if ((__nw > 1)) && [[ "${__words[__nw - 2]}" == "(" ]]; then
+            rdt_ps_list_judge 0 ${rdt_ps_grp[@]+"${rdt_ps_grp[@]}"} || rdt_block "pipeline-target"
+          fi
+          ;;
+        *) ;;
       esac
     fi
     if ((__nw)); then
@@ -5596,11 +5596,11 @@ rdt_ps_walk() {
     __words+=("$__kind")
     if [[ "$__kind" == "{" ]]; then
       case "${__words[0],,}" in
-      if | elseif | else | foreach | for | while | do | until | switch | try | catch | finally | \
-        trap | function | filter | workflow | param | begin | process | end | dynamicparam)
-        rdt_ps_end_stmt
-        ;;
-      *) ;;
+        if | elseif | else | foreach | for | while | do | until | switch | try | catch | finally | \
+          trap | function | filter | workflow | param | begin | process | end | dynamicparam)
+          rdt_ps_end_stmt
+          ;;
+        *) ;;
       esac
     fi
   }
@@ -5670,89 +5670,89 @@ rdt_ps_walk() {
     fi
     [[ "$__c" == [[:space:]] ]] || __cont=0
     case "$__c" in
-    "'")
-      __q="'"
-      __in=1
-      ;;
-    '"')
-      __q='"'
-      __in=1
-      ;;
-    '#')
-      if ((__in == 0)); then
-        while ((__i < __n)) && [[ "${__s:__i:1}" != $'\n' && "${__s:__i:1}" != $'\r' ]]; do
-          __i=$((__i + 1))
-        done
-        continue
-      else
-        __word+="#"
-      fi
-      ;;
-    '$')
-      if [[ "$__nxt" != '(' ]]; then
+      "'")
+        __q="'"
         __in=1
-        if [[ "$__nxt" == '{' ]]; then
-          __word+="\${"
-          __q='}'
+        ;;
+      '"')
+        __q='"'
+        __in=1
+        ;;
+      '#')
+        if ((__in == 0)); then
+          while ((__i < __n)) && [[ "${__s:__i:1}" != $'\n' && "${__s:__i:1}" != $'\r' ]]; do
+            __i=$((__i + 1))
+          done
+          continue
+        else
+          __word+="#"
+        fi
+        ;;
+      '$')
+        if [[ "$__nxt" != '(' ]]; then
+          __in=1
+          if [[ "$__nxt" == '{' ]]; then
+            __word+="\${"
+            __q='}'
+            __i=$((__i + 1))
+          else
+            __word+='$'
+          fi
+        fi
+        ;;
+      ',')
+        __word+=","
+        __in=1
+        __cont=1
+        ;;
+      '(' | '{')
+        rdt_ps_open "$__c"
+        ;;
+      ')' | '}')
+        rdt_ps_close
+        ;;
+      $'\n' | $'\r')
+        if ((__cont)); then
+          rdt_ps_flush_word
+        else
+          rdt_ps_end_stmt
+        fi
+        ;;
+      '|')
+        if [[ "$__nxt" == '|' ]]; then
+          rdt_ps_end_stmt
+          rdt_ps_piped=0
           __i=$((__i + 1))
         else
-          __word+='$'
+          rdt_ps_end_stmt
+          rdt_ps_piped=1
+          rdt_ps_after_pipe=1
         fi
-      fi
-      ;;
-    ',')
-      __word+=","
-      __in=1
-      __cont=1
-      ;;
-    '(' | '{')
-      rdt_ps_open "$__c"
-      ;;
-    ')' | '}')
-      rdt_ps_close
-      ;;
-    $'\n' | $'\r')
-      if ((__cont)); then
+        ;;
+      '&')
+        if ((__in == 0)) && { [[ -z "$__nxt" ]] || [[ "$__nxt" == [[:space:]] ]] || [[ "$__nxt" == "'" ]] || [[ "$__nxt" == '"' ]]; }; then
+          rdt_ps_flush_word
+          __words+=("&")
+        elif [[ "$__nxt" == '&' ]]; then
+          rdt_ps_end_stmt
+          rdt_ps_piped=0
+          __i=$((__i + 1))
+        else
+          rdt_ps_end_stmt
+          rdt_ps_piped=0
+        fi
+        ;;
+      ';')
+        rdt_ps_end_stmt
+        rdt_ps_piped=0
+        ;;
+      [[:space:]])
         rdt_ps_flush_word
-      else
-        rdt_ps_end_stmt
-      fi
-      ;;
-    '|')
-      if [[ "$__nxt" == '|' ]]; then
-        rdt_ps_end_stmt
-        rdt_ps_piped=0
-        __i=$((__i + 1))
-      else
-        rdt_ps_end_stmt
-        rdt_ps_piped=1
-        rdt_ps_after_pipe=1
-      fi
-      ;;
-    '&')
-      if ((__in == 0)) && { [[ -z "$__nxt" ]] || [[ "$__nxt" == [[:space:]] ]] || [[ "$__nxt" == "'" ]] || [[ "$__nxt" == '"' ]]; }; then
-        rdt_ps_flush_word
-        __words+=("&")
-      elif [[ "$__nxt" == '&' ]]; then
-        rdt_ps_end_stmt
-        rdt_ps_piped=0
-        __i=$((__i + 1))
-      else
-        rdt_ps_end_stmt
-        rdt_ps_piped=0
-      fi
-      ;;
-    ';')
-      rdt_ps_end_stmt
-      rdt_ps_piped=0
-      ;;
-    [[:space:]])
-      rdt_ps_flush_word
-      ;;
-    *)
-      __word+="$__c"
-      __in=1
-      ;;
+        ;;
+      *)
+        __word+="$__c"
+        __in=1
+        ;;
     esac
     __i=$((__i + 1))
   done

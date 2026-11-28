@@ -25,14 +25,14 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "contains: $3" "$2" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "absent: $3" "$2" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "absent: $3" "$2" ;;
+    *) pass "$1" ;;
   esac
 }
 
@@ -98,7 +98,7 @@ assert_contains "record has rollback target" "$written" "rollback target): 1.18.
 COMMITTED_UP="$SCRIPT_DIR/../upstream.md"
 UPSTREAM_MD="$COMMITTED_UP"
 committed_args=("$(recorded_upstream_sha)" "$(recorded_cli_version)"
-  "$(recorded_field 'Previous CLI version (rollback target)')" "$(recorded_field 'Last sync')")
+"$(recorded_field 'Previous CLI version (rollback target)')" "$(recorded_field 'Last sync')")
 UPSTREAM_MD="$TEST_TMPDIR/upstream-rerun.md"
 rewrite_upstream_md "${committed_args[@]}"
 if cmp -s "$COMMITTED_UP" "$UPSTREAM_MD"; then

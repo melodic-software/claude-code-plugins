@@ -12,8 +12,8 @@ guard::abort_boundary block-windows-drive-tmp PreToolUse open 0 2
 source "$_HOOK_SELF/hook-utils.sh" || exit 70
 
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) ;;
-*) exit 0 ;;
+  msys* | cygwin* | win32) ;;
+  *) exit 0 ;;
 esac
 
 # shellcheck disable=SC2089,SC2090  # quotes in the character class are literal
@@ -116,7 +116,7 @@ posix_tmp_maps_to_usertemp() {
       tmp_n="${NORM_OUT%/}"
       norm_lower "$temp_win"
       temp_n="${NORM_OUT%/}"
-      if [[ -n "$tmp_n" && -n "$temp_n" && ( "$tmp_n" == "$temp_n" || "$tmp_n" == "$temp_n"/* ) ]]; then
+      if [[ -n "$tmp_n" && -n "$temp_n" && ("$tmp_n" == "$temp_n" || "$tmp_n" == "$temp_n"/*) ]]; then
         _DRIVE_TMP_POSIX_USERTEMP=0
         return 0
       fi
@@ -207,7 +207,7 @@ split_shell_segments() {
       printf '%s\0' "$out"
       out=""
       nex="${s:i+1:1}"
-      if [[ ( "$c" == '&' || "$c" == '|' ) && "$nex" == "$c" ]]; then
+      if [[ ("$c" == '&' || "$c" == '|') && "$nex" == "$c" ]]; then
         i=$((i + 2))
       else
         i=$((i + 1))
@@ -225,7 +225,7 @@ segment_destination_operand_to() {
   local -a __dt_tokens=()
   # Intentional word-split of the static matcher subject into tokens.
   # shellcheck disable=SC2206
-  __dt_tokens=( $2 )
+  __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"
     __dt_tok="${__dt_tok%\'}"
@@ -237,24 +237,24 @@ segment_destination_operand_to() {
       continue
     fi
     case "$__dt_tok" in
-    -t | --target-directory | --target-directory=* | -destination | -destination:* | -dest | -dest:*)
-      if [[ "$__dt_tok" == *=* || "$__dt_tok" == *:* ]]; then
-        __dt_out="${__dt_tok#*=}"
-        __dt_out="${__dt_out#*:}"
-      else
-        __dt_expect=1
-      fi
-      ;;
-    -*)
-      continue
-      ;;
-    tee | mktemp | mkdir | touch | install | cp | mv | dd | install.exe | tee.exe | \
-    set-content | add-content | out-file | tee-object | new-item | export-clixml | \
-    export-csv | copy-item | move-item | copy | move | cpi | mi | ac | ni)
-      ;;
-    *)
-      __dt_out="$__dt_tok"
-      ;;
+      -t | --target-directory | --target-directory=* | -destination | -destination:* | -dest | -dest:*)
+        if [[ "$__dt_tok" == *=* || "$__dt_tok" == *:* ]]; then
+          __dt_out="${__dt_tok#*=}"
+          __dt_out="${__dt_out#*:}"
+        else
+          __dt_expect=1
+        fi
+        ;;
+      -*)
+        continue
+        ;;
+      tee | mktemp | mkdir | touch | install | cp | mv | dd | install.exe | tee.exe | \
+        set-content | add-content | out-file | tee-object | new-item | export-clixml | \
+        export-csv | copy-item | move-item | copy | move | cpi | mi | ac | ni)
+        ;;
+      *)
+        __dt_out="$__dt_tok"
+        ;;
     esac
   done
   printf -v "$__dt_dest" '%s' "$__dt_out"
@@ -265,7 +265,7 @@ segment_downloader_output_operand_to() {
   local -a __dt_tokens=()
   # Intentional word-split of the static matcher subject into tokens.
   # shellcheck disable=SC2206
-  __dt_tokens=( $2 )
+  __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"
     __dt_tok="${__dt_tok%\'}"
@@ -277,23 +277,23 @@ segment_downloader_output_operand_to() {
       [[ "$__dt_tok" == -* ]] || continue
     fi
     case "$__dt_tok" in
-    --output=* | --output-document=* | --output-dir=*)
-      __dt_out+=" ${__dt_tok#*=}"
-      ;;
-    --output | --output-document | --output-dir)
-      __dt_expect=1
-      ;;
-    *)
-      __dt_pre="${__dt_tok%%[oO]*}"
-      if [[ "$__dt_pre" != "$__dt_tok" && "$__dt_pre" =~ ^-[[:alpha:]]*$ ]]; then
-        __dt_rest="${__dt_tok#"$__dt_pre"?}"
-        if [[ -n "$__dt_rest" ]]; then
-          __dt_out+=" $__dt_rest"
-        else
-          __dt_expect=1
+      --output=* | --output-document=* | --output-dir=*)
+        __dt_out+=" ${__dt_tok#*=}"
+        ;;
+      --output | --output-document | --output-dir)
+        __dt_expect=1
+        ;;
+      *)
+        __dt_pre="${__dt_tok%%[oO]*}"
+        if [[ "$__dt_pre" != "$__dt_tok" && "$__dt_pre" =~ ^-[[:alpha:]]*$ ]]; then
+          __dt_rest="${__dt_tok#"$__dt_pre"?}"
+          if [[ -n "$__dt_rest" ]]; then
+            __dt_out+=" $__dt_rest"
+          else
+            __dt_expect=1
+          fi
         fi
-      fi
-      ;;
+        ;;
     esac
   done
   printf -v "$__dt_dest" '%s' "$__dt_out"
@@ -320,8 +320,8 @@ segment_leading_exe_verb_to() {
   __dt_verb="${__dt_verb,,}"
   __dt_verb="${__dt_verb%.exe}"
   case "$__dt_verb" in
-  tee | mktemp | mkdir | touch | dd | cp | mv | install) ;;
-  *) return 1 ;;
+    tee | mktemp | mkdir | touch | dd | cp | mv | install) ;;
+    *) return 1 ;;
   esac
   printf -v "$__dt_dest" '%s' "$__dt_verb"
 }
@@ -330,16 +330,16 @@ segment_writes_drive_root_tmp() {
   local subject="$1" dest lead=""
   if segment_leading_exe_verb_to lead "$subject"; then
     case "$lead" in
-    tee | mktemp | mkdir | touch | dd)
-      has_drive_root_tmp "$subject"
-      return
-      ;;
-    cp | mv | install)
-      segment_destination_operand_to dest "$subject"
-      [[ -n "$dest" ]] && has_drive_root_tmp "$dest"
-      return
-      ;;
-    *) ;;
+      tee | mktemp | mkdir | touch | dd)
+        has_drive_root_tmp "$subject"
+        return
+        ;;
+      cp | mv | install)
+        segment_destination_operand_to dest "$subject"
+        [[ -n "$dest" ]] && has_drive_root_tmp "$dest"
+        return
+        ;;
+      *) ;;
     esac
   fi
   if [[ "$subject" =~ $_DRIVE_TMP_CREATOR_QUOTED ]] ||

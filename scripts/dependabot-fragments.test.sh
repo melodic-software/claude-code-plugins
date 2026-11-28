@@ -125,9 +125,12 @@ missed="" checked=0
 for entry in "${dirs[@]}"; do
   eco="${entry%% *}" dir="${entry#* /}"
   case "$eco" in
-  npm) names=(package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml) ;;
-  pip) names=(requirements*.txt requirements*.in pyproject.toml uv.lock poetry.lock Pipfile Pipfile.lock setup.py setup.cfg) ;;
-  *) missed+=" $dir(ecosystem $eco has no manifest list here)"; continue ;;
+    npm) names=(package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml) ;;
+    pip) names=(requirements*.txt requirements*.in pyproject.toml uv.lock poetry.lock Pipfile Pipfile.lock setup.py setup.cfg) ;;
+    *)
+      missed+=" $dir(ecosystem $eco has no manifest list here)"
+      continue
+      ;;
   esac
   for name in "${names[@]}"; do
     for file in "$SELF_DIR/../$dir"/$name; do

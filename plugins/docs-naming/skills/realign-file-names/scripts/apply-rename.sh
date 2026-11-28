@@ -51,44 +51,44 @@ REGEN_ONLY=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --artifact)
-    shift
-    [[ $# -gt 0 ]] || die "--artifact needs a file"
-    ARTIFACT="$1"
-    ;;
-  --id)
-    shift
-    [[ $# -gt 0 ]] || die "--id needs a finding id"
-    ID="$1"
-    ;;
-  --config)
-    shift
-    [[ $# -gt 0 ]] || die "--config needs a file"
-    CONFIG_FILE="$1"
-    ;;
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  --user-config)
-    shift
-    [[ $# -gt 0 ]] || die "--user-config needs a value"
-    export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
-    ;;
-  --dry-run)
-    DRY_RUN=1
-    ;;
-  --regenerate-only)
-    REGEN_ONLY=1
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    die "unknown argument '$1'"
-    ;;
+    --artifact)
+      shift
+      [[ $# -gt 0 ]] || die "--artifact needs a file"
+      ARTIFACT="$1"
+      ;;
+    --id)
+      shift
+      [[ $# -gt 0 ]] || die "--id needs a finding id"
+      ID="$1"
+      ;;
+    --config)
+      shift
+      [[ $# -gt 0 ]] || die "--config needs a file"
+      CONFIG_FILE="$1"
+      ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    --user-config)
+      shift
+      [[ $# -gt 0 ]] || die "--user-config needs a value"
+      export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      ;;
+    --regenerate-only)
+      REGEN_ONLY=1
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument '$1'"
+      ;;
   esac
   shift
 done
@@ -149,27 +149,27 @@ STATUS="$(printf '%s' "$RECORD" | awk '/^- \*\*Status:\*\* /{print $3; exit}')"
 [[ -n "$OLD" && -n "$NEW" ]] || blocked "cannot read the paths from record '$ID'"
 
 case "$STATUS" in
-pending | accepted | applying) ;;
-applied) blocked "finding '$ID' is already applied" ;;
-*) blocked "finding '$ID' is '$STATUS'; only a pending, accepted, or interrupted record is applied" ;;
+  pending | accepted | applying) ;;
+  applied) blocked "finding '$ID' is already applied" ;;
+  *) blocked "finding '$ID' is '$STATUS'; only a pending, accepted, or interrupted record is applied" ;;
 esac
 
 check_regenerators() {
   while IFS="$(printf '\t')" read -r gpath gcmd; do
     [[ -n "$gpath" ]] || continue
     case "$1" in
-    *" $gpath "*) ;;
-    *) continue ;;
+      *" $gpath "*) ;;
+      *) continue ;;
     esac
     [[ -n "$gcmd" && "$gcmd" != "null" ]] || blocked "generated file '$gpath' declares no regenerate command"
     first="${gcmd%% *}"
     rest="${gcmd#* }"
     target="$first"
     case "$first" in
-    bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
-      [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
-      ;;
-    *) ;;
+      bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
+        [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
+        ;;
+      *) ;;
     esac
     command -v "$target" >/dev/null 2>&1 || [[ -e "$ROOT/$target" ]] ||
       blocked "the regenerator for '$gpath' resolves to nothing: $target"
@@ -216,8 +216,8 @@ elif [[ "$STATUS" == "applying" ]] && git -C "$ROOT" ls-files --error-unmatch "$
   printf 'apply-rename: resuming an interrupted apply of %s\n' "$ID" >&2
 else
   case "$STATUS" in
-  accepted | applying) set_status blocked ;;
-  *) ;;
+    accepted | applying) set_status blocked ;;
+    *) ;;
   esac
   blocked "'$OLD' is no longer tracked at this root; the fix is a re-audit, not a guess"
 fi
@@ -230,18 +230,18 @@ planned=""
 while IFS="$(printf '\t')" read -r file lineno form _tier action; do
   [[ -n "$file" ]] || continue
   case "$action" in
-  edit) ;;
-  *)
-    skipped=$((skipped + 1))
-    continue
-    ;;
+    edit) ;;
+    *)
+      skipped=$((skipped + 1))
+      continue
+      ;;
   esac
   case "$GENERATED_PATHS" in
-  *" $file "*)
-    skipped=$((skipped + 1))
-    continue
-    ;;
-  *) ;;
+    *" $file "*)
+      skipped=$((skipped + 1))
+      continue
+      ;;
+    *) ;;
   esac
   [[ -f "$ROOT/$file" ]] || {
     printf 'apply-rename: site skipped, file gone: %s\n' "$file" >&2
@@ -255,18 +255,18 @@ while IFS="$(printf '\t')" read -r file lineno form _tier action; do
     needle="$OLD_BASE"
   fi
   case "$line" in
-  *"$needle"*)
-    planned="$planned$file	$lineno	$form
+    *"$needle"*)
+      planned="$planned$file	$lineno	$form
 "
-    ;;
-  *)
-    if [[ "$RESUMING" -eq 1 ]]; then
-      skipped=$((skipped + 1))
-    else
-      printf 'apply-rename: site no longer carries the old name, skipped: %s:%s\n' "$file" "$lineno" >&2
-      zero_hits=$((zero_hits + 1))
-    fi
-    ;;
+      ;;
+    *)
+      if [[ "$RESUMING" -eq 1 ]]; then
+        skipped=$((skipped + 1))
+      else
+        printf 'apply-rename: site no longer carries the old name, skipped: %s:%s\n' "$file" "$lineno" >&2
+        zero_hits=$((zero_hits + 1))
+      fi
+      ;;
   esac
 done <<EOF
 $SITES
@@ -337,15 +337,15 @@ while IFS="$(printf '\t')" read -r file lineno form; do
   suffix_re=''
   exclude_prefix_re=''
   case "$form" in
-  md-link) prefix_re='\]\([^)]*$' ;;
-  backtick-path)
-    prefix_re='`[^`]*$'
-    suffix_re='^[^`]*`'
-    ;;
-  raw-url) prefix_re='raw\.githubusercontent\.com[^ )"'"'"']*$' ;;
-  github-url) prefix_re='github\.com[^ )"'"'"']*$' ;;
-  plain) exclude_prefix_re='(\]\([^)]*|`[^`]*|https?://[^ )"'"'"']*)$' ;;
-  *) ;;
+    md-link) prefix_re='\]\([^)]*$' ;;
+    backtick-path)
+      prefix_re='`[^`]*$'
+      suffix_re='^[^`]*`'
+      ;;
+    raw-url) prefix_re='raw\.githubusercontent\.com[^ )"'"'"']*$' ;;
+    github-url) prefix_re='github\.com[^ )"'"'"']*$' ;;
+    plain) exclude_prefix_re='(\]\([^)]*|`[^`]*|https?://[^ )"'"'"']*)$' ;;
+    *) ;;
   esac
   awkerr="$ROOT/$file.err.$$"
   TEMPS+=("$tmp" "$awkerr")
@@ -417,8 +417,8 @@ regenerated=""
 while IFS="$(printf '\t')" read -r gpath gcmd; do
   [[ -n "$gpath" ]] || continue
   case "$TOUCHED_GENERATED" in
-  *" $gpath "*) ;;
-  *) continue ;;
+    *" $gpath "*) ;;
+    *) continue ;;
   esac
   (cd "$ROOT" && eval "$gcmd") >/dev/null 2>&1 ||
     blocked "the regenerator for '$gpath' failed; the rename is applied and this record stays 'applying'"

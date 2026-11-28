@@ -7,7 +7,7 @@ git config user.email eval@example.invalid
 
 mkdir -p reminders config deploy tests .work/review-target/design
 
-cat > reminders/gateway.py <<'EOF'
+cat >reminders/gateway.py <<'EOF'
 """Client for the SMS provider's HTTP API."""
 import json
 import socket
@@ -43,7 +43,7 @@ def send_sms(cfg, to, body):
     raise GatewayError(str(last_error))
 EOF
 
-cat > reminders/appointments.py <<'EOF'
+cat >reminders/appointments.py <<'EOF'
 """Reads the practice system's nightly and hourly appointment export."""
 import csv
 from dataclasses import dataclass
@@ -71,7 +71,7 @@ def load_export(path):
         ]
 EOF
 
-cat > reminders/sender.py <<'EOF'
+cat >reminders/sender.py <<'EOF'
 """Hourly reminder job: text each patient whose appointment enters a window."""
 import logging
 import sys
@@ -121,7 +121,7 @@ if __name__ == "__main__":
     main()
 EOF
 
-cat > config/settings.toml <<'EOF'
+cat >config/settings.toml <<'EOF'
 [export]
 path = "/var/lib/reminders/appointments.csv"
 
@@ -139,7 +139,7 @@ timeout_seconds = 5
 data_dir = "/var/lib/reminders"
 EOF
 
-cat > deploy/reminders.service <<'EOF'
+cat >deploy/reminders.service <<'EOF'
 [Unit]
 Description=Appointment reminder job
 After=network-online.target
@@ -152,7 +152,7 @@ StateDirectory=reminders
 ExecStart=/opt/reminders/venv/bin/python -m reminders.sender /opt/reminders/config/settings.toml
 EOF
 
-cat > deploy/reminders.timer <<'EOF'
+cat >deploy/reminders.timer <<'EOF'
 [Unit]
 Description=Run the appointment reminder job hourly
 
@@ -164,7 +164,7 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
-cat > tests/test_sender.py <<'EOF'
+cat >tests/test_sender.py <<'EOF'
 from datetime import datetime
 
 from reminders.appointments import Appointment
@@ -187,7 +187,7 @@ def test_outside_every_window():
     assert not list(due_reminders([appointment(datetime(2026, 3, 9, 8, 0))], WINDOWS, NOW))
 EOF
 
-cat > .work/review-target/PLAN.md <<'EOF'
+cat >.work/review-target/PLAN.md <<'EOF'
 # Plan: reminder send ledger
 
 ## Brief
@@ -287,7 +287,7 @@ outage missed.
 3. Tell front-desk staff about the list command and retire the provider-dashboard lookup.
 EOF
 
-cat > .work/review-target/design/design-resolution.md <<'EOF'
+cat >.work/review-target/design/design-resolution.md <<'EOF'
 outcome: early-exit
 tier: C
 reason: One small module with no new contract between components.

@@ -41,59 +41,59 @@ HAVE_AFTER=0
 
 while (($# > 0)); do
   case "$1" in
-  --shim-dir)
-    SHIM_DIR="${2:-}"
-    shift 2
-    ;;
-  --before)
-    BEFORE_COMMAND="${2:-}"
-    HAVE_BEFORE=1
-    shift 2
-    ;;
-  --after)
-    AFTER_COMMAND="${2:-}"
-    HAVE_AFTER=1
-    shift 2
-    ;;
-  --before-label)
-    BEFORE_LABEL="${2:-}"
-    shift 2
-    ;;
-  --after-label)
-    AFTER_LABEL="${2:-}"
-    shift 2
-    ;;
-  --warm)
-    WARM="${2:-}"
-    shift 2
-    ;;
-  --reset-command)
-    RESET_COMMAND="${2:-}"
-    shift 2
-    ;;
-  --tool)
-    PASSTHROUGH+=(--tool "${2:-}")
-    shift 2
-    ;;
-  --stdin)
-    PASSTHROUGH+=(--stdin "${2:-}")
-    shift 2
-    ;;
-  --stdin-file)
-    PASSTHROUGH+=(--stdin-file "${2:-}")
-    shift 2
-    ;;
-  --allow-windows-paths)
-    PASSTHROUGH+=(--allow-windows-paths)
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    harness_die "unknown argument: $1 (see --help)"
-    ;;
+    --shim-dir)
+      SHIM_DIR="${2:-}"
+      shift 2
+      ;;
+    --before)
+      BEFORE_COMMAND="${2:-}"
+      HAVE_BEFORE=1
+      shift 2
+      ;;
+    --after)
+      AFTER_COMMAND="${2:-}"
+      HAVE_AFTER=1
+      shift 2
+      ;;
+    --before-label)
+      BEFORE_LABEL="${2:-}"
+      shift 2
+      ;;
+    --after-label)
+      AFTER_LABEL="${2:-}"
+      shift 2
+      ;;
+    --warm)
+      WARM="${2:-}"
+      shift 2
+      ;;
+    --reset-command)
+      RESET_COMMAND="${2:-}"
+      shift 2
+      ;;
+    --tool)
+      PASSTHROUGH+=(--tool "${2:-}")
+      shift 2
+      ;;
+    --stdin)
+      PASSTHROUGH+=(--stdin "${2:-}")
+      shift 2
+      ;;
+    --stdin-file)
+      PASSTHROUGH+=(--stdin-file "${2:-}")
+      shift 2
+      ;;
+    --allow-windows-paths)
+      PASSTHROUGH+=(--allow-windows-paths)
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      harness_die "unknown argument: $1 (see --help)"
+      ;;
   esac
 done
 

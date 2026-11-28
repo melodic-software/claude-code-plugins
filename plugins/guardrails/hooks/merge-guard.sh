@@ -76,12 +76,12 @@ _bupm_label_edit() {
     a="$1"
     shift
     case "$a" in
-    --remove-label)
-      _bupm_unlabel_value "${1-}"
-      (($#)) && shift
-      ;;
-    --remove-label=*) _bupm_unlabel_value "${a#*=}" ;;
-    *) ;;
+      --remove-label)
+        _bupm_unlabel_value "${1-}"
+        (($#)) && shift
+        ;;
+      --remove-label=*) _bupm_unlabel_value "${a#*=}" ;;
+      *) ;;
     esac
   done
   return 1
@@ -185,21 +185,21 @@ _bupm_gh_pr_merge() {
     shift
     if ((flags)); then
       case "$a" in
-      --) flags=0 && continue ;;
-      --disable-auto | --help | -h) return 1 ;;
-      --auto) auto=1 && continue ;;
-      -R | --repo)
-        (($#)) || why="the -R value is missing"
-        repo="${1-}" && shift && continue
-        ;;
-      --repo=*) repo="${a#--repo=}" && continue ;;
-      -R?*) repo="${a#-R}" && continue ;;
-      -A | --author-email | -b | --body | -F | --body-file | --match-head-commit | -t | --subject)
-        shift
-        continue
-        ;;
-      -*) continue ;;
-      *) ;;
+        --) flags=0 && continue ;;
+        --disable-auto | --help | -h) return 1 ;;
+        --auto) auto=1 && continue ;;
+        -R | --repo)
+          (($#)) || why="the -R value is missing"
+          repo="${1-}" && shift && continue
+          ;;
+        --repo=*) repo="${a#--repo=}" && continue ;;
+        -R?*) repo="${a#-R}" && continue ;;
+        -A | --author-email | -b | --body | -F | --body-file | --match-head-commit | -t | --subject)
+          shift
+          continue
+          ;;
+        -*) continue ;;
+        *) ;;
       esac
     fi
     [[ -z "$sel" ]] && sel="$a"
@@ -222,15 +222,15 @@ _bupm_gh_api() {
     a="$1"
     shift
     case "$a" in
-    -X | --method) method="${1-}" && shift && continue ;;
-    --method=*) method="${a#--method=}" && continue ;;
-    -X?*) method="${a#-X}" && continue ;;
-    -f | --raw-field | -F | --field | -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
-      shift
-      continue
-      ;;
-    -*) continue ;;
-    *) ;;
+      -X | --method) method="${1-}" && shift && continue ;;
+      --method=*) method="${a#--method=}" && continue ;;
+      -X?*) method="${a#-X}" && continue ;;
+      -f | --raw-field | -F | --field | -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
+        shift
+        continue
+        ;;
+      -*) continue ;;
+      *) ;;
     esac
     [[ -z "$endpoint" ]] && endpoint="$a"
   done
@@ -250,12 +250,12 @@ _bupm_curl() {
     a="$1"
     shift
     case "$a" in
-    -X | --request) method="${1-}" && shift && continue ;;
-    --request=*) method="${a#--request=}" && continue ;;
-    -X?*) method="${a#-X}" && continue ;;
-    -T | --upload-file) upload=1 && shift && continue ;;
-    --upload-file=* | -T?*) upload=1 && continue ;;
-    *) ;;
+      -X | --request) method="${1-}" && shift && continue ;;
+      --request=*) method="${a#--request=}" && continue ;;
+      -X?*) method="${a#-X}" && continue ;;
+      -T | --upload-file) upload=1 && shift && continue ;;
+      --upload-file=* | -T?*) upload=1 && continue ;;
+      *) ;;
     esac
     [[ "$a" == *api.github.com/* && -z "$url" ]] && url="$a"
   done
@@ -272,8 +272,8 @@ _bupm_curl() {
 _bupm_is_cd() {
   while (($#)); do
     case "$1" in
-    '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | -p | --) shift ;;
-    *) break ;;
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | -p | --) shift ;;
+      *) break ;;
     esac
   done
   local w="${1-}"
@@ -294,8 +294,8 @@ _bupm_runs_shell() {
   for w in "$@"; do
     if ((lead)); then
       case "$w" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | -p | --) continue ;;
-      *) ;;
+        '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | -p | --) continue ;;
+        *) ;;
       esac
       [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && continue
       lead=0
@@ -307,8 +307,8 @@ _bupm_runs_shell() {
     w="${w##*\\}"
     w="${w,,}"
     case "${w%.exe}" in
-    bash | sh | zsh | dash | ksh | mksh | ash | yash | csh | tcsh | fish | busybox | pwsh | powershell | sudo | doas | su | ssh | at | batch) return 0 ;;
-    *) ;;
+      bash | sh | zsh | dash | ksh | mksh | ash | yash | csh | tcsh | fish | busybox | pwsh | powershell | sudo | doas | su | ssh | at | batch) return 0 ;;
+      *) ;;
     esac
   done
   return 1
@@ -318,11 +318,11 @@ _bupm_runs_shell() {
 _bupm_command() {
   while (($#)); do
     case "$1" in
-    '{' | '}' | '!' | then | do | else | elif | if | while | until | command | time | exec | nohup | -p | --) shift ;;
-    *)
-      [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-      shift
-      ;;
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | time | exec | nohup | -p | --) shift ;;
+      *)
+        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
+        shift
+        ;;
     esac
   done
   (($#)) || return 1
@@ -332,53 +332,53 @@ _bupm_command() {
   cmd="${cmd%.exe}"
   shift
   case "$cmd" in
-  gh)
-    if [[ "${1-}" == pr ]]; then
-      local pre_repo=""
-      shift
-      while (($#)); do
-        case "$1" in
-        -R | --repo) pre_repo="${2-}" && shift 2 ;;
-        --repo=*) pre_repo="${1#--repo=}" && shift ;;
-        -R?*) pre_repo="${1#-R}" && shift ;;
-        *) break ;;
-        esac
-      done
-      if [[ "${1-}" == *[\$\`]* ]]; then
-        BUPM_FORM=gh-pr-merge
-        BUPM_UNRESOLVED="the gh pr subcommand $1 is not literal"
-        return 0
-      fi
-      [[ "${1-}" == edit ]] && _bupm_label_edit "${@:2}"
-      [[ "${1-}" == merge ]] || return 1
-      shift
-      _bupm_gh_pr_merge ${pre_repo:+-R "$pre_repo"} "$@"
-    elif [[ "${1-}" == label && ("${2-}" == delete || "${2-}" == edit) ]]; then
-      local w
-      set -- "${@:3}"
-      while (($#)); do
-        w="$1"
+    gh)
+      if [[ "${1-}" == pr ]]; then
+        local pre_repo=""
         shift
-        case "$w" in
-        -R | --repo | -n | --name | -d | --description | -c | --color) (($#)) && shift ;;
-        -*) ;;
-        *)
-          _bupm_unlabel_value "$w"
-          break
-          ;;
-        esac
-      done
-      return 1
-    elif [[ "${1-}" == issue ]]; then
-      _bupm_label_edit "${@:2}"
-    elif [[ "${1-}" == api ]]; then
-      _bupm_gh_api "${@:2}"
-    else
-      return 1
-    fi
-    ;;
-  curl) _bupm_curl "$@" ;;
-  *) return 1 ;;
+        while (($#)); do
+          case "$1" in
+            -R | --repo) pre_repo="${2-}" && shift 2 ;;
+            --repo=*) pre_repo="${1#--repo=}" && shift ;;
+            -R?*) pre_repo="${1#-R}" && shift ;;
+            *) break ;;
+          esac
+        done
+        if [[ "${1-}" == *[\$\`]* ]]; then
+          BUPM_FORM=gh-pr-merge
+          BUPM_UNRESOLVED="the gh pr subcommand $1 is not literal"
+          return 0
+        fi
+        [[ "${1-}" == edit ]] && _bupm_label_edit "${@:2}"
+        [[ "${1-}" == merge ]] || return 1
+        shift
+        _bupm_gh_pr_merge ${pre_repo:+-R "$pre_repo"} "$@"
+      elif [[ "${1-}" == label && ("${2-}" == delete || "${2-}" == edit) ]]; then
+        local w
+        set -- "${@:3}"
+        while (($#)); do
+          w="$1"
+          shift
+          case "$w" in
+            -R | --repo | -n | --name | -d | --description | -c | --color) (($#)) && shift ;;
+            -*) ;;
+            *)
+              _bupm_unlabel_value "$w"
+              break
+              ;;
+          esac
+        done
+        return 1
+      elif [[ "${1-}" == issue ]]; then
+        _bupm_label_edit "${@:2}"
+      elif [[ "${1-}" == api ]]; then
+        _bupm_gh_api "${@:2}"
+      else
+        return 1
+      fi
+      ;;
+    curl) _bupm_curl "$@" ;;
+    *) return 1 ;;
   esac
 }
 

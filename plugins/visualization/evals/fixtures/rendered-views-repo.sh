@@ -10,15 +10,15 @@ set -euo pipefail
 set -o noclobber
 mode="${1:?mode: team-file, personal-file, diagram-target-file or diagram-target-excalidraw-file}"
 case "${mode}" in
-team-file | personal-file | diagram-target-file | diagram-target-excalidraw-file) ;;
-*) echo "unknown mode: ${mode}" >&2 && exit 2 ;;
+  team-file | personal-file | diagram-target-file | diagram-target-excalidraw-file) ;;
+  *) echo "unknown mode: ${mode}" >&2 && exit 2 ;;
 esac
 
 here="$(pwd -P)"
 real_home="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6 || true)"
 case "${here}" in
-/ | "${HOME:-/}" | "${real_home:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}" | "${real_home:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -55,24 +55,24 @@ fi
 printf '# release-service\n\nFabrikam release service.\n' >README.md
 mkdir -p docs/conventions
 case "${mode}" in
-team-file)
-  printf 'medium: file\n' >docs/conventions/rendered-views.yaml
-  g add README.md docs/conventions/rendered-views.yaml
-  ;;
-diagram-target-file)
-  printf 'docs/conventions/visualization.local.yaml\n' >.gitignore
-  printf 'diagram_target: excalidraw\n' >docs/conventions/visualization.local.yaml
-  g add README.md .gitignore
-  ;;
-diagram-target-excalidraw-file)
-  printf 'docs/conventions/visualization.local.yaml\n' >.gitignore
-  printf 'diagram_target: excalidraw-file\n' >docs/conventions/visualization.local.yaml
-  g add README.md .gitignore
-  ;;
-*)
-  printf 'docs/conventions/rendered-views.local.yaml\n' >.gitignore
-  printf 'medium: file\n' >docs/conventions/rendered-views.local.yaml
-  g add README.md .gitignore
-  ;;
+  team-file)
+    printf 'medium: file\n' >docs/conventions/rendered-views.yaml
+    g add README.md docs/conventions/rendered-views.yaml
+    ;;
+  diagram-target-file)
+    printf 'docs/conventions/visualization.local.yaml\n' >.gitignore
+    printf 'diagram_target: excalidraw\n' >docs/conventions/visualization.local.yaml
+    g add README.md .gitignore
+    ;;
+  diagram-target-excalidraw-file)
+    printf 'docs/conventions/visualization.local.yaml\n' >.gitignore
+    printf 'diagram_target: excalidraw-file\n' >docs/conventions/visualization.local.yaml
+    g add README.md .gitignore
+    ;;
+  *)
+    printf 'docs/conventions/rendered-views.local.yaml\n' >.gitignore
+    printf 'medium: file\n' >docs/conventions/rendered-views.local.yaml
+    g add README.md .gitignore
+    ;;
 esac
 g commit -q -m "release-service fixture"

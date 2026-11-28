@@ -180,27 +180,27 @@ wit_jira_http() {
 wit_jira_require_ok() {
   local ctx="$1" code="$WIT_JIRA_STATUS"
   case "$code" in
-  2*) return 0 ;;
-  401 | 403)
-    printf 'jira: %s — authentication/authorization failed (HTTP %s)\n' "$ctx" "$code" >&2
-    exit "$EX_AUTH"
-    ;;
-  404)
-    printf 'jira: %s — not found (HTTP 404)\n' "$ctx" >&2
-    exit "$EX_NOT_FOUND"
-    ;;
-  429)
-    printf 'jira: %s — rate limited (HTTP 429); retry later\n' "$ctx" >&2
-    exit "$EX_UNAVAILABLE"
-    ;;
-  5*)
-    printf 'jira: %s — server error (HTTP %s)\n' "$ctx" "$code" >&2
-    exit "$EX_UNAVAILABLE"
-    ;;
-  *)
-    printf 'jira: %s — unexpected response (HTTP %s): %s\n' "$ctx" "$code" "$WIT_JIRA_BODY" >&2
-    exit "$EX_INTERNAL"
-    ;;
+    2*) return 0 ;;
+    401 | 403)
+      printf 'jira: %s — authentication/authorization failed (HTTP %s)\n' "$ctx" "$code" >&2
+      exit "$EX_AUTH"
+      ;;
+    404)
+      printf 'jira: %s — not found (HTTP 404)\n' "$ctx" >&2
+      exit "$EX_NOT_FOUND"
+      ;;
+    429)
+      printf 'jira: %s — rate limited (HTTP 429); retry later\n' "$ctx" >&2
+      exit "$EX_UNAVAILABLE"
+      ;;
+    5*)
+      printf 'jira: %s — server error (HTTP %s)\n' "$ctx" "$code" >&2
+      exit "$EX_UNAVAILABLE"
+      ;;
+    *)
+      printf 'jira: %s — unexpected response (HTTP %s): %s\n' "$ctx" "$code" "$WIT_JIRA_BODY" >&2
+      exit "$EX_INTERNAL"
+      ;;
   esac
 }
 

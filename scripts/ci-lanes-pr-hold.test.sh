@@ -562,7 +562,10 @@ else
 fi
 for case in "300 $((budget - 300))" "$budget 0" "$((budget + 60)) 0" " 0" "x 0"; do
   read -r waited want <<<"$case"
-  [[ -n "$want" ]] || { want=$waited; waited=; }
+  [[ -n "$want" ]] || {
+    want=$waited
+    waited=
+  }
   STUB_WAITED="$waited" expect "in the merge queue, after a ${waited:-unread} s wait, a pass at the head passes" 0 2 "#7: no verifier hold: pr-verify passed this head."
   if grep -qxF "reader-env floor-wait=$want" "$TMP_ROOT/log"; then
     ok "after a ${waited:-unread} s wait the verdict reader may wait $want s"

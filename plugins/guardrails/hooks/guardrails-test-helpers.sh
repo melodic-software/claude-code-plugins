@@ -148,57 +148,57 @@ guard_invoke() {
   local -a _gi_envs=() _gi_also=() _gi_libs=()
   while (($#)); do
     case "$1" in
-    --tool)
-      _gi_tool="$2"
-      shift 2
-      ;;
-    --command)
-      _gi_command="$2"
-      shift 2
-      ;;
-    --cwd)
-      _gi_cwd="$2"
-      shift 2
-      ;;
-    --payload)
-      _gi_payload="$2"
-      _gi_have_payload=1
-      shift 2
-      ;;
-    --hook)
-      _gi_hook="$2"
-      shift 2
-      ;;
-    --also)
-      _gi_also+=("$2")
-      shift 2
-      ;;
-    --lib)
-      _gi_libs+=(--lib "$2")
-      shift 2
-      ;;
-    --via)
-      _gi_via="$2"
-      shift 2
-      ;;
-    --chdir)
-      _gi_chdir="$2"
-      shift 2
-      ;;
-    --merge-stderr)
-      _gi_merge=1
-      shift
-      ;;
-    --)
-      shift
-      _gi_envs=("$@")
-      break
-      ;;
-    *)
-      bad "guard_invoke: unknown option '$1'"
-      GUARD_RC=64
-      return 64
-      ;;
+      --tool)
+        _gi_tool="$2"
+        shift 2
+        ;;
+      --command)
+        _gi_command="$2"
+        shift 2
+        ;;
+      --cwd)
+        _gi_cwd="$2"
+        shift 2
+        ;;
+      --payload)
+        _gi_payload="$2"
+        _gi_have_payload=1
+        shift 2
+        ;;
+      --hook)
+        _gi_hook="$2"
+        shift 2
+        ;;
+      --also)
+        _gi_also+=("$2")
+        shift 2
+        ;;
+      --lib)
+        _gi_libs+=(--lib "$2")
+        shift 2
+        ;;
+      --via)
+        _gi_via="$2"
+        shift 2
+        ;;
+      --chdir)
+        _gi_chdir="$2"
+        shift 2
+        ;;
+      --merge-stderr)
+        _gi_merge=1
+        shift
+        ;;
+      --)
+        shift
+        _gi_envs=("$@")
+        break
+        ;;
+      *)
+        bad "guard_invoke: unknown option '$1'"
+        GUARD_RC=64
+        return 64
+        ;;
     esac
   done
   if ((_gi_have_payload == 0)); then
@@ -209,16 +209,16 @@ guard_invoke() {
   local -a _gi_argv=()
   if ((${#_gi_envs[@]})); then _gi_argv=(env "${_gi_envs[@]}"); fi
   case "$_gi_via" in
-  direct) _gi_argv+=(bash "$_gi_hook") ;;
-  dispatched)
-    _gi_argv+=(bash "$GUARD_DISPATCH" ${_gi_libs[@]+"${_gi_libs[@]}"} "$_gi_hook"
-      ${_gi_also[@]+"${_gi_also[@]}"})
-    ;;
-  *)
-    bad "guard_invoke: unknown --via '$_gi_via'"
-    GUARD_RC=64
-    return 64
-    ;;
+    direct) _gi_argv+=(bash "$_gi_hook") ;;
+    dispatched)
+      _gi_argv+=(bash "$GUARD_DISPATCH" ${_gi_libs[@]+"${_gi_libs[@]}"} "$_gi_hook"
+        ${_gi_also[@]+"${_gi_also[@]}"})
+      ;;
+    *)
+      bad "guard_invoke: unknown --via '$_gi_via'"
+      GUARD_RC=64
+      return 64
+      ;;
   esac
   local _gi_errf="${TEST_TMPDIR:?guard_invoke needs TEST_TMPDIR}/guard-invoke.err"
   GUARD_RC=0

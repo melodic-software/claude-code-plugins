@@ -22,11 +22,11 @@ emit() {
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-*) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *) ;;
 esac
 
 if ! command -v claude >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then

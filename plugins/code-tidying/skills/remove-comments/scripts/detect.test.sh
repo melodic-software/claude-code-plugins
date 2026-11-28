@@ -32,14 +32,14 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "contains: $3" "$2" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "absent: $3" "present" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "absent: $3" "present" ;;
+    *) pass "$1" ;;
   esac
 }
 
@@ -117,16 +117,13 @@ assert_not_contains "code identifier 'previously' (no comment) not flagged" "$cl
 assert_not_contains "UTF-8 / SHA-256 not a ticket ref" "$clean_out" "Finding shape: ticket-pr-residue"
 assert_not_contains "sanctioned TODO(#123) not flagged" "$clean_out" "Finding line: 5"
 
-
 strings_out="$(bash "$DETECT" "$STRINGS")"
 assert_not_contains "residue words inside a quoted URL are not flagged" "$strings_out" "Finding line: 1"
 assert_contains "real comment after a closed string is still flagged" "$strings_out" "Finding line: 2"
 assert_contains "apostrophe in comment prose does not suppress residue" "$strings_out" "Finding line: 3"
 
-
 ticket_out="$(bash "$DETECT" "$TICKET")"
 assert_contains "bare JIRA-123 key detected" "$ticket_out" "Finding shape: ticket-pr-residue"
-
 
 opt_out="$(bash "$DETECT" "$OPTOUT")"
 assert_contains "control residue still detected" "$opt_out" "Finding shape: plan-reference"
@@ -168,7 +165,6 @@ assert_not_contains "relative target is not reported as files=0" "$rel_out" "fil
 printf '%s\n' "rel.py" >"$SUBDIR/rel-paths.txt"
 relpf_out="$(cd "$SUBDIR" && bash "$DETECT" --paths-file rel-paths.txt)"
 assert_contains "relative --paths-file target audited from subdir cwd" "$relpf_out" "Finding shape: history-narration"
-
 
 REPO9="$TEST_TMPDIR/repo9"
 mkdir -p "$REPO9"
@@ -217,7 +213,6 @@ git -C "$REPO12" add -N new.py
 worktree_rename_out="$(cd "$REPO12" && bash "$DETECT")"
 assert_not_contains "worktree-column rename is not reported as files=0" "$worktree_rename_out" "files=0"
 assert_contains "worktree-column rename resolves to the new path" "$worktree_rename_out" "Summary file: new.py"
-
 
 SKILL_MD="$SCRIPT_DIR/../actions/audit.md"
 PREVIEW_SCRIPT="$SCRIPT_DIR/../../../scripts/changed-code-files.sh"
@@ -269,11 +264,11 @@ else
     for audited in ${audited_paths[@]+"${audited_paths[@]}"}; do
       [[ -z "$audited" ]] && continue
       case "$skill_out" in
-      *"$audited"*) ;;
-      *)
-        parity_ok=0
-        printf '  detect.sh audited but preview missed: %s\n' "$audited" >&2
-        ;;
+        *"$audited"*) ;;
+        *)
+          parity_ok=0
+          printf '  detect.sh audited but preview missed: %s\n' "$audited" >&2
+          ;;
       esac
     done
     if [[ "$parity_ok" -eq 1 ]]; then
@@ -475,7 +470,6 @@ assert_contains "origin-note reports the branch-bearing line" "$origin_both_out"
 assert_contains "ticket-pr-residue reports the same line" "$origin_both_out" "Finding shape: ticket-pr-residue"
 assert_contains "double-fire is one T1 and one T2" "$origin_both_out" "T1=1 T2=1 T3=0"
 
-
 PROSE_NEG="$TEST_TMPDIR/prose-neg.yml"
 cat >"$PROSE_NEG" <<'EOF'
 # runs on every pull request before merge
@@ -492,7 +486,6 @@ cat >"$FEATURE_BRANCH" <<'EOF'
 EOF
 feature_branch_out="$(bash "$DETECT" "$FEATURE_BRANCH")"
 assert_contains "from the feature branch is ticket-pr-residue" "$feature_branch_out" "Finding shape: ticket-pr-residue"
-
 
 CUE_N=0
 cue_file() {
@@ -622,7 +615,8 @@ wrap_fixture() {
 wrap_count() { grep -c '^Finding shape:' <<<"$1" || true; }
 assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture basic <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture basic <<'EOF'
 x = 1
 # grouped for speed (ci-perf Phase
 # 6b) and nothing else
@@ -635,7 +629,8 @@ assert_not_contains "wrapped finding is not repeated on the second line" "$wrap_
 assert_contains "wrapped excerpt shows both halves" "$wrap_out" "Finding excerpt: grouped for speed (ci-perf Phase 6b) and nothing else"
 assert_contains "wrapped finding is counted once" "$wrap_out" "T1=0 T2=1 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture tier1 <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture tier1 <<'EOF'
 # tuned as you
 # asked last week
 EOF
@@ -643,14 +638,16 @@ EOF
 assert_contains "wrapped tier-1 cue is found" "$wrap_out" "Finding shape: conversational-antecedent"
 assert_contains "wrapped tier-1 cue sits on the first line" "$wrap_out" "Finding line: 1"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture slashes <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture slashes <<'EOF'
 // used
 // to be a list
 EOF
 )")"
 assert_contains "wrapped cue over // comments" "$wrap_out" "Finding shape: history-narration"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture block <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture block <<'EOF'
 /*
  * the old
  * shared group is gone
@@ -660,14 +657,16 @@ EOF
 assert_contains "wrapped cue over block-comment lines" "$wrap_out" "Finding shape: history-narration-weak"
 assert_contains "block-comment finding sits on the first line" "$wrap_out" "Finding line: 2"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture once <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture once <<'EOF'
 # keeps the order as before
 # for every caller
 EOF
 )")"
 assert_eq "a single-line finding is not reported again when joined" "1" "$(wrap_count "$wrap_out")"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture both <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture both <<'EOF'
 # as before, see PR #45
 # and the old shared group
 EOF
@@ -676,7 +675,8 @@ assert_eq "two lines with own findings give three findings" "3" "$(wrap_count "$
 first_line="$(grep -m1 '^Finding line:' <<<"$wrap_out")"
 assert_eq "own findings keep line order" "Finding line: 1" "$first_line"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture nojoin <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture nojoin <<'EOF'
 # grouped (ci-perf Phase
 value = 6
 # 6b) ends here
@@ -688,14 +688,16 @@ EOF
 )")"
 assert_contains "no join across code or a blank comment line" "$wrap_out" "T1=0 T2=0 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture trailing <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture trailing <<'EOF'
 # grouped (ci-perf Phase
 value = 6  # 6b) ends here
 EOF
 )")"
 assert_contains "code line with a trailing comment starts no join" "$wrap_out" "T1=0 T2=0 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture ignore <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture ignore <<'EOF'
 # grouped (ci-perf Phase
 # 6b) ends here comment-residue-ignore
 # ok (ci-perf Phase comment-residue-ignore
@@ -707,20 +709,21 @@ EOF
 )")"
 assert_contains "opt-out marker suppresses a joined finding" "$wrap_out" "T1=0 T2=0 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture license <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture license <<'EOF'
 # SPDX-License-Identifier: MIT
 # vendored: ported
 # from upstream
 EOF
 )")"
 assert_contains "wrapped origin cue inside a license block is exempt" "$wrap_out" "T1=0 T2=0 T3=0"
-wrap_out="$(bash "$DETECT" "$(wrap_fixture originwrap <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture originwrap <<'EOF'
 # vendored: ported
 # from upstream
 EOF
 )")"
 assert_contains "wrapped origin cue outside a license block is found" "$wrap_out" "Finding shape: origin-note"
-
 
 REPOUP="$TEST_TMPDIR/repoup"
 mkdir -p "$REPOUP/gen"
@@ -761,7 +764,6 @@ assert_exit "--exclude-from with a missing file exits 2" 2 "$ex_missing_exit"
 ex_noval_exit=0
 timeout 10 bash "$DETECT" --exclude-from >/dev/null 2>&1 || ex_noval_exit=$?
 assert_exit "--exclude-from with no value exits 2" 2 "$ex_noval_exit"
-
 
 WORK="$TEST_TMPDIR/workaround.sh"
 cat >"$WORK" <<'EOF'
@@ -819,7 +821,6 @@ assert_contains "tidy's old #14 example is flagged" "$(bash "$DETECT" "$TIDY_OLD
 TIDY_NEW="$TEST_TMPDIR/tidy-new.cs"
 printf '%s\n' '// Workaround: the IDE locks analyzer DLLs; output to bin/cli/ when not building inside it, and remove when the IDE releases the lock after a build' >"$TIDY_NEW"
 assert_contains "tidy's new #14 example is not flagged" "$(bash "$DETECT" "$TIDY_NEW")" "T1=0 T2=0 T3=0"
-
 
 REPOADD="$TEST_TMPDIR/repoadd"
 mkdir -p "$REPOADD"

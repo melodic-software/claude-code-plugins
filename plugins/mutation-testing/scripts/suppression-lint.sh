@@ -47,16 +47,16 @@ is_calendar_iso_date() {
   m=$((10#${BASH_REMATCH[2]}))
   d=$((10#${BASH_REMATCH[3]}))
   case "$m" in
-  1 | 3 | 5 | 7 | 8 | 10 | 12) max=31 ;;
-  4 | 6 | 9 | 11) max=30 ;;
-  2)
-    if ((y % 400 == 0 || (y % 4 == 0 && y % 100 != 0))); then
-      max=29
-    else
-      max=28
-    fi
-    ;;
-  *) return 1 ;;
+    1 | 3 | 5 | 7 | 8 | 10 | 12) max=31 ;;
+    4 | 6 | 9 | 11) max=30 ;;
+    2)
+      if ((y % 400 == 0 || (y % 4 == 0 && y % 100 != 0))); then
+        max=29
+      else
+        max=28
+      fi
+      ;;
+    *) return 1 ;;
   esac
   ((d >= 1 && d <= max))
 }
@@ -202,27 +202,27 @@ records=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --kinds)
-    [[ $# -ge 2 ]] || die "--kinds needs a file"
-    kinds_file="$2"
-    shift 2
-    ;;
-  --)
-    shift
-    [[ $# -eq 0 ]] || records+=("$@")
-    break
-    ;;
-  -?*)
-    die "unknown argument: $1"
-    ;;
-  *)
-    records+=("$1")
-    shift
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --kinds)
+      [[ $# -ge 2 ]] || die "--kinds needs a file"
+      kinds_file="$2"
+      shift 2
+      ;;
+    --)
+      shift
+      [[ $# -eq 0 ]] || records+=("$@")
+      break
+      ;;
+    -?*)
+      die "unknown argument: $1"
+      ;;
+    *)
+      records+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -237,8 +237,8 @@ kinds_list="${kinds//$'\n'/, }"
 
 is_kind() {
   case " $kinds_flat " in
-  *" $1 "*) return 0 ;;
-  *) return 1 ;;
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -350,39 +350,39 @@ for record in "${records[@]}"; do
 
   while IFS="$TAB" read -r tag f1 f2; do
     case "$tag" in
-    E)
-      grade_entry
-      reset_entry
-      cur_id="$f1"
-      ;;
-    K)
-      case "$f1" in
-      check)
-        cur_check="$f2"
-        has_check=1
+      E)
+        grade_entry
+        reset_entry
+        cur_id="$f1"
         ;;
-      claim)
-        cur_claim="$f2"
-        has_claim=1
+      K)
+        case "$f1" in
+          check)
+            cur_check="$f2"
+            has_check=1
+            ;;
+          claim)
+            cur_claim="$f2"
+            has_claim=1
+            ;;
+          reason) [[ -z "$f2" ]] || has_reason=1 ;;
+          date)
+            if [[ -n "$f2" ]]; then
+              has_date=1
+              is_calendar_iso_date "$f2" ||
+                cur_defects="${cur_defects:+$cur_defects; }date is not ISO-8601 (YYYY-MM-DD): $f2"
+            fi
+            ;;
+          *) cur_defects="${cur_defects:+$cur_defects; }unrecognized key: $f1" ;;
+        esac
         ;;
-      reason) [[ -z "$f2" ]] || has_reason=1 ;;
-      date)
-        if [[ -n "$f2" ]]; then
-          has_date=1
-          is_calendar_iso_date "$f2" ||
-            cur_defects="${cur_defects:+$cur_defects; }date is not ISO-8601 (YYYY-MM-DD): $f2"
-        fi
-        ;;
-      *) cur_defects="${cur_defects:+$cur_defects; }unrecognized key: $f1" ;;
-      esac
-      ;;
-    S)
-      cur_sites="${cur_sites:+$cur_sites
+      S)
+        cur_sites="${cur_sites:+$cur_sites
 }$f1$TAB$f2"
-      site_count=$((site_count + 1))
-      ;;
-    X) cur_defects="${cur_defects:+$cur_defects; }$f1" ;;
-    *) ;;
+        site_count=$((site_count + 1))
+        ;;
+      X) cur_defects="${cur_defects:+$cur_defects; }$f1" ;;
+      *) ;;
     esac
   done <<<"$stream"
   grade_entry

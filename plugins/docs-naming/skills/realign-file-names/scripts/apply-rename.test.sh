@@ -499,11 +499,11 @@ SHARD_COUNT=2
 
 SHARD="${APPLY_RENAME_TEST_SHARD:-}"
 case "$SHARD" in
-"" | 1 | 2) ;;
-*)
-  printf 'APPLY_RENAME_TEST_SHARD must be 1 or 2, or unset to run every group; got %s\n' "$SHARD" >&2
-  exit 2
-  ;;
+  "" | 1 | 2) ;;
+  *)
+    printf 'APPLY_RENAME_TEST_SHARD must be 1 or 2, or unset to run every group; got %s\n' "$SHARD" >&2
+    exit 2
+    ;;
 esac
 
 listed=" "

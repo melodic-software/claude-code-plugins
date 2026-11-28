@@ -47,14 +47,14 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "unexpected substring: $3" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "unexpected substring: $3" ;;
+    *) pass "$1" ;;
   esac
 }
 assert_file_exists() {
@@ -65,7 +65,6 @@ if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed" >&2
   exit 0
 fi
-
 
 make_fixture_dir() {
   local case_dir="$TEST_TMPDIR/case-$CASE_NUM"
@@ -110,7 +109,6 @@ run_check_dir() {
     bash "$SCRIPT" 2>&1
 }
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 
@@ -137,7 +135,6 @@ assert_not_contains "case-1: no orphan reported" "$out" "ORPHAN"
 assert_not_contains "case-1: no new reported" "$out" "NEW     "
 assert_contains "case-1: states the declared marketplace count" "$out" "Marketplaces declared in the audited file: 1"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 
@@ -163,7 +160,6 @@ assert_contains "case-2: orphan listed" "$out" "removed-plugin@market1"
 assert_contains "case-2: marked as a removal candidate" "$out" "(false, removal candidate)"
 assert_contains "case-2: summary names the fix script for an orphan" "$out" "run fix-plugin-drift.sh"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 
@@ -184,7 +180,6 @@ out=$(run_check "$case_dir") || true
 
 assert_contains "case-3: true-orphan listed" "$out" "user-enabled-but-removed@market1"
 assert_contains "case-3: marked manual review" "$out" "manual review required"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -212,7 +207,6 @@ assert_contains "case-4: another-new listed" "$out" "another-new@market1"
 assert_not_contains "case-4: summary names no fix script without an orphan" "$out" "fix-plugin-drift.sh"
 assert_not_contains "case-4: no OK line beside NEW" "$out" "OK    no drift"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 
@@ -231,7 +225,6 @@ out=$(run_check "$case_dir") || exit_code=$?
 assert_contains "case-5: SKIP shown" "$out" "SKIP"
 assert_contains "case-5: fetch reason" "$out" "upstream fetch failed"
 assert_exit "case-5: skip alone does not fail (exit 0)" 0 "$exit_code"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -254,7 +247,6 @@ out=$(run_check "$case_dir") || true
 assert_contains "case-6: RENAME heading present" "$out" "RENAME?"
 assert_contains "case-6: rename pair shown" "$out" "frontend-design -> frontend-designer"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 
@@ -270,7 +262,6 @@ assert_exit "case-7: exit 0" 0 "$exit_code"
 assert_contains "case-7: states a zero marketplace count" "$out" "Marketplaces declared in the audited file: 0"
 assert_contains "case-7: coverage line with nothing undeclared" "$out" \
   "Not diffed: 0 enabledPlugins keys name a marketplace this file does not declare"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -288,7 +279,6 @@ assert_contains "case-7c: coverage names count and keys, control char as ?" "$ou
 if [[ "$out" == *$'\e'* ]]; then raw_esc=yes; else raw_esc=no; fi
 assert_eq "case-7c: no raw ESC byte in the output" "no" "$raw_esc"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 
@@ -303,7 +293,6 @@ out=$(run_check "$case_dir") || exit_code=$?
 assert_exit "case-7b: array extraKnownMarketplaces exits 2" 2 "$exit_code"
 assert_contains "case-7b: names the unreadable key" "$out" "cannot read extraKnownMarketplaces"
 assert_not_contains "case-7b: never counts array indices as marketplaces" "$out" "Marketplaces declared in the audited file: 2"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -334,7 +323,6 @@ new_name=$(jq -r '.[0].new_upstream[0].name // ""' "$OUTPUT_JSON_PATH")
 assert_eq "case-8: JSON orphan name" "removed" "$orphan_name"
 assert_eq "case-8: JSON new name" "newcomer" "$new_name"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")
@@ -364,7 +352,6 @@ assert_contains "case-9: ORPHAN header present" "$out" "ORPHAN"
 assert_contains "case-9: gone listed as orphan" "$out" "gone@local-market"
 assert_not_contains "case-9: no SKIP" "$out" "SKIP"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")
@@ -390,7 +377,6 @@ assert_exit "case-10: directory no drift exits 0" 0 "$exit_code"
 assert_contains "case-10: shows OK" "$out" "OK    no drift"
 assert_contains "case-10: header names directory source" "$out" "directory:"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")
@@ -412,7 +398,6 @@ assert_contains "case-11: reason names resolved path" "$out" \
   "directory catalog not found at $project_dir/missing/.claude-plugin/marketplace.json"
 assert_exit "case-11: skip alone does not fail (exit 0)" 0 "$exit_code"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")
@@ -433,7 +418,6 @@ out=$(run_check_dir "$project_dir") || exit_code=$?
 assert_contains "case-12: SKIP shown" "$out" "SKIP"
 assert_contains "case-12: invalid JSON reason" "$out" "directory catalog is not valid JSON"
 assert_exit "case-12: skip alone does not fail (exit 0)" 0 "$exit_code"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -475,7 +459,6 @@ assert_eq "case-13: repo block source" "repo" "$remote_source"
 assert_eq "case-13: directory block new name" "fresh" "$local_new"
 assert_eq "case-13: repo block still takes fixture route" "ok" "$remote_status"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")
@@ -509,7 +492,6 @@ assert_not_contains "case-14: header does not name repo" "$out" "owner/dual"
 assert_contains "case-14: on-disk plugin listed" "$out" "on-disk-only@dual-market"
 assert_not_contains "case-14: fixture decoy not consulted" "$out" "decoy-from-fixture"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")
@@ -533,7 +515,6 @@ out=$(run_check_dir "$project_dir") || exit_code=$?
 assert_exit "case-15: normalized subpath resolves (exit 0)" 0 "$exit_code"
 assert_contains "case-15: header shows normalized path" "$out" "directory:$project_dir/catalogs/sub)"
 assert_contains "case-15: shows OK" "$out" "OK    no drift"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -560,7 +541,6 @@ assert_exit "case-16: absolute path resolves (exit 0)" 0 "$exit_code"
 assert_contains "case-16: header shows absolute path" "$out" "directory:$external_dir)"
 assert_contains "case-16: shows OK" "$out" "OK    no drift"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")
@@ -580,7 +560,6 @@ out=$(run_check_dir "$project_dir") || exit_code=$?
 assert_contains "case-17: SKIP shown" "$out" "SKIP"
 assert_contains "case-17: falls back to no-repo reason" "$out" "no source.repo declared"
 assert_exit "case-17: exit 0" 0 "$exit_code"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -623,7 +602,6 @@ assert_jq "case-18: JSON orphans are the exact CR-bearing names" "$OUTPUT_JSON_P
 assert_jq "case-18: nothing new, no rename" "$OUTPUT_JSON_PATH" \
   '.[0].new_upstream == [] and .[0].renames == []'
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 
@@ -652,7 +630,6 @@ assert_jq "case-19: orphan name is exact" "$OUTPUT_JSON_PATH" \
 assert_jq "case-19: new name is exact" "$OUTPUT_JSON_PATH" \
   '.[0].new_upstream == [{name: "c=/d", marketplace: "market1"}]'
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")
@@ -678,7 +655,6 @@ assert_contains "case-20: displayed pair shows the CR as ?" "$out" "frontend-des
 assert_jq "case-20: JSON pair keeps the CR and is labeled heuristic" "$OUTPUT_JSON_PATH" \
   '.[0].renames == [{from: "frontend-design\r", to: "frontend-designer", marketplace: "mk", source: "heuristic"}]'
 
-
 CASE_NUM=$((CASE_NUM + 1))
 defs=$(sed -n "/^JQ_DEFS='/,/'\$/p" "$SCRIPT")
 unbound=""
@@ -690,7 +666,6 @@ while IFS= read -r var; do
 done < <(grep -oE '\$[A-Za-z_]+' <<<"$defs" | sort -u)
 assert_eq "case-21: JQ_DEFS names no unbound variable" "" "$unbound"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 write_settings "$case_dir/settings.json" '{"enabledPlugins": {"a@mk": true}}'
@@ -698,7 +673,6 @@ exit_code=0
 out=$(SETTINGS_AUDIT_OUTPUT_JSON="$case_dir/findings.json" run_check "$case_dir") || exit_code=$?
 assert_exit "case-22: exits 0" 0 "$exit_code"
 assert_jq "case-22: the findings file holds []" "$case_dir/findings.json" '. == []'
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -720,7 +694,6 @@ assert_jq "case-23: every invalid repo is a skip with its reason" "$case_dir/fin
   '(map(select(.status == "skipped" and .skip_reason == "invalid source.repo")) | length) == 3'
 assert_contains "case-23: the SKIP line says why" "$out" "source.repo is not owner/name"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 write_settings "$case_dir/settings.json" '{
@@ -738,7 +711,6 @@ assert_contains "case-24: false is a removal candidate" "$out" "f@mk"
 assert_eq "case-24: only one removal candidate" "1" "$(grep -c 'removal candidate' <<<"$out")"
 assert_contains "case-24: a string value is manual review" "$out" '("yes", manual review required)'
 assert_contains "case-24: null is manual review" "$out" '(null, manual review required)'
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -767,7 +739,6 @@ assert_contains "case-25: settings-file remediation" "$out" \
   "replace the key in this file, or open a Claude Code session in this checkout and commit the rewrite it makes"
 assert_not_contains "case-25: the similar name is not the reported target" "$out" "old-name -> old-name-extra"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 write_settings "$case_dir/settings.json" '{
@@ -790,7 +761,6 @@ assert_exit "case-26: a chained orphan exits 1" 1 "$exit_code"
 assert_jq "case-26: the rename names the final name c" "$OUTPUT_JSON_PATH" \
   '.[0].renames == [{from: "a", to: "c", marketplace: "mkt", source: "renames"}]'
 assert_not_contains "case-26: the intermediate name is not the target" "$out" "a -> b"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -821,7 +791,6 @@ assert_contains "case-27: REMOVED heading" "$out" "REMOVED"
 assert_not_contains "case-27: no ORPHAN heading" "$out" "ORPHAN"
 assert_not_contains "case-27: no rename to null" "$out" "-> null"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 write_settings "$case_dir/settings.json" '{
@@ -844,7 +813,6 @@ assert_jq "case-28: the orphan says the chain cycles" "$OUTPUT_JSON_PATH" \
 assert_jq "case-28: no rename row and no removed row" "$OUTPUT_JSON_PATH" \
   '.[0].renames == [] and .[0].removed == []'
 assert_contains "case-28: the cycle reason is printed" "$out" "renames chain cycles"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -879,7 +847,6 @@ assert_eq "case-29: the clone file is unchanged" "$before" "$after"
 assert_eq "case-29: no known_marketplaces.json was created" "no" \
   "$([[ -e "$TEST_TMPDIR/home/.claude/plugins/known_marketplaces.json" ]] && echo yes || echo no)"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 install_dir="$case_dir/recorded-clone"
@@ -909,7 +876,6 @@ assert_jq "case-30: the recorded clone supplied the new plugin" "$OUTPUT_JSON_PA
 assert_not_contains "case-30: curl was not run" "$out" "curl-was-called"
 assert_eq "case-30: known_marketplaces.json is unchanged" "$known_before" "$known_after"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 prec_root="$TEST_TMPDIR/home/.claude/plugins/marketplaces/prec/.claude-plugin"
@@ -937,7 +903,6 @@ assert_jq "case-31: the fixture plugin is the one reported" "$OUTPUT_JSON_PATH" 
   '.[0].new_upstream == [{name: "from-fixture", marketplace: "prec"}]'
 assert_not_contains "case-31: the local clone was not read" "$out" "from-clone"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 write_settings "$case_dir/managed-settings.json" '{
@@ -957,7 +922,6 @@ out=$(NO_COLOR=1 \
 assert_exit "case-32: managed rename exits 1" 1 "$exit_code"
 assert_contains "case-32: managed remediation" "$out" "update managed enabledPlugins"
 assert_not_contains "case-32: no settings-file rewrite sentence" "$out" "replace the key in this file"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -981,7 +945,6 @@ assert_exit "case-33: directory rename exits 1" 1 "$exit_code"
 assert_eq "case-33: directory source stays directory" "directory" "$(jq -r '.[0].source' "$OUTPUT_JSON_PATH")"
 assert_jq "case-33: the directory catalog named unrelated" "$OUTPUT_JSON_PATH" \
   '.[0].renames == [{from: "old-name", to: "unrelated", marketplace: "local-market", source: "renames"}]'
-
 
 printf '\nPASS %d, FAIL %d\n' "$PASSED" "$FAILED"
 if [[ "$FAILED" -eq 0 ]]; then

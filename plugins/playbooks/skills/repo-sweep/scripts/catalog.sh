@@ -5,15 +5,15 @@ set -euo pipefail
 block="" id="" file=""
 while (($#)); do
   case $1 in
-  --override | --notes)
-    block=${1#--}
-    id=${2-}
-    shift 2 || break
-    ;;
-  *)
-    file=$1
-    shift
-    ;;
+    --override | --notes)
+      block=${1#--}
+      id=${2-}
+      shift 2 || break
+      ;;
+    *)
+      file=$1
+      shift
+      ;;
   esac
 done
 if [[ -z $file || ! -f $file || (-n $block && -z $id) ]]; then

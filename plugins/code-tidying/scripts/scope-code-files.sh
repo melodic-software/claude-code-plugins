@@ -15,30 +15,30 @@ MAX=""
 BRANCH_ONLY=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --branch-only)
-    BRANCH_ONLY=1
-    shift
-    ;;
-  --base)
-    [[ $# -ge 2 ]] || {
-      echo "scope-code-files: --base needs a ref" >&2
+    --branch-only)
+      BRANCH_ONLY=1
+      shift
+      ;;
+    --base)
+      [[ $# -ge 2 ]] || {
+        echo "scope-code-files: --base needs a ref" >&2
+        exit 2
+      }
+      BASE="$2"
+      shift 2
+      ;;
+    --max)
+      [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || {
+        echo "scope-code-files: --max needs a number" >&2
+        exit 2
+      }
+      MAX="$2"
+      shift 2
+      ;;
+    *)
+      echo "scope-code-files: unknown argument $1" >&2
       exit 2
-    }
-    BASE="$2"
-    shift 2
-    ;;
-  --max)
-    [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || {
-      echo "scope-code-files: --max needs a number" >&2
-      exit 2
-    }
-    MAX="$2"
-    shift 2
-    ;;
-  *)
-    echo "scope-code-files: unknown argument $1" >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 

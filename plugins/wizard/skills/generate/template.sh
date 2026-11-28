@@ -27,8 +27,8 @@ TOTAL_STAGES=0
 _WIZARD_DRY_RUN=0
 for __wiz_arg in "$@"; do
   case "$__wiz_arg" in
-  --dry-run) _WIZARD_DRY_RUN=1 ;;
-  *) fatal "unknown option: $__wiz_arg (the only option is --dry-run)" ;;
+    --dry-run) _WIZARD_DRY_RUN=1 ;;
+    *) fatal "unknown option: $__wiz_arg (the only option is --dry-run)" ;;
   esac
 done
 unset __wiz_arg
@@ -198,15 +198,15 @@ _existing() {
   val="${line#*=}"
   if [[ ${#val} -ge 2 ]]; then
     case "$val" in
-    \'*\')
-      val="${val:1:${#val}-2}"
-      val="${val//"$esc"/\'}"
-      ;;
-    \"*\")
-      val="${val:1:${#val}-2}"
-      [[ "$val" != *[\\\$\"\`]* ]] || return 1
-      ;;
-    *) ;;
+      \'*\')
+        val="${val:1:${#val}-2}"
+        val="${val//"$esc"/\'}"
+        ;;
+      \"*\")
+        val="${val:1:${#val}-2}"
+        [[ "$val" != *[\\\$\"\`]* ]] || return 1
+        ;;
+      *) ;;
     esac
   fi
   printf '%s' "$val"
@@ -227,8 +227,8 @@ _resolve_link() {
     ((hops <= 40)) || return 1
     link=$(readlink -- "$path") || return 1
     case "$link" in
-    /*) path="$link" ;;
-    *) path="$(dirname -- "$path")/$link" ;;
+      /*) path="$link" ;;
+      *) path="$(dirname -- "$path")/$link" ;;
     esac
   done
   dir=$(CDPATH='' cd -P -- "$(dirname -- "$path")" 2>/dev/null && pwd -P) || return 1
@@ -259,24 +259,24 @@ _check_env_target() {
 _assignable_key() {
   local __wiz_decl
   case "$1" in
-  __wiz_* | _WIZARD_* | _ENV_* | _STAGE_INDEX | ENV_FILE | TOTAL_STAGES | \
-    WRITTEN_ENV | WRITTEN_SECRET | WRITTEN_VAR | SKIPPED | GH_REPO | \
-    GH_REPO_DECLINED | BOLD | DIM | RESET | BLUE | GREEN | YELLOW | RED)
-    fatal "reserved key name: '$1' (the wizard library uses it; pick another name)"
-    ;;
-  BASH | BASHOPTS | BASHPID | BASH_* | COMP_* | COMPREPLY | COPROC | DIRSTACK | \
-    EPOCHREALTIME | EPOCHSECONDS | EUID | FUNCNAME | GROUPS | HISTCMD | HOSTNAME | \
-    HOSTTYPE | LINENO | MACHTYPE | MAPFILE | OLDPWD | OPTARG | OPTIND | OSTYPE | \
-    PIPESTATUS | PPID | PWD | RANDOM | READLINE_* | REPLY | SECONDS | SHELLOPTS | \
-    SHLVL | SRANDOM | UID | CDPATH | CHILD_MAX | COLUMNS | EMACS | ENV | EXECIGNORE | \
-    FCEDIT | FIGNORE | FUNCNEST | GLOBIGNORE | GLOBSORT | HISTCONTROL | HISTFILE | \
-    HISTFILESIZE | HISTIGNORE | HISTSIZE | HISTTIMEFORMAT | HOME | HOSTFILE | IFS | \
-    IGNOREEOF | INPUTRC | INSIDE_EMACS | LANG | LC_* | LINES | MAIL | MAILCHECK | \
-    MAILPATH | OPTERR | PATH | POSIXLY_CORRECT | PROMPT_COMMAND | PROMPT_DIRTRIM | \
-    PS0 | PS1 | PS2 | PS3 | PS4 | SHELL | TIMEFORMAT | TMOUT | TMPDIR | LD_* | DYLD_*)
-    fatal "reserved key name: '$1' (the shell itself uses it; pick another name)"
-    ;;
-  *) ;;
+    __wiz_* | _WIZARD_* | _ENV_* | _STAGE_INDEX | ENV_FILE | TOTAL_STAGES | \
+      WRITTEN_ENV | WRITTEN_SECRET | WRITTEN_VAR | SKIPPED | GH_REPO | \
+      GH_REPO_DECLINED | BOLD | DIM | RESET | BLUE | GREEN | YELLOW | RED)
+      fatal "reserved key name: '$1' (the wizard library uses it; pick another name)"
+      ;;
+    BASH | BASHOPTS | BASHPID | BASH_* | COMP_* | COMPREPLY | COPROC | DIRSTACK | \
+      EPOCHREALTIME | EPOCHSECONDS | EUID | FUNCNAME | GROUPS | HISTCMD | HOSTNAME | \
+      HOSTTYPE | LINENO | MACHTYPE | MAPFILE | OLDPWD | OPTARG | OPTIND | OSTYPE | \
+      PIPESTATUS | PPID | PWD | RANDOM | READLINE_* | REPLY | SECONDS | SHELLOPTS | \
+      SHLVL | SRANDOM | UID | CDPATH | CHILD_MAX | COLUMNS | EMACS | ENV | EXECIGNORE | \
+      FCEDIT | FIGNORE | FUNCNEST | GLOBIGNORE | GLOBSORT | HISTCONTROL | HISTFILE | \
+      HISTFILESIZE | HISTIGNORE | HISTSIZE | HISTTIMEFORMAT | HOME | HOSTFILE | IFS | \
+      IGNOREEOF | INPUTRC | INSIDE_EMACS | LANG | LC_* | LINES | MAIL | MAILCHECK | \
+      MAILPATH | OPTERR | PATH | POSIXLY_CORRECT | PROMPT_COMMAND | PROMPT_DIRTRIM | \
+      PS0 | PS1 | PS2 | PS3 | PS4 | SHELL | TIMEFORMAT | TMOUT | TMPDIR | LD_* | DYLD_*)
+      fatal "reserved key name: '$1' (the shell itself uses it; pick another name)"
+      ;;
+    *) ;;
   esac
   __wiz_decl=$(declare -p -- "$1" 2>/dev/null) || return 0
   __wiz_decl=${__wiz_decl#declare -}
@@ -304,8 +304,8 @@ ask() {
 }
 
 case "${OSTYPE:-}" in
-darwin*) _WIZARD_LINE_MAX=1023 ;;
-*) _WIZARD_LINE_MAX=4095 ;;
+  darwin*) _WIZARD_LINE_MAX=1023 ;;
+  *) _WIZARD_LINE_MAX=4095 ;;
 esac
 
 # shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot

@@ -622,7 +622,6 @@ else
     "$(cat "$winrepo/AGENTS.md")" "$(cat "$bsrepo/AGENTS.md")"
 fi
 
-
 printf '\n%d case(s), %d failure(s), %d host skip(s)\n' "$CASE_NUM" "$FAILED" "$SKIPPED"
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

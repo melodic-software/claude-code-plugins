@@ -105,11 +105,11 @@ negation_trigger_to() {
     lower="${words[i],,}"
     [[ "$lower" == not ]] && ((i + 1 < n)) && [[ "${words[i + 1],,}" == only ]] && continue
     case "$lower" in
-    not | never | no | without | deliberately | intentionally | *"n't")
-      printf -v "$__plv_dest" '%s' "${words[i]}"
-      return 0
-      ;;
-    *) ;;
+      not | never | no | without | deliberately | intentionally | *"n't")
+        printf -v "$__plv_dest" '%s' "${words[i]}"
+        return 0
+        ;;
+      *) ;;
     esac
   done
 }

@@ -13,27 +13,27 @@ REPO=""
 LABEL_QUERY=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --state)
-    [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
-    STATE="$2"
-    shift 2
-    ;;
-  --label)
-    [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a value"
-    LABEL_QUERY="&labels=$(jq -rn --arg l "$2" '$l | @uri')"
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
-    REPO="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unexpected argument: $1" ;;
+    --state)
+      [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
+      STATE="$2"
+      shift 2
+      ;;
+    --label)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a value"
+      LABEL_QUERY="&labels=$(jq -rn --arg l "$2" '$l | @uri')"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
+      REPO="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unexpected argument: $1" ;;
   esac
 done
 case "$STATE" in
-open | closed | all) ;;
-*) wit_usage_error "--state must be one of: open, closed, all" ;;
+  open | closed | all) ;;
+  *) wit_usage_error "--state must be one of: open, closed, all" ;;
 esac
 
 wit_need_gitea_config

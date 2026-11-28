@@ -8,26 +8,26 @@ wit_help_if_requested "usage: list-items [--state open|closed|all] [--repo <owne
 state="open" label=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --state)
-    [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
-    state="$2"
-    shift 2
-    ;;
-  --label)
-    [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a value"
-    label="$2"
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --state)
+      [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
+      state="$2"
+      shift 2
+      ;;
+    --label)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a value"
+      label="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 case "$state" in
-open | closed | all) ;;
-*) wit_usage_error "--state must be open|closed|all (got: $state)" ;;
+  open | closed | all) ;;
+  *) wit_usage_error "--state must be open|closed|all (got: $state)" ;;
 esac
 
 wit_need_storage

@@ -55,7 +55,6 @@ TARGET="$REPO/notes.md"
 
 GUARD_UNDER_TEST="$HOOK"
 
-
 assert_run_helpers_propagate_exit
 
 run 'Run `/alpha:nonexistent` next.'
@@ -792,7 +791,7 @@ for _ in 1 2 3 4 5; do
   wait "$idx_pid_b" || IDX_BAD=1
   for idx_out in "$TEST_TMPDIR/idx-a" "$TEST_TMPDIR/idx-b"; do
     [[ "$(cat "$idx_out")" == *"  /alpha:gone"* &&
-      "$(cat "$idx_out")" == *"  /beta:gone"* ]] || IDX_BAD=1
+    "$(cat "$idx_out")" == *"  /beta:gone"* ]] || IDX_BAD=1
   done
   idx_is_whole "$IDX_CACHE" || IDX_BAD=1
 done

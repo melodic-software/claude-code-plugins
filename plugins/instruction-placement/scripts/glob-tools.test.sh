@@ -420,7 +420,6 @@ printf 'x\n' >"$plain/src/a.ts"
 out="$(run validate --root "$plain" --glob '**/*.ts')"
 assert_eq "a non-git root falls back to a file walk" "1" "$(row_field "$out" '**/*.ts' 5)"
 
-
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

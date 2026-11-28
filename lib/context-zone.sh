@@ -167,8 +167,8 @@ TOKEN_SEMANTICS_MIN_VERSION="2.1.132"
 zone=${zone//$'\r'/}
 
 case "$zone" in
-light | moderate | heavy) printf '%s\n' "$zone" ;;
-*) unknown ;;
+  light | moderate | heavy) printf '%s\n' "$zone" ;;
+  *) unknown ;;
 esac
 
 exit 0

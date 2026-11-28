@@ -12,8 +12,15 @@ LADDER="$SCRIPT_DIR/../context/enforcement-ladder.md"
 
 FAILED=0
 CASES=0
-pass() { CASES=$((CASES + 1)); printf 'PASS: %s\n' "$1"; }
-fail() { CASES=$((CASES + 1)); FAILED=$((FAILED + 1)); printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2; }
+pass() {
+  CASES=$((CASES + 1))
+  printf 'PASS: %s\n' "$1"
+}
+fail() {
+  CASES=$((CASES + 1))
+  FAILED=$((FAILED + 1))
+  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
+}
 assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi; }
 assert_line() { if grep -Fxq -- "$3" <<<"$2"; then pass "$1"; else fail "$1" "no line [$3] in:
 $2"; fi; }

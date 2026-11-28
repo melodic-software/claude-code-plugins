@@ -24,25 +24,25 @@ make_case() {
   printf '%s' "$snapshot_content" >"$case_dir/check-all-output/registry-snapshot.tsv"
 
   case "$gh_mode" in
-  fail)
-    cat >"$case_dir/path-stub/gh" <<'STUB'
+    fail)
+      cat >"$case_dir/path-stub/gh" <<'STUB'
 #!/usr/bin/env bash
 exit 1
 STUB
-    ;;
-  closed)
-    cat >"$case_dir/path-stub/gh" <<'STUB'
+      ;;
+    closed)
+      cat >"$case_dir/path-stub/gh" <<'STUB'
 #!/usr/bin/env bash
 echo '{"state":"CLOSED","stateReason":"completed","closedAt":"2026-01-01T00:00:00Z"}'
 STUB
-    ;;
-  open)
-    cat >"$case_dir/path-stub/gh" <<'STUB'
+      ;;
+    open)
+      cat >"$case_dir/path-stub/gh" <<'STUB'
 #!/usr/bin/env bash
 echo '{"state":"OPEN","stateReason":"","closedAt":""}'
 STUB
-    ;;
-  *) ;;
+      ;;
+    *) ;;
   esac
   chmod +x "$case_dir/path-stub/gh" 2>/dev/null || true
 }

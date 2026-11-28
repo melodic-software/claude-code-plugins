@@ -73,9 +73,9 @@ TOOL="${HOOK_JQ_FIELDS[0]}"
 
 hpc_path_allowlisted() {
   case "$1" in
-  *.claude/hooks/* | *.lefthook/*) return 0 ;;
-  *.claude/projects/*) return 0 ;;
-  *) return 1 ;;
+    *.claude/hooks/* | *.lefthook/*) return 0 ;;
+    *.claude/projects/*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -133,10 +133,10 @@ hpc_mcp_lane() {
 }
 
 case "$TOOL" in
-Write | Edit | NotebookEdit) IS_MCP=0 ;;
-mcp__github__push_files | mcp__github__create_or_update_file | \
-  mcp__plugin_*_github__push_files | mcp__plugin_*_github__create_or_update_file) IS_MCP=1 ;;
-*) exit 0 ;;
+  Write | Edit | NotebookEdit) IS_MCP=0 ;;
+  mcp__github__push_files | mcp__github__create_or_update_file | \
+    mcp__plugin_*_github__push_files | mcp__plugin_*_github__create_or_update_file) IS_MCP=1 ;;
+  *) exit 0 ;;
 esac
 
 if ((IS_MCP)); then
@@ -153,10 +153,10 @@ NORM_FILE="${FILE//\\//}"
 [[ -n "${CLAUDE_PROJECT_DIR:-}" ]] || exit 0
 
 case "$TOOL" in
-Write) CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
-Edit) CONTENT="${HOOK_JQ_FIELDS[3]}" ;;
-NotebookEdit) CONTENT="${HOOK_JQ_FIELDS[4]}" ;;
-*) exit 0 ;;
+  Write) CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
+  Edit) CONTENT="${HOOK_JQ_FIELDS[3]}" ;;
+  NotebookEdit) CONTENT="${HOOK_JQ_FIELDS[4]}" ;;
+  *) exit 0 ;;
 esac
 
 if [[ -z "$start" ]] || ! hook::telemetry_enabled; then
@@ -173,8 +173,8 @@ _scope_project=""
 hook::normalize_path_to _scope_project "${CLAUDE_PROJECT_DIR}"
 _scope_project="${_scope_project%/}"
 case "$_scope_file" in
-"$_scope_project"/*) ;;
-*) exit 0 ;;
+  "$_scope_project"/*) ;;
+  *) exit 0 ;;
 esac
 
 hpc_path_allowlisted "$NORM_FILE" && exit 0

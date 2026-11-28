@@ -354,11 +354,11 @@ judge::release_run() { [[ -z "${1:-}" ]] || rm -f -- "$1"; }
 
 judge::class() {
   case "$1" in
-  *fable*) echo fable ;;
-  *opus*) echo opus ;;
-  *sonnet*) echo sonnet ;;
-  *haiku*) echo haiku ;;
-  *) ;;
+    *fable*) echo fable ;;
+    *opus*) echo opus ;;
+    *sonnet*) echo sonnet ;;
+    *haiku*) echo haiku ;;
+    *) ;;
   esac
 }
 
@@ -659,67 +659,67 @@ judge::relay_reset
 judge::comment_only() {
   local style line body rest hunk=0 open=0 comment new
   case "${1,,}" in
-  *.js | *.jsx | *.ts | *.tsx | *.mjs | *.cjs | *.mts | *.cts | *.cs | *.go) style=slash ;;
-  *.sh | *.bash | *.bats | *.py) style=pound ;;
-  *.ps1 | *.psm1) style=powershell ;;
-  *) return 1 ;;
+    *.js | *.jsx | *.ts | *.tsx | *.mjs | *.cjs | *.mts | *.cts | *.cs | *.go) style=slash ;;
+    *.sh | *.bash | *.bats | *.py) style=pound ;;
+    *.ps1 | *.psm1) style=powershell ;;
+    *) return 1 ;;
   esac
   while IFS= read -r line; do
     case "$line" in
-    'diff --git '*) hunk=0 open=0 ;;
-    '@@'*) hunk=1 open=0 ;;
-    [+\ -]*)
-      ((hunk)) || continue
-      body="${line:1}" && body="${body//$'\r'/}"
-      body="${body#"${body%%[![:space:]]*}"}"
-      comment=0 new=1
-      [[ "${line:0:1}" == - ]] && new=0
-      if [[ -z "$body" ]]; then
-        comment=1
-      elif [[ "$style" == slash ]]; then
-        if ((open)) && [[ "$body" == *\*/* ]]; then
-          rest="${body#*\*/}"
-          [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-          ((new)) && open=0
-        elif ((open)); then
-          [[ "$body" =~ ^\*([[:space:]]|$) ]] && comment=1
-        elif [[ "$body" == //* ]]; then
+      'diff --git '*) hunk=0 open=0 ;;
+      '@@'*) hunk=1 open=0 ;;
+      [+\ -]*)
+        ((hunk)) || continue
+        body="${line:1}" && body="${body//$'\r'/}"
+        body="${body#"${body%%[![:space:]]*}"}"
+        comment=0 new=1
+        [[ "${line:0:1}" == - ]] && new=0
+        if [[ -z "$body" ]]; then
           comment=1
-        elif [[ "$body" == /\** ]]; then
-          rest="${body#/\*}"
-          if [[ "$rest" == *\*/* ]]; then
-            rest="${rest#*\*/}"
+        elif [[ "$style" == slash ]]; then
+          if ((open)) && [[ "$body" == *\*/* ]]; then
+            rest="${body#*\*/}"
             [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-          else
+            ((new)) && open=0
+          elif ((open)); then
+            [[ "$body" =~ ^\*([[:space:]]|$) ]] && comment=1
+          elif [[ "$body" == //* ]]; then
             comment=1
-            ((new)) && open=1
+          elif [[ "$body" == /\** ]]; then
+            rest="${body#/\*}"
+            if [[ "$rest" == *\*/* ]]; then
+              rest="${rest#*\*/}"
+              [[ -z "${rest//[[:space:]]/}" ]] && comment=1
+            else
+              comment=1
+              ((new)) && open=1
+            fi
           fi
-        fi
-      elif [[ "$style" == powershell ]]; then
-        if ((open)) && [[ "$body" == *'#>'* ]]; then
-          rest="${body#*'#>'}"
-          [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-          ((new)) && open=0
-        elif ((open)); then
-          ((new)) && comment=1
-        elif [[ "$body" == '<#'* ]]; then
-          rest="${body#'<#'}"
-          if [[ "$rest" == *'#>'* ]]; then
-            rest="${rest#*'#>'}"
+        elif [[ "$style" == powershell ]]; then
+          if ((open)) && [[ "$body" == *'#>'* ]]; then
+            rest="${body#*'#>'}"
             [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-          else
+            ((new)) && open=0
+          elif ((open)); then
+            ((new)) && comment=1
+          elif [[ "$body" == '<#'* ]]; then
+            rest="${body#'<#'}"
+            if [[ "$rest" == *'#>'* ]]; then
+              rest="${rest#*'#>'}"
+              [[ -z "${rest//[[:space:]]/}" ]] && comment=1
+            else
+              comment=1
+              ((new)) && open=1
+            fi
+          elif [[ "$body" == \#* ]]; then
             comment=1
-            ((new)) && open=1
           fi
-        elif [[ "$body" == \#* ]]; then
-          comment=1
+        else
+          [[ "$body" == \#* ]] && comment=1
         fi
-      else
-        [[ "$body" == \#* ]] && comment=1
-      fi
-      [[ "${line:0:1}" == " " ]] || ((comment)) || return 1
-      ;;
-    *) ;;
+        [[ "${line:0:1}" == " " ]] || ((comment)) || return 1
+        ;;
+      *) ;;
     esac
   done <<<"$2"
   return 0
@@ -798,12 +798,12 @@ judge::validate() {
   RELAY+="$json"$'\n'
   RELAY_N=$((RELAY_N + 1))
   case "$verdict" in
-  FLAG) RELAY_F=$((RELAY_F + 1)) ;;
-  PASS) RELAY_P=$((RELAY_P + 1)) ;;
-  *)
-    RELAY_U=$((RELAY_U + 1))
-    [[ "$origin" == FLAG ]] && RELAY_UF=$((RELAY_UF + 1))
-    ;;
+    FLAG) RELAY_F=$((RELAY_F + 1)) ;;
+    PASS) RELAY_P=$((RELAY_P + 1)) ;;
+    *)
+      RELAY_U=$((RELAY_U + 1))
+      [[ "$origin" == FLAG ]] && RELAY_UF=$((RELAY_UF + 1))
+      ;;
   esac
   for p in ${RELAY_REPOS[@]+"${RELAY_REPOS[@]}"}; do [[ "$p" == "${FIELDS[0]}" ]] && known=1 && break; done
   ((known)) || RELAY_REPOS+=("${FIELDS[0]}")
@@ -819,8 +819,8 @@ judge::slug() {
     [[ "$s" == *-* ]] && s="${s%-*}"
   fi
   case "$s" in
-  con | prn | aux | nul | com[1-9] | lpt[1-9]) s+=-x ;;
-  *) ;;
+    con | prn | aux | nul | com[1-9] | lpt[1-9]) s+=-x ;;
+    *) ;;
   esac
   SLUG="${s:-detached}"
 }

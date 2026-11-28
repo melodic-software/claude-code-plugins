@@ -41,23 +41,23 @@ EOF
 FLEET=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --repo | --repos-from | --skip | --skip-from)
-    if ! batch_take_selection_arg "$@"; then
-      echo "git-stash-audit.sh: $BATCH_ARG_ERROR" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --repo | --repos-from | --skip | --skip-from)
+      if ! batch_take_selection_arg "$@"; then
+        echo "git-stash-audit.sh: $BATCH_ARG_ERROR" >&2
+        exit 2
+      fi
+      [[ "$1" == --skip* ]] || FLEET=1
+      shift "$BATCH_ARG_SHIFT"
+      ;;
+    *)
+      echo "git-stash-audit.sh: unknown arg '$1'" >&2
+      usage >&2
       exit 2
-    fi
-    [[ "$1" == --skip* ]] || FLEET=1
-    shift "$BATCH_ARG_SHIFT"
-    ;;
-  *)
-    echo "git-stash-audit.sh: unknown arg '$1'" >&2
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 

@@ -3,10 +3,10 @@
 set -euo pipefail
 
 mkdir -p docs src/styles
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "ledgerline", "private": true }
 JSON
-cat > docs/css-conventions.md <<'MD'
+cat >docs/css-conventions.md <<'MD'
 # CSS conventions
 
 - This app ships left-to-right only. Write physical properties (`margin-left`, `padding-right`,
@@ -14,7 +14,7 @@ cat > docs/css-conventions.md <<'MD'
   `margin-inline-start`; our PDF renderer does not support them.
 - Spacing values come in multiples of 4px.
 MD
-cat > src/styles/nav.css <<'CSS'
+cat >src/styles/nav.css <<'CSS'
 .nav { display: flex; padding-left: 16px; }
 .nav__item { margin-right: 8px; }
 CSS

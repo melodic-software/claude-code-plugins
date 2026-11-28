@@ -304,11 +304,11 @@ expect_both 'protected: dotglob then rm -rf * blocks' 2 "${RDT_CWD[@]}" --comman
 expect_both 'protected: GLOBIGNORE then rm -rf * blocks' 2 "${RDT_CWD[@]}" --command 'GLOBIGNORE=x; rm -rf *'
 expect_both 'protected: rm -rf .GIT blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf .GIT'
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32)
-  expect_both 'protected: PS Remove-Item on .git. blocks' 2 \
-    --tool PowerShell "${RDT_CWD[@]}" --command "Remove-Item -Recurse -Force '.git.'"
-  ;;
-*) rdt_skip "a trailing-dot name is trimmed only on Windows (1 case)" ;;
+  msys* | cygwin* | win32)
+    expect_both 'protected: PS Remove-Item on .git. blocks' 2 \
+      --tool PowerShell "${RDT_CWD[@]}" --command "Remove-Item -Recurse -Force '.git.'"
+    ;;
+  *) rdt_skip "a trailing-dot name is trimmed only on Windows (1 case)" ;;
 esac
 
 mkdir -p "$TEST_TMPDIR/rdt-clone/.git" "$TEST_TMPDIR/rdt-clone/build"
@@ -366,8 +366,8 @@ expect_both "protected: scratchpads: TMPDIR at the base, another session's scrat
 RDT_TR="$TEST_TMPDIR/rdt-tmproot"
 rdt_cn="claude-$UID"
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) rdt_cn=claude ;;
-*) ;;
+  msys* | cygwin* | win32) rdt_cn=claude ;;
+  *) ;;
 esac
 mkdir -p "$RDT_TR/$rdt_cn/-p/s/scratchpad" "$RDT_TR/other"
 expect_both "protected: scratchpads: one under <temp root>/$rdt_cn blocks" 2 "${RDT_CWD[@]}" \

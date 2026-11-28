@@ -30,13 +30,13 @@ if [[ ! $LANE_DONE_AT =~ $utc ]]; then
   exit 1
 fi
 case $LANE_PATH in
-.github/workflows/pr-review-hosted.yml) others='pr-review-security-hosted.yml' ;;
-.github/workflows/pr-review-security-hosted.yml) others='pr-review-hosted.yml' ;;
-"$approved") others='pr-review-hosted.yml pr-review-security-hosted.yml' ;;
-*)
-  echo "::error::'$LANE_PATH' is not a review lane or an approval relay."
-  exit 1
-  ;;
+  .github/workflows/pr-review-hosted.yml) others='pr-review-security-hosted.yml' ;;
+  .github/workflows/pr-review-security-hosted.yml) others='pr-review-hosted.yml' ;;
+  "$approved") others='pr-review-hosted.yml pr-review-security-hosted.yml' ;;
+  *)
+    echo "::error::'$LANE_PATH' is not a review lane or an approval relay."
+    exit 1
+    ;;
 esac
 waited=0
 declare -A etags=() etag_bodies=()
@@ -78,7 +78,11 @@ read_api() {
       waited=$((waited + wait))
       continue
     fi
-    [ "$attempt" -lt 3 ] || { [ -z "${read_soft:-}" ] || return 1; echo "::error::could not read $2; re-run this run." >&2; exit 1; }
+    [ "$attempt" -lt 3 ] || {
+      [ -z "${read_soft:-}" ] || return 1
+      echo "::error::could not read $2; re-run this run." >&2
+      exit 1
+    }
     sleep $((attempt * 5))
   done
   echo "::error::could not read $2 after the rate-limit waits; re-run this run." >&2
@@ -140,25 +144,25 @@ read_api jobs "the jobs of run $id" "repos/$GITHUB_REPOSITORY/actions/runs/$id/j
 job=$(jq -c "$gate_job" <<<"$jobs")
 if [ "$(jq -r .status <<<"$run")" != completed ]; then
   case $(jq -r '.status // "absent"' <<<"${job:-null}") in
-  in_progress | completed) ;;
-  *)
-    echo "ci-status of run $id has not started; it reads the reviews when it runs."
-    exit 0
-    ;;
+    in_progress | completed) ;;
+    *)
+      echo "ci-status of run $id has not started; it reads the reviews when it runs."
+      exit 0
+      ;;
   esac
 fi
 read_at=$(jq -r 'first(((.steps // [])[] | select(.name == "Require both review lanes on this head") | .started_at | strings),
   (.started_at | strings)) // ""' <<<"${job:-null}")
 case $(jq -r --arg s "$read_at" --arg d "$done_at" 'try (($s | fromdateiso8601) as $r | ($d | fromdateiso8601) as $t
   | if $r > $t + 60 then "late" elif .conclusion == "success" and $r >= $t then "passed" else "" end) catch ""' <<<"${job:-null}") in
-late)
-  echo "ci-status of run $id began reading the reviews at $read_at, after both lanes finished ($done_at); it read them."
-  exit 0
-  ;;
-passed)
-  echo "ci-status of run $id passed, reading the reviews from $read_at, after both lanes finished ($done_at); a re-run can only pass again."
-  exit 0
-  ;;
+  late)
+    echo "ci-status of run $id began reading the reviews at $read_at, after both lanes finished ($done_at); it read them."
+    exit 0
+    ;;
+  passed)
+    echo "ci-status of run $id passed, reading the reviews from $read_at, after both lanes finished ($done_at); a re-run can only pass again."
+    exit 0
+    ;;
 esac
 while [ "$(jq -r .status <<<"$run")" != completed ]; do
   if [ "$waited" -ge "$POLL_LIMIT_SECONDS" ]; then
@@ -212,13 +216,13 @@ reconciled() {
     node "$RECONCILER_RECORD"
 }
 case $LANE_PATH in
-"$approved")
-  vouched=true reason='a listed person approved the head after ci-status read it'
-  ;;
-*)
-  vouched=false reason='the review lanes finished after ci-status read them'
-  if [[ $REVIEW_ATTEMPT == 1 ]] || { [[ $REVIEW_ATTEMPT =~ ^[1-9][0-9]{0,4}$ ]] && listed_human; } || reconciled; then vouched=true; fi
-  ;;
+  "$approved")
+    vouched=true reason='a listed person approved the head after ci-status read it'
+    ;;
+  *)
+    vouched=false reason='the review lanes finished after ci-status read them'
+    if [[ $REVIEW_ATTEMPT == 1 ]] || { [[ $REVIEW_ATTEMPT =~ ^[1-9][0-9]{0,4}$ ]] && listed_human; } || reconciled; then vouched=true; fi
+    ;;
 esac
 if [ "$vouched" != true ]; then
   echo "::notice::upstream attempt ${REVIEW_ATTEMPT:-?} was started by ${REVIEW_RERUNNER_ID:-an unnamed actor}, who is not a listed human, and no reconciler record vouches for it; the re-run is not recorded, so pr-verify's gate refuses it."

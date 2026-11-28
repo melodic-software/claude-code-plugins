@@ -29,9 +29,9 @@ if [[ "$mode" == --check ]]; then
   for path in ${fragments[@]+"${fragments[@]}"}; do
     changelog_fragments::validate "$path"
     case $? in
-    0) ;;
-    1) invalid=$((invalid + 1)) ;;
-    *) exit 2 ;;
+      0) ;;
+      1) invalid=$((invalid + 1)) ;;
+      *) exit 2 ;;
     esac
   done
   if ((invalid > 0)); then
@@ -81,49 +81,49 @@ declare -A shipped=() covered=() bumped=()
 added_fragments=()
 while IFS= read -r -d '' status && IFS= read -r -d '' path; do
   case "$path" in
-  .changes/*/*)
-    rest="${path#.changes/}"
-    case "$status" in
-    A)
-      covered["${rest%%/*}"]=1
-      added_fragments+=("$path")
+    .changes/*/*)
+      rest="${path#.changes/}"
+      case "$status" in
+        A)
+          covered["${rest%%/*}"]=1
+          added_fragments+=("$path")
+          ;;
+        M) covered["${rest%%/*}"]=1 ;;
+        *) ;;
+      esac
       ;;
-    M) covered["${rest%%/*}"]=1 ;;
-    *) ;;
-    esac
-    ;;
-  plugins/*/.claude-plugin/plugin.json)
-    rest="${path#plugins/}"
-    name="${rest%%/*}"
-    [[ "$rest" == "$name/.claude-plugin/plugin.json" ]] || {
-      shipped["$name"]=1
-      continue
-    }
-    if [[ "$(manifest_version "$merge_base" "$path")" != "$(manifest_version "$head_commit" "$path")" ]]; then
-      bumped["$name"]=1
-      [[ -n "$release_pr" ]] || shipped["$name"]=1
-    fi
-    if [[ "$(manifest_sans_version "$merge_base" "$path")" != "$(manifest_sans_version "$head_commit" "$path")" ]]; then
-      shipped["$name"]=1
-    fi
-    ;;
-  plugins/*/*)
-    rest="${path#plugins/}"
-    name="${rest%%/*}"
-    [[ -n "$release_pr" && "$rest" == "$name/CHANGELOG.md" ]] || shipped["$name"]=1
-    ;;
-  docs/contracts/*/* | docs/conventions/*/*)
-    name="$(changelog_fragments::convention_of "$path")" || continue
-    rest="${path#docs/*/}"
-    if [[ "$rest" == "$name/CHANGELOG.md" ]]; then
-      if [[ "$(git show "$merge_base:$path" 2>/dev/null | changelog_fragments::newest_version -)" != "$(git show "$head_commit:$path" 2>/dev/null | changelog_fragments::newest_version -)" ]]; then
+    plugins/*/.claude-plugin/plugin.json)
+      rest="${path#plugins/}"
+      name="${rest%%/*}"
+      [[ "$rest" == "$name/.claude-plugin/plugin.json" ]] || {
+        shipped["$name"]=1
+        continue
+      }
+      if [[ "$(manifest_version "$merge_base" "$path")" != "$(manifest_version "$head_commit" "$path")" ]]; then
         bumped["$name"]=1
+        [[ -n "$release_pr" ]] || shipped["$name"]=1
       fi
-      [[ -z "$release_pr" ]] || continue
-    fi
-    shipped["$name"]=1
-    ;;
-  *) ;;
+      if [[ "$(manifest_sans_version "$merge_base" "$path")" != "$(manifest_sans_version "$head_commit" "$path")" ]]; then
+        shipped["$name"]=1
+      fi
+      ;;
+    plugins/*/*)
+      rest="${path#plugins/}"
+      name="${rest%%/*}"
+      [[ -n "$release_pr" && "$rest" == "$name/CHANGELOG.md" ]] || shipped["$name"]=1
+      ;;
+    docs/contracts/*/* | docs/conventions/*/*)
+      name="$(changelog_fragments::convention_of "$path")" || continue
+      rest="${path#docs/*/}"
+      if [[ "$rest" == "$name/CHANGELOG.md" ]]; then
+        if [[ "$(git show "$merge_base:$path" 2>/dev/null | changelog_fragments::newest_version -)" != "$(git show "$head_commit:$path" 2>/dev/null | changelog_fragments::newest_version -)" ]]; then
+          bumped["$name"]=1
+        fi
+        [[ -z "$release_pr" ]] || continue
+      fi
+      shipped["$name"]=1
+      ;;
+    *) ;;
   esac
 done <"$status_file"
 
@@ -147,9 +147,9 @@ if [[ "$mode" == --check-required ]]; then
   for name in "${!shipped[@]}"; do
     changelog_fragments::in_mode "$name"
     case $? in
-    0) ;;
-    1) continue ;;
-    *) exit 2 ;;
+      0) ;;
+      1) continue ;;
+      *) exit 2 ;;
     esac
     checked=$((checked + 1))
     [[ -z "${covered[$name]:-}" ]] || continue
@@ -191,14 +191,14 @@ while IFS= read -r -d '' status && IFS= read -r -d '' path; do
   fi
   [[ "$base_blob" != "$cut_blob" ]] || continue
   case "$path" in
-  .changes/*/*)
-    if [[ -n "$base_blob" ]]; then
-      echo "EDITED FRAGMENT: $path changed on $base after this release consumed it; rebuild the release from $base." >&2
-    else
-      echo "REMOVED FRAGMENT: $path was removed on $base after this release consumed it; rebuild the release from $base." >&2
-    fi
-    ;;
-  *) echo "CHANGED ON BASE: $path changed on $base after this release was cut; rebuild the release from $base." >&2 ;;
+    .changes/*/*)
+      if [[ -n "$base_blob" ]]; then
+        echo "EDITED FRAGMENT: $path changed on $base after this release consumed it; rebuild the release from $base." >&2
+      else
+        echo "REMOVED FRAGMENT: $path was removed on $base after this release consumed it; rebuild the release from $base." >&2
+      fi
+      ;;
+    *) echo "CHANGED ON BASE: $path changed on $base after this release was cut; rebuild the release from $base." >&2 ;;
   esac
   findings=$((findings + 1))
 done <"$status_file"

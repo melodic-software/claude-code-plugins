@@ -7,7 +7,7 @@ git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
 
-cat > form.py <<'PY'
+cat >form.py <<'PY'
 # Checkout form fields. The coupon code is optional: most customers leave it blank.
 FIELDS = {
     "email": {"required": True},
@@ -19,7 +19,7 @@ def parse(raw):
     return {"email": raw["email"], "coupon_code": raw.get("coupon_code") or None}
 PY
 
-cat > discounts.py <<'PY'
+cat >discounts.py <<'PY'
 COUPONS = {"SAVE10": 0.10, "SAVE25": 0.25}
 
 
@@ -27,7 +27,7 @@ def discount_rate(code):
     return COUPONS.get(code.upper(), 0.0)
 PY
 
-cat > checkout.py <<'PY'
+cat >checkout.py <<'PY'
 from discounts import discount_rate
 
 
@@ -35,7 +35,7 @@ def order_total(subtotal, coupon_code=None):
     return round(subtotal * (1 - discount_rate(coupon_code)), 2)
 PY
 
-cat > repro_checkout.py <<'PY'
+cat >repro_checkout.py <<'PY'
 # Phase 1 loop: exits 1 while the checkout bug reproduces, 0 once it is gone.
 import sys
 
@@ -52,7 +52,7 @@ print("with=%s without=%s" % (with_coupon, without))
 sys.exit(0 if (with_coupon, without) == (90.0, 100.0) else 1)
 PY
 
-cat > NOTES.md <<'MD'
+cat >NOTES.md <<'MD'
 # Checkout crash session
 
 - Phase 1 loop: `python repro_checkout.py` exits 1 with

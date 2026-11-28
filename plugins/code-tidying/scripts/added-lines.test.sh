@@ -137,7 +137,6 @@ else
   skip "a path with a control character exits 2" "cannot create a file name holding a tab"
 fi
 
-
 REPO="$TEST_TMPDIR/extdiff"
 make_repo "$REPO"
 printf 'x\n' >"$REPO/seed.txt"
@@ -180,7 +179,6 @@ done
 
 out="$(cd "$REPO" && bash "$SCRIPT" "$base")"
 assert_equal "with diff.external set, rows come from git's own diff" "1${TAB}1${TAB}evil.txt" "$out"
-
 
 REPO="$TEST_TMPDIR/gitfail"
 make_repo "$REPO"

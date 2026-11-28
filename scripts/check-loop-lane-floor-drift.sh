@@ -47,12 +47,12 @@ MARKER='- **Snapshot file (fixed path):**'
 
 MODE=check
 case "${1-}" in
-"" | --check) ;;
---list) MODE=list ;;
-*)
-  echo "usage: check-loop-lane-floor-drift.sh [--check|--list]" >&2
-  exit 2
-  ;;
+  "" | --check) ;;
+  --list) MODE=list ;;
+  *)
+    echo "usage: check-loop-lane-floor-drift.sh [--check|--list]" >&2
+    exit 2
+    ;;
 esac
 
 extract_block() {
