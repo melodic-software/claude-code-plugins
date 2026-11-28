@@ -89,8 +89,12 @@ tidy sweep (that is `/code-tidying:tidy`).
 9. **Comment-lint settings and tools.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/comment-settings.sh"`
    and report `comment_lint` (`off` when unset), `comment_posture`, and the file each came from:
    `comment-policy.yaml` or `comment-policy.local.yaml`, or a code-tidying file for a key not yet
-   moved. Each `comment-settings:` line it prints on stderr names a code-tidying file that still
-   sets policy keys: report it as the step 11 finding for that file.
+   moved. A `comment-settings:` stderr line that says `move them to` or `delete them` names a
+   code-tidying file that still sets policy keys: report it as the step 11 finding for that file,
+   or, when step 11 has none for it (a convention home other than `docs/conventions`, which the
+   retirement records do not cover), as a WARN whose remediation is moving the keys by hand as the
+   `successor` of `code-tidying-r001` or `code-tidying-r002` describes. A `looser than` line is a
+   WARN naming the team file whose value the org file overrides; a `does not parse` line is a FAIL.
    `comment-settings.sh --list comment_lint_allow` lists the allow patterns and
    `--list comment_lint_exclude` the excluded path globs and `--list comment_lint_keep_opening`
    the globs whose opening comment block passes. A `comment_lint`
@@ -184,7 +188,8 @@ answer unambiguous; ask only where a focus area's scope genuinely needs the user
    state. Repeated declines route to the finding-suppression convention, never a new consumer-side
    file. For `code-tidying-r001` and `code-tidying-r002`, show the operator `comment-settings.sh`'s
    lines before and after the move: each moved key names the comment-policy file, and after the
-   clean no `comment-settings:` line prints. A `--clean` without `--i-migrated` is refused for a `migrate`
+   clean no `move them to` or `delete them` line prints. `apply` migrates only the
+   `docs/conventions` home; a check step 9 WARN for another home stays a manual move. A `--clean` without `--i-migrated` is refused for a `migrate`
    record.
 
 Re-running `apply` after everything passes changes nothing and reports "already configured".

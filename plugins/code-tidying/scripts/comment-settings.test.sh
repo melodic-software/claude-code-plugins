@@ -213,6 +213,15 @@ check 'an allow list comment-policy.yaml lacks falls back to code-tidying.yaml' 
 check 'a personal posture comment-policy.local.yaml lacks falls back to code-tidying.local.yaml' \
   "comment_posture${TAB}none${TAB}$PERSONAL" "$(lines_for "$repo" comment_posture)"
 
+repo="$(policy_repo - - $'# lead\n\n  comment_lint: block\n  comment_lint_allow:\n    - "^new"\n' -)"
+check 'an indented root mapping in comment-policy.yaml is read' \
+  "comment_lint${TAB}block${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
+check 'an indented root list in comment-policy.yaml is read' '^new' "$(bash "$SUT" --list comment_lint_allow "$repo")"
+
+repo="$(policy_repo $'comment_lint: report\n' - $'nested:\n  comment_lint: block\n' -)"
+check 'a nested key in comment-policy.yaml is not a root key' \
+  "comment_lint${TAB}report${TAB}$TEAM" "$(lines_for "$repo" comment_lint)"
+
 repo="$(policy_repo $'comment_posture: necessary\n' - $'comment_lint: report\n' -)"
 check 'the team posture falls back to code-tidying.yaml' \
   "comment_posture${TAB}necessary${TAB}$TEAM" "$(lines_for "$repo" comment_posture)"

@@ -165,8 +165,14 @@ POLICY="$conventions/$POLICY_FILE"
 POLICY_PERSONAL="$conventions/$POLICY_PERSONAL_FILE"
 ORG="$conventions/$ORG_FILE"
 
+key_count() {
+  local indent
+  indent="$(grep -m1 -vE '^[[:space:]]*(#|$)|^(---|\.\.\.)' "$1" | sed -E 's/^( *).*/\1/')"
+  grep -cE "^${indent}[\"']?${2}[\"']?[[:space:]]*:" "$1"
+}
+
 sets_key() {
-  [[ -f "$root/$1" ]] && grep -qE "^[\"']?${2}[\"']?[[:space:]]*:" "$root/$1"
+  [[ -f "$root/$1" ]] && (($(key_count "$root/$1" "$2") > 0))
 }
 
 layer_for() {
@@ -211,7 +217,7 @@ read_layer() {
   val=""
   bad=""
   [[ -f "$file" ]] || return 0
-  count="$(grep -cE "^[\"']?${key}[\"']?[[:space:]]*:" "$file")"
+  count="$(key_count "$file" "$key")"
   if [[ "$count" =~ ^[0-9]+$ ]] && ((count > 1)); then
     bad="set $count times"
     return 0
