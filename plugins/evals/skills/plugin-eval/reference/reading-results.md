@@ -147,7 +147,9 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   in a forked session, and the gate lists it under `session started` without failing it. Any run
   fails `skill loaded` whose skill load aborted on its pre-computed command: `Shell command failed
   for pattern` or `Shell command permission check failed for pattern` in a user message's
-  `local-command-stderr` (a slash-invoked skill) or in the result of a Skill call. The second text
+  `local-command-stderr` (a slash-invoked skill), in the result of a Skill call, or at the start of
+  the last message of a run at 0 turns (the result line's text, else the last assistant text, as
+  `last-messages.jsonl` records it). A run that took a turn and only quotes the text passes. The second text
   is what a case with no Bash grant gets. The skill-fired grader passes such a run because the call
   was made, so the gate names it as failed to load, not as unfired. In an invocation probe or a
   `--measured-fire` case, where the call is the measure, a failed Skill call warns; a failed slash
