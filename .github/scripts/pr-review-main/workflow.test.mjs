@@ -194,7 +194,8 @@ test("the model's jobs can only read, and the one writer runs no model", () => {
     assert.match(route, /^ {4}permissions: \{\}$/m, job);
     assert.doesNotMatch(route, /run-claude-cli|actions\/checkout@/, job);
     if (job === "review-handoffs") {
-      assert.doesNotMatch(route, /secrets\.[A-Z_]+(?![A-Z_]| != '')/, job);
+      const secretRefs = [...route.matchAll(/secrets\.[A-Za-z0-9_]+(?: != '')?/g)].map((m) => m[0]);
+      assert.deepEqual(secretRefs, ["secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != ''"], job);
     } else {
       assert.doesNotMatch(route, /secrets\./, job);
     }
