@@ -10,6 +10,8 @@ remote="${1:-origin}"
 zero=0000000000000000000000000000000000000000
 hook_budget_ms=3000
 deadline_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-$hook_budget_ms}"
+deadline_text="the $((hook_budget_ms / 1000)) s hook budget"
+[[ "$deadline_ms" == "$hook_budget_ms" ]] || deadline_text="the ${deadline_ms} ms deadline"
 started="${EPOCHREALTIME:-}"
 parallel_started=""
 
@@ -182,7 +184,7 @@ for i in "${!names[@]}"; do
     } >&2
     blocked=1
     ;;
-  over) echo "$self: ${names[i]} is left to CI (over the $((hook_budget_ms / 1000)) s hook budget)." >&2 ;;
+  over) echo "$self: ${names[i]} is left to CI (over $deadline_text)." >&2 ;;
   *) echo "$self: ${names[i]} could not run (exit $rc); left to CI." >&2 ;;
   esac
 done

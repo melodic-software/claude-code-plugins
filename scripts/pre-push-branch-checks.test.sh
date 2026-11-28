@@ -258,7 +258,7 @@ export STUB_PIDS="$f/.git/stub-pids"
 DEADLINE_MS=0
 run_hook
 expect "a check still running at the deadline is left to CI and does not stop the push" 0 \
-  "cheatsheet is left to CI (over the 3 s hook budget)"
+  "cheatsheet is left to CI (over the 0 ms deadline)"
 
 printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
 commit "$f" failing-check
@@ -268,7 +268,7 @@ mkdir -p "$TMP_OVERRIDE"
 DEADLINE_MS=8000
 run_hook
 expect "a check that fails inside the deadline still stops the push while a slower one is left to CI" 1 \
-  "catalog failed; fix: node scripts/generate-catalog.mjs" "cheatsheet is left to CI (over the 3 s hook budget)"
+  "catalog failed; fix: node scripts/generate-catalog.mjs" "cheatsheet is left to CI (over the 8000 ms deadline)"
 mapfile -t stub_pids <"$STUB_PIDS"
 alive=""
 for p in "${stub_pids[@]}"; do
