@@ -104,3 +104,15 @@ test('observer off or pause before the check settles submits nothing', () => {
   expect(deliveries(step(held, { kind: 'check-finished', paused: true }, o).effects)).toEqual([])
   expect(deliveries(step(held, { kind: 'check-finished', paused: false }, o).effects)).toHaveLength(1)
 })
+
+test('a person turn that starts while findings are held appends them only when the observer is on and not paused', () => {
+  const o = opts()
+  const s = afterObserverTurn(o).state
+  const req = { trigger: 'turn-end' as const, turnId: 't2', step: -1, gen: 0, open: null }
+  const held = play(s, [{ kind: 'check-requested', trigger: 'turn-end', turnId: 't2', step: -1, paused: false, skip: 0 }, { kind: 'finding-accepted', req, finding: finding('Second.'), ledger: '/l.md' }], o).state
+  const start = (paused: boolean): Event => ({ kind: 'turn-started', main: true, turnId: 't3', text: 'next task', paused })
+  expect(deliveries(step(held, start(false), o).effects)).toEqual([expect.objectContaining({ delivery: 'append', held: 1 })])
+  expect(deliveries(step(held, start(true), o).effects)).toEqual([])
+  expect(deliveries(play(held, [{ kind: 'command', arg: 'off' }, start(false)], o).effects)).toEqual([])
+  expect(step(held, start(true), o).state.held).toEqual([])
+})

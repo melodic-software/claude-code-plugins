@@ -311,7 +311,7 @@ export const step = (s: State, e: Event, o: Options): Result => {
         held: [],
         followups: observer ? s.followups : 0,
       }
-      const effects: Effect[] = s.held.length > 0 ? [{ kind: 'deliver', cardId: s.held[s.held.length - 1]!.id, delivery: 'append', text: notes(s.held, o), held: s.held.length }] : []
+      const effects: Effect[] = s.held.length > 0 && s.on && !e.paused && o.autoSend ? [{ kind: 'deliver', cardId: s.held[s.held.length - 1]!.id, delivery: 'append', text: notes(s.held, o), held: s.held.length }] : []
       if (matched && (!s.on || e.paused)) effects.push({ kind: 'abort', turnId: e.turnId })
       return { state, effects }
     }
