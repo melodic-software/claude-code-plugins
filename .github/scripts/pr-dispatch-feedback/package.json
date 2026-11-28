@@ -1,0 +1,7 @@
+{
+  "name": "pr-dispatch-feedback",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
