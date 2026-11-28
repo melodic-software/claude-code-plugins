@@ -31,9 +31,10 @@ cannot name an error, so a reason alone justifies them. Where a tool has a reaso
 the text there is the reason (ESLint and RuboCop after `--`, a `Justification` argument in C# and <!-- portability-ok: R6 kept-adapter operation - audit-suppressions.sh C# patterns -->
 PowerShell); otherwise a further comment on the same line is (a TypeScript directive's trailing
 text, a second `<!-- -->` after a markdownlint directive, a `//` comment after `@SuppressWarnings`,
-a second `#` comment after a Python or shell pragma). A comment directive with no reason on its line
-takes the comment lines directly above it as its reason, as `# jq filters are literal text.` does
-for a `# shellcheck disable=SC2016` on the next line. A blank line, a code line, another directive,
+a second `#` comment after a Python or shell pragma). A directive with no reason on its line (a
+comment directive, a C# `#pragma` or a C# or Java attribute) takes the comment lines directly above
+it as its reason, as `# jq filters are literal text.` does for a `# shellcheck disable=SC2016` on
+the next line. A blank line, a code line, another directive,
 a shebang or another tool's instruction (`# shellcheck source=...`) between them breaks that link.
 
 Only real comments, pragmas and attributes count. A marker inside a string literal, a Markdown code

@@ -13,11 +13,12 @@ A suppression is justified when it carries a reason and, for a tool
 whose syntax can name a rule, at least one rule id. TypeScript's directives
 cannot name an error, so a reason alone justifies them. Where the tool has no
 reason slot of its own (TypeScript, markdownlint, Java annotations, and most
-comment pragmas), a further comment on the same line is the reason. A comment
-directive with no reason on its line takes the comment lines directly above it
-as its reason: an unbroken run of comment-only lines that holds no directive,
-ending on the line before it. A blank line, a code line, a directive line, a
-shebang or another tool's instruction comment (`# shellcheck source=...`,
+comment pragmas), a further comment on the same line is the reason. A
+directive with no reason on its line (a comment directive, a C# `#pragma` or a
+C# or Java attribute) takes the comment lines directly above it as its reason:
+an unbroken run of comment-only lines that holds no directive, ending on the
+line before it. A blank line, a code line, a directive line, a shebang or
+another tool's instruction comment (`# shellcheck source=...`,
 `# -*- coding: ... -*-`) ends the run.
 
 Options:
@@ -707,15 +708,13 @@ def scan_text(text: str, kind: str | None) -> list[Record]:
     for index, line in enumerate(lines):
         lexed = lex(line, kind, state)
         found = _comment_records(index + 1, kind, lexed.segments)
+        if kind in CODE_MARKERS:
+            found.extend(_code_records(index + 1, kind, lexed, lines))
         if above:
             for record in found:
                 if record.reason is None:
                     record.reason = " ".join(above)
         records.extend(found)
-        if kind in CODE_MARKERS:
-            coded = _code_records(index + 1, kind, lexed, lines)
-            records.extend(coded)
-            found.extend(coded)
         if (
             found
             or not lexed.segments

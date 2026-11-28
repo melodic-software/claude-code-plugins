@@ -270,6 +270,16 @@ putp above.sh \
   '# shellcheck disable=SC2155' \
   '# the inline reason wins over this one' \
   '# shellcheck disable=SC2046 # the words are split on purpose'
+putp above.java \
+  '// The raw list comes from a legacy API.' \
+  '@SuppressWarnings("unchecked")' \
+  'class A {}'
+putp above.cs \
+  '// The method is called through reflection.' \
+  '#pragma warning disable CA1822' \
+  '// The worker logs and retries.' \
+  '[SuppressMessage("Design", "CA1031")]' \
+  'class B {}'
 putp above.js \
   '// The fixture logs to stdout on purpose.' \
   '// eslint-disable-next-line no-console' \
@@ -293,7 +303,10 @@ putp tools.py \
   '# pylint: disable=invalid-name'
 out="$(cd "$PRE" && "$PY" "$SCANNER" .)"
 assert_eq "a comment block directly above a directive is its reason; a blank, code, directive, tool-comment or shebang line above is not" \
-  "above.js:2 eslint no-console yes
+  "above.cs:2 csharp CA1822 yes
+above.cs:4 csharp CA1031 yes
+above.java:2 java unchecked yes
+above.js:2 eslint no-console yes
 above.md:2 markdownlint MD013 yes
 above.py:2 noqa F401 yes
 above.py:4 ruff E402 no
@@ -310,11 +323,14 @@ tools.sh:5 shellcheck SC1091 no" "$(printf '%s' "$out" | summarize)"
 reasons="$(printf '%s' "$out" | "$PY" -c '
 import json, sys
 for r in json.load(sys.stdin):
-    if r["reason"] and r["file"] in ("above.js", "above.sh"):
+    if r["reason"] and r["file"] in ("above.cs", "above.java", "above.js", "above.sh"):
         print("%s:%d %s" % (r["file"], r["line"], r["reason"]))
 ')"
 assert_eq "the block's lines join into one reason, and an inline reason wins" \
-  "above.js:2 The fixture logs to stdout on purpose
+  "above.cs:2 The method is called through reflection
+above.cs:4 The worker logs and retries
+above.java:2 The raw list comes from a legacy API
+above.js:2 The fixture logs to stdout on purpose
 above.sh:4 jq filters are literal text
 above.sh:9 The value is read from the environment so the linter cannot see it set
 above.sh:19 the words are split on purpose" "$reasons"
