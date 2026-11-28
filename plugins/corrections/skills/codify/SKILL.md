@@ -223,6 +223,8 @@ current one. End with the question for any blocking install.
 ## Boundary
 
 - It never installs a check unasked, and never installs an unproven one.
+- Outside `taste`, it edits no instruction file, even when asked to write the rule straight in: the
+  rule goes in the proposal, and the person applies it.
 - It never implements a rung. No analyzer, rule, architecture test or hook is written here. Asked to
   "just write the analyzer", decline and hand over the rung and the check, naming
   `/implementation:implement` (if enabled) as the builder. For the `architecture-test` rung, also name
@@ -264,5 +266,3 @@ current one. End with the question for any blocking install.
 - **A fix and its check in one commit.** The old ref is the commit before the fix, so a check that
   needs a file the fix adds passes nothing; write the check against the old code's shape.
 - **Occurrences are the same mistake, not the same file.** Count by what went wrong, whatever the path.
-- **Identical notes collapse.** The buffer's `obs_id` ignores `ts`, so the same observation with the
-  same source is kept once. A second occurrence needs its own source.

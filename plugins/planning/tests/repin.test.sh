@@ -75,16 +75,15 @@ if [[ $rc -eq 0 ]]; then ok "stale pin re-pinned: exit 0"; else fail "stale pin:
 if [[ "$out" == *PASS* ]]; then ok "prints PASS"; else fail "no PASS in output: $out"; fi
 if [[ "$out" == *"alpha file is unchanged (\`lock\` row, \"quoted\"): $STALE -> $ALPHA"* ]]; then ok "prints label: old -> new for the commit"; else fail "label and old -> new not printed: $out"; fi
 changes="$(diff "$WORK/stale.before" "$t" | grep -c '^[<>]')"
-if [[ "$changes" -eq 3 ]]; then ok "exactly three lines differ: old sha, new sha, justification"; else fail "expected 3 differing lines, got $changes"; fi
+if [[ "$changes" -eq 2 ]]; then ok "exactly two lines differ: old sha, new sha"; else fail "expected 2 differing lines, got $changes"; fi
 if grep -qx "  \"$ALPHA\"" "$t"; then ok "alpha sha rewritten"; else fail "alpha sha not rewritten"; fi
 if grep -qx "  \"$BETA\"" "$t"; then ok "beta pin left as it was"; else fail "beta pin changed"; fi
-if grep -qx '# Alpha text edited; the defense still holds.' "$t"; then ok "justification inserted"; else fail "justification missing"; fi
-before_call="$(grep -n '^pin_file "alpha' "$t" | cut -d: -f1)"
-if [[ "$(sed -n "$((before_call - 1))p" "$t")" == '# Alpha text edited; the defense still holds.' ]]; then ok "justification sits beside the pin"; else fail "justification not above the pin call"; fi
+if ! grep -qF 'Alpha text edited' "$t"; then ok "justification not written into the test file"; else fail "justification written into the test file"; fi
+if [[ "$out" == *"why: Alpha text edited; the defense still holds."* ]]; then ok "justification printed for the commit"; else fail "justification not printed: $out"; fi
 
 make_fixture "$STALE" "$BETA" "$t"
-run_repin --test-file "$t" 'alpha file' 'Kept a\nliteral \\ backslash.' >/dev/null
-if grep -qxF '# Kept a\nliteral \\ backslash.' "$t"; then ok "backslashes in the justification stay literal"; else fail "justification was mangled"; fi
+out="$(run_repin --test-file "$t" 'alpha file' 'Kept a\nliteral \\ backslash.')"
+if [[ "$out" == *'why: Kept a\nliteral \\ backslash.'* ]]; then ok "backslashes in the justification stay literal"; else fail "justification was mangled: $out"; fi
 
 make_fixture "$ALPHA" "$BETA" "$t"
 cp "$t" "$WORK/ok.before"
@@ -125,10 +124,10 @@ else
   fail "three labels: old -> new lines missing or wrong: $out"
 fi
 changes="$(diff "$WORK/several.before" "$t" | grep -c '^[<>]')"
-if [[ "$changes" -eq 9 ]]; then ok "three labels: exactly nine lines differ"; else fail "three labels: expected 9 differing lines, got $changes"; fi
+if [[ "$changes" -eq 6 ]]; then ok "three labels: exactly six lines differ"; else fail "three labels: expected 6 differing lines, got $changes"; fi
 if grep -qx "  \"$ALPHA\"" "$t" && grep -qx "  \"$BETA\"" "$t" && grep -qx "  \"$DELTA\"" "$t"; then ok "three labels: each sha rewritten to its own digest"; else fail "three labels: a sha was not rewritten to its own digest"; fi
 if grep -qx "  \"$OMEGA\"" "$t"; then ok "three labels: the unnamed pin left as it was"; else fail "three labels: the unnamed pin changed"; fi
-if [[ "$(grep -cx '# Three texts edited; the defenses still hold.' "$t")" -eq 3 ]]; then ok "three labels: justification above each call"; else fail "three labels: justification not inserted once per pin"; fi
+if [[ "$(printf '%s\n' "$out" | grep -cx 'why: Three texts edited; the defenses still hold.')" -eq 1 ]] && ! grep -qF 'Three texts edited' "$t"; then ok "three labels: justification printed once, not written"; else fail "three labels: justification written into the file or not printed once: $out"; fi
 if bash "$t" >/dev/null 2>&1; then ok "three labels: the re-pinned file passes"; else fail "three labels: the re-pinned file still fails"; fi
 
 make_quad_fixture "$STALE" "$STALE" "$STALE" "$OMEGA" "$t"
