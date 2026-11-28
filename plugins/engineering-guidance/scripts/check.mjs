@@ -19,28 +19,39 @@ function cells(line) {
 function readIndex(dir) {
   const path = join(dir, INDEX);
   if (!existsSync(path)) throw new UsageError(`no guidance index: ${path} does not exist`);
-  const text = readFileSync(path, "utf8").split(/\r?\n/);
-  const start = text.findIndex((l) => l.trim().startsWith("|") && cells(l).join("|") === HEADER.join("|"));
-  if (start < 0) throw new UsageError(`${path}: no index table with the header | ${HEADER.join(" | ")} |`);
+  const raw = readFileSync(path, "utf8").split("\n");
   const ids = new Map();
   const dropped = [];
-  for (let i = start + 2; i < text.length && text[i].trim().startsWith("|"); i++) {
+  let state = 0;
+  let sawHeader = false;
+  raw.forEach((rawLine, i) => {
+    const text = rawLine.replace(/\r/g, "");
     const line = i + 1;
-    const why = rowProblem(text[i]);
-    if (why) {
-      dropped.push({ file: INDEX, line, rule: "bad-row", message: `the reader drops this row: it ${why}` });
-      continue;
+    if (!text.includes("|")) return void (state = 0);
+    const why = rowProblem(text);
+    const c = why ? [] : cells(text);
+    if (state === 0 && !why && c.map((x) => x.toLowerCase()).join("|") === HEADER.join("|").toLowerCase()) {
+      state = 1;
+      sawHeader = true;
+      return;
     }
-    const [id, , cell] = cells(text[i]);
-    const file = cell.replace(/^`(.*)`$/, "$1").trim();
-    const bad = pathProblem(file);
+    if (state === 1 && !why && c.every((x) => /^:?-+:?$/.test(x))) return void (state = 2);
+    if (why || state !== 2) {
+      if (state === 1) state = 0;
+      dropped.push({ file: INDEX, line, rule: "bad-row", message: `the reader drops this row: it ${why || "is not inside the index table"}` });
+      return;
+    }
+    const [id, , cell] = c;
+    const file = (/^`[^`]+`$/.test(cell) ? cell.slice(1, -1) : cell).trim();
+    const bad = file === "" ? "is empty" : pathProblem(file);
     if (bad) {
-      dropped.push({ file: INDEX, line, rule: "bad-path", message: `${file} ${bad}; the reader drops this row` });
-      continue;
+      dropped.push({ file: INDEX, line, rule: "bad-path", message: `${cell} ${bad}; the reader drops this row` });
+      return;
     }
     ids.set(id, [...(ids.get(id) ?? []), { id, file, line }]);
-  }
-  return { ids, dropped, hasContract: hasContractFrontmatter(text) };
+  });
+  if (!sawHeader) throw new UsageError(`${path}: no index table with the header | ${HEADER.join(" | ")} |`);
+  return { ids, dropped, hasContract: hasContractFrontmatter(raw) };
 }
 
 function rowProblem(line) {
@@ -56,10 +67,13 @@ function pathProblem(path) {
   return /^[A-Za-z0-9._@+/ -]*$/.test(path) ? "" : "is not a relative forward-slash path";
 }
 
-function hasContractFrontmatter(text) {
-  if (text[0] !== "---") return false;
-  const end = text.indexOf("---", 1);
-  return end > 0 && text.slice(1, end).some((l) => l.startsWith("standards-contract:"));
+function hasContractFrontmatter(raw) {
+  if (raw[0] !== "---") return false;
+  for (const l of raw.slice(1)) {
+    if (l === "---") return false;
+    if (l.startsWith("standards-contract:")) return true;
+  }
+  return false;
 }
 
 function topicFiles(dir, sub = "") {

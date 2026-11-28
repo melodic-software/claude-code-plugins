@@ -182,6 +182,37 @@ test("a File the reader refuses is reported at its row", () => {
   assert.deepEqual(r.out, [`${join(dir, "README.md")}:13: bad-path: ../shared/x.md has a '..' segment; the reader drops this row`]);
 });
 
+test("index frontmatter follows the reader: CRLF fails, a missing closing fence passes", () => {
+  const crlf = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace(/\n/g, "\r\n") }));
+  assert.deepEqual(run([crlf]).out, [`${join(crlf, "README.md")}:1: index-frontmatter: the index needs frontmatter with a standards-contract key`]);
+  const unclosed = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0\n---\n", "standards-contract: 1.2.0\n") }));
+  assert.equal(run([unclosed]).code, 0, run([unclosed]).out.join("\n"));
+});
+
+test("a pipe line that is not a row is reported, and the rows after it still load", () => {
+  const dir = guidanceDir((f) => ({
+    ...f,
+    "README.md": INDEX.replace("| design.abstraction |", "note | not a row\n| design.abstraction |"),
+  }));
+  const r = run([dir]);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.out, [`${join(dir, "README.md")}:12: bad-row: the reader drops this row: it does not start and end with | at column 0`]);
+});
+
+test("an empty File cell, or an empty code span, is a path the reader refuses", () => {
+  for (const [cell, why] of [["", "is empty"], ["``", "is not a relative forward-slash path"]]) {
+    const dir = guidanceDir((f) => ({ ...f, "README.md": `${INDEX}| design.none | nothing | ${cell} |\n` }));
+    const r = run([dir]);
+    assert.equal(r.code, 1, r.err);
+    assert.deepEqual(r.out, [`${join(dir, "README.md")}:13: bad-path: ${cell} ${why}; the reader drops this row`]);
+  }
+});
+
+test("the header matches in any letter case, as the reader matches it", () => {
+  const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("| Surface | Applies when | File |", "| surface | applies when | file |") }));
+  assert.equal(run([dir]).code, 0);
+});
+
 test("a dir with no index is a usage error, exit 2, nothing on stdout", () => {
   const r = run([guidanceDir((f) => ({ ...f, "README.md": undefined }))]);
   assert.equal(r.code, 2);
