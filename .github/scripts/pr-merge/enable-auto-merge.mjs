@@ -1555,6 +1555,10 @@ export async function main({ env = process.env, github, actions, laneReads, veri
           break;
         }
         if (action === "verify" && pull.autoMergeRequest == null && roomHold(pull)?.disarm) {
+          if (facts.pinUnchanged === true) {
+            ({ action, reason, pinUnchanged } = { action: "none", reason: roomHold(pull).reason, pinUnchanged: true });
+            break;
+          }
           if (!("comments" in facts)) {
             action = "comments";
           } else if (!Array.isArray(facts.comments) || stalePin(facts.comments, slug, pull.headRefOid) === null) {

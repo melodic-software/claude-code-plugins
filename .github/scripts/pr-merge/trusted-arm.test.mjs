@@ -822,10 +822,10 @@ test("a label list cut at 100 is read again whole before the trusted arm: a hold
 const SWEPT_AT = Date.parse("2026-11-27T15:00:00Z");
 const graphqlReads = (result, query) => result.calls.filter((call) => call.method === "POST" && call.path === "/graphql" && (typeof query === "string" ? call.query === query : String(call.query).startsWith(SKIP_STATE_PREFIX))).length;
 const restCalls = (result) => result.calls.filter((call) => call.path !== "/graphql").length;
-async function sweep(pulls, { from, minutes = 0, verdicts = UNVERIFIED, env = {}, main = "main-1" } = {}) {
+async function sweep(pulls, { from, minutes = 0, verdicts = UNVERIFIED, env = {}, main = "main-1", room } = {}) {
   const dir = tempDir("trusted-arm-skip-");
   const out = join(dir, "eam-skip.json");
-  const result = await run(pulls, { env: { EAM_SKIP_IN: from ?? join(dir, "none.json"), EAM_SKIP_OUT: out, ...env }, verdicts, now: SWEPT_AT + minutes * 60_000, mainInputs: () => main });
+  const result = await run(pulls, { env: { EAM_SKIP_IN: from ?? join(dir, "none.json"), EAM_SKIP_OUT: out, ...env }, verdicts, now: SWEPT_AT + minutes * 60_000, mainInputs: () => main, ...(room && { room }) });
   const kept = JSON.parse(readFileSync(out, "utf8"));
   return { ...result, from: out, kept, details: graphqlReads(result, DETAIL_QUERY), stateReads: graphqlReads(result), graphql: result.calls.filter((call) => call.path === "/graphql").length, rest: restCalls(result) };
 }
@@ -851,6 +851,21 @@ test("refused unarmed trusted pull requests unchanged since the last sweep read 
   assert.deepEqual(Object.values(second.kept.entries).map(({ skips }) => skips), [1, 1, 1]);
   assert.deepEqual([first.graphql, first.rest], [4, 2], "first sweep: the listing and three detail reads, files by REST for the two past the label hold");
   assert.deepEqual([second.graphql, second.rest], [2, 2], "second sweep: the listing and one state read, files by REST for the two past the label hold");
+});
+
+test("under a lane hold a refused trusted pull request whose skip record stands reads neither its discussion nor its verdict, and its skip count advances", async () => {
+  const held = { ...ROOM, refusal: "rung-off:demotion" };
+  const pulls = [refusedTrusted(500)];
+  const first = await sweep(pulls, { room: held });
+  assert.equal(first.details, 1, first.lines.join("\n"));
+  assert.deepEqual(first.verified, [], "no stale pin, so no verdict read");
+  const second = await sweep(pulls, { from: first.from, minutes: 15, room: held });
+  assert.equal(second.details, 0, second.lines.join("\n"));
+  assert.deepEqual(second.verified, []);
+  assert.equal(second.kept.entries[500].skips, 1, "the record's skip count advances");
+  assert.equal(armedHeads(second), 0);
+  assert.equal(unpinPosts(second).length, 0);
+  assert.match(leftLine(second, 500), /left: pr-merge's gate holds its lane off \(rung-off:demotion\)$/);
 });
 
 test("a changed head, update time, label set, new comment or edited comment reads the discussion again", async () => {
