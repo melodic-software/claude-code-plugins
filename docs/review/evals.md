@@ -141,7 +141,7 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   decision); a skill rename, since compare mode refuses its
   manifest and probe edits and a renamed skill has no comparable base arm (owner decision);
   and one whose compare run cannot start, because the org API key is off or compare mode refuses
-  the PR, where a FAIL of the run that follows reverts it (owner decision).
+  the PR, where the run that follows decides it as "The session that merged the PR" below says (owner decision).
   Any other cut keeps its compare run before merge. One suite run
   on the default branch, scoped to the affected cases, follows; a rename's run uses `runs: 3`.
   For a judged case, the dispatching session posts the
@@ -171,8 +171,16 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   plugin, an older run at that head since the label that failed its `Compare Verdict` (a LOSS or
   VOID), is still going, or was re-run
   ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
-- The session that merged the PR dispatches that run, states its cost first and watches it; it
-  fixes or reverts a failing case. With no live session, the next session that takes up the PR's
+- The session that merged the PR dispatches that run, states its cost first and watches it. A
+  FAIL is a loss, and reverts the PR, when it scores at or below its no-plugin baseline arm or
+  below the case's before-score. The before-score is the newest score for that case at or before
+  the merge's parent: a compare record's before arm, or a suite run whose score the issue or PR it
+  governs quotes with its run link, taken with the same graders. A case the PR adds or whose
+  graders it changes has no comparable before-score and is judged against the no-plugin arm alone;
+  any other case with no before-score counts a FAIL as a loss. Any other FAIL is a gain that
+  misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
+  would throw the gain away (owner standing direction; Basis:
+  [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67). With no live session, the next session that takes up the PR's
   follow-up does (Q57). The merged PRs that owe their run are those whose comments contain the
   text `cannot-start=compare-`; read comment bodies for it, since GitHub search splits the
   marker into words and matches far more.
