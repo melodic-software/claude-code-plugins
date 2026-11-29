@@ -210,6 +210,11 @@ test("the concurrency group is per PR and head unless the upstream was cancelled
   assertPerHeadUnlessUpstreamCancelled(text, "pr-verify");
 });
 
+test("a later run on the head queues behind a pending one instead of replacing it", () => {
+  const block = /^concurrency:\n((?: {2}.*\n)+)/m.exec(text)[1];
+  assert.match(block, /^ {2}queue: max$/m, "a run the gate refuses must not cancel a pending run that would judge the head");
+});
+
 test("a cancelled upstream's run admits no job, so its own group costs no verdict", () => {
   const { ids, jobIf } = wf;
   const skippedNeeds = Object.fromEntries(ids.map((other) => [other, { result: "skipped", outputs: {} }]));
