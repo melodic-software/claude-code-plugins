@@ -3377,7 +3377,7 @@ jobs:
           python -m pip install --only-binary=:all: --require-hashes --requirement "$RUNNER_TEMP/ruff.txt"
       - name: Install pinned shfmt
         if: steps.classify.outcome == 'success'
-        uses: ./.github/actions/setup-pinned-shfmt # zizmor: ignore[self-repository]
+        uses: ./.github/actions/setup-pinned-shfmt # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       - name: Prove the change is the formatters' output
         id: prove
         if: steps.classify.outcome == 'success'

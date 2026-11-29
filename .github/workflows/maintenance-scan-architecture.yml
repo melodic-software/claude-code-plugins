@@ -66,7 +66,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -83,7 +83,7 @@ jobs:
       - name: Check who started the run
         id: who
         if: steps.kill.outputs.proceed == 'true' && (github.event_name == 'workflow_dispatch' || github.run_attempt != '1')
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           denied-actor-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
           require-pr: "false"
@@ -115,7 +115,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -126,7 +126,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/maintenance-scan-architecture-find.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/maintenance-scan-architecture-find.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       base-sha: ${{ needs.gate.outputs.base-sha }}
       standards-sha: ${{ needs.gate.outputs.standards-sha }}
@@ -176,7 +176,7 @@ jobs:
 
       - name: Open the find-candidates job's sealed findings
         id: open
-        uses: ./.base/.github/actions/open-lane-output # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/open-lane-output # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           private-key: ${{ secrets.SCAN_CARRIER_PRIVATE_KEY }}
           expected-key-ids: ${{ steps.key.outputs.id }}
@@ -249,7 +249,7 @@ jobs:
 
       - name: Prepare the findings publish
         id: prepare
-        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: maintenance-scan-architecture
           activity: file-architecture-findings
@@ -286,6 +286,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token

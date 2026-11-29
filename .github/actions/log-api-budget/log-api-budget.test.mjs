@@ -1418,7 +1418,7 @@ test("each activity run job logs its budget right before the head checkout and n
     const log = steps[checkout - 1].replace(/(\n *(#[^\n]*)?)+$/, "");
     assert.match(
       log,
-      /^Log the API budget before the head checkout\n {8}id: api-budget\n {8}if: always\(\)\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n {8}uses: \.\/\.base\/\.github\/actions\/log-api-budget # zizmor: ignore\[self-repository\]\n {8}with:\n {10}tokens: github-token\n {10}outside: >-\n/,
+      /^Log the API budget before the head checkout\n {8}id: api-budget\n {8}if: always\(\)\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n {8}uses: \.\/\.base\/\.github\/actions\/log-api-budget # zizmor: ignore\[self-repository\] see docs\/conventions\/pr-pipeline\/README\.md#zizmor-self-repository-ignores\n {8}with:\n {10}tokens: github-token\n {10}outside: >-\n/,
       `${file} run logs right before its head checkout`,
     );
     assert.ok(!steps.slice(checkout).some((s) => /log-api-budget/.test(s)), `${file} run loads no log action after its head checkout`);
@@ -1433,7 +1433,7 @@ test("post-merge-test-mutation's check-range job ends with the log step, naming 
   assert.equal(
     last,
     "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
-      "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]\n        with:\n          tokens: github-token\n" +
+      "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token\n" +
       "          outside: ${{ steps.download-range.outcome != 'skipped' && 'download-range:actions/runs/artifacts' || '' }}",
   );
 });
@@ -1455,7 +1455,7 @@ test("each job that holds the job token and calls no guarded client ends with th
       assert.equal(
         last,
         `Log the API budget at the end\n        if: always()\n${file === "pr-require-checks.yml" ? "" : "        continue-on-error: true\n"}        timeout-minutes: 1\n` +
-          `        uses: ${root}.github/actions/log-api-budget${root === "./" ? " # zizmor: ignore[self-repository]" : ""}\n        with:\n          tokens: github-token`,
+          `        uses: ${root}.github/actions/log-api-budget${root === "./" ? " # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores" : ""}\n        with:\n          tokens: github-token`,
         `${file} ${job}`,
       );
     }
@@ -1567,7 +1567,7 @@ test("pr-dispatch-feedback.yml: each job that calls the API ends by logging its 
     assert.equal(
       steps.at(-1).split("\n").filter((line, i) => i === 0 || line.startsWith("        ")).join("\n"),
       "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
-        "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]\n        with:\n          tokens: github-token",
+        "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token",
       job,
     );
   }

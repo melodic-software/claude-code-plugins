@@ -85,7 +85,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -271,7 +271,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true' && (vars.CLAUDE_REVIEW_DISABLED != 'true' || vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true') && steps.files.outputs.review != 'false' && steps.judged.outputs.judged != 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           standards-path: ${{ steps.standards.outputs.path }}
           triggering-actor: ${{ github.triggering_actor }}
@@ -338,7 +338,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -494,7 +494,7 @@ jobs:
       - name: Check the kill switch
         id: kill
         continue-on-error: true
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -504,7 +504,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
-        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
 
       - name: Report the kill switch
         id: switch
@@ -525,7 +525,7 @@ jobs:
         continue-on-error: true
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           pr-number: ${{ needs.check-trigger.outputs.pr-number }}
           standards-path: ${{ steps.standards.outputs.path }}
@@ -576,7 +576,7 @@ jobs:
         if: always() && steps.node.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -598,7 +598,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
-    uses: ./.github/workflows/pr-review-main-leg.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-review-main-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       leg: key
       job-id: review
@@ -697,7 +697,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
-    uses: ./.github/workflows/pr-review-main-leg.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-review-main-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       leg: subscription
       job-id: review-subscription
@@ -760,7 +760,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
-    uses: ./.github/workflows/pr-review-main-leg.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-review-main-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       leg: fallback
       job-id: review-fallback

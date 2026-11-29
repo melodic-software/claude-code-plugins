@@ -69,7 +69,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -113,7 +113,7 @@ jobs:
         env:
           API_BUDGET_TOKEN: github-token
           GITHUB_READ_STORE: ${{ runner.temp }}/github-reads
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           standards-path: ${{ steps.standards.outputs.path }}
           triggering-actor: ${{ github.triggering_actor }}
@@ -143,7 +143,7 @@ jobs:
       - name: Check the token budget
         id: defer
         if: steps.gate.outputs.proceed == 'true'
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: "false"
           repo-value: "false"
@@ -173,7 +173,7 @@ jobs:
         if: steps.agree.outcome == 'success'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           pr-number: ${{ steps.pr.outputs.pr-number }}
           standards-path: ${{ steps.standards.outputs.path }}
@@ -276,7 +276,7 @@ jobs:
         if: steps.agree.outcome == 'success' && steps.credential.outputs.key-skipped != 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: verify-pr
           output-path: ${{ runner.temp }}/pr-verify-models.json
@@ -319,7 +319,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.agree.outcome == 'success' && steps.credential.outputs.key-skipped != 'true'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: true
 
@@ -706,7 +706,7 @@ jobs:
         id: fail-index
         if: >-
           ${{ !cancelled() && steps.verdict.outcome == 'success' && steps.verdict.outputs.verdict == 'fail' }}
-        uses: ./.base/.github/actions/upload-fail-index # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/upload-fail-index # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           names: ${{ steps.verdict.outputs.index-names }}
           path: ${{ runner.temp }}/pr-verify-verdict/fail-index.txt
@@ -802,7 +802,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -864,7 +864,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -910,7 +910,7 @@ jobs:
         env:
           API_BUDGET_TOKEN: github-token
           GITHUB_READ_STORE: ${{ runner.temp }}/github-reads
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           standards-path: ${{ steps.standards.outputs.path }}
           triggering-actor: ${{ github.triggering_actor }}
@@ -945,7 +945,7 @@ jobs:
         if: steps.agree.outcome == 'success' && steps.pr.outputs.carried != 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           pr-number: ${{ steps.pr.outputs.pr-number }}
           standards-path: ${{ steps.standards.outputs.path }}
@@ -997,7 +997,7 @@ jobs:
         if: steps.agree.outcome == 'success'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: verify-pr
           output-path: ${{ runner.temp }}/pr-verify-models.json
@@ -1020,7 +1020,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.agree.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: true
 
@@ -1401,7 +1401,7 @@ jobs:
         id: fail-index
         if: >-
           ${{ !cancelled() && steps.verdict.outcome == 'success' && steps.verdict.outputs.verdict == 'fail' }}
-        uses: ./.base/.github/actions/upload-fail-index # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/upload-fail-index # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           names: ${{ steps.verdict.outputs.index-names }}
           path: ${{ runner.temp }}/pr-verify-verdict/fail-index.txt
@@ -1466,7 +1466,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1525,7 +1525,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -1571,7 +1571,7 @@ jobs:
         env:
           API_BUDGET_TOKEN: github-token
           GITHUB_READ_STORE: ${{ runner.temp }}/github-reads
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           standards-path: ${{ steps.standards.outputs.path }}
           triggering-actor: ${{ github.triggering_actor }}
@@ -1606,7 +1606,7 @@ jobs:
         if: steps.agree.outcome == 'success' && steps.pr.outputs.carried != 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           pr-number: ${{ steps.pr.outputs.pr-number }}
           standards-path: ${{ steps.standards.outputs.path }}
@@ -1658,7 +1658,7 @@ jobs:
         if: steps.agree.outcome == 'success'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: verify-pr
           output-path: ${{ runner.temp }}/pr-verify-models.json
@@ -1681,7 +1681,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.agree.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: true
 
@@ -2015,7 +2015,7 @@ jobs:
         id: fail-index
         if: >-
           ${{ !cancelled() && steps.verdict.outcome == 'success' && steps.verdict.outputs.verdict == 'fail' }}
-        uses: ./.base/.github/actions/upload-fail-index # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/upload-fail-index # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           names: ${{ steps.verdict.outputs.index-names }}
           path: ${{ runner.temp }}/pr-verify-verdict/fail-index.txt
@@ -2070,7 +2070,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -2233,7 +2233,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -2395,6 +2395,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
