@@ -413,6 +413,16 @@ READ_ONLY_TARGET = re.compile(
     r"|read-only file system,\s*\w+\s+%s" % (_QUOTED, _QUOTED, _QUOTED),
     re.IGNORECASE,
 )
+SANDBOX_PROTECTED = tuple(
+    tuple(p.split("/"))
+    for p in (
+        ".claude/settings.json .claude/settings.local.json .claude/skills"
+        " .claude/agents .claude/commands .claude/hooks .claude/workflows"
+        " .claude/scheduled_tasks.json .claude/.cc-writes .mcp.json .bashrc"
+        " .bash_profile .profile .zshrc .zprofile .gitconfig .vscode .idea"
+        " .git/hooks .git/config"
+    ).split()
+)
 MIN_BASH_CALLS = 2
 STARTED_CAUSES = ZERO_TURNS, READ_ONLY_FS, SANDBOX_START, ALL_BASH_FAILED = (
     "0 turns",
@@ -930,6 +940,18 @@ def in_run_sandbox(path, sandbox):
     return not rooted(path) or (sandbox is not None and under(path, sandbox))
 
 
+def sandbox_protected(path):
+    """True when a relative path, so one in the workspace, is one
+    SANDBOX_PROTECTED names or lies inside one: the shell sandbox write-protects
+    those by design (https://code.claude.com/docs/en/sandboxing#protected-paths;
+    .claude/.cc-writes per https://github.com/anthropics/claude-code/issues/79945),
+    so a read-only refusal there is the sandbox working."""
+    if rooted(path):
+        return False
+    parts = tuple(posixpath.normpath(path.replace(os.sep, "/")).split("/"))
+    return any(parts[: len(p)] == p for p in SANDBOX_PROTECTED)
+
+
 def shell_failure(run):
     """Why the run had no working shell, as (cause, reason), or None: a failed
     Bash result reporting a read-only file system in the run's workspace or
@@ -939,7 +961,9 @@ def shell_failure(run):
     it. A relative read-only path in a call that only reads (only_reads), such
     as a grep of a saved tool result, is text it read; a path under the run's
     sandbox, fresh per run, is always this run's, as when Bash cannot write its
-    cwd file to TMPDIR whatever the command."""
+    cwd file to TMPDIR whatever the command. A relative protected path
+    (sandbox_protected) is read-only in a writable workspace, so it counts
+    toward none."""
     sandbox = sandbox_dir(run)
     bash_ids, failed_ids, commands = set(), set(), {}
     for line in run.trace or []:
@@ -960,7 +984,9 @@ def shell_failure(run):
                     continue
                 reads = only_reads(commands.get(block.get(RESULT_USE_ID)))
                 if any(
-                    in_run_sandbox(p, sandbox) and (rooted(p) or not reads)
+                    in_run_sandbox(p, sandbox)
+                    and (rooted(p) or not reads)
+                    and not sandbox_protected(p)
                     for p in read_only_targets(block.get(CONTENT))
                 ):
                     return (

@@ -2,14 +2,19 @@
 
 secret_lib="$here/secret-patterns.sh"
 [[ -f "$secret_lib" ]] || secret_lib="$here/../lib/secret-detection/secret-patterns.sh"
+hook_utils="$here/hook-utils.sh"
+[[ -f "$hook_utils" ]] || hook_utils="$here/../hooks/hook-utils.sh"
 path_lib="$here/hardcoded-path-patterns.sh"
 [[ -f "$path_lib" ]] || path_lib="$here/../lib/path-detection/hardcoded-path-patterns.sh"
+# shellcheck source=../hooks/hook-utils.sh
+. "$hook_utils" || return 1
 # shellcheck source=../lib/secret-detection/secret-patterns.sh
 . "$secret_lib" || return 1
 # shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
 . "$path_lib" || return 1
 
 MAX_BYTES=1048576
+BINARY_WINDOW=8000
 scan_error=/dev/null
 other_parents=()
 
@@ -82,9 +87,119 @@ content_scan_init() {
   fi
 }
 
-src_has_nul() {
-  local LC_ALL=C chunk
-  IFS= read -r -d '' -n 8000 chunk <"$1" && ((${#chunk} < 8000))
+load_blobs() {
+  b_packed=() b_spaced=() b_bin=()
+  if ! hook::read_supports_nchars; then
+    load_blobs_one_by_one
+  elif [[ "$CHECKS_MODE" == worktree ]]; then
+    load_worktree_blobs
+  else
+    load_staged_blobs
+  fi
+}
+
+load_blobs_one_by_one() {
+  local i
+  for ((i = 0; i < ${#paths[@]}; i++)); do
+    if [[ "$CHECKS_MODE" == worktree ]]; then
+      load_blob_from "$i" cat -- "${paths[i]}"
+    else
+      load_blob_from "$i" git cat-file blob "${keeps[i]}"
+    fi
+  done
+}
+
+load_blob_from() {
+  local LC_ALL=C i=$1 pos
+  shift
+  b_packed[i]=$("$@" 2>/dev/null | tr -d '\0' && printf x) && [[ "${b_packed[i]}" == *x ]] || scan_failed "${paths[i]}"
+  b_packed[i]=${b_packed[i]%x}
+  b_spaced[i]=${b_packed[i]} b_bin[i]=0
+  ((${#b_packed[i]} == psizes[i])) && return 0
+  b_spaced[i]=$("$@" 2>/dev/null | tr '\0' ' ' && printf x) && [[ "${b_spaced[i]}" == *x ]] || scan_failed "${paths[i]}"
+  b_spaced[i]=${b_spaced[i]%x}
+  read -r pos _ < <(cmp -l -- <("$@" 2>/dev/null) <("$@" 2>/dev/null | tr '\0' ' ') 2>/dev/null)
+  [[ "$pos" =~ ^[0-9]+$ ]] || scan_failed "${paths[i]}"
+  ((pos > BINARY_WINDOW)) || b_bin[i]=1
+}
+
+load_worktree_blobs() {
+  local LC_ALL=C i hdr
+  for ((i = 0; i < ${#paths[@]}; i++)); do
+    IFS= read -r -N "$((MAX_BYTES + 1))" "b_packed[i]" <"${paths[i]}" || [[ -r "${paths[i]}" ]] || scan_failed "${paths[i]}"
+    b_spaced[i]="${b_packed[i]}" b_bin[i]=0
+    ((${#b_packed[i]} == psizes[i])) && continue
+    IFS= read -r -N "$((MAX_BYTES + 1))" "b_spaced[i]" < <(tr '\0' ' ' <"${paths[i]}")
+    IFS= read -r -d '' -n "$BINARY_WINDOW" hdr <"${paths[i]}" && ((${#hdr} < BINARY_WINDOW)) && b_bin[i]=1
+  done
+}
+
+load_staged_blobs() {
+  local raw="$CHECKS_TMP/blobs"
+  local -a starts=()
+  ((${#keeps[@]})) || return 0
+  printf '%s\n' "${keeps[@]}" >"$raw.ids" || scan_failed "${paths[0]}"
+  blob_stream | tr -cd '\0' >"$raw.nulbytes"
+  ((PIPESTATUS[0] == 0 && PIPESTATUS[1] == 0)) || scan_failed "${paths[0]}"
+  if [[ ! -s "$raw.nulbytes" ]]; then
+    read_spaced_blobs 5< <(blob_stream)
+    return 0
+  fi
+  read_spaced_blobs 5< <(blob_stream | tr '\0' ' ')
+  read_packed_blobs
+}
+
+read_spaced_blobs() {
+  local LC_ALL=C i hdr lf pos=1
+  for ((i = 0; i < ${#keeps[@]}; i++)); do
+    IFS= read -r hdr <&5 && [[ "$hdr" =~ ^[0-9]+$ ]] && IFS= read -r -N "$hdr" "b_spaced[i]" <&5 &&
+      IFS= read -r -N 1 lf <&5 && [[ "$lf" == $'\n' && ${#b_spaced[i]} == "$hdr" ]] || scan_failed "${paths[i]}"
+    pos=$((pos + ${#hdr} + 1))
+    starts[i]="$pos $hdr"
+    pos=$((pos + hdr + 1))
+    b_packed[i]="${b_spaced[i]}" b_bin[i]=0
+  done
+}
+
+read_packed_blobs() {
+  local LC_ALL=C i hdr lf n pos
+  local -a counts=() firsts=()
+  cmp -l -- <(blob_stream) <(blob_stream | tr '\0' ' ') >"$raw.nuls" 2>/dev/null
+  (($? < 2)) || scan_failed "${paths[0]}"
+  printf '%s\n' "${starts[@]}" >"$raw.layout" || scan_failed "${paths[0]}"
+  awk -v layout="$raw.layout" '
+    BEGIN { while ((got = (getline l < layout)) > 0) { split(l, r, " "); m++; s[m] = r[1] + 0; e[m] = r[1] + r[2] - 1; first[m] = -1 } if (got < 0) exit 2; j = 1 }
+    { o = $1 + 0; while (j <= m && o > e[j]) j++; if (j > m || o < s[j]) exit 3; c[j]++; if (first[j] < 0) first[j] = o - s[j] }
+    END { for (k = 1; k <= m; k++) print c[k] + 0, first[k] }' "$raw.nuls" >"$raw.counts" || scan_failed "${paths[0]}"
+  i=0
+  while read -r n pos; do
+    counts[i]=$n firsts[i]=$pos
+    i=$((i + 1))
+  done <"$raw.counts"
+  ((i == ${#keeps[@]})) || scan_failed "${paths[0]}"
+  for ((i = 0; i < ${#keeps[@]}; i++)); do
+    IFS= read -r hdr <&5 && n=$((hdr - counts[i])) && IFS= read -r -N "$n" "b_packed[i]" <&5 &&
+      IFS= read -r -N 1 lf <&5 && [[ "$lf" == $'\n' && ${#b_packed[i]} == "$n" ]] || scan_failed "${paths[i]}"
+    ((firsts[i] < 0 || firsts[i] >= BINARY_WINDOW)) || b_bin[i]=1
+  done 5< <(blob_stream | tr -d '\0')
+}
+
+blob_stream() {
+  git cat-file --batch='%(objectsize)' <"$CHECKS_TMP/blobs.ids" 2>/dev/null
+}
+
+read_file() {
+  local LC_ALL=C
+  if hook::read_supports_nchars; then
+    IFS= read -r -N "$((MAX_BYTES + 2))" "$1" <"$2"
+  else
+    IFS= read -r -d '' "$1" <"$2"
+  fi
+}
+
+byte_count() {
+  local LC_ALL=C
+  blob_len=${#b_packed[$1]}
 }
 
 ascii_text() {
@@ -93,9 +208,23 @@ ascii_text() {
 }
 
 added_only() {
-  awk -v want="$1" -v ranges="$CHECKS_TMP/ranges" '
-    BEGIN { while ((getline l < ranges) > 0) { split(l, r, "\t"); if (r[1] == want) { n++; s[n] = r[2] + 0; e[n] = r[3] + 0 } } }
-    { keep = 0; for (i = 1; i <= n; i++) if (NR >= s[i] && NR <= e[i]) { keep = 1; break } print (keep ? $0 : "") }'
+  LC_ALL=C awk -v ranges="$CHECKS_TMP/ranges" -v dir="$CHECKS_TMP/scan" '
+    BEGIN { while ((got = (getline l < ranges)) > 0) { split(l, r, "\t"); k = ++n[r[1]]; s[r[1], k] = r[2] + 0; e[r[1], k] = r[3] + 0 } if (got < 0) exit 2 }
+    left == "" {
+      split($0, h, "\t"); want = h[2]; left = h[3] + 1; m = n[want] + 0; nr = 0
+      if (dst != "") close(dst)
+      dst = dir "/" h[1]; printf "" > dst; next
+    }
+    left == 1 { if ($0 != "") exit 3; left = ""; next }
+    {
+      left -= length($0) + 1
+      if (left < 0) exit 3
+      nr++; keep = 0
+      for (i = 1; i <= m; i++) if (nr >= s[want, i] && nr <= e[want, i]) { keep = 1; break }
+      print (keep ? $0 : "") > dst
+      if (left == 0) left = ""
+    }
+    END { if (left != "") exit 3 }' "$1"
 }
 
 scan_failed() {
@@ -165,16 +294,19 @@ retyped_ranges() {
 }
 
 content_scan() {
-  local result=$1 i f s src sink text packed meta rest p
+  local result=$1 i f s sink text meta rest p
   paths=()
   keeps=()
-  rm -rf "$CHECKS_TMP/scan"
-  mkdir "$CHECKS_TMP/scan" || scan_failed .
+  psizes=()
+  rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul"
+  mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" || scan_failed .
   if [[ "$CHECKS_MODE" == worktree ]]; then
     while IFS= read -r -d '' f; do
       [[ -f "$f" && ! -L "$f" ]] || continue
-      (($(wc -c <"$f" | tr -d ' ') <= MAX_BYTES)) || continue
+      s="$(wc -c <"$f" | tr -d ' ')"
+      ((s <= MAX_BYTES)) || continue
       paths+=("$f")
+      psizes+=("$s")
     done < <(checks_files --include-exact-renames)
   else
     local -a staged=() blobs=() sizes=() retyped=()
@@ -211,6 +343,7 @@ content_scan() {
       ((s <= MAX_BYTES)) || continue
       paths+=("${staged[i]}")
       keeps+=("${blobs[i]}")
+      psizes+=("$s")
     done
   fi
 
@@ -221,53 +354,43 @@ content_scan() {
   texts=()
   sinks=()
   order=()
+  load_blobs
+  local -a nuls=() listed=()
   for ((i = 0; i < ${#paths[@]}; i++)); do
     f="${paths[i]}"
-    src="$f"
-    if [[ "$CHECKS_MODE" != worktree ]]; then
-      src="$CHECKS_TMP/blob"
-      git cat-file blob "${keeps[i]}" >"$src" 2>/dev/null || scan_failed "$f"
-    fi
-    if src_has_nul "$src"; then
+    if ((b_bin[i])); then
       secret_exempt "$f" && continue
-      text="$(
-        tr '\0' ' ' <"$src"
-        printf x
-      )"
-      packed="$(
-        tr -d '\0' <"$src"
-        printf x
-      )"
-      {
-        secrets::scan_text "${text%x}"
-        echo --
-        secrets::scan_text "${packed%x}"
-      } | awk '$0 == "--" { p2 = 1; next }
-        { l = $0; sub(/ \(line [0-9,]*\)$/, "", l) }
-        p2 && (l in seen) { next }
-        !p2 { seen[l] } { print }' | secret_findings "$f" "$i" >>"$whole"
-      continue
+      nuls+=("$i")
+      printf '%s' "${b_spaced[i]}" >"$CHECKS_TMP/nul/$i.t" || scan_failed "$f"
+      printf '%s' "${b_packed[i]}" >"$CHECKS_TMP/nul/$i.p" || scan_failed "$f"
+    elif [[ "$f" == *[\"\\[:cntrl:]]* ]]; then
+      printf '%s' "${b_packed[i]}" >"$CHECKS_TMP/scan/$i" || scan_failed "$f"
+    else
+      listed+=("$i")
     fi
+  done
+  ((${#listed[@]} == 0)) || added_only <(
+    for i in "${listed[@]}"; do
+      byte_count "$i"
+      printf '%s\t%s\t%s\n%s\n' "$i" "${paths[i]}" "$blob_len" "${b_packed[i]}" || exit 1
+    done
+  )
+  for ((i = 0; i < ${#paths[@]}; i++)); do
+    f="${paths[i]}"
+    ((b_bin[i])) && continue
     sink="$out"
     if [[ "$f" == *[\"\\[:cntrl:]]* ]]; then
-      text="$(
-        cat -- "$src"
-        printf x
-      )"
+      text="${b_packed[i]}"
       sink="$whole"
     else
-      text="$(
-        added_only "$f" <"$src"
-        printf x
-      )"
+      text=""
+      [[ ! -e "$CHECKS_TMP/scan/$i" ]] || read_file text "$CHECKS_TMP/scan/$i"
     fi
-    text="${text%x}"
     [[ "$text" == *[![:space:]]* ]] || continue
     names[scanned]="$f"
     texts[scanned]="$text"
     sinks[scanned]="$sink"
     order[scanned]="$i"
-    printf '%s' "$text" >"$CHECKS_TMP/scan/$scanned" || scan_failed "$f"
     scanned=$((scanned + 1))
   done
 
@@ -276,22 +399,41 @@ content_scan() {
     secret_args+=(-e "$p")
   done
   hits=()
-  if ((scanned)); then
+  local -a nul_hits=()
+  if ((scanned || ${#nuls[@]})); then
     : >"$CHECKS_TMP/secret-hits" || scan_failed .
-    LC_ALL=C command grep -rlE "${secret_args[@]}" -- "$CHECKS_TMP/scan" >"$CHECKS_TMP/secret-hits" 2>/dev/null
+    LC_ALL=C command grep -rlE "${secret_args[@]}" -- "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" >"$CHECKS_TMP/secret-hits" 2>/dev/null
     if (($? > 1)); then
-      for ((i = 0; i < scanned; i++)); do
+      for ((i = 0; i < ${#paths[@]}; i++)); do
         hits[i]=1
+      done
+      for i in ${nuls[@]+"${nuls[@]}"}; do
+        nul_hits[i]=1
       done
     else
       while IFS= read -r p; do
         p="${p##*/}"
-        [[ "$p" =~ ^[0-9]+$ ]] && hits[p]=1
+        if [[ "$p" =~ ^[0-9]+$ ]]; then
+          hits[p]=1
+        elif [[ "$p" =~ ^([0-9]+)\.[tp]$ ]]; then
+          nul_hits[BASH_REMATCH[1]]=1
+        fi
       done <"$CHECKS_TMP/secret-hits"
     fi
   fi
+  for i in ${nuls[@]+"${nuls[@]}"}; do
+    [[ -n "${nul_hits[i]:-}" ]] || continue
+    {
+      secrets::scan_text "${b_spaced[i]}"
+      echo --
+      secrets::scan_text "${b_packed[i]}"
+    } | awk '$0 == "--" { p2 = 1; next }
+      { l = $0; sub(/ \(line [0-9,]*\)$/, "", l) }
+      p2 && (l in seen) { next }
+      !p2 { seen[l] } { print }' | secret_findings "${paths[i]}" "$i" >>"$whole"
+  done
   for ((i = 0; i < scanned; i++)); do
-    [[ -n "${hits[i]:-}" ]] || continue
+    [[ -n "${hits[order[i]]:-}" ]] || continue
     secret_exempt "${names[i]}" && continue
     secrets::scan_text "${texts[i]}" | secret_findings "${names[i]}" "${order[i]}" >>"${sinks[i]}"
   done
