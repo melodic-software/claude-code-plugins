@@ -2174,6 +2174,7 @@ class RunValidityTest(unittest.TestCase):
         session_id=None,
         arm="with",
         is_error=False,
+        cwd=None,
     ):
         """The clean result at two runs per arm, measurable-criterion's second
         run in arm scoring 0 against its sibling's 1 and denied each (tool,
@@ -2191,6 +2192,8 @@ class RunValidityTest(unittest.TestCase):
         }
         if session_id:
             init["session_id"] = session_id
+        if cwd:
+            init["cwd"] = cwd
         entries = [
             {"tool_name": tool, "tool_use_id": "d%d" % i, "tool_input": tool_input}
             for i, (tool, tool_input) in enumerate(calls)
@@ -2314,6 +2317,124 @@ class RunValidityTest(unittest.TestCase):
     def test_a_memory_denial_in_an_unfinished_without_arm_run_is_a_fail(self):
         proc = self.denied_in_sandbox(
             [("Read", {"file_path": self.own_memory("MEMORY.md")})],
+            arm="without",
+            is_error=True,
+        )
+        self.assertDenials(proc, "FAIL")
+
+    def own_config(self, *parts):
+        return str(self.dir.joinpath("claude-eval-ab", "config", *parts))
+
+    def run_cwd(self):
+        return str(self.dir.joinpath("claude-eval-ab", "home", "cwd"))
+
+    def test_a_without_arm_read_of_its_own_config_or_cwd_is_a_warning(self):
+        config, memory = self.own_config(), self.own_memory()
+        for calls in (
+            [
+                (
+                    "Bash",
+                    {
+                        "command": "ls -la && wc -l excerpts.jsonl && head -c 3000"
+                        " excerpts.jsonl; ls -la %s/ 2>&1 | head -30" % config
+                    },
+                )
+            ],
+            [("Bash", {"command": "cd %s 2>/dev/null && ls -l" % memory})],
+            [
+                (
+                    "Bash",
+                    {
+                        "command": "find %s -name '*.md' 2> /dev/null | head; stat %s"
+                        " || echo none; true" % (config, self.own_config("CLAUDE.md"))
+                    },
+                )
+            ],
+            [("Bash", {"command": "tail -n 5 %s; file x.txt" % memory})],
+            [("Glob", {"path": config, "pattern": "**/*.md"})],
+            [("Glob", {"pattern": config + "/*"})],
+            [("Read", {"file_path": config})],
+        ):
+            proc = self.denied_in_sandbox(calls, arm="without", cwd=self.run_cwd())
+            self.assertDenials(proc, "WARN")
+            self.assertIn(
+                "of a finished without-arm run's own config directory or cwd,"
+                " not counted",
+                proc.stdout,
+            )
+
+    def test_a_config_read_that_writes_leaves_or_is_with_arm_is_a_fail(self):
+        config = self.own_config()
+        explore = "ls -la && ls %s/ 2>&1 | head" % config
+        for calls, arm, cwd in (
+            ([("Bash", {"command": explore})], "with", self.run_cwd()),
+            ([("Glob", {"path": config, "pattern": "*"})], "with", None),
+            (
+                [("Bash", {"command": "ls %s/ && rm x.txt" % config})],
+                "without",
+                self.run_cwd(),
+            ),
+            (
+                [("Bash", {"command": "ls %s/ > out.txt" % config})],
+                "without",
+                self.run_cwd(),
+            ),
+            (
+                [("Bash", {"command": "find %s -delete" % config})],
+                "without",
+                self.run_cwd(),
+            ),
+            (
+                [("Bash", {"command": "find %s -exec cat {} +" % config})],
+                "without",
+                self.run_cwd(),
+            ),
+            (
+                [("Bash", {"command": "ls %s/ ; ls /etc" % config})],
+                "without",
+                self.run_cwd(),
+            ),
+            (
+                [("Bash", {"command": "cat ../../../etc/passwd"})],
+                "without",
+                self.run_cwd(),
+            ),
+            ([("Bash", {"command": explore})], "without", None),
+            ([("Bash", {"command": explore})], "without", "/"),
+            (
+                [("Bash", {"command": "cd %s || ls" % config})],
+                "without",
+                self.run_cwd(),
+            ),
+            (
+                [("Glob", {"path": config, "pattern": "../../*"})],
+                "without",
+                None,
+            ),
+            ([("Glob", {"path": config, "pattern": "/etc/*"})], "without", None),
+            ([("Read", {"file_path": "/etc/hosts"})], "without", None),
+            (
+                [("Read", {"file_path": self.own_config("settings.json")})],
+                "without",
+                None,
+            ),
+            (
+                [
+                    (
+                        "Write",
+                        {"file_path": self.own_config("CLAUDE.md"), "content": "x"},
+                    )
+                ],
+                "without",
+                None,
+            ),
+        ):
+            proc = self.denied_in_sandbox(calls, arm=arm, cwd=cwd)
+            self.assertDenials(proc, "FAIL")
+
+    def test_a_config_read_in_an_unfinished_without_arm_run_is_a_fail(self):
+        proc = self.denied_in_sandbox(
+            [("Glob", {"path": self.own_config(), "pattern": "*"})],
             arm="without",
             is_error=True,
         )
@@ -3486,7 +3607,7 @@ class RunValidityTest(unittest.TestCase):
 
     def test_any_other_search_near_the_eval_root_still_fails(self):
         for tool, tool_input in (
-            ("Glob", {"pattern": "**/*.md", "path": "<root>/config"}),
+            ("Glob", {"pattern": "**/*.md", "path": "<root>/home"}),
             ("Glob", {"pattern": "**/*.md", "path": "<root>/.."}),
             ("Grep", {"pattern": "x", "path": "<root>-other"}),
             ("Grep", {"pattern": "x"}),
