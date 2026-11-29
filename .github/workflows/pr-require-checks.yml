@@ -4071,19 +4071,19 @@ jobs:
               console.log(typeof baselineOnly === "function" && baselineOnly(JSON.parse(readFileSync(user, "utf8")), paths, appId, baselineFile) === true);' \
               "$1" "$2" "${LANES_APP_ID:-}" "$3" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
           }
-          # verify_hold <number> <head> prints, for pull request <number> at
-          # <head>, whose combined commit status is on stdin, the pr-verify
-          # hold line, or pass, by the hold config's merge-holds.mjs
-          # verifyHold, the copy pr-verify reads the line with. A module
-          # without it prints nothing.
+          # verify_hold <number> <head> <status-file> prints, for pull request
+          # <number> at <head>, whose combined commit status is in
+          # <status-file>, the pr-verify hold line, or pass, by the hold
+          # config's merge-holds.mjs verifyHold, the copy pr-verify reads the
+          # line with. A module without it prints nothing.
           verify_hold() {
             # shellcheck disable=SC2016 # JavaScript, not shell
             node --input-type=module -e 'import { readFileSync } from "node:fs";
               import { pathToFileURL } from "node:url";
-              const [number, head, module] = process.argv.slice(1);
+              const [number, head, file, module] = process.argv.slice(1);
               const { verifyHold } = await import(pathToFileURL(module).href);
-              if (typeof verifyHold === "function") console.log(verifyHold(JSON.parse(readFileSync(0, "utf8")), number, head) ?? "pass");' \
-              "$1" "$2" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
+              if (typeof verifyHold === "function") console.log(verifyHold(JSON.parse(readFileSync(file, "utf8")), number, head) ?? "pass");' \
+              "$1" "$2" "$3" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
           }
           # trusted_humans sets actors to the trusted-actor list (trusted_list)
           # and humans to its `human` entries' numeric ids, space-separated, or
@@ -6569,11 +6569,11 @@ jobs:
             echo "The lanes App's change touches only $baseline_file (merge.baseline-file): pr-verify passes it as native-baseline, with no verdict to wait for."
             exit 0
           fi
-          if ! status=$(gh_read "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100"); then
+          if ! gh_read "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" >"$RUNNER_TEMP/verify-status.json"; then
             echo "::error::could not read the commit status of $HEAD_SHA; re-run this run."
             exit 1
           fi
-          if ! line=$(verify_hold "$PR_NUMBER" "$HEAD_SHA" <<<"$status"); then
+          if ! line=$(verify_hold "$PR_NUMBER" "$HEAD_SHA" "$RUNNER_TEMP/verify-status.json"); then
             echo "::error::the hold config's merge-holds.mjs could not judge the commit status of $HEAD_SHA (a list cut short, or no module); re-run this run."
             exit 1
           fi
