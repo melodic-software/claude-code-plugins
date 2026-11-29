@@ -606,6 +606,7 @@ models:
       "86380003": ready
       "86380004": deferred
       "86380005": needs-human
+      "88599021": needs-prototype
     labels:
       needs-triage:
         - needs-triage
@@ -625,11 +626,14 @@ models:
         - admission-deferred
       needs-human:
         - needs-human
+      needs-prototype:
+        - needs-prototype
     order:
       - needs-human
       - needs-owner-decision
       - needs-spec
       - needs-reporter-info
+      - needs-prototype
       - agent-ready
       - deferred
       - ready
