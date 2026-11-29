@@ -6,7 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node ../../../scripts/node-test.mjs"
+    "test": "node --test"
   },
   "dependencies": {
     "ajv": "8.20.0",
