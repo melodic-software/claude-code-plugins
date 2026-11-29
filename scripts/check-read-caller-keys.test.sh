@@ -199,6 +199,7 @@ run_case "a workflow that does not parse fails" 1 \
 LEG=.github/workflows/leg.yml
 # shellcheck disable=SC2016  # literal workflow expressions, never expanded
 mk_leg() { printf 'on:\n  workflow_call:\n    secrets:\n      credential:\n        required: false\njobs:\n  leg:\n    permissions: {}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n        env:\n          KEY: ${{ secrets.%s }}\n' "$1" >"$LEG"; }
+# shellcheck disable=SC2016  # literal workflow expressions, never expanded
 call_leg() { printf '  leg:\n    uses: ./%s\n    secrets:\n      credential: ${{ secrets.%s }}\n' "$LEG" "$1" >>"$CALLER"; }
 
 run_case "a reusable in a read caller's run reads the secret it declares, which the caller names" 0 \
@@ -217,7 +218,7 @@ run_case "a read caller passing another role's key as a reusable's declared secr
   "$CALLER:14: reads secrets.ISSUE_LANE_CLAUDE_API_KEY"
 
 run_case "a reusable with another trigger reading a secret it declares fails" 1 \
-  "mk_leg credential && call_leg PR_UNBLOCK_CLAUDE_API_KEY && sed -i 's/^  workflow_call:\$/  push:\n  workflow_call:/' $LEG" \
+  "mk_leg credential && call_leg PR_UNBLOCK_CLAUDE_API_KEY && { printf 'on:\n  push:\n'; tail -n +2 $LEG; } >$LEG.new && mv $LEG.new $LEG" \
   "$LEG:14: reads secrets.credential, which is not on the read-run allowlist"
 
 run_case "a read caller with another trigger reading secrets it declares under workflow_call fails" 1 \
