@@ -6,6 +6,11 @@ remotes:
     refetch_frequency: 1h
     configs:
       - lefthook-remote.yml
+  - git_url: https://github.com/melodic-software/ci-workflows
+    ref: main
+    refetch_frequency: 1h
+    configs:
+      - lefthook-remote.yml
 
 pre-push:
   jobs:
