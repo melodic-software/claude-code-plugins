@@ -926,10 +926,11 @@ jobs:
         env:
           SUITES: ${{ steps.suites.outputs.list }}
           PER_SHARD: 8
+          MAX_SHARDS: 12
         run: |
           count=$(jq length <<<"$SUITES")
           shards=$(((count + PER_SHARD - 1) / PER_SHARD))
-          ((shards <= 256)) || shards=256
+          ((shards <= MAX_SHARDS)) || shards=$MAX_SHARDS
           echo "list=$(jq -nc --argjson n "$shards" '[range($n)]')" >>"$GITHUB_OUTPUT"
       - name: Log what a narrower merge-group run would skip
         id: mq_scope

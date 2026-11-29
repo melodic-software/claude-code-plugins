@@ -119,18 +119,20 @@ awk '/^        run: \|$/ { on = 1; next }
   on && /^          / { print substr($0, 11); next }
   on { exit }' <<<"$shard_step" >"$TMP_ROOT/shards.sh"
 per_shard="$(sed -n 's/^          PER_SHARD: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
+max_shards="$(sed -n 's/^          MAX_SHARDS: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
 shards_for() {
   : >"$TMP_ROOT/shards.out"
-  SUITES="$(jq -nc --argjson n "$1" '[range($n) | "s\(.).test.sh"]')" PER_SHARD="$per_shard" \
+  SUITES="$(jq -nc --argjson n "$1" '[range($n) | "s\(.).test.sh"]')" PER_SHARD="$per_shard" MAX_SHARDS="$max_shards" \
   GITHUB_OUTPUT="$TMP_ROOT/shards.out" bash -e "$TMP_ROOT/shards.sh" >/dev/null 2>&1 &&
     sed -n 's/^list=//p' "$TMP_ROOT/shards.out" | jq -c '[length, .[0], .[-1]]'
 }
-if [[ -n "$per_shard" && "$(shards_for 1)" == "[1,0,0]" && "$(shards_for "$per_shard")" == "[1,0,0]" &&
-"$(shards_for $((per_shard + 1)))" == "[2,0,1]" && "$(shards_for 125)" == "[$(((125 + per_shard - 1) / per_shard)),0,$(((125 + per_shard - 1) / per_shard - 1))]" &&
-"$(shards_for $((per_shard * 300)))" == "[256,0,255]" ]]; then
-  ok "select-tests shards the listed suites: one shard up to PER_SHARD ($per_shard), more past it, and at most 256"
+shard_plan=""
+for count in 1 3 8 9 96 97 197 2400; do shard_plan+="$count:$(shards_for "$count") "; done
+want_plan="1:[1,0,0] 3:[1,0,0] 8:[1,0,0] 9:[2,0,1] 96:[12,0,11] 97:[12,0,11] 197:[12,0,11] 2400:[12,0,11] "
+if [[ "$shard_plan" == "$want_plan" ]]; then
+  ok "select-tests plans one leg per 8 listed suites, at most 12 legs: 3 suites get 1 leg, 197 get 12"
 else
-  fail "the shard step gave 1:[$(shards_for 1)] $((per_shard + 1)):[$(shards_for $((per_shard + 1)))] 125:[$(shards_for 125)] $((per_shard * 300)):[$(shards_for $((per_shard * 300)))]"
+  fail "the shard step planned [$shard_plan], want [$want_plan]"
 fi
 for line in "        shard: \${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}" \
   "      SHARD: \${{ strategy.job-index }}" "      SHARDS: \${{ strategy.job-total }}" \
