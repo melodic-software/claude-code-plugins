@@ -15,7 +15,7 @@ import { LANES_APP_LOGIN as DEFAULT_BOT, WIP_CAP_HOLDS } from "../../scripts/lib
 
 const HOUR_MS = 3_600_000;
 export const HOLD_LABELS = WIP_CAP_HOLDS;
-const ISSUE_HOLDS = new Set(["needs-human", "needs-owner-decision", "needs-reporter-info", "host-run", "attended"]);
+const ISSUE_HOLDS = new Set(["host-run", "attended"]);
 const lowered = (names) => names.filter((name) => typeof name === "string").map((name) => name.toLowerCase());
 const isQueued = (names) => {
   const labels = lowered(names);
@@ -142,34 +142,10 @@ export async function readLaneWip(github, { repo, bot = DEFAULT_BOT, now, window
   const admitted = await count(`repo:${repo} is:pr ${author} created:>=${since}`);
   const routed = (names) => routingLabel(names.filter((name) => typeof name === "string"), routing) !== null;
   const listQueued = async () => {
-    const numbers = [];
     try {
       checkBudget();
       const listed = await statusOf.queued?.();
-      if (listed) {
-        return { items: listed.filter((issue) => isQueued(issue.names) && !routed(issue.names)).map((issue) => issue.number), unlisted: 0 };
-      }
-      for (let page = 1; page <= MAX_PAGES; page += 1) {
-        checkBudget();
-        const items = await github("GET", `/repos/${repo}/issues?labels=agent-ready&state=open&sort=created&direction=asc&per_page=${PAGE}&page=${page}`);
-        if (!Array.isArray(items)) {
-          throw new Error("the issues listing answered no list");
-        }
-        for (const item of items.filter((entry) => !entry?.pull_request && !routed((entry?.labels ?? []).map((label) => label?.name)))) {
-          const names = [...(item?.labels ?? []).map((label) => label?.name), "agent-ready"];
-          const queued = await statusOf(Number(item?.number), names).then(isQueued, (error) => {
-            if (error instanceof StatusReadError) return true;
-            throw error;
-          });
-          if (queued) {
-            numbers.push(Number(item?.number));
-          }
-        }
-        if (items.length < PAGE) {
-          return { items: numbers, unlisted: 0 };
-        }
-      }
-      return { items: numbers, unlisted: 1 };
+      return listed ? { items: listed.filter((issue) => isQueued(issue.names) && !routed(issue.names)).map((issue) => issue.number), unlisted: 0 } : null;
     } catch {
       return null;
     }

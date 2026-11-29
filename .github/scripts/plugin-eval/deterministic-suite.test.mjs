@@ -325,3 +325,64 @@ test("keep-judged mode copies the named cases with llm and baseline graders inta
     assert.ok(!existsSync(join(out, "results")));
   });
 });
+
+const TOOL_SUITE = {
+  "evals/needs-bash/case.yaml": [
+    'schema_version: "1.1"',
+    "name: needs-bash",
+    "graders:",
+    "  - name: runs-guidance-read",
+    "    type: tool_used",
+    "    tool: Bash",
+    "    input_match: 'org-standards\\.sh\\s+guidance\\b'",
+    "    arm: both",
+    "",
+  ].join("\n"),
+  "evals/needs-write/prompt.md": "Write the file.\n",
+  "evals/needs-write/graders/wrote.md": "---\ntype: tool_used\ntool: Write\n---\n",
+  "evals/needs-write/graders/says-done.md": "---\ntype: regex\npattern: done\n---\n",
+  "evals/forbids-bash/case.yaml": 'schema_version: "1.1"\nname: forbids-bash\ngraders:\n  - name: no-bash\n    type: tool_used\n    tool: Bash\n    min: 0\n    max: 0\n',
+  "evals/uses-skill/prompt.md": "Use the skill.\n",
+  "evals/uses-skill/graders/used.md": "---\ntype: tool_used\ntool: Skill\n---\n",
+  "evals/uses-mock/prompt.md": "Look it up.\n",
+  "evals/uses-mock/graders/looked.md": "---\ntype: tool_used\ntool: mcp__plugin_p_db__query\n---\n",
+};
+
+test("read-only mode drops each case a tool_used grader fails without a tool outside the read-only set, and names the tool", () => {
+  withPlugin(TOOL_SUITE, (dir) => {
+    const lines = [];
+    const result = deterministicSuite(dir, "evals-deterministic", { readOnly: true, warn: (line) => lines.push(line) });
+    assert.deepEqual(result.kept, ["forbids-bash", "uses-mock", "uses-skill"], "a min: 0 max: 0 grader, a read-only tool and an MCP tool stay");
+    assert.deepEqual(result.dropped, ["needs-bash", "needs-write"]);
+    assert.deepEqual(result.ungranted, { "needs-bash": ["Bash"], "needs-write": ["Write"] });
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /^deterministic-suite: needs-bash dropped: a tool_used grader needs Bash, /);
+    assert.match(lines[1], /^deterministic-suite: needs-write dropped: a tool_used grader needs Write, /);
+    assert.ok(!existsSync(join(dir, "evals-deterministic/needs-bash")));
+    assert.ok(existsSync(join(dir, "evals-deterministic/uses-skill/graders/used.md")));
+  });
+});
+
+test("without read-only mode the same cases are all kept and no ungranted field is written", () => {
+  withPlugin(TOOL_SUITE, (dir) => {
+    const result = deterministicSuite(dir, "evals-deterministic");
+    assert.deepEqual(result.kept, ["forbids-bash", "needs-bash", "needs-write", "uses-mock", "uses-skill"]);
+    assert.ok(!("ungranted" in result));
+  });
+});
+
+test("--read-only with a case list drops a named case that needs an ungranted tool without calling it unknown", () => {
+  withPlugin(TOOL_SUITE, (dir) => {
+    const run = spawnSync(process.execPath, [SCRIPT, dir, "evals-deterministic", "--cases", "needs-bash uses-skill", "--read-only"], { encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(JSON.parse(run.stdout), {
+      evalDir: "evals",
+      kept: ["uses-skill"],
+      dropped: ["needs-bash"],
+      stripped: {},
+      ungranted: { "needs-bash": ["Bash"] },
+      selected: ["needs-bash", "uses-skill"],
+    });
+    assert.match(run.stderr, /needs-bash dropped: a tool_used grader needs Bash/);
+  });
+});

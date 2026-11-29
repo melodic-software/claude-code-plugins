@@ -59,11 +59,17 @@ test("a person's labeled status: ready writes nothing while the field holds need
   }
 });
 
-test("an added hold label writes nothing and reads nothing", async () => {
-  for (const label of ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"]) {
-    const { calls, run } = harness();
-    assert.equal((await run(event("labeled", label))).outcome, "skipped", label);
-    assert.deepEqual(calls, [], label);
+test("a person's added hold label writes its hold to the field, over a queue state or another hold", async () => {
+  const holds = ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"];
+  for (const label of holds) {
+    for (const field of [null, "agent-ready", "ready", holds.find((hold) => hold !== label)]) {
+      const { calls, run } = harness({ field });
+      assert.equal((await run(event("labeled", label))).outcome, "written", `${label} over ${field}`);
+      assert.deepEqual(writesOf(calls), [`SET 5 ${label}`], `${label} over ${field}`);
+    }
+    const same = harness({ field: label });
+    assert.equal((await same.run(event("labeled", label))).outcome, "unchanged", label);
+    assert.deepEqual(writesOf(same.calls), [], label);
   }
 });
 

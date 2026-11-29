@@ -82,6 +82,24 @@ assert_exit "a failed head-branch read exits 2" 2 "$?"
 (cd "$MAIN" && STUB_BRANCH="" bash "$SCRIPT" --pr 7 >/dev/null 2>&1)
 assert_exit "an empty head-branch read exits 2" 2 "$?"
 
+SEAM_PATH="$TEST_TMPDIR/seam-path"
+mkdir -p "$SEAM_PATH"
+printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM_PATH/gh"
+chmod +x "$SEAM_PATH/gh"
+cp -p "$STUB_DIR/gh" "$TEST_TMPDIR/gh-on-seam"
+out=$(cd "$MAIN" && SOURCE_CONTROL_GH="$TEST_TMPDIR/gh-on-seam" PATH="$SEAM_PATH:$PATH" bash "$SCRIPT" --pr 7)
+assert_exit "SOURCE_CONTROL_GH: the head branch is read while the gh on PATH fails" 0 "$?"
+assert_eq "SOURCE_CONTROL_GH: the path is the PR's worktree" "$PR_WT_REAL" "$(physical_dir "$out")"
+
+printf '#!/usr/bin/env bash\nexit 97\n' >"$TEST_TMPDIR/gh-not-executable"
+for missing in "$TEST_TMPDIR/no-such-gh" "$TEST_TMPDIR/gh-not-executable"; do
+  out=$(cd "$MAIN" && SOURCE_CONTROL_GH="$missing" bash "$SCRIPT" --pr 7 2>"$TEST_TMPDIR/seam-err")
+  assert_exit "SOURCE_CONTROL_GH=${missing##*/}: falls back to the gh on PATH" 0 "$?"
+  assert_eq "SOURCE_CONTROL_GH=${missing##*/}: the path is the PR's worktree" "$PR_WT_REAL" "$(physical_dir "$out")"
+  assert_eq "SOURCE_CONTROL_GH=${missing##*/}: one warning names the setting" \
+    "source-control: SOURCE_CONTROL_GH=$missing is not an executable command; using gh" "$(cat "$TEST_TMPDIR/seam-err")"
+done
+
 bash "$SCRIPT" --pr abc >/dev/null 2>&1
 assert_exit "a non-numeric --pr is a usage error" 1 "$?"
 bash "$SCRIPT" >/dev/null 2>&1

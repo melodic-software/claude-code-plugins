@@ -229,6 +229,23 @@ plan -- plugins/p/p.py
 is "$(suites python)" "plugins/p/test_p.py" && is "$(key bash)" false && is "$(key python_legs)" "[0]"
 check "a Python change plans its test module on test-python, and test-bash has no work" $?
 
+plan --trace-legs 2 -- plugins/p/p.py
+is "$(key bash)" true && is "$(key bash_legs)" "[0,1]" && is "$(key bash_plan)" '{"0":[],"1":[]}' &&
+  is "$(key bash_needs)" '{"0":"","1":""}' && is "$(suites python)" "plugins/p/test_p.py"
+check "two selection-trace shards give a change with no shell suite two test-bash legs that run none" $?
+
+plan --trace-legs 3 -- plugins/a/a.sh plugins/b/b.sh
+is "$(key bash_legs)" "[0,1,2]" && is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh","plugins/b/b.test.sh"],"1":[],"2":[]}'
+check "three trace shards pad a one-leg plan to three legs and leave its suites on leg 0" $?
+
+plan --trace-legs 1 -- plugins/a/a.sh plugins/b/b.sh plugins/c/c.sh plugins/d/d.sh plugins/e/e.sh plugins/f/f.sh plugins/g/g.sh plugins/h/h.sh
+is "$(key bash_legs)" "[0,1]" && is "$(suites bash | wc -l | tr -d ' ')" 8
+check "fewer trace shards than planned legs leave the plan as it was" $?
+
+plan --trace-legs x -- plugins/a/a.sh
+is "$RC" 2
+check "a --trace-legs that is not a count is a usage error" $?
+
 plan -- .python-version
 is "$(suites python | tr '\n' ' ')" "plugins/p/test_p.py plugins/q/test_q.py " && is "$(key python_legs)" "[0,1]"
 check "a Python pin runs every Python suite but the eval fixtures, on ceil(300/180) = 2 legs" $?

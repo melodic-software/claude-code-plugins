@@ -3584,8 +3584,9 @@ over the trusted-actor list's people at the head, run as `node merge-holds.mjs l
    lift if an approval landed meanwhile. A lanes App baseline-only change (`native-baseline`) posts
    success. An `already-judged` skip re-posts the head's own judged verdict, lift included, only
    while the head has no `pr-verify` status (the combined status endpoint's latest per context);
-   every other skip posts nothing. A run the lanes kill switch stopped posts nothing until
-   `maintenance-reconcile-lost-runs` re-runs it, as the kill-switch clear text below says.
+   every other skip posts nothing, and the job skips without a runner. A run the lanes kill switch
+   stopped posts nothing until `maintenance-reconcile-lost-runs` re-runs it, as the kill-switch
+   clear text below says.
 2. `ci-status` on `pull_request`, for an author pr-verify does not judge (above): success,
    `author not judged (merge.verify-authors: <value>)`. A post that fails turns `CI Status` red.
 3. `pr-dispatch-feedback.yml`'s `lift-verify-fail` job, after `pr-review-approved.yml` relays an
@@ -3814,7 +3815,7 @@ before it reaches the default branch. Residuals, accepted by the owner:
 
 The paths `.github/CODEOWNERS` lists with no owner are the synced pyright data file and the
 synced caller workflow
-`pr-check-managed-files-hosted.yml`. The required `check-managed-files` job in `ci-status` fails
+`pr-check-managed-files-hosted.yml`. The managed-files guard step in the required `check-plugins` job fails
 any hand edit or deletion of them. The hosted review callers (`pr-review-hosted.yml`,
 `pr-review-security-hosted.yml`) are locally owned, so `/.github/workflows/**` owns them.
 `pr-merge` refuses a PR that touches a path `merge.diff-check.denied-paths` lists and leaves it

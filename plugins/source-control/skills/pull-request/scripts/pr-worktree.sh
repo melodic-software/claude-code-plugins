@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the head branch is read through gh; the worktree list is local git.
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   cat <<'EOF'

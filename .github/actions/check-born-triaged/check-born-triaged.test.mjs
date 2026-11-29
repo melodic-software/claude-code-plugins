@@ -179,8 +179,8 @@ test("a hold the Work status field adds still counts as the status", async () =>
   assert.deepEqual(await fieldRun(["status: ready"], { 7: { state: "needs-human" } }), { skip: "true", reason: "born-triaged" });
 });
 
-test("run judges by the labels when the Work status field is unset or set by another account", async () => {
-  assert.deepEqual(await fieldRun(["needs-human"], {}), { skip: "true", reason: "born-triaged" });
+test("run reads no status from a status label when the Work status field is unset or set by another account", async () => {
+  assert.deepEqual(await fieldRun(["needs-human"], {}), { skip: "false", reason: "no-status" });
   assert.deepEqual(await fieldRun([], { 7: { state: "agent-ready", setter: STRANGER_ID } }), { skip: "false", reason: "no-status" });
 });
 
@@ -452,23 +452,23 @@ const labelOnlyRun = (labels, fields, { author, config = STATUS_CONFIG, attempts
   return result.then((answer) => ({ ...answer, reads }));
 };
 
-test("run triages a born-triaged issue whose only status is the agent-ready label while its Work status is unset", async () => {
-  assert.deepEqual(await labelOnlyRun(["agent-ready"], {}), { skip: "false", reason: "label-only", reads: 1 });
-  assert.deepEqual(await labelOnlyRun(["agent-ready", "area: x"], { 7: { state: "agent-ready", setter: STRANGER_ID } }), { skip: "false", reason: "label-only", reads: 1 });
+test("run triages a born-triaged issue whose only status is a label while its Work status is unset, after its re-reads", async () => {
+  assert.deepEqual(await labelOnlyRun(["agent-ready"], {}), { skip: "false", reason: "no-status", reads: 3 });
+  assert.deepEqual(await labelOnlyRun(["agent-ready", "area: x"], { 7: { state: "agent-ready", setter: STRANGER_ID } }), { skip: "false", reason: "no-status", reads: 3 });
+  assert.deepEqual(await labelOnlyRun(["agent-ready", "status: ready"], {}), { skip: "false", reason: "no-status", reads: 3 });
 });
 
-test("run still skips an agent-ready label beside a set Work status or another status label", async () => {
+test("run skips a born-triaged issue whose trusted Work status is set, whatever its labels", async () => {
   assert.deepEqual(await labelOnlyRun(["agent-ready"], { 7: { state: "agent-ready" } }), { skip: "true", reason: "born-triaged", reads: 1 });
-  assert.deepEqual(await labelOnlyRun(["agent-ready"], { 7: { state: "ready" } }), { skip: "true", reason: "born-triaged", reads: 1 });
-  assert.deepEqual(await labelOnlyRun(["agent-ready", "status: ready"], {}), { skip: "true", reason: "born-triaged", reads: 1 });
-  assert.deepEqual(await labelOnlyRun(["agent-ready", "needs-human"], {}), { skip: "true", reason: "born-triaged", reads: 1 });
+  assert.deepEqual(await labelOnlyRun([], { 7: { state: "ready" } }), { skip: "true", reason: "born-triaged", reads: 1 });
+  assert.deepEqual(await labelOnlyRun([], { 7: { state: "needs-human" } }), { skip: "true", reason: "born-triaged", reads: 1 });
 });
 
 test("with no Work status configured the agent-ready label is still the status", async () => {
   assert.deepEqual(await labelOnlyRun(["agent-ready"], {}, { config: null }), { skip: "true", reason: "born-triaged", reads: 1 });
 });
 
-test("a label-only issue keeps the author check: a stranger's is untrusted-author, not label-only", async () => {
+test("a label-only issue keeps the author check: a stranger's is untrusted-author", async () => {
   assert.deepEqual(await labelOnlyRun(["agent-ready"], {}, { author: { id: 1, login: "stranger" } }), { skip: "false", reason: "untrusted-author", reads: 1 });
   assert.deepEqual(await labelOnlyRun(["agent-ready"], {}, { author: LISTED_BOT }), { skip: "false", reason: "untrusted-author", reads: 1 });
 });
