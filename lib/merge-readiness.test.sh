@@ -150,7 +150,7 @@ check acme/widgets 42 --head HEAD
 assert_exit "a head that is not a full sha -> usage" 2 "$RC"
 
 pv_judged() {
-  scenario none none green green
+  scenario "${2:-none}" "${3:-none}" green green
   echo '{"state":"open","head":{"sha":"abc123","ref":"feat/x","repo":{"full_name":"acme/widgets"}},"base":{"ref":"main","repo":{"full_name":"acme/widgets","default_branch":"main"}},"user":{"id":9,"login":"kyle","type":"User"},"labels":[]}' >"$FIX/pr.json"
   printf '{"data":{"repository":{"w":{"oid":"f00"},"c":{"text":"merge:\\n  verify-authors: any\\n"},"t":{"text":""}}}}\n' >"$FIX/graphql_scope.json"
   jq --arg finished "$1" '.check_runs[0].completed_at = $finished' "$HOOK_DIR/fixtures/check-runs-ci-status.json" >"$FIX/checks.json"
@@ -192,16 +192,36 @@ pv_held() {
 pv_held 2099-01-01T00:00:00Z
 check acme/widgets 42
 assert_eq "CI Status failing only on its pr-verify hold for this head, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
-pv_held 2099-01-01T00:00:00Z "$(merge_holds verifyNotPassedLine 42 abc123 failure)"
-jq '.combined_status | .state = "failure" | .statuses += [.statuses[0] + {context: "pr-verify", state: "failure"}] | .total_count += 1' \
-  "$LIB_DIR/../.github/scripts/pr-verify/fixtures/status-api.json" >"$FIX/status.json"
-check acme/widgets 42
-assert_eq "CI Status held on a failed pr-verify status, no verdict artifact -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+pv_status() {
+  jq --arg s "$1" '.combined_status | .state = $s | .statuses += [.statuses[0] + {context: "pr-verify", state: $s}] | .total_count += 1' \
+    "$LIB_DIR/../.github/scripts/pr-verify/fixtures/status-api.json" >"$FIX/status.json"
+}
 for state in $(merge_holds VERIFY_STATES); do
   pv_held 2099-01-01T00:00:00Z "$(merge_holds verifyNotPassedLine 42 abc123 "$state")"
+  pv_status "$state"
   check acme/widgets 42
-  assert_eq "CI Status held on a pr-verify $state line, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+  if [[ "$state" == pending ]]; then
+    assert_eq "CI Status held on a pending pr-verify status, immediate merge -> BLOCKED not-ready, a pending check" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+    assert_contains "a pending pr-verify status -> named as pending" "$OUT" "Pending checks (use --auto to merge once they pass): pr-verify"
+    check acme/widgets 42 --auto
+  fi
+  assert_eq "CI Status held on a pr-verify $state status, no verdict artifact, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
 done
+for blocker in "unresolved none|src/app.py:12" "none requested|Changes requested by: bob"; do
+  read -r threads reviews <<<"${blocker%|*}"
+  pv_judged 2099-01-01T00:00:00Z "$threads" "$reviews"
+  ci_failed
+  held_notes "$MISSING"
+  check acme/widgets 42
+  assert_eq "CI Status held on pr-verify beside threads '$threads' and reviews '$reviews' -> BLOCKED not-ready, never the verdict wait" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+  assert_contains "the pr-verify hold hides no other blocker: '${blocker#*|}'" "$OUT" "${blocker#*|}"
+done
+pv_held 2099-01-01T00:00:00Z
+jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "integration" | .status = "in_progress" | .conclusion = null | .completed_at = null] | .total_count = 2' \
+  "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"
+check acme/widgets 42
+assert_eq "CI Status held on pr-verify beside a running check, immediate merge -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_contains "the running check is named as pending" "$OUT" "Pending checks (use --auto to merge once they pass): integration"
 EXIT_LINE="$(jq -r '[.annotations[].message | select(startswith("Process completed with exit code "))] | first' "$HELD_CAP")"
 pv_held 2099-01-01T00:00:00Z
 held_notes "$MISSING" "$EXIT_LINE"

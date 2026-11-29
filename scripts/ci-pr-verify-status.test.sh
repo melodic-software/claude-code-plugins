@@ -192,8 +192,8 @@ HEAD_SHA=main run_head 49699333 Bot 'dependabot[bot]'
 if [[ $LAST_STATUS -ne 0 && ! -s "$TMP_ROOT/gh.log" && ! -s "$HEAD_DIR/output" ]]; then ok "a head that is not a SHA posts nothing"; else fail "a bad head posted"; fi
 GH_FAILS=3 run_head 49699333 Bot 'dependabot[bot]'
 if [[ $LAST_STATUS -ne 0 && "$(wc -l <"$TMP_ROOT/gh.log")" -eq 3 && "$(paste -sd' ' "$TMP_ROOT/sleep.log")" == "5 10" &&
-"$LAST_OUTPUT" == *"::error::could not post pr-verify success on $SHA; re-run this run."* ]]; then
-  ok "the head step retries a failed post twice, then fails"
+"$LAST_OUTPUT" == *"::error::could not post pr-verify success on $SHA; re-run this run."* && "$(cat "$HEAD_DIR/output")" == judged=false ]]; then
+  ok "the head step retries a failed post twice, then fails, with the author already decided as judged=false"
 else
   fail "head retry: status $LAST_STATUS, $(wc -l <"$TMP_ROOT/gh.log") calls, output '$LAST_OUTPUT'"
 fi
@@ -247,8 +247,8 @@ verify_files() {
     | {baseline: ., other: [$other], both: (. + [$other])}[$shape]' "$FILES_FIX" >"$VERIFY_DIR/pr-files.json"
 }
 status() {
-  jq -c --arg s "$1" --argjson extra "${2:-0}" '.combined_status
-    | (if $s == "" then . else .statuses += [.statuses[0] + {context: "pr-verify", state: $s}] | .total_count += 1 end)
+  jq -c --arg s "$1" --argjson extra "${2:-0}" --arg pr "${3:-41}" '.combined_status
+    | (if $s == "" then . else .statuses += [.statuses[0] + {context: "pr-verify", state: $s, description: "#\($pr): pr-verify \(if $s == "success" then "PASS" else "FAIL" end) on this head"}] | .total_count += 1 end)
     | .total_count += $extra' "$STATUS_FIX"
 }
 run_verify() {
@@ -298,8 +298,8 @@ else
   fail "baseline plus a file: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")'"
 fi
 GH_STATUS="$(status success)" run_verify true
-if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" ]]; then
-  ok "a pr-verify success passes after one read of the head's status"
+if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" && "$LAST_OUTPUT" == *"is success for #41."* ]]; then
+  ok "a pr-verify success for this pull request passes after one read of the head's status"
 else
   fail "success: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', errors '$LAST_ERRORS'"
 fi
@@ -308,6 +308,12 @@ if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$MISSING_LINE" ]]; then
   ok "no pr-verify status fails with merge-holds.mjs's verifyMissingLine alone"
 else
   fail "no status: status $LAST_STATUS, errors '$LAST_ERRORS'"
+fi
+GH_STATUS="$(status success 0 7)" run_verify true
+if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$MISSING_LINE" ]]; then
+  ok "a pr-verify success another pull request at this commit earned holds this one as having no verdict"
+else
+  fail "another pull request's success: status $LAST_STATUS, errors '$LAST_ERRORS'"
 fi
 for state in $(merge_holds VERIFY_STATES); do
   GH_STATUS="$(status "$state")" run_verify true
@@ -322,25 +328,26 @@ mkdir -p "$OLD_CONFIG/docs/conventions" "$OLD_CONFIG/.github/scripts/pr-merge"
 cp "$VCONFIG/docs/conventions/pr-pipeline.yaml" "$OLD_CONFIG/docs/conventions/"
 printf 'export {};\n' >"$OLD_CONFIG/.github/scripts/pr-merge/merge-holds.mjs"
 VERIFY_CONFIG="$OLD_CONFIG" GH_STATUS="$(status '')" run_verify true
-if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" && "$LAST_OUTPUT" == *"has no pr-verify hold line yet"* ]]; then
-  ok "a hold config whose merge-holds.mjs has no hold line holds nothing"
+if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" && "$LAST_OUTPUT" == *"has no pr-verify hold yet"* ]]; then
+  ok "a hold config whose merge-holds.mjs has no verifyHold holds nothing"
 else
-  fail "a module without the line: status $LAST_STATUS, errors '$LAST_ERRORS', output '$LAST_OUTPUT'"
+  fail "a module without verifyHold: status $LAST_STATUS, errors '$LAST_ERRORS', output '$LAST_OUTPUT'"
 fi
+UNJUDGED="::error::the hold config's merge-holds.mjs could not judge the commit status of $SHA (a list cut short, or no module); re-run this run."
 rm "$OLD_CONFIG/.github/scripts/pr-merge/merge-holds.mjs"
 VERIFY_CONFIG="$OLD_CONFIG" GH_STATUS="$(status '')" run_verify true
-if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "::error::could not read the hold line from the hold config's merge-holds.mjs; re-run this run." ]]; then
+if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$UNJUDGED" ]]; then
   ok "a hold config with no merge-holds.mjs fails closed"
 else
   fail "no module: status $LAST_STATUS, errors '$LAST_ERRORS'"
 fi
-UNREAD="::error::could not read the commit status of $SHA; re-run this run."
 GH_STATUS="$(status success 1)" run_verify true
-if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$UNREAD" && "$(cat "$TMP_ROOT/gh.log")" == "$READ" ]]; then
+if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$UNJUDGED" && "$(cat "$TMP_ROOT/gh.log")" == "$READ" ]]; then
   ok "a status list cut short fails closed after one send"
 else
   fail "cut short: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', errors '$LAST_ERRORS'"
 fi
+UNREAD="::error::could not read the commit status of $SHA; re-run this run."
 GH_STATUS=fail run_verify true
 if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$UNREAD" ]]; then
   ok "a failed status read fails closed"

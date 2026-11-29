@@ -386,6 +386,9 @@ export function artifactName(verdict) {
   return name;
 }
 
+/** The artifact report-status uploads after re-posting an already-judged verdict, which post-verify-notes reads its pull request and head from. */
+export const verifyStatusMarker = (number, head) => `verify-status-${number}-${head}`;
+
 export const INDEX_PREFIX = "pr-verify-index-";
 export function failIndexNames(verdict) {
   const issues = NAME.exec(artifactName(verdict))?.[4]?.split(".") ?? [];

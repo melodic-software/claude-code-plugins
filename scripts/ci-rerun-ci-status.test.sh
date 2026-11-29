@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json .github/actions/check-trusted-trigger/fixtures/api-pull-42.json
+# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json .github/actions/check-trusted-trigger/fixtures/api-pull-42.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -800,8 +800,8 @@ vjob() {
     end)' "$ROOT/plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json"
 }
 pv_status() {
-  jq -c --arg s "$1" --argjson extra "${2:-0}" '.combined_status
-    | (if $s == "" then . else .statuses += [.statuses[0] + {context: "pr-verify", state: $s}] | .total_count += 1 end)
+  jq -c --arg s "$1" --argjson extra "${2:-0}" --arg pr "${3:-42}" '.combined_status
+    | (if $s == "" then . else .statuses += [.statuses[0] + {context: "pr-verify", state: $s, description: "#\($pr): pr-verify \(if $s == "success" then "PASS" else "FAIL" end) on this head"}] | .total_count += 1 end)
     | .total_count += $extra' "$ROOT/.github/scripts/pr-verify/fixtures/status-api.json"
 }
 vrun() {
@@ -856,6 +856,9 @@ done
 STUB_JOBS="$(vjob success other)" STUB_STATUS="$(pv_status success)"
 verify_case "a job failing on another hold while its verify step passed under a pr-verify success is left alone" 0 "with success, and pr-verify's status on $HEAD is success"
 check_reran 0 "another hold's failure is not re-run on a verdict"
+STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success 0 7)"
+verify_case "a failed verify step under another pull request's success at the head is left alone, as the step reads it" 0 "with failure, and pr-verify's status on $HEAD is none; a re-run can only end the same."
+check_reran 0 "another pull request's success re-runs nothing"
 for step in absent skipped; do
   STUB_JOBS="$(vjob "$step")" STUB_STATUS="$(pv_status success)"
   verify_case "a ci-status whose verify step is $step is left alone" 0 "ci-status of run 9 reports '$VSTEP' as $step, so it judged no pr-verify status; nothing to re-run."

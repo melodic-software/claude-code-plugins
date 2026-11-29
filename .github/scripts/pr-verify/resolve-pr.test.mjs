@@ -3199,6 +3199,13 @@ test("a rated read skips a head its own origin already rated, and only that", as
   assert.equal(await reason({ pulls: [HUMAN_PR] }, { rated }), "author-not-lane");
 });
 
+test("a rated read takes a ci-status run held only on its pr-verify hold, as pr-verify does, and no other failed run", async () => {
+  const rated = ratedBy(RATED_ENV);
+  const ratedHeld = (log, setup) => reason({ run: upstream({ conclusion: "failure" }), ...setup }, { readLog: async (id) => (id === CAPTURED_CI.id ? log : ""), rated });
+  assert.equal(await ratedHeld(verifyLog(VERIFY_MISSING), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await ratedHeld(`${verifyLog("'claude-review' is missing.")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(REVIEW_STEP, VERIFY_STEP)), "not-a-passing-run");
+});
+
 const tagOf = (text) => `W/"${createHash("sha256").update(text).digest("hex")}"`;
 const EMPTY_TAG = tagOf(JSON.stringify({ total_count: 0, artifacts: [] }));
 function overHttp(setup, { etags = true, answer } = {}) {

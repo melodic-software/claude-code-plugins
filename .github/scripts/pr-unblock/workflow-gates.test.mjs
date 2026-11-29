@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { WAIT_BUDGET_SECONDS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { cdnPinsFrom } from "../apply-patch/apply-patch.mjs";
-import { isVerdictName } from "../pr-verify/write-verdict.mjs";
+import { isVerdictName, verifyStatusMarker } from "../pr-verify/write-verdict.mjs";
 import { laneBranchIssue } from "../work-resolve-issue/report-outcome.mjs";
 import { MAX_THREADS } from "./adjudicate-feedback.mjs";
 import { DEFERRED_RECORD } from "./feedback-dispatch.mjs";
@@ -1425,14 +1425,14 @@ test("post-verify-notes stops after the checkout and its counted listing read on
 test("post-verify-notes names the head report-status re-posted an already-judged verdict on, from its marker, and lists no verdict", () => {
   const head = "69137e25841db0da5bdfe239fafe59d4f9de5866";
   const marked = (name, expired = false) => (listing) => ({ ...listing, total_count: 1, artifacts: [{ ...listing.artifacts[0], name, expired }] });
-  const { stdout, outputs } = listVerdict("fail", marked(`verify-status-19861-${head}`));
-  assert.deepEqual(outputs, { "reposted-pr": "19861", "reposted-head": head });
+  const { stdout, outputs } = listVerdict("fail", marked(verifyStatusMarker(19861, head)));
+  assert.deepEqual(outputs, { "reposted-pr": "19861", "reposted-head": head }, "the reader parses the name write-verdict.mjs verifyStatusMarker builds, the one report-status uploads");
   assert.match(stdout, /^::notice::run 46196579344 uploaded no verdict; nothing to post$/m);
   for (const [label, edit] of [
-    ["an expired marker", marked(`verify-status-19861-${head}`, true)],
-    ["a short head", marked(`verify-status-19861-${head.slice(1)}`)],
-    ["a number with a leading zero", marked(`verify-status-019861-${head}`)],
-    ["a suffix", marked(`verify-status-19861-${head}-x`)],
+    ["an expired marker", marked(verifyStatusMarker(19861, head), true)],
+    ["a short head", marked(verifyStatusMarker(19861, head.slice(1)))],
+    ["a number with a leading zero", marked(verifyStatusMarker("019861", head))],
+    ["a suffix", marked(`${verifyStatusMarker(19861, head)}-x`)],
   ]) {
     assert.deepEqual(listVerdict("fail", edit).outputs, {}, label);
   }
