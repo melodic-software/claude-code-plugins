@@ -1,0 +1,20 @@
+{
+  "recorded": "2026-11-29 from api.github.com GET /repos/melodic-software/claude-code-plugins/actions/jobs/141369957000/logs, the CI Status job of run 46269695508 on PR 20073 held for a pr-verify verdict: env is one step's PR_BODY env block from its first line through the body's closing code fence, and errors is the job's two timestamped ##[error] lines, in log order.",
+  "env": [
+    "2026-11-29T14:00:43.6167618Z   PR_BODY: Refs: #14293",
+    "",
+    "## Summary",
+    "",
+    "Since [#20019](https://github.com/melodic-software/claude-code-plugins/pull/20019) merged, pr-verify's Report Verdict Status job has failed on every already-judged head:",
+    "",
+    "```text",
+    "merge-holds verify-state: EAGAIN: resource temporarily unavailable, read",
+    "tail: error writing 'standard output': Broken pipe",
+    "##[error]report-status: could not read the pr-verify status of 89179536a5646835c17d8328ce0c8e02a6d3e760 for pull request '20038'; no status posted",
+    "```"
+  ],
+  "errors": [
+    "2026-11-29T14:01:08.6830656Z ##[error]#20073: pr-verify has no verdict on 2b4a50486df6898f30b37d5a5d2b78ee0fddb3b6 yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.",
+    "2026-11-29T14:01:08.6833137Z ##[error]Process completed with exit code 1."
+  ]
+}
