@@ -3,6 +3,12 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.2] - 2026-11-29
+
+### Changed
+
+- `lane-record.mjs` spells out each shell name in its shell pattern, which matches the same names, so the typos config needs no ignore for it.
+
 ## [3.5.1] - 2026-11-29
 
 ### Changed

@@ -3,6 +3,16 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.0] - 2026-11-29
+
+### Added
+
+- `shellcheck_severity` in `docs/conventions/bash-format.yaml` sets the minimum severity the git hooks pass to ShellCheck (`error`, `warning`, `info` or `style`), so a repository whose CI lints at another severity can match it. Any other value is named on stderr and ignored.
+
+### Changed
+
+- The `lint` and `lint-full` git-hook entries run ShellCheck at its default severity (`style` and above) instead of `warning` and above, so an `info` or `style` finding on an added line now blocks, including the optional checks a `.shellcheckrc` enables (such as `check-set-e-suppressed`, SC2310). ShellCheck cannot set severity from an rcfile, so the hard-coded `-S warning` hid findings a CI ShellCheck run at the default severity reports.
+
 ## [3.2.11] - 2026-11-29
 
 ### Changed
