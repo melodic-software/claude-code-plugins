@@ -59,6 +59,13 @@ expect_selection "a plugin lib change selects the plugin's shell files and its s
   "$(printf '%s\n' plugins/p/hooks/h.sh plugins/p/lib/plib.sh plugins/q/x.sh)" \
   "$(select_after_change plugins/p/lib/plib.sh)"
 
+git_test_config "$REPO" checkout -q -B renamed-lib "$BASE"
+git_test_config "$REPO" mv lib/base.sh lib/renamed.sh
+git_test_config "$REPO" commit -q -m rename
+expect_selection "a renamed library selects the files that still source its old name" \
+  "$(printf '%s\n' lib/base.sh lib/renamed.sh scripts/mid-tool.sh scripts/top.sh)" \
+  "$(cd "$REPO" && "$SUT" "$BASE" 2>/dev/null)"
+
 expect_selection "a script no file sources selects only itself" \
   scripts/unrelated.sh \
   "$(select_after_change scripts/unrelated.sh)"

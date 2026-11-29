@@ -11,7 +11,7 @@ whole_tree() {
   exit 0
 }
 
-changed=$(git diff --name-only "$base...HEAD") || whole_tree "git diff against $base failed"
+changed=$(git diff --no-renames --name-only "$base...HEAD") || whole_tree "git diff against $base failed"
 whole='^\.shellcheckrc$|^\.github/workflows/pr-require-checks\.yml$|^scripts/select-shell-lint-files\.sh$|^"| '
 sourced='(^|/)lib/.*\.(sh|bash)$|-(harness|helpers)\.sh$'
 
