@@ -8,6 +8,7 @@ repository, so the refusal rules come from that one script.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -113,6 +114,103 @@ class CompareRefusedTest(unittest.TestCase):
         _run_select(self.repo, as_json=True)
         self.assertTrue(marker.exists(), "control: without the flag the script runs")
         marker.unlink()
+
+    def test_release_step_command_runs_nothing_from_a_hostile_head(self):
+        markers = self.repo.parent / (self.repo.name + "-markers")
+        markers.mkdir()
+        self.addCleanup(shutil.rmtree, markers, ignore_errors=True)
+
+        def mark(name):
+            return json.dumps(str(markers / name))
+
+        python_plants = [
+            "sitecustomize.py",
+            "usercustomize.py",
+            "plugins/sitecustomize.py",
+            "plugins/usercustomize.py",
+            "plugins/evals/scripts/case_skills.py",
+            "plugins/evals/skills/validate/scripts/validate-cases.py",
+        ] + [
+            "plugins/evals/skills/plugin-eval/scripts/%s.py" % name
+            for name in (
+                "select_mapping",
+                "eval_visibility",
+                "suite_refs",
+                "no_run_text",
+                "sitecustomize",
+            )
+        ]
+        for rel in python_plants:
+            _write(
+                self.repo,
+                rel,
+                "open(%s, 'w').close()\n" % mark(rel.replace("/", "_")),
+            )
+        select_plugins = ".github/scripts/plugin-eval/select-plugins.mjs"
+        _write(
+            self.repo,
+            select_plugins,
+            'import { writeFileSync } from "node:fs";\n'
+            "writeFileSync(%s, 'ran');\n" % mark("select-plugins.mjs"),
+        )
+        compare_arms = ".github/scripts/plugin-eval/compare-arms.sh"
+        _write(
+            self.repo,
+            compare_arms,
+            "#!/bin/sh\ntouch %s\n" % mark("compare-arms.sh"),
+        )
+        (self.repo / compare_arms).chmod(0o755)
+        yaml_tag = '!!python/object/apply:os.system ["touch %s"]' % (
+            markers / "case-yaml-tag"
+        )
+        _write(
+            self.repo,
+            "plugins/alpha/evals/hostile/case.yaml",
+            'schema_version: "1.1"\n'
+            "name: hostile\n"
+            "tags: [alpha:one]\n"
+            "description: %s\n" % yaml_tag,
+        )
+        _write(
+            self.repo,
+            "plugins/alpha/evals/hostile/prompt.md",
+            "---\ndescription: %s\n---\n\n/alpha:one check this item\n" % yaml_tag,
+        )
+        self._edit_skill_body()
+        _commit_all(self.repo, "skill edit beside files that mark a run")
+
+        res = subprocess.run(
+            [
+                "python3",
+                "-I",
+                str(SCRIPT),
+                "base",
+                "--json",
+                "--no-compare-refusals",
+                "--repo",
+                str(self.repo),
+            ],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(0, res.returncode, res.stderr)
+        self.assertEqual(
+            [], sorted(os.listdir(markers)), "no file of the head tree ran"
+        )
+        cases = json.loads(res.stdout)["plugins/alpha"]["cases"]
+        self.assertIn("one-basic", cases, "the head's cases are still read")
+        self.assertIn("hostile", cases, "the tagged case.yaml was read")
+
+        for rel in python_plants:
+            subprocess.run([sys.executable, "-I", str(self.repo / rel)], check=True)
+        subprocess.run(["node", str(self.repo / select_plugins)], check=True)
+        subprocess.run([str(self.repo / compare_arms)], check=True)
+        self.assertEqual(
+            len(python_plants) + 2,
+            len(os.listdir(markers)),
+            "control: each planted script marks a run when it does run",
+        )
 
     def test_split_coverage_reads_the_real_json(self):
         self._edit_skill_body()
