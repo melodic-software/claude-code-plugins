@@ -46,13 +46,13 @@ respond '.'
 out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
 assert_exit "an overlap exits 0" 0 "$?"
 assert_eq "the other PR is listed by the old path of a file this branch renamed; the branch's own PR is not" \
-  "$(printf '#20157\tmelodic-software/claude-code-plugins:fix/findings-test-env-leak-path\t%s' "$THEIR_PATH")" "$out"
+  "$(printf '#20157\tacme/widgets:fix/findings-test-env-leak-path\t%s' "$THEIR_PATH")" "$out"
 assert_eq "an overlap writes nothing to stderr" "" "$(cat "$TEST_TMPDIR/err")"
 assert_not_contains "no PR title is printed" "$out" "$(jq -r '.[1].title' "$FIXTURE")"
 
-respond '.[0].headRepository.nameWithOwner = "someone/claude-code-plugins"'
+respond '.[0].headRepository.nameWithOwner = "someone/widgets"'
 out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>/dev/null)
-assert_contains "a fork's PR on the same branch name is listed" "$out" "#20158	someone/claude-code-plugins:$OWN_BRANCH	$OWN_PATH"
+assert_contains "a fork's PR on the same branch name is listed" "$out" "#20158	someone/widgets:$OWN_BRANCH	$OWN_PATH"
 
 respond '.[1].files[1].path = "docs/café.md"'
 out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>/dev/null)

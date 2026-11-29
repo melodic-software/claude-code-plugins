@@ -150,8 +150,9 @@ in it changes what this run pushes or opens.
 - **It makes this branch's change, in whole or in part:** open no second pull request for that
   part. Report the pull request number and what this branch adds beyond it, if anything; that
   remainder goes to that pull request's owner or waits for it to merge.
-- **It makes a different change to the same files:** go on, and name it in the body's related
-  section (`#<n> also changes <paths>`), so reviewers and the merge order see it.
+- **It makes a different change to the same files:** go on, and add `- #<n> also changes
+  <paths>` to `${OVERLAP_LINES}` (newline-separated), which §2.4.1 carries into `## Related`, so
+  reviewers and the merge order see it.
 
 Shared files alone are not a duplicate: two different changes to one workflow file are common, so
 the script lists and the change decides.
@@ -354,6 +355,11 @@ REQUIRED_SECTIONS_SOURCE="plugin default, briefing (no layer sets pr_body_requir
 #   SECTION_ORDER=(); REQUIRED_SECTIONS=()
 #   REQUIRED_SECTIONS_SOURCE="<repo-root>/docs/conventions/source-control.yaml, pr_body_required_sections (team layer, none)"
 ```
+
+First append §2.3.5's `${OVERLAP_LINES}` to `${REFS_LINES}`. §2.4.0 starts `REFS_LINES` empty
+after §2.3.5 ran, so this is the step that carries each overlap note into `## Related` and the ad
+hoc rule below. For example, `- #20103 also changes .github/workflows/pr-merge.yml` lands under
+`## Related` beside any `Refs #Y` bullet.
 
 Build one `## <heading>` block per entry in `${SECTION_ORDER[@]}`, real content in each, never
 literal placeholder text. A heading in `${SECTION_ORDER[@]}` but not in `${REQUIRED_SECTIONS[@]}`
