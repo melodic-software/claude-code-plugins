@@ -198,17 +198,29 @@ test("statusWriter set to agent-ready removes the issue's other status labels be
   assert.equal(legacy.steps().at(-1), "POST agent-ready", "the field is written last");
 });
 
-test("statusWriter set to agent-ready over a hold label writes nothing and answers held", async () => {
-  for (const [hold, state] of [
-    ["needs-human", "needs-human"],
-    ["needs-owner-decision", "needs-owner-decision"],
-    ["needs-reporter-info", "needs-reporter-info"],
-    ["needs-spec", "needs-spec"],
-  ]) {
+test("statusWriter set to agent-ready over a stale hold label removes it and writes the field; a person's hold on the field answers held", async () => {
+  for (const hold of ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"]) {
     const w = fieldWorld(86380003, 337595936, ["needs-triage", hold]);
-    assert.deepEqual(await (await writerOver(w.github)).set(7, "agent-ready", { keepHold: true }), { outcome: "held", state }, hold);
-    assert.deepEqual(w.steps(), ["GET /labels?per_page=100&page=1"], `${hold}: no label removed and no field write`);
-    assert.deepEqual(w.labels(), ["needs-triage", hold], hold);
+    assert.equal((await (await writerOver(w.github)).set(7, "agent-ready", { keepHold: true })).outcome, "written", hold);
+    assert.deepEqual(w.labels(), [], hold);
+    const option = Number(Object.keys(CONFIG.options).find((id) => CONFIG.options[id] === hold));
+    const held = fieldWorld(option, 153232337, [hold]);
+    assert.deepEqual(await (await writerOver(held.github)).set(7, "agent-ready"), { outcome: "held", state: hold }, hold);
+    assert.deepEqual(held.steps(), [], `${hold}: no label removed and no field write`);
+  }
+});
+
+test("statusWriter set to agent-ready and restart stop on a field hold the lanes App or a listed bot set", async () => {
+  for (const [why, setter] of [["the lanes App", 337595936], ["github-actions", 41898282]]) {
+    for (const hold of ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"]) {
+      const option = Number(Object.keys(CONFIG.options).find((id) => CONFIG.options[id] === hold));
+      const mirrored = fieldWorld(option, setter, [hold]);
+      assert.deepEqual(await (await writerOver(mirrored.github)).set(7, "agent-ready", { keepHold: true }), { outcome: "held", state: hold }, `${why} ${hold}`);
+      assert.deepEqual(mirrored.labels(), [hold], `${why} ${hold}: the hold label stays`);
+      const restarted = fieldWorld(option, setter);
+      assert.deepEqual(await (await writerOver(restarted.github)).restart(7), { outcome: "held", state: hold }, `${why} ${hold}: restart`);
+      assert.deepEqual([...mirrored.steps(), ...restarted.steps()], [], `${why} ${hold}: no label removed and no field write`);
+    }
   }
 });
 
@@ -260,14 +272,14 @@ test("statusWriter set to agent-ready puts the removed labels back when the fiel
   );
 });
 
-test("statusWriter restart removes the other status labels before it clears the field, and stops on a hold label", async () => {
+test("statusWriter restart removes the other status labels, a stale hold label too, before it clears the field", async () => {
   const app = 337595936;
   const w = fieldWorld(84879220, app, ["needs-triage", "area: security"]);
   assert.equal((await (await writerOver(w.github)).restart(7, { from: ["agent-ready"] })).outcome, "written");
   assert.deepEqual(w.steps(), ["GET /labels?per_page=100&page=1", "DELETE /labels/needs-triage", `DELETE /issue-field-values/${FIELD}`, "POST agent-ready"]);
   const hold = fieldWorld(84879220, app, ["needs-owner-decision"]);
-  assert.deepEqual(await (await writerOver(hold.github)).restart(7, { from: ["agent-ready"] }), { outcome: "held", state: "needs-owner-decision" });
-  assert.deepEqual(hold.steps(), ["GET /labels?per_page=100&page=1"], "the field is not cleared");
+  assert.equal((await (await writerOver(hold.github)).restart(7, { from: ["agent-ready"] })).outcome, "written");
+  assert.deepEqual(hold.steps(), ["GET /labels?per_page=100&page=1", "DELETE /labels/needs-owner-decision", `DELETE /issue-field-values/${FIELD}`, "POST agent-ready"]);
 });
 
 test("statusWriter writes of any other state read no label, and a queue state removes none", async () => {

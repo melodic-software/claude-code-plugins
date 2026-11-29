@@ -9,8 +9,9 @@
 /.github/actions/** @kyle-sexton
 /.github/standards/** @kyle-sexton
 /.github/workflows/** @kyle-sexton
-# This synced caller workflow comes from standards: edits are blocked by the required
-# check-managed-files job and deletions since ci-workflows v0.39.4, so it needs no owner.
+# This synced caller workflow comes from standards: edits are blocked by the managed-files
+# guard in the required check-plugins job and deletions since ci-workflows v0.39.4, so it
+# needs no owner.
 # The hosted review callers are locally owned and stay owned by the line above.
 /.github/workflows/pr-check-managed-files-hosted.yml
 /.github/scripts/** @kyle-sexton

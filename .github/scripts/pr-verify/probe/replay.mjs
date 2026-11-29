@@ -32,7 +32,6 @@ export const UPSTREAM_JOBS = Object.freeze([
   "Test Bash (0)",
   "Test Python (0)",
   "Test Node (0)",
-  "Check Managed Files",
   "Check Tests",
   "CI Status",
   "ci-status",

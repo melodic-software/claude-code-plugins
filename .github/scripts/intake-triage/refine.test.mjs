@@ -477,10 +477,9 @@ describe("applyRefinement", () => {
     assert.equal(result.redispatch, true);
     const done = writes(fake.calls).map(({ method, path, body }) => `${method} ${path} ${JSON.stringify(body)}`);
     assert.equal(done[0], `STATUS #7 "needs-triage"`);
-    assert.equal(done[1], "DELETE /repos/o/r/issues/7/labels/needs-owner-decision undefined");
-    assert.match(done[2], /^POST \/repos\/o\/r\/issues\/7\/comments /, "the marker comment goes last");
-    assert.equal(done.length, 3);
-    assert.ok(writes(fake.calls)[2].body.body.startsWith(`${REFINE_MARKER}\n${bodyVersion(issueOf().body)}\n`), "it names the body it refined");
+    assert.match(done[1], /^POST \/repos\/o\/r\/issues\/7\/comments /, "the marker comment goes last");
+    assert.equal(done.length, 2, "the field write lifts the hold; no label is removed");
+    assert.ok(writes(fake.calls)[1].body.body.startsWith(`${REFINE_MARKER}\n${bodyVersion(issueOf().body)}\n`), "it names the body it refined");
   });
 
   test("an exact refinement lifts the App's needs-owner-decision that exists only on the field", async () => {
@@ -488,16 +487,16 @@ describe("applyRefinement", () => {
     assert.deepEqual(await apply(fake, EXACT), { outcome: "exact", redispatch: true });
     assert.deepEqual(
       writes(fake.calls).map(({ method, path, body }) => `${method} ${path}${method === "STATUS" ? ` ${body}` : ""}`),
-      ["STATUS #7 needs-triage", "DELETE /repos/o/r/issues/7/labels/needs-owner-decision", "POST /repos/o/r/issues/7/comments"],
+      ["STATUS #7 needs-triage", "POST /repos/o/r/issues/7/comments"],
     );
   });
 
-  test("an exact refinement removes the renamed hold label the issue carries, not the label the field implies", async () => {
+  test("an exact refinement lifts a hold on the field and leaves a stale hold label alone", async () => {
     const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: "needs-owner-decision" }] }), comments: [laneComment()], events: [], spec: CONFIRMED, fields: onField(APP, "needs-owner-decision") });
     assert.deepEqual(await apply(fake, EXACT), { outcome: "exact", redispatch: true });
     assert.deepEqual(
-      writes(fake.calls).map(({ method, path }) => `${method} ${path}`).slice(0, 2),
-      ["STATUS #7", "DELETE /repos/o/r/issues/7/labels/needs-owner-decision"],
+      writes(fake.calls).map(({ method, path }) => `${method} ${path}`),
+      ["STATUS #7", "POST /repos/o/r/issues/7/comments"],
     );
   });
 
@@ -509,7 +508,7 @@ describe("applyRefinement", () => {
     assert.deepEqual(await apply(fake, EXACT), { outcome: "exact", redispatch: true });
     assert.deepEqual(
       writes(fake.calls).map(({ method, path }) => `${method} ${path}`),
-      ["STATUS #7", "DELETE /repos/o/r/issues/7/labels/needs-owner-decision", "POST /repos/o/r/issues/7/comments"],
+      ["STATUS #7", "POST /repos/o/r/issues/7/comments"],
     );
   });
 
@@ -542,16 +541,16 @@ describe("applyRefinement", () => {
   });
 
   const infoLabelAt = (id, created_at) => [{ event: "labeled", label: { name: "needs-reporter-info" }, actor: { id }, created_at }];
-  test("an inexact refinement keeps needs-reporter-info when a person labeled it after the App's field write", async () => {
+  test("an inexact refinement replaces the App's needs-reporter-info on the field, whoever labeled it later", async () => {
     const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: "needs-reporter-info" }] }), comments: [laneComment()], events: infoLabelAt(HUMAN, "2026-11-09T00:00:00Z"), fields: onField(APP, "needs-reporter-info") });
     assert.deepEqual(await apply(fake, INEXACT), { outcome: "needs-decision", redispatch: false });
-    assert.ok(!writes(fake.calls).some(({ method }) => method === "STATUS"), JSON.stringify(writes(fake.calls)));
+    assert.ok(writes(fake.calls).some(({ method, body }) => method === "STATUS" && body === "needs-owner-decision"), JSON.stringify(writes(fake.calls)));
   });
 
-  test("an inexact refinement replaces needs-reporter-info when the App labeled it after a person's field write", async () => {
+  test("an inexact refinement keeps a person's needs-reporter-info on the field, whoever labeled it later", async () => {
     const fake = fakeGitHub({ issue: issueOf({ labels: [{ name: "needs-reporter-info" }] }), comments: [laneComment()], events: infoLabelAt(APP, "2026-11-09T00:00:00Z"), fields: onField(HUMAN, "needs-reporter-info") });
-    await apply(fake, INEXACT);
-    assert.ok(writes(fake.calls).some(({ method, body }) => method === "STATUS" && body === "needs-owner-decision"), JSON.stringify(writes(fake.calls)));
+    assert.deepEqual(await apply(fake, INEXACT), { outcome: "needs-decision", redispatch: false });
+    assert.ok(!writes(fake.calls).some(({ method }) => method === "STATUS"), JSON.stringify(writes(fake.calls)));
   });
 
   test("a person's needs-human set after the read stops the lift at the field write: nothing written, no re-triage", async () => {
@@ -604,7 +603,7 @@ describe("applyRefinement", () => {
     const fake = fakeGitHub({ issue: issueOf(), comments: [laneComment(), verdictComment("- flagged: intent")], events: labeledBy(APP), spec: CONFIRMED });
     const result = await apply(fake, EXACT);
     assert.equal(result.redispatch, true);
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path.endsWith("/labels/needs-owner-decision")));
+    assert.ok(writes(fake.calls).some(({ method, body }) => method === "STATUS" && body === "needs-triage"), "the field write lifts the hold");
   });
 
   test("an exact refinement keeps a needs-decision a person set, and asks for no re-triage", async () => {
@@ -763,8 +762,7 @@ describe("applyRefinement", () => {
       const fake = fakeGitHub({ ...setup, comments: [laneComment()], spec: specOf() });
       assert.deepEqual(await apply(fake, EXACT), { outcome: "exact", redispatch: true });
       const done = writes(fake.calls).map(({ method, path }) => `${method} ${path}`);
-      const lifted = setup.events.length > 0 ? ["DELETE /repos/o/r/issues/7/labels/needs-owner-decision"] : [];
-      assert.deepEqual(done, ["STATUS #7", ...lifted, "POST /repos/o/r/issues/7/comments"]);
+      assert.deepEqual(done, ["STATUS #7", "POST /repos/o/r/issues/7/comments"]);
       assert.deepEqual(writes(fake.calls)[0], status("needs-triage"));
       assert.match(writes(fake.calls).at(-1).body.body, /triages the issue again/);
     });
@@ -1810,7 +1808,7 @@ describe("agent decision", () => {
   test("an all-none refinement lifts the App's needs-owner-decision instead of keeping it", async () => {
     const fake = fakeGitHub({ issue: issueOf(), comments: [laneComment()], events: [{ event: "labeled", label: { name: NEEDS_DECISION }, actor: { id: APP } }] });
     assert.deepEqual(await apply(fake, SETTLED), { outcome: "agent-decided", redispatch: true });
-    assert.deepEqual(shown(fake.calls), ["STATUS #7 needs-triage", "DELETE /repos/o/r/issues/7/labels/needs-owner-decision", "POST /repos/o/r/issues/7/comments", "POST /repos/o/r/issues/7/comments"]);
+    assert.deepEqual(shown(fake.calls), ["STATUS #7 needs-triage", "POST /repos/o/r/issues/7/comments", "POST /repos/o/r/issues/7/comments"]);
   });
 
   const opener = { id: 20, user: { id: APP, type: "Bot" }, body: `**Agent decision recorded.**\n${bodyVersion(issueOf().body)}\n1. Yes.` };

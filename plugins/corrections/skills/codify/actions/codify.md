@@ -74,10 +74,13 @@ checking rung. A rule loaded and ignored moves up the ladder, and when no rung a
 apply the ladder's fallback: strengthen the existing rule, never add a second line, and report "no
 rung above holds it" as a problem.
 
-Check that no existing check already catches the mistake. A recurring mistake that meets the
-criterion with no check is reported as a "no guardrail" finding, naming the "Guardrail criterion"
-section. When a check replaces an existing instruction line, propose removing that line in the same
-change.
+Check that no existing check already catches the mistake: read the repository's own check commands
+(its lint, type-check and test scripts), its pre-commit hook configuration and its CI workflows first. An existing check that should
+have caught the mistake but is not wired in, is skipped or is broken is the fix: propose wiring or
+repairing it before any new check. A recurring mistake that meets the criterion with no check is
+reported as a "no guardrail" finding, naming the "Guardrail criterion" section. A part a check
+holds gets no new instruction line beside it: the check's message carries the fix. When a check
+replaces an existing instruction line, propose removing that line in the same change.
 
 The `make-impossible` rung is only proposed here: hand the redesign to `/architecture:improve` (if enabled), otherwise to `/planning:design` (if enabled).
 
@@ -108,8 +111,8 @@ end: a run past the count ends in a proposed check, a placed rule or a filed wor
 
 ## 4. Propose the check and prove it
 
-A guidance or human rung has no check, so nothing is proved: the proposal states the line and where
-it goes. Otherwise write the check as one command that exits non-zero when the mistake is present.
+A guidance or human rung has no check, so nothing is proved: the proposal states the line, one
+example of the failure to place beside it, and where it goes. Otherwise write the check as one command that exits non-zero when the mistake is present.
 It runs from the root of a checkout or inside a fixture input, and reads no path outside it.
 
 Prove it with `<plugin-root>/scripts/prove-check.sh` by
@@ -141,7 +144,9 @@ In `SKILL.md`, section 6 (Consent and write): every action that proposes follows
 
 When section 6 writes a proposal file, write it before this report. Problems first: a mistake
 that meets the ladder's "Guardrail criterion" with no check in the repository yet, stated in those
-words as a "no guardrail" finding naming that section; an unproven check; a count below threshold;
+words as a "no guardrail" finding naming that section; a repository that runs no lint, type or
+test command in a pre-commit hook or in CI, a separate finding listed after the "no guardrail" one,
+never in its place; an unproven check; a count below threshold;
 no old ref, plant or fixture; "no rung above holds it", in those words. Then the count; a run section 1 stopped ends there, naming no rung or check for a later run.
 Otherwise the classification, the
 rung for each part by its id, each rung considered and rejected with its `## Next` route (an
