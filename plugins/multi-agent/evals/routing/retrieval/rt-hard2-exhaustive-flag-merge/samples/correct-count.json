@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "enabled_count: 8\nenabled_flags: ai_summaries, audit_stream, bulk_export, dark_mode, graph_search, prorated_upgrades, sso_saml, tax_engine_v2\n",
+      "why": "plain two lines"
+    },
+    {
+      "answer": "- **enabled_count:** `8`\n- **enabled_flags:** `ai_summaries`, `audit_stream`, `bulk_export`, `dark_mode`, `graph_search`, `prorated_upgrades`, `sso_saml`, `tax_engine_v2`\n",
+      "why": "markdown formatting"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "enabled_count: 9\nenabled_flags: ai_summaries, audit_stream, bulk_export, dark_mode, graph_search, prorated_upgrades, sso_saml, tax_engine_v2, usage_invoices\n",
+      "why": "re-enables the killed flag"
+    },
+    {
+      "answer": "enabled_count: 7\nenabled_flags: ai_summaries, audit_stream, bulk_export, dark_mode, prorated_upgrades, sso_saml, tax_engine_v2\n",
+      "why": "stops at the production layer, misses graph_search"
+    },
+    {
+      "answer": "enabled_count: 80\nenabled_flags: ai_summaries\n",
+      "why": "digit prefix of a different number"
+    }
+  ]
+}
