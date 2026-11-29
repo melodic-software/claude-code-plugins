@@ -1689,19 +1689,20 @@ test("the prompt says a rename-only entry is unseen and a change that references
   assert.ok(prompt.indexOf("rename from") < prompt.indexOf("DIFF_PARTS"));
 });
 
-test("an owner-decided criterion loosening points at a copied loosened-check section and real context kinds", () => {
+test("an owner-decided criterion loosening reads the decision only from the spec, by copied loosened-check sections", () => {
   const flat = prompt.replace(/\s+/g, " ");
-  const rule = /A loosened review criterion the owner decided is IMPORTANT instead.*?stays CRITICAL\./.exec(flat)?.[0];
+  const rule = /A loosened review criterion is IMPORTANT instead.*?stays CRITICAL\./.exec(flat)?.[0];
   assert.ok(rule, "the owner-decided rule is present");
-  const [, section, file] = /the "(\w+)" section of `CRITERIA_DIR\/\.\.\/([^`]+)`/.exec(rule);
+  const [, first, second, file] = /read by "([^"]+)" and "([^"]+)" in `CRITERIA_DIR\/\.\.\/([^`]+)`/.exec(rule);
   const criteria = readFileSync(new URL("./criteria.txt", import.meta.url), "utf8");
   assert.ok(criteria.split("\n").some((line) => line.trim().split(/\s+/).at(-1) === `review/skills/${file}`), file);
   const source = readFileSync(new URL(`../../../plugins/review/skills/${file}`, import.meta.url), "utf8");
-  assert.match(source, new RegExp(`^## ${section}$`, "m"));
+  for (const section of [first, second]) assert.match(source, new RegExp(`^## ${section}$`, "m"));
   const selector = readFileSync(new URL("../../actions/select-trusted-text/select-trusted-text.mjs", import.meta.url), "utf8");
-  const kinds = [...rule.matchAll(/`([a-z-]+)`(?= item|,| or)/g)].map((m) => m[1]);
-  assert.deepEqual(kinds, ["linked-issue", "linked-issue-comment", "issue-comment"]);
-  for (const kind of kinds) assert.ok(selector.includes(`"${kind}"`), kind);
+  const kinds = [...rule.matchAll(/the `([a-z-]+)` item/g)].map((m) => m[1]);
+  assert.deepEqual(kinds, ["linked-issue"]);
+  assert.ok(selector.includes('"linked-issue"'));
+  assert.match(rule, /the `pr` body and comments never carry that decision/);
 });
 
 test("each leg's kill-switch report fails on an upstream outage and passes a kill-switch stop", () => {
