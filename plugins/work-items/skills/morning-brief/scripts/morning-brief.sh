@@ -769,7 +769,7 @@ STATUS_QUERY='
             labels(first:100) { nodes { name } }
             issueFieldValues(first:25) {
               pageInfo { hasNextPage }
-              nodes { ... on IssueFieldSingleSelectValue { name field { ...status } } }
+              nodes { ... on IssueFieldSingleSelectValue { name optionId field { ...status ... on IssueFieldSingleSelect { options { id fullDatabaseId } } } } }
             }
             labelEvents: timelineItems(itemTypes:[LABELED_EVENT], last:100) { nodes { __typename ... on LabeledEvent { createdAt label { name } } } }
             fieldEvents: timelineItems(itemTypes:'"$STATUS_EVENT_TYPES"', last:100) { '"$STATUS_FIELD_EVENTS"' }
@@ -886,11 +886,17 @@ status_items() {
   jq -s -e '[ .. | objects | select(has("data")) | .data.repository.issues.pageInfo.hasNextPage ] | last == true' "$pages" >/dev/null 2>&1 &&
     STATUS_CAPPED=1
   jq -s -c --argjson m "$STATUS_MODEL" "$STATUS_DEFS"'
-    [ .. | objects | select(has("data")) | .data.repository.issues.nodes[]? | select(type == "object" and .number != null) ]
-    | unique_by(.number)[]
-    | . as $n
-    | ([ .issueFieldValues.nodes[]? | select(.field.fullDatabaseId? == ($m["field-id"] | tostring)) | .name ][0]
-       | try mapped catch error("#\($n.number): \(.)")) as $v
+    ($m["field-id"] | tostring) as $f
+    | [ .. | objects | select(has("data")) | .data.repository.issues.nodes[]? | select(type == "object" and .number != null) ]
+    | unique_by(.number)
+    | if length > 0 and all(.[]; all(.issueFieldValues.nodes[]?; (.field.fullDatabaseId? | tostring) != $f))
+      then error("no open issue carries a value of Work status field \($f); check models.issue-status.field-id") else . end
+    | .[] | . as $n
+    | (try ([ .issueFieldValues.nodes[]? | select((.field.fullDatabaseId? | tostring) == $f) | . as $o
+              | ([.field.options[]? | select(.id == $o.optionId) | .fullDatabaseId // empty | tostring][0]) as $id
+              | $m.options[$id // ""] // error("Work status option \($id // $o.optionId) (`\($o.name)`) is no option of the model") ][0]
+            | mapped)
+       catch error("#\($n.number): \(.)")) as $v
     | if $v == null and .issueFieldValues.pageInfo.hasNextPage == true
       then error("#\(.number): Work status is not among its first 25 field values") else . end
     | {number, title: ((.title // "") | gsub("[\\r\\n]+"; " ")), url,

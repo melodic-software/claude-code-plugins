@@ -228,7 +228,7 @@ check. Over REST, Queues and Parked read each issue's field values from the
 [open-issue listing](https://docs.github.com/en/rest/issues/issues#list-repository-issues) (100 a
 page, the same 1,000 cap), and Stuck is `UNREADABLE`, because the brief reads field events only
 over GraphQL. A failed model or field read, a listing with no field values, a model field that no
-open issue carries, or a value the model has no option for makes the section reading it
+open issue carries, or a value whose option id the model lacks makes the section reading it
 `UNREADABLE`.
 
 When the target repository exposes native GitHub Issue Statuses (`GET /repos/{owner}/{repo}/planning-statuses`),

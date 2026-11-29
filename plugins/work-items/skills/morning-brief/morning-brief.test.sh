@@ -2793,7 +2793,11 @@ cat >"$TMP/status-pages.json" <<'EOF'
    "fieldEvents": {"nodes": []}}
 ]}}}}]
 EOF
-jq -n --argjson m "$MODEL_JSON" --slurpfile p "$TMP/status-pages.json" '{model: $m, pages: $p[0]}' >"$TMP/status.json"
+jq -n --argjson m "$MODEL_JSON" --slurpfile p "$TMP/status-pages.json" '
+  ($m.options | to_entries | map({id: "IFSSO_\(.key)", fullDatabaseId: .key})) as $opts
+  | {model: $m, pages: ($p[0] | (.. | objects | select(.field.fullDatabaseId? == $m["field-id"]))
+      |= (.name as $n | .optionId = ([$opts[] | select($m.options[.fullDatabaseId] == $n) | .id][0]) | .field.options = $opts))}' \
+  >"$TMP/status.json"
 cat >"$TMP/decisions-407.json" <<'EOF'
 [{"number": 407, "title": "parked on the label", "url": "http://x/i/407", "body": "RECOMMENDED: the labeled option.", "comments": []}]
 EOF
@@ -2832,7 +2836,7 @@ assert_contains "status: an issue held only on the field is a needs-human row of
   "$(section "$(run_status --status-json "$TMP/status-held.json")" "== Queues")" "  needs-human              1"
 
 jq '{model, pages: [.pages[0] | .data.repository.issues.nodes |= ([.[] | select(.number == 405)][0] as $n
-     | [$n + {subIssuesSummary: {total: 2, completed: 0}}, $n + {number: 408}, $n + {number: 409}])]}' \
+     | [$n + {subIssuesSummary: {total: 2, completed: 0}}, $n + {number: 408}, $n + {number: 409}] + [.[] | select(.number == 402)])]}' \
   "$TMP/status.json" >"$TMP/status-parents.json"
 STATUS_PARENTS_Q="$(section "$(run_status --status-json "$TMP/status-parents.json")" "== Queues")"
 assert_contains "status parents: one parent and two open children count 2, the parent listed beside them" "$STATUS_PARENTS_Q" \
@@ -2850,11 +2854,15 @@ assert_eq "status: no model renders exactly as no --status-json" \
     --lane-runs-json "$TMP/lanes-empty.json" "${CLEAR_COST_ARGS[@]}" --stuck-json "$TMP/stuck.json" \
     --touch-json "$TMP/touch-empty.json" 2>&1)"
 
-jq '.pages[0].data.repository.issues.nodes[0].issueFieldValues.nodes[0].name = "bogus"' "$TMP/status.json" >"$TMP/status-unmapped.json"
+jq '.model.options |= with_entries(if .key == "3" then .key = "30" else . end)' "$TMP/status.json" >"$TMP/status-unmapped.json"
 OUT_UNMAPPED="$(run_status --status-json "$TMP/status-unmapped.json")"
 assert_exit "status: an unmapped value exits 6" 6 "$?"
-assert_contains "status: a value the model has no option for is UNREADABLE" "$(section "$OUT_UNMAPPED" "== Queues")" \
-  "UNREADABLE: Work status: #401: Work status \`bogus\` is no option of the model"
+assert_contains "status: an option id the model lacks is refused, never matched by name" "$(section "$OUT_UNMAPPED" "== Queues")" \
+  "UNREADABLE: Work status: #401: Work status option 3 (\`ready\`) is no option of the model"
+jq '.model["field-id"] = "48484080"' "$TMP/status.json" >"$TMP/status-field.json"
+assert_contains "status: a field id no issue carries is named, never read as unset" \
+  "$(section "$(run_status --status-json "$TMP/status-field.json")" "== Queues")" \
+  "UNREADABLE: Work status: no open issue carries a value of Work status field 48484080"
 jq '.pages[0].data.repository.issues.nodes[1].fieldEvents.nodes[0].value = "bogus"' "$TMP/status.json" >"$TMP/status-unmapped-event.json"
 assert_contains "status: a field event the model has no option for is UNREADABLE" \
   "$(section "$(run_status --status-json "$TMP/status-unmapped-event.json")" "== Stuck")" "UNREADABLE: Work status: #402:"
@@ -2964,12 +2972,13 @@ cp -R "$TMP/rest-model" "$TMP/rest-model-bare"
 jq 'map(del(.issue_field_values))' "$REST_LISTING" >"$TMP/rest-model-bare/${REST_LISTING##*/}"
 assert_contains "status rest: a listing without field values is unreadable, never all unset" "$(rest_model_queues bare)" \
   "UNREADABLE: Work status: #50: the open-issue listing carries no issue_field_values"
+REST_PIPELINE="$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
 cp -R "$TMP/rest-model" "$TMP/rest-model-field"
-sed -i 's/field-id: 48484079/field-id: 48484080/' "$TMP/rest-model-field/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
+sed 's/field-id: 48484079/field-id: 48484080/' "$TMP/rest-model/$REST_PIPELINE" >"$TMP/rest-model-field/$REST_PIPELINE"
 assert_contains "status rest: a field id no issue carries is named, never read as unset" "$(rest_model_queues field)" \
   "UNREADABLE: Work status: no open issue carries a value of Work status field 48484080"
 cp -R "$TMP/rest-model" "$TMP/rest-model-option"
-sed -i 's/"86380003": ready/"1": ready/' "$TMP/rest-model-option/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
+sed 's/"86380003": ready/"1": ready/' "$TMP/rest-model/$REST_PIPELINE" >"$TMP/rest-model-option/$REST_PIPELINE"
 assert_contains "status rest: an option id the model lacks is refused, never matched by name" "$(rest_model_queues option)" \
   "UNREADABLE: Work status: #61: Work status option 86380003 (\`ready\`) is no option of the model"
 assert_not_contains "status rest: with no model there is no Work status line" "$(section "$OUT_REST" "== Queues")" "Work status"
@@ -3006,7 +3015,9 @@ cat >"$LIVE_ST/api-graphql-first.json" <<'EOF'
    "fieldEvents": {"nodes": [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-19T06:21:07Z", "value": "medium", "actor": {"__typename": "Bot", "login": "github-actions"}, "issueField": {"fullDatabaseId": "49622037"}}]}},
   {"number": 502, "title": "Work status set", "url": "http://x/i/502", "subIssuesSummary": {"total": 0, "completed": 0},
    "labels": {"nodes": [{"name": "session-owned"}]},
-   "issueFieldValues": {"pageInfo": {"hasNextPage": false}, "nodes": [{"name": "needs-human", "field": {"fullDatabaseId": "48484079"}}]},
+   "issueFieldValues": {"pageInfo": {"hasNextPage": false}, "nodes": [{"name": "needs-human", "optionId": "IFSSO_86380005",
+     "field": {"fullDatabaseId": "48484079", "options": [{"id": "IFSSO_84879216", "fullDatabaseId": "84879216"},
+       {"id": "IFSSO_86380003", "fullDatabaseId": "86380003"}, {"id": "IFSSO_86380005", "fullDatabaseId": "86380005"}]}}]},
    "labelEvents": {"nodes": [{"__typename": "LabeledEvent", "createdAt": "2026-07-18T17:03:59Z", "label": {"name": "session-owned"}}]},
    "fieldEvents": {"nodes": [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-19T05:17:07Z", "value": "needs-human", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}}]}}
 ]}}}}
