@@ -2904,6 +2904,13 @@ assert_contains "status stuck: a newer status-label event does not reset the fie
   "  #402 issue  held on the field  (needs-human, 10d in stage)"
 assert_contains "status stuck: the ready state is dated by its field event" "$STATUS_AGES_S" "  #404 issue  agent-ready  (agent-ready, 15d in stage)"
 assert_contains "status stuck: a never-set field is dated from the issue's creation" "$STATUS_AGES_S" "  #405 issue  label only  (needs-triage, 19d in stage)"
+jq '(.pages[0].data.repository.issues.nodes[] | select(.number == 405)) |= (.createdAt = "2026-07-01T08:00:00Z" | .fieldEvents.nodes = [
+      {"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-03T08:00:00Z", "value": "needs-human", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}},
+      {"__typename": "IssueFieldRemovedEvent", "createdAt": "2026-07-08T08:00:00Z", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}}])' \
+  "$TMP/status.json" >"$TMP/status-unset.json"
+assert_contains "status stuck: a field unset by its removal is dated from the removal" \
+  "$(section "$(run_status --status-json "$TMP/status-unset.json" --queue-labels "needs-triage,needs-human,agent-ready")" "== Stuck")" \
+  "  #405 issue  label only  (needs-triage, 12d in stage)"
 
 cp -R "$REST" "$TMP/rest-model"
 cat >"$TMP/rest-model/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json" <<'EOF'
