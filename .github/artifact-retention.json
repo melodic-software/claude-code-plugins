@@ -631,6 +631,17 @@
       "reason": "Must outlive every pr-feedback-deferred record (1 day) uploaded after it, so 2 days. It holds the reconciler's plan (kinds, run ids and paths, PR numbers, SHAs) and no model text, so no leak scan runs over it.",
       "scan": "none"
     },
+    "verify-status-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/pr-dispatch-feedback.yml post-verify-notes reads its name in the PR Verify run's listing, for rerun-ci-status's head"
+      ],
+      "reason": "Read by the pr-dispatch-feedback run that PR Verify's completion starts; 1 day is the minimum. It holds the head SHA, written by the step itself, no model text.",
+      "scan": "none",
+      "uploads": [
+        ".github/workflows/pr-verify.yml#report-status"
+      ]
+    },
     "rerun-ci-status-*": {
       "retention-days": 1,
       "readers": [

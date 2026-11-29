@@ -1672,8 +1672,10 @@ the rules that only tighten in
   as `github-actions[bot]`, which any write-token workflow a head adds can also post as, so for a
   pull request that changes a lane source no comment, marker or pull_request run counts.
   `.github/workflows/pr-review-main.yml` reviews it instead: it runs on `pr-require-checks`'
-  completion through `workflow_run`, so its definition is main's, gates the trigger as pr-verify
-  does, and for a pull request whose changed files include a lane source runs both lanes on the
+  completion through `workflow_run`, so its definition is main's, and gates the trigger with
+  pr-verify's `check-trusted-trigger`. Unlike pr-verify it takes only a run that passed, so a head
+  ci-status holds (until pr-verify passes it, a person approves a hold path, or `do-not-merge`
+  comes off) is reviewed once ci-status re-runs green. For a pull request whose changed files include a lane source it runs both lanes on the
   head's diff as data, each lane's criteria and the standards copied from main, with a read-only
   token and a model that may only Read its data directory. A head both lanes already reviewed,
   where the merge gate's own predicate (`_main_bound`) binds each lane on what the check-trigger job
@@ -2518,10 +2520,10 @@ successful `workflow_run` run of `pr-verify.yml` on main here (`verdictHold` in 
 as the verdict reader below counted it and read its run (`--pass-out`). Whatever
 GitHub does with an armed request when the head moves, the queue's check on the head it merges
 holds a head pr-verify has not passed. The same trusted approval of the head lifts it, the path for a pull
-request the gate sends to a person. It runs only in the queue: pr-verify runs only after a
-`pull_request` run of `pr-require-checks` that succeeded or failed only on holds an approving
-review of the head lifts, so a `ci-status` red for anything else there would never get a verdict,
-and a pull request event makes no verdict read.
+request the gate sends to a person. It runs only in the queue, since a pull request event makes
+no verdict read. On `pull_request`, `Require a pr-verify pass on this head` holds a judged head on
+its `pr-verify` status instead ([The pr-verify commit status](#the-pr-verify-commit-status)), a
+failure pr-verify still judges ([Verifier verdict](#verifier-verdict)).
 
 The queue also runs pr-merge's verdict reader, `babysit_verify_evidence.py evidence --base-sha`,
 from a checkout of main for the queued pull request at its live head, on a listing of its own, and
@@ -2790,8 +2792,9 @@ added, has neither. `/work-items:measure-delivery --merge-risk` joins the record
 failure signals.
 
 - **Where the rating comes from.** `pr-rate-merge-risk.yml` runs on pr-verify's trigger as its own
-  run, so a PASS never waits on it, for each open, non-draft lanes App head that passes
-  pr-require-checks. It reads the pull request with pr-verify's base-side steps
+  run, so a PASS never waits on it and it never waits on a PASS, for each open, non-draft lanes App
+  head that passes pr-require-checks or fails it only on ci-status's holds, `Require a pr-verify
+  pass on this head` among them (`resolve-pr.mjs` reads the run as pr-verify does). It reads the pull request with pr-verify's base-side steps
   (`resolve-pr.mjs` with `RATED_WORKFLOW_PATH` and `RATED_ARTIFACT_PREFIX`, the trigger gate,
   `select-trusted-text`), writes `/review:merge-risk`'s `--dir` files (`pr-merge-risk/input.mjs`),
   and runs the skill and its blind checker on `run-claude-cli` under `dontAsk`, as the `pr-verify` role
@@ -2949,7 +2952,8 @@ same-repository, non-draft pull request into main that did not start while the p
 draft (its `ci-status` skipped `Note a draft`; a draft's run tests nothing, and neither pr-verify
 nor the merge gate below counts a FAIL judged from one), and after each one whose only failures are
 `ci-status`'s holds that an approving review of the head lifts (a hold path, a trusted-actor list
-widening), its contract step's `do-not-merge` label, or both (resolve-pr's `heldShape` reads the run's
+widening), its contract step's `do-not-merge` label, its `Require a pr-verify pass on this head`
+step with one of that step's two lines for this pull request and head, or any of these together (resolve-pr's `heldShape` reads the run's
 jobs before the commit's pull requests, so any other failed run skips as `not-a-passing-run`
 whatever its pull request, and `heldOnly` reads the `ci-status` log). The person then approves a head pr-verify has judged, and a session
 holding the pull request with `do-not-merge` gets a verdict on each head it pushes. `ci-status`
@@ -3107,8 +3111,10 @@ by login), whose pull requests the pr-merge lane adopts (Eligibility, above); an
 passing or hold-only run is skipped with `author-not-lane-or-owner`. For a dependency manager's
 pull request, or one whose author `merge.verify-authors` does not judge (`author-not-lane`,
 `author-not-lane-or-owner`), `ci-status` posts the head's `pr-verify` status as success,
-`author not judged (merge.verify-authors: <value>)`. pr-verify runs when `pr-require-checks` passes, so it
-judges a person's pull request at each ready head, before it is idle. A pull request closing no
+`author not judged (merge.verify-authors: <value>)`. pr-verify runs when `pr-require-checks` passes
+or fails only on its holds, `Require a pr-verify pass on this head` among them, so it judges a
+person's pull request at each ready head, before it is idle: a judged head's first run fails on
+that hold, and the verdict re-runs ci-status. A pull request closing no
 issue is judged against its own title and body only as [Adoption](#adoption) says. Work the spec
 does not ask for passes with a note (`pass-notes`) unless it is also a correctness or safety
 problem, changes what the code is for, or loosens a hold the owner keeps (a hold on a real
@@ -3570,30 +3576,51 @@ and any change holds. An attended gate run reads both fresh. Without the variabl
 ### The pr-verify commit status
 
 A same-repository pull request head and a merge-group commit get a commit status with context
-`pr-verify` from the writers below, so a merge-queue ruleset that requires it lets GitHub refuse
-an enqueue before pr-verify's PASS; a head none of them posts on stays unqueueable. Each writer
+`pr-verify` from the writers below. On a `pull_request` run for a judged author's non-draft head
+into the default branch from this repository, `ci-status`'s `Require a pr-verify pass on this
+head` reads the pull request's `pr-verify` state, one `GITHUB_TOKEN` GET of the combined status, and
+fails until it is success, so `CI Status`, the one required check, refuses an enqueue before
+pr-verify's pass. A commit status belongs to the commit, and a pass to one pull request, so the
+state counts only when the head's latest `pr-verify` description starts `#<pr>:` and a space, as the verdict
+writers below start it (`merge-holds.mjs` `verifyState`, which `rerun-ci-status`, the
+already-judged re-post and `lift-verify-fail` read with too); another pull request's status at the
+same commit, and a success no verdict wrote, count as none. Its one error line is
+`merge-holds.mjs`'s `verifyMissingLine` when the pull request has no state and
+`verifyNotPassedLine` otherwise, from the hold config's copy (`verifyHold`), the one pr-verify's
+resolver reads the line with; a hold config whose `merge-holds.mjs` has no `verifyHold` holds no
+head. A read that fails, a list cut short, or a hold config with no `merge-holds.mjs` fails with a re-run
+line pr-verify does not judge. An author pr-verify does not judge (or an author step that
+did not decide) and a lanes App baseline-only change pass with no read; a fork head is not read,
+since the review-lanes step already fails it ([Review-lane holds](#review-lane-holds)). Each writer
 that weighs a FAIL lifts it by the one rule the merge gate uses, `merge-holds.mjs` `pathLifters`
 over the trusted-actor list's people at the head, run as `node merge-holds.mjs lifters
 <reviews.jsonl> <trusted-actors.json> <head>`. Four writers post it:
 
-1. `pr-verify.yml`'s `report-status` job, on the upstream run's head. A `pass` or `pass-notes`
+1. `pr-verify.yml`'s `report-status` job, on the upstream run's head, each description starting
+   `#<pr>:` and a space for the verdict's pull request. A `pass` or `pass-notes`
    posts success (`pr-verify <VERDICT> on this head`). A `fail` reads the pull request's reviews:
    a trusted approval of the head posts success (`pr-verify FAIL lifted: <logins> approved this
    head`), none posts failure (`pr-verify FAIL on this head`), and reviews or a trusted-actor list
    that do not read post failure. After a failure it reads the reviews once more and posts the
    lift if an approval landed meanwhile. A lanes App baseline-only change (`native-baseline`) posts
-   success. An `already-judged` skip re-posts the head's own judged verdict, lift included, only
-   while the head has no `pr-verify` status (the combined status endpoint's latest per context);
-   every other skip posts nothing, and the job skips without a runner. A run the lanes kill switch
-   stopped posts nothing until `maintenance-reconcile-lost-runs` re-runs it, as the kill-switch
-   clear text below says.
+   success, unbound, since ci-status passes that change without a read. An `already-judged` skip
+   re-posts the head's own judged verdict, lift included, only while the head has no `pr-verify`
+   status for that pull request (`verifyState` over the combined status endpoint's latest per
+   context), so a status another pull request at the same commit earned gives way.
+   That path uploads no verdict, so after the post it uploads a `verify-status-<pr>-<head>`
+   marker, which names the head for `rerun-ci-status` (below); a re-run that finds the head's
+   status for that pull request already posted names the marker again, so an upload that failed
+   is repaired by re-running the job. Every other skip posts nothing,
+   and the job skips without a runner. A run the lanes kill switch stopped posts nothing until
+   `maintenance-reconcile-lost-runs` re-runs it, as the kill-switch clear text below says.
 2. `ci-status` on `pull_request`, for an author pr-verify does not judge (above): success,
-   `author not judged (merge.verify-authors: <value>)`. A post that fails turns `CI Status` red.
+   `author not judged (merge.verify-authors: <value>)`, unbound, so it is no pass for a pull
+   request pr-verify judges. A post that fails turns `CI Status` red.
 3. `pr-dispatch-feedback.yml`'s `lift-verify-fail` job, after `pr-review-approved.yml` relays an
    approval. It resolves the pull request from the head SHA: the one open pull request into main
    from this repository whose head is that SHA, else a notice and no post; a read that fails fails
-   the job. When the head's latest `pr-verify` state is not success and `pathLifters` names
-   someone, it posts success: `pr-verify FAIL lifted: <logins> approved this head` over a
+   the job. When that pull request's `pr-verify` state is not success and `pathLifters` names
+   someone, it posts success, starting `#<pr>:` and a space: `pr-verify FAIL lifted: <logins> approved this head` over a
    failure, `pr-verify not passed at this head; lifted: <logins> approved this head` over pending
    or no status.
 4. `ci-status` on `merge_group`, on the group commit: success only when its verify gate step
@@ -3740,7 +3767,12 @@ lane is still going a re-run could only be red, and that lane's completion re-ru
 gets one re-run, not one per lane. A ci-status not started yet, or one that started after both
 lanes finished, is left to read the reviews itself; an earlier one in progress is polled every 60
 seconds for at most 10 minutes first. One that passed with its review-lanes step ending after both
-lanes finished (it waited for them) is left alone too, since a re-run can only pass again. A read refused by the token's primary rate limit waits for
+lanes finished (it waited for them) is left alone too, since a re-run can only pass again. The job
+also runs, after `lift-verify-fail`, when a PR Verify run on main uploads a verdict or a
+`verify-status` marker, for the pull request and head the name carries: it re-runs that head's ci-status only when its `Require a
+pr-verify pass on this head` step and that pull request's `pr-verify` state, read by the step's own
+`verifyState`, disagree (the step failed under a success, or passed under anything else), about one more `CI Status` run per verdict, and leaves a
+run whose step was skipped or did not run alone. A read refused by the token's primary rate limit waits for
 the reset inside the same 10 minutes; a reset past them fails the job, naming the reset, since
 nothing else re-runs a ci-status left stale. The merge-group run re-checks the labels, and also
 fails while the queued PR carries `pr-verify-failed`, which a `pr-verify` pass removes, at a new
