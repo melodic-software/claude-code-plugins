@@ -568,11 +568,9 @@ const GATES = {
     "check-kill-switch": "start",
     "apply-verdict": "switch",
     "refine-select": "start",
-    "refine-issue": "switch",
-    "refine-issue-subscription": "switch",
-    "refine-issue-fallback": "switch",
     "apply-refinement": "switch",
   },
+  "intake-triage-refine-leg.yml": { leg: "switch" },
   "maintenance-audit-lane-runs.yml": {
     collect: "start",
     "assess-units": "switch",

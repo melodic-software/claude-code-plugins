@@ -79,7 +79,7 @@ export PATH="$SHIM:$PATH"
 PLUGIN="$WORKDIR/plugin"
 mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/skills/babysit-prs/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
 cp -p "${SCRIPT_DIR}/push-branch.sh" "$RESOLVER" "$PLUGIN/skills/pull-request/scripts/"
-cp -p "${SCRIPT_DIR}/../../../lib/convention-key.sh" "${SCRIPT_DIR}/../../../lib/yaml-subset.awk" "${SCRIPT_DIR}/../../../lib/github-remote.sh" "$PLUGIN/lib/"
+cp -p "${SCRIPT_DIR}/../../../lib/convention-key.sh" "${SCRIPT_DIR}/../../../lib/yaml-subset.awk" "${SCRIPT_DIR}/../../../lib/github-remote.sh" "${SCRIPT_DIR}/../../../lib/gh.sh" "$PLUGIN/lib/"
 cp -p "${SCRIPT_DIR}/../../../scripts/lane-push.sh" "${SCRIPT_DIR}/../../../scripts/stale-base-overlap.sh" "$PLUGIN/scripts/"
 cat >"$PLUGIN/skills/babysit-prs/scripts/babysit-postmerge.sh" <<EOF
 #!/usr/bin/env bash

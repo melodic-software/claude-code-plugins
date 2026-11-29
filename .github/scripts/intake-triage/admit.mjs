@@ -44,7 +44,9 @@ export const AGENT_DECIDED = "agent-decided";
 export const AGENT_UNSETTLED =
   "its refinement's open questions were answered by an agent, but no lanes App `**Agent decision recorded.**` comment for this body stands: it must be the App's, unedited, name this body's version, and have no newer listed human's `**Decision recorded.**`";
 export const VERDICT_MARKER = "<!-- intake-triage verdict -->";
+export const VERDICT_HEADING = "### intake-triage / apply-verdict";
 export const VERDICT_CLEAR = "The latest triage verdict holds nothing: ";
+export const VERDICT_CLEARED = "Cleared: the triage verdict holds nothing, and ";
 export const CLEAR_READY = "the issue is at `";
 export const CLEAR_ADMITTED = "admission moved the issue to `";
 const JUDGED = /^<!-- intake-triage judged title_sha256:([0-9a-f]{64}) body_sha256:([0-9a-f]{64}) -->$/;
@@ -1050,8 +1052,9 @@ export function triageBriefed(comments, appId, { title, body }) {
   }
   const lines = String(own.body).split("\n");
   const stamp = JUDGED.exec(lines.at(-1));
+  const [verdict, clear] = lines[1] === VERDICT_HEADING ? [lines[2] ?? "", VERDICT_CLEARED] : [lines[1], VERDICT_CLEAR];
   return (
-    [CLEAR_READY, CLEAR_ADMITTED].some((outcome) => lines[1].startsWith(`${VERDICT_CLEAR}${outcome}`)) &&
+    [CLEAR_READY, CLEAR_ADMITTED].some((outcome) => verdict.startsWith(`${clear}${outcome}`)) &&
     stamp !== null &&
     stamp[1] === contentHash(title) &&
     stamp[2] === contentHash(body)

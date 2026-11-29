@@ -1,0 +1,4 @@
+# yaml-language-server: $schema=../../plugins/external-agents/schemas/external-agents.schema.json
+schema: 1
+hold_rule:
+  labels: [do-not-merge, pr-verify-failed, needs-human]

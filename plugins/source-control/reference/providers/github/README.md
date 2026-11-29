@@ -198,9 +198,11 @@ follows this cadence:
 - **Which bucket.** GraphQL: `gh pr view`, `gh pr list`, `gh pr checks` (`--watch` re-queries every
   10 s), `gh pr create`, `edit`, `ready` and `merge`, `gh issue`, `gh api graphql`. REST: `gh run`,
   `gh api <path>`.
-- **Waiting.** One watcher per PR or run, in the background, polling at 90 s or longer:
-  `gh run watch <id> --exit-status -i 90` (the default is every 3 s), or REST reads of
-  `repos/<owner>/<repo>/pulls/<n>` and `commits/<sha>/check-runs`. Never loop `gh pr view` and
+- **Waiting.** In the background, polling at 90 s or longer: `gh run watch <id> --exit-status -i 90`
+  for one run (the default is every 3 s), or REST reads of `repos/<owner>/<repo>/pulls/<n>` and
+  `commits/<sha>/check-runs`. A session waiting on several PRs of one repository runs one watch
+  over all of them, since the pull-request monitor's `monitor-poll.sh` takes several `--pr`
+  values. Never loop `gh pr view` and
   never run `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
   watchers, poll every 2 s × watchers × counted requests per poll or slower, which keeps them near
   a third of the hourly REST budget. A `304 Not Modified` answer to a conditional request is not

@@ -141,6 +141,8 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
 
    **Re-arm at the deadline.** On the deadline notice, if the PR is still `OPEN` and readiness has not passed (§3.0.5), first run the poll script once through Bash with `--snapshot` set to a path in the scratch directory: it writes the checks and the pr-verify verdicts at the head there in the format the watch reads, then exits. Never write or edit the snapshot by hand; the watch refuses a file the script did not write. Then arm the watch with this same call, `--baseline` set to that path (left off if the snapshot run exited non-zero), and finish the full iteration (step 5). Starting from that snapshot, the watch emits a check that finishes, or a verdict that lands, after the read exactly once, and does not re-report one already there. The iteration covers anything else that landed between the deadline and the new watch: the new watch reports only comments posted after it starts, and its first poll records the review-thread count without emitting it. With no snapshot (the first arming), the first poll only records the checks and the verdicts.
 
+   **Several PRs, one watch.** A session that waits on more than one PR in the same repository arms one watch over all of them, never one per PR: repeat `--pr` (or pass `--pr <N>,<M>`) in the same `command`, and name every PR in the description (`PRs #<N>, #<M> CI + comments`). Each line the watch prints then opens with its PR number, as in `PR #12 b: pass`, a PR that merges or closes drops out with its `PR #<n> <state> — watch complete` line, and the watch exits 0 once every PR has. With more than one PR the script polls on `--interval` and attaches no event stream, since an Event Streams subscription covers one pull request ([GitHub Event Streams](https://docs.github.com/integrations/how-tos/using-github-event-streams)). The snapshot run takes the same PR list and writes one file per PR, `<file>.<n>`; the re-armed watch's `--baseline <file>` reads the same names. To add or drop a PR, stop the watch (`TaskStop`), take the snapshot over the new list, and arm one watch over it. Step 2's check then looks for a live watch whose PR list holds the PR; one PR's `watch complete` line ends only that PR's part of the watch, and the watch's exit is its task ending. A snapshot run over several PRs exits 1 when any PR's checks read failed, so the re-armed watch then takes no `--baseline` for any of them.
+
    We pass the Monitor deadline maximum on every arming call and re-arm on the deadline notice for as long as the PR needs watching.
 
    - **Pointer**: when you need the Monitor deadline's default, its maximum, the lower cap in a non-interactive run, or what happens at the deadline, fetch [Monitor tool](https://code.claude.com/docs/en/tools-reference#monitor-tool) live.
@@ -183,7 +185,8 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
      safety poll, default 600s), and falls back transparently to `--interval` polling (default 90s)
      when the event stream is unavailable, exits, or is disabled (`--no-events` or
      `MONITOR_POLL_EVENTS=0`). Exits 0 with `PR #<N> <state> — watch complete` once the PR is
-     merged or closed.
+     merged or closed. With several PRs, that line marks one PR leaving the watch, and the watch
+     exits 0 after the last PR's line.
    - Exits 2 with a `RATE-LIMITED` line on a rate-limit error. Re-arm only after the wait the
      [API budget](../../../reference/providers/github/README.md#api-budget) sets.
    - Emits one `name: bucket` line for each check that newly reaches `pass`, `fail`, `skipping` or
@@ -327,7 +330,7 @@ read the lines after the file's marker line
 ([GitHub](../../../reference/providers/github/pull-request/monitor.md#poll-checks-over-rest)).
 Each line is `name: bucket` for a finished check, with the same rows and
 `pass|fail|skipping|cancel` buckets the CLI's checks list reports; a pending check gets no line.
-The read always covers commit statuses, which the check-runs endpoint omits. The Monitor watch always uses this read, since babysit-prs arms one watch per PR; a
+The read always covers commit statuses, which the check-runs endpoint omits. The Monitor watch always uses this read, and a session waiting on several PRs arms one watch over all of them (§3.0.1). A
 one-off read in a single session may keep the CLI's checks list, but a wait never uses a blocking
 watch (see "Waiting on a pending check" below).
 

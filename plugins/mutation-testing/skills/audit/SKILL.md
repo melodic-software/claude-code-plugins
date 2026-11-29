@@ -5,7 +5,7 @@ user-invocable: true
 disable-model-invocation: false
 metadata:
   workflow-stage: test
-  summary: Report surviving mutants on the diff or with --exercised, restoration verified, survivors triaged
+  summary: Report surviving mutants on the diff or with --exercised, restoration verified, survivors classified
 ---
 
 ## Repository context. Gather first
@@ -52,7 +52,7 @@ The user config layer, rendered from this plugin's `userConfig` (empty or a lite
   states to a record outside tracked space ([Record and replay](#record-and-replay)).
 - **`--replay-mutants <file>`**: with `--exercised <test-path>` and `--record-mutants <after>`,
   apply exactly the recorded mutants and gate on lost kills ([Record and replay](#record-and-replay)).
-- **`--phase generate|triage`**: one half of the audit; read [`context/split-runs.md`](context/split-runs.md).
+- **`--phase generate|classify`**: one half of the audit; read [`context/split-runs.md`](context/split-runs.md). `--phase triage` is a deprecated alias of `classify`.
 - **Target forms** (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or in words): `--full` only, once per repository; a scope path, `--exercised`, `--paths`, `--phase` and record or replay refuse one. Read [`context/several-repositories.md`](context/several-repositories.md) first.
 
 ### Effort, the mutant cap of last resort
@@ -73,7 +73,7 @@ config chose, and never raises one:
 
 An effort-derived cap is a cap like any other, so Phase 1 step 5 already governs how it is reported:
 say what was dropped, because a truncated run must never read as a clean one. Nothing downstream
-moves. Phase 4 triage still runs in fresh context on every surviving mutant, at every effort level; only a `light` or `off` verification level skips it ([Phase 4](#phase-4-triage-fresh-context)).
+moves. Phase 4 survivor classification still runs in fresh context on every surviving mutant, at every effort level; only a `light` or `off` verification level skips it ([Phase 4](#phase-4-classify-survivors-fresh-context)).
 
 ## The exercised scope (`--exercised`)
 
@@ -173,7 +173,7 @@ Three properties, stated first because everything below depends on them:
 2. **No tests are written here.** Survivors are handed to the test-authoring lane. This skill never
    both creates a gap and closes it.
 3. **No verdict this skill produces is graded by the context that produced it.** See
-   [Phase 4](#phase-4-triage-fresh-context).
+   [Phase 4](#phase-4-classify-survivors-fresh-context).
 
 ## Phase 0: Preflight
 
@@ -279,7 +279,7 @@ Phase 0 snapshot rather than a clean tree, the three regimes that decide when th
 run, and what a failed restore does to the rest of the run. Phases 5 and 6 exist only for a run
 whose restoration was verified here.
 
-## Phase 4: Triage (fresh context)
+## Phase 4: Classify survivors (fresh context)
 
 Every surviving mutant is one of three things, and the difference is a judgment:
 
@@ -295,7 +295,7 @@ decide whether its own findings are worth reporting, and a fork inherits that re
 removing it ([what a fork inherits](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents)).
 Hand over the artifact, the mutated line, its surrounding code, and the tests that covered it, never the reasoning
 that produced the mutant. The brief says it is done when every handed-over survivor has one of the three verdicts
-or is marked unclassified, and that it returns early rather than guess when the handed-over code is not enough to decide. Before dispatching it, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml` and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)); `standard` and `strict` are this phase as written. Triage is this audit's product, so `light`, and `off`, which acts as `light` here, keep every survivor but label it: dispatch no triage subagent, never triage in this context instead, and report each survivor *unclassified* with the reason `verification: skipped (<level>)`, which withholds none.
+or is marked unclassified, and that it returns early rather than guess when the handed-over code is not enough to decide. Before dispatching it, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml` and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)); `standard` and `strict` are this phase as written. Survivor classification is this audit's product, so `light`, and `off`, which acts as `light` here, keep every survivor but label it: dispatch no classification subagent, never classify in this context instead, and report each survivor *unclassified* with the reason `verification: skipped (<level>)`, which withholds none.
 
 **Every productive survivor also gets a cause**, assigned in the same brief, in both scopes, with a
 quoted line as its evidence:
@@ -467,7 +467,7 @@ Each one produces a *plausible* result, which is what makes them worth listing.
   partial result ([Phase 3](#phase-3-execute)). A partial report describes a tree that is intact; that one is not.
 - **Reaching for a withholding label is the standard way this technique manufactures false
   confidence.** "Equivalent" is the convenient explanation for any survivor whose test is hard to
-  write. [Phase 4](#phase-4-triage-fresh-context) holds the bar for both withholding labels; do not
+  write. [Phase 4](#phase-4-classify-survivors-fresh-context) holds the bar for both withholding labels; do not
   soften it when a survivor is inconvenient.
 - **A persisted findings file written to the wrong directory fails silently.** Nothing reports the
   miss: the run says it persisted, the file exists, and the consumer never scans that path. It is the

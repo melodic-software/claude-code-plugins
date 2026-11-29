@@ -349,6 +349,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/pr-unblock/declare-test-scope.mjs", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", "gate"],
   [".github/workflows/intake-reenter.yml", "gate"],
+  [".github/workflows/intake-triage-refine-leg.yml", "gate"],
   [".github/workflows/intake-triage.yml", "gate"],
   [".github/workflows/maintenance-audit-lane-runs.yml", "gate"],
   [".github/workflows/maintenance-measure-skill-edit-pass.yml", "gate"],
@@ -1237,6 +1238,8 @@ export function humanGatedLabel(tracker) {
   return typeof label === "string" && label.trim() ? label.trim() : "needs-human";
 }
 
+export const DO_NOT_MERGE = "do-not-merge";
+
 export const OUTSIDE_ACTOR_LABEL = "security: outside-actor";
 
 export const UNTRUSTED_LABEL = "provenance: untrusted";
@@ -1244,18 +1247,25 @@ export const UNTRUSTED_LABELS = Object.freeze([UNTRUSTED_LABEL]);
 
 export const PR_VERIFY_FAILED_LABEL = "pr-verify-failed";
 
+export const MERGE_HOLD_LABELS = Object.freeze([DO_NOT_MERGE, PR_VERIFY_FAILED_LABEL, OUTSIDE_ACTOR_LABEL]);
+
+export function heldLabels(labels, holds) {
+  const names = new Set(labels.map((label) => String((typeof label === "string" ? label : label?.name) ?? "").toLowerCase()));
+  return holds.filter((hold) => names.has(hold.toLowerCase()));
+}
+
 export function labelHolds(labels, tracker, number) {
   if (!Array.isArray(labels)) {
     throw new Error("the labels are not a list");
   }
-  const names = new Set(labels.map((label) => (typeof label === "string" ? label : label?.name)));
   const gated = humanGatedLabel(tracker);
+  const held = new Set(heldLabels(labels, [...MERGE_HOLD_LABELS, gated]));
   return [
-    names.has("do-not-merge") && `#${number} carries the 'do-not-merge' label; the merge queue removes it. Remove the label and re-queue to merge.`,
-    names.has(gated) && `#${number} carries '${gated}'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.`,
-    names.has(PR_VERIFY_FAILED_LABEL) &&
+    held.has(DO_NOT_MERGE) && `#${number} carries the '${DO_NOT_MERGE}' label; the merge queue removes it. Remove the label and re-queue to merge.`,
+    held.has(gated) && `#${number} carries '${gated}'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.`,
+    held.has(PR_VERIFY_FAILED_LABEL) &&
       `#${number} carries '${PR_VERIFY_FAILED_LABEL}': pr-verify failed its head, and a pr-verify pass removes the label, at a new commit or at the same head: once a trusted person edits the body, and only trusted people have edited it since the fail, that head is judged again, so a fail on the body or the issues it links needs only the body fixed, no new commit. The merge queue removes it; re-queue it once the label is off.`,
-    names.has(OUTSIDE_ACTOR_LABEL) &&
+    held.has(OUTSIDE_ACTOR_LABEL) &&
       `#${number} carries '${OUTSIDE_ACTOR_LABEL}': someone outside the organization wrote on it, and only a person removes the label. Re-queue it once the label is off.`,
   ].filter(Boolean);
 }

@@ -19,5 +19,6 @@
     "council": { "enabled": true }
   },
   "breaker": { "cooldown_hours": 24 },
+  "hold_rule": { "enabled": true, "labels": [] },
   "jobs": { "keep": 50 }
 }

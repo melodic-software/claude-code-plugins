@@ -27,6 +27,10 @@ write scripts/notes.md 'base.sh is described here'
 write plugins/p/lib/plib.sh 'plib_fn() { :; }'
 write plugins/p/hooks/h.sh 'echo hook'
 write plugins/q/x.sh '# shellcheck source=../p/lib/plib.sh'
+write lib/common.sh 'common_fn() { :; }'
+for n in 1 2 3 4 5 6 7 8; do
+  write "scripts/user-$n.sh" '# shellcheck source=../lib/common.sh'
+done
 write .shellcheckrc 'external-sources=true'
 git_test_config "$REPO" add -A
 git_test_config "$REPO" commit -q -m base
@@ -51,7 +55,7 @@ expect_selection() {
   fi
 }
 
-expect_selection "a root lib change selects its direct and transitive sourcers, and no unrelated file" \
+expect_selection "a root lib change selects its direct and transitive sourcers (3 of 16 shell files), and no unrelated file" \
   "$(printf '%s\n' lib/base.sh scripts/mid-tool.sh scripts/top.sh)" \
   "$(select_after_change lib/base.sh)"
 
@@ -69,6 +73,15 @@ expect_selection "a renamed library selects the files that still source its old 
 expect_selection "a script no file sources selects only itself" \
   scripts/unrelated.sh \
   "$(select_after_change scripts/unrelated.sh)"
+
+expect_selection "a library whose dependents make 9 of the tree's 16 shell files selects the whole tree" \
+  "" \
+  "$(select_after_change lib/common.sh)"
+if grep -q 'whole tree: 9 of 16 shell files selected' "$TMP_ROOT/stderr"; then
+  ok "the whole-tree notice names the selected and total shell file counts"
+else
+  fail "the whole-tree notice names the selected and total shell file counts: $(cat "$TMP_ROOT/stderr")"
+fi
 
 expect_selection "a .shellcheckrc change selects the whole tree" \
   "" \

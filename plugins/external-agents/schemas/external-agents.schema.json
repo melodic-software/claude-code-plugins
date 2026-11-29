@@ -96,6 +96,15 @@
         "cooldown_hours": { "type": "integer", "minimum": 1, "default": 24, "description": "Hours a CLI stays refused after an unavailable-class failure, unless the CLI names its own reset time." }
       }
     },
+    "hold_rule": {
+      "description": "The rule that leads every prompt this plugin sends: never change a hold label, arm auto-merge, merge, mark a pull request ready or resolve a review thread. The CLIs run no Claude Code hooks, so a hook that guards those actions never sees their commands.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true, "description": "Whether every prompt leads with the hold rule. False sends prompts without it." },
+        "labels": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Hold label names the rule lists by name, such as your repository's do-not-merge label. Empty: the rule says any hold label. A name that is not plain text (letters, digits, spaces and _.:/-) is left out with a notice." }
+      }
+    },
     "jobs": {
       "type": "object",
       "additionalProperties": false,
