@@ -365,7 +365,6 @@ test("pr-dispatch-feedback.yml re-runs ci-status for a completed review run of a
       "github.event.workflow_run.repository.full_name": repo,
       "github.event.workflow_run.head_repository.full_name": repo,
       "github.event.workflow_run.head_branch": "feat/x",
-      "needs.post-verify-notes.outputs.verdict-head": "",
       ...overrides,
     });
   assert.equal(runs(), true);
@@ -390,7 +389,6 @@ test("pr-dispatch-feedback.yml re-runs ci-status after a relayed review, not a p
     "github.event.workflow_run.conclusion": "success",
     "github.event.workflow_run.repository.full_name": repo,
     "github.event.workflow_run.head_repository.full_name": repo,
-    "needs.post-verify-notes.outputs.verdict-head": "",
   };
   assert.equal(
     evaluate(gate, {
@@ -420,39 +418,63 @@ test("pr-dispatch-feedback.yml re-runs ci-status after a relayed review, not a p
   assert.ok(!upstreams.includes("PR Unblock"), "PR Unblock is no workflow_run upstream");
 });
 
-test("pr-dispatch-feedback.yml re-runs ci-status after a PR Verify run that uploaded a verdict, once the approval lift has run", () => {
+test("pr-dispatch-feedback.yml re-runs ci-status after a PR Verify verdict in post-verify-notes' last steps, after its label changes", () => {
   const { gate, needs } = jobGate("pr-dispatch-feedback.yml", "rerun-ci-status");
-  assert.deepEqual(needs, ["post-verify-notes", "lift-verify-fail"]);
+  assert.deepEqual(needs, ["lift-verify-fail"], "rerun-ci-status no longer waits on post-verify-notes, so a PR Verify run queues one runner");
   const repo = "melodic-software/claude-code-plugins";
-  const verdict = (o = {}, status) =>
-    evaluateIn(
-      gate,
-      {
-        "github.ref": "refs/heads/main",
-        "github.repository": repo,
-        "github.event.workflow_run.path": ".github/workflows/pr-verify.yml",
-        "github.event.workflow_run.event": "workflow_run",
-        "github.event.workflow_run.head_branch": "main",
-        "github.event.workflow_run.conclusion": "success",
-        "github.event.workflow_run.repository.full_name": repo,
-        "github.event.workflow_run.head_repository.full_name": repo,
-        "needs.post-verify-notes.outputs.verdict-head": "a".repeat(40),
-        ...o,
-      },
-      { status },
-    );
-  assert.equal(verdict(), true);
-  assert.equal(verdict({ "github.event.workflow_run.conclusion": "failure" }), true, "a FAIL verdict run");
-  assert.equal(verdict({}, "failure"), true, "a failed lift or notes job does not stop the re-run");
-  assert.equal(verdict({}, "cancelled"), false);
-  assert.equal(verdict({ "needs.post-verify-notes.outputs.verdict-head": "" }), false, "a run that uploaded no verdict");
-  assert.equal(verdict({ "github.event.workflow_run.event": "pull_request" }), false);
-  assert.equal(verdict({ "github.event.workflow_run.head_branch": "feat/x" }), false);
-  assert.equal(verdict({ "github.event.workflow_run.conclusion": "skipped" }), false);
-  assert.equal(verdict({ "github.ref": "refs/heads/feat/x" }), false);
-  const text = read("pr-dispatch-feedback.yml");
-  assert.ok(text.includes("      HEAD_SHA: ${{ needs.post-verify-notes.outputs.verdict-head || github.event.workflow_run.head_sha }}\n"));
-  assert.ok(text.includes("      PR_NUMBER: ${{ needs.post-verify-notes.outputs.verdict-pr || github.event.workflow_run.pull_requests[0].number }}\n"));
+  const verifyRun = {
+    "github.ref": "refs/heads/main",
+    "github.repository": repo,
+    "github.event.workflow_run.path": ".github/workflows/pr-verify.yml",
+    "github.event.workflow_run.event": "workflow_run",
+    "github.event.workflow_run.head_branch": "main",
+    "github.event.workflow_run.conclusion": "success",
+    "github.event.workflow_run.repository.full_name": repo,
+    "github.event.workflow_run.head_repository.full_name": repo,
+  };
+  assert.equal(evaluateIn(gate, verifyRun, { status: "failure" }), false, "the rerun-ci-status job takes no PR Verify run");
+  const steps = verifyNotesSteps();
+  assert.deepEqual(
+    steps.slice(-5).map(({ name }) => name),
+    ["Find the ci-status to re-run", "Scan the re-run record for credentials", "Record the re-run", "Re-run ci-status", "Log the API budget at the end"],
+    "the re-run follows every notes, label and deferred-verdict step",
+  );
+  const gates = Object.fromEntries(steps.map(({ name, gate: g }) => [name, g]));
+  const head = "a".repeat(40);
+  const find = (o = {}, status) => evaluateIn(gates["Find the ci-status to re-run"], { "steps.verdict.outputs.head": head, "steps.list.outputs.reposted-head": "", ...o }, { status });
+  assert.equal(find(), true);
+  assert.equal(find({}, "failure"), true, "a failed notes step does not stop the re-run");
+  assert.equal(find({}, "cancelled"), false);
+  assert.equal(find({ "steps.verdict.outputs.head": "", "steps.list.outputs.reposted-head": head }), true, "a re-posted head");
+  assert.equal(find({ "steps.verdict.outputs.head": "" }), false, "a run that uploaded no verdict");
+  const reposted = { "steps.list.outputs.name": "", "steps.list.outputs.reposted-head": head, "steps.kill.outputs.proceed": "true" };
+  for (const name of ["Download standards", "Set up Node", "Check the kill switch"]) {
+    assert.equal(evaluate(gates[name], reposted), true, `${name} runs for the re-run of a re-posted head`);
+  }
+  assert.equal(evaluate(gates["Download the verdict"], reposted), false, "a re-posted head has no verdict to download");
+  const rerun = (o = {}, status) =>
+    evaluateIn(gates["Re-run ci-status"], { "steps.find.outcome": "success", "steps.record.outcome": "skipped", "steps.find.outputs.job-id": "1", ...o }, { status });
+  assert.equal(rerun(), true);
+  assert.equal(rerun({}, "failure"), true, "a failed notes step does not stop the re-run");
+  assert.equal(rerun({ "steps.record.outcome": "success" }), true);
+  assert.equal(rerun({ "steps.record.outcome": "failure" }), false, "no re-run without the record it uploads first");
+  assert.equal(rerun({ "steps.find.outcome": "failure" }), false, "a failed decision re-runs nothing");
+  assert.equal(rerun({ "steps.find.outputs.job-id": "" }), false);
+  const record = (o = {}) =>
+    evaluateIn(gates["Record the re-run"], { "steps.find.outcome": "success", "steps.find.outputs.record": "rerun-ci-status-1-2-x", "steps.scan-record.outputs.clean": "true", ...o }, { status: "failure" });
+  assert.equal(record(), true);
+  assert.equal(record({ "steps.scan-record.outputs.clean": "false" }), false);
+  const find2 = stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Find the ci-status to re-run");
+  assert.ok(find2.includes("          HEAD_SHA: ${{ steps.verdict.outputs.head || steps.list.outputs.reposted-head }}"));
+  assert.ok(find2.includes("          PR_NUMBER: ${{ steps.verdict.outputs.pr || steps.list.outputs.reposted-pr }}"));
+  const shared = (job, name) => stepBlock("pr-dispatch-feedback.yml", job, name).filter((line) => !/^ {8}if: |^ {10}(HEAD_SHA|PR_NUMBER): /.test(line));
+  for (const name of ["Find the ci-status to re-run", "Re-run ci-status"]) {
+    assert.deepEqual(shared("post-verify-notes", name), shared("rerun-ci-status", name), `${name}: one script, two callers`);
+  }
+  const notes = jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n");
+  assert.match(notes, /\n {4}permissions:\n {6}contents: read\n {6}actions: write\n {6}pull-requests: write\n/, "actions: write for the re-run");
+  const minutes = (job) => Number(/\n {4}timeout-minutes: ([0-9]+)\n/.exec(`\n${jobBlock("pr-dispatch-feedback.yml", job).join("\n")}\n`)?.[1]);
+  assert.ok(minutes("post-verify-notes") >= minutes("rerun-ci-status") + 10, "post-verify-notes has its own time and the re-run's");
 });
 
 test("pr-review-approved.yml relays only an approval of a same-repository PR, with no permission", () => {
@@ -1408,8 +1430,15 @@ test("post-verify-notes stops after the checkout and its counted listing read on
   assert.deepEqual(steps.slice(0, at).map(({ name }) => name), ["Resolve main's tip", "Check out the default branch tip"], "only the checkout that holds the counted client comes first");
   const context = {
     "steps.list.outputs.name": "",
+    "steps.list.outputs.reposted-head": "",
     "steps.kill.outputs.proceed": "",
     "steps.verdict.outputs.name": "",
+    "steps.verdict.outputs.head": "",
+    "steps.find.outcome": "skipped",
+    "steps.find.outputs.record": "",
+    "steps.find.outputs.job-id": "",
+    "steps.scan-record.outputs.clean": "",
+    "steps.record.outcome": "skipped",
     "steps.post.outputs.head-sha": "",
     "steps.post.outputs.pass-head-sha": "",
     "steps.deferred.outputs.name": "",
@@ -1436,16 +1465,16 @@ test("post-verify-notes names the head report-status re-posted an already-judged
   ]) {
     assert.deepEqual(listVerdict("fail", edit).outputs, {}, label);
   }
-  const job = jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n");
-  assert.match(job, /^ {6}verdict-pr: \$\{\{ steps\.verdict\.outputs\.pr \|\| steps\.list\.outputs\.reposted-pr \}\}$/m);
-  assert.match(job, /^ {6}verdict-head: \$\{\{ steps\.verdict\.outputs\.head \|\| steps\.list\.outputs\.reposted-head \}\}$/m);
+  const find = stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Find the ci-status to re-run").join("\n");
+  assert.match(find, /^ {10}PR_NUMBER: \$\{\{ steps\.verdict\.outputs\.pr \|\| steps\.list\.outputs\.reposted-pr \}\}$/m);
+  assert.match(find, /^ {10}HEAD_SHA: \$\{\{ steps\.verdict\.outputs\.head \|\| steps\.list\.outputs\.reposted-head \}\}$/m);
 });
 
 test("post-verify-notes lists a FAIL a pr-verify run uploaded and downloads it by the listed id behind the kill switch", () => {
   const { outputs } = listVerdict("fail");
   assert.deepEqual(outputs, { name: "pr-verify-19861-69137e25841db0da5bdfe239fafe59d4f9de5866-fail-i19782", id: "15284181448" }, "the FAIL verdict, not its index artifacts");
   const steps = Object.fromEntries(verifyNotesSteps().map(({ name, gate }) => [name, gate]));
-  const listed = { "steps.list.outputs.name": outputs.name };
+  const listed = { "steps.list.outputs.name": outputs.name, "steps.list.outputs.reposted-head": "" };
   for (const name of ["Download standards", "Set up Node", "Check the kill switch"]) {
     assert.equal(evaluate(steps[name], listed), true, name);
   }
@@ -1455,8 +1484,8 @@ test("post-verify-notes lists a FAIL a pr-verify run uploaded and downloads it b
   assert.equal(stops("false", "failure"), false, "a pr-verify run its own kill switch stopped");
   assert.equal(stops("true", "success"), false);
   assert.equal(stops("", "success", ""), false, "a run with no verdict has nothing for the reconciler to apply");
-  assert.equal(evaluate(steps["Download the verdict"], { "steps.kill.outputs.proceed": "true" }), true);
-  assert.equal(evaluate(steps["Download the verdict"], { "steps.kill.outputs.proceed": "false" }), false);
+  assert.equal(evaluate(steps["Download the verdict"], { ...listed, "steps.kill.outputs.proceed": "true" }), true);
+  assert.equal(evaluate(steps["Download the verdict"], { ...listed, "steps.kill.outputs.proceed": "false" }), false);
 });
 
 test("post-verify-notes names a deferred verdict exactly as recoverDeferred reads it", () => {

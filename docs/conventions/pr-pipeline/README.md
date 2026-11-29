@@ -355,8 +355,8 @@ GitHub starts no such run on a conflicted PR; that reply is picked up by the rev
 
 It also runs on `workflow_run` `completed` of `pr-verify`. When that run of `pr-verify.yml` on
 `main` uploaded a `fail` verdict, its `post-verify-notes` job (a base job with no model, holding
-`pull-requests: write`) posts the verdict's summary and notes on a lanes App PR as file-level review
-comments by `github-actions[bot]`, each starting `<!-- pr-verify:fail-note -->`, on the head the
+`pull-requests: write`, and `actions: write` for its ci-status re-run) posts the verdict's
+summary and notes on a lanes App PR as file-level review comments by `github-actions[bot]`, each starting `<!-- pr-verify:fail-note -->`, on the head the
 verdict judged (`.github/scripts/pr-unblock/verify-notes.mjs`). It posts only on an open PR still at
 that head, and only the comments that head does not hold yet, by file; a note in a resolved thread
 does not count, so a FAIL after a pass that superseded an earlier one at the same head opens a thread
@@ -3808,9 +3808,10 @@ lane is still going a re-run could only be red, and that lane's completion re-ru
 gets one re-run, not one per lane. A ci-status not started yet, or one that started after both
 lanes finished, is left to read the reviews itself; an earlier one in progress is polled every 60
 seconds for at most 10 minutes first. One that passed with its review-lanes step ending after both
-lanes finished (it waited for them) is left alone too, since a re-run can only pass again. The job
-also runs, after `lift-verify-fail`, when a PR Verify run on main uploads a verdict or a
-`verify-status` marker, for the pull request and head the name carries: it re-runs that head's ci-status only when its `Require a
+lanes finished (it waited for them) is left alone too, since a re-run can only pass again. When a
+PR Verify run on main uploads a verdict or a `verify-status` marker, `post-verify-notes` runs the
+same `rerun-ci-status.sh` as its last steps, after its label changes and with no second runner
+queue, for the pull request and head the name carries: it re-runs that head's ci-status only when its `Require a
 pr-verify pass on this head` step and that pull request's `pr-verify` state, read by the step's own
 `verifyState`, disagree (the step failed under a success, or passed under anything else), about one more `CI Status` run per verdict, and leaves a
 run whose step was skipped or did not run alone. A read refused by the token's primary rate limit waits for
