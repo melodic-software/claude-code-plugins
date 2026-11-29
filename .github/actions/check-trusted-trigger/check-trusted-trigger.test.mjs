@@ -3630,6 +3630,13 @@ for (const attempt of [2, 3]) {
   });
 }
 
+test("ci-status re-run: a re-run a PR Verify verdict started proceeds on its record's name and run, whatever its lane_path", async () => {
+  const github = fakeGitHub(ciStatusRoutes({ attempt: 2 }));
+  assert.deepEqual(await ciStatusRerun({ github, attempt: 2 }), PROCEED);
+  assert.ok(github.calls.includes(artifactsByName(ciStatusRecord(2))));
+  assert.deepEqual(github.calls.filter((call) => /\/zip$|\/artifacts\/[0-9]+$/.test(call)), []);
+});
+
 test("ci-status re-run: at attempt 2 the reconciler's record is read first and still vouches", async () => {
   const github = fakeGitHub(
     ciStatusRoutes({ attempt: 2, upstream: { run_started_at: "2026-10-19T19:04:45Z" }, artifacts: listing(), extra: { [reconcilerListing]: listing(rerunRecord({ name: CI_RERUN_RECORD })), [reconcilerRoute]: reconcilerRun() } }),
