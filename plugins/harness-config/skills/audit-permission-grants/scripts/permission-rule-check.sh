@@ -149,15 +149,15 @@ if [[ -z "$ROOT" ]]; then
   cat >&2 <<'EOF'
 ERROR: no scan root resolved — refusing to scan.
 
-Tried, in order: $PERMISSION_HYGIENE_SCAN_ROOT (alias:
+Tried, in order: --root, $PERMISSION_HYGIENE_SCAN_ROOT (alias:
 $PERMISSION_HYGIENE_FIXTURE_DIR), the current directory's git toplevel, then
 $CLAUDE_PROJECT_DIR. None resolved, and there is deliberately no fallback to the
 current directory: outside a repository that is usually the user profile, and
 scanning it would walk the whole home tree and still report success.
 
-Fix by running from inside the repository you mean to scan, or set
-$PERMISSION_HYGIENE_SCAN_ROOT to the directory to scan explicitly. That variable is
-a supported operator lever, not a test-only seam.
+Fix by running from inside the repository you mean to scan, passing --root <dir>,
+or setting $PERMISSION_HYGIENE_SCAN_ROOT to the directory to scan explicitly. That
+variable is a supported operator lever, not a test-only seam.
 EOF
   exit 2
 fi
