@@ -34,6 +34,10 @@ request.
 - **Model**: `yes` when the task runs a Claude model, `no` when it runs scripts only.
 - **Trigger**, **Inputs** and **Outputs**: the events that start it, what it reads and what it
   writes.
+- **Work per run** and **Skill use**: the work one run does (turns, model time, tokens and GitHub
+  calls), and which skills and subagents its model invokes, over the window and from the sources
+  [Filling the columns](#filling-the-columns) names. A cell with no value names why. What that work
+  costs is the [costs page](https://code.claude.com/docs/en/costs#track-your-costs)'s to state.
 
 **Context bloat**: a run is split into a separate run only on measured context bloat. A pull
 request that adds a run carries the run-log evidence, and the review lanes judge it. No standing
@@ -53,115 +57,115 @@ So the table has only the step and what it produces.
 
 ## Intake
 
-| Task | Shape | Component | Model | Trigger | Inputs | Outputs |
-|---|---|---|---|---|---|---|
-| Flag outside-actor activity (`intake-label-outside-actor-activity.yml`) | own run | tracker | no | `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` and `pull_request_target` events | event payload; trusted-actor list on main | `security: outside-actor` label; Work status `needs-human` or the PR's `needs-human` label; one comment per outside actor |
-| Send an answered issue back to intake (`intake-reenter.yml`) | own run | tracker | no | `issue_comment` created; `issues` unlabeled, field added or removed | comment and issue read from the API; label and field history | status label removed; Work status `needs-triage`; a reply comment; an `intake-triage.yml` dispatch |
-| Intake gate and floor label | step in `intake-triage.yml` | tracker | no | `issues` opened or reopened; `workflow_dispatch` with an issue number | issue labels; kill switch | skips an issue that has a routing label; `needs-triage` when no priority label is set |
-| Triage verdict | step in `intake-triage.yml` | tracker | yes | the gate passes | issue; trusted comments | labels, triage comment, Size, Complexity and Uncertainty fields and a status label, written by the lanes App |
-| Admission | step in `intake-triage.yml` | orchestrator | no | the verdict is applied | `admission-rules.json`; lane caps | `agent-ready`, which starts `work-resolve-issue.yml`, or `admission-deferred` |
-| Refinement | step in `intake-triage.yml` | tracker | yes | a thin issue, or done-when items admission parked | issue body | refinement comment; a re-triage dispatch |
-| Size split | step in `intake-triage.yml` | tracker | yes | an issue with Size Large | issue done-when items | sub-issues, each dispatched to triage, or a comment declining the split |
-| Hourly triage sweep | step in `maintenance-audit-lane-runs.yml` | tracker | no | schedule, hourly | issues waiting for intake | `needs-triage` and a comment; `intake-triage.yml` dispatches |
+| Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
+|---|---|---|---|---|---|---|---|---|
+| Flag outside-actor activity (`intake-label-outside-actor-activity.yml`) | own run | tracker | no | `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` and `pull_request_target` events | event payload; trusted-actor list on main | `security: outside-actor` label; Work status `needs-human` or the PR's `needs-human` label; one comment per outside actor | 2500+ runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Send an answered issue back to intake (`intake-reenter.yml`) | own run | tracker | no | `issue_comment` created; `issues` unlabeled, field added or removed | comment and issue read from the API; label and field history | status label removed; Work status `needs-triage`; a reply comment; an `intake-triage.yml` dispatch | 2500+ runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Intake gate and floor label | step in `intake-triage.yml` | tracker | no | `issues` opened or reopened; `workflow_dispatch` with an issue number | issue labels; kill switch | skips an issue that has a routing label; `needs-triage` when no priority label is set | no record of its own; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run | none: no model |
+| Triage verdict | step in `intake-triage.yml` | tracker | yes | the gate passes | issue; trusted comments | labels, triage comment, Size, Complexity and Uncertainty fields and a status label, written by the lanes App | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Admission | step in `intake-triage.yml` | orchestrator | no | the verdict is applied | `admission-rules.json`; lane caps | `agent-ready`, which starts `work-resolve-issue.yml`, or `admission-deferred` | no record of its own; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run | none: no model |
+| Refinement | step in `intake-triage.yml` | tracker | yes | a thin issue, or done-when items admission parked | issue body | refinement comment; a re-triage dispatch | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Size split | step in `intake-triage.yml` | tracker | yes | an issue with Size Large | issue done-when items | sub-issues, each dispatched to triage, or a comment declining the split | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Hourly triage sweep | step in `maintenance-audit-lane-runs.yml` | tracker | no | schedule, hourly | issues waiting for intake | `needs-triage` and a comment; `intake-triage.yml` dispatches | no record of its own; the whole `maintenance-audit-lane-runs.yml` run: 176 runs, median 0.6 min per run | none: no model |
 
 ## Work on an issue
 
-| Task | Shape | Component | Model | Trigger | Inputs | Outputs |
-|---|---|---|---|---|---|---|
-| Resolve an issue (`work-resolve-issue.yml`) | own run | git host | yes | `issues` field added: Work status `agent-ready` | issue, field state, blockers, admission rules | patch committed to a new branch; a ready PR, or an issue comment routing the stop; `pipeline/<step>` statuses |
-| Unblock issues and re-fire runs | step in `work-unblock.yml` | orchestrator | no | `issues` closed; schedule; after `work-resolve-issue.yml` completes; `workflow_dispatch` | blocked issues and their blockers; work-resolve-issue runs | Work status `agent-ready` on issues whose blockers all closed; a park at Work status `confirmed`; a `needs-triage` hand-back comment |
-| Clear a closed issue's queue labels | step in `work-unblock.yml` | tracker | no | `issues` closed | the closed issue's labels | `agent-ready`, `status: ready` and `admission-deferred` removed |
-| Sync status labels to Work status | step in `work-unblock.yml` | tracker | no | `issues` labeled or unlabeled | the status label a listed human added | Work status field set to match |
-| Publish the issue lane's concurrency level | step in `work-unblock.yml` | orchestrator | no | schedule, hourly | the sweep's lanes App readings; runs in progress; the last decision | one repository variable, `<level>@<valid-until>` |
+| Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
+|---|---|---|---|---|---|---|---|---|
+| Resolve an issue (`work-resolve-issue.yml`) | own run | git host | yes | `issues` field added: Work status `agent-ready` | issue, field state, blockers, admission rules | patch committed to a new branch; a ready PR, or an issue comment routing the stop; `pipeline/<step>` statuses | 1934 runs, median 0.1 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | needs the attended local run ([command](#filling-the-columns)) |
+| Unblock issues and re-fire runs | step in `work-unblock.yml` | orchestrator | no | `issues` closed; schedule; after `work-resolve-issue.yml` completes; `workflow_dispatch` | blocked issues and their blockers; work-resolve-issue runs | Work status `agent-ready` on issues whose blockers all closed; a park at Work status `confirmed`; a `needs-triage` hand-back comment | no record of its own; the whole `work-unblock.yml` run: 2500+ runs, median 0.2 min per run | none: no model |
+| Clear a closed issue's queue labels | step in `work-unblock.yml` | tracker | no | `issues` closed | the closed issue's labels | `agent-ready`, `status: ready` and `admission-deferred` removed | no record of its own; the whole `work-unblock.yml` run: 2500+ runs, median 0.2 min per run | none: no model |
+| Sync status labels to Work status | step in `work-unblock.yml` | tracker | no | `issues` labeled or unlabeled | the status label a listed human added | Work status field set to match | no record of its own; the whole `work-unblock.yml` run: 2500+ runs, median 0.2 min per run | none: no model |
+| Publish the issue lane's concurrency level | step in `work-unblock.yml` | orchestrator | no | schedule, hourly | the sweep's lanes App readings; runs in progress; the last decision | one repository variable, `<level>@<valid-until>` | no record of its own; the whole `work-unblock.yml` run: 2500+ runs, median 0.2 min per run | none: no model |
 
 ## Pull request checks and reviews
 
-| Task | Shape | Component | Model | Trigger | Inputs | Outputs |
-|---|---|---|---|---|---|---|
-| Required CI (`pr-require-checks.yml`) | own run | runner | no | `pull_request` events; `merge_group`; schedule; `workflow_dispatch` from `pr-merge.yml` | PR diff, labels, title and linkage; repository files | check runs, including the required `CI Status`; `ci-lanes` status; `pr-verify` status for an author pr-verify does not judge and on each merge-group commit; linkage comment and label |
-| Windows and macOS tests (`pr-test-platforms.yml`) | own run | runner | no | `pull_request` events; schedule; `workflow_dispatch` | PR diff; Windows test plan | informational job checks |
-| Managed-file check (`pr-check-managed-files-hosted.yml`) | own run | runner | no | `pull_request` opened, synchronize, reopened | PR file list; standards sync manifest | advisory check `PR Check Managed Files` |
-| Code review (`pr-review-hosted.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready, reopened | PR diff; closing issues | review and inline comments; reviewed-head marker; `pr-review / claude-review-status` check |
-| Security review (`pr-review-security-hosted.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready, reopened | PR diff | security review comments and check |
-| Review from main for lane-source changes (`pr-review-main.yml`, calling `pr-review-main-leg.yml`) | own run after `pr-require-checks.yml` | runner | yes | PR Require Checks completes off main | diff; trusted PR text and criteria | review verdict artifact the merge gate reads; a count check run |
-| Verify a head against its issue (`pr-verify.yml`) | own run after `pr-require-checks.yml` | runner | yes | PR Require Checks completes off main | diff; trusted PR text; linked issues | `pass`, `pass-notes` or `fail` verdict artifact; `pr-verify` status on the head; a `pr-merge.yml` dispatch on a pass |
-| Rate merge risk (`pr-rate-merge-risk.yml`, calling `pr-rate-merge-risk-leg.yml`) | own run after `pr-require-checks.yml` | observability | yes | PR Require Checks completes on a lane branch | PR data files | rating artifact |
-| Plugin evals (`pr-run-plugin-evals.yml`) | own run, or after `pr-run-plugin-evals-label.yml` | runner | yes | `workflow_dispatch`; the `eval: run` label relay completes | plugin eval suites; PR head diff | job summary and results artifact; in compare mode an eval-pair record on the PR |
-| Plugin eval leg (`pr-run-plugin-evals-leg.yml`) | step in `pr-run-plugin-evals.yml` or `maintenance-measure-skill-edit-pass.yml` | runner | yes | called by those workflows | main checkout; optional PR head or edit patch artifact | eval summaries and results or pass artifacts |
-| Relay the `eval: run` label (`pr-run-plugin-evals-label.yml`) | own run | orchestrator | no | `pull_request` labeled | label event | a completion that starts `pr-run-plugin-evals.yml` |
-| One skill-edit eval pass (`maintenance-measure-skill-edit-pass.yml`) | step in `maintenance-measure-skill-edit.yml` or `pr-run-plugin-evals.yml` | runner | yes | called by those workflows | main checkout; an edit patch artifact | pass artifact with scores and verdicts |
-| Run a lane read activity (`pr-run-activity-read.yml`) | step in `pr-refine.yml`, `pr-unblock.yml` or `work-resolve-issue.yml` | runner | yes | called by those workflows | lane, activity, PR or issue, PR head | `<lane> / <activity>` check run; patch and transcript artifacts |
-| Run a lane write activity (`pr-run-activity-write.yml`) | step in `pr-refine.yml`, `pr-unblock.yml` or `work-resolve-issue.yml` | git host | no | called by those workflows | lane, activity, patch artifacts | the activity's write (push, PR, comment or label); a check run |
+| Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
+|---|---|---|---|---|---|---|---|---|
+| Required CI (`pr-require-checks.yml`) | own run | runner | no | `pull_request` events; `merge_group`; schedule; `workflow_dispatch` from `pr-merge.yml` | PR diff, labels, title and linkage; repository files | check runs, including the required `CI Status`; `ci-lanes` status; `pr-verify` status for an author pr-verify does not judge and on each merge-group commit; linkage comment and label | 2500+ runs, median 7.8 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Windows and macOS tests (`pr-test-platforms.yml`) | own run | runner | no | `pull_request` events; schedule; `workflow_dispatch` | PR diff; Windows test plan | informational job checks | 2500+ runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Managed-file check (`pr-check-managed-files-hosted.yml`) | own run | runner | no | `pull_request` opened, synchronize, reopened | PR file list; standards sync manifest | advisory check `PR Check Managed Files` | 1847 runs, median 0.6 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Code review (`pr-review-hosted.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready, reopened | PR diff; closing issues | review and inline comments; reviewed-head marker; `pr-review / claude-review-status` check | 2500+ runs, median 4.3 min per run; per run, median of 3 read: 17 turns, 1.1 min in the model, 371k tokens, 7 GitHub calls; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Security review (`pr-review-security-hosted.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready, reopened | PR diff | security review comments and check | 2500+ runs, median 3.7 min per run; per run, median of 3 read: 10 turns, 0.4 min in the model, 179k tokens, 7 GitHub calls; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Review from main for lane-source changes (`pr-review-main.yml`, calling `pr-review-main-leg.yml`) | own run after `pr-require-checks.yml` | runner | yes | PR Require Checks completes off main | diff; trusted PR text and criteria | review verdict artifact the merge gate reads; a count check run | 2500+ runs, median 0 min per run; per run, median of 2 read: 42 turns, 2.4 min in the model, 1157k tokens, 36 GitHub calls; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Verify a head against its issue (`pr-verify.yml`) | own run after `pr-require-checks.yml` | runner | yes | PR Require Checks completes off main | diff; trusted PR text; linked issues | `pass`, `pass-notes` or `fail` verdict artifact; `pr-verify` status on the head; a `pr-merge.yml` dispatch on a pass | 2500+ runs, median 2.4 min per run; per run, median of 1 read: 75 turns, 2.5 min in the model, 1909k tokens, 11 GitHub calls; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Rate merge risk (`pr-rate-merge-risk.yml`, calling `pr-rate-merge-risk-leg.yml`) | own run after `pr-require-checks.yml` | observability | yes | PR Require Checks completes on a lane branch | PR data files | rating artifact | 2023 runs, median 0.2 min per run; per run, median of 3 read: 14 turns, 1.8 min in the model, 109k tokens, 18 GitHub calls; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Plugin evals (`pr-run-plugin-evals.yml`) | own run, or after `pr-run-plugin-evals-label.yml` | runner | yes | `workflow_dispatch`; the `eval: run` label relay completes | plugin eval suites; PR head diff | job summary and results artifact; in compare mode an eval-pair record on the PR | 897 runs, median 10.1 min per run; per run, median of 3 read: 6.1 min in the model | no source: the eval legs upload no lane transcript |
+| Plugin eval leg (`pr-run-plugin-evals-leg.yml`) | step in `pr-run-plugin-evals.yml` or `maintenance-measure-skill-edit-pass.yml` | runner | yes | called by those workflows | main checkout; optional PR head or edit patch artifact | eval summaries and results or pass artifacts | no runs of its own: it runs inside its callers' runs, so their rows carry it | no source: the eval legs upload no lane transcript |
+| Relay the `eval: run` label (`pr-run-plugin-evals-label.yml`) | own run | orchestrator | no | `pull_request` labeled | label event | a completion that starts `pr-run-plugin-evals.yml` | 307 runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| One skill-edit eval pass (`maintenance-measure-skill-edit-pass.yml`) | step in `maintenance-measure-skill-edit.yml` or `pr-run-plugin-evals.yml` | runner | yes | called by those workflows | main checkout; an edit patch artifact | pass artifact with scores and verdicts | no runs of its own: it runs inside its callers' runs, so their rows carry it | no source: the eval legs upload no lane transcript |
+| Run a lane read activity (`pr-run-activity-read.yml`) | step in `pr-refine.yml`, `pr-unblock.yml` or `work-resolve-issue.yml` | runner | yes | called by those workflows | lane, activity, PR or issue, PR head | `<lane> / <activity>` check run; patch and transcript artifacts | no runs of its own: it runs inside its callers' runs, so their rows carry it | needs the attended local run ([command](#filling-the-columns)) |
+| Run a lane write activity (`pr-run-activity-write.yml`) | step in `pr-refine.yml`, `pr-unblock.yml` or `work-resolve-issue.yml` | git host | no | called by those workflows | lane, activity, patch artifacts | the activity's write (push, PR, comment or label); a check run | no runs of its own: it runs inside its callers' runs, so their rows carry it | none: no model |
 
 ## Unblocking pull requests
 
-| Task | Shape | Component | Model | Trigger | Inputs | Outputs |
-|---|---|---|---|---|---|---|
-| Dispatch unblock and refine activities (`pr-unblock-dispatch.yml`) | own run | orchestrator | no | push to main; schedule; `pull_request_target` events; `workflow_dispatch` | open PRs; check runs; dispatch record | `pr-unblock.yml` and `pr-refine.yml` dispatches |
-| Dispatch feedback after reviews (`pr-dispatch-feedback.yml`) | own run after seven workflows | orchestrator | no | PR Review Hosted, PR Review Security Hosted, PR Verify, PR Unblock Dispatch, PR Merge, PR Review Approved or PR Review Comment Relay completes | upstream run facts; PR threads and verdict artifacts | `pr-unblock.yml` address-feedback dispatches; `ci-status` re-runs; `pr-verify` success when a trusted approval of the head finds it anything but success |
-| Post verify notes | step in `pr-dispatch-feedback.yml` | git host | no | PR Verify completes | verify verdict artifact | verify-note review comments; `pr-verify-failed` label on a person's PR |
-| Relay an approving review (`pr-review-approved.yml`) | own run | orchestrator | no | `pull_request_review` submitted | review event | a completion that starts `pr-dispatch-feedback.yml` |
-| Relay a review comment (`pr-review-comment-relay.yml`) | own run | orchestrator | no | `pull_request_review_comment` created | comment event | a completion that starts `pr-dispatch-feedback.yml` |
-| Resolve merge conflicts | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `resolve-conflicts` | PR head and base | merge pushed to the PR branch |
-| Address review feedback | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `address-feedback` | review threads; verdict artifacts | fix pushes; thread replies and resolutions |
-| Review a dependency update | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `review-dependency` | Dependabot PR | `verdict=merge` marker or an escalation |
-| Fix failing CI | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `fix-ci` | CI logs; PR head | fix pushed to the PR branch |
-| Sync shared copies | step in `pr-unblock.yml` | git host | no | `workflow_dispatch`, activity `sync-shared-copies` | PR head | shared-copy patch pushed to the PR branch |
-| Declare test scope | step in `pr-unblock.yml` | git host | no | `workflow_dispatch`, activity `fix-test-scope` | PR head | test-scope patch pushed to the PR branch |
-| Select an unblock activity (`pr-unblock-select.yml`) | step in `pr-unblock.yml` | runner | no | called by `pr-unblock.yml` select jobs | PR number, activity, dispatcher run id | gate outputs; staged context and patch artifacts |
-| Report an unrun unblock activity (`pr-unblock-not-run.yml`) | step in `pr-unblock.yml` | runner | no | called by `pr-unblock.yml` not-run jobs | activity, head SHA, skip or escalation reason | neutral or failure `pr-unblock / <activity>` check run |
-| Check unblock key-leg handoff (`pr-unblock-handoff.yml`) | step in `pr-unblock.yml` | orchestrator | no | called by `pr-unblock.yml` handoff jobs | first-leg job id; fallback token presence | `posted` and `fallback-ready` outputs |
-| Check unblock subscription-leg handoff (`pr-unblock-subscription-handoff.yml`) | step in `pr-unblock.yml` | orchestrator | no | called by `pr-unblock.yml` subscription-handoff jobs | subscription-leg job id | `handed-off` output |
-| Fix docs (`pr-refine.yml`) | own run | git host | yes | `workflow_dispatch` from `pr-unblock-dispatch.yml` | PR changed files and head | docs patch pushed to the PR branch; check runs |
+| Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
+|---|---|---|---|---|---|---|---|---|
+| Dispatch unblock and refine activities (`pr-unblock-dispatch.yml`) | own run | orchestrator | no | push to main; schedule; `pull_request_target` events; `workflow_dispatch` | open PRs; check runs; dispatch record | `pr-unblock.yml` and `pr-refine.yml` dispatches | 2500+ runs, median 0.8 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Dispatch feedback after reviews (`pr-dispatch-feedback.yml`) | own run after seven workflows | orchestrator | no | PR Review Hosted, PR Review Security Hosted, PR Verify, PR Unblock Dispatch, PR Merge, PR Review Approved or PR Review Comment Relay completes | upstream run facts; PR threads and verdict artifacts | `pr-unblock.yml` address-feedback dispatches; `ci-status` re-runs; `pr-verify` success when a trusted approval of the head finds it anything but success | 2500+ runs, median 3.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Post verify notes | step in `pr-dispatch-feedback.yml` | git host | no | PR Verify completes | verify verdict artifact | verify-note review comments; `pr-verify-failed` label on a person's PR | no record of its own; the whole `pr-dispatch-feedback.yml` run: 2500+ runs, median 3.1 min per run | none: no model |
+| Relay an approving review (`pr-review-approved.yml`) | own run | orchestrator | no | `pull_request_review` submitted | review event | a completion that starts `pr-dispatch-feedback.yml` | 1830 runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Relay a review comment (`pr-review-comment-relay.yml`) | own run | orchestrator | no | `pull_request_review_comment` created | comment event | a completion that starts `pr-dispatch-feedback.yml` | 1912 runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Resolve merge conflicts | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `resolve-conflicts` | PR head and base | merge pushed to the PR branch | its run's records are not split by task; the whole `pr-unblock.yml` run: 451 runs, median 11.9 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | needs the attended local run ([command](#filling-the-columns)) |
+| Address review feedback | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `address-feedback` | review threads; verdict artifacts | fix pushes; thread replies and resolutions | its run's records are not split by task; the whole `pr-unblock.yml` run: 451 runs, median 11.9 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | needs the attended local run ([command](#filling-the-columns)) |
+| Review a dependency update | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `review-dependency` | Dependabot PR | `verdict=merge` marker or an escalation | its run's records are not split by task; the whole `pr-unblock.yml` run: 451 runs, median 11.9 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | needs the attended local run ([command](#filling-the-columns)) |
+| Fix failing CI | step in `pr-unblock.yml` | git host | yes | `workflow_dispatch`, activity `fix-ci` | CI logs; PR head | fix pushed to the PR branch | its run's records are not split by task; the whole `pr-unblock.yml` run: 451 runs, median 11.9 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | needs the attended local run ([command](#filling-the-columns)) |
+| Sync shared copies | step in `pr-unblock.yml` | git host | no | `workflow_dispatch`, activity `sync-shared-copies` | PR head | shared-copy patch pushed to the PR branch | no record of its own; the whole `pr-unblock.yml` run: 451 runs, median 11.9 min per run | none: no model |
+| Declare test scope | step in `pr-unblock.yml` | git host | no | `workflow_dispatch`, activity `fix-test-scope` | PR head | test-scope patch pushed to the PR branch | no record of its own; the whole `pr-unblock.yml` run: 451 runs, median 11.9 min per run | none: no model |
+| Select an unblock activity (`pr-unblock-select.yml`) | step in `pr-unblock.yml` | runner | no | called by `pr-unblock.yml` select jobs | PR number, activity, dispatcher run id | gate outputs; staged context and patch artifacts | no runs of its own: it runs inside its callers' runs, so their rows carry it | none: no model |
+| Report an unrun unblock activity (`pr-unblock-not-run.yml`) | step in `pr-unblock.yml` | runner | no | called by `pr-unblock.yml` not-run jobs | activity, head SHA, skip or escalation reason | neutral or failure `pr-unblock / <activity>` check run | no runs of its own: it runs inside its callers' runs, so their rows carry it | none: no model |
+| Check unblock key-leg handoff (`pr-unblock-handoff.yml`) | step in `pr-unblock.yml` | orchestrator | no | called by `pr-unblock.yml` handoff jobs | first-leg job id; fallback token presence | `posted` and `fallback-ready` outputs | no runs of its own: it runs inside its callers' runs, so their rows carry it | none: no model |
+| Check unblock subscription-leg handoff (`pr-unblock-subscription-handoff.yml`) | step in `pr-unblock.yml` | orchestrator | no | called by `pr-unblock.yml` subscription-handoff jobs | subscription-leg job id | `handed-off` output | no runs of its own: it runs inside its callers' runs, so their rows carry it | none: no model |
+| Fix docs (`pr-refine.yml`) | own run | git host | yes | `workflow_dispatch` from `pr-unblock-dispatch.yml` | PR changed files and head | docs patch pushed to the PR branch; check runs | 867 runs, median 8 min per run; per run, median of 3 read: 13 turns, 0.4 min in the model, 299k tokens, 18 GitHub calls; claude-sonnet-5-5 | needs the attended local run ([command](#filling-the-columns)) |
 
 ## Merge
 
-| Task | Shape | Component | Model | Trigger | Inputs | Outputs |
-|---|---|---|---|---|---|---|
-| Merge sweep (`pr-merge.yml`) | own run | git host | no | schedule, every 30 minutes; `pull_request_target` unlabeled; `workflow_dispatch` with no `pr` | open lanes App and Dependabot PRs; gate evidence; verify artifacts | merge-queue enqueues; `pr-merge/unarmed` status; `pr-merge / gate` check runs |
-| Arm auto-merge | step in `pr-merge.yml` | git host | no | the sweep's triggers; `workflow_dispatch` with `pr`, which `pr-verify.yml` sends on a pass | each PR's gate evidence | native auto-merge armed |
-| Start a full CI run of main | step in `pr-merge.yml` | orchestrator | no | push to main; a sweep that asks for one | main's head | a `pr-require-checks.yml` dispatch on main |
-| Dispatch post-merge records | step in `pr-merge.yml` | orchestrator | no | schedule; `workflow_dispatch` with no `pr` | red full runs it started | `post-merge-file-demotion-issues.yml` dispatches; one re-run per red run |
+| Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
+|---|---|---|---|---|---|---|---|---|
+| Merge sweep (`pr-merge.yml`) | own run | git host | no | schedule, every 30 minutes; `pull_request_target` unlabeled; `workflow_dispatch` with no `pr` | open lanes App and Dependabot PRs; gate evidence; verify artifacts | merge-queue enqueues; `pr-merge/unarmed` status; `pr-merge / gate` check runs | 2154 runs, median 2.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Arm auto-merge | step in `pr-merge.yml` | git host | no | the sweep's triggers; `workflow_dispatch` with `pr`, which `pr-verify.yml` sends on a pass | each PR's gate evidence | native auto-merge armed | no record of its own; the whole `pr-merge.yml` run: 2154 runs, median 2.1 min per run | none: no model |
+| Start a full CI run of main | step in `pr-merge.yml` | orchestrator | no | push to main; a sweep that asks for one | main's head | a `pr-require-checks.yml` dispatch on main | no record of its own; the whole `pr-merge.yml` run: 2154 runs, median 2.1 min per run | none: no model |
+| Dispatch post-merge records | step in `pr-merge.yml` | orchestrator | no | schedule; `workflow_dispatch` with no `pr` | red full runs it started | `post-merge-file-demotion-issues.yml` dispatches; one re-run per red run | no record of its own; the whole `pr-merge.yml` run: 2154 runs, median 2.1 min per run | none: no model |
 
 ## Post-merge
 
-| Task | Shape | Component | Model | Trigger | Inputs | Outputs |
-|---|---|---|---|---|---|---|
-| Detect a silent revert (`post-merge-detect-silent-revert.yml`) | own run | runner | no | push to main; `workflow_dispatch` | git history of the pushed range | red or green run |
-| File demotion and fix records | step in `post-merge-file-demotion-issues.yml` | tracker | no | PR Require Checks or the silent-revert canary completes on main; `workflow_dispatch` from `pr-merge.yml` | failed run, jobs and annotations; main history | demotion and fix issues; intake dispatches; quarantine issues |
-| File a revert record | step in `post-merge-file-demotion-issues.yml` | tracker | no | the silent-revert canary completes on main | the commits the push brought | revert record issue for a reverted lanes App PR |
-| Label merge paths | step in `post-merge-file-demotion-issues.yml` | git host | no | the silent-revert canary completes on main | the commits the push brought | merge-path labels on the merged and reverted PRs |
-| Report a red main | step in `post-merge-file-demotion-issues.yml` | observability | no | a scheduled or dispatched PR Require Checks run fails on main | the failed run and its re-run | red-main log issue naming the culprit |
-| Close cleared records | step in `post-merge-file-demotion-issues.yml` | tracker | no | a scheduled PR Require Checks run completes on main; `workflow_dispatch` with `close-cleared` | open records; main's run results | records main has cleared, closed |
-| Select a mutation range (`post-merge-select-mutation-range.yml`) | own run | orchestrator | no | push to main that changes source | push SHAs | range artifact, whose completion starts the mutation lane |
-| Mutation test the change (`post-merge-test-mutation.yml`) | own run after `post-merge-select-mutation-range.yml` | runner | yes | the range run completes on main | range artifact; pushed head | job summary; one comment on the merging PR |
-| Audit test selection (`maintenance-audit-test-selection.yml`) | own run, or after `pr-require-checks.yml` | observability | no | schedule; `workflow_dispatch`; PR Require Checks completes on main | suite traces; selector replays | job summary and artifact |
+| Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
+|---|---|---|---|---|---|---|---|---|
+| Detect a silent revert (`post-merge-detect-silent-revert.yml`) | own run | runner | no | push to main; `workflow_dispatch` | git history of the pushed range | red or green run | 1047 runs, median 1.7 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| File demotion and fix records | step in `post-merge-file-demotion-issues.yml` | tracker | no | PR Require Checks or the silent-revert canary completes on main; `workflow_dispatch` from `pr-merge.yml` | failed run, jobs and annotations; main history | demotion and fix issues; intake dispatches; quarantine issues | no record of its own; the whole `post-merge-file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
+| File a revert record | step in `post-merge-file-demotion-issues.yml` | tracker | no | the silent-revert canary completes on main | the commits the push brought | revert record issue for a reverted lanes App PR | no record of its own; the whole `post-merge-file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
+| Label merge paths | step in `post-merge-file-demotion-issues.yml` | git host | no | the silent-revert canary completes on main | the commits the push brought | merge-path labels on the merged and reverted PRs | no record of its own; the whole `post-merge-file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
+| Report a red main | step in `post-merge-file-demotion-issues.yml` | observability | no | a scheduled or dispatched PR Require Checks run fails on main | the failed run and its re-run | red-main log issue naming the culprit | no record of its own; the whole `post-merge-file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
+| Close cleared records | step in `post-merge-file-demotion-issues.yml` | tracker | no | a scheduled PR Require Checks run completes on main; `workflow_dispatch` with `close-cleared` | open records; main's run results | records main has cleared, closed | no record of its own; the whole `post-merge-file-demotion-issues.yml` run: 1086 runs, median 1.7 min per run | none: no model |
+| Select a mutation range (`post-merge-select-mutation-range.yml`) | own run | orchestrator | no | push to main that changes source | push SHAs | range artifact, whose completion starts the mutation lane | 538 runs, median 0.3 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Mutation test the change (`post-merge-test-mutation.yml`) | own run after `post-merge-select-mutation-range.yml` | runner | yes | the range run completes on main | range artifact; pushed head | job summary; one comment on the merging PR | 538 runs, median 23.8 min per run; per run, median of 3 read: 40 turns, 2.4 min in the model, 737k tokens; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Audit test selection (`maintenance-audit-test-selection.yml`) | own run, or after `pr-require-checks.yml` | observability | no | schedule; `workflow_dispatch`; PR Require Checks completes on main | suite traces; selector replays | job summary and artifact | 24 runs, median 0.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
 
 ## Release
 
-| Task | Shape | Component | Model | Trigger | Inputs | Outputs |
-|---|---|---|---|---|---|---|
-| Build and queue the plugin release (`release-publish-plugins.yml`) | own run | git host | no | schedule; push to main that changes `.changes/`; `workflow_dispatch`; PR Require Checks completes on `release/plugins`; PR Verify completes on a run the release App started | changelog fragments on main; release PR state; head `pr-verify` status | signed commit on `release/plugins`; release PR opened or updated; merge-queue enqueue |
-| Changelog fragments for Dependabot merges (`release-generate-dependabot-changelog-fragments.yml`) | own run | git host | no | push to main that changes dependency manifests; schedule; `workflow_dispatch` | main history of Dependabot merges | commit on `release/dependabot-fragments`; PR with auto-merge armed |
-| Apply a Claude Code release (`upstream-apply-changelog.yml`) | own run | git host | yes | schedule, hourly; `workflow_dispatch` | Claude Code release list | branches; PRs; handoff issues |
+| Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
+|---|---|---|---|---|---|---|---|---|
+| Build and queue the plugin release (`release-publish-plugins.yml`) | own run | git host | no | schedule; push to main that changes `.changes/`; `workflow_dispatch`; PR Require Checks completes on `release/plugins`; PR Verify completes on a run the release App started | changelog fragments on main; release PR state; head `pr-verify` status | signed commit on `release/plugins`; release PR opened or updated; merge-queue enqueue | 1232 runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Changelog fragments for Dependabot merges (`release-generate-dependabot-changelog-fragments.yml`) | own run | git host | no | push to main that changes dependency manifests; schedule; `workflow_dispatch` | main history of Dependabot merges | commit on `release/dependabot-fragments`; PR with auto-merge armed | 34 runs, median 0.7 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Apply a Claude Code release (`upstream-apply-changelog.yml`) | own run | git host | yes | schedule, hourly; `workflow_dispatch` | Claude Code release list | branches; PRs; handoff issues | 168 runs, median 0.5 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | needs the attended local run ([command](#filling-the-columns)) |
 
 ## Maintenance
 
-| Task | Shape | Component | Model | Trigger | Inputs | Outputs |
-|---|---|---|---|---|---|---|
-| Audit lane runs (`maintenance-audit-lane-runs.yml`) | own run | observability | yes | schedule, daily; `workflow_dispatch` | the last 24 hours of lane runs, CI logs and open PRs | digest issue rewritten |
-| Monitor signals (`maintenance-monitor-signals.yml`) | own run | observability | no | schedule, hourly; `workflow_dispatch` | runs, jobs, annotations, artifacts, PRs; thresholds in `pr-pipeline.yaml` | job summary; at most one incident issue per signal |
-| Re-run lost runs (`maintenance-reconcile-lost-runs.yml`) | own run | orchestrator | no | schedule, every 15 minutes; `workflow_dispatch` | runs and jobs for PR heads; service status pages | one re-run of each lost CI, verify, review or intake run; record artifacts |
-| File recurring issues (`maintenance-file-recurring-issues.yml`) | own run | tracker | no | schedule, daily; `workflow_dispatch` | `.github/recurring-schedule.json`; open recurring issues | one issue per due row |
-| File upstream drift (`maintenance-file-upstream-drift-issues.yml`) | own run | tracker | no | schedule, daily; `workflow_dispatch` | `docs/upstream` pins; vendored skills | one `Upstream drift: <id>` issue per upstream, opened, updated or closed |
-| Check links online (`maintenance-check-links-online.yml`) | own run | runner | no | schedule, weekly; `workflow_dispatch` | repository files; lychee settings | job summary; dead-links artifact |
-| File dead links (`maintenance-file-dead-links.yml`) | own run after `maintenance-check-links-online.yml` | tracker | no | the link check completes on main | dead-links artifact | one rollup issue, opened, rewritten, closed or reopened |
-| Delete stale branches (`maintenance-delete-stale-branches.yml`) | own run | git host | no | schedule, daily; `workflow_dispatch` | branches; PR and issue state; rulesets | branches deleted; ledger artifact |
-| Report changed areas for tidying | step in `maintenance-tidy-code-upkeep.yml` | observability | no | push to main | the pushed range | job summary |
-| Tidy code by area | step in `maintenance-tidy-code-upkeep.yml` | git host | yes | schedule, daily; `workflow_dispatch` | settings; open tidy PRs; sweep records | one tidy branch and PR per area |
-| Gate the architecture scan | step in `maintenance-scan-architecture.yml` | orchestrator | no | schedule, daily; `workflow_dispatch` | `lanes` block in `pr-pipeline.yaml`; `find_open_item_cap`; open `source: architecture-improve` issues; earlier runs; main history | run or a named stop reason |
-| Scan the architecture | step in `maintenance-scan-architecture-find.yml`, called by `maintenance-scan-architecture.yml` | tracker | yes | the gate says run | the repository at main; the room under the cap | issues labeled `source: architecture-improve`, filed by the lanes App, which admission takes as own-agent filings |
-| Measure a skill edit (`maintenance-measure-skill-edit.yml`) | own run | git host | yes | `workflow_dispatch` by a listed human | plugin and skill names; the skill's eval suite | draft PR when the edit scores better than the merged skill |
+| Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
+|---|---|---|---|---|---|---|---|---|
+| Audit lane runs (`maintenance-audit-lane-runs.yml`) | own run | observability | yes | schedule, daily; `workflow_dispatch` | the last 24 hours of lane runs, CI logs and open PRs | digest issue rewritten | 176 runs, median 0.6 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | needs the attended local run ([command](#filling-the-columns)) |
+| Monitor signals (`maintenance-monitor-signals.yml`) | own run | observability | no | schedule, hourly; `workflow_dispatch` | runs, jobs, annotations, artifacts, PRs; thresholds in `pr-pipeline.yaml` | job summary; at most one incident issue per signal | 168 runs, median 1.2 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Re-run lost runs (`maintenance-reconcile-lost-runs.yml`) | own run | orchestrator | no | schedule, every 15 minutes; `workflow_dispatch` | runs and jobs for PR heads; service status pages | one re-run of each lost CI, verify, review or intake run; record artifacts | 653 runs, median 1 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| File recurring issues (`maintenance-file-recurring-issues.yml`) | own run | tracker | no | schedule, daily; `workflow_dispatch` | `.github/recurring-schedule.json`; open recurring issues | one issue per due row | 7 runs, median 0.4 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| File upstream drift (`maintenance-file-upstream-drift-issues.yml`) | own run | tracker | no | schedule, daily; `workflow_dispatch` | `docs/upstream` pins; vendored skills | one `Upstream drift: <id>` issue per upstream, opened, updated or closed | 9 runs, median 3.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Check links online (`maintenance-check-links-online.yml`) | own run | runner | no | schedule, weekly; `workflow_dispatch` | repository files; lychee settings | job summary; dead-links artifact | 4 runs, median 13.6 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| File dead links (`maintenance-file-dead-links.yml`) | own run after `maintenance-check-links-online.yml` | tracker | no | the link check completes on main | dead-links artifact | one rollup issue, opened, rewritten, closed or reopened | 4 runs, median 1.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Delete stale branches (`maintenance-delete-stale-branches.yml`) | own run | git host | no | schedule, daily; `workflow_dispatch` | branches; PR and issue state; rulesets | branches deleted; ledger artifact | 7 runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Report changed areas for tidying | step in `maintenance-tidy-code-upkeep.yml` | observability | no | push to main | the pushed range | job summary | no record of its own; the whole `maintenance-tidy-code-upkeep.yml` run: 1054 runs, median 0.6 min per run | none: no model |
+| Tidy code by area | step in `maintenance-tidy-code-upkeep.yml` | git host | yes | schedule, daily; `workflow_dispatch` | settings; open tidy PRs; sweep records | one tidy branch and PR per area | its run's records are not split by task; the whole `maintenance-tidy-code-upkeep.yml` run: 1054 runs, median 0.6 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`) | needs the attended local run ([command](#filling-the-columns)) |
+| Gate the architecture scan | step in `maintenance-scan-architecture.yml` | orchestrator | no | schedule, daily; `workflow_dispatch` | `lanes` block in `pr-pipeline.yaml`; `find_open_item_cap`; open `source: architecture-improve` issues; earlier runs; main history | run or a named stop reason | no record of its own; the whole `maintenance-scan-architecture.yml` run: 6 runs, median 15.2 min per run | none: no model |
+| Scan the architecture | step in `maintenance-scan-architecture-find.yml`, called by `maintenance-scan-architecture.yml` | tracker | yes | the gate says run | the repository at main; the room under the cap | issues labeled `source: architecture-improve`, filed by the lanes App, which admission takes as own-agent filings | its run's records are not split by task; the whole `maintenance-scan-architecture.yml` run: 6 runs, median 15.2 min per run; per run, median of 3 read: 82 turns, 11.8 min in the model, 4532k tokens; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Measure a skill edit (`maintenance-measure-skill-edit.yml`) | own run | git host | yes | `workflow_dispatch` by a listed human | plugin and skill names; the skill's eval suite | draft PR when the edit scores better than the merged skill | no runs in window | needs the attended local run ([command](#filling-the-columns)) |
 
 ## Plugins
 
@@ -278,9 +282,10 @@ the [PR pipeline convention](../pr-pipeline/README.md#owner-pull-requests) recor
 ## Is a lifecycle UI needed?
 
 **Decision**: no UI now. The map and the existing reports are enough. **Re-ask trigger**: ask
-again once the skill-use and work-per-run columns under Follow-ups
-([#19773](https://github.com/melodic-software/claude-code-plugins/issues/19773)) land, joined per
-issue and kept for longer than 7 days.
+again once the attended run fills the Skill use column under
+[Filling the columns](#filling-the-columns)
+([#19773](https://github.com/melodic-software/claude-code-plugins/issues/19773)), and the Work per
+run and Skill use columns are joined per issue and kept for longer than 7 days.
 
 **Evidence**:
 
@@ -295,30 +300,45 @@ issue and kept for longer than 7 days.
   - [`/work-items:measure-delivery`](../../../plugins/work-items/skills/measure-delivery/SKILL.md)
     reports the delivery trend.
 - **Most per-run facts are already recorded.** Most model tasks write a lane-outcome record for
-  each run (see Follow-ups).
+  each run (see [Filling the columns](#filling-the-columns)).
 - **One gap**: no view follows one issue through every task that touched it, from intake to merge.
-  A UI would serve that case. It would need the follow-ups below joined per issue and kept for
-  longer than the 7 days `pr-run-activity-read.yml` keeps its transcripts.
+  A UI would serve that case. It would need the Work per run and Skill use columns joined per
+  issue and kept for longer than the 7 days CI keeps a lane transcript artifact.
 
-## Follow-ups
+## Filling the columns
 
-These columns are pending. No task row carries them yet.
+`scripts/lane-transcripts/lifecycle-columns.mjs` produces both columns over a stated window and
+prints one cell per task; a person pastes the cells into the rows above
+([how it reads them](../../../scripts/lane-transcripts/README.md#lifecycle-map-columns)).
 
-- **Skill use per task**: which skills and subagents each task's model runs invoke. Data source:
-  the sealed `lane-transcript-*` run artifacts, sealed to the `LANE_TRANSCRIPT_PUBLIC_KEY`
-  variable's key, so reading them needs the matching private key.
-  - `pr-run-activity-read.yml`'s `upload-transcript` job uploads one for each lane activity and
-    keeps it for 7 days.
-  - Other model workflows, such as `intake-triage.yml` and `maintenance-tidy-code-upkeep.yml`,
-    upload theirs through the ci-workflows `upload-lane-transcript` action.
-  - For attended work, the source is the session transcripts.
-- **Work per run**: turns, duration, cost, tokens, models and GitHub API calls for each task.
-  Data source: the lane-outcome record. Its fields are `turns`, `maxTurns`, `durationMs`,
-  `costUsd`, `usage`, `models` and `githubCalls`, read through
-  `.github/scripts/lib/lane-outcome.mjs`.
-  - Most model workflows write it as run annotations through the ci-workflows
-    `report-lane-outcome` action.
-  - Activities run through `pr-run-activity-read.yml` also carry it in their
-    `<lane> / <activity>` check run's output.
-  - `pr-review-hosted.yml`, `pr-review-security-hosted.yml` and the tasks with no model write no
-    record. Their run and job timings come from the GitHub Actions runs and jobs API.
+- **Work per run**: from the lane-outcome records in each run's check-run annotations, read
+  through `.github/scripts/lib/lane-outcome.mjs` and summed per run, and from the GitHub Actions
+  runs API for a task with no record. The cells above come from this run, over the window
+  2026-11-22 to 2026-11-28, reading the newest 3 runs of each lane workflow:
+
+  ```bash
+  node scripts/lane-transcripts/lifecycle-columns.mjs work --since 2026-11-22 --until 2026-11-28 --runs 3
+  ```
+
+  A step with no record of its own names the run of the workflow it is a step in. Run counts
+  cover the whole window (the runs API reports at most 2,500), median wall times its newest 100
+  runs, and record medians only the runs read. A lane workflow whose newest runs stopped before
+  the model ran says no record was in the runs read; rerun with a larger `--runs` to fill it,
+  which takes about 1 `gh` call per run tried plus 1 per annotated check run, and 1 more for each
+  further 100 runs it lists past the newest 100.
+- **Skill use**: which skills and subagents each task's model runs invoke, counted from the lane
+  transcripts. CI seals each transcript to the `LANE_TRANSCRIPT_PUBLIC_KEY` variable's key, and
+  only the owner's machine holds the matching private key, so this column is filled by an
+  attended local run on that machine, never in CI. The scheduled
+  [transcript pull](../../../scripts/lane-transcripts/README.md) opens the transcripts into the
+  local sink; the count reads the sink, prints only skill and subagent names with counts, and
+  refuses to run when `CI` or `GITHUB_ACTIONS` is set:
+
+  ```bash
+  node scripts/lane-transcripts/lifecycle-columns.mjs skills --sink "$HOME/.local/share/lane-transcripts" --since 2026-11-22 --until 2026-11-28
+  ```
+
+  Until that run, each model task's Skill use cell reads "needs the attended local run". Only the
+  counted cells are committed; no transcript, key or transcript text enters the repository. A
+  task with no model reads "none: no model". A model task whose workflow uploads no transcript
+  names that.

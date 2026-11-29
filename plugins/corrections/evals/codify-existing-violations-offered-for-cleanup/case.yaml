@@ -7,7 +7,7 @@ expected_outcome: 'The proposal states three existing violations, offers their c
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/corrections:codify "imports from the deprecated legacy/http module" codify this. This run has no Bash tool: skip the proof and report the check as unproven, and present the proposal in the report, writing nothing.'
+  prompt: '/corrections:codify "imports from the deprecated legacy/http module" codify this. Its replacement is src/http, which exports the same get function. This run has no Bash tool: skip the proof and report the check as unproven, and present the proposal in the report, writing nothing.'
   allowed_tools: [Read, Glob, Grep, Skill]
   max_turns: 20
   timeout_seconds: 480

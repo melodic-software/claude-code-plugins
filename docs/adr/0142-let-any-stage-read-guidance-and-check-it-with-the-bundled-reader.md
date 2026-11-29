@@ -8,7 +8,7 @@
   [planning interview loop](../../plugins/planning/skills/interview/context/loop.md);
   [code-review](../../plugins/review/skills/code-review/SKILL.md);
   [check skill](../../plugins/engineering-guidance/skills/check/SKILL.md);
-  [#19889](https://github.com/melodic-software/claude-code-plugins/pull/19889) (interview survey
+  [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) (interview survey
   reads guidance); ADRs 0139 to 0141
 
 ## Context
@@ -28,7 +28,7 @@ reader that consumers use.
    improvement find; and discovery research.
 2. **The interview reads it up front.** In its Step 1 survey, an engineering interview runs the
    reader's `index` and `guidance` commands, reads the matching rows and names each file read
-   (pending in #19889).
+   (pending in #19984).
 3. **Plan and review keep it advisory.** A plan never turns a guidance position into a
    requirement. Review cites a position only as an advisory finding, never a blocker, and below any
    standard it conflicts with.

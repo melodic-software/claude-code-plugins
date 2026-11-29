@@ -5,6 +5,16 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [21.1.0] - 2026-11-29
+
+Minor.
+
+- **A second cannot-start cause releases the eval hold.** Beside `compare-refused`, a compare run
+  in which every deterministic case of the plugin's whole suite needs a tool compare mode does not
+  grant records `compare-tool-not-granted`, runs no arm, and releases the hold the same way. A run
+  whose selected cases alone need such a tool records `compare-selection-not-granted` and releases
+  nothing.
+
 ## [21.0.1] - 2026-11-28
 
 Patch. An implementation fix the Cross-lane PR hold now states; no topology, escalation-contract

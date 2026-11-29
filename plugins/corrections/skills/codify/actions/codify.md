@@ -30,9 +30,11 @@ also resolves `ratchet_offer` and `review_mining_prs`: the command `SKILL.md` pr
 "Settings reader", with the user options as it renders them.
 
 Report the threshold and the layer it prints, with any stderr note (an invalid value it names was
-dropped), and one line for `ratchet_offer` when a proposal is at stake, for example
-`ratchet_offer: false (docs/conventions/corrections.yaml)`. When the script cannot run, use 2, `true`
-and 20, and say so. Below the threshold, report the count and stop. Two exceptions act at once, whatever the count:
+dropped). When a proposal is at stake, print the `ratchet_offer` line in exactly this shape, with
+the value and the `path` the reader printed for it, else its `layer`:
+`ratchet_offer: <true|false> (<path, else layer>)`, such as
+`ratchet_offer: false (docs/conventions/corrections.yaml)` or `ratchet_offer: true (defaults)`.
+When the script cannot run, use 2, `true` and 20, print `ratchet_offer: true (defaults)`, and say so. Below the threshold, report the count and stop. Two exceptions act at once, whatever the count:
 
 - A person's direct "codify this", typed in the session or as the invocation itself.
 - A finding the ladder's guardrail criterion calls policy-class.
@@ -111,7 +113,9 @@ Prove it with `<plugin-root>/scripts/prove-check.sh` by
 
 - A check over tracked files fails on the **old ref** (the code that still held the mistake, from
   `#PR` or the fixing commit) or on a **plant** (the smallest diff that makes the mistake), and
-  passes on the current code.
+  passes on the current code. When existing violations make it fail on the current code, report the
+  proof as pending the one offer the proposal makes, cleanup or ratchet
+  ([reference/proof.md](../reference/proof.md#reading-the-result)).
 - A check over an agent action or turn fails on a **fixture**'s `with-mistake` input and passes on
   its `without-mistake` input. Both inputs are synthetic, written from the described mistake; never
   a raw session transcript, log line or real user's text.
