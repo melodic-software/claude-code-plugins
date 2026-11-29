@@ -173,7 +173,10 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
 - The session that merged the PR dispatches that run, states its cost first and watches it. A
   FAIL is a loss, and reverts the PR, when it scores at or below its no-plugin baseline arm or
-  below the case's last default-branch record before the merge, when one exists. Any other FAIL is a gain that
+  below the case's before-score. The before-score is the newest score for that case at or before
+  the merge's parent: a compare record's before arm, or a suite run whose score the issue or PR it
+  governs quotes with its run link. A case the PR did not add, with no before-score, counts a FAIL
+  as a loss. Any other FAIL is a gain that
   misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
   would throw the gain away (owner standing direction; Basis:
   [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67). With no live session, the next session that takes up the PR's
