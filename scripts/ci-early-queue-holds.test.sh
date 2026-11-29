@@ -43,6 +43,18 @@ cat >"$TMP_ROOT/bin/gh" <<'EOF'
 printf '%s\n' "$*" >>"$STUB_LOG"
 [[ -z "${GH_DEBUG:-}" ]] || echo "* Request to https://api.github.com/x" >&2
 case "$*" in
+"api graphql "*)
+  [[ "${STUB_FAIL:-}" != graphql ]] || exit 1
+  printf '%s\n' "${STUB_EDITED:-}"
+  ;;
+*/issues/*/comments*)
+  [[ "${STUB_FAIL:-}" != comments ]] || exit 1
+  printf '%s\n' "${STUB_COMMENTS:-[]}" | jq -c '.[]'
+  ;;
+*/reviews*)
+  [[ "${STUB_FAIL:-}" != reviews ]] || exit 1
+  printf '%s\n' "${STUB_REVIEWS:-[]}" | jq -c '.[]'
+  ;;
 */pulls/*)
   [[ "${STUB_FAIL:-}" != pulls ]] || exit 1
   [[ "$2" != -i ]] || printf 'HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: 4000\r\nX-Ratelimit-Resource: core\r\n\r\n'
@@ -72,7 +84,7 @@ expect() {
   rm -rf "$TMP_ROOT/api-budget"
   out="$(PATH="$TMP_ROOT/bin:$PATH" STUB_LOG="$TMP_ROOT/log" STUB_PULL="$3" STUB_STATUSES="$4" \
     GITHUB_REPOSITORY=o/r GITHUB_REF="${GROUP_REF-$REF}" RULES="${RULES_DIR-$RULES}" RUNNER_TEMP="$TMP_ROOT" \
-    LANES_APP_SENDER_ID=99 LANES_DISABLED="${DISABLED-false}" LANES_REPO_DISABLED=false bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
+    LANES_APP_SENDER_ID="${SENDER_ID:-99}" STUB_COMMENTS="${STUB_COMMENTS:-[]}" STUB_REVIEWS="${STUB_REVIEWS:-[]}" STUB_EDITED="${STUB_EDITED:-}" LANES_DISABLED="${DISABLED-false}" LANES_REPO_DISABLED=false bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
   elif [[ -n "${5:-}" && "$out" != *"$5"* ]]; then
@@ -85,9 +97,9 @@ expect() {
 }
 
 expect "an unheld pull request passes" 0 "$(pull)" "[$(status pr-unblock/fix-ci success)]" \
-  "#7: no hold label or kill switch holds it before the lanes." "::error::"
-if [[ "$(cat "$TMP_ROOT/log")" == "api -i repos/o/r/pulls/7"$'\n'"api -i repos/o/r/commits/$HEAD/statuses?per_page=100" ]]; then
-  ok "it reads #7 and its head's statuses, once each"
+  "#7: no hold label, kill switch or lanes App pin holds it before the lanes." "::error::"
+if [[ "$(cat "$TMP_ROOT/log")" == "api -i repos/o/r/pulls/7"$'\n'"api -i repos/o/r/commits/$HEAD/statuses?per_page=100"$'\n'"api repos/o/r/issues/7/comments?per_page=100 --paginate --jq .[] | @json"$'\n'"api repos/o/r/pulls/7/reviews?per_page=100 --paginate --jq .[] | @json" ]]; then
+  ok "it reads #7, its head's statuses, its comments and its reviews, once each"
 else
   fail "unexpected reads: '$(cat "$TMP_ROOT/log")'"
 fi
@@ -96,8 +108,8 @@ if [[ "$(jq -r '.[0].context' "$TMP_ROOT/queued-head-statuses.json" 2>&1)" == pr
 else
   fail "queued-head-statuses.json does not hold the statuses read: '$(cat "$TMP_ROOT/queued-head-statuses.json" 2>&1)'"
 fi
-expect "the step ends with its api-calls notice: the pull and the statuses" 0 "$(pull)" "[]" \
-  "::notice title=api-calls::github-token=2 not-modified=0"
+expect "the step ends with its api-calls notice: the pull, the statuses, the comments and the reviews" 0 "$(pull)" "[]" \
+  "::notice title=api-calls::github-token=4 not-modified=0"
 STUB_FAIL=statuses expect "an unreadable statuses page leaves the holds judged" 1 "$(pull '[{"name":"do-not-merge"}]')" "[]" \
   "::error::#7 carries the 'do-not-merge' label"
 if [[ ! -e "$TMP_ROOT/queued-head-statuses.json" ]]; then
@@ -127,6 +139,38 @@ STUB_STATUSES="[$(status pr-unblock/conflict error)]" GITHUB_REPOSITORY=o/r GITH
 LANES_APP_SENDER_ID=99 LANES_DISABLED=true LANES_REPO_DISABLED=false bash -e "$TMP_ROOT/body.sh" 2>&1)")
 if [[ "$n" -eq 2 ]]; then ok "two holds give two errors"; else fail "two holds gave $n errors"; fi
 unset DISABLED
+
+FIXTURE="$ROOT/.github/scripts/pr-merge/fixtures/queued-pin-hold.json"
+PIN_REF="refs/heads/gh-readonly-queue/main/pr-19855-$GROUP_BASE"
+PIN_PULL="$(jq -c '.person.pull' "$FIXTURE")"
+PIN_TEXT="::error::#19855: its head is not e83b6b7873b64072614f5c8d2bdc03f96ef33bd6, the head the lanes App pinned when it armed auto-merge"
+pin_expect() {
+  STUB_COMMENTS="$(jq -c '.person.comments' "$FIXTURE")" STUB_REVIEWS="${PIN_REVIEWS:-$(jq -c '.person.reviews' "$FIXTURE")}" \
+    STUB_EDITED="$(jq -c '.person.edited' "$FIXTURE")" GROUP_REF="$PIN_REF" expect "$@"
+}
+SENDER_ID="$(jq -r '.appId' "$FIXTURE")"
+SENDER_ID="$SENDER_ID" pin_expect "a lanes App pin naming another head fails before the lanes, with ci-status's text" 1 "$PIN_PULL" "[]" \
+  "$PIN_TEXT"
+if grep -qxF "api graphql -f query=query(\$id: ID!) { node(id: \$id) { ... on IssueComment { lastEditedAt } } } -f id=IC_kwDOTCGFQM8AAAABr9_sGQ" "$TMP_ROOT/log"; then
+  ok "it reads the pin's edit time by its node id"
+else
+  fail "no edit-time read of the pin: '$(cat "$TMP_ROOT/log")'"
+fi
+SENDER_ID="$SENDER_ID" STUB_FAIL=graphql pin_expect "an unread pin edit time leaves the pin to ci-status" 0 "$PIN_PULL" "[]" \
+  "no hold label, kill switch or lanes App pin holds it" "::error::"
+SENDER_ID="$SENDER_ID" STUB_FAIL=comments pin_expect "unread comments leave the pin to ci-status" 0 "$PIN_PULL" "[]" \
+  "::notice::the comments or reviews of #19855 did not read; ci-status judges its lanes App pin." "::error::"
+SENDER_ID="$SENDER_ID" STUB_FAIL=reviews pin_expect "unread reviews leave the pin to ci-status, and the labels are still judged" 1 \
+  "$(jq -c '.labels += [{name: "do-not-merge"}]' <<<"$PIN_PULL")" "[]" "::error::#19855 carries the 'do-not-merge' label" "its head is not"
+APPROVED_PULL="$(jq -c '.approval.commit_id as $h | .person.pull | .head.sha = $h' "$FIXTURE")"
+SENDER_ID="$SENDER_ID" PIN_REVIEWS="$(jq -c '.person.reviews + [.approval]' "$FIXTURE")" pin_expect "a person's approval of the queued head leaves the pin to ci-status" 0 \
+  "$APPROVED_PULL" "[]" "no hold label, kill switch or lanes App pin holds it" "::error::"
+SENDER_ID="$SENDER_ID" pin_expect "without the approval, that head holds" 1 "$APPROVED_PULL" "[]" "its head is not e83b6b78"
+mkdir -p "$TMP_ROOT/prior"
+cp "$RULES/api-budget.bash" "$TMP_ROOT/prior/"
+echo "export { queueHolds } from \"$RULES/merge-holds.mjs\";" >"$TMP_ROOT/prior/merge-holds.mjs"
+SENDER_ID="$SENDER_ID" RULES_DIR="$TMP_ROOT/prior" pin_expect "a base module without queuedPinHold leaves the pin to ci-status" 0 "$PIN_PULL" "[]" \
+  "no hold label, kill switch or lanes App pin holds it" "::error::"
 
 STUB_FAIL=pulls expect "an unreadable pull request passes to ci-status" 0 "$(pull '[{"name":"do-not-merge"}]')" "[]" \
   "::warning::could not read #7; ci-status judges the holds."

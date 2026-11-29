@@ -716,20 +716,38 @@ jobs:
           [[ $head =~ ^[0-9a-f]{40}$ ]] || leave "the head of #$pr is not a commit SHA"
           gh api "repos/$GITHUB_REPOSITORY/commits/$head/statuses?per_page=100" >"$RUNNER_TEMP/queued-head-statuses.json" ||
             rm -f "$RUNNER_TEMP/queued-head-statuses.json"
+          # The comments carry the lanes App pin records and the reviews the
+          # approvals that lift a pin hold; ci-status reads both again.
+          discussion=true
+          if ! gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" --paginate --jq '.[] | @json' >"$RUNNER_TEMP/queued-comments.jsonl" ||
+            ! gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews?per_page=100" --paginate --jq '.[] | @json' >"$RUNNER_TEMP/queued-reviews.jsonl"; then
+            discussion=false
+            : >"$RUNNER_TEMP/queued-comments.jsonl"
+            : >"$RUNNER_TEMP/queued-reviews.jsonl"
+            echo "::notice::the comments or reviews of #$pr did not read; ci-status judges its lanes App pin."
+          fi
           tracker=null
           [ ! -s "$RULES/tracker.json" ] || tracker=$(cat "$RULES/tracker.json")
           jq -n --slurpfile pull "$RUNNER_TEMP/queued-pull.json" --argjson tracker "$tracker" \
             --arg appId "${LANES_APP_SENDER_ID:-}" --arg disabled "${LANES_DISABLED:-}" --arg repoDisabled "${LANES_REPO_DISABLED:-}" \
-            '{pull: $pull[0], tracker: $tracker, lanes: {appId: $appId, disabled: $disabled, repoDisabled: $repoDisabled}}' \
+            --argjson discussion "$discussion" --slurpfile comments "$RUNNER_TEMP/queued-comments.jsonl" --slurpfile reviews "$RUNNER_TEMP/queued-reviews.jsonl" \
+            '{pull: $pull[0], tracker: $tracker, lanes: {appId: $appId, disabled: $disabled, repoDisabled: $repoDisabled}}
+              + if $discussion then {comments: $comments, reviews: $reviews} else {} end' \
             >"$RUNNER_TEMP/queue-holds.json" || leave "the reads of #$pr do not parse"
+          # A base module without queuedPinHold leaves the pin to ci-status.
           # shellcheck disable=SC2016 # JavaScript, not shell
-          reasons=$(node --input-type=module -e 'import { readFileSync } from "node:fs";
+          reasons=$(node --input-type=module -e 'import { execFileSync } from "node:child_process";
+            import { readFileSync } from "node:fs";
             import { pathToFileURL } from "node:url";
-            const { queueHolds } = await import(pathToFileURL(process.argv[2]).href);
-            for (const reason of queueHolds(JSON.parse(readFileSync(process.argv[1], "utf8")))) console.log(reason.replaceAll(/[\r\n]/g, " "));' \
+            const { queueHolds, queuedPinHold } = await import(pathToFileURL(process.argv[2]).href);
+            const input = JSON.parse(readFileSync(process.argv[1], "utf8"));
+            const github = async (method, path, body) =>
+              JSON.parse(execFileSync("gh", ["api", "graphql", "-f", `query=${body.query}`, "-f", `id=${body.variables.id}`], { encoding: "utf8" }));
+            const pin = typeof queuedPinHold === "function" ? await queuedPinHold({ ...input, appId: input.lanes.appId }, github) : null;
+            for (const reason of [...queueHolds(input), pin].filter(Boolean)) console.log(reason.replaceAll(/[\r\n]/g, " "));' \
             "$RUNNER_TEMP/queue-holds.json" "$RULES/merge-holds.mjs") || leave "the base commit's merge-holds.mjs could not judge #$pr"
           if [ -z "$reasons" ]; then
-            echo "#$pr: no hold label or kill switch holds it before the lanes."
+            echo "#$pr: no hold label, kill switch or lanes App pin holds it before the lanes."
             exit 0
           fi
           while IFS= read -r reason; do
