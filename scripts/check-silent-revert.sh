@@ -111,7 +111,7 @@ attribute_file() {
   diff_out="$(mktemp)" || die "mktemp failed"
   run_attributing_git "$diff_out" \
     "git diff failed attributing $file in $commit" \
-    diff --no-ext-diff --no-textconv --unified=0 --no-color \
+    diff --no-ext-diff --no-textconv --unified=0 --no-color --ignore-all-space \
     --diff-algorithm=myers -M "$parent" "$commit" -- "$file"
 
   append_deleted_ranges ranges "$diff_out"
@@ -141,7 +141,7 @@ attribute_file() {
               blob_out="$(mktemp)" || die "mktemp failed"
               run_attributing_git "$blob_out" \
                 "git diff failed attributing blobs of $file in $commit" \
-                diff --no-ext-diff --no-textconv --unified=0 --no-color \
+                diff --no-ext-diff --no-textconv --unified=0 --no-color --ignore-all-space \
                 --diff-algorithm=myers "$old_blob" "$new_blob"
               append_deleted_ranges ranges "$blob_out"
               print_added_lines "$blob_out" >>"$added_out"
@@ -165,7 +165,7 @@ attribute_file() {
   blame_out="$(mktemp)" || die "mktemp failed"
   run_attributing_git "$blame_out" \
     "git blame failed attributing $file at $parent" \
-    blame --no-ignore-revs-file --no-textconv --line-porcelain \
+    blame --no-ignore-revs-file --no-textconv --line-porcelain -w \
     "${ranges[@]}" "$parent" -- "$file"
   awk -v added_file="$added_out" '
     function sha_normalized(s,   out, run, after_last_sha) {
@@ -185,6 +185,7 @@ attribute_file() {
       # verbatim to cancel a removal. No ERE interval, so it stays mawk-safe.
       if (had_sha && substr(out, after_last_sha + 1) ~ /^[ \t]+#[ \t]*v?[0-9]+(\.[0-9]+)*[ \t]*$/)
         out = substr(out, 1, after_last_sha) " #<ref>"
+      gsub(/[[:space:]]+/, "", out)
       return out
     }
     BEGIN {

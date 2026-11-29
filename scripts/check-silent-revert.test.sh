@@ -239,6 +239,66 @@ t_sha_line_with_changed_free_comment_still_fires() {
   fi
 }
 
+reindent() {
+  local repo="$1" file="$2" pattern="$3" prefix="$4"
+  sed "/$pattern/ s/^[[:space:]]*/$prefix/" "$repo/$file" >"$repo/$file.tmp"
+  mv "$repo/$file.tmp" "$repo/$file"
+}
+
+t_reindent_only_is_not_a_removal() {
+  local repo
+  mk_repo repo
+  add_block "$repo" feature.txt 40 alpha
+  reindent "$repo" feature.txt 'alpha guard' '    '
+  commit_all "$repo" "style: re-indent the alpha guard (#99)"
+  SILENT_REVERT_THRESHOLD=1 run_canary "$repo" --commit HEAD
+  if [[ "$RC" -eq 0 ]] && grep -q '^ok ' <<<"$OUT"; then
+    ok "a commit that only re-indents 40 recent lines scores 0 (threshold 1)"
+  else
+    fail "expected a re-indent-only commit to attribute nothing, got rc=$RC: $OUT"
+  fi
+}
+
+t_real_removal_beside_a_reindent_still_fires() {
+  local repo beta
+  mk_repo repo
+  add_block "$repo" feature.txt 40 alpha
+  add_block "$repo" feature.txt 30 beta
+  beta="$(git -C "$repo" rev-parse HEAD)"
+  reindent "$repo" feature.txt 'alpha guard' '  '
+  drop_block "$repo" feature.txt beta "style: re-indent the alpha guard (#99)"
+  expect_finding "$repo" "$beta" 30 \
+    "a commit that re-indents 40 lines and deletes 30 reports only the 30 deleted lines"
+}
+
+t_reindented_pin_bump_is_not_a_removal() {
+  local repo
+  mk_repo repo
+  add_pins "$repo" feature.txt 40 "$PIN_OLD"
+  commit_all "$repo" "ci: re-pin ci-workflows to v0.82.0"
+  repin "$repo" feature.txt "$PIN_OLD" "$PIN_NEW"
+  reindent "$repo" feature.txt 'uses:' '        '
+  commit_all "$repo" "ci: re-pin ci-workflows to v0.82.1"
+  SILENT_REVERT_THRESHOLD=1 run_canary "$repo" --commit HEAD
+  if [[ "$RC" -eq 0 ]] && grep -q '^ok ' <<<"$OUT"; then
+    ok "a pin bump that also re-indents its 40 lines scores 0 (threshold 1)"
+  else
+    fail "expected a re-indented pin bump to attribute nothing, got rc=$RC: $OUT"
+  fi
+}
+
+t_removal_after_a_reindent_names_the_author() {
+  local repo alpha
+  mk_repo repo
+  add_block "$repo" feature.txt 40 alpha
+  alpha="$(git -C "$repo" rev-parse HEAD)"
+  reindent "$repo" feature.txt 'alpha guard' '    '
+  commit_all "$repo" "style: re-indent the alpha guard"
+  drop_block "$repo" feature.txt alpha "feat: unrelated feature (#99)"
+  expect_finding "$repo" "$alpha" 40 \
+    "deleting re-indented lines blames the commit that wrote them, not the re-indent"
+}
+
 t_rename_is_not_a_removal() {
   local repo out
   mk_repo repo
@@ -2750,6 +2810,10 @@ t_does_not_sum_across_culprits
 t_pure_pin_bump_is_not_a_removal
 t_real_removal_beside_a_pin_bump_still_fires
 t_sha_line_with_changed_free_comment_still_fires
+t_reindent_only_is_not_a_removal
+t_real_removal_beside_a_reindent_still_fires
+t_reindented_pin_bump_is_not_a_removal
+t_removal_after_a_reindent_names_the_author
 t_rename_is_not_a_removal
 t_cross_file_move_is_not_a_removal
 t_top_level_lines_pasted_without_their_run_still_fire

@@ -217,12 +217,18 @@ marker cc58cbc53fbbb2cca68e071507b82d3e3ff896ff plugins/repo-fleet-hygiene/skill
 # is now exit 2 rather than a silently dropped file (#2880).
 #
 # The closest sub-threshold miss in 500 commits, re-measured at the pinned git
-# invocations (#2843): 195 lines of Pat Pattison research text that
+# invocations (#2843): 180 lines of Pat Pattison research text that
 # #2183 had just restored, rewritten by #2189's follow-up chapter-audit pass
-# five lines short of the 200-line threshold. Ordinary iteration on very
+# 20 lines short of the 200-line threshold. Ordinary iteration on very
 # recent work. If a threshold change ever makes this fire, the canary has
 # started taxing normal development.
-clean 9a2307c431ad22b2e8f758976109bf4e59010d6b [3584ae1fa00ec73208ccbc2725674607b1c0d1d6=195] feat(songwriting) rewrote 195 lines of research text #2183 had just restored
+#
+# DECISION (measured move, #19923): this row read 195 until the attribution
+# diff and blame took -w. The 15 lines that left the count differ from lines
+# #2189 added only in whitespace: lyric and fence lines moved from an indented
+# block to column 0, one re-aligned `- Closure:` field, and two blank lines.
+# None was lost content. The 500-commit ranking was not re-run under -w.
+clean 9a2307c431ad22b2e8f758976109bf4e59010d6b [3584ae1fa00ec73208ccbc2725674607b1c0d1d6=180] feat(songwriting) rewrote 180 lines of research text #2183 had just restored
 
 # The previously pinned closest miss, kept as a second verified-quiet guard --
 # four other corpus commits score between it and the row above: 136 lines,
@@ -243,4 +249,8 @@ clean c8470efd09d78d924a962483ff8a0b7809180e11 [6370a44e75986a12ec2a79a2e8deec39
 # is left is the one `"version"` line of plugins/evals/.claude-plugin/plugin.json
 # that bb0f08bf8 (#12320, the previous release) had written.
 clean fbdf2ec7e33548d58168a16304771740fcc7253d [bb0f08bf8ebb7db22a145964d54d80f3b92a5a2b=1] chore(release) deleted 56 bump: none fragments #12339 had added
-clean a6c6f1d74a29177290961ec924837cd522c9435d [3ae269a3511ba736df662fb4148b17ca48cf9a0f=167] refactor(evals) moved helpers #18267 had just added into case_skills.py; 216 before moves were discounted
+# DECISION (measured move, #19923): this row read 167 (216 before moves) until
+# the attribution diff took -w. In validate-cases.py, -w stops counting three
+# lines whose text survives at a new indent and, with the hunk realigned, counts
+# two others it had paired as unchanged: net one line fewer.
+clean a6c6f1d74a29177290961ec924837cd522c9435d [3ae269a3511ba736df662fb4148b17ca48cf9a0f=166] refactor(evals) moved helpers #18267 had just added into case_skills.py; 215 before moves were discounted
