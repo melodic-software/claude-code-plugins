@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [14.8.2] - 2026-11-29
+
+### Changed
+
+- The architecture scan's three model legs are now calls to `maintenance-scan-architecture-find-leg.yml`, each passing only its own secret; their checks are named `Find / <leg> / Scan Leg`.
+
 ## [14.8.1] - 2026-11-29
 
 ### Fixed
