@@ -1825,6 +1825,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Guard managed files
+        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
+      - name: Return the tree to the checked-out commit
+        run: |
+          rm -rf .managed-files-guard-standards
+          git checkout --quiet --force --detach "$GITHUB_SHA"
+          left=$(git status --porcelain --untracked-files=all)
+          [ -z "$left" ] || { echo "::error::the managed-files guard left changes in the tree: $left"; exit 1; }
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -2205,10 +2213,6 @@ jobs:
       - name: Report not applicable to a docs-only diff
         if: needs.select-tests.outputs.run_tests == 'false'
         run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the manifest schemas and duplicate-key detector, the shared-library bump checks, the cross-plugin drift check and the counter ceilings cannot be affected — reporting success."
-
-      - name: Guard managed files
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
 
       - name: Aggregate hygiene results
         if: always()
