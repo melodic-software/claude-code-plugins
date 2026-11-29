@@ -172,8 +172,9 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   VOID), is still going, or was re-run
   ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
 - The session that merged the PR dispatches that run, states its cost first and watches it, then
-  comments each case's with and without scores and the run link on the PR, which becomes the
-  case's before-score for the next PR. A FAIL is a loss, and reverts the PR, when it scores at or below its no-plugin baseline arm or
+  comments each case's with and without scores and the run link on the PR. That comment is the
+  case's before-score for the next PR only when the PR stays merged; a reverted PR's comment says
+  it was reverted, and the before-score stays the one from before it. A FAIL is a loss, and reverts the PR, when it scores at or below its no-plugin baseline arm or
   below the case's before-score. The before-score is the newest score for that case at or before
   the merge's parent: a compare record's before arm, or a suite run whose score the issue or PR it
   governs quotes with its run link, taken with the same graders. A case the PR adds or whose
