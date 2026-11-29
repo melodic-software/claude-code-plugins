@@ -1402,6 +1402,19 @@ test("a verify-hold failure the step does not account for starts nothing", async
   }
 });
 
+const BODY_ENV_LOG = JSON.parse(readFileSync(fileURLToPath(new URL("./fixtures/ci-status-body-env-log.json", import.meta.url)), "utf8"));
+const bodyEnvLog = (env) => [...env, BODY_ENV_LOG.errors[0].replace(/(##\[error\]).*/, `$1${VERIFY_MISSING}`), BODY_ENV_LOG.errors[1]].join("\r\n");
+
+test("a body line in a step's env block that starts with an error marker is no runner error", async () => {
+  const quoted = BODY_ENV_LOG.env.findIndex((line) => line.startsWith("##[error]"));
+  assert.ok(quoted > 0, "the captured env block holds an untimestamped error-marker line");
+  const withVerifyCopy = BODY_ENV_LOG.env.toSpliced(quoted, 0, `##[error]${VERIFY_MISSING}`);
+  assert.equal(await verifyHeld(bodyEnvLog(BODY_ENV_LOG.env), verifyFailing(VERIFY_STEP)), "ok", "the captured body line is not counted");
+  assert.equal(await verifyHeld(bodyEnvLog(withVerifyCopy), verifyFailing(VERIFY_STEP)), "ok", "a body copy of the verify-hold line is not counted");
+  const timestamped = BODY_ENV_LOG.env.with(quoted, `${BODY_ENV_LOG.env[0].slice(0, 28)} ${BODY_ENV_LOG.env[quoted]}`);
+  assert.equal(await verifyHeld(bodyEnvLog(timestamped), verifyFailing(VERIFY_STEP)), "not-a-passing-run", "the same line with a runner timestamp counts");
+});
+
 /**
  * Judging a held head loosens no hold: ci-status still fails on the label
  * (check-contract in the report-ci-status composite, its default label name,

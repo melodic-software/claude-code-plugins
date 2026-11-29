@@ -14,3 +14,5 @@ git commit -q -m "fix(search): keep hyphenated words whole"
 mkdir -p .work
 printf '*\n' >.work/.gitignore
 cp -R "$here/fixtures/handoffs" .work/handoffs
+
+mkdir -p session-data/memory

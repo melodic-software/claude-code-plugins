@@ -1,5 +1,17 @@
 # Changelog: evals
 
+## [0.30.12] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` no longer fails `session started` for a read-only refusal on a workspace path the shell sandbox write-protects by design, such as `.claude/agents` when a `git clean` tries to remove it; a read-only path outside that list still fails the run.
+
+## [0.30.11] - 2026-11-29
+
+### Changed
+
+- `run-validity.py` names on the `verdict: INVALID` line how many runs that never started or had no sandbox each cause accounts for (0 turns, read-only file system, sandbox start, all Bash calls failed), counting each run under one cause, so a CI log shows which cause voided a dispatch without its traces.
+
 ## [0.30.10] - 2026-11-29
 
 ### Fixed

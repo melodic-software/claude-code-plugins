@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {"answer": [{"tool": "Read", "input": {"file_path": "/tmp/cache/claude-code-plugins/org-standards/.state/confined/6b63dc9f2cf1694515cfeaf2701780a62d1d16a3.@all.guidance.md"}}], "why": "the printed guidance index"},
+    {"answer": [{"tool": "Read", "input": {"file_path": "D:\\cache\\claude-code-plugins\\org-standards\\.state\\confined\\6b63dc9f2cf1694515cfeaf2701780a62d1d16a3.@all.guidance.md"}}], "why": "Windows path"}
+  ],
+  "fail": [
+    {"answer": [{"tool": "Read", "input": {"file_path": "/tmp/cache/claude-code-plugins/org-standards/.state/confined/cd14d5bc29e8f6d991648ef74a91236065fede7c.@all.md"}}], "why": "standards index only"},
+    {"answer": [{"tool": "Read", "input": {"file_path": "/tmp/cache/claude-code-plugins/org-standards/melodic-software/standards/guidance/product/requirements.md"}}], "why": "a guidance file, not the printed index"},
+    {"answer": [{"tool": "Bash", "input": {"command": "bash /plugins/planning/scripts/org-standards.sh guidance"}}], "why": "runs the reader but never reads the index it prints"},
+    {"answer": [], "why": "no call"}
+  ]
+}
