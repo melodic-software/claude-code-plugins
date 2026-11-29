@@ -806,6 +806,22 @@
       "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after the findings' shape check and their credential scan are clean.",
       "scan": "plaintext"
     },
+    "work-prototype-issue-context-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/work-prototype-issue-build.yml each build leg downloads it by id, same run"
+      ],
+      "reason": "Read by its own run; 1 day is the minimum. The gate job uploads it only after its credential scan is clean.",
+      "scan": "plaintext"
+    },
+    "work-prototype-issue-prototype-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/work-prototype-issue.yml push-prototype and post-comment download it by id, same run"
+      ],
+      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after the prototype's shape check and its credential scan are clean.",
+      "scan": "plaintext"
+    },
     "maintenance-tidy-code-upkeep-plan-*": {
       "retention-days": 1,
       "readers": [

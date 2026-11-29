@@ -190,7 +190,7 @@ another repository's [`lane-grants.json`](../../../.github/actions/resolve-confi
 row admits. `lane-registry.json` and `lane-funding.json` key their entries by workflow file, and
 `lane-ids.test.mjs` fails when a file names a workflow that is neither a lane nor one it records as
 not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-architecture-find`
-(`workflow_call` reusables).
+(`workflow_call` reusables), and `work-prototype-issue-build`.
 
 | Lane | Starts on |
 |---|---|
@@ -202,6 +202,7 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | `pr-merge` | final check green, or a hold removed |
 | `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; labels `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; the label starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
+| `work-prototype-issue` | a Work status field change by a listed human or the lanes App (intake's `needs-prototype` verdict), or a comment by a listed human, past its no-model gate job, which builds only while the issue's counted Work status is `needs-prototype` ([the prototype lane](#the-prototype-lane)) |
 
 A lane section's `enabled: false` turns every slot of the lane off, and `every-days` (default 1) is
 how many days a scheduled lane with a cadence gate waits, counted from its last run whose `Scan` job
@@ -891,6 +892,26 @@ Every lane:
 - Respects the cross-lane hold, the `do-not-merge` label
   ([loop-lane](../../contracts/loop-lane/README.md#cross-lane-pr-hold)), and the merge rule in AGENTS.md. A lane
   escalates through the `needs-human` role in the same section's escalation contract.
+
+### The prototype lane
+
+`work-prototype-issue` builds a throwaway prototype for an issue whose Work status is
+`needs-prototype`, set by intake's verdict (`needs_prototype` in the triage verdict) or by a listed
+human. Its gate job (`.github/scripts/work-prototype-issue/gate.mjs`) holds no model and no write
+token: it stops a run unless the sender is a listed human, or the lanes App on a field change, a rerun
+was started by a listed human, `models.issue-status` maps a `needs-prototype` option, and the
+issue's counted Work status is `needs-prototype`. So the lane's own comment, a bot's, or anyone
+else's starts nothing, and the concurrency group runs one round per issue at a time. It writes a
+context file of the issue, every listed human's comment so far and the current prototype, scans it
+for credentials and hands it to `work-prototype-issue-build.yml`, whose three model legs run
+sandboxed with no Bash (`model-tools.json`) and return the prototype's files as structured output,
+sealed for the `Scan` job. `Push Prototype` writes them, on a lanes App token for the
+`push-prototype-branch` slot (`mutate-branch`), to the issue's folder
+`<key>-<slug>/prototype` on its dossier branch `<dossier_branch_prefix><number>-<slug>` (created
+from main on first use, reused by number after), removing the files a round leaves out and never
+force-pushing. `Post Comment`, on a token for `post-prototype-comment` (`publish-artifact`),
+posts one comment linking the folder only after it reads the branch at the pushed commit with the
+files under the folder. Nothing deploys a preview: the files are opened locally from the branch.
 
 ## Activities
 

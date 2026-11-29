@@ -13,10 +13,11 @@ import prRefine from "./credential-legs/pr-refine.mjs";
 import prUnblock from "./credential-legs/pr-unblock.mjs";
 import prVerify from "./credential-legs/pr-verify.mjs";
 import upstreamApplyChangelog from "./credential-legs/upstream-apply-changelog.mjs";
+import workPrototypeIssue from "./credential-legs/work-prototype-issue.mjs";
 import workResolveIssue from "./credential-legs/work-resolve-issue.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const DECLARATIONS = [prVerify, intakeTriage, tidyCodeUpkeep, scanArchitecture, auditLaneRuns, ...postMergeTestMutation, ...upstreamApplyChangelog, prRefine, ...prUnblock, workResolveIssue];
+export const DECLARATIONS = [prVerify, intakeTriage, tidyCodeUpkeep, scanArchitecture, auditLaneRuns, ...postMergeTestMutation, ...upstreamApplyChangelog, prRefine, ...prUnblock, workResolveIssue, workPrototypeIssue];
 
 const STEP = /^ {6}- name: (.*)$/;
 const STEP_ID = /^ {8}id: (.*)$/;

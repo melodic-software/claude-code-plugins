@@ -140,6 +140,8 @@ request.
 | Tidy code by area | step in `maintenance-tidy-code-upkeep.yml` | git host | yes | schedule, daily; `workflow_dispatch` | settings; open tidy PRs; sweep records | one tidy branch and PR per area |
 | Gate the architecture scan | step in `maintenance-scan-architecture.yml` | orchestrator | no | schedule, daily; `workflow_dispatch` | `lanes` block in `pr-pipeline.yaml`; `find_open_item_cap`; open `source: architecture-improve` issues; earlier runs; main history | run or a named stop reason |
 | Scan the architecture | step in `maintenance-scan-architecture-find.yml`, called by `maintenance-scan-architecture.yml` | tracker | yes | the gate says run | the repository at main; the room under the cap | issues labeled `source: architecture-improve`, filed by the lanes App, which admission takes as own-agent filings |
+| Gate a prototype run | step in `work-prototype-issue.yml` | orchestrator | no | Work status field set, or a comment created | the event's sender; the issue's counted Work status; its listed humans' comments; its dossier branch | run or a named stop reason; the context artifact |
+| Build or update a prototype | step in `work-prototype-issue-build.yml`, called by `work-prototype-issue.yml` | git host | yes | the gate says run: the status is `needs-prototype`, set by a listed human or intake, or a listed human commented | the issue; its listed humans' comments; the current prototype | the prototype's files in the issue's folder on its dossier branch, then one comment linking them |
 | Measure a skill edit (`maintenance-measure-skill-edit.yml`) | own run | git host | yes | `workflow_dispatch` by a listed human | plugin and skill names; the skill's eval suite | draft PR when the edit scores better than the merged skill |
 
 ## Plugins
