@@ -125,6 +125,12 @@ ALLOWLIST = [
         RUNG_LINE,
     ),
     *eval_rows("rung", RUNG_LINE),
+    path(
+        "rung",
+        "plugins/review/evals/revert-*/fixtures/**",
+        "plugins/review/evals/revert-1-x/fixtures/pr-context.md.txt",
+        RUNG_LINE,
+    ),
     phrase(
         "rung", r"\bfetch-route rungs?\b", "Read the page by the fetch-route rungs."
     ),
