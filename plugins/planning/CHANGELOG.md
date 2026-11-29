@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.3.1] - 2026-11-29
+
+### Changed
+
+- Reverted the interview survey's standards and guidance read instructions and their eval case (#19889, #19925). The suite run on main scored 0.00: the with-plugin arm ran the reader in 0 of 3 runs.
+
 ## [7.3.0] - 2026-11-29
 
 ### Removed
