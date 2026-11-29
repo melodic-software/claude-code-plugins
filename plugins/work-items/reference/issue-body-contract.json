@@ -2,13 +2,14 @@
   "schemaVersion": 1,
   "headingLevels": [2, 3],
   "emptyAnswer": "_No response_",
+  "floorLabels": ["needs-triage"],
   "types": {
     "bug": {
       "form": "bug-report.yml",
       "name": "Bug Report",
       "description": "Report an unexpected problem or behavior.",
       "nativeType": "Bug",
-      "labels": [],
+      "labels": ["needs-triage"],
       "fields": [
         {
           "id": "steps",
@@ -68,7 +69,7 @@
       "name": "Feature Request",
       "description": "Propose a new feature or enhancement.",
       "nativeType": "Feature",
-      "labels": [],
+      "labels": ["needs-triage"],
       "fields": [
         {
           "id": "user-story",
@@ -100,7 +101,7 @@
       "name": "Task",
       "description": "A chore, maintenance task, audit, or other housekeeping item.",
       "nativeType": "Task",
-      "labels": [],
+      "labels": ["needs-triage"],
       "fields": [
         {
           "id": "context",
@@ -139,7 +140,7 @@
       "name": "Agent-Ready Work Item",
       "description": "Work written as an agent brief. Triage decides its type and whether it is agent-ready.",
       "nativeType": null,
-      "labels": [],
+      "labels": ["needs-triage"],
       "fields": [
         {
           "id": "summary",

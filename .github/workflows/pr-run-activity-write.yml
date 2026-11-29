@@ -959,11 +959,11 @@ jobs:
             # An issue's holds live on the Work status field, which this job's
             # resolve-config selection already read, so the raw label list
             # apply-patch reads drops every label the field maps.
-            mapped=$(yq -o=json -I=0 '.models["issue-status"].labels // {} | [.[][]]' .base/docs/conventions/pr-pipeline.yaml) &&
-              labels=$(jq -ce --argjson mapped "$mapped" '. - $mapped' <<<"$labels") || {
+            if ! mapped=$(yq -o=json -I=0 '.models["issue-status"].labels // {} | [.[][]]' .base/docs/conventions/pr-pipeline.yaml) ||
+              ! labels=$(jq -ce --argjson mapped "$mapped" '. - $mapped' <<<"$labels"); then
               echo "::error::cannot read the issue-status labels from the base docs/conventions/pr-pipeline.yaml"
               exit 1
-            }
+            fi
           fi
           echo "labels=$labels" >>"$GITHUB_OUTPUT"
 

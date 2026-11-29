@@ -74,12 +74,7 @@ The `status:` axis holds one value at a time: the edit that applies a `status:`
 value removes every other `status:` label on the item. So `status: ready`, applied in the edit that
 posts the brief, replaces `status: confirmed`, and the edit that applies `needs-reporter-info` removes it too.
 
-On Work status field storage (tracker seam "Reading an item's status", step 1 reads `field`), each
-state and side exit above is the item's Work status value, not a label: raw is unset or
-`needs-triage`, verified `confirmed`, briefed `ready`, autonomous-eligible `agent-ready`, and the
-side exits `needs-reporter-info`, `needs-owner-decision`, `needs-spec` and `needs-human`. Every
-write in this skill that names one of those labels writes the field value instead
-([`context/apply-outcome.md`](context/apply-outcome.md), "Status on field storage").
+On Work status field storage, every write in this skill that names a state or side-exit label writes the item's Work status value instead ([`context/apply-outcome.md`](context/apply-outcome.md), "Status on field storage", maps each).
 
 **A briefed item takes one of three exits**, distinguished by the decision its brief carries:
 
@@ -280,9 +275,7 @@ test. It runs no state machine and changes nothing but that label and that statu
    item's label in place. When status lives in the field and the item's status is a hold state,
    set Work status `confirmed` before removing the label ("Lifting a hold" in the tracker seam's
    "Reading an item's status"); a failed write leaves its labels and field as they were and is
-   reported. Items
-   the operator excludes keep it. The
-   edit applies no other label, so the item ends with no role label, and the objection window of
+   reported. Items the operator excludes keep it. The edit applies no other label, so the item ends with no role label, and the objection window of
    triage workflow step 5, which only an autonomous-eligible label edit triggers, does not apply.
    Once no hold remains, the field included, `list-frontier --autonomous` lists it again, and an
    attended `/work-items:work` run can pick it from there. The issue lane and the work loop do not admit it: they admit only on the

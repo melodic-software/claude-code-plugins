@@ -94,14 +94,14 @@ if [[ -n "$labels" ]]; then
   rm -f "$field_err"
   if [[ -n "$fields" ]]; then
     status_field="${fields%% *}"
-    options="$(sed 's/^[0-9]* //' <<<"$fields")"
+    options="$(cut -d' ' -f2- <<<"$fields")"
     kept="" held="" picked=""
     IFS=',' read -ra requested <<<"$labels"
     for label in "${requested[@]+"${requested[@]}"}"; do
       state="${label#status: }"
       if grep -qxF -- "$state" <<<"$options"; then
         [[ -n "$picked" ]] || picked="$state"
-        if [[ -z "$held" ]] && printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}" | grep -qxF -- "$state"; then
+        if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$(printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")"; then
           held="$state"
         fi
       else
