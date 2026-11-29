@@ -895,7 +895,11 @@ class Cli(unittest.TestCase):
 
     def main(self, *args, scan=lambda text, extra=(): []):
         with (
-            mock.patch.object(narrate, "RETRY_DELAYS_S", (0, 0, 0)),
+            mock.patch.object(
+                narrate,
+                "run_chain",
+                functools.partial(narrate.run_chain, sleep=lambda s: None),
+            ),
             mock.patch.object(narrate, "scan_script", scan),
         ):
             return narrate.main(

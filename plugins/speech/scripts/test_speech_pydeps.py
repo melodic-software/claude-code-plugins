@@ -164,7 +164,7 @@ class OnDemandInstall(unittest.TestCase):
         r = self.pydeps("install", "--data-dir", str(self.data))
         self.assertEqual(r.returncode, 1)
         self.assertIn("speech: pip install --require-hashes failed", r.stderr)
-        self.assertRegex(r.stderr, r"Repair with: .*pydeps\.py.* install --data-dir")
+        self.assertRegex(r.stderr, r"Repair with: .*pydeps\.py.* '?install'? '?--data-dir")
         self.assertEqual(self.installs(), [])
 
     def test_a_lock_without_hashes_is_refused(self):
@@ -204,7 +204,7 @@ class OnDemandInstall(unittest.TestCase):
         r = self.pydeps("run", "--data-dir", str(self.data), "--", str(script))
         self.assertEqual(r.returncode, 2)
         self.assertIn("install_python_deps_enabled", r.stderr)
-        self.assertIn("install --data-dir", r.stderr)
+        self.assertRegex(r.stderr, r"'?install'? '?--data-dir")
         self.assertEqual(r.stdout, "")
         self.assertEqual(self.installs(), [])
 
@@ -212,7 +212,7 @@ class OnDemandInstall(unittest.TestCase):
         r = self.pydeps("check", "--data-dir", str(self.data))
         self.assertEqual(r.returncode, 1)
         self.assertRegex(
-            r.stdout, r"(?m)^FAIL  Python packages  not installed .*install --data-dir"
+            r.stdout, r"(?m)^FAIL  Python packages  not installed .*'?install'? '?--data-dir"
         )
         self.assertEqual(self.installs(), [])
         self.pydeps("install", "--data-dir", str(self.data))
