@@ -201,6 +201,8 @@ def tokens(text: str, lexer) -> list:
     takes a '#' inside a word for a comment; each mistake can flip its quote
     state for the rest of the file. Shell files are read by _ShellComments.
     """
+    if lexer.options.get("template"):
+        text = blank_actions(text)
     if lexer.name == "Bash":
         return _ShellComments(text).tokens()
     from pygments import lex
@@ -234,26 +236,83 @@ NAME_LEXERS = {
     ".cts": "typescript",
     ".jsonc": "json",
     ".psd1": "powershell",
+    ".csproj": "xml",
+    ".props": "xml",
+    ".targets": "xml",
 }
+
+TEMPLATE_SUFFIX = ".tmpl"
+CHEZMOI_DROPPED_PREFIXES = (
+    "private_",
+    "executable_",
+    "readonly_",
+    "empty_",
+    "modify_",
+    "run_",
+    "once_",
+    "onchange_",
+    "before_",
+    "after_",
+)
+ACTION_PART = re.compile(
+    r'"(?:\\.|[^"\\])*"|`[^`]*`|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|\}\}', re.DOTALL
+)
+
+
+def template_target(base: str) -> str:
+    """The name a template file <base> renders to: its .tmpl suffix dropped, then the chezmoi
+    source prefixes (https://www.chezmoi.io/reference/source-state-attributes/) mapped,
+    dot_ to a leading dot and the others dropped."""
+    name = base[: -len(TEMPLATE_SUFFIX)]
+    while name.startswith(CHEZMOI_DROPPED_PREFIXES):
+        name = name.split("_", 1)[1]
+    return "." + name[len("dot_") :] if name.startswith("dot_") else name
+
+
+def blank_actions(text: str) -> str:
+    """<text> with each {{ }} template action (https://pkg.go.dev/text/template#hdr-Actions),
+    delimiters included, turned to spaces and its newlines kept, so every other character
+    keeps its line and column. A string or comment in an action may hold }}; an action left
+    open runs to the end of the text."""
+    out, at = [], 0
+    while (start := text.find("{{", at)) >= 0:
+        end = next(
+            (
+                m.end()
+                for m in ACTION_PART.finditer(text, start + 2)
+                if m.group() == "}}"
+            ),
+            len(text),
+        )
+        out += [text[at:start], re.sub(r"[^\n]", " ", text[start:end])]
+        at = end
+    return "".join(out) + text[at:]
 
 
 def lexer_for(name: str, text: str):
     """The pygments lexer for a file: by its name, then its name in lower case, then the
     lexer NAME_LEXERS names for its suffix, then, for a name with no dot, its shebang
-    (shebang_lexer); None when none applies."""
+    (shebang_lexer); None when none applies. A .tmpl file is read as the file it renders
+    to (template_target), shebang included, with its actions blanked (blank_actions)."""
     from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
     from pygments.util import ClassNotFound
 
-    for candidate in dict.fromkeys((name, name.lower())):
+    base = name.replace("\\", "/").rsplit("/", 1)[-1]
+    template = base.lower().endswith(TEMPLATE_SUFFIX)
+    options = {"stripnl": False, "template": template}
+    if template:
+        name = base = template_target(base)
+        text = blank_actions(text)
+    names = () if base.lower().endswith(TEMPLATE_SUFFIX) else (name, name.lower())
+    for candidate in dict.fromkeys(names):
         try:
-            return get_lexer_for_filename(candidate, stripnl=False)
+            return get_lexer_for_filename(candidate, **options)
         except ClassNotFound:
             pass
-    base = name.replace("\\", "/").rsplit("/", 1)[-1]
     fallback = NAME_LEXERS.get(_suffix(base))
-    if fallback is None and "." not in base:
+    if fallback is None and (template or "." not in base):
         fallback = shebang_lexer(text.split("\n", 1)[0])
-    return None if fallback is None else get_lexer_by_name(fallback, stripnl=False)
+    return None if fallback is None else get_lexer_by_name(fallback, **options)
 
 
 class _ShellComments:

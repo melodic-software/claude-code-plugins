@@ -228,7 +228,12 @@ is `necessary`. Under `explanatory` (and `strict`, `balanced`, `conservative`) t
 run.
 
 A comment is a comment token of the pygments lexer for the file's name in any letter case (`.jsonc`
-read as JSON, `.psd1` as PowerShell), or for an extensionless script, its shebang. The lint judges
+read as JSON, `.psd1` as PowerShell, `.csproj`, `.props` and `.targets` as XML), or for an
+extensionless script, its shebang. A `.tmpl` file is read as the file it renders to: the suffix
+dropped and the [chezmoi source prefixes](https://www.chezmoi.io/reference/source-state-attributes/)
+mapped (`dot_` to a leading dot; `private_`, `executable_`, `readonly_`, `empty_`, `modify_`,
+`run_`, `once_`, `onchange_`, `before_` and `after_` dropped), then by its shebang, with each
+`{{ }}` action blanked to spaces so lines and columns hold; with no lexer it gets no verdict. The lint judges
 files whose extension `scripts/code-extensions.txt` lists and extensionless files whose first line
 matches `scripts/code-shebang.ere` (an sh, bash, dash, zsh, node or python3 shebang), skips a file
 whose first 10 lines hold a line matching `scripts/generated-marker.ere`, and judges only the lines

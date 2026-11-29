@@ -131,7 +131,7 @@ class PygmentsLayer(unittest.TestCase):
 
     def test_heredoc_naming_its_delimiter_in_the_body_keeps_later_quotes_data(self):
         (self.tmp / "b.sh").write_text(
-            "cat >stub <<'STUB'\necho \"$STUB_LOG\" \"it's\"\nSTUB\n"
+            'cat >stub <<\'STUB\'\necho "$STUB_LOG" "it\'s"\nSTUB\n'
             "printf '#!/bin/bash\\n' >a.sh\nx=1 # the one comment\n"
         )
         sh = next(r for r in self.report()["files"] if r["path"].endswith("b.sh"))
@@ -148,12 +148,17 @@ class PygmentsLayer(unittest.TestCase):
         spec.loader.exec_module(census)
         path = self.tmp / "a.sh"
         err = io.StringIO()
-        with mock.patch.object(
-            census._ShellComments, "tokens", side_effect=RuntimeError("boom")
-        ), contextlib.redirect_stderr(err):
+        with (
+            mock.patch.object(
+                census._ShellComments, "tokens", side_effect=RuntimeError("boom")
+            ),
+            contextlib.redirect_stderr(err),
+        ):
             got = census.pygments_counts(path)
         self.assertFalse(got["lexed"], got)
-        self.assertIn(f"{path}: not counted, the comment reader failed: boom", err.getvalue())
+        self.assertIn(
+            f"{path}: not counted, the comment reader failed: boom", err.getvalue()
+        )
 
     def test_hash_comment_in_python_is_still_counted(self):
         rep = self.report()
@@ -181,7 +186,7 @@ class PygmentsLayer(unittest.TestCase):
             rep["raw"]["comment_lines"], rep["deduped"]["comment_lines"] + 2
         )
 
-    def test_token_estimate_is_bytes_over_four_and_labelled(self):  # identifier, not prose # spellchecker:disable-line
+    def test_token_estimate_is_bytes_over_four_and_labeled(self):
         rep = self.report()
         self.assertEqual(
             rep["deduped"]["approx_tokens"], rep["deduped"]["comment_bytes"] // 4
@@ -433,7 +438,8 @@ class Degradation(unittest.TestCase):
 
 UNION = (
     "cs ts tsx mts cts js jsx mjs cjs py pyi sh bash ps1 psm1 go rs java rb lua "
-    "sql c h cpp hpp yaml yml toml awk css scss html htm xml jsonc psd1 kt cc"
+    "sql c h cpp hpp yaml yml toml awk css scss html htm xml jsonc psd1 kt cc "
+    "csproj props targets tmpl"
 ).split()
 
 
@@ -474,7 +480,10 @@ class SharedExtensionList(unittest.TestCase):
         for name, text in files.items():
             (tmp / name).write_text(text)
         found = load_census().tracked_files([tmp])
-        self.assertEqual(sorted(p.name for p in found), [".editorconfig", "UPPER.CSS", "dsh", "gen", "run", "tool"])
+        self.assertEqual(
+            sorted(p.name for p in found),
+            [".editorconfig", "UPPER.CSS", "dsh", "gen", "run", "tool"],
+        )
 
     @unittest.skipUnless(pygments_present(), "pygments not installed")
     def test_a_shebang_script_is_counted_with_its_interpreters_lexer(self):
@@ -483,14 +492,93 @@ class SharedExtensionList(unittest.TestCase):
         census = load_census()
         cases = {
             "tool": ("#!/bin/sh\nx=1 # a\n[[ $x =~ ^(#|a) ]]\n", "Bash", 1),
-            "run": ("#!/usr/bin/env node\nconst r = (p) => /a\\/b/.test(p); // a\n", "JavaScript", 1),
+            "run": (
+                "#!/usr/bin/env node\nconst r = (p) => /a\\/b/.test(p); // a\n",
+                "JavaScript",
+                1,
+            ),
             "gen": ("#!/usr/bin/env python3\nx = 1  # a\n", "Python", 1),
         }
         for name, (text, language, comments) in cases.items():
             with self.subTest(name=name):
                 (tmp / name).write_text(text)
                 counts = census.pygments_counts(tmp / name)
-                self.assertEqual((counts["language"], counts["comment_lines"]), (language, comments))
+                self.assertEqual(
+                    (counts["language"], counts["comment_lines"]), (language, comments)
+                )
+
+    @unittest.skipUnless(pygments_present(), "pygments not installed")
+    def test_msbuild_files_are_read_as_xml(self):
+        census = load_census()
+        for name in ("a.csproj", "Directory.Packages.props", "Directory.Build.targets"):
+            with self.subTest(name=name):
+                self.assertEqual(census.lexer_for(name, "<Project />\n").name, "XML")
+
+    def test_a_template_target_drops_the_suffix_and_maps_chezmoi_prefixes(self):
+        census = load_census()
+        cases = {
+            "dot_zshrc.tmpl": ".zshrc",
+            "a.yaml.tmpl": "a.yaml",
+            "private_executable_dot_x.sh.tmpl": ".x.sh",
+            "readonly_empty_dot_y.tmpl": ".y",
+            "modify_private_dot_bashrc.tmpl": ".bashrc",
+            "run_once_before_install.sh.tmpl": "install.sh",
+            "run_onchange_after_z.tmpl": "z",
+            "dot_run_me.tmpl": ".run_me",
+        }
+        for source, target in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(census.template_target(source), target)
+
+    def test_blanked_actions_keep_every_other_character_in_place(self):
+        census = load_census()
+        text = (
+            'a {{ "}}" }} b\n{{- if\n .x -}}\nc {{/* }} */}} d {{ `}}` }}e\nf {{ open'
+        )
+        want = (
+            "a "
+            + " " * 10
+            + " b\n"
+            + " " * 6
+            + "\n"
+            + " " * 7
+            + "\nc "
+            + " " * 12
+            + " d "
+            + " " * 10
+            + "e\nf "
+            + " " * 7
+        )
+        self.assertEqual(census.blank_actions(text), want)
+
+    @unittest.skipUnless(pygments_present(), "pygments not installed")
+    def test_a_template_is_counted_as_its_target_never_as_cheetah(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(rmtree_force, tmp)
+        census = load_census()
+        cases = {
+            "dot_zshrc.tmpl": (
+                '{{ if eq .chezmoi.os "darwin" }}\n# a\n{{- /* # b */ -}}\nx={{ .x }} # c\n{{ end }}\n',
+                "Bash",
+                2,
+            ),
+            "a.yaml.tmpl": ("k: {{ .v }} # a\n", "YAML", 1),
+            "run_once_setup.tmpl": (
+                "#!/usr/bin/env python3\nx = {{ .n }}  # a\n",
+                "Python",
+                1,
+            ),
+        }
+        for name, (text, language, comments) in cases.items():
+            with self.subTest(name=name):
+                (tmp / name).write_text(text)
+                counts = census.pygments_counts(tmp / name)
+                self.assertEqual(
+                    (counts["language"], counts["comment_lines"]), (language, comments)
+                )
+        for name in ("notes.tmpl", "x.tmpl.tmpl"):
+            with self.subTest(name=name):
+                self.assertIsNone(census.lexer_for(name, "#if x\n"))
 
     def test_missing_extension_list_exits_4_naming_its_path(self):
         lone = Path(tempfile.mkdtemp())
