@@ -50,6 +50,7 @@ function lastScanOf(value) {
 }
 
 export function gate({ root, env }) {
+  if (!env.MAX_OPEN) throw new Error(`lanes.${LANE}.max-open is unset; this lane files under a cap, so it never scans without one`);
   const cap = count("MAX_OPEN", env.MAX_OPEN);
   const open = count("OPEN", env.OPEN);
   const lastScan = lastScanOf(env.LAST_RUN);

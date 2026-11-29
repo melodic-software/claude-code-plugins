@@ -8416,7 +8416,7 @@ test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () =
         `${file} ${id}: its sparse checkout lacks .github/npm-fetch.npmrc`,
       );
       const dir = checkout.with?.path ? `${checkout.with.path}/` : "";
-      const value = job.env?.npm_config_globalconfig ?? doc.env?.npm_config_globalconfig;
+      const value = steps[first].env?.npm_config_globalconfig ?? job.env?.npm_config_globalconfig ?? doc.env?.npm_config_globalconfig;
       assert.equal(value, `\${{ github.workspace }}/${dir}.github/npm-fetch.npmrc`, `${file} ${id}`);
       covered += 1;
     }
@@ -8433,7 +8433,7 @@ test("every workflow npm ci step is bounded, unretried, and skips audit and fund
       for (const step of job.steps ?? []) {
         if (!/\bnpm ci\b/.test(step.run ?? "")) continue;
         const where = `${file} ${id} "${step.name}"`;
-        const env = { ...doc.env, ...job.env };
+        const env = { ...doc.env, ...job.env, ...step.env };
         assert.equal(env.npm_config_audit, "false", `${where}: npm_config_audit`);
         assert.equal(env.npm_config_fund, "false", `${where}: npm_config_fund`);
         assert.equal(env.npm_config_fetch_timeout, "60000", `${where}: npm_config_fetch_timeout (#10061 done-when 1; same value as npm-fetch.npmrc)`);

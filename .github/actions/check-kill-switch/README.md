@@ -90,8 +90,10 @@ the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-
 logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are the read runner's
 `check-broker` (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), the
 `pr-review-hosted` and `pr-review-security-hosted` gates (beside their `CLAUDE_REVIEW_DISABLED` and
-`CLAUDE_SECURITY_REVIEW_DISABLED` checks, so either one stops the review) and
-`maintenance-scan-architecture`'s gate; a sparse job lists `.github/actions/resolve-config/`,
+`CLAUDE_SECURITY_REVIEW_DISABLED` checks, so either one stops the review), the first gates of
+`pr-review-main`, `pr-verify`, `pr-rate-merge-risk` and `maintenance-measure-skill-edit`, and
+`maintenance-scan-architecture`'s gate; [`lane-gate.test.mjs`](lane-gate.test.mjs) records every
+other lane with the reason its gates read no block yet. A sparse job lists `.github/actions/resolve-config/`,
 `.github/scripts/lib/github-client.mjs`, `docs/conventions/pr-pipeline.yaml` and the schema; [`lane-gate.test.mjs`](lane-gate.test.mjs) checks a
 pull-request, a scheduled and an issue lane.
 

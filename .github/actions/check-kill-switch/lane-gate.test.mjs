@@ -1,3 +1,4 @@
+// test-scope: .github/actions/resolve-config/** .github/workflows/*.yml docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json .github/scripts/maintenance-scan-architecture/fixtures/* .github/scripts/lib/fixtures/standards/**
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { laneSettings } from "./lane-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { runs, value } from "../../scripts/lib/model-credential.mjs";
+import { forge, run } from "../../scripts/maintenance-scan-architecture/forge.fixtures.mjs";
 import { STANDARDS_FIXTURE } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 
 const { parse, stringify } = createRequire(new URL("../resolve-config/package.json", import.meta.url))("yaml");
@@ -23,19 +25,6 @@ const DAY = 86_400_000;
 const OFF = { KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false" };
 
 const KINDS = { "pull-request": "pr-refine", scheduled: "maintenance-scan-architecture", issue: "intake-triage" };
-
-function forge({ open = 0, runs = [] } = {}) {
-  const calls = [];
-  const call = async (method, url) => {
-    calls.push(url);
-    if (url.includes("/issues?")) return Array.from({ length: open }, (_, i) => ({ number: i + 1 }));
-    if (url.includes("/actions/workflows/")) return { workflow_runs: runs.map((run, i) => ({ id: 100 + i, created_at: new Date(run.at).toISOString(), head_sha: "a".repeat(40) })) };
-    const job = /\/actions\/runs\/(\d+)\/jobs/.exec(url);
-    if (job) return { jobs: [{ name: "Scan", conclusion: runs[Number(job[1]) - 100].scan ?? "success" }] };
-    throw new Error(`no answer for ${url}`);
-  };
-  return { call, calls };
-}
 
 async function runLane(lane, { block = {}, config, env = {}, fake = forge() } = {}) {
   const dir = tempDir("lane-gate-");
@@ -64,7 +53,7 @@ for (const [kind, lane] of Object.entries(KINDS)) {
     assert.deepEqual([off.outputs.proceed, off.outputs.reason, off.outputs.cause, off.outputs.enabled, off.calls], ["false", "kill-switch", "lane-off", "false", []]);
     assert.ok(off.lines.includes(`::notice title=lane-gate::lanes.${lane}.enabled is false, so the lane stops (cause lane-off)`), off.lines.join("\n"));
     assert.ok(off.lines.includes('::notice title=stop-record::{"pool":null,"cause":"lane-off","reset":null}'));
-    const on = await runLane(lane, { fake: forge({ open: 2, runs: [{ at: NOW - 2 * DAY }] }), env: { DONE_JOB: lane === KINDS.scheduled ? "Scan" : "" } });
+    const on = await runLane(lane, { fake: forge({ open: 2, runs: [{ at: NOW - 2 * DAY, sha: "a".repeat(40) }] }), env: { DONE_JOB: lane === KINDS.scheduled ? "Scan" : "" } });
     assert.deepEqual([on.outputs.proceed, on.outputs.cause, on.outputs.enabled], ["true", "ok", "true"]);
   });
 }
@@ -115,10 +104,10 @@ test("an unset max-open is no cap: the lane reads no count however many items ar
 
 test("inside every-days of the last done run the lane stops not-due; a dispatch's force skips it and lane-off, never at-cap", async () => {
   const lane = KINDS.scheduled;
-  const runs = [{ at: NOW - 2 * DAY, scan: "skipped" }, { at: NOW - 2 * DAY }];
+  const runs = [{ at: NOW - 2 * DAY, sha: "1".repeat(40), scan: "skipped" }, { at: NOW - 2 * DAY, sha: "2".repeat(40) }];
   const due = await runLane(lane, { block: { "every-days": 3 }, fake: forge({ runs }), env: { DONE_JOB: "Scan" } });
   assert.deepEqual([due.outputs.proceed, due.outputs.cause], ["false", "not-due"]);
-  assert.equal(JSON.parse(due.outputs["last-run"]).run, 101, "the newest run whose Scan job succeeded");
+  assert.deepEqual(JSON.parse(due.outputs["last-run"]), { at: NOW - 2 * DAY, sha: "2".repeat(40), run: run(1, runs[1]).id }, "the newest run whose Scan job succeeded");
   const dispatch = { DONE_JOB: "Scan", EVENT_NAME: "workflow_dispatch", FORCE: "true" };
   assert.equal((await runLane(lane, { block: { "every-days": 3 }, fake: forge({ runs }), env: dispatch })).outputs.proceed, "true");
   assert.equal((await runLane(lane, { block: { enabled: false }, fake: forge({ runs }), env: dispatch })).outputs.proceed, "true");
@@ -200,13 +189,13 @@ test("a hosted review lane stops when either its repository variable or its lane
 const LANE_PATHS = [".github/actions/resolve-config/", ".github/scripts/lib/github-client.mjs", "docs/conventions/pr-pipeline.yaml", "docs/conventions/pr-pipeline/pr-pipeline.schema.json"];
 
 test("every job whose gate reads a lane block installs resolve-config's packages and downloads standards first, and checks out what it reads", () => {
-  let gates = 0;
+  const gates = {};
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
       const steps = job.steps ?? [];
       const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? "") && step.with?.lane);
       if (at === -1) continue;
-      gates += 1;
+      gates[`${file} ${id}`] = steps[at].with.lane;
       const before = steps.slice(0, at);
       assert.ok(before.some((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? "")), `${file} ${id} installs resolve-config's packages`);
       const standards = before.find((step) => /download-standards@/.test(step.uses ?? ""));
@@ -217,7 +206,39 @@ test("every job whose gate reads a lane block installs resolve-config's packages
       for (const needed of LANE_PATHS) assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
     }
   }
-  assert.equal(gates, 4, "the read runner's check-broker, the scan's gate and the two hosted review gates");
+  assert.deepEqual(gates, LANE_GATES);
+});
+
+const LANE_GATES = {
+  "maintenance-measure-skill-edit.yml check-inputs": "maintenance-measure-skill-edit",
+  "maintenance-scan-architecture.yml gate": "maintenance-scan-architecture",
+  "pr-rate-merge-risk-leg.yml rate": "pr-rate-merge-risk",
+  "pr-review-hosted.yml check-kill-switch": "pr-review-hosted",
+  "pr-review-main.yml check-trigger": "pr-review-main",
+  "pr-review-security-hosted.yml check-kill-switch": "pr-review-security-hosted",
+  "pr-run-activity-read.yml check-broker": "${{ inputs.lane }}",
+  "pr-verify.yml check-intent": "pr-verify",
+  "pr-verify.yml check-intent-fallback": "pr-verify",
+  "pr-verify.yml check-intent-subscription": "pr-verify",
+};
+const READ_RUNNER_LANES = ["intake-triage", "pr-refine", "pr-unblock", "work-resolve-issue"];
+const UNWIRED = {
+  "pr-require-checks": "CI Status, a required check: stopping it would block every merge",
+  "pr-run-plugin-evals": "its workflow is outside this change's fence; CLAUDE_EVALS_DISABLED stays its switch",
+  "pr-merge": "its workflow is open in another pull request",
+  "work-unblock": "its workflow is open in another pull request",
+  "upstream-apply-changelog": "its workflow is open in another pull request",
+  "maintenance-tidy-code-upkeep": "its workflow is open in another pull request",
+  "maintenance-audit-lane-runs": "its workflow is open in another pull request",
+  "post-merge-test-mutation": "its workflow is open in another pull request",
+};
+
+test("every lane with a workflow here has a gate that reads its block, or a recorded reason it has none yet", () => {
+  const rules = JSON.parse(readFileSync(path.join(REPO, ".github/actions/resolve-config/lane-rules.json"), "utf8"));
+  const read = new Set([...Object.values(LANE_GATES).filter((lane) => !lane.includes("${{")), ...READ_RUNNER_LANES]);
+  for (const lane of Object.keys(rules).filter((id) => readdirSync(WORKFLOWS).includes(`${id}.yml`))) {
+    assert.ok(read.has(lane) !== Object.hasOwn(UNWIRED, lane), `${lane}: read by a gate, or recorded unwired, never both or neither`);
+  }
 });
 
 test("the shipped lanes keep today's behavior: every block is on, and only the scan carries a cap, its old default of 5", () => {

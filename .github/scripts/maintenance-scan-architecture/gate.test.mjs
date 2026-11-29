@@ -640,6 +640,12 @@ test("the gate honors force only on a dispatch, never on a schedule run", async 
   assert.equal((await runGate(root, { env: { EVENT_NAME: "workflow_dispatch", FORCE: "false" } })).reason, "lane-off");
 });
 
+test("the scan never starts without a cap: an unset max-open fails the gate step, which the shipped block sets", () => {
+  const env = { READS_CONFINED: "true", LANE_ENABLED: "true", EVERY_DAYS: "1", OPEN: "", LAST_RUN: "" };
+  assert.throws(() => gate({ root: REPO_ROOT, env: { ...env, MAX_OPEN: "" } }), /lanes\.maintenance-scan-architecture\.max-open is unset/);
+  assert.equal(parse(CONFIG).lanes[LANE]["max-open"], 5);
+});
+
 test("the gate stops no-merges when main has not moved since the last scan", async () => {
   const root = configRoot();
   const head = execFileSync("git", ["-C", root.dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();

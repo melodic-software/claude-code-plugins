@@ -216,9 +216,11 @@ false` or the section cannot be read, `at-cap` when the open issues carrying `op
 main run whose `done-job` job succeeded (read back through the newest 400 runs). `enabled: false`
 also turns every slot of the lane off. The read runner's `check-broker` gate passes its caller's
 lane (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), and the
-`pr-review-hosted` and `pr-review-security-hosted` gates pass theirs beside their variables; other
-lanes' gates read no section yet. `maintenance-scan-architecture` is on, with `max-open: 5` counting `source:
-architecture-improve`. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
+`pr-review-hosted` and `pr-review-security-hosted` gates pass theirs beside their variables, as do
+the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk` and
+`maintenance-measure-skill-edit`. `lane-gate.test.mjs` records every lane whose gates read no
+section yet with its reason. `maintenance-scan-architecture` is on, with `max-open: 5` counting
+`source: architecture-improve`; its gate step requires a cap. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
 check-kill-switch, which makes the `lane-off`, `at-cap` and `not-due` stops; its own step
 (`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the gate's outputs, never the API,
 and stops a run as `reads-unconfined` unless it sets `READS_CONFINED=true` (it does only while
