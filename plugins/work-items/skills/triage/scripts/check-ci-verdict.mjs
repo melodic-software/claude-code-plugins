@@ -48,6 +48,7 @@ export function checkVerdict(verdict, schema = SCHEMA) {
     problems.push(`labels is not a list of at most ${labels.maxItems} distinct label names`);
   }
   if (typeof verdict.needs_human !== "boolean") problems.push("needs_human is not true or false");
+  if ("needs_prototype" in verdict && typeof verdict.needs_prototype !== "boolean") problems.push("needs_prototype is not true or false");
   for (const key of Object.keys(DIMENSIONS)) {
     if (!fits(verdict[key], rules[key])) problems.push(`${key} is not one option key`);
   }
