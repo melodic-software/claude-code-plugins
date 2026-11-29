@@ -9,9 +9,9 @@ mscope::base_file() {
     return 0
   fi
   case "$OSTYPE" in
-  darwin*) printf '%s\n' "/Library/Application Support/ClaudeCode/managed-settings.json" ;;
-  msys* | cygwin*) printf '%s\n' "${PROGRAMFILES:-C:\\Program Files}\\ClaudeCode\\managed-settings.json" ;;
-  *) printf '%s\n' "/etc/claude-code/managed-settings.json" ;;
+    darwin*) printf '%s\n' "/Library/Application Support/ClaudeCode/managed-settings.json" ;;
+    msys* | cygwin*) printf '%s\n' "${PROGRAMFILES:-C:\\Program Files}\\ClaudeCode\\managed-settings.json" ;;
+    *) printf '%s\n' "/etc/claude-code/managed-settings.json" ;;
   esac
 }
 
@@ -30,17 +30,17 @@ mscope::remote_cache_file() {
 
 mscope::registry_keys() {
   case "$OSTYPE" in
-  msys* | cygwin*)
-    # portability-ok: the `\S` here is the literal first character of SOFTWARE
-    printf '%s\n' 'HKLM\SOFTWARE\Policies\ClaudeCode' 'HKCU\SOFTWARE\Policies\ClaudeCode'
-    ;;
-  *) ;;
+    msys* | cygwin*)
+      # portability-ok: the `\S` here is the literal first character of SOFTWARE
+      printf '%s\n' 'HKLM\SOFTWARE\Policies\ClaudeCode' 'HKCU\SOFTWARE\Policies\ClaudeCode'
+      ;;
+    *) ;;
   esac
 }
 
 mscope::plist_domain() {
   case "$OSTYPE" in
-  darwin*) printf '%s\n' "com.anthropic.claudecode" ;;
-  *) ;;
+    darwin*) printf '%s\n' "com.anthropic.claudecode" ;;
+    *) ;;
   esac
 }

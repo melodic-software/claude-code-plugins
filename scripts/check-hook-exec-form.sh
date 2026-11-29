@@ -13,8 +13,8 @@ on_hook() {
   local file="$1" where="$2" cmd="$5"
   [[ "$3" == exec ]] || return 0
   case "$cmd" in
-  */* | *\\*) return 0 ;;
-  *) ;;
+    */* | *\\*) return 0 ;;
+    *) ;;
   esac
   # shellcheck disable=SC2310  # allowed_exec_name is a pure loop test; it cannot fail unexpectedly
   if hook_configs::allowed_exec_name "$cmd"; then
@@ -27,15 +27,15 @@ on_hook() {
 
 on_unreadable() {
   case "$1" in
-  json)
-    echo "UNREADABLE HOOK CONFIG: ${2}: not parseable as JSON — this gate cannot clear it" >&2
-    errors=$((errors + 1))
-    ;;
-  frontmatter)
-    echo "UNREADABLE FRONTMATTER: ${2}:${3}: ${4}" >&2
-    errors=$((errors + 1))
-    ;;
-  *) ;;
+    json)
+      echo "UNREADABLE HOOK CONFIG: ${2}: not parseable as JSON — this gate cannot clear it" >&2
+      errors=$((errors + 1))
+      ;;
+    frontmatter)
+      echo "UNREADABLE FRONTMATTER: ${2}:${3}: ${4}" >&2
+      errors=$((errors + 1))
+      ;;
+    *) ;;
   esac
 }
 

@@ -2,8 +2,14 @@
 # GENERATED from lib/session-bridge/watch.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 curl_bin=${WATCH_CURL:-curl}
-command -v "$curl_bin" >/dev/null 2>&1 || { echo "missing prerequisite: curl (watch.sh needs it on PATH)" >&2; exit 2; }
-[[ -n "${1:-}" ]] || { echo "usage: watch.sh <data_dir>" >&2; exit 2; }
+command -v "$curl_bin" >/dev/null 2>&1 || {
+  echo "missing prerequisite: curl (watch.sh needs it on PATH)" >&2
+  exit 2
+}
+[[ -n "${1:-}" ]] || {
+  echo "usage: watch.sh <data_dir>" >&2
+  exit 2
+}
 abs_dir() { (cd "$1" 2>/dev/null && { pwd -W 2>/dev/null || pwd; }); }
 value() { sed -n "s/^$1=//p" "$2" | tr -d '\r'; }
 here=$(abs_dir "$(dirname "${BASH_SOURCE[0]}")")
@@ -11,18 +17,33 @@ conf="$here/session-bridge.conf"
 NAME=$(value NAME "$conf" 2>/dev/null)
 CONTROL=$(value CONTROL "$conf" 2>/dev/null)
 [[ "$NAME" =~ ^[a-z][a-z0-9-]*$ && "$CONTROL" =~ ^[A-Za-z0-9._-]+$ ]] ||
-  { echo "no valid NAME and CONTROL in $conf" >&2; exit 2; }
+  {
+    echo "no valid NAME and CONTROL in $conf" >&2
+    exit 2
+  }
 header="X-$(printf '%s' "${NAME:0:1}" | tr '[:lower:]' '[:upper:]')${NAME:1}-Token"
-dir=$(abs_dir "$1") || { echo "no such data dir: $1" >&2; exit 2; }
+dir=$(abs_dir "$1") || {
+  echo "no such data dir: $1" >&2
+  exit 2
+}
 env_file="$dir/.$NAME-session.env"
-[[ -f "$env_file" ]] || { echo "no $env_file: run $CONTROL ensure-running first" >&2; exit 2; }
+[[ -f "$env_file" ]] || {
+  echo "no $env_file: run $CONTROL ensure-running first" >&2
+  exit 2
+}
 PORT=$(value PORT "$env_file")
 TOKEN=$(value WATCH_TOKEN "$env_file")
 [[ -n "$TOKEN" ]] || TOKEN=$(value TOKEN "$env_file")
 WAIT_TIMEOUT=$(value WAIT_TIMEOUT "$env_file" | tr -dc '0-9')
 WAIT_TIMEOUT=${WAIT_TIMEOUT:-90}
-[[ -n "$PORT" && -n "$TOKEN" ]] || { echo "server not running (empty $env_file)" >&2; exit 2; }
-[[ "$PORT" =~ ^[0-9]+$ ]] || { echo "PORT in $env_file is not a number: re-run ensure-running" >&2; exit 2; }
+[[ -n "$PORT" && -n "$TOKEN" ]] || {
+  echo "server not running (empty $env_file)" >&2
+  exit 2
+}
+[[ "$PORT" =~ ^[0-9]+$ ]] || {
+  echo "PORT in $env_file is not a number: re-run ensure-running" >&2
+  exit 2
+}
 manifest="$here/../.claude-plugin/plugin.json"
 if [[ -f "$manifest" ]]; then
   installed=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)
@@ -117,8 +138,10 @@ while :; do
       printf -v payload '%s, "dataDir": "%s", "next": "%s"}' "${out%\}}" "$(json_escape "$dir")" "$(json_escape "$next")"
       { (umask 077 && rm -f "$dir/.watch-wake.json.tmp" && printf '%s\n' "$payload" >"$dir/.watch-wake.json.tmp") &&
         mv -f "$dir/.watch-wake.json.tmp" "$dir/.watch-wake.json"; } 2>/dev/null ||
-        { rm -f "$dir/.watch-wake.json" "$dir/.watch-wake.json.tmp"
-          echo "could not write $dir/.watch-wake.json: take the JSON line from this task's output" >&2; }
+        {
+          rm -f "$dir/.watch-wake.json" "$dir/.watch-wake.json.tmp"
+          echo "could not write $dir/.watch-wake.json: take the JSON line from this task's output" >&2
+        }
       printf '%s\n' "$payload"
       printf '%s' "$out" | sed -n 's/^{"seq": \([0-9]*\).*/\1/p' >"$dir/.watch-seq"
       if [[ "$out" == '{"seq": '*', "timedOut": false, "replayed": '* ]]; then

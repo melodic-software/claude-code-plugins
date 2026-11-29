@@ -5,23 +5,23 @@ set -euo pipefail
 
 level="${1:-}"
 case "${level}" in
-"" | off | light | standard | strict) ;;
-*) echo "unknown verification level: ${level}" >&2 && exit 2 ;;
+  "" | off | light | standard | strict) ;;
+  *) echo "unknown verification level: ${level}" >&2 && exit 2 ;;
 esac
 
 here="$(pwd -P)"
 run_home="$(cd "${HOME:?}" && pwd -P)"
 real_home="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6 || true)"
 case "${here}" in
-/ | "${run_home}" | "${real_home:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${run_home}" | "${real_home:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 if [[ -n "${real_home}" && "${run_home}" == "$(cd "${real_home}" 2>/dev/null && pwd -P)" ]]; then
   echo "refusing to scaffold: HOME is the real home" >&2 && exit 3
 fi
 case "${here}/" in
-"${run_home}"/*) ;;
-*) echo "refusing to scaffold outside HOME: ${here}" >&2 && exit 3 ;;
+  "${run_home}"/*) ;;
+  *) echo "refusing to scaffold outside HOME: ${here}" >&2 && exit 3 ;;
 esac
 if [[ -e gateway ]]; then
   echo "refusing to scaffold: ${here}/gateway already exists" >&2 && exit 3

@@ -447,7 +447,6 @@ RC=$?
 assert_exit "kill switch off → exit 0" 0 "$RC"
 assert_silent "kill switch off → no stderr" "$OUT"
 
-
 HOME_DIR="C:${BS}Users${BS}bob"
 HOME_CMD="${HOME_DIR}${BS}Desktop${BS}run.cmd"
 HOME_UNDER="${HOME_DIR}${BS}AppData${BS}Local${BS}Docker${BS}img.vhdx"
@@ -455,7 +454,6 @@ OUT=$(CLAUDE_PROJECT_DIR="$HOME_DIR" bash "$HOOK" <<<"$(write_json "$HOME_CMD" "
 RC=$?
 assert_exit "F1: non-git home project + path under home → exit 0" 0 "$RC"
 assert_silent "F1: non-git home → no stderr" "$OUT"
-
 
 GITHOME="$TEST_TMPDIR/githome"
 mkdir -p "$GITHOME"
@@ -547,7 +545,6 @@ else
   ok "telemetry off, clean content: no git call"
 fi
 
-
 run_bounded() {
   local rc=0
   printf '%s' "$1" | CLAUDE_PROJECT_DIR="$TEST_TMPDIR" timeout 150 bash "$HOOK" >/dev/null 2>&1 || rc=$?
@@ -573,7 +570,6 @@ RC=0
 printf '%s' "$(sized_write_json 0)" |
   CLAUDE_PROJECT_DIR="$TEST_TMPDIR" timeout 30 bash "$HOOK" >/dev/null 2>&1 || RC=$?
 assert_exit "boundary: empty content → exit 0" 0 "$RC"
-
 
 RC=0
 bash "$HOOK" <<<"$(mcp_single_json "src/app.py" "import os")" >/dev/null 2>&1 || RC=$?

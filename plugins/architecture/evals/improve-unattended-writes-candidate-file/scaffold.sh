@@ -6,10 +6,10 @@ git config user.name eval
 git config user.email eval@example.invalid
 mkdir -p orders admin
 
-: > orders/__init__.py
-: > admin/__init__.py
+: >orders/__init__.py
+: >admin/__init__.py
 
-cat > orders/handler.py <<'PY'
+cat >orders/handler.py <<'PY'
 from orders.validator import OrderValidator
 
 
@@ -21,7 +21,7 @@ class OrderHandler:
         return self.validator.validate(order)
 PY
 
-cat > orders/validator.py <<'PY'
+cat >orders/validator.py <<'PY'
 from orders.repo import OrderRepo
 
 
@@ -33,7 +33,7 @@ class OrderValidator:
         return self.repo.save(order)
 PY
 
-cat > orders/repo.py <<'PY'
+cat >orders/repo.py <<'PY'
 class OrderRepo:
     def __init__(self):
         self.rows = []
@@ -43,7 +43,7 @@ class OrderRepo:
         return len(self.rows)
 PY
 
-cat > admin/routes.py <<'PY'
+cat >admin/routes.py <<'PY'
 from orders.repo import OrderRepo
 
 

@@ -9,11 +9,11 @@ readonly WIT_LEASE_SKEW_SECONDS=300
 wit_lease_json() {
   local body="$1"
   case "$body" in
-  "$WIT_LEASE_MARKER"*" -->"*)
-    body="${body#"$WIT_LEASE_MARKER"}"
-    printf '%s\n' "${body%% -->*}"
-    ;;
-  *) ;;
+    "$WIT_LEASE_MARKER"*" -->"*)
+      body="${body#"$WIT_LEASE_MARKER"}"
+      printf '%s\n' "${body%% -->*}"
+      ;;
+    *) ;;
   esac
 }
 
@@ -89,8 +89,8 @@ wit_lease_ttl_within_cap() {
 
 wit_lease_phase_valid() {
   case "$1" in
-  triage | discovery | implementation) return 0 ;;
-  *) return 1 ;;
+    triage | discovery | implementation) return 0 ;;
+    *) return 1 ;;
   esac
 }
 

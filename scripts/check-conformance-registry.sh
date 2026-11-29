@@ -5,11 +5,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 cd "$SCRIPT_DIR/.." || exit 2
 
 case "${1:-}" in
-'' | --check) ;;
-*)
-  printf 'usage: %s [--check]\n' "${0##*/}" >&2
-  exit 2
-  ;;
+  '' | --check) ;;
+  *)
+    printf 'usage: %s [--check]\n' "${0##*/}" >&2
+    exit 2
+    ;;
 esac
 
 REGISTRY=docs/conformance-dimensions.md
@@ -68,18 +68,18 @@ while IFS= read -r line; do
   done < <(grep -oE "\`[^\`]+\`" <<<"$checks" || true)
 
   case "$ci" in
-  yes)
-    while IFS= read -r path; do
-      grep -qF -- "$path" "$CI_FILE" 2>/dev/null || finding "$id" "ci is yes but $CI_FILE does not run $path"
-    done < <(grep -oE 'scripts/[A-Za-z0-9_./-]*\.[a-z]+' <<<"$checks" || true)
-    ;;
-  indirect | no) ;;
-  *) finding "$id" "ci '$ci' is not yes, indirect or no" ;;
+    yes)
+      while IFS= read -r path; do
+        grep -qF -- "$path" "$CI_FILE" 2>/dev/null || finding "$id" "ci is yes but $CI_FILE does not run $path"
+      done < <(grep -oE 'scripts/[A-Za-z0-9_./-]*\.[a-z]+' <<<"$checks" || true)
+      ;;
+    indirect | no) ;;
+    *) finding "$id" "ci '$ci' is not yes, indirect or no" ;;
   esac
 
   case "$scope" in
-  plugin | fleet) ;;
-  *) finding "$id" "scope '$scope' is not plugin or fleet" ;;
+    plugin | fleet) ;;
+    *) finding "$id" "scope '$scope' is not plugin or fleet" ;;
   esac
 done <"$REGISTRY"
 

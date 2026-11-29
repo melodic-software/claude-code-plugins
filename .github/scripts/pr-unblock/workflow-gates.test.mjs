@@ -1,4 +1,5 @@
 // test-scope: .github/actions/select-pr-unblock-activity/action.yml
+// test-scope: .github/scripts/pr-unblock/fixtures/artifacts-46196013228-none.json .github/scripts/pr-unblock/fixtures/artifacts-46196579344-fail.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -1264,8 +1265,8 @@ test("every read-runner lane starts its fallback call only on its handoff jobs' 
 });
 
 test("pr-dispatch-feedback.yml: post-verify-notes reads the names write-verdict.mjs NAME allows, pass names included", () => {
-  const step = jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n").split("\n      - name: ").find((text) => text.startsWith("Download the verdict"));
-  assert.ok(step, "the download step");
+  const step = jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n").split("\n      - name: ").find((text) => text.startsWith("List the verdict"));
+  assert.ok(step, "the listing step");
   const listFilter = /listed=\$\(jq -r '([^']+)' <<<"\$listing"\)/.exec(step)?.[1];
   const nameFilter = /names=\$\(jq -Rr '([^']+)' <<<"\$listed"\)/.exec(step)?.[1];
   assert.ok(listFilter && nameFilter, "the step's two filters");
@@ -1329,14 +1330,76 @@ function stepScript(step) {
     .join("\n");
 }
 
-test("post-verify-notes fails at the kill switch only for a pr-verify run that succeeded", () => {
-  const step = stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Stop on the kill switch");
-  const gate = ifAt(step, step.findIndex((line) => /^ {8}if: /.test(line)), 8);
-  const fails = (proceed, conclusion) => evaluate(gate, { "steps.kill.outputs.proceed": proceed, "github.event.workflow_run.conclusion": conclusion });
-  assert.equal(fails("false", "success"), true);
-  assert.equal(fails("", "success"), true, "an unreadable switch stops it too");
-  assert.equal(fails("false", "failure"), false, "a pr-verify run its own kill switch stopped");
-  assert.equal(fails("true", "success"), false);
+const VERIFY_RUN = { none: "46196013228", fail: "46196579344" };
+
+function verifyNotesSteps() {
+  return jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n").split("\n      - name: ").slice(1).map((text) => {
+    const lines = `      - name: ${text}`.split("\n");
+    const at = lines.findIndex((line) => /^ {8}if: /.test(line));
+    return { name: lines[0].slice("      - name: ".length), lines, gate: at === -1 ? "" : ifAt(lines, at, 8).replace(/\s+# zizmor: .*$/, "") };
+  });
+}
+
+function listVerdict(run) {
+  const step = verifyNotesSteps().find(({ name }) => name === "List the verdict");
+  assert.ok(step, "post-verify-notes has a listing step");
+  const dir = mkdtempSync(join(tmpdir(), "list-verdict-"));
+  try {
+    const fixture = new URL(`./fixtures/artifacts-${VERIFY_RUN[run]}-${run}.json`, import.meta.url).pathname;
+    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\nexec cat ${JSON.stringify(fixture)}\n`, { mode: 0o755 });
+    const output = join(dir, "output");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-e", "-c", stepScript(step.lines)], {
+      cwd: dir,
+      env: { PATH: `${dir}:${process.env.PATH}`, RUN_ID: VERIFY_RUN[run], GITHUB_REPOSITORY: "melodic-software/claude-code-plugins", GITHUB_OUTPUT: output },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return { stdout: result.stdout, outputs: Object.fromEntries([...readFileSync(output, "utf8").matchAll(/^([a-z-]+)=(.*)$/gm)].map((m) => [m[1], m[2]])) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("post-verify-notes stops after the checkout and its counted listing read on a pr-verify run that uploaded no verdict", () => {
+  const { stdout, outputs } = listVerdict("none");
+  assert.deepEqual(outputs, {}, "a run with no artifacts names no verdict");
+  assert.match(stdout, /^::notice::run 46196013228 uploaded no verdict; nothing to post$/m);
+  const steps = verifyNotesSteps();
+  const at = steps.findIndex(({ name }) => name === "List the verdict");
+  assert.deepEqual(steps.slice(0, at).map(({ name }) => name), ["Resolve main's tip", "Check out the default branch tip"], "only the checkout that holds the counted client comes first");
+  const context = {
+    "steps.list.outputs.name": "",
+    "steps.kill.outputs.proceed": "",
+    "steps.verdict.outputs.name": "",
+    "steps.post.outputs.head-sha": "",
+    "steps.post.outputs.pass-head-sha": "",
+    "steps.deferred.outputs.name": "",
+    "steps.scan-upload.outputs.clean": "",
+    "github.event.workflow_run.conclusion": "success",
+    "github.run_attempt": "2",
+    "github.triggering_actor": "github-actions[bot]",
+  };
+  const ran = steps.slice(at + 1).filter(({ gate }) => gate === "" || evaluate(gate, context));
+  assert.deepEqual(ran.map(({ name }) => name), ["Log the API budget at the end"], "standards, Node, the kill switch and its stop on a successful run all skip; the budget log still runs");
+});
+
+test("post-verify-notes lists a FAIL a pr-verify run uploaded and downloads it by the listed id behind the kill switch", () => {
+  const { outputs } = listVerdict("fail");
+  assert.deepEqual(outputs, { name: "pr-verify-19861-69137e25841db0da5bdfe239fafe59d4f9de5866-fail-i19782", id: "15284181448" }, "the FAIL verdict, not its index artifacts");
+  const steps = Object.fromEntries(verifyNotesSteps().map(({ name, gate }) => [name, gate]));
+  const listed = { "steps.list.outputs.name": outputs.name };
+  for (const name of ["Download standards", "Set up Node", "Check the kill switch"]) {
+    assert.equal(evaluate(steps[name], listed), true, name);
+  }
+  const stops = (proceed, conclusion, name = outputs.name) => evaluate(steps["Stop on the kill switch"], { "steps.list.outputs.name": name, "steps.kill.outputs.proceed": proceed, "github.event.workflow_run.conclusion": conclusion });
+  assert.equal(stops("false", "success"), true, "the switch fails the run so the reconciler re-runs it");
+  assert.equal(stops("", "success"), true, "an unreadable switch stops it too");
+  assert.equal(stops("false", "failure"), false, "a pr-verify run its own kill switch stopped");
+  assert.equal(stops("true", "success"), false);
+  assert.equal(stops("", "success", ""), false, "a run with no verdict has nothing for the reconciler to apply");
+  assert.equal(evaluate(steps["Download the verdict"], { "steps.kill.outputs.proceed": "true" }), true);
+  assert.equal(evaluate(steps["Download the verdict"], { "steps.kill.outputs.proceed": "false" }), false);
 });
 
 test("post-verify-notes names a deferred verdict exactly as recoverDeferred reads it", () => {

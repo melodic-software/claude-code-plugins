@@ -55,28 +55,28 @@ word="${ARG// /+}"
 max="${LIMIT:-25}"
 
 case "$MODE" in
-rhyme) query="rel_rhy=$word" ;;
-near) query="rel_nry=$word" ;;
-cons) query="rel_cns=$word" ;;
-syn | ant | trg | jja | jjb) query="rel_$MODE=$word" ;;
-means) query="ml=$word" ;;
-sounds) query="sl=$word" ;;
-pattern) query="sp=$word" ;;
-syllables)
-  query="sp=$word"
-  max=5
-  ;;
-family)
-  near=$(fetch "rel_nry=$word")
-  cons=$(fetch "rel_cns=$word")
-  echo "$near $cons" | jq -s 'add | unique_by(.word) | sort_by(-(.score // 0))' | emit_tsv
-  exit 0
-  ;;
-*)
-  echo "unknown mode: $MODE" >&2
-  usage
-  exit 1
-  ;;
+  rhyme) query="rel_rhy=$word" ;;
+  near) query="rel_nry=$word" ;;
+  cons) query="rel_cns=$word" ;;
+  syn | ant | trg | jja | jjb) query="rel_$MODE=$word" ;;
+  means) query="ml=$word" ;;
+  sounds) query="sl=$word" ;;
+  pattern) query="sp=$word" ;;
+  syllables)
+    query="sp=$word"
+    max=5
+    ;;
+  family)
+    near=$(fetch "rel_nry=$word")
+    cons=$(fetch "rel_cns=$word")
+    echo "$near $cons" | jq -s 'add | unique_by(.word) | sort_by(-(.score // 0))' | emit_tsv
+    exit 0
+    ;;
+  *)
+    echo "unknown mode: $MODE" >&2
+    usage
+    exit 1
+    ;;
 esac
 
 fetch "$query" | emit_tsv

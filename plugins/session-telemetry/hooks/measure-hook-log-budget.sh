@@ -34,30 +34,30 @@ need_value() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --samples)
-    need_value "$@"
-    SAMPLES="$2"
-    shift 2
-    ;;
-  --record)
-    need_value "$@"
-    RECORD="$2"
-    shift 2
-    ;;
-  --check-doc)
-    need_value "$@"
-    CHECK_DOC="$2"
-    shift 2
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --samples)
+      need_value "$@"
+      SAMPLES="$2"
+      shift 2
+      ;;
+    --record)
+      need_value "$@"
+      RECORD="$2"
+      shift 2
+      ;;
+    --check-doc)
+      need_value "$@"
+      CHECK_DOC="$2"
+      shift 2
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -103,10 +103,10 @@ fi
 
 host_kind() {
   case "${OSTYPE:-}" in
-  msys* | cygwin*) printf 'windows-git-bash' ;;
-  linux*) printf 'linux' ;;
-  darwin*) printf 'macos' ;;
-  *) printf 'other' ;;
+    msys* | cygwin*) printf 'windows-git-bash' ;;
+    linux*) printf 'linux' ;;
+    darwin*) printf 'macos' ;;
+    *) printf 'other' ;;
   esac
 }
 
@@ -274,13 +274,14 @@ if touch -t "$stamp" "$LS_DIR/first" "$LS_DIR/second"; then
   # shellcheck disable=SC2012 # ls -t is the ordering under measurement, not a file listing
   ls_order="$(ls -t "$LS_DIR" | tr '\n' ' ' | sed 's/ $//')"
   if command -v python3 >/dev/null 2>&1; then
-    ls_resolution="$(python3 - "$LS_DIR/first" "$LS_DIR/second" <<'PY'
+    ls_resolution="$(
+      python3 - "$LS_DIR/first" "$LS_DIR/second" <<'PY'
 import os, sys
 a = int(os.stat(sys.argv[1]).st_mtime)
 b = int(os.stat(sys.argv[2]).st_mtime)
 print("same-second" if a == b else "distinct-seconds")
 PY
-)"
+    )"
   else
     ls_resolution="python-missing"
   fi
@@ -305,7 +306,8 @@ late_eof="$(
 
 HOST="$(host_kind)"
 WHEN="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-capture="$(cat <<EOF
+capture="$(
+  cat <<EOF
 host: $HOST
 ostype: ${OSTYPE:-unknown}
 uname_s: $(uname -s)

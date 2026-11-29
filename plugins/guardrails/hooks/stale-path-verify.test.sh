@@ -58,9 +58,7 @@ TARGET="$REPO/notes.md"
 
 GUARD_UNDER_TEST="$HOOK"
 
-
 assert_run_helpers_propagate_exit
-
 
 run 'The shared spoke is `plugins/re-anchor/context/re-anchor-audit-correct.md` today.'
 assert_exit "deleted path in code span → exit 0 (advisory)" 0 "$?"
@@ -192,7 +190,6 @@ RC=$?
 assert_exit "generic root package.json mention → exit 0" 0 "$RC"
 assert_silent "generic root package.json mention stays quiet after root deletion" "$OUT"
 
-
 run 'Consumers put their suite under `.claude/testing/e2e.md`.'
 assert_exit "consumer config path → exit 0" 0 "$?"
 assert_silent "consumer config path never in this repo → silent" "$OUT"
@@ -261,7 +258,6 @@ RC=$?
 assert_exit "non-markdown file → exit 0" 0 "$RC"
 assert_silent "non-markdown file → not scanned" "$OUT"
 
-
 UNBORN="$TEST_TMPDIR/unborn"
 mkdir -p "$UNBORN/docs"
 git -C "$UNBORN" init -q
@@ -282,7 +278,6 @@ OUT=$(CLAUDE_PROJECT_DIR="$NOGIT" bash "$HOOK" \
 RC=$?
 assert_exit "non-git directory → exit 0" 0 "$RC"
 assert_silent "non-git directory → silent" "$OUT"
-
 
 SPARSE="$TEST_TMPDIR/sparse"
 mkdir -p "$SPARSE/docs"
@@ -358,7 +353,6 @@ else
     '|| -L "$REPO_ROOT/${cand%/}"'
 fi
 
-
 SHALLOW_REPO="$TEST_TMPDIR/shallow"
 if git clone -q --no-local --depth 1 "$REPO" "$SHALLOW_REPO" >/dev/null 2>&1 &&
   [[ "$(git -C "$SHALLOW_REPO" rev-parse --is-shallow-repository 2>/dev/null | tr -d '\r')" == "true" ]]; then
@@ -395,7 +389,6 @@ if git clone -q --no-local --depth 1 "$REPO" "$SHALLOW_REPO" >/dev/null 2>&1 &&
 else
   bad "shallow clone: fixture could not be built"
 fi
-
 
 WALK_REPO="$TEST_TMPDIR/walkfail"
 mkdir -p "$WALK_REPO/docs"
@@ -443,13 +436,11 @@ else
   bad "incomplete history walk: fixture could not be built"
 fi
 
-
 OUT=$(CLAUDE_PROJECT_DIR="$REPO" CLAUDE_PLUGIN_OPTION_STALE_PATH_VERIFY_ENABLED=false \
   bash "$HOOK" <<<"$(write_json "$TARGET" 'Cite `plugins/re-anchor/context/re-anchor-audit-correct.md`.')" 2>&1)
 RC=$?
 assert_exit "kill switch → exit 0" 0 "$RC"
 assert_silent "kill switch → silent" "$OUT"
-
 
 OUT=$(bash "$HOOK" </dev/null 2>&1)
 RC=$?
@@ -469,7 +460,6 @@ UNI_TARGET="$UNI_REPO/notes.md"
 out=$(CLAUDE_PROJECT_DIR="$UNI_REPO" bash "$HOOK" <<<"$(write_json "$UNI_TARGET" 'See `docs/café.md`.')" 2>&1)
 assert_contains "non-ASCII deleted path fires" "$out" "  docs/café.md"
 
-
 HOOK_SRC=$(cat "$HOOK")
 
 assert_contains "jq guard: uses hook::require jq" "$HOOK_SRC" 'hook::require jq'
@@ -488,7 +478,6 @@ assert_contains "history walk includes merge commits" "$HOOK_SRC" 'log HEAD -m'
 assert_contains "history walk is scoped to HEAD, not --all" "$HOOK_SRC" 'log HEAD'
 assert_absent "history walk does not read --all" "$HOOK_SRC" 'log --all'
 assert_contains "root basename ambiguity discriminator" "$HOOK_SRC" 'root_basename_is_ambiguous'
-
 
 TEL="$(mktemp "$TEST_TMPDIR/tmp.XXXXXXXXXX")"
 SINK="$(make_sink "cat >\"$TEL\"")"

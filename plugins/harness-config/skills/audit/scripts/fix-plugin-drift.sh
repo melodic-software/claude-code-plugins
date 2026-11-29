@@ -5,30 +5,29 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-
 MODE="dry-run"
 INPUT_JSON=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --yes | -y)
-    MODE="apply"
-    shift
-    ;;
-  --dry-run)
-    MODE="dry-run"
-    shift
-    ;;
-  --input)
-    if [[ $# -lt 2 ]]; then
-      echo "Missing value for --input" >&2
-      exit 2
-    fi
-    INPUT_JSON="$2"
-    shift 2
-    ;;
-  --help | -h)
-    cat <<'EOF'
+    --yes | -y)
+      MODE="apply"
+      shift
+      ;;
+    --dry-run)
+      MODE="dry-run"
+      shift
+      ;;
+    --input)
+      if [[ $# -lt 2 ]]; then
+        echo "Missing value for --input" >&2
+        exit 2
+      fi
+      INPUT_JSON="$2"
+      shift 2
+      ;;
+    --help | -h)
+      cat <<'EOF'
 Apply plugin drift fixes to .claude/settings.json from check-plugin-drift.sh findings:
 remove ORPHAN entries set to exactly false; report everything else for a person.
 
@@ -43,15 +42,14 @@ Env: CLAUDE_SETTINGS_FILE (project settings.json), SETTINGS_AUDIT_FIXTURE_DIR
 Exit: 0 plan printed or applied; non-zero on any failed check, refused apply or
 failed read-back.
 EOF
-    exit 0
-    ;;
-  *)
-    echo "Unknown arg: $1" >&2
-    exit 2
-    ;;
+      exit 0
+      ;;
+    *)
+      echo "Unknown arg: $1" >&2
+      exit 2
+      ;;
   esac
 done
-
 
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 RESOLVE_SCOPES_LIB="$PLUGIN_ROOT/lib/resolve-scopes.sh"
@@ -86,7 +84,6 @@ fi
 USER_DIR=""
 scopes::user_dir_to USER_DIR
 
-
 if [[ -n "${NO_COLOR:-}" || ! -t 1 ]]; then
   RED="" YELLOW="" GREEN="" CYAN="" RESET=""
 else
@@ -109,7 +106,6 @@ print_remediation() {
     printf '  %s\n' "$1"
   fi
 }
-
 
 TMP_JSON=""
 TMP_SETTINGS=""
@@ -160,7 +156,6 @@ if ! jq -s -e 'length == 1 and (.[0] | type == "array" and (any(.[]; type != "ob
   exit 2
 fi
 
-
 findings() {
   local out
   out=$(jq -c "[.[] | select(.status == \"ok\") | $1] | unique" "$INPUT_JSON") || return 1
@@ -210,7 +205,6 @@ skipped_count=$(count "$skipped_json")
 ok_count=$(jq -j '[.[] | select(.status == "ok")] | length' "$INPUT_JSON") ||
   findings_failed "marketplace status"
 
-
 print_list() {
   local indent="$1" entry
   while IFS= read -r entry; do
@@ -237,7 +231,6 @@ if [[ "$remove_count" -eq 0 && "$manual_count" -eq 0 && "$new_count" -eq 0 && "$
   printf '%sNo drift detected, nothing to do.%s\n' "$GREEN" "$RESET"
   exit 0
 fi
-
 
 LOWER_FILES=()
 LOWER_CLOSED=""
@@ -403,7 +396,6 @@ if [[ "$remove_count" -eq 0 ]]; then
   printf '%sNothing to apply%s (no pending removal).\n' "$YELLOW" "$RESET"
   exit 0
 fi
-
 
 if [[ "$MODE" != "apply" ]]; then
   printf '%sDry-run only.%s Re-run with %s--yes%s to apply the removals.\n' \

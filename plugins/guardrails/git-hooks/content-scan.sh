@@ -19,8 +19,8 @@ scan_tool() {
   command "$tool" "$@"
   rc=$?
   case "$tool:$rc" in
-  *:0 | *:141 | grep:1) ;;
-  *) printf 'guardrails: %s exited %s during the content scan\n' "$tool" "$rc" >>"$scan_error" ;;
+    *:0 | *:141 | grep:1) ;;
+    *) printf 'guardrails: %s exited %s during the content scan\n' "$tool" "$rc" >>"$scan_error" ;;
   esac
   return "$rc"
 }
@@ -37,8 +37,8 @@ path_exempt() {
   local e
   for e in ${repo_exempt[@]+"${repo_exempt[@]}"}; do
     case "$e" in
-    */) [[ "$1" == "$e"* ]] && return 0 ;;
-    *) [[ "$1" == "$e" ]] && return 0 ;;
+      */) [[ "$1" == "$e"* ]] && return 0 ;;
+      *) [[ "$1" == "$e" ]] && return 0 ;;
     esac
   done
   builtin_exempt "$1"
@@ -46,22 +46,22 @@ path_exempt() {
 
 builtin_exempt() {
   case "$1" in
-  *.claude/hooks/* | *.lefthook/*) return 0 ;;
-  *settings.local.json | *CLAUDE.local.md) return 0 ;;
-  */.venv/* | .venv/* | */node_modules/* | node_modules/*) return 0 ;;
-  *.env.example | *.env.sample | *.env.template) return 0 ;;
-  *.claude/skills/*/context/* | *.claude/skills/*/completed/*) return 0 ;;
-  */lib/secret-detection/* | */lib/path-detection/*) return 0 ;;
-  .githooks/guardrails/secret-patterns.sh | .githooks/guardrails/hardcoded-path-patterns.sh | \
-    .githooks/guardrails/machine-path-patterns.sh) return 0 ;;
-  *) return 1 ;;
+    *.claude/hooks/* | *.lefthook/*) return 0 ;;
+    *settings.local.json | *CLAUDE.local.md) return 0 ;;
+    */.venv/* | .venv/* | */node_modules/* | node_modules/*) return 0 ;;
+    *.env.example | *.env.sample | *.env.template) return 0 ;;
+    *.claude/skills/*/context/* | *.claude/skills/*/completed/*) return 0 ;;
+    */lib/secret-detection/* | */lib/path-detection/*) return 0 ;;
+    .githooks/guardrails/secret-patterns.sh | .githooks/guardrails/hardcoded-path-patterns.sh | \
+      .githooks/guardrails/machine-path-patterns.sh) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
 secret_exempt() {
   case "$1" in
-  *tests/fixtures/* | *tests/testdata/* | *Tests/fixtures/* | *Tests/testdata/*) return 0 ;;
-  *) builtin_exempt "$1" ;;
+    *tests/fixtures/* | *tests/testdata/* | *Tests/fixtures/* | *Tests/testdata/*) return 0 ;;
+    *) builtin_exempt "$1" ;;
   esac
 }
 
@@ -180,13 +180,13 @@ content_scan() {
     local -a staged=() blobs=() sizes=() retyped=()
     while IFS= read -r -d '' meta && IFS= read -r -d '' f; do
       case "${meta##* }" in
-      R* | C*) IFS= read -r -d '' f || break ;;
-      *) ;;
+        R* | C*) IFS= read -r -d '' f || break ;;
+        *) ;;
       esac
       rest="${meta#* }"
       case "${rest%% *}" in
-      100644 | 100755) ;;
-      *) continue ;;
+        100644 | 100755) ;;
+        *) continue ;;
       esac
       [[ "${meta##* }" == T ]] && retyped+=("$f")
       rest="${rest#* }"
@@ -230,8 +230,14 @@ content_scan() {
     fi
     if src_has_nul "$src"; then
       secret_exempt "$f" && continue
-      text="$(tr '\0' ' ' <"$src"; printf x)"
-      packed="$(tr -d '\0' <"$src"; printf x)"
+      text="$(
+        tr '\0' ' ' <"$src"
+        printf x
+      )"
+      packed="$(
+        tr -d '\0' <"$src"
+        printf x
+      )"
       {
         secrets::scan_text "${text%x}"
         echo --
@@ -244,10 +250,16 @@ content_scan() {
     fi
     sink="$out"
     if [[ "$f" == *[\"\\[:cntrl:]]* ]]; then
-      text="$(cat -- "$src"; printf x)"
+      text="$(
+        cat -- "$src"
+        printf x
+      )"
       sink="$whole"
     else
-      text="$(added_only "$f" <"$src"; printf x)"
+      text="$(
+        added_only "$f" <"$src"
+        printf x
+      )"
     fi
     text="${text%x}"
     [[ "$text" == *[![:space:]]* ]] || continue

@@ -47,8 +47,8 @@ fwg::segment() {
   ((i < n)) || return 0
   cmd="${words[i]##*/}"
   case "$cmd" in
-  echo | printf) return 0 ;;
-  *) ;;
+    echo | printf) return 0 ;;
+    *) ;;
   esac
   for r in ${FWG_RUNNERS[@]+"${FWG_RUNNERS[@]}"}; do
     [[ "${r// /}" == "$cmd" ]] && forwards=1
@@ -56,12 +56,12 @@ fwg::segment() {
   for ((i++; i < n; i++)); do
     [[ "${HOOK_SEG_WORD_QUOTED[i]-0}" == 0 ]] || continue
     case "${words[i]}" in
-    --) ((forwards)) || return 0 ;;
-    --watch)
-      FWG_HIT=watch
-      return 0
-      ;;
-    *) ;;
+      --) ((forwards)) || return 0 ;;
+      --watch)
+        FWG_HIT=watch
+        return 0
+        ;;
+      *) ;;
     esac
   done
   return 0
@@ -88,37 +88,37 @@ fwg::bare_text() {
     c="${BASH_REMATCH[2]}"
     rest="${BASH_REMATCH[3]}"
     case "$c" in
-    "'")
-      if [[ "$out" == *'$' ]]; then
-        while [[ "$rest" =~ $ansi_re ]]; do
+      "'")
+        if [[ "$out" == *'$' ]]; then
+          while [[ "$rest" =~ $ansi_re ]]; do
+            rest="${BASH_REMATCH[3]}"
+            [[ "${BASH_REMATCH[2]}" == "'" ]] && break
+          done
+        elif [[ "$rest" == *"'"* ]]; then
+          rest="${rest#*\'}"
+        fi
+        out+=Q
+        ;;
+      '"')
+        while [[ "$rest" =~ $dq_re ]]; do
           rest="${BASH_REMATCH[3]}"
-          [[ "${BASH_REMATCH[2]}" == "'" ]] && break
+          [[ "${BASH_REMATCH[2]}" == '"' ]] && break
         done
-      elif [[ "$rest" == *"'"* ]]; then
-        rest="${rest#*\'}"
-      fi
-      out+=Q
-      ;;
-    '"')
-      while [[ "$rest" =~ $dq_re ]]; do
-        rest="${BASH_REMATCH[3]}"
-        [[ "${BASH_REMATCH[2]}" == '"' ]] && break
-      done
-      out+=Q
-      ;;
-    \\)
-      rest="${rest:1}"
-      out+=Q
-      ;;
-    '#')
-      if [[ -z "$out" || "$out" =~ $cmt_re ]]; then
-        if [[ "$rest" == *"$FWG_NL"* ]]; then rest="${rest#*"$FWG_NL"}"; else rest=""; fi
-        out+="$FWG_NL"
-      else
-        out+='#'
-      fi
-      ;;
-    *) ;;
+        out+=Q
+        ;;
+      \\)
+        rest="${rest:1}"
+        out+=Q
+        ;;
+      '#')
+        if [[ -z "$out" || "$out" =~ $cmt_re ]]; then
+          if [[ "$rest" == *"$FWG_NL"* ]]; then rest="${rest#*"$FWG_NL"}"; else rest=""; fi
+          out+="$FWG_NL"
+        else
+          out+='#'
+        fi
+        ;;
+      *) ;;
     esac
   done
   FWG_BARE="$out$rest"

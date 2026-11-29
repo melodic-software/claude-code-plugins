@@ -11,8 +11,8 @@ feature="$1" part="$2" kind="$3" where="$4"
 [[ -n "$feature" && "$feature" != *$'\n'* && "$part" != *$'\n'* ]] ||
   die "feature must be non-empty, and feature and part one line each"
 case "$kind" in
-result-not-met | error | crash | refusal | no-output | garbled-output) ;;
-*) die "unknown kind '$kind'" ;;
+  result-not-met | error | crash | refusal | no-output | garbled-output) ;;
+  *) die "unknown kind '$kind'" ;;
 esac
 [[ "$where" =~ ^([1-9][0-9]*|proof|run)$ ]] || die "where must be a step number, proof or run, not '$where'"
 

@@ -273,20 +273,20 @@ for r in orchestrator worker verifier retrieval; do
   for f in model effort $workload_fields; do
     basis="$(awk -F '\t' -v r="$r" -v k="basis_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
     case "$basis" in
-    upstream)
-      ptr="$(awk -F '\t' -v r="$r" -v k="pointer_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
-      claim="$(awk -F '\t' -v r="$r" -v k="claim_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
-      if [[ "$ptr" == https://*#* && -n "$claim" ]]; then
-        pass "$r.$f: upstream basis names an anchored pointer and a claim"
-      else
-        fail "$r.$f: upstream basis names an anchored pointer and a claim" "pointer_$f URL#anchor and claim_$f" "pointer='$ptr' claim='$claim'"
-      fi
-      ;;
-    judgment)
-      reason="$(awk -F '\t' -v r="$r" -v k="reason_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
-      if [[ -n "$reason" ]]; then pass "$r.$f: judgment basis gives a reason"; else fail "$r.$f: judgment basis gives a reason" "reason_$f" "(none)"; fi
-      ;;
-    *) fail "$r.$f: basis recorded" "upstream or judgment" "'$basis'" ;;
+      upstream)
+        ptr="$(awk -F '\t' -v r="$r" -v k="pointer_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
+        claim="$(awk -F '\t' -v r="$r" -v k="claim_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
+        if [[ "$ptr" == https://*#* && -n "$claim" ]]; then
+          pass "$r.$f: upstream basis names an anchored pointer and a claim"
+        else
+          fail "$r.$f: upstream basis names an anchored pointer and a claim" "pointer_$f URL#anchor and claim_$f" "pointer='$ptr' claim='$claim'"
+        fi
+        ;;
+      judgment)
+        reason="$(awk -F '\t' -v r="$r" -v k="reason_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
+        if [[ -n "$reason" ]]; then pass "$r.$f: judgment basis gives a reason"; else fail "$r.$f: judgment basis gives a reason" "reason_$f" "(none)"; fi
+        ;;
+      *) fail "$r.$f: basis recorded" "upstream or judgment" "'$basis'" ;;
     esac
   done
 done

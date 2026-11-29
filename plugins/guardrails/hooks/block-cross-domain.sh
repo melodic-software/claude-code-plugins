@@ -42,9 +42,9 @@ TOOL_NAME="${HOOK_JQ_FIELDS[1]:-Bash}"
 BCD_CWD_RAW="${HOOK_JQ_FIELDS[2]}"
 
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) BCD_OS=windows ;;
-darwin*) BCD_OS=macos ;;
-*) BCD_OS=linux ;;
+  msys* | cygwin* | win32) BCD_OS=windows ;;
+  darwin*) BCD_OS=macos ;;
+  *) BCD_OS=linux ;;
 esac
 
 BCD_FORMAT=7
@@ -346,13 +346,13 @@ bcd::names() {
     [[ "$t" == *"$n"* ]] || continue
     if ((BCD_NEEDLE_PATH[i] == 3)); then
       case "$t" in
-      "$n" | "$n"[!a-z0-9._]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._]*) ;;
-      *) continue ;;
+        "$n" | "$n"[!a-z0-9._]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._]*) ;;
+        *) continue ;;
       esac
     else
       case "$t" in
-      "$n" | "$n"[!a-z0-9._-]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._-]*) ;;
-      *) continue ;;
+        "$n" | "$n"[!a-z0-9._-]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._-]*) ;;
+        *) continue ;;
       esac
     fi
     if ((BCD_NEEDLE_PATH[i] == 2 && BCD_DOTDOT == 0)) && [[ -n "$BCD_CWD_DOMAIN" && " ${BCD_NEEDLE_FROM[i]} " == *" $BCD_CWD_DOMAIN "* ]]; then
@@ -400,8 +400,8 @@ bcd::spend_open() {
       continue
     fi
     case "${rest:0:1}" in
-    '' | / | ' ' | $'\t' | $'\n' | ';' | '&' | '|' | '<' | '>' | '(' | ')') ;;
-    *) bcd::named "$2" 2 ;;
+      '' | / | ' ' | $'\t' | $'\n' | ';' | '&' | '|' | '<' | '>' | '(' | ')') ;;
+      *) bcd::named "$2" 2 ;;
     esac
     out+="$pre "
   done
@@ -463,8 +463,8 @@ bcd::foreign_marker() {
     n=${BCD_NEEDLE[i]}
     [[ "$t" == *"$n"* && "$BCD_OWN_MARKERS" != *$'\n'"$n"$'\n'* ]] || continue
     case "$t" in
-    "$n" | "$n"[!a-z0-9._-]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._-]*) return 0 ;;
-    *) ;;
+      "$n" | "$n"[!a-z0-9._-]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._-]*) return 0 ;;
+      *) ;;
     esac
   done
   return 1
@@ -519,10 +519,10 @@ bcd::identity_var() {
   local u
   bcd::env_name_to u "$1"
   case "$u" in
-  GH_CONFIG_DIR | AZURE_CONFIG_DIR | GIT_AUTHOR_NAME | GIT_AUTHOR_EMAIL | GIT_COMMITTER_NAME | GIT_COMMITTER_EMAIL)
-    bcd::check "$u" "$2"
-    ;;
-  *) ;;
+    GH_CONFIG_DIR | AZURE_CONFIG_DIR | GIT_AUTHOR_NAME | GIT_AUTHOR_EMAIL | GIT_COMMITTER_NAME | GIT_COMMITTER_EMAIL)
+      bcd::check "$u" "$2"
+      ;;
+    *) ;;
   esac
 }
 
@@ -530,10 +530,10 @@ bcd::identity_var() {
 bcd::git_key() {
   local k=${2,,}
   case "$k" in
-  user.email | user.name | author.email | author.name | committer.email | committer.name | remote.*.url | remote.*.pushurl)
-    bcd::check "$1 $k" "$3"
-    ;;
-  *) ;;
+    user.email | user.name | author.email | author.name | committer.email | committer.name | remote.*.url | remote.*.pushurl)
+      bcd::check "$1 $k" "$3"
+      ;;
+    *) ;;
   esac
 }
 
@@ -543,19 +543,19 @@ bcd::git_config() {
   shift
   local -a g=("$@") pos=()
   n=${#g[@]}
-  for ((; j < n; j++)); do
+  for (( ; j < n; j++)); do
     w=${g[j]}
     case "$w" in
-    -f | --file | --blob | --type | --default | --comment | --value) ((j++)) ;;
-    --get | --get-all | --get-regexp | --get-urlmatch | --unset | --unset-all | -l | --list | --rename-section | --remove-section)
-      return 0
-      ;;
-    --)
-      pos+=("${g[@]:j+1}")
-      break
-      ;;
-    -*) ;;
-    *) pos+=("$w") ;;
+      -f | --file | --blob | --type | --default | --comment | --value) ((j++)) ;;
+      --get | --get-all | --get-regexp | --get-urlmatch | --unset | --unset-all | -l | --list | --rename-section | --remove-section)
+        return 0
+        ;;
+      --)
+        pos+=("${g[@]:j+1}")
+        break
+        ;;
+      -*) ;;
+      *) pos+=("$w") ;;
     esac
   done
   [[ "${pos[0]-}" == set ]] && pos=("${pos[@]:1}")
@@ -570,14 +570,14 @@ bcd::identity() {
   while ((i < n)); do
     w1=${w[i]}
     case "$w1" in
-    env | */env | export | if | then | elif | else | do | while | until | time | '{' | '!') ;;
-    -*) ((i > 0)) || break ;;
-    \$[Ee][Nn][Vv]:* | \$\{[Ee][Nn][Vv]:*)
-      bcd::ps_assign bcd::identity_var "$w1" "${w[i + 1]-}" "${w[i + 2]-}"
-      break
-      ;;
-    [A-Za-z_]*=*) bcd::identity_var "${w1%%=*}" "${w1#*=}" ;;
-    *) break ;;
+      env | */env | export | if | then | elif | else | do | while | until | time | '{' | '!') ;;
+      -*) ((i > 0)) || break ;;
+      \$[Ee][Nn][Vv]:* | \$\{[Ee][Nn][Vv]:*)
+        bcd::ps_assign bcd::identity_var "$w1" "${w[i + 1]-}" "${w[i + 2]-}"
+        break
+        ;;
+      [A-Za-z_]*=*) bcd::identity_var "${w1%%=*}" "${w1#*=}" ;;
+      *) break ;;
     esac
     i=$((i + 1))
   done
@@ -592,33 +592,33 @@ bcd::identity() {
   n=${#g[@]}
   j=$((HOOK_GITINV_SUB_IDX + 1))
   case "${HOOK_GITINV_SUB,,}" in
-  remote)
-    while ((j < n)) && [[ "${g[j]}" == -* ]]; do j=$((j + 1)); done
-    op=${g[j]-}
-    [[ "$op" == add || "$op" == set-url ]] || return 0
-    [[ " ${g[*]:j} " == *" --delete "* ]] && return 0
-    for ((j++; j < n; j++)); do
-      bcd::check "git remote $op" "${g[j]}"
-    done
-    ;;
-  config) bcd::git_config "$j" "${g[@]}" ;;
-  commit)
-    for ((; j < n; j++)); do
-      case "${g[j]}" in
-      --author=*) bcd::check "git commit --author" "${g[j]#--author=}" ;;
-      --author)
-        j=$((j + 1))
-        bcd::check "git commit --author" "${g[j]-}"
-        ;;
-      -m | -F | -C | -c | -t | --message | --file | --reuse-message | --reedit-message | --template | --fixup | --squash | --cleanup | --date | --trailer)
-        j=$((j + 1))
-        ;;
-      --) break ;;
-      *) ;;
-      esac
-    done
-    ;;
-  *) ;;
+    remote)
+      while ((j < n)) && [[ "${g[j]}" == -* ]]; do j=$((j + 1)); done
+      op=${g[j]-}
+      [[ "$op" == add || "$op" == set-url ]] || return 0
+      [[ " ${g[*]:j} " == *" --delete "* ]] && return 0
+      for ((j++; j < n; j++)); do
+        bcd::check "git remote $op" "${g[j]}"
+      done
+      ;;
+    config) bcd::git_config "$j" "${g[@]}" ;;
+    commit)
+      for (( ; j < n; j++)); do
+        case "${g[j]}" in
+          --author=*) bcd::check "git commit --author" "${g[j]#--author=}" ;;
+          --author)
+            j=$((j + 1))
+            bcd::check "git commit --author" "${g[j]-}"
+            ;;
+          -m | -F | -C | -c | -t | --message | --file | --reuse-message | --reedit-message | --template | --fixup | --squash | --cleanup | --date | --trailer)
+            j=$((j + 1))
+            ;;
+          --) break ;;
+          *) ;;
+        esac
+      done
+      ;;
+    *) ;;
   esac
   return 0
 }
@@ -636,15 +636,15 @@ bcd::config_var() {
   local u
   bcd::env_name_to u "$1"
   case "$u" in
-  GH_CONFIG_DIR)
-    cf_gh_set=${3-1}
-    cf_gh=$2
-    ;;
-  AZURE_CONFIG_DIR)
-    cf_az_set=${3-1}
-    cf_az=$2
-    ;;
-  *) ;;
+    GH_CONFIG_DIR)
+      cf_gh_set=${3-1}
+      cf_gh=$2
+      ;;
+    AZURE_CONFIG_DIR)
+      cf_az_set=${3-1}
+      cf_az=$2
+      ;;
+    *) ;;
   esac
 }
 
@@ -652,9 +652,9 @@ bcd::config_var() {
 bcd::config_check() {
   local dir="" cwd_dir="" dir_domain="" i msg
   case "$3" in
-  1) bcd::dir_to dir "$4" ;;
-  0) ;;
-  *) [[ -z "$5" ]] || bcd::dir_to dir "$5" ;;
+    1) bcd::dir_to dir "$4" ;;
+    0) ;;
+    *) [[ -z "$5" ]] || bcd::dir_to dir "$5" ;;
   esac
   for ((i = 0; i < ${#BCD_CONF_KIND[@]}; i++)); do
     [[ "${BCD_CONF_KIND[i]}" == "$1" ]] || continue
@@ -691,57 +691,57 @@ bcd::config() {
   while ((i < n)); do
     w1=${w[i]}
     case "$w1" in
-    if | then | elif | else | do | while | until | '{' | '!') ;;
-    time | command | exec | nohup) wrapped=1 ;;
-    export) exported=1 ;;
-    env | */env) keep=0 ;;
-    unset)
-      exported=1
-      for ((i++; i < n; i++)); do bcd::config_var "${w[i]}" "" 0; done
-      break
-      ;;
-    -i | - | --ignore-environment)
-      ((keep)) && break
-      cf_gh_set=0
-      cf_az_set=0
-      ;;
-    -u | --unset)
-      ((keep)) && break
-      i=$((i + 1))
-      bcd::config_var "${w[i]-}" "" 0
-      ;;
-    --unset=* | -u?*)
-      ((keep)) && break
-      w1=${w1#--unset=}
-      bcd::config_var "${w1#-u}" "" 0
-      ;;
-    -C | --chdir)
-      ((keep)) && break
-      i=$((i + 1))
-      ;;
-    -v | -V)
-      ((wrapped)) && return 0
-      ((keep)) && break
-      ;;
-    -*) ((keep && !wrapped)) && break ;;
-    \$[Ee][Nn][Vv]:* | \$\{[Ee][Nn][Vv]:*)
-      exported=1
-      bcd::ps_assign bcd::config_var "$w1" "${w[i + 1]-}" "${w[i + 2]-}"
-      break
-      ;;
-    [A-Za-z_]*=*) bcd::config_var "${w1%%=*}" "${w1#*=}" ;;
-    *)
-      cmd=$w1
-      break
-      ;;
+      if | then | elif | else | do | while | until | '{' | '!') ;;
+      time | command | exec | nohup) wrapped=1 ;;
+      export) exported=1 ;;
+      env | */env) keep=0 ;;
+      unset)
+        exported=1
+        for ((i++; i < n; i++)); do bcd::config_var "${w[i]}" "" 0; done
+        break
+        ;;
+      -i | - | --ignore-environment)
+        ((keep)) && break
+        cf_gh_set=0
+        cf_az_set=0
+        ;;
+      -u | --unset)
+        ((keep)) && break
+        i=$((i + 1))
+        bcd::config_var "${w[i]-}" "" 0
+        ;;
+      --unset=* | -u?*)
+        ((keep)) && break
+        w1=${w1#--unset=}
+        bcd::config_var "${w1#-u}" "" 0
+        ;;
+      -C | --chdir)
+        ((keep)) && break
+        i=$((i + 1))
+        ;;
+      -v | -V)
+        ((wrapped)) && return 0
+        ((keep)) && break
+        ;;
+      -*) ((keep && ! wrapped)) && break ;;
+      \$[Ee][Nn][Vv]:* | \$\{[Ee][Nn][Vv]:*)
+        exported=1
+        bcd::ps_assign bcd::config_var "$w1" "${w[i + 1]-}" "${w[i + 2]-}"
+        break
+        ;;
+      [A-Za-z_]*=*) bcd::config_var "${w1%%=*}" "${w1#*=}" ;;
+      *)
+        cmd=$w1
+        break
+        ;;
     esac
     i=$((i + 1))
   done
   if [[ -z "$cmd" ]]; then
-    ((keep && !wrapped)) || return 0
+    ((keep && ! wrapped)) || return 0
     if ((exported == 0)); then
-      [[ "$BCD_GH_SET" == 1 || ( -z "$BCD_GH_SET" && -n "${GH_CONFIG_DIR+x}" ) ]] || cf_gh_set=$BCD_GH_SET cf_gh=$BCD_GH
-      [[ "$BCD_AZ_SET" == 1 || ( -z "$BCD_AZ_SET" && -n "${AZURE_CONFIG_DIR+x}" ) ]] || cf_az_set=$BCD_AZ_SET cf_az=$BCD_AZ
+      [[ "$BCD_GH_SET" == 1 || (-z "$BCD_GH_SET" && -n "${GH_CONFIG_DIR+x}") ]] || cf_gh_set=$BCD_GH_SET cf_gh=$BCD_GH
+      [[ "$BCD_AZ_SET" == 1 || (-z "$BCD_AZ_SET" && -n "${AZURE_CONFIG_DIR+x}") ]] || cf_az_set=$BCD_AZ_SET cf_az=$BCD_AZ
     fi
     BCD_GH_SET=$cf_gh_set BCD_GH=$cf_gh BCD_AZ_SET=$cf_az_set BCD_AZ=$cf_az
     return 0
@@ -749,9 +749,9 @@ bcd::config() {
   [[ "${w[i + 1]-}" == --version ]] && return 0
   bcd::tool_to tool "$cmd"
   case "$tool" in
-  gh) bcd::config_check gh GH_CONFIG_DIR "$cf_gh_set" "$cf_gh" "${GH_CONFIG_DIR-}" ;;
-  az) bcd::config_check az AZURE_CONFIG_DIR "$cf_az_set" "$cf_az" "${AZURE_CONFIG_DIR-}" ;;
-  *) ;;
+    gh) bcd::config_check gh GH_CONFIG_DIR "$cf_gh_set" "$cf_gh" "${GH_CONFIG_DIR-}" ;;
+    az) bcd::config_check az AZURE_CONFIG_DIR "$cf_az_set" "$cf_az" "${AZURE_CONFIG_DIR-}" ;;
+    *) ;;
   esac
   return 0
 }
@@ -791,75 +791,75 @@ bcd::auth() {
   while ((i < n)); do
     w1=${w[i]}
     case "$w1" in
-    if | then | elif | else | do | while | until | '{' | '!') ;;
-    time | command | exec | nohup) wrapped=1 ;;
-    export)
-      for ((i++; i < n; i++)); do
-        case "${w[i]}" in
-        -n) unexport=1 ;;
-        GH_TOKEN) ((unexport)) && bcd::auth_found "export -n GH_TOKEN" ;;
-        [A-Za-z_]*=*) bcd::auth_token "${w[i]%%=*}" "${w[i]#*=}" ;;
-        *) ;;
-        esac
-      done
-      return 0
-      ;;
-    unset)
-      for ((i++; i < n; i++)); do
-        [[ "${w[i]}" == -f ]] && return 0
-        [[ "${w[i]}" == GH_TOKEN ]] && bcd::auth_found "unset GH_TOKEN"
-      done
-      return 0
-      ;;
-    env | */env) keep=0 ;;
-    -u | --unset)
-      ((keep)) && return 0
-      i=$((i + 1))
-      [[ "${w[i]-}" == GH_TOKEN ]] && bcd::auth_found "env $w1 GH_TOKEN"
-      ;;
-    --unset=* | -u?*)
-      ((keep)) && return 0
-      [[ "$w1" == --unset=GH_TOKEN || "$w1" == -uGH_TOKEN ]] && bcd::auth_found "env $w1"
-      ;;
-    -C | --chdir)
-      ((keep)) && return 0
-      i=$((i + 1))
-      ;;
-    -v | -V)
-      ((wrapped || keep)) && return 0
-      ;;
-    -*) ((keep && !wrapped)) && return 0 ;;
-    \$[Ee][Nn][Vv]:* | \$\{[Ee][Nn][Vv]:*)
-      [[ "$w1" == *= && -z "${w[i + 1]+x}" && "${HOOK_SEG_WORD_QUOTED[i]-0}" == 0 ]] && return 0
-      [[ "$w1" != *=* && "${w[i + 1]-}" == = && -z "${w[i + 2]+x}" && "${HOOK_SEG_WORD_QUOTED[i + 1]-0}" == 0 ]] && return 0
-      bcd::ps_assign bcd::auth_token "$w1" "${w[i + 1]-}" "${w[i + 2]-}"
-      return 0
-      ;;
-    [A-Za-z_]*=*) bcd::auth_token "${w1%%=*}" "${w1#*=}" ;;
-    *)
-      cmd=$w1
-      break
-      ;;
+      if | then | elif | else | do | while | until | '{' | '!') ;;
+      time | command | exec | nohup) wrapped=1 ;;
+      export)
+        for ((i++; i < n; i++)); do
+          case "${w[i]}" in
+            -n) unexport=1 ;;
+            GH_TOKEN) ((unexport)) && bcd::auth_found "export -n GH_TOKEN" ;;
+            [A-Za-z_]*=*) bcd::auth_token "${w[i]%%=*}" "${w[i]#*=}" ;;
+            *) ;;
+          esac
+        done
+        return 0
+        ;;
+      unset)
+        for ((i++; i < n; i++)); do
+          [[ "${w[i]}" == -f ]] && return 0
+          [[ "${w[i]}" == GH_TOKEN ]] && bcd::auth_found "unset GH_TOKEN"
+        done
+        return 0
+        ;;
+      env | */env) keep=0 ;;
+      -u | --unset)
+        ((keep)) && return 0
+        i=$((i + 1))
+        [[ "${w[i]-}" == GH_TOKEN ]] && bcd::auth_found "env $w1 GH_TOKEN"
+        ;;
+      --unset=* | -u?*)
+        ((keep)) && return 0
+        [[ "$w1" == --unset=GH_TOKEN || "$w1" == -uGH_TOKEN ]] && bcd::auth_found "env $w1"
+        ;;
+      -C | --chdir)
+        ((keep)) && return 0
+        i=$((i + 1))
+        ;;
+      -v | -V)
+        ((wrapped || keep)) && return 0
+        ;;
+      -*) ((keep && ! wrapped)) && return 0 ;;
+      \$[Ee][Nn][Vv]:* | \$\{[Ee][Nn][Vv]:*)
+        [[ "$w1" == *= && -z "${w[i + 1]+x}" && "${HOOK_SEG_WORD_QUOTED[i]-0}" == 0 ]] && return 0
+        [[ "$w1" != *=* && "${w[i + 1]-}" == = && -z "${w[i + 2]+x}" && "${HOOK_SEG_WORD_QUOTED[i + 1]-0}" == 0 ]] && return 0
+        bcd::ps_assign bcd::auth_token "$w1" "${w[i + 1]-}" "${w[i + 2]-}"
+        return 0
+        ;;
+      [A-Za-z_]*=*) bcd::auth_token "${w1%%=*}" "${w1#*=}" ;;
+      *)
+        cmd=$w1
+        break
+        ;;
     esac
     i=$((i + 1))
   done
   bcd::tool_to tool "$cmd"
   case "$tool" in
-  gh)
-    [[ "${w[i + 1]-}" == auth ]] || return 0
-    case "${w[i + 2]-}" in
-    switch | login | logout) bcd::auth_found "gh auth ${w[i + 2]}" ;;
+    gh)
+      [[ "${w[i + 1]-}" == auth ]] || return 0
+      case "${w[i + 2]-}" in
+        switch | login | logout) bcd::auth_found "gh auth ${w[i + 2]}" ;;
+        *) ;;
+      esac
+      ;;
+    remove-item | ri | rm | del | erase | rd | rmdir)
+      [[ "$TOOL_NAME" == PowerShell ]] || return 0
+      for ((i++; i < n; i++)); do
+        w1=${w[i],,}
+        [[ "$w1" == env:gh_token || "$w1" == env:/gh_token ]] && bcd::auth_found "Remove-Item ${w[i]}"
+      done
+      ;;
     *) ;;
-    esac
-    ;;
-  remove-item | ri | rm | del | erase | rd | rmdir)
-    [[ "$TOOL_NAME" == PowerShell ]] || return 0
-    for ((i++; i < n; i++)); do
-      w1=${w[i],,}
-      [[ "$w1" == env:gh_token || "$w1" == env:/gh_token ]] && bcd::auth_found "Remove-Item ${w[i]}"
-    done
-    ;;
-  *) ;;
   esac
   return 0
 }
@@ -912,17 +912,17 @@ bcd::write_word() {
 # shellcheck disable=SC2329  # reached from the parse callback
 bcd::identity_key() {
   case "${1,,}" in
-  user.email | user.signingkey | user.useconfigonly | credential.helper | credential.*.helper | \
-    core.sshcommand | core.hookspath | include.path | includeif.*) return 0 ;;
-  *) return 1 ;;
+    user.email | user.signingkey | user.useconfigonly | credential.helper | credential.*.helper | \
+      core.sshcommand | core.hookspath | include.path | includeif.*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
 # shellcheck disable=SC2329  # reached from the parse callback
 bcd::identity_section() {
   case "${1,,}" in
-  user | core | credential | credential.* | include | includeif.*) return 0 ;;
-  *) return 1 ;;
+    user | core | credential | credential.* | include | includeif.*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -952,48 +952,48 @@ bcd::text_redirs() {
 bcd::git_config_write() {
   local -a g=("${HOOK_GITINV_WORDS[@]}") pos=()
   local n=${#HOOK_GITINV_WORDS[@]} j=$((HOOK_GITINV_SUB_IDX + 1)) w scope="" action="" key
-  for ((; j < n; j++)); do
+  for (( ; j < n; j++)); do
     w=${g[j]}
     case "$w" in
-    --global | --system) scope=$w ;;
-    -f | --file)
-      j=$((j + 1))
-      bcd::is_idfile "${g[j]-}" && scope="$w ${g[j]}"
-      ;;
-    --file=*) bcd::is_idfile "${w#--file=}" && scope=$w ;;
-    --blob | --type | --default | --comment | --value | --url) j=$((j + 1)) ;;
-    --get | --get-all | --get-regexp | --get-urlmatch | --get-color | --get-colorbool | -l | --list) return 0 ;;
-    -e | --edit | --unset | --unset-all | --add | --replace-all | --rename-section | --remove-section) action=$w ;;
-    --)
-      pos+=("${g[@]:j+1}")
-      break
-      ;;
-    -*) ;;
-    *) pos+=("$w") ;;
+      --global | --system) scope=$w ;;
+      -f | --file)
+        j=$((j + 1))
+        bcd::is_idfile "${g[j]-}" && scope="$w ${g[j]}"
+        ;;
+      --file=*) bcd::is_idfile "${w#--file=}" && scope=$w ;;
+      --blob | --type | --default | --comment | --value | --url) j=$((j + 1)) ;;
+      --get | --get-all | --get-regexp | --get-urlmatch | --get-color | --get-colorbool | -l | --list) return 0 ;;
+      -e | --edit | --unset | --unset-all | --add | --replace-all | --rename-section | --remove-section) action=$w ;;
+      --)
+        pos+=("${g[@]:j+1}")
+        break
+        ;;
+      -*) ;;
+      *) pos+=("$w") ;;
     esac
   done
   [[ -n "$scope" ]] || return 0
   case "${pos[0]-}" in
-  get | list) return 0 ;;
-  set | unset | edit | rename-section | remove-section)
-    action=${pos[0]}
-    pos=("${pos[@]:1}")
-    ;;
-  *) ;;
+    get | list) return 0 ;;
+    set | unset | edit | rename-section | remove-section)
+      action=${pos[0]}
+      pos=("${pos[@]:1}")
+      ;;
+    *) ;;
   esac
   case "$action" in
-  -e | --edit | edit)
-    bcd::write_found "git config $scope $action"
-    return 0
-    ;;
-  --rename-section | --remove-section | rename-section | remove-section)
-    for key in ${pos[@]+"${pos[@]}"}; do
-      bcd::identity_section "$key" && bcd::write_found "git config $scope $action $key"
-    done
-    return 0
-    ;;
-  "") ((${#pos[@]} >= 2)) || return 0 ;;
-  *) ;;
+    -e | --edit | edit)
+      bcd::write_found "git config $scope $action"
+      return 0
+      ;;
+    --rename-section | --remove-section | rename-section | remove-section)
+      for key in ${pos[@]+"${pos[@]}"}; do
+        bcd::identity_section "$key" && bcd::write_found "git config $scope $action $key"
+      done
+      return 0
+      ;;
+    "") ((${#pos[@]} >= 2)) || return 0 ;;
+    *) ;;
   esac
   key=${pos[0]-}
   bcd::identity_key "$key" && bcd::write_found "git config $scope ${action:+$action }$key"
@@ -1008,9 +1008,9 @@ bcd::writes() {
     op=${HOOK_SEG_REDIR_OP[k]}
     t=${HOOK_SEG_REDIR_TARGET[k]-}
     case "$op" in
-    '>&') [[ "$t" =~ ^([0-9]+|-)$ ]] && continue ;;
-    '>'* | '<>') ;;
-    *) continue ;;
+      '>&') [[ "$t" =~ ^([0-9]+|-)$ ]] && continue ;;
+      '>'* | '<>') ;;
+      *) continue ;;
     esac
     bcd::write_word "$op" "$t"
   done
@@ -1019,66 +1019,66 @@ bcd::writes() {
   fi
   while ((i < n)); do
     case "${w[i]}" in
-    if | then | elif | else | do | while | until | '{' | '!' | time | command | exec | nohup | sudo | doas | env | */env | -* | [A-Za-z_]*=*) ;;
-    *)
-      cmd=${w[i]##*/}
-      break
-      ;;
+      if | then | elif | else | do | while | until | '{' | '!' | time | command | exec | nohup | sudo | doas | env | */env | -* | [A-Za-z_]*=*) ;;
+      *)
+        cmd=${w[i]##*/}
+        break
+        ;;
     esac
     i=$((i + 1))
   done
   cmd=${cmd,,}
   cmd=${cmd%.exe}
   case "$cmd" in
-  tee | touch | truncate | rm | unlink | shred | mv | set-content | add-content | out-file | clear-content | \
-    remove-item | new-item | move-item | rename-item | tee-object | ac | clc | ni | ri | del | erase | mi | move | ren | rni)
-    for ((k = i + 1; k < n; k++)); do bcd::write_word "$cmd" "${w[k]}"; done
-    ;;
-  cp | install | ln | rsync | scp | copy-item | cpi | copy)
-    for ((k = i + 1; k < n; k++)); do
-      t=${w[k]}
-      case "$cmd" in
-      copy-item | cpi | copy) t=${t,,} ;;
-      *) ;;
-      esac
-      case "$cmd:$t" in
-      cp:-t | install:-t | ln:-t | cp:--target-directory | install:--target-directory | ln:--target-directory | \
-        copy-item:-des* | cpi:-des* | copy:-des*)
-        named=1
-        if [[ "$t" == -des*:?* ]]; then
-          bcd::write_word "$cmd" "${w[k]#*:}"
-        else
-          k=$((k + 1))
-          bcd::write_word "$cmd" "${w[k]-}"
-        fi
-        ;;
-      *:--target-directory=*)
-        named=1
-        bcd::write_word "$cmd" "${w[k]#*=}"
-        ;;
-      *:-*) ;;
-      *) dest=${w[k]} ;;
-      esac
-    done
-    [[ ("$cmd" == scp || "$cmd" == rsync) && "$dest" =~ ^[^/]{2,}: ]] && dest=""
-    ((named)) || [[ -z "$dest" ]] || bcd::write_word "$cmd" "$dest"
-    ;;
-  sed | perl)
-    for ((k = i + 1; k < n; k++)); do
-      bcd::inplace_flag "$cmd" "${w[k]}" && inplace=1
-    done
-    if ((inplace)); then
+    tee | touch | truncate | rm | unlink | shred | mv | set-content | add-content | out-file | clear-content | \
+      remove-item | new-item | move-item | rename-item | tee-object | ac | clc | ni | ri | del | erase | mi | move | ren | rni)
+      for ((k = i + 1; k < n; k++)); do bcd::write_word "$cmd" "${w[k]}"; done
+      ;;
+    cp | install | ln | rsync | scp | copy-item | cpi | copy)
       for ((k = i + 1; k < n; k++)); do
-        [[ "${w[k]}" == -* ]] || bcd::write_word "$cmd" "${w[k]}"
+        t=${w[k]}
+        case "$cmd" in
+          copy-item | cpi | copy) t=${t,,} ;;
+          *) ;;
+        esac
+        case "$cmd:$t" in
+          cp:-t | install:-t | ln:-t | cp:--target-directory | install:--target-directory | ln:--target-directory | \
+            copy-item:-des* | cpi:-des* | copy:-des*)
+            named=1
+            if [[ "$t" == -des*:?* ]]; then
+              bcd::write_word "$cmd" "${w[k]#*:}"
+            else
+              k=$((k + 1))
+              bcd::write_word "$cmd" "${w[k]-}"
+            fi
+            ;;
+          *:--target-directory=*)
+            named=1
+            bcd::write_word "$cmd" "${w[k]#*=}"
+            ;;
+          *:-*) ;;
+          *) dest=${w[k]} ;;
+        esac
       done
-    fi
-    ;;
-  dd)
-    for ((k = i + 1; k < n; k++)); do
-      [[ "${w[k]}" == of=* ]] && bcd::write_word "$cmd" "${w[k]#of=}"
-    done
-    ;;
-  *) ;;
+      [[ ("$cmd" == scp || "$cmd" == rsync) && "$dest" =~ ^[^/]{2,}: ]] && dest=""
+      ((named)) || [[ -z "$dest" ]] || bcd::write_word "$cmd" "$dest"
+      ;;
+    sed | perl)
+      for ((k = i + 1; k < n; k++)); do
+        bcd::inplace_flag "$cmd" "${w[k]}" && inplace=1
+      done
+      if ((inplace)); then
+        for ((k = i + 1; k < n; k++)); do
+          [[ "${w[k]}" == -* ]] || bcd::write_word "$cmd" "${w[k]}"
+        done
+      fi
+      ;;
+    dd)
+      for ((k = i + 1; k < n; k++)); do
+        [[ "${w[k]}" == of=* ]] && bcd::write_word "$cmd" "${w[k]#of=}"
+      done
+      ;;
+    *) ;;
   esac
   return 0
 }
@@ -1121,28 +1121,28 @@ for BCD_REC in ${BCD_RECORDS[@]+"${BCD_RECORDS[@]}"}; do
   BCD_DOM=${BCD_REC%%"$BCD_TAB"*}
   BCD_VAL=${BCD_REC#*"$BCD_TAB"}
   case "$BCD_KIND" in
-  root) bcd::add_root "$BCD_DOM" "$BCD_VAL" ;;
-  owner) bcd::add_root "$BCD_DOM" "$BCD_VAL" "" 3 ;;
-  shared) bcd::add_root "$BCD_DOM" "${BCD_VAL#*"$BCD_TAB"}" "${BCD_VAL%%"$BCD_TAB"*}" ;;
-  legacy) BCD_GRANTS_NOTHING+=("shared_exceptions[$BCD_VAL] grants nothing: it is a plain path, the earlier shape") ;;
-  outside) BCD_GRANTS_NOTHING+=("shared_exceptions[$BCD_VAL] grants nothing: its path is not a path of its to domain, '$BCD_DOM', on this host") ;;
-  marker)
-    bcd::fold_to BCD_VAL "$BCD_VAL"
-    bcd::add_needle "$BCD_DOM" "$BCD_VAL" 0
-    ;;
-  gh | az)
-    BCD_CONF_KIND+=("$BCD_KIND")
-    BCD_CONF_DOMAIN+=("$BCD_DOM")
-    BCD_CONF_RAW+=("$BCD_VAL")
-    bcd::dir_to BCD_VAL "$BCD_VAL"
-    BCD_CONF_DIR+=("$BCD_VAL")
-    ;;
-  idfile)
-    bcd::dir_to BCD_VAL "$BCD_VAL"
-    BCD_IDFILES+=("$BCD_VAL")
-    BCD_IDFILE_NAMES+=("${BCD_VAL##*/}")
-    ;;
-  *) ;;
+    root) bcd::add_root "$BCD_DOM" "$BCD_VAL" ;;
+    owner) bcd::add_root "$BCD_DOM" "$BCD_VAL" "" 3 ;;
+    shared) bcd::add_root "$BCD_DOM" "${BCD_VAL#*"$BCD_TAB"}" "${BCD_VAL%%"$BCD_TAB"*}" ;;
+    legacy) BCD_GRANTS_NOTHING+=("shared_exceptions[$BCD_VAL] grants nothing: it is a plain path, the earlier shape") ;;
+    outside) BCD_GRANTS_NOTHING+=("shared_exceptions[$BCD_VAL] grants nothing: its path is not a path of its to domain, '$BCD_DOM', on this host") ;;
+    marker)
+      bcd::fold_to BCD_VAL "$BCD_VAL"
+      bcd::add_needle "$BCD_DOM" "$BCD_VAL" 0
+      ;;
+    gh | az)
+      BCD_CONF_KIND+=("$BCD_KIND")
+      BCD_CONF_DOMAIN+=("$BCD_DOM")
+      BCD_CONF_RAW+=("$BCD_VAL")
+      bcd::dir_to BCD_VAL "$BCD_VAL"
+      BCD_CONF_DIR+=("$BCD_VAL")
+      ;;
+    idfile)
+      bcd::dir_to BCD_VAL "$BCD_VAL"
+      BCD_IDFILES+=("$BCD_VAL")
+      BCD_IDFILE_NAMES+=("${BCD_VAL##*/}")
+      ;;
+    *) ;;
   esac
 done
 
@@ -1157,14 +1157,14 @@ bcd::names "$BCD_SUBJECT"
 [[ "$BCD_NAMED" == " " ]] || BCD_PATHS=1
 if [[ -n "$BCD_CWD_DOMAIN" ]] && ((${#BCD_CONF_KIND[@]})); then
   case " $BCD_SUBJECT " in
-  *[!a-z0-9_-]gh[!a-z0-9_-]* | *[!a-z0-9_-]az[!a-z0-9_-]*) BCD_CONFIG=1 ;;
-  *) ;;
+    *[!a-z0-9_-]gh[!a-z0-9_-]* | *[!a-z0-9_-]az[!a-z0-9_-]*) BCD_CONFIG=1 ;;
+    *) ;;
   esac
   for ((BCD_I = 0; BCD_I < ${#BCD_CONF_KIND[@]}; BCD_I++)); do
     [[ "${BCD_CONF_KIND[BCD_I]}" == gh && "${BCD_CONF_DOMAIN[BCD_I]}" == "$BCD_CWD_DOMAIN" ]] || continue
     case " $BCD_SUBJECT " in
-    *[!a-z0-9_-]gh[!a-z0-9_-]* | *gh_token*) BCD_AUTH=1 ;;
-    *) ;;
+      *[!a-z0-9_-]gh[!a-z0-9_-]* | *gh_token*) BCD_AUTH=1 ;;
+      *) ;;
     esac
     break
   done

@@ -105,11 +105,11 @@ array_contains() {
 WINDOWS_PATH_DISPLAY=false
 CASE_INSENSITIVE_PATHS=false
 case "$(uname -s 2>/dev/null || true)" in
-MINGW* | MSYS* | CYGWIN*)
-  WINDOWS_PATH_DISPLAY=true
-  CASE_INSENSITIVE_PATHS=true
-  ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*)
+    WINDOWS_PATH_DISPLAY=true
+    CASE_INSENSITIVE_PATHS=true
+    ;;
+  *) ;;
 esac
 
 WINDOWS_DRIVE_LETTERS="abcdefghijklmnopqrstuvwxyz"
@@ -124,8 +124,8 @@ to_native_path() {
   for ((i = 0; i < 26; i++)); do
     lower_drive="${WINDOWS_DRIVE_LETTERS:i:1}"
     case "$text" in
-    "/$lower_drive/"* | *" /$lower_drive/"*) ;;
-    *) continue ;;
+      "/$lower_drive/"* | *" /$lower_drive/"*) ;;
+      *) continue ;;
     esac
     upper_drive="${WINDOWS_DRIVE_LETTERS_UPPER:i:1}"
     [[ "$text" == "/$lower_drive/"* ]] && text="$upper_drive:/${text#"/$lower_drive/"}"
@@ -212,78 +212,78 @@ skip_setup_remedy() {
 git_probe_allowed() {
   local key remote ref
   case "${1:-}" in
-  config)
-    [[ "${2:-}" == "--file" && -n "${3:-}" ]] || return 1
-    if [[ $# -eq 4 && "$4" == "--list" ]]; then
-      return 0
-    fi
-    if [[ $# -eq 5 && "$4" == "--get" ]]; then
-      key="$5"
-      [[ "$key" == "fleet.maxDepth" || "$key" =~ ^canonical\.github\.com/[^/[:cntrl:]]+/[^/[:cntrl:]]+\.path$ ]]
-      return
-    fi
-    if [[ $# -eq 6 && "$4" == "--null" && "$5" == "--get-all" ]]; then
-      [[ "$6" == "fleet.root" || "$6" == "fleet.repo" || "$6" == "fleet.ackUnavailable" ||
-        "$6" == "fleet.skip" || "$6" == "fleet.skipAppend" ]]
-      return
-    fi
-    if [[ $# -eq 6 && "$4" == "--get-regexp" && "$5" == "-z" ]]; then
-      [[ "$6" == '^canonical\.[^[:cntrl:]]+\.path$' ]]
-      return
-    fi
-    return 1
-    ;;
-  -C)
-    [[ $# -ge 4 && -n "${2:-}" ]] || return 1
-    case "$3" in
-    rev-parse)
-      [[ $# -eq 4 && ("$4" == "--show-toplevel" || "$4" == "--show-prefix" || "$4" == "--is-bare-repository") ]] ||
-        [[ $# -eq 5 && "$4" == "--path-format=absolute" && "$5" == "--git-common-dir" ]]
-      ;;
-    remote)
-      if [[ $# -eq 3 ]]; then
+    config)
+      [[ "${2:-}" == "--file" && -n "${3:-}" ]] || return 1
+      if [[ $# -eq 4 && "$4" == "--list" ]]; then
         return 0
       fi
-      remote="${5:-}"
-      [[ $# -eq 5 && "$4" == "get-url" && -n "$remote" && "$remote" != -* &&
-        ! "$remote" =~ [[:cntrl:][:space:]] ]]
+      if [[ $# -eq 5 && "$4" == "--get" ]]; then
+        key="$5"
+        [[ "$key" == "fleet.maxDepth" || "$key" =~ ^canonical\.github\.com/[^/[:cntrl:]]+/[^/[:cntrl:]]+\.path$ ]]
+        return
+      fi
+      if [[ $# -eq 6 && "$4" == "--null" && "$5" == "--get-all" ]]; then
+        [[ "$6" == "fleet.root" || "$6" == "fleet.repo" || "$6" == "fleet.ackUnavailable" ||
+          "$6" == "fleet.skip" || "$6" == "fleet.skipAppend" ]]
+        return
+      fi
+      if [[ $# -eq 6 && "$4" == "--get-regexp" && "$5" == "-z" ]]; then
+        [[ "$6" == '^canonical\.[^[:cntrl:]]+\.path$' ]]
+        return
+      fi
+      return 1
       ;;
-    worktree)
-      [[ $# -eq 7 && "$4" == "list" && "$5" == "--porcelain" && "$6" == "-z" && "$7" == "--" ]]
-      ;;
-    symbolic-ref)
-      ref="${4:-}"
-      [[ $# -eq 4 && "$ref" == refs/remotes/*/HEAD && ! "$ref" =~ [[:cntrl:][:space:]] ]]
-      ;;
-    branch)
-      [[ $# -eq 4 && "$4" == "--show-current" ]]
-      ;;
-    log)
-      [[ $# -eq 6 && "$4" == "-1" && "$5" == "--format=%ct" && "$6" == "HEAD" ]]
-      ;;
-    for-each-ref)
-      [[ $# -eq 6 && "$5" == "--" ]] || return 1
-      [[ "$4" == "--format=%(refname:short)%09%(objectname)%00" && "$6" == "refs/heads/" ]] && return 0
-      [[ "$4" == "--format=%(refname:short)%09%(objectname)%09%(committerdate:unix)%00" &&
-        "$6" == refs/remotes/*/ && ! "$6" =~ [[:cntrl:][:space:]] ]]
-      ;;
-    ls-remote)
-      remote="${5:-}"
-      ref="${6:-}"
-      [[ $# -eq 6 && "$4" == "--heads" && -n "$remote" && "$remote" != -* &&
-        ! "$remote" =~ [[:cntrl:][:space:]] && "$ref" == refs/heads/* &&
-        ! "$ref" =~ [[:cntrl:][:space:]] ]]
-      ;;
-    merge-base)
-      ref="${6:-}"
-      [[ $# -eq 6 && "$4" == "--is-ancestor" && -n "${5:-}" && "${5:-}" != -* &&
-        ! "${5:-}" =~ [[:cntrl:][:space:]] && ! "$ref" =~ [[:cntrl:][:space:]] &&
-        ("$ref" == refs/remotes/* || "$ref" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$) ]]
+    -C)
+      [[ $# -ge 4 && -n "${2:-}" ]] || return 1
+      case "$3" in
+        rev-parse)
+          [[ $# -eq 4 && ("$4" == "--show-toplevel" || "$4" == "--show-prefix" || "$4" == "--is-bare-repository") ]] ||
+            [[ $# -eq 5 && "$4" == "--path-format=absolute" && "$5" == "--git-common-dir" ]]
+          ;;
+        remote)
+          if [[ $# -eq 3 ]]; then
+            return 0
+          fi
+          remote="${5:-}"
+          [[ $# -eq 5 && "$4" == "get-url" && -n "$remote" && "$remote" != -* &&
+            ! "$remote" =~ [[:cntrl:][:space:]] ]]
+          ;;
+        worktree)
+          [[ $# -eq 7 && "$4" == "list" && "$5" == "--porcelain" && "$6" == "-z" && "$7" == "--" ]]
+          ;;
+        symbolic-ref)
+          ref="${4:-}"
+          [[ $# -eq 4 && "$ref" == refs/remotes/*/HEAD && ! "$ref" =~ [[:cntrl:][:space:]] ]]
+          ;;
+        branch)
+          [[ $# -eq 4 && "$4" == "--show-current" ]]
+          ;;
+        log)
+          [[ $# -eq 6 && "$4" == "-1" && "$5" == "--format=%ct" && "$6" == "HEAD" ]]
+          ;;
+        for-each-ref)
+          [[ $# -eq 6 && "$5" == "--" ]] || return 1
+          [[ "$4" == "--format=%(refname:short)%09%(objectname)%00" && "$6" == "refs/heads/" ]] && return 0
+          [[ "$4" == "--format=%(refname:short)%09%(objectname)%09%(committerdate:unix)%00" &&
+            "$6" == refs/remotes/*/ && ! "$6" =~ [[:cntrl:][:space:]] ]]
+          ;;
+        ls-remote)
+          remote="${5:-}"
+          ref="${6:-}"
+          [[ $# -eq 6 && "$4" == "--heads" && -n "$remote" && "$remote" != -* &&
+            ! "$remote" =~ [[:cntrl:][:space:]] && "$ref" == refs/heads/* &&
+            ! "$ref" =~ [[:cntrl:][:space:]] ]]
+          ;;
+        merge-base)
+          ref="${6:-}"
+          [[ $# -eq 6 && "$4" == "--is-ancestor" && -n "${5:-}" && "${5:-}" != -* &&
+            ! "${5:-}" =~ [[:cntrl:][:space:]] && ! "$ref" =~ [[:cntrl:][:space:]] &&
+            ("$ref" == refs/remotes/* || "$ref" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$) ]]
+          ;;
+        *) return 1 ;;
+      esac
       ;;
     *) return 1 ;;
-    esac
-    ;;
-  *) return 1 ;;
   esac
 }
 
@@ -338,31 +338,31 @@ run_ls_remote_probe() {
 
 convention_git_allowed() {
   case "${1:-}" in
-  -C)
-    [[ $# -ge 4 && -n "${2:-}" ]] || return 1
-    case "$3" in
-    rev-parse)
-      [[ $# -eq 4 && "$4" == "--git-dir" ]]
-      ;;
-    config)
-      case "$#" in
-      6)
-        [[ "$4" == "--get-all" && "$5" == "--type=path" &&
-          ("$6" == "${WORKTREE_ROOT_CURRENT_KEY:-worktreeroot.path}" ||
-          (-n "${WORKTREE_ROOT_LEGACY_KEY:-}" && "$6" == "$WORKTREE_ROOT_LEGACY_KEY")) ]]
-        ;;
-      7)
-        [[ "$4" == "--get-all" && "$5" == "--show-origin" && "$6" == "--type=path" &&
-          ("$7" == "${WORKTREE_ROOT_CURRENT_KEY:-worktreeroot.path}" ||
-          (-n "${WORKTREE_ROOT_LEGACY_KEY:-}" && "$7" == "$WORKTREE_ROOT_LEGACY_KEY")) ]]
-        ;;
-      *) return 1 ;;
+    -C)
+      [[ $# -ge 4 && -n "${2:-}" ]] || return 1
+      case "$3" in
+        rev-parse)
+          [[ $# -eq 4 && "$4" == "--git-dir" ]]
+          ;;
+        config)
+          case "$#" in
+            6)
+              [[ "$4" == "--get-all" && "$5" == "--type=path" &&
+                ("$6" == "${WORKTREE_ROOT_CURRENT_KEY:-worktreeroot.path}" ||
+                (-n "${WORKTREE_ROOT_LEGACY_KEY:-}" && "$6" == "$WORKTREE_ROOT_LEGACY_KEY")) ]]
+              ;;
+            7)
+              [[ "$4" == "--get-all" && "$5" == "--show-origin" && "$6" == "--type=path" &&
+                ("$7" == "${WORKTREE_ROOT_CURRENT_KEY:-worktreeroot.path}" ||
+                (-n "${WORKTREE_ROOT_LEGACY_KEY:-}" && "$7" == "$WORKTREE_ROOT_LEGACY_KEY")) ]]
+              ;;
+            *) return 1 ;;
+          esac
+          ;;
+        *) return 1 ;;
       esac
       ;;
     *) return 1 ;;
-    esac
-    ;;
-  *) return 1 ;;
   esac
 }
 
@@ -410,8 +410,8 @@ graphql_query_admitted() {
   [[ "$q" =~ [[:cntrl:]] ]] && return 1
   [[ "$q" == "query{"* || "$q" == "query {"* ]] || return 1
   case "$(printf '%s' "$q" | tr '[:upper:]' '[:lower:]')" in
-  *mutation* | *subscription* | *'search('* | *'head:'*) return 1 ;;
-  *) ;;
+    *mutation* | *subscription* | *'search('* | *'head:'*) return 1 ;;
+    *) ;;
   esac
   [[ "$q" == *'headRefName:'* && "$q" == *"$page_states"* &&
     "$q" == *'pullRequests('* && "$q" == *'repository(owner:'* ]]
@@ -419,35 +419,35 @@ graphql_query_admitted() {
 
 gh_probe_allowed() {
   case "${1:-}" in
-  auth)
-    [[ $# -eq 4 && "$2" == "status" && "$3" == "--hostname" && "$4" == "github.com" ]]
-    ;;
-  api)
-    if [[ $# -eq 8 && "$2" =~ ^repos/[^/[:cntrl:][:space:]]+/[^/[:cntrl:][:space:]]+$ &&
-      "$3" == "--hostname" && "$4" == "github.com" && "$5" == "--method" && "$6" == "GET" &&
-      "$7" == "--template" && "$8" == '{{printf "%s\t%s" .full_name .default_branch}}' ]]; then
-      return 0
-    fi
-    if [[ $# -eq 8 && "$2" == "user" &&
-      "$3" == "--hostname" && "$4" == "github.com" && "$5" == "--method" && "$6" == "GET" &&
-      "$7" == "--template" && "$8" == '{{.login}}' ]]; then
-      return 0
-    fi
-    if [[ $# -eq 8 && "$2" == "graphql" && "$3" == "--hostname" && "$4" == "github.com" &&
-      "$5" == "-f" && "$6" == query=* && "$7" == "--jq" ]]; then
-      case "$8" in
-      "$MERGED_PR_GRAPHQL_JQ") graphql_query_admitted "${6#query=}" 'first:1,states:[MERGED]' ;;
-      "$ANY_STATE_PR_GRAPHQL_JQ")
-        graphql_query_admitted "${6#query=}" \
-          "first:$ANY_STATE_PR_GRAPHQL_FIRST,states:[OPEN,CLOSED,MERGED]"
-        ;;
-      *) return 1 ;;
-      esac
-      return
-    fi
-    return 1
-    ;;
-  *) return 1 ;;
+    auth)
+      [[ $# -eq 4 && "$2" == "status" && "$3" == "--hostname" && "$4" == "github.com" ]]
+      ;;
+    api)
+      if [[ $# -eq 8 && "$2" =~ ^repos/[^/[:cntrl:][:space:]]+/[^/[:cntrl:][:space:]]+$ &&
+        "$3" == "--hostname" && "$4" == "github.com" && "$5" == "--method" && "$6" == "GET" &&
+        "$7" == "--template" && "$8" == '{{printf "%s\t%s" .full_name .default_branch}}' ]]; then
+        return 0
+      fi
+      if [[ $# -eq 8 && "$2" == "user" &&
+        "$3" == "--hostname" && "$4" == "github.com" && "$5" == "--method" && "$6" == "GET" &&
+        "$7" == "--template" && "$8" == '{{.login}}' ]]; then
+        return 0
+      fi
+      if [[ $# -eq 8 && "$2" == "graphql" && "$3" == "--hostname" && "$4" == "github.com" &&
+        "$5" == "-f" && "$6" == query=* && "$7" == "--jq" ]]; then
+        case "$8" in
+          "$MERGED_PR_GRAPHQL_JQ") graphql_query_admitted "${6#query=}" 'first:1,states:[MERGED]' ;;
+          "$ANY_STATE_PR_GRAPHQL_JQ")
+            graphql_query_admitted "${6#query=}" \
+              "first:$ANY_STATE_PR_GRAPHQL_FIRST,states:[OPEN,CLOSED,MERGED]"
+            ;;
+          *) return 1 ;;
+        esac
+        return
+      fi
+      return 1
+      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -634,11 +634,11 @@ record_finding() {
   local confidence="$1" kind="$2" target="$3" evidence="$4" disposition="$5" handoff="$6"
   REPO_FINDING_COUNT=$((REPO_FINDING_COUNT + 1))
   case "$confidence" in
-  HIGH) FINDINGS_HIGH=$((FINDINGS_HIGH + 1)) ;;
-  MEDIUM) FINDINGS_MEDIUM=$((FINDINGS_MEDIUM + 1)) ;;
-  LOW) FINDINGS_LOW=$((FINDINGS_LOW + 1)) ;;
-  ACKNOWLEDGED) FINDINGS_ACKED=$((FINDINGS_ACKED + 1)) ;;
-  *) FINDINGS_UNKNOWN=$((FINDINGS_UNKNOWN + 1)) ;;
+    HIGH) FINDINGS_HIGH=$((FINDINGS_HIGH + 1)) ;;
+    MEDIUM) FINDINGS_MEDIUM=$((FINDINGS_MEDIUM + 1)) ;;
+    LOW) FINDINGS_LOW=$((FINDINGS_LOW + 1)) ;;
+    ACKNOWLEDGED) FINDINGS_ACKED=$((FINDINGS_ACKED + 1)) ;;
+    *) FINDINGS_UNKNOWN=$((FINDINGS_UNKNOWN + 1)) ;;
   esac
   F_CONF+=("$confidence")
   F_KIND+=("$kind")
@@ -687,8 +687,8 @@ emit_finding_as() {
   local confidence="$1" disposition="$2" kind="$3" target="$4" evidence="$5" handoff="${6:-}"
   finding_registry_lookup "$kind" || fail "unregistered finding kind: $kind"
   case "/$FINDING_ROW_CONFIDENCE/" in
-  */"$confidence"/*) ;;
-  *) fail "finding kind $kind does not declare confidence $confidence" ;;
+    */"$confidence"/*) ;;
+    *) fail "finding kind $kind does not declare confidence $confidence" ;;
   esac
   if [[ "$disposition" == "-" ]]; then
     [[ "$FINDING_ROW_DISPOSITION" != '*' ]] ||
@@ -711,11 +711,11 @@ worktree_action_kind() {
 
 branch_family() {
   case "$1" in
-  claude/*) printf claude ;;
-  plan/*) printf plan ;;
-  stranded/*) printf stranded ;;
-  pre-wipe/*) printf pre-wipe ;;
-  *) [[ "$1" =~ ^agent-[0-9a-f]+$ ]] && printf agent ;;
+    claude/*) printf claude ;;
+    plan/*) printf plan ;;
+    stranded/*) printf stranded ;;
+    pre-wipe/*) printf pre-wipe ;;
+    *) [[ "$1" =~ ^agent-[0-9a-f]+$ ]] && printf agent ;;
   esac
   return 0
 }
@@ -1062,90 +1062,90 @@ PLAN_FILE_EXPLICIT=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --root)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--root requires a directory"
-    ROOT_ARGS+=("$(normalize_discovery_root "$2")")
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--repo requires a directory"
-    REPO_ARGS+=("$2")
-    shift 2
-    ;;
-  --named)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--named requires a directory"
-    NAMED_ARGS+=("$2")
-    shift 2
-    ;;
-  --config)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--config requires a file"
-    [[ -z "$CONFIG_FILE" ]] || fail "--config may be supplied only once"
-    CONFIG_FILE="$2"
-    shift 2
-    ;;
-  --canonical)
-    [[ $# -ge 2 ]] || fail "--canonical requires github.com/owner/repo=PATH"
-    pair="$2"
-    [[ "$pair" == *=* ]] || fail "invalid --canonical value: $pair"
-    key="${pair%%=*}"
-    value="${pair#*=}"
-    key="$(lower "$key")"
-    [[ "$key" =~ ^github\.com/[^/]+/[^/]+$ && -n "$value" ]] ||
-      fail "invalid --canonical value: $pair"
-    OVERRIDE_KEYS+=("$key")
-    OVERRIDE_PATHS+=("$value")
-    shift 2
-    ;;
-  --skip)
-    [[ $# -ge 2 ]] || fail "--skip requires a bare directory name"
-    validate_skip_name "$2" "--skip"
-    SKIP_NAMES+=("$2")
-    shift 2
-    ;;
-  --extend-skip)
-    [[ $# -ge 2 ]] || fail "--extend-skip requires a bare directory name"
-    validate_skip_name "$2" "--extend-skip"
-    SKIP_APPEND_NAMES+=("$2")
-    shift 2
-    ;;
-  --max-depth)
-    [[ $# -ge 2 ]] || fail "--max-depth requires an integer"
-    MAX_DEPTH="$2"
-    shift 2
-    ;;
-  --project-dir)
-    [[ $# -ge 2 ]] || fail "--project-dir requires a directory"
-    PROJECT_DIR_ARG="$2"
-    shift 2
-    ;;
-  --detail)
-    DETAIL=true
-    shift
-    ;;
-  --plan-file)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--plan-file requires a path"
-    PLAN_FILE="$2"
-    PLAN_FILE_EXPLICIT=true
-    shift 2
-    ;;
-  --apply-plan)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--apply-plan requires a path"
-    [[ -z "$APPLY_PLAN" ]] || fail "--apply-plan may be supplied only once"
-    APPLY_PLAN="$2"
-    shift 2
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  -*)
-    fail "unknown argument: $1"
-    ;;
-  *)
-    [[ -n "$1" ]] || fail "bare path requires a directory"
-    ROOT_ARGS+=("$(normalize_discovery_root "$1")")
-    shift
-    ;;
+    --root)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--root requires a directory"
+      ROOT_ARGS+=("$(normalize_discovery_root "$2")")
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--repo requires a directory"
+      REPO_ARGS+=("$2")
+      shift 2
+      ;;
+    --named)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--named requires a directory"
+      NAMED_ARGS+=("$2")
+      shift 2
+      ;;
+    --config)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--config requires a file"
+      [[ -z "$CONFIG_FILE" ]] || fail "--config may be supplied only once"
+      CONFIG_FILE="$2"
+      shift 2
+      ;;
+    --canonical)
+      [[ $# -ge 2 ]] || fail "--canonical requires github.com/owner/repo=PATH"
+      pair="$2"
+      [[ "$pair" == *=* ]] || fail "invalid --canonical value: $pair"
+      key="${pair%%=*}"
+      value="${pair#*=}"
+      key="$(lower "$key")"
+      [[ "$key" =~ ^github\.com/[^/]+/[^/]+$ && -n "$value" ]] ||
+        fail "invalid --canonical value: $pair"
+      OVERRIDE_KEYS+=("$key")
+      OVERRIDE_PATHS+=("$value")
+      shift 2
+      ;;
+    --skip)
+      [[ $# -ge 2 ]] || fail "--skip requires a bare directory name"
+      validate_skip_name "$2" "--skip"
+      SKIP_NAMES+=("$2")
+      shift 2
+      ;;
+    --extend-skip)
+      [[ $# -ge 2 ]] || fail "--extend-skip requires a bare directory name"
+      validate_skip_name "$2" "--extend-skip"
+      SKIP_APPEND_NAMES+=("$2")
+      shift 2
+      ;;
+    --max-depth)
+      [[ $# -ge 2 ]] || fail "--max-depth requires an integer"
+      MAX_DEPTH="$2"
+      shift 2
+      ;;
+    --project-dir)
+      [[ $# -ge 2 ]] || fail "--project-dir requires a directory"
+      PROJECT_DIR_ARG="$2"
+      shift 2
+      ;;
+    --detail)
+      DETAIL=true
+      shift
+      ;;
+    --plan-file)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--plan-file requires a path"
+      PLAN_FILE="$2"
+      PLAN_FILE_EXPLICIT=true
+      shift 2
+      ;;
+    --apply-plan)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--apply-plan requires a path"
+      [[ -z "$APPLY_PLAN" ]] || fail "--apply-plan may be supplied only once"
+      APPLY_PLAN="$2"
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -*)
+      fail "unknown argument: $1"
+      ;;
+    *)
+      [[ -n "$1" ]] || fail "bare path requires a directory"
+      ROOT_ARGS+=("$(normalize_discovery_root "$1")")
+      shift
+      ;;
   esac
 done
 
@@ -1292,10 +1292,10 @@ if [[ ${#ROOT_ARGS[@]} -eq 0 && ${#REPO_ARGS[@]} -eq 0 ]]; then
   if scope_resolve_fallback "${NAMED_ARGS[@]}" >"$fallback_file"; then
     while IFS=$'\t' read -r kind value || [[ -n "$kind" ]]; do
       case "$kind" in
-      repo) REPO_ARGS+=("$value") ;;
-      root) ROOT_ARGS+=("$(normalize_discovery_root "$value")") ;;
-      provenance) FALLBACK_PROVENANCE="$value" ;;
-      *) ;;
+        repo) REPO_ARGS+=("$value") ;;
+        root) ROOT_ARGS+=("$(normalize_discovery_root "$value")") ;;
+        provenance) FALLBACK_PROVENANCE="$value" ;;
+        *) ;;
       esac
     done <"$fallback_file"
   else
@@ -1358,13 +1358,13 @@ try_read_source_control_worktree_root() {
   local env_val settings home_dir cfg_dir value
   env_val="${CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT:-}"
   case "$env_val" in
-  '' | "\${"*) ;;
-  *)
-    CONFIGURED_WORKTREE_ROOT="$env_val"
-    CONFIGURED_WORKTREE_ROOT_ORIGIN="env:CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT"
-    CONFIGURED_WORKTREE_ROOT_SOURCE="source-control:worktree_root"
-    return 0
-    ;;
+    '' | "\${"*) ;;
+    *)
+      CONFIGURED_WORKTREE_ROOT="$env_val"
+      CONFIGURED_WORKTREE_ROOT_ORIGIN="env:CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT"
+      CONFIGURED_WORKTREE_ROOT_SOURCE="source-control:worktree_root"
+      return 0
+      ;;
   esac
 
   cfg_dir="${CLAUDE_CONFIG_DIR:-}"
@@ -1449,8 +1449,8 @@ directory_has_non_git_entries() {
     [[ -e "$child" || -L "$child" ]] || continue
     name="${child##*/}"
     case "$name" in
-    . | .. | .git) continue ;;
-    *) return 0 ;;
+      . | .. | .git) continue ;;
+      *) return 0 ;;
     esac
   done
   return 0
@@ -1825,22 +1825,22 @@ json_escape() {
   for ((i = 0; i < ${#s}; i++)); do
     c="${s:i:1}"
     case "$c" in
-    '"') out+='\"' ;;
-    $'\\') out+=$'\\' ;;
-    $'\b') out+='\b' ;; # portability-ok: bash ANSI-C quoted backspace byte for JSON escape, not GNU grep \\b word-boundary
-    $'\f') out+='\f' ;;
-    $'\n') out+='\n' ;;
-    $'\r') out+='\r' ;;
-    $'\t') out+='\t' ;;
-    *)
-      printf -v o '%d' "'$c"
-      if ((o < 32)); then
-        printf -v hex '%02X' "$o"
-        out+="\\u00${hex}"
-      else
-        out+="$c"
-      fi
-      ;;
+      '"') out+='\"' ;;
+      $'\\') out+=$'\\' ;;
+      $'\b') out+='\b' ;; # portability-ok: bash ANSI-C quoted backspace byte for JSON escape, not GNU grep \\b word-boundary
+      $'\f') out+='\f' ;;
+      $'\n') out+='\n' ;;
+      $'\r') out+='\r' ;;
+      $'\t') out+='\t' ;;
+      *)
+        printf -v o '%d' "'$c"
+        if ((o < 32)); then
+          printf -v hex '%02X' "$o"
+          out+="\\u00${hex}"
+        else
+          out+="$c"
+        fi
+        ;;
     esac
   done
   printf '%s' "$out"
@@ -1858,8 +1858,8 @@ repo_verdict() {
     target="${F_TARGET[$i]}"
     if [[ "$conf" == "UNKNOWN" ]]; then
       case "$kind" in
-      discovery-skip | discovery-symlink-skip) ;;
-      *) unknown=$((unknown + 1)) ;;
+        discovery-skip | discovery-symlink-skip) ;;
+        *) unknown=$((unknown + 1)) ;;
       esac
     elif branch_action_kind "$kind" || worktree_action_kind "$kind" ||
       [[ "$kind" == "unmerged-remote-branch" ]]; then
@@ -2231,12 +2231,12 @@ analyze_repo() {
       continue
     fi
     case "$field" in
-    __repo_fleet_status__\ *) worktree_status="${field#__repo_fleet_status__ }" ;;
-    worktree\ *) wt_path="${field#worktree }" ;;
-    branch\ refs/heads/*) wt_branch="${field#branch refs/heads/}" ;;
-    prunable*) wt_prunable="true" ;;
-    locked*) wt_locked="true" ;;
-    *) ;;
+      __repo_fleet_status__\ *) worktree_status="${field#__repo_fleet_status__ }" ;;
+      worktree\ *) wt_path="${field#worktree }" ;;
+      branch\ refs/heads/*) wt_branch="${field#branch refs/heads/}" ;;
+      prunable*) wt_prunable="true" ;;
+      locked*) wt_locked="true" ;;
+      *) ;;
     esac
   done < <(
     run_git_probe -C "$canonical" worktree list --porcelain -z -- 2>/dev/null
@@ -2531,9 +2531,9 @@ analyze_repo() {
           "refs/remotes/$canonical_remote/$default_branch" 2>/dev/null
         ancestor_status=$?
         case "$ancestor_status" in
-        0) on_default="yes" ;;
-        1) on_default="no" ;;
-        *) ;;
+          0) on_default="yes" ;;
+          1) on_default="no" ;;
+          *) ;;
         esac
       fi
       emit_finding remote-branch-family "$canonical :: $canonical_remote/$remote_branch_short" \
@@ -2729,9 +2729,9 @@ for ((ri = 0; ri < ${#R_DISCOVERED[@]}; ri++)); do
   print_field Verdict "$verdict"
   print_field 'Kind counts' "$kinds"
   case "$verdict" in
-  CLEAN) fleet_clean=$((fleet_clean + 1)) ;;
-  BLOCKED*) fleet_blocked=$((fleet_blocked + 1)) ;;
-  *) fleet_candidates=$((fleet_candidates + 1)) ;;
+    CLEAN) fleet_clean=$((fleet_clean + 1)) ;;
+    BLOCKED*) fleet_blocked=$((fleet_blocked + 1)) ;;
+    *) fleet_candidates=$((fleet_candidates + 1)) ;;
   esac
   printf '%s\n' '---'
 done
@@ -2747,23 +2747,23 @@ if [[ "$fleet_level_count" -gt 0 ]]; then
   print_field 'Kind counts' "$(repo_kind_counts_text -1)"
   printf '%s\n' '---'
   case "$fleet_level_verdict" in
-  BLOCKED*) fleet_blocked=$((fleet_blocked + 1)) ;;
-  CLEAN) ;;
-  *) fleet_candidates=$((fleet_candidates + 1)) ;;
+    BLOCKED*) fleet_blocked=$((fleet_blocked + 1)) ;;
+    CLEAN) ;;
+    *) fleet_candidates=$((fleet_candidates + 1)) ;;
   esac
 fi
 
 case "$fleet_blocked" in
-0)
-  if [[ "$fleet_candidates" -gt 0 ]]; then
-    fleet_verdict="$fleet_candidates repositories with candidates"
-  else
-    fleet_verdict="CLEAN"
-  fi
-  ;;
-*)
-  fleet_verdict="BLOCKED ($fleet_blocked repositories with evidence gaps)"
-  ;;
+  0)
+    if [[ "$fleet_candidates" -gt 0 ]]; then
+      fleet_verdict="$fleet_candidates repositories with candidates"
+    else
+      fleet_verdict="CLEAN"
+    fi
+    ;;
+  *)
+    fleet_verdict="BLOCKED ($fleet_blocked repositories with evidence gaps)"
+    ;;
 esac
 print_field 'Fleet verdict' "$fleet_verdict"
 printf 'Fleet counts: clean=%s with_candidates=%s blocked=%s\n' \
@@ -2790,8 +2790,8 @@ append_or_extend_action() {
     if [[ "${ACTION_SKILL[$i]}" == "$skill" && "${ACTION_CANONICAL[$i]}" == "$canonical" &&
       "${ACTION_OPERATION[$i]}" == "$operation" ]]; then
       case ",${ACTION_KINDS[$i]}," in
-      *",$kind,"*) ;;
-      *) ACTION_KINDS[i]="${ACTION_KINDS[i]:+${ACTION_KINDS[i]},}$kind" ;;
+        *",$kind,"*) ;;
+        *) ACTION_KINDS[i]="${ACTION_KINDS[i]:+${ACTION_KINDS[i]},}$kind" ;;
       esac
       for ((ti = 0; ti < ${#ACTION_TARGET_OWNER[@]}; ti++)); do
         if [[ "${ACTION_TARGET_OWNER[ti]}" == "$i" && "${ACTION_TARGET_VALUE[ti]}" == "$target" ]]; then

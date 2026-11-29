@@ -20,14 +20,14 @@ layer_yaml_render "$(jq -c '.file_names' "$here/config.json")" >"$dest/docs/conv
 chmod +x "$dest/tools/gen.sh"
 
 case "$variant" in
-collision)
-  printf '# beta\n\nThe lowercase twin that makes the BETA.md proposal a collision.\n' >"$dest/docs/beta.md"
-  ;;
-clean) ;;
-*)
-  printf 'build-fixture: unknown variant %s\n' "$variant" >&2
-  exit 2
-  ;;
+  collision)
+    printf '# beta\n\nThe lowercase twin that makes the BETA.md proposal a collision.\n' >"$dest/docs/beta.md"
+    ;;
+  clean) ;;
+  *)
+    printf 'build-fixture: unknown variant %s\n' "$variant" >&2
+    exit 2
+    ;;
 esac
 
 git init -q "$dest"

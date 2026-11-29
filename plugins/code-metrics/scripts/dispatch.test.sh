@@ -248,8 +248,8 @@ else
   rc=$?
   assert_eq "an unreadable other-language file still exits 0" 0 "$rc"
   case "$(cat "$err_file")" in
-  *"cannot read: locked.md"*) pass "the unreadable file is named on stderr" ;;
-  *) fail "the unreadable file is named on stderr" "mentions locked.md" "$(head -c 300 "$err_file")" ;;
+    *"cannot read: locked.md"*) pass "the unreadable file is named on stderr" ;;
+    *) fail "the unreadable file is named on stderr" "mentions locked.md" "$(head -c 300 "$err_file")" ;;
   esac
   assert_doc "the unreadable file leaves the rest of the change measured" "$out" \
     'd["status"]=="complete" and not any("locked.md" in r["file"] for r in d["measures"]) and any(r["language"]=="python" and r["status"]=="ok" for r in d["run"])'
@@ -277,8 +277,8 @@ rm -f "$err_file"
 assert_eq "an unusable scope.exclude glob does not stop the run" 0 "$rc"
 assert_doc "the run measures with the bundled exclusions" "$out" 'd["status"]=="complete"'
 case "$err" in
-*"docs/conventions/code-metrics.yaml: scope.exclude"*"'[z-a]' is not a usable glob"*) pass "the dropped glob is named with its file and key" ;;
-*) fail "the dropped glob is named with its file and key" "names the file, scope.exclude and '[z-a]'" "$err" ;;
+  *"docs/conventions/code-metrics.yaml: scope.exclude"*"'[z-a]' is not a usable glob"*) pass "the dropped glob is named with its file and key" ;;
+  *) fail "the dropped glob is named with its file and key" "names the file, scope.exclude and '[z-a]'" "$err" ;;
 esac
 rm -rf "$repo"
 
@@ -465,8 +465,8 @@ assert_doc "the smuggled directive did not disable the python language" "$out" \
   'any(r["language"]=="python" and r["status"]=="ok" for r in d["run"])'
 err="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>&1 >/dev/null)"
 case "$err" in
-*"scope.exclude"*) pass "the refusal names the offending key" ;;
-*) fail "the refusal names the offending key" "mentions scope.exclude" "$err" ;;
+  *"scope.exclude"*) pass "the refusal names the offending key" ;;
+  *) fail "the refusal names the offending key" "mentions scope.exclude" "$err" ;;
 esac
 rm -rf "$repo" "$home"
 
@@ -549,8 +549,8 @@ else
 fi
 err="$(PATH="$EMPTY_PATH" CODE_METRICS_PROGRESS=1 bash "$SCRIPT" audit-size --measures file_lines --all "$SOURCES" 2>&1 >/dev/null)"
 case "$err" in
-*"file(s) in scope"*"finished in"*) pass "CODE_METRICS_PROGRESS=1 reports the scope and each collector on stderr" ;;
-*) fail "CODE_METRICS_PROGRESS=1 reports the scope and each collector on stderr" "scope and finished lines" "$err" ;;
+  *"file(s) in scope"*"finished in"*) pass "CODE_METRICS_PROGRESS=1 reports the scope and each collector on stderr" ;;
+  *) fail "CODE_METRICS_PROGRESS=1 reports the scope and each collector on stderr" "scope and finished lines" "$err" ;;
 esac
 quiet="$(mktemp -d)"
 printf 'x = 1\n' >"$quiet/a.py"

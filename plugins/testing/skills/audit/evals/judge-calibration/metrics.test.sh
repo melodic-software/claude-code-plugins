@@ -266,7 +266,10 @@ TC="$TMP/table-cost"
 mkdir -p "$TC/sweep"
 awk -F'\t' -v OFS='\t' 'NR > 1 && $1 == "r12" { $7 = "" } { print }' "$TB/labels.tsv" >"$TC/labels.tsv"
 cp "$TB/sweep/sonnet-medium.runs.tsv" "$TC/sweep/"
-for i in $(seq 1 12); do v=PASS && ((i <= 4)) && v=FLAG; printf 'r%d\t%s\tsonnet\tmedium\treason\n' "$i" "$v"; done >"$TC/sweep/sonnet-medium.tsv"
+for i in $(seq 1 12); do
+  v=PASS && ((i <= 4)) && v=FLAG
+  printf 'r%d\t%s\tsonnet\tmedium\treason\n' "$i" "$v"
+done >"$TC/sweep/sonnet-medium.tsv"
 out="$(bash "$METRICS" --table "$TC/labels.tsv" 2>&1)"
 # shellcheck disable=SC2016 # a literal dollar amount
 assert_contains "cost per row counts every judged row" "$out" '| 1.0000 (11/11) | $0.0025 |'

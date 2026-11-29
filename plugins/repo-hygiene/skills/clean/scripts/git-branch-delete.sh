@@ -42,48 +42,48 @@ ACCEPT_LOSS=0
 BRANCHES=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --dry-run)
-    MODE="dry-run"
-    shift
-    ;;
-  --apply)
-    MODE="apply"
-    shift
-    ;;
-  --force-review)
-    FORCE_REVIEW=1
-    shift
-    ;;
-  --accept-loss)
-    ACCEPT_LOSS=1
-    shift
-    ;;
-  --capture)
-    if [[ -z "${2:-}" ]]; then
-      echo "git-branch-delete.sh: --capture requires a value" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --dry-run)
+      MODE="dry-run"
+      shift
+      ;;
+    --apply)
+      MODE="apply"
+      shift
+      ;;
+    --force-review)
+      FORCE_REVIEW=1
+      shift
+      ;;
+    --accept-loss)
+      ACCEPT_LOSS=1
+      shift
+      ;;
+    --capture)
+      if [[ -z "${2:-}" ]]; then
+        echo "git-branch-delete.sh: --capture requires a value" >&2
+        exit 2
+      fi
+      CAPTURE="$2"
+      shift 2
+      ;;
+    --)
+      shift
+      BRANCHES+=("$@")
+      break
+      ;;
+    -*)
+      echo "git-branch-delete.sh: unknown arg '$1'" >&2
+      usage >&2
       exit 2
-    fi
-    CAPTURE="$2"
-    shift 2
-    ;;
-  --)
-    shift
-    BRANCHES+=("$@")
-    break
-    ;;
-  -*)
-    echo "git-branch-delete.sh: unknown arg '$1'" >&2
-    usage >&2
-    exit 2
-    ;;
-  *)
-    BRANCHES+=("$1")
-    shift
-    ;;
+      ;;
+    *)
+      BRANCHES+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -231,23 +231,23 @@ for branch in "${BRANCHES[@]}"; do
 
   tier="${CAP_TIER[$branch]:-}"
   case "$tier" in
-  SAFE | LIKELY-SAFE) ;;
-  LOSSY)
-    if [[ $ACCEPT_LOSS -ne 1 ]]; then
-      refuse "$branch (tier LOSSY: deleting it loses commits that exist on no remote ref and no tag; pass --accept-loss only after the user confirmed the audit's LossBlock for this branch as its own decision, separate from any SAFE/LIKELY-SAFE confirmation)"
+    SAFE | LIKELY-SAFE) ;;
+    LOSSY)
+      if [[ $ACCEPT_LOSS -ne 1 ]]; then
+        refuse "$branch (tier LOSSY: deleting it loses commits that exist on no remote ref and no tag; pass --accept-loss only after the user confirmed the audit's LossBlock for this branch as its own decision, separate from any SAFE/LIKELY-SAFE confirmation)"
+        continue
+      fi
+      ;;
+    REVIEW)
+      if [[ $FORCE_REVIEW -ne 1 ]]; then
+        refuse "$branch (tier REVIEW; pass --force-review only after the user confirmed the loss named in its Unpushed/Reason lines)"
+        continue
+      fi
+      ;;
+    *)
+      refuse "$branch (tier ${tier:-unknown} is never deletable here)"
       continue
-    fi
-    ;;
-  REVIEW)
-    if [[ $FORCE_REVIEW -ne 1 ]]; then
-      refuse "$branch (tier REVIEW; pass --force-review only after the user confirmed the loss named in its Unpushed/Reason lines)"
-      continue
-    fi
-    ;;
-  *)
-    refuse "$branch (tier ${tier:-unknown} is never deletable here)"
-    continue
-    ;;
+      ;;
   esac
 
   if [[ "$(delete_mode "$tier" "${CAP_PR[$branch]}")" == safe ]] &&
@@ -313,8 +313,8 @@ resolve_file() {
   while [[ -L "$path" && $hops -lt 40 ]]; do
     target="$(readlink "$path")" || return 1
     case "$target" in
-    /* | [A-Za-z]:*) path="$target" ;;
-    *) path="$(dirname "$path")/$target" ;;
+      /* | [A-Za-z]:*) path="$target" ;;
+      *) path="$(dirname "$path")/$target" ;;
     esac
     hops=$((hops + 1))
   done

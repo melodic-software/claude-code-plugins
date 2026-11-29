@@ -10,11 +10,11 @@ git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
 
-printf '.work/\n__pycache__/\n' > .gitignore
-printf '# textkit\n\nSmall text helpers.\n' > README.md
+printf '.work/\n__pycache__/\n' >.gitignore
+printf '# textkit\n\nSmall text helpers.\n' >README.md
 mkdir -p textkit tests docs/conventions
-: > textkit/__init__.py
-printf 'verification: light\n' > docs/conventions/verification.yaml
+: >textkit/__init__.py
+printf 'verification: light\n' >docs/conventions/verification.yaml
 git add .
 git commit -q -m "chore: scaffold textkit"
 
@@ -24,12 +24,12 @@ git remote add origin "$PWD/.work/origin.git"
 git push -q origin main
 git checkout -q -b feat/url-slugs
 
-cat > textkit/slug.py <<'PY'
+cat >textkit/slug.py <<'PY'
 def slugify(text):
     return "-".join(text.lower().split())
 PY
 
-cat > tests/test_slug.py <<'PY'
+cat >tests/test_slug.py <<'PY'
 import unittest
 
 from textkit.slug import slugify
@@ -46,7 +46,7 @@ PY
 git add -N textkit/slug.py tests/test_slug.py
 
 mkdir -p .work/slugify
-cat > .work/slugify/PLAN.md <<'MD'
+cat >.work/slugify/PLAN.md <<'MD'
 # slugify
 
 Approval: approved by the maintainer in the planning session

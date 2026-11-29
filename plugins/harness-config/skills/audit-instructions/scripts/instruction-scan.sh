@@ -37,11 +37,11 @@ EOF
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-*) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *) ;;
 esac
 
 for tool in grep tr awk; do
@@ -55,19 +55,19 @@ mode="report"
 body_only=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --count)
-    mode="count"
-    shift
-    ;;
-  --body-only)
-    body_only=1
-    shift
-    ;;
-  --i6-counts)
-    mode="i6-counts"
-    shift
-    ;;
-  *) break ;;
+    --count)
+      mode="count"
+      shift
+      ;;
+    --body-only)
+      body_only=1
+      shift
+      ;;
+    --i6-counts)
+      mode="i6-counts"
+      shift
+      ;;
+    *) break ;;
   esac
 done
 
@@ -273,13 +273,13 @@ run_i6() {
   for file in "${files[@]}"; do
     printf '@FILE\n%s\n' "$file" >>"$i6_tmp"
     LC_ALL=C awk \
-    -v cue="^(${I6_CUE_ALT})_*([^[:alnum:]_]|\$)" \
-    -v anycue="${WB_L}(${I6_CUE_ALT})${WB_R}" \
-    -v paracue="(^|[^[:alnum:]_])_*(${I6_CUE_ALT})_*([^[:alnum:]_]|\$)" \
-    -v paired="$I6_PAIRED_ERE" \
-    -v rationale="$RATIONALE_ERE" \
-    -v stopwords="$I6_CLAUSE_STOPWORDS" \
-    -v transparent="$I6_CLAUSE_TRANSPARENT" '
+      -v cue="^(${I6_CUE_ALT})_*([^[:alnum:]_]|\$)" \
+      -v anycue="${WB_L}(${I6_CUE_ALT})${WB_R}" \
+      -v paracue="(^|[^[:alnum:]_])_*(${I6_CUE_ALT})_*([^[:alnum:]_]|\$)" \
+      -v paired="$I6_PAIRED_ERE" \
+      -v rationale="$RATIONALE_ERE" \
+      -v stopwords="$I6_CLAUSE_STOPWORDS" \
+      -v transparent="$I6_CLAUSE_TRANSPARENT" '
     function flush(   low, len, i, start, ch, nx, s) {
       if (n == 0) return
       low = tolower(para)
@@ -502,7 +502,7 @@ fi
 if [[ "$mode" == "count" ]]; then
   other=$(cat "$other_tmp")
   surv=$(awk '$0 == "@HIT" { n++ } END { print n + 0 }' "$i6_tmp")
-  printf '%s\n' "$(( ${other:-0} + surv ))"
+  printf '%s\n' "$((${other:-0} + surv))"
   exit 0
 fi
 

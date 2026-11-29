@@ -57,19 +57,19 @@ EOF
 EMIT_JSON=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --json)
-    EMIT_JSON=1
-    shift
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --json)
+      EMIT_JSON=1
+      shift
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -77,7 +77,6 @@ if ! command -v jq >/dev/null 2>&1; then
   echo "ERROR: jq required (install with: winget install jqlang.jq | apt install jq | brew install jq)" >&2
   exit 2
 fi
-
 
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
@@ -145,7 +144,6 @@ if [[ ${#SCOPES[@]} -eq 0 ]]; then
   exit 2
 fi
 
-
 # shellcheck disable=SC2016  # a jq program: $h/$event/$matcher are jq variables and must reach jq unexpanded
 HOOK_ROWS_JQ='
   def flat: tostring | gsub("[\t\r\n]"; " ");
@@ -201,7 +199,6 @@ for i in "${!SCOPES[@]}"; do
   emit_rows "settings:${SCOPE_LABELS[$i]}" "${SCOPES[$i]}"
 done
 
-
 LEVERS=()
 for i in "${!SCOPES[@]}"; do
   # shellcheck disable=SC2016  # a jq program; $s and $k are jq variables
@@ -210,7 +207,6 @@ for i in "${!SCOPES[@]}"; do
   done < <(jqs -j '. as $s | ["disableAllHooks", "allowManagedHooksOnly", "strictPluginOnlyCustomization"][]
     | select(. as $k | $s | has($k)) | . + "\t" + ($s[.] | tojson) + "\n"' "${SCOPES[$i]}")
 done
-
 
 MOD_PLANE=()
 # shellcheck disable=SC2016  # a jq program; $k is a jq variable
@@ -227,7 +223,6 @@ for i in "${!SCOPES[@]}"; do
     [[ -n "$mk" ]] && MOD_PLANE+=("${SCOPE_LABELS[$i]}	$mk	$mv")
   done < <(jqs -r "$MOD_PLANE_JQ" "${SCOPES[$i]}")
 done
-
 
 declare -A ENABLED_STATE=()
 merge_enabled_plugins() {
@@ -251,7 +246,6 @@ for pk in "${!ENABLED_STATE[@]}"; do
 done
 
 PLUGIN_STATUS=()
-
 
 NUL_FIELDS=()
 nul_fields() {
@@ -397,9 +391,9 @@ marketplace_plugin_path_to() {
   _mkt="${_key##*@}"
   [[ -n "${MKT_STATE[$_mkt]+x}" ]] || load_marketplace "$_mkt"
   case "${MKT_STATE[$_mkt]}" in
-  bad) return 2 ;;
-  ok) ;;
-  *) return 1 ;;
+    bad) return 2 ;;
+    ok) ;;
+    *) return 1 ;;
   esac
   [[ -n "${MKT_SRC["$_mkt$US$_plugin"]:-}" ]] || return 1
   join_path_to _dir "${MKT_DIR[$_mkt]}" "${MKT_SRC["$_mkt$US$_plugin"]}"
@@ -459,27 +453,27 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
   if [[ -n "$declared" ]]; then
     htype="$(jqs -r '.hooks | type' "$manifest")"
     case "$htype" in
-    string | array)
-      while IFS= read -r rel; do
-        [[ -z "$rel" ]] && continue
-        rel="${rel#./}"
-        if [[ -f "$path/$rel" ]]; then
-          emit_rows "plugin:$key" "$path/$rel"
-          found=1
-        else
-          UNREADABLE+=("plugin:$key declares hooks at $rel, which does not exist")
-          PARTIAL=1
-        fi
-      done < <(jqs -r 'if (.hooks | type) == "array" then .hooks[] else .hooks end' "$manifest")
-      ;;
-    object)
-      emit_rows "plugin:$key" "$declared" --inline
-      found=1
-      ;;
-    *)
-      UNREADABLE+=("plugin:$key declares a hooks key of unsupported type $htype")
-      PARTIAL=1
-      ;;
+      string | array)
+        while IFS= read -r rel; do
+          [[ -z "$rel" ]] && continue
+          rel="${rel#./}"
+          if [[ -f "$path/$rel" ]]; then
+            emit_rows "plugin:$key" "$path/$rel"
+            found=1
+          else
+            UNREADABLE+=("plugin:$key declares hooks at $rel, which does not exist")
+            PARTIAL=1
+          fi
+        done < <(jqs -r 'if (.hooks | type) == "array" then .hooks[] else .hooks end' "$manifest")
+        ;;
+      object)
+        emit_rows "plugin:$key" "$declared" --inline
+        found=1
+        ;;
+      *)
+        UNREADABLE+=("plugin:$key declares a hooks key of unsupported type $htype")
+        PARTIAL=1
+        ;;
     esac
   fi
 
@@ -506,7 +500,6 @@ if [[ $REGISTRY_FALLBACKS -gt 0 && ! -f "$INSTALLED_JSON" ]]; then
   UNREADABLE+=("installed_plugins.json not found at ${INSTALLED_JSON:-<unset>}; $REGISTRY_FALLBACKS enabled plugin(s) outside a marketplace directory could not be enumerated")
   PARTIAL=1
 fi
-
 
 # Each single-quoted string below is a jq program run through jqn; its $names are jq bindings.
 # shellcheck disable=SC2016

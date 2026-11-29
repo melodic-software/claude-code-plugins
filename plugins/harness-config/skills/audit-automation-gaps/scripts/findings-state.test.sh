@@ -600,13 +600,13 @@ run write --plugin-data "$DATA" --root "$REPO_A" --run-id stamped --findings "$G
 stamp_after=$(date -u +%Y-%m-%d)
 stamped=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id stamped | jq -r '.written_at')
 case "$stamped" in
-"$stamp_before"T*Z | "$stamp_after"T*Z)
-  pass "written_at is stamped when the run is written"
-  ;;
-*)
-  fail "written_at is stamped when the run is written" \
-    "expected a UTC stamp dated $stamp_before or $stamp_after, got: $stamped"
-  ;;
+  "$stamp_before"T*Z | "$stamp_after"T*Z)
+    pass "written_at is stamped when the run is written"
+    ;;
+  *)
+    fail "written_at is stamped when the run is written" \
+      "expected a UTC stamp dated $stamp_before or $stamp_after, got: $stamped"
+    ;;
 esac
 
 POISON="$TEST_TMPDIR/poison-data"

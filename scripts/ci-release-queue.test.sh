@@ -82,7 +82,7 @@ for state in failure error; do
 done
 run "$(status success)"
 if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 1 && "$(grep enqueuePullRequest "$TMP_ROOT/gh.log")" == *"-f head=$SHA"* &&
-  "$LAST_OUTPUT" == *"Queued release pull request #7 at $SHA."* ]]; then
+"$LAST_OUTPUT" == *"Queued release pull request #7 at $SHA."* ]]; then
   ok "pr-verify success from GitHub Actions queues the checked head"
 else
   fail "pr-verify success: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"

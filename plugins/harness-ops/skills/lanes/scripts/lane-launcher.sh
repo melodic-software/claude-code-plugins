@@ -123,16 +123,21 @@ probe_machine_mods() {
     return 0
   fi
   case "$out" in
-  *"no hooks module to load"*)
-    MODS_STATE="can load" MODS_CAUSE="" ;;
-  *"hooks modules are turned off here"*)
-    MODS_STATE="off" MODS_CAUSE="a setting or policy turns them off: disableAllHooks in a settings file, or the organization's policy, per claude plugin test" ;;
-  *"rollout switch served off"*)
-    MODS_STATE="off" MODS_CAUSE="Anthropic's rollout switch served off, per claude plugin test" ;;
-  *"saved off by an earlier session"*)
-    MODS_STATE="unknown" MODS_CAUSE="claude plugin test read a rollout switch an earlier session saved off; start claude once to refresh it" ;;
-  *)
-    MODS_STATE="unknown" MODS_CAUSE="claude plugin test gave no message the launcher knows" ;;
+    *"no hooks module to load"*)
+      MODS_STATE="can load" MODS_CAUSE=""
+      ;;
+    *"hooks modules are turned off here"*)
+      MODS_STATE="off" MODS_CAUSE="a setting or policy turns them off: disableAllHooks in a settings file, or the organization's policy, per claude plugin test"
+      ;;
+    *"rollout switch served off"*)
+      MODS_STATE="off" MODS_CAUSE="Anthropic's rollout switch served off, per claude plugin test"
+      ;;
+    *"saved off by an earlier session"*)
+      MODS_STATE="unknown" MODS_CAUSE="claude plugin test read a rollout switch an earlier session saved off; start claude once to refresh it"
+      ;;
+    *)
+      MODS_STATE="unknown" MODS_CAUSE="claude plugin test gave no message the launcher knows"
+      ;;
   esac
   return 0
 }
@@ -145,11 +150,11 @@ print_lane_mods() {
     return 0
   fi
   case "$target" in
-  "" | local-worktree) ;;
-  *)
-    info "    mods: unknown (the launcher probes the repo checkout on this machine; this lane runs on $target)"
-    return 0
-    ;;
+    "" | local-worktree) ;;
+    *)
+      info "    mods: unknown (the launcher probes the repo checkout on this machine; this lane runs on $target)"
+      return 0
+      ;;
   esac
   probe_machine_mods
   if [[ -n "$overlay" && "$MODS_STATE" == "off" && "$MODS_CAUSE" == "a setting or policy"* ]]; then
@@ -157,8 +162,8 @@ print_lane_mods() {
     return 0
   fi
   case "$MODS_STATE" in
-  "can load") info "    mods: can load (nothing the launcher sees stops them; causes only the session sees are unchecked)" ;;
-  *) info "    mods: $MODS_STATE ($MODS_CAUSE)" ;;
+    "can load") info "    mods: can load (nothing the launcher sees stops them; causes only the session sees are unchecked)" ;;
+    *) info "    mods: $MODS_STATE ($MODS_CAUSE)" ;;
   esac
 }
 
@@ -228,13 +233,13 @@ EOF
 
 set_valued_opt() {
   case "$1" in
-  --config) CONFIG="$2" ;;
-  --repo) REPO="$2" ;;
-  --agents-json) AGENTS_JSON_FILE="$2" ;;
-  --data-dir) DATA_DIR_OVERRIDE="$2" ;;
-  --gate-arm-script) GATE_ARM_SCRIPT_OVERRIDE="$2" ;;
-  --telemetry-json) TELEMETRY_JSON_FILE="$2" ;;
-  *) return 1 ;;
+    --config) CONFIG="$2" ;;
+    --repo) REPO="$2" ;;
+    --agents-json) AGENTS_JSON_FILE="$2" ;;
+    --data-dir) DATA_DIR_OVERRIDE="$2" ;;
+    --gate-arm-script) GATE_ARM_SCRIPT_OVERRIDE="$2" ;;
+    --telemetry-json) TELEMETRY_JSON_FILE="$2" ;;
+    *) return 1 ;;
   esac
 }
 
@@ -242,46 +247,46 @@ parse_args() {
   local seen_action=0
   while (($#)); do
     case "$1" in
-    start | restart | status | stop | run-once | print-schedule)
-      if ((seen_action)); then TARGET_LANES+=("$1"); else
-        ACTION="$1"
-        seen_action=1
-      fi
-      ;;
-    --config | --repo | --agents-json | --data-dir | --gate-arm-script | --telemetry-json)
-      check_optarg "$1" "${2:-}" || exit 3
-      set_valued_opt "$1" "$2"
-      shift
-      ;;
-    --config=* | --repo=* | --agents-json=* | --data-dir=* | --gate-arm-script=* | --telemetry-json=*)
-      set_valued_opt "${1%%=*}" "${1#*=}"
-      ;;
-    --no-pull) NO_PULL=1 ;;
-    --no-update) NO_UPDATE=1 ;;
-    --dry-run) DRY_RUN=1 ;;
-    --write-script) WRITE_SCRIPT=1 ;;
-    -h | --help)
-      usage
-      exit 0
-      ;;
-    --)
-      shift
-      while (($#)); do
-        TARGET_LANES+=("$1")
+      start | restart | status | stop | run-once | print-schedule)
+        if ((seen_action)); then TARGET_LANES+=("$1"); else
+          ACTION="$1"
+          seen_action=1
+        fi
+        ;;
+      --config | --repo | --agents-json | --data-dir | --gate-arm-script | --telemetry-json)
+        check_optarg "$1" "${2:-}" || exit 3
+        set_valued_opt "$1" "$2"
         shift
-      done
-      break
-      ;;
-    -*)
-      err "unknown option: $1 (see --help)"
-      exit 3
-      ;;
-    *)
-      if ((seen_action)); then TARGET_LANES+=("$1"); else
-        err "unknown action: $1 (want: start restart status stop run-once print-schedule)"
+        ;;
+      --config=* | --repo=* | --agents-json=* | --data-dir=* | --gate-arm-script=* | --telemetry-json=*)
+        set_valued_opt "${1%%=*}" "${1#*=}"
+        ;;
+      --no-pull) NO_PULL=1 ;;
+      --no-update) NO_UPDATE=1 ;;
+      --dry-run) DRY_RUN=1 ;;
+      --write-script) WRITE_SCRIPT=1 ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      --)
+        shift
+        while (($#)); do
+          TARGET_LANES+=("$1")
+          shift
+        done
+        break
+        ;;
+      -*)
+        err "unknown option: $1 (see --help)"
         exit 3
-      fi
-      ;;
+        ;;
+      *)
+        if ((seen_action)); then TARGET_LANES+=("$1"); else
+          err "unknown action: $1 (want: start restart status stop run-once print-schedule)"
+          exit 3
+        fi
+        ;;
     esac
     shift
   done
@@ -416,8 +421,8 @@ JQ_VALID_STAGE='def valid_stage:
 
 path_under() {
   case "$2" in
-  /* | [A-Za-z]:[\\/]*) printf '%s' "$2" ;;
-  *) printf '%s' "$1/$2" ;;
+    /* | [A-Za-z]:[\\/]*) printf '%s' "$2" ;;
+    *) printf '%s' "$1/$2" ;;
   esac
 }
 
@@ -627,10 +632,10 @@ origin_slug() {
   local url slug
   url="$(git -C "$REPO" config --get remote.origin.url 2>/dev/null)" || return 0
   case "$url" in
-  https://github.com/*) slug="${url#https://github.com/}" ;;
-  git@github.com:*) slug="${url#git@github.com:}" ;;
-  ssh://git@github.com/*) slug="${url#ssh://git@github.com/}" ;;
-  *) return 0 ;;
+    https://github.com/*) slug="${url#https://github.com/}" ;;
+    git@github.com:*) slug="${url#git@github.com:}" ;;
+    ssh://git@github.com/*) slug="${url#ssh://git@github.com/}" ;;
+    *) return 0 ;;
   esac
   slug="${slug%/}"
   slug="${slug%.git}"
@@ -640,11 +645,11 @@ origin_slug() {
 
 stage_required_plugins() {
   case "$1" in
-  work-items:work-loop | work-items:work) printf 'work-items implementation source-control' ;;
-  work-items:triage) printf 'work-items' ;;
-  source-control:babysit-loop) printf 'source-control work-items' ;;
-  source-control:babysit-prs) printf 'source-control' ;;
-  *) printf '%s' "${1%%:*}" ;;
+    work-items:work-loop | work-items:work) printf 'work-items implementation source-control' ;;
+    work-items:triage) printf 'work-items' ;;
+    source-control:babysit-loop) printf 'source-control work-items' ;;
+    source-control:babysit-prs) printf 'source-control' ;;
+    *) printf '%s' "${1%%:*}" ;;
   esac
 }
 
@@ -894,16 +899,16 @@ print_setup_steps() {
   local name="$1" stage="$2" target="$3" prompt_path="$4"
   info "  lane '$name': $target is set by $LANE_TARGET_KEY ($ET_REF $ET_SHA); the launcher starts nothing for it."
   case "$target" in
-  cloud-routine)
-    info "    1. At claude.ai, create a routine for this repository whose prompt is $prompt_path."
-    info "    2. Remove every connector from the routine; the contract's row for stage ${stage:-unset} lists none it may carry."
-    info "    3. Give it its own trigger (schedule or GitHub event). The launcher holds no routine token."
-    ;;
-  cloud-project)
-    info "    1. Install the Claude GitHub App on this repository if it is not installed."
-    info "    2. At claude.ai, add the repository to a project and start a thread whose first message is $prompt_path."
-    ;;
-  *) ;;
+    cloud-routine)
+      info "    1. At claude.ai, create a routine for this repository whose prompt is $prompt_path."
+      info "    2. Remove every connector from the routine; the contract's row for stage ${stage:-unset} lists none it may carry."
+      info "    3. Give it its own trigger (schedule or GitHub event). The launcher holds no routine token."
+      ;;
+    cloud-project)
+      info "    1. Install the Claude GitHub App on this repository if it is not installed."
+      info "    2. At claude.ai, add the repository to a project and start a thread whose first message is $prompt_path."
+      ;;
+    *) ;;
   esac
   info "    A local session of this lane is left as it is; stop it with \`stop $name\` once the new host runs."
 }
@@ -1096,18 +1101,18 @@ stop_lane_if_running() {
 launch_on_target() {
   local idx="$1" name="$2" model="$3" effort="$4" prompt_path="$5" settings="$6" stage="$7" action="$8"
   case "$LANE_TARGET" in
-  local-background)
-    validate_launch_inputs "$name" "$effort" "$prompt_path" "$settings" || return 1
-    local cwd="$REPO"
-    if ensure_lane_worktree "$name" "$ET_SHA" 0; then
-      cwd="$LANE_WORKTREE"
-    else
-      err "lane '$name': no usable linked worktree; launching local-worktree"
-    fi
-    launch_lane "$name" "$model" "$effort" "$prompt_path" "$settings" "$cwd"
-    ;;
-  cloud-session) launch_cloud_lane "$@" ;;
-  *) launch_lane "$name" "$model" "$effort" "$prompt_path" "$settings" ;;
+    local-background)
+      validate_launch_inputs "$name" "$effort" "$prompt_path" "$settings" || return 1
+      local cwd="$REPO"
+      if ensure_lane_worktree "$name" "$ET_SHA" 0; then
+        cwd="$LANE_WORKTREE"
+      else
+        err "lane '$name': no usable linked worktree; launching local-worktree"
+      fi
+      launch_lane "$name" "$model" "$effort" "$prompt_path" "$settings" "$cwd"
+      ;;
+    cloud-session) launch_cloud_lane "$@" ;;
+    *) launch_lane "$name" "$model" "$effort" "$prompt_path" "$settings" ;;
   esac
 }
 
@@ -1255,9 +1260,9 @@ plan_lane_target() {
   fi
   local why
   case "$LANE_TARGET" in
-  cloud-session) why="cloud-session refused (the launcher cannot yet check for connector tools and denied egress)" ;;
-  cloud-routine | cloud-project) why="$LANE_TARGET refused" ;;
-  *) return 0 ;;
+    cloud-session) why="cloud-session refused (the launcher cannot yet check for connector tools and denied egress)" ;;
+    cloud-routine | cloud-project) why="$LANE_TARGET refused" ;;
+    *) return 0 ;;
   esac
   if stage_may_read_untrusted "$stage"; then
     untrusted_skip "$name" "$stage" "$why"
@@ -1268,8 +1273,8 @@ plan_lane_target() {
 
 print_unlaunched_target() {
   case "$LANE_TARGET" in
-  cloud-routine | cloud-project) ;;
-  *) return 1 ;;
+    cloud-routine | cloud-project) ;;
+    *) return 1 ;;
   esac
   print_setup_steps "$1" "$2" "$LANE_TARGET" "$3"
   print_lane_mods "$4" "$LANE_TARGET"
@@ -1316,12 +1321,12 @@ _stop_one() {
   local name="$1"
   stop_lane_if_running "$name"
   case $? in
-  0) : ;;
-  2) info "  $name — not running" ;;
-  *)
-    err "  $name — stop failed"
-    return 1
-    ;;
+    0) : ;;
+    2) info "  $name — not running" ;;
+    *)
+      err "  $name — stop failed"
+      return 1
+      ;;
   esac
 }
 
@@ -1471,18 +1476,18 @@ _run_once_one() {
   fi
   plan_lane_target "$name" "$stage" || return 1
   case "$LANE_TARGET" in
-  local-worktree) ;;
-  local-background)
-    if ensure_lane_worktree "$name" "$ET_SHA" 0; then
-      cwd="$LANE_WORKTREE"
-    else
-      err "lane '$name': no usable linked worktree; running from the repository root"
-    fi
-    ;;
-  *)
-    info "  skip $name: execution target $LANE_TARGET runs this stage on that host; run-once runs local hosts only"
-    return 0
-    ;;
+    local-worktree) ;;
+    local-background)
+      if ensure_lane_worktree "$name" "$ET_SHA" 0; then
+        cwd="$LANE_WORKTREE"
+      else
+        err "lane '$name': no usable linked worktree; running from the repository root"
+      fi
+      ;;
+    *)
+      info "  skip $name: execution target $LANE_TARGET runs this stage on that host; run-once runs local hosts only"
+      return 0
+      ;;
   esac
   build_lane_flags "$name" "$model" "$effort" "$settings" "$cwd" || return 1
   local -a cmd=("${LANE_CLAUDE[@]}" -p "${LANE_FLAGS[@]}")
@@ -1660,16 +1665,16 @@ main() {
     exit 4
   }
   case "$ACTION" in
-  start) action_start ;;
-  restart) action_restart ;;
-  status) action_status ;;
-  stop) action_stop ;;
-  run-once) action_run_once ;;
-  print-schedule) action_print_schedule ;;
-  *)
-    err "unknown action: $ACTION (want: start restart status stop run-once print-schedule)"
-    exit 3
-    ;;
+    start) action_start ;;
+    restart) action_restart ;;
+    status) action_status ;;
+    stop) action_stop ;;
+    run-once) action_run_once ;;
+    print-schedule) action_print_schedule ;;
+    *)
+      err "unknown action: $ACTION (want: start restart status stop run-once print-schedule)"
+      exit 3
+      ;;
   esac
 }
 

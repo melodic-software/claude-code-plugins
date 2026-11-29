@@ -42,26 +42,26 @@ DOCS_DIR=""
 PRINT_BASELINE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --root | --baseline | --docs-dir)
-    [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value"
-    [[ "$1" != --root ]] || ROOT="$2"
-    [[ "$1" != --baseline ]] || BASELINE="$2"
-    [[ "$1" != --docs-dir ]] || DOCS_DIR="$2"
-    shift 2
-    ;;
-  --print-baseline)
-    PRINT_BASELINE=1
-    shift
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root | --baseline | --docs-dir)
+      [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value"
+      [[ "$1" != --root ]] || ROOT="$2"
+      [[ "$1" != --baseline ]] || BASELINE="$2"
+      [[ "$1" != --docs-dir ]] || DOCS_DIR="$2"
+      shift 2
+      ;;
+    --print-baseline)
+      PRINT_BASELINE=1
+      shift
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 done
 

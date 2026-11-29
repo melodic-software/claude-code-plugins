@@ -347,26 +347,26 @@ REC_RESULTSIN=""
 while IFS= read -r line; do
   [[ -n "$line" ]] || continue
   case "$line" in
-  "ERR$TAB"*) REC_ERR+="${line#*"$TAB"}"$'\n' ;;
-  "JOB$TAB"*) REC_JOB+="${line#*"$TAB"}"$'\n' ;;
-  "USES$TAB"*) REC_USES+="${line#*"$TAB"}"$'\n' ;;
-  "NEEDSFLOW$TAB"*) REC_NEEDSFLOW+="${line#*"$TAB"}"$'\n' ;;
-  "NEEDSITEM$TAB"*) REC_NEEDSITEM+="${line#*"$TAB"}"$'\n' ;;
-  "OUTPUT$TAB"*) REC_OUTPUT+="${line#*"$TAB"}"$'\n' ;;
-  "INVOKE$TAB"*) REC_INVOKE+="${line#*"$TAB"}"$'\n' ;;
-  "SELFTEST$TAB"*) REC_SELFTEST+="${line#*"$TAB"}"$'\n' ;;
-  "COE$TAB"*) REC_COE+="${line#*"$TAB"}"$'\n' ;;
-  "STEPID$TAB"*) REC_STEPID+="${line#*"$TAB"}"$'\n' ;;
-  "REF$TAB"*) REC_REF+="${line#*"$TAB"}"$'\n' ;;
-  "STEPOUT$TAB"*) REC_STEPOUT+="${line#*"$TAB"}"$'\n' ;;
-  "JOBIF$TAB"*) REC_JOBIF+="${line#*"$TAB"}"$'\n' ;;
-  "LANEOK$TAB"*) REC_LANEOK+="${line#*"$TAB"}"$'\n' ;;
-  "SKIPAS$TAB"*) REC_SKIPAS+="${line#*"$TAB"}"$'\n' ;;
-  "RESULTSIN$TAB"*) REC_RESULTSIN+="${line#*"$TAB"}"$'\n' ;;
-  *)
-    echo "check-docs-only-gate: unrecognized internal record: $line" >&2
-    exit 2
-    ;;
+    "ERR$TAB"*) REC_ERR+="${line#*"$TAB"}"$'\n' ;;
+    "JOB$TAB"*) REC_JOB+="${line#*"$TAB"}"$'\n' ;;
+    "USES$TAB"*) REC_USES+="${line#*"$TAB"}"$'\n' ;;
+    "NEEDSFLOW$TAB"*) REC_NEEDSFLOW+="${line#*"$TAB"}"$'\n' ;;
+    "NEEDSITEM$TAB"*) REC_NEEDSITEM+="${line#*"$TAB"}"$'\n' ;;
+    "OUTPUT$TAB"*) REC_OUTPUT+="${line#*"$TAB"}"$'\n' ;;
+    "INVOKE$TAB"*) REC_INVOKE+="${line#*"$TAB"}"$'\n' ;;
+    "SELFTEST$TAB"*) REC_SELFTEST+="${line#*"$TAB"}"$'\n' ;;
+    "COE$TAB"*) REC_COE+="${line#*"$TAB"}"$'\n' ;;
+    "STEPID$TAB"*) REC_STEPID+="${line#*"$TAB"}"$'\n' ;;
+    "REF$TAB"*) REC_REF+="${line#*"$TAB"}"$'\n' ;;
+    "STEPOUT$TAB"*) REC_STEPOUT+="${line#*"$TAB"}"$'\n' ;;
+    "JOBIF$TAB"*) REC_JOBIF+="${line#*"$TAB"}"$'\n' ;;
+    "LANEOK$TAB"*) REC_LANEOK+="${line#*"$TAB"}"$'\n' ;;
+    "SKIPAS$TAB"*) REC_SKIPAS+="${line#*"$TAB"}"$'\n' ;;
+    "RESULTSIN$TAB"*) REC_RESULTSIN+="${line#*"$TAB"}"$'\n' ;;
+    *)
+      echo "check-docs-only-gate: unrecognized internal record: $line" >&2
+      exit 2
+      ;;
   esac
 done <<<"$parsed"
 
@@ -402,12 +402,12 @@ parse_consumer_form() {
   }
   rest="${rest#"$CF_NAME"}"
   case "$rest" in
-  " == 'true'") CF_VALUE="true" ;;
-  " == 'false'") CF_VALUE="false" ;;
-  *)
-    CF_NAME=""
-    return 1
-    ;;
+    " == 'true'") CF_VALUE="true" ;;
+    " == 'false'") CF_VALUE="false" ;;
+    *)
+      CF_NAME=""
+      return 1
+      ;;
   esac
   return 0
 }
@@ -578,50 +578,50 @@ while IFS="$TAB" read -r refjob reford kind text; do
   fi
 
   case "$kind" in
-  stepif)
-    if ! parse_consumer_form "$bare"; then
-      report "ONE CONSUMER FORM: job '$refjob' gates a step on an unsanctioned condition: if: $text"
-      report "  Use \"${REFERENCE_PREFIX}<output> == 'true'\" to do the work, or \"== 'false'\" to report it not applicable, naming one of the table's outputs [$(table_names ', ')]. Both are plain equality against the only two values an output can hold; a negation, a truthiness test, or an index-syntax spelling is the polarity decision this contract removes."
-    elif ! table_has "$CF_NAME"; then
-      report "ONE CONSUMER FORM: job '$refjob' gates a step on '$CF_NAME', which the resolver's output table does not name: if: $text. Every polarity decision belongs in the table [$(table_names ', ')]; an output outside it is a decision made where this gate cannot check it."
-    elif [[ "$CF_VALUE" == "true" ]]; then
-      gated_ordinals+="${refjob}${TAB}${reford}${TAB}${CF_NAME}"$'\n'
-    fi
-    ;;
-  jobif)
-    for dn in $(data_names ' '); do
-      if [[ "$bare" == *"${REFERENCE_PREFIX}${dn}"* ]]; then
-        report "DATA IS NOT A GATE: job '$refjob' conditions the job on the data output '$dn': if: $text. Its value is not a polarity decision; read it in an env entry and let the script branch on it."
+    stepif)
+      if ! parse_consumer_form "$bare"; then
+        report "ONE CONSUMER FORM: job '$refjob' gates a step on an unsanctioned condition: if: $text"
+        report "  Use \"${REFERENCE_PREFIX}<output> == 'true'\" to do the work, or \"== 'false'\" to report it not applicable, naming one of the table's outputs [$(table_names ', ')]. Both are plain equality against the only two values an output can hold; a negation, a truthiness test, or an index-syntax spelling is the polarity decision this contract removes."
+      elif ! table_has "$CF_NAME"; then
+        report "ONE CONSUMER FORM: job '$refjob' gates a step on '$CF_NAME', which the resolver's output table does not name: if: $text. Every polarity decision belongs in the table [$(table_names ', ')]; an output outside it is a decision made where this gate cannot check it."
+      elif [[ "$CF_VALUE" == "true" ]]; then
+        gated_ordinals+="${refjob}${TAB}${reford}${TAB}${CF_NAME}"$'\n'
       fi
-    done
-    ;;
-  *)
-    if is_value_read "$kind" "$text"; then
-      continue
-    fi
-    ok_feed=0
-    name=""
-    stepref=""
-    feed_output=""
-    if [[ "$text" == *"=\${{ "*"$feed_infix"*"$feed_suffix" ]]; then
-      name="${text%%=*}"
-      rest="${text#"${name}=\${{ "}"
-      skip_part="${rest%%"$feed_infix"*}"
-      stepref="${rest#*"$feed_infix"}"
-      stepref="${stepref%"$feed_suffix"}"
-      if parse_consumer_form "$skip_part" && [[ "$CF_VALUE" == "false" ]] && table_has "$CF_NAME" &&
-        [[ -n "$name" && "$text" == "${name}=\${{ ${skip_part}${feed_infix}${stepref}${feed_suffix}" &&
-          "$name" != *' '* && "$stepref" != *' '* && "$stepref" != *'{'* ]]; then
-        ok_feed=1
-        feed_output="$CF_NAME"
+      ;;
+    jobif)
+      for dn in $(data_names ' '); do
+        if [[ "$bare" == *"${REFERENCE_PREFIX}${dn}"* ]]; then
+          report "DATA IS NOT A GATE: job '$refjob' conditions the job on the data output '$dn': if: $text. Its value is not a polarity decision; read it in an env entry and let the script branch on it."
+        fi
+      done
+      ;;
+    *)
+      if is_value_read "$kind" "$text"; then
+        continue
       fi
-    fi
-    if [[ "$ok_feed" -eq 0 ]]; then
-      report "ONE CONSUMER FORM: job '$refjob' reads the resolver outside a step condition and outside the aggregator feed template: $text"
-    else
-      feed_targets+="${refjob}${TAB}${stepref}${TAB}${name}${TAB}${feed_output}"$'\n'
-    fi
-    ;;
+      ok_feed=0
+      name=""
+      stepref=""
+      feed_output=""
+      if [[ "$text" == *"=\${{ "*"$feed_infix"*"$feed_suffix" ]]; then
+        name="${text%%=*}"
+        rest="${text#"${name}=\${{ "}"
+        skip_part="${rest%%"$feed_infix"*}"
+        stepref="${rest#*"$feed_infix"}"
+        stepref="${stepref%"$feed_suffix"}"
+        if parse_consumer_form "$skip_part" && [[ "$CF_VALUE" == "false" ]] && table_has "$CF_NAME" &&
+          [[ -n "$name" && "$text" == "${name}=\${{ ${skip_part}${feed_infix}${stepref}${feed_suffix}" &&
+            "$name" != *' '* && "$stepref" != *' '* && "$stepref" != *'{'* ]]; then
+          ok_feed=1
+          feed_output="$CF_NAME"
+        fi
+      fi
+      if [[ "$ok_feed" -eq 0 ]]; then
+        report "ONE CONSUMER FORM: job '$refjob' reads the resolver outside a step condition and outside the aggregator feed template: $text"
+      else
+        feed_targets+="${refjob}${TAB}${stepref}${TAB}${name}${TAB}${feed_output}"$'\n'
+      fi
+      ;;
   esac
 
   if has_line "$REC_USES" "$refjob"; then

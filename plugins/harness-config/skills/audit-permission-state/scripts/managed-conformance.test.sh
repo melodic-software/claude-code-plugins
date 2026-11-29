@@ -39,14 +39,14 @@ OUT=$(report "$NEUTRAL")
 leaked=0
 while IFS= read -r line; do
   case "$line" in
-  "managed enforced deny "*)
-    rule="${line#managed enforced deny }"
-    grep -qF -- "$rule" <<<"$NEUTRAL" || {
-      leaked=1
-      printf '  leaked rule not present in input: %s\n' "$rule" >&2
-    }
-    ;;
-  *) ;;
+    "managed enforced deny "*)
+      rule="${line#managed enforced deny }"
+      grep -qF -- "$rule" <<<"$NEUTRAL" || {
+        leaked=1
+        printf '  leaked rule not present in input: %s\n' "$rule" >&2
+      }
+      ;;
+    *) ;;
   esac
 done < <(printf '%s\n' "$OUT")
 assert_eq "every rule the report prints came from a file it read" 0 "$leaked"

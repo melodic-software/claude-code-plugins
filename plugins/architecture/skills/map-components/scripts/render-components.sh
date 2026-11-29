@@ -41,38 +41,38 @@ root=""
 
 value_noun() {
   case "$1" in
-  --graph | --out | --notes) printf 'a path' ;;
-  --container | --group-by | --layers | --dialect | --source) printf 'a value' ;;
-  --node-threshold) printf 'a number' ;;
-  --root) printf 'a directory' ;;
-  *) ;;
+    --graph | --out | --notes) printf 'a path' ;;
+    --container | --group-by | --layers | --dialect | --source) printf 'a value' ;;
+    --node-threshold) printf 'a number' ;;
+    --root) printf 'a directory' ;;
+    *) ;;
   esac
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --*=*) flag="${1%%=*}" value="${1#*=}" used=1 ;;
-  *) flag="$1" value="${2-}" used=2 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --*=*) flag="${1%%=*}" value="${1#*=}" used=1 ;;
+    *) flag="$1" value="${2-}" used=2 ;;
   esac
   noun="$(value_noun "$flag")"
   [[ -n "$noun" ]] || die "unknown argument: $1" 2
   [[ "$used" -eq 1 || $# -ge 2 ]] || die "$flag needs $noun" 2
   case "$flag" in
-  --graph) graph="$value" ;;
-  --out) outdir="$value" ;;
-  --container) container="$value" ;;
-  --group-by) groupby="$value" ;;
-  --layers) layers="$value" ;;
-  --dialect) dialect="$value" ;;
-  --source) source_name="$value" ;;
-  --node-threshold) threshold="$value" ;;
-  --root) root="$value" ;;
-  --notes) notes="$value" ;;
-  *) ;;
+    --graph) graph="$value" ;;
+    --out) outdir="$value" ;;
+    --container) container="$value" ;;
+    --group-by) groupby="$value" ;;
+    --layers) layers="$value" ;;
+    --dialect) dialect="$value" ;;
+    --source) source_name="$value" ;;
+    --node-threshold) threshold="$value" ;;
+    --root) root="$value" ;;
+    --notes) notes="$value" ;;
+    *) ;;
   esac
   shift "$used"
 done
@@ -82,19 +82,19 @@ done
   exit 2
 }
 case "$dialect" in
-likec4 | c4-plantuml | none) ;;
-*) die "--dialect must be likec4, c4-plantuml, or none (diagram_dialect.system), got: $dialect" 2 ;;
+  likec4 | c4-plantuml | none) ;;
+  *) die "--dialect must be likec4, c4-plantuml, or none (diagram_dialect.system), got: $dialect" 2 ;;
 esac
 case "$groupby" in
-directory | namespace | layer) ;;
-*) die "unknown --group-by: $groupby (directory, namespace, or layer)" 2 ;;
+  directory | namespace | layer) ;;
+  *) die "unknown --group-by: $groupby (directory, namespace, or layer)" 2 ;;
 esac
 if [[ "$groupby" == "layer" && -z "$layers" ]]; then
   die "--group-by layer needs --layers (a declared layering convention)" 2
 fi
 case "$threshold" in
-*[!0-9]*) die "--node-threshold needs a whole number, got: $threshold" 2 ;;
-*) ;;
+  *[!0-9]*) die "--node-threshold needs a whole number, got: $threshold" 2 ;;
+  *) ;;
 esac
 [[ -r "$graph" ]] || die "cannot read graph: $graph" 1
 [[ -d "$outdir" ]] || die "not a directory: $outdir" 1
@@ -788,24 +788,24 @@ choices=()
 while IFS=$'\t' read -r kind payload || [[ -n "${kind:-}" ]]; do
   [[ -n "${kind:-}" ]] || continue
   case "$kind" in
-  status)
-    status="${payload%%$'\t'*}"
-    if [[ "$payload" == *$'\t'* ]]; then
-      status_msg="${payload#*$'\t'}"
-    else
-      status_msg=""
-    fi
-    ;;
-  choice) choices+=("$payload") ;;
-  meta)
-    META["${payload%%$'\t'*}"]="${payload#*$'\t'}"
-    ;;
-  puml) printf '%s\n' "$payload" >>"$puml" ;;
-  lc4) printf '%s\n' "$payload" >>"$lc4" ;;
-  row) printf '%s\n' "$payload" >>"$rows" ;;
-  vio) printf '%s\n' "$payload" >>"$vios" ;;
-  unr) printf '%s\n' "$payload" >>"$unrs" ;;
-  *) ;;
+    status)
+      status="${payload%%$'\t'*}"
+      if [[ "$payload" == *$'\t'* ]]; then
+        status_msg="${payload#*$'\t'}"
+      else
+        status_msg=""
+      fi
+      ;;
+    choice) choices+=("$payload") ;;
+    meta)
+      META["${payload%%$'\t'*}"]="${payload#*$'\t'}"
+      ;;
+    puml) printf '%s\n' "$payload" >>"$puml" ;;
+    lc4) printf '%s\n' "$payload" >>"$lc4" ;;
+    row) printf '%s\n' "$payload" >>"$rows" ;;
+    vio) printf '%s\n' "$payload" >>"$vios" ;;
+    unr) printf '%s\n' "$payload" >>"$unrs" ;;
+    *) ;;
   esac
 done <"$tmp"
 
@@ -862,22 +862,22 @@ layers_declared="$(meta_get layers_declared)"
   else
     printf 'Dialect: diagram_dialect.system=%s. The view covers this one container.\n\n' "$dialect"
     case "$dialect" in
-    none)
-      printf 'No C4 view is drawn: diagram_dialect.system is unset (no C4 view emitted). The tables below come from the graph.\n\n'
-      ;;
-    c4-plantuml)
-      printf '```plantuml\n@startuml\n!include <C4/C4_Component>\n'
-      if [[ "$nviol" -gt 0 ]]; then
-        printf 'AddRelTag("layer-violation", $textColor="#b00020", $lineColor="#b00020")\n'
-      fi
-      cat "$puml"
-      printf '@enduml\n```\n\n'
-      ;;
-    *)
-      printf '```likec4\n'
-      cat "$lc4"
-      printf '```\n\n'
-      ;;
+      none)
+        printf 'No C4 view is drawn: diagram_dialect.system is unset (no C4 view emitted). The tables below come from the graph.\n\n'
+        ;;
+      c4-plantuml)
+        printf '```plantuml\n@startuml\n!include <C4/C4_Component>\n'
+        if [[ "$nviol" -gt 0 ]]; then
+          printf 'AddRelTag("layer-violation", $textColor="#b00020", $lineColor="#b00020")\n'
+        fi
+        cat "$puml"
+        printf '@enduml\n```\n\n'
+        ;;
+      *)
+        printf '```likec4\n'
+        cat "$lc4"
+        printf '```\n\n'
+        ;;
     esac
   fi
   printf '%s\n\n' "$note"

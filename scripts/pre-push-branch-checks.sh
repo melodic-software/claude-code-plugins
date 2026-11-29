@@ -61,20 +61,20 @@ if ((status != 1)); then
 fi
 blocked=0
 case "$status" in
-0) ;;
-1)
-  echo "$self: fix the fragment finding above, commit, and push again (ADR 0048; scripts/new-changelog-fragment.sh writes one)." >&2
-  blocked=1
-  ;;
-*) echo "$self: the fragment gate could not run (exit $status); left to CI." >&2 ;;
+  0) ;;
+  1)
+    echo "$self: fix the fragment finding above, commit, and push again (ADR 0048; scripts/new-changelog-fragment.sh writes one)." >&2
+    blocked=1
+    ;;
+  *) echo "$self: the fragment gate could not run (exit $status); left to CI." >&2 ;;
 esac
 
 case "$(uname -s 2>/dev/null)" in
-MINGW* | MSYS* | CYGWIN*)
-  echo "$self: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2
-  exit "$blocked"
-  ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*)
+    echo "$self: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2
+    exit "$blocked"
+    ;;
+  *) ;;
 esac
 if [[ -n "$(git status --porcelain --untracked-files=all 2>/dev/null)" ]]; then
   echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
@@ -125,13 +125,13 @@ for i in "${!names[@]}"; do
     continue
   fi
   case "${names[i]}" in
-  changelog-parity) parity ;;
-  plugin-options-docs) python3 "$SCRIPT_DIR/sync-plugin-options-docs.py" --check ;;
-  plugin-contracts) contracts ;;
-  marketplace) node "$SCRIPT_DIR/generate-marketplace.mjs" --check ;;
-  catalog) node "$SCRIPT_DIR/generate-catalog.mjs" --check ;;
-  cheatsheet) node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . ;;
-  *) ;;
+    changelog-parity) parity ;;
+    plugin-options-docs) python3 "$SCRIPT_DIR/sync-plugin-options-docs.py" --check ;;
+    plugin-contracts) contracts ;;
+    marketplace) node "$SCRIPT_DIR/generate-marketplace.mjs" --check ;;
+    catalog) node "$SCRIPT_DIR/generate-catalog.mjs" --check ;;
+    cheatsheet) node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . ;;
+    *) ;;
   esac >"$work/${names[i]}" 2>&1 &
   pids[i]=$!
 done
@@ -141,15 +141,15 @@ for i in "${!names[@]}"; do
   rc=0
   wait "${pids[i]}" || rc=$?
   case "$rc" in
-  0) ;;
-  1)
-    {
-      cat "$work/${names[i]}"
-      echo "$self: ${names[i]} failed; fix: ${fixes[i]}"
-    } >&2
-    blocked=1
-    ;;
-  *) echo "$self: ${names[i]} could not run (exit $rc); left to CI." >&2 ;;
+    0) ;;
+    1)
+      {
+        cat "$work/${names[i]}"
+        echo "$self: ${names[i]} failed; fix: ${fixes[i]}"
+      } >&2
+      blocked=1
+      ;;
+    *) echo "$self: ${names[i]} could not run (exit $rc); left to CI." >&2 ;;
   esac
 done
 ((blocked == 0)) || echo "$self: commit the fixes above and push again." >&2

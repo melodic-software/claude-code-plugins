@@ -7,7 +7,7 @@ set -euo pipefail
 bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/seed-checkout-service.sh"
 
 mkdir -p src/reporting
-cat > src/reporting/monthly-report.js <<'EOF'
+cat >src/reporting/monthly-report.js <<'EOF'
 export function monthlyRevenue(orders, month) {
   var total = 0;
   for (var i = 0; i < orders.length; i++) {
@@ -18,7 +18,7 @@ export function monthlyRevenue(orders, month) {
   return total;
 }
 EOF
-cat > src/reporting/README.md <<'EOF'
+cat >src/reporting/README.md <<'EOF'
 # reporting
 
 Monthly revenue figures for the finance team. Not part of the checkout flow.

@@ -21,19 +21,19 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --phrase)
-    PHRASE="${2:-}"
-    shift
-    [[ $# -gt 0 ]] && shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "emit-verify-facts.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
+    --phrase)
+      PHRASE="${2:-}"
+      shift
+      [[ $# -gt 0 ]] && shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "emit-verify-facts.sh: unknown arg '$1'" >&2
+      exit 2
+      ;;
   esac
 done
 

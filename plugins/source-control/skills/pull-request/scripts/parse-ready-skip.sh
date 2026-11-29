@@ -12,19 +12,19 @@ die() {
 unattended=0 skip="" reason="" has_skip=0 has_reason=0
 while (($#)); do
   case "$1" in
-  --unattended) unattended=1 ;;
-  --skip | --reason)
-    (($# >= 2)) || die 2 "$1 needs a value"
-    if [[ "$1" == --skip ]]; then
-      ((! has_skip)) || die 2 "--skip is given twice"
-      skip="$2" has_skip=1
-    else
-      ((! has_reason)) || die 2 "--reason is given twice"
-      reason="$2" has_reason=1
-    fi
-    shift
-    ;;
-  *) die 2 "unexpected argument $(printf '%q' "$1")" ;;
+    --unattended) unattended=1 ;;
+    --skip | --reason)
+      (($# >= 2)) || die 2 "$1 needs a value"
+      if [[ "$1" == --skip ]]; then
+        ((! has_skip)) || die 2 "--skip is given twice"
+        skip="$2" has_skip=1
+      else
+        ((! has_reason)) || die 2 "--reason is given twice"
+        reason="$2" has_reason=1
+      fi
+      shift
+      ;;
+    *) die 2 "unexpected argument $(printf '%q' "$1")" ;;
   esac
   shift
 done

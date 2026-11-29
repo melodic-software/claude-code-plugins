@@ -71,14 +71,41 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --paths-file) require_opt_value "detect.sh" "$@"; PATHS_FILE="$2"; shift 2 ;;
-  --offset) require_opt_value "detect.sh" "$@"; OFFSET="$2"; shift 2 ;;
-  --limit) require_opt_value "detect.sh" "$@"; LIMIT="$2"; shift 2 ;;
-  --show-config) SHOW_CONFIG=1; shift ;;
-  --list-targets) LIST_TARGETS=1; shift ;;
-  --help | -h) usage; exit 0 ;;
-  -*) echo "detect.sh: unknown option: $1" >&2; exit 2 ;;
-  *) TARGETS+=("$1"); shift ;;
+    --paths-file)
+      require_opt_value "detect.sh" "$@"
+      PATHS_FILE="$2"
+      shift 2
+      ;;
+    --offset)
+      require_opt_value "detect.sh" "$@"
+      OFFSET="$2"
+      shift 2
+      ;;
+    --limit)
+      require_opt_value "detect.sh" "$@"
+      LIMIT="$2"
+      shift 2
+      ;;
+    --show-config)
+      SHOW_CONFIG=1
+      shift
+      ;;
+    --list-targets)
+      LIST_TARGETS=1
+      shift
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "detect.sh: unknown option: $1" >&2
+      exit 2
+      ;;
+    *)
+      TARGETS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -123,8 +150,8 @@ if [[ "${#CFG_LAYERS[@]}" -gt 0 ]]; then
     filtered=""
     for w in $VOCAB; do
       case " $remove " in
-      *" $w "*) ;;
-      *) filtered="$filtered $w" ;;
+        *" $w "*) ;;
+        *) filtered="$filtered $w" ;;
       esac
     done
     VOCAB="${filtered# }"
@@ -180,8 +207,8 @@ rule_allowed() {
 
 rule_disabled() {
   case " $DISABLED_RULES " in
-  *" $1 "*) return 0 ;;
-  *) return 1 ;;
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -476,13 +503,13 @@ decline_rule() {
   local slug="$1" n="$2" cause="$3"
   DECLINED[$slug]=$((DECLINED[$slug] + n))
   case "$cause" in
-  marker) DECL_MARKER[$slug]=$((DECL_MARKER[$slug] + n)) ;;
-  quote) DECL_QUOTE[$slug]=$((DECL_QUOTE[$slug] + n)) ;;
-  config) DECL_CONFIG[$slug]=$((DECL_CONFIG[$slug] + n)) ;;
-  *)
-    echo "detect.sh: internal error: unknown decline cause '$cause'" >&2
-    exit 2
-    ;;
+    marker) DECL_MARKER[$slug]=$((DECL_MARKER[$slug] + n)) ;;
+    quote) DECL_QUOTE[$slug]=$((DECL_QUOTE[$slug] + n)) ;;
+    config) DECL_CONFIG[$slug]=$((DECL_CONFIG[$slug] + n)) ;;
+    *)
+      echo "detect.sh: internal error: unknown decline cause '$cause'" >&2
+      exit 2
+      ;;
   esac
 }
 
@@ -708,9 +735,9 @@ done
 
 for ((k = 1; k <= N_TARGETS; k++)); do
   case "${STATE_OF[k]:-}" in
-  excluded) echo "Declined: file=${REL_OF[k]} cause=excluded-glob" ;;
-  marker) echo "Declined: file=${REL_OF[k]} cause=file-marker" ;;
-  *) printf '%s' "${OUT[$k]:-}" ;;
+    excluded) echo "Declined: file=${REL_OF[k]} cause=excluded-glob" ;;
+    marker) echo "Declined: file=${REL_OF[k]} cause=file-marker" ;;
+    *) printf '%s' "${OUT[$k]:-}" ;;
   esac
 done
 

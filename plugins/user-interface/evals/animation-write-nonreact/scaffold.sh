@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p src/lib
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 {
   "name": "tallyhome",
   "private": true,
@@ -11,7 +11,7 @@ cat > package.json <<'JSON'
   "devDependencies": { "@sveltejs/vite-plugin-svelte": "^5.0.0", "svelte": "^5.0.0", "vite": "^6.0.0" }
 }
 JSON
-cat > src/lib/TodoList.svelte <<'SVELTE'
+cat >src/lib/TodoList.svelte <<'SVELTE'
 <script>
   let { items = [] } = $props();
 </script>

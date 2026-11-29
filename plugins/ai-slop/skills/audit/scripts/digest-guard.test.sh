@@ -3,7 +3,10 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD="$SCRIPT_DIR/digest-guard.sh"
-TEST_TMPDIR="$(cd -P "$(mktemp -d)" && pwd)" || { echo "mktemp failed" >&2; exit 2; }
+TEST_TMPDIR="$(cd -P "$(mktemp -d)" && pwd)" || {
+  echo "mktemp failed" >&2
+  exit 2
+}
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 unset AI_SLOP_STATE_ROOT
 

@@ -55,9 +55,9 @@ fi
 
 digest_of() {
   case "$digest_tool" in
-  sha256sum) sha256sum -- "$1" 2>/dev/null | awk '{print $1}' ;;
-  shasum) shasum -a 256 -- "$1" 2>/dev/null | awk '{print $1}' ;;
-  *) return 2 ;;
+    sha256sum) sha256sum -- "$1" 2>/dev/null | awk '{print $1}' ;;
+    shasum) shasum -a 256 -- "$1" 2>/dev/null | awk '{print $1}' ;;
+    *) return 2 ;;
   esac
 }
 
@@ -149,26 +149,26 @@ write_manifest() {
 
 [[ -n "$digest_tool" ]] || {
   case "${1:-}" in
-  --help | -h) ;;
-  *)
-    echo "error: neither sha256sum nor shasum is available — cannot seal or verify" >&2
-    exit 2
-    ;;
+    --help | -h) ;;
+    *)
+      echo "error: neither sha256sum nor shasum is available — cannot seal or verify" >&2
+      exit 2
+      ;;
   esac
 }
 
 action="${1:-}"
 acknowledge=0
 case "$action" in
---help | -h | "")
-  usage
-  exit 0
-  ;;
-record | verify) ;;
-*)
-  echo "error: unknown action: $action (expected 'record' or 'verify')" >&2
-  exit 2
-  ;;
+  --help | -h | "")
+    usage
+    exit 0
+    ;;
+  record | verify) ;;
+  *)
+    echo "error: unknown action: $action (expected 'record' or 'verify')" >&2
+    exit 2
+    ;;
 esac
 
 if [[ "${2:-}" == "--acknowledge-divergence" ]]; then

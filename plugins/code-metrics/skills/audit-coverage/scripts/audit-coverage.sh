@@ -33,46 +33,46 @@ NAMED=()
 ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --json)
-    JSON=1
-    shift
-    ;;
-  --repo)
-    if [[ $# -lt 2 || -z "$2" ]]; then
-      echo "audit-coverage.sh: --repo needs a directory path" >&2
-      exit 2
-    fi
-    CM_REPO="$2"
-    shift 2
-    ;;
-  --artifacts)
-    if [[ $# -lt 2 ]]; then
-      echo "audit-coverage.sh: --artifacts needs a path" >&2
-      exit 2
-    fi
-    NAMED+=("$2")
-    shift 2
-    ;;
-  --config)
-    if [[ $# -lt 2 ]]; then
-      echo "audit-coverage.sh: --config needs a path" >&2
-      exit 2
-    fi
-    CONFIG="$2"
-    shift 2
-    ;;
-  --user-file)
-    cm_set_user_file "$@" || exit 2
-    shift 2
-    ;;
-  --help | -h)
-    cm_usage_banner --usage "$USAGE"
-    exit 0
-    ;;
-  *)
-    ARGS+=("$1")
-    shift
-    ;;
+    --json)
+      JSON=1
+      shift
+      ;;
+    --repo)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "audit-coverage.sh: --repo needs a directory path" >&2
+        exit 2
+      fi
+      CM_REPO="$2"
+      shift 2
+      ;;
+    --artifacts)
+      if [[ $# -lt 2 ]]; then
+        echo "audit-coverage.sh: --artifacts needs a path" >&2
+        exit 2
+      fi
+      NAMED+=("$2")
+      shift 2
+      ;;
+    --config)
+      if [[ $# -lt 2 ]]; then
+        echo "audit-coverage.sh: --config needs a path" >&2
+        exit 2
+      fi
+      CONFIG="$2"
+      shift 2
+      ;;
+    --user-file)
+      cm_set_user_file "$@" || exit 2
+      shift 2
+      ;;
+    --help | -h)
+      cm_usage_banner --usage "$USAGE"
+      exit 0
+      ;;
+    *)
+      ARGS+=("$1")
+      shift
+      ;;
   esac
 done
 

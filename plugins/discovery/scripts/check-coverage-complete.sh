@@ -23,22 +23,22 @@ ledger=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  -*)
-    echo "error: unknown argument: $1" >&2
-    exit 2
-    ;;
-  *)
-    if [[ -n "$ledger" ]]; then
-      echo "error: expected exactly one ledger path, got a second: $1" >&2
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "error: unknown argument: $1" >&2
       exit 2
-    fi
-    ledger="$1"
-    shift
-    ;;
+      ;;
+    *)
+      if [[ -n "$ledger" ]]; then
+        echo "error: expected exactly one ledger path, got a second: $1" >&2
+        exit 2
+      fi
+      ledger="$1"
+      shift
+      ;;
   esac
 done
 
@@ -186,9 +186,9 @@ END {
 status=$?
 
 case "$status" in
-0 | 1 | 2) exit "$status" ;;
-*)
-  echo "error: grading failed unexpectedly (awk exit $status)" >&2
-  exit 2
-  ;;
+  0 | 1 | 2) exit "$status" ;;
+  *)
+    echo "error: grading failed unexpectedly (awk exit $status)" >&2
+    exit 2
+    ;;
 esac

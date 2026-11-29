@@ -101,13 +101,13 @@ _bfv_body() {
   for ((i = 0; i < n; i++)); do
     w="${GHPOST_TEXTS[i]}"
     case "$w" in
-    --body | -b) kind=word val="${GHPOST_TEXTS[i + 1]-}" given=$((i + 1 < n)) ;;
-    --body=*) kind=word val="${w#--body=}" given=1 ;;
-    -b?*) kind=word val="${w#-b}" ;;
-    --body-file | -F) kind=file val="${GHPOST_TEXTS[i + 1]-}" ;;
-    --body-file=*) kind=file val="${w#--body-file=}" ;;
-    -F?*) kind=file val="${w#-F}" ;;
-    *) continue ;;
+      --body | -b) kind=word val="${GHPOST_TEXTS[i + 1]-}" given=$((i + 1 < n)) ;;
+      --body=*) kind=word val="${w#--body=}" given=1 ;;
+      -b?*) kind=word val="${w#-b}" ;;
+      --body-file | -F) kind=file val="${GHPOST_TEXTS[i + 1]-}" ;;
+      --body-file=*) kind=file val="${w#--body-file=}" ;;
+      -F?*) kind=file val="${w#-F}" ;;
+      *) continue ;;
     esac
     break
   done
@@ -142,10 +142,10 @@ _bfv_bash() {
   [[ "$COMMAND" =~ $re_cd ]] && exit 0
   ghpost::collect "$COMMAND" "$_BFV_CWD" "$TOOL_NAME"
   case "$GHPOST_POST" in
-  gh-pr-create) _BFV_FORM=pr-create ;;
-  gh-pr-edit) _BFV_FORM=pr-edit ;;
-  gh-issue-create) _BFV_FORM=issue-create ;;
-  *) exit 0 ;;
+    gh-pr-create) _BFV_FORM=pr-create ;;
+    gh-pr-edit) _BFV_FORM=pr-edit ;;
+    gh-issue-create) _BFV_FORM=issue-create ;;
+    *) exit 0 ;;
   esac
   local re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
   if [[ "$COMMAND" =~ $re_repo ]]; then
@@ -158,8 +158,8 @@ _bfv_bash() {
     w="${GHPOST_TEXTS[i]}"
     [[ "$w" =~ $re_url ]] || continue
     case "${GHPOST_TEXTS[i - 1]-}" in
-    -b | --body | -t | --title) continue ;;
-    *) ;;
+      -b | --body | -t | --title) continue ;;
+      *) ;;
     esac
     _bfv_slug_to u "${BASH_REMATCH[1]}" || exit 0
     [[ -z "$_BFV_TARGET" || "$_BFV_TARGET" == "$u" ]] || exit 0
@@ -170,10 +170,10 @@ _bfv_bash() {
 
 _bfv_mcp() {
   case "$TOOL_NAME" in
-  *__create_pull_request) _BFV_FORM=pr-create ;;
-  *__update_pull_request) _BFV_FORM=pr-edit ;;
-  *__create_issue | *__issue_write) _BFV_FORM=issue-create ;;
-  *) exit 0 ;;
+    *__create_pull_request) _BFV_FORM=pr-create ;;
+    *__update_pull_request) _BFV_FORM=pr-edit ;;
+    *__create_issue | *__issue_write) _BFV_FORM=issue-create ;;
+    *) exit 0 ;;
   esac
   jq_rc=0
   hook::jq_fields "$INPUT" '.tool_input.body' '.tool_input.owner' '.tool_input.repo' '.tool_input.method' || jq_rc=$?
@@ -263,9 +263,9 @@ _bfv_trim_to() {
 _bfv_gate() {
   _bfv_key "$1" || return 0
   case "${_BFV_VAL[0]}" in
-  false) exit 0 ;;
-  true) ;;
-  *) _bfv_note "$_BFV_LAYER sets $1: '${_BFV_VAL[0]}', not true or false; the gate stays on." ;;
+    false) exit 0 ;;
+    true) ;;
+    *) _bfv_note "$_BFV_LAYER sets $1: '${_BFV_VAL[0]}', not true or false; the gate stays on." ;;
   esac
 }
 
@@ -432,10 +432,10 @@ _BFV_SECTIONS_SRC=""
 if _bfv_key pr_body_required_sections; then
   _BFV_SECTIONS_SRC="pr_body_required_sections in $_BFV_LAYER"
   case "${#_BFV_VAL[@]}:${_BFV_VAL[0]}" in
-  1:none) _BFV_SECTIONS_SRC="" ;;
-  1:briefing) _BFV_SECTIONS=(Why "What changed" Scope Verification) ;;
-  1:summary-test-plan) _BFV_SECTIONS=(Summary "Test plan") ;;
-  *) _BFV_SECTIONS=("${_BFV_VAL[@]}") ;;
+    1:none) _BFV_SECTIONS_SRC="" ;;
+    1:briefing) _BFV_SECTIONS=(Why "What changed" Scope Verification) ;;
+    1:summary-test-plan) _BFV_SECTIONS=(Summary "Test plan") ;;
+    *) _BFV_SECTIONS=("${_BFV_VAL[@]}") ;;
   esac
 fi
 

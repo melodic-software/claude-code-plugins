@@ -24,14 +24,14 @@ EOF
 ids=()
 for arg in "$@"; do
   case "$arg" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    [[ "$arg" =~ ^[A-Za-z0-9._-]+$ ]] || die "not a session id: $arg (letters, digits, '.', '_', '-')"
-    ids+=("$arg")
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      [[ "$arg" =~ ^[A-Za-z0-9._-]+$ ]] || die "not a session id: $arg (letters, digits, '.', '_', '-')"
+      ids+=("$arg")
+      ;;
   esac
 done
 ((${#ids[@]} == 2)) || die "needs exactly two session ids (see --help)"

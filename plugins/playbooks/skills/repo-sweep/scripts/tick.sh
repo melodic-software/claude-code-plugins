@@ -2,8 +2,8 @@
 set -euo pipefail
 
 case ${REPO_SWEEP_OSTYPE:-${OSTYPE-}} in
-msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;
-*) ;;
+  msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;
+  *) ;;
 esac
 
 usage() {
@@ -30,39 +30,39 @@ if [[ $mode == --partial ]]; then
 fi
 suffix=""
 case $mode in
-in-progress) (($# == 0)) || usage ;;
-committed)
-  [[ ${1-} =~ ^[0-9a-f]{7,40}$ ]] || usage
-  suffix=", committed $1$cover"
-  shift
-  ;;
-no-findings) suffix=", no findings" ;;
-partial)
-  [[ ${1-} == ?* && $1 != *","* ]] || usage
-  suffix=", no findings, partial coverage: $1"
-  shift
-  ;;
-not-applicable)
-  [[ $# == 1 && $1 == ?* && $1 != *","* ]] || usage
-  suffix="not applicable: $1"
-  shift
-  ;;
-report-only)
-  [[ ${1-} =~ ^[0-9]+$ ]] || usage
-  suffix=", no fix-eligible findings ($1 report-only)$cover"
-  shift
-  ;;
-declined)
-  [[ ${1-} =~ ^[0-9]+$ ]] || usage
-  suffix=", findings declined ($1)$cover"
-  shift
-  ;;
-filed)
-  [[ ${1-} =~ ^https?://[^[:space:],]+$ ]] || usage
-  suffix=", filed $1$cover"
-  shift
-  ;;
-*) usage ;;
+  in-progress) (($# == 0)) || usage ;;
+  committed)
+    [[ ${1-} =~ ^[0-9a-f]{7,40}$ ]] || usage
+    suffix=", committed $1$cover"
+    shift
+    ;;
+  no-findings) suffix=", no findings" ;;
+  partial)
+    [[ ${1-} == ?* && $1 != *","* ]] || usage
+    suffix=", no findings, partial coverage: $1"
+    shift
+    ;;
+  not-applicable)
+    [[ $# == 1 && $1 == ?* && $1 != *","* ]] || usage
+    suffix="not applicable: $1"
+    shift
+    ;;
+  report-only)
+    [[ ${1-} =~ ^[0-9]+$ ]] || usage
+    suffix=", no fix-eligible findings ($1 report-only)$cover"
+    shift
+    ;;
+  declined)
+    [[ ${1-} =~ ^[0-9]+$ ]] || usage
+    suffix=", findings declined ($1)$cover"
+    shift
+    ;;
+  filed)
+    [[ ${1-} =~ ^https?://[^[:space:],]+$ ]] || usage
+    suffix=", filed $1$cover"
+    shift
+    ;;
+  *) usage ;;
 esac
 versions=""
 if [[ $mode != in-progress && $mode != not-applicable ]]; then
@@ -93,10 +93,10 @@ printf '%s\n' "$body" | awk -v BINMODE=3 -v id="$id" -v mode="$mode" -v done_tex
   { printf "%s%s\n", $0, cr ? "\r" : "" }
   END { if (done) exit 4; if (!hit) exit 3 }' >"$tmp/body" || rc=$?
 case $rc in
-0) ;;
-3) printf 'tick.sh: no checklist line for %s\n' "$id" >&2 && exit 1 ;;
-4) printf 'tick.sh: %s is already done\n' "$id" >&2 && exit 1 ;;
-*) exit "$rc" ;;
+  0) ;;
+  3) printf 'tick.sh: no checklist line for %s\n' "$id" >&2 && exit 1 ;;
+  4) printf 'tick.sh: %s is already done\n' "$id" >&2 && exit 1 ;;
+  *) exit "$rc" ;;
 esac
 new=$(cat "$tmp/new")
 printf '%s' "$(cat "$tmp/body")" | gh pr edit --body-file - >/dev/null

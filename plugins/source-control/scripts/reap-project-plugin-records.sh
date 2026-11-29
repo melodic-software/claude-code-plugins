@@ -44,26 +44,26 @@ dry_run=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --worktree-path)
-    if [[ $# -lt 2 ]]; then
-      printf '%s: --worktree-path requires a value\n' "$PROG" >&2
+    --worktree-path)
+      if [[ $# -lt 2 ]]; then
+        printf '%s: --worktree-path requires a value\n' "$PROG" >&2
+        exit 2
+      fi
+      worktree_path="$2"
+      shift 2
+      ;;
+    --dry-run)
+      dry_run=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf '%s: unknown argument: %s\n' "$PROG" "$1" >&2
       exit 2
-    fi
-    worktree_path="$2"
-    shift 2
-    ;;
-  --dry-run)
-    dry_run=1
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    printf '%s: unknown argument: %s\n' "$PROG" "$1" >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 
@@ -81,8 +81,8 @@ native_pwd() {
 
 windows_shell=false
 case "$(uname -s 2>/dev/null)" in
-MINGW* | MSYS* | CYGWIN*) windows_shell=true ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*) windows_shell=true ;;
+  *) ;;
 esac
 
 norm_path() {

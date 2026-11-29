@@ -15,13 +15,13 @@ slog_contained() {
   local slog__p="$1"
   [[ -n "$slog__p" ]] || return 1
   case "$slog__p" in
-  /* | ~* | [A-Za-z]:*) return 1 ;;
-  *) ;;
+    /* | ~* | [A-Za-z]:*) return 1 ;;
+    *) ;;
   esac
   [[ "$slog__p" == *\\* ]] && return 1
   case "/$slog__p/" in
-  */../* | */./*) return 1 ;;
-  *) ;;
+    */../* | */./*) return 1 ;;
+    *) ;;
   esac
   return 0
 }
@@ -46,16 +46,16 @@ slog_anchor_to() {
   [[ "$slog__anchor_line" == "gitdir: "?* ]] || return 0
   slog__anchor_gitdir="${slog__anchor_line#gitdir: }"
   case "$slog__anchor_gitdir" in
-  /* | [A-Za-z]:*) ;;
-  *) slog__anchor_gitdir="$slog__anchor_dir/$slog__anchor_gitdir" ;;
+    /* | [A-Za-z]:*) ;;
+    *) slog__anchor_gitdir="$slog__anchor_dir/$slog__anchor_gitdir" ;;
   esac
   [[ -f "$slog__anchor_gitdir/commondir" ]] || return 0
   { IFS= read -r slog__anchor_common || :; } 2>/dev/null <"$slog__anchor_gitdir/commondir"
   slog__anchor_common="${slog__anchor_common%$'\r'}"
   [[ -n "$slog__anchor_common" ]] || return 0
   case "$slog__anchor_common" in
-  /* | [A-Za-z]:*) ;;
-  *) slog__anchor_common="$slog__anchor_gitdir/$slog__anchor_common" ;;
+    /* | [A-Za-z]:*) ;;
+    *) slog__anchor_common="$slog__anchor_gitdir/$slog__anchor_common" ;;
   esac
   slog_physical_to slog__anchor_common "$slog__anchor_common"
   [[ "${slog__anchor_common##*/}" == .git && -n "${slog__anchor_common%/.git}" ]] || return 0
@@ -66,8 +66,8 @@ slog_anchor_to() {
   slog__anchor_back="${slog__anchor_back%$'\r'}"
   [[ "$slog__anchor_back" == */.git ]] || return 0
   case "$slog__anchor_back" in
-  /* | [A-Za-z]:*) ;;
-  *) slog__anchor_back="$slog__anchor_phys_gitdir/$slog__anchor_back" ;;
+    /* | [A-Za-z]:*) ;;
+    *) slog__anchor_back="$slog__anchor_phys_gitdir/$slog__anchor_back" ;;
   esac
   slog_physical_to slog__anchor_phys_back "${slog__anchor_back%/.git}"
   slog_physical_to slog__anchor_phys_dir "$slog__anchor_dir"
@@ -106,7 +106,10 @@ slog_guard_ok() {
   for ((slog__try = 0; slog__try < 5; slog__try++)); do
     if [[ ! -f "$slog__root/.gitignore" ]]; then
       mkdir -p "$slog__root" 2>/dev/null || return 1
-      if (set -o noclobber; printf '*\n' >"$slog__root/.gitignore") 2>/dev/null; then
+      if (
+        set -o noclobber
+        printf '*\n' >"$slog__root/.gitignore"
+      ) 2>/dev/null; then
         return 0
       fi
       continue
@@ -116,13 +119,13 @@ slog_guard_ok() {
     while IFS= read -r slog__line || [[ -n "$slog__line" ]]; do
       slog__line="${slog__line%$'\r'}"
       case "$slog__line" in
-      '') continue ;;
-      '#'*) slog__comment=1 ;;
-      '*') return 0 ;;
-      *)
-        slog__other=1
-        break
-        ;;
+        '') continue ;;
+        '#'*) slog__comment=1 ;;
+        '*') return 0 ;;
+        *)
+          slog__other=1
+          break
+          ;;
       esac
     done <"$slog__root/.gitignore"
     ((slog__other || slog__comment)) && return 1
@@ -176,19 +179,19 @@ slog_json_escape_to() {
   slog__s="${slog__s//$'\r'/\\r}"
   slog__s="${slog__s//$'\t'/\\t}"
   case "$slog__s" in
-  *["$SLOG_CTRL"]*)
-    slog__out=""
-    for ((slog__i = 0; slog__i < ${#slog__s}; slog__i++)); do
-      slog__ch="${slog__s:slog__i:1}"
-      case "$slog__ch" in
-      ["$SLOG_CTRL"]) printf -v slog__ch '\\u%04x' "'$slog__ch" ;;
-      *) ;;
-      esac
-      slog__out+="$slog__ch"
-    done
-    slog__s="$slog__out"
-    ;;
-  *) ;;
+    *["$SLOG_CTRL"]*)
+      slog__out=""
+      for ((slog__i = 0; slog__i < ${#slog__s}; slog__i++)); do
+        slog__ch="${slog__s:slog__i:1}"
+        case "$slog__ch" in
+          ["$SLOG_CTRL"]) printf -v slog__ch '\\u%04x' "'$slog__ch" ;;
+          *) ;;
+        esac
+        slog__out+="$slog__ch"
+      done
+      slog__s="$slog__out"
+      ;;
+    *) ;;
   esac
   printf -v "$slog__var" '%s' "$slog__s"
 }
@@ -202,19 +205,19 @@ slog_record_to() {
     slog__val="$3"
     shift 3
     case "$slog__type" in
-    s)
-      slog_json_escape_to slog__rendered "$slog__val"
-      slog__rendered="\"$slog__rendered\""
-      ;;
-    b) slog__rendered="\"$slog__val\"" ;;
-    n)
-      if [[ "$slog__val" =~ ^-?[0-9]+(\.[0-9]+)?$ || "$slog__val" == "true" || "$slog__val" == "false" ]]; then
-        slog__rendered="$slog__val"
-      else
-        slog__rendered="null"
-      fi
-      ;;
-    *) continue ;;
+      s)
+        slog_json_escape_to slog__rendered "$slog__val"
+        slog__rendered="\"$slog__rendered\""
+        ;;
+      b) slog__rendered="\"$slog__val\"" ;;
+      n)
+        if [[ "$slog__val" =~ ^-?[0-9]+(\.[0-9]+)?$ || "$slog__val" == "true" || "$slog__val" == "false" ]]; then
+          slog__rendered="$slog__val"
+        else
+          slog__rendered="null"
+        fi
+        ;;
+      *) continue ;;
     esac
     slog__line+="${slog__sep}\"$slog__key\":$slog__rendered"
     slog__sep=","
@@ -314,20 +317,20 @@ slog_event_record_to() {
 slog_category_to() {
   local slog__c
   case "$2" in
-  SessionStart | SessionEnd | Setup) slog__c=session ;;
-  UserPromptSubmit | UserPromptExpansion) slog__c=prompt ;;
-  PreToolUse | PostToolUse | PostToolUseFailure | PostToolBatch) slog__c=tool ;;
-  PermissionRequest | PermissionDenied) slog__c=permission ;;
-  SubagentStart | SubagentStop | TeammateIdle) slog__c=agent ;;
-  TaskCreated | TaskCompleted) slog__c=task ;;
-  Stop | StopFailure | Notification) slog__c=turn ;;
-  InstructionsLoaded | ConfigChange | CwdChanged | DirectoryAdded | FileChanged) slog__c=config ;;
-  WorktreeCreate | WorktreeRemove) slog__c=worktree ;;
-  PreCompact | PostCompact) slog__c=compaction ;;
-  PreModelSwitch | PostModelSwitch) slog__c=model ;;
-  Elicitation | ElicitationResult) slog__c=mcp ;;
-  MessageDisplay) slog__c=display ;;
-  *) slog__c=other ;;
+    SessionStart | SessionEnd | Setup) slog__c=session ;;
+    UserPromptSubmit | UserPromptExpansion) slog__c=prompt ;;
+    PreToolUse | PostToolUse | PostToolUseFailure | PostToolBatch) slog__c=tool ;;
+    PermissionRequest | PermissionDenied) slog__c=permission ;;
+    SubagentStart | SubagentStop | TeammateIdle) slog__c=agent ;;
+    TaskCreated | TaskCompleted) slog__c=task ;;
+    Stop | StopFailure | Notification) slog__c=turn ;;
+    InstructionsLoaded | ConfigChange | CwdChanged | DirectoryAdded | FileChanged) slog__c=config ;;
+    WorktreeCreate | WorktreeRemove) slog__c=worktree ;;
+    PreCompact | PostCompact) slog__c=compaction ;;
+    PreModelSwitch | PostModelSwitch) slog__c=model ;;
+    Elicitation | ElicitationResult) slog__c=mcp ;;
+    MessageDisplay) slog__c=display ;;
+    *) slog__c=other ;;
   esac
   printf -v "$1" '%s' "$slog__c"
 }

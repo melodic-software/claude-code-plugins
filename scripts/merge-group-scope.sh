@@ -56,14 +56,14 @@ pull="" statuses="" group_base="" pr_plan="" summary="" planner="$ROOT/scripts/p
 while (($# > 0)); do
   [[ $# -ge 2 ]] || usage
   case "$1" in
-  --pull) pull="$2" ;;
-  --statuses) statuses="$2" ;;
-  --group-base) group_base="$2" ;;
-  --pr-plan) pr_plan="$2" ;;
-  --summary) summary="$2" ;;
-  --planner) planner="$2" ;;
-  --repo) repo="$2" ;;
-  *) usage ;;
+    --pull) pull="$2" ;;
+    --statuses) statuses="$2" ;;
+    --group-base) group_base="$2" ;;
+    --pr-plan) pr_plan="$2" ;;
+    --summary) summary="$2" ;;
+    --planner) planner="$2" ;;
+    --repo) repo="$2" ;;
+    *) usage ;;
   esac
   shift 2
 done

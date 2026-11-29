@@ -247,7 +247,11 @@ below` is judged. Under
    markers.
 3. A comment run with a license or copyright cue.
 4. `TODO(#issue)`.
-5. A trailing comment on a `uses:` line pinned to a full commit id.
+5. A trailing comment on a `uses:` line pinned to a full commit id, and in a
+   `.github/workflows/*.yml` or `*.yaml` file, on a `<scope>: read|write|none` entry of a workflow
+   or job `permissions:` block other than `contents: read`: the reason zizmor's
+   [`undocumented-permissions`](https://docs.zizmor.sh/audits/#undocumented-permissions) audit
+   asks for.
 6. A line carrying `remove-comments-ignore`.
 7. A structured doc comment: a docstring, `///`, `/** */`, PowerShell comment-based help, a Go
    comment directly above an exported declaration. A script's opening `#` header is not one.

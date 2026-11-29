@@ -65,11 +65,11 @@ while IFS= read -r tok; do
   tok="${tok//[\"\']/}"
   [[ -n "$tok" ]] || continue
   case "$tok" in
-  ':(exclude)'?*) excludes+=("${tok#':(exclude)'}") ;;
-  *)
-    echo "comment-hygiene: unsupported pathspec in the step's exclude input: $tok" >&2
-    exit 2
-    ;;
+    ':(exclude)'?*) excludes+=("${tok#':(exclude)'}") ;;
+    *)
+      echo "comment-hygiene: unsupported pathspec in the step's exclude input: $tok" >&2
+      exit 2
+      ;;
   esac
 done <<<"$excludes_raw"
 
@@ -156,11 +156,11 @@ scan() (
     rc=0
     hits="$(chp::scan_text "$content")" || rc=$?
     case "$rc" in
-    0 | 1) [[ $rc == 1 || -n "$hits" ]] || continue ;;
-    *)
-      echo "comment-hygiene: chp::scan_text exited $rc on $f" >&2
-      exit 2
-      ;;
+      0 | 1) [[ $rc == 1 || -n "$hits" ]] || continue ;;
+      *)
+        echo "comment-hygiene: chp::scan_text exited $rc on $f" >&2
+        exit 2
+        ;;
     esac
     found=$((found + 1))
     [[ -n "$hits" ]] || echo "$f: chp::scan_text reported a violation without its line" >&2

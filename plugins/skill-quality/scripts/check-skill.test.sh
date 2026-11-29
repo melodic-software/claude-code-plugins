@@ -3593,8 +3593,6 @@ else
   pass "awk regexes are free of ERE interval expressions (mawk-portable)"
 fi
 
-
-
 run_with_baseline() {
   local baseline="$1"
   shift
@@ -4354,7 +4352,6 @@ fi
 
 make_stage_skill stage-interview interview ''
 stage_quiet_case stage-interview "an interview-stage skill with no '## Next' does not warn (interview routes through its slice)"
-
 
 ROOTS_CWD="$TMP"
 mkdir -p "$TMP/roots/a/root-pass-a" "$TMP/roots/b/root-fail-b" \

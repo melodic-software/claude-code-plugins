@@ -118,12 +118,12 @@ msg_value_interpolates() {
   depth=0
   for ((i = 1; i < ${#v} - 1; i++)); do
     case "${v:i:1}" in
-    '(') depth=$((depth + 1)) ;;
-    ')')
-      depth=$((depth - 1))
-      ((depth > 0)) || return 0
-      ;;
-    *) ;;
+      '(') depth=$((depth + 1)) ;;
+      ')')
+        depth=$((depth - 1))
+        ((depth > 0)) || return 0
+        ;;
+      *) ;;
     esac
   done
   ((depth != 1))
@@ -138,12 +138,12 @@ explicit_git_dir_to() {
   for ((i = 0; i < n; i++)); do
     arg="${a[i]}"
     case "$arg" in
-    --git-dir)
-      ((i + 1 < n)) && found="${a[i + 1]}"
-      ((i++))
-      ;;
-    --git-dir=*) found="${arg#--git-dir=}" ;;
-    *) ;;
+      --git-dir)
+        ((i + 1 < n)) && found="${a[i + 1]}"
+        ((i++))
+        ;;
+      --git-dir=*) found="${arg#--git-dir=}" ;;
+      *) ;;
     esac
   done
   _egd_out="$found"
@@ -220,15 +220,15 @@ collect_locating_globals() {
   locating_globals=()
   while ((j < n)); do
     case "${w[j]}" in
-    --git-dir | --work-tree | --namespace)
-      ((j + 1 < n)) && locating_globals+=("${w[j]}" "${w[j + 1]}")
-      ((j += 2))
-      ;;
-    --git-dir=* | --work-tree=* | --namespace=*)
-      locating_globals+=("${w[j]}")
-      ((j++))
-      ;;
-    *) ((j++)) ;;
+      --git-dir | --work-tree | --namespace)
+        ((j + 1 < n)) && locating_globals+=("${w[j]}" "${w[j + 1]}")
+        ((j += 2))
+        ;;
+      --git-dir=* | --work-tree=* | --namespace=*)
+        locating_globals+=("${w[j]}")
+        ((j++))
+        ;;
+      *) ((j++)) ;;
     esac
   done
   return 0
@@ -449,38 +449,38 @@ check_segment() {
     next=""
     ((k + 1 < nseg)) && next="${w[k + 1]}"
     case "$word" in
-    --)
-      break
-      ;;
-    -F | --file)
-      if [[ "$next" == "-" ]]; then stdin_form=1; else exempt=1; fi
-      ((k++))
-      ;;
-    -F- | --file=-)
-      stdin_form=1
-      ;;
-    --file=* | -F* | --amend | --fixup | --squash | -C | -c | --reuse-message | --reedit-message | \
-      --fixup=* | --squash=* | --reuse-message=* | --reedit-message=* | -C* | -c*)
-      exempt=1
-      ;;
-    -m | --m | --me | --mes | --mess | --messa | --messag | --message) # spellchecker:disable-line
-      msg_value_interpolates "$next" && msg_interp=1
-      ((k++))
-      ;;
-    --m=* | --me=* | --mes=* | --mess=* | --messa=* | --messag=* | --message=*) # spellchecker:disable-line
-      word="${word#*=}"
-      msg_value_interpolates "$word" && msg_interp=1
-      ;;
-    -m*)
-      word="${word#-m}"
-      msg_value_interpolates "$word" && msg_interp=1
-      ;;
-    -[!-]*m)
-      msg_value_interpolates "$next" && msg_interp=1
-      ((k++))
-      ;;
-    *)
-      ;;
+      --)
+        break
+        ;;
+      -F | --file)
+        if [[ "$next" == "-" ]]; then stdin_form=1; else exempt=1; fi
+        ((k++))
+        ;;
+      -F- | --file=-)
+        stdin_form=1
+        ;;
+      --file=* | -F* | --amend | --fixup | --squash | -C | -c | --reuse-message | --reedit-message | \
+        --fixup=* | --squash=* | --reuse-message=* | --reedit-message=* | -C* | -c*)
+        exempt=1
+        ;;
+      -m | --m | --me | --mes | --mess | --messa | --messag | --message) # spellchecker:disable-line
+        msg_value_interpolates "$next" && msg_interp=1
+        ((k++))
+        ;;
+      --m=* | --me=* | --mes=* | --mess=* | --messa=* | --messag=* | --message=*) # spellchecker:disable-line
+        word="${word#*=}"
+        msg_value_interpolates "$word" && msg_interp=1
+        ;;
+      -m*)
+        word="${word#-m}"
+        msg_value_interpolates "$word" && msg_interp=1
+        ;;
+      -[!-]*m)
+        msg_value_interpolates "$next" && msg_interp=1
+        ((k++))
+        ;;
+      *)
+        ;;
     esac
   done
 

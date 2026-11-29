@@ -170,7 +170,7 @@ assert_eq "every refused row prints exactly one line" "7" "$(printf '%s\n' "$REF
 
 OUTSIDE="$TEST_TMPDIR/outside.md"
 printf 'Never do this.\n' >"$OUTSIDE"
-OUT_ROW="$(printf '%s\n' "$OUTSIDE:1:I6" | (cd "$REPO" && HOME="$TEST_TMPDIR/nohome" bash "$IDS"))"
+OUT_ROW="$(printf '%s\n' "$OUTSIDE:1:I6" | (cd "$REPO" && HOME="$TEST_TMPDIR/nohome" bash "$IDS") )"
 assert_contains "a surface outside the repository and home is refused" "$OUT_ROW" \
   "surface-outside-repository-and-home"
 mkdir -p "$TEST_TMPDIR/home/.claude"

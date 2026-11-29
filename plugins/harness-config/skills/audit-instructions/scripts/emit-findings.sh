@@ -45,27 +45,27 @@ source "$SCRIPT_DIR/../../../lib/opt-value.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --from | --from-lane | --out | --branch | --declined-carveout | --declined-residency)
-    require_opt_value emit-findings.sh "$@"
-    case "$1" in
-    --from) FROM="$2" ;;
-    --from-lane) FROM_LANE="$2" ;;
-    --out) OUT="$2" ;;
-    --branch) BRANCH="$2" ;;
-    --declined-carveout) CARVEOUT="$2" ;;
-    --declined-residency) RESIDENCY="$2" ;;
-    *) ;;
-    esac
-    shift 2
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "emit-findings.sh: unknown argument: $1" >&2
-    exit 2
-    ;;
+    --from | --from-lane | --out | --branch | --declined-carveout | --declined-residency)
+      require_opt_value emit-findings.sh "$@"
+      case "$1" in
+        --from) FROM="$2" ;;
+        --from-lane) FROM_LANE="$2" ;;
+        --out) OUT="$2" ;;
+        --branch) BRANCH="$2" ;;
+        --declined-carveout) CARVEOUT="$2" ;;
+        --declined-residency) RESIDENCY="$2" ;;
+        *) ;;
+      esac
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "emit-findings.sh: unknown argument: $1" >&2
+      exit 2
+      ;;
   esac
 done
 
