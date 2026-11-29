@@ -529,6 +529,25 @@ assert_eq "cache, merged PR: its cache directory is deleted" "absent" "$([[ -e "
 assert_eq "cache, merged PR: another PR's cache is kept" "present" \
   "$([[ -e "$CACHE/other+repo+3/pulls_3" ]] && echo present || echo absent)"
 
+FXR="$TEST_TMPDIR/fx-cache-comments"
+mkdir -p "$FXR"
+for n in 1 2 3 4 5 6; do runs_json a >"$FXR/checks.$n"; done
+touch "$FXR/paged"
+echo 2 >"$FXR/comment_at"
+echo 3 >"$FXR/comment2_at"
+echo 6 >"$FXR/merged_at"
+outr1=$(run_poll "$FXR" --once --cache-dir "$CACHE")
+assert_eq "cache, comments, run 1: the comment that lands is printed once" "1" "$(grep -c '^COMMENT bot: hello$' <<<"$outr1")"
+sleep 1
+outr2=$(run_poll "$FXR" --cache-dir "$CACHE")
+assert_eq "cache, comments, run 2: on its first poll, the unchanged page holding run 1's comment is answered 304" "304" \
+  "$(awk '$1 == 3 && $3 ~ /issues\/7\/comments/ && $3 !~ /page=2/ { print $2 }' "$FXR/calls")"
+assert_eq "cache, comments, run 2: on its first poll, the unchanged inline-comment read is answered 304" "304" \
+  "$(awk '$1 == 3 && $3 ~ /pulls\/7\/comments/ { print $2 }' "$FXR/calls")"
+assert_eq "cache, comments, run 2: a comment landing on its first poll is printed once" "1" \
+  "$(grep -c '^COMMENT bot: page two$' <<<"$outr2")"
+assert_not_contains "cache, comments, run 2: run 1's comment, replayed from the cache, is not printed again" "$outr2" "COMMENT bot: hello"
+
 SKILL_DOC="$SCRIPT_DIR/../skills/pull-request/reference/monitor.md"
 PROVIDER_DOC="$SCRIPT_DIR/../reference/providers/github/pull-request/monitor.md"
 skill_cmd=$(sed -n 's/^[[:space:]]*command: //p' "$SKILL_DOC")
