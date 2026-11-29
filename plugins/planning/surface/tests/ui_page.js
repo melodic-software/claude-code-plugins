@@ -45,7 +45,7 @@ async page => {
         sig: s => JSON.stringify([s.questions, s.responses, s.theme, s.settings, s.watchSeq, s.instance, s.listener && [s.listener.state, s.listener.waiters > 0, !!s.listener.lease, s.listener.lastDeliverAt]])};
       window.fetch = function () { io.pending++; const end = () => setTimeout(() => { io.pending--; io.done = performance.now(); }, 0); const p = io.fetch.apply(null, arguments); p.then(r => r.clone().text()).then(end, end); return p; };
       const ES = window.EventSource;
-      if (ES) window.EventSource = class extends ES { constructor(...a) { super(...a); this.addEventListener("state", e => setTimeout(() => { try { io.applied = io.sig(JSON.parse(e.data)); } catch { io.applied = null; } }, 0)); } };
+      if (ES) window.EventSource = class extends ES { constructor(...a) { super(...a); io.es = this; this.addEventListener("state", e => setTimeout(() => { try { io.applied = io.sig(JSON.parse(e.data)); } catch { io.applied = null; } }, 0)); } };
     });
     await page.goto(base);
     await page.waitForSelector(".qbtn", {state: "attached"});
@@ -522,6 +522,9 @@ async page => {
     let ev = await events(), last = ev[ev.length - 1] || {};
     ok("#9694: Accept posts one proposal event, the question becomes open and the Decide list returns", ev.length === n0 + 1 && last.id === "Q14" && last.kind === "proposal" && last.alt === "accept" && await stateOf("Q14") === "open" && !(await page.$("#proposal")) && await page.$eval("#answer", el => !el.hidden), JSON.stringify(last));
     await pick("Q15"); await page.click('#proposal [data-proposal="open-edit"]'); await page.waitForSelector("#propText", {state: "visible", timeout: 5000});
+    await page.evaluate(async () => { const data = await (await window.__io.fetch("/api/state", {cache: "no-store"})).text(); window.__io.es.dispatchEvent(new MessageEvent("state", {data})); });
+    const sel = await page.$eval("#propText", el => ({focused: document.activeElement === el, start: el.selectionStart, end: el.selectionEnd, length: el.value.length}));
+    ok("#9694: a state frame that re-renders the card keeps the edit box focused with its whole wording selected", sel.focused && sel.start === 0 && sel.end === sel.length && sel.length > 0, JSON.stringify(sel));
     await page.fill("#propText", "Should a failed health check pause every region?"); n0 = (await events()).length;
     await page.click('#proposal [data-proposal="edit"]'); await until(() => !document.getElementById("proposal"), null, 10000);
     ev = await events(); last = ev[ev.length - 1] || {};
