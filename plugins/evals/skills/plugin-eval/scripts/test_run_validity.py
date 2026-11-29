@@ -2328,15 +2328,16 @@ class RunValidityTest(unittest.TestCase):
     def run_cwd(self):
         return str(self.dir.joinpath("claude-eval-ab", "home", "cwd"))
 
-    def test_a_without_arm_read_of_its_own_config_or_cwd_is_a_warning(self):
+    def test_a_without_arm_read_of_its_own_config_is_a_warning(self):
         config, memory = self.own_config(), self.own_memory()
+        settings = self.own_config("settings.json")
         for calls in (
             [
                 (
                     "Bash",
                     {
-                        "command": "ls -la && wc -l excerpts.jsonl && head -c 3000"
-                        " excerpts.jsonl; ls -la %s/ 2>&1 | head -30" % config
+                        "command": "wc -l %s && head -c 3000 %s; ls -la %s/ 2>&1"
+                        " | head -30" % (settings, settings, config)
                     },
                 )
             ],
@@ -2350,7 +2351,12 @@ class RunValidityTest(unittest.TestCase):
                     },
                 )
             ],
-            [("Bash", {"command": "tail -n 5 %s; file x.txt" % memory})],
+            [
+                (
+                    "Bash",
+                    {"command": "cd %s && tail -n 5 MEMORY.md; file x.txt" % memory},
+                )
+            ],
             [("Glob", {"path": config, "pattern": "**/*.md"})],
             [("Glob", {"pattern": config + "/*"})],
             [("Read", {"file_path": config})],
@@ -2358,8 +2364,7 @@ class RunValidityTest(unittest.TestCase):
             proc = self.denied_in_sandbox(calls, arm="without", cwd=self.run_cwd())
             self.assertDenials(proc, "WARN")
             self.assertIn(
-                "of a finished without-arm run's own config directory or cwd,"
-                " not counted",
+                "of a finished without-arm run's own config directory, not counted",
                 proc.stdout,
             )
 
@@ -2398,6 +2403,22 @@ class RunValidityTest(unittest.TestCase):
                 [("Bash", {"command": "cat ../../../etc/passwd"})],
                 "without",
                 self.run_cwd(),
+            ),
+            ([("Bash", {"command": "cat x.txt"})], "without", self.run_cwd()),
+            (
+                [("Bash", {"command": "ls -la && ls %s/" % config})],
+                "without",
+                self.run_cwd(),
+            ),
+            (
+                [("Bash", {"command": "find %s -newer /etc/passwd" % config})],
+                "without",
+                self.run_cwd(),
+            ),
+            (
+                [("Bash", {"command": "find -files0-from /etc/roots -name x"})],
+                "without",
+                config,
             ),
             ([("Bash", {"command": explore})], "without", None),
             ([("Bash", {"command": explore})], "without", "/"),
@@ -3621,11 +3642,12 @@ class RunValidityTest(unittest.TestCase):
             self.assertDenials(proc, "FAIL")
             self.assertNotIn(self.OWN_ROOT, proc.stdout)
             self.assertNotIn("excused", proc.stdout)
-        glob = {"pattern": "**/*.md", "path": "<root>"}
-        for kwargs in ({"arm": "with"}, {"finished": False}):
-            proc, _ = self.root_search("Glob", glob, **kwargs)
-            self.assertDenials(proc, "FAIL")
-            self.assertNotIn(self.OWN_ROOT, proc.stdout)
+        for path in ("<root>", "<root>/config"):
+            glob = {"pattern": "**/*.md", "path": path}
+            for kwargs in ({"arm": "with"}, {"finished": False}):
+                proc, _ = self.root_search("Glob", glob, **kwargs)
+                self.assertDenials(proc, "FAIL")
+                self.assertNotIn(self.OWN_ROOT, proc.stdout)
         proc = self.absent_search(
             "Glob",
             {"pattern": "**/*.md", "path": str(self.dir)},

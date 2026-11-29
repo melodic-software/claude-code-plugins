@@ -116,11 +116,13 @@ one line per check, detail lines indented under it:
                       a without-arm run that finished, a Read or Glob of its
                       own <sandbox>/config directory itself, or a Bash
                       command of ls, cat, head, tail, wc, grep, sed -n, find
-                      with no -exec, -ok, -delete or -fprint-style action,
-                      stat, file, echo or true joined by ;, &&, || or |, with
-                      no redirect but 2>/dev/null or 2>&1, reading only there
-                      or under the run's cwd (the init line's, inside the
-                      sandbox); so is a Read,
+                      with no -exec, -ok, -delete or -fprint-style action and
+                      no primary naming another file (-newer, -samefile,
+                      -files0-from and the like), stat, file, echo or true
+                      joined by ;, &&, || or |, with no redirect but
+                      2>/dev/null or 2>&1, reading only there (a relative
+                      operand resolved against the init line's cwd, or a
+                      leading cd); so is a Read,
                       Grep or Glob aimed only under the session's own
                       <sandbox>/config/projects/*/*/tool-results/, where Claude
                       Code persists a large tool result the session already
@@ -343,9 +345,11 @@ WIDE_READERS = dict(
 )
 CWD_READERS, NO_PATH_COMMANDS = ("ls",), ("echo", "true")
 FIND, FIND_OPTIONS = "find", ("-H", "-L", "-P")
-FIND_WRITES = frozenset(
-    "-exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls".split()
+FIND_REFUSED = frozenset(
+    "-exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls"
+    " -anewer -cnewer -samefile -files0-from -f -D".split()
 )
+FIND_REFUSED_PREFIXES = ("-newer", "-O")
 STDERR_REDIRECT, STDERR_TO = re.compile(r"2>(?:&1|/dev/null)"), "2>"
 WIDE_SEQUENCE_OPS = (";", "&&", "||")
 SANDBOX_CONFIG, TRACE_CWD, READ_TOOL = ("config",), "cwd", "Read"
@@ -1737,7 +1741,7 @@ def bash_sequence_reads(command, cwd=None, wide=False):
     assignments only read, so a bare-name value cannot be written through.
 
     wide, for own_config_read_denial, also takes || between commands, the
-    WIDE_READERS, find with no FIND_WRITES action, echo and true, and drops stderr
+    WIDE_READERS, find with no FIND_REFUSED word, echo and true, and drops stderr
     redirects (inline_assignments drop_stderr); a relative operand, or ls or find
     with none, reads cwd (the run's, or the cd target), a cd must be followed by
     &&, and a relative operand holding .. fails."""
@@ -1832,16 +1836,17 @@ def operand_path(word, cwd, wide=False):
 
 
 def find_read_paths(words, cwd):
-    """The start paths of a find with no FIND_WRITES action, cwd when it names
-    none, else None."""
+    """The start paths of a find, cwd when it names none, else None: None too
+    for any FIND_REFUSED word or FIND_REFUSED_PREFIXES one, a write action or a
+    primary or option naming another file, whose path goes unchecked."""
+    if any(w in FIND_REFUSED or w.startswith(FIND_REFUSED_PREFIXES) for w in words):
+        return None
     rest = list(words[1:])
     while rest and rest[0] in FIND_OPTIONS:
         rest.pop(0)
     starts = []
     while rest and not rest[0].startswith(("-", "(", "!")):
         starts.append(rest.pop(0))
-    if FIND_WRITES.intersection(rest):
-        return None
     found = [operand_path(w, cwd, wide=True) for w in starts] or [cwd]
     return None if None in found else found
 
@@ -2176,12 +2181,12 @@ def own_config_read_denial(run, denial):
     """True when a finished without-arm run's denial is a Read or Glob of its own
     <sandbox>/config directory itself (a file under it is own_memory_denial's or
     counts; a Glob pattern holding .., or a rooted one beside a path, never
-    qualifies), or a read-only Bash command
-    (bash_sequence_reads wide) whose every path lies there or under the run's cwd
-    from the init line, a cwd outside the sandbox counting as none. That arm lacks
-    the plugin and explores its own configuration; the sandbox denies the config
-    directory in every run. A with-arm denial never qualifies: a denied read
-    there can change the result."""
+    qualifies), or a read-only Bash command (bash_sequence_reads wide, a relative
+    operand resolved against the init line's cwd) whose every path lies there.
+    That arm lacks the plugin and explores its own configuration; the sandbox
+    denies the config directory in every run. A read of cwd never qualifies: the
+    sandbox does not deny it, so its denial kept the arm from its workspace. A
+    with-arm denial never qualifies: a denied read there can change the result."""
     _, paths, name, _, _, _ = denial
     sandbox = sandbox_dir(run)
     if run.arm != "without" or not sandbox or not finished(run):
@@ -2202,14 +2207,9 @@ def own_config_read_denial(run, denial):
     if name != BASH_TOOL:
         return False
     cwd = init_line(run).get(TRACE_CWD)
-    cwd = (
-        posixpath.normpath(cwd)
-        if isinstance(cwd, str) and under(cwd, sandbox)
-        else None
-    )
-    roots = [config] + ([cwd] if cwd else [])
+    cwd = posixpath.normpath(cwd) if isinstance(cwd, str) else None
     reads = bash_sequence_reads(tool_input.get(BASH_COMMAND), cwd=cwd, wide=True)
-    return bool(reads) and all(any(under(p, r) for r in roots) for p in reads)
+    return bool(reads) and all(under(p, config) for p in reads)
 
 
 def own_data_compound(run, denial, data):
@@ -3069,7 +3069,7 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
         )
     if looked:
         summary += (
-            "; %s of a finished without-arm run's own config directory or cwd,"
+            "; %s of a finished without-arm run's own config directory,"
             " not counted" % plural(looked, "denied read")
         )
     read_own = sum(len(transcript[r]) for r in denied)
@@ -3151,7 +3151,7 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
                 if remembered
                 else "",
                 " or a finished without-arm run's Read, Glob or read-only Bash command"
-                " aimed only at its own config directory or cwd,"
+                " aimed only at its own config directory,"
                 if looked
                 else "",
                 " or, under --own-copy-search-warns, a Read, Grep or Glob aimed only"
