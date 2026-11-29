@@ -101,7 +101,7 @@ consumed() {
     fi
   fi
 
-  local seeder esc_stem stem_re fixture_path esc_path path_re
+  local seeder esc_stem stem_re fixture_path esc_path path_re esc_top top_end
   local -a seeders=() scaffolds=() plugin_scaffolds=()
   plugin_root_of_to plugin "$fixture"
   fixture_path="${fixture#"$fixtures_dir"/}"
@@ -127,6 +127,14 @@ consumed() {
   fi
   if ((${#seeders[@]} > 0)); then
     grep -qE -- "$base_re" "${seeders[@]}" && return 0
+    if [[ "$fixture_path" == */* ]]; then
+      ere_escape_to esc_top "${fixture_path%%/*}"
+      top_end="${esc_top}([^A-Za-z0-9._/-]|$)"
+      grep -qE -- "(^|[^A-Za-z0-9._-])fixtures/${top_end}" "${seeders[@]}" && return 0
+      if ((${#seeders[@]} > ${#scaffolds[@]})); then
+        grep -qE -- '[$]\(dirname "?[$](0|[{]BASH_SOURCE\[0\][}])"?\)"?/'"${top_end}" "${seeders[@]:${#scaffolds[@]}}" && return 0
+      fi
+    fi
     if [[ "$base" == *.txt ]]; then
       ere_escape_to esc_stem "${base%.txt}"
       stem_re="(^|[^A-Za-z0-9._-])${esc_stem}([^A-Za-z0-9._-]|$)"
