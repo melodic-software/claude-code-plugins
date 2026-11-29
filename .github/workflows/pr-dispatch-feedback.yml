@@ -168,12 +168,12 @@ jobs:
             exit 1
           fi
           echo "$head" >"$RUNNER_TEMP/pr-feedback-deferred.txt"
-          echo "name=pr-feedback-deferred-$head-$verdict" >>"$GITHUB_OUTPUT"
+          echo "suffix=$head-$verdict" >>"$GITHUB_OUTPUT"
 
       - name: Scan the upload for credentials
         id: scan-upload
         if: >-
-          steps.deferred.outputs.name != ''
+          steps.deferred.outputs.suffix != ''
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .base/lib/publish-gate.mjs
@@ -181,10 +181,10 @@ jobs:
 
       - name: Record the deferred verdict
         if: >-
-          (steps.deferred.outputs.name != '') && steps.scan-upload.outputs.clean == 'true'
+          (steps.deferred.outputs.suffix != '') && steps.scan-upload.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.deferred.outputs.name }}
+          name: pr-feedback-deferred-${{ steps.deferred.outputs.suffix }}
           path: ${{ runner.temp }}/pr-feedback-deferred.txt
           retention-days: 1
           if-no-files-found: error
@@ -225,7 +225,7 @@ jobs:
 
       - name: Record the re-run
         id: record
-        if: ${{ !cancelled() && steps.find.outcome == 'success' && steps.find.outputs.record != '' && steps.scan-record.outputs.clean == 'true' }}
+        if: ${{ (!cancelled() && steps.find.outcome == 'success' && steps.find.outputs.record != '') && steps.scan-record.outputs.clean == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.find.outputs.record }}

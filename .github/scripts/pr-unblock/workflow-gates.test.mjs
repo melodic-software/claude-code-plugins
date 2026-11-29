@@ -1441,7 +1441,7 @@ test("post-verify-notes stops after the checkout and its counted listing read on
     "steps.record.outcome": "skipped",
     "steps.post.outputs.head-sha": "",
     "steps.post.outputs.pass-head-sha": "",
-    "steps.deferred.outputs.name": "",
+    "steps.deferred.outputs.suffix": "",
     "steps.scan-upload.outputs.clean": "",
     "github.event.workflow_run.conclusion": "success",
     "github.run_attempt": "2",
@@ -1490,6 +1490,9 @@ test("post-verify-notes lists a FAIL a pr-verify run uploaded and downloads it b
 
 test("post-verify-notes names a deferred verdict exactly as recoverDeferred reads it", () => {
   const script = stepScript(stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Name the deferred verdict"));
+  const upload = stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Record the deferred verdict");
+  const prefix = /^ {10}name: (.*)\$\{\{ steps\.deferred\.outputs\.suffix \}\}$/.exec(upload.find((line) => /^ {10}name: /.test(line)) ?? "")?.[1];
+  assert.equal(prefix, "pr-feedback-deferred-", "the upload names the record by its suffix");
   const dir = mkdtempSync(join(tmpdir(), "deferred-name-"));
   try {
     for (const [fail, pass, verdict] of [["a".repeat(40), "", "fail"], ["", "b".repeat(40), "pass"]]) {
@@ -1497,7 +1500,7 @@ test("post-verify-notes names a deferred verdict exactly as recoverDeferred read
       writeFileSync(output, "");
       const run = spawnSync("bash", ["-e", "-c", script], { env: { PATH: process.env.PATH, FAIL_HEAD: fail, PASS_HEAD: pass, GITHUB_OUTPUT: output, RUNNER_TEMP: dir }, encoding: "utf8" });
       assert.equal(run.status, 0, run.stdout + run.stderr);
-      const name = /^name=(.*)$/m.exec(readFileSync(output, "utf8"))?.[1] ?? "";
+      const name = `${prefix}${/^suffix=(.*)$/m.exec(readFileSync(output, "utf8"))?.[1] ?? ""}`;
       const match = DEFERRED_RECORD.exec(name);
       assert.ok(match, name);
       assert.deepEqual([match[1], match[2]], [fail || pass, verdict]);

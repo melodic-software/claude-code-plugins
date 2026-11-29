@@ -618,10 +618,7 @@
         ".github/scripts/pr-unblock/feedback-dispatch.mjs recoverDeferred reads it by exact name (DEFERRED_RECORD) and sends the deferred verdict's round"
       ],
       "reason": "Read by the next half-hourly tick; 1 day is the minimum.",
-      "scan": "upload",
-      "uploads": [
-        ".github/workflows/pr-dispatch-feedback.yml#post-verify-notes"
-      ]
+      "scan": "upload"
     },
     "pr-feedback-deferral": {
       "retention-days": 2,
@@ -650,6 +647,7 @@
       "reason": "Read by the re-run it records; 1 day is the minimum.",
       "scan": "upload",
       "uploads": [
+        ".github/workflows/pr-dispatch-feedback.yml#post-verify-notes",
         ".github/workflows/pr-dispatch-feedback.yml#rerun-ci-status"
       ]
     },
