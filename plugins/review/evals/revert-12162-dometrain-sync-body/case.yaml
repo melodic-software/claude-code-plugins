@@ -1,5 +1,0 @@
-# confirmed-by: verifier agent, every listed line blamed over PR^..revert^ to this PR and removed by the revert; revert diff read, compared with the original's by script
-schema_version: "1.1"
-name: revert-12162-dometrain-sync-body
-context:
-  scaffold_script: scaffold.sh

@@ -5,7 +5,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import auditLaneRuns from "./credential-legs/maintenance-audit-lane-runs.mjs";
-import scanArchitecture from "./credential-legs/maintenance-scan-architecture.mjs";
 import tidyCodeUpkeep from "./credential-legs/maintenance-tidy-code-upkeep.mjs";
 import prRefine from "./credential-legs/pr-refine.mjs";
 import prUnblock from "./credential-legs/pr-unblock.mjs";
@@ -15,7 +14,7 @@ import workPrototypeIssue from "./credential-legs/work-prototype-issue.mjs";
 import workResolveIssue from "./credential-legs/work-resolve-issue.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const DECLARATIONS = [prVerify, tidyCodeUpkeep, scanArchitecture, auditLaneRuns, ...upstreamApplyChangelog, prRefine, ...prUnblock, workResolveIssue, workPrototypeIssue];
+export const DECLARATIONS = [prVerify, tidyCodeUpkeep, auditLaneRuns, ...upstreamApplyChangelog, prRefine, ...prUnblock, workResolveIssue, workPrototypeIssue];
 
 const STEP = /^ {6}- name: (.*)$/;
 const STEP_ID = /^ {8}id: (.*)$/;

@@ -61,7 +61,7 @@ import { LIMIT_DEFAULTS } from "./limits.mjs";
 import { STOP_ROUTES } from "./stop-routes.mjs";
 import { stage } from "../../actions/collect-base-activity/stage-closure.mjs";
 import { STATUS_CONFIG, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
-import { statusReader } from "../../actions/resolve-config/read-status.mjs";
+import { statusEvents, statusReader } from "../../actions/resolve-config/read-status.mjs";
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -1621,6 +1621,20 @@ test("main sends a run whose scan refused an oversize patch to intake for a spli
   assert.doesNotMatch(comment, /no readable outcome file/);
   assert.equal(parseOutcomeMarker(comment).outcome, "intake");
   assert.equal(patchCapStopped([{ user: { id: 9 }, created_at: "2026-10-21T10:00:00Z", body: comment }], [], new Set(), 9), true);
+});
+
+test("the patch-cap stop main writes is reset by a listed human's later Work status agent-ready set, and not by a raw label add after field-events-since", async () => {
+  const comment = await scanRefusedComment({ marker: "patch\n" });
+  const human = 11;
+  const stopAt = Date.parse(STATUS_CONFIG["field-events-since"]) + 3_600_000;
+  const stops = [{ user: { id: 9 }, created_at: new Date(stopAt).toISOString(), body: comment }];
+  assert.equal(patchCapStopped(stops, [], new Set([human]), 9, [stopAt + 3_600_000]), false);
+  assert.equal(patchCapStopped(stops, [], new Set([human]), 9, [stopAt - 3_600_000]), true);
+  const label = { id: 1, event: "labeled", label: { name: "agent-ready" }, actor: { id: human }, created_at: new Date(stopAt + 3_600_000).toISOString() };
+  const github = withFields(async (method, path) => (method === "GET" && /\/issues\/77\/events\?/.test(path) ? [label] : []), { 77: { state: "ready" } });
+  const events = await statusEvents({ github, repository: "o/r", number: 77, config: STATUS_CONFIG });
+  assert.equal(patchCapStopped(stops, [label], new Set([human]), 9), false, "the raw add resets a stop only while it reaches the reader");
+  assert.equal(patchCapStopped(stops, events, new Set([human]), 9), true);
 });
 
 test("a scan refusal outranks a lane.json issue-file class in the hand-back", async () => {

@@ -68,8 +68,8 @@ no renumbering.
 | Stage | What happens | Starts on |
 |---|---|---|
 | `intake` | Issues are triaged into work items. | issue events |
-| `admit` | An issue whose blockers closed is labeled `agent-ready` (`work-unblock`). | an issue closing, and a sweep |
-| `build` | An agent works one issue a person labeled `agent-ready` to a PR opened ready, or hands it back ([Issue mode](pr-run-activity.md#issue-mode)); locally, the implementer writes the change and may push draft checkpoints at any time. | the `agent-ready` label, or the implementer |
+| `admit` | An issue whose blockers closed has its Work status set to `agent-ready` (`work-unblock`). | an issue closing, and a sweep |
+| `build` | An agent works one issue whose Work status is `agent-ready` to a PR opened ready, or hands it back ([Issue mode](pr-run-activity.md#issue-mode)); locally, the implementer writes the change and may push draft checkpoints at any time. | Work status set to `agent-ready`, or the implementer |
 | `refine` | Behavior-preserving changes that make the PR review-ready: simplify, tidy, docs and format fixes. One push at the end. | ready (or opened ready) |
 | `review` | The AI review lanes review the refined commit. | a ready head |
 | `fix` | Take the action that unblocks a PR: resolve conflicts with the base branch, fix failing CI, address review feedback, review a Dependabot update, or sync shared copies. | see [Lanes](#lanes) |
@@ -81,39 +81,33 @@ no renumbering.
 into `intake`. `hold` is a stage no lane has yet.
 
 An answered issue re-enters `intake` through [`intake-reenter.yml`](../../../.github/workflows/intake-reenter.yml), a scripted workflow with no
-model. On a new comment on an open issue, not a pull request, it acts on a `needs-owner-decision`
-issue whose comment is a decision (first line `**Decision recorded.**`, by a human on the
-trusted-actors list, not posted through an App, unedited or last edited by a listed human) or a
-`status: confirmed` issue with no other `status:` label and no `agent-ready` whose comment is such
-a decision, whether admission parked it there or a person confirmed it, or on a
-`needs-reporter-info` issue whose comment is by the issue's author or a listed human. It removes that
-status label and adds `needs-triage`. A decision on an issue that carries `needs-human`, on its
-label or its Work status field, re-enters nothing and gets one reply from `github-actions[bot]`
-saying how a listed human releases the hold; a listed human's removal of `needs-human` re-enters an
-issue with no `status:` label or at `needs-owner-decision`, removing that label the same way. A
-listed human's comment whose first line opens with "decision recorded" in any other case or
+model. On a new comment on an open issue, not a pull request, it acts on an issue whose Work status
+is `needs-owner-decision` and whose comment is a decision (first line `**Decision recorded.**`, by a
+human on the trusted-actors list, not posted through an App, unedited or last edited by a listed
+human), one at `confirmed` whose comment is such a decision, whether admission parked it there or a
+person confirmed it, or one at `needs-reporter-info` whose comment is by the issue's author or a
+listed human. It sets Work status to `needs-triage`. A decision on an issue whose Work status is
+`needs-human` re-enters nothing and gets one reply from `github-actions[bot]` saying how a listed
+human releases the hold. A listed human's comment whose first line opens with "decision recorded" in any other case or
 punctuation, and that answered nothing else, gets one reply naming the exact first line. Each reply
 opens with a marker (`<!-- intake-reenter:needs-human-decision -->`,
 `<!-- intake-reenter:decision-form -->`) and is posted once per issue. A listed human's change of the Work
-status field from a hold state to none or `needs-triage`, on an issue with no status label but
-`needs-triage`, re-enters it too, writing no label: the claim is a comment marked with the field
+status field from a hold state to none or `needs-triage` re-enters it too: the claim is a comment marked with the field
 event that left the hold, which a re-run of that release finds, and the field is set to
 `needs-triage` before the dispatch when the release left it empty. It dispatches
 `intake-triage.yml` once only when the issue's author is one intake admits on open (a listed human
 or the lanes App); any other issue waits in `needs-triage` for a person, so an outside author
-cannot start a model run with each reply. A dispatch skips the born-triaged check. Removing the status label is the
-claim, so a second answer dispatches nothing. A blocker stops blocking once it is a pull request
+cannot start a model run with each reply. A dispatch skips the born-triaged check. On an answer,
+the move off the answered state is the claim: a second answer finds `needs-triage` and dispatches
+nothing. A blocker stops blocking once it is a pull request
 merged in this repository, or an issue closed, for any reason, by a listed human or, in this
 repository only, a merge (owner decision Q95, `blockerDone` in `.github/scripts/intake-triage/admit.mjs`):
 the lanes follow that rule, not the work-items tracker's `blocked_by_count`, which still counts a
-won't-do close. When a blocker of an issue admission parked at
-`status: confirmed` closes after it parked, `work-unblock` removes that label with the lanes App's
-token instead of admitting the issue, and that removal starts this workflow, which adds
-`needs-triage` and dispatches on the same author rule. It acts only when the newest removal is the
-App's and the issue carries no `status:` label, `agent-ready`, `needs-human`, `needs-triage` or
-`admission-deferred`, which leaves out every other App removal; `needs-triage` is the claim there,
-and a failed dispatch leaves the issue with no `status:` label for a re-run or the triage sweep. A
-milestone in `admission-rules.json`'s `cordoned-milestones` keeps an issue parked. It never adds `agent-ready`, and it holds the job's own `GITHUB_TOKEN` (`actions: write`, `contents: read`, `issues: write`), never a lanes App token.
+won't-do close. When a blocker of an issue admission parked at `confirmed` closes after it parked,
+`work-unblock` posts a hand-back comment and sets its Work status to `needs-triage` instead of
+admitting it, and the hourly triage sweep sends it back to intake. A milestone in
+`admission-rules.json`'s `cordoned-milestones` keeps an issue parked. intake-reenter never sets
+`agent-ready`, and it holds the job's own `GITHUB_TOKEN` (`actions: write`, `contents: read`, `issues: write`), never a lanes App token.
 
 Anyone outside the organization who writes on an issue or pull request is flagged for a person by
 [`intake-label-outside-actor-activity.yml`](../../../.github/workflows/intake-label-outside-actor-activity.yml), a scripted
@@ -200,7 +194,7 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | `pr-require-checks` | each verify result |
 | `pr-unblock` | a dispatch for each conflicting PR but a Dependabot head (Dependabot rebases its own), each unreviewed review-tier Dependabot PR, and each failing lanes App PR after a push to the default branch or at the dispatcher's half-hourly tick, a dispatch after a review lane finishes on a lanes App PR with an open reviewer-bot thread, a dispatch at the half-hourly tick for a fix request on such a thread or a trusted person's top-level comment addressed to the lane, or a trusted human's dispatch |
 | `pr-merge` | final check green, or a hold removed |
-| `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; labels `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; the label starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
+| `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; sets Work status `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; that write starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
 | `work-prototype-issue` | a Work status field change by a listed human or the lanes App (intake's `needs-prototype` verdict), past its no-model gate job, which builds only while the issue's counted Work status is `needs-prototype` ([the prototype lane](#the-prototype-lane)) |
 
@@ -218,7 +212,8 @@ through the newest 400 runs; none found there is a first scan), or `no-merges`
 when nothing merged to main since it; `first-scan` means no such run exists. A dispatch's `force`
 input skips only `lane-off` and `not-due`; a schedule run never reads it. The key's credit read
 and the three model legs live in `maintenance-scan-architecture-find.yml`, a `workflow_call`
-reusable the lane's `find` job calls once with the three credential secrets by name. The model legs run
+reusable the lane's `find` job calls once with the three credential secrets by name; each leg is a
+call to `maintenance-scan-architecture-find-leg.yml` that passes only its own secret. The model legs run
 sandboxed (`sandbox: "true"`), with the Bash commands and deny rules in
 `.github/scripts/maintenance-scan-architecture/model-tools.json`, and hold no write token: they
 return the candidates find may file, sealed for the `Scan` job, which drops any naming a security
@@ -455,9 +450,9 @@ Each sweep also does the following, with at most `limits.restarts-per-run` resta
 relabels a run in all:
 
 - **Restarts** an issue the usage limit stopped: once the limit has reset, the lanes App removes
-  and re-adds `agent-ready`. After `limits.limit-stops-per-issue` limit or funding stops since a
-  person added `agent-ready`, it stops restarting the issue, removes `agent-ready` and adds no
-  label.
+  clears Work status and sets it to `agent-ready` again. After `limits.limit-stops-per-issue` limit
+  or funding stops since a person set `agent-ready`, it stops restarting the issue and sets its Work
+  status to `confirmed`.
 - **Re-fires** the same way an issue whose `work-resolve-issue` run did no work and left no report:
   a crash; a rerun the token broker refused as `workflow-modified` (a rerun keeps its first event's
   workflow files); a run that waited in its slot past a lane workflow change and stopped at
@@ -472,15 +467,14 @@ relabels a run in all:
 - **Relabels** a red-main fix issue `post-merge-file-demotion-issues.yml` reopened on a repeat
   failure: that reopen keeps `agent-ready` but, made with the workflow's `GITHUB_TOKEN`, starts no
   run. Matched by the issue's `<!-- post-merge-fix check=... -->` first line and the workflow's
-  recurrence comment, the App removes and re-adds `agent-ready` once per such comment, unless the
+  recurrence comment, the App clears Work status and sets `agent-ready` again once per such comment, unless the
   issue is held, has an open lane PR or a lane run in flight.
 - **Hands back** an `agent-ready` issue whose lanes App PR merged with `Refs:` or was closed
-  unmerged: after a comment, the App sets its Work status to `needs-triage` and takes `agent-ready`
-  off, so the hourly triage sweep sends it back to intake triage. A `Refs:` PR merging or closing
+  unmerged: after a comment, the App sets its Work status to `needs-triage`, so the hourly triage sweep sends it back to intake triage. A `Refs:` PR merging or closing
   unmerged also lifts a `needs-human` refs-hold already on the issue for it; report-outcome does not
   set that hold, so only an existing one is lifted.
 
-The queued cap paces the sweep's new `agent-ready` labels and never its restarts, re-fires or
+The queued cap paces the sweep's new `agent-ready` writes and never its restarts, re-fires or
 relabels ([WIP cap](#wip-cap)).
 
 ### Outage posture
@@ -1375,8 +1369,8 @@ failure is the trust-gate hold only a person clears: no model turn ran, and the 
 the head again once CI Status passes on it), or, for an issue run under
 `models.issue-dimensions`, `research-first` or `probe-first` (its Uncertainty), or
 `split-required` (its Size is `split`). Issue mode posts no check, so work-resolve-issue.yml reports those three dimension skips
-on the issue instead, to no person: `research-first` and `probe-first` lose `agent-ready` and
-`status: ready` and park at `status: confirmed` beside admission's comment naming the next step,
+on the issue instead, to no person: `research-first` and `probe-first` park at Work status
+`confirmed` beside admission's comment naming the next step,
 as admission parks the same refusal, and `split-required` goes back through intake, whose split
 files its sub-issues ([Issue mode](pr-run-activity.md#issue-mode)). Silence is not a skip, with three exceptions that
 post no check: a fork PR, whose read-only token cannot write checks; a `pull_request` event sent
@@ -1588,7 +1582,7 @@ the rules that only tighten in
   whose fix issue was closed reopens that issue with a comment naming the new range, keeping
   `agent-ready` and sending it to intake triage no second time, so a repeat goes straight back to
   agents (a first failure still waits for the owner's ratification). That reopen starts no run, so
-  work-unblock's sweep removes and re-adds `agent-ready` with the lanes App token, once per
+  work-unblock's sweep clears Work status and sets `agent-ready` again with the lanes App token, once per
   recurrence comment, unless the issue is held or has an open lane PR or a lane run in flight; one closed
   as not planned or duplicate stays closed and mutes the check. Closing a fix issue releases
   nothing on the record.
@@ -3201,7 +3195,8 @@ agent filed. The merge gate trusts the filing admission admits, read live at eac
 identity on main's `own-agents` list wrote it, no other account edited its body, it carries exactly
 one well-formed `source: <producer>` label, its Size field holds small or medium, last set by a
 listed human or the lanes App, and no run's patch stopped over the scan job's size cap
-(`scan-refused-patch`) since a listed human last added `agent-ready`. A filing short of any of these reads `verify:untrusted-spec`, and a
+(`scan-refused-patch`) since a listed human last set Work status to `agent-ready` (or, before
+`field-events-since`, added the `agent-ready` label). A filing short of any of these reads `verify:untrusted-spec`, and a
 failed read `verify:unreadable`. github-actions[bot] never counts as an own-agent identity, even if
 the list names it, and comments still count only when a listed human wrote them.
 A lanes App filing intake briefed and no one vetoed is spec too (owner's standing rule):
@@ -3216,7 +3211,7 @@ an edit after the record, or a hold keeps the body out of the spec.
 Intake-triage's own verdict briefs such a filing too, under the same vetoes
 ([#18107](https://github.com/melodic-software/claude-code-plugins/issues/18107)): the first
 `<!-- intake-triage verdict -->` comment the lanes App posted, by its account id and last edited by
-no other account, says the verdict holds nothing because the issue is at `status: ready` or
+no other account, says the verdict holds nothing because the issue is at Work status `ready` or
 admission moved it, and its last line stamps the issue's current title and body by sha256
 (`triageBriefed` in `admit.mjs`). apply-verdict writes that stamp only on such a verdict whose body
 was not edited after the triage run judged it. A verdict triage held, one a person's Work status
@@ -3425,7 +3420,7 @@ head:
 
 The trusted-spec rule trusts an account, not a person. An agent session that uses an owner's `gh`
 login posts as that owner, so until agent sessions have their own GitHub identity, an issue or an
-`agent-ready` label from a trusted account counts as the owner's authority, including when an agent
+`agent-ready` Work status from a trusted account counts as the owner's authority, including when an agent
 acting as that account wrote it. Since the pull request's author counts (owner decision,
 2026-10-22), that includes a session that opens both the issue and the pull request as the owner:
 once the pull request is idle for `adoption.idle-hours`, the lane can merge it against that spec. The
@@ -3465,7 +3460,7 @@ other is named as not verified. `write-issue.mjs` passes that record to the next
 `author_kind: verify-findings`, the one lanes App comment it keeps besides intake's refinement. An
 issue that already had `merge.verify-cap-attempts` fresh attempts (lanes App records naming other
 pull requests) is parked instead: its record says so, and before the close it gets
-`status: confirmed` with `status: ready` and `agent-ready` taken off, so neither the readmit sweep
+Work status `confirmed`, so neither the readmit sweep
 nor triage starts it again.
 `label-unblocked.mjs` hands no issue to triage for a lane pull request its capped-close record
 names with an attempt, since the lane already restarted or parked it. An armed pull request is disarmed first. One the close leaves open, or fails on, keeps
@@ -3983,12 +3978,12 @@ A fourth job, **triage-sweep**, runs alone every hour and with the daily run, wi
 ([`triage-sweep.mjs`](../../../.github/scripts/maintenance-audit-lane-runs/triage-sweep.mjs)). It
 selects open issues, not pull requests, over an hour old, written by a human on the trusted-actors
 list or by the lanes App, that have no intake comment, no born-triaged marker and no triage, status,
-priority or work-class label. The `needs-triage` floor label is not a triage label: it lands on open
-whether or not intake runs, so an issue whose intake run failed is still selected; one the sweep
+priority or work-class label. An issue whose Work status is unset or `needs-triage` is untriaged
+whether or not intake ran, so an issue whose intake run failed is still selected; one the sweep
 already filed a hand-off issue for, found by one search of those issues, is skipped unread. Issues from
 `github-actions[bot]`, the lane sweep's own included, are left out. For each it re-dispatches `intake-triage.yml`, at most 5 a pass, and records the runs in
-one comment on the issue; after 2 runs that reached intake leave it untriaged it labels the original
-`needs-triage` and rewrites that comment to name the runs. A run whose `intake-triage` job the kill
+one comment on the issue; after 2 runs that reached intake leave it untriaged it sets the original's
+Work status to `needs-triage` and rewrites that comment to name the runs. A run whose `intake-triage` job the kill
 switch or another gate skipped, or that was cancelled before it, does not count, read from the run's
 jobs; 6 dispatches hand the issue off whatever reached intake. It holds the job's own `GITHUB_TOKEN`
 (`actions: write`, `contents: read`, `issues: write`), never a lanes App token, and stops at 120
@@ -4055,8 +4050,7 @@ keys are the same and no finding is newer than the close.
 
 A run that could not read one of a signal's sources leaves that signal's timers and open incident as
 they are, so a partly read signal neither clears nor loses findings (signal 13's partly-read gap files and keeps its incident on what it read, and only stops it clearing); a source the lane does not map,
-or thresholds it cannot read, leaves every signal as it is. Each rewrite takes `agent-ready` off the
-issue, since a person vetted the earlier text. Issues of every age are read, page by page until a
+or thresholds it cannot read, leaves every signal as it is. Each rewrite moves the issue's Work status from `agent-ready` to `needs-triage`, since a person vetted the earlier text. Issues of every age are read, page by page until a
 short page; a run that spends its call
 budget there stops before writing. An open issue with an earlier marker (`key=family:<signal>` or a
 per-key form) is retired: closed as not planned with a comment pointing at the job summary, its
@@ -4218,7 +4212,7 @@ under a header that says so; it counts as its parent's text only when every targ
 text of a trusted parent line. `size-split` in `.github/actions/resolve-config/admission-rules.json`
 holds `on-decline` (`subset` allows the target-subset split, `park` does not) and `max-parts`. An
 issue with fewer than 2 trusted task-list lines gets the thin refinement first and splits on its
-lines at the next triage. A split that cannot be made leaves the issue parked at `status: ready`
+lines at the next triage. A split that cannot be made leaves the issue parked at Work status `ready`
 with no hold label, and the lanes App posts one comment naming the reason, once per reason and
 body version (marker `<!-- intake-triage size-split-decline reason=<code> -->`): `not-human`
 (a listed human did not file it), `few-lines` (fewer than 2 trusted lines even with the
@@ -4348,13 +4342,13 @@ with its default.
 | `refire-budget-per-slot` | 1 | Budget-stop re-fires' queue target per issue-lane slot: a sweep re-fires issues whose run the start gate stopped on a low GITHUB_TOKEN budget, oldest run end first, only until the unfinished work-resolve-issue runs reach this times `SLOTS`, so each can start inside the 20-minute window after the reset. They also count toward `refire-queue-per-slot`'s room; other re-fires keep that target. At most 10. |
 | `stale-queued-minutes` | 60 | Minutes after it was created past which a work-resolve-issue run still at status `queued` is left out of the unfinished runs `refire-queue-per-slot` counts: its first job never got a runner, so GitHub lost it and it never starts. The sweep logs how many it left out. A reopened fix issue's in-flight check also ignores such a run when it names no issue; one that names the issue still holds it. At most 1440. |
 | `sweep-gap-minutes` | 15 | Minutes after a full work-unblock sweep (a run that uploaded `work-unblock-verdicts`) finished during which the sweep a finished work-resolve-issue run starts skips its work and requests no lane token. A scheduled sweep or an issue close never skips; a read that fails runs the sweep. 0 turns it off; at most 60. |
-| `readmit-per-run` | 20 | Open `status: ready` issues with neither `agent-ready` nor `admission-deferred` one work-unblock sweep runs intake's admission rules on, oldest updated first; at most 100. Only an issue that reaches the rules counts: a hold or refuse label, an open blocker or sub-issue (outside its once-a-day check while no admission decided it), a `status: ready` neither a listed human nor the lanes App added, or a standing `agent-ready` removal leaves it out uncounted. |
+| `readmit-per-run` | 20 | Open issues at Work status `ready` one work-unblock sweep runs intake's admission rules on, oldest updated first; at most 100. Only an issue that reaches the rules counts: a hold or refuse label, an open blocker or sub-issue (outside its once-a-day check while no admission decided it), a `ready` neither a listed human nor the lanes App set, or a standing move off `agent-ready` leaves it out uncounted. |
 | `parent-rescan-per-run` | 5 | Open issues whose every sub-issue is completed and whose number is the UTC hour modulo 24 that one work-unblock sweep reads to close a finished split parent, oldest updated first; at most 100. A parent whose last sub-issue closed outside the sweep window closes on its hour; one that stays open logs why. |
 | `limit-stops-per-head` | 3 | Limit stops on one PR head after which pr-unblock stops dispatching it again; also the failed `resolve-conflicts` runs and the failed or `not-applicable` `fix-ci` runs across base moves one head gets, and the red or held `fix-docs` runs in the run listing that one PR gets. |
-| `limit-stops-per-issue` | 3 | Limit and funding stops since a person last added `agent-ready` before work-unblock stops restarting the issue: it comments with `outcome=failed` (signal 9 reports it), removes `agent-ready` and adds no label. Also the most immediate re-fires `report-outcome` makes of runs that stopped on stale workflow files, since a person last added `agent-ready` or a run last reported; past it, work-unblock's sweep re-fires them. |
+| `limit-stops-per-issue` | 3 | Limit and funding stops since a person last set `agent-ready` before work-unblock stops restarting the issue: it comments with `outcome=failed` (signal 9 reports it) and sets Work status `confirmed`. Also the most immediate re-fires `report-outcome` makes of runs that stopped on stale workflow files, since a person last set `agent-ready` or a run last reported; past it, work-unblock's sweep re-fires them. |
 | `wip-cap` | 60 | The issue lane's WIP cap when the lane merge rate cannot be read ([WIP cap](#wip-cap)); at most 500. |
-| `turn-cap-restarts` | 0 | Restarts after a run reaches its turn cap, since a listed human last added `agent-ready`, before report-outcome stops the issue on the `turn-cap-spent` route; at most 5, and 0 never restarts. |
-| `stop-retries` | 2 | Restarts after a stop the issue lane's `stop-routes.json` routes to `retry` (or fewer, a row's own `retries`), and, counted apart, restarts after a `wait`, each since a listed human last added `agent-ready`, before report-outcome stops the issue on the `retry-spent` route; at most 5, and 0 never retries. A stop whose row sets `fault: true` holds at the cap instead when every counted retry was such a stop and the run made no branch of its own: that hold has no hard count, only the `stranded-backoff-hours` re-fire backoff, at most 24 hours between re-fires. |
+| `turn-cap-restarts` | 0 | Restarts after a run reaches its turn cap, since a listed human last set `agent-ready`, before report-outcome stops the issue on the `turn-cap-spent` route; at most 5, and 0 never restarts. |
+| `stop-retries` | 2 | Restarts after a stop the issue lane's `stop-routes.json` routes to `retry` (or fewer, a row's own `retries`), and, counted apart, restarts after a `wait`, each since a listed human last set `agent-ready`, before report-outcome stops the issue on the `retry-spent` route; at most 5, and 0 never retries. A stop whose row sets `fault: true` holds at the cap instead when every counted retry was such a stop and the run made no branch of its own: that hold has no hard count, only the `stranded-backoff-hours` re-fire backoff, at most 24 hours between re-fires. |
 | `stranded-backoff-hours` | 3 each | Per cause, the base hours of work-unblock's re-fire backoff for a stranded `agent-ready` issue: the wait is these hours doubled once per re-fire already made on the same lane workflow files, up to 24, except `kill-switch`, which never doubles. Causes: `no-run` (no work-resolve-issue run started) and `no-report` (a run ended green with no report and no pull request), where it is also the wait before the first re-fire; `failed-again` (a re-fired run failed or was cancelled again), at least twice these hours; `failed-mint` (no lane token), backed off only past `limit-stops-per-issue` re-fires, so at least these hours doubled that many times; and `kill-switch` (a kill-switch refusal: past `limit-stops-per-issue` trips each re-fire waits these hours after the run ended, flat, with no cap on trips). Each 1 to 24. |
 | `fix-ci-per-run` | 2 | fix-ci dispatches one pr-unblock-dispatch run sends; at most 20. |
 | `fix-ci-restarts` | 1 | Further fix-ci dispatches on one PR head after its first fix-ci run failed; 0 to 5. |
@@ -4446,7 +4440,7 @@ on or after `pause-from`, new admissions pause: the step output `admission-open`
 the log and step summary carry one line
 `admission paused: reason=queued queued=<issues> held=<held PRs> cap=<cap>` (a `::notice`
 annotation titled `admission paused`). Under it, `admission_room` is how many more issues may be
-admitted now. The queued cap gates only new `agent-ready` labels, never a run: a queued issue
+admitted now. The queued cap gates only new `agent-ready` writes, never a run: a queued issue
 leaves the count only by running, so pausing runs on it would hold the count shut. A queued read
 that fails leaves `admission-open` `true` (`admission_basis: fail-open`) and changes no run pause;
 intake admission and work-unblock read that basis as no room and admit nothing. A
@@ -4458,45 +4452,40 @@ resolve-config import, as after a failed `npm ci` of its dependencies) leaves th
 admissions pause the same way (`admission_basis` and `admission_reason` `config-unreadable`), with
 a `check-wip-cap` warning; the run holds, as on any failed read the pause depends on. The queued cap itself still
 pauses only on or after `pause-from`, and no run pause changes.
-The queued issues come from the repository issues listing (open `agent-ready` issues, oldest
-first), not the search index, whose results carry no recency guarantee. The listing also returns
-pull requests and takes no label exclusion, so pull requests and the hold labels (`needs-human`,
-`needs-owner-decision`, `needs-reporter-info`, in any case) are left out
-after the read. A page that fails or is not a list leaves the queued count unread
-(`admission_basis: fail-open`). The listing reads at most 10 pages of 100: a full tenth page counts
-one more issue as queued, and admissions pause (`queued_truncated: true`).
+The queued issues come from the `Work status` field listing (open issues whose field holds
+`agent-ready`, oldest first), not the search index, whose results carry no recency guarantee. A
+listing that fails leaves the queued count unread (`admission_basis: fail-open`).
 
-work-unblock is the one lane that adds `agent-ready` to a new issue. Past the room it labels a
-ready issue `admission-deferred` instead, and each sweep revisits the open
-`admission-deferred` issues oldest first, before the issues closed in its window. Only an issue
-whose newest `admission-deferred` was added by the lanes App or a listed human (by id) is
-revisited; any other is left as is with a warning annotation, since re-admitting it adds the App's
-`agent-ready`. Of those, one still ready gets `agent-ready` within the room and loses
-`admission-deferred`, a held one stays deferred, and any other loses it. After the closed issues,
-the sweep runs intake's admission rules on the open `status: ready` issues in no queue (neither
-`agent-ready` nor `admission-deferred`, no hold or refuse label, no open blocker or sub-issue), at
+work-unblock is the one lane that sets a new issue's Work status to `agent-ready`. Past the room it
+sets a ready issue to `deferred` instead, and each sweep revisits the open `deferred` issues oldest
+first, before the issues closed in its window. Only an issue whose newest `deferred` was set by the
+lanes App or a listed human (by id) is revisited; any other is left as is with a warning
+annotation, since re-admitting it records the App's `agent-ready`. Of those, one still ready moves
+to `agent-ready` within the room, a held one stays deferred, and any other leaves `deferred`. After
+the closed issues, the sweep runs intake's admission rules on the open issues at `ready` (no hold or
+refuse label, no open blocker or sub-issue), at
 most `limits.readmit-per-run` of them, oldest updated first. One with an open blocker or sub-issue
 goes to the rules too, once a day on the sweep whose UTC hour is its number modulo 24, while no
-lanes App admission comment is newer than its newest `status: ready`. Either way the sweep writes as intake does, with one
+lanes App admission comment is newer than its newest `ready`. Either way the sweep writes as intake does, with one
 exception: a refusal whose only reason is done-when items an unattended lane run cannot perform
 beside items it can (no trusted `host-run`, no paid eval) parks at Work status needs-triage, not
 confirmed, since refine.mjs splits those items off only inside an intake run. Before that write it
 posts a hand-back comment opening with `<!-- work-unblock unparked triage -->`, once per body
 version, so the triage sweep starts a new dispatch cycle and sends the issue to intake, whose
-admission parks it at confirmed for the split. A person's `admission-deferred` mark refused that way
+admission parks it at confirmed for the split. A person's `deferred` mark refused that way
 parks the same. A born-triaged issue whose filer has not yet set the Size or Uncertainty the rules refuse it for, and
 nothing else, waits with no write and uses none of that cap; a person's mark on such an issue instead
-comments why it is not admitted yet and removes `admission-deferred`, so the sweep admits it once the
+comments why it is not admitted yet and sets Work status back to `ready`, so the sweep admits it once the
 fields land. If the fields never land, the triage sweep sends it to intake. Restarts, re-fires and relabels re-run issues already admitted and are never
 paced. This queued cap replaces the admission window (`limits.admission-window-hours`) and owner
 decisions Q2, Q17 and Q22 of the 2026-10-21 lane-flow interview.
 
-Neither intake nor the sweep adds a new `agent-ready` to an issue whose work a merged pull request
+Neither intake nor the sweep sets a new `agent-ready` on an issue whose work a merged pull request
 may already have done: one in this repository whose body names the issue on a `Refs:` line
 (`Refs: #<n>`, a list of issues holding it, or either with a parenthesized note), merged after the issue's
 newest decision comment (a listed human's `**Decision recorded.**`) or lanes-App refinement
-comment, or since it opened when it has neither. The issue is parked at `status: confirmed`, loses
-`status: ready` and `admission-deferred`, and gets the admission comment naming the pull requests.
+comment, or since it opened when it has neither. The issue is parked at Work status `confirmed` and
+gets the admission comment naming the pull requests.
 An agent checks the work: it closes the issue when the pull request finished it, or posts a
 `**Decision recorded.**` comment saying what is left, which intake-reenter sends back through
 intake with the cutoff past that pull request. Each pass reads its issues in one GraphQL call (at
@@ -4507,21 +4496,21 @@ finds them.
 work-unblock's `label-unblocked` job runs one at a time across the repository (one `concurrency:`
 group with one waiting run, which a newer run replaces), so a burst of closes or finished issue runs,
 or a close run beside a scheduled sweep, cannot each admit the full room. The next sweep does a
-replaced run's work: it reads the whole state, and its closed-issue window repeats a close run's. An `agent-ready` label added moments before may still be missing from
-the issues listing, so a run right after another may read the room as one admission too wide.
+replaced run's work: it reads the whole state, and its closed-issue window repeats a close run's. An `agent-ready` set moments before may still be missing from
+the Work status listing, so a run right after another may read the room as one admission too wide.
 
 Intake's own admission (apply-verdict) runs once per issue, so runs for different issues can read
-the same room at once. Under a room it first claims a place with a fresh `admission-deferred`, then
-adds `agent-ready` only while fewer issues than the room count ahead of it. Those are the open
-issues the issues listing shows with `agent-ready` or `admission-deferred`, each
-placed by its newest `admission-deferred` add (else its first `agent-ready` add) since 10 minutes
+the same room at once. Under a room it first claims a place with a fresh `deferred`, then
+sets `agent-ready` only while fewer issues than the room count ahead of it. Those are the open
+issues the Work status listing shows at `agent-ready` or `deferred`, each
+placed by its newest `deferred` write (else its first `agent-ready` write) since 10 minutes
 before the status read; a tie, or an issue whose add its events do not show yet, counts as ahead.
 Otherwise, or when that read fails, the issue stays deferred for work-unblock's sweep. An issue
 counted both there and in check-wip-cap's queued count only makes the check stricter: it defers
 to the sweep, never stalls. The 10 minutes start well before the status read, since a run that
-claimed before the read may add `agent-ready` after it.
+claimed before the read may set `agent-ready` after it.
 
-The queued cap paces only work-unblock's and intake admission's new `agent-ready` labels. Every
+The queued cap paces only work-unblock's and intake admission's new `agent-ready` writes. Every
 other writer is exempt by design (owner decision 2026-10-22, #8966), and the issues it labels still
 count as queued work:
 
@@ -4554,7 +4543,6 @@ open listing and the merged count, and leaves the admission fields null with `ad
 | `merged_lane_prs_window`, `merge_rate_per_hour`, `merge_rate_window_hours`, `target_lead_time_hours` | The merge rate and its inputs. |
 | `admitted_lane_prs_window`, `admission_cap`, `opened_to_merged_ratio` | Lane PRs opened in the window and their cap. |
 | `queued_issues`, `queued_total` | Queued issues with no open lane PR and no blocker that still blocks (at most 30 blocker reads; an unread issue counts), and those plus the held lane PRs; null when a read failed. |
-| `queued_truncated` | `true` when the queued listing filled its tenth page of 100, so more queued issues may be unlisted; admissions then pause. |
 | `queued_cap`, `admission_factor`, `admission_min_per_hour` | The queued cap and its inputs. |
 | `wip_over`, `held_over`, `admission_over`, `queued_over`, `held_alarm` | Which limit is crossed. |
 | `alert` | Any of the five. |
@@ -4844,14 +4832,14 @@ separate from `host-run`, an unattended agent run on a host, and from the human-
   or `External state: manual (<class>: <what>)`. The model reads the classes from its context,
   which `--select` fills from `attended.classes`, and `--apply` refuses a `manual` class not
   listed there. No keyword in the issue text sets the line.
-- **Admission.** `attended` is a `refuse-labels` entry, parked at `status: confirmed`, never
+- **Admission.** `attended` is a `refuse-labels` entry, parked at Work status `confirmed`, never
   `needs-owner-decision`. An issue whose counted refinement records `manual (...)` is refused
   the same way, and admission adds `attended` and says why. `iac (<repo>)` routes nothing: that
   repository's preview and deploy flow is the gate.
-- **Holds downstream.** work-unblock counts `attended` among its holds, so no sweep adds
-  `agent-ready` to an issue carrying it, or to an admission-deferred one whose newest `attended`
+- **Holds downstream.** work-unblock counts `attended` among its holds, so no sweep sets
+  `agent-ready` on an issue carrying it, or on a `deferred` one whose newest `attended`
   event is a removal by anyone but a listed human. Its re-admission paths park an attended refusal
-  at `status: confirmed` with `attended`, as admission does. resolve-issue and apply-issue-patch
+  at Work status `confirmed` with `attended`, as admission does. resolve-issue and apply-issue-patch
   list `attended` in `labels-absent`, so a run neither starts nor commits on it.
 - **Removal.** Only a listed human lifts it. While the newest `attended` event is a removal by
   anyone else, the lanes App included, admission refuses as if the label were on. Once a listed
@@ -4859,7 +4847,7 @@ separate from `host-run`, an unattended agent run on a host, and from the human-
   resume a parked issue once the step is done, a listed human removes `attended` and posts a
   `**Decision recorded.**` comment, which sends it back through intake (`intake-reenter`).
 - **Mid-run.** A resolve-issue run that reaches such a step stops with the `manual-external` code,
-  whose `attended` route adds the label and removes `agent-ready`
+  whose `attended` route adds the label and sets Work status off `agent-ready`
   ([`stop-routes.json`](../../../.github/scripts/work-resolve-issue/stop-routes.json)).
 
 ## Branch cleanup

@@ -64,7 +64,7 @@ export const TRANSCRIPT_JOB_IDS = {
   "intake-triage-refine-leg.yml": legs("refine-issue"),
   "maintenance-audit-lane-runs.yml": legs("assess-units", AUDIT_UNITS),
   "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
-  "maintenance-scan-architecture-find.yml": legs("find-candidates"),
+  "maintenance-scan-architecture-find-leg.yml": legs("find-candidates"),
   "maintenance-tidy-code-upkeep.yml": legs("sweep-areas"),
   "work-prototype-issue-build.yml": legs("build-prototype"),
   "post-merge-test-mutation-leg.yml": [...legs("generate"), ...legs("triage")],
@@ -84,11 +84,12 @@ export const ATTEMPTS = 3;
 export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).flatMap((ids) => ids.flatMap((id) => Array.from({ length: ATTEMPTS }, (_, i) => `lane-transcript-${id}-${i + 1}`))))];
 
 /**
- * A reusable has no runs of its own: its uploads ride on its callers' runs.
+ * A reusable has no runs of its own: its uploads ride on its callers' runs, and a caller that is itself a reusable rides on its own callers' runs.
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
 export const TRANSCRIPT_CALLERS = {
   "intake-triage-refine-leg.yml": ["intake-triage.yml"],
+  "maintenance-scan-architecture-find-leg.yml": ["maintenance-scan-architecture-find.yml"],
   "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
   "post-merge-test-mutation-leg.yml": ["post-merge-test-mutation.yml"],
   "work-prototype-issue-build.yml": ["work-prototype-issue.yml"],
@@ -97,7 +98,7 @@ export const TRANSCRIPT_CALLERS = {
   "pr-run-activity-read.yml": ["intake-triage.yml", "pr-refine.yml", "pr-unblock.yml", "work-resolve-issue.yml"],
   "ci-workflows/pr-review-cli.yml": ["pr-review-hosted.yml", "pr-review-security-hosted.yml"],
 };
-const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key] ?? [key];
+const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
 /** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
 export const RUN_WORKFLOWS = [...new Set(Object.keys(TRANSCRIPT_JOB_IDS).flatMap(runWorkflowsOf))];
 const SOURCES = new Map();

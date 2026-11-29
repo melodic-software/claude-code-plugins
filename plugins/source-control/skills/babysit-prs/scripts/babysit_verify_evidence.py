@@ -1040,21 +1040,69 @@ def _event_time(text: Any) -> float | None:
         return None
 
 
+def status_field(text: str) -> dict[str, Any] | None:
+    """The Work status field's id and `field-events-since` cutoff (epoch
+    seconds, None when unset or no time) in the pipeline config `text`, or
+    None when it holds no `models.issue-status` block, so status lives in
+    labels. Raises `_Unreadable` on a block with no field id."""
+    key = merge_policy.ISSUE_STATUS_KEY
+    try:
+        rows = merge_policy._records_below(text, key)
+    except merge_policy.PolicyReadError as exc:
+        raise _Unreadable(f"{key}: {exc}") from exc
+    if not rows:
+        return None
+    field_id = rows.get("field-id", "")
+    if not field_id.isascii() or not field_id.isdigit():
+        raise _Unreadable(f"{key}: no field id")
+    return {"id": int(field_id), "since": _event_time(rows.get("field-events-since"))}
+
+
 def patch_cap_stopped(
-    comments: list[Any], events: list[Any], humans: frozenset[int], app_id: int | None
+    comments: list[Any],
+    events: list[Any],
+    humans: frozenset[int],
+    app_id: int | None,
+    field_events: list[Any] | None = None,
+    status: dict[str, Any] | None = None,
 ) -> bool:
     """admit.mjs patchCapStopped: whether the lanes App's report-outcome
     comment routed a scan-refused-patch stop to intake after a listed human
     last added agent-ready. The App's own adds do not reset it. `comments` and
-    `events` are the issue's REST comments and events. Pure."""
+    `events` are the issue's REST comments and events. With `status`
+    (`status_field`), as read-status.mjs statusEvents and admission-record.mjs
+    personAdmissions read it: a label add counts only before its cutoff, and a
+    listed human's set of that field to agent-ready in `field_events` (the
+    Work status query's timeline nodes) resets the stop too. Pure."""
+    since = None if status is None else status["since"]
+    cutoff = (
+        float("inf") if status is None else float("-inf") if since is None else since
+    )
+    field = None if status is None else str(status["id"])
     added = [
-        _event_time(event.get("created_at"))
+        at
         for event in map(json_object, events)
         if event.get("event") == "labeled"
         and json_object(event.get("label")).get("name") == AGENT_READY_LABEL
         and json_object(event.get("actor")).get("id") in humans
+        and (at := _event_time(event.get("created_at"))) is not None
+        and at < cutoff
     ]
-    reset = max((at for at in added if at is not None), default=float("-inf"))
+    for event in map(json_object, field_events or []):
+        kind = event.get("__typename")
+        actor = json_object(event.get("actor"))
+        if (
+            field is not None
+            and kind in ("IssueFieldAddedEvent", "IssueFieldChangedEvent")
+            and json_object(event.get("issueField")).get("fullDatabaseId") == field
+            and event.get("newValue" if kind == "IssueFieldChangedEvent" else "value")
+            == AGENT_READY_LABEL
+            and actor.get("__typename") == "User"
+            and actor.get("databaseId") in humans
+            and (at := _event_time(event.get("createdAt"))) is not None
+        ):
+            added.append(at)
+    reset = max(added, default=float("-inf"))
 
     def stopped(comment: dict[str, Any]) -> bool:
         rows = re.split(r"\r?\n", str(comment.get("body") or ""))
@@ -1836,6 +1884,7 @@ class Reader:
     )
     _own_agents: tuple[Any, datetime] | None = None
     _size_field: tuple[Any, datetime] | None = None
+    _status_field: tuple[Any, datetime] | None = None
     _own_agent_issues: dict[int, tuple[Any, tuple[datetime, ...]]] = field(
         default_factory=dict
     )
@@ -3224,16 +3273,44 @@ class Reader:
 
     def _patch_capped(self, number: int) -> bool:
         """Whether issue `number`'s last run stopped over the scan job's
-        patch cap (`patch_cap_stopped`), once per Reader. A failed read raises
-        `_Unreadable`."""
+        patch cap (`patch_cap_stopped`), once per Reader, with the Work status
+        field (`status_field`) under the config at the default branch. A failed
+        read raises `_Unreadable`."""
         if number not in self._patch_caps:
             with run_cache.track() as taken:
                 run_cache.note(run_cache.now())
+                if self._status_field is None:
+                    self._status_field = self._default_branch_file(
+                        "issue-status-field",
+                        merge_policy.CONFIG_PATH,
+                        "pipeline config",
+                        status_field,
+                        self._text_file,
+                    )
+                status, at = self._status_field
+                run_cache.note(at)
+                nodes = None
+                if status is not None:
+                    node = self._graphql(
+                        merge_policy.ISSUE_STATUS_QUERY,
+                        number,
+                        "field events",
+                        env=self._env(),
+                    ).get("issue")
+                    nodes = json_object(json_object(node).get("timelineItems")).get(
+                        "nodes"
+                    )
+                    if not is_json_array(nodes):
+                        raise _Unreadable(
+                            f"#{number}: the Work status field could not be read"
+                        )
                 capped = patch_cap_stopped(
                     self._issue_listing(number, "comments"),
                     self._issue_listing(number, "events"),
                     self._trusted_humans(),
                     self._lane_app_id(),
+                    nodes,
+                    status,
                 )
             self._patch_caps[number] = (capped, tuple(taken))
         capped, read_at = self._patch_caps[number]
@@ -5830,10 +5907,15 @@ def capped_close(
             raise RuntimeError(f"#{issue} Work status: {exc}") from exc
         return states[issue]
 
+    mapped = (
+        [n for _, group in issue_status.labels for n in group]
+        if issue_status is not None and read_status
+        else []
+    )
     for node in live.values():
         if (
             refused := merge_policy.issue_hold_refusal(
-                node, issue_holds, read_status and status, hold_states
+                node, issue_holds, read_status and status, hold_states, mapped
             )
         ) is not None:
             return {"closed": False, "reason": refused}
@@ -5867,8 +5949,11 @@ def capped_close(
             f"repos/{repo}/issues/{issue}/comments?per_page=100", f"#{issue} comments"
         )
         found = _capped_record(comments, identity, number)
-        carried = admission.lower() in (
-            label.lower() for label in merge_policy._label_names(live[issue]) or []
+        carried = (
+            states.get(issue) == issue_status.ready_state
+            if issue_status is not None and read_status
+            else admission.lower()
+            in (label.lower() for label in merge_policy._label_names(live[issue]) or [])
         )
         if found is not None and found[0][3] is not None:
             prior, since = found

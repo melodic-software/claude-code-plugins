@@ -587,7 +587,7 @@ const GATES = {
   "maintenance-monitor-signals.yml": { monitor: "start" },
   "maintenance-reconcile-lost-runs.yml": { reconcile: "start" },
   "maintenance-scan-architecture.yml": { gate: "start", "file-findings": "switch" },
-  "maintenance-scan-architecture-find.yml": { "find-candidates": "switch", "find-candidates-subscription": "switch", "find-candidates-fallback": "switch" },
+  "maintenance-scan-architecture-find-leg.yml": { leg: "switch" },
   "work-prototype-issue.yml": { gate: "start", "push-prototype": "switch", "post-comment": "switch" },
   "work-prototype-issue-build.yml": { "build-prototype": "switch", "build-prototype-subscription": "switch", "build-prototype-fallback": "switch" },
   "maintenance-tidy-code-upkeep.yml": { "select-areas": "start", "sweep-areas": "switch", "sweep-areas-subscription": "switch", "sweep-areas-fallback": "switch", "push-branches": "switch", publish: "switch" },
@@ -624,7 +624,7 @@ const GATES = {
     publish: "switch",
   },
   "work-resolve-issue.yml": { "check-admission": "switch", "pick-slot": "switch" },
-  "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch", "sync-status": "switch" },
+  "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch" },
 };
 
 const DEFER_INPUTS = {

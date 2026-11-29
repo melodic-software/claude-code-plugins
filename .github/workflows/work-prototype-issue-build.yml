@@ -261,6 +261,7 @@ jobs:
         timeout-minutes: 1
         env:
           EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
+          JOB_ID: ${{ github.job }}
           LANE: work-prototype-issue
         run: node .lane-trusted/.github/scripts/maintenance-scan-architecture/sandbox-check.mjs
 
@@ -568,6 +569,7 @@ jobs:
         timeout-minutes: 1
         env:
           EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
+          JOB_ID: ${{ github.job }}
           LANE: work-prototype-issue
         run: node .lane-trusted/.github/scripts/maintenance-scan-architecture/sandbox-check.mjs
 
@@ -835,6 +837,7 @@ jobs:
         timeout-minutes: 1
         env:
           EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
+          JOB_ID: ${{ github.job }}
           LANE: work-prototype-issue
         run: node .lane-trusted/.github/scripts/maintenance-scan-architecture/sandbox-check.mjs
 

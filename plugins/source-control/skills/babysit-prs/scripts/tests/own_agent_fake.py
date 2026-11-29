@@ -1,0 +1,311 @@
+"""The issue, field and comment fakes the own-agent trust tests share: the
+actors and timestamps, the patch-cap stop and label builders, a fake `gh`
+answering every read `Reader._trusted_spec` makes, and `judge`, which runs
+the gate against it.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import pathlib
+import subprocess
+import sys
+from typing import Any
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+import babysit_postmerge as postmerge
+import babysit_verify_evidence as ve
+
+ADMIT = (
+    pathlib.Path(__file__).resolve().parents[6]
+    / ".github/scripts/intake-triage/admit.mjs"
+)
+SIZE_SPLIT = ADMIT.parent / "size-split.mjs"
+RESOLVE_CONFIG = ADMIT.parents[2] / "actions/resolve-config/resolve-config.mjs"
+REPO = "example-org/example-repo"
+ISSUE = 7
+MAIN_TIP = "a" * 40
+IDENTITY = "agent-lanes[bot]"
+APP_ID = 337595936
+OTHER_BOT_ID = 555
+HUMAN_ID = 100
+OUTSIDER_ID = 999
+ACTIONS_ID = 41898282
+APP = {"__typename": "Bot", "login": "agent-lanes", "databaseId": APP_ID}
+OTHER_BOT = {"__typename": "Bot", "login": "other", "databaseId": OTHER_BOT_ID}
+ACTIONS = {"__typename": "Bot", "login": "github-actions", "databaseId": ACTIONS_ID}
+HUMAN = {"__typename": "User", "login": "human-100", "databaseId": HUMAN_ID}
+OUTSIDER = {"__typename": "User", "login": "drive-by", "databaseId": OUTSIDER_ID}
+EDITED = "2026-11-10T00:00:00Z"
+SIZE_FIELD = 501
+OTHER_FIELD = 502
+SMALL, MEDIUM, LARGE, UNMAPPED = 11, 12, 13, 14
+CONFIG = f"""\
+models:
+  issue-dimensions:
+    fields:
+      size:
+        field-id: {SIZE_FIELD}
+        options:
+          "{SMALL}": small
+          "{MEDIUM}": medium
+          "{LARGE}": large
+"""
+ACTORS = {
+    "version": 1,
+    "actors": [
+        {"id": HUMAN_ID, "login": "human-100", "kind": "human"},
+        {"id": APP_ID, "login": IDENTITY, "kind": "bot"},
+    ],
+}
+
+
+OUTCOME = "<!-- work-resolve-issue outcome=intake -->"
+STOP_LINE = "The work-resolve-issue lane stopped on this issue (`scan-refused-patch`):"
+BEFORE, STOPPED, AFTER = (
+    "2026-11-10T01:00:00Z",
+    "2026-11-10T02:00:00Z",
+    "2026-11-10T03:00:00Z",
+)
+
+
+def stop_comment(
+    at: str = STOPPED,
+    user: int | None = APP_ID,
+    marker: str = OUTCOME,
+    line: str = STOP_LINE,
+    eol: str = "\n",
+) -> dict[str, Any]:
+    body = f"{marker}{eol}{line}{eol}{eol}The patch was over the cap."
+    return {"user": {"id": user}, "body": body, "created_at": at}
+
+
+def ready_added(
+    at: str, actor: int | None = HUMAN_ID, label: str = "agent-ready"
+) -> dict[str, Any]:
+    return {
+        "event": "labeled",
+        "label": {"name": label},
+        "actor": {"id": actor},
+        "created_at": at,
+    }
+
+
+def field_event(
+    actor: dict[str, Any] | None,
+    kind: str = "IssueFieldAddedEvent",
+    field: int = SIZE_FIELD,
+) -> dict[str, Any]:
+    return {
+        "__typename": kind,
+        "actor": actor,
+        "issueField": {"fullDatabaseId": str(field)},
+    }
+
+
+class FakeGitHub:
+    """Answers the default branch, the trusted-actor list, admission's rules,
+    the pipeline config, the issue, its field values and its field events. A
+    name in `fail` answers that read with a server error."""
+
+    def __init__(
+        self,
+        issue: dict[str, Any],
+        option: int | None,
+        events: list[dict[str, Any]],
+        rules: dict[str, Any],
+        fail: str | None,
+        config: str,
+        comments: list[dict[str, Any]] | None = None,
+        issue_events: list[dict[str, Any]] | None = None,
+        briefed: list[dict[str, Any]] | None = None,
+    ):
+        self.briefed = briefed or []
+        self.comments = comments or []
+        self.issue_events = issue_events or []
+        self.issue = issue
+        self.option = option
+        self.events = events
+        self.rules = rules
+        self.fail = fail
+        self.config = config
+        self.reads: dict[str, int] = {}
+        self.tokens: dict[str, Any] = {}
+
+    def comment_page(self, start: int) -> dict[str, Any]:
+        """The briefed comments from `start`, 100 to a page, the cursor the
+        next page's start."""
+        end = start + 100
+        return {
+            "totalCount": len(self.briefed),
+            "pageInfo": {"hasNextPage": end < len(self.briefed), "endCursor": str(end)},
+            "nodes": self.briefed[start:end],
+        }
+
+    def served(
+        self, name: str, args: list[str], kwargs: dict[str, Any], answer: Any
+    ) -> Any:
+        self.reads[name] = self.reads.get(name, 0) + 1
+        self.tokens[name] = kwargs.get("env_overrides")
+        if self.fail == name:
+            return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
+        return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+
+    def __call__(
+        self, args: list[str], **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        def ok(answer: Any) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+
+        if args == ["api", f"repos/{REPO}"]:
+            return ok({"default_branch": "main"})
+        if args == ["api", f"repos/{REPO}/git/ref/heads/main"]:
+            return ok(
+                {
+                    "ref": "refs/heads/main",
+                    "object": {"sha": MAIN_TIP, "type": "commit"},
+                }
+            )
+        if args[:2] == ["api", "graphql"]:
+            if f"query={ve.SPLIT_CHILD_QUERY}" in args:
+                return ok({"data": {"repository": {"issue": {"parent": None}}}})
+            if f"query={ve.ACTIONS_ISSUE_QUERY}" in args:
+                return ok({"data": {"repository": {"issue": self.issue}}})
+            if f"query={ve.OWN_AGENT_ISSUE_QUERY}" in args:
+                answer = {"data": {"repository": {"issue": self.issue}}}
+                return self.served("issue", args, kwargs, answer)
+            if f"query={ve.BRIEFED_ISSUE_QUERY}" in args:
+                page = self.comment_page(0)
+                issue = self.issue | {"comments": page}
+                answer = {"data": {"repository": {"issue": issue}}}
+                return self.served("briefed", args, kwargs, answer)
+            if f"query={ve.COMMENT_PAGE_QUERY}" in args:
+                after = next(a for a in args if a.startswith("after="))
+                page = self.comment_page(int(after.removeprefix("after=")))
+                answer = {
+                    "data": {
+                        "repository": {"issue": {"number": ISSUE, "comments": page}}
+                    }
+                }
+                return self.served("comment-page", args, kwargs, answer)
+            if f"query={ve.merge_policy.ISSUE_STATUS_QUERY}" in args:
+                nodes = {"timelineItems": {"nodes": self.events}}
+                answer = {"data": {"repository": {"issue": nodes}}}
+                return self.served("events", args, kwargs, answer)
+            raise AssertionError(f"unexpected query: {args}")
+        if f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100" in args:
+            return self.served("comments", args, kwargs, [self.comments])
+        if f"repos/{REPO}/issues/{ISSUE}/events?per_page=100" in args:
+            return self.served("issue-events", args, kwargs, [self.issue_events])
+        if any(a == f"repos/{REPO}/issues/{ISSUE}/issue-field-values" for a in args):
+            assert f"X-GitHub-Api-Version: {ve.merge_policy.FIELD_API_VERSION}" in args
+            rows = [
+                {"issue_field_id": OTHER_FIELD, "single_select_option": {"id": SMALL}}
+            ]
+            if self.option is not None:
+                rows.append(
+                    {
+                        "issue_field_id": SIZE_FIELD,
+                        "single_select_option": {"id": self.option},
+                    }
+                )
+            return self.served("values", args, kwargs, rows)
+        if args == [
+            "api",
+            f"repos/{REPO}/contents/{ve.merge_policy.CONFIG_PATH}?ref={MAIN_TIP}",
+        ]:
+            content = base64.b64encode(self.config.encode()).decode()
+            answer = {"type": "file", "encoding": "base64", "content": content}
+            return self.served("config", args, kwargs, answer)
+        for a in args:
+            if a.startswith(f"repos/{REPO}/contents/{ve.ADMISSION_RULES_PATH}?"):
+                return self.served("rules", args, kwargs, self.rules)
+            if a.startswith(f"repos/{REPO}/contents/{ve.TRUSTED_ACTORS_PATH}?"):
+                return ok(ACTORS)
+            if a.startswith(f"repos/{REPO}/contents/{ve.RECURRING_SCHEDULE_PATH}?"):
+                return ok({"items": []})
+        team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
+        if any(a.startswith(team) for a in args):
+            return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
+        raise AssertionError(f"unexpected gh call: {args}")
+
+
+def recorded(author: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "number": ISSUE,
+        "author_login": author["login"],
+        "author_id": author["databaseId"],
+        "author_type": author["__typename"],
+        "last_edited_at": None,
+        "editor_login": None,
+        "editor_id": None,
+        "editor_type": None,
+        "spec_comments": [],
+    }
+
+
+def judge(
+    *,
+    author: dict[str, Any] = APP,
+    editor: dict[str, Any] | None = None,
+    body: str = "## Done when\n\n- [ ] The thing is done.\n",
+    labels: list[str] | None = None,
+    labels_total: int | None = None,
+    option: int | None = SMALL,
+    events: list[dict[str, Any]] | None = None,
+    rules: dict[str, Any] | None = None,
+    fail: str | None = None,
+    config: str = CONFIG,
+    identity: str | None = IDENTITY,
+    comments: list[dict[str, Any]] | None = None,
+    issue_events: list[dict[str, Any]] | None = None,
+    briefed: list[dict[str, Any]] | None = None,
+) -> tuple[bool, FakeGitHub]:
+    names = ["source: improvement"] if labels is None else labels
+    issue = {
+        "title": "Tidy the thing",
+        "body": body,
+        "author": author,
+        "lastEditedAt": EDITED if editor else None,
+        "editor": editor,
+        "labels": {
+            "totalCount": len(names) if labels_total is None else labels_total,
+            "nodes": [{"name": name} for name in names],
+        },
+    }
+    fake = FakeGitHub(
+        issue,
+        option,
+        [field_event(APP)] if events is None else events,
+        {"task-list": "- [ ] "} if rules is None else rules,
+        fail,
+        config,
+        comments,
+        issue_events,
+        briefed,
+    )
+    with (
+        mock.patch.dict("os.environ", {}, clear=False) as env,
+        mock.patch.object(postmerge, "gh_capture", side_effect=fake),
+        mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+    ):
+        env.pop("BABYSIT_RUN_CACHE", None)
+        reader = ve.Reader(
+            REPO, "main", agent_identity=identity, actions_token="actions-token"
+        )
+        return reader._trusted_spec({"linked_issues": [recorded(author)]}), fake
+
+
+def resolve_config_fold() -> str:
+    """resolve-config.mjs's field-event fold (`eventsFrom`, `settersOf`) as
+    module-local source, so node runs it without loading the module, whose
+    imports need the action's npm packages."""
+    source = RESOLVE_CONFIG.read_text(encoding="utf-8")
+    return source[
+        source.index("function eventsFrom(nodes) {") : source.index(
+            "export const ISSUE_PAGE_SIZE = 25;"
+        )
+    ].replace("export async function", "async function")
