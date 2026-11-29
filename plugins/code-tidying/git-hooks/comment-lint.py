@@ -39,8 +39,8 @@ no more lines of their run than the removed lines hold of the base run. A path t
 more than one diff, or whose hunks do not fit its text, pairs no line.
 
 With <keep-opening> (NUL-separated paths), each of those paths' opening comment block is not
-judged: the comment lines with no code after an optional line-1 shebang and any blank or
-set - lines, up to the first other line.
+judged: the comment lines with no code after an optional shebang (line 1, or a template's
+first rendered line) and any blank or set - lines, up to the first other line.
 
 A path the comment reader fails on is named on stderr and not judged; the others still are.
 
@@ -325,6 +325,7 @@ def _passes(
     repo=None,
     adr_dir=ADR_DIR,
     max_lines=CLASS_C_MAX_LINES,
+    body=1,
 ) -> bool:
     ln = lines[n]
     text = ln.comment
@@ -365,7 +366,9 @@ def _passes(
         and _adr_pointer(text, path, repo, adr_dir)
     ):
         return True
-    if posture == "necessary" and n in _exit_doc(_header(lines, run_of, source), lines):
+    if posture == "necessary" and n in _exit_doc(
+        _header(lines, run_of, source, body), lines
+    ):
         return True
     prev = lines[n - 1].comment if n > 1 else ""
     if IGNORE in prev or DISSOLVE in prev:
@@ -381,9 +384,8 @@ def _passes(
 
 
 def _header(
-    lines: list[_Line], run_of: dict[int, list[int]], source: list[str]
+    lines: list[_Line], run_of: dict[int, list[int]], source: list[str], start: int
 ) -> list[int]:
-    start = 2 if source and source[0].startswith("#!") else 1
     while start <= len(source) and not source[start - 1].strip():
         start += 1
     if start >= len(lines) or lines[start].code or not lines[start].covered:
@@ -392,14 +394,19 @@ def _header(
 
 
 def _opening(
-    lines: list[_Line], run_of: dict[int, list[int]], source: list[str]
+    lines: list[_Line], run_of: dict[int, list[int]], source: list[str], n: int
 ) -> set[int]:
-    n = 2 if source and source[0].startswith("#!") else 1
     while n <= len(source) and (
         not source[n - 1].strip() or SET_LINE.match(source[n - 1])
     ):
         n += 1
     return set() if n >= len(lines) or lines[n].code else set(run_of.get(n, []))
+
+
+def _body(text: str, template: bool) -> int:
+    """The line after a file's first shebang (comment-census.py's shebang_lines), else 1."""
+    bangs = _CENSUS.shebang_lines(text, template)
+    return text.count("\n", 0, bangs[0][0]) + 2 if bangs else 1
 
 
 def _hash_indent(comment: str) -> int:
@@ -623,17 +630,19 @@ def findings(
     lexer, tokens = _lex(path, text)
     if lexer is None:
         return None
-    source = text.split("\n")
+    template = lexer.options.get("template", False)
+    source = (_CENSUS.blank_actions(text) if template else text).split("\n")
+    body = _body(text, template)
     lines = _layout(tokens, len(source))
     run_of = _runs(lines)
     block_of = _paragraphs(lines, run_of)
     span_of, base, base_runs = {}, [], {}
-    found = _base(source, hunks) if hunks else None
+    found = _base(text.split("\n"), hunks) if hunks else None
     if found:
         old, span_of = found
         base = _layout(_CENSUS.tokens("\n".join(old), lexer), len(old))
         base_runs = _runs(base)
-    opening = _opening(lines, run_of, source) if keep_opening else set()
+    opening = _opening(lines, run_of, source, body) if keep_opening else set()
     candidates = []
     for first, last in added:
         for n in range(max(first, 1), min(last, len(lines) - 1) + 1):
@@ -660,6 +669,7 @@ def findings(
                 repo,
                 adr_dir,
                 max_lines,
+                body,
             ):
                 candidates.append(n)
     candidates = sorted(set(candidates))

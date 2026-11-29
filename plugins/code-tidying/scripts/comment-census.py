@@ -199,17 +199,33 @@ def tokens(text: str, lexer) -> list:
     pygments' BashLexer ends a here-document at the first place its delimiter
     appears, inside a word included, misses a quoted delimiter (<<"EOF"), and
     takes a '#' inside a word for a comment; each mistake can flip its quote
-    state for the rest of the file. Shell files are read by _ShellComments.
+    state for the rest of the file. Shell files are read by _ShellComments. A template is
+    read with its actions blanked, each of its shebang_lines a Comment.Hashbang token and the
+    text between them lexed apart.
     """
-    if lexer.options.get("template"):
-        text = blank_actions(text)
+    if not lexer.options.get("template"):
+        return _lexed(text, lexer)
+    from pygments.token import Comment
+
+    out, at, blank = [], 0, blank_actions(text)
+    for start, line in shebang_lines(text, True):
+        out += _lexed(blank[at:start], lexer, ensurenl=False)
+        out.append((Comment.Hashbang, line))
+        at = start + len(line)
+    return out + _lexed(blank[at:], lexer)
+
+
+def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
     if lexer.name == "Bash":
         return _ShellComments(text).tokens()
     from pygments import lex
     from pygments.lexers.javascript import JavascriptLexer
 
-    if isinstance(lexer, JavascriptLexer):
-        lexer = _regex_after_arrow(type(lexer))(**lexer.options)
+    if isinstance(lexer, JavascriptLexer) or not ensurenl:
+        base = type(lexer)
+        if isinstance(lexer, JavascriptLexer):
+            base = _regex_after_arrow(base)
+        lexer = base(**{**lexer.options, "ensurenl": ensurenl})
     return list(lex(text, lexer))
 
 
@@ -257,6 +273,7 @@ CHEZMOI_DROPPED_PREFIXES = (
 ACTION_PART = re.compile(
     r'"(?:\\.|[^"\\])*"|`[^`]*`|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|\}\}', re.DOTALL
 )
+ELSE_ACTION = re.compile(r"\{\{-?\s*else\b")
 
 
 def template_target(base: str) -> str:
@@ -275,8 +292,16 @@ def blank_actions(text: str) -> str:
     keeps its line and column. A string or comment in an action may hold }}; an action left
     open runs to the end of the text."""
     out, at = [], 0
+    for start, end in _action_spans(text):
+        out += [text[at:start], re.sub(r"[^\n]", " ", text[start:end])]
+        at = end
+    return "".join(out) + text[at:]
+
+
+def _action_spans(text: str):
+    at = 0
     while (start := text.find("{{", at)) >= 0:
-        end = next(
+        at = next(
             (
                 m.end()
                 for m in ACTION_PART.finditer(text, start + 2)
@@ -284,9 +309,27 @@ def blank_actions(text: str) -> str:
             ),
             len(text),
         )
-        out += [text[at:start], re.sub(r"[^\n]", " ", text[start:end])]
-        at = end
-    return "".join(out) + text[at:]
+        yield start, at
+
+
+def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
+    """(offset, text) of each #! line a render can emit first, the only place a shebang
+    counts: line 1, or in a template (actions blanked) its first non-blank line and the first
+    one after each {{ else }} action, since trimmed actions drop the blank lines before it."""
+    starts = [0]
+    if template:
+        starts += [
+            end for start, end in _action_spans(text) if ELSE_ACTION.match(text, start)
+        ]
+        text = blank_actions(text)
+        starts = dict.fromkeys(
+            at + len(text[at:]) - len(text[at:].lstrip()) for at in starts
+        )
+    return [
+        (at, text[at:].split("\n", 1)[0].rstrip("\r"))
+        for at in starts
+        if text.startswith("#!", at)
+    ]
 
 
 def lexer_for(name: str, text: str):
@@ -295,7 +338,8 @@ def lexer_for(name: str, text: str):
     (shebang_lexer); None when none applies. A .tmpl file is read as the file it renders
     to (template_target), with its actions blanked (blank_actions), when that file is one
     the lint judges by the selectors' rule: its extension is in code-extensions.txt (.tmpl
-    aside), or it has no dot and a code-shebang.ere first line; otherwise None."""
+    aside), or it has no dot and its first shebang_lines entry is a code-shebang.ere line;
+    otherwise None."""
     from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
     from pygments.util import ClassNotFound
 
@@ -304,10 +348,9 @@ def lexer_for(name: str, text: str):
     options = {"stripnl": False, "template": template}
     if template:
         name = base = template_target(base)
-        text = blank_actions(text)
-        if _suffix(base) not in code_extensions() - {TEMPLATE_SUFFIX} and (
-            "." in base or shebang_lexer(text.split("\n", 1)[0]) is None
-        ):
+    first_line = next(iter(shebang_lines(text, template)), (0, ""))[1]
+    if template and _suffix(base) not in code_extensions() - {TEMPLATE_SUFFIX}:
+        if "." in base or shebang_lexer(first_line) is None:
             return None
     for candidate in dict.fromkeys((name, name.lower())):
         try:
@@ -316,7 +359,7 @@ def lexer_for(name: str, text: str):
             pass
     fallback = NAME_LEXERS.get(_suffix(base))
     if fallback is None and "." not in base:
-        fallback = shebang_lexer(text.split("\n", 1)[0])
+        fallback = shebang_lexer(first_line)
     return None if fallback is None else get_lexer_by_name(fallback, **options)
 
 

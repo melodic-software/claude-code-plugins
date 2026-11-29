@@ -1045,6 +1045,49 @@ class AddedTypes(unittest.TestCase):
             with self.subTest(path=path, text=text):
                 self.assertEqual(flagged(path, text), want)
 
+    def test_a_template_shebang_counts_on_its_first_rendered_line_only(self):
+        cases = [
+            (
+                "run_x.sh.tmpl",
+                '{{ if ne .chezmoi.os "windows" -}}\n#!/bin/bash\nx=1\n{{ end -}}\n',
+                [],
+            ),
+            ("a.yaml.tmpl", "{{- /* doc */ -}}\n#!/bin/sh\nk: v\n", []),
+            ("run_x.sh.tmpl", "{{ .a }}\nx=1\n#!/bin/bash\n", [3]),
+            (
+                "executable_tool.tmpl",
+                '{{- if eq .chezmoi.os "windows" -}}\n#!/bin/sh\nexec x\n'
+                "{{- else -}}\n#!/usr/bin/env bash\nx=1 # a note\n{{- end }}\n",
+                [6],
+            ),
+            ("run_x.sh.tmpl", "{{ if .a }}{{ else }}#!/bin/sh\nx=1\n{{ end }}\n", []),
+            (
+                "run_x.sh.tmpl",
+                "{{ if .a -}}\n#!/bin/bash\n\n# Exits:\n#   0 ok\nx=1\n",
+                [],
+            ),
+        ]
+        for path, text, want in cases:
+            with self.subTest(path=path, text=text):
+                self.assertEqual(flagged(path, text), want)
+
+    def test_an_extensionless_template_is_judged_by_its_first_rendered_line(self):
+        cases = [
+            (
+                "executable_tool.tmpl",
+                "{{- /* doc */ -}}\n{{ $x := 1 -}}\n#!/usr/bin/env bash\nx=1\n# a note\n",
+                [5],
+            ),
+            (
+                "executable_tool.tmpl",
+                "{{ if .a -}}\n#!/usr/bin/env python3\nx = 1  # a note\n{{ end }}\n",
+                [3],
+            ),
+        ]
+        for path, text, want in cases:
+            with self.subTest(text=text):
+                self.assertEqual(flagged(path, text), want)
+
     def test_a_template_with_no_lexer_for_its_target_is_not_read(self):
         for path, text in (
             ("notes.tmpl", "# a note\n"),

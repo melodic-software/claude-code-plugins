@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: plugins/code-tidying/skills/remove-comments/scripts/lib/comment_lexer.py
 """Black-box tests for comment-census.py.
 
 The pygments path is exercised whenever pygments is importable (it is pinned
@@ -25,6 +26,7 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 SCRIPT = Path(__file__).with_name("comment-census.py")
+LEXER = SCRIPT.parent.parent / "skills/remove-comments/scripts/lib/comment_lexer.py"
 
 HEREDOC_SH = """#!/usr/bin/env bash
 # real comment one
@@ -579,6 +581,47 @@ class SharedExtensionList(unittest.TestCase):
         for name in ("notes.tmpl", "x.tmpl.tmpl"):
             with self.subTest(name=name):
                 self.assertIsNone(census.lexer_for(name, "#if x\n"))
+
+    @unittest.skipUnless(pygments_present(), "pygments not installed")
+    def test_a_template_shebang_on_its_first_rendered_line_is_no_comment(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("_lexer_under_test", LEXER)
+        lexer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lexer)
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(rmtree_force, tmp)
+        census = load_census()
+        cases = {
+            "run_x.sh.tmpl": (
+                '{{ if ne .chezmoi.os "windows" -}}\n#!/bin/bash\nx=1 # a\n{{ end -}}\n',
+                "Bash",
+                {3},
+            ),
+            "executable_x.tmpl": (
+                "{{- /* doc */ -}}\n{{ $v := 1 -}}\n#!/usr/bin/env python3\nx = 1  # a\n",
+                "Python",
+                {4},
+            ),
+            "dot_x.sh.tmpl": ("{{ .a }}\nx=1\n#!/bin/bash\n", "Bash", {3}),
+            "executable_y.tmpl": (
+                "{{- if .w -}}\n#!/bin/sh\nexec x\n{{- else -}}\n#!/usr/bin/env bash\nx=1 # a\n{{ end }}\n",
+                "Bash",
+                {6},
+            ),
+        }
+        for name, (text, language, comment_lines) in cases.items():
+            with self.subTest(name=name):
+                (tmp / name).write_text(text)
+                counts = census.pygments_counts(tmp / name)
+                self.assertEqual(
+                    (counts["language"], counts["comment_lines"]),
+                    (language, len(comment_lines)),
+                )
+                found, _ = lexer.extract_pygments_comments(
+                    name, text, text.count("\n") + 1
+                )
+                self.assertEqual(set(found), comment_lines)
 
     @unittest.skipUnless(pygments_present(), "pygments not installed")
     def test_a_template_rendering_to_a_file_outside_the_list_is_not_read(self):

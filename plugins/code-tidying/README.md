@@ -233,9 +233,9 @@ extensionless script, its shebang. A `.tmpl` file is read as the file it renders
 dropped and the [chezmoi source prefixes](https://www.chezmoi.io/reference/source-state-attributes/)
 mapped (`dot_` to a leading dot; `private_`, `executable_`, `readonly_`, `empty_`, `modify_`,
 `run_`, `once_`, `onchange_`, `before_` and `after_` dropped), with each `{{ }}` action blanked
-to spaces so lines and columns hold. It gets a verdict only when that file is one the lint judges
-(the rule below): `README.md.tmpl`, `config.json.tmpl` and `dot_zshrc.tmpl` get none, as their
-targets get none. The lint judges
+to spaces so lines and columns hold; its first non-blank line is its first rendered line, where
+a shebang counts. It gets a verdict only when that file is one the lint judges (the rule below):
+`README.md.tmpl`, `config.json.tmpl` and `dot_zshrc.tmpl` get none, as their targets get none. The lint judges
 files whose extension `scripts/code-extensions.txt` lists and extensionless files whose first line
 matches `scripts/code-shebang.ere` (an sh, bash, dash, zsh, node or python3 shebang), skips a file
 whose first 10 lines hold a line matching `scripts/generated-marker.ere`, and judges only the lines
@@ -249,7 +249,7 @@ end of the line, before punctuation or `this file`, `this copy`, `by hand`, `man
 below` is judged. Under
 `necessary` these pass:
 
-1. A shebang on line 1, an encoding cookie on line 1 or 2.
+1. A shebang on line 1 (a template's first rendered line), an encoding cookie on line 1 or 2.
 2. A tool directive: lint, type-checker, coverage and scanner pragmas, editor modelines, region
    markers.
 3. A comment run with a license or copyright cue.

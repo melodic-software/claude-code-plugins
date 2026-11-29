@@ -42,7 +42,8 @@ matching a generated-marker.ere line (sync-managed, @generated, or a whole-file
 "do not edit" notice; each skip is named on stderr), through the pygments lexer for
 the file's name or shebang (.jsonc read as JSON, .psd1 as PowerShell, .csproj, .props
 and .targets as XML; a .tmpl file as the file it renders to, chezmoi source prefixes
-mapped, with its {{ }} actions blanked, when the rule above admits that file), or POSIX and
+mapped, with its {{ }} actions blanked and its first non-blank line read as its first
+line, when the rule above admits that file), or POSIX and
 Bash token rules for a shell script. Findings print as
 <path>:<line>: <message> on stderr; block exits 1, report exits 0. A file the comment
 reader fails on is named on stderr while the other files are still judged, and blocks
