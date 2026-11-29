@@ -82,10 +82,13 @@ ready_run_seen() {
 }
 [ "$FLIP" = 0 ] && [ "${FOUND:-skipped}" != 0 ] && ready_run_seen'
 READY_LEFT='bash "/plugins/source-control/skills/pull-request/scripts/ready-wait.sh" head-left --pr 7 --sha "$DECISION_HEAD"'
-for shape in READY_WAIT READY_FLIP READY_LEFT; do
-  allow_monitor "pull-request ready's $shape command" "${!shape}"
-  allow_bg "pull-request ready's $shape command" "${!shape}"
-done
+allow_ready() {
+  allow_monitor "pull-request ready's $1 command" "$2"
+  allow_bg "pull-request ready's $1 command" "$2"
+}
+allow_ready READY_WAIT "$READY_WAIT"
+allow_ready READY_FLIP "$READY_FLIP"
+allow_ready READY_LEFT "$READY_LEFT"
 
 allow_monitor "gh event listen" 'gh event listen --resource https://github.com/o/r/pull/7 --follow --event com.github.pull_request.review.submitted.v1'
 allow_monitor "event loop with no sleep" 'while gh event listen --resource https://github.com/o/r/pull/7; do gh pr checks 7; done'
