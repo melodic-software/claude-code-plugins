@@ -1377,12 +1377,13 @@ function verifyNotesSteps() {
   });
 }
 
-function listVerdict(run) {
+function listVerdict(run, edit = (listing) => listing) {
   const step = verifyNotesSteps().find(({ name }) => name === "List the verdict");
   assert.ok(step, "post-verify-notes has a listing step");
   const dir = mkdtempSync(join(tmpdir(), "list-verdict-"));
   try {
-    const fixture = new URL(`./fixtures/artifacts-${VERIFY_RUN[run]}-${run}.json`, import.meta.url).pathname;
+    const fixture = join(dir, "listing.json");
+    writeFileSync(fixture, JSON.stringify(edit(JSON.parse(readFileSync(new URL(`./fixtures/artifacts-${VERIFY_RUN[run]}-${run}.json`, import.meta.url), "utf8")))));
     writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\nexec cat ${JSON.stringify(fixture)}\n`, { mode: 0o755 });
     const output = join(dir, "output");
     writeFileSync(output, "");
@@ -1419,6 +1420,25 @@ test("post-verify-notes stops after the checkout and its counted listing read on
   };
   const ran = steps.slice(at + 1).filter(({ gate }) => gate === "" || evaluate(gate, context));
   assert.deepEqual(ran.map(({ name }) => name), ["Log the API budget at the end"], "standards, Node, the kill switch and its stop on a successful run all skip; the budget log still runs");
+});
+
+test("post-verify-notes names the head report-status re-posted an already-judged verdict on, from its marker, and lists no verdict", () => {
+  const head = "69137e25841db0da5bdfe239fafe59d4f9de5866";
+  const marked = (name, expired = false) => (listing) => ({ ...listing, total_count: 1, artifacts: [{ ...listing.artifacts[0], name, expired }] });
+  const { stdout, outputs } = listVerdict("fail", marked(`verify-status-19861-${head}`));
+  assert.deepEqual(outputs, { "reposted-pr": "19861", "reposted-head": head });
+  assert.match(stdout, /^::notice::run 46196579344 uploaded no verdict; nothing to post$/m);
+  for (const [label, edit] of [
+    ["an expired marker", marked(`verify-status-19861-${head}`, true)],
+    ["a short head", marked(`verify-status-19861-${head.slice(1)}`)],
+    ["a number with a leading zero", marked(`verify-status-019861-${head}`)],
+    ["a suffix", marked(`verify-status-19861-${head}-x`)],
+  ]) {
+    assert.deepEqual(listVerdict("fail", edit).outputs, {}, label);
+  }
+  const job = jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n");
+  assert.match(job, /^ {6}verdict-pr: \$\{\{ steps\.verdict\.outputs\.pr \|\| steps\.list\.outputs\.reposted-pr \}\}$/m);
+  assert.match(job, /^ {6}verdict-head: \$\{\{ steps\.verdict\.outputs\.head \|\| steps\.list\.outputs\.reposted-head \}\}$/m);
 });
 
 test("post-verify-notes lists a FAIL a pr-verify run uploaded and downloads it by the listed id behind the kill switch", () => {

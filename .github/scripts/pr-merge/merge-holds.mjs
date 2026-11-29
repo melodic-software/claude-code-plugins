@@ -38,6 +38,18 @@ const JUDGED_AUTHOR_HOLDS = Object.freeze(["verify:fail", "verify:earlier-fail",
 export const judgedAuthorHolds = (refusal) => JUDGED_AUTHOR_HOLDS.includes(refusal);
 export const baselineNote = (baselineFile) =>
   `the lanes App's pull request changes only ${baselineFile} (merge.baseline-file), which merges with no linked issue or pr-verify verdict`;
+/**
+ * ci-status's hold for a pr-verify pass: its step name and its one error line
+ * for the head's `pr-verify` state ("" when it has none). ci-status writes the
+ * line from the hold config's copy of this module, the default branch's, which
+ * pr-verify's resolver (resolve-pr.mjs heldOnly) reads it with.
+ */
+export const VERIFY_HOLD_STEP = "Require a pr-verify pass on this head";
+export const VERIFY_STATES = Object.freeze(["error", "failure", "pending"]);
+export const verifyMissingLine = (number, head) =>
+  `#${number}: pr-verify has no verdict on ${head} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
+export const verifyNotPassedLine = (number, head, state) =>
+  `#${number}: pr-verify's status on ${head} is ${state}; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
 
 const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;

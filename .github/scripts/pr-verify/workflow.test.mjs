@@ -1,7 +1,7 @@
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/pr-review-main/write-verdict.mjs .github/scripts/lib/trusted-actors.mjs lib/publish-gate.mjs .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.schema.json .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json .github/scripts/pr-verify/fixtures/status-api.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -1359,6 +1359,7 @@ test("report-status runs after every verdict job on a verdict or a resolver reas
       "actions/checkout@v7",
       "melodic-software/ci-workflows/.github/actions/download-standards@main",
       "melodic-software/ci-workflows/.github/actions/setup-pinned-node@main",
+      "actions/upload-artifact@v7",
       "./.base/.github/actions/log-api-budget",
     ],
   );
@@ -1384,7 +1385,12 @@ test("report-status runs after every verdict job on a verdict or a resolver reas
   const log = /- name: Log the API budget\n([\s\S]*)$/.exec(job)?.[1];
   assert.match(log, /^ {8}if: always\(\)$/m);
   assert.match(log, /^ {10}tokens: github-token$/m);
-  assert.doesNotMatch(job, /secrets\.|run-claude-cli|upload-artifact/);
+  assert.doesNotMatch(job, /secrets\.|run-claude-cli/);
+  const upload = /- name: Name the re-posted head for rerun-ci-status\n([\s\S]*?)\n\n/.exec(job)[1];
+  assert.match(upload, /^ {8}if: steps\.post\.outputs\.marker != ''$/m);
+  assert.match(upload, /^ {10}name: \$\{\{ steps\.post\.outputs\.marker \}\}$/m);
+  assert.match(upload, /^ {10}path: \$\{\{ runner\.temp \}\}\/verify-status$/m);
+  assert.doesNotMatch(upload, /continue-on-error/, "a marker that does not upload fails the job, as the post does");
 });
 
 test("report-status's gate admits a run with a verdict or a resolver reason, and none whose legs all skipped", () => {
@@ -1443,6 +1449,7 @@ const report = (env, { fails = 0, reviews = [], late = null, status = combined()
   const sleeps = path.join(dir, "sleeps");
   writeFileSync(args, "");
   writeFileSync(sleeps, "");
+  writeFileSync(path.join(dir, "output"), "");
   writeFileSync(path.join(bin, "gh"), GH_STUB(dir, args, fails), { mode: 0o755 });
   writeFileSync(path.join(bin, "sleep"), `#!/bin/sh\necho "$1" >>'${sleeps}'\n`, { mode: 0o755 });
   const run = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", reportScript()], {
@@ -1455,13 +1462,15 @@ const report = (env, { fails = 0, reviews = [], late = null, status = combined()
       GH_TOKEN: "t",
       HEAD_SHA: HEAD,
       RUNNER_TEMP: dir,
+      GITHUB_OUTPUT: path.join(dir, "output"),
       TRUSTED_ACTORS: path.join(dir, "trusted-actors.json"),
       ...env,
     },
     encoding: "utf8",
   });
   const lines = (file) => readFileSync(file, "utf8").split("\n").filter(Boolean);
-  return { status: run.status, stdout: run.stdout, gh: lines(args), sleeps: lines(sleeps) };
+  const marker = existsSync(path.join(dir, "verify-status")) ? readFileSync(path.join(dir, "verify-status"), "utf8") : null;
+  return { status: run.status, stdout: run.stdout, gh: lines(args), sleeps: lines(sleeps), outputs: lines(path.join(dir, "output")), marker };
 };
 const POSTED = (state, description) =>
   `api --method POST repos/${REPO}/statuses/${HEAD} -f state=${state} -f context=pr-verify -f description=${description} -f target_url=https://github.com/${REPO}/actions/runs/9`;
@@ -1480,6 +1489,7 @@ test("report-status posts the uploaded verdict as the pr-verify status on the up
     const run = report(env);
     assert.equal(run.status, 0, JSON.stringify(env));
     assert.deepEqual(run.gh, gh, JSON.stringify(env));
+    assert.deepEqual([run.outputs, run.marker], [[], null], `${JSON.stringify(env)}: the uploaded verdict names the head, so no marker`);
   }
 });
 
@@ -1541,11 +1551,13 @@ test("report-status re-posts an already-judged head's verdict only while the hea
     const run = judged(verdict, options);
     assert.equal(run.status, 0, verdict);
     assert.deepEqual(run.gh, [STATUS_READ, ...posted], verdict);
+    assert.deepEqual([run.outputs, run.marker], [[`marker=verify-status-41-${HEAD}`], `${HEAD}\n`], `${verdict}: the re-post names its pull request and head for rerun-ci-status`);
   }
   for (const state of ["success", "failure", "pending"]) {
     const run = judged("fail", { status: combined(["CI Status", "success"], ["pr-verify", state]) });
     assert.equal(run.status, 0, state);
     assert.deepEqual(run.gh, [STATUS_READ], `a ${state} pr-verify status stands`);
+    assert.deepEqual(run.outputs, [], `a ${state} status that stands names no head to re-run`);
     assert.match(run.stdout, new RegExp(`already judged and its pr-verify status is ${state}; no status posted`), state);
   }
   for (const leg of ["SUB", "FB"]) {
@@ -1555,10 +1567,17 @@ test("report-status re-posts an already-judged head's verdict only while the hea
     );
     assert.equal(run.status, 0, leg);
     assert.deepEqual(run.gh, [STATUS_READ, REVIEWS_READ(41), POSTED("success", "pr-verify FAIL lifted: maintainer approved this head")], `the ${leg} leg's judged verdict and pull request`);
+    assert.deepEqual(run.outputs, [`marker=verify-status-41-${HEAD}`], `the ${leg} leg's pull request names the marker`);
   }
   const unknown = judged("");
   assert.equal(unknown.status, 0);
   assert.deepEqual(unknown.gh, [STATUS_READ], "a verdict that did not reach the job posts nothing");
+  assert.deepEqual(unknown.outputs, [], "and names no head to re-run");
+  const unnumbered = report({ KEY_REASON: "already-judged", KEY_JUDGED: "pass", KEY_PR: "" });
+  assert.deepEqual([unnumbered.status, unnumbered.gh, unnumbered.outputs], [0, [STATUS_READ, POSTED("success", "pr-verify PASS on this head")], []], "a re-post with no pull request number names no head to re-run");
+  const unposted = judged("pass", { fails: 3 });
+  assert.notEqual(unposted.status, 0);
+  assert.deepEqual(unposted.outputs, [], "a re-post that did not post names no head to re-run");
   const unread = judged("pass", { status: null });
   assert.notEqual(unread.status, 0);
   assert.deepEqual(unread.gh, [STATUS_READ], "an unreadable status posts nothing");
@@ -1567,7 +1586,8 @@ test("report-status re-posts an already-judged head's verdict only while the hea
 
 test("report-status posts success for a lanes App baseline-only change, and leaves every other unjudged head to ci-status", () => {
   for (const leg of ["KEY", "SUB", "FB"]) {
-    assert.deepEqual(report({ [`${leg}_REASON`]: "native-baseline" }).gh, [POSTED("success", "lanes App baseline-only change, not judged")], leg);
+    const baseline = report({ [`${leg}_REASON`]: "native-baseline" });
+    assert.deepEqual([baseline.gh, baseline.outputs], [[POSTED("success", "lanes App baseline-only change, not judged")], []], `${leg}: ci-status passes a baseline-only change itself, so no re-run`);
   }
   for (const reason of [...UNJUDGED, "", "ok", "held", "draft", "draft-run", "already-rated", "no-single-pr", "not-a-passing-run", "verify-authors-invalid", "spec-changed"]) {
     const run = report({ KEY_REASON: reason });

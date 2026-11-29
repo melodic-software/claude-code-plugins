@@ -4133,6 +4133,19 @@ jobs:
               console.log(typeof baselineOnly === "function" && baselineOnly(JSON.parse(readFileSync(user, "utf8")), paths, appId, baselineFile) === true);' \
               "$1" "$2" "${LANES_APP_ID:-}" "$3" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
           }
+          # verify_hold_line <number> <head> <state> prints the pr-verify hold
+          # line for pull request <number> at <head>, whose pr-verify state is
+          # <state> ("" for none), by the hold config's merge-holds.mjs, the
+          # copy pr-verify reads it with. A module without it prints nothing.
+          verify_hold_line() {
+            # shellcheck disable=SC2016 # JavaScript, not shell
+            node --input-type=module -e 'import { pathToFileURL } from "node:url";
+              const [number, head, state, module] = process.argv.slice(1);
+              const { verifyMissingLine, verifyNotPassedLine } = await import(pathToFileURL(module).href);
+              if (typeof verifyMissingLine === "function" && typeof verifyNotPassedLine === "function")
+                console.log(state === "" ? verifyMissingLine(number, head) : verifyNotPassedLine(number, head, state));' \
+              "$1" "$2" "$3" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
+          }
           # trusted_humans sets actors to the trusted-actor list (trusted_list)
           # and humans to its `human` entries' numeric ids, space-separated, or
           # names why it cannot and fails.
@@ -4209,7 +4222,7 @@ jobs:
           # The api-budget gh wrapper too: every `gh api` of a sourcing step,
           # gh_read's included, leaves its rate-limit reading for the notices
           # the job's last step writes.
-          { echo 'exec 9>&2'; declare -f gh_read pr_read pr_read_file pr_read_put pr_read_forget trusted_list verify_judged baseline_only trusted_humans lane_holds; printf '%s\n' "${API_BUDGET_SH:-}" '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'; } >"$RUNNER_TEMP/gh-read.sh"
+          { echo 'exec 9>&2'; declare -f gh_read pr_read pr_read_file pr_read_put pr_read_forget trusted_list verify_judged baseline_only verify_hold_line trusted_humans lane_holds; printf '%s\n' "${API_BUDGET_SH:-}" '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'; } >"$RUNNER_TEMP/gh-read.sh"
 
       - name: Record each job's runner tail
         if: github.event_name == 'merge_group' && endsWith(github.run_id, '0')
@@ -6620,14 +6633,19 @@ jobs:
             echo "::error::could not read the commit status of $HEAD_SHA; re-run this run."
             exit 1
           fi
-          case $state in
-          success)
+          if [ "$state" = success ]; then
             echo "pr-verify's status on $HEAD_SHA is success."
             exit 0
-            ;;
-          "") echo "::error::#$PR_NUMBER: pr-verify has no verdict on $HEAD_SHA yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status." ;;
-          *) echo "::error::#$PR_NUMBER: pr-verify's status on $HEAD_SHA is $state; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then." ;;
-          esac
+          fi
+          if ! line=$(verify_hold_line "$PR_NUMBER" "$HEAD_SHA" "$state"); then
+            echo "::error::could not read the hold line from the hold config's merge-holds.mjs; re-run this run."
+            exit 1
+          fi
+          if [ -z "$line" ]; then
+            echo "The hold config's merge-holds.mjs has no pr-verify hold line yet, so ci-status holds no head on pr-verify until it does."
+            exit 0
+          fi
+          echo "::error::$line"
           exit 1
       - name: Log the API budget at the end
         if: always()

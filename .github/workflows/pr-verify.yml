@@ -2293,6 +2293,7 @@ jobs:
           node-version-file: .base/.node-version
 
       - name: Post the pr-verify status on the head
+        id: post
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2365,6 +2366,8 @@ jobs:
                 echo "::notice title=pr-verify status::$HEAD_SHA is already judged, but its verdict ('${!judged:-}') did not reach this job; no status posted"
                 exit 0
               fi
+              # This path uploads no verdict, so a marker names the head for pr-dispatch-feedback.yml's rerun-ci-status.
+              [[ ! ${!pr:-} =~ ^[1-9][0-9]{0,9}$ ]] || reposted=${!pr}
               ;;
             *)
               echo "::notice title=pr-verify status::no verdict and no lanes App baseline-only change for $HEAD_SHA (reason: ${reason:-none}); no status posted here"
@@ -2391,6 +2394,20 @@ jobs:
           if [ "$state" = failure ] && approvers=$(lifters "${failed_pr:-}") && [ -n "$approvers" ]; then
             post success "pr-verify FAIL lifted: $approvers approved this head"
           fi
+          if [ -n "${reposted:-}" ]; then
+            echo "$HEAD_SHA" >"$RUNNER_TEMP/verify-status"
+            echo "marker=verify-status-$reposted-$HEAD_SHA" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Name the re-posted head for rerun-ci-status
+        if: steps.post.outputs.marker != ''
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.post.outputs.marker }}
+          path: ${{ runner.temp }}/verify-status
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Log the API budget
         if: always()

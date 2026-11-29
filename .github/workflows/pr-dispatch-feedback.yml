@@ -35,8 +35,8 @@ jobs:
       head-sha: ${{ steps.post.outputs.head-sha }}
       pass-head-sha: ${{ steps.post.outputs.pass-head-sha }}
       standards-sha: ${{ steps.standards.outputs.sha }}
-      verdict-pr: ${{ steps.verdict.outputs.pr }}
-      verdict-head: ${{ steps.verdict.outputs.head }}
+      verdict-pr: ${{ steps.verdict.outputs.pr || steps.list.outputs.reposted-pr }}
+      verdict-head: ${{ steps.verdict.outputs.head || steps.list.outputs.reposted-head }}
     env:
       API_BUDGET_TOKEN: github-token
     steps:
@@ -84,6 +84,9 @@ jobs:
             echo "::error::run $RUN_ID uploaded a verdict whose name no reader takes"
             exit 1
           fi
+          # report-status's marker for a head it re-posted an already-judged verdict on, which uploads none.
+          jq -r 'first(.artifacts[] | select(.expired == false) | .name | capture("\\Averify-status-(?<pr>[1-9][0-9]{0,9})-(?<head>[0-9a-f]{40})\\z")
+            | "reposted-pr=\(.pr)\nreposted-head=\(.head)") // empty' <<<"$listing" >>"$GITHUB_OUTPUT"
           if [ -z "$names" ]; then
             echo "::notice::run $RUN_ID uploaded no verdict; nothing to post"
             exit 0

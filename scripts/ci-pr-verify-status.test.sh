@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-verify/resolve-pr.mjs .github/scripts/pr-verify/fixtures/status-api.json .github/scripts/pr-verify/fixtures/pr-files-baseline.json .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-merge/merge-holds.mjs
+# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-verify/fixtures/status-api.json .github/scripts/pr-verify/fixtures/pr-files-baseline.json .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-merge/merge-holds.mjs
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -198,12 +198,12 @@ else
   fail "head retry: status $LAST_STATUS, $(wc -l <"$TMP_ROOT/gh.log") calls, output '$LAST_OUTPUT'"
 fi
 
-resolve_pr() {
+merge_holds() {
   # shellcheck disable=SC2016 # JavaScript, not shell
   node --input-type=module -e 'const value = (await import(process.argv[2]))[process.argv[3]];
-    console.log(typeof value === "function" ? value(...process.argv.slice(4)) : value);' resolve-pr "$ROOT/.github/scripts/pr-verify/resolve-pr.mjs" "$@"
+    console.log(typeof value === "function" ? value(...process.argv.slice(4)) : [value].flat().join(" "));' merge-holds "$ROOT/.github/scripts/pr-merge/merge-holds.mjs" "$@"
 }
-VERIFY_NAME="$(resolve_pr VERIFY_HOLD_STEP)"
+VERIFY_NAME="$(merge_holds VERIFY_HOLD_STEP)"
 VERIFY_DIR="$TMP_ROOT/verify"
 mkdir -p "$VERIFY_DIR"
 verify_step="$(ci_step::read "$WORKFLOW" "$VERIFY_NAME" "$VERIFY_DIR/body.sh")" || ci_step::abort "$WORKFLOW" "$VERIFY_NAME"
@@ -243,7 +243,8 @@ printf 'merge:\n  baseline-file: %s\n' "$(jq -r '.files[0].filename' "$FILES_FIX
 LANES_USER="$(jq -c .user "$FILES_FIX")"
 PERSON="$(jq -c '.reviews[0].user' "$STATUS_FIX")"
 verify_files() {
-  jq -c --argjson n "$1" '.files | if $n > 1 then . + [.[0] | .filename = "docs/upstream/README.md"] else . end' "$FILES_FIX" >"$VERIFY_DIR/pr-files.json"
+  jq -c --arg shape "$1" '.files | (.[0] | .filename = "docs/upstream/README.md") as $other
+    | {baseline: ., other: [$other], both: (. + [$other])}[$shape]' "$FILES_FIX" >"$VERIFY_DIR/pr-files.json"
 }
 status() {
   jq -c --arg s "$1" --argjson extra "${2:-0}" '.combined_status
@@ -255,13 +256,13 @@ run_verify() {
   : >"$TMP_ROOT/sleep.log"
   LAST_OUTPUT="$(env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$VERIFY_DIR" GH_LOG="$TMP_ROOT/gh.log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
     GITHUB_REPOSITORY=o/r GH_TOKEN=t LANES_APP_ID=337595936 HEAD_SHA="$SHA" PR_NUMBER=41 JUDGED="$1" \
-    AUTHOR="${AUTHOR:-$PERSON}" CHANGED_FILES="${CHANGED_FILES:-2}" BASE_CONFIG="$VCONFIG" GH_STATUS="${GH_STATUS-}" \
+    AUTHOR="${AUTHOR:-$PERSON}" CHANGED_FILES="${CHANGED_FILES:-2}" BASE_CONFIG="${VERIFY_CONFIG:-$VCONFIG}" GH_STATUS="${GH_STATUS-}" \
     bash --noprofile --norc -e "$VERIFY_DIR/body.sh" 2>&1)"
   LAST_STATUS=$?
   LAST_ERRORS="$(grep '^::error::' <<<"$LAST_OUTPUT")"
 }
 READ="api repos/o/r/commits/$SHA/status?per_page=100"
-verify_files 2
+verify_files both
 for judged in false ''; do
   GH_STATUS="$(status '')" run_verify "$judged"
   if [[ $LAST_STATUS -eq 0 && ! -s "$TMP_ROOT/gh.log" ]]; then
@@ -270,17 +271,29 @@ for judged in false ''; do
     fail "JUDGED='$judged': status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")'"
   fi
 done
-verify_files 1
+verify_files baseline
 AUTHOR="$LANES_USER" CHANGED_FILES=1 GH_STATUS="$(status '')" run_verify true
 if [[ $LAST_STATUS -eq 0 && ! -s "$TMP_ROOT/gh.log" && "$LAST_OUTPUT" == *"(merge.baseline-file)"* ]]; then
   ok "the lanes App's baseline-only change passes with no read"
 else
   fail "baseline-only: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', output '$LAST_OUTPUT'"
 fi
-verify_files 2
+MISSING_LINE="::error::$(merge_holds verifyMissingLine 41 "$SHA")"
+held_alone() {
+  verify_files "$1"
+  AUTHOR="$2" CHANGED_FILES=1 GH_STATUS="$(status '')" run_verify true
+  if [[ $LAST_STATUS -eq 1 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && "$LAST_ERRORS" == "$MISSING_LINE" ]]; then
+    ok "$3 is held after one read of the head's status"
+  else
+    fail "$3: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', errors '$LAST_ERRORS'"
+  fi
+}
+held_alone baseline "$PERSON" "a person's change to the baseline file alone"
+held_alone other "$LANES_USER" "the lanes App's change to another file alone"
+verify_files both
 AUTHOR="$LANES_USER" CHANGED_FILES=2 GH_STATUS="$(status success)" run_verify true
 if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" ]]; then
-  ok "the lanes App's baseline beside another file reads the status once"
+  ok "a change of more than one file skips the baseline test and reads the status once"
 else
   fail "baseline plus a file: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")'"
 fi
@@ -291,19 +304,36 @@ else
   fail "success: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', errors '$LAST_ERRORS'"
 fi
 GH_STATUS="$(status '')" run_verify true
-if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "::error::$(resolve_pr verifyMissingLine 41 "$SHA")" ]]; then
-  ok "no pr-verify status fails with resolve-pr.mjs's verifyMissingLine alone"
+if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$MISSING_LINE" ]]; then
+  ok "no pr-verify status fails with merge-holds.mjs's verifyMissingLine alone"
 else
   fail "no status: status $LAST_STATUS, errors '$LAST_ERRORS'"
 fi
-for state in failure error pending; do
+for state in $(merge_holds VERIFY_STATES); do
   GH_STATUS="$(status "$state")" run_verify true
-  if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "::error::$(resolve_pr verifyNotPassedLine 41 "$SHA" "$state")" ]]; then
-    ok "a pr-verify $state fails with resolve-pr.mjs's verifyNotPassedLine alone"
+  if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "::error::$(merge_holds verifyNotPassedLine 41 "$SHA" "$state")" ]]; then
+    ok "a pr-verify $state fails with merge-holds.mjs's verifyNotPassedLine alone"
   else
     fail "$state: status $LAST_STATUS, errors '$LAST_ERRORS'"
   fi
 done
+OLD_CONFIG="$VERIFY_DIR/old-config"
+mkdir -p "$OLD_CONFIG/docs/conventions" "$OLD_CONFIG/.github/scripts/pr-merge"
+cp "$VCONFIG/docs/conventions/pr-pipeline.yaml" "$OLD_CONFIG/docs/conventions/"
+printf 'export {};\n' >"$OLD_CONFIG/.github/scripts/pr-merge/merge-holds.mjs"
+VERIFY_CONFIG="$OLD_CONFIG" GH_STATUS="$(status '')" run_verify true
+if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" && "$LAST_OUTPUT" == *"has no pr-verify hold line yet"* ]]; then
+  ok "a hold config whose merge-holds.mjs has no hold line holds nothing"
+else
+  fail "a module without the line: status $LAST_STATUS, errors '$LAST_ERRORS', output '$LAST_OUTPUT'"
+fi
+rm "$OLD_CONFIG/.github/scripts/pr-merge/merge-holds.mjs"
+VERIFY_CONFIG="$OLD_CONFIG" GH_STATUS="$(status '')" run_verify true
+if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "::error::could not read the hold line from the hold config's merge-holds.mjs; re-run this run." ]]; then
+  ok "a hold config with no merge-holds.mjs fails closed"
+else
+  fail "no module: status $LAST_STATUS, errors '$LAST_ERRORS'"
+fi
 UNREAD="::error::could not read the commit status of $SHA; re-run this run."
 GH_STATUS="$(status success 1)" run_verify true
 if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$UNREAD" && "$(cat "$TMP_ROOT/gh.log")" == "$READ" ]]; then
