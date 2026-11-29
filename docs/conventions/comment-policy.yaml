@@ -9,6 +9,10 @@ comment_lint_allow:
   - '^(#|//)[[:space:]]*(BEGIN|END) api-budget[[:space:]]'
   # reader: the declared-prerequisites gate reads the waiver: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-declared-prerequisites.mjs
   - '^(#|//)[[:space:]]*prereq-ok:[[:space:]]*[^[:space:]]'
+  # reader: revert-cases.sh refuses a case whose confirmed-by line is still pending: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/review/evals/revert-cases.sh
+  - '^#[[:space:]]*confirmed-by:[[:space:]]*[^[:space:]]'
+  # reader: the page-chrome tests compare the rules between these markers; standards main no longer carries it: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/shared/tests/test_page_chrome.py
+  - '^/\*[[:space:]]*rv-chrome:(begin|end)[[:space:]]*\*/$'
   # generator: pixel-art embed.py replaces each marker with the file it names: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/pixel-art/scripts/embed.py
   - '^/\*(EMBED|WAV):[^*]+\*/$'
 comment_lint_exclude:
