@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [14.6.2] - 2026-11-29
+
+### Removed
+
+- The advisory `pr-check-managed-files-hosted.yml` copy of the managed-files guard is gone; the guard runs only in the required `check-plugins` job.
+
 ## [14.6.1] - 2026-11-29
 
 ### Fixed
