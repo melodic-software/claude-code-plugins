@@ -615,7 +615,9 @@ BRIEFED_ISSUE_QUERY = (
 )
 ADMISSION_RECORD_MARKER = "<!-- issue-admission-record -->"
 VERDICT_MARKER = "<!-- intake-triage verdict -->"
+VERDICT_HEADING = "### intake-triage / apply-verdict"
 VERDICT_CLEAR = "The latest triage verdict holds nothing: "
+VERDICT_CLEARED = "Cleared: the triage verdict holds nothing, and "
 VERDICT_CLEAR_OUTCOMES = ("the issue is at `", "admission moved the issue to `")
 JUDGED_RE = re.compile(
     r"<!-- intake-triage judged title_sha256:([0-9a-f]{64}) body_sha256:([0-9a-f]{64}) -->"
@@ -935,9 +937,10 @@ def briefed_issue(issue: Any, app_id: int | None) -> bool:
 def triage_briefed(comments: list[Any], app_id: int, title: str, body: str) -> bool:
     """admit.mjs triageBriefed over GraphQL comment nodes: the first lanes App
     (`app_id`) comment opening with `VERDICT_MARKER`, last edited by none or
-    the App, whose second line opens with `VERDICT_CLEAR` and one of
-    `VERDICT_CLEAR_OUTCOMES`, and whose last line (`JUDGED_RE`) names `title`
-    and `body` by sha256. Pure.
+    the App, whose verdict line opens with `VERDICT_CLEAR` (second line) or,
+    under a `VERDICT_HEADING` second line, `VERDICT_CLEARED` (third line),
+    then one of `VERDICT_CLEAR_OUTCOMES`, and whose last line (`JUDGED_RE`)
+    names `title` and `body` by sha256. Pure.
 
     The owner's standing rule and its triage-verdict reading: row L318 of
     `docs/owner-decisions.md` in the org's architecture repository, and that
@@ -963,15 +966,16 @@ def triage_briefed(comments: list[Any], app_id: int, title: str, body: str) -> b
         return False
     lines = own["body"].split("\n")
     stamp = JUDGED_RE.fullmatch(lines[-1])
+    if lines[1] == VERDICT_HEADING:
+        verdict, clear = (lines[2] if len(lines) > 2 else ""), VERDICT_CLEARED
+    else:
+        verdict, clear = lines[1], VERDICT_CLEAR
 
     def digest(text: str) -> str:
         return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
     return (
-        any(
-            lines[1].startswith(VERDICT_CLEAR + outcome)
-            for outcome in VERDICT_CLEAR_OUTCOMES
-        )
+        any(verdict.startswith(clear + outcome) for outcome in VERDICT_CLEAR_OUTCOMES)
         and stamp is not None
         and stamp[1] == digest(title)
         and stamp[2] == digest(body)
