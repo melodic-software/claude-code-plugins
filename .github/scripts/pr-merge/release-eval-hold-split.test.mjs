@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -36,6 +36,7 @@ import {
 import { COMMENT_HEADING, gradedCases, LABEL, main, ownLines, readAffected, SELECT_CASES, splitComment, splitCoverage, splitMarker } from "./release-eval-hold.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const SELECT_CASES_DIRS = ["plugins/evals/skills/plugin-eval/scripts", "plugins/evals/skills/validate/scripts", "plugins/evals/scripts"];
 
 const splitHold = (user = PERSON) => comment(`Split across dispatches.\n${holdLine("eval-split")}`, { user, at: "2026-11-06T10:02:00Z" });
 const passRun = (id, overrides = {}) =>
@@ -247,7 +248,10 @@ test("readAffected runs no file of the pull request, even a root .github symlink
     git(origin, "update-ref", "refs/pull/7/head", head);
     const root = join(tmp, "root");
     git(tmp, "clone", "--quiet", origin, root);
-    cpSync(join(REPO_ROOT, "plugins/evals"), join(root, "plugins/evals"), { recursive: true });
+    for (const dir of SELECT_CASES_DIRS) {
+      mkdirSync(join(root, dir, ".."), { recursive: true });
+      symlinkSync(join(REPO_ROOT, dir), join(root, dir));
+    }
 
     const affected = readAffected({ number: 7, base, head, root });
     assert.notEqual(affected, null, "select-cases ran over the head");
