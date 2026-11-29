@@ -117,5 +117,10 @@
     "stage": "maintenance",
     "forbidden-effects": ["mutate-branch", "publish-artifact", "merge"],
     "never": "Writes to a branch or a pull request, holds a lanes App token outside File Findings, labels an issue agent-ready, or files an issue without exactly one source: architecture-improve label"
+  },
+  "work-prototype-issue": {
+    "stage": "build",
+    "forbidden-effects": ["mutate-tracker", "merge"],
+    "never": "Writes outside the issue's prototype folder on its dossier branch, force-pushes, opens or merges a pull request, sets a status, label or field, or deploys a preview"
   }
 }

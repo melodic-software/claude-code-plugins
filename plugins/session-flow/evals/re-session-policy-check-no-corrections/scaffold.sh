@@ -45,3 +45,5 @@ Run `npm run lint` and `npm test` before committing.
 EOF
 git add .
 git commit -q -m "feat(ledger): balance"
+
+mkdir -p session-data/memory

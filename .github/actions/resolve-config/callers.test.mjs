@@ -2157,11 +2157,13 @@ const claudeReads = (...nodes) => {
   return [...refs].filter((name) => name === ALL_SECRETS || CLAUDE_CREDENTIAL.test(name)).sort();
 };
 const isApiKey = (name) => name === ALL_SECRETS || /(^|_)CLAUDE_API_KEY$|^ANTHROPIC_/i.test(name);
+const KEY_PRESENCE_CHECKS = new Set(["pr-run-plugin-evals.yml compare-prepare"]);
 function claudeSecretJobs(files = workflowFiles(), load = workflow) {
   const jobs = new Map();
   for (const file of files) {
     const doc = load(file);
     for (const [id, job] of Object.entries(doc.jobs ?? {})) {
+      if (KEY_PRESENCE_CHECKS.has(`${file} ${id}`)) continue;
       const names = claudeReads({ env: doc.env }, job);
       if (names.length) jobs.set(`${file} ${id}`, { doc, job, names });
     }
@@ -2281,6 +2283,25 @@ function gatedTriggerJobs(files = workflowFiles(), load = workflow) {
   return jobs;
 }
 
+test("a job left out of the lane catalog as a key presence check only asks whether a Claude secret is set, and runs no model", () => {
+  for (const key of KEY_PRESENCE_CHECKS) {
+    const [file, id] = key.split(" ");
+    const job = workflow(file).jobs?.[id];
+    assert.ok(job, `${key} exists`);
+    assert.ok(claudeReads(job).length > 0, `${key} checks a Claude secret's presence, or it needs no entry`);
+    assert.deepEqual(claudeReads(withoutPresenceChecks(job)), [], `${key} reads no Claude secret's value`);
+    assert.equal(job.uses, undefined, `${key} calls no reusable workflow`);
+    for (const launcher of ["run-claude-cli", "claude-code-action", "claude-cli"]) {
+      assert.ok(!(job.steps ?? []).some((step) => isLauncherStep(step, launcher)), `${key} has no ${launcher} step`);
+    }
+    assert.ok(!catalogLanes().some(({ key: lane }) => lane === key), `${key} is not also a catalog lane`);
+  }
+  const reader = { steps: [{ env: { KEY: "${{ secrets.EVALS_CLAUDE_API_KEY }}" } }] };
+  const presence = { steps: [{ with: { "credential-set": "${{ secrets.EVALS_CLAUDE_API_KEY != '' }}" } }] };
+  assert.deepEqual(claudeReads(withoutPresenceChecks(reader)), ["EVALS_CLAUDE_API_KEY"], "a value read stays a read");
+  assert.deepEqual(claudeReads(withoutPresenceChecks(presence)), [], "a presence check is not a read");
+});
+
 test("lane-funding.json validates against its schema", () => {
   const validate = new Ajv2020({ allErrors: true, strict: true }).compile(JSON.parse(read("../../lane-funding.schema.json")));
   assert.ok(validate(fundingCatalog()), JSON.stringify(validate.errors));
@@ -2304,7 +2325,7 @@ const FALLBACK_SECRET = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/(?:intake-triage|pr-review-cli)\.yml@main$/;
 const EVAL_PASS_REUSABLE = "./.github/workflows/maintenance-measure-skill-edit-pass.yml";
 const EVAL_LEG_REUSABLE = "./.github/workflows/pr-run-plugin-evals-leg.yml";
-const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml"]);
+const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml", "./.github/workflows/work-prototype-issue-build.yml"]);
 const FALLBACK_VALUE = `\${{ secrets.${FALLBACK_SECRET} }}`;
 const EVAL_RUN = /^\s*claude plugin eval /m;
 const isEvalLegStep = (step, job) =>
@@ -5538,8 +5559,8 @@ test("scan job: every run job output set after head code must be in its closed s
   }
 });
 
-const CARRIER_HOLDERS = ["upstream-apply-changelog.yml", "maintenance-tidy-code-upkeep.yml", "maintenance-scan-architecture.yml"];
-const CARRIER_SELECT = { "upstream-apply-changelog.yml": "select-release", "maintenance-tidy-code-upkeep.yml": "select-areas", "maintenance-scan-architecture.yml": "gate" };
+const CARRIER_HOLDERS = ["upstream-apply-changelog.yml", "maintenance-tidy-code-upkeep.yml", "maintenance-scan-architecture.yml", "work-prototype-issue.yml"];
+const CARRIER_SELECT = { "upstream-apply-changelog.yml": "select-release", "maintenance-tidy-code-upkeep.yml": "select-areas", "maintenance-scan-architecture.yml": "gate", "work-prototype-issue.yml": "gate" };
 
 test("pr-run-activity-read.yml: the scan-carrier key is passed by name by each read-runner caller, read by the scan job's decode step alone, and its environment is on that job alone", () => {
   const files = workflowFiles();
@@ -8645,6 +8666,8 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
     "maintenance-measure-skill-edit.yml:push-branch",
     "maintenance-measure-skill-edit.yml:publish",
     "maintenance-scan-architecture.yml:file-findings",
+    "work-prototype-issue.yml:push-prototype",
+    "work-prototype-issue.yml:post-comment",
   ].sort());
 });
 

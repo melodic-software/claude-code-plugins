@@ -3,6 +3,12 @@
 All notable changes to the `engineering-concepts` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.3] - 2026-11-29
+
+### Fixed
+
+- `scripts/org-standards.sh dir|index|guidance --cached` prints the cached org checkout while it is within the refresh TTL and never fetches; with no cached copy, or one past the TTL, it exits 4 and says to run without `--cached`.
+
 ## [1.0.2] - 2026-11-29
 
 ### Changed

@@ -179,6 +179,7 @@ declare -A OUTSIDE_TRIGGERS=(
   [.github/scripts/plugin-eval]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/maintenance-measure-skill-edit-pass.yml .github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
   [.github/scripts/maintenance-audit-lane-runs]=".github/workflows/maintenance-audit-lane-runs.yml .github/scripts/lib/"
   [.github/scripts/maintenance-measure-skill-edit]=".github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
+  [.github/scripts/work-prototype-issue]=".github/workflows/work-prototype-issue.yml .github/workflows/work-prototype-issue-build.yml .github/scripts/lib/ .github/actions/resolve-config/ .github/actions/select-trusted-text/ docs/conventions/pr-pipeline.yaml docs/conventions/source-control.yaml"
   [.github/scripts/maintenance-scan-architecture]=".github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml .github/scripts/lib/ .github/actions/resolve-config/ docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/architecture/ plugins/improvement/"
   [.github/scripts/maintenance-tidy-code-upkeep]=".github/workflows/maintenance-tidy-code-upkeep.yml .github/scripts/lib/"
   [.github/scripts/intake-triage]=".github/workflows/intake-triage.yml .github/workflows/intake-triage-refine-leg.yml .github/scripts/lib/"

@@ -388,7 +388,7 @@ jobs:
       before-sha256: ${{ steps.arms.outputs.before-sha256 }}
       after-artifact-id: ${{ steps.after.outputs.artifact-id }}
       after-sha256: ${{ steps.arms.outputs.after-sha256 }}
-      cannot-start: ${{ steps.arms.outputs.cannot-start }}
+      cannot-start: ${{ steps.arms.outputs.cannot-start || steps.key-stopped.outputs.cannot-start }}
       subscription: ${{ steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success' }}
     env:
       npm_config_audit: "false"
@@ -579,6 +579,29 @@ jobs:
           fi
           exit "$status"
 
+      - name: Check the evals key for arms that may not use the subscription token
+        id: key
+        if: steps.arms.outputs.cannot-start == '' && !(steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success')
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: key
+          role: evals
+          credential-set: ${{ secrets.EVALS_CLAUDE_API_KEY != '' }}
+          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+          key-job: pass
+          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
+          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
+          probe-minutes: "0"
+
+      - name: Record a stopped key
+        id: key-stopped
+        if: steps.key.outcome == 'success' && steps.key.outputs.present != 'true'
+        run: |
+          echo "::notice::cannot-start=compare-key-stopped: EVALS_CLAUDE_API_KEY is off, empty or at its credit stop, and this pull request's arms may not move to the subscription token, so no arm runs"
+          echo "cannot-start=compare-key-stopped" >>"$GITHUB_OUTPUT"
+
       - name: Scan the before patch for credentials
         id: scan-before
         if: steps.arms.outputs.before-sha256 != ''
@@ -696,7 +719,8 @@ jobs:
       needs.compare-prepare.result == 'success'
       && (needs.compare-prepare.outputs.cannot-start == 'compare-refused'
       || needs.compare-prepare.outputs.cannot-start == 'compare-tool-not-granted'
-      || needs.compare-prepare.outputs.cannot-start == 'compare-selection-not-granted')
+      || needs.compare-prepare.outputs.cannot-start == 'compare-selection-not-granted'
+      || needs.compare-prepare.outputs.cannot-start == 'compare-key-stopped')
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}

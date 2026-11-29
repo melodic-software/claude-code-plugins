@@ -32,7 +32,7 @@ planning stage. Those are the pipeline skills.
 1. **Standards index**. The index presence test at the resolved `<standards_dir>/README.md`
    (`docs/conventions/standards.yaml` may relocate the root from the documented default). Absent → INFO: the
    standards concern is not bootstrapped; `apply` offers to scaffold it. A present index whose
-   `standards-contract` frontmatter version is behind the plugin binding's is INFO with the DIRECTIONAL
+   `standards-contract` frontmatter version is behind the plugin binding's on major.minor is INFO with the DIRECTIONAL
    version-delta noted (migration runs under `apply`). A present `README.md` that is hand-authored (not
    a conforming index) is INFO, flagged for the `apply` confirmation gate.
 2. **Interview-rendering toggle**. INFO: report the effective `use_ask_user_question` value,
