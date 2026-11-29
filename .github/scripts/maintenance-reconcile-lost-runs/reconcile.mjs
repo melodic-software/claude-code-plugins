@@ -289,7 +289,9 @@ const failureCauses = (annotations) =>
 const stopCause = (a) => reviewStopNoted([a]) || rateHeldNoted([a]);
 export const onlyReviewStopsNoted = (annotations) => {
   const causes = failureCauses(annotations);
-  return causes.length > 0 && causes.every(stopCause);
+  const stops = causes.filter(stopCause).length;
+  const verify = causes.filter((a) => verifyHoldNote(String(a.message ?? ""))).length;
+  return stops > 0 && verify <= 1 && stops + verify === causes.length;
 };
 const RERUN_TAIL = String.raw`(?:ci-status re-runs when the review finishes\.|ci-status waited [0-9]+s for it; pr-dispatch-feedback re-runs ci-status a few minutes after the review finishes, so no manual re-run is needed\.)`;
 export const PENDING_REVIEW_NOTE = new RegExp(String.raw`^'[^']+' has not finished on [0-9a-f]{40} \(https:\/\/[^ ]+\)\. ${RERUN_TAIL}$`);

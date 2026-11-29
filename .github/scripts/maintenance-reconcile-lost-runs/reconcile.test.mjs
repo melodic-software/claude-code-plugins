@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch, RateLimitStop } from "../../actions/log-api-budget/rate-guard.mjs";
 import { deferResets, stopRecordLine } from "../../actions/check-kill-switch/stop-record.mjs";
-import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_STEP, RATE_WRITE_STEP, RATER, RATER_LEGS, RATER_RESOLVE_STEP, RATER_SWITCH_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, MISSING_REVIEW_NOTE, PENDING_BACKOFF_MINUTES, PENDING_REVIEW_NOTE, pendingReviewNoted, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
+import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_STEP, RATE_WRITE_STEP, RATER, RATER_LEGS, RATER_RESOLVE_STEP, RATER_SWITCH_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, MISSING_REVIEW_NOTE, onlyReviewStopsNoted, PENDING_BACKOFF_MINUTES, PENDING_REVIEW_NOTE, pendingReviewNoted, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
 import { listCommits } from "../lib/trusted-actors.fixtures.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -3035,6 +3035,11 @@ test("a verify-hold line is a companion to a review stop, a pending review and a
   assert.equal(floorNoted(CI_STATUS_FLOOR), true, "the captured ci-status floor notes");
   assert.equal(floorNoted([...CI_STATUS_FLOOR, ...verify]), true, "a floor note beside the verify hold");
   assert.equal(floorNoted(verify), false, "the verify hold alone");
+  assert.equal(onlyReviewStopsNoted([capturedNote(STOPPED_LINE), CAPTURED_EXIT, capturedNote(VERIFY_MISSING_LINE), CAPTURED_EXIT]), true, "a follow-up review stop beside the verify hold");
+  assert.equal(onlyReviewStopsNoted([capturedNote(STOPPED_LINE), CAPTURED_EXIT]), true, "a follow-up review stop alone");
+  assert.equal(onlyReviewStopsNoted([capturedNote(STOPPED_LINE), capturedNote(VERIFY_MISSING_LINE), capturedNote(VERIFY_FAILED_LINE), CAPTURED_EXIT]), false, "a follow-up review stop beside two verify-hold lines");
+  assert.equal(onlyReviewStopsNoted([capturedNote(STOPPED_LINE), capturedNote(LANE_PENDING_LINE), CAPTURED_EXIT]), false, "a follow-up review stop beside a pending review, which the full pass counts places for");
+  assert.equal(onlyReviewStopsNoted(verify), false, "the verify hold alone, on a follow-up");
   assert.equal(floorNoted([...CI_STATUS_FLOOR, capturedNote(VERIFY_FAILED_LINE.replace("failure", "success")), CAPTURED_EXIT]), false, "a success state is no verify-hold line");
 });
 
