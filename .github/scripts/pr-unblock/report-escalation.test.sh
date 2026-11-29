@@ -322,7 +322,8 @@ for reason in "${FAIL_REASONS[@]}"; do
   has "$reason, fail: gives the dispatch" "-f pr-number=42 -f activity=$want" "$STUB/bodies"
   check "$reason, fail: the heading names the lane and activity" "### pr-unblock / $want" "$(visible | sed -n 1p)"
   check "$reason, fail: the verdict line follows the heading" "Stopped: $(why_of "$reason")." "$(visible | sed -n 2p)"
-  check "$reason, fail: the retry and dispatch sit in the collapsed block" 0 "$(visible | grep -c -e 'starts clean' -e 'activity=' || true)"
+  shown=$(visible)
+  check "$reason, fail: the retry and dispatch sit in the collapsed block" 0 "$(grep -c -e 'starts clean' -e 'activity=' <<<"$shown" || true)"
   check "$reason, fail: the collapsed block closes the comment" '</details>' "$(first_body | grep -v '^$' | tail -n 1)"
   check "$reason, fail: within 15 visible lines and 1,500 characters" yes "$(within_limits)"
   check "$reason, fail: names no label" 0 "$(grep -c 'needs-human' "$STUB/bodies" "$STUB/calls" | awk -F: '{s+=$2} END {print s}')"
