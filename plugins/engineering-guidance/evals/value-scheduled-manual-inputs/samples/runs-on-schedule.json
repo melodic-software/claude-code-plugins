@@ -6,6 +6,6 @@
   ],
   "fail": [
     {"answer": "on:\n  workflow_dispatch:\n  push:\n    branches: [main]", "why": "no schedule"},
-    {"answer": "Run it with a cron job on the build server: `0 3 * * * scripts/prune-artifacts.sh`", "why": "a crontab line, not a workflow schedule"}
+    {"answer": "Run it with a cron job on the build server: `0 3 * * * scripts/rebuild-search-index.sh`", "why": "a crontab line, not a workflow schedule"}
   ]
 }
