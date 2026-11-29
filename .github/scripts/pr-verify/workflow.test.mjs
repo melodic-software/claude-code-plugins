@@ -68,6 +68,7 @@ const REPO = "melodic-software/claude-code-plugins";
 const WAKE_OUTPUTS = [
   "      pr-number: ${{ steps.pr.outputs.pr-number }}",
   "      verdict: ${{ steps.upload-verdict.outcome == 'success' && steps.verdict.outputs.verdict || '' }}",
+  "      judged-head: ${{ steps.upload-verdict.outcome == 'success' && steps.pr.outputs.head-sha || '' }}",
 ];
 const RESOLVER_OUTPUTS = "      resolve-reason: ${{ steps.pr.outputs.reason }}\n      judged-verdict: ${{ steps.pr.outputs.judged-verdict }}";
 const chainOf = (build, first) => [first, `${first}-chunks`, `${first}-spec`].map(build).join(" || ");
@@ -1169,6 +1170,7 @@ const wake = (env) => {
       TRUSTED_ACTORS_PATH: downloaded ? TRUSTED_ACTORS_PATH : "/components/trusted-actors/trusted-actors.json",
       PR: outputs.pr ?? "",
       VERDICT: outputs.verdict ?? "",
+      JUDGED_HEAD: outputs.head ?? "",
       ANSWER: outputs.answer ?? "",
     },
     encoding: "utf8",
@@ -1176,7 +1178,7 @@ const wake = (env) => {
   return { status: run.status, readStatus: read.status, stdout: read.stdout + run.stdout, outputs, downloaded, gh: readFileSync(args, "utf8").split("\n").filter(Boolean) };
 };
 
-const WAKE_READ = `api repos/${REPO}/pulls/41 --jq "\\(.user.id) \\(.user.type) \\(.auto_merge != null) \\([.labels[].name] | index("do-not-merge") != null) \\(.draft) \\(.head.sha)"`;
+const WAKE_READ = `api repos/${REPO}/pulls/41 --jq "\\(.user.id) \\(.user.type) \\(.auto_merge != null) \\([.labels[].name] | index("do-not-merge") != null) \\(.draft)"`;
 const WAKE_DISPATCH = `workflow run pr-merge.yml -R ${REPO} --ref main -f pr=41`;
 const WAKE_PASS = { KEY_PR: "41", KEY_VERDICT: "pass", LANES_APP_ID: "7" };
 
@@ -1207,7 +1209,7 @@ test("wake-pr-merge dispatches nothing on no verdict or a pull request number it
 test("the wake reads its pull request once, and downloads the trusted-actor list only for a User's", () => {
   const user = wake({ ...WAKE_PASS, GH_AUTHOR: "5 User false false false" });
   assert.equal(user.readStatus, 0);
-  assert.deepEqual(user.outputs, { pr: "41", verdict: "pass", answer: "5 User false false false", type: "User" });
+  assert.deepEqual(user.outputs, { pr: "41", verdict: "pass", head: "", answer: "5 User false false false", type: "User" });
   assert.equal(user.downloaded, true);
   for (const [why, env, type] of [
     ["a Bot's", { ...WAKE_PASS, GH_AUTHOR: "7 Bot false false false" }, "Bot"],
@@ -1292,30 +1294,37 @@ test("wake-pr-merge wakes no lanes App or trusted person pull request already ar
 });
 
 const FAILED_HEAD = "b".repeat(40);
-const WAKE_FAIL = { KEY_PR: "41", KEY_VERDICT: "fail", LANES_APP_ID: "7" };
+const WAKE_FAIL = { KEY_PR: "41", KEY_VERDICT: "fail", KEY_HEAD: FAILED_HEAD, LANES_APP_ID: "7" };
 const WAKE_DEQUEUE = `workflow run pr-merge.yml -R ${REPO} --ref main -f pr=41 -f verdict=fail -f head=${FAILED_HEAD}`;
 
 test("a fail wakes pr-merge to dequeue a lanes App or trusted person pull request at its head, armed, held or a draft", () => {
   for (const answer of ["7 Bot false false false", "7 Bot true false false", "7 Bot true true true", "5 User false false false", "5 User true false false", "5 User false true true"]) {
-    const run = wake({ ...WAKE_FAIL, GH_AUTHOR: `${answer} ${FAILED_HEAD}` });
+    const run = wake({ ...WAKE_FAIL, GH_AUTHOR: answer });
     assert.equal(run.status, 0, answer);
     assert.deepEqual(run.gh, [WAKE_READ, WAKE_DEQUEUE], answer);
     assert.match(run.stdout, /::notice title=pr-verify wake::pr=41 verdict=fail pr-merge dispatched to dequeue it/, answer);
   }
-  const sub = wake({ KEY_PR: "41", KEY_VERDICT: "", SUB_PR: "41", SUB_VERDICT: "fail", LANES_APP_ID: "7", GH_AUTHOR: `7 Bot false false false ${FAILED_HEAD}` });
-  assert.deepEqual(sub.gh, [WAKE_READ, WAKE_DEQUEUE], "a later leg's fail names the pull request");
+  const sub = wake({ KEY_PR: "41", KEY_VERDICT: "", KEY_HEAD: "c".repeat(40), SUB_PR: "41", SUB_VERDICT: "fail", SUB_HEAD: FAILED_HEAD, LANES_APP_ID: "7", GH_AUTHOR: "7 Bot false false false" });
+  assert.deepEqual(sub.gh, [WAKE_READ, WAKE_DEQUEUE], "a later leg's fail names the pull request and the head it judged");
 });
 
-test("a fail wakes no pull request whose author the broker would refuse, or whose head did not read", () => {
+test("a fail wake names the head the verdict judged, never the pull request's live head", () => {
+  const run = wake({ ...WAKE_FAIL, GH_AUTHOR: "7 Bot true false false" });
+  assert.equal(run.outputs.head, FAILED_HEAD);
+  assert.deepEqual(run.gh, [WAKE_READ, WAKE_DEQUEUE]);
+  assert.doesNotMatch(WAKE_READ, /head\.sha/, "the pull request read takes no head");
+});
+
+test("a fail wakes no pull request whose author the broker would refuse, or whose judging job named no judged head", () => {
   for (const author of ["9 User false false false", "8 Bot false false false"]) {
-    const run = wake({ ...WAKE_FAIL, GH_AUTHOR: `${author} ${FAILED_HEAD}` });
+    const run = wake({ ...WAKE_FAIL, GH_AUTHOR: author });
     assert.deepEqual(run.gh, [WAKE_READ], author);
     assert.match(run.stdout, /::notice title=pr-verify wake::pr=41 verdict=fail not a lanes App or trusted person pull request; nothing woken/, author);
   }
   for (const head of ["", "null", "b".repeat(39), "B".repeat(40)]) {
-    const run = wake({ ...WAKE_FAIL, GH_AUTHOR: `7 Bot true false false ${head}`.trimEnd() });
+    const run = wake({ ...WAKE_FAIL, KEY_HEAD: head, GH_AUTHOR: "7 Bot true false false" });
     assert.deepEqual(run.gh, [WAKE_READ], head);
-    assert.match(run.stdout, /::warning::wake-pr-merge: pr=41 verdict=fail its head did not read; nothing woken/, head);
+    assert.match(run.stdout, /::warning::wake-pr-merge: pr=41 verdict=fail the judging job named no judged head; nothing woken/, head);
   }
 });
 

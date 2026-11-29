@@ -71,7 +71,7 @@ test("a fail wake on a pull request not in the merge queue reads once and writes
   assert.equal(output, "outcome=not-queued\n");
 });
 
-test("a fail wake leaves a pull request queued at a later head in the merge queue", async () => {
+test("a fail wake whose judged head differs from the head the pull request is queued at leaves it queued", async () => {
   const { lines, output, calls } = await run(github({ head: LATER }));
   assert.deepEqual(calls.map(({ token }) => token), ["actions-token"]);
   assert.ok(lines.some((line) => line.startsWith(`#41: queued at ${LATER}, not at the failed head ${FAILED}`)), lines.join("\n"));

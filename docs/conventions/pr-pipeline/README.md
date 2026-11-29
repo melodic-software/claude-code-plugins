@@ -2404,7 +2404,7 @@ the broker refuses as `untrusted-author`. The scheduled sweep is the fallback fo
 request the wake leaves.
 
 A `fail` verdict wakes pr-merge too, for the same two authors whatever their armed, held or draft
-state, with `-f verdict=fail -f head=<sha>`, the head the wake read. That run's `enable-auto-merge`
+state, with `-f verdict=fail -f head=<sha>`, the head the verdict judged (the judging job's `judged-head` output). That run's `enable-auto-merge`
 job, right after its lane token, runs `dequeue-failed.mjs`: it reads the queue entry on
 `GITHUB_TOKEN` and, only while the pull request is queued at that head, dequeues it with the lane
 token through `leaveQueueOnHold`, which writes the `hold-label-dequeue` outcome line. The run keeps

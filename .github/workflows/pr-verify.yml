@@ -43,6 +43,7 @@ jobs:
       reads: ${{ steps.carry.outputs.reads }}
       pr-number: ${{ steps.pr.outputs.pr-number }}
       verdict: ${{ steps.upload-verdict.outcome == 'success' && steps.verdict.outputs.verdict || '' }}
+      judged-head: ${{ steps.upload-verdict.outcome == 'success' && steps.pr.outputs.head-sha || '' }}
       standards-sha: ${{ steps.standards.outputs.sha }}
       resolve-reason: ${{ steps.pr.outputs.reason }}
       judged-verdict: ${{ steps.pr.outputs.judged-verdict }}
@@ -837,6 +838,7 @@ jobs:
       next-reason: ${{ steps.next.outputs.next-reason }}
       pr-number: ${{ steps.pr.outputs.pr-number }}
       verdict: ${{ steps.upload-verdict.outcome == 'success' && steps.verdict.outputs.verdict || '' }}
+      judged-head: ${{ steps.upload-verdict.outcome == 'success' && steps.pr.outputs.head-sha || '' }}
       resolve-reason: ${{ steps.pr.outputs.reason }}
       judged-verdict: ${{ steps.pr.outputs.judged-verdict }}
     steps:
@@ -1498,6 +1500,7 @@ jobs:
     outputs:
       pr-number: ${{ steps.pr.outputs.pr-number }}
       verdict: ${{ steps.upload-verdict.outcome == 'success' && steps.verdict.outputs.verdict || '' }}
+      judged-head: ${{ steps.upload-verdict.outcome == 'success' && steps.pr.outputs.head-sha || '' }}
       resolve-reason: ${{ steps.pr.outputs.reason }}
       judged-verdict: ${{ steps.pr.outputs.judged-verdict }}
     steps:
@@ -2132,28 +2135,31 @@ jobs:
           LANES_APP_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
           KEY_PR: ${{ needs.check-intent.outputs.pr-number }}
           KEY_VERDICT: ${{ needs.check-intent.outputs.verdict }}
+          KEY_HEAD: ${{ needs.check-intent.outputs.judged-head }}
           SUB_PR: ${{ needs.check-intent-subscription.outputs.pr-number }}
           SUB_VERDICT: ${{ needs.check-intent-subscription.outputs.verdict }}
+          SUB_HEAD: ${{ needs.check-intent-subscription.outputs.judged-head }}
           FB_PR: ${{ needs.check-intent-fallback.outputs.pr-number }}
           FB_VERDICT: ${{ needs.check-intent-fallback.outputs.verdict }}
+          FB_HEAD: ${{ needs.check-intent-fallback.outputs.judged-head }}
         run: |
           set -euo pipefail
           { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
-          pr='' verdict=''
-          # One job per run judges; the first verdict in job order names the PR.
+          pr='' verdict='' head=''
+          # One job per run judges; the first verdict in job order names the PR and the head it judged.
           for leg in KEY SUB FB; do
-            verdict_var=${leg}_VERDICT pr_var=${leg}_PR
+            verdict_var=${leg}_VERDICT pr_var=${leg}_PR head_var=${leg}_HEAD
             if [[ ${!verdict_var:-} =~ ^(pass|pass-notes|fail)$ ]]; then
-              pr=${!pr_var:-} verdict=${!verdict_var}
+              pr=${!pr_var:-} verdict=${!verdict_var} head=${!head_var:-}
               break
             fi
           done
           [[ $pr =~ ^[1-9][0-9]{0,15}$ ]] || exit 0
-          { echo "pr=$pr"; echo "verdict=$verdict"; } >>"$GITHUB_OUTPUT"
+          { echo "pr=$pr"; echo "verdict=$verdict"; echo "head=$head"; } >>"$GITHUB_OUTPUT"
           if [[ ! ${LANES_APP_ID:-} =~ ^[1-9][0-9]*$ ]]; then
             echo "::warning::wake-pr-merge: AUTOMATION_LANES_APP_SENDER_ID is unset or invalid; skipping PR read"
           elif answer=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" \
-            --jq '"\(.user.id) \(.user.type) \(.auto_merge != null) \([.labels[].name] | index("do-not-merge") != null) \(.draft) \(.head.sha)"') &&
+            --jq '"\(.user.id) \(.user.type) \(.auto_merge != null) \([.labels[].name] | index("do-not-merge") != null) \(.draft)"') &&
             read -r _ type _ <<<"$answer"; then
             { echo "answer=$answer"; echo "type=$type"; } >>"$GITHUB_OUTPUT"
           else
@@ -2176,11 +2182,12 @@ jobs:
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           PR: ${{ steps.pull.outputs.pr }}
           VERDICT: ${{ steps.pull.outputs.verdict }}
+          JUDGED_HEAD: ${{ steps.pull.outputs.head }}
           ANSWER: ${{ steps.pull.outputs.answer }}
         run: |
           set -euo pipefail
           { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
-          pr=${PR:-} verdict=${VERDICT:-}
+          pr=${PR:-} verdict=${VERDICT:-} head=${JUDGED_HEAD:-}
           if [[ ! $pr =~ ^[1-9][0-9]{0,15}$ ]]; then
             echo "::warning::wake-pr-merge: the judging job named no pull request number; nothing woken"
             exit 0
@@ -2193,13 +2200,13 @@ jobs:
           # by do-not-merge needs no wake: the scheduled sweep runs the same
           # decision on it, disarms included, and ci-status holds do-not-merge
           # in the merge queue. A person's draft also waits for the sweep.
-          # A fail wakes pr-merge to dequeue the pull request at the failed
-          # head, so it skips those three; pr-merge never arms on it.
+          # A fail wakes pr-merge to dequeue the pull request at the head the
+          # verdict judged, so it skips those three; pr-merge never arms on it.
           if [[ ! ${LANES_APP_ID:-} =~ ^[1-9][0-9]*$ ]]; then
             echo "::warning::wake-pr-merge: pr=$pr verdict=$verdict AUTOMATION_LANES_APP_SENDER_ID is unset or invalid; nothing woken (the next scheduled run arms it)"
             exit 0
           fi
-          if [ -z "${ANSWER:-}" ] || ! read -r id type armed held draft head <<<"$ANSWER" || [ -z "${id:-}" ] || [ -z "${type:-}" ]; then
+          if [ -z "${ANSWER:-}" ] || ! read -r id type armed held draft <<<"$ANSWER" || [ -z "${id:-}" ] || [ -z "${type:-}" ]; then
             echo "::warning::wake-pr-merge: pr=$pr verdict=$verdict pull request could not be read; nothing woken (the next scheduled run arms it)"
             exit 0
           fi
@@ -2218,8 +2225,8 @@ jobs:
             fi
           fi
           if [ "$verdict" = fail ]; then
-            if [[ ! ${head:-} =~ ^[0-9a-f]{40}$ ]]; then
-              echo "::warning::wake-pr-merge: pr=$pr verdict=$verdict its head did not read; nothing woken (ci-status still fails its merge group)"
+            if [[ ! $head =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::warning::wake-pr-merge: pr=$pr verdict=$verdict the judging job named no judged head; nothing woken (ci-status still fails its merge group)"
               exit 0
             fi
             if gh workflow run pr-merge.yml -R "$GITHUB_REPOSITORY" --ref main -f pr="$pr" -f verdict=fail -f head="$head"; then
