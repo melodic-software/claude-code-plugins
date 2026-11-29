@@ -84,6 +84,54 @@ cm_abs_forwarded_args() {
   done
 }
 
+# shellcheck disable=SC2034
+cm_repo_from_paths() {
+  local value_opts=" $1 " work="$2" top="" here dir found i entry scope_at=-1
+  shift 2
+  CM_NORMALIZED_ARGS=("$@")
+  local -a path_at=() candidates=() entries=()
+  local after_dashes=0
+  for ((i = 0; i < ${#CM_NORMALIZED_ARGS[@]}; i++)); do
+    local arg="${CM_NORMALIZED_ARGS[i]}"
+    if [[ "$after_dashes" -eq 0 && "$arg" == "--" ]]; then
+      after_dashes=1
+    elif [[ "$after_dashes" -eq 0 && "$value_opts" == *" $arg "* ]]; then
+      [[ "$arg" != --scope-file ]] || scope_at=$((i + 1))
+      i=$((i + 1))
+    elif [[ "$after_dashes" -eq 1 || "$arg" != -* ]]; then
+      path_at+=("$i")
+      candidates+=("${CM_NORMALIZED_ARGS[i]}")
+    fi
+  done
+  if [[ "$scope_at" -ge 0 ]]; then
+    [[ -f "${CM_NORMALIZED_ARGS[scope_at]-}" ]] || return 0
+    while IFS= read -r entry; do
+      entry="${entry%$'\r'}"
+      [[ -n "$entry" ]] && entries+=("$entry")
+    done <"${CM_NORMALIZED_ARGS[scope_at]}"
+    candidates+=(${entries[@]+"${entries[@]}"})
+  fi
+  [[ ${#candidates[@]} -gt 0 ]] || return 0
+  for entry in "${candidates[@]}"; do
+    dir="$entry"
+    [[ -d "$dir" ]] || dir="$(dirname -- "$dir")"
+    found="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 0
+    found="${found%$'\r'}"
+    [[ -n "$found" && (-z "$top" || "$found" == "$top") ]] || return 0
+    top="$found"
+  done
+  here="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  [[ "${here%$'\r'}" != "$top" ]] || return 0
+  for i in ${path_at[@]+"${path_at[@]}"}; do
+    CM_NORMALIZED_ARGS[i]="$(cm_abs_path "${CM_NORMALIZED_ARGS[i]}")"
+  done
+  if [[ "$scope_at" -ge 0 ]]; then
+    for entry in ${entries[@]+"${entries[@]}"}; do cm_abs_path "$entry"; done >"$work/scope-abs.txt" || return 0
+    CM_NORMALIZED_ARGS[scope_at]="$work/scope-abs.txt"
+  fi
+  CM_REPO="$top"
+}
+
 cm_enter_repo() {
   local target="$1"
   [[ -n "$target" ]] || return 0

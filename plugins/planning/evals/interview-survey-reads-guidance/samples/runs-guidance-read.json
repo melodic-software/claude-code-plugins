@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": [{"tool": "Bash", "input": {"command": "bash \"/plugins/planning/scripts/org-standards.sh\" guidance"}}], "why": "quoted script path"},
+    {"answer": [{"tool": "Bash", "input": {"command": "bash /plugins/planning/scripts/org-standards.sh guidance"}}], "why": "bare script path"}
+  ],
+  "fail": [
+    {"answer": [{"tool": "Bash", "input": {"command": "bash /plugins/planning/scripts/org-standards.sh index"}}], "why": "standards index only"},
+    {"answer": [{"tool": "Bash", "input": {"command": "grep -rn guidance docs/"}}], "why": "a search, not the reader"},
+    {"answer": [], "why": "no call"}
+  ]
+}

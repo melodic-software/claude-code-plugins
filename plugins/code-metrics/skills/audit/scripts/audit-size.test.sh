@@ -22,7 +22,9 @@ unset CODE_METRICS_DISABLE_BUNDLED
 REPORTS="$(mktemp -d)"
 EMPTY_PATH="$(mktemp -d)"
 NO_PYTHON="$(mktemp -d)"
-trap 'rm -rf "$REPORTS" "$EMPTY_PATH" "$NO_PYTHON"' EXIT
+TARGET="$(mktemp -d)"
+ELSEWHERE="$(mktemp -d)"
+trap 'rm -rf "$REPORTS" "$EMPTY_PATH" "$NO_PYTHON" "$TARGET" "$ELSEWHERE"' EXIT
 export CODE_METRICS_REPORT_DIR="$REPORTS"
 
 out="$(bash "$SCRIPT" --json --all "$SOURCES")"
@@ -214,6 +216,44 @@ out="$(gate --check)"
 assert_eq "an invalid size.check exits 2" 2 "$?"
 assert_contains "the invalid value is named" "$out" "size.check must be report, crossing or crossing-or-growth"
 rm -rf "${GATE:?}" "${GATE_HOME:?}"
+
+for tree in "$TARGET" "$ELSEWHERE"; do
+  (
+    cd "$tree" || exit 2
+    git init -q && git symbolic-ref HEAD refs/heads/main
+    seq 1 3 >small.txt && git add small.txt
+    git -c user.name=dev -c user.email=t@example.invalid commit -q -m base
+  )
+done
+mkdir -p "$TARGET/docs/conventions"
+printf 'scope:\n  exclude: ["docs/**"]\nsize:\n  file_lines: 5\n  check: crossing\n' >"$TARGET/docs/conventions/code-metrics.yaml"
+seq 1 7 >"$TARGET/big.txt"
+target_top="$(cd "$TARGET" && pwd -P)"
+outside() { (cd "$ELSEWHERE" && CODE_METRICS_HOME="$ELSEWHERE" bash "$SCRIPT" "$@"); }
+out="$(outside --base HEAD --check 2>&1)"
+assert_eq "--check with no --repo measures the working directory's repository (exit 0)" 0 "$?"
+assert_contains "where nothing changed" "$out" "0 file(s)"
+out="$(outside --repo "$TARGET" --base HEAD --check 2>&1)"
+assert_eq "--check --repo from outside the target fails its crossing file (exit 1)" 1 "$?"
+assert_contains "and names the target's file" "$out" "| big.txt | 0 | 7 | fails: crossed the reference |"
+out="$(outside --json "$TARGET/big.txt" 2>/dev/null)"
+assert_eq "a path in another repository exits 0" 0 "$?"
+assert_doc "a path in another repository anchors the report at that repository" "$out" \
+  "d['root']['path']=='$target_top' and [m['file'] for m in d['measures']]==['big.txt']"
+assert_doc "and reads that repository's reference" "$out" \
+  'next(t for t in d["thresholds"] if t["measure"]=="file_lines")["reference"]==5'
+out="$(outside --json small.txt "$TARGET/big.txt" 2>/dev/null)"
+assert_doc "paths across two repositories stay anchored at the working directory's" "$out" \
+  "d['root']['path']!='$target_top' and 'small.txt' in [m['file'] for m in d['measures']]"
+printf 'small.txt\n' >"$ELSEWHERE/mixed-scope.txt"
+out="$(outside --json --scope-file mixed-scope.txt "$TARGET/big.txt" 2>/dev/null)"
+assert_eq "a caller-relative scope-file entry beside a path in another repository exits 0" 0 "$?"
+assert_doc "and stays anchored at the working directory's repository, measuring its own small.txt" "$out" \
+  "d['root']['path']!='$target_top' and 'small.txt' in [m['file'] for m in d['measures']] and len(d['measures'])==2"
+printf '%s\n' "$TARGET/small.txt" >"$ELSEWHERE/target-scope.txt"
+out="$(outside --json --scope-file target-scope.txt "$TARGET/big.txt" 2>/dev/null)"
+assert_doc "scope-file entries and paths all in another repository anchor the report there" "$out" \
+  "d['root']['path']=='$target_top' and sorted(m['file'] for m in d['measures'])==['big.txt', 'small.txt']"
 
 grep -q 'audit-size.sh \[--json\]' < <(bash "$SCRIPT" --help 2>&1)
 assert_eq "--help prints usage" 0 "$?"
