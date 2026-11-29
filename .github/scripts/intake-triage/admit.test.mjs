@@ -2723,7 +2723,6 @@ describe("admit() with the Work status field", () => {
     for (const [issue, parent, fields, outcome] of [
       [issueOf(), null, { 7: { state: "ready" } }, "admitted"],
       [feature, parentOf(), { 7: { state: "ready" }, 3: { state: "needs-triage" } }, "admitted"],
-      [issueOf({ labels: [{ name: READY }, { name: "needs-owner-decision" }] }), null, { 7: { state: "ready" } }, "refused"],
       [feature, parentOf([{ name: "needs-human" }]), { 7: { state: "ready" }, 3: { state: "needs-human" } }, "refused"],
     ]) {
       const plain = fakeGitHub({ issue, parent });
@@ -2760,10 +2759,11 @@ describe("admit() with the Work status field", () => {
     assert.deepEqual(writes(fake.calls), []);
   });
 
-  test("the issue's and its parent's field reads both fit in ADMISSION_STATUS_READS", async () => {
-    const issue = issueOf({ type: { name: "Feature" }, labels: [{ name: "needs-owner-decision" }] });
+  test("the issue's and its parent's field reads both fit in ADMISSION_STATUS_READS, and a hold label the field does not hold refuses nothing", async () => {
+    const issue = issueOf({ type: { name: "Feature" }, labels: [{ name: READY }, { name: "needs-owner-decision" }] });
     const result = await admit(withStatus(fakeGitHub({ issue, parent: parentOf() }), { 7: { state: "ready" }, 3: { state: "needs-human" } }));
-    assert.deepEqual(result.reasons, [PARENT_HELD, OWNER_HELD]);
+    assert.deepEqual(result.reasons, [PARENT_HELD]);
+    assert.ok(!result.reasons.includes(OWNER_HELD));
   });
 
   test("a capped claim on a field that reads deferred sets it to ready and back, two writes, before agent-ready", async () => {
@@ -2796,10 +2796,12 @@ describe("admit() with the Work status field", () => {
     assert.deepEqual(writes(ready.calls).filter((call) => call.startsWith("STATUS")), [], "a ready issue is not written again");
   });
 
-  test("a setter outside the list leaves the labels deciding", async () => {
+  test("a setter outside the list reads as no status, so a status label alone admits nothing", async () => {
     const entry = { state: "needs-owner-decision", setter: STRANGER_ID };
-    const result = await admit(withStatus(fakeGitHub({ issue: feature, parent: parentOf() }), { 7: entry, 3: entry }));
-    assert.equal(result.outcome, "admitted");
+    const fake = fakeGitHub({ issue: feature, parent: parentOf() });
+    const result = await admit(withStatus(fake, { 7: entry, 3: entry }));
+    assert.deepEqual(result, { outcome: "skipped", reasons: [`no ${READY}`] });
+    assert.deepEqual(writes(fake.calls), []);
   });
 
   test("a field read that fails stops admission before any write", async () => {
@@ -3912,7 +3914,8 @@ describe("a Feature under a parent at needs-owner-decision", () => {
     const personNode = { __typename: "IssueFieldAddedEvent", createdAt: "2026-11-08T00:00:00Z", value: "needs-owner-decision", actor: { __typename: "User", login: "person", databaseId: HUMAN }, issueField: { fullDatabaseId: String(STATUS_CONFIG["field-id"]) } };
     const fieldRead = (fake) => {
       const github = withFields(fake.github, { 7: { state: "ready" }, [PARENT]: { state: "needs-owner-decision", nodes: [personNode] } });
-      return { ...goArgs({ ...fake, github }), github, statusOf: statusReader({ github, repository: "o/r", limit: ADMISSION_STATUS_READS, config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} }) };
+      const trustedActors = { version: 1, actors: [...TRUSTED_ACTORS.actors, { id: HUMAN, login: "person", kind: "human" }] };
+      return { ...goArgs({ ...fake, github }), github, statusOf: statusReader({ github, repository: "o/r", limit: ADMISSION_STATUS_READS, config: STATUS_CONFIG, trustedActors, log: () => {} }) };
     };
     assert.equal((await go(withParent({ events: appLabel }))).outcome, "admitted", "the REST events alone show the App's label");
     assert.ok(refusedForParent(await admit(fieldRead(withParent({ events: appLabel })))));

@@ -195,7 +195,6 @@ ${FIELD_FRAGMENTS}`;
 export async function issuesByStatus(github, repository, states, { since, config, trustedActors, sleep = wait } = {}) {
   const [owner, name] = repository.split("/");
   const option = Object.fromEntries(Object.entries(config.options).map(([id, state]) => [state, Number(id)]));
-  const wanted = new Set(states.flatMap((state) => config.labels[state] ?? []).map((label) => label.toLowerCase()));
   const statusField = String(config["field-id"]);
   const found = [];
   const held = [];
@@ -214,7 +213,6 @@ export async function issuesByStatus(github, repository, states, { since, config
     }
     for (const node of issues.nodes) {
       const labels = (node?.labels?.nodes ?? []).map((label) => label?.name).filter((label) => typeof label === "string");
-      const labeled = labels.some((label) => wanted.has(label.toLowerCase()));
       const fieldValues = (node?.issueFieldValues?.nodes ?? [])
         .filter((value) => typeof value?.name === "string" && typeof value.field?.fullDatabaseId === "string")
         .map((value) => ({ field: Number(value.field.fullDatabaseId), option: option[value.name] ?? value.name }));
@@ -225,7 +223,7 @@ export async function issuesByStatus(github, repository, states, { since, config
       const events = eventsFrom(nodes);
       const wantedValue = (node?.issueFieldValues?.nodes ?? []).find((value) => value?.field?.fullDatabaseId === statusField && states.includes(value?.name));
       const hasStatusEvent = events.some((event) => event.field === statusField);
-      const couldMatch = () => labeled || wantedValue !== undefined || events.some((event) => event.field === statusField && states.includes(event.to));
+      const couldMatch = () => wantedValue !== undefined || events.some((event) => event.field === statusField && states.includes(event.to));
       let state;
       try {
         if (nodes.length >= LISTED_FIELD_EVENTS && fieldValues.some((value) => String(value.field) === statusField) && !hasStatusEvent) {
@@ -261,7 +259,7 @@ export async function issuesByStatus(github, repository, states, { since, config
           continue;
         }
       }
-      if (state === null ? labeled : states.includes(state)) {
+      if (states.includes(state ?? config.order.at(-1))) {
         found.push({ number: node.number, created_at: node.createdAt, labels, state });
       }
     }

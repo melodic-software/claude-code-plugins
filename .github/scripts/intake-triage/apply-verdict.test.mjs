@@ -1545,9 +1545,7 @@ describe("run", () => {
     });
     assert.equal((await go(fake)).outcome, "ready");
     assert.ok(
-      writes(fake.calls).some(
-        ({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(NEEDS_DECISION)}`,
-      ),
+      states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)),
     );
   });
 
@@ -1761,7 +1759,7 @@ describe("run", () => {
       events: [{ event: "labeled", label: { name: "needs-human" }, actor: { id: ACTIONS_BOT }, created_at: ENV.STARTED_AT }],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === "/repos/o/r/issues/7/labels/needs-human"));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("events replay by time and id, not API order", async () => {
@@ -1775,7 +1773,7 @@ describe("run", () => {
       ],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === "/repos/o/r/issues/7/labels/needs-human"));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("a needs-human taken off before this run started and applied by its triage is refused", async () => {
@@ -1789,7 +1787,7 @@ describe("run", () => {
       ],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === "/repos/o/r/issues/7/labels/needs-human"));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   for (const late of ["security: outside-actor", "provenance: untrusted"]) {
@@ -1863,7 +1861,7 @@ describe("run", () => {
       events: [{ event: "labeled", label: { name: NEEDS_DECISION }, actor: { id: LANES_APP } }],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(NEEDS_DECISION)}`));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("a flagged look-alike verdict comment from anyone but the lanes App does not keep the hold", async () => {
@@ -2620,7 +2618,7 @@ describe("re-entry after a recorded decision", () => {
   test("a carried intent flag a newer decision answers does not re-hold a clean verdict", async () => {
     const fake = held([appVerdict("- flagged: intent"), decision()]);
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(NEEDS_DECISION)}`));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("an unrecorded earlier flag still holds after a decision, since it may have been security", async () => {

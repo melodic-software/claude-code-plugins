@@ -2806,23 +2806,23 @@ run_status() {
 OUT_STATUS="$(run_status)"
 assert_exit "status: a fully fixtured brief with a model exits 0" 0 "$?"
 STATUS_Q="$(section "$OUT_STATUS" "== Queues")"
-assert_contains "status: a field value moves an issue off its queue label" "$STATUS_Q" "  needs-triage             1"
+assert_contains "status: a field value moves an issue off its queue label, and an unset field reads as needs-triage" "$STATUS_Q" "  needs-triage             1"
 assert_contains "status: ready over a needs-triage label; agent-ready leaves status: ready" "$STATUS_Q" "  status: ready            1"
-assert_contains "status: a field-only decision and a labeled one both count" "$STATUS_Q" "  needs-owner-decision     2"
-assert_contains "status: a hold on the field and a hold label both count" "$STATUS_Q" "  needs-human              2"
+assert_contains "status: a decision on the field counts, and a decision label alone does not" "$STATUS_Q" "  needs-owner-decision     1"
+assert_contains "status: a hold on the field counts, and a hold label alone does not" "$STATUS_Q" "  needs-human              1"
 assert_not_contains "status: the model replaces --counts-json" "$STATUS_Q" "44"
 
 STATUS_S="$(section "$OUT_STATUS" "== Stuck")"
 assert_contains "status stuck: days in stage from the field event that set the state" "$STATUS_S" \
   "  #401 issue  ready over triage  (status: ready, 19d in stage)"
 assert_contains "status stuck: a field-only hold is stuck under its label" "$STATUS_S" "  #402 issue  held on the field  (needs-human, 10d in stage)"
-assert_contains "status stuck: a hold label keeps its own age" "$STATUS_S" "  #403 issue  held on the label  (needs-human, 15d in stage)"
+assert_not_contains "status stuck: a hold label alone puts no issue in the stage" "$STATUS_S" "#403 issue  held on the label  (needs-human"
 assert_contains "status stuck: an issue with no event is days unknown" "$STATUS_S" "  #405 issue  label only  (needs-triage, days unknown)"
 assert_contains "status stuck: the label search keeps its pull requests" "$STATUS_S" "  #204 PR  boundary item  (needs-human, 8d in stage)"
-assert_eq "status stuck: oldest first; the search's issues give way to the status read" "#401#403#402#204#407#405" "$(stuck_order "$STATUS_S")"
+assert_eq "status stuck: oldest first; the search's issues give way to the status read" "#401#402#204#405" "$(stuck_order "$STATUS_S")"
 
 STATUS_P="$(section "$OUT_STATUS" "== Parked")"
-assert_contains "status parked: the labeled decision stays" "$STATUS_P" "#407 parked on the label"
+assert_not_contains "status parked: a decision label alone parks nothing" "$STATUS_P" "#407 parked on the label"
 assert_contains "status parked: a decision only on the field joins" "$STATUS_P" "#406 parked on the field"
 assert_contains "status parked: the field-only decision carries its RECOMMENDED line" "$STATUS_P" "RECOMMENDED: the field-only option."
 
@@ -2904,6 +2904,48 @@ assert_contains "status rest: Parked says a field-only decision is not shown" "$
   "PARTIAL: the Work status field needs GraphQL, which this session does not serve; an issue parked only on the field is not shown"
 assert_not_contains "status rest: with no model there is no Work status line" "$(section "$OUT_REST" "== Queues")" "Work status"
 
+LIVE_ST="$TMP/gql-status-live"
+mkdir -p "$LIVE_ST"
+cat >"$LIVE_ST/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json" <<'EOF'
+models:
+  issue-status:
+    field-id: 48484079
+    field-events-since: "2026-07-07T09:45:00Z"
+    options:
+      "84879216": needs-triage
+      "86380003": ready
+      "86380005": needs-human
+    labels:
+      needs-triage:
+        - needs-triage
+      ready:
+        - "status: ready"
+      needs-human:
+        - needs-human
+    order:
+      - needs-human
+      - ready
+      - needs-triage
+EOF
+cat >"$LIVE_ST/api-graphql-first.json" <<'EOF'
+{"data": {"repository": {"issues": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+  {"number": 501, "title": "no Work status, another field set", "url": "http://x/i/501", "subIssuesSummary": {"total": 0, "completed": 0},
+   "labels": {"nodes": []},
+   "issueFieldValues": {"pageInfo": {"hasNextPage": false}, "nodes": [{"name": "medium", "field": {"fullDatabaseId": "49622037"}}]},
+   "labelEvents": {"nodes": [{"__typename": "LabeledEvent", "createdAt": "2026-07-19T05:21:55Z", "label": {"name": "needs-triage"}}]},
+   "fieldEvents": {"nodes": [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-19T06:21:07Z", "value": "medium", "actor": {"__typename": "Bot", "login": "github-actions"}, "issueField": {"fullDatabaseId": "49622037"}}]}},
+  {"number": 502, "title": "Work status set", "url": "http://x/i/502", "subIssuesSummary": {"total": 0, "completed": 0},
+   "labels": {"nodes": [{"name": "session-owned"}]},
+   "issueFieldValues": {"pageInfo": {"hasNextPage": false}, "nodes": [{"name": "needs-human", "field": {"fullDatabaseId": "48484079"}}]},
+   "labelEvents": {"nodes": [{"__typename": "LabeledEvent", "createdAt": "2026-07-18T17:03:59Z", "label": {"name": "session-owned"}}]},
+   "fieldEvents": {"nodes": [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-19T05:17:07Z", "value": "needs-human", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}}]}}
+]}}}}
+EOF
+LIVE_ST_Q="$(section "$(MB_GH_FIXTURES="$LIVE_ST" run_stub gql "${FIX_ARGS[@]:2}" --merged-json "$TMP/merged-clean.json")" "== Queues")"
+assert_not_contains "status live: a pr-pipeline.yaml model with an order: list reads an unset field" "$LIVE_ST_Q" "UNREADABLE"
+assert_contains "status live: an unset field reads as the order's last state" "$LIVE_ST_Q" "  needs-triage             1"
+assert_contains "status live: a set field counts under its state" "$LIVE_ST_Q" "  needs-human              1"
+
 NATIVE_FIXTURES="$SCRIPT_DIR/../../tools/work-item-tracker/adapters/github/fixtures"
 jq -n --slurpfile defs "$NATIVE_FIXTURES/gh-planning-statuses.json" '{
   statuses: $defs[0],
@@ -2928,7 +2970,7 @@ assert_contains "native status: In review excludes pull requests" "$NATIVE_Q" " 
 assert_contains "native status: pre-preview null issues count under unset" "$NATIVE_Q" "    unset                  1"
 assert_eq "native status: preserves planning-statuses lifecycle order" $'Backlog\nTodo\nIn progress\nIn review\nunset' \
   "$(awk '/^  Native statuses \(open\):/{f=1;next} f && /^    /{sub(/^    /,""); sub(/  +.*/,""); print; next} f{f=0}' <<<"$NATIVE_Q")"
-assert_contains "native status: keeps Work status counts intact alongside native statuses" "$NATIVE_Q" "  needs-human              2"
+assert_contains "native status: keeps Work status counts intact alongside native statuses" "$NATIVE_Q" "  needs-human              1"
 
 jq '{statuses, issues: [{number: 136, status: null}]}' "$TMP/native-status.json" >"$TMP/native-status-all-null.json"
 OUT_NATIVE_NULL="$(run_status --native-status-json "$TMP/native-status-all-null.json")"

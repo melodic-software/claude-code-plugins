@@ -21,7 +21,6 @@ Spend the first turn grounding yourself. Do not ask anything you can answer from
 - Look at `git log --oneline -20` for recent direction
 - Read the project's domain glossary once the interview starts (SKILL.md Stance item 4): invoke `/domain-driven-design:ubiquitous-language lookup` via the Skill tool when that skill is available; otherwise Glob the repository for `**/*{glossary,Glossary,GLOSSARY,ubiquitous,UBIQUITOUS}*.md` (the root, any `docs/` folder and the module's own folder) and Read the match that covers the area; a path the project's instructions declare, or a `glossary_file` set in `docs/conventions/domain-driven-design.yaml`, wins, and a tool's own reference glossary under a plugin or package `reference/` or `context/` folder is skipped
 - List the project's own rules files that govern the area
-- Engineering sessions: run `bash "<plugin-root>/scripts/org-standards.sh" index` and `bash "<plugin-root>/scripts/org-standards.sh" guidance`, read the rows of each printed index whose `Applies when` matches the task, and name every file read in the survey summary, so [Consumer standards before bundled defaults](#engineering-defaults-standards-intent-quality-requirements) starts from them. An exit of 3, 4 or 5 means that index is absent this run: say so and go on. Stumble: an interview on retry design read no standards and no guidance, though the org guidance had a matching position, because the read waited for a recommendation to trigger it
 - Note what the topic's memory slice `<memory_dir>/<topic-slug>/` (default `.work/`) already contains (prior PLAN.md, PRD, design artifacts, exploration/research artifacts, ledgers)
 
 Classify the domain from what the survey shows before anything Brief-related. The task/build surface decides, not cwd; a general decision raised from inside a code repo is still general. See SKILL.md Step 1 "Classify the domain".
@@ -42,7 +41,7 @@ concept or R&D spike counts as `prototype`) scales every default below. Record i
 
 | Quality bar | Consumer standards | Variation-intent question | Quality requirements (NFRs) |
 |---|---|---|---|
-| prototype | ambient content only (the survey's reads included) | one line | none asked; named as deferred |
+| prototype | ambient content only | one line | none asked; named as deferred |
 | internal | matched rows | short: question and recommendation | only the prompts the task touches |
 | production | matched rows | full question shape | every prompt, asked or stated as not applying |
 
@@ -52,8 +51,7 @@ the quality-requirement prompts, the variation-intent question's recommendation)
 standards through the "Resolution ladder" section of
 [`<plugin-root>/reference/standards-contract.md`](../../../reference/standards-contract.md) and read
 only the files whose `Applies when` matches the task's surfaces or its design and architecture
-concerns; a prototype reads only standards already in context, which includes the files the
-Step 1 survey read. Read guidance through the
+concerns; a prototype reads only standards already in context. Read guidance through the
 binding's "Guidance layer (every rung)" paragraph: advice below every standard. When a consumer
 standard contradicts a bundled default, apply the standard and record, under `### Captured assumptions`, `- Overrides bundled default <principle> per <standards file>`.
 That line is required, word for word with the principle and the file's path filled in, whenever a

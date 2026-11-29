@@ -44,11 +44,24 @@ else
   fail "ci-status lost its job-level if: \${{ !cancelled() }}"
 fi
 
-managed="$(job_of check-managed-files)"
-if [[ "$(permissions_of "$managed" | paste -sd, -)" == "contents: read,pull-requests: read" ]]; then
-  ok "check-managed-files holds read-only contents and pull-requests"
+plugins="$(job_of check-plugins)"
+if [[ "$(permissions_of "$plugins" | paste -sd, -)" == "contents: read,pull-requests: read" ]]; then
+  ok "check-plugins, which runs the managed-files guard, holds read-only contents and pull-requests"
 else
-  fail "check-managed-files permissions changed: $(permissions_of "$managed" | paste -sd, -)"
+  fail "check-plugins permissions changed: $(permissions_of "$plugins" | paste -sd, -)"
+fi
+order="$(awk '
+  /^      - name: / { step++ }
+  /^        uses: melodic-software\/ci-workflows\/\.github\/actions\/check-managed-files@/ && !guard { guard = step }
+  /^        (run|shell): / && !code { code = step }
+  /^        uses: (\.\/|\$\/)/ && !code { code = step }
+  END { print guard + 0, code + 0 }
+' <<<"$plugins")"
+read -r guard_step code_step <<<"$order"
+if ((guard_step > 0 && code_step > guard_step)); then
+  ok "check-plugins runs the managed-files guard (step $guard_step) before its first repository-code step ($code_step)"
+else
+  fail "check-plugins must run the managed-files guard before any repository-code step: guard step $guard_step, first code step $code_step"
 fi
 
 missing="$(awk '

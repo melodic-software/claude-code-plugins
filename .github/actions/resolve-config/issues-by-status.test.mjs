@@ -67,20 +67,27 @@ test("a listing page holds at most the measured stale-free size, and the page ca
   assert.ok(size * calls >= OPEN_ISSUES_FLOOR, `${calls} pages of ${size} reach ${size * calls} issues, fewer than ${OPEN_ISSUES_FLOOR}`);
 });
 
-test("a field an untrusted account set reads as unset, so the issue's labels decide", async () => {
+test("a field an untrusted account set reads as unset, and a status label does not stand in for it", async () => {
   const nodes = [issue(4, { value: "deferred", setter: STRANGER_ID, labels: ["status: ready"] }), issue(5, { value: "ready", setter: STRANGER_ID, labels: ["admission-deferred"] })];
-  assert.deepEqual(numbers(await list(pages(nodes).github, ["deferred"])), ["5 null"]);
-  assert.deepEqual(numbers(await list(pages(nodes).github, ["ready"])), ["4 null"]);
+  assert.deepEqual(numbers(await list(pages(nodes).github, ["deferred"])), []);
+  assert.deepEqual(numbers(await list(pages(nodes).github, ["ready"])), []);
 });
 
-test("a legacy issue whose labels name the state is listed once beside the field's, and a trusted field outranks a stale label", async () => {
+test("only the field lists an issue: a status label alone lists nothing, and a stale one does not outrank the field", async () => {
   const nodes = [
     issue(6, { value: "deferred", labels: ["admission-deferred"] }),
     issue(7, { labels: ["Admission-Deferred"] }),
     issue(8, { value: "ready", labels: ["admission-deferred"] }),
     issue(9, { labels: ["needs-human"] }),
   ];
-  assert.deepEqual(numbers(await list(pages(nodes).github, ["deferred", "needs-human"])), ["6 deferred", "7 null", "9 null"]);
+  assert.deepEqual(numbers(await list(pages(nodes).github, ["deferred", "needs-human"])), ["6 deferred"]);
+  assert.deepEqual(numbers(await list(pages(nodes).github, ["ready"])), ["8 ready"]);
+});
+
+test("an issue with no trusted Work status lists under needs-triage, the floor, as unset", async () => {
+  const nodes = [issue(4), issue(5, { value: "ready", setter: STRANGER_ID }), issue(6, { value: "ready" })];
+  assert.deepEqual(numbers(await list(pages(nodes).github, ["needs-triage"])), ["4 null", "5 null"]);
+  assert.deepEqual(numbers(await list(pages(nodes).github, ["ready"])), ["6 ready"]);
 });
 
 test("an untrusted change after a person's hold leaves the issue listed as held", async () => {
@@ -118,14 +125,14 @@ test("a Work status value whose setter is not among a full window of field event
   await assert.rejects(() => list(pages([lost]).github, ["needs-human"]), /#11's Work status setter is older than its newest 100 field events/);
   const unset = issue(12, { labels: ["needs-human"] });
   unset.timelineItems.nodes = sizeEvents(100);
-  assert.deepEqual(numbers(await list(pages([unset]).github, ["needs-human"])), ["12 null"], "with no Work status value there is no setter to lose");
+  assert.deepEqual(numbers(await list(pages([unset]).github, ["needs-human"])), [], "with no Work status value there is no setter to lose, and the label lists nothing");
 });
 
 test("a GraphQL error, a malformed answer, or a counted option name the config does not map throws", async () => {
   await assert.rejects(() => list(async () => ({ errors: [{ message: "nope" }] }), ["deferred"]), /open issues could not be read: nope/);
   await assert.rejects(() => list(async () => ({ data: { repository: { issues: null } } }), ["deferred"]), /holds no issue list/);
   await assert.rejects(
-    () => list(pages([issue(1, { value: "parked", labels: ["admission-deferred"] })]).github, ["deferred"]),
+    () => list(pages([issue(1, { value: "parked" })]).github, ["parked"]),
     (error) => error.code === "unmapped-status" && error.message.includes("parked"),
   );
 });

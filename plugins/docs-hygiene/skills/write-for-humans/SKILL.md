@@ -22,6 +22,9 @@ The project's own style guide wins over anything in this skill it contradicts. B
 documentation contributing guide, a house standard named in the contributor docs, or a linter
 config encoding prose rules. A declared standard is authoritative and everything below is a
 fallback you do not reach for. Say which one you resolved, in one line, before you write.
+The search is done when you have opened each of those places that exists in the repository,
+including every guide the contributor docs link to; pasted input with no file named still gets the
+search. The one line names the guide you resolved, or the places you searched and found none.
 
 The layers below are a **named default set**, not this plugin's house rules. Each settles one
 question about the draft, and a finished draft answers all four:
@@ -65,6 +68,9 @@ term and put its gloss right after the term in that sentence ("ships every line 
 the server that receives your logs"), not in the sentence after it ("ships every line to a
 collector. The collector is the server…"). The opening summary line is where a term most often
 slips in first.
+Right after means nothing sits between the term and its gloss: "keeps a vault, a folder that
+`stash init` creates, for each project", not "keeps a vault for each project: a folder that
+`stash init` creates".
 
 ## Pick the mode first
 
