@@ -12,16 +12,29 @@ refuse() {
   exit 2
 }
 
-if [[ "$cmd" =~ --test-concurrency[=[:space:]]+([0-9]+) ]]; then
-  n=$((10#${BASH_REMATCH[1]}))
-  ((n == 0)) && refuse "--test-concurrency=0 runs one test process per core"
-  ((n > CAP)) && refuse "--test-concurrency=$n is above the cap of $CAP"
-  exit 0
-fi
+node_cmd='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|exec|time|command|do|then|else|!)[[:space:]]+)*([^[:space:]]*/)?node[[:space:]]'
+cap_arg='--test-concurrency[=[:space:]]+([0-9]+)'
+bare_test='[[:space:]]--test([[:space:]]|$)'
+file_arg='[^[:space:]]+\.[cm]?[jt]s([[:space:]]|$)'
 
-node_test='(^|[[:space:];&|(])node[[:space:]]([^;&|]*[[:space:]])?--test([[:space:]]|$)'
-file_arg='[^[:space:];&|]+\.[cm]?[jt]s([[:space:];&|)]|$)'
-if [[ "$cmd" =~ $node_test ]] && ! [[ "$cmd" =~ $file_arg ]]; then
-  refuse "node --test with no test file and no --test-concurrency runs every discovered file, one process per core"
-fi
+check_invocation() {
+  [[ "$1" =~ $node_cmd ]] || return 0
+  if [[ "$1" =~ $cap_arg ]]; then
+    local n=$((10#${BASH_REMATCH[1]}))
+    ((n == 0)) && refuse "--test-concurrency=0 runs one test process per core"
+    ((n > CAP)) && refuse "--test-concurrency=$n is above the cap of $CAP"
+    return 0
+  fi
+  [[ "$1" =~ $bare_test ]] && ! [[ "$1" =~ $file_arg ]] &&
+    refuse "node --test with no test file and no --test-concurrency runs every discovered file, one process per core"
+  return 0
+}
+
+segments=$cmd
+for sep in '&&' '||' ';' '&' '|' '(' ')' '`'; do
+  segments=${segments//"$sep"/$'\n'}
+done
+while IFS= read -r segment; do
+  check_invocation "$segment"
+done <<<"$segments"
 exit 0
