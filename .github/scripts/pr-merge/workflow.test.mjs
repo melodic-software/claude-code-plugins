@@ -750,7 +750,7 @@ test("a PR-scoped run keeps the last sweep's report only when settle --idle-tick
   assert.equal(kept.calls.length, 1);
   assert.match(kept.calls[0], SETTLE_LAST);
   assert.equal(kept.json, "{}");
-  assert.match(kept.body, /\n {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && steps\.precheck\.outputs\.uncovered != 'true'\n/);
+  assert.match(kept.body, /\n {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && inputs\.verdict != 'fail' && steps\.precheck\.outputs\.uncovered != 'true'\n/);
   assert.match(kept.body, /\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
   const arm = job("enable-auto-merge");
   assert.ok(arm.indexOf("- name: Read the post-merge report the last sweep kept") < arm.indexOf(`- name: ${KEEP_STEP}`));
@@ -1122,6 +1122,26 @@ test("a PR-scoped run's outcome names the fresh check's refusal and which report
   );
 });
 
+test("a fail wake dequeues with the lane token right after the mint, and skips the report and arm steps, so it never arms", () => {
+  const arm = job("enable-auto-merge");
+  const at = (name) => arm.indexOf(`- name: ${name}\n`);
+  const step = /- name: Dequeue the pull request pr-verify failed\n([\s\S]*?)(?=\n\n {6}- name: )/.exec(arm)?.[1];
+  assert.ok(step, "the dequeue step exists");
+  assert.match(step, /^ {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && inputs\.verdict == 'fail'$/m);
+  assert.match(step, /^ {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}$/m, "the queue read stays on GITHUB_TOKEN");
+  assert.match(step, /^ {10}LANE_TOKEN: \$\{\{ steps\.lane-token\.outputs\.token \}\}$/m, "only the dequeue write takes the lane token");
+  assert.match(step, /^ {10}HEAD_SHA: \$\{\{ inputs\.head \}\}$/m);
+  assert.match(step, /^ {8}run: node \.base\/\.github\/scripts\/pr-merge\/dequeue-failed\.mjs$/m);
+  assert.ok(at("Request the lane token") < at("Dequeue the pull request pr-verify failed"));
+  assert.ok(at("Dequeue the pull request pr-verify failed") < at(KEEP_STEP));
+  assert.match(arm, /- name: Keep the last sweep's report only while nothing it read has moved\n {8}id: keep-report\n {8}if: [^\n]*inputs\.verdict != 'fail'/, "a fail wake keeps no report, so the arm step skips");
+  for (const input of ["verdict", "head"]) {
+    assert.match(merge, new RegExp(`\\n {6}${input}:\\n {8}description: [^\\n]+\\n {8}type: string\\n {8}required: false\\n`), input);
+  }
+  assert.equal(wakeOutcome({ KILL: "true", WHO: "true", DEQUEUE: "dequeued" }), "::notice title=pr-merge-wake::pr=7 github-token=0 lanes-app=0 report=none outcome=pr-verify failed: dequeued");
+  assert.match(wakeOutcome({ KILL: "true", WHO: "true", DEQUEUE: "not-queued" }), /report=none outcome=pr-verify failed: not-queued$/);
+});
+
 test("a PR-scoped run with no standing report skips the arm step, so it disarms nothing", () => {
   const arm = job("enable-auto-merge");
   const step = /- name: Arm and disarm auto-merge\n {8}id: arm\n {8}if: (.*)\n/.exec(arm)?.[1];
@@ -1388,7 +1408,7 @@ test("enable-auto-merge reads the lane's room from this run's dispatch-post-merg
   assert.equal(checks.length, 1);
   const keepStep = /- name: Keep the last sweep's report only while nothing it read has moved\n([\s\S]*?)(?=\n {6}- name: )/.exec(arm);
   assert.ok(checks[0].index > keepStep.index && checks[0].index < keepStep.index + keepStep[0].length);
-  assert.match(keepStep[1], /^ {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && steps\.precheck\.outputs\.uncovered != 'true'\n/m);
+  assert.match(keepStep[1], /^ {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && inputs\.verdict != 'fail' && steps\.precheck\.outputs\.uncovered != 'true'\n/m);
   const read = /- name: Read this run's post-merge report\n([\s\S]*?)(?=\n {6}- name: )/.exec(arm)?.[1];
   assert.ok(read, "a download of the report");
   assert.match(read, /uses: actions\/download-artifact@v8\b/);

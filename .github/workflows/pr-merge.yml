@@ -13,6 +13,14 @@ on:
         description: "Arm only this pull request (number); empty runs the full sweep"
         type: string
         required: false
+      verdict:
+        description: "With pr: fail dequeues the pull request at head instead of arming it; empty arms"
+        type: string
+        required: false
+      head:
+        description: "With verdict fail: the head pr-verify failed, the only head that is dequeued"
+        type: string
+        required: false
 
   schedule:
     - cron: "11,41 * * * *"
@@ -2005,6 +2013,18 @@ jobs:
           rate-limit-hold-ok: true
           pr-not-open-ok: true
 
+      - name: Dequeue the pull request pr-verify failed
+        id: dequeue
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict == 'fail'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LANE_TOKEN: ${{ steps.lane-token.outputs.token }}
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head }}
+          API_BUDGET_TOKEN: github-token
+          API_BUDGET_SCRIPT: dequeue-failed
+        run: node .base/.github/scripts/pr-merge/dequeue-failed.mjs
+
       - name: Check whether a full run covers the newest lane merge
         id: precheck
         if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr
@@ -2112,7 +2132,7 @@ jobs:
 
       - name: Keep the last sweep's report only while nothing it read has moved
         id: keep-report
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && steps.precheck.outputs.uncovered != 'true'
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail' && steps.precheck.outputs.uncovered != 'true'
         timeout-minutes: 5
         env:
           MAIN_TIP_SHA: ${{ steps.tip.outputs.sha }}
@@ -2377,9 +2397,12 @@ jobs:
           FRESH_REASON: ${{ steps.keep-report.outputs.fresh-reason }}
           FRESH_STARTED: ${{ steps.keep-report.outputs.fresh-started }}
           CALLS: ${{ steps.budget-end.outputs.calls }}
+          DEQUEUE: ${{ steps.dequeue.outputs.outcome }}
         run: |
           if [ -z "$OUTCOME" ]; then
-            if [ "$KILL" != true ] && [ "$KILL_CAUSE" = defer ]; then
+            if [ -n "$DEQUEUE" ]; then
+              OUTCOME="pr-verify failed: $DEQUEUE"
+            elif [ "$KILL" != true ] && [ "$KILL_CAUSE" = defer ]; then
               OUTCOME="deferred (cause defer): the GITHUB_TOKEN window is projected to run short before its reset at $KILL_RESET (epoch seconds); the next sweep, which never defers, arms what this run would"
             elif [ "$KILL" != true ]; then
               OUTCOME="skipped: the lanes kill switch stopped it"

@@ -18,7 +18,7 @@ const FILES = ["plugins/x/a.py", "plugins/x/b.md"];
 const verdictText = (extra = {}) =>
   JSON.stringify({ verdict: "fail", pr: 42, head_sha: HEAD, summary: "Spec item 2 is unmet.", notes: ["`plugins/x/a.py:12` returns early.", "No test covers it."], ...extra });
 
-function fakeApi({ pull = {}, reviewComments = [], threads = [], issueComments = [], labels = [], queued = false, dequeue } = {}) {
+function fakeApi({ pull = {}, reviewComments = [], threads = [], issueComments = [], labels = [] } = {}) {
   const created = [];
   const writes = [];
   return {
@@ -35,8 +35,8 @@ function fakeApi({ pull = {}, reviewComments = [], threads = [], issueComments =
     listLabels: async () => labels.map((name) => ({ name })),
     addLabels: async (pr, names) => writes.push({ op: "label", pr, names }),
     removeLabel: async (pr, name) => writes.push({ op: "unlabel", pr, name }),
-    readQueueEntry: async () => ({ id: "PR_node42", queued }),
-    dequeuePull: dequeue ?? (async (id) => writes.push({ op: "dequeue", id })),
+    readQueueEntry: async () => assert.fail("pr-merge's FAIL wake dequeues; verify-notes reads no queue entry"),
+    dequeuePull: async () => assert.fail("pr-merge's FAIL wake dequeues; verify-notes sends no dequeue"),
   };
 }
 
@@ -199,15 +199,15 @@ test("the security comment posts once per head, under a label already on for ano
   assert.deepEqual(await run({ issueComments: [credentialComment(`A quote.\n${CREDENTIAL_HOLD} \`${HEAD}\``)] }), ["comment"], "the marker off the first line");
 });
 
-test("a hold leaves the merge queue at any head, after the label", async () => {
-  const api = fakeApi({ pull: { head: { sha: OLD_HEAD } }, queued: true });
+test("a withheld hold at any head writes the label and the comment, and leaves the merge queue to pr-merge", async () => {
+  const api = fakeApi({ pull: { head: { sha: OLD_HEAD } } });
   await postNotes({ api, verdict: WITHHELD, appId: APP, log: () => {} });
-  assert.deepEqual(ops(api), ["label", "comment", "dequeue"]);
+  assert.deepEqual(ops(api), ["label", "comment"]);
 });
 
 test("a closed or merged pull request gets the label and the comment, and no queue step", async () => {
   for (const pull of [{ state: "closed" }, { state: "closed", merged: true }]) {
-    const api = { ...fakeApi({ pull, queued: true }), readQueueEntry: async () => assert.fail("a closed pull request has no queue entry") };
+    const api = fakeApi({ pull });
     assert.equal(await postNotes({ api, verdict: WITHHELD, appId: APP, humanGatedLabel: () => "held-for-person", log: () => {} }), false);
     assert.deepEqual(ops(api), ["label", "comment"]);
     assert.deepEqual(api.writes[0].names, ["held-for-person"]);
@@ -222,11 +222,10 @@ test("a failed hold step leaves the other steps, the fail comment and the notes 
     },
   });
   for (const [method, left] of [
-    ["addLabels", ["comment", "dequeue"]],
-    ["createIssueComment", ["label", "dequeue"]],
-    ["dequeuePull", ["label", "comment"]],
+    ["addLabels", ["comment"]],
+    ["createIssueComment", ["label"]],
   ]) {
-    const api = fakeApi({ queued: true });
+    const api = fakeApi();
     await assert.rejects(postNotes({ api: refused(api, method), verdict: WITHHELD, appId: APP, log: () => {} }), new RegExp(`${method} refused`));
     assert.deepEqual(ops(api), left, method);
     assert.equal(api.created.length, 1, `${method} leaves the notes`);
@@ -360,36 +359,11 @@ test("a fail on a PR a person opened posts one PR comment and the pr-verify-fail
   }
 });
 
-test("a fail on a person's PR already in the merge queue dequeues it after the label; an unqueued one is not dequeued", async () => {
+test("a fail on a person's PR writes the comment and the label and leaves the merge queue to pr-merge's FAIL wake", async () => {
   const verdict = readVerdict(NAME, verdictText());
-  const queued = fakeApi({ pull: { user: { id: PERSON } }, queued: true });
-  await postNotes({ api: queued, verdict, appId: APP, log: () => {} });
-  assert.deepEqual(queued.writes, [
-    { op: "comment", pr: 42, body: personBody(HEAD) },
-    { op: "label", pr: 42, names: ["pr-verify-failed"] },
-    { op: "dequeue", id: "PR_node42" },
-  ]);
-  const labeled = fakeApi({ pull: { user: { id: PERSON } }, issueComments: [{ id: 9, user: { id: ACTIONS_BOT }, body: personBody(HEAD) }], labels: ["pr-verify-failed"], queued: true });
-  await postNotes({ api: labeled, verdict, appId: APP, log: () => {} });
-  assert.deepEqual(labeled.writes, [{ op: "dequeue", id: "PR_node42" }], "a re-run while still queued dequeues it");
-  const idle = fakeApi({ pull: { user: { id: PERSON } } });
-  await postNotes({ api: idle, verdict, appId: APP, log: () => {} });
-  assert.equal(idle.writes.filter((w) => w.op === "dequeue").length, 0);
-});
-
-test("a refused dequeue on a person's PR warns naming the PR and the run passes; the label is the hold", async () => {
-  const lines = [];
-  const api = fakeApi({
-    pull: { user: { id: PERSON } },
-    queued: true,
-    dequeue: async () => {
-      throw new Error("GraphQL: Resource not accessible by integration");
-    },
-  });
-  assert.equal(await postNotes({ api, verdict: readVerdict(NAME, verdictText()), appId: APP, log: (line) => lines.push(line) }), false);
-  assert.ok(lines.some((line) => line.startsWith("::warning::#42:") && line.includes("could not dequeue it")));
-  assert.ok(lines.some((line) => line.includes("outcome=refused:dequeue-failed")));
-  assert.deepEqual(api.writes.at(-1), { op: "label", pr: 42, names: ["pr-verify-failed"] }, "the label still lands first");
+  const api = fakeApi({ pull: { user: { id: PERSON } } });
+  await postNotes({ api, verdict, appId: APP, log: () => {} });
+  assert.deepEqual(ops(api), ["comment", "label"]);
 });
 
 test("a later fail on a person's PR updates its fail comment in place, and a re-run changes nothing", async () => {
