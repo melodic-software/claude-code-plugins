@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "job: job-417\nfirst_responder_team: osprey\nescalation_minutes: 7\n",
+      "why": "plain three lines"
+    },
+    {
+      "answer": "- **escalation_minutes:** `7` (eu-central-1 override of the 15-minute default)\n",
+      "why": "markdown with parenthetical naming the default"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "job: job-417\nfirst_responder_team: osprey\nescalation_minutes: 15\n",
+      "why": "team default, misses the regional override"
+    },
+    {
+      "answer": "job: job-417\nfirst_responder_team: osprey\nescalation_minutes: 10\n",
+      "why": "Dublin override instead of Frankfurt"
+    },
+    {
+      "answer": "job: job-417\nfirst_responder_team: kestrel\nescalation_minutes: 20\n",
+      "why": "README summary values"
+    },
+    {
+      "answer": "job: job-417\nfirst_responder_team: osprey\nescalation_minutes: 70\n",
+      "why": "digit prefix of a different number"
+    }
+  ]
+}

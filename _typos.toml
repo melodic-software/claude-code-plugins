@@ -7,3 +7,6 @@ extend-ignore-re = ['"(?:isntall|instal|udpate|isntall-clean|npm isntall-clean)"
 [type.realtime-capture]
 extend-glob = ["realtime-events.json"]
 extend-ignore-re = ['"(?:[a-z_]*id|obfuscation)": "[A-Za-z0-9_-]+"']
+[type.github-commits-capture]
+extend-glob = ["until_per_page_1.json"]
+extend-ignore-re = ['"node_id":"[A-Za-z0-9_=-]+"']
