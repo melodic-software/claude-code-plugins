@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { gate, triggerStop } from "./gate.mjs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { tempDir } from "../../../lib/test-tmp.mjs";
+import { gate, precomputeSkills, triggerStop } from "./gate.mjs";
 import { branchFor, checkFiles, COMMENT_MARKER, folderOf, slugOf } from "./lane.mjs";
 import { checkPrototype, commentBody, postComment, writePrototype } from "./publish.mjs";
 
@@ -48,6 +52,11 @@ describe("the prototype's files", () => {
     });
   }
 
+  test("a prototype whose JSON escaping takes it past the cap is refused", () => {
+    const quoted = (path) => ({ path, content: '"'.repeat(100_000) });
+    assert.match(checkPrototype({ skill: "pressure-test", summary: "s", files: [quoted("a.html"), quoted("b.html")] }).join(";"), /as JSON, over 240000/);
+  });
+
   test("a prototype past the size cap is refused", () => {
     assert.match(checkFiles([file("a.html", "x".repeat(130_000))]).join(";"), /over 120000/);
   });
@@ -58,6 +67,28 @@ describe("the prototype's files", () => {
       "skill is neither explore-directions nor pressure-test",
       "summary is not text of 1 to 2000 characters",
     ]);
+  });
+});
+
+describe("staging the prototype plugin", () => {
+  test("the skills' load-time ecosystem command becomes its answer, so the no-Bash build can load them", () => {
+    const dir = tempDir("work-prototype-issue-stage-");
+    const root = join(dir, "repo");
+    const skill = join(dir, "stage/plugins/prototype/skills/pressure-test");
+    mkdirSync(root, { recursive: true });
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(root, "package.json"), "{}");
+    writeFileSync(join(skill, "SKILL.md"), 'Project ecosystems: !`${CLAUDE_SKILL_DIR}/scripts/detect-ecosystems.sh 2>/dev/null || echo "none detected"`\n');
+    assert.deepEqual(precomputeSkills(join(dir, "stage"), root), []);
+    assert.equal(readFileSync(join(skill, "SKILL.md"), "utf8"), "Project ecosystems: package.json\n");
+  });
+
+  test("any other load-time command is named, so the stage refuses it", () => {
+    const dir = tempDir("work-prototype-issue-stage-");
+    const skill = join(dir, "stage/plugins/prototype/skills/x");
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), "Now: !`date`\n");
+    assert.deepEqual(precomputeSkills(join(dir, "stage"), dir), ["prototype/skills/x/SKILL.md"]);
   });
 });
 
@@ -225,9 +256,9 @@ describe("the tracker comment", () => {
     assert.equal(ready.calls.filter(({ path }) => path.endsWith("/issues/12/comments")).length, 1);
   });
 
-  test("links the folder on the branch, mentions no one and carries the lane marker", () => {
+  test("links the folder on the branch, mentions no one and carries the lane marker and heading", () => {
     const body = commentBody(args);
-    assert.ok(body.startsWith(`${COMMENT_MARKER}\n`));
+    assert.ok(body.startsWith(`${COMMENT_MARKER}\n### work-prototype-issue / post-prototype-comment\n`), body);
     assert.ok(body.includes("(https://github.com/o/r/tree/dossier/12-try-a-layout/12-try-a-layout/prototype)"), body);
     assert.ok(!/(^|\s)@someone/.test(body), body);
     assert.ok(!body.includes("<!-- x"), body);

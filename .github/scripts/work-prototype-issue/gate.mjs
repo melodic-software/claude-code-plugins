@@ -1,5 +1,5 @@
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -101,11 +101,38 @@ export function modelTools(workspace) {
   return { allowed: fill(allowed), disallowed: fill(disallowed) };
 }
 
+const ECOSYSTEM_FILES = new Set(["package.json", "pyproject.toml", "Cargo.toml", "go.mod"]);
+const ECOSYSTEM_INJECTION = /!`[^`]*detect-ecosystems\.sh[^`]*`/g;
+const INJECTION = /!`/;
+
+export function ecosystemsOf(root) {
+  const found = readdirSync(root).filter((name) => ECOSYSTEM_FILES.has(name) || /\.(slnx|sln)$/.test(name)).sort();
+  return found.length > 0 ? found.join(", ") : "none detected";
+}
+
+export function precomputeSkills(stage, root) {
+  const ecosystems = ecosystemsOf(root);
+  const left = [];
+  for (const file of readdirSync(join(stage, "plugins"), { recursive: true })) {
+    if (!/(^|\/)SKILL\.md$/.test(file)) continue;
+    const path = join(stage, "plugins", file);
+    const text = readFileSync(path, "utf8").replaceAll(ECOSYSTEM_INJECTION, () => ecosystems);
+    writeFileSync(path, text);
+    if (INJECTION.test(text)) left.push(file);
+  }
+  return left;
+}
+
 const multiline = (name, lines) => `${name}<<TOOLS_EOF\n${lines.join("\n")}\nTOOLS_EOF\n`;
 
 async function main(argv, env) {
   const [command] = argv;
   if (command === "prompt") {
+    const left = precomputeSkills(env.STAGE, env.BASE_DIR);
+    if (left.length > 0) {
+      for (const file of left) console.log(`::error::plugins/${file} runs a command when it loads, which the no-Bash build cannot`);
+      return 1;
+    }
     const context = JSON.parse(readFileSync(env.CONTEXT_FILE, "utf8"));
     writeFileSync(env.PROMPT_FILE, promptText(context));
     const { allowed, disallowed } = modelTools(env.GITHUB_WORKSPACE);

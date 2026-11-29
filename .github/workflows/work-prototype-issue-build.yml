@@ -170,6 +170,7 @@ jobs:
         if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/prototype-stage
+          BASE_DIR: ${{ github.workspace }}/.base
           CONTEXT_FILE: ${{ runner.temp }}/prototype-context/context.json
           PROMPT_FILE: ${{ runner.temp }}/prototype-prompt.md
           SCHEMA_FILE: ${{ runner.temp }}/prototype-schema.json
@@ -475,6 +476,7 @@ jobs:
         if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/prototype-stage
+          BASE_DIR: ${{ github.workspace }}/.base
           CONTEXT_FILE: ${{ runner.temp }}/prototype-context/context.json
           PROMPT_FILE: ${{ runner.temp }}/prototype-prompt.md
           SCHEMA_FILE: ${{ runner.temp }}/prototype-schema.json
@@ -742,6 +744,7 @@ jobs:
         if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/prototype-stage
+          BASE_DIR: ${{ github.workspace }}/.base
           CONTEXT_FILE: ${{ runner.temp }}/prototype-context/context.json
           PROMPT_FILE: ${{ runner.temp }}/prototype-prompt.md
           SCHEMA_FILE: ${{ runner.temp }}/prototype-schema.json

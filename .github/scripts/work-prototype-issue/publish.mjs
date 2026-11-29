@@ -4,7 +4,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { createGitHub } from "../lib/github-client.mjs";
-import { checkFiles, COMMENT_MARKER, LANE, SAFE_PATH } from "./lane.mjs";
+import { checkFiles, COMMENT_MARKER, LANE, MAX_TOTAL_BYTES, SAFE_PATH } from "./lane.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const SKILLS = new Set(["explore-directions", "pressure-test"]);
@@ -20,6 +20,8 @@ export function checkPrototype(value) {
   if (typeof value.summary !== "string" || value.summary.trim() === "" || value.summary.length > SUMMARY_MAX) {
     problems.push(`summary is not text of 1 to ${SUMMARY_MAX} characters`);
   }
+  const serialized = Buffer.byteLength(JSON.stringify(value));
+  if (serialized > MAX_TOTAL_BYTES) problems.push(`the prototype is ${serialized} bytes as JSON, over ${MAX_TOTAL_BYTES}`);
   return [...problems, ...checkFiles(value.files)];
 }
 
@@ -81,11 +83,18 @@ export function commentBody({ repository, branch, folder, head, round, summary }
   const url = `https://github.com/${repository}/tree/${branch.split("/").map(encodeURIComponent).join("/")}/${folder}`;
   return [
     COMMENT_MARKER,
-    `Prototype ${round === "update" ? "updated" : "built"}: [\`${folder}\`](${url}) on the dossier branch \`${branch}\`, commit ${head.slice(0, 12)}.`,
+    `### ${LANE} / post-prototype-comment`,
+    "",
+    `${round === "update" ? "Updated" : "Built"}: the prototype is in [\`${folder}\`](${url}) on the dossier branch, commit ${head.slice(0, 12)}.`,
+    "",
+    "- Open it locally from the branch; its `README.md` holds the check list. Nothing deploys it.",
+    "- Setting the Work status to `needs-prototype` again starts the next round, which reads this prototype and every listed person's comment so far.",
+    "",
+    "<details><summary>What this round built</summary>",
     "",
     plainSummary(summary),
     "",
-    "Open it locally from the branch; nothing deploys it. Setting the Work status to `needs-prototype` again starts the next round, which reads this prototype and every listed person's comment so far.",
+    "</details>",
   ].join("\n");
 }
 
