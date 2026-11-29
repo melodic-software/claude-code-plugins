@@ -97,7 +97,7 @@ jobs:
           require-pr: "false"
           require-kind: human
           app-field-id: "48484079"
-          app-field-option: ""
+          app-field-option: "88599021"
 
       - name: Install resolve-config's packages
         if: steps.who.outputs.proceed == 'true'
