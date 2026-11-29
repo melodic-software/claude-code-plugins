@@ -29,8 +29,8 @@ request.
   - `orchestrator`: decides which run starts next and starts it, doing none of its work;
   - `observability`: reads runs and state and writes only reports, digests or incident issues.
 
-  These five values are the factory's provider seams. Tracker and git host are wired-up providers,
-  and the work-items tracker adapters are the pattern for bringing your own.
+  These five values are the points where a provider plugs into the factory. Tracker and git host
+  are wired-up providers, and the work-items tracker adapters are the pattern for bringing your own.
 - **Model**: `yes` when the task runs a Claude model, `no` when it runs scripts only.
 - **Trigger**, **Inputs** and **Outputs**: the events that start it, what it reads and what it
   writes.
