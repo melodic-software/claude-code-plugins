@@ -1,4 +1,4 @@
-// test-scope: docs/upstream/* .github/workflows/maintenance-file-dead-links.yml .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json
+// test-scope: docs/upstream/* .github/workflows/maintenance-file-dead-links.yml .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-verify/fixtures/ci-status-held-log.json
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -1359,8 +1359,8 @@ const verifyJobs = (conclusionOf) => {
 const verifyFailing = (...names) => verifyJobs((name) => (names.includes(name) ? "failure" : undefined));
 const verifyHeld = (log, setup) =>
   reason({ run: upstream({ conclusion: "failure" }), ...setup }, { readLog: async (id) => (id === CAPTURED_CI.id ? log : "") });
-const verifyLog = (line) =>
-  [`2026-11-28T16:30:00.0000000Z ##[error]${line}`, "2026-11-28T16:30:00.0000001Z ##[error]Process completed with exit code 1."].join("\r\n");
+const CAPTURED_LOG = JSON.parse(readFileSync(fileURLToPath(new URL("./fixtures/ci-status-held-log.json", import.meta.url)), "utf8")).lines;
+const verifyLog = (line) => [CAPTURED_LOG[0].replace(/(##\[error\]).*/, `$1${line}`), CAPTURED_LOG[1]].join("\r\n");
 
 test("the verify-hold step and its lines are the ones ci-status's step will write", () => {
   assert.equal(VERIFY_HOLD_STEP, VERIFY_STEP);
@@ -1377,6 +1377,7 @@ test("a run that failed only on the verify hold, alone or beside another hold pr
   assert.equal(await verifyHeld(verifyLog(VERIFY_FAILED.replace("failure", "error")), verifyFailing(VERIFY_STEP)), "ok");
   assert.equal(await verifyHeld(`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(HOLD_STEP, VERIFY_STEP)), "ok");
   assert.equal(await verifyHeld(`${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(CONTRACT_STEP, VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(`${CAPTURED_LOG.join("\r\n")}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(CONTRACT_STEP, VERIFY_STEP)), "ok");
   assert.equal(await verifyHeld(`${logOf(PATH_HOLD)}\r\n${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(HOLD_STEP, CONTRACT_STEP, VERIFY_STEP)), "ok");
 });
 
@@ -1386,7 +1387,7 @@ test("a verify-hold failure the step does not account for starts nothing", async
     "another pull request": [verifyLog(VERIFY_MISSING.replace("#41:", "#42:")), verifyFailing(VERIFY_STEP)],
     "a success state": [verifyLog(VERIFY_FAILED.replace("failure", "success")), verifyFailing(VERIFY_STEP)],
     "two lines": [`${verifyLog(VERIFY_MISSING)}\r\n${verifyLog(VERIFY_FAILED)}`.replace(/\r\n[^\r\n]*exit code 1\.(?=\r\n)/, ""), verifyFailing(VERIFY_STEP)],
-    "an extra error": [`${verifyLog(VERIFY_MISSING)}\r\n2026-11-28T16:30:00.0000002Z ##[error]could not read the commit status; re-run this run.`, verifyFailing(VERIFY_STEP)],
+    "an extra error": [`${verifyLog(VERIFY_MISSING)}\r\n${verifyLog("could not read the commit status; re-run this run.").split("\r\n")[0]}`, verifyFailing(VERIFY_STEP)],
     "no line": ["2026-11-28T16:30:00.0000001Z ##[error]Process completed with exit code 1.", verifyFailing(VERIFY_STEP)],
     "the line while the step passed": [`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(HOLD_STEP)],
     "a failed review-lanes step": [`${verifyLog("'claude-review' is missing.")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(REVIEW_STEP, VERIFY_STEP)],
