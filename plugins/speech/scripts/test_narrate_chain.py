@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import elevenlabs  # noqa: E402
 import narrate  # noqa: E402
+import openai_voice  # noqa: E402
 
 SCRIPT = (
     "First line of the script.\nSecond line, with a comma.\n\nThird paragraph — last."
@@ -714,7 +715,7 @@ class OpenAIRequest(unittest.TestCase):
 
 class Verbatim(unittest.TestCase):
     def test_case_and_punctuation_do_not_count(self):
-        narrate.check_verbatim(
+        openai_voice.check_verbatim(
             "Hello, world. It's twenty-one — done!", "hello world it’s twenty one done"
         )
 
@@ -726,7 +727,7 @@ class Verbatim(unittest.TestCase):
             "Hello word.",
         ):
             with self.subTest(said=said), self.assertRaises(RuntimeError):
-                narrate.check_verbatim("Hello world.", said)
+                openai_voice.check_verbatim("Hello world.", said)
 
 
 LONG = "One two three.\n\nFour five.\n\n\nSix seven eight nine.\n\nTen."
