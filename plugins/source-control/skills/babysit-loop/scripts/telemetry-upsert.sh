@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 unset CDPATH
+# shellcheck source=../../../lib/gh.sh
+source "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"
 
 die() {
   local code="$1"
@@ -30,7 +32,7 @@ while (($#)); do
   shift 2
 done
 
-type -P gh >/dev/null 2>&1 || die 4 "gh not found; nothing written"
+gh_require 4
 
 [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && ! "/$REPO/" =~ /\.+/ ]] ||
   die 3 "--repo must be owner/repo (got '$REPO'); nothing written"

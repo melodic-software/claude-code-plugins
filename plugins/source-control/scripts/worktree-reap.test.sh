@@ -172,8 +172,9 @@ EOF
 
 WRAP_SCRIPTS="$TEST_TMPDIR/wrap-scripts"
 STALE_LOG="$TEST_TMPDIR/stale-calls.log"
-mkdir -p "$WRAP_SCRIPTS/lib"
+mkdir -p "$WRAP_SCRIPTS/lib" "$TEST_TMPDIR/lib"
 cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$WRAP_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/../lib/gh.sh" "$TEST_TMPDIR/lib/"
 cp -p "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" \
   "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" "$WRAP_SCRIPTS/"
 cat >"$WRAP_SCRIPTS/worktree-claim.sh" <<EOF

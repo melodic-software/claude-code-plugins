@@ -53,7 +53,7 @@ while (($# > 0)); do
 done
 [[ "$PR" =~ ^[0-9]+$ ]] || die 1 "a pull request number is required (use --help)"
 
-type -P "${SOURCE_CONTROL_GH:-gh}" >/dev/null 2>&1 || die 5 "${SOURCE_CONTROL_GH:-gh} not found on PATH"
+gh_require 5
 command -v jq >/dev/null 2>&1 || die 5 "jq not found on PATH"
 
 repo_args=()

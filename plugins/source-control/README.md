@@ -468,7 +468,7 @@ Remaining optional environment variables:
 | Variable | Used by | Effect |
 |---|---|---|
 | `FETCH_LOGS_SCRATCH` / `FETCH_LOGS_REPO` | `fetch-logs` | Scratch dir and repo override |
-| `SOURCE_CONTROL_GH` | scripts that source [`lib/gh.sh`](lib/gh.sh) | The gh command they run (default `gh`): point it at a drop-in wrapper that logs calls or honors a rate-limit cool-down. A value that names no executable command warns once on stderr and falls back to `gh`. The `monitor-poll.sh` event stream and `target-repo.sh` (which it runs for `--checkout`) still run the `gh` on PATH |
+| `SOURCE_CONTROL_GH` | the plugin's bash scripts, through [`lib/gh.sh`](lib/gh.sh) | The gh command they run and check for (default `gh`): point it at a drop-in wrapper that logs calls or honors a rate-limit cool-down. A value that names no executable command warns once on stderr and falls back to `gh`. Still on the `gh` on PATH: the `monitor-poll.sh` event stream, and `target-repo.sh`, `merge-readiness.sh` and `lane-push.sh`, the copies generated from the repository's `lib/` that other scripts here run |
 
 The plugin-scope finding-classification gate accepts extra posting identities via its
 `--extra-self` flag (fed from `babysit_self_logins`), added to your

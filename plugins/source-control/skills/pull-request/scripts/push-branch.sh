@@ -8,6 +8,8 @@ RESOLVER="${SCRIPT_DIR}/resolve-remote.sh"
 CONVENTION_KEY="${SCRIPT_DIR}/../../../lib/convention-key.sh"
 # shellcheck source=../../../lib/github-remote.sh
 source "${SCRIPT_DIR}/../../../lib/github-remote.sh"
+# shellcheck source=../../../lib/gh.sh
+source "${SCRIPT_DIR}/../../../lib/gh.sh"
 
 DIR=""
 BRANCH=""

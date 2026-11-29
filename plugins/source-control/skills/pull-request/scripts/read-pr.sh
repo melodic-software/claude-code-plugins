@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the view and list reads; every read is a gh call.
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -77,7 +79,7 @@ fi
 [[ "$ACTION" == list && "$DIFF" == 1 ]] && die 1 "--diff belongs to view"
 case "$STATE" in open | closed | merged | all) ;; *) die 1 "--state must be open, closed, merged or all" ;; esac
 
-command -v gh >/dev/null 2>&1 || die 5 "gh not found on PATH"
+gh_require 5
 command -v jq >/dev/null 2>&1 || die 5 "jq not found on PATH"
 
 repo_args=()
@@ -207,7 +209,7 @@ if [[ "$url" =~ ^https?://([^/]+)/([^/]+/[^/]+)/pull/[0-9]+$ ]]; then
 fi
 visibility=UNKNOWN
 if [[ -n "$repo_path" ]] && { [[ "$host" == github.com ]] ||
-  env -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN gh auth status --hostname "$host" >/dev/null 2>&1; }; then
+  (unset GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN && gh auth status --hostname "$host" >/dev/null 2>&1); }; then
   v=$(gh api --hostname "$host" "repos/$repo_path" --jq '.visibility' 2>/dev/null | tr -d '\r' | tr '[:lower:]' '[:upper:]')
   [[ "$v" =~ ^(PUBLIC|PRIVATE|INTERNAL)$ ]] && visibility="$v"
 fi

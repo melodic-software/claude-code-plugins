@@ -352,7 +352,7 @@ fi
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
 
 scripts="${WORKTREE_REAP_SCRIPTS:-$SCRIPT_DIR}"
-for s in lib/worktree-facts.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh; do
+for s in lib/worktree-facts.sh ../lib/gh.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh; do
   [[ -f "$scripts/$s" ]] || {
     printf '%s: source-control script %s not found under %s; refusing\n' "$PROG" "$s" "$scripts"
     exit 2
