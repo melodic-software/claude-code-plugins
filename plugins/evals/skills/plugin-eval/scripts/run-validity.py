@@ -416,8 +416,11 @@ READ_ONLY_TARGET = re.compile(
 SANDBOX_PROTECTED = tuple(
     tuple(p.split("/"))
     for p in (
-        ".claude .mcp.json .bashrc .bash_profile .profile .zshrc .zprofile"
-        " .gitconfig .vscode .idea .git/hooks .git/config"
+        ".claude/settings.json .claude/settings.local.json .claude/skills"
+        " .claude/agents .claude/commands .claude/hooks .claude/workflows"
+        " .claude/scheduled_tasks.json .claude/.cc-writes .mcp.json .bashrc"
+        " .bash_profile .profile .zshrc .zprofile .gitconfig .vscode .idea"
+        " .git/hooks .git/config"
     ).split()
 )
 MIN_BASH_CALLS = 2
@@ -940,7 +943,8 @@ def in_run_sandbox(path, sandbox):
 def sandbox_protected(path):
     """True when a relative path, so one in the workspace, is one
     SANDBOX_PROTECTED names or lies inside one: the shell sandbox write-protects
-    those by design (https://code.claude.com/docs/en/sandboxing#protected-paths),
+    those by design (https://code.claude.com/docs/en/sandboxing#protected-paths;
+    .claude/.cc-writes per https://github.com/anthropics/claude-code/issues/79945),
     so a read-only refusal there is the sandbox working."""
     if rooted(path):
         return False

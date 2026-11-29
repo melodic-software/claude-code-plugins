@@ -1368,6 +1368,7 @@ class RunValidityTest(unittest.TestCase):
         for name, path in (
             ("sb-protected-and-not", "dist/app.js"),
             ("sb-claude-lookalike", ".claude-notes"),
+            ("sb-claude-unprotected", ".claude/cache/out.json"),
             ("sb-git-lookalike", ".git/ORIG_HEAD.lock"),
         ):
             text = (
