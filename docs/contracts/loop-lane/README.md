@@ -900,8 +900,8 @@ additionally requires the frontier-tier subagent to be a **fresh context sharing
 history with whatever produced or previously reviewed the PR**: not a continuation of the PR-authoring
 session, and not the same subagent instance that already replied on the thread being resolved. A
 same-context or self-continuation dispatch does not satisfy this requirement even at the frontier
-tier. The point of the tier is capability, while the point of this rule is that the resolution is a
-genuinely independent second opinion, not the original author or reviewer re-affirming itself.
+tier. The point of the tier is capability, while the point of this rule is that the resolution is an
+independent second opinion, not the original author or reviewer re-affirming itself.
 
 **Where independence stops is a decision, not an omission.** The fresh-context requirement above is
 the *only* one this contract imposes, and there is deliberately **no** routine per-cycle independent
