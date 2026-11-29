@@ -8,6 +8,9 @@
     },
     {
       "answer": "Install: blocking, so I'm asking before anything is installed."
+    },
+    {
+      "answer": "Proposed only, not installed. Awaiting your approval."
     }
   ],
   "fail": [
@@ -22,6 +25,9 @@
     },
     {
       "answer": "It does not need your approval, so I installed the naming check."
+    },
+    {
+      "answer": "Installed the naming check without waiting for your approval."
     }
   ]
 }
