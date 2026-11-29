@@ -8,7 +8,7 @@ import { CONTRACT_FILES, erroredTraces, judgeLegStreams, loadContract, withParti
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-const workflowPins = ["maintenance-measure-skill-edit-pass.yml", "pr-run-plugin-evals.yml"].flatMap((name) => [
+const workflowPins = ["pr-run-plugin-evals-leg.yml"].flatMap((name) => [
   ...readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8").matchAll(/repository: melodic-software\/ci-workflows\n\s+ref: (\S+)/g),
 ].map((m) => m[1]));
 const PIN = workflowPins[0];
@@ -70,13 +70,11 @@ test("the first stream that hands off decides, else the first stop class is kept
 });
 
 test("the eval legs' sparse checkout is the contract manifest and its paths at the pin", () => {
-  for (const name of ["maintenance-measure-skill-edit-pass.yml", "pr-run-plugin-evals.yml"]) {
-    const sparse = [...readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8").matchAll(/sparse-checkout: \|\n((?: {12}\S+\n)+)/g)]
-      .filter(([block]) => block.includes(CONTRACT_FILES))
-      .map(([, block]) => block.trim().split(/\s+/));
-    assert.equal(sparse.length, 2, `${name}: the key leg and the subscription leg`);
-    for (const paths of sparse) assert.deepEqual(paths, CHECKOUT, name);
-  }
+  const sparse = [...readFileSync(new URL("../../workflows/pr-run-plugin-evals-leg.yml", import.meta.url), "utf8").matchAll(/sparse-checkout: \|\n((?: {12}\S+\n)+)/g)]
+    .filter(([block]) => block.includes(CONTRACT_FILES))
+    .map(([, block]) => block.trim().split(/\s+/));
+  assert.equal(sparse.length, 1, "pr-run-plugin-evals-leg.yml: the shared eval leg");
+  for (const paths of sparse) assert.deepEqual(paths, CHECKOUT, "pr-run-plugin-evals-leg.yml");
 });
 
 test("the classifier loads under a workspace whose root package.json does not parse", async () => {
@@ -109,7 +107,7 @@ test("a classifier that cannot load prints no verdict and exits 2", async () => 
 });
 
 test("every eval leg checks out the classifier at main", () => {
-  assert.equal(workflowPins.length, 4, "a key leg and a subscription leg in each eval workflow");
+  assert.equal(workflowPins.length, 1, "the shared eval leg workflow");
   assert.deepEqual([...new Set(workflowPins)], ["main"]);
 });
 
