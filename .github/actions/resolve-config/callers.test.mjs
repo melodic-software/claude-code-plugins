@@ -2163,7 +2163,7 @@ const NAMED_ACCESS = String.raw`\s*\.\s*[\w-]|\s*\[\s*['"][\w-]+['"]\s*\]`;
 const BARE_SECRETS = new RegExp(String.raw`(?<![\w.-])secrets(?![\w-])(?!${NAMED_ACCESS})`, "i");
 function secretRefs(node, key = "", refs = new Set()) {
   if (typeof node === "string") {
-    for (const [, dotted, quoted] of node.matchAll(/secrets\.([\w-]+)|secrets\[\s*['"]([\w-]+)['"]\s*\]/gi)) refs.add(dotted ?? quoted);
+    for (const [, dotted, quoted] of node.matchAll(/secrets\s*\.\s*([\w-]+)|secrets\[\s*['"]([\w-]+)['"]\s*\]/gi)) refs.add(dotted ?? quoted);
     const expressions = key === "if" ? [node] : [...node.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((m) => m[1]);
     if (expressions.some((expression) => BARE_SECRETS.test(expression))) refs.add(ALL_SECRETS);
   } else if (Array.isArray(node)) {
@@ -10098,14 +10098,26 @@ test("maintenance-scan-architecture-find.yml: key, subscription and fallback leg
   assert.equal(secretRefs({ env: legDoc.env }).size, 0, "the leg workflow env reads no secret");
   const { steps, ...legWithoutSteps } = leg;
   assert.equal(secretRefs(legWithoutSteps).size, 0, "the leg job reads no secret outside its steps");
-  const readers = steps.filter((s) => secretRefs(s).size > 0);
-  assert.deepEqual(readers.map((s) => s.id), ["credential-key", "credential-subscription", "credential-fallback", "run"], "only the launcher and the presence checks read a secret");
+  const reads = steps.flatMap((step, i) =>
+    Object.entries(step).flatMap(([field, value]) =>
+      (value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value).map(([sub, v]) => [`${field}.${sub}`, { [field]: { [sub]: v } }]) : [[field, { [field]: value }]])
+        .map(([path, node]) => [`${step.id ?? i}.${path}`, [...secretRefs(node)]])
+        .filter(([, refs]) => refs.length > 0),
+    ),
+  );
+  assert.deepEqual(
+    reads,
+    [
+      ...["key", "subscription", "fallback"].map((name) => [`credential-${name}.with.credential-set`, ["credential"]]),
+      ...["api-key", "subscription-token", "fallback-token"].map((slot) => [`run.with.${slot}`, ["credential"]]),
+    ],
+    "no step field reads a secret but each presence check's credential-set and the launcher's three credential slots",
+  );
   for (const name of ["key", "subscription", "fallback"]) {
     const check = legStep(`credential-${name}`);
     assert.equal(check.with.leg, name);
     assert.equal(check.if, `steps.models.outcome == 'success' && inputs.leg == '${name}'`);
     assert.equal(check.with["credential-set"], "${{ secrets.credential != '' }}");
-    assert.equal(Object.values(check.with).filter((v) => secretRefs(String(v)).size > 0).length, 1, `credential-${name} reads only the presence of its credential`);
   }
   assert.ok(!JSON.stringify(leg).includes("secrets.AUTOMATIONS_") && !JSON.stringify(leg).includes("secrets.FALLBACK_"), "the leg names no secret but its own credential");
   assert.deepEqual(
