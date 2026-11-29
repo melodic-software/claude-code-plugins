@@ -819,7 +819,12 @@ vpr() {
 }
 export STUB_STATUS
 verify_case() { LANE_PATH=$VERIFY expect "$@"; }
-STUB_PR="$(vpr)" STUB_LANE_RUNS="$(vruns)" STUB_RUNS="$(vruns "$(vrun 9)")" STUB_RUN_SEQ=''
+STUB_PR="$(vpr)" STUB_LANE_RUNS="$(vruns)" STUB_RUN_SEQ=''
+
+STUB_RUNS="$(vruns "$(vrun 9 | jq -c '.head_repository.full_name = "someone/fork"')")" STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success)"
+verify_case "a verdict naming a fork head re-runs nothing: its ci-status run is not this repository's" 0 "No pr-require-checks run on $HEAD yet"
+check_reran 0 "a fork head on the verify path: no job id or record"
+STUB_RUNS="$(vruns "$(vrun 9)")"
 
 STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success)"
 verify_case "a verify step that failed under a pr-verify success is re-run" 0 "ci-status of run 9 ended '$VSTEP' with failure, but pr-verify's status on $HEAD is now success."
