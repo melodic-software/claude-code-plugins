@@ -135,14 +135,33 @@ rm -rf "$repo"
 mk_repo repo
 mkdir -p "$repo/plugins/p/evals/case-c" "$repo/plugins/p/evals/fixtures/pages/sub"
 printf 'bash ../fixtures/stage-pages.sh\n' >"$repo/plugins/p/evals/case-c/scaffold.sh"
-printf 'cp -R "../fixtures/pages" pages\n' >"$repo/plugins/p/evals/fixtures/stage-pages.sh"
+cat >"$repo/plugins/p/evals/fixtures/stage-pages.sh" <<'SH'
+cp -R "$(dirname "$0")/pages" pages
+SH
 printf 'x\n' >"$repo/plugins/p/evals/fixtures/pages/one.md"
 printf 'x\n' >"$repo/plugins/p/evals/fixtures/pages/sub/two.md"
-if run_check "$repo" >/dev/null; then ok "every file under a fixture directory a seeder copies wholesale passes --check"; else fail "wholesale-copied directory wrongly flagged: $(run_check_out "$repo")"; fi
-printf 'cp "../fixtures/pages/one.md" one.md\n' >"$repo/plugins/p/evals/fixtures/stage-pages.sh"
+if run_check "$repo" >/dev/null; then ok "every file under a fixture directory a helper copies from its own directory passes --check"; else fail "helper-copied directory wrongly flagged: $(run_check_out "$repo")"; fi
+cat >"$repo/plugins/p/evals/fixtures/stage-pages.sh" <<'SH'
+cp -R "$(dirname "${BASH_SOURCE[0]}")"/pages pages
+SH
+if run_check "$repo" >/dev/null; then ok "the BASH_SOURCE own-directory form also consumes the directory"; else fail "BASH_SOURCE form not matched: $(run_check_out "$repo")"; fi
+printf 'bash ../fixtures/stage-pages.sh\ncp -R ../fixtures/pages pages\n' >"$repo/plugins/p/evals/case-c/scaffold.sh"
+printf ': no copy\n' >"$repo/plugins/p/evals/fixtures/stage-pages.sh"
+if run_check "$repo" >/dev/null; then ok "every file under a fixture directory a scaffold copies wholesale passes --check"; else fail "scaffold-copied directory wrongly flagged: $(run_check_out "$repo")"; fi
+printf 'bash ../fixtures/stage-pages.sh\n' >"$repo/plugins/p/evals/case-c/scaffold.sh"
+cat >"$repo/plugins/p/evals/fixtures/stage-pages.sh" <<'SH'
+cp "$(dirname "$0")/pages/one.md" one.md
+SH
 out="$(run_check_out "$repo")"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"ORPHANED FIXTURE"*"pages/sub/two.md"* && "$out" != *"pages/one.md is"* ]]; then ok "a seeder naming one file under a directory consumes only that file"; else fail "per-file directory reference consumed siblings: rc=$rc out='$out'"; fi
+cat >"$repo/plugins/p/evals/fixtures/stage-pages.sh" <<'SH'
+mkdir -p pages
+cp ../fixtures/pages/one.md pages/one.md
+SH
+out="$(run_check_out "$repo")"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"ORPHANED FIXTURE"*"pages/sub/two.md"* && "$out" != *"pages/one.md is"* ]]; then ok "an output directory sharing the fixture directory's name consumes nothing"; else fail "output directory name consumed the fixture directory: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo
