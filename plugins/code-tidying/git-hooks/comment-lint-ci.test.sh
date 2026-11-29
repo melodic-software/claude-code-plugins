@@ -249,6 +249,22 @@ out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1 >/dev/null)"
 check '--level names an invalid base value on stderr' '1' "$(grep -c '^comment-lint-ci: comment_lint .*loud' <<<"$out")"
 check '--level prints off for an invalid base value' 'off' "$(level_of "$clone")"
 
+clone="$(new_clone level-unset off)"
+printf 'comment_posture: necessary\n' >"$TMP/origin.level-unset/$TEAM"
+commit_all "$TMP/origin.level-unset" 'the base sets no comment_lint'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+out="$(level_of "$clone")"
+check '--level exits 0 when no layer sets comment_lint' '0' "$?"
+check '--level prints off when no layer sets comment_lint' 'off' "$out"
+
+clone="$(new_clone level-nofile off)"
+git -C "$TMP/origin.level-nofile" rm -q "$TEAM"
+commit_all "$TMP/origin.level-nofile" 'the base has no comment settings file'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+check '--level prints off when the base has no settings file' 'off' "$(level_of "$clone")"
+
 usage_exit() {
   (cd "$clone" && bash "$SUT" "$@" >/dev/null 2>&1)
   echo "$?"
