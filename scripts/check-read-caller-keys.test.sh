@@ -216,6 +216,16 @@ run_case "a read caller passing another role's key as a reusable's declared secr
   "mk_leg credential && call_leg ISSUE_LANE_CLAUDE_API_KEY" \
   "$CALLER:14: reads secrets.ISSUE_LANE_CLAUDE_API_KEY"
 
+run_case "a reusable with another trigger reading a secret it declares fails" 1 \
+  "mk_leg credential && call_leg PR_UNBLOCK_CLAUDE_API_KEY && sed -i 's/^  workflow_call:\$/  push:\n  workflow_call:/' $LEG" \
+  "$LEG:14: reads secrets.credential, which is not on the read-run allowlist"
+
+run_case "a read caller with another trigger reading secrets it declares under workflow_call fails" 1 \
+  "{ printf 'on:\n  pull_request:\n  workflow_call:\n    secrets:\n      deploy_token:\n        required: false\n      issue_lane_claude_api_key:\n        required: false\n'; tail -n +2 $CALLER; } >$CALLER.new && mv $CALLER.new $CALLER &&
+   printf '  model:\n    permissions: {}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo model\n        env:\n          KEY: \${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}\n          OTHER: \${{ secrets.DEPLOY_TOKEN }}\n' >>$CALLER" \
+  "$CALLER:24: reads secrets.ISSUE_LANE_CLAUDE_API_KEY, which is in neither the shared read-run set nor pr-unblock.yml's CALLER_SECRETS entry" \
+  "$CALLER:25: reads secrets.DEPLOY_TOKEN, which is not on the read-run allowlist"
+
 append_check_job() {
   printf '  %s:\n    permissions:\n      id-token: write\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          ref: %s\n' \
     "$1" "$2" >>"$READ"

@@ -351,7 +351,15 @@ function check(file) {
   const carrierPair = carrierPairOf(file, doc);
   const carrierPasses = carrierPassesOf(doc);
   const name = path.basename(file);
-  const declaredSecrets = doc.toJS()?.on?.workflow_call?.secrets;
+  const on = doc.toJS()?.on;
+  const triggers =
+    typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {});
+  const callOnly =
+    triggers.length === 1 &&
+    triggers[0] === "workflow_call" &&
+    !callers.has(file) &&
+    !CALLER_SECRETS.has(name);
+  const declaredSecrets = callOnly ? on?.workflow_call?.secrets : null;
   const declared = new Set(
     Object.keys(declaredSecrets && typeof declaredSecrets === "object" ? declaredSecrets : {})
       .map((secret) => secret.toLowerCase().replaceAll("-", "_")),
