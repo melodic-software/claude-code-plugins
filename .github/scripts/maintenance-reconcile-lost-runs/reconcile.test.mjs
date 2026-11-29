@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch, RateLimitStop } from "../../actions/log-api-budget/rate-guard.mjs";
 import { deferResets, stopRecordLine } from "../../actions/check-kill-switch/stop-record.mjs";
-import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_STEP, RATE_WRITE_STEP, RATER, RATER_LEGS, RATER_RESOLVE_STEP, RATER_SWITCH_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, MISSING_REVIEW_NOTE, PENDING_BACKOFF_MINUTES, PENDING_REVIEW_NOTE, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
+import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_STEP, RATE_WRITE_STEP, RATER, RATER_LEGS, RATER_RESOLVE_STEP, RATER_SWITCH_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, MISSING_REVIEW_NOTE, PENDING_BACKOFF_MINUTES, PENDING_REVIEW_NOTE, pendingReviewNoted, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
 import { listCommits } from "../lib/trusted-actors.fixtures.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -3045,6 +3045,27 @@ test("a label hold beside a review stop is neutral: the stopped review re-runs, 
   assert.equal(reviewStopsAmidGateNotes([laneNote(CONTRACT_FAILED_LINE), laneNote(DO_NOT_MERGE_LINE), EXIT_LINE]), false, "a do-not-merge hold alone");
   assert.equal(reviewStopsAmidGateNotes([...stops, laneNote(CONTRACT_FAILED_LINE), EXIT_LINE]), false, "a contract failure with no label hold beside the stops");
   assert.equal(reviewStopsAmidGateNotes([...stops, laneNote(NEEDS_HUMAN_LINE.replace("Removing the label", "Removing it")), EXIT_LINE]), false, "a hold note of another shape");
+});
+
+const VERIFY_MISSING_LINE = `#1: pr-verify has no verdict on ${sha(1)} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
+const VERIFY_FAILED_LINE = `#1: pr-verify's status on ${sha(1)} is failure; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
+
+const CI_STATUS_FLOOR = fixture("annotations-floor.json")["ci-status-133584509558"];
+const capturedNote = (message) => ({ ...CI_STATUS_FLOOR.find((note) => note.annotation_level === "failure"), message });
+const CAPTURED_EXIT = capturedNote("Process completed with exit code 1.");
+
+test("a verify-hold line is a companion to a review stop, a pending review and a floor note, never a cause alone", () => {
+  const verify = [capturedNote(VERIFY_FAILED_LINE), CAPTURED_EXIT];
+  assert.equal(reviewStopsAmidGateNotes([capturedNote(STOPPED_LINE), CAPTURED_EXIT, ...verify]), true, "a review stop beside the verify hold");
+  assert.equal(reviewStopsAmidGateNotes(verify), false, "the verify hold alone");
+  assert.equal(pendingReviewNoted([capturedNote(LANE_PENDING_LINE), CAPTURED_EXIT, capturedNote(VERIFY_MISSING_LINE), CAPTURED_EXIT]), true, "a pending review beside the verify hold");
+  assert.equal(pendingReviewNoted([capturedNote(LANE_PENDING_LINE), CAPTURED_EXIT, CAPTURED_EXIT]), false, "a second exit with no verify hold");
+  assert.equal(pendingReviewNoted([capturedNote(LANE_PENDING_LINE), CAPTURED_EXIT, capturedNote(VERIFY_MISSING_LINE), capturedNote(VERIFY_FAILED_LINE), CAPTURED_EXIT, CAPTURED_EXIT]), false, "two verify-hold lines");
+  assert.equal(pendingReviewNoted(verify), false, "the verify hold alone");
+  assert.equal(floorNoted(CI_STATUS_FLOOR), true, "the captured ci-status floor notes");
+  assert.equal(floorNoted([...CI_STATUS_FLOOR, ...verify]), true, "a floor note beside the verify hold");
+  assert.equal(floorNoted(verify), false, "the verify hold alone");
+  assert.equal(floorNoted([...CI_STATUS_FLOOR, capturedNote(VERIFY_FAILED_LINE.replace("failure", "success")), CAPTURED_EXIT]), false, "a success state is no verify-hold line");
 });
 
 test("a follow-up tick names itself in a notice with its queued and planned counts", async (t) => {

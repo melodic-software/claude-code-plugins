@@ -233,8 +233,9 @@ condition 1 and the actor and author parts of condition 2).
   `ci-status-rerun-workflow` adds a second recorder for the upstream run only:
   `pr-dispatch-feedback.yml`'s `rerun-ci-status` job, which uploads
   `rerun-ci-status-<run id>-<attempt>-<head_sha>` immediately before it re-runs a ci-status job,
-  naming the attempt that re-run starts. Its upstream is a completed review run or a completed
-  `pr-review-approved.yml` relay of an approval by a listed human. A github-actions[bot] upstream at attempt 2 or later is
+  naming the attempt that re-run starts. Its upstream is a completed review run, a completed
+  `pr-review-approved.yml` relay of an approval by a listed human, or a completed `pr-verify.yml`
+  run that uploaded a verdict. A github-actions[bot] upstream at attempt 2 or later is
   checked as above against `GET /actions/runs/{id}/attempts/{attempt}` and that name (at attempts 2
   and 3 the reconciler's name is read first), except that the recording run's `event` must be
   `workflow_run` and its `actor` is not checked, since such a run runs the default branch's file,

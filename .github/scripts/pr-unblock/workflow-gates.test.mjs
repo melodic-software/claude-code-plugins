@@ -365,6 +365,7 @@ test("pr-dispatch-feedback.yml re-runs ci-status for a completed review run of a
       "github.event.workflow_run.repository.full_name": repo,
       "github.event.workflow_run.head_repository.full_name": repo,
       "github.event.workflow_run.head_branch": "feat/x",
+      "needs.post-verify-notes.outputs.verdict-head": "",
       ...overrides,
     });
   assert.equal(runs(), true);
@@ -389,6 +390,7 @@ test("pr-dispatch-feedback.yml re-runs ci-status after a relayed review, not a p
     "github.event.workflow_run.conclusion": "success",
     "github.event.workflow_run.repository.full_name": repo,
     "github.event.workflow_run.head_repository.full_name": repo,
+    "needs.post-verify-notes.outputs.verdict-head": "",
   };
   assert.equal(
     evaluate(gate, {
@@ -416,6 +418,41 @@ test("pr-dispatch-feedback.yml re-runs ci-status after a relayed review, not a p
   const upstreams = text.match(/\n    workflows: \[([^\]]*)\]\n/)[1].split(",").map((name) => name.trim());
   assert.ok(upstreams.includes("PR Review Approved"), "PR Review Approved is a workflow_run upstream");
   assert.ok(!upstreams.includes("PR Unblock"), "PR Unblock is no workflow_run upstream");
+});
+
+test("pr-dispatch-feedback.yml re-runs ci-status after a PR Verify run that uploaded a verdict, once the approval lift has run", () => {
+  const { gate, needs } = jobGate("pr-dispatch-feedback.yml", "rerun-ci-status");
+  assert.deepEqual(needs, ["post-verify-notes", "lift-verify-fail"]);
+  const repo = "melodic-software/claude-code-plugins";
+  const verdict = (o = {}, status) =>
+    evaluateIn(
+      gate,
+      {
+        "github.ref": "refs/heads/main",
+        "github.repository": repo,
+        "github.event.workflow_run.path": ".github/workflows/pr-verify.yml",
+        "github.event.workflow_run.event": "workflow_run",
+        "github.event.workflow_run.head_branch": "main",
+        "github.event.workflow_run.conclusion": "success",
+        "github.event.workflow_run.repository.full_name": repo,
+        "github.event.workflow_run.head_repository.full_name": repo,
+        "needs.post-verify-notes.outputs.verdict-head": "a".repeat(40),
+        ...o,
+      },
+      { status },
+    );
+  assert.equal(verdict(), true);
+  assert.equal(verdict({ "github.event.workflow_run.conclusion": "failure" }), true, "a FAIL verdict run");
+  assert.equal(verdict({}, "failure"), true, "a failed lift or notes job does not stop the re-run");
+  assert.equal(verdict({}, "cancelled"), false);
+  assert.equal(verdict({ "needs.post-verify-notes.outputs.verdict-head": "" }), false, "a run that uploaded no verdict");
+  assert.equal(verdict({ "github.event.workflow_run.event": "pull_request" }), false);
+  assert.equal(verdict({ "github.event.workflow_run.head_branch": "feat/x" }), false);
+  assert.equal(verdict({ "github.event.workflow_run.conclusion": "skipped" }), false);
+  assert.equal(verdict({ "github.ref": "refs/heads/feat/x" }), false);
+  const text = read("pr-dispatch-feedback.yml");
+  assert.ok(text.includes("      HEAD_SHA: ${{ needs.post-verify-notes.outputs.verdict-head || github.event.workflow_run.head_sha }}\n"));
+  assert.ok(text.includes("      PR_NUMBER: ${{ needs.post-verify-notes.outputs.verdict-pr || github.event.workflow_run.pull_requests[0].number }}\n"));
 });
 
 test("pr-review-approved.yml relays only an approval of a same-repository PR, with no permission", () => {
