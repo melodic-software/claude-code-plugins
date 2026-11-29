@@ -123,7 +123,7 @@ check "every check passing exits 0 with the statement on stdout" \
 check "a diff with no skill file skips changed-skills" \
   '[[ $ERR == *"SKIP changed-skills (no changed skill file)"* && $ERR != *"check-changed-skills ran"* ]]'
 check "every hygiene gate the runner does not run is named CI only" \
-  '[[ $ERR == *"CI only: zizmor ("* && $ERR == *"CI only: actionlint ("* && $ERR == *"CI only: gitleaks ("* ]]'
+  '[[ $ERR == *"CI only: runner-policy ("* && $ERR == *"CI only: actionlint ("* && $ERR == *"CI only: gitleaks ("* ]]'
 check "a gate the runner runs is not named CI only" \
   '[[ $ERR != *"CI only: markdown "* && $ERR != *"CI only: spoke-plugin-root "* && $ERR != *"CI only: typos "* && $ERR != *"CI only: machine-specific-paths "* ]]'
 check "a diff with no file of a scanned type skips machine-specific-paths" \
