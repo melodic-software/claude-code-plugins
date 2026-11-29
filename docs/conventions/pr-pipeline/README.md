@@ -370,8 +370,10 @@ cannot (`Resource not accessible by integration`). A withheld fail (a verdict wh
 is shaped like a credential, or whose step stopped on the credential scan, which `write-verdict.mjs`
 alone records as `withheld: true`) also holds for a person, and no fix round works past it, since a later clean commit rotates nothing: at
 whatever head the PR has moved to, and in any state, so a closed PR that reopens stays held, it takes
-the human-gated label and, once per head, a comment with a `security` stop reason, and an open PR
-leaves the merge queue (`post-verify-notes` dequeues it at any head). That
+the human-gated label and, once per head, a comment with a `security` stop reason. For an open
+queued PR, `post-verify-notes` also tries a dequeue at any head on `GITHUB_TOKEN`; GitHub refuses
+it, so the job fails and the PR stays queued until `ci-status` fails its merge group, while the
+label keeps it held. That
 comment keeps the label through every clear path (`clear-escalations`, `enable-auto-merge`'s lift,
 `ci-status`'s cost-hold clear) until a person removes the label. A failure in the hold still posts
 the notes, then fails the job. A note that starts with a path the PR changes goes on
@@ -2456,8 +2458,8 @@ job, right after its lane token, runs `dequeue-failed.mjs`: it reads the queue e
 `GITHUB_TOKEN` and, only while the pull request is queued at that head, dequeues it with the lane
 token through `leaveQueueOnHold`, which writes the `hold-label-dequeue` outcome line. The run keeps
 no post-merge report, so its arm step skips and it never arms; its `pr-merge-wake` outcome is
-`pr-verify failed: <outcome>`. A withheld fail takes the same path, and its credential hold also
-dequeues it at any head.
+`pr-verify failed: <outcome>`. A withheld fail takes the same path, so it is dequeued only at the
+judged head; at a later head its credential hold's own dequeue is refused (above).
 
 Each verifier read is a full read. The arm step's skip records (`merge.skip-unchanged`) cross runs
 only as the `pr-merge-verify-answers` artifact of a scheduled or hand-started run on main
