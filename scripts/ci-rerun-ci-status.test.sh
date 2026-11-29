@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-verify/fixtures/status-api.json
+# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -788,14 +788,16 @@ if [[ ! -e "$TMP_ROOT/rt/api-budget/github-token" ]]; then ok "no reading is kep
 VERIFY=.github/workflows/pr-verify.yml
 VSTEP='Require a pr-verify pass on this head'
 vjob() {
-  jq -cn --arg v "$1" --arg other "${2:-}" --arg st "${3:-completed}" '
-    ([{name: "Aggregate lane results", conclusion: "success"},
-      {name: "Fail on the contract or draft policy", conclusion: (if $other == "" then "skipped" else "failure" end)},
-      {name: "Require both review lanes on this head", conclusion: "success"}]
-      + (if $v == "absent" then [] else [{name: "Require a pr-verify pass on this head"} + (if $v == "" then {} else {conclusion: $v} end)] end)) as $steps
-    | {jobs: [{id: 7, name: "lint-repo", status: "completed"},
-        {id: 77, name: "ci-status", status: $st, started_at: "2026-10-23T09:50:00Z", steps: $steps}
-        + (if $st != "completed" then {} elif any($steps[]; .conclusion == "failure") then {conclusion: "failure"} else {conclusion: "success"} end)]}'
+  jq -c --arg v "$1" --arg other "${2:-}" --arg st "${3:-completed}" --arg vstep "$VSTEP" '
+    .jobs |= map(if .name != "CI Status" then . else
+      .id = 77 | .status = $st | .started_at = "2026-10-23T09:50:00Z"
+      | .steps |= [.[]
+          | if .name == "Fail on the contract or draft policy" and $other != "" then .conclusion = "failure" else . end
+          | ., (select(.name == "Require both review lanes on this head" and $v != "absent")
+              | {name: $vstep} + (if $v == "" then {} else {conclusion: $v} end))]
+      | if $st != "completed" then del(.conclusion)
+        elif any(.steps[]; .conclusion == "failure") then .conclusion = "failure" else .conclusion = "success" end
+    end)' "$ROOT/plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json"
 }
 pv_status() {
   jq -c --arg s "$1" --argjson extra "${2:-0}" '.combined_status
