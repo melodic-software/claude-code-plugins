@@ -2976,7 +2976,8 @@ test("the stale-stop sweep leaves a passing or newer status, an open thread, a r
     ["no status", { statuses: [] }],
     ["another account's status", { statuses: [{ ...STOP, creator: { login: "someone" } }] }],
     ["an unresolved thread", { threads: [{ isResolved: false, comments: { nodes: [] } }] }],
-    ["a run since the stop", { workflowRuns: [{ id: 7, status: "completed", display_title: "PR Unblock address-feedback #42", created_at: "2026-10-17T12:05:00Z" }] }],
+    ["a run since the stop not done", { workflowRuns: [{ id: 7, status: "in_progress", display_title: "PR Unblock address-feedback #42", created_at: "2026-10-17T12:05:00Z" }] }],
+    ["three done runs since the stop", { workflowRuns: [7, 8, 9].map((id) => ({ id, status: "completed", display_title: "PR Unblock address-feedback #42", created_at: "2026-10-17T12:05:00Z" })) }],
     ["do-not-merge", { openPulls: pull({ labels: [{ name: "do-not-merge" }] }) }],
   ]) {
     const api = staleApi(options);
@@ -2987,6 +2988,12 @@ test("the stale-stop sweep leaves a passing or newer status, an open thread, a r
   const older = staleApi({ workflowRuns: [{ id: 6, status: "completed", display_title: "PR Unblock address-feedback #42", created_at: "2026-10-17T11:00:00Z" }] });
   await sweepMain(t, older);
   assert.equal(older.calls.dispatch.length, 1);
+});
+
+test("a run since the stop that finished without clearing it, such as a dispatcher-stale one, does not keep the sweep from sending the head again", async (t) => {
+  const api = staleApi({ workflowRuns: [{ id: 7, status: "completed", conclusion: "success", display_title: "PR Unblock address-feedback #42", created_at: "2026-10-17T12:05:00Z" }] });
+  await sweepMain(t, api);
+  assert.deepEqual(api.calls.dispatch.map((call) => call.inputs["pr-number"]), ["42"]);
 });
 
 const PR_MERGE_ESCALATION = {

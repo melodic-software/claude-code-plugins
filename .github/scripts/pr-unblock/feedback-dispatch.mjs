@@ -696,9 +696,17 @@ async function sweepStale({ api, pull, repository, appSenderId, log, settings, r
   if ((await api.listReviewThreads(number)).some((thread) => thread.isResolved === false)) {
     return null;
   }
-  const since = await runSince({ api, settings }, number, Date.parse(status.created_at ?? ""));
-  if (since) {
-    log(`skip: #${number}: ${settings.workflow} run ${since.id} for ${settings.activity} started after the stop on head ${head}`);
+  const stopped = Date.parse(status.created_at ?? "");
+  const since = (await api.listWorkflowRuns(settings.workflow)).filter(
+    (run) => isPrUnblockTitle(run.display_title, settings.activity, number) && !(Date.parse(run.created_at ?? "") < stopped),
+  );
+  const pending = since.find((run) => run.status !== "completed");
+  if (pending) {
+    log(`skip: #${number}: ${settings.workflow} run ${pending.id} for ${settings.activity} started after the stop on head ${head} and is not done yet`);
+    return null;
+  }
+  if (since.length >= SWEEP_HEAD_CAP) {
+    log(`skip: #${number}: ${since.length} ${settings.workflow} runs for ${settings.activity} finished since the stop on head ${head} and left it, the sweep's cap`);
     return null;
   }
   const resolved = await rest.resolveSlot({ number, head });

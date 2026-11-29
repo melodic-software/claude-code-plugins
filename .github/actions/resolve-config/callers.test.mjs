@@ -168,7 +168,7 @@ for (const [file, job, lane, laneSwitch] of [
   test(`${file}: the review runs only when the check-kill-switch job says proceed`, () => {
     const review = jobs[job];
     const gate = jobs["check-kill-switch"];
-    assertKillSwitchJob(gate, { defers: true });
+    assertKillSwitchJob(gate, { defers: true, lane: file.replace(/\.yml$/, "") });
     for (const proceed of ["true", "false", ""]) {
       const context = {
         "github.event.pull_request.draft": false,
@@ -234,7 +234,7 @@ test("pr-dispatch-feedback.yml: each job's sparse checkout holds what its steps 
   }
 });
 
-function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = {}) {
+function assertKillSwitchJob(gate, { starts = false, defers = false, notice, lane = "" } = {}) {
   assert.deepEqual(gate.permissions, { contents: "read" });
   const checkout = gate.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
   assertMainTip(gate.steps, checkout);
@@ -249,6 +249,7 @@ function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = 
     ...(starts && { budget: "true" }),
     ...(defers && { defer: "true", "defer-job": "review", "resolved-config": "${{ runner.temp }}/defer-config.json" }),
     ...(notice && { "stop-notice": notice }),
+    ...(lane && { lane, "standards-path": "${{ steps.standards.outputs.path }}" }),
   });
 }
 
@@ -1574,7 +1575,7 @@ test("pr-run-activity-read.yml: an issue run re-checks its blockers inside the s
   const budget = steps.at(-1);
   assert.equal(budget.uses, "./.base/.github/actions/log-api-budget");
   assert.equal(budget.if, "always()");
-  assert.deepEqual(check.permissions, { actions: "read", contents: "read", "id-token": "write", issues: "write" });
+  assert.deepEqual(check.permissions, { actions: "read", contents: "read", "id-token": "write", issues: "write", "pull-requests": "read" });
   assert.deepEqual(jobs.run.permissions, { contents: "read", "pull-requests": "read" });
   const first = { "inputs.issue-number": "7", "inputs.fallback": "", "steps.lease.outputs.lease": "held" };
   assert.equal(evaluate(recheck.if, first), true);
@@ -1590,13 +1591,8 @@ test("pr-run-activity-read.yml: an issue run re-checks its blockers inside the s
     assert.equal(evaluate(recheck.if, { ...first, ...change }), false, name);
   }
   const install = steps.find((step) => step.name === "Install resolve-config's packages");
-  for (const issue of ["7", ""]) {
-    for (const fallback of ["", "credit-stop", "no-key", "handoff", "fallback"]) {
-      const context = { "inputs.issue-number": issue, "inputs.fallback": fallback, "steps.lease.outputs.lease": "held" };
-      assert.equal(evaluate(install.if, context), evaluate(recheck.if, context), `install with ${JSON.stringify(context)}`);
-    }
-  }
-  assert.ok(steps.indexOf(install) < steps.indexOf(recheck));
+  assert.equal(install.if, undefined, "every leg installs the packages the kill switch's lane gate and the recheck read");
+  assert.ok(steps.indexOf(install) < steps.indexOf(steps.find((step) => step.id === "kill")) && steps.indexOf(install) < steps.indexOf(recheck));
   assert.equal(caller["resolve-issue"].with.fallback, undefined);
   assert.equal(caller["resolve-issue-fallback"].with.fallback, "fallback");
   const stop = steps.find((step) => step.name === "Stop on an open blocker");
@@ -2161,11 +2157,13 @@ const claudeReads = (...nodes) => {
   return [...refs].filter((name) => name === ALL_SECRETS || CLAUDE_CREDENTIAL.test(name)).sort();
 };
 const isApiKey = (name) => name === ALL_SECRETS || /(^|_)CLAUDE_API_KEY$|^ANTHROPIC_/i.test(name);
+const KEY_PRESENCE_CHECKS = new Set(["pr-run-plugin-evals.yml compare-prepare"]);
 function claudeSecretJobs(files = workflowFiles(), load = workflow) {
   const jobs = new Map();
   for (const file of files) {
     const doc = load(file);
     for (const [id, job] of Object.entries(doc.jobs ?? {})) {
+      if (KEY_PRESENCE_CHECKS.has(`${file} ${id}`)) continue;
       const names = claudeReads({ env: doc.env }, job);
       if (names.length) jobs.set(`${file} ${id}`, { doc, job, names });
     }
@@ -2284,6 +2282,25 @@ function gatedTriggerJobs(files = workflowFiles(), load = workflow) {
   }
   return jobs;
 }
+
+test("a job left out of the lane catalog as a key presence check only asks whether a Claude secret is set, and runs no model", () => {
+  for (const key of KEY_PRESENCE_CHECKS) {
+    const [file, id] = key.split(" ");
+    const job = workflow(file).jobs?.[id];
+    assert.ok(job, `${key} exists`);
+    assert.ok(claudeReads(job).length > 0, `${key} checks a Claude secret's presence, or it needs no entry`);
+    assert.deepEqual(claudeReads(withoutPresenceChecks(job)), [], `${key} reads no Claude secret's value`);
+    assert.equal(job.uses, undefined, `${key} calls no reusable workflow`);
+    for (const launcher of ["run-claude-cli", "claude-code-action", "claude-cli"]) {
+      assert.ok(!(job.steps ?? []).some((step) => isLauncherStep(step, launcher)), `${key} has no ${launcher} step`);
+    }
+    assert.ok(!catalogLanes().some(({ key: lane }) => lane === key), `${key} is not also a catalog lane`);
+  }
+  const reader = { steps: [{ env: { KEY: "${{ secrets.EVALS_CLAUDE_API_KEY }}" } }] };
+  const presence = { steps: [{ with: { "credential-set": "${{ secrets.EVALS_CLAUDE_API_KEY != '' }}" } }] };
+  assert.deepEqual(claudeReads(withoutPresenceChecks(reader)), ["EVALS_CLAUDE_API_KEY"], "a value read stays a read");
+  assert.deepEqual(claudeReads(withoutPresenceChecks(presence)), [], "a presence check is not a read");
+});
 
 test("lane-funding.json validates against its schema", () => {
   const validate = new Ajv2020({ allErrors: true, strict: true }).compile(JSON.parse(read("../../lane-funding.schema.json")));
@@ -8407,7 +8424,7 @@ test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () =
         `${file} ${id}: its sparse checkout lacks .github/npm-fetch.npmrc`,
       );
       const dir = checkout.with?.path ? `${checkout.with.path}/` : "";
-      const value = job.env?.npm_config_globalconfig ?? doc.env?.npm_config_globalconfig;
+      const value = steps[first].env?.npm_config_globalconfig ?? job.env?.npm_config_globalconfig ?? doc.env?.npm_config_globalconfig;
       assert.equal(value, `\${{ github.workspace }}/${dir}.github/npm-fetch.npmrc`, `${file} ${id}`);
       covered += 1;
     }
@@ -8424,7 +8441,7 @@ test("every workflow npm ci step is bounded, unretried, and skips audit and fund
       for (const step of job.steps ?? []) {
         if (!/\bnpm ci\b/.test(step.run ?? "")) continue;
         const where = `${file} ${id} "${step.name}"`;
-        const env = { ...doc.env, ...job.env };
+        const env = { ...doc.env, ...job.env, ...step.env };
         assert.equal(env.npm_config_audit, "false", `${where}: npm_config_audit`);
         assert.equal(env.npm_config_fund, "false", `${where}: npm_config_fund`);
         assert.equal(env.npm_config_fetch_timeout, "60000", `${where}: npm_config_fetch_timeout (#10061 done-when 1; same value as npm-fetch.npmrc)`);

@@ -19,6 +19,11 @@ on:
         description: Lane name recorded in lane-outcome records.
         required: true
         type: string
+      lane-block:
+        description: The lane id whose lanes.<id> block also stops the leg before its model step; empty reads no block.
+        required: false
+        type: string
+        default: ""
       base-sha:
         description: Default branch commit checked out into .base.
         required: true
@@ -221,11 +226,13 @@ jobs:
         with:
           ref: ${{ inputs.base-sha }}
           path: .base
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - name: Download standards
         id: standards
-        if: inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'
+        if: (inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch') || inputs.lane-block != ''
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
 
       - name: Set up Node
@@ -233,12 +240,19 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
+      - name: Install resolve-config's packages
+        if: inputs.lane-block != ''
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          lane: ${{ inputs.lane-block }}
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check upstream status
         id: upstream
@@ -404,6 +418,7 @@ jobs:
           ROOT: ${{ inputs.event-name == 'workflow_run' && '.head' || '.base' }}
           DETERMINISTIC: ${{ inputs.event-name == 'workflow_run' || inputs.deterministic-only }}
           CASES: ${{ inputs.cases }}
+          RUN_STAGE_HOOKS: ${{ inputs.event-name != 'workflow_run' }}
         run: bash .base/.github/scripts/plugin-eval/stage-suites.sh
 
       - name: Create the tool directories

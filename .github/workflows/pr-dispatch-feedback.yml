@@ -757,7 +757,8 @@ jobs:
             echo "::notice title=pr-verify lift::no single open pull request into main has head $HEAD_SHA; nothing to lift"
             exit 0
           fi
-          if ! state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" | node .base/.github/scripts/pr-merge/merge-holds.mjs verify-state "$number"); then
+          if ! gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" >"$RUNNER_TEMP/verify-status.json" ||
+            ! state=$(node .base/.github/scripts/pr-merge/merge-holds.mjs verify-state "$number" "$RUNNER_TEMP/verify-status.json"); then
             echo "::error::lift-verify-fail: the pr-verify status of $HEAD_SHA did not read"
             exit 1
           fi

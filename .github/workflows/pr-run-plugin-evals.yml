@@ -193,6 +193,10 @@ jobs:
       main-sha: ${{ steps.tip.outputs.sha }}
       pr-base-sha: ${{ steps.gate.outputs.pr-base-sha }}
     env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Resolve main's tip
@@ -219,12 +223,18 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          lane: pr-run-plugin-evals
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check upstream status
         id: upstream
@@ -297,6 +307,7 @@ jobs:
       leg: key
       job-id: run-eval
       lane: eval-browser-dispatch
+      lane-block: pr-run-plugin-evals
       base-sha: ${{ github.event_name == 'workflow_run' && needs.check-trigger.outputs.main-sha || github.sha }}
       event-name: ${{ github.event_name }}
       pr-base-sha: ${{ needs.check-trigger.outputs.pr-base-sha }}
@@ -336,6 +347,7 @@ jobs:
       leg: subscription
       job-id: run-eval-subscription
       lane: eval-browser-dispatch
+      lane-block: pr-run-plugin-evals
       base-sha: ${{ github.sha }}
       event-name: ${{ github.event_name }}
       prev-reason: ${{ needs.run-eval.outputs.next-reason }}
@@ -376,9 +388,13 @@ jobs:
       before-sha256: ${{ steps.arms.outputs.before-sha256 }}
       after-artifact-id: ${{ steps.after.outputs.artifact-id }}
       after-sha256: ${{ steps.arms.outputs.after-sha256 }}
-      cannot-start: ${{ steps.arms.outputs.cannot-start }}
+      cannot-start: ${{ steps.arms.outputs.cannot-start || steps.key-stopped.outputs.cannot-start }}
       subscription: ${{ steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success' }}
     env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out the default branch
@@ -397,12 +413,18 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          lane: pr-run-plugin-evals
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
@@ -557,6 +579,29 @@ jobs:
           fi
           exit "$status"
 
+      - name: Check the evals key for arms that may not use the subscription token
+        id: key
+        if: steps.arms.outputs.cannot-start == '' && !(steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success')
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: key
+          role: evals
+          credential-set: ${{ secrets.EVALS_CLAUDE_API_KEY != '' }}
+          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+          key-job: pass
+          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
+          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
+          probe-minutes: "0"
+
+      - name: Record a stopped key
+        id: key-stopped
+        if: steps.key.outcome == 'success' && steps.key.outputs.present != 'true'
+        run: |
+          echo "::notice::cannot-start=compare-key-stopped: EVALS_CLAUDE_API_KEY is off, empty or at its credit stop, and this pull request's arms may not move to the subscription token, so no arm runs"
+          echo "cannot-start=compare-key-stopped" >>"$GITHUB_OUTPUT"
+
       - name: Scan the before patch for credentials
         id: scan-before
         if: steps.arms.outputs.before-sha256 != ''
@@ -674,7 +719,8 @@ jobs:
       needs.compare-prepare.result == 'success'
       && (needs.compare-prepare.outputs.cannot-start == 'compare-refused'
       || needs.compare-prepare.outputs.cannot-start == 'compare-tool-not-granted'
-      || needs.compare-prepare.outputs.cannot-start == 'compare-selection-not-granted')
+      || needs.compare-prepare.outputs.cannot-start == 'compare-selection-not-granted'
+      || needs.compare-prepare.outputs.cannot-start == 'compare-key-stopped')
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}

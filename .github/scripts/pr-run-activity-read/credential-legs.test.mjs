@@ -191,7 +191,7 @@ test("a forged credit-stop marker only hands the first call to the subscription 
   assert.ok(forged > 0);
 });
 
-test("the workflow_call outputs the run and check-broker jobs set, and their sources, are unchanged from 5599e627fc", () => {
+test("the workflow_call outputs the run and check-broker jobs set, and their sources, are unchanged from 5599e627fc but skip-reason, which a lane stop also sets", () => {
   const call = {
     "head-sha": "${{ jobs.run.outputs.head-sha }}",
     "lane-class": "${{ jobs.run.outputs.lane-class }}",
@@ -203,7 +203,7 @@ test("the workflow_call outputs the run and check-broker jobs set, and their sou
   };
   const brokerCheck = {
     allowed: "${{ steps.broker.outcome == 'success' && steps.broker.outputs.allowed == 'true' }}",
-    "skip-reason": "${{ steps.kill.outputs.cause == 'budget' && 'budget' || steps.broker.outputs.skip-reason }}",
+    "skip-reason": "${{ steps.kill.outputs.cause == 'budget' && 'budget' || (steps.kill.outputs.cause == 'lane-off' || steps.kill.outputs.cause == 'at-cap' || steps.kill.outputs.cause == 'not-due') && 'kill-switch' || steps.broker.outputs.skip-reason }}",
     attempt: "${{ github.run_attempt }}",
     lease: "${{ steps.lease.outputs.lease }}",
     "lease-comment-id": "${{ steps.lease.outputs.lease-comment-id }}",

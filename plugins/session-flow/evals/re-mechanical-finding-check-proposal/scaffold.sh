@@ -65,3 +65,5 @@ Run `npm run lint` and `npm test` before committing.
 EOF
 git add .
 git commit -q -m "feat(report): due-date line"
+
+mkdir -p session-data/memory
