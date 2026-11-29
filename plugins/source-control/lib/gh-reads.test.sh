@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
+# test-scope: plugins/source-control/lib/fixtures/gh-reads/200.txt plugins/source-control/lib/fixtures/gh-reads/304.txt
 
 set -uo pipefail
 
@@ -11,8 +12,12 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../scripts/test-helpers.sh
 source "$SCRIPT_DIR/../scripts/test-helpers.sh"
-unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN
+unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN GH_HOST
 export SOURCE_CONTROL_GH=reads
+
+export FIXTURES="$SCRIPT_DIR/fixtures/gh-reads"
+ETAG='"5dfee4eed6239018443890216b3bc9752b7a3728d0a16119a629a5875e3fb291"'
+BODY='{}'
 
 STUB="$TEST_TMPDIR/stub"
 mkdir -p "$STUB/bin"
@@ -23,31 +28,35 @@ printf '%s\n' "$*" >>"$STUB/calls"
 mode=$(cat "$STUB/mode" 2>/dev/null)
 inc=0
 for a; do [[ $a == -i ]] && inc=1; done
-hdr() {
-  ((inc)) || return 0
-  printf 'HTTP/2.0 %s\r\nETag: "abc"\r\nX-RateLimit-Resource: core\r\nX-RateLimit-Used: 42\r\nX-RateLimit-Reset: %s\r\n' "$1" "${RESET:-1999999999}"
-  [[ -n ${RETRY:-} ]] && printf 'Retry-After: %s\r\n' "$RETRY"
-  printf '\r\n'
+# A captured answer with gh's own line endings: \n after the status line, \r\n after each header and the blank line,
+# no newline after the body. A status argument makes a rate-limit answer from the same headers, with no body.
+replay() {
+  awk -v inc="$inc" -v status="${2:-}" -v reset="${RESET:-}" -v retry="${RETRY:-}" '
+    NR == 1 { if (status != "") $0 = "HTTP/2.0 " status; if (inc) print; next }
+    !body && $0 == "" { if (inc) { if (retry != "") printf "Retry-After: %s\r\n", retry; printf "\r\n" } body = 1; next }
+    !body { if (reset != "" && $1 == "X-Ratelimit-Reset:") $0 = "X-Ratelimit-Reset: " reset
+            if (status != "" && $1 == "X-Ratelimit-Remaining:") $0 = "X-Ratelimit-Remaining: 0"
+            if (inc) printf "%s\r\n", $0; next }
+    status == "" { printf "%s%s", (n++ ? "\n" : ""), $0 }' "$FIXTURES/$1.txt"
 }
 case $mode in
   ratelimit)
-    hdr '403 Forbidden'
-    printf '{"message":"API rate limit exceeded"}\n'
+    replay 200 '403 Forbidden'
     echo 'gh: API rate limit exceeded for user ID 1. (HTTP 403)' >&2
     exit 1
     ;;
   secondary)
-    hdr '403 Forbidden'
+    replay 200 '403 Forbidden'
     echo 'gh: You have exceeded a secondary rate limit. (HTTP 403)' >&2
     exit 1
     ;;
   *)
-    if [[ "$*" == *'If-None-Match: "abc"'* ]]; then
-      hdr '304 Not Modified'
+    if [[ "$*" == *'If-None-Match: "5dfee4eed6239018443890216b3bc9752b7a3728d0a16119a629a5875e3fb291"'* ]]; then
+      replay 304
+      echo 'gh: HTTP 304' >&2
       exit 1
     fi
-    hdr '200 OK'
-    printf '{"n":1}\n'
+    replay 200
     ;;
 esac
 EOF
@@ -77,16 +86,18 @@ fresh
 out=$(probe api repos/acme/app/pulls/7 2>&1)
 assert_exit "reads: a REST read succeeds" 0 "$?"
 assert_eq "reads: the read goes out with -i" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
-assert_eq "reads: the caller gets the body without the headers" '{"n":1}' "$out"
+assert_eq "reads: the caller gets the body without the headers" "$BODY" "$out"
 assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, used and reset" \
-  "probe.sh rest repos/acme/app/pulls/7 200 store core 42 1999999999" \
+  "probe.sh rest repos/acme/app/pulls/7 200 store core 1722 1795975242" \
   "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9}' "$LOG")"
+assert_eq "reads: the state folder and cache entry are this account's only" "700 600" \
+  "$(stat -c %a "$ST") $(stat -c %a "$ST"/gh-etag/*)"
 
 : >"$STUB/calls"
 out=$(probe api repos/acme/app/pulls/7 2>&1)
-assert_exit "repeat read: a 304 is a success for the caller" 0 "$?"
-assert_eq "repeat read: the request carries the stored ETag" 'api -i -H If-None-Match: "abc" repos/acme/app/pulls/7' "$(cat "$STUB/calls")"
-assert_eq "repeat read: the caller gets the stored body" '{"n":1}' "$out"
+assert_exit "repeat read: gh's exit 1 on a 304 is a success for the caller" 0 "$?"
+assert_eq "repeat read: the request carries the stored ETag" "api -i -H If-None-Match: $ETAG repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_eq "repeat read: the caller gets the stored body and none of gh's 304 message" "$BODY" "$out"
 assert_eq "repeat read: the log line records a cache hit" hit "$(log_field 2 6)"
 
 : >"$STUB/calls"
@@ -121,6 +132,26 @@ pr merge 7 --squash" "$(cat "$STUB/calls")"
 assert_file_absent "writes: no call log" "$LOG"
 
 fresh
+for form in -XPOST -fbody=hi -Fbody=hi --raw-field=body=hi --field=title=x "--input=$TEST_TMPDIR/m.json"; do
+  probe api repos/acme/app/issues/7/comments "$form" >/dev/null 2>&1
+done
+probe api graphql '-fquery=mutation { addStar(input: {}) { clientMutationId } }' >/dev/null 2>&1
+assert_eq "writes with the value attached to the flag: plain gh, no -i" \
+  "api repos/acme/app/issues/7/comments -XPOST
+api repos/acme/app/issues/7/comments -fbody=hi
+api repos/acme/app/issues/7/comments -Fbody=hi
+api repos/acme/app/issues/7/comments --raw-field=body=hi
+api repos/acme/app/issues/7/comments --field=title=x
+api repos/acme/app/issues/7/comments --input=$TEST_TMPDIR/m.json
+api graphql -fquery=mutation { addStar(input: {}) { clientMutationId } }" "$(cat "$STUB/calls")"
+assert_file_absent "writes with the value attached to the flag: no call log" "$LOG"
+: >"$STUB/calls"
+probe api -XGET repos/acme/app/pulls/7 >/dev/null 2>&1
+probe api graphql '-fquery=query Q { viewer { login } }' >/dev/null 2>&1
+assert_eq "reads with the value attached to the flag: read with -i" "api -i -XGET repos/acme/app/pulls/7
+api -i graphql -fquery=query Q { viewer { login } }" "$(cat "$STUB/calls")"
+
+fresh
 probe pr view 7 --json state >/dev/null 2>&1
 assert_eq "a view subcommand: arguments unchanged" "pr view 7 --json state" "$(cat "$STUB/calls")"
 assert_eq "a view subcommand: logged as a read with no rate-limit headers" "pr view ok -" \
@@ -134,7 +165,7 @@ assert_file_absent "unset SOURCE_CONTROL_GH: no call log" "$LOG"
 fresh
 out=$(SOURCE_CONTROL_GH=gh probe api repos/acme/app/pulls/7 2>&1)
 assert_eq "opt-out SOURCE_CONTROL_GH=gh: plain gh with the arguments unchanged" "api repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
-assert_silent "opt-out SOURCE_CONTROL_GH=gh: no warning" "$(printf '%s' "$out" | grep -v '{"n":1}')"
+assert_silent "opt-out SOURCE_CONTROL_GH=gh: no warning" "$(printf '%s\n' "$out" | grep -vxF "$BODY")"
 assert_file_absent "opt-out SOURCE_CONTROL_GH=gh: no call log" "$LOG"
 
 fresh
@@ -169,6 +200,21 @@ assert_eq "another token's read is not held by this token's cool-down" "api -i r
 probe api -X POST repos/acme/app/issues/7/comments -f body=hi >/dev/null 2>&1
 assert_exit "during the cool-down: a write still runs" 0 "$?"
 assert_eq "during the cool-down: the write reaches gh" "api -X POST repos/acme/app/issues/7/comments -f body=hi" "$(cat "$STUB/calls")"
+: >"$STUB/calls"
+probe api --hostname ghe.example.com repos/acme/app/pulls/8 >/dev/null 2>&1
+probe auth status --hostname=GHE.example.com >/dev/null 2>&1
+probe pr view 8 -R ghe.example.com/acme/app >/dev/null 2>&1
+GH_HOST=ghe.example.com probe api repos/acme/app/pulls/8 >/dev/null 2>&1
+assert_eq "github.com's cool-down holds no read to another host" "api -i --hostname ghe.example.com repos/acme/app/pulls/8
+auth status --hostname=GHE.example.com
+pr view 8 -R ghe.example.com/acme/app
+api -i repos/acme/app/pulls/8" "$(cat "$STUB/calls")"
+: >"$STUB/calls"
+probe pr view 8 -R acme/app >/dev/null 2>&1
+assert_eq "an OWNER/REPO -R is github.com's, so the cool-down holds it" "" "$(cat "$STUB/calls")"
+printf ratelimit >"$STUB/mode"
+RESET=$((now + 120)) probe api --hostname ghe.example.com repos/acme/app/pulls/9 >/dev/null 2>&1
+assert_file_exists "a limit on another host: its own cool-down file" "$ST/cooldown-ghe.example.com"
 
 fresh
 now=$(date -u +%s)

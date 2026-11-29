@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # A 304 replay costs no rate limit:
 # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
+# shellcheck disable=SC2292 # [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || exec gh "$@"
 set -u
+
+fieldq() { [[ $1 == query=* ]] && q=${1#query=} && [[ $q == @* && -r ${q#@} ]] && q=$(head -c 400 -- "${q#@}"); }
+inputq() { [[ -r $1 && $(head -c 400 -- "$1") =~ \"query\"[[:space:]]*:[[:space:]]*\"(.*) ]] && q=${BASH_REMATCH[1]}; }
 
 kind=other ep="${1:-} ${2:-}" method=GET xm='' fields=0 paginate=0 inc=0 read=0 pos=() skip='' q=''
 if [[ ${1:-} == api ]]; then
@@ -10,8 +14,9 @@ if [[ ${1:-} == api ]]; then
     if [[ -n $skip ]]; then
       case $skip in
         -X) xm=${w^^} ;;
-        -f) [[ $w == query=* ]] && q=${w#query=} && [[ $q == @* && -r ${q#@} ]] && q=$(head -c 400 -- "${q#@}") ;;
-        -i) [[ -r $w && $(head -c 400 -- "$w") =~ \"query\"[[:space:]]*:[[:space:]]*\"(.*) ]] && q=${BASH_REMATCH[1]} ;;
+        -f) fieldq "$w" ;;
+        -i) inputq "$w" ;;
+        *) ;;
       esac
       skip=''
       continue
@@ -22,6 +27,10 @@ if [[ ${1:-} == api ]]; then
       --input) skip=-i fields=1 ;;
       -H | --header | -q | --jq | -t | --template | --cache | -p | --preview | --hostname) skip=x ;;
       --method=*) xm=${w#--method=} xm=${xm^^} ;;
+      -X?*) xm=${w#-X} xm=${xm^^} ;;
+      --raw-field=* | --field=*) fields=1 && fieldq "${w#*=}" ;;
+      -f?* | -F?*) fields=1 && fieldq "${w:2}" ;;
+      --input=*) fields=1 && inputq "${w#--input=}" ;;
       --paginate) paginate=1 ;;
       -i | --include) inc=1 ;;
       -*) ;;
@@ -40,10 +49,30 @@ if [[ ${1:-} == api ]]; then
     [[ $method == GET ]] && read=1
   fi
 else
-  case "${1:-} ${2:-}" in search\ * | *\ view | *\ list | *\ status | *\ checks | *\ diff) read=1 ;; esac
-  case "${1:-}" in pr | issue | search | project | label | repo) kind=graphql ;; run | workflow | release | variable | secret | cache) kind=rest ;; esac
+  case "${1:-} ${2:-}" in search\ * | *\ view | *\ list | *\ status | *\ checks | *\ diff) read=1 ;; *) ;; esac
+  case "${1:-}" in pr | issue | search | project | label | repo) kind=graphql ;; run | workflow | release | variable | secret | cache) kind=rest ;; *) ;; esac
 fi
 ((read)) || exec gh "$@"
+umask 077
+
+host=${GH_HOST:-github.com} hv=''
+for w in "$@"; do
+  if [[ -n $hv ]]; then
+    [[ $hv == h || $w == */*/* ]] && host=${w%%/*}
+    hv=''
+    continue
+  fi
+  case $w in
+    --hostname) hv=h ;;
+    -R | --repo) hv=r ;;
+    --hostname=*) host=${w#--hostname=} ;;
+    --repo=*/*/*) w=${w#--repo=} host=${w%%/*} ;;
+    *) ;;
+  esac
+done
+host=${host,,}
+host=${host//[^a-z0-9.-]/_}
+unset hv w
 
 st=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}
 [[ -n $st ]] || exec gh "$@"
@@ -58,8 +87,9 @@ elif command -v shasum >/dev/null 2>&1; then
   key() { shasum -a 1 | cut -c1-40; }
 else key() { return 1; }; fi
 stop=$st/cooldown
+[[ $host == github.com ]] || stop+=-$host
 tok="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-[[ -n $tok ]] && { k=$(printf '%s' "$tok" | key) && stop=$st/cooldown-${k:0:12} || stop=$st/cooldown-env; }
+[[ -n $tok ]] && { k=$(printf '%s' "$tok" | key) && stop+=-${k:0:12} || stop+=-env; }
 unset tok k
 
 logline() {
@@ -96,7 +126,7 @@ if [[ ${1:-} == api && $paginate == 0 && ${ep%%\?*} != */logs ]]; then
   parse=1
   if ((! inc)); then
     args=(api -i "${@:2}")
-    if [[ $kind == rest && $ep != rate_limit* && ${GHX_ETAG:-1} != 0 ]] && k=$(printf '%s\0' "$@" | key) && mkdir -p "$cache"; then
+    if [[ $kind == rest && $ep != rate_limit* && ${GHX_ETAG:-1} != 0 ]] && k=$(printf '%s\0' "$host" "$@" | key) && mkdir -p "$cache"; then
       cf=$cache/$k
       [[ -s $cf ]] && cp "$cf" "$tmp/c" 2>/dev/null && IFS= read -r etag <"$tmp/c" && [[ -n $etag ]] &&
         args=(api -i -H "If-None-Match: $etag" "${@:2}")
