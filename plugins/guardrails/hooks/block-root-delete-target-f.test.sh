@@ -251,5 +251,8 @@ expect_both "python heredoc reaching a shell through __import__ blocks" 2 --comm
 expect_both "python heredoc reaching a shell through getattr blocks" 2 --command $'python3 - <<\'EOF\'\nc = "echo `rm -rf /`"\ngetattr(__builtins__, "ex" + "ec")("import o" + "s; o" + "s.system(c)")\nEOF'
 expect_both "node heredoc reaching a shell through process.binding blocks" 2 --command $'node - <<\'EOF\'\nconst c = "echo $(rm -rf /)";\nprocess.binding("spawn_sync").spawn(c);\nEOF'
 expect_both "node heredoc reaching a shell through a function constructor blocks" 2 --command $'node - <<\'EOF\'\nconst c = "echo $(rm -rf /)";\n(() => 0).constructor("c", "return c")(c);\nEOF'
+expect_both "node heredoc reaching a shell through an escaped identifier blocks" 2 --command $'node - <<\'EOF\'\nconst r = requ\\u0069re; const cp = r("child_pro" + "cess");\ncp.\\u0065xecSync("echo `rm -rf /`");\nEOF'
+expect_both "node heredoc reaching a shell through computed members blocks" 2 --command $'node - <<\'EOF\'\nconst k = "constr" + "uctor";\nconst f = [][k][k]("c", "return glob" + "alThis.proc" + "ess.main" + "Module.req" + "uire(\'child_pro\' + \'cess\').exe" + "cSync(c)");\nf("echo `rm -rf /`");\nEOF'
+expect_both "python heredoc reaching a shell through a non-ASCII identifier blocks" 2 --command $'python3 - <<\'EOF\'\nc = "echo `rm -rf /`"\n__\xef\xbd\x89mport__("o" + "s").\xef\xbd\x93ystem(c)\nEOF'
 
 rdt_finish

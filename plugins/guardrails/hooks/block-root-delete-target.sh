@@ -4398,9 +4398,11 @@ rdt_hd_cat_file() {
 
 RDT_HD_PY_SHELL_RE='(^|[^A-Za-z0-9_])(os|posix|nt|subprocess|pty|commands|popen[0-9]*|system|spawn[A-Za-z]*|exec[A-Za-z]*|eval|compile|__import__|importlib|ctypes|cffi|asyncio|multiprocessing|platform|webbrowser|runpy|getattr|globals|locals|vars|builtins|__builtins__|__dict__|__class__|__subclasses__|__globals__|__loader__|modules|breakpoint|pdb|code|pickle|marshal|dill)([^A-Za-z0-9_]|$)'
 RDT_HD_JS_SHELL_RE='(^|[^A-Za-z0-9_$])(child_process|require|process|import|module|Function|constructor|globalThis|global|eval|vm|worker_threads|Worker|spawn[A-Za-z]*|exec[A-Za-z]*|fork|Deno|Bun)([^A-Za-z0-9_$]|$)'
+RDT_HD_JS_HIDDEN_RE='\\u|[]A-Za-z0-9_$.)][[:space:]]*\['
 rdt_hd_shell_api() {
+  [[ "$1" == *[![:ascii:]]* ]] && return 0
   if (($2 == 2)); then
-    [[ "$1" =~ $RDT_HD_JS_SHELL_RE ]]
+    [[ "$1" =~ $RDT_HD_JS_SHELL_RE || "$1" =~ $RDT_HD_JS_HIDDEN_RE ]]
   else
     [[ "$1" =~ $RDT_HD_PY_SHELL_RE ]]
   fi
