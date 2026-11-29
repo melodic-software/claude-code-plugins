@@ -3581,7 +3581,7 @@ into the default branch from this repository, `ci-status`'s `Require a pr-verify
 head` reads the pull request's `pr-verify` state, one `GITHUB_TOKEN` GET of the combined status, and
 fails until it is success, so `CI Status`, the one required check, refuses an enqueue before
 pr-verify's pass. A commit status belongs to the commit, and a pass to one pull request, so the
-state counts only when the head's latest `pr-verify` description starts `#<pr>: `, as the verdict
+state counts only when the head's latest `pr-verify` description starts `#<pr>:` and a space, as the verdict
 writers below start it (`merge-holds.mjs` `verifyState`, which `rerun-ci-status`, the
 already-judged re-post and `lift-verify-fail` read with too); another pull request's status at the
 same commit, and a success no verdict wrote, count as none. Its one error line is
@@ -3597,7 +3597,7 @@ over the trusted-actor list's people at the head, run as `node merge-holds.mjs l
 <reviews.jsonl> <trusted-actors.json> <head>`. Four writers post it:
 
 1. `pr-verify.yml`'s `report-status` job, on the upstream run's head, each description starting
-   `#<pr>: ` for the verdict's pull request. A `pass` or `pass-notes`
+   `#<pr>:` and a space for the verdict's pull request. A `pass` or `pass-notes`
    posts success (`pr-verify <VERDICT> on this head`). A `fail` reads the pull request's reviews:
    a trusted approval of the head posts success (`pr-verify FAIL lifted: <logins> approved this
    head`), none posts failure (`pr-verify FAIL on this head`), and reviews or a trusted-actor list
@@ -3617,7 +3617,7 @@ over the trusted-actor list's people at the head, run as `node merge-holds.mjs l
    approval. It resolves the pull request from the head SHA: the one open pull request into main
    from this repository whose head is that SHA, else a notice and no post; a read that fails fails
    the job. When that pull request's `pr-verify` state is not success and `pathLifters` names
-   someone, it posts success, starting `#<pr>: `: `pr-verify FAIL lifted: <logins> approved this head` over a
+   someone, it posts success, starting `#<pr>:` and a space: `pr-verify FAIL lifted: <logins> approved this head` over a
    failure, `pr-verify not passed at this head; lifted: <logins> approved this head` over pending
    or no status.
 4. `ci-status` on `merge_group`, on the group commit: success only when its verify gate step
