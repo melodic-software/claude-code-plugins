@@ -1221,7 +1221,8 @@ Git Bash; `share.py` runs directly. cloudflared install hints are in
 `/api/state` every 1.5 s. On the development machine (WSL2, Python 3.14, 30 s run, 572 writes):
 p50 1.2 ms, p95 1.6 ms. The test fails when the answer p95 passes 5 times the p95 of a
 reference timed beside each answer (an HTTP round trip that takes no lock, then a durable write of
-the same state), or when an answer costs more than one durable write.
+the same state), when it passes 1 s while the reference's local write shows no host stall (p95
+under 100 ms), or when an answer costs more than one durable write.
 
 `tests/bench_snapshot.py` seeds 20 people and 500 chat messages, then measures what one guest
 page reads in 30 idle seconds while every page beats. On the development machine the guest
