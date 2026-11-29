@@ -436,6 +436,28 @@ test("unarmed and unqueued, its newest lanes pin at A and its head at B: the swe
   assert.match(leftLine(second, 500), /left: pr-verify has no PASS or PASS-NOTES at its head$/);
 });
 
+test("under a lane hold an unarmed trusted pull request's verdict is read only when a stale pin stands, and the sweep's writes match a read of every verdict", async () => {
+  const held = { ...ROOM, refusal: "rung-off:demotion" };
+  const pinA = lanesComment(pinBody(OLD_HEAD));
+  const MISSING = { 500: refused(CLEAN_HEAD, "verify:missing") };
+  for (const [label, pull, verdicts, read, unpins] of [
+    ["PASS, no pin", clean(), {}, [], 0],
+    ["verify:missing, no pin", clean(), MISSING, [], 0],
+    ["no PASS, stale pin", clean({ comments: [pinA] }), UNVERIFIED, [500], 1],
+    ["PASS, stale pin", clean({ comments: [pinA] }), {}, [500], 0],
+  ]) {
+    const result = await run([pull], { room: held, verdicts });
+    assert.deepEqual(result.verified, read, `${label}: verdicts read`);
+    assert.equal(armedHeads(result), 0, `${label}: no arm`);
+    assert.equal(pinPosts(result).length, 0, `${label}: no pin`);
+    assert.equal(disarms(result).length, 0, `${label}: no disarm`);
+    assert.equal(unpinPosts(result).length, unpins, `${label}: unpins`);
+  }
+  const open = await run([clean()]);
+  assert.deepEqual(open.verified, [500], "with the lane open the verdict is read");
+  assert.equal(armedHeads(open), 1, open.lines.join("\n"));
+});
+
 test("an unarmed stale pin stays while queued or of unread queue state, or when a person wrote it; an arm at the new head pins it instead of unpinning", async () => {
   const pinA = lanesComment(pinBody(OLD_HEAD));
   const forged = { ...pinA, author: { __typename: "User", login: "melodic-automation-lanes" } };
