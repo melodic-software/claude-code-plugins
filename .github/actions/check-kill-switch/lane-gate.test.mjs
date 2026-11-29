@@ -299,3 +299,15 @@ test("pr-unblock's cap is read before its first model step: each of its read-run
   assert.ok(calls.length > 0);
   for (const [id, job] of calls) assert.equal(job.with.lane, "pr-unblock", id);
 });
+
+test("a gate counting open-kind all holds pull-requests read, since the issues listing returns a pull request only to a token that may read it", () => {
+  const lanesOf = { "${{ inputs.lane }}": READ_RUNNER_LANES, "${{ inputs.lane-block }}": ["pr-run-plugin-evals"] };
+  const needing = [];
+  for (const [at, lane] of Object.entries(LANE_GATES)) {
+    if (!(lanesOf[lane] ?? [lane]).some((id) => CONFIG.lanes[id]?.["open-kind"] === "all")) continue;
+    const [file, id] = at.split(" ");
+    needing.push(at);
+    assert.ok(["read", "write"].includes(workflow(file).jobs[id].permissions?.["pull-requests"]), `${at} holds pull-requests read`);
+  }
+  assert.deepEqual(needing, ["post-merge-test-mutation.yml check-range", "pr-run-activity-read.yml check-broker"]);
+});

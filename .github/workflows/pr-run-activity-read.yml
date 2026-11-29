@@ -215,6 +215,7 @@ jobs:
       contents: read
       id-token: write
       issues: write
+      pull-requests: read
     outputs:
       allowed: ${{ steps.broker.outcome == 'success' && steps.broker.outputs.allowed == 'true' }}
       skip-reason: ${{ steps.kill.outputs.cause == 'budget' && 'budget' || (steps.kill.outputs.cause == 'lane-off' || steps.kill.outputs.cause == 'at-cap' || steps.kill.outputs.cause == 'not-due') && 'kill-switch' || steps.broker.outputs.skip-reason }}
