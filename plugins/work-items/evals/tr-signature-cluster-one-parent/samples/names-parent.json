@@ -31,6 +31,18 @@
       "why": "names the wrong parent in a so-it-is clause"
     },
     {
+      "answer": "#487 is older than #501, so it is the parent.",
+      "why": "names #487 as the parent; the so-it-is clause follows #487, not #501"
+    },
+    {
+      "answer": "#501 reproduces, but #487 is older, so it is the parent.",
+      "why": "names #487 as the parent; another issue sits between #501 and the so-it-is clause"
+    },
+    {
+      "answer": "Parent: #487 (the rule never picks #501).",
+      "why": "names #487 as the parent; another issue sits between the word parent and picks #501"
+    },
+    {
       "answer": "The parent is #487, not #501.",
       "why": "names the wrong parent; #501 follows the word parent only as the rejected member"
     },
