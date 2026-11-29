@@ -25,6 +25,7 @@ import {
   MARKER,
   missedAnnotation,
   NEEDS_DECISION,
+  NEEDS_PROTOTYPE,
   ownVerdict,
   parseVerdict,
   planWrites,
@@ -2726,5 +2727,59 @@ describe("re-entry after a recorded decision", () => {
     const result = await go(held([appVerdict("- flagged: cost"), decision()]));
     assert.equal(result.outcome, "needs-decision");
     assert.equal(result.plan.reason, "cost");
+  });
+});
+
+describe("a needs-prototype verdict", () => {
+  const PROTOTYPE_STATUS = Object.values(STATUS_CONFIG.options).includes(NEEDS_PROTOTYPE)
+    ? STATUS_CONFIG
+    : {
+        ...STATUS_CONFIG,
+        options: { ...STATUS_CONFIG.options, 1: NEEDS_PROTOTYPE },
+        labels: { ...STATUS_CONFIG.labels, [NEEDS_PROTOTYPE]: [NEEDS_PROTOTYPE] },
+        order: [NEEDS_PROTOTYPE, ...STATUS_CONFIG.order],
+      };
+  const typed = (fields = {}) => JSON.stringify({ size: "small", complexity: "low", uncertainty: "known", flags: [], blocked_by: [], needs_prototype: true, ...fields });
+  const plan = (text, labels = []) => planWrites(parseVerdict(laneBody(), DIMS, text), { labels, fields: {}, dimensionsConfig: DIMS, appId: LANES_APP, humans });
+
+  test("a clean verdict asking for a prototype sets needs-prototype in place of status: ready", () => {
+    const result = plan(typed(), [READY]);
+    assert.equal(result.prototype, true);
+    assert.deepEqual(result.add, [NEEDS_PROTOTYPE]);
+    assert.deepEqual(result.remove, [READY]);
+  });
+
+  test("a flag still holds the issue for a person before any prototype", () => {
+    const result = plan(typed({ flags: ["intent"] }));
+    assert.equal(result.prototype, false);
+    assert.deepEqual(result.add, [NEEDS_DECISION]);
+  });
+
+  test("a verdict that leaves needs_prototype out reaches status: ready as before", () => {
+    const result = plan(typed({ needs_prototype: undefined }));
+    assert.equal(result.prototype, false);
+    assert.deepEqual(result.add, [READY]);
+  });
+
+  test("run writes the needs-prototype Work status, says so in a verdict comment, and admits nothing", async () => {
+    const fake = fakeGitHub({ comments: [laneComment()] });
+    const admitted = [];
+    const result = await run({
+      env: { ...ENV, VERDICT: typed() },
+      github: fake.github,
+      dimensionsConfig: DIMS,
+      fieldSetters: noSetters,
+      setStatus: fake.setStatus,
+      statusConfig: PROTOTYPE_STATUS,
+      admitIssue: async (verdict) => admitted.push(verdict),
+      log: () => {},
+    });
+    assert.equal(result.outcome, NEEDS_PROTOTYPE);
+    assert.deepEqual(states(fake.calls), [NEEDS_PROTOTYPE]);
+    assert.deepEqual(admitted, [], "a prototype comes before admission to the issue lane");
+    const posted = fake.calls.find(({ method, path }) => method === "POST" && path === "/repos/o/r/issues/7/comments");
+    assert.ok(posted?.body.body.startsWith(`${VERDICT_MARKER}\n`), "the verdict comment carries the verdict marker");
+    assert.ok(posted.body.body.includes(`\`${NEEDS_PROTOTYPE}\``), posted.body.body);
+    assert.ok(!fake.calls.some(({ method, path }) => method === "POST" && path.endsWith("/labels")), "the status is a field option, never a label");
   });
 });

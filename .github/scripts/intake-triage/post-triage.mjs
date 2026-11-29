@@ -301,7 +301,7 @@ export async function main({ env = process.env, github, log = console.log } = {}
   );
   if (!isEscalated && landed) {
     const { size, complexity, uncertainty, flags, blocked_by } = verdict;
-    output("verdict", JSON.stringify({ size, complexity, uncertainty, flags, blocked_by }));
+    output("verdict", JSON.stringify({ size, complexity, uncertainty, flags, blocked_by, ...(verdict.needs_prototype === true ? { needs_prototype: true } : {}) }));
   }
   if (failure) {
     log(`::error::Applying the triage failed: ${failure.message}`);
