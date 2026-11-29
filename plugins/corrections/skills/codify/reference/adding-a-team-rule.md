@@ -36,9 +36,10 @@ A rule codify proposes to write (on `custom-analyzer` or `syntax-pattern-rule`, 
   first from the repository (its existing rule tests and the tool's configuration), then from the
   tool's current documentation, through `/discovery:research` when the repository does not settle
   it. The proposal names the harness in one line,
-  `Harness: <API> in <file> (valid: <n>, invalid: <m>)`, where `<API>` is the test class or
-  function the harness provides, never the command that runs it, and `<file>` is where it was
-  found; then it lists the valid and invalid cases under those words.
+  `Harness: <API> in <source> (valid: <n>, invalid: <m>)`, where `<API>` is the test class or
+  function the harness provides, never the command that runs it, and `<source>` is where it was
+  found: the repository file, or the documentation URL; then it lists the valid and invalid cases
+  under those words.
 
 The proposal also states what the rule does not catch, so no one reads it as complete. Name each
 gap that applies to the rule's matching: an aliased or renamed import, a computed or dynamic member
