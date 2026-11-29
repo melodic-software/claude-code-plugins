@@ -191,6 +191,8 @@ function secretFindings(expression, scope, carrier = false) {
             `reads secrets.${name} outside the read workflow's ${CARRIER_JOB}-job open-lane-output private-key input and the ${CARRIER_INPUT} entry a read-workflow call passes`,
           );
         }
+      } else if (scope.declared.has(normalized)) {
+        continue;
       } else if (ROLE_SECRETS.has(normalized)) {
         if (!scope.own.has(normalized)) {
           findings.push(`reads secrets.${name}, ${scope.outside}`);
@@ -349,13 +351,28 @@ function check(file) {
   const carrierPair = carrierPairOf(file, doc);
   const carrierPasses = carrierPassesOf(doc);
   const name = path.basename(file);
+  const on = doc.toJS()?.on;
+  const triggers =
+    typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {});
+  const callOnly =
+    triggers.length === 1 &&
+    triggers[0] === "workflow_call" &&
+    !callers.has(file) &&
+    !CALLER_SECRETS.has(name);
+  const declaredSecrets = callOnly ? on?.workflow_call?.secrets : null;
+  const declared = new Set(
+    Object.keys(declaredSecrets && typeof declaredSecrets === "object" ? declaredSecrets : {})
+      .map((secret) => secret.toLowerCase().replaceAll("-", "_")),
+  );
   const scope = callers.has(file)
     ? {
         own: CALLER_SECRETS.get(name) ?? new Set(),
+        declared,
         outside: `which is in neither the shared read-run set nor ${name}'s CALLER_SECRETS entry`,
       }
     : {
         own: new Set(),
+        declared,
         outside:
           "a role secret, which only a caller with that role in CALLER_SECRETS may name",
       };
