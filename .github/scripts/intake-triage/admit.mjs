@@ -1205,7 +1205,7 @@ export async function admissionFacts({ github, repository, number, issue, rules,
   return {
     sourceOpen,
     issue,
-    ...(statusOf && { holdLabels: await readyWhileDeferred(await writtenLabels({ statusOf, number: Number(number), names: names(issue.labels), wrote, sleep }), names(issue.labels)) }),
+    ...(statusOf && { holdLabels: await readyWhileDeferred(await writtenLabels({ statusOf, number: Number(number), names: names(issue.labels), wrote, sleep })) }),
     ...(statusOf?.state && { fieldState: await statusOf.state(Number(number)) }),
     comments: await paginate(github, `${base}/comments`),
     spec,

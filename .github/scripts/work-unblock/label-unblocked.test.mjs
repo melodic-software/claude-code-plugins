@@ -5072,13 +5072,6 @@ test("the sweep keeps a deferred issue deferred while do-not-merge, needs-human 
   assert.deepEqual(writes(unheld.calls), []);
 });
 
-test("the sweep drops the deferral of a deferred issue that lost status: ready, without labeling it", async (t) => {
-  t.mock.method(console, "log", () => {});
-  const lost = deferredWorld({ labels: ["admission-deferred"] });
-  assert.equal(await sweep({ github: lost.github }, PAUSING), 0);
-  assert.deepEqual(writes(lost.calls), [undeferred(25, "needs-triage")]);
-});
-
 test("a deferred issue already agent-ready only loses admission-deferred, whatever changed since", async (t) => {
   t.mock.method(console, "log", () => {});
   const running = deferredWorld({ labels: ["admission-deferred", "status: ready", "agent-ready"], specs: { 25: editedSpec("2026-10-16T09:00:00Z") } });
@@ -5930,7 +5923,7 @@ test("a person's mark on an issue whose body was edited or that gained area: sec
   assert.deepEqual(writes(held.calls), staleWrites("it carries do-not-merge", "needs-owner-decision", "intent"));
 });
 
-const NO_RUN_CAUSE = "No work-resolve-issue run started in the 3 hours since `agent-ready` was last added.";
+const NO_RUN_CAUSE = "No work-resolve-issue run started in the 3 hours since Work status was last set to `agent-ready`.";
 const NO_REPORT_CAUSE = "The work-resolve-issue run that `agent-ready` started ended over 3 hours ago with no report and no pull request.";
 const refiredFor = (n, cause) => [`POST /repos/${REPO}/issues/${n}/comments ${JSON.stringify({ body: refireComment(KEY, cause) })}`, ...restarted(n)];
 
@@ -6011,7 +6004,7 @@ test("the backoff between re-fires stops growing at 24 hours", async () => {
 
 test("a cause's stranded-backoff-hours shortens its wait and backoff; other causes keep 3 hours", async () => {
   const limits = withLimits({ "stranded-backoff-hours": { "no-run": 1 } });
-  const oneHourCause = "No work-resolve-issue run started in the 1 hour since `agent-ready` was last added.";
+  const oneHourCause = "No work-resolve-issue run started in the 1 hour since Work status was last set to `agent-ready`.";
   const quick = failedRun({ runs: [], events: [added("2026-10-16T10:59:59Z", OWNER)] });
   assert.equal(await sweep({ github: quick.github, actions: quick.actions }, limits), 0);
   assert.deepEqual(writes(quick.calls), refiredFor(30, oneHourCause));

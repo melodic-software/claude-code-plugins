@@ -876,7 +876,7 @@ count_label_rest() {
 SEARCH_ZERO_NOTE="the search read 0 and the REST issue listing did not confirm it"
 search_zero_unconfirmed() {
   count_label_rest "$WORK/count.check" "$1" || return 0
-  [[ "${2:-}" == prs ]] && jq 'length' "$WORK/count.rest" >"$WORK/count.check"
+  [[ "${2:-}" == prs ]] && jq '[ .[] | select(has("pull_request")) ] | length' "$WORK/count.rest" >"$WORK/count.check"
   local total=""
   read -r total _ <"$WORK/count.check"
   [[ "$total" != "0" ]]
@@ -1077,7 +1077,7 @@ fetch_search_gql() {
 }
 
 fetch_stuck_label_gql() {
-  fetch_search_gql "$1" "$STUCK_QUERY" "repo:$REPO is:open label:\"${2//\"/\\\"}\"" stuck-item
+  fetch_search_gql "$1" "$STUCK_QUERY" "repo:$REPO is:open ${3:-}label:\"${2//\"/\\\"}\"" stuck-item
 }
 
 # shellcheck disable=SC2016  # $search/$endCursor are GraphQL variables bound by -f, and MUST reach the server unexpanded
@@ -1158,7 +1158,7 @@ print_stuck() {
         return
       fi
       [[ "$(jq 'length' "$pages" 2>/dev/null)" == "0" ]] && continue
-    elif ! fetch_stuck_label_gql "$pages" "$label"; then
+    elif ! fetch_stuck_label_gql "$pages" "$label" "$([[ "$by_status" == true ]] && echo 'is:pr ')"; then
       graphql_blocked "$LAST_ERR" && TRANSPORT="rest"
       unreadable stuck "$label: $LAST_ERR"
       return

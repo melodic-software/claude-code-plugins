@@ -67,7 +67,13 @@ issue)
 api)
   case "$*" in
   *"--jq .permissions.push") [[ "$2" == repos/up/r ]] && echo false || echo true ;;
-  *"/issue-fields"*) printf '%b' "${GH_STUB_FIELDS-}" ;;
+  *"/issue-fields"*)
+    if [[ -n "${GH_STUB_FIELDS_ERR:-}" ]]; then
+      printf '%s\n' "$GH_STUB_FIELDS_ERR" >&2
+      exit 1
+    fi
+    printf '%b' "${GH_STUB_FIELDS-}"
+    ;;
   *"-X PATCH"*)
     if [[ -n "${GH_STUB_PATCH_ERR:-}" ]]; then
       printf '%s\n' "$GH_STUB_PATCH_ERR" >&2
@@ -130,6 +136,12 @@ EOF
   assert_contains "create-item with no Work status field applies a status label as a label" "$CALLS" \
     "-f labels[]=a -f labels[]=agent-ready --jq .number"
   assert_not_contains "create-item with no Work status field writes no field" "$CALLS" "issue-field-values"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: API rate limit exceeded (HTTP 403)' run_create --title t --body b --labels a,agent-ready --repo o/r 2>/dev/null)"
+  assert_eq "create-item stops when the Work status field cannot be read" "8" "$?"
+  assert_not_contains "create-item creates nothing on an unread Work status field" "$(<"$STUB/calls.log")" "repos/o/r/issues -f"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Not Found (HTTP 404)' run_create --title t --body b --labels a,agent-ready --repo o/r 2>/dev/null)"
+  assert_contains "create-item on an owner with no issue fields applies the labels" "$(<"$STUB/calls.log")" \
+    "-f labels[]=a -f labels[]=agent-ready --jq .number"
 
   OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t)"
   rc=$?

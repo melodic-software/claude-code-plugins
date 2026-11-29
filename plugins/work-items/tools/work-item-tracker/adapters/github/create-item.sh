@@ -81,8 +81,17 @@ degrade_type() {
 requested_labels="$labels"
 status_field="" status_value=""
 if [[ -n "$labels" ]]; then
-  fields="$(gh api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/${target_repo%%/*}/issue-fields" \
-    --jq '.[] | select(.name == "Work status") | "\(.id) \(.options[]?.name)"' 2>/dev/null)" || fields=""
+  field_err="$(mktemp)"
+  if ! fields="$(gh api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/${target_repo%%/*}/issue-fields" \
+    --jq '.[] | select(.name == "Work status") | "\(.id) \(.options[]?.name)"' 2>"$field_err")"; then
+    if ! grep -q "HTTP 404" "$field_err"; then
+      printf 'create-item: could not read the Work status field, so nothing was created: %s\n' "$(head -c 300 "$field_err")" >&2
+      rm -f "$field_err"
+      exit "$EX_UNAVAILABLE"
+    fi
+    fields=""
+  fi
+  rm -f "$field_err"
   if [[ -n "$fields" ]]; then
     status_field="${fields%% *}"
     options="$(sed 's/^[0-9]* //' <<<"$fields")"

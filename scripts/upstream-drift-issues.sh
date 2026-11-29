@@ -221,7 +221,7 @@ for i in "${!REPOS[@]}"; do
       write_body "$i" "$body_file"
       if ! gh issue reopen "$num" >/dev/null; then
         fail "issue reopen failed for $repo"
-      elif ! gh issue edit "$num" --body-file "$body_file" --remove-label needs-human >/dev/null; then
+      elif ! gh issue edit "$num" --body-file "$body_file" >/dev/null; then
         fail "issue edit failed for $repo"
       fi
       ;;

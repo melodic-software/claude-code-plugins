@@ -32,12 +32,8 @@ export function statusLabels(state, names, config) {
   return label === undefined ? kept : [...kept, label];
 }
 
-export async function readyWhileDeferred(field, own, fieldDeferred = async () => false) {
-  if (!field.includes("admission-deferred") || field.includes("status: ready")) {
-    return field;
-  }
-  const lost = own.includes("admission-deferred") && !own.includes("status: ready") && !(await fieldDeferred());
-  return lost ? field : [...field, "status: ready"];
+export async function readyWhileDeferred(field) {
+  return field.includes("admission-deferred") && !field.includes("status: ready") ? [...field, "status: ready"] : field;
 }
 
 export function syntheticFrom(event, config) {

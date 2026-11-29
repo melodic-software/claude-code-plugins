@@ -235,7 +235,7 @@ const parkedBesideReady = (lower) => lower.includes(CONFIRMED) && lower.includes
 
 async function fieldFirst(statusOf, number, own) {
   const lower = statusOf ? (await statusOf(number, own)).map((name) => String(name).toLowerCase()) : own;
-  return readyWhileDeferred(lower, own, async () => (await statusOf?.state?.(number)) === "deferred");
+  return readyWhileDeferred(lower);
 }
 
 function deferralMark(events, { bot, humans }) {
@@ -607,7 +607,7 @@ async function stopCleared({ github, repo, number, blockers, events, comments, h
 
 async function reenterStopped({ github, repo, listed, names, humans, bot, writer = NO_WRITER, statusOf, maps = NO_MAPS }) {
   const stopped = listed.filter((item) => {
-    const lower = [...names(item), ...labelNames(item)].map((name) => String(name).toLowerCase());
+    const lower = names(item).map((name) => String(name).toLowerCase());
     const holds = new Set(names(item).map((name) => String(name).toLowerCase()).filter((name) => HOLDS.has(name)));
     return holds.size === 1 && holds.has(HUMAN_LABEL) && !lower.includes(LABEL) && item.issue_dependencies_summary?.total_blocked_by > 0 && !maps.skip(item);
   });
@@ -789,7 +789,7 @@ async function issueVerdict({ github, repo, number, humans, appId, dimensionsCon
   return { dimensions };
 }
 
-export const skipText = (reason) => `Left out of admission: ${reason}, so work-unblock removed \`${DEFERRED_LABEL}\`.`;
+export const skipText = (reason) => `Left out of admission: ${reason}, so work-unblock took its Work status off \`deferred\`.`;
 
 async function admissionDecision({ github, repo, number, issue, names, events, humans, bot, appId, closes, admission, doneBy }) {
   const { rules, dimensionsConfig, webHosts, fieldSetters } = await admission();
@@ -1087,14 +1087,14 @@ async function labelUnblocked({ github, repo, closed, sweep, humans, bot, gate, 
 }
 
 export const failedComment = ({ stops, run = "", onResumed = false }) =>
-  `<!-- work-resolve-issue outcome=failed${run ? ` run=${run}` : ""}${onResumed ? " branch=resumed" : ""} -->\nThe usage limit or the lane's funding stopped the work-resolve-issue lane on this issue ${stops} times since a person last added \`${LABEL}\` (limits.limit-stops-per-issue), so work-unblock stopped restarting it: it removed \`${LABEL}\` and added no label. This is a capacity stop, not a decision for a person. To run it again, add \`${LABEL}\`; the next run continues the stopped run's branch while it is not behind the default branch.`;
+  `<!-- work-resolve-issue outcome=failed${run ? ` run=${run}` : ""}${onResumed ? " branch=resumed" : ""} -->\nThe usage limit or the lane's funding stopped the work-resolve-issue lane on this issue ${stops} times since a person last set Work status \`${LABEL}\` (limits.limit-stops-per-issue), so work-unblock stopped restarting it: it set Work status to \`confirmed\`. This is a capacity stop, not a decision for a person. To run it again, set Work status to \`${LABEL}\`; the next run continues the stopped run's branch while it is not behind the default branch.`;
 
 const FAILED_CAUSE = `The work-resolve-issue run that \`${LABEL}\` started failed or was cancelled before it reported, or it stopped or the token broker refused it because its workflow files differ from main's.`;
 export const refireComment = (key, cause = FAILED_CAUSE) => refireRecord(key, cause);
 
 const hoursText = (hours) => `${hours} hour${hours === 1 ? "" : "s"}`;
 const strandedCause = {
-  "no-run": (hours) => `No work-resolve-issue run started in the ${hoursText(hours)} since \`${LABEL}\` was last added.`,
+  "no-run": (hours) => `No work-resolve-issue run started in the ${hoursText(hours)} since Work status was last set to \`${LABEL}\`.`,
   "no-report": (hours) => `The work-resolve-issue run that \`${LABEL}\` started ended over ${hoursText(hours)} ago with no report and no pull request.`,
   "failed-again": (hours) => `The work-resolve-issue run that \`${LABEL}\` started failed or was cancelled before it reported, over ${hoursText(hours)} ago.`,
 };
@@ -1109,24 +1109,24 @@ const rateLimitCause = (reset, server = null) => {
 
 export const breakerComment = (key, { repo, run, ended, budget = false, earlier = [] }) =>
   budget
-    ? `<!-- work-unblock refired ${key} breaker -->\n${BUDGET_TAG}\nThis records a re-fire of an earlier stop, not a new one. The start gate stopped [run ${run}](https://github.com/${repo}/actions/runs/${run}), the work-resolve-issue run that \`${LABEL}\` started, before any model turn, because the GITHUB_TOKEN budget was under its start-gate share, or the window was projected to have under its start-project share of the header's limit left by the run's expected end (github-token start-gate, start-project and start-run-minutes in rate-limits.json; the run's start-gate notice names which); that run ended at ${new Date(ended).toISOString().replace(/\.\d{3}Z$/, "Z")}. work-unblock has now removed and added \`${LABEL}\` back to start a fresh run. A budget stop is the lanes' load, not a fault in this issue: it never counts toward limits.limit-stops-per-issue or the \`kill-switch\` wait.${earlier.length > 0 ? `\n<!-- work-unblock earlier ${earlier.join(" ")} -->` : ""}`
-    : `<!-- work-unblock refired ${key} breaker -->\nThis records a re-fire of an earlier refusal, not a new refusal. The lanes kill switch stopped [run ${run}](https://github.com/${repo}/actions/runs/${run}), the work-resolve-issue run that \`${LABEL}\` started, before it finished; that run ended at ${new Date(ended).toISOString().replace(/\.\d{3}Z$/, "Z")}. work-unblock has now removed and added \`${LABEL}\` back to start a fresh run. A kill-switch refusal is no fault in this issue or the lanes, so it never counts against later re-fires; after limits.limit-stops-per-issue of them since a person last added \`${LABEL}\` or a run last reported, work-unblock waits the same limits.stranded-backoff-hours \`kill-switch\` hours after each refused run before re-firing it, never longer.`;
+    ? `<!-- work-unblock refired ${key} breaker -->\n${BUDGET_TAG}\nThis records a re-fire of an earlier stop, not a new one. The start gate stopped [run ${run}](https://github.com/${repo}/actions/runs/${run}), the work-resolve-issue run that \`${LABEL}\` started, before any model turn, because the GITHUB_TOKEN budget was under its start-gate share, or the window was projected to have under its start-project share of the header's limit left by the run's expected end (github-token start-gate, start-project and start-run-minutes in rate-limits.json; the run's start-gate notice names which); that run ended at ${new Date(ended).toISOString().replace(/\.\d{3}Z$/, "Z")}. work-unblock has now set Work status to \`${LABEL}\` again to start a fresh run. A budget stop is the lanes' load, not a fault in this issue: it never counts toward limits.limit-stops-per-issue or the \`kill-switch\` wait.${earlier.length > 0 ? `\n<!-- work-unblock earlier ${earlier.join(" ")} -->` : ""}`
+    : `<!-- work-unblock refired ${key} breaker -->\nThis records a re-fire of an earlier refusal, not a new refusal. The lanes kill switch stopped [run ${run}](https://github.com/${repo}/actions/runs/${run}), the work-resolve-issue run that \`${LABEL}\` started, before it finished; that run ended at ${new Date(ended).toISOString().replace(/\.\d{3}Z$/, "Z")}. work-unblock has now set Work status to \`${LABEL}\` again to start a fresh run. A kill-switch refusal is no fault in this issue or the lanes, so it never counts against later re-fires; after limits.limit-stops-per-issue of them since a person last added \`${LABEL}\` or a run last reported, work-unblock waits the same limits.stranded-backoff-hours \`kill-switch\` hours after each refused run before re-firing it, never longer.`;
 
 const floorComment = (key, { repo, run, reset, named, server }) => {
   const stopper = server ? `A GitHub server error hold (HTTP ${server} with a Retry-After)` : named ? "A GitHub API pool's stop floor" : "GitHub's API rate limit";
-  return `<!-- work-unblock refired ${key} breaker -->\n${floorTag(reset)}\nThis records a re-fire of an earlier stop, not a new one. ${stopper} stopped [run ${run}](https://github.com/${repo}/actions/runs/${run}), the work-resolve-issue run that \`${LABEL}\` started, after its model ran${named ? `, until ${isoSecond(reset)}` : ""}. work-unblock has now removed and added \`${LABEL}\` back to start a fresh run${named ? " early in a window" : ""}. ${server ? "A GitHub server error is" : "A floor stop is the lanes' load,"} not a fault in this issue. After limits.limit-stops-per-issue of these since a person last added \`${LABEL}\` or a run last reported, work-unblock waits the limits.stranded-backoff-hours \`failed-again\` backoff instead.`;
+  return `<!-- work-unblock refired ${key} breaker -->\n${floorTag(reset)}\nThis records a re-fire of an earlier stop, not a new one. ${stopper} stopped [run ${run}](https://github.com/${repo}/actions/runs/${run}), the work-resolve-issue run that \`${LABEL}\` started, after its model ran${named ? `, until ${isoSecond(reset)}` : ""}. work-unblock has now set Work status to \`${LABEL}\` again to start a fresh run${named ? " early in a window" : ""}. ${server ? "A GitHub server error is" : "A floor stop is the lanes' load,"} not a fault in this issue. After limits.limit-stops-per-issue of these since a person last added \`${LABEL}\` or a run last reported, work-unblock waits the limits.stranded-backoff-hours \`failed-again\` backoff instead.`;
 };
 
 export const infraComment = (key, cause, refires) =>
   `<!-- work-unblock infrastructure ${key} -->\n${cause} work-unblock has re-fired it ${refires} time(s) on lane workflow files ${key} and keeps re-firing it, waiting longer each time, up to ${BACKOFF_CAP_HOURS} hours, until a run reports. This is a fault in the lanes, not in the issue; this comment is updated on each re-fire.`;
 
 export const recurrenceComment = (id) =>
-  `<!-- work-unblock recurrence ${id} -->\nThis check failed on main again, and post-merge-file-demotion-issues reopened this issue, which starts no work-resolve-issue run. work-unblock removed and added \`${LABEL}\` back to start one. It does this once per reopen.`;
+  `<!-- work-unblock recurrence ${id} -->\nThis check failed on main again, and post-merge-file-demotion-issues reopened this issue, which starts no work-resolve-issue run. work-unblock set Work status to \`${LABEL}\` again to start one. It does this once per reopen.`;
 
 export const refsMergedComment = (pr) =>
-  `${handedMarker(pr)}\nPull request #${pr} merged with \`Refs:\`, so this issue stays open and nothing starts the lane on it again. work-unblock removed \`${READY}\` and \`${LABEL}\`, so the hourly triage sweep sends it back to intake triage. Admission then parks it at \`${CONFIRMED}\` for a check of what that pull request left, until a \`**Decision recorded.**\` comment says what is left or someone closes it.`;
+  `${handedMarker(pr)}\nPull request #${pr} merged with \`Refs:\`, so this issue stays open and nothing starts the lane on it again. work-unblock set its Work status to \`needs-triage\`, so the hourly triage sweep sends it back to intake triage. Admission then parks it at Work status \`confirmed\` for a check of what that pull request left, until a \`**Decision recorded.**\` comment says what is left or someone closes it.`;
 export const refsClosedComment = (pr) =>
-  `${handedMarker(pr)}\nThe lanes App's pull request #${pr} for this issue was closed without merging. work-unblock removed \`${READY}\` and \`${LABEL}\`, so the hourly triage sweep sends it back to intake triage, which decides what work is left and admits it again.`;
+  `${handedMarker(pr)}\nThe lanes App's pull request #${pr} for this issue was closed without merging. work-unblock set its Work status to \`needs-triage\`, so the hourly triage sweep sends it back to intake triage, which decides what work is left and admits it again.`;
 
 const NAMES_ISSUE = / #[1-9][0-9]*$/;
 
