@@ -3,6 +3,12 @@
 All notable changes to the `engineering-concepts` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.4] - 2026-11-29
+
+### Fixed
+
+- `/engineering-guidance:load` says that a loaded position which rules out a feature also rules out its stubs, hooks, placeholders and "for later" versions.
+
 ## [1.0.3] - 2026-11-29
 
 ### Fixed

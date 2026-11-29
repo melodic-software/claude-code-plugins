@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.8.1] - 2026-11-29
+
+### Fixed
+
+- `/work-items:triage --ci` reads a relative scratchpad path from the working directory, never joined to another checkout path.
+
 ## [16.8.0] - 2026-11-29
 
 ### Added
