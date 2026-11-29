@@ -1447,7 +1447,8 @@ test("a fix-ci stop is left on a head with a check failing or going, a run since
     ["another account's status", settled([lanes("SUCCESS"), fixCiStop("FAILURE", { __typename: "User", databaseId: 1 })]), {}],
     ["do-not-merge", settled(green, { labels: { nodes: [{ name: "do-not-merge" }] } }), {}],
     ["a person's PR", settled(green, { author: { login: "someone", databaseId: 1 } }), {}],
-    ["a run since the stop", settled(green), { workflowRuns: [{ id: 3, status: "completed", display_title: "PR Unblock fix-ci #9", created_at: "2026-10-22T11:30:00Z" }] }],
+    ["a run since the stop not done", settled(green), { workflowRuns: [{ id: 3, status: "in_progress", display_title: "PR Unblock fix-ci #9", created_at: "2026-10-22T11:30:00Z" }] }],
+    ["three done runs since the stop", settled(green), { workflowRuns: [3, 4, 5].map((id) => ({ id, status: "completed", display_title: "PR Unblock fix-ci #9", created_at: "2026-10-22T11:30:00Z" })) }],
   ]) {
     const { api } = await run({ pages: [[page]], ...options });
     assert.deepEqual(api.calls.dispatch, [], label);
@@ -1457,6 +1458,11 @@ test("a fix-ci stop is left on a head with a check failing or going, a run since
   assert.equal(staleStop(settled(green), opts).state, "FAILURE");
   const older = await run({ pages: [[settled(green)]], workflowRuns: [{ id: 2, status: "completed", display_title: "PR Unblock fix-ci #9", created_at: "2026-10-22T10:00:00Z" }] });
   assert.equal(older.api.calls.dispatch.length, 1);
+});
+
+test("a run since the fix-ci stop that finished without clearing it, such as a dispatcher-stale one, does not keep the head from being sent again", async () => {
+  const { api, lines } = await run({ pages: [[settled(green)]], workflowRuns: [{ id: 3, status: "completed", conclusion: "success", display_title: "PR Unblock fix-ci #9", created_at: "2026-10-22T11:30:00Z" }] });
+  assert.deepEqual(api.calls.dispatch.map((call) => call.inputs["pr-number"]), ["9"], lines.join("\n"));
 });
 
 test("adoption leaves out Dependabot and the release and standards-sync Apps, whose PRs a lane commit breaks", () => {
