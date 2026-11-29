@@ -185,138 +185,44 @@ test("statusWriter restart from agent-ready leaves a field a person moved elsewh
   assert.equal(moved.posts().length, 0);
 });
 
-test("statusWriter set to agent-ready removes the issue's other status labels before the write, and keeps every other label", async () => {
+test("statusWriter set to agent-ready reads the field, writes it, and touches no label", async () => {
   const app = 337595936;
-  const formLeftover = fieldWorld(86380003, app, ["needs-triage", "area: security"]);
-  assert.equal((await (await writerOver(formLeftover.github)).set(7, "agent-ready", { keepHold: true })).outcome, "written");
-  assert.deepEqual(formLeftover.steps(), ["GET /labels?per_page=100&page=1", "DELETE /labels/needs-triage", "POST agent-ready"]);
-  assert.deepEqual(formLeftover.labels(), ["area: security"]);
-  const legacy = fieldWorld(86380004, app, ["status: ready", "Needs-Triage", "admission-deferred", "agent-ready", "area: security"]);
-  assert.equal((await (await writerOver(legacy.github)).set(7, "agent-ready", { keepHold: true })).outcome, "written");
-  assert.deepEqual(legacy.labels(), ["agent-ready", "area: security"], "every queue-state label but agent-ready comes off, in any case");
-  assert.ok(legacy.steps().includes("DELETE /labels/status%3A%20ready"), legacy.steps().join("\n"));
-  assert.equal(legacy.steps().at(-1), "POST agent-ready", "the field is written last");
+  const w = fieldWorld(86380003, app, ["needs-triage", "area: security"]);
+  assert.equal((await (await writerOver(w.github)).set(7, "agent-ready")).outcome, "written");
+  assert.deepEqual(w.steps(), ["POST agent-ready"]);
+  assert.deepEqual(w.labels(), ["needs-triage", "area: security"]);
 });
 
-test("statusWriter set to agent-ready over a hold label writes nothing and answers held", async () => {
-  for (const [hold, state] of [
-    ["needs-human", "needs-human"],
-    ["needs-owner-decision", "needs-owner-decision"],
-    ["needs-reporter-info", "needs-reporter-info"],
-    ["needs-spec", "needs-spec"],
-  ]) {
-    const w = fieldWorld(86380003, 337595936, ["needs-triage", hold]);
-    assert.deepEqual(await (await writerOver(w.github)).set(7, "agent-ready", { keepHold: true }), { outcome: "held", state }, hold);
-    assert.deepEqual(w.steps(), ["GET /labels?per_page=100&page=1"], `${hold}: no label removed and no field write`);
-    assert.deepEqual(w.labels(), ["needs-triage", hold], hold);
-  }
-});
-
-test("statusWriter set to agent-ready throws and writes nothing when a status label cannot be read or removed; a 404 removal counts as removed", async () => {
-  const over = (fail) => {
-    const w = fieldWorld(86380003, 337595936, ["needs-triage"]);
-    const github = async (method, path, body) => {
-      if (fail(method, path)) {
-        throw Object.assign(new Error(`${method} ${path} failed with status ${fail(method, path)}`), { status: fail(method, path) });
-      }
-      return w.github(method, path, body);
-    };
-    return { w, github };
-  };
-  for (const [why, fail, text] of [
-    ["a failed removal", (method, path) => method === "DELETE" && path.includes("/labels/") && 500, "status label `needs-triage` was not removed"],
-    ["a failed label read", (method, path) => method === "GET" && path.includes("/labels") && 502, "labels could not be read"],
-  ]) {
-    const { w, github } = over(fail);
-    await assert.rejects(
-      () => writerOver(github).then(({ set }) => set(7, "agent-ready", { keepHold: true })),
-      (error) => error instanceof StatusWriteError && error.message.includes(text),
-      why,
-    );
-    assert.equal(w.posts().length, 0, `${why}: agent-ready is not set over the label`);
-  }
-  const { w, github } = over((method, path) => method === "DELETE" && path.includes("/labels/") && 404);
-  assert.equal((await (await writerOver(github)).set(7, "agent-ready", { keepHold: true })).outcome, "written", "a label already gone");
-  assert.equal(w.posts().length, 1);
-});
-
-test("statusWriter set to agent-ready puts the removed labels back when the field write fails", async () => {
-  const failing = (w, failPutBack = false) => async (method, path, body) => {
-    if (method === "POST" && path.endsWith("/issue-field-values")) throw new Error("HTTP 500");
-    if (failPutBack && method === "POST" && path.endsWith("/labels")) throw new Error("HTTP 502");
-    return w.github(method, path, body);
-  };
-  const w = fieldWorld(null, undefined, ["status: ready", "area: security"]);
-  await assert.rejects(
-    () => writerOver(failing(w)).then(({ set }) => set(7, "agent-ready", { keepHold: true })),
-    (error) => error instanceof StatusWriteError && error.message === "#7's Work status field was not set to `agent-ready`: HTTP 500",
-  );
-  assert.deepEqual(w.labels(), ["area: security", "status: ready"], "status: ready is back on");
-  assert.deepEqual(w.steps().slice(-1), ["POST /labels"]);
-  const lost = fieldWorld(null, undefined, ["status: ready"]);
-  await assert.rejects(
-    () => writerOver(failing(lost, true)).then(({ set }) => set(7, "agent-ready", { keepHold: true })),
-    (error) => error instanceof StatusWriteError && error.message.includes("HTTP 500") && error.message.includes("(status: ready) were not put back: HTTP 502"),
-  );
-});
-
-test("statusWriter restart removes the other status labels before it clears the field, and stops on a hold label", async () => {
-  const app = 337595936;
-  const w = fieldWorld(84879220, app, ["needs-triage", "area: security"]);
-  assert.equal((await (await writerOver(w.github)).restart(7, { from: ["agent-ready"] })).outcome, "written");
-  assert.deepEqual(w.steps(), ["GET /labels?per_page=100&page=1", "DELETE /labels/needs-triage", `DELETE /issue-field-values/${FIELD}`, "POST agent-ready"]);
-  const hold = fieldWorld(84879220, app, ["needs-owner-decision"]);
-  assert.deepEqual(await (await writerOver(hold.github)).restart(7, { from: ["agent-ready"] }), { outcome: "held", state: "needs-owner-decision" });
-  assert.deepEqual(hold.steps(), ["GET /labels?per_page=100&page=1"], "the field is not cleared");
-});
-
-test("statusWriter writes of any other state read no label, and a queue state removes none", async () => {
-  const w = fieldWorld(null, undefined, ["agent-ready", "needs-triage"]);
-  const { set } = await writerOver(w.github);
-  assert.equal((await set(7, "ready", { keepHold: true })).outcome, "written");
-  assert.equal((await set(7, "deferred")).outcome, "written");
-  assert.equal((await set(7, "needs-triage")).outcome, "written");
-  assert.deepEqual(w.steps(), ["POST ready", "POST deferred", "POST needs-triage"]);
-  assert.equal((await set(7, "confirmed")).outcome, "written");
-  assert.equal((await set(7, "confirmed")).outcome, "unchanged");
-  assert.deepEqual(w.steps().slice(3), ["POST confirmed", "DELETE /labels/agent-ready"], "only the confirmed write takes agent-ready off");
-  assert.deepEqual(w.labels(), ["needs-triage"]);
-});
-
-test("statusWriter set for a host-run stop or a hold takes the agent-ready label off", async () => {
-  const app = 337595936;
-  for (const state of ["confirmed", "needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"]) {
-    const w = fieldWorld(84879220, app, ["agent-ready", "host-run", "area: security"]);
-    assert.equal((await (await writerOver(w.github)).set(7, state)).outcome, "written", state);
-    assert.deepEqual(w.labels(), ["host-run", "area: security"], state);
-    assert.deepEqual(w.steps(), [`POST ${state}`, "DELETE /labels/agent-ready"], `${state}: the field is written first`);
-  }
-});
-
-test("statusWriter leaves the agent-ready label on when its set writes nothing", async () => {
+test("statusWriter set to agent-ready over a person's hold on the field writes nothing and answers held", async () => {
   const human = 153232337;
-  const held = fieldWorld(86380005, human, ["agent-ready"]);
-  assert.equal((await (await writerOver(held.github)).set(7, "confirmed", { keepHold: true })).outcome, "held");
-  const failing = fieldWorld(84879220, human, ["agent-ready"]);
-  const github = async (method, path, body) => {
-    if (method === "POST" && path.endsWith("/issue-field-values")) throw new Error("HTTP 500");
-    return failing.github(method, path, body);
-  };
-  await assert.rejects(() => writerOver(github).then(({ set }) => set(7, "confirmed")), StatusWriteError);
-  assert.deepEqual([held.labels(), failing.labels()], [["agent-ready"], ["agent-ready"]]);
+  for (const state of ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"]) {
+    const option = Number(Object.keys(CONFIG.options).find((id) => CONFIG.options[id] === state));
+    const w = fieldWorld(option, human, [state]);
+    assert.deepEqual(await (await writerOver(w.github)).set(7, "agent-ready"), { outcome: "held", state }, state);
+    assert.deepEqual(w.steps(), [], `${state}: no field write`);
+  }
 });
 
-test("statusWriter set answers the field write when the agent-ready label removal fails, and logs it", async () => {
-  for (const [status, warned] of [[500, true], [404, false]]) {
-    const w = fieldWorld(84879220, 337595936, ["agent-ready"]);
-    const github = async (method, path, body) => {
-      if (method === "DELETE" && path.includes("/labels/")) throw Object.assign(new Error(`failed with status ${status}`), { status });
-      return w.github(method, path, body);
-    };
-    const logs = [];
-    const { set } = await statusWriter({ env: { BASE_PATH: ROOT, STANDARDS_DIR: standardsCheckout() }, github, repository: "o/r", log: (line) => logs.push(line) });
-    assert.equal((await set(7, "confirmed")).outcome, "written", String(status));
-    assert.equal(logs.some((line) => line.includes("`agent-ready` label was not removed")), warned, logs.join("\n"));
+test("statusWriter set to agent-ready over a hold label alone writes the field: labels hold nothing", async () => {
+  const w = fieldWorld(86380003, 337595936, ["needs-owner-decision"]);
+  assert.equal((await (await writerOver(w.github)).set(7, "agent-ready")).outcome, "written");
+  assert.deepEqual(w.steps(), ["POST agent-ready"]);
+});
+
+test("statusWriter restart clears the field and sets agent-ready without reading a label", async () => {
+  const app = 337595936;
+  const w = fieldWorld(84879220, app, ["needs-triage", "needs-owner-decision"]);
+  assert.equal((await (await writerOver(w.github)).restart(7, { from: ["agent-ready"] })).outcome, "written");
+  assert.deepEqual(w.steps(), [`DELETE /issue-field-values/${FIELD}`, "POST agent-ready"]);
+});
+
+test("statusWriter writes of any other state touch no label", async () => {
+  const app = 337595936;
+  for (const state of ["ready", "deferred", "needs-triage", "confirmed", "needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"]) {
+    const w = fieldWorld(84879220, app, ["agent-ready", "host-run"]);
+    assert.equal((await (await writerOver(w.github)).set(7, state)).outcome, "written", state);
+    assert.deepEqual(w.steps(), [`POST ${state}`], state);
+    assert.deepEqual(w.labels(), ["agent-ready", "host-run"], state);
   }
 });
 

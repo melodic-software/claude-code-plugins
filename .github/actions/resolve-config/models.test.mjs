@@ -948,6 +948,8 @@ const fieldEvent = (type, field, actor) => ({
   issueField: { fullDatabaseId: String(field) },
 });
 const FIELD_ROWS = [fieldRow(15462270, 27053567), fieldRow(48625720, 85127653), fieldRow(48625721, 85127654)];
+const READY_ROWS = [...FIELD_ROWS, fieldRow(48484079, 84879220)];
+const readyEvent = () => ({ ...fieldEvent("IssueFieldAddedEvent", 48484079, LISTED), value: "agent-ready" });
 async function mainOnIssue(events, splitChild = "false", fieldValues = FIELD_ROWS, labels = ["agent-ready"], extra = {}) {
   const env = routeEnv({
     MODEL_ROUTE: "",
@@ -1047,7 +1049,8 @@ test("main reads a Size an unlisted account set last as small", async () => {
     fieldEvent("IssueFieldAddedEvent", 48625720, LISTED),
     fieldEvent("IssueFieldAddedEvent", 48625721, LISTED),
     fieldEvent("IssueFieldChangedEvent", 15462270, UNLISTED),
-  ]);
+    readyEvent(),
+  ], "false", READY_ROWS);
   assert.equal(code, 0);
   assert.equal(outputs.applies, "true");
   assert.equal(outputs["issue-dimensions"], "small/high/known");
@@ -1132,7 +1135,8 @@ test("main reads a field removed after it was set as unset", async () => {
     fieldEvent("IssueFieldAddedEvent", 48625720, LISTED),
     fieldEvent("IssueFieldAddedEvent", 48625721, LISTED),
     fieldEvent("IssueFieldRemovedEvent", 48625721, LISTED),
-  ]);
+    readyEvent(),
+  ], "false", READY_ROWS);
   assert.equal(outputs.applies, "true");
   assert.equal(outputs["issue-dimensions"], "medium/high/known");
 });

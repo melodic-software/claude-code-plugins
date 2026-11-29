@@ -1,11 +1,11 @@
 name: Intake Reenter
 
 on:
-  # Runs from the default branch only; only event ids, the removed label, action and sender id reach the script.
+  # Runs from the default branch only; only event ids and the sender id reach the script.
   issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
   issues:
-    types: [unlabeled, field_added, field_removed]
+    types: [field_added, field_removed]
 
 permissions: {}
 
@@ -20,14 +20,10 @@ jobs:
            && github.event.comment.user.type == 'User'
            && !github.event.comment.performed_via_github_app
            && (contains(github.event.comment.body, 'decision recorded')
-               || contains(github.event.issue.labels.*.name, 'needs-reporter-info')
                || github.event.comment.user.id == github.event.issue.user.id))
           || (github.event_name == 'issues'
-              && ((github.event.label.name == 'needs-human'
-                   && !contains(github.event.issue.labels.*.name, 'status: confirmed'))
-                  || ((github.event.action == 'field_added' || github.event.action == 'field_removed')
-                      && github.event.issue_field.id == 48484079
-                      && github.event.sender.type == 'User'))))
+              && github.event.issue_field.id == 48484079
+              && github.event.sender.type == 'User'))
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     permissions:
@@ -93,8 +89,6 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           COMMENT_ID: ${{ github.event.comment.id }}
           EVENT_NAME: ${{ github.event_name }}
-          REMOVED_LABEL: ${{ github.event.label.name }}
-          EVENT_ACTION: ${{ github.event.action }}
           SENDER_ID: ${{ github.event.sender.id }}
           LANES_APP_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json

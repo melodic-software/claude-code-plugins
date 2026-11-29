@@ -47,8 +47,18 @@ writeFileSync(
   }),
 );
 
-function world({ labels, author = OWNER, state = "open", pullRequest = false, comments = [], events = [], fieldNodes = [], editors = {}, gone = [], fail = null }) {
+const statusOfLabels = (labels) => {
+  const names = new Set(labels.map((name) => name.toLowerCase()));
+  return STATUS_CONFIG.order.find((one) => STATUS_CONFIG.labels[one].some((name) => names.has(name.toLowerCase())));
+};
+const STATUS_NAMES = new Set(Object.values(STATUS_CONFIG.labels).flat().map((name) => name.toLowerCase()));
+
+function world({ labels, author = OWNER, state = "open", pullRequest = false, comments = [], events = [], fieldNodes = [], editors = {}, fail = null }) {
   let failing = fail;
+  const status = statusOfLabels(labels);
+  if (status !== undefined && fieldNodes.length === 0) {
+    fieldNodes.push(fieldNode("IssueFieldAddedEvent", LANES_APP, { value: status }));
+  }
   const current = new Set(labels);
   const writes = [];
   const base = `/repos/${REPO}/issues/${NUMBER}`;
@@ -95,7 +105,7 @@ function world({ labels, author = OWNER, state = "open", pullRequest = false, co
     }
     const label = path.startsWith(`${base}/labels/`) ? decodeURIComponent(path.slice(`${base}/labels/`.length)) : null;
     if (method === "DELETE" && label !== null) {
-      if (gone.includes(label) || !current.delete(label)) throw new GitHubError(404, `DELETE ${path}`);
+      if (!current.delete(label)) throw new GitHubError(404, `DELETE ${path}`);
       return [];
     }
     if (method === "POST" && path === `${base}/labels`) {
@@ -147,7 +157,7 @@ const expectDispatched = (w) => {
   ]);
 };
 const expectTriage = (w, labels, why) => {
-  assert.deepEqual(w.labels(), labels, why);
+  assert.deepEqual(w.labels().filter((name) => !STATUS_NAMES.has(name.toLowerCase())), labels, why);
   assert.equal(w.field(), "needs-triage", why);
 };
 
@@ -178,10 +188,10 @@ const onlyReply = (w, marker, why) => {
   return body;
 };
 
-test("a decision on an issue that carries needs-human keeps it, replies once how the label is lifted, and changes nothing else", async () => {
+test("a decision on an issue held at needs-human keeps it, replies once how the field releases it, and changes nothing else", async () => {
   for (const [labels, how] of [
-    [["needs-human", "needs-owner-decision"], /removes the `needs-human` label/],
-    [["needs-human", "status: confirmed"], /removes the `needs-human` label and then posts the decision again/],
+    [["needs-human"], /changes the issue's Work status field from needs-human to needs-triage, or clears it/],
+    [["needs-human", "priority: medium"], /changes the issue's Work status field from needs-human to needs-triage, or clears it/],
   ]) {
     const w = world({ labels, comments: [PARKED, { id: 1, user: OWNER, body: DECISION }] });
     assert.equal(await run(w, 1), 0);
@@ -204,21 +214,6 @@ test("a decision on a field-only needs-human hold with no labels replies once ho
   assert.equal(await run(w, 2), 0, "a second decision");
   assert.equal(w.writes.length, 1, "neither a re-run nor a second decision adds a reply");
   assert.equal(w.field(), "needs-human");
-});
-
-test("a decision gets no hold reply where the issue is ready, admitted, deferred or in triage, since a release would not re-enter it either", async () => {
-  for (const labels of [
-    ["needs-human", "agent-ready"],
-    ["needs-human", "needs-triage"],
-    ["needs-human", "status: ready"],
-    ["needs-human", "admission-deferred"],
-    ["needs-human", "needs-owner-decision", "agent-ready"],
-    ["needs-human", "needs-owner-decision", "needs-triage"],
-  ]) {
-    const w = world({ labels, comments: [{ id: 1, user: OWNER, body: DECISION }] });
-    assert.equal(await run(w, 1), 0, labels.join());
-    assert.deepEqual(w.writes, [], labels.join());
-  }
 });
 
 test("a decision in either form on a closed issue gets no reply", async () => {
@@ -283,41 +278,6 @@ test("a listed human's decision on an issue admission parked at status: confirme
   expectDispatched(w);
 });
 
-test("a person's needs-human that lands after the read keeps a parked issue held: no field write, no dispatch", async () => {
-  const fieldNodes = [];
-  const w = world({ labels: ["status: confirmed", "priority: medium"], comments: [PARKED, { id: 1, user: OWNER, body: DECISION }], fieldNodes });
-  const github = async (method, path, body) => {
-    const answer = await w.github(method, path, body);
-    if (method === "DELETE" && path.endsWith(encodeURIComponent("status: confirmed"))) fieldNodes.push(fieldNode("IssueFieldAddedEvent", OWNER, { value: "needs-human" }));
-    return answer;
-  };
-  assert.equal(await run({ ...w, github }, 1), 0);
-  assert.equal(w.field(), "needs-human", "the person's hold stands");
-  assert.ok(!w.writes.some(([method, path]) => method === "POST" && path.endsWith("/issue-field-values")), "no field write");
-  assert.deepEqual(w.dispatches(), []);
-  assert.deepEqual(w.labels(), ["priority: medium", "status: confirmed"], "the status label the run took off is put back");
-});
-
-test("a decision releases the person's needs-owner-decision it answers, and keeps a different person's hold set after the read", async () => {
-  const asked = () => [fieldNode("IssueFieldAddedEvent", OWNER, { value: "needs-owner-decision" })];
-  const answered = world({ labels: ["needs-owner-decision", "priority: medium"], comments: [{ id: 1, user: OWNER, body: DECISION }], fieldNodes: asked() });
-  assert.equal(await run(answered, 1), 0);
-  expectTriage(answered, ["priority: medium"], "the answered hold is released");
-  expectDispatched(answered);
-  const fieldNodes = asked();
-  const raced = world({ labels: ["needs-owner-decision", "priority: medium"], comments: [{ id: 1, user: OWNER, body: DECISION }], fieldNodes });
-  const github = async (method, path, body) => {
-    const answer = await raced.github(method, path, body);
-    if (method === "DELETE" && path.endsWith(encodeURIComponent("needs-owner-decision"))) fieldNodes.push(fieldNode("IssueFieldChangedEvent", OWNER, { previousValue: "needs-owner-decision", newValue: "needs-human" }));
-    return answer;
-  };
-  assert.equal(await run({ ...raced, github }, 1), 0);
-  assert.equal(raced.field(), "needs-human", "the person's later hold stands");
-  assert.ok(!raced.writes.some(([method, path]) => method === "POST" && path.endsWith("/issue-field-values")), "no field write");
-  assert.deepEqual(raced.dispatches(), []);
-  assert.deepEqual(raced.labels(), ["needs-owner-decision", "priority: medium"], "the status label the run took off is put back");
-});
-
 test("a listed human's decision on a status: confirmed issue admission never saw sends it back to triage", async () => {
   const w = world({
     labels: ["status: confirmed", "priority: medium"],
@@ -335,24 +295,20 @@ test("a decision on an outside author's hand-confirmed issue moves it to needs-t
   assert.equal(w.dispatches().length, 0);
 });
 
-test("a hand-confirmed issue stays put for a stranger's decision, needs-human, or a second status label", async () => {
+test("a hand-confirmed issue stays put for a stranger's decision", async () => {
   for (const [name, labels, user] of [
     ["stranger", ["status: confirmed"], STRANGER],
-    ["needs-human", ["needs-human", "status: confirmed"], OWNER],
-    ["needs-info", ["status: confirmed", "needs-reporter-info"], OWNER],
   ]) {
     const w = world({ labels, comments: [{ id: 1, user, body: DECISION }] });
     assert.equal(await run(w, 1), 0);
     assert.ok(w.labels().includes("status: confirmed"), name);
-    if (name !== "needs-info") {
-      assert.deepEqual([...w.labels()].sort(), [...labels].sort(), name);
-      assert.equal(w.dispatches().length, 0, name);
-    }
+    assert.deepEqual([...w.labels()].sort(), [...labels].sort(), name);
+    assert.equal(w.dispatches().length, 0, name);
   }
 });
 
-test("a decision on a status: confirmed issue that is admitted or ready changes nothing", async () => {
-  for (const labels of [["status: confirmed", "agent-ready"], ["status: confirmed", "status: ready"]]) {
+test("a decision on an issue that is admitted or ready changes nothing", async () => {
+  for (const labels of [["agent-ready"], ["status: ready"]]) {
     const w = world({ labels, comments: [PARKED, { id: 1, user: OWNER, body: DECISION }] });
     assert.equal(await run(w, 1), 0);
     assert.deepEqual([...w.labels()].sort(), [...labels].sort(), labels.join());
@@ -367,17 +323,6 @@ test("a plain comment on a status: confirmed issue changes nothing", async () =>
   });
   assert.equal(await run(w, 1), 0);
   assert.deepEqual(w.labels(), ["status: confirmed"]);
-  assert.equal(w.dispatches().length, 0);
-});
-
-test("the outside author's reply on a needs-info issue moves it to needs-triage without a model run", async () => {
-  const w = world({
-    labels: ["needs-reporter-info", "needs-human"],
-    author: AUTHOR,
-    comments: [{ id: 1, user: AUTHOR, body: "Here is the log." }],
-  });
-  assert.equal(await run(w, 1), 0);
-  expectTriage(w, ["needs-human"]);
   assert.equal(w.dispatches().length, 0);
 });
 
@@ -444,20 +389,6 @@ test("a second decision after the first dispatches nothing more", async () => {
   assert.equal(w.dispatches().length, 1);
 });
 
-test("a run that loses the status label to another run dispatches nothing", async () => {
-  const w = world({
-    labels: ["needs-owner-decision", "needs-triage"],
-    comments: [{ id: 1, user: OWNER, body: DECISION }],
-    gone: ["needs-owner-decision"],
-  });
-  assert.equal(await run(w, 1), 0);
-  assert.equal(w.dispatches().length, 0);
-  assert.deepEqual(
-    w.writes.map(([method]) => method),
-    ["DELETE"],
-  );
-});
-
 const fieldEnv = { KILL_SWITCH: "proceed", GITHUB_REPOSITORY: REPO, ISSUE_NUMBER: String(NUMBER), COMMENT_ID: "1", TRUSTED_ACTORS_PATH: TRUSTED, LANES_APP_ID: String(LANES_APP.id), BASE_PATH: ROOT, STANDARDS_DIR: STANDARDS.dir };
 const runWithField = (w, fields) => {
   const github = withFields(w.github, fields);
@@ -468,25 +399,6 @@ const runWithField = (w, fields) => {
     env: fieldEnv,
   });
 };
-
-test("a field that mirrors the labels changes no answer", async () => {
-  const scenarios = [
-    { labels: ["needs-owner-decision", "priority: medium"], comments: [{ id: 1, user: OWNER, body: DECISION }] },
-    { labels: ["needs-human", "needs-owner-decision"], comments: [{ id: 1, user: OWNER, body: DECISION }] },
-    { labels: ["status: confirmed"], comments: [{ id: 1, user: OWNER, body: DECISION }] },
-    { labels: ["status: confirmed", "agent-ready"], comments: [{ id: 1, user: OWNER, body: DECISION }] },
-    { labels: ["status: confirmed", "status: ready"], comments: [{ id: 1, user: OWNER, body: DECISION }] },
-    { labels: ["needs-reporter-info"], author: AUTHOR, comments: [{ id: 1, user: AUTHOR, body: "Here is the log." }] },
-    { labels: ["needs-reporter-info"], comments: [{ id: 1, user: STRANGER, body: "me too" }] },
-    { labels: ["agent-ready"], comments: [{ id: 1, user: OWNER, body: DECISION }] },
-  ];
-  for (const scenario of scenarios) {
-    const byLabels = world(scenario);
-    const mirrored = world(scenario);
-    assert.equal(await run(byLabels, 1), await main({ github: mirrored.github, log: () => {}, statusOf: mirroredStatusOf, env: fieldEnv }), JSON.stringify(scenario.labels));
-    assert.deepEqual(mirrored.writes, byLabels.writes, JSON.stringify(scenario.labels));
-  }
-});
 
 const runWithFieldEnv = (w, fields, env) => {
   const github = withFields(w.github, fields);
@@ -504,20 +416,16 @@ test("a reply to a stale needs-info label leaves a person's field-only hold, and
   expectTriage(answered, []);
 });
 
-test("a failed Work status read lifts nothing on the comment path or the needs-human lift path", async () => {
+test("a failed Work status read lifts nothing on the comment path", async () => {
   const reply = world({ labels: ["needs-reporter-info"], comments: [{ id: 1, user: OWNER, body: "It is the Windows host." }] });
   assert.equal(await runWithField(reply, { [NUMBER]: new Error("HTTP 502") }), 1);
   assert.deepEqual(reply.writes, []);
-  const lifted = world({ labels: ["priority: medium"], events: [lift(OWNER)] });
-  assert.equal(await runWithFieldEnv(lifted, { [NUMBER]: new Error("HTTP 502") }, { EVENT_NAME: "issues", COMMENT_ID: "" }), 1);
-  assert.deepEqual(lifted.writes, []);
-  assert.equal(lifted.dispatches().length, 0);
 });
 
-test("a hold in the Work status field the labels lack stops a decision, which gets only the hold reply", async () => {
+test("a hold in the Work status field stops a decision on a stale label, which gets only the hold reply", async () => {
   const w = world({ labels: ["status: confirmed"], comments: [{ id: 1, user: OWNER, body: DECISION }] });
   assert.equal(await runWithField(w, { [NUMBER]: { state: "needs-human" } }), 0);
-  assert.match(onlyReply(w, HOLD_REPLY, "field hold"), /clears the issue's Work status field and then posts the decision again/);
+  assert.match(onlyReply(w, HOLD_REPLY, "field hold"), /changes the issue's Work status field from needs-human to needs-triage, or clears it/);
   assert.deepEqual(w.labels(), ["status: confirmed"]);
 });
 
@@ -641,15 +549,6 @@ test("a bot's decision on an issue with no status label changes nothing", async 
   assert.deepEqual(w.writes, []);
 });
 
-test("a decision is judged by the labels when the Work status field is unset, set by another account, or names a ready state", async () => {
-  for (const fields of [{}, { [NUMBER]: { state: "needs-human", setter: STRANGER_ID } }, { [NUMBER]: { state: "agent-ready" } }]) {
-    const w = world({ labels: ["needs-owner-decision"], comments: [{ id: 1, user: OWNER, body: DECISION }] });
-    assert.equal(await runWithField(w, fields), 0);
-    expectTriage(w, []);
-    expectDispatched(w);
-  }
-});
-
 const DISPATCH = `/repos/${REPO}/actions/workflows/intake-triage.yml/dispatches`;
 const FIELD_WRITE = `/repos/${REPO}/issues/${NUMBER}/issue-field-values`;
 const failures = [
@@ -725,117 +624,10 @@ test("the kill switch stops the run before any API call", async () => {
   assert.equal(calls, 0);
 });
 
-const lift = (actor, name = "needs-human") => ({ event: "unlabeled", actor, label: { name }, created_at: "2026-10-24T00:00:00Z" });
-const runLift = (w) => run(w, "", { EVENT_NAME: "issues", COMMENT_ID: "" });
-
-test("with needs-human on both the label and the field, the label lift re-enters only once the field is cleared, as the hold reply says", async () => {
-  const held = world({ labels: ["priority: medium"], events: [lift(OWNER)], fieldNodes: heldOnField("needs-human") });
-  assert.equal(await runLift(held), 0);
-  assert.equal(held.dispatches().length, 0, "the field still holds the issue");
-  const cleared = world({ labels: ["priority: medium"], events: [lift(OWNER)], fieldNodes: [...heldOnField("needs-human"), fieldNode("IssueFieldRemovedEvent", OWNER)] });
-  assert.equal(await runLift(cleared), 0);
-  expectDispatched(cleared);
-});
-
-test("a listed human lifting needs-human sends the issue back to triage", async () => {
-  const w = world({ labels: ["priority: medium"], events: [lift(OWNER)] });
-  assert.equal(await runLift(w), 0);
-  expectTriage(w, ["priority: medium"]);
-  expectDispatched(w);
-});
-
-test("the newest needs-human removal decides who lifted it", async () => {
-  const w = world({ labels: [], events: [lift(STRANGER), lift(OWNER)] });
-  assert.equal(await runLift(w), 0);
-  expectDispatched(w);
-});
-
-test("a lift on a lanes App issue sends it back to triage", async () => {
-  const w = world({ labels: [], author: LANES_APP, events: [lift(OWNER)] });
-  assert.equal(await runLift(w), 0);
-  expectDispatched(w);
-});
-
-test("a listed human lifting needs-human re-enters an issue at needs-owner-decision", async () => {
-  const w = world({ labels: ["needs-human", "priority: medium", "needs-owner-decision"], comments: [{ id: 1, user: OWNER, body: DECISION }], events: [lift(OWNER)] });
-  assert.equal(await run(w, 1), 0);
-  assert.equal(w.dispatches().length, 0, "the decision alone dispatches nothing");
-  await w.github("DELETE", `/repos/${REPO}/issues/${NUMBER}/labels/needs-human`);
-  w.writes.length = 0;
-  assert.equal(await runLift(w), 0);
-  expectTriage(w, ["priority: medium"]);
-  expectDispatched(w);
-});
-
-test("a lift whose needs-decision another run already took dispatches nothing", async () => {
-  const w = world({ labels: ["needs-owner-decision"], events: [lift(OWNER)], gone: ["needs-owner-decision"] });
-  assert.equal(await runLift(w), 0);
-  assert.equal(w.dispatches().length, 0);
-  assert.deepEqual(w.writes.map(([method]) => method), ["DELETE"]);
-});
-
-test("a failed dispatch after a lift at needs-decision restores it, and a re-run dispatches once", async () => {
-  const w = world({ labels: ["needs-owner-decision"], events: [lift(OWNER)], fail: `POST ${DISPATCH}` });
-  assert.equal(await runLift(w), 1);
-  assert.deepEqual(w.labels(), ["needs-owner-decision"]);
-  assert.equal(w.field(), "needs-owner-decision");
-  assert.equal(await runLift(w), 0);
-  expectTriage(w, []);
-  assert.equal(w.dispatches().length, 2);
-});
-
-test("a listed human's field change away from needs-human counts as the newest removal", async () => {
-  const w = world({ labels: [], events: [lift(STRANGER)], fieldNodes: [fieldNode("IssueFieldAddedEvent", LANES_APP, { value: "needs-human" }), fieldNode("IssueFieldRemovedEvent", OWNER)] });
-  assert.equal(await runLift(w), 0);
-  expectTriage(w, []);
-  expectDispatched(w);
-});
-
-test("a status: confirmed removal changes nothing, whoever made it", async () => {
-  const CONFIRMED = "status: confirmed";
-  for (const actor of [LANES_APP, OWNER]) {
-    const w = world({ labels: ["priority: medium"], events: [lift(OWNER), lift(actor, CONFIRMED)] });
-    assert.equal(await run(w, "", { EVENT_NAME: "issues", COMMENT_ID: "", REMOVED_LABEL: CONFIRMED }), 0, actor.login);
-    assert.deepEqual(w.writes, [], actor.login);
-    assert.equal(w.dispatches().length, 0, actor.login);
-  }
-});
-
-const liftQuiet = [
-  ["an outsider's removal", { labels: [], events: [lift(STRANGER)] }],
-  ["an older listed removal followed by an outsider's", { labels: [], events: [lift(OWNER), lift(STRANGER)] }],
-  ["a removal of another label", { labels: [], events: [lift(OWNER, "priority: low")] }],
-  ["no removal event", { labels: [], events: [] }],
-  ["a status label still present", { labels: ["needs-reporter-info"], events: [lift(OWNER)] }],
-  ["status: confirmed still present", { labels: ["status: confirmed"], events: [lift(OWNER)] }],
-  ["another status label beside needs-decision", { labels: ["needs-owner-decision", "needs-reporter-info"], events: [lift(OWNER)] }],
-  ["an outsider's removal at needs-decision", { labels: ["needs-owner-decision"], events: [lift(STRANGER)] }],
-  ["an issue already agent-ready", { labels: ["agent-ready"], events: [lift(OWNER)] }],
-  ["an issue that carries needs-human again", { labels: ["needs-human"], events: [lift(OWNER)] }],
-  ["an issue already in needs-triage", { labels: ["needs-triage"], events: [lift(OWNER)] }],
-  ["an untrusted author", { labels: [], author: AUTHOR, events: [lift(OWNER)] }],
-  ["a closed issue", { labels: [], state: "closed", events: [lift(OWNER)] }],
-  ["a pull request", { labels: [], pullRequest: true, events: [lift(OWNER)] }],
-];
-
-for (const [name, setup] of liftQuiet) {
-  test(`a needs-human lift changes nothing for ${name}`, async () => {
-    const w = world(setup);
-    assert.equal(await runLift(w), 0);
-    assert.deepEqual(w.writes, []);
-  });
-}
-
-test("a failed dispatch after a lift from no status leaves it at needs-triage for the triage sweep", async () => {
-  const w = world({ labels: ["priority: medium"], events: [lift(OWNER)], fail: `POST ${DISPATCH}` });
-  assert.equal(await runLift(w), 1);
-  expectTriage(w, ["priority: medium"]);
-});
-
-test("the workflow runs on a needs-human unlabel", () => {
+test("the workflow runs on a Work status field change and reads no label", () => {
   const workflow = readFileSync(new URL("../../workflows/intake-reenter.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^ {2}issues:.*\n {4}types: \[unlabeled, field_added, field_removed\]$/m);
-  assert.match(workflow, /github\.event\.label\.name == 'needs-human'/);
+  assert.match(workflow, /^ {2}issues:.*\n {4}types: \[field_added, field_removed\]$/m);
+  assert.doesNotMatch(workflow, /github\.event\.label\.name|github\.event\.issue\.labels/);
 });
 
 function reenterGate({ event, labels, label = null, comment = null, sender = null, action = event === "issues" ? "unlabeled" : "created", fieldId = null, author = OWNER.id }) {
@@ -873,13 +665,8 @@ function reenterGate({ event, labels, label = null, comment = null, sender = nul
   return Function(`return (${body});`)();
 }
 
-test("a parked swap that lifts needs-human and adds status: confirmed starts no runner", () => {
-  assert.equal(reenterGate({ event: "issues", label: "needs-human", labels: ["host-run", "status: confirmed", "priority: medium"] }), false);
-});
-
-test("a plain needs-human lift and a comment on a parked issue still start the job", () => {
-  assert.equal(reenterGate({ event: "issues", label: "needs-human", labels: ["priority: medium"] }), true);
-  assert.equal(reenterGate({ event: "issues", label: "needs-human", labels: ["host-run"] }), true);
+test("a label removal starts no job, and a decision comment on a parked issue does", () => {
+  assert.equal(reenterGate({ event: "issues", label: "needs-human", labels: ["priority: medium"] }), false);
   assert.equal(reenterGate({ event: "issue_comment", comment: { type: "User", body: DECISION }, labels: ["status: confirmed"] }), true);
   assert.equal(reenterGate({ event: "issues", label: "priority: low", labels: [] }), false);
 });
@@ -894,7 +681,7 @@ test("a comment starts the job when it says decision recorded in any form, on an
     assert.equal(comment(labels, "Thanks, looking."), false, `${labels.join()}: plain comment`);
     assert.equal(comment(labels, "Hub decision on the lane's intent stop: option 1."), false, `${labels.join()}: no such phrase`);
   }
-  assert.equal(comment(["needs-reporter-info"], "An answer."), true);
+  assert.equal(comment(["needs-reporter-info"], "An answer."), false, "a status label opens no gate; the author's reply or a field release does");
   assert.equal(reenterGate({ event: "issue_comment", comment: { type: "Bot", body: DECISION }, labels: [] }), false, "a bot");
 });
 
@@ -1082,9 +869,6 @@ const fieldQuiet = [
   ["a third-party bot's needs-triage after the release", { labels: [], fieldNodes: [heldBy(), removed(OWNER), heldBy(LISTED_BOT, "needs-triage")] }, "field_added", OWNER],
   ["a change from a state that is no hold", { labels: [], fieldNodes: [heldBy(LANES_APP, "confirmed"), removed(OWNER)] }, "field_removed", OWNER],
   ["another field's release", { labels: [], fieldNodes: [heldBy(), fieldNode("IssueFieldRemovedEvent", OWNER, {}, "15462270")] }, "field_removed", OWNER],
-  ["a status label still on the issue", { labels: ["needs-owner-decision"], fieldNodes: [heldBy(), removed(OWNER)] }, "field_removed", OWNER],
-  ["a hold label still on the issue", { labels: ["needs-human"], fieldNodes: [heldBy(), removed(OWNER)] }, "field_removed", OWNER],
-  ["agent-ready on the issue", { labels: ["agent-ready"], fieldNodes: [heldBy(), removed(OWNER)] }, "field_removed", OWNER],
   ["an author intake does not admit", { labels: [], author: AUTHOR, fieldNodes: [heldBy(), removed(OWNER)] }, "field_removed", OWNER],
   ["a closed issue", { labels: [], state: "closed", fieldNodes: [heldBy(), removed(OWNER)] }, "field_removed", OWNER],
   ["a pull request", { labels: [], pullRequest: true, fieldNodes: [heldBy(), removed(OWNER)] }, "field_removed", OWNER],
@@ -1112,69 +896,41 @@ test("the job starts on a person's Work status field change only, on that field 
   assert.equal(field("field_added", 48484079, "Bot"), false, "a bot's field write");
   assert.equal(field("field_removed", 48484079, "Bot"), false, "a bot's field removal");
   assert.equal(field("field_added", 15462270, "User"), false, "another field");
-  assert.equal(field("unlabeled", 48484079, "User"), false, "an unlabel of no watched label");
   assert.equal(reenterGate({ event: "issues", action: "field_added", fieldId: 48484079, sender: "User", labels: [], comment: null, label: null }), true);
 });
 
-test("the job hands the script the field change's action and sender", () => {
+test("the job hands the script the field change's sender", () => {
   const workflow = readFileSync(new URL("../../workflows/intake-reenter.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^ {10}EVENT_ACTION: \$\{\{ github\.event\.action \}\}$/m);
   assert.match(workflow, /^ {10}SENDER_ID: \$\{\{ github\.event\.sender\.id \}\}$/m);
 });
 
 const deletedLabels = (w) => w.writes.filter(([method]) => method === "DELETE").map(([, path]) => decodeURIComponent(path.slice(path.lastIndexOf("/") + 1)));
 
-test("a listed human's decision removes needs-owner-decision and sends the issue back to triage", async () => {
+test("a listed human's decision moves needs-owner-decision to needs-triage and sends the issue back to triage, removing no label", async () => {
   const w = world({ labels: ["needs-owner-decision", "priority: medium"], comments: [{ id: 1, user: OWNER, body: DECISION }] });
   assert.equal(await run(w, 1), 0);
   expectTriage(w, ["priority: medium"]);
-  assert.deepEqual(deletedLabels(w), ["needs-owner-decision"]);
+  assert.deepEqual(deletedLabels(w), []);
   expectDispatched(w);
 });
 
-test("a reply from the author or a listed human removes needs-reporter-info; a stranger's changes nothing", async () => {
+test("a reply from the author or a listed human releases needs-reporter-info; a stranger's changes nothing", async () => {
   for (const user of [AUTHOR, OWNER]) {
     const w = world({ labels: ["needs-reporter-info"], author: AUTHOR, comments: [{ id: 1, user, body: "Here is the log." }] });
     assert.equal(await run(w, 1), 0, user.login);
     expectTriage(w, [], user.login);
-    assert.deepEqual(deletedLabels(w), ["needs-reporter-info"], user.login);
+    assert.deepEqual(deletedLabels(w), [], user.login);
   }
   const stranger = world({ labels: ["needs-reporter-info"], author: AUTHOR, comments: [{ id: 1, user: STRANGER, body: "Me too." }] });
   assert.equal(await run(stranger, 1), 0);
   assert.deepEqual(stranger.writes, []);
 });
 
-test("a decision beside needs-human changes no label under the new name and only replies", async () => {
-  const labels = ["needs-human", "needs-owner-decision"];
-  const w = world({ labels, comments: [{ id: 1, user: OWNER, body: DECISION }] });
-  assert.equal(await run(w, 1), 0);
-  assert.deepEqual(w.labels(), labels);
-  onlyReply(w, HOLD_REPLY, "needs-human beside needs-owner-decision");
-});
-
-test("a listed human lifting needs-human re-enters needs-owner-decision and leaves needs-reporter-info parked", async () => {
-  const w = world({ labels: ["needs-owner-decision"], events: [lift(OWNER)] });
-  assert.equal(await runLift(w), 0);
-  expectTriage(w, []);
-  assert.deepEqual(deletedLabels(w), ["needs-owner-decision"]);
-  expectDispatched(w);
-  const parked = world({ labels: ["needs-reporter-info"], events: [lift(OWNER)] });
-  assert.equal(await runLift(parked), 0);
-  assert.deepEqual(parked.writes, []);
-});
-
-test("a lift whose needs-owner-decision another run already took dispatches nothing", async () => {
-  const w = world({ labels: ["needs-owner-decision"], events: [lift(OWNER)], gone: ["needs-owner-decision"] });
-  assert.equal(await runLift(w), 0);
-  assert.equal(w.dispatches().length, 0);
-  assert.deepEqual(deletedLabels(w), ["needs-owner-decision"]);
-});
-
 for (const [hold, body] of [
   ["needs-owner-decision", DECISION],
   ["needs-reporter-info", "Answer."],
 ]) {
-  test(`a failed dispatch puts ${hold} back under that name and sets its Work status back`, async () => {
+  test(`a failed dispatch sets ${hold} back on the Work status field`, async () => {
     const w = world({ labels: [hold], comments: [{ id: 1, user: OWNER, body }], fail: `POST ${DISPATCH}` });
     assert.equal(await run(w, 1), 1);
     assert.deepEqual(w.labels(), [hold]);
@@ -1182,26 +938,11 @@ for (const [hold, body] of [
   });
 }
 
-test("a field at the same hold still removes the label the issue carries, not the state's first label", async () => {
-  const w = world({ labels: ["needs-reporter-info"], author: AUTHOR, comments: [{ id: 1, user: AUTHOR, body: "Here is the log." }] });
-  assert.equal(await runWithField(w, { [NUMBER]: { state: "needs-reporter-info" } }), 0);
-  expectTriage(w, []);
-  assert.deepEqual(deletedLabels(w), ["needs-reporter-info"]);
-});
-
 test("a reply to needs-reporter-info leaves a person's field-only hold", async () => {
   for (const state of ["needs-human", "needs-owner-decision", "needs-spec"]) {
     const w = world({ labels: ["needs-reporter-info"], author: AUTHOR, comments: [{ id: 1, user: AUTHOR, body: "Here is the log." }] });
     assert.equal(await runWithField(w, { [NUMBER]: { state } }), 0, state);
     assert.deepEqual(w.writes, [], state);
-  }
-});
-
-test("a field release changes nothing while a renamed hold label stays on the issue", async () => {
-  for (const hold of ["needs-owner-decision", "needs-reporter-info"]) {
-    const w = world({ labels: [hold], fieldNodes: [heldBy(), removed(OWNER)] });
-    assert.equal(await runField(w, "field_removed"), 0, hold);
-    assert.deepEqual(w.writes, [], hold);
   }
 });
 
@@ -1213,19 +954,18 @@ const runRouted = (w, env, { log = () => {}, routing } = {}) =>
     env: { KILL_SWITCH: "proceed", GITHUB_REPOSITORY: REPO, ISSUE_NUMBER: String(NUMBER), TRUSTED_ACTORS_PATH: TRUSTED, LANES_APP_ID: String(LANES_APP.id), BASE_PATH: ROOT, STANDARDS_DIR: STANDARDS.dir, ...env },
   });
 
-test("an answer, a needs-human lift or a field release on a routing-labeled issue removes no label, writes no status and dispatches nothing", async () => {
+test("an answer or a field release on a routing-labeled issue removes no label, writes no status and dispatches nothing", async () => {
   for (const routed of ["wayfind: design", "spec-container"]) {
     const lines = [];
     const runs = [
       [world({ labels: ["needs-owner-decision", routed], comments: [{ id: 1, user: OWNER, body: DECISION }] }), { COMMENT_ID: "1" }],
-      [world({ labels: [routed], events: [lift(OWNER)] }), { EVENT_NAME: "issues", COMMENT_ID: "" }],
       [world({ labels: [routed], fieldNodes: [heldBy(), removed(OWNER)] }), { EVENT_NAME: "issues", EVENT_ACTION: "field_removed", SENDER_ID: String(OWNER.id), COMMENT_ID: "" }],
     ];
     for (const [w, env] of runs) {
       assert.equal(await runRouted(w, env, { log: (line) => lines.push(line) }), 0, routed);
       assert.deepEqual(w.writes, [], `${routed}: no label removal, status write, record or dispatch`);
     }
-    assert.deepEqual(lines, Array(3).fill(`intake-reenter: the issue carries '${routed}', a container, wayfind or session-owned label, so the skill or session that filed it routes it; nothing changed`));
+    assert.deepEqual(lines, Array(2).fill(`intake-reenter: the issue carries '${routed}', a container, wayfind or session-owned label, so the skill or session that filed it routes it; nothing changed`));
   }
 });
 
