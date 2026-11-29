@@ -64,9 +64,9 @@ this same read itself.
 
 ## Record the head before the refresh
 
-Run the wait, flip and confirm blocks below in the same shell as this one, since they share
-`HEAD_BEFORE`, `HEAD_SHA`, `RUNS_BEFORE` and `ready_run_seen`. When 2.5.2 is skipped,
-still run this line, before the push.
+The wait block below reads `HEAD_BEFORE`: run it in the same shell as this line, or set
+`HEAD_BEFORE` at its top from this line's value. When 2.5.2 is skipped, still run this line,
+before the push.
 
 ```bash
 HEAD_BEFORE=$(gh pr view "$PR_NUMBER" --json headRefOid -q '.headRefOid') || exit 1
@@ -230,6 +230,7 @@ if [ "$HEAD_SHA" != "$HEAD_BEFORE" ]; then
   FOUND=0
   bash "<skill-dir>/scripts/ready-wait.sh" push-runs --sha "$HEAD_SHA" && FOUND=1
 fi
+printf '%s\n' "PR_TREE=$PR_TREE" "HEAD_SHA=$HEAD_SHA" "HEAD_MATCH=$HEAD_MATCH" "FOUND=${FOUND:-skipped}"
 ```
 
 `FOUND=0` after the wait is a timeout: report it and flip anyway.
@@ -238,10 +239,13 @@ The polls live in `ready-wait.sh` (`head`: 12 polls x 5 s; `push-runs`: 18 x 5 s
 below: 24 x 5 s), so the command the session runs holds no `sleep` loop. The guardrails
 `block-pr-poller` guard refuses a Monitor command, or a background Bash command, whose own text
 loops, sleeps and reads a pull request. It reads only the command text, so a command that calls
-the script passes it. The waits can run for minutes, so run this block, the flip and the
-confirmation as one background command (they share their variables), with an
-`echo "HEAD_MATCH=$HEAD_MATCH FOUND=${FOUND:-skipped}"` after this block so the output names a
-timeout, and read the output when the command finishes.
+the script passes it. The waits can run for minutes, so run this block alone, in the background
+when needed, and read its last four lines when it finishes: they name `PR_TREE`, `HEAD_SHA`,
+`HEAD_MATCH` and `FOUND` (`skipped` when the head was unchanged), so a timeout shows. Never put the
+flip in this command: the phase runs the hold re-check and the closing-claims check between the
+wait and the flip, and stops in draft when either fails. Then run the flip and the confirmation
+below as one command of their own, which share `RUNS_BEFORE` and `ready_run_seen`, setting
+`PR_TREE`, `HEAD_SHA`, `HEAD_MATCH` and `FOUND` at its top from the values this block printed.
 
 `--commit` and `--event` filter the list server side, and `-L 100` lifts the default page so a
 repository with many workflows is counted in full. Pointer:
@@ -300,10 +304,12 @@ ready_run_seen() {
 
 When the wait above timed out (`FOUND=0`), the push's run had not registered when `RUNS_BEFORE` was
 taken and a new id proves nothing: do not call `ready_run_seen` here, go straight to the toggle,
-which starts a run after the draft one has registered. Otherwise call it right after the flip:
+which starts a run after the draft one has registered. The block below, run right after the flip,
+does that itself: with `FOUND=0` it returns 1 without calling `ready_run_seen`, otherwise it calls
+it:
 
 ```bash
-ready_run_seen
+[ "${FOUND:-skipped}" != 0 ] && ready_run_seen
 ```
 
 When it returns 1, toggle once and wait again; a rerun replays the draft payload, so it does not

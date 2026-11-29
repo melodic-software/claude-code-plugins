@@ -33,7 +33,7 @@ FLOW="$TEST_TMPDIR/flow.sh"
   block "## Confirm a ready run" 2
   echo 'echo "CONFIRM=$?"'
 } >"$FLOW"
-if ! grep -q 'verify-gate.sh" check --head' "$FLOW" || ! grep -q '^ready_run_seen$' "$FLOW"; then
+if ! grep -q 'verify-gate.sh" check --head' "$FLOW" || ! grep -q ' != 0 \] && ready_run_seen$' "$FLOW"; then
   echo "FAIL: the wait, flip and confirmation blocks were not found in $REF" >&2
   exit 1
 fi
@@ -51,9 +51,8 @@ if [[ -f "$GUARD" ]] && command -v jq >/dev/null 2>&1; then
   for tool in Bash Monitor; do
     assert_eq "block-pr-poller passes the wait, flip and confirm blocks, which hold no sleep loop ($tool)" 0 "$(guard_rc "$tool" "$(cat "$FLOW")")"
     assert_eq "block-pr-poller passes the base refresh block, which holds no sleep loop ($tool)" 0 "$(guard_rc "$tool" "$REFRESH")"
-    # shellcheck disable=SC2016 # a literal command for the guard to read
     assert_eq "block-pr-poller still refuses an inline PR poll loop ($tool)" 2 \
-      "$(guard_rc "$tool" 'for _ in $(seq 12); do gh pr view 5 --json headRefOid; sleep 5; done')"
+      "$(guard_rc "$tool" "for _ in \$(seq 12); do gh pr view 5 --json headRefOid; sleep 5; done")"
   done
 else
   skip_case "block-pr-poller.sh or jq is not available: the guard check of the ready waits did not run"
