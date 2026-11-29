@@ -11,14 +11,21 @@ const SHA = /^[0-9a-f]{40}$/;
 const CASE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const ADVISORY = /grader ["'`]([^"'`\n]+)["'`] cannot pass with the granted tools/g;
 
-const advised = (value, found = new Set()) => {
-  if (typeof value === "string") {
-    for (const match of value.matchAll(ADVISORY)) found.add(match[1]);
-  } else if (value && typeof value === "object") {
-    for (const item of Object.values(value)) advised(item, found);
-  }
+/**
+ * The strings of `holder.warnings`, the only field read for the advisory. A
+ * grader explanation, a reply, a transcript or any other field the arm's model
+ * writes is never read, so text the run under test produces cannot void a grader.
+ */
+const warnings = (holder) => (Array.isArray(holder?.warnings) ? holder.warnings.filter((item) => typeof item === "string") : []);
+
+const advised = (texts, found = new Set()) => {
+  for (const text of texts) for (const match of text.matchAll(ADVISORY)) found.add(match[1]);
   return found;
 };
+
+/** True when `text` names case `name` as a whole token, not as part of a longer name. */
+const literal = (text) => text.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+const names = (text, name) => name !== "" && new RegExp(`(?<![A-Za-z0-9._-])${literal(name)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_-])`).test(text);
 
 const weight = (grader) => (Number(grader?.weight) > 0 ? Number(grader.weight) : 1);
 
@@ -38,12 +45,14 @@ const valid = (validity) => /^verdict: VALID(?: |$)/.test(String(validity ?? "")
  * Per case name: { runs, scores, graders, passes: grader -> passing runs,
  * voided: graders reported as unable to pass with the granted tools }, from
  * results.json's `with` arm, and the names more than one case carries, whose
- * results cannot be told apart.
+ * results cannot be told apart. The advisory is read only from `warnings`: the
+ * case's own, its with-arm rows', and a suite-level one only for a case the
+ * same warning names, so one case's advisory cannot hide another case's loss.
  */
 export function readArm(results) {
   const cases = new Map();
   const duplicates = new Set();
-  const suiteWide = advised({ ...results, cases: null });
+  const suiteWide = warnings(results);
   for (const entry of results?.cases ?? []) {
     if (cases.has(String(entry?.name))) duplicates.add(String(entry?.name));
     const rows = Array.isArray(entry?.arms?.with) ? entry.arms.with : [];
@@ -58,7 +67,7 @@ export function readArm(results) {
       scores: rows.map((row) => Number(row?.score) || 0),
       graders: rows.map((row) => (Array.isArray(row?.graders) ? row.graders : [])),
       passes,
-      voided: advised({ ...entry, arms: rows }, new Set(suiteWide)),
+      voided: advised([...warnings(entry), ...rows.flatMap(warnings), ...suiteWide.filter((text) => names(text, String(entry?.name)))]),
       cost: rows.reduce((sum, row) => sum + (Number(row?.costUsd) || 0), 0),
     });
   }

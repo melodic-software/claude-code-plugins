@@ -82,13 +82,13 @@ const ADVISORY = 'grader "writes-proposal" cannot pass with the granted tools';
 const advised = (results, where) => {
   const entry = results.cases[0];
   if (where === "case") entry.warnings = [ADVISORY];
-  if (where === "grader") entry.arms.with[0].graders[0].explanation = ADVISORY;
-  if (where === "suite") results.warnings = [ADVISORY];
+  if (where === "row") entry.arms.with[0].warnings = [ADVISORY];
+  if (where === "suite") results.warnings = [`${entry.name}: ${ADVISORY}`];
   return results;
 };
 
 test("a grader that goes 2/3 to 0/3 while its advisory fires is VOID, not LOSS", () => {
-  for (const where of ["case", "grader", "suite"]) {
+  for (const where of ["case", "row", "suite"]) {
     const result = judge({
       before: advised(arm({ "writes-proposal": 2, "writes-no-hook": 3 }), where),
       after: arm({ "writes-proposal": 0, "writes-no-hook": 3 }),
@@ -108,6 +108,41 @@ test("the same drop without the advisory is still a LOSS", () => {
   assert.equal(result.verdict, "LOSS");
   assert.deepEqual(result.cases[0].lost, ["writes-proposal"]);
   assert.deepEqual(result.cases[0].voided, []);
+});
+
+test("the advisory sentence in model-written text does not void the grader, so the drop is still a LOSS", () => {
+  const plant = {
+    explanation: (results) => (results.cases[0].arms.with[0].graders[0].explanation = ADVISORY),
+    output: (results) => (results.cases[0].arms.with[0].output = ADVISORY),
+    response: (results) => (results.cases[0].arms.with[0].response = `The reply: ${ADVISORY}.`),
+    transcript: (results) => (results.cases[0].arms.with[0].transcript = [{ role: "assistant", content: ADVISORY }]),
+    prompt: (results) => (results.cases[0].prompt = ADVISORY),
+    suiteField: (results) => (results.note = ADVISORY),
+    nonString: (results) => (results.cases[0].warnings = [{ text: ADVISORY }]),
+  };
+  for (const [where, put] of Object.entries(plant)) {
+    for (const side of ["before", "after"]) {
+      const arms = { before: arm({ "writes-proposal": 2, "writes-no-hook": 3 }), after: arm({ "writes-proposal": 0, "writes-no-hook": 3 }) };
+      put(arms[side]);
+      const result = judge({ ...arms, beforeValidity: VALID, afterValidity: VALID });
+      assert.equal(result.verdict, "LOSS", `${where} on ${side}`);
+      assert.deepEqual(result.cases[0].lost, ["writes-proposal"], `${where} on ${side}`);
+      assert.deepEqual(result.cases[0].voided, [], `${where} on ${side}`);
+    }
+  }
+});
+
+test("a suite-level advisory voids the grader only in the case it names", () => {
+  const two = (first, second) => ({ cases: [...arm(first, { name: "p1-rules" }).cases, ...arm(second, { name: "p2-rules" }).cases] });
+  for (const text of [`p1-rules: ${ADVISORY}`, `p1-rules.x: ${ADVISORY}`, ADVISORY]) {
+    const before = Object.assign(two({ "writes-proposal": 3, g2: 3 }, { "writes-proposal": 3, g2: 3 }), { warnings: [text] });
+    const result = judge({ before, after: two({ "writes-proposal": 3, g2: 3 }, { "writes-proposal": 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID });
+    assert.equal(result.verdict, "LOSS", text);
+    const [p1, p2] = result.cases;
+    assert.deepEqual(p1.voided, text.startsWith("p1-rules:") ? ["writes-proposal"] : [], text);
+    assert.deepEqual(p2.voided, [], text);
+    assert.deepEqual(p2.lost, ["writes-proposal"], text);
+  }
 });
 
 test("a case whose every grader is VOID is VOID and decides nothing", () => {
