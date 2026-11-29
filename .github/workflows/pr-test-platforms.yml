@@ -321,7 +321,12 @@ jobs:
         run: bash plugins/code-metrics/scripts/python-resolve.test.sh
       - name: Test remove-comments detect on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh')
-        run: bash plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh
+        run: |
+          rc=0
+          for suite in plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh; do
+            bash "$suite" || rc=1
+          done
+          exit "$rc"
       - name: Run the gaming DLSS 5 selftest on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1')
         run: pwsh -NoProfile -NonInteractive -File plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1 -Verb selftest

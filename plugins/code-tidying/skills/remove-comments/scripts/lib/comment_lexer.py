@@ -62,8 +62,16 @@ _EXT_KIND: dict[str, str] = {
 _C_RE = re.compile(
     r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`'
 )
+_JS_REGEX_LITERAL = r"[(,=:\[!&|?;]\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/"
+_JS_RE = re.compile(
+    r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|'
+    + _JS_REGEX_LITERAL
+    + r"|`(?:\\.|[^`\\])*`"
+)
 _JS_STEP_RE = re.compile(
-    r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|(?P<bt>`)|(?P<ob>\{)|(?P<cb>\})'
+    r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|'
+    + _JS_REGEX_LITERAL
+    + r"|(?P<bt>`)|(?P<ob>\{)|(?P<cb>\})"
 )
 _JS_TPL_RE = re.compile(r"(?s)\\.|(?P<end>`)|(?P<expr>\$\{)")
 _CSHARP_RE = re.compile(
@@ -100,7 +108,7 @@ _EDITORCONFIG_RE = re.compile(r"(?m)^[ \t]*(?P<line>[#;][^\n]*)")
 
 _REGEX_TABLE: dict[str, tuple[re.Pattern[str], str]] = {
     "python": (_PYTHON_RE, "#"),
-    "js_ts": (_C_RE, "/"),
+    "js_ts": (_JS_RE, "/"),
     "c_family": (_C_RE, "/"),
     "csharp": (_CSHARP_RE, "/"),
     "rust": (_RUST_RE, "/"),

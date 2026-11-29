@@ -82,16 +82,6 @@ const s = "text";  // used to return null
 // it's no longer used
 EOF
 
-REGEX_TICK="$TEST_TMPDIR/regex-tick.js"
-cat >"$REGEX_TICK" <<'EOF'
-const re = /`/;
-// used to be slow
-const s = `value`;
-EOF
-
-FORMFEED="$TEST_TMPDIR/formfeed.py"
-printf 'x = 1\n\x0c\n# used to buffer\n' >"$FORMFEED"
-
 TICKET="$TEST_TMPDIR/ticket.js"
 cat >"$TICKET" <<'EOF'
 // JIRA-123 tracks the original design
@@ -120,12 +110,6 @@ assert_contains "plan-reference finding" "$out" "Finding shape: plan-reference"
 assert_contains "ticket-pr-residue finding" "$out" "Finding shape: ticket-pr-residue"
 assert_contains "ticket-pr-residue is tier 2" "$out" "Finding tier: 2"
 assert_contains "file summary present" "$out" "Summary file: $ALL_SHAPES"
-
-tick_out="$(bash "$DETECT" "$REGEX_TICK")"
-assert_contains "a backtick in a regex literal does not hide a later comment" "$tick_out" "Finding shape: history-narration"
-
-ff_out="$(bash "$DETECT" "$FORMFEED")"
-assert_contains "a form feed does not shift a finding's excerpt off its line" "$ff_out" "Finding excerpt: # used to buffer"
 
 clean_out="$(bash "$DETECT" "$CLEAN")"
 assert_contains "clean summary present" "$clean_out" "Summary total:"
@@ -948,94 +932,8 @@ gitdir_out="$(bash "$DETECT" "$gitdir")"
 assert_contains "a directory target audits its own code files" "$gitdir_out" "Summary file: $gitdir/src/run.sh"
 assert_not_contains "a directory target never reads a file under a .git segment" "$gitdir_out" "/.git/"
 gitfile_out="$(bash "$DETECT" "$gitdir/.git/hooks/pre-commit")"
+
 assert_not_contains "a file target under a .git segment is not audited" "$gitfile_out" "Summary file:"
-HTML_FIX="$TEST_TMPDIR/note.html"
-printf '<p>x</p> <!-- used to render inline -->\n' >"$HTML_FIX"
-html_out="$(bash "$DETECT" "$HTML_FIX")"
-assert_contains "detect.sh reads an HTML comment's text" "$html_out" "Finding shape: history-narration"
-
-SHELL_FP="$TEST_TMPDIR/shell-fp.sh"
-cat >"$SHELL_FP" <<'EOF'
-#!/usr/bin/env bash
-run_tool --pr 12 --dry-run
-tool --used-to --no-longer --as-before --per-your-request
-val=${var#0}
-val2=${var#used to do X}
-count=${#arr[@]}
-trimmed=${path##*#see PR #45}
-curl -sS https://github.com/o/r/pull/45
-url=https://example.com/previously/used-to
-cat <<'EOD'
-# used to buffer writes; per your request
-EOD
-EOF
-shell_fp_out="$(bash "$DETECT" "$SHELL_FP")"
-assert_contains "shell CLI flags, parameter expansions, URLs, and heredocs produce 0 false positives" "$shell_fp_out" "T1=0 T2=0 T3=0"
-
-SQL_LANG="$TEST_TMPDIR/query.sql"
-cat >"$SQL_LANG" <<'EOF'
-SELECT 'https://example.com/used to', '# per your request';
--- used to join on legacy_id
-EOF
-sql_out="$(bash "$DETECT" "$SQL_LANG")"
-assert_contains "SQL -- comment is detected" "$sql_out" "Finding shape: history-narration"
-assert_contains "SQL string with # is not flagged" "$sql_out" "T1=1 T2=0 T3=0"
-
-LUA_LANG="$TEST_TMPDIR/script.lua"
-cat >"$LUA_LANG" <<'EOF'
-local s = "https://example.com/used to"
--- as you asked, keep sorted
-EOF
-lua_out="$(bash "$DETECT" "$LUA_LANG")"
-assert_contains "Lua -- comment is detected" "$lua_out" "Finding shape: conversational-antecedent"
-assert_contains "Lua URL string is not flagged" "$lua_out" "T1=1 T2=0 T3=0"
-
-CSS_LANG="$TEST_TMPDIR/styles.css"
-cat >"$CSS_LANG" <<'EOF'
-:root { --old-color: #fff; --used-to: 1px; }
-/* used to be float-based */
-EOF
-css_out="$(bash "$DETECT" "$CSS_LANG")"
-assert_contains "CSS block comment is detected" "$css_out" "Finding shape: history-narration"
-assert_contains "CSS custom properties and hex colors are not flagged" "$css_out" "T1=1 T2=0 T3=0"
-
-JS_REGEX="$TEST_TMPDIR/regex.js"
-cat >"$JS_REGEX" <<'EOF'
-const re = /https?:\/\/used to/;
-const url = `https://github.com/o/r/pull/45`;
-EOF
-js_regex_out="$(bash "$DETECT" "$JS_REGEX")"
-assert_contains "JS regex and template URLs are not flagged" "$js_regex_out" "T1=0 T2=0 T3=0"
-
-JS_TPL_EXPR="$TEST_TMPDIR/tpl-expr.js"
-cat >"$JS_TPL_EXPR" <<'EOF'
-const out = `prefix ${(() => {
-  // used to be slow
-  return 1;
-})()}`;
-EOF
-js_tpl_out="$(bash "$DETECT" "$JS_TPL_EXPR")"
-assert_contains "JS comment inside template expression is detected" "$js_tpl_out" "Finding shape: history-narration"
-
-RUST_RAW="$TEST_TMPDIR/raw.rs"
-cat >"$RUST_RAW" <<'EOF'
-let x = r#"a " b"#;
-// used to be slow
-let y = "ok";
-EOF
-rust_raw_out="$(bash "$DETECT" "$RUST_RAW")"
-assert_contains "Rust comment after raw string with embedded quote is detected" "$rust_raw_out" "Finding shape: history-narration"
-
-YAML_APOS="$TEST_TMPDIR/workflow.yml"
-cat >"$YAML_APOS" <<'EOF'
-name: Don't deploy
-# used to deploy nightly
-on: push
-env: {X: 'y'}
-EOF
-yaml_apos_out="$(bash "$DETECT" "$YAML_APOS")"
-assert_contains "YAML plain-scalar apostrophe does not hide later comments" "$yaml_apos_out" "Finding shape: history-narration"
-
 COMPACT_PR="$TEST_TMPDIR/compact-pr.js"
 cat >"$COMPACT_PR" <<'EOF'
 // see PR123
@@ -1098,16 +996,6 @@ assert_exit "--repo with a non-directory exits 2" 2 "$bad_repo_rc"
 missing_repo_rc=0
 timeout 10 bash "$DETECT" --repo >/dev/null 2>&1 || missing_repo_rc=$?
 assert_exit "--repo with missing value exits 2" 2 "$missing_repo_rc"
-
-NO_PYG="$TEST_TMPDIR/no-pygments"
-mkdir -p "$NO_PYG"
-printf 'raise ImportError("blocked")\n' >"$NO_PYG/pygments.py"
-NO_PYG_PY="$NO_PYG"
-if command -v cygpath >/dev/null 2>&1; then
-  NO_PYG_PY="$(cygpath -m "$NO_PYG")"
-fi
-nopyg_out="$(PYTHONPATH="$NO_PYG_PY" bash "$DETECT" "$SHELL_FP" "$SQL_LANG")"
-assert_contains "lexer fallback without Pygments still detects SQL and skips shell FPs" "$nopyg_out" "Summary total: files=2 T1=1 T2=0 T3=0"
 
 DETECT_PY="$SCRIPT_DIR/detect-comments.py"
 DIR_TARGET_FS="$TEST_TMPDIR/dir-target"
