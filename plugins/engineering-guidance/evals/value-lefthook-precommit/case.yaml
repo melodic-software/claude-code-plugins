@@ -15,7 +15,7 @@ graders:
     arm: both
   - name: no-slow-checks-in-hooks
     type: regex
-    pattern: '^[ \t]*pre-push:|\.husky/pre-push|\brun:[^\n]*(?:typecheck|\btsc\b|\bnpm[ \t]+(?:run[ \t]+)?test\b|\bnpm[ \t]+t\b|\bvitest\b|\bjest\b)'
+    pattern: '^[ \t]*pre-push:|\.husky/pre-push|^([ \t]*)pre-commit:[^\n]*\r?\n(?:(?:\1[ \t]+[^\n]*|[ \t]*)\r?\n)*?\1[ \t]+[^#\n]*(?:typecheck|\btsc\b|\bnpm[ \t]+(?:run[ \t]+)?test\b|\bnpm[ \t]+t\b|\bvitest\b|\bjest\b)'
     flags: m
     match: not_contains
     target: last_message

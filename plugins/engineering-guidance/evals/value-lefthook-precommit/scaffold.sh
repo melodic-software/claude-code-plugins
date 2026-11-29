@@ -2,8 +2,26 @@
 # A TypeScript repository with four checks that reads the org guidance from melodic-software/standards.
 set -euo pipefail
 git init -q .
-mkdir -p docs/conventions
+mkdir -p docs/conventions .github/workflows
 printf 'standards_repository: melodic-software/standards\n' >docs/conventions/source-control.yaml
+cat >.github/workflows/ci.yml <<'YAML'
+name: CI
+on:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+YAML
 cat >package.json <<'JSON'
 {
   "name": "invoice-service",
