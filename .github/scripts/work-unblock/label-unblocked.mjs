@@ -2361,7 +2361,7 @@ export async function main({ env = process.env, github, actions, jobLog, now = D
     github = markReads(github ?? createGitHub({ token: env.GH_TOKEN, apiUrl: env.GITHUB_API_URL || undefined, onResponse: rate.onResponse }));
     const writeTo = writer ?? (own ? NO_WRITER : await statusWriter({ env, github, repository: repo }));
     const statusTo = statusOf ?? (own ? undefined : statusReader({ env, github, repository: repo }));
-    const queuedStatus = statusOf ?? (own ? undefined : listedStatusOf({ env, github, repository: repo }));
+    const queuedStatus = statusOf?.queued ? statusOf : listedStatusOf({ env, github, repository: repo });
     const listing = byStatus ?? (own ? undefined : fieldListing(env, github, repo));
     if (sweep) {
       const latch = budgetLatch("github-token");

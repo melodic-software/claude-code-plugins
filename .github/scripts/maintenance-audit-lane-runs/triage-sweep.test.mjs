@@ -168,7 +168,7 @@ test("a field that mirrors the labels chooses the same candidates", async () => 
   }
 });
 
-test("the Work status field drops a candidate, adds one a stale label hid, and a hold label still holds", async () => {
+test("the Work status field drops a candidate, adds one a stale label hid, and a hold label holds nothing", async () => {
   const born = { body: "Fix it.\n\n<!-- work-items:born-triaged -->", labels: [{ name: "status: ready" }] };
   const issues = [
     issue(1),
@@ -188,7 +188,7 @@ test("the Work status field drops a candidate, adds one a stale label hid, and a
     6: { state: "deferred" },
     7: { state: "needs-triage" },
   };
-  assert.deepEqual(await fieldSelect(issues, fields), [2, 4, 5]);
+  assert.deepEqual(await fieldSelect(issues, fields), [2, 4, 5, 7]);
   assert.deepEqual(selectCandidates({ issues, now: NOW, authorIds: authors }).map((i) => i.number), [1, 2, 3, 6]);
 });
 
@@ -240,15 +240,15 @@ test("a hold github-actions[bot] set on the field drops the issue, and its agent
   assert.deepEqual(await fieldSelect(issues, fields), [2]);
 });
 
-test("an issue whose Work status field is unset, or set by another account, is chosen by its labels, the agent-ready label aside", async () => {
+test("an issue whose Work status field is unset, or set by another account, reads as untriaged whatever its status labels", async () => {
   const issues = [issue(1), issue(2, { labels: [{ name: "agent-ready" }] }), issue(3, { labels: [{ name: "needs-human" }] })];
-  assert.deepEqual(await fieldSelect(issues, { 1: { state: "agent-ready", setter: STRANGER_ID } }), [1, 2]);
+  assert.deepEqual(await fieldSelect(issues, { 1: { state: "agent-ready", setter: STRANGER_ID } }), [1, 2, 3]);
 });
 
 test("the agent-ready label with the Work status unset is no status: the listing drops it and the issue is dispatched", async () => {
   const issues = [issue(1, { labels: [{ name: "Agent-Ready" }, { name: "bug" }] }), issue(2, { labels: [{ name: "agent-ready" }] })];
   const map = await listing(issues, { 2: { state: "agent-ready" } });
-  assert.deepEqual(map.get(1), ["bug"]);
+  assert.equal(map.get(1), undefined, "an unset Work status is not listed");
   assert.deepEqual(map.get(2), ["agent-ready"]);
   assert.deepEqual(selectCandidates({ issues, now: NOW, authorIds: authors, statusLabels: map }).map((i) => i.number), [1]);
 });
