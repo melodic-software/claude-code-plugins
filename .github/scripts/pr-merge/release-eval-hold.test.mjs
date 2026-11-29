@@ -621,6 +621,7 @@ test("cannotStartCause reads the one Compare Cannot Start job's cause, and only 
   }
   const cases = {
     "a cause not on the list": cannotStartJobs("credit-stop"),
+    "a cause that keeps the hold: only the selected cases need an ungranted tool": cannotStartJobs("compare-selection-not-granted"),
     "an evals-disabled job, a cause no run records any more": cannotStartJobs("evals-disabled"),
     "a job that failed": cannotStartJobs("compare-refused", { conclusion: "failure" }),
     "a job that skipped": cannotStartJobs("compare-refused", { conclusion: "skipped" }),

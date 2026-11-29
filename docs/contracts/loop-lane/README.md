@@ -580,7 +580,9 @@ real-time deadline. A hold that lands after the merge is not a hold.
   context text the PR changes (or, when it changes none, every plugin it changes), the newest compare run naming this PR, its head and that plugin as
   its target reads back the same way but ran its `Compare Cannot Start: <cause>` job to success
   instead, the run's own record that compare mode refused the PR (`compare-refused`) or that every
-  selected case needs a tool compare mode does not grant (`compare-tool-not-granted`);
+  deterministic case in the plugin's whole suite needs a tool compare mode does not grant
+  (`compare-tool-not-granted`; a run whose selected cases alone need one records
+  `compare-selection-not-granted`, which releases nothing);
   its comment carries `<!-- eval-hold-released head=<sha> cannot-start=<cause> run=<run ids> -->`,
   and the PR merges first and owes the default-branch run in
   [evals.md](../../review/evals.md#where-and-on-what). A missing record alone releases nothing.

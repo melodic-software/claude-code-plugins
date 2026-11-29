@@ -10,8 +10,10 @@ table (§3); drift found by that audit is recorded here.
 Minor.
 
 - **A second cannot-start cause releases the eval hold.** Beside `compare-refused`, a compare run
-  whose every selected case needs a tool compare mode does not grant records
-  `compare-tool-not-granted`, runs no arm, and releases the hold the same way.
+  in which every deterministic case of the plugin's whole suite needs a tool compare mode does not
+  grant records `compare-tool-not-granted`, runs no arm, and releases the hold the same way. A run
+  whose selected cases alone need such a tool records `compare-selection-not-granted` and releases
+  nothing.
 
 ## [21.0.1] - 2026-11-28
 

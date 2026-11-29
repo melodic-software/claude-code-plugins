@@ -5,8 +5,10 @@
 #   3  refused: a plugin path the arms do not carry, a path select-plugins.mjs
 #      refuses, or arms that do not differ; the workflow records it as the
 #      run's compare-refused cause
-#   4  every selected case needs a tool compare mode does not grant; the
-#      workflow records it as the run's compare-tool-not-granted cause
+#   4  every deterministic case in the plugin's suite needs a tool compare mode
+#      does not grant; the workflow records compare-tool-not-granted
+#   5  every case the dispatch selected needs such a tool and the suite has
+#      others; the workflow records compare-selection-not-granted
 # shellcheck disable=SC2154 # the step env sets REPO, MAIN_SHA, HEAD_SHA, PLUGIN and OUT, and the runner GITHUB_OUTPUT
 set -euo pipefail
 [[ $MAIN_SHA =~ ^[0-9a-f]{40}$ && $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || {
@@ -87,11 +89,19 @@ while IFS= read -r -d '' entry; do
   mkdir -p "$suite/${path%/*}"
   git -C "$REPO" cat-file blob "$blob" >"$suite/$path"
 done < <(git -C "$REPO" ls-tree -r -z "$after" -- "plugins/$PLUGIN")
-split=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable "${selection[@]}" --read-only)
-if [[ $(jq '.kept | length' <<<"$split") -eq 0 && $(jq '.ungranted | length' <<<"$split") -gt 0 ]]; then
-  echo "::error::every selected case has a tool_used grader that needs a tool compare mode does not grant ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$split")), so no arm could measure it"
+whole=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable --read-only)
+if jq -e '(.kept | length) == 0 and (.ungranted | length) > 0' <<<"$whole" >/dev/null; then
+  echo "::error::every deterministic case in plugins/$PLUGIN has a tool_used grader that needs a tool compare mode does not grant ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$whole")), so no arm could measure the plugin"
   echo "refused=tool-not-granted" >>"$GITHUB_OUTPUT"
   exit 4
+fi
+if [[ ${#selection[@]} -gt 0 ]]; then
+  split=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable "${selection[@]}" --read-only)
+  if jq -e '(.kept | length) == 0 and (.ungranted | length) == (.selected | length)' <<<"$split" >/dev/null; then
+    echo "::error::every selected case has a tool_used grader that needs a tool compare mode does not grant ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$split")), while the suite has cases it can measure; select those"
+    echo "refused=selection-not-granted" >>"$GITHUB_OUTPUT"
+    exit 5
+  fi
 fi
 main_tree=$(git -C "$REPO" rev-parse "$MAIN_SHA^{tree}")
 {

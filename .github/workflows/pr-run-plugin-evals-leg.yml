@@ -354,6 +354,7 @@ jobs:
           DIR: .base/plugins/${{ inputs.plugin }}
           CASE: ${{ inputs.case }}
           CASES: ${{ inputs.cases }}
+          COMPARE: ${{ inputs.lane == 'eval-compare' }}
         run: |
           read -ra cases <<<"$CASES"
           if [ -n "$CASE" ] && [ "${#cases[@]}" -gt 0 ]; then
@@ -366,7 +367,10 @@ jobs:
           if [ "${#cases[@]}" -gt 0 ]; then
             stage_args=(--cases "$CASES")
           fi
-          split=$(node .base/.github/scripts/plugin-eval/deterministic-suite.mjs "$DIR" evals-deterministic "${stage_args[@]}" --read-only)
+          if [ "$COMPARE" = true ]; then
+            stage_args+=(--read-only)
+          fi
+          split=$(node .base/.github/scripts/plugin-eval/deterministic-suite.mjs "$DIR" evals-deterministic "${stage_args[@]}")
           echo "$split"
           if [ "$(jq '.kept | length' <<<"$split")" -eq 0 ]; then
             echo "::error::the suite has no case with deterministic graders only"

@@ -252,6 +252,9 @@ test("a compare run records that compare mode refuses the pull request, after it
       ['echo refused=tool-not-granted >>"$GITHUB_OUTPUT"; exit 4', 0, "refused=tool-not-granted\ncannot-start=compare-tool-not-granted\n"],
       ['echo refused=true >>"$GITHUB_OUTPUT"; exit 4', 4, "refused=true\n"],
       ["exit 4", 4, ""],
+      ['echo refused=selection-not-granted >>"$GITHUB_OUTPUT"; exit 5', 0, "refused=selection-not-granted\ncannot-start=compare-selection-not-granted\n"],
+      ['echo refused=tool-not-granted >>"$GITHUB_OUTPUT"; exit 5', 5, "refused=tool-not-granted\n"],
+      ["exit 5", 5, ""],
       ["exit 1", 1, ""],
       ["exit 2", 2, ""],
     ]) {
@@ -271,14 +274,17 @@ test("a compare run records that compare mode refuses the pull request, after it
     assert.equal(evaluate(jobIf(name), ctx("")), true, name);
     assert.equal(evaluate(jobIf(name), ctx("compare-refused")), false, name);
     assert.equal(evaluate(jobIf(name), ctx("compare-tool-not-granted")), false, name);
+    assert.equal(evaluate(jobIf(name), ctx("compare-selection-not-granted")), false, name);
   }
   const { CANNOT_START_JOB, CANNOT_START_CAUSES } = await import("../pr-merge/release-eval-hold.mjs");
   assert.deepEqual(CANNOT_START_CAUSES, ["compare-refused", "compare-tool-not-granted"]);
+  const recorded = [...CANNOT_START_CAUSES, "compare-selection-not-granted"];
+  assert.ok(!CANNOT_START_CAUSES.includes("compare-selection-not-granted"), "a selection-only refusal is recorded but never releases the hold");
   assert.match(job("compare-cannot-start"), new RegExp(`^ {2}compare-cannot-start:\\n {4}name: "${CANNOT_START_JOB}: \\$\\{\\{ needs\\.compare-prepare\\.outputs\\.cannot-start \\}\\}"\\n {4}needs: compare-prepare\\n`));
   assert.match(job("compare-cannot-start"), /\n {4}permissions: \{\}\n/);
-  for (const cause of [...CANNOT_START_CAUSES, "evals-disabled", "", "other"]) {
+  for (const cause of [...recorded, "evals-disabled", "", "other"]) {
     const ctx = { "needs.compare-prepare.result": "success", "needs.compare-prepare.outputs.cannot-start": cause };
-    assert.equal(evaluate(jobIf("compare-cannot-start"), ctx), CANNOT_START_CAUSES.includes(cause), JSON.stringify(cause));
+    assert.equal(evaluate(jobIf("compare-cannot-start"), ctx), recorded.includes(cause), JSON.stringify(cause));
   }
   assert.equal(evaluate(jobIf("compare-cannot-start"), { "needs.compare-prepare.result": "failure", "needs.compare-prepare.outputs.cannot-start": "compare-refused" }), false);
 });
