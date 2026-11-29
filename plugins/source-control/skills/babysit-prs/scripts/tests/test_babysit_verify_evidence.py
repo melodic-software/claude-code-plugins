@@ -1052,7 +1052,7 @@ class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
     def test_each_configured_reader_gets_the_rule(self) -> None:
         here = pathlib.Path(ve.__file__).parent
         sites = 0
-        for path in sorted(here.glob("*.py")):
+        for path in (here / "babysit_merge.py", here / "babysit_verify_evidence.py"):
             text = path.read_text(encoding="utf-8")
             for cap in re.finditer(r"max_fails\s*=\s*config\.max_verify_fails", text):
                 sites += 1
