@@ -18,6 +18,7 @@ const REASONS = {
   "untrusted-sender": "the field change's sender is neither a listed human nor the lanes App",
   "untrusted-rerunner": "a rerun was started by someone who is not a listed human",
   "not-open": "the item is not an open issue",
+  "other-option": `the field change set an option other than \`${STATE}\``,
   "other-state": `the issue's counted Work status is not \`${STATE}\``,
   start: "a listed human or intake set the Work status, so the run builds or updates the prototype",
 };
@@ -35,8 +36,10 @@ export function triggerStop(env, { humans, logins }) {
   return null;
 }
 
-async function prototypeFiles(github, repository, branch, folder) {
-  const tree = await github("GET", `/repos/${repository}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+async function prototypeFiles(github, repository, tip, folder) {
+  const commit = await github("GET", `/repos/${repository}/git/commits/${tip}`);
+  const tree = await github("GET", `/repos/${repository}/git/trees/${commit.tree.sha}?recursive=1`);
+  if (tree?.truncated) throw new Error("the dossier branch's tree is too large to read in one call");
   const blobs = (tree?.tree ?? []).filter((entry) => entry.type === "blob" && entry.path.startsWith(`${folder}/`));
   const files = [];
   let total = 0;
@@ -59,6 +62,7 @@ export async function gate({ env, github, config, readStatus, selectComments = s
   const list = loadTrustedList(env.TRUSTED_ACTORS_PATH);
   const untrusted = triggerStop(env, list);
   if (untrusted) return stop(untrusted);
+  if (statusConfig.options[String(env.OPTION_ID ?? "")] !== STATE) return stop("other-option");
   if (!NUMBER.test(env.ISSUE_NUMBER ?? "")) throw new Error(`ISSUE_NUMBER must be a positive number, not '${env.ISSUE_NUMBER}'`);
   const number = Number(env.ISSUE_NUMBER);
   const repository = env.REPOSITORY;
@@ -75,7 +79,8 @@ export async function gate({ env, github, config, readStatus, selectComments = s
     refs.map((ref) => String(ref.ref).replace(/^refs\/heads\//, "")),
   );
   const folder = folderOf(prefix, branch);
-  const files = created ? [] : await prototypeFiles(github, repository, branch, folder);
+  const tip = refs.find((ref) => ref.ref === `refs/heads/${branch}`)?.object?.sha;
+  const files = created ? [] : await prototypeFiles(github, repository, tip, folder);
   const { kept } = await selectComments({ github, repository, issueNumber: number, ids: list.humans });
   const context = {
     number,

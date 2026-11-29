@@ -121,8 +121,9 @@ function fakeGitHub({ refs = [], tree = [], blobs = {}, issue = {} } = {}) {
   const github = async (method, path, body) => {
     calls.push({ method, path, body });
     if (path === "/repos/o/r/issues/12") return { number: 12, state: "open", title: "Try a layout", body: "Done when: a layout is picked.", ...issue };
-    if (path.startsWith("/repos/o/r/git/matching-refs/")) return refs.map((name) => ({ ref: `refs/heads/${name}` }));
-    if (path.startsWith("/repos/o/r/git/trees/")) return { tree };
+    if (path.startsWith("/repos/o/r/git/matching-refs/")) return refs.map((name) => ({ ref: `refs/heads/${name}`, object: { sha: TIP } }));
+    if (path === `/repos/o/r/git/commits/${TIP}`) return { tree: { sha: "t9" } };
+    if (path === "/repos/o/r/git/trees/t9?recursive=1") return { tree };
     if (path.startsWith("/repos/o/r/git/blobs/")) return { content: Buffer.from(blobs[path.split("/").at(-1)]).toString("base64") };
     throw new Error(`unexpected ${method} ${path}`);
   };
@@ -130,7 +131,7 @@ function fakeGitHub({ refs = [], tree = [], blobs = {}, issue = {} } = {}) {
 }
 
 describe("gate", () => {
-  const env = { EVENT_NAME: "issues", SENDER_ID: String(HUMAN), LANES_APP_ID: String(LANES_APP), RUN_ATTEMPT: "1", TRUSTED_ACTORS_PATH: TRUSTED, ISSUE_NUMBER: "12", REPOSITORY: "o/r", BASE_DIR: "/nonexistent" };
+  const env = { EVENT_NAME: "issues", SENDER_ID: String(HUMAN), LANES_APP_ID: String(LANES_APP), RUN_ATTEMPT: "1", TRUSTED_ACTORS_PATH: TRUSTED, OPTION_ID: "1", ISSUE_NUMBER: "12", REPOSITORY: "o/r", BASE_DIR: "/nonexistent" };
   const comments = async ({ ids }) => {
     assert.deepEqual([...ids], [HUMAN, 2001], "only listed humans' comments are kept");
     return { kept: [{ comment: { user: { login: "kyle-sexton" }, created_at: "2026-11-28T00:00:00Z", body: "Make the list denser." } }] };
@@ -140,6 +141,11 @@ describe("gate", () => {
   test("a config that maps no needs-prototype option starts nothing", async () => {
     const result = await gate({ env, github: fakeGitHub().github, config: { ...CONFIG, models: { "issue-status": { options: { 2: "ready" } } } }, readStatus: at("needs-prototype") });
     assert.deepEqual([result.run, result.reason], [false, "unmapped-state"]);
+  });
+
+  test("a listed human's change to another option starts nothing, even when the status reads needs-prototype by then", async () => {
+    const result = await gate({ env: { ...env, OPTION_ID: "2" }, github: fakeGitHub().github, config: CONFIG, readStatus: at("needs-prototype"), selectComments: comments });
+    assert.deepEqual([result.run, result.reason], [false, "other-option"]);
   });
 
   test("an issue whose counted status is not needs-prototype starts nothing", async () => {

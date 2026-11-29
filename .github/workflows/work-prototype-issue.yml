@@ -116,6 +116,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           SENDER_ID: ${{ github.event.sender.id }}
+          OPTION_ID: ${{ github.event.issue_field_value.option.id }}
           LANES_APP_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
