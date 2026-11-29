@@ -3,6 +3,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/open-pr-overlap.sh"
+FIXTURE="$SCRIPT_DIR/open-pr-overlap.fixture.json"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
@@ -15,53 +16,68 @@ cat >"$STUB_DIR/gh" <<'STUB_EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_LOG"
 [[ -z "${STUB_FAIL:-}" ]] || exit 1
-[[ "$1 $2" == "pr list" && " $* " == *" --state open "* && " $* " == *" number,title,headRefName,files "* ]] || exit 99
+[[ "$1 $2" == "pr list" && " $* " == *" --state open "* && " $* " == *" number,headRefName,headRepository,changedFiles,files "* ]] || exit 99
 cat "$STUB_JSON"
 STUB_EOF
 chmod +x "$STUB_DIR/gh"
 export PATH="$STUB_DIR:$PATH"
 export STUB_LOG="$TEST_TMPDIR/gh.log" STUB_JSON="$TEST_TMPDIR/open.json"
+respond() { jq "$1" "$FIXTURE" >"$STUB_JSON"; }
 
 REPO="$TEST_TMPDIR/repo"
+OWN_BRANCH=$(jq -r '.[0].headRefName' "$FIXTURE")
+OWN_PATH=$(jq -r '.[0].files[1].path' "$FIXTURE")
+THEIR_PATH=$(jq -r '.[1].files[1].path' "$FIXTURE")
 git init -q -b main "$REPO"
-mkdir -p "$REPO/lib"
-echo a >"$REPO/lib/adapters.sh"
-echo b >"$REPO/README.md"
+git -C "$REPO" remote add origin "https://github.com/$(jq -r '.[0].headRepository.nameWithOwner' "$FIXTURE").git"
+mkdir -p "$REPO/${OWN_PATH%/*}" "$REPO/${THEIR_PATH%/*}" "$REPO/docs"
+echo a >"$REPO/$OWN_PATH"
+printf 'unchanged\n%.0s' {1..20} >"$REPO/$THEIR_PATH"
 git -C "$REPO" add .
 git -C "$REPO" -c user.name=t -c user.email=t@t commit -q -m base
-git -C "$REPO" switch -q -c fix/mine
-echo changed >"$REPO/lib/adapters.sh"
-echo new >"$REPO/lib/new.sh"
+git -C "$REPO" switch -q -c "$OWN_BRANCH"
+echo changed >"$REPO/$OWN_PATH"
+git -C "$REPO" mv "$THEIR_PATH" "$REPO/docs/moved.test.sh"
+echo new >"$REPO/docs/café.md"
 git -C "$REPO" add .
 git -C "$REPO" -c user.name=t -c user.email=t@t commit -q -m mine
 
-cat >"$STUB_JSON" <<'EOF'
-[
-  {"number": 30, "title": "fix: mine, already open", "headRefName": "fix/mine", "files": [{"path": "lib/adapters.sh"}]},
-  {"number": 29, "title": "feat: same hunk", "headRefName": "fix/theirs", "files": [{"path": "lib/adapters.sh"}, {"path": "README.md"}, {"path": "lib/new.sh"}]},
-  {"number": 28, "title": "docs: readme only", "headRefName": "docs/readme", "files": [{"path": "README.md"}]},
-  {"number": 27, "title": "chore: no files read", "headRefName": "chore/x", "files": []}
-]
-EOF
-
+respond '.'
 out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
 assert_exit "an overlap exits 0" 0 "$?"
-assert_eq "only the other branch sharing a changed file is listed, with the shared paths" \
-  "$(printf '#29\tfix/theirs\tfeat: same hunk\tlib/adapters.sh lib/new.sh')" "$out"
+assert_eq "the other PR is listed by the old path of a file this branch renamed; the branch's own PR is not" \
+  "$(printf '#20157\tmelodic-software/claude-code-plugins:fix/findings-test-env-leak-path\t%s' "$THEIR_PATH")" "$out"
 assert_eq "an overlap writes nothing to stderr" "" "$(cat "$TEST_TMPDIR/err")"
+assert_not_contains "no PR title is printed" "$out" "$(jq -r '.[1].title' "$FIXTURE")"
 
-out=$(bash "$SCRIPT" --dir "$REPO" --base main --branch other 2>/dev/null)
-assert_contains "--branch names the head left out, so the current branch's own PR is listed" "$out" "#30"
+respond '.[0].headRepository.nameWithOwner = "someone/claude-code-plugins"'
+out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>/dev/null)
+assert_contains "a fork's PR on the same branch name is listed" "$out" "#20158	someone/claude-code-plugins:$OWN_BRANCH	$OWN_PATH"
+
+respond '.[1].files[1].path = "docs/café.md"'
+out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>/dev/null)
+assert_contains "a non-ASCII path this branch adds matches the forge's raw path" "$out" "docs/café.md"
 
 : >"$STUB_LOG"
+respond '.'
 bash "$SCRIPT" --dir "$REPO" --base main --repo acme/widgets >/dev/null 2>&1
-assert_eq "one list call, naming --repo" "1" "$(wc -l <"$STUB_LOG" | tr -d ' ')"
+assert_eq "one list call" "1" "$(wc -l <"$STUB_LOG" | tr -d ' ')"
 assert_contains "the list call carries --repo" "$(cat "$STUB_LOG")" "--repo acme/widgets"
+assert_contains "the list call reads up to 1000 open PRs" "$(cat "$STUB_LOG")" "--limit 1000"
 
-echo '[{"number": 28, "title": "docs", "headRefName": "docs/readme", "files": [{"path": "README.md"}]}]' >"$STUB_JSON"
+respond '[.[1] | .files[1].path = "elsewhere.md"]'
 out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>&1)
 assert_exit "no overlap exits 0" 0 "$?"
 assert_eq "no overlap prints nothing" "" "$out"
+
+respond '[.[1] | .files[1].path = "elsewhere.md" | .changedFiles = 300]'
+out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
+assert_eq "a PR with more files than the read returned lists nothing on stdout" "" "$out"
+assert_contains "it is named on stderr as partial" "$(cat "$TEST_TMPDIR/err")" "partial: #20157 lists 2 of its 300 files"
+
+respond '[range(1000) as $i | .[1] | .number = $i | .files = []]'
+out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
+assert_contains "a list as long as the limit is named partial" "$(cat "$TEST_TMPDIR/err")" "partial: only the newest 1000 open pull requests were read"
 
 out=$(STUB_FAIL=1 bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
 assert_exit "a failed list read fails open" 0 "$?"
@@ -79,7 +95,7 @@ assert_exit "an unreadable base fails open" 0 "$?"
 assert_contains "an unreadable base names the diff" "$(cat "$TEST_TMPDIR/err")" "git diff no-such-ref...HEAD failed"
 assert_eq "an unreadable base makes no forge call" "" "$(cat "$STUB_LOG")"
 
-bash "$SCRIPT" --dir "$REPO" --base fix/mine >/dev/null 2>&1
+bash "$SCRIPT" --dir "$REPO" --base "$OWN_BRANCH" >/dev/null 2>&1
 assert_exit "a branch with no changes exits 0" 0 "$?"
 assert_eq "a branch with no changes makes no forge call" "" "$(cat "$STUB_LOG")"
 
