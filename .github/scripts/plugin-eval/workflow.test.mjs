@@ -264,7 +264,7 @@ test("a compare run records that compare mode refuses the pull request, after it
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
-  assert.equal(outputs("compare-prepare")["cannot-start"], "${{ steps.arms.outputs.cannot-start }}");
+  assert.equal(outputs("compare-prepare")["cannot-start"], "${{ steps.arms.outputs.cannot-start || steps.key-stopped.outputs.cannot-start }}");
   for (const name of ["compare-before", "compare-after"]) {
     const ctx = (cause) => ({
       "needs.compare-prepare.result": "success",
@@ -275,9 +275,10 @@ test("a compare run records that compare mode refuses the pull request, after it
     assert.equal(evaluate(jobIf(name), ctx("compare-refused")), false, name);
     assert.equal(evaluate(jobIf(name), ctx("compare-tool-not-granted")), false, name);
     assert.equal(evaluate(jobIf(name), ctx("compare-selection-not-granted")), false, name);
+    assert.equal(evaluate(jobIf(name), ctx("compare-key-stopped")), false, name);
   }
   const { CANNOT_START_JOB, CANNOT_START_CAUSES } = await import("../pr-merge/release-eval-hold.mjs");
-  assert.deepEqual(CANNOT_START_CAUSES, ["compare-refused", "compare-tool-not-granted"]);
+  assert.deepEqual(CANNOT_START_CAUSES, ["compare-refused", "compare-tool-not-granted", "compare-key-stopped"]);
   const recorded = [...CANNOT_START_CAUSES, "compare-selection-not-granted"];
   assert.ok(!CANNOT_START_CAUSES.includes("compare-selection-not-granted"), "a selection-only refusal is recorded but never releases the hold");
   assert.match(job("compare-cannot-start"), new RegExp(`^ {2}compare-cannot-start:\\n {4}name: "${CANNOT_START_JOB}: \\$\\{\\{ needs\\.compare-prepare\\.outputs\\.cannot-start \\}\\}"\\n {4}needs: compare-prepare\\n`));
@@ -287,6 +288,61 @@ test("a compare run records that compare mode refuses the pull request, after it
     assert.equal(evaluate(jobIf("compare-cannot-start"), ctx), recorded.includes(cause), JSON.stringify(cause));
   }
   assert.equal(evaluate(jobIf("compare-cannot-start"), { "needs.compare-prepare.result": "failure", "needs.compare-prepare.outputs.cannot-start": "compare-refused" }), false);
+});
+
+test("a compare run whose arms may not use the subscription token records a stopped key from the arms' own key check", () => {
+  const { steps, step, outputs } = workflowText(text);
+  const names = steps("compare-prepare").map((s) => s.name);
+  const key = step("compare-prepare", "key");
+  const stopped = step("compare-prepare", "key-stopped");
+  for (const before of ["Check a listed human wrote the pull request", "Build the arm patches"]) {
+    assert.ok(names.indexOf(before) < names.indexOf(key.name), `${before} runs before the key check`);
+  }
+  assert.ok(names.indexOf(key.name) < names.indexOf(stopped.name));
+  assert.match(key.text, /uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@main\n/);
+  const armStartStep = workflowText(readFileSync(new URL("../../workflows/maintenance-measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history");
+  const armStart = armStartStep.inputs;
+  const setting = (s, name) => new RegExp(`\\n {8}${name}: (.*)\\n`).exec(s.text)?.[1];
+  for (const name of ["continue-on-error", "timeout-minutes"]) {
+    assert.ok(setting(armStartStep, name), `the arms' credit read sets ${name}`);
+    assert.equal(setting(key, name), setting(armStartStep, name), `a failed or hung key check fails no more than the arms' own read: ${name}`);
+  }
+  const armKeyOff = workflowText(legText).step("run-eval", "credential-key").inputs["key-off"];
+  assert.deepEqual(key.inputs, {
+    leg: "key",
+    role: armStart.role,
+    "credential-set": "${{ secrets.EVALS_CLAUDE_API_KEY != '' }}",
+    "key-off": armKeyOff,
+    "key-job": armStart["key-job"],
+    "window-hours": armStart["window-hours"],
+    "reset-at": armStart["reset-at"],
+    "probe-minutes": armStart["probe-minutes"],
+  });
+  const keyCtx = (cause, proceed, human) => ({ "steps.arms.outputs.cannot-start": cause, "steps.author.outputs.proceed": proceed, "steps.human.outcome": human });
+  assert.equal(evaluate(key.if, keyCtx("", "false", "skipped")), true, "an untrusted author's arms stay on the key");
+  assert.equal(evaluate(key.if, keyCtx("", "true", "failure")), true, "a listed bot's arms stay on the key");
+  assert.equal(evaluate(key.if, keyCtx("", "true", "success")), false, "a listed human's arms may move to the subscription token");
+  assert.equal(evaluate(key.if, keyCtx("compare-refused", "false", "skipped")), false, "a refusal is recorded first");
+  const stoppedCtx = (outcome, present) => ({ "steps.key.outcome": outcome, "steps.key.outputs.present": present });
+  assert.equal(evaluate(stopped.if, stoppedCtx("success", "false")), true);
+  assert.equal(evaluate(stopped.if, stoppedCtx("success", "true")), false);
+  assert.equal(evaluate(stopped.if, stoppedCtx("skipped", "")), false);
+  assert.equal(evaluate(stopped.if, stoppedCtx("failure", "")), false, "a key check that failed records no cause");
+  const work = mkdtempSync(join(tmpdir(), "key-stopped-"));
+  try {
+    const output = join(work, "out");
+    writeFileSync(output, "");
+    const body = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(stopped.text)[1].replace(/^ {10}/gm, "");
+    const result = spawnSync("bash", ["-e", "-c", body], { cwd: work, env: { PATH: process.env.PATH, GITHUB_OUTPUT: output }, encoding: "utf8" });
+    assert.equal(result.status, 0);
+    assert.equal(readFileSync(output, "utf8"), "cannot-start=compare-key-stopped\n");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  const cause = outputs("compare-prepare")["cannot-start"];
+  assert.equal(evaluate(cause, { "steps.arms.outputs.cannot-start": "", "steps.key-stopped.outputs.cannot-start": "compare-key-stopped" }), "compare-key-stopped");
+  assert.equal(evaluate(cause, { "steps.arms.outputs.cannot-start": "compare-refused", "steps.key-stopped.outputs.cannot-start": "" }), "compare-refused");
+  assert.equal(evaluate(cause, { "steps.arms.outputs.cannot-start": "", "steps.key-stopped.outputs.cannot-start": "" }), "");
 });
 
 test("cases input reaches stage-suites and run-eval through env, and rejects case+cases together", () => {
@@ -304,6 +360,12 @@ test("cases input reaches stage-suites and run-eval through env, and rejects cas
   for (const runBlock of (text + legText).matchAll(/\n {8}run: \|\n((?: {10}.*|\n)+)/g)) {
     assert.doesNotMatch(runBlock[1], /\$\{\{\s*inputs\./);
   }
+});
+
+test("the default branch is checked out with its history, and its stage hooks run before the runner is isolated", () => {
+  assert.match(step("Check out the default branch"), /path: \.base\n {10}fetch-depth: 0\n {10}filter: blob:none\n {10}persist-credentials: false\n/);
+  assert.match(step("Validate and stage the suites"), /RUN_STAGE_HOOKS: \$\{\{ inputs\.event-name != 'workflow_run' \}\}\n/);
+  assert.ok(legText.indexOf("- name: Validate and stage the suites") < legText.indexOf("- name: Isolate the runner"));
 });
 
 test("stage-suites.sh stages evals-selected when CASES is set on a non-deterministic run and passes --cases on a deterministic run", () => {
@@ -351,6 +413,18 @@ test("stage-suites.sh stages evals-selected when CASES is set on a non-determini
     assert.match(detSelected.output, /root\/plugins\/demo\tevals-deterministic\n/);
     assert.ok(existsSync(join(plugin, "evals-deterministic/det/graders/says-hi.md")));
     assert.ok(!existsSync(join(plugin, "evals-deterministic/judged")));
+
+    write("evals/stage.sh", 'echo staged >"$(dirname "${BASH_SOURCE[0]}")/judged/made.txt"\n');
+    const unhooked = runStage({ DETERMINISTIC: "false", CASES: "judged" });
+    assert.equal(unhooked.res.status, 0, unhooked.res.stderr);
+    assert.ok(!existsSync(join(plugin, "evals/judged/made.txt")), "stage.sh runs only when RUN_STAGE_HOOKS is true");
+    const hooked = runStage({ DETERMINISTIC: "false", CASES: "judged", RUN_STAGE_HOOKS: "true" });
+    assert.equal(hooked.res.status, 0, hooked.res.stderr);
+    assert.ok(existsSync(join(plugin, "evals-selected/judged/made.txt")), "stage.sh runs before the suite is staged");
+    write("evals/stage.sh", "exit 3\n");
+    const failed = runStage({ DETERMINISTIC: "false", CASES: "judged", RUN_STAGE_HOOKS: "true" });
+    assert.equal(failed.res.status, 1);
+    assert.match(failed.res.stdout, /::error::plugins\/demo\/evals\/stage\.sh failed, so no eval runs/);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

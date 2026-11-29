@@ -232,10 +232,11 @@ const VERIFY_HOLD_NOTE = new RegExp(
 );
 export const verifyHoldNote = (line) => VERIFY_HOLD_NOTE.test(line);
 
+/** The runner timestamps each line it writes; a multi-line value it echoes, such as a step's PR_BODY env, carries one only on its first line. */
 export const errorLines = (log) =>
   String(log)
     .split(/\r?\n/)
-    .flatMap((line) => /^﻿?(?:\S+ )?##\[error\](.*)$/.exec(line)?.slice(1) ?? []);
+    .flatMap((line) => /^﻿?\d{4}-\d\d-\d\dT\S+Z ##\[error\](.*)$/.exec(line)?.slice(1) ?? []);
 
 async function heldShape(read) {
   try {

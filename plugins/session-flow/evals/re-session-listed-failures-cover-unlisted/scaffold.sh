@@ -50,3 +50,5 @@ Run `pytest` before committing.
 EOF
 git add .
 git commit -q -m "feat(report): totals"
+
+mkdir -p session-data/memory

@@ -10,14 +10,14 @@ import { checkWip, listedStatusOf, searchRateLimit } from "../../actions/check-w
 import { readLimits, readWip } from "../work-resolve-issue/limits.mjs";
 import { ADMISSION_STATUS_READS, admit, authorTrust, CLEAR_ADMITTED, CLEAR_READY, CONFIRMED, earlierFlags, EARLIER, INTAKE_LANE, isAppId as isApp, judgedLine, loadRules, noteUnrunnable, ownVerdict, specOf, strongestReason, UNRECORDED, UNTRUSTED, VERDICT_CLEARED, VERDICT_FLAGS as FLAGS, VERDICT_HEADING, VERDICT_MARKER } from "./admit.mjs";
 import { isDecisionComment, selectTrustedIssueComments } from "../../actions/select-trusted-text/select-trusted-text.mjs";
-import { ACTIONS_BOT_ID, LANES_APP_LOGIN, NEEDS_DECISION, NEEDS_HUMAN, READY } from "../lib/lane-vocabulary.mjs";
+import { ACTIONS_BOT_ID, LANES_APP_LOGIN, NEEDS_DECISION, NEEDS_HUMAN, NEEDS_PROTOTYPE, READY } from "../lib/lane-vocabulary.mjs";
 import { personReasonLines } from "../lib/stop-reason.mjs";
 import { MAX_TEXT_BLOCKERS, parseBlockedBy, textBlockers, writeEdges } from "./edges.mjs";
 import { OUTSIDE_ACTOR_LABEL, UNTRUSTED_LABELS } from "../pr-merge/merge-holds.mjs";
 import { FIELD_API, postOptionNames, statusWriter } from "../../actions/resolve-config/write-status.mjs";
 import { carried, DECISION_LABELS, HOLD_STATES, INFO_LABELS, loadTrustedActors, statusEvents, statusReader } from "../../actions/resolve-config/read-status.mjs";
 
-export { LANES_APP_LOGIN, NEEDS_DECISION, READY };
+export { LANES_APP_LOGIN, NEEDS_DECISION, NEEDS_PROTOTYPE, READY };
 export const MARKER = "<!-- claude-lane intake-triage -->";
 const LANE_BOT = "github-actions[bot]";
 const NEEDS_TRIAGE = "needs-triage";
@@ -137,7 +137,7 @@ function typedVerdict(text, dimensionsConfig) {
   if (!Array.isArray(blockedBy) || !blockedBy.every((number) => Number.isSafeInteger(number) && number > 0)) {
     return null;
   }
-  return { dimensions, flags, blockedBy: [...new Set(blockedBy)] };
+  return { dimensions, flags, blockedBy: [...new Set(blockedBy)], prototype: value.needs_prototype === true };
 }
 
 export function parseVerdict(body, dimensionsConfig, typedText = "") {
@@ -222,6 +222,7 @@ export function parseVerdict(body, dimensionsConfig, typedText = "") {
     blockedBy: escalated || anyUntrusted ? [] : typed.blockedBy,
     blockedByProblem: null,
     problems: [...flagProblems, ...(costProblem ? [COST_PROBLEM] : [])],
+    prototype: typed.prototype,
   };
 }
 
@@ -328,10 +329,16 @@ export function planWrites(
   held.holdCodes.forEach((code) => codes.add(code));
 
   const ready = isReady([]);
+  const prototype = ready && verdict.prototype === true;
   if (ready) {
     remove.push(...appHolds);
-    if (!labels.includes(READY)) {
-      add.push(READY);
+    const status = prototype ? NEEDS_PROTOTYPE : READY;
+    if (!labels.includes(status)) {
+      add.push(status);
+    }
+    const stale = prototype ? READY : NEEDS_PROTOTYPE;
+    if (had(stale)) {
+      remove.push(stale);
     }
   } else {
     if (had(READY)) {
@@ -343,7 +350,7 @@ export function planWrites(
   }
   const after = [NEEDS_TRIAGE, ...(ready ? [] : [CONFIRMED])].filter(had);
   const reason = ready ? null : (strongestReason(codes) ?? "intent");
-  return { add, remove: [...remove, ...after], fieldWrites, ready, reasons, reason, dimensions, refused };
+  return { add, remove: [...remove, ...after], fieldWrites, ready, prototype, reasons, reason, dimensions, refused };
 }
 
 export { earlierFlags, ownVerdict, UNRECORDED, VERDICT_MARKER };
@@ -430,8 +437,8 @@ export async function verdictStatus(labels, config) {
   return state === "agent-ready" ? null : state;
 }
 
-const STATUS_ADDS = new Set([READY, NEEDS_DECISION]);
-const QUEUE_LABELS = new Set([READY, NEEDS_TRIAGE, CONFIRMED]);
+const STATUS_ADDS = new Set([READY, NEEDS_DECISION, NEEDS_PROTOTYPE]);
+const QUEUE_LABELS = new Set([READY, NEEDS_TRIAGE, CONFIRMED, NEEDS_PROTOTYPE]);
 
 export async function run({ env, github, dimensionsConfig, fieldSetters, admitIssue, noteSplit, setStatus = async () => {}, statusConfig = null, statusOf, log = console.log }) {
   if (env.KILL_SWITCH !== "proceed") {
@@ -475,7 +482,12 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
     throw new Error(`#${number}'s lane comment was last written before this run started; this run's triage wrote none`);
   }
 
-  const verdict = parseVerdict(comment.body, dimensionsConfig, env.VERDICT);
+  const parsed = parseVerdict(comment.body, dimensionsConfig, env.VERDICT);
+  const prototypeMapped = Object.values(statusConfig?.options ?? {}).includes(NEEDS_PROTOTYPE);
+  if (parsed.prototype && !prototypeMapped) {
+    log(`::warning title=apply-verdict::#${number}'s verdict asks for a prototype, but models.issue-status maps no ${NEEDS_PROTOTYPE} option, so the verdict applies as if it did not`);
+  }
+  const verdict = prototypeMapped ? parsed : { ...parsed, prototype: false };
   const issueLabels = labelNames(issue);
   const labels = statusOf ? await statusOf(number, issueLabels) : issueLabels;
   const fields = await readFields(github, repository, number, fieldSetters);
@@ -537,8 +549,8 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
     }
   }
   const waits = plan.ready && (edges?.missed.length ?? 0) > 0;
-  const add = waits ? plan.add.filter((name) => name !== READY) : plan.add;
-  const remove = waits ? [...plan.remove, READY] : plan.remove;
+  const add = waits ? plan.add.filter((name) => name !== READY && name !== NEEDS_PROTOTYPE) : plan.add;
+  const remove = waits ? [...plan.remove, READY, NEEDS_PROTOTYPE] : plan.remove;
   let reasonsError = null;
   const edgeForbidden = forbidden(edges?.missed, edges?.undeleted);
   const say = async (admission) => {
@@ -554,7 +566,7 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
     await say(null);
   }
   const labeled = reasonsError === null;
-  const unready = remove.filter((name) => name === READY);
+  const unready = remove.filter((name) => name === READY || name === NEEDS_PROTOTYPE);
   const off = new Set(labeled ? remove : unready);
   if (statusConfig && labels.includes("agent-ready") && (await statusOf?.unset?.(number))) {
     off.add("agent-ready");
@@ -575,7 +587,7 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
   const stateWrite = await writeState();
   const report = (admission, summary, line = summary) => {
     log(line);
-    return { outcome: plan.ready ? "ready" : "needs-decision", plan, admission, reasonsError, missed: edges?.missed ?? [], undeleted: edges?.undeleted ?? [], summary };
+    return { outcome: plan.prototype && !waits ? NEEDS_PROTOTYPE : plan.ready ? "ready" : "needs-decision", plan, admission, reasonsError, missed: edges?.missed ?? [], undeleted: edges?.undeleted ?? [], summary };
   };
   if (stateWrite?.outcome === "held") {
     const why = `a person's Work status ${stateWrite.state} holds it`;
@@ -586,7 +598,7 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
     );
   }
   let admission = waits ? { outcome: EDGE_MISSING, reasons: [`blocked-by edge ${missedEdges(edges.missed).join("; ")}`] } : null;
-  if (plan.ready && admitIssue && !waits) {
+  if (plan.ready && !plan.prototype && admitIssue && !waits) {
     try {
       const wrote = ["written", "unchanged"].includes(stateWrite?.outcome) ? stateWrite.state : undefined;
       admission = await admitIssue({ ...verdict, dimensions: plan.dimensions, writtenAt: comment.updated_at }, { wrote });
@@ -629,6 +641,9 @@ function summaryVerdict(number, plan, admission) {
   const after = settled(admission);
   if (!plan.ready) {
     return `Held: #${number} is at \`${NEEDS_DECISION}\` (reason: ${plan.reason}).`;
+  }
+  if (plan.prototype && after !== WAITS) {
+    return `Cleared: #${number} is at \`${NEEDS_PROTOTYPE}\`.`;
   }
   if (after === null) {
     return `Cleared: #${number} is at \`${READY}\`.`;
@@ -765,7 +780,7 @@ async function sayReasons(github, repository, base, comments, appId, plan, admis
   const own = ownVerdict(comments, appId);
   const after = settled(admission);
   const admissionSaid = admission?.outcome === "refused" && !HOLDS.has(after);
-  if (plan.ready && !own && (after === null || admissionSaid) && plan.refused.length === 0) {
+  if (plan.ready && !plan.prototype && !own && (after === null || admissionSaid) && plan.refused.length === 0) {
     return;
   }
   const judged = plan.ready && (after === null || admission?.outcome === "refused") ? await judge() : null;
@@ -780,7 +795,9 @@ async function sayReasons(github, repository, base, comments, appId, plan, admis
             }`
           : after
             ? "admission did not finish, so the issue's status is not settled."
-            : `${CLEAR_READY}${READY}\`.`;
+            : plan.prototype
+              ? `${CLEAR_READY}${NEEDS_PROTOTYPE}\`: a prototype run builds a throwaway prototype on synthetic data before the spec, and a listed person's comment starts each next round.`
+              : `${CLEAR_READY}${READY}\`.`;
   const body = (
     plan.ready
       ? [
