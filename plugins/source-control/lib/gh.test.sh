@@ -10,6 +10,8 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../scripts/test-helpers.sh
 source "$SCRIPT_DIR/../scripts/test-helpers.sh"
+unset SOURCE_CONTROL_GH
+export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
 FAILING_PATH="$TEST_TMPDIR/failing"
 EMPTY_PATH="$TEST_TMPDIR/empty"
