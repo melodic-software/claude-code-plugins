@@ -2,7 +2,7 @@
 // test-scope: .github/actions/check-trusted-trigger/action.yml .github/actions/collect-base-activity/action.yml
 // test-scope: .github/actions/log-api-budget/pace.mjs .github/actions/request-lane-token/action.yml
 // test-scope: .github/actions/resolve-config/action.yml .github/actions/select-trusted-text/action.yml
-// test-scope: .github/actions/setup-runner-isolation/action.yml
+// test-scope: .github/actions/setup-maintenance-write/action.yml .github/actions/setup-runner-isolation/action.yml
 // test-scope: .github/workflows/*.yml
 // test-scope: .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.schema.json .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json
 import assert from "node:assert/strict";
