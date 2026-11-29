@@ -4,6 +4,8 @@ argument-hint: "[lock|scope|restate|share|document|product|lightning] [topic]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools:
+  - 'Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index --cached)'
+  - 'Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance --cached)'
   - 'Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index)'
   - 'Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance)'
 metadata:
@@ -27,9 +29,9 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 
 ## Pre-computed context
 
-Organization standards index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index || echo "absent this run; the reader's message says why"`
+Organization standards index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index --cached || echo "not read from the cache; the reader's message says why"`
 
-Organization guidance index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance || echo "absent this run; the reader's message says why"`
+Organization guidance index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance --cached || echo "not read from the cache; the reader's message says why"`
 
 ## Variables
 
@@ -312,7 +314,7 @@ Five steps. Step 1 (Survey) runs every action. Step 1.5 (Auto-detect) runs on `a
 
 ### Step 1. Survey before you ask
 
-Spend the first turn grounding yourself. First, in every session, Read the two index files `## Pre-computed context` printed, read the rows of each whose `Applies when` matches the task, and name every file read in the survey paragraph: the domain is classified only after the survey, so a read that waits for that classification gets skipped. An index shown absent: say so and go on. Where that section shows `[shell command execution disabled by policy]`, run its two commands as Bash calls instead. Then read the project's `CLAUDE.md` / `AGENTS.md` if not already in context, Glob/Grep keywords, scan `git log --oneline -20`, climb to the nearest domain-vocabulary file, list relevant project rules, check the topic's memory slice `<memory_dir>/<topic-slug>/` (default `.work/`) for a prior PLAN.md / PRD / design artifacts and for exploration / research artifacts. Read the team's probe topics, the `## Probe topics` section of `<home>/planning.md` ([`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Probe topics"): each topic the task touches gets a question in the rounds unless the survey already answers it; at the prototype bar, a topic outside the scoping questions is named as deferred instead.
+Spend the first turn grounding yourself. First, in every session, Read the two index files `## Pre-computed context` printed, read the rows of each whose `Applies when` matches the task, and name every file read in the survey paragraph: the domain is classified only after the survey, so a read that waits for that classification gets skipped. Those lines read only the reader's cache, so loading the skill never waits on the network; where one shows no path (not read from the cache, or `[shell command execution disabled by policy]`), run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index` or `... guidance` as a Bash call, which fetches it. An exit of 3, 4 or 5 there means that index is absent: say so and go on. Then read the project's `CLAUDE.md` / `AGENTS.md` if not already in context, Glob/Grep keywords, scan `git log --oneline -20`, climb to the nearest domain-vocabulary file, list relevant project rules, check the topic's memory slice `<memory_dir>/<topic-slug>/` (default `.work/`) for a prior PLAN.md / PRD / design artifacts and for exploration / research artifacts. Read the team's probe topics, the `## Probe topics` section of `<home>/planning.md` ([`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Probe topics"): each topic the task touches gets a question in the rounds unless the survey already answers it; at the prototype bar, a topic outside the scoping questions is named as deferred instead.
 
 Survey output: one paragraph "Here is what I see in the repo."
 

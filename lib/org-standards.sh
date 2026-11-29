@@ -39,6 +39,7 @@ as_is() { [[ "$(printable "$1")" == "$1" ]]; }
 cmd=${1:-}
 shift || true
 root=""
+cached=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --root)
@@ -46,10 +47,15 @@ while [[ $# -gt 0 ]]; do
       root=$2
       shift 2
       ;;
+    --cached)
+      cached=1
+      shift
+      ;;
     *) die "unknown argument: $1" ;;
   esac
 done
-case "$cmd" in dir | index | guidance | review | citations | subscriptions) ;; *) die "usage: org-standards.sh dir|index|guidance|review|citations|subscriptions [--root DIR]" ;; esac
+case "$cmd" in dir | index | guidance | review | citations | subscriptions) ;; *) die "usage: org-standards.sh dir|index|guidance|review|citations|subscriptions [--root DIR] [--cached]" ;; esac
+[[ -z "$cached" ]] || case "$cmd" in dir | index | guidance) ;; *) die "--cached applies only to dir, index and guidance" ;; esac
 if [[ -z "$root" ]]; then
   root=$(GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null command git "${GIT_ISOLATE[@]}" rev-parse --show-toplevel 2>/dev/null || pwd)
 fi
@@ -167,7 +173,7 @@ org_dir() {
     rm -rf "${old:?}"
   fi
   if [[ -d "$cache/.git" ]]; then
-    if [[ -f "$stamp" ]] && [[ $((now - $(cat "$stamp"))) -lt "$ttl" ]]; then
+    if [[ -n "$cached" ]] || { [[ -f "$stamp" ]] && [[ $((now - $(cat "$stamp"))) -lt "$ttl" ]]; }; then
       printf '%s\n' "$cache"
       return 0
     fi
@@ -179,6 +185,10 @@ org_dir() {
     fi
     printf '%s\n' "$cache"
     return 0
+  fi
+  if [[ -n "$cached" ]]; then
+    note "no cached copy of $repo; run without --cached to fetch it"
+    return 4
   fi
   mkdir -p "$(dirname "$cache")"
   local tmp

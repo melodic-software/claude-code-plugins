@@ -67,6 +67,12 @@ g -C "$ORG_WORK" commit -q -am v2
 g -C "$ORG_WORK" push -q origin main
 assert_eq "within the TTL the cache is not refetched" "$(listed "$ORG_REVIEW")" "$(composed --root "$t")"
 assert_eq "past the TTL the cache is refreshed" "$(listed "# Org review v2")" "$(ORG_STANDARDS_TTL=0 composed --root "$t")"
+printf '# Org review v3\n' >"$ORG_WORK/REVIEW.md"
+g -C "$ORG_WORK" commit -q -am v3
+g -C "$ORG_WORK" push -q origin main
+assert_eq "--cached past the TTL prints the cache without refreshing it" "$cache|# Org review v2" \
+  "$(ORG_STANDARDS_TTL=0 run dir --cached --root "$t")|$(cat "$cache/REVIEW.md")"
+assert_eq "--cached with review is a usage error" "2" "$(code review --cached --root "$t")"
 
 mv "$TEST_TMPDIR/git/acme/standards.git" "$TEST_TMPDIR/moved.git"
 assert_eq "a failed refresh still prints the cache" "$cache" "$(ORG_STANDARDS_TTL=0 run dir --root "$t")"
@@ -77,6 +83,10 @@ assert_eq "clone failure with no cache: exit 4" "4" "$(code dir --root "$t")"
 printf '# Local only\n' >"$t/REVIEW.md"
 assert_eq "clone failure: review gives the repository criteria" "# Local only" "$(run review --root "$t")"
 mv "$TEST_TMPDIR/moved.git" "$TEST_TMPDIR/git/acme/standards.git"
+assert_eq "--cached with no cache and a reachable remote: exit 4, nothing cloned" "4|no" \
+  "$(code dir --cached --root "$t")|$([[ -e "$ORG_STANDARDS_CACHE/acme/standards" ]] && echo yes || echo no)"
+assert_eq "--cached with no cache says how to fetch it" "1" \
+  "$(bash "$SCRIPT" dir --cached --root "$t" 2>&1 >/dev/null | grep -c 'run without --cached to fetch it')"
 
 t=$(target index "$OPTED")
 idx=$(run index --root "$t")

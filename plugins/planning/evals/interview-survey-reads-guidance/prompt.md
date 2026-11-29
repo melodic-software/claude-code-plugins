@@ -1,5 +1,5 @@
 ---
-description: "The interview's Step 1 survey reads the printed guidance index the skill's pre-computed reader call wrote, before any question, with no mention of standards or guidance in the request. Only the bundled reader writes that index's hash-named path under its confined state, so a Read of it proves the index reached the session. The repository's org layer is melodic-software/standards, which publishes a guidance index. Needs network to clone the org layer."
+description: "The interview's Step 1 survey reads the printed guidance index, before any question, whether the skill's cache-only pre-computed call printed its path or a cold cache sent the survey to the full reader call, with no mention of standards or guidance in the request. Only the bundled reader writes that index's hash-named path under its confined state, so a Read of it proves the index reached the session. The repository's org layer is melodic-software/standards, which publishes a guidance index. Needs network to clone the org layer."
 tags: [interview, standards, guidance, engineering-defaults]
 max_turns: 20
 timeout_seconds: 600
