@@ -5,7 +5,7 @@ usage: pydeps.py run --data-dir DIR -- narrate.py --data-dir DIR [--model-dir DI
        [--voice NAME] [--speed X]
        pydeps.py run --data-dir DIR -- narrate.py ... --backend-chain NAME[,NAME...] [--voice BACKEND:VOICE]...
        [--command TEMPLATE] [--timeout S] [--allow-paid-voice] [--scan-pattern REGEX]...
-       [--openai-model M] [--openai-voice V] [--openai-instructions TEXT]
+       [--openai-model M] [--openai-voice V] [--openai-instructions TEXT | --openai-instructions-file FILE]
 
 Every whitespace-separated token of the script is a word in words.json, with a start and end in seconds.
 
@@ -849,6 +849,11 @@ def run_chain(
 
 
 def chain_main(a, out):
+    instructions = option(a.openai_instructions) or option(
+        a.openai_instructions_file.read_text(encoding="utf-8")
+        if a.openai_instructions_file
+        else ""
+    )
     chain = [n.strip() for n in a.backend_chain.split(",") if n.strip()]
     backends = registry(
         a.command,
@@ -858,7 +863,7 @@ def chain_main(a, out):
         openai={
             "model": option(a.openai_model, OPENAI_MODEL),
             "default_voice": option(a.openai_voice, OPENAI_VOICE),
-            "instructions": option(a.openai_instructions),
+            "instructions": instructions,
         },
     )
     unknown = [n for n in chain if n not in backends]
@@ -888,7 +893,7 @@ def chain_main(a, out):
             a.timeout,
             a.allow_paid_voice,
             scan=lambda text: scan_script(
-                "\n".join(filter(None, (text, option(a.openai_instructions)))), a.scan_pattern
+                "\n".join(filter(None, (text, instructions))), a.scan_pattern
             ),
         )
     except (ValueError, OSError) as e:
@@ -969,6 +974,11 @@ def main(argv=None):
         "--openai-instructions",
         default="",
         help="the openai_instructions option: tone and pacing, sent only when set",
+    )
+    ap.add_argument(
+        "--openai-instructions-file",
+        type=Path,
+        help="a UTF-8 file holding the openai_instructions text; --openai-instructions wins",
     )
     ap.add_argument(
         "--scan-pattern",

@@ -6,7 +6,9 @@ begins with `${` counts as unset: `model_dir` falls back to the plugin data dire
 folder, `elevenlabs_model` falls back to the script's `DEFAULT_MODEL`, `openai_model` and
 `openai_voice` fall back to `narrate.py`'s `OPENAI_MODEL` and `OPENAI_VOICE`, and an unset
 `openai_instructions` sends no instructions. The single quotes keep
-the shell from expanding whatever text reaches the command.
+the shell from expanding whatever text reaches the command. Free text such as
+`openai_instructions` can hold a single quote, which would end the quoting, so the skill writes it
+to a file and passes `--openai-instructions-file` instead.
 
 - **Pointer**: when changing how an option reaches a script, or what a script treats as unset,
   fetch <https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration> live.

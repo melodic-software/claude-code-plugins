@@ -687,6 +687,24 @@ class Cli(unittest.TestCase):
         self.assertIn("speak slowly", seen[0])
         self.assertIn(SCRIPT.strip(), seen[0])
 
+    def test_openai_instructions_file_carries_an_apostrophe(self):
+        seen = []
+        instructions = self.dir / "instructions.txt"
+        instructions.write_text("Don't rush.\n", encoding="utf-8")
+        template = (
+            f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
+        )
+        self.main(
+            "--backend-chain",
+            "command",
+            "--command",
+            template,
+            "--openai-instructions-file",
+            str(instructions),
+            scan=lambda text, extra=(): seen.append(text) or [],
+        )
+        self.assertIn("Don't rush.", seen[0])
+
     def test_a_custom_command_voices_the_script(self):
         template = (
             f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
