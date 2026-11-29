@@ -35,6 +35,8 @@ export type HarnessState = {
   ttlMinutes: number
   model?: string
   compacted: boolean
+  account?: string
+  accountSwitched: boolean
   turnContext?: number
   pending?: { usage: Usage; idleMinutes?: number; from?: number }
   turns: number
@@ -43,7 +45,7 @@ export type HarnessState = {
   loops: readonly string[]
 }
 
-export const harnessInitial = (): HarnessState => ({ hooks: [], slow: {}, tools: [], zone: 0, rates: {}, ttlMinutes: 5, compacted: false, turnGap: 0, turns: 0, misses: [], fails: {}, loops: [] })
+export const harnessInitial = (): HarnessState => ({ hooks: [], slow: {}, tools: [], zone: 0, rates: {}, ttlMinutes: 5, compacted: false, accountSwitched: false, turnGap: 0, turns: 0, misses: [], fails: {}, loops: [] })
 
 type MarkRow = { harness?: unknown; zone?: unknown; window?: unknown; resetsAt?: unknown; cause?: unknown; finding?: unknown }
 
@@ -65,6 +67,7 @@ export type HarnessEvent =
   | { kind: 'step'; at: number }
   | { kind: 'turn-completed'; at: number; usage?: Usage }
   | { kind: 'compacted' }
+  | { kind: 'account'; id?: string }
   | { kind: 'tool-ran'; key: string; ms: number; error?: string }
   | { kind: 'measured'; tokens?: number; percent?: number; rateLimits: readonly RateLimit[] }
 
@@ -121,14 +124,17 @@ const hookRuns = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'hook-runs' 
 const missCause = (s: HarnessState, usage: Usage, idleMinutes: number | undefined) => {
   if (s.compacted) return 'compaction'
   if (idleMinutes !== undefined && idleMinutes > s.ttlMinutes) return 'idle'
+  if (s.accountSwitched) return 'account-switch'
   if (s.model !== undefined && usage.model !== undefined && usage.model !== s.model) return 'model-switch'
   return 'prefix-change'
 }
 
+const MUTED: readonly string[] = ['compaction', 'idle', 'account-switch']
+
 const settle = (s: HarnessState, tokens: number | undefined, o: HarnessOptions, where: Where): HarnessResult => {
   const p = s.pending
   if (p === undefined || tokens === undefined) return { state: { ...s, context: tokens ?? s.context }, findings: [], rows: [] }
-  const next: HarnessState = { ...s, pending: undefined, compacted: false, context: tokens ?? s.context, turns: s.turns + 1 }
+  const next: HarnessState = { ...s, pending: undefined, compacted: false, accountSwitched: false, context: tokens ?? s.context, turns: s.turns + 1 }
   const usage = p.usage
   next.model = usage.model ?? s.model
   next.ttlMinutes = (usage.ephemeral_1h_input_tokens ?? 0) > 0 ? 60 : s.ttlMinutes
@@ -138,7 +144,7 @@ const settle = (s: HarnessState, tokens: number | undefined, o: HarnessOptions, 
   if (s.turns === 0 || rewritten < o.cacheMissTokens) return { state: next, findings: [], rows: [] }
   const cause = missCause(s, usage, p.idleMinutes)
   const row = { harness: 'cache-miss', cause, rewritten, written }
-  if (cause === 'compaction' || cause === 'idle' || s.misses.includes(cause)) return { state: next, findings: [], rows: [row] }
+  if (MUTED.includes(cause) || s.misses.includes(cause)) return { state: next, findings: [], rows: [row] }
   next.misses = [...s.misses, cause]
   const rule = `a turn rewrites under ${o.cacheMissTokens} tokens of cached prompt it could have read (observer_cache_miss_tokens)`
   const evidence = `${rewritten} tokens rewritten (${written} written, context grew ${growth})`
@@ -266,6 +272,8 @@ export const harness = (s: HarnessState, e: HarnessEvent, o: HarnessOptions, whe
     }
     case 'compacted':
       return none({ ...s, compacted: true })
+    case 'account':
+      return none(e.id === undefined || e.id === s.account ? s : { ...s, account: e.id, accountSwitched: s.accountSwitched || s.account !== undefined })
     case 'tool-ran':
       return toolRan(s, e, o)
     case 'measured':
@@ -288,6 +296,18 @@ export const codify = (rows: readonly RuleRow[], rule: string, threshold: number
     `${hits.length} findings in ${sessions} sessions cite: ${rule}`,
     session(where, `codify-${rule}`, 'codify it into a check in a dedicated session', `/corrections:codify ${rule}`),
   )
+}
+
+export const accountFrom = (text: string) => {
+  let id: string | undefined
+  for (const line of text.split('\n')) {
+    if (!line.includes('credential_org')) continue
+    try {
+      const e = JSON.parse(line) as { isSidechain?: unknown; attachment?: { type?: unknown; organizationUuid?: unknown } }
+      if (e.isSidechain !== true && e.attachment?.type === 'credential_org' && typeof e.attachment.organizationUuid === 'string') id = e.attachment.organizationUuid
+    } catch {}
+  }
+  return id
 }
 
 export const hookRunsFrom = (text: string) =>

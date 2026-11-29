@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { askedRow, band } from './observer-band.tsx'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.ts'
 import { about, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
-import { codify, commandKey, errorKey, type HarnessEvent, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
+import { accountFrom, codify, commandKey, errorKey, type HarnessEvent, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
 import { teamLayer } from './observer-team.ts'
 
 const DAY_MS = 86_400_000
@@ -14,7 +14,7 @@ const PLUGIN = 'session-flow'
 
 type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }
 
-const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined })
+const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0 })
 let st = fresh()
 let m = initial()
 let hs = harnessInitial()
@@ -315,6 +315,27 @@ const readTeam = async ($: EngineInterface, env: Record<string, string>, user: R
   st.repoGuidance = team.guidance
 }
 
+const READ_MAX = 4 * 1024 * 1024
+
+const accountTail = async ($: EngineInterface) => {
+  const path = (await $.session.info()).transcriptPath
+  if (!path) return undefined
+  if (path !== st.transcript) st.transcriptAt = 0
+  st.transcript = path
+  const { size } = await $.fs.stat(path)
+  if (size < st.transcriptAt) st.transcriptAt = 0
+  let id: string | undefined
+  while (st.transcriptAt < size) {
+    const length = Math.min(READ_MAX, size - st.transcriptAt)
+    const text = (await $.fs.read(path, { offset: st.transcriptAt, length })) as string
+    const lines = text.slice(0, text.lastIndexOf('\n') + 1)
+    id = accountFrom(lines) ?? id
+    st.transcriptAt += lines === '' && length === READ_MAX ? length : new TextEncoder().encode(lines).length
+    if (length < READ_MAX) break
+  }
+  return id
+}
+
 const hookLog = () => {
   const dir = /^([\\/]|[A-Za-z]:)/.test(opts.hookLogDir) ? opts.hookLogDir : `${st.projectDir}/${opts.hookLogDir}`
   return `${dir}/sessions/${st.sid}.jsonl`
@@ -401,6 +422,7 @@ export const register: Register = (on, options) => {
     await run($, { kind: 'turn-completed', main: e.agentId === undefined, turnId: e.turnId, isAborted: e.isAborted, durationMs: e.durationMs, usage: e.usage })
     if (e.agentId === undefined && opts.harnessCheck) {
       await runHarness($, { kind: 'turn-completed', at: await $.clock.now(), usage: e.usage })
+      await runHarness($, { kind: 'account', id: await accountTail($).catch(() => undefined) })
       await runHarness($, { kind: 'hook-runs', runs: hookRunsFrom(await readOr($, hookLog()).catch(() => '')) })
     }
     return next(e)

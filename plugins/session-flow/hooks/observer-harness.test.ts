@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { codify, commandKey, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, sessionCommand, type Where } from './observer-harness.ts'
+import { accountFrom, codify, commandKey, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, sessionCommand, type Where } from './observer-harness.ts'
 import { fixText, ledgerSection, noteFor, summarize } from './observer-live.ts'
 import { initial, readOptions, step } from './observer-machine.ts'
 import HOOK_LOG from './observer-harness.hook-log.ts'
@@ -135,6 +135,43 @@ test('a model switch names both models and routes the fix here, once per cause',
   expect(r.findings).toHaveLength(1)
   expect(r.findings[0]!.finding.finding).toContain('from m1 to m2')
   expect(r.findings[0]!.finding.fix?.route).toBe('here')
+})
+
+const account = (id?: string): HarnessEvent => ({ kind: 'account', id })
+
+test('a rewrite after an account switch is recorded, not reported, and holds no account id', () => {
+  const r = run([...turn(0, 1000, 20_000), account('org-a'), measured(100_000), ...turn(60_000, 61_000, 160_000), account('org-b'), measured(110_000)])
+  expect(r.findings).toEqual([])
+  expect(r.rows).toEqual([{ harness: 'cache-miss', cause: 'account-switch', rewritten: 150_000, written: 160_000 }])
+  expect(JSON.stringify(r.rows)).not.toContain('org-')
+})
+
+test('the first account id seen, the same id again, or no id leaves a rewrite a prefix change', () => {
+  const r = run([...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 160_000), account('org-a'), account(), account('org-a'), measured(110_000)])
+  expect(r.rows).toEqual([{ harness: 'cache-miss', cause: 'prefix-change', rewritten: 150_000, written: 160_000, finding: true }])
+  expect(r.findings).toHaveLength(1)
+})
+
+test('compaction and idle win over an account switch, and the switch explains one settled turn only', () => {
+  const head = [...turn(0, 1000, 20_000), account('org-a'), measured(100_000)]
+  expect(run([...head, { kind: 'compacted' }, ...turn(60_000, 61_000, 160_000), account('org-b'), measured(110_000)]).rows).toEqual([expect.objectContaining({ cause: 'compaction' })])
+  expect(run([...head, ...turn(1000 + 6 * 60_000, 1000 + 6 * 60_000 + 500, 160_000), account('org-b'), measured(110_000)]).rows).toEqual([expect.objectContaining({ cause: 'idle' })])
+  const r = run([...head, ...turn(60_000, 61_000, 160_000), account('org-b'), measured(110_000), ...turn(70_000, 71_000, 160_000), account('org-b'), measured(120_000)])
+  expect(r.rows.map(row => (row as { cause: string }).cause)).toEqual(['account-switch', 'prefix-change'])
+  expect(r.findings).toHaveLength(1)
+})
+
+test('accountFrom takes the last main-thread credential_org organization from transcript lines', () => {
+  const text = [
+    JSON.stringify({ type: 'attachment', attachment: { type: 'credential_org', organizationUuid: 'org-a' } }),
+    'not json credential_org',
+    JSON.stringify({ type: 'attachment', isSidechain: true, attachment: { type: 'credential_org', organizationUuid: 'org-s' } }),
+    JSON.stringify({ type: 'attachment', attachment: { type: 'credential_org', organizationUuid: 'org-b' } }),
+    JSON.stringify({ type: 'user', message: 'hi' }),
+    '',
+  ].join('\n')
+  expect(accountFrom(text)).toBe('org-b')
+  expect(accountFrom('{"type":"user"}\n')).toBeUndefined()
 })
 
 test('a tool failing the same way observer_loop_repeat times in a row is reported once as a loop', () => {

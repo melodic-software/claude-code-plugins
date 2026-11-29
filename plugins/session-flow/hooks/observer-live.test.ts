@@ -39,10 +39,12 @@ type World = {
   aborts: string[]
   appendDeny?: string
   team?: object
+  offsets: number[]
+  readError?: string
 }
 
 const world = (on: any, env: Record<string, string> = {}, hasProcess = true) => {
-  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], runs: [], appends: [], submits: [], aborts: [] }
+  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], runs: [], appends: [], submits: [], aborts: [], offsets: [] }
   on('process.run', ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
     if (!hasProcess) throw new Error('process.run is not available on this surface')
     if (e.argv[1] === TEAM_SCRIPT) return { value: { exitCode: 0, stdout: JSON.stringify(w.team ?? { observer: {}, guidance: '', notes: [] }), stderr: '' } }
@@ -62,11 +64,16 @@ const world = (on: any, env: Record<string, string> = {}, hasProcess = true) => 
   on('session.id', () => ({ value: w.sid }))
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: DATA, CLAUDE_PROJECT_DIR: PROJECT, CLAUDE_PLUGIN_ROOT: '/plugin' } }))
   on('fs.exists', ($: unknown, e: { path: string }) => ({ value: e.path in w.files || Object.keys(w.files).some(f => f.startsWith(`${e.path}/`)) }))
-  on('fs.read', ($: unknown, e: { path: string }) => {
-    if (!(e.path in w.files)) throw new Error(`ENOENT: ${e.path}`)
-    return { value: w.files[e.path] }
+  on('fs.read', ($: unknown, e: { path: string; offset?: number; length?: number }) => {
+    if (!(e.path in w.files) || e.path === w.readError) throw new Error(`ENOENT: ${e.path}`)
+    if (e.offset !== undefined) w.offsets.push(e.offset)
+    const from = e.offset ?? 0
+    return { value: w.files[e.path]!.slice(from, e.length === undefined ? undefined : from + e.length) }
   })
-  on('fs.stat', ($: unknown, e: { path: string }) => ({ value: { kind: 'file', size: (w.files[e.path] ?? '').length, mtimeMs: 1_791_050_400_000 } }))
+  on('fs.stat', ($: unknown, e: { path: string }) => {
+    if (!(e.path in w.files)) throw new Error(`ENOENT: ${e.path}`)
+    return { value: { kind: 'file', size: w.files[e.path]!.length, mtimeMs: 1_791_050_400_000 } }
+  })
   on('fs.write', ($: unknown, e: { path: string; text: string }) => {
     if (e.path in w.files) w.rewrites.push(e.path)
     w.files[e.path] = e.text
@@ -1065,6 +1072,47 @@ test('after /clear the first turn of the new session is not scored as a cache mi
   expect(live(w).some(r => r.harness === 'cache-miss')).toBe(false)
   expect(live(w, 'sess-2').filter(r => r.harness === 'cache-miss')).toEqual([expect.objectContaining({ cause: 'prefix-change', rewritten: 150_000 })])
 })
+
+const TRANSCRIPT = '/transcripts/sess-1.jsonl'
+const org = (id: string) => `${JSON.stringify({ type: 'attachment', attachment: { type: 'credential_org', organizationUuid: id } })}\n`
+const twoTurns = async ($: any, between: () => void = () => {}) => {
+  for (const [turnId, cacheWritten, tokens] of [['t1', 20_000, 100_000], ['t2', 160_000, 110_000]] as const) {
+    if (turnId === 't2') between()
+    await turn($, turnId)
+    await complete($, turnId, { usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1000, cache_creation_input_tokens: cacheWritten } })
+    await measure($, tokens)
+  }
+}
+
+test('a rewrite after the transcript names another organization is recorded as an account switch, shown nowhere, and reads only the new tail', HARNESS, async ($, on) => {
+  const w = world(on)
+  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  on('session.info', () => ({ value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }))
+  w.files[TRANSCRIPT] = `{"type":"user"}\n${org('org-a-uuid')}`
+  await start($)
+  await twoTurns($, () => (w.files[TRANSCRIPT] += `${org('org-b-uuid')}{"type":"partial`))
+  expect(live(w).filter(r => r.harness === 'cache-miss')).toEqual([expect.objectContaining({ cause: 'account-switch', rewritten: 150_000 })])
+  expect(live(w).find(r => r.harness === 'cache-miss')).not.toHaveProperty('finding')
+  expect(ledgerFiles(w)).toEqual([])
+  expect(w.offsets).toEqual([0, `{"type":"user"}\n${org('org-a-uuid')}`.length])
+  expect(Object.values(w.files).join('\n').replace(w.files[TRANSCRIPT]!, '')).not.toContain('org-')
+})
+
+for (const [name, info, setup] of [
+  ['a denied session.info', { deny: 'privacy' }, () => {}],
+  ['a missing transcript', { value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }, () => {}],
+  ['a transcript read error', { value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }, (w: World) => ((w.files[TRANSCRIPT] = org('org-a-uuid')), (w.readError = TRANSCRIPT))],
+] as const) {
+  test(`with ${name} the account signal is unknown: the observer keeps working and the rewrite stays a prefix change`, HARNESS, async ($, on) => {
+    const w = world(on)
+    on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+    on('session.info', () => info)
+    setup(w)
+    await start($)
+    await twoTurns($)
+    expect(live(w).filter(r => r.harness === 'cache-miss')).toEqual([expect.objectContaining({ cause: 'prefix-change', finding: true })])
+  })
+}
 
 test('a resumed session does not show its context crossing or rate-limit window again', HARNESS, async ($, on) => {
   const w = world(on)
