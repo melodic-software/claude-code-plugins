@@ -1824,8 +1824,13 @@ class RunValidityTest(unittest.TestCase):
         )
         where = "  case measurable-criterion, with-arm run 1: "
         self.assertIn(where + "Grep /p/validate-cases.py (", proc.stdout)
-        self.assertIn(where + "Glob /usr (", proc.stdout)
+        self.assertIn(where + "Glob /usr **/package.json (", proc.stdout)
         self.assertIn(where + "Read /p/reference/ci.md (", proc.stdout)
+        self.assertIn(
+            "permission denials in the traces: with-arm Grep `/p/validate-cases.py`,"
+            " with-arm Glob `/usr **/package.json`, with-arm Read `/p/reference/ci.md`",
+            proc.stdout,
+        )
 
     def denied_second_run(
         self,
@@ -2200,10 +2205,10 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_denial_in_every_run_of_both_arms_is_a_warning(self):
         for tool_input, target in (
-            (self.USER_RUNG, "~/.claude/standards"),
+            (self.USER_RUNG, "~/.claude/standards **/*.md"),
             (
                 {"pattern": "*.md", "path": "/srv/eval-home/.claude/standards"},
-                "/srv/eval-home/.claude/standards",
+                "/srv/eval-home/.claude/standards *.md",
             ),
             ({"pattern": "~/.claude/standards/*.md"}, "~/.claude/standards/*.md"),
             (
@@ -2235,6 +2240,17 @@ class RunValidityTest(unittest.TestCase):
             proc = self.denied_glob(with_input, without_input)
             self.assertVerdict(proc, "INVALID", 1)
             self.assertIn("check permission denials: FAIL", proc.stdout)
+
+    def test_globs_on_one_path_with_different_patterns_are_not_the_same_call(self):
+        other = {"pattern": "*.txt", "path": self.USER_RUNG["path"]}
+        proc = self.denied_glob(self.USER_RUNG, other)
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check permission denials: FAIL", proc.stdout)
+        self.assertIn(
+            "with-arm Glob `~/.claude/standards **/*.md`,"
+            " without-arm Glob `~/.claude/standards *.txt`",
+            proc.stdout,
+        )
 
     def test_a_skill_denial_in_every_run_of_both_arms_is_a_fail(self):
         skill = {"skill": "evals:methodology"}
