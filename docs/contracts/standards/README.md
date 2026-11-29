@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.0
+standards-contract: 2.0.1
 ---
 
 # Standards Convention
@@ -239,7 +239,7 @@ index, so the standards they follow reach every repository they work in.
 
   ```yaml
   ---
-  standards-contract: 2.0.0
+  standards-contract: 2.0.1
   trusted_owners:
     - my-org
   standards_repositories:
