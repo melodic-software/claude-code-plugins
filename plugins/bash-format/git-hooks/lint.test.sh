@@ -165,7 +165,7 @@ git -C "$REPO" add big.sh
 printf 'echo unstaged\n' >>"$REPO/big.sh"
 expect "partly staged over 2,000 lines: linted from the index without dataflow analysis" "0||-:2002" \
   "$(sc_stub "$REPO")|$(cat "$WORK/sc.log.dfa-off")"
-expect "partly staged over 2,000 lines: the index call carries the flag" "-x -f gcc -S warning --extended-analysis=false -" \
+expect "partly staged over 2,000 lines: the index call carries the flag" "-x -f gcc --extended-analysis=false -" \
   "$(grep -- ' -$' "$WORK/sc.log.argv")"
 
 new_repo
@@ -315,7 +315,8 @@ $HINT" "$(check "$REPO")"
 new_repo
 printf '%s\necho $1\n' "$SHEBANG" >"$REPO/a.sh"
 git -C "$REPO" add a.sh
-expect "an info-level finding (SC2086) does not block" "0||" "$(check "$REPO")"
+expect "an info-level finding (SC2086) blocks at ShellCheck's default severity" "1||a.sh:2: note: Double quote to prevent globbing and word splitting. [SC2086]
+$HINT" "$(check "$REPO")"
 
 new_repo
 rm "$REPO/.editorconfig"
