@@ -18,6 +18,7 @@ comment_lint_allow:
   - '^(#|//)[[:space:]]*(BEGIN|END) api-budget[[:space:]]'
   - '^(#|//)[[:space:]]*(BEGIN|END) GENERATED:'
   - '^(#|//)[[:space:]]*prereq-ok:[[:space:]]*[^[:space:]]'
+  - '^#[[:space:]]*confirmed-by:[[:space:]]*[^[:space:]]'
   # reader: the page-chrome tests compare the rules between these markers:
   # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/shared/tests/test_page_chrome.py
   - '^/\*[[:space:]]*rv-chrome:(begin|end)[[:space:]]*\*/$'
