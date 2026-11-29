@@ -669,6 +669,24 @@ class Cli(unittest.TestCase):
         )
         self.assertEqual(seen, [["A", "B"]])
 
+    def test_openai_instructions_reach_the_floor(self):
+        seen = []
+        template = (
+            f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
+        )
+        self.main(
+            "--backend-chain",
+            "command",
+            "--command",
+            template,
+            "--openai-instructions",
+            "speak slowly",
+            scan=lambda text, extra=(): seen.append(text) or [],
+        )
+        self.assertEqual(len(seen), 1)
+        self.assertIn("speak slowly", seen[0])
+        self.assertIn(SCRIPT.strip(), seen[0])
+
     def test_a_custom_command_voices_the_script(self):
         template = (
             f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"

@@ -887,7 +887,9 @@ def chain_main(a, out):
             voices,
             a.timeout,
             a.allow_paid_voice,
-            scan=lambda text: scan_script(text, a.scan_pattern),
+            scan=lambda text: scan_script(
+                "\n".join(filter(None, (text, option(a.openai_instructions)))), a.scan_pattern
+            ),
         )
     except (ValueError, OSError) as e:
         sys.stderr.write(f"speech: {e}\n")
