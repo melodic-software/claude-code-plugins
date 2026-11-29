@@ -1,4 +1,4 @@
-// test-scope: .github/actions/resolve-config/package.json .github/scripts/work-unblock/publish-lane-level.mjs .github/scripts/work-unblock/sweep-gap.mjs .github/scripts/work-unblock/sync-status.mjs
+// test-scope: .github/actions/resolve-config/package.json .github/scripts/work-unblock/publish-lane-level.mjs .github/scripts/work-unblock/sweep-gap.mjs
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
