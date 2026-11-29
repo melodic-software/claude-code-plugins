@@ -219,11 +219,16 @@ An item's status follows [`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${C
 labels alone. With a model, one paged GraphQL read of the open issues (50 a page, 1,000 at most,
 `PARTIAL` past that) takes each issue's labels, Work status value and newest 100 label and field
 events. Queues, Stuck (issues; its searches keep the PRs) and Parked place an issue by its labels
-as the value decides them; a field-only decision is read by `gh issue view`. Owner touches count
+as the value decides them; a field-only decision is read by `gh issue view`. Stuck dates an issue's
+status label by the newest field event that set its value (an unset field: its removal, else the
+issue's creation), never by a label event. Owner touches count
 the field's changes as label events, dropping a bot's change before the model's
 `field-events-since`. The brief is a display reader: it reads the plain value with no setter
-check. Over REST the field is unread, so Queues and Parked print by label with a `PARTIAL` line. A
-failed model or field read, or a value the model has no option for, makes the section reading it
+check. Over REST, Queues and Parked read each issue's field values from the
+[open-issue listing](https://docs.github.com/en/rest/issues/issues#list-repository-issues) (100 a
+page, the same 1,000 cap), and Stuck is `UNREADABLE`, because the brief reads field events only
+over GraphQL. A failed model or field read, a listing with no field values, a model field that no
+open issue carries, or a value whose option id the model lacks makes the section reading it
 `UNREADABLE`.
 
 When the target repository exposes native GitHub Issue Statuses (`GET /repos/{owner}/{repo}/planning-statuses`),

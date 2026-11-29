@@ -1235,7 +1235,7 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     "intake-triage.yml": { "check-born-triaged": "github-token", "apply-verdict": ["lanes-app", "lanes-app github-token"], "refine-select": "github-token", "apply-refinement": "lanes-app" },
     "work-resolve-issue.yml": { "check-admission": "github-token", "pick-slot": "github-token", "report-statuses": "github-token" },
     "pr-verify.yml": { "check-intent": "github-token", "check-intent-subscription": "github-token", "check-intent-fallback": "github-token" },
-    "work-unblock.yml": { "label-unblocked": ["lanes-app", "lanes-app github-token"], "sync-status": ["lanes-app", "lanes-app github-token"] },
+    "work-unblock.yml": { "label-unblocked": ["lanes-app", "lanes-app github-token"] },
     "pr-merge.yml": { "dispatch-post-merge-runs": "github-token" },
     "intake-reenter.yml": { reenter: "github-token" },
     "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },

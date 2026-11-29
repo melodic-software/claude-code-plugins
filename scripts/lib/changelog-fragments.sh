@@ -51,20 +51,121 @@ changelog_fragments::root_of() {
   printf '%s\n' "$_CF_ROOT"
 }
 
-changelog_fragments::convention_of() {
-  local rest name
+_cf_convention() {
+  local rest
   case "$1" in
     docs/contracts/*/* | docs/conventions/*/*) ;;
     *) return 1 ;;
   esac
   rest="${1#docs/*/}"
-  name="${rest%%/*}"
-  [[ "$(changelog_fragments::root_of "$name")" == "${1%"$rest"}$name" ]] || return 1
-  printf '%s\n' "$name"
+  _CF_NAME="${rest%%/*}"
+  _cf_root "$_CF_NAME" && [[ "$_CF_ROOT" == "${1%"$rest"}$_CF_NAME" ]]
+}
+
+changelog_fragments::convention_of() {
+  _cf_convention "$1" || return 1
+  printf '%s\n' "$_CF_NAME"
 }
 
 changelog_fragments::newest_version() {
   awk '{ sub(/\r$/, "") } match($0, /^##[ \t]+\[?[0-9]+(\.[0-9]+)+/) { v = substr($0, 1, RLENGTH); sub(/^##[ \t]+\[?/, "", v); print v; exit }' "$1"
+}
+
+_cf_manifest_version() { git show "$1:$2" 2>/dev/null | jq -r '.version // empty' 2>/dev/null; }
+_cf_manifest_sans_version() { git show "$1:$2" 2>/dev/null | jq -cS 'del(.version)' 2>/dev/null; }
+
+# shellcheck disable=SC2016 # jq variables, not shell ones
+_CF_COMPARE_JQ='
+  def fallback: error("fallback");
+  def canon:
+    if type == "object" then to_entries | sort_by(.key) | map(.value |= canon) | from_entries
+    elif type == "array" then map(canon)
+    else . end;
+  def manifest:
+    if . == null then ["", ""]
+    else fromjson
+      | if type != "object" then fallback else . end
+      | (.version // "") as $v
+      | if ($v | type) != "string" or ($v | contains("\u0000")) then fallback else . end
+      | [($v | sub("\n+$"; "")), (del(.version) | canon | tojson)]
+    end;
+  reduce inputs as $l ({need: 0, buf: "", docs: []};
+    if ($l | contains("�")) then fallback
+    elif .need > 0 then
+      .buf += $l + "\n"
+      | .need -= (($l | utf8bytelength) + 1)
+      | if .need < 0 then fallback
+        elif .need == 0 then .docs += [.buf[:-1]] | .buf = ""
+        else . end
+    elif ($l | test("^[0-9a-f]+ blob [0-9]+$")) then .need = (($l | split(" ")[2] | tonumber) + 1)
+    elif ($l | endswith(" missing")) then .docs += [null]
+    else fallback end)
+  | if .need != 0 or (.docs | length) != 2 * $n then fallback else .docs end
+  | . as $docs
+  | (range(0; $n) as $i
+      | ($docs[2 * $i] | manifest) as $a | ($docs[2 * $i + 1] | manifest) as $b
+      | "\($a[0] != $b[0]) \($a[1] != $b[1])"),
+    "ok"
+'
+
+# shellcheck disable=SC2034 # CF_* are read by the sourcing script
+changelog_fragments::compare_newest() {
+  local _cf_from="$1" _cf_to="$2" _cf_path _cf_input="" _cf_out _cf_moved _cf_reshaped
+  local -a _cf_manifests=()
+  shift 2
+  declare -gA CF_MOVED=() CF_RESHAPED=()
+  for _cf_path; do
+    if [[ "$_cf_path" == */plugin.json ]]; then
+      _cf_manifests+=("$_cf_path")
+      _cf_input+="$_cf_from:$_cf_path"$'\n'"$_cf_to:$_cf_path"$'\n'
+    elif [[ "$(git show "$_cf_from:$_cf_path" 2>/dev/null | changelog_fragments::newest_version -)" != "$(git show "$_cf_to:$_cf_path" 2>/dev/null | changelog_fragments::newest_version -)" ]]; then
+      CF_MOVED["$_cf_path"]=1
+    fi
+  done
+  ((${#_cf_manifests[@]})) || return 0
+  if [[ "${_cf_manifests[*]}" != *$'\n'* ]] &&
+    _cf_out="$(git cat-file --batch <<<"${_cf_input%$'\n'}" 2>/dev/null | jq -nrR --argjson n "${#_cf_manifests[@]}" "$_CF_COMPARE_JQ" 2>/dev/null)" &&
+    _cf_out="${_cf_out//$'\r'/}" &&
+    [[ "$_cf_out" == *$'\n'ok ]]; then
+    for _cf_path in "${_cf_manifests[@]}"; do
+      read -r _cf_moved _cf_reshaped
+      [[ "$_cf_moved" == false ]] || CF_MOVED["$_cf_path"]=1
+      [[ "$_cf_reshaped" == false ]] || CF_RESHAPED["$_cf_path"]=1
+    done <<<"$_cf_out"
+    return 0
+  fi
+  for _cf_path in "${_cf_manifests[@]}"; do
+    [[ "$(_cf_manifest_version "$_cf_from" "$_cf_path")" == "$(_cf_manifest_version "$_cf_to" "$_cf_path")" ]] || CF_MOVED["$_cf_path"]=1
+    [[ "$(_cf_manifest_sans_version "$_cf_from" "$_cf_path")" == "$(_cf_manifest_sans_version "$_cf_to" "$_cf_path")" ]] || CF_RESHAPED["$_cf_path"]=1
+  done
+}
+
+# shellcheck disable=SC2034 # CF_* are read by the sourcing script
+changelog_fragments::existing_at() {
+  local _cf_ref="$1" _cf_path _cf_input="" _cf_out _cf_i _cf_framed
+  local -a _cf_asked _cf_lines
+  shift
+  declare -gA CF_EXISTS=()
+  (($#)) || return 0
+  _cf_asked=("$@")
+  for _cf_path; do _cf_input+="$_cf_ref:$_cf_path"$'\n'; done
+  if [[ "${_cf_asked[*]}" != *$'\n'* ]] && _cf_out="$(git cat-file --batch-check <<<"${_cf_input%$'\n'}" 2>/dev/null)"; then
+    mapfile -t _cf_lines <<<"$_cf_out"
+    _cf_framed=$((${#_cf_lines[@]} == $#))
+    for _cf_i in "${!_cf_lines[@]}"; do
+      ((_cf_framed)) || break
+      if [[ "${_cf_lines[_cf_i]}" =~ ^[0-9a-f]+\ [a-z]+\ [0-9]+$ ]]; then
+        CF_EXISTS["${_cf_asked[_cf_i]}"]=1
+      elif [[ "${_cf_lines[_cf_i]}" != "$_cf_ref:${_cf_asked[_cf_i]} missing" ]]; then
+        _cf_framed=0
+      fi
+    done
+    ((! _cf_framed)) || return 0
+    CF_EXISTS=()
+  fi
+  for _cf_path; do
+    ! git cat-file -e "$_cf_ref:$_cf_path" 2>/dev/null || CF_EXISTS["$_cf_path"]=1
+  done
 }
 
 changelog_fragments::em_dash_purged() {

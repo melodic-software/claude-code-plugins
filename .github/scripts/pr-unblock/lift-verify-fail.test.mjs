@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { admits } from "../lib/gate-expression.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
+import { verifyState } from "../pr-merge/merge-holds.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const wf = workflowText(readFileSync(new URL("../../workflows/pr-dispatch-feedback.yml", import.meta.url), "utf8"));
@@ -83,9 +84,10 @@ const [PULL] = API.commit_pulls;
 const [ENTRY] = API.combined_status.statuses;
 const review = (id, login, state, commit = HEAD, type = "User", at = "2026-11-28T10:00:00Z") => ({ ...REVIEW, user: { ...REVIEW.user, id, login, type }, state, commit_id: commit, submitted_at: at });
 const pull = (overrides = {}) => ({ ...PULL, number: 41, head: { ...PULL.head, sha: HEAD }, ...overrides });
-const entry = (context, state, updated_at = ENTRY.updated_at) => ({ ...ENTRY, context, state, updated_at });
-const combined = (state, ...statuses) => ({ ...API.combined_status, sha: HEAD, state, statuses });
-const status = (state) => combined("failure", entry("CI Status", "success", "2026-11-28T12:00:00Z"), ...(state ? [entry("pr-verify", state, "2026-11-28T09:00:00Z")] : []));
+const entry = (context, state, updated_at = ENTRY.updated_at, description = ENTRY.description) => ({ ...ENTRY, context, state, updated_at, description });
+const verify = (state, pr = 41, updated_at = "2026-11-28T09:00:00Z") => entry("pr-verify", state, updated_at, `#${pr}: pr-verify ${state === "success" ? "PASS" : "FAIL"} on this head`);
+const combined = (state, ...statuses) => ({ ...API.combined_status, sha: HEAD, state, statuses, total_count: statuses.length });
+const status = (state, pr) => combined("failure", entry("CI Status", "success", "2026-11-28T12:00:00Z"), ...(state ? [verify(state, pr)] : []));
 const KYLE_APPROVES = [review(KYLE, "kyle-sexton", "APPROVED")];
 
 const STUB = (dir, args, fails) =>
@@ -93,7 +95,7 @@ const STUB = (dir, args, fails) =>
     "#!/bin/sh",
     `printf '%s\\n' "$*" >>'${args}'`,
     `case "$*" in *"-X POST"*) [ "$(grep -c -- '-X POST' '${args}')" -gt ${fails} ]; exit ;; esac`,
-    "endpoint= filter=",
+    "endpoint= filter=.",
     'while [ $# -gt 0 ]; do',
     '  case $1 in',
     '  --jq) filter=$2; shift ;;',
@@ -147,8 +149,8 @@ const lift = ({ pulls = [pull()], state = "failure", statuses = status(state), r
   return { status: run.status, stdout: run.stdout + run.stderr, gh: readFileSync(args, "utf8").split("\n").filter(Boolean) };
 };
 const POSTED = (description) => `api -X POST repos/${REPO}/statuses/${HEAD} -f state=success -f context=pr-verify -f description=${description} -f target_url=https://github.com/${REPO}/actions/runs/9`;
-const POST = POSTED("pr-verify FAIL lifted: kyle-sexton approved this head");
-const UNPASSED = POSTED("pr-verify not passed at this head; lifted: kyle-sexton approved this head");
+const POST = POSTED("#41: pr-verify FAIL lifted: kyle-sexton approved this head");
+const UNPASSED = POSTED("#41: pr-verify not passed at this head; lifted: kyle-sexton approved this head");
 const posts = (run) => run.gh.filter((call) => call.includes("-X POST")).length;
 
 test("a trusted approval of the head posts pr-verify success once when its status is failure, pending or absent, naming a FAIL only when there was one", () => {
@@ -159,7 +161,7 @@ test("a trusted approval of the head posts pr-verify success once when its statu
     assert.equal(run.gh.at(-1), post, String(state));
     assert.equal(run.gh.length, 4, `${state}: pulls, status and reviews reads, then one post`);
     assert.match(run.gh[0], new RegExp(`^api repos/${REPO}/commits/${HEAD}/pulls\\?per_page=100 `));
-    assert.match(run.gh[1], new RegExp(`^api repos/${REPO}/commits/${HEAD}/status\\?per_page=100 `));
+    assert.equal(run.gh[1], `api repos/${REPO}/commits/${HEAD}/status?per_page=100`, `${state}: the whole combined status, which verifyState checks is not cut short`);
     assert.match(run.gh[2], new RegExp(`^api repos/${REPO}/pulls/41/reviews\\?per_page=100 --paginate `));
   }
 });
@@ -169,7 +171,7 @@ test("lift-verify-fail cuts the success description to GitHub's 140 characters",
   const actors = path.join(tempDir("lift-verify-fail-actors-"), "trusted-actors.json");
   writeFileSync(actors, JSON.stringify({ version: 1, actors: many }));
   const logins = many.map(({ login }) => login).join(", ");
-  for (const [state, text] of [["failure", `pr-verify FAIL lifted: ${logins} approved this head`], [null, `pr-verify not passed at this head; lifted: ${logins} approved this head`]]) {
+  for (const [state, text] of [["failure", `#41: pr-verify FAIL lifted: ${logins} approved this head`], [null, `#41: pr-verify not passed at this head; lifted: ${logins} approved this head`]]) {
     const run = lift({ state, reviews: many.map(({ id, login }) => review(id, login, "APPROVED")), env: { TRUSTED_ACTORS: actors } });
     assert.ok(text.length > 140);
     assert.equal(run.gh.at(-1), POSTED(text.slice(0, 140)), String(state));
@@ -178,9 +180,17 @@ test("lift-verify-fail cuts the success description to GitHub's 140 characters",
 
 test("a newer status in another context does not hide pr-verify's", () => {
   for (const [state, expected] of [["failure", 1], ["success", 0]]) {
-    const statuses = combined("pending", entry("pr-verify-notes", "success"), entry("CI Status", "pending"), entry("pr-verify", state));
+    const statuses = combined("pending", entry("pr-verify-notes", "success"), entry("CI Status", "pending"), verify(state, 41, ENTRY.updated_at));
     assert.equal(posts(lift({ statuses })), expected, state);
   }
+});
+
+test("a success another pull request earned at the same head lifts nothing for it, so this pull request's lift still posts", () => {
+  const run = lift({ statuses: status("success", 7) });
+  assert.equal(run.status, 0, run.stdout);
+  assert.equal(run.gh.at(-1), UNPASSED, "the head has no pr-verify status for #41");
+  const lifted = entry("pr-verify", "success", ENTRY.updated_at, /-f description=(.*) -f target_url=/.exec(run.gh.at(-1))[1]);
+  assert.equal(verifyState(combined("success", lifted), 41), "success", "ci-status reads the lift as #41's pass");
 });
 
 test("a head already at success, or with no trusted person's standing approval of it, posts nothing", () => {

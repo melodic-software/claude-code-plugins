@@ -523,7 +523,10 @@ const judgingLegs = () => {
   const jobs = verifyLegs();
   const legs = jobs.filter(({ body }) => /^ {8}id: judge$/m.test(body));
   for (const { name, body } of jobs.filter((job) => !legs.includes(job))) {
-    assert.doesNotMatch(body, /run-claude-cli|secrets\.|upload-artifact/, name);
+    assert.doesNotMatch(body, /run-claude-cli|secrets\./, name);
+    for (const upload of legSteps(body).filter((s) => /uses: actions\/upload-artifact@/.test(s))) {
+      assert.match(upload, /^ {10}name: \$\{\{ steps\.post\.outputs\.marker \}\}$/m, `${name} uploads only the re-post marker`);
+    }
     for (const step of [JUDGE_STEP, JUDGE_PREDECESSOR, WRITE_STEP]) assert.ok(!legSteps(body).some((s) => s.startsWith(`      - name: ${step}\n`)), `${name}: ${step}`);
   }
   assert.equal(legs.length, 3);
@@ -1777,67 +1780,6 @@ const LABEL_FAILED = [
 ];
 const intakeRun = (id, opts = {}) => run(id, MAIN_TIP, { path: INTAKE, event: "issues", conclusion: "failure", jobs: LABEL_FAILED, ...opts });
 
-test("a failed first attempt of an intake run whose only failed job is the floor label has its failed jobs re-run once", async () => {
-  const { code, failedJobReruns, reruns } = await reconcile({ pulls: [], runs: [intakeRun(301)] });
-  assert.equal(code, 0);
-  assert.deepEqual(failedJobReruns, [301]);
-  assert.deepEqual(reruns, []);
-});
-
-test("an intake run from before the job rename, its floor label named intake-label-needs-triage, is re-run the same way", async () => {
-  const jobs = [intakeJob("kill-switch", "success"), intakeJob("intake-triage / triage", "success"), intakeJob("intake-label-needs-triage / label", "failure")];
-  const { code, failedJobReruns } = await reconcile({ pulls: [], runs: [intakeRun(301, { jobs })] });
-  assert.equal(code, 0);
-  assert.deepEqual(failedJobReruns, [301]);
-});
-
-test("an intake run where any job but the floor label failed, or none did, is left alone", async () => {
-  const runs = [
-    intakeRun(301, { jobs: [intakeJob("Kill Switch", "success"), intakeJob("Intake Triage / triage", "failure"), intakeJob("Intake Label Needs Triage / label", "success")] }),
-    intakeRun(302, { jobs: [intakeJob("Intake Triage / triage", "failure"), intakeJob("Intake Label Needs Triage / label", "failure")] }),
-    intakeRun(303, { jobs: [intakeJob("Born Triaged", "cancelled"), intakeJob("Intake Label Needs Triage / label", "failure")] }),
-    intakeRun(304, { jobs: [intakeJob("Apply Verdict", "timed_out"), intakeJob("Intake Label Needs Triage / label", "failure")] }),
-    intakeRun(305, { jobs: [] }),
-    intakeRun(306, { jobs: [intakeJob("Intake Label Needs Triage Extra / label", "failure")] }),
-  ];
-  const { failedJobReruns, calls } = await reconcile({ pulls: [], runs });
-  assert.deepEqual(failedJobReruns, []);
-  assert.equal(calls.filter((c) => c.startsWith("POST ")).length, 0);
-});
-
-test("an intake run that ended over 2 hours ago gets no job listing and no re-run", async () => {
-  const { failedJobReruns, calls } = await reconcile({ pulls: [], runs: [intakeRun(301, { created: "2026-10-19T17:00:00Z", updated: "2026-10-19T17:59:00Z" })] });
-  assert.deepEqual(failedJobReruns, []);
-  assert.equal(calls.filter((c) => c.includes("/actions/runs/301/")).length, 0);
-});
-
-test("an intake run whose job listing cannot be read is left alone and the failure reported", async () => {
-  const { code, failedJobReruns } = await reconcile({
-    pulls: [],
-    runs: [intakeRun(301), intakeRun(302, { created: "2026-10-19T19:00:00Z" })],
-    fail: { [`GET /repos/${REPO}/actions/runs/301/attempts/1/jobs?per_page=100`]: new GitHubError(500, "boom") },
-  });
-  assert.notEqual(code, 0);
-  assert.deepEqual(failedJobReruns, [302]);
-});
-
-test("floor-label runs at attempt 2, older than the lookback, or from another event are left alone", async () => {
-  const runs = [
-    intakeRun(301, { attempt: 2 }),
-    intakeRun(302, { created: "2026-10-18T19:00:00Z" }),
-    intakeRun(303, { event: "workflow_dispatch" }),
-    intakeRun(304, { conclusion: "success" }),
-  ];
-  const { failedJobReruns, calls } = await reconcile({ pulls: [], runs });
-  assert.deepEqual(failedJobReruns, []);
-  assert.equal(calls.filter((c) => c.startsWith("POST ")).length, 0);
-});
-
-test("a floor-label run re-run since the listing is left alone", async () => {
-  const { failedJobReruns } = await reconcile({ pulls: [], runs: [intakeRun(301)], github: rerunSinceListing(301) });
-  assert.deepEqual(failedJobReruns, []);
-});
-
 const FEEDBACK = ".github/workflows/pr-dispatch-feedback.yml";
 const verdictJob = (failedStep = VERDICT_STOP_STEP, { name = "Post Verify Notes", conclusion = "failure" } = {}) => ({
   id: 4007,
@@ -1927,13 +1869,6 @@ test("post-verify-notes still fails at the kill-switch step the reconciler match
 test("a stopped verdict re-run since the listing is left alone", async () => {
   const { failedJobReruns } = await reconcile({ pulls: [], runs: [verdictRun(401)], github: rerunSinceListing(401) });
   assert.deepEqual(failedJobReruns, []);
-});
-
-test("a floor-label re-run takes no place under the cap of 3", async () => {
-  const runs = [run(201, sha(1)), run(202, sha(2)), run(203, sha(3)), intakeRun(301)];
-  const { reruns, failedJobReruns } = await reconcile({ pulls: [pr(1), pr(2), pr(3)], runs });
-  assert.deepEqual(reruns.sort(), [201, 202, 203]);
-  assert.deepEqual(failedJobReruns, [301]);
 });
 
 test("each re-run that makes attempt 2 of pr-require-checks is recorded before it is made", async () => {
@@ -2227,8 +2162,8 @@ test("passed heads whose spec nobody touched since their checks ran cost one Gra
     assert.equal(count("POST /graphql"), 1);
     assert.equal(
       reads.length,
-      1 + numbers.length + 3 * 2 + 7 + 3 + 1 + 1 + 1,
-      "the pulls page, one run listing per head, the cancelled and failure listings for each of pr-verify, pr-review-main and pr-rate-merge-risk, one repository-wide listing for each of the other seven statuses, one held-run listing for each of pr-verify, pr-review-main and pr-rate-merge-risk, one intake listing, one stopped-verdict listing and the one pre-filter query",
+      1 + numbers.length + 3 * 2 + 7 + 3 + 1 + 1,
+      "the pulls page, one run listing per head, the cancelled and failure listings for each of pr-verify, pr-review-main and pr-rate-merge-risk, one repository-wide listing for each of the other seven statuses, one held-run listing for each of pr-verify, pr-review-main and pr-rate-merge-risk, one stopped-verdict listing and the one pre-filter query",
     );
   });
 });
@@ -3445,11 +3380,9 @@ const settledRuns = () => [
   notStarted(202),
   verdictRun(401, { jobs: [verdictJob("Download the verdict")] }),
   verdictRun(402, { jobs: [verdictJob(), { id: 4009, name: "dispatch", status: "completed", conclusion: "failure", steps: [] }] }),
-  intakeRun(302, { jobs: [intakeJob("apply-verdict", "failure")] }),
 ];
 const SETTLED = [
   { id: 202, reason: "before any of its jobs started" },
-  { id: 302, reason: "" },
   { id: 401, reason: "" },
   { id: 402, reason: "" },
 ];
@@ -3461,7 +3394,7 @@ test("a pass reads the attempt-1 jobs only of runs the last pass did not settle"
   const toRerun = [verifyRun(201), verdictRun(403)];
   const first = await reconcile({ pulls: [], runs: [...settledRuns(), ...toRerun], carry: null });
   assert.equal(first.code, 0);
-  assert.deepEqual(jobReads(first.calls), [201, 202, 302, 401, 402, 403]);
+  assert.deepEqual(jobReads(first.calls), [201, 202, 401, 402, 403]);
   assert.deepEqual([...first.settled.runs].sort((a, b) => a.id - b.id), SETTLED);
   assert.deepEqual(first.reruns, [201]);
   assert.deepEqual(first.failedJobReruns, [403]);
@@ -3469,7 +3402,7 @@ test("a pass reads the attempt-1 jobs only of runs the last pass did not settle"
   const second = await reconcile({ pulls: [], runs: [...settledRuns(), ...toRerun, verdictRun(404, { jobs: [verdictJob("Download the verdict")] })], carry });
   assert.equal(second.code, 0);
   assert.deepEqual(jobReads(second.calls), [201, 403, 404]);
-  assert.deepEqual(ids(second.settled), [202, 302, 401, 402, 404]);
+  assert.deepEqual(ids(second.settled), [202, 401, 402, 404]);
   assert.deepEqual(second.reruns, [201]);
   assert.deepEqual(second.failedJobReruns, [403]);
 });
@@ -3514,7 +3447,7 @@ test("a carry that cannot be read, names another repository or has another versi
     "not json",
     JSON.stringify({ version: SETTLED_VERSION, repository: "other/repo", runs: SETTLED, jobs: [] }),
     carryOf(SETTLED, SETTLED_VERSION - 1),
-    carryOf([202, 302, 401, 402]),
+    carryOf([202, 401, 402]),
     JSON.stringify({ version: SETTLED_VERSION, repository: REPO, runs: SETTLED }),
     carryOf(SETTLED, SETTLED_VERSION, [{ id: 101, attempt: 1, head: "main", updated_at: "x", jobs: [] }]),
     carryOf(SETTLED, SETTLED_VERSION, [], {}),
@@ -3523,8 +3456,8 @@ test("a carry that cannot be read, names another repository or has another versi
   ]) {
     const { code, calls, settled } = await reconcile({ pulls: [], runs: settledRuns(), carry });
     assert.equal(code, 0);
-    assert.deepEqual(jobReads(calls), [202, 302, 401, 402]);
-    assert.deepEqual(ids(settled), [202, 302, 401, 402]);
+    assert.deepEqual(jobReads(calls), [202, 401, 402]);
+    assert.deepEqual(ids(settled), [202, 401, 402]);
   }
 });
 
@@ -3545,7 +3478,7 @@ test("a carry whose download fails reads every run", async () => {
   };
   const { code, calls } = await reconcile({ pulls: [], runs: settledRuns(), carry: carryOf(SETTLED), download });
   assert.equal(code, 0);
-  assert.deepEqual(jobReads(calls), [202, 302, 401, 402]);
+  assert.deepEqual(jobReads(calls), [202, 401, 402]);
 });
 
 test("the carry's run artifacts are listed once, and a listing that gives the carry no id reads every run", async () => {
@@ -3563,7 +3496,7 @@ test("the carry's run artifacts are listed once, and a listing that gives the ca
     apiPath === `/repos/${REPO}/actions/runs/900/artifacts?per_page=100` ? { total_count: 1, artifacts: [{ name: "reconcile-settled-runs", expired: false }] } : github(method, apiPath, body);
   const unread = await reconcile({ pulls: [], runs: settledRuns(), carry: carryOf(SETTLED), github: noId, download: () => assert.fail("no id, no download") });
   assert.equal(unread.code, 0);
-  assert.deepEqual(jobReads(unread.calls), [202, 302, 401, 402]);
+  assert.deepEqual(jobReads(unread.calls), [202, 401, 402]);
 });
 
 test("a lane run listing no job settles only once its last change is a pass interval old", async () => {

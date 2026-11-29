@@ -3,7 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { INTAKE, main, SETTLED_VERSION, VERDICT_DISPATCH, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
+import { main, SETTLED_VERSION, VERDICT_DISPATCH, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
 import { RUN_JOBS } from "../lib/run-jobs.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
@@ -172,8 +172,6 @@ const WORLD = [
   verifyRun(701, "failure", [intentJob(7010, { failed: true }), skippedJob(7011)]),
   verifyRun(702, "failure", [intentJob(7020, { failed: true, judged: true }), skippedJob(7021)]),
   verifyRun(703, "failure", [intentJob(7030, { failed: true, judged: true, wrote: true }), skippedJob(7031)]),
-  verifyRun(801, "failure", [oneJob(8010, "Intake Label Needs Triage / label", "Add the label")], { path: INTAKE, event: "issues" }),
-  verifyRun(802, "failure", [oneJob(8020, "Triage / triage", "Triage the issue")], { path: INTAKE, event: "issues" }),
   verifyRun(901, "failure", [oneJob(9010, "Post Verify Notes", VERDICT_STOP_STEP)], { path: VERDICT_DISPATCH }),
   verifyRun(902, "failure", [oneJob(9020, "Post Verify Notes", "Post the notes", [{ annotation_level: "failure", title: "", message: "the post broke" }])], { path: VERDICT_DISPATCH }),
 ];
@@ -192,12 +190,12 @@ test("a pass that batches its job reads decides as a REST pass does, with fewer 
   const served = await reconcile(WORLD, "on", CARRY);
   assert.equal(rest.code, 0);
   assert.deepEqual(rest.reruns.sort(), [606, 701, 702].sort(), "the held run and the lost runs whose write never started");
-  assert.deepEqual(rest.failedJobReruns.sort(), [801, 901].sort(), "the floor-label intake run and the switch-stopped verdict post");
+  assert.deepEqual(rest.failedJobReruns.sort(), [901], "the switch-stopped verdict post");
   assert.ok(!rest.calls.includes(`GET /repos/${REPO}/actions/runs/701/attempts/1/jobs?per_page=100`), "the carried read is taken");
   for (const key of ["code", "reruns", "failedJobReruns", "outputs", "plan", "settled"]) {
     assert.deepEqual(served[key], rest[key], key);
   }
-  assert.equal(queries(served.calls), 5, "lane runs 702-703, succeeded runs 601-605 and 606-607, intake 801-802, verdicts 901-902");
+  assert.equal(queries(served.calls), 4, "lane runs 702-703, succeeded runs 601-605 and 606-607, verdicts 901-902");
   assert.ok(served.calls.length < rest.calls.length, `${served.calls.length} calls against ${rest.calls.length}`);
   assert.deepEqual(served.calls.filter((c) => c.includes("/attempts/1/jobs?")), []);
 });

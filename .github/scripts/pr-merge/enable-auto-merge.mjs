@@ -31,6 +31,7 @@ import { readHoldPaths } from "../work-resolve-issue/report-outcome.mjs";
 import {
   costDecision,
   costHold,
+  heldLabels,
   humansOf,
   liftersOf,
   pathHoldKind,
@@ -202,8 +203,7 @@ export function holdReason(pull, humanGated) {
   if (!(pull.labels?.totalCount <= labels.length)) {
     return "its labels could not all be read";
   }
-  const names = new Set(labels.map((label) => String(label?.name).toLowerCase()));
-  const label = [...HOLD_LABELS, humanGated].find((name) => names.has(name.toLowerCase()));
+  const [label] = heldLabels(labels, [...HOLD_LABELS, humanGated]);
   return label === undefined ? null : `it carries ${label}`;
 }
 
