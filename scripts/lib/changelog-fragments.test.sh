@@ -187,6 +187,10 @@ clean=(a/.claude-plugin/plugin.json b/.claude-plugin/plugin.json c/.claude-plugi
 : >"$calls"
 (cd "$f" && use_lib && changelog_fragments::compare_newest HEAD~1 HEAD "${clean[@]}")
 expect_rc "well-formed manifests are read with one git start" 1 "$(wc -l <"$calls")"
+want="$(cd "$f" && use_lib && for path in "${clean[@]}"; do reference HEAD~1 HEAD "$path"; done)"
+: >"$calls"
+got="$(cd "$f" && use_lib && jq() { command jq "$@" | sed 's/$/\r/'; } && answer HEAD~1 HEAD "${clean[@]}")"
+if [[ "$got" == "$want" && "$(wc -l <"$calls")" == 1 ]]; then ok "a jq that ends lines with CRLF (native jq.exe) keeps the one-start read and its answers"; else fail "CRLF jq: want '$want' in one git start, got '$got' in $(wc -l <"$calls")"; fi
 : >"$calls"
 (cd "$f" && use_lib && changelog_fragments::existing_at HEAD~1 keep a/.claude-plugin/plugin.json d/.claude-plugin/plugin.json nope)
 expect_rc "existing_at reads every path with one git start" 1 "$(wc -l <"$calls")"

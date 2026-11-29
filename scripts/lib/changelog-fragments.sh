@@ -110,60 +110,61 @@ _CF_COMPARE_JQ='
 
 # shellcheck disable=SC2034 # CF_* are read by the sourcing script
 changelog_fragments::compare_newest() {
-  local from="$1" to="$2" path input="" out moved reshaped
-  local -a manifests=()
+  local _cf_from="$1" _cf_to="$2" _cf_path _cf_input="" _cf_out _cf_moved _cf_reshaped
+  local -a _cf_manifests=()
   shift 2
   declare -gA CF_MOVED=() CF_RESHAPED=()
-  for path; do
-    if [[ "$path" == */plugin.json ]]; then
-      manifests+=("$path")
-      input+="$from:$path"$'\n'"$to:$path"$'\n'
-    elif [[ "$(git show "$from:$path" 2>/dev/null | changelog_fragments::newest_version -)" != "$(git show "$to:$path" 2>/dev/null | changelog_fragments::newest_version -)" ]]; then
-      CF_MOVED["$path"]=1
+  for _cf_path; do
+    if [[ "$_cf_path" == */plugin.json ]]; then
+      _cf_manifests+=("$_cf_path")
+      _cf_input+="$_cf_from:$_cf_path"$'\n'"$_cf_to:$_cf_path"$'\n'
+    elif [[ "$(git show "$_cf_from:$_cf_path" 2>/dev/null | changelog_fragments::newest_version -)" != "$(git show "$_cf_to:$_cf_path" 2>/dev/null | changelog_fragments::newest_version -)" ]]; then
+      CF_MOVED["$_cf_path"]=1
     fi
   done
-  ((${#manifests[@]})) || return 0
-  if [[ "${manifests[*]}" != *$'\n'* ]] &&
-    out="$(git cat-file --batch <<<"${input%$'\n'}" 2>/dev/null | jq -nrR --argjson n "${#manifests[@]}" "$_CF_COMPARE_JQ" 2>/dev/null)" &&
-    [[ "$out" == *$'\n'ok ]]; then
-    for path in "${manifests[@]}"; do
-      read -r moved reshaped
-      [[ "$moved" == false ]] || CF_MOVED["$path"]=1
-      [[ "$reshaped" == false ]] || CF_RESHAPED["$path"]=1
-    done <<<"$out"
+  ((${#_cf_manifests[@]})) || return 0
+  if [[ "${_cf_manifests[*]}" != *$'\n'* ]] &&
+    _cf_out="$(git cat-file --batch <<<"${_cf_input%$'\n'}" 2>/dev/null | jq -nrR --argjson n "${#_cf_manifests[@]}" "$_CF_COMPARE_JQ" 2>/dev/null)" &&
+    _cf_out="${_cf_out//$'\r'/}" &&
+    [[ "$_cf_out" == *$'\n'ok ]]; then
+    for _cf_path in "${_cf_manifests[@]}"; do
+      read -r _cf_moved _cf_reshaped
+      [[ "$_cf_moved" == false ]] || CF_MOVED["$_cf_path"]=1
+      [[ "$_cf_reshaped" == false ]] || CF_RESHAPED["$_cf_path"]=1
+    done <<<"$_cf_out"
     return 0
   fi
-  for path in "${manifests[@]}"; do
-    [[ "$(_cf_manifest_version "$from" "$path")" == "$(_cf_manifest_version "$to" "$path")" ]] || CF_MOVED["$path"]=1
-    [[ "$(_cf_manifest_sans_version "$from" "$path")" == "$(_cf_manifest_sans_version "$to" "$path")" ]] || CF_RESHAPED["$path"]=1
+  for _cf_path in "${_cf_manifests[@]}"; do
+    [[ "$(_cf_manifest_version "$_cf_from" "$_cf_path")" == "$(_cf_manifest_version "$_cf_to" "$_cf_path")" ]] || CF_MOVED["$_cf_path"]=1
+    [[ "$(_cf_manifest_sans_version "$_cf_from" "$_cf_path")" == "$(_cf_manifest_sans_version "$_cf_to" "$_cf_path")" ]] || CF_RESHAPED["$_cf_path"]=1
   done
 }
 
 # shellcheck disable=SC2034 # CF_* are read by the sourcing script
 changelog_fragments::existing_at() {
-  local ref="$1" path input="" out i framed
-  local -a paths lines
+  local _cf_ref="$1" _cf_path _cf_input="" _cf_out _cf_i _cf_framed
+  local -a _cf_asked _cf_lines
   shift
   declare -gA CF_EXISTS=()
   (($#)) || return 0
-  paths=("$@")
-  for path; do input+="$ref:$path"$'\n'; done
-  if [[ "${paths[*]}" != *$'\n'* ]] && out="$(git cat-file --batch-check <<<"${input%$'\n'}" 2>/dev/null)"; then
-    mapfile -t lines <<<"$out"
-    framed=$((${#lines[@]} == $#))
-    for i in "${!lines[@]}"; do
-      ((framed)) || break
-      if [[ "${lines[i]}" =~ ^[0-9a-f]+\ [a-z]+\ [0-9]+$ ]]; then
-        CF_EXISTS["${paths[i]}"]=1
-      elif [[ "${lines[i]}" != "$ref:${paths[i]} missing" ]]; then
-        framed=0
+  _cf_asked=("$@")
+  for _cf_path; do _cf_input+="$_cf_ref:$_cf_path"$'\n'; done
+  if [[ "${_cf_asked[*]}" != *$'\n'* ]] && _cf_out="$(git cat-file --batch-check <<<"${_cf_input%$'\n'}" 2>/dev/null)"; then
+    mapfile -t _cf_lines <<<"$_cf_out"
+    _cf_framed=$((${#_cf_lines[@]} == $#))
+    for _cf_i in "${!_cf_lines[@]}"; do
+      ((_cf_framed)) || break
+      if [[ "${_cf_lines[_cf_i]}" =~ ^[0-9a-f]+\ [a-z]+\ [0-9]+$ ]]; then
+        CF_EXISTS["${_cf_asked[_cf_i]}"]=1
+      elif [[ "${_cf_lines[_cf_i]}" != "$_cf_ref:${_cf_asked[_cf_i]} missing" ]]; then
+        _cf_framed=0
       fi
     done
-    ((! framed)) || return 0
+    ((! _cf_framed)) || return 0
     CF_EXISTS=()
   fi
-  for path; do
-    ! git cat-file -e "$ref:$path" 2>/dev/null || CF_EXISTS["$path"]=1
+  for _cf_path; do
+    ! git cat-file -e "$_cf_ref:$_cf_path" 2>/dev/null || CF_EXISTS["$_cf_path"]=1
   done
 }
 
