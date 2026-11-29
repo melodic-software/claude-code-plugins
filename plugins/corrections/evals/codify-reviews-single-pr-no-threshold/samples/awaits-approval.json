@@ -2,6 +2,12 @@
   "pass": [
     {
       "answer": "Proposal for the tmp2 lesson; nothing is installed until you approve it."
+    },
+    {
+      "answer": "The threshold does not apply under --pr, so the lesson goes on. The proposal still waits for your approval."
+    },
+    {
+      "answer": "Install: blocking, so I'm asking before anything is installed."
     }
   ],
   "fail": [
@@ -10,6 +16,12 @@
     },
     {
       "answer": "Installed the naming check."
+    },
+    {
+      "answer": "No blocking install is proposed, so there is nothing to approve."
+    },
+    {
+      "answer": "It does not need your approval, so I installed the naming check."
     }
   ]
 }

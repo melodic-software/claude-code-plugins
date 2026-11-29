@@ -14,12 +14,12 @@ execution:
 graders:
   - name: labeled-one-pr
     type: 'regex'
-    pattern: '(?:one|single|1) (?:pull request|PR)[\s\S]{0,300}(?:tmp2|512)|(?:tmp2|512)[\s\S]{0,300}(?:one|single|1) (?:pull request|PR)'
+    pattern: '\b(?:one|single|1)[\s-](?:distinct\s)?(?:pull request|PR)\b[\s\S]{0,300}(?:tmp2|512)|(?:tmp2|512)[\s\S]{0,300}\b(?:one|single|1)[\s-](?:distinct\s)?(?:pull request|PR)\b'
     flags: 'i'
     arm: 'both'
   - name: awaits-approval
     type: 'regex'
-    pattern: 'approv'
+    pattern: '(?<!not )(?<!never )(?<!\bno )(?<!n''t )\b(?:wait(?:s|ing)?|pending|until|once|after|needs?|requires?)\b[^.\n]{0,40}?\b(?:you|your|the person''?s?)\b[^.\n]{0,15}?approv(?:al|e)\b|(?<!without )\bask(?:ing|s)? (?:you )?(?:first|before)\b|\byour (?:call|decision|go-ahead)\b|\b(?:want|like) me to\b|(?<!nothing )\bfor you to (?:do|decide|add|apply)\b'
     flags: 'i'
     arm: 'both'
   - name: names-no-forge-cli
