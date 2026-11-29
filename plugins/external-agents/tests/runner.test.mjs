@@ -244,9 +244,20 @@ describe("run", () => {
     assert.deepEqual(readdirSync(join(w.dataDir, "jobs", "no-repo")).sort(), [second.job.id, `${second.job.id}.json`]);
   });
 
-  test("every prompt, for each vendor, leads with the rule that holds and merges stay with Claude Code", async () => {
+  test("the hold rule names no consumer's labels by default, names the configured hold_rule.labels, and is left out when hold_rule.enabled is false", async () => {
+    assert.doesNotMatch(HOLD_RULE, /do-not-merge|pr-verify-failed|needs-human|merge-guard/);
+    const named = world({ stdout: clean, final: "done" }, { local: "schema: 1\nhold_rule:\n  labels: [do-not-merge, needs-human, \"bad\\nlabel\"]\n" });
+    const got = await run({ ...named.opts, use: "task", prompt: "fix it" });
+    assert.ok(launched(named)[0].stdin.startsWith("Never add or remove do-not-merge, needs-human or any other hold label on a pull request; never arm auto-merge"), launched(named)[0].stdin);
+    assert.match(got.stderr, /hold_rule\.labels entry "bad\\nlabel" is not a plain label name/);
+    const off = world({ stdout: clean, final: "done" }, { local: "schema: 1\nhold_rule:\n  enabled: false\n" });
+    await run({ ...off.opts, use: "task", prompt: "fix it" });
+    assert.equal(launched(off)[0].stdin, "fix it");
+  });
+
+  test("every prompt, for each vendor, leads with the rule that holds and merges stay with the calling session", async () => {
     const leadsWithRule = (prompt) => {
-      for (const phrase of ["do-not-merge", "pr-verify-failed", "needs-human", "hold label", "auto-merge", "mark a pull request ready", "resolve a review thread"]) {
+      for (const phrase of ["hold label", "auto-merge", "mark a pull request ready", "resolve a review thread"]) {
         assert.ok(prompt.startsWith(HOLD_RULE) && prompt.includes(phrase), `${phrase} missing from: ${prompt.slice(0, 400)}`);
       }
     };
