@@ -10,6 +10,7 @@ import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { laneSettings } from "./lane-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { runs, value } from "../../scripts/lib/model-credential.mjs";
 import { STANDARDS_FIXTURE } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 
 const { parse, stringify } = createRequire(new URL("../resolve-config/package.json", import.meta.url))("yaml");
@@ -168,6 +169,17 @@ test("the read runner's first gate reads the caller's lane block, after installi
   }
   assert.ok(callers.has(KINDS["pull-request"]) && callers.has(KINDS.issue), [...callers].join(", "));
   for (const lane of callers) assert.ok(Object.hasOwn(CONFIG.lanes, lane), `${lane} has a lanes block`);
+});
+
+test("a lane stop in the read runner's first gate skips its Run job as a kill-switch stop, so the run ends neutral", () => {
+  const { jobs } = workflow("pr-run-activity-read.yml");
+  const skip = (cause) => value(jobs["check-broker"].outputs["skip-reason"], { "steps.kill.outputs.cause": cause, "steps.broker.outputs.skip-reason": "" });
+  for (const cause of ["lane-off", "at-cap", "not-due", "switch"]) {
+    const reason = skip(cause);
+    assert.equal(reason, cause === "switch" ? "" : "kill-switch", cause);
+    assert.equal(runs(jobs.run.if, { "github.event_name": "workflow_call", "needs.check-broker.outputs.skip-reason": reason, "needs.check-broker.outputs.skip-run": "false" }), cause === "switch", cause);
+  }
+  assert.equal(skip("budget"), "budget");
 });
 
 test("the scheduled scan's gate reads its own lane block", () => {
