@@ -272,6 +272,10 @@ export function splitCoverage({ affected, plugins, passRuns }) {
   return { covered: missing.length === 0, missing };
 }
 
+/** Each `pr-hold` line, with its comment, of `comments`. */
+const holdLines = (comments) =>
+  comments.flatMap((comment) => [...ownLines(comment.body)].filter((line) => line.trimStart().startsWith(HOLD_PREFIX)).map((line) => ({ comment, line })));
+
 export function decide({ pull, comments, events, humans, vouched = new Map(), cannotStart = null, split = null, affected = null, splitRelease = true }) {
   const keep = (reason) => ({ release: false, reason });
   if (pull?.state !== "open") {
@@ -290,7 +294,7 @@ export function decide({ pull, comments, events, humans, vouched = new Map(), ca
   }
   const since = at(label);
   const recent = (comments ?? []).filter((comment) => at(comment) >= since);
-  const holds = recent.flatMap((comment) => [...ownLines(comment.body)].filter((line) => line.trimStart().startsWith(HOLD_PREFIX)).map((line) => ({ comment, line })));
+  const holds = holdLines(recent);
   if (holds.length === 0) {
     return keep("no-hold-reason");
   }
@@ -330,18 +334,44 @@ export function decide({ pull, comments, events, humans, vouched = new Map(), ca
   return keep(newest === undefined ? "no-record" : "record-head-mismatch");
 }
 
+export const COMMENT_HEADING = "### pr-merge / release-eval-hold";
+
+/** A release comment in the lane output format (docs/contracts/loop-lane/lane-output-format.md), its compare runs collapsed. */
+const releaseComment = (marker, verdict, bullets, runs = []) =>
+  [
+    marker,
+    COMMENT_HEADING,
+    "",
+    verdict,
+    ...bullets.map((bullet) => `- ${bullet}`),
+    `- To hold again, add \`${LABEL}\` back with a new \`pr-hold\` reason line.`,
+    ...(runs.length === 0 ? [] : ["", `<details><summary>Compare runs (${runs.length})</summary>`, "", ...runs.map((run) => `- \`${run.plugin}\` ${run.html_url}`), "", "</details>"]),
+  ].join("\n");
+
 export const releasedComment = (head, record) =>
-  `${releasedMarker(head, record.id)}\nThe \`${LABEL}\` hold waited only on eval evidence (\`reason=${EVAL_REASON}\`), and a VALID no-loss eval-pair record for \`${head}\` was posted ${citedRun(record) === null ? "by a listed human" : `by compare run ${citedRun(record)}, read back as this pull request's`}: ${record.html_url}. pr-merge removed \`${LABEL}\`. To hold again, add the label back with a new \`pr-hold\` reason line.`;
+  releaseComment(releasedMarker(head, record.id), `Released: a VALID no-loss eval-pair record for \`${head}\` met the eval hold (\`reason=${EVAL_REASON}\`), so pr-merge removed \`${LABEL}\`.`, [
+    `Record: ${record.html_url}, posted ${citedRun(record) === null ? "by a listed human" : `by compare run ${citedRun(record)}, read back as this pull request's`}.`,
+  ]);
 
 export const cannotStartMarker = (head, { cause, runs }) => `<!-- eval-hold-released head=${head} cannot-start=${cause} run=${runs.map((run) => run.id).join(",")} -->`;
 
 export const cannotStartComment = (head, cannotStart) =>
-  `${cannotStartMarker(head, cannotStart)}\nThe \`${LABEL}\` hold waited only on eval evidence (\`reason=${EVAL_REASON}\`), and for every plugin whose skill, agent or context text this pull request changes (or, when it changes none, every plugin it changes), the newest compare run for \`${head}\`, read back as this pull request's, recorded that it cannot start (\`${cannotStart.cause}\`): ${cannotStart.runs.map((run) => `\`${run.plugin}\` ${run.html_url}`).join(", ")}. Such a pull request merges first: after it merges, its affected cases run in a suite run on the default branch, and a FAIL reverts it (docs/review/evals.md). pr-merge removed \`${LABEL}\`. To hold again, add the label back with a new \`pr-hold\` reason line.`;
+  releaseComment(
+    cannotStartMarker(head, cannotStart),
+    `Released: the newest compare run for \`${head}\` of each plugin this pull request's eval needs recorded that it cannot start (\`${cannotStart.cause}\`), so pr-merge removed \`${LABEL}\`.`,
+    ["This pull request merges first: after it merges, its affected cases run in a suite run on the default branch, and a FAIL reverts it (docs/review/evals.md)."],
+    cannotStart.runs,
+  );
 
 export const splitMarker = (head, { runs }) => `<!-- eval-hold-released head=${head} ${SPLIT_MARKER_FIELD}=${runs.map((run) => run.id).join(",")} -->`;
 
 export const splitComment = (head, split) =>
-  `${splitMarker(head, split)}\nThe \`${LABEL}\` hold waited only on eval evidence split across dispatches (\`reason=${EVAL_REASON}\`, \`reason=${SPLIT_REASON}\`), and the compare runs for \`${head}\` since the label went on, each read back as this pull request's, passed and together graded every affected case \`select-cases.py\` names at that head, with no run at that head failing its \`${VERDICT_JOB}\`, still going or re-run: ${split.runs.map((run) => `\`${run.plugin}\` ${run.html_url}`).join(", ")}. pr-merge removed \`${LABEL}\`. To hold again, add the label back with a new \`pr-hold\` reason line.`;
+  releaseComment(
+    splitMarker(head, split),
+    `Released: the compare runs for \`${head}\` since the label went on passed and together graded every affected case \`select-cases.py\` names, so pr-merge removed \`${LABEL}\` (\`reason=${SPLIT_REASON}\`).`,
+    [`No compare run at that head failed its \`${VERDICT_JOB}\`, is still going or was re-run, and each read back as this pull request's.`],
+    split.runs,
+  );
 
 /**
  * A reason to stop before the remaining reads, or null. A cited run is read
@@ -507,9 +537,14 @@ async function readAll(github, repo, number, humans, runsGitHub, listRuns, { spl
   if (early === "no-eval-hold") {
     return { early };
   }
-  const splitHeld = splitRelease && comments.some((comment) => (byHuman(comment, humans) || byLanesApp(comment)) && markers(comment.body, HOLD).includes(SPLIT_REASON));
   const events = await paginate(github, `${base}/events`);
   const since = heldAt(events);
+  const splitHeld =
+    splitRelease &&
+    since !== null &&
+    holdLines(comments.filter((comment) => at(comment) >= since)).some(
+      ({ comment, line }) => HOLD.exec(line)?.[1] === SPLIT_REASON && (byHuman(comment, humans) || byLanesApp(comment)),
+    );
   const listed = since === null ? { runs: [], complete: false } : await listRuns(since);
   const named = listed.runs.filter((run) => namedPull(run) === number);
   if (early !== null && named.length === 0) {
@@ -569,10 +604,10 @@ async function readSplit(github, repo, { number, named, vouched, comments, since
 
 /**
  * Runs select-cases.py from this trusted checkout over the pull request's
- * head and returns its JSON, or null when any step fails. Only the head's
- * plugins/ tree is checked out, beside this checkout, so no script of the
- * pull request is on disk for select-cases.py to run, and no child process
- * inherits a token.
+ * head and returns its JSON, or null when any step fails. The head is checked
+ * out beside this checkout, and `--no-compare-refusals` keeps select-cases.py
+ * from running any file of it: a child runs as this process's user and can
+ * read its environment through /proc, so a stripped `env` is no isolation.
  */
 export function readAffected({ number, base, head, root = fileURLToPath(new URL("../../../", import.meta.url)) }) {
   if (!/^[0-9a-f]{40}$/.test(String(base)) || !/^[0-9a-f]{40}$/.test(String(head))) {
@@ -591,7 +626,7 @@ export function readAffected({ number, base, head, root = fileURLToPath(new URL(
     run("git", ["-C", root, "worktree", "add", "--quiet", "--no-checkout", "--detach", dir, head]);
     run("git", ["-C", dir, "sparse-checkout", "set", "plugins"]);
     run("git", ["-C", dir, "checkout", "--quiet", "--detach", head]);
-    return JSON.parse(run("python3", ["-I", join(root, SELECT_CASES), base, "--json", "--repo", dir]));
+    return JSON.parse(run("python3", ["-I", join(root, SELECT_CASES), base, "--json", "--no-compare-refusals", "--repo", dir]));
   } catch (error) {
     console.log(`release-eval-hold: #${number} select-cases did not read: ${escapeCommand(String(error?.stderr || error?.message || error).trim())}`);
     return null;

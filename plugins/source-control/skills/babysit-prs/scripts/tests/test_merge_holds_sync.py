@@ -457,7 +457,8 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 self.assertEqual(held, gate)
                 self.assertEqual(path in FLOOR.review, not gate or path in raised)
         self.assertEqual(
-            sorted(g for g in FLOOR.all if g.startswith(f"{scripts}/")), files
+            sorted(g for g in FLOOR.all if g.startswith(f"{scripts}/")),
+            [f for f in files if f.startswith(f"{scripts}/")],
         )
 
 

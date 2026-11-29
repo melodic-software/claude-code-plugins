@@ -8,11 +8,14 @@ repository, so the refusal rules come from that one script.
 
 import json
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from select_test_helpers import (
+    SCRIPT,
     _build_fixture_repo,
     _commit_all,
     _git,
@@ -65,6 +68,43 @@ class CompareRefusedTest(unittest.TestCase):
 
         data = json.loads(_run_select(self.repo, as_json=True).stdout)
         self.assertEqual([refusal], data["plugins/alpha"]["compare-refused"])
+
+    def test_no_compare_refusals_runs_no_repository_script(self):
+        self._edit_skill_body()
+        _write(self.repo, "plugins/alpha/hooks/hooks.json", "{}\n")
+        marker = self.repo.parent / (self.repo.name + "-select-plugins-ran")
+        script = self.repo / ".github/scripts/plugin-eval/select-plugins.mjs"
+        script.write_text(
+            'import { writeFileSync } from "node:fs";\n'
+            "writeFileSync(%s, 'ran');\n" % json.dumps(str(marker)),
+            encoding="utf-8",
+        )
+        _commit_all(self.repo, "skill, hooks and a script that marks a run")
+
+        res = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "base",
+                "--json",
+                "--no-compare-refusals",
+                "--repo",
+                str(self.repo),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(0, res.returncode, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual([], data["plugins/alpha"]["compare-refused"])
+        self.assertTrue(data["plugins/alpha"]["cases"], "the cases are still named")
+        self.assertFalse(
+            marker.exists(), "the repository's select-plugins.mjs did not run"
+        )
+
+        _run_select(self.repo, as_json=True)
+        self.assertTrue(marker.exists(), "control: without the flag the script runs")
+        marker.unlink()
 
     def test_readme_and_reference_beside_skill_change_are_not_refused(self):
         self._edit_skill_body()

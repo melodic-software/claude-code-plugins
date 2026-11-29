@@ -303,6 +303,7 @@ jobs:
         .github/scripts/pr-unblock/test-scope.mjs
         .github/scripts/pr-unblock/declare-test-scope.mjs
         plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py
+        plugins/evals/skills/plugin-eval/scripts/select-cases.py
         .github/workflows/intake-reenter.yml
         .github/workflows/intake-triage-refine-leg.yml
         .github/workflows/intake-triage.yml

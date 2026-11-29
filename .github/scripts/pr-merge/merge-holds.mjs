@@ -381,6 +381,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/pr-unblock/test-scope.mjs", "gate"],
   [".github/scripts/pr-unblock/declare-test-scope.mjs", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", "gate"],
+  ["plugins/evals/skills/plugin-eval/scripts/select-cases.py", "enforcement"],
   [".github/workflows/intake-reenter.yml", "gate"],
   [".github/workflows/intake-triage-refine-leg.yml", "gate"],
   [".github/workflows/intake-triage.yml", "gate"],
