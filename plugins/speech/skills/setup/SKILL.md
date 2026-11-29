@@ -35,9 +35,12 @@ Where `python3` is not on PATH, run this and the `assets.py` command below with 
 SessionStart hook accepts either. Keep `--model-dir` exactly as shown, in single quotes; the
 scripts handle an unset `model_dir` option ([reference/plugin-options.md](../../reference/plugin-options.md)).
 
-It prints one `PASS` or `FAIL` row per prerequisite, then a summary, and exits 1 when any row
-fails. Report the rows as printed. A `FAIL` row carries its remedy: install hints for a tool, the
-repair command for the Python packages, or `apply install-model` for the model.
+It prints one row per prerequisite, then a summary, and exits 1 when any row fails. Report the rows
+as printed. A `FAIL` row carries its remedy: install hints for a tool, the repair command for the
+Python packages, or `apply install-model` for the model. When `OPENAI_API_KEY` is set, it also asks
+OpenAI (`GET api.openai.com/v1/models/<openai_model>`) whether the configured model is still served:
+`FAIL` when it is gone or past its shutdown date, `WARN` naming the date while a shutdown is
+scheduled or when OpenAI could not be reached, and `INFO` without a key, sending nothing.
 
 ## `apply install-model`
 
@@ -68,5 +71,7 @@ the install hints `check` printed. For the packages, report the repair command `
 
 - The model files come from huggingface.co (Kokoro-82M, Apache-2.0). A network that blocks it fails
   `apply install-model` with the URL in the error.
+- With `OPENAI_API_KEY` set, `check` contacts api.openai.com. A network that blocks it gives a
+  `WARN … not checked` row for `openai-model`, not a failure.
 - A new pin in `kokoro-assets.json` downloads into a new folder beside the old one. Remove the old
   folder by hand if disk space matters; `check` prints the folder in use.

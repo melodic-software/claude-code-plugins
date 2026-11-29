@@ -270,9 +270,9 @@ class OpenAIModelRow(unittest.TestCase):
             ],
         )
 
-    def test_a_model_with_a_future_shutdown_date_is_info_naming_the_date(self):
+    def test_a_model_with_a_future_shutdown_date_warns_naming_the_date(self):
         (status, _, detail), _ = self.row("retiring", "gpt-4o-mini-tts")
-        self.assertEqual(status, "INFO")
+        self.assertEqual(status, "WARN")
         self.assertIn("shuts down on 2027-01-06", detail)
 
     def test_a_model_past_its_shutdown_date_fails(self):
@@ -292,7 +292,7 @@ class OpenAIModelRow(unittest.TestCase):
         status, _, _ = check.openai_model_row("gpt-realtime-2.1-mini", "", fetch=fetch)
         self.assertEqual(status, "INFO")
 
-    def test_an_unreachable_api_is_info_not_a_failure(self):
+    def test_an_unreachable_api_warns_and_does_not_fail(self):
         def fetch(req, timeout):
             raise urllib.error.URLError("offline")
 
@@ -300,7 +300,26 @@ class OpenAIModelRow(unittest.TestCase):
             "gpt-realtime-2.1-mini", "sk-test", fetch=fetch
         )
         self.assertEqual(
-            (status, detail), ("INFO", "gpt-realtime-2.1-mini not checked: URLError")
+            (status, detail), ("WARN", "gpt-realtime-2.1-mini not checked: URLError")
+        )
+
+
+class CheckSummary(unittest.TestCase):
+    def test_a_shutdown_warning_counts_as_to_act_on_not_as_optional_unset(self):
+        out = io.StringIO()
+        row = ("WARN", "openai-model", "gpt-4o-mini-tts shuts down on 2027-01-06")
+        with (
+            mock.patch.object(check, "declared_rows", lambda: []),
+            mock.patch.object(check, "openai_model_row", lambda model, key: row),
+            mock.patch.object(check, "package_row", lambda data: ("PASS", "p", "")),
+            mock.patch.object(check, "model_row", lambda data, d: ("PASS", "m", "")),
+            mock.patch("sys.stdout", out),
+        ):
+            code = check.main(["--data-dir", tempfile.mkdtemp()])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            out.getvalue().splitlines()[-1],
+            "2 passed, 0 failed, 1 to act on before it fails",
         )
 
 
