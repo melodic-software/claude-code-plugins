@@ -370,7 +370,7 @@ criteria_paths() {
 listed() {
   local item="$1"
   shift
-  printf '%s\n' "$@" | grep -qxF -- "$item"
+  grep -qxF -- "$item" < <(printf '%s\n' "$@")
 }
 
 issues_jq() { jq -r --arg repo "$REPO" --argjson record "$1" "$ISSUES_JQ"; }
