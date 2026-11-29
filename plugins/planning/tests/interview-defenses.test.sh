@@ -266,7 +266,7 @@ pin_section "SKILL.md Step 1 section is unchanged (a preamble here reads as gove
   "$SKILL" \
   "### Step 1. Survey before you ask" \
   "### Step 1.5. Auto-detect (default action only)" \
-  "390fd46af0d282cfe8b7843bf7488fc23488b7a0afd5cf4d64e2f077aa0f9ec4"
+  "fc330518763c27237024a8ca17b041185d0c0591eb975716440578deee99b9a9"
 pin_section "SKILL.md Step 4 section is unchanged (the Brief's assumption machinery lives here)" \
   "$SKILL" \
   "### Step 4. Persist the Brief" \
