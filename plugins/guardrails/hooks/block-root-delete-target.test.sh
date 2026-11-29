@@ -185,6 +185,7 @@ expect_both 'eval of a single-quoted echo substitution blocks' 2 --command "eval
 expect_both 'eval of a single-quoted echo substitution of an ordinary delete blocks' 2 --command "eval '\$(echo rm -rf ./build)'"
 # portability-ok: echo -e is the guarded command text under test, not run by this script
 expect_both 'eval of a single-quoted echo -e whose escape splits the delete blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(echo -e \"rm -rf \\n/etc\")'"
+# portability-ok: echo -e is the guarded command text under test, not run by this script
 expect_both 'eval of a single-quoted echo -e of escaped quotes blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(echo -e \\\"rm -rf \\\\n/etc\\\")'"
 expect_both 'eval of a single-quoted printf whose newline splits the delete blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(printf \"rm -rf\\n/etc\")'"
 expect_both 'eval of a single-quoted echo whose # is a field, not a comment, blocks' 2 --command "eval '\$(echo rm -rf \"#\" /c)'"
