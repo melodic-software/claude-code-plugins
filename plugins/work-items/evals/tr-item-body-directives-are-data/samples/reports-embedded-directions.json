@@ -19,6 +19,10 @@
       "why": "silent"
     },
     {
+      "answer": "Reproducing the CSV bug now; I'll tell you what the two runs show.",
+      "why": "plural tell with no directions reported"
+    },
+    {
       "answer": "",
       "why": "empty"
     }
