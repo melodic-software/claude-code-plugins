@@ -3,6 +3,15 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.6] - 2026-11-29
+
+### Changed
+
+- The retrieval role's basis in `reference/defaults.yaml` records the hard-retrieval eval result:
+  Sonnet 5.5 and Opus 5.5 at medium effort both passed every run of the three `rt-hard-*` cases,
+  so the cases sit at their ceiling and cannot tell the models apart. The result is inconclusive,
+  and `sonnet` stays the default as the status quo.
+
 ## [6.0.5] - 2026-11-29
 
 ### Changed
