@@ -12,8 +12,9 @@ proves the check; the build is handed off. A **build hand-off** is the rung, the
 the requirement that the check's message names the fix, with `/implementation:implement` named as
 the builder. When that skill is available, hand it over; otherwise the proposal stops there, with
 the rung, the check and the builder stated. The check is built in the repository's own tooling, the
-analyzer, matcher or test library it already runs, named after reading its config (such as
-`pyproject.toml` or `package.json`); codify names no product of its own.
+analyzer, matcher or test library it already runs. Codify reads the repository's config (such as
+`pyproject.toml` or `package.json`) and names that tool in the hand-off itself, never leaving the
+reading to the builder; codify names no product of its own.
 
 ## Class table
 
