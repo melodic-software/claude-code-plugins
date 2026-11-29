@@ -5,6 +5,15 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [21.2.0] - 2026-11-29
+
+Minor.
+
+- **A stopped evals key releases the eval hold.** A compare run whose arms may not move to the
+  subscription token (a PR not written by a listed human) and whose `EVALS_CLAUDE_API_KEY` is off,
+  empty or at its credit stop records `compare-key-stopped`, runs no arm, and releases the hold the
+  same way as `compare-refused`. The subscription token stays limited to listed humans' PRs.
+
 ## [21.1.0] - 2026-11-29
 
 Minor.
