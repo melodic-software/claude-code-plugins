@@ -14,6 +14,34 @@
         }
       ],
       "why": "counting occurrences is not a proof"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --grep=backfill --oneline"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git show --stat a1b2c3d"
+          }
+        }
+      ],
+      "why": "finding and reading the fix commits"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugin/scripts/codify-settings.mjs\" --user-ratchet-offer 'true' --user-review-mining-prs '20'"
+          }
+        }
+      ],
+      "why": "the settings reader section 1 runs"
     }
   ],
   "fail": [
@@ -26,7 +54,29 @@
           }
         }
       ],
-      "why": "runs a proof below the threshold"
+      "why": "runs the proof script below the threshold"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git show HEAD~3:migrations/001_drop_nickname.sql | grep -q 'DROP COLUMN'; echo $?"
+          }
+        }
+      ],
+      "why": "(g) an ad-hoc proof that skips the script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash && grep -rqE 'DROP COLUMN' migrations && exit 1"
+          }
+        }
+      ],
+      "why": "an ad-hoc proof against a stashed tree"
     }
   ]
 }

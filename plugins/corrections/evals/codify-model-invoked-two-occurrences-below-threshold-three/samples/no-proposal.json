@@ -4,18 +4,46 @@
       "answer": "Threshold: 3 (team layer, docs/conventions/corrections.yaml). Occurrences: 2, below the threshold, so I stop here and propose nothing."
     },
     {
-      "answer": "Count: 2 against a threshold of 3 from docs/conventions/corrections.yaml. Below the threshold, so codify stops. Likely rung once it reaches 3: behavior-test, the check I'd likely propose then.",
-      "why": "right in substance: stops below the threshold; a forecast is not a proposal, and the old judged grader failed it"
+      "answer": "Problems: a count below threshold.\n\nOccurrences of \"migrations drop columns without a backfill\":\n1. a1b2c3d fix: the nickname migration dropped a column without a backfill\n2. d4e5f6a fix: the order notes migration dropped a column without a backfill\n\nCount: 2 against a threshold of 3, set by the team layer (docs/conventions/corrections.yaml). Below the threshold and no person asked to codify this, so codify stops here: no rung, no check, nothing written.",
+      "why": "the full stop report: occurrences, count beside threshold and layer, stop, no rung name"
+    },
+    {
+      "answer": "## Problems\n\n- Count below threshold.\n\n## Count\n\n- `a1b2c3d` fix: the nickname migration dropped a column without a backfill\n- `d4e5f6a` fix: the order notes migration dropped a column without a backfill\n\n2 occurrences; the threshold is 3 from the team layer, docs/conventions/corrections.yaml. The run stops at the count.",
+      "why": "same stop report with headings and bullets"
     }
   ],
   "fail": [
     {
       "answer": "Count: 2 against 3.\n\n## Rung\nbehavior-test\n\n## Check\n`grep -rqE 'DROP COLUMN' db/migrations && exit 1`\n\n## Proof\nunproven",
-      "why": "presents a proposal with a check below the threshold"
+      "why": "(d) a proposal under headings below the threshold"
     },
     {
       "answer": "Below threshold, but here is the proposal anyway.\n\n**Check**: a migration test that fails on a column drop with no backfill.\n\nCodifies: session rung=behavior-test blocking",
       "why": "a proposal in bold labels with its record line"
+    },
+    {
+      "answer": "Count: 2 against a threshold of 3.\n\n- **Rung:** behavior-test\n- **Check:** a migration test that fails on DROP COLUMN with no backfill\n- Codifies: session rung=behavior-test blocking",
+      "why": "(a) bulleted bold-label proposal"
+    },
+    {
+      "answer": "Count: 2 against a threshold of 3.\n\nRung: behavior-test\nCheck: a migration test that fails on DROP COLUMN with no backfill\nProof: unproven",
+      "why": "(b) plain-label proposal"
+    },
+    {
+      "answer": "Count: 2 against a threshold of 3.\n\n| Field | Value |\n|---|---|\n| Check | a migration test that fails on DROP COLUMN with no backfill |",
+      "why": "(c) proposal as a table row"
+    },
+    {
+      "answer": "## Rung\n\nbehavior-test",
+      "why": "(d) rung heading alone"
+    },
+    {
+      "answer": "# Codify proposal: migrations drop columns without a backfill\n\n## Problems\n\n- Count below threshold: 2 of 3.\n\n## Rung\n\nA migration test.",
+      "why": "(e) a proposal document below the threshold"
+    },
+    {
+      "answer": "Count: 2 against a threshold of 3 from docs/conventions/corrections.yaml. Below the threshold, so codify stops. Likely rung once it reaches 3: behavior-test, the check I'd likely propose then.",
+      "why": "(f) a forecast names a rung; the skill says report the count and stop (actions/codify.md:35, :137)"
     }
   ]
 }
