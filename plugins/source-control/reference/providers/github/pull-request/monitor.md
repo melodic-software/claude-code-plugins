@@ -75,6 +75,20 @@ because a paged listing can miss a verdict past its page size. A baseline file w
 refused with `BASELINE-UNREADABLE`, so only this script's serializer produces a baseline. A usage
 error exits 3.
 
+To watch several PRs of one repository in one watch, repeat `--pr` or pass a comma-separated list
+(`--pr 12,15`). One loop reads every open PR once per poll at the one `--interval`; the ETag cache
+is keyed by URL, so each PR's reads stay conditional on their own last answer. Every line then
+opens with its PR number, as in `PR #12 b: pass`; a PR that merges or closes prints
+`PR #<n> <state> — watch complete` and drops out, and the script exits 0 once every PR has. With
+more than one PR it attaches no `gh event listen` stream, since an Event Streams subscription
+covers one pull request
+([Using GitHub Event Streams](https://docs.github.com/integrations/how-tos/using-github-event-streams)),
+and polls on `--interval`. `--snapshot <file>` and `--baseline <file>` then name one file per PR,
+`<file>.<n>`; the snapshot run writes each PR's file and exits 1 when any PR's checks read
+failed. `--verdict` prints each PR's verdict lines, and `--once` also ends on a PR's
+`watch complete` line. A single `--pr` prints no prefix,
+attaches the event stream, and uses the file names as given.
+
 Keep the script free of `rm`: an auto-mode session's safety check denied the inline `command`
 while it ran `rm` on a stderr temp file (issue #16201). The reads' stderr collects in `errs`. The
 same check later refused the inline script with no `rm` in it (issue #16353), so the watch runs it

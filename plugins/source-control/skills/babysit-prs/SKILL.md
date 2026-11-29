@@ -372,8 +372,8 @@ Execute for each PR discovered, oldest first. Detailed mechanics: [reference/loo
   assert HEAD == that head before any mutate, read-only on mismatch or dirty tree (§5.1.2)
 - [ ] **Step 0.3, Branch freshness:** fetch + `git merge-base --is-ancestor`; integrate
   merge-only (never rebase, rebasing a PR branch needs a forbidden force-push), graduated conflict handling (§5.1.2)
-- [ ] **Step 1, Event-delivery gate:** cloud poll / push channel / Monitor watch, re-armed
-  per PR (§5.1.1)
+- [ ] **Step 1, Event-delivery gate:** cloud poll / push channel / one Monitor watch
+  per session over its PRs (§5.1.1)
 - [ ] **Steps A–F, Per-PR iteration checklist** (§5.1.3): terminal check, CI classification,
   fetch + extract findings, per-finding D1–D7.5 with verification gates
   ([review-discipline](../../reference/review-discipline.md) §3), mechanical finding-classification gate
@@ -477,7 +477,7 @@ The `reference/` files write this skill's directory as `<skill-dir>`, which is `
   so the merge gate correctly refuses. Breaking the cycle is a one-time human admin-merge
   bootstrap of that fix PR; no tier automates it. Surface it as a blocker needing that bootstrap,
   never as a reason to route around the gate
-- **Every worker draws on one forge [API budget](../../reference/providers/github/README.md#api-budget):** one background watcher per PR at 90 s or slower, writes one at a time, stop at the first rate-limit error
+- **Every worker draws on one forge [API budget](../../reference/providers/github/README.md#api-budget):** one background watch per session at 90 s or slower, covering every PR it waits on in a repository, writes one at a time, stop at the first rate-limit error
 
 ## Reference index. Load on demand
 

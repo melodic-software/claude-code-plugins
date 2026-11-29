@@ -5,15 +5,19 @@ THREADS_SCRIPT="$SCRIPT_DIR/../../../scripts/source-control-review-threads"
 
 usage() {
   cat >&2 <<'EOF'
-usage: monitor-poll.sh --pr <n> (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--safety-interval <seconds>] [--no-events] [--baseline <file>] [--snapshot <file>] [--once] [--verdict]
+usage: monitor-poll.sh --pr <n>[,<n>...] [--pr <n> ...] (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--safety-interval <seconds>] [--no-events] [--baseline <file>] [--snapshot <file>] [--once] [--verdict]
 
-The pull-request monitor's Monitor watch: polls one PR over REST and prints a line for each
-check that finishes, each new comment on the three review surfaces, each change in the
-unresolved review-thread count, and each new pr-verify verdict at the PR's head where the base
-branch has .github/workflows/pr-verify.yml. Contract: reference/monitor.md 3.0.1 of the
-pull-request skill; the GitHub facts behind each read: reference/providers/github/pull-request/monitor.md
-"Poll checks over REST" in this plugin.
+The pull-request monitor's Monitor watch: polls one or more PRs of one repository over REST and
+prints a line for each check that finishes, each new comment on the three review surfaces, each
+change in the unresolved review-thread count, and each new pr-verify verdict at the PR's head
+where the base branch has .github/workflows/pr-verify.yml. Contract: reference/monitor.md 3.0.1
+of the pull-request skill; the GitHub facts behind each read:
+reference/providers/github/pull-request/monitor.md "Poll checks over REST" in this plugin.
 
+  --pr                the PR to watch; repeat it, or pass a comma-separated list, to watch several
+                      PRs in one loop. With several, every line opens with "PR #<n> ", the watch
+                      polls on --interval with no event stream, and --snapshot and --baseline name
+                      one file per PR, <file>.<n>
   --checkout          the checkout of the PR's repository; target-repo.sh resolves the repository
   --repo              the PR's base repository, named explicitly (a triangular flow); wins over --checkout
   --interval          seconds between polls in fallback mode, default 90; every read is a conditional
@@ -26,17 +30,17 @@ pull-request skill; the GitHub facts behind each read: reference/providers/githu
   --once              exit 0 at the end of the first poll that printed a check, comment, thread or verdict line
   --verdict           read the pr-verify verdicts at the head once, print them, then exit
 
-Exit 0: the PR is merged or closed, the snapshot was written, a --once poll printed a line, or
-        a --verdict run read the verdicts.
+Exit 0: every watched PR is merged or closed, the snapshots were written, a --once poll printed
+        a line, or a --verdict run read the verdicts.
 Exit 1: the repository did not resolve, a snapshot run's checks read failed, or a --verdict
-        run's read failed.
+        run's read failed, for any of the PRs.
 Exit 2: a rate limit stopped the watch.
 Exit 3: usage error.
 EOF
   exit 3
 }
 
-PR_NUMBER=""
+PRS=()
 CHECKOUT=""
 OWNER_REPO=""
 INTERVAL=90
@@ -69,7 +73,14 @@ while [[ $# -gt 0 ]]; do
   esac
   [[ $# -ge 2 ]] || usage
   case "$1" in
-    --pr) PR_NUMBER=$2 ;;
+    --pr)
+      [[ "$2" != *$'\n'* ]] || usage
+      IFS=, read -ra pr_list <<<"$2"
+      for pr_n in "${pr_list[@]}"; do
+        [[ "$pr_n" =~ ^[0-9]+$ ]] || usage
+        [[ " ${PRS[*]} " == *" $pr_n "* ]] || PRS+=("$pr_n")
+      done
+      ;;
     --checkout) CHECKOUT=$2 ;;
     --repo) OWNER_REPO=$2 ;;
     --interval) INTERVAL=$2 ;;
@@ -83,7 +94,10 @@ while [[ $# -gt 0 ]]; do
   esac
   shift 2
 done
-[[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || usage
+npr=${#PRS[@]}
+((npr > 0)) || usage
+multi=0
+((npr > 1)) && multi=1
 [[ "$INTERVAL" =~ ^[0-9]+$ ]] || usage
 [[ "$SAFETY_INTERVAL" =~ ^[1-9][0-9]*$ ]] || usage
 [[ "$SAFETY_SET" -eq 0 && "$INTERVAL" -gt "$SAFETY_INTERVAL" ]] && SAFETY_INTERVAL=$INTERVAL
@@ -96,21 +110,42 @@ OWNER=${OWNER_REPO%%/*} REPO=${OWNER_REPO#*/}
 
 SNAPSHOT_MARK='# monitor-poll checks snapshot'
 VERDICT_KEY='^PR-VERIFY (pass|pass-notes|fail) [0-9a-f]{40}$'
-prev_checks=""
-baselined=0
-pv_seen=""
-pv_based=0
-if [[ -n "$BASELINE_FILE" && "$(head -n 1 "$BASELINE_FILE" 2>/dev/null | tr -d '\r')" == "$SNAPSHOT_MARK" ]]; then
-  prev_checks=$(tail -n +2 "$BASELINE_FILE" | tr -d '\r' | grep -v '^$' | grep -vE "$VERDICT_KEY" | sort || true)
-  pv_seen=$(tail -n +2 "$BASELINE_FILE" | tr -d '\r' | grep -E "$VERDICT_KEY" || true)
-  baselined=1
-  pv_based=1
-elif [[ -n "$BASELINE_FILE" ]]; then
-  echo "BASELINE-UNREADABLE $BASELINE_FILE — missing or not a snapshot this script wrote; first checks poll only records; run a full scan"
-fi
+pr_file() {
+  if [[ "$multi" -eq 1 ]]; then
+    printf '%s.%s' "$1" "$PR_NUMBER"
+  else
+    printf '%s' "$1"
+  fi
+}
+load_baseline() {
+  local file
+  prev_checks="" baselined=0 pv_seen="" pv_based=0
+  [[ -n "$BASELINE_FILE" ]] || return 0
+  file=$(pr_file "$BASELINE_FILE")
+  if [[ "$(head -n 1 "$file" 2>/dev/null | tr -d '\r')" == "$SNAPSHOT_MARK" ]]; then
+    prev_checks=$(tail -n +2 "$file" | tr -d '\r' | grep -v '^$' | grep -vE "$VERDICT_KEY" | sort || true)
+    pv_seen=$(tail -n +2 "$file" | tr -d '\r' | grep -E "$VERDICT_KEY" || true)
+    baselined=1
+    pv_based=1
+  else
+    echo "${pfx}BASELINE-UNREADABLE $file — missing or not a snapshot this script wrote; first checks poll only records; run a full scan"
+  fi
+}
+
+PR_VARS="prev_checks baselined pv_seen pv_based last_comment_ts prev_threads state head_sha base_ref default_branch base_repo head_ref pv_base pv_on"
+pr_load() {
+  local v
+  PR_NUMBER=${PRS[$1]}
+  pfx=""
+  [[ "$multi" -eq 1 ]] && pfx="PR #$PR_NUMBER "
+  for v in $PR_VARS; do eval "$v=\${pr_${v}[$1]-}"; done
+}
+pr_save() {
+  local v
+  for v in $PR_VARS; do eval "pr_${v}[$1]=\$$v"; done
+}
+pfx=""
 watch_start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-last_comment_ts=$watch_start
-prev_threads=""
 poll=0
 emitted=0
 errs=""
@@ -249,10 +284,22 @@ pv_wanted() {
 }
 pv_print() {
   if [[ "$1" == "PR-VERIFY fail "* ]]; then
-    echo "$1 — label pr-verify-failed; its notes are the review threads that open with <!-- pr-verify:fail-note -->"
+    echo "$pfx$1 — label pr-verify-failed; its notes are the review threads that open with <!-- pr-verify:fail-note -->"
   else
-    echo "$1"
+    echo "$pfx$1"
   fi
+}
+emit_lines() {
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -n "$line" ]] || continue
+    printf '%s%s\n' "$pfx" "$line"
+    emitted=1
+  done
+}
+rate_limited() {
+  echo "${pfx}RATE-LIMITED — watch stopped: $(grep -iE -m1 'rate limit|HTTP 429' <<<"$errs")"
+  exit 2
 }
 
 EV_TYPES="com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
@@ -386,35 +433,44 @@ ev_wait() {
   done
 }
 
-if [[ "$USE_EVENTS" -eq 1 && -z "$SNAPSHOT_FILE" && "$VERDICT_ONLY" -eq 0 ]]; then
+for ((i = 0; i < npr; i++)); do
+  pr_load "$i"
+  load_baseline
+  last_comment_ts=$watch_start prev_threads="" pv_base="" pv_on=0
+  pr_save "$i"
+done
+
+if [[ "$USE_EVENTS" -eq 1 && -z "$SNAPSHOT_FILE" && "$VERDICT_ONLY" -eq 0 && "$multi" -eq 0 ]]; then
   ev_start
 fi
 
-while true; do
+poll_pr() {
+  closed=0
+  errs=""
   if cget "repos/$OWNER/$REPO/pulls/$PR_NUMBER" &&
     pr=$(printf '%s' "$out" | jq -r '"\(if .merged then "MERGED" elif .state == "closed" then "CLOSED" else "OPEN" end) \(.head.sha) \(.base.ref) \(.base.repo.default_branch) \(.base.repo.full_name) \(.head.ref)"'); then
     read -r state head_sha base_ref default_branch base_repo head_ref <<<"${pr//$'\r'/}"
   elif grep -qiE 'rate limit|HTTP 429' <<<"$errs"; then
-    echo "RATE-LIMITED — watch stopped: $(grep -iE -m1 'rate limit|HTTP 429' <<<"$errs")"
-    exit 2
+    rate_limited
   fi
   if [[ "$state" == "MERGED" || "$state" == "CLOSED" ]]; then
     echo "PR #$PR_NUMBER $state — watch complete"
-    exit 0
+    closed=1 emitted=1
+    return 0
   fi
   if [[ "$VERDICT_ONLY" -eq 1 ]]; then
     if [[ -z "${head_sha:-}" ]] || ! verdict_read; then
-      echo "PR-VERIFY-UNREAD — $(grep -m1 . <<<"$errs")"
-      exit 1
+      echo "${pfx}PR-VERIFY-UNREAD — $(grep -m1 . <<<"$errs")"
+      return 1
     fi
     if [[ "$pv_on" -eq 0 ]]; then
-      echo "PR-VERIFY off — the base branch has no .github/workflows/pr-verify.yml"
+      echo "${pfx}PR-VERIFY off — the base branch has no .github/workflows/pr-verify.yml"
     elif [[ -z "$pv_now" ]]; then
-      echo "PR-VERIFY none $head_sha"
+      echo "${pfx}PR-VERIFY none $head_sha"
     else
       while IFS= read -r key; do [[ -n "$key" ]] && pv_print "$key"; done <<<"$pv_now"
     fi
-    exit 0
+    return 0
   fi
 
   # Commit statuses are read separately because the check-runs endpoint omits them:
@@ -444,20 +500,20 @@ while true; do
   fi
   if [[ -n "$SNAPSHOT_FILE" ]]; then
     if [[ "$checks_ok" -ne 1 ]]; then
-      echo "SNAPSHOT-FAILED — checks read failed; no snapshot written"
-      exit 1
+      echo "${pfx}SNAPSHOT-FAILED — checks read failed; no snapshot written"
+      return 1
     fi
     pv_now=""
     if pv_wanted && ! verdict_read; then pv_now=""; fi
-    printf '%s\n%s\n%s' "$SNAPSHOT_MARK" "$cur_checks" "$pv_now" >"$SNAPSHOT_FILE.tmp" &&
-      mv "$SNAPSHOT_FILE.tmp" "$SNAPSHOT_FILE"
-    exit $?
+    snap=$(pr_file "$SNAPSHOT_FILE")
+    printf '%s\n%s\n%s' "$SNAPSHOT_MARK" "$cur_checks" "$pv_now" >"$snap.tmp" &&
+      mv "$snap.tmp" "$snap"
+    return $?
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
     if [[ "$baselined" -eq 1 && "$cur_checks" != "$prev_checks" ]]; then
-      comm -13 <(echo "$prev_checks") <(echo "$cur_checks") |
-        grep --line-buffered -E ': (pass|fail|skipping|cancel)$' &&
-        emitted=1
+      emit_lines < <(comm -13 <(echo "$prev_checks") <(echo "$cur_checks") |
+        grep -E ': (pass|fail|skipping|cancel)$')
     fi
     prev_checks="$cur_checks"
     baselined=1
@@ -490,7 +546,7 @@ while true; do
       :
     elif new=$(printf '%s' "$out" | jq -r --arg ts "$last_comment_ts" ".[] | $row"); then
       cache_commit
-      printf '%s\n' "$new" | tr -d '\r' | grep --line-buffered . && emitted=1
+      emit_lines <<<"${new//$'\r'/}"
     else fetch_ok=0; fi
   done
   [[ "$fetch_ok" -eq 1 ]] && last_comment_ts="$now"
@@ -501,17 +557,41 @@ while true; do
       awk 'NR == 1 && /^THREADS_(OK|BLOCKED) unresolved=/ { sub(/.*unresolved=/, ""); sub(/[^0-9].*/, ""); print }')
     cur_threads=${cur_threads:-THREADS_UNPROVEN}
     if [[ "$cur_threads" != "$prev_threads" ]]; then
-      [[ "$poll" -gt 0 ]] && echo "REVIEW-THREADS unresolved=$cur_threads" && emitted=1
+      [[ "$poll" -gt 0 ]] && echo "${pfx}REVIEW-THREADS unresolved=$cur_threads" && emitted=1
       prev_threads="$cur_threads"
     fi
     ev_next_safety=$((SECONDS + SAFETY_INTERVAL))
   fi
   if grep -qiE 'rate limit|HTTP 429' <<<"$errs"; then
-    echo "RATE-LIMITED — watch stopped: $(grep -iE -m1 'rate limit|HTTP 429' <<<"$errs")"
-    exit 2
+    rate_limited
   fi
+  return 0
+}
+
+if [[ -n "$SNAPSHOT_FILE" || "$VERDICT_ONLY" -eq 1 ]]; then
+  status=0
+  for ((i = 0; i < npr; i++)); do
+    pr_load "$i"
+    poll_pr || status=$?
+  done
+  exit "$status"
+fi
+
+open_prs=$npr
+pr_closed=()
+while true; do
+  for ((i = 0; i < npr; i++)); do
+    [[ "${pr_closed[i]:-0}" -eq 1 ]] && continue
+    pr_load "$i"
+    poll_pr
+    pr_save "$i"
+    if [[ "$closed" -eq 1 ]]; then
+      pr_closed[i]=1
+      open_prs=$((open_prs - 1))
+    fi
+  done
+  ((open_prs > 0)) || exit 0
   [[ "$ONCE" -eq 1 && "$emitted" -eq 1 ]] && exit 0
-  errs=""
   poll=$((poll + 1))
 
   ev_wait
