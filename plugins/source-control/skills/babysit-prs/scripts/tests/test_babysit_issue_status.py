@@ -1045,6 +1045,19 @@ class TheCappedClose(unittest.TestCase):
         )
         self.assertEqual(world.writes, [])
 
+    def test_with_no_field_reader_a_mapped_hold_label_still_holds(self) -> None:
+        world = World()
+        with mock.patch.object(
+            ve.merge_policy, "issue_status_reader", return_value=None
+        ):
+            result = self.run_close(
+                world, lambda *a: "agent-ready", labels=("needs-human",)
+            )
+        self.assertEqual(
+            result, {"closed": False, "reason": "closing-issue-held:needs-human"}
+        )
+        self.assertEqual(world.writes, [])
+
     def test_a_parked_rerun_is_done_as_statusLabels_reads_it(self) -> None:
         parked = (
             f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 parked -->"

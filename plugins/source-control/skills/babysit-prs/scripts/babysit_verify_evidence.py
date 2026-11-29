@@ -5827,7 +5827,9 @@ def capped_close(
         return states[issue]
 
     mapped = (
-        [n for _, group in issue_status.labels for n in group] if issue_status else []
+        [n for _, group in issue_status.labels for n in group]
+        if issue_status is not None and read_status
+        else []
     )
     for node in live.values():
         if (
