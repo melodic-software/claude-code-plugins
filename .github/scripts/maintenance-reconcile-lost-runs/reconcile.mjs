@@ -54,7 +54,6 @@ export const GATED_REVIEWS = new Set(REVIEW_SWITCHES.keys());
 export const CI_WORKFLOWS = new Set([
   ".github/workflows/pr-require-checks.yml",
   ".github/workflows/pr-test-platforms.yml",
-  ".github/workflows/pr-check-managed-files-hosted.yml",
   ...GATED_REVIEWS,
 ]);
 export const GATE_JOBS = new Set([...GATED_REVIEWS].flatMap((path) => jobNames(path.slice(".github/workflows/".length), "check-kill-switch")));

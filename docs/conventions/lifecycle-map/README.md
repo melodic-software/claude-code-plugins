@@ -59,7 +59,6 @@ request.
 |---|---|---|---|---|---|---|
 | Required CI (`pr-require-checks.yml`) | own run | runner | no | `pull_request` events; `merge_group`; schedule; `workflow_dispatch` from `pr-merge.yml` | PR diff, labels, title and linkage; repository files | check runs, including the required `CI Status`; `ci-lanes` status; `pr-verify` status for an author pr-verify does not judge and on each merge-group commit; linkage comment and label |
 | Windows and macOS tests (`pr-test-platforms.yml`) | own run | runner | no | `pull_request` events; schedule; `workflow_dispatch` | PR diff; Windows test plan | informational job checks |
-| Managed-file check (`pr-check-managed-files-hosted.yml`) | own run | runner | no | `pull_request` opened, synchronize, reopened | PR file list; standards sync manifest | advisory check `PR Check Managed Files` |
 | Code review (`pr-review-hosted.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready, reopened | PR diff; closing issues | review and inline comments; reviewed-head marker; `pr-review / claude-review-status` check |
 | Security review (`pr-review-security-hosted.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready, reopened | PR diff | security review comments and check |
 | Review from main for lane-source changes (`pr-review-main.yml`, calling `pr-review-main-leg.yml`) | own run after `pr-require-checks.yml` | runner | yes | PR Require Checks completes off main | diff; trusted PR text and criteria | review verdict artifact the merge gate reads; a count check run |

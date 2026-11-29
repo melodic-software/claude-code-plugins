@@ -3812,10 +3812,8 @@ before it reaches the default branch. Residuals, accepted by the owner:
 - a lane commit can change instruction files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, skills) that
   the PR author's local session loads once it checks out the branch.
 
-The paths `.github/CODEOWNERS` lists with no owner are the synced pyright data file and the
-synced caller workflow
-`pr-check-managed-files-hosted.yml`. The required `check-managed-files` job in `ci-status` fails
-any hand edit or deletion of them. The hosted review callers (`pr-review-hosted.yml`,
+The required `check-managed-files` job in `ci-status` fails any hand edit or deletion of a
+file the standards sync manages. The hosted review callers (`pr-review-hosted.yml`,
 `pr-review-security-hosted.yml`) are locally owned, so `/.github/workflows/**` owns them.
 `pr-merge` refuses a PR that touches a path `merge.diff-check.denied-paths` lists and leaves it
 for a human. This repository lists none, so a lane PR touching a trust-root path merges on a
