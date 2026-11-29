@@ -211,7 +211,6 @@ After the buckets, read [context/stale-reporter-info.md](context/stale-reporter-
 follow it: it resolves and reports `triage_stale_reporter_info_days` (off unless the repository
 sets it). When on, it lists stale `needs-reporter-info` items as close candidates; only the operator's yes closes one,
 so a lane or CI run never closes these items.
->>>>>>> origin/main
 
 ## Human-gated sweep (`sweep`)
 
