@@ -2330,7 +2330,7 @@ const FALLBACK_SECRET = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/(?:intake-triage|pr-review-cli)\.yml@main$/;
 const EVAL_PASS_REUSABLE = "./.github/workflows/maintenance-measure-skill-edit-pass.yml";
 const EVAL_LEG_REUSABLE = "./.github/workflows/pr-run-plugin-evals-leg.yml";
-const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml"]);
+const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml", "./.github/workflows/work-prototype-issue-build.yml"]);
 const FALLBACK_VALUE = `\${{ secrets.${FALLBACK_SECRET} }}`;
 const EVAL_RUN = /^\s*claude plugin eval /m;
 const isEvalLegStep = (step, job) =>
@@ -5564,8 +5564,8 @@ test("scan job: every run job output set after head code must be in its closed s
   }
 });
 
-const CARRIER_HOLDERS = ["upstream-apply-changelog.yml", "maintenance-tidy-code-upkeep.yml", "maintenance-scan-architecture.yml"];
-const CARRIER_SELECT = { "upstream-apply-changelog.yml": "select-release", "maintenance-tidy-code-upkeep.yml": "select-areas", "maintenance-scan-architecture.yml": "gate" };
+const CARRIER_HOLDERS = ["upstream-apply-changelog.yml", "maintenance-tidy-code-upkeep.yml", "maintenance-scan-architecture.yml", "work-prototype-issue.yml"];
+const CARRIER_SELECT = { "upstream-apply-changelog.yml": "select-release", "maintenance-tidy-code-upkeep.yml": "select-areas", "maintenance-scan-architecture.yml": "gate", "work-prototype-issue.yml": "gate" };
 
 test("pr-run-activity-read.yml: the scan-carrier key is passed by name by each read-runner caller, read by the scan job's decode step alone, and its environment is on that job alone", () => {
   const files = workflowFiles();
@@ -8671,6 +8671,8 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
     "maintenance-measure-skill-edit.yml:push-branch",
     "maintenance-measure-skill-edit.yml:publish",
     "maintenance-scan-architecture.yml:file-findings",
+    "work-prototype-issue.yml:push-prototype",
+    "work-prototype-issue.yml:post-comment",
   ].sort());
 });
 

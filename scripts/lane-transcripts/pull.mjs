@@ -66,6 +66,7 @@ export const TRANSCRIPT_JOB_IDS = {
   "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "maintenance-scan-architecture-find.yml": legs("find-candidates"),
   "maintenance-tidy-code-upkeep.yml": legs("sweep-areas"),
+  "work-prototype-issue-build.yml": legs("build-prototype"),
   "post-merge-test-mutation-leg.yml": [...legs("generate"), ...legs("triage")],
   "pr-review-main-leg.yml": legs("review", REVIEW_CHUNKS),
   "pr-run-activity-read.yml": [
@@ -90,6 +91,7 @@ export const TRANSCRIPT_CALLERS = {
   "intake-triage-refine-leg.yml": ["intake-triage.yml"],
   "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
   "post-merge-test-mutation-leg.yml": ["post-merge-test-mutation.yml"],
+  "work-prototype-issue-build.yml": ["work-prototype-issue.yml"],
   "pr-rate-merge-risk-leg.yml": ["pr-rate-merge-risk.yml"],
   "pr-review-main-leg.yml": ["pr-review-main.yml"],
   "pr-run-activity-read.yml": ["intake-triage.yml", "pr-refine.yml", "pr-unblock.yml", "work-resolve-issue.yml"],
@@ -123,6 +125,7 @@ export const LANE_WORKFLOWS = [
   "maintenance-scan-architecture.yml",
   "maintenance-tidy-code-upkeep.yml",
   "post-merge-test-mutation.yml",
+  "work-prototype-issue.yml",
   "pr-rate-merge-risk.yml",
   "pr-refine.yml",
   "pr-review-hosted.yml",
