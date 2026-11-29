@@ -1112,28 +1112,43 @@ def main_review(
     }
 
 
+MAIN_REVIEW_RUNS = json.loads((FIXTURES / "main_review_runs.json").read_text())[
+    "workflow_runs"
+]
+REQUIRE_CHECKS_RUNS = json.loads((FIXTURES / "require_checks_runs.json").read_text())[
+    "workflow_runs"
+]
+
+
 def main_run(
     status: str, *, pr: int = PR, head: str = S, **fields: Any
 ) -> dict[str, Any]:
+    """A captured pr-review-main run (`main_review_runs.json`). Those runs
+    predate the workflow's run-name, so its title is set to the
+    `main_review_title` the run-name now renders."""
     return {
+        **MAIN_REVIEW_RUNS[1],
         "id": next(_ids),
-        "path": ev.MAIN_REVIEW_WORKFLOW,
-        "event": "workflow_run",
-        "head_branch": "main",
-        "head_sha": MAIN_SHA,
         "status": status,
+        "conclusion": MAIN_REVIEW_RUNS[1]["conclusion"]
+        if status == "completed"
+        else None,
         "display_title": ev.main_review_title(pr, head),
         **fields,
     }
 
 
 def require_run(status: str, created_at: str, **fields: Any) -> dict[str, Any]:
+    """A captured PR Require Checks run (`require_checks_runs.json`), moved
+    to the test's head."""
     return {
+        **REQUIRE_CHECKS_RUNS[0],
         "id": next(_ids),
-        "path": ev.REQUIRE_CHECKS_WORKFLOW,
-        "event": "pull_request",
         "head_sha": S,
         "status": status,
+        "conclusion": REQUIRE_CHECKS_RUNS[0]["conclusion"]
+        if status == "completed"
+        else None,
         "created_at": created_at,
         **fields,
     }
@@ -1301,6 +1316,36 @@ class MainRunReviewTests(Base):
         self.assertEscalates(*self.pending_bind(require_runs=[stale, done]))
         other = require_run("in_progress", "2026-11-29T16:48:00Z", head_sha="ab" * 20)
         self.assertEscalates(*self.pending_bind(require_runs=[other]))
+
+    def test_the_captured_listings_as_github_returned_them(self) -> None:
+        recorded = json.loads((FIXTURES / "require_checks_runs.json").read_text())
+        head, pr = recorded["head_sha"], recorded["pr"]
+        context = dict(CONTEXT, pr=pr, review_runs=MAIN_REVIEW_RUNS)
+        self.assertFalse(
+            ev.main_review_pending(
+                head, {**context, "require_runs": REQUIRE_CHECKS_RUNS}
+            )
+        )
+        other_workflow_going = [
+            *REQUIRE_CHECKS_RUNS[:2],
+            {**REQUIRE_CHECKS_RUNS[2], "status": "in_progress", "conclusion": None},
+        ]
+        self.assertFalse(
+            ev.main_review_pending(
+                head, {**context, "require_runs": other_workflow_going}
+            )
+        )
+        newest_going = [
+            {**REQUIRE_CHECKS_RUNS[0], "status": "in_progress", "conclusion": None},
+            *REQUIRE_CHECKS_RUNS[1:],
+        ]
+        self.assertTrue(
+            ev.main_review_pending(head, {**context, "require_runs": newest_going})
+        )
+        untitled_going = [{**MAIN_REVIEW_RUNS[0], "status": "in_progress"}]
+        self.assertFalse(
+            ev.main_review_pending(head, {**context, "review_runs": untitled_going})
+        )
 
     def test_unread_listings_wait_for_nothing(self) -> None:
         context = dict(
