@@ -47,7 +47,7 @@ Each entry gives:
 - **A candidate rests on a catalog row.** It needs a row in a named catalog file whose `area`
   cell holds the area slug (or `all`), and an expected size from a count this entry names. Fetch
   the row's `pointer` in this run with
-  `bash "$ROOT/scripts/fetch-docs.sh" --cache --max-age 0 --profile generic --out <dir> <pointer>`
+  `bash "$ROOT/scripts/fetch-catalog-pointer.sh" --cache --max-age 0 --profile generic --out <dir> <pointer>`
   (`--max-age 0`: the citation is a verification, so the server is asked every time), read the page
   file the manifest names, and cite it as `{url, as_of: <the run's date>, recheck:
   <the row's recheck_trigger>}`, with `confidence` the row's label. Use WebFetch instead only when

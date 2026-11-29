@@ -15,8 +15,11 @@ description: >
   left at the job's end. For a run whose end falls after the reset, the
   share is scaled by the seconds to the reset over the run's seconds and
   checked at the reset. Defer reads no start-gate floor, never waits, and
-  never defers a re-run attempt. Every stop is proceed=false reason=kill-switch,
-  with cause switch, budget or defer.
+  never defers a re-run attempt. With lane set, the lane's lanes.<id> block
+  also stops it (cause lane-off, at-cap or not-due), so the block can only
+  stop a lane the switches let through. Every stop is proceed=false
+  reason=kill-switch, with cause switch, budget, defer, lane-off, at-cap or
+  not-due.
   On a stop, a non-empty stop-notice is written as the lane's notice.
   Always exits 0: the model step's `if:` reads the output, so a missing
   output also keeps the lane stopped.
@@ -96,17 +99,48 @@ inputs:
     description: >
       The notice a stop writes, as `::notice::` and one line: `{why}` becomes
       "the GITHUB_TOKEN budget is low until <reset> (epoch seconds), which
-      stops" on a budget stop and "the lanes kill switch stops" otherwise,
-      and `{reason}` and `{cause}` the outputs of the same names. Empty (the
+      stops" on a budget stop, "the lane's lanes block stops" on lane-off,
+      at-cap or not-due, and "the lanes kill switch stops" otherwise, and `{reason}` and `{cause}` the outputs of the same names. Empty (the
       default) writes none.
     required: false
     default: ""
   token:
     description: >
-      The token whose GET /rate_limit answer is the budget reading. Defaults
-      to the job's GITHUB_TOKEN.
+      The token whose GET /rate_limit answer is the budget reading, and that
+      counts a lane's open items and reads its last run. Defaults to the
+      job's GITHUB_TOKEN.
     required: false
     default: ${{ github.token }}
+  lane:
+    description: >
+      The lane id. Set, the gate also reads the lane's lanes.<id> block in
+      pr-pipeline.yaml through resolve-config (whose packages the job
+      installs first) and stops with cause lane-off (enabled false, or a
+      block it cannot read), at-cap (max-open reached) or not-due (inside
+      every-days of the last done-job success). Empty reads no block.
+    required: false
+    default: ""
+  base-path:
+    description: With lane, the checkout holding pr-pipeline.yaml and resolve-config.
+    required: false
+    default: .base
+  standards-path:
+    description: With lane, the standards checkout resolve-config reads the vocabulary from.
+    required: false
+    default: ""
+  force:
+    description: >
+      `true` on a workflow_dispatch run skips lane-off and not-due; never the
+      switches, the budget or at-cap. Any other event never reads it.
+    required: false
+    default: "false"
+  done-job:
+    description: >
+      With lane, the job whose success on a completed main run of
+      <lane>.yml marks the lane's last run, for every-days. Empty: no
+      cadence.
+    required: false
+    default: ""
 
 outputs:
   proceed:
@@ -116,11 +150,26 @@ outputs:
     description: "`ok` or `kill-switch`."
     value: ${{ steps.check.outputs.reason }}
   cause:
-    description: "`ok`, or why the lane stopped: `switch`, `budget` or `defer`."
+    description: "`ok`, or why the lane stopped: `switch`, `budget`, `defer`, `lane-off`, `at-cap` or `not-due`."
     value: ${{ steps.check.outputs.cause }}
   reset:
     description: "On a budget or defer stop, the epoch second the reading's window resets; otherwise empty."
     value: ${{ steps.check.outputs.reset }}
+  enabled:
+    description: "With lane, the block's `enabled` (`true` or `false`); empty when it was not read."
+    value: ${{ steps.check.outputs.enabled }}
+  every-days:
+    description: "With lane, the block's `every-days` (default 1); empty when it was not read."
+    value: ${{ steps.check.outputs.every-days }}
+  max-open:
+    description: "With lane, the block's `max-open`; empty when unset or not read."
+    value: ${{ steps.check.outputs.max-open }}
+  open:
+    description: "With lane and max-open, the open items counted; empty when not counted."
+    value: ${{ steps.check.outputs.open }}
+  last-run:
+    description: 'With lane and done-job, the last done run as JSON `{"at":<epoch ms>,"sha":"<sha>","run":<id>}`; empty when none was found or read.'
+    value: ${{ steps.check.outputs.last-run }}
 
 runs:
   using: composite
@@ -141,4 +190,11 @@ runs:
         WAIT_SECONDS: ${{ inputs.wait-seconds }}
         BUDGET_TOKEN: ${{ inputs.token }}
         STOP_NOTICE: ${{ inputs.stop-notice }}
+        LANE: ${{ inputs.lane }}
+        BASE_PATH: ${{ inputs.base-path }}
+        STANDARDS_DIR: ${{ inputs.standards-path }}
+        FORCE: ${{ inputs.force }}
+        EVENT_NAME: ${{ github.event_name }}
+        DONE_JOB: ${{ inputs.done-job }}
+        REPOSITORY: ${{ github.repository }}
       run: node "$GITHUB_ACTION_PATH/check-kill-switch.mjs"

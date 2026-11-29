@@ -149,6 +149,10 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
 - Only the compare run's own record that it cannot start counts. A run that passes its
   dispatcher, input and head checks and then finds `compare-arms.sh` refusing the PR
   (`compare-refused`) runs no arm and succeeds its `Compare Cannot Start: compare-refused` job.
+  One whose arms may not move to the subscription token, and whose `EVALS_CLAUDE_API_KEY` is off
+  (`CLAUDE_API_KEYS_DISABLED`), empty or at its credit stop by the same check the arms run, runs no
+  arm and succeeds `Compare Cannot Start: compare-key-stopped`, which releases the hold like a
+  refusal; the arms of a PR that may use the token run on it instead.
   Compare arms grant only the validator's `READ_ONLY_TOOLS`, so they drop each case with a
   `tool_used` grader that fails when an ungranted tool is never called, and log the case and the
   tool. When every deterministic case in the plugin's whole suite is dropped that way, decided
