@@ -4,8 +4,11 @@
 
 Clarification. "Reading it" documents `org-standards.sh --cached` for `dir`, `index` and
 `guidance`: it reads the cached clone within the TTL and never fetches, exiting 4 with no cached
-clone or one past the TTL. The layers, the schema, the index shape, the rungs and the migration
-rules are unchanged.
+clone or one past the TTL. Versioning names the patch level (a clarification that changes no
+schema, key, column or rule an index follows) and makes every version comparison read
+major.minor only, so the Tolerant reader and setup's Migration no longer report an index whose
+version differs only in the patch. An index at 2.0.0 conforms with no change. The layers, the
+schema, the index shape and the rungs are unchanged.
 
 ## 2.0.0 - 2026-11-28
 

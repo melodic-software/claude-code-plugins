@@ -613,7 +613,7 @@ step. After compaction or in a fresh task, previously loaded standards do
 NOT count as ambient; re-resolve for the task at hand.
 
 **Tolerant reader:** a skill reading an index at an OLDER contract version
-than its binding degrades to best-effort routing and surfaces "index at
+than its binding (major.minor; see Versioning) degrades to best-effort routing and surfaces "index at
 vX, contract at vY: re-run setup to migrate". A skill reading a NEWER
 index also degrades to best-effort routing but says "update the
 `<plugin>` plugin", and never offers migration (no downgrades). No
@@ -679,7 +679,7 @@ diff.
 
 **Migration (inside re-runnable setup, with no separate action):** setup
 compares the index's `standards-contract` frontmatter to the bundled
-contract version. Detection is DIRECTIONAL:
+contract version on major.minor (see Versioning). Detection is DIRECTIONAL:
 
 - Index OLDER than the bundled contract → explain the delta and offer
   guided migration. Idempotent: re-run after migration → no diff.
@@ -701,7 +701,10 @@ touches is the `<standards_dir>/.gitignore` it created itself.
   `CHANGELOG.md` carries the history.
 - Additive schema change → minor; breaking (column, key, or semantics
   change) → major, with a migration note in the changelog and version
-  bumps in every consuming plugin.
+  bumps in every consuming plugin; a clarification that changes no
+  schema, key, column or rule an index must follow → patch.
 - A consumer index records its conformance version in its own
   `standards-contract` frontmatter; delta handling is the directional
-  migration rule above.
+  migration rule above. Every version comparison in this contract reads
+  major.minor only: a patch never needs migration, so an index at 2.0.0
+  conforms to a 2.0.1 binding with no notice.
