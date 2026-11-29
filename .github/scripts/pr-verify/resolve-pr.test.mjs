@@ -1399,6 +1399,26 @@ test("a verify-hold failure the step does not account for starts nothing", async
 });
 
 /**
+ * Each step's env block echoes the body as one value: the runner timestamps
+ * its first line only, as the CI Status job 141369957000 of run 46269695508 shows.
+ */
+test("a body line in a step's env block that starts with an error marker is no runner error", async () => {
+  const body = [
+    "2026-11-29T14:00:43.6167618Z   PR_BODY: Refs: #41",
+    "```text",
+    `##[error]${VERIFY_MISSING}`,
+    "##[error]report-status: could not read the pr-verify status; no status posted",
+    "```",
+  ].join("\r\n");
+  assert.equal(await verifyHeld(`${body}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(VERIFY_STEP)), "ok", "untimestamped body lines are not counted");
+  assert.equal(
+    await verifyHeld(`${body.replace("\r\n##[error]report", "\r\n2026-11-29T14:00:43.6167619Z ##[error]report")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(VERIFY_STEP)),
+    "not-a-passing-run",
+    "a timestamped error line still counts",
+  );
+});
+
+/**
  * Judging a held head loosens no hold: ci-status still fails on the label
  * (check-contract in the report-ci-status composite, its default label name,
  * and the fail step on the composite's contract output, with its own line),
