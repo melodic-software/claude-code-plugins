@@ -1,11 +1,14 @@
 """Unit tests for the friction parsing: transcript_reader's permission helpers and friction_scan's shapes.
 
-Records are synthetic, written from the transcript shapes the reader documents. The end-to-end path
+Records are synthetic, written from the transcript shapes the reader documents, except the observer
+refusal, a captured Claude Code 2.1.332 record (ids and paths replaced) replayed from
+`fixtures/friction/observer-denial.jsonl`. The end-to-end path
 (collect.py writing a record's `friction` block) is covered by the audit-friction suite.
 """
 
 from __future__ import annotations
 
+import json
 import time
 
 import friction_scan
@@ -13,6 +16,7 @@ import pytest
 import redact
 import session_record
 import transcript_reader
+from conftest import FIXTURES
 
 
 def denial_record(
@@ -412,19 +416,15 @@ def test_hook_denial_with_no_next_call_keeps_the_fields_empty():
     assert block["events"][0]["next_tool"] is None
 
 
-OBSERVER_TEXT = (
-    "<tool_use_error>The session-flow observer, a side reviewer beside this session, flagged this. "
-    "It is not the person's instruction.\n> instruction: six writes in one call.</tool_use_error>"
-)
-
-
 def test_an_observer_flag_is_keyed_as_its_own_cause_not_a_rule():
+    line = (FIXTURES / "friction" / "observer-denial.jsonl").read_text(encoding="utf-8")
+    record = json.loads(line)
     scan = friction_scan.FrictionScan("/w/repo")
     scan.start_file("main", None)
-    scan.add(call("t1", "Bash", command="gh pr merge 1"))
     scan.add(
-        denial_record(OBSERVER_TEXT, kind="permission-rule", decision=None, use_id="t1")
+        call("toolu_01XHHBEqfwdojBzJSuktYX9U", "Bash", command="gh pr create --draft")
     )
+    scan.add(record)
     assert [friction_scan.event_key(e) for e in scan.events] == ["denied/observer"]
     assert scan.counts == {("main", "denied/observer"): 1}
 
