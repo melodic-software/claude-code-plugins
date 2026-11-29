@@ -77,5 +77,12 @@ ORG_REPO_TOKENS_ROOT="$R" ORG_REPO_TOKENS_ALLOW="$TMP/missing.tsv" bash "$SUT" >
 [[ $? == 2 ]] && pass "a missing allow file exits 2" || bad "missing allow file"
 ORG_REPO_TOKENS_ROOT="$TMP" ORG_REPO_TOKENS_ALLOW="$ALLOW" bash "$SUT" >/dev/null 2>&1
 [[ $? == 2 ]] && pass "a root outside a work tree exits 2" || bad "non-repo root"
+: >"$ALLOW"
+ERR=$(cd "$TMP" && CHECK_DATA_ROOT="$R" ORG_REPO_TOKENS_ALLOW="$ALLOW" bash "$SUT" 2>&1 >/dev/null)
+RC=$?
+[[ $RC == 1 && "$ERR" == *"plugins/p/skills/s/run.md: 2 occurrence(s)"* ]] && pass "CHECK_DATA_ROOT names the tree it scans" || bad "CHECK_DATA_ROOT root" "$RC $ERR"
+ERR=$(CHECK_DATA_ROOT="$TMP" ORG_REPO_TOKENS_ROOT="$R" ORG_REPO_TOKENS_ALLOW="$ALLOW" bash "$SUT" 2>&1 >/dev/null)
+RC=$?
+[[ $RC == 1 && "$ERR" == *"plugins/p/skills/s/run.md: 2 occurrence(s)"* ]] && pass "ORG_REPO_TOKENS_ROOT wins over CHECK_DATA_ROOT" || bad "root precedence" "$RC $ERR"
 
 test_harness::report

@@ -1633,5 +1633,51 @@ class SplitCreatedWindowTests(unittest.TestCase):
         self.assertEqual(middle, self.START + self.SECOND)
 
 
+class MainReviewPendingTests(unittest.TestCase):
+    """The run listings the pending main-run review check reads: the review
+    workflow's newest runs and the head's require-checks runs, each None when
+    it does not read."""
+
+    def collect(self, fake: Any) -> tuple[dict[str, Any], list[str]]:
+        paths: list[str] = []
+
+        def read(args: list[str], env: Any = None) -> Any:
+            paths.append(args[1])
+            return fake(args[1])
+
+        with mock.patch.object(gh, "gh_json", side_effect=read):
+            found = gh.collect_main_review_pending(
+                "owner/repo",
+                "a" * 40,
+                ".github/workflows/pr-review-main.yml",
+                ".github/workflows/pr-require-checks.yml",
+            )
+        return found, paths
+
+    def test_it_lists_both_workflows_runs(self) -> None:
+        found, paths = self.collect(lambda path: {"workflow_runs": [{"path": path}]})
+        review = (
+            "repos/owner/repo/actions/workflows/pr-review-main.yml/runs?per_page=100"
+        )
+        require = (
+            "repos/owner/repo/actions/workflows/pr-require-checks.yml/runs"
+            f"?head_sha={'a' * 40}&event=pull_request&per_page=100"
+        )
+        self.assertEqual(paths, [review, require])
+        self.assertEqual(
+            found,
+            {"review_runs": [{"path": review}], "require_runs": [{"path": require}]},
+        )
+
+    def test_a_listing_that_does_not_read_is_none(self) -> None:
+        def fail(path: str) -> Any:
+            if "pr-review-main" in path:
+                raise RuntimeError("HTTP 502")
+            return {"workflow_runs": "not a list"}
+
+        found, _ = self.collect(fail)
+        self.assertEqual(found, {"review_runs": None, "require_runs": None})
+
+
 if __name__ == "__main__":
     unittest.main()

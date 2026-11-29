@@ -3,6 +3,19 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.3.4] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+- Lint and editorconfig exclusions under this plugin carry a linked reason, and too-broad ones are narrowed to the files that need them.
+
+### Fixed
+
+- `/planning:interview` reads the printed standards and guidance indexes before recommending the quick-change skip, and that recommendation cites the matching rows for the choices it makes.
+
+- Editing a proposed question no longer appends your wording to the old one when the page refreshes while the edit box is open.
+
 ## [7.3.3] - 2026-11-29
 
 ### Fixed

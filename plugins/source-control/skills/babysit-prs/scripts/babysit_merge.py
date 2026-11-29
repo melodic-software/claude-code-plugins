@@ -191,6 +191,7 @@ from babysit_gh import (
     gh_json_graphql,
     collect_lane_runs,
     collect_main_review_counts,
+    collect_main_review_pending,
     main_review_critical,
     main_review_stop,
     collect_main_reviews,
@@ -3085,6 +3086,13 @@ def _main_reviews(
             )
             for lane in checks
         },
+        **collect_main_review_pending(
+            repo,
+            head_sha,
+            review_evidence.MAIN_REVIEW_WORKFLOW,
+            review_evidence.REQUIRE_CHECKS_WORKFLOW,
+            read_env,
+        ),
     }
 
 

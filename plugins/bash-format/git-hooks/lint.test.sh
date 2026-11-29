@@ -315,7 +315,17 @@ $HINT" "$(check "$REPO")"
 new_repo
 printf '%s\necho $1\n' "$SHEBANG" >"$REPO/a.sh"
 git -C "$REPO" add a.sh
-expect "an info-level finding (SC2086) blocks, as in CI" "1||a.sh:2: note: Double quote to prevent globbing and word splitting. [SC2086]
+expect "no shellcheck_severity: an info-level finding (SC2086) blocks at ShellCheck's default severity" "1||a.sh:2: note: Double quote to prevent globbing and word splitting. [SC2086]
+$HINT" "$(check "$REPO")"
+mkdir -p "$REPO/docs/conventions"
+printf 'shellcheck_severity: warning # as CI runs it\n' >"$REPO/docs/conventions/bash-format.yaml"
+expect "shellcheck_severity: warning: the info-level finding does not block" "0||" "$(check "$REPO")"
+printf 'shellcheck_severity: "info"\n' >"$REPO/docs/conventions/bash-format.yaml"
+expect "shellcheck_severity: info, quoted: the info-level finding blocks" "1||a.sh:2: note: Double quote to prevent globbing and word splitting. [SC2086]
+$HINT" "$(check "$REPO")"
+printf 'shellcheck_severity: loud\n' >"$REPO/docs/conventions/bash-format.yaml"
+expect "an unknown shellcheck_severity is named and ignored: ShellCheck's default applies" "1||bash-format: ignored shellcheck_severity \"loud\" in docs/conventions/bash-format.yaml; use error, warning, info or style
+a.sh:2: note: Double quote to prevent globbing and word splitting. [SC2086]
 $HINT" "$(check "$REPO")"
 
 new_repo 'enable=check-set-e-suppressed'

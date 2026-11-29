@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.0.8] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
 ## [4.0.7] - 2026-11-29
 
 ### Fixed

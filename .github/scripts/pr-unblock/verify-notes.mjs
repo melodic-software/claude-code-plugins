@@ -4,7 +4,7 @@ import { runAsScript } from "../lib/run-main.mjs";
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { personReasonLines } from "../lib/stop-reason.mjs";
 import { headRefDigest, isVerdictName, NAME } from "../pr-verify/write-verdict.mjs";
-import { createGitHubApi, humanGatedLabelFrom, leaveQueueOnHold, MARKER_AUTHOR_ID, need, quote, staleVerifyNotes, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
+import { createGitHubApi, humanGatedLabelFrom, MARKER_AUTHOR_ID, need, quote, staleVerifyNotes, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
 
 export const FAILED_LABEL = "pr-verify-failed";
 
@@ -159,7 +159,6 @@ async function holdPersonPull({ api, pull, verdict, log }) {
   if (!(await hasLabel(api, pull, pr))) {
     await api.addLabels(pr, [FAILED_LABEL]);
   }
-  await leaveQueueOnHold({ readQueueEntry: (n) => api.readQueueEntry(n), dequeuePull: (id) => api.dequeuePull(id), pr, label: FAILED_LABEL, log });
   log(`#${pr}: a person's pull request; the fail at ${head} is in its fail comment and the ${FAILED_LABEL} label holds it`);
 }
 

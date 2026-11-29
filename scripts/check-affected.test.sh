@@ -20,7 +20,7 @@ patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 mkdir -p "$repo/${patterns_lib%/*}"
 cp "$SELF_DIR/../$patterns_lib" "$repo/$patterns_lib"
 for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
+  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
   check-comment-hygiene setup-env; do
   var="STUB_$(printf '%s' "$s" | tr 'a-z-' 'A-Z_')"
   printf '#!/usr/bin/env bash\necho "%s ran: $*" >&2\nexit "${%s:-0}"\n' "$s" "$var" >"$repo/scripts/$s.sh"
@@ -293,6 +293,26 @@ git_test_config "$repo" commit -q -m registry
 run STUB_CHECK_CROSS_PLUGIN_SOURCE_DRIFT=1 -- --base base
 check "a changed registry runs cross-plugin-source-drift" \
   '[[ $RC == 1 && $ERR == *"FAIL cross-plugin-source-drift"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_drift"
+
+run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
+check "a diff with no plugin file or org-repo-tokens input skips org-repo-tokens" \
+  '[[ $RC == 0 && $ERR == *"SKIP org-repo-tokens (no plugin file, org-repo-tokens script or allow file changed)"* && $ERR != *"check-org-repo-tokens ran"* ]]'
+check "org-repo-tokens is not named CI only" '[[ $ERR != *"CI only: org-repo-tokens "* ]]'
+mkdir -p "$repo/plugins/alpha/reference"
+printf 'shared\n' >"$repo/plugins/alpha/reference/shared.txt"
+git_test_config "$repo" add -A
+git_test_config "$repo" commit -q -m plugin-file
+run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
+check "a changed plugin file runs org-repo-tokens, and its finding fails the check" \
+  '[[ $RC == 1 && $ERR == *"check-org-repo-tokens ran: --check"* && $ERR == *"FAIL org-repo-tokens"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_drift"
+printf '# fixture\n' >"$repo/scripts/org-repo-tokens-allow.tsv"
+git_test_config "$repo" add -A
+git_test_config "$repo" commit -q -m allow-file
+run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
+check "a changed allow file runs org-repo-tokens" \
+  '[[ $RC == 1 && $ERR == *"FAIL org-repo-tokens"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_drift"
 
 pre_paths="$(git_test_config "$repo" rev-parse HEAD)"
@@ -629,7 +649,7 @@ mkdir -p "$tools/scripts/lib"
 cp "$SELF_DIR/check-affected.sh" "$tools/scripts/"
 cp "$SELF_DIR/lib/markdownlint-config-data.mjs" "$tools/scripts/lib/"
 for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
+  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
   check-comment-hygiene; do
   printf '#!/usr/bin/env bash\necho "copy of %s read $CHECK_DATA_ROOT" >&2\nexit "${COPY_STUB_RC:-1}"\n' "$s" >"$tools/scripts/$s.sh"
 done
@@ -668,6 +688,8 @@ RC=0
 ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
 check "a copy run elsewhere points cross-plugin-source-drift at the checked tree" \
   '[[ $RC == 1 && $ERR == *"copy of check-cross-plugin-source-drift read $repo"* && $ERR != *"check-cross-plugin-source-drift ran"* ]]'
+check "a copy run elsewhere points org-repo-tokens at the checked tree" \
+  '[[ $ERR == *"copy of check-org-repo-tokens read $repo"* && $ERR != *"check-org-repo-tokens ran"* ]]'
 git_test_config "$repo" reset -q --hard HEAD~1
 
 pre_docs="$(git_test_config "$repo" rev-parse HEAD)"
