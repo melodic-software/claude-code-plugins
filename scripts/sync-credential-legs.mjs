@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import intakeTriage from "./credential-legs/intake-triage.mjs";
 import auditLaneRuns from "./credential-legs/maintenance-audit-lane-runs.mjs";
 import tidyCodeUpkeep from "./credential-legs/maintenance-tidy-code-upkeep.mjs";
 import prRefine from "./credential-legs/pr-refine.mjs";
@@ -14,7 +13,7 @@ import upstreamApplyChangelog from "./credential-legs/upstream-apply-changelog.m
 import workResolveIssue from "./credential-legs/work-resolve-issue.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const DECLARATIONS = [prVerify, intakeTriage, tidyCodeUpkeep, auditLaneRuns, ...upstreamApplyChangelog, prRefine, ...prUnblock, workResolveIssue];
+export const DECLARATIONS = [prVerify, tidyCodeUpkeep, auditLaneRuns, ...upstreamApplyChangelog, prRefine, ...prUnblock, workResolveIssue];
 
 const STEP = /^ {6}- name: (.*)$/;
 const STEP_ID = /^ {8}id: (.*)$/;

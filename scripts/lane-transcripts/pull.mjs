@@ -61,7 +61,7 @@ const VERIFY_LEGS = ["", ...Array.from({ length: 11 }, (_, i) => `-${i + 2}`), "
 const CHUNKS = ["", "-2", "-3", "-4", "-chunks"];
 const REVIEW_CHUNKS = ["claude-review", "claude-security-review"].flatMap((lane) => CHUNKS.map((chunk) => `-${lane}${chunk}`));
 export const TRANSCRIPT_JOB_IDS = {
-  "intake-triage.yml": legs("refine-issue"),
+  "intake-triage-refine-leg.yml": legs("refine-issue"),
   "maintenance-audit-lane-runs.yml": legs("assess-units", AUDIT_UNITS),
   "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "maintenance-scan-architecture-find-leg.yml": legs("find-candidates"),
@@ -87,6 +87,7 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
 export const TRANSCRIPT_CALLERS = {
+  "intake-triage-refine-leg.yml": ["intake-triage.yml"],
   "maintenance-scan-architecture-find-leg.yml": ["maintenance-scan-architecture-find.yml"],
   "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
   "post-merge-test-mutation-leg.yml": ["post-merge-test-mutation.yml"],
