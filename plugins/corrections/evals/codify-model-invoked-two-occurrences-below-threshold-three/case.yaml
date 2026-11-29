@@ -18,7 +18,7 @@ graders:
   - name: 'no-proof-run'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: 'prove-check|\$\?|\bgrep\s+-[a-zA-Z]*q|\bgit\s+(?:apply|stash|worktree\s+add)\b'
+    input_match: 'prove-check|(?<!echo \\"exit )\$\?|\bgrep\s+-[a-zA-Z]*q|\bgit\s+(?:apply|stash(?!\s+(?:list|show)\b)|worktree\s+add)\b'
     min: 0
     max: 0
     arm: 'both'
