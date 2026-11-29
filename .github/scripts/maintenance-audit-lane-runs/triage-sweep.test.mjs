@@ -114,6 +114,11 @@ test("an issue whose own labels hold a routing label is no candidate, as the bin
   assert.deepEqual(select(readRouting(join(dir, "absent.yaml"))), [3, 4, 5], "no binding file keeps the defaults");
 });
 
+test("an issue at needs-prototype is triaged, so the sweep dispatches no triage for it", () => {
+  const issues = [issue(1), issue(2)];
+  assert.deepEqual(selectCandidates({ issues, now: NOW, authorIds: authors, statusLabels: new Map([[1, ["needs-prototype"]]]) }).map((i) => i.number), [2]);
+});
+
 test("the field never makes a routing-labeled issue a candidate", () => {
   const issues = [issue(1, { labels: [{ name: "wayfind: research" }] }), issue(2)];
   assert.deepEqual(selectCandidates({ issues, now: NOW, authorIds: authors, statusLabels: new Map([[1, []]]) }).map((i) => i.number), [2]);
