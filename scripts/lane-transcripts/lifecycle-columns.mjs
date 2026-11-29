@@ -72,7 +72,7 @@ export function workCell(task) {
   const timing = `${task.runs_in_window >= COUNT_CAP ? `${COUNT_CAP}+` : task.runs_in_window} runs, median ${task.run_minutes} min per run`;
   if (!task.runs_read) return `${timing}; ${task.lane ? "no lane-outcome record in the runs read (rerun `work` with a larger `--runs`)" : "no lane-outcome record (Actions runs API)"}`;
   const m = task.median;
-  const parts = [m.turns !== null && `${m.turns} turns`, m.duration_min !== null && `${m.duration_min} min in the model`, m.cost_usd !== null && `$${m.cost_usd}`, m.tokens !== null && `${kilo(m.tokens)} tokens`, m.github_calls !== null && `${m.github_calls} GitHub calls`].filter(Boolean);
+  const parts = [m.turns !== null && `${m.turns} turns`, m.duration_min !== null && `${m.duration_min} min in the model`, m.tokens !== null && `${kilo(m.tokens)} tokens`, m.github_calls !== null && `${m.github_calls} GitHub calls`].filter(Boolean);
   return `${timing}; per run, median of ${task.runs_read} read: ${parts.join(", ")}${task.models.length ? `; ${task.models.join(", ")}` : ""}`;
 }
 
@@ -114,6 +114,21 @@ export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = 
     }
     return items;
   };
+  const recordsOf = (run) => {
+    const checkRuns = orNull(() => pages(`repos/${repo}/check-suites/${run.check_suite_id}/check-runs`, "check_runs"));
+    const ofRun = new Map();
+    for (const checkRun of (checkRuns ?? []).filter((c) => c.output?.annotations_count > 0)) {
+      const annotations = orNull(() => pages(`repos/${repo}/check-runs/${checkRun.id}/annotations`, null)) ?? [];
+      for (const { message } of annotations) {
+        const record = readRecord(message);
+        if (!record || (record.runId ?? run.id) !== run.id) continue;
+        const activity = record.activity ?? PREFIX.exec(String(message))?.[1] ?? null;
+        if (!ofRun.has(activity)) ofRun.set(activity, []);
+        ofRun.get(activity).push(record);
+      }
+    }
+    return ofRun;
+  };
   const tasks = [];
   try {
     const workflows = pages(`repos/${repo}/actions/workflows`, "workflows")
@@ -122,33 +137,27 @@ export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = 
       .map((p) => path.basename(p))
       .sort();
     for (const workflow of workflows) {
-      const listing = orNull(() => api(`repos/${repo}/actions/workflows/${workflow}/runs?status=completed&created=${since}..${until}&per_page=${PER_PAGE}&page=1`));
+      const listPage = (page) => orNull(() => api(`repos/${repo}/actions/workflows/${workflow}/runs?status=completed&created=${since}..${until}&per_page=${PER_PAGE}&page=${page}`));
+      const listing = listPage(1);
       if (!listing) continue;
       const runs = listing.workflow_runs ?? [];
       const base = { key: workflow, workflow, activity: null, lane: LANE_WORKFLOWS.includes(workflow), runs_in_window: listing.total_count ?? runs.length, run_minutes: round(median(runs.map(runMinutes)), 1), runs_read: 0 };
       const perKey = new Map();
-      const candidates = base.lane ? runs.filter((r) => r.head_repository?.id === r.repository?.id).slice(0, runsRead * TRIES_PER_RUN) : [];
+      const maxTries = runsRead * TRIES_PER_RUN;
       let withRecords = 0;
-      for (const run of candidates) {
-        if (withRecords >= runsRead) break;
-        const checkRuns = orNull(() => pages(`repos/${repo}/check-suites/${run.check_suite_id}/check-runs`, "check_runs"));
-        if (!checkRuns) continue;
-        const ofRun = new Map();
-        for (const checkRun of checkRuns.filter((c) => c.output?.annotations_count > 0)) {
-          const annotations = orNull(() => pages(`repos/${repo}/check-runs/${checkRun.id}/annotations`, null)) ?? [];
-          for (const { message } of annotations) {
-            const record = readRecord(message);
-            if (!record || (record.runId ?? run.id) !== run.id) continue;
-            const activity = record.activity ?? PREFIX.exec(String(message))?.[1] ?? null;
-            if (!ofRun.has(activity)) ofRun.set(activity, []);
-            ofRun.get(activity).push(record);
+      let tried = 0;
+      for (let page = 1, batch = base.lane ? runs : []; batch.length > 0 && withRecords < runsRead && tried < maxTries; batch = listPage(++page)?.workflow_runs ?? []) {
+        for (const run of batch.filter((r) => r.head_repository?.id === r.repository?.id)) {
+          if (withRecords >= runsRead || tried >= maxTries) break;
+          tried++;
+          const ofRun = recordsOf(run);
+          if (ofRun.size > 0) withRecords++;
+          for (const [activity, records] of ofRun) {
+            if (!perKey.has(activity)) perKey.set(activity, []);
+            perKey.get(activity).push(records);
           }
         }
-        if (ofRun.size > 0) withRecords++;
-        for (const [activity, records] of ofRun) {
-          if (!perKey.has(activity)) perKey.set(activity, []);
-          perKey.get(activity).push(records);
-        }
+        if (batch.length < PER_PAGE) break;
       }
       if (perKey.size === 0) tasks.push(base);
       for (const [activity, runRecords] of [...perKey].sort(([a], [b]) => String(a).localeCompare(String(b)))) {

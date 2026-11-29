@@ -67,7 +67,7 @@ test("work sums each run's records per activity and reports the median run; a wo
     report.tasks.map((t) => [t.key, t.cell]),
     [
       ["pr-merge.yml", "3 runs, median 4 min per run; no lane-outcome record (Actions runs API)"],
-      ["pr-verify.yml check-intent", "4 runs, median 15 min per run; per run, median of 2 read: 21 turns, 2 min in the model, $2, 2k tokens, 9 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"],
+      ["pr-verify.yml check-intent", "4 runs, median 15 min per run; per run, median of 2 read: 21 turns, 2 min in the model, 2k tokens, 9 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"],
     ],
   );
   assert.equal(report.budget_exhausted, false);
@@ -79,6 +79,27 @@ test("with --runs 1, a gated run with no record is passed over and the next run 
   assert.ok(deps.calls.some((url) => url.includes("check-suites/1040/")), "the newest run is tried first");
   assert.ok(!deps.calls.some((url) => url.includes("check-suites/1020/")), "reading stops once one run with records is read");
   assert.match(report.tasks.find((t) => t.key === "pr-verify.yml check-intent").cell, /median of 1 read: 12 turns/);
+});
+
+test("when the newest 100 runs hold no record, a larger --runs lists the next page and reads its runs; wall time stays on the newest 100", () => {
+  const gated = Array.from({ length: 100 }, (_, i) => laneRun(200 + i, 1));
+  const calls = [];
+  const deps = {
+    gh([, url]) {
+      calls.push(url);
+      const route = url.replace(`repos/${REPO}/`, "").replace(/\?.*$/, "");
+      const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
+      const body =
+        route === "actions/workflows" ? (page === 1 ? { workflows: [{ path: ".github/workflows/pr-verify.yml" }] } : { workflows: [] })
+        : route === "actions/workflows/pr-verify.yml/runs" ? { total_count: 101, workflow_runs: page === 1 ? gated : page === 2 ? [laneRun(101, 30)] : [] }
+        : route.startsWith("check-suites/") ? (page === 1 ? ROUTES[route] ?? { check_runs: [] } : { check_runs: [] })
+        : page === 1 ? ROUTES[route] : [];
+      return Buffer.from(JSON.stringify(body));
+    },
+  };
+  const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28", "--runs", "21"], { deps }).out);
+  assert.ok(calls.some((url) => url.includes("pr-verify.yml/runs?") && url.endsWith("page=2")), "the second page of the window is listed");
+  assert.deepEqual(report.tasks.map((t) => t.cell), ["101 runs, median 1 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"]);
 });
 
 test("a run count at the runs API's 2500 cap is shown as a floor", () => {
@@ -102,7 +123,7 @@ test("a run whose check runs fail to read is left out, named on stderr, and the 
   assert.equal(result.code, 0);
   const report = JSON.parse(result.out);
   assert.equal(report.fetch_failed, 1);
-  assert.equal(report.tasks.find((t) => t.key === "pr-verify.yml check-intent").cell, "4 runs, median 15 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, $1.5, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5");
+  assert.equal(report.tasks.find((t) => t.key === "pr-verify.yml check-intent").cell, "4 runs, median 15 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5");
   assert.match(result.err, /check-suites\/1020\/check-runs: gh exited 1/);
 });
 

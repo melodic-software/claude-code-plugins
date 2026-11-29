@@ -216,9 +216,11 @@ today in UTC, the time CI keeps a transcript artifact, so both columns cover one
 - `work` needs only `gh`, and a lane can run it. For every workflow with completed runs in the
   window it counts them and takes the median wall time of the newest 100 (the Actions runs API).
   For a workflow in `LANE_WORKFLOWS` it reads the lane-outcome records of its newest `--runs` (5)
-  runs from their check runs' annotations, sums each run's records per activity, and reports the
-  median turns, model time, cost, tokens and GitHub calls, and the models. A fork's run is not
-  read. It stops at `--budget` (600) `gh` calls and keeps what it read, or at the first rate limit,
+  record-bearing runs from their check runs' annotations, trying up to 5 runs per run read and
+  listing older pages of the window when the newest 100 run out, sums each run's records per
+  activity, and reports the median turns, model time, cost, tokens and GitHub calls, and the
+  models. The `cell` leaves the cost out, since the map is a doc
+  ([cost claims](../../.claude/rules/cost-claims.md)). A fork's run is not read. It stops at `--budget` (600) `gh` calls and keeps what it read, or at the first rate limit,
   exiting 1.
 - `skills` counts, per lane and activity, each Skill tool call's skill and each Agent or Task tool
   call's subagent type in the transcripts `pull` already opened into the sink. It never opens a
