@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.0.8] - 2026-11-29
+
+### Changed
+
+- security-review no longer describes zizmor's GitHub Actions hardening lane as advisory.
+
 ## [13.0.7] - 2026-11-29
 
 ### Changed

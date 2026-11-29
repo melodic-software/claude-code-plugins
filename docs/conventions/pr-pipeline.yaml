@@ -1086,6 +1086,8 @@ merge:
         class: gate
       - glob: ".github/workflows/post-merge-file-demotion-issues.yml"
         class: gate
+      - glob: ".github/workflows/post-merge-test-mutation-leg.yml"
+        class: gate
       - glob: ".github/workflows/post-merge-test-mutation.yml"
         class: gate
       - glob: ".github/workflows/pr-dispatch-feedback.yml"

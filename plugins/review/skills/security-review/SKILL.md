@@ -179,7 +179,7 @@ older wrapper), the globs are `.github/standards/trusted-actors/**`,
 `.github/actions/check-trusted-trigger/**`, `**/CODEOWNERS` and `**/.gitmodules`. The match alone
 is not a finding and holds nothing.
 
-GitHub Actions hardening is zizmor's advisory lane: dangerous triggers such as
+GitHub Actions hardening is zizmor's lane: dangerous triggers such as
 `pull_request_target` or `workflow_run` running untrusted code with secrets,
 expression injection through the `github` context inside `run:` blocks,
 permission-widening changes to a workflow's `permissions:` or to settings /
