@@ -227,7 +227,7 @@ its tool and its target (a path, a command or the denied hosts), on one line
 (with-arm Glob `<path>`): the target
 redacted by the plugin's vendored gitleaks redactor (scripts/redact.py), its
 whitespace collapsed and cut to TARGET_CHARS, a call repeated across runs named
-once with its count, at most DENIED_SHOWN of them; with no redactor loaded, or
+once per arm with its count, at most DENIED_SHOWN of them; with no redactor loaded, or
 one failing closed, it names each arm and tool only. The line before it counts the runs that ran Bash, decides nothing,
 and names no case, command or trace text, so it may be published:
 `bash ran: with <a> of <b>, without <c> of <d>[, unknown <n>][, absent tool <m>]`.
