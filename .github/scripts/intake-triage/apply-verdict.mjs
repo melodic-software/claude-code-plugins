@@ -481,7 +481,12 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
     throw new Error(`#${number}'s lane comment was last written before this run started; this run's triage wrote none`);
   }
 
-  const verdict = parseVerdict(comment.body, dimensionsConfig, env.VERDICT);
+  const parsed = parseVerdict(comment.body, dimensionsConfig, env.VERDICT);
+  const prototypeMapped = statusConfig === null || Object.values(statusConfig.options ?? {}).includes(NEEDS_PROTOTYPE);
+  if (parsed.prototype && !prototypeMapped) {
+    log(`::warning title=apply-verdict::#${number}'s verdict asks for a prototype, but models.issue-status maps no ${NEEDS_PROTOTYPE} option, so the verdict applies as if it did not`);
+  }
+  const verdict = prototypeMapped ? parsed : { ...parsed, prototype: false };
   const issueLabels = labelNames(issue);
   const labels = statusOf ? await statusOf(number, issueLabels) : issueLabels;
   const fields = await readFields(github, repository, number, fieldSetters);

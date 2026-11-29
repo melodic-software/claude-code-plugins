@@ -2723,4 +2723,25 @@ describe("a needs-prototype verdict", () => {
     assert.ok(posted.body.body.includes(`\`${NEEDS_PROTOTYPE}\``), posted.body.body);
     assert.ok(!fake.calls.some(({ method, path }) => method === "POST" && path.endsWith("/labels")), "the status is a field option, never a label");
   });
+
+  test("while models.issue-status maps no needs-prototype option, the verdict applies as ready", async () => {
+    const unmapped = {
+      ...STATUS_CONFIG,
+      options: Object.fromEntries(Object.entries(STATUS_CONFIG.options).filter(([, state]) => state !== NEEDS_PROTOTYPE)),
+    };
+    const fake = fakeGitHub({ comments: [laneComment()] });
+    const lines = [];
+    const result = await run({
+      env: { ...ENV, VERDICT: typed() },
+      github: fake.github,
+      dimensionsConfig: DIMS,
+      fieldSetters: noSetters,
+      setStatus: fake.setStatus,
+      statusConfig: unmapped,
+      log: (line) => lines.push(line),
+    });
+    assert.equal(result.outcome, "ready");
+    assert.deepEqual(states(fake.calls), ["ready"]);
+    assert.ok(lines.some((line) => line.includes("maps no needs-prototype option")), "the run says why it did not ask for a prototype");
+  });
 });
