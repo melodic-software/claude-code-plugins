@@ -282,8 +282,10 @@ A conflict that clears with the head unchanged (main moved again) leaves the fai
 until a push or a person replaces it. An `address-feedback` or `fix-ci` failing status stays too
 when a person resolves the threads or gets the checks green on that head: a `pr-unblock` dispatch
 of that activity then finds the cause gone and clears it. On a lanes App pull request the
-dispatchers start that run themselves, once per stop: `pr-dispatch-feedback.yml`'s sweep for an
-`address-feedback` stop with no unresolved thread left (`sweepStale`), and `pr-unblock-dispatch.yml`
+dispatchers start that run themselves: `pr-dispatch-feedback.yml`'s sweep for an
+`address-feedback` stop with no unresolved thread left (`sweepStale`), while no run of the activity
+since the stop is still going and fewer than `SWEEP_HEAD_CAP` (3) have finished leaving it (a
+`dispatcher-stale` run, for one, clears nothing), and once per stop `pr-unblock-dispatch.yml`
 for a `fix-ci` stop whose head's checks all pass (`staleStop`). On any other pull request a person
 dispatches it.
 
