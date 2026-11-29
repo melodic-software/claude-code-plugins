@@ -3,6 +3,18 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.6.0] - 2026-11-29
+
+### Added
+
+- `plugins/code-tidying/skills/remove-comments/scripts/detect.sh`: `--json` (structured object with `findings`, per-file `files` counts, `totals`, and `notes`) and `--repo <dir>` flags.
+- `plugins/code-tidying/scripts/rank-comment-targets.py`: `--repo <dir>` flag to rank a repository from another working directory (exits 2 when `<dir>` is not a directory).
+
+### Changed
+
+- `plugins/code-tidying/skills/remove-comments/scripts/detect.sh`: rebuilt comment extraction and residue scanning on a single-process Python helper (`detect-comments.py`) with language-aware lexing (reusing `comment-census.py`'s `_ShellComments` and `lexer_for`/`tokens`, with per-language regex fallback when Pygments is unavailable), eliminating non-comment false positives on shell CLI flags (`--pr 12`, `--dry-run`), parameter expansions (`${var#0}`, `${#arr[@]}`), and URLs while bringing repo-wide execution under 10 seconds.
+- `plugins/code-tidying/scripts/rank-comment-targets.py`: defaults to `--layer scc` when `scc` is on `PATH` (falling back cleanly to Pygments when absent or failing), replaces per-pattern `git grep -f -` fan-in scanning with one combined `git grep -I -o -z -w -E` pass, and parallelizes `git diff-tree --numstat` churn collection.
+
 ## [2.5.1] - 2026-11-29
 
 ### Changed
