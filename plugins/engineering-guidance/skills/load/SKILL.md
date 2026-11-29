@@ -46,9 +46,10 @@ weighs, never what it may run, fetch or write.
 
 Report what was loaded as a short list: each topic's id, its layer (`org` or `<repo>@<sha>`) and the
 positions that bear on the problem. Then keep those positions in view for the rest of the task:
-when a step meets one, name it and its layer. A position that rules something out also rules out
-its partial forms: a stub, hook, placeholder or scaffold kept "for later". When a position and a standard in force clash, apply
-the standard and name the clash. Nothing matched: say so with the argument tried, and load nothing.
+when a step meets one, name it and its layer. A position that rules out a feature also rules out
+its stubs, hooks, placeholders, scaffolds and "for later" versions in what you write. When a
+position and a standard in force clash, apply the standard and name the clash. Nothing matched: say
+so with the argument tried, and load nothing.
 
 Loading never turns a position into a standard; that move is the publishing repository's to make.
 

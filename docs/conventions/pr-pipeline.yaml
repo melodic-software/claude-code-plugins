@@ -369,6 +369,18 @@ activities:
     effect: mutate-tracker
     gating: advisory
     reads-untrusted: true
+  push-prototype-branch:
+    script: .github/scripts/work-prototype-issue/publish.mjs
+    args: push
+    effect: mutate-branch
+    gating: advisory
+    reads-untrusted: true
+  post-prototype-comment:
+    script: .github/scripts/work-prototype-issue/publish.mjs
+    args: comment
+    effect: publish-artifact
+    gating: advisory
+    reads-untrusted: true
 
 lanes:
   work-resolve-issue:
@@ -497,6 +509,12 @@ lanes:
     stage: verify
   pr-verify:
     stage: verify
+  work-prototype-issue:
+    stage: build
+    slots:
+      - activity: push-prototype-branch
+      - activity: post-prototype-comment
+        needs: [push-prototype-branch]
 
 models:
   profiles:
@@ -984,6 +1002,20 @@ merge:
         class: enforcement
       - glob: ".github/scripts/maintenance-scan-architecture/prompt.md"
         class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/gate.mjs"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/lane.mjs"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/model-tools.json"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/prepare-working-tree.sh"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/prompt.md"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/prototype.schema.json"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/publish.mjs"
+        class: enforcement
       - glob: "plugins/improvement/lib/state-key.sh"
         class: enforcement
       - glob: "plugins/improvement/scripts/filing-plan.mjs"
@@ -1168,6 +1200,10 @@ merge:
       - glob: ".github/workflows/release-publish-plugins.yml"
         class: gate
       - glob: ".github/workflows/upstream-apply-changelog.yml"
+        class: gate
+      - glob: ".github/workflows/work-prototype-issue-build.yml"
+        class: gate
+      - glob: ".github/workflows/work-prototype-issue.yml"
         class: gate
       - glob: ".github/workflows/work-resolve-issue.yml"
         class: gate

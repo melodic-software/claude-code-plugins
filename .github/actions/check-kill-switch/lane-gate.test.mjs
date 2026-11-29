@@ -233,6 +233,7 @@ const LANE_GATES = {
   "pr-verify.yml check-intent-fallback": "pr-verify",
   "pr-verify.yml check-intent-subscription": "pr-verify",
   "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
+  "work-prototype-issue.yml gate": "work-prototype-issue",
   "work-unblock.yml label-unblocked": "work-unblock",
   "work-unblock.yml publish-lane-level": "work-unblock",
 };
