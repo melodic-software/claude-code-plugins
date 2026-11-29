@@ -14,8 +14,8 @@ Usage:
 
   run               run <command> in the tree at <sha> and record its result: `pass` on exit 0;
                     on a failure, run it again in a throwaway worktree at the merge-base of
-                    <sha> and --base, and record `base-fail` when every failing test of the
-                    head also fails there (by failing test names, or by the same exit status
+                    <sha> and --base, and record `base-fail` when the same set of tests
+                    fails there (by failing test names, or by the same exit status
                     when neither run's output names a failing test), otherwise `fail`
   --head            the head commit the result binds to
   --result          the verify gate's result
@@ -134,7 +134,7 @@ base_fail_line() {
     shown=$(printf '%s, ' "${@:1:10}")
     shown="${shown%, }"
     ((n <= 10)) || shown+=" and $((n - 10)) more"
-    printf 'verify: base-fail on head %s: the %d failing test(s) also fail on base %s (compared by failing test names): %s\n' "$head" "$n" "$base" "$shown"
+    printf 'verify: base-fail on head %s: the same %d test(s) fail on base %s (compared by failing test names): %s\n' "$head" "$n" "$base" "$shown"
   else
     printf 'verify: base-fail on head %s: the command fails with the same exit status on base %s (compared by exit status: no failing test names in the output)\n' "$head" "$base"
   fi
@@ -176,6 +176,8 @@ if [[ "$CMD" == run ]]; then
   if ((${#head_names[@]})); then
     mapfile -t new < <(LC_ALL=C comm -23 <(printf '%s\n' "${head_names[@]}") <(printf '%s\n' ${base_names[@]+"${base_names[@]}"}))
     ((${#new[@]} == 0)) || refuse "$(printf '%d failing test(s) do not fail on base %s: ' "${#new[@]}" "$base_sha")$(printf '%s, ' "${new[@]}" | sed 's/, $//')"
+    ((${#base_names[@]} == ${#head_names[@]})) ||
+      refuse "base $base_sha fails $((${#base_names[@]} - ${#head_names[@]})) test(s) the head does not, so the failing sets differ"
     store base-fail "base $base_sha" "method names" "${head_names[@]/#/failing }"
     base_fail_line "$HEAD_SHA" "$base_sha" names "${head_names[@]}"
   else

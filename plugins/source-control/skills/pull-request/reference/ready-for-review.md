@@ -460,13 +460,14 @@ it was ready. `ci-status` gates the merge either way.
   ```
 
   A pass records `pass`. A failure is run again, by the same command, in a throwaway worktree at
-  the merge-base of the head and `$REMOTE/$BASE`, and records `base-fail` when every failing test
-  of the head also fails there: the failure predates the pull request. The comparison is by the
-  failing test names the output gives (TAP `not ok`, pytest `FAILED`, go `--- FAIL:`, Pester,
-  dotnet, the spec reporters' cross marks, and this repository's test helpers), or, when neither
-  run names one, by the same non-zero exit status, which is weaker and the record says so. A
-  failing test the base does not have, a base that passes, or a base that cannot be checked out
-  records `fail`, and the command's stderr names why. `base-fail` does not stop the flip; its
+  the merge-base of the head and `$REMOTE/$BASE`, and records `base-fail` when the same set of
+  tests fails there: the failure predates the pull request. The comparison is by the failing test
+  names the output gives (TAP `not ok`, pytest `FAILED`, go `--- FAIL:`, Pester, dotnet, the spec
+  reporters' cross marks, and this repository's test helpers), or, when neither run names one, by
+  the same non-zero exit status, which is weaker and the record says so. A failing test the base
+  does not have, a base that fails tests the head does not (a base worktree without the head's
+  setup can fail everything), a base that passes, or a base that cannot be checked out records
+  `fail`, and the command's stderr names why. `base-fail` does not stop the flip; its
   one line, naming the base commit and the failing tests, goes in the 2.5.7 report. A command
   whose selection depends on the diff, such as `scripts/check-affected.sh`, finds nothing to check
   on the base, so its failures record `fail`.

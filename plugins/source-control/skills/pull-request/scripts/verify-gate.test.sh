@@ -193,6 +193,8 @@ C2=$(commit c2)
 printf 'a\nb\nc\n' >"$RR/failures.txt"
 echo 7 >"$RR/code.txt"
 C3=$(commit c3)
+printf 'a\n' >"$RR/failures.txt"
+C4=$(commit c4)
 git -C "$RR" worktree add -q --detach "$RT" "$C2"
 run_at() {
   local head="$1" base="$2"
@@ -216,6 +218,10 @@ assert_exit "a head that adds a failing test: run exits 3" 3 "$?"
 assert_contains "the refusal names the new failure" "$out" "1 failing test(s) do not fail on base $C1: c"
 bash "$SCRIPT" check --head "$C3" --dir "$RT" >/dev/null 2>&1
 assert_exit "a head that adds a failing test: fail blocks the flip" 3 "$?"
+
+out=$(run_at "$C4" "$C3" bash run-tests.sh 2>&1)
+assert_exit "a base failing tests the head does not: run exits 3" 3 "$?"
+assert_contains "the refusal says the failing sets differ" "$out" "fails 2 test(s) the head does not"
 
 out=$(run_at "$C1" "$C0" bash run-tests.sh 2>&1)
 assert_exit "a base that passes: run exits 3" 3 "$?"
