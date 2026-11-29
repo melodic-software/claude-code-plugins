@@ -476,7 +476,7 @@ def test_input_that_does_not_parse_hashes_its_bytes(tmp_path, monkeypatch, relat
 def test_byte_order_mark_the_redactor_rejects_changes_the_json_digest(tmp_path, monkeypatch):
     relative = "vendor/gitleaks/gitleaks-rules.json"
     plain = digest_of(monkeypatch, tmp_path, relative, JSON_BEFORE)
-    assert digest_of(monkeypatch, tmp_path, relative, "﻿" + JSON_BEFORE) != plain
+    assert digest_of(monkeypatch, tmp_path, relative, "\ufeff" + JSON_BEFORE) != plain
 
 
 def test_missing_inputs_hash_without_raising(tmp_path, monkeypatch):

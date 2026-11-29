@@ -131,8 +131,8 @@ D/audit-sessions/
   in `COLLECTOR_INPUTS` in `collect.py`, CRLF read as LF, each hashed in its `code_form`: a
   Python file's AST without docstrings, a JSON file re-serialized with sorted keys, a shell file
   without blank and comment-only lines. A comment, docstring or formatting edit keeps the digest; a
-  Python or JSON file that does not parse is hashed as its bytes. A record without the digest is
-  re-ingested once.
+  Python or JSON file that does not parse is hashed as its bytes. A Python upgrade can change the AST
+  dump and so the digest, costing one re-read. A record without the digest is re-ingested once.
 - New fields are added within v2, and readers treat a missing field as null.
 - A breaking change moves the store to the next `store/v<n>/` and ships a migrator in `collect.py`.
   The store cannot be rebuilt from transcripts after Claude Code has swept them.
