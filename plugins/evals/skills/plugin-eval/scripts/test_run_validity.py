@@ -1350,6 +1350,38 @@ class RunValidityTest(unittest.TestCase):
             proc, _ = self.bash_trace(name, [(True, text)])
             self.assertIn("check session started: PASS", proc.stdout, name)
 
+    def test_a_read_only_sandbox_protected_path_in_the_workspace_passes(self):
+        clean = "git reset --hard HEAD && git clean -fdx"
+        text = (
+            "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
+            "warning: failed to remove .bashrc: Device or resource busy\n"
+            "warning: failed to remove .claude/agents/: Read-only file system\n"
+            "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
+            "warning: failed to remove ./.git/hooks: Read-only file system\n"
+            "warning: failed to remove .vscode: Read-only file system\n"
+            "Removing dist/"
+        )
+        proc, _ = self.bash_trace("sb-protected/out/trace.jsonl", [(True, text, clean)])
+        self.assertIn("check session started: PASS", proc.stdout)
+
+    def test_a_read_only_unprotected_path_beside_a_protected_one_is_invalid(self):
+        for name, path in (
+            ("sb-protected-and-not", "dist/app.js"),
+            ("sb-claude-lookalike", ".claude-notes"),
+            ("sb-claude-unprotected", ".claude/cache/out.json"),
+            ("sb-git-lookalike", ".git/ORIG_HEAD.lock"),
+        ):
+            text = (
+                "Exit code 1\n"
+                "warning: failed to remove .claude/commands: Read-only file system\n"
+                "warning: failed to remove %s: Read-only file system" % path
+            )
+            proc, _ = self.bash_trace(
+                name + "/out/trace.jsonl", [(True, text, "git clean -fdx")]
+            )
+            self.assertVerdict(proc, "INVALID", 1)
+            self.assertOneCause(proc, "read-only file system")
+
     def test_a_successful_bash_result_quoting_read_only_passes(self):
         proc, _ = self.bash_trace(
             "ro-grep.jsonl", [(False, "records.md:66: cwd-6a70: Read-only file system")]
