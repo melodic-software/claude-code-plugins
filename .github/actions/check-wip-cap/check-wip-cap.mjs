@@ -137,7 +137,7 @@ export async function readLaneWip(github, { repo, bot = DEFAULT_BOT, now, window
   })))?.items ?? null;
   const merged = await count(`repo:${repo} is:pr is:merged ${author} merged:>=${since}`);
   if (pauseOnly) {
-    return { open, merged, admitted: null, queued: null, queuedUnlisted: null, blocked: [], searchIncomplete, pauseOnly };
+    return { open, merged, admitted: null, queued: null, blocked: [], searchIncomplete, pauseOnly };
   }
   const admitted = await count(`repo:${repo} is:pr ${author} created:>=${since}`);
   const routed = (names) => routingLabel(names.filter((name) => typeof name === "string"), routing) !== null;
@@ -145,13 +145,13 @@ export async function readLaneWip(github, { repo, bot = DEFAULT_BOT, now, window
     try {
       checkBudget();
       const listed = await statusOf.queued?.();
-      return listed ? { items: listed.filter((issue) => isQueued(issue.names) && !routed(issue.names)).map((issue) => issue.number), unlisted: 0 } : null;
+      return listed ? listed.filter((issue) => isQueued(issue.names) && !routed(issue.names)).map((issue) => issue.number) : null;
     } catch {
       return null;
     }
   };
   const queued = await listQueued();
-  for (const pr of queued?.items?.length ? (open ?? []) : []) {
+  for (const pr of queued?.length ? (open ?? []) : []) {
     if (pr.issue === null && Number.isSafeInteger(pr.number) && pr.number > 0) {
       pr.issue = await github("GET", `/repos/${repo}/pulls/${pr.number}`).then(
         (pull) => laneBranchIssue(pull?.head?.ref),
@@ -161,7 +161,7 @@ export async function readLaneWip(github, { repo, bot = DEFAULT_BOT, now, window
   }
   const named = new Set(open?.map((pr) => pr.issue) ?? []);
   const blocked = [];
-  const unnamed = open === null ? [] : (queued?.items ?? []).filter((number) => !named.has(number) && Number.isSafeInteger(number) && number > 0);
+  const unnamed = open === null ? [] : (queued ?? []).filter((number) => !named.has(number) && Number.isSafeInteger(number) && number > 0);
   for (const number of unnamed.slice(0, BLOCKER_READS)) {
     try {
       if ((await stillBlocking(await blockersOf(github, `/repos/${repo}/issues/${number}`), repo, async () => true, async () => true)).length > 0) {
@@ -170,13 +170,13 @@ export async function readLaneWip(github, { repo, bot = DEFAULT_BOT, now, window
     } catch {
     }
   }
-  return { open, merged, admitted, queued: queued?.items ?? null, queuedUnlisted: queued?.unlisted ?? null, blocked, searchIncomplete };
+  return { open, merged, admitted, queued, blocked, searchIncomplete };
 }
 
 const round = (value, places) => (value === null ? null : Number(value.toFixed(places)));
 
 export function wipStatus(
-  { open, merged, admitted, queued = null, queuedUnlisted = 0, blocked = [], searchIncomplete = false, pauseOnly = false },
+  { open, merged, admitted, queued = null, blocked = [], searchIncomplete = false, pauseOnly = false },
   { limits, wip, now, configError = false },
 ) {
   const window = wip["merge-rate-window-hours"];
@@ -199,20 +199,17 @@ export function wipStatus(
   const perHour = Math.max(computed ? (admission["admission-factor"] * merged) / window : 0, admission["admission-min-per-hour"]);
   const queuedCap = Number((perHour * window).toFixed(9));
   const named = new Set(open?.map((pr) => pr.issue) ?? []);
-  const truncated = (queuedUnlisted ?? 0) > 0;
   const waiting = new Set(blocked);
   const queuedIssues =
-    queued === null || open === null ? null : queued.filter((number) => !named.has(number) && !waiting.has(number)).length + (queuedUnlisted ?? 0);
+    queued === null || open === null ? null : queued.filter((number) => !named.has(number) && !waiting.has(number)).length;
   const queuedTotal = queuedIssues === null ? null : queuedIssues + heldCount;
-  const queuedOver = queuedTotal !== null && (truncated || queuedTotal >= queuedCap - 1e-9);
+  const queuedOver = queuedTotal !== null && queuedTotal >= queuedCap - 1e-9;
   const unknown = configError ? "config-unreadable" : searchIncomplete ? "search-incomplete" : null;
   const room = unknown
     ? 0
     : !pausing || queuedTotal === null || pauseOnly
       ? null
-      : truncated
-        ? 0
-        : Math.max(0, Math.ceil(queuedCap - queuedTotal - 1e-9));
+      : Math.max(0, Math.ceil(queuedCap - queuedTotal - 1e-9));
   return {
     countable_lane_prs: countable,
     held_lane_prs: heldCount,
@@ -231,7 +228,6 @@ export function wipStatus(
     admission_cap: admissionCap,
     opened_to_merged_ratio: wip["opened-to-merged-ratio"],
     queued_issues: queuedIssues,
-    queued_truncated: queuedIssues === null ? null : truncated,
     queued_total: queuedTotal,
     queued_cap: round(queuedCap, 3),
     admission_factor: admission["admission-factor"],
@@ -312,7 +308,7 @@ export async function main({ env = process.env, github, now = Date.now(), log = 
   };
   const read = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)
     ? await checkWip(github, { repo, bot: env.LANES_BOT_LOGIN || DEFAULT_BOT, now, limits, wip, remaining: rate.remaining, pauseOnly: env.WIP_READS === "pause", configError, statusOf, routing: readRouting(join(basePath, "docs/conventions/work-items.yaml"), { who: "check-wip-cap", log }) })
-    : wipStatus({ open: null, merged: null, admitted: null, queued: null, queuedUnlisted: null }, { limits, wip, now, configError });
+    : wipStatus({ open: null, merged: null, admitted: null, queued: null }, { limits, wip, now, configError });
   const unread = configError
     ? "the base config could not be read"
     : read.countable_lane_prs === null

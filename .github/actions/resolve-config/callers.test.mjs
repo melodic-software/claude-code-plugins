@@ -302,7 +302,7 @@ test("intake-triage.yml: intake runs triage-issue in the read runner's verdict m
   assert.deepEqual(intake.needs, ["check-born-triaged", "check-kill-switch"]);
   assert.deepEqual(dispatcher.needs, ["check-born-triaged", "check-kill-switch"]);
   const killSwitch = jobs["check-kill-switch"];
-  assertKillSwitchJob(killSwitch, { starts: true, notice: "{why} this triage and the needs-triage label (reason: {reason}, cause {cause})" });
+  assertKillSwitchJob(killSwitch, { starts: true, notice: "{why} this triage (reason: {reason}, cause {cause})" });
   const killRuns = (event, action, ref = "refs/heads/main") =>
     evaluate(killSwitch.if, { "github.event_name": event, "github.event.action": action, "github.ref": ref });
   assert.equal(killRuns("issues", "opened"), true);

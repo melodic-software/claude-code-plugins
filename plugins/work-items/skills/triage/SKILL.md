@@ -74,6 +74,13 @@ The `status:` axis holds one value at a time: the edit that applies a `status:`
 value removes every other `status:` label on the item. So `status: ready`, applied in the edit that
 posts the brief, replaces `status: confirmed`, and the edit that applies `needs-reporter-info` removes it too.
 
+On Work status field storage (tracker seam "Reading an item's status", step 1 reads `field`), each
+state and side exit above is the item's Work status value, not a label: raw is unset or
+`needs-triage`, verified `confirmed`, briefed `ready`, autonomous-eligible `agent-ready`, and the
+side exits `needs-reporter-info`, `needs-owner-decision`, `needs-spec` and `needs-human`. Every
+write in this skill that names one of those labels writes the field value instead
+([`context/apply-outcome.md`](context/apply-outcome.md), "Status on field storage").
+
 **A briefed item takes one of three exits**, distinguished by the decision its brief carries:
 
 - **delegable**. Fully specified with no open decision → autonomous-eligible role (default `agent-ready`) ([`context/apply-outcome.md`](context/apply-outcome.md), "The role label needs a trusted author"). The work-loop's intake sweep escalates this exit and the decision-defaulted one with a proposed role-label swap instead, unless its launch prompt opts in ("Work-loop intake sweep: propose, never admit" in the same file).
@@ -279,8 +286,8 @@ test. It runs no state machine and changes nothing but that label and that statu
    triage workflow step 5, which only an autonomous-eligible label edit triggers, does not apply.
    Once no hold remains, the field included, `list-frontier --autonomous` lists it again, and an
    attended `/work-items:work` run can pick it from there. The issue lane and the work loop do not admit it: they admit only on the
-   autonomous-eligible role label. A person who wants a lane to take it applies the
-   autonomous-eligible role label to it directly: with no role label and no trusted marker,
+   autonomous-eligible role label, or on field storage the Work status `agent-ready`. A person who
+   wants a lane to take it applies that label or value directly: with neither and no trusted marker,
    `/work-items:attend-queue` does not list it. Any pull request that closes it is still held for a
    maintainer by its `Decision defaulted` line.
 5. **Unattended** (an autonomous lane, CI, or any run with no operator turn): report the count and
@@ -423,7 +430,7 @@ Then run these checks:
 Classify **bug vs enhancement** first (bugs get reproduced; rejected enhancements get ledgered). Then recommend:
 
 - **Type**. Bug → `Bug`; enhancement → `Feature` (or `Task` for tracked non-feature work). Native GitHub Issue Type on org repos, set through the seam; `type:` label on personal / non-org repos. Title: read the house style ([`${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md`](${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md)). When the open item's title breaks it, the recommendation includes the corrected title, applied in step 5. The adapter has no write for an existing item's native type, so report a wrong type in the triage comment ("Triage comment" in [context/apply-outcome.md](context/apply-outcome.md)).
-- **Priority**. Resolve where priority lives and its live set at action entry ([`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) "Setting an item's priority"; members are never snapshotted here), and assess only from members of that set. Default to the set's **assessed-default** tier, the mid-urgency member when the set follows the conventional critical/high/medium/low ordering (e.g. `medium`, if present), when no directive, category rule, or severity signal sets one. Reserve the next tier up (e.g. `high`) for items that block other work or carry an imminent external deadline; the top tier (e.g. `critical`) keeps its existing critical semantics. A live set that doesn't follow that ordering has no default to infer by convention: ask, or set no priority. When a directive or category rule sets the priority **above** the finding's self-labeled severity, record the original severity in the triage comment (e.g. `priority set to <resolved name> by <rule>; reporter severity: <sev>`) so implementers can sub-sort within a priority band. No new options or labels. This triage-assessed default is deliberately distinct from `/work-items:track add`, which without `--priority` sets none and leaves only the `needs-triage` floor.
+- **Priority**. Resolve where priority lives and its live set at action entry ([`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) "Setting an item's priority"; members are never snapshotted here), and assess only from members of that set. Default to the set's **assessed-default** tier, the mid-urgency member when the set follows the conventional critical/high/medium/low ordering (e.g. `medium`, if present), when no directive, category rule, or severity signal sets one. Reserve the next tier up (e.g. `high`) for items that block other work or carry an imminent external deadline; the top tier (e.g. `critical`) keeps its existing critical semantics. A live set that doesn't follow that ordering has no default to infer by convention: ask, or set no priority. When a directive or category rule sets the priority **above** the finding's self-labeled severity, record the original severity in the triage comment (e.g. `priority set to <resolved name> by <rule>; reporter severity: <sev>`) so implementers can sub-sort within a priority band. No new options or labels. This triage-assessed default is deliberately distinct from `/work-items:track add`, which without `--priority` sets none and leaves only the `needs-triage` floor (on field storage, the unset Work status).
 - **Target state**, from the state machine above: needs-info, or one of the three briefed exits (delegable, decision-defaulted, human-gated). For a briefed item that carries a decision, apply the **routing test**: is the alternative reversible/maintainer-vetoable (→ **decision-defaulted**: autonomous-eligible role + `status: ready`, recorded with a `Decision defaulted: X — veto before merge` comment) or genuinely open: open design space, product intent, or cross-repo policy (→ **human-gated**, per the label test)? The recommendation, and the routing call itself, carry a `Basis:` per the decision-defaulted exit above.
 
 **Direction gate.** Recommending is read-only; the gate governs *mutation*, labels, comments, closes, item creation, and which side of it you are on is fixed by how triage was invoked:

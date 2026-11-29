@@ -154,7 +154,8 @@ function world({
       const params = new URL(path, "https://x").searchParams;
       if (!params.has("labels") && params.get("state") === "open") {
         assert.equal(`${params.get("sort")} ${params.get("direction")}`, "updated asc");
-        return listed([...ready, ...openIssues]);
+        const shown = [...ready, ...openIssues];
+        return listed([...shown, ...openReady.filter((item) => !shown.some((one) => one.number === item.number))]);
       }
       if (params.get("labels") === "agent-ready" && params.get("sort") === "created") {
         assert.equal(params.get("state"), "open");
@@ -342,7 +343,7 @@ function world({
     leaveAgentReady: async (number, state) => readsAgentReady(number) && calls.push(`LEAVE ${number} ${state}`),
     restart: async (number) => calls.push(`RESTART ${number}`),
   };
-  return { github: Object.assign(github, { writer, deferred }), calls, writer };
+  return { github: Object.assign(github, { writer, deferred, openReady }), calls, writer };
 }
 
 function envFor(event = {}, extra = {}) {
@@ -821,13 +822,19 @@ const SINCE = "2026-10-16T09:00:00.000Z";
 const LANES_BOT = { id: LANES_APP_ID, login: "melodic-automation-lanes[bot]", type: "Bot" };
 const closedAt = (number, at, closer = LANES_BOT, graphCloser = mergedPr({ number: 900 + number })) =>
   issue(number, { state: "closed", at, closer, graphCloser });
-const deferredListing = (github) =>
-  github?.deferred?.length
-    ? async (states) => (states?.length === 1 && states[0] === "deferred" ? github.deferred.map((item) => ({ ...item, created_at: item.created_at ?? "2026-10-01T00:00:00Z", state: "deferred" })) : null)
+const onAgentReady = (item) => (item.labels ?? []).some((label) => (label?.name ?? label) === "agent-ready");
+const worldListing = (github) =>
+  github?.deferred?.length || github?.openReady?.length
+    ? async (states) => {
+        if (states?.length === 1 && states[0] === "deferred") {
+          return github.deferred.map((item) => ({ ...item, created_at: item.created_at ?? "2026-10-01T00:00:00Z", state: "deferred" }));
+        }
+        return states?.includes("agent-ready") ? github.openReady.filter(onAgentReady).map((item) => ({ ...item, state: "agent-ready" })) : null;
+      }
     : undefined;
 const sweep = (args, extra = {}) =>
   main({
-    byStatus: deferredListing(args.github),
+    byStatus: worldListing(args.github) ?? worldListing(args.actions),
     now: NOW,
     env: envFor({ schedule: "47 * * * *" }, {
       GITHUB_EVENT_NAME: "schedule",
@@ -1167,11 +1174,17 @@ test("sweeps held in a row keep the window back, up to the 6-hour limit", async 
 });
 
 test("a failed listing of the open or agent-ready issues holds with a notice while the rest of the sweep runs", async (t) => {
+  const failedReady = async (states) => {
+    if (states?.includes("agent-ready")) {
+      throw new Error("POST /graphql failed with status 500");
+    }
+    return null;
+  };
   const listings = [
-    [`/repos/${REPO}/issues?state=open&sort=updated`, "open"],
-    [`/repos/${REPO}/issues?state=open&labels=agent-ready`, "agent-ready"],
+    [`/repos/${REPO}/issues?state=open&sort=updated`, "open", undefined],
+    [undefined, "agent-ready", failedReady],
   ];
-  for (const [failOn, what] of listings) {
+  for (const [failOn, what, byStatus] of listings) {
     const { github, calls } = world({
       closedList: [closedAt(10, "2026-10-16T11:30:00Z")],
       blocking: [issue(20)],
@@ -1180,7 +1193,7 @@ test("a failed listing of the open or agent-ready issues holds with a notice whi
       comments: { 20: [note()] },
       failOn,
     });
-    const { code, lines } = await printedBy(t, () => sweep({ github, actions: lastSweepActions }));
+    const { code, lines } = await printedBy(t, () => sweep({ github, actions: lastSweepActions, ...(byStatus && { byStatus }) }));
     assert.equal(code, 0, what);
     assert.deepEqual(writes(calls), [labeled(20)], what);
     assert.equal(lines.filter((line) => line.startsWith("::notice") && line.includes(`${what} listing`)).length, 1, what);
@@ -5591,6 +5604,7 @@ function withFieldHistory(fake, histories) {
       ? { data: { repository: { issue: { timelineItems: { nodes } } } } }
       : fake.github(method, path, body, ...rest);
   };
+  Object.assign(github, fake.github);
   const trustedActors = JSON.parse(readFileSync(TRUSTED, "utf8"));
   return { ...fake, github, statusOf: statusReader({ github, repository: REPO, config: STATUS_CONFIG, trustedActors, log: () => {} }) };
 }
@@ -5786,6 +5800,7 @@ test("a person's hold set after the sweep read the App's needs-human stops the R
     }
     return answer;
   };
+  Object.assign(github, fake.github);
   const writer = await statusWriter({ env: { BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), TRUSTED_ACTORS_PATH: TRUSTED, STANDARDS_DIR: STANDARDS.dir }, github, repository: REPO });
   assert.equal(await sweep({ github, actions: github, writer, statusOf: fake.statusOf, now: Date.parse(FIELD_AT(3)) }), 0);
   assert.deepEqual(writes(fake.calls), [`POST /repos/${REPO}/issues/30/comments ${JSON.stringify({ body: refsMergedComment(7805) })}`], "no field write and agent-ready stays");
@@ -5838,6 +5853,7 @@ test("a limit-stopped issue's restart through the Work status writer clears the 
       }
       return fake.github(method, path, body, ...rest);
     };
+    Object.assign(github, fake.github);
     const writer = await statusWriter({ env: { BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), TRUSTED_ACTORS_PATH: TRUSTED, STANDARDS_DIR: STANDARDS.dir }, github, repository: REPO });
     assert.equal(await sweep({ github, writer }), 0, state);
     return writes(fake.calls);
@@ -5929,7 +5945,7 @@ test("a stranded issue that carries the agent-ready label with no Work status ge
   t.mock.method(console, "log", () => {});
   const listingAt = (state) => async (states) => {
     const item = { number: 30, created_at: "2026-10-10T00:00:00Z", labels: ["agent-ready"], state };
-    return !states || states.includes("agent-ready") ? [item] : [];
+    return !states || states.includes(state ?? "needs-triage") ? [item] : [];
   };
   const stranded = () => {
     const fake = world({ openReady: [ready(30)], openIssues: [ready(30)], comments: { 30: [note()] }, events: { 30: [added("2026-10-16T08:00:00Z", OWNER)] }, blobs: BLOBS });
@@ -7104,7 +7120,6 @@ test("two back-to-back sweeps re-fire the issue the kill switch stopped at broke
     ],
   });
   assert.equal(await sweep({ github: second.github, actions: second.actions }), 0);
-  assert.ok(second.calls.some((call) => call.startsWith(`GET /repos/${REPO}/issues?state=open&labels=agent-ready`)));
   assert.deepEqual(writes(second.calls), []);
 });
 
@@ -7208,15 +7223,17 @@ test("fieldListing lists every state once a sweep and answers each caller's stat
       issueFieldValues: { nodes: [{ name: state, field }] },
       timelineItems: { nodes: [{ __typename: "IssueFieldChangedEvent", newValue: state, actor: { databaseId: OWNER.id }, issueField: field }] },
     }));
+    nodes.push({ number: 43, createdAt: "2026-10-10T00:00:00Z", labels: { nodes: [{ name: "agent-ready" }] }, issueFieldValues: { nodes: [] }, timelineItems: { nodes: [] } });
     return { data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } };
   };
   const env = { BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), TRUSTED_ACTORS_PATH: TRUSTED, STANDARDS_DIR: STANDARDS.dir };
   const byStatus = fieldListing(env, github, REPO);
   const numbers = (found) => found.map((item) => item.number);
   assert.deepEqual(numbers(await byStatus(["deferred"])), [41]);
-  assert.deepEqual(numbers(await byStatus()), [40, 41, 42]);
-  assert.deepEqual(numbers(await byStatus(["agent-ready"])), [40]);
-  assert.equal(listings, 1, "three callers, one listing");
+  assert.deepEqual(numbers(await byStatus()), [40, 41, 42, 43]);
+  assert.deepEqual(numbers(await byStatus(["agent-ready"])), [40], "an agent-ready label with no Work status is not agent-ready");
+  assert.deepEqual(numbers(await byStatus(["needs-triage"])), [43], "an unset Work status lists as needs-triage");
+  assert.equal(listings, 1, "four callers, one listing");
   const retried = fieldListing(env, github, REPO);
   fail = true;
   assert.deepEqual(numbers(await retried(["deferred"])), [41]);
@@ -7278,7 +7295,7 @@ const minutePerDecision = (fake) => {
     }
     return fake.github(method, path, ...rest);
   };
-  return { github: Object.assign(github, { writer: fake.writer }), clock: () => NOW + ticks * 60_000 };
+  return { github: Object.assign(github, fake.github), clock: () => NOW + ticks * 60_000 };
 };
 
 test("a sweep with every agent-ready issue visible decides them all inside its budget and re-fires up to its cap", async (t) => {
@@ -7332,7 +7349,7 @@ test("a sweep reads each agent-ready issue's field events once, for its holds, i
       }
       return fake.github(method, path, body, ...rest);
     },
-    { writer: fake.writer },
+    fake.github,
   );
   const statusOf = statusReader({ github, repository: REPO, config: STATUS_CONFIG, trustedActors: JSON.parse(readFileSync(TRUSTED, "utf8")), log: () => {} });
   const statusField = { field: STATUS_CONFIG["field-id"], fieldRows: (n) => fieldEvents(github, REPO, n) };

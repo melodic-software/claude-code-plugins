@@ -1901,17 +1901,15 @@ async function restartLimited({ github, actions, jobLog, carry, repo, bot, human
   let open;
   try {
     const found = byStatus ? await byStatus([LABEL]) : null;
-    if (found && !openIssues) {
+    if (!found) {
+      console.log("label-unblocked: the config sets no Work status field, so no agent-ready issue is restarted");
+      return 0;
+    }
+    if (!openIssues) {
       throw new Error("the open-issue listing was not read");
     }
-    const labelOnly = (found ?? []).filter((item) => item.state === null);
-    if (labelOnly.length > 0) {
-      console.log(`label-unblocked: not restarted, agent-ready label with no Work status: ${labelOnly.map((item) => `#${item.number}`).join(", ")}`);
-    }
-    const numbers = found && new Set(found.filter((item) => item.state !== null).map((item) => Number(item.number)));
-    open = (found ? openIssues.filter((item) => numbers.has(Number(item.number))) : await paginate(github, `/repos/${repo}/issues?state=open&labels=${LABEL}`)).filter(
-      (item) => !item.pull_request && NUMBER.test(String(item.number)) && !maps.skip(item),
-    );
+    const numbers = new Set(found.map((item) => Number(item.number)));
+    open = openIssues.filter((item) => numbers.has(Number(item.number)) && !item.pull_request && NUMBER.test(String(item.number)) && !maps.skip(item));
   } catch (error) {
     reportHold(LABEL, error);
     return 0;
@@ -2288,8 +2286,7 @@ const fieldListing = (env, github, repo) => {
         found = await own();
       }
     }
-    const wanted = states && new Set(states.flatMap((state) => config.labels[state] ?? []).map((label) => label.toLowerCase()));
-    const kept = wanted ? found.filter((item) => (item.state === null ? item.labels.some((label) => wanted.has(label.toLowerCase())) : states.includes(item.state))) : found;
+    const kept = states ? found.filter((item) => states.includes(item.state ?? config.order.at(-1))) : found;
     return Object.defineProperty(
       kept.map((item) => ({ ...item, labels: statusLabels(item.state, item.labels, config) })),
       "held",
