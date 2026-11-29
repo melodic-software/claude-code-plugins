@@ -38,7 +38,10 @@ SECOND="$(git -C "$REPO" rev-parse HEAD)"
 plan() {
   local file="$TMP/$1"
   shift
-  { printf '## Plan\n\n### Phase 1: Build\n'; printf '%s\n' "$@"; } >"$file"
+  {
+    printf '## Plan\n\n### Phase 1: Build\n'
+    printf '%s\n' "$@"
+  } >"$file"
 }
 
 run() {

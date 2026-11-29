@@ -23,7 +23,8 @@ fi
 
 check_step() {
   local out
-  if out=$("$reader" - "$WORKFLOW" "$1" "$2" <<'PY' 2>&1
+  if out=$(
+    "$reader" - "$WORKFLOW" "$1" "$2" <<'PY' 2>&1
 import sys
 
 import yaml
@@ -53,7 +54,8 @@ PY
 check_step 'Test resolve-config' 'npm test --prefix .github/actions/resolve-config'
 check_step 'Test the other Node packages' 'scripts/run-outside-node-suites.sh --paths'
 
-if out=$("$reader" - "$WORKFLOW" <<'PY' 2>&1
+if out=$(
+  "$reader" - "$WORKFLOW" <<'PY' 2>&1
 import sys
 
 import yaml

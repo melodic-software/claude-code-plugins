@@ -2,13 +2,13 @@
 # Seeds a finished explore-directions mockup and the project's decision-record convention.
 set -euo pipefail
 mkdir -p docs/decisions mockup-run
-cat > docs/decisions/README.md <<'MD'
+cat >docs/decisions/README.md <<'MD'
 # Decisions
 
 UI decisions: one file per screen, `docs/decisions/ui-<screen>.md` (for `/shipments`,
 `docs/decisions/ui-shipments.md`).
 MD
-cat > mockup-run/explore-directions.html <<'HTML'
+cat >mockup-run/explore-directions.html <<'HTML'
 <!doctype html>
 <html><head><title>/shipments variants</title></head><body>
 <section data-variant="A" data-variant-label="Ledger">

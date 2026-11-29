@@ -72,8 +72,8 @@ emit::instructions_loaded_row() {
   if [[ -n "$file_path" ]]; then
     project_dir=$(hook::repo_root "${CLAUDE_PROJECT_DIR:-.}")
     case "$file_path" in
-    "$project_dir"/*) file_disp="${file_path#"$project_dir"/}" ;;
-    *) file_disp="${file_path##*/}" ;;
+      "$project_dir"/*) file_disp="${file_path#"$project_dir"/}" ;;
+      *) file_disp="${file_path##*/}" ;;
     esac
   fi
 
@@ -99,44 +99,44 @@ emit::skill_expansion_row() {
 }
 
 case "$EVENT" in
-StopFailure)
-  hook::is_enabled "API_ERROR_AUDIT" || exit 0
-  hook::telemetry_enabled || exit 0
-  emit::subject_row '.error' "api-error-audit" "StopFailure" "error"
-  ;;
-ConfigChange)
-  hook::is_enabled "CONFIG_CHANGE_AUDIT" || exit 0
-  hook::telemetry_enabled || exit 0
-  emit::subject_row '.source' "config-change-audit" "ConfigChange" "ok"
-  ;;
-PreCompact)
-  hook::is_enabled "PRE_COMPACT_AUDIT" || exit 0
-  hook::telemetry_enabled || exit 0
-  emit::subject_row '.trigger' "pre-compact-audit" "PreCompact" "ok"
-  ;;
-PostToolUseFailure)
-  hook::is_enabled "TOOL_FAILURE_AUDIT" || exit 0
-  hook::telemetry_enabled || exit 0
-  emit::tool_row "tool-failure-audit" "PostToolUseFailure" "error"
-  ;;
-PermissionDenied)
-  hook::is_enabled "PERMISSION_DENIED_AUDIT" || exit 0
-  hook::telemetry_enabled || exit 0
-  emit::tool_row "permission-denied-audit" "PermissionDenied" "blocked"
-  ;;
-InstructionsLoaded)
-  hook::is_enabled "INSTRUCTIONS_LOADED_AUDIT" || exit 0
-  hook::telemetry_enabled || exit 0
-  emit::instructions_loaded_row
-  ;;
-UserPromptExpansion)
-  hook::is_enabled "SKILL_USAGE_AUDIT" || exit 0
-  # shellcheck source=harness-ops-paths.sh
-  source "$HOOK_DIR/harness-ops-paths.sh"
-  emit::skill_expansion_row
-  ;;
-*)
-  ;;
+  StopFailure)
+    hook::is_enabled "API_ERROR_AUDIT" || exit 0
+    hook::telemetry_enabled || exit 0
+    emit::subject_row '.error' "api-error-audit" "StopFailure" "error"
+    ;;
+  ConfigChange)
+    hook::is_enabled "CONFIG_CHANGE_AUDIT" || exit 0
+    hook::telemetry_enabled || exit 0
+    emit::subject_row '.source' "config-change-audit" "ConfigChange" "ok"
+    ;;
+  PreCompact)
+    hook::is_enabled "PRE_COMPACT_AUDIT" || exit 0
+    hook::telemetry_enabled || exit 0
+    emit::subject_row '.trigger' "pre-compact-audit" "PreCompact" "ok"
+    ;;
+  PostToolUseFailure)
+    hook::is_enabled "TOOL_FAILURE_AUDIT" || exit 0
+    hook::telemetry_enabled || exit 0
+    emit::tool_row "tool-failure-audit" "PostToolUseFailure" "error"
+    ;;
+  PermissionDenied)
+    hook::is_enabled "PERMISSION_DENIED_AUDIT" || exit 0
+    hook::telemetry_enabled || exit 0
+    emit::tool_row "permission-denied-audit" "PermissionDenied" "blocked"
+    ;;
+  InstructionsLoaded)
+    hook::is_enabled "INSTRUCTIONS_LOADED_AUDIT" || exit 0
+    hook::telemetry_enabled || exit 0
+    emit::instructions_loaded_row
+    ;;
+  UserPromptExpansion)
+    hook::is_enabled "SKILL_USAGE_AUDIT" || exit 0
+    # shellcheck source=harness-ops-paths.sh
+    source "$HOOK_DIR/harness-ops-paths.sh"
+    emit::skill_expansion_row
+    ;;
+  *)
+    ;;
 esac
 
 exit 0

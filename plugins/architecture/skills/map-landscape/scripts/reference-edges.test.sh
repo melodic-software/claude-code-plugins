@@ -214,8 +214,8 @@ out="$(bash "$SCRIPT" "$wt_repo")"
 assert_not_contains "self: the origin remote's repository name is self too" "$out" '"to":"fixture-owner/real-name"'
 assert_not_contains "self: in any case" "$out" '"to":"Fixture-Owner/Real-Name"'
 assert_contains "self: a real reference in the same file survives" "$out" '"to":"fixture-owner/ci-workflows"'
-assert_contains "identity: from uses the origin repository name, not the checkout directory (#4554)"   "$out" '"from":"real-name"'
-assert_not_contains "identity: from is not the checkout directory name (#4554)"   "$out" '"from":"checkout-dir-name"'
+assert_contains "identity: from uses the origin repository name, not the checkout directory (#4554)" "$out" '"from":"real-name"'
+assert_not_contains "identity: from is not the checkout directory name (#4554)" "$out" '"from":"checkout-dir-name"'
 
 alt_checkout="$TEST_TMPDIR/other-checkout-dir"
 mkdir -p "$alt_checkout"
@@ -228,7 +228,7 @@ mkdir -p "$alt_checkout/docs"
 cp "$wt_repo/docs/about.md" "$alt_checkout/docs/about.md"
 commit_repo "$alt_checkout"
 alt_out="$(bash "$SCRIPT" "$alt_checkout")"
-assert_contains "identity: a second checkout name still emits from=real-name (#4554)"   "$alt_out" '"from":"real-name"'
+assert_contains "identity: a second checkout name still emits from=real-name (#4554)" "$alt_out" '"from":"real-name"'
 
 nongh_repo="$(make_repo nongithub-dir)"
 git -C "$nongh_repo" remote set-url origin "https://gitlab.example.invalid/acme/other-name.git"

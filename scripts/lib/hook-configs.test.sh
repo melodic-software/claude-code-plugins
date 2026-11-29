@@ -30,9 +30,15 @@ rows() (
   # shellcheck source=hook-configs.sh
   . scripts/lib/hook-configs.sh
   # shellcheck disable=SC2329  # called by hook_configs::scan by name
-  on_hook() { local IFS='|'; printf 'H|%s\n' "$*"; }
+  on_hook() {
+    local IFS='|'
+    printf 'H|%s\n' "$*"
+  }
   # shellcheck disable=SC2329  # see above
-  on_bad() { local IFS='|'; printf 'X|%s\n' "$*"; }
+  on_bad() {
+    local IFS='|'
+    printf 'X|%s\n' "$*"
+  }
   if [[ "${2:-scan}" == sources ]]; then
     hook_configs::sources lib-test
     printf 'S|%s\n' ${HOOK_CONFIG_SOURCES[@]+"${HOOK_CONFIG_SOURCES[@]}"}

@@ -10,11 +10,11 @@ header='| Rule id | What fires it | The test the disposition is argued from | Ti
 
 mode="${1:-discover}"
 case "$mode" in
-discover | --check) ;;
-*)
-  echo "usage: $(basename "$0") [--check]" >&2
-  exit 2
-  ;;
+  discover | --check) ;;
+  *)
+    echo "usage: $(basename "$0") [--check]" >&2
+    exit 2
+    ;;
 esac
 
 if [[ ! -f "$doc" ]]; then

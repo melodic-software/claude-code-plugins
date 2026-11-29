@@ -73,19 +73,19 @@ raise_mode() {
 }
 for arg in "$@"; do
   case "$arg" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --count) raise_mode count 1 ;;
-  --check) raise_mode check 2 ;;
-  --strict) raise_mode strict 3 ;;
-  "") ;;
-  *)
-    printf 'ERROR: unrecognized argument: %s\n\n' "$arg" >&2
-    usage >&2
-    exit 2
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --count) raise_mode count 1 ;;
+    --check) raise_mode check 2 ;;
+    --strict) raise_mode strict 3 ;;
+    "") ;;
+    *)
+      printf 'ERROR: unrecognized argument: %s\n\n' "$arg" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -209,11 +209,11 @@ trap 'rm -f "$WALK_ERR"' EXIT
 
 emit() {
   case "$1" in
-  error) error_findings=$((error_findings + 1)) ;;
-  warning) warning_findings=$((warning_findings + 1)) ;;
-  *)
-    printf 'DENOMINATOR BUG: emit() called with unknown severity %s for check %s — this is a defect in permission-rule-check.sh; the finding is reported but cannot be gated.\n' "$1" "$2" >&2
-    ;;
+    error) error_findings=$((error_findings + 1)) ;;
+    warning) warning_findings=$((warning_findings + 1)) ;;
+    *)
+      printf 'DENOMINATOR BUG: emit() called with unknown severity %s for check %s — this is a defect in permission-rule-check.sh; the finding is reported but cannot be gated.\n' "$1" "$2" >&2
+      ;;
   esac
   findings+=("$1 [$2] $3: $4")
 }
@@ -221,24 +221,24 @@ emit() {
 inert_grant_remedy() {
   local file="$1"
   case "$file" in
-  */skills/*/SKILL.md)
-    printf '%s' "replace with \${CLAUDE_SKILL_DIR} for a script bundled in this skill (substituted in allowed-tools Bash rules per the skills page — as is \${CLAUDE_PLUGIN_ROOT}, but only when the skill ships inside a plugin)"
-    ;;
-  *)
-    printf '%s' "relocate the helper to a stable bare command on PATH and allow that name narrowly — do not prescribe plugin bin/ (see permission-rule-hygiene convention known gap)"
-    ;;
+    */skills/*/SKILL.md)
+      printf '%s' "replace with \${CLAUDE_SKILL_DIR} for a script bundled in this skill (substituted in allowed-tools Bash rules per the skills page — as is \${CLAUDE_PLUGIN_ROOT}, but only when the skill ships inside a plugin)"
+      ;;
+    *)
+      printf '%s' "relocate the helper to a stable bare command on PATH and allow that name narrowly — do not prescribe plugin bin/ (see permission-rule-hygiene convention known gap)"
+      ;;
   esac
 }
 
 portable_path_remedy() {
   local file="$1"
   case "$file" in
-  */skills/*/SKILL.md)
-    printf '%s' "Portable forms: \${CLAUDE_SKILL_DIR} for this skill's own bundled script (substituted in allowed-tools Bash rules), a bare-name command on PATH, or the ~/ home anchor for Read/Edit rules."
-    ;;
-  *)
-    printf '%s' "Portable forms: a bare-name command on PATH, or the ~/ home anchor for Read/Edit rules."
-    ;;
+    */skills/*/SKILL.md)
+      printf '%s' "Portable forms: \${CLAUDE_SKILL_DIR} for this skill's own bundled script (substituted in allowed-tools Bash rules), a bare-name command on PATH, or the ~/ home anchor for Read/Edit rules."
+      ;;
+    *)
+      printf '%s' "Portable forms: a bare-name command on PATH, or the ~/ home anchor for Read/Edit rules."
+      ;;
   esac
 }
 
@@ -246,8 +246,8 @@ is_plugin_skill() {
   local file="$1" rel="${1#"$ROOT"/}" plugin_dir
   [[ -n "$file" ]] || return 1
   case "$file" in
-  */skills/*/SKILL.md) ;;
-  *) return 1 ;;
+    */skills/*/SKILL.md) ;;
+    *) return 1 ;;
   esac
   plugin_dir="${file%/skills/*/SKILL.md}"
   [[ -f "$plugin_dir/.claude-plugin/plugin.json" ]] && return 0
@@ -355,28 +355,28 @@ plugin_root_has_manifest() {
 frontmatter_is_loadable() {
   local file="$1" rel="${1#"$ROOT"/}"
   case "$file" in
-  */SKILL.md)
-    if [[ "$rel" =~ (^|/)\.claude/skills/[^/]+/SKILL\.md$ ]]; then
-      [[ "$rel" == .claude/skills/* ]] && return 0
-      under_user_plugins "$rel" && return 1
-      return 0
-    fi
-    [[ "$rel" =~ ^plugins/[^/]+/skills/[^/]+/SKILL\.md$ ]] && return 0
-    if [[ "$rel" =~ ^(.+/)?skills/[^/]+/SKILL\.md$ ]]; then
-      plugin_root_has_manifest "${BASH_REMATCH[1]%/}" && return 0
-    fi
-    return 1
-    ;;
-  *)
-    [[ "$rel" =~ (^|/)\.claude/agents/[^/]+\.md$ ]] && return 0
-    [[ "$rel" =~ (^|/)\.claude/commands/[^/]+\.md$ ]] && return 0
-    [[ "$rel" =~ ^plugins/[^/]+/agents/[^/]+\.md$ ]] && return 0
-    [[ "$rel" =~ ^plugins/[^/]+/commands/[^/]+\.md$ ]] && return 0
-    if [[ "$rel" =~ ^(.+/)?(agents|commands)/[^/]+\.md$ ]]; then
-      plugin_root_has_manifest "${BASH_REMATCH[1]%/}" && return 0
-    fi
-    return 1
-    ;;
+    */SKILL.md)
+      if [[ "$rel" =~ (^|/)\.claude/skills/[^/]+/SKILL\.md$ ]]; then
+        [[ "$rel" == .claude/skills/* ]] && return 0
+        under_user_plugins "$rel" && return 1
+        return 0
+      fi
+      [[ "$rel" =~ ^plugins/[^/]+/skills/[^/]+/SKILL\.md$ ]] && return 0
+      if [[ "$rel" =~ ^(.+/)?skills/[^/]+/SKILL\.md$ ]]; then
+        plugin_root_has_manifest "${BASH_REMATCH[1]%/}" && return 0
+      fi
+      return 1
+      ;;
+    *)
+      [[ "$rel" =~ (^|/)\.claude/agents/[^/]+\.md$ ]] && return 0
+      [[ "$rel" =~ (^|/)\.claude/commands/[^/]+\.md$ ]] && return 0
+      [[ "$rel" =~ ^plugins/[^/]+/agents/[^/]+\.md$ ]] && return 0
+      [[ "$rel" =~ ^plugins/[^/]+/commands/[^/]+\.md$ ]] && return 0
+      if [[ "$rel" =~ ^(.+/)?(agents|commands)/[^/]+\.md$ ]]; then
+        plugin_root_has_manifest "${BASH_REMATCH[1]%/}" && return 0
+      fi
+      return 1
+      ;;
   esac
 }
 while IFS= read -r file; do
@@ -546,20 +546,20 @@ fi
 coverage_block
 
 case "$mode" in
-check | strict)
-  if [[ "$audited" -eq 0 ]]; then
-    exit 2
-  fi
-  if [[ "$error_findings" -gt 0 ]]; then
-    exit 1
-  fi
-  if [[ "$mode" == "strict" && "$warning_findings" -gt 0 ]]; then
-    exit 1
-  fi
-  if [[ "$blocked" -gt 0 ]]; then
-    exit 2
-  fi
-  ;;
-*) ;;
+  check | strict)
+    if [[ "$audited" -eq 0 ]]; then
+      exit 2
+    fi
+    if [[ "$error_findings" -gt 0 ]]; then
+      exit 1
+    fi
+    if [[ "$mode" == "strict" && "$warning_findings" -gt 0 ]]; then
+      exit 1
+    fi
+    if [[ "$blocked" -gt 0 ]]; then
+      exit 2
+    fi
+    ;;
+  *) ;;
 esac
 exit 0

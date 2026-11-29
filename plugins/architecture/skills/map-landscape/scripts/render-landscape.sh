@@ -33,58 +33,58 @@ top_external=5
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --record)
-    [[ $# -ge 2 ]] || die "--record needs a path" 2
-    record="$2"
-    shift 2
-    ;;
-  --record=*)
-    record="${1#--record=}"
-    shift
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    outdir="$2"
-    shift 2
-    ;;
-  --out=*)
-    outdir="${1#--out=}"
-    shift
-    ;;
-  --dialect)
-    [[ $# -ge 2 ]] || die "--dialect needs a value" 2
-    dialect="$2"
-    shift 2
-    ;;
-  --dialect=*)
-    dialect="${1#--dialect=}"
-    shift
-    ;;
-  --notes)
-    [[ $# -ge 2 ]] || die "--notes needs a path" 2
-    notes="$2"
-    shift 2
-    ;;
-  --notes=*)
-    notes="${1#--notes=}"
-    shift
-    ;;
-  --top-external)
-    [[ $# -ge 2 ]] || die "--top-external needs a number" 2
-    top_external="$2"
-    shift 2
-    ;;
-  --top-external=*)
-    top_external="${1#--top-external=}"
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    --dialect)
+      [[ $# -ge 2 ]] || die "--dialect needs a value" 2
+      dialect="$2"
+      shift 2
+      ;;
+    --dialect=*)
+      dialect="${1#--dialect=}"
+      shift
+      ;;
+    --notes)
+      [[ $# -ge 2 ]] || die "--notes needs a path" 2
+      notes="$2"
+      shift 2
+      ;;
+    --notes=*)
+      notes="${1#--notes=}"
+      shift
+      ;;
+    --top-external)
+      [[ $# -ge 2 ]] || die "--top-external needs a number" 2
+      top_external="$2"
+      shift 2
+      ;;
+    --top-external=*)
+      top_external="${1#--top-external=}"
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -93,12 +93,12 @@ done
   exit 2
 }
 case "$dialect" in
-mermaid | structurizr) ;;
-*) die "unknown dialect: $dialect (mermaid or structurizr)" 2 ;;
+  mermaid | structurizr) ;;
+  *) die "unknown dialect: $dialect (mermaid or structurizr)" 2 ;;
 esac
 case "$top_external" in
-'' | *[!0-9]*) die "--top-external needs a whole number, got: $top_external" 2 ;;
-*) ;;
+  '' | *[!0-9]*) die "--top-external needs a whole number, got: $top_external" 2 ;;
+  *) ;;
 esac
 [[ -r "$record" ]] || die "cannot read record: $record" 1
 [[ -d "$outdir" ]] || die "not a directory: $outdir" 1
@@ -167,7 +167,6 @@ function md(v,   n, parts, i, out) {
 AWK
 SPLIT_OBJECT_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/split-object.awk"
 SPLIT_AWK="$(<"$SPLIT_OBJECT_AWK")"$'\n'"$SPLIT_AWK"
-
 
 model="$(awk -v top="$top_external" -v subject_owner="$subject_owner" "$SPLIT_AWK"'
 function alias(s,   a) {
@@ -341,7 +340,6 @@ remote_state="$(record_string remote 'not used')"
 
 omit_ext="$(printf '%s\n' "$model" | awk -F'\t' '$1 == "omit" { print $2 }')"
 
-
 if [[ "$dialect" == "mermaid" ]]; then
   target="$outdir/landscape.md"
   {
@@ -435,7 +433,6 @@ if [[ -n "$notes" ]]; then
     cat "$notes"
   } >>"$target"
 fi
-
 
 {
   printf '# Application portfolio\n\n'

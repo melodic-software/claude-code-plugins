@@ -49,9 +49,15 @@ api_budget_wrap_gh() {
     route=$(api_budget_route "$@")
     for arg; do
       case $arg in
-        --silent | --slurp | --paginate) api_budget_pass "$@"; return ;;
+        --silent | --slurp | --paginate)
+          api_budget_pass "$@"
+          return
+          ;;
         -i | --include)
-          out=$(mktemp 2>/dev/null) || { api_budget_pass "$@"; return; }
+          out=$(mktemp 2>/dev/null) || {
+            api_budget_pass "$@"
+            return
+          }
           api_budget_traced "$out" "$@" || rc=$?
           api_budget_observe "$out" "$pool" "gh $*" || rc=1
           api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route" >/dev/null
@@ -62,7 +68,10 @@ api_budget_wrap_gh() {
         *) ;;
       esac
     done
-    out=$(mktemp 2>/dev/null) || { api_budget_pass "$@"; return; }
+    out=$(mktemp 2>/dev/null) || {
+      api_budget_pass "$@"
+      return
+    }
     api_budget_traced "$out" api -i "${@:2}" || rc=$?
     api_budget_observe "$out" "$pool" "gh $*" || rc=1
     api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route"
@@ -73,7 +82,10 @@ api_budget_wrap_gh() {
 
 api_budget_pass() {
   local err rc=0 at source=fallback
-  err=$(mktemp 2>/dev/null) || { command gh "$@"; return; }
+  err=$(mktemp 2>/dev/null) || {
+    command gh "$@"
+    return
+  }
   api_budget_traced - "$@" 2>"$err" || rc=$?
   cat "$err" >&2
   if ((rc != 0)) && grep -qiE 'rate limit|RATE_LIMITED|abuse detection|\(HTTP 429\)' "$err"; then
@@ -133,13 +145,28 @@ api_budget_traced() {
 
 api_budget_pool() {
   local arg
-  [[ ${1:-} == run && ${2:-} == download ]] && { echo core; return; }
-  [[ ${1:-} == api ]] || { echo any; return; }
+  [[ ${1:-} == run && ${2:-} == download ]] && {
+    echo core
+    return
+  }
+  [[ ${1:-} == api ]] || {
+    echo any
+    return
+  }
   for arg in "${@:2}"; do
     case $arg in
-      graphql) echo graphql; return ;;
-      search/code* | /search/code*) echo code_search; return ;;
-      search/* | /search/*) echo search; return ;;
+      graphql)
+        echo graphql
+        return
+        ;;
+      search/code* | /search/code*)
+        echo code_search
+        return
+        ;;
+      search/* | /search/*)
+        echo search
+        return
+        ;;
       *) ;;
     esac
   done
@@ -222,7 +249,10 @@ api_budget_scan() {
     fi
     case $prev in
       -X | --method) method=${arg^^} ;;
-      -f | -F | --field | --raw-field) fields=1; [[ ! $arg =~ ^query=[[:space:]]*mutation ]] || mutation=1 ;;
+      -f | -F | --field | --raw-field)
+        fields=1
+        [[ ! $arg =~ ^query=[[:space:]]*mutation ]] || mutation=1
+        ;;
       --input) fields=1 ;;
       -H | --header | --jq | -q | -t | --template | --hostname | --cache | -p | --preview) ;;
       *) [[ $arg == -* || -n $path ]] || path=$arg ;;
@@ -246,7 +276,10 @@ api_budget_stop_until() {
     echo 999999999999
     return 0
   fi
-  { cat -- "$file"; printf x; } | awk -v pool="$1" -v now="$(date +%s)" '/^([a-z_]+|\*) [0-9]+$/ && length($2) <= 12 && ($1 == pool || $1 == "*" || pool == "any") && $2 + 0 > now + 0 && $2 + 0 > max { max = $2 + 0 }
+  {
+    cat -- "$file"
+    printf x
+  } | awk -v pool="$1" -v now="$(date +%s)" '/^([a-z_]+|\*) [0-9]+$/ && length($2) <= 12 && ($1 == pool || $1 == "*" || pool == "any") && $2 + 0 > now + 0 && $2 + 0 > max { max = $2 + 0 }
     END { if (max) print max }'
 }
 
@@ -268,7 +301,12 @@ api_budget_level() { [[ ${API_BUDGET_HOLD:-} == 1 ]] && echo notice || echo erro
 api_budget_server_status() {
   local dir=${RUNNER_TEMP:-/tmp}/api-budget
   [[ ${2:-} =~ ^[0-9]{1,12}$ && -f $dir/cause ]] || return 1
-  { cat -- "$dir/stop" 2>/dev/null; printf '\001\n'; cat -- "$dir/cause" 2>/dev/null; printf x; } | awk -v pool="$1" -v t="$2" '
+  {
+    cat -- "$dir/stop" 2>/dev/null
+    printf '\001\n'
+    cat -- "$dir/cause" 2>/dev/null
+    printf x
+  } | awk -v pool="$1" -v t="$2" '
     !causes { if (index($0, "\001")) causes = 1; else if (/^([a-z_]+|\*) [0-9]+$/ && length($2) <= 12 && $2 + 0 == t + 0 && ($1 == pool || $1 == "*" || pool == "any")) stop[$1]; next }
     /^([a-z_]+|\*) [0-9]+ (limit|server-5[0-9][0-9])$/ && length($2) <= 12 && $2 + 0 == t + 0 { if ($3 == "limit") limit[$1]; else srv[$1] = substr($3, 8) }
     END { for (p in stop) { if (!(p in srv) || p in limit) exit 1; s = srv[p] } if (s == "") exit 1; print s }'
@@ -294,7 +332,10 @@ api_budget_refuse() {
 
 api_budget_stop() {
   local dir=${RUNNER_TEMP:-/tmp}/api-budget lines cause=limit fallback=
-  [[ $3 != fallback ]] || { fallback=1; set -- "$1" "$2" "$API_BUDGET_FALLBACK_NOTE" "${@:4}"; }
+  [[ $3 != fallback ]] || {
+    fallback=1
+    set -- "$1" "$2" "$API_BUDGET_FALLBACK_NOTE" "${@:4}"
+  }
   if [[ ${6:-} =~ ^5[0-9][0-9]$ ]]; then
     cause=server-$6
     lines=("::$(api_budget_level) title=GitHub server error::'$4' got a GitHub server error, HTTP $6 with a Retry-After: no call to it before $(api_budget_when "$2") ($3); ${5:-the call returns 1}")
@@ -418,8 +459,16 @@ api_budget_count_content() {
 api_budget_emit_stops() {
   local dir=${RUNNER_TEMP:-}/api-budget
   [[ -n ${RUNNER_TEMP:-} && -s $dir/stop ]] || return 0
-  { cat -- "$dir/stop" 2>/dev/null; printf '\001\n'; cat -- "$dir/cause" 2>/dev/null; printf '\001\n'
-    cat -- "$dir/guessed" 2>/dev/null; printf '\002\n'; cat -- "$dir/fallback" 2>/dev/null; printf '\001\n'; } | awk '
+  {
+    cat -- "$dir/stop" 2>/dev/null
+    printf '\001\n'
+    cat -- "$dir/cause" 2>/dev/null
+    printf '\001\n'
+    cat -- "$dir/guessed" 2>/dev/null
+    printf '\002\n'
+    cat -- "$dir/fallback" 2>/dev/null
+    printf '\001\n'
+  } | awk '
     index($0, "\001") { part++; next }
     length($2) > 12 { next }
     part == 0 && /^([a-z_]+|\*) [0-9]+$/ { if (!($1 in at) || $2 + 0 > at[$1]) at[$1] = $2 + 0; next }

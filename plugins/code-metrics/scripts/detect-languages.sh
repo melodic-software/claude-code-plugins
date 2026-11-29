@@ -27,12 +27,12 @@ source "$SCRIPT_DIR/entry-common.sh"
 
 language_for_extension() {
   case "$1" in
-  ts | tsx | mts | cts | js | jsx | mjs | cjs) LANGUAGE=typescript ;;
-  py | pyi) LANGUAGE=python ;;
-  sh | bash) LANGUAGE=bash ;;
-  go) LANGUAGE=go ;;
-  cs) LANGUAGE=dotnet ;;
-  *) LANGUAGE=other ;;
+    ts | tsx | mts | cts | js | jsx | mjs | cjs) LANGUAGE=typescript ;;
+    py | pyi) LANGUAGE=python ;;
+    sh | bash) LANGUAGE=bash ;;
+    go) LANGUAGE=go ;;
+    cs) LANGUAGE=dotnet ;;
+    *) LANGUAGE=other ;;
   esac
 }
 
@@ -42,51 +42,51 @@ PATHS_FILES=()
 FILES=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --globs)
-    [[ $# -ge 2 && "$2" == *=* ]] || {
+    --globs)
+      [[ $# -ge 2 && "$2" == *=* ]] || {
+        usage
+        exit 2
+      }
+      LANGUAGE_GLOBS["${2%%=*}"]="${2#*=}"
+      shift 2
+      ;;
+    --disable)
+      [[ $# -ge 2 ]] || {
+        usage
+        exit 2
+      }
+      DISABLED["$2"]=1
+      shift 2
+      ;;
+    --paths-from)
+      [[ $# -ge 2 ]] || {
+        usage
+        exit 2
+      }
+      [[ -f "$2" ]] || {
+        printf 'detect-languages.sh: path list does not exist: %s\n' "$2" >&2
+        exit 2
+      }
+      PATHS_FILES+=("$2")
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      FILES+=("$@")
+      break
+      ;;
+    -*)
       usage
       exit 2
-    }
-    LANGUAGE_GLOBS["${2%%=*}"]="${2#*=}"
-    shift 2
-    ;;
-  --disable)
-    [[ $# -ge 2 ]] || {
-      usage
-      exit 2
-    }
-    DISABLED["$2"]=1
-    shift 2
-    ;;
-  --paths-from)
-    [[ $# -ge 2 ]] || {
-      usage
-      exit 2
-    }
-    [[ -f "$2" ]] || {
-      printf 'detect-languages.sh: path list does not exist: %s\n' "$2" >&2
-      exit 2
-    }
-    PATHS_FILES+=("$2")
-    shift 2
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --)
-    shift
-    FILES+=("$@")
-    break
-    ;;
-  -*)
-    usage
-    exit 2
-    ;;
-  *)
-    FILES+=("$1")
-    shift
-    ;;
+      ;;
+    *)
+      FILES+=("$1")
+      shift
+      ;;
   esac
 done
 

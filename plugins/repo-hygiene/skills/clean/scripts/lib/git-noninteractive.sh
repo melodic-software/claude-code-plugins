@@ -7,7 +7,7 @@ _clean_ssh_first_word() {
   while ((i < n)); do
     c="${cmd:i:1}"
     if [[ -z "$quoted" && "$c" == [[:space:]] ]]; then
-      if ((!ended)); then
+      if ((! ended)); then
         ssh_word_end=$i
         ended=1
       fi
@@ -52,8 +52,8 @@ _clean_ssh_command() {
     variant="auto"
   fi
   case "$variant" in
-  auto | plink | putty | tortoiseplink | simple) ;;
-  *) variant="ssh" ;;
+    auto | plink | putty | tortoiseplink | simple) ;;
+    *) variant="ssh" ;;
   esac
   [[ "$variant" == auto ]] || explicit=1
 
@@ -66,30 +66,30 @@ _clean_ssh_command() {
   base="$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]')"
   if [[ "$variant" == auto ]]; then
     case "$base" in
-    ssh | ssh.exe) variant="ssh" ;;
-    plink | plink.exe) variant="plink" ;;
-    tortoiseplink | tortoiseplink.exe) variant="tortoiseplink" ;;
-    *) ;;
+      ssh | ssh.exe) variant="ssh" ;;
+      plink | plink.exe) variant="plink" ;;
+      tortoiseplink | tortoiseplink.exe) variant="tortoiseplink" ;;
+      *) ;;
     esac
   fi
 
   case "$variant" in
-  plink | putty)
-    printf '%s -batch%s' "${cmd:0:ssh_word_end}" "${cmd:ssh_word_end}"
-    ;;
-  tortoiseplink | simple)
-    printf '%s' "$cmd"
-    ;;
-  *)
-    candidate="${cmd:0:ssh_word_end} -o BatchMode=yes -o ConnectTimeout=5${cmd:ssh_word_end}"
-    if ((explicit)) || [[ "$base" == ssh || "$base" == ssh.exe ]] ||
-      sh -c "$candidate"' "$@"' "$candidate" -G git-noninteractive.invalid \
-        </dev/null >/dev/null 2>&1; then
-      printf '%s' "$candidate"
-    else
+    plink | putty)
+      printf '%s -batch%s' "${cmd:0:ssh_word_end}" "${cmd:ssh_word_end}"
+      ;;
+    tortoiseplink | simple)
       printf '%s' "$cmd"
-    fi
-    ;;
+      ;;
+    *)
+      candidate="${cmd:0:ssh_word_end} -o BatchMode=yes -o ConnectTimeout=5${cmd:ssh_word_end}"
+      if ((explicit)) || [[ "$base" == ssh || "$base" == ssh.exe ]] ||
+        sh -c "$candidate"' "$@"' "$candidate" -G git-noninteractive.invalid \
+          </dev/null >/dev/null 2>&1; then
+        printf '%s' "$candidate"
+      else
+        printf '%s' "$cmd"
+      fi
+      ;;
   esac
 }
 

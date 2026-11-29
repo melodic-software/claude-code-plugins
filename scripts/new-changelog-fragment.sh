@@ -32,32 +32,32 @@ fi
 stdin=0 names=() manifest=""
 while (($#)); do
   case "$1" in
-  --stdin)
-    stdin=1
-    shift
-    ;;
-  --carriers-of)
-    (($# >= 2)) || usage
-    if [[ -z "$manifest" ]] && ! manifest="$(bash "$SCRIPT_DIR/sync-shared-copies.sh" --print-manifest)"; then
-      echo "$self: could not read scripts/shared-copies.txt." >&2
-      exit 2
-    fi
-    carriers="$(awk -F'\t' -v src="$2" '
+    --stdin)
+      stdin=1
+      shift
+      ;;
+    --carriers-of)
+      (($# >= 2)) || usage
+      if [[ -z "$manifest" ]] && ! manifest="$(bash "$SCRIPT_DIR/sync-shared-copies.sh" --print-manifest)"; then
+        echo "$self: could not read scripts/shared-copies.txt." >&2
+        exit 2
+      fi
+      carriers="$(awk -F'\t' -v src="$2" '
       $1 == "src" { cur = $2; next }
       $1 == "copy" && cur == src { sub(/^plugins\//, "", $2); sub(/\/.*/, "", $2); print $2 }
     ' <<<"$manifest")"
-    if [[ -z "$carriers" ]]; then
-      echo "$self: '$2' is not a canonical in scripts/shared-copies.txt." >&2
-      exit 2
-    fi
-    mapfile -t -O "${#names[@]}" names <<<"$carriers"
-    shift 2
-    ;;
-  -*) usage ;;
-  *)
-    names+=("$1")
-    shift
-    ;;
+      if [[ -z "$carriers" ]]; then
+        echo "$self: '$2' is not a canonical in scripts/shared-copies.txt." >&2
+        exit 2
+      fi
+      mapfile -t -O "${#names[@]}" names <<<"$carriers"
+      shift 2
+      ;;
+    -*) usage ;;
+    *)
+      names+=("$1")
+      shift
+      ;;
   esac
 done
 ((${#names[@]} >= 2)) || usage
@@ -80,9 +80,9 @@ for plugin in "${names[@]}"; do
   fi
   changelog_fragments::in_mode "$plugin"
   case $? in
-  0) plugins+=("$plugin") ;;
-  1) echo "$self: skipped '$plugin': not in fragment mode ($CF_LIST does not list it); bump its plugin.json and CHANGELOG.md in the pull request instead." >&2 ;;
-  *) exit 2 ;;
+    0) plugins+=("$plugin") ;;
+    1) echo "$self: skipped '$plugin': not in fragment mode ($CF_LIST does not list it); bump its plugin.json and CHANGELOG.md in the pull request instead." >&2 ;;
+    *) exit 2 ;;
   esac
 done
 if ((${#plugins[@]} == 0)); then

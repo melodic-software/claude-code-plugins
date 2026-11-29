@@ -360,6 +360,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/post-merge-test-mutation.yml", "gate"],
   [".github/workflows/pr-dispatch-feedback.yml", "gate"],
   [".github/workflows/pr-merge.yml", "gate"],
+  [".github/workflows/pr-rate-merge-risk-leg.yml", "gate"],
   [".github/workflows/pr-rate-merge-risk.yml", "gate"],
   [".github/workflows/pr-refine.yml", "gate"],
   [".github/workflows/pr-require-checks.yml", "gate"],

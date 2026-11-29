@@ -10,22 +10,22 @@ usage() {
 form="-m"
 while (($# > 0)); do
   case "$1" in
-  -w | --backslash) form="-w" ;;
-  -m | --mixed) form="-m" ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --)
-    shift
-    break
-    ;;
-  -*)
-    echo "emit-windows-path.sh: unknown option: $1" >&2
-    usage
-    exit 2
-    ;;
-  *) break ;;
+    -w | --backslash) form="-w" ;;
+    -m | --mixed) form="-m" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      echo "emit-windows-path.sh: unknown option: $1" >&2
+      usage
+      exit 2
+      ;;
+    *) break ;;
   esac
   shift
 done
@@ -37,11 +37,11 @@ if (($# == 0)); then
 fi
 
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) ;;
-*)
-  printf '%s\n' "$@"
-  exit 0
-  ;;
+  msys* | cygwin* | win32) ;;
+  *)
+    printf '%s\n' "$@"
+    exit 0
+    ;;
 esac
 
 if ! command -v cygpath >/dev/null 2>&1; then

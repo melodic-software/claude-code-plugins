@@ -10,7 +10,7 @@ SKILLS=(setup audit-file-names realign-file-names generate-file-name-gate)
 
 expected_granted() {
   case "$1" in
-  *) echo "" ;;
+    *) echo "" ;;
   esac
 }
 

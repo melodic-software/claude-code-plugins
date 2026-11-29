@@ -40,40 +40,40 @@ die() {
 
 (($# > 0)) || die 1 "a subcommand is required (use --help)"
 case "$1" in
--h | --help) usage ;;
-record | show) CMD="$1" ;;
-*) die 1 "unknown subcommand $(printf '%q' "$1") (use --help)" ;;
+  -h | --help) usage ;;
+  record | show) CMD="$1" ;;
+  *) die 1 "unknown subcommand $(printf '%q' "$1") (use --help)" ;;
 esac
 shift
 
 OF=confirm HEAD_SHA="" VERDICT="" CHECKOUT="" items=()
 while (($# > 0)); do
   case "$1" in
-  --dir)
-    (($# >= 2)) && [[ -n "$2" && -z "$CHECKOUT" ]] || die 1 "--dir needs one value and is given once"
-    CHECKOUT="$2"
-    shift 2
-    ;;
-  --of | --head | --verdict | --missing | --partial | --row | --claim)
-    (($# >= 2)) || die 1 "$1 needs a value"
-    case "$1" in
-    --of) OF="$2" ;;
-    --head) HEAD_SHA="$2" ;;
-    --verdict) VERDICT="$2" ;;
-    *)
-      [[ -n "$2" && "$2" != *[[:cntrl:]]* ]] || die 1 "$1 needs one non-empty line of text"
-      label="${1#--}"
-      items+=("${label^^}: $2")
+    --dir)
+      (($# >= 2)) && [[ -n "$2" && -z "$CHECKOUT" ]] || die 1 "--dir needs one value and is given once"
+      CHECKOUT="$2"
+      shift 2
       ;;
-    esac
-    shift 2
-    ;;
-  *) die 1 "unknown argument $(printf '%q' "$1") (use --help)" ;;
+    --of | --head | --verdict | --missing | --partial | --row | --claim)
+      (($# >= 2)) || die 1 "$1 needs a value"
+      case "$1" in
+        --of) OF="$2" ;;
+        --head) HEAD_SHA="$2" ;;
+        --verdict) VERDICT="$2" ;;
+        *)
+          [[ -n "$2" && "$2" != *[[:cntrl:]]* ]] || die 1 "$1 needs one non-empty line of text"
+          label="${1#--}"
+          items+=("${label^^}: $2")
+          ;;
+      esac
+      shift 2
+      ;;
+    *) die 1 "unknown argument $(printf '%q' "$1") (use --help)" ;;
   esac
 done
 case "$OF" in
-confirm | measure) ;;
-*) die 1 "--of must be confirm or measure" ;;
+  confirm | measure) ;;
+  *) die 1 "--of must be confirm or measure" ;;
 esac
 [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || die 1 "--head must be a full 40-character commit sha"
 CHECKOUT="${CHECKOUT:-.}"
@@ -81,10 +81,10 @@ CHECKOUT="${CHECKOUT:-.}"
 
 valid_verdict() {
   case "$OF:$1" in
-  confirm:CONFIRMED | 'confirm:NEEDS WORK' | 'confirm:NOT VERIFIED') return 0 ;;
-  measure:CONFIRMED | measure:MIXED | measure:INCONCLUSIVE | 'measure:NOT CONFIRMED') return 0 ;;
-  measure:DEGRADED | 'measure:CANNOT QUANTIFY') return 0 ;;
-  *) return 1 ;;
+    confirm:CONFIRMED | 'confirm:NEEDS WORK' | 'confirm:NOT VERIFIED') return 0 ;;
+    measure:CONFIRMED | measure:MIXED | measure:INCONCLUSIVE | 'measure:NOT CONFIRMED') return 0 ;;
+    measure:DEGRADED | 'measure:CANNOT QUANTIFY') return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -93,9 +93,9 @@ if [[ "$CMD" == show ]]; then
 else
   for item in ${items[@]+"${items[@]}"}; do
     case "$OF:$item" in
-    confirm:MISSING:* | confirm:PARTIAL:* | confirm:ROW:* | measure:CLAIM:*) ;;
-    confirm:*) die 1 "--claim needs --of measure" ;;
-    *) die 1 "--of measure takes --claim, not --missing, --partial or --row" ;;
+      confirm:MISSING:* | confirm:PARTIAL:* | confirm:ROW:* | measure:CLAIM:*) ;;
+      confirm:*) die 1 "--claim needs --of measure" ;;
+      *) die 1 "--of measure takes --claim, not --missing, --partial or --row" ;;
     esac
   done
 fi
@@ -146,8 +146,8 @@ else
 fi
 for line in "${lines[@]:1}"; do
   case "$OF:$line" in
-  'confirm:MISSING: '?* | 'confirm:PARTIAL: '?* | 'confirm:ROW: '?* | 'measure:CLAIM: '?*) printf '  %s\n' "$line" ;;
-  *) ;;
+    'confirm:MISSING: '?* | 'confirm:PARTIAL: '?* | 'confirm:ROW: '?* | 'measure:CLAIM: '?*) printf '  %s\n' "$line" ;;
+    *) ;;
   esac
 done
 exit 0

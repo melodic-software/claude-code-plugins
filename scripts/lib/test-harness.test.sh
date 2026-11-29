@@ -128,16 +128,16 @@ run_child "
   test_harness::report
 "
 case "$out" in
-*'PASS=1 FAIL=0'*CALLER_TRAP*)
-  if [[ "$rc" -eq 0 ]]; then
-    self_ok "the summary prints before the caller's EXIT trap"
-  else
-    self_fail "summary-before-trap order was right but rc=$rc out='$out'"
-  fi
-  ;;
-*)
-  self_fail "summary should precede CALLER_TRAP, got rc=$rc out='$out'"
-  ;;
+  *'PASS=1 FAIL=0'*CALLER_TRAP*)
+    if [[ "$rc" -eq 0 ]]; then
+      self_ok "the summary prints before the caller's EXIT trap"
+    else
+      self_fail "summary-before-trap order was right but rc=$rc out='$out'"
+    fi
+    ;;
+  *)
+    self_fail "summary should precede CALLER_TRAP, got rc=$rc out='$out'"
+    ;;
 esac
 
 run_child "
@@ -268,19 +268,19 @@ run_mutated_self_test() {
   chmod +x "$copied_t"
 
   case "$mutate" in
-  drop-return-1)
-    grep -v '^[[:space:]]*return 1$' "$HARNESS" >"$copied_h"
-    ;;
-  drop-fail-increment)
-    # Literal increment text from fail(); $(( must not expand here.
-    # shellcheck disable=SC2016
-    grep -Fv '_test_harness_fail=$((_test_harness_fail + 1))' "$HARNESS" >"$copied_h"
-    ;;
-  *)
-    rm -rf "$scratch"
-    self_fail "unknown mutation: $mutate"
-    return 0
-    ;;
+    drop-return-1)
+      grep -v '^[[:space:]]*return 1$' "$HARNESS" >"$copied_h"
+      ;;
+    drop-fail-increment)
+      # Literal increment text from fail(); $(( must not expand here.
+      # shellcheck disable=SC2016
+      grep -Fv '_test_harness_fail=$((_test_harness_fail + 1))' "$HARNESS" >"$copied_h"
+      ;;
+    *)
+      rm -rf "$scratch"
+      self_fail "unknown mutation: $mutate"
+      return 0
+      ;;
   esac
 
   if cmp -s "$HARNESS" "$copied_h"; then

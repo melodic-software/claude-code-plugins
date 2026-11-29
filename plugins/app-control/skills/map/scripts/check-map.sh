@@ -14,30 +14,30 @@ EOF
 dir="" root=""
 while (($#)); do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --root)
-    [[ $# -ge 2 ]] || {
-      echo "check-map.sh: --root needs a value" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root)
+      [[ $# -ge 2 ]] || {
+        echo "check-map.sh: --root needs a value" >&2
+        exit 2
+      }
+      root="$2"
+      shift 2
+      ;;
+    -*)
+      echo "check-map.sh: unknown argument: $1" >&2
       exit 2
-    }
-    root="$2"
-    shift 2
-    ;;
-  -*)
-    echo "check-map.sh: unknown argument: $1" >&2
-    exit 2
-    ;;
-  *)
-    [[ -z "$dir" ]] || {
-      echo "check-map.sh: one control skill directory only" >&2
-      exit 2
-    }
-    dir="$1"
-    shift
-    ;;
+      ;;
+    *)
+      [[ -z "$dir" ]] || {
+        echo "check-map.sh: one control skill directory only" >&2
+        exit 2
+      }
+      dir="$1"
+      shift
+      ;;
   esac
 done
 
@@ -295,10 +295,10 @@ kubectl_names_object() {
       continue
     fi
     case "$w" in
-    -f | -k | --filename | --filename=* | --kustomize | --kustomize=* | --raw | --raw=*) return 0 ;;
-    -*) [[ "$KUBECTL_VALUE_FLAGS" == *[[:space:]]"$w"[[:space:]]* ]] && skip=1 ;;
-    */*) return 0 ;;
-    *) types=$((types + 1)) ;;
+      -f | -k | --filename | --filename=* | --kustomize | --kustomize=* | --raw | --raw=*) return 0 ;;
+      -*) [[ "$KUBECTL_VALUE_FLAGS" == *[[:space:]]"$w"[[:space:]]* ]] && skip=1 ;;
+      */*) return 0 ;;
+      *) types=$((types + 1)) ;;
     esac
   done
   named=$((types > 1))

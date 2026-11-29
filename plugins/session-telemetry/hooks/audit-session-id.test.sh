@@ -17,22 +17,22 @@ mkdir -p "$DATA_DIR"
 
 members() {
   case "$1" in
-  api-error-audit) printf '"hook_event_name":"StopFailure","error":"rate_limit"' ;;
-  config-change-audit) printf '"hook_event_name":"ConfigChange","source":"project_settings"' ;;
-  instructions-loaded-audit) printf '"hook_event_name":"InstructionsLoaded","file_path":"%s/.claude/rules/x.md","load_reason":"path_glob_match"' "$PROJ" ;;
-  permission-denied-audit) printf '"hook_event_name":"PermissionDenied","tool_name":"Bash","tool_input":{"command":"git push"}' ;;
-  pre-compact-audit) printf '"hook_event_name":"PreCompact","trigger":"auto"' ;;
-  skill-usage-audit) printf '"hook_event_name":"PostToolUse","tool_name":"Skill","tool_input":{"skill":"/research"}' ;;
-  skill-usage-expansion-audit) printf '"hook_event_name":"UserPromptExpansion","command_name":"/research","expansion_type":"slash_command"' ;;
-  tool-failure-audit) printf '"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"dotnet build"}' ;;
-  *) printf '' ;;
+    api-error-audit) printf '"hook_event_name":"StopFailure","error":"rate_limit"' ;;
+    config-change-audit) printf '"hook_event_name":"ConfigChange","source":"project_settings"' ;;
+    instructions-loaded-audit) printf '"hook_event_name":"InstructionsLoaded","file_path":"%s/.claude/rules/x.md","load_reason":"path_glob_match"' "$PROJ" ;;
+    permission-denied-audit) printf '"hook_event_name":"PermissionDenied","tool_name":"Bash","tool_input":{"command":"git push"}' ;;
+    pre-compact-audit) printf '"hook_event_name":"PreCompact","trigger":"auto"' ;;
+    skill-usage-audit) printf '"hook_event_name":"PostToolUse","tool_name":"Skill","tool_input":{"skill":"/research"}' ;;
+    skill-usage-expansion-audit) printf '"hook_event_name":"UserPromptExpansion","command_name":"/research","expansion_type":"slash_command"' ;;
+    tool-failure-audit) printf '"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"dotnet build"}' ;;
+    *) printf '' ;;
   esac
 }
 
 script_for() {
   case "$1" in
-  skill-usage-audit) printf '%s.sh' "$1" ;;
-  *) printf 'audit-event-emitter.sh' ;;
+    skill-usage-audit) printf '%s.sh' "$1" ;;
+    *) printf 'audit-event-emitter.sh' ;;
   esac
 }
 

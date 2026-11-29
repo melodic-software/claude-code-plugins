@@ -72,49 +72,49 @@ named_suites=()
 list=0
 while (($# > 0)); do
   case "$1" in
-  --strict-skips) strict_skips=1 ;;
-  --timings)
-    [[ $# -ge 2 && -n "$2" ]] || usage
-    timings_file="$2"
-    shift
-    ;;
-  --timings=*)
-    timings_file="${1#--timings=}"
-    [[ -n "$timings_file" ]] || usage
-    ;;
-  --budget)
-    [[ $# -ge 2 ]] || usage
-    budget="$2"
-    budget_given=1
-    shift
-    ;;
-  --budget=*) budget="${1#--budget=}" budget_given=1 ;;
-  --list) list=1 ;;
-  --suites-from)
-    [[ $# -ge 2 ]] || usage
-    suites_from="$2"
-    shift
-    ;;
-  --suites-from=*) suites_from="${1#--suites-from=}" ;;
-  --jobs)
-    [[ $# -ge 2 ]] || usage
-    jobs="$2"
-    shift
-    ;;
-  --jobs=*) jobs="${1#--jobs=}" ;;
-  --root)
-    [[ $# -ge 2 ]] || usage
-    root="$2"
-    shift
-    ;;
-  --shard)
-    [[ $# -ge 2 ]] || usage
-    shard_spec="$2"
-    shift
-    ;;
-  --shard=*) shard_spec="${1#--shard=}" ;;
-  -*) usage ;;
-  *) named_suites+=("$1") ;;
+    --strict-skips) strict_skips=1 ;;
+    --timings)
+      [[ $# -ge 2 && -n "$2" ]] || usage
+      timings_file="$2"
+      shift
+      ;;
+    --timings=*)
+      timings_file="${1#--timings=}"
+      [[ -n "$timings_file" ]] || usage
+      ;;
+    --budget)
+      [[ $# -ge 2 ]] || usage
+      budget="$2"
+      budget_given=1
+      shift
+      ;;
+    --budget=*) budget="${1#--budget=}" budget_given=1 ;;
+    --list) list=1 ;;
+    --suites-from)
+      [[ $# -ge 2 ]] || usage
+      suites_from="$2"
+      shift
+      ;;
+    --suites-from=*) suites_from="${1#--suites-from=}" ;;
+    --jobs)
+      [[ $# -ge 2 ]] || usage
+      jobs="$2"
+      shift
+      ;;
+    --jobs=*) jobs="${1#--jobs=}" ;;
+    --root)
+      [[ $# -ge 2 ]] || usage
+      root="$2"
+      shift
+      ;;
+    --shard)
+      [[ $# -ge 2 ]] || usage
+      shard_spec="$2"
+      shift
+      ;;
+    --shard=*) shard_spec="${1#--shard=}" ;;
+    -*) usage ;;
+    *) named_suites+=("$1") ;;
   esac
   shift
 done

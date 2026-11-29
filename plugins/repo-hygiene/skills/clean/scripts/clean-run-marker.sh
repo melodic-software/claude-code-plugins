@@ -24,40 +24,40 @@ TXT
 
 ACTION="${1:-}"
 case "$ACTION" in
-open | close) shift ;;
---help | -h)
-  usage
-  exit 0
-  ;;
-*)
-  usage >&2
-  exit 2
-  ;;
-esac
-
-TIER="" SESSION="" DATA_DIR=""
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-  --tier)
-    TIER="${2:-}"
-    shift 2 || shift
-    ;;
-  --session)
-    SESSION="${2:-}"
-    shift 2 || shift
-    ;;
-  --data-dir)
-    DATA_DIR="${2:-}"
-    shift 2 || shift
-    ;;
+  open | close) shift ;;
   --help | -h)
     usage
     exit 0
     ;;
   *)
-    echo "Error: unknown argument: $1" >&2
+    usage >&2
     exit 2
     ;;
+esac
+
+TIER="" SESSION="" DATA_DIR=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --tier)
+      TIER="${2:-}"
+      shift 2 || shift
+      ;;
+    --session)
+      SESSION="${2:-}"
+      shift 2 || shift
+      ;;
+    --data-dir)
+      DATA_DIR="${2:-}"
+      shift 2 || shift
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Error: unknown argument: $1" >&2
+      exit 2
+      ;;
   esac
 done
 

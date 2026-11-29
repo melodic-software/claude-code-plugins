@@ -82,7 +82,10 @@ fenced_blocks() {
 }
 contract="$PLUGIN_ROOT/reference/parent-contract.md"
 hub="$PLUGIN_ROOT/skills/research/SKILL.md"
-want_envelope="$(fenced_blocks "$contract" text '## The pre-dispatch envelope'; fenced_blocks "$contract" text '## The pre-dispatch envelope' 2)"
+want_envelope="$(
+  fenced_blocks "$contract" text '## The pre-dispatch envelope'
+  fenced_blocks "$contract" text '## The pre-dispatch envelope' 2
+)"
 hub_envelope_heading='## Pre-dispatch envelope and baseline'
 got_envelope="$(fenced_blocks "$hub" text "$hub_envelope_heading")"
 if [[ -n "$want_envelope" && "$want_envelope" == "$got_envelope" ]]; then
@@ -265,15 +268,15 @@ else
 fi
 assert_in_slice 'research topic slot is inside the re-attach slice' \
   'skills/research/SKILL.md' 'Research the following topic: $ARGUMENTS'
-if grep -q '^## Phase 0:' "$PLUGIN_ROOT/skills/research/context/phases.md" \
-  && grep -q '^## Exploration dimensions' "$PLUGIN_ROOT/skills/explore/reference/workflow.md"; then
+if grep -q '^## Phase 0:' "$PLUGIN_ROOT/skills/research/context/phases.md" &&
+  grep -q '^## Exploration dimensions' "$PLUGIN_ROOT/skills/explore/reference/workflow.md"; then
   pass 'explore and research worker procedures live in the spokes'
 else
   fail 'explore and research worker procedures live in the spokes'
 fi
 # shellcheck disable=SC2016  # literal $ARGUMENTS
-if grep -qF 'Explore the following: $ARGUMENTS' "$PLUGIN_ROOT/skills/explore/SKILL.md" \
-  && ! grep -qF '$ARGUMENTS' "$PLUGIN_ROOT/skills/explore/reference/workflow.md"; then
+if grep -qF 'Explore the following: $ARGUMENTS' "$PLUGIN_ROOT/skills/explore/SKILL.md" &&
+  ! grep -qF '$ARGUMENTS' "$PLUGIN_ROOT/skills/explore/reference/workflow.md"; then
   pass 'explore scope substitution stays in SKILL.md'
 else
   fail 'explore scope substitution stays in SKILL.md'
@@ -432,7 +435,6 @@ assert_present 'a non-measuring corroborator is recorded, not counted' \
   'skills/research/context/discipline.md' 'recorded, not counted toward'
 assert_absent 'no evals entry counts the gate criteria' \
   'all [0-9]+ binary criteria'
-
 
 line_after() {
   awk -v pat="$2" 'found { print; exit } $0 ~ pat { found = 1 }' "$PLUGIN_ROOT/$1"

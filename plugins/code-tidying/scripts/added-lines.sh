@@ -60,15 +60,15 @@ i=0
 while ((i < ${#records[@]})); do
   status="${records[i]}"
   case "$status" in
-  R* | C*)
-    hunks "${records[i + 2]}" "${records[i + 1]}" "${records[i + 2]}"
-    i=$((i + 3))
-    ;;
-  D*) i=$((i + 2)) ;;
-  *)
-    hunks "${records[i + 1]}" "${records[i + 1]}"
-    i=$((i + 2))
-    ;;
+    R* | C*)
+      hunks "${records[i + 2]}" "${records[i + 1]}" "${records[i + 2]}"
+      i=$((i + 3))
+      ;;
+    D*) i=$((i + 2)) ;;
+    *)
+      hunks "${records[i + 1]}" "${records[i + 1]}"
+      i=$((i + 2))
+      ;;
   esac
 done
 exit 0

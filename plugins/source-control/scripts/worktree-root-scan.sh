@@ -21,17 +21,17 @@ root=""
 repos=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --root)
-    [[ $# -ge 2 ]] || usage
-    root="$2"
-    shift 2
-    ;;
-  --repo-dir)
-    [[ $# -ge 2 ]] || usage
-    repos+=("$2")
-    shift 2
-    ;;
-  *) usage ;;
+    --root)
+      [[ $# -ge 2 ]] || usage
+      root="$2"
+      shift 2
+      ;;
+    --repo-dir)
+      [[ $# -ge 2 ]] || usage
+      repos+=("$2")
+      shift 2
+      ;;
+    *) usage ;;
   esac
 done
 [[ -n "$root" || ${#repos[@]} -gt 0 ]] || usage

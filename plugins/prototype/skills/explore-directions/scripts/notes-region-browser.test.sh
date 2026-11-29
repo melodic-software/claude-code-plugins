@@ -54,8 +54,14 @@ out=$(code "$tmp/take.js" | result | tr -d '\r')
 n=0
 while IFS= read -r line; do
   case "$line" in
-    PASS\ *) n=$((n + 1)); ok "take: ${line#PASS }" ;;
-    FAIL\ * | ERROR\ *) n=$((n + 1)); bad "take: $line" ;;
+    PASS\ *)
+      n=$((n + 1))
+      ok "take: ${line#PASS }"
+      ;;
+    FAIL\ * | ERROR\ *)
+      n=$((n + 1))
+      bad "take: $line"
+      ;;
     *) ;;
   esac
 done < <(printf '%s\n' "$out")

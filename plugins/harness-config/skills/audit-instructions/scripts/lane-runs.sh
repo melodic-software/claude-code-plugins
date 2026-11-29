@@ -65,22 +65,22 @@ cmd_partition() {
   local window="" fraction="" bpt=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --window-tokens)
-      [[ $# -ge 2 ]] || die "--window-tokens needs a value"
-      window="$2"
-      shift 2
-      ;;
-    --fraction)
-      [[ $# -ge 2 ]] || die "--fraction needs a value"
-      fraction="$2"
-      shift 2
-      ;;
-    --bytes-per-token)
-      [[ $# -ge 2 ]] || die "--bytes-per-token needs a value"
-      bpt="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to partition: $1" ;;
+      --window-tokens)
+        [[ $# -ge 2 ]] || die "--window-tokens needs a value"
+        window="$2"
+        shift 2
+        ;;
+      --fraction)
+        [[ $# -ge 2 ]] || die "--fraction needs a value"
+        fraction="$2"
+        shift 2
+        ;;
+      --bytes-per-token)
+        [[ $# -ge 2 ]] || die "--bytes-per-token needs a value"
+        bpt="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to partition: $1" ;;
     esac
   done
   [[ -n "$window" && -n "$fraction" && -n "$bpt" ]] ||
@@ -154,29 +154,29 @@ cmd_partition() {
   local lane_rows="" split_rows="" over_rows="" file_rows="" kind a b members id first n=0
   while IFS=$'\t' read -r kind a b; do
     case "$kind" in
-    L)
-      members="$b"
-      first="${members%%,*}"
-      id=$(lane_id_for "$first" "$members")
-      lane_rows+="lane"$'\t'"$id"$'\t'"$a"$'\t'"$members"$'\n'
-      n=$((n + 1))
-      local m
-      IFS=',' read -r -a member_list <<<"$members"
-      for m in "${member_list[@]}"; do
-        while IFS=$'\t' read -r group unit path bytes; do
-          if [[ "$m" == "$group" || "$m" == "$group/$unit" ]]; then
-            file_rows+="file"$'\t'"$id"$'\t'"$path"$'\n'
-          fi
-        done <<<"$rows"
-      done
-      ;;
-    S) split_rows+="split=$a:$b"$'\n' ;;
-    O) over_rows+="over_budget=$a"$'\n' ;;
-    "") ;;
-    *)
-      printf 'lane-runs: unknown plan row kind %s\n' "$kind" >&2
-      return 1
-      ;;
+      L)
+        members="$b"
+        first="${members%%,*}"
+        id=$(lane_id_for "$first" "$members")
+        lane_rows+="lane"$'\t'"$id"$'\t'"$a"$'\t'"$members"$'\n'
+        n=$((n + 1))
+        local m
+        IFS=',' read -r -a member_list <<<"$members"
+        for m in "${member_list[@]}"; do
+          while IFS=$'\t' read -r group unit path bytes; do
+            if [[ "$m" == "$group" || "$m" == "$group/$unit" ]]; then
+              file_rows+="file"$'\t'"$id"$'\t'"$path"$'\n'
+            fi
+          done <<<"$rows"
+        done
+        ;;
+      S) split_rows+="split=$a:$b"$'\n' ;;
+      O) over_rows+="over_budget=$a"$'\n' ;;
+      "") ;;
+      *)
+        printf 'lane-runs: unknown plan row kind %s\n' "$kind" >&2
+        return 1
+        ;;
     esac
   done <<<"$plan"
 
@@ -196,23 +196,23 @@ cmd_digest() {
   local partition="" params=() files=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --partition-digest)
-      [[ $# -ge 2 ]] || die "--partition-digest needs a value"
-      partition="$2"
-      shift 2
-      ;;
-    --param)
-      [[ $# -ge 2 ]] || die "--param needs <key>=<value>"
-      [[ "$2" == *=* && "${2%%=*}" =~ ^[a-z_]+$ ]] || die "--param must be <key>=<value> with a lowercase key: $2"
-      params+=("$2")
-      shift 2
-      ;;
-    --)
-      shift
-      files=("$@")
-      break
-      ;;
-    *) die "unknown argument to digest: $1" ;;
+      --partition-digest)
+        [[ $# -ge 2 ]] || die "--partition-digest needs a value"
+        partition="$2"
+        shift 2
+        ;;
+      --param)
+        [[ $# -ge 2 ]] || die "--param needs <key>=<value>"
+        [[ "$2" == *=* && "${2%%=*}" =~ ^[a-z_]+$ ]] || die "--param must be <key>=<value> with a lowercase key: $2"
+        params+=("$2")
+        shift 2
+        ;;
+      --)
+        shift
+        files=("$@")
+        break
+        ;;
+      *) die "unknown argument to digest: $1" ;;
     esac
   done
   [[ -n "$partition" ]] || die "digest needs --partition-digest"
@@ -245,17 +245,17 @@ cmd_marker() {
   local lane="" digest=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --lane)
-      [[ $# -ge 2 ]] || die "--lane needs a value"
-      lane="$2"
-      shift 2
-      ;;
-    --digest)
-      [[ $# -ge 2 ]] || die "--digest needs a value"
-      digest="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to marker: $1" ;;
+      --lane)
+        [[ $# -ge 2 ]] || die "--lane needs a value"
+        lane="$2"
+        shift 2
+        ;;
+      --digest)
+        [[ $# -ge 2 ]] || die "--digest needs a value"
+        digest="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to marker: $1" ;;
     esac
   done
   [[ -n "$lane" && -n "$digest" ]] || die "marker needs --lane and --digest"
@@ -267,12 +267,12 @@ cmd_plan() {
   local run_dir=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --run-dir)
-      [[ $# -ge 2 ]] || die "--run-dir needs a path"
-      run_dir="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to plan: $1" ;;
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        run_dir="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to plan: $1" ;;
     esac
   done
   [[ -n "$run_dir" ]] || die "plan needs --run-dir"
@@ -302,12 +302,12 @@ cmd_latest() {
   local runs_dir=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --runs-dir)
-      [[ $# -ge 2 ]] || die "--runs-dir needs a path"
-      runs_dir="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to latest: $1" ;;
+      --runs-dir)
+        [[ $# -ge 2 ]] || die "--runs-dir needs a path"
+        runs_dir="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to latest: $1" ;;
     esac
   done
   [[ -n "$runs_dir" ]] || die "latest needs --runs-dir"
@@ -336,12 +336,12 @@ cmd_attach() {
   local run_dir=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --run-dir)
-      [[ $# -ge 2 ]] || die "--run-dir needs a path"
-      run_dir="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to attach: $1" ;;
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        run_dir="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to attach: $1" ;;
     esac
   done
   [[ -n "$run_dir" ]] || die "attach needs --run-dir"
@@ -373,14 +373,14 @@ main() {
   local command="$1"
   shift
   case "$command" in
-  -h | --help) usage ;;
-  partition) cmd_partition "$@" ;;
-  digest) cmd_digest "$@" ;;
-  marker) cmd_marker "$@" ;;
-  plan) cmd_plan "$@" ;;
-  latest) cmd_latest "$@" ;;
-  attach) cmd_attach "$@" ;;
-  *) die "unknown command: $command" ;;
+    -h | --help) usage ;;
+    partition) cmd_partition "$@" ;;
+    digest) cmd_digest "$@" ;;
+    marker) cmd_marker "$@" ;;
+    plan) cmd_plan "$@" ;;
+    latest) cmd_latest "$@" ;;
+    attach) cmd_attach "$@" ;;
+    *) die "unknown command: $command" ;;
   esac
 }
 

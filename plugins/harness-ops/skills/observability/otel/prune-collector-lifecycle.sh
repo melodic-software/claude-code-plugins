@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 case "${OSTYPE:-}" in
-msys* | cygwin* | win*) OS_KIND=windows ;;
-*) OS_KIND=unsupported ;;
+  msys* | cygwin* | win*) OS_KIND=windows ;;
+  *) OS_KIND=unsupported ;;
 esac
 readonly OS_KIND
 readonly COLLECTOR_SERVICE_NAME='otelcol-contrib'

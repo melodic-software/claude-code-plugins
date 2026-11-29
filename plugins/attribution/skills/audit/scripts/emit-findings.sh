@@ -25,30 +25,30 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --report)
-    require_opt_value "emit-findings.sh" "$@"
-    REPORT="$2"
-    shift 2
-    ;;
-  --out)
-    require_opt_value "emit-findings.sh" "$@"
-    OUT="$2"
-    shift 2
-    ;;
-  --branch)
-    require_opt_value "emit-findings.sh" "$@"
-    BRANCH="$2"
-    shift 2
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "emit-findings.sh: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+    --report)
+      require_opt_value "emit-findings.sh" "$@"
+      REPORT="$2"
+      shift 2
+      ;;
+    --out)
+      require_opt_value "emit-findings.sh" "$@"
+      OUT="$2"
+      shift 2
+      ;;
+    --branch)
+      require_opt_value "emit-findings.sh" "$@"
+      BRANCH="$2"
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "emit-findings.sh: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 done
 

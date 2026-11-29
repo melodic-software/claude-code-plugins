@@ -3,10 +3,10 @@
 set -euo pipefail
 
 mkdir -p src/styles
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "fieldnotes", "private": true }
 JSON
-cat > src/styles/tokens.css <<'CSS'
+cat >src/styles/tokens.css <<'CSS'
 :root {
   --color-surface: oklch(98% 0.01 250);
   --color-text: oklch(25% 0.02 250);
@@ -21,7 +21,7 @@ cat > src/styles/tokens.css <<'CSS'
   --duration-fast: 150ms;
 }
 CSS
-cat > src/styles/app.css <<'CSS'
+cat >src/styles/app.css <<'CSS'
 @import "./tokens.css";
 
 body { color: var(--color-text); background: var(--color-surface); }

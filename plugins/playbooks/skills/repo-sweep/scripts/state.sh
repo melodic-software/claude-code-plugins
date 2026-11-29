@@ -13,8 +13,8 @@
 set -euo pipefail
 
 case ${REPO_SWEEP_OSTYPE:-${OSTYPE-}} in
-msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;
-*) ;;
+  msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;
+  *) ;;
 esac
 
 prefix=chore/repo-sweep-
@@ -42,16 +42,16 @@ else
     '.[] | select((.isCrossRepository | not) and (.headRefName | test($re))) | "sweep \(.number) \(.headRefName)"' \
     "$tmp/prs" >"$tmp/open"
   case $(wc -l <"$tmp/open" | tr -d ' ') in
-  0) exit 10 ;;
-  1)
-    read -r _ number head <"$tmp/open"
-    printf 'pr %s\nbranch %s\npr-state OPEN\n' "$number" "$head"
-    exit 14
-    ;;
-  *)
-    cat "$tmp/open"
-    exit 15
-    ;;
+    0) exit 10 ;;
+    1)
+      read -r _ number head <"$tmp/open"
+      printf 'pr %s\nbranch %s\npr-state OPEN\n' "$number" "$head"
+      exit 14
+      ;;
+    *)
+      cat "$tmp/open"
+      exit 15
+      ;;
   esac
 fi
 [[ -s $tmp/pr ]] || exit 10

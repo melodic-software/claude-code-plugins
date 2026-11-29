@@ -28,9 +28,9 @@ git_verdict() {
   guard_invoke --via "$via" --hook "$dir/block-dangerous-git.sh" --command "git reset --hard" \
     --cwd "$REPO" --chdir "$REPO" -- "$@"
   case "$GUARD_RC:$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT" 2>/dev/null)" in
-  0:ask) echo ask ;;
-  2:) echo deny ;;
-  *) echo "other:$GUARD_RC" ;;
+    0:ask) echo ask ;;
+    2:) echo deny ;;
+    *) echo "other:$GUARD_RC" ;;
   esac
 }
 
@@ -39,9 +39,9 @@ settings_verdict() {
   shift
   out=$(env "$@" node "$dir/settings-write-ask.mjs" <<<"$SETTINGS_PAYLOAD")
   case "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$out" 2>/dev/null)" in
-  ask) echo ask ;;
-  deny) echo deny ;;
-  *) echo other ;;
+    ask) echo ask ;;
+    deny) echo deny ;;
+    *) echo other ;;
   esac
 }
 

@@ -7,7 +7,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 mkdir -p data
 
-cat > export.py <<'PY'
+cat >export.py <<'PY'
 import csv
 import json
 import sys
@@ -28,7 +28,7 @@ if __name__ == "__main__":
     print("wrote %d rows" % count)
 PY
 
-cat > data/users.json <<'JSON'
+cat >data/users.json <<'JSON'
 [{"id": 1, "name": "Ada"}, {"id": 2, "name": "Grace"}, {"id": 3, "name": "Linus"}]
 JSON
 

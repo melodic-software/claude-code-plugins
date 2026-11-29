@@ -21,31 +21,31 @@ COMPONENT=""
 ROOT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --component)
-    if [[ $# -lt 2 ]]; then
-      echo "ERROR: --component needs a file" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --component)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --component needs a file" >&2
+        exit 2
+      fi
+      COMPONENT="$2"
+      shift 2
+      ;;
+    --root)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --root needs a directory" >&2
+        exit 2
+      fi
+      ROOT="$2"
+      shift 2
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
       exit 2
-    fi
-    COMPONENT="$2"
-    shift 2
-    ;;
-  --root)
-    if [[ $# -lt 2 ]]; then
-      echo "ERROR: --root needs a directory" >&2
-      exit 2
-    fi
-    ROOT="$2"
-    shift 2
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 

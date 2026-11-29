@@ -24,9 +24,9 @@ il_imports_of() {
     }
   ' | while IFS= read -r target; do
     case "$target" in
-    /*) printf '%s\n' "$target" ;;
-    "~"/*) printf '%s\n' "${HOME}/${target#\~/}" ;;
-    *) printf '%s\n' "$dir/$target" ;;
+      /*) printf '%s\n' "$target" ;;
+      "~"/*) printf '%s\n' "${HOME}/${target#\~/}" ;;
+      *) printf '%s\n' "$dir/$target" ;;
     esac
   done
 }
@@ -51,8 +51,8 @@ il_realpath() {
     target="$(readlink "$dir/$base" 2>/dev/null)" || break
     [[ -n "$target" ]] || break
     case "$target" in
-    /*) dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
-    *) dir="$(cd -P "$dir/$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
+      /*) dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
+      *) dir="$(cd -P "$dir/$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
     esac
     base="$(basename "$target")"
     hops=$((hops + 1))

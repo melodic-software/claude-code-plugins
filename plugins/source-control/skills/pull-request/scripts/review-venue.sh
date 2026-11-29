@@ -36,26 +36,26 @@ die() {
 REPO="{owner}/{repo}" MAX_AGE_DAYS=7 HEAD_SHA=""
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --repo)
-    (($# >= 2)) || die 1 "--repo needs a value"
-    [[ "$2" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die 1 "--repo must be <owner>/<repo>"
-    REPO="$2"
-    shift 2
-    ;;
-  --max-age-days)
-    (($# >= 2)) || die 1 "--max-age-days needs a value"
-    [[ "$2" =~ ^[1-9][0-9]{0,2}$ ]] || die 1 "--max-age-days must be a whole number from 1 to 999"
-    MAX_AGE_DAYS="$2"
-    shift 2
-    ;;
-  --head)
-    (($# >= 2)) || die 1 "--head needs a value"
-    [[ "$2" =~ ^[0-9a-f]{40}$ ]] || die 1 "--head must be a full 40-character commit sha"
-    HEAD_SHA="$2"
-    shift 2
-    ;;
-  *) die 1 "unknown argument $(printf '%q' "$1") (use --help)" ;;
+    -h | --help) usage ;;
+    --repo)
+      (($# >= 2)) || die 1 "--repo needs a value"
+      [[ "$2" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die 1 "--repo must be <owner>/<repo>"
+      REPO="$2"
+      shift 2
+      ;;
+    --max-age-days)
+      (($# >= 2)) || die 1 "--max-age-days needs a value"
+      [[ "$2" =~ ^[1-9][0-9]{0,2}$ ]] || die 1 "--max-age-days must be a whole number from 1 to 999"
+      MAX_AGE_DAYS="$2"
+      shift 2
+      ;;
+    --head)
+      (($# >= 2)) || die 1 "--head needs a value"
+      [[ "$2" =~ ^[0-9a-f]{40}$ ]] || die 1 "--head must be a full 40-character commit sha"
+      HEAD_SHA="$2"
+      shift 2
+      ;;
+    *) die 1 "unknown argument $(printf '%q' "$1") (use --help)" ;;
   esac
 done
 
@@ -118,12 +118,12 @@ UNREAD=""
 for ((page = 1; page <= PAGES; page++)); do
   runs=$(read_runs "repos/$REPO/actions/runs?event=pull_request&per_page=100&page=$page" $(((page - 1) * 100)))
   case $? in
-  0) ;;
-  1)
-    UNREAD="page $page of the pull_request run listing came back incomplete in $READ_ATTEMPTS reads"
-    break
-    ;;
-  *) die 2 "cannot list the workflow runs of $REPO" ;;
+    0) ;;
+    1)
+      UNREAD="page $page of the pull_request run listing came back incomplete in $READ_ATTEMPTS reads"
+      break
+      ;;
+    *) die 2 "cannot list the workflow runs of $REPO" ;;
   esac
   for i in "${!LANES[@]}"; do
     [[ -n "${WORKFLOW_ID[i]}" ]] && continue
@@ -164,12 +164,12 @@ for i in "${!LANES[@]}"; do
   fi
   lane_runs=$(read_runs "repos/$REPO/actions/workflows/$id/runs?event=pull_request&per_page=100" 0)
   case $? in
-  0) ;;
-  1)
-    printf '%s local unreadable: the pull_request runs of %s came back incomplete in %s reads\n' "$lane" "$path" "$READ_ATTEMPTS"
-    continue
-    ;;
-  *) die 2 "cannot list the runs of $path" ;;
+    0) ;;
+    1)
+      printf '%s local unreadable: the pull_request runs of %s came back incomplete in %s reads\n' "$lane" "$path" "$READ_ATTEMPTS"
+      continue
+      ;;
+    *) die 2 "cannot list the runs of $path" ;;
   esac
   verdicts=$(jq -r '.workflow_runs[]? | select(.status == "completed" and (.conclusion | IN("skipped", "cancelled") | not))
     | "\(.id)\t\(.conclusion)\t\(.created_at)"' <<<"$lane_runs") || die 2 "cannot parse the runs of $path"

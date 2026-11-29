@@ -1092,6 +1092,8 @@ merge:
         class: gate
       - glob: ".github/workflows/pr-merge.yml"
         class: gate
+      - glob: ".github/workflows/pr-rate-merge-risk-leg.yml"
+        class: gate
       - glob: ".github/workflows/pr-rate-merge-risk.yml"
         class: gate
       - glob: ".github/workflows/pr-refine.yml"

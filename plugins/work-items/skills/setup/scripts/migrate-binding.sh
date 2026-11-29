@@ -15,12 +15,12 @@ die() {
 ROOT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --root)
-    [[ $# -ge 2 ]] || die 2 "--root needs a path"
-    ROOT="$2"
-    shift 2
-    ;;
-  *) die 2 "unknown argument: $1" ;;
+    --root)
+      [[ $# -ge 2 ]] || die 2 "--root needs a path"
+      ROOT="$2"
+      shift 2
+      ;;
+    *) die 2 "unknown argument: $1" ;;
   esac
 done
 if [[ -z "$ROOT" ]]; then
@@ -128,9 +128,9 @@ gitignored() {
   git -C "$ROOT" check-ignore --no-index -q -- "$1" || return 1
   match="$(git -C "$ROOT" check-ignore --no-index -v -- "$1")"
   case "${match%%:*}" in
-  /*) return 1 ;;
-  .gitignore | */.gitignore) return 0 ;;
-  *) return 1 ;;
+    /*) return 1 ;;
+    .gitignore | */.gitignore) return 0 ;;
+    *) return 1 ;;
   esac
 }
 

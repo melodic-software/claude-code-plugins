@@ -9,8 +9,8 @@ INVOCATION_CWD="$PWD"
 
 cr_anchor_path() {
   case "$1" in
-  /* | ?:[\\/]*) printf '%s' "$1" ;;
-  *) printf '%s/%s' "$INVOCATION_CWD" "$1" ;;
+    /* | ?:[\\/]*) printf '%s' "$1" ;;
+    *) printf '%s/%s' "$INVOCATION_CWD" "$1" ;;
   esac
 }
 
@@ -51,35 +51,35 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --paths-file | --exclude-from | --added-since)
-    if [[ $# -lt 2 ]]; then
-      echo "detect.sh: $1 requires a value" >&2
+    --paths-file | --exclude-from | --added-since)
+      if [[ $# -lt 2 ]]; then
+        echo "detect.sh: $1 requires a value" >&2
+        exit 2
+      fi
+      case "$1" in
+        --paths-file) PATHS_FILE="$2" ;;
+        --exclude-from) EXCLUDE_FILE="$2" ;;
+        *) ADDED_SINCE="$2" ;;
+      esac
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      TARGETS+=("$@")
+      break
+      ;;
+    -*)
+      echo "detect.sh: unknown arg '$1'" >&2
       exit 2
-    fi
-    case "$1" in
-    --paths-file) PATHS_FILE="$2" ;;
-    --exclude-from) EXCLUDE_FILE="$2" ;;
-    *) ADDED_SINCE="$2" ;;
-    esac
-    shift 2
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --)
-    shift
-    TARGETS+=("$@")
-    break
-    ;;
-  -*)
-    echo "detect.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
-  *)
-    TARGETS+=("$1")
-    shift
-    ;;
+      ;;
+    *)
+      TARGETS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -126,14 +126,14 @@ fi
 cr_repo_rel() {
   local file="$1" prefix
   case "$file" in
-  /* | ?:[\\/]*)
-    if prefix="$(cd "$(dirname "$file")" 2>/dev/null && git rev-parse --show-prefix 2>/dev/null)"; then
-      printf '%s%s' "${prefix//$'\r'/}" "$(basename "$file")"
-    else
-      printf '%s' "${file#"$repo_root"/}"
-    fi
-    ;;
-  *) printf '%s' "${file#./}" ;;
+    /* | ?:[\\/]*)
+      if prefix="$(cd "$(dirname "$file")" 2>/dev/null && git rev-parse --show-prefix 2>/dev/null)"; then
+        printf '%s%s' "${prefix//$'\r'/}" "$(basename "$file")"
+      else
+        printf '%s' "${file#"$repo_root"/}"
+      fi
+      ;;
+    *) printf '%s' "${file#./}" ;;
   esac
 }
 
@@ -148,8 +148,8 @@ if [[ ${#TARGETS[@]} -eq 0 ]]; then
     while IFS= read -r -d '' record; do
       [[ -z "$record" ]] && continue
       case "${record:0:2}" in
-      [RC]? | ?[RC]) IFS= read -r -d '' _ || true ;;
-      *) ;;
+        [RC]? | ?[RC]) IFS= read -r -d '' _ || true ;;
+        *) ;;
       esac
       local_path="${record:3}"
       [[ -n "$local_path" ]] && TARGETS+=("$local_path")
@@ -228,9 +228,9 @@ emit_finding() {
   printf 'File: %s\nFinding tier: %s\nFinding shape: %s\nFinding line: %s\nFinding excerpt: %s\n---\n' \
     "$file" "$tier" "$shape" "$line_num" "$excerpt"
   case "$tier" in
-  1) t1=$((t1 + 1)) total_t1=$((total_t1 + 1)) ;;
-  2) t2=$((t2 + 1)) total_t2=$((total_t2 + 1)) ;;
-  *) t3=$((t3 + 1)) total_t3=$((total_t3 + 1)) ;;
+    1) t1=$((t1 + 1)) total_t1=$((total_t1 + 1)) ;;
+    2) t2=$((t2 + 1)) total_t2=$((total_t2 + 1)) ;;
+    *) t3=$((t3 + 1)) total_t3=$((total_t3 + 1)) ;;
   esac
 }
 
@@ -285,8 +285,8 @@ audit_file() {
       while IFS= read -r shape; do
         [[ -z "$shape" ]] && continue
         case $'\n'"$shapes"$'\n'"$prev_shapes"$'\n' in
-        *$'\n'"$shape"$'\n'*) continue ;;
-        *) ;;
+          *$'\n'"$shape"$'\n'*) continue ;;
+          *) ;;
         esac
         emit_finding "$file" "$shape" $((line_num - 1)) "$joined"
       done <<<"$joined_shapes"

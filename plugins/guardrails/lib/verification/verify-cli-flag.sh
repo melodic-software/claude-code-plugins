@@ -38,23 +38,23 @@ VERBOSE=false
 
 while (($# > 0)); do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --quiet)
-    QUIET=true
-    shift
-    ;;
-  --verbose)
-    VERBOSE=true
-    shift
-    ;;
-  --)
-    shift
-    break
-    ;;
-  *) break ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --quiet)
+      QUIET=true
+      shift
+      ;;
+    --verbose)
+      VERBOSE=true
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *) break ;;
   esac
 done
 

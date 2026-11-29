@@ -31,7 +31,6 @@ source "$_ARCH_LIB/github-remote.sh"
 # shellcheck source=../../../lib/json-escape.sh
 source "$_ARCH_LIB/json-escape.sh"
 
-
 JSON_ARR=""
 json_name_array() {
   local item
@@ -47,7 +46,6 @@ append_csv() {
   local current="${!1}"
   printf -v "$1" '%s%s%s' "$current" "${current:+, }" "$2"
 }
-
 
 REPO_FILES=""
 index_repo_files() {
@@ -80,17 +78,17 @@ find_first() {
     base="${line##*/}"
     # shellcheck disable=SC2254
     case "$base" in
-    $pattern)
-      [[ -n "$first_hit" ]] || first_hit="$line"
-      case "$line" in
-      */*) ;;
-      *)
-        FIND_HIT="$line"
-        return 0
+      $pattern)
+        [[ -n "$first_hit" ]] || first_hit="$line"
+        case "$line" in
+          */*) ;;
+          *)
+            FIND_HIT="$line"
+            return 0
+            ;;
+        esac
         ;;
-      esac
-      ;;
-    *) ;;
+      *) ;;
     esac
   done <<<"$REPO_FILES"
   [[ -n "$first_hit" ]] || return 1
@@ -105,8 +103,8 @@ find_all() {
     base="${line##*/}"
     # shellcheck disable=SC2254  # deliberate glob, as in find_first above
     case "$base" in
-    $pattern) printf '%s\n' "$line" ;;
-    *) ;;
+      $pattern) printf '%s\n' "$line" ;;
+      *) ;;
     esac
   done <<<"$REPO_FILES"
 }
@@ -115,57 +113,57 @@ remote_owner() {
   local url="$1" rest owner had_scheme=0
   url="${url%.git}"
   case "$url" in
-  *://*)
-    had_scheme=1
-    url="${url#*://}"
-    case "$url" in
-    /*) return 1 ;;
-    *) ;;
-    esac
-    ;;
-  *)
-    case "$url" in
-    /* | ./* | ../* | ~*) return 1 ;;
-    */*:*) return 1 ;;
-    *:*) ;;
-    *) return 1 ;;
-    esac
-    ;;
+    *://*)
+      had_scheme=1
+      url="${url#*://}"
+      case "$url" in
+        /*) return 1 ;;
+        *) ;;
+      esac
+      ;;
+    *)
+      case "$url" in
+        /* | ./* | ../* | ~*) return 1 ;;
+        */*:*) return 1 ;;
+        *:*) ;;
+        *) return 1 ;;
+      esac
+      ;;
   esac
   case "$url" in
-  *@*)
-    case "${url%%@*}" in
-    */*) ;;
-    *) url="${url#*@}" ;;
-    esac
-    ;;
-  *) ;;
-  esac
-  if [[ "$had_scheme" -eq 1 ]]; then
-    case "$url" in
-    *:*)
-      case "${url%%/*}" in
-      *:*) url="${url%%:*}/${url#*/}" ;;
-      *) ;;
+    *@*)
+      case "${url%%@*}" in
+        */*) ;;
+        *) url="${url#*@}" ;;
       esac
       ;;
     *) ;;
+  esac
+  if [[ "$had_scheme" -eq 1 ]]; then
+    case "$url" in
+      *:*)
+        case "${url%%/*}" in
+          *:*) url="${url%%:*}/${url#*/}" ;;
+          *) ;;
+        esac
+        ;;
+      *) ;;
     esac
   else
     case "$url" in
-    *:*) url="${url%%:*}/${url#*:}" ;;
-    *) ;;
+      *:*) url="${url%%:*}/${url#*:}" ;;
+      *) ;;
     esac
   fi
   case "$url" in
-  */*) rest="${url#*/}" ;;
-  *) return 1 ;;
+    */*) rest="${url#*/}" ;;
+    *) return 1 ;;
   esac
   owner="${rest%%/*}"
   case "$owner" in
-  "" | . | ..) return 1 ;;
-  *[!A-Za-z0-9._-]*) return 1 ;;
-  *) ;;
+    "" | . | ..) return 1 ;;
+    *[!A-Za-z0-9._-]*) return 1 ;;
+    *) ;;
   esac
   printf '%s' "$owner"
 }
@@ -272,7 +270,6 @@ requirements_names() {
   '
 }
 
-
 node_manifest_scope() {
   local file="$1"
   if [[ -n "$(
@@ -289,20 +286,20 @@ node_manifest_scope() {
 
 requirements_scope() {
   case "${1##*/}" in
-  *-dev.txt | *_dev.txt | *-dev-*.txt | dev-*.txt | \
-    *-ci.txt | *_ci.txt | *-ci-*.txt | ci-*.txt | \
-    *-test.txt | *_test.txt | test-*.txt | \
-    *-lint.txt | *-docs.txt | *-typing.txt)
-    printf 'development'
-    ;;
-  *) printf 'runtime' ;;
+    *-dev.txt | *_dev.txt | *-dev-*.txt | dev-*.txt | \
+      *-ci.txt | *_ci.txt | *-ci-*.txt | ci-*.txt | \
+      *-test.txt | *_test.txt | test-*.txt | \
+      *-lint.txt | *-docs.txt | *-typing.txt)
+      printf 'development'
+      ;;
+    *) printf 'runtime' ;;
   esac
 }
 
 dotdir_path() {
   case "/$1" in
-  */.*/*) return 0 ;;
-  *) return 1 ;;
+    */.*/*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -319,7 +316,6 @@ pyproject_scope() {
     printf 'runtime'
   fi
 }
-
 
 exit_code=0
 
@@ -482,39 +478,39 @@ for raw_path in "$@"; do
   tf=""
   tf_source=""
   case "$primary" in
-  dotnet)
-    if [[ "$dotnet_proj" == *.*proj ]]; then
-      tf="$(grep -oE '<TargetFrameworks?>[^<]*</TargetFrameworks?>' "$repo/$dotnet_proj" 2>/dev/null |
-        head -1 | sed 's/<[^>]*>//g')"
-      tf_source="$dotnet_proj"
-    fi
-    ;;
-  node | bun | deno)
-    tf="$(tr '\n' ' ' <"$repo/$node_manifest" 2>/dev/null |
-      grep -oE '"engines"[[:space:]]*:[[:space:]]*\{[^}]*\}' |
-      grep -oE '"node"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 |
-      sed 's/.*:[[:space:]]*"//; s/"$//')"
-    tf_source="$node_manifest (engines.node)"
-    ;;
-  python)
-    if [[ "$py_manifest" == *pyproject.toml ]]; then
-      tf="$(scalar_value "$repo/$py_manifest" 'requires-python')"
-      tf_source="$py_manifest (requires-python)"
-    fi
-    ;;
-  go)
-    tf="$(awk '{ sub(/\r$/, "") } /^go[[:space:]]+[0-9]/ { print $2; exit }' "$repo/$go_manifest" 2>/dev/null)"
-    tf_source="$go_manifest (go directive)"
-    ;;
-  rust)
-    tf="$(scalar_value "$repo/$rust_manifest" 'rust-version')"
-    tf_source="$rust_manifest (rust-version)"
-    if [[ -z "$tf" ]]; then
-      tf="$(scalar_value "$repo/$rust_manifest" 'edition')"
-      tf_source="$rust_manifest (edition)"
-    fi
-    ;;
-  *) ;;
+    dotnet)
+      if [[ "$dotnet_proj" == *.*proj ]]; then
+        tf="$(grep -oE '<TargetFrameworks?>[^<]*</TargetFrameworks?>' "$repo/$dotnet_proj" 2>/dev/null |
+          head -1 | sed 's/<[^>]*>//g')"
+        tf_source="$dotnet_proj"
+      fi
+      ;;
+    node | bun | deno)
+      tf="$(tr '\n' ' ' <"$repo/$node_manifest" 2>/dev/null |
+        grep -oE '"engines"[[:space:]]*:[[:space:]]*\{[^}]*\}' |
+        grep -oE '"node"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 |
+        sed 's/.*:[[:space:]]*"//; s/"$//')"
+      tf_source="$node_manifest (engines.node)"
+      ;;
+    python)
+      if [[ "$py_manifest" == *pyproject.toml ]]; then
+        tf="$(scalar_value "$repo/$py_manifest" 'requires-python')"
+        tf_source="$py_manifest (requires-python)"
+      fi
+      ;;
+    go)
+      tf="$(awk '{ sub(/\r$/, "") } /^go[[:space:]]+[0-9]/ { print $2; exit }' "$repo/$go_manifest" 2>/dev/null)"
+      tf_source="$go_manifest (go directive)"
+      ;;
+    rust)
+      tf="$(scalar_value "$repo/$rust_manifest" 'rust-version')"
+      tf_source="$rust_manifest (rust-version)"
+      if [[ -z "$tf" ]]; then
+        tf="$(scalar_value "$repo/$rust_manifest" 'edition')"
+        tf_source="$rust_manifest (edition)"
+      fi
+      ;;
+    *) ;;
   esac
   if [[ -n "$tf" ]]; then
     target_framework="$tf"

@@ -73,19 +73,19 @@ run() {
   local first=1
   while (($#)); do
     case "$1" in
-    --lib)
-      opts+=(--lib "$2")
-      shift 2
-      ;;
-    *)
-      if ((first)); then
-        opts+=(--hook "$1")
-        first=0
-      else
-        opts+=(--also "$1")
-      fi
-      shift
-      ;;
+      --lib)
+        opts+=(--lib "$2")
+        shift 2
+        ;;
+      *)
+        if ((first)); then
+          opts+=(--hook "$1")
+          first=0
+        else
+          opts+=(--also "$1")
+        fi
+        shift
+        ;;
     esac
   done
   guard_invoke --via dispatched --payload "$input" ${opts[@]+"${opts[@]}"}

@@ -155,7 +155,7 @@ else
   fail "restored env-only tree should pass (rc=$rc): $out"
 fi
 
-live_out="$( (cd "$SCRIPT_DIR/.." && bash "$SUT_SRC" 2>&1))"
+live_out="$( (cd "$SCRIPT_DIR/.." && bash "$SUT_SRC" 2>&1) )"
 live_rc=$?
 if [[ $live_rc -eq 0 ]]; then
   ok "live checkout is green (every repo-local hook script is wired)"

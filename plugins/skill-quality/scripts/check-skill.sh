@@ -31,25 +31,25 @@ EOF
 REQUIRE_EVALS="${CHECK_SKILL_REQUIRE_EVALS:-0}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --require-evals)
-    REQUIRE_EVALS=1
-    shift
-    ;;
-  --)
-    shift
-    break
-    ;;
-  -*)
-    printf 'Error: unknown option: %s\n' "$1" >&2
-    exit 2
-    ;;
-  *)
-    break
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --require-evals)
+      REQUIRE_EVALS=1
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      printf 'Error: unknown option: %s\n' "$1" >&2
+      exit 2
+      ;;
+    *)
+      break
+      ;;
   esac
 done
 if [[ -n "${CHECK_SKILL_ONLY:-}" && "$CHECK_SKILL_ONLY" != 25 ]]; then
@@ -169,10 +169,10 @@ if ((${#DISPATCH_ROOTS[@]} > 0)); then
           exec bash "$SCRIPT_PATH" -- "$dispatch_leaf"
       )
       case $? in
-      0) DISPATCH_PASSED=$((DISPATCH_PASSED + 1)) ;;
-      1) DISPATCH_FAILED=$((DISPATCH_FAILED + 1)) ;;
-      3) DISPATCH_LEFT=$((DISPATCH_LEFT + 1)) ;;
-      *) DISPATCH_ENV_ERR=1 ;;
+        0) DISPATCH_PASSED=$((DISPATCH_PASSED + 1)) ;;
+        1) DISPATCH_FAILED=$((DISPATCH_FAILED + 1)) ;;
+        3) DISPATCH_LEFT=$((DISPATCH_LEFT + 1)) ;;
+        *) DISPATCH_ENV_ERR=1 ;;
       esac
     done
     ((dispatch_found == 0)) && printf 'No skills found under: %s\n' "$dispatch_root"
@@ -400,8 +400,8 @@ vc_lead_mutate() {
 vc_lead_readonly() {
   local t="$1"
   case "$t" in
-  *"read-only by default"* | *"read only by default"*) return 1 ;;
-  *) ;;
+    *"read-only by default"* | *"read only by default"*) return 1 ;;
+    *) ;;
   esac
   vc_lead_mutate "$t" && return 1
   grep -qE \
@@ -530,13 +530,13 @@ else
   desc_first="${desc_lines%%$'\n'*}"
   desc_first="${desc_first%"${desc_first##*[![:space:]]}"}"
   case "$desc_first" in
-  \"* | \'*) ;;
-  \|* | \>*) ;; # portability-ok: case glob for a literal greater-than block scalar, not a GNU grep word boundary
-  *)
-    if grep -qE ':([[:space:]]|$)' <<<"$desc_lines"; then
-      err "description is an unquoted plain scalar containing ': ' or a line ending in ':' (YAML mapping indicator). Quote it or reword it; unparsed frontmatter loads the skill with no fields set"
-    fi
-    ;;
+    \"* | \'*) ;;
+    \|* | \>*) ;; # portability-ok: case glob for a literal greater-than block scalar, not a GNU grep word boundary
+    *)
+      if grep -qE ':([[:space:]]|$)' <<<"$desc_lines"; then
+        err "description is an unquoted plain scalar containing ': ' or a line ending in ':' (YAML mapping indicator). Quote it or reword it; unparsed frontmatter loads the skill with no fields set"
+      fi
+      ;;
   esac
 
   if grep -qE '^compatibility:[[:space:]]*' <<<"$FRONTMATTER"; then
@@ -554,9 +554,9 @@ DMI_TRIMMED="${DMI_RAW#"${DMI_RAW%%[![:space:]]*}"}"
 DMI_TRIMMED="${DMI_TRIMMED%"${DMI_TRIMMED##*[![:space:]]}"}"
 DMI_VAL="${DMI_TRIMMED,,}"
 case "$DMI_VAL" in
-true | yes | on | 1) DMI_BOOL=true ;;
-false | no | off | 0) DMI_BOOL=false ;;
-*) DMI_BOOL= ;;
+  true | yes | on | 1) DMI_BOOL=true ;;
+  false | no | off | 0) DMI_BOOL=false ;;
+  *) DMI_BOOL= ;;
 esac
 
 JOINER_LEN=0
@@ -1010,8 +1010,8 @@ precompute_readonly_line() {
   line="${line#\$ }"
 
   case "$line" in
-  *'>'* | *'<'* | *';'* | *'&'*) return 1 ;;
-  *) ;;
+    *'>'* | *'<'* | *';'* | *'&'*) return 1 ;;
+    *) ;;
   esac
   # shellcheck disable=SC2016  # single quotes are deliberate: '$(' is a literal glob, not a shell expansion
   case "$line" in *'$('*) return 1 ;; *) ;; esac
@@ -1026,24 +1026,24 @@ precompute_readonly_line() {
 
   local cmd="${line%%[[:space:]]*}"
   case "$cmd" in
-  ls | pwd | cat | find | date | uname | whoami | hostname | wc | head | tail | echo | printf | id | stat | du | df | basename | dirname | realpath | readlink | groups | tree | sw_vers) return 0 ;;
-  git)
-    local sub="${line#git}"
-    sub="${sub#"${sub%%[![:space:]]*}"}"
-    sub="${sub%%[[:space:]]*}"
-    case "$sub" in
-    status | log | diff | show | rev-parse | rev-list | describe | ls-files | ls-tree | symbolic-ref | shortlog | blame | cat-file | for-each-ref | name-rev | whatchanged) return 0 ;;
+    ls | pwd | cat | find | date | uname | whoami | hostname | wc | head | tail | echo | printf | id | stat | du | df | basename | dirname | realpath | readlink | groups | tree | sw_vers) return 0 ;;
+    git)
+      local sub="${line#git}"
+      sub="${sub#"${sub%%[![:space:]]*}"}"
+      sub="${sub%%[[:space:]]*}"
+      case "$sub" in
+        status | log | diff | show | rev-parse | rev-list | describe | ls-files | ls-tree | symbolic-ref | shortlog | blame | cat-file | for-each-ref | name-rev | whatchanged) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+    gh)
+      case " $line " in
+        *" create "* | *" edit "* | *" delete "* | *" merge "* | *" close "* | *" comment "*) return 1 ;;
+        *" view "* | *" diff "* | *" list "* | *" status "* | *" checks "*) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
     *) return 1 ;;
-    esac
-    ;;
-  gh)
-    case " $line " in
-    *" create "* | *" edit "* | *" delete "* | *" merge "* | *" close "* | *" comment "*) return 1 ;;
-    *" view "* | *" diff "* | *" list "* | *" status "* | *" checks "*) return 0 ;;
-    *) return 1 ;;
-    esac
-    ;;
-  *) return 1 ;;
   esac
 }
 
@@ -1071,8 +1071,8 @@ if ! grep -qE '(^|[[:space:]])!`|^[[:space:]]*```+!' "$SKILL_MD"; then
         block_ok=1
         block_has_cmd=0
         case "$info_first" in
-        bash | sh | shell | zsh | console | shell-session | shellsession | sh-session) is_shell=1 ;;
-        *) is_shell=0 ;;
+          bash | sh | shell | zsh | console | shell-session | shellsession | sh-session) is_shell=1 ;;
+          *) is_shell=0 ;;
         esac
       elif ((n >= fence_len)) && [[ -z "$info" ]]; then
         if ((is_shell == 1 && block_ok == 1 && block_has_cmd == 1)); then
@@ -1178,30 +1178,30 @@ for fe_file in "${FRESH_EYES_FILES[@]}"; do
     fe_kind="${fe_line%% *}"
     fe_ln="${fe_line#* }"
     case "$fe_kind" in
-    DIRECTIVE_MALFORMED)
-      err "malformed fresh-eyes-exempt directive ($fe_rel:$fe_ln) — expected '<!-- fresh-eyes-exempt: <class> -- <reason> -->' with class deterministic-gate|external-input|deferred (spec: skill-quality plugin, skills/check/reference/fresh-eyes-declarations.md)"
-      ;;
-    DIRECTIVE_NOREASON)
-      err "fresh-eyes-exempt directive missing its '-- <reason>' ($fe_rel:$fe_ln) — justification is recorded at the suppression site (spec: skill-quality plugin, skills/check/reference/fresh-eyes-declarations.md)"
-      ;;
-    HIT_BOTH)
-      note "fresh-eyes: judgment language at $fe_rel:$fe_ln carries BOTH delegation wording and an exemption directive — contradictory declaration, hand-verify"
-      ;;
-    HIT_WORDING)
-      note "fresh-eyes: judgment language at $fe_rel:$fe_ln — fresh-context delegation declared nearby"
-      ;;
-    HIT_DIRECTIVE)
-      note "fresh-eyes: judgment language at $fe_rel:$fe_ln — exemption directive declared nearby"
-      ;;
-    HIT_NONE)
-      warn "same-context judgment language with no fresh-context delegation or exemption directive within $FRESH_EYES_PROXIMITY_LINES lines ($fe_rel:$fe_ln) — declaration may live in a referenced spoke — hand-verify (spec: skill-quality plugin, skills/check/reference/fresh-eyes-declarations.md)"
-      ;;
-    DIRECTIVE_STALE)
-      warn "stale fresh-eyes-exempt directive ($fe_rel:$fe_ln) — no judgment-language hit within $FRESH_EYES_PROXIMITY_LINES lines; the heuristic list, not the directive, may be the gap — verify before removing"
-      ;;
-    *)
-      err "check 21 internal error: unknown scan record '$fe_kind' ($fe_rel)"
-      ;;
+      DIRECTIVE_MALFORMED)
+        err "malformed fresh-eyes-exempt directive ($fe_rel:$fe_ln) — expected '<!-- fresh-eyes-exempt: <class> -- <reason> -->' with class deterministic-gate|external-input|deferred (spec: skill-quality plugin, skills/check/reference/fresh-eyes-declarations.md)"
+        ;;
+      DIRECTIVE_NOREASON)
+        err "fresh-eyes-exempt directive missing its '-- <reason>' ($fe_rel:$fe_ln) — justification is recorded at the suppression site (spec: skill-quality plugin, skills/check/reference/fresh-eyes-declarations.md)"
+        ;;
+      HIT_BOTH)
+        note "fresh-eyes: judgment language at $fe_rel:$fe_ln carries BOTH delegation wording and an exemption directive — contradictory declaration, hand-verify"
+        ;;
+      HIT_WORDING)
+        note "fresh-eyes: judgment language at $fe_rel:$fe_ln — fresh-context delegation declared nearby"
+        ;;
+      HIT_DIRECTIVE)
+        note "fresh-eyes: judgment language at $fe_rel:$fe_ln — exemption directive declared nearby"
+        ;;
+      HIT_NONE)
+        warn "same-context judgment language with no fresh-context delegation or exemption directive within $FRESH_EYES_PROXIMITY_LINES lines ($fe_rel:$fe_ln) — declaration may live in a referenced spoke — hand-verify (spec: skill-quality plugin, skills/check/reference/fresh-eyes-declarations.md)"
+        ;;
+      DIRECTIVE_STALE)
+        warn "stale fresh-eyes-exempt directive ($fe_rel:$fe_ln) — no judgment-language hit within $FRESH_EYES_PROXIMITY_LINES lines; the heuristic list, not the directive, may be the gap — verify before removing"
+        ;;
+      *)
+        err "check 21 internal error: unknown scan record '$fe_kind' ($fe_rel)"
+        ;;
     esac
   done < <(awk -v P="$FRESH_EYES_PROXIMITY_LINES" -v JR="$FRESH_EYES_JUDGE_RE" '
     # Start of file counts as a paragraph break, so an indented block opening on
@@ -1721,10 +1721,10 @@ SETTINGS_LAYERS=()
 if [[ "$HAVE_GIT" == 1 ]]; then
   SETTINGS_HOME="$(bash "$SETTINGS_LIB/resolve-convention-home.sh" --root "$REPO_ROOT" 2>/dev/null)"
   case $? in
-  0) SETTINGS_LAYERS=("$SETTINGS_HOME/skill-quality.yaml" "$SETTINGS_HOME/skill-quality.local.yaml") ;;
-  1) SETTINGS_LAYERS=("docs/conventions/skill-quality.yaml" "docs/conventions/skill-quality.local.yaml") ;;
-  3) warn "the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): the description settings use their defaults" ;;
-  *) ;;
+    0) SETTINGS_LAYERS=("$SETTINGS_HOME/skill-quality.yaml" "$SETTINGS_HOME/skill-quality.local.yaml") ;;
+    1) SETTINGS_LAYERS=("docs/conventions/skill-quality.yaml" "docs/conventions/skill-quality.local.yaml") ;;
+    3) warn "the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): the description settings use their defaults" ;;
+    *) ;;
   esac
 fi
 skill_quality_setting() {

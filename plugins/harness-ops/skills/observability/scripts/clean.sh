@@ -20,52 +20,52 @@ need_value() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --keep-days=* | --hook-root=* | --skill-usage-scope=* | --skill-usage-dir=* | --skill-usage-data-root=* | --keep-skill-usage-days=*)
-    set -- "${1%%=*}" "${1#*=}" "${@:2}"
-    ;;
-  *) ;;
+    --keep-days=* | --hook-root=* | --skill-usage-scope=* | --skill-usage-dir=* | --skill-usage-data-root=* | --keep-skill-usage-days=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
+    *) ;;
   esac
   case "$1" in
-  --keep-days)
-    need_value "$@"
-    KEEP_DAYS="$2"
-    shift 2
-    ;;
-  --hook-root)
-    need_value "$@"
-    HOOK_ROOT_REL="$2"
-    shift 2
-    ;;
-  --skill-usage-scope)
-    need_value "$@"
-    SKILL_USAGE_SCOPE="$2"
-    shift 2
-    ;;
-  --skill-usage-dir)
-    need_value "$@"
-    SKILL_USAGE_DIR="$2"
-    shift 2
-    ;;
-  --skill-usage-data-root)
-    need_value "$@"
-    SKILL_USAGE_DATA_ROOT="$2"
-    shift 2
-    ;;
-  --keep-skill-usage-days)
-    need_value "$@"
-    KEEP_SKILL_USAGE_DAYS="$2"
-    shift 2
-    ;;
-  --dry-run)
-    DRY_RUN=1
-    shift
-    ;;
-  --quiet)
-    QUIET=1
-    shift
-    ;;
-  -h | --help)
-    cat <<'EOF'
+    --keep-days)
+      need_value "$@"
+      KEEP_DAYS="$2"
+      shift 2
+      ;;
+    --hook-root)
+      need_value "$@"
+      HOOK_ROOT_REL="$2"
+      shift 2
+      ;;
+    --skill-usage-scope)
+      need_value "$@"
+      SKILL_USAGE_SCOPE="$2"
+      shift 2
+      ;;
+    --skill-usage-dir)
+      need_value "$@"
+      SKILL_USAGE_DIR="$2"
+      shift 2
+      ;;
+    --skill-usage-data-root)
+      need_value "$@"
+      SKILL_USAGE_DATA_ROOT="$2"
+      shift 2
+      ;;
+    --keep-skill-usage-days)
+      need_value "$@"
+      KEEP_SKILL_USAGE_DAYS="$2"
+      shift 2
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    --quiet)
+      QUIET=1
+      shift
+      ;;
+    -h | --help)
+      cat <<'EOF'
 /observability clean: prune local observability data by age (hook JSONL logs, the OTEL
 file store, and opt-in skill-usage.jsonl).
 
@@ -88,34 +88,34 @@ Usage:
 Exit: 0 success or skip-on-contention; 1 a file could not be pruned or the OTEL prune
 failed; 2 a bad argument or no resolvable repository root.
 EOF
-    exit 0
-    ;;
-  *)
-    echo "ERROR: unknown flag: $1 (see --help)" >&2
-    echo "Usage: $0 [--keep-days N] [--dry-run] [--quiet] [--hook-root REL] [--skill-usage-scope repo|user|data-dir] [--skill-usage-dir REL] [--skill-usage-data-root PATH] [--keep-skill-usage-days N]" >&2
-    exit 2
-    ;;
+      exit 0
+      ;;
+    *)
+      echo "ERROR: unknown flag: $1 (see --help)" >&2
+      echo "Usage: $0 [--keep-days N] [--dry-run] [--quiet] [--hook-root REL] [--skill-usage-scope repo|user|data-dir] [--skill-usage-dir REL] [--skill-usage-data-root PATH] [--keep-skill-usage-days N]" >&2
+      exit 2
+      ;;
   esac
 done
 
 require_nonneg_int() {
   case "$2" in
-  "" | *[!0-9]*)
-    echo "ERROR: $1 must be a non-negative integer (got: '$2')" >&2
-    exit 2
-    ;;
-  *) ;;
+    "" | *[!0-9]*)
+      echo "ERROR: $1 must be a non-negative integer (got: '$2')" >&2
+      exit 2
+      ;;
+    *) ;;
   esac
 }
 
 require_nonneg_int --keep-days "$KEEP_DAYS"
 
 case "$HOOK_ROOT_REL" in
-"" | . | ./ | /* | [A-Za-z]:* | ~* | *..* | *\\*)
-  echo "ERROR: --hook-root must be a contained relative path below the project root (got: $HOOK_ROOT_REL)" >&2
-  exit 2
-  ;;
-*) ;;
+  "" | . | ./ | /* | [A-Za-z]:* | ~* | *..* | *\\*)
+    echo "ERROR: --hook-root must be a contained relative path below the project root (got: $HOOK_ROOT_REL)" >&2
+    exit 2
+    ;;
+  *) ;;
 esac
 HOOK_ROOT_REL="${HOOK_ROOT_REL%/}"
 
@@ -276,35 +276,35 @@ if [[ -n "$SKILL_USAGE_SCOPE" ]]; then
   require_nonneg_int --keep-skill-usage-days "$KEEP_SKILL_USAGE_DAYS"
 
   case "$SKILL_USAGE_DIR" in
-  /* | [A-Za-z]:* | *..*)
-    echo "ERROR: --skill-usage-dir must be a contained relative path (got: $SKILL_USAGE_DIR)" >&2
-    exit 2
-    ;;
-  *) ;;
+    /* | [A-Za-z]:* | *..*)
+      echo "ERROR: --skill-usage-dir must be a contained relative path (got: $SKILL_USAGE_DIR)" >&2
+      exit 2
+      ;;
+    *) ;;
   esac
 
   SKILL_USAGE_BASE=""
   case "$SKILL_USAGE_SCOPE" in
-  repo) SKILL_USAGE_BASE="$REPO_ROOT" ;;
-  user) SKILL_USAGE_BASE="${HOME:-}" ;;
-  data-dir)
-    if [[ -z "$SKILL_USAGE_DATA_ROOT" ]]; then
-      echo "ERROR: --skill-usage-scope data-dir requires --skill-usage-data-root <path>" >&2
-      echo "       (the plugin data root; CLAUDE_PLUGIN_DATA is not dependable here)" >&2
-      exit 2
-    fi
-    case "$SKILL_USAGE_DATA_ROOT" in
-    /* | [A-Za-z]:*) ;;
+    repo) SKILL_USAGE_BASE="$REPO_ROOT" ;;
+    user) SKILL_USAGE_BASE="${HOME:-}" ;;
+    data-dir)
+      if [[ -z "$SKILL_USAGE_DATA_ROOT" ]]; then
+        echo "ERROR: --skill-usage-scope data-dir requires --skill-usage-data-root <path>" >&2
+        echo "       (the plugin data root; CLAUDE_PLUGIN_DATA is not dependable here)" >&2
+        exit 2
+      fi
+      case "$SKILL_USAGE_DATA_ROOT" in
+        /* | [A-Za-z]:*) ;;
+        *)
+          echo "ERROR: --skill-usage-data-root must be an absolute path (got: $SKILL_USAGE_DATA_ROOT)" >&2
+          exit 2
+          ;;
+      esac
+      ;;
     *)
-      echo "ERROR: --skill-usage-data-root must be an absolute path (got: $SKILL_USAGE_DATA_ROOT)" >&2
+      echo "ERROR: --skill-usage-scope must be repo, user, or data-dir (got: $SKILL_USAGE_SCOPE)" >&2
       exit 2
       ;;
-    esac
-    ;;
-  *)
-    echo "ERROR: --skill-usage-scope must be repo, user, or data-dir (got: $SKILL_USAGE_SCOPE)" >&2
-    exit 2
-    ;;
   esac
 
   if [[ "$SKILL_USAGE_SCOPE" != "data-dir" && -z "$SKILL_USAGE_BASE" ]]; then

@@ -31,15 +31,15 @@ main() {
   check_prereqs
 
   case "$mode" in
-  --check)
-    run_check
-    ;;
-  --apply)
-    run_apply
-    ;;
-  *)
-    err "unknown mode: $mode (expected --check, --apply, or --help)"
-    exit 2
-    ;;
+    --check)
+      run_check
+      ;;
+    --apply)
+      run_apply
+      ;;
+    *)
+      err "unknown mode: $mode (expected --check, --apply, or --help)"
+      exit 2
+      ;;
   esac
 }

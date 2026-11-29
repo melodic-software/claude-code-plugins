@@ -14,16 +14,16 @@ source "${BASH_SOURCE[0]%/*}/lib/worktree-facts.sh" || {
 repo_dir="."
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --repo-dir)
-    if [[ $# -lt 2 ]]; then
-      printf '%s: --repo-dir requires a value\n' "$PROG" >&2
-      exit 2
-    fi
-    repo_dir="$2"
-    shift 2
-    ;;
-  -h | --help)
-    cat <<'EOF'
+    --repo-dir)
+      if [[ $# -lt 2 ]]; then
+        printf '%s: --repo-dir requires a value\n' "$PROG" >&2
+        exit 2
+      fi
+      repo_dir="$2"
+      shift 2
+      ;;
+    -h | --help)
+      cat <<'EOF'
 worktree-root-doctor.sh: check the worktreeroot.path convention and name which rule supplied the root.
 
 Usage:
@@ -38,12 +38,12 @@ Exit codes:
   1  at least one warn/error finding
   2  usage error
 EOF
-    exit 0
-    ;;
-  *)
-    printf '%s: unknown argument: %s\n' "$PROG" "$1" >&2
-    exit 2
-    ;;
+      exit 0
+      ;;
+    *)
+      printf '%s: unknown argument: %s\n' "$PROG" "$1" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -117,32 +117,32 @@ for idx in ${inc_conds[@]+"${!inc_conds[@]}"}; do
     warn "includeIf \"$cond\" points at a nonexistent file ($resolved) — git skips it silently (rc=0, no stderr), so this condition can never fire"
   fi
   case "$cond" in
-  gitdir:*)
-    case "${OSTYPE:-}" in
-    msys* | cygwin* | win32)
-      warn "includeIf \"$cond\" uses case-sensitive gitdir: on a Windows shell — a lowercase drive letter, 8.3 short name, or casing differing from the canonical gitdir matches nothing (only the pattern author's spelling matters). Use gitdir/i: on Windows."
+    gitdir:*)
+      case "${OSTYPE:-}" in
+        msys* | cygwin* | win32)
+          warn "includeIf \"$cond\" uses case-sensitive gitdir: on a Windows shell — a lowercase drive letter, 8.3 short name, or casing differing from the canonical gitdir matches nothing (only the pattern author's spelling matters). Use gitdir/i: on Windows."
+          ;;
+        *) ;;
+      esac
       ;;
-    *) ;;
-    esac
-    ;;
-  gitdir/i:* | onbranch:*) ;;
-  hasconfig:remote.*.url:*)
-    note "includeIf \"$cond\": hasconfig: is unimplemented in libgit2 (gitui, TortoiseGit, git2/nodegit/pygit2 bindings), where unrecognized conditions fail silently, and JGit/go-git resolve no includeIf at all — fine for melodic.* (CLI-shelling readers only), unsafe as the identity layer (user.email etc.). Use gitdir/i: for identity."
-    ;;
-  worktree:* | worktree/i:*)
-    if ((git_version_num < 256)); then
-      warn "includeIf \"$cond\" needs git >= 2.56; this machine's git skips it silently (rc=0, no stderr) — the condition never fires here"
-    fi
-    ;;
-  *)
-    warn "includeIf \"$cond\" is not a keyword this git recognizes (gitdir:, gitdir/i:, onbranch:, hasconfig:remote.*.url:, worktree:, worktree/i:) — unknown keywords are skipped silently, so a typo here is indistinguishable from an unset key"
-    ;;
+    gitdir/i:* | onbranch:*) ;;
+    hasconfig:remote.*.url:*)
+      note "includeIf \"$cond\": hasconfig: is unimplemented in libgit2 (gitui, TortoiseGit, git2/nodegit/pygit2 bindings), where unrecognized conditions fail silently, and JGit/go-git resolve no includeIf at all — fine for melodic.* (CLI-shelling readers only), unsafe as the identity layer (user.email etc.). Use gitdir/i: for identity."
+      ;;
+    worktree:* | worktree/i:*)
+      if ((git_version_num < 256)); then
+        warn "includeIf \"$cond\" needs git >= 2.56; this machine's git skips it silently (rc=0, no stderr) — the condition never fires here"
+      fi
+      ;;
+    *)
+      warn "includeIf \"$cond\" is not a keyword this git recognizes (gitdir:, gitdir/i:, onbranch:, hasconfig:remote.*.url:, worktree:, worktree/i:) — unknown keywords are skipped silently, so a typo here is indistinguishable from an unset key"
+      ;;
   esac
   case "$cond" in
-  gitdir:*/.git | gitdir/i:*/.git)
-    note "includeIf \"$cond\" ends in /.git — a bare repository's gitdir has no /.git suffix, so this pattern silently misses bare clones"
-    ;;
-  *) ;;
+    gitdir:*/.git | gitdir/i:*/.git)
+      note "includeIf \"$cond\" ends in /.git — a bare repository's gitdir has no /.git suffix, so this pattern silently misses bare clones"
+      ;;
+    *) ;;
   esac
 done
 
@@ -187,7 +187,7 @@ else
         break
       fi
     done
-    if ((losing_include && !win_from_include)); then
+    if ((losing_include && ! win_from_include)); then
       warn "a plain $winning_key in $win_origin is parsed AFTER an include-supplied value and silently overrides it — precedence is parse order, not specificity. If the include is meant to win, move the plain default ABOVE the includeIf block."
     elif ((win_from_include)); then
       note "several values are set ($nvals); last parsed wins, and the winner comes from an include — the layering is working"

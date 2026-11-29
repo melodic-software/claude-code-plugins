@@ -12,12 +12,12 @@ shift
 status_name=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --status)
-    [[ $# -ge 2 && -n "$2" && -z "$status_name" ]] || wit_usage_error "--status needs one non-empty status name"
-    status_name="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --status)
+      [[ $# -ge 2 && -n "$2" && -z "$status_name" ]] || wit_usage_error "--status needs one non-empty status name"
+      status_name="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 [[ -n "$status_name" ]] || wit_usage_error "--status is required"

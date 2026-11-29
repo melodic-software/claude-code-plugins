@@ -1,0 +1,16 @@
+name: fixture
+on: push
+permissions:
+  contents: read # PLANTED
+  pull-requests: write # posts the review summary
+jobs:
+  review:
+    permissions:
+      contents: read
+      id-token: write # exchanges the OIDC token for cloud credentials
+      issues: none # keeps issue writes off for this job
+    runs-on: ubuntu-latest # PLANTED
+    steps:
+      - uses: ./local
+        with:
+          statuses: write # PLANTED

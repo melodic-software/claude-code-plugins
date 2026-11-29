@@ -33,38 +33,38 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --paths-file)
-    require_opt_value "detect.sh" "$@"
-    PATHS_FILE="$2"
-    shift 2
-    ;;
-  --offset)
-    require_opt_value "detect.sh" "$@"
-    OFFSET="$2"
-    shift 2
-    ;;
-  --limit)
-    require_opt_value "detect.sh" "$@"
-    LIMIT="$2"
-    shift 2
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --)
-    shift
-    TARGETS+=("$@")
-    break
-    ;;
-  -*)
-    echo "detect.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
-  *)
-    TARGETS+=("$1")
-    shift
-    ;;
+    --paths-file)
+      require_opt_value "detect.sh" "$@"
+      PATHS_FILE="$2"
+      shift 2
+      ;;
+    --offset)
+      require_opt_value "detect.sh" "$@"
+      OFFSET="$2"
+      shift 2
+      ;;
+    --limit)
+      require_opt_value "detect.sh" "$@"
+      LIMIT="$2"
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      TARGETS+=("$@")
+      break
+      ;;
+    -*)
+      echo "detect.sh: unknown arg '$1'" >&2
+      exit 2
+      ;;
+    *)
+      TARGETS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -99,8 +99,8 @@ if [[ ${#TARGETS[@]} -eq 0 ]]; then
       fi
       [[ "$local_path" == *.md ]] || continue
       TARGETS+=("$local_path")
-    # With -z, git status prints pathnames as is, without quoting.
-    # https://git-scm.com/docs/git-status
+      # With -z, git status prints pathnames as is, without quoting.
+      # https://git-scm.com/docs/git-status
     done < <(git status --porcelain -z 2>/dev/null)
   fi
 else
@@ -160,9 +160,9 @@ audit_noise_record_finding() {
   audit_noise_shape_tier_into "$shape" tier
   _rows+=("${at_line}"$'\x1f'"${tier}"$'\x1f'"${shape}"$'\x1f'"${excerpt}"$'\x1f'"${marker}")
   case "$tier" in
-  1) _t1=$((_t1 + 1)) total_t1=$((total_t1 + 1)) ;;
-  2) _t2=$((_t2 + 1)) total_t2=$((total_t2 + 1)) ;;
-  *) _t3=$((_t3 + 1)) total_t3=$((total_t3 + 1)) ;;
+    1) _t1=$((_t1 + 1)) total_t1=$((total_t1 + 1)) ;;
+    2) _t2=$((_t2 + 1)) total_t2=$((total_t2 + 1)) ;;
+    *) _t3=$((_t3 + 1)) total_t3=$((total_t3 + 1)) ;;
   esac
 }
 

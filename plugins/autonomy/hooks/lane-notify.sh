@@ -17,23 +17,23 @@ lane::notify() {
 
   if [[ "${CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_OS_TOAST_ENABLED:-true}" == "true" ]]; then
     case "$(uname -s)" in
-    Darwin)
-      if command -v osascript >/dev/null 2>&1; then
-        osascript - "$title" "$body" >/dev/null 2>&1 <<'OSA' &
+      Darwin)
+        if command -v osascript >/dev/null 2>&1; then
+          osascript - "$title" "$body" >/dev/null 2>&1 <<'OSA' &
 on run argv
   display notification (item 2 of argv) with title (item 1 of argv)
 end run
 OSA
-      fi
-      ;;
-    Linux)
-      if command -v notify-send >/dev/null 2>&1; then
-        # An unredirected background child keeps the hook running up to 10 seconds after it exits.
-        # https://code.claude.com/docs/en/hooks
-        notify-send -- "$title" "$body" >/dev/null 2>&1 &
-      fi
-      ;;
-    *) : ;;
+        fi
+        ;;
+      Linux)
+        if command -v notify-send >/dev/null 2>&1; then
+          # An unredirected background child keeps the hook running up to 10 seconds after it exits.
+          # https://code.claude.com/docs/en/hooks
+          notify-send -- "$title" "$body" >/dev/null 2>&1 &
+        fi
+        ;;
+      *) : ;;
     esac
   fi
 

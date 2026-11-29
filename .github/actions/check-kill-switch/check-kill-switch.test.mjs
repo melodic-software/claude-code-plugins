@@ -551,7 +551,7 @@ const GATES = {
   "post-merge-test-mutation.yml": { "check-range": "start" },
   "pr-dispatch-feedback.yml": { "post-verify-notes": "switch", dispatch: "switch", "rerun-ci-status": "switch" },
   "pr-merge.yml": { "dispatch-post-merge-runs": "switch", merge: "switch", "enable-auto-merge": "defer" },
-  "pr-rate-merge-risk.yml": { "rate-merge-risk": "switch", "rate-merge-risk-subscription": "switch", "rate-merge-risk-fallback": "switch" },
+  "pr-rate-merge-risk-leg.yml": { rate: "switch" },
   "pr-review-hosted.yml": { "check-kill-switch": "defer" },
   "pr-review-main.yml": { "check-trigger": "switch", "collect-trusted-text": "switch" },
   "pr-review-main-leg.yml": { review: "switch" },

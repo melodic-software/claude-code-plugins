@@ -30,14 +30,14 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: [$3], actual: [$2]" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: [$3], actual: [$2]" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "expected NOT to contain: [$3]" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "expected NOT to contain: [$3]" ;;
+    *) pass "$1" ;;
   esac
 }
 

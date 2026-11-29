@@ -26,40 +26,40 @@ EOF
 
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --)
-    shift
-    if [[ -z "$PR_NUMBER" && $# -gt 0 ]]; then
-      PR_NUMBER="$1"
+    -h | --help) usage ;;
+    --)
       shift
-    fi
-    if [[ $# -gt 0 ]]; then
-      printf 'fetch-all-pr-comments: unexpected argument after --: %q\n' "$1" >&2
+      if [[ -z "$PR_NUMBER" && $# -gt 0 ]]; then
+        PR_NUMBER="$1"
+        shift
+      fi
+      if [[ $# -gt 0 ]]; then
+        printf 'fetch-all-pr-comments: unexpected argument after --: %q\n' "$1" >&2
+        exit 1
+      fi
+      break
+      ;;
+    --dir)
+      if (($# < 2)) || [[ -z "$2" || -n "$CHECKOUT" ]]; then
+        printf 'fetch-all-pr-comments: --dir needs one value and is given once\n' >&2
+        exit 1
+      fi
+      CHECKOUT="$2"
+      shift 2
+      ;;
+    -*)
+      printf 'fetch-all-pr-comments: unknown flag %q (use --help)\n' "$1" >&2
       exit 1
-    fi
-    break
-    ;;
-  --dir)
-    if (($# < 2)) || [[ -z "$2" || -n "$CHECKOUT" ]]; then
-      printf 'fetch-all-pr-comments: --dir needs one value and is given once\n' >&2
-      exit 1
-    fi
-    CHECKOUT="$2"
-    shift 2
-    ;;
-  -*)
-    printf 'fetch-all-pr-comments: unknown flag %q (use --help)\n' "$1" >&2
-    exit 1
-    ;;
-  *)
-    if [[ -z "$PR_NUMBER" ]]; then
-      PR_NUMBER="$1"
-    else
-      printf 'fetch-all-pr-comments: unexpected argument %q\n' "$1" >&2
-      exit 1
-    fi
-    shift
-    ;;
+      ;;
+    *)
+      if [[ -z "$PR_NUMBER" ]]; then
+        PR_NUMBER="$1"
+      else
+        printf 'fetch-all-pr-comments: unexpected argument %q\n' "$1" >&2
+        exit 1
+      fi
+      shift
+      ;;
   esac
 done
 

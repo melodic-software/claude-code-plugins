@@ -184,22 +184,22 @@ dc_summary_put() {
   local model="" session="" pos=() sec_id text
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --model | --session)
-      if [[ $# -lt 2 || -z "$2" ]]; then
-        DC_ERR="$1 needs a value"
-        return 2
-      fi
-      if [[ "$1" == --model ]]; then model="$2"; else session="$2"; fi
-      shift 2
-      ;;
-    *)
-      if [[ ${#pos[@]} -ge 2 ]]; then
-        DC_ERR="unknown summary option: $1"
-        return 2
-      fi
-      pos+=("$1")
-      shift
-      ;;
+      --model | --session)
+        if [[ $# -lt 2 || -z "$2" ]]; then
+          DC_ERR="$1 needs a value"
+          return 2
+        fi
+        if [[ "$1" == --model ]]; then model="$2"; else session="$2"; fi
+        shift 2
+        ;;
+      *)
+        if [[ ${#pos[@]} -ge 2 ]]; then
+          DC_ERR="unknown summary option: $1"
+          return 2
+        fi
+        pos+=("$1")
+        shift
+        ;;
     esac
   done
   if [[ ${#pos[@]} -ne 2 ]]; then
@@ -290,24 +290,24 @@ dc_note_put() {
   local model="" session="" question="" sections="" file="" text id ids=() bodies=() span found b secs="" json tf rc quoted_spans_count=0 stale_f cur_map=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --model | --session | --question | --sections | --file)
-      if [[ $# -lt 2 ]]; then
-        DC_ERR="$1 needs a value"
+      --model | --session | --question | --sections | --file)
+        if [[ $# -lt 2 ]]; then
+          DC_ERR="$1 needs a value"
+          return 2
+        fi
+        case "$1" in
+          --model) model="$2" ;;
+          --session) session="$2" ;;
+          --question) question="$2" ;;
+          --sections) sections="$2" ;;
+          *) file="$2" ;;
+        esac
+        shift 2
+        ;;
+      *)
+        DC_ERR="unknown note option: $1"
         return 2
-      fi
-      case "$1" in
-      --model) model="$2" ;;
-      --session) session="$2" ;;
-      --question) question="$2" ;;
-      --sections) sections="$2" ;;
-      *) file="$2" ;;
-      esac
-      shift 2
-      ;;
-    *)
-      DC_ERR="unknown note option: $1"
-      return 2
-      ;;
+        ;;
     esac
   done
   if [[ -z "$model" || -z "$session" || -z "$question" || -z "$sections" ]]; then

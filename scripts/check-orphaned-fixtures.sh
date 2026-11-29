@@ -10,11 +10,11 @@ BASELINE="${FIXTURES_BASELINE:-scripts/orphaned-fixtures-baseline.txt}"
 
 mode="${1:-discover}"
 case "$mode" in
-discover | --check) ;;
-*)
-  echo "usage: $(basename "$0") [--check]" >&2
-  exit 2
-  ;;
+  discover | --check) ;;
+  *)
+    echo "usage: $(basename "$0") [--check]" >&2
+    exit 2
+    ;;
 esac
 
 entries=()
@@ -44,12 +44,12 @@ ere_escape_to() {
   for ((__i = 0; __i < ${#__s}; __i++)); do
     __c="${__s:__i:1}"
     case "$__c" in
-    \\ | '.' | '|' | '$' | '(' | ')' | '[' | ']' | '{' | '}' | '?' | '+' | '*' | '^')
-      __out+="\\$__c"
-      ;;
-    *)
-      __out+="$__c"
-      ;;
+      \\ | '.' | '|' | '$' | '(' | ')' | '[' | ']' | '{' | '}' | '?' | '+' | '*' | '^')
+        __out+="\\$__c"
+        ;;
+      *)
+        __out+="$__c"
+        ;;
     esac
   done
   printf -v "$1" '%s' "$__out"
@@ -140,9 +140,9 @@ consumed() {
   for test_file in "${ALL_TEST_FILES[@]}"; do
     [[ -n "$test_file" ]] || continue
     case "$test_file" in
-    "$skill_dir"/*) skill_tests+=("$test_file") ;;
-    "$plugin"/*) plugin_other_tests+=("$test_file") ;;
-    *) ;;
+      "$skill_dir"/*) skill_tests+=("$test_file") ;;
+      "$plugin"/*) plugin_other_tests+=("$test_file") ;;
+      *) ;;
     esac
   done
   if ((${#skill_tests[@]} > 0)) && grep -qE -- "$base_re" "${skill_tests[@]}"; then

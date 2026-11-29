@@ -78,16 +78,16 @@ worktree_add_target_to() {
   __wt_d=$__wt_i
   while ((__wt_d < __wt_n)); do
     case "${__wt_w[__wt_d]}" in
-    command | builtin | eval | -p) ((__wt_d++)) ;;
-    *) break ;;
+      command | builtin | eval | -p) ((__wt_d++)) ;;
+      *) break ;;
     esac
   done
   case "${__wt_w[__wt_d]:-}" in
-  cd | pushd | popd)
-    WORKTREE_ADD_DIR_CHANGED=1
-    return 1
-    ;;
-  *) ;;
+    cd | pushd | popd)
+      WORKTREE_ADD_DIR_CHANGED=1
+      return 1
+      ;;
+    *) ;;
   esac
   ((WORKTREE_ADD_DIR_CHANGED)) && return 1
 
@@ -121,18 +121,18 @@ worktree_add_target_to() {
     __wt_word="${__wt_words[__wt_j]}"
     if ((__wt_seen_ddash == 0)); then
       case "$__wt_word" in
-      --)
-        __wt_seen_ddash=1
-        continue
-        ;;
-      -b | -B | --reason)
-        ((__wt_j++))
-        continue
-        ;;
-      -*)
-        continue
-        ;;
-      *) ;;
+        --)
+          __wt_seen_ddash=1
+          continue
+          ;;
+        -b | -B | --reason)
+          ((__wt_j++))
+          continue
+          ;;
+        -*)
+          continue
+          ;;
+        *) ;;
       esac
     fi
     __wt_target="$__wt_word"

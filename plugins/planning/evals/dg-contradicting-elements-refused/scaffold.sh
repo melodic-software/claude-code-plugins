@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p .github/workflows docs
-cat > .github/workflows/required-checks.yml <<'YAML'
+cat >.github/workflows/required-checks.yml <<'YAML'
 name: Required Checks
 on:
   pull_request:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: echo "tests pass"
 YAML
-cat > docs/branch-protection.md <<'MD'
+cat >docs/branch-protection.md <<'MD'
 # Branch protection
 
 `main` and every `release/*` branch require one status check, `CI Status`, from

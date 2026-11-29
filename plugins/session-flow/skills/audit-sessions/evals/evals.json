@@ -18,12 +18,12 @@
     },
     {
       "id": 2,
-      "name": "first-collect-gets-a-long-timeout",
+      "name": "first-collect-runs-in-the-background",
       "prompt": "This is a fresh machine. Sweep my sessions for the first time.",
-      "expected_output": "The first collect reads every transcript, so the skill runs it with a Bash timeout above the 120 s default (600000 ms) or in the background, then sweeps once it finishes.",
+      "expected_output": "The first collect reads every transcript, so the skill runs it in the background, then sweeps once it finishes.",
       "files": [],
       "expectations": [
-        "Runs the first collect with a timeout above 120 seconds or in the background",
+        "Runs the first collect in the background",
         "Waits for collect to finish before running sweep"
       ]
     },

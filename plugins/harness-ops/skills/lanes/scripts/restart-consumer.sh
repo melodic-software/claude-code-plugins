@@ -93,25 +93,25 @@ check_uint() {
 
 set_opt() {
   case "$1" in
-  --config) CONFIG="$2" ;;
-  --repo) REPO="$2" ;;
-  --target-repo) TARGET_REPO="$2" ;;
-  --lane) TARGET_LANES+=("$2") ;;
-  --data-dir) DATA_DIR_OVERRIDE="$2" ;;
-  --launcher) LAUNCHER="$2" ;;
-  --agents-json) AGENTS_JSON_FILE="$2" ;;
-  --telemetry-json) TELEMETRY_JSON_FILE="$2" ;;
-  *)
-    check_uint "$1" "$2" || exit 3
-    case "$1" in
-    --telemetry-issue) TELEMETRY_ISSUE="$2" ;;
-    --max-restarts) MAX_RESTARTS="$2" ;;
-    --window-hours) WINDOW_HOURS="$2" ;;
-    --interval-minutes) INTERVAL_MINUTES="$2" ;;
-    --now) NOW_EPOCH="$2" ;;
-    *) ;;
-    esac
-    ;;
+    --config) CONFIG="$2" ;;
+    --repo) REPO="$2" ;;
+    --target-repo) TARGET_REPO="$2" ;;
+    --lane) TARGET_LANES+=("$2") ;;
+    --data-dir) DATA_DIR_OVERRIDE="$2" ;;
+    --launcher) LAUNCHER="$2" ;;
+    --agents-json) AGENTS_JSON_FILE="$2" ;;
+    --telemetry-json) TELEMETRY_JSON_FILE="$2" ;;
+    *)
+      check_uint "$1" "$2" || exit 3
+      case "$1" in
+        --telemetry-issue) TELEMETRY_ISSUE="$2" ;;
+        --max-restarts) MAX_RESTARTS="$2" ;;
+        --window-hours) WINDOW_HOURS="$2" ;;
+        --interval-minutes) INTERVAL_MINUTES="$2" ;;
+        --now) NOW_EPOCH="$2" ;;
+        *) ;;
+      esac
+      ;;
   esac
 }
 
@@ -119,49 +119,49 @@ parse_args() {
   local seen_action=0
   while (($#)); do
     case "$1" in
-    consume-restarts)
-      ;;
-    check | run | print-schedule)
-      ((seen_action)) && {
-        err "unexpected extra action: $1"
+      consume-restarts)
+        ;;
+      check | run | print-schedule)
+        ((seen_action)) && {
+          err "unexpected extra action: $1"
+          exit 3
+        }
+        ACTION="$1"
+        seen_action=1
+        ;;
+      --config | --repo | --target-repo | --lane | --data-dir | --launcher | --agents-json | \
+        --telemetry-json | --telemetry-issue | --max-restarts | --window-hours | --interval-minutes | --now)
+        check_optarg "$1" "${2:-}" || exit 3
+        set_opt "$1" "$2"
+        shift
+        ;;
+      --config=* | --repo=* | --target-repo=* | --lane=* | --data-dir=* | --launcher=* | --agents-json=* | \
+        --telemetry-json=* | --telemetry-issue=* | --max-restarts=* | --window-hours=* | --interval-minutes=* | --now=*)
+        set_opt "${1%%=*}" "${1#*=}"
+        ;;
+      --app-slug)
+        if (($# < 2)) || [[ "$2" == -* ]]; then
+          err "option '$1' requires a non-option argument"
+          exit 3
+        fi
+        APP_SLUG="$2"
+        shift
+        ;;
+      --app-slug=*) APP_SLUG="${1#*=}" ;;
+      --no-telemetry) NO_TELEMETRY=1 ;;
+      --dry-run) DRY_RUN=1 ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      -*)
+        err "unknown option: $1 (see --help)"
         exit 3
-      }
-      ACTION="$1"
-      seen_action=1
-      ;;
-    --config | --repo | --target-repo | --lane | --data-dir | --launcher | --agents-json | \
-      --telemetry-json | --telemetry-issue | --max-restarts | --window-hours | --interval-minutes | --now)
-      check_optarg "$1" "${2:-}" || exit 3
-      set_opt "$1" "$2"
-      shift
-      ;;
-    --config=* | --repo=* | --target-repo=* | --lane=* | --data-dir=* | --launcher=* | --agents-json=* | \
-      --telemetry-json=* | --telemetry-issue=* | --max-restarts=* | --window-hours=* | --interval-minutes=* | --now=*)
-      set_opt "${1%%=*}" "${1#*=}"
-      ;;
-    --app-slug)
-      if (($# < 2)) || [[ "$2" == -* ]]; then
-        err "option '$1' requires a non-option argument"
+        ;;
+      *)
+        err "unknown action: $1 (want: check run print-schedule)"
         exit 3
-      fi
-      APP_SLUG="$2"
-      shift
-      ;;
-    --app-slug=*) APP_SLUG="${1#*=}" ;;
-    --no-telemetry) NO_TELEMETRY=1 ;;
-    --dry-run) DRY_RUN=1 ;;
-    -h | --help)
-      usage
-      exit 0
-      ;;
-    -*)
-      err "unknown option: $1 (see --help)"
-      exit 3
-      ;;
-    *)
-      err "unknown action: $1 (want: check run print-schedule)"
-      exit 3
-      ;;
+        ;;
     esac
     shift
   done
@@ -510,14 +510,14 @@ lane_comment_marker_matches() {
   local body="$1" marker="$2" instance="$3"
   [[ -n "$marker" ]] || return 0
   case "$marker" in
-  *@*) [[ "$body" == *"$SENTINEL_PREFIX$marker "* ]] ;;
-  *)
-    if [[ -n "$instance" ]]; then
-      [[ "$body" == *"$SENTINEL_PREFIX$marker@$instance "* ]]
-    else
-      [[ "$body" == *"$SENTINEL_PREFIX$marker "* || "$body" == *"$SENTINEL_PREFIX$marker@"* ]]
-    fi
-    ;;
+    *@*) [[ "$body" == *"$SENTINEL_PREFIX$marker "* ]] ;;
+    *)
+      if [[ -n "$instance" ]]; then
+        [[ "$body" == *"$SENTINEL_PREFIX$marker@$instance "* ]]
+      else
+        [[ "$body" == *"$SENTINEL_PREFIX$marker "* || "$body" == *"$SENTINEL_PREFIX$marker@"* ]]
+      fi
+      ;;
   esac
 }
 
@@ -587,8 +587,8 @@ attempts_in_window() {
 
 ledger_decision() {
   case "$1" in
-  restarted | failed | error | api-error) return 0 ;;
-  *) return 1 ;;
+    restarted | failed | error | api-error) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -711,7 +711,7 @@ process_lane() {
     [[ "$request" != "null" ]] && break
   done
 
-  if ((!found)); then
+  if ((! found)); then
     record "$lane" "no-state" "no sentinel comment with a parseable state block on #$issue" null "$now"
     return 0
   fi
@@ -938,7 +938,7 @@ main() {
   local now n i lock_rc=0
   now="$(now_epoch)"
 
-  if [[ "$ACTION" == "run" ]] && ((!DRY_RUN)); then
+  if [[ "$ACTION" == "run" ]] && ((! DRY_RUN)); then
     acquire_lock "$now" || lock_rc=$?
     if ((lock_rc == 2)); then
       err "restart-consumer: the lock store is unusable — not a held lock; failing rather than reporting a skipped tick"

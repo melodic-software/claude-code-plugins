@@ -21,14 +21,14 @@ usage_error() {
 binding_name=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --binding)
-    [[ $# -ge 2 ]] || usage_error
-    binding_name="$2"
-    shift 2
-    ;;
-  *)
-    usage_error
-    ;;
+    --binding)
+      [[ $# -ge 2 ]] || usage_error
+      binding_name="$2"
+      shift 2
+      ;;
+    *)
+      usage_error
+      ;;
   esac
 done
 [[ -n "$binding_name" ]] || usage_error
@@ -79,8 +79,8 @@ wit_case() {
   rc=$?
   assert_eq "$label (exit code)" "$expected_rc" "$rc"
   case "$WIT_OUT" in
-  *$'\r'*) fail "$label (stdout CR-free)" "no CR" "CR present" ;;
-  *) pass "$label (stdout CR-free)" ;;
+    *$'\r'*) fail "$label (stdout CR-free)" "no CR" "CR present" ;;
+    *) pass "$label (stdout CR-free)" ;;
   esac
 }
 

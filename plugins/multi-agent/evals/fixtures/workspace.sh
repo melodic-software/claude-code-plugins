@@ -18,8 +18,8 @@ refuse() {
 
 mode="${1:-}"
 case "${mode}" in
-repo | override | disabled) ;;
-*) refuse "unknown mode '${mode}' (repo, override or disabled)" ;;
+  repo | override | disabled) ;;
+  *) refuse "unknown mode '${mode}' (repo, override or disabled)" ;;
 esac
 
 [[ -n "${HOME:-}" && -d "$HOME" ]] || refuse "HOME is unset or not a directory"
@@ -36,8 +36,8 @@ fi
 
 here="$(pwd -P)"
 case "${here}" in
-/ | "$(cd "$HOME" && pwd -P)") refuse "will not scaffold in ${here}" ;;
-*) ;;
+  / | "$(cd "$HOME" && pwd -P)") refuse "will not scaffold in ${here}" ;;
+  *) ;;
 esac
 if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
   [[ "${top}" != "${here}" ]] || refuse "${here} is already a repository"
@@ -58,13 +58,13 @@ git init -q -b main
 git config core.excludesFile /dev/null
 printf '# demo\n' >README.md
 case "${mode}" in
-override)
-  mkdir -p docs/conventions
-  printf 'schema: 1\nroles:\n  worker:\n    model: claude-opus-5-5\n' >docs/conventions/multi-agent.local.yaml
-  ;;
-disabled)
-  mkdir -p .claude
-  printf '{\n  "disableWorkflows": true\n}\n' >.claude/settings.json
-  ;;
-*) ;;
+  override)
+    mkdir -p docs/conventions
+    printf 'schema: 1\nroles:\n  worker:\n    model: claude-opus-5-5\n' >docs/conventions/multi-agent.local.yaml
+    ;;
+  disabled)
+    mkdir -p .claude
+    printf '{\n  "disableWorkflows": true\n}\n' >.claude/settings.json
+    ;;
+  *) ;;
 esac

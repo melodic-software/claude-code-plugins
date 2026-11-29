@@ -104,8 +104,8 @@ else
   fail "rejected rows store nothing"
 fi
 
-printf '{"obs_id":"n","ctx":{"ts":"2026-01-01T00:00:00Z"},"ts":"2026-10-21T10:00:00Z"}\n' \
-  | (cd "$REPO" && bash "$LOCAL/append.sh")
+printf '{"obs_id":"n","ctx":{"ts":"2026-01-01T00:00:00Z"},"ts":"2026-10-21T10:00:00Z"}\n' |
+  (cd "$REPO" && bash "$LOCAL/append.sh")
 if grep -q '"obs_id":"n"' <<<"$(cd "$REPO" && bash "$LOCAL/read.sh" --since 2026-10-21T00:00:00Z)"; then
   pass "read.sh --since compares the top-level ts"
 else
@@ -170,8 +170,8 @@ before="$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")"
 start=$SECONDS
 ERR="$(printf '{"obs_id":"nf2","ts":"2026-10-21T00:00:04Z"}\n' | nf_append 2>&1 >/dev/null)"
 RC=$?
-if [[ $RC -eq 1 && $((SECONDS - start)) -lt 5 && "$ERR" == *".lockdir is stale"*"remove it"* \
-  && "$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")" -eq "$before" ]]; then
+if [[ $RC -eq 1 && $((SECONDS - start)) -lt 5 && "$ERR" == *".lockdir is stale"*"remove it"* &&
+  "$(wc -l <"$REPO/.git/findings-buffer/findings.jsonl")" -eq "$before" ]]; then
   pass "a dead holder's lock fails fast, names the lock and stores nothing"
 else
   fail "a dead holder's lock fails fast, names the lock and stores nothing" "exit $RC after $((SECONDS - start))s: $ERR"
@@ -218,8 +218,8 @@ EOF
   start=$SECONDS
   ERR="$(printf '{"obs_id":"pl2","ts":"2026-10-21T00:00:09Z"}\n' | pl_append 2>&1 >/dev/null)"
   RC=$?
-  if [[ $RC -eq 0 && $((SECONDS - start)) -lt 5 \
-    && "$(grep -c '"obs_id":"pl2"' "$PREPO/.git/findings-buffer/findings.jsonl")" -eq 1 ]]; then
+  if [[ $RC -eq 0 && $((SECONDS - start)) -lt 5 &&
+    "$(grep -c '"obs_id":"pl2"' "$PREPO/.git/findings-buffer/findings.jsonl")" -eq 1 ]]; then
     pass "without flock, an append after a SIGKILLed holder exits 0 and stores its row"
   else
     fail "without flock, an append after a SIGKILLed holder exits 0 and stores its row" "exit $RC after $((SECONDS - start))s: $ERR"
@@ -336,8 +336,8 @@ git -C "$MAIN" -c user.name=fixture -c user.email=fixture@example.invalid -c com
   commit -q --allow-empty -m fixture
 git -C "$MAIN" worktree add -q -b linked "$LINKED" >/dev/null 2>&1
 printf '{"obs_id":"from-linked","ts":"2026-10-21T00:00:00Z"}\n' | (cd "$LINKED" && bash "$LOCAL/append.sh")
-if grep -q '"obs_id":"from-linked"' <<<"$(cd "$MAIN" && bash "$LOCAL/read.sh")" \
-  && grep -q '"obs_id":"from-linked"' "$MAIN/.git/findings-buffer/findings.jsonl"; then
+if grep -q '"obs_id":"from-linked"' <<<"$(cd "$MAIN" && bash "$LOCAL/read.sh")" &&
+  grep -q '"obs_id":"from-linked"' "$MAIN/.git/findings-buffer/findings.jsonl"; then
   pass "a row appended in a linked worktree is read from the main worktree"
 else
   fail "a row appended in a linked worktree is read from the main worktree"
@@ -376,8 +376,8 @@ mkdir -p "$LEGACY"
 printf '{"obs_id":"legacy-new","ts":"2026-10-22T00:00:00Z"}\n{"obs_id":"legacy-old","ts":"2020-01-01T00:00:00Z"}\n' \
   >"$LEGACY/findings.jsonl"
 OUT="$(cd "$LINKED" && bash "$LOCAL/read.sh")"
-if grep -q '"obs_id":"legacy-new"' <<<"$OUT" && grep -q '"obs_id":"legacy-old"' <<<"$OUT" \
-  && grep -q '"obs_id":"from-main"' <<<"$OUT"; then
+if grep -q '"obs_id":"legacy-new"' <<<"$OUT" && grep -q '"obs_id":"legacy-old"' <<<"$OUT" &&
+  grep -q '"obs_id":"from-main"' <<<"$OUT"; then
   pass "read.sh returns the legacy .work/buffer rows beside the shared rows"
 else
   fail "read.sh returns the legacy .work/buffer rows beside the shared rows" "out: $OUT"

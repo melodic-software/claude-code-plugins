@@ -69,9 +69,9 @@ wit_item_numbers() {
 
 wit_state_matches() {
   case "$1" in
-  open) [[ "$2" == '"open"' ]] ;;
-  closed) [[ "$2" == '"closed"' ]] ;;
-  *) return 0 ;;
+    open) [[ "$2" == '"open"' ]] ;;
+    closed) [[ "$2" == '"closed"' ]] ;;
+    *) return 0 ;;
   esac
 }
 

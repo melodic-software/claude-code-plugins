@@ -17,16 +17,16 @@ TTL_MINUTES=""
 SESSION_ID=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --ttl-hours | --ttl-minutes | --session-id)
-    [[ $# -ge 2 ]] || wit_usage_error "$1 needs a value"
-    case "$1" in
-    --ttl-hours) TTL_HOURS="$2" ;;
-    --ttl-minutes) TTL_MINUTES="$2" ;;
-    *) SESSION_ID="$2" ;;
-    esac
-    shift 2
-    ;;
-  *) wit_usage_error "unexpected argument: $1" ;;
+    --ttl-hours | --ttl-minutes | --session-id)
+      [[ $# -ge 2 ]] || wit_usage_error "$1 needs a value"
+      case "$1" in
+        --ttl-hours) TTL_HOURS="$2" ;;
+        --ttl-minutes) TTL_MINUTES="$2" ;;
+        *) SESSION_ID="$2" ;;
+      esac
+      shift 2
+      ;;
+    *) wit_usage_error "unexpected argument: $1" ;;
   esac
 done
 wit_require_linear_id "$ID" || wit_usage_error "not a linear item id: $ID"
