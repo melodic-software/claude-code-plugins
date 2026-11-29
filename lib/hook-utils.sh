@@ -2551,7 +2551,7 @@ hook::_bps_refuse() {
     __hu_br_x=${__hu_br_x//$'\n'/ }
     __hu_br_x=${__hu_br_x//[[:cntrl:]]/}
     ((${#__hu_br_x} > 60)) && __hu_br_x="${__hu_br_x:0:60}..."
-    __hu_br_m="BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse (${HOOK_BPS_FAIL:-no reason recorded}), so it cannot check this call. Lifted text: $__hu_br_s. A line:col in that reason counts from the start of that text, not of the command; the text begins: \"$__hu_br_x\". Fix the syntax there, or install shfmt and jq, then reissue the call."
+    __hu_br_m="BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse (${HOOK_BPS_FAIL:-no reason recorded}), so it cannot check this call. Lifted text: $__hu_br_s. A line:col in that reason counts from the start of that text, not of the command; the text begins: \"$__hu_br_x\". If that text is prose or file content, write the file with the Write tool instead of a heredoc or a program's string literal; otherwise fix the syntax there, or install shfmt and jq, then reissue the call."
     __hu_br_k=shfmt-unparsable-span
   fi
   if declare -F guard::say_once >/dev/null; then

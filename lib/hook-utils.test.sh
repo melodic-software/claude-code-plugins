@@ -788,14 +788,14 @@ fi
 
 TW_DIR="$(cd "$HOOK_DIR/.." && pwd -P)/.work/hu-tempwin-$$"
 case "$TW_DIR" in
-/tmp/* | /var/tmp/*)
-  ok "temp_root_candidates: cygpath drive spellings SKIPPED (the checkout sits under temp at $TW_DIR; no coverage here, not a pass)"
-  ;;
-*)
-  mkdir -p "$TW_DIR/bin" "$TW_DIR/posix" "$TW_DIR/long" "$TW_DIR/short~1" "$TW_DIR/mixed"
-  {
-    printf '#!%s\n' "$BASH"
-    cat <<'TWEOF'
+  /tmp/* | /var/tmp/*)
+    ok "temp_root_candidates: cygpath drive spellings SKIPPED (the checkout sits under temp at $TW_DIR; no coverage here, not a pass)"
+    ;;
+  *)
+    mkdir -p "$TW_DIR/bin" "$TW_DIR/posix" "$TW_DIR/long" "$TW_DIR/short~1" "$TW_DIR/mixed"
+    {
+      printf '#!%s\n' "$BASH"
+      cat <<'TWEOF'
 printf '%s\n' "$*" >>"$TW_LOG"
 [[ -z "${TW_FAIL:-}" ]] || exit 1
 long=0
@@ -814,18 +814,18 @@ for a in "$@"; do
   esac
 done
 TWEOF
-  } >"$TW_DIR/bin/cygpath"
-  chmod +x "$TW_DIR/bin/cygpath"
-  TW_POSIX="$TW_DIR/posix|/tmp"
-  [[ -d /var/tmp ]] && TW_POSIX="$TW_POSIX|/var/tmp"
-  tw_run() {
-    local ostype="$1"
-    shift
-    : >"$TW_DIR/log"
-    # shellcheck disable=SC2016 # $1..$3 are the child's own positional parameters
-    env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" \
-      TW_SHORT="$TW_DIR/short~1" TW_LONG="$TW_DIR/long" "$@" \
-      PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
+    } >"$TW_DIR/bin/cygpath"
+    chmod +x "$TW_DIR/bin/cygpath"
+    TW_POSIX="$TW_DIR/posix|/tmp"
+    [[ -d /var/tmp ]] && TW_POSIX="$TW_POSIX|/var/tmp"
+    tw_run() {
+      local ostype="$1"
+      shift
+      : >"$TW_DIR/log"
+      # shellcheck disable=SC2016 # $1..$3 are the child's own positional parameters
+      env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" \
+        TW_SHORT="$TW_DIR/short~1" TW_LONG="$TW_DIR/long" "$@" \
+        PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
         OSTYPE="$1"
         source "$2"
         hook::_temp_root_candidates
@@ -835,52 +835,52 @@ TWEOF
         _HOOK_UTR_TARGET_PHYSICAL=0
         if hook::under_temp_root "$3"; then echo in; else echo out; fi
       ' _ "$ostype" "$HOOK_DIR/hook-utils.sh" "$TW_DIR/long/f"
-    local calls=0 line
-    while IFS= read -r line; do calls=$((calls + 1)); done <"$TW_DIR/log"
-    printf '%s\n' "$calls"
-  }
-  tw_case() {
-    local label="$1" want="$2" got
-    shift 2
-    got=$(tw_run "$@")
-    got=${got//$'\n'/ }
-    if [[ "$got" == "$want" ]]; then
-      ok "temp_root_candidates: $label"
-    else
-      fail "temp_root_candidates: $label: want '$want', got '$got'"
-    fi
-  }
-  TW_83="$TW_POSIX|$TW_DIR/long|$TW_DIR/short~1"
-  tw_case "8.3 mixed answer adds long then short, 2 calls then 0" \
-    "$TW_83 $TW_83 in 2" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/short~1"
-  tw_case "cygwin OSTYPE takes the same arm" \
-    "$TW_83 $TW_83 in 2" cygwin TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/short~1"
-  tw_case "mixed answer without ~ adds it with 1 call" \
-    "$TW_POSIX|$TW_DIR/mixed $TW_POSIX|$TW_DIR/mixed out 1" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/mixed"
-  tw_case "a spelling equal to a POSIX candidate is deduped" \
-    "$TW_POSIX $TW_POSIX out 1" msys TW_FROM="$TW_DIR/posix" TW_TO=/tmp
-  tw_case "a spelling that is not a directory is dropped" \
-    "$TW_POSIX $TW_POSIX out 1" msys TW_FROM="$TW_DIR/posix" TW_TO="C:/no/such/dir"
-  tw_case "a failing cygpath adds nothing" \
-    "$TW_POSIX $TW_POSIX out 3" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" TW_FAIL=1
-  tw_case "a Linux OSTYPE never calls cygpath" \
-    "$TW_POSIX $TW_POSIX out 0" linux-gnu TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long"
-  : >"$TW_DIR/log"
-  # shellcheck disable=SC2016 # $1 is the child's own positional parameter
-  tw_nodrive=$(env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" \
-    PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
+      local calls=0 line
+      while IFS= read -r line; do calls=$((calls + 1)); done <"$TW_DIR/log"
+      printf '%s\n' "$calls"
+    }
+    tw_case() {
+      local label="$1" want="$2" got
+      shift 2
+      got=$(tw_run "$@")
+      got=${got//$'\n'/ }
+      if [[ "$got" == "$want" ]]; then
+        ok "temp_root_candidates: $label"
+      else
+        fail "temp_root_candidates: $label: want '$want', got '$got'"
+      fi
+    }
+    TW_83="$TW_POSIX|$TW_DIR/long|$TW_DIR/short~1"
+    tw_case "8.3 mixed answer adds long then short, 2 calls then 0" \
+      "$TW_83 $TW_83 in 2" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/short~1"
+    tw_case "cygwin OSTYPE takes the same arm" \
+      "$TW_83 $TW_83 in 2" cygwin TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/short~1"
+    tw_case "mixed answer without ~ adds it with 1 call" \
+      "$TW_POSIX|$TW_DIR/mixed $TW_POSIX|$TW_DIR/mixed out 1" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/mixed"
+    tw_case "a spelling equal to a POSIX candidate is deduped" \
+      "$TW_POSIX $TW_POSIX out 1" msys TW_FROM="$TW_DIR/posix" TW_TO=/tmp
+    tw_case "a spelling that is not a directory is dropped" \
+      "$TW_POSIX $TW_POSIX out 1" msys TW_FROM="$TW_DIR/posix" TW_TO="C:/no/such/dir"
+    tw_case "a failing cygpath adds nothing" \
+      "$TW_POSIX $TW_POSIX out 3" msys TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" TW_FAIL=1
+    tw_case "a Linux OSTYPE never calls cygpath" \
+      "$TW_POSIX $TW_POSIX out 0" linux-gnu TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long"
+    : >"$TW_DIR/log"
+    # shellcheck disable=SC2016 # $1 is the child's own positional parameter
+    tw_nodrive=$(env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" \
+      PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
       OSTYPE=msys
       source "$1"
       hook::_temp_root_candidates --no-drive
       (IFS="|"; printf "%s" "${_HOOK_TEMP_CANDS[*]}")
     ' _ "$HOOK_DIR/hook-utils.sh")
-  if [[ "$tw_nodrive" == "$TW_POSIX" && ! -s "$TW_DIR/log" ]]; then
-    ok "temp_root_candidates: --no-drive adds no spelling and calls no cygpath"
-  else
-    fail "temp_root_candidates: --no-drive: want '$TW_POSIX' and no call, got '$tw_nodrive' and '$(<"$TW_DIR/log")'"
-  fi
-  rm -rf "$TW_DIR"
-  ;;
+    if [[ "$tw_nodrive" == "$TW_POSIX" && ! -s "$TW_DIR/log" ]]; then
+      ok "temp_root_candidates: --no-drive adds no spelling and calls no cygpath"
+    else
+      fail "temp_root_candidates: --no-drive: want '$TW_POSIX' and no call, got '$tw_nodrive' and '$(<"$TW_DIR/log")'"
+    fi
+    rm -rf "$TW_DIR"
+    ;;
 esac
 
 unset HOOK_TELEMETRY_SINK 2>/dev/null || true
@@ -1064,10 +1064,10 @@ fast_is_jq() {
   hook::_fast_file_path_to got "$2" || rc=$?
   want=$(printf '%s' "$2" | jq -r '(.tool_input.file_path // empty) | gsub("\r";"")' 2>/dev/null)
   case "$rc" in
-  0) if [[ "$got" == "$want" ]]; then ok "fast file_path: $1 (proven: $(printf '%q' "$got"))"; else fail "fast file_path ($1): got [$got] jq [$want]"; fi ;;
-  1) if [[ -z "$want" ]]; then ok "fast file_path: $1 (proven absent)"; else fail "fast file_path ($1): said absent, jq says [$want]"; fi ;;
-  2) ok "fast file_path: $1 (falls back to jq)" ;;
-  *) fail "fast file_path ($1): rc=$rc" ;;
+    0) if [[ "$got" == "$want" ]]; then ok "fast file_path: $1 (proven: $(printf '%q' "$got"))"; else fail "fast file_path ($1): got [$got] jq [$want]"; fi ;;
+    1) if [[ -z "$want" ]]; then ok "fast file_path: $1 (proven absent)"; else fail "fast file_path ($1): said absent, jq says [$want]"; fi ;;
+    2) ok "fast file_path: $1 (falls back to jq)" ;;
+    *) fail "fast file_path ($1): rc=$rc" ;;
   esac
 }
 fast_is_jq "Write payload" '{"session_id":"s","tool_name":"Write","tool_input":{"file_path":"src/app.py","content":"x = {\"a\": [1,2]}\n"},"tool_response":{"filePath":"src/app.py","success":true}}'
@@ -2626,15 +2626,15 @@ for bs_attempt in 1 2 3; do
   break
 done
 case "$bs_engagement" in
-exercised)
-  ok "buffer_stdin: the empty-slice completeness check fires on the FIRST idle slice for a chunk-boundary payload ($bs_probe_last, attempt $bs_attempt)"
-  ;;
-fragmented)
-  ok "buffer_stdin: chunk-boundary payload arrived fragmented on all 3 attempts (last: $bs_probe_last), so the empty-slice check was not exercised this run — correctness holds, engagement unasserted"
-  ;;
-*)
-  fail "buffer_stdin chunk-boundary engagement: attempt $bs_attempt gave rc=$bs_rc len=$bs_len payload=${#bs_payload} probe='$(tr '\n' ';' <"$bs_probe_file")' (expected rc 0, 65536 bytes, and a completeness verdict at idle=0 chunklen=0)"
-  ;;
+  exercised)
+    ok "buffer_stdin: the empty-slice completeness check fires on the FIRST idle slice for a chunk-boundary payload ($bs_probe_last, attempt $bs_attempt)"
+    ;;
+  fragmented)
+    ok "buffer_stdin: chunk-boundary payload arrived fragmented on all 3 attempts (last: $bs_probe_last), so the empty-slice check was not exercised this run — correctness holds, engagement unasserted"
+    ;;
+  *)
+    fail "buffer_stdin chunk-boundary engagement: attempt $bs_attempt gave rc=$bs_rc len=$bs_len payload=${#bs_payload} probe='$(tr '\n' ';' <"$bs_probe_file")' (expected rc 0, 65536 bytes, and a completeness verdict at idle=0 chunklen=0)"
+    ;;
 esac
 rm -f "$bs_probe_file" "$bs_payload_file" "$bs_rc_file" "$bs_out_file"
 
@@ -3193,12 +3193,12 @@ rrp_case() {
   # shellcheck disable=SC2031  # this shell's own OSTYPE; only the child below overrides it
   local bin="$mode" ostype="$OSTYPE"
   case "$mode" in
-  cyg) ostype=msys ;;
-  cygposix)
-    bin=cyg
-    ostype=linux-gnu
-    ;;
-  *) ;;
+    cyg) ostype=msys ;;
+    cygposix)
+      bin=cyg
+      ostype=linux-gnu
+      ;;
+    *) ;;
   esac
   probe=$(
     # The quoted argument is a bash script: $1, $2 and $3 are the child's own positional parameters.
@@ -3380,10 +3380,10 @@ bps_refusal_is 'of the command itself keeps its wording' \
   "BLOCKED: the guard reads a command through shfmt and got no parse ($bps_xg), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."
 bps_refusal_is 'of a lifted span names the label and shows the span' \
   $'@(x)#y;\x01\ngit reset --hard' 'guard-x: a body lifted from the command' \
-  "BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse ($bps_xg), so it cannot check this call. Lifted text: guard-x: a body lifted from the command. A line:col in that reason counts from the start of that text, not of the command; the text begins: \"@(x)#y; git reset --hard\". Fix the syntax there, or install shfmt and jq, then reissue the call."
+  "BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse ($bps_xg), so it cannot check this call. Lifted text: guard-x: a body lifted from the command. A line:col in that reason counts from the start of that text, not of the command; the text begins: \"@(x)#y; git reset --hard\". If that text is prose or file content, write the file with the Write tool instead of a heredoc or a program's string literal; otherwise fix the syntax there, or install shfmt and jq, then reissue the call."
 bps_refusal_is 'of a lifted span caps its excerpt at 60 characters' \
   "@(x)#y; $(printf 'a%.0s' {1..80})" 'guard-x: a body' \
-  "BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse ($bps_xg), so it cannot check this call. Lifted text: guard-x: a body. A line:col in that reason counts from the start of that text, not of the command; the text begins: \"@(x)#y; $(printf 'a%.0s' {1..52})...\". Fix the syntax there, or install shfmt and jq, then reissue the call."
+  "BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse ($bps_xg), so it cannot check this call. Lifted text: guard-x: a body. A line:col in that reason counts from the start of that text, not of the command; the text begins: \"@(x)#y; $(printf 'a%.0s' {1..52})...\". If that text is prose or file content, write the file with the Write tool instead of a heredoc or a program's string literal; otherwise fix the syntax there, or install shfmt and jq, then reissue the call."
 bps_refused 'a joined here-doc body reading names itself' \
   $'cat <<E\n$\\\n(\nE' \
   'an unquoted here-doc body, its backslash-newlines joined'
@@ -3407,7 +3407,6 @@ if ((bps_rc == 2)) && [[ "$bps_out" == 'BLOCKED: the guard reads a command throu
 else
   fail "bash_parse_segments refusal: a callback's parse inside a second reading: exit $bps_rc, [$bps_out]"
 fi
-
 
 bps_bash_hit 'array assignment ) leaves a # after it literal' \
   'a=(x)#y; git reset --hard'
@@ -4292,9 +4291,9 @@ while IFS='|' read -r bg_label bg_path bg_want_dir bg_want_base bg_row_host; do
   [[ -n "$bg_label" ]] || continue
   bg_env=(CLAUDE_PROJECT_DIR="$BG_REPO" BG_STUB_FILE="$bg_path")
   case "$bg_row_host" in
-  win) bg_env+=(BG_OSTYPE=msys) ;;
-  posix) bg_env+=(BG_OSTYPE=linux-gnu) ;;
-  *) ;;
+    win) bg_env+=(BG_OSTYPE=msys) ;;
+    posix) bg_env+=(BG_OSTYPE=linux-gnu) ;;
+    *) ;;
   esac
   bg_row=$(bg_run "$(bg_payload "$BG_REPO/sub/a.sh")" sample PostToolUse)
   bg_row_rc=$?
