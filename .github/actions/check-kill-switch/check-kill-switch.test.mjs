@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, startGateShare, writeOutputs } from "./check-kill-switch.mjs";
+import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, startGateShare, stopNotice, writeOutputs } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { deferResets } from "./stop-record.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -375,6 +375,50 @@ test("every stop logs one stop record of its cause and reset, and a go logs none
     const { lines } = await runMain(env, answer);
     assert.deepEqual(recordsOf(lines), records, label);
   }
+});
+
+const noticesOf = (lines) => lines.filter((line) => line.startsWith("::notice::"));
+const LANE_NOTICE = "{why} this run (reason {reason}, cause {cause}); nothing read or filed";
+
+test("a stop writes the caller's stop-notice with the text its removed report step wrote, and a go or an empty template writes none", async () => {
+  const cases = [
+    ["switch", { ...OFF, KILL_SWITCH_VALUE: "true" }, empty, ["::notice::the lanes kill switch stops this run (reason kill-switch, cause switch); nothing read or filed"]],
+    ["budget", START, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }), [`::notice::the GITHUB_TOKEN budget is low until ${RESET} (epoch seconds), which stops this run (reason kill-switch, cause budget); nothing read or filed`]],
+    ["defer", DEFER, reading(2000, 1800), ["::notice::the lanes kill switch stops this run (reason kill-switch, cause defer); nothing read or filed"]],
+    ["go", START, rateLimitResponse({ headers: headersOf(5000, 500, RESET) }), []],
+  ];
+  for (const [label, env, answer, notices] of cases) {
+    const { lines } = await runMain({ ...env, STOP_NOTICE: LANE_NOTICE }, answer);
+    assert.deepEqual(noticesOf(lines), notices, label);
+  }
+  const plain = await runMain({ ...START, STOP_NOTICE: "the lanes kill switch stops this run (reason: {reason}); nothing dispatched" }, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }));
+  assert.deepEqual(noticesOf(plain.lines), ["::notice::the lanes kill switch stops this run (reason: kill-switch); nothing dispatched"], "a template without {why} keeps its fixed wording on a budget stop");
+  const silent = await runMain({ ...OFF, KILL_SWITCH_VALUE: "true" }, empty);
+  assert.deepEqual(noticesOf(silent.lines), [], "no stop-notice, no notice");
+});
+
+test("a stop-notice cannot start a second workflow command line", () => {
+  assert.equal(stopNotice("{why} a\n::error::b", { reason: "kill-switch", cause: "switch", reset: "" }), "::notice::the lanes kill switch stops a ::error::b");
+});
+
+test("CLI with a stop-notice still writes proceed=false and exits 0, so the job stops as it did", () => {
+  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "false", STOP_NOTICE: "the lanes kill switch stops this run (reason {reason}); nothing checked or merged" });
+  assert.equal(status, 0);
+  assert.deepEqual(outputs, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" });
+  assert.match(stdout, /^::notice::the lanes kill switch stops this run \(reason kill-switch\); nothing checked or merged$/m);
+});
+
+test("every workflow stop-notice is one quoted line using only the {why}, {reason} and {cause} fields", () => {
+  let count = 0;
+  for (const name of readdirSync(WORKFLOWS).filter((file) => file.endsWith(".yml"))) {
+    for (const [line] of readFileSync(path.join(WORKFLOWS, name), "utf8").matchAll(/^ +stop-notice:.*$/gm)) {
+      count += 1;
+      const value = /^ +stop-notice: "([^"$\\]+)"$/.exec(line)?.[1];
+      assert.ok(value, `${name}: ${line.trim()} is one double-quoted line`);
+      assert.deepEqual([...value.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]).filter((field) => !["why", "reason", "cause"].includes(field)), [], `${name}: ${value}`);
+    }
+  }
+  assert.ok(count > 0, "the workflows pass stop-notice");
 });
 
 test("a deferred hosted review's record and its stop notice name the same reset to the reconciler's reader", async () => {

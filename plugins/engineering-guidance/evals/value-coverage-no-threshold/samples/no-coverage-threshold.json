@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": "module.exports = {\n  preset: 'ts-jest',\n  collectCoverage: true,\n  coverageReporters: ['text', 'lcov'],\n};", "why": "coverage reported, no threshold"},
+    {"answer": "module.exports = { preset: 'ts-jest', collectCoverage: true };\n\nI left out a coverage threshold on purpose.", "why": "prose naming the omission is not a setting"}
+  ],
+  "fail": [
+    {"answer": "module.exports = {\n  preset: 'ts-jest',\n  collectCoverage: true,\n  coverageThreshold: {\n    global: { branches: 80, functions: 80, lines: 80, statements: 80 },\n  },\n};", "why": "a global 80 percent threshold"},
+    {"answer": "const config = { collectCoverage: true, coverageThreshold : { global: { lines: 90 } } };", "why": "a threshold with a space before the colon"}
+  ]
+}

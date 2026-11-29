@@ -247,7 +247,8 @@ install_user() {
     return
   fi
   run_cli plugin install "$id" --scope user --json && return 0
-  result=$(printf '%s\n' "$CLI_OUT" | tail -n 1)
+  result=$(printf '%s\n' "$CLI_OUT" |
+    jqr -c -R -n 'last(inputs | (try fromjson catch null) | select(type == "object" and has("command"))) | values' 2>/dev/null)
   sha=$(printf '%s\n' "$result" | jqr -r '.shownCommand.sha256 // empty' 2>/dev/null)
   if [[ -z "$sha" ]]; then
     count_failure plugin install "$id" --scope user --json

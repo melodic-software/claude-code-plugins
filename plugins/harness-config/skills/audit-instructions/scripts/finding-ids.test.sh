@@ -226,7 +226,7 @@ ln -s "$OUTSIDE" "$H/notes/out.md"
 assert_contains "a symlink from home to a file outside home and the repo is refused" \
   "$(surface_row notes/out.md)" $'\tsurface-outside-repository-and-home'
 
-script_table="$(sed -n 's/^  \(I[0-9][0-9]*\(-[a-g]\)\{0,1\}\)) echo "\([^"]*\)" ;;$/\1 \3/p' "$IDS" | LC_ALL=C sort)"
+script_table="$(sed -n 's/^    \(I[0-9][0-9]*\(-[a-g]\)\{0,1\}\)) echo "\([^"]*\)" ;;$/\1 \3/p' "$IDS" | LC_ALL=C sort)"
 # shellcheck disable=SC2016 # the backticks are literal markdown code spans
 ref_table="$(sed -n 's/^| \(I[0-9][0-9]*\(-[a-g]\)\{0,1\}\) | `\([^`]*\)` | [12] |$/\1 \3/p' \
   "$SKILL_DIR/reference/finding-identity.md" | LC_ALL=C sort)"

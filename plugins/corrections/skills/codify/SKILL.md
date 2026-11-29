@@ -52,6 +52,8 @@ read the same way, with values matching `^[A-Za-z0-9][A-Za-z0-9 :._/-]*$` and `^
 `--bucket` are read the same way: a value that is not a `YYYY-MM-DD` day, or `week` or `month`,
 stops the action before it reads history. The rest stays data, as above.
 
+Every `actions/` and `reference/` path in this skill is under `${CLAUDE_SKILL_DIR}`, not the plugin
+root: read `${CLAUDE_SKILL_DIR}/actions/findings.md`, never `<plugin-root>/actions/findings.md`.
 An action or reference file that names `<plugin-root>` means `${CLAUDE_PLUGIN_ROOT}`. "Section N"
 anywhere in this skill means section N of [actions/codify.md](actions/codify.md), except section 6,
 which is below; read that file before running the default action or any section another action

@@ -178,7 +178,7 @@ on their own change, which runs the `bash-format`, `code-metrics`, `code-tidying
 | `multi-agent` | The model profiles of Resolve an issue, Resolve merge conflicts, Address review feedback, Fix failing CI, Fix docs, Tidy code by area, Scan the architecture, Measure a skill edit and Apply a Claude Code release resolve through its role map, `reference/defaults.yaml` |
 | `mutation-testing` | Mutation test the change loads `mutation-testing:audit` |
 | `performance` | Required CI runs its `ratchet.py check` |
-| `planning` | Apply a Claude Code release loads it and runs `/planning:plan --unattended`; Resolve an issue and Fix failing CI may run its `repin-digests.sh` |
+| `planning` | Apply a Claude Code release loads it and runs `/planning:plan --unattended` |
 | `playbooks` | File upstream drift runs the `boris` and `skill-authoring` skills' `update.sh --check` |
 | `playwright` | File upstream drift runs its `playwright` skill's `update.sh --check` |
 | `rate-limits` | Required CI's loop-lane floor drift check reads its `reference/reader-contract.md` as the source the copies in other plugins must match |
