@@ -1,6 +1,6 @@
 # check-born-triaged
 
-Gate the intake lane (`intake-triage.yml`: its triage and its `needs-triage` floor label) so it skips an issue
+Gate the intake lane (`intake-triage.yml`) so it skips an issue
 another skill routes, one a local session owns, or one `/work-items:decompose` published already
 triaged. Issue text is
 untrusted, so the marker alone never skips intake.
@@ -12,8 +12,8 @@ spec container), the session-owned role label (a local Claude Code session works
 or a label starting with the wayfind prefix (a `/planning:wayfind` map or one of its decision
 items). Those labels are the work-items seam's own routing state
 ([label taxonomy](../../../plugins/work-items/reference/label-taxonomy.md), "Canonical roles",
-"Container label" and "Hold lists and the wayfind prefix"), so intake's priority, verdict and floor
-label would only compete with it. All three come from the binding at `tracker-config`
+"Container label" and "Hold lists and the wayfind prefix"), so intake's priority and verdict would
+only compete with it. All three come from the binding at `tracker-config`
 (`tracker.config.container_label`, default `spec-container`;
 `tracker.config.role_labels["session-owned"]`, default `session-owned`;
 `tracker.config.wayfind_label_prefix`, default `wayfind:`), read the way the

@@ -622,7 +622,7 @@ const GATES = {
     publish: "switch",
   },
   "work-resolve-issue.yml": { "check-admission": "switch", "pick-slot": "switch" },
-  "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch", "sync-status": "switch" },
+  "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch" },
 };
 
 const DEFER_INPUTS = {

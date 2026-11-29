@@ -276,12 +276,6 @@ activities:
     gating: advisory
     reads-untrusted: true
     inputs: [issue]
-  sync-status:
-    script: .github/scripts/work-unblock/sync-status.mjs
-    effect: mutate-tracker
-    gating: advisory
-    reads-untrusted: false
-    inputs: [issue]
   publish-lane-level:
     script: .github/scripts/work-unblock/publish-lane-level.mjs
     effect: mutate-variable
@@ -432,7 +426,6 @@ lanes:
     stage: admit
     slots:
       - activity: label-unblocked
-      - activity: sync-status
       - activity: publish-lane-level
   intake-triage:
     stage: intake

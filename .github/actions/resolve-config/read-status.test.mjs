@@ -61,11 +61,9 @@ test("a field equal to what the labels collapse to leaves their collapse unchang
 });
 
 test("a deferred issue reads as status: ready too, unless its own labels lost status: ready while deferred", async () => {
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred"], ["agent-ready"]), ["admission-deferred", "status: ready"]);
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred", "status: ready"], []), ["admission-deferred", "status: ready"]);
-  assert.deepEqual(await readyWhileDeferred(["needs-triage"], ["admission-deferred"]), ["needs-triage"]);
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred"], ["admission-deferred"]), ["admission-deferred"], "a legacy deferral without status: ready");
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred"], ["admission-deferred"], async () => true), ["admission-deferred", "status: ready"], "the field itself at deferred");
+  assert.deepEqual(await readyWhileDeferred(["admission-deferred"]), ["admission-deferred", "status: ready"]);
+  assert.deepEqual(await readyWhileDeferred(["admission-deferred", "status: ready"]), ["admission-deferred", "status: ready"]);
+  assert.deepEqual(await readyWhileDeferred(["needs-triage"]), ["needs-triage"], "a raw admission-deferred label beside another field state places nothing");
 });
 
 test("a hold a listed human set is added to the labels, and replaces a stale agent-ready", async () => {

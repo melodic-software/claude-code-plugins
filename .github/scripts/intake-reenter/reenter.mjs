@@ -189,9 +189,6 @@ async function replyOnce({ client, repository, base, issue, marker, body, log, w
   return 0;
 }
 
-const movesElsewhere = (labels) =>
-  labels.some((name) => [AGENT_READY, NEEDS_TRIAGE, DEFERRED].includes(name) || (isStatusLabel(name) && name !== CONFIRMED && !DECISION_LABELS.includes(name)));
-
 const replyHeld = (rest) => replyOnce({ ...rest, marker: HOLD_MARKER, body: HOLD_REPLY, what: `${NEEDS_HUMAN} holds the issue, so a decision re-enters nothing` });
 
 async function replyUnanswered({ client, repository, base, issue, comment, humans, ids, labels, log }) {
@@ -201,7 +198,7 @@ async function replyUnanswered({ client, repository, base, issue, comment, human
     if (!exact && LOOSE_DECISION.test(firstLine(comment.body))) {
       return replyOnce({ client, repository, base, issue, log, marker: FORM_MARKER, body: FORM_REPLY, what: "a decision whose first line is not exactly **Decision recorded.** re-enters nothing" });
     }
-    if (exact && labels.includes(NEEDS_HUMAN) && !movesElsewhere(labels)) {
+    if (exact && labels.includes(NEEDS_HUMAN)) {
       const { kept } = await selectTrustedIssueComments({ github: client, repository, issueNumber: issue.number, ids });
       const item = kept.find((one) => one.comment.id === comment.id);
       if (item && isDecisionComment(item, humans)) {
@@ -284,10 +281,6 @@ export async function main({ env = process.env, github, log = console.log, statu
       return await replyUnanswered({ client, repository, base, issue, comment, humans, ids, labels, log });
     }
     if (kind !== "info" && labels.includes(NEEDS_HUMAN)) {
-      if (movesElsewhere(labels)) {
-        log(`intake-reenter: ${NEEDS_HUMAN} holds the issue and it is not parked for a decision; nothing changed`);
-        return 0;
-      }
       return await replyHeld({ client, repository, base, issue, log });
     }
     const prior = ANSWERED[kind];

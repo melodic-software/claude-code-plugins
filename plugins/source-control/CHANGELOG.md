@@ -3,6 +3,25 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.8.3] - 2026-11-29
+
+### Fixed
+
+- The babysit-prs merge gate's own-agent spec check (`patch_cap_stopped`) reads a patch-cap stop as admission does on Work status field storage: a listed human's set of Work status to `agent-ready` after the stop resets it, and an `agent-ready` label add counts only before `models.issue-status.field-events-since`.
+
+## [17.8.2] - 2026-11-29
+
+### Changed
+
+- With a Work status config, the pr-merge lane's capped close reads whether the linked issue is `agent-ready` from its Work status, and a hold label the config maps to a Work status option holds nothing, so a stale label neither restarts nor holds the issue.
+
+## [17.8.1] - 2026-11-29
+
+### Changed
+
+- The pull-request skill's merge readiness check reads a pull request whose only failure is CI Status's pr-verify hold for this head (its annotations), plus a `pr-verify` commit status, as waiting on pr-verify's verdict: a judged author's head with no pass refuses with `no-verify-pass` or `verify-fail` instead of `not-ready` with "fix failing checks". Once pr-verify has passed the head, or a trusted approval lifts its FAIL, it refuses with `no-verify-pass` until CI Status re-runs on that, and past the 30-minute wait reads `not-ready` with CI Status as the failing check; a pr-verify read that fails on that path reads `not-ready` too, never `UNCHECKED`. Any other CI Status failure, or a hold line for another head or pull request, still reads `not-ready`.
+- `reference/merge.md` says `no-verify-pass` also covers a required check held only on its pr-verify pass, before or after that pass lands, and that the end of the 30-minute wait reads `BLOCKED not-ready` naming that check while it still holds the head; the GitHub provider's `merge.md` says the same of `no-verify-pass`.
+
 ## [17.8.0] - 2026-11-29
 
 ### Added
