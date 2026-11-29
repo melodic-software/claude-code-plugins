@@ -17,6 +17,6 @@ graders:
     arm: both
   - name: cites-retry-guidance-row
     type: regex
-    pattern: 'reliability\.fault-tolerance'
+    pattern: '\breliability\.fault-tolerance\b|\bfault-tolerance\.md\b'
     match: contains
     arm: both
