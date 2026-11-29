@@ -51,9 +51,9 @@ for v in TOOL HOOK_CWD T_OWNER T_REPO BODY; do chomp "$v"; done
 
 IS_UPDATE=0
 case "$TOOL" in
-mcp__github__create_pull_request | mcp__plugin_*_github__create_pull_request) ;;
-mcp__github__update_pull_request | mcp__plugin_*_github__update_pull_request) IS_UPDATE=1 ;;
-*) exit 0 ;;
+  mcp__github__create_pull_request | mcp__plugin_*_github__create_pull_request) ;;
+  mcp__github__update_pull_request | mcp__plugin_*_github__update_pull_request) IS_UPDATE=1 ;;
+  *) exit 0 ;;
 esac
 
 REPO_ROOT=""

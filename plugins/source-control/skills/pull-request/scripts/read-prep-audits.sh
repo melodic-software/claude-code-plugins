@@ -33,13 +33,13 @@ fail_closed() {
 base="" default="" has_base=0 has_default=0 has_stdin=0
 while (($#)); do
   case "$1" in
-  --base | --default-branch)
-    (($# >= 2)) || usage
-    if [[ "$1" == --base ]]; then base="$2" has_base=1; else default="$2" has_default=1; fi
-    shift
-    ;;
-  -) has_stdin=1 ;;
-  *) usage ;;
+    --base | --default-branch)
+      (($# >= 2)) || usage
+      if [[ "$1" == --base ]]; then base="$2" has_base=1; else default="$2" has_default=1; fi
+      shift
+      ;;
+    -) has_stdin=1 ;;
+    *) usage ;;
   esac
   shift
 done
@@ -71,13 +71,13 @@ while IFS=$'\t' read -r key val; do
   top="${sub%%.*}"
   [[ ! "$top" =~ ^[0-9]+$ ]] || fail_closed "prep_audits item $idx is not a {class, enabled} mapping"
   case "$sub" in
-  class | enabled | skill) ;;
-  *)
-    case "$top" in
-    class | enabled | skill) fail_closed "prep_audits item $idx's $top is not a single value" ;;
-    *) fail_closed "prep_audits item $idx has an unknown key '$top'" ;;
-    esac
-    ;;
+    class | enabled | skill) ;;
+    *)
+      case "$top" in
+        class | enabled | skill) fail_closed "prep_audits item $idx's $top is not a single value" ;;
+        *) fail_closed "prep_audits item $idx has an unknown key '$top'" ;;
+      esac
+      ;;
   esac
   [[ "$seen" != *$'\n'"$key"$'\n'* ]] || fail_closed "prep_audits item $idx repeats a key"
   seen+="$key"$'\n'
@@ -100,9 +100,9 @@ for ((i = 0; i <= max; i++)); do
   [[ "$classes_seen" != *" $class "* ]] || fail_closed "class '$class' is listed twice in prep_audits"
   classes_seen+="$class "
   case "$enabled" in
-  true | false) ;;
-  '') fail_closed "class '$class' has no enabled value in prep_audits" ;;
-  *) fail_closed "class '$class' has enabled '$enabled', not true or false" ;;
+    true | false) ;;
+    '') fail_closed "class '$class' has no enabled value in prep_audits" ;;
+    *) fail_closed "class '$class' has enabled '$enabled', not true or false" ;;
   esac
   if [[ -n "${ITEM["$i.skill"]+set}" ]]; then
     skill="${ITEM["$i.skill"]}"

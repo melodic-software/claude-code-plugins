@@ -9,14 +9,13 @@ source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
 
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3 in: $2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3 in: $2" ;;
   esac
 }
 
 mkdir -p "$TEST_TMPDIR/conf"
 export CLAUDE_CONFIG_DIR="$TEST_TMPDIR/conf"
-
 
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
@@ -25,7 +24,6 @@ assert_contains "--help prints usage" "$OUT" "Usage:"
 rc=0
 bash "$SCRIPT" --bogus >/dev/null 2>&1 || rc=$?
 assert_eq "a bad mode exits 2" 2 "$rc"
-
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
@@ -39,13 +37,11 @@ printf '@AGENTS.md\n' >"$REPO/CLAUDE.md"
 OUT=$(cd "$REPO" && bash "$SCRIPT" --lines)
 assert_eq "--lines counts the root plus its import (1 + 202 non-blank)" "203" "$OUT"
 
-
 PLAIN="$TEST_TMPDIR/plain"
 make_repo "$PLAIN"
 printf '# Plain\n\nline a\nline b\n' >"$PLAIN/CLAUDE.md"
 OUT=$(cd "$PLAIN" && bash "$SCRIPT" --lines)
 assert_eq "--lines on an import-free file is its own non-blank count" "3" "$OUT"
-
 
 EMPTY="$TEST_TMPDIR/empty"
 make_repo "$EMPTY"
@@ -53,7 +49,6 @@ OUT=$(cd "$EMPTY" && bash "$SCRIPT" --lines)
 assert_eq "--lines with no root file is 0" "0" "$OUT"
 OUT=$(cd "$EMPTY" && bash "$SCRIPT" --tokens)
 assert_eq "--tokens with nothing loaded is 0" "0" "$OUT"
-
 
 CM="$TEST_TMPDIR/comments"
 make_repo "$CM"
@@ -78,7 +73,6 @@ assert_not_contains "a code-span @path is not imported" "$OUT" "docs/span.md"
 assert_not_contains "a fenced @path is not imported" "$OUT" "docs/fenced.md"
 OUT=$(cd "$CM" && bash "$SCRIPT" --lines)
 assert_eq "--lines strips the block comment and keeps fenced content (7 + 1)" "8" "$OUT"
-
 
 DEEP="$TEST_TMPDIR/deep"
 make_repo "$DEEP"
@@ -108,7 +102,6 @@ assert_contains "a diamond's second edge is reported as seen" "$OUT" "seen	0	0	s
 OUT=$(cd "$CYC" && bash "$SCRIPT" --lines)
 assert_eq "--lines: root(2) + x(3) + y(3) + shared(1), shared once" "9" "$OUT"
 
-
 EXT="$TEST_TMPDIR/ext"
 make_repo "$EXT"
 printf 'outside\nouter line\n' >"$TEST_TMPDIR/outside.md"
@@ -117,7 +110,6 @@ OUT=$(cd "$EXT" && bash "$SCRIPT" --breakdown)
 assert_contains "an external import is listed as external" "$OUT" "external	0	0	"
 OUT=$(cd "$EXT" && bash "$SCRIPT" --lines)
 assert_eq "--lines does not expand an external import" "2" "$OUT"
-
 
 SET="$TEST_TMPDIR/set"
 make_repo "$SET"
@@ -137,7 +129,6 @@ assert_not_contains "a path-scoped rule is not in the always-loaded set" "$OUT" 
 assert_contains "TOTAL row carries the estimate label" "$OUT" "tokens (bytes/4, estimate)"
 OUT=$(cd "$SET" && bash "$SCRIPT" --tokens)
 assert_eq "--tokens is bytes/4 over the expanded set" "25" "$OUT"
-
 
 USR="$TEST_TMPDIR/usr"
 make_repo "$USR"
@@ -164,13 +155,11 @@ assert_eq "--tokens falls back to HOME/.claude (10 + 12 bytes)" "5" "$OUT"
 OUT=$(cd "$USR" && CLAUDE_CONFIG_DIR="$UCFG" bash "$SCRIPT" --lines)
 assert_eq "--lines is unaffected by the user layer" "1" "$OUT"
 
-
 CRLF="$TEST_TMPDIR/crlf"
 make_repo "$CRLF"
 printf '# Root\r\nline\r\n' >"$CRLF/CLAUDE.md"
 OUT=$(cd "$CRLF" && bash "$SCRIPT" --bytes)
 assert_eq "--bytes measures LF-normalized content" "12" "$OUT"
-
 
 AG="$TEST_TMPDIR/agents"
 make_repo "$AG"
@@ -188,7 +177,6 @@ printf 'more\n' >"$AG/docs/more.md"
 OUT=$(cd "$AG" && bash "$SCRIPT" --breakdown)
 assert_contains "an AGENTS.md import loads too" "$OUT" "import	1	5	docs/more.md"
 
-
 SHIM="$TEST_TMPDIR/shim"
 make_repo "$SHIM"
 printf '@AGENTS.md\n' >"$SHIM/CLAUDE.md"
@@ -205,7 +193,6 @@ printf 'local pref\n' >"$BLOCKED/CLAUDE.local.md"
 printf '# project instructions\n\nreal content\n' >"$BLOCKED/AGENTS.md"
 OUT=$(cd "$BLOCKED" && bash "$SCRIPT" --breakdown)
 assert_not_contains "a displaced AGENTS.md is not in the always-loaded set" "$OUT" "AGENTS.md"
-
 
 DOTAG="$TEST_TMPDIR/dot-agents"
 make_repo "$DOTAG"

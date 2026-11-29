@@ -74,32 +74,32 @@ USER_CONFIG="${CLAUDE_PLUGIN_OPTION_FILE_NAMES:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  resolve | layers | paths)
-    [[ -z "$ACTION" ]] || die "one action per run, got '$ACTION' and '$1'"
-    ACTION="$1"
-    ;;
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  --home)
-    shift
-    [[ $# -gt 0 ]] || die "--home needs a directory"
-    USER_HOME_DIR="$1"
-    ;;
-  --user-config)
-    shift
-    [[ $# -gt 0 ]] || die "--user-config needs a value"
-    USER_CONFIG="$1"
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    die "unknown argument '$1' (actions: resolve, layers, paths)"
-    ;;
+    resolve | layers | paths)
+      [[ -z "$ACTION" ]] || die "one action per run, got '$ACTION' and '$1'"
+      ACTION="$1"
+      ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    --home)
+      shift
+      [[ $# -gt 0 ]] || die "--home needs a directory"
+      USER_HOME_DIR="$1"
+      ;;
+    --user-config)
+      shift
+      [[ $# -gt 0 ]] || die "--user-config needs a value"
+      USER_CONFIG="$1"
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument '$1' (actions: resolve, layers, paths)"
+      ;;
   esac
   shift
 done
@@ -115,8 +115,8 @@ fi
 [[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
 
 case "$USER_CONFIG" in
-'${user_config.'*) USER_CONFIG="" ;;
-*) [[ -n "${USER_CONFIG//[[:space:]]/}" ]] || USER_CONFIG="" ;;
+  '${user_config.'*) USER_CONFIG="" ;;
+  *) [[ -n "${USER_CONFIG//[[:space:]]/}" ]] || USER_CONFIG="" ;;
 esac
 USER_STATE=absent
 USER_JSON=""
@@ -197,9 +197,9 @@ append_new() {
 
 stamp_layer() {
   case "$1" in
-  '' | null) printf '%s' "$1" ;;
-  \[*) jqr -n -c --argjson a "$1" --arg l "$2" '$a | map(if type == "object" then . + {_layer: $l} else . end)' ;;
-  *) printf '%s' "$1" ;;
+    '' | null) printf '%s' "$1" ;;
+    \[*) jqr -n -c --argjson a "$1" --arg l "$2" '$a | map(if type == "object" then . + {_layer: $l} else . end)' ;;
+    *) printf '%s' "$1" ;;
   esac
 }
 
@@ -213,48 +213,48 @@ for key in $KEY_ORDER; do
   contributors='bundled'
 
   case "$NEAREST_WINS" in
-  *" $key "*) layer_order='userConfig team personal-override' ;;
-  *) layer_order='team userConfig personal-override' ;;
+    *" $key "*) layer_order='userConfig team personal-override' ;;
+    *) layer_order='team userConfig personal-override' ;;
   esac
 
   for layer in $layer_order; do
     case "$layer" in
-    userConfig) layer_json="$USER_JSON" ;;
-    team) layer_json="$TEAM_JSON" ;;
-    personal-override) layer_json="$PERSONAL_JSON" ;;
-    *) layer_json='' ;;
+      userConfig) layer_json="$USER_JSON" ;;
+      team) layer_json="$TEAM_JSON" ;;
+      personal-override) layer_json="$PERSONAL_JSON" ;;
+      *) layer_json='' ;;
     esac
     layer_has "$key" "$layer_json" || continue
     incoming="$(layer_value "$key" "$layer_json")"
 
     case "$TEAM_ONLY" in
-    *" $key "*)
-      if [[ "$layer" = team ]]; then
-        value="$incoming"
-        contributors="$contributors,$layer"
-      else
-        inert_lines="$inert_lines!inert:$key	$layer	team-layer-only
+      *" $key "*)
+        if [[ "$layer" = team ]]; then
+          value="$incoming"
+          contributors="$contributors,$layer"
+        else
+          inert_lines="$inert_lines!inert:$key	$layer	team-layer-only
 "
-      fi
-      continue
-      ;;
-    *) ;;
+        fi
+        continue
+        ;;
+      *) ;;
     esac
 
     case "$NEAREST_WINS" in
-    *" $key "*)
-      value="$incoming"
-      contributors="$contributors,$layer"
-      ;;
-    *)
-      [[ "$key" = tiers ]] && incoming="$(stamp_layer "$incoming" "$layer")"
-      if [[ "$layer" = team || "$value" = "null" ]]; then
+      *" $key "*)
         value="$incoming"
-      else
-        value="$(append_new "$value" "$incoming")" || die "cannot merge key '$key' from the $layer layer"
-      fi
-      contributors="$contributors,$layer"
-      ;;
+        contributors="$contributors,$layer"
+        ;;
+      *)
+        [[ "$key" = tiers ]] && incoming="$(stamp_layer "$incoming" "$layer")"
+        if [[ "$layer" = team || "$value" = "null" ]]; then
+          value="$incoming"
+        else
+          value="$(append_new "$value" "$incoming")" || die "cannot merge key '$key' from the $layer layer"
+        fi
+        contributors="$contributors,$layer"
+        ;;
     esac
   done
 
@@ -265,14 +265,14 @@ for key in $KEY_ORDER; do
 done
 
 case "$ACTION" in
-resolve)
-  jqr -n --argjson s "$SCHEMA" --argjson m "$merged" '{schema: $s, file_names: $m}'
-  ;;
-layers)
-  printf '%s' "$prov_lines"
-  printf '%s' "$inert_lines"
-  ;;
-*)
-  die "unreachable action '$ACTION'"
-  ;;
+  resolve)
+    jqr -n --argjson s "$SCHEMA" --argjson m "$merged" '{schema: $s, file_names: $m}'
+    ;;
+  layers)
+    printf '%s' "$prov_lines"
+    printf '%s' "$inert_lines"
+    ;;
+  *)
+    die "unreachable action '$ACTION'"
+    ;;
 esac

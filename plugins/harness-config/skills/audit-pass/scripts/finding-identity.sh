@@ -95,17 +95,17 @@ cmd_normalize() {
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
-    --excerpt)
-      [[ $# -ge 2 ]] || die "--excerpt needs a value"
-      excerpt="$2"
-      have=1
-      shift 2
-      ;;
-    --in-fence)
-      in_fence=1
-      shift
-      ;;
-    *) die "unknown argument: $arg" ;;
+      --excerpt)
+        [[ $# -ge 2 ]] || die "--excerpt needs a value"
+        excerpt="$2"
+        have=1
+        shift 2
+        ;;
+      --in-fence)
+        in_fence=1
+        shift
+        ;;
+      *) die "unknown argument: $arg" ;;
     esac
   done
   [[ "$have" -eq 1 ]] || die "--excerpt is required"
@@ -118,26 +118,26 @@ cmd_anchor() {
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
-    --excerpt)
-      [[ $# -ge 2 ]] || die "--excerpt needs a value"
-      excerpt="$2"
-      have=1
-      shift 2
-      ;;
-    --heading-path)
-      [[ $# -ge 2 ]] || die "--heading-path needs a value"
-      heading="$2"
-      shift 2
-      ;;
-    --whole)
-      whole=1
-      shift
-      ;;
-    --in-fence)
-      in_fence=1
-      shift
-      ;;
-    *) die "unknown argument: $arg" ;;
+      --excerpt)
+        [[ $# -ge 2 ]] || die "--excerpt needs a value"
+        excerpt="$2"
+        have=1
+        shift 2
+        ;;
+      --heading-path)
+        [[ $# -ge 2 ]] || die "--heading-path needs a value"
+        heading="$2"
+        shift 2
+        ;;
+      --whole)
+        whole=1
+        shift
+        ;;
+      --in-fence)
+        in_fence=1
+        shift
+        ;;
+      *) die "unknown argument: $arg" ;;
     esac
   done
 
@@ -176,10 +176,10 @@ cmd_finding_id() {
   local check="" claim="" sites=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --check) check="${2-}" ;;
-    --claim) claim="${2-}" ;;
-    --site) sites+=("${2-}") ;;
-    *) die "unknown argument: $1" ;;
+      --check) check="${2-}" ;;
+      --claim) claim="${2-}" ;;
+      --site) sites+=("${2-}") ;;
+      *) die "unknown argument: $1" ;;
     esac
     [[ $# -ge 2 ]] || die "$1 needs a value"
     shift 2
@@ -213,9 +213,9 @@ cmd_group_id() {
   local check="" claim=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --check) check="${2-}" ;;
-    --claim) claim="${2-}" ;;
-    *) die "unknown argument: $1" ;;
+      --check) check="${2-}" ;;
+      --claim) claim="${2-}" ;;
+      *) die "unknown argument: $1" ;;
     esac
     [[ $# -ge 2 ]] || die "$1 needs a value"
     shift 2
@@ -233,11 +233,11 @@ cmd_validate_record() {
   local record="" have=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --record)
-      record="${2-}"
-      have=1
-      ;;
-    *) die "unknown argument: $1" ;;
+      --record)
+        record="${2-}"
+        have=1
+        ;;
+      *) die "unknown argument: $1" ;;
     esac
     [[ $# -ge 2 ]] || die "$1 needs a value"
     shift 2
@@ -379,19 +379,19 @@ cmd_guarded_append() {
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
-    --record)
-      [[ $# -ge 2 ]] || die "--record needs a value"
-      record="$2"
-      have=1
-      forward+=("--record" "$2")
-      shift 2
-      ;;
-    --run-dir | --epoch)
-      [[ $# -ge 2 ]] || die "$arg needs a value"
-      forward+=("$arg" "$2")
-      shift 2
-      ;;
-    *) die "unknown argument: $arg" ;;
+      --record)
+        [[ $# -ge 2 ]] || die "--record needs a value"
+        record="$2"
+        have=1
+        forward+=("--record" "$2")
+        shift 2
+        ;;
+      --run-dir | --epoch)
+        [[ $# -ge 2 ]] || die "$arg needs a value"
+        forward+=("$arg" "$2")
+        shift 2
+        ;;
+      *) die "unknown argument: $arg" ;;
     esac
   done
   [[ "$have" -eq 1 ]] || die "--record is required"
@@ -410,20 +410,20 @@ main() {
   local cmd="$1"
   shift
   case "$cmd" in
-  normalize) cmd_normalize "$@" ;;
-  anchor) cmd_anchor "$@" ;;
-  finding-id) cmd_finding_id "$@" ;;
-  group-id) cmd_group_id "$@" ;;
-  validate-record) cmd_validate_record "$@" ;;
-  guarded-append) cmd_guarded_append "$@" ;;
-  --help | -h | help)
-    usage
-    exit 0
-    ;;
-  *)
-    usage >&2
-    exit 2
-    ;;
+    normalize) cmd_normalize "$@" ;;
+    anchor) cmd_anchor "$@" ;;
+    finding-id) cmd_finding_id "$@" ;;
+    group-id) cmd_group_id "$@" ;;
+    validate-record) cmd_validate_record "$@" ;;
+    guarded-append) cmd_guarded_append "$@" ;;
+    --help | -h | help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
   esac
 }
 

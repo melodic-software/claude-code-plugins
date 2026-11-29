@@ -22,21 +22,37 @@ EOF
 memory=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --memory) memory=1 ;;
-  --help | -h) usage; exit 0 ;;
-  *) echo "$ME: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+    --memory) memory=1 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "$ME: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
   shift
 done
 
 root="${CLAUDE_CONFIG_DIR:-}"
 if [[ -z "$root" ]]; then
-  [[ -n "${HOME:-}" ]] || { echo "$ME: neither CLAUDE_CONFIG_DIR nor HOME is set" >&2; exit 2; }
+  [[ -n "${HOME:-}" ]] || {
+    echo "$ME: neither CLAUDE_CONFIG_DIR nor HOME is set" >&2
+    exit 2
+  }
   root="$HOME/.claude"
 fi
-[[ -d "$root" ]] || { echo "$ME: config root not found: $root" >&2; exit 2; }
+[[ -d "$root" ]] || {
+  echo "$ME: config root not found: $root" >&2
+  exit 2
+}
 root="$(CDPATH='' cd -- "$root" && { pwd -W 2>/dev/null || pwd; })" ||
-  { echo "$ME: cannot enter config root: $root" >&2; exit 2; }
+  {
+    echo "$ME: cannot enter config root: $root" >&2
+    exit 2
+  }
 realroot=""
 command -v realpath >/dev/null 2>&1 && realroot="$(realpath -- "$root" 2>/dev/null)"
 if [[ "$realroot" == *[$'\n\t']* ]]; then

@@ -69,54 +69,54 @@ AS_JSON=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    printf '%s\n' "$USAGE"
-    exit "$EX_OK"
-    ;;
-  --store)
-    need_value "$1" "$#"
-    STORE="$2"
-    shift 2
-    ;;
-  --scope)
-    need_value "$1" "$#"
-    SCOPE="$2"
-    shift 2
-    ;;
-  --dir)
-    need_value "$1" "$#"
-    REL_DIR="$2"
-    shift 2
-    ;;
-  --data-root)
-    need_value "$1" "$#"
-    DATA_ROOT="$2"
-    shift 2
-    ;;
-  --print-store)
-    PRINT_STORE=1
-    shift
-    ;;
-  --pair)
-    need_value "$1" "$#"
-    PAIR="$2"
-    shift 2
-    ;;
-  --floor-days)
-    need_value "$1" "$#"
-    FLOOR_DAYS="$2"
-    shift 2
-    ;;
-  --floor-groups)
-    need_value "$1" "$#"
-    FLOOR_GROUPS="$2"
-    shift 2
-    ;;
-  --json)
-    AS_JSON=1
-    shift
-    ;;
-  *) die_usage "unexpected argument: $1" ;;
+    -h | --help)
+      printf '%s\n' "$USAGE"
+      exit "$EX_OK"
+      ;;
+    --store)
+      need_value "$1" "$#"
+      STORE="$2"
+      shift 2
+      ;;
+    --scope)
+      need_value "$1" "$#"
+      SCOPE="$2"
+      shift 2
+      ;;
+    --dir)
+      need_value "$1" "$#"
+      REL_DIR="$2"
+      shift 2
+      ;;
+    --data-root)
+      need_value "$1" "$#"
+      DATA_ROOT="$2"
+      shift 2
+      ;;
+    --print-store)
+      PRINT_STORE=1
+      shift
+      ;;
+    --pair)
+      need_value "$1" "$#"
+      PAIR="$2"
+      shift 2
+      ;;
+    --floor-days)
+      need_value "$1" "$#"
+      FLOOR_DAYS="$2"
+      shift 2
+      ;;
+    --floor-groups)
+      need_value "$1" "$#"
+      FLOOR_GROUPS="$2"
+      shift 2
+      ;;
+    --json)
+      AS_JSON=1
+      shift
+      ;;
+    *) die_usage "unexpected argument: $1" ;;
   esac
 done
 
@@ -140,32 +140,32 @@ resolve_store_from_scope() {
   unset_value "$REL_DIR" && REL_DIR="$DEFAULT_REL_DIR"
   unset_value "$DATA_ROOT" && DATA_ROOT=""
   case "$SCOPE" in
-  repo | user | data-dir) ;;
-  *)
-    printf 'skill-pair-cooccurrence.sh: unknown skill_usage_scope "%s" (valid: repo, user, data-dir); reading the default %s scope, as the hooks write to it\n' \
-      "$SCOPE" "$DEFAULT_SCOPE" >&2
-    SCOPE="$DEFAULT_SCOPE"
-    ;;
+    repo | user | data-dir) ;;
+    *)
+      printf 'skill-pair-cooccurrence.sh: unknown skill_usage_scope "%s" (valid: repo, user, data-dir); reading the default %s scope, as the hooks write to it\n' \
+        "$SCOPE" "$DEFAULT_SCOPE" >&2
+      SCOPE="$DEFAULT_SCOPE"
+      ;;
   esac
 
   project_dir=$(hook::repo_root "${CLAUDE_PROJECT_DIR:-.}") || true
   store_dir=$(CLAUDE_PLUGIN_DATA="$DATA_ROOT" harness_ops::resolve_skill_usage_dir "$SCOPE" "$project_dir" "$REL_DIR")
   rc=$?
   case "$rc" in
-  0) ;;
-  1)
-    printf 'skill-pair-cooccurrence.sh: the skill-usage destination is invalid for scope "%s": skill_usage_dir "%s" must be a contained relative path (no absolute, drive, UNC, traversal, or escaping symlink path), so the hooks write nothing there either\n' \
-      "$SCOPE" "$REL_DIR" >&2
-    exit "$EX_NO_STORE"
-    ;;
-  *)
-    if [[ "$SCOPE" == "data-dir" ]]; then
-      printf 'skill-pair-cooccurrence.sh: scope "data-dir" needs the plugin data root: pass --data-root <the harness-ops plugin data directory>. It is not taken from CLAUDE_PLUGIN_DATA, which a skill subprocess can carry for an unrelated plugin\n' >&2
-    else
-      printf 'skill-pair-cooccurrence.sh: scope "%s" needs HOME to name an existing directory\n' "$SCOPE" >&2
-    fi
-    exit "$EX_NO_STORE"
-    ;;
+    0) ;;
+    1)
+      printf 'skill-pair-cooccurrence.sh: the skill-usage destination is invalid for scope "%s": skill_usage_dir "%s" must be a contained relative path (no absolute, drive, UNC, traversal, or escaping symlink path), so the hooks write nothing there either\n' \
+        "$SCOPE" "$REL_DIR" >&2
+      exit "$EX_NO_STORE"
+      ;;
+    *)
+      if [[ "$SCOPE" == "data-dir" ]]; then
+        printf 'skill-pair-cooccurrence.sh: scope "data-dir" needs the plugin data root: pass --data-root <the harness-ops plugin data directory>. It is not taken from CLAUDE_PLUGIN_DATA, which a skill subprocess can carry for an unrelated plugin\n' >&2
+      else
+        printf 'skill-pair-cooccurrence.sh: scope "%s" needs HOME to name an existing directory\n' "$SCOPE" >&2
+      fi
+      exit "$EX_NO_STORE"
+      ;;
   esac
   STORE="${store_dir}/${STORE_FILE}"
   STORE_ORIGIN="scope ${SCOPE}"
@@ -263,7 +263,10 @@ REPORT="$(
             reason: "",
             rate: ((.numerator * 100 / .denominator) | floor) }
         end)
-  ' < <(cat -- "$STORE.1" 2>/dev/null; cat -- "$STORE") 2>/dev/null
+  ' < <(
+      cat -- "$STORE.1" 2>/dev/null
+      cat -- "$STORE"
+    ) 2>/dev/null
 )" || true
 
 if [[ -z "$REPORT" ]]; then

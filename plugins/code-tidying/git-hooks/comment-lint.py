@@ -94,6 +94,9 @@ FIXME = re.compile(r"\bFIXME\((?:[\w.-]+/[\w.-]+)?#\d+\)")
 PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
+WORKFLOW_PATH = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
+PERMISSIONS_KEY = re.compile(r"^(\s*)permissions:\s*(?:#.*)?$")
+PERMISSION = re.compile(r"^(\s*)([a-z][a-z-]*):\s*(read|write|none)\s*(?:#.*)?$")
 IGNORE = "remove-comments-ignore"
 DISSOLVE = "dissolve-comments-ignore"
 LINK = re.compile(r"https?://\S|\bRFC[\s-]?\d+", re.IGNORECASE)
@@ -344,6 +347,8 @@ def _passes(
         return True
     if ln.code and PINNED_SHA.match(_code_part(src, text)):
         return True
+    if ln.code and _permission_reason(n, source, text, path):
+        return True
     if IGNORE in text or DISSOLVE in text:
         return True
     if ln.doc:
@@ -427,6 +432,26 @@ def _exit_doc(header: list[int], lines: list[_Line]) -> set[int]:
 def _code_part(src: str, comment: str) -> str:
     code = src.rstrip()
     return code[: -len(comment)] if comment and code.endswith(comment) else code
+
+
+def _permission_reason(n: int, source: list[str], comment: str, path: str) -> bool:
+    """Whether line n is a scope entry of a workflow permissions block, other than contents: read (zizmor undocumented-permissions)."""
+    if not WORKFLOW_PATH.match(path):
+        return False
+    entry = PERMISSION.match(_code_part(source[n - 1], comment))
+    if not entry or entry.group(2, 3) == ("contents", "read"):
+        return False
+    indent = len(entry.group(1))
+    for line in reversed(source[: n - 1]):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        depth = len(line) - len(line.lstrip())
+        if depth == indent and not PERMISSION.match(line):
+            return False
+        if depth < indent:
+            return bool(PERMISSIONS_KEY.match(line))
+    return False
 
 
 def _go_doc(run: list[int], source: list[str]) -> bool:

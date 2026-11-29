@@ -8,6 +8,9 @@ USAGE="$(
 
   audit-size.sh [--json] [--all] [--base <ref>] [--repo <dir>] [--file-lines <n>] [--commits-since <date>] [--check] [--config <resolved.json>] [<path>...]
 
+The scan measures the working directory's repository unless `--repo <dir>`
+names another, or every path given lies in one other repository; the change
+scope and `--check` from outside the tree being measured need `--repo`.
 `--file-lines <n>` replaces the resolved `size.file_lines` reference for this
 run, and the report names the option as the layer that supplied it.
 `--commits-since <date>` adds, for each file at or above the reference, the
@@ -47,6 +50,11 @@ source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 cm_require_python audit-size.sh
 
 cm_split_config "${ARGS[@]}"
+if [[ -z "$CM_REPO" ]]; then
+  cm_repo_from_paths "--base --file-lines --commits-since --scope-file --ladder --scope-json --language-globs --disable-language" "$WORK" \
+    ${CM_PASS_ARGS[@]+"${CM_PASS_ARGS[@]}"}
+  CM_PASS_ARGS=(${CM_NORMALIZED_ARGS[@]+"${CM_NORMALIZED_ARGS[@]}"})
+fi
 if [[ -n "$CM_REPO" ]]; then
   [[ -z "$CM_CONFIG" ]] || CM_CONFIG="$(cm_abs_path "$CM_CONFIG")"
   cm_abs_forwarded_args "${CM_PASS_ARGS[@]}"
@@ -107,20 +115,20 @@ json.dump(doc, open(destination, "w"))
 fi
 MODE="$("${PY[@]}" -I -c 'import json,sys; print((json.load(open(sys.argv[1])).get("size") or {}).get("mode") or "file-lines")' "$CM_CONFIG")"
 case "$MODE" in
-file-lines) MEASURES="file_lines" ;;
-iso-8.2.115) MEASURES="file_lines,function_lines" ;;
-*)
-  echo "audit-size.sh: size.mode must be file-lines or iso-8.2.115, got '$MODE'" >&2
-  exit 2
-  ;;
+  file-lines) MEASURES="file_lines" ;;
+  iso-8.2.115) MEASURES="file_lines,function_lines" ;;
+  *)
+    echo "audit-size.sh: size.mode must be file-lines or iso-8.2.115, got '$MODE'" >&2
+    exit 2
+    ;;
 esac
 RULE="$("${PY[@]}" -I -c 'import json,sys; print((json.load(open(sys.argv[1])).get("size") or {}).get("check") or "report")' "$CM_CONFIG")"
 case "$RULE" in
-report | crossing | crossing-or-growth) ;;
-*)
-  echo "audit-size.sh: size.check must be report, crossing or crossing-or-growth, got '$RULE'" >&2
-  exit 2
-  ;;
+  report | crossing | crossing-or-growth) ;;
+  *)
+    echo "audit-size.sh: size.check must be report, crossing or crossing-or-growth, got '$RULE'" >&2
+    exit 2
+    ;;
 esac
 
 bash "$DISPATCH" audit-size --measures "$MEASURES" --config "$CM_CONFIG" "${CM_PASS_ARGS[@]}" >"$WORK/report.json"

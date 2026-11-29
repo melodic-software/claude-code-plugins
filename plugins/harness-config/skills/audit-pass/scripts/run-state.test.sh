@@ -35,7 +35,6 @@ mkdir -p "$REPO"
 git -C "$REPO" init --quiet >/dev/null 2>&1
 git -C "$REPO" remote add origin https://github.com/example/demo.git >/dev/null 2>&1
 
-
 OUT=$(run paths --plugin-data "$DATA" --run-id run-0001 --root "$REPO" 2>&1)
 rc=$?
 assert_exit "paths exits 0 on a git target" 0 "$rc"
@@ -55,7 +54,6 @@ assert_contains "the refusal names why the placeholder is unavailable in Bash" "
 rc=0
 OUT=$(run paths --plugin-data "relative/dir" --run-id run-0001 2>&1) || rc=$?
 assert_exit "a relative --plugin-data is refused" 2 "$rc"
-
 
 rc=0
 OUT=$(run paths --plugin-data "$DATA" --run-id "a..b" --root "$REPO" 2>&1) || rc=$?
@@ -94,7 +92,6 @@ else
   fail "negative segment-shape case could not be constructed" \
     "the sed target no longer matches run-state.sh — the segment check is UNVERIFIED by this run"
 fi
-
 
 RUN_DIR="$DATA/runs/demo/run-0001"
 LEASE_OUT=$(run lease acquire --run-dir "$RUN_DIR" --run-id run-0001 --plugin-data "$DATA" 2>&1)
@@ -146,7 +143,6 @@ assert_eq "a heartbeat older than the recorded threshold classifies stale" \
 assert_eq "the same heartbeat under a longer recorded threshold classifies live" \
   "live" "$(run lease classify --run-dir "$STALE_DIR")"
 
-
 SKEW_DIR="$DATA/runs/demo/run-skew"
 mkdir -p "$SKEW_DIR"
 {
@@ -183,7 +179,6 @@ else
     "the sed target no longer matches run-state.sh — the lower bound is UNVERIFIED by this run"
 fi
 
-
 HB_DIR="$DATA/runs/demo/run-hb"
 run lease acquire --run-dir "$HB_DIR" --run-id run-hb --plugin-data "$DATA" >/dev/null 2>&1
 {
@@ -215,7 +210,6 @@ assert_contains "the tombstone is written into the lease, not by deleting it" \
 rc=0
 run lease heartbeat --run-dir "$DATA/runs/demo/absent" >/dev/null 2>&1 || rc=$?
 assert_exit "heartbeat on a directory that does not exist exits 2" 2 "$rc"
-
 
 OUTSIDE="$TEST_TMPDIR/target-repo/.claude"
 rc=0
@@ -264,9 +258,12 @@ if ln -s "$ESCAPE_TARGET" "$DATA/runs/link" 2>/dev/null && [[ -L "$DATA/runs/lin
 else
   printf 'SKIP: symlink-containment arm not exercised — this platform refused ln -s. Exercised on POSIX CI.\n' >&2
   assert_exit "the lexical containment check still refuses an outside path here" 2 \
-    "$(rc=0; run lease acquire --run-dir "$TEST_TMPDIR/outside2" --run-id run-s2 --plugin-data "$DATA" >/dev/null 2>&1 || rc=$?; echo "$rc")"
+    "$(
+      rc=0
+      run lease acquire --run-dir "$TEST_TMPDIR/outside2" --run-id run-s2 --plugin-data "$DATA" >/dev/null 2>&1 || rc=$?
+      echo "$rc"
+    )"
 fi
-
 
 P_DIR="$DATA/runs/demo/run-partial"
 run lease acquire --run-dir "$P_DIR" --run-id run-partial --epoch 3 --plugin-data "$DATA" >/dev/null 2>&1
@@ -359,7 +356,6 @@ rc=0
 OUT=$(run partial append --run-dir "$NO_LEASE" --record '{"a":1}' 2>&1) || rc=$?
 assert_exit "a partial is never written without a lease to classify it" 2 "$rc"
 assert_contains "the refusal names the missing lease" "$OUT" "no lease at"
-
 
 rc=0
 run 2>/dev/null || rc=$?

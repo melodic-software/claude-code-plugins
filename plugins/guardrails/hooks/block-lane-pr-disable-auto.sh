@@ -52,21 +52,21 @@ lpd::cli() {
     shift
     if ((flags)); then
       case "$a" in
-      --) flags=0 && continue ;;
-      --disable-auto) disable=1 && continue ;;
-      --disable-auto=*)
-        [[ "${a#*=}" == false || "${a#*=}" == 0 ]] || disable=1
-        continue
-        ;;
-      -R | --repo) repo="${1-}" && shift && continue ;;
-      --repo=*) repo="${a#--repo=}" && continue ;;
-      -R?*) repo="${a#-R}" && continue ;;
-      -A | --author-email | -b | --body | -F | --body-file | --match-head-commit | -t | --subject)
-        shift
-        continue
-        ;;
-      -*) continue ;;
-      *) ;;
+        --) flags=0 && continue ;;
+        --disable-auto) disable=1 && continue ;;
+        --disable-auto=*)
+          [[ "${a#*=}" == false || "${a#*=}" == 0 ]] || disable=1
+          continue
+          ;;
+        -R | --repo) repo="${1-}" && shift && continue ;;
+        --repo=*) repo="${a#--repo=}" && continue ;;
+        -R?*) repo="${a#-R}" && continue ;;
+        -A | --author-email | -b | --body | -F | --body-file | --match-head-commit | -t | --subject)
+          shift
+          continue
+          ;;
+        -*) continue ;;
+        *) ;;
       esac
     fi
     [[ -z "$sel" ]] && sel="$a"
@@ -120,11 +120,11 @@ lpd::graphql_args() {
 lpd::segment() {
   while (($#)); do
     case "$1" in
-    '{' | '}' | '!' | then | do | else | elif | if | while | until | command | time | exec | nohup | -p | --) shift ;;
-    *)
-      [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-      shift
-      ;;
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | time | exec | nohup | -p | --) shift ;;
+      *)
+        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
+        shift
+        ;;
     esac
   done
   (($#)) || return 0
@@ -133,12 +133,12 @@ lpd::segment() {
   cmd="${cmd%.exe}"
   shift
   case "$cmd" in
-  cd | pushd | popd)
-    LPD_CD=1
-    return 0
-    ;;
-  gh) ;;
-  *) return 0 ;;
+    cd | pushd | popd)
+      LPD_CD=1
+      return 0
+      ;;
+    gh) ;;
+    *) return 0 ;;
   esac
   if [[ "${1-}" == api ]]; then
     shift
@@ -146,15 +146,15 @@ lpd::segment() {
     local endpoint=""
     while (($#)); do
       case "$1" in
-      -X | --method | -f | --raw-field | -F | --field | -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
-        shift
-        (($#)) && shift
-        ;;
-      -*) shift ;;
-      *)
-        endpoint="$1"
-        break
-        ;;
+        -X | --method | -f | --raw-field | -F | --field | -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
+          shift
+          (($#)) && shift
+          ;;
+        -*) shift ;;
+        *)
+          endpoint="$1"
+          break
+          ;;
       esac
     done
     [[ "$endpoint" == graphql || "$endpoint" == /graphql ]] && lpd::graphql_args ${all[@]+"${all[@]}"}
@@ -164,14 +164,14 @@ lpd::segment() {
   shift
   while (($#)); do
     case "$1" in
-    -R | --repo)
-      pre_repo="${2-}"
-      shift
-      (($#)) && shift
-      ;;
-    --repo=*) pre_repo="${1#--repo=}" && shift ;;
-    -R?*) pre_repo="${1#-R}" && shift ;;
-    *) break ;;
+      -R | --repo)
+        pre_repo="${2-}"
+        shift
+        (($#)) && shift
+        ;;
+      --repo=*) pre_repo="${1#--repo=}" && shift ;;
+      -R?*) pre_repo="${1#-R}" && shift ;;
+      *) break ;;
     esac
   done
   if ! lpd::literal "${1-}"; then

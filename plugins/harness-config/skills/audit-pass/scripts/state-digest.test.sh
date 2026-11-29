@@ -18,8 +18,8 @@ assert_ne() {
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
+    *) pass "$1" ;;
   esac
 }
 
@@ -44,18 +44,15 @@ HB=$(ref_sha <"$FIX/b.md")
 LIST="$TEST_TMPDIR/list.tsv"
 printf 'b.md\t%s\na.md\t%s\n' "$FIX/b.md" "$FIX/a.md" >"$LIST"
 
-
 EXPECTED=$(printf 'a.md\x1f%s\x1eb.md\x1f%s' "$HA" "$HB" | ref_sha)
 ACTUAL=$(run digest --list "$LIST")
 assert_eq "the digest equals the independently derived pinned body" "$EXPECTED" "$ACTUAL"
 assert_eq "the digest is 64 lowercase hex characters" 64 "${#ACTUAL}"
 
-
 DUPES="$TEST_TMPDIR/dupes.tsv"
 printf 'a.md\t%s\nb.md\t%s\na.md\t%s\n' "$FIX/a.md" "$FIX/b.md" "$FIX/a.md" >"$DUPES"
 assert_eq "a surface listed twice contributes exactly one entry" \
   "$EXPECTED" "$(run digest --list "$DUPES")"
-
 
 MISSING="$TEST_TMPDIR/missing.tsv"
 printf 'gone.md\t%s\n' "$FIX/does-not-exist" >"$MISSING"
@@ -77,16 +74,13 @@ for sentinel in deleted unreadable; do
   fi
 done
 
-
 EMPTY_EXPECTED=$(printf '' | ref_sha)
 assert_eq "a digest over no entries is sha256 of the empty byte string" \
   "$EMPTY_EXPECTED" "$(printf '' | run digest --list -)"
 
-
 EXPECTED_A_ONLY=$(printf 'a.md\x1f%s' "$HA" | ref_sha)
 assert_eq "--exclude drops that surface from the body" \
   "$EXPECTED_A_ONLY" "$(run digest --list "$LIST" --exclude b.md)"
-
 
 HV=$(printf '2.1.268' | ref_sha)
 EXPECTED_CFG=$(printf 'a.md\x1f%s\x1eb.md\x1f%s\x1ecfg:harness-version\x1f%s' "$HA" "$HB" "$HV" | ref_sha)
@@ -103,12 +97,10 @@ rc=0
 run input-digest --list "$LIST" --config 'harness=2.1.268' >/dev/null 2>&1 || rc=$?
 assert_exit "a --config token not prefixed cfg: is refused" 2 "$rc"
 
-
 printf 'beta changed\n' >"$FIX/b.md"
 assert_ne "editing a file's contents changes the digest" \
   "$EXPECTED" "$(run digest --list "$LIST")"
 printf 'beta\n' >"$FIX/b.md"
-
 
 REPO="$TEST_TMPDIR/repo"
 mkdir -p "$REPO/nested"
@@ -125,7 +117,6 @@ sed 's/--untracked-files=all //' "$SCRIPT" >"$COPY"
 MUTATED=$(bash "$COPY" dirty --target "$REPO")
 assert_not_contains "without --untracked-files=all the file inside it is not listed" \
   "$MUTATED" "nested/untracked.md"
-
 
 BARE="$TEST_TMPDIR/bare.git"
 git init --bare --quiet "$BARE" >/dev/null 2>&1
@@ -182,7 +173,6 @@ else
     pass "removing LC_ALL=C changes the digest under $LOCALE_NAME"
   fi
 fi
-
 
 rc=0
 run >/dev/null 2>&1 || rc=$?

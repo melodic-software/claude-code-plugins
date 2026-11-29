@@ -36,20 +36,56 @@ generated_on=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h) usage; exit 0 ;;
-  --repo) [[ $# -ge 2 ]] || die "--repo needs a path" 2; repo="$2"; shift 2 ;;
-  --repo=*) repo="${1#--repo=}"; shift ;;
-  --entry)
-    [[ $# -ge 2 ]] || die "--entry needs an entry: a route, a verb and a route, Type.Method, or a method name" 2
-    entry="$2"; shift 2 ;;
-  --entry=*) entry="${1#--entry=}"; shift ;;
-  --depth) [[ $# -ge 2 ]] || die "--depth needs a positive integer" 2; depth="$2"; shift 2 ;;
-  --depth=*) depth="${1#--depth=}"; shift ;;
-  --out) [[ $# -ge 2 ]] || die "--out needs a path" 2; out_file="$2"; shift 2 ;;
-  --out=*) out_file="${1#--out=}"; shift ;;
-  --generated-on) [[ $# -ge 2 ]] || die "--generated-on needs a date" 2; generated_on="$2"; shift 2 ;;
-  --generated-on=*) generated_on="${1#--generated-on=}"; shift ;;
-  *) die "unknown argument: $1" 2 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --repo=*)
+      repo="${1#--repo=}"
+      shift
+      ;;
+    --entry)
+      [[ $# -ge 2 ]] || die "--entry needs an entry: a route, a verb and a route, Type.Method, or a method name" 2
+      entry="$2"
+      shift 2
+      ;;
+    --entry=*)
+      entry="${1#--entry=}"
+      shift
+      ;;
+    --depth)
+      [[ $# -ge 2 ]] || die "--depth needs a positive integer" 2
+      depth="$2"
+      shift 2
+      ;;
+    --depth=*)
+      depth="${1#--depth=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --out=*)
+      out_file="${1#--out=}"
+      shift
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --generated-on=*)
+      generated_on="${1#--generated-on=}"
+      shift
+      ;;
+    *) die "unknown argument: $1" 2 ;;
   esac
 done
 
@@ -77,8 +113,8 @@ trap 'rm -f "$list" "$status"' EXIT
 
 while IFS= read -r -d '' rel; do
   case "$rel" in
-  *.cs) [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] && printf '%s\n' "$rel" ;;
-  *) ;;
+    *.cs) [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] && printf '%s\n' "$rel" ;;
+    *) ;;
   esac
 done < <(git -C "$repo" ls-files -z --cached) >"$list"
 

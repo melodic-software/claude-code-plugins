@@ -36,20 +36,20 @@ strip_c0_to MESSAGE "$MESSAGE"
 [[ -n "$MESSAGE" ]] || MESSAGE="Needs your attention"
 
 case "$TYPE" in
-permission_prompt)
-  HEADLINE="Permission Required"
-  DEFAULT_MSG="Needs your approval to continue"
-  ;;
-idle_prompt)
-  HEADLINE="Input Needed"
-  DEFAULT_MSG="Waiting for your input"
-  ;;
-plugin_notification)
-  [[ "$TITLE" == "desktop-notification" ]] || exit 0
-  HEADLINE="Claude Code"
-  DEFAULT_MSG="Needs your attention"
-  ;;
-*) exit 0 ;;
+  permission_prompt)
+    HEADLINE="Permission Required"
+    DEFAULT_MSG="Needs your approval to continue"
+    ;;
+  idle_prompt)
+    HEADLINE="Input Needed"
+    DEFAULT_MSG="Waiting for your input"
+    ;;
+  plugin_notification)
+    [[ "$TITLE" == "desktop-notification" ]] || exit 0
+    HEADLINE="Claude Code"
+    DEFAULT_MSG="Needs your attention"
+    ;;
+  *) exit 0 ;;
 esac
 
 [[ "$MESSAGE" == "Needs your attention" ]] && MESSAGE="$DEFAULT_MSG"
@@ -75,24 +75,24 @@ if [[ "${CLAUDE_PLUGIN_OPTION_DESKTOP_NOTIFICATION_OS_TOAST_ENABLED:-true}" == "
   BODY="$MESSAGE"
   [[ -n "$BRANCH" ]] && BODY="$MESSAGE — $BRANCH"
   case "$(uname -s)" in
-  Darwin)
-    osascript - "$HEADLINE" "$BODY" >/dev/null 2>&1 <<'OSA' &
+    Darwin)
+      osascript - "$HEADLINE" "$BODY" >/dev/null 2>&1 <<'OSA' &
 on run argv
   display notification (item 2 of argv) with title (item 1 of argv)
 end run
 OSA
-    CHANNELS+=("os_toast")
-    ;;
-  Linux)
-    if command -v notify-send >/dev/null 2>&1; then
-      # An unredirected background child keeps the hook running up to 10 seconds after it exits.
-      # https://code.claude.com/docs/en/hooks
-      notify-send -- "$HEADLINE" "$BODY" >/dev/null 2>&1 &
       CHANNELS+=("os_toast")
-    elif [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v powershell.exe >/dev/null 2>&1; then
-      T64=$(printf '%s' "$HEADLINE" | base64 -w0)
-      B64=$(printf '%s' "$BODY" | base64 -w0)
-      PS="\$d={param(\$s)[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(\$s))}
+      ;;
+    Linux)
+      if command -v notify-send >/dev/null 2>&1; then
+        # An unredirected background child keeps the hook running up to 10 seconds after it exits.
+        # https://code.claude.com/docs/en/hooks
+        notify-send -- "$HEADLINE" "$BODY" >/dev/null 2>&1 &
+        CHANNELS+=("os_toast")
+      elif [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v powershell.exe >/dev/null 2>&1; then
+        T64=$(printf '%s' "$HEADLINE" | base64 -w0)
+        B64=$(printf '%s' "$BODY" | base64 -w0)
+        PS="\$d={param(\$s)[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(\$s))}
 [Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]|Out-Null
 \$x=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
 \$n=\$x.GetElementsByTagName('text')
@@ -100,12 +100,12 @@ OSA
 \$n.Item(1).InnerText=(& \$d '$B64')
 \$app=('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}','WindowsPowerShell','v1.0','powershell.exe') -join [char]92
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(\$app).Show([Windows.UI.Notifications.ToastNotification]::new(\$x))"
-      ENC=$(printf '%s' "$PS" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)
-      powershell.exe -NoProfile -NonInteractive -EncodedCommand "$ENC" </dev/null >/dev/null 2>&1 &
-      CHANNELS+=("os_toast")
-    fi
-    ;;
-  *) ;;
+        ENC=$(printf '%s' "$PS" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)
+        powershell.exe -NoProfile -NonInteractive -EncodedCommand "$ENC" </dev/null >/dev/null 2>&1 &
+        CHANNELS+=("os_toast")
+      fi
+      ;;
+    *) ;;
   esac
 fi
 

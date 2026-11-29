@@ -306,7 +306,6 @@ OUT6=$(run_hook "$T3" "$DATA3" HOOK_FAILURE_AUDIT_TAIL_BYTES=8000)
 assert_contains "in-window failure reported" "$OUT6" "PreToolUse:InWindow"
 assert_absent "out-of-window failure not read" "$OUT6" "PreToolUse:OutOfWindow"
 
-
 SHIM="$TEST_TMPDIR/shim"
 mkdir -p "$SHIM"
 for PROG in jq grep wc sed find cat mkdir; do
@@ -559,8 +558,8 @@ mal_rc=0
 printf 'not-json' | bash "$HOOK" >/dev/null 2>"$TEST_TMPDIR/mal.err" || mal_rc=$?
 assert_exit "malformed JSON exits 0" 0 "$mal_rc"
 min_rc=0
-printf '%s' '{"session_id":"s","transcript_path":"/no/such.jsonl","hook_event_name":"Stop"}' \
-  | bash "$HOOK" >/dev/null 2>"$TEST_TMPDIR/min.err" || min_rc=$?
+printf '%s' '{"session_id":"s","transcript_path":"/no/such.jsonl","hook_event_name":"Stop"}' |
+  bash "$HOOK" >/dev/null 2>"$TEST_TMPDIR/min.err" || min_rc=$?
 assert_exit "minimal Stop payload with missing transcript exits 0" 0 "$min_rc"
 
 HFA_COPY="$TEST_TMPDIR/hfa-abort.sh"
@@ -614,8 +613,8 @@ assert_eq "the row is shell-form bash with no args and no node" "true" \
 assert_eq "the row runs async so the audit stays off the Stop wall" "true" "$(jq '.[0].async == true' <<<"$row")"
 row_cmd="$(jq -r '.[0].command' <<<"$row")"
 row_rc=0
-printf '%s' '{"session_id":"s","transcript_path":"/no/such.jsonl","hook_event_name":"Stop"}' \
-  | CLAUDE_PLUGIN_ROOT="$(dirname "$HOOK_DIR")" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/row-data" \
+printf '%s' '{"session_id":"s","transcript_path":"/no/such.jsonl","hook_event_name":"Stop"}' |
+  CLAUDE_PLUGIN_ROOT="$(dirname "$HOOK_DIR")" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/row-data" \
     bash -c "$row_cmd" >/dev/null 2>&1 || row_rc=$?
 assert_exit "the registered command line runs the hook and exits 0" 0 "$row_rc"
 

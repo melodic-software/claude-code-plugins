@@ -7,12 +7,12 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 case "${1:-}" in
-a) bps_or_shard=0 ;;
-b) bps_or_shard=1 ;;
-*)
-  echo "usage: hook-utils-oracle-run.sh a|b" >&2
-  exit 2
-  ;;
+  a) bps_or_shard=0 ;;
+  b) bps_or_shard=1 ;;
+  *)
+    echo "usage: hook-utils-oracle-run.sh a|b" >&2
+    exit 2
+    ;;
 esac
 bps_or_part=$1
 
@@ -45,9 +45,9 @@ bps_oracle() {
     [[ $'\n'"$out"$'\n' == *$'\nHIT\n'* ]] && bps_or_hit=1
     [[ -e "$bps_or_tmp/hook-oracle-w" ]] && bps_or_wrote=1
     [[ "$out" == *'syntax error'* ]] && serr=$((serr + 1))
-    ((bps_or_hit && (bps_or_wrote || !w))) && return 0
+    ((bps_or_hit && (bps_or_wrote || ! w))) && return 0
   done
-  ((!bps_or_hit && !bps_or_wrote && serr == 2)) && return 2
+  ((! bps_or_hit && ! bps_or_wrote && serr == 2)) && return 2
   return 0
 }
 # shellcheck disable=SC2016  # the substitutions are the command text under test
@@ -109,16 +109,16 @@ bps_oracle_row() {
     s=${out%%$'\1'*}
     out=${out#*$'\1'}
     case "$s" in
-    S*) bps_all+=("${s#S}") ;;
-    T*) bps_or_tg+=("${s#T}") ;;
-    *) ;;
+      S*) bps_all+=("${s#S}") ;;
+      T*) bps_or_tg+=("${s#T}") ;;
+      *) ;;
     esac
   done
   if ((bps_or_hit)); then
     for s in ${bps_all[@]+"${bps_all[@]}"}; do
       [[ "$s" == 'echo HIT' ]] && seen=1
     done
-    if ((!seen)); then
+    if ((! seen)); then
       bps_or_bad=$((bps_or_bad + 1))
       fail "bash_parse_segments oracle: bash runs HIT but the parser hides it: $(printf '%q' "$1")"
     fi
@@ -128,7 +128,7 @@ bps_oracle_row() {
     for s in ${bps_or_tg[@]+"${bps_or_tg[@]}"}; do
       [[ "$s" == 'hook-oracle-w' ]] && seen=1
     done
-    if ((!seen)); then
+    if ((! seen)); then
       bps_or_bad=$((bps_or_bad + 1))
       fail "bash_parse_segments oracle: bash writes hook-oracle-w but the parser reports no such redirect: $(printf '%q' "$1")"
     fi

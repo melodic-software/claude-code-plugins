@@ -52,7 +52,7 @@ repository. The call is not pre-approved, so it asks first, as the proof does. T
 ## Consent
 
 A person's invocation and a model's invocation both append. A note is an observation, not a
-codification, so the consent rule in `SKILL.md` section 6 does not apply to it.
+codification, so the consent rule in `actions/codify.md` section 6 does not apply to it.
 
 An agent that writes the same instruction or correction a second time appends a note, because a
 second occurrence shows a prose rule did not hold.

@@ -245,15 +245,15 @@ expect "a MultiEdit'd file is rewritten" "export const m = 1;" "$(cat "$REPO/mul
 
 for ext in tsx js jsx cjs mts jsonc; do
   case "$ext" in
-  jsonc) printf '{"e":1}\n' >"$REPO/ext.$ext" ;;
-  cjs) printf 'const e=1\n' >"$REPO/ext.$ext" ;;
-  *) printf 'export const e=1\n' >"$REPO/ext.$ext" ;;
+    jsonc) printf '{"e":1}\n' >"$REPO/ext.$ext" ;;
+    cjs) printf 'const e=1\n' >"$REPO/ext.$ext" ;;
+    *) printf 'export const e=1\n' >"$REPO/ext.$ext" ;;
   esac
   run_edit "$REPO/ext.$ext" >/dev/null
   case "$ext" in
-  jsonc) want='{ "e": 1 }' ;;
-  cjs) want='const e = 1;' ;;
-  *) want='export const e = 1;' ;;
+    jsonc) want='{ "e": 1 }' ;;
+    cjs) want='const e = 1;' ;;
+    *) want='export const e = 1;' ;;
   esac
   expect "extension .$ext is rewritten" "$want" "$(cat "$REPO/ext.$ext")"
 done

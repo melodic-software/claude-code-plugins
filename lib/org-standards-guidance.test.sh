@@ -115,9 +115,9 @@ lines=$(run subscriptions --root "$tp2")
 assert_eq "subscriptions: each line carries a fourth field, the layer's printed guidance index, or - when it has none" \
   "acme/guided@$GUIDED	$GUIDED_CO	$CONFINED	$CONFINED|stranger/advice@$ADVICE	$ADVICE_CO	-	$CONFINED" \
   "$(while IFS=$'\t' read -r l c i g; do
-      [[ "$i" == - ]] || i=$(dirname "$i")
-      printf '%s\t%s\t%s\t%s\n' "$l" "$c" "$i" "$(dirname "$g")"
-    done <<<"$lines" | paste -sd'|' -)"
+    [[ "$i" == - ]] || i=$(dirname "$i")
+    printf '%s\t%s\t%s\t%s\n' "$l" "$c" "$i" "$(dirname "$g")"
+  done <<<"$lines" | paste -sd'|' -)"
 assert_eq "subscriptions: the printed guidance index is marked kind: guidance and resolves its rows inside the layer's checkout" \
   "$(guidance_printed "$GUIDED_CO")" "$(cat "$(head -n 1 <<<"$lines" | cut -f4)")"
 assert_eq "subscriptions: the printed standards index of a layer with both is unchanged" \

@@ -54,20 +54,20 @@ notice() { printf 'read-evidence-layout: %s\n' "${1//[[:cntrl:]]/ }" >&2; }
 mode="" base="" default="" has_base=0 has_default=0
 while (($#)); do
   case "$1" in
-  -h | --help)
-    print_help
-    exit 0
-    ;;
-  --base | --default-branch)
-    (($# >= 2)) || usage
-    if [[ "$1" == --base ]]; then base="$2" has_base=1; else default="$2" has_default=1; fi
-    shift
-    ;;
-  - | --http-response)
-    [[ -z "$mode" ]] || usage
-    mode="$1"
-    ;;
-  *) usage ;;
+    -h | --help)
+      print_help
+      exit 0
+      ;;
+    --base | --default-branch)
+      (($# >= 2)) || usage
+      if [[ "$1" == --base ]]; then base="$2" has_base=1; else default="$2" has_default=1; fi
+      shift
+      ;;
+    - | --http-response)
+      [[ -z "$mode" ]] || usage
+      mode="$1"
+      ;;
+    *) usage ;;
   esac
   shift
 done
@@ -91,9 +91,18 @@ pick() {
 }
 
 read_repo() {
-  [[ -n "$base" ]] || { notice "the pull request's base branch could not be read; the repository level is unread"; return; }
-  [[ -n "$default" ]] || { notice "the base repository's default branch could not be read; the repository level is unread"; return; }
-  [[ "$base" == "$default" ]] || { notice "base $base is not the default branch $default; the repository level is unread"; return; }
+  [[ -n "$base" ]] || {
+    notice "the pull request's base branch could not be read; the repository level is unread"
+    return
+  }
+  [[ -n "$default" ]] || {
+    notice "the base repository's default branch could not be read; the repository level is unread"
+    return
+  }
+  [[ "$base" == "$default" ]] || {
+    notice "base $base is not the default branch $default; the repository level is unread"
+    return
+  }
 
   local level="repository (docs/conventions/source-control.yaml at $base)" k v picked
   base_file_load "$mode"
@@ -105,9 +114,9 @@ read_repo() {
   local -A seen=()
   while IFS=$'\t' read -r k v; do
     case "$k" in
-    evidence_inline_max_captures | evidence_record_fields | evidence_ocr_mpdecimate_hi) seen[$k]="$v" ;;
-    evidence_inline_max_captures.* | evidence_record_fields.* | evidence_ocr_mpdecimate_hi.*) seen[${k%%.*}]="(not a single value)" ;;
-    *) ;;
+      evidence_inline_max_captures | evidence_record_fields | evidence_ocr_mpdecimate_hi) seen[$k]="$v" ;;
+      evidence_inline_max_captures.* | evidence_record_fields.* | evidence_ocr_mpdecimate_hi.*) seen[${k%%.*}]="(not a single value)" ;;
+      *) ;;
     esac
   done <<<"$BASE_FILE_RECORDS"
   if [[ -v 'seen[evidence_inline_max_captures]' ]]; then

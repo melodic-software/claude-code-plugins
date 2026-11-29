@@ -33,34 +33,34 @@ apply=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --root)
-    [[ $# -ge 2 ]] || {
-      echo "error: --root needs a value" >&2
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --root)
+      [[ $# -ge 2 ]] || {
+        echo "error: --root needs a value" >&2
+        exit 2
+      }
+      root="$2"
+      shift 2
+      ;;
+    --days)
+      [[ $# -ge 2 ]] || {
+        echo "error: --days needs a value" >&2
+        exit 2
+      }
+      days="$2"
+      shift 2
+      ;;
+    --apply)
+      apply=1
+      shift
+      ;;
+    *)
+      echo "error: unknown argument: $1" >&2
       exit 2
-    }
-    root="$2"
-    shift 2
-    ;;
-  --days)
-    [[ $# -ge 2 ]] || {
-      echo "error: --days needs a value" >&2
-      exit 2
-    }
-    days="$2"
-    shift 2
-    ;;
-  --apply)
-    apply=1
-    shift
-    ;;
-  *)
-    echo "error: unknown argument: $1" >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 
@@ -82,12 +82,12 @@ root_abs="$(cd "$root" && pwd -P)" || {
   exit 2
 }
 case "$root_abs" in
-*/evidence) ;;
-*)
-  echo "error: refusing to prune a root not named 'evidence': $root_abs" >&2
-  echo "       (the packet layout is <plugin-data-dir>/evidence/<session>/<slug>/<nonce>/)" >&2
-  exit 2
-  ;;
+  */evidence) ;;
+  *)
+    echo "error: refusing to prune a root not named 'evidence': $root_abs" >&2
+    echo "       (the packet layout is <plugin-data-dir>/evidence/<session>/<slug>/<nonce>/)" >&2
+    exit 2
+    ;;
 esac
 
 if date -u -d "1 days ago" +%Y >/dev/null 2>&1; then # portability-ok: GNU-first probe of a dual-dialect pair; the BSD (-v) form is the elif below

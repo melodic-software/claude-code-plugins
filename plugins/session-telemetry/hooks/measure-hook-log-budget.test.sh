@@ -20,8 +20,8 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3" ;;
   esac
 }
 
@@ -55,16 +55,16 @@ else
 fi
 
 case "${OSTYPE:-}" in
-msys* | cygwin*)
-  assert_contains "git bash host stamp" "$OUT" "host: windows-git-bash"
-  ;;
-*)
-  if grep -q 'host: windows-git-bash' <<<"$OUT"; then
-    fail "non-windows host stamped a windows capture" "$OUT"
-  else
-    pass "non-windows host did not stamp a windows capture"
-  fi
-  ;;
+  msys* | cygwin*)
+    assert_contains "git bash host stamp" "$OUT" "host: windows-git-bash"
+    ;;
+  *)
+    if grep -q 'host: windows-git-bash' <<<"$OUT"; then
+      fail "non-windows host stamped a windows capture" "$OUT"
+    else
+      pass "non-windows host did not stamp a windows capture"
+    fi
+    ;;
 esac
 
 late="$(sed -n 's/^late_eof_ms: //p' <<<"$OUT")"

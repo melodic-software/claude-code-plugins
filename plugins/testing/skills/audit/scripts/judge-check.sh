@@ -18,18 +18,18 @@ usage() {
 }
 
 case "${1:-}" in
-shape)
-  (($# == 7)) || usage
-  # shellcheck disable=SC2034 # judge::rkey keys on them
-  MODEL="$2" EFFORT="$3"
-  judge::file_repo "$4"
-  [[ -n "$FREPO" ]] || exit 0
-  judge::rkey "$4" "$5" "$6" "$7" "$FREPO"
-  [[ -z "$RK" ]] || printf '%s\n' "$RK"
-  ;;
-comment-only)
-  (($# == 3)) && [[ -f "$3" ]] || usage
-  judge::comment_only "$2" "$(<"$3")"
-  ;;
-*) usage ;;
+  shape)
+    (($# == 7)) || usage
+    # shellcheck disable=SC2034 # judge::rkey keys on them
+    MODEL="$2" EFFORT="$3"
+    judge::file_repo "$4"
+    [[ -n "$FREPO" ]] || exit 0
+    judge::rkey "$4" "$5" "$6" "$7" "$FREPO"
+    [[ -z "$RK" ]] || printf '%s\n' "$RK"
+    ;;
+  comment-only)
+    (($# == 3)) && [[ -f "$3" ]] || usage
+    judge::comment_only "$2" "$(<"$3")"
+    ;;
+  *) usage ;;
 esac

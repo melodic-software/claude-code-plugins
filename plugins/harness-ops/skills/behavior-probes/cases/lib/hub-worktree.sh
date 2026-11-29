@@ -4,7 +4,10 @@ d="${1:?usage: hub-worktree.sh <dir> <file>}"
 file="${2:?usage: hub-worktree.sh <dir> <file>}"
 target="$d/repos/github.com/acme/target"
 wt="$d/worktrees/acme-target-probe"
-[[ -d "$target/.git" ]] || { echo "hub-worktree.sh: run hub-layout.sh $d first" >&2; exit 2; }
+[[ -d "$target/.git" ]] || {
+  echo "hub-worktree.sh: run hub-layout.sh $d first" >&2
+  exit 2
+}
 printf '# Agent instructions\n\nstatus: one\n' >"$target/AGENTS.md"
 git -C "$target" add AGENTS.md
 git -C "$target" commit -qm "add AGENTS.md"

@@ -35,19 +35,19 @@ mode=""
 file_arg=""
 while (($# > 0)); do
   case "$1" in
-  --lines | --bytes | --tokens | --breakdown) mode="$1" ;;
-  --file)
-    shift
-    file_arg="${1:-}"
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *)
-    usage >&2
-    exit 2
-    ;;
+    --lines | --bytes | --tokens | --breakdown) mode="$1" ;;
+    --file)
+      shift
+      file_arg="${1:-}"
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
   esac
   shift
 done
@@ -166,21 +166,21 @@ while IFS=$'\t' read -r scope root; do
   while IFS=$'\t' read -r status path; do
     [[ -n "$path" ]] || continue
     case "$status" in
-    root | import)
-      [[ -n "${counted[$path]:-}" ]] && continue
-      counted[$path]=1
-      l=$(count_lines "$path")
-      b=$(count_bytes "$path")
-      lines_total=$((lines_total + l))
-      bytes_total=$((bytes_total + b))
-      rows+=("$(printf '%s\t%s\t%s\t%s\t%s' "$scope" "$status" "$l" "$b" "$(relpath "$path")")")
-      ;;
-    *)
-      key="$status $path"
-      [[ -n "${counted[$key]:-}" ]] && continue
-      counted[$key]=1
-      rows+=("$(printf '%s\t%s\t0\t0\t%s' "$scope" "$status" "$(relpath "$path")")")
-      ;;
+      root | import)
+        [[ -n "${counted[$path]:-}" ]] && continue
+        counted[$path]=1
+        l=$(count_lines "$path")
+        b=$(count_bytes "$path")
+        lines_total=$((lines_total + l))
+        bytes_total=$((bytes_total + b))
+        rows+=("$(printf '%s\t%s\t%s\t%s\t%s' "$scope" "$status" "$l" "$b" "$(relpath "$path")")")
+        ;;
+      *)
+        key="$status $path"
+        [[ -n "${counted[$key]:-}" ]] && continue
+        counted[$key]=1
+        rows+=("$(printf '%s\t%s\t0\t0\t%s' "$scope" "$status" "$(relpath "$path")")")
+        ;;
     esac
   done < <(il_walk "$root")
 done < <(always_loaded_roots)

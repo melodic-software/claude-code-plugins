@@ -43,16 +43,16 @@ die() {
 need() { [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value"; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --date) need "$@" && DATE="$2" && shift 2 ;;
-  --project) need "$@" && PROJECT="$2" && shift 2 ;;
-  --builtin-json) need "$@" && BUILTIN_JSON="$2" && shift 2 ;;
-  --overview) need "$@" && OVERVIEW="$2" && shift 2 ;;
-  --no-fetch) NO_FETCH=1 && shift ;;
-  --managed-file) need "$@" && MANAGED_FILE="$2" && shift 2 ;;
-  --surface) need "$@" && SURFACE="$2" && shift 2 ;;
-  --guard-only) GUARD_ONLY=1 && shift ;;
-  -h | --help) usage && exit 0 ;;
-  *) die "unknown argument (see --help)" ;;
+    --date) need "$@" && DATE="$2" && shift 2 ;;
+    --project) need "$@" && PROJECT="$2" && shift 2 ;;
+    --builtin-json) need "$@" && BUILTIN_JSON="$2" && shift 2 ;;
+    --overview) need "$@" && OVERVIEW="$2" && shift 2 ;;
+    --no-fetch) NO_FETCH=1 && shift ;;
+    --managed-file) need "$@" && MANAGED_FILE="$2" && shift 2 ;;
+    --surface) need "$@" && SURFACE="$2" && shift 2 ;;
+    --guard-only) GUARD_ONLY=1 && shift ;;
+    -h | --help) usage && exit 0 ;;
+    *) die "unknown argument (see --help)" ;;
   esac
 done
 [[ -d "$PROJECT" ]] || die "--project is not a directory"
@@ -229,15 +229,15 @@ if [[ "$mode" == "unset" ]]; then
 fi
 if [[ "$managed_sideload" == "true" ]]; then
   written="not-unasked (managed disableSideloadFlags true)"
-elif ((!managed_read)) && [[ "$managed" != "absent" && "$managed" != "mcp" ]]; then
+elif ((! managed_read)) && [[ "$managed" != "absent" && "$managed" != "mcp" ]]; then
   written="unknown (managed settings not read)"
 else
   case "$mode" in
-  auto | bypassPermissions)
-    written="load-unasked (defaultMode $mode in $mode_from settings; disableSideloadFlags $managed_sideload)"
-    ;;
-  default | acceptEdits | plan | dontAsk | manual | other | unset) written="not-unasked (defaultMode $mode)" ;;
-  *) written="unknown ($mode_from settings unreadable)" ;;
+    auto | bypassPermissions)
+      written="load-unasked (defaultMode $mode in $mode_from settings; disableSideloadFlags $managed_sideload)"
+      ;;
+    default | acceptEdits | plan | dontAsk | manual | other | unset) written="not-unasked (defaultMode $mode)" ;;
+    *) written="unknown ($mode_from settings unreadable)" ;;
   esac
 fi
 NOT_READ+=("claude-written mods: --permission-mode, --dangerously-skip-permissions and --settings are not read; managed values come from the managed files only")

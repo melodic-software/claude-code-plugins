@@ -159,15 +159,21 @@ printf '200'
 SERVER_CURL
 chmod +x "$SERVER/curl"
 jq '.limits.list_items_max = 2' "$D/capabilities.json" >"$FIX_ADAPTER/capabilities.json"
-rc="$(WIT_SEAM_LIB_DIR="$D/../../lib" WIT_LINEAR_CURL="$SERVER/curl" \
-  WORK_ITEM_TRACKER_BINDING="$LIN_FIX/binding.json" WIT_LINEAR_TEST_KEY="mock-key" \
-  bash "$FIX_ADAPTER/list-items.sh" --state open >"$LIN_FIX/stdout" 2>"$LIN_FIX/stderr"; echo $?)"
+rc="$(
+  WIT_SEAM_LIB_DIR="$D/../../lib" WIT_LINEAR_CURL="$SERVER/curl" \
+    WORK_ITEM_TRACKER_BINDING="$LIN_FIX/binding.json" WIT_LINEAR_TEST_KEY="mock-key" \
+    bash "$FIX_ADAPTER/list-items.sh" --state open >"$LIN_FIX/stdout" 2>"$LIN_FIX/stderr"
+  echo $?
+)"
 assert_eq "closed issues past the ceiling, one open → exit 0" "0" "$rc"
 assert_eq "the open issue is listed" "linear:acme/ENG#4" "$(jq -r '[.items[].id] | join(",")' <<<"$(lin_out)")"
 assert_eq "and the listing is complete" "false" "$(jq -c '.truncated' <<<"$(lin_out)")"
-rc="$(WIT_SEAM_LIB_DIR="$D/../../lib" WIT_LINEAR_CURL="$SERVER/curl" \
-  WORK_ITEM_TRACKER_BINDING="$LIN_FIX/binding.json" WIT_LINEAR_TEST_KEY="mock-key" \
-  bash "$FIX_ADAPTER/list-items.sh" --state all --label "area: ci" >"$LIN_FIX/stdout" 2>"$LIN_FIX/stderr"; echo $?)"
+rc="$(
+  WIT_SEAM_LIB_DIR="$D/../../lib" WIT_LINEAR_CURL="$SERVER/curl" \
+    WORK_ITEM_TRACKER_BINDING="$LIN_FIX/binding.json" WIT_LINEAR_TEST_KEY="mock-key" \
+    bash "$FIX_ADAPTER/list-items.sh" --state all --label "area: ci" >"$LIN_FIX/stdout" 2>"$LIN_FIX/stderr"
+  echo $?
+)"
 assert_eq "a label carried by one of four issues, ceiling 2 → complete" "linear:acme/ENG#4 false" \
   "$(jq -r '([.items[].id] | join(",")) + " " + (.truncated | tostring)' <<<"$(lin_out)")"
 

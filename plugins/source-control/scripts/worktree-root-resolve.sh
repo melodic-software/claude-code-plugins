@@ -224,27 +224,27 @@ worktree_root_resolve_main() {
   local repo_dir="." repo_dir_set=0 all_mode=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --repo-dir)
-      [[ $# -ge 2 ]] || {
-        printf 'worktree-root-resolve.sh: --repo-dir requires a value\n' >&2
+      --repo-dir)
+        [[ $# -ge 2 ]] || {
+          printf 'worktree-root-resolve.sh: --repo-dir requires a value\n' >&2
+          return 2
+        }
+        repo_dir="$2"
+        repo_dir_set=1
+        shift 2
+        ;;
+      --all)
+        all_mode=1
+        shift
+        ;;
+      -h | --help)
+        printf '%s\n' "worktree-root-resolve.sh [--repo-dir <dir> | --all]"
+        return 0
+        ;;
+      *)
+        printf 'worktree-root-resolve.sh: unknown argument: %s\n' "$1" >&2
         return 2
-      }
-      repo_dir="$2"
-      repo_dir_set=1
-      shift 2
-      ;;
-    --all)
-      all_mode=1
-      shift
-      ;;
-    -h | --help)
-      printf '%s\n' "worktree-root-resolve.sh [--repo-dir <dir> | --all]"
-      return 0
-      ;;
-    *)
-      printf 'worktree-root-resolve.sh: unknown argument: %s\n' "$1" >&2
-      return 2
-      ;;
+        ;;
     esac
   done
   if ((all_mode && repo_dir_set)); then

@@ -548,7 +548,10 @@ printf '# Agents\n' >"$R/AGENTS.md"
 out="$(run --root "$R" --decline)"
 assert_eq "--decline: exits 0" "0" "$?"
 assert_eq "--decline: writes a declined line in the region" "1" "$(grep -cx 'declined' "$R/AGENTS.md")"
-assert_eq "--decline: the resolver reports the decline" "4" "$(bash "$SCRIPT_DIR/resolve-convention-home.sh" --root "$R" >/dev/null 2>&1; echo $?)"
+assert_eq "--decline: the resolver reports the decline" "4" "$(
+  bash "$SCRIPT_DIR/resolve-convention-home.sh" --root "$R" >/dev/null 2>&1
+  echo $?
+)"
 assert_eq "--decline: writes no ignore line and no settings file" "0:0" "$(exists "$R/.gitignore"):$(exists "$R/docs")"
 before="$(cat "$R/AGENTS.md")"
 out="$(run --root "$R" mode=slow)"

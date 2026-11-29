@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/build.md <<'MD'
+cat >docs/build.md <<'MD'
 # Why we moved the build to a single runner
 
 It is worth noting that the old build ran on three runners — and the cache could potentially

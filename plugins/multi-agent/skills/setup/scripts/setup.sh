@@ -62,20 +62,20 @@ LAYER="" WRITE=0 ROOT="" HOME_DIR="${HOME:-}" USER_FILE=""
 SESSION=() PAIRS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --layer | --root | --home | --user-file)
-    [[ $# -gt 1 ]] || die "$1 needs a value"
-    case "$1" in
-    --layer) LAYER="$2" ;;
-    --root) ROOT="$2" ;;
-    --user-file) USER_FILE="$2" ;;
-    *) HOME_DIR="$2" ;;
-    esac
-    shift
-    ;;
-  --write) WRITE=1 ;;
-  session=*) SESSION=("$1") ;;
-  *=*) PAIRS+=("$1") ;;
-  *) die "unknown argument '$1'" ;;
+    --layer | --root | --home | --user-file)
+      [[ $# -gt 1 ]] || die "$1 needs a value"
+      case "$1" in
+        --layer) LAYER="$2" ;;
+        --root) ROOT="$2" ;;
+        --user-file) USER_FILE="$2" ;;
+        *) HOME_DIR="$2" ;;
+      esac
+      shift
+      ;;
+    --write) WRITE=1 ;;
+    session=*) SESSION=("$1") ;;
+    *=*) PAIRS+=("$1") ;;
+    *) die "unknown argument '$1'" ;;
   esac
   shift
 done
@@ -198,30 +198,30 @@ apply() {
   local target existing="" records body old_label seed="" seed_block=0
   local legacy_md="$ROOT/docs/conventions/multi-agent.md" legacy_yaml="$ROOT/.claude/multi-agent.yaml"
   case "$LAYER" in
-  user)
-    [[ -n "$USER_FILE" ]] || die "the user layer is the file the role_map_file option names; $SET_OPTION"
-    target="$USER_FILE"
-    ;;
-  team | local)
-    [[ "$CLASS" == repo ]] ||
-      die "the $LAYER layer is not applicable at a $CLASS root; run from the repository, or use --layer user"
-    if [[ "$LAYER" == local ]]; then
-      target="$ROOT/$(convention_home)/multi-agent.local.yaml"
-    else
-      target="$ROOT/$(convention_home)/multi-agent.yaml"
-      if [[ ! -f "$target" ]]; then
-        if [[ -f "$legacy_md" ]] && refuse_symlink "$legacy_md" &&
-          [[ "$(awk -v BLOCK=1 -f "$PARSER" "$legacy_md")" == block$'\t'* ]]; then
-          seed="$legacy_md" seed_block=1
-        elif [[ -f "$legacy_yaml" ]]; then
-          refuse_symlink "$legacy_yaml"
-          seed="$legacy_yaml"
+    user)
+      [[ -n "$USER_FILE" ]] || die "the user layer is the file the role_map_file option names; $SET_OPTION"
+      target="$USER_FILE"
+      ;;
+    team | local)
+      [[ "$CLASS" == repo ]] ||
+        die "the $LAYER layer is not applicable at a $CLASS root; run from the repository, or use --layer user"
+      if [[ "$LAYER" == local ]]; then
+        target="$ROOT/$(convention_home)/multi-agent.local.yaml"
+      else
+        target="$ROOT/$(convention_home)/multi-agent.yaml"
+        if [[ ! -f "$target" ]]; then
+          if [[ -f "$legacy_md" ]] && refuse_symlink "$legacy_md" &&
+            [[ "$(awk -v BLOCK=1 -f "$PARSER" "$legacy_md")" == block$'\t'* ]]; then
+            seed="$legacy_md" seed_block=1
+          elif [[ -f "$legacy_yaml" ]]; then
+            refuse_symlink "$legacy_yaml"
+            seed="$legacy_yaml"
+          fi
         fi
       fi
-    fi
-    ;;
-  "") die "apply needs --layer user|team|local" ;;
-  *) die "unknown layer '$LAYER' (user, team or local)" ;;
+      ;;
+    "") die "apply needs --layer user|team|local" ;;
+    *) die "unknown layer '$LAYER' (user, team or local)" ;;
   esac
   [[ "$LAYER" == user ]] || refuse_symlink "$target"
   ((${#PAIRS[@]})) || die "apply needs at least one <key>=<value>"
@@ -271,7 +271,7 @@ apply() {
     printf 'unchanged: %s\n' "$target"
     return 0
   fi
-  if ((!WRITE)); then
+  if ((! WRITE)); then
     printf 'would write: %s (%s layer)\n' "$target" "$LAYER"
     grep -q '#' "$tmp/old" &&
       printf 'note: the file is rewritten whole; its comments are not kept\n'
@@ -292,7 +292,7 @@ apply() {
 }
 
 case "$ACTION" in
-check) check ;;
-apply) apply ;;
-*) die "unknown action '$ACTION' (check or apply)" ;;
+  check) check ;;
+  apply) apply ;;
+  *) die "unknown action '$ACTION' (check or apply)" ;;
 esac

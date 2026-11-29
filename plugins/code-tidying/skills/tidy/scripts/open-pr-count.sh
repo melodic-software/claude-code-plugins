@@ -28,11 +28,11 @@ emit_unknown() {
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-*) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *) ;;
 esac
 
 printf 'Throttle limit: %s, %s\n' "$THROTTLE_LIMIT" "$LIMIT_SOURCE"

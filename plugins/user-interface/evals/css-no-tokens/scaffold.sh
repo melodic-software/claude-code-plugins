@@ -2,7 +2,7 @@
 # Seeds a plain static page with no tokens or design system.
 set -euo pipefail
 
-cat > index.html <<'HTML'
+cat >index.html <<'HTML'
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Plans</title><link rel="stylesheet" href="styles.css"></head>
@@ -15,7 +15,7 @@ cat > index.html <<'HTML'
 </body>
 </html>
 HTML
-cat > styles.css <<'CSS'
+cat >styles.css <<'CSS'
 body { font-family: system-ui, sans-serif; margin: 0; }
 .site-header { font-weight: 700; }
 CSS

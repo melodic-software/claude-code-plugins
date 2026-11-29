@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/upgrade.md <<'MD'
+cat >docs/upgrade.md <<'MD'
 # Upgrading the job runner to 3.0
 
 The scheduler changed the most — it now hands each job to the least busy worker, so a queue of

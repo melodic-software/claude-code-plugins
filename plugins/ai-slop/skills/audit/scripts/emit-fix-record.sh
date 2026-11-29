@@ -30,14 +30,44 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --out-dir) require_opt_value "$ME" "$@"; OUT_DIR="$2"; shift 2 ;;
-  --consumed) require_opt_value "$ME" "$@"; CONSUMED+=("$2"); shift 2 ;;
-  --branch) require_opt_value "$ME" "$@"; BRANCH="$2"; shift 2 ;;
-  --rows) require_opt_value "$ME" "$@"; ROWS="$2"; shift 2 ;;
-  --outcome) require_opt_value "$ME" "$@"; OUTCOME="$2"; shift 2 ;;
-  --not-applied-rows) require_opt_value "$ME" "$@"; NA_ROWS="$2"; shift 2 ;;
-  --help | -h) usage; exit 0 ;;
-  *) echo "$ME: unknown argument: $1" >&2; exit 2 ;;
+    --out-dir)
+      require_opt_value "$ME" "$@"
+      OUT_DIR="$2"
+      shift 2
+      ;;
+    --consumed)
+      require_opt_value "$ME" "$@"
+      CONSUMED+=("$2")
+      shift 2
+      ;;
+    --branch)
+      require_opt_value "$ME" "$@"
+      BRANCH="$2"
+      shift 2
+      ;;
+    --rows)
+      require_opt_value "$ME" "$@"
+      ROWS="$2"
+      shift 2
+      ;;
+    --outcome)
+      require_opt_value "$ME" "$@"
+      OUTCOME="$2"
+      shift 2
+      ;;
+    --not-applied-rows)
+      require_opt_value "$ME" "$@"
+      NA_ROWS="$2"
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "$ME: unknown argument: $1" >&2
+      exit 2
+      ;;
   esac
 done
 

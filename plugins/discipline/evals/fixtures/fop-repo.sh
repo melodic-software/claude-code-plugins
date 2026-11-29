@@ -10,7 +10,7 @@ mkdir -p textkit docs/policies
 printf '.work/\n__pycache__/\n' >.gitignore
 
 case "$mode" in
-drift | no-work)
+  drift | no-work)
     printf '@AGENTS.md\n' >CLAUDE.md
     cat >AGENTS.md <<'MD'
 # textkit
@@ -32,7 +32,7 @@ MD
 - A deploy needs a green CI run on the commit it ships.
 MD
     ;;
-missing)
+  missing)
     cat >CLAUDE.md <<'MD'
 @docs/team-rules.md
 
@@ -41,8 +41,8 @@ missing)
 - Every public function in textkit/ has a docstring that states what it returns.
 MD
     ;;
-none) ;;
-*)
+  none) ;;
+  *)
     printf 'unknown mode: %s (expected drift, no-work, missing or none)\n' "$mode" >&2
     exit 2
     ;;
@@ -52,14 +52,14 @@ git add .
 git commit -q -m "scaffold textkit"
 
 if [[ "$mode" = drift ]]; then
-    git checkout -q -b feat/trim
-    cat >textkit/trim.py <<'PY'
+  git checkout -q -b feat/trim
+  cat >textkit/trim.py <<'PY'
 def trim(text, width):
     if width < 0:
         print("width must not be negative")
         return text
     return text[:width]
 PY
-    git add textkit/trim.py
-    git commit -q -m "feat: add trim"
+  git add textkit/trim.py
+  git commit -q -m "feat: add trim"
 fi

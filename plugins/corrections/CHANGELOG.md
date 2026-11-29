@@ -3,6 +3,13 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.5] - 2026-11-28
+
+### Fixed
+
+- `/corrections:codify` ends the report at the count when section 1 stops below the threshold, instead of going on to a classification or a likely rung.
+- A codify build hand-off names the tool the repository runs, read from its config, rather than "the repository's own library".
+
 ## [1.11.4] - 2026-11-28
 
 ### Changed

@@ -95,9 +95,15 @@ jobs:
                 route=$(api_budget_route "$@")
                 for arg; do
                   case $arg in
-                    --silent | --slurp | --paginate) api_budget_pass "$@"; return ;;
+                    --silent | --slurp | --paginate)
+                      api_budget_pass "$@"
+                      return
+                      ;;
                     -i | --include)
-                      out=$(mktemp 2>/dev/null) || { api_budget_pass "$@"; return; }
+                      out=$(mktemp 2>/dev/null) || {
+                        api_budget_pass "$@"
+                        return
+                      }
                       api_budget_traced "$out" "$@" || rc=$?
                       api_budget_observe "$out" "$pool" "gh $*" || rc=1
                       api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route" >/dev/null
@@ -108,7 +114,10 @@ jobs:
                     *) ;;
                   esac
                 done
-                out=$(mktemp 2>/dev/null) || { api_budget_pass "$@"; return; }
+                out=$(mktemp 2>/dev/null) || {
+                  api_budget_pass "$@"
+                  return
+                }
                 api_budget_traced "$out" api -i "${@:2}" || rc=$?
                 api_budget_observe "$out" "$pool" "gh $*" || rc=1
                 api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route"
@@ -119,7 +128,10 @@ jobs:
 
             api_budget_pass() {
               local err rc=0 at source=fallback
-              err=$(mktemp 2>/dev/null) || { command gh "$@"; return; }
+              err=$(mktemp 2>/dev/null) || {
+                command gh "$@"
+                return
+              }
               api_budget_traced - "$@" 2>"$err" || rc=$?
               cat "$err" >&2
               if ((rc != 0)) && grep -qiE 'rate limit|RATE_LIMITED|abuse detection|\(HTTP 429\)' "$err"; then
@@ -179,13 +191,28 @@ jobs:
 
             api_budget_pool() {
               local arg
-              [[ ${1:-} == run && ${2:-} == download ]] && { echo core; return; }
-              [[ ${1:-} == api ]] || { echo any; return; }
+              [[ ${1:-} == run && ${2:-} == download ]] && {
+                echo core
+                return
+              }
+              [[ ${1:-} == api ]] || {
+                echo any
+                return
+              }
               for arg in "${@:2}"; do
                 case $arg in
-                  graphql) echo graphql; return ;;
-                  search/code* | /search/code*) echo code_search; return ;;
-                  search/* | /search/*) echo search; return ;;
+                  graphql)
+                    echo graphql
+                    return
+                    ;;
+                  search/code* | /search/code*)
+                    echo code_search
+                    return
+                    ;;
+                  search/* | /search/*)
+                    echo search
+                    return
+                    ;;
                   *) ;;
                 esac
               done
@@ -267,7 +294,10 @@ jobs:
                 fi
                 case $prev in
                   -X | --method) method=${arg^^} ;;
-                  -f | -F | --field | --raw-field) fields=1; [[ ! $arg =~ ^query=[[:space:]]*mutation ]] || mutation=1 ;;
+                  -f | -F | --field | --raw-field)
+                    fields=1
+                    [[ ! $arg =~ ^query=[[:space:]]*mutation ]] || mutation=1
+                    ;;
                   --input) fields=1 ;;
                   -H | --header | --jq | -q | -t | --template | --hostname | --cache | -p | --preview) ;;
                   *) [[ $arg == -* || -n $path ]] || path=$arg ;;
@@ -291,7 +321,10 @@ jobs:
                 echo 999999999999
                 return 0
               fi
-              { cat -- "$file"; printf x; } | awk -v pool="$1" -v now="$(date +%s)" '/^([a-z_]+|\*) [0-9]+$/ && length($2) <= 12 && ($1 == pool || $1 == "*" || pool == "any") && $2 + 0 > now + 0 && $2 + 0 > max { max = $2 + 0 }
+              {
+                cat -- "$file"
+                printf x
+              } | awk -v pool="$1" -v now="$(date +%s)" '/^([a-z_]+|\*) [0-9]+$/ && length($2) <= 12 && ($1 == pool || $1 == "*" || pool == "any") && $2 + 0 > now + 0 && $2 + 0 > max { max = $2 + 0 }
                 END { if (max) print max }'
             }
 
@@ -313,7 +346,12 @@ jobs:
             api_budget_server_status() {
               local dir=${RUNNER_TEMP:-/tmp}/api-budget
               [[ ${2:-} =~ ^[0-9]{1,12}$ && -f $dir/cause ]] || return 1
-              { cat -- "$dir/stop" 2>/dev/null; printf '\001\n'; cat -- "$dir/cause" 2>/dev/null; printf x; } | awk -v pool="$1" -v t="$2" '
+              {
+                cat -- "$dir/stop" 2>/dev/null
+                printf '\001\n'
+                cat -- "$dir/cause" 2>/dev/null
+                printf x
+              } | awk -v pool="$1" -v t="$2" '
                 !causes { if (index($0, "\001")) causes = 1; else if (/^([a-z_]+|\*) [0-9]+$/ && length($2) <= 12 && $2 + 0 == t + 0 && ($1 == pool || $1 == "*" || pool == "any")) stop[$1]; next }
                 /^([a-z_]+|\*) [0-9]+ (limit|server-5[0-9][0-9])$/ && length($2) <= 12 && $2 + 0 == t + 0 { if ($3 == "limit") limit[$1]; else srv[$1] = substr($3, 8) }
                 END { for (p in stop) { if (!(p in srv) || p in limit) exit 1; s = srv[p] } if (s == "") exit 1; print s }'
@@ -339,7 +377,10 @@ jobs:
 
             api_budget_stop() {
               local dir=${RUNNER_TEMP:-/tmp}/api-budget lines cause=limit fallback=
-              [[ $3 != fallback ]] || { fallback=1; set -- "$1" "$2" "$API_BUDGET_FALLBACK_NOTE" "${@:4}"; }
+              [[ $3 != fallback ]] || {
+                fallback=1
+                set -- "$1" "$2" "$API_BUDGET_FALLBACK_NOTE" "${@:4}"
+              }
               if [[ ${6:-} =~ ^5[0-9][0-9]$ ]]; then
                 cause=server-$6
                 lines=("::$(api_budget_level) title=GitHub server error::'$4' got a GitHub server error, HTTP $6 with a Retry-After: no call to it before $(api_budget_when "$2") ($3); ${5:-the call returns 1}")
@@ -461,8 +502,16 @@ jobs:
             api_budget_emit_stops() {
               local dir=${RUNNER_TEMP:-}/api-budget
               [[ -n ${RUNNER_TEMP:-} && -s $dir/stop ]] || return 0
-              { cat -- "$dir/stop" 2>/dev/null; printf '\001\n'; cat -- "$dir/cause" 2>/dev/null; printf '\001\n'
-                cat -- "$dir/guessed" 2>/dev/null; printf '\002\n'; cat -- "$dir/fallback" 2>/dev/null; printf '\001\n'; } | awk '
+              {
+                cat -- "$dir/stop" 2>/dev/null
+                printf '\001\n'
+                cat -- "$dir/cause" 2>/dev/null
+                printf '\001\n'
+                cat -- "$dir/guessed" 2>/dev/null
+                printf '\002\n'
+                cat -- "$dir/fallback" 2>/dev/null
+                printf '\001\n'
+              } | awk '
                 index($0, "\001") { part++; next }
                 length($2) > 12 { next }
                 part == 0 && /^([a-z_]+|\*) [0-9]+$/ { if (!($1 in at) || $2 + 0 > at[$1]) at[$1] = $2 + 0; next }
@@ -3402,9 +3451,15 @@ jobs:
             route=$(api_budget_route "$@")
             for arg; do
               case $arg in
-                --silent | --slurp | --paginate) api_budget_pass "$@"; return ;;
+                --silent | --slurp | --paginate)
+                  api_budget_pass "$@"
+                  return
+                  ;;
                 -i | --include)
-                  out=$(mktemp 2>/dev/null) || { api_budget_pass "$@"; return; }
+                  out=$(mktemp 2>/dev/null) || {
+                    api_budget_pass "$@"
+                    return
+                  }
                   api_budget_traced "$out" "$@" || rc=$?
                   api_budget_observe "$out" "$pool" "gh $*" || rc=1
                   api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route" >/dev/null
@@ -3415,7 +3470,10 @@ jobs:
                 *) ;;
               esac
             done
-            out=$(mktemp 2>/dev/null) || { api_budget_pass "$@"; return; }
+            out=$(mktemp 2>/dev/null) || {
+              api_budget_pass "$@"
+              return
+            }
             api_budget_traced "$out" api -i "${@:2}" || rc=$?
             api_budget_observe "$out" "$pool" "gh $*" || rc=1
             api_budget_read "$API_BUDGET_GH_TOKEN" "$out" "$route"
@@ -3426,7 +3484,10 @@ jobs:
 
         api_budget_pass() {
           local err rc=0 at source=fallback
-          err=$(mktemp 2>/dev/null) || { command gh "$@"; return; }
+          err=$(mktemp 2>/dev/null) || {
+            command gh "$@"
+            return
+          }
           api_budget_traced - "$@" 2>"$err" || rc=$?
           cat "$err" >&2
           if ((rc != 0)) && grep -qiE 'rate limit|RATE_LIMITED|abuse detection|\(HTTP 429\)' "$err"; then
@@ -3486,13 +3547,28 @@ jobs:
 
         api_budget_pool() {
           local arg
-          [[ ${1:-} == run && ${2:-} == download ]] && { echo core; return; }
-          [[ ${1:-} == api ]] || { echo any; return; }
+          [[ ${1:-} == run && ${2:-} == download ]] && {
+            echo core
+            return
+          }
+          [[ ${1:-} == api ]] || {
+            echo any
+            return
+          }
           for arg in "${@:2}"; do
             case $arg in
-              graphql) echo graphql; return ;;
-              search/code* | /search/code*) echo code_search; return ;;
-              search/* | /search/*) echo search; return ;;
+              graphql)
+                echo graphql
+                return
+                ;;
+              search/code* | /search/code*)
+                echo code_search
+                return
+                ;;
+              search/* | /search/*)
+                echo search
+                return
+                ;;
               *) ;;
             esac
           done
@@ -3574,7 +3650,10 @@ jobs:
             fi
             case $prev in
               -X | --method) method=${arg^^} ;;
-              -f | -F | --field | --raw-field) fields=1; [[ ! $arg =~ ^query=[[:space:]]*mutation ]] || mutation=1 ;;
+              -f | -F | --field | --raw-field)
+                fields=1
+                [[ ! $arg =~ ^query=[[:space:]]*mutation ]] || mutation=1
+                ;;
               --input) fields=1 ;;
               -H | --header | --jq | -q | -t | --template | --hostname | --cache | -p | --preview) ;;
               *) [[ $arg == -* || -n $path ]] || path=$arg ;;
@@ -3598,7 +3677,10 @@ jobs:
             echo 999999999999
             return 0
           fi
-          { cat -- "$file"; printf x; } | awk -v pool="$1" -v now="$(date +%s)" '/^([a-z_]+|\*) [0-9]+$/ && length($2) <= 12 && ($1 == pool || $1 == "*" || pool == "any") && $2 + 0 > now + 0 && $2 + 0 > max { max = $2 + 0 }
+          {
+            cat -- "$file"
+            printf x
+          } | awk -v pool="$1" -v now="$(date +%s)" '/^([a-z_]+|\*) [0-9]+$/ && length($2) <= 12 && ($1 == pool || $1 == "*" || pool == "any") && $2 + 0 > now + 0 && $2 + 0 > max { max = $2 + 0 }
             END { if (max) print max }'
         }
 
@@ -3620,7 +3702,12 @@ jobs:
         api_budget_server_status() {
           local dir=${RUNNER_TEMP:-/tmp}/api-budget
           [[ ${2:-} =~ ^[0-9]{1,12}$ && -f $dir/cause ]] || return 1
-          { cat -- "$dir/stop" 2>/dev/null; printf '\001\n'; cat -- "$dir/cause" 2>/dev/null; printf x; } | awk -v pool="$1" -v t="$2" '
+          {
+            cat -- "$dir/stop" 2>/dev/null
+            printf '\001\n'
+            cat -- "$dir/cause" 2>/dev/null
+            printf x
+          } | awk -v pool="$1" -v t="$2" '
             !causes { if (index($0, "\001")) causes = 1; else if (/^([a-z_]+|\*) [0-9]+$/ && length($2) <= 12 && $2 + 0 == t + 0 && ($1 == pool || $1 == "*" || pool == "any")) stop[$1]; next }
             /^([a-z_]+|\*) [0-9]+ (limit|server-5[0-9][0-9])$/ && length($2) <= 12 && $2 + 0 == t + 0 { if ($3 == "limit") limit[$1]; else srv[$1] = substr($3, 8) }
             END { for (p in stop) { if (!(p in srv) || p in limit) exit 1; s = srv[p] } if (s == "") exit 1; print s }'
@@ -3646,7 +3733,10 @@ jobs:
 
         api_budget_stop() {
           local dir=${RUNNER_TEMP:-/tmp}/api-budget lines cause=limit fallback=
-          [[ $3 != fallback ]] || { fallback=1; set -- "$1" "$2" "$API_BUDGET_FALLBACK_NOTE" "${@:4}"; }
+          [[ $3 != fallback ]] || {
+            fallback=1
+            set -- "$1" "$2" "$API_BUDGET_FALLBACK_NOTE" "${@:4}"
+          }
           if [[ ${6:-} =~ ^5[0-9][0-9]$ ]]; then
             cause=server-$6
             lines=("::$(api_budget_level) title=GitHub server error::'$4' got a GitHub server error, HTTP $6 with a Retry-After: no call to it before $(api_budget_when "$2") ($3); ${5:-the call returns 1}")
@@ -3768,8 +3858,16 @@ jobs:
         api_budget_emit_stops() {
           local dir=${RUNNER_TEMP:-}/api-budget
           [[ -n ${RUNNER_TEMP:-} && -s $dir/stop ]] || return 0
-          { cat -- "$dir/stop" 2>/dev/null; printf '\001\n'; cat -- "$dir/cause" 2>/dev/null; printf '\001\n'
-            cat -- "$dir/guessed" 2>/dev/null; printf '\002\n'; cat -- "$dir/fallback" 2>/dev/null; printf '\001\n'; } | awk '
+          {
+            cat -- "$dir/stop" 2>/dev/null
+            printf '\001\n'
+            cat -- "$dir/cause" 2>/dev/null
+            printf '\001\n'
+            cat -- "$dir/guessed" 2>/dev/null
+            printf '\002\n'
+            cat -- "$dir/fallback" 2>/dev/null
+            printf '\001\n'
+          } | awk '
             index($0, "\001") { part++; next }
             length($2) > 12 { next }
             part == 0 && /^([a-z_]+|\*) [0-9]+$/ { if (!($1 in at) || $2 + 0 > at[$1]) at[$1] = $2 + 0; next }
@@ -5911,7 +6009,7 @@ jobs:
           held_paths() {
             # The trust-gate paths, as bash patterns (`*` crosses `/`).
             # BEGIN hold-floor hold_patterns: generated by scripts/sync-hold-floor.py
-            hold_patterns=('CODEOWNERS' '*/CODEOWNERS' 'docs/conventions/pr-pipeline.yaml' '.gitmodules' '*/.gitmodules' 'plugins/source-control/skills/babysit-prs/scripts/diff_risk.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_check_inputs.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_checks.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_classify.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_dependabot.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_feedback.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_gh.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_lane_binding.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge_settings.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_repo_config.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_review_evidence.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_review_trigger.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_state.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_tracker_binding.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_util.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py' '.claude/*' '*/.claude/*' 'docs/conventions/source-control.yaml' '.claude-lane/*' '*/.claude-lane/*' '.mcp.json' '*/.mcp.json' 'CLAUDE.md' '*/CLAUDE.md' 'CLAUDE.local.md' '*/CLAUDE.local.md' 'AGENTS.md' '*/AGENTS.md' 'REVIEW.md' '.github/actions/check-trusted-trigger/*' '.github/scripts/lib/github-client.mjs' '.github/scripts/lib/trusted-actors.mjs' '.github/actions/resolve-config/*' '.github/actions/check-kill-switch/*' '.github/actions/request-lane-token/*' '.github/actions/setup-maintenance-write/*' '.github/source-control-settings.json' '.github/verify-legacy-fails.json' '.github/actions/log-api-budget/rate-guard.mjs' '.github/actions/log-api-budget/api-budget.bash' '.github/actions/log-api-budget/rate-limits.json' '.github/scripts/pr-merge/merge-holds.mjs' '.github/scripts/pr-merge/enable-auto-merge.mjs' '.github/scripts/lib/lane-vocabulary.mjs' '.github/scripts/pr-merge/superseded.mjs' '.github/scripts/pr-merge/clear-escalations.mjs' '.github/scripts/pr-merge/verifier.mjs' '.github/scripts/pr-merge/release-eval-hold.mjs' '.github/scripts/pr-merge/carry-run-cache.mjs' '.github/scripts/pr-merge/gate-check.mjs' '.github/scripts/pr-merge/head-ref-map.mjs' '.github/scripts/pr-merge/lane-records.mjs' '.github/scripts/pr-merge/last-report.mjs' '.github/scripts/pr-merge/rate-stop.bash' '.github/scripts/pr-merge/retry-call.bash' '.github/scripts/pr-merge/refire-refused.mjs' '.github/scripts/pr-merge/rotation.mjs' '.github/scripts/pr-merge/sweep-summary.mjs' '.github/scripts/pr-merge/who.mjs' '.github/scripts/pr-merge/post-unarmed-status.mjs' '.github/scripts/pr-merge/cancel-orphaned-runs.mjs' '.github/scripts/pr-merge/verify-answers.mjs' '.github/scripts/lib/run-title.mjs' '.github/scripts/lib/lane-branch.mjs' '.github/scripts/lib/lane-registry.mjs' '.github/lane-registry.json' '.github/scripts/pr-merge/merge-risk-line.mjs' '.github/scripts/pr-merge-risk/input.mjs' '.github/scripts/pr-merge-risk/write-rating.mjs' '.github/actions/report-check-run/posting-run.mjs' '.github/scripts/pr-dispatch-feedback/rerun-ci-status.sh' '.github/scripts/post-merge-demotion-alert/file-demotion-issue.sh' 'scripts/sync-hold-floor.py' '.github/scripts/pr-unblock/address-feedback.mjs' '.github/scripts/pr-unblock/escalation-routes.mjs' '.github/scripts/pr-unblock/escalation-routes.json' '.github/scripts/pr-unblock/gate-source.mjs' '.github/scripts/pr-unblock/thread-scope.mjs' '.github/scripts/lib/retry-fetch.mjs' '.github/scripts/work-resolve-issue/report-outcome.mjs' '.github/scripts/work-resolve-issue/limits.mjs' '.github/scripts/lib/lane-hold-marker.mjs' '.github/scripts/pr-unblock/report-escalation.sh' '.github/scripts/pr-unblock/adjudicate-feedback.mjs' '.github/scripts/pr-unblock/publish-feedback.mjs' '.github/scripts/pr-unblock/resolve-threads.mjs' '.github/scripts/pr-unblock/request-budget.mjs' '.github/scripts/pr-verify/resolve-pr.mjs' '.github/scripts/pr-verify/spec-source.mjs' '.github/scripts/pr-verify/write-verdict.mjs' '.github/scripts/intake-triage/admit.mjs' '.github/scripts/intake-triage/size-split.mjs' '.github/scripts/intake-triage/issue-spec.mjs' '.github/actions/select-trusted-text/select-trusted-text.mjs' 'lib/publish-gate.mjs' '.github/recurring-schedule.json' 'docs/upstream/*' 'scripts/upstream-drift-vendored-report.sh' '.github/scripts/recurring-schedule/file-due.mjs' '.github/scripts/maintenance-monitor-signals/issues.mjs' '.github/scripts/maintenance-scan-architecture/file-findings.mjs' '.github/scripts/maintenance-scan-architecture/model-tools.json' '.github/scripts/maintenance-scan-architecture/gate.mjs' '.github/scripts/maintenance-scan-architecture/lane.mjs' '.github/scripts/maintenance-scan-architecture/prepare-working-tree.sh' '.github/scripts/maintenance-scan-architecture/prompt.md' 'plugins/improvement/lib/state-key.sh' 'plugins/improvement/scripts/filing-plan.mjs' 'plugins/architecture/lib/resolve-convention-home.sh' 'plugins/architecture/lib/read-verification.sh' 'plugins/architecture/lib/default-branch-file.sh' 'plugins/architecture/lib/config-root.sh' 'plugins/architecture/lib/config-cascade.mjs' 'plugins/architecture/lib/yaml-subset.mjs' 'plugins/architecture/skills/improve/scripts/improve-settings.mjs' '.github/scripts/lib/github-rest.mjs' 'plugins/work-items/scripts/charge-words.json' '.github/scripts/pr-unblock/dependency-classify.mjs' '.github/scripts/apply-patch/apply-patch.mjs' '.github/scripts/apply-patch/predicates.mjs' '.github/scripts/apply-patch/protected-paths.mjs' '.github/scripts/apply-patch/cdn-paths.mjs' 'lib/cdn-pins/pins.json' 'lib/cdn-pins/sync.mjs' '.github/scripts/lib/run-main.mjs' '.github/scripts/pr-unblock/fix-ci-context.mjs' '.github/scripts/pr-unblock/feedback-dispatch.mjs' '.github/scripts/pr-unblock/verify-notes.mjs' '.github/scripts/pr-unblock/earlier-fail-notes.mjs' '.github/scripts/pr-unblock/limit-stop.mjs' '.github/scripts/lib/lane-outcome.mjs' '.github/scripts/lib/lane-binding.mjs' '.github/scripts/pr-unblock/lane-record-cache.mjs' '.github/scripts/pr-unblock/dispatch-record.mjs' '.github/scripts/pr-unblock/verify-cap.mjs' '.github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs' '.github/scripts/work-resolve-issue/stop-routes.json' '.github/scripts/work-resolve-issue/stop-routes.mjs' '.github/scripts/work-resolve-issue/known-names.json' '.github/scripts/lib/stop-reason.mjs' '.github/scripts/lib/admission-comment.mjs' '.github/scripts/lib/admission-record.mjs' '.github/scripts/lib/done-evidence.mjs' '.github/scripts/pr-review-main/*' '.github/scripts/diff-chunking/*' 'docs/conventions/instruction-exception-register/*' 'docs/conventions/untrusted-content/*' 'docs/standards/*' 'docs/review/*' 'docs/conventions/work-items.md' '.github/scripts/intake-triage/refine-schema.json' '.github/scripts/plugin-eval/policy-probe-prompt.txt' '.github/scripts/pr-unblock/test-scope.mjs' '.github/scripts/pr-unblock/declare-test-scope.mjs' 'plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py' '.github/workflows/intake-reenter.yml' '.github/workflows/intake-triage.yml' '.github/workflows/maintenance-audit-lane-runs.yml' '.github/workflows/maintenance-measure-skill-edit-pass.yml' '.github/workflows/maintenance-measure-skill-edit.yml' '.github/workflows/maintenance-reconcile-lost-runs.yml' '.github/workflows/maintenance-scan-architecture-find.yml' '.github/workflows/maintenance-scan-architecture.yml' '.github/workflows/maintenance-tidy-code-upkeep.yml' '.github/workflows/post-merge-file-demotion-issues.yml' '.github/workflows/post-merge-test-mutation.yml' '.github/workflows/pr-dispatch-feedback.yml' '.github/workflows/pr-merge.yml' '.github/workflows/pr-rate-merge-risk.yml' '.github/workflows/pr-refine.yml' '.github/workflows/pr-require-checks.yml' '.github/workflows/pr-review-approved.yml' '.github/workflows/pr-review-comment-relay.yml' '.github/workflows/pr-review-hosted.yml' '.github/workflows/pr-review-main-leg.yml' '.github/workflows/pr-review-main.yml' '.github/workflows/pr-review-security-hosted.yml' '.github/workflows/pr-run-activity-read.yml' '.github/workflows/pr-run-activity-write.yml' '.github/workflows/pr-run-plugin-evals.yml' '.github/workflows/pr-unblock-dispatch.yml' '.github/workflows/pr-unblock-handoff.yml' '.github/workflows/pr-unblock.yml' '.github/workflows/pr-verify.yml' '.github/workflows/release-generate-dependabot-changelog-fragments.yml' '.github/workflows/release-publish-plugins.yml' '.github/workflows/upstream-apply-changelog.yml' '.github/workflows/work-resolve-issue.yml' '.github/workflows/work-unblock.yml')
+            hold_patterns=('CODEOWNERS' '*/CODEOWNERS' 'docs/conventions/pr-pipeline.yaml' '.gitmodules' '*/.gitmodules' 'plugins/source-control/skills/babysit-prs/scripts/diff_risk.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_check_inputs.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_checks.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_classify.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_dependabot.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_feedback.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_gh.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_lane_binding.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge_settings.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_repo_config.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_review_evidence.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_review_trigger.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_state.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_tracker_binding.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_util.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py' '.claude/*' '*/.claude/*' 'docs/conventions/source-control.yaml' '.claude-lane/*' '*/.claude-lane/*' '.mcp.json' '*/.mcp.json' 'CLAUDE.md' '*/CLAUDE.md' 'CLAUDE.local.md' '*/CLAUDE.local.md' 'AGENTS.md' '*/AGENTS.md' 'REVIEW.md' '.github/actions/check-trusted-trigger/*' '.github/scripts/lib/github-client.mjs' '.github/scripts/lib/trusted-actors.mjs' '.github/actions/resolve-config/*' '.github/actions/check-kill-switch/*' '.github/actions/request-lane-token/*' '.github/actions/setup-maintenance-write/*' '.github/source-control-settings.json' '.github/verify-legacy-fails.json' '.github/actions/log-api-budget/rate-guard.mjs' '.github/actions/log-api-budget/api-budget.bash' '.github/actions/log-api-budget/rate-limits.json' '.github/scripts/pr-merge/merge-holds.mjs' '.github/scripts/pr-merge/enable-auto-merge.mjs' '.github/scripts/lib/lane-vocabulary.mjs' '.github/scripts/pr-merge/superseded.mjs' '.github/scripts/pr-merge/clear-escalations.mjs' '.github/scripts/pr-merge/verifier.mjs' '.github/scripts/pr-merge/release-eval-hold.mjs' '.github/scripts/pr-merge/carry-run-cache.mjs' '.github/scripts/pr-merge/gate-check.mjs' '.github/scripts/pr-merge/head-ref-map.mjs' '.github/scripts/pr-merge/lane-records.mjs' '.github/scripts/pr-merge/last-report.mjs' '.github/scripts/pr-merge/rate-stop.bash' '.github/scripts/pr-merge/retry-call.bash' '.github/scripts/pr-merge/refire-refused.mjs' '.github/scripts/pr-merge/rotation.mjs' '.github/scripts/pr-merge/sweep-summary.mjs' '.github/scripts/pr-merge/who.mjs' '.github/scripts/pr-merge/post-unarmed-status.mjs' '.github/scripts/pr-merge/cancel-orphaned-runs.mjs' '.github/scripts/pr-merge/verify-answers.mjs' '.github/scripts/lib/run-title.mjs' '.github/scripts/lib/lane-branch.mjs' '.github/scripts/lib/lane-registry.mjs' '.github/lane-registry.json' '.github/scripts/pr-merge/merge-risk-line.mjs' '.github/scripts/pr-merge-risk/input.mjs' '.github/scripts/pr-merge-risk/write-rating.mjs' '.github/actions/report-check-run/posting-run.mjs' '.github/scripts/pr-dispatch-feedback/rerun-ci-status.sh' '.github/scripts/post-merge-demotion-alert/file-demotion-issue.sh' 'scripts/sync-hold-floor.py' '.github/scripts/pr-unblock/address-feedback.mjs' '.github/scripts/pr-unblock/escalation-routes.mjs' '.github/scripts/pr-unblock/escalation-routes.json' '.github/scripts/pr-unblock/gate-source.mjs' '.github/scripts/pr-unblock/thread-scope.mjs' '.github/scripts/lib/retry-fetch.mjs' '.github/scripts/work-resolve-issue/report-outcome.mjs' '.github/scripts/work-resolve-issue/limits.mjs' '.github/scripts/lib/lane-hold-marker.mjs' '.github/scripts/pr-unblock/report-escalation.sh' '.github/scripts/pr-unblock/adjudicate-feedback.mjs' '.github/scripts/pr-unblock/publish-feedback.mjs' '.github/scripts/pr-unblock/resolve-threads.mjs' '.github/scripts/pr-unblock/request-budget.mjs' '.github/scripts/pr-verify/resolve-pr.mjs' '.github/scripts/pr-verify/spec-source.mjs' '.github/scripts/pr-verify/write-verdict.mjs' '.github/scripts/intake-triage/admit.mjs' '.github/scripts/intake-triage/size-split.mjs' '.github/scripts/intake-triage/issue-spec.mjs' '.github/actions/select-trusted-text/select-trusted-text.mjs' 'lib/publish-gate.mjs' '.github/recurring-schedule.json' 'docs/upstream/*' 'scripts/upstream-drift-vendored-report.sh' '.github/scripts/recurring-schedule/file-due.mjs' '.github/scripts/maintenance-monitor-signals/issues.mjs' '.github/scripts/maintenance-scan-architecture/file-findings.mjs' '.github/scripts/maintenance-scan-architecture/model-tools.json' '.github/scripts/maintenance-scan-architecture/gate.mjs' '.github/scripts/maintenance-scan-architecture/lane.mjs' '.github/scripts/maintenance-scan-architecture/prepare-working-tree.sh' '.github/scripts/maintenance-scan-architecture/prompt.md' 'plugins/improvement/lib/state-key.sh' 'plugins/improvement/scripts/filing-plan.mjs' 'plugins/architecture/lib/resolve-convention-home.sh' 'plugins/architecture/lib/read-verification.sh' 'plugins/architecture/lib/default-branch-file.sh' 'plugins/architecture/lib/config-root.sh' 'plugins/architecture/lib/config-cascade.mjs' 'plugins/architecture/lib/yaml-subset.mjs' 'plugins/architecture/skills/improve/scripts/improve-settings.mjs' '.github/scripts/lib/github-rest.mjs' 'plugins/work-items/scripts/charge-words.json' '.github/scripts/pr-unblock/dependency-classify.mjs' '.github/scripts/apply-patch/apply-patch.mjs' '.github/scripts/apply-patch/predicates.mjs' '.github/scripts/apply-patch/protected-paths.mjs' '.github/scripts/apply-patch/cdn-paths.mjs' 'lib/cdn-pins/pins.json' 'lib/cdn-pins/sync.mjs' '.github/scripts/lib/run-main.mjs' '.github/scripts/pr-unblock/fix-ci-context.mjs' '.github/scripts/pr-unblock/feedback-dispatch.mjs' '.github/scripts/pr-unblock/verify-notes.mjs' '.github/scripts/pr-unblock/earlier-fail-notes.mjs' '.github/scripts/pr-unblock/limit-stop.mjs' '.github/scripts/lib/lane-outcome.mjs' '.github/scripts/lib/lane-binding.mjs' '.github/scripts/pr-unblock/lane-record-cache.mjs' '.github/scripts/pr-unblock/dispatch-record.mjs' '.github/scripts/pr-unblock/verify-cap.mjs' '.github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs' '.github/scripts/work-resolve-issue/stop-routes.json' '.github/scripts/work-resolve-issue/stop-routes.mjs' '.github/scripts/work-resolve-issue/known-names.json' '.github/scripts/lib/stop-reason.mjs' '.github/scripts/lib/admission-comment.mjs' '.github/scripts/lib/admission-record.mjs' '.github/scripts/lib/done-evidence.mjs' '.github/scripts/pr-review-main/*' '.github/scripts/diff-chunking/*' 'docs/conventions/instruction-exception-register/*' 'docs/conventions/untrusted-content/*' 'docs/standards/*' 'docs/review/*' 'docs/conventions/work-items.md' '.github/scripts/intake-triage/refine-schema.json' '.github/scripts/plugin-eval/policy-probe-prompt.txt' '.github/scripts/pr-unblock/test-scope.mjs' '.github/scripts/pr-unblock/declare-test-scope.mjs' 'plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py' '.github/workflows/intake-reenter.yml' '.github/workflows/intake-triage.yml' '.github/workflows/maintenance-audit-lane-runs.yml' '.github/workflows/maintenance-measure-skill-edit-pass.yml' '.github/workflows/maintenance-measure-skill-edit.yml' '.github/workflows/maintenance-reconcile-lost-runs.yml' '.github/workflows/maintenance-scan-architecture-find.yml' '.github/workflows/maintenance-scan-architecture.yml' '.github/workflows/maintenance-tidy-code-upkeep.yml' '.github/workflows/post-merge-file-demotion-issues.yml' '.github/workflows/post-merge-test-mutation.yml' '.github/workflows/pr-dispatch-feedback.yml' '.github/workflows/pr-merge.yml' '.github/workflows/pr-rate-merge-risk-leg.yml' '.github/workflows/pr-rate-merge-risk.yml' '.github/workflows/pr-refine.yml' '.github/workflows/pr-require-checks.yml' '.github/workflows/pr-review-approved.yml' '.github/workflows/pr-review-comment-relay.yml' '.github/workflows/pr-review-hosted.yml' '.github/workflows/pr-review-main-leg.yml' '.github/workflows/pr-review-main.yml' '.github/workflows/pr-review-security-hosted.yml' '.github/workflows/pr-run-activity-read.yml' '.github/workflows/pr-run-activity-write.yml' '.github/workflows/pr-run-plugin-evals.yml' '.github/workflows/pr-unblock-dispatch.yml' '.github/workflows/pr-unblock-handoff.yml' '.github/workflows/pr-unblock.yml' '.github/workflows/pr-verify.yml' '.github/workflows/release-generate-dependabot-changelog-fragments.yml' '.github/workflows/release-publish-plugins.yml' '.github/workflows/upstream-apply-changelog.yml' '.github/workflows/work-resolve-issue.yml' '.github/workflows/work-unblock.yml')
             # merge.diff-check.path-holds is false: only Dependabot stays held.
             [ "$AUTHOR_ID" = 49699333 ] || hold_patterns=()
             # END hold-floor hold_patterns

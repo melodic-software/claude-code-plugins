@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/opening.md <<'MD'
+cat >docs/opening.md <<'MD'
 # Opening shift
 
 Ovens go on at 5:30 and reach `220C` before the first trays go in.

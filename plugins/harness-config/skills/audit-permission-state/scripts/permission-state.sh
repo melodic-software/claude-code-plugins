@@ -25,12 +25,12 @@ EOF
 
 mode="full"
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
---scopes) mode="scopes" ;;
-*) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --scopes) mode="scopes" ;;
+  *) ;;
 esac
 
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "${BASH_SOURCE[0]%/*}/../../.." && pwd)}"
@@ -64,7 +64,6 @@ emit() { printf '%s %s %s %s\n' "$1" "$2" "$3" "${4:--}"; }
 note() { printf 'NOTE: %s\n' "$1"; }
 
 reg_cmd() { MSYS2_ARG_CONV_EXCL='*' reg "$@"; }
-
 
 START_DIR="${PERMISSION_STATE_STARTDIR:-$PWD}"
 
@@ -103,11 +102,11 @@ if [[ -n "${HOME:-}" && "$LOCAL_ROOT" == "$HOME" ]]; then
 fi
 if [[ "$LOCAL_ROOT" != "$START_DIR" ]]; then
   case "${PERMISSION_STATE_OSTYPE-${OSTYPE:-}}" in
-  msys* | cygwin* | win32*)
-    LOCAL_ROOT="$START_DIR"
-    local_basis="start directory (on Windows)"
-    ;;
-  *) ;;
+    msys* | cygwin* | win32*)
+      LOCAL_ROOT="$START_DIR"
+      local_basis="start directory (on Windows)"
+      ;;
+    *) ;;
   esac
 fi
 if [[ "$LOCAL_ROOT" != "$START_DIR" ]]; then
@@ -129,7 +128,6 @@ USER_CONFIG_ROOT="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
 
 MANAGED_FILE="$(mscope::base_file "${PERMISSION_STATE_MANAGED_PATH:-}")"
 MANAGED_DROPIN="$(mscope::dropin_dir "${PERMISSION_STATE_MANAGED_PATH:-}")"
-
 
 classify_json_file() {
   local path="$1"
@@ -160,10 +158,10 @@ emit_rules_of_kind() {
   while IFS= read -r rule; do
     [[ -n "$rule" ]] || continue
     case "$rule" in
-    *"$NL_SENTINEL"*)
-      note "$scope $surface $kind rule contains a literal newline or carriage return and cannot be represented as one record; reported here rather than split or silently stripped into text that matches no rule in the $noun: ${rule#"$NL_SENTINEL"}"
-      ;;
-    *) printf 'rule %s %s %s %s\n' "$scope" "$surface" "$kind" "$rule" ;;
+      *"$NL_SENTINEL"*)
+        note "$scope $surface $kind rule contains a literal newline or carriage return and cannot be represented as one record; reported here rather than split or silently stripped into text that matches no rule in the $noun: ${rule#"$NL_SENTINEL"}"
+        ;;
+      *) printf 'rule %s %s %s %s\n' "$scope" "$surface" "$kind" "$rule" ;;
     esac
   done < <(jq -r --arg k "$kind" --arg nl "$NL_SENTINEL" "$RULES_JQ" 2>/dev/null |
     tr -d '\r')
@@ -219,24 +217,23 @@ emit_json_scope() {
   status="$(classify_json_file "$path")"
   emit "$scope" "$surface" "$status" "$path"
   case "$status:$scope" in
-  invalid-json:managed)
-    note "Managed source $surface at $path is not a JSON object. From Claude Code v2.1.259 a managed settings file or drop-in that cannot be parsed refuses startup (exit 1) and names the source. This is not silent non-enforcement."
-    ;;
-  invalid-json:user)
-    note "User settings at $path are not valid JSON. An interactive session shows a Settings Error; after continue, /status names the file. A -p run skips the broken file. The retention sweep pauses and warns in /status unless managed settings supply cleanupPeriodDays."
-    ;;
-  invalid-json:*)
-    note "Settings source $scope $surface at $path is not valid JSON. An interactive session shows a Settings Error; after continue, /status names the file. A -p run skips the broken file."
-    ;;
-  present:*)
-    emit_file_rules "$scope" "$surface" "$path"
-    emit_file_conf "$scope" "$surface" < <(crlf_strip <"$path")
-    ;;
-  *) ;;
+    invalid-json:managed)
+      note "Managed source $surface at $path is not a JSON object. From Claude Code v2.1.259 a managed settings file or drop-in that cannot be parsed refuses startup (exit 1) and names the source. This is not silent non-enforcement."
+      ;;
+    invalid-json:user)
+      note "User settings at $path are not valid JSON. An interactive session shows a Settings Error; after continue, /status names the file. A -p run skips the broken file. The retention sweep pauses and warns in /status unless managed settings supply cleanupPeriodDays."
+      ;;
+    invalid-json:*)
+      note "Settings source $scope $surface at $path is not valid JSON. An interactive session shows a Settings Error; after continue, /status names the file. A -p run skips the broken file."
+      ;;
+    present:*)
+      emit_file_rules "$scope" "$surface" "$path"
+      emit_file_conf "$scope" "$surface" < <(crlf_strip <"$path")
+      ;;
+    *) ;;
   esac
   return 0
 }
-
 
 emit_json_scope managed file "$MANAGED_FILE"
 
@@ -250,7 +247,6 @@ if [[ -d "$MANAGED_DROPIN" ]]; then
 else
   emit managed dropin-dir absent "$MANAGED_DROPIN"
 fi
-
 
 registry_keys="${PERMISSION_STATE_REGISTRY_KEYS-$(mscope::registry_keys)}"
 if [[ -z "$registry_keys" ]]; then
@@ -311,7 +307,6 @@ else
   emit managed remote-cache skipped "-"
 fi
 note "Server-managed settings are fetched at sign-in and cached at ${remote_cache:-the configuration directory remote-settings.json} (the managed remote-cache record above). The cache is user-writable and can be stale; this reader does not fold it into the effective set. The cache is not the live policy. 'managed' above means the local managed surfaces only. Run /status and read Setting sources plus the Organization policy line for why a policy did not load and which credential is in use; claude doctor shows the same Organization policy line."
-
 
 if [[ -n "$USER_CONFIG_ROOT" ]]; then
   emit_json_scope user settings "$USER_CONFIG_ROOT/settings.json"

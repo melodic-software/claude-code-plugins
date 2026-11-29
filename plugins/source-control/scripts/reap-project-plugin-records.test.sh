@@ -456,8 +456,8 @@ fi
 normalize_candidate() {
   local path="$1"
   case "$UNAME_S" in
-  MINGW* | MSYS* | CYGWIN*) while [[ "$path" == */ || "$path" == *\\ ]]; do path="${path%?}"; done ;;
-  *) while [[ "$path" == */ ]]; do path="${path%?}"; done ;;
+    MINGW* | MSYS* | CYGWIN*) while [[ "$path" == */ || "$path" == *\\ ]]; do path="${path%?}"; done ;;
+    *) while [[ "$path" == */ ]]; do path="${path%?}"; done ;;
   esac
   printf '%s' "$path"
 }

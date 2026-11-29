@@ -69,7 +69,6 @@ write_snapshot() {
     "$2" "$3" "$5" "$6" "$5" "$4" "$6" >"$1"
 }
 
-
 out="$WORK/parsed.json"
 if ! node "$ENGINE" parse-context --file "$FIXTURE" --out "$out" >/dev/null; then
   fail "parse-context exited nonzero on the current-format fixture"
@@ -88,7 +87,6 @@ else
     "model line parsed" "model line misparsed"
 fi
 
-
 warned="$WORK/warned.md"
 {
   echo "Warning: no stdin data received after 3 seconds."
@@ -102,7 +100,6 @@ else
   fail "warning-line trap not handled"
 fi
 
-
 sig1="$(jsonget "$out" 'j.skillListing.signature')"
 sig2="$(jsonget "$out2" 'j.skillListing.signature')"
 if [[ -n "$sig1" && "$sig1" == "$sig2" ]]; then
@@ -110,7 +107,6 @@ if [[ -n "$sig1" && "$sig1" == "$sig2" ]]; then
 else
   fail "signature not deterministic: '$sig1' vs '$sig2'"
 fi
-
 
 printf 'Totally different output\nwith no markdown tables at all\n' >"$WORK/garbage.md"
 assert_degrade "$WORK/garbage-out.json" 'context-budget.error/1' \
@@ -123,7 +119,6 @@ assert_degrade "$WORK/norow-out.json" 'System tools' \
   "missing System tools row refuses rather than guessing" \
   "missing System tools row: expected exit 3 naming the row" \
   node "$ENGINE" parse-context --file "$WORK/norow.md"
-
 
 donly="$WORK/deferred-only.json"
 if node "$ENGINE" parse-context --file "$SCRIPT_DIR/fixtures/context-deferred-only.md" --out "$donly" >/dev/null; then
@@ -187,7 +182,6 @@ if grep -q 'skill listing differs' "$row3"; then
 else
   fail "signature-mismatch reason missing"
 fi
-
 
 jsonmutate "$WORK/a.json" "$WORK/d.json" "j.binary.path='/opt/other/claude'"
 node "$ENGINE" compare --before "$WORK/a.json" --after "$WORK/d.json" --out "$WORK/row-path.json" >/dev/null
@@ -269,7 +263,6 @@ assert_exit 2 "ledger rejects a relative --dir" \
   "ledger accepted a relative --dir" \
   node "$ENGINE" ledger --append "$row" --dir "relative/dir"
 
-
 FAKEDIR="$WORK/fakebin"
 mkdir -p "$FAKEDIR"
 cat >"$FAKEDIR/fake-claude.js" <<'EOF'
@@ -325,16 +318,16 @@ if (key) lines.push('', `Caveat: deny-run disclosure for ${key}`);
 process.stdout.write(lines.join('\n') + '\n');
 EOF
 case "$(uname -s)" in
-MINGW* | MSYS* | CYGWIN* | Windows_NT*)
-  FAKE="$FAKEDIR/fake-claude.cmd"
-  printf '@node "%%~dp0fake-claude.js" %%*\r\n' >"$FAKE"
-  ;;
-*)
-  FAKE="$FAKEDIR/fake-claude"
-  printf '#!/usr/bin/env node\n' >"$FAKE"
-  cat "$FAKEDIR/fake-claude.js" >>"$FAKE"
-  chmod +x "$FAKE"
-  ;;
+  MINGW* | MSYS* | CYGWIN* | Windows_NT*)
+    FAKE="$FAKEDIR/fake-claude.cmd"
+    printf '@node "%%~dp0fake-claude.js" %%*\r\n' >"$FAKE"
+    ;;
+  *)
+    FAKE="$FAKEDIR/fake-claude"
+    printf '#!/usr/bin/env node\n' >"$FAKE"
+    cat "$FAKEDIR/fake-claude.js" >>"$FAKE"
+    chmod +x "$FAKE"
+    ;;
 esac
 
 attr() {
@@ -549,7 +542,6 @@ else
   fail "attribute --verify-additivity (skilltok scenario) exited nonzero"
 fi
 
-
 minicat="$WORK/mini-levers.json"
 node -e '
 const fs = require("fs");
@@ -664,7 +656,6 @@ if node "$ENGINE" verify-catalogue --binary "$WORK/shim-claude.cmd" --catalogue 
 else
   fail "verify-catalogue on a .cmd shim exited nonzero"
 fi
-
 
 assert_degrade "$WORK/nobin.json" 'binary-not-found' \
   "snapshot with a missing --binary degrades with a structured error" \
