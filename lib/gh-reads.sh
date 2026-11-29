@@ -290,7 +290,7 @@ settle() {
 }
 
 if [[ $mode == record ]]; then
-  status='' newtag='' res='' used='' reset='' ra='' remaining='' limit='' b=${in_b:-}
+  status='' newtag='' res='' used='' reset='' ra='' remaining='' limit='' b=${in_b:-} latched=0 server=0
   [[ -n $in_h && -r $in_h ]] && hdrs <"$in_h"
   ef=''
   [[ -n $in_err && -r $in_err ]] && ef=$in_err

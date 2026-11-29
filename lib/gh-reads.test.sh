@@ -311,10 +311,14 @@ printf server >"$STUB/mode"
 REMAINING=3000 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_file_absent "server-error: a 503 without Retry-After sets no hold" "$ST/cooldown-core"
 
+VECTORS="$SCRIPT_DIR/../.github/actions/log-api-budget/rate-guard.vectors.json"
+vector_body() { jq -j --arg n "$1" '.vectors[] | select(.name == $n) | .input.body | if type == "string" then . else tojson end' "$VECTORS"; }
+GQL_REFUSAL=$(vector_body 'graphql RATE_LIMITED with no headers: graphql pool from the url, for an hour')
+
 fresh
 now=$(date -u +%s)
 printf gqlbody >"$STUB/mode"
-BODYTEXT='{"data":null,"errors":[{"type":"RATE_LIMITED"}]}' \
+BODYTEXT=$GQL_REFUSAL \
   probe api graphql -f 'query=query Q { viewer { login } }' >/dev/null 2>&1
 within "graphql-body: a 200 whose body says RATE_LIMITED holds the graphql pool" "$ST/cooldown-graphql" $((now + 900)) $((now + 901))
 assert_file_absent "graphql-body: core keeps running" "$ST/cooldown-core"
@@ -396,11 +400,14 @@ assert_eq "record-argv: logged under ghx's tag" "ghx 403-ratelimited" "$(log_fie
 fresh
 now=$(date -u +%s)
 printf 'HTTP/2.0 200 OK\r\n\r\n' >"$TEST_TMPDIR/h"
-printf '{"errors":[{"type":"RATE_LIMITED"}]}' >"$TEST_TMPDIR/b"
+printf '%s' "$GQL_REFUSAL" >"$TEST_TMPDIR/b"
 reads --record 0 /dev/null "$TEST_TMPDIR/h" "$TEST_TMPDIR/b" -- api graphql -f 'query=query Q { viewer { login } }' 2>/dev/null
 within "record-body: a GraphQL body refusal holds the graphql pool" "$ST/cooldown-graphql" $((now + 900)) $((now + 901))
+fresh
+reads --record 0 /dev/null -- pr view 7 2>/dev/null
+assert_exit "record-argv: a success recorded with no headers exits 0" 0 "$?"
+assert_eq "record-argv: and logs it as ok" ok "$(log_field 1 5)"
 
-VECTORS="$SCRIPT_DIR/../.github/actions/log-api-budget/rate-guard.vectors.json"
 if [[ -r $VECTORS ]] && command -v jq >/dev/null; then
   # Every vector through decide() with the vectors' own fallbacks: 60 s, and 3600 s for an unknown primary limit.
   # shellcheck disable=SC2016 # expanded by the child bash
