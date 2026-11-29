@@ -18,13 +18,16 @@ variable records the device a cloud session was started from (`remote_mobile` ob
 
 ## Decision
 
-- One resolver, `lib/chat-surface.sh` with its data file `lib/chat-surface.env`, synced into each
-  consuming plugin, prints exactly one of `terminal`, `desktop`, `web`, `mobile` and always exits 0.
+- One resolver, `lib/chat-surface.sh`, synced into each consuming plugin, prints exactly one of
+  `terminal`, `desktop`, `web`, `mobile` and always exits 0.
 - Order: an explicit request in the session, then the `CHAT_SURFACE` environment variable when it
   holds one of the four values, then detection; anything unreadable is `terminal`, and a mirrored
   terminal session stays `terminal`.
 - `CHAT_SURFACE` and its four values are a user-facing contract: people set them in their own
-  settings, so renaming either breaks those settings.
+  settings, so renaming either breaks those settings. The resolver reads it directly, so it holds
+  even when detection cannot run.
+- Detection reads Claude Code's variable names and entrypoint values from `lib/chat-surface.env`,
+  since those names are upstream's and undocumented.
 - A visual skill runs the resolver as a body step and, on anything but `terminal`, reads its
   plugin's `reference/chat-surface/<value>.md` and its own spoke of the same name. Nothing loads at
   session start and nothing on the terminal.
@@ -42,7 +45,11 @@ variable records the device a cloud session was started from (`remote_mobile` ob
 
 ## Consequences
 
-- Each plugin that adopts the resolver registers its copies in `scripts/shared-copies.txt`.
+- Each plugin that adopts the resolver registers its copies in `scripts/shared-copies.txt` and
+  `scripts/cross-plugin-source-registry.txt`.
+- The session-flow `surface` probe (`plugins/session-flow/reference/gather.md`) maps the same values
+  in prose and ignores `CHAT_SURFACE`; the handoff skill switches to the resolver and the probe row
+  is retired in the next session-flow change.
 - Web and Desktop rules files are added by their own passes; until then those surfaces read none.
 - Recheck when Claude Code documents a variable naming the viewing client, or changes the
   entrypoint values.

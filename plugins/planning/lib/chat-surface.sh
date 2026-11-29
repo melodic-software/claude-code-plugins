@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # GENERATED from lib/chat-surface.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# Prints the chat surface this session renders in, one of terminal, desktop, web or mobile, read
-# from the names and values in chat-surface.env beside this file. Always exits 0; terminal when
-# that file is missing or malformed.
+# Prints the chat surface this session renders in, one of terminal, desktop, web or mobile. A valid
+# CHAT_SURFACE wins; otherwise detection reads the Claude Code variable names and values in
+# chat-surface.env beside this file. Always exits 0; terminal when detection cannot run.
 
-unset CHAT_SURFACE_OVERRIDE_VAR CHAT_SURFACE_ENTRYPOINT_VAR CHAT_SURFACE_REMOTE_VAR \
+unset CHAT_SURFACE_ENTRYPOINT_VAR CHAT_SURFACE_REMOTE_VAR \
   CHAT_SURFACE_REMOTE_VALUE CHAT_SURFACE_DESKTOP_ENTRYPOINTS CHAT_SURFACE_MOBILE_ENTRYPOINTS
 # shellcheck source=/dev/null
-. "${BASH_SOURCE[0]%/*}/chat-surface.env" 2>/dev/null || true
+. "$(dirname -- "${BASH_SOURCE[0]}")/chat-surface.env" 2>/dev/null || true
 
 chat_surface::read() {
   local name="$1"
@@ -17,11 +17,10 @@ chat_surface::read() {
 }
 
 chat_surface::resolve() {
-  local override entrypoint remote
-  override="$(chat_surface::read "${CHAT_SURFACE_OVERRIDE_VAR-}")"
-  case $override in
+  local entrypoint remote
+  case ${CHAT_SURFACE-} in
     terminal | desktop | web | mobile)
-      printf '%s\n' "$override"
+      printf '%s\n' "$CHAT_SURFACE"
       return
       ;;
   esac
