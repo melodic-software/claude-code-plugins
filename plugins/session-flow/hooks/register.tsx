@@ -3,8 +3,9 @@ import type { EngineInterface, Register } from 'claude-code'
 import { askedRow, band } from './observer-band.tsx'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.ts'
 import { about, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
-import { accountScan, codify, commandKey, errorKey, type HarnessEvent, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
+import { accountScan, codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
 import { teamLayer } from './observer-team.ts'
+import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, touched } from './observer-peers.ts'
 
 const DAY_MS = 86_400_000
 const USAGE = `Usage: /observer [on|off]. Bare /observer shows this session's and the last day's checks.`
@@ -14,11 +15,13 @@ const PLUGIN = 'session-flow'
 
 type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }
 
-const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0 })
+const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', mainDir: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0 })
 let st = fresh()
 let m = initial()
 let hs = harnessInitial()
 let opts: Options
+let me: Peer | undefined
+let notified: string[] = []
 
 const list = async ($: EngineInterface, key: string) => {
   const v = await $.store.get(key)
@@ -226,6 +229,7 @@ const syncSession = async ($: EngineInterface) => {
   st.sid = sid
   st.liveFile = `${st.dataDir}/live-${sid}.jsonl`
   st.otherRules = undefined
+  if (me !== undefined) await join($, me.sessionId)
   const rates = hs.rates
   hs = harnessInitial()
   await run($, { kind: 'session-changed' })
@@ -275,13 +279,42 @@ const runHarness = async ($: EngineInterface, e: HarnessEvent) => {
   const r = harness(hs, e, opts, where())
   hs = r.state
   for (const row of r.rows) await record($, { at: await iso($), ...row }).catch(() => undefined)
-  if (r.findings.length === 0 || !m.on || (await $.store.get('paused')) === true) return
+  await report($, r.findings)
+}
+
+const report = async ($: EngineInterface, found: readonly HarnessFinding[]) => {
+  if (found.length === 0 || !m.on || (await $.store.get('paused')) === true) return
   const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
-  for (const { check, finding } of r.findings) {
-    const perSession = check === 'context' || check === 'rate-limit' || check === 'loop'
+  for (const { check, finding } of found) {
+    const perSession = check === 'context' || check === 'rate-limit' || check === 'loop' || check === 'collision'
     if (isKnown(finding.finding, ...(perSession ? [] : [seen]), disputed, notRelevant)) continue
     await accept($, { trigger: 'harness', turnId: '', step: -1, gen: m.gen, open: null, source: check }, finding).catch(() => undefined)
   }
+}
+
+const join = async ($: EngineInterface, old?: string) => {
+  if (old !== undefined) await $.store.delete(peerKey(old)).catch(() => undefined)
+  me = peerInitial(st.sid, st.repoDir, st.projectDir, await $.clock.now())
+  notified = []
+  await $.store.set(peerKey(st.sid), me)
+}
+
+const checkPeers = async ($: EngineInterface, tool: string, input: Readonly<Record<string, unknown>>) => {
+  await syncSession($)
+  if (me === undefined) return
+  const now = await $.clock.now()
+  const items = touched(tool, input, st.mainDir)
+  if (items.length > 0) {
+    me = addItems(me, items, now)
+    await $.store.set(peerKey(me.sessionId), me)
+  }
+  if (me.files.length + me.branches.length + me.prs.length + me.issues.length === 0) return
+  const keys = (await $.store.keys()).filter(k => k.startsWith(PEER_PREFIX) && k !== peerKey(me!.sessionId))
+  const records = await Promise.all(keys.map(async key => ({ key, value: await $.store.get(key) })))
+  const r = collisions(me, records, now, notified)
+  notified = r.notified
+  for (const key of r.stale) await $.store.delete(key).catch(() => undefined)
+  await report($, r.findings.map(finding => ({ check: 'collision' as const, finding })))
 }
 
 const otherRules = async ($: EngineInterface) => {
@@ -336,6 +369,8 @@ export const register: Register = (on, options) => {
   st = fresh()
   m = initial()
   hs = harnessInitial()
+  me = undefined
+  notified = []
   if (options.observer_enabled !== true) return
   const read = readOptions(options)
   opts = read.options
@@ -350,7 +385,9 @@ export const register: Register = (on, options) => {
     if (opts.harnessCheck) st.platform = (await $.session.info().catch(() => undefined))?.platform ?? 'unknown'
     st.sid = ''
     await syncSession($)
-    st.ledgerDir = `${await mainCheckout($, env.CLAUDE_PROJECT_DIR || e.cwd)}/.work/running-retros`
+    st.mainDir = await mainCheckout($, env.CLAUDE_PROJECT_DIR || e.cwd)
+    st.ledgerDir = `${st.mainDir}/.work/running-retros`
+    if (opts.collisionCheck) await join($)
     void prune($, await $.clock.now())
     st.icon = (await $.env.get('TERM')) === 'dumb' ? '*' : '◆'
     void readTeam($, env, options).catch(() => undefined)
@@ -383,6 +420,8 @@ export const register: Register = (on, options) => {
 
   on('session.end', async ($, e, next) => {
     await run($, { kind: 'session-ended' })
+    if (me !== undefined) await $.store.delete(peerKey(me.sessionId)).catch(() => undefined)
+    me = undefined
     return next(e)
   })
 
@@ -396,6 +435,7 @@ export const register: Register = (on, options) => {
     const main = e.agentId === undefined
     await run($, { kind: 'tool-called', main, name: e.tool })
     const command = (e as { command?: unknown }).command
+    if (main && me !== undefined) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
     if (main && e.tool === 'Bash' && typeof command === 'string') {
       const deny = await gate($, command.trim())
       if (deny !== undefined) return { deny }
