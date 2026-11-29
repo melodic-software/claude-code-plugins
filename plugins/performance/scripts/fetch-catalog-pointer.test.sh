@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/performance/skills/go-faster/reference/catalog/* plugins/performance/evals/fixtures/catalog-pages/*
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
