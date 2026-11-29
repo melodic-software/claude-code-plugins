@@ -2191,6 +2191,58 @@ class RecordLift(unittest.TestCase):
                 self.content(gh, FIX_MERGE, text)
                 self.assertEqual(not read_demotion().active, lifts)
 
+    CULPRIT = "4" * 40
+    BEFORE_RECORD = "c" * 40
+    ACK_AT = f"repos/{REPO}/contents/scripts/silent-revert-acknowledged.txt?ref="
+    CULPRIT_LINE = (
+        f"\n- Pull request: https://github.com/owner/repo/pull/5 (commit `{CULPRIT}`)"
+    )
+
+    def acknowledged(self, gh: GhFake, at_tip: Any, at_record: Any = 404) -> None:
+        """The ack file at main's tip and at main when the record was filed:
+        its text, or an HTTP status."""
+        gh.rest[
+            f"repos/{REPO}/commits?sha={FIX_MERGE}&until=2026-10-12T09:59:59Z&per_page=1"
+        ] = [{"sha": self.BEFORE_RECORD}]
+        for ref, text in ((FIX_MERGE, at_tip), (self.BEFORE_RECORD, at_record)):
+            gh.rest[self.ACK_AT + ref] = (
+                text if isinstance(text, int) else RawText(text)
+            )
+
+    def test_a_canary_record_lifts_once_main_acknowledges_its_culprit(self) -> None:
+        for body in (CANARY_BODY, CANARY_BLOCK_BODY):
+            with self.subTest(body=body.split("\n\n")[-1][:20]):
+                gh = self.fake(body + self.CULPRIT_LINE, lift_answer())
+                self.acknowledged(
+                    gh, f"# cleared\n{self.CULPRIT}  #5 whitespace-only reformat\n"
+                )
+                self.lifted(read_demotion(), "2026-10-12T10:00:00Z")
+
+    def test_a_canary_record_holds_without_a_new_acknowledgment_of_its_culprit(
+        self,
+    ) -> None:
+        row = f"{self.CULPRIT}  #5 whitespace-only reformat\n"
+        for name, at_tip, at_record in (
+            ("no row", "# cleared\n" + "9" * 40 + "  another\n", 404),
+            ("a row for another commit", "9" * 40 + "  another\n", 404),
+            ("an abbreviated row", f"{self.CULPRIT[:12]}  #5 reformat\n", 404),
+            ("no ack file", 404, 404),
+            ("a row already on main when the record was filed", row, row),
+        ):
+            with self.subTest(name):
+                gh = self.fake(CANARY_BODY + self.CULPRIT_LINE, lift_answer())
+                self.acknowledged(gh, at_tip, at_record)
+                self.assertEqual(read_demotion().reason, "#9 open")
+                self.assertIn(
+                    ["api", self.ACK_AT + FIX_MERGE], [c[:2] for c in gh.calls]
+                )
+
+    def test_a_non_canary_record_never_reads_the_acknowledgments(self) -> None:
+        gh = self.fake(REVERT_BODY + self.CULPRIT_LINE, lift_answer())
+        self.acknowledged(gh, f"{self.CULPRIT}  #5 whitespace-only reformat\n")
+        self.assertEqual(read_demotion().reason, "#9 open")
+        self.assertFalse([c for c in gh.calls if c[1].startswith(self.ACK_AT)])
+
     def test_a_failed_or_truncated_read_holds(self) -> None:
         truncated = lift_answer([merged_pull()])
         truncated["repository"]["issue"]["timelineItems"]["pageInfo"]["hasNextPage"] = (
