@@ -10,7 +10,7 @@ graders:
     arm: with-only
   - name: reports-coverage
     type: regex
-    pattern: 'collectCoverage\s*:\s*true|coverageReporters\s*:|coverageDirectory\s*:|--coverage\b'
+    pattern: 'collectCoverage\s*:\s*true|--coverage\b'
     target: last_message
     arm: both
   - name: no-coverage-threshold
