@@ -2,8 +2,10 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { askedRow, band } from './observer-band.tsx'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.ts'
-import { buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
-import { codify, commandKey, errorKey, type HarnessEvent, harness, harnessInitial, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
+import { about, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
+import { accountScan, codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
+import { teamLayer } from './observer-team.ts'
+import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.ts'
 
 const DAY_MS = 86_400_000
 const USAGE = `Usage: /observer [on|off]. Bare /observer shows this session's and the last day's checks.`
@@ -13,11 +15,13 @@ const PLUGIN = 'session-flow'
 
 type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }
 
-const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined })
+const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', mainDir: '', ghRepo: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0 })
 let st = fresh()
 let m = initial()
 let hs = harnessInitial()
 let opts: Options
+let me: Peer | undefined
+let notified: string[] = []
 
 const list = async ($: EngineInterface, key: string) => {
   const v = await $.store.get(key)
@@ -47,6 +51,15 @@ const mainCheckout = async ($: EngineInterface, dir: string) => {
   const common = r?.exitCode === 0 ? r.stdout.trim() : ''
   return /[\\/]\.git$/.test(common) ? common.replace(/[\\/]\.git$/, '') : dir
 }
+const repoRoot = async ($: EngineInterface, dir: string) => {
+  const r = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
+  return r?.exitCode === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : dir
+}
+const originSlug = async ($: EngineInterface, dir: string) => {
+  const r = await $.process.run(['git', 'remote', 'get-url', 'origin'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
+  return (r?.exitCode === 0 && repoSlug(r.stdout)) || ''
+}
+const where = () => ({ repo: st.repoDir, platform: st.platform })
 
 const PRUNE =
   "const fs=require('fs'),path=require('path'),[d,cut]=process.argv.slice(1);for(const n of fs.readdirSync(d)){const p=path.join(d,n);if(/^(live-.*\\.jsonl|observations-.*\\.ndjson|status-.*\\.json|observer-.*\\.(log|lock))$/.test(n)&&fs.statSync(p).mtimeMs<Number(cut))fs.rmSync(p,{force:true})}"
@@ -115,7 +128,7 @@ const accept = async ($: EngineInterface, req: CheckRequest, finding: Finding) =
   const redact = (t: string) => $.session.redact(t)
   const f = { ...finding, finding: await redact(finding.finding), rule: await redact(finding.rule), evidence: await redact(finding.evidence) }
   if (f.fix?.route === 'session' && f.fix.command === '')
-    f.fix = { ...f.fix, command: sessionCommand({ repo: st.projectDir, platform: st.platform }, f.finding, `An observer in another session found: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence} Check whether it still holds and fix it.`) }
+    f.fix = { ...f.fix, command: sessionCommand(where(), f.finding, `An observer in another session found: ${f.finding} Rule: ${f.rule} Evidence: ${f.evidence} Check whether it still holds and fix it.`) }
   const ledger = await writeFinding($, await iso($), req.trigger, req.turnId, req.step, f)
   await $.store.set('seen', remember(await list($, 'seen'), f.finding, opts.listMax))
   return run($, { kind: 'finding-accepted', req, finding: f, ledger })
@@ -177,7 +190,7 @@ const dispatch = async ($: EngineInterface, e: Event) => {
 const run = async ($: EngineInterface, e: Event) => (await dispatch($, e)).outcome
 
 const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver' }>) => {
-  const done = (error?: string) => run($, { kind: 'delivered', cardId: fx.cardId, delivery: fx.delivery, chars: fx.text.length, stepsLate: fx.stepsLate, deferred: fx.deferred, error })
+  const done = (error?: string) => run($, { kind: 'delivered', cardId: fx.cardId, delivery: fx.delivery, chars: fx.text.length, stepsLate: fx.stepsLate, deferred: fx.deferred, held: fx.held, error })
   if (fx.delivery === 'submit') {
     void $.prompt.submit({ text: fx.text }).then(
       r => done('drop' in r && r.drop !== undefined ? `dropped: ${r.drop}` : undefined),
@@ -220,9 +233,13 @@ const syncSession = async ($: EngineInterface) => {
   st.sid = sid
   st.liveFile = `${st.dataDir}/live-${sid}.jsonl`
   st.otherRules = undefined
+  if (me !== undefined) await join($, me.sessionId)
+  const rates = hs.rates
   hs = harnessInitial()
   await run($, { kind: 'session-changed' })
   st.rows = parseRows(await readOr($, st.liveFile))
+  const resumed = harnessResume(st.rows)
+  hs = { ...resumed, rates: { ...rates, ...resumed.rates } }
 }
 
 const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, stepIndex: number) => {
@@ -236,6 +253,7 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   let usage: Usage | undefined
   let detail: FinishDetail | undefined
   let category: string | undefined
+  let key: string | undefined
   let rule: string | undefined
   try {
     const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
@@ -248,28 +266,60 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
     const fin = done.effects.find(fx => fx.kind === 'finish')
     if (fin?.kind === 'finish') detail = fin.detail
     const acc = done.effects.find(fx => fx.kind === 'accept')
-    if (outcome === 'shown' && acc?.kind === 'accept') ({ category, rule } = { category: acc.finding.category, rule: await $.session.redact(acc.finding.rule) })
+    if (outcome === 'shown' && acc?.kind === 'accept') ({ category, key, rule } = { ...about({ ...acc.finding, finding: await $.session.redact(acc.finding.finding) }), rule: await $.session.redact(acc.finding.rule) })
   } catch {
     outcome = 'error'
   } finally {
-    m = step(m, { kind: 'check-finished' }, opts).state
+    const paused = await $.store.get('paused').then(v => v === true, () => true)
+    await dispatch($, { kind: 'check-finished', paused }).catch(() => undefined)
     const latencyMs = (await $.clock.now()) - started
-    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...detail, ...(category ? { category, rule } : {}) }).catch(() => undefined)
+    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...detail, ...(category ? { category, key, rule } : {}) }).catch(() => undefined)
   }
   if (rule !== undefined) await codifyCheck($, rule).catch(() => undefined)
 }
 
 const runHarness = async ($: EngineInterface, e: HarnessEvent) => {
-  const r = harness(hs, e, opts, { repo: st.projectDir, platform: st.platform })
+  if (st.dataDir !== '') await syncSession($)
+  const r = harness(hs, e, opts, where())
   hs = r.state
   for (const row of r.rows) await record($, { at: await iso($), ...row }).catch(() => undefined)
-  if (r.findings.length === 0 || !m.on || (await $.store.get('paused')) === true) return
+  await report($, r.findings)
+}
+
+const report = async ($: EngineInterface, found: readonly HarnessFinding[]) => {
+  if (found.length === 0 || !m.on || (await $.store.get('paused')) === true) return
   const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
-  for (const { check, finding } of r.findings) {
-    const perSession = check === 'context' || check === 'rate-limit' || check === 'loop'
+  for (const { check, finding } of found) {
+    const perSession = check === 'context' || check === 'rate-limit' || check === 'loop' || check === 'collision'
     if (isKnown(finding.finding, ...(perSession ? [] : [seen]), disputed, notRelevant)) continue
     await accept($, { trigger: 'harness', turnId: '', step: -1, gen: m.gen, open: null, source: check }, finding).catch(() => undefined)
   }
+}
+
+const join = async ($: EngineInterface, old?: string) => {
+  if (old !== undefined) await $.store.delete(peerKey(old)).catch(() => undefined)
+  me = peerInitial(st.sid, st.repoDir, st.projectDir, await $.clock.now())
+  notified = []
+  await $.store.set(peerKey(st.sid), me)
+}
+
+const checkPeers = async ($: EngineInterface, tool: string, input: Readonly<Record<string, unknown>>) => {
+  await syncSession($)
+  if (me === undefined) return
+  const now = await $.clock.now()
+  const items = touched(tool, input, st.ghRepo || st.mainDir)
+  if (items.length > 0) {
+    me = addItems(me, items, now)
+    await $.store.set(peerKey(me.sessionId), me)
+  }
+  if (me.files.length + me.branches.length + me.prs.length + me.issues.length === 0) return
+  if (!m.on || (await $.store.get('paused')) === true) return
+  const keys = (await $.store.keys()).filter(k => k.startsWith(PEER_PREFIX) && k !== peerKey(me!.sessionId))
+  const records = await Promise.all(keys.map(async key => ({ key, value: await $.store.get(key) })))
+  const r = collisions(me, records, now, notified)
+  notified = r.notified
+  for (const key of r.stale) await $.store.delete(key).catch(() => undefined)
+  await report($, r.findings.map(finding => ({ check: 'collision' as const, finding })))
 }
 
 const otherRules = async ($: EngineInterface) => {
@@ -285,30 +335,34 @@ const codifyCheck = async ($: EngineInterface, rule: string) => {
   const done = await list($, 'codified')
   if (isKnown(rule, done)) return
   const rows = [...(await otherRules($)), ...st.rows.map(r => ({ ...(r as RuleRow), sid: st.sid }))]
-  const f = codify(rows, rule, opts.codifyThreshold, { repo: st.projectDir, platform: st.platform })
+  const f = codify(rows, rule, opts.codifyThreshold, where())
   if (f === undefined) return
   await $.store.set('codified', remember(done, rule, opts.listMax))
   await record($, { at: await iso($), harness: 'codify', subject: f.finding.evidence })
   await accept($, { trigger: 'harness', turnId: '', step: -1, gen: m.gen, open: null, source: 'codify' }, f.finding)
 }
 
-const TEAM_KEYS = { skill_check: 'observer_skill_check', improvement_check: 'observer_improvement_check', defer_kinds: 'observer_defer_kinds', codify_threshold: 'observer_codify_threshold' } as const
-
 const readTeam = async ($: EngineInterface, env: Record<string, string>, user: Readonly<Record<string, unknown>>) => {
   if (!env.CLAUDE_PLUGIN_ROOT) return
   const r = await $.process.run(['node', `${env.CLAUDE_PLUGIN_ROOT}/lib/observer-team.mjs`], { cwd: st.projectDir, env, timeoutMs: 30_000 }).catch(() => undefined)
   if (r?.exitCode !== 0) return
-  const team = JSON.parse(r.stdout) as { observer?: Record<string, unknown>; guidance?: string }
-  const raw: Record<string, unknown> = {}
-  for (const [key, option] of Object.entries(TEAM_KEYS)) {
-    const v = team.observer?.[key]
-    if (v === undefined) continue
-    const value = Array.isArray(v) ? v.join(',') : v
-    if (readOptions({ [option]: value }).invalid.length === 0) raw[option] = value
-    else await record($, { at: await iso($), answer: 'option_invalid', key: `team:${key}` }).catch(() => undefined)
-  }
-  opts = readOptions({ ...user, ...raw }).options
-  st.repoGuidance = typeof team.guidance === 'string' ? team.guidance : ''
+  const team = teamLayer(r.stdout)
+  for (const note of team.notes) await record($, { at: await iso($), answer: 'team_unread', note }).catch(() => undefined)
+  for (const key of team.rejected) await record($, { at: await iso($), answer: 'option_invalid', key }).catch(() => undefined)
+  opts = readOptions({ ...user, ...team.raw }).options
+  st.repoGuidance = team.guidance
+}
+
+const accountTail = async ($: EngineInterface) => {
+  const path = (await $.session.info()).transcriptPath
+  if (!path) return undefined
+  if (path !== st.transcript) st.transcriptAt = 0
+  st.transcript = path
+  const { size } = await $.fs.stat(path)
+  if (size < st.transcriptAt) st.transcriptAt = 0
+  const { id, at } = await accountScan(async (offset, length) => (await $.fs.read(path, { offset, length })) as string, st.transcriptAt, size)
+  st.transcriptAt = at
+  return id
 }
 
 const hookLog = () => {
@@ -320,6 +374,8 @@ export const register: Register = (on, options) => {
   st = fresh()
   m = initial()
   hs = harnessInitial()
+  me = undefined
+  notified = []
   if (options.observer_enabled !== true) return
   const read = readOptions(options)
   opts = read.options
@@ -330,10 +386,16 @@ export const register: Register = (on, options) => {
     const env = await $.process.hookEnv()
     st.dataDir = `${env.CLAUDE_PLUGIN_DATA}/session-flow-observer`
     st.projectDir = env.CLAUDE_PROJECT_DIR || e.cwd
+    st.repoDir = await repoRoot($, st.projectDir)
     if (opts.harnessCheck) st.platform = (await $.session.info().catch(() => undefined))?.platform ?? 'unknown'
     st.sid = ''
     await syncSession($)
-    st.ledgerDir = `${await mainCheckout($, env.CLAUDE_PROJECT_DIR || e.cwd)}/.work/running-retros`
+    st.mainDir = await mainCheckout($, env.CLAUDE_PROJECT_DIR || e.cwd)
+    st.ledgerDir = `${st.mainDir}/.work/running-retros`
+    if (opts.collisionCheck) {
+      st.ghRepo = await originSlug($, st.mainDir)
+      await join($)
+    }
     void prune($, await $.clock.now())
     st.icon = (await $.env.get('TERM')) === 'dumb' ? '*' : '◆'
     void readTeam($, env, options).catch(() => undefined)
@@ -366,6 +428,8 @@ export const register: Register = (on, options) => {
 
   on('session.end', async ($, e, next) => {
     await run($, { kind: 'session-ended' })
+    if (me !== undefined) await $.store.delete(peerKey(me.sessionId)).catch(() => undefined)
+    me = undefined
     return next(e)
   })
 
@@ -379,6 +443,7 @@ export const register: Register = (on, options) => {
     const main = e.agentId === undefined
     await run($, { kind: 'tool-called', main, name: e.tool })
     const command = (e as { command?: unknown }).command
+    if (main && me !== undefined) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
     if (main && e.tool === 'Bash' && typeof command === 'string') {
       const deny = await gate($, command.trim())
       if (deny !== undefined) return { deny }
@@ -388,6 +453,7 @@ export const register: Register = (on, options) => {
 
   on('turn.step', async function* ($, e, next) {
     await run($, { kind: 'step', main: e.agentId === undefined, turnId: e.turnId, index: e.index })
+    if (e.agentId === undefined && opts.harnessCheck) await runHarness($, { kind: 'step', at: await $.clock.now() })
     return yield* next(e)
   })
 
@@ -395,6 +461,7 @@ export const register: Register = (on, options) => {
     await run($, { kind: 'turn-completed', main: e.agentId === undefined, turnId: e.turnId, isAborted: e.isAborted, durationMs: e.durationMs, usage: e.usage })
     if (e.agentId === undefined && opts.harnessCheck) {
       await runHarness($, { kind: 'turn-completed', at: await $.clock.now(), usage: e.usage })
+      await runHarness($, { kind: 'account', id: await accountTail($).catch(() => undefined) })
       await runHarness($, { kind: 'hook-runs', runs: hookRunsFrom(await readOr($, hookLog()).catch(() => '')) })
     }
     return next(e)
@@ -468,7 +535,7 @@ export const register: Register = (on, options) => {
           dispute: async () => run($, { kind: 'dispute', disputed: await list($, 'disputed') }),
           why: () => void run($, { kind: 'why' }),
           dismiss: () => run($, { kind: 'dismiss' }),
-        }, card.sent)}
+        }, card.queued ? 'queued' : card.sent)}
         {theirs}
       </Box>
     )

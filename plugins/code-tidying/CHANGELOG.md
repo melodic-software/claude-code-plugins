@@ -3,6 +3,113 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.6.0] - 2026-11-29
+
+### Added
+
+- `plugins/code-tidying/skills/remove-comments/scripts/detect.sh`: `--json` (structured object with `findings`, per-file `files` counts, `totals`, and `notes`) and `--repo <dir>` flags.
+- `plugins/code-tidying/scripts/rank-comment-targets.py`: `--repo <dir>` flag to rank a repository from another working directory (exits 2 when `<dir>` is not a directory).
+
+### Changed
+
+- `plugins/code-tidying/skills/remove-comments/scripts/detect.sh`: rebuilt comment extraction and residue scanning on a single-process Python helper (`detect-comments.py`) with language-aware lexing (reusing `comment-census.py`'s `_ShellComments` and `lexer_for`/`tokens`, with per-language regex fallback when Pygments is unavailable), eliminating non-comment false positives on shell CLI flags (`--pr 12`, `--dry-run`), parameter expansions (`${var#0}`, `${#arr[@]}`), and URLs while bringing repo-wide execution under 10 seconds.
+- `plugins/code-tidying/scripts/rank-comment-targets.py`: defaults to `--layer scc` when `scc` is on `PATH` (falling back cleanly to Pygments when absent or failing), replaces per-pattern `git grep -f -` fan-in scanning with one combined `git grep -I -o -z -w -E` pass, and parallelizes `git diff-tree --numstat` churn collection.
+
+## [2.5.1] - 2026-11-29
+
+### Changed
+
+- The `pre-commit` comment lint reads its settings in one `comment-settings.sh --lint` run instead of three, and `comment-settings.sh` parses each layer file once instead of once per key. On a native Windows host the lint's settings read drops from about 24 s to under half a second; the settings, the lists and every stderr diagnostic are the same as before.
+- `comment-settings.sh --lint [<dir>]` prints the key lines followed by the `comment_lint_exclude`, `comment_lint_keep_opening` and `comment_lint_allow` items, each list line as `<list key><TAB><item>`.
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows.
+
+## [2.5.0] - 2026-11-29
+
+### Added
+
+- `comment-lint-ci.sh --level <head> <base>` prints the `comment_lint` level the merge base's
+  settings give (`off`, `report` or `block`) and runs no lint, so a CI step can skip installing the
+  lint's dependencies when the level is `off`.
+- `comment-lint-ci-scan.py` reports two more caller forms: `action`, a GitHub Actions step using an
+  action directory named `check-comment-lint`, and `reusable`, a job calling a reusable
+  `pr-run-checks.yml` or `pr-run-checks-go.yml` whose `with:` does not set `comment-lint: false`.
+  `/code-tidying:setup check` reports either as PASS instead of `no-caller`.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.4.1] - 2026-11-29
+
+### Fixed
+
+- The comment lint (`comment-lint.py`) passes a trailing comment on a `<scope>: read|write|none` entry of a workflow or job `permissions:` block in a `.github/workflows/*.yml` or `*.yaml` file, the reason zizmor's `undocumented-permissions` audit asks for. A comment on `contents: read`, on such a line outside a `permissions:` block, or in any other file is still flagged.
+
+## [2.4.0] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- `audit-dead-code` (`dead-code-scan.sh`): eliminate per-file `dc_lang_of_path` subshell forks via in-process `dc_lang_of_path_reply`, exclude generic fixture directories (`**/fixtures/**`, `**/__fixtures__/**`, `**/testdata/**`) across all analyzers, and add `--repo <dir>` (alias of `--root`), `--json`, and read-only `--unattended` flags.
+
+## [2.3.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [2.3.1] - 2026-11-28
+
+### Changed
+
+- **`audit-dead-code` eval fixtures no longer give away their verdicts.** The `dead-and-dynamic.*`, `py-entry.py`, `ts-entry.ts`, `ts-used.ts` and `ts-orphan.ts` fixtures dropped the comments that named which symbols are dead, alive or entry points, so an eval run has to reach each verdict from the capture and the code. The canned knip, vulture and gopls captures and the scan test follow the new line numbers. The JS/TS grep figures in `SKILL.md` and `context/analyzers.md` now read 4 candidates over the trap corpus, 75% precision and 100% recall, because no comment spells `formatLegacyRow` any more. Those figures are labeled as derived from the candidate set `scripts/dead-code-scan.test.sh` asserts, not recorded from a separate scan.
+
+## [2.3.0] - 2026-11-28
+
+### Added
+
+- `<home>/comment-policy.yaml` holds the comment policy: `comment_posture`, `comment_lint`,
+  `comment_adr_dir`, `comment_lint_allow`, `comment_lint_exclude`, `comment_lint_keep_opening`,
+  `comment_keep_list` and `class_c_max_lines`. `comment-policy.local.yaml` is its personal override
+  for `comment_posture`, `comment_keep_list` and `class_c_max_lines`. Both are validated by the new
+  `schemas/comment-policy.schema.json`; `code-tidying.yaml` keeps the remover and upkeep keys.
+- `<home>/comment-policy.org.yaml`, an org baseline below the team file that a sync writes into
+  every repository, validated by the same schema. Each lint list joins the org and team entries;
+  the team file may tighten the org `comment_lint` and `comment_posture`, never loosen them, and a
+  looser team value is named on stderr; for the other policy keys the team value wins.
+- `scripts/comment-settings.sh --files` prints the five settings file names in read order;
+  `comment-lint-ci.sh` and `scripts/check-affected.sh` copy the merge base's files from that list.
+- Retirement records `code-tidying-r001` and `code-tidying-r002`: `/code-tidying:setup check`
+  reports a `code-tidying.yaml` or `code-tidying.local.yaml` that still sets a policy key, and
+  `apply` moves the keys with the operator's confirmation.
+
+### Deprecated
+
+- Policy keys in `code-tidying.yaml` and `code-tidying.local.yaml`. A key a layer's comment-policy
+  file does not set is still read from the same layer's code-tidying file, and every run names that
+  file on stderr with the keys to move, and names a team-only key in `code-tidying.local.yaml`,
+  which no personal file supplies, as one to delete; the comment lint and
+  `/code-tidying:remove-comments` show the line.
+
+## [2.2.7] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [2.2.6] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [2.2.5] - 2026-11-28
+
+### Fixed
+
+- The comment lint passes actionlint's inline suppression directives (`actionlint:ignore`, `actionlint-ignore` and their `-next-line` forms) as machine-read directives instead of flagging them; a plain comment that names actionlint is still flagged ([#19742](https://github.com/melodic-software/claude-code-plugins/issues/19742)).
+
 ## [2.2.4] - 2026-11-28
 
 ### Changed

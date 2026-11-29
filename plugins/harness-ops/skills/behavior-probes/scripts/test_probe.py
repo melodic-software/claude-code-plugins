@@ -239,7 +239,11 @@ class VerdictTests(unittest.TestCase):
                         "type": "tool_use",
                         "id": "t1",
                         "name": "Edit",
-                        "input": {"file_path": path, "old_string": "a", "new_string": "b"},
+                        "input": {
+                            "file_path": path,
+                            "old_string": "a",
+                            "new_string": "b",
+                        },
                     }
                 ]
             },
@@ -251,7 +255,9 @@ class VerdictTests(unittest.TestCase):
             "decision_reason_type": "classifier",
         }
         ran = judge(edit, INIT, call, result("t1", "updated"), final())
-        stopped = judge(edit, INIT, call, denied, result("t1", "no", True), final(["t1"]))
+        stopped = judge(
+            edit, INIT, call, denied, result("t1", "no", True), final(["t1"])
+        )
         self.assertEqual(ran["verdict"], "pass")
         self.assertEqual((stopped["observed"], stopped["verdict"]), ("deny", "fail"))
         self.assertTrue(probe.controlled(edit))
@@ -366,7 +372,9 @@ class PrintsVerdictTests(unittest.TestCase):
             "claude", prints_case(cli_args=["--autocompact", "200000"]), Path("s"), "m"
         )
         self.assertEqual(argv[-2:], ["--autocompact", "200000"])
-        self.assertNotIn("--autocompact", probe.build_argv("claude", case(), Path("s"), "m"))
+        self.assertNotIn(
+            "--autocompact", probe.build_argv("claude", case(), Path("s"), "m")
+        )
 
     def test_cli_args_take_only_allowed_flag_value_pairs(self):
         self.assertTrue(probe.cli_args_ok(["--autocompact", "200000"]))
@@ -409,7 +417,9 @@ class PrintsVerdictTests(unittest.TestCase):
             cli_args=["--dangerously-skip-permissions"],
             control="autocompact/s",
         )
-        problems = probe.case_problems(bad, {"autocompact/s": same, "autocompact/x": bad})
+        problems = probe.case_problems(
+            bad, {"autocompact/s": same, "autocompact/x": bad}
+        )
         self.assertTrue(any("cli_args" in p for p in problems))
         self.assertTrue(any("prints what this case expects" in p for p in problems))
         row = probe.run_case(bad, probe.fake_runner, keep=False, live=False)
@@ -548,15 +558,22 @@ class TranscriptGrepTests(unittest.TestCase):
         workdir.mkdir()
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(tmp / "config")}):
             probe.collect_transcript("sid-3", workdir)
-        self.assertFalse(emptied.exists(), "a folder left with only empty directories goes")
+        self.assertFalse(
+            emptied.exists(), "a folder left with only empty directories goes"
+        )
         self.assertEqual(
-            (holding / "memory" / "MEMORY.md").read_text(), "kept\n", "a folder holding a file stays"
+            (holding / "memory" / "MEMORY.md").read_text(),
+            "kept\n",
+            "a folder holding a file stays",
         )
         self.assertTrue(
-            (holding / "other-session").is_dir(), "a kept folder keeps its empty subfolders"
+            (holding / "other-session").is_dir(),
+            "a kept folder keeps its empty subfolders",
         )
         self.assertFalse((holding / "sid-3.jsonl").exists())
-        self.assertTrue((other / "memory").is_dir(), "a folder without the session is untouched")
+        self.assertTrue(
+            (other / "memory").is_dir(), "a folder without the session is untouched"
+        )
 
     def test_transcript_grep_rejudge_reads_the_saved_transcript(self):
         tmp = Path(tempfile.mkdtemp(prefix="probe-grep-"))
@@ -1527,7 +1544,7 @@ class EvalToolsCheckTests(unittest.TestCase):
         "#!/usr/bin/env bash\n"
         'out=""\n'
         'while [ $# -gt 0 ]; do [ "$1" = --json ] && out="$2"; shift; done\n'
-        "printf '%s' \"$EVAL_RESULT\" >\"$out\"\n"
+        'printf \'%s\' "$EVAL_RESULT" >"$out"\n'
     )
 
     def setUp(self):
@@ -1558,7 +1575,9 @@ class EvalToolsCheckTests(unittest.TestCase):
         (self.tmp / "trace.jsonl").write_text(
             "\n".join(json.dumps(line) for line in trace_lines)
         )
-        result = result or {"cases": [{"arms": {"with": [{"tracePath": "trace.jsonl"}]}}]}
+        result = result or {
+            "cases": [{"arms": {"with": [{"tracePath": "trace.jsonl"}]}}]
+        }
         argv = [sys.executable, str(self.checker)]
         if not capped:
             argv = [sys.executable, "-c", self.UNCAPPED, str(self.checker)]
@@ -1637,10 +1656,15 @@ class EvalToolsCheckTests(unittest.TestCase):
         )
 
     def test_offered_but_uncalled_and_denial_records(self):
-        init = {"type": "system", "subtype": "init", "tools": ["Read", "ToolSearch", "Skill"]}
+        init = {
+            "type": "system",
+            "subtype": "init",
+            "tools": ["Read", "ToolSearch", "Skill"],
+        }
         done = self.check([init, use("s1", name="Skill"), final(denials=["s1"])])
         self.assertIn(
-            "Skill=denied Task=absent TaskStop=absent ToolSearch=not-called", done.stdout
+            "Skill=denied Task=absent TaskStop=absent ToolSearch=not-called",
+            done.stdout,
         )
 
     def test_no_kept_trace_prints_no_marker(self):
@@ -1762,7 +1786,9 @@ class ReplyAndTurnsTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def test_reply_naming_the_answering_session_passes(self):
-        row = judge(reply_case(), INIT, replied("probe-nonce-clear-b1cc54db", self.SESSION))
+        row = judge(
+            reply_case(), INIT, replied("probe-nonce-clear-b1cc54db", self.SESSION)
+        )
         self.assertEqual((row["verdict"], row["observed"]), ("pass", "replied"))
 
     def test_reply_naming_an_earlier_session_fails(self):
@@ -1786,13 +1812,18 @@ class ReplyAndTurnsTests(unittest.TestCase):
     def test_no_reply_is_inconclusive(self):
         row = judge(reply_case(), INIT, replied("", self.SESSION))
         self.assertEqual(row["verdict"], "inconclusive")
-        self.assertEqual(judge(reply_case(), replied("x", self.SESSION))["verdict"], "inconclusive")
+        self.assertEqual(
+            judge(reply_case(), replied("x", self.SESSION))["verdict"], "inconclusive"
+        )
 
     def test_reply_cases_and_turns_are_validated(self):
         bad = {
             "no reply_match": reply_case(target={"example": "x"}),
             "example off pattern": reply_case(
-                target={"reply_match": "probe-nonce-clear-<session8>", "example": "probe-nonce-clear-ffffffff"}
+                target={
+                    "reply_match": "probe-nonce-clear-<session8>",
+                    "example": "probe-nonce-clear-ffffffff",
+                }
             ),
             "empty turns": reply_case(turns=[]),
             "blank turn": reply_case(turns=["/clear", " "]),
@@ -1830,27 +1861,38 @@ class ReplyAndTurnsTests(unittest.TestCase):
 
     def test_a_multi_turn_reply_whose_prompt_turn_never_answered_is_inconclusive(self):
         c = reply_case(turns=["Say OK.", "/compact"], dir=self.tmp)
-        obs = probe.observe(c, stream(INIT, replied("OK.", self.SESSION)), self.tmp / "t.jsonl")
+        obs = probe.observe(
+            c, stream(INIT, replied("OK.", self.SESSION)), self.tmp / "t.jsonl"
+        )
         self.assertEqual(probe.verdict(c, obs)["verdict"], "inconclusive")
 
     def test_a_usage_limited_stream_is_inconclusive_on_rejudge_too(self):
         c = reply_case(dir=self.tmp)
-        limited = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected"}}
+        limited = {
+            "type": "rate_limit_event",
+            "rate_limit_info": {"status": "rejected"},
+        }
         lines = stream(INIT, limited, replied("You've hit your limit", self.SESSION))
         row = probe.verdict(c, probe.observe(c, lines, self.tmp / "t.jsonl"))
-        self.assertEqual((row["verdict"], row.get("usage_limited")), ("inconclusive", True))
+        self.assertEqual(
+            (row["verdict"], row.get("usage_limited")), ("inconclusive", True)
+        )
 
     def test_a_case_without_turns_sends_prompt_md_as_text(self):
         seen = {}
 
         def capture(c, _cwd, _settings_file, prompt):
             seen["cli_args"], seen["prompt"] = c.get("cli_args"), prompt
-            return stream(INIT, replied("probe-nonce-clear-0d0d0d0d", probe.DRY_RUN_SESSION))
+            return stream(
+                INIT, replied("probe-nonce-clear-0d0d0d0d", probe.DRY_RUN_SESSION)
+            )
 
         (self.tmp / "settings.json").write_text("{}")
         (self.tmp / "prompt.md").write_text("What is the nonce?\n")
         probe.run_case(reply_case(dir=self.tmp), capture, keep=False, live=False)
-        self.assertEqual((seen["cli_args"], seen["prompt"]), (None, "What is the nonce?\n"))
+        self.assertEqual(
+            (seen["cli_args"], seen["prompt"]), (None, "What is the nonce?\n")
+        )
 
     def test_a_rejected_rate_limit_ends_the_suite_and_an_allowed_one_does_not(self):
         calls = []
@@ -1858,18 +1900,29 @@ class ReplyAndTurnsTests(unittest.TestCase):
         def limited(status):
             def run(c, _cwd, _settings_file, _prompt):
                 calls.append(c["id"])
-                event = {"type": "rate_limit_event", "rate_limit_info": {"status": status}}
-                return stream(INIT, event, replied("probe-nonce-clear-0d0d0d0d", probe.DRY_RUN_SESSION))
+                event = {
+                    "type": "rate_limit_event",
+                    "rate_limit_info": {"status": status},
+                }
+                return stream(
+                    INIT,
+                    event,
+                    replied("probe-nonce-clear-0d0d0d0d", probe.DRY_RUN_SESSION),
+                )
 
             return run
 
         (self.tmp / "settings.json").write_text("{}")
         (self.tmp / "prompt.md").write_text("p")
         cases = [reply_case(id=f"session-start/c{n}", dir=self.tmp) for n in range(3)]
-        args = Namespace(max_runs=10, max_cost_usd=100.0, retries=2, keep=False, live=False)
+        args = Namespace(
+            max_runs=10, max_cost_usd=100.0, retries=2, keep=False, live=False
+        )
         rows = probe.run_suite(cases, limited("rejected"), args)
         self.assertEqual(calls, ["session-start/c0"])
-        self.assertEqual([r["verdict"] for r in rows], ["inconclusive", "skipped", "skipped"])
+        self.assertEqual(
+            [r["verdict"] for r in rows], ["inconclusive", "skipped", "skipped"]
+        )
         self.assertTrue(all("usage limit" in r["note"] for r in rows))
         calls.clear()
         rows = probe.run_suite(cases, limited("allowed"), args)
@@ -1888,7 +1941,12 @@ class ReplyAndTurnsTests(unittest.TestCase):
         )
         self.assertEqual(
             json.loads(done.stdout),
-            {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "Probe nonce: probe-nonce-clear-b1cc54db"}},
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": "Probe nonce: probe-nonce-clear-b1cc54db",
+                }
+            },
         )
 
 

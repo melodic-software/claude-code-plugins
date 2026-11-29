@@ -11,9 +11,9 @@ if [[ -z "${real}" || "${home}" == "$(cd "${real}" 2>/dev/null && pwd -P)" ]]; t
   exit 3
 fi
 case "${here}/" in
-"${home}/" | /) echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-"${home}/"*) ;;
-*) echo "refusing to scaffold in ${here}: outside HOME=${home}" >&2 && exit 3 ;;
+  "${home}/" | /) echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  "${home}/"*) ;;
+  *) echo "refusing to scaffold in ${here}: outside HOME=${home}" >&2 && exit 3 ;;
 esac
 
 mkdir -p docs

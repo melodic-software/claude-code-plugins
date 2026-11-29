@@ -9,17 +9,17 @@ wit_help_if_requested "$usage" "$@"
 field="" ids=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --field)
-    [[ $# -ge 2 && -n "$2" && -z "$field" ]] || wit_usage_error "--field needs one non-empty value"
-    field="$2"
-    shift 2
-    ;;
-  -*) wit_usage_error "unknown argument: $1" ;;
-  *)
-    wit_require_github_id "$1" || wit_usage_error "not a github item id: $1"
-    ids+=("$1")
-    shift
-    ;;
+    --field)
+      [[ $# -ge 2 && -n "$2" && -z "$field" ]] || wit_usage_error "--field needs one non-empty value"
+      field="$2"
+      shift 2
+      ;;
+    -*) wit_usage_error "unknown argument: $1" ;;
+    *)
+      wit_require_github_id "$1" || wit_usage_error "not a github item id: $1"
+      ids+=("$1")
+      shift
+      ;;
   esac
 done
 [[ -n "$field" ]] || wit_usage_error "$usage"

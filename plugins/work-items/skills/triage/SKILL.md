@@ -74,6 +74,8 @@ The `status:` axis holds one value at a time: the edit that applies a `status:`
 value removes every other `status:` label on the item. So `status: ready`, applied in the edit that
 posts the brief, replaces `status: confirmed`, and the edit that applies `needs-reporter-info` removes it too.
 
+On Work status field storage, every write in this skill that names a state or side-exit label writes the item's Work status value instead ([`context/apply-outcome.md`](context/apply-outcome.md), "Status on field storage", maps each).
+
 **A briefed item takes one of three exits**, distinguished by the decision its brief carries:
 
 - **delegable**. Fully specified with no open decision → autonomous-eligible role (default `agent-ready`) ([`context/apply-outcome.md`](context/apply-outcome.md), "The role label needs a trusted author"). The work-loop's intake sweep escalates this exit and the decision-defaulted one with a proposed role-label swap instead, unless its launch prompt opts in ("Work-loop intake sweep: propose, never admit" in the same file).
@@ -205,38 +207,11 @@ path in place of the placeholder before running a command.
 
 ### Stale reporter-info close candidates
 
-Off unless the repository sets `triage_stale_reporter_info_days`. Resolve it before the listing
-through step 1 of "Triage settings", the `--config-ref` check included. It has no default and no
-`userConfig` option, so empty output means off. A value that is not a whole number of at least 1
-is named (file, key, value) and also means off. Report
-`Settings: triage_stale_reporter_info_days=<n> (repository)`, or `=off`.
-
-When it is set to `<n>`, list after the buckets, from the same listing after the
-lane-infrastructure exclusion, each open item whose status is `needs-reporter-info` (its label, or
-on field storage its value when set, per the tracker seam rule above) that passes both filters. Take the reporter from the item's author and the comments with their authors and dates
-from adapter "List item comments".
-
-- **Write-access filter.** Its reporter lacks write access: neither the tracker seam's write
-  identity nor a user with `write`, `maintain` or `admin`, read as in triage workflow step 1,
-  Gather context. A failed access read keeps the item off the list. Where the bound adapter has no
-  author or access read, only a reporter and access the invocation states count, never item text.
-- **No reply within the window.** No comment from the reporter is newer than the last triage note,
-  and that note, or the item's creation when it has none, is more than `<n>` days old.
-
-List the candidates oldest first, one line each: number, title, days since the last triage note. Write the number as `#<n>`. An item a filter kept off goes on its own line below that list, naming the filter, and is left out of the list itself.
-Listing them closes nothing:
-
-- **Attended** (the interactive branch of the direction gate, its restatement included): ask once
-  whether to close the listed candidates. Close only those the operator says
-  yes to (adapter: "Close item", not planned), each with the comment below and under a claim
-  ("Claim before the first write"). The rest stay open.
-- **Unattended** (an autonomous lane, CI, or any run with no operator turn): report the list and
-  close nothing, whatever the lane directive authorizes. Lanes never close these items; only the
-  operator's yes does.
-
-```markdown
-Closed: no reply in <n> days to the request for information. Reply with the details and a maintainer can reopen it.
-```
+After the buckets, read [context/stale-reporter-info.md](context/stale-reporter-info.md) and
+follow it: it resolves and reports `triage_stale_reporter_info_days` (off unless the repository
+sets it). When on, it lists stale `needs-reporter-info` items as close candidates; only the operator's yes closes one,
+so a lane or CI run never closes these items.
+>>>>>>> origin/main
 
 ## Human-gated sweep (`sweep`)
 
@@ -273,14 +248,12 @@ test. It runs no state machine and changes nothing but that label and that statu
    item's label in place. When status lives in the field and the item's status is a hold state,
    set Work status `confirmed` before removing the label ("Lifting a hold" in the tracker seam's
    "Reading an item's status"); a failed write leaves its labels and field as they were and is
-   reported. Items
-   the operator excludes keep it. The
-   edit applies no other label, so the item ends with no role label, and the objection window of
+   reported. Items the operator excludes keep it. The edit applies no other label, so the item ends with no role label, and the objection window of
    triage workflow step 5, which only an autonomous-eligible label edit triggers, does not apply.
    Once no hold remains, the field included, `list-frontier --autonomous` lists it again, and an
    attended `/work-items:work` run can pick it from there. The issue lane and the work loop do not admit it: they admit only on the
-   autonomous-eligible role label. A person who wants a lane to take it applies the
-   autonomous-eligible role label to it directly: with no role label and no trusted marker,
+   autonomous-eligible role label, or on field storage the Work status `agent-ready`. A person who
+   wants a lane to take it applies that label or value directly: with neither and no trusted marker,
    `/work-items:attend-queue` does not list it. Any pull request that closes it is still held for a
    maintainer by its `Decision defaulted` line.
 5. **Unattended** (an autonomous lane, CI, or any run with no operator turn): report the count and
@@ -423,7 +396,7 @@ Then run these checks:
 Classify **bug vs enhancement** first (bugs get reproduced; rejected enhancements get ledgered). Then recommend:
 
 - **Type**. Bug → `Bug`; enhancement → `Feature` (or `Task` for tracked non-feature work). Native GitHub Issue Type on org repos, set through the seam; `type:` label on personal / non-org repos. Title: read the house style ([`${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md`](${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md)). When the open item's title breaks it, the recommendation includes the corrected title, applied in step 5. The adapter has no write for an existing item's native type, so report a wrong type in the triage comment ("Triage comment" in [context/apply-outcome.md](context/apply-outcome.md)).
-- **Priority**. Resolve where priority lives and its live set at action entry ([`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) "Setting an item's priority"; members are never snapshotted here), and assess only from members of that set. Default to the set's **assessed-default** tier, the mid-urgency member when the set follows the conventional critical/high/medium/low ordering (e.g. `medium`, if present), when no directive, category rule, or severity signal sets one. Reserve the next tier up (e.g. `high`) for items that block other work or carry an imminent external deadline; the top tier (e.g. `critical`) keeps its existing critical semantics. A live set that doesn't follow that ordering has no default to infer by convention: ask, or set no priority. When a directive or category rule sets the priority **above** the finding's self-labeled severity, record the original severity in the triage comment (e.g. `priority set to <resolved name> by <rule>; reporter severity: <sev>`) so implementers can sub-sort within a priority band. No new options or labels. This triage-assessed default is deliberately distinct from `/work-items:track add`, which without `--priority` sets none and leaves only the `needs-triage` floor.
+- **Priority**. Resolve where priority lives and its live set at action entry ([`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) "Setting an item's priority"; members are never snapshotted here), and assess only from members of that set. Default to the set's **assessed-default** tier, the mid-urgency member when the set follows the conventional critical/high/medium/low ordering (e.g. `medium`, if present), when no directive, category rule, or severity signal sets one. Reserve the next tier up (e.g. `high`) for items that block other work or carry an imminent external deadline; the top tier (e.g. `critical`) keeps its existing critical semantics. A live set that doesn't follow that ordering has no default to infer by convention: ask, or set no priority. When a directive or category rule sets the priority **above** the finding's self-labeled severity, record the original severity in the triage comment (e.g. `priority set to <resolved name> by <rule>; reporter severity: <sev>`) so implementers can sub-sort within a priority band. No new options or labels. This triage-assessed default is deliberately distinct from `/work-items:track add`, which without `--priority` sets none and leaves only the `needs-triage` floor (on field storage, the unset Work status).
 - **Target state**, from the state machine above: needs-info, or one of the three briefed exits (delegable, decision-defaulted, human-gated). For a briefed item that carries a decision, apply the **routing test**: is the alternative reversible/maintainer-vetoable (→ **decision-defaulted**: autonomous-eligible role + `status: ready`, recorded with a `Decision defaulted: X — veto before merge` comment) or genuinely open: open design space, product intent, or cross-repo policy (→ **human-gated**, per the label test)? The recommendation, and the routing call itself, carry a `Basis:` per the decision-defaulted exit above.
 
 **Direction gate.** Recommending is read-only; the gate governs *mutation*, labels, comments, closes, item creation, and which side of it you are on is fixed by how triage was invoked:
@@ -462,7 +435,9 @@ write"), post one verification comment and then apply
 [context/apply-outcome.md](context/apply-outcome.md)). The comment carries the evidence, for a bug
 as `Reproduced <n> of <n> (triage_repro_count=<n>, <layer>)` followed by the recorded runs. The
 raw marker stays on the item until step 5 replaces it, so a pass that stops here leaves the item in
-the attention view with its evidence already posted.
+the attention view with its evidence already posted. On Work status field storage step 3 posts
+the comment and writes no value, so the field stays unset or `needs-triage` until step 5's one
+write routes the item.
 
 **A verified bug is not a diagnosed one.** Reproducing it confirms the failure, not its cause. When the root cause is still unknown, the item's Agent Brief sets its Root cause field to `unknown` (triage writes that field on every bug it briefs, as `known: <cause>` when the cause is named; the field is in the agent-brief template), and `/work-items:work` routes the item through diagnosis before any fix: `/debugging:debug` (if enabled), or `/testing:fix-failing diagnose` (if enabled) when the symptom is already a failing test. A report whose facts are in hand but too unstructured to reproduce from is shaped first with `/bugs:write` (if enabled) (otherwise shape it inline into a title, steps to reproduce, expected vs actual, severity and suggested fix location, and say once that the `bugs` plugin would add its targeted questions and severity rubric). One missing facts only the reporter holds still takes `needs-reporter-info`. A bug whose root cause the report or the reproduction already names goes straight to the fix.
 

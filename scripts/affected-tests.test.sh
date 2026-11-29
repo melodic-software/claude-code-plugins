@@ -49,13 +49,12 @@ mk_widget_consumer() {
 
 mk_repo() {
   local dir
-  fixture_tree::build "$1" --sut "$SCRIPT" --git --label affected-tests-fixture || return 1
+  fixture_tree::build "$1" --sut "$SCRIPT" --sut run-plugin-tests.sh --git --label affected-tests-fixture || return 1
   dir="${!1}"
 
   mkdir -p "$dir/lib" "$dir/plugins/alpha/hooks" "$dir/plugins/beta/hooks"
   cp "$NO_SUITE" "$dir/scripts/affected-tests-no-suite.txt"
 
-  cp "$REPO_ROOT/scripts/run-plugin-tests.sh" "$dir/scripts/run-plugin-tests.sh"
   : >"$dir/scripts/run-plugin-tests-serial.txt"
 
   write_print_manifest "$dir/scripts/sync-widget.sh" "lib/widget.sh" \
@@ -114,9 +113,9 @@ unset big
 
 piped_q="$(grep -nE '^[^#]*\|[[:space:]]*grep[^|]*-[a-zA-Z]*q' "$SELF_DIR/affected-tests.test.sh")"
 case $? in
-0) fail "non-comment lines pipe into grep -q, a SIGPIPE race under pipefail: $piped_q" ;;
-1) ok "no non-comment line in this suite pipes into grep -q" ;;
-*) fail "the piped grep -q guard could not read $SELF_DIR/affected-tests.test.sh" ;;
+  0) fail "non-comment lines pipe into grep -q, a SIGPIPE race under pipefail: $piped_q" ;;
+  1) ok "no non-comment line in this suite pipes into grep -q" ;;
+  *) fail "the piped grep -q guard could not read $SELF_DIR/affected-tests.test.sh" ;;
 esac
 
 mk_repo repo

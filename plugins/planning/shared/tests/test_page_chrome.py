@@ -1,4 +1,4 @@
-# test-scope: plugins/planning/shared/web/app.js plugins/planning/shared/web/app.css plugins/planning/shared/web/proto.js
+# test-scope: plugins/planning/shared/web/index.html plugins/planning/shared/web/app.js plugins/planning/shared/web/app.css plugins/planning/shared/web/proto.js
 # test-scope: plugins/planning/reference/html-chrome.html
 """The shared-session page carries the canonical chrome's theme toggle, comment box and rules.
 
@@ -59,26 +59,44 @@ class TestSharedPageChrome(unittest.TestCase):
         self.assertEqual(flat(got.group(0)), flat(want.group(0)))
 
     def test_chrome_tokens_are_defined(self):
-        app = re.search(r"(?m)^\.app \{([^}]*)\}", self.css)
-        self.assertIsNotNone(app)
+        tokens = (HERE.parent.parent / "reference" / "html-tokens.css").read_text(
+            encoding="utf-8"
+        )
+        root = re.search(r"(?m)^:root \{([^}]*)\}", tokens)
+        self.assertIsNotNone(root)
         for token in ("--bg:", "--fg:", "--muted:"):
             with self.subTest(token=token):
-                self.assertIn(token, app.group(1))
+                self.assertIn(token, root.group(1))
+        for page in ("index.html", "proto.html"):
+            html_text = (WEB / page).read_text(encoding="utf-8")
+            self.assertIn('href="/html-tokens.css"', html_text)
+            self.assertIn('href="/branding.css"', html_text)
 
     def test_toggle_is_the_chrome_group_of_its_three_choices(self):
-        toggle = re.search(r'<div class="rv-theme" role="group" aria-label="([^"]+)">(.*?)</div>', self.chrome)
+        toggle = re.search(
+            r'<div class="rv-theme" role="group" aria-label="([^"]+)">(.*?)</div>',
+            self.chrome,
+        )
         self.assertIsNotNone(toggle, "the chrome reference has no toggle")
-        choices = re.findall(r'data-rv-theme="([a-z]+)" aria-pressed="(?:true|false)">([^<]+)<', toggle.group(2))
+        choices = re.findall(
+            r'data-rv-theme="([a-z]+)" aria-pressed="(?:true|false)">([^<]+)<',
+            toggle.group(2),
+        )
         self.assertEqual([c for c, _ in choices], ["system", "light", "dark"])
         self.assertIn('E("div", "rv-theme")', self.js)
-        self.assertIn(f'g.setAttribute("aria-label", {literal(toggle.group(1))})', self.js)
+        self.assertIn(
+            f'g.setAttribute("aria-label", {literal(toggle.group(1))})', self.js
+        )
         modes = ", ".join(f"[{literal(c)}, {literal(label)}]" for c, label in choices)
         self.assertIn(f"const MODES = [{modes}];", self.js)
         self.assertIn("b.dataset.rvTheme = k", self.js)
 
     def test_toggle_opens_on_system(self):
         self.assertIn('const m = pref("theme", "system");', self.js)
-        self.assertRegex(self.proto, r'p\.theme === "light" \|\| p\.theme === "dark" \? p\.theme : "system"')
+        self.assertRegex(
+            self.proto,
+            r'p\.theme === "light" \|\| p\.theme === "dark" \? p\.theme : "system"',
+        )
 
     def test_comment_box_is_the_chrome_comment_box(self):
         box = re.search(r'<section class="rv-comment".*?</section>', self.chrome, re.S)
@@ -86,7 +104,9 @@ class TestSharedPageChrome(unittest.TestCase):
         box = box.group(0)
         heading = re.search(r'<h2 id="([^"]+)">([^<]+)</h2>', box)
         label = re.search(r'<label for="([^"]+)">([^<]+)</label>', box)
-        field = re.search(r'<textarea id="([^"]+)" data-rv-note="([^"]+)" placeholder="([^"]+)">', box)
+        field = re.search(
+            r'<textarea id="([^"]+)" data-rv-note="([^"]+)" placeholder="([^"]+)">', box
+        )
         for part in (heading, label, field):
             self.assertIsNotNone(part)
         for want in (
@@ -104,7 +124,11 @@ class TestSharedPageChrome(unittest.TestCase):
                 self.assertIn(want, self.js)
 
     def test_no_accent_palette_or_session_theme_remains(self):
-        for name, text in (("app.js", self.js), ("app.css", self.css), ("proto.js", self.proto)):
+        for name, text in (
+            ("app.js", self.js),
+            ("app.css", self.css),
+            ("proto.js", self.proto),
+        ):
             for gone in GONE:
                 with self.subTest(file=name, gone=gone):
                     self.assertNotIn(gone, text)

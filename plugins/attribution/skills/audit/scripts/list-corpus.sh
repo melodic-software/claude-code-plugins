@@ -41,32 +41,32 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --paths-file)
-    require_opt_value "list-corpus.sh" "$@"
-    PATHS_FILE="$2"
-    shift 2
-    ;;
-  --show-config)
-    SHOW_CONFIG=1
-    shift
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  -*)
-    echo "list-corpus.sh: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
-  *)
-    if [[ -n "$TARGET" ]]; then
-      echo "list-corpus.sh: only one target is accepted (got '$TARGET' and '$1')" >&2
+    --paths-file)
+      require_opt_value "list-corpus.sh" "$@"
+      PATHS_FILE="$2"
+      shift 2
+      ;;
+    --show-config)
+      SHOW_CONFIG=1
+      shift
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "list-corpus.sh: unknown argument: $1" >&2
+      usage >&2
       exit 2
-    fi
-    TARGET="$1"
-    shift
-    ;;
+      ;;
+    *)
+      if [[ -n "$TARGET" ]]; then
+        echo "list-corpus.sh: only one target is accepted (got '$TARGET' and '$1')" >&2
+        exit 2
+      fi
+      TARGET="$1"
+      shift
+      ;;
   esac
 done
 
@@ -187,8 +187,8 @@ declare -A VENDORED_BY_ATTR=()
 if [[ "${#CANDIDATES[@]}" -gt 0 ]] && command -v git >/dev/null 2>&1; then
   while IFS= read -r -d '' attr_path && IFS= read -r -d '' _attr_name && IFS= read -r -d '' attr_value; do
     case "$attr_value" in
-    set | true) VENDORED_BY_ATTR["$attr_path"]=1 ;;
-    *) ;;
+      set | true) VENDORED_BY_ATTR["$attr_path"]=1 ;;
+      *) ;;
     esac
   done < <(printf '%s\0' "${CANDIDATES[@]}" | git -C "$ROOT" check-attr -z --stdin linguist-vendored 2>/dev/null)
 fi

@@ -20,10 +20,16 @@ class FileScan(NamedTuple):
 
 def _pruned(dirpath: str, name: str, prune: set[str]) -> bool:
     path = os.path.join(dirpath, name)
-    return name.startswith(".") or path in prune or os.path.lexists(os.path.join(path, ".git"))
+    return (
+        name.startswith(".")
+        or path in prune
+        or os.path.lexists(os.path.join(path, ".git"))
+    )
 
 
-def scan_files(watched: list[str], since: float, prune: set[str], budget: float) -> FileScan:
+def scan_files(
+    watched: list[str], since: float, prune: set[str], budget: float
+) -> FileScan:
     deadline = time.monotonic() + budget
     found = []
     for folder in watched:

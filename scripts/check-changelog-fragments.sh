@@ -2,14 +2,16 @@
 # Exit 0 clean, 1 findings, 2 environment or usage; findings on stderr.
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+SCRIPT_DIR=.
+[[ "${BASH_SOURCE[0]}" != */* ]] || SCRIPT_DIR="${BASH_SOURCE[0]%/*}/"
+SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 2
 cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 2
 # shellcheck source=lib/gate-entry.sh
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
 # shellcheck source=lib/changelog-fragments.sh
 . "$SCRIPT_DIR/lib/changelog-fragments.sh" || exit 2
 
-self="$(basename "$0")"
+self="${0##*/}"
 GE_FLAGS=("--check" "--check-required:ref" "--check-release:ref")
 GE_BAD_REF_MSG="$self: base ref '${2-}' is not a resolvable commit."
 # shellcheck disable=SC2310  # the non-zero return IS the handled case
@@ -25,17 +27,10 @@ if [[ "$mode" == --check ]]; then
   if [[ -d .changes ]]; then
     mapfile -t fragments < <(find .changes -type f | LC_ALL=C sort)
   fi
-  invalid=0
-  for path in ${fragments[@]+"${fragments[@]}"}; do
-    changelog_fragments::validate "$path"
-    case $? in
-    0) ;;
-    1) invalid=$((invalid + 1)) ;;
-    *) exit 2 ;;
-    esac
-  done
-  if ((invalid > 0)); then
-    echo "$invalid of ${#fragments[@]} changelog fragment(s) are invalid; see docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md for the format." >&2
+  changelog_fragments::validate_all ${fragments[@]+"${fragments[@]}"}
+  (($? < 2)) || exit 2
+  if ((CF_INVALID > 0)); then
+    echo "$CF_INVALID of ${#fragments[@]} changelog fragment(s) are invalid; see docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md for the format." >&2
     gate_entry::finish 1
   fi
   echo "All ${#fragments[@]} changelog fragment(s) under .changes/ are valid."
@@ -69,61 +64,70 @@ if ! git diff --name-status --no-renames -z "$merge_base" "$head_commit" >"$stat
   exit 2
 fi
 
-manifest_version() { git show "$1:$2" 2>/dev/null | jq -r '.version // empty' 2>/dev/null; }
-manifest_sans_version() { git show "$1:$2" 2>/dev/null | jq -cS 'del(.version)' 2>/dev/null; }
-
 release_pr=""
 # shellcheck disable=SC2310  # the non-zero return IS the handled case
 if changelog_fragments::is_release_pr; then
   release_pr=1
 fi
+versioned=()
+while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+  case "$path" in
+    plugins/*/.claude-plugin/plugin.json)
+      rest="${path#plugins/}"
+      [[ "$rest" != "${rest%%/*}/.claude-plugin/plugin.json" ]] || versioned+=("$path")
+      ;;
+    docs/contracts/*/CHANGELOG.md | docs/conventions/*/CHANGELOG.md)
+      ! _cf_convention "$path" || [[ "${path#docs/*/}" != "$_CF_NAME/CHANGELOG.md" ]] || versioned+=("$path")
+      ;;
+    *) ;;
+  esac
+done <"$status_file"
+changelog_fragments::compare_newest "$merge_base" "$head_commit" ${versioned[@]+"${versioned[@]}"}
+
 declare -A shipped=() covered=() bumped=()
 added_fragments=()
 while IFS= read -r -d '' status && IFS= read -r -d '' path; do
   case "$path" in
-  .changes/*/*)
-    rest="${path#.changes/}"
-    case "$status" in
-    A)
-      covered["${rest%%/*}"]=1
-      added_fragments+=("$path")
+    .changes/*/*)
+      rest="${path#.changes/}"
+      case "$status" in
+        A)
+          covered["${rest%%/*}"]=1
+          added_fragments+=("$path")
+          ;;
+        M) covered["${rest%%/*}"]=1 ;;
+        *) ;;
+      esac
       ;;
-    M) covered["${rest%%/*}"]=1 ;;
-    *) ;;
-    esac
-    ;;
-  plugins/*/.claude-plugin/plugin.json)
-    rest="${path#plugins/}"
-    name="${rest%%/*}"
-    [[ "$rest" == "$name/.claude-plugin/plugin.json" ]] || {
-      shipped["$name"]=1
-      continue
-    }
-    if [[ "$(manifest_version "$merge_base" "$path")" != "$(manifest_version "$head_commit" "$path")" ]]; then
-      bumped["$name"]=1
-      [[ -n "$release_pr" ]] || shipped["$name"]=1
-    fi
-    if [[ "$(manifest_sans_version "$merge_base" "$path")" != "$(manifest_sans_version "$head_commit" "$path")" ]]; then
-      shipped["$name"]=1
-    fi
-    ;;
-  plugins/*/*)
-    rest="${path#plugins/}"
-    name="${rest%%/*}"
-    [[ -n "$release_pr" && "$rest" == "$name/CHANGELOG.md" ]] || shipped["$name"]=1
-    ;;
-  docs/contracts/*/* | docs/conventions/*/*)
-    name="$(changelog_fragments::convention_of "$path")" || continue
-    rest="${path#docs/*/}"
-    if [[ "$rest" == "$name/CHANGELOG.md" ]]; then
-      if [[ "$(git show "$merge_base:$path" 2>/dev/null | changelog_fragments::newest_version -)" != "$(git show "$head_commit:$path" 2>/dev/null | changelog_fragments::newest_version -)" ]]; then
+    plugins/*/.claude-plugin/plugin.json)
+      rest="${path#plugins/}"
+      name="${rest%%/*}"
+      [[ "$rest" == "$name/.claude-plugin/plugin.json" ]] || {
+        shipped["$name"]=1
+        continue
+      }
+      if [[ -n "${CF_MOVED[$path]:-}" ]]; then
         bumped["$name"]=1
+        [[ -n "$release_pr" ]] || shipped["$name"]=1
       fi
-      [[ -z "$release_pr" ]] || continue
-    fi
-    shipped["$name"]=1
-    ;;
-  *) ;;
+      [[ -z "${CF_RESHAPED[$path]:-}" ]] || shipped["$name"]=1
+      ;;
+    plugins/*/*)
+      rest="${path#plugins/}"
+      name="${rest%%/*}"
+      [[ -n "$release_pr" && "$rest" == "$name/CHANGELOG.md" ]] || shipped["$name"]=1
+      ;;
+    docs/contracts/*/* | docs/conventions/*/*)
+      _cf_convention "$path" || continue
+      name="$_CF_NAME"
+      rest="${path#docs/*/}"
+      if [[ "$rest" == "$name/CHANGELOG.md" ]]; then
+        [[ -z "${CF_MOVED[$path]:-}" ]] || bumped["$name"]=1
+        [[ -z "$release_pr" ]] || continue
+      fi
+      shipped["$name"]=1
+      ;;
+    *) ;;
   esac
 done <"$status_file"
 
@@ -137,8 +141,9 @@ if [[ "$mode" == --check-required ]]; then
   elif changelog_fragments::standards_sync_only "$base"; then
     standards_sync=1
   fi
+  changelog_fragments::existing_at "$base" ${added_fragments[@]+"${added_fragments[@]}"}
   for path in ${added_fragments[@]+"${added_fragments[@]}"}; do
-    if git cat-file -e "$base:$path" 2>/dev/null; then
+    if [[ -n "${CF_EXISTS[$path]:-}" ]]; then
       echo "FRAGMENT PATH TAKEN: $path already exists at $base; create a new one with scripts/new-changelog-fragment.sh." >&2
       findings=$((findings + 1))
     fi
@@ -147,13 +152,14 @@ if [[ "$mode" == --check-required ]]; then
   for name in "${!shipped[@]}"; do
     changelog_fragments::in_mode "$name"
     case $? in
-    0) ;;
-    1) continue ;;
-    *) exit 2 ;;
+      0) ;;
+      1) continue ;;
+      *) exit 2 ;;
     esac
     checked=$((checked + 1))
     [[ -z "${covered[$name]:-}" ]] || continue
-    root="$(changelog_fragments::root_of "$name")" || root="plugins/$name"
+    root="plugins/$name"
+    ! _cf_root "$name" || root="$_CF_ROOT"
     if [[ -n "$dependabot" ]]; then
       echo "Dependabot-only change to $root/: scripts/dependabot-fragments.sh writes its fragment after the merge."
       continue
@@ -191,14 +197,14 @@ while IFS= read -r -d '' status && IFS= read -r -d '' path; do
   fi
   [[ "$base_blob" != "$cut_blob" ]] || continue
   case "$path" in
-  .changes/*/*)
-    if [[ -n "$base_blob" ]]; then
-      echo "EDITED FRAGMENT: $path changed on $base after this release consumed it; rebuild the release from $base." >&2
-    else
-      echo "REMOVED FRAGMENT: $path was removed on $base after this release consumed it; rebuild the release from $base." >&2
-    fi
-    ;;
-  *) echo "CHANGED ON BASE: $path changed on $base after this release was cut; rebuild the release from $base." >&2 ;;
+    .changes/*/*)
+      if [[ -n "$base_blob" ]]; then
+        echo "EDITED FRAGMENT: $path changed on $base after this release consumed it; rebuild the release from $base." >&2
+      else
+        echo "REMOVED FRAGMENT: $path was removed on $base after this release consumed it; rebuild the release from $base." >&2
+      fi
+      ;;
+    *) echo "CHANGED ON BASE: $path changed on $base after this release was cut; rebuild the release from $base." >&2 ;;
   esac
   findings=$((findings + 1))
 done <"$status_file"

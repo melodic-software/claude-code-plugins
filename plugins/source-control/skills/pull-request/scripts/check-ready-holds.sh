@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the ready flip's hold check; every read is a gh call.
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -31,27 +33,27 @@ die() {
 PR="" REPO="" UNATTENDED=false
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --unattended)
-    UNATTENDED=true
-    shift
-    ;;
-  --repo)
-    (($# >= 2)) || die 1 "--repo needs a value"
-    REPO="$2"
-    shift 2
-    ;;
-  -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
-  *)
-    [[ -z "$PR" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
-    PR="$1"
-    shift
-    ;;
+    -h | --help) usage ;;
+    --unattended)
+      UNATTENDED=true
+      shift
+      ;;
+    --repo)
+      (($# >= 2)) || die 1 "--repo needs a value"
+      REPO="$2"
+      shift 2
+      ;;
+    -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
+    *)
+      [[ -z "$PR" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
+      PR="$1"
+      shift
+      ;;
   esac
 done
 [[ "$PR" =~ ^[0-9]+$ ]] || die 1 "a pull request number is required (use --help)"
 
-command -v gh >/dev/null 2>&1 || die 5 "gh not found on PATH"
+gh_require 5
 command -v jq >/dev/null 2>&1 || die 5 "jq not found on PATH"
 
 repo_args=()

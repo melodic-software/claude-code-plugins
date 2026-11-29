@@ -61,45 +61,54 @@ ensure_dir() {
   [[ -d "$1" ]] || mkdir -- "$1" || die "cannot create $1"
 }
 
-[[ $# -ge 1 ]] || { usage; exit 2; }
+[[ $# -ge 1 ]] || {
+  usage
+  exit 2
+}
 cmd="$1"
 shift
 case "$cmd" in
-init)
-  [[ $# -eq 1 ]] || die "init takes one run directory"
-  run="$(resolve_run "$1")"
-  [[ ! -e "$run" ]] || die "the run directory exists already: $run"
-  mkdir -- "$run" || die "cannot create $run"
-  printf '%s\n' "$run"
-  ;;
-record | check)
-  [[ $# -eq 2 ]] || die "$cmd takes a file and a run directory"
-  file="$1"
-  [[ "$file" == /* ]] || die "not an absolute path: $file"
-  [[ -f "$file" ]] || die "not a regular file: $file"
-  [[ -r "$file" ]] || die "cannot read $file"
-  run="$(resolve_run "$2")"
-  state="$run/digests/$(printf '%s' "$file" | sha256_hex).sha256"
-  digest="$(sha256_hex <"$file")"
-  if [[ "$cmd" == record ]]; then
-    ensure_dir "$run"
-    ensure_dir "$run/digests"
-    [[ ! -L "$state" ]] || die "a symbolic link stands at $state"
-    tmp="$(mktemp "$run/digests/.tmp.XXXXXX")" || die "cannot write in $run/digests"
-    { printf '%s\n' "$digest" >"$tmp" && mv -f -- "$tmp" "$state"; } || {
-      rm -f -- "$tmp"
-      die "cannot write $state"
-    }
-  else
-    [[ -f "$state" && ! -L "$state" ]] || die "no digest recorded for $file in $run"
-    if [[ "$(<"$state")" == "$digest" ]]; then
-      echo match
+  init)
+    [[ $# -eq 1 ]] || die "init takes one run directory"
+    run="$(resolve_run "$1")"
+    [[ ! -e "$run" ]] || die "the run directory exists already: $run"
+    mkdir -- "$run" || die "cannot create $run"
+    printf '%s\n' "$run"
+    ;;
+  record | check)
+    [[ $# -eq 2 ]] || die "$cmd takes a file and a run directory"
+    file="$1"
+    [[ "$file" == /* ]] || die "not an absolute path: $file"
+    [[ -f "$file" ]] || die "not a regular file: $file"
+    [[ -r "$file" ]] || die "cannot read $file"
+    run="$(resolve_run "$2")"
+    state="$run/digests/$(printf '%s' "$file" | sha256_hex).sha256"
+    digest="$(sha256_hex <"$file")"
+    if [[ "$cmd" == record ]]; then
+      ensure_dir "$run"
+      ensure_dir "$run/digests"
+      [[ ! -L "$state" ]] || die "a symbolic link stands at $state"
+      tmp="$(mktemp "$run/digests/.tmp.XXXXXX")" || die "cannot write in $run/digests"
+      { printf '%s\n' "$digest" >"$tmp" && mv -f -- "$tmp" "$state"; } || {
+        rm -f -- "$tmp"
+        die "cannot write $state"
+      }
     else
-      echo mismatch
-      exit 1
+      [[ -f "$state" && ! -L "$state" ]] || die "no digest recorded for $file in $run"
+      if [[ "$(<"$state")" == "$digest" ]]; then
+        echo match
+      else
+        echo mismatch
+        exit 1
+      fi
     fi
-  fi
-  ;;
---help | -h) usage; exit 0 ;;
-*) usage; exit 2 ;;
+    ;;
+  --help | -h)
+    usage
+    exit 0
+    ;;
+  *)
+    usage
+    exit 2
+    ;;
 esac

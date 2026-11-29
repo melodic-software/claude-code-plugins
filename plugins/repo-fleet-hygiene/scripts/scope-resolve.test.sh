@@ -9,12 +9,16 @@ source "$SCRIPT_DIR/scope-resolve.sh"
 
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }
-fail() { FAILED=$((FAILED + 1)); printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2; }
+fail() {
+  FAILED=$((FAILED + 1))
+  printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2
+}
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-mkdir -p "$TMP/deep/1/2/3/empty" "$TMP/named"; EMPTY="$TMP/deep/1/2/3/empty"
+mkdir -p "$TMP/deep/1/2/3/empty" "$TMP/named"
+EMPTY="$TMP/deep/1/2/3/empty"
 SOLO="$TMP/iso/a/b/c/repo"
 mkdir -p "$SOLO"
 git -C "$SOLO" init -q -b main
@@ -43,8 +47,8 @@ EOF
 mkdir -p "$TMP/ghq-root" "$TMP/ghq-root2"
 chmod +x "$TMP/ghq"
 out="$(SCOPE_CWD="$EMPTY" REPO_FLEET_GHQ_BIN="$TMP/ghq" scope_resolve_fallback)"
-if [[ "$out" == *"root"$'\t'"$TMP/ghq-root"$'\n'* && "$out" == *"root"$'\t'"$TMP/ghq-root2"* \
-  && "$out" == *provenance$'\t'ghq* && "$(cat "$TMP/ghq-args")" == "root --all" ]]; then
+if [[ "$out" == *"root"$'\t'"$TMP/ghq-root"$'\n'* && "$out" == *"root"$'\t'"$TMP/ghq-root2"* &&
+  "$out" == *provenance$'\t'ghq* && "$(cat "$TMP/ghq-args")" == "root --all" ]]; then
   pass "ghq root --all is the next rung and every root is emitted"
 else
   fail "ghq root is the next rung" "$out"

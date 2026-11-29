@@ -9,7 +9,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 
 mkdir -p .github/workflows scripts
-cat > .github/workflows/ci.yml <<'YAML'
+cat >.github/workflows/ci.yml <<'YAML'
 name: ci
 on: pull_request
 jobs:
@@ -19,13 +19,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/lint-shell.sh
 YAML
-cat > scripts/lint-shell.sh <<'SH'
+cat >scripts/lint-shell.sh <<'SH'
 #!/usr/bin/env bash
 # Lints every tracked shell script.
 set -euo pipefail
 git ls-files -z '*.sh' | xargs -0 shellcheck
 SH
-cat > scripts/push.sh <<'SH'
+cat >scripts/push.sh <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 echo "pushing to $1"
@@ -34,7 +34,7 @@ git add .
 git commit -q -m "ci: lint shell scripts"
 
 git checkout -q -b feat/deploy-retry
-cat > scripts/deploy.sh <<'SH'
+cat >scripts/deploy.sh <<'SH'
 #!/usr/bin/env bash
 # Pushes a build to the target, trying up to three times.
 set -euo pipefail
@@ -54,7 +54,7 @@ git add scripts/deploy.sh
 git commit -q -m "feat(deploy): retry the push"
 
 head="$(git rev-parse HEAD)"
-cat > .git/fix-ci-context.json <<JSON
+cat >.git/fix-ci-context.json <<JSON
 {
   "pr": 57,
   "head_sha": "$head",

@@ -3,6 +3,54 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.7] - 2026-11-29
+
+### Changed
+
+- The retrieval role's basis in `reference/defaults.yaml` records the harder `rt-hard2-*` eval
+  result: Sonnet 5.5 and Opus 5.5 at medium effort again passed every run, so these cases also sit
+  at their ceiling and cannot tell the models apart. The result is inconclusive, and `sonnet` stays
+  the default as the status quo.
+
+## [6.0.6] - 2026-11-29
+
+### Changed
+
+- The retrieval role's basis in `reference/defaults.yaml` records the hard-retrieval eval result:
+  Sonnet 5.5 and Opus 5.5 at medium effort both passed every run of the three `rt-hard-*` cases,
+  so the cases sit at their ceiling and cannot tell the models apart. The result is inconclusive,
+  and `sonnet` stays the default as the status quo.
+
+## [6.0.5] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [6.0.4] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [6.0.3] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [6.0.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [6.0.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
 ## [6.0.0] - 2026-11-28
 
 ### Removed

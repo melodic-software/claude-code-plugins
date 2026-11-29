@@ -3,6 +3,46 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.5] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [7.2.4] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [7.2.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [7.2.2] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+## [7.2.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [7.2.0] - 2026-11-28
+
+### Added
+
+- Take rendered-page tokens and branding from the shared token layer across `map-view.html` and the deepening report, and expose the `branding` plugin option.
+
+### Fixed
+
+- **An unattended `/architecture:improve deepening` run writes the candidate file once, `security-defect: withheld` lines included.** It no longer adds a placeholder afterwards with Edit or a shell command, and it reports the number of placeholder lines it actually wrote. In 2 of 10 eval runs the reply counted one withheld line that no Write of the file carried ([#17196](https://github.com/melodic-software/claude-code-plugins/issues/17196)).
+
 ## [7.1.5] - 2026-11-28
 
 ### Changed

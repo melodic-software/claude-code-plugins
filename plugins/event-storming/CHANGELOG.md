@@ -3,6 +3,30 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.11.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.11.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [0.11.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), `lib/view-settings.mjs`, and branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the bounded-context HTML view.
+
 ## [0.10.3] - 2026-11-28
 
 ### Changed

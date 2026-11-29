@@ -97,14 +97,28 @@ function afterFrontmatter(content) {
 const pluginRoot = join(root, "plugins");
 const pluginFiles = filesUnder(pluginRoot);
 
-function filesIn(directory) {
-  return pluginFiles.filter((path) => path.startsWith(directory + sep));
+const filesByDirectory = new Map();
+for (const path of pluginFiles) {
+  for (let end = path.lastIndexOf(sep); end >= pluginRoot.length; end = path.lastIndexOf(sep, end - 1)) {
+    const directory = path.slice(0, end);
+    let files = filesByDirectory.get(directory);
+    if (!files) filesByDirectory.set(directory, (files = []));
+    files.push(path);
+  }
 }
 
+function filesIn(directory) {
+  return filesByDirectory.get(directory) ?? [];
+}
+
+const pluginPrefix = pluginRoot + sep;
 const pathParts = new Map();
 function pluginPathParts(path) {
   let parts = pathParts.get(path);
-  if (!parts) pathParts.set(path, (parts = relative(pluginRoot, path).split(sep)));
+  if (!parts) {
+    const rel = path.startsWith(pluginPrefix) ? path.slice(pluginPrefix.length) : relative(pluginRoot, path);
+    pathParts.set(path, (parts = rel.split(sep)));
+  }
   return parts;
 }
 
@@ -797,34 +811,46 @@ function gitText(args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 }
 
-const retirementsBaseRef = process.env.VALIDATE_CONTRACTS_BASE_REF?.trim() || null;
+const requestedBaseRef = process.env.VALIDATE_CONTRACTS_BASE_REF?.trim() || null;
+let retirementsBaseRef = requestedBaseRef;
 let retirementsAtBase = null;
-if (retirementsBaseRef === null) {
+if (requestedBaseRef === null) {
   console.log(
     `validate-plugin-contracts: VALIDATE_CONTRACTS_BASE_REF unset; retirements append-only check skipped`,
   );
 } else {
-  let resolved = true;
+  let baseSha = null;
   try {
-    gitText(["rev-parse", "--verify", "--quiet", `${retirementsBaseRef}^{commit}`]);
+    baseSha = gitText(["rev-parse", "--verify", "--quiet", `${requestedBaseRef}^{commit}`]).trim();
   } catch {
-    resolved = false;
     failures.push(
-      `VALIDATE_CONTRACTS_BASE_REF=${retirementsBaseRef} does not resolve to a commit; the retirements append-only check cannot run`,
+      `VALIDATE_CONTRACTS_BASE_REF=${requestedBaseRef} does not resolve to a commit; the retirements append-only check cannot run`,
     );
   }
-  if (resolved) {
+  if (baseSha !== null) {
+    let compareSha = baseSha;
+    try {
+      const mergeBase = gitText(["merge-base", baseSha, "HEAD"]).trim();
+      if (mergeBase !== baseSha) {
+        compareSha = mergeBase;
+        retirementsBaseRef = `the merge-base of ${requestedBaseRef} and HEAD (${mergeBase.slice(0, 12)})`;
+      }
+    } catch {
+      console.log(
+        `validate-plugin-contracts: no merge-base of ${requestedBaseRef} and HEAD (shallow or unrelated history); the retirements append-only check compares against ${requestedBaseRef} itself`,
+      );
+    }
     retirementsAtBase = new Map();
     let listing = "";
     try {
-      listing = gitText(["ls-tree", "-r", "--name-only", retirementsBaseRef, "--", "plugins"]);
+      listing = gitText(["ls-tree", "-r", "--name-only", compareSha, "--", "plugins"]);
     } catch {
       listing = "";
     }
     for (const line of listing.split(/\r?\n/)) {
       if (!/^plugins\/[^/]+\/retirements\.yaml$/.test(line)) continue;
       const { records, errors } = parseRetirementsManifest(
-        gitText(["show", `${retirementsBaseRef}:${line}`]),
+        gitText(["show", `${compareSha}:${line}`]),
       );
       if (errors.length > 0) {
         failures.push(

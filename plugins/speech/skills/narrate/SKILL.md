@@ -48,7 +48,7 @@ Keep the `--model-dir` argument exactly as shown, in single quotes: it carries t
   Report both paths and the length.
 - **Exit 2:** a prerequisite is missing. The message names it: espeak-ng, the model files, or the
   Python packages. Report the message as written and stop. Do not install anything.
-  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" --model-dir '${user_config.model_dir}'`
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" --model-dir '${user_config.model_dir}' --openai-model '${user_config.openai_model}'`
   lists every gap with its remedy, and installs nothing. Where `python3` is not on PATH, run it with
   `python`. Keep `--model-dir` exactly as shown, in single quotes; the script handles an unset
   `model_dir` option.
@@ -67,13 +67,25 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py" run --data-dir "${CLAUDE_PLUGI
   "${CLAUDE_PLUGIN_ROOT}/scripts/narrate.py" --data-dir "${CLAUDE_PLUGIN_DATA}" \
   --model-dir '${user_config.model_dir}' \
   --script <script file> --out <output folder> --backend-chain <name,...> \
+  --openai-model '${user_config.openai_model}' --openai-voice '${user_config.openai_voice}' \
+  --openai-instructions-file <instructions file> \
   [--voice <backend>:<voice>]... [--command '<template>'] [--timeout <s>] [--allow-paid-voice] \
   [--scan-pattern <regex>]...
 ```
 
+Keep `--openai-model` and `--openai-voice` exactly as shown, in single quotes: they carry the
+plugin's `openai_model` and `openai_voice` options, and the script handles unset ones
+([reference/plugin-options.md](../../reference/plugin-options.md)). If either value contains a
+single quote, stop and report the option as invalid. The `openai_instructions` option is free text,
+so it never goes on the command line: write the text between the markers below to the instructions
+file with the Write tool, unchanged, and pass that file. A `--voice openai:<name>` the caller passes
+wins over `openai_voice`.
+
+<instructions>${user_config.openai_instructions}</instructions>
+
 The backends, their default voices, the retries, the timeout and the scan are in `narrate.py`'s
-docstring. Besides `narration.wav` and `words.json` the run writes `voice.json`: the backend and
-voice that spoke, and every attempt.
+docstring. Besides `narration.wav` and `words.json` the run writes `voice.json`: the backend,
+voice and model that spoke, and every attempt.
 
 - Pass each `--scan-pattern` the caller hands over (a team's `scan.extra_patterns`): the scan
   refuses those too, on top of its floor.

@@ -10,6 +10,15 @@ REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
 
+case "$(uname -s 2>/dev/null)" in
+  MINGW* | MSYS* | CYGWIN*)
+    printf 'SKIP: on Windows every case is left to CI: the planner runs only in the ubuntu plan job of pr-test-platforms.yml, and its about 60 planner runs take 90 s or more under Git Bash against a 30 s share; Linux CI covers them (no coverage here, not a pass)\n'
+    test_harness::report
+    exit
+    ;;
+  *) ;;
+esac
+
 repo="" scratch=""
 fixture_tree::build repo --sut plan-test-lanes.sh --sut affected-tests.sh --sut run-plugin-tests.sh \
   --git --label plan-test-lanes || exit 1
@@ -24,7 +33,8 @@ printf '%s\n' plugins/knowledge/vendor/repo-analysis .github/actions/check-signe
 printf 'plugins/fx/evals/fixtures/\n' >"$repo/scripts/outside-node-exclusions.txt"
 
 mk() {
-  mkdir -p "$repo/$(dirname "$1")"
+  local dir="${1%/*}"
+  [[ "$dir" == "$1" || -d "$repo/$dir" ]] || mkdir -p "$repo/$dir"
   printf '%s\n' "${2:-# $1}" >"$repo/$1"
 }
 mk lib/widget.sh "widget() { :; }"
@@ -149,6 +159,13 @@ plan -- plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh pl
 is "$(key bash_needs)" '{"0":"","1":"animation inventory duckdb"}'
 check "a leg's needs name the optional toolchains of its own suites only" $?
 
+cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
+awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 90 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
+plan -- plugins/a/a.sh plugins/c/c.sh plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh
+cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh"],"1":["plugins/c/c.test.sh","plugins/animation/anim.test.sh"],"2":["plugins/harness-ops/skills/inventory/inv.test.sh"]}'
+check "a toolchain adds 5 s to its leg: 3 legs end by 100 s (inv 90 + inventory and duckdb), so 2 legs (a 100 + animation) would be slower" $?
+
 plan -- plugins/speech/sp.sh
 is "$(key bash_needs)" '{"0":"animation"}'
 check "a speech suite gets the animation wheels, where its numpy comes from" $?
@@ -221,6 +238,23 @@ rm -rf "$repo/lib/media-render" "$repo/plugins/explainer-video"
 plan -- plugins/p/p.py
 is "$(suites python)" "plugins/p/test_p.py" && is "$(key bash)" false && is "$(key python_legs)" "[0]"
 check "a Python change plans its test module on test-python, and test-bash has no work" $?
+
+plan --trace-legs 2 -- plugins/p/p.py
+is "$(key bash)" true && is "$(key bash_legs)" "[0,1]" && is "$(key bash_plan)" '{"0":[],"1":[]}' &&
+  is "$(key bash_needs)" '{"0":"","1":""}' && is "$(suites python)" "plugins/p/test_p.py"
+check "two selection-trace shards give a change with no shell suite two test-bash legs that run none" $?
+
+plan --trace-legs 3 -- plugins/a/a.sh plugins/b/b.sh
+is "$(key bash_legs)" "[0,1,2]" && is "$(key bash_plan)" '{"0":["plugins/a/a.test.sh","plugins/b/b.test.sh"],"1":[],"2":[]}'
+check "three trace shards pad a one-leg plan to three legs and leave its suites on leg 0" $?
+
+plan --trace-legs 1 -- plugins/a/a.sh plugins/b/b.sh plugins/c/c.sh plugins/d/d.sh plugins/e/e.sh plugins/f/f.sh plugins/g/g.sh plugins/h/h.sh
+is "$(key bash_legs)" "[0,1]" && is "$(suites bash | wc -l | tr -d ' ')" 8
+check "fewer trace shards than planned legs leave the plan as it was" $?
+
+plan --trace-legs x -- plugins/a/a.sh
+is "$RC" 2
+check "a --trace-legs that is not a count is a usage error" $?
 
 plan -- .python-version
 is "$(suites python | tr '\n' ' ')" "plugins/p/test_p.py plugins/q/test_q.py " && is "$(key python_legs)" "[0,1]"
@@ -401,14 +435,14 @@ is "$(key unmapped)" 1 && is "$(suites bash | wc -l | tr -d ' ')" 12 && is "$(ke
 check "an unmapped shell file runs the whole shell corpus and is counted" $?
 
 plan -- .github/workflows/pr-require-checks.yml
-is "$(key bash_legs)" "[0,1,2,3,4]" && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
+is "$(key bash_legs)" "[0,1,2]" && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
   is "$(suites python | wc -l | tr -d ' ')" 2 && is "$(key node_packages | wc -w | tr -d ' ')" 13 &&
   is "$(key windows_jobs)" "[]"
 check "a pr-require-checks.yml change runs every pr-require-checks.yml lane whole, and test-windows from the selection" $?
 
 plan -- .github/actions/download-full-history/action.yml
-is "$(key bash_legs)" "[0,1,2,3,4]" && is "$(key windows_jobs)" '["win-a","win-b"]'
-check "the local action every lane runs plans every lane whole" $?
+is "$(key bash_legs)" "[0,1,2]" && is "$(key windows_jobs)" "[]"
+check "the history action pr-require-checks.yml lanes run plans those lanes whole and no Windows job" $?
 
 plan -- .github/actions/other/action.yml
 is "$(key bash)" false && is "$(key python)" false && is "$(key windows_jobs)" "[]"
@@ -420,8 +454,23 @@ check "a pr-test-platforms.yml change runs every Windows step and no pr-require-
 
 plan
 is "$(suites bash)" "$(cd "$repo" && bash scripts/run-plugin-tests.sh --list | LC_ALL=C sort)" &&
-  is "$(key bash_legs)" "[0,1,2,3,4]"
+  is "$(key bash_legs)" "[0,1,2]"
 check "the whole tree plans the runner's whole corpus on the fewest of its 12 legs that keep a's 100 s" $?
+
+mk tools/outside/outside.test.sh "true"
+plan
+grep -qx tools/outside/outside.test.sh <<<"$(cd "$repo" && bash scripts/run-plugin-tests.sh --list)" &&
+  grep -qx tools/outside/outside.test.sh <<<"$(suites bash)"
+check "a suite outside plugins/, .claude/hooks/, .github/, scripts/ and lib/ is in the runner's --list and the whole-tree plan" $?
+plan -- tools/outside/outside.test.sh
+is "$(suites bash)" tools/outside/outside.test.sh
+check "a narrowed plan that selects that suite runs it" $?
+rm -rf "${repo:?}/tools"
+
+live_plan="$(cd "$REPO_ROOT" && bash scripts/plan-test-lanes.sh 2>/dev/null)" &&
+  grep -qx docs/contracts/ecosystem-commands/examples.test.sh \
+    <<<"$(sed -n 's/^bash_plan=//p' <<<"$live_plan" | jq -r '.[][]' | tr -d '\r')"
+check "live: the whole-tree plan runs docs/contracts/ecosystem-commands/examples.test.sh" $?
 
 printf 'echo changed\n' >>"$repo/plugins/c/c.sh"
 plan --base HEAD

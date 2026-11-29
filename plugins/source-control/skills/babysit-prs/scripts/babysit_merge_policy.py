@@ -1839,6 +1839,9 @@ CANARY_RUNS = (
     "?head_sha={}&event=push&status=success&per_page=100"
 )
 RECORD_PULL = re.compile(r"^- Pull request: (?:https://\S+/pull/|#)([1-9][0-9]*)$")
+RECORD_CULPRIT = re.compile(r"`([0-9a-f]{40})`")
+ACK_PATH = "scripts/silent-revert-acknowledged.txt"
+ACK_ROW = re.compile(r"[ \t]*([0-9a-f]{40})(?:[ \t]|$)")
 PIN_LINE = re.compile(
     r"^<!-- babysit-merge-pin sha=([0-9a-f]{40})(?: rung=(C2|C3))? -->$"
 )
@@ -2421,6 +2424,33 @@ def _canary_green_at(owner: str, name: str, sha: str) -> bool:
     )
 
 
+def _acknowledged(owner: str, name: str, ref: str) -> set[str]:
+    """The commits `ACK_PATH` at `ref` clears as `scripts/check-silent-revert.sh`'s
+    `ack_reason` reads it: each row's first field, a full SHA. A file absent
+    at `ref` clears none; a failed read raises."""
+    text = _raw_at(owner, name, ACK_PATH, ref) or ""
+    return {m[1] for line in text.split("\n") if (m := ACK_ROW.match(line))}
+
+
+def _acknowledged_since(
+    green: _GreenMain, culprits: set[str], created: datetime
+) -> str | None:
+    """main's tip when its `ACK_PATH` clears every culprit and main's newest
+    commit before `created` cleared none, so each row reached main at or
+    after the record; else None. A failed read raises."""
+    owner, name, tip = green.owner, green.name, green.main_tip()
+    if not culprits <= _acknowledged(owner, name, tip):
+        return None
+    until = _stamp(created - timedelta(seconds=1))
+    commits = json_array(
+        green._read(f"repos/{owner}/{name}/commits?sha={tip}&until={until}&per_page=1")
+    )
+    before = str(json_object(commits[0]).get("sha") or "") if commits else ""
+    if not SHA_RE.fullmatch(before):
+        raise PolicyReadError(f"main before {until} names no commit")
+    return None if culprits & _acknowledged(owner, name, before) else tip
+
+
 def _filer_bodies(comments: dict[str, Any], identity: str | None) -> list[str]:
     """The bodies of a filer's (`github-actions[bot]` or the agent identity)
     unedited comments among the record's first 100, oldest first; none when
@@ -2466,9 +2496,11 @@ def _lift(
     in its path's file at main's tip (`_content_present`), or at the commit a
     filer's unedited `lift-evidence` comment names when that commit is on
     main at or after the record's SHA, so a later edit does not re-demote a
-    record the lane closed; a read-back record,
-    once the pull request its body names, merged at the record's SHA, reads
-    back (`_read_back_holds`). The record's creation is the clear time.
+    record the lane closed; a canary record whose body's pull request line
+    names culprit commits, once main's `ACK_PATH` clears each in a row that
+    reached main at or after the record (`_acknowledged_since`); a read-back
+    record, once the pull request its body names, merged at the record's SHA,
+    reads back (`_read_back_holds`). The record's creation is the clear time.
     (2) A pull request that references the record merges into main after it
     was filed, in this repository, at a merge commit on main's history, the
     reference made no later than the merge by a person with write access or
@@ -2482,14 +2514,25 @@ def _lift(
 
     None for any other record, one a non-human edited (its SHA, pull request
     and block come from its body), a canary record with no lift block in its
-    body or a filer's unedited comment, or no such evidence; a failed read, or
-    more than 100 references, raises."""
+    body or a filer's unedited comment and no acknowledged culprit, or no such
+    evidence; a failed read, or more than 100 references, raises."""
     body = str(issue.get("body") or "").lstrip()
     marker = liftable_record(body.split("\n", 1)[0].rstrip())
     if marker is None or _edits_refusal(issue, human):
         return None
     sha, signal = marker
     owner, name = green.owner, green.name
+    created = _time(issue.get("createdAt"))
+    culprits = {
+        c
+        for line in body.split("\n")
+        if line.startswith("- Pull request: ")
+        for c in RECORD_CULPRIT.findall(line)
+    }
+    if signal == "canary" and culprits:
+        tip = _acknowledged_since(green, culprits, created)
+        if tip:
+            return Lift(created, f"{ACK_PATH} acknowledges its culprit at {tip}")
     number = None
     if signal == "read-back":
         number = next(
@@ -2510,7 +2553,6 @@ def _lift(
             p=number,
         ).get("repository")
     )
-    created = _time(issue.get("createdAt"))
     record = json_object(data.get("issue"))
     notes = _filer_bodies(json_object(record.get("comments")), identity)
     block = None
@@ -2940,6 +2982,7 @@ def issue_hold_refusal(
     holds: Collection[str],
     status: Callable[[int], str | None] | None = None,
     hold_states: Collection[str] | None = None,
+    mapped: Collection[str] = (),
 ) -> str | None:
     """Why a hold refuses the lane's linked `issue` (a node read with its
     `labels`), or None: no hold label resolved (`issue_hold_labels`), labels
@@ -2947,8 +2990,11 @@ def issue_hold_refusal(
     case-insensitively and named; then, when `status` reads the issue's Work
     status (`issue_status_reader`), a state in `hold_states` (by default the
     reader's config's, else `HOLD_STATES`), named, or a read that raises
-    `PolicyReadError`. A person clears it by removing the label or setting the
-    field; an edit to the issue is the verifier's (`verify:spec-changed`)."""
+    `PolicyReadError`. With a Work status reader, a hold label `models.issue-status`
+    maps holds nothing: the field alone holds; `mapped` names those labels when
+    `status` is a plain reader. A person clears a hold by removing
+    the label or setting the field; an edit to the issue is the verifier's
+    (`verify:spec-changed`)."""
     if hold_states is None:
         hold_states = (
             status.config.hold_states
@@ -2957,6 +3003,10 @@ def issue_hold_refusal(
         )
     if not holds:
         return "closing-issue-holds-unresolved"
+    if isinstance(status, IssueStatusReader):
+        mapped = [n for _, group in status.config.labels for n in group]
+    folded = {n.casefold() for n in mapped}
+    holds = [h for h in holds if h.casefold() not in folded]
     labels = _label_names(issue)
     if labels is None:
         return "issue-labels-unreadable"
@@ -3088,27 +3138,15 @@ def status_label_names(
     state: str | None, names: list[str], config: IssueStatusConfig | None
 ) -> list[str]:
     """`names` (an issue's labels) as its Work status `state` decides them
-    (read-status.mjs statusLabels). With no state, `names` unchanged. With
-    one: every queue-state label (a state neither held nor the config's ready
-    state) is dropped, hold labels and the ready state's are kept, and the
-    state's first label is added unless present or the state is the ready
-    state."""
-    if state is None or config is None:
+    (read-status.mjs statusLabels). With no config, `names` unchanged. With
+    one: every label the config maps, hold labels and the ready state's
+    included, is dropped, and a state adds its first label."""
+    if config is None:
         return names
-    labels = dict(config.labels)
-    queue = {
-        n.casefold()
-        for s, group in labels.items()
-        if s != config.ready_state and s not in config.hold_states
-        for n in group
-    }
-    kept = [n for n in names if n.casefold() not in queue]
-    label = next(iter(labels.get(state, ())), None)
-    if state == config.ready_state or label is None:
-        return kept
-    return (
-        kept if any(n.casefold() == label.casefold() for n in kept) else [*kept, label]
-    )
+    mapped = {n.casefold() for _, group in config.labels for n in group}
+    kept = [n for n in names if n.casefold() not in mapped]
+    label = next(iter(dict(config.labels).get(state, ())), None) if state else None
+    return kept if label is None else [*kept, label]
 
 
 FIELD_API_VERSION = "2026-03-10"
@@ -5681,8 +5719,8 @@ def lane_eligibility(
     and carry none of `issue_holds` nor a held `issue_status`
     (`issue_hold_refusal`; empty `issue_holds` refuses).
     `pr` is the REST record, whose `changed_files` the file listing must
-    reach. Holds on the pull request (a hold label, a `Hold:` line) are the
-    gate's, and adoption's too."""
+    reach. A hold on the pull request (the hold label) is the gate's, and
+    adoption's too."""
     owner, name = _split_repo(repo)
     issue_number = None
     adoption = None
@@ -6906,9 +6944,7 @@ def _config_checkout(sha: str, env: str = CONFIG_CHECKOUT_ENV) -> Path | None:
     return None
 
 
-def checkout_file_at(
-    path: str, sha: str, env: str = CONFIG_CHECKOUT_ENV
-) -> str | None:
+def checkout_file_at(path: str, sha: str, env: str = CONFIG_CHECKOUT_ENV) -> str | None:
     """The file's text at `sha` from an `env` checkout whose HEAD is `sha`
     (`_config_checkout`), or None when no checkout holds it, so the caller
     reads it through the API."""

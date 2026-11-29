@@ -229,7 +229,12 @@ def _regex_after_arrow(base: type) -> type:
     return _ARROW_LEXERS[base]
 
 
-NAME_LEXERS = {".mts": "typescript", ".cts": "typescript", ".jsonc": "json", ".psd1": "powershell"}
+NAME_LEXERS = {
+    ".mts": "typescript",
+    ".cts": "typescript",
+    ".jsonc": "json",
+    ".psd1": "powershell",
+}
 
 
 def lexer_for(name: str, text: str):
@@ -291,14 +296,27 @@ class _ShellComments:
     COMMAND_BREAK = frozenset(";&|()")
     BLANK = frozenset(" \t")
     KEYWORD_END = frozenset(" \t\n;&|<>()")
-    PRE_COMMAND = frozenset(("!", "{", "do", "elif", "else", "if", "then", "time", "until", "while"))
+    PRE_COMMAND = frozenset(
+        ("!", "{", "do", "elif", "else", "if", "then", "time", "until", "while")
+    )
     WORD = re.compile(r"[^\s;&|<>()\"'`$\\]*")
     ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
     DOUBLE_ESCAPE = re.compile(r'\\(["\\$`])')
     ANSI_ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.DOTALL)
     ANSI_CHAR = {
-        "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n",
-        "r": "\r", "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?",
+        "a": "\a",
+        "b": "\b",
+        "e": "\x1b",
+        "E": "\x1b",
+        "f": "\f",
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+        "v": "\v",
+        "\\": "\\",
+        "'": "'",
+        '"': '"',
+        "?": "?",
     }
 
     def __init__(self, text: str):
@@ -309,9 +327,7 @@ class _ShellComments:
         self.pending: list[tuple[str, bool]] = []
         self.lost: tuple[int, int] | None = None
 
-    def tokens(self) -> list:
-        from pygments.token import Comment, String, Text
-
+    def spans_sorted(self) -> list[tuple[str, int, int]]:
         at = 0
         if self.s.startswith("#!"):
             at = self._line_end(0)
@@ -322,15 +338,26 @@ class _ShellComments:
             if self.lost is None:
                 if self.i != self.n:
                     if self.STRICT:
-                        raise RuntimeError(f"shell scanner stopped at {self.i} of {self.n} with nothing lost")
+                        raise RuntimeError(
+                            f"shell scanner stopped at {self.i} of {self.n} with nothing lost"
+                        )
                     self._line_comments(at)
                 break
             start, resume = self.lost
             self.spans = [span for span in self.spans if span[1] < start]
             at = resume if resume > at else min(self._line_end(at) + 1, self.n)
-        kinds = {"hashbang": Comment.Hashbang, "comment": Comment.Single, "heredoc": String}
+        return sorted(self.spans, key=lambda span: span[1])
+
+    def tokens(self) -> list:
+        from pygments.token import Comment, String, Text
+
+        kinds = {
+            "hashbang": Comment.Hashbang,
+            "comment": Comment.Single,
+            "heredoc": String,
+        }
         out, at = [], 0
-        for kind, start, end in sorted(self.spans, key=lambda span: span[1]):
+        for kind, start, end in self.spans_sorted():
             if start > at:
                 out.append((Text, self.s[at:start]))
             out.append((kinds[kind], self.s[start:end]))
@@ -431,7 +458,11 @@ class _ShellComments:
             else:
                 if not in_word:
                     end = self.WORD.match(s, self.i).end()
-                    word = s[self.i : end] if end >= self.n or s[end] in self.KEYWORD_END else None
+                    word = (
+                        s[self.i : end]
+                        if end >= self.n or s[end] in self.KEYWORD_END
+                        else None
+                    )
                     if at_command and word == "[[":
                         cond = True
                     elif cond and word == "]]":
@@ -444,7 +475,8 @@ class _ShellComments:
                     elif at_command and cases and word == "esac":
                         cases -= 1
                     at_command = at_command and (
-                        word in self.PRE_COMMAND or bool(self.ASSIGNMENT.match(s, self.i))
+                        word in self.PRE_COMMAND
+                        or bool(self.ASSIGNMENT.match(s, self.i))
                     )
                 self._word_part(quoted=False)
                 in_word = True
@@ -623,8 +655,17 @@ def pygments_counts(path: Path) -> dict | None:
     try:
         stream = tokens(src, lexer)
     except Exception as err:  # noqa: BLE001 - one unreadable file must not stop the census
-        print(f"comment-census: {path}: not counted, the comment reader failed: {err}", file=sys.stderr)
-        return {"language": lexer.name, "comment_lines": 0, "comment_bytes": 0, "lines": 0, "lexed": False}
+        print(
+            f"comment-census: {path}: not counted, the comment reader failed: {err}",
+            file=sys.stderr,
+        )
+        return {
+            "language": lexer.name,
+            "comment_lines": 0,
+            "comment_bytes": 0,
+            "lines": 0,
+            "lexed": False,
+        }
     for tok, text in stream:
         if is_comment_token(tok):
             body = text.strip("\n")

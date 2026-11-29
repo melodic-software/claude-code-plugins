@@ -8,50 +8,50 @@ wit_help_if_requested "usage: create-item --title <t> [--body <b>] [--labels a,b
 title="" body="" labels="" type="" parent="" blocked_by="" native_status="" repo_override=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --title)
-    [[ $# -ge 2 ]] || wit_usage_error "--title needs a value"
-    title="$2"
-    shift 2
-    ;;
-  --type)
-    [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
-    type="$2"
-    shift 2
-    ;;
-  --body)
-    [[ $# -ge 2 ]] || wit_usage_error "--body needs a value"
-    body="$2"
-    shift 2
-    ;;
-  --labels)
-    [[ $# -ge 2 ]] || wit_usage_error "--labels needs a value"
-    labels="$2"
-    shift 2
-    ;;
-  --parent)
-    [[ $# -ge 2 ]] || wit_usage_error "--parent needs a value"
-    parent="$2"
-    shift 2
-    ;;
-  --blocked-by)
-    [[ $# -ge 2 ]] || wit_usage_error "--blocked-by needs a value"
-    blocked_by="$2"
-    shift 2
-    ;;
-  --native-status)
-    [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--native-status needs a non-empty status name"
-    if [[ "$2" =~ ^[0-9]+$ ]]; then
-      wit_usage_error "--native-status must be a status name string (e.g. Backlog, Todo), not a numeric id"
-    fi
-    native_status="$2"
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
-    repo_override="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --title)
+      [[ $# -ge 2 ]] || wit_usage_error "--title needs a value"
+      title="$2"
+      shift 2
+      ;;
+    --type)
+      [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
+      type="$2"
+      shift 2
+      ;;
+    --body)
+      [[ $# -ge 2 ]] || wit_usage_error "--body needs a value"
+      body="$2"
+      shift 2
+      ;;
+    --labels)
+      [[ $# -ge 2 ]] || wit_usage_error "--labels needs a value"
+      labels="$2"
+      shift 2
+      ;;
+    --parent)
+      [[ $# -ge 2 ]] || wit_usage_error "--parent needs a value"
+      parent="$2"
+      shift 2
+      ;;
+    --blocked-by)
+      [[ $# -ge 2 ]] || wit_usage_error "--blocked-by needs a value"
+      blocked_by="$2"
+      shift 2
+      ;;
+    --native-status)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--native-status needs a non-empty status name"
+      if [[ "$2" =~ ^[0-9]+$ ]]; then
+        wit_usage_error "--native-status must be a status name string (e.g. Backlog, Todo), not a numeric id"
+      fi
+      native_status="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
+      repo_override="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 [[ -n "$title" ]] || wit_usage_error "--title is required"
@@ -61,9 +61,9 @@ target_repo="$(wit_resolve_repo "$repo_override" write)" || exit "$?"
 degrade_type() {
   type_lc="$(printf '%s' "$type" | tr '[:upper:]' '[:lower:]')"
   case "$type_lc" in
-  bug | fix) type_label="type: bug" ;;
-  feature | feat) type_label="type: feature" ;;
-  *) type_label="type: task" ;;
+    bug | fix) type_label="type: bug" ;;
+    feature | feat) type_label="type: feature" ;;
+    *) type_label="type: task" ;;
   esac
   wit_run_gh read api --paginate "repos/$target_repo/labels?per_page=100" --jq '.[].name'
   if grep -qixF -- "$type_label" <<<"$WIT_GH_OUT"; then
@@ -78,9 +78,49 @@ degrade_type() {
   fi
 }
 
+requested_labels="$labels"
+status_field="" status_value="" status_named=0
+status_names="$(printf '%s\n' "${WIT_HOLD_STATE_LABELS[@]}" agent-ready needs-triage confirmed ready deferred)"
+IFS=',' read -ra requested <<<"$labels"
+for label in "${requested[@]+"${requested[@]}"}"; do
+  if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then
+    status_named=1
+    break
+  fi
+done
+if ((status_named)); then
+  fields=""
+  if wit_gh_capture read api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/${target_repo%%/*}/issue-fields" \
+    --jq '.[] | select(.name == "Work status") | "\(.id) \(.options[]?.name)"'; then
+    fields="$WIT_GH_OUT"
+  elif [[ "$WIT_GH_ERR" != *"HTTP 404"* ]]; then
+    printf 'create-item: could not read the Work status field, so nothing was created: %s\n' "${WIT_GH_ERR:0:300}" >&2
+    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+  fi
+  if [[ -n "$fields" ]]; then
+    status_field="${fields%% *}"
+    options="$(cut -d' ' -f2- <<<"$fields")"
+    kept="" held="" picked=""
+    IFS=',' read -ra requested <<<"$labels"
+    for label in "${requested[@]+"${requested[@]}"}"; do
+      state="${label#status: }"
+      if grep -qxF -- "$state" <<<"$options"; then
+        [[ -n "$picked" ]] || picked="$state"
+        if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$(printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")"; then
+          held="$state"
+        fi
+      else
+        kept="${kept:+$kept,}$label"
+      fi
+    done
+    status_value="${held:-$picked}"
+    labels="$kept"
+  fi
+fi
+
 native=0
 wit_gh_has_native_surface && native=1
-if [[ -n "$type" ]] && ((!native)); then
+if [[ -n "$type" ]] && ((! native)); then
   degrade_type
 fi
 
@@ -146,7 +186,7 @@ if ((native)); then
   fi
 fi
 
-if ((!native)); then
+if ((! native)); then
   if [[ -n "$parent" || -n "$blocked_by" ]]; then
     wit_require_graphql_session "--parent and --blocked-by"
     wit_usage_error "--parent and --blocked-by require gh >= 2.94 and a session that allows GraphQL"
@@ -164,6 +204,15 @@ if ((!native)); then
   }
 fi
 
+if [[ -n "$status_value" ]]; then
+  jq -n -c --argjson field "$status_field" --arg value "$status_value" '{issue_field_values: [{field_id: $field, value: $value}]}' |
+    wit_run_gh write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$target_repo/issues/$number/issue-field-values" --input - || {
+    printf 'create-item: created %s#%s but could not set its Work status to %s; set it by hand\n' "$target_repo" "$number" "$status_value" >&2
+    exit "$EX_UNAVAILABLE"
+  }
+fi
+
+labels="$requested_labels"
 target_native_status="$native_status"
 if [[ -z "$target_native_status" && -n "$labels" ]]; then
   ready_a="$(printf '%s' "${WIT_AUTONOMOUS_ELIGIBLE_LABEL:-$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL}" | tr '[:upper:]' '[:lower:]')"

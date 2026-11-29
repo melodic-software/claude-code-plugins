@@ -7,11 +7,11 @@ SCRIPT_DIR="$(cd "${SCRIPT_SRC%/*}" && pwd)" || exit 2
 cd "$SCRIPT_DIR/.." || exit 2
 
 case "${1:-}" in
-'' | --check) ;;
-*)
-  printf 'usage: %s [--check]\n' "${0##*/}" >&2
-  exit 2
-  ;;
+  '' | --check) ;;
+  *)
+    printf 'usage: %s [--check]\n' "${0##*/}" >&2
+    exit 2
+    ;;
 esac
 
 if ! command -v git >/dev/null 2>&1; then
@@ -58,22 +58,22 @@ resolve_home() {
   shift 2
   out="$(bash "$resolver" --root . "$@" 2>/dev/null)" || rc=$?
   case "$rc" in
-  0) printf '%s\n' "$out" ;;
-  1 | 4 | 5)
-    if [[ "$unbound" == fail ]]; then
-      printf 'check-convention-yaml: %s: unbound convention home (%s exit %s); bind docs/conventions in the convention-home region of AGENTS.md\n' "$label" "$resolver" "$rc" >&2
+    0) printf '%s\n' "$out" ;;
+    1 | 4 | 5)
+      if [[ "$unbound" == fail ]]; then
+        printf 'check-convention-yaml: %s: unbound convention home (%s exit %s); bind docs/conventions in the convention-home region of AGENTS.md\n' "$label" "$resolver" "$rc" >&2
+        return 3
+      fi
+      printf 'docs/conventions\n'
+      ;;
+    3)
+      bash "$resolver" --root . "$@" 2>&1 >/dev/null | sed "s/^/check-convention-yaml: $label: /" >&2 || true
       return 3
-    fi
-    printf 'docs/conventions\n'
-    ;;
-  3)
-    bash "$resolver" --root . "$@" 2>&1 >/dev/null | sed "s/^/check-convention-yaml: $label: /" >&2 || true
-    return 3
-    ;;
-  *)
-    printf 'check-convention-yaml: %s: %s failed with exit %s\n' "$label" "$resolver" "$rc" >&2
-    return 2
-    ;;
+      ;;
+    *)
+      printf 'check-convention-yaml: %s: %s failed with exit %s\n' "$label" "$resolver" "$rc" >&2
+      return 2
+      ;;
   esac
 }
 
@@ -122,6 +122,7 @@ for path in ${files+"${files[@]}"}; do
   fi
   stem="${path##*/}"
   stem="${stem%.yaml}"
+  stem="${stem%.org}"
   plugin_schema="plugins/$stem/schemas/$stem.schema.json"
   convention_schema="${path%/*}/$stem/$stem.schema.json"
   if [[ -f "$plugin_schema" ]]; then

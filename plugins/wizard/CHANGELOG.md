@@ -3,6 +3,30 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.19] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.10.18] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.10.17] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.10.16] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter `description` fields across both `wizard` skills to cut ambient listing budget by 454 chars (`1,119 -> 665`, `-40.6%`; `generate` `513 -> 315`, `unattended` `606 -> 350`) while preserving agent-never-executes / human-launches boundaries, `cutover.result/1` JSON output contract, triggers, exclusions, and full `listing-overlap` trigger-rate parity (`generate` validation FP shifts `0.00 -> 0.25`, 1 of 4 held-out negatives, due to trimming sibling competitor `unattended` `606 -> 350`).
+
 ## [0.10.15] - 2026-11-26
 
 ### Changed

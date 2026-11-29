@@ -21,10 +21,14 @@ function reader(fields, extra = {}) {
   return { labels, lines, calls };
 }
 
-test("with no trusted field state, the labels are returned unchanged", () => {
+test("with no trusted field state, every status label is dropped and the rest kept", () => {
   for (const state of [null, undefined]) {
-    assert.deepEqual(statusLabels(state, ["agent-ready", "status: ready"], STATUS_CONFIG), ["agent-ready", "status: ready"]);
+    assert.deepEqual(statusLabels(state, ["agent-ready", "status: ready", "needs-human", "priority: high"], STATUS_CONFIG), ["priority: high"]);
   }
+});
+
+test("with no status model, the labels are returned unchanged", () => {
+  assert.deepEqual(statusLabels("ready", ["agent-ready", "needs-human"], null), ["agent-ready", "needs-human"]);
 });
 
 test("a trusted queue state replaces a stale queue label with its own first label", () => {
@@ -34,18 +38,18 @@ test("a trusted queue state replaces a stale queue label with its own first labe
   assert.deepEqual(statusLabels("confirmed", [], STATUS_CONFIG), ["status: confirmed"]);
 });
 
-test("a trusted state keeps every hold label, drops a stale agent-ready, and adds a hold's first label once", () => {
-  assert.deepEqual(statusLabels("ready", ["needs-human", "agent-ready", "status: confirmed"], STATUS_CONFIG), ["needs-human", "status: ready"]);
+test("a trusted state drops every hold label too, so a hold reads only from the field", () => {
+  assert.deepEqual(statusLabels("ready", ["needs-human", "agent-ready", "status: confirmed"], STATUS_CONFIG), ["status: ready"]);
   assert.deepEqual(statusLabels("confirmed", ["Agent-Ready"], STATUS_CONFIG), ["status: confirmed"]);
-  assert.deepEqual(statusLabels("needs-human", ["needs-owner-decision"], STATUS_CONFIG), ["needs-owner-decision", "needs-human"]);
-  assert.deepEqual(statusLabels("needs-human", ["Needs-Human"], STATUS_CONFIG), ["Needs-Human"]);
+  assert.deepEqual(statusLabels("needs-human", ["needs-owner-decision"], STATUS_CONFIG), ["needs-human"]);
+  assert.deepEqual(statusLabels("needs-human", ["Needs-Human"], STATUS_CONFIG), ["needs-human"]);
   assert.deepEqual(statusLabels("needs-owner-decision", [], STATUS_CONFIG), ["needs-owner-decision"]);
 });
 
 test("a trusted agent-ready adds the agent-ready label once and drops stale queue labels", () => {
   assert.deepEqual(statusLabels("agent-ready", ["priority: high"], STATUS_CONFIG), ["priority: high", "agent-ready"]);
   assert.deepEqual(statusLabels("agent-ready", ["status: ready", "agent-ready"], STATUS_CONFIG), ["agent-ready"]);
-  assert.deepEqual(statusLabels("agent-ready", ["needs-spec"], STATUS_CONFIG), ["needs-spec", "agent-ready"]);
+  assert.deepEqual(statusLabels("agent-ready", ["needs-spec"], STATUS_CONFIG), ["agent-ready"]);
 });
 
 test("a field equal to what the labels collapse to leaves their collapse unchanged", () => {
@@ -57,11 +61,9 @@ test("a field equal to what the labels collapse to leaves their collapse unchang
 });
 
 test("a deferred issue reads as status: ready too, unless its own labels lost status: ready while deferred", async () => {
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred"], ["agent-ready"]), ["admission-deferred", "status: ready"]);
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred", "status: ready"], []), ["admission-deferred", "status: ready"]);
-  assert.deepEqual(await readyWhileDeferred(["needs-triage"], ["admission-deferred"]), ["needs-triage"]);
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred"], ["admission-deferred"]), ["admission-deferred"], "a legacy deferral without status: ready");
-  assert.deepEqual(await readyWhileDeferred(["admission-deferred"], ["admission-deferred"], async () => true), ["admission-deferred", "status: ready"], "the field itself at deferred");
+  assert.deepEqual(await readyWhileDeferred(["admission-deferred"]), ["admission-deferred", "status: ready"]);
+  assert.deepEqual(await readyWhileDeferred(["admission-deferred", "status: ready"]), ["admission-deferred", "status: ready"]);
+  assert.deepEqual(await readyWhileDeferred(["needs-triage"]), ["needs-triage"], "a raw admission-deferred label beside another field state places nothing");
 });
 
 test("a hold a listed human set is added to the labels, and replaces a stale agent-ready", async () => {
@@ -72,9 +74,9 @@ test("a hold a listed human set is added to the labels, and replaces a stale age
   assert.deepEqual(lines, []);
 });
 
-test("an unset field, or one an untrusted account set, leaves the labels to decide", async () => {
-  assert.deepEqual(await reader({}).labels(7, []), []);
-  assert.deepEqual(await reader({ 7: { state: "needs-human", setter: STRANGER_ID } }).labels(7, ["agent-ready"]), ["agent-ready"]);
+test("an unset field, or one an untrusted account set, reads as no status whatever the labels say", async () => {
+  assert.deepEqual(await reader({}).labels(7, ["priority: high"]), ["priority: high"]);
+  assert.deepEqual(await reader({ 7: { state: "needs-human", setter: STRANGER_ID } }).labels(7, ["agent-ready", "priority: high"]), ["priority: high"]);
 });
 
 test("a hold github-actions[bot] set is added to the labels; its agent-ready, and a third-party bot's hold, leave the labels", async () => {
@@ -243,6 +245,18 @@ test("bot field events before since are dropped, and a person's before it are ke
   assert.equal((await eventsOf([], field, { config: { ...STATUS_CONFIG, "field-events-since": undefined } })).length, 5);
 });
 
+test("a status label event from since on is dropped, so the field alone decides; one before since and other labels stay", async () => {
+  const rest = [
+    label("labeled", "needs-owner-decision", personActor, "2026-11-07T11:00:00Z", 1),
+    label("labeled", "needs-human", personActor, "2026-11-07T12:30:00Z", 2),
+    label("labeled", "priority: high", personActor, "2026-11-07T12:40:00Z", 3),
+  ];
+  assert.deepEqual(
+    (await eventsOf(rest, [], { since: "2026-11-07T12:00:00Z" })).map((event) => `${event.id} ${event.label.name}`),
+    ["1 needs-owner-decision", "3 priority: high"],
+  );
+});
+
 test("a bot field event exactly at since is kept, and one a second earlier is dropped", async () => {
   const field = [change("2026-11-07T11:59:59Z", null, "needs-human", APP), change("2026-11-07T12:00:00Z", "needs-human", "ready", APP)];
   assert.deepEqual(await eventsOf([], field, { since: "2026-11-07T12:00:00Z" }), [
@@ -295,7 +309,7 @@ function historyReader(extra = {}) {
 
 test("reader events reuse the field events its labels call read, so the issue's field history is read once", async () => {
   const { labels, calls, lines } = historyReader();
-  assert.deepEqual(await labels(7, ["needs-human"]), ["needs-human", "needs-triage"]);
+  assert.deepEqual(await labels(7, ["needs-human"]), ["needs-triage"]);
   assert.deepEqual(await labels.events(7), [
     label("labeled", "needs-human", appActor, "2026-11-08T09:00:00Z"),
     label("unlabeled", "needs-human", personActor, "2026-11-08T10:00:00Z"),

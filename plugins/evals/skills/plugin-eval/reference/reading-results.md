@@ -62,7 +62,7 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   with `-n`, with no opening assignment, names only its absolute file operands, so a
   quoted grep pattern or `-e` value is no path (`grep -E "a|b" /x | head`); a `-f` pattern file
   is a path.
-- Up to seven kinds of denial are set aside before any other rule judges the run, each a warning that never
+- Up to nine kinds of denial are set aside before any other rule judges the run, each a warning that never
   counts toward a FAIL: a named call other than Skill aimed only under the run's own plugin-data
   directory (`<sandbox>/config/plugins/data`), or a compound Bash command one of whose commands is
   aimed only there while every other absolute path it names was named by an allowed Bash call of
@@ -123,11 +123,31 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   a path under or above the root, another run's root, any other tool, a with-arm run, or a run
   that did not finish keeps the rules below.
 - The seventh is a denied named call other than Skill that a `tool_used` grader of its case forbids
-  with `max: 0` and no `input_match`, when that grader failed in the run: the grader already
-  scored the call as the run's failure, and the denial only kept it from landing, as with a
-  `Write` to a protected `.claude/` path in a case asserting the skill writes nothing yet. A
+  with `max: 0`, when that grader failed in the run and has no `input_match` or one that matches
+  the call's compact JSON input: the grader already scored the call as the run's failure, and the
+  denial only kept it from landing, as with a `Write` to a protected `.claude/` path or the run's
+  config `CLAUDE.md` in a case asserting nothing writes there. A pattern Python cannot compile
+  never matches. A
   with-arm call naming no absolute path, or one at, under or above the plugin's directory, keeps
   the rules below.
+- The eighth is a denied named call other than Skill, in a without-arm run that finished, whose
+  every target is under that run's own project memory directory
+  (`<sandbox>/config/projects/<project>/memory`): the arm lacks the plugin, so a case that asks
+  it to remember a correction sends it to its memory, which the sandbox denies in every run. A
+  with-arm run, a path beside or above that directory, another run's sandbox, or a run that did
+  not finish keeps the rules below.
+- The ninth is a denial, in a without-arm run that finished, that explores the run's own
+  configuration: a `Read` or `Glob` of `<sandbox>/config` itself (a `Glob` pattern holding `..`, or
+  a rooted one beside a `path`, excepted), or a Bash command made only of `ls`, `cat`, `head`,
+  `tail`, `wc`, `grep`, `sed -n`, `find` (no `-exec`, `-ok`, `-delete` or `-fprint`-style action,
+  and no primary naming another file, such as `-newer` or `-files0-from`), `stat`, `file`, `echo`
+  and `true`, joined by `;`, `&&`, `||` or `|`, with no redirect but `2>/dev/null` or `2>&1`,
+  whose every path lies under `<sandbox>/config` (a relative path resolves against the trace's
+  init-line cwd or an opening `cd`, and one holding `..` never qualifies). An opening `cd` must be
+  followed by `&&`. That arm lacks the plugin and looks for its own settings, which the sandbox
+  denies in every run. A read of the cwd still counts, since the sandbox does not deny it. A
+  with-arm denial keeps the rules below, since a denied with-arm read can change the result; so
+  does a write, a command the parser cannot read, or a path elsewhere.
 - One exception overrides that FAIL: a denial of the same named call other than Skill (tool and
   target) in every run of its case, in both arms, is a warning, with or without an absolute path,
   unless an absolute path it names is at, under or above the plugin's directory. The environment
@@ -147,7 +167,9 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   in a forked session, and the gate lists it under `session started` without failing it. Any run
   fails `skill loaded` whose skill load aborted on its pre-computed command: `Shell command failed
   for pattern` or `Shell command permission check failed for pattern` in a user message's
-  `local-command-stderr` (a slash-invoked skill) or in the result of a Skill call. The second text
+  `local-command-stderr` (a slash-invoked skill), in the result of a Skill call, or at the start of
+  the last message of a run at 0 turns (the result line's text, else the last assistant text, as
+  `last-messages.jsonl` records it). A run that took a turn and only quotes the text passes. The second text
   is what a case with no Bash grant gets. The skill-fired grader passes such a run because the call
   was made, so the gate names it as failed to load, not as unfired. In an invocation probe or a
   `--measured-fire` case, where the call is the measure, a failed Skill call warns; a failed slash

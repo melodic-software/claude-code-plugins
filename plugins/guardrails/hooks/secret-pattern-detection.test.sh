@@ -526,7 +526,6 @@ else
   bad "non-repo root: no envelope written"
 fi
 
-
 run_bounded() {
   local rc=0
   printf '%s' "$1" | timeout 150 bash "$HOOK" >/dev/null 2>&1 || rc=$?
@@ -550,7 +549,6 @@ assert_absent "boundary: no SIGPIPE noise on stderr" "$BOUND_ERR" "Broken pipe"
 RC=0
 printf '%s' "$(sized_write_json 0)" | timeout 30 bash "$HOOK" >/dev/null 2>&1 || RC=$?
 assert_exit "boundary: empty content → exit 0" 0 "$RC"
-
 
 RC=0
 bash "$HOOK" <<<"$(mcp_single_json "src/app.py" "import os")" >/dev/null 2>&1 || RC=$?
@@ -814,7 +812,7 @@ else
 fi
 rm -f "$D1_83/c:/longname/tousr~1" "$D1_83/c:/longna~1"
 rm -rf "$D1_83"
-if ((!D1_WIN)); then
+if ((! D1_WIN)); then
   assert_exit "D1 posix: short-name spelling under temp still scans" 2 \
     "$(d1_rc "$D1_ROOT" "/tmp/spd~1/spd-d1-$$/f.txt")"
 fi
@@ -828,7 +826,7 @@ bash "$HOOK_DIR/run-guards.sh" secret-pattern-detection.sh hardcoded-path-check.
   <<<"$(write_json "$D1_TARGET" "token = '$GH_PAT'")" >/dev/null 2>&1 || D1_DISPATCH_RC=$?
 assert_exit "D1 dispatcher: root unset → exit 2" 2 "$D1_DISPATCH_RC"
 
-if ((!D1_WIN)); then
+if ((! D1_WIN)); then
   CR_DIR="$TEST_TMPDIR/custom-root"
   mkdir -p "$CR_DIR/bin"
   # shellcheck disable=SC2016 # the stub's own expressions
@@ -893,7 +891,7 @@ assert_exit "allowed roots: entry that is not an existing directory grants nothi
   "$(spe_rc "$SPE_B/D-missing/x.md" "$SPE_AR=$SPE_B/D-missing")"
 assert_exit "allowed roots: relative entry naming D from the working directory grants nothing → exit 2" 2 \
   "$(cd "$SPE" && spe_rc "$SPE_D/sub/x.md" "$SPE_AR=D")"
-if ((!D1_WIN)); then
+if ((! D1_WIN)); then
   mkdir -p "$SPE/star*"
   assert_exit "allowed roots: entry holding a glob star grants nothing → exit 2" 2 \
     "$(spe_rc "$SPE_B/star*/x.md" "$SPE_AR=$SPE_B/star*")"
@@ -922,7 +920,7 @@ else
   echo "SKIP: allowed roots directory-link cases (no directory link could be made on this host)"
 fi
 SPE_W="$TEST_TMPDIR/spe-win"
-if ((!D1_WIN)); then
+if ((! D1_WIN)); then
   mkdir -p "$SPE_W/c:/long/D" "$SPE_W/c:/long/outside" "$SPE_W/c:/long/home"
   ln -s "$SPE_W/c:/long" "$SPE_W/mnt" 2>/dev/null
 fi
@@ -951,7 +949,7 @@ spe_win_rc() {
     spd_exempt_target "$3" || { printf %s target-refused; exit; }
     spd_under_allowed_root; printf %s "$?"' _ "$HOOK_DIR" "$SPE_SEAM" "$1")
 }
-if ((!D1_WIN)) && [[ -L "$SPE_W/mnt" ]] && ln -s "$SPE_W/mnt/D" "$SPE_W/c:/long/to-d" 2>/dev/null &&
+if ((! D1_WIN)) && [[ -L "$SPE_W/mnt" ]] && ln -s "$SPE_W/mnt/D" "$SPE_W/c:/long/to-d" 2>/dev/null &&
   ln -s "$SPE_W/mnt/outside" "$SPE_W/c:/long/D/out-link" 2>/dev/null && mkdir -p "$SPE_W/c:/long/broken"; then
   assert_eq "allowed roots win sim: junction outside D into D, mount-spelled answer → granted" 0 \
     "$(spe_win_rc c:/long/to-d/sub/x.md)"

@@ -28,6 +28,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -101,6 +102,15 @@ def translate(raw: str, language: str, measure: str, wanted: list[str]) -> list[
         )
     if not parsed:
         raise ValueError("no CSV record with the eleven lizard columns")
+    file_order = {p.replace("\\", "/"): i for i, p in enumerate(wanted)}
+    rows.sort(
+        key=lambda r: (
+            file_order.get(r["file"], len(file_order)),
+            r["start_line"],
+            r["end_line"],
+            r["function"],
+        )
+    )
     return rows
 
 
@@ -112,8 +122,12 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
+    workers = max(1, os.cpu_count() or 1)
     result = subprocess.run(
-        [exe, "--csv", *files], capture_output=True, text=True, check=False
+        [exe, "--csv", "-t", str(workers), *files],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     try:
         rows = translate(result.stdout, language, measure, files)

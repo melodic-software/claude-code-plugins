@@ -63,7 +63,11 @@ def summarize_spawn_samples(
     result["spread_ratio"] = ratio
     if low > SLOW_SPAWN_FLOOR_MS:
         result["findings"].append("slow-spawn-floor")
-    if ratio is not None and ratio >= BIMODAL_SPREAD_RATIO and high >= SLOW_SPAWN_FLOOR_MS:
+    if (
+        ratio is not None
+        and ratio >= BIMODAL_SPREAD_RATIO
+        and high >= SLOW_SPAWN_FLOOR_MS
+    ):
         result["findings"].append("bimodal-spawn-latency")
     if timeouts:
         result["findings"].append("spawn-probe-timed-out")
@@ -75,8 +79,9 @@ def summarize_spawn_samples(
     return result
 
 
-def spawn_probe(samples: int = SPAWN_SAMPLES, timeout_s: float = SPAWN_TIMEOUT_S,
-                load_probe=None) -> dict:
+def spawn_probe(
+    samples: int = SPAWN_SAMPLES, timeout_s: float = SPAWN_TIMEOUT_S, load_probe=None
+) -> dict:
     """Time a trivial no-op spawn repeatedly. Never runs a discovered hook.
 
     This is the baseline every hook, statusline render, and subagent pays before
@@ -124,7 +129,10 @@ def is_measurable(summary: dict) -> tuple[bool, str]:
     """
     findings = summary.get("findings", [])
     if "no-spawn-samples-captured" in findings:
-        return False, "no spawn samples were captured, so the host was never characterized"
+        return (
+            False,
+            "no spawn samples were captured, so the host was never characterized",
+        )
     if "spawn-probe-timed-out" in findings:
         return False, (
             f"{summary.get('timeouts')} of {summary.get('samples')} no-op spawns hit the probe "

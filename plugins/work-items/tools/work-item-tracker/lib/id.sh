@@ -25,22 +25,22 @@ wit_change_link_args() {
   WIT_CL_ID="" WIT_CL_REF="" WIT_CL_REPO=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --branch-ref)
-      [[ $# -ge 2 && -n "$2" && -z "$WIT_CL_REF" ]] || wit_usage_error "--branch-ref needs one value"
-      WIT_CL_REF="$2"
-      shift 2
-      ;;
-    --repo)
-      [[ $# -ge 2 && "$2" =~ $WIT_REPO_REGEX ]] || wit_usage_error "--repo needs <owner>/<repo>"
-      WIT_CL_REPO="$2"
-      shift 2
-      ;;
-    -*) wit_usage_error "unknown flag: $1" ;;
-    *)
-      [[ -z "$WIT_CL_ID" ]] || wit_usage_error "change-link takes one id"
-      WIT_CL_ID="$1"
-      shift
-      ;;
+      --branch-ref)
+        [[ $# -ge 2 && -n "$2" && -z "$WIT_CL_REF" ]] || wit_usage_error "--branch-ref needs one value"
+        WIT_CL_REF="$2"
+        shift 2
+        ;;
+      --repo)
+        [[ $# -ge 2 && "$2" =~ $WIT_REPO_REGEX ]] || wit_usage_error "--repo needs <owner>/<repo>"
+        WIT_CL_REPO="$2"
+        shift 2
+        ;;
+      -*) wit_usage_error "unknown flag: $1" ;;
+      *)
+        [[ -z "$WIT_CL_ID" ]] || wit_usage_error "change-link takes one id"
+        WIT_CL_ID="$1"
+        shift
+        ;;
     esac
   done
   [[ -n "$WIT_CL_ID" || -n "$WIT_CL_REF" ]] || wit_usage_error "change-link needs <id> or --branch-ref <ref>"

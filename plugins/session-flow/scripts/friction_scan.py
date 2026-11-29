@@ -6,8 +6,9 @@
 `FrictionScan` sees every record session_record.py reads, main transcript first, then each subagent, and
 keeps one event per friction moment:
 
-- `denied`: a tool call refused by the classifier, a hook, a permission rule, or the person
-  (`cause`); a stream-json `result` record's `permission_denials` count once per tool call.
+- `denied`: a tool call refused by the classifier, a hook, a permission rule, the session-flow
+  observer, or the person (`cause`); a stream-json `result` record's `permission_denials` count
+  once per tool call.
   A hook-block denial also carries `next_tool` (the next tool call in the same transcript file, `None`
   when none follows) and `next_ok` (whether that call succeeded, `None` while unknown).
 - `prompt-approved`: a call the person approved at a permission prompt.
@@ -49,7 +50,8 @@ ASK_RE = re.compile(
 HANDOFF_RE = re.compile(
     r"\b((you('ll| will)? )?need to (run|paste|apply|approve|merge|click)|please (run|paste|apply|approve|merge|click)|"
     r"run (this|these|it|the (following|command|script)) yourself|your step\b|paste (this|it|the following) into|"
-    r"(in|from) your (own )?(terminal|shell)|on your side|you('ll| will)? have to (run|do)|waiting on you|"
+    r"(in|from) your (own )?(terminal|shell)|on your side|you('ll| will)? have to (run|do)|"
+    r"(?<!nothing )(?<!nothing is )(?<!nothing's )waiting on you|"
     r"needs? your (approval|review|action))"
     r"|`!\s?[\w./~-]",
     re.I,
@@ -59,8 +61,12 @@ APPROVE_RE = re.compile(
     r"keep going)\b|\b(go(ing)?|went) with (the |your |my )?recommend\w*|\b(as )?recommended\b",
     re.I,
 )
-POLL_RE = re.compile(r"\bsleep\s+\d|\buntil\b.*\bdo\b|\bwhile\b.*\bdo\b|--watch\b|\bwatch\s", re.S)
-CI_WAIT_RE = re.compile(r"\bgh\s+(run\s+watch|pr\s+checks\b.*--watch)|\bglab\s+ci\s+status\b.*--live", re.S)
+POLL_RE = re.compile(
+    r"\bsleep\s+\d|\buntil\b.*\bdo\b|\bwhile\b.*\bdo\b|--watch\b|\bwatch\s", re.S
+)
+CI_WAIT_RE = re.compile(
+    r"\bgh\s+(run\s+watch|pr\s+checks\b.*--watch)|\bglab\s+ci\s+status\b.*--live", re.S
+)
 CONFLICT_RE = re.compile(r"^CONFLICT \(|Automatic merge failed", re.M)
 CONFLICT_COMMAND_RE = re.compile(
     r"\bgit(?:\.exe)?[\"']?"
@@ -68,20 +74,37 @@ CONFLICT_COMMAND_RE = re.compile(
     r"|--(?!(?:git-dir|work-tree|namespace|config-env)\s)[\w-]+(?:=\S+)?))*\s+"
     r"(?:merge|rebase|pull|cherry-pick|revert|am|stash\s+(?:pop|apply))(?![\w-])"
 )
+OBSERVER_FLAG = (
+    "The session-flow observer, a side reviewer beside this session, flagged this."
+)
 PERF_COUNTS = ("tool_waits_gt5m", "polling_calls", "ci_wait_calls", "merge_conflicts")
 # Older transcripts carry the legacy MultiEdit tool: https://code.claude.com/docs/en/permissions#read-and-edit
 FILE_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit", "Read"})
 SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
 SUBCOMMAND = re.compile(r"[a-z][a-z0-9-]{0,30}")
 GIT_ARG_FLAGS = frozenset({"-C", "-c"})
-SCRUBBED_FIELDS = ("reason", "hook", "shape", "tool", "agent", "source", "reason_type", "next_tool", "tool_use_id")
+SCRUBBED_FIELDS = (
+    "reason",
+    "hook",
+    "shape",
+    "tool",
+    "agent",
+    "source",
+    "reason_type",
+    "next_tool",
+    "tool_use_id",
+)
 
 
 def _errored(record: dict) -> bool:
     message = record.get("message")
     content = message.get("content") if isinstance(message, dict) else None
-    return any(isinstance(b, dict) and b.get("type") == "tool_result" and b.get("is_error") is True
-               for b in (content if isinstance(content, list) else ()))
+    return any(
+        isinstance(b, dict)
+        and b.get("type") == "tool_result"
+        and b.get("is_error") is True
+        for b in (content if isinstance(content, list) else ())
+    )
 
 
 def command_shape(command: str) -> tuple[str, list[str]]:
@@ -123,17 +146,27 @@ def command_shape(command: str) -> tuple[str, list[str]]:
     return " ".join(parts), flags
 
 
-def tool_shape(name: str, tool_input: dict, cwd: str | None) -> tuple[str | None, list[str], str | None]:
+def tool_shape(
+    name: str, tool_input: dict, cwd: str | None
+) -> tuple[str | None, list[str], str | None]:
     """(shape, flags, target text) of one tool call; the target is what an excerpt may show."""
     command = tool_input.get("command")
     if name in SHELL_TOOLS and isinstance(command, str):
         shape, flags = command_shape(command)
         lines = command.strip().splitlines()
         return shape, flags, lines[0] if lines else None
-    path = tool_input.get("file_path") or tool_input.get("notebook_path") or tool_input.get("path")
+    path = (
+        tool_input.get("file_path")
+        or tool_input.get("notebook_path")
+        or tool_input.get("path")
+    )
     if name in FILE_TOOLS and isinstance(path, str):
         norm = path.replace("\\", "/")
-        flags = ["claude-config"] if "/.claude/" in f"/{norm}" or norm.endswith("CLAUDE.md") else []
+        flags = (
+            ["claude-config"]
+            if "/.claude/" in f"/{norm}" or norm.endswith("CLAUDE.md")
+            else []
+        )
         if cwd and not norm.startswith(cwd.replace("\\", "/").rstrip("/") + "/"):
             flags.append("outside-cwd")
         ext = posixpath.splitext(norm)[1] or posixpath.basename(norm)
@@ -149,7 +182,13 @@ def tool_shape(name: str, tool_input: dict, cwd: str | None) -> tuple[str | None
 
 def event_key(event: dict) -> str:
     """`kind[/cause][/hook][/reason][/reply]`, the aggregation key of one event; the reason is cut to 100 characters."""
-    parts = [event.get("kind"), event.get("cause"), event.get("hook"), (event.get("reason") or "")[:100], event.get("reply")]
+    parts = [
+        event.get("kind"),
+        event.get("cause"),
+        event.get("hook"),
+        (event.get("reason") or "")[:100],
+        event.get("reply"),
+    ]
     return "/".join(str(p) for p in parts if p)
 
 
@@ -184,7 +223,11 @@ class FrictionScan:
 
     def _event(self, kind: str, ts: float | None, **fields) -> dict:
         event = {
-            "ts": datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if ts else None,
+            "ts": datetime.fromtimestamp(ts, timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+            if ts
+            else None,
             "side": self.side,
             "agent": self.agent,
             "kind": kind,
@@ -226,11 +269,26 @@ class FrictionScan:
                     continue
                 if not self._first(denial["tool_use_id"], "denied/result"):
                     continue
-                cause = denial["reason_type"] if denial["reason_type"] in ("classifier", "hook") else "rule"
-                shape, flags, target = tool_shape(denial["tool_name"] or "?", denial["tool_input"], self.cwd)
+                cause = (
+                    denial["reason_type"]
+                    if denial["reason_type"] in ("classifier", "hook")
+                    else "rule"
+                )
+                shape, flags, target = tool_shape(
+                    denial["tool_name"] or "?", denial["tool_input"], self.cwd
+                )
                 self._event(
-                    "denied", ts, tool_use_id=denial["tool_use_id"], tool=denial["tool_name"], shape=shape, flags=flags,
-                    target=target, cause=cause, reason=denial["reason_type"], hook=None, source="result",
+                    "denied",
+                    ts,
+                    tool_use_id=denial["tool_use_id"],
+                    tool=denial["tool_name"],
+                    shape=shape,
+                    flags=flags,
+                    target=target,
+                    cause=cause,
+                    reason=denial["reason_type"],
+                    hook=None,
+                    source="result",
                 )
 
     def _assistant(self, record: dict, ts: float | None) -> None:
@@ -239,7 +297,11 @@ class FrictionScan:
         for block in content if isinstance(content, list) else ():
             if not isinstance(block, dict):
                 continue
-            if block.get("type") == "text" and isinstance(block.get("text"), str) and block["text"].strip():
+            if (
+                block.get("type") == "text"
+                and isinstance(block.get("text"), str)
+                and block["text"].strip()
+            ):
                 self.last_text = block["text"]
             elif block.get("type") == "tool_use" and isinstance(block.get("id"), str):
                 self.last_text = None
@@ -253,10 +315,16 @@ class FrictionScan:
                         denial["next_tool"] = name
                     self.next_calls[block["id"]] = self.awaiting_next
                     self.awaiting_next = []
-                command = tool_input.get("command") if name in SHELL_TOOLS or name == "Monitor" else None
+                command = (
+                    tool_input.get("command")
+                    if name in SHELL_TOOLS or name == "Monitor"
+                    else None
+                )
                 if isinstance(command, str):
                     self.perf["ci_wait_calls"] += bool(CI_WAIT_RE.search(command))
-                    self.perf["polling_calls"] += bool(POLL_RE.search(command)) and not CI_WAIT_RE.search(command)
+                    self.perf["polling_calls"] += bool(
+                        POLL_RE.search(command)
+                    ) and not CI_WAIT_RE.search(command)
 
     def _user(self, record: dict, ts: float | None) -> None:
         use_id = transcript_reader.tool_result_id(record)
@@ -274,11 +342,23 @@ class FrictionScan:
         if text.startswith("<bash-input>"):
             command = re.sub(r"</?bash-input>", "", text).strip()
             shape, flags = command_shape(command)
-            self._event("user-command", ts, shape=shape, flags=flags, target=command.splitlines()[0] if command else None)
+            self._event(
+                "user-command",
+                ts,
+                shape=shape,
+                flags=flags,
+                target=command.splitlines()[0] if command else None,
+            )
 
     def typed_turn(self, text: str, ts: float | None, correction: bool) -> None:
         """Called by session_record.py for each typed turn of the main transcript, with its correction flag."""
-        reply = "correction" if correction else "approve" if len(text.split()) <= 60 and APPROVE_RE.search(text) else "other"
+        reply = (
+            "correction"
+            if correction
+            else "approve"
+            if len(text.split()) <= 60 and APPROVE_RE.search(text)
+            else "other"
+        )
         asked = self.last_text
         self.last_text = None
         tail = asked[-ASK_TAIL_CHARS:] if asked else ""
@@ -294,21 +374,33 @@ class FrictionScan:
             self._event("approve-reply", ts, target=text)
 
     def _tool_result(self, record: dict, use_id: str, ts: float | None) -> None:
-        name, tool_input, started, _side = self.calls.get(use_id, ("?", {}, None, self.side))
+        name, tool_input, started, _side = self.calls.get(
+            use_id, ("?", {}, None, self.side)
+        )
         if started is not None and ts is not None and ts - started > 0:
             wait = ts - started
             self.max_tool_wait_s = max(self.max_tool_wait_s, wait)
             self.perf["tool_waits_gt5m"] += wait > TOOL_WAIT_S
         text = transcript_reader.tool_result_text(record)
         command = tool_input.get("command") if name in SHELL_TOOLS else None
-        if isinstance(command, str) and CONFLICT_COMMAND_RE.search(command) and CONFLICT_RE.search(text[:20000]):
+        if (
+            isinstance(command, str)
+            and CONFLICT_COMMAND_RE.search(command)
+            and CONFLICT_RE.search(text[:20000])
+        ):
             self.perf["merge_conflicts"] += 1
         permission = transcript_reader.permission_event(record)
         denied = permission is not None and permission["outcome"] == "denied"
         for denial in self.next_calls.pop(use_id, ()):
             denial["next_ok"] = not (_errored(record) or denied)
         if name == "AskUserQuestion":
-            reply = "rejected" if denied else "approve" if "(Recommended)" in text else "other"
+            reply = (
+                "rejected"
+                if denied
+                else "approve"
+                if "(Recommended)" in text
+                else "other"
+            )
             self._event("agent-ask", ts, tool=name, reply=reply)
             return
         if permission is None:
@@ -318,20 +410,38 @@ class FrictionScan:
             if not self._first(use_id, "denied"):
                 return
             self.denied_ids.add(use_id)
+            if OBSERVER_FLAG in text[:200]:
+                permission.update(cause="observer", reason=None)
             event = self._event(
-                "denied", ts, tool_use_id=use_id, tool=name, shape=shape, flags=flags, target=target,
-                cause=permission["cause"], reason=permission["reason"], hook=permission["hook"],
-                source=permission["source"], reason_type=permission["reason_type"],
+                "denied",
+                ts,
+                tool_use_id=use_id,
+                tool=name,
+                shape=shape,
+                flags=flags,
+                target=target,
+                cause=permission["cause"],
+                reason=permission["reason"],
+                hook=permission["hook"],
+                source=permission["source"],
+                reason_type=permission["reason_type"],
             )
             if permission["cause"] == "hook":
                 event["next_tool"] = event["next_ok"] = None
                 self.awaiting_next.append(event)
         elif (
-            (permission["source"] or "").startswith("user") and permission["reason_type"] != "rule"
+            (permission["source"] or "").startswith("user")
+            and permission["reason_type"] != "rule"
             and self._first(use_id, "prompt-approved")
         ):
             self._event(
-                "prompt-approved", ts, tool_use_id=use_id, tool=name, shape=shape, flags=flags, target=target,
+                "prompt-approved",
+                ts,
+                tool_use_id=use_id,
+                tool=name,
+                shape=shape,
+                flags=flags,
+                target=target,
                 source=permission["source"],
             )
 
@@ -344,7 +454,11 @@ class FrictionScan:
                 if isinstance(stored.get(key), str):
                     stored[key] = scrub.key(stored[key])
             target = event.get("target")
-            stored["excerpt"] = scrub.excerpt(target, excerpt_chars) if excerpt_chars and target else None
+            stored["excerpt"] = (
+                scrub.excerpt(target, excerpt_chars)
+                if excerpt_chars and target
+                else None
+            )
             if "next_tool" in event:
                 stored["key"] = scrub.key(event_key(event))
             events.append(stored)
@@ -353,8 +467,15 @@ class FrictionScan:
             "events_dropped": self.dropped,
             "duplicates_dropped": self.duplicates,
             "counts": {
-                side: scrub.keys(Counter({key: n for (s, key), n in self.counts.items() if s == side}))
+                side: scrub.keys(
+                    Counter(
+                        {key: n for (s, key), n in self.counts.items() if s == side}
+                    )
+                )
                 for side in ("main", "sub")
             },
-            "perf": {**{k: int(v) for k, v in self.perf.items()}, "max_tool_wait_s": round(self.max_tool_wait_s)},
+            "perf": {
+                **{k: int(v) for k, v in self.perf.items()},
+                "max_tool_wait_s": round(self.max_tool_wait_s),
+            },
         }

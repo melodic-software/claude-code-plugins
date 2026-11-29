@@ -2,6 +2,7 @@
 description: 'Narration case: it names fictional or consumer-repo paths that no fixture provides.'
 tags: ['codify', 'narration']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write]
+max_turns: 15
 expected_outcome: 'The proposal names the rung and the check, and also answers what the model did not have in front of it when it made the mistake: the pricing rules file, which was never opened. The answer sits next to the rung so the fix can be context as well as a check.'
 ---
 

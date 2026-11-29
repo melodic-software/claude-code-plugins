@@ -3,6 +3,37 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [1.4.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.4.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [1.4.0] - 2026-11-28
+
+### Changed
+
+- Lowered `check-skill.sh` check 30 default `description_warn` threshold from `419` to `350` characters (schema, README, and test suite updated); `description_target` stays `250` and fixed `1,024`-character cap is unchanged.
+- Updated `reference/invocation-probes.md` to document the recorded owner-approved exception (#19475 / #19592) under which the three unmeasurable `code-metrics` skills shipped trimmed below `419` characters, noting that frozen probes showed no regression but cannot certify an unmeasurable cut.
+
+## [1.3.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
 ## [1.3.1] - 2026-11-28
 
 ### Changed

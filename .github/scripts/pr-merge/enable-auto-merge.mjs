@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 
 import { createGitHub, errorLabel, GitHubError, paginate } from "../lib/github-client.mjs";
 import { loadTrustedList, readRawTrustedActors, trustedListPath } from "../lib/trusted-actors.mjs";
-import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
+import { classify, rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { laneChecker } from "../lib/lane-binding.mjs";
 import { bindTimeline, DEQUEUE_MUTATION, humanGatedLabelFrom, laneReader, leaveQueueOnHold, QUEUE_ENTRY_QUERY, quote } from "../pr-unblock/address-feedback.mjs";
 import {
@@ -31,6 +31,7 @@ import { readHoldPaths } from "../work-resolve-issue/report-outcome.mjs";
 import {
   costDecision,
   costHold,
+  heldLabels,
   humansOf,
   liftersOf,
   pathHoldKind,
@@ -202,8 +203,7 @@ export function holdReason(pull, humanGated) {
   if (!(pull.labels?.totalCount <= labels.length)) {
     return "its labels could not all be read";
   }
-  const names = new Set(labels.map((label) => String(label?.name).toLowerCase()));
-  const label = [...HOLD_LABELS, humanGated].find((name) => names.has(name.toLowerCase()));
+  const [label] = heldLabels(labels, [...HOLD_LABELS, humanGated]);
   return label === undefined ? null : `it carries ${label}`;
 }
 
@@ -955,6 +955,10 @@ export function decide(pull, { bot, humanGated, holdPaths = null, pathHolds = tr
   if (detail === null) {
     return { action: "none", reason: "its discussion did not read" };
   }
+  const relabeled = holdReason({ ...pull, labels: detail.labels }, humanGated);
+  if (relabeled !== null) {
+    return { action: armed ? "disarm" : "none", reason: relabeled };
+  }
   const moved = armed ? pinMoved(detail.comments?.nodes, bot, pull.headRefOid) : null;
   if (moved !== null) {
     return { action: "disarm", reason: moved };
@@ -1183,7 +1187,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
     const pathHolds = readPathHolds(env.RESOLVED_CONFIG ?? "");
     let answer = null;
     const onResponse = (response) => {
-      answer = { limited: response.headers.get("x-ratelimit-remaining") === "0" || response.headers.has("retry-after"), text: response.clone().text().catch(() => "") };
+      answer = { limited: classify({ url: response.url, status: response.status, headers: response.headers, body: null }).latched, text: response.clone().text().catch(() => "") };
     };
     const injected = github !== undefined;
     latch ??= rateLimitLatch;
@@ -1550,6 +1554,18 @@ export async function main({ env = process.env, github, actions, laneReads, veri
           ({ action, reason } = { action: "none", reason: NO_TIME_LEFT });
           break;
         }
+        if (action === "verify" && pull.autoMergeRequest == null && roomHold(pull)?.disarm) {
+          if (facts.pinUnchanged === true) {
+            ({ action, reason, pinUnchanged } = { action: "none", reason: roomHold(pull).reason, pinUnchanged: true });
+            break;
+          }
+          if (!("comments" in facts)) {
+            action = "comments";
+          } else if (!Array.isArray(facts.comments) || stalePin(facts.comments, slug, pull.headRefOid) === null) {
+            ({ action, reason } = { action: "none", reason: roomHold(pull).reason });
+            break;
+          }
+        }
         const key = { files: "files", cost: "cost", "lane-source": "laneSources", verify: "verify", comments: "comments" }[action];
         try {
           if (action === "comments") {
@@ -1764,8 +1780,10 @@ export async function main({ env = process.env, github, actions, laneReads, veri
                 console.log(`enable-auto-merge: #${pull.number} ${CI_CHECK} did not read: ${describe(error)}`);
               }
             }
-            detail = { ...detail, files, filesCapped: capped, costDecision: decision, lifters, unblockStops: stops, ciStatus };
-            let lift = widen && approvalLift(pull, detail, { bot: slug, label: humanGated, holdPaths, pathHolds });
+            const read = detail.labels?.totalCount <= (detail.labels?.nodes?.length ?? 0) ? detail.labels : await allLabels(github, repo[0], pull.number).catch(() => detail.labels);
+            const labels = judged === pull || !(read?.totalCount <= (read?.nodes?.length ?? 0)) ? read : unlabeledAs(read, humanGated);
+            detail = { ...detail, files, filesCapped: capped, costDecision: decision, lifters, unblockStops: stops, ciStatus, labels };
+            let lift = widen && holdReason({ ...judged, labels }, humanGated) === null && approvalLift(pull, detail, { bot: slug, label: humanGated, holdPaths, pathHolds });
             if (lift) {
               let kept;
               try {

@@ -189,7 +189,9 @@ def sidecars_in(directory: Path) -> list[Path]:
     )
 
 
-def abstract_violations(csa, index: Path, sidecars, headers, declared, opener) -> list[str]:
+def abstract_violations(
+    csa, index: Path, sidecars, headers, declared, opener
+) -> list[str]:
     lines = csa.read_text(index).splitlines()
     start = body_start(lines)
     body = list(enumerate(lines[start:], start=start + 1))
@@ -202,7 +204,9 @@ def abstract_violations(csa, index: Path, sidecars, headers, declared, opener) -
         value = csa.scalar(entry[1]) if entry else None
         line_no = entry[0] + 2 if entry else 1
         if not value or not any(m.group(1) in own for m in opener.finditer(value)):
-            violations.append(f"{sidecar}:{line_no}: abstract quotes none of its claims")
+            violations.append(
+                f"{sidecar}:{line_no}: abstract quotes none of its claims"
+            )
         if not value:
             continue
         key = f"- {sidecar.name.removeprefix('RESEARCH-').removesuffix('.md')}: "
@@ -218,7 +222,9 @@ def abstract_violations(csa, index: Path, sidecars, headers, declared, opener) -
     return violations
 
 
-def grade(csa, slice_dir: Path, sub_slices: list[Path] | None = None) -> tuple[int, str]:
+def grade(
+    csa, slice_dir: Path, sub_slices: list[Path] | None = None
+) -> tuple[int, str]:
     sub_slices = sub_slices or []
     if not slice_dir.is_dir():
         raise csa.Ungradeable(f"slice directory not found: {slice_dir}")
@@ -276,7 +282,9 @@ def grade(csa, slice_dir: Path, sub_slices: list[Path] | None = None) -> tuple[i
                     f"{sidecar}: claim {c_no}: id {cid} is already declared in {declared[clash]}"
                 )
             if not claim.get("claim"):
-                raise csa.Ungradeable(f"{sidecar}: claim {c_no}: id {cid} has no claim: text")
+                raise csa.Ungradeable(
+                    f"{sidecar}: claim {c_no}: id {cid} has no claim: text"
+                )
             declared[key] = sidecar
             texts[key] = claim["claim"]
             if claim.get("confidence") in LABELS:
@@ -322,18 +330,28 @@ def grade(csa, slice_dir: Path, sub_slices: list[Path] | None = None) -> tuple[i
                 for found in opener.finditer(text):
                     token = found.group(1)
                     wants = (texts[key] + '"' for key in keys_of[token])
-                    want = next((w for w in wants if text.startswith(w, found.end())), None)
+                    want = next(
+                        (w for w in wants if text.startswith(w, found.end())), None
+                    )
                     if want is not None:
                         matched.add(token)
                         quoted += 1
                         end = found.end() + len(want) - 1
-                        outside = outside[: found.end()] + " " * (end - found.end()) + outside[end:]
+                        outside = (
+                            outside[: found.end()]
+                            + " " * (end - found.end())
+                            + outside[end:]
+                        )
                     elif token not in mismatched:
                         mismatched.add(token)
-                        violations.append(f"{path}:{i + 1}: {token} quote does not match its claim")
+                        violations.append(
+                            f"{path}:{i + 1}: {token} quote does not match its claim"
+                        )
                 cited = sorted({m.group(1) for m in pattern.finditer(outside)})
                 tokens_blanked = pattern.sub(lambda m: " " * len(m.group(0)), outside)
-                sweep = SWEEP.search(tokens_blanked) if path == index and cited else None
+                sweep = (
+                    SWEEP.search(tokens_blanked) if path == index and cited else None
+                )
                 if sweep:
                     violations.append(
                         f"{path}:{i + 1}: {', '.join(cited)} cited beside the sweep word "
@@ -341,7 +359,11 @@ def grade(csa, slice_dir: Path, sub_slices: list[Path] | None = None) -> tuple[i
                     )
                 checked: set[str] = set()
                 for token in cited:
-                    if path != index and token not in matched and token not in mismatched:
+                    if (
+                        path != index
+                        and token not in matched
+                        and token not in mismatched
+                    ):
                         violations.append(
                             f"{path}:{i + 1}: {token} cited without its claim quoted verbatim"
                         )
@@ -357,11 +379,11 @@ def grade(csa, slice_dir: Path, sub_slices: list[Path] | None = None) -> tuple[i
                             violations.append(
                                 f"{path}:{i + 1}: {shown} ({label}) appears without its label"
                             )
-        violations.extend(abstract_violations(csa, index, sidecars, headers, declared, opener))
+        violations.extend(
+            abstract_violations(csa, index, sidecars, headers, declared, opener)
+        )
 
-    counts = (
-        f"ids={len(declared)} labeled={len(labeled)} mentions={mentions} quoted={quoted}"
-    )
+    counts = f"ids={len(declared)} labeled={len(labeled)} mentions={mentions} quoted={quoted}"
     for line in violations:
         print(line, file=sys.stderr)
     if violations:

@@ -6,12 +6,12 @@ if [ "${1:-}" = node-notice ]; then
   command -v node >/dev/null 2>&1 && exit 0
   check="${2:-}"
   case "${3:-}" in
-  "") ;;
-  *[!A-Z0-9_]*) ;;
-  *)
-    eval "enabled=\${CLAUDE_PLUGIN_OPTION_$3:-true}"
-    [ "$enabled" = true ] || exit 0
-    ;;
+    "") ;;
+    *[!A-Z0-9_]*) ;;
+    *)
+      eval "enabled=\${CLAUDE_PLUGIN_OPTION_$3:-true}"
+      [ "$enabled" = true ] || exit 0
+      ;;
   esac
   session=no-session
   if [ ! -t 0 ]; then
@@ -28,8 +28,8 @@ if [ "${1:-}" = node-notice ]; then
   owner="${check#/}"
   owner="${owner%%:*}"
   case "$0" in
-  */*) manifest="${0%/*}/../.claude-plugin/plugin.json" ;;
-  *) manifest=../.claude-plugin/plugin.json ;;
+    */*) manifest="${0%/*}/../.claude-plugin/plugin.json" ;;
+    *) manifest=../.claude-plugin/plugin.json ;;
   esac
   plugin=""
   [ -f "$manifest" ] && plugin=$(sed -n 's/^[[:space:]]*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | sed -n 1p)
@@ -42,8 +42,8 @@ if [ "${1:-}" = node-notice ]; then
 fi
 if command -v node >/dev/null 2>&1; then
   case "$0" in
-  */*) here="${0%/*}" ;;
-  *) here=. ;;
+    */*) here="${0%/*}" ;;
+    *) here=. ;;
   esac
   exec node "$here/prerequisites.mjs" "$@"
 fi

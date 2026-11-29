@@ -33,28 +33,28 @@ ROOT=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --config)
-    shift
-    [[ $# -gt 0 ]] || die "--config needs a file"
-    CONFIG_FILE="$1"
-    ;;
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  --user-config)
-    shift
-    [[ $# -gt 0 ]] || die "--user-config needs a value"
-    export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    die "unknown argument '$1'"
-    ;;
+    --config)
+      shift
+      [[ $# -gt 0 ]] || die "--config needs a file"
+      CONFIG_FILE="$1"
+      ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    --user-config)
+      shift
+      [[ $# -gt 0 ]] || die "--user-config needs a value"
+      export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument '$1'"
+      ;;
   esac
   shift
 done
@@ -134,10 +134,10 @@ in_list() {
   case "
 $2
 " in
-  *"
+    *"
 $1
 "*) return 0 ;;
-  *) return 1 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -160,19 +160,19 @@ while IFS= read -r path; do
     continue
   fi
   case "$EXEMPT_BASENAMES" in
-  *" $base "*)
-    printf 'EXEMPT\t%s\texempt_basenames\n' "$path"
-    continue
-    ;;
-  *) ;;
-  esac
-  if [[ -n "$ext" ]]; then
-    case "$EXEMPT_EXTENSIONS" in
-    *" $ext "*)
-      printf 'EXEMPT\t%s\texempt_extensions\n' "$path"
+    *" $base "*)
+      printf 'EXEMPT\t%s\texempt_basenames\n' "$path"
       continue
       ;;
     *) ;;
+  esac
+  if [[ -n "$ext" ]]; then
+    case "$EXEMPT_EXTENSIONS" in
+      *" $ext "*)
+        printf 'EXEMPT\t%s\texempt_extensions\n' "$path"
+        continue
+        ;;
+      *) ;;
     esac
   fi
 

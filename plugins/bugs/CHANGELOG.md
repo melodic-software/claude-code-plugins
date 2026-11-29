@@ -3,6 +3,30 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [2.0.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.0.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [2.0.0] - 2026-11-28
+
+### Removed
+
+- Stop reading retired `~/.claude/bugs.md` and `.claude/bugs.local.md` files; demote `bugs-r001` to `report-only` and remove the `/bugs:setup` old-file migration path.
+
 ## [1.0.5] - 2026-11-28
 
 ### Changed

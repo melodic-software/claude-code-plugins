@@ -101,13 +101,9 @@ def commented(n_lines: int, comments: int) -> str:
 def build(repo: Path) -> None:
     git(repo, "init", "-q", "-b", "main")
     (repo / ".gitattributes").write_text("gen.sh linguist-generated\n")
-    (repo / "hot.sh").write_text(
-        commented(40, 12)
-    )
+    (repo / "hot.sh").write_text(commented(40, 12))
     (repo / "cold.sh").write_text(commented(40, 12))
-    (repo / "plain.sh").write_text(
-        commented(40, 0)
-    )
+    (repo / "plain.sh").write_text(commented(40, 0))
     (repo / "tiny.sh").write_text(commented(5, 3))
     (repo / "gen.sh").write_text(commented(40, 12))
     (repo / "CHANGELOG.md").write_text("# log\n")
@@ -217,6 +213,24 @@ class Ranking(unittest.TestCase):
         hot = next(r for r in rep["rows"] if r["path"] == "hot.sh")
         self.assertGreaterEqual(hot["fan_in"], 2, hot)
 
+    def test_fan_in_matches_word_boundaries_with_punctuation_and_hyphens(self):
+        mod = load_script()
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        git(tmp, "init", "-q", "-b", "main")
+        (tmp / "hot.sh").write_text("#!/usr/bin/env bash\necho ok\n")
+        (tmp / "doc.md").write_text(
+            "See hot.sh. Also hot.sh-based and --hot.sh, but not my_hot.sh, hot.sh2, or hot.sh_x.\n"
+        )
+        commit(tmp, "init")
+        old = os.getcwd()
+        os.chdir(tmp)
+        try:
+            got = mod.fan_in(["hot.sh"])
+        finally:
+            os.chdir(old)
+        self.assertEqual(got["hot.sh"], 3, got)
+
     def test_drift_column_is_bounded_to_top_rows(self):
         rep = json.loads(self.run_rank().stdout)
         with_drift = [r for r in rep["rows"] if "comment_age_vs_code_days" in r]
@@ -230,7 +244,11 @@ class Ranking(unittest.TestCase):
             check=True,
             capture_output=True,
             env={
-                **{k: v for k, v in os.environ.items() if not k.startswith("GIT_CONFIG")},
+                **{
+                    k: v
+                    for k, v in os.environ.items()
+                    if not k.startswith("GIT_CONFIG")
+                },
                 "GIT_CONFIG_GLOBAL": os.devnull,
                 "GIT_CONFIG_NOSYSTEM": "1",
             },
@@ -252,6 +270,63 @@ class Ranking(unittest.TestCase):
     def test_outside_git_exits_1(self):
         p = self.run_rank(cwd=self.tmp)
         self.assertEqual(p.returncode, 1, p.stderr)
+
+    def test_repo_flag_ranks_target_directory_from_outside(self):
+        p = self.run_rank("--repo", str(self.repo), cwd=self.tmp)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        rep = json.loads(p.stdout)
+        self.assertEqual(rep["rows"][0]["path"], "hot.sh", rep["rows"][:3])
+
+    def test_repo_flag_non_directory_exits_2(self):
+        p = self.run_rank("--repo", str(self.tmp / "does-not-exist"), cwd=self.tmp)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        self.assertIn("--repo", p.stderr)
+
+    def test_repo_flag_non_git_directory_exits_1(self):
+        plain = self.tmp / "not-a-repo"
+        plain.mkdir(exist_ok=True)
+        p = self.run_rank("--repo", str(plain), cwd=self.repo)
+        self.assertEqual(p.returncode, 1, p.stderr)
+
+    @unittest.skipUnless(shutil.which("scc"), "scc not installed")
+    def test_defaults_to_scc_layer_when_scc_is_installed(self):
+        p = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--repo",
+                str(self.repo),
+                "--json",
+                "--drift-top",
+                "0",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=str(self.tmp),
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        rep = json.loads(p.stdout)
+        self.assertEqual(rep["sources"]["lines"], "scc", rep["sources"])
+        self.assertIsNone(rep["sources"]["bytes"], rep["sources"])
+
+    def test_falls_back_to_pygments_when_scc_fails_or_is_absent(self):
+        p = self.run_rank("--repo", str(self.repo), cwd=self.tmp)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        rep = json.loads(p.stdout)
+        self.assertEqual(rep["sources"]["lines"], "pygments", rep["sources"])
+
+        from unittest import mock
+
+        mod = load_script()
+        old = os.getcwd()
+        os.chdir(self.repo)
+        try:
+            with mock.patch.object(mod.shutil, "which", return_value=None):
+                _, sources = mod.census_records()
+        finally:
+            os.chdir(old)
+        self.assertEqual(sources["bytes"], "pygments", sources)
 
     @unittest.skipIf(shutil.which("scc"), "scc on PATH supplies the count layer")
     def test_no_layer_relays_the_census_install_hint(self):

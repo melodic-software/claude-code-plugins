@@ -61,19 +61,12 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           budget: "true"
-
-      - name: Report the kill switch
-        if: steps.kill.outputs.proceed != 'true'
-        env:
-          REASON: ${{ steps.kill.outputs.reason }}
-          CAUSE: ${{ steps.kill.outputs.cause }}
-          WHY: ${{ steps.kill.outputs.cause == 'budget' && format('the GITHUB_TOKEN budget is low until {0} (epoch seconds), which stops', steps.kill.outputs.reset) || 'the lanes kill switch stops' }}
-        run: echo "::notice::${WHY} this run (reason ${REASON:-unreadable}, cause ${CAUSE:-unreadable}); nothing mutated"
+          stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing mutated"
 
       - name: Download the range
         id: download-range
@@ -109,7 +102,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
           outside: ${{ steps.download-range.outcome != 'skipped' && 'download-range:actions/runs/artifacts' || '' }}
@@ -186,526 +179,63 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
       && github.event.workflow_run.head_repository.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
     cache-mode: read
     permissions:
       contents: read
-    outputs:
-      next-leg: ${{ steps.next.outputs.next-leg }}
-      next-reason: ${{ steps.next.outputs.next-reason }}
-      stop-class: ${{ steps.stop.outputs.class }}
-      mode: ${{ steps.target.outputs.mode }}
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      sha256: ${{ steps.keep.outputs.sha256 }}
-    env:
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Check out the pushed head
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check-range.outputs.after }}
-          fetch-depth: 0
-          persist-credentials: false
+    uses: ./.github/workflows/post-merge-test-mutation-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      phase: generate
+      leg: key
+      job-id: generate
+      before: ${{ needs.check-range.outputs.before }}
+      after: ${{ needs.check-range.outputs.after }}
+      standards-sha: ${{ needs.check-range.outputs.standards-sha }}
+      selected: ${{ needs.check-key-credit.outputs.generate-next-leg }}
+      marker: ${{ needs.check-key-credit.outputs.generate-marker }}
+    secrets:
+      credential: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
 
-      - name: Check out main's tools
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.check-range.outputs.standards-sha }}
-
-      - name: Set the diff target
-        id: target
-        env:
-          BEFORE: ${{ needs.check-range.outputs.before }}
-          AFTER: ${{ needs.check-range.outputs.after }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/set-diff-target.sh
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Resolve the model
-        id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
-        with:
-          model-route: verify-pr
-          base-path: .base
-          output-path: ${{ runner.temp }}/mutation-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Check the credential
-        id: credential
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: key
-          role: automations
-          credential-set: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY != '' }}
-          selected: ${{ needs.check-key-credit.outputs.generate-next-leg }}
-          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
-
-      - name: Stage the plugin and the prompt
-        id: prompt
-        if: steps.credential.outputs.present == 'true'
-        env:
-          HEAD_SHA: ${{ needs.check-range.outputs.after }}
-          DIFF_TARGET: ${{ steps.target.outputs.target }}
-          PROMPT_FILE: ${{ runner.temp }}/mutation-prompt.md
-          SCHEMA_FILE: ${{ runner.temp }}/mutation-schema.json
-          MODEL: ${{ steps.models.outputs.model }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/stage-plugin-prompt.sh generate
-
-      - name: Apply the Claude managed settings
-        if: steps.prompt.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Run the generate leg
-        id: run
-        if: steps.prompt.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 45
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          lane: post-merge-test-mutation
-          role: automations
-          prompt-file: ${{ runner.temp }}/mutation-prompt.md
-          preamble: You run unattended as the post-merge mutation CI lane. No one can answer a question during this run, and you change nothing.
-          api-key: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Bash
-          allowed-tools: |
-            Skill(mutation-testing:audit)
-            Bash(git status *)
-            Bash(git diff *)
-            Bash(git branch *)
-            Bash(git rev-parse *)
-            Bash(bash ${{ steps.prompt.outputs.lint }} *)
-          disallowed-tools: |
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Agent
-            Read(//proc/**)
-            Read(./.base/**)
-            mcp__*
-            Bash(git log *)
-            Bash(git show *)
-            Bash(git diff *--no-index*)
-            Bash(git diff *--output*)
-            Bash(git diff *~*)
-            Bash(git diff * /*)
-            Bash(git diff *../*)
-            Bash(git diff *$*)
-          plugin-dirs: |
-            .lane/plugins/mutation-testing
-          json-schema-file: ${{ runner.temp }}/mutation-schema.json
-          leg-timeout-minutes: "40"
-
-      - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Write the key's credit-stop marker
-        id: credit-marker
-        if: always() && needs.check-key-credit.outputs.generate-marker == 'key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY' && steps.run.outputs.handoff-reason == 'credit-stop'
-        continue-on-error: true
-        timeout-minutes: 1
-        run: |
-          mkdir -p "$RUNNER_TEMP/key-credit-stop"
-          echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
-
-      - name: Scan the key's credit-stop marker for credentials
-        id: credit-marker-scan
-        if: always() && steps.credit-marker.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/key-credit-stop/run-id
-
-      - name: Upload the key's credit-stop marker
-        id: credit-marker-upload
-        if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: actions/upload-artifact@v7
-        with:
-          name: key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY
-          overwrite: true
-          path: ${{ runner.temp }}/key-credit-stop/run-id
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped' && steps.run.outcome != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
-        with:
-          outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
-          lane: post-merge-test-mutation
-          lane-id: post-merge-test-mutation
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ""
-
-      - name: Fail the leg unless it handed off or a limit stopped it
-        id: stop
-        if: always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'
-        env:
-          FAILURE_CLASS: ${{ steps.run.outputs.lane-class }}
-        run: |
-          case $FAILURE_CLASS in
-            rate-limit | overloaded)
-              echo "class=$FAILURE_CLASS" >>"$GITHUB_OUTPUT"
-              echo "::notice::the generate leg stopped on class $FAILURE_CLASS; nothing to fix in the lane"
-              ;;
-            *)
-              echo "::error::the generate leg failed with class ${FAILURE_CLASS:-unknown}"
-              exit 1
-              ;;
-          esac
-
-      - name: Keep the generate result
-        id: keep
-        if: steps.run.outcome == 'success' && steps.run.outputs.structured-output-file != ''
-        env:
-          EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
-          MODE: dontAsk
-          OUTPUT_FILE: ${{ steps.run.outputs.structured-output-file }}
-          OUT: ${{ runner.temp }}/generate-out
-        run: |
-          bash .base/.github/scripts/read-patch/check-permission-mode.sh
-          mkdir -p "$OUT"
-          jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$OUT/generate.json"
-          sum=$(sha256sum <"$OUT/generate.json")
-          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-
-      - name: Scan the generate result for credentials
-        id: scan-upload
-        if: steps.keep.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/generate-out/generate.json
-
-      - name: Upload the generate result
-        id: upload
-        if: (steps.keep.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: post-merge-test-mutation-generate-${{ github.job }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/generate-out/generate.json
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Pick the next leg
-        id: next
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
-        with:
-          tokens: github-token
-
-  generate-subscription:
-    name: Generate Subscription
+  generate-handoff:
+    name: Generate Handoff
     needs: [check-range, check-key-credit, generate]
     if: >-
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && (needs.generate.outputs.next-leg == 'subscription' || needs.check-key-credit.outputs.generate-next-leg == 'subscription') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      fallback-set: ${{ steps.fallback.outputs.ready }}
+    steps:
+      - name: Check fallback token presence
+        id: fallback
+        env:
+          SET: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: echo "ready=$SET" >>"$GITHUB_OUTPUT"
+
+  generate-subscription:
+    name: Generate Subscription
+    needs: [check-range, check-key-credit, generate, generate-handoff]
+    if: >-
+      ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && (needs.generate.outputs.next-leg == 'subscription' || needs.check-key-credit.outputs.generate-next-leg == 'subscription') }}
     cache-mode: read
     permissions:
       contents: read
-    outputs:
-      next-leg: ${{ steps.next.outputs.next-leg }}
-      next-reason: ${{ steps.next.outputs.next-reason }}
-      stop-class: ${{ steps.stop.outputs.class }}
-      mode: ${{ steps.target.outputs.mode }}
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      sha256: ${{ steps.keep.outputs.sha256 }}
-    env:
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Check out the pushed head
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check-range.outputs.after }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check out main's tools
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.check-range.outputs.standards-sha }}
-
-      - name: Set the diff target
-        id: target
-        env:
-          BEFORE: ${{ needs.check-range.outputs.before }}
-          AFTER: ${{ needs.check-range.outputs.after }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/set-diff-target.sh
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Resolve the model
-        id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
-        with:
-          model-route: verify-pr
-          base-path: .base
-          output-path: ${{ runner.temp }}/mutation-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Check the credential
-        id: credential
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: subscription
-          role: automations
-          credential-set: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          fallback-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.generate.outputs.next-reason || needs.check-key-credit.outputs.generate-next-reason }}
-
-      - name: Fail when no token is set
-        id: no-token
-        if: steps.credential.outputs.present != 'true' && steps.credential.outputs.fallback-ready != 'true'
-        run: |
-          echo "::error::AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN and FALLBACK_CLAUDE_CODE_OAUTH_TOKEN are both empty, so nothing is audited"
-          exit 1
-
-      - name: Stage the plugin and the prompt
-        id: prompt
-        if: steps.credential.outputs.present == 'true'
-        env:
-          HEAD_SHA: ${{ needs.check-range.outputs.after }}
-          DIFF_TARGET: ${{ steps.target.outputs.target }}
-          PROMPT_FILE: ${{ runner.temp }}/mutation-prompt.md
-          SCHEMA_FILE: ${{ runner.temp }}/mutation-schema.json
-          MODEL: ${{ steps.models.outputs.model }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/stage-plugin-prompt.sh generate
-
-      - name: Apply the Claude managed settings
-        if: steps.prompt.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Run the generate leg
-        id: run
-        if: steps.prompt.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 45
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          lane: post-merge-test-mutation
-          role: automations
-          prompt-file: ${{ runner.temp }}/mutation-prompt.md
-          preamble: You run unattended as the post-merge mutation CI lane. No one can answer a question during this run, and you change nothing.
-          subscription-token: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
-          fallback-ready: ${{ steps.credential.outputs.fallback-ready }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Bash
-          allowed-tools: |
-            Skill(mutation-testing:audit)
-            Bash(git status *)
-            Bash(git diff *)
-            Bash(git branch *)
-            Bash(git rev-parse *)
-            Bash(bash ${{ steps.prompt.outputs.lint }} *)
-          disallowed-tools: |
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Agent
-            Read(//proc/**)
-            Read(./.base/**)
-            mcp__*
-            Bash(git log *)
-            Bash(git show *)
-            Bash(git diff *--no-index*)
-            Bash(git diff *--output*)
-            Bash(git diff *~*)
-            Bash(git diff * /*)
-            Bash(git diff *../*)
-            Bash(git diff *$*)
-          plugin-dirs: |
-            .lane/plugins/mutation-testing
-          json-schema-file: ${{ runner.temp }}/mutation-schema.json
-          leg-timeout-minutes: "40"
-
-      - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped' && steps.run.outcome != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
-        with:
-          outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
-          lane: post-merge-test-mutation
-          lane-id: post-merge-test-mutation
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
-
-      - name: Fail the leg unless it handed off or a limit stopped it
-        id: stop
-        if: always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'
-        env:
-          FAILURE_CLASS: ${{ steps.run.outputs.lane-class }}
-        run: |
-          case $FAILURE_CLASS in
-            rate-limit | overloaded)
-              echo "class=$FAILURE_CLASS" >>"$GITHUB_OUTPUT"
-              echo "::notice::the generate leg stopped on class $FAILURE_CLASS; nothing to fix in the lane"
-              ;;
-            *)
-              echo "::error::the generate leg failed with class ${FAILURE_CLASS:-unknown}"
-              exit 1
-              ;;
-          esac
-
-      - name: Keep the generate result
-        id: keep
-        if: steps.run.outcome == 'success' && steps.run.outputs.structured-output-file != ''
-        env:
-          EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
-          MODE: dontAsk
-          OUTPUT_FILE: ${{ steps.run.outputs.structured-output-file }}
-          OUT: ${{ runner.temp }}/generate-out
-        run: |
-          bash .base/.github/scripts/read-patch/check-permission-mode.sh
-          mkdir -p "$OUT"
-          jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$OUT/generate.json"
-          sum=$(sha256sum <"$OUT/generate.json")
-          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-
-      - name: Scan the generate result for credentials
-        id: scan-upload
-        if: steps.keep.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/generate-out/generate.json
-
-      - name: Upload the generate result
-        id: upload
-        if: (steps.keep.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: post-merge-test-mutation-generate-${{ github.job }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/generate-out/generate.json
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Pick the next leg
-        id: next
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
-        with:
-          tokens: github-token
+    uses: ./.github/workflows/post-merge-test-mutation-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      phase: generate
+      leg: subscription
+      job-id: generate-subscription
+      before: ${{ needs.check-range.outputs.before }}
+      after: ${{ needs.check-range.outputs.after }}
+      standards-sha: ${{ needs.check-range.outputs.standards-sha }}
+      reason: ${{ needs.generate.outputs.next-reason || needs.check-key-credit.outputs.generate-next-reason }}
+      fallback-set: ${{ needs.generate-handoff.outputs.fallback-set == 'true' }}
+    secrets:
+      credential: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
 
   generate-fallback:
     name: Generate Fallback
@@ -714,235 +244,20 @@ jobs:
       ${{ !cancelled() && needs.check-range.outputs.proceed == 'true'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && needs.generate-subscription.outputs.next-leg == 'fallback' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
     cache-mode: read
     permissions:
       contents: read
-    outputs:
-      stop-class: ${{ steps.stop.outputs.class }}
-      mode: ${{ steps.target.outputs.mode }}
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      sha256: ${{ steps.keep.outputs.sha256 }}
-    env:
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Check out the pushed head
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check-range.outputs.after }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check out main's tools
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.check-range.outputs.standards-sha }}
-
-      - name: Set the diff target
-        id: target
-        env:
-          BEFORE: ${{ needs.check-range.outputs.before }}
-          AFTER: ${{ needs.check-range.outputs.after }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/set-diff-target.sh
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Resolve the model
-        id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
-        with:
-          model-route: verify-pr
-          base-path: .base
-          output-path: ${{ runner.temp }}/mutation-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Check the credential
-        id: credential
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: fallback
-          role: automations
-          credential-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.generate-subscription.outputs.next-reason }}
-
-      - name: Fail when no token is set
-        id: no-token
-        if: steps.credential.outputs.present != 'true'
-        run: |
-          echo "::error::FALLBACK_CLAUDE_CODE_OAUTH_TOKEN is empty, so nothing is audited"
-          exit 1
-
-      - name: Stage the plugin and the prompt
-        id: prompt
-        if: steps.credential.outputs.present == 'true'
-        env:
-          HEAD_SHA: ${{ needs.check-range.outputs.after }}
-          DIFF_TARGET: ${{ steps.target.outputs.target }}
-          PROMPT_FILE: ${{ runner.temp }}/mutation-prompt.md
-          SCHEMA_FILE: ${{ runner.temp }}/mutation-schema.json
-          MODEL: ${{ steps.models.outputs.model }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/stage-plugin-prompt.sh generate
-
-      - name: Apply the Claude managed settings
-        if: steps.prompt.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Run the generate leg
-        id: run
-        if: steps.prompt.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 45
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          lane: post-merge-test-mutation
-          role: automations
-          prompt-file: ${{ runner.temp }}/mutation-prompt.md
-          preamble: You run unattended as the post-merge mutation CI lane. No one can answer a question during this run, and you change nothing.
-          fallback-token: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Bash
-          allowed-tools: |
-            Skill(mutation-testing:audit)
-            Bash(git status *)
-            Bash(git diff *)
-            Bash(git branch *)
-            Bash(git rev-parse *)
-            Bash(bash ${{ steps.prompt.outputs.lint }} *)
-          disallowed-tools: |
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Agent
-            Read(//proc/**)
-            Read(./.base/**)
-            mcp__*
-            Bash(git log *)
-            Bash(git show *)
-            Bash(git diff *--no-index*)
-            Bash(git diff *--output*)
-            Bash(git diff *~*)
-            Bash(git diff * /*)
-            Bash(git diff *../*)
-            Bash(git diff *$*)
-          plugin-dirs: |
-            .lane/plugins/mutation-testing
-          json-schema-file: ${{ runner.temp }}/mutation-schema.json
-          leg-timeout-minutes: "40"
-
-      - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped' && steps.run.outcome != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
-        with:
-          outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
-          lane: post-merge-test-mutation
-          lane-id: post-merge-test-mutation
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
-
-      - name: Fail the leg unless it handed off or a limit stopped it
-        id: stop
-        if: always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'
-        env:
-          FAILURE_CLASS: ${{ steps.run.outputs.lane-class }}
-        run: |
-          case $FAILURE_CLASS in
-            rate-limit | overloaded)
-              echo "class=$FAILURE_CLASS" >>"$GITHUB_OUTPUT"
-              echo "::notice::the generate leg stopped on class $FAILURE_CLASS; nothing to fix in the lane"
-              ;;
-            *)
-              echo "::error::the generate leg failed with class ${FAILURE_CLASS:-unknown}"
-              exit 1
-              ;;
-          esac
-
-      - name: Keep the generate result
-        id: keep
-        if: steps.run.outcome == 'success' && steps.run.outputs.structured-output-file != ''
-        env:
-          EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
-          MODE: dontAsk
-          OUTPUT_FILE: ${{ steps.run.outputs.structured-output-file }}
-          OUT: ${{ runner.temp }}/generate-out
-        run: |
-          bash .base/.github/scripts/read-patch/check-permission-mode.sh
-          mkdir -p "$OUT"
-          jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$OUT/generate.json"
-          sum=$(sha256sum <"$OUT/generate.json")
-          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-
-      - name: Scan the generate result for credentials
-        id: scan-upload
-        if: steps.keep.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/generate-out/generate.json
-
-      - name: Upload the generate result
-        id: upload
-        if: (steps.keep.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: post-merge-test-mutation-generate-${{ github.job }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/generate-out/generate.json
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
-        with:
-          tokens: github-token
+    uses: ./.github/workflows/post-merge-test-mutation-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      phase: generate
+      leg: fallback
+      job-id: generate-fallback
+      before: ${{ needs.check-range.outputs.before }}
+      after: ${{ needs.check-range.outputs.after }}
+      standards-sha: ${{ needs.check-range.outputs.standards-sha }}
+      reason: ${{ needs.generate-subscription.outputs.next-reason }}
+    secrets:
+      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   run-mutants:
     name: Run Mutants
@@ -1023,7 +338,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --prefix .github/actions/resolve-config
 
       - name: Isolate the runner
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: true
 
@@ -1092,580 +407,67 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.run-mutants.result == 'success' && needs.run-mutants.outputs.survivors != '' && needs.run-mutants.outputs.survivors != '0'
       && github.event.workflow_run.head_repository.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
     cache-mode: read
     permissions:
       contents: read
-    outputs:
-      next-leg: ${{ steps.next.outputs.next-leg }}
-      next-reason: ${{ steps.next.outputs.next-reason }}
-      stop-class: ${{ steps.stop.outputs.class }}
-      mode: ${{ steps.target.outputs.mode }}
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      sha256: ${{ steps.keep.outputs.sha256 }}
-    env:
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Check out the pushed head
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check-range.outputs.after }}
-          fetch-depth: 0
-          persist-credentials: false
+    uses: ./.github/workflows/post-merge-test-mutation-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      phase: triage
+      leg: key
+      job-id: triage
+      before: ${{ needs.check-range.outputs.before }}
+      after: ${{ needs.check-range.outputs.after }}
+      standards-sha: ${{ needs.check-range.outputs.standards-sha }}
+      selected: ${{ needs.check-key-credit.outputs.triage-next-leg }}
+      marker: ${{ needs.check-key-credit.outputs.triage-marker }}
+      executed-artifact-id: ${{ needs.run-mutants.outputs.artifact-id }}
+      executed-sha256: ${{ needs.run-mutants.outputs.sha256 }}
+    secrets:
+      credential: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
 
-      - name: Check out main's tools
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.check-range.outputs.standards-sha }}
-
-      - name: Set the diff target
-        id: target
-        env:
-          BEFORE: ${{ needs.check-range.outputs.before }}
-          AFTER: ${{ needs.check-range.outputs.after }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/set-diff-target.sh
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Resolve the model
-        id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
-        with:
-          model-route: verify-pr
-          base-path: .base
-          output-path: ${{ runner.temp }}/mutation-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Check the credential
-        id: credential
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: key
-          role: automations
-          credential-set: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY != '' }}
-          selected: ${{ needs.check-key-credit.outputs.triage-next-leg }}
-          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
-
-      - name: Download the executed mutants
-        if: steps.credential.outputs.present == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.run-mutants.outputs.artifact-id }}
-          path: ${{ runner.temp }}/executed
-
-      - name: Check the executed mutants
-        if: steps.credential.outputs.present == 'true'
-        env:
-          FILE: ${{ runner.temp }}/executed/executed.json
-          WANT: ${{ needs.run-mutants.outputs.sha256 }}
-        run: |
-          if [ -L "$FILE" ] || [ ! -f "$FILE" ]; then
-            echo "::error::the executed artifact holds no executed.json"
-            exit 1
-          fi
-          sum=$(sha256sum <"$FILE")
-          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
-            echo "::error::executed.json does not match the SHA-256 the run-mutants job recorded"
-            exit 1
-          fi
-          mkdir -p mutation-data
-          cp "$FILE" mutation-data/executed.json
-
-      - name: Stage the plugin and the prompt
-        id: prompt
-        if: steps.credential.outputs.present == 'true'
-        env:
-          HEAD_SHA: ${{ needs.check-range.outputs.after }}
-          DIFF_TARGET: ${{ steps.target.outputs.target }}
-          PROMPT_FILE: ${{ runner.temp }}/mutation-prompt.md
-          SCHEMA_FILE: ${{ runner.temp }}/mutation-schema.json
-          MODEL: ${{ steps.models.outputs.model }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/stage-plugin-prompt.sh triage
-
-      - name: Apply the Claude managed settings
-        if: steps.prompt.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Run the triage leg
-        id: run
-        if: steps.prompt.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 45
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          lane: post-merge-test-mutation
-          role: automations
-          prompt-file: ${{ runner.temp }}/mutation-prompt.md
-          preamble: You run unattended as the post-merge mutation CI lane. No one can answer a question during this run, and you change nothing.
-          api-key: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Bash
-            Agent
-          allowed-tools: |
-            Skill(mutation-testing:audit)
-            Bash(git status *)
-            Bash(git diff *)
-            Bash(git branch *)
-            Bash(git rev-parse *)
-            Agent
-            Read(./mutation-data/**)
-            Bash(bash ${{ steps.prompt.outputs.lint }} *)
-          disallowed-tools: |
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Read(//proc/**)
-            Read(./.base/**)
-            mcp__*
-            Bash(git log *)
-            Bash(git show *)
-            Bash(git diff *--no-index*)
-            Bash(git diff *--output*)
-            Bash(git diff *~*)
-            Bash(git diff * /*)
-            Bash(git diff *../*)
-            Bash(git diff *$*)
-          plugin-dirs: |
-            .lane/plugins/mutation-testing
-          json-schema-file: ${{ runner.temp }}/mutation-schema.json
-          leg-timeout-minutes: "40"
-
-      - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Write the key's credit-stop marker
-        id: credit-marker
-        if: always() && needs.check-key-credit.outputs.triage-marker == 'key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY' && steps.run.outputs.handoff-reason == 'credit-stop'
-        continue-on-error: true
-        timeout-minutes: 1
-        run: |
-          mkdir -p "$RUNNER_TEMP/key-credit-stop"
-          echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
-
-      - name: Scan the key's credit-stop marker for credentials
-        id: credit-marker-scan
-        if: always() && steps.credit-marker.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/key-credit-stop/run-id
-
-      - name: Upload the key's credit-stop marker
-        id: credit-marker-upload
-        if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: actions/upload-artifact@v7
-        with:
-          name: key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY
-          overwrite: true
-          path: ${{ runner.temp }}/key-credit-stop/run-id
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped' && steps.run.outcome != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
-        with:
-          outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
-          lane: post-merge-test-mutation
-          lane-id: post-merge-test-mutation
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ""
-
-      - name: Fail the leg unless it handed off or a limit stopped it
-        id: stop
-        if: always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'
-        env:
-          FAILURE_CLASS: ${{ steps.run.outputs.lane-class }}
-        run: |
-          case $FAILURE_CLASS in
-            rate-limit | overloaded)
-              echo "class=$FAILURE_CLASS" >>"$GITHUB_OUTPUT"
-              echo "::notice::the triage leg stopped on class $FAILURE_CLASS; nothing to fix in the lane"
-              ;;
-            *)
-              echo "::error::the triage leg failed with class ${FAILURE_CLASS:-unknown}"
-              exit 1
-              ;;
-          esac
-
-      - name: Keep the triage result
-        id: keep
-        if: steps.run.outcome == 'success' && steps.run.outputs.structured-output-file != ''
-        env:
-          EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
-          MODE: dontAsk
-          OUTPUT_FILE: ${{ steps.run.outputs.structured-output-file }}
-          OUT: ${{ runner.temp }}/triage-out
-        run: |
-          bash .base/.github/scripts/read-patch/check-permission-mode.sh
-          mkdir -p "$OUT"
-          jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$OUT/triage.json"
-          sum=$(sha256sum <"$OUT/triage.json")
-          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-
-      - name: Scan the triage result for credentials
-        id: scan-upload
-        if: steps.keep.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/triage-out/triage.json
-
-      - name: Upload the triage result
-        id: upload
-        if: (steps.keep.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: post-merge-test-mutation-triage-${{ github.job }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/triage-out/triage.json
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Pick the next leg
-        id: next
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
-        with:
-          tokens: github-token
-
-  triage-subscription:
-    name: Triage Subscription
+  triage-handoff:
+    name: Triage Handoff
     needs: [check-range, check-key-credit, run-mutants, triage]
     if: >-
       ${{ !cancelled() && needs.run-mutants.result == 'success' && needs.run-mutants.outputs.survivors != '' && needs.run-mutants.outputs.survivors != '0'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && (needs.triage.outputs.next-leg == 'subscription' || needs.check-key-credit.outputs.triage-next-leg == 'subscription') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      fallback-set: ${{ steps.fallback.outputs.ready }}
+    steps:
+      - name: Check fallback token presence
+        id: fallback
+        env:
+          SET: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: echo "ready=$SET" >>"$GITHUB_OUTPUT"
+
+  triage-subscription:
+    name: Triage Subscription
+    needs: [check-range, check-key-credit, run-mutants, triage, triage-handoff]
+    if: >-
+      ${{ !cancelled() && needs.run-mutants.result == 'success' && needs.run-mutants.outputs.survivors != '' && needs.run-mutants.outputs.survivors != '0'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && (needs.triage.outputs.next-leg == 'subscription' || needs.check-key-credit.outputs.triage-next-leg == 'subscription') }}
     cache-mode: read
     permissions:
       contents: read
-    outputs:
-      next-leg: ${{ steps.next.outputs.next-leg }}
-      next-reason: ${{ steps.next.outputs.next-reason }}
-      stop-class: ${{ steps.stop.outputs.class }}
-      mode: ${{ steps.target.outputs.mode }}
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      sha256: ${{ steps.keep.outputs.sha256 }}
-    env:
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Check out the pushed head
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check-range.outputs.after }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check out main's tools
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.check-range.outputs.standards-sha }}
-
-      - name: Set the diff target
-        id: target
-        env:
-          BEFORE: ${{ needs.check-range.outputs.before }}
-          AFTER: ${{ needs.check-range.outputs.after }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/set-diff-target.sh
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Resolve the model
-        id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
-        with:
-          model-route: verify-pr
-          base-path: .base
-          output-path: ${{ runner.temp }}/mutation-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Check the credential
-        id: credential
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: subscription
-          role: automations
-          credential-set: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          fallback-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.triage.outputs.next-reason || needs.check-key-credit.outputs.triage-next-reason }}
-
-      - name: Fail when no token is set
-        id: no-token
-        if: steps.credential.outputs.present != 'true' && steps.credential.outputs.fallback-ready != 'true'
-        run: |
-          echo "::error::AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN and FALLBACK_CLAUDE_CODE_OAUTH_TOKEN are both empty, so nothing is audited"
-          exit 1
-
-      - name: Download the executed mutants
-        if: steps.credential.outputs.present == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.run-mutants.outputs.artifact-id }}
-          path: ${{ runner.temp }}/executed
-
-      - name: Check the executed mutants
-        if: steps.credential.outputs.present == 'true'
-        env:
-          FILE: ${{ runner.temp }}/executed/executed.json
-          WANT: ${{ needs.run-mutants.outputs.sha256 }}
-        run: |
-          if [ -L "$FILE" ] || [ ! -f "$FILE" ]; then
-            echo "::error::the executed artifact holds no executed.json"
-            exit 1
-          fi
-          sum=$(sha256sum <"$FILE")
-          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
-            echo "::error::executed.json does not match the SHA-256 the run-mutants job recorded"
-            exit 1
-          fi
-          mkdir -p mutation-data
-          cp "$FILE" mutation-data/executed.json
-
-      - name: Stage the plugin and the prompt
-        id: prompt
-        if: steps.credential.outputs.present == 'true'
-        env:
-          HEAD_SHA: ${{ needs.check-range.outputs.after }}
-          DIFF_TARGET: ${{ steps.target.outputs.target }}
-          PROMPT_FILE: ${{ runner.temp }}/mutation-prompt.md
-          SCHEMA_FILE: ${{ runner.temp }}/mutation-schema.json
-          MODEL: ${{ steps.models.outputs.model }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/stage-plugin-prompt.sh triage
-
-      - name: Apply the Claude managed settings
-        if: steps.prompt.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Run the triage leg
-        id: run
-        if: steps.prompt.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 45
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          lane: post-merge-test-mutation
-          role: automations
-          prompt-file: ${{ runner.temp }}/mutation-prompt.md
-          preamble: You run unattended as the post-merge mutation CI lane. No one can answer a question during this run, and you change nothing.
-          subscription-token: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
-          fallback-ready: ${{ steps.credential.outputs.fallback-ready }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Bash
-            Agent
-          allowed-tools: |
-            Skill(mutation-testing:audit)
-            Bash(git status *)
-            Bash(git diff *)
-            Bash(git branch *)
-            Bash(git rev-parse *)
-            Agent
-            Read(./mutation-data/**)
-            Bash(bash ${{ steps.prompt.outputs.lint }} *)
-          disallowed-tools: |
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Read(//proc/**)
-            Read(./.base/**)
-            mcp__*
-            Bash(git log *)
-            Bash(git show *)
-            Bash(git diff *--no-index*)
-            Bash(git diff *--output*)
-            Bash(git diff *~*)
-            Bash(git diff * /*)
-            Bash(git diff *../*)
-            Bash(git diff *$*)
-          plugin-dirs: |
-            .lane/plugins/mutation-testing
-          json-schema-file: ${{ runner.temp }}/mutation-schema.json
-          leg-timeout-minutes: "40"
-
-      - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped' && steps.run.outcome != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
-        with:
-          outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
-          lane: post-merge-test-mutation
-          lane-id: post-merge-test-mutation
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
-
-      - name: Fail the leg unless it handed off or a limit stopped it
-        id: stop
-        if: always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'
-        env:
-          FAILURE_CLASS: ${{ steps.run.outputs.lane-class }}
-        run: |
-          case $FAILURE_CLASS in
-            rate-limit | overloaded)
-              echo "class=$FAILURE_CLASS" >>"$GITHUB_OUTPUT"
-              echo "::notice::the triage leg stopped on class $FAILURE_CLASS; nothing to fix in the lane"
-              ;;
-            *)
-              echo "::error::the triage leg failed with class ${FAILURE_CLASS:-unknown}"
-              exit 1
-              ;;
-          esac
-
-      - name: Keep the triage result
-        id: keep
-        if: steps.run.outcome == 'success' && steps.run.outputs.structured-output-file != ''
-        env:
-          EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
-          MODE: dontAsk
-          OUTPUT_FILE: ${{ steps.run.outputs.structured-output-file }}
-          OUT: ${{ runner.temp }}/triage-out
-        run: |
-          bash .base/.github/scripts/read-patch/check-permission-mode.sh
-          mkdir -p "$OUT"
-          jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$OUT/triage.json"
-          sum=$(sha256sum <"$OUT/triage.json")
-          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-
-      - name: Scan the triage result for credentials
-        id: scan-upload
-        if: steps.keep.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/triage-out/triage.json
-
-      - name: Upload the triage result
-        id: upload
-        if: (steps.keep.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: post-merge-test-mutation-triage-${{ github.job }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/triage-out/triage.json
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Pick the next leg
-        id: next
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
-        with:
-          tokens: github-token
+    uses: ./.github/workflows/post-merge-test-mutation-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      phase: triage
+      leg: subscription
+      job-id: triage-subscription
+      before: ${{ needs.check-range.outputs.before }}
+      after: ${{ needs.check-range.outputs.after }}
+      standards-sha: ${{ needs.check-range.outputs.standards-sha }}
+      reason: ${{ needs.triage.outputs.next-reason || needs.check-key-credit.outputs.triage-next-reason }}
+      fallback-set: ${{ needs.triage-handoff.outputs.fallback-set == 'true' }}
+      executed-artifact-id: ${{ needs.run-mutants.outputs.artifact-id }}
+      executed-sha256: ${{ needs.run-mutants.outputs.sha256 }}
+    secrets:
+      credential: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
 
   triage-fallback:
     name: Triage Fallback
@@ -1674,262 +476,22 @@ jobs:
       ${{ !cancelled() && needs.run-mutants.result == 'success' && needs.run-mutants.outputs.survivors != '' && needs.run-mutants.outputs.survivors != '0'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && needs.triage-subscription.outputs.next-leg == 'fallback' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
     cache-mode: read
     permissions:
       contents: read
-    outputs:
-      stop-class: ${{ steps.stop.outputs.class }}
-      mode: ${{ steps.target.outputs.mode }}
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      sha256: ${{ steps.keep.outputs.sha256 }}
-    env:
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Check out the pushed head
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check-range.outputs.after }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check out main's tools
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.check-range.outputs.standards-sha }}
-
-      - name: Set the diff target
-        id: target
-        env:
-          BEFORE: ${{ needs.check-range.outputs.before }}
-          AFTER: ${{ needs.check-range.outputs.after }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/set-diff-target.sh
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Resolve the model
-        id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
-        with:
-          model-route: verify-pr
-          base-path: .base
-          output-path: ${{ runner.temp }}/mutation-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Check the credential
-        id: credential
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: fallback
-          role: automations
-          credential-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.triage-subscription.outputs.next-reason }}
-
-      - name: Fail when no token is set
-        id: no-token
-        if: steps.credential.outputs.present != 'true'
-        run: |
-          echo "::error::FALLBACK_CLAUDE_CODE_OAUTH_TOKEN is empty, so nothing is audited"
-          exit 1
-
-      - name: Download the executed mutants
-        if: steps.credential.outputs.present == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.run-mutants.outputs.artifact-id }}
-          path: ${{ runner.temp }}/executed
-
-      - name: Check the executed mutants
-        if: steps.credential.outputs.present == 'true'
-        env:
-          FILE: ${{ runner.temp }}/executed/executed.json
-          WANT: ${{ needs.run-mutants.outputs.sha256 }}
-        run: |
-          if [ -L "$FILE" ] || [ ! -f "$FILE" ]; then
-            echo "::error::the executed artifact holds no executed.json"
-            exit 1
-          fi
-          sum=$(sha256sum <"$FILE")
-          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
-            echo "::error::executed.json does not match the SHA-256 the run-mutants job recorded"
-            exit 1
-          fi
-          mkdir -p mutation-data
-          cp "$FILE" mutation-data/executed.json
-
-      - name: Stage the plugin and the prompt
-        id: prompt
-        if: steps.credential.outputs.present == 'true'
-        env:
-          HEAD_SHA: ${{ needs.check-range.outputs.after }}
-          DIFF_TARGET: ${{ steps.target.outputs.target }}
-          PROMPT_FILE: ${{ runner.temp }}/mutation-prompt.md
-          SCHEMA_FILE: ${{ runner.temp }}/mutation-schema.json
-          MODEL: ${{ steps.models.outputs.model }}
-        run: bash .base/.github/scripts/post-merge-test-mutation/stage-plugin-prompt.sh triage
-
-      - name: Apply the Claude managed settings
-        if: steps.prompt.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Run the triage leg
-        id: run
-        if: steps.prompt.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 45
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          lane: post-merge-test-mutation
-          role: automations
-          prompt-file: ${{ runner.temp }}/mutation-prompt.md
-          preamble: You run unattended as the post-merge mutation CI lane. No one can answer a question during this run, and you change nothing.
-          fallback-token: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Bash
-            Agent
-          allowed-tools: |
-            Skill(mutation-testing:audit)
-            Bash(git status *)
-            Bash(git diff *)
-            Bash(git branch *)
-            Bash(git rev-parse *)
-            Agent
-            Read(./mutation-data/**)
-            Bash(bash ${{ steps.prompt.outputs.lint }} *)
-          disallowed-tools: |
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Read(//proc/**)
-            Read(./.base/**)
-            mcp__*
-            Bash(git log *)
-            Bash(git show *)
-            Bash(git diff *--no-index*)
-            Bash(git diff *--output*)
-            Bash(git diff *~*)
-            Bash(git diff * /*)
-            Bash(git diff *../*)
-            Bash(git diff *$*)
-          plugin-dirs: |
-            .lane/plugins/mutation-testing
-          json-schema-file: ${{ runner.temp }}/mutation-schema.json
-          leg-timeout-minutes: "40"
-
-      - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the leg
-        if: always() && steps.run.outcome != 'skipped' && steps.run.outcome != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
-        with:
-          outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
-          lane: post-merge-test-mutation
-          lane-id: post-merge-test-mutation
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
-
-      - name: Fail the leg unless it handed off or a limit stopped it
-        id: stop
-        if: always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'
-        env:
-          FAILURE_CLASS: ${{ steps.run.outputs.lane-class }}
-        run: |
-          case $FAILURE_CLASS in
-            rate-limit | overloaded)
-              echo "class=$FAILURE_CLASS" >>"$GITHUB_OUTPUT"
-              echo "::notice::the triage leg stopped on class $FAILURE_CLASS; nothing to fix in the lane"
-              ;;
-            *)
-              echo "::error::the triage leg failed with class ${FAILURE_CLASS:-unknown}"
-              exit 1
-              ;;
-          esac
-
-      - name: Keep the triage result
-        id: keep
-        if: steps.run.outcome == 'success' && steps.run.outputs.structured-output-file != ''
-        env:
-          EXECUTION_FILE: ${{ steps.run.outputs.execution-file }}
-          MODE: dontAsk
-          OUTPUT_FILE: ${{ steps.run.outputs.structured-output-file }}
-          OUT: ${{ runner.temp }}/triage-out
-        run: |
-          bash .base/.github/scripts/read-patch/check-permission-mode.sh
-          mkdir -p "$OUT"
-          jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$OUT/triage.json"
-          sum=$(sha256sum <"$OUT/triage.json")
-          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
-
-      - name: Scan the triage result for credentials
-        id: scan-upload
-        if: steps.keep.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/triage-out/triage.json
-
-      - name: Upload the triage result
-        id: upload
-        if: (steps.keep.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: post-merge-test-mutation-triage-${{ github.job }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/triage-out/triage.json
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
-        with:
-          tokens: github-token
+    uses: ./.github/workflows/post-merge-test-mutation-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      phase: triage
+      leg: fallback
+      job-id: triage-fallback
+      before: ${{ needs.check-range.outputs.before }}
+      after: ${{ needs.check-range.outputs.after }}
+      standards-sha: ${{ needs.check-range.outputs.standards-sha }}
+      reason: ${{ needs.triage-subscription.outputs.next-reason }}
+      executed-artifact-id: ${{ needs.run-mutants.outputs.artifact-id }}
+      executed-sha256: ${{ needs.run-mutants.outputs.sha256 }}
+    secrets:
+      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   report:
     name: Report
@@ -2021,6 +583,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token

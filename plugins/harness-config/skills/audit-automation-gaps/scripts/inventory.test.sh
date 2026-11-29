@@ -15,8 +15,8 @@ assert_eq() {
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
+    *) pass "$1" ;;
   esac
 }
 assert_line() {
@@ -42,7 +42,6 @@ help_out="$(bash "$INVENTORY" --help 2>/dev/null)" || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 assert_contains "--help documents the never-zero contract" "$help_out" "It never reports that location as 0."
 
-
 rc=0
 bad_out="$(cd "$WORK" && bash "$INVENTORY" --plugin-data /x 2>/dev/null)" || rc=$?
 assert_exit "an unknown argument is a usage error" 2 "$rc"
@@ -58,7 +57,6 @@ rc=0
 (cd "$WORK" && bash "$INVENTORY" --help --and-more >/dev/null 2>&1) || rc=$?
 assert_exit "--help plus a second argument is a usage error" 2 "$rc"
 
-
 for badroot in "$WORK/no-such-directory" /etc/hosts -leading-dash; do
   rc=0
   bad_root_out="$(INVENTORY_PROJECT_DIR="$badroot" bash "$INVENTORY" 2>/dev/null)" || rc=$?
@@ -68,7 +66,6 @@ done
 bad_root_err="$(INVENTORY_PROJECT_DIR="$WORK/no-such-directory" bash "$INVENTORY" 2>&1 >/dev/null)"
 assert_contains "the fatal root message names the root" "$bad_root_err" "$WORK/no-such-directory"
 assert_contains "the fatal root message says nothing was counted" "$bad_root_err" "no counts were produced"
-
 
 GOLD="$WORK/golden"
 mkdir -p "$GOLD/.claude/skills/alpha" "$GOLD/.claude/skills/beta" \
@@ -156,7 +153,6 @@ assert_not_contains "project settings are not conditional" \
 gold_lines="$(printf '%s\n' "$gold_out" | wc -l | tr -d ' ')"
 assert_eq "golden output is exactly the count table" 35 "$gold_lines"
 
-
 managed_present_out="$(INVENTORY_PROJECT_DIR="$GOLD" INVENTORY_USER_SETTINGS="$GOLD/user-settings.json" \
   INVENTORY_MANAGED_PATH="$WORK/managed-present/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
 assert_eq "a managed policy that exists is present, with its counts" \
@@ -172,7 +168,6 @@ nolib_out="$(CLAUDE_PLUGIN_ROOT="$WORK/no-lib" INVENTORY_PROJECT_DIR="$GOLD" \
 assert_eq "no managed-scope library means not-probed, never absent" \
   "managed-policy not-probed standing - - -" "$(row6 managed-policy "$nolib_out")"
 assert_contains "the not-probed row explains itself" "$nolib_out" "not evidence that no policy is deployed"
-
 
 LINKED="$WORK/linked"
 mkdir -p "$LINKED/real/skills/one" "$LINKED/real/agents" "$LINKED/real/hooks" "$LINKED/.claude"
@@ -204,9 +199,9 @@ for shape in dangling file; do
     U="$WORK/unreadable-$scope-$shape"
     mkdir -p "$U/.claude"
     case "$shape" in
-    dangling) ln -s "$U/gone-$scope" "$U/.claude/$scope" ;;
-    file) printf 'not a directory\n' >"$U/.claude/$scope" ;;
-    *) ;;
+      dangling) ln -s "$U/gone-$scope" "$U/.claude/$scope" ;;
+      file) printf 'not a directory\n' >"$U/.claude/$scope" ;;
+      *) ;;
     esac
     u_out="$(INVENTORY_PROJECT_DIR="$U" INVENTORY_USER_SETTINGS="$WORK/none.json" \
       INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
@@ -285,8 +280,6 @@ assert_eq "an unreadable managed-settings.d makes every managed figure a floor" 
   "managed-policy present standing 1+unreadable 0+unreadable 0+unreadable" \
   "$(row6 managed-policy "$md_bad_out")"
 
-
-
 SELFPLUG="$WORK/selfplug"
 mkdir -p "$SELFPLUG/.claude-plugin" "$SELFPLUG/hooks" \
   "$SELFPLUG/.git/hooks" "$SELFPLUG/node_modules/dep/hooks"
@@ -307,7 +300,6 @@ assert_line ".git/hooks samples are not this repository's hook scripts" "$selfpl
 assert_contains "the pruned trees are named in the notes" "$selfplug_out" \
   "prunes .git and node_modules"
 
-
 for badhooks in '"oops"' '5' 'true' '[1,2]' 'null'; do
   BAD="$WORK/badhooks"
   rm -rf "$BAD"
@@ -316,16 +308,16 @@ for badhooks in '"oops"' '5' 'true' '[1,2]' 'null'; do
   bad_hooks_out="$(INVENTORY_PROJECT_DIR="$BAD" INVENTORY_USER_SETTINGS="$WORK/none.json" \
     INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
   case "$badhooks" in
-  'null')
-    assert_eq "a null hooks key is an empty hook block: $badhooks" \
-      "project-settings present standing 1 0 0" "$(row6 project-settings "$bad_hooks_out")"
-    ;;
-  *)
-    assert_eq "a wrong-typed hooks block is invalid-json: $badhooks" \
-      "project-settings invalid-json standing 1 - -" "$(row6 project-settings "$bad_hooks_out")"
-    assert_contains "the malformed hooks block is explained: $badhooks" "$bad_hooks_out" \
-      "A malformed hooks block is not an absence of hooks."
-    ;;
+    'null')
+      assert_eq "a null hooks key is an empty hook block: $badhooks" \
+        "project-settings present standing 1 0 0" "$(row6 project-settings "$bad_hooks_out")"
+      ;;
+    *)
+      assert_eq "a wrong-typed hooks block is invalid-json: $badhooks" \
+        "project-settings invalid-json standing 1 - -" "$(row6 project-settings "$bad_hooks_out")"
+      assert_contains "the malformed hooks block is explained: $badhooks" "$bad_hooks_out" \
+        "A malformed hooks block is not an absence of hooks."
+      ;;
   esac
 done
 
@@ -361,7 +353,6 @@ assert_contains "a wrong-typed enabledPlugins is invalid-json" "$bad_ep_out" \
 assert_not_contains "a wrong-typed enabledPlugins is not 0 true, 0 false" "$bad_ep_out" \
   "project    present      0 true, 0 false"
 
-
 MCPBAD="$WORK/mcp-badtype"
 mkdir -p "$MCPBAD"
 printf '%s\n' '{"mcpServers":"oops"}' >"$MCPBAD/.mcp.json"
@@ -393,7 +384,6 @@ assert_line "a broken plugin .mcp.json floors the total without losing the read 
 assert_contains "the broken plugin .mcp.json is named" "$mcp_mix_out" \
   "./p/.mcp.json is invalid-json"
 
-
 NL="$WORK/newline"
 nl_dir="$NL/.claude/skills/we
 ird"
@@ -405,7 +395,6 @@ assert_eq "a newline in a path is one skill, and its hooks block is seen" \
   "skill-frontmatter present conditional 1 1 -" "$(row6 skill-frontmatter "$nl_out")"
 assert_line "a newline in a path does not double the components count" "$nl_out" \
   "  skills               1 SKILL.md"
-
 
 FIX="$WORK/fixture"
 mkdir -p "$FIX/.claude"
@@ -438,13 +427,11 @@ assert_contains "missing jq is called out as not a measurement" "$nojq_out" \
   "The count below is not a measurement."
 assert_line "missing jq still counts the tree" "$nojq_out" "  skills               3 SKILL.md"
 
-
 empty_out="$(INVENTORY_PROJECT_DIR="$FIX" bash "$INVENTORY" 2>/dev/null)"
 assert_eq "a plugin-free repo reports the plugin row absent, not 0 handlers" \
   "plugin-hooks-json absent standing 0 - -" "$(row6 plugin-hooks-json "$empty_out")"
 assert_line "a plugin-free repo reports 0 plugin roots" "$empty_out" "  plugin roots         0"
 assert_contains "a plugin-free repo still emits components" "$empty_out" "Components in this repository"
-
 
 if command -v git >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   GMAIN="$WORK/git-main"
@@ -483,7 +470,6 @@ if command -v git >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
 else
   fail "worktree and subdirectory roots" "git or jq is not on PATH, so these cases could not run"
 fi
-
 
 rc=0
 out="$(cd "$GOLD" && env -u CLAUDE_PROJECT_DIR bash "$INVENTORY" 2>/dev/null)" || rc=$?

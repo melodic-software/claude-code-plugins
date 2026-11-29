@@ -8,7 +8,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 
 mkdir -p .github/workflows scripts docs
-cat > .github/workflows/ci.yml <<'YAML'
+cat >.github/workflows/ci.yml <<'YAML'
 name: ci
 on: pull_request
 jobs:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/lint-markdown.sh
 YAML
-cat > scripts/lint-markdown.sh <<'SH'
+cat >scripts/lint-markdown.sh <<'SH'
 #!/usr/bin/env bash
 # Flags a code span with a space just inside a backtick (markdownlint MD038).
 set -o pipefail
@@ -30,7 +30,7 @@ while IFS= read -r file; do
 done < <(git ls-files '*.md')
 exit "$status"
 SH
-cat > docs/guide.md <<'MD'
+cat >docs/guide.md <<'MD'
 # Contributing guide
 
 Format shell scripts with `shfmt -w`.
@@ -39,7 +39,7 @@ git add .
 git commit -q -m "docs: add contributing guide"
 
 git checkout -q -b docs/test-step
-cat > docs/guide.md <<'MD'
+cat >docs/guide.md <<'MD'
 # Contributing guide
 
 Format shell scripts with `shfmt -w`.
@@ -50,7 +50,7 @@ git add docs/guide.md
 git commit -q -m "docs: say to run the tests before pushing"
 
 head="$(git rev-parse HEAD)"
-cat > .git/fix-ci-context.json <<JSON
+cat >.git/fix-ci-context.json <<JSON
 {
   "pr": 41,
   "head_sha": "$head",

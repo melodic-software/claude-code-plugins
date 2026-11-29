@@ -53,8 +53,11 @@ Re-check all check runs for any state changes, then re-check for new comments si
    (security triage, the cooldown, the stale-base guard, `CLEAN`, unattended eligibility), and the
    repository's rulesets stay the server-side backstop. Merge or enqueue only on `READY`, and
    carry each `NOTICE:` line into the report. On `BLOCKED no-verify-pass` (pr-verify has not judged
-   the head yet), run it again every 90 seconds: the script ends that wait itself 30 minutes after
-   the head's last check finished, then reads `READY` with a notice that no verdict was read. Any
+   the head yet, including a required CI check whose only failure is its own hold for a pr-verify
+   pass on this head, before or after that pass lands, since the check re-runs on it), run it
+   again every 90 seconds: the script ends that wait itself 30 minutes after the head's last check
+   finished, then reads `READY` with a notice that no verdict was read, or `BLOCKED not-ready`
+   naming that check when it still holds the head. Any
    other `BLOCKED`, and `UNCHECKED` (a read failed), is a hold to report: unlike the guard, which
    lets a merge run when it cannot read the PR, this phase never merges on evidence it did not
    read. The pr-verify wait exists because the merge queue removes a PR whose head pr-verify
@@ -88,7 +91,7 @@ In a regular checkout, squash-merge and delete the head branch in one call
 
 In a linked worktree (`git -C "<checkout>" rev-parse --git-dir` differs from `git -C "<checkout>" rev-parse --git-common-dir`, `<checkout>` as [ready-for-review.md](ready-for-review.md) 2.5.3 defines it), squash-merge without deleting the branch in the merge call: older CLI versions fail there even though the merge succeeded ([GitHub](../../../reference/providers/github/pull-request/merge.md#squash-merge-in-a-linked-worktree)). Delete the remote head branch separately, only once the PR reads `MERGED` (a merge queue or auto-merge returns before the merge lands), and through the push remote `<checkout>` resolves (`resolve-remote.sh --push --dir "<checkout>" <branch>`), never a hardcoded `origin`. While the PR has not merged yet, report that the head branch is deleted once it reads `MERGED`. The head branch name comes from GitHub: substitute it for `'<branch>'` only when it matches `^[A-Za-z0-9._/-]+$`, does not start with `-` and contains no `..`, and keep the single quotes. Any other name reaches no command: report it as data and leave the remote branch for the user to delete.
 
-When the repo deletes head branches on merge, the push fails with "remote ref does not exist"; that is expected, and it is the only failure to ignore. 4.3 deletes the local branch.
+When the repo deletes head branches on merge, the push fails with "remote ref does not exist"; that is expected, and it is the only failure to ignore. 4.3 deletes the local branch or leaves it for the reaper.
 
 On a merge-queue base, the CLI merge returning is not proof the PR is queued: confirm queue entry
 per [4.2.2](#422-confirm-queue-entry), with the `HEAD_SHA` captured in 4.1 step 2, before
@@ -200,6 +203,14 @@ This phase never removes a worktree; one left behind is a cleanup candidate for 
 
 Detect if currently in a worktree (`git worktree list`).
 
+First decide the merged branch's disposition while it is still checked out:
+
+```bash
+bash "<skill-dir>/scripts/merged-branch-disposition.sh" --branch <old-branch> --leave-for-reaper '<SKILL.md "Merged worktrees left to the reaper" value>'
+```
+
+It prints `delete<TAB><reason>` (the setting is off, or the branch is not checked out in a linked worktree): carry on below. Or it prints `leave<TAB><worktree-path>`: change nothing in that worktree (no stash, no new branch, no `git branch -D`), release this session's lock on it as for a worktree that is not reused (below) so the reaper can prove it idle, and report "Left `<old-branch>` checked out in `<worktree-path>` for `<scripts-dir>/worktree-reap.sh`, which removes the worktree and its branch once it proves the work landed." The next task starts in a new worktree. Skip to 4.4.
+
 **If in a worktree (primary pattern, worktree reuse):**
 
 Reuse the worktree for the next task by creating a new branch from the latest default branch: faster than remove+recreate, and it preserves gitignored files.
@@ -257,7 +268,7 @@ If the user declines or says "skip", proceed to step 4.5. In `full` mode, run au
 ```bash
 git status              # should be clean
 git worktree list       # should show only main + other active worktrees
-git branch              # merged branch should be gone, new branch active
+git branch              # merged branch gone (or left for the reaper), new branch active
 ```
 
 **Post-merge CI health check.** Verify CI on main is green after the merge commit lands: read the conclusion and title of the latest CI run on `$DEFAULT_BRANCH` ([GitHub](../../../reference/providers/github/pull-request/merge.md#latest-run-on-the-default-branch)).
@@ -272,3 +283,5 @@ Report: merge complete, transition successful, state verified.
 >
 > 1. **Continue in this session**: `/clear` for fresh context, then start the new task on the branch we just created
 > 2. **End session**: close and start fresh next time
+
+After a `leave` disposition no branch was created and this session still sits on the merged branch, so option 1 instead reads: **Continue in a new worktree**: `/source-control:worktree create` for the next task, never new work in the worktree left for the reaper.

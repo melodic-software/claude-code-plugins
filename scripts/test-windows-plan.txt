@@ -34,17 +34,31 @@ test-windows-hooks lib/write-snapshot.test.mjs lib/write-snapshot.test.mjs lib/w
 test-windows-hooks plugins/developer-experience/skills/setup/scripts/pointer-line.test.sh
 test-windows-hooks lib/install-python-deps.test.sh
 test-windows-lib plugins/guardrails/hooks/block-windows-drive-tmp.test.sh
-test-windows-lib lib/hook-utils.test.sh
+test-windows-lib lib/hook-utils.test.sh lib/hook-utils.test.sh lib/hook-utils-oracle-*.test.sh
 test-windows-lib plugins/code-metrics/scripts/python-resolve.test.sh
-test-windows-lib plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh
+test-windows-lib plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh
 test-windows-lib plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1 plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.test.sh
 test-windows-lib plugins/kindle-dedrm/skills/manage/tests plugins/kindle-dedrm/*.Tests.ps1
 test-windows-worktree plugins/source-control/scripts/worktree-claim.test.sh
 test-windows-worktree plugins/source-control/scripts/lib/worktree-facts.test.sh
 test-windows-worktree plugins/source-control/scripts/worktree-root-scan.test.sh
+test-windows-worktree plugins/source-control/scripts/worktree-reap.test.sh
+test-windows-worktree plugins/source-control/scripts/worktree-include.test.sh
+test-windows-worktree plugins/source-control/scripts/landed-work.test.sh
 test-windows-worktree plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh
 test-windows-worktree plugins/playbooks/skills/repo-sweep/scripts/state.test.sh
 test-windows-worktree plugins/planning/shared/tests/test_server.py plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-build.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-caches.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-prune.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-branch-delete.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-tree-reset.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-tree-reset-batch.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/preflight.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/remove-path.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/resolve-clean-action.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/scan.test.sh
+test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/lib/cleanup-paths.test.sh
 test-macos-planning-shared plugins/planning/shared/tests/test_cfdns.py
 test-macos-planning-shared plugins/planning/shared/tests/test_load.py
 test-macos-planning-shared plugins/planning/shared/tests/test_owner_ops.py

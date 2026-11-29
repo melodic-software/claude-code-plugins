@@ -3522,7 +3522,14 @@ class ReasonsComment(Unattended):
             "created_at": "2026-10-12T10:00:00Z",
         }
         lanes = merge.review_evidence.bind(
-            HEAD, [running], [], [], is_human=lambda actor: False, changed_paths=(), floor=merge.diff_risk.floor_for())
+            HEAD,
+            [running],
+            [],
+            [],
+            is_human=lambda actor: False,
+            changed_paths=(),
+            floor=merge.diff_risk.floor_for(),
+        )
         self.assertEqual(lanes[0].unbound_reason, "run-not-success")
         self.lanes = lanes
         _, out = self.run_main()
@@ -4715,7 +4722,15 @@ class LaneEvidenceReadToken(unittest.TestCase):
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
         ):
             merge._lane_evidence(
-                "owner/repo", PR, pr, IDENTITY, frozenset(), lambda login: "write", (), merge.diff_risk.floor_for())
+                "owner/repo",
+                PR,
+                pr,
+                IDENTITY,
+                frozenset(),
+                lambda login: "write",
+                (),
+                merge.diff_risk.floor_for(),
+            )
         return calls
 
     def test_the_evidence_reads_carry_the_read_token_and_are_gets(self) -> None:
@@ -4969,7 +4984,15 @@ class CandidateReadsOnce(unittest.TestCase):
         ):
             pr = policy.pull_request("owner/repo", PR)
             merge._lane_evidence(
-                "owner/repo", PR, pr, IDENTITY, frozenset(), lambda login: "write", (), merge.diff_risk.floor_for())
+                "owner/repo",
+                PR,
+                pr,
+                IDENTITY,
+                frozenset(),
+                lambda login: "write",
+                (),
+                merge.diff_risk.floor_for(),
+            )
             reader = merge.verify_evidence.Reader("owner/repo", "main")
             self.assertEqual(
                 reader._commits(PR, HEAD), {str(row["sha"]) for row in rows}

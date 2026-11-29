@@ -207,39 +207,39 @@ wit_gitea_require_array() {
 wit_gitea_require_ok() {
   local ctx="$1" code="$WIT_GITEA_STATUS"
   case "$code" in
-  2*) return 0 ;;
-  401 | 403)
-    printf 'gitea: %s — authentication/authorization failed (HTTP %s)\n' "$ctx" "$code" >&2
-    exit "$EX_AUTH"
-    ;;
-  404)
-    printf 'gitea: %s — not found (HTTP 404)\n' "$ctx" >&2
-    exit "$EX_NOT_FOUND"
-    ;;
-  400)
-    if [[ "$WIT_GITEA_BODY" == *"CrossRepositoryDependencies not enabled"* ]]; then
-      printf 'gitea: %s — this instance has ALLOW_CROSS_REPOSITORY_DEPENDENCIES disabled, so a dependency edge cannot cross repositories (HTTP 400)\n' "$ctx" >&2
-    else
-      printf 'gitea: %s — request rejected (HTTP 400): %s\n' "$ctx" "$WIT_GITEA_BODY" >&2
-    fi
-    exit "$EX_CONFLICT"
-    ;;
-  409 | 412 | 422 | 423)
-    printf 'gitea: %s — conflict/precondition (HTTP %s)\n' "$ctx" "$code" >&2
-    exit "$EX_CONFLICT"
-    ;;
-  429)
-    printf 'gitea: %s — rate limited (HTTP 429); retry later\n' "$ctx" >&2
-    exit "$EX_UNAVAILABLE"
-    ;;
-  5*)
-    printf 'gitea: %s — server error (HTTP %s)\n' "$ctx" "$code" >&2
-    exit "$EX_UNAVAILABLE"
-    ;;
-  *)
-    printf 'gitea: %s — unexpected response (HTTP %s): %s\n' "$ctx" "$code" "$WIT_GITEA_BODY" >&2
-    exit "$EX_INTERNAL"
-    ;;
+    2*) return 0 ;;
+    401 | 403)
+      printf 'gitea: %s — authentication/authorization failed (HTTP %s)\n' "$ctx" "$code" >&2
+      exit "$EX_AUTH"
+      ;;
+    404)
+      printf 'gitea: %s — not found (HTTP 404)\n' "$ctx" >&2
+      exit "$EX_NOT_FOUND"
+      ;;
+    400)
+      if [[ "$WIT_GITEA_BODY" == *"CrossRepositoryDependencies not enabled"* ]]; then
+        printf 'gitea: %s — this instance has ALLOW_CROSS_REPOSITORY_DEPENDENCIES disabled, so a dependency edge cannot cross repositories (HTTP 400)\n' "$ctx" >&2
+      else
+        printf 'gitea: %s — request rejected (HTTP 400): %s\n' "$ctx" "$WIT_GITEA_BODY" >&2
+      fi
+      exit "$EX_CONFLICT"
+      ;;
+    409 | 412 | 422 | 423)
+      printf 'gitea: %s — conflict/precondition (HTTP %s)\n' "$ctx" "$code" >&2
+      exit "$EX_CONFLICT"
+      ;;
+    429)
+      printf 'gitea: %s — rate limited (HTTP 429); retry later\n' "$ctx" >&2
+      exit "$EX_UNAVAILABLE"
+      ;;
+    5*)
+      printf 'gitea: %s — server error (HTTP %s)\n' "$ctx" "$code" >&2
+      exit "$EX_UNAVAILABLE"
+      ;;
+    *)
+      printf 'gitea: %s — unexpected response (HTTP %s): %s\n' "$ctx" "$code" "$WIT_GITEA_BODY" >&2
+      exit "$EX_INTERNAL"
+      ;;
   esac
 }
 

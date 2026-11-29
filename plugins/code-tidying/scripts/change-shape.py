@@ -157,9 +157,7 @@ def powershell_leaves(record: dict) -> list[tuple[str, str]]:
     triples = record["nested"]
     extra: dict[int, list[tuple[str, str]]] = {}
     for j in range(0, len(triples), 3):
-        extra.setdefault(int(triples[j]), []).append(
-            (triples[j + 1], triples[j + 2])
-        )
+        extra.setdefault(int(triples[j]), []).append((triples[j + 1], triples[j + 2]))
 
     def stream():
         for i in range(0, len(flat), 2):
@@ -342,7 +340,13 @@ def owner_refusal(owner) -> str | None:
 
 def leaves(
     src: bytes, lang, docstrings: bool = False
-) -> tuple[list[tuple[str, str]], bool, list[Docstring], list[tuple[int, int]], list[tuple[int, int]]]:
+) -> tuple[
+    list[tuple[str, str]],
+    bool,
+    list[Docstring],
+    list[tuple[int, int]],
+    list[tuple[int, int]],
+]:
     """Terminal tokens minus comments, whether the parse had errors, the
     docstrings among them when `docstrings` is set, and the byte spans of the
     comments and of those docstrings."""

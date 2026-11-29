@@ -162,7 +162,9 @@ class RerunRateLimitedReview(unittest.TestCase):
             self.assertEqual(posts, [], text)
 
     def test_an_install_failure_reruns_at_once(self) -> None:
-        security = INSTALL_FAILED.replace("claude-review:", "claude-security-review:", 1)
+        security = INSTALL_FAILED.replace(
+            "claude-review:", "claude-security-review:", 1
+        )
         for check, text in ((CHECK, INSTALL_FAILED), (SECURITY_CHECK, security)):
             with self.subTest(check["name"]):
                 report, posts = self._run(
@@ -174,13 +176,18 @@ class RerunRateLimitedReview(unittest.TestCase):
                 self.assertTrue(report["rerun"], report)
                 self.assertEqual(
                     posts,
-                    [["api", "-X", "POST", f"repos/{REPO}/actions/runs/{RUN_ID}/rerun"]],
+                    [
+                        [
+                            "api",
+                            "-X",
+                            "POST",
+                            f"repos/{REPO}/actions/runs/{RUN_ID}/rerun",
+                        ]
+                    ],
                 )
 
     def test_an_install_failure_is_rerun_once(self) -> None:
-        report, posts = self._run(
-            job=_job(run_attempt=2), annotations=[INSTALL_FAILED]
-        )
+        report, posts = self._run(job=_job(run_attempt=2), annotations=[INSTALL_FAILED])
         self.assertFalse(report["rerun"])
         self.assertIn("re-run at most once", report["reason"])
         self.assertEqual(posts, [])
@@ -410,7 +417,14 @@ class LostReviewRerun(unittest.TestCase):
                 self.assertTrue(report["rerun"], report)
                 self.assertEqual(
                     posts,
-                    [["api", "-X", "POST", f"repos/{REPO}/actions/runs/{RUN_ID}/rerun"]],
+                    [
+                        [
+                            "api",
+                            "-X",
+                            "POST",
+                            f"repos/{REPO}/actions/runs/{RUN_ID}/rerun",
+                        ]
+                    ],
                 )
                 self.assertEqual(
                     self.comment_reads, [f"repos/{REPO}/issues/7/comments?per_page=100"]

@@ -116,21 +116,27 @@ add_extra() {
 }
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --profile | --data-dir | --owner | --marker | --az-config-dir | --shared-exception | --owner-root)
-    [[ $# -ge 2 ]] || die "$1 needs a value"
-    case "$1" in
-    --profile) PROFILE="$2" ;;
-    --data-dir) DATA_DIR="$2" ;;
-    --owner | --marker | --az-config-dir | --shared-exception) add_extra "${1#--}" "$2" ;;
-    --owner-root) add_extra owner-root "root=$2" ;;
-    *) ;;
-    esac
-    shift 2
-    ;;
-  --confirm) CONFIRM=1; shift ;;
-  --replace) REPLACE=1; shift ;;
-  --help | -h)
-    cat <<'EOF'
+    --profile | --data-dir | --owner | --marker | --az-config-dir | --shared-exception | --owner-root)
+      [[ $# -ge 2 ]] || die "$1 needs a value"
+      case "$1" in
+        --profile) PROFILE="$2" ;;
+        --data-dir) DATA_DIR="$2" ;;
+        --owner | --marker | --az-config-dir | --shared-exception) add_extra "${1#--}" "$2" ;;
+        --owner-root) add_extra owner-root "root=$2" ;;
+        *) ;;
+      esac
+      shift 2
+      ;;
+    --confirm)
+      CONFIRM=1
+      shift
+      ;;
+    --replace)
+      REPLACE=1
+      shift
+      ;;
+    --help | -h)
+      cat <<'EOF'
 Build block-cross-domain's identity-domain map from a machine profile.
 
 Usage: identity-domains.sh --profile FILE|- [options]
@@ -146,9 +152,9 @@ Usage: identity-domains.sh --profile FILE|- [options]
 
 Exit: 0 ok, 1 refused (nothing written), 2 usage or missing tool.
 EOF
-    exit 0
-    ;;
-  *) die "unknown argument $1 (see --help)" ;;
+      exit 0
+      ;;
+    *) die "unknown argument $1 (see --help)" ;;
   esac
 done
 

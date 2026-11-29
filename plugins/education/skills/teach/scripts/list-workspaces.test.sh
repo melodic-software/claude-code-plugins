@@ -14,8 +14,8 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "$SCRIPT_DIR/test-helpers.sh"
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3" ;;
   esac
 }
 
@@ -32,35 +32,29 @@ expected_slug() {
   printf '%s-%s' "$basename_slug" "$path_hash"
 }
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 assert_contains "--help prints usage" "$OUT" "Usage:"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" only-one 2>/dev/null) || rc=$?
 assert_exit "one argument exits 2" 2 "$rc"
-
 
 PROJ="$TEST_TMPDIR/proj/My_Repo"
 DATA="$TEST_TMPDIR/data"
 mkdir -p "$PROJ" "$DATA"
 SLUG="$(expected_slug "$PROJ")"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" "$PROJ" "$DATA") || rc=$?
 assert_exit "no-match exits 0" 0 "$rc"
 assert_eq "no-match prints none" "none" "$OUT"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" "$PROJ" "$TEST_TMPDIR/absent") || rc=$?
 assert_exit "absent data dir exits 0" 0 "$rc"
 assert_eq "absent data dir prints none" "none" "$OUT"
-
 
 mkdir -p "$DATA/$SLUG/topic/rust-ownership" "$DATA/$SLUG/codebase/auth-flow"
 mkdir -p "$DATA/other-project-deadbeef/topic/unrelated"
@@ -73,7 +67,6 @@ assert_contains "lists the topic workspace" "$OUT" "$DATA/$SLUG/topic/rust-owner
 assert_contains "lists the codebase workspace" "$OUT" "$DATA/$SLUG/codebase/auth-flow/"
 assert_eq "lists exactly the two workspaces" "2" "$(printf '%s\n' "$OUT" | grep -c .)"
 
-
 LINK="$TEST_TMPDIR/proj/aliased-name"
 if ln -s "$PROJ" "$LINK" 2>/dev/null && [[ -L "$LINK" ]]; then
   rc=0
@@ -85,7 +78,6 @@ else
   printf 'SKIP: symlink cases (this OS/filesystem does not support real symlinks)\n'
 fi
 
-
 DOCS_ROOT="$TEST_TMPDIR/Documents dir/Claude Learning"
 mkdir -p "$DOCS_ROOT/$SLUG/topic/music-theory"
 rc=0
@@ -94,17 +86,14 @@ assert_exit "multi-root exits 0" 0 "$rc"
 assert_contains "multi-root lists the space-bearing documents root" "$OUT" "$DOCS_ROOT/$SLUG/topic/music-theory/"
 assert_contains "multi-root still lists the plugin-data root" "$OUT" "$DATA/$SLUG/topic/rust-ownership/"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" "$PROJ" '${user_config.workspace_root}' "$DATA") || rc=$?
 assert_exit "placeholder root exits 0" 0 "$rc"
 assert_contains "placeholder root still scans the real roots" "$OUT" "$DATA/$SLUG/topic/rust-ownership/"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" "$PROJ" '${user_config.workspace_root}' '' 2>/dev/null) || rc=$?
 assert_exit "all-placeholder roots exit 2" 2 "$rc"
-
 
 CLOSED_ROOT="$TEST_TMPDIR/closed-root"
 mkdir -p "$CLOSED_ROOT/$SLUG/topic/sql-joins" "$CLOSED_ROOT/$SLUG/topic/sailing" \
@@ -124,7 +113,6 @@ assert_eq "only the two closed missions are marked" "2" "$(printf '%s\n' "$OUT" 
 assert_eq "active mission stays unmarked" "1" "$(printf '%s\n' "$OUT" | grep -cxF "$CLOSED_ROOT/$SLUG/topic/sailing/")"
 assert_eq "a Status value that only starts with closed stays unmarked" "1" "$(printf '%s\n' "$OUT" | grep -cxF "$CLOSED_ROOT/$SLUG/topic/drafting/")"
 assert_contains "workspace with no MISSION.md is still listed" "$OUT" "$CLOSED_ROOT/$SLUG/codebase/no-mission/"
-
 
 if [[ "$(uname -s)" == "Linux" ]]; then
   FAKE_HOME="$TEST_TMPDIR/home"
@@ -153,7 +141,6 @@ STUB
 else
   printf 'SKIP: --default-root xdg cases (non-Linux platform)\n'
 fi
-
 
 if command -v git >/dev/null 2>&1; then
   MAIN_REPO="$TEST_TMPDIR/wt/main-repo"

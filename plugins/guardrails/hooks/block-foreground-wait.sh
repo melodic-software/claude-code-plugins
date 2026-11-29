@@ -47,8 +47,8 @@ fwg::segment() {
   ((i < n)) || return 0
   cmd="${words[i]##*/}"
   case "$cmd" in
-  echo | printf) return 0 ;;
-  *) ;;
+    echo | printf) return 0 ;;
+    *) ;;
   esac
   for r in ${FWG_RUNNERS[@]+"${FWG_RUNNERS[@]}"}; do
     [[ "${r// /}" == "$cmd" ]] && forwards=1
@@ -56,12 +56,12 @@ fwg::segment() {
   for ((i++; i < n; i++)); do
     [[ "${HOOK_SEG_WORD_QUOTED[i]-0}" == 0 ]] || continue
     case "${words[i]}" in
-    --) ((forwards)) || return 0 ;;
-    --watch)
-      FWG_HIT=watch
-      return 0
-      ;;
-    *) ;;
+      --) ((forwards)) || return 0 ;;
+      --watch)
+        FWG_HIT=watch
+        return 0
+        ;;
+      *) ;;
     esac
   done
   return 0
@@ -88,37 +88,37 @@ fwg::bare_text() {
     c="${BASH_REMATCH[2]}"
     rest="${BASH_REMATCH[3]}"
     case "$c" in
-    "'")
-      if [[ "$out" == *'$' ]]; then
-        while [[ "$rest" =~ $ansi_re ]]; do
+      "'")
+        if [[ "$out" == *'$' ]]; then
+          while [[ "$rest" =~ $ansi_re ]]; do
+            rest="${BASH_REMATCH[3]}"
+            [[ "${BASH_REMATCH[2]}" == "'" ]] && break
+          done
+        elif [[ "$rest" == *"'"* ]]; then
+          rest="${rest#*\'}"
+        fi
+        out+=Q
+        ;;
+      '"')
+        while [[ "$rest" =~ $dq_re ]]; do
           rest="${BASH_REMATCH[3]}"
-          [[ "${BASH_REMATCH[2]}" == "'" ]] && break
+          [[ "${BASH_REMATCH[2]}" == '"' ]] && break
         done
-      elif [[ "$rest" == *"'"* ]]; then
-        rest="${rest#*\'}"
-      fi
-      out+=Q
-      ;;
-    '"')
-      while [[ "$rest" =~ $dq_re ]]; do
-        rest="${BASH_REMATCH[3]}"
-        [[ "${BASH_REMATCH[2]}" == '"' ]] && break
-      done
-      out+=Q
-      ;;
-    \\)
-      rest="${rest:1}"
-      out+=Q
-      ;;
-    '#')
-      if [[ -z "$out" || "$out" =~ $cmt_re ]]; then
-        if [[ "$rest" == *"$FWG_NL"* ]]; then rest="${rest#*"$FWG_NL"}"; else rest=""; fi
-        out+="$FWG_NL"
-      else
-        out+='#'
-      fi
-      ;;
-    *) ;;
+        out+=Q
+        ;;
+      \\)
+        rest="${rest:1}"
+        out+=Q
+        ;;
+      '#')
+        if [[ -z "$out" || "$out" =~ $cmt_re ]]; then
+          if [[ "$rest" == *"$FWG_NL"* ]]; then rest="${rest#*"$FWG_NL"}"; else rest=""; fi
+          out+="$FWG_NL"
+        else
+          out+='#'
+        fi
+        ;;
+      *) ;;
     esac
   done
   FWG_BARE="$out$rest"
@@ -131,10 +131,9 @@ if [[ -z "$FWG_HIT" ]] && ((FWG_UNTIL)); then
 fi
 [[ -n "$FWG_HIT" ]] || exit 0
 
-# shellcheck disable=SC2016  # the backticks are literal text in the reasons
-if [[ "$FWG_HIT" == until ]]; then
-  echo 'BLOCKED: This `until` loop waits in the foreground. Run it with Bash and run_in_background set to true, and read the result when it finishes. The Monitor tool is for a stream of events, not a wait for one condition.' >&2
-else
-  echo 'BLOCKED: This `--watch` command waits in the foreground. Run it with run_in_background set to true, or watch it with the Monitor tool, and read the result when it finishes.' >&2
-fi
+# shellcheck disable=SC2016  # the backticks are literal text in the reason
+FWG_WHAT='`until` loop'
+# shellcheck disable=SC2016
+[[ "$FWG_HIT" == watch ]] && FWG_WHAT='`--watch` command'
+echo "BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes." >&2
 exit 2

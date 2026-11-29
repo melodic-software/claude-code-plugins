@@ -20,6 +20,14 @@ export const isStepCheck = (index: number, agentId: string | undefined, every = 
 
 export const keyOf = (line: string) => line.trim().toLowerCase().replace(/\.+$/, '')
 
+export const findingKey = (finding: string) => {
+  let h = 0x811c9dc5
+  for (const b of new TextEncoder().encode(keyOf(finding))) h = Math.imul(h ^ b, 0x01000193) >>> 0
+  return h.toString(16).padStart(8, '0')
+}
+
+export const about = (f: Finding) => ({ category: f.category, key: findingKey(f.finding) })
+
 export const remember = (list: readonly string[], line: string, max = LIST_MAX) => [...list.filter(l => keyOf(l) !== keyOf(line)), line].slice(-max)
 
 export const isKnown = (line: string, ...lists: readonly (readonly string[])[]) =>

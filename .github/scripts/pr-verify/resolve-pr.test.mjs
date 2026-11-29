@@ -1,4 +1,4 @@
-// test-scope: docs/upstream/* .github/workflows/maintenance-file-dead-links.yml .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
+// test-scope: docs/upstream/* .github/workflows/maintenance-file-dead-links.yml .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-verify/fixtures/ci-status-held-log.json
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -11,14 +11,14 @@ import { createHash } from "node:crypto";
 
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { allVendoredRows, CARRY_MAX, carryMain, closing, CONTRACT_LINE, CONTRACT_STEP, DEAD_LINKS_SPEC, demotionAlertSpec, DO_NOT_MERGE_LINE, DRAFT_STEP, failureAnnotation, HOLD_STEP, linkedIssues, main, monitorIncidentSpec, packReads, ratedBy, RELINK_QUERY, resolvePull, SIBLINGS_MAX, siblingNumbers, specChanged, takeReads, upstreamPages, vendoredNonFilesOnlySpecText, vendoredRows } from "./resolve-pr.mjs";
+import { allVendoredRows, CARRY_MAX, carryMain, closing, CONTRACT_LINE, CONTRACT_STEP, DEAD_LINKS_SPEC, demotionAlertSpec, DO_NOT_MERGE_LINE, DRAFT_STEP, failureAnnotation, HOLD_STEP, linkedIssues, main, monitorIncidentSpec, packReads, ratedBy, RELINK_QUERY, resolvePull, SIBLINGS_MAX, siblingNumbers, specChanged, takeReads, upstreamPages, vendoredNonFilesOnlySpecText, vendoredRows, verifyHoldNote } from "./resolve-pr.mjs";
 import { FILING, renderBody } from "../maintenance-monitor-signals/issues.mjs";
 import { DEMOTION, FAILURE, recordMarker, SIGNALS as DEMOTION_SIGNALS } from "../post-merge-demotion-alert/demotion-record.mjs";
 import { KEPT_JOBS, keptJobs, shapeJobs } from "./upstream-jobs.mjs";
 import { PR_READS, takePrReads } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { artifactName } from "./write-verdict.mjs";
 import { bodyVersion, loadRules, REFINE_MARKER, splitItemsLine } from "../intake-triage/admit.mjs";
-import { holds, labelHolds } from "../pr-merge/merge-holds.mjs";
+import { holds, labelHolds, VERIFY_HOLD_STEP, verifyMissingLine, verifyNotPassedLine } from "../pr-merge/merge-holds.mjs";
 import { recordBody } from "../lib/admission-record.mjs";
 import { listCommits } from "../lib/trusted-actors.fixtures.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -1345,6 +1345,59 @@ test("a contract failure other than do-not-merge, or a label line its step does 
   }
 });
 
+const VERIFY_STEP = "Require a pr-verify pass on this head";
+const REVIEW_STEP = "Require both review lanes on this head";
+const VERIFY_MISSING = `#41: pr-verify has no verdict on ${HEAD} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
+const VERIFY_FAILED = `#41: pr-verify's status on ${HEAD} is failure; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
+const CAPTURED_JOBS = JSON.parse(readFileSync(fileURLToPath(new URL("../../../plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json", import.meta.url)), "utf8"));
+const CAPTURED_CI = CAPTURED_JOBS.jobs.find((job) => job.name === "CI Status");
+const verifyJobs = (conclusionOf) => {
+  const steps = CAPTURED_CI.steps.flatMap((step) => (step.name === REVIEW_STEP ? [step, { ...step, name: VERIFY_STEP }] : [step]));
+  const ci = { ...CAPTURED_CI, conclusion: "failure", steps: steps.map((step, i) => ({ ...step, number: i + 1, conclusion: conclusionOf(step.name) ?? step.conclusion })) };
+  return { jobs: { ...CAPTURED_JOBS, jobs: CAPTURED_JOBS.jobs.map((job) => (job === CAPTURED_CI ? ci : job)) } };
+};
+const verifyFailing = (...names) => verifyJobs((name) => (names.includes(name) ? "failure" : undefined));
+const verifyHeld = (log, setup) =>
+  reason({ run: upstream({ conclusion: "failure" }), ...setup }, { readLog: async (id) => (id === CAPTURED_CI.id ? log : "") });
+const CAPTURED_LOG = JSON.parse(readFileSync(fileURLToPath(new URL("./fixtures/ci-status-held-log.json", import.meta.url)), "utf8")).lines;
+const verifyLog = (line) => [CAPTURED_LOG[0].replace(/(##\[error\]).*/, `$1${line}`), CAPTURED_LOG[1]].join("\r\n");
+
+test("the verify-hold step and its lines are the ones ci-status's step will write", () => {
+  assert.equal(VERIFY_HOLD_STEP, VERIFY_STEP);
+  assert.equal(verifyMissingLine(41, HEAD), VERIFY_MISSING);
+  assert.equal(verifyNotPassedLine(41, HEAD, "failure"), VERIFY_FAILED);
+  assert.ok(verifyHoldNote(VERIFY_MISSING) && verifyHoldNote(VERIFY_FAILED.replace("failure", "pending")), "the generic note matches both lines");
+  assert.ok(!verifyHoldNote(VERIFY_FAILED.replace("failure", "success")), "a success state is no hold");
+  assert.ok(!verifyHoldNote(`${VERIFY_MISSING} and more`));
+});
+
+test("a run that failed only on the verify hold, alone or beside another hold pr-verify judges, is judged", async () => {
+  assert.equal(await verifyHeld(verifyLog(VERIFY_MISSING), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(verifyLog(VERIFY_FAILED), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(verifyLog(VERIFY_FAILED.replace("failure", "error")), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(HOLD_STEP, VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(`${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(CONTRACT_STEP, VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(`${CAPTURED_LOG.join("\r\n")}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(CONTRACT_STEP, VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(`${logOf(PATH_HOLD)}\r\n${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(HOLD_STEP, CONTRACT_STEP, VERIFY_STEP)), "ok");
+});
+
+test("a verify-hold failure the step does not account for starts nothing", async () => {
+  const cases = {
+    "another head": [verifyLog(VERIFY_MISSING.replace(HEAD, "d".repeat(40))), verifyFailing(VERIFY_STEP)],
+    "another pull request": [verifyLog(VERIFY_MISSING.replace("#41:", "#42:")), verifyFailing(VERIFY_STEP)],
+    "a success state": [verifyLog(VERIFY_FAILED.replace("failure", "success")), verifyFailing(VERIFY_STEP)],
+    "two lines": [`${verifyLog(VERIFY_MISSING)}\r\n${verifyLog(VERIFY_FAILED)}`.replace(/\r\n[^\r\n]*exit code 1\.(?=\r\n)/, ""), verifyFailing(VERIFY_STEP)],
+    "an extra error": [`${verifyLog(VERIFY_MISSING)}\r\n${verifyLog("could not read the commit status; re-run this run.").split("\r\n")[0]}`, verifyFailing(VERIFY_STEP)],
+    "no line": ["2026-11-28T16:30:00.0000001Z ##[error]Process completed with exit code 1.", verifyFailing(VERIFY_STEP)],
+    "the line while the step passed": [`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING).split("\r\n")[0]}`, verifyFailing(HOLD_STEP)],
+    "a failed review-lanes step": [`${verifyLog("'claude-review' is missing.")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(REVIEW_STEP, VERIFY_STEP)],
+    "the step cancelled": [verifyLog(VERIFY_MISSING), verifyJobs((name) => (name === VERIFY_STEP ? "cancelled" : undefined))],
+  };
+  for (const [name, [log, setup]] of Object.entries(cases)) {
+    assert.equal(await verifyHeld(log, setup), "not-a-passing-run", name);
+  }
+});
+
 /**
  * Judging a held head loosens no hold: ci-status still fails on the label
  * (check-contract in the report-ci-status composite, its default label name,
@@ -1972,6 +2025,45 @@ test("after a trusted relink, another PR's FAIL or one named with the new issues
   }
 });
 
+test("each already-judged skip carries its pull request and the verdict judged at the head", async () => {
+  const skipOf = async (setup) => {
+    const { proceed, reason: why, prNumber, verdict } = await resolve(setup);
+    return { proceed, reason: why, prNumber, verdict };
+  };
+  const skipped = (verdict) => ({ proceed: false, reason: "already-judged", prNumber: 41, verdict });
+  const pulls = [pull(), pull({ number: 99, state: "closed" })];
+  const named = (...items) => ({
+    pulls,
+    artifacts: items.map(([verdict], i) => artifact(`pr-verify-${verdict}`, 77 + i)),
+    runs: Object.fromEntries(items.map(([, start = JUDGED_AT], i) => [77 + i, verifyRun(77 + i, { run_started_at: start })])),
+  });
+  const later = "2026-10-21T01:00:00Z";
+  for (const [label, setup, verdict] of [
+    ["this PR's pass", named([`41-${HEAD}-pass`]), "pass"],
+    ["this PR's pass-notes", named([`41-${HEAD}-pass-notes`]), "pass-notes"],
+    ["a pass-notes newer than a pass", named([`41-${HEAD}-pass`], [`41-${HEAD}-pass-notes`, later]), "pass-notes"],
+    ["a pass newer than a pass-notes", named([`41-${HEAD}-pass`, later], [`41-${HEAD}-pass-notes`]), "pass"],
+    ["this PR's fail", named([`41-${HEAD}-fail`]), "fail"],
+    ["this PR's fail named with its issues", named([`41-${HEAD}-fail-i7`]), "fail"],
+    ["another PR's fail", named([`99-${HEAD}-fail`]), "fail"],
+  ]) {
+    assert.deepEqual(await skipOf(setup), skipped(verdict), label);
+  }
+  const relink = relinkAnswer({ events: [{ createdAt: "2026-10-20T08:00:00Z", actor: PERSON }] });
+  for (const name of [`pr-verify-99-${HEAD}-fail`, `pr-verify-41-${HEAD}-fail-i7`]) {
+    const setup = relinked(relink, { pulls });
+    setup.artifacts.push(artifact(name, 78));
+    setup.runs[78] = verifyRun(78);
+    assert.deepEqual(await skipOf(setup), skipped("fail"), `after a trusted relink, ${name}`);
+  }
+  const reopened = bodyFixed(relinkAnswer({ edits: [BODY_EDIT] }), { pulls });
+  reopened.artifacts.push(artifact(`pr-verify-99-${HEAD}-fail`, 78));
+  reopened.runs[78] = verifyRun(78);
+  assert.deepEqual(await skipOf(reopened), skipped("fail"), "a FAIL a person's edit reopens, beside another PR's fail");
+  const other = await resolve({ pulls: [pull({ draft: true })] });
+  assert.equal(other.verdict, undefined, "a skip for another reason carries no verdict");
+});
+
 const BODY_EDIT = { editedAt: "2026-10-20T07:00:00Z", editor: PERSON };
 const bodyFixed = (relink, overrides = {}) => ({
   artifacts: [artifact(`pr-verify-41-${HEAD}-fail-i7`, 77)],
@@ -2522,7 +2614,7 @@ test("main writes the outputs, the linked issues and the spec text the workflow 
   );
   assert.equal(
     readFileSync(output, "utf8"),
-    `proceed=true\nreason=ok\npr-number=41\nhead-sha=${HEAD}\nbase-sha=${BASE}\nhead-ref=feat/x\nrelink-since-head=true\n`,
+    `proceed=true\nreason=ok\npr-number=41\nhead-sha=${HEAD}\nbase-sha=${BASE}\nhead-ref=feat/x\nrelink-since-head=true\njudged-verdict=\n`,
   );
   assert.deepEqual(JSON.parse(readFileSync(spec, "utf8")), [LINKED]);
   assert.deepEqual(JSON.parse(readFileSync(specText, "utf8")), [{ number: 7, spec_kind: "closes", body: "the spec", comments: [] }]);
@@ -2560,7 +2652,7 @@ test("main keeps the run's jobs in RUNNER_TEMP for upstream-jobs.mjs only when i
   assert.deepEqual(keptJobs(linked, RUN).jobs.find((job) => job.name === "Lint Repo"), { name: "Lint Repo", conclusion: "success", url: jobPage });
   const skipped = { ...env, RUNNER_TEMP: tempDir("pr-verify-temp-") };
   await main(skipped, { github: fake({ jobs, artifacts: [artifact(`pr-verify-41-${HEAD}-fail-i7`, 77)], runs: { 77: verifyRun(77) } }) });
-  assert.match(readFileSync(skipped.GITHUB_OUTPUT, "utf8"), /reason=already-judged/);
+  assert.match(readFileSync(skipped.GITHUB_OUTPUT, "utf8"), /^proceed=false\nreason=already-judged\npr-number=41\n(?:.*\n)*judged-verdict=fail$/m, "an already-judged skip names its pull request and verdict");
   assert.equal(keptJobs(skipped, RUN), null);
 });
 
@@ -3105,6 +3197,13 @@ test("a rated read skips a head its own origin already rated, and only that", as
   assert.equal(await reason({ artifacts: [artifact(name, 903, true)], runs: { 903: rateRun(903) } }, { rated }), "ok");
   assert.equal(await reason({ pulls: [pull({ draft: true })] }, { rated }), "draft");
   assert.equal(await reason({ pulls: [HUMAN_PR] }, { rated }), "author-not-lane");
+});
+
+test("a rated read takes a ci-status run held only on its pr-verify hold, as pr-verify does, and no other failed run", async () => {
+  const rated = ratedBy(RATED_ENV);
+  const ratedHeld = (log, setup) => reason({ run: upstream({ conclusion: "failure" }), ...setup }, { readLog: async (id) => (id === CAPTURED_CI.id ? log : ""), rated });
+  assert.equal(await ratedHeld(verifyLog(VERIFY_MISSING), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await ratedHeld(`${verifyLog("'claude-review' is missing.")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(REVIEW_STEP, VERIFY_STEP)), "not-a-passing-run");
 });
 
 const tagOf = (text) => `W/"${createHash("sha256").update(text).digest("hex")}"`;

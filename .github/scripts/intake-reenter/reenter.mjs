@@ -19,19 +19,12 @@ export const CONFIRMED = "status: confirmed";
 export const NEEDS_TRIAGE = "needs-triage";
 const DEFERRED = "admission-deferred";
 const WORKFLOW = "intake-triage.yml";
-const FIELD_ACTIONS = new Set(["field_added", "field_removed"]);
-const INFO_HOLDS = new Set([NEEDS_HUMAN, NEEDS_DECISION, "needs-spec"]);
 const NUMBER = /^[1-9][0-9]{0,9}$/;
 const REPOSITORY = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9_.-]+$/;
 
 export const HOLD_MARKER = "<!-- intake-reenter:needs-human-decision -->";
 export const FORM_MARKER = "<!-- intake-reenter:decision-form -->";
-const HOW_FIELD = "a listed human changes the issue's Work status field from needs-human to needs-triage, or clears it";
-const HOW_FIELD_REPOST = "a listed human clears the issue's Work status field and then posts the decision again, since a field release re-enters no issue that also carries a status label";
-const HOW_LABEL = `a listed human clears the issue's Work status field if it also reads needs-human, then removes the \`${NEEDS_HUMAN}\` label`;
-const HOW_LABEL_CONFIRMED = `${HOW_LABEL} and then posts the decision again, since a label removal re-enters no issue at \`${CONFIRMED}\``;
-const holdReply = (how) =>
-  `${HOLD_MARKER}\n\`${NEEDS_HUMAN}\` holds this issue, so a recorded decision does not send it back to intake triage. The hold stays until ${how}. The issue then goes back to intake triage, which reads the decision.`;
+const HOLD_REPLY = `${HOLD_MARKER}\nWork status \`${NEEDS_HUMAN}\` holds this issue, so a recorded decision does not send it back to intake triage. The hold stays until a listed human changes the issue's Work status field from needs-human to needs-triage, or clears it. The issue then goes back to intake triage, which reads the decision.`;
 const FORM_REPLY = `${FORM_MARKER}\nThis comment did not send the issue back to intake triage: only a comment by a listed human whose first line is exactly \`**Decision recorded.**\` does. Post the decision again with that first line.`;
 const firstLine = (body) => (body ?? "").trimStart().split("\n", 1)[0].trimEnd();
 const LOOSE_DECISION = /^[^\p{L}\p{N}]*decision recorded/iu;
@@ -94,33 +87,6 @@ export async function classify({ github, repository, issue, comment, humans, ids
   return null;
 }
 
-async function removeLabel(github, base, name) {
-  try {
-    await github("DELETE", `${base}/labels/${encodeURIComponent(name)}`);
-    return true;
-  } catch (error) {
-    if (notFound(error)) {
-      return false;
-    }
-    throw error;
-  }
-}
-
-async function liftReenters({ issue, humans, lanesAppId, labels, events }) {
-  if (!openIssue(issue)) {
-    return false;
-  }
-  const parked = labels.some((name) => isStatusLabel(name) && !DECISION_LABELS.includes(name));
-  if (parked || [NEEDS_HUMAN, NEEDS_TRIAGE, AGENT_READY].some((name) => labels.includes(name))) {
-    return false;
-  }
-  if (!authorAdmitted(issue, humans, lanesAppId)) {
-    return false;
-  }
-  const actor = (await events()).filter((event) => event?.event === "unlabeled" && event.label?.name === NEEDS_HUMAN).at(-1)?.actor;
-  return actor?.type === "User" && humans.has(actor.id);
-}
-
 async function fieldReleases({ github, repository, issue, humans, lanesAppId, senderId, config, fieldEvents }) {
   const states = new Set(Object.values(config.options));
   const unknown = HOLD_STATES.find((state) => !states.has(state));
@@ -128,11 +94,6 @@ async function fieldReleases({ github, repository, issue, humans, lanesAppId, se
     throw new Error(`models.issue-status maps no option to the hold \`${unknown}\``);
   }
   if (!openIssue(issue) || !humans.has(senderId) || !authorAdmitted(issue, humans, lanesAppId)) {
-    return null;
-  }
-  const own = new Set(labelNames(issue).map((name) => String(name).toLowerCase()));
-  const statusLabels = Object.entries(config.labels).flatMap(([state, names]) => (state === NEEDS_TRIAGE ? [] : names));
-  if (statusLabels.some((name) => own.has(name.toLowerCase()))) {
     return null;
   }
   const field = String(config["field-id"]);
@@ -228,36 +189,37 @@ async function replyOnce({ client, repository, base, issue, marker, body, log, w
   return 0;
 }
 
-const holdHow = (own) => {
-  if (own.includes(NEEDS_HUMAN)) {
-    return own.includes(CONFIRMED) ? HOW_LABEL_CONFIRMED : HOW_LABEL;
-  }
-  return own.some((name) => isStatusLabel(name)) ? HOW_FIELD_REPOST : HOW_FIELD;
-};
+const replyHeld = (rest) => replyOnce({ ...rest, marker: HOLD_MARKER, body: HOLD_REPLY, what: `${NEEDS_HUMAN} holds the issue, so a decision re-enters nothing` });
 
-const movesElsewhere = (labels) =>
-  labels.some((name) => [AGENT_READY, NEEDS_TRIAGE, DEFERRED].includes(name) || (isStatusLabel(name) && name !== CONFIRMED && !DECISION_LABELS.includes(name)));
-
-const replyHeld = ({ own, ...rest }) =>
-  replyOnce({ ...rest, marker: HOLD_MARKER, body: holdReply(holdHow(own)), what: `${NEEDS_HUMAN} holds the issue, so a decision re-enters nothing` });
-
-async function replyUnanswered({ client, repository, base, issue, comment, humans, ids, labels, own, log }) {
+async function replyUnanswered({ client, repository, base, issue, comment, humans, ids, labels, log }) {
   const user = comment.user ?? {};
   if (openIssue(issue) && user.type === "User" && humans.has(user.id) && comment.performed_via_github_app == null) {
     const exact = isDecisionComment({ comment, lastEditedAt: null, lastEditorId: null }, humans);
     if (!exact && LOOSE_DECISION.test(firstLine(comment.body))) {
       return replyOnce({ client, repository, base, issue, log, marker: FORM_MARKER, body: FORM_REPLY, what: "a decision whose first line is not exactly **Decision recorded.** re-enters nothing" });
     }
-    if (exact && labels.includes(NEEDS_HUMAN) && !movesElsewhere(labels)) {
+    if (exact && labels.includes(NEEDS_HUMAN)) {
       const { kept } = await selectTrustedIssueComments({ github: client, repository, issueNumber: issue.number, ids });
       const item = kept.find((one) => one.comment.id === comment.id);
       if (item && isDecisionComment(item, humans)) {
-        return replyHeld({ client, repository, base, issue, own, log });
+        return replyHeld({ client, repository, base, issue, log });
       }
     }
   }
   log("intake-reenter: not an answer to a parked issue; nothing changed");
   return 0;
+}
+
+async function removeLabel(github, base, name) {
+  try {
+    await github("DELETE", `${base}/labels/${encodeURIComponent(name)}`);
+    return true;
+  } catch (error) {
+    if (notFound(error)) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 const dispatch = (client, repository, issue) =>
@@ -266,29 +228,21 @@ const dispatch = (client, repository, issue) =>
     inputs: { "issue-number": String(issue.number) },
   });
 
-async function restore({ set, client, base, number, state, label, log, next = "; re-run the job to send the issue back to triage" }) {
-  const back = async (what, write) => {
-    try {
-      const result = await write();
-      log(result?.outcome === "held" ? `intake-reenter: left ${what} unrestored, since a person's Work status ${result.state} holds the issue` : `intake-reenter: restored ${what}${next}`);
-    } catch {
-      log(`::error title=intake-reenter::could not restore ${what}; restore it by hand`);
-    }
-  };
-  if (label) {
-    await back(label, () => client("POST", `${base}/labels`, { labels: [label] }));
-  }
-  if (state) {
-    await back(`Work status ${state}`, () => set(number, state, { keepHold: true, releases: state }));
+async function restore({ set, number, state, log }) {
+  try {
+    const result = await set(number, state, { keepHold: true, releases: state });
+    log(result?.outcome === "held" ? `intake-reenter: left Work status ${state} unrestored, since a person's Work status ${result.state} holds the issue` : `intake-reenter: restored Work status ${state}; re-run the job to send the issue back to triage`);
+  } catch {
+    log(`::error title=intake-reenter::could not restore Work status ${state}; restore it by hand`);
   }
 }
 
 const ANSWERED = {
-  decision: [DECISION_LABELS, "needs-owner-decision"],
-  agent: [[AGENT_DECIDED], null],
-  parked: [[CONFIRMED], "confirmed"],
-  info: [INFO_LABELS, "needs-reporter-info"],
-  statusless: [[], null],
+  decision: "needs-owner-decision",
+  agent: null,
+  parked: "confirmed",
+  info: "needs-reporter-info",
+  statusless: null,
 };
 
 export async function main({ env = process.env, github, log = console.log, statusOf, routing } = {}) {
@@ -297,9 +251,8 @@ export async function main({ env = process.env, github, log = console.log, statu
       log("intake-reenter: the kill switch stops this run; nothing read or labeled");
       return 0;
     }
-    const lift = env.EVENT_NAME === "issues";
-    const field = lift && FIELD_ACTIONS.has(env.EVENT_ACTION);
-    if (!NUMBER.test(env.ISSUE_NUMBER ?? "") || !(lift || /^[1-9][0-9]{0,15}$/.test(env.COMMENT_ID ?? "")) || !REPOSITORY.test(env.GITHUB_REPOSITORY ?? "")) {
+    const field = env.EVENT_NAME === "issues";
+    if (!NUMBER.test(env.ISSUE_NUMBER ?? "") || !(field || /^[1-9][0-9]{0,15}$/.test(env.COMMENT_ID ?? "")) || !REPOSITORY.test(env.GITHUB_REPOSITORY ?? "")) {
       throw new Error("ISSUE_NUMBER, COMMENT_ID or GITHUB_REPOSITORY is malformed");
     }
     const lanesAppId = positiveId(env.LANES_APP_ID);
@@ -316,71 +269,52 @@ export async function main({ env = process.env, github, log = console.log, statu
     if (field) {
       return await releaseField({ client, repository, base, issue, humans, lanesAppId, env, log });
     }
-    if (lift && (env.REMOVED_LABEL || NEEDS_HUMAN) !== NEEDS_HUMAN) {
-      log(`intake-reenter: a removal of ${env.REMOVED_LABEL} sends no issue to intake; nothing changed`);
-      return 0;
-    }
     const number = Number(issue.number);
-    const own = labelNames(issue);
     const reader = statusOf ?? statusReader({ env, github: client, repository, log });
     const labels = await answerLabels(issue, reader);
-    let kind;
-    if (lift) {
-      if (!(await liftReenters({ issue, humans, lanesAppId, labels, events: () => reader.events(number) }))) {
-        log(`intake-reenter: not a removal of ${NEEDS_HUMAN} that sends an issue to intake; nothing changed`);
-        return 0;
-      }
-      kind = carried(labels, DECISION_LABELS) ? "decision" : "statusless";
-    } else {
-      const comment = await client("GET", `/repos/${repository}/issues/comments/${env.COMMENT_ID}`);
-      if (comment.issue_url !== undefined && !String(comment.issue_url).endsWith(base)) {
-        throw new Error("the comment is not on the issue");
-      }
-      kind = await classify({ github: client, repository, issue, comment, humans, ids, lanesAppId, labels });
-      if (!kind) {
-        return await replyUnanswered({ client, repository, base, issue, comment, humans, ids, labels, own, log });
-      }
-      const held = kind === "info" && labels.find((name) => INFO_HOLDS.has(name) && !own.includes(name));
-      if (held) {
-        log(`intake-reenter: ${held} holds the issue, so a reply changes nothing`);
-        return 0;
-      }
-      if (kind !== "info" && labels.includes(NEEDS_HUMAN)) {
-        if (movesElsewhere(labels)) {
-          log(`intake-reenter: ${NEEDS_HUMAN} holds the issue and it is not parked for a decision; nothing changed`);
-          return 0;
-        }
-        return await replyHeld({ client, repository, base, issue, own, log });
-      }
+    const comment = await client("GET", `/repos/${repository}/issues/comments/${env.COMMENT_ID}`);
+    if (comment.issue_url !== undefined && !String(comment.issue_url).endsWith(base)) {
+      throw new Error("the comment is not on the issue");
     }
-    const [names, prior] = ANSWERED[kind];
-    const status = carried(own, names) ?? names[0] ?? null;
-    const took = status !== null && own.includes(status);
-    if (took && !(await removeLabel(client, base, status))) {
-      log(`intake-reenter: ${status} is already gone; nothing dispatched`);
+    const kind = await classify({ github: client, repository, issue, comment, humans, ids, lanesAppId, labels });
+    if (!kind) {
+      return await replyUnanswered({ client, repository, base, issue, comment, humans, ids, labels, log });
+    }
+    if (kind !== "info" && labels.includes(NEEDS_HUMAN)) {
+      return await replyHeld({ client, repository, base, issue, log });
+    }
+    const prior = ANSWERED[kind];
+    const overridden = kind === "agent" && labelNames(issue).includes(AGENT_DECIDED);
+    if (overridden && !(await removeLabel(client, base, AGENT_DECIDED))) {
+      log(`intake-reenter: ${AGENT_DECIDED} is already gone; nothing dispatched`);
       return 0;
     }
-    const removed = took ? `removed ${status}, ` : "";
+    const putBack = async () => {
+      if (overridden) {
+        await client("POST", `${base}/labels`, { labels: [AGENT_DECIDED] }).catch(() => log(`::error title=intake-reenter::could not restore ${AGENT_DECIDED}; restore it by hand`));
+      }
+    };
     const { set } = await statusWriter({ env, github: client, repository });
     try {
       const moved = await set(number, NEEDS_TRIAGE, { keepHold: true, releases: prior });
-      if (moved?.outcome === "held") {
-        await restore({ set, client, base, number, state: null, label: took ? status : null, log, next: "" });
-        log(`intake-reenter: a person's Work status ${moved.state} holds the issue, so the answer changes nothing; nothing dispatched`);
+      if (moved?.outcome === "held" || (prior && moved?.outcome === "unchanged")) {
+        await putBack();
+        log(`intake-reenter: Work status is ${moved.state} now, so the answer changes nothing; nothing dispatched`);
         return 0;
       }
       if (!authorAdmitted(issue, humans, lanesAppId)) {
-        log(`intake-reenter: ${removed}set Work status to ${NEEDS_TRIAGE}; the author is not one intake admits, so nothing dispatched`);
+        log(`intake-reenter: set Work status to ${NEEDS_TRIAGE}; the author is not one intake admits, so nothing dispatched`);
         return 0;
       }
       await dispatch(client, repository, issue);
     } catch (error) {
-      if (prior || took) {
-        await restore({ set, client, base, number, state: prior, label: took ? status : null, log });
+      await putBack();
+      if (prior) {
+        await restore({ set, number, state: prior, log });
       }
       throw error;
     }
-    log(`intake-reenter: ${lift ? `${NEEDS_HUMAN} lifted, ` : ""}${removed}set Work status to ${NEEDS_TRIAGE}, dispatched ${WORKFLOW}`);
+    log(`intake-reenter: set Work status to ${NEEDS_TRIAGE}, dispatched ${WORKFLOW}`);
     return 0;
   } catch (error) {
     const detail = error?.name === "GitHubError" ? error.message : (error?.message ?? "error");

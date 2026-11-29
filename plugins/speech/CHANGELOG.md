@@ -3,6 +3,46 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.6.0] - 2026-11-29
+
+### Added
+
+- `/speech:setup check` and the narrate prerequisite check report the openai backend's configured model as OpenAI's `/v1/models/<id>` reports it, when `OPENAI_API_KEY` is set: PASS when served with no shutdown date, WARN naming the date when one is set (or when OpenAI cannot be reached), and FAIL when OpenAI no longer serves it or its `shutdown_date` has passed, each pointing at OpenAI's deprecations page. Without a key the row is INFO and nothing is sent.
+
+## [1.5.0] - 2026-11-29
+
+### Changed
+
+- The openai backend's default model is now `gpt-realtime-2.1-mini`, voiced through one Realtime API WebSocket session per call (`wss://api.openai.com/v1/realtime`), because `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` shut down on 2027-01-06 and their replacement is not served on `/v1/audio/speech`. The output files and `voice.json` keep their shape. A `tts-1*` or `gpt-4o-mini-tts*` value in `openai_model` still posts `/v1/audio/speech`.
+- A Realtime call fails, and counts as a failed attempt so the chain moves on, unless the transcript of its audio holds the script's words exactly: none added, dropped or changed.
+- `aiohttp`, already in the hash-locked `requirements.txt` through edge-tts, is now a direct requirement; no package version changed.
+- The openai backend's default voice is now `cedar,marin`: `openai_voice` takes a comma-separated list, and the next voice is tried only when one is unavailable (a rejected or retired voice); any other failure sends the script to the next backend. `voice.json` records the voice that spoke.
+
+## [1.4.0] - 2026-11-29
+
+### Added
+
+- `openai_model` (default `gpt-4o-mini-tts`), `openai_voice` (default `marin`) and `openai_instructions` (unset) options set the openai backend's model, voice and tone or pacing instructions, handed to `narrate.py` as `--openai-model`, `--openai-voice` and `--openai-instructions`. With none set the request body is unchanged, and `--voice openai:NAME` still wins over the voice option.
+- `voice.json` records the `model` that voiced the run (null for a backend that names none).
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [1.3.4] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.3.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
 ## [1.3.2] - 2026-11-28
 
 ### Changed

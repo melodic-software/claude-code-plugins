@@ -1,4 +1,5 @@
 // test-scope: .github/workflows/*.yml
+// test-scope: .github/scripts/pr-unblock/check-pr-head.sh .github/scripts/pr-run-activity-read/report-pr-head.sh plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -1234,7 +1235,7 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     "intake-triage.yml": { "check-born-triaged": "github-token", "apply-verdict": ["lanes-app", "lanes-app github-token"], "refine-select": "github-token", "apply-refinement": "lanes-app" },
     "work-resolve-issue.yml": { "check-admission": "github-token", "pick-slot": "github-token", "report-statuses": "github-token" },
     "pr-verify.yml": { "check-intent": "github-token", "check-intent-subscription": "github-token", "check-intent-fallback": "github-token" },
-    "work-unblock.yml": { "label-unblocked": ["lanes-app", "lanes-app github-token"], "sync-status": ["lanes-app", "lanes-app github-token"] },
+    "work-unblock.yml": { "label-unblocked": ["lanes-app", "lanes-app github-token"] },
     "pr-merge.yml": { "dispatch-post-merge-runs": "github-token" },
     "intake-reenter.yml": { reenter: "github-token" },
     "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },
@@ -1242,8 +1243,12 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     "post-merge-test-mutation.yml": { report: "github-token" },
     "pr-refine.yml": { "select-passes": "github-token" },
     "post-merge-file-demotion-issues.yml": { "file-demotion-issue": "github-token", "report-red-main": "github-token" },
+    "pr-unblock-handoff.yml": { handoff: "github-token" },
+    "pr-unblock-not-run.yml": { "not-run": "github-token" },
+    "pr-unblock-select.yml": { select: "github-token" },
+    "pr-unblock-subscription-handoff.yml": { handoff: "github-token" },
     "pr-unblock.yml": Object.fromEntries(
-      ["resolve-conflicts-not-run", "check-conflict-scan-refusal", "address-feedback-not-run", "review-dependency-not-run", "fix-ci-not-run", "fix-ci-unreported", "report-stop-status"].map((job) => [job, "github-token"]),
+      ["check-conflict-scan-refusal", "fix-ci-unreported", "report-stop-status"].map((job) => [job, "github-token"]),
     ),
     "pr-review-hosted.yml": { "check-kill-switch": "github-token" },
     "pr-review-security-hosted.yml": { "check-kill-switch": "github-token" },
@@ -1302,6 +1307,24 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
   const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
   const at = script.indexOf(selfWrap);
   assert.ok(at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m), `${filer} wraps gh before its first call`);
+});
+
+test("the PR-head scripts wrap gh before they source read-pr-head.bash and call read_pr_fields", () => {
+  const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
+  const helper = ". .base/.github/scripts/pr-unblock/read-pr-head.bash";
+  for (const [caller, script] of [
+    ["actions/select-pr-unblock-activity/action.yml", ".github/scripts/pr-unblock/check-pr-head.sh"],
+    ["workflows/pr-run-activity-read.yml", ".github/scripts/pr-run-activity-read/report-pr-head.sh"],
+  ]) {
+    assert.ok(readFileSync(new URL(`../../${caller}`, import.meta.url), "utf8").includes(`run: bash .base/${script}`), `${caller} runs ${script}`);
+    const text = readFileSync(new URL(`../../../${script}`, import.meta.url), "utf8");
+    const at = text.indexOf(wrap);
+    const sourced = text.indexOf(helper);
+    const called = text.search(/^[^#\n]*\bread_pr_fields\b/m);
+    assert.ok(at > 0, `${script} wraps gh with api_budget_wrap_gh`);
+    assert.ok(sourced > at, `${script} sources read-pr-head.bash after the wrap`);
+    assert.ok(called > sourced, `${script} calls read_pr_fields after sourcing it`);
+  }
 });
 
 test("pr-review-main's report-review-counts job ends with its own api-calls notice in the emitter's shape", () =>
@@ -1395,7 +1418,7 @@ test("each activity run job logs its budget right before the head checkout and n
     const log = steps[checkout - 1].replace(/(\n *(#[^\n]*)?)+$/, "");
     assert.match(
       log,
-      /^Log the API budget before the head checkout\n {8}id: api-budget\n {8}if: always\(\)\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n {8}uses: \.\/\.base\/\.github\/actions\/log-api-budget # zizmor: ignore\[self-repository\]\n {8}with:\n {10}tokens: github-token\n {10}outside: >-\n/,
+      /^Log the API budget before the head checkout\n {8}id: api-budget\n {8}if: always\(\)\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n {8}uses: \.\/\.base\/\.github\/actions\/log-api-budget # zizmor: ignore\[self-repository\] see docs\/conventions\/pr-pipeline\/README\.md#zizmor-self-repository-ignores\n {8}with:\n {10}tokens: github-token\n {10}outside: >-\n/,
       `${file} run logs right before its head checkout`,
     );
     assert.ok(!steps.slice(checkout).some((s) => /log-api-budget/.test(s)), `${file} run loads no log action after its head checkout`);
@@ -1410,7 +1433,7 @@ test("post-merge-test-mutation's check-range job ends with the log step, naming 
   assert.equal(
     last,
     "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
-      "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]\n        with:\n          tokens: github-token\n" +
+      "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token\n" +
       "          outside: ${{ steps.download-range.outcome != 'skipped' && 'download-range:actions/runs/artifacts' || '' }}",
   );
 });
@@ -1432,7 +1455,7 @@ test("each job that holds the job token and calls no guarded client ends with th
       assert.equal(
         last,
         `Log the API budget at the end\n        if: always()\n${file === "pr-require-checks.yml" ? "" : "        continue-on-error: true\n"}        timeout-minutes: 1\n` +
-          `        uses: ${root}.github/actions/log-api-budget${root === "./" ? " # zizmor: ignore[self-repository]" : ""}\n        with:\n          tokens: github-token`,
+          `        uses: ${root}.github/actions/log-api-budget${root === "./" ? " # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores" : ""}\n        with:\n          tokens: github-token`,
         `${file} ${job}`,
       );
     }
@@ -1544,7 +1567,7 @@ test("pr-dispatch-feedback.yml: each job that calls the API ends by logging its 
     assert.equal(
       steps.at(-1).split("\n").filter((line, i) => i === 0 || line.startsWith("        ")).join("\n"),
       "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
-        "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]\n        with:\n          tokens: github-token",
+        "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token",
       job,
     );
   }
@@ -1608,8 +1631,8 @@ function storedZip(name, text, link = false) {
 }
 
 function downloadStep(dir, answers) {
-  const step = jobText("post-verify-notes").split("\n      - name: ").find((text) => text.startsWith("Download the verdict"));
-  const body = /\n {8}run: \|\n((?: {10}[^\n]*\n|\n)+)/.exec(`${step}\n`)[1].replace(/^ {10}/gm, "");
+  const steps = jobText("post-verify-notes").split("\n      - name: ");
+  const body = (name) => /\n {8}run: \|\n((?: {10}[^\n]*\n|\n)+)/.exec(`${steps.find((text) => text.startsWith(name))}\n`)[1].replace(/^ {10}/gm, "");
   for (const sub of [".base/.github/actions/log-api-budget", "bin", "rt", "answers"]) {
     mkdirSync(join(dir, sub), { recursive: true });
   }
@@ -1620,11 +1643,12 @@ function downloadStep(dir, answers) {
   });
   writeFileSync(join(dir, "bin/gh"), `#!/usr/bin/env bash\n${cases.join("")}echo "args: $*" >&2\nexit 9\n`);
   chmodSync(join(dir, "bin/gh"), 0o755);
-  return spawnSync("bash", ["-e", "-c", body], {
-    cwd: dir,
-    encoding: "utf8",
-    env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, RUNNER_TEMP: join(dir, "rt"), TMPDIR: dir, RUN_ID: "77", GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(dir, "out") },
-  });
+  const env = { PATH: `${join(dir, "bin")}:${process.env.PATH}`, RUNNER_TEMP: join(dir, "rt"), TMPDIR: dir, GITHUB_REPOSITORY: "o/r" };
+  writeFileSync(join(dir, "listed"), "");
+  const listed = spawnSync("bash", ["-e", "-c", body("List the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, RUN_ID: "77", GITHUB_OUTPUT: join(dir, "listed") } });
+  const outputs = Object.fromEntries([...readFileSync(join(dir, "listed"), "utf8").matchAll(/^([a-z]+)=(.*)$/gm)].map((m) => [m[1], m[2]]));
+  if (listed.status !== 0 || !outputs.name) return listed;
+  return spawnSync("bash", ["-e", "-c", body("Download the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, ARTIFACT_ID: outputs.id, NAME: outputs.name, GITHUB_OUTPUT: join(dir, "out") } });
 }
 
 const LISTING = "repos/o/r/actions/runs/77/artifacts?per_page=100";
@@ -1641,11 +1665,15 @@ test("pr-dispatch-feedback.yml: post-verify-notes downloads the listed verdict b
   withDir((dir) => {
     const name = `pr-verify-42-${"a".repeat(40)}-pass`;
     const verdict = '{"verdict":"pass"}\n';
-    const listing = { artifacts: [{ id: 556, name, expired: true }, { id: 5, name: "pr-verify-data", expired: false }, { id: 555, name, expired: false }] };
+    const captured = JSON.parse(readFileSync(new URL("../../../plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json", import.meta.url), "utf8"));
+    const listedVerdict = captured.artifacts.find((artifact) => /^pr-verify-[0-9]+-[0-9a-f]{40}-fail/.test(artifact.name));
+    const others = captured.artifacts.filter((artifact) => artifact !== listedVerdict);
+    const artifacts = [{ ...listedVerdict, id: 556, name, expired: true }, ...others, { ...listedVerdict, id: 555, name }];
+    const listing = { ...captured, total_count: artifacts.length, artifacts };
     const result = downloadStep(dir, { [LISTING]: JSON.stringify(listing), "repos/o/r/actions/artifacts/555/zip": storedZip("verdict.json", verdict) });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(join(dir, "rt/verdict/verdict.json"), "utf8"), verdict);
-    assert.equal(readFileSync(join(dir, "out"), "utf8"), `name=${name}\n`);
+    assert.equal(readFileSync(join(dir, "out"), "utf8"), `name=${name}\npr=42\nhead=${"a".repeat(40)}\n`, "the verdict, its pull request and its head");
     assert.equal(
       state(join(dir, "rt"), "github-token"),
       "200 5000 4959 41 1792748042 core repos/{repo}/actions/runs/{n}/artifacts\n200 5000 4958 42 1792748042 core repos/{repo}/actions/artifacts/{n}/{x}\n",

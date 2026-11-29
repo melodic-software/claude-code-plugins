@@ -4,6 +4,54 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.7] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.37.6] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.37.5] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [0.37.4] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.37.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.37.2] - 2026-11-28
+
+### Changed
+
+- Updated `skill-authoring` description length guidance in `reference/skill-criteria.md` to reflect the lowered `350`-character default `description_warn` threshold.
+
+## [0.37.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [0.37.0] - 2026-11-28
+
+### Added
+
+- Register `reference/html-tokens.css` and `lib/view-settings.mjs` (with `view-registry.mjs`, `config-cascade.mjs`, `yaml-subset.mjs`, and `state-key.sh`), add the `branding` `userConfig` option, and migrate `/playbooks:repo-sweep` (`reference/repo-sweep-plan-page.html` and `render.sh`) to the shared token layer, chrome toggle/comment box, logo slot, and resolved `branding` overrides.
+
 ## [0.36.24] - 2026-11-28
 
 ### Changed

@@ -3,6 +3,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../../lib/gh.sh
+source "$SCRIPT_DIR/../../../lib/gh.sh"
 RUN_ID=""
 JOB_ID=""
 CHECKOUT=""
@@ -54,36 +56,36 @@ die() {
 
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --job)
-    (($# >= 2)) || die 1 "--job needs an argument"
-    JOB_ID="$2"
-    shift
-    ;;
-  --max-bytes)
-    [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || die 1 "--max-bytes needs a numeric argument"
-    MAX_BYTES="$2"
-    shift
-    ;;
-  --dir)
-    (($# >= 2)) && [[ -n "$2" && -z "$CHECKOUT" ]] || die 1 "--dir needs one value and is given once"
-    CHECKOUT="$2"
-    shift
-    ;;
-  --keep-zip) KEEP_ZIP=1 ;;
-  --raw) RAW=1 ;;
-  --errors-only) ERRORS_ONLY=1 ;;
-  --notices) NOTICES=1 ;;
-  --groups) SHOW_GROUPS=1 ;;
-  --timing) TIMING=1 ;;
-  --suspicious) SUSPICIOUS=1 ;;
-  --audit) SHOW_GROUPS=1 TIMING=1 SUSPICIOUS=1 ;;
-  --) break ;;
-  -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
-  *)
-    [[ -z "$RUN_ID" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
-    RUN_ID="$1"
-    ;;
+    -h | --help) usage ;;
+    --job)
+      (($# >= 2)) || die 1 "--job needs an argument"
+      JOB_ID="$2"
+      shift
+      ;;
+    --max-bytes)
+      [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || die 1 "--max-bytes needs a numeric argument"
+      MAX_BYTES="$2"
+      shift
+      ;;
+    --dir)
+      (($# >= 2)) && [[ -n "$2" && -z "$CHECKOUT" ]] || die 1 "--dir needs one value and is given once"
+      CHECKOUT="$2"
+      shift
+      ;;
+    --keep-zip) KEEP_ZIP=1 ;;
+    --raw) RAW=1 ;;
+    --errors-only) ERRORS_ONLY=1 ;;
+    --notices) NOTICES=1 ;;
+    --groups) SHOW_GROUPS=1 ;;
+    --timing) TIMING=1 ;;
+    --suspicious) SUSPICIOUS=1 ;;
+    --audit) SHOW_GROUPS=1 TIMING=1 SUSPICIOUS=1 ;;
+    --) break ;;
+    -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
+    *)
+      [[ -z "$RUN_ID" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
+      RUN_ID="$1"
+      ;;
   esac
   shift
 done
@@ -100,7 +102,7 @@ SUSPICIOUS_RE='(retry|retrying|attempt [0-9]+ of [0-9]+|exponential backoff|depr
 [[ -n "$RUN_ID" || -n "$JOB_ID" ]] || die 1 "<run-id> or --job <job-id> required"
 [[ -z "$CHECKOUT" || -d "$CHECKOUT" ]] || die 1 "--dir $(printf '%q' "$CHECKOUT") is not a directory"
 
-command -v gh >/dev/null 2>&1 || die 5 "gh CLI required"
+gh_require 5
 command -v unzip >/dev/null 2>&1 || die 5 "unzip required"
 
 file_size() { wc -c <"$1" | tr -d ' \r\n'; }

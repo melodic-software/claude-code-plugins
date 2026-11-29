@@ -51,6 +51,15 @@ MOVED = (
     "The latest triage verdict holds nothing: admission moved the issue to "
     "`needs-owner-decision`; its comment says why."
 )
+HEADED_MOVED = (
+    "### intake-triage / apply-verdict\n"
+    "Cleared: the triage verdict holds nothing, and admission moved the issue to "
+    "`needs-owner-decision`; its comment says why."
+)
+HEADED_HELD = (
+    "### intake-triage / apply-verdict\n"
+    "Held: the triage verdict left this issue at `needs-owner-decision`."
+)
 
 
 def verdict_comment(
@@ -62,6 +71,7 @@ def verdict_comment(
 ) -> dict[str, Any]:
     """The lanes App's intake-triage verdict comment as GraphQL answers it,
     its last line stamping `title` and `body` (none when `body` is None)."""
+
     def digest(text: str) -> str:
         return ve.hashlib.sha256(text.encode()).hexdigest()
 
@@ -81,11 +91,21 @@ def verdict_comment(
 
 class ATriageVerdictBriefsAFilingNoOneHolds(unittest.TestCase):
     def test_a_verdict_briefed_filing_is_trusted(self) -> None:
-        ready = "The latest triage verdict holds nothing: the issue is at `status: ready`."
+        ready = (
+            "The latest triage verdict holds nothing: the issue is at `status: ready`."
+        )
         for why, comments in {
             "admission moved it": [verdict_comment()],
             "at ready": [verdict_comment(line=ready)],
             "edited by the App": [verdict_comment(editor=APP)],
+            "the lane output shape, admission moved it": [
+                verdict_comment(line=HEADED_MOVED)
+            ],
+            "the lane output shape, at ready": [
+                verdict_comment(
+                    line="### intake-triage / apply-verdict\nCleared: the triage verdict holds nothing, and the issue is at `status: ready`."
+                )
+            ],
         }.items():
             with self.subTest(why):
                 self.assertIs(brief(briefed=comments), True)
@@ -94,10 +114,17 @@ class ATriageVerdictBriefsAFilingNoOneHolds(unittest.TestCase):
         held = f"{BRIEF_BODY}Hold: wait for the owner\n"
         for why, kwargs in {
             "no verdict": {"briefed": []},
-            "a verdict for older text": {"body": f"{BRIEF_BODY}More.\n", "briefed": [verdict_comment()]},
+            "a verdict for older text": {
+                "body": f"{BRIEF_BODY}More.\n",
+                "briefed": [verdict_comment()],
+            },
             "unstamped": {"briefed": [verdict_comment(body=None)]},
             "triage held it": {
-                "briefed": [verdict_comment(line="The triage verdict left this issue at `needs-owner-decision`:")]
+                "briefed": [
+                    verdict_comment(
+                        line="The triage verdict left this issue at `needs-owner-decision`:"
+                    )
+                ]
             },
             "a person's hold": {
                 "briefed": [
@@ -113,8 +140,32 @@ class ATriageVerdictBriefsAFilingNoOneHolds(unittest.TestCase):
                     )
                 ]
             },
-            "vetoed needs-human": {"labels": ["needs-human"], "briefed": [verdict_comment()]},
-            "vetoed hold: line": {"body": held, "briefed": [verdict_comment(body=held)]},
+            "the lane output shape, triage held it": {
+                "briefed": [verdict_comment(line=HEADED_HELD)]
+            },
+            "the lane output shape, a person's hold": {
+                "briefed": [
+                    verdict_comment(
+                        line="### intake-triage / apply-verdict\nCleared: the triage verdict holds nothing, and a person set the Work status to `needs-human`, which holds the issue."
+                    )
+                ]
+            },
+            "the old verdict line under the heading": {
+                "briefed": [
+                    verdict_comment(line=f"### intake-triage / apply-verdict\n{MOVED}")
+                ]
+            },
+            "the new verdict line with no heading": {
+                "briefed": [verdict_comment(line=HEADED_MOVED.split("\n")[1])]
+            },
+            "vetoed needs-human": {
+                "labels": ["needs-human"],
+                "briefed": [verdict_comment()],
+            },
+            "vetoed hold: line": {
+                "body": held,
+                "briefed": [verdict_comment(body=held)],
+            },
             "by a listed human": {"briefed": [verdict_comment(author=HUMAN)]},
             "by github-actions": {"briefed": [verdict_comment(author=ACTIONS)]},
             "by another bot": {"briefed": [verdict_comment(author=OTHER_BOT)]},
@@ -147,6 +198,9 @@ class TheGateAndPrVerifyAgreeOnATriageVerdict(unittest.TestCase):
             "actions": [verdict_comment(author=ACTIONS)],
             "human edit": [verdict_comment(editor=HUMAN)],
             "app edit": [verdict_comment(editor=APP)],
+            "headed": [verdict_comment(line=HEADED_MOVED)],
+            "headed held": [verdict_comment(line=HEADED_HELD)],
+            "heading only": [verdict_comment(line=ve.VERDICT_HEADING, body=None)],
         }
         script = (
             f"import {{ triageBriefed }} from {json.dumps(ADMIT.as_uri())};"
@@ -163,8 +217,14 @@ class TheGateAndPrVerifyAgreeOnATriageVerdict(unittest.TestCase):
         js = json.loads(proc.stdout)
         for (why, nodes), expected in zip(comments.items(), js, strict=True):
             with self.subTest(why):
-                self.assertIs(ve.triage_briefed(nodes, APP_ID, BRIEF_TITLE, BRIEF_BODY), expected)
-        self.assertEqual(js, [True, False, False, False, False, False, False, False, True])
+                self.assertIs(
+                    ve.triage_briefed(nodes, APP_ID, BRIEF_TITLE, BRIEF_BODY), expected
+                )
+        self.assertEqual(
+            js,
+            [True, False, False, False, False, False, False, False, True]
+            + [True, False, False],
+        )
 
 
 if __name__ == "__main__":

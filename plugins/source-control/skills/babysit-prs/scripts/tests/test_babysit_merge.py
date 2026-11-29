@@ -1475,11 +1475,26 @@ class AutoMergeArming(unittest.TestCase):
     ) -> None:
         hold = "AI review check {!r} has not succeeded on the live head"
         for names, held in (
-            (("Claude", "Status"), ("claude-review-status", "claude-security-review-status")),
-            (("other / Claude", "other / Status"), ("claude-review-status", "claude-security-review-status")),
-            (("PR Review Security / Claude", "PR Review Security / Status"), ("claude-review-status",)),
-            (("PR Review / Claude", "pr-review / Status"), ("claude-security-review-status",)),
-            (("Publish Review", "other / Publish Review"), ("claude-review-status", "claude-security-review-status")),
+            (
+                ("Claude", "Status"),
+                ("claude-review-status", "claude-security-review-status"),
+            ),
+            (
+                ("other / Claude", "other / Status"),
+                ("claude-review-status", "claude-security-review-status"),
+            ),
+            (
+                ("PR Review Security / Claude", "PR Review Security / Status"),
+                ("claude-review-status",),
+            ),
+            (
+                ("PR Review / Claude", "pr-review / Status"),
+                ("claude-security-review-status",),
+            ),
+            (
+                ("Publish Review", "other / Publish Review"),
+                ("claude-review-status", "claude-security-review-status"),
+            ),
             (("PR Review Security / Publish Review",), ("claude-review-status",)),
         ):
             with self.subTest(names=names):

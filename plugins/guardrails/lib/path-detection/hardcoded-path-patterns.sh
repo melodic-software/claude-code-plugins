@@ -15,32 +15,32 @@ hpp::prefilter() {
   local hpp_attr=r
   if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404)); then
     case $- in
-    *u*)
-      set +u
-      eval 'hpp_attr=${LC_ALL@a}'
-      set -u
-      ;;
-    *) eval 'hpp_attr=${LC_ALL@a}' ;;
+      *u*)
+        set +u
+        eval 'hpp_attr=${LC_ALL@a}'
+        set -u
+        ;;
+      *) eval 'hpp_attr=${LC_ALL@a}' ;;
     esac
   fi
   if [[ $hpp_attr != *r* ]]; then
     LC_ALL=C
     case $content in
-    *Users* | */home/* | *repos* | *Repos* | *projects* | *Projects* | *dev* | *Dev*) HPP_GATE=scan ;;
-    *$hpp_non_ascii*) ;;
-    *)
-      case $HPP_GATE_ROOT in
-      *$hpp_non_ascii_nl*) ;;
-      "") HPP_GATE=clean ;;
+      *Users* | */home/* | *repos* | *Repos* | *projects* | *Projects* | *dev* | *Dev*) HPP_GATE=scan ;;
+      *$hpp_non_ascii*) ;;
       *)
-        shopt -q nocasematch && hpp_nc=1
-        shopt -s nocasematch
-        HPP_GATE=clean
-        [[ $content == *"$HPP_GATE_ROOT"* ]] && HPP_GATE=scan
-        ((hpp_nc)) || shopt -u nocasematch
+        case $HPP_GATE_ROOT in
+          *$hpp_non_ascii_nl*) ;;
+          "") HPP_GATE=clean ;;
+          *)
+            shopt -q nocasematch && hpp_nc=1
+            shopt -s nocasematch
+            HPP_GATE=clean
+            [[ $content == *"$HPP_GATE_ROOT"* ]] && HPP_GATE=scan
+            ((hpp_nc)) || shopt -u nocasematch
+            ;;
+        esac
         ;;
-      esac
-      ;;
     esac
     { if [[ -n "$hpp_lc_set" ]]; then LC_ALL=$hpp_lc; else unset LC_ALL; fi; } 2>/dev/null
   fi
@@ -78,18 +78,18 @@ hpp::scan_text() {
 
   local windows_context="" macos_context="" linux_context=""
   case "$norm_file" in
-  *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
-    windows_context=1
-    ;;
-  *) ;;
+    *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
+      windows_context=1
+      ;;
+    *) ;;
   esac
   case "$norm_file" in
-  */scripts/macos/* | *-macos.* | *-osx.* | *-darwin.*) macos_context=1 ;;
-  *) ;;
+    */scripts/macos/* | *-macos.* | *-osx.* | *-darwin.*) macos_context=1 ;;
+    *) ;;
   esac
   case "$norm_file" in
-  */scripts/linux/* | *-linux.*) linux_context=1 ;;
-  *) ;;
+    */scripts/linux/* | *-linux.*) linux_context=1 ;;
+    *) ;;
   esac
 
   if [[ -z "$windows_context" ]]; then

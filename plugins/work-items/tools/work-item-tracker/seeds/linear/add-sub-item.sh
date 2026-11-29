@@ -15,12 +15,12 @@ shift
 PARENT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --parent)
-    [[ $# -ge 2 ]] || wit_usage_error "--parent needs a value"
-    PARENT="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unexpected argument: $1" ;;
+    --parent)
+      [[ $# -ge 2 ]] || wit_usage_error "--parent needs a value"
+      PARENT="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unexpected argument: $1" ;;
   esac
 done
 wit_require_linear_id "$ID" || wit_usage_error "not a linear item id: $ID"

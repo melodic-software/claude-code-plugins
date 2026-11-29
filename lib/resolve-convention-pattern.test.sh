@@ -166,7 +166,6 @@ assert_eq "markdown: a tracked H2 and pointer are not enforced -> exit 1, silent
 run "$r" pr_title_pattern >/dev/null 2>&1
 assert_exit "markdown: a tracked pr_title_pattern H2 is not enforced" 1 $?
 
-
 r="$(newrepo "")"
 addfolder "$r" $'# team commit convention\n'"$(sp '^SW2-[0-9]+: .+')"
 assert_eq "folder form: quoted YAML subject" '^SW2-[0-9]+: .+' "$(run "$r")"
@@ -288,7 +287,6 @@ else
   echo "SKIP: symlink cases (ln -s unavailable on this filesystem)"
 fi
 
-
 r="$(newrepo "")"
 addfolder "$r" "$(sp '^old-folder: .+')"
 addyaml "$r" $'pr_open_state: ready\n'"$(sp '^yaml-wins: .+')"
@@ -404,19 +402,18 @@ else
   echo "SKIP: symlinked team yaml (ln -s unavailable on this filesystem)"
 fi
 
-
 PERSONAL="docs/conventions/source-control.local.yaml"
 addpersonal() {
   local d="$1" how="${3:-gitignore}"
   git -C "$d" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
   addfile "$d" "$PERSONAL" "$2"
   case "$how" in
-  gitignore) printf '%s\n' 'docs/conventions/**/*.local.*' >>"$d/.gitignore" ;;
-  exclude)
-    mkdir -p "$d/.git/info"
-    printf '%s\n' "/$PERSONAL" >>"$d/.git/info/exclude"
-    ;;
-  *) ;;
+    gitignore) printf '%s\n' 'docs/conventions/**/*.local.*' >>"$d/.gitignore" ;;
+    exclude)
+      mkdir -p "$d/.git/info"
+      printf '%s\n' "/$PERSONAL" >>"$d/.git/info/exclude"
+      ;;
+    *) ;;
   esac
 }
 P_BODY="$(sp '^PERSONAL-[0-9]+: .+')"

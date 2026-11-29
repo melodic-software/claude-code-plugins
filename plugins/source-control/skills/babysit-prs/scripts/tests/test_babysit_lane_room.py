@@ -1812,7 +1812,9 @@ class SettleCommand(unittest.TestCase):
             mock.patch.object(policy, "check_code_unchanged", return_value=True),
             mock.patch.object(policy, "_default_branch", return_value="main"),
             mock.patch.object(policy, "_default_branch_config", return_value=config()),
-            mock.patch.object(ve.postmerge, "idle_runs_refusal", return_value=runs) as idle_runs,
+            mock.patch.object(
+                ve.postmerge, "idle_runs_refusal", return_value=runs
+            ) as idle_runs,
             mock.patch.object(ve.postmerge, "idle_marks_refusal", return_value=marks),
             mock.patch.object(
                 policy, "settle_shared", return_value=("answer", None)
@@ -1890,7 +1892,10 @@ class SettleCommand(unittest.TestCase):
                 settle.assert_not_called()
 
     def test_the_probe_needs_an_idle_tick_without_fresh(self) -> None:
-        for flags in (("--probe-unmoved",), ("--idle-tick", "--fresh", "--probe-unmoved")):
+        for flags in (
+            ("--probe-unmoved",),
+            ("--idle-tick", "--fresh", "--probe-unmoved"),
+        ):
             with (
                 self.subTest(flags=flags),
                 contextlib.redirect_stderr(io.StringIO()),

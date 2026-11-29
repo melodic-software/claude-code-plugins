@@ -3,6 +3,118 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.3.1] - 2026-11-29
+
+### Changed
+
+- Reverted the interview survey's standards and guidance read instructions and their eval case (#19889, #19925). The suite run on main scored 0.00: the with-plugin arm ran the reader in 0 of 3 runs.
+
+## [7.3.0] - 2026-11-29
+
+### Removed
+
+- `tests/interview-defenses.test.sh` no longer carries digest pins (section, frontmatter, file, eval-case and roster hashes), so editing the interview or audit-answers text no longer needs a re-pin. Its phrase and exact-line pins stay. `tests/repin.sh`, `scripts/repin-digests.sh`, `scripts/lib/pin-digests.sh` and their tests are removed, and no lane activity lists `repin-digests.sh` as a verify script.
+
+### Fixed
+
+- `/planning:interview`'s round check counts a term as defined in a question's Context only when that Context defines it (the term opens a line, or `:`, ` is `, ` are `, ` means `, an appositive or a definition parenthetical follows it), so a bare mention such as "the open cluster" now prints `undefined=`. The Context rules also name a coined term's plain word and forms, today's state for a neighboring part, and prose pointers to another question.
+
+## [7.2.0] - 2026-11-29
+
+### Added
+
+- The shared chat surface resolver, `lib/chat-surface.sh`, which prints `terminal`, `desktop`, `web` or `mobile` for the session (override with the `CHAT_SURFACE` environment variable), and the shared phone formatting rules in `reference/chat-surface/mobile.md`.
+
+## [7.1.7] - 2026-11-29
+
+### Fixed
+
+- `/planning:interview` names the org standards and guidance reads in its always-loaded survey step, so an engineering session runs them before round 1; the earlier wording sat only in a file read after the survey.
+
+## [7.1.6] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [7.1.5] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [7.1.4] - 2026-11-29
+
+### Changed
+
+- `/planning:interview` reads the org standards and guidance indexes in its Step 1 survey of an engineering session, instead of waiting for a recommendation to trigger the read, and names each file it read.
+
+## [7.1.3] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [7.1.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [7.1.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- `tests/repin.sh` and `scripts/repin-digests.sh` no longer write the justification into `interview-defenses.test.sh` as a comment above each re-pinned call, which the comment lint rejects. They print it as a `why:` line after the `<label>: <old> -> <new>` lines, for the commit message.
+
+- `/planning:interview` reads each question alone before a round goes out and copies into its Context every definition and today's-state line it relies on from another question, with or without Bash (#18216).
+
+## [7.1.0] - 2026-11-28
+
+### Added
+
+- Take rendered-page tokens and consumer branding from the shared rendered-views token layer across `plan`, `brainstorm`, `design`, the interview surface, and the shared interview server; expose the `branding` plugin option and retire `interview_page.themeTokens` and `theme.json` with one-time migration notices.
+
+## [7.0.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [7.0.0] - 2026-11-28
+
+### Added
+
+- `/planning:interview` lightning style on the page and in shared sessions: a new `set-style` op (`style`: `standard` or `lightning`) stores the session's style, and under `lightning` each question shows as a short card (a `(major)` tag on a question marked `major`, the recommendation in bold, its basis after a dash, the other options' letters and short labels, and any Flips if, Second view and Departs from line) that expands to the full question. In a shared session only the owner changes the style, from Settings ("Lightning cards"), guests see the short cards, and a lightning round holds up to 8 questions whatever the round cap. The answer choices, each commitment's confirm row and the restatement stay whole.
+
+### Changed
+
+- Standards contract 2.0.0: the concern file is `docs/conventions/standards.yaml` (keys `standards_dir`, `guidance_dir`, `standards_repositories`); a repository with only `.claude/standards.yaml` is told it moved, and the old file is not read.
+- Subscription entries take `surfaces` in place of `topics`, which is reported and skipped.
+- `scripts/org-standards.sh` gains a `guidance` command that prints the org layer's printed guidance index, and each `subscriptions` line gains a fourth field, the layer's printed guidance index or `-`. Team and repository source lists are read when their repository's owner is in `trusted_owners`, the repository list from its default branch only.
+- Skills read guidance through the contract's "Guidance layer (every rung)" paragraph, as advice below every standard, in place of the engineering-concepts lookup.
+
+### Fixed
+
+- `/planning:interview` now defines a term a question names only in passing, as a dependency, and states what exists today in a numbered Context line rather than only in an alternative's cost (#18216).
+
+## [6.3.0] - 2026-11-28
+
+### Added
+
+- `/planning:interview` lightning style: each question prints as a condensed entry (question line, a few-word bold answer, its basis after a dash, the alternatives' letters), major questions tagged, every gate and the full confirmation kept. Turn it on with `lightning` as the first argument word, "lightning", "go lightning" or "speed this up" mid-interview, or the new `interview_style` setting (`standard` default); "stop lightning" turns it off.
+- `round.sh show --level lightning` renders a saved round file as condensed entries; the round file keeps every full block, so "more Q<N>" and `/planning:audit-answers` read it unchanged.
+
+### Changed
+
+- Shared `README.md` synced to standards contract 1.3.2 (carriers of the ecosystem-resolution contract named as paved-path readers; merged pull request counts as acceptance for ecosystem records only); no change to this plugin's reference.
+
+### Fixed
+
+- `/planning:interview` now defines, in the same question, any coined term a Context definition leans on, and restates each definition in every later question that uses it, instead of only naming the term (#18216).
+
 ## [6.2.4] - 2026-11-28
 
 ### Changed

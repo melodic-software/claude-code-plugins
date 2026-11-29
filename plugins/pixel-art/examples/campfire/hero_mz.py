@@ -4,6 +4,7 @@ Writes hero_mz.json beside this file; render it with scripts/render.py, and buil
 scripts/embed.py. Pattern shown: materials with color ramps, one draw(direction, step) function,
 a shading pass lit from the top-left, and a selective outline taken from each material's line color.
 """
+
 import json
 import pathlib
 
@@ -41,7 +42,9 @@ class Canvas:
     def ellipse(self, cx, cy, rx, ry, mat, clip=None):
         for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
             for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
-                if ((x + .5 - cx) / rx) ** 2 + ((y + .5 - cy) / ry) ** 2 <= 1 and (clip is None or clip(x, y)):
+                if ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1 and (
+                    clip is None or clip(x, y)
+                ):
                     self.put(x, y, mat)
 
     def mirrored(self):
@@ -61,7 +64,16 @@ class Canvas:
             for x in range(W):
                 mat = m[y][x]
                 if mat is None:
-                    nb = next(filter(None, (get(x + dx, y + dy) for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1)))), None)
+                    nb = next(
+                        filter(
+                            None,
+                            (
+                                get(x + dx, y + dy)
+                                for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1))
+                            ),
+                        ),
+                        None,
+                    )
                     if nb:
                         out[y][x] = char_of[(nb, 3)]
                     continue
@@ -69,7 +81,11 @@ class Canvas:
                     out[y][x] = char_of[(mat, 1)]
                     continue
                 shade = 1
-                if get(x + 1, y) != mat or get(x, y + 1) != mat or get(x + 1, y + 1) != mat:
+                if (
+                    get(x + 1, y) != mat
+                    or get(x, y + 1) != mat
+                    or get(x + 1, y + 1) != mat
+                ):
                     shade = 2
                 elif get(x - 1, y) != mat or get(x, y - 1) != mat:
                     shade = 0
@@ -111,7 +127,14 @@ def draw(direction, step):
             c.rect(ax, top + 29 + max(0, swing), 4, 2, "skin")
     c.ellipse(24, top + 11, 11.5, 11, "skin")
     if direction == "down":
-        c.ellipse(24, top + 8, 12.5, 9, "hair", clip=lambda x, y: y < top + 8 or x < 15 or x > 32)
+        c.ellipse(
+            24,
+            top + 8,
+            12.5,
+            9,
+            "hair",
+            clip=lambda x, y: y < top + 8 or x < 15 or x > 32,
+        )
         c.rect(15, top + 7, 18, 3, "hair")
         for x in (19, 28):
             c.rect(x, top + 12, 2, 4, "eye")
@@ -119,7 +142,9 @@ def draw(direction, step):
     elif direction == "up":
         c.ellipse(24, top + 10, 12.5, 11.5, "hair")
     else:
-        c.ellipse(26, top + 9, 11.5, 10, "hair", clip=lambda x, y: y < top + 8 or x > 25)
+        c.ellipse(
+            26, top + 9, 11.5, 10, "hair", clip=lambda x, y: y < top + 8 or x > 25
+        )
         c.rect(14, top + 6, 11, 3, "hair")
         c.put(12, top + 15, "skin")
         c.ellipse(25, top + 13, 1.6, 2.5, "ear")
@@ -141,13 +166,27 @@ def build():
     frames, order = {}, []
     for direction in directions:
         for pattern, step in enumerate((-1, 0, 1)):
-            canvas = draw("left", step).mirrored() if direction == "right" else draw(direction, step)
+            canvas = (
+                draw("left", step).mirrored()
+                if direction == "right"
+                else draw(direction, step)
+            )
             name = f"{direction}{pattern}"
             frames[name] = canvas.to_rows(char_of)
             order.append(name)
-    anims = {f"walk_{d}": {"frames": [f"{d}0", f"{d}1", f"{d}2", f"{d}1"], "durations_ms": [150] * 4}
-             for d in directions}
-    return {"palette": palette, "frames": frames, "animations": anims, "sheet": {"columns": 3, "order": order}}
+    anims = {
+        f"walk_{d}": {
+            "frames": [f"{d}0", f"{d}1", f"{d}2", f"{d}1"],
+            "durations_ms": [150] * 4,
+        }
+        for d in directions
+    }
+    return {
+        "palette": palette,
+        "frames": frames,
+        "animations": anims,
+        "sheet": {"columns": 3, "order": order},
+    }
 
 
 if __name__ == "__main__":

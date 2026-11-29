@@ -2525,9 +2525,9 @@ rm -f "$f"
 
 for opener in "x='foo" 'y="foo' 'z=$(echo foo'; do
   case "$opener" in
-  "x='foo") closer="bar'" ;;
-  'y="foo') closer='bar"' ;;
-  *) closer=')' ;;
+    "x='foo") closer="bar'" ;;
+    'y="foo') closer='bar"' ;;
+    *) closer=')' ;;
   esac
   f="$(mktemp --suffix=.sh "$TMP_ROOT/f.XXXXXX")"
   printf '%s\n' "$opener" '# portability-scope: bogus' "$closer" 'date -d tomorrow' >"$f"

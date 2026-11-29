@@ -94,34 +94,34 @@ if ((_bgpc_paths)); then
   for _bgpc_i in "${!GHPOST_BODY[@]}"; do
     _bgpc_t="${GHPOST_BODY[_bgpc_i]}"
     case "${GHPOST_BODY_KIND[_bgpc_i]}" in
-    command) continue ;;
-    word)
-      for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
-        case "$_bgpc_t" in
-        "$_bgpc_f" | "-"*"=$_bgpc_f" | "@$_bgpc_f" | "-"?"$_bgpc_f" | "-"?"@$_bgpc_f" | \
-          [!=[:space:]]*"=@$_bgpc_f" | [!=[:space:]]*"=@$_bgpc_f;"* | \
-          [!=[:space:]]*"=<$_bgpc_f" | [!=[:space:]]*"=<$_bgpc_f;"* | [!@[:space:]]*"@$_bgpc_f" | \
-          "\$(cat $_bgpc_f)" | "\$(<$_bgpc_f)" | "\$(< $_bgpc_f)" | "\`cat $_bgpc_f\`")
-          _bgpc_t=""
-          break
-          ;;
-        *) ;;
-        esac
-      done
-      ;;
-    attach)
-      _bgpc_b="${_bgpc_t##*/}"
-      if [[ "$_bgpc_t" == *'#'* ]]; then
-        if [[ "${_bgpc_t#*#}" == *[/\\]* ]]; then
-          _bgpc_t+=$'\n'"${_bgpc_t#*#}"
+      command) continue ;;
+      word)
+        for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
+          case "$_bgpc_t" in
+            "$_bgpc_f" | "-"*"=$_bgpc_f" | "@$_bgpc_f" | "-"?"$_bgpc_f" | "-"?"@$_bgpc_f" | \
+              [!=[:space:]]*"=@$_bgpc_f" | [!=[:space:]]*"=@$_bgpc_f;"* | \
+              [!=[:space:]]*"=<$_bgpc_f" | [!=[:space:]]*"=<$_bgpc_f;"* | [!@[:space:]]*"@$_bgpc_f" | \
+              "\$(cat $_bgpc_f)" | "\$(<$_bgpc_f)" | "\$(< $_bgpc_f)" | "\`cat $_bgpc_f\`")
+              _bgpc_t=""
+              break
+              ;;
+            *) ;;
+          esac
+        done
+        ;;
+      attach)
+        _bgpc_b="${_bgpc_t##*/}"
+        if [[ "$_bgpc_t" == *'#'* ]]; then
+          if [[ "${_bgpc_t#*#}" == *[/\\]* ]]; then
+            _bgpc_t+=$'\n'"${_bgpc_t#*#}"
+          else
+            _bgpc_t="${_bgpc_t#*#}"$'\n'"$_bgpc_b"
+          fi
         else
-          _bgpc_t="${_bgpc_t#*#}"$'\n'"$_bgpc_b"
+          _bgpc_t="$_bgpc_b"
         fi
-      else
-        _bgpc_t="$_bgpc_b"
-      fi
-      ;;
-    *) ;;
+        ;;
+      *) ;;
     esac
     _bgpc_texts+=("$_bgpc_t")
   done
@@ -141,8 +141,8 @@ if ((_bgpc_paths)); then
       _bgpc_b="${_bgpc_out%%$'\n\n'*}"
       if [[ "$_bgpc_b" == "$_bgpc_out" ]]; then _bgpc_out=""; else _bgpc_out="${_bgpc_out#*$'\n\n'}"; fi
       case "$_bgpc_b" in
-      "Windows repo path detected:"* | "Escaped Windows repo path detected:"*) ;;
-      *) _bgpc_viol+="$_bgpc_b"$'\n\n' ;;
+        "Windows repo path detected:"* | "Escaped Windows repo path detected:"*) ;;
+        *) _bgpc_viol+="$_bgpc_b"$'\n\n' ;;
       esac
     done
   done

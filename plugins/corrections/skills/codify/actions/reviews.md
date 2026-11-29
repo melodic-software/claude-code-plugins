@@ -2,7 +2,7 @@
 
 Mines the review comments of recent merged pull requests, or with `--pr` of that one pull request,
 open PRs included, in `--repo` or the current checkout's repository. Each lesson step 5 keeps goes
-through sections 2 to 6 of the hub, unless step 8 applies.
+through sections 2 to 6 of `actions/codify.md`, unless step 8 applies.
 
 1. Without `--pr`, take `review_mining_prs` from the settings reader (section 1) as `<n>` and
    report its value and layer. With `--pr`, the window is not read.
@@ -28,11 +28,11 @@ through sections 2 to 6 of the hub, unless step 8 applies.
    states as an `Uncovered rule:` line in an `Uncovered rules (N)` block of their summary, never as
    a finding. Rows whose `source` is `lane-summary` are read only here, never grouped as lessons in
    steps 4 and 5. When no such row's `body` holds an `Uncovered rules (` block, say so and skip this
-   step. When the model invoked the skill, it writes nothing (section 6 of the hub): say that
-   listing uncovered rules needs a person's invocation and skip this step. Otherwise, with the hub's
+   step. When the model invoked the skill, it writes nothing (section 6 of `SKILL.md`): say that
+   listing uncovered rules needs a person's invocation and skip this step. Otherwise, with section 6's
    `.gitignore` check on `.work/codify/` done first, write the rows whose `source` is `lane-summary`
    and whose `body` holds that block, as the read printed them, to
-   `.work/codify/<branch-slug>/review-rows.jsonl` (the slug as in section 6 of the hub), then run
+   `.work/codify/<branch-slug>/review-rows.jsonl` (the slug as in section 6 of `SKILL.md`), then run
    `node "<plugin-root>/scripts/uncovered-rules.mjs" --file '<that path>'`. It prints one
    `{"pr","lane","rule"}` line per rule in a post that ends with a lane's `claude-lane:` footer.
    List each rule as a candidate rule beside the mined lessons, labeled `uncovered-rule`, grouped

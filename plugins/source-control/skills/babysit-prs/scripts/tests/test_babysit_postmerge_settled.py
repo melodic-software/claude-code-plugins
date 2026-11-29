@@ -11,6 +11,7 @@ readable check judged it verified with no red run or running canary in its
 window and no empty record listing behind it, and a failed post is a
 warning. Each fixture states its marker by construction.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -49,6 +50,8 @@ from test_babysit_postmerge import (  # noqa: E402
     identity_merge,
     merged_pr,
     schedule_run,
+    setUpModule,  # noqa: F401  (run by unittest)
+    tearDownModule,  # noqa: F401  (run by unittest)
 )
 from test_babysit_postmerge import pin as pin_comment  # noqa: E402
 
@@ -633,7 +636,11 @@ class Settle(SettledCase):
         merged_at = datetime.fromisoformat(report["autoMerges"][0]["mergedAt"])
         for name, anchor, settled in (
             ("no anchor", None, []),
-            ("anchor before the merge", pm.Anchor(merged_at - timedelta(seconds=1)), []),
+            (
+                "anchor before the merge",
+                pm.Anchor(merged_at - timedelta(seconds=1)),
+                [],
+            ),
             ("anchor at the merge", pm.Anchor(merged_at), [NUMBER]),
         ):
             with self.subTest(name):

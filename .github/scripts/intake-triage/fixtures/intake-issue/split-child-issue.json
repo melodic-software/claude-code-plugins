@@ -1,0 +1,15 @@
+{
+  "body": "<!-- intake-triage size-split child -->\nPart 2 of 7 of #19788, split at intake (owner Q93). The done-when below is copied from #19788 as written.\n\n## Done when\n\n- [ ] `docs/conventions/work-items.yaml` has `monitor_workflows` under `morning_brief:` with the six rows of the Design table and their `max_age_hours`, and `plugins/work-items/schemas/work-items.schema.json` accepts the key and refuses a row without a positive whole-number `max_age_hours`.",
+  "labels": [
+    {
+      "name": "needs-triage"
+    }
+  ],
+  "number": 19798,
+  "title": "Record monitor runs in the morning brief, open issues only when a person must act, and alert when a monitor stops - part 2 of 7",
+  "user": {
+    "id": 337595936,
+    "login": "melodic-automation-lanes[bot]",
+    "type": "Bot"
+  }
+}

@@ -3,15 +3,25 @@ from __future__ import annotations
 from pathlib import Path
 
 CONTINUATION = (
-    Path(__file__).resolve().parents[2] / "skills" / "workflow" / "context" / "continuation.md"
+    Path(__file__).resolve().parents[2]
+    / "skills"
+    / "workflow"
+    / "context"
+    / "continuation.md"
 )
 
 
 def test_router_hands_off_at_a_phase_or_task_boundary():
     text = CONTINUATION.read_text(encoding="utf-8")
 
-    assert "is this a phase or task boundary with the next phase or\n   task next in sequence" in text
-    assert "6. **Fallthrough: the next work is in the same phase, activity or task** →" in text
+    assert (
+        "is this a phase or task boundary with the next phase or\n   task next in sequence"
+        in text
+    )
+    assert (
+        "6. **Fallthrough: the next work is in the same phase, activity or task** →"
+        in text
+    )
 
 
 def test_human_stage_zone_rule_is_gone():
@@ -39,4 +49,7 @@ def test_active_loop_routes_to_compaction():
 
 def test_explicit_handoff_under_goal():
     rule = active_rule_before_handoff("/goal")
-    assert "only an explicit user request for a handoff routes to `session-flow:handoff`" in rule
+    assert (
+        "only an explicit user request for a handoff routes to `session-flow:handoff`"
+        in rule
+    )

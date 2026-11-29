@@ -176,7 +176,9 @@ def annotate(entries: list[dict[str, Any]]) -> dict[str, Any]:
     def order(path: str) -> tuple[int, str, str]:
         return (-len(distinct[path]), reached[path][0]["group"], path)
 
-    positions = {path: index for index, path in enumerate(sorted(reached, key=order), 1)}
+    positions = {
+        path: index for index, path in enumerate(sorted(reached, key=order), 1)
+    }
     for entry in entries:
         path = entry["path"]
         if path in positions:
@@ -186,13 +188,19 @@ def annotate(entries: list[dict[str, Any]]) -> dict[str, Any]:
                 "signals": reached[path],
             }
         else:
-            entry["review_rank"] = {"status": "unranked", "position": None, "signals": []}
+            entry["review_rank"] = {
+                "status": "unranked",
+                "position": None,
+                "signals": [],
+            }
     by_signal = {
         signal: sum(signal in seen for seen in distinct.values()) for signal in SIGNALS
     }
     return {
         "basis": RANKING_BASIS,
-        "signal_reads": {signal: list(fields) for signal, fields in SIGNAL_READS.items()},
+        "signal_reads": {
+            signal: list(fields) for signal, fields in SIGNAL_READS.items()
+        },
         "mtime_cluster_window_ns": MTIME_CLUSTER_WINDOW_NS,
         "ranked_entries": len(positions),
         "unranked_entries": len(entries) - len(positions),

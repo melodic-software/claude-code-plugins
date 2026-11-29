@@ -3,6 +3,132 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.15] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` proposals for a custom rule now name its test harness in one fixed line, `Harness: <API> in <source> (valid: <n>, invalid: <m>)`, by the test class or function the harness provides rather than the command that runs it.
+
+## [1.11.14] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` below its occurrence threshold now stops at the count in a paragraph of its own, and its report names no rung or check for a later run. The `below-threshold-three` eval's `no-proof-run` grader no longer counts `git stash list` or an echo of the settings reader's exit code as a proof.
+
+## [1.11.13] - 2026-11-29
+
+### Changed
+
+- `/corrections:codify` reads the repository's own check commands, pre-commit hooks and CI first: an existing check that is unwired, skipped or broken is the fix, proposed before a new check. A repository that runs no lint, type or test command in a pre-commit hook or in CI is reported as a separate finding after the "no guardrail" one, never in its place.
+- A part a check holds gets no new instruction line beside it, and a guidance-rung proposal places one example of the failure beside its line.
+
+## [1.11.12] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify findings` treats a `## By dimension` heading as a default: a row whose own text names a class, such as a formatting rule or a banned API, takes that class's rung. Only rule-id and rule-family rows fix the rung.
+- A codify proposal offers the cleanup of existing violations or the ratchet, never both, and reports a check that fails on the current code only because of those violations as pending that offer.
+- The `ratchet_offer` report line has one fixed shape, `ratchet_offer: <true|false> (<path, else layer>)`.
+
+## [1.11.11] - 2026-11-29
+
+### Fixed
+
+- Three `/corrections:codify` eval cases test codify's own contract: `existing-violations` names the replacement module, `reviews-replies-stay-excluded` drops a grader for a rule the source-control plugin owns, and `below-threshold-three` adds a deterministic `no-proof-run` grader beside its judged `proposes-nothing`.
+
+## [1.11.10] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` says its `actions/` and `reference/` files are under the skill directory, not the plugin root, so the session reads `skills/codify/actions/findings.md` instead of a missing `actions/findings.md` at the plugin root, which an eval run denies.
+
+## [1.11.9] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` keeps section 6 (Consent and write) in the router `SKILL.md`, since every action that proposes follows it. The `preferences` action no longer skips the proposal path rule and makes up its own file name.
+
+## [1.11.8] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` reads an action's own file before running it, so a bare `note` prints the usage line `actions/note.md` defines.
+- The seven default-action eval cases that ran on the 10-turn default now allow 15 turns, room for the read of `actions/codify.md`.
+
+## [1.11.7] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [1.11.6] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- `/corrections:codify` splits into a router `SKILL.md` and `actions/codify.md`. The default action's sections 1-6 and its Report moved to `actions/codify.md`, read on demand like the other actions, so `SKILL.md` drops from about 4,996 to about 2,424 of its 5,000 router tokens and keeps the settings reader, whose options render only there. "Section N" anywhere in the skill means that file's section N.
+
+### Fixed
+
+- A codify build hand-off names the tool the repository runs, which codify reads from the repository's config itself, rather than telling the builder to read the config first.
+
+## [1.11.5] - 2026-11-28
+
+### Fixed
+
+- `/corrections:codify` ends the report at the count when section 1 stops below the threshold, instead of going on to a classification or a likely rung.
+- A codify build hand-off names the tool the repository runs, read from its config, rather than "the repository's own library".
+
+## [1.11.4] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.11.3] - 2026-11-28
+
+### Fixed
+
+- `/corrections:codify` edits no instruction file outside `taste`, even when the person asks it to write the rule straight into `CLAUDE.md`: the rule goes in the proposal, and the person applies it.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [1.11.2] - 2026-11-28
+
+### Fixed
+
+- Below the threshold, `/corrections:codify` treats a forecast of the rung, check or proof as a proposal, so it stops at the count.
+- `/corrections:codify` puts the judgment part of a mixed mistake on `automated-review` when a reviewer can judge it, instead of picking any guidance rung.
+- A codify proposal's build hand-off names the tool the repository already runs that the check is built in.
+
+## [1.11.1] - 2026-11-28
+
+### Fixed
+
+- `/corrections:codify` reports "no rung above holds it" in those words, so the problem line reads the same in every run.
+- `/corrections:codify` still chooses a rung the repository has not built yet (no hook, reviewer or criteria file) and hands the build over, instead of dropping to a weaker rung.
+- Below the threshold, `/corrections:codify` stops at the count, with no rung, check or proof sketched as a likely landing.
+
+## [1.11.0] - 2026-11-28
+
+### Added
+
+- `prove-check.sh --fixture <dir>` proves a check over an agent action or turn: it must fail on the fixture's `with-mistake` input and pass on its `without-mistake` input, outside any git repository.
+- `/corrections:codify` proposals follow `reference/proposal-template.md`, every section filled or `none`, and the proof modes are in `reference/proof.md`.
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place.
+- `/corrections:codify` classifies a mistake first and picks a rung for each part, strengthens a rule its scope already states instead of adding a duplicate, and its report names the `## Next` route for each rung it passed over.
+- Links from the codify skill to the untrusted-content contract are absolute, so they resolve in an installed copy.
+
+## [1.10.13] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
 ## [1.10.12] - 2026-11-28
 
 ### Changed

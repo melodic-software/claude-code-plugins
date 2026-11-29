@@ -12,7 +12,9 @@ proves the check; the build is handed off. A **build hand-off** is the rung, the
 the requirement that the check's message names the fix, with `/implementation:implement` named as
 the builder. When that skill is available, hand it over; otherwise the proposal stops there, with
 the rung, the check and the builder stated. The check is built in the repository's own tooling, the
-analyzer, matcher or test library it already runs; codify names no product of its own.
+analyzer, matcher or test library it already runs. Codify reads the repository's config (such as
+`pyproject.toml` or `package.json`) and names that tool in the hand-off itself, never leaving the
+reading to the builder; codify names no product of its own.
 
 ## Class table
 
@@ -34,8 +36,10 @@ needs to resolve types or symbols is `semantic-invariant`. Neither class is tied
 
 Three sections, keyed the way [the class ladder](../actions/findings.md#2-derive-the-class) reads
 them: exact rule id first, then the rule family the id belongs to, then the dimension heading the
-row sat under. A row found here names an existing detector or a settled answer, so it fixes the
-rung: no stronger rung is walked.
+row sat under. A rule-id or rule-family row names an existing detector or a settled answer, so it
+fixes the rung: no stronger rung is walked. A dimension row is only a default: when the row's
+`Finding` and `Action` text names a class (a formatting rule, a banned API, a forbidden reference,
+something observed at commit time), that class and its rung win over the heading's.
 
 ### Rule-id rows (exact match)
 
@@ -113,7 +117,7 @@ is unambiguous, plus a default that hands everything else to the next ladder ste
 |---|---|---|---|
 | `architecture` | `structure` | `architecture-test` | the dimension names dependency and layering shape, which is exactly what an architecture test asserts |
 | `security` | `syntactic-pattern` | `syntax-pattern-rule` | the recurring security findings a check can catch are sink and secret shapes, which a syntactic matcher expresses in any language |
-| `docs` | `design-judgment` | `automated-review` | prose quality is judgment; a docs finding that is mechanical carries a rule id and was already resolved a step earlier |
+| `docs` | `design-judgment` | `automated-review` | prose quality is judgment; a mechanical docs finding takes the class its rule id or its own text names |
 | any other or unlisted dimension | (none) | (none) | fall through to the judgment step; the enum is open, so an unlisted heading carries no mapping and guessing one would be worse than reading the row |
 
 ## Verification record
@@ -142,9 +146,11 @@ tree already break it, and how they were counted (the check run over the tree, o
 same pattern when the check cannot run or for an instruction or other rung with no check, saying
 which). When neither can be taken, say so. Existing violations
 teach the old way to whoever copies them, so the proposal offers their cleanup in the same change,
-carried out by `/implementation:implement`. One rule chooses between cleanup and ratchet: offer the
-cleanup when every existing violation can be fixed in the change that lands the rule, as one
-reviewable pull request with no fix needing a design decision. Otherwise, or when the count is
+carried out by `/implementation:implement`. One rule chooses between cleanup and ratchet, and a
+proposal makes one offer, never both: offer the cleanup when every existing violation can be fixed
+in the change that lands the rule, as one reviewable pull request with no fix needing a design
+decision. A proposal that offers the cleanup names no ratchet, not even for the time before the
+cleanup lands. Otherwise, or when the count is
 unknown, a counting rung (`editorconfig-severity`, `analyzer-pack-rule`, `custom-analyzer`,
 `syntax-pattern-rule`, `architecture-test`) with the ratchet offer on ends with it: once the rule
 exists, the count goes to `/toolchain:ratchet` and the cleanup follows as its own work. A zero count

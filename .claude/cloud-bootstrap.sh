@@ -242,9 +242,9 @@ fetch_release_tool() {
   fi
   if [[ "$failed" -eq 0 ]]; then
     case "$url" in
-    *.tar.xz) tar -xJf "$tmp/asset" -C "$tmp" || failed=1 ;;
-    *.tar.gz) tar -xzf "$tmp/asset" -C "$tmp" || failed=1 ;;
-    *) member="asset" ;;
+      *.tar.xz) tar -xJf "$tmp/asset" -C "$tmp" || failed=1 ;;
+      *.tar.gz) tar -xzf "$tmp/asset" -C "$tmp" || failed=1 ;;
+      *) member="asset" ;;
     esac
   fi
   if [[ "$failed" -eq 0 && -f "$tmp/$member" ]]; then

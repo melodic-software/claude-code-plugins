@@ -1,0 +1,33 @@
+{
+ "served": {
+  "status": 200,
+  "body": {
+   "id": "gpt-realtime-2.1-mini",
+   "object": "model",
+   "created": 1782254706,
+   "owned_by": "system",
+   "shutdown_date": null
+  }
+ },
+ "retiring": {
+  "status": 200,
+  "body": {
+   "id": "gpt-4o-mini-tts",
+   "object": "model",
+   "created": 1742403959,
+   "owned_by": "system",
+   "shutdown_date": "2027-01-06"
+  }
+ },
+ "missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "message": "The model 'no-such-model' does not exist",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "model_not_found"
+   }
+  }
+ }
+}

@@ -3,6 +3,73 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.4.9] - 2026-11-29
+
+### Fixed
+
+- `plugins` reset `clean` reads the `claude plugin install --json` result line instead of the last output line, so a command-source plugin shows its declared command and asks before reinstalling instead of being counted as a failure.
+
+## [11.4.8] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [11.4.7] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [11.4.6] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [11.4.5] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [11.4.4] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [11.4.3] - 2026-11-28
+
+### Fixed
+
+- `/harness-ops:machine-profile` recorded no binary facts. Discovery now reads the prerequisites table by its header, refuses a table without one, skips `env` and `mcp` rows, and keeps the worst status of an id several plugins declare.
+- `/harness-ops:machine-profile` recorded a `node-pkg` or `python-pkg` the prerequisites check could not look for as found on `host PATH`. It is now `default-unexamined`, and each recorded source follows the row's kind.
+
+## [11.4.2] - 2026-11-28
+
+### Changed
+
+- `/harness-ops:plugins` reads and orders plugin versions through one jq module, `scripts/version.jq`. `fleet-state.sh`, `converge-plan.sh` and `sync-run.sh` include it instead of keeping their own copies. `sync-run.sh` takes each move's direction from the module's `version_direction` instead of a separate bash compare, and the `SYNC_RUN_VERSION_DIRECTION` test hook is gone.
+
+## [11.4.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [11.4.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`) and branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the observability dashboard HTML view.
+
+### Changed
+
+- Trimmed `harness-ops:control-claude-code` control-skill frontmatter description (184 -> 147 chars) to <= 150 chars while keeping `disable-model-invocation: true` and `user-invocable` omitted.
+
 ## [11.3.8] - 2026-11-28
 
 ### Changed

@@ -5,6 +5,68 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.1.0] - 2026-11-29
+
+### Added
+
+- `permission-rule-check.sh` takes `--root <dir>` (or `--root=<dir>`) to scan a directory from anywhere; it wins over `$PERMISSION_HYGIENE_SCAN_ROOT`, which keeps working.
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+### Fixed
+
+- `permission-rule-check.sh` no longer reports P5 on a bare MCP tool rule whose server name has a hyphen, such as `mcp__claude-code-remote__add_repo`.
+- `permission-rule-check.sh` never walks `.git` directories, and at a git working tree's top level it skips git-ignored paths (scratch copies under `.work/`) outside the project's own `.claude/`, which Claude Code loads whether or not git ignores it, counting them in the coverage block.
+- `permission-plane-lint.sh` no longer reports C6-colonStar on a literal refspec colon: a `:` after a space or between `*` and `**`, as in `Bash(git push * :**)`; a glued `Bash(git:** push)` still fires.
+- `audit-automation-gaps` stores a light-verification run's `unverified` verdicts, and its `findings-state.sh` calls pass the audited repository as `--root`, so the findings key follows that repository rather than the shell's working directory.
+
+## [7.0.5] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [7.0.4] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [7.0.3] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [7.0.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [7.0.1] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+## [7.0.0] - 2026-11-28
+
+### Changed
+
+- Standards contract 2.0.0: the concern file is `docs/conventions/standards.yaml` (keys `standards_dir`, `guidance_dir`, `standards_repositories`); a repository with only `.claude/standards.yaml` is told it moved, and the old file is not read.
+- Subscription entries take `surfaces` in place of `topics`, which is reported and skipped.
+- `scripts/org-standards.sh` gains a `guidance` command that prints the org layer's printed guidance index, and each `subscriptions` line gains a fourth field, the layer's printed guidance index or `-`. Team and repository source lists are read when their repository's owner is in `trusted_owners`, the repository list from its default branch only.
+- Skills read guidance through the contract's "Guidance layer (every rung)" paragraph, as advice below every standard, in place of the engineering-concepts lookup.
+
+## [6.0.0] - 2026-11-28
+
+### Removed
+
+- Stop reading retired `~/.claude/audit-pass.md` and `.claude/audit-pass.local.md` suppression files in `audit-engine.sh`; demote `harness-config-r001` to `report-only` and remove the `/harness-config:setup` old-file migration path.
+
 ## [5.12.4] - 2026-11-28
 
 ### Changed

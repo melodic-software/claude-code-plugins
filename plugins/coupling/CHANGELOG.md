@@ -3,6 +3,30 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.1] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.1.0] - 2026-11-28
+
+### Added
+
+- Add `--min-similarity` (default `0.35`) and `--json` flags to `cross-repo-dups.py`, `--format json` to `value-sites.py`, and `--json` and `--unattended` flags to `collision-hotspots.sh`.
+
+### Changed
+
+- Stream blob reads via persistent `git cat-file --batch` processes and exclude `evals/` and test trees in `cross-repo-dups.py`.
+- Pre-filter `value-sites.py find` candidate files with `git grep` before Python line parsing while preserving full-scan fallback and parity.
+- Keep `collision-hotspots.sh` strictly read-only against `.git/objects` and `.git/refs` using a side-effect-free `merge-tree -h` capability check and a temporary bare git store with object alternates.
+
+## [1.0.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
 ## [1.0.1] - 2026-11-28
 
 ### Changed

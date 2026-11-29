@@ -23,29 +23,29 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AS_OF=""
 while (($# > 0)); do
   case "$1" in
-  --fetch) MODE=fetch ;;
-  --check) MODE=check ;;
-  --from)
-    MODE=from
-    FROM="${2:?--from needs a file}"
-    shift
-    ;;
-  --root)
-    ROOT="${2:?--root needs a directory}"
-    shift
-    ;;
-  --as-of)
-    AS_OF="${2:?--as-of needs a date}"
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "gen-hook-event-registry: unknown argument: $1" >&2
-    exit 1
-    ;;
+    --fetch) MODE=fetch ;;
+    --check) MODE=check ;;
+    --from)
+      MODE=from
+      FROM="${2:?--from needs a file}"
+      shift
+      ;;
+    --root)
+      ROOT="${2:?--root needs a directory}"
+      shift
+      ;;
+    --as-of)
+      AS_OF="${2:?--as-of needs a date}"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "gen-hook-event-registry: unknown argument: $1" >&2
+      exit 1
+      ;;
   esac
   shift
 done
@@ -69,28 +69,28 @@ MIN_ROWS=25
 classify_to() {
   local c p
   case "$3" in
-  SessionStart | SessionEnd | Setup) c=session ;;
-  UserPromptSubmit | UserPromptExpansion) c=prompt ;;
-  PreToolUse | PostToolUse | PostToolUseFailure | PostToolBatch) c=tool ;;
-  PermissionRequest | PermissionDenied) c=permission ;;
-  SubagentStart | SubagentStop | TeammateIdle) c=agent ;;
-  TaskCreated | TaskCompleted) c=task ;;
-  Stop | StopFailure | Notification) c=turn ;;
-  InstructionsLoaded | ConfigChange | CwdChanged | DirectoryAdded | FileChanged) c=config ;;
-  WorktreeCreate | WorktreeRemove) c=worktree ;;
-  PreCompact | PostCompact) c=compaction ;;
-  PreModelSwitch | PostModelSwitch) c=model ;;
-  Elicitation | ElicitationResult) c=mcp ;;
-  MessageDisplay) c=display ;;
-  *) c=other ;;
+    SessionStart | SessionEnd | Setup) c=session ;;
+    UserPromptSubmit | UserPromptExpansion) c=prompt ;;
+    PreToolUse | PostToolUse | PostToolUseFailure | PostToolBatch) c=tool ;;
+    PermissionRequest | PermissionDenied) c=permission ;;
+    SubagentStart | SubagentStop | TeammateIdle) c=agent ;;
+    TaskCreated | TaskCompleted) c=task ;;
+    Stop | StopFailure | Notification) c=turn ;;
+    InstructionsLoaded | ConfigChange | CwdChanged | DirectoryAdded | FileChanged) c=config ;;
+    WorktreeCreate | WorktreeRemove) c=worktree ;;
+    PreCompact | PostCompact) c=compaction ;;
+    PreModelSwitch | PostModelSwitch) c=model ;;
+    Elicitation | ElicitationResult) c=mcp ;;
+    MessageDisplay) c=display ;;
+    *) c=other ;;
   esac
   p=observe
   case "$3" in
-  WorktreeCreate) p="exclude: configuring a WorktreeCreate hook replaces the default git worktree creation, and a hook that prints no path fails the worktree" ;;
-  MessageDisplay) p="exclude: Claude Code holds each streamed batch until the hook returns" ;;
-  FileChanged) p="exclude: the matcher builds the watch list, so a matcherless row watches nothing" ;;
-  PreToolUse | PostToolUse) p="exclude: fires on every tool call, so an enabled log costs a process creation per call; PostToolBatch and PostToolUseFailure still record tool activity" ;;
-  *) [[ "$c" == other ]] && p="exclude: unclassified by scripts/gen-hook-event-registry.sh; classify it there before registering" ;;
+    WorktreeCreate) p="exclude: configuring a WorktreeCreate hook replaces the default git worktree creation, and a hook that prints no path fails the worktree" ;;
+    MessageDisplay) p="exclude: Claude Code holds each streamed batch until the hook returns" ;;
+    FileChanged) p="exclude: the matcher builds the watch list, so a matcherless row watches nothing" ;;
+    PreToolUse | PostToolUse) p="exclude: fires on every tool call, so an enabled log costs a process creation per call; PostToolBatch and PostToolUseFailure still record tool activity" ;;
+    *) [[ "$c" == other ]] && p="exclude: unclassified by scripts/gen-hook-event-registry.sh; classify it there before registering" ;;
   esac
   printf -v "$1" '%s' "$c"
   printf -v "$2" '%s' "$p"
@@ -162,59 +162,59 @@ drift() {
 }
 
 case "$MODE" in
-fetch | from)
-  rows=$(mktemp)
-  trap 'rm -f "$rows"' EXIT
-  if [[ "$MODE" == fetch ]]; then
-    FROM=$(mktemp)
-    trap 'rm -f "$rows" "$FROM"' EXIT
-    if ! curl -sS -L --max-time 30 "$URL" >"$FROM"; then
-      echo "gen-hook-event-registry: fetch of $URL failed" >&2
+  fetch | from)
+    rows=$(mktemp)
+    trap 'rm -f "$rows"' EXIT
+    if [[ "$MODE" == fetch ]]; then
+      FROM=$(mktemp)
+      trap 'rm -f "$rows" "$FROM"' EXIT
+      if ! curl -sS -L --max-time 30 "$URL" >"$FROM"; then
+        echo "gen-hook-event-registry: fetch of $URL failed" >&2
+        exit 2
+      fi
+    fi
+    parse_table <"$FROM" >"$rows"
+    [[ -n "$AS_OF" ]] || AS_OF=$(date -u +%Y-%m-%d)
+    n=$(wc -l <"$rows" | tr -d ' ')
+    if ((n < MIN_ROWS)); then
+      echo "gen-hook-event-registry: parsed only $n lifecycle rows (need $MIN_ROWS); the page shape may have changed. Nothing written." >&2
       exit 2
     fi
-  fi
-  parse_table <"$FROM" >"$rows"
-  [[ -n "$AS_OF" ]] || AS_OF=$(date -u +%Y-%m-%d)
-  n=$(wc -l <"$rows" | tr -d ' ')
-  if ((n < MIN_ROWS)); then
-    echo "gen-hook-event-registry: parsed only $n lifecycle rows (need $MIN_ROWS); the page shape may have changed. Nothing written." >&2
-    exit 2
-  fi
-  require_markers
-  build_registry "$rows" "$AS_OF" >"$REGISTRY.tmp"
-  mv "$REGISTRY.tmp" "$REGISTRY"
-  mod_ts "$REGISTRY" "$MOD_TS" >"$MOD_TS.tmp"
-  mv "$MOD_TS.tmp" "$MOD_TS"
-  strip_rows "$HOOKS_JSON" >"$HOOKS_JSON.tmp"
-  mv "$HOOKS_JSON.tmp" "$HOOKS_JSON"
-  observed=$(jq '[.[] | select(.producer == "observe")] | length' "$REGISTRY")
-  echo "gen-hook-event-registry: $n events in the registry ($observed observable), as of $AS_OF; observed-event hooks rewritten in $MOD_TS"
-  ;;
-check)
-  [[ -f "$REGISTRY" ]] || {
-    echo "gen-hook-event-registry: no registry at $REGISTRY" >&2
+    require_markers
+    build_registry "$rows" "$AS_OF" >"$REGISTRY.tmp"
+    mv "$REGISTRY.tmp" "$REGISTRY"
+    mod_ts "$REGISTRY" "$MOD_TS" >"$MOD_TS.tmp"
+    mv "$MOD_TS.tmp" "$MOD_TS"
+    strip_rows "$HOOKS_JSON" >"$HOOKS_JSON.tmp"
+    mv "$HOOKS_JSON.tmp" "$HOOKS_JSON"
+    observed=$(jq '[.[] | select(.producer == "observe")] | length' "$REGISTRY")
+    echo "gen-hook-event-registry: $n events in the registry ($observed observable), as of $AS_OF; observed-event hooks rewritten in $MOD_TS"
+    ;;
+  check)
+    [[ -f "$REGISTRY" ]] || {
+      echo "gen-hook-event-registry: no registry at $REGISTRY" >&2
+      exit 1
+    }
+    bad=$(jq '[.[] | select((has("name") and has("when") and has("category") and has("producer") and has("claim") and has("basis") and has("as_of") and has("recheck")) | not)] | length' "$REGISTRY")
+    if [[ "$bad" != 0 ]]; then
+      echo "gen-hook-event-registry: $bad registry entries lack one of the required parts (name, when, category, producer, claim, basis, as_of, recheck)" >&2
+      exit 1
+    fi
+    require_markers
+    generated=$(mod_ts "$REGISTRY" "$MOD_TS")
+    committed=$(tr -d '\r' <"$MOD_TS")
+    [[ "$generated" == "$committed" ]] ||
+      drift "the observed-event hooks in $MOD_TS drift from the registry; re-run --fetch (or --from) to regenerate:" \
+        "$generated" "$committed"
+    expected=$(strip_rows "$HOOKS_JSON" | jq -S .)
+    actual=$(jq -S . "$HOOKS_JSON")
+    [[ "$expected" == "$actual" ]] ||
+      drift "hooks.json carries an event-log or retention row; the mod records the log, so re-run --fetch (or --from) to strip it:" \
+        "$expected" "$actual"
+    echo "gen-hook-event-registry: the observed-event hooks match the registry ($(jq length "$REGISTRY") events) and hooks.json carries no event-log row"
+    ;;
+  *)
+    usage >&2
     exit 1
-  }
-  bad=$(jq '[.[] | select((has("name") and has("when") and has("category") and has("producer") and has("claim") and has("basis") and has("as_of") and has("recheck")) | not)] | length' "$REGISTRY")
-  if [[ "$bad" != 0 ]]; then
-    echo "gen-hook-event-registry: $bad registry entries lack one of the required parts (name, when, category, producer, claim, basis, as_of, recheck)" >&2
-    exit 1
-  fi
-  require_markers
-  generated=$(mod_ts "$REGISTRY" "$MOD_TS")
-  committed=$(tr -d '\r' <"$MOD_TS")
-  [[ "$generated" == "$committed" ]] ||
-    drift "the observed-event hooks in $MOD_TS drift from the registry; re-run --fetch (or --from) to regenerate:" \
-      "$generated" "$committed"
-  expected=$(strip_rows "$HOOKS_JSON" | jq -S .)
-  actual=$(jq -S . "$HOOKS_JSON")
-  [[ "$expected" == "$actual" ]] ||
-    drift "hooks.json carries an event-log or retention row; the mod records the log, so re-run --fetch (or --from) to strip it:" \
-      "$expected" "$actual"
-  echo "gen-hook-event-registry: the observed-event hooks match the registry ($(jq length "$REGISTRY") events) and hooks.json carries no event-log row"
-  ;;
-*)
-  usage >&2
-  exit 1
-  ;;
+    ;;
 esac

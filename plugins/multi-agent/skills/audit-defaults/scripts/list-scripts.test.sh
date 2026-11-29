@@ -17,11 +17,11 @@ printf 'Run workers on opus at medium effort.\n' >"$R/plugins/p/skills/s/SKILL.m
 printf -- '---\nmodel: sonnet\n---\n' >"$R/plugins/q/agent.md"
 QUOTE_PATH=0
 case "$(uname -s)" in
-MINGW* | MSYS* | CYGWIN*) printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a_q.md" ;;
-*)
-  QUOTE_PATH=1
-  printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a \"q\".md"
-  ;;
+  MINGW* | MSYS* | CYGWIN*) printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a_q.md" ;;
+  *)
+    QUOTE_PATH=1
+    printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a \"q\".md"
+    ;;
 esac
 printf 'Use opus.\n' >"$R/README.md"
 printf 'Nothing relevant here.\n' >"$R/docs/x/plain.md"
@@ -34,8 +34,8 @@ printf 'Use opus.\n' >"$R/untracked.md"
 printf 'Use opus.\n' >"$T/outside.md"
 IS_WINDOWS=0
 case "$(uname -s)" in
-MINGW* | MSYS* | CYGWIN*) IS_WINDOWS=1 ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*) IS_WINDOWS=1 ;;
+  *) ;;
 esac
 if ! ((IS_WINDOWS)); then ln -s "$T/outside.md" "$R/docs/x/link.md"; fi
 git -C "$R" add plugins docs README.md .changes

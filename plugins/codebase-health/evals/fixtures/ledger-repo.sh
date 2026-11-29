@@ -18,22 +18,22 @@ mode="${1:?mode: clean, drift, boundary, docs-tree, drift-docs-tree, harness, vi
 start_line="- Start the server with \`npm start\`; it listens on port 3000 unless \`PORT\` is set."
 repo=false
 case "${mode}" in
-clean | boundary | docs-tree | harness) ;;
-setup-ambiguous | setup-existing | setup-new | setup-both) repo=true ;;
-drift | drift-docs-tree | view-team-terminal | view-retired-terminal | view-publishing)
-  start_line="- Start the dev server with \`npm run serve\`; it listens on port 3000 unless \`PORT\` is set."
-  [[ "${mode}" == view-* ]] && repo=true
-  ;;
-*)
-  echo "unknown mode: ${mode}" >&2
-  exit 2
-  ;;
+  clean | boundary | docs-tree | harness) ;;
+  setup-ambiguous | setup-existing | setup-new | setup-both) repo=true ;;
+  drift | drift-docs-tree | view-team-terminal | view-retired-terminal | view-publishing)
+    start_line="- Start the dev server with \`npm run serve\`; it listens on port 3000 unless \`PORT\` is set."
+    [[ "${mode}" == view-* ]] && repo=true
+    ;;
+  *)
+    echo "unknown mode: ${mode}" >&2
+    exit 2
+    ;;
 esac
 
 here="$(pwd -P)"
 case "${here}" in
-/ | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 
 home_file() {
@@ -174,18 +174,18 @@ if [[ "${mode}" == docs-tree || "${mode}" == drift-docs-tree ]]; then
 fi
 
 case "${mode}" in
-view-team-terminal | view-publishing)
-  mkdir -p docs/conventions
-  value=terminal
-  [[ "${mode}" == view-publishing ]] && value=artifact
-  printf 'medium: %s\n' "${value}" >docs/conventions/rendered-views.yaml
-  ;;
-*) ;;
+  view-team-terminal | view-publishing)
+    mkdir -p docs/conventions
+    value=terminal
+    [[ "${mode}" == view-publishing ]] && value=artifact
+    printf 'medium: %s\n' "${value}" >docs/conventions/rendered-views.yaml
+    ;;
+  *) ;;
 esac
 case "${mode}" in
-view-retired-terminal) home_file rendered-views.md 'medium: terminal' ;;
-view-publishing) home_file rendered-views.md 'medium: artifact' ;;
-*) ;;
+  view-retired-terminal) home_file rendered-views.md 'medium: terminal' ;;
+  view-publishing) home_file rendered-views.md 'medium: artifact' ;;
+  *) ;;
 esac
 
 if [[ "${mode}" == setup-ambiguous ]]; then
@@ -218,9 +218,18 @@ MD
 fi
 
 case "${mode}" in
-setup-existing | setup-both) config_path=.claude/codebase-health.md; doc_glob='docs/**/*.md' ;;
-setup-new) config_path=docs/conventions/codebase-health.md; doc_glob='guides/**/*.md' ;;
-*) config_path=; doc_glob= ;;
+  setup-existing | setup-both)
+    config_path=.claude/codebase-health.md
+    doc_glob='docs/**/*.md'
+    ;;
+  setup-new)
+    config_path=docs/conventions/codebase-health.md
+    doc_glob='guides/**/*.md'
+    ;;
+  *)
+    config_path=
+    doc_glob=
+    ;;
 esac
 
 if [[ -n "${config_path}" ]]; then

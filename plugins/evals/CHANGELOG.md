@@ -1,5 +1,49 @@
 # Changelog: evals
 
+## [0.30.10] - 2026-11-29
+
+### Fixed
+
+- Run validity now sets aside, as a warning, a finished without-arm run's denied look at its own configuration: a `Read` or `Glob` of `<sandbox>/config` itself, or a Bash command made only of read-only commands (`ls`, `cat`, `head`, `tail`, `wc`, `grep`, `sed -n`, `find` with no write action and no primary naming another file, `stat`, `file`, `echo`, `true`) joined by `;`, `&&`, `||` or `|`, with only stderr redirects, whose every path lies under that config directory. Reads of the run's cwd and with-arm denials still count.
+
+## [0.30.9] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` sets aside a denied call that a failed `max: 0` `tool_used` grader forbids when that grader's `input_match` matches the call's compact JSON input, not only when the grader has no `input_match`, so a denied write to the run's config `CLAUDE.md`, which such a grader already scores as the run's failure, no longer makes the run INVALID.
+
+## [0.30.8] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.30.7] - 2026-11-28
+
+### Fixed
+
+- `run-validity.py` sets aside a finished without-arm run's denied call aimed only under its own project memory directory (`<sandbox>/config/projects/<project>/memory`) as a warning. That arm lacks the plugin, so a case asking it to remember a correction always reached its memory, which the sandbox denies, and the run came back INVALID whatever the plugin did.
+
+## [0.30.6] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.30.5] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- `run-validity.py`'s `skill loaded` check now fails a run at 0 turns whose last message (the result line's text, else the last assistant text) opens with `Shell command failed for pattern` or `Shell command permission check failed for pattern`. A prompt-invoked skill whose pre-computed command was denied aborts with that text as its only reply, so the run measured the model without the skill and the verdict no longer reads VALID over it. A run that took a turn and only quotes the text still passes.
+
+## [0.30.4] - 2026-11-28
+
+### Changed
+
+- Backfilled `probes/audit.json` and trimmed all 5 skill frontmatter descriptions (`audit`: 605 -> 346 chars, `design`: 868 -> 346 chars, `methodology`: 1,021 -> 417 chars, `plugin-eval`: 730 -> 346 chars, `validate`: 512 -> 314 chars; total 3,736 -> 1,769 chars, saving 1,967 chars) with zero SKILL.md body changes.
+
 ## [0.30.3] - 2026-11-28
 
 ### Fixed

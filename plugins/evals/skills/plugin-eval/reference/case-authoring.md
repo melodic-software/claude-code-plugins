@@ -67,7 +67,7 @@ with and what it withholds:
       changes what a run can read). Grade on terms the hub itself carries.
 - [ ] A case whose skill must write under the workspace's `.claude/` is graded only on what the
       skill produces before that write, or recorded as unmeasured. A `tool_used` grader with
-      `max: 0` on that tool, and no `input_match`, measures a premature write: the gate counts
+      `max: 0` on that tool, and no `input_match` or one the write matches, measures a premature write: the gate counts
       the denied call as that grader's failure, not a void run
       ([reading-results.md, Denials](reading-results.md#denials)). Why the write is denied:
       [Protected paths](https://code.claude.com/docs/en/permission-modes#protected-paths) (the
@@ -75,7 +75,9 @@ with and what it withholds:
       [Grant tools](https://code.claude.com/docs/en/plugin-evals#grant-tools).
 - [ ] A case that tests settings seeds them in the workspace with `context.scaffold_script` and
       points the prompt at that scope. The gate fails a denied read of the run's own settings,
-      because it can change what the skill reports.
+      because it can change what the skill reports. In a finished without-arm run, a read-only
+      Bash command under the config directory, or a `Read` or `Glob` of that directory
+      itself, is a warning instead ([reading-results.md, Denials](reading-results.md#denials)).
 
 ## Graders
 

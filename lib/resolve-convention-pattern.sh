@@ -11,8 +11,8 @@ readonly PERSONAL_YAML_REL="docs/conventions/source-control.local.yaml"
 readonly WELL_KNOWN_NEUTRAL="docs/conventions/source-control/commit-convention.yml"
 
 case "${1:-}" in
---help | -h)
-  cat <<'EOF'
+  --help | -h)
+    cat <<'EOF'
 Resolve the enforcement pattern for a source-control convention key to a POSIX ERE.
 Usage: resolve-convention-pattern.sh [--layer] <repo_root> <subject_pattern|pr_title_pattern>
   --layer  print the repo-relative file that supplied the key's value instead of the pattern
@@ -21,9 +21,9 @@ Exit status:
   1  no enforcement (unresolved, or not expressible in ERE; stdout empty)
   2  usage error
 EOF
-  exit 0
-  ;;
-*) ;;
+    exit 0
+    ;;
+  *) ;;
 esac
 
 layer_mode=0
@@ -40,16 +40,16 @@ if [ -z "$repo_root" ] || [ -z "$key" ]; then
   exit 2
 fi
 case "$key" in
-subject_pattern | pr_title_pattern) ;;
-*)
-  echo "resolve-convention-pattern: key must be subject_pattern or pr_title_pattern, got '$key'" >&2
-  exit 2
-  ;;
+  subject_pattern | pr_title_pattern) ;;
+  *)
+    echo "resolve-convention-pattern: key must be subject_pattern or pr_title_pattern, got '$key'" >&2
+    exit 2
+    ;;
 esac
 
 case "$0" in
-*/*) self_dir="${0%/*}" ;;
-*) self_dir=. ;;
+  */*) self_dir="${0%/*}" ;;
+  *) self_dir=. ;;
 esac
 readonly YAML_PARSER="$self_dir/yaml-subset.awk"
 
@@ -70,11 +70,11 @@ yaml_scalar() {
   yaml_v="${yaml_v#"${yaml_v%%[![:space:]]*}"}"
   yaml_v="${yaml_v%"${yaml_v##*[![:space:]]}"}"
   case "$yaml_v" in
-  \'*\' | \"*\")
-    yaml_v="${yaml_v#?}"
-    yaml_v="${yaml_v%?}"
-    ;;
-  *) ;;
+    \'*\' | \"*\")
+      yaml_v="${yaml_v#?}"
+      yaml_v="${yaml_v%?}"
+      ;;
+    *) ;;
   esac
 }
 
@@ -93,39 +93,39 @@ read_neutral() {
   fi
   while IFS= read -r rn_line || [ -n "$rn_line" ]; do
     case "$rn_line" in
-    dialect:*)
-      [ -z "$NEUTRAL_HAS_DIALECT" ] || continue
-      yaml_scalar dialect "$rn_line"
-      NEUTRAL_HAS_DIALECT=1
-      NEUTRAL_DIALECT="$yaml_v"
-      ;;
-    subject_pattern:*)
-      [ -z "$NEUTRAL_HAS_SUBJECT" ] || continue
-      yaml_scalar subject_pattern "$rn_line"
-      NEUTRAL_HAS_SUBJECT=1
-      NEUTRAL_SUBJECT="$yaml_v"
-      ;;
-    pr_title_pattern:*)
-      [ -z "$NEUTRAL_HAS_PR_TITLE" ] || continue
-      yaml_scalar pr_title_pattern "$rn_line"
-      NEUTRAL_HAS_PR_TITLE=1
-      NEUTRAL_PR_TITLE="$yaml_v"
-      ;;
-    *) ;;
+      dialect:*)
+        [ -z "$NEUTRAL_HAS_DIALECT" ] || continue
+        yaml_scalar dialect "$rn_line"
+        NEUTRAL_HAS_DIALECT=1
+        NEUTRAL_DIALECT="$yaml_v"
+        ;;
+      subject_pattern:*)
+        [ -z "$NEUTRAL_HAS_SUBJECT" ] || continue
+        yaml_scalar subject_pattern "$rn_line"
+        NEUTRAL_HAS_SUBJECT=1
+        NEUTRAL_SUBJECT="$yaml_v"
+        ;;
+      pr_title_pattern:*)
+        [ -z "$NEUTRAL_HAS_PR_TITLE" ] || continue
+        yaml_scalar pr_title_pattern "$rn_line"
+        NEUTRAL_HAS_PR_TITLE=1
+        NEUTRAL_PR_TITLE="$yaml_v"
+        ;;
+      *) ;;
     esac
   done <"$NEUTRAL_FILE"
 }
 
 neutral_key() {
   case "$1" in
-  subject_pattern)
-    nk_has="$NEUTRAL_HAS_SUBJECT"
-    nk_v="$NEUTRAL_SUBJECT"
-    ;;
-  *)
-    nk_has="$NEUTRAL_HAS_PR_TITLE"
-    nk_v="$NEUTRAL_PR_TITLE"
-    ;;
+    subject_pattern)
+      nk_has="$NEUTRAL_HAS_SUBJECT"
+      nk_v="$NEUTRAL_SUBJECT"
+      ;;
+    *)
+      nk_has="$NEUTRAL_HAS_PR_TITLE"
+      nk_v="$NEUTRAL_PR_TITLE"
+      ;;
   esac
 }
 
@@ -179,12 +179,12 @@ yaml_lookup() {
   [ "$YAML_ACTIVE" -eq 1 ] || return 0
   yl_rest="$nl$YAML_RECORDS"
   case "$yl_rest" in
-  *"$nl$1$tab"*)
-    yl_rest="${yl_rest#*"$nl$1$tab"}"
-    YAML_VAL="${yl_rest%%"$nl"*}"
-    YAML_HAS=1
-    ;;
-  *) ;;
+    *"$nl$1$tab"*)
+      yl_rest="${yl_rest#*"$nl$1$tab"}"
+      YAML_VAL="${yl_rest%%"$nl"*}"
+      YAML_HAS=1
+      ;;
+    *) ;;
   esac
   return 0
 }
@@ -198,15 +198,15 @@ yaml_bare_key() {
       yb_first=0
     fi
     case "$yb_line" in
-    "$1:"*) yb_rest="${yb_line#"$1:"}" ;;
-    "\"$1\":"*) yb_rest="${yb_line#"\"$1\":"}" ;;
-    "'$1':"*) yb_rest="${yb_line#"'$1':"}" ;;
-    *) continue ;;
+      "$1:"*) yb_rest="${yb_line#"$1:"}" ;;
+      "\"$1\":"*) yb_rest="${yb_line#"\"$1\":"}" ;;
+      "'$1':"*) yb_rest="${yb_line#"'$1':"}" ;;
+      *) continue ;;
     esac
     yb_rest="${yb_rest#"${yb_rest%%[![:space:]]*}"}"
     case "$yb_rest" in
-    "" | "#"*) return 0 ;;
-    *) ;;
+      "" | "#"*) return 0 ;;
+      *) ;;
     esac
   done <"$YAML_PATH"
   return 1
@@ -219,8 +219,8 @@ check_yaml_key() {
     [ -n "$YAML_VAL" ] && return 0
   else
     case "$nl$YAML_RECORDS" in
-    *"$nl$1."*) ;;
-    *) yaml_bare_key "$1" || return 0 ;;
+      *"$nl$1."*) ;;
+      *) yaml_bare_key "$1" || return 0 ;;
     esac
   fi
   printf '%s\n' "resolve-convention-pattern: $YAML_REL carries '$1' without one non-empty value; a carried key must hold one value (delete the line to fall back) — enforcement disabled." >&2
@@ -283,9 +283,9 @@ team_value() {
 
 is_non_ere() {
   case "$1" in
-  *'(?'*) return 0 ;;
-  *\\[a-zA-Z0-9]*) return 0 ;;
-  *) return 1 ;;
+    *'(?'*) return 0 ;;
+    *\\[a-zA-Z0-9]*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 

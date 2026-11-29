@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 SUT="$HERE/comment-lint-ci.sh"
-TEAM=docs/conventions/code-tidying.yaml
+TEAM=docs/conventions/comment-policy.yaml
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -102,9 +102,69 @@ commit_all "$clone" 'planted, level lowered'
 run_gate "$clone" >/dev/null
 check 'a branch cannot lower its own level' '1' "$?"
 
+legacy_clone() {
+  local clone
+  clone="$(new_clone "$1" off)"
+  git -C "$TMP/origin.$1" mv "$TEAM" docs/conventions/code-tidying.yaml
+  printf 'comment_posture: necessary\ncomment_lint: block\n' >"$TMP/origin.$1/docs/conventions/code-tidying.yaml"
+  commit_all "$TMP/origin.$1" 'the base keeps its level in code-tidying.yaml'
+  git -C "$clone" fetch -q origin
+  git -C "$clone" checkout -q -B feature origin/main
+  printf '%s\n' "$clone"
+}
+
+clone="$(legacy_clone legacy)"
+planted >>"$clone/src/app.py"
+commit_all "$clone" planted
+out="$(run_gate "$clone")"
+check 'a base level in code-tidying.yaml still blocks' '1' "$?"
+check 'a base level in code-tidying.yaml is named as a key to move' '1' \
+  "$(grep -c '^comment-settings: docs/conventions/code-tidying.yaml sets comment_posture, comment_lint; move them to docs/conventions/comment-policy.yaml$' <<<"$out")"
+
+clone="$(legacy_clone added)"
+planted >>"$clone/src/app.py"
+printf 'comment_lint: off\n' >"$clone/$TEAM"
+commit_all "$clone" 'planted, comment-policy.yaml added at off'
+run_gate "$clone" >/dev/null
+check 'a branch that adds comment-policy.yaml at off still gets the base level' '1' "$?"
+
+ORG=docs/conventions/comment-policy.org.yaml
+org_clone() {
+  local clone
+  clone="$(new_clone "$1" off)"
+  git -C "$TMP/origin.$1" mv "$TEAM" "$ORG"
+  printf 'comment_posture: necessary\ncomment_lint: block\n' >"$TMP/origin.$1/$ORG"
+  [[ -n "${2:-}" ]] && printf '%s' "$2" >"$TMP/origin.$1/$TEAM"
+  commit_all "$TMP/origin.$1" 'the base takes its level from the org file'
+  git -C "$clone" fetch -q origin
+  git -C "$clone" checkout -q -B feature origin/main
+  printf '%s\n' "$clone"
+}
+
+clone="$(org_clone org)"
+planted >>"$clone/src/app.py"
+commit_all "$clone" planted
+run_gate "$clone" >/dev/null
+check 'a base level in the org file alone blocks' '1' "$?"
+
+clone="$(org_clone org-edited)"
+planted >>"$clone/src/app.py"
+printf 'comment_lint: off\n' >"$clone/$ORG"
+commit_all "$clone" 'planted, org file lowered'
+run_gate "$clone" >/dev/null
+check 'a branch that lowers the org file still gets the base level' '1' "$?"
+
+clone="$(org_clone org-loosened $'comment_lint: off\n')"
+planted >>"$clone/src/app.py"
+commit_all "$clone" planted
+out="$(run_gate "$clone")"
+check 'a base team file looser than the org file still blocks' '1' "$?"
+check 'a base team file looser than the org file is named' '1' \
+  "$(grep -c "^comment-settings: $TEAM sets comment_lint: off, looser than block in $ORG; block stands$" <<<"$out")"
+
 clone="$(new_clone personal block)"
 planted >>"$clone/src/app.py"
-printf 'comment_posture: explanatory\n' >"$clone/docs/conventions/code-tidying.local.yaml"
+printf 'comment_posture: explanatory\n' >"$clone/docs/conventions/comment-policy.local.yaml"
 commit_all "$clone" 'planted, personal override committed'
 run_gate "$clone" >/dev/null
 check 'a committed personal override cannot switch the lint off' '1' "$?"
@@ -112,7 +172,7 @@ check 'a committed personal override cannot switch the lint off' '1' "$?"
 clone="$(new_clone rehomed block)"
 planted >>"$clone/src/app.py"
 mkdir -p "$clone/own"
-printf 'comment_lint: off\n' >"$clone/own/code-tidying.yaml"
+printf 'comment_lint: off\n' >"$clone/own/comment-policy.yaml"
 printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in %s.\n<!-- END GENERATED: convention-home -->\n' "\`own\`" >"$clone/AGENTS.md"
 commit_all "$clone" 'planted, convention home moved'
 run_gate "$clone" >/dev/null
@@ -123,7 +183,7 @@ pointer() {
 }
 clone="$(new_clone renamed off)"
 mkdir "$TMP/origin.renamed/team"
-printf 'comment_posture: necessary\ncomment_lint: block\n' >"$TMP/origin.renamed/team/code-tidying.yaml"
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$TMP/origin.renamed/team/comment-policy.yaml"
 pointer team >"$TMP/origin.renamed/AGENTS.md"
 commit_all "$TMP/origin.renamed" 'the base binds its home to team'
 git -C "$clone" fetch -q origin
@@ -138,7 +198,7 @@ check 'a branch that renames the home directory still gets the base level' '1' "
 clone="$(new_clone linked-out block)"
 planted >>"$clone/src/app.py"
 printf 'keep\n' >"$TMP/outside.txt"
-ln -s "$TMP/outside.txt" "$clone/docs/conventions/code-tidying.local.yaml"
+ln -s "$TMP/outside.txt" "$clone/docs/conventions/comment-policy.local.yaml"
 commit_all "$clone" 'planted, a symlink where a settings file goes'
 run_gate "$clone" >/dev/null
 check 'a planted symlink fails like any planted comment' '1' "$?"
@@ -160,6 +220,51 @@ git -C "$clone" fetch -q origin
 run_gate "$clone" >/dev/null
 check 'a comment the base added after the branch point is not the branch'"'"'s' '0' "$?"
 
+level_of() {
+  (cd "$1" && bash "$SUT" --level "$(git rev-parse HEAD)" origin/main 2>/dev/null)
+}
+
+clone="$(new_clone level-block block)"
+planted >>"$clone/src/app.py"
+printf 'comment_posture: necessary\ncomment_lint: off\n' >"$clone/$TEAM"
+commit_all "$clone" 'planted, level lowered'
+out="$(level_of "$clone")"
+check '--level exits 0 over a planted comment, running no lint' '0' "$?"
+check '--level prints the base level, not the one the branch sets' 'block' "$out"
+check '--level removes its worktree' '1' "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
+
+clone="$(new_clone level-report report)"
+check '--level prints report for a base at report' 'report' "$(level_of "$clone")"
+
+clone="$(new_clone level-off off)"
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/$TEAM"
+commit_all "$clone" 'level raised'
+check '--level prints off for a base at off that the branch raises' 'off' "$(level_of "$clone")"
+
+clone="$(org_clone level-org $'comment_lint: off\n')"
+check '--level prints the org level a looser base team file cannot lower' 'block' "$(level_of "$clone")"
+
+clone="$(new_clone level-invalid loud)"
+out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1 >/dev/null)"
+check '--level names an invalid base value on stderr' '1' "$(grep -c '^comment-lint-ci: comment_lint .*loud' <<<"$out")"
+check '--level prints off for an invalid base value' 'off' "$(level_of "$clone")"
+
+clone="$(new_clone level-unset off)"
+printf 'comment_posture: necessary\n' >"$TMP/origin.level-unset/$TEAM"
+commit_all "$TMP/origin.level-unset" 'the base sets no comment_lint'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+out="$(level_of "$clone")"
+check '--level exits 0 when no layer sets comment_lint' '0' "$?"
+check '--level prints off when no layer sets comment_lint' 'off' "$out"
+
+clone="$(new_clone level-nofile off)"
+git -C "$TMP/origin.level-nofile" rm -q "$TEAM"
+commit_all "$TMP/origin.level-nofile" 'the base has no comment settings file'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+check '--level prints off when the base has no settings file' 'off' "$(level_of "$clone")"
+
 usage_exit() {
   (cd "$clone" && bash "$SUT" "$@" >/dev/null 2>&1)
   echo "$?"
@@ -170,6 +275,7 @@ check 'an option where a revision goes is a usage error' '2' "$(usage_exit --hea
 check 'a head that names no commit is a usage error' '2' "$(usage_exit nope origin/main)"
 check 'a base that names no commit is a usage error' '2' "$(usage_exit HEAD origin/nope)"
 check 'help exits 0' '0' "$(usage_exit --help)"
+check '--level with one revision is a usage error' '2' "$(usage_exit --level HEAD)"
 (cd "$TMP" && bash "$SUT" HEAD origin/main >/dev/null 2>&1)
 check 'outside a git clone is a usage error' '2' "$?"
 

@@ -1322,10 +1322,10 @@ test("the required-run read takes the newest pr-require-checks run that tested t
   await assert.rejects(api.readRequiredRun("main"), /not a commit SHA/);
 });
 
-test("the required-run read pages a run's jobs past 100, as a sharded test-selection matrix lists them, and refuses a listing short of total_count", async () => {
+test("the required-run read pages a run's jobs past 100, as a wide test-bash matrix lists them, and refuses a listing short of total_count", async () => {
   const head = "c".repeat(40);
   const run = { id: 31, path: ".github/workflows/pr-require-checks.yml", created_at: "2026-10-22T02:00:00Z", status: "completed", conclusion: "failure", head_repository: { full_name: "octo/repo" } };
-  const shards = Array.from({ length: 101 }, (_, index) => ({ name: `Test Selection (${index})`, conclusion: index === 100 ? "failure" : "success" }));
+  const shards = Array.from({ length: 101 }, (_, index) => ({ name: `Test Bash (${index})`, conclusion: index === 100 ? "failure" : "success" }));
   const jobs = [...shards, { name: "CI Status", conclusion: "failure" }];
   const read = (pagesServed) => {
     const urls = [];

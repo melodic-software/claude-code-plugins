@@ -65,7 +65,9 @@ _BACKTICK_RE = re.compile(r"`([^`]+)`")
 _YAML_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(.*)$")
 
 
-def data_root(env: Mapping[str, str], plugin_root: str | os.PathLike | None) -> Path | None:
+def data_root(
+    env: Mapping[str, str], plugin_root: str | os.PathLike | None
+) -> Path | None:
     configured = env.get("CLAUDE_PLUGIN_DATA", "")
     segment = Path(configured.rstrip("/\\")).name if configured else ""
     if segment == PLUGIN_NAME or segment.startswith(f"{PLUGIN_NAME}-"):
@@ -78,7 +80,9 @@ def data_root(env: Mapping[str, str], plugin_root: str | os.PathLike | None) -> 
     cache_dir = marketplace_dir.parent
     if cache_dir.name != "cache" or cache_dir.parent.name != "plugins":
         return None
-    plugin_id = re.sub(r"[^A-Za-z0-9_-]", "-", f"{plugin_dir.name}@{marketplace_dir.name}")
+    plugin_id = re.sub(
+        r"[^A-Za-z0-9_-]", "-", f"{plugin_dir.name}@{marketplace_dir.name}"
+    )
     return cache_dir.parent / "data" / plugin_id
 
 
@@ -125,10 +129,16 @@ def file_lock(path: Path, wait: float) -> Iterator[bool]:
         os.close(fd)
 
 
-def run_git(directory: str | os.PathLike, *args: str, timeout: float | None = None) -> subprocess.CompletedProcess | None:
+def run_git(
+    directory: str | os.PathLike, *args: str, timeout: float | None = None
+) -> subprocess.CompletedProcess | None:
     try:
         return subprocess.run(
-            ["git", "-C", str(directory), *args], capture_output=True, text=True, check=False, timeout=timeout
+            ["git", "-C", str(directory), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -317,7 +327,12 @@ def _strip_yaml_comment(raw: str) -> str:
             in_single = not in_single
         elif ch == '"' and not in_single:
             in_double = not in_double
-        elif ch == "#" and not in_single and not in_double and (idx == 0 or raw[idx - 1].isspace()):
+        elif (
+            ch == "#"
+            and not in_single
+            and not in_double
+            and (idx == 0 or raw[idx - 1].isspace())
+        ):
             return raw[:idx].rstrip()
     return raw.rstrip()
 

@@ -98,7 +98,7 @@ got_sha="$(pin "${TMP}/versions.md" "Kindle for PC" "SHA256")"
 assert_eq "pin() reads a second label in the same section" \
   "abc123" "${got_sha}"
 
-if ( pin "${TMP}/versions.md" "Kindle for PC" "Missing row" >/dev/null 2>"${TMP}/pin.err" ); then
+if (pin "${TMP}/versions.md" "Kindle for PC" "Missing row" >/dev/null 2>"${TMP}/pin.err"); then
   fail "pin() exits non-zero when the label is absent"
 else
   pass "pin() exits non-zero when the label is absent"

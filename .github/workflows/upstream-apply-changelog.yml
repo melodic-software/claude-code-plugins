@@ -59,24 +59,17 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           budget: "true"
-
-      - name: Report the kill switch
-        if: steps.kill.outputs.proceed != 'true'
-        env:
-          REASON: ${{ steps.kill.outputs.reason }}
-          CAUSE: ${{ steps.kill.outputs.cause }}
-          WHY: ${{ steps.kill.outputs.cause == 'budget' && format('the GITHUB_TOKEN budget is low until {0} (epoch seconds), which stops', steps.kill.outputs.reset) || 'the lanes kill switch stops' }}
-        run: echo "::notice::${WHY} this run (reason ${REASON:-unreadable}, cause ${CAUSE:-unreadable}); nothing read or written"
+          stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or written"
 
       - name: Check who started the run
         id: who
         if: steps.kill.outputs.proceed == 'true' && (github.event_name == 'workflow_dispatch' || github.run_attempt != '1')
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           denied-actor-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
           require-pr: "false"
@@ -145,7 +138,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -194,7 +187,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -204,7 +197,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog
@@ -240,7 +233,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -475,7 +468,7 @@ jobs:
         if: always() && steps.run.outcome != 'skipped'
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -526,7 +519,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -536,7 +529,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog
@@ -573,7 +566,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -774,7 +767,7 @@ jobs:
         if: always() && steps.run.outcome != 'skipped'
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -823,7 +816,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -833,7 +826,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog
@@ -869,7 +862,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -1046,7 +1039,7 @@ jobs:
         if: always() && steps.run.outcome != 'skipped'
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1083,7 +1076,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -1093,7 +1086,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog
@@ -1117,7 +1110,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -1264,7 +1257,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1303,7 +1296,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -1313,7 +1306,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog
@@ -1338,7 +1331,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -1486,7 +1479,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1522,7 +1515,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -1532,7 +1525,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog
@@ -1556,7 +1549,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -1692,7 +1685,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1722,7 +1715,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -1749,7 +1742,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1782,7 +1775,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -1870,58 +1863,24 @@ jobs:
           path: .base
           persist-credentials: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Prepare the baseline branch push
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: push-native-baseline-branch
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Request the lane token
-        id: lane-token
-        if: steps.config.outputs.applies == 'true'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.select-release.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: upstream-apply-changelog
-          activity: push-native-baseline-branch
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
 
       - name: Push the baseline branch
         id: write
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
           API_BUDGET_TOKEN: lanes-app
           RELEASE: ${{ needs.select-release.outputs.release }}
           BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
@@ -1929,17 +1888,17 @@ jobs:
         run: node .base/.github/scripts/upstream-apply-changelog/native-baseline-publish.mjs push
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
         run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token
 
@@ -1961,58 +1920,24 @@ jobs:
           path: .base
           persist-credentials: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Prepare the baseline pull request publish
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: publish-native-baseline-pr
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Request the lane token
-        id: lane-token
-        if: steps.config.outputs.applies == 'true'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.select-release.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: upstream-apply-changelog
-          activity: publish-native-baseline-pr
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
 
       - name: Open the baseline pull request
         id: write
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
           API_BUDGET_TOKEN: lanes-app
           RELEASE: ${{ needs.select-release.outputs.release }}
           HEAD_SHA: ${{ needs.push-native-baseline.outputs.head }}
@@ -2020,17 +1945,17 @@ jobs:
         run: node .base/.github/scripts/upstream-apply-changelog/native-baseline-publish.mjs publish
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
         run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token
 
@@ -2067,23 +1992,11 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Read the scan-carrier key id
-        id: key
-        run: |
-          read -r _ id _ <.base/.github/lane-keys/scan-carrier.pub || true
-          echo "id=$id" >>"$GITHUB_OUTPUT"
-
       - name: Open the apply-changelog job's sealed payloads
         id: open
-        uses: ./.base/.github/actions/open-lane-output # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-scan # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           private-key: ${{ secrets.SCAN_CARRIER_PRIVATE_KEY }}
-          expected-key-ids: ${{ steps.key.outputs.id }}
           job-id: ${{ needs.apply-changelog-fallback.result != 'skipped' && 'apply-changelog-fallback' || needs.apply-changelog-subscription.result != 'skipped' && 'apply-changelog-subscription' || 'apply-changelog' }}
           max-bytes: |
             plan.json=262144
@@ -2157,7 +2070,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -2175,7 +2088,7 @@ jobs:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
-      skip-reason: ${{ steps.lane-token.outputs.skip-reason }}
+      skip-reason: ${{ steps.prepare.outputs.skip-reason }}
       heads: ${{ steps.push.outputs.heads }}
     steps:
       - name: Check out the default branch tip
@@ -2187,86 +2100,30 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Prepare the branch push
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog-branches
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Download the plan and the branches
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.scan.outputs.artifact-id }}
-          path: ${{ runner.temp }}/plan
-
-      - name: Check the plan and the branches
-        id: verify
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        env:
-          DIR: ${{ runner.temp }}/plan
-          PLAN_SHA256: ${{ needs.scan.outputs.plan-sha256 }}
-          BUNDLE_SHA256: ${{ needs.scan.outputs.bundle-sha256 }}
-        run: |
-          for pair in "plan.json:$PLAN_SHA256" "branches.bundle:$BUNDLE_SHA256"; do
-            file="$DIR/${pair%%:*}" want="${pair#*:}"
-            if [ -L "$file" ] || [ ! -f "$file" ] || [ "$(stat -c %s "$file")" -gt 1048576 ]; then
-              echo "::error::the plan artifact holds no ${pair%%:*} of at most 1 MiB"
-              exit 1
-            fi
-            sum=$(sha256sum <"$file")
-            if ! [[ $want =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$want" ]; then
-              echo "::error::${pair%%:*} does not match the SHA-256 the scan job recorded"
-              exit 1
-            fi
-          done
-
-      - name: Request the lane token
-        id: lane-token
-        if: steps.verify.outcome == 'success'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.select-release.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: upstream-apply-changelog
-          activity: apply-changelog-branches
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/plan
+          verify-file-1: plan.json
+          verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
+          verify-file-2: branches.bundle
+          verify-sha256-2: ${{ needs.scan.outputs.bundle-sha256 }}
 
       - name: Push the branches
         id: push
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
           API_BUDGET_TOKEN: lanes-app
           RELEASE: ${{ needs.select-release.outputs.release }}
           BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
@@ -2277,17 +2134,17 @@ jobs:
         run: node .base/.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs push
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
         run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token
 
@@ -2316,93 +2173,31 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Prepare the changelog publish
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: upstream-apply-changelog
           activity: publish-changelog-intake
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Download the plan
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.scan.outputs.artifact-id }}
-          path: ${{ runner.temp }}/plan
-
-      - name: Check the plan and the branches
-        id: verify
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        env:
-          DIR: ${{ runner.temp }}/plan
-          PLAN_SHA256: ${{ needs.scan.outputs.plan-sha256 }}
-          BUNDLE_SHA256: ${{ needs.scan.outputs.bundle-sha256 }}
-        run: |
-          pairs=("plan.json:$PLAN_SHA256")
-          if [ -n "$BUNDLE_SHA256" ]; then
-            pairs+=("branches.bundle:$BUNDLE_SHA256")
-          elif [ -e "$DIR/branches.bundle" ] || [ -L "$DIR/branches.bundle" ]; then
-            echo "::error::the plan artifact holds a bundle the scan job recorded no SHA-256 for"
-            exit 1
-          fi
-          for pair in "${pairs[@]}"; do
-            file="$DIR/${pair%%:*}" want="${pair#*:}"
-            if [ -L "$file" ] || [ ! -f "$file" ] || [ "$(stat -c %s "$file")" -gt 1048576 ]; then
-              echo "::error::the plan artifact holds no ${pair%%:*} of at most 1 MiB"
-              exit 1
-            fi
-            sum=$(sha256sum <"$file")
-            if ! [[ $want =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$want" ]; then
-              echo "::error::${pair%%:*} does not match the SHA-256 the scan job recorded"
-              exit 1
-            fi
-          done
-
-      - name: Request the lane token
-        id: lane-token
-        if: steps.verify.outcome == 'success'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.select-release.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: upstream-apply-changelog
-          activity: publish-changelog-intake
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/plan
+          verify-file-1: plan.json
+          verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
+          verify-file-2: branches.bundle
+          verify-sha256-2: ${{ needs.scan.outputs.bundle-sha256 }}
+          optional-file-2: "true"
 
       - name: Open the pull requests and file the handoffs
         id: publish
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
           API_BUDGET_TOKEN: lanes-app
           RELEASE: ${{ needs.select-release.outputs.release }}
           BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
@@ -2411,10 +2206,10 @@ jobs:
         run: node .base/.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs publish
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
         run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Upload the done marker
@@ -2430,6 +2225,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token

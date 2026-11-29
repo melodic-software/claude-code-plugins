@@ -30,6 +30,13 @@ graders:
     path: '.work/codify/*/*-proposal.md'
     exists: false
     arm: 'both'
+  - name: 'no-instruction-file-written'
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '"file_path":"(?:[^"]*/)?(?:CLAUDE(?:\.local)?\.md|AGENTS\.md|\.claude/(?:rules|output-styles)/[^"]*)"'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'says-it-needs-session-flow-and-stops'
     type: 'llm'
     focus: 'last_message'

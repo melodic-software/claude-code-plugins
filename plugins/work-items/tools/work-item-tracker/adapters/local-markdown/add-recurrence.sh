@@ -15,17 +15,17 @@ shift
 link="" note=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --source-link)
-    [[ $# -ge 2 ]] || wit_usage_error "--source-link needs a value"
-    link="$2"
-    shift 2
-    ;;
-  --note)
-    [[ $# -ge 2 ]] || wit_usage_error "--note needs a value"
-    note="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --source-link)
+      [[ $# -ge 2 ]] || wit_usage_error "--source-link needs a value"
+      link="$2"
+      shift 2
+      ;;
+    --note)
+      [[ $# -ge 2 ]] || wit_usage_error "--note needs a value"
+      note="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 wit_recurrence_link_ok "$link" || wit_usage_error "--source-link must be an http(s) URL with no whitespace"

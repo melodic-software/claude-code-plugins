@@ -312,9 +312,7 @@ def resolve_install_authority(
 ) -> InstallAuthority:
     """Resolve data root, channel, user settings path, and plugin ID explicitly."""
     clean_root = (
-        plugin_root
-        if plugin_root and plugin_root != PLUGIN_ROOT_PLACEHOLDER
-        else None
+        plugin_root if plugin_root and plugin_root != PLUGIN_ROOT_PLACEHOLDER else None
     )
     clean_direct = (
         authorized_data_root

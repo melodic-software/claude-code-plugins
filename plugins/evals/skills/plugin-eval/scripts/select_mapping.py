@@ -104,7 +104,9 @@ def resolve_repo_root(repo_dir):
 
 def resolve_merge_base(repo_root, diff_base):
     """Verify diff_base is readable and return the merge-base commit SHA."""
-    verify = _git(repo_root, "rev-parse", "--verify", "--quiet", diff_base + "^{commit}")
+    verify = _git(
+        repo_root, "rev-parse", "--verify", "--quiet", diff_base + "^{commit}"
+    )
     if verify.returncode != 0:
         return None
     base = _git(repo_root, "merge-base", diff_base, "HEAD")
@@ -186,7 +188,9 @@ def _diff_has_cut_hunks(
             old_start = int(match.group(1))
             old_count = 1 if match.group(2) is None else int(match.group(2))
             old_end = old_start + old_count - 1
-            skipped = any(lo <= old_start and old_end <= hi for lo, hi in skip_old_ranges)
+            skipped = any(
+                lo <= old_start and old_end <= hi for lo, hi in skip_old_ranges
+            )
             keep = old_count > 0 and old_end > skip_old_lines_upto and not skipped
             hunks.append([keep, [], [], [], [], old_start])
         elif hunks and line.startswith("-") and not line.startswith("---"):
@@ -197,8 +201,13 @@ def _diff_has_cut_hunks(
             hunks[-1][4].append(line[1:])
     for hunk in hunks:
         if hunk[0] and (
-            (allow_heading_renames and no_run_text._is_routing_heading_rename(hunk[3], hunk[4]))
-            or no_run_text._hunk_is_no_run(hunk[3], hunk[4], pairs, comment_style, hunk[5])
+            (
+                allow_heading_renames
+                and no_run_text._is_routing_heading_rename(hunk[3], hunk[4])
+            )
+            or no_run_text._hunk_is_no_run(
+                hunk[3], hunk[4], pairs, comment_style, hunk[5]
+            )
         ):
             hunk[0] = False
 
@@ -381,7 +390,9 @@ def is_no_run_file_change(repo_root, merge_base, old_path, new_path, hidden=Fals
     old_id, new_id = old_path.split("/")[:4], new_path.split("/")[:4]
     if old_id != new_id and old_id[2:3] in (["skills"], ["agents"], ["commands"]):
         return False
-    if old_path != new_path and not no_run_text.is_term_swap_only(old_path, new_path, pairs):
+    if old_path != new_path and not no_run_text.is_term_swap_only(
+        old_path, new_path, pairs
+    ):
         return False
     done = _git(
         repo_root, "diff", "-U0", "%s:%s" % (merge_base, old_path), "HEAD:%s" % new_path
@@ -390,10 +401,14 @@ def is_no_run_file_change(repo_root, merge_base, old_path, new_path, hidden=Fals
         return False
     hunks = no_run_text._raw_hunks(done.stdout)
     style = no_run_text.comment_style(
-        new_path, git_show(repo_root, merge_base, old_path) or "", hidden, _parse_case_yaml_text
+        new_path,
+        git_show(repo_root, merge_base, old_path) or "",
+        hidden,
+        _parse_case_yaml_text,
     )
     return bool(hunks) and all(
-        no_run_text._hunk_is_no_run(old, new, pairs, style, start) for start, old, new in hunks
+        no_run_text._hunk_is_no_run(old, new, pairs, style, start)
+        for start, old, new in hunks
     )
 
 
@@ -414,7 +429,9 @@ def _classify_description_change(base_fm, head_fm, pairs=(), plugins=frozenset()
             key_status = "additive"
         elif new_val is None:
             key_status = "cut"
-        elif no_run_text.is_routing_only_change(str(old_val), str(new_val), pairs, plugins):
+        elif no_run_text.is_routing_only_change(
+            str(old_val), str(new_val), pairs, plugins
+        ):
             key_status = "exempt"
         else:
             old_tokens = DESC_TOKEN_RE.findall(str(old_val))
@@ -440,7 +457,9 @@ def _classify_other_frontmatter(base_fm, head_fm, pairs=()):
         if new_val != old_val and (
             new_val is None
             or key == "name"
-            or not no_run_text.is_term_swap_only(_value_text(old_val), _value_text(new_val), pairs)
+            or not no_run_text.is_term_swap_only(
+                _value_text(old_val), _value_text(new_val), pairs
+            )
         ):
             return "cut"
     return "additive"
@@ -500,7 +519,11 @@ def _comment_lines(text):
     found, lines = [], text.splitlines()
     for line in lines:
         stripped = line.strip()
-        start, open_quote = (None, False) if stripped.startswith("#") else no_run_text.yaml_comment_scan(line)
+        start, open_quote = (
+            (None, False)
+            if stripped.startswith("#")
+            else no_run_text.yaml_comment_scan(line)
+        )
         if open_quote:
             return [line.strip() for line in lines if "#" in line]
         if stripped.startswith("#") or start is not None:
@@ -522,9 +545,9 @@ def is_description_only_case_edit(repo_root, merge_base, rel_path, filename):
                 return False
             base_rest = {k: v for k, v in base_doc.items() if k != "description"}
             head_rest = {k: v for k, v in head_doc.items() if k != "description"}
-            return base_rest == head_rest and _comment_lines(base_text) == _comment_lines(
-                head_text
-            )
+            return base_rest == head_rest and _comment_lines(
+                base_text
+            ) == _comment_lines(head_text)
         if filename == "prompt.md":
             base_fm_raw, base_body = validate_cases.split_markdown(base_text)
             head_fm_raw, head_body = validate_cases.split_markdown(head_text)
@@ -577,9 +600,7 @@ def _build_file_citation_patterns(plugin, rel_in_plugin):
         + re.escape(rel_in_plugin)
         + r"(?![\w./-])"
     )
-    bare_re = re.compile(
-        r"(?<![\w/.-])" + re.escape(rel_in_plugin) + r"(?![\w./-])"
-    )
+    bare_re = re.compile(r"(?<![\w/.-])" + re.escape(rel_in_plugin) + r"(?![\w./-])")
     return plugin_root_re, repo_path_re, bare_re
 
 
@@ -720,26 +741,20 @@ def _is_plugin_wide(rel_in_plugin):
 
 def _is_test_script(filename):
     lower = filename.lower()
-    return (
-        ".test." in lower
-        or lower.startswith("test_")
-        and lower.endswith(".py")
-    )
+    return ".test." in lower or lower.startswith("test_") and lower.endswith(".py")
 
 
 def _case_covers_skill(case, skill_key):
     plugin, name = skill_key
     return skill_key in case.skills or any(
-        rp == plugin and name.startswith(prefix)
-        for rp, prefix in case.skill_prefixes
+        rp == plugin and name.startswith(prefix) for rp, prefix in case.skill_prefixes
     )
 
 
 def _case_covers_agent(case, agent_key):
     plugin, name = agent_key
     return agent_key in case.agents or any(
-        rp == plugin and name.startswith(prefix)
-        for rp, prefix in case.agent_prefixes
+        rp == plugin and name.startswith(prefix) for rp, prefix in case.agent_prefixes
     )
 
 
@@ -762,7 +777,12 @@ def _agent_token_re(plugin, agent_name):
 
 
 def _pair_unmatched_agent_renames(
-    repo_root, merge_base, deleted_agents, added_agents, modified_dispatchers, changed_agents
+    repo_root,
+    merge_base,
+    deleted_agents,
+    added_agents,
+    modified_dispatchers,
+    changed_agents,
 ):
     if not deleted_agents or not added_agents or not modified_dispatchers:
         return

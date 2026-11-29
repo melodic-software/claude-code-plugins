@@ -3,6 +3,30 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.15] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.28.14] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.28.13] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.28.12] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter `description` fields across 5 `user-interface` skills to cut ambient listing budget by 1,077 chars (`2,647 -> 1,570`, `-40.7%`; `audit` `615 -> 342`, `design` `976 -> 416`, `glossary` `418 -> 340`, `setup` `191 -> 144`, `write-css` `447 -> 328`; `write-animation` unchanged at `342`) while keeping `disable-model-invocation: true` trigger-free on `setup` and retaining action, safety, and neighbor-exclusion boundaries; accepts lexical `listing-overlap` recall drops on `audit` (`0.625/0.80 -> 0.25/0.60`, train FP `0.20 -> 0.00`) and `design` (`0.737/0.80 -> 0.474/0.40`, FP `0.417/0.333 -> 0.167/0.00`) under the shorter listing cap while `glossary` holds parity and `write-css` gains on both splits.
+
 ## [0.28.11] - 2026-11-27
 
 ### Changed

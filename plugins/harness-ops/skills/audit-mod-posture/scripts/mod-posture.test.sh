@@ -26,8 +26,8 @@ fail() {
   printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2
 }
 assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi; }
-assert_contains() { case "$2" in *"$3"*) pass "$1" ;; *) fail "$1" "expected to contain: $3" ;; esac; }
-assert_not_contains() { case "$2" in *"$3"*) fail "$1" "must not contain: $3" ;; *) pass "$1" ;; esac; }
+assert_contains() { case "$2" in *"$3"*) pass "$1" ;; *) fail "$1" "expected to contain: $3" ;; esac }
+assert_not_contains() { case "$2" in *"$3"*) fail "$1" "must not contain: $3" ;; *) pass "$1" ;; esac }
 
 FIX="$TEST_TMPDIR/fix dir"
 mkdir -p "$FIX/home/.claude" "$FIX/bin" "$FIX/proj" "$FIX/other proj" "$FIX/validate" "$FIX/managed"

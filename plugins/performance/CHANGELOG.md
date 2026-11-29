@@ -3,6 +3,36 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.9] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.17.8] - 2026-11-28
+
+### Fixed
+
+- go-faster's `ci-cd`, `gates` and `tests` areas now time the workflows that cost the most, not whichever finished last. `findings.py ci-timing` lists up to 1000 completed runs created in the last 24 hours in one `gh run list`, ranks every workflow by its summed run minutes (`cost_ranking`), and fetches jobs for the 10 newest successful runs of the five costliest (`--window-hours`, `--now`, `--runs`, `--top`, `--job-runs`). It reports the window it covered and whether the list hit its cap, each timed workflow's `run_minutes`, and its three slowest jobs or matrix legs with their headroom against the job-level `timeout-minutes` the checkout's workflow file declares.
+
+## [0.17.7] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [0.17.6] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.17.5] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
 ## [0.17.4] - 2026-11-28
 
 ### Changed

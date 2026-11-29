@@ -1,5 +1,5 @@
 ---
-description: "Write human-facing prose (README, RFC, design doc, release note, changelog, tutorial, how-to, reference, explanation) per style guide. Use when 'write the README', 'write a how-to for X', 'document this for users', asking what kind of doc to write, or fixing machine-written doc. Not for agent markdown: /docs-hygiene:write-for-agents."
+description: "Write human-facing prose (README, RFC, design doc, release note, changelog, tutorial, how-to, reference, explanation) per style guide. Use when 'write the README', 'write a how-to for X', 'document this for users', asking what kind of doc to write, or fixing machine-written doc. Not for agent markdown: /docs-hygiene:write-for-agents. Load it before drafting any such doc, even a short one from pasted notes."
 argument-hint: "[<doc or section being written>]"
 user-invocable: true
 disable-model-invocation: false
@@ -22,6 +22,9 @@ The project's own style guide wins over anything in this skill it contradicts. B
 documentation contributing guide, a house standard named in the contributor docs, or a linter
 config encoding prose rules. A declared standard is authoritative and everything below is a
 fallback you do not reach for. Say which one you resolved, in one line, before you write.
+The search is done when you have opened each of those places that exists in the repository,
+including every guide the contributor docs link to; pasted input with no file named still gets the
+search. The one line names the guide you resolved, or the places you searched and found none.
 
 The layers below are a **named default set**, not this plugin's house rules. Each settles one
 question about the draft, and a finished draft answers all four:
@@ -59,6 +62,15 @@ Two cases the third rule's test misses:
   fail the search test. Write what the thing is in plain words: "a limit that can only go down",
   "the goal", "the base", "add". A document may name a pattern, as long as the sentence where the
   name first appears says what it means.
+
+Check the fourth rule on the finished draft, term by term: find the first sentence that uses the
+term and put its gloss right after the term in that sentence ("ships every line to a collector,
+the server that receives your logs"), not in the sentence after it ("ships every line to a
+collector. The collector is the server…"). The opening summary line is where a term most often
+slips in first.
+Right after means nothing sits between the term and its gloss: "keeps a vault, a folder that
+`stash init` creates, for each project", not "keeps a vault for each project: a folder that
+`stash init` creates".
 
 ## Pick the mode first
 
@@ -141,6 +153,10 @@ The table follows the Before text from its first word to its last:
 - **Check for AI-writing tells.** Invoke `/ai-slop:audit` (if enabled) on the files you wrote via the Skill tool in the session; it reports filler, stacked hedging, negative parallelism,
   and promotional tone by line. When it is not available, report that the AI-tell check did not
   run.
+- **No AI-tell check available?** Reread the draft yourself before replying, and rewrite each of
+  these as a plain statement: an opener that announces a point ("Here's the thing:"), an "isn't X,
+  it's Y" contrast, a run of two- or three-word fragment sentences, and a "from X to Y" range used
+  as a sweep. Notes and marketing copy carry these shapes: keep their facts, not their slogans.
 - **Swapped out a figurative noun that ai-slop's catalog lacks?** With `/ai-slop:audit` (if enabled) among the
   available skills, end the reply with a candidate line for `rule-abstract-metaphor-jargon` giving
   the noun, its sentence, and your literal replacement. Only a person who accepts the candidate

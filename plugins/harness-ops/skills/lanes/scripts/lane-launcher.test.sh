@@ -1618,7 +1618,7 @@ rc=$?
 assert_eq "print-schedule with a 120-character data directory exits 0" 0 "$rc"
 payload="$(tr_payload "$out")"
 assert_contains "the /TR payload calls bash" "$payload" "\"C:\\Program Files\\Git\\usr\\bin\\bash.exe\" \"C:${LD//\//\\}\\lanes\\" # portability-ok: Windows path text, not a regex
-assert_contains "the /TR payload names the lane's script under the data directory" "$payload" "\\scheduled\\work.sh\"" # portability-ok: Windows path text, not a regex
+assert_contains "the /TR payload names the lane's script under the data directory" "$payload" "\\scheduled\\work.sh\""             # portability-ok: Windows path text, not a regex
 assert_not_contains "the /TR payload does not point into the checkout" "$payload" "${LR//\//\\}"
 within_limit=no
 ((${#payload} <= 262)) && within_limit=yes

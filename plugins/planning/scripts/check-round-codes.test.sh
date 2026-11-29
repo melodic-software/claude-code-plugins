@@ -419,7 +419,7 @@ round term-elsewhere.md \
   'Scope check: 2 of 27 questions registered' \
   'Q1: **Do these two upstream terms mean what you mean by them?**' \
   'Context:' \
-  '- cluster step: the step that attaches a report to the open cluster with the same dedupe fingerprint (vendor/upstream-triage/README.md:8-10).' \
+  '- cluster step: the step that attaches a report to the open cluster with the same dedupe fingerprint, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7-10).' \
   'My recommendation: agree to both as written.' \
   '---' \
   'Q2: **Should triage gain a cluster step?**' \
@@ -432,13 +432,13 @@ round term-own.md \
   'Scope check: 2 of 27 questions registered' \
   'Q1: **Do these two upstream terms mean what you mean by them?**' \
   'Context:' \
-  '- cluster step: the step that attaches a report to the open cluster with the same dedupe fingerprint (vendor/upstream-triage/README.md:8-10).' \
+  '- cluster step: the step that attaches a report to the open cluster with the same dedupe fingerprint, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7-10).' \
   'My recommendation: agree to both as written.' \
   '---' \
   'Q2: **Should triage gain cluster steps?**' \
-  "Context: Upstream's cluster step attaches a report to the open cluster with the same dedupe fingerprint (vendor/upstream-triage/README.md:8-10)." \
+  "Context: Upstream's cluster step attaches a report to the open cluster with the same dedupe fingerprint, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7-10)." \
   'My recommendation: yes, add the cluster step.'
-runx "a matrix term each question's own Context mentions passes" 0 term-ledger.md term-own.md 'bare=0 status=ok structure=0'
+runx "a matrix term each question's own Context defines passes" 0 term-ledger.md term-own.md 'bare=0 status=ok structure=0'
 runx "a question after the first prints its own-context-terms self-check" 0 term-ledger.md term-own.md '^check=7:own-context-terms$'
 nox "the first question prints no own-context-terms self-check" term-ledger.md term-own.md '^check=2:own-context-terms$'
 
@@ -840,6 +840,26 @@ round cross-ctx-means-pass.md \
   '- Per-endpoint ordering means a later event never arrives before an earlier failed one (user, round 1).' \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "a term defined with 'means' passes when each question's own Context mentions it" 0 empty-ledger.md cross-ctx-means-pass.md 'bare=0 status=ok structure=0$'
+
+CLUSTER_Q1=(
+  'Scope check: 2 questions asked so far'
+  'Q1: **Should triage group repeat crash reports?**'
+  'Context:'
+  '- A cluster is the reports sharing one fingerprint (vendor/upstream-triage/README.md:8-10).'
+  'My recommendation: **yes** (verified, user, round 1).'
+  '---'
+  'Q2: **Should a repeat report join its cluster instead of opening an issue?**'
+  'Context:'
+  '- Upstream attaches each report to the open cluster (vendor/upstream-triage/README.md:8-10).'
+)
+round ctx-term-mention.md "${CLUSTER_Q1[@]}" \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "a term Q2's Context only mentions, ahead of its source label, fails undefined=" 1 empty-ledger.md ctx-term-mention.md '^undefined=7:cluster$'
+
+round ctx-term-defined.md "${CLUSTER_Q1[@]}" \
+  '- A cluster is the reports sharing one fingerprint (vendor/upstream-triage/README.md:8-10).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "the same mention passes once Q2's own Context defines the term" 0 empty-ledger.md ctx-term-defined.md 'bare=0 status=ok structure=0$'
 
 if [[ "$fails" -gt 0 ]]; then
   printf '%d failure(s)\n' "$fails" >&2

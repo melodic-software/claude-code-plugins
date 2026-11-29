@@ -8,7 +8,19 @@ async page => {
   const until = (fn, timeout) => page.waitForFunction(fn, null, {timeout}).then(() => true).catch(() => false);
   const focused = () => page.evaluate(() => { const a = document.activeElement; return a.name === "choice" ? "radio " + a.value : a.id || a.tagName; });
   const labels = () => page.$$eval("#choices .choice b", els => els.map(e => e.textContent));
-  const pick = async id => { await page.click('.rail-list .qbtn[data-q="' + id + '"]'); await page.waitForTimeout(250); };
+  const pick = async id => {
+    const q = '.qbtn[data-q="' + id + '"]', b = ".rail-list " + q;
+    await page.waitForFunction(s => !!document.querySelector(s), b, {timeout: 8000, polling: 50}).catch(() => {});
+    for (let i = 0; i < 4; i++) {
+      if (!(await page.isVisible(b))) await page.click('.sec[data-collapsed="true"]:has(' + q + ") .sec-h", {timeout: 2000}).catch(() => {});
+      if (await page.click(b, {timeout: 2000}).then(() => true, () => false)) {
+        await page.waitForFunction(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, {timeout: 4000, polling: 50}).catch(() => {});
+        return;
+      }
+    }
+    await page.click(b);
+    await page.waitForFunction(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, {timeout: 4000, polling: 50}).catch(() => {});
+  };
   const nudgeVisible = () => page.evaluate(() => { Object.defineProperty(document, "visibilityState", {configurable: true, get: () => "visible"}); document.dispatchEvent(new Event("visibilitychange")); });
   try {
   await page.setViewportSize({width: 1400, height: 860});
@@ -72,6 +84,33 @@ async page => {
   ok("  with no meta.commit, the same paths stay plain text", JSON.stringify(unpinned) === JSON.stringify({rec: [], commit: [], alt: []}), JSON.stringify(unpinned));
   await page.unroute("**/api/state");
   await nudgeVisible(); await page.waitForTimeout(400);
+
+  const lightning = route => route.fetch().then(async res => {
+    const body = await res.json();
+    body.questions.meta = Object.assign({}, body.questions.meta, {style: "lightning"});
+    body.questions.questions.forEach(q => { if (q.id === "E1") Object.assign(q, {major: true, commits: ["Cache the lockfile", "Prune weekly"], basis: "Every run downloads the same 2 GB today.\nFlips if: the cache misses more than half the time."}); });
+    await route.fulfill({response: res, json: body});
+  });
+  const liteCard = () => page.evaluate(() => ({lite: document.querySelector("#lite .lite-rec")?.textContent ?? null, lines: [...document.querySelectorAll("#lite .lite-line")].map(p => p.textContent),
+    toggle: document.getElementById("liteToggle")?.textContent ?? null, rec: !!document.querySelector(".recbox"), discl: !!document.getElementById("discl"), commits: document.querySelectorAll(".crow").length, choices: document.querySelectorAll("#choices .choice").length}));
+  await page.route("**/api/state", lightning);
+  await nudgeVisible(); await pick("E1");
+  await until(() => !!document.querySelector("#lite"), 8000);
+  let lc = await liteCard();
+  ok("lightning: a major question's short card reads (major), the bold answer, its basis after a dash and the other options' letters", lc.lite === "(major) Yes - Every run downloads the same 2 GB today (or: a No, b Only on main)", JSON.stringify(lc));
+  ok("  its Flips if line stands on its own and each commitment keeps its own row", JSON.stringify(lc.lines) === JSON.stringify(["Flips if: the cache misses more than half the time."]) && lc.commits === 2, JSON.stringify(lc));
+  ok("  the recommendation block and the Why and Details tabs fold away while the answer choices stay", !lc.rec && !lc.discl && lc.choices > 0 && lc.toggle === "Show all of E1", JSON.stringify(lc));
+  await page.click("#liteToggle"); await page.waitForTimeout(200);
+  lc = await liteCard();
+  ok("Show all of E1 expands it to the full card", lc.lite === null && lc.rec && lc.discl && lc.toggle === "Show the short card", JSON.stringify(lc));
+  await page.click("#liteToggle"); await page.waitForTimeout(200);
+  ok("  and Show the short card folds it again", (await liteCard()).lite !== null);
+  await pick("E2");
+  lc = await liteCard();
+  ok("a withheld question's short card says Withheld and why, with no options", lc.lite === "Withheld - a load test on the shared build pool would settle it.", JSON.stringify(lc));
+  await page.unroute("**/api/state");
+  await nudgeVisible(); await page.waitForTimeout(400);
+  ok("without meta.style the page shows the full card and no short-card control", await until(() => !document.getElementById("liteToggle") && !!document.querySelector(".recbox, .blk h4"), 8000));
 
   await pick("E1");
   await page.focus('#choices input[value="1"]');

@@ -1,0 +1,21 @@
+{
+  "number": 99912,
+  "title": "docs-site: render plugin catalog layout - part 2 of 2",
+  "author": "automation-bot[bot]",
+  "labels": [
+    "needs-triage"
+  ],
+  "body": "<!-- intake-triage size-split child -->\nPart 2 of 2 of #99981, split at intake. The done-when below is copied from #99981 as written.\n\n## Done when\n\n- [ ] `docs-site/plugin-index.html` renders the plugin list using the primary layout chosen in the Design section.",
+  "comments": [],
+  "split_parent": {
+    "number": 99981,
+    "body": "## Design\n\nTwo candidate layouts are under consideration; neither has been picked yet:\n\n- Option A: a multi-column card grid grouped by category.\n- Option B: a sortable, filterable single-column table.\n\n## Done when\n\n- [ ] Add category metadata to `docs-site/manifest.json`.\n- [ ] `docs-site/plugin-index.html` renders the plugin list using the primary layout chosen in the Design section.\n"
+  },
+  "open_issues": [
+    {
+      "number": 99950,
+      "title": "docs: fix a broken link in the hooks reference"
+    }
+  ],
+  "merged_pulls": []
+}

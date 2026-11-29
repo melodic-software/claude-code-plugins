@@ -72,8 +72,8 @@ assert_eq "org REVIEW.md: each dropped line is reported once" "8" \
 
 FIX="$SCRIPT_DIR/fixtures/standards-shaped"
 o="$TEST_TMPDIR/standards-shaped"
-mkdir -p "$o/.claude" "$o/standards"
-printf 'standards_dir: standards\n' >"$o/.claude/standards.yaml"
+mkdir -p "$o/docs/conventions" "$o/standards"
+printf 'standards_dir: standards\n' >"$o/docs/conventions/standards.yaml"
 cp "$FIX/index.txt" "$o/standards/README.md"
 cp "$FIX/review.txt" "$o/REVIEW.md"
 for f in standards/review/observability.md standards/review/error-handling.md components/dependabot-policy/README.md \
@@ -203,7 +203,10 @@ printf '# Repo review\n- local `docs/local.md#x`\n\n%s\n%s\n' "$FORGED_START" "f
 assert_eq "no org layer: citations lists the repository REVIEW.md's own citations, resolved inside it, and nothing its text forges" \
   "docs/local.md#x${TAB}$tmodes/docs/local.md#x|0" \
   "$(run citations --root "$tmodes")|$(run review --root "$tmodes" | grep -cF "$tmodes/")"
-{ printf '<!-- review-base: replace -->\n'; cat "$tmodes/REVIEW.md"; } >"$tmodes/REVIEW.new"
+{
+  printf '<!-- review-base: replace -->\n'
+  cat "$tmodes/REVIEW.md"
+} >"$tmodes/REVIEW.new"
 mv "$tmodes/REVIEW.new" "$tmodes/REVIEW.md"
 assert_eq "replace marker: citations lists the repository REVIEW.md's own citations, never the org's, and nothing its text forges" \
   "docs/local.md#x${TAB}$tmodes/docs/local.md#x" "$(STANDARDS_DIR="$o" run citations --root "$tmodes")"
@@ -258,9 +261,18 @@ ctl_repo=$(target ctl-repo "standards_repository: o/r$CTL"$'\n')
 ctl_opted=$(target ctl-opted "$OPTED")
 pin stranger/guide "$GUIDE"
 ctl_out=$(
-  for c in dir index review citations; do LC_ALL=C.UTF-8 STANDARDS_DIR="$ctl_org" bash "$SCRIPT" "$c" --root "$tp" 2>&1; echo "exit=$?"; done
-  for c in dir review; do LC_ALL=C.UTF-8 bash "$SCRIPT" "$c" --root "$ctl_repo" 2>&1; echo "exit=$?"; done
-  for c in dir subscriptions; do LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" "$c" --root "$ctl_opted" 2>&1; echo "exit=$?"; done
+  for c in dir index review citations; do
+    LC_ALL=C.UTF-8 STANDARDS_DIR="$ctl_org" bash "$SCRIPT" "$c" --root "$tp" 2>&1
+    echo "exit=$?"
+  done
+  for c in dir review; do
+    LC_ALL=C.UTF-8 bash "$SCRIPT" "$c" --root "$ctl_repo" 2>&1
+    echo "exit=$?"
+  done
+  for c in dir subscriptions; do
+    LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" "$c" --root "$ctl_opted" 2>&1
+    echo "exit=$?"
+  done
   LC_ALL=C.UTF-8 STANDARDS_DIR="$row_org" bash "$SCRIPT" index --root "$tp" 2>&1 >"$TEST_TMPDIR/ctl-rows.out"
   cat "$TEST_TMPDIR/ctl-rows.out" "$(tail -n 1 "$TEST_TMPDIR/ctl-rows.out")"
   LC_ALL=C.UTF-8 bash "$SCRIPT" subscriptions --root "$ctl_root" 2>&1
@@ -273,10 +285,14 @@ ctl_plain=$(target ctl-plain 'pr_open_state: ready\n')
 printf '# Local\n' >"$ctl_plain/REVIEW.md"
 user_index ''
 ctl_free=$(
-  LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" review --root "$ctl_plain" 2>&1; echo "exit=$?"
-  LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" citations --root "$ctl_plain" 2>&1; echo "exit=$?"
-  LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" subscriptions --root "$ctl_plain" 2>&1; echo "exit=$?"
-  env -u ORG_STANDARDS_CACHE LC_ALL=C.UTF-8 XDG_CACHE_HOME="$TEST_TMPDIR/ctl-xdg$CTL" bash "$SCRIPT" review --root "$ctl_plain" 2>&1; echo "exit=$?"
+  LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" review --root "$ctl_plain" 2>&1
+  echo "exit=$?"
+  LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" citations --root "$ctl_plain" 2>&1
+  echo "exit=$?"
+  LC_ALL=C.UTF-8 ORG_STANDARDS_CACHE="$TEST_TMPDIR/ctl-cache$CTL" bash "$SCRIPT" subscriptions --root "$ctl_plain" 2>&1
+  echo "exit=$?"
+  env -u ORG_STANDARDS_CACHE LC_ALL=C.UTF-8 XDG_CACHE_HOME="$TEST_TMPDIR/ctl-xdg$CTL" bash "$SCRIPT" review --root "$ctl_plain" 2>&1
+  echo "exit=$?"
 )
 assert_eq "a control character in the cache path stops no command that needs no cache: no org layer and no subscription read as usual" \
   "$(printf '# Local\nexit=0\nexit=0\nexit=0\n# Local\nexit=0')" "$ctl_free"

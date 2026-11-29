@@ -179,7 +179,7 @@ older wrapper), the globs are `.github/standards/trusted-actors/**`,
 `.github/actions/check-trusted-trigger/**`, `**/CODEOWNERS` and `**/.gitmodules`. The match alone
 is not a finding and holds nothing.
 
-GitHub Actions hardening is zizmor's advisory lane: dangerous triggers such as
+GitHub Actions hardening is zizmor's lane: dangerous triggers such as
 `pull_request_target` or `workflow_run` running untrusted code with secrets,
 expression injection through the `github` context inside `run:` blocks,
 permission-widening changes to a workflow's `permissions:` or to settings /
@@ -409,7 +409,8 @@ the wrapper's line check, never on anyone's comment text, so it applies at every
 CRITICAL candidate, a trust-control widening and a `manifest <field>: flag` line included; the
 manifest summary line then reads `manifest <field>: already posted, <link>`. Post the rest at the
 severity the bar gives it: a different problem on the same lines, a match marked `yes`, and a
-match on an entry with no line anchor (a summary finding is restated each round).
+match on an entry with no line anchor (a summary finding is restated each round, with no link to
+the summary comment this review replaces).
 
 **After the first review.** When the prior-findings file says `blocking only: yes`, this lane
 already reviewed an earlier head of the pull request: post only CRITICAL and IMPORTANT findings, a

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh
+# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json .github/actions/check-trusted-trigger/fixtures/api-pull-42.json
+# test-scope: .github/actions/check-kill-switch/* .github/actions/check-trusted-trigger/* .github/actions/log-api-budget/*
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,7 +42,8 @@ else
   fail "the find step does not run .base/$FIND_SCRIPT"
 fi
 # shellcheck disable=SC2016 # the ${{ }} text is workflow source, not shell
-for env in 'HEAD_SHA: ${{ github.event.workflow_run.head_sha }}' 'PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}' \
+for env in 'HEAD_SHA: ${{ needs.post-verify-notes.outputs.verdict-head || github.event.workflow_run.head_sha }}' \
+  'PR_NUMBER: ${{ needs.post-verify-notes.outputs.verdict-pr || github.event.workflow_run.pull_requests[0].number }}' \
   'LANE_PATH: ${{ github.event.workflow_run.path }}' 'LANE_DONE_AT: ${{ github.event.workflow_run.updated_at }}' "POLL_LIMIT_SECONDS: '600'" "RATE_WAIT_SECONDS: '720'" \
   'REVIEW_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}' 'REVIEW_RERUNNER_ID: ${{ github.event.workflow_run.triggering_actor.id }}' \
   'TRUSTED_ACTORS: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json' \
@@ -57,22 +59,26 @@ if [[ "$job" == *$'    permissions:\n      contents: read\n      actions: write\
 else
   fail "the job's permissions changed"
 fi
-admit_if="$(awk '/^    if: >-$/ { on = 1; next } on && /^    [a-z]/ { exit } on { sub(/^ +/, ""); printf "%s ", $0 }' <<<"$job")"
-if [[ -z "$admit_if" ]] || grep -qvE '^([[:space:]]|github\.[a-z_.]+|==|!=|&&|\|\||[()]|'"'"'[^'"'"']*'"'"')*$' <<<"$admit_if"; then
-  fail "the job's if: is missing or uses more than contexts, ==, !=, && and ||: '$admit_if'"
+raw_if="$(awk '/^    if: >-$/ { on = 1; next } on && /^    [a-z]/ { exit } on { sub(/^ +/, ""); printf "%s ", $0 }' <<<"$job")"
+# shellcheck disable=SC2016 # the ${{ }} text is workflow source, not shell
+opened=${raw_if#'${{ !cancelled()'}
+admit_if=${opened%'}} '}
+if [[ "$opened" == "$raw_if" || "$admit_if" == "$opened" ]] ||
+  grep -qvE '^([[:space:]]|github\.[a-z_.]+|needs\.post-verify-notes\.outputs\.verdict-head|==|!=|&&|\|\||[()]|'"'"'[^'"'"']*'"'"')*$' <<<"$admit_if"; then
+  fail "the job's if: does not open with \${{ !cancelled() and close with }}, or uses more than contexts, ==, !=, && and ||: '$admit_if'"
 else
   admits() {
     local got
-    got="$(ADMIT_IF="$admit_if" RUN="$3" REF="${4:-refs/heads/main}" node -e '
+    got="$(ADMIT_IF="${admit_if//needs.post-verify-notes.outputs.verdict-head/verdictHead}" RUN="$3" REF="${4:-refs/heads/main}" VERDICT_HEAD="${5:-}" node -e '
       const run = JSON.parse(process.env.RUN);
       const github = { ref: process.env.REF, repository: "o/r", event: { workflow_run: run } };
-      process.stdout.write(new Function("github", "return (" + process.env.ADMIT_IF + ")")(github) ? "1" : "0");')"
+      process.stdout.write(new Function("github", "verdictHead", "return (true " + process.env.ADMIT_IF + ")")(github, process.env.VERDICT_HEAD) ? "1" : "0");')"
     if [[ "$got" == "$1" ]]; then ok "if: $2"; else fail "if: $2 (got $got, want $1)"; fi
   }
   review_run() {
     jq -cn --arg path ".github/workflows/$1" --arg c "${2:-success}" --argjson n "${3:-1}" --arg by "${4:-kyle}" --arg hr "${5:-o/r}" \
-      --arg ev "${6:-pull_request}" --arg r "${7:-o/r}" \
-      '{path: $path, event: $ev, conclusion: $c, run_attempt: $n, triggering_actor: {login: $by},
+      --arg ev "${6:-pull_request}" --arg r "${7:-o/r}" --arg hb "${8:-feat/x}" \
+      '{path: $path, event: $ev, conclusion: $c, run_attempt: $n, triggering_actor: {login: $by}, head_branch: $hb,
         repository: {full_name: $r}, head_repository: {full_name: $hr}}'
   }
   admits 1 "a code-lane review completion, or one the kill switch stopped (completes as success), is admitted" \
@@ -95,7 +101,13 @@ else
     "$(review_run pr-review-security-hosted.yml success 2 'github-actions[bot]')"
   admits 0 "a skipped review (a draft) is not admitted" "$(review_run pr-review-hosted.yml skipped)"
   admits 0 "a review on a fork head is not admitted" "$(review_run pr-review-hosted.yml success 1 kyle fork/r)"
-  admits 0 "a pr-verify completion is not admitted" "$(review_run pr-verify.yml)"
+  admits 0 "a pr-verify completion on pull_request is not admitted" "$(review_run pr-verify.yml)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
+  verify_run() { review_run pr-verify.yml "${1:-success}" 1 'github-actions[bot]' o/r workflow_run o/r "${2:-main}"; }
+  admits 1 "a PR Verify run that uploaded a verdict is admitted" "$(verify_run)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
+  admits 1 "a PR Verify run that failed after uploading a verdict is admitted" "$(verify_run failure)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
+  admits 0 "a PR Verify run that uploaded no verdict is not admitted" "$(verify_run)"
+  admits 0 "a PR Verify run off main is not admitted" "$(verify_run success feat/x)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
+  admits 0 "a skipped PR Verify run is not admitted" "$(verify_run skipped)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
 fi
 kill_step="$(awk '$0 == "      - name: Check the kill switch" { on = 1; print; next } on && /^      - / { exit } on { print }' <<<"$job")"
 # shellcheck disable=SC2016 # the ${{ }} text is workflow source, not shell
@@ -116,6 +128,14 @@ for want in 'continue-on-error: true' 'uses: actions/checkout@' "if: steps.tip.o
   '/.node-version' 'sparse-checkout-cone-mode: false'; do
   if [[ "$scripts_step" == *"$want"* ]]; then ok "the scripts checkout carries '$want'"; else fail "the scripts checkout lacks '$want'"; fi
 done
+SPARSE="$TMP_ROOT/sparse"
+sparse_paths="$(awk '/^ *sparse-checkout: \|$/ { on = 1; next } on && /sparse-checkout-cone-mode/ { exit } on { print $1 }' <<<"$scripts_step")"
+[[ -n "$sparse_paths" ]] || fail "the scripts checkout lists no sparse paths"
+while read -r path; do
+  path="${path#/}" path="${path%/}"
+  mkdir -p "$(dirname "$SPARSE/$path")"
+  cp -R "$ROOT/$path" "$SPARSE/$path" || fail "the sparse path /$path is not in the tree"
+done <<<"$sparse_paths"
 order="$(grep -nE '^      - name: ' <<<"$job" | cut -d: -f3- | paste -sd'|')"
 if [[ "$order" == " Resolve main's tip| Check out the re-run scripts| Download standards| Set up Node| Check the kill switch| Find the ci-status to re-run| Scan the upload for credentials| Record the re-run| Re-run ci-status| Log the API budget at the end" ]]; then
   ok "the job reads the switch, finds, scans, records, re-runs, then logs the API budget"
@@ -252,6 +272,10 @@ case "$*" in
   [[ -n "$STUB_RUN_SEQ" ]] || { ok200 '{"status":"completed","run_attempt":1}'; exit 0; }
   ok200 "$(sed -n "$((n < total ? n : total))p" <<<"$STUB_RUN_SEQ")"
   ;;
+*/commits/*/status*)
+  [[ -z "${STUB_STATUS_FAIL:-}" ]] || exit 1
+  ok200 "$STUB_STATUS"
+  ;;
 "api -X POST "*/rerun)
   [[ -z "${STUB_RERUN_FAIL:-}" ]] || exit 1
   echo '{}'
@@ -311,7 +335,7 @@ expect() {
     REVIEW_ATTEMPT="${REVIEW_ATTEMPT-1}" REVIEW_RERUNNER_ID="${REVIEW_RERUNNER_ID-$KYLE}" \
     REVIEW_RUN_ID="${REVIEW_RUN_ID-3}" RECONCILER_RECORD="${RECONCILER_RECORD-$TMP_ROOT/record-stub.mjs}" STUB_RECORD_RC="${STUB_RECORD_RC-3}" \
     TRUSTED_ACTORS="${TRUSTED_ACTORS-$TMP_ROOT/trusted-actors.json}" RUNNER_TEMP="$TMP_ROOT/rt" \
-    POLL_SECONDS=60 POLL_LIMIT_SECONDS=600 RATE_WAIT_SECONDS=720 bash "${SCRIPT_COPY-$ROOT/$FIND_SCRIPT}" 2>&1)" && rc=0 || rc=$?
+    POLL_SECONDS=60 POLL_LIMIT_SECONDS=600 RATE_WAIT_SECONDS=720 bash "${SCRIPT_COPY-$SPARSE/$FIND_SCRIPT}" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
   elif [[ -n "${3:-}" && "$out" != *"$3"* ]]; then
@@ -347,9 +371,9 @@ check_reran 1 "only the ci-status job of the newest run is re-run"
 check_calls 4 "the last lane reads the head's runs, the jobs, the PR and the run again"
 listings() {
   case $1 in
-  head) grep -c '/actions/runs?head_sha=' "$TMP_ROOT/log" ;;
-  file) grep -c '/actions/workflows/[^/]*/runs?' "$TMP_ROOT/log" ;;
-  *) return 2 ;;
+    head) grep -c '/actions/runs?head_sha=' "$TMP_ROOT/log" ;;
+    file) grep -c '/actions/workflows/[^/]*/runs?' "$TMP_ROOT/log" ;;
+    *) return 2 ;;
   esac
 }
 if grep -qxF "api -i repos/o/r/actions/runs?head_sha=$HEAD&event=pull_request&per_page=100" "$TMP_ROOT/log" &&
@@ -595,8 +619,8 @@ PR_NUMBER='' expect "a review run with no pull request is left alone" 0 "names n
 if [[ -s "$TMP_ROOT/log" ]]; then fail "a run with no pull request read the API"; else ok "a run with no pull request reads nothing"; fi
 PR_NUMBER='1;id' expect "a pull request number that is not a number is left alone" 0 "names no pull request"
 HEAD_SHA=main expect "a head that is not a commit SHA fails" 1 "::error::the review run's head 'main' is not a commit SHA."
-LANE_PATH=.github/workflows/pr-verify.yml expect "a run of another file fails" 1 "::error::'.github/workflows/pr-verify.yml' is not a review lane or an approval relay."
-LANE_PATH=.github/workflows/pr-unblock.yml expect "a pr-unblock run is no upstream" 1 "::error::'.github/workflows/pr-unblock.yml' is not a review lane or an approval relay."
+LANE_PATH=.github/workflows/pr-merge.yml expect "a run of another file fails" 1 "::error::'.github/workflows/pr-merge.yml' is not a review lane, an approval relay or PR Verify."
+LANE_PATH=.github/workflows/pr-unblock.yml expect "a pr-unblock run is no upstream" 1 "::error::'.github/workflows/pr-unblock.yml' is not a review lane, an approval relay or PR Verify."
 LANE_DONE_AT='2026-10-23 10:00' expect "a finish time that is not a UTC timestamp fails" 1 "is not a UTC timestamp."
 if [[ -s "$TMP_ROOT/log" ]]; then fail "a bad finish time read the API"; else ok "a bad finish time reads nothing"; fi
 
@@ -769,6 +793,117 @@ cp "$ROOT/$FIND_SCRIPT" "$TMP_ROOT/lone/$FIND_SCRIPT"
 REVIEW_ATTEMPT=1 SCRIPT_COPY="$TMP_ROOT/lone/$FIND_SCRIPT" expect "a missing api-budget library still re-runs" 0 "Re-running ci-status (job 77) of run 9"
 check_reran 1 "the re-run is handed on without the library"
 if [[ ! -e "$TMP_ROOT/rt/api-budget/github-token" ]]; then ok "no reading is kept without the library"; else fail "readings kept without the library"; fi
+
+VERIFY=.github/workflows/pr-verify.yml
+VSTEP='Require a pr-verify pass on this head'
+vjob() {
+  jq -c --arg v "$1" --arg other "${2:-}" --arg st "${3:-completed}" --arg vstep "$VSTEP" '
+    .jobs |= map(if .name != "CI Status" then . else
+      .id = 77 | .status = $st | .started_at = "2026-10-23T09:50:00Z"
+      | .steps |= [.[]
+          | if .name == "Fail on the contract or draft policy" and $other != "" then .conclusion = "failure" else . end
+          | ., (select(.name == "Require both review lanes on this head" and $v != "absent")
+              | {name: $vstep} + (if $v == "" then {} else {conclusion: $v} end))]
+      | if $st != "completed" then del(.conclusion)
+        elif any(.steps[]; .conclusion == "failure") then .conclusion = "failure" else .conclusion = "success" end
+    end)' "$ROOT/plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json"
+}
+pv_status() {
+  jq -c --arg s "$1" --argjson extra "${2:-0}" --arg pr "${3:-42}" '.combined_status
+    | (if $s == "" then . else .statuses += [.statuses[0] + {context: "pr-verify", state: $s, description: "#\($pr): pr-verify \(if $s == "success" then "PASS" else "FAIL" end) on this head"}] | .total_count += 1 end)
+    | .total_count += $extra' "$ROOT/.github/scripts/pr-verify/fixtures/status-api.json"
+}
+vrun() {
+  jq -c --argjson id "$1" --arg st "${2:-completed}" --arg sha "$HEAD" --arg at "$DONE" '.workflow_runs[0]
+    | .id = $id | .status = $st | .head_sha = $sha | .updated_at = $at | .run_attempt = 1 | .head_repository = {full_name: "o/r"}
+    | if $st == "completed" then . else .conclusion = null end' "$ROOT/plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json"
+}
+vruns() {
+  local IFS=,
+  jq -c --argjson runs "[$*]" '.workflow_runs = $runs | .total_count = ($runs | length)' "$ROOT/plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json"
+}
+vpr() {
+  jq -c --arg sha "$HEAD" --argjson id "${1:-$KYLE}" --arg type "${2:-User}" '.head.sha = $sha | .user.id = $id | .user.type = $type' \
+    "$ROOT/.github/actions/check-trusted-trigger/fixtures/api-pull-42.json"
+}
+export STUB_STATUS
+verify_case() { LANE_PATH=$VERIFY expect "$@"; }
+STUB_PR="$(vpr)" STUB_LANE_RUNS="$(vruns)" STUB_RUN_SEQ=''
+
+STUB_RUNS="$(vruns "$(vrun 9 | jq -c '.head_repository.full_name = "someone/fork"')")" STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success)"
+verify_case "a verdict naming a fork head re-runs nothing: its ci-status run is not this repository's" 0 "No pr-require-checks run on $HEAD yet"
+check_reran 0 "a fork head on the verify path: no job id or record"
+STUB_RUNS="$(vruns "$(vrun 9)")"
+
+STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success)"
+verify_case "a verify step that failed under a pr-verify success is re-run" 0 "ci-status of run 9 ended '$VSTEP' with failure, but pr-verify's status on $HEAD is now success."
+check_reran 1 "the verify path hands on the job and its record"
+check_calls 5 "the verify path reads the head's runs, the jobs, the status, the PR and the run again"
+if grep -qxF "api -i repos/o/r/commits/$HEAD/status?per_page=100" "$TMP_ROOT/log" && [[ "$(listings head) $(listings file)" == "1 0" ]]; then
+  ok "the verify path reads the head's combined status once and no review lane"
+else
+  fail "verify path reads: $(paste -sd'|' "$TMP_ROOT/log")"
+fi
+want_record="$(jq -cn --arg h "$HEAD" --arg l "$VERIFY" '{recorder_run_id: 555, run_id: 9, attempt: 2, head_sha: $h, pr_number: 42,
+  job_id: 77, lane_path: $l, reason: "pr-verify'"'"'s status on the head changed after ci-status read it"}')"
+if [[ "$(jq -c . "$TMP_ROOT/record.json")" == "$want_record" ]]; then ok "the verify path's record names PR Verify and its reason"; else fail "record: $(cat "$TMP_ROOT/record.json")"; fi
+for state in failure pending error ''; do
+  STUB_JOBS="$(vjob success)" STUB_STATUS="$(pv_status "$state")"
+  verify_case "a verify step that passed under a pr-verify ${state:-absence} is re-run" 0 "but pr-verify's status on $HEAD is now ${state:-none}."
+  check_reran 1 "a pass under a pr-verify ${state:-absence} is re-run"
+done
+STUB_JOBS="$(vjob failure other)" STUB_STATUS="$(pv_status success)"
+verify_case "a verify step that failed beside another hold under a pr-verify success is re-run" 0 "now success."
+check_reran 1 "the verify step's own conclusion decides, not the job's"
+
+for pair in 'success success' 'failure failure' 'failure pending'; do
+  STUB_JOBS="$(vjob "${pair% *}")" STUB_STATUS="$(pv_status "${pair#* }")"
+  verify_case "a verify step that ended ${pair% *} under a pr-verify ${pair#* } is left alone" 0 "with ${pair% *}, and pr-verify's status on $HEAD is ${pair#* }; a re-run can only end the same."
+  check_reran 0 "${pair% *} under ${pair#* }: nothing is re-run"
+  check_calls 3 "${pair% *} under ${pair#* }: no PR read and no re-run"
+done
+STUB_JOBS="$(vjob success other)" STUB_STATUS="$(pv_status success)"
+verify_case "a job failing on another hold while its verify step passed under a pr-verify success is left alone" 0 "with success, and pr-verify's status on $HEAD is success"
+check_reran 0 "another hold's failure is not re-run on a verdict"
+STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success 0 7)"
+verify_case "a failed verify step under another pull request's success at the head is left alone, as the step reads it" 0 "with failure, and pr-verify's status on $HEAD is none; a re-run can only end the same."
+check_reran 0 "another pull request's success re-runs nothing"
+for step in absent skipped; do
+  STUB_JOBS="$(vjob "$step")" STUB_STATUS="$(pv_status success)"
+  verify_case "a ci-status whose verify step is $step is left alone" 0 "ci-status of run 9 reports '$VSTEP' as $step, so it judged no pr-verify status; nothing to re-run."
+  check_reran 0 "a verify step $step: nothing is re-run"
+  check_calls 2 "a verify step $step: no status read"
+done
+
+STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success 100)"
+verify_case "a status list cut short fails closed" 1 "::error::the commit status of $HEAD did not come back whole; re-run this run."
+check_reran 0 "a cut-short status list re-runs nothing"
+STUB_STATUS_FAIL=1 verify_case "an unreadable status fails" 1 "::error::could not read the commit status of $HEAD; re-run this run."
+check_reran 0 "an unreadable status re-runs nothing"
+STUB_STATUS="$(jq -c '.combined_status | .total_count |= tostring' "$ROOT/.github/scripts/pr-verify/fixtures/status-api.json")" verify_case "a status whose count is not a number fails closed" 1 "did not come back whole"
+
+STUB_STATUS="$(pv_status success)" STUB_RUNS="$(vruns "$(vrun 9 in_progress)")" STUB_JOBS="$(vjob '' '' in_progress)"
+STUB_JOBS_LATER="$(vjob failure)" STUB_RUN_SEQ="$(vrun 9)"
+verify_case "a ci-status still running is polled, then judged on its verify step" 0 "ended '$VSTEP' with failure, but pr-verify's status on $HEAD is now success."
+check_reran 1 "a polled run whose verify step failed under a success is re-run"
+STUB_JOBS_LATER="$(vjob success)"
+verify_case "a polled run whose verify step read the success is left alone" 0 "a re-run can only end the same."
+check_reran 0 "a polled run that read the verdict is not re-run"
+STUB_JOBS_LATER='' STUB_RUNS="$(vruns "$(vrun 9 queued)")" STUB_JOBS="$(jq -c '.jobs = [] | .total_count = 0' "$ROOT/plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json")" STUB_RUN_SEQ=''
+verify_case "a ci-status that has not started reads the status when it runs" 0 "ci-status of run 9 has not started; it reads the reviews and pr-verify's status when it runs."
+check_reran 0 "an unstarted ci-status is not re-run"
+STUB_RUNS="$(vruns)"
+verify_case "no pr-require-checks run on the head yet" 0 "No pr-require-checks run on $HEAD yet"
+
+STUB_RUNS="$(vruns "$(vrun 9)")" STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success)"
+REVIEW_ATTEMPT=2 REVIEW_RERUNNER_ID=$STRANGER verify_case "a PR Verify run an unlisted user re-ran is not recorded" 0 "is not a listed human"
+check_unrecorded "an unlisted re-runner of PR Verify hands on the job and no record"
+REVIEW_ATTEMPT=2 REVIEW_RERUNNER_ID=$KYLE verify_case "a PR Verify run a listed human re-ran is recorded" 0 "as attempt 2."
+check_reran 1 "a listed human's PR Verify re-run hands on the record"
+STUB_PR="$(vpr "$LANES_APP" Bot)"
+LANES_PROCEED=false APP_SENDER_ID=$LANES_APP verify_case "switch on: a lanes App PR is not re-run on a verdict" 0 "is not re-run; the lost-run reconciler"
+check_reran 0 "switch on: no job id or record on a verdict"
+STUB_PR="$(pr)" STUB_LANE_RUNS="$(runs "$(run 3 completed "$HEAD" "$SEC")")" STUB_JOBS="$(cijob completed)"
 
 rerun_expect() {
   local label="$1" want_rc="$2" out rc

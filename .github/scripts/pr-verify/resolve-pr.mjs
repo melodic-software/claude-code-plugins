@@ -20,7 +20,7 @@ import { countRequests } from "../../actions/log-api-budget/rate-guard.mjs";
 import { PR_READS, prReads, titleRenamers } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { issuesSuffix, isVerdictName, NAME } from "./write-verdict.mjs";
 import { specSource } from "./spec-source.mjs";
-import { authorSkip, baselineOnly, DEPENDENCY_MANAGERS, isDependencyManager, loginKey, refsIssue, visibleLines } from "../pr-merge/merge-holds.mjs";
+import { authorSkip, baselineOnly, DEPENDENCY_MANAGERS, isDependencyManager, loginKey, refsIssue, VERIFY_HOLD_STEP, VERIFY_STATES, verifyMissingLine, verifyNotPassedLine, visibleLines } from "../pr-merge/merge-holds.mjs";
 import { GATE_ALIAS, gateEntries } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
 import { ACTIONS_BOT_ID, briefedIssue, carriesSplit, ownAgentIds, readSchedule, SOURCE_LABEL, sourceLabels, webHostsFrom } from "../intake-triage/admit.mjs";
 import { actionsBotOnly, baseAdmissionRules, DRIFT_TITLE, driftIssue, loadRules, ownAgentText, personChecks, refinementSpec, SPLIT_CHILD_MARKER, splitChildBody, splitScope, taskItems, trustedDriftSpec, vendoredDriftLead, vendoredRows } from "../intake-triage/issue-spec.mjs";
@@ -223,6 +223,15 @@ export const personHoldLine = (line, number) =>
     `^#${number}: it changes .+, a hold path${escapeRegExp(PERSON_LIFT)}, and the approval carries over later merges (?:that bring only the base's changes|of the base that leave its net change the same); then re-run ci-status\\.$`,
   ).test(line);
 
+const verifyLines = (number, head) => [verifyMissingLine(number, head), ...VERIFY_STATES.map((state) => verifyNotPassedLine(number, head, state))];
+export const verifyHoldLine = (line, number, head) => verifyLines(number, head).includes(line);
+const VERIFY_HOLD_NOTE = new RegExp(
+  `^(?:${verifyLines("\u0001", "\u0002")
+    .map((text) => escapeRegExp(text).replace("\u0001", "[1-9][0-9]*").replace("\u0002", "[0-9a-f]{40}"))
+    .join("|")})$`,
+);
+export const verifyHoldNote = (line) => VERIFY_HOLD_NOTE.test(line);
+
 export const errorLines = (log) =>
   String(log)
     .split(/\r?\n/)
@@ -248,7 +257,7 @@ async function heldShape(read) {
     const names = failed.map((step) => step?.name);
     if (
       failed.length === 0 ||
-      failed.some((step) => step.conclusion !== "failure" || ![...HOLD_STEPS, ...CONTRACT_STEPS].includes(step.name)) ||
+      failed.some((step) => step.conclusion !== "failure" || ![...HOLD_STEPS, ...CONTRACT_STEPS, VERIFY_HOLD_STEP].includes(step.name)) ||
       new Set(names).size !== names.length ||
       names.filter((name) => CONTRACT_STEPS.includes(name)).length > 1 ||
       !steps.some((step) => step?.name === AGGREGATE_STEP && step.conclusion === "success")
@@ -261,17 +270,19 @@ async function heldShape(read) {
   }
 }
 
-async function heldOnly(readLog, { ciId, names }, number) {
+async function heldOnly(readLog, { ciId, names }, number, head) {
   try {
     const errors = errorLines(await readLog(ciId));
     const reasons = errors.filter((line) => line !== STEP_EXIT);
     const person = reasons.filter((line) => personHoldLine(line, number));
     const label = reasons.filter((line) => line === DO_NOT_MERGE_LINE);
     const own = reasons.filter((line) => line === CONTRACT_LINE);
+    const verify = reasons.filter((line) => verifyHoldLine(line, number, head));
     const composite = names.includes(CONTRACT_STEP) ? 1 : 0;
     return (
       errors.length - reasons.length === names.length + composite &&
-      person.length + label.length + own.length === reasons.length &&
+      person.length + label.length + own.length + verify.length === reasons.length &&
+      verify.length === (names.includes(VERIFY_HOLD_STEP) ? 1 : 0) &&
       (person.length > 0) === names.some((name) => HOLD_STEPS.includes(name)) &&
       label.length === (names.some((name) => CONTRACT_STEPS.includes(name)) ? 1 : 0) &&
       own.length === composite
@@ -451,7 +462,7 @@ async function judged({ github, repository, number, head, base, prs, issues, aft
         continue;
       }
       if (verdict !== "fail") {
-        passes.push(run.run_started_at);
+        passes.push({ at: run.run_started_at, verdict });
       } else if (await draftJudged(run)) {
         continue;
       } else if (name === own || name === own + suffix) {
@@ -467,6 +478,9 @@ async function judged({ github, repository, number, head, base, prs, issues, aft
   }
   return { fail: false, passes };
 }
+
+const started = ({ at }) => Date.parse(at ?? "");
+const newestPass = (passes) => passes.filter((pass) => !Number.isNaN(started(pass))).reduce((kept, pass) => (started(pass) > started(kept) ? pass : kept)).verdict;
 
 export function specChanged(passStarts, { linkedIssues: issues, specKind, bodyEditedAt, listChangedAt }) {
   const times = [
@@ -1002,7 +1016,7 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
   if (unjudged !== null) {
     return skip(unjudged);
   }
-  if (run.conclusion === "failure" && !(await heldOnly(readLog, shape, pull.number))) {
+  if (run.conclusion === "failure" && !(await heldOnly(readLog, shape, pull.number, head))) {
     return skip("not-a-passing-run");
   }
   if (baselineOnly(pull.user, [baselineFile], laneAppId, baselineFile)) {
@@ -1032,9 +1046,10 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
   }
   const prs = new Set(associated.map((item) => item?.number).filter((n) => Number.isSafeInteger(n) && n > 0));
   const draftJudged = draftJudgments(github, repository, head);
+  const judgedSkip = (verdict) => ({ ...skip("already-judged"), prNumber: pull.number, verdict });
   let { fail, passes, ownFail, ownLast } = await judged({ github, repository, number: pull.number, head, base, prs, draftJudged });
   if (fail) {
-    return skip("already-judged");
+    return judgedSkip("fail");
   }
   const bodyMayBeSpec = humans.has(pull.user?.id) || specFromBodyApps.includes(pull.user?.id);
   let specPull;
@@ -1053,12 +1068,12 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
     const suffix = specRead && issuesSuffix(specRead.linkedIssues.map((issue) => issue.number));
     const relinked = Boolean(suffix) && isVerdictName(`pr-verify-${pull.number}-${head}-fail${suffix}`) && (await relinkedByPeople(github, repository, pull.number, humans, ownFail, readActs));
     if (!relinked && !(await editedByPeople(github, repository, pull.number, humans, ownLast, readActs))) {
-      return skip("already-judged");
+      return judgedSkip("fail");
     }
     reopened = relinked ? "relinked" : "body-edited";
     ({ fail, passes } = await judged({ github, repository, number: pull.number, head, base, prs, afterOwn: true, draftJudged }));
     if (fail) {
-      return skip("already-judged");
+      return judgedSkip("fail");
     }
   }
   specRead ??= await readSpecIssues();
@@ -1078,19 +1093,19 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
     spec.specKind = "pull-request";
     spec.specText = [{ number: pull.number, source: "pull-request", spec_kind: "pull-request", body, comments: [] }];
   }
-  if (passes.length > 0 && !specChanged(passes, { ...spec, bodyEditedAt, listChangedAt: await trustedListChangedAt?.() })) {
-    return skip("already-judged");
+  if (passes.length > 0 && !specChanged(passes.map(({ at }) => at), { ...spec, bodyEditedAt, listChangedAt: await trustedListChangedAt?.() })) {
+    return judgedSkip(newestPass(passes));
   }
   const issues = spec.linkedIssues.map((issue) => issue.number);
   const named = await judged({ github, repository, number: pull.number, head, base, prs, issues, draftJudged });
   if (named.fail) {
-    return skip("already-judged");
+    return judgedSkip("fail");
   }
   if (named.ownFail !== undefined) {
     const times = [ownLast, named.ownLast].filter((time) => time !== undefined).map((time) => Date.parse(time));
     const last = times.some(Number.isNaN) ? "" : new Date(Math.max(...times)).toISOString();
     if (!(await editedByPeople(github, repository, pull.number, humans, last, readActs))) {
-      return skip("already-judged");
+      return judgedSkip("fail");
     }
     reopened = "body-edited";
   }
@@ -1313,6 +1328,7 @@ export async function main(env = process.env, { github, fetchImpl, latch } = {})
     `base-sha=${result.baseSha ?? ""}`,
     `head-ref=${result.headRef ?? ""}`,
     `relink-since-head=${result.relinkSinceHead ?? ""}`,
+    `judged-verdict=${result.verdict ?? ""}`,
   ];
   appendFileSync(env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
   const summary = {

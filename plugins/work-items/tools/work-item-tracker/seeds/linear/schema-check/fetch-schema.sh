@@ -6,10 +6,10 @@ DEST="$HERE/schema.graphql"
 URL="https://raw.githubusercontent.com/linear/linear/master/packages/sdk/src/schema.graphql"
 
 if ! curl -fsSL --proto '=https' "$URL" -o "$DEST"; then
-  printf 'fetch-schema.sh: %s\n' >&2 \
+  printf 'fetch-schema.sh: %s\n' \
     "could not fetch the Linear SDL from $URL" \
     'if your environment proxies outbound HTTPS, make curl aware of it' \
-    '(HTTPS_PROXY and a CA bundle) before re-running.'
+    '(HTTPS_PROXY and a CA bundle) before re-running.' >&2
   exit 1
 fi
 

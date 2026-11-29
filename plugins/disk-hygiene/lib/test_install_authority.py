@@ -106,7 +106,10 @@ class InstallAuthorityTests(unittest.TestCase):
             json.dumps(
                 {
                     "local-mkt": {
-                        "source": {"source": "directory", "path": str(marketplace_root)},
+                        "source": {
+                            "source": "directory",
+                            "path": str(marketplace_root),
+                        },
                         "installLocation": str(marketplace_root),
                     }
                 }

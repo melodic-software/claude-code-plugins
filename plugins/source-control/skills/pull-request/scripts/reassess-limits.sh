@@ -10,6 +10,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../../lib/gh.sh
+source "$SCRIPT_DIR/../../../lib/gh.sh"
 CLAIM="$SCRIPT_DIR/../../../scripts/worktree-claim.sh"
 STANDARDS_SYNC_LABEL=standards-sync
 
@@ -21,28 +23,29 @@ die() {
 PR="" REPO="" STATE_DIR="" EXPECT=""
 while (($# > 0)); do
   case "$1" in
-  --repo | --state-dir | --expect-head)
-    (($# >= 2)) || die 1 "$1 needs a value"
-    case "$1" in
-    --repo) REPO="$2" ;;
-    --state-dir) STATE_DIR="$2" ;;
-    --expect-head) EXPECT="$2" ;;
-    *) ;;
-    esac
-    shift 2
-    ;;
-  -*) die 1 "unknown flag $(printf '%q' "$1")" ;;
-  *)
-    [[ -z "$PR" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
-    PR="$1"
-    shift
-    ;;
+    --repo | --state-dir | --expect-head)
+      (($# >= 2)) || die 1 "$1 needs a value"
+      case "$1" in
+        --repo) REPO="$2" ;;
+        --state-dir) STATE_DIR="$2" ;;
+        --expect-head) EXPECT="$2" ;;
+        *) ;;
+      esac
+      shift 2
+      ;;
+    -*) die 1 "unknown flag $(printf '%q' "$1")" ;;
+    *)
+      [[ -z "$PR" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
+      PR="$1"
+      shift
+      ;;
   esac
 done
 [[ "$PR" =~ ^[0-9]+$ ]] || die 1 "a pull request number is required"
 [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die 1 "--repo must be owner/repo"
 OWNER="${REPO%/*}"
-for tool in gh jq git; do
+gh_require 5
+for tool in jq git; do
   command -v "$tool" >/dev/null 2>&1 || die 5 "$tool not found on PATH"
 done
 
@@ -120,18 +123,18 @@ else
     worktree=""
     while read -r key value; do
       case "$key" in
-      worktree) worktree="$value" ;;
-      branch)
-        [[ "$value" == "refs/heads/$head_branch" ]] || continue
-        bash "$CLAIM" check-enter "$worktree" >/dev/null 2>&1
-        case $? in
-        0) ;;
-        3) limit held "the worktree holding its head is unclaimed and may be in use" ;;
-        4) limit held "another live session holds a worktree on its head" ;;
-        *) limit unread "the claim on the worktree holding its head" ;;
-        esac
-        ;;
-      *) ;;
+        worktree) worktree="$value" ;;
+        branch)
+          [[ "$value" == "refs/heads/$head_branch" ]] || continue
+          bash "$CLAIM" check-enter "$worktree" >/dev/null 2>&1
+          case $? in
+            0) ;;
+            3) limit held "the worktree holding its head is unclaimed and may be in use" ;;
+            4) limit held "another live session holds a worktree on its head" ;;
+            *) limit unread "the claim on the worktree holding its head" ;;
+          esac
+          ;;
+        *) ;;
       esac
     done <<<"${worktrees//$'\r'/}"
   else

@@ -26,13 +26,13 @@ wit_convention_home() {
   home="$(bash "$WIT_HOME_RESOLVER" --root "$1" 2>/dev/null)"
   rc=$?
   case "$rc" in
-  0) printf '%s\n' "$home" ;;
-  1) printf '%s\n' "$WIT_DEFAULT_CONVENTION_HOME" ;;
-  3)
-    bash "$WIT_HOME_RESOLVER" --root "$1" >/dev/null
-    return 3
-    ;;
-  *) return 1 ;;
+    0) printf '%s\n' "$home" ;;
+    1) printf '%s\n' "$WIT_DEFAULT_CONVENTION_HOME" ;;
+    3)
+      bash "$WIT_HOME_RESOLVER" --root "$1" >/dev/null
+      return 3
+      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -148,20 +148,20 @@ wit_no_binding_reason() {
   [[ -f "$root/$WIT_LEGACY_BINDING" ]] && legacy="$root/$WIT_LEGACY_BINDING no longer binds the tracker, and "
   home="$(wit_convention_home "$root" 2>/dev/null)"
   case $? in
-  0) ;;
-  2)
-    printf 'no binding: %sthe plugin is missing its shared copies %s or %s; reinstall the work-items plugin\n' "$legacy" \
-      "${WIT_HOME_RESOLVER#"$_WIT_BINDING_LIB_DIR/../../../"}" "${WIT_YAML_PARSER#"$_WIT_BINDING_LIB_DIR/../../../"}"
-    return 0
-    ;;
-  3)
-    printf 'no binding: %sthe convention-home pointer under %s is broken; run /work-items:setup check to see why\n' "$legacy" "$root"
-    return 0
-    ;;
-  *)
-    printf 'no binding: %sno convention home applies under %s (it declines one, is the home directory or an ancestor of it, or is not a git work tree); run /work-items:setup apply from a git work tree that binds a home\n' "$legacy" "$root"
-    return 0
-    ;;
+    0) ;;
+    2)
+      printf 'no binding: %sthe plugin is missing its shared copies %s or %s; reinstall the work-items plugin\n' "$legacy" \
+        "${WIT_HOME_RESOLVER#"$_WIT_BINDING_LIB_DIR/../../../"}" "${WIT_YAML_PARSER#"$_WIT_BINDING_LIB_DIR/../../../"}"
+      return 0
+      ;;
+    3)
+      printf 'no binding: %sthe convention-home pointer under %s is broken; run /work-items:setup check to see why\n' "$legacy" "$root"
+      return 0
+      ;;
+    *)
+      printf 'no binding: %sno convention home applies under %s (it declines one, is the home directory or an ancestor of it, or is not a git work tree); run /work-items:setup apply from a git work tree that binds a home\n' "$legacy" "$root"
+      return 0
+      ;;
   esac
   if [[ -n "$legacy" ]]; then
     printf 'no binding: %s no longer binds the tracker; run /work-items:setup apply to copy it under tracker: in %s/work-items.yaml\n' "$root/$WIT_LEGACY_BINDING" "$home"
@@ -281,15 +281,30 @@ wit_read_binding() {
   local owner_decision hold_labels hold_states hold_state_labels wayfind session_owned
   json="$(wit_effective_binding_json "$path")" || return 1
   version="$(jq -r '.schema_version // empty' <<<"$json")"
-  [[ "$version" == 1.* ]] || { wit_invalid "$path" schema_version "$version"; return 1; }
+  [[ "$version" == 1.* ]] || {
+    wit_invalid "$path" schema_version "$version"
+    return 1
+  }
   provider="$(jq -r '.provider // empty' <<<"$json")"
-  [[ "$provider" =~ ^[a-zA-Z0-9_-]+$ ]] || { wit_invalid "$path" provider "$provider"; return 1; }
+  [[ "$provider" =~ ^[a-zA-Z0-9_-]+$ ]] || {
+    wit_invalid "$path" provider "$provider"
+    return 1
+  }
   ttl="$(jq -r '.config.lease_ttl_hours // empty' <<<"$json")"
-  [[ "$ttl" =~ ^[0-9]+$ ]] || { wit_invalid "$path" config.lease_ttl_hours "$ttl"; return 1; }
+  [[ "$ttl" =~ ^[0-9]+$ ]] || {
+    wit_invalid "$path" config.lease_ttl_hours "$ttl"
+    return 1
+  }
   minutes="$(jq -r '.config.lease_ttl_minutes // 0' <<<"$json")"
-  [[ "$minutes" =~ ^[0-9]+$ && "$minutes" -le 59 ]] || { wit_invalid "$path" config.lease_ttl_minutes "$minutes"; return 1; }
+  [[ "$minutes" =~ ^[0-9]+$ && "$minutes" -le 59 ]] || {
+    wit_invalid "$path" config.lease_ttl_minutes "$minutes"
+    return 1
+  }
   storage="$(jq -r '.config.storage_dir // empty' <<<"$json")"
-  [[ "$provider" != "local-markdown" || -n "$storage" ]] || { wit_invalid "$path" config.storage_dir "$storage"; return 1; }
+  [[ "$provider" != "local-markdown" || -n "$storage" ]] || {
+    wit_invalid "$path" config.storage_dir "$storage"
+    return 1
+  }
   if [[ -n "$storage" && "$storage" != /* ]]; then
     storage="$(wit_storage_root "$path")/$storage"
   fi
@@ -297,20 +312,35 @@ wit_read_binding() {
   autonomous_eligible="$(wit_role_label "$json" "autonomous-eligible" "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL")"
   recurring_maintenance="$(wit_role_label "$json" "recurring-maintenance" "$WIT_DEFAULT_RECURRING_MAINTENANCE_LABEL")"
   container="$(wit_config_text "$json" container_label "$WIT_DEFAULT_CONTAINER_LABEL")" ||
-    { wit_invalid "$path" config.container_label "$(jq -c '.config.container_label' <<<"$json")"; return 1; }
+    {
+      wit_invalid "$path" config.container_label "$(jq -c '.config.container_label' <<<"$json")"
+      return 1
+    }
   owner_decision="$(wit_role_label "$json" "owner-decision" "$WIT_DEFAULT_OWNER_DECISION_LABEL")"
   session_owned="$(wit_role_label "$json" "session-owned" "$WIT_DEFAULT_SESSION_OWNED_LABEL")"
   hold_labels="$(wit_config_list "$json" hold_labels \
     "$(wit_with_owner_decision "$owner_decision" "${WIT_HUMAN_FLOOR_STATUS_LABELS[@]}")")" ||
-    { wit_invalid "$path" config.hold_labels "$(jq -c '.config.hold_labels' <<<"$json")"; return 1; }
+    {
+      wit_invalid "$path" config.hold_labels "$(jq -c '.config.hold_labels' <<<"$json")"
+      return 1
+    }
   hold_states="$(wit_config_list "$json" hold_states \
     "$(jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")")" ||
-    { wit_invalid "$path" config.hold_states "$(jq -c '.config.hold_states' <<<"$json")"; return 1; }
+    {
+      wit_invalid "$path" config.hold_states "$(jq -c '.config.hold_states' <<<"$json")"
+      return 1
+    }
   hold_state_labels="$(wit_config_list "$json" hold_state_labels \
     "$(wit_with_owner_decision "$owner_decision" "${WIT_HOLD_STATE_LABELS[@]}")")" ||
-    { wit_invalid "$path" config.hold_state_labels "$(jq -c '.config.hold_state_labels' <<<"$json")"; return 1; }
+    {
+      wit_invalid "$path" config.hold_state_labels "$(jq -c '.config.hold_state_labels' <<<"$json")"
+      return 1
+    }
   wayfind="$(wit_config_text "$json" wayfind_label_prefix "$WIT_WAYFIND_LABEL_PREFIX")" ||
-    { wit_invalid "$path" config.wayfind_label_prefix "$(jq -c '.config.wayfind_label_prefix' <<<"$json")"; return 1; }
+    {
+      wit_invalid "$path" config.wayfind_label_prefix "$(jq -c '.config.wayfind_label_prefix' <<<"$json")"
+      return 1
+    }
   WIT_PROVIDER="$provider"
   WIT_LEASE_TTL_HOURS="$ttl"
   WIT_LEASE_TTL_MINUTES="$minutes"

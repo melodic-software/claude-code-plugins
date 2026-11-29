@@ -29,9 +29,10 @@ and what reaches the model.
    sessions alike. A Claude Code hook sees only Claude Code's own tool calls.
 3. **Which git hook, by measured duration:** within the 3 s commit budget, `pre-commit`; over
    it, the pre-PR check (`/source-control:pull-request` runs it once per head before the pull
-   request opens) or CI. `pre-push` holds only guardrails `pre-push-content`, the secrets and
-   machine-path scan of the pushed commits, within its own 3 s budget: it is the one check whose
-   failure cannot be undone once the commits reach a public repository. Basis: a course
+   request opens) or CI. `pre-push`, within its own 3 s budget, holds guardrails
+   `pre-push-content`, the secrets and machine-path scan of the pushed commits, whose failure
+   cannot be undone once the commits reach a public repository, plus this repository's
+   `branch-checks` entry ([ADR 0072, 2026-11-24 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-a-changelog-fragment-entry-in-pre-push)). Basis: a course
    instructor's 3 s guidance ([ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md)) and the [measured timings](#duration-budgets).
 4. **Report-only findings never reach the model per edit.** A shipped hook must not send a
    report-only check's findings to the model on a per-edit `PostToolUse` event. A per-edit report fires on
@@ -462,7 +463,7 @@ comes from these rows. A hook over or near its budget follows the "Over or near 
 |---|---|---|
 | Per-batch formatter (`PostToolBatch`) | 1 s median per fire | judgment from the measured spread; revisit after the rollout's per-batch measurements |
 | Commit (`pre-commit` set) | 3 s for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | a course instructor's 3 s guidance ([ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md)); measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). Over it, the pre-PR check or CI |
-| Push (`pre-push`) | 3 s, one entry: guardrails `pre-push-content` | the same guidance; measured 0.17 s on a 28-file push. Over it, the pre-PR check or CI |
+| Push (`pre-push`) | 3 s for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` ([ADR 0072, 2026-11-24 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-a-changelog-fragment-entry-in-pre-push)) | the same guidance; `pre-push-content` measured 0.17 s on a 28-file push. Over it, the order in that addendum |
 
 ### Measured rows
 
@@ -510,6 +511,7 @@ copies of `hook-utils.sh`), 45 files (`5fdcd660b4`, 24 `.mjs`, 12 workflows); 28
 | bash-format `lint`, parallel lanes, dataflow analysis off above 2,000 lines (after) | pre-commit | 0.35 s (0.34-0.38); 0.69 s (0.68-0.82); 2.99 s (2.94-3.01), 5 runs, peak RSS 0.33 GB | 1; 10; 44 files | Linux, WSL2, 24 CPUs | 2026-11-17 |
 | bash-format `format` | pre-commit | 0.42 s (0.42-0.43), 5 runs | 44 files | Linux, WSL2, 24 CPUs | 2026-11-17 |
 | code-tidying `comment-lint` | pre-commit | 0.37 s; 0.45 s; 0.17 s; 1.72 s | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
+| code-tidying `comment-lint` entry through `lefthook run pre-commit`, settings read in one `comment-settings.sh --lint` run | pre-commit | 0.95 s (0.84-1.09), 5 runs; before, three `comment-settings.sh` runs: 9.92 s (9.19-10.67), 5 runs | 1 staged markdown file | native Windows 11, Git Bash | 2026-11-28 |
 | spelling `lint` | pre-commit | 0.06 s; 0.13 s; 0.86 s; 0.36 s | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
 | markdown-format `format` and `lint`, measured as one entry | pre-commit | 0.01 s; 0.40 s; 0.35 s; 0.55 s | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
 | guardrails `pre-commit-content` | pre-commit | 0.06 s; 0.14 s; 0.39 s; 0.37 s | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |

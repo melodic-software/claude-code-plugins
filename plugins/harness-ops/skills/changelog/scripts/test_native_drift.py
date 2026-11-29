@@ -153,7 +153,9 @@ class SummarizeTests(unittest.TestCase):
         s = native_drift.summarize(
             {
                 "schema": 1,
-                "sources": {"binary": {"available": False, "reason": "no claude found"}},
+                "sources": {
+                    "binary": {"available": False, "reason": "no claude found"}
+                },
             },
             None,
         )

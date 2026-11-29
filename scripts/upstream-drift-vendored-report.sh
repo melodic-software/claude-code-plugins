@@ -31,28 +31,28 @@ die() {
 TABLE="" TIMEOUT=120 LIST=0
 while (($# > 0)); do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --list) LIST=1 ;;
-  --output | --broken-contract | --row-timeout | --table)
-    (($# > 1)) || {
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --list) LIST=1 ;;
+    --output | --broken-contract | --row-timeout | --table)
+      (($# > 1)) || {
+        usage >&2
+        exit 2
+      }
+      case "$1" in
+        --output) OUTPUT="$2" ;;
+        --broken-contract) BROKEN="$2" ;;
+        --row-timeout) TIMEOUT="$2" ;;
+        *) TABLE="$2" ;;
+      esac
+      shift
+      ;;
+    *)
       usage >&2
       exit 2
-    }
-    case "$1" in
-    --output) OUTPUT="$2" ;;
-    --broken-contract) BROKEN="$2" ;;
-    --row-timeout) TIMEOUT="$2" ;;
-    *) TABLE="$2" ;;
-    esac
-    shift
-    ;;
-  *)
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
   shift
 done
@@ -101,21 +101,21 @@ for row in "${ROWS[@]}"; do
     >"$capture" 2>&1 </dev/null
   code=$?
   case "$code" in
-  0) status=clean ;;
-  1) status=drift ;;
-  2)
-    status=untracked
-    printf '::warning title=Drift unverifiable::%s could not be checked (prerequisite, network or usage failure, exit 2).\n' "$id"
-    ;;
-  *)
-    status=untracked
-    if ((code == 124 || code == 137)) && ((SECONDS - start >= TIMEOUT)); then
-      printf '::warning title=Drift check timed out::%s ran past %s seconds and was stopped.\n' "$id" "$TIMEOUT"
-    else
-      printf '::error title=Drift check broke its contract::%s exited %s, outside the 0/1/2 drift-check contract.\n' "$id" "$code"
-      broken+="$id"$'\n'
-    fi
-    ;;
+    0) status=clean ;;
+    1) status=drift ;;
+    2)
+      status=untracked
+      printf '::warning title=Drift unverifiable::%s could not be checked (prerequisite, network or usage failure, exit 2).\n' "$id"
+      ;;
+    *)
+      status=untracked
+      if ((code == 124 || code == 137)) && ((SECONDS - start >= TIMEOUT)); then
+        printf '::warning title=Drift check timed out::%s ran past %s seconds and was stopped.\n' "$id" "$TIMEOUT"
+      else
+        printf '::error title=Drift check broke its contract::%s exited %s, outside the 0/1/2 drift-check contract.\n' "$id" "$code"
+        broken+="$id"$'\n'
+      fi
+      ;;
   esac
   report+="page repo=$id pin=unknown head=unknown status=$status path=$path"$'\n'
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then

@@ -8,11 +8,15 @@ import json
 import pathlib
 import re
 
-FIXTURES = pathlib.Path(__file__).resolve().parents[6] / ".github/scripts/pr-merge/fixtures"
+FIXTURES = (
+    pathlib.Path(__file__).resolve().parents[6] / ".github/scripts/pr-merge/fixtures"
+)
 
 
 def _sample() -> tuple[list[dict], list[str]]:
-    files = json.loads((FIXTURES / "compare-sample.json").read_text(encoding="utf-8"))["files"]
+    files = json.loads((FIXTURES / "compare-sample.json").read_text(encoding="utf-8"))[
+        "files"
+    ]
     with (FIXTURES / "compare-sample.diff").open(encoding="utf-8", newline="") as text:
         sections = re.split(r"(?m)^(?=diff --git )", text.read())[1:]
     return files, sections

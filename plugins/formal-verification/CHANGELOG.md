@@ -3,6 +3,30 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.3] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.4.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.4.1] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+## [0.4.0] - 2026-11-28
+
+### Added
+
+- Register `reference/html-tokens.css` and `lib/view-settings.mjs` (with `view-registry.mjs` and `state-key.sh`), add the `branding` `userConfig` option, migrate `skills/chart/reference/render-theme.css` base `--pele-*` tokens onto the shared token layer, and add `skills/chart/scripts/render-theme.mjs` plus branding/floor tests.
+
 ## [0.3.13] - 2026-11-28
 
 ### Changed

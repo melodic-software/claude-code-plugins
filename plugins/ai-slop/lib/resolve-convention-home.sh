@@ -56,45 +56,45 @@ STDIN_MODE=0
 EXPLAIN=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --root)
-    if [[ $# -lt 2 ]]; then
-      echo "ERROR: --root needs a path" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --root needs a path" >&2
+        exit 2
+      fi
+      ROOT_ARG="$2"
+      HAS_ROOT=1
+      shift 2
+      ;;
+    --ref)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --ref needs a commit id or origin/<name>" >&2
+        exit 2
+      fi
+      HAS_REF=1
+      REF="$2"
+      shift 2
+      ;;
+    -)
+      STDIN_MODE=1
+      shift
+      ;;
+    --explain)
+      EXPLAIN=1
+      shift
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
       exit 2
-    fi
-    ROOT_ARG="$2"
-    HAS_ROOT=1
-    shift 2
-    ;;
-  --ref)
-    if [[ $# -lt 2 ]]; then
-      echo "ERROR: --ref needs a commit id or origin/<name>" >&2
-      exit 2
-    fi
-    HAS_REF=1
-    REF="$2"
-    shift 2
-    ;;
-  -)
-    STDIN_MODE=1
-    shift
-    ;;
-  --explain)
-    EXPLAIN=1
-    shift
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 
-if [[ $STDIN_MODE -eq 1 && ( $HAS_ROOT -eq 1 || $HAS_REF -eq 1 ) ]]; then
+if [[ $STDIN_MODE -eq 1 && ($HAS_ROOT -eq 1 || $HAS_REF -eq 1) ]]; then
   echo "ERROR: - (stdin) names no tree; it cannot be combined with --root or --ref" >&2
   exit 2
 fi
@@ -105,7 +105,10 @@ if [[ $HAS_REF -eq 1 ]]; then
   fi
 fi
 
-explain() { [[ $EXPLAIN -eq 1 ]] && echo "$*" >&2; return 0; }
+explain() {
+  [[ $EXPLAIN -eq 1 ]] && echo "$*" >&2
+  return 0
+}
 
 SCRATCH=""
 cleanup() { [[ -z "$SCRATCH" ]] || rm -rf "$SCRATCH"; }
@@ -134,8 +137,8 @@ phys() {
   while [[ -L "$p" && $n -lt 40 ]]; do
     target="$(readlink "$p")" || return 1
     case "$target" in
-    /*) p="$target" ;;
-    *) p="$(dirname "$p")/$target" ;;
+      /*) p="$target" ;;
+      *) p="$(dirname "$p")/$target" ;;
     esac
     n=$((n + 1))
   done
@@ -168,18 +171,17 @@ classify_root() {
 }
 
 trim() {
-  local s="$1"
-  s="${s#$'\xEF\xBB\xBF'}"
-  s="${s#"${s%%[![:space:]]*}"}"
-  s="${s%"${s##*[![:space:]]}"}"
-  printf '%s' "$s"
+  TRIMMED="${1#$'\xEF\xBB\xBF'}"
+  TRIMMED="${TRIMMED#"${TRIMMED%%[![:space:]]*}"}"
+  TRIMMED="${TRIMMED%"${TRIMMED##*[![:space:]]}"}"
 }
 
 is_pure_shim() {
   local line seen=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
-    line="$(trim "$line")"
+    trim "$line"
+    line="$TRIMMED"
     [[ -z "$line" ]] && continue
     [[ "$line" == "@AGENTS.md" ]] || return 1
     seen=1
@@ -194,36 +196,37 @@ scan_file() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     line="${line:0:$MAX_LINE}"
-    case "$(trim "$line")" in
-    "$BEGIN_MARKER")
-      if [[ $in_region -eq 1 ]]; then
-        SCAN_STATE="nested"
-        return 0
-      fi
-      in_region=1
-      regions=$((regions + 1))
-      continue
-      ;;
-    "$END_MARKER")
-      in_region=0
-      continue
-      ;;
-    declined)
-      [[ $in_region -eq 1 ]] && declined=1
-      continue
-      ;;
-    *) ;;
+    trim "$line"
+    case "$TRIMMED" in
+      "$BEGIN_MARKER")
+        if [[ $in_region -eq 1 ]]; then
+          SCAN_STATE="nested"
+          return 0
+        fi
+        in_region=1
+        regions=$((regions + 1))
+        continue
+        ;;
+      "$END_MARKER")
+        in_region=0
+        continue
+        ;;
+      declined)
+        [[ $in_region -eq 1 ]] && declined=1
+        continue
+        ;;
+      *) ;;
     esac
     [[ $in_region -eq 1 ]] || continue
     case "$line" in
-    *\`*\`*)
-      pointers=$((pointers + 1))
-      if [[ $pointers -eq 1 ]]; then
-        rest="${line#*\`}"
-        SCAN_TOKEN="${rest%%\`*}"
-      fi
-      ;;
-    *) ;;
+      *\`*\`*)
+        pointers=$((pointers + 1))
+        if [[ $pointers -eq 1 ]]; then
+          rest="${line#*\`}"
+          SCAN_TOKEN="${rest%%\`*}"
+        fi
+        ;;
+      *) ;;
     esac
   done <"$file"
   if [[ $in_region -eq 1 ]]; then
@@ -247,15 +250,18 @@ valid_home() {
   local t="$1" seg bare rest
   INVALID_REASON=""
   case "$t" in
-  /*) INVALID_REASON="absolute path" ;;
-  '~'*) INVALID_REASON="home-relative (~) path" ;;
-  *\\*) INVALID_REASON="backslash" ;;
-  *:*) INVALID_REASON="drive letter or colon" ;;
-  *) ;;
+    /*) INVALID_REASON="absolute path" ;;
+    '~'*) INVALID_REASON="home-relative (~) path" ;;
+    *\\*) INVALID_REASON="backslash" ;;
+    *:*) INVALID_REASON="drive letter or colon" ;;
+    *) ;;
   esac
   [[ -z "$INVALID_REASON" ]] || return 1
   t="${t%/}"
-  if [[ -z "$t" ]]; then INVALID_REASON="empty"; return 1; fi
+  if [[ -z "$t" ]]; then
+    INVALID_REASON="empty"
+    return 1
+  fi
   rest="$t/"
   while [[ -n "$rest" ]]; do
     seg="${rest%%/*}"
@@ -263,14 +269,26 @@ valid_home() {
     bare="$seg"
     while [[ "$bare" == ?*. ]]; do bare="${bare%.}"; done
     case "$bare" in
-    [.][Gg][Ii][Tt]) INVALID_REASON="a .git segment"; return 1 ;;
-    *) ;;
+      [.][Gg][Ii][Tt])
+        INVALID_REASON="a .git segment"
+        return 1
+        ;;
+      *) ;;
     esac
     case "$seg" in
-    "") INVALID_REASON="empty path segment"; return 1 ;;
-    . | ..) INVALID_REASON="dot segment ($seg)"; return 1 ;;
-    *[!A-Za-z0-9._-]*) INVALID_REASON="characters outside [A-Za-z0-9._/-]"; return 1 ;;
-    *) ;;
+      "")
+        INVALID_REASON="empty path segment"
+        return 1
+        ;;
+      . | ..)
+        INVALID_REASON="dot segment ($seg)"
+        return 1
+        ;;
+      *[!A-Za-z0-9._-]*)
+        INVALID_REASON="characters outside [A-Za-z0-9._/-]"
+        return 1
+        ;;
+      *) ;;
     esac
   done
   return 0
@@ -281,16 +299,18 @@ committed_file() {
   entry="$(git -C "$ROOT" ls-tree "$REF" -- "$1" 2>/dev/null)" || return 1
   mode="${entry%% *}"
   case "$mode" in
-  100644 | 100755) git -C "$ROOT" show --end-of-options "$REF:./$1" >"$2" 2>/dev/null ;;
-  *) return 1 ;;
+    100644 | 100755) git -C "$ROOT" show --end-of-options "$REF:./$1" >"$2" 2>/dev/null ;;
+    *) return 1 ;;
   esac
 }
 
-AGENTS_STATE="none"; AGENTS_TOKEN=""
+AGENTS_STATE="none"
+AGENTS_TOKEN=""
 # gitleaks' generic-api-key rule reads these parser TOKEN names as secrets; they hold none.
-CLAUDE_STATE="none"; CLAUDE_TOKEN="" # gitleaks:allow
-CLAUDE_SHIM=0 # gitleaks:allow
-CLAUDE_SAME=0 # gitleaks:allow
+CLAUDE_STATE="none"
+CLAUDE_TOKEN="" # gitleaks:allow
+CLAUDE_SHIM=0   # gitleaks:allow
+CLAUDE_SAME=0   # gitleaks:allow
 AGENTS_FILE=""
 CLAUDE_FILE="" # gitleaks:allow
 
@@ -320,14 +340,16 @@ fi
 
 if [[ -n "$AGENTS_FILE" ]]; then
   scan_file "$AGENTS_FILE"
-  AGENTS_STATE="$SCAN_STATE"; AGENTS_TOKEN="$SCAN_TOKEN"
+  AGENTS_STATE="$SCAN_STATE"
+  AGENTS_TOKEN="$SCAN_TOKEN"
 fi
 if [[ -n "$CLAUDE_FILE" ]]; then
   if is_pure_shim "$CLAUDE_FILE"; then
     CLAUDE_SHIM=1
   else
     scan_file "$CLAUDE_FILE"
-    CLAUDE_STATE="$SCAN_STATE"; CLAUDE_TOKEN="$SCAN_TOKEN"
+    CLAUDE_STATE="$SCAN_STATE"
+    CLAUDE_TOKEN="$SCAN_TOKEN"
   fi
 fi
 
@@ -348,46 +370,50 @@ else
 fi
 
 if [[ "$AGENTS_STATE" != "none" ]]; then
-  CHOSEN="AGENTS.md"; STATE="$AGENTS_STATE"; TOKEN="$AGENTS_TOKEN"
+  CHOSEN="AGENTS.md"
+  STATE="$AGENTS_STATE"
+  TOKEN="$AGENTS_TOKEN"
   if [[ "$CLAUDE_STATE" != "none" ]]; then
     echo "duplicate: CLAUDE.md also carries a convention-home region; AGENTS.md is canonical, remove the CLAUDE.md copy" >&2
   fi
 else
-  CHOSEN="CLAUDE.md"; STATE="$CLAUDE_STATE"; TOKEN="$CLAUDE_TOKEN"
+  CHOSEN="CLAUDE.md"
+  STATE="$CLAUDE_STATE"
+  TOKEN="$CLAUDE_TOKEN"
 fi
 [[ $STDIN_MODE -eq 1 ]] && CHOSEN="stdin"
 explain "chosen:    $CHOSEN ($STATE)"
 
 case "$STATE" in
-none)
-  echo "no convention-home region in AGENTS.md or CLAUDE.md under ${ROOT:-stdin}; ask the operator for the home" >&2
-  exit 1
-  ;;
-empty)
-  echo "convention-home region in $CHOSEN has no pointer line; ask the operator for the home" >&2
-  exit 1
-  ;;
-declined)
-  echo "declined: convention-home region in $CHOSEN records that this repository declined a home; use the bundled defaults and do not ask again" >&2
-  exit 4
-  ;;
-mixed)
-  echo "FAIL: convention-home region in $CHOSEN holds both a declined line and a pointer line; keep one" >&2
-  exit 3
-  ;;
-many)
-  echo "FAIL: two pointer lines in one convention-home region ($CHOSEN); keep exactly one" >&2
-  exit 3
-  ;;
-unterminated)
-  echo "FAIL: convention-home region in $CHOSEN has a BEGIN marker with no END marker" >&2
-  exit 3
-  ;;
-nested)
-  echo "FAIL: convention-home region in $CHOSEN opens a second BEGIN marker before its END" >&2
-  exit 3
-  ;;
-*) ;;
+  none)
+    echo "no convention-home region in AGENTS.md or CLAUDE.md under ${ROOT:-stdin}; ask the operator for the home" >&2
+    exit 1
+    ;;
+  empty)
+    echo "convention-home region in $CHOSEN has no pointer line; ask the operator for the home" >&2
+    exit 1
+    ;;
+  declined)
+    echo "declined: convention-home region in $CHOSEN records that this repository declined a home; use the bundled defaults and do not ask again" >&2
+    exit 4
+    ;;
+  mixed)
+    echo "FAIL: convention-home region in $CHOSEN holds both a declined line and a pointer line; keep one" >&2
+    exit 3
+    ;;
+  many)
+    echo "FAIL: two pointer lines in one convention-home region ($CHOSEN); keep exactly one" >&2
+    exit 3
+    ;;
+  unterminated)
+    echo "FAIL: convention-home region in $CHOSEN has a BEGIN marker with no END marker" >&2
+    exit 3
+    ;;
+  nested)
+    echo "FAIL: convention-home region in $CHOSEN opens a second BEGIN marker before its END" >&2
+    exit 3
+    ;;
+  *) ;;
 esac
 
 if ! valid_home "$TOKEN"; then

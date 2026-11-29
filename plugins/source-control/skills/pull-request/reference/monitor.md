@@ -46,7 +46,7 @@ On each channel event, Monitor notification, or poll iteration, complete every a
 - [ ] **A. Terminal state:** read the PR's state. MERGED/CLOSED → self-terminate
 - [ ] **B. CI checks:** read the PR's checks. Classify every non-pending check (pass/fail/skipped). Read logs for any failure per §3.1 fetch chain
 - [ ] **B2. Review-lane productivity:** a green AI-review lane is not evidence that a review happened. Take the lane roster from step B's checks roster, never from the authors who posted: a lane that posted nothing is missing from every author-derived roster by construction, so such a roster applies this step to an empty set. For each lane, confirm it produced something readable **for the current round**, scoped per surface the way [readiness.md](readiness.md) Gate 5 scopes its wait: the commit each inline review comment and each review was written against, and the creation time against the push time on issue-level comments, which carry no commit field at all and are where AI-review summaries land (field names: provider reference "Review surfaces"). An artifact from an earlier HEAD cannot satisfy this. An artifact from an earlier rerun of the current head is indistinguishable by commit field alone, since it carries the same SHA, so bound that case by timestamp against the run's start. **A push needs a fresh round only when it changed reviewed content**, and any conflict resolution counts as changing it. A push that only merged the default branch needs none when `git show --remerge-diff <merge>` prints nothing at all. Nothing is excluded from the test: a resolved CHANGELOG, `.changes/` fragment or version line fails it like any other path. The remerge-diff shows what the merge itself changed, conflict resolutions included, so a clean merge shows nothing; a diff against either parent shows the other side's whole change and never passes. An empty remerge-diff does not detect semantic interaction between the branch's change and what the base brought in; it only shows that the merge added nothing of its own. When the test passes, the latest productive review on the pre-merge head satisfies this step. When it prints anything, or git cannot compute it, this step applies unchanged. A lane that concluded success having produced nothing for this round reviewed nothing, whether it never started, could not load the skill it was told to invoke, or stopped early inside its own session. Classify it ABSENT, never PASS, and stand a local review in its place over the same diff: `/review:fanout` for breadth, or the bundled `/code-review` against an explicit target for a correctness lane, whichever resolves in this session. A lane whose posted body admits it fell back to a manual pass is the same verdict. Name every absent lane and its substitute on the F report's `Review lanes:` line <!-- contract-restatement: B2-lane-productivity -->
-- [ ] **B3. pr-verify verdict:** take it from the watch's `PR-VERIFY` line for the current head, or read it once with `bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --verdict` (§3.0.1 contract). On `fail`, the notes are the review threads that open with `<!-- pr-verify:fail-note -->`: they are findings for step D. `none` while the repository runs pr-verify is a wait, which `scripts/merge-readiness.sh` bounds; `off` means the repository runs no pr-verify and this step is done
+- [ ] **B3. pr-verify verdict:** take it from the watch's `PR-VERIFY` line for the current head, or read it once with `bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --cache-dir "<plugin-data>/state/monitor-poll" --verdict` (§3.0.1 contract). On `fail`, the notes are the review threads that open with `<!-- pr-verify:fail-note -->`: they are findings for step D. `none` while the repository runs pr-verify is a wait, which `scripts/merge-readiness.sh` bounds; `off` means the repository runs no pr-verify and this step is done
 - [ ] **C. Fetch all comments from all sources:** read every update on the PR regardless of author or format, every page of each surface (provider reference "Review surfaces"):
   - [ ] C1. Review-thread (inline) comments
   - [ ] C2. Issue-level comments (includes AI-review summaries, user replies, bot task-completion posts)
@@ -135,11 +135,13 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
    Monitor(
      description: "PR #<N> CI + comments",
      timeout_ms: 1800000,
-     command: bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>"
+     command: bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --cache-dir "<plugin-data>/state/monitor-poll"
    )
    ```
 
    **Re-arm at the deadline.** On the deadline notice, if the PR is still `OPEN` and readiness has not passed (§3.0.5), first run the poll script once through Bash with `--snapshot` set to a path in the scratch directory: it writes the checks and the pr-verify verdicts at the head there in the format the watch reads, then exits. Never write or edit the snapshot by hand; the watch refuses a file the script did not write. Then arm the watch with this same call, `--baseline` set to that path (left off if the snapshot run exited non-zero), and finish the full iteration (step 5). Starting from that snapshot, the watch emits a check that finishes, or a verdict that lands, after the read exactly once, and does not re-report one already there. The iteration covers anything else that landed between the deadline and the new watch: the new watch reports only comments posted after it starts, and its first poll records the review-thread count without emitting it. With no snapshot (the first arming), the first poll only records the checks and the verdicts.
+
+   **Several PRs, one watch.** A session that waits on more than one PR in the same repository arms one watch over all of them, never one per PR: repeat `--pr` (or pass `--pr <N>,<M>`) in the same `command`, and name every PR in the description (`PRs #<N>, #<M> CI + comments`). Each line the watch prints then opens with its PR number, as in `PR #12 b: pass`, a PR that merges or closes drops out with its `PR #<n> <state> — watch complete` line, and the watch exits 0 once every PR has. With more than one PR the script polls on `--interval` and attaches no event stream, since an Event Streams subscription covers one pull request ([GitHub Event Streams](https://docs.github.com/integrations/how-tos/using-github-event-streams)). The snapshot run takes the same PR list and writes one file per PR, `<file>.<n>`; the re-armed watch's `--baseline <file>` reads the same names. To add or drop a PR, stop the watch (`TaskStop`), take the snapshot over the new list, and arm one watch over it. Step 2's check then looks for a live watch whose PR list holds the PR; one PR's `watch complete` line ends only that PR's part of the watch, and the watch's exit is its task ending. A snapshot run over several PRs exits 1 when any PR's checks read failed, so the re-armed watch then takes no `--baseline` for any of them.
 
    We pass the Monitor deadline maximum on every arming call and re-arm on the deadline notice for as long as the PR needs watching.
 
@@ -164,9 +166,13 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
    The poll script is the bundled `<skill-dir>/scripts/monitor-poll.sh`, the REST poll the provider
    reference describes ([GitHub](../../../reference/providers/github/pull-request/monitor.md#poll-checks-over-rest)).
    The `command` runs it by path, with no script body inline:
-   `bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>"`, `<skill-dir>` and
-   `<checkout>` put in place; `<skill-dir>` is the pull-request skill's directory even when another
-   skill, such as babysit-prs, arms the watch. Its reads are conditional requests (**Pointer**: for what
+   `bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --cache-dir "<plugin-data>/state/monitor-poll"`,
+   `<skill-dir>`, `<checkout>` and `<plugin-data>` put in place; `<skill-dir>` is the pull-request
+   skill's directory even when another skill, such as babysit-prs, arms the watch, and
+   `<plugin-data>` is this plugin's data directory, `${CLAUDE_PLUGIN_DATA}` as the SKILL.md that
+   loaded this file resolves it. `--cache-dir` keeps each read's ETag on disk, so a re-armed watch
+   and its snapshot run start with conditional requests instead of paying full reads again. Its
+   reads are conditional requests (**Pointer**: for what
    one counts against the REST limit, fetch [Use conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests) live); add `--interval <seconds>` above its default 90
    only when the [API budget](../../../reference/providers/github/README.md#api-budget) arithmetic says so. It resolves
    `OWNER` and `REPO` itself from `<checkout>` and exits 1 when that read refuses; on a triangular
@@ -174,8 +180,13 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
    shows. The re-arm's snapshot run adds `--snapshot <file>` and the re-armed watch
    `--baseline <file>`. Its contract:
 
-   - Polls every `--interval` seconds and exits 0 with `PR #<N> <state> — watch complete` once the PR is
-     merged or closed.
+   - Attaches a persistent `gh event listen` stream on the PR before its initial poll for immediate
+     wakeups (coalescing bursts into one conditional poll pass and running a `--safety-interval`
+     safety poll, default 600s), and falls back transparently to `--interval` polling (default 90s)
+     when the event stream is unavailable, exits, or is disabled (`--no-events` or
+     `MONITOR_POLL_EVENTS=0`). Exits 0 with `PR #<N> <state> — watch complete` once the PR is
+     merged or closed. With several PRs, that line marks one PR leaving the watch, and the watch
+     exits 0 after the last PR's line.
    - Exits 2 with a `RATE-LIMITED` line on a rate-limit error. Re-arm only after the wait the
      [API budget](../../../reference/providers/github/README.md#api-budget) sets.
    - Emits one `name: bucket` line for each check that newly reaches `pass`, `fail`, `skipping` or
@@ -184,10 +195,11 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
    - Emits a `COMMENT`, `INLINE-COMMENT` or `REVIEW` line for each new item on all three review
      surfaces (issue-level comments, inline review comments, review bodies), and advances its
      watermark only when every fetch succeeded, so a transient failure never skips a comment.
-   - Every 4th poll (about 4 minutes) runs the Gate 7 thread read through the plugin's
-     `scripts/source-control-review-threads` and emits `REVIEW-THREADS unresolved=<n>` when
-     the unresolved count, or `THREADS_UNPROVEN`, changes. Resolving a thread moves no check and
-     posts no comment, so the other reads never see it.
+   - Runs the Gate 7 thread read through the plugin's `scripts/source-control-review-threads`
+     immediately on a submitted-review event, on each safety poll, and every 4th poll in fallback
+     mode, emitting `REVIEW-THREADS unresolved=<n>` when the unresolved count, or
+     `THREADS_UNPROVEN`, changes. Resolving a thread moves no check and posts no comment, so the
+     other reads never see it.
    - It records the thread count on its first poll, and the checks as the baseline on the first poll
      whose check read succeeds, unless `--baseline` names a snapshot the script's snapshot run wrote. With one, the
      snapshot is the baseline: the first successful checks read emits a check finished in the live
@@ -318,7 +330,7 @@ read the lines after the file's marker line
 ([GitHub](../../../reference/providers/github/pull-request/monitor.md#poll-checks-over-rest)).
 Each line is `name: bucket` for a finished check, with the same rows and
 `pass|fail|skipping|cancel` buckets the CLI's checks list reports; a pending check gets no line.
-The read always covers commit statuses, which the check-runs endpoint omits. The Monitor watch always uses this read, since babysit-prs arms one watch per PR; a
+The read always covers commit statuses, which the check-runs endpoint omits. The Monitor watch always uses this read, and a session waiting on several PRs arms one watch over all of them (§3.0.1). A
 one-off read in a single session may keep the CLI's checks list, but a wait never uses a blocking
 watch (see "Waiting on a pending check" below).
 

@@ -2,6 +2,7 @@
 # shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_SERVER_URL
+export WIT_WRITE_SPACING_S=0
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -38,90 +39,90 @@ stub_hook() {
 gh() {
   local d="${GH_STUB_DIR:?}" args="$*" a n cid body login
   case "$args" in
-  *"--method PATCH"*)
-    for a in "$@"; do
-      case "$a" in repos/*/issues/comments/*) cid="${a##*/comments/}" ;; *) : ;; esac
-    done
-    printf 'PATCH %s\n' "$cid" >>"$d/calls.log"
-    n=$(($(cat "$d/patch.count" 2>/dev/null || printf '0') + 1))
-    printf '%s\n' "$n" >"$d/patch.count"
-    [[ ! -f "$d/patch-lost-$n" ]] || return 1
-    if [[ -f "$d/stateful" ]]; then
-      body="$(stub_body_arg "$@")"
-      jq -c --argjson id "$cid" --arg b "$body" 'map(if .id == $id then .body = $b else . end)' \
-        "$d/lease-comments" >"$d/lease-comments.tmp" && mv "$d/lease-comments.tmp" "$d/lease-comments"
-    fi
-    [[ ! -f "$d/patch-fails-$n" ]] || return 1
-    printf '%s\n' "${cid:-1}"
-    ;;
-  *"--method DELETE"*"/assignees"*)
-    login="$(stub_login_arg "$@")"
-    printf 'REMOVE_ASSIGNEE %s\n' "$login" >>"$d/calls.log"
-    if [[ -f "$d/stateful" ]]; then
-      jq -c --arg l "$login" 'map(select(. != $l))' "$d/assignees" >"$d/assignees.tmp" &&
-        mv "$d/assignees.tmp" "$d/assignees"
-    fi
-    cat "$d/assignees" 2>/dev/null || printf '[]\n'
-    ;;
-  *"--method POST"*"/assignees"*)
-    login="$(stub_login_arg "$@")"
-    printf 'ADD_ASSIGNEE %s\n' "$login" >>"$d/calls.log"
-    if [[ -f "$d/stateful" ]]; then
-      jq -c --arg l "$login" 'if index($l) then . else . + [$l] end' "$d/assignees" >"$d/assignees.tmp" &&
-        mv "$d/assignees.tmp" "$d/assignees"
-    fi
-    [[ ! -f "$d/assign-fails" ]] || return 1
-    cat "$d/assignees" 2>/dev/null || printf '[]\n'
-    ;;
-  *".assignees[].login"*)
-    n=$(($(cat "$d/assignees.count" 2>/dev/null || printf '0') + 1))
-    printf '%s\n' "$n" >"$d/assignees.count"
-    [[ ! -f "$d/assignees-fails-$n" ]] || return 1
-    cat "$d/assignees"
-    stub_hook "assignees-$n"
-    ;;
-  *"/actions/runs/"*)
-    [[ "$args" != *"-f body="* ]] || {
-      stub_post_comment "$@"
-      return
-    }
-    printf 'RUN_READ %s\n' "${args##*/actions/runs/}" >>"$d/calls.log"
-    [[ -f "$d/run-status" ]] || return 1
-    cat "$d/run-status"
-    ;;
-  *"/timeline"*) cat "$d/pr-activity" 2>/dev/null || printf '0\n' ;;
-  *"--paginate"*)
-    case "$args" in
-    *length*) cat "$d/comment-activity" 2>/dev/null || printf '0\n' ;;
-    *)
-      n=$(($(cat "$d/lease-comments.count" 2>/dev/null || printf '0') + 1))
-      printf '%s\n' "$n" >"$d/lease-comments.count"
-      [[ ! -f "$d/list-fails-$n" ]] || exit 1
-      stub_hook "list-$n"
-      if [[ -f "$d/lease-comments-$n" ]]; then cat "$d/lease-comments-$n"; else cat "$d/lease-comments"; fi
-      stub_hook "list-$n-after"
-      ;;
-    esac
-    ;;
-  *"issues/comments/"*)
-    if [[ -f "$d/stateful" ]]; then
+    *"--method PATCH"*)
       for a in "$@"; do
         case "$a" in repos/*/issues/comments/*) cid="${a##*/comments/}" ;; *) : ;; esac
       done
-      jq -c --argjson id "$cid" '.[] | select(.id == $id) | {body, issue: "1"}' "$d/lease-comments"
-    else
-      cat "$d/comment"
-    fi
-    ;;
-  *"api user"*)
-    printf 'API_USER\n' >>"$d/calls.log"
-    cat "$d/login" 2>/dev/null || printf 'alice\n'
-    ;;
-  *"-f body="*) stub_post_comment "$@" ;;
-  *)
-    printf 'gh-stub: unhandled: %s\n' "$args" >&2
-    return 90
-    ;;
+      printf 'PATCH %s\n' "$cid" >>"$d/calls.log"
+      n=$(($(cat "$d/patch.count" 2>/dev/null || printf '0') + 1))
+      printf '%s\n' "$n" >"$d/patch.count"
+      [[ ! -f "$d/patch-lost-$n" ]] || return 1
+      if [[ -f "$d/stateful" ]]; then
+        body="$(stub_body_arg "$@")"
+        jq -c --argjson id "$cid" --arg b "$body" 'map(if .id == $id then .body = $b else . end)' \
+          "$d/lease-comments" >"$d/lease-comments.tmp" && mv "$d/lease-comments.tmp" "$d/lease-comments"
+      fi
+      [[ ! -f "$d/patch-fails-$n" ]] || return 1
+      printf '%s\n' "${cid:-1}"
+      ;;
+    *"--method DELETE"*"/assignees"*)
+      login="$(stub_login_arg "$@")"
+      printf 'REMOVE_ASSIGNEE %s\n' "$login" >>"$d/calls.log"
+      if [[ -f "$d/stateful" ]]; then
+        jq -c --arg l "$login" 'map(select(. != $l))' "$d/assignees" >"$d/assignees.tmp" &&
+          mv "$d/assignees.tmp" "$d/assignees"
+      fi
+      cat "$d/assignees" 2>/dev/null || printf '[]\n'
+      ;;
+    *"--method POST"*"/assignees"*)
+      login="$(stub_login_arg "$@")"
+      printf 'ADD_ASSIGNEE %s\n' "$login" >>"$d/calls.log"
+      if [[ -f "$d/stateful" ]]; then
+        jq -c --arg l "$login" 'if index($l) then . else . + [$l] end' "$d/assignees" >"$d/assignees.tmp" &&
+          mv "$d/assignees.tmp" "$d/assignees"
+      fi
+      [[ ! -f "$d/assign-fails" ]] || return 1
+      cat "$d/assignees" 2>/dev/null || printf '[]\n'
+      ;;
+    *".assignees[].login"*)
+      n=$(($(cat "$d/assignees.count" 2>/dev/null || printf '0') + 1))
+      printf '%s\n' "$n" >"$d/assignees.count"
+      [[ ! -f "$d/assignees-fails-$n" ]] || return 1
+      cat "$d/assignees"
+      stub_hook "assignees-$n"
+      ;;
+    *"/actions/runs/"*)
+      [[ "$args" != *"-f body="* ]] || {
+        stub_post_comment "$@"
+        return
+      }
+      printf 'RUN_READ %s\n' "${args##*/actions/runs/}" >>"$d/calls.log"
+      [[ -f "$d/run-status" ]] || return 1
+      cat "$d/run-status"
+      ;;
+    *"/timeline"*) cat "$d/pr-activity" 2>/dev/null || printf '0\n' ;;
+    *"--paginate"*)
+      case "$args" in
+        *length*) cat "$d/comment-activity" 2>/dev/null || printf '0\n' ;;
+        *)
+          n=$(($(cat "$d/lease-comments.count" 2>/dev/null || printf '0') + 1))
+          printf '%s\n' "$n" >"$d/lease-comments.count"
+          [[ ! -f "$d/list-fails-$n" ]] || exit 1
+          stub_hook "list-$n"
+          if [[ -f "$d/lease-comments-$n" ]]; then cat "$d/lease-comments-$n"; else cat "$d/lease-comments"; fi
+          stub_hook "list-$n-after"
+          ;;
+      esac
+      ;;
+    *"issues/comments/"*)
+      if [[ -f "$d/stateful" ]]; then
+        for a in "$@"; do
+          case "$a" in repos/*/issues/comments/*) cid="${a##*/comments/}" ;; *) : ;; esac
+        done
+        jq -c --argjson id "$cid" '.[] | select(.id == $id) | {body, issue: "1"}' "$d/lease-comments"
+      else
+        cat "$d/comment"
+      fi
+      ;;
+    *"api user"*)
+      printf 'API_USER\n' >>"$d/calls.log"
+      cat "$d/login" 2>/dev/null || printf 'alice\n'
+      ;;
+    *"-f body="*) stub_post_comment "$@" ;;
+    *)
+      printf 'gh-stub: unhandled: %s\n' "$args" >&2
+      return 90
+      ;;
   esac
 }
 stub_post_comment() {

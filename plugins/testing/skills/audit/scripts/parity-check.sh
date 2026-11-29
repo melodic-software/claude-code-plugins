@@ -47,11 +47,11 @@ dump_engine() {
   local dir="$1" lang="$2" out="$3" id table vars
   if [[ -r "$dir/adapter-load.awk" ]]; then
     case "$lang" in
-    js) id=js-jest ;;
-    js-vitest) id=js-vitest ;;
-    py) id=py-pytest ;;
-    cs) id=cs-xunit ;;
-    *) return 2 ;;
+      js) id=js-jest ;;
+      js-vitest) id=js-vitest ;;
+      py) id=py-pytest ;;
+      cs) id=cs-xunit ;;
+      *) return 2 ;;
     esac
     table="$WORK/table.$$"
     awk -f "$dir/adapter-load.awk" "$dir"/../adapters/*.yaml >"$table" || return 2
@@ -71,12 +71,12 @@ for bin in gawk mawk; do
   ln -sf "$path_bin" "$shim/awk"
   version="$(PATH="$shim:$PATH" awk -W version 2>&1 | head -1)"
   case "$bin:$version" in
-  gawk:GNU\ Awk*) ;;
-  mawk:mawk*) ;;
-  *)
-    echo "ERROR: $bin shim resolved to: $version" >&2
-    exit 2
-    ;;
+    gawk:GNU\ Awk*) ;;
+    mawk:mawk*) ;;
+    *)
+      echo "ERROR: $bin shim resolved to: $version" >&2
+      exit 2
+      ;;
   esac
   legs=$((legs + 1))
 

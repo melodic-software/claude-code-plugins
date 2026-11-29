@@ -43,7 +43,7 @@ export function eligible(runs, { runId, event, trusted, ranks, scope = null }) {
       return false;
     }
     const other = scopeOf(run);
-    if (other !== null) {
+    if (other !== null || scope !== null) {
       const wake = run.actor?.id === Number(GITHUB_ACTIONS_BOT_ID) && run.triggering_actor?.id === run.actor.id && run.run_attempt === 1;
       return scope !== null && other !== "" && other === scope && (wake || startedByHuman(trusted, run));
     }

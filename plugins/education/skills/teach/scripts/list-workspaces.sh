@@ -40,18 +40,18 @@ canonicalize() {
 
 if [[ "${1:-}" == "--default-root" ]]; then
   case "$(uname -s)" in
-  Darwin)
-    docs="$HOME/Documents"
-    ;;
-  MINGW* | MSYS* | CYGWIN*)
-    win="$(powershell.exe -NoProfile -Command "[Environment]::GetFolderPath('MyDocuments')" 2>/dev/null | tr -d '\r')"
-    [[ -n "$win" ]] || exit 1
-    docs="$(cygpath -u "$win" 2>/dev/null)" || exit 1
-    ;;
-  *)
-    command -v xdg-user-dir >/dev/null 2>&1 || exit 1
-    docs="$(xdg-user-dir DOCUMENTS 2>/dev/null)" || exit 1
-    ;;
+    Darwin)
+      docs="$HOME/Documents"
+      ;;
+    MINGW* | MSYS* | CYGWIN*)
+      win="$(powershell.exe -NoProfile -Command "[Environment]::GetFolderPath('MyDocuments')" 2>/dev/null | tr -d '\r')"
+      [[ -n "$win" ]] || exit 1
+      docs="$(cygpath -u "$win" 2>/dev/null)" || exit 1
+      ;;
+    *)
+      command -v xdg-user-dir >/dev/null 2>&1 || exit 1
+      docs="$(xdg-user-dir DOCUMENTS 2>/dev/null)" || exit 1
+      ;;
   esac
   [[ -n "$docs" && -d "$docs" ]] || exit 1
   docs_canonical="$(canonicalize "$docs")"

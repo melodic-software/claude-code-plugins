@@ -82,6 +82,15 @@ test("a read refused on a rate limit waits for retry-after, the reset, or 60 s f
   assert.deepEqual(bare.slept, [60_000]);
 });
 
+test("a read refused for abuse detection waits the secondary minute; one refused with retry-after on a spent window waits for the reset", async () => {
+  const abuse = limited([{ status: 403, body: '{"message":"You have triggered an abuse detection mechanism."}' }, { status: 200 }]);
+  assert.equal((await abuse.send("https://api/x")).status, 200);
+  assert.deepEqual(abuse.slept, [60_000]);
+  const spent = limited([{ status: 403, headers: { "retry-after": "5", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1090" } }, { status: 200 }], { clock: 1_000_000 });
+  assert.equal((await spent.send("https://api/x")).status, 403, "the 90 s to the reset is past the 60 s budget, so the read is not sent again");
+  assert.deepEqual(spent.slept, []);
+});
+
 test("a 403 that names no rate limit, and a write refused on one, are returned at once", async () => {
   const h = limited([{ status: 403, body: '{"message":"Resource not accessible by integration"}' }, { status: 429, headers: { "retry-after": "1" } }]);
   assert.equal((await h.send("https://api/x")).status, 403);

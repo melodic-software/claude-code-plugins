@@ -214,7 +214,7 @@ lib/plugin-options.mjs
 # the duplication audit: the channel-F settings reader and every copy, the
 # harness-ops, plugin-profiles, plugin-diagnostics and external-agents ones at the path above, the
 # source-control and corrections ones at paths of their own.
-lib/plugin-options.mjs -> plugins/source-control/skills/babysit-loop/scripts/operator-options.mjs plugins/source-control/skills/pull-request/scripts/plugin-options.mjs plugins/corrections/scripts/lib/plugin-options.mjs plugins/harness-ops/lib/plugin-options.mjs plugins/plugin-profiles/lib/plugin-options.mjs plugins/plugin-diagnostics/lib/plugin-options.mjs plugins/external-agents/lib/plugin-options.mjs plugins/debugging/lib/plugin-options.mjs plugins/discovery/lib/plugin-options.mjs plugins/machine-health/lib/plugin-options.mjs plugins/work-items/lib/plugin-options.mjs plugins/formal-verification/lib/plugin-options.mjs plugins/playbooks/lib/plugin-options.mjs plugins/education/lib/plugin-options.mjs plugins/event-storming/lib/plugin-options.mjs plugins/knowledge/lib/plugin-options.mjs plugins/review/lib/plugin-options.mjs
+lib/plugin-options.mjs -> plugins/source-control/skills/babysit-loop/scripts/operator-options.mjs plugins/source-control/skills/pull-request/scripts/plugin-options.mjs plugins/corrections/scripts/lib/plugin-options.mjs plugins/harness-ops/lib/plugin-options.mjs plugins/plugin-profiles/lib/plugin-options.mjs plugins/plugin-diagnostics/lib/plugin-options.mjs plugins/external-agents/lib/plugin-options.mjs plugins/debugging/lib/plugin-options.mjs plugins/discovery/lib/plugin-options.mjs plugins/machine-health/lib/plugin-options.mjs plugins/work-items/lib/plugin-options.mjs plugins/formal-verification/lib/plugin-options.mjs plugins/playbooks/lib/plugin-options.mjs plugins/education/lib/plugin-options.mjs plugins/event-storming/lib/plugin-options.mjs plugins/knowledge/lib/plugin-options.mjs plugins/review/lib/plugin-options.mjs plugins/architecture/lib/plugin-options.mjs plugins/planning/lib/plugin-options.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/enabled-plugin-roots.mjs, which harness-ops and plugin-diagnostics carry at this path.
@@ -652,6 +652,15 @@ scripts/docs-cache.sh
 lib/docs-cache.sh -> plugins/*/scripts/docs-cache.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/docs-cache-notes.sh, carried beside each copy of docs-cache.sh, which
+# sources it for untrusted-block framing, summaries, notes, and note GC.
+scripts/docs-cache-notes.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
+# duplication audit: the root canonical and the copies.
+lib/docs-cache-notes.sh -> plugins/*/scripts/docs-cache-notes.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/fetch-docs-generic.sh, carried beside each copy of fetch-docs.sh, which
 # sources it for the generic profile.
 scripts/fetch-docs-generic.sh
@@ -1028,3 +1037,15 @@ hooks/mod-hook-enabled.ts
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
 # duplication audit: the root canonical and the copies.
 lib/mod-hook-enabled.ts -> plugins/*/hooks/mod-hook-enabled.ts
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/chat-surface.sh, the chat surface resolver.
+lib/chat-surface.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/chat-surface.env, the resolver's variable names and entrypoint values.
+lib/chat-surface.env
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/chat-surface/mobile.md, the general phone rules.
+reference/chat-surface/mobile.md

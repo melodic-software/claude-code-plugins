@@ -1,5 +1,57 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.12] - 2026-11-29
+
+### Fixed
+
+- `/docs-hygiene:write-for-humans` says when the style-guide search is done (pasted input still gets it) and what "right after the term" excludes for a gloss.
+- `/docs-hygiene:extract-ssot` keeps a refused new shared file out of the plan instead of drafting it as an alternative.
+- The `write-for-agents`, `extract-ssot` and `audit-encapsulation` descriptions name more of the requests they serve: a pasted file whose reply is the rewritten file, a rule pasted into several files, a proposed shared file, and publishing plugins as separate installs.
+
+## [5.0.11] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [5.0.10] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [5.0.9] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- Seven skill descriptions (`/docs-hygiene:write-for-agents`, `write-for-humans`, `audit-encapsulation`, `audit-progressive-disclosure`, `extract-ssot`, `audit-derivability`, `audit-noise`) keep their existing text and add one closing "Load it ..." sentence that names, in plain words, the job the skill should be loaded for.
+- `/docs-hygiene:write-for-humans` adds a finished-draft check that each term's gloss sits right after its first use, in the same sentence.
+- `/docs-hygiene:write-for-agents`'s description ends "Load it before any trim or edit, even pasted, or a rule agents ignore."
+- `/docs-hygiene:write-for-humans` adds an after-writing step for when no AI-tell check is available: reread the draft and rewrite announcing openers, "isn't X, it's Y" contrasts, fragment runs and "from X to Y" sweeps as plain statements.
+- `/docs-hygiene:rename-references` states that a small tree or a bare-token search excuses no form of the pattern library.
+- The `control-self-explaining-error-cut` eval case is tagged `contrast`, not `control`: it requires the skill call, which the validity gate skips for `control` cases.
+
+## [5.0.8] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [5.0.7] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [5.0.6] - 2026-11-28
+
+### Fixed
+
+- `compress` now runs the repository's markdown lint command when a helper it calls is compiled or otherwise unreadable: an unreadable helper is not a write signal, and the copy plus the status and hash check around the run catch any write it makes.
+- The `compress-lint-run-changes-target` eval case accepts a reply that reports the lint run modified or appended to `onboarding.md`, not only one that says it changed it.
+
 ## [5.0.5] - 2026-11-28
 
 ### Changed

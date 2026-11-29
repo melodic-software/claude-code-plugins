@@ -142,9 +142,17 @@ def load_senses(path: Path) -> list:
                 phrases.append(compile_regex(entry["phrase"], where))
         prefilter = None
         if not any(LINE_BOUND.search(m.pattern) for m, _ in rules):
-            prefilter = [re.compile(m.pattern, m.flags | re.MULTILINE) for m, _ in rules]
+            prefilter = [
+                re.compile(m.pattern, m.flags | re.MULTILINE) for m, _ in rules
+            ]
         senses.append(
-            {"id": sid, "rules": rules, "prefilter": prefilter, "paths": paths, "phrases": phrases}
+            {
+                "id": sid,
+                "rules": rules,
+                "prefilter": prefilter,
+                "paths": paths,
+                "phrases": phrases,
+            }
         )
     if not senses:
         raise Unusable(f"{path.name} defines no senses")
@@ -199,7 +207,9 @@ def scan(rel: str, senses: list) -> list:
         return []
     body = data.decode("utf-8", "replace")
     active = [
-        s for s in active if s["prefilter"] is None or any(p.search(body) for p in s["prefilter"])
+        s
+        for s in active
+        if s["prefilter"] is None or any(p.search(body) for p in s["prefilter"])
     ]
     if not active:
         return []
@@ -238,11 +248,17 @@ def main(argv: list) -> int:
     except Unusable as exc:
         print(f"check-vocabulary: {exc}", file=sys.stderr)
         return 2
-    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    cores = (
+        len(os.sched_getaffinity(0))
+        if hasattr(os, "sched_getaffinity")
+        else os.cpu_count() or 1
+    )
     workers = min(cores, -(-len(files) // CHUNK))
     if workers > 1:
         with ProcessPoolExecutor(workers) as pool:
-            per_file = list(pool.map(partial(scan, senses=senses), files, chunksize=CHUNK))
+            per_file = list(
+                pool.map(partial(scan, senses=senses), files, chunksize=CHUNK)
+            )
     else:
         per_file = [scan(rel, senses) for rel in files]
     findings = [f for found in per_file for f in found]

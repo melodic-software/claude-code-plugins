@@ -78,7 +78,10 @@ def check_repository(path: str, repository, seeds: list) -> None:
         )
     seed_url = repository["seed_url"]
     if not isinstance(seed_url, str) or normalize_url(seed_url) != seed_url:
-        fail(2, f"discovery output {path!r} repository.seed_url {seed_url!r} is not normalized.")
+        fail(
+            2,
+            f"discovery output {path!r} repository.seed_url {seed_url!r} is not normalized.",
+        )
     if seed_url not in seeds:
         fail(
             2,

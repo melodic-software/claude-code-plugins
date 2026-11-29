@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-tidying/skills/remove-comments/actions/audit.md plugins/code-tidying/scripts/generated-marker.ere plugins/code-tidying/scripts/code-extensions.txt plugins/code-tidying/scripts/code-shebang.ere
+# test-scope: plugins/code-tidying/skills/remove-comments/actions/audit.md plugins/code-tidying/scripts/generated-marker.ere plugins/code-tidying/scripts/code-extensions.txt plugins/code-tidying/scripts/code-shebang.ere plugins/code-tidying/scripts/comment-census.py
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -32,14 +32,14 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "contains: $3" "$2" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "absent: $3" "present" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "absent: $3" "present" ;;
+    *) pass "$1" ;;
   esac
 }
 
@@ -117,16 +117,13 @@ assert_not_contains "code identifier 'previously' (no comment) not flagged" "$cl
 assert_not_contains "UTF-8 / SHA-256 not a ticket ref" "$clean_out" "Finding shape: ticket-pr-residue"
 assert_not_contains "sanctioned TODO(#123) not flagged" "$clean_out" "Finding line: 5"
 
-
 strings_out="$(bash "$DETECT" "$STRINGS")"
 assert_not_contains "residue words inside a quoted URL are not flagged" "$strings_out" "Finding line: 1"
 assert_contains "real comment after a closed string is still flagged" "$strings_out" "Finding line: 2"
 assert_contains "apostrophe in comment prose does not suppress residue" "$strings_out" "Finding line: 3"
 
-
 ticket_out="$(bash "$DETECT" "$TICKET")"
 assert_contains "bare JIRA-123 key detected" "$ticket_out" "Finding shape: ticket-pr-residue"
-
 
 opt_out="$(bash "$DETECT" "$OPTOUT")"
 assert_contains "control residue still detected" "$opt_out" "Finding shape: plan-reference"
@@ -168,7 +165,6 @@ assert_not_contains "relative target is not reported as files=0" "$rel_out" "fil
 printf '%s\n' "rel.py" >"$SUBDIR/rel-paths.txt"
 relpf_out="$(cd "$SUBDIR" && bash "$DETECT" --paths-file rel-paths.txt)"
 assert_contains "relative --paths-file target audited from subdir cwd" "$relpf_out" "Finding shape: history-narration"
-
 
 REPO9="$TEST_TMPDIR/repo9"
 mkdir -p "$REPO9"
@@ -217,7 +213,6 @@ git -C "$REPO12" add -N new.py
 worktree_rename_out="$(cd "$REPO12" && bash "$DETECT")"
 assert_not_contains "worktree-column rename is not reported as files=0" "$worktree_rename_out" "files=0"
 assert_contains "worktree-column rename resolves to the new path" "$worktree_rename_out" "Summary file: new.py"
-
 
 SKILL_MD="$SCRIPT_DIR/../actions/audit.md"
 PREVIEW_SCRIPT="$SCRIPT_DIR/../../../scripts/changed-code-files.sh"
@@ -269,11 +264,11 @@ else
     for audited in ${audited_paths[@]+"${audited_paths[@]}"}; do
       [[ -z "$audited" ]] && continue
       case "$skill_out" in
-      *"$audited"*) ;;
-      *)
-        parity_ok=0
-        printf '  detect.sh audited but preview missed: %s\n' "$audited" >&2
-        ;;
+        *"$audited"*) ;;
+        *)
+          parity_ok=0
+          printf '  detect.sh audited but preview missed: %s\n' "$audited" >&2
+          ;;
       esac
     done
     if [[ "$parity_ok" -eq 1 ]]; then
@@ -475,7 +470,6 @@ assert_contains "origin-note reports the branch-bearing line" "$origin_both_out"
 assert_contains "ticket-pr-residue reports the same line" "$origin_both_out" "Finding shape: ticket-pr-residue"
 assert_contains "double-fire is one T1 and one T2" "$origin_both_out" "T1=1 T2=1 T3=0"
 
-
 PROSE_NEG="$TEST_TMPDIR/prose-neg.yml"
 cat >"$PROSE_NEG" <<'EOF'
 # runs on every pull request before merge
@@ -492,7 +486,6 @@ cat >"$FEATURE_BRANCH" <<'EOF'
 EOF
 feature_branch_out="$(bash "$DETECT" "$FEATURE_BRANCH")"
 assert_contains "from the feature branch is ticket-pr-residue" "$feature_branch_out" "Finding shape: ticket-pr-residue"
-
 
 CUE_N=0
 cue_file() {
@@ -615,14 +608,16 @@ expect_shape "the old after replaces the old still counts" "replaces the old tok
 expect_no_shape "identifier is not a comment" 'the_old_shared = 1' history-narration-weak
 
 wrap_fixture() {
-  local f="$TEST_TMPDIR/wrap-$1.py"
+  local ext="${2:-py}"
+  local f="$TEST_TMPDIR/wrap-$1.$ext"
   cat >"$f"
   printf '%s' "$f"
 }
 wrap_count() { grep -c '^Finding shape:' <<<"$1" || true; }
 assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture basic <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture basic <<'EOF'
 x = 1
 # grouped for speed (ci-perf Phase
 # 6b) and nothing else
@@ -635,7 +630,8 @@ assert_not_contains "wrapped finding is not repeated on the second line" "$wrap_
 assert_contains "wrapped excerpt shows both halves" "$wrap_out" "Finding excerpt: grouped for speed (ci-perf Phase 6b) and nothing else"
 assert_contains "wrapped finding is counted once" "$wrap_out" "T1=0 T2=1 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture tier1 <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture tier1 <<'EOF'
 # tuned as you
 # asked last week
 EOF
@@ -643,14 +639,16 @@ EOF
 assert_contains "wrapped tier-1 cue is found" "$wrap_out" "Finding shape: conversational-antecedent"
 assert_contains "wrapped tier-1 cue sits on the first line" "$wrap_out" "Finding line: 1"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture slashes <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture slashes js <<'EOF'
 // used
 // to be a list
 EOF
 )")"
 assert_contains "wrapped cue over // comments" "$wrap_out" "Finding shape: history-narration"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture block <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture block js <<'EOF'
 /*
  * the old
  * shared group is gone
@@ -660,14 +658,16 @@ EOF
 assert_contains "wrapped cue over block-comment lines" "$wrap_out" "Finding shape: history-narration-weak"
 assert_contains "block-comment finding sits on the first line" "$wrap_out" "Finding line: 2"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture once <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture once <<'EOF'
 # keeps the order as before
 # for every caller
 EOF
 )")"
 assert_eq "a single-line finding is not reported again when joined" "1" "$(wrap_count "$wrap_out")"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture both <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture both <<'EOF'
 # as before, see PR #45
 # and the old shared group
 EOF
@@ -676,7 +676,8 @@ assert_eq "two lines with own findings give three findings" "3" "$(wrap_count "$
 first_line="$(grep -m1 '^Finding line:' <<<"$wrap_out")"
 assert_eq "own findings keep line order" "Finding line: 1" "$first_line"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture nojoin <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture nojoin <<'EOF'
 # grouped (ci-perf Phase
 value = 6
 # 6b) ends here
@@ -688,14 +689,16 @@ EOF
 )")"
 assert_contains "no join across code or a blank comment line" "$wrap_out" "T1=0 T2=0 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture trailing <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture trailing <<'EOF'
 # grouped (ci-perf Phase
 value = 6  # 6b) ends here
 EOF
 )")"
 assert_contains "code line with a trailing comment starts no join" "$wrap_out" "T1=0 T2=0 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture ignore <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture ignore <<'EOF'
 # grouped (ci-perf Phase
 # 6b) ends here comment-residue-ignore
 # ok (ci-perf Phase comment-residue-ignore
@@ -707,20 +710,21 @@ EOF
 )")"
 assert_contains "opt-out marker suppresses a joined finding" "$wrap_out" "T1=0 T2=0 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(wrap_fixture license <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture license <<'EOF'
 # SPDX-License-Identifier: MIT
 # vendored: ported
 # from upstream
 EOF
 )")"
 assert_contains "wrapped origin cue inside a license block is exempt" "$wrap_out" "T1=0 T2=0 T3=0"
-wrap_out="$(bash "$DETECT" "$(wrap_fixture originwrap <<'EOF'
+wrap_out="$(bash "$DETECT" "$(
+  wrap_fixture originwrap <<'EOF'
 # vendored: ported
 # from upstream
 EOF
 )")"
 assert_contains "wrapped origin cue outside a license block is found" "$wrap_out" "Finding shape: origin-note"
-
 
 REPOUP="$TEST_TMPDIR/repoup"
 mkdir -p "$REPOUP/gen"
@@ -761,7 +765,6 @@ assert_exit "--exclude-from with a missing file exits 2" 2 "$ex_missing_exit"
 ex_noval_exit=0
 timeout 10 bash "$DETECT" --exclude-from >/dev/null 2>&1 || ex_noval_exit=$?
 assert_exit "--exclude-from with no value exits 2" 2 "$ex_noval_exit"
-
 
 WORK="$TEST_TMPDIR/workaround.sh"
 cat >"$WORK" <<'EOF'
@@ -819,7 +822,6 @@ assert_contains "tidy's old #14 example is flagged" "$(bash "$DETECT" "$TIDY_OLD
 TIDY_NEW="$TEST_TMPDIR/tidy-new.cs"
 printf '%s\n' '// Workaround: the IDE locks analyzer DLLs; output to bin/cli/ when not building inside it, and remove when the IDE releases the lock after a build' >"$TIDY_NEW"
 assert_contains "tidy's new #14 example is not flagged" "$(bash "$DETECT" "$TIDY_NEW")" "T1=0 T2=0 T3=0"
-
 
 REPOADD="$TEST_TMPDIR/repoadd"
 mkdir -p "$REPOADD"
@@ -885,17 +887,17 @@ for ((i = 1; i <= 300; i++)); do printf '# counter %s\nx%s = %s\n' "$i" "$i" "$i
 git -C "$REPOCOST" add -A
 git -C "$REPOCOST" -c user.email=t@example.com -c user.name=t commit -qm base
 printf '%s\n' '# used to buffer writes' >>"$REPOCOST/big.py"
-detect_calls() { grep -cE '^\++ cr_detect_shapes_text( |$)' "$1" || true; }
+detect_calls() { sed -n 's/^detect-comments: shape_calls=\([0-9]*\)$/\1/p' "$1" | head -n 1; }
 
-cost_out="$(cd "$REPOCOST" && PS4='+ ' bash -x "$DETECT" --added-since HEAD 2>"$TEST_TMPDIR/cost-added.trace")"
+cost_out="$(cd "$REPOCOST" && DETECT_TRACE_CALLS=1 bash "$DETECT" --added-since HEAD 2>"$TEST_TMPDIR/cost-added.trace")"
 assert_contains "--added-since finds the one added line of a large file" "$cost_out" "Finding line: 601"
 cost_added="$(detect_calls "$TEST_TMPDIR/cost-added.trace")"
-(cd "$REPOCOST" && PS4='+ ' bash -x "$DETECT" big.py >/dev/null 2>"$TEST_TMPDIR/cost-whole.trace")
+(cd "$REPOCOST" && DETECT_TRACE_CALLS=1 bash "$DETECT" big.py >/dev/null 2>"$TEST_TMPDIR/cost-whole.trace")
 cost_whole="$(detect_calls "$TEST_TMPDIR/cost-whole.trace")"
-if [[ "$cost_whole" =~ ^[0-9]+$ ]] && ((cost_whole >= 601)); then
-  pass "the trace counts a detection call per line of a whole-file audit"
+if [[ "$cost_whole" =~ ^[0-9]+$ ]] && ((cost_whole == 301)); then
+  pass "the trace counts a detection call per comment line of a whole-file audit"
 else
-  fail "the trace counts a detection call per line of a whole-file audit" "at least 601" "$cost_whole"
+  fail "the trace counts a detection call per comment line of a whole-file audit" "exact 301" "$cost_whole"
 fi
 if [[ "$cost_added" =~ ^[0-9]+$ ]] && ((cost_added <= 10)); then
   pass "--added-since detection calls track the added lines, not the file length"
@@ -912,14 +914,14 @@ printf '<p>x</p>\n' >"$shared/page.html"
 printf 'x\n' >"$shared/legacy.kt"
 printf 'x\n' >"$shared/legacy.cc"
 printf 'x\n' >"$shared/notes.txt"
-kept="$(
-  # shellcheck source=lib/comment-shapes.sh
-  source "$SCRIPT_DIR/lib/comment-shapes.sh"
-  for f in tool old UPPER.CSS page.html legacy.kt legacy.cc notes.txt; do cr_is_code_file "$shared/$f" && printf '%s ' "$f"; done
-)"
-assert_contains "cr_is_code_file reads the shared extension list and shebang admission" "$kept" "tool UPPER.CSS page.html legacy.kt legacy.cc "
-assert_not_contains "cr_is_code_file admits no perl script" "$kept" "old"
-assert_not_contains "cr_is_code_file admits no unlisted extension" "$kept" "notes.txt"
+shared_out="$(bash "$DETECT" "$shared")"
+assert_contains "detect.sh admits extensionless bash shebang" "$shared_out" "Summary file: $shared/tool"
+assert_contains "detect.sh admits uppercase CSS extension" "$shared_out" "Summary file: $shared/UPPER.CSS"
+assert_contains "detect.sh admits HTML extension" "$shared_out" "Summary file: $shared/page.html"
+assert_contains "detect.sh admits Kotlin and C++ extensions" "$shared_out" "Summary file: $shared/legacy.kt"
+assert_contains "detect.sh admits legacy.cc extension" "$shared_out" "Summary file: $shared/legacy.cc"
+assert_not_contains "detect.sh admits no perl script" "$shared_out" "Summary file: $shared/old"
+assert_not_contains "detect.sh admits no unlisted extension" "$shared_out" "Summary file: $shared/notes.txt"
 
 gitdir="$TEST_TMPDIR/gitdir"
 mkdir -p "$gitdir/.git/hooks" "$gitdir/src/.git"
@@ -930,14 +932,79 @@ gitdir_out="$(bash "$DETECT" "$gitdir")"
 assert_contains "a directory target audits its own code files" "$gitdir_out" "Summary file: $gitdir/src/run.sh"
 assert_not_contains "a directory target never reads a file under a .git segment" "$gitdir_out" "/.git/"
 gitfile_out="$(bash "$DETECT" "$gitdir/.git/hooks/pre-commit")"
+
 assert_not_contains "a file target under a .git segment is not audited" "$gitfile_out" "Summary file:"
-html="$(
-  # shellcheck source=lib/comment-shapes.sh
-  source "$SCRIPT_DIR/lib/comment-shapes.sh"
-  cr_comment_text '<p>x</p> <!-- a note -->'
-  printf '%s' "$REPLY"
-)"
-assert_contains "cr_comment_text reads an HTML comment's text" "[$html]" "[ a note ]"
+COMPACT_PR="$TEST_TMPDIR/compact-pr.js"
+cat >"$COMPACT_PR" <<'EOF'
+// see PR123
+const a = 1;
+// fixed in MR7
+const b = 2;
+EOF
+compact_pr_out="$(bash "$DETECT" "$COMPACT_PR")"
+assert_contains "compact PR123/MR7 ticket references pass cue pre-filter" "$compact_pr_out" "Summary total: files=1 T1=0 T2=2 T3=0"
+
+add_dot_out="$(cd "$REPOADD" && bash "$DETECT" --added-since HEAD .)"
+assert_contains "--added-since with dot target normalizes path and finds added line" "$add_dot_out" "Summary total: files=1 T1=0 T2=1 T3=0"
+add_rel_dot_out="$(cd "$REPOADD" && bash "$DETECT" --added-since HEAD ./old.py)"
+assert_contains "--added-since with ./file target normalizes path and finds added line" "$add_rel_dot_out" "Summary total: files=1 T1=0 T2=1 T3=0"
+
+if command -v python3 >/dev/null 2>&1 && python3 -c '' >/dev/null 2>&1; then
+  PY=python3
+else
+  PY=python
+fi
+
+json_out="$(bash "$DETECT" --json "$ALL_SHAPES")"
+json_ok="$("$PY" -c '
+import json, sys
+d = json.loads(sys.argv[1])
+assert set(d.keys()) >= {"findings", "files", "totals", "notes"}
+assert d["totals"]["files"] == 1
+assert d["totals"]["t1"] == 3 and d["totals"]["t2"] == 1
+assert len(d["findings"]) == 4
+for f in d["findings"]:
+    assert set(f.keys()) == {"file", "tier", "shape", "line", "excerpt"}
+print("ok")
+' "$json_out" 2>&1)"
+assert_eq "--json emits valid structured schema" "ok" "$json_ok"
+
+empty_json="$(bash "$DETECT" --json "$MD_FIXTURE")"
+empty_json_ok="$("$PY" -c '
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["totals"] == {"files": 0, "t1": 0, "t2": 0, "t3": 0}
+assert d["findings"] == [] and d["files"] == [] and d["notes"]
+print("ok")
+' "$empty_json" 2>&1)"
+assert_eq "--json with zero code targets emits valid empty object" "ok" "$empty_json_ok"
+
+repo_flag_out="$(cd "$TEST_TMPDIR" && bash "$DETECT" --repo "$REPO9" --json)"
+repo_flag_ok="$("$PY" -c '
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["totals"]["files"] == 1
+assert d["files"][0]["file"] == "my helper.py"
+assert d["totals"]["t1"] == 3
+print("ok")
+' "$repo_flag_out" 2>&1)"
+assert_eq "--repo discovers targets inside the target repository from another cwd" "ok" "$repo_flag_ok"
+
+bad_repo_rc=0
+bash "$DETECT" --repo "$TEST_TMPDIR/no-such-dir" >/dev/null 2>&1 || bad_repo_rc=$?
+assert_exit "--repo with a non-directory exits 2" 2 "$bad_repo_rc"
+missing_repo_rc=0
+timeout 10 bash "$DETECT" --repo >/dev/null 2>&1 || missing_repo_rc=$?
+assert_exit "--repo with missing value exits 2" 2 "$missing_repo_rc"
+
+DETECT_PY="$SCRIPT_DIR/detect-comments.py"
+DIR_TARGET_FS="$TEST_TMPDIR/dir-target"
+if command -v cygpath >/dev/null 2>&1; then
+  DETECT_PY="$(cygpath -m "$DETECT_PY")"
+  DIR_TARGET_FS="$(cygpath -m "$DIR_TARGET_FS")"
+fi
+paired_out="$(printf '/virtual/posix-dir\0%s\0' "$DIR_TARGET_FS" | "$PY" "$DETECT_PY" --paired-targets)"
+assert_contains "--paired-targets preserves POSIX display paths while reading filesystem paths" "$paired_out" "Summary file: /virtual/posix-dir/nested/inner.py | T1=3 T2=1 T3=0"
 
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed, %d host skip(s).\n' "$CASE_NUM" "$SKIPPED"

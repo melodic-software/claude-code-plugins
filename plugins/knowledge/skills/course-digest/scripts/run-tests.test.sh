@@ -2,7 +2,10 @@
 set -euo pipefail
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-tests.sh"
-fail() { echo "FAIL: $*" >&2; exit 1; }
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
 
 out="$(bash "$SCRIPT" --help 2>/dev/null)" || fail "--help exited nonzero"
 [[ "$out" == *"usage: run-tests.sh"* ]] || fail "--help printed no usage on stdout"

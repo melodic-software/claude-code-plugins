@@ -535,9 +535,7 @@ class ClaudeHarnessClassifier:
     ) -> dict[str, Classification]:
         return {}
 
-    def classify_entry(
-        self, path: Path, st: os.stat_result
-    ) -> Classification | None:
+    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
         return self._by_path.get(str(path))
 
 
@@ -608,9 +606,7 @@ class TmpProducerClassifier:
     ) -> dict[str, Classification]:
         return {}
 
-    def classify_entry(
-        self, path: Path, st: os.stat_result
-    ) -> Classification | None:
+    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
         return self._by_path.get(str(path))
 
 
@@ -721,9 +717,7 @@ class SupersededVersionClassifier:
     ) -> dict[str, Classification]:
         return self.classify_parent(directory, entries, require_dotted=True)
 
-    def classify_entry(
-        self, path: Path, st: os.stat_result
-    ) -> Classification | None:
+    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
         return None
 
 
@@ -745,9 +739,7 @@ class DanglingSymlinkClassifier:
     ) -> dict[str, Classification]:
         return {}
 
-    def classify_entry(
-        self, path: Path, st: os.stat_result
-    ) -> Classification | None:
+    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
         if not stat.S_ISLNK(st.st_mode) or path.exists():
             return None
         producer = next(
@@ -788,9 +780,7 @@ class DictClassifierAdapter:
     ) -> dict[str, Classification]:
         return {}
 
-    def classify_entry(
-        self, path: Path, st: os.stat_result
-    ) -> Classification | None:
+    def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
         return self._by_path.get(str(path))
 
 

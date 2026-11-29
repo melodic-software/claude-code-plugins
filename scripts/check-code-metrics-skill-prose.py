@@ -49,7 +49,9 @@ def expected_phrases(defaults: dict) -> list[tuple[str, str]]:
     measures = f"{SKILLS}/principles/reference/measures.md"
     audit_coverage = f"{SKILLS}/audit-coverage/SKILL.md"
     setup = f"{SKILLS}/setup/SKILL.md"
-    min_tokens = f"`duplication.min_tokens` (default {_render(duplication['min_tokens'])})"
+    min_tokens = (
+        f"`duplication.min_tokens` (default {_render(duplication['min_tokens'])})"
+    )
     min_lines = f"`duplication.min_lines` (default {_render(duplication['min_lines'])})"
     return [
         (audit_duplication, min_tokens),
@@ -121,21 +123,27 @@ def main(argv: list[str]) -> int:
         print(f"check-code-metrics-skill-prose.py: {exc}", file=sys.stderr)
         return 2
     if not isinstance(defaults, dict):
-        print("check-code-metrics-skill-prose.py: defaults root is not an object", file=sys.stderr)
+        print(
+            "check-code-metrics-skill-prose.py: defaults root is not an object",
+            file=sys.stderr,
+        )
         return 2
     problems = check(args.root, defaults)
     if problems:
         for problem in problems:
             print(f"check-code-metrics-skill-prose.py: {problem}", file=sys.stderr)
         return 1
-    print(f"check-code-metrics-skill-prose.py: {len(expected_phrases(defaults))} prose defaults match")
+    print(
+        f"check-code-metrics-skill-prose.py: {len(expected_phrases(defaults))} prose defaults match"
+    )
     return 0
 
 
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            "check-code-metrics-skill-prose.py needs Python %d.%d or later" % MIN_PYTHON,
+            "check-code-metrics-skill-prose.py needs Python %d.%d or later"
+            % MIN_PYTHON,
             file=sys.stderr,
         )
         sys.exit(2)

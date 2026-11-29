@@ -54,17 +54,17 @@ MEASURE=spawns BYTES=0 SEED=0 SETUP="" CHECK=""
 EXTRA_ENV=()
 while (($#)); do
   case "$1" in
-  --measure) MEASURE="${2:-}" ;;
-  --transcript-bytes) BYTES="${2:-}" ;;
-  --env) EXTRA_ENV+=("${2:-}") ;;
-  --setup) SETUP="${2:-}" ;;
-  --check) CHECK="${2:-}" ;;
-  --seed)
-    SEED=1
-    shift
-    continue
-    ;;
-  *) usage ;;
+    --measure) MEASURE="${2:-}" ;;
+    --transcript-bytes) BYTES="${2:-}" ;;
+    --env) EXTRA_ENV+=("${2:-}") ;;
+    --setup) SETUP="${2:-}" ;;
+    --check) CHECK="${2:-}" ;;
+    --seed)
+      SEED=1
+      shift
+      continue
+      ;;
+    *) usage ;;
   esac
   (($# >= 2)) || usage
   shift 2

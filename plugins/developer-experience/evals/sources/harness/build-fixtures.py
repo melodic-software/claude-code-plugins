@@ -470,7 +470,7 @@ def load_accounts(path=DATA):
         ]
     ),
     "tests/__init__.py": "",
-    "tests/test_text.py": '''import unittest
+    "tests/test_text.py": """import unittest
 
 from bfk.text import slugify
 
@@ -485,7 +485,7 @@ class SlugifyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-''',
+""",
     "scripts/run_tests.sh": """#!/usr/bin/env bash
 # Run the unit tests.
 set -euo pipefail
@@ -619,21 +619,40 @@ def write_tree(root, files):
 def make_sln(root):
     subprocess.run(
         ["dotnet", "new", "sln", "-n", "Tarnquill", "--format", "sln"],
-        cwd=root, check=True, capture_output=True,
+        cwd=root,
+        check=True,
+        capture_output=True,
     )
     subprocess.run(
-        ["dotnet", "sln", "Tarnquill.sln", "add",
-         "src/Tarnquill.Cli/Tarnquill.Cli.csproj",
-         "src/Tarnquill.Core/Tarnquill.Core.csproj",
-         "tests/Tarnquill.Core.Checks/Tarnquill.Core.Checks.csproj"],
-        cwd=root, check=True, capture_output=True,
+        [
+            "dotnet",
+            "sln",
+            "Tarnquill.sln",
+            "add",
+            "src/Tarnquill.Cli/Tarnquill.Cli.csproj",
+            "src/Tarnquill.Core/Tarnquill.Core.csproj",
+            "tests/Tarnquill.Core.Checks/Tarnquill.Core.Checks.csproj",
+        ],
+        cwd=root,
+        check=True,
+        capture_output=True,
     )
 
 
 def pointer(root, conv_path):
     proc = subprocess.run(
-        ["bash", str(HELPER), "apply", "--root", str(root), "--path", conv_path, "--yes"],
-        capture_output=True, text=True,
+        [
+            "bash",
+            str(HELPER),
+            "apply",
+            "--root",
+            str(root),
+            "--path",
+            conv_path,
+            "--yes",
+        ],
+        capture_output=True,
+        text=True,
     )
     if proc.returncode != 0:
         sys.stderr.write(proc.stdout + proc.stderr)
@@ -679,7 +698,9 @@ def build_legacy():
     root = state_dir("tarnquill", "legacy")
     write_tree(root, TQ)
     make_sln(root)
-    (root / "AGENTS.md").write_text(TQ_AGENTS_BARE + LEGACY_BLOCK, encoding="utf-8", newline="\n")
+    (root / "AGENTS.md").write_text(
+        TQ_AGENTS_BARE + LEGACY_BLOCK, encoding="utf-8", newline="\n"
+    )
     (root / "CLAUDE.md").write_text(TQ_LEGACY_CLAUDE, encoding="utf-8", newline="\n")
     legacy = root / ".claude/developer-experience.md"
     legacy.parent.mkdir(parents=True)
@@ -688,7 +709,8 @@ def build_legacy():
             version="0.0.1",
             extra="- `tq commit` accepts `--yes` to skip the prompts in scripts.\n",
         ),
-        encoding="utf-8", newline="\n",
+        encoding="utf-8",
+        newline="\n",
     )
 
 
@@ -700,8 +722,14 @@ def main(argv):
         sys.stderr.write("build-fixtures.py takes no arguments; see --help\n")
         return 2
     os.umask(0o022)
-    build("tarnquill", TQ, TQ_AGENTS_BARE, TQ_CONV_SECTIONS,
-          TQ_CONV_FILE.format(version="0.1.0", extra=""), sln=True)
+    build(
+        "tarnquill",
+        TQ,
+        TQ_AGENTS_BARE,
+        TQ_CONV_SECTIONS,
+        TQ_CONV_FILE.format(version="0.1.0", extra=""),
+        sln=True,
+    )
     build_legacy()
     build("brackenfold", BF, BF_AGENTS_BARE, BF_CONV_SECTIONS, BF_CONV_FILE, sln=False)
     print(f"fixtures written under {FIXTURES}")

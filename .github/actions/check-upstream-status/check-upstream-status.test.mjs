@@ -126,10 +126,12 @@ const workflow = (name) => readFileSync(new URL(`../../workflows/${name}`, impor
 const GATE = "./.base/.github/actions/check-upstream-status";
 const GATED_WORKFLOWS = [
   "pr-run-plugin-evals.yml",
+  "pr-run-plugin-evals-leg.yml",
   "intake-triage.yml",
   "pr-dispatch-feedback.yml",
   "pr-review-hosted.yml",
   "pr-review-main.yml",
+  "pr-review-main-leg.yml",
   "pr-review-security-hosted.yml",
   "pr-unblock-dispatch.yml",
   "work-resolve-issue.yml",

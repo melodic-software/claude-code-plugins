@@ -3,7 +3,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 SECONDS_LIST="$ROOT/scripts/suite-seconds.txt"
-WHOLE_TREE_JOBS=("Lint Repo" "Lint Repo Tree" "Lint Shell" "Check Plugins" "Check Catalog" "Check Skills" "Check Managed Files")
+WHOLE_TREE_JOBS=("Lint Repo" "Lint Repo Tree" "Lint Shell" "Check Plugins" "Check Catalog" "Check Skills")
 LANES=(bash python node)
 
 usage() {
@@ -32,10 +32,10 @@ differ in: what main and the entries ahead changed since M.
     both the pull request's plan and the plan of X select it, sel(P) ∩ sel(X).
     The planner's own widening (a workflow change, a pin, an unmapped file)
     applies to X as to any diff.
-  - Lint Repo, Lint Repo Tree, Lint Shell, Check Plugins, Check Catalog, Check Skills and
-    Check Managed Files would skip only when X is empty: the group tree is the
-    tree the pull request run proved.
-  - Test Selection, Select Tests and CI Status always run.
+  - Lint Repo, Lint Repo Tree, Lint Shell, Check Plugins, Check Catalog and
+    Check Skills would skip only when X is empty: the group tree is the tree
+    the pull request run proved.
+  - The selection trace (on Test Bash legs), Select Tests and CI Status always run.
 Any missing or inconsistent input is a fallback to today's plan: would-skip=0.
 
 OUTPUT. One line on stdout, the parseable record of the run:
@@ -56,14 +56,14 @@ pull="" statuses="" group_base="" pr_plan="" summary="" planner="$ROOT/scripts/p
 while (($# > 0)); do
   [[ $# -ge 2 ]] || usage
   case "$1" in
-  --pull) pull="$2" ;;
-  --statuses) statuses="$2" ;;
-  --group-base) group_base="$2" ;;
-  --pr-plan) pr_plan="$2" ;;
-  --summary) summary="$2" ;;
-  --planner) planner="$2" ;;
-  --repo) repo="$2" ;;
-  *) usage ;;
+    --pull) pull="$2" ;;
+    --statuses) statuses="$2" ;;
+    --group-base) group_base="$2" ;;
+    --pr-plan) pr_plan="$2" ;;
+    --summary) summary="$2" ;;
+    --planner) planner="$2" ;;
+    --repo) repo="$2" ;;
+    *) usage ;;
   esac
   shift 2
 done

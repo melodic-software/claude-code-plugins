@@ -40,19 +40,19 @@ changed_plugins=()
 declare -A seen_plugins=()
 for path in ${changed_paths[@]+"${changed_paths[@]}"}; do
   case "$path" in
-  plugins/*/vendor/*)
-    name="${path#plugins/}"
-    name="${name%%/*}"
-    skill_rest="${path#"plugins/$name/skills/"}"
-    if [[ "$path" != "plugins/$name/vendor/"* ]] &&
-      { [[ "$skill_rest" == "$path" ]] || [[ "$skill_rest" != "${skill_rest%%/*}/vendor/"* ]]; }; then
-      continue
-    fi
-    [[ -z "${seen_plugins[$name]:-}" ]] || continue
-    seen_plugins["$name"]=1
-    changed_plugins+=("$name")
-    ;;
-  *) ;;
+    plugins/*/vendor/*)
+      name="${path#plugins/}"
+      name="${name%%/*}"
+      skill_rest="${path#"plugins/$name/skills/"}"
+      if [[ "$path" != "plugins/$name/vendor/"* ]] &&
+        { [[ "$skill_rest" == "$path" ]] || [[ "$skill_rest" != "${skill_rest%%/*}/vendor/"* ]]; }; then
+        continue
+      fi
+      [[ -z "${seen_plugins[$name]:-}" ]] || continue
+      seen_plugins["$name"]=1
+      changed_plugins+=("$name")
+      ;;
+    *) ;;
   esac
 done
 

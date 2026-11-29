@@ -3,6 +3,34 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.0] - 2026-11-29
+
+### Changed
+
+- `/mutation-testing:audit --phase classify <file>` names the split run's second half, and Phase 4 is now "Classify survivors". The skill keeps "triage" for the intake verdict on an issue only.
+
+### Deprecated
+
+- `--phase triage` still runs the classification phase and first says it is deprecated. It is kept for this release and removed in the next minor.
+
+## [0.24.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.24.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.24.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
 ## [0.24.0] - 2026-11-28
 
 ### Removed

@@ -6,10 +6,13 @@ import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/mod
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const TEXT = readFileSync(new URL("../../workflows/pr-rate-merge-risk.yml", import.meta.url), "utf8");
+const LEG_TEXT = readFileSync(new URL("../../workflows/pr-rate-merge-risk-leg.yml", import.meta.url), "utf8");
 const wf = workflowText(TEXT);
-const S = await loadSelect(selectPin(TEXT));
+const legWf = workflowText(LEG_TEXT);
+const S = await loadSelect(selectPin(TEXT, LEG_TEXT));
 
 const KEY = "rate-merge-risk";
+const HANDOFF = "rate-merge-risk-handoff";
 const SUB = "rate-merge-risk-subscription";
 const FB = "rate-merge-risk-fallback";
 const SECRETS = { key: "PR_VERIFY_CLAUDE_API_KEY", sub: "PR_VERIFY_CLAUDE_CODE_OAUTH_TOKEN", fallback: "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN" };
@@ -21,6 +24,13 @@ const RUN = {
   "github.repository": "o/r",
 };
 const TRIGGER = "github.ref == 'refs/heads/main' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository";
+
+const callerMap = (job, section) => {
+  const match = new RegExp(`^ {4}${section}:\\n((?: {6}.*\\n?)+)`, "m").exec(wf.job(job));
+  const map = {};
+  for (const [, name, v] of (match?.[1] ?? "").matchAll(/^ {6}([\w-]+): (.*)$/gm)) map[name] = v;
+  return map;
+};
 
 const OLD = {
   sub: `!cancelled() && ${TRIGGER} && needs.${KEY}.result == 'success' && (needs.${KEY}.outputs.handoff == 'true' || needs.${KEY}.outputs.credential-present == 'false' || needs.${KEY}.outputs.skip-key == 'true')`,
@@ -41,7 +51,7 @@ const OLD = {
   },
   fail: "always() && steps.credential.outputs.run == 'true' && steps.rating.outcome != 'success' && steps.rate.outputs.handoff != 'true'",
 };
-const failIf = (job) => /^ {6}- name: Fail without a rating\n {8}if: (.*)$/m.exec(wf.job(job))[1];
+const failIf = () => /^ {6}- name: Fail without a rating\n {8}if: (.*)$/m.exec(legWf.job("rate"))[1];
 
 const prefixed = (prefix, map) => Object.fromEntries(Object.entries(map).map(([k, v]) => [`${prefix}.${k}`, v]));
 const evalMap = (map, ctx) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, value(v, ctx)]));
@@ -93,29 +103,37 @@ function oldRun(s) {
 }
 
 function newJob(job, leg, s, needs, end) {
+  const callerSecrets = prefixed("secrets", Object.fromEntries(Object.entries(SECRETS).map(([k, name]) => [name, s[k] ? "set" : ""])));
+  const callerCtx = { ...RUN, ...needs, ...callerSecrets };
+  const withMap = callerMap(job, "with");
+  const secretMap = callerMap(job, "secrets");
   const base = {
     ...RUN,
-    ...needs,
     "steps.kill.outputs.proceed": "true",
-    ...prefixed("secrets", Object.fromEntries(Object.entries(SECRETS).map(([k, name]) => [name, s[k] ? "set" : ""]))),
+    "inputs.leg": value(withMap.leg, callerCtx),
+    "inputs.reason": withMap.reason === undefined ? "" : value(withMap.reason, callerCtx),
+    "inputs.fallback-set": withMap["fallback-set"] === undefined ? false : value(withMap["fallback-set"], callerCtx) === "true",
+    ...Object.fromEntries(Object.entries(secretMap).map(([k, v]) => [`secrets.${k}`, value(v, callerCtx)])),
   };
-  const resolved = runs(wf.step(job, "pr").if, base);
+  const resolved = runs(legWf.step("rate", "pr").if, base);
   if (resolved) base["steps.pr.outputs.proceed"] = String(s.checker === "success" || s.refusal === "trigger");
-  const trigger = wf.step(job, "gate");
-  const credentialFirst = wf.job(job).indexOf("\n        id: credential\n") < wf.job(job).indexOf("\n        id: gate\n");
+  const trigger = legWf.step("rate", "gate");
+  const credentialFirst = leg === "key";
   let triggered = false;
   const check = (ctx) => {
     triggered = runs(trigger.if, ctx);
     ctx["steps.checker.outcome"] = triggered && s.checker === "success" ? "success" : "skipped";
   };
   if (!credentialFirst) check(base);
-  const credit = leg === "key" ? wf.step(job, "credit") : null;
-  if (credit) {
+  const credit = legWf.step("rate", "credit");
+  if (leg === "key") {
     assert.equal(credit.inputs.leg, "start", job);
     assert.match(credit.text, /^ {8}continue-on-error: true$/m, job);
     if (runs(credit.if, base) && s.gate !== "failed") Object.assign(base, prefixed("steps.credit.outputs", S.start({ skipKey: s.gate === "skip" })));
+  } else {
+    assert.equal(runs(credit.if, base), false, `${job} skips key credit history`);
   }
-  const call = wf.step(job, "credential");
+  const call = legWf.step("rate", `credential-${leg}`);
   assert.equal(call.inputs.leg, leg, job);
   let credential = {};
   if (runs(call.if, base)) {
@@ -123,18 +141,19 @@ function newJob(job, leg, s, needs, end) {
     const held = leg === "key" && input("key-job") !== "" && s.gate === "skip";
     credential = S.leg({ leg, role: input("role"), credentialSet: input("credential-set"), fallbackSet: input("fallback-set"), keyOff: input("key-off"), selected: input("selected"), held, reason: input("reason") }).outputs;
   }
-  const decided = { ...base, ...prefixed("steps.credential.outputs", credential) };
+  const decided = { ...base, ...prefixed(`steps.credential-${leg}.outputs`, credential), ...prefixed("steps.credential.outputs", credential) };
   if (credentialFirst) check(decided);
-  const ran = runs(wf.step(job, "prompt").if, decided);
+  const ran = runs(legWf.step("rate", "prompt").if, decided);
   const ctx = { ...decided, ...rateSteps(ran, end) };
-  const outputs = { result: result(s.failAt, failIf(job), ctx) };
+  const outputs = { result: result(s.failAt, failIf(), ctx) };
+  const next = legWf.step("rate", "next");
+  assert.equal(next.if, "${{ always() && inputs.leg != 'fallback' }}", `${job}'s next-leg call runs under always() for non-fallback legs`);
   if (leg !== "fallback") {
-    const next = wf.step(job, "next");
-    assert.equal(next.if, "", `${job}'s next-leg call has no if`);
-    const decided = s.failAt === "after-leg" ? {} : S.next({ state: value(next.inputs.state, ctx), handoff: value(next.inputs.handoff, ctx), handoffReason: value(next.inputs["handoff-reason"], ctx) });
-    Object.assign(outputs, evalMap(wf.outputs(job), { ...ctx, ...prefixed("steps.next.outputs", decided) }));
+    assert.equal(runs(next.if, ctx), true, `${job} runs next`);
+    const nextOut = s.failAt === "after-leg" ? {} : S.next({ state: value(next.inputs.state, ctx), handoff: value(next.inputs.handoff, ctx), handoffReason: value(next.inputs["handoff-reason"], ctx) });
+    Object.assign(outputs, evalMap(legWf.outputs("rate"), { ...ctx, ...prefixed("steps.next.outputs", nextOut) }));
   } else {
-    assert.throws(() => wf.step(job, "next"), undefined, "the fallback leg names no next leg");
+    assert.equal(runs(next.if, ctx), false, "the fallback leg skips next");
   }
   return { credential, outputs, ran, resolved, triggered };
 }
@@ -156,6 +175,13 @@ function newRun(s, note = (_id, j) => j) {
   const key = note(KEY, newJob(KEY, "key", s, {}, s.keyEnd));
   out.legs[KEY] = { present: key.credential.present ?? "" };
   const needs = { [`needs.${KEY}.result`]: key.outputs.result, ...prefixed(`needs.${KEY}.outputs`, key.outputs) };
+  if (runs(wf.jobIf(HANDOFF), { ...RUN, ...needs })) {
+    needs[`needs.${HANDOFF}.result`] = "success";
+    needs[`needs.${HANDOFF}.outputs.fallback-set`] = String(s.fallback);
+  } else {
+    needs[`needs.${HANDOFF}.result`] = "skipped";
+    needs[`needs.${HANDOFF}.outputs.fallback-set`] = "";
+  }
   if (!runs(wf.jobIf(SUB), { ...RUN, ...needs })) return out;
   out.started.push(SUB);
   const sub = note(SUB, newJob(SUB, "subscription", s, needs, s.subEnd));

@@ -48,43 +48,43 @@ OPT_VALUE_EXIT=3
 
 while (($#)); do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --ledger)
-    require_opt_value changelog-status.sh "$@"
-    ledger_arg="$2"
-    shift 2
-    ;;
-  --changelog)
-    require_opt_value changelog-status.sh "$@"
-    changelog_arg="$2"
-    shift 2
-    ;;
-  --no-fetch)
-    no_fetch=1
-    shift
-    ;;
-  --range)
-    require_opt_value changelog-status.sh "$@"
-    range_arg="$2"
-    shift 2
-    ;;
-  --cap-releases)
-    require_opt_value changelog-status.sh "$@"
-    cap_releases="$2"
-    shift 2
-    ;;
-  --cap-items)
-    require_opt_value changelog-status.sh "$@"
-    cap_items="$2"
-    shift 2
-    ;;
-  *)
-    err "unknown argument: $1 (see --help)"
-    exit 3
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --ledger)
+      require_opt_value changelog-status.sh "$@"
+      ledger_arg="$2"
+      shift 2
+      ;;
+    --changelog)
+      require_opt_value changelog-status.sh "$@"
+      changelog_arg="$2"
+      shift 2
+      ;;
+    --no-fetch)
+      no_fetch=1
+      shift
+      ;;
+    --range)
+      require_opt_value changelog-status.sh "$@"
+      range_arg="$2"
+      shift 2
+      ;;
+    --cap-releases)
+      require_opt_value changelog-status.sh "$@"
+      cap_releases="$2"
+      shift 2
+      ;;
+    --cap-items)
+      require_opt_value changelog-status.sh "$@"
+      cap_items="$2"
+      shift 2
+      ;;
+    *)
+      err "unknown argument: $1 (see --help)"
+      exit 3
+      ;;
   esac
 done
 

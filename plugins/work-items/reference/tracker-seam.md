@@ -166,7 +166,7 @@ from the tracker binding's `config.role_labels` (defaults `agent-ready` / `needs
 |------|-----------|-------|-----------------|
 | Type | native Issue Type (org) · `type:` label (personal) | universal | `Bug` / `Feature` / `Task`, the kind of issue; commit-type granularity stays at the commit layer |
 | Priority | `Priority` issue field (org) · `priority:` label (no such field) | universal | urgency, members from the live set; written per "Setting an item's priority" below |
-| Status | `status:` | universal | exception + gate flags only (e.g. `confirmed`, `ready`); claim = assignee + lease, blocked = native edge (neither is a label). the triage floor is the bare label `needs-triage`, not a status or priority value; see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
+| Status | `status:` | universal | exception + gate flags only (e.g. `confirmed`, `ready`); claim = assignee + lease, blocked = native edge (neither is a label). the triage floor is the bare label `needs-triage` (on Work status field storage, the unset field), not a status or priority value; see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
 | Meta | (none) | universal | `automated`, `good-first-issue`, `migrated`, `stale`, plus the canonical-role labels (defaults `agent-ready`, `needs-human`, `recurring`, `needs-owner-decision`, `session-owned`) |
 | Area | `area:` | repo-specific | the consuming repo's architecture surface, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
 | Category | `category:` | repo-specific | the consuming repo's domain categorization, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
@@ -201,15 +201,16 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
 2. **The field read.** On `field`, run `"$TRACKER" get-statuses --field "Work status" <id>...`
    over the open items the pass listed, at most 100 ids per call. A non-zero exit stops the pass
    the same way.
-3. **An item's status** is its Work status value when set, else its labels. A queue-state label
-   that disagrees with a set value no longer places the item: a `needs-triage` label on an item
-   whose value is `confirmed` lists as `confirmed`. Holds are decided by step 4 alone.
-4. **Held for a person.** An item is held when it carries the human-gated role label (resolved as
-   in "Role-label resolution is an action-entry invariant" above), carries a
-   `WIT_HOLD_STATE_LABELS` label, or its status is in `WIT_HUMAN_FLOOR_STATUS_STATES` (both in
-   [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)).
-   Either source holds it, whatever the other says. Those states are Work status option names and
-   take no `config.role_labels` remap.
+3. **An item's status** is its Work status value alone; an unset value reads as `needs-triage`.
+   A status label places nothing: a `needs-triage` label on an item whose value is `confirmed`
+   lists as `confirmed`, and an `agent-ready` label on an item with no value lists as
+   `needs-triage`.
+4. **Held for a person.** An item is held when its status is in `WIT_HUMAN_FLOOR_STATUS_STATES`
+   (in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)).
+   A hold label holds nothing on field storage; to hold an item, set its Work status. Those states
+   are Work status option names and take no `config.role_labels` remap. On `labels` storage the
+   human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
+   above) or a `WIT_HOLD_STATE_LABELS` label holds it.
 5. **Who set the value.** Decision readers (the autonomous frontier, the work-loop's drain-terminal
    test) take setter trust from `get-statuses`, which counts only trusted setters when the binding
    configures it (GitHub: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`

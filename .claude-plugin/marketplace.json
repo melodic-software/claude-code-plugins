@@ -1055,17 +1055,17 @@
       ]
     },
     {
-      "name": "engineering-concepts",
-      "source": "./plugins/engineering-concepts",
+      "name": "engineering-guidance",
+      "source": "./plugins/engineering-guidance",
       "defaultEnabled": false,
       "category": "design",
       "tags": [
-        "engineering-concepts",
+        "engineering-guidance",
         "principles",
         "patterns",
         "practices",
         "architecture",
-        "catalog",
+        "standards",
         "skill"
       ]
     },

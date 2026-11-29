@@ -73,6 +73,14 @@ export async function checkBudget({ token, api = "https://api.github.com", share
   }
 }
 
+/** The caller's stop-notice template filled from one stop's outputs, or null for an empty template. */
+export function stopNotice(template, { reason, cause, reset }) {
+  if (!template) return null;
+  const why = cause === "budget" ? `the GITHUB_TOKEN budget is low until ${reset} (epoch seconds), which stops` : "the lanes kill switch stops";
+  const fields = { why, reason, cause };
+  return `::notice::${template.replace(/\{(why|reason|cause)\}/g, (_, name) => fields[name]).replace(/[\r\n]+/g, " ")}`;
+}
+
 const isoOf = (seconds) => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 
 export function writeOutputs(outputs, outputPath = process.env.GITHUB_OUTPUT) {
@@ -155,6 +163,8 @@ export async function main(
     } catch (error) {
       log(`::warning title=stop-record::the stop was not recorded (${clean(error?.message ?? error)}); its outputs stand`);
     }
+    const notice = stopNotice(env.STOP_NOTICE, result);
+    if (notice) log(notice);
   }
   log(`check-kill-switch: proceed=${result.proceed} reason=${result.reason} cause=${result.cause}${result.reset ? ` reset=${result.reset}` : ""}`);
 }

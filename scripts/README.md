@@ -80,7 +80,9 @@ Basis, from the shell medians in [`suite-seconds.txt`](suite-seconds.txt) (measu
 
 - 120 s is the work the planner packs into one `test-bash` leg, so a suite
   over it fills a leg on its own.
-- 300 s is more than half of a leg's 9-minute limit.
+- 300 s is a third of the 15 minutes a leg has for its suites: the `test-bash`
+  job's 30-minute `timeout-minutes` in `pr-require-checks.yml`, less the
+  selection trace step's 15-minute limit.
 
 A suite that needs more gets a row with its own ceiling in
 [`suite-budget-exceptions.txt`](suite-budget-exceptions.txt),

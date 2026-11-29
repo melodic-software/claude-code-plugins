@@ -3,11 +3,11 @@ set -uo pipefail
 
 MODE="${1:---check}"
 case "$MODE" in
---check | --apply) ;;
-*)
-  echo "✖ Unknown mode: $MODE (expected --check or --apply)" >&2
-  exit 2
-  ;;
+  --check | --apply) ;;
+  *)
+    echo "✖ Unknown mode: $MODE (expected --check or --apply)" >&2
+    exit 2
+    ;;
 esac
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

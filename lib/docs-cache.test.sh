@@ -855,7 +855,8 @@ size_cap_bytes=209715200 layer=default
 prune_grace_seconds=300 layer=default
 max_page_bytes=10485760 layer=default
 cache_enabled=true layer=default
-renderer=none layer=default"
+renderer=none layer=default
+max_notes_per_key=20 layer=default"
 out="$(cfg bash "$SCRIPT" config)"
 assert_eq "config: with no flag, variable or file every key is its bundled default, one line each" "$want" "$(grep 'layer=' <<<"$out")"
 assert_eq "config: names the machine file it looked for" "file: $CFG_FILE (absent)" "$(grep '^file: ' <<<"$out")"
@@ -880,12 +881,13 @@ for row in "cache_dir DOCS_CACHE_DIR $TEST_TMPDIR/env-dir --cache-dir $TEST_TMPD
   "prune_grace_seconds DOCS_CACHE_PRUNE_GRACE_SECONDS 16 --grace 26" \
   "max_page_bytes DOCS_CACHE_MAX_PAGE_BYTES 17 - -" \
   "cache_enabled DOCS_CACHE_ENABLED false - -" \
-  "renderer DOCS_CACHE_RENDERER firecrawl - -"; do
+  "renderer DOCS_CACHE_RENDERER firecrawl - -" \
+  "max_notes_per_key DOCS_CACHE_MAX_NOTES_PER_KEY 18 --max-notes-per-key 28"; do
   read -r k var val flag fval <<<"$row"
   assert_eq "config: $var sets $k" "$k=$val layer=env" "$(cfg_get "$k" "$var=$val")"
   [[ "$flag" == - ]] || assert_eq "config: $flag sets $k" "$k=$fval layer=flag" "$(cfg_get "$k" "$var=$val" "$flag" "$fval")"
 done
-printf '{"cache_dir": "%s", "ttl_seconds": 31, "whole_page_bytes": 32, "escalate_section_percent": 33, "escalate_bytes": 34, "size_cap_bytes": 35, "prune_grace_seconds": 36, "max_page_bytes": 37, "cache_enabled": false, "renderer": "firecrawl"}\n' \
+printf '{"cache_dir": "%s", "ttl_seconds": 31, "whole_page_bytes": 32, "escalate_section_percent": 33, "escalate_bytes": 34, "size_cap_bytes": 35, "prune_grace_seconds": 36, "max_page_bytes": 37, "cache_enabled": false, "renderer": "firecrawl", "max_notes_per_key": 38}\n' \
   "$TEST_TMPDIR/file-dir" >"$CFG_FILE"
 want="cache_dir=$TEST_TMPDIR/file-dir layer=file
 ttl_seconds=31 layer=file
@@ -896,7 +898,8 @@ size_cap_bytes=35 layer=file
 prune_grace_seconds=36 layer=file
 max_page_bytes=37 layer=file
 cache_enabled=false layer=file
-renderer=firecrawl layer=file"
+renderer=firecrawl layer=file
+max_notes_per_key=38 layer=file"
 assert_eq "config: the file sets every key" "$want" "$(cfg bash "$SCRIPT" config | grep 'layer=')"
 assert_eq "config: the file was read" "file: $CFG_FILE (read)" "$(cfg bash "$SCRIPT" config | grep '^file: ')"
 
@@ -924,7 +927,7 @@ for body in '{"ttl_seconds": 5' '[{"ttl_seconds": 5}]' '' '{"ttl_seconds": 5} {"
   printf '%s' "$body" >"$CFG_FILE"
   rc=0
   out="$(cfg bash "$SCRIPT" config 2>/dev/null)" || rc=$?
-  assert_eq "config: malformed file [$body]: exit 0, every key falls to its default" "0 10 ttl_seconds=86400 layer=default" \
+  assert_eq "config: malformed file [$body]: exit 0, every key falls to its default" "0 11 ttl_seconds=86400 layer=default" \
     "$rc $(grep -c 'layer=default' <<<"$out") $(grep '^ttl_seconds=' <<<"$out")"
   assert_eq "config: malformed file [$body]: config names it" "file: $CFG_FILE (malformed)" "$(grep '^file: ' <<<"$out")"
 done
@@ -945,7 +948,8 @@ size_cap_bytes=209715200 layer=default
 prune_grace_seconds=300 layer=default
 max_page_bytes=10485760 layer=default
 cache_enabled=true layer=default
-renderer=none layer=default"
+renderer=none layer=default
+max_notes_per_key=20 layer=default"
 assert_eq "config: a bad file value falls to the default; the good one stands" "$want" "$(grep 'layer=' <<<"$out")"
 err="$(cfg bash "$SCRIPT" key "$URL" markdown 2>&1 >/dev/null)"
 assert_eq "config: each bad file value is warned once on stderr" 5 "$(grep -c '^WARNING: docs-cache config: ' <<<"$err")"
@@ -968,7 +972,7 @@ printf '%s\n' '{"renderer": "firecrawl"}' >"$CFG_FILE"
 assert_eq "config: DOCS_CACHE_RENDERER=none wins over firecrawl in the file" "renderer=none layer=env" "$(cfg_get renderer DOCS_CACHE_RENDERER=none)"
 printf '%s\n' '{"max_page_bytes": 0}' >"$CFG_FILE"
 for row in "ttl_seconds 86400" "whole_page_bytes 51200" "escalate_section_percent 25" "escalate_bytes 61440" \
-  "size_cap_bytes 209715200" "prune_grace_seconds 300" "max_page_bytes 10485760"; do
+  "size_cap_bytes 209715200" "prune_grace_seconds 300" "max_page_bytes 10485760" "max_notes_per_key 20"; do
   read -r k def <<<"$row"
   var="DOCS_CACHE_${k^^}"
   assert_eq "config: $var=010 falls to the default" "$k=$def layer=default" "$(cfg_get "$k" "$var=010")"
@@ -979,6 +983,8 @@ assert_eq "config: the file's max_page_bytes of 0 is warned" 1 "$(grep -c '^WARN
 assert_eq "config: DOCS_CACHE_MAX_PAGE_BYTES=0 falls to the default" "max_page_bytes=10485760 layer=default" \
   "$(cfg_get max_page_bytes DOCS_CACHE_MAX_PAGE_BYTES=0)"
 assert_eq "config: 0 stays a valid ttl_seconds" "ttl_seconds=0 layer=env" "$(cfg_get ttl_seconds DOCS_CACHE_TTL_SECONDS=0)"
+assert_eq "config: 0 is valid max_notes_per_key (unlimited)" "max_notes_per_key=0 layer=env" \
+  "$(cfg_get max_notes_per_key DOCS_CACHE_MAX_NOTES_PER_KEY=0)"
 assert_eq "config: 1 is the smallest max_page_bytes" "max_page_bytes=1 layer=env" "$(cfg_get max_page_bytes DOCS_CACHE_MAX_PAGE_BYTES=1)"
 rc=0
 err="$(cfg bash "$SCRIPT" --whole-page-bytes 010 config 2>&1 >/dev/null)" || rc=$?
@@ -989,7 +995,7 @@ out="$(cfg bash "$SCRIPT" config)"
 assert_eq "config: an unknown key is reported as ignored, outside the layer lines" "ignored: shade (unknown key in the file)" \
   "$(grep shade <<<"$out")"
 assert_eq "config: an unknown key leaves the others" "ttl_seconds=5 layer=file" "$(grep '^ttl_seconds=' <<<"$out")"
-assert_eq "config: an unknown key adds no layer line" 10 "$(grep -c 'layer=' <<<"$out")"
+assert_eq "config: an unknown key adds no layer line" 11 "$(grep -c 'layer=' <<<"$out")"
 assert_eq "config: an unknown key warns nothing on other commands" "" "$(cfg bash "$SCRIPT" key "$URL" markdown 2>&1 >/dev/null)"
 rm -f "$CFG_FILE"
 
@@ -1028,7 +1034,7 @@ got="$(
 )"
 assert_eq "bash32: dc_lower is linear on a 100 KB upper-case line" '1 abcdefghijklmnopqrstuvwxyza' "$got"
 bash4_re='\$\{[!#]?[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?(,,?|\^\^?)\}|(declare|local|typeset)( -[a-zA-Z]+)* -[a-zA-Z]*[An]|mapfile|readarray|\|&|&>>|@[QEPAaKkUuL]\}|\[-[0-9]+\]|wait -n|coproc|%\([^)]*\)T'
-hits="$(grep -nE "$bash4_re" "$SCRIPT" "$SCRIPT_DIR/fetch-docs.sh" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#')"
+hits="$(grep -nE "$bash4_re" "$SCRIPT" "$SCRIPT_DIR/docs-cache-notes.sh" "$SCRIPT_DIR/fetch-docs.sh" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#')"
 assert_eq "bash32: docs-cache.sh and fetch-docs.sh use no Bash 4+ construct" "" "$hits"
 
 echo

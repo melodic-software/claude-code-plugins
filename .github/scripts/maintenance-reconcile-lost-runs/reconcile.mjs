@@ -7,12 +7,13 @@ import { pathToFileURL } from "node:url";
 import { writeOutputs } from "../../actions/check-kill-switch/check-kill-switch.mjs";
 import { deferResets } from "../../actions/check-kill-switch/stop-record.mjs";
 import { createGitHub, paginate } from "../lib/github-client.mjs";
+import { classify as classifyAnswer, SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { listChangedAt } from "../lib/trusted-actors.mjs";
 import { callers, jobNames, laneJob } from "../lib/lane-registry.mjs";
 import { annotationsPath, firstAttemptJobsPath, graphqlCall, isObject, jobsKey, serveFirstAttemptJobs, slimJob } from "../lib/run-jobs.mjs";
 import { loadTrustedList, RECONCILER_ATTEMPT_CAP, rerunRecordName } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { escapeCommand, ghDownloadArtifact, newestTrustedArtifact } from "../pr-merge/rotation.mjs";
-import { HELD_STEP, refsIssue, resolvePull, specFromBodyApps } from "../pr-verify/resolve-pr.mjs";
+import { HELD_STEP, refsIssue, resolvePull, specFromBodyApps, verifyHoldNote } from "../pr-verify/resolve-pr.mjs";
 import { checkUpstreamStatus } from "../../actions/check-upstream-status/check-upstream-status.mjs";
 import { ACTIONS, componentStatus, fetchStatus } from "./component-status.mjs";
 import { followUp } from "./followup.mjs";
@@ -54,7 +55,6 @@ export const GATED_REVIEWS = new Set(REVIEW_SWITCHES.keys());
 export const CI_WORKFLOWS = new Set([
   ".github/workflows/pr-require-checks.yml",
   ".github/workflows/pr-test-platforms.yml",
-  ".github/workflows/pr-check-managed-files-hosted.yml",
   ...GATED_REVIEWS,
 ]);
 export const GATE_JOBS = new Set([...GATED_REVIEWS].flatMap((path) => jobNames(path.slice(".github/workflows/".length), "check-kill-switch")));
@@ -71,13 +71,10 @@ export const RERUN_WINDOW_DAYS = 30;
 export const TOO_OLD_DAYS = 80;
 export const RECORDED_UPSTREAMS = new Set([".github/workflows/pr-require-checks.yml"]);
 export const INTAKE = ".github/workflows/intake-triage.yml";
-export const INTAKE_LABEL_JOBS = jobNames("intake-triage.yml", "intake-label-needs-triage");
-const isIntakeLabelJob = (job) => INTAKE_LABEL_JOBS.some((name) => String(job?.name ?? "").startsWith(`${name} / `));
 export const VERDICT_DISPATCH = ".github/workflows/pr-dispatch-feedback.yml";
 export const VERDICT_JOBS = new Set(jobNames("pr-dispatch-feedback.yml", "post-verify-notes"));
 export const VERDICT_STOP_STEP = "Stop on the kill switch";
 const NOT_RERUN = new Set(["success", "skipped", "neutral"]);
-const INTAKE_JOBS_WINDOW_MS = 2 * 3_600_000;
 export const JUDGE_STEP = "Judge the pull request";
 export const JUDGE_PREDECESSOR = "Write the prompt and schema";
 export const WRITE_STEP = "Write the verdict";
@@ -85,10 +82,12 @@ export const REVIEW_STEP = "Review chunk 1";
 export const RATE_STEP = "Rate the pull request";
 export const RATE_WRITE_STEP = "Write the rating";
 export const RATER = ".github/workflows/pr-rate-merge-risk.yml";
+const VERIFY = ".github/workflows/pr-verify.yml";
+const LANE_STOPPED = "failure (kill switch stop)";
 const LANES = new Map([
-  [".github/workflows/pr-verify.yml", { judge: JUDGE_STEP, write: WRITE_STEP, triggers: ["success", "failure"], gated: false, faultHeld: true }],
+  [VERIFY, { judge: JUDGE_STEP, write: WRITE_STEP, triggers: ["success", "failure"], gated: false, faultHeld: true }],
   [".github/workflows/pr-review-main.yml", { judge: REVIEW_STEP, write: WRITE_STEP, triggers: ["success"], gated: true, faultHeld: true }],
-  [RATER, { judge: RATE_STEP, write: RATE_WRITE_STEP, triggers: ["success"], gated: false, faultHeld: true }],
+  [RATER, { judge: RATE_STEP, write: RATE_WRITE_STEP, triggers: ["success", "failure"], gated: false, faultHeld: true }],
 ]);
 const lanesWhere = (flag) => new Set([...LANES].filter(([, lane]) => lane[flag]).map(([path]) => path));
 export const RECORDED_LANES = new Map([...LANES].map(([path, { judge, write }]) => [path, { judge, write }]));
@@ -98,6 +97,9 @@ export const FAULT_HELD_LANES = lanesWhere("faultHeld");
 export const RATER_SWITCH_STEP = "Check the kill switch";
 export const RATER_RESOLVE_STEP = "Resolve the pull request";
 export const RATER_LEGS = ["rate-merge-risk", "rate-merge-risk-subscription", "rate-merge-risk-fallback"].map((id) => laneJob("pr-rate-merge-risk.yml", id).name);
+export const RATER_LEG_CALLED = laneJob("pr-rate-merge-risk-leg.yml", "rate").name;
+export const RATER_HANDOFF_JOB = "Rate Merge Risk Handoff";
+const raterLegIndex = (name) => RATER_LEGS.findIndex((leg) => name === leg || name === `${leg} / ${RATER_LEG_CALLED}`);
 export const FAULT_HELD_HOURS = 6;
 export const FAULT_HELD_READS = 100;
 export const MAX_IN_FLIGHT = 3;
@@ -154,7 +156,8 @@ const carriedPassesEntry = (e) =>
   e.runs.every((r) => Number.isSafeInteger(r?.id) && r.id > 0 && isTime(r.started_at));
 
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
-export const waitingReview = (e) => positiveId(e?.checksRunId) && positiveId(e.reviewRunId) && positiveId(e.pr) && SHA.test(e.head ?? "") && GATED_REVIEWS.has(e.path);
+export const waitingReview = (e) =>
+  positiveId(e?.checksRunId) && positiveId(e.reviewRunId) && positiveId(e.pr) && SHA.test(e.head ?? "") && GATED_REVIEWS.has(e.path) && (e.deferred === undefined || e.deferred === true);
 
 export function parseSettled(text, repo) {
   const data = JSON.parse(text);
@@ -195,7 +198,8 @@ const wholeListing = (listing) =>
   Array.isArray(listing?.jobs) && listing.jobs.length === listing.total_count && listing.jobs.every((job) => job?.status === "completed" && job.conclusion != null);
 
 const workflowFile = (path) => path.slice(path.lastIndexOf("/") + 1);
-const createdSince = (ms) => encodeURIComponent(`>=${new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z")}`);
+const isoSecond = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+const createdSince = (ms) => encodeURIComponent(`>=${isoSecond(ms)}`);
 
 async function firstAttemptJobs(call, repo, id) {
   const listing = await call("GET", firstAttemptJobsPath(repo, id));
@@ -230,8 +234,6 @@ function ciRunsByWorkflow(runs) {
 
 const isLost = (r, since) => r.status === "completed" && LOST.has(r.conclusion) && r.run_attempt === 1 && Date.parse(r.created_at) >= since;
 const isLostAgain = (r, since) => r.status === "completed" && LOST.has(r.conclusion) && r.run_attempt > 1 && Date.parse(r.created_at) >= since;
-const isFailedIntake = (r, since) =>
-  r.path === INTAKE && r.event === "issues" && r.status === "completed" && r.conclusion === "failure" && r.run_attempt === 1 && Date.parse(r.created_at) >= since;
 const isStoppedVerdict = (r, since) =>
   r.path === VERDICT_DISPATCH && r.event === "workflow_run" && r.status === "completed" && r.conclusion === "failure" && r.run_attempt === 1 && Date.parse(r.created_at) >= since;
 const isLostLane = (r, since) =>
@@ -296,15 +298,16 @@ export const MISSING_REVIEW_NOTE = new RegExp(String.raw`^'[^']+' is missing: no
 export const pendingReviewNoted = (annotations) => {
   const failures = (Array.isArray(annotations) ? annotations : []).filter((a) => a?.annotation_level === "failure").map((a) => String(a.message ?? ""));
   const pending = failures.filter((m) => PENDING_REVIEW_NOTE.test(m) || MISSING_REVIEW_NOTE.test(m)).length;
+  const verify = failures.filter(verifyHoldNote).length;
   const exits = failures.filter((m) => EXIT_NOTE.test(m)).length;
-  return pending > 0 && exits <= 1 && pending + exits === failures.length;
+  return pending > 0 && verify <= 1 && exits <= 1 + verify && pending + verify + exits === failures.length;
 };
 export const FLOOR_NOTE =
   /(?:was not sent: GitHub's .+? rate limit holds until |hit GitHub's .+? rate limit(?: \(status [0-9]+\))?: no call to it before |at or under its stop-floor share [0-9.]+ \(status [0-9]+\): no call to it before |GitHub's .+? rate limit blocks '.+?' until )/;
 const FLOOR_COMPANION = /^could not /;
 export const floorNoted = (annotations) => {
   const failures = (Array.isArray(annotations) ? annotations : []).filter((a) => a?.annotation_level === "failure").map((a) => String(a.message ?? ""));
-  return failures.some((m) => FLOOR_NOTE.test(m)) && failures.every((m) => FLOOR_NOTE.test(m) || FLOOR_COMPANION.test(m) || EXIT_NOTE.test(m));
+  return failures.some((m) => FLOOR_NOTE.test(m)) && failures.every((m) => FLOOR_NOTE.test(m) || FLOOR_COMPANION.test(m) || verifyHoldNote(m) || EXIT_NOTE.test(m));
 };
 const jqUri = (text) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -325,7 +328,7 @@ export const reviewStopsAmidGateNotes = (annotations) => {
   const messages = causes.map((a) => String(a.message ?? ""));
   const floors = messages.filter((m) => FLOOR_NOTE.test(m));
   const contractHeld = messages.some((m) => CONTRACT_HOLD_NOTE.test(m));
-  const holdNote = (m) => HUMAN_GATED_NOTE.test(m) || CONTRACT_HOLD_NOTE.test(m) || (contractHeld && m === CONTRACT_FAILED_NOTE);
+  const holdNote = (m) => HUMAN_GATED_NOTE.test(m) || CONTRACT_HOLD_NOTE.test(m) || verifyHoldNote(m) || (contractHeld && m === CONTRACT_FAILED_NOTE);
   const gateNote = (a) => {
     const m = String(a.message ?? "");
     return stopCause(a) || killSwitchNoted([a]) || PENDING_REVIEW_NOTE.test(m) || MISSING_REVIEW_NOTE.test(m) || FLOOR_NOTE.test(m) || floorCompanion(m, floors) || holdNote(m);
@@ -357,9 +360,6 @@ const lostNow = (item, r, since) => {
   if (item.kind === "review") {
     return isUnreviewed(r);
   }
-  if (item.kind === "intake") {
-    return isFailedIntake(r, since);
-  }
   if (item.kind === "verdict") {
     return isStoppedVerdict(r, since);
   }
@@ -369,7 +369,7 @@ const lostNow = (item, r, since) => {
   if (item.kind === "fault-held") {
     return isFaultHeld(r, since);
   }
-  return item.kind === "lane" ? isLostLane(r, since) : isLost(r, since);
+  return item.kind === "lane" ? isLostLane(r, item.conclusion === LANE_STOPPED ? 0 : since) : isLost(r, since);
 };
 
 export function classify(runs, since) {
@@ -437,7 +437,7 @@ const followsNoOpenHead = (run, openChecks) => {
   return starts.length > 0 && !starts.some((t) => created >= t - MATCH_BEFORE_MS && created <= t + OWNED_AFTER_MS);
 };
 
-function laneOrder(lanes, openChecks, drop) {
+function pairOwned(lanes, openChecks) {
   const pairs = [];
   for (const lane of lanes) {
     for (const { head, done } of openChecks) {
@@ -456,6 +456,11 @@ function laneOrder(lanes, openChecks, drop) {
       taken.add(key);
     }
   }
+  return matched;
+}
+
+function laneOrder(lanes, openChecks, drop) {
+  const matched = pairOwned(lanes, openChecks);
   const superseded = drop ? lanes.filter((l) => l.kind === "lane" && followsNoOpenHead(l, openChecks)) : [];
   const rest = lanes.filter((l) => !matched.has(l) && !superseded.includes(l));
   const owned = lanes.filter((l) => matched.has(l)).sort(byAge);
@@ -636,8 +641,8 @@ async function faultHeld(call, repo, run, carry = new Map(), keep = new Map()) {
   const listing = await firstAttemptJobs(call, repo, run.id);
   if (run.path === RATER) {
     const whole = wholeListing(listing) && listing.jobs.every((job) => stepsKnown(job));
-    const ran = listing.jobs.filter((job) => Array.isArray(job?.steps) && job.steps.length > 0);
-    const legs = ran.map((job) => RATER_LEGS.indexOf(job.name));
+    const ran = listing.jobs.filter((job) => Array.isArray(job?.steps) && job.steps.length > 0 && job.name !== RATER_HANDOFF_JOB);
+    const legs = ran.map((job) => raterLegIndex(job.name));
     const last = legs.includes(-1) ? undefined : ran[legs.indexOf(Math.max(...legs))];
     const stopped =
       last !== undefined &&
@@ -780,6 +785,8 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
   const keepJobs = new Map();
   const keepPasses = [];
   const waiting = [];
+  const overflow = [];
+  const checksOf = new Map();
   const prefetchedReads = new Map();
   const batches = { failed: false };
   const send = call;
@@ -947,7 +954,13 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
         }
         set.push({ kind: "infra", pr: pull.number, id: r.id, path: r.path, conclusion: "failure (infra only)", attempt: r.run_attempt, head: pull.head.sha });
       }
-      const headReviews = () => stoppedReviews({ call, repo, own, pull, env, now, readJobs, say, waitReset, gateHold });
+      const headReviews = async () => {
+        const found = await stoppedReviews({ call, repo, own, pull, env, now, readJobs, say, waitReset, gateHold });
+        if (positiveId(checks?.id)) {
+          found.forEach((item) => checksOf.set(item.id, checks.id));
+        }
+        return found;
+      };
       if (set.length === 0 && isRedChecks(checks)) {
         const status = onlyAggregateFailed(tested.find((t) => t?.run?.id === checks.id)?.jobs ?? (await readJobs(checks)));
         const notes = status && (status.annotations ?? (await call("GET", annotationsPath(repo, status.id))));
@@ -1107,10 +1120,26 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
       }
     }
   }
+  const stoppedSince = Math.max(now - RERUN_WINDOW_DAYS * 86_400_000, Math.min(...openChecks.map((c) => c.done)) - MATCH_BEFORE_MS);
+  const oldStops = new Set();
+  if (stoppedSince < since && !laneFailures.has(VERIFY)) {
+    const span = `${isoSecond(stoppedSince)}..${isoSecond(since)}`;
+    try {
+      const older = await paginate(runsPage, `/repos/${repo}/actions/workflows/${workflowFile(VERIFY)}/runs?created=${encodeURIComponent(span)}&status=failure`, LANE_RUN_PAGES);
+      for (const r of pairOwned(older.filter((run) => run?.path === VERIFY && isLostLane(run, stoppedSince) && Date.parse(run.created_at) < since), openChecks)) {
+        oldStops.add(r.id);
+        laneRuns.get(VERIFY).set(r.id, r);
+      }
+    } catch (error) {
+      passRateLimit(error);
+      say(`${VERIFY}: its failed runs created ${span} were not listed (${escapeCommand(error?.message ?? error)}); only kill switch stops from the last ${LOOKBACK_HOURS} hours are re-run`);
+    }
+  }
+  const laneLost = (r) => isLostLane(r, since) || oldStops.has(r.id);
   await prefetch(
     [...laneRuns]
       .filter(([lanePath]) => !laneFailures.has(lanePath))
-      .flatMap(([lanePath, runs]) => [...runs.values()].filter((r) => r.path === lanePath && isLostLane(r, since) && !settled.has(r.id) && !carriedHit(r))),
+      .flatMap(([lanePath, runs]) => [...runs.values()].filter((r) => r.path === lanePath && laneLost(r) && !settled.has(r.id) && !carriedHit(r))),
   );
   for (const [lanePath, lane] of RECORDED_LANES) {
     try {
@@ -1121,7 +1150,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
       const runs = listed.filter((r) => r.path === lanePath);
       inFlight += runs.filter((r) => r.status !== "completed" && r.run_attempt > 1).length;
       const unpublished = [];
-      for (const r of runs.filter((run) => isLostLane(run, since))) {
+      for (const r of runs.filter(laneLost)) {
         if (settled.has(r.id)) {
           settle.push({ id: r.id, reason: settled.get(r.id) });
           sayHeld(r, settled.get(r.id));
@@ -1136,11 +1165,15 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
             sayHeld(r, held.reason);
             continue;
           }
+          const old = Date.parse(r.created_at) < since;
+          if (old && !held.jobs.some((job) => job?.steps?.some((step) => step?.name === REVIEW_STOP_STEP && step.conclusion === "failure"))) {
+            continue;
+          }
           const reset = now - Date.parse(r.updated_at) <= RATE_WINDOW_MS ? await floorFailed(call, repo, held.jobs) : undefined;
           if (beforeReset(reset, now)) {
             waitReset(`lane run ${r.id} (${r.path})`, reset);
           } else {
-            unpublished.push(r);
+            unpublished.push(old ? { ...r, conclusion: LANE_STOPPED } : r);
           }
         } catch (error) {
           noteFailure(`lane run ${r.id}`, error);
@@ -1245,33 +1278,6 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     }
   }
 
-  const intake = [];
-  let candidates = [];
-  try {
-    const listed = await paginate(runsPage, `/repos/${repo}/actions/workflows/${workflowFile(INTAKE)}/runs?created=${created}&status=failure`, LANE_RUN_PAGES);
-    candidates = listed.filter((r) => isFailedIntake(r, since) && now - Date.parse(r.updated_at) <= INTAKE_JOBS_WINDOW_MS).sort(byAge);
-  } catch (error) {
-    noteFailure(INTAKE, error);
-  }
-  await prefetch(candidates.filter((r) => !settled.has(r.id)));
-  for (const r of candidates) {
-    if (settled.has(r.id)) {
-      settle.push({ id: r.id, reason: "" });
-      continue;
-    }
-    try {
-      const listing = await firstAttemptJobs(call, repo, r.id);
-      const rerun = listing.jobs.filter((job) => !NOT_RERUN.has(job?.conclusion));
-      if (rerun.length > 0 && rerun.every(isIntakeLabelJob)) {
-        intake.push({ kind: "intake", id: r.id, path: r.path, conclusion: r.conclusion, head: r.head_sha });
-      } else if (rerun.length > 0 && wholeListing(listing)) {
-        settle.push({ id: r.id, reason: "" });
-      }
-    } catch (error) {
-      noteFailure(`intake run ${r.id}`, error);
-    }
-  }
-
   const verdicts = [];
   let stopped = [];
   try {
@@ -1331,6 +1337,11 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     if (band.length > deferRoom) {
       deferred += 1;
       say(`${what}: its deferred ${band.some(isReview) ? "reviews wait" : "run waits"}, only ${deferRoom} of ${DEFER_MAX} recovery places left this pass`);
+      overflow.push(
+        ...band
+          .filter((item) => isReview(item) && checksOf.has(item.id))
+          .map((item) => ({ checksRunId: checksOf.get(item.id), reviewRunId: item.id, pr: item.pr, head: item.head, path: item.path, deferred: true })),
+      );
     } else {
       items.push(...band);
       deferRoom -= band.length;
@@ -1373,7 +1384,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
   for (const set of ready.filter(flakeOnly)) {
     place(`#${set[0].pr}`, set);
   }
-  items.push(...intake, ...verdicts);
+  items.push(...verdicts);
   const selected = new Set(ready.flat().map((item) => item.id));
   return {
     items,
@@ -1383,13 +1394,12 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     heldSince,
     jobs: [...keepJobs.values()],
     passes: [...new Map(keepPasses.map((e) => [passesKey(e.pr, e.head), e])).values()],
-    waiting: waiting.filter((w) => !selected.has(w.reviewRunId)),
+    waiting: [...waiting.filter((w) => !selected.has(w.reviewRunId)), ...overflow],
   };
 }
 
-const RUN_ONLY_KINDS = new Set(["lane", "fault-held", "intake", "verdict"]);
+const RUN_ONLY_KINDS = new Set(["lane", "fault-held", "verdict"]);
 const FAILED_JOBS_WHY = new Map([
-  ["intake", ""],
   ["verdict", ""],
   ["infra", ", which failed on infra only"],
   ["flake", ", its one re-run before fix-ci takes it"],
@@ -1427,9 +1437,7 @@ async function act({ repo, call, say, since, sleep, items }) {
       if (FAILED_JOBS_WHY.has(item.kind)) {
         await call("POST", `/repos/${repo}/actions/runs/${item.id}/rerun-failed-jobs`);
         say(
-          item.kind === "intake"
-            ? `${where}: re-ran the failed jobs of floor-label run ${item.id}, whose first attempt failed`
-            : item.kind === "verdict"
+          item.kind === "verdict"
               ? `${where}: re-ran run ${item.id} (${item.path}), whose pr-verify verdict ${item.floor ? "the GITHUB_TOKEN's rate-limit floor" : "the lanes kill switch"} kept from its PR`
               : `${where}: re-ran the failed jobs of run ${item.id} (${item.path}) attempt ${item.attempt}${FAILED_JOBS_WHY.get(item.kind)}`,
         );
@@ -1498,9 +1506,7 @@ export async function main({ env = process.env, github, fetchStatus: readStatus 
       try {
         return await github(...args);
       } catch (error) {
-        const limited =
-          error?.status === 429 ||
-          (error?.status === 403 && (last?.headers?.get("x-ratelimit-remaining") === "0" || last?.headers?.has("retry-after")));
+        const limited = SIGNALS.statuses.includes(error?.status) && classifyAnswer({ url: last?.url, status: error.status, headers: last?.headers, body: null }).latched;
         throw limited ? new RateLimited(`rate limited at ${args[0]} ${args[1]}`) : error;
       }
     };

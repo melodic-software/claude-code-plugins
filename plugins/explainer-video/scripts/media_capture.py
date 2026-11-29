@@ -17,6 +17,7 @@ The fit check runs the browser's own layout from outside the page; the page's sc
 CaptureError when Playwright is missing; ChromiumMissing (a CaptureError) when its Chromium is not downloaded yet.
 Both name the install command; install() runs it (INSTALL_ARGS after the Python executable).
 """
+
 import asyncio
 import importlib.util
 import subprocess
@@ -24,8 +25,8 @@ import sys
 from pathlib import Path
 
 
-INSTALL_ARGS = ('-m', 'playwright', 'install', '--only-shell', 'chromium')
-INSTALL = 'python ' + ' '.join(INSTALL_ARGS)
+INSTALL_ARGS = ("-m", "playwright", "install", "--only-shell", "chromium")
+INSTALL = "python " + " ".join(INSTALL_ARGS)
 
 FIT = r"""(band) => {
   const main = document.querySelector('main');
@@ -80,12 +81,22 @@ class ChromiumMissing(CaptureError):
 
 
 async def _load(browser, html, width, height, scale):
-    context = await browser.new_context(viewport={'width': width, 'height': height}, device_scale_factor=scale,
-                                        java_script_enabled=False, offline=True)
+    context = await browser.new_context(
+        viewport={"width": width, "height": height},
+        device_scale_factor=scale,
+        java_script_enabled=False,
+        offline=True,
+    )
     page = await context.new_page()
-    await page.route('**/*', lambda route: route.abort() if not route.request.url.startswith('data:')
-                     else route.continue_())
-    await page.set_content(html, wait_until='load')
+    await page.route(
+        "**/*",
+        lambda route: (
+            route.abort()
+            if not route.request.url.startswith("data:")
+            else route.continue_()
+        ),
+    )
+    await page.set_content(html, wait_until="load")
     return context, page
 
 
@@ -94,9 +105,15 @@ async def _shoot(browser, html, out, width, height, scale, gate, band=None):
     async with gate:
         context, page = await _load(browser, html, width, height, scale)
         try:
-            problems = await page.evaluate(FIT, round(height * band)) if band is not None else None
+            problems = (
+                await page.evaluate(FIT, round(height * band))
+                if band is not None
+                else None
+            )
             if out is not None:
-                await page.screenshot(path=str(out), full_page=False, animations='disabled')
+                await page.screenshot(
+                    path=str(out), full_page=False, animations="disabled"
+                )
         finally:
             await context.close()
     return (Path(out) if out is not None else None), problems
@@ -104,7 +121,10 @@ async def _shoot(browser, html, out, width, height, scale, gate, band=None):
 
 async def _split(browser, render, total, width, height, scale, band, gate):
     async def fits(a, b):
-        return not (await _shoot(browser, render(a, b), None, width, height, scale, gate, band))[1]
+        return not (
+            await _shoot(browser, render(a, b), None, width, height, scale, gate, band)
+        )[1]
+
     cuts, start = [], 0
     while start < total:
         good, bad = 1, total - start + 1
@@ -142,6 +162,7 @@ async def _balance(cuts, total, fits):
 
 async def _browse(work):
     from playwright.async_api import async_playwright
+
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         try:
@@ -151,14 +172,18 @@ async def _browse(work):
 
 
 def _run(work):
-    if importlib.util.find_spec('playwright') is None:
-        raise CaptureError('Playwright for Python is not installed: install the plugin requirements, then run '
-                           f'`{INSTALL}`')
+    if importlib.util.find_spec("playwright") is None:
+        raise CaptureError(
+            "Playwright for Python is not installed: install the plugin requirements, then run "
+            f"`{INSTALL}`"
+        )
     try:
         return asyncio.run(_browse(work))
     except Exception as e:
-        if 'Executable doesn\'t exist' in str(e):
-            raise ChromiumMissing(f'Playwright\'s Chromium is missing: run `{INSTALL}`') from e
+        if "Executable doesn't exist" in str(e):
+            raise ChromiumMissing(
+                f"Playwright's Chromium is missing: run `{INSTALL}`"
+            ) from e
         raise
 
 
@@ -169,14 +194,20 @@ def install(timeout):
 
 def capture_checked(pages, width, height, scale, band, concurrency=4):
     gate = asyncio.Semaphore(concurrency)
-    return _run(lambda browser: asyncio.gather(*(_shoot(browser, h, o, width, height, scale, gate, band)
-                                                 for h, o in pages)))
+    return _run(
+        lambda browser: asyncio.gather(
+            *(_shoot(browser, h, o, width, height, scale, gate, band) for h, o in pages)
+        )
+    )
 
 
 def capture(pages, width=1920, height=1080, scale=2, concurrency=4):
     gate = asyncio.Semaphore(concurrency)
-    shots = _run(lambda browser: asyncio.gather(*(_shoot(browser, h, o, width, height, scale, gate)
-                                                  for h, o in pages)))
+    shots = _run(
+        lambda browser: asyncio.gather(
+            *(_shoot(browser, h, o, width, height, scale, gate) for h, o in pages)
+        )
+    )
     return [png for png, _ in shots]
 
 
@@ -184,5 +215,11 @@ def paginate(jobs, width, height, scale, band, concurrency=4):
     if not jobs:
         return []
     gate = asyncio.Semaphore(concurrency)
-    return _run(lambda browser: asyncio.gather(*(_split(browser, render, total, width, height, scale, band, gate)
-                                                 for render, total in jobs)))
+    return _run(
+        lambda browser: asyncio.gather(
+            *(
+                _split(browser, render, total, width, height, scale, band, gate)
+                for render, total in jobs
+            )
+        )
+    )

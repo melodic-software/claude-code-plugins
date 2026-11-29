@@ -185,8 +185,8 @@ STATUSED='{"schema_version":"1.0","items":[
   {"id":"github:o/r#4","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0,"status":"needs-spec"},
   {"id":"github:o/r#5","state":"open","assignees":[],"labels":[],"blocked_by_count":0,"status":"ready"},
   {"id":"github:o/r#6","state":"open","assignees":[],"labels":["needs-reporter-info"],"blocked_by_count":0,"status":"agent-ready"}]}'
-assert_eq "a field hold holds; a field ready state never frees a label-held item" \
-  "github:o/r#5" "$(frontier_ids true <<<"$STATUSED")"
+assert_eq "on field storage a field hold holds and a hold label holds nothing" \
+  "github:o/r#1,github:o/r#3,github:o/r#5,github:o/r#6" "$(frontier_ids true <<<"$STATUSED")"
 assert_eq "the default frontier ignores status" "6" "$(frontier_count false <<<"$STATUSED")"
 
 MIRRORED='{"schema_version":"1.0","items":[
@@ -207,7 +207,7 @@ CONFIGURED='{"schema_version":"1.0","items":[
   {"id":"github:o/r#6","state":"open","assignees":[],"labels":["wayfind: task"],"blocked_by_count":0},
   {"id":"github:o/r#7","state":"open","assignees":[],"labels":["map: task"],"blocked_by_count":0}]}'
 assert_eq "configured hold lists and wayfind prefix decide the autonomous frontier" \
-  "github:o/r#1,github:o/r#3,github:o/r#5,github:o/r#6" \
+  "github:o/r#1,github:o/r#3,github:o/r#6" \
   "$(WIT_HOLD_LABELS_JSON='["on hold"]' WIT_HOLD_STATES_JSON='["parked"]' \
     WIT_HOLD_STATE_LABELS_JSON='["parked"]' WIT_WAYFIND_PREFIX='map:' frontier_ids true <<<"$CONFIGURED")"
 

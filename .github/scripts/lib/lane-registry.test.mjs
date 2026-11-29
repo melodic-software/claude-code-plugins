@@ -90,7 +90,7 @@ test("an earlier name is no other job's current name or id", () => {
 test("a workflow names every job that calls a local workflow one of its named jobs calls", () => {
   const localCalls = (jobs) => new Set(Object.values(jobs).flatMap(({ calls }) => (calls?.startsWith("./") ? [calls] : [])));
   const callingWorkflows = Object.entries(REGISTRY.workflows).filter(([, { jobs }]) => localCalls(jobs).size > 0);
-  assert.deepEqual(callingWorkflows.map(([file]) => file), ["pr-unblock.yml", "work-resolve-issue.yml"]);
+  assert.deepEqual(callingWorkflows.map(([file]) => file), ["pr-rate-merge-risk.yml", "pr-review-main.yml", "pr-unblock.yml", "work-resolve-issue.yml"]);
   for (const [file, { jobs }] of callingWorkflows) {
     const wf = parsed(file);
     const called = localCalls(jobs);

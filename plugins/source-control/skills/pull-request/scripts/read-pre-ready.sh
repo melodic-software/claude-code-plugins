@@ -8,6 +8,8 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/pre-ready-steps.sh"
 # shellcheck source=../../../lib/base-file.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../lib" && pwd)/base-file.sh"
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   echo "read-pre-ready: usage: read-pre-ready.sh --repo <owner/repo> --base <b>, or --base <b> --default-branch <d> (- | --http-response)" >&2
@@ -32,28 +34,28 @@ fail_closed() { emit "fail-closed"$'\t'"${1//[[:cntrl:]]/ }" " "; }
 mode="" base="" default="" repo="" has_base=0 has_default=0
 while (($#)); do
   case "$1" in
-  --base | --default-branch | --repo)
-    (($# >= 2)) || usage
-    case "$1" in
-    --base) base="$2" has_base=1 ;;
-    --default-branch) default="$2" has_default=1 ;;
-    *)
-      [[ -z "$mode" ]] || usage
-      mode=--repo repo="$2"
+    --base | --default-branch | --repo)
+      (($# >= 2)) || usage
+      case "$1" in
+        --base) base="$2" has_base=1 ;;
+        --default-branch) default="$2" has_default=1 ;;
+        *)
+          [[ -z "$mode" ]] || usage
+          mode=--repo repo="$2"
+          ;;
+      esac
+      shift
       ;;
-    esac
-    shift
-    ;;
-  - | --http-response)
-    [[ -z "$mode" ]] || usage
-    mode="$1"
-    ;;
-  *) usage ;;
+    - | --http-response)
+      [[ -z "$mode" ]] || usage
+      mode="$1"
+      ;;
+    *) usage ;;
   esac
   shift
 done
 if [[ "$mode" == --repo ]]; then
-  ((has_base && !has_default)) || usage
+  ((has_base && ! has_default)) || usage
   [[ "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && "$repo" != *..* ]] || usage
   default=$(gh api "repos/$repo" --jq '.default_branch' 2>/dev/null) || default=""
 else
@@ -71,9 +73,9 @@ else
   base_file_load "$mode"
 fi
 case "$BASE_FILE_STATE" in
-absent) emit default " " ;;
-failed) fail_closed "$BASE_FILE_REASON" ;;
-*) doc="$BASE_FILE_DOC" ;;
+  absent) emit default " " ;;
+  failed) fail_closed "$BASE_FILE_REASON" ;;
+  *) doc="$BASE_FILE_DOC" ;;
 esac
 
 q="[\"']?"
@@ -120,10 +122,10 @@ for ((i = 0; i <= max; i++)); do
   [[ "$steps_seen" != *" $step "* ]] || fail_closed "step '$step' is listed twice in pre_ready"
   steps_seen+="$step "
   case "$enabled" in
-  true) ;;
-  false) off+="$step " ;;
-  '') fail_closed "step '$step' has no enabled value in pre_ready" ;;
-  *) fail_closed "step '$step' has enabled '$enabled', not true or false" ;;
+    true) ;;
+    false) off+="$step " ;;
+    '') fail_closed "step '$step' has no enabled value in pre_ready" ;;
+    *) fail_closed "step '$step' has enabled '$enabled', not true or false" ;;
   esac
 done
 

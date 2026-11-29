@@ -19,7 +19,9 @@ class TestModuleStandsAlone(unittest.TestCase):
 
     def test_the_lib_imports_without_the_engine_on_the_path(self):
         engine_dir = LIB_DIR.parent / "skills" / "audit-performance" / "scripts"
-        self.assertTrue(engine_dir.is_dir(), "precondition: engine dir must exist to be excluded")
+        self.assertTrue(
+            engine_dir.is_dir(), "precondition: engine dir must exist to be excluded"
+        )
         probe = (
             "import pathlib, sys\n"
             f"engine = pathlib.Path({str(engine_dir)!r})\n"
@@ -31,7 +33,10 @@ class TestModuleStandsAlone(unittest.TestCase):
             "print('stands-alone')\n"
         )
         result = subprocess.run(
-            [sys.executable, "-I", "-c", probe], capture_output=True, text=True, timeout=60,
+            [sys.executable, "-I", "-c", probe],
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "stands-alone")
@@ -50,7 +55,9 @@ class TestBimodalPredicateIsTwoPart(unittest.TestCase):
     def _findings(self, durations):
         return spawn_noise.summarize_spawn_samples(durations, 0, 300)["findings"]
 
-    def test_the_two_arms_share_a_spread_ratio_so_only_the_absolute_scale_can_differ(self):
+    def test_the_two_arms_share_a_spread_ratio_so_only_the_absolute_scale_can_differ(
+        self,
+    ):
         fast = spawn_noise.summarize_spawn_samples(self.FAST_WIDE_SPREAD, 0, 300)
         slow = spawn_noise.summarize_spawn_samples(self.SLOW_WIDE_SPREAD, 0, 300)
         self.assertGreaterEqual(fast["spread_ratio"], spawn_noise.BIMODAL_SPREAD_RATIO)
@@ -112,7 +119,9 @@ class TestMeasurabilityVerdict(unittest.TestCase):
         self.assertNotIn("bimodal contention signature", why)
 
     def test_an_uncharacterized_host_is_refused_rather_than_assumed_fine(self):
-        ok, why = spawn_noise.is_measurable(spawn_noise.summarize_spawn_samples([], 0, None))
+        ok, why = spawn_noise.is_measurable(
+            spawn_noise.summarize_spawn_samples([], 0, None)
+        )
         self.assertFalse(ok)
         self.assertIn("never characterized", why)
 

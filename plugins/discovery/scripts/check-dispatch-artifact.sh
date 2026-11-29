@@ -50,50 +50,50 @@ source "$opt_value_dir/../lib/opt-value.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --index-name)
-    require_opt_value check-dispatch-artifact.sh "$@"
-    if [[ ! "$2" =~ ^[A-Za-z0-9_-]+\.md$ ]]; then
-      echo "error: --index-name must be <NAME>.md with NAME in [A-Za-z0-9_-], got: $2" >&2
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --index-name)
+      require_opt_value check-dispatch-artifact.sh "$@"
+      if [[ ! "$2" =~ ^[A-Za-z0-9_-]+\.md$ ]]; then
+        echo "error: --index-name must be <NAME>.md with NAME in [A-Za-z0-9_-], got: $2" >&2
+        exit 2
+      fi
+      index_name="$2"
+      shift 2
+      ;;
+    --newer-than)
+      require_opt_value check-dispatch-artifact.sh "$@"
+      newer_than="$2"
+      shift 2
+      ;;
+    --expect-index)
+      require_opt_value check-dispatch-artifact.sh "$@"
+      expect_index="$2"
+      shift 2
+      ;;
+    --expect-sidecars)
+      require_opt_value check-dispatch-artifact.sh "$@"
+      if [[ ! "$2" =~ ^[0-9]+$ ]]; then
+        echo "error: --expect-sidecars takes a non-negative integer, got: $2" >&2
+        exit 2
+      fi
+      expect_sidecars="$2"
+      shift 2
+      ;;
+    -*)
+      echo "error: unknown argument: $1" >&2
       exit 2
-    fi
-    index_name="$2"
-    shift 2
-    ;;
-  --newer-than)
-    require_opt_value check-dispatch-artifact.sh "$@"
-    newer_than="$2"
-    shift 2
-    ;;
-  --expect-index)
-    require_opt_value check-dispatch-artifact.sh "$@"
-    expect_index="$2"
-    shift 2
-    ;;
-  --expect-sidecars)
-    require_opt_value check-dispatch-artifact.sh "$@"
-    if [[ ! "$2" =~ ^[0-9]+$ ]]; then
-      echo "error: --expect-sidecars takes a non-negative integer, got: $2" >&2
-      exit 2
-    fi
-    expect_sidecars="$2"
-    shift 2
-    ;;
-  -*)
-    echo "error: unknown argument: $1" >&2
-    exit 2
-    ;;
-  *)
-    if [[ -n "$slice" ]]; then
-      echo "error: expected exactly one memory-slice path, got a second: $1" >&2
-      exit 2
-    fi
-    slice="$1"
-    shift
-    ;;
+      ;;
+    *)
+      if [[ -n "$slice" ]]; then
+        echo "error: expected exactly one memory-slice path, got a second: $1" >&2
+        exit 2
+      fi
+      slice="$1"
+      shift
+      ;;
   esac
 done
 

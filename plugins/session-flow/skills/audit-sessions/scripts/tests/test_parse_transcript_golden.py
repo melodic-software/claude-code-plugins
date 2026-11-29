@@ -50,22 +50,32 @@ def expected_output(golden: dict) -> dict:
         present = [s["data"] for s in out["sessions"] if "data" in s]
         old_human = sum(_apply_dedup(d) for d in present)
         aggregate = out["aggregate"]
-        aggregate["total_human_messages"] = sum(d["turns"]["human_messages"] for d in present)
-        aggregate["total_input_tokens"] = sum(d["tokens"]["total_input"] for d in present)
-        aggregate["total_output_tokens"] = sum(d["tokens"]["total_output"] for d in present)
+        aggregate["total_human_messages"] = sum(
+            d["turns"]["human_messages"] for d in present
+        )
+        aggregate["total_input_tokens"] = sum(
+            d["tokens"]["total_input"] for d in present
+        )
+        aggregate["total_output_tokens"] = sum(
+            d["tokens"]["total_output"] for d in present
+        )
         new_human = aggregate["total_human_messages"]
     elif out.get("data", {}).get("session"):
         old_human = _apply_dedup(out["data"])
         new_human = out["data"]["turns"]["human_messages"]
     else:
         return out
-    out["summary"] = out["summary"].replace(f"{old_human} human messages", f"{new_human} human messages")
+    out["summary"] = out["summary"].replace(
+        f"{old_human} human messages", f"{new_human} human messages"
+    )
     return out
 
 
 @pytest.mark.parametrize("case", CASES)
 def test_parser_matches_golden_except_5818_values(case):
-    golden = json.loads((GOLDEN / "expected" / f"{case}.json").read_text(encoding="utf-8"))
+    golden = json.loads(
+        (GOLDEN / "expected" / f"{case}.json").read_text(encoding="utf-8")
+    )
     run = subprocess.run(
         [sys.executable, str(PARSER), *golden["argv"]],
         cwd=GOLDEN,

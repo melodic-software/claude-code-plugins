@@ -153,10 +153,13 @@ Before monitoring work on each PR, arm event delivery, in order:
    server delivering webhook events into the session), verify it is healthy and arm its PR
    filter for `<N>` (health checks + arming per
    [pull-request monitor.md](../../pull-request/reference/monitor.md) §3.0.05)
-3. **Monitor-tool fallback:** channel absent/unhealthy → arm a Monitor watch, re-armed at each
-   deadline (90s REST poll, never a blocking checks watch
-   ([GitHub](../../../reference/providers/github/babysit-prs/loop.md#per-pr-rescan-reads)); arming pattern per
-   [pull-request monitor.md](../../pull-request/reference/monitor.md) §3.0.1)
+3. **Monitor-tool fallback:** channel absent/unhealthy → arm one Monitor watch for the session
+   over every PR it waits on in the repository, never one per PR, re-armed at each deadline (90s
+   REST poll, never a blocking checks watch
+   ([GitHub](../../../reference/providers/github/babysit-prs/loop.md#per-pr-rescan-reads)); arming
+   pattern, including the several-PR watch, per
+   [pull-request monitor.md](../../pull-request/reference/monitor.md) §3.0.1). When this PR is
+   not yet in the session's watch, re-arm that one watch over the new PR list
 4. Proceed to the §5.1.3 checklist
 
 A push channel arms for one PR at a time. Re-arm for each new PR in the loop.

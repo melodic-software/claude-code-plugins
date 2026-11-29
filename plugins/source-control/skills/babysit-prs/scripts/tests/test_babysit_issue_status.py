@@ -1,5 +1,5 @@
 # test-scope: .github/actions/resolve-config/issue-status.mjs .github/actions/resolve-config/dimensions.mjs docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk .github/actions/resolve-config/package.json
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py
 """The Work status field (`models.issue-status`) as a hold source for the
 pr-merge lane, the capped-close park and the post-merge demotion record.
@@ -481,7 +481,7 @@ class TheConfigBlock(unittest.TestCase):
         listed = SMALL.replace(
             "    field-id: 48484079\n",
             "    field-id: 48484079\n    bot-setters:\n"
-            "      - id: 61\n        login: \"other-bot[bot]\"\n",
+            '      - id: 61\n        login: "other-bot[bot]"\n',
         )
         self.assertEqual(
             policy._issue_status_config(listed).bot_setters,  # type: ignore[union-attr]
@@ -590,7 +590,8 @@ class TheConfigBlock(unittest.TestCase):
         self.assertIsNone(status.error)
         self.assertEqual((status.hold_states, status.ready_state), (("a",), "b"))
         self.assertEqual(
-            policy.status_label_names("c", ["x", "y", "w"], status), ["x", "y", "w", "z"]
+            policy.status_label_names("c", ["x", "y", "w"], status),
+            ["w", "z"],
         )
         issue = issue_node(labels=[])
         reader = policy.IssueStatusReader(REPO, status)
@@ -736,15 +737,13 @@ class TheLaneGate(StatusCase):
             self.both(live_config()), ("closing-issue-status-unreadable",) * 2
         )
 
-    def test_a_hold_label_still_refuses_whatever_the_field_says(self) -> None:
+    def test_a_hold_label_holds_nothing_the_field_does_not(self) -> None:
         self.labels(["needs-human"])
         self.gh.graphql["PolicyIssueStatus"] = answer(
             "ready", setter(HUMAN_ID, "kyle-sexton", "User")
         )
-        self.assertEqual(
-            self.both(live_config()), ("closing-issue-held:needs-human",) * 2
-        )
-        self.assertFalse(any("PolicyIssueStatus" in " ".join(c) for c in self.gh.calls))
+        self.assertEqual(self.both(live_config()), (None, None))
+        self.assertTrue(any("PolicyIssueStatus" in " ".join(c) for c in self.gh.calls))
 
     def test_no_block_reads_no_field_and_no_trusted_list(self) -> None:
         self.assertIsNone(policy.issue_status_reader(REPO, None))
@@ -755,24 +754,24 @@ class TheLaneGate(StatusCase):
 
 
 class TheStatusLabels(unittest.TestCase):
-    """read-status.mjs statusLabels: the field's state decides; queue-state
-    labels give way to it, hold labels and agent-ready stay. Expected values
-    are the JS reader's output for the same inputs."""
+    """read-status.mjs statusLabels: the field's state alone decides; every
+    mapped label, hold labels and agent-ready included, gives way to it.
+    Expected values are the JS reader's output for the same inputs."""
 
     def test_the_field_decides_as_statusLabels_does(self) -> None:
         config = live_config()
         for state, names, want in (
-            (None, ["status: ready"], ["status: ready"]),
+            (None, ["status: ready", "bug"], ["bug"]),
             ("confirmed", ["status: ready"], ["status: confirmed"]),
             ("needs-spec", ["status: ready"], ["needs-spec"]),
-            ("needs-spec", ["needs-human"], ["needs-human", "needs-spec"]),
+            ("needs-spec", ["needs-human"], ["needs-spec"]),
             ("confirmed", ["bug"], ["bug", "status: confirmed"]),
             ("needs-triage", ["bug"], ["bug", "needs-triage"]),
             ("agent-ready", ["status: ready", "agent-ready"], ["agent-ready"]),
             (
                 "ready",
                 ["Status: Confirmed", "needs-human"],
-                ["needs-human", "status: ready"],
+                ["status: ready"],
             ),
             ("ready", ["status: ready"], ["status: ready"]),
         ):
@@ -792,7 +791,9 @@ class TheCappedClose(unittest.TestCase):
         labels: tuple[str, ...] = ("agent-ready",),
         field_events: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        events = {"repository": {"issue": {"timelineItems": {"nodes": field_events or []}}}}
+        events = {
+            "repository": {"issue": {"timelineItems": {"nodes": field_events or []}}}
+        }
         reader = StubReader(issue_labels=labels)
         reader.branch = "main"  # type: ignore[attr-defined]
         main = policy.PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
@@ -824,6 +825,25 @@ class TheCappedClose(unittest.TestCase):
             )
         ]
         return world
+
+    def test_the_field_alone_decides_agent_ready_and_the_holds(self) -> None:
+        def ready_world() -> World:
+            world = World()
+            world.field_rows = [
+                {"issue_field_id": FIELD, "single_select_option": {"id": 84879220}}
+            ]
+            return world
+
+        restarted = self.run_close(ready_world(), lambda *a: "agent-ready", labels=())
+        self.assertEqual(restarted["restarted"], [CAPPED_ISSUE], "no agent-ready label")
+        left = self.run_close(World(), lambda *a: "confirmed", labels=("agent-ready",))
+        self.assertEqual(
+            left["unrestarted"], [CAPPED_ISSUE], "a stale agent-ready label"
+        )
+        unheld = self.run_close(
+            ready_world(), lambda *a: "agent-ready", labels=("needs-human",)
+        )
+        self.assertTrue(unheld["closed"], "a stale needs-human label holds nothing")
 
     def test_parking_sets_the_field_to_confirmed_with_no_status_label(self) -> None:
         world = self.parked_world()
@@ -857,7 +877,10 @@ class TheCappedClose(unittest.TestCase):
     ) -> None:
         for name, rows in (
             ("failed", None),
-            ("other option", [{"issue_field_id": FIELD, "single_select_option": {"id": 86380003}}]),
+            (
+                "other option",
+                [{"issue_field_id": FIELD, "single_select_option": {"id": 86380003}}],
+            ),
         ):
             with self.subTest(name):
                 world = self.parked_world()
@@ -870,7 +893,9 @@ class TheCappedClose(unittest.TestCase):
                     self.run_close(world, lambda *a: "ready")
                 self.assertIn("Work status not set to confirmed", str(raised.exception))
                 self.assertEqual(world.calls()[-1], f"POST {base}/issue-field-values")
-                self.assertFalse(any(a.startswith("labels[]=") for w in world.writes for a in w))
+                self.assertFalse(
+                    any(a.startswith("labels[]=") for w in world.writes for a in w)
+                )
 
     def test_a_hold_set_before_the_park_keeps_the_issue_unparked(self) -> None:
         reads = iter(["ready", "needs-human"])
@@ -922,9 +947,7 @@ class TheCappedClose(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:
             self.run_close(world, lambda *a: "agent-ready")
         self.assertIn("Work status not set to agent-ready", str(raised.exception))
-        self.assertNotIn(
-            f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}", world.calls()
-        )
+        self.assertNotIn(f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}", world.calls())
 
     def restart_rerun(self) -> World:
         world = World()
@@ -933,7 +956,9 @@ class TheCappedClose(unittest.TestCase):
             comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= -->")
         ]
         world.comments[CAPPED_ISSUE] = [
-            comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 -->")
+            comment(
+                f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 -->"
+            )
         ]
         return world
 
@@ -961,8 +986,14 @@ class TheCappedClose(unittest.TestCase):
             f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
         ]
         for name, event in (
-            ("someone else's set", ("2026-10-29T11:00:00Z", setter(HUMAN_ID, "kyle-sexton", "User"))),
-            ("the App's set before the record", ("2026-10-29T09:00:00Z", setter(LANES_ID, "melodic-automation-lanes"))),
+            (
+                "someone else's set",
+                ("2026-10-29T11:00:00Z", setter(HUMAN_ID, "kyle-sexton", "User")),
+            ),
+            (
+                "the App's set before the record",
+                ("2026-10-29T09:00:00Z", setter(LANES_ID, "melodic-automation-lanes")),
+            ),
         ):
             with self.subTest(name):
                 world = self.restart_rerun()
@@ -985,7 +1016,9 @@ class TheCappedClose(unittest.TestCase):
     def test_a_rerun_restarts_nothing_once_a_person_moved_the_field(self) -> None:
         world = self.restart_rerun()
         self.run_close(world, lambda *a: "ready")
-        self.assertEqual(world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"])
+        self.assertEqual(
+            world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
+        )
 
     def test_a_parked_rerun_with_the_field_confirmed_writes_nothing(self) -> None:
         world = World()
@@ -999,7 +1032,9 @@ class TheCappedClose(unittest.TestCase):
             )
         ]
         self.run_close(world, lambda *a: "confirmed", ("agent-ready",))
-        self.assertEqual(world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"])
+        self.assertEqual(
+            world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
+        )
 
     def test_a_held_field_keeps_it_open(self) -> None:
         world = World()
@@ -1007,6 +1042,19 @@ class TheCappedClose(unittest.TestCase):
         self.assertEqual(
             result,
             {"closed": False, "reason": "closing-issue-held:needs-owner-decision"},
+        )
+        self.assertEqual(world.writes, [])
+
+    def test_with_no_field_reader_a_mapped_hold_label_still_holds(self) -> None:
+        world = World()
+        with mock.patch.object(
+            ve.merge_policy, "issue_status_reader", return_value=None
+        ):
+            result = self.run_close(
+                world, lambda *a: "agent-ready", labels=("needs-human",)
+            )
+        self.assertEqual(
+            result, {"closed": False, "reason": "closing-issue-held:needs-human"}
         )
         self.assertEqual(world.writes, [])
 
@@ -1167,11 +1215,7 @@ class TheDemotionRecord(CheckCase):
                 report = self.remediate()
                 self.assertIn("issue-field-values", self.gh.writes()[-1][3])
                 self.assertFalse(
-                    any(
-                        a.startswith("labels[]=")
-                        for w in self.gh.writes()
-                        for a in w
-                    )
+                    any(a.startswith("labels[]=") for w in self.gh.writes() for a in w)
                 )
                 self.assertEqual(len(report["errors"]), 1)
                 self.assertIn("Work status not set", report["errors"][0])
@@ -1218,7 +1262,9 @@ class TheDemotionRecord(CheckCase):
                 report = pm.remediate(PM_REPO, verdict, agent_identity=IDENTITY)
                 later = self.gh.writes()[before:]
                 holds = [
-                    w for w in later if w[3] == f"repos/{PM_REPO}/issues/9001/issue-field-values"
+                    w
+                    for w in later
+                    if w[3] == f"repos/{PM_REPO}/issues/9001/issue-field-values"
                 ]
                 self.assertEqual(len(holds), 1 if want_hold else 0, later)
                 self.assertFalse(

@@ -1,9 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
-import { codify, commandKey, errorKey, harness, harnessInitial, type HarnessEvent, type HarnessState, hookRunsFrom, p95, sessionCommand, type Where } from './observer-harness.ts'
+import { accountFrom, accountScan, codify, commandKey, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, type Where } from './observer-harness.ts'
 import { fixText, ledgerSection, noteFor, summarize } from './observer-live.ts'
 import { initial, readOptions, step } from './observer-machine.ts'
 import HOOK_LOG from './observer-harness.hook-log.ts'
+import TRANSCRIPT from './observer-harness.transcript.ts'
 
 const opts = (raw: Record<string, unknown> = {}) => readOptions({ observer_harness_check: true, ...raw }).options
 const WSL: Where = { repo: '/srv/repo', platform: 'wsl' }
@@ -78,6 +79,14 @@ test('a mid-session cache rewrite with no break, compaction or model switch is r
   expect(r.rows).toContainEqual({ harness: 'cache-miss', cause: 'prefix-change', rewritten: 150_000, written: 160_000, finding: true })
 })
 
+test('the cache-miss rule survives a key: value secret redactor', () => {
+  const redact = (t: string) => t.replace(/\b(\w*(?:token|secret|password|key)s?)\s*[:=]\s*\S+/gi, '$1: [REDACTED]')
+  const r = run([...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 160_000), measured(110_000)])
+  const rule = r.findings[0]!.finding.rule
+  expect(rule).toContain('observer_cache_miss_tokens')
+  expect(redact(rule)).toBe(rule)
+})
+
 test('a cache write that only covers the context the turn added is no miss', () => {
   const r = run([...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 90_000), measured(190_000)])
   expect(r.findings).toEqual([])
@@ -127,6 +136,67 @@ test('a model switch names both models and routes the fix here, once per cause',
   expect(r.findings).toHaveLength(1)
   expect(r.findings[0]!.finding.finding).toContain('from m1 to m2')
   expect(r.findings[0]!.finding.fix?.route).toBe('here')
+})
+
+const account = (id?: string): HarnessEvent => ({ kind: 'account', id })
+
+test('a rewrite after an account switch is recorded, not reported, and holds no account id', () => {
+  const r = run([...turn(0, 1000, 20_000), account('org-a'), measured(100_000), ...turn(60_000, 61_000, 160_000), account('org-b'), measured(110_000)])
+  expect(r.findings).toEqual([])
+  expect(r.rows).toEqual([{ harness: 'cache-miss', cause: 'account-switch', rewritten: 150_000, written: 160_000 }])
+  expect(JSON.stringify(r.rows)).not.toContain('org-')
+})
+
+test('the first account id seen, the same id again, or no id leaves a rewrite a prefix change', () => {
+  const r = run([...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 160_000), account('org-a'), account(), account('org-a'), measured(110_000)])
+  expect(r.rows).toEqual([{ harness: 'cache-miss', cause: 'prefix-change', rewritten: 150_000, written: 160_000, finding: true }])
+  expect(r.findings).toHaveLength(1)
+})
+
+test('compaction and idle win over an account switch, and the switch explains one settled turn only', () => {
+  const head = [...turn(0, 1000, 20_000), account('org-a'), measured(100_000)]
+  expect(run([...head, { kind: 'compacted' }, ...turn(60_000, 61_000, 160_000), account('org-b'), measured(110_000)]).rows).toEqual([expect.objectContaining({ cause: 'compaction' })])
+  expect(run([...head, ...turn(1000 + 6 * 60_000, 1000 + 6 * 60_000 + 500, 160_000), account('org-b'), measured(110_000)]).rows).toEqual([expect.objectContaining({ cause: 'idle' })])
+  const r = run([...head, ...turn(60_000, 61_000, 160_000), account('org-b'), measured(110_000), ...turn(70_000, 71_000, 160_000), account('org-b'), measured(120_000)])
+  expect(r.rows.map(row => (row as { cause: string }).cause)).toEqual(['account-switch', 'prefix-change'])
+  expect(r.findings).toHaveLength(1)
+})
+
+test('accountFrom takes the last main-thread credential_org organization from captured transcript lines', () => {
+  const [a, sidechain, b] = TRANSCRIPT.split('\n')
+  expect(accountFrom(TRANSCRIPT)).toBe('org-b-uuid')
+  expect(accountFrom(`${b}\n${sidechain}\n`)).toBe('org-b-uuid')
+  expect(accountFrom(`${a}\nnot json credential_org\n`)).toBe('org-a-uuid')
+  expect(accountFrom('{"type":"user"}\n')).toBeUndefined()
+})
+
+const bytes = (s: string) => new TextEncoder().encode(s)
+const reader = (s: string) => async (offset: number, length: number) => new TextDecoder().decode(bytes(s).slice(offset, offset + length))
+const scan = (s: string, max: number, at = 0) => accountScan(reader(s), at, bytes(s).length, max)
+
+test('accountScan reads a transcript in chunks and finds an organization in a later chunk', async () => {
+  const text = `${'{"type":"user"}\n'.repeat(60)}${TRANSCRIPT}`
+  expect(await scan(text, 600)).toEqual({ id: 'org-b-uuid', at: bytes(text).length })
+})
+
+test('accountScan skips a line longer than a chunk and still finds the organization after it', async () => {
+  const text = `{"type":"tool_result","content":"${'x'.repeat(1500)}"}\n${TRANSCRIPT}`
+  expect(await scan(text, 600)).toEqual({ id: 'org-b-uuid', at: bytes(text).length })
+})
+
+test('accountScan counts bytes, not characters, across non-ASCII lines and chunks that start inside a character', async () => {
+  const [a, , b] = TRANSCRIPT.split('\n')
+  for (const max of [601, 604, 607, 610, 613]) {
+    const text = `${a}\n{"type":"user","text":"${'é漢😀'.repeat(200)}"}\n${b}\n`
+    expect(await scan(text, max)).toEqual({ id: 'org-b-uuid', at: bytes(text).length })
+  }
+})
+
+test('accountScan stops before a partial last line and resumes from there', async () => {
+  const [a, , b] = TRANSCRIPT.split('\n')
+  const head = `${a}\n`
+  expect(await scan(`${head}${b}`, READ_MAX)).toEqual({ id: 'org-a-uuid', at: bytes(head).length })
+  expect(await scan(`${head}${b}\n`, READ_MAX, bytes(head).length)).toEqual({ id: 'org-b-uuid', at: bytes(`${head}${b}\n`).length })
 })
 
 test('a tool failing the same way observer_loop_repeat times in a row is reported once as a loop', () => {
@@ -239,4 +309,47 @@ test('codify reports a rule at the threshold across two or more sessions, never 
   expect(codify(rows(['a', 'a', 'a']), 'R6 merge only after the verdict', 3, WSL)).toBeUndefined()
   expect(codify(rows(['a', 'b']), 'R6 merge only after the verdict', 3, WSL)).toBeUndefined()
   expect(codify([...rows(['a', 'b', 'c']), { sid: 'd', outcome: 'deduped', rule: 'R6 merge only after the verdict' }], 'R6 merge only after the verdict', 0, WSL)).toBeUndefined()
+})
+
+test('a gap between two steps of one turn past the 5-minute cache lifetime makes the rewrite idle, not a miss', () => {
+  const r = run([
+    ...turn(0, 1000, 20_000),
+    measured(100_000),
+    { kind: 'turn-started', at: 60_000 },
+    { kind: 'step', at: 61_000 },
+    { kind: 'step', at: 61_000 + 6 * 60_000 },
+    { kind: 'turn-completed', at: 62_000 + 6 * 60_000, usage: { cache_read_input_tokens: 1000, cache_creation_input_tokens: 160_000, model: 'm1' } },
+    measured(110_000),
+  ])
+  expect(r.findings).toEqual([])
+  expect(r.rows).toEqual([{ harness: 'cache-miss', cause: 'idle', rewritten: 150_000, written: 160_000 }])
+})
+
+test('steps a minute apart inside a turn leave a rewrite a prefix change', () => {
+  const r = run([
+    ...turn(0, 1000, 20_000),
+    measured(100_000),
+    { kind: 'turn-started', at: 60_000 },
+    { kind: 'step', at: 61_000 },
+    { kind: 'step', at: 121_000 },
+    { kind: 'turn-completed', at: 122_000, usage: { cache_read_input_tokens: 1000, cache_creation_input_tokens: 160_000, model: 'm1' } },
+    measured(110_000),
+  ])
+  expect(r.rows).toEqual([{ harness: 'cache-miss', cause: 'prefix-change', rewritten: 150_000, written: 160_000, finding: true }])
+})
+
+test('a state resumed from a session\'s rows does not report its context crossing, rate-limit window or cache-miss cause again', () => {
+  const window = (percentUsed: number, resetsAt: string) => ({ kind: 'five_hour', percentUsed, resetsAt })
+  const first = run([measured(1, 60, [window(85, 'r1')]), ...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 160_000), measured(110_000)])
+  expect(first.findings.map(f => f.check)).toEqual(['context', 'rate-limit', 'cache-miss'])
+  const resumed = harnessResume(first.rows)
+  const again = run([measured(1, 62, [window(90, 'r1')]), ...turn(100_000, 101_000, 20_000), measured(120_000), ...turn(160_000, 161_000, 160_000), measured(130_000)], {}, resumed)
+  expect(again.findings).toEqual([])
+  const later = run([measured(1, 80, [window(85, 'r2')])], {}, resumed)
+  expect(later.findings.map(f => f.finding.evidence)).toEqual(['1 tokens, 80% of the window', 'five_hour: 85% used, resets r2'])
+})
+
+test('a resumed state starts its turn count at zero, so the first turn after a resume is never a miss', () => {
+  const resumed = harnessResume([{ harness: 'cache-miss', cause: 'model-switch', finding: true }])
+  expect(run([...turn(0, 1000, 500_000), measured(100_000)], {}, resumed).rows).toEqual([])
 })

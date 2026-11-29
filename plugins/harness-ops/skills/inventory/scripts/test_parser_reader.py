@@ -843,7 +843,10 @@ class TestFlowQuery(unittest.TestCase):
             ("function g(o){arguments[0]=P;o.includes=f}g({});", ["write"]),
             ("{function g(o){o.includes=f}}g(P);", ["write"]),
             ('var{__defineGetter__:g}=Object;g.call(P,"x",f);', ["definer-escape"]),
-            ('var{get:g}=Reflect;g(P,"__defineGetter__").call(P,k,f);', ["definer-escape"]),
+            (
+                'var{get:g}=Reflect;g(P,"__defineGetter__").call(P,k,f);',
+                ["definer-escape"],
+            ),
             (
                 'var{getOwnPropertyDescriptor:d}=Object;d(P,"__defineGetter__").value.call(P,k,f);',
                 ["definer-escape"],
@@ -852,7 +855,10 @@ class TestFlowQuery(unittest.TestCase):
             ("var o={};o.includes=f;o[k]=1;", []),
             ('Function("return this")();', []),
             ('function t(){try{return new Function(""),!0}catch(e){return!1}}', []),
-            ("function c(e){Function(`async function _check() {'use strict';\\n${e}\\n}`)}", []),
+            (
+                "function c(e){Function(`async function _check() {'use strict';\\n${e}\\n}`)}",
+                [],
+            ),
             ("new Function(s);", []),
             ('Function("a","b","return a+b")(1,2);', []),
             ('Function("return Function(`return 1`)()")();', []),
@@ -1011,15 +1017,24 @@ class TestFlowQuery(unittest.TestCase):
             ),
             ('const J=(e,n)=>e[n];J(o,"runInThisContext");', ["vm-string-code"]),
             ('const J=(e,n)=>e[n];J(o,"__defineGetter__");', ["definer-escape"]),
-            ('const J=(o,k)=>{const{[k]:f}=o;return f};J(globalThis,"eval")(s);', ["indirect-eval"]),
+            (
+                'const J=(o,k)=>{const{[k]:f}=o;return f};J(globalThis,"eval")(s);',
+                ["indirect-eval"],
+            ),
             (
                 'const J=(o,k)=>{const{[k]:F}=o;return F};J(globalThis,"Function")(s)();',
                 ["function-constructor"],
             ),
-            ('const J=(o,k)=>{const{[k]:r}=o;return r};J(o,"runInThisContext");', ["vm-string-code"]),
+            (
+                'const J=(o,k)=>{const{[k]:r}=o;return r};J(o,"runInThisContext");',
+                ["vm-string-code"],
+            ),
             ("const{eval:f}=globalThis;f(s);", ["indirect-eval"]),
             ("const{Function:F}=globalThis;F(s)();", ["function-constructor"]),
-            ('const J=(o,k)=>{const{[k]:d}=o;return d};J(o,"__defineSetter__");', ["definer-escape"]),
+            (
+                'const J=(o,k)=>{const{[k]:d}=o;return d};J(o,"__defineSetter__");',
+                ["definer-escape"],
+            ),
             ('const J=(o,k)=>{const{[k]:f}=o;return f};J(o,"a");', []),
             ("function J(e,n){return e[n]}J(o,s);", unknown),
             ("function J(e,n){return e[n]}h(J);", unknown),
@@ -1179,7 +1194,8 @@ class TestBootstrapStub(unittest.TestCase):
         b"// @bun\nvar e=globalThis.process;\nexport{e};\n"
         b'Failed to run script "<b>{}<r>"Missing script to execute. '
         b"Pass --interactive to start the Node.js-compatible REPL."
-        + b"<r><red>error<r>: Failed to run script <b>{}<r> due to error <b>{}<r>" * 3
+        + b"<r><red>error<r>: Failed to run script <b>{}<r> due to error <b>{}<r>"
+        * 3
     )
     CLI = "/$bunfs/root/src/entrypoints/cli.js"
 

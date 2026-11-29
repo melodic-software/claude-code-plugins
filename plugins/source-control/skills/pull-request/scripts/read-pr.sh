@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the view and list reads; every read is a gh call.
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -38,36 +40,36 @@ LIST_FIELDS=number,url,state,isDraft,title,headRefName,baseRefName,mergeCommit,i
 
 ACTION="${1:-}"
 case "$ACTION" in
--h | --help) usage ;;
-"") die 1 "no action: view or list (use --help)" ;;
-view | list) shift ;;
-*) die 1 "unknown action $(printf '%q' "$ACTION") (use --help)" ;;
+  -h | --help) usage ;;
+  "") die 1 "no action: view or list (use --help)" ;;
+  view | list) shift ;;
+  *) die 1 "unknown action $(printf '%q' "$ACTION") (use --help)" ;;
 esac
 
 PR="" REPO="" OUT="" DIFF=0 HEAD="" HEAD_MATCH="" SEARCH="" STATE=open
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --repo | --head | --head-match | --search | --state | --out)
-    (($# >= 2)) || die 1 "$1 needs a value"
-    [[ "$1" == --out ]] && OUT="$2"
-    [[ "$1" == --repo ]] && REPO="$2"
-    [[ "$1" == --head ]] && HEAD="$2"
-    [[ "$1" == --head-match ]] && HEAD_MATCH="$2"
-    [[ "$1" == --search ]] && SEARCH="$2"
-    [[ "$1" == --state ]] && STATE="$2"
-    shift 2
-    ;;
-  --diff)
-    DIFF=1
-    shift
-    ;;
-  -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
-  *)
-    [[ "$ACTION" == view && -z "$PR" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
-    PR="$1"
-    shift
-    ;;
+    -h | --help) usage ;;
+    --repo | --head | --head-match | --search | --state | --out)
+      (($# >= 2)) || die 1 "$1 needs a value"
+      [[ "$1" == --out ]] && OUT="$2"
+      [[ "$1" == --repo ]] && REPO="$2"
+      [[ "$1" == --head ]] && HEAD="$2"
+      [[ "$1" == --head-match ]] && HEAD_MATCH="$2"
+      [[ "$1" == --search ]] && SEARCH="$2"
+      [[ "$1" == --state ]] && STATE="$2"
+      shift 2
+      ;;
+    --diff)
+      DIFF=1
+      shift
+      ;;
+    -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
+    *)
+      [[ "$ACTION" == view && -z "$PR" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
+      PR="$1"
+      shift
+      ;;
   esac
 done
 
@@ -77,7 +79,7 @@ fi
 [[ "$ACTION" == list && "$DIFF" == 1 ]] && die 1 "--diff belongs to view"
 case "$STATE" in open | closed | merged | all) ;; *) die 1 "--state must be open, closed, merged or all" ;; esac
 
-command -v gh >/dev/null 2>&1 || die 5 "gh not found on PATH"
+gh_require 5
 command -v jq >/dev/null 2>&1 || die 5 "jq not found on PATH"
 
 repo_args=()
@@ -161,7 +163,10 @@ if [[ "$DIFF" == 1 ]]; then
     cat "$work/pr.diff"
     exit 0
   fi
-  grep -q '(HTTP 406)' "$work/diff.err" || { cat "$work/diff.err" >&2; die 2 "pull request diff read failed"; }
+  grep -q '(HTTP 406)' "$work/diff.err" || {
+    cat "$work/diff.err" >&2
+    die 2 "pull request diff read failed"
+  }
   range=$(api "repos/$api_repo/pulls/$num" | jq -r '"\(.base.sha // "")...\(.head.sha // "")"' | tr -d '\r') ||
     die 2 "pull request read failed"
   [[ "$range" =~ ^[[:alnum:]]+\.\.\.[[:alnum:]]+$ ]] || die 2 "pull request read returned no base and head sha"
@@ -204,7 +209,7 @@ if [[ "$url" =~ ^https?://([^/]+)/([^/]+/[^/]+)/pull/[0-9]+$ ]]; then
 fi
 visibility=UNKNOWN
 if [[ -n "$repo_path" ]] && { [[ "$host" == github.com ]] ||
-  env -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN gh auth status --hostname "$host" >/dev/null 2>&1; }; then
+  (unset GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN && gh auth status --hostname "$host" >/dev/null 2>&1); }; then
   v=$(gh api --hostname "$host" "repos/$repo_path" --jq '.visibility' 2>/dev/null | tr -d '\r' | tr '[:lower:]' '[:upper:]')
   [[ "$v" =~ ^(PUBLIC|PRIVATE|INTERNAL)$ ]] && visibility="$v"
 fi

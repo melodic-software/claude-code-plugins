@@ -63,6 +63,8 @@ from test_babysit_postmerge import (  # noqa: E402
     failed_job,
     identity_merge,
     schedule_run,
+    setUpModule,  # noqa: F401  (run by unittest)
+    tearDownModule,  # noqa: F401  (run by unittest)
 )
 
 STAMP = "2026-10-12T10:20:00.1234567Z "
@@ -825,7 +827,10 @@ class LaneRerunOutsideAWindow(AffectedBase):
 
     def test_the_verdicts_listing_answers_the_lookback_with_one_read_less(self) -> None:
         later = datetime(2026, 10, 12, 12, 0, tzinfo=UTC)
-        for why, head in [("in the merge's window", LATER_SHA), ("outside it", HEAD_SHA)]:
+        for why, head in [
+            ("in the merge's window", LATER_SHA),
+            ("outside it", HEAD_SHA),
+        ]:
             with self.subTest(why):
                 self.setUp()
                 self.gh.merged = [identity_merge(number=7002)]

@@ -69,8 +69,8 @@ recorded_field() {
   value="${value#"- $1: "}"
   value="${value%"${value##*[![:space:]]}"}"
   case "$value" in
-  "("* | never | none) return 0 ;;
-  *) ;;
+    "("* | never | none) return 0 ;;
+    *) ;;
   esac
   printf '%s' "$value"
 }
@@ -146,8 +146,8 @@ npm_global_bin() {
   prefix=$(npm prefix -g 2>/dev/null | tr -d '\r')
   [[ -n "$prefix" ]] || return 1
   case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*) cygpath -u "$prefix" ;;
-  *) printf '%s/bin' "$prefix" ;;
+    MINGW* | MSYS* | CYGWIN*) cygpath -u "$prefix" ;;
+    *) printf '%s/bin' "$prefix" ;;
   esac
 }
 
@@ -288,13 +288,13 @@ EOF
   check_prereqs
 
   case "$mode" in
-  --check) run_check ;;
-  --apply) run_apply ;;
-  --record-upstream) run_record_upstream ;;
-  *)
-    err "unknown mode: $mode (expected --check, --apply, --record-upstream, or --help)"
-    exit 2
-    ;;
+    --check) run_check ;;
+    --apply) run_apply ;;
+    --record-upstream) run_record_upstream ;;
+    *)
+      err "unknown mode: $mode (expected --check, --apply, --record-upstream, or --help)"
+      exit 2
+      ;;
   esac
 }
 

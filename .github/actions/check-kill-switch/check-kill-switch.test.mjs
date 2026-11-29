@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, startGateShare, writeOutputs } from "./check-kill-switch.mjs";
+import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, startGateShare, stopNotice, writeOutputs } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { deferResets } from "./stop-record.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -377,6 +377,50 @@ test("every stop logs one stop record of its cause and reset, and a go logs none
   }
 });
 
+const noticesOf = (lines) => lines.filter((line) => line.startsWith("::notice::"));
+const LANE_NOTICE = "{why} this run (reason {reason}, cause {cause}); nothing read or filed";
+
+test("a stop writes the caller's stop-notice with the text its removed report step wrote, and a go or an empty template writes none", async () => {
+  const cases = [
+    ["switch", { ...OFF, KILL_SWITCH_VALUE: "true" }, empty, ["::notice::the lanes kill switch stops this run (reason kill-switch, cause switch); nothing read or filed"]],
+    ["budget", START, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }), [`::notice::the GITHUB_TOKEN budget is low until ${RESET} (epoch seconds), which stops this run (reason kill-switch, cause budget); nothing read or filed`]],
+    ["defer", DEFER, reading(2000, 1800), ["::notice::the lanes kill switch stops this run (reason kill-switch, cause defer); nothing read or filed"]],
+    ["go", START, rateLimitResponse({ headers: headersOf(5000, 500, RESET) }), []],
+  ];
+  for (const [label, env, answer, notices] of cases) {
+    const { lines } = await runMain({ ...env, STOP_NOTICE: LANE_NOTICE }, answer);
+    assert.deepEqual(noticesOf(lines), notices, label);
+  }
+  const plain = await runMain({ ...START, STOP_NOTICE: "the lanes kill switch stops this run (reason: {reason}); nothing dispatched" }, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }));
+  assert.deepEqual(noticesOf(plain.lines), ["::notice::the lanes kill switch stops this run (reason: kill-switch); nothing dispatched"], "a template without {why} keeps its fixed wording on a budget stop");
+  const silent = await runMain({ ...OFF, KILL_SWITCH_VALUE: "true" }, empty);
+  assert.deepEqual(noticesOf(silent.lines), [], "no stop-notice, no notice");
+});
+
+test("a stop-notice cannot start a second workflow command line", () => {
+  assert.equal(stopNotice("{why} a\n::error::b", { reason: "kill-switch", cause: "switch", reset: "" }), "::notice::the lanes kill switch stops a ::error::b");
+});
+
+test("CLI with a stop-notice still writes proceed=false and exits 0, so the job stops as it did", () => {
+  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "false", STOP_NOTICE: "the lanes kill switch stops this run (reason {reason}); nothing checked or merged" });
+  assert.equal(status, 0);
+  assert.deepEqual(outputs, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" });
+  assert.match(stdout, /^::notice::the lanes kill switch stops this run \(reason kill-switch\); nothing checked or merged$/m);
+});
+
+test("every workflow stop-notice is one quoted line using only the {why}, {reason} and {cause} fields", () => {
+  let count = 0;
+  for (const name of readdirSync(WORKFLOWS).filter((file) => file.endsWith(".yml"))) {
+    for (const [line] of readFileSync(path.join(WORKFLOWS, name), "utf8").matchAll(/^ +stop-notice:.*$/gm)) {
+      count += 1;
+      const value = /^ +stop-notice: "([^"$\\]+)"$/.exec(line)?.[1];
+      assert.ok(value, `${name}: ${line.trim()} is one double-quoted line`);
+      assert.deepEqual([...value.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]).filter((field) => !["why", "reason", "cause"].includes(field)), [], `${name}: ${value}`);
+    }
+  }
+  assert.ok(count > 0, "the workflows pass stop-notice");
+});
+
 test("a deferred hosted review's record and its stop notice name the same reset to the reconciler's reader", async () => {
   const { lines, outputs } = await runMain(DEFER, reading(2000, 1800));
   const hosted = readFileSync(new URL("../../workflows/pr-review-hosted.yml", import.meta.url), "utf8");
@@ -517,18 +561,16 @@ test("a failed budget read proceeds", async () => {
 });
 
 const GATES = {
-  "pr-run-plugin-evals.yml": { "run-eval": "switch", "run-eval-subscription": "switch", "compare-prepare": "switch", "compare-record": "switch" },
-  "maintenance-measure-skill-edit-pass.yml": { "run-eval": "switch", "run-eval-subscription": "switch" },
+  "pr-run-plugin-evals.yml": { "check-trigger": "switch", "compare-prepare": "switch", "compare-record": "switch" },
+  "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "intake-reenter.yml": { reenter: "start" },
   "intake-triage.yml": {
     "check-kill-switch": "start",
     "apply-verdict": "switch",
     "refine-select": "start",
-    "refine-issue": "switch",
-    "refine-issue-subscription": "switch",
-    "refine-issue-fallback": "switch",
     "apply-refinement": "switch",
   },
+  "intake-triage-refine-leg.yml": { leg: "switch" },
   "maintenance-audit-lane-runs.yml": {
     collect: "start",
     "assess-units": "switch",
@@ -551,21 +593,17 @@ const GATES = {
   "post-merge-test-mutation.yml": { "check-range": "start" },
   "pr-dispatch-feedback.yml": { "post-verify-notes": "switch", dispatch: "switch", "rerun-ci-status": "switch" },
   "pr-merge.yml": { "dispatch-post-merge-runs": "switch", merge: "switch", "enable-auto-merge": "defer" },
-  "pr-rate-merge-risk.yml": { "rate-merge-risk": "switch", "rate-merge-risk-subscription": "switch", "rate-merge-risk-fallback": "switch" },
+  "pr-rate-merge-risk-leg.yml": { rate: "switch" },
   "pr-review-hosted.yml": { "check-kill-switch": "defer" },
-  "pr-review-main.yml": { "check-trigger": "switch", "collect-trusted-text": "switch", review: "switch", "review-subscription": "switch", "review-fallback": "switch" },
+  "pr-review-main.yml": { "check-trigger": "switch", "collect-trusted-text": "switch" },
+  "pr-review-main-leg.yml": { review: "switch" },
   "pr-review-security-hosted.yml": { "check-kill-switch": "defer" },
   "pr-run-activity-read.yml": { "check-broker": "first-call", run: "switch" },
   "pr-run-activity-write.yml": { run: "switch" },
   "pr-unblock-dispatch.yml": { dispatch: "switch", refine: "switch" },
+  "pr-unblock-select.yml": { select: "switch" },
   "pr-unblock.yml": {
-    "resolve-conflicts-select": "switch",
-    "sync-shared-copies-select": "switch",
-    "fix-test-scope-select": "switch",
-    "address-feedback-select": "switch",
     "adjudicate-feedback": "switch",
-    "review-dependency-select": "switch",
-    "fix-ci-context": "switch",
   },
   "pr-verify.yml": { "check-intent": ["switch", "defer"], "check-intent-subscription": "switch", "check-intent-fallback": "switch" },
   "upstream-apply-changelog.yml": {
@@ -584,7 +622,7 @@ const GATES = {
     publish: "switch",
   },
   "work-resolve-issue.yml": { "check-admission": "switch", "pick-slot": "switch" },
-  "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch", "sync-status": "switch" },
+  "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch" },
 };
 
 const DEFER_INPUTS = {
@@ -618,6 +656,8 @@ test("only the issue lane's first-call read-runner calls pass start-gate", () =>
   assert.deepEqual(passing, START_CALLS);
 });
 
+const PREPARE_MAINTENANCE_WRITE = path.resolve(WORKFLOWS, "../actions/setup-maintenance-write/action.yml");
+
 function gatesIn(file) {
   const lines = readFileSync(path.join(WORKFLOWS, file), "utf8").split("\n");
   const jobsAt = lines.indexOf("jobs:");
@@ -627,6 +667,16 @@ function gatesIn(file) {
   lines.forEach((line, i) => {
     const id = i > jobsAt && /^ {2}([a-z][a-z0-9-]*):$/.exec(line);
     if (id) [job, index] = [id[1], 0];
+    if (/^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/setup-maintenance-write(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/.test(line)) {
+      const actionLines = readFileSync(PREPARE_MAINTENANCE_WRITE, "utf8").split("\n");
+      actionLines.forEach((aLine, ai) => {
+        if (!/^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/check-kill-switch(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/.test(aLine)) return;
+        const next = actionLines.findIndex((other, j) => j > ai && /^ {4}- /.test(other));
+        found.push({ job, index, step: actionLines.slice(ai, next < 0 ? undefined : next).join("\n") });
+        index += 1;
+      });
+      return;
+    }
     if (!/^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/check-kill-switch(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/.test(line)) return;
     const next = lines.findIndex((other, j) => j > i && /^ {6}- |^ {2}[a-z]/.test(other));
     found.push({ job, index, step: lines.slice(i, next < 0 ? undefined : next).join("\n") });

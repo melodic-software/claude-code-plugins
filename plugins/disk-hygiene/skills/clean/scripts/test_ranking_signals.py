@@ -50,14 +50,21 @@ def build_audit_shaped_home(root: Path) -> None:
     files: list[tuple[str, int, int]] = []
     directories: list[tuple[str, int]] = []
     for k in range(12):
-        files.append((f"site-build/page-{k:02d}.html", 1000 + 10 * k, T + k * SEC // 10))
+        files.append(
+            (f"site-build/page-{k:02d}.html", 1000 + 10 * k, T + k * SEC // 10)
+        )
     directories.append(("site-build", T + 12 * SEC // 10))
     for k in range(1, 5):
         files.append((f"fetch-retry-{k}.json", 187, T + k * HOUR))
     files.append((".write-probe", 0, T + 5 * HOUR))
     files.append(("tool-config.json", 812, T + 5 * HOUR))
     for offset, (name, size) in enumerate(
-        (("part-001.csv", 2001), ("part-002.csv", 2003), ("part-004.csv", 2007), ("part-005.csv", 2011))
+        (
+            ("part-001.csv", 2001),
+            ("part-002.csv", 2003),
+            ("part-004.csv", 2007),
+            ("part-005.csv", 2011),
+        )
     ):
         files.append((f"export/{name}", size, T + 6 * HOUR + offset * SEC))
     directories.append(("export", T + 6 * HOUR + 3 * SEC))
@@ -91,7 +98,9 @@ def build_audit_shaped_home(root: Path) -> None:
 
 
 AUDIT_SHAPED_RANKED = {
-    **{f"site-build/page-{k:02d}.html": ranking.SIGNAL_MTIME_CLUSTER for k in range(12)},
+    **{
+        f"site-build/page-{k:02d}.html": ranking.SIGNAL_MTIME_CLUSTER for k in range(12)
+    },
     **{f"fetch-retry-{k}.json": ranking.SIGNAL_SIZE_COLLISION for k in range(1, 5)},
     ".write-probe": ranking.SIGNAL_MTIME_CLUSTER,
     "tool-config.json": ranking.SIGNAL_MTIME_CLUSTER,
@@ -206,20 +215,27 @@ class AnnotateTests(unittest.TestCase):
 
     def test_annotate_writes_review_rank_and_nothing_else(self) -> None:
         entries = [
-            {**_entry("x.tmp", hints=[{"id": "common-temp-file"}]), "preselected": True},
+            {
+                **_entry("x.tmp", hints=[{"id": "common-temp-file"}]),
+                "preselected": True,
+            },
             _entry("y", mtime_ns=T),
             _entry("z", mtime_ns=T + DAY),
         ]
         before = copy.deepcopy(entries)
         ranking.annotate(entries)
         for original, annotated in zip(before, entries):
-            self.assertEqual(original, {k: v for k, v in annotated.items() if k != "review_rank"})
+            self.assertEqual(
+                original, {k: v for k, v in annotated.items() if k != "review_rank"}
+            )
 
     def test_summary_states_what_each_signal_reads(self) -> None:
         summary = ranking.annotate([_entry("a")])
         self.assertEqual(set(ranking.SIGNALS), set(summary["signal_reads"]))
         self.assertIn("mtime_ns", summary["signal_reads"][ranking.SIGNAL_MTIME_CLUSTER])
-        self.assertIn("stat_size", summary["signal_reads"][ranking.SIGNAL_SIZE_COLLISION])
+        self.assertIn(
+            "stat_size", summary["signal_reads"][ranking.SIGNAL_SIZE_COLLISION]
+        )
 
 
 class ScanRankingTests(unittest.TestCase):
@@ -252,7 +268,9 @@ class ScanRankingTests(unittest.TestCase):
                 ):
                     return real_annotate(entries)
 
-            with mock.patch.object(hygiene.ranking_signals, "annotate", annotate_offline):
+            with mock.patch.object(
+                hygiene.ranking_signals, "annotate", annotate_offline
+            ):
                 snapshot = hygiene.scan_tree(target, policy)
             self.assertEqual(25, snapshot["review_ranking"]["ranked_entries"])
 
@@ -274,7 +292,9 @@ class ScanRankingTests(unittest.TestCase):
             summary["entries_by_signal"],
         )
         ranked = {
-            entry["path"]: [signal["signal"] for signal in entry["review_rank"]["signals"]]
+            entry["path"]: [
+                signal["signal"] for signal in entry["review_rank"]["signals"]
+            ]
             for entry in entries
             if entry["review_rank"]["status"] == "ranked"
         }
@@ -316,7 +336,11 @@ class ScanRankingTests(unittest.TestCase):
         self.assertNotIn("review_ranking", snapshot)
 
     def test_rank_never_changes_what_preview_finds_eligible(self) -> None:
-        plan_paths = ("settings.json.4242.tmp", "site-build/page-00.html", "notes/day-01.md")
+        plan_paths = (
+            "settings.json.4242.tmp",
+            "site-build/page-00.html",
+            "notes/day-01.md",
+        )
         plan = {
             "version": 1,
             "tier": "low",
@@ -349,7 +373,9 @@ class ScanRankingTests(unittest.TestCase):
                 }
             results = []
             with (
-                mock.patch.object(hygiene, "linux_mount_points", return_value=(set(), None)),
+                mock.patch.object(
+                    hygiene, "linux_mount_points", return_value=(set(), None)
+                ),
                 mock.patch.object(hygiene, "execution_blockers", return_value=[]),
                 mock.patch.object(hygiene, "tracked_blocker", return_value=None),
                 mock.patch.object(
@@ -362,7 +388,8 @@ class ScanRankingTests(unittest.TestCase):
                     results.append(result)
         self.assertEqual("ready-for-explicit-approval", results[0]["status"])
         self.assertEqual(
-            list(plan_paths), [candidate["path"] for candidate in results[0]["candidates"]]
+            list(plan_paths),
+            [candidate["path"] for candidate in results[0]["candidates"]],
         )
         self.assertEqual(results[0], results[1])
         self.assertEqual(results[0], results[2])

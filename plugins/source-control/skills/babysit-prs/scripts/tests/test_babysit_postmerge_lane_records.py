@@ -42,6 +42,8 @@ from test_babysit_postmerge import (
     canary_run,
     dispatch_run,
     human,
+    setUpModule,  # noqa: F401  (run by unittest)
+    tearDownModule,  # noqa: F401  (run by unittest)
 )
 
 NOW = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)

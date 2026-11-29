@@ -270,6 +270,21 @@ EOF
   else
     fail "trace --shard over named suites: shards [$shards], empty-shard exit $rc, want 2"
   fi
+  mapfile -t many < <(printf 'suites/many-%03d.test.sh\n' $(seq 1 197))
+  : >"$TMP_ROOT/many-legs.tsv"
+  for k in $(seq 0 11); do
+    (cd "$t" && bash "$AUDIT" trace --budget 1 --shard "$k/12" --out "$TMP_ROOT/out-many-$k" "${many[@]}") >/dev/null 2>&1 &&
+      cut -f1 "$TMP_ROOT/out-many-$k/suites.tsv" >>"$TMP_ROOT/many-legs.tsv"
+  done
+  legs_total=$(wc -l <"$TMP_ROOT/many-legs.tsv")
+  legs_unique=$(sort -u "$TMP_ROOT/many-legs.tsv" | wc -l)
+  if [[ "$legs_total" -eq 197 && "$legs_unique" -eq 197 ]] &&
+    [[ "$(sort -u "$TMP_ROOT/many-legs.tsv")" == "$(printf '%s\n' "${many[@]}")" ]] &&
+    [[ "$(wc -l <"$TMP_ROOT/out-many-0/suites.tsv")" -eq 17 && "$(wc -l <"$TMP_ROOT/out-many-11/suites.tsv")" -eq 16 ]]; then
+    ok "trace --shard: 197 named suites over 12 legs land each in exactly one leg, 16 or 17 to a leg"
+  else
+    fail "trace --shard over 197 suites in 12 legs: $legs_total rows, $legs_unique distinct, want 197 of each"
+  fi
 
   s="$TMP_ROOT/stale-repo"
   git_repo "$s"

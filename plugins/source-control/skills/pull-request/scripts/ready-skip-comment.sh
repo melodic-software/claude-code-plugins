@@ -26,16 +26,16 @@ neutralize() {
 login="" reason="" has_reason=0 steps=()
 while (($#)); do
   case "$1" in
-  --login | --reason | --step)
-    (($# >= 2)) || die "$1 needs a value"
-    case "$1" in
-    --login) login="$2" ;;
-    --reason) reason="$2" has_reason=1 ;;
-    *) steps+=("$2") ;;
-    esac
-    shift
-    ;;
-  *) die "unexpected argument $(printf '%q' "$1")" ;;
+    --login | --reason | --step)
+      (($# >= 2)) || die "$1 needs a value"
+      case "$1" in
+        --login) login="$2" ;;
+        --reason) reason="$2" has_reason=1 ;;
+        *) steps+=("$2") ;;
+      esac
+      shift
+      ;;
+    *) die "unexpected argument $(printf '%q' "$1")" ;;
   esac
   shift
 done

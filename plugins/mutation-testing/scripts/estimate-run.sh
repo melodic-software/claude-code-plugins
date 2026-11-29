@@ -10,17 +10,17 @@ usage() {
 n="" s=""
 while (($#)); do
   case "$1" in
-  --mutants)
-    if (($# < 2)) || [[ -n "$n" ]]; then usage; fi
-    n="$2"
-    shift 2
-    ;;
-  --seconds)
-    if (($# < 2)) || [[ -n "$s" ]]; then usage; fi
-    s="$2"
-    shift 2
-    ;;
-  *) usage ;;
+    --mutants)
+      if (($# < 2)) || [[ -n "$n" ]]; then usage; fi
+      n="$2"
+      shift 2
+      ;;
+    --seconds)
+      if (($# < 2)) || [[ -n "$s" ]]; then usage; fi
+      s="$2"
+      shift 2
+      ;;
+    *) usage ;;
   esac
 done
 [[ -n "$n" && -n "$s" ]] || usage

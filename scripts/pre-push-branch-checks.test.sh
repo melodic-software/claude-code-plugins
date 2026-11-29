@@ -22,6 +22,17 @@ REAL_HEAD="$(git -C "$REPO_ROOT" rev-parse HEAD)" || exit 2
 OBJECTS="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)/objects" || exit 2
 f=""
 PATH_OVERRIDE=""
+DEADLINE_MS=600000
+TMP_OVERRIDE=""
+windows_host=0
+uncommitted_left="the working tree has uncommitted changes, so the whole-branch checks are left to CI"
+case "$(uname -s 2>/dev/null)" in
+  MINGW* | MSYS* | CYGWIN*)
+    windows_host=1
+    uncommitted_left="on Windows only the fragment checks run"
+    ;;
+  *) ;;
+esac
 
 commit() { git_test_config "$1" add -A && git_test_config "$1" commit -qm "$2"; }
 
@@ -66,7 +77,8 @@ first_plugin() {
 run_hook() {
   local input
   input="refs/heads/topic $(git -C "$f" rev-parse HEAD) refs/heads/topic $ZERO"
-  out="$(cd "$f" && printf '%s\n' "${1:-$input}" | PATH="${PATH_OVERRIDE:-$PATH}" bash scripts/pre-push-branch-checks.sh origin 2>&1)"
+  out="$(cd "$f" && printf '%s\n' "${1:-$input}" | PATH="${PATH_OVERRIDE:-$PATH}" TMPDIR="${TMP_OVERRIDE:-${TMPDIR:-/tmp}}" \
+    PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$DEADLINE_MS" bash scripts/pre-push-branch-checks.sh origin 2>&1)"
   rc=$?
 }
 
@@ -80,6 +92,28 @@ expect() {
     fi
   done
   if ((rc == want)); then ok "$label"; else fail "$label: want rc=$want, got rc=$rc: $out"; fi
+}
+
+windows_cases() {
+  local stub="$f/.git/stub"
+  mkdir -p "$stub"
+  printf '#!/bin/sh\necho MINGW64_NT-10.0-26100\n' >"$stub/uname"
+  chmod +x "$stub/uname"
+  PATH_OVERRIDE="$stub:$PATH"
+  run_hook
+  expect "on Windows the whole-branch checks are left to CI" 0 "on Windows only the fragment checks run"
+  git_test_config "$f" checkout -q -f -B topic main
+  printf '\nTopic.\n' >>"$f/$README"
+  commit "$f" windows-no-fragment
+  run_hook
+  expect "on Windows a missing fragment still stops the push" 1 "fix the fragment finding" "on Windows only the fragment checks run"
+  PATH_OVERRIDE=""
+}
+
+unfetched_base_case() {
+  git_test_config "$f" update-ref -d refs/remotes/origin/main
+  run_hook
+  expect "an unfetched base is left to CI" 0 "is not fetched"
 }
 
 snapshot f prepush || {
@@ -96,7 +130,7 @@ OPTIONS_PLUGIN="${OPTIONS_PLUGIN%%/*}"
 HINT_SKILL="$(cd "$f" && git grep -l -E '^\*\*Arguments\.\*\*' -- 'plugins/*/SKILL.md' | xargs grep -l -E '^argument-hint: *"?[a-z<[]' | first_plugin)"
 HINT_PLUGIN="${HINT_SKILL#plugins/}"
 HINT_PLUGIN="${HINT_PLUGIN%%/*}"
-PARITY_LOG="$(cd "$f" && for c in plugins/*/CHANGELOG.md; do (($(grep -c '^## \[' "$c") >= 2)) && echo "$c"; done | first_plugin)"
+PARITY_LOG="$(cd "$f" && grep -Hc '^## \[' plugins/*/CHANGELOG.md | awk -F: '$2 >= 2 { print $1 }' | first_plugin)"
 PARITY_PLUGIN="${PARITY_LOG#plugins/}"
 PARITY_PLUGIN="${PARITY_PLUGIN%%/*}"
 for v in PLAIN OPTIONS_PLUGIN HINT_PLUGIN PARITY_PLUGIN; do
@@ -121,7 +155,9 @@ fragment "$PLAIN" 0000000a
 commit "$f" clean
 run_hook
 expect "a clean branch with its fragment passes all seven checks" 0
-if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
+if ((windows_host)); then
+  expect "on Windows the clean branch runs only the fragment checks" 0 "on Windows only the fragment checks run"
+elif [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
   ok "the clean branch ran every check and none failed"
 else
   fail "the clean branch skipped or failed a check: $out"
@@ -140,15 +176,22 @@ expect "a malformed fragment stops the push" 1 "fix the fragment finding"
 fragment "$PLAIN" 0123abcd
 run_hook
 expect "an uncommitted repair leaves the committed fragment's format and the whole-branch checks to CI" 0 \
-  "the pushed fragments' format is left to CI" "the working tree has uncommitted changes, so the whole-branch checks are left to CI"
+  "the pushed fragments' format is left to CI" "$uncommitted_left"
 commit "$f" good-fragment
 fragment "$PLAIN" 89abcdef "Unfinished."
 run_hook
-expect "an untracked unfinished fragment does not block a valid push" 0 \
-  "the working tree has uncommitted changes, so the whole-branch checks are left to CI"
+expect "an untracked unfinished fragment does not block a valid push" 0 "$uncommitted_left"
 rm -f "$f/.changes/$PLAIN/topic-89abcdef.md"
 run_hook
 expect "the valid branch passes once the untracked fragment is gone" 0
+
+if ((windows_host)); then
+  printf 'SKIP: on Windows the hook runs only the fragment checks, so the whole-branch cases (CHANGELOG headings, options docs, plugin contracts, marketplace, catalog, cheat sheet, missing node or python3, the deadline) have nothing to run here; Linux CI covers them (no coverage here, not a pass)\n'
+  windows_cases
+  unfetched_base_case
+  test_harness::report
+  exit
+fi
 
 topic
 fragment "$PARITY_PLUGIN" 0000000b
@@ -203,23 +246,10 @@ CATALOG_HEAD="$(git -C "$f" rev-parse HEAD)"
 
 printf 'scratch\n' >"$f/scratch.txt"
 run_hook
-expect "an uncommitted file leaves the whole-branch checks to CI" 0 \
-  "the working tree has uncommitted changes, so the whole-branch checks are left to CI"
+expect "an uncommitted file leaves the whole-branch checks to CI" 0 "$uncommitted_left"
 rm -f "$f/scratch.txt"
 
-stub="$f/.git/stub"
-mkdir -p "$stub"
-printf '#!/bin/sh\necho MINGW64_NT-10.0-26100\n' >"$stub/uname"
-chmod +x "$stub/uname"
-PATH_OVERRIDE="$stub:$PATH"
-run_hook
-expect "on Windows the whole-branch checks are left to CI" 0 "on Windows only the fragment checks run"
-git_test_config "$f" checkout -q -f -B topic main
-printf '\nTopic.\n' >>"$f/$README"
-commit "$f" windows-no-fragment
-run_hook
-expect "on Windows a missing fragment still stops the push" 1 "fix the fragment finding" "on Windows only the fragment checks run"
-PATH_OVERRIDE=""
+windows_cases
 
 git_test_config "$f" checkout -q -f -B topic "$CATALOG_HEAD"
 farm="$f/.git/farm"
@@ -241,8 +271,57 @@ commit "$f" cheatsheet
 run_hook
 expect "a stale cheat sheet stops the push" 1 "Cheat sheet drift" "cheatsheet failed; fix: node scripts/generate-cheatsheet.mjs --root ."
 
-git_test_config "$f" update-ref -d refs/remotes/origin/main
+topic
+cat >"$f/scripts/generate-cheatsheet.mjs" <<'EOF'
+import { spawn } from "node:child_process";
+import { appendFileSync } from "node:fs";
+const child = spawn("sleep", ["30"], { stdio: "ignore" });
+appendFileSync(process.env.STUB_PIDS, `${process.pid}\n${child.pid}\n`);
+setTimeout(() => {}, 30000);
+EOF
+commit "$f" sleeping-check
+export STUB_PIDS="$f/.git/stub-pids"
+: >"$STUB_PIDS"
+DEADLINE_MS=0
 run_hook
-expect "an unfetched base is left to CI" 0 "is not fetched"
+expect "a check still running at the deadline is left to CI and does not stop the push" 0 \
+  "cheatsheet is left to CI (over the 0 ms deadline)"
+
+printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
+commit "$f" failing-check
+: >"$STUB_PIDS"
+TMP_OVERRIDE="$f/.git/tmp"
+mkdir -p "$TMP_OVERRIDE"
+DEADLINE_MS=8000
+run_hook
+expect "a check that fails inside the deadline still stops the push while a slower one is left to CI" 1 \
+  "catalog failed; fix: node scripts/generate-catalog.mjs" "cheatsheet is left to CI (over the 8000 ms deadline)"
+mapfile -t stub_pids <"$STUB_PIDS"
+for _ in {1..100}; do
+  alive=""
+  for p in "${stub_pids[@]}"; do
+    kill -0 "$p" 2>/dev/null || continue
+    [[ "$(awk '{ print $3 }' "/proc/$p/stat" 2>/dev/null)" != Z ]] || continue
+    alive+=" $p"
+  done
+  [[ -n "$alive" ]] || break
+  sleep 0.1
+done
+if ((${#stub_pids[@]} == 2)) && [[ -z "$alive" ]]; then
+  ok "the stopped check and the process it started are gone when the hook exits"
+else
+  fail "want the stub check and its child (2 pids) gone, got pids '${stub_pids[*]}', still running after 10 s:${alive:- none}"
+  for p in $alive; do kill "$p" 2>/dev/null; done
+fi
+if [[ -z "$(ls -A "$TMP_OVERRIDE")" ]]; then
+  ok "the stopped checks leave no temp files"
+else
+  fail "the hook left temp files: $(ls -A "$TMP_OVERRIDE")"
+fi
+DEADLINE_MS=600000
+TMP_OVERRIDE=""
+unset STUB_PIDS
+
+unfetched_base_case
 
 test_harness::report

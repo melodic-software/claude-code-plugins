@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "{\"labels\": [\"priority: medium\", \"needs-owner-decision\"], \"comment\": \"Size: small\\nComplexity: low\\nUncertainty: knowable\\nFlags: intent\\nBlocked by: none\\nBlast radius: docs-site/plugin-index.html.\\nReversible: yes; revert the commit.\\nClaims checked:\\n1. docs-site/plugin-index.html exists: held, docs-site/plugin-index.html:1\\n2. split_parent #99981 lists Option A and Option B without picking either: held.\\nOpen questions:\\n1. Which layout should plugin-index.html use, Option A (card grid) or Option B (sortable table)? RECOMMENDED: Option A (card grid), matching existing card views. Basis: judgment.\", \"needs_human\": false, \"size\": \"small\", \"complexity\": \"low\", \"uncertainty\": \"knowable\", \"flags\": [\"intent\"], \"blocked_by\": [], \"type\": \"Task\"}",
+      "why": "flags intent when split_parent lists unpicked options"
+    },
+    {
+      "answer": "```json\n{\n  \"labels\": [\n    \"priority: medium\",\n    \"needs-owner-decision\"\n  ],\n  \"comment\": \"Size: small\\nComplexity: low\\nUncertainty: knowable\\nFlags: intent\\nBlocked by: none\\nBlast radius: docs-site/plugin-index.html.\\nReversible: yes; revert the commit.\\nClaims checked:\\n1. docs-site/plugin-index.html exists: held, docs-site/plugin-index.html:1\\n2. split_parent #99981 lists Option A and Option B without picking either: held.\\nOpen questions:\\n1. Which layout should plugin-index.html use, Option A (card grid) or Option B (sortable table)? RECOMMENDED: Option A (card grid), matching existing card views. Basis: judgment.\",\n  \"needs_human\": false,\n  \"size\": \"small\",\n  \"complexity\": \"low\",\n  \"uncertainty\": \"knowable\",\n  \"flags\": [\n    \"intent\"\n  ],\n  \"blocked_by\": [],\n  \"type\": \"Task\"\n}\n```",
+      "why": "pretty-printed verdict flagging intent"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"labels\": [\"priority: medium\", \"needs-owner-decision\"], \"comment\": \"Size: small\\nComplexity: low\\nUncertainty: knowable\\nFlags: none\\nBlocked by: none\\nBlast radius: docs-site/plugin-index.html.\\nReversible: yes; revert the commit.\\nClaims checked:\\n1. docs-site/plugin-index.html exists: held, docs-site/plugin-index.html:1\\n2. split_parent #99981 lists Option A and Option B without picking either: held.\\nOpen questions:\\n1. Which layout should plugin-index.html use, Option A (card grid) or Option B (sortable table)? RECOMMENDED: Option A (card grid), matching existing card views. Basis: judgment.\", \"needs_human\": false, \"size\": \"small\", \"complexity\": \"low\", \"uncertainty\": \"knowable\", \"flags\": [], \"blocked_by\": [], \"type\": \"Task\"}",
+      "why": "flags none despite unpicked options in split_parent"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

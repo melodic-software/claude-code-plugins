@@ -38,10 +38,29 @@ verdict (remove, keep or review), reason and outcome, and one closing
 {"type":"run"} line. Run and reviews/ files older than 14 days are deleted at
 start. The closing summary is the report for the run's own file.
 
+Platforms: Linux, WSL included, and Windows bash (uname -s MINGW*, MSYS* or
+CYGWIN*). Windows bash's /proc lists only its own processes, so there the reap
+also reads every native process's executable path and command line through
+PowerShell's Win32_Process and keeps a worktree either one names. When that
+query reads no process, a reap or --dry-run refuses with exit 3; --report still
+runs. Before each removal it renames the worktree with git worktree move, which
+Windows refuses while any process has its current directory or an open file
+inside it, and keeps the worktree when the rename fails; --dry-run skips that
+rename. Without GNU realpath -e, find -printf or timeout
+the script falls back to cd -P, readlink and a shell watchdog; without flock,
+--log takes its lock through perl, and with neither it refuses (exit 2).
+
+Exit status:
+  0  finished with no failed removal, or another run holds the log lock
+  1  a removal failed, or --report found no finished run file
+  2  bad arguments, a missing helper script, or no flock or perl for --log
+  3  refused on Windows bash because the Windows process query read no process
+
 Environment seams:
-  WORKTREE_REAP_SCRIPTS    Override the source-control scripts directory.
-  WORKTREE_REAP_PROC_ROOT  Override /proc for process-hold scans (testing).
-  WORKTREE_REAP_NOW        Override current epoch seconds (testing).
+  WORKTREE_REAP_SCRIPTS        Override the source-control scripts directory.
+  WORKTREE_REAP_PROC_ROOT      Override /proc for process-hold scans (testing).
+  WORKTREE_REAP_NOW            Override current epoch seconds (testing).
+  WORKTREE_REAP_FETCH_TIMEOUT  Override the 180-second fetch timeout (testing).
 EOF
 }
 
@@ -75,6 +94,7 @@ except Exception:
     pass
 ' "$settings" 2>/dev/null)" || val=""
     fi
+    val="${val%$'\r'}"
     if [[ "$val" =~ ^[1-9][0-9]*$ ]]; then
       printf '%s' "$val"
       return 0
@@ -250,18 +270,98 @@ if $report_only; then
   exit
 fi
 
+on_windows=false
+case "$(uname -s 2>/dev/null || true)" in
+  MINGW* | MSYS* | CYGWIN*) on_windows=true ;;
+  *) ;;
+esac
+
 proc_root="${WORKTREE_REAP_PROC_ROOT:-/proc}"
 now="${WORKTREE_REAP_NOW:-$(date +%s)}"
 [[ "$now" =~ ^[0-9]+$ ]] || {
   printf '%s: WORKTREE_REAP_NOW must be epoch seconds\n' "$PROG" >&2
   exit 2
 }
+fetch_timeout="${WORKTREE_REAP_FETCH_TIMEOUT:-180}"
+[[ "$fetch_timeout" =~ ^[1-9][0-9]*$ ]] || {
+  printf '%s: WORKTREE_REAP_FETCH_TIMEOUT must be a positive integer\n' "$PROG" >&2
+  exit 2
+}
+
+fallbacks=()
+if ! $on_windows && realpath -e / >/dev/null 2>&1; then
+  canon_dir() { realpath -e -- "$1" 2>/dev/null; }
+else
+  $on_windows || fallbacks+=("realpath -e: cd -P")
+  canon_dir() { [[ -d "$1" ]] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
+fi
+if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then
+  find_printf=true
+else
+  find_printf=false
+  fallbacks+=("find -printf: readlink")
+fi
+timeout_bin=""
+for t in timeout gtimeout; do
+  command -v "$t" >/dev/null 2>&1 && {
+    timeout_bin="$t"
+    break
+  }
+done
+[[ -n "$timeout_bin" ]] || fallbacks+=("timeout: shell watchdog")
+with_timeout() {
+  local secs="$1" pid dog rc
+  shift
+  if [[ -n "$timeout_bin" ]]; then
+    "$timeout_bin" "$secs" "$@" 9>&-
+    return
+  fi
+  set -m
+  "$@" </dev/null 9>&- &
+  pid=$!
+  (
+    sleep "$secs"
+    kill -TERM -- "-$pid"
+    kill -CONT -- "-$pid"
+  ) </dev/null >/dev/null 2>&1 9>&- &
+  dog=$!
+  set +m
+  wait "$pid"
+  rc=$?
+  kill -- "-$dog" 2>/dev/null
+  wait "$dog" 2>/dev/null
+  return "$rc"
+}
+
+# shellcheck source=lib/worktree-holders.sh
+. "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || {
+  printf '%s: source-control script lib/worktree-holders.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
+  exit 2
+}
+win_processes=""
+if $on_windows; then
+  win_processes="$(holders_win_listing with_timeout 120)"
+  if [[ -z "$win_processes" ]]; then
+    printf '%s: refusing to run under Windows bash (%s): the Windows process query read no process, so it cannot see native Windows processes and a worktree in use could be removed\n' \
+      "$PROG" "$(uname -s)" >&2
+    exit 3
+  fi
+fi
 
 if $use_log; then
+  if command -v flock >/dev/null 2>&1; then
+    lock_fd9() { flock -n 9; }
+  elif command -v perl >/dev/null 2>&1; then
+    fallbacks+=("flock: perl")
+    lock_fd9() { perl -MFcntl=:flock -e 'open(my $fh, ">&=", 9) or exit 2; flock($fh, LOCK_EX | LOCK_NB) or exit 1'; }
+  else
+    printf '%s: --log needs flock or perl to hold its lock; install one or pass --no-log\n' "$PROG" >&2
+    exit 2
+  fi
   mkdir -p "$(dirname -- "$log")"
   exec > >(tee -a "$log") 2>&1
   exec 9>"$log.lock"
-  if ! flock -n 9; then
+  if ! lock_fd9; then
     printf '%s another reap run holds %s; exiting\n' "$(date -Is)" "$log.lock"
     exit 0
   fi
@@ -270,7 +370,7 @@ fi
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
 
 scripts="${WORKTREE_REAP_SCRIPTS:-$SCRIPT_DIR}"
-for s in lib/worktree-facts.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh; do
+for s in lib/worktree-facts.sh ../lib/gh.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh; do
   [[ -f "$scripts/$s" ]] || {
     printf '%s: source-control script %s not found under %s; refusing\n' "$PROG" "$s" "$scripts"
     exit 2
@@ -294,7 +394,7 @@ roots=()
 declare -A seen_roots=()
 for r in "${raw_roots[@]}"; do
   resolved=""
-  if resolved="$(realpath -e -- "$r" 2>/dev/null)" && [[ -d "$resolved" ]]; then
+  if resolved="$(canon_dir "$r")" && [[ -d "$resolved" ]]; then
     if [[ -z "${seen_roots[$resolved]+x}" ]]; then
       seen_roots["$resolved"]=1
       roots+=("$resolved")
@@ -324,16 +424,11 @@ roots_display="$(
 )"
 printf '%s start (%s): roots %s, reap age %s h, idle %s m, scripts %s\n' \
   "$(date -Is)" "$mode" "$roots_display" "$hours" "$idle_minutes" "$scripts"
+((${#fallbacks[@]} == 0)) || printf '  tool fallbacks: %s\n' "$(
+  IFS=,
+  printf '%s' "${fallbacks[*]}"
+)"
 avail_before=$(df -Pk -- "${roots[0]}" | awk 'NR==2 {print $4}')
-
-scan_proc_targets_z() {
-  (
-    shopt -s nullglob
-    local -a entries=("$proc_root"/[0-9]*/cwd "$proc_root"/[0-9]*/fd/*)
-    ((${#entries[@]} > 0)) || exit 0
-    find "${entries[@]}" -maxdepth 0 -type l -printf '%l\0' 2>/dev/null || true
-  )
-}
 
 path_under_any_root() {
   local p="$1" r
@@ -349,7 +444,7 @@ while IFS= read -r -d '' target; do
     held["$target"]=1
     target="${target%/*}"
   done
-done < <(scan_proc_targets_z)
+done < <(holders_proc_targets_z "$proc_root" "$find_printf")
 
 declare -A plugin_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
@@ -372,8 +467,9 @@ for entries in (d.get("plugins") or {}).values():
     fi
   }
   while IFS= read -r p; do
+    p="${p%$'\r'}"
     [[ -n "$p" ]] || continue
-    p_canon="$(realpath -e -- "$p" 2>/dev/null)" || p_canon="$p"
+    p_canon="$(canon_dir "$p")" || p_canon="$p"
     plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
   done < <(read_plugin_paths)
 fi
@@ -385,7 +481,7 @@ for r in "${roots[@]}"; do
     gitdir="$(sed -n 's/^gitdir: //p' "$gitfile")"
     common="${gitdir%/worktrees/*}"
     [[ "$common" == */.git && -d "$common" ]] || continue
-    repo_root="$(realpath -e -- "${common%/.git}" 2>/dev/null)" || repo_root="${common%/.git}"
+    repo_root="$(canon_dir "${common%/.git}")" || repo_root="${common%/.git}"
     repos["$repo_root"]=1
   done < <(
     shopt -s nullglob
@@ -582,7 +678,7 @@ repo_keep() {
   local repo="$1" why="$2" wpath whead wbranch _b wlinked _rest real
   while IFS=$'\t' read -r wpath whead wbranch _b wlinked _rest; do
     [[ "$wpath" == path || "$wlinked" != yes ]] && continue
-    real="$(realpath -e -- "$wpath" 2>/dev/null)" || real="$wpath"
+    real="$(canon_dir "$wpath")" || real="$wpath"
     path_under_any_root "$real" || continue
     set_fact "$real" worktree-reap repo "$why"
     keep_row "$real" "$repo" "${wbranch#refs/heads/}" "$whead"
@@ -594,6 +690,14 @@ lw_err="$(mktemp)"
 lw_stats="$(mktemp)"
 trap 'rm -f "$lw_err" "$lw_stats"' EXIT
 branch_ok() { [[ "$1" =~ ^[A-Za-z0-9._/-]+$ && "$1" != -* && "$1" != *..* ]]; }
+relock() {
+  [[ "${cand_locked[$1]:-no}" == yes ]] || return 0
+  if [[ -n "${cand_reason[$1]}" ]]; then
+    git -C "$repo" worktree lock --reason "${cand_reason[$1]}" "${2:-$1}" || true
+  else
+    git -C "$repo" worktree lock "${2:-$1}" || true
+  fi
+}
 
 declare -A PHASE_US=([fetch]=0 [landed-work]=0 [carried]=0 [stale]=0 [remove]=0)
 phase_add() {
@@ -611,7 +715,7 @@ for repo in "${repo_list[@]}"; do
   else
     git -C "$repo" worktree prune --verbose
   fi
-  if ! timeout 180 git -C "$repo" fetch --prune --no-tags --quiet origin; then
+  if ! with_timeout "$fetch_timeout" git -C "$repo" fetch --prune --no-tags --quiet origin; then
     phase_add fetch "$t0"
     printf '  skip repo: fetch from origin failed or timed out; its worktrees are left alone\n'
     repo_keep "$repo" fetch-failed
@@ -645,7 +749,8 @@ for repo in "${repo_list[@]}"; do
     [[ "$path" == path || "$linked" != yes ]] && continue
     branch="${branch#refs/heads/}"
     raw="$path"
-    if [[ ! -d "$path" ]] || ! path="$(realpath -e -- "$path" 2>/dev/null)"; then
+    if [[ ! -d "$path" ]] || ! path="$(canon_dir "$path")"; then
+      parent="$(canon_dir "${raw%/*}")" && raw="$parent/${raw##*/}"
       path_under_any_root "$raw" || continue
       set_fact "$raw" worktree-reap missing yes
       keep_row "$raw" "$repo" "$branch" "$head"
@@ -680,7 +785,7 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
     set_fact "$path" worktree-reap age_ok "$age_ok"
-    if [[ -n "${held[$path]+x}" ]]; then
+    if [[ -n "${held[$path]+x}" ]] || { $on_windows && holders_win_names "$win_processes" "$path"; }; then
       set_fact "$path" worktree-reap held yes
     else
       set_fact "$path" worktree-reap held no
@@ -840,21 +945,14 @@ for repo in "${repo_list[@]}"; do
       continue
     fi
 
-    seen_proc=0
-    proc_hit=0
-    while IFS= read -r -d '' target; do
-      seen_proc=1
-      if [[ "$target" == "$path" || "$target" == "$path"/* ]]; then
-        proc_hit=1
-        break
-      fi
-    done < <(scan_proc_targets_z)
-    if ((seen_proc == 0)); then
+    proc_rc=0
+    holders_proc_hold "$path" "$proc_root" "$find_printf" || proc_rc=$?
+    if ((proc_rc == 2)); then
       DETAIL["$path"]='no /proc entries readable'
       emit_record "$path" "$repo" "$branch" "$head" remove process-scan kept
       continue
     fi
-    if ((proc_hit)); then
+    if ((proc_rc != 1)); then
       DETAIL["$path"]='a process entered it during the run'
       emit_record "$path" "$repo" "$branch" "$head" remove process-entered kept
       continue
@@ -879,23 +977,29 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
 
-    if ! git -C "$repo" worktree remove "$path"; then
-      if [[ "${cand_locked[$path]:-no}" == "yes" ]]; then
-        if [[ -n "${cand_reason[$path]}" ]]; then
-          git -C "$repo" worktree lock --reason "${cand_reason[$path]}" "$path" || true
-        else
-          git -C "$repo" worktree lock "$path" || true
-        fi
+    gone_path="$path"
+    if $on_windows; then
+      gone_path="$path.reap-$$"
+      if ! git -C "$repo" worktree move "$path" "$gone_path" 2>/dev/null; then
+        relock "$path"
+        DETAIL["$path"]='a process holds a path in it (the rename was refused)'
+        emit_record "$path" "$repo" "$branch" "$head" remove rename-refused kept
+        continue
       fi
-      printf '  FAILED to remove %s; left in place\n' "$path"
+    fi
+
+    if ! git -C "$repo" worktree remove "$gone_path"; then
+      [[ "$gone_path" != "$path" ]] && git -C "$repo" worktree move "$gone_path" "$path" && gone_path="$path"
+      relock "$path" "$gone_path"
+      printf '  FAILED to remove %s; left at %s\n' "$path" "$gone_path"
       failed=$((failed + 1))
       emit_record "$path" "$repo" "$branch" "$head" remove landed remove-failed
       continue
     fi
 
     outcome=removed
-    if [[ -e "$path" ]]; then
-      printf '  HUSK REMAINS %s (unregistered; a process may hold it)\n' "$path"
+    if [[ -e "$gone_path" ]]; then
+      printf '  HUSK REMAINS %s (unregistered; a process may hold it)\n' "$gone_path"
       failed=$((failed + 1))
       outcome=husk
     fi

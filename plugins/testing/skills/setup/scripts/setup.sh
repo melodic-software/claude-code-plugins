@@ -57,15 +57,15 @@ inc=() exc=() ena=() dis=() dirs=() ext=() rules=()
 while [[ $# -gt 0 ]]; do
   [[ $# -gt 1 ]] || die "$1 needs a value"
   case "$1" in
-  --root) ROOT="$2" ;;
-  --include) inc+=("$2") ;;
-  --exclude) exc+=("$2") ;;
-  --enable) ena+=("$2") ;;
-  --disable) dis+=("$2") ;;
-  --adapter-dir) dirs+=("$2") ;;
-  --extend) ext+=("$2") ;;
-  --rule) rules+=("$2") ;;
-  *) die "unknown argument '$1'" ;;
+    --root) ROOT="$2" ;;
+    --include) inc+=("$2") ;;
+    --exclude) exc+=("$2") ;;
+    --enable) ena+=("$2") ;;
+    --disable) dis+=("$2") ;;
+    --adapter-dir) dirs+=("$2") ;;
+    --extend) ext+=("$2") ;;
+    --rule) rules+=("$2") ;;
+    *) die "unknown argument '$1'" ;;
   esac
   shift 2
 done
@@ -78,9 +78,9 @@ HOME_REL=docs/conventions
 home_rc=0
 bound="$(bash "$PLUGIN/lib/resolve-convention-home.sh" --root "$ROOT" 2>/dev/null)" || home_rc=$?
 case "$home_rc" in
-0) HOME_REL="${bound//$'\r'/}" ;;
-1 | 4 | 5) ;;
-*) die "the convention-home pointer in $ROOT does not resolve (resolve-convention-home.sh exit $home_rc)" ;;
+  0) HOME_REL="${bound//$'\r'/}" ;;
+  1 | 4 | 5) ;;
+  *) die "the convention-home pointer in $ROOT does not resolve (resolve-convention-home.sh exit $home_rc)" ;;
 esac
 
 q() { printf "'%s'" "${1//\'/\'\'}"; }
@@ -182,9 +182,9 @@ apply() {
     printf '# Test-file scope and rule levels for the testing plugin (/testing:setup).\n%s%s' "$y" "${keep:+$keep$'\n'}" >"$tmp"
     [[ "$f" != "$new" || ! -f "$f" ]] ||
       plain_text "$f" | sed -n 's/^feature_map_dir[[:blank:]]*:[[:blank:]]*//p' |
-        while IFS= read -r v; do
-          printf 'setup: dropped the retired feature_map_dir line (%s); convert a legacy map there with /app-control:map refresh <path>\n' "$v"
-        done | LC_ALL=C tr -d '\000-\010\013-\037\177' >&2
+      while IFS= read -r v; do
+        printf 'setup: dropped the retired feature_map_dir line (%s); convert a legacy map there with /app-control:map refresh <path>\n' "$v"
+      done | LC_ALL=C tr -d '\000-\010\013-\037\177' >&2
   fi
   mv -f "$tmp" "$f" || die "cannot write $f"
   if ! got="$(env -u CLAUDE_PROJECT_DIR bash "$RESOLVER" --root "$ROOT")" ||
@@ -210,13 +210,13 @@ check() {
   local k v extra=() ext_files=""
   while IFS=$'\t' read -r k v; do
     case "$k" in
-    adapter_dirs) for f in "$v"/*.yaml; do [[ -f "$f" ]] && extra+=("$f"); done ;;
-    extend.*.claim_by_content.files) ;;
-    extend.*.files)
-      k="${k#extend.}"
-      ext_files+="${k%.files}"$'\tfiles\t'"$v"$'\n'
-      ;;
-    *) ;;
+      adapter_dirs) for f in "$v"/*.yaml; do [[ -f "$f" ]] && extra+=("$f"); done ;;
+      extend.*.claim_by_content.files) ;;
+      extend.*.files)
+        k="${k#extend.}"
+        ext_files+="${k%.files}"$'\tfiles\t'"$v"$'\n'
+        ;;
+      *) ;;
     esac
   done <<<"$cfg"
   tracked="$(git -C "$ROOT" ls-files 2>/dev/null | tr -d '\r')"
@@ -227,16 +227,19 @@ check() {
       next
     }
     { b = $0; sub(/.*\//, "", b); for (i = 1; i <= n; i++) if (b ~ re[i]) seen[lang[rid[i]]] = 1 }
-    END { for (l in seen) print l }' <(awk -f "$LOADER" "$PLUGIN"/skills/audit/adapters/*.yaml ${extra[@]+"${extra[@]}"}; printf '%s' "$ext_files") - <<<"$tracked" | sort -u)"
+    END { for (l in seen) print l }' <(
+    awk -f "$LOADER" "$PLUGIN"/skills/audit/adapters/*.yaml ${extra[@]+"${extra[@]}"}
+    printf '%s' "$ext_files"
+  ) - <<<"$tracked" | sort -u)"
 
   printf '\n== lint ==\n'
   lint_files=()
   while IFS= read -r f; do
     case "${f##*/}" in
-    eslint.config.* | .eslintrc* | package.json | pyproject.toml | ruff.toml | .ruff.toml | *.csproj | Directory.Packages.props | Directory.Build.props | .editorconfig | *.globalconfig)
-      [[ -f "$ROOT/$f" ]] && lint_files+=("$ROOT/$f")
-      ;;
-    *) ;;
+      eslint.config.* | .eslintrc* | package.json | pyproject.toml | ruff.toml | .ruff.toml | *.csproj | Directory.Packages.props | Directory.Build.props | .editorconfig | *.globalconfig)
+        [[ -f "$ROOT/$f" ]] && lint_files+=("$ROOT/$f")
+        ;;
+      *) ;;
     esac
   done <<<"$tracked"
   lint_text() {
@@ -299,30 +302,30 @@ check() {
   local l
   for l in $langs; do
     case "$l" in
-    js)
-      grep -q '"jest"' <<<"$pkg" && eslint_rule js jest eslint-plugin-jest jest/valid-expect
-      grep -q '"vitest"' <<<"$pkg" && eslint_rule js vitest @vitest/eslint-plugin vitest/valid-expect
-      if grep -q '"@playwright/test"' <<<"$pkg"; then
-        eslint_rule js playwright eslint-plugin-playwright playwright/missing-playwright-await
-        eslint_rule js playwright eslint-plugin-playwright playwright/no-focused-test
-      fi
-      ;;
-    cs)
-      grep -Eqi 'Include="xunit' <<<"$cs" && dotnet_rule xUnit2021 xunit.analyzers 'xunit|xunit\.v3'
-      grep -Eqi 'Include="NUnit"' <<<"$cs" && dotnet_rule NUnit2009 NUnit.Analyzers NUnit.Analyzers
-      ;;
-    python)
-      # shellcheck disable=SC2143 # grep -q would SIGPIPE lint_text under pipefail
-      if [[ -z "$(lint_text pyproject.toml ruff.toml .ruff.toml | grep -E '^\[(tool\.)?ruff|^(extend-)?select|^\[lint')" ]]; then
-        report python ruff FINDING "no ruff config found; configure ruff with PLR0124, PT011 and F631"
-      else
-        ruff_rule PLR0124 1
-        ruff_rule PT011 0
-        ruff_rule F631 1
-      fi
-      ;;
-    bash | pwsh | go) report "$l" "-" NONE "no maintained rule" ;;
-    *) report "$l" "-" NONE "setup has no lint check for this language" ;;
+      js)
+        grep -q '"jest"' <<<"$pkg" && eslint_rule js jest eslint-plugin-jest jest/valid-expect
+        grep -q '"vitest"' <<<"$pkg" && eslint_rule js vitest @vitest/eslint-plugin vitest/valid-expect
+        if grep -q '"@playwright/test"' <<<"$pkg"; then
+          eslint_rule js playwright eslint-plugin-playwright playwright/missing-playwright-await
+          eslint_rule js playwright eslint-plugin-playwright playwright/no-focused-test
+        fi
+        ;;
+      cs)
+        grep -Eqi 'Include="xunit' <<<"$cs" && dotnet_rule xUnit2021 xunit.analyzers 'xunit|xunit\.v3'
+        grep -Eqi 'Include="NUnit"' <<<"$cs" && dotnet_rule NUnit2009 NUnit.Analyzers NUnit.Analyzers
+        ;;
+      python)
+        # shellcheck disable=SC2143 # grep -q would SIGPIPE lint_text under pipefail
+        if [[ -z "$(lint_text pyproject.toml ruff.toml .ruff.toml | grep -E '^\[(tool\.)?ruff|^(extend-)?select|^\[lint')" ]]; then
+          report python ruff FINDING "no ruff config found; configure ruff with PLR0124, PT011 and F631"
+        else
+          ruff_rule PLR0124 1
+          ruff_rule PT011 0
+          ruff_rule F631 1
+        fi
+        ;;
+      bash | pwsh | go) report "$l" "-" NONE "no maintained rule" ;;
+      *) report "$l" "-" NONE "setup has no lint check for this language" ;;
     esac
   done
 
@@ -353,7 +356,7 @@ check() {
 }
 
 case "$ACTION" in
-check) check ;;
-apply) apply ;;
-*) die "usage: setup.sh check|apply [--root <dir>] (see --help)" ;;
+  check) check ;;
+  apply) apply ;;
+  *) die "usage: setup.sh check|apply [--root <dir>] (see --help)" ;;
 esac

@@ -16,6 +16,7 @@ import {
   passRateLimit,
   reconciledPull,
   RECORDED_UPSTREAMS,
+  reviewStopsAmidGateNotes,
   stoppedReviews,
   upstreamGate,
   waitingReview,
@@ -89,7 +90,8 @@ export async function followUp({ repo, call, say, now, env, readStatus }) {
       }
       const status = onlyAggregateFailed(await readJobs(checks));
       const notes = status && (status.annotations ?? (await call("GET", annotationsPath(repo, status.id))));
-      if (!onlyReviewStopsNoted(notes)) {
+      const overCap = rows.every((row) => row.deferred === true);
+      if (!(overCap ? reviewStopsAmidGateNotes(notes) : onlyReviewStopsNoted(notes))) {
         toFullPass(pull, `checks run ${checks.id} failed on more than a review stop`);
         continue;
       }

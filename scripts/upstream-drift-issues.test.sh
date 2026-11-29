@@ -256,10 +256,10 @@ else
   bad "reopen: reopens, then edits the body" "$c"
 fi
 expect_lacks "reopen: no label is added" "$c" 'add-label'
-if grep -Eq '^issue edit 12 --body-file [^ ]+ --remove-label needs-human$' <<<"$c"; then
-  pass "reopen: the body edit strips a needs-human hold left from before"
+if grep -Eq '^issue edit 12 --body-file [^ ]+$' <<<"$c"; then
+  pass "reopen: the body edit writes no label: Work status holds the issue"
 else
-  bad "reopen: the body edit strips a needs-human hold left from before" "$c"
+  bad "reopen: the body edit writes no label: Work status holds the issue" "$c"
 fi
 closed_list 'null'
 run_sut "$DRIFT"
@@ -502,18 +502,18 @@ expect_lacks "per-page counts: the next upstream's removed unit is not counted h
 for shape in split reordered orphan; do
   BROKEN="$TMP/broken-$shape.txt"
   case "$shape" in
-  split)
-    printf '%s\n' "page repo=acme/widgets pin=$PIN head=$HEAD status=drift path=docs/upstream/widgets.md" \
-      "row line=7 status=M path=skills/first" "half/SKILL.md" >"$BROKEN"
-    ;;
-  reordered)
-    printf '%s\n' "page repo=acme/widgets pin=$PIN head=$HEAD status=drift path=docs/upstream/widgets.md" \
-      "row status=M line=7 path=skills/alpha/SKILL.md" >"$BROKEN"
-    ;;
-  orphan)
-    printf '%s\n' "row line=7 status=M path=skills/alpha/SKILL.md" >"$BROKEN"
-    ;;
-  *) exit 2 ;;
+    split)
+      printf '%s\n' "page repo=acme/widgets pin=$PIN head=$HEAD status=drift path=docs/upstream/widgets.md" \
+        "row line=7 status=M path=skills/first" "half/SKILL.md" >"$BROKEN"
+      ;;
+    reordered)
+      printf '%s\n' "page repo=acme/widgets pin=$PIN head=$HEAD status=drift path=docs/upstream/widgets.md" \
+        "row status=M line=7 path=skills/alpha/SKILL.md" >"$BROKEN"
+      ;;
+    orphan)
+      printf '%s\n' "row line=7 status=M path=skills/alpha/SKILL.md" >"$BROKEN"
+      ;;
+    *) exit 2 ;;
   esac
   run_sut "$BROKEN"
   if [[ "$CODE" != 0 ]]; then pass "broken ($shape): exits nonzero"; else bad "broken ($shape): exits nonzero" "$OUT"; fi

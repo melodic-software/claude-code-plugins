@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/intake-triage/admit.mjs .github/scripts/intake-triage/size-split.mjs .github/actions/resolve-config/admission-rules.json .github/actions/resolve-config/resolve-config.mjs .github/scripts/work-unblock/label-unblocked.mjs
+# test-scope: .github/scripts/intake-triage/admit.mjs .github/scripts/intake-triage/size-split.mjs .github/actions/resolve-config/admission-rules.json .github/actions/resolve-config/resolve-config.mjs .github/scripts/work-unblock/label-unblocked.mjs .github/actions/resolve-config/read-status.mjs .github/scripts/lib/admission-record.mjs
 """The gate's own-agent trust rule (`babysit_verify_evidence._trusted_spec`)
 takes the filings intake admission admits (ADR 0111): an issue an identity in
 `own-agents.identities` wrote, no other account edited, carrying exactly one
@@ -10,7 +10,6 @@ predicates are run beside admit.mjs under node. Network is stubbed at the
 
 from __future__ import annotations
 
-import base64
 import json
 import pathlib
 import shutil
@@ -20,285 +19,47 @@ import unittest
 from typing import Any
 from unittest import mock
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
-
-ADMIT = (
-    pathlib.Path(__file__).resolve().parents[6]
-    / ".github/scripts/intake-triage/admit.mjs"
+from own_agent_fake import (
+    ACTIONS,
+    ACTIONS_ID,
+    ADMIT,
+    AFTER,
+    APP,
+    APP_ID,
+    BEFORE,
+    CONFIG,
+    EDITED,
+    HUMAN,
+    HUMAN_ID,
+    IDENTITY,
+    LARGE,
+    MEDIUM,
+    OTHER_BOT,
+    OTHER_BOT_ID,
+    OTHER_FIELD,
+    OUTCOME,
+    OUTSIDER,
+    OUTSIDER_ID,
+    REPO,
+    SIZE_FIELD,
+    SIZE_SPLIT,
+    SMALL,
+    STOPPED,
+    STOP_LINE,
+    UNMAPPED,
+    FakeGitHub,
+    field_event,
+    judge,
+    ready_added,
+    recorded,
+    resolve_config_fold,
+    stop_comment,
 )
-SIZE_SPLIT = ADMIT.parent / "size-split.mjs"
-RESOLVE_CONFIG = ADMIT.parents[2] / "actions/resolve-config/resolve-config.mjs"
-REPO = "example-org/example-repo"
-ISSUE = 7
-MAIN_TIP = "a" * 40
-IDENTITY = "agent-lanes[bot]"
-APP_ID = 337595936
-OTHER_BOT_ID = 555
-HUMAN_ID = 100
-OUTSIDER_ID = 999
-ACTIONS_ID = 41898282
-APP = {"__typename": "Bot", "login": "agent-lanes", "databaseId": APP_ID}
-OTHER_BOT = {"__typename": "Bot", "login": "other", "databaseId": OTHER_BOT_ID}
-ACTIONS = {"__typename": "Bot", "login": "github-actions", "databaseId": ACTIONS_ID}
-HUMAN = {"__typename": "User", "login": "human-100", "databaseId": HUMAN_ID}
-OUTSIDER = {"__typename": "User", "login": "drive-by", "databaseId": OUTSIDER_ID}
-EDITED = "2026-11-10T00:00:00Z"
-SIZE_FIELD = 501
-OTHER_FIELD = 502
-SMALL, MEDIUM, LARGE, UNMAPPED = 11, 12, 13, 14
-CONFIG = f"""\
-models:
-  issue-dimensions:
-    fields:
-      size:
-        field-id: {SIZE_FIELD}
-        options:
-          "{SMALL}": small
-          "{MEDIUM}": medium
-          "{LARGE}": large
-"""
-ACTORS = {
-    "version": 1,
-    "actors": [
-        {"id": HUMAN_ID, "login": "human-100", "kind": "human"},
-        {"id": APP_ID, "login": IDENTITY, "kind": "bot"},
-    ],
-}
-
-
-OUTCOME = "<!-- work-resolve-issue outcome=intake -->"
-STOP_LINE = "The work-resolve-issue lane stopped on this issue (`scan-refused-patch`):"
-BEFORE, STOPPED, AFTER = (
-    "2026-11-10T01:00:00Z",
-    "2026-11-10T02:00:00Z",
-    "2026-11-10T03:00:00Z",
-)
-
-
-def stop_comment(
-    at: str = STOPPED,
-    user: int | None = APP_ID,
-    marker: str = OUTCOME,
-    line: str = STOP_LINE,
-    eol: str = "\n",
-) -> dict[str, Any]:
-    body = f"{marker}{eol}{line}{eol}{eol}The patch was over the cap."
-    return {"user": {"id": user}, "body": body, "created_at": at}
-
-
-def ready_added(
-    at: str, actor: int | None = HUMAN_ID, label: str = "agent-ready"
-) -> dict[str, Any]:
-    return {
-        "event": "labeled",
-        "label": {"name": label},
-        "actor": {"id": actor},
-        "created_at": at,
-    }
-
-
-def field_event(
-    actor: dict[str, Any] | None,
-    kind: str = "IssueFieldAddedEvent",
-    field: int = SIZE_FIELD,
-) -> dict[str, Any]:
-    return {
-        "__typename": kind,
-        "actor": actor,
-        "issueField": {"fullDatabaseId": str(field)},
-    }
-
-
-class FakeGitHub:
-    """Answers the default branch, the trusted-actor list, admission's rules,
-    the pipeline config, the issue, its field values and its field events. A
-    name in `fail` answers that read with a server error."""
-
-    def __init__(
-        self,
-        issue: dict[str, Any],
-        option: int | None,
-        events: list[dict[str, Any]],
-        rules: dict[str, Any],
-        fail: str | None,
-        config: str,
-        comments: list[dict[str, Any]] | None = None,
-        issue_events: list[dict[str, Any]] | None = None,
-        briefed: list[dict[str, Any]] | None = None,
-    ):
-        self.briefed = briefed or []
-        self.comments = comments or []
-        self.issue_events = issue_events or []
-        self.issue = issue
-        self.option = option
-        self.events = events
-        self.rules = rules
-        self.fail = fail
-        self.config = config
-        self.reads: dict[str, int] = {}
-        self.tokens: dict[str, Any] = {}
-
-    def comment_page(self, start: int) -> dict[str, Any]:
-        """The briefed comments from `start`, 100 to a page, the cursor the
-        next page's start."""
-        end = start + 100
-        return {
-            "totalCount": len(self.briefed),
-            "pageInfo": {"hasNextPage": end < len(self.briefed), "endCursor": str(end)},
-            "nodes": self.briefed[start:end],
-        }
-
-    def served(
-        self, name: str, args: list[str], kwargs: dict[str, Any], answer: Any
-    ) -> Any:
-        self.reads[name] = self.reads.get(name, 0) + 1
-        self.tokens[name] = kwargs.get("env_overrides")
-        if self.fail == name:
-            return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
-        return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
-
-    def __call__(
-        self, args: list[str], **kwargs: Any
-    ) -> subprocess.CompletedProcess[str]:
-        def ok(answer: Any) -> subprocess.CompletedProcess[str]:
-            return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
-
-        if args == ["api", f"repos/{REPO}"]:
-            return ok({"default_branch": "main"})
-        if args == ["api", f"repos/{REPO}/git/ref/heads/main"]:
-            return ok(
-                {
-                    "ref": "refs/heads/main",
-                    "object": {"sha": MAIN_TIP, "type": "commit"},
-                }
-            )
-        if args[:2] == ["api", "graphql"]:
-            if f"query={ve.SPLIT_CHILD_QUERY}" in args:
-                return ok({"data": {"repository": {"issue": {"parent": None}}}})
-            if f"query={ve.ACTIONS_ISSUE_QUERY}" in args:
-                return ok({"data": {"repository": {"issue": self.issue}}})
-            if f"query={ve.OWN_AGENT_ISSUE_QUERY}" in args:
-                answer = {"data": {"repository": {"issue": self.issue}}}
-                return self.served("issue", args, kwargs, answer)
-            if f"query={ve.BRIEFED_ISSUE_QUERY}" in args:
-                page = self.comment_page(0)
-                issue = self.issue | {"comments": page}
-                answer = {"data": {"repository": {"issue": issue}}}
-                return self.served("briefed", args, kwargs, answer)
-            if f"query={ve.COMMENT_PAGE_QUERY}" in args:
-                after = next(a for a in args if a.startswith("after="))
-                page = self.comment_page(int(after.removeprefix("after=")))
-                answer = {"data": {"repository": {"issue": {"number": ISSUE, "comments": page}}}}
-                return self.served("comment-page", args, kwargs, answer)
-            if f"query={ve.merge_policy.ISSUE_STATUS_QUERY}" in args:
-                nodes = {"timelineItems": {"nodes": self.events}}
-                answer = {"data": {"repository": {"issue": nodes}}}
-                return self.served("events", args, kwargs, answer)
-            raise AssertionError(f"unexpected query: {args}")
-        if f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100" in args:
-            return self.served("comments", args, kwargs, [self.comments])
-        if f"repos/{REPO}/issues/{ISSUE}/events?per_page=100" in args:
-            return self.served("issue-events", args, kwargs, [self.issue_events])
-        if any(a == f"repos/{REPO}/issues/{ISSUE}/issue-field-values" for a in args):
-            assert f"X-GitHub-Api-Version: {ve.merge_policy.FIELD_API_VERSION}" in args
-            rows = [
-                {"issue_field_id": OTHER_FIELD, "single_select_option": {"id": SMALL}}
-            ]
-            if self.option is not None:
-                rows.append(
-                    {
-                        "issue_field_id": SIZE_FIELD,
-                        "single_select_option": {"id": self.option},
-                    }
-                )
-            return self.served("values", args, kwargs, rows)
-        if args == [
-            "api",
-            f"repos/{REPO}/contents/{ve.merge_policy.CONFIG_PATH}?ref={MAIN_TIP}",
-        ]:
-            content = base64.b64encode(self.config.encode()).decode()
-            answer = {"type": "file", "encoding": "base64", "content": content}
-            return self.served("config", args, kwargs, answer)
-        for a in args:
-            if a.startswith(f"repos/{REPO}/contents/{ve.ADMISSION_RULES_PATH}?"):
-                return self.served("rules", args, kwargs, self.rules)
-            if a.startswith(f"repos/{REPO}/contents/{ve.TRUSTED_ACTORS_PATH}?"):
-                return ok(ACTORS)
-            if a.startswith(f"repos/{REPO}/contents/{ve.RECURRING_SCHEDULE_PATH}?"):
-                return ok({"items": []})
-        team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
-        if any(a.startswith(team) for a in args):
-            return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
-        raise AssertionError(f"unexpected gh call: {args}")
-
-
-def recorded(author: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "number": ISSUE,
-        "author_login": author["login"],
-        "author_id": author["databaseId"],
-        "author_type": author["__typename"],
-        "last_edited_at": None,
-        "editor_login": None,
-        "editor_id": None,
-        "editor_type": None,
-        "spec_comments": [],
-    }
-
-
-def judge(
-    *,
-    author: dict[str, Any] = APP,
-    editor: dict[str, Any] | None = None,
-    body: str = "## Done when\n\n- [ ] The thing is done.\n",
-    labels: list[str] | None = None,
-    labels_total: int | None = None,
-    option: int | None = SMALL,
-    events: list[dict[str, Any]] | None = None,
-    rules: dict[str, Any] | None = None,
-    fail: str | None = None,
-    config: str = CONFIG,
-    identity: str | None = IDENTITY,
-    comments: list[dict[str, Any]] | None = None,
-    issue_events: list[dict[str, Any]] | None = None,
-    briefed: list[dict[str, Any]] | None = None,
-) -> tuple[bool, FakeGitHub]:
-    names = ["source: improvement"] if labels is None else labels
-    issue = {
-        "title": "Tidy the thing",
-        "body": body,
-        "author": author,
-        "lastEditedAt": EDITED if editor else None,
-        "editor": editor,
-        "labels": {
-            "totalCount": len(names) if labels_total is None else labels_total,
-            "nodes": [{"name": name} for name in names],
-        },
-    }
-    fake = FakeGitHub(
-        issue,
-        option,
-        [field_event(APP)] if events is None else events,
-        {"task-list": "- [ ] "} if rules is None else rules,
-        fail,
-        config,
-        comments,
-        issue_events,
-        briefed,
-    )
-    with (
-        mock.patch.dict("os.environ", {}, clear=False) as env,
-        mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-        mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
-    ):
-        env.pop("BABYSIT_RUN_CACHE", None)
-        reader = ve.Reader(
-            REPO, "main", agent_identity=identity, actions_token="actions-token"
-        )
-        return reader._trusted_spec({"linked_issues": [recorded(author)]}), fake
 
 
 class AFilingAdmissionAdmits(unittest.TestCase):
@@ -412,6 +173,96 @@ class ARunStoppedOverTheScanCap(unittest.TestCase):
         for read in ("comments", "issue-events"):
             with self.subTest(read):
                 self.assertEqual(fake.tokens[read], {"GH_TOKEN": "actions-token"})
+
+
+STATUS_FIELD = 503
+CUTOFF = "2026-11-10T02:30:00Z"
+STATUS_CONFIG = (
+    f"{CONFIG}  issue-status:\n"
+    f"    field-id: {STATUS_FIELD}\n"
+    f'    field-events-since: "{CUTOFF}"\n'
+)
+
+
+CAPTURED_FIELD_EVENTS = {
+    node["__typename"]: node
+    for node in json.loads(
+        (
+            pathlib.Path(__file__).parent / "fixtures/field-events-issue-20051.json"
+        ).read_text(encoding="utf-8")
+    )["data"]["repository"]["issue"]["timelineItems"]["nodes"]
+}
+
+
+def status_set(
+    actor: dict[str, Any] | None,
+    value: str = "agent-ready",
+    at: str = AFTER,
+    kind: str = "IssueFieldChangedEvent",
+    field: int = STATUS_FIELD,
+) -> dict[str, Any]:
+    """A Work status timeline node: GitHub's captured answer to the field
+    events query for an add or a change (a removal is the add without its
+    value, as the query selects), its actor, value, time and field swapped."""
+    removed = kind == "IssueFieldRemovedEvent"
+    node = CAPTURED_FIELD_EVENTS["IssueFieldAddedEvent" if removed else kind] | {
+        "__typename": kind,
+        "actor": actor,
+        "createdAt": at,
+        "issueField": {"fullDatabaseId": str(field)},
+    }
+    if removed:
+        del node["value"]
+    else:
+        node["newValue" if kind == "IssueFieldChangedEvent" else "value"] = value
+    return node
+
+
+class AStopOnWorkStatusFieldStorage(unittest.TestCase):
+    """With `models.issue-status`, a listed human's Work status set to
+    agent-ready resets the stop, and agent-ready label adds count only before
+    `field-events-since`, as admission reads them through statusEvents."""
+
+    def capped(self, field: list[dict[str, Any]], labels: list[Any]) -> bool:
+        trusted, _ = judge(
+            config=STATUS_CONFIG,
+            comments=[stop_comment()],
+            events=[field_event(APP), *field],
+            issue_events=labels,
+        )
+        return not trusted
+
+    def test_a_listed_humans_later_field_set_lifts_the_stop(self) -> None:
+        for kind in ("IssueFieldAddedEvent", "IssueFieldChangedEvent"):
+            with self.subTest(kind):
+                self.assertIs(self.capped([status_set(HUMAN, kind=kind)], []), False)
+
+    def test_a_field_set_that_does_not_reset_leaves_the_stop(self) -> None:
+        for why, event in {
+            "a listed human's set before the stop": status_set(HUMAN, at=BEFORE),
+            "the lanes App's set": status_set(APP),
+            "an outsider's set": status_set(OUTSIDER),
+            "a bot using a listed id": status_set({**HUMAN, "__typename": "Bot"}),
+            "a set to another state": status_set(HUMAN, value="ready"),
+            "a set of another field": status_set(HUMAN, field=OTHER_FIELD),
+            "a removal": status_set(HUMAN, kind="IssueFieldRemovedEvent"),
+        }.items():
+            with self.subTest(why):
+                self.assertIs(self.capped([event], []), True)
+
+    def test_a_label_add_counts_only_before_the_cutoff(self) -> None:
+        self.assertIs(self.capped([], [ready_added(AFTER)]), True)
+        late = STATUS_CONFIG.replace(CUTOFF, "2026-11-10T04:00:00Z")
+        trusted, _ = judge(
+            config=late, comments=[stop_comment()], issue_events=[ready_added(AFTER)]
+        )
+        self.assertIs(trusted, True)
+
+    def test_label_storage_reads_no_status_field(self) -> None:
+        trusted, _ = judge(
+            comments=[stop_comment()], events=[field_event(APP), status_set(HUMAN)]
+        )
+        self.assertIs(trusted, False)
 
 
 class OnlyTheListedIdentitiesCount(unittest.TestCase):
@@ -752,6 +603,83 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
                 )
                 self.assertEqual(gate, expected, "the gate")
 
+    def test_both_read_the_same_patch_cap_stop_on_field_storage(self) -> None:
+        cases = {
+            "a human's later field set": ([status_set(HUMAN)], [], False),
+            "a human's earlier field set": ([status_set(HUMAN, at=BEFORE)], [], True),
+            "the App's later field set": ([status_set(APP)], [], True),
+            "an outsider's later field set": ([status_set(OUTSIDER)], [], True),
+            "a later set to another state": (
+                [status_set(HUMAN, value="ready")],
+                [],
+                True,
+            ),
+            "a later set of another field": (
+                [status_set(HUMAN, field=OTHER_FIELD)],
+                [],
+                True,
+            ),
+            "a human's label add before the cutoff": (
+                [],
+                [ready_added("2026-11-10T02:15:00Z")],
+                False,
+            ),
+            "a human's label add after the cutoff": ([], [ready_added(AFTER)], True),
+        }
+        root = ADMIT.parents[2]
+        script = (
+            f"import {{ patchCapStopped }} from {json.dumps(ADMIT.as_uri())};"
+            " import { statusEvents } from"
+            f" {json.dumps((root / 'actions/resolve-config/read-status.mjs').as_uri())};"
+            " import { personAdmissions } from"
+            f" {json.dumps((root / 'scripts/lib/admission-record.mjs').as_uri())};"
+            f"\n{resolve_config_fold()}\n"
+            " const { cases, humans, app, config } = JSON.parse(process.argv[1]);"
+            " const people = new Set(humans); const out = [];"
+            " for (const [nodes, events] of cases) {"
+            "   const github = async () => events;"
+            "   const rows = eventsFrom(nodes);"
+            "   const seen = await statusEvents({ github, repository: 'o/r', number: 7,"
+            "     config, fieldEvents: async () => rows });"
+            "   const sets = personAdmissions(rows, { fieldId: config['field-id'],"
+            "     humans: people }).map(({ at }) => at);"
+            "   out.push(patchCapStopped([COMMENT], seen, people, app, sets));"
+            " }"
+            " console.log(JSON.stringify(out));"
+        ).replace("COMMENT", json.dumps(stop_comment()))
+        config = {
+            "field-id": STATUS_FIELD,
+            "field-events-since": CUTOFF,
+            "labels": {"agent-ready": ["agent-ready"], "ready": ["status: ready"]},
+        }
+        payload = {
+            "cases": [case[:2] for case in cases.values()],
+            "humans": [HUMAN_ID],
+            "app": APP_ID,
+            "config": config,
+        }
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", script, json.dumps(payload)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        status = {"id": STATUS_FIELD, "since": ve._event_time(CUTOFF)}
+        for (why, (nodes, events, expected)), js in zip(
+            cases.items(), json.loads(proc.stdout), strict=True
+        ):
+            with self.subTest(why):
+                self.assertEqual(js, expected, "admission")
+                gate = ve.patch_cap_stopped(
+                    [stop_comment()],
+                    events,
+                    frozenset({HUMAN_ID}),
+                    APP_ID,
+                    nodes,
+                    status,
+                )
+                self.assertEqual(gate, expected, "the gate")
+
     def test_both_take_the_same_newest_setter_of_the_size_field(self) -> None:
         tables = {
             "the App set it": ([field_event(APP)], True),
@@ -778,14 +706,8 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
             ),
             "no events": ([], False),
         }
-        source = RESOLVE_CONFIG.read_text(encoding="utf-8")
-        fold = source[
-            source.index("function eventsFrom(nodes) {") : source.index(
-                "export const ISSUE_PAGE_SIZE = 25;"
-            )
-        ].replace("export async function", "async function")
         script = (
-            f"{fold}\n"
+            f"{resolve_config_fold()}\n"
             " const { tables, field, humans, app } = JSON.parse(process.argv[1]);"
             " const out = tables.map((nodes) => {"
             "   const setter = settersOf(eventsFrom(nodes))[String(field)];"
@@ -916,17 +838,35 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
                 self.assertIs(brief(**kwargs), False)
 
     def test_a_record_150_comments_back_still_counts(self) -> None:
-        chatter = {"createdAt": AFTER, "lastEditedAt": None, "body": "ok", "author": APP}
+        chatter = {
+            "createdAt": AFTER,
+            "lastEditedAt": None,
+            "body": "ok",
+            "author": APP,
+        }
         self.assertIs(brief(briefed=[record_comment(), *[chatter] * 150]), True)
 
     def test_a_record_on_the_second_page_counts(self) -> None:
-        chatter = {"createdAt": BEFORE, "lastEditedAt": None, "body": "ok", "author": APP}
+        chatter = {
+            "createdAt": BEFORE,
+            "lastEditedAt": None,
+            "body": "ok",
+            "author": APP,
+        }
         last = record_comment(at=AFTER)
         self.assertIs(brief(briefed=[*[chatter] * 150, last]), True)
 
     def test_a_comment_list_that_stays_short_is_unreadable(self) -> None:
         fake_short = [record_comment()] * 2
-        with mock.patch.object(FakeGitHub, "comment_page", lambda self, start: {"totalCount": 5, "pageInfo": {"hasNextPage": False}, "nodes": fake_short}):
+        with mock.patch.object(
+            FakeGitHub,
+            "comment_page",
+            lambda self, start: {
+                "totalCount": 5,
+                "pageInfo": {"hasNextPage": False},
+                "nodes": fake_short,
+            },
+        ):
             with self.assertRaises(ve._Unreadable):
                 brief()
 
@@ -945,9 +885,15 @@ class TheGateAndPrVerifyAgreeOnABrief(unittest.TestCase):
             "a human's record": ({}, [record_comment(author=HUMAN)]),
             "edited record": ({}, [record_comment(edited=AFTER)]),
             "body changed": ({"body": "other"}, [record_comment()]),
-            "needs-spec": ({"labels": {"totalCount": 1, "nodes": [{"name": "needs-spec"}]}}, [record_comment()]),
+            "needs-spec": (
+                {"labels": {"totalCount": 1, "nodes": [{"name": "needs-spec"}]}},
+                [record_comment()],
+            ),
             "hold line": ({"body": held}, [record_comment(body=held)]),
-            "cut labels": ({"labels": {"totalCount": 3, "nodes": []}}, [record_comment()]),
+            "cut labels": (
+                {"labels": {"totalCount": 3, "nodes": []}},
+                [record_comment()],
+            ),
         }
         nodes = {
             why: {

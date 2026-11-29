@@ -12,7 +12,6 @@ export const DEFERRED = "permission denial(s) on an otherwise clean triage";
 export const CREDENTIAL = /(sk-ant-[A-Za-z0-9_-]{8,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/u;
 const LANE_BOT = "github-actions[bot]";
 const COMMENT_CAP = 3000;
-const PERSON_NEEDED = ["needs-owner-decision", "needs-reporter-info", "area: security"];
 const FIELD_API = { "X-GitHub-Api-Version": "2026-03-10" };
 const TYPES_QUERY = "query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { issueTypes(first: 25) { nodes { id name isEnabled } } } }";
 const SET_TYPE = "mutation($id: ID!, $type: ID!) { updateIssue(input: { id: $id, issueTypeId: $type }) { issue { issueType { name } } } }";
@@ -114,25 +113,22 @@ export async function main({ env = process.env, github, log = console.log } = {}
   }
 
   const live = new Set((await paginate(client, `${repoPath}/labels`)).map((label) => label.name));
+  const STATUS_FIELD = /^[1-9][0-9]{0,9}$/u.test(env.STATUS_FIELD_ID ?? "") ? Number(env.STATUS_FIELD_ID) : 0;
+  const states = STATUS_FIELD > 0 ? String(env.STATUS_STATES ?? "").split(/\s+/u).filter(Boolean) : [];
+  const isState = (label) => states.includes(label);
   const escalationLabel = env.ESCALATION_LABEL || "needs-human";
-  if (!live.has(escalationLabel) || isAdmission(escalationLabel)) {
+  if (!(live.has(escalationLabel) || isState(escalationLabel)) || isAdmission(escalationLabel)) {
     log(`::error::escalation label '${escalationLabel}' does not exist in this repository or is an admission label`);
     return 1;
   }
   const PRIORITY_FIELD = /^[1-9][0-9]{0,9}$/u.test(env.PRIORITY_FIELD_ID ?? "") ? Number(env.PRIORITY_FIELD_ID) : 0;
-  const offered = (label) => live.has(label) || (PRIORITY_FIELD > 0 && label.startsWith("priority: "));
+  const offered = (label) => live.has(label) || isState(label) || (PRIORITY_FIELD > 0 && label.startsWith("priority: "));
   const allowed = new Set(
     String(env.ALLOWED_LABELS ?? "")
       .split("\n")
       .map((label) => label.trim())
       .filter((label) => label && offered(label) && !label.includes("'") && !isAdmission(label)),
   );
-  let floor = env.FLOOR_LABEL ?? "";
-  if (floor && isAdmission(floor)) {
-    log(`::error::floor label '${floor}' is an admission label`);
-    return 1;
-  }
-  if (floor && !live.has(floor)) floor = "";
   let types = {};
   try {
     const data = await graphql(TYPES_QUERY, { owner, repo });
@@ -163,6 +159,11 @@ export async function main({ env = process.env, github, log = console.log } = {}
   const exclusive = [];
   let failure;
   const FIELD_VALUES = `${repoPath}/issues/${issue_number}/issue-field-values`;
+  const writeStatus = async (value) => {
+    const rows = await client("POST", FIELD_VALUES, { issue_field_values: [{ field_id: STATUS_FIELD, value }] }, FIELD_API);
+    const kept = (Array.isArray(rows) ? rows : []).find((row) => row?.issue_field_id === STATUS_FIELD)?.single_select_option?.name;
+    if (kept !== value) throw new Error(`GitHub kept Work status '${kept ?? "none"}', not '${value}'`);
+  };
   const priorityOf = (rows) => (Array.isArray(rows) ? rows : []).find((row) => row?.issue_field_id === PRIORITY_FIELD)?.single_select_option?.name ?? "";
   let fieldReadable = false;
   let priorityOption = "";
@@ -243,7 +244,10 @@ export async function main({ env = process.env, github, log = console.log } = {}
         log(`::warning::Neither the Priority field nor label '${priorityPick}' could carry the pick.`);
       }
     }
-    if (labels.size > 0) await client("POST", `${repoPath}/issues/${issue_number}/labels`, { labels: [...labels] });
+    const labeled = [...labels].filter((label) => !isState(label));
+    if (labeled.length > 0) await client("POST", `${repoPath}/issues/${issue_number}/labels`, { labels: labeled });
+    const status = states.find((state) => labels.has(state));
+    if (status) await writeStatus(status);
     for (const name of replaced) {
       try {
         await client("DELETE", `${repoPath}/issues/${issue_number}/labels/${encodeURIComponent(name)}`);
@@ -255,8 +259,6 @@ export async function main({ env = process.env, github, log = console.log } = {}
     failure = error;
   }
 
-  const personNeeded = [...labels].some((label) => label.startsWith("status:") || PERSON_NEEDED.includes(label));
-  const routed = isEscalated || (priorities.length === 1 && !priorityLost && !personNeeded);
   const existingType = typeof issue.type?.name === "string" ? issue.type.name : "";
   let typeSet = !failure && usable && existingType ? existingType : "";
   let typeFailure;
@@ -273,35 +275,6 @@ export async function main({ env = process.env, github, log = console.log } = {}
       typeFailure = error;
     }
   }
-  let floorCleared = false;
-  let floorAdded = false;
-  if (!failure && floor) {
-    try {
-      if (typeSet && routed && !labels.has(floor)) {
-        try {
-          await client("DELETE", `${repoPath}/issues/${issue_number}/labels/${encodeURIComponent(floor)}`);
-          floorCleared = true;
-        } catch (error) {
-          if (error.status !== 404) throw error;
-        }
-      } else if (!labels.has(floor)) {
-        let exists = true;
-        try {
-          await client("GET", `${repoPath}/labels/${encodeURIComponent(floor)}`);
-        } catch (error) {
-          if (error.status !== 404) throw error;
-          exists = false;
-          log(`::warning::Floor label '${floor}' no longer exists; not adding it.`);
-        }
-        if (exists) {
-          await client("POST", `${repoPath}/issues/${issue_number}/labels`, { labels: [floor] });
-          floorAdded = true;
-        }
-      }
-    } catch (error) {
-      failure = error;
-    }
-  }
   failure ??= typeFailure;
 
   const landed = !failure && !priorityLost && !typeDropped;
@@ -313,15 +286,15 @@ export async function main({ env = process.env, github, log = console.log } = {}
       ? `Escalated: handed to a maintainer with ${escalationLabel} and the fixed note (${escalate.join("; ")}).`
       : !landed
         ? `Applied, verdict withheld: ${priorityLost ? "no field or label could carry the priority pick" : "GitHub did not keep the Issue Type"}, so apply-verdict writes nothing.`
-        : `Applied: comment posted, ${labels.size} label(s) added, Issue Type ${typeSet || "not set"}.`;
+        : `Applied: comment posted, ${[...labels].filter((label) => !isState(label)).length} label(s) added, Issue Type ${typeSet || "not set"}.`;
   summary(
     renderSummary(
       verdictLine,
       [
-        `Labels applied: ${[...labels].join(", ") || "none"}`,
+        `Labels applied: ${[...labels].filter((label) => !isState(label)).join(", ") || "none"}`,
+        ...(states.length > 0 ? [`Work status: ${states.find((state) => labels.has(state)) ?? "unchanged"}`] : []),
         `Priority: ${exclusive.join("; ") || "as applied"}`,
         `Issue Type: ${typeSet || "not set"} (requested: ${usable ? wanted : "none"})`,
-        `Floor label: ${floorCleared ? "removed" : floorAdded ? "added" : "unchanged"}`,
       ],
       [`Labels rejected: ${rejected.join(", ") || "none"}`, `Labels replaced: ${replaced.join(", ") || "none"}`],
     ),

@@ -62,29 +62,29 @@ mechanics_line() {
 }
 
 case "${1:-}" in
-audit)
-  printf -- '- Branch: %s\n' "$(branch)"
-  printf -- '- Root CLAUDE.md lines: %s\n' "$(lines_of CLAUDE.md)"
-  printf -- '- Root AGENTS.md lines: %s\n' "$(lines_of AGENTS.md)"
-  printf -- '- Rules files: %s\n' "$(count_or_zero ip_discover_rules .)"
-  printf -- '- Nested instruction files: %s\n' \
-    "$(count_or_zero ip_discover_nested_instructions .)"
-  mechanics_line
-  ;;
-check)
-  printf -- '- Rules files: %s\n' "$(count_or_zero ip_discover_rules .)"
-  printf -- '- Root AGENTS.md: %s\n' "$(present_or_absent AGENTS.md)"
-  printf -- '- Root CLAUDE.md: %s\n' "$(present_or_absent CLAUDE.md)"
-  ;;
-realign)
-  printf -- '- Branch: %s\n' "$(branch)"
-  printf -- '- Uncommitted files: %s\n' "$(count_or_zero git status --porcelain)"
-  mechanics_line
-  ;;
-*)
-  printf 'usage: precompute.sh audit|check|realign\n' >&2
-  exit 2
-  ;;
+  audit)
+    printf -- '- Branch: %s\n' "$(branch)"
+    printf -- '- Root CLAUDE.md lines: %s\n' "$(lines_of CLAUDE.md)"
+    printf -- '- Root AGENTS.md lines: %s\n' "$(lines_of AGENTS.md)"
+    printf -- '- Rules files: %s\n' "$(count_or_zero ip_discover_rules .)"
+    printf -- '- Nested instruction files: %s\n' \
+      "$(count_or_zero ip_discover_nested_instructions .)"
+    mechanics_line
+    ;;
+  check)
+    printf -- '- Rules files: %s\n' "$(count_or_zero ip_discover_rules .)"
+    printf -- '- Root AGENTS.md: %s\n' "$(present_or_absent AGENTS.md)"
+    printf -- '- Root CLAUDE.md: %s\n' "$(present_or_absent CLAUDE.md)"
+    ;;
+  realign)
+    printf -- '- Branch: %s\n' "$(branch)"
+    printf -- '- Uncommitted files: %s\n' "$(count_or_zero git status --porcelain)"
+    mechanics_line
+    ;;
+  *)
+    printf 'usage: precompute.sh audit|check|realign\n' >&2
+    exit 2
+    ;;
 esac
 
 exit 0

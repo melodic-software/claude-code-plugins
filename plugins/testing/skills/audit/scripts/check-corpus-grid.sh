@@ -37,25 +37,25 @@ while IFS= read -r line; do
   done
   adapter="${cells[1]}"
   case "$adapter" in
-  Adapter)
-    in_grid=1
-    rules=("${cells[@]:2}")
-    continue
-    ;;
-  ---*) continue ;;
-  *) ;;
+    Adapter)
+      in_grid=1
+      rules=("${cells[@]:2}")
+      continue
+      ;;
+    ---*) continue ;;
+    *) ;;
   esac
   ((in_grid)) || continue
   rowed[$adapter]=1
   for i in "${!rules[@]}"; do
     cell="${cells[i + 2]:-}" rule="${rules[i]}"
     case "$cell" in
-    pair)
-      has_header "$CORPUS/$adapter/bad" "expect: $rule" || problem "$adapter: pair cell for $rule has no bad file with 'expect: $rule'"
-      has_header "$CORPUS/$adapter/good" "good-for: $rule" || problem "$adapter: pair cell for $rule has no good file with 'good-for: $rule'"
-      ;;
-    'n/a: '?*) ;;
-    *) problem "$adapter: cell for $rule is '$cell', not 'pair' or 'n/a: <reason>'" ;;
+      pair)
+        has_header "$CORPUS/$adapter/bad" "expect: $rule" || problem "$adapter: pair cell for $rule has no bad file with 'expect: $rule'"
+        has_header "$CORPUS/$adapter/good" "good-for: $rule" || problem "$adapter: pair cell for $rule has no good file with 'good-for: $rule'"
+        ;;
+      'n/a: '?*) ;;
+      *) problem "$adapter: cell for $rule is '$cell', not 'pair' or 'n/a: <reason>'" ;;
     esac
   done
 done <"$GRID"

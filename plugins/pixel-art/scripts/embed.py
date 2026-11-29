@@ -5,6 +5,7 @@
 /*WAV:relative/path.wav*/null becomes a quoted data:audio/wav;base64 URL.
 Paths resolve relative to the template. Usage: embed.py <template.html> <out.html>
 """
+
 import base64
 import json
 import pathlib
@@ -23,7 +24,9 @@ def embed(template, out):
         return (template.parent / match.group(1).strip()).resolve()
 
     def load_json(match):
-        return json.dumps(json.loads(target(match).read_text()), separators=(",", ":")).replace("<", "\\u003c")
+        return json.dumps(
+            json.loads(target(match).read_text()), separators=(",", ":")
+        ).replace("<", "\\u003c")
 
     def load_wav(match):
         path = target(match)

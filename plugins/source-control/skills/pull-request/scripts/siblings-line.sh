@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of create's Siblings: line; the read is a gh call.
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -29,23 +31,23 @@ die() {
 ISSUES=() REPO=""
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --repo)
-    (($# >= 2)) || die 1 "--repo needs a value"
-    REPO="$2"
-    shift 2
-    ;;
-  -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
-  *)
-    [[ "$1" =~ ^[1-9][0-9]{0,8}$ ]] || die 1 "not an issue number: $(printf '%q' "$1")"
-    ISSUES+=("$1")
-    shift
-    ;;
+    -h | --help) usage ;;
+    --repo)
+      (($# >= 2)) || die 1 "--repo needs a value"
+      REPO="$2"
+      shift 2
+      ;;
+    -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
+    *)
+      [[ "$1" =~ ^[1-9][0-9]{0,8}$ ]] || die 1 "not an issue number: $(printf '%q' "$1")"
+      ISSUES+=("$1")
+      shift
+      ;;
   esac
 done
 ((${#ISSUES[@]} > 0)) || die 1 "an issue number is required (use --help)"
 
-command -v gh >/dev/null 2>&1 || die 5 "gh not found on PATH"
+gh_require 5
 command -v jq >/dev/null 2>&1 || die 5 "jq not found on PATH"
 
 repo_args=()

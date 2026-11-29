@@ -8,7 +8,7 @@ import { createGitHub, GitHubError, isFault, paginate } from "../lib/github-clie
 import { loadTrustedList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { checkWip, listedStatusOf, searchRateLimit } from "../../actions/check-wip-cap/check-wip-cap.mjs";
 import { readLimits, readWip } from "../work-resolve-issue/limits.mjs";
-import { ADMISSION_STATUS_READS, admit, authorTrust, CLEAR_ADMITTED, CLEAR_READY, CONFIRMED, earlierFlags, EARLIER, INTAKE_LANE, isAppId as isApp, judgedLine, loadRules, noteUnrunnable, ownVerdict, specOf, strongestReason, UNRECORDED, UNTRUSTED, VERDICT_CLEAR, VERDICT_FLAGS as FLAGS, VERDICT_MARKER } from "./admit.mjs";
+import { ADMISSION_STATUS_READS, admit, authorTrust, CLEAR_ADMITTED, CLEAR_READY, CONFIRMED, earlierFlags, EARLIER, INTAKE_LANE, isAppId as isApp, judgedLine, loadRules, noteUnrunnable, ownVerdict, specOf, strongestReason, UNRECORDED, UNTRUSTED, VERDICT_CLEARED, VERDICT_FLAGS as FLAGS, VERDICT_HEADING, VERDICT_MARKER } from "./admit.mjs";
 import { isDecisionComment, selectTrustedIssueComments } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { ACTIONS_BOT_ID, LANES_APP_LOGIN, NEEDS_DECISION, NEEDS_HUMAN, READY } from "../lib/lane-vocabulary.mjs";
 import { personReasonLines } from "../lib/stop-reason.mjs";
@@ -565,20 +565,25 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
   const counted = (setter) => humans.has(setter) || isApp(setter, appId) || bots.some((entry) => entry.id === setter);
   const writeState = async () =>
     state ? setStatus(number, state, { fields: counted(fields[field]?.setter) ? { [field]: fields[field] } : {}, ...(HOLD_STATES.includes(state) ? {} : { keepHold: true }) }) : null;
-  const labelAdds = add.filter((name) => !STATUS_ADDS.has(name));
-  const labelRemoves = remove.filter((name) => !QUEUE_LABELS.has(name));
+  const statusNames = new Set(Object.values(statusConfig?.labels ?? {}).flat());
+  const labelAdds = add.filter((name) => !STATUS_ADDS.has(name) && !statusNames.has(name));
+  const labelRemoves = remove.filter((name) => !QUEUE_LABELS.has(name) && !statusNames.has(name));
   if (labeled) {
     await removeLabels(github, base, labelRemoves);
     await addLabels(github, base, labelAdds);
   }
   const stateWrite = await writeState();
-  const report = (admission, summary) => {
-    log(summary);
+  const report = (admission, summary, line = summary) => {
+    log(line);
     return { outcome: plan.ready ? "ready" : "needs-decision", plan, admission, reasonsError, missed: edges?.missed ?? [], undeleted: edges?.undeleted ?? [], summary };
   };
   if (stateWrite?.outcome === "held") {
     const why = `a person's Work status ${stateWrite.state} holds it`;
-    return report({ outcome: "held", reasons: [why], status: stateWrite.state }, `apply-verdict: #${number} left as is (${why}); no admission`);
+    return report(
+      { outcome: "held", reasons: [why], status: stateWrite.state },
+      [VERDICT_HEADING, "", `Held: #${number} left as is: ${why}, so no admission ran.`].join("\n"),
+      `apply-verdict: #${number} left as is (${why}); no admission`,
+    );
   }
   let admission = waits ? { outcome: EDGE_MISSING, reasons: [`blocked-by edge ${missedEdges(edges.missed).join("; ")}`] } : null;
   if (plan.ready && admitIssue && !waits) {
@@ -599,22 +604,42 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
   if (plan.ready) {
     await say(admission);
   }
-  const summary = [
-    "### intake-triage apply-verdict",
-    "",
-    `- Issue: #${number}`,
-    `- Fields written: ${plan.fieldWrites.map(({ key, name }) => `${DIMENSIONS[key]} ${name}`).join(", ") || "none"}`,
-    labeled
-      ? `- Labels added: ${labelAdds.join(", ") || "none"}; removed: ${labelRemoves.join(", ") || "none"}`
-      : "- Labels: none written, since the reasons comment was not written",
-    ...(state ? [`- Work status: ${state}`] : []),
-    ...(plan.refused.length ? [`- Refused: ${refusedNote(plan.refused)}`] : []),
-    `- Status: ${plan.ready ? (settled(admission) ?? READY) : NEEDS_DECISION}${plan.reasons.length ? ` (${plan.reasons.join("; ")})` : ""}`,
-    ...(edges || verdict.blockedByProblem ? [`- Blocked by: ${edgeSummary(edges, verdict.blockedByProblem)}`] : []),
-    ...(admission ? [`- Admission: ${admission.outcome}${admission.reasons.length ? ` (${admission.reasons.join("; ")})` : ""}`] : []),
-    ...(reasonsError ? [`- Reasons comment: not written (${reasonsError})`] : []),
-  ].join("\n");
+  const bullets = [
+    ...(reasonsError ? [`Reasons comment: not written (${reasonsError})`] : []),
+    ...(admission ? [`Admission: ${admission.outcome}${admission.reasons.length ? ` (${admission.reasons.join("; ")})` : ""}`] : []),
+    ...(edges || verdict.blockedByProblem ? [`Blocked by: ${edgeSummary(edges, verdict.blockedByProblem)}`] : []),
+    ...(plan.refused.length ? [`Refused: ${refusedNote(plan.refused)}`] : []),
+    labeled ? `Labels added: ${labelAdds.join(", ") || "none"}; removed: ${labelRemoves.join(", ") || "none"}` : "Labels: none written, since the reasons comment was not written",
+    `Fields written: ${plan.fieldWrites.map(({ key, name }) => `${DIMENSIONS[key]} ${name}`).join(", ") || "none"}`,
+    ...(state ? [`Work status: ${state}`] : []),
+    ...(reasonsError && plan.reasons.length ? [`Reasons: ${plan.reasons.join("; ")}`] : []),
+  ];
+  const summary = [VERDICT_HEADING, "", summaryVerdict(number, plan, admission), "", ...bulleted(bullets, "Details")].join("\n");
   return report(admission, summary);
+}
+
+const MAX_BULLETS = 5;
+
+function bulleted(items, summary) {
+  const lines = items.map((item) => `- ${item}`);
+  return lines.length > MAX_BULLETS ? [...lines.slice(0, MAX_BULLETS), "", `<details><summary>${summary}</summary>`, "", ...lines.slice(MAX_BULLETS), "", "</details>"] : lines;
+}
+
+function summaryVerdict(number, plan, admission) {
+  const after = settled(admission);
+  if (!plan.ready) {
+    return `Held: #${number} is at \`${NEEDS_DECISION}\` (reason: ${plan.reason}).`;
+  }
+  if (after === null) {
+    return `Cleared: #${number} is at \`${READY}\`.`;
+  }
+  if (after === WAITS) {
+    return `Cleared: #${number}, but admission waits for intake to run again, since a blocked-by edge is missing.`;
+  }
+  if (admission.outcome === "error") {
+    return `Cleared: #${number}, but admission did not finish, so its status is not settled.`;
+  }
+  return admission.outcome === "held" ? `Cleared: #${number}, and a person's Work status \`${after}\` holds it.` : `Cleared: #${number}, and admission moved it to \`${after}\`.`;
 }
 
 async function removeLabels(github, base, names) {
@@ -744,30 +769,37 @@ async function sayReasons(github, repository, base, comments, appId, plan, admis
     return;
   }
   const judged = plan.ready && (after === null || admission?.outcome === "refused") ? await judge() : null;
-  const stamp = judged ? `\n${judgedLine(judged)}` : "";
-  const body = plan.ready
-    ? `${VERDICT_MARKER}\n${VERDICT_CLEAR}${
-        admission?.outcome === "refused"
-          ? `${CLEAR_ADMITTED}${after}\`; its comment says why.`
-          : admission?.outcome === "held"
-            ? `a person set the Work status to \`${after}\`, which holds the issue.`
-            : after === WAITS
-            ? `a blocked-by edge is missing, so the issue carries no \`status:\` label and admission waits for intake to run again, which the hourly triage sweep starts.${
-                refused ? ` GitHub answered 403 for an edge, and ${FORBIDDEN_EDGE}.` : ""
-              }`
-            : after
-              ? "admission did not finish, so the issue's status is not settled."
-            : `${CLEAR_READY}${READY}\`.`
-      }${plan.refused.length ? `\n\n${refusedNote(plan.refused)}` : ""}${stamp}`
-    : [
-        VERDICT_MARKER,
-        `The triage verdict left this issue at \`${NEEDS_DECISION}\`:`,
-        "",
-        ...plan.reasons.map((reason) => `- ${reason}`),
-        "",
-        ...raised,
-        ...personReasonLines(INTAKE_LANE, plan.reason).toReversed(),
-      ].join("\n");
+  const cleared =
+    admission?.outcome === "refused"
+      ? `${CLEAR_ADMITTED}${after}\`; its comment says why.`
+      : admission?.outcome === "held"
+        ? `a person set the Work status to \`${after}\`, which holds the issue.`
+        : after === WAITS
+          ? `a blocked-by edge is missing, so the issue carries no \`status:\` label and admission waits for intake to run again, which the hourly triage sweep starts.${
+              refused ? `\n\nGitHub answered 403 for an edge, and ${FORBIDDEN_EDGE}.` : ""
+            }`
+          : after
+            ? "admission did not finish, so the issue's status is not settled."
+            : `${CLEAR_READY}${READY}\`.`;
+  const body = (
+    plan.ready
+      ? [
+          VERDICT_MARKER,
+          VERDICT_HEADING,
+          `${VERDICT_CLEARED}${cleared}`,
+          ...(plan.refused.length ? ["", refusedNote(plan.refused)] : []),
+          ...(judged ? [judgedLine(judged)] : []),
+        ]
+      : [
+          VERDICT_MARKER,
+          VERDICT_HEADING,
+          `Held: the triage verdict left this issue at \`${NEEDS_DECISION}\`.`,
+          ...(plan.reasons.length ? ["", ...bulleted(plan.reasons, "Every other reason")] : []),
+          "",
+          ...raised,
+          ...personReasonLines(INTAKE_LANE, plan.reason).toReversed(),
+        ]
+  ).join("\n");
   if (own?.body === body) {
     return;
   }

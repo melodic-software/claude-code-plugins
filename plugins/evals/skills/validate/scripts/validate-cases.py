@@ -950,9 +950,7 @@ def check_history_chain(case_dir, case, history_file, findings):
     except (OSError, ValueError):
         return
     records = []
-    for number, line in enumerate(
-        (line for line in lines if line.strip()), start=1
-    ):
+    for number, line in enumerate((line for line in lines if line.strip()), start=1):
         try:
             records.append(json.loads(line))
         except ValueError:

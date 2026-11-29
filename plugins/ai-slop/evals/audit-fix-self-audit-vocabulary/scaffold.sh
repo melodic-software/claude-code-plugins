@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/release-note.md <<'MD'
+cat >docs/release-note.md <<'MD'
 # Exporter 2.4
 
 This pivotal release delves into export speed. The exporter now leverages a streaming

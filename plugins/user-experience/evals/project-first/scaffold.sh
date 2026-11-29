@@ -3,15 +3,15 @@
 set -euo pipefail
 
 mkdir -p research personas src
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "haulwise", "private": true, "dependencies": { "expo": "^52.0.0", "react-native": "^0.76.0" } }
 JSON
-cat > src/App.tsx <<'TSX'
+cat >src/App.tsx <<'TSX'
 export default function App() {
   return null; // load board, driver check-in, detention log
 }
 TSX
-cat > research/2026-q2-interview-synthesis.md <<'MD'
+cat >research/2026-q2-interview-synthesis.md <<'MD'
 # Interview synthesis, Q2 (8 sessions, P1 to P8)
 
 Evidence: evidence-based. Dispatchers P1 to P4, owner-operator drivers P5 to P8.
@@ -24,13 +24,13 @@ Evidence: evidence-based. Dispatchers P1 to P4, owner-operator drivers P5 to P8.
 ## Open questions
 - Would drivers accept location sharing only while on a load? No evidence yet.
 MD
-cat > personas/night-shift-dispatcher.md <<'MD'
+cat >personas/night-shift-dispatcher.md <<'MD'
 # Persona: night-shift dispatcher
 
 Built from P2 and P4. Runs 10 to 25 loads a night for a small fleet.
 Needs: load details without retyping; to know who is off duty before calling.
 MD
-cat > personas/owner-operator.md <<'MD'
+cat >personas/owner-operator.md <<'MD'
 # Persona: owner-operator driver
 
 Built from P5, P6 and P8. Drives their own truck under contract.

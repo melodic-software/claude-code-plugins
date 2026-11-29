@@ -41,28 +41,28 @@ MODE="${1:-}"
 JOURNAL_ROOT="$CLAUDE_DIR/plugins-refresh"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --journal-root)
-    [[ $# -ge 2 ]] || die "--journal-root requires a directory"
-    JOURNAL_ROOT="$2"
-    shift 2
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+    --journal-root)
+      [[ $# -ge 2 ]] || die "--journal-root requires a directory"
+      JOURNAL_ROOT="$2"
+      shift 2
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 done
 case "$MODE" in
-preview | refresh | clean) ;;
--h | --help)
-  usage
-  exit 0
-  ;;
-*)
-  usage >&2
-  exit 2
-  ;;
+  preview | refresh | clean) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
 esac
 
 command -v jq >/dev/null 2>&1 ||
@@ -130,21 +130,21 @@ if [[ "$MODE" == "clean" ]]; then
   done
 fi
 case "$(uname -s 2>/dev/null)" in
-MINGW* | MSYS* | CYGWIN*)
-  command -v tasklist.exe >/dev/null 2>&1 ||
-    refuse "tasklist.exe not found, so no running claude process can be ruled out"
-  listing=$(tasklist.exe //FI "IMAGENAME eq claude.exe" //NH //FO CSV) ||
-    refuse "tasklist.exe failed, so no running claude process can be ruled out"
-  pids=$(printf '%s\n' "$listing" | tr -d '\r' | awk -F'","' '/^"claude\.exe"/ {print $2}')
-  ;;
-*)
-  command -v pgrep >/dev/null 2>&1 ||
-    refuse "pgrep not found, so no running claude process can be ruled out"
-  pids=$(pgrep -x claude)
-  pgrep_rc=$?
-  ((pgrep_rc > 1)) &&
-    refuse "pgrep failed (exit $pgrep_rc), so no running claude process can be ruled out"
-  ;;
+  MINGW* | MSYS* | CYGWIN*)
+    command -v tasklist.exe >/dev/null 2>&1 ||
+      refuse "tasklist.exe not found, so no running claude process can be ruled out"
+    listing=$(tasklist.exe //FI "IMAGENAME eq claude.exe" //NH //FO CSV) ||
+      refuse "tasklist.exe failed, so no running claude process can be ruled out"
+    pids=$(printf '%s\n' "$listing" | tr -d '\r' | awk -F'","' '/^"claude\.exe"/ {print $2}')
+    ;;
+  *)
+    command -v pgrep >/dev/null 2>&1 ||
+      refuse "pgrep not found, so no running claude process can be ruled out"
+    pids=$(pgrep -x claude)
+    pgrep_rc=$?
+    ((pgrep_rc > 1)) &&
+      refuse "pgrep failed (exit $pgrep_rc), so no running claude process can be ruled out"
+    ;;
 esac
 [[ -z "$pids" ]] || refuse "a claude process is running (pid ${pids//$'\n'/ }); close every session first"
 
@@ -234,8 +234,8 @@ count_failure() {
 cli_or_count() {
   if ! run_cli "$@"; then
     case "$CLI_OUT" in
-    *"already enabled"* | *"already disabled"*) return 0 ;;
-    *) ;;
+      *"already enabled"* | *"already disabled"*) return 0 ;;
+      *) ;;
     esac
     count_failure "$@"
   fi
@@ -247,7 +247,8 @@ install_user() {
     return
   fi
   run_cli plugin install "$id" --scope user --json && return 0
-  result=$(printf '%s\n' "$CLI_OUT" | tail -n 1)
+  result=$(printf '%s\n' "$CLI_OUT" |
+    jqr -c -R -n 'last(inputs | (try fromjson catch null) | select(type == "object" and has("command"))) | values' 2>/dev/null)
   sha=$(printf '%s\n' "$result" | jqr -r '.shownCommand.sha256 // empty' 2>/dev/null)
   if [[ -z "$sha" ]]; then
     count_failure plugin install "$id" --scope user --json
@@ -257,11 +258,11 @@ install_user() {
   printf '%s\n' "$result" | jqr '.shownCommand'
   read -r -p "Run this command for $id? [y/N] " ans
   case "$ans" in
-  y | Y | yes | YES) cli_or_count plugin install "$id" --scope user --json --accept-command "$sha" ;;
-  *)
-    FAILURES=$((FAILURES + 1))
-    echo "  declined: $id is not reinstalled"
-    ;;
+    y | Y | yes | YES) cli_or_count plugin install "$id" --scope user --json --accept-command "$sha" ;;
+    *)
+      FAILURES=$((FAILURES + 1))
+      echo "  declined: $id is not reinstalled"
+      ;;
   esac
 }
 
@@ -336,9 +337,9 @@ for id in ${IDS[@]+"${IDS[@]}"}; do
     now=$(jqr -r --arg id "$id" '.enabledPlugins // {} | if has($id) then .[$id] | tostring else "" end' "$USER_SETTINGS")
   [[ "$was" == "$now" ]] && continue
   case "$was" in
-  true) cli_or_count plugin enable "$id" --scope user ;;
-  false) cli_or_count plugin disable "$id" --scope user ;;
-  *) ;;
+    true) cli_or_count plugin enable "$id" --scope user ;;
+    false) cli_or_count plugin disable "$id" --scope user ;;
+    *) ;;
   esac
 done
 

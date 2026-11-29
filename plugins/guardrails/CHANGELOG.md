@@ -3,6 +3,54 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.3] - 2026-11-29
+
+### Changed
+
+- The merge guard reads a pull request whose only failure is CI Status's pr-verify hold for this head (its annotations), plus a `pr-verify` commit status, as waiting on pr-verify's verdict: a judged author's head with no pass refuses with `no-verify-pass` or `verify-fail` instead of `not-ready` with "fix failing checks". Any other CI Status failure, or a hold line for another head or pull request, still reads `not-ready`. Once pr-verify has passed the head, or a trusted approval lifts its FAIL, it refuses with `no-verify-pass` until CI Status re-runs on that, and past the 30-minute wait reads `not-ready` with CI Status as the failing check. A pr-verify read that fails on that path reads `not-ready` too, never `UNCHECKED`, so the guard fails closed there. The `plugins/guardrails/README.md` merge-guard row describes this.
+
+## [5.6.2] - 2026-11-29
+
+### Fixed
+
+- `block-root-delete-target` now refuses an `eval` whose quoted operand holds a command substitution, such as `eval "$(…)"`, `` eval "`…`" `` or `eval '$(…)'`, whatever the substitution prints. Before, `eval "$(cat <<'EOF' … EOF)"` and `eval "$(echo 'rm -rf /')"` ran a root delete unchecked. The guard does not read the substitution's output, so an `eval` of an ordinary delete printed this way, such as `eval "$(echo 'rm -rf ./build')"`, is refused too: run the command directly instead. The unquoted `eval $(…)` form is not covered ([#19918](https://github.com/melodic-software/claude-code-plugins/issues/19918)).
+
+## [5.6.1] - 2026-11-29
+
+### Fixed
+
+- `block-foreground-wait` no longer refuses a Monitor command that waits with an `until` loop. On PreToolUse it moved from the `Bash|PowerShell` row to its own `Bash|Monitor` row, which hands it the Monitor call itself rather than a Bash copy of it ([Match Monitor commands](https://code.claude.com/docs/en/hooks#match-monitor-commands)), so a Monitor call passes and a foreground Bash `until` or `--watch` without `run_in_background` is still refused. Injected skill commands still run it. Both refusals now say to set `run_in_background` to true or run the command with Monitor.
+
+## [5.6.0] - 2026-11-29
+
+### Added
+
+- `subagent-shell-context`, a `SubagentStart` hook that gives each subagent one line of context: run shell commands one per call with absolute paths and no `cd` prefix (`git -C <dir>`), the rule `block-cd-prefix` enforces. Subagents whose briefs a plugin or built-in agent wrote hit that block more often than main sessions. `block_cd_prefix_enabled` turns both off.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [5.5.9] - 2026-11-28
+
+### Changed
+
+- Overlap `pr-verify` config, trusted-actor, FAIL-index, and PASS artifact reads with checks/reviews/threads, cache commit-pinned standards reads, skip unused standards lookups when author eligibility is already settled, and cut redundant `jq` and option-reader forks in `merge-readiness.sh`.
+
+## [5.5.8] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [5.5.7] - 2026-11-28
+
+### Fixed
+
+- The merge guard now refuses a merge at a head pr-verify failed when no PASS or PASS-NOTES was judged after the FAIL, instead of letting it through after the 30-minute no-verdict wait. An approving review of the head by a person on the trusted-actor list lifts it, as the merge queue does.
+
 ## [5.5.6] - 2026-11-28
 
 ### Changed
