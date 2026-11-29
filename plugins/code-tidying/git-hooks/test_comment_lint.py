@@ -1014,7 +1014,7 @@ class AddedTypes(unittest.TestCase):
     def test_a_template_is_judged_as_the_file_it_renders_to(self):
         cases = [
             (
-                "home/dot_zshrc.tmpl",
+                "home/dot_y.sh.tmpl",
                 '{{ if eq .chezmoi.os "darwin" }}\n# a note\n{{ end }}\n',
                 [2],
             ),
@@ -1028,15 +1028,15 @@ class AddedTypes(unittest.TestCase):
                 "#!/usr/bin/env bash\n{{ .y }}\n# a note\n",
                 [3],
             ),
-            ("modify_dot_bashrc.tmpl", "x=1\n# a note\n", [2]),
+            ("modify_dot_x.bash.tmpl", "x=1\n# a note\n", [2]),
             ("a.yaml.tmpl", "k: {{ .v }} # a note\n", [1]),
             (
-                "dot_zshrc.tmpl",
+                "dot_x.sh.tmpl",
                 '{{- /* # not a shell comment */ -}}\nx={{ "}} # not" }}\n',
                 [],
             ),
             (
-                "dot_zshrc.tmpl",
+                "dot_x.sh.tmpl",
                 "{{ if .a\n  # not a shell comment\n}}\nx=1 # a note\n",
                 [4],
             ),
@@ -1053,6 +1053,20 @@ class AddedTypes(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertIsNone(lint.findings(path, text, [(1, 1)], "necessary", []))
+
+    def test_a_template_rendering_to_a_file_the_lint_never_judges_is_not_read(self):
+        readme = "# Title\n\nText.\n\n```bash\nx=1 # a note\n```\n"
+        for path, text in (
+            ("README.md.tmpl", readme),
+            ("config.json.tmpl", '{\n  // a note\n  "a": {{ .a }}\n}\n'),
+            ("x.ini.tmpl", "; a note\nk = {{ .v }}\n"),
+            ("dot_zshrc.tmpl", "x=1 # a note\n"),
+            ("run_once_setup.tmpl", "x=1 # a note\n"),
+        ):
+            with self.subTest(path=path):
+                lines = [(1, text.count("\n"))]
+                self.assertIsNone(lint.findings(path, text, lines, "necessary", []))
+                self.assertIsNone(lint._CENSUS.lexer_for(path, text))
 
     def test_a_directive_in_each_added_type_passes(self):
         cases = [
@@ -1073,7 +1087,7 @@ class AddedTypes(unittest.TestCase):
             ("a.jsonc", '{\n  // cspell:disable\n  "a": 1\n}\n'),
             ("a.psd1", "@{\n  # cspell:disable\n  RootModule = 'x.psm1'\n}\n"),
             ("a.csproj", "<Project>\n  <!-- cspell:disable -->\n</Project>\n"),
-            ("dot_zshrc.tmpl", "{{ .x }}\n# shellcheck disable=SC2034\nx=1\n"),
+            ("dot_x.sh.tmpl", "{{ .x }}\n# shellcheck disable=SC2034\nx=1\n"),
             ("a.js", "const x = 1;\n//# sourceMappingURL=a.js.map\n"),
             ("a.js", "const x = 1;\n//# sourceURL=a.js\n"),
             (

@@ -293,7 +293,9 @@ def lexer_for(name: str, text: str):
     """The pygments lexer for a file: by its name, then its name in lower case, then the
     lexer NAME_LEXERS names for its suffix, then, for a name with no dot, its shebang
     (shebang_lexer); None when none applies. A .tmpl file is read as the file it renders
-    to (template_target), shebang included, with its actions blanked (blank_actions)."""
+    to (template_target), with its actions blanked (blank_actions), when that file is one
+    the lint judges by the selectors' rule: its extension is in code-extensions.txt (.tmpl
+    aside), or it has no dot and a code-shebang.ere first line; otherwise None."""
     from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
     from pygments.util import ClassNotFound
 
@@ -303,14 +305,17 @@ def lexer_for(name: str, text: str):
     if template:
         name = base = template_target(base)
         text = blank_actions(text)
-    names = () if base.lower().endswith(TEMPLATE_SUFFIX) else (name, name.lower())
-    for candidate in dict.fromkeys(names):
+        if _suffix(base) not in code_extensions() - {TEMPLATE_SUFFIX} and (
+            "." in base or shebang_lexer(text.split("\n", 1)[0]) is None
+        ):
+            return None
+    for candidate in dict.fromkeys((name, name.lower())):
         try:
             return get_lexer_for_filename(candidate, **options)
         except ClassNotFound:
             pass
     fallback = NAME_LEXERS.get(_suffix(base))
-    if fallback is None and (template or "." not in base):
+    if fallback is None and "." not in base:
         fallback = shebang_lexer(text.split("\n", 1)[0])
     return None if fallback is None else get_lexer_by_name(fallback, **options)
 

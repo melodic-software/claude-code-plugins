@@ -5,7 +5,7 @@ bump: minor
 ### Added
 
 - The comment lint, census, rank and remove-comments detection read MSBuild files: `scripts/code-extensions.txt` lists `csproj`, `props` and `targets`, and `comment-census.py` reads each as XML (pygments 2.21.0 has no filename match for them).
-- They read `.tmpl` templates as the file each renders to: the suffix dropped and the [chezmoi source prefixes](https://www.chezmoi.io/reference/source-state-attributes/) mapped (`dot_zshrc.tmpl` reads as `.zshrc`), then by shebang, with each `{{ }}` action blanked to spaces so lines and columns hold. A template whose target has no lexer gets no verdict; pygments' Cheetah match for `.tmpl` is never used.
+- They read `.tmpl` templates as the file each renders to: the suffix dropped and the [chezmoi source prefixes](https://www.chezmoi.io/reference/source-state-attributes/) mapped (`private_dot_x.sh.tmpl` reads as `.x.sh`), with each `{{ }}` action blanked to spaces so lines and columns hold. A template gets a verdict only when its target is a code file by the same rule as any other file (extension in `code-extensions.txt`, or no dot and a `code-shebang.ere` first line) and has a lexer, so `README.md.tmpl` or `dot_zshrc.tmpl` gets none; pygments' Cheetah match for `.tmpl` is never used.
 
 ### Changed
 

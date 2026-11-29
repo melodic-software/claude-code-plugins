@@ -407,7 +407,7 @@ class CommentLineNumbers(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         cases = {
-            "dot_zshrc.tmpl": (
+            "dot_x.sh.tmpl": (
                 "{{ if .a }}\n#if not cheetah\n{{ end }}\nx=1 # a\n",
                 {2, 4},
             ),

@@ -557,7 +557,7 @@ class SharedExtensionList(unittest.TestCase):
         self.addCleanup(rmtree_force, tmp)
         census = load_census()
         cases = {
-            "dot_zshrc.tmpl": (
+            "private_dot_x.sh.tmpl": (
                 '{{ if eq .chezmoi.os "darwin" }}\n# a\n{{- /* # b */ -}}\nx={{ .x }} # c\n{{ end }}\n',
                 "Bash",
                 2,
@@ -579,6 +579,21 @@ class SharedExtensionList(unittest.TestCase):
         for name in ("notes.tmpl", "x.tmpl.tmpl"):
             with self.subTest(name=name):
                 self.assertIsNone(census.lexer_for(name, "#if x\n"))
+
+    @unittest.skipUnless(pygments_present(), "pygments not installed")
+    def test_a_template_rendering_to_a_file_outside_the_list_is_not_read(self):
+        census = load_census()
+        cases = {
+            "README.md.tmpl": "# T\n\n```bash\nx=1 # a note\n```\n",
+            "config.json.tmpl": '{\n  // a note\n  "a": {{ .a }}\n}\n',
+            "x.ini.tmpl": "; a note\n",
+            "dot_zshrc.tmpl": "x=1 # a note\n",
+            "x.tmpl.tmpl": "#!/bin/sh\nx=1 # a note\n",
+            "run_once_setup.tmpl": "x=1 # a note\n",
+        }
+        for name, text in cases.items():
+            with self.subTest(name=name):
+                self.assertIsNone(census.lexer_for(name, text))
 
     def test_missing_extension_list_exits_4_naming_its_path(self):
         lone = Path(tempfile.mkdtemp())
