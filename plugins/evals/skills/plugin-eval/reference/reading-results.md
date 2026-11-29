@@ -123,9 +123,11 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   a path under or above the root, another run's root, any other tool, a with-arm run, or a run
   that did not finish keeps the rules below.
 - The seventh is a denied named call other than Skill that a `tool_used` grader of its case forbids
-  with `max: 0` and no `input_match`, when that grader failed in the run: the grader already
-  scored the call as the run's failure, and the denial only kept it from landing, as with a
-  `Write` to a protected `.claude/` path in a case asserting the skill writes nothing yet. A
+  with `max: 0`, when that grader failed in the run and has no `input_match` or one that matches
+  the call's compact JSON input: the grader already scored the call as the run's failure, and the
+  denial only kept it from landing, as with a `Write` to a protected `.claude/` path or the run's
+  config `CLAUDE.md` in a case asserting nothing writes there. A pattern Python cannot compile
+  never matches. A
   with-arm call naming no absolute path, or one at, under or above the plugin's directory, keeps
   the rules below.
 - The eighth is a denied named call other than Skill, in a without-arm run that finished, whose
