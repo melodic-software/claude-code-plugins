@@ -180,7 +180,7 @@
     "observer_collision_check": {
       "type": "boolean",
       "title": "Observer collision check",
-      "description": "Each session records the files it writes, the branches it pushes and the pull requests and issues it writes to in the shared mod store, and reports once per peer and item when another live session on this machine with this option on has touched the same one. The finding offers to message that session; nothing is sent on its own. Calls no model and runs no process. Needs observer_enabled; off by default.",
+      "description": "Report once per peer and item when another live session on this machine with this option on writes the same file, branch, pull request or issue, and offer to message it; nothing is sent on its own. Calls no model and runs no process. Needs observer_enabled; off by default.",
       "default": false
     },
     "observer_hook_log_dir": {
