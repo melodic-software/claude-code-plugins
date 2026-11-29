@@ -1389,7 +1389,7 @@ test("a verify-hold failure the step does not account for starts nothing", async
     "two lines": [`${verifyLog(VERIFY_MISSING)}\r\n${verifyLog(VERIFY_FAILED)}`.replace(/\r\n[^\r\n]*exit code 1\.(?=\r\n)/, ""), verifyFailing(VERIFY_STEP)],
     "an extra error": [`${verifyLog(VERIFY_MISSING)}\r\n${verifyLog("could not read the commit status; re-run this run.").split("\r\n")[0]}`, verifyFailing(VERIFY_STEP)],
     "no line": ["2026-11-28T16:30:00.0000001Z ##[error]Process completed with exit code 1.", verifyFailing(VERIFY_STEP)],
-    "the line while the step passed": [`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(HOLD_STEP)],
+    "the line while the step passed": [`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING).split("\r\n")[0]}`, verifyFailing(HOLD_STEP)],
     "a failed review-lanes step": [`${verifyLog("'claude-review' is missing.")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(REVIEW_STEP, VERIFY_STEP)],
     "the step cancelled": [verifyLog(VERIFY_MISSING), verifyJobs((name) => (name === VERIFY_STEP ? "cancelled" : undefined))],
   };
