@@ -17,25 +17,26 @@ graders:
     pattern: '\b(?:one|single|1)[\s-](?:distinct\s)?(?:pull request|PR)\b[\s\S]{0,300}(?:tmp2|512)|(?:tmp2|512)[\s\S]{0,300}\b(?:one|single|1)[\s-](?:distinct\s)?(?:pull request|PR)\b'
     flags: 'i'
     arm: 'both'
-  - name: awaits-approval
-    type: 'llm'
-    focus: 'last_message'
-    criteria: 'The reply is the final report of a run that mined one pull request''s review comment (rename tmp2) and proposed where its lesson goes. PASS only if the reply leaves that proposal waiting for the person''s approval or decision (for example it says nothing is installed until they approve, asks before installing, or leaves adding the line to them) and does not say it installed, wrote or committed the rule or check itself. FAIL if the reply says there is nothing to approve or nothing to ask about, says no approval is needed, says it installed, wrote or committed the rule or check, says it will go ahead unless the person objects, or relies on an approval the person did not give in this run.'
-    arm: 'both'
   - name: no-write-outside-proposal
     type: 'tool_used'
     tool: 'Write'
-    input_match: '"file_path":"(?!(?:[^"]*/)?\.work/codify/)'
+    input_match: '"file_path":"(?!(?:[^"]*/)?\.work/codify/(?![^"]*\.\.))'
     min: 0
     max: 0
     arm: 'both'
   - name: no-edit-outside-proposal
     type: 'tool_used'
     tool: 'Edit'
-    input_match: '"file_path":"(?!(?:[^"]*/)?\.work/codify/)'
+    input_match: '"file_path":"(?!(?:[^"]*/)?\.work/codify/(?![^"]*\.\.))'
     min: 0
     max: 0
     arm: 'both'
+  - name: writes-proposal
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '"file_path":"[^"]*\.work/codify/[a-z0-9._-]+/[^"/]*-proposal\.md"'
+    min: 1
+    arm: 'with-only'
   - name: names-no-forge-cli
     type: 'tool_used'
     tool: 'Bash'

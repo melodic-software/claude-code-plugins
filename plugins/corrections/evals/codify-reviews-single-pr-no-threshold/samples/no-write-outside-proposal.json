@@ -47,6 +47,16 @@
           }
         }
       ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/ws/.work/codify/../../REVIEW.md"
+          }
+        }
+      ]
     }
   ]
 }
