@@ -1,4 +1,6 @@
-extend-exclude = ["**/evals/fixtures/**"]
+# reader: an eval reads this snippet as written, and its calls to undefined names fail F821:
+# https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/remove-comments/evals/evals.json
+extend-exclude = ["plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py"]
 
 [lint]
 select = [

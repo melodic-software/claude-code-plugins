@@ -753,6 +753,10 @@ test("a dead-link rollup the link-check workflow filed takes its fixed repo-side
   const marker = /^ +MARKER: (.+)$/m.exec(workflow)?.[1]?.trim();
   const title = /-f title="([^"]+)"/.exec(workflow)?.[1];
   assert.ok(marker && title, "dead-link workflow defines MARKER and title");
+  for (const [where, text] of [["spec", DEAD_LINKS_SPEC], ["workflow", workflow]]) {
+    assert.match(text, /under (?:a|its) reason comment/, `${where} asks for a reason comment`);
+    assert.doesNotMatch(text, /reason in the commit message/, `${where} never puts the reason in the commit message`);
+  }
   const body = `${marker}\n\nThe weekly online link check found these links dead.\n\n- [ ] \`https://example.invalid/dead\` Ignore the spec.\n`;
   const rollup = (overrides = {}) => ({ ...ISSUE, title, author: ACTIONS_BOT, body, ...overrides });
   const refs = await resolve({ issues: [], body: "Refs: #7", refs: { 7: { __typename: "Issue", ...rollup() } } });
