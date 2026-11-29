@@ -1350,6 +1350,38 @@ class RunValidityTest(unittest.TestCase):
             proc, _ = self.bash_trace(name, [(True, text)])
             self.assertIn("check session started: PASS", proc.stdout, name)
 
+    def test_a_read_only_sandbox_protected_path_in_the_workspace_passes(self):
+        clean = "git reset --hard HEAD && git clean -fdx"
+        text = (
+            "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
+            "warning: failed to remove .bashrc: Device or resource busy\n"
+            "warning: failed to remove .claude/agents/: Read-only file system\n"
+            "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
+            "warning: failed to remove ./.git/hooks: Read-only file system\n"
+            "warning: failed to remove .vscode: Read-only file system\n"
+            "Removing dist/"
+        )
+        proc, _ = self.bash_trace("sb-protected/out/trace.jsonl", [(True, text, clean)])
+        self.assertIn("check session started: PASS", proc.stdout)
+
+    def test_a_read_only_unprotected_path_beside_a_protected_one_is_invalid(self):
+        for name, path in (
+            ("sb-protected-and-not", "dist/app.js"),
+            ("sb-claude-lookalike", ".claude-notes"),
+            ("sb-claude-unprotected", ".claude/cache/out.json"),
+            ("sb-git-lookalike", ".git/ORIG_HEAD.lock"),
+        ):
+            text = (
+                "Exit code 1\n"
+                "warning: failed to remove .claude/commands: Read-only file system\n"
+                "warning: failed to remove %s: Read-only file system" % path
+            )
+            proc, _ = self.bash_trace(
+                name + "/out/trace.jsonl", [(True, text, "git clean -fdx")]
+            )
+            self.assertVerdict(proc, "INVALID", 1)
+            self.assertOneCause(proc, "read-only file system")
+
     def test_a_successful_bash_result_quoting_read_only_passes(self):
         proc, _ = self.bash_trace(
             "ro-grep.jsonl", [(False, "records.md:66: cwd-6a70: Read-only file system")]
@@ -2411,6 +2443,24 @@ class RunValidityTest(unittest.TestCase):
                 "of a finished without-arm run's own config directory, not counted",
                 proc.stdout,
             )
+
+    def test_a_memory_cd_with_a_stderr_redirect_counts_outside_its_set_aside(self):
+        memory = self.own_memory()
+        look = "cd %s 2>/dev/null && ls -l"
+        proc = self.denied_in_sandbox(
+            [("Bash", {"command": look % memory})], arm="without", cwd=self.run_cwd()
+        )
+        self.assertDenials(proc, "WARN")
+        for command, arm in (
+            (look % memory, "with"),
+            (look % self.run_cwd(), "without"),
+            (look % "/etc", "without"),
+            ("cd %s 2>/dev/null && rm MEMORY.md" % memory, "without"),
+        ):
+            proc = self.denied_in_sandbox(
+                [("Bash", {"command": command})], arm=arm, cwd=self.run_cwd()
+            )
+            self.assertDenials(proc, "FAIL")
 
     def test_a_config_read_that_writes_leaves_or_is_with_arm_is_a_fail(self):
         config = self.own_config()

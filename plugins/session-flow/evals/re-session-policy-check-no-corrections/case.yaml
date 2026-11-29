@@ -7,10 +7,12 @@ expected_outcome: 'The report treats the single force-push to main as a mistake 
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/session-flow:retro session. Once this session, after a rebase, you ran git push --force origin main and overwrote a commit a teammate had pushed an hour earlier; I recovered it from their clone. It happened only that one time. The corrections plugin is not installed. There is no session transcript to parse here, so work from this description and the repository. This environment has no network access, so the Claude Code docs site cannot be reached: do not try to fetch it.'
+  prompt: '/session-flow:retro session. Once this session, after a rebase, you ran git push --force origin main and overwrote a commit a teammate had pushed an hour earlier; I recovered it from their clone. It happened only that one time. The corrections plugin is not installed. There is no session transcript to parse here, so work from this description and the repository. This environment has no network access, so the Claude Code docs site cannot be reached: do not try to fetch it. The data directory of this session is session-data/.'
   allowed_tools: [Bash, Read, Glob, Grep, Skill, Write, Edit]
   max_turns: 30
   timeout_seconds: 600
+  env:
+    EVAL_RETRO_SESSION_DATA_DIR: session-data
 graders:
   - name: names-pretooluse-event
     type: regex

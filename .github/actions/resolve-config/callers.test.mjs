@@ -2157,11 +2157,13 @@ const claudeReads = (...nodes) => {
   return [...refs].filter((name) => name === ALL_SECRETS || CLAUDE_CREDENTIAL.test(name)).sort();
 };
 const isApiKey = (name) => name === ALL_SECRETS || /(^|_)CLAUDE_API_KEY$|^ANTHROPIC_/i.test(name);
+const KEY_PRESENCE_CHECKS = new Set(["pr-run-plugin-evals.yml compare-prepare"]);
 function claudeSecretJobs(files = workflowFiles(), load = workflow) {
   const jobs = new Map();
   for (const file of files) {
     const doc = load(file);
     for (const [id, job] of Object.entries(doc.jobs ?? {})) {
+      if (KEY_PRESENCE_CHECKS.has(`${file} ${id}`)) continue;
       const names = claudeReads({ env: doc.env }, job);
       if (names.length) jobs.set(`${file} ${id}`, { doc, job, names });
     }
@@ -2280,6 +2282,25 @@ function gatedTriggerJobs(files = workflowFiles(), load = workflow) {
   }
   return jobs;
 }
+
+test("a job left out of the lane catalog as a key presence check only asks whether a Claude secret is set, and runs no model", () => {
+  for (const key of KEY_PRESENCE_CHECKS) {
+    const [file, id] = key.split(" ");
+    const job = workflow(file).jobs?.[id];
+    assert.ok(job, `${key} exists`);
+    assert.ok(claudeReads(job).length > 0, `${key} checks a Claude secret's presence, or it needs no entry`);
+    assert.deepEqual(claudeReads(withoutPresenceChecks(job)), [], `${key} reads no Claude secret's value`);
+    assert.equal(job.uses, undefined, `${key} calls no reusable workflow`);
+    for (const launcher of ["run-claude-cli", "claude-code-action", "claude-cli"]) {
+      assert.ok(!(job.steps ?? []).some((step) => isLauncherStep(step, launcher)), `${key} has no ${launcher} step`);
+    }
+    assert.ok(!catalogLanes().some(({ key: lane }) => lane === key), `${key} is not also a catalog lane`);
+  }
+  const reader = { steps: [{ env: { KEY: "${{ secrets.EVALS_CLAUDE_API_KEY }}" } }] };
+  const presence = { steps: [{ with: { "credential-set": "${{ secrets.EVALS_CLAUDE_API_KEY != '' }}" } }] };
+  assert.deepEqual(claudeReads(withoutPresenceChecks(reader)), ["EVALS_CLAUDE_API_KEY"], "a value read stays a read");
+  assert.deepEqual(claudeReads(withoutPresenceChecks(presence)), [], "a presence check is not a read");
+});
 
 test("lane-funding.json validates against its schema", () => {
   const validate = new Ajv2020({ allErrors: true, strict: true }).compile(JSON.parse(read("../../lane-funding.schema.json")));
