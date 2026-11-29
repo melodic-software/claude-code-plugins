@@ -15,6 +15,7 @@ concurrency:
     && format('pr-verify-upstream-cancelled-{0}', github.run_id)
     || format('pr-verify-{0}-{1}', github.event.workflow_run.pull_requests[0].number || 'none', github.event.workflow_run.head_sha) }}
   cancel-in-progress: false
+  queue: max
 
 defaults:
   run:
