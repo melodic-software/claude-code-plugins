@@ -1,5 +1,18 @@
 # Changelog for the PR pipeline convention
 
+## [14.11.1] - 2026-11-29
+
+### Changed
+
+- After a PR Verify verdict or `verify-status` marker, `pr-dispatch-feedback.yml`'s `post-verify-notes` re-runs ci-status as its last steps, after its label changes, running the same `rerun-ci-status.sh`, so the re-run no longer waits for a second runner. The job holds `actions: write` for the re-run and a 25-minute limit. `rerun-ci-status` keeps the review and approval triggers and no longer needs `post-verify-notes`, whose `verdict-pr` and `verdict-head` outputs are gone.
+
+### Fixed
+
+- `pr-unblock-dispatch.yml`'s `fix-ci` stale-stop pass no longer leaves a `fix-ci` failing status for good once one run of the activity started after it. It now follows the `address-feedback` sweep's rule, shared as `staleStopHold`: the head is skipped only while a run since the stop is still going, or once `SWEEP_HEAD_CAP` (3) have finished since it and left it.
+- The lane-stopped comment `report-escalation.sh` posts on a fail route now follows the lane output format: a `### pr-unblock / <activity>` heading, a `Stopped:` verdict line, the reason, head and status bullets, and the retry text and dispatch command in one collapsed block. The marker line and the `- Reason:` and `- Head:` lines its readers match are unchanged.
+
+- pr-review-main runs are titled `PR Review Main #<pr> <head>`, and pr-merge waits for a pending main-run review of the head (`main-review-pending`) instead of escalating its earlier-head CRITICAL count to a person.
+
 ## [14.11.0] - 2026-11-29
 
 ### Added

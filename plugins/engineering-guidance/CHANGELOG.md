@@ -3,6 +3,12 @@
 All notable changes to the `engineering-concepts` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.5] - 2026-11-29
+
+### Fixed
+
+- `/engineering-guidance:load` applies a loaded position to the steps the session proposes for later work while the position's condition still holds, not only to what it writes now.
+
 ## [1.0.4] - 2026-11-29
 
 ### Fixed

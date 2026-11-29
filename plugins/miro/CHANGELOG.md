@@ -3,6 +3,12 @@
 All notable changes to the `miro` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.66] - 2026-11-29
+
+### Changed
+
+- Lint exclusions under this plugin carry a linked reason, or are removed where they suppress nothing.
+
 ## [0.6.65] - 2026-11-29
 
 ### Changed

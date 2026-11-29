@@ -3,6 +3,16 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.4.10] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+### Fixed
+
+- **`known-issues`: `check-all.sh` stops at the first rate-limit answer.** It used to log `FETCH_FAILED` and send one more `gh issue view` for every remaining row while the login was limited. Now the first lookup whose `gh` error names a rate limit stops the run's GitHub requests. That row and every later one is written as `RATE_LIMITED`, and the script exits 3. `--help` and the `check-all` action doc describe the new row and exit code. A failure that is not a rate limit still writes `FETCH_FAILED` and moves on to the next row.
+
 ## [11.4.9] - 2026-11-29
 
 ### Fixed
