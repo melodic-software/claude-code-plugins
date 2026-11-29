@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.16.0] - 2026-11-29
+
+### Added
+
+- The shared chat surface resolver, `lib/chat-surface.sh`, which prints `terminal`, `desktop`, `web` or `mobile` for the session (override with the `CHAT_SURFACE` environment variable), and the shared phone formatting rules in `reference/chat-surface/mobile.md`.
+
 ## [10.15.7] - 2026-11-29
 
 ### Fixed

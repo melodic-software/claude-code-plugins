@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.5.8] - 2026-11-29
+
+### Fixed
+
+- accept the plural tell in the embedded-directions grader
+
 ## [16.5.7] - 2026-11-29
 
 ### Changed
