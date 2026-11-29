@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.10.0] - 2026-11-29
+
+### Added
+
+- `/source-control:pull-request create` lists the open pull requests that change a file the branch changes before its first push (`create --pushed` before the PR opens), with one forge read through the new `open-pr-overlap.sh`. When one already makes the same change, create opens no second pull request and reports it; a different change to the same files is named in the body's related section. A failed read is reported and never blocks the push.
+
 ## [17.9.0] - 2026-11-29
 
 ### Added
