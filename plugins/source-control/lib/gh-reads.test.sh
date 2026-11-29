@@ -106,6 +106,17 @@ out=$(GHX_ETAG=0 probe api repos/acme/app/pulls/7 2>&1)
 assert_eq "GHX_ETAG=0: no conditional header" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
 
 fresh
+PARENT="$TEST_TMPDIR/parent.sh"
+cat >"$PARENT" <<'EOF'
+source "$1"
+"$BASH" "$2" "$1" api repos/acme/app/pulls/8
+EOF
+XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$PARENT" "$SEAM" "$PROBE" >/dev/null 2>&1
+assert_eq "nested script: a child of a script that sourced gh.sh still reads with -i" \
+  "api -i repos/acme/app/pulls/8" "$(cat "$STUB/calls")"
+assert_eq "nested script: the child's read gets a log line" "repos/acme/app/pulls/8" "$(log_field 1 4)"
+
+fresh
 out=$(probe api -i -X GET repos/acme/app/contents/x 2>&1)
 assert_eq "a caller's own -i: passed once, no conditional header" "api -i -X GET repos/acme/app/contents/x" "$(cat "$STUB/calls")"
 assert_contains "a caller's own -i: the caller still gets the status line" "$out" "HTTP/2.0 200 OK"
