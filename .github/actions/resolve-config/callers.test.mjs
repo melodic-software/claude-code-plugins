@@ -234,7 +234,7 @@ test("pr-dispatch-feedback.yml: each job's sparse checkout holds what its steps 
   }
 });
 
-function assertKillSwitchJob(gate, { starts = false, defers = false } = {}) {
+function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = {}) {
   assert.deepEqual(gate.permissions, { contents: "read" });
   const checkout = gate.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
   assertMainTip(gate.steps, checkout);
@@ -248,6 +248,7 @@ function assertKillSwitchJob(gate, { starts = false, defers = false } = {}) {
     "repo-value": "${{ vars.CLAUDE_LANES_REPO_DISABLED }}",
     ...(starts && { budget: "true" }),
     ...(defers && { defer: "true", "defer-job": "review", "resolved-config": "${{ runner.temp }}/defer-config.json" }),
+    ...(notice && { "stop-notice": notice }),
   });
 }
 
@@ -301,7 +302,7 @@ test("intake-triage.yml: intake runs triage-issue in the read runner's verdict m
   assert.deepEqual(intake.needs, ["check-born-triaged", "check-kill-switch"]);
   assert.deepEqual(dispatcher.needs, ["check-born-triaged", "check-kill-switch"]);
   const killSwitch = jobs["check-kill-switch"];
-  assertKillSwitchJob(killSwitch, { starts: true });
+  assertKillSwitchJob(killSwitch, { starts: true, notice: "{why} this triage and the needs-triage label (reason: {reason}, cause {cause})" });
   const killRuns = (event, action, ref = "refs/heads/main") =>
     evaluate(killSwitch.if, { "github.event_name": event, "github.event.action": action, "github.ref": ref });
   assert.equal(killRuns("issues", "opened"), true);
@@ -5596,7 +5597,7 @@ test("pr-run-activity-read.yml: the scan-carrier key is passed by name by each r
     assert.deepEqual(stepSecrets(intakeOpen), ["SCAN_CARRIER_PRIVATE_KEY"]);
     assert.equal(intakeOpen.with["private-key"], "${{ secrets.SCAN_CARRIER_PRIVATE_KEY }}");
     assert.equal(intakeOpen.env, undefined);
-    assert.equal(intakeOpen.uses, "./.base/.github/actions/open-lane-output");
+    assert.equal(intakeOpen.uses, "./.base/.github/actions/setup-maintenance-scan");
     assert.deepEqual(holder.permissions, { contents: "read" });
     assert.equal(holder["cache-mode"], "read");
     assert.ok(!holder.steps.some((step) => String(step.uses ?? "").includes("/run-claude-cli@")), `${file} scan runs no model`);
@@ -5604,6 +5605,12 @@ test("pr-run-activity-read.yml: the scan-carrier key is passed by name by each r
     assert.ok([holder.needs].flat().includes(select));
     assert.match(intake[select].if ?? "", /github\.ref == 'refs\/heads\/main'/);
   }
+  const scanAction = parse(readFileSync(new URL("../setup-maintenance-scan/action.yml", import.meta.url), "utf8")).runs.steps;
+  const keySteps = scanAction.filter((step) => /private-key/.test(JSON.stringify(step)));
+  assert.deepEqual(keySteps.map((step) => step.id), ["open"], "setup-maintenance-scan hands the key to its open step alone");
+  assert.equal(keySteps[0].uses, "./.base/.github/actions/open-lane-output");
+  assert.equal(keySteps[0].with["private-key"], "${{ inputs.private-key }}");
+  assert.equal(keySteps[0].env, undefined);
   for (const file of files) {
     for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
       if ((file === "pr-run-activity-read.yml" || CARRIER_HOLDERS.includes(file)) && id === "scan") assert.deepEqual(job.environment, { name: "pr-pipeline-scan-carrier", deployment: false }, `${file} ${id}`);

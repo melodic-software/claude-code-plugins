@@ -1,5 +1,5 @@
 // test-scope: .github/workflows/*.yml
-// test-scope: .github/scripts/pr-unblock/check-pr-head.sh .github/scripts/pr-run-activity-read/report-pr-head.sh
+// test-scope: .github/scripts/pr-unblock/check-pr-head.sh .github/scripts/pr-run-activity-read/report-pr-head.sh plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -1665,11 +1665,15 @@ test("pr-dispatch-feedback.yml: post-verify-notes downloads the listed verdict b
   withDir((dir) => {
     const name = `pr-verify-42-${"a".repeat(40)}-pass`;
     const verdict = '{"verdict":"pass"}\n';
-    const listing = { artifacts: [{ id: 556, name, expired: true }, { id: 5, name: "pr-verify-data", expired: false }, { id: 555, name, expired: false }] };
+    const captured = JSON.parse(readFileSync(new URL("../../../plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json", import.meta.url), "utf8"));
+    const listedVerdict = captured.artifacts.find((artifact) => /^pr-verify-[0-9]+-[0-9a-f]{40}-fail/.test(artifact.name));
+    const others = captured.artifacts.filter((artifact) => artifact !== listedVerdict);
+    const artifacts = [{ ...listedVerdict, id: 556, name, expired: true }, ...others, { ...listedVerdict, id: 555, name }];
+    const listing = { ...captured, total_count: artifacts.length, artifacts };
     const result = downloadStep(dir, { [LISTING]: JSON.stringify(listing), "repos/o/r/actions/artifacts/555/zip": storedZip("verdict.json", verdict) });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(join(dir, "rt/verdict/verdict.json"), "utf8"), verdict);
-    assert.equal(readFileSync(join(dir, "out"), "utf8"), `name=${name}\n`);
+    assert.equal(readFileSync(join(dir, "out"), "utf8"), `name=${name}\npr=42\nhead=${"a".repeat(40)}\n`, "the verdict, its pull request and its head");
     assert.equal(
       state(join(dir, "rt"), "github-token"),
       "200 5000 4959 41 1792748042 core repos/{repo}/actions/runs/{n}/artifacts\n200 5000 4958 42 1792748042 core repos/{repo}/actions/artifacts/{n}/{x}\n",

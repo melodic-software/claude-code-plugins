@@ -12,7 +12,7 @@ import { callers, jobNames, laneJob } from "../lib/lane-registry.mjs";
 import { annotationsPath, firstAttemptJobsPath, graphqlCall, isObject, jobsKey, serveFirstAttemptJobs, slimJob } from "../lib/run-jobs.mjs";
 import { loadTrustedList, RECONCILER_ATTEMPT_CAP, rerunRecordName } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { escapeCommand, ghDownloadArtifact, newestTrustedArtifact } from "../pr-merge/rotation.mjs";
-import { HELD_STEP, refsIssue, resolvePull, specFromBodyApps } from "../pr-verify/resolve-pr.mjs";
+import { HELD_STEP, refsIssue, resolvePull, specFromBodyApps, verifyHoldNote } from "../pr-verify/resolve-pr.mjs";
 import { checkUpstreamStatus } from "../../actions/check-upstream-status/check-upstream-status.mjs";
 import { ACTIONS, componentStatus, fetchStatus } from "./component-status.mjs";
 import { followUp } from "./followup.mjs";
@@ -302,15 +302,16 @@ export const MISSING_REVIEW_NOTE = new RegExp(String.raw`^'[^']+' is missing: no
 export const pendingReviewNoted = (annotations) => {
   const failures = (Array.isArray(annotations) ? annotations : []).filter((a) => a?.annotation_level === "failure").map((a) => String(a.message ?? ""));
   const pending = failures.filter((m) => PENDING_REVIEW_NOTE.test(m) || MISSING_REVIEW_NOTE.test(m)).length;
+  const verify = failures.filter(verifyHoldNote).length;
   const exits = failures.filter((m) => EXIT_NOTE.test(m)).length;
-  return pending > 0 && exits <= 1 && pending + exits === failures.length;
+  return pending > 0 && verify <= 1 && exits <= 1 + verify && pending + verify + exits === failures.length;
 };
 export const FLOOR_NOTE =
   /(?:was not sent: GitHub's .+? rate limit holds until |hit GitHub's .+? rate limit(?: \(status [0-9]+\))?: no call to it before |at or under its stop-floor share [0-9.]+ \(status [0-9]+\): no call to it before |GitHub's .+? rate limit blocks '.+?' until )/;
 const FLOOR_COMPANION = /^could not /;
 export const floorNoted = (annotations) => {
   const failures = (Array.isArray(annotations) ? annotations : []).filter((a) => a?.annotation_level === "failure").map((a) => String(a.message ?? ""));
-  return failures.some((m) => FLOOR_NOTE.test(m)) && failures.every((m) => FLOOR_NOTE.test(m) || FLOOR_COMPANION.test(m) || EXIT_NOTE.test(m));
+  return failures.some((m) => FLOOR_NOTE.test(m)) && failures.every((m) => FLOOR_NOTE.test(m) || FLOOR_COMPANION.test(m) || verifyHoldNote(m) || EXIT_NOTE.test(m));
 };
 const jqUri = (text) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -331,7 +332,7 @@ export const reviewStopsAmidGateNotes = (annotations) => {
   const messages = causes.map((a) => String(a.message ?? ""));
   const floors = messages.filter((m) => FLOOR_NOTE.test(m));
   const contractHeld = messages.some((m) => CONTRACT_HOLD_NOTE.test(m));
-  const holdNote = (m) => HUMAN_GATED_NOTE.test(m) || CONTRACT_HOLD_NOTE.test(m) || (contractHeld && m === CONTRACT_FAILED_NOTE);
+  const holdNote = (m) => HUMAN_GATED_NOTE.test(m) || CONTRACT_HOLD_NOTE.test(m) || verifyHoldNote(m) || (contractHeld && m === CONTRACT_FAILED_NOTE);
   const gateNote = (a) => {
     const m = String(a.message ?? "");
     return stopCause(a) || killSwitchNoted([a]) || PENDING_REVIEW_NOTE.test(m) || MISSING_REVIEW_NOTE.test(m) || FLOOR_NOTE.test(m) || floorCompanion(m, floors) || holdNote(m);

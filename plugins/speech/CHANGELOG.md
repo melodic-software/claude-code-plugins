@@ -3,6 +3,12 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.6.0] - 2026-11-29
+
+### Added
+
+- `/speech:setup check` and the narrate prerequisite check report the openai backend's configured model as OpenAI's `/v1/models/<id>` reports it, when `OPENAI_API_KEY` is set: PASS when served with no shutdown date, WARN naming the date when one is set (or when OpenAI cannot be reached), and FAIL when OpenAI no longer serves it or its `shutdown_date` has passed, each pointing at OpenAI's deprecations page. Without a key the row is INFO and nothing is sent.
+
 ## [1.5.0] - 2026-11-29
 
 ### Changed

@@ -35,7 +35,7 @@ differ in: what main and the entries ahead changed since M.
   - Lint Repo, Lint Repo Tree, Lint Shell, Check Plugins, Check Catalog, Check Skills and
     Check Managed Files would skip only when X is empty: the group tree is the
     tree the pull request run proved.
-  - Test Selection, Select Tests and CI Status always run.
+  - The selection trace (on Test Bash legs), Select Tests and CI Status always run.
 Any missing or inconsistent input is a fallback to today's plan: would-skip=0.
 
 OUTPUT. One line on stdout, the parseable record of the run:
