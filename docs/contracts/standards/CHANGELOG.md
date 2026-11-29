@@ -1,5 +1,15 @@
 # Changelog for the standards convention
 
+## 2.0.1 - 2026-11-29
+
+Clarification. "Reading it" documents `org-standards.sh --cached` for `dir`, `index` and
+`guidance`: it reads the cached clone within the TTL and never fetches, exiting 4 with no cached
+clone or one past the TTL. Versioning names the patch level (a clarification that changes no
+schema, key, column or rule an index follows) and makes every version comparison read
+major.minor only, so the Tolerant reader and setup's Migration no longer report an index whose
+version differs only in the patch. An index at 2.0.0 conforms with no change. The layers, the
+schema, the index shape and the rungs are unchanged.
+
 ## 2.0.0 - 2026-11-28
 
 Breaking. The concern file moves to `docs/conventions/standards.yaml`, which gains `guidance_dir`

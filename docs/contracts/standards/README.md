@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.0
+standards-contract: 2.0.1
 ---
 
 # Standards Convention
@@ -239,7 +239,7 @@ index, so the standards they follow reach every repository they work in.
 
   ```yaml
   ---
-  standards-contract: 2.0.0
+  standards-contract: 2.0.1
   trusted_owners:
     - my-org
   standards_repositories:
@@ -370,7 +370,12 @@ copied into each repository.
   `REVIEW.md`). Exit 3 means no
   org layer; exit 4 means it could not be read this run (a failed refresh
   keeps the cached copy, with a notice). `--root DIR` names the repository
-  (default: the git top level). Every clone, fetch and `ls-remote` the
+  (default: the git top level). `--cached`, with `dir`, `index` or
+  `guidance` only, reads the cached clone within the TTL and never fetches:
+  with no cached clone, or one older than the TTL, it exits 4 and says to
+  run without `--cached`, so a
+  caller that must not wait on the network (a skill's pre-computed context)
+  can fall back to a full call. Every clone, fetch and `ls-remote` the
   script runs, for the org layer and for subscriptions, gives up after
   `ORG_STANDARDS_GIT_TIMEOUT` seconds (default 60; needs `timeout` on the
   `PATH`), never prompts for a password, passphrase or host key (ssh runs
@@ -608,7 +613,7 @@ step. After compaction or in a fresh task, previously loaded standards do
 NOT count as ambient; re-resolve for the task at hand.
 
 **Tolerant reader:** a skill reading an index at an OLDER contract version
-than its binding degrades to best-effort routing and surfaces "index at
+than its binding (major.minor; see Versioning) degrades to best-effort routing and surfaces "index at
 vX, contract at vY: re-run setup to migrate". A skill reading a NEWER
 index also degrades to best-effort routing but says "update the
 `<plugin>` plugin", and never offers migration (no downgrades). No
@@ -674,7 +679,7 @@ diff.
 
 **Migration (inside re-runnable setup, with no separate action):** setup
 compares the index's `standards-contract` frontmatter to the bundled
-contract version. Detection is DIRECTIONAL:
+contract version on major.minor (see Versioning). Detection is DIRECTIONAL:
 
 - Index OLDER than the bundled contract → explain the delta and offer
   guided migration. Idempotent: re-run after migration → no diff.
@@ -696,7 +701,10 @@ touches is the `<standards_dir>/.gitignore` it created itself.
   `CHANGELOG.md` carries the history.
 - Additive schema change → minor; breaking (column, key, or semantics
   change) → major, with a migration note in the changelog and version
-  bumps in every consuming plugin.
+  bumps in every consuming plugin; a clarification that changes no
+  schema, key, column or rule an index must follow → patch.
 - A consumer index records its conformance version in its own
   `standards-contract` frontmatter; delta handling is the directional
-  migration rule above.
+  migration rule above. Every version comparison in this contract reads
+  major.minor only: a patch never needs migration, so an index at 2.0.0
+  conforms to a 2.0.1 binding with no notice.
