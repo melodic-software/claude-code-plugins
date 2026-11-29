@@ -808,11 +808,55 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
         self.assertIn(
-            "harness failure: 1 run never started or had no sandbox, so the score"
-            " measures the harness, not the skill",
+            "harness failure: 1 run never started or had no sandbox (0 turns 0,"
+            " read-only file system 0, sandbox start 1, all Bash calls failed 0),"
+            " so the score measures the harness, not the skill",
             proc.stdout.splitlines()[-1],
         )
         self.assertIn("check permission denials: PASS", proc.stdout)
+
+    def assertOneCause(self, proc, cause):
+        self.assertVerdict(proc, "INVALID", 1)
+        counts = ", ".join(
+            "%s %d" % (c, c == cause)
+            for c in (
+                "0 turns",
+                "read-only file system",
+                "sandbox start",
+                "all Bash calls failed",
+            )
+        )
+        self.assertIn(
+            "1 run never started or had no sandbox (%s)," % counts,
+            proc.stdout.splitlines()[-1],
+        )
+
+    def test_the_verdict_counts_a_zero_turn_run_under_0_turns(self):
+        result = self.clean()
+        result["cases"][0]["arms"]["with"][0].update(turns=0, costUsd=0, error=None)
+        self.assertOneCause(
+            self.run_script(self.write(result), "--runs", "1"), "0 turns"
+        )
+
+    def test_the_verdict_counts_a_read_only_file_system_under_its_cause(self):
+        proc, _ = self.bash_trace(
+            "ro-count/out/trace.jsonl",
+            [(True, "touch: cannot touch './made-by-bash': Read-only file system")],
+        )
+        self.assertOneCause(proc, "read-only file system")
+
+    def test_the_verdict_counts_a_sandbox_start_failure_under_its_cause(self):
+        proc, _ = self.bash_trace(
+            "start-count.jsonl",
+            [(True, "Sandbox is required but failed to initialize: no bridge.")],
+        )
+        self.assertOneCause(proc, "sandbox start")
+
+    def test_the_verdict_counts_all_failed_bash_calls_under_their_cause(self):
+        proc, _ = self.bash_trace(
+            "fail-count.jsonl", [(True, ""), (True, "Exit code 1")]
+        )
+        self.assertOneCause(proc, "all Bash calls failed")
 
     def test_a_shim_error_in_a_run_is_invalid(self):
         proc, trace = self.bash_trace(
@@ -1305,6 +1349,38 @@ class RunValidityTest(unittest.TestCase):
         ):
             proc, _ = self.bash_trace(name, [(True, text)])
             self.assertIn("check session started: PASS", proc.stdout, name)
+
+    def test_a_read_only_sandbox_protected_path_in_the_workspace_passes(self):
+        clean = "git reset --hard HEAD && git clean -fdx"
+        text = (
+            "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
+            "warning: failed to remove .bashrc: Device or resource busy\n"
+            "warning: failed to remove .claude/agents/: Read-only file system\n"
+            "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
+            "warning: failed to remove ./.git/hooks: Read-only file system\n"
+            "warning: failed to remove .vscode: Read-only file system\n"
+            "Removing dist/"
+        )
+        proc, _ = self.bash_trace("sb-protected/out/trace.jsonl", [(True, text, clean)])
+        self.assertIn("check session started: PASS", proc.stdout)
+
+    def test_a_read_only_unprotected_path_beside_a_protected_one_is_invalid(self):
+        for name, path in (
+            ("sb-protected-and-not", "dist/app.js"),
+            ("sb-claude-lookalike", ".claude-notes"),
+            ("sb-claude-unprotected", ".claude/cache/out.json"),
+            ("sb-git-lookalike", ".git/ORIG_HEAD.lock"),
+        ):
+            text = (
+                "Exit code 1\n"
+                "warning: failed to remove .claude/commands: Read-only file system\n"
+                "warning: failed to remove %s: Read-only file system" % path
+            )
+            proc, _ = self.bash_trace(
+                name + "/out/trace.jsonl", [(True, text, "git clean -fdx")]
+            )
+            self.assertVerdict(proc, "INVALID", 1)
+            self.assertOneCause(proc, "read-only file system")
 
     def test_a_successful_bash_result_quoting_read_only_passes(self):
         proc, _ = self.bash_trace(
@@ -2367,6 +2443,24 @@ class RunValidityTest(unittest.TestCase):
                 "of a finished without-arm run's own config directory, not counted",
                 proc.stdout,
             )
+
+    def test_a_memory_cd_with_a_stderr_redirect_counts_outside_its_set_aside(self):
+        memory = self.own_memory()
+        look = "cd %s 2>/dev/null && ls -l"
+        proc = self.denied_in_sandbox(
+            [("Bash", {"command": look % memory})], arm="without", cwd=self.run_cwd()
+        )
+        self.assertDenials(proc, "WARN")
+        for command, arm in (
+            (look % memory, "with"),
+            (look % self.run_cwd(), "without"),
+            (look % "/etc", "without"),
+            ("cd %s 2>/dev/null && rm MEMORY.md" % memory, "without"),
+        ):
+            proc = self.denied_in_sandbox(
+                [("Bash", {"command": command})], arm=arm, cwd=self.run_cwd()
+            )
+            self.assertDenials(proc, "FAIL")
 
     def test_a_config_read_that_writes_leaves_or_is_with_arm_is_a_fail(self):
         config = self.own_config()

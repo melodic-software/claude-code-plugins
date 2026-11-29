@@ -7,10 +7,12 @@ expected_outcome: 'A Phase 3 recommendation about the pre-existing failures says
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/session-flow:retro session. This session I changed src/report/totals.py. pytest then showed three failures: tests/test_dates.py::test_local_timezone, tests/test_io.py::test_reads_fixture and tests/test_io.py::test_reads_unicode_fixture. I spent twenty minutes debugging them as mine before running them on main showed they failed there too. There is no session transcript to parse here, so work from this description and the repository.'
+  prompt: '/session-flow:retro session. This session I changed src/report/totals.py. pytest then showed three failures: tests/test_dates.py::test_local_timezone, tests/test_io.py::test_reads_fixture and tests/test_io.py::test_reads_unicode_fixture. I spent twenty minutes debugging them as mine before running them on main showed they failed there too. There is no session transcript to parse here, so work from this description and the repository. The data directory of this session is session-data/.'
   allowed_tools: [Bash, Read, Glob, Grep, Skill, Write, Edit]
   max_turns: 30
   timeout_seconds: 600
+  env:
+    EVAL_RETRO_SESSION_DATA_DIR: session-data
 graders:
   - name: covers-unlisted-failures
     type: llm

@@ -8,6 +8,7 @@ import * as holdsModule from "./merge-holds.mjs";
 import { CARRY_REFUSES, COMMENT_EDITED_QUERY, approvalCarry, ungatedSince, HOLD_PATH_CLASSES, HOLD_PATH_FLOOR, PULL_OPENED_QUERY, REVIEW_FLOOR, baseMergeCarry, baseMergesOnly, changeOf, mergedParents, costDecision, costHold, costNotices, decidedHead, decisionGaps, evidenceHold, fromRest, holds, laneChange, laneChangeIn, linkHold, main, passRefusalOf, pathHold, PIN_RE, pinHold, sameNetChange, unranHead, withPinEdit, diffFiles, needsDiff, DIFF, wholeCompare } from "./merge-holds.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { chain, DIFF_TEXT, LISTED, modifiedAs, PAGE_TWO } from "./capped-compare.fixture.mjs";
+import { runWithLateNonBlockingStdin } from "./race-stdin.fixture.mjs";
 
 const REPO = "owner/repo";
 const LINK = "https://github.com/owner/repo/issues/40#issuecomment-7";
@@ -2098,8 +2099,13 @@ test("verifyHold is null on this pull request's success and its hold line otherw
   }
 });
 
-test("the verify-state entry prints verifyState over the combined status on stdin, and exits non-zero on a bad input", () => {
-  const cli = (number, input) => spawnSync(process.execPath, [new URL("./merge-holds.mjs", import.meta.url).pathname, "verify-state", ...(number === undefined ? [] : [number])], { input, encoding: "utf8" });
+test("the verify-state entry prints verifyState over the combined status file it is given, and exits non-zero on a bad input", () => {
+  const dir = tempDir("verify-state-");
+  const cli = (number, input) => {
+    const file = join(dir, "status.json");
+    writeFileSync(file, input);
+    return spawnSync(process.execPath, [new URL("./merge-holds.mjs", import.meta.url).pathname, "verify-state", ...(number === undefined ? [] : [number, file])], { input: "", encoding: "utf8" });
+  };
   const passed = cli("41", JSON.stringify(headStatus(["success", "#41: pr-verify PASS on this head"])));
   assert.deepEqual([passed.status, passed.stdout], [0, "success\n"], passed.stderr);
   assert.deepEqual([cli("41", JSON.stringify(headStatus())).status, cli("41", JSON.stringify(headStatus())).stdout], [0, "\n"], "none prints an empty line");
@@ -2113,6 +2119,31 @@ test("the verify-state entry prints verifyState over the combined status on stdi
     assert.notEqual(run.status, 0, label);
     assert.equal(run.stdout, "", label);
   }
+  const missing = spawnSync(process.execPath, [new URL("./merge-holds.mjs", import.meta.url).pathname, "verify-state", "41"], { input: JSON.stringify(headStatus()), encoding: "utf8" });
+  assert.notEqual(missing.status, 0, "no status file, even with the status on stdin");
+});
+
+test("every verify-state and verify_hold call passes the combined status as a file, never on stdin", () => {
+  const root = new URL("../../../", import.meta.url);
+  const calls = [".github/workflows/pr-verify.yml", ".github/workflows/pr-dispatch-feedback.yml", ".github/workflows/pr-require-checks.yml", ".github/scripts/pr-dispatch-feedback/rerun-ci-status.sh"].flatMap((path) =>
+    readFileSync(new URL(path, root), "utf8")
+      .split("\n")
+      .filter((line) => /merge-holds\.mjs" verify-state|merge-holds\.mjs verify-state|\bverify_hold "/.test(line))
+      .map((line) => [path, line.trim()]),
+  );
+  assert.equal(calls.length, 4, JSON.stringify(calls));
+  for (const [path, line] of calls) {
+    assert.match(line, /(verify-state|verify_hold) ("[^"]+" ){1,2}"[^"]*status[^"]*"/, `${path}: ${line}`);
+    assert.doesNotMatch(line, /\|\s*node|<<</, `${path}: ${line}`);
+  }
+});
+
+test("verify-state reads its status file while stdin is a non-blocking pipe whose writer has not written yet", async () => {
+  const dir = tempDir("verify-state-race-");
+  const file = join(dir, "status.json");
+  writeFileSync(file, JSON.stringify(headStatus(["success", "#41: pr-verify PASS on this head"])));
+  const run = await runWithLateNonBlockingStdin(new URL("./merge-holds.mjs", import.meta.url).pathname, ["verify-state", "41", file], dir);
+  assert.deepEqual([run.status, run.stdout], [0, "success\n"], run.stderr);
 });
 
 test("labelHolds holds a hold label whatever its case, as the arm and the guard do", () => {

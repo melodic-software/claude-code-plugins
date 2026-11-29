@@ -39,6 +39,12 @@ verification (does the change match intent), and not Claude Code's built-in `/in
 
 Resolve at runtime, never hardcode machine-specific paths:
 
+- **Eval session data**. When `EVAL_RETRO_SESSION_DATA_DIR` is set and not empty,
+  `SESSION_DATA_DIR` is that directory (a relative value resolves against the working directory).
+  Neither the transcript-source resolver nor the session-file `ls` lookup below runs, and a
+  transcript or `memory/` folder missing there counts as absent, with no docs fetch for it. The
+  variable exists only so a plugin-eval run can hand the skill a session data directory; when it
+  is unset, the steps below apply unchanged.
 - **Session data root**. `<config dir>/projects/<project-slug>/`. Each `<config dir>` is one line
   the transcript-source resolver prints, the local sources of the `transcript_sources_file`
   option in file order (unset, or still reading `${user_config.…}`: pass `''`, which prints this

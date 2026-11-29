@@ -23,6 +23,10 @@ jobs:
       proceed: ${{ steps.kill.outputs.proceed == 'true' && steps.upstream.outputs.degraded != 'true' && vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true' && 'true' || 'false' }}
     env:
       API_BUDGET_TOKEN: github-token
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Resolve main's tip
         id: tip
@@ -41,13 +45,25 @@ jobs:
             /.github/scripts/maintenance-reconcile-lost-runs/component-status.mjs
             /.node-version
             /.github/actions/log-api-budget/
+            /.github/actions/resolve-config/
+            /.github/npm-fetch.npmrc
+            /.github/scripts/lib/github-client.mjs
             /docs/conventions/pr-pipeline.yaml
+            /docs/conventions/pr-pipeline/pr-pipeline.schema.json
           sparse-checkout-cone-mode: false
 
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
 
       - name: Read the defer override from the base config
         continue-on-error: true
@@ -63,6 +79,8 @@ jobs:
           defer: "true"
           defer-job: review
           resolved-config: ${{ runner.temp }}/defer-config.json
+          lane: pr-review-security-hosted
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check upstream status
         id: upstream
@@ -234,6 +252,13 @@ jobs:
         .github/scripts/maintenance-scan-architecture/lane.mjs
         .github/scripts/maintenance-scan-architecture/prepare-working-tree.sh
         .github/scripts/maintenance-scan-architecture/prompt.md
+        .github/scripts/work-prototype-issue/gate.mjs
+        .github/scripts/work-prototype-issue/lane.mjs
+        .github/scripts/work-prototype-issue/model-tools.json
+        .github/scripts/work-prototype-issue/prepare-working-tree.sh
+        .github/scripts/work-prototype-issue/prompt.md
+        .github/scripts/work-prototype-issue/prototype.schema.json
+        .github/scripts/work-prototype-issue/publish.mjs
         plugins/improvement/lib/state-key.sh
         plugins/improvement/scripts/filing-plan.mjs
         plugins/architecture/lib/resolve-convention-home.sh
@@ -320,6 +345,8 @@ jobs:
         .github/workflows/release-generate-dependabot-changelog-fragments.yml
         .github/workflows/release-publish-plugins.yml
         .github/workflows/upstream-apply-changelog.yml
+        .github/workflows/work-prototype-issue-build.yml
+        .github/workflows/work-prototype-issue.yml
         .github/workflows/work-resolve-issue.yml
         .github/workflows/work-unblock.yml
         plugins/review/skills/security-review/**
