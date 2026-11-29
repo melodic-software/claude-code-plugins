@@ -20,6 +20,8 @@ set -uo pipefail
 export PYTHONUTF8=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/gh.sh
+source "$SCRIPT_DIR/../lib/gh.sh"
 
 PR_NUMBER=""
 COMMENTS_JSON=""

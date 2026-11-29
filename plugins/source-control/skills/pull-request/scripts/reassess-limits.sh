@@ -10,6 +10,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../../lib/gh.sh
+source "$SCRIPT_DIR/../../../lib/gh.sh"
 CLAIM="$SCRIPT_DIR/../../../scripts/worktree-claim.sh"
 STANDARDS_SYNC_LABEL=standards-sync
 
@@ -42,7 +44,8 @@ done
 [[ "$PR" =~ ^[0-9]+$ ]] || die 1 "a pull request number is required"
 [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die 1 "--repo must be owner/repo"
 OWNER="${REPO%/*}"
-for tool in gh jq git; do
+gh_require 5
+for tool in jq git; do
   command -v "$tool" >/dev/null 2>&1 || die 5 "$tool not found on PATH"
 done
 
