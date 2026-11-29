@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.0.7] - 2026-11-29
+
+### Fixed
+
+- `scripts/org-standards.sh dir|index|guidance --cached` prints the cached org checkout while it is within the refresh TTL and never fetches; with no cached copy, or one past the TTL, it exits 4 and says to run without `--cached`.
+
 ## [4.0.6] - 2026-11-29
 
 ### Changed
