@@ -350,14 +350,140 @@ def test_collector_inputs_are_the_listed_files():
     assert collector.COLLECTOR_INPUTS == HASHED_INPUTS
 
 
+def change_code(path: Path) -> None:
+    """A change to what the input does: a new statement, command or value, by the input's kind."""
+    if path.suffix == ".json":
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["digest_probe"] = 1
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return
+    with path.open("ab") as handle:
+        handle.write(b"\n: digest-probe\n" if path.suffix == ".sh" else b"\n_digest_probe = 1\n")
+
+
 @pytest.mark.parametrize("relative", HASHED_INPUTS)
 def test_change_to_a_collector_input_reingests_every_session(data_dir, multi, plugin_copy, relative):
     root, _ = multi
     assert counts(collect_with(plugin_copy, data_dir, root)) == (3, 0)
-    with (plugin_copy / relative).open("ab") as handle:
-        handle.write(b"\n")
+    change_code(plugin_copy / relative)
     assert counts(collect_with(plugin_copy, data_dir, root)) == (3, 0)
     assert counts(collect_with(plugin_copy, data_dir, root)) == (0, 3)
+
+
+PROBE_WITH_PROSE = '''
+
+def _digest_probe(a, b):
+    """A docstring the digest ignores."""
+    # a comment the digest ignores
+    return (a, b)
+'''
+PROBE_REFORMATTED = """
+
+def _digest_probe(a,b):
+    return (
+        a,
+        b,
+    )
+"""
+
+
+def test_comment_docstring_and_format_edits_skip_every_session(data_dir, multi, plugin_copy):
+    root, _ = multi
+    script = plugin_copy / "scripts" / "collect.py"
+    source = script.read_text(encoding="utf-8")
+    script.write_text(source + PROBE_WITH_PROSE, encoding="utf-8", newline="\n")
+    assert counts(collect_with(plugin_copy, data_dir, root)) == (3, 0)
+    script.write_text(source + PROBE_REFORMATTED, encoding="utf-8", newline="\n")
+    assert counts(collect_with(plugin_copy, data_dir, root)) == (0, 3)
+    assert counts(collect_with(plugin_copy, data_dir, root, "--force")) == (3, 0)
+
+
+PY_BEFORE = '''"""Module docstring."""
+
+import os  # trailing comment
+
+
+def join(a, b):
+    """Function docstring."""
+    # a comment
+    return os.path.join(a, b)
+
+
+class Box:
+    """Class docstring."""
+
+    size = 1
+
+
+async def wait():
+    """Coroutine docstring."""
+'''
+PY_AFTER = """import os
+def join(a,b):
+    return os.path.join(
+        a,
+        b,
+    )
+class Box:
+    size = 1
+async def wait():
+    pass
+"""
+SH_BEFORE = "#!/usr/bin/env bash\n# what it does\nset -uo pipefail\n\n  # an indented comment\necho hello\n"
+SH_AFTER = "set -uo pipefail\necho hello\n"
+JSON_BEFORE = '{"rules": [{"id": "a", "regex": "x+"}], "source_version": "v1"}'
+JSON_AFTER = '{\n  "source_version": "v1",\n  "rules": [\n    {"regex": "x+", "id": "a"}\n  ]\n}\n'
+
+
+def digest_of(monkeypatch, root: Path, relative: str, text: str) -> str:
+    import collect as collector
+
+    (root / relative).parent.mkdir(parents=True, exist_ok=True)
+    (root / relative).write_text(text, encoding="utf-8", newline="\n")
+    monkeypatch.setattr(collector, "PLUGIN_ROOT", root)
+    return collector.collector_digest()
+
+
+@pytest.mark.parametrize(
+    ("relative", "before", "after", "code_change"),
+    [
+        pytest.param(
+            "scripts/collect.py", PY_BEFORE, PY_AFTER, PY_AFTER.replace("join(\n        a,\n        b,", "join(b, a"),
+            id="python",
+        ),
+        pytest.param("lib/state-key.sh", SH_BEFORE, SH_AFTER, SH_AFTER.replace("hello", "goodbye"), id="shell"),
+        pytest.param(
+            "vendor/gitleaks/gitleaks-rules.json", JSON_BEFORE, JSON_AFTER, JSON_AFTER.replace("x+", "y+"), id="json"
+        ),
+    ],
+)
+def test_digest_ignores_prose_and_format_but_not_code(tmp_path, monkeypatch, relative, before, after, code_change):
+    original = digest_of(monkeypatch, tmp_path, relative, before)
+    assert digest_of(monkeypatch, tmp_path, relative, after) == original
+    assert digest_of(monkeypatch, tmp_path, relative, code_change) != original
+
+
+@pytest.mark.parametrize(
+    ("relative", "broken"),
+    [("scripts/collect.py", "def (:\n"), ("vendor/gitleaks/gitleaks-rules.json", '{"rules": [')],
+)
+def test_input_that_does_not_parse_hashes_its_bytes(tmp_path, monkeypatch, relative, broken):
+    first = digest_of(monkeypatch, tmp_path, relative, broken)
+    assert digest_of(monkeypatch, tmp_path, relative, broken) == first
+    assert digest_of(monkeypatch, tmp_path, relative, broken + " ") != first
+
+
+def test_byte_order_mark_the_redactor_rejects_changes_the_json_digest(tmp_path, monkeypatch):
+    relative = "vendor/gitleaks/gitleaks-rules.json"
+    plain = digest_of(monkeypatch, tmp_path, relative, JSON_BEFORE)
+    assert digest_of(monkeypatch, tmp_path, relative, "﻿" + JSON_BEFORE) != plain
+
+
+def test_missing_inputs_hash_without_raising(tmp_path, monkeypatch):
+    import collect as collector
+
+    monkeypatch.setattr(collector, "PLUGIN_ROOT", tmp_path)
+    assert len(collector.collector_digest()) == 64
 
 
 def test_plugin_version_change_alone_skips_every_session(data_dir, multi, plugin_copy):
