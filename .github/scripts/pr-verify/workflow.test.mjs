@@ -1341,14 +1341,15 @@ test("each job's resolver holds a rate stop green, and a held run is marked for 
 
 const REPORT = "report-status";
 const UNJUDGED = ["dependency-manager", "author-not-lane", "author-not-lane-or-owner"];
-test("report-status runs after every verdict job on a verdict or a resolver reason, holding only statuses: write and two reads", () => {
+const POSTING = ["native-baseline", "already-judged"];
+test("report-status runs after every verdict job on a verdict or a reason it posts for, holding only statuses: write and two reads", () => {
   const job = jobText(REPORT);
   assert.match(job, /^ {4}needs: \[check-intent, check-intent-subscription, check-intent-fallback\]$/m);
   assert.equal(
     jobIf(REPORT),
     [
       "!cancelled() && github.ref == 'refs/heads/main' &&",
-      `(${[...JOBS.map((id) => `needs.${id}.outputs.verdict != ''`), ...JOBS.map((id) => `needs.${id}.outputs.resolve-reason != ''`)].join(" || ")})`,
+      `(${[...JOBS.map((id) => `needs.${id}.outputs.verdict != ''`), ...POSTING.flatMap((reason) => JOBS.map((id) => `needs.${id}.outputs.resolve-reason == '${reason}'`))].join(" || ")})`,
     ].join(" "),
   );
   const block = /^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(job)[1];
@@ -1395,13 +1396,19 @@ test("report-status runs after every verdict job on a verdict or a resolver reas
   assert.doesNotMatch(upload, /continue-on-error/, "a marker that does not upload fails the job, as the post does");
 });
 
-test("report-status's gate admits a run with a verdict or a resolver reason, and none whose legs all skipped", () => {
-  const needs = (outputs) => Object.fromEntries(JOBS.map((id) => [id, { result: "success", outputs: outputs[id] ?? {} }]));
-  const ctx = (outputs) => ({ ...upstreamRun(), needs: needs(outputs), vars: {} });
-  assert.equal(admits(wf.jobIf(REPORT), ctx({})), false);
-  assert.equal(admits(wf.jobIf(REPORT), ctx({ [FB]: { verdict: "fail" } })), true);
-  assert.equal(admits(wf.jobIf(REPORT), ctx({ [KEY]: { "resolve-reason": "dependency-manager" } })), true);
-  assert.equal(admits(wf.jobIf(REPORT), ctx({ [SUB]: { "resolve-reason": "native-baseline" } })), true);
+const reportNeeds = (outputs) => Object.fromEntries(JOBS.map((id) => [id, { result: "success", outputs: outputs[id] ?? {} }]));
+const reportAdmits = (outputs) => admits(wf.jobIf(REPORT), { ...upstreamRun(), needs: reportNeeds(outputs), vars: {} });
+test("report-status's gate admits a verdict, a native-baseline or an already-judged run, and no other skip or all-skipped legs", () => {
+  assert.equal(reportAdmits({}), false);
+  assert.equal(reportAdmits({ [FB]: { verdict: "fail" } }), true);
+  assert.equal(reportAdmits({ [KEY]: { verdict: "pass", "resolve-reason": "ok" } }), true);
+  for (const id of JOBS) {
+    for (const reason of POSTING) {
+      assert.equal(reportAdmits({ [id]: { "resolve-reason": reason } }), true, `${id} ${reason}`);
+    }
+    assert.equal(reportAdmits({ [id]: { "resolve-reason": "not-a-passing-run" } }), false, `${id} not-a-passing-run takes no runner`);
+  }
+  assert.equal(reportAdmits({ [KEY]: { "resolve-reason": "held" }, [FB]: { "resolve-reason": "already-judged" } }), true, "a later leg's already-judged still runs");
 });
 
 const reportScript = () =>
@@ -1618,6 +1625,16 @@ test("report-status posts success for a lanes App baseline-only change, and leav
     assert.match(run.stdout, /::notice title=pr-verify status::no verdict and no lanes App baseline-only change/, reason);
   }
   assert.deepEqual(report({ KEY_VERDICT: "maybe" }).gh, [], "an unknown verdict posts nothing");
+});
+
+test("every reason report-status's gate skips is one its script posts and reads nothing for", () => {
+  for (const reason of [...UNJUDGED, ...POSTING, "", "ok", "held", "draft", "draft-run", "already-rated", "no-single-pr", "not-a-passing-run", "verify-authors-invalid", "spec-changed", "carried", "relinked", "body-edited"]) {
+    for (const [leg, id] of [["KEY", KEY], ["SUB", SUB], ["FB", FB]]) {
+      const run = report({ [`${leg}_REASON`]: reason, [`${leg}_JUDGED`]: "pass", [`${leg}_PR`]: "41" });
+      assert.equal(run.status, 0, `${leg} ${reason}`);
+      assert.equal(reportAdmits({ [id]: { "resolve-reason": reason } }), run.gh.length > 0, `${leg} ${reason}: the gate runs the job exactly when the script calls the API`);
+    }
+  }
 });
 
 test("report-status retries a failed post twice and fails the job on the third, and posts nothing for a head that is not a SHA", () => {

@@ -3608,7 +3608,8 @@ over the trusted-actor list's people at the head, run as `node merge-holds.mjs l
    status for that pull request (`verifyState` over the combined status endpoint's latest per
    context), so a status another pull request at the same commit earned gives way.
    That path uploads no verdict, so after the post it uploads a `verify-status-<pr>-<head>`
-   marker, which names the head for `rerun-ci-status` (below). Every other skip posts nothing. A run the lanes kill switch stopped posts nothing until
+   marker, which names the head for `rerun-ci-status` (below). Every other skip posts nothing,
+   and the job skips without a runner. A run the lanes kill switch stopped posts nothing until
    `maintenance-reconcile-lost-runs` re-runs it, as the kill-switch clear text below says.
 2. `ci-status` on `pull_request`, for an author pr-verify does not judge (above): success,
    `author not judged (merge.verify-authors: <value>)`, unbound, so it is no pass for a pull
