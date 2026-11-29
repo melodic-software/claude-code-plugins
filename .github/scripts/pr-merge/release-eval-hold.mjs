@@ -17,6 +17,8 @@ export const SPLIT_REASON = "eval-split";
 export const SPLIT_MARKER_FIELD = "split";
 export const SPLIT_RELEASE_ENV = "EVAL_SPLIT_RELEASE";
 export const SELECT_CASES = "plugins/evals/skills/plugin-eval/scripts/select-cases.py";
+export const SYMLINK_REASON = "split-head-has-symlink";
+export const LOGGED_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const RECORD = /^<!-- eval-pair verdict=no-loss validity=VALID head=([0-9a-f]{40}) -->$/;
 const RUN = /^<!-- eval-pair-run id=([1-9][0-9]{0,19}) -->$/;
 const GRADED = /^<!-- eval-pair-cases names=([A-Za-z0-9._ -]*) -->$/;
@@ -318,8 +320,8 @@ export function decide({ pull, comments, events, humans, vouched = new Map(), ca
     if (split?.head !== head || !Array.isArray(split.runs) || split.runs.length === 0) {
       return keep(split?.reason ?? "split-no-runs");
     }
-    if (affected === null) {
-      return keep("split-coverage-unreadable");
+    if (affected === null || affected === SYMLINK_REASON) {
+      return keep(affected ?? "split-coverage-unreadable");
     }
     const { covered, missing } = splitCoverage({ affected, plugins: split.plugins, passRuns: split.runs });
     return covered ? { release: true, split, head } : { ...keep("split-coverage-missing"), missing };
@@ -604,16 +606,20 @@ async function readSplit(github, repo, { number, named, vouched, comments, since
 
 /**
  * Runs select-cases.py from this trusted checkout over the pull request's
- * head and returns its JSON, or null when any step fails. The head is checked
- * out beside this checkout, and `--no-compare-refusals` keeps select-cases.py
- * from running any file of it: a child runs as this process's user and can
- * read its environment through /proc, so a stripped `env` is no isolation.
+ * head and returns its JSON, SYMLINK_REASON when the checkout would hold a
+ * symlink, or null when any step fails. The head is checked out beside this
+ * checkout, and `--no-compare-refusals` keeps select-cases.py from running any
+ * file of it. A child runs as this process's user and can read its
+ * environment through /proc, so a stripped `env` is no isolation: a head with
+ * a symlink select-cases.py could follow is refused, and a failure logs only
+ * its step and exit, never the child's output.
  */
 export function readAffected({ number, base, head, root = fileURLToPath(new URL("../../../", import.meta.url)) }) {
   if (!/^[0-9a-f]{40}$/.test(String(base)) || !/^[0-9a-f]{40}$/.test(String(head))) {
     return null;
   }
   const env = { PATH: process.env.PATH, HOME: process.env.HOME ?? tmpdir() };
+  let step = "fetch";
   const run = (command, args) => execFileSync(command, args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
   const ref = `refs/eval-split/${number}`;
   const dir = mkdtempSync(join(tmpdir(), "eval-split-"));
@@ -623,12 +629,21 @@ export function readAffected({ number, base, head, root = fileURLToPath(new URL(
       console.log(`release-eval-hold: #${number} head moved past ${head} before select-cases read it`);
       return null;
     }
+    step = "tree";
+    const entries = [run("git", ["-C", root, "ls-tree", "-z", head]), run("git", ["-C", root, "ls-tree", "-r", "-z", head, "--", "plugins"])].join("\0").split("\0");
+    if (entries.some((entry) => entry.startsWith("120000 "))) {
+      return SYMLINK_REASON;
+    }
+    step = "checkout";
     run("git", ["-C", root, "worktree", "add", "--quiet", "--no-checkout", "--detach", dir, head]);
     run("git", ["-C", dir, "sparse-checkout", "set", "plugins"]);
     run("git", ["-C", dir, "checkout", "--quiet", "--detach", head]);
-    return JSON.parse(run("python3", ["-I", join(root, SELECT_CASES), base, "--json", "--no-compare-refusals", "--repo", dir]));
+    step = "select-cases";
+    const out = run("python3", ["-I", join(root, SELECT_CASES), base, "--json", "--no-compare-refusals", "--repo", dir]);
+    step = "parse";
+    return JSON.parse(out);
   } catch (error) {
-    console.log(`release-eval-hold: #${number} select-cases did not read: ${escapeCommand(String(error?.stderr || error?.message || error).trim())}`);
+    console.log(`release-eval-hold: #${number} select-cases did not read: step=${step} exit=${error?.status ?? "none"} signal=${error?.signal ?? "none"}`);
     return null;
   } finally {
     for (const args of [["worktree", "remove", "--force", dir], ["update-ref", "-d", ref]]) {
@@ -638,6 +653,13 @@ export function readAffected({ number, base, head, root = fileURLToPath(new URL(
     }
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** `missing` for a log line: each name whose every segment has the case-name shape, then a count of the rest. */
+export function loggedNames(missing) {
+  const shown = missing.filter((name) => name.split("/").every((segment) => LOGGED_NAME.test(segment)));
+  const rest = missing.length - shown.length;
+  return [...shown, ...(rest > 0 ? [`+${rest} unnamed`] : [])].join(" ");
 }
 
 async function readEvalPlugins(github, repo, number, changedFiles) {
@@ -838,7 +860,7 @@ export async function main({ env = process.env, github, runsGitHub, now = Date.n
         const read = await readAll(github, repo, number, humans, runsGitHub, listRuns, { splitRelease, readAffected: affectedSource });
         const result = read.early === undefined ? decide({ ...read, humans, splitRelease }) : { release: false, reason: read.early };
         if (!result.release) {
-          console.log(`release-eval-hold: #${number} kept: ${result.reason}${result.missing ? ` (${result.missing.join(" ")})` : ""}`);
+          console.log(`release-eval-hold: #${number} kept: ${result.reason}${result.missing ? ` (${loggedNames(result.missing)})` : ""}`);
           counts.kept += 1;
           continue;
         }

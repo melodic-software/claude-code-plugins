@@ -140,6 +140,15 @@ def py_runs(text: str) -> list[str]:
     ]
 
 
+FLOOR_EXEMPT_PYTHON = frozenset(
+    {"plugins/evals/skills/plugin-eval/scripts/select-cases.py"}
+)
+
+
+def floor_closure(files: list[str]) -> list[str]:
+    return [f for f in files if f not in FLOOR_EXEMPT_PYTHON]
+
+
 def python_closure(js_files: list[str]) -> list[str]:
     todo = [SCRIPTS / "diff_risk.py"]
     floored = {g for g in FLOOR.all if g.endswith(".mjs") and (ROOT / g).is_file()}
@@ -433,13 +442,23 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
             with self.subTest(path):
                 self.assertIn(path, held)
 
+    def test_only_the_named_python_leaves_the_floor_closure(self) -> None:
+        closure = python_closure(import_closure(FLOOR_ENTRIES))
+        self.assertLessEqual(
+            FLOOR_EXEMPT_PYTHON,
+            set(closure),
+            "each named file is Python a floored script runs that takes no floor"
+            " row, since the owner's standing direction removes path holds"
+            " against our own actors",
+        )
+        unlisted = "plugins/evals/skills/plugin-eval/scripts/select_mapping.py"
+        kept = floor_closure([*closure, unlisted])
+        self.assertIn(unlisted, kept)
+        self.assertFalse(in_floor(unlisted), "an unlisted module fails the floor check")
+
     def test_the_floor_holds_the_python_that_decides_the_holds(self) -> None:
+        files = floor_closure(python_closure(import_closure(FLOOR_ENTRIES)))
         scripts = SCRIPTS.relative_to(ROOT).as_posix()
-        files = [
-            f
-            for f in python_closure(import_closure(FLOOR_ENTRIES))
-            if f.startswith(f"{scripts}/")
-        ]
         self.assertIn(f"{scripts}/babysit_verify_evidence.py", files)
         self.assertIn(f"{scripts}/babysit_merge.py", files)
         raised = {g for g, kind, _ in ROWS if kind in risk.PERSON_CLASSES}

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { comment as compareComment, judge } from "../plugin-eval/compare-verdict.mjs";
 import {
@@ -33,10 +32,7 @@ import {
   WORKFLOW,
   APP,
 } from "./release-eval-hold.fixture.mjs";
-import { COMMENT_HEADING, gradedCases, LABEL, main, ownLines, readAffected, SELECT_CASES, splitComment, splitCoverage, splitMarker } from "./release-eval-hold.mjs";
-
-const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const SELECT_CASES_DIRS = ["plugins/evals/skills/plugin-eval/scripts", "plugins/evals/skills/validate/scripts", "plugins/evals/scripts"];
+import { COMMENT_HEADING, gradedCases, LABEL, main, ownLines, readAffected, SELECT_CASES, splitComment, splitCoverage, splitMarker, SYMLINK_REASON } from "./release-eval-hold.mjs";
 
 const splitHold = (user = PERSON) => comment(`Split across dispatches.\n${holdLine("eval-split")}`, { user, at: "2026-11-06T10:02:00Z" });
 const passRun = (id, overrides = {}) =>
@@ -227,10 +223,16 @@ const git = (cwd, ...args) =>
     env: { PATH: process.env.PATH, HOME: process.env.HOME, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" },
   });
 
-test("readAffected runs no file of the pull request, even a root .github symlink into plugins/", () => {
-  const tmp = mkdtempSync(join(tmpdir(), "eval-split-attack-"));
+const RECORDING_STUB = (ran) => `import json, sys\nopen(${JSON.stringify(ran)}, "a").write(json.dumps(sys.argv[1:]) + "\\n")\nprint("{}")\n`;
+
+/**
+ * Calls `check` with a trusted root cloned from an origin whose refs/pull/7/head
+ * is the base plus what `plant` adds; the root's select-cases.py is `stub`,
+ * which appends its arguments to `ran` when it runs.
+ */
+function withSplitRepo(plant, check, stub = RECORDING_STUB) {
+  const tmp = mkdtempSync(join(tmpdir(), "eval-split-repo-"));
   try {
-    const marker = join(tmp, "pull-request-code-ran");
     const origin = join(tmp, "origin");
     mkdirSync(join(origin, "plugins/alpha/skills/x"), { recursive: true });
     git(tmp, "init", "--quiet", "-b", "main", origin);
@@ -238,28 +240,70 @@ test("readAffected runs no file of the pull request, even a root .github symlink
     git(origin, "add", "-A");
     git(origin, "commit", "--quiet", "-m", "base");
     const base = git(origin, "rev-parse", "HEAD").trim();
-    writeFileSync(join(origin, "plugins/alpha/skills/x/SKILL.md"), "after\n");
-    mkdirSync(join(origin, "plugins/evil/scripts/plugin-eval"), { recursive: true });
-    writeFileSync(join(origin, "plugins/evil/scripts/plugin-eval/select-plugins.mjs"), `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\n`);
-    symlinkSync("plugins/evil", join(origin, ".github"));
+    plant(origin, tmp);
     git(origin, "add", "-A");
     git(origin, "commit", "--quiet", "-m", "head");
     const head = git(origin, "rev-parse", "HEAD").trim();
     git(origin, "update-ref", "refs/pull/7/head", head);
     const root = join(tmp, "root");
     git(tmp, "clone", "--quiet", origin, root);
-    for (const dir of SELECT_CASES_DIRS) {
-      mkdirSync(join(root, dir, ".."), { recursive: true });
-      symlinkSync(join(REPO_ROOT, dir), join(root, dir));
-    }
-
-    const affected = readAffected({ number: 7, base, head, root });
-    assert.notEqual(affected, null, "select-cases ran over the head");
-    assert.ok(!existsSync(marker), "the planted select-plugins.mjs did not run");
-
-    execFileSync("python3", ["-I", join(root, SELECT_CASES), base, "--json", "--repo", origin], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    assert.ok(existsSync(marker), "control: without --no-compare-refusals select-cases runs the planted script");
+    const ran = join(tmp, "select-cases-ran");
+    mkdirSync(dirname(join(root, SELECT_CASES)), { recursive: true });
+    writeFileSync(join(root, SELECT_CASES), stub(ran));
+    return check({ base, head, root, ran, tmp });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+const editSkill = (origin) => writeFileSync(join(origin, "plugins/alpha/skills/x/SKILL.md"), "after\n");
+
+test("readAffected refuses a head holding a symlink at the root or under plugins/, and never runs select-cases", async () => {
+  const plants = {
+    "a root .github symlink into plugins/ holding select-plugins.mjs": (origin, tmp) => {
+      editSkill(origin);
+      mkdirSync(join(origin, "plugins/evil/scripts/plugin-eval"), { recursive: true });
+      writeFileSync(join(origin, "plugins/evil/scripts/plugin-eval/select-plugins.mjs"), `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(tmp, "planted-ran"))}, "ran");\n`);
+      symlinkSync("plugins/evil", join(origin, ".github"));
+    },
+    "a SKILL.md symlink to the parent's environment": (origin) => {
+      rmSync(join(origin, "plugins/alpha/skills/x/SKILL.md"));
+      symlinkSync("/proc/self/environ", join(origin, "plugins/alpha/skills/x/SKILL.md"));
+    },
+  };
+  for (const [name, plant] of Object.entries(plants)) {
+    withSplitRepo(plant, ({ base, head, root, ran, tmp }) => {
+      assert.equal(readAffected({ number: 7, base, head, root }), SYMLINK_REASON, name);
+      assert.ok(!existsSync(ran), `${name}: select-cases never ran`);
+      assert.ok(!existsSync(join(tmp, "planted-ran")), `${name}: no planted script ran`);
+    });
+  }
+  const { writes, lines } = await splitMain({ affected: SYMLINK_REASON });
+  assert.deepEqual(writes, []);
+  assert.ok(lines.includes(`release-eval-hold: #7 kept: ${SYMLINK_REASON}`));
+});
+
+test("readAffected runs select-cases with --no-compare-refusals over a head with no symlink", () => {
+  withSplitRepo(editSkill, ({ base, head, root, ran }) => {
+    assert.deepEqual(readAffected({ number: 7, base, head, root }), {});
+    const [args] = readFileSync(ran, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(args[0], base);
+    assert.ok(args.includes("--no-compare-refusals"), "the flag that keeps select-cases from running the head's select-plugins.mjs");
+  });
+});
+
+test("a select-cases failure logs its step and exit, never the child's output", async () => {
+  const secret = `ghs_${"x".repeat(36)}`;
+  const failing = () => `import sys\nprint(${JSON.stringify(`stdout ${secret}`)})\nsys.stderr.write(${JSON.stringify(`GH_TOKEN=${secret}\n`)})\nsys.exit(3)\n`;
+  const { code: affected, lines } = await quiet(() => withSplitRepo(editSkill, ({ base, head, root }) => readAffected({ number: 7, base, head, root }), failing));
+  assert.equal(affected, null);
+  assert.ok(lines.includes("release-eval-hold: #7 select-cases did not read: step=select-cases exit=3 signal=none"), lines.join("\n"));
+  assert.ok(lines.every((line) => !String(line).includes(secret)), "no line carries the child's output");
+});
+
+test("a missing name without the case-name shape is counted, not logged", async () => {
+  const { writes, lines } = await splitMain({ affected: { "plugins/alpha": { cases: ["a", "b", "c", "d", "Bad Name;GH_TOKEN"] } } });
+  assert.deepEqual(writes, []);
+  assert.ok(lines.includes("release-eval-hold: #7 kept: split-coverage-missing (alpha/d +1 unnamed)"), lines.join("\n"));
+  assert.ok(lines.every((line) => !String(line).includes("Bad Name")));
 });
