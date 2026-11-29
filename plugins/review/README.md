@@ -179,9 +179,16 @@ it), and fails when it answers with no findings or lists only unrelated nits. Ea
    reverses cleanly onto the revert's parent, and prints each skip with its reason on stderr.
 2. `bash plugins/review/evals/revert-cases.sh build <original> <revert> <slug>` writes
    `evals/revert-<pr>-<slug>/` with `fixtures/`: the files holding the reverted lines at the base
-   (`base/`) and the merge (`head/`), each as `<path>.txt`, and the original commit message as the
-   pull request context (`pr-context.md.txt`). They are byte copies of history, named `.txt` so
-   repository lints skip them. A verifier agent confirms the fixtures against the revert and names
+   (`base/`) and the merge (`head/`), each as `<path>.txt`; the review criteria at the base
+   (`criteria/`: the root `REVIEW.md`, `CODING_STANDARDS.md` and `CONTRIBUTING.md`, each changed
+   file's directory `README.md`, the `CLAUDE.md` and `AGENTS.md` of that directory and those above
+   it, and each `.claude/rules` file whose `paths:` matches a changed file or that sets none), which
+   the scaffold puts on both branches; and the pull request context (`pr-context.md.txt`): the
+   original commit message, then each issue the pull request closes, read through `gh` (or `$GH`)
+   as it stood at the merge, in the lane's `## Closing issue` form. `issue-revisions.tsv` records
+   which revision of each issue that is. The fixtures are byte copies of history, named `.txt` so
+   repository lints skip them. `refresh <original> <revert> <case>` rewrites an existing case's
+   `fixtures/` the same way. A verifier agent confirms the fixtures against the revert and names
    itself on the `confirmed-by:` line (until then the case's scaffold refuses to run). Replace the
    starter regex in `graders/caught.md` with a `type: llm` grader naming the reverted problem, add
    `samples/caught.json`, and update `prompt.md`'s `description`, `expected_outcome`, and `runs: 3`.

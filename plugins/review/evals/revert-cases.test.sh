@@ -29,6 +29,12 @@ mkdir -p "$WORK/evals" "$WORK/ws"
 cp "$HERE/revert-cases.sh" "$WORK/evals/"
 CASES="$WORK/evals/revert-cases.sh"
 
+ANSWER="$WORK/answer.json"
+cp "$HERE/fixtures/revert-cases-issues.json" "$ANSWER"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s"\ncat "%s"\n' "$WORK/gh-args" "$ANSWER" >"$WORK/gh"
+chmod +x "$WORK/gh"
+export GH="$WORK/gh"
+
 git init -q -b main "$REPO"
 g() { git -C "$REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
 commit() {
@@ -38,6 +44,11 @@ commit() {
   g rev-parse HEAD
 }
 
+mkdir -p "$REPO/.claude/rules" "$REPO/docs"
+for name in CLAUDE.md AGENTS.md REVIEW.md README.md docs/AGENTS.md; do printf '%s criteria\n' "$name" >"$REPO/$name"; done
+printf -- '---\npaths:\n  - "**/*.sh"\n---\nshell rule\n' >"$REPO/.claude/rules/shell.md"
+printf -- '---\npaths: "docs/**", "*.py"\n---\ndocs rule\n' >"$REPO/.claude/rules/docs.md"
+printf 'rule for every file\n' >"$REPO/.claude/rules/always.md"
 touch "$REPO/app.sh"
 chmod +x "$REPO/app.sh"
 commit app.sh 'a\nb\nc\n' "chore: seed (#1)" >/dev/null
@@ -98,6 +109,27 @@ expect "$(has "PR NUMBER: 2" "$prompt")" "prompt names the original pull request
 expect "$(has "reverted by #4 ${D:0:12}" "$prompt")" "prompt names the revert"
 expect "$(has "app.sh lines 2-3" "$prompt")" "prompt records the reverted lines"
 
+criteria="$case_dir/fixtures/criteria"
+for name in CLAUDE.md AGENTS.md REVIEW.md README.md .claude/rules/shell.md .claude/rules/always.md; do
+  g show "$B^:$name" | cmp -s - "$criteria/$name.txt"
+  expect "$?" "build stages $name from the base as fixtures/criteria/$name.txt"
+done
+staged=1
+if [[ ! -e "$criteria/.claude/rules/docs.md.txt" && ! -e "$criteria/docs/AGENTS.md.txt" ]]; then staged=0; fi
+expect "$staged" "build leaves out a rule whose paths match no changed file and a directory's file above no changed file"
+expect "$(has "number=2" "$(cat "$WORK/gh-args")")" "build asks for the issues the original pull request closes"
+context="$(cat "$case_dir/fixtures/pr-context.md.txt")"
+expect "$(has "## Closing issue melodic-software/claude-code-plugins#6604: Concise skills rollout: domain-driven-design (1 skills, 1 model-invoked)" "$context")" \
+  "build writes each closing issue under the lane's heading"
+expect "$(has "**Path: description-only**" "$context")" "build writes the issue body as it stood at the merge"
+expect "$(has "### Comment by kyle-sexton (MEMBER)" "$context")" "build heads a kept comment with its author"
+expect "$(has "Released by the owner's HITL session" "$context")" "build keeps a member comment posted before the merge"
+expect "$(($(has "Proposed work class" "$context") == 0))" "build leaves out a comment from an account that is not an owner or member"
+expect "$(($(has "retroactive negative control" "$context") == 0))" "build leaves out a comment posted after the merge"
+expect "$(same "$(cat "$case_dir/fixtures/issue-revisions.tsv")" \
+  "melodic-software/claude-code-plugins#6604${T}2026-11-01T21:18:27Z${T}body edit 2026-10-24T16:36:29Z${T}title current${T}comments 1 of 3")" \
+  "build records the revision each closing issue came from"
+
 (cd "$REPO" && bash "$CASES" build "$B" "$D" add-x) 2>/dev/null
 code=$?
 expect "$((code != 2))" "building an existing case exits 2"
@@ -120,6 +152,34 @@ expect "$(same "$(git -C "$WORK/ws" show main:app.sh)"$'\n'"$(git -C "$WORK/ws" 
 (cd "$WORK/ws" && bash "$case_dir/scaffold.sh" 2>/dev/null)
 code=$?
 expect "$((code != 2))" "scaffold refuses a directory that is already a repository"
+expect "$(same "$(git -C "$WORK/ws" show main:.claude/rules/shell.md)$(git -C "$WORK/ws" show change:CLAUDE.md)" \
+  "$(g show "$B^:.claude/rules/shell.md")$(g show "$B^:CLAUDE.md")")" "scaffold puts the criteria on main and on change"
+expect "$(($(has "CLAUDE.md" "$(cat "$WORK/ws/.claude-lane/pr.diff")") == 0))" "the criteria stay out of the pull request's diff"
+
+jq '.data.repository.pullRequest.mergedAt = "2026-10-07T20:30:00Z"
+  | .data.repository.pullRequest.closingIssuesReferences.nodes[0] |= (.timelineItems.nodes = [{createdAt: "2026-10-08T00:00:00Z", previousTitle: .title}] | .title = "a later title")' \
+  "$HERE/fixtures/revert-cases-issues.json" >"$ANSWER"
+before="$(cat "$case_dir/prompt.md" "$case_dir/case.yaml" "$case_dir/graders/caught.md")"
+(cd "$REPO" && bash "$CASES" refresh "$B" "$D" revert-2-add-x >/dev/null)
+expect "$?" "refresh exits 0"
+expect "$(same "$(cat "$case_dir/prompt.md" "$case_dir/case.yaml" "$case_dir/graders/caught.md")" "$before")" \
+  "refresh leaves the prompt, case.yaml and graders alone"
+context="$(cat "$case_dir/fixtures/pr-context.md.txt")"
+expect "$(has "#6604: Concise skills rollout" "$context")" "refresh writes the title from before a later rename"
+expect "$(has "Approve the eval spend for this plugin" "$context")" "refresh writes the body from the newest edit at or before the merge"
+expect "$(($(has "Path: description-only" "$context") == 0))" "refresh leaves out a body edit made after the merge"
+expect "$(has "body edit 2026-10-07T20:27:13Z${T}title before rename 2026-10-08T00:00:00Z${T}comments 0 of 3" \
+  "$(cat "$case_dir/fixtures/issue-revisions.tsv")")" "refresh records the older revision"
+(cd "$REPO" && bash "$CASES" refresh "$B" "$D" revert-5-tweak-y) 2>/dev/null
+code=$?
+expect "$((code != 2))" "refresh refuses a case of another pull request"
+
+printf '#!/usr/bin/env bash\nexit 1\n' >"$WORK/gh-fail"
+chmod +x "$WORK/gh-fail"
+(cd "$REPO" && GH="$WORK/gh-fail" bash "$CASES" build "$F" "$G" tweak-y) 2>/dev/null
+code=$?
+expect "$((code != 2))" "build exits 2 when the closing issues cannot be read"
+expect "$(($(find "$WORK/evals" -maxdepth 1 -name 'revert-5-*' | grep -c .) != 0))" "build writes no case when the closing issues cannot be read"
 
 mv "$case_dir/fixtures" "$WORK/fixtures-aside"
 mkdir -p "$WORK/nofixtures"
