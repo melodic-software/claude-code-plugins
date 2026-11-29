@@ -10,6 +10,7 @@ path_lib="$here/hardcoded-path-patterns.sh"
 . "$path_lib" || return 1
 
 MAX_BYTES=1048576
+BINARY_WINDOW=8000
 scan_error=/dev/null
 other_parents=()
 
@@ -83,31 +84,42 @@ content_scan_init() {
 }
 
 load_blobs() {
-  local LC_ALL=C i hdr lf n pos=1 raw="$CHECKS_TMP/blobs" sp="$CHECKS_TMP/blobs.spaced" pk="$CHECKS_TMP/blobs.packed"
-  local -a starts=() counts=() firsts=()
   b_packed=() b_spaced=() b_bin=()
   if [[ "$CHECKS_MODE" == worktree ]]; then
-    for ((i = 0; i < ${#paths[@]}; i++)); do
-      IFS= read -r -N "$((MAX_BYTES + 1))" "b_packed[i]" <"${paths[i]}" || [[ -r "${paths[i]}" ]] || scan_failed "${paths[i]}"
-      b_spaced[i]="${b_packed[i]}" b_bin[i]=0
-      ((${#b_packed[i]} == wsizes[i])) && continue
-      IFS= read -r -N "$((MAX_BYTES + 1))" "b_spaced[i]" < <(tr '\0' ' ' <"${paths[i]}")
-      IFS= read -r -d '' -n 8000 hdr <"${paths[i]}" && ((${#hdr} < 8000)) && b_bin[i]=1
-    done
+    load_worktree_blobs
+  else
+    load_staged_blobs
+  fi
+}
+
+load_worktree_blobs() {
+  local LC_ALL=C i hdr
+  for ((i = 0; i < ${#paths[@]}; i++)); do
+    IFS= read -r -N "$((MAX_BYTES + 1))" "b_packed[i]" <"${paths[i]}" || [[ -r "${paths[i]}" ]] || scan_failed "${paths[i]}"
+    b_spaced[i]="${b_packed[i]}" b_bin[i]=0
+    ((${#b_packed[i]} == wsizes[i])) && continue
+    IFS= read -r -N "$((MAX_BYTES + 1))" "b_spaced[i]" < <(tr '\0' ' ' <"${paths[i]}")
+    IFS= read -r -d '' -n "$BINARY_WINDOW" hdr <"${paths[i]}" && ((${#hdr} < BINARY_WINDOW)) && b_bin[i]=1
+  done
+}
+
+load_staged_blobs() {
+  local raw="$CHECKS_TMP/blobs"
+  local -a starts=()
+  ((${#keeps[@]})) || return 0
+  printf '%s\n' "${keeps[@]}" >"$raw.ids" || scan_failed "${paths[0]}"
+  blob_stream | tr -cd '\0' >"$raw.nulbytes"
+  ((PIPESTATUS[0] == 0 && PIPESTATUS[1] == 0)) || scan_failed "${paths[0]}"
+  if [[ ! -s "$raw.nulbytes" ]]; then
+    read_spaced_blobs 5< <(blob_stream)
     return 0
   fi
-  ((${#keeps[@]})) || return 0
-  printf '%s\n' "${keeps[@]}" | git cat-file --batch='%(objectsize)' >"$raw" 2>/dev/null || scan_failed "${paths[0]}"
-  : >"$raw.nuls"
-  LC_ALL=C command grep -a -z -c '' -- "$raw" >"$raw.records" 2>/dev/null
-  IFS= read -r n <"$raw.records"
-  if [[ "$n" == 1 ]]; then
-    sp="$raw"
-  else
-    tr '\0' ' ' <"$raw" >"$sp" || scan_failed "${paths[0]}"
-    cmp -l -- "$raw" "$sp" >"$raw.nuls" 2>/dev/null
-    (($? < 2)) || scan_failed "${paths[0]}"
-  fi
+  read_spaced_blobs 5< <(blob_stream | tr '\0' ' ')
+  read_packed_blobs
+}
+
+read_spaced_blobs() {
+  local LC_ALL=C i hdr lf pos=1
   for ((i = 0; i < ${#keeps[@]}; i++)); do
     IFS= read -r hdr <&5 && [[ "$hdr" =~ ^[0-9]+$ ]] && IFS= read -r -N "$hdr" "b_spaced[i]" <&5 &&
       IFS= read -r -N 1 lf <&5 && [[ "$lf" == $'\n' && ${#b_spaced[i]} == "$hdr" ]] || scan_failed "${paths[i]}"
@@ -115,9 +127,14 @@ load_blobs() {
     starts[i]="$pos $hdr"
     pos=$((pos + hdr + 1))
     b_packed[i]="${b_spaced[i]}" b_bin[i]=0
-  done 5<"$sp" || scan_failed "${paths[0]}"
-  [[ -s "$raw.nuls" ]] || return 0
-  tr -d '\0' <"$raw" >"$pk" || scan_failed "${paths[0]}"
+  done
+}
+
+read_packed_blobs() {
+  local LC_ALL=C i hdr lf n pos
+  local -a counts=() firsts=()
+  cmp -l -- <(blob_stream) <(blob_stream | tr '\0' ' ') >"$raw.nuls" 2>/dev/null
+  (($? < 2)) || scan_failed "${paths[0]}"
   printf '%s\n' "${starts[@]}" >"$raw.layout" || scan_failed "${paths[0]}"
   awk -v layout="$raw.layout" '
     BEGIN { while ((got = (getline l < layout)) > 0) { split(l, r, " "); m++; s[m] = r[1] + 0; e[m] = r[1] + r[2] - 1; first[m] = -1 } if (got < 0) exit 2; j = 1 }
@@ -132,8 +149,12 @@ load_blobs() {
   for ((i = 0; i < ${#keeps[@]}; i++)); do
     IFS= read -r hdr <&5 && n=$((hdr - counts[i])) && IFS= read -r -N "$n" "b_packed[i]" <&5 &&
       IFS= read -r -N 1 lf <&5 && [[ "$lf" == $'\n' && ${#b_packed[i]} == "$n" ]] || scan_failed "${paths[i]}"
-    ((firsts[i] < 0 || firsts[i] >= 8000)) || b_bin[i]=1
-  done 5<"$pk" || scan_failed "${paths[0]}"
+    ((firsts[i] < 0 || firsts[i] >= BINARY_WINDOW)) || b_bin[i]=1
+  done 5< <(blob_stream | tr -d '\0')
+}
+
+blob_stream() {
+  git cat-file --batch='%(objectsize)' <"$CHECKS_TMP/blobs.ids" 2>/dev/null
 }
 
 byte_count() {
@@ -293,8 +314,7 @@ content_scan() {
   sinks=()
   order=()
   load_blobs
-  local -a nuls=()
-  local listed=0
+  local -a nuls=() listed=()
   for ((i = 0; i < ${#paths[@]}; i++)); do
     f="${paths[i]}"
     if ((b_bin[i])); then
@@ -305,12 +325,15 @@ content_scan() {
     elif [[ "$f" == *[\"\\[:cntrl:]]* ]]; then
       printf '%s' "${b_packed[i]}" >"$CHECKS_TMP/scan/$i" || scan_failed "$f"
     else
-      byte_count "$i"
-      printf '%s\t%s\t%s\n%s\n' "$i" "$f" "$blob_len" "${b_packed[i]}" || scan_failed "$f"
-      listed=$((listed + 1))
+      listed+=("$i")
     fi
-  done >"$CHECKS_TMP/texts" || scan_failed .
-  ((listed == 0)) || added_only "$CHECKS_TMP/texts"
+  done
+  ((${#listed[@]} == 0)) || added_only <(
+    for i in "${listed[@]}"; do
+      byte_count "$i"
+      printf '%s\t%s\t%s\n%s\n' "$i" "${paths[i]}" "$blob_len" "${b_packed[i]}" || exit 1
+    done
+  )
   for ((i = 0; i < ${#paths[@]}; i++)); do
     f="${paths[i]}"
     ((b_bin[i])) && continue
