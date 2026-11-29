@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json .github/actions/check-trusted-trigger/fixtures/api-pull-42.json
+# test-scope: .github/actions/check-kill-switch/* .github/actions/check-trusted-trigger/* .github/actions/log-api-budget/*
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
