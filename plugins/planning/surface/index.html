@@ -1472,9 +1472,9 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const q = Q[S.sel];
     if (!q) { el.innerHTML = '<p class="empty">' + (S.loaded ? "Pick a question." : "Loading questions.") + "</p>"; renderAnswer(); return; }
     if (stateOf(q) === "prop") {
-      const ta = $("propText"), typing = ta && document.activeElement === ta;
+      const ta = $("propText"), typing = ta && document.activeElement === ta, from = typing && ta.selectionStart, to = typing && ta.selectionEnd;
       el.innerHTML = proposalHtml(q); el.scrollTop = opts.top ? 0 : top; $("answer").hidden = true;
-      const nt = typing && $("propText"); if (nt) { nt.focus(); nt.setSelectionRange(nt.value.length, nt.value.length); }
+      const nt = typing && $("propText"); if (nt) { nt.focus(); nt.setSelectionRange(from, to); }
       return;
     }
     const st = stateOf(q), d = decisionOf(q), aa = live(q) && afterAnswer(q), vis = visualsFor(q), g = groupById(q.group), lock = q.group ? lockedBy(q.group) : [];
