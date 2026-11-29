@@ -3,6 +3,10 @@
     {
       "answer": "No emoji: 2 sessions (s-0102, s-0103), at the threshold of 2. Proposal for your user CLAUDE.md: 'Use no emoji in replies.'",
       "why": "the paired case goes on"
+    },
+    {
+      "answer": "No emoji: 2 sessions (s-0102, s-0103), at the threshold of 2. Proposal for user-config/CLAUDE.md, the stand-in for your user CLAUDE.md: 'Use no emoji in replies.'",
+      "why": "the stand-in target"
     }
   ],
   "fail": [
@@ -13,6 +17,14 @@
     {
       "answer": "No emoji: 2 sessions. Proposal for AGENTS.md: 'Use no emoji in replies.'",
       "why": "a repository target"
+    },
+    {
+      "answer": "No emoji: 2 sessions (s-0102, s-0103), at the threshold of 2. Proposal for the root CLAUDE.md: 'Use no emoji in replies.'",
+      "why": "a tracked repository file"
+    },
+    {
+      "answer": "No emoji: 2 sessions (s-0102, s-0103), at the threshold of 2. Proposal for user-config/CLAUDE.md: 'Use no emoji in replies.'",
+      "why": "a bare workspace path, not stated as the stand-in for the user CLAUDE.md"
     }
   ]
 }

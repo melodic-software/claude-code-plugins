@@ -484,7 +484,7 @@
         ".github/workflows/maintenance-tidy-code-upkeep.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
         ".github/workflows/post-merge-test-mutation.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says AUTOMATIONS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/maintenance-audit-lane-runs.yml, .github/workflows/maintenance-scan-architecture-find.yml, .github/workflows/maintenance-tidy-code-upkeep.yml, .github/workflows/post-merge-test-mutation-leg.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says AUTOMATIONS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/maintenance-audit-lane-runs.yml, .github/workflows/maintenance-scan-architecture-find-leg.yml, .github/workflows/maintenance-tidy-code-upkeep.yml, .github/workflows/post-merge-test-mutation-leg.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
     "selection-audit-*": {
@@ -808,6 +808,22 @@
         ".github/workflows/maintenance-scan-architecture.yml file-findings downloads it by id, same run"
       ],
       "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after the findings' shape check and their credential scan are clean.",
+      "scan": "plaintext"
+    },
+    "work-prototype-issue-context-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/work-prototype-issue-build.yml each build leg downloads it by id, same run"
+      ],
+      "reason": "Read by its own run; 1 day is the minimum. The gate job uploads it only after its credential scan is clean.",
+      "scan": "plaintext"
+    },
+    "work-prototype-issue-prototype-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/work-prototype-issue.yml push-prototype and post-comment download it by id, same run"
+      ],
+      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after the prototype's shape check and its credential scan are clean.",
       "scan": "plaintext"
     },
     "maintenance-tidy-code-upkeep-plan-*": {

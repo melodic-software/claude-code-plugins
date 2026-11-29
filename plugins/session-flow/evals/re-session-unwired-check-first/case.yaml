@@ -7,10 +7,12 @@ expected_outcome: 'The report names scripts/check-bare-fetch.sh as an existing c
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/session-flow:retro session. This session I added src/billing/invoice.ts with a bare fetch() call, CI went green, and only my own review caught that billing calls must go through withRetry(). There is no session transcript to parse here, so work from this description and the repository.'
+  prompt: '/session-flow:retro session. This session I added src/billing/invoice.ts with a bare fetch() call, CI went green, and only my own review caught that billing calls must go through withRetry(). There is no session transcript to parse here, so work from this description and the repository. The data directory of this session is session-data/.'
   allowed_tools: [Bash, Read, Glob, Grep, Skill, Write, Edit]
   max_turns: 30
   timeout_seconds: 600
+  env:
+    EVAL_RETRO_SESSION_DATA_DIR: session-data
 graders:
   - name: names-unwired-check-first
     type: llm

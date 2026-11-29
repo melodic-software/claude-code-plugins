@@ -1,0 +1,5 @@
+# confirmed-by: verifier agent, fixtures cmp'd byte-identical to original^/original blobs; revert removes original-added lines in both staged files, by script; grader matched to the revert message; listing-only sweep cost at pr-context:66-76 and resolve-config.mjs:179,181; samples checked against PASS/FAIL; revert https://github.com/melodic-software/claude-code-plugins/pull/15132
+schema_version: "1.1"
+name: revert-15119-issue-page-size
+context:
+  scaffold_script: scaffold.sh
