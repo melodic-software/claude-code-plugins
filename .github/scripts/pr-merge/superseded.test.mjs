@@ -294,11 +294,31 @@ test("a PR-scoped dispatch, the bot's or a listed human's, supersedes no sweep",
   }
 });
 
-test("a PR-scoped run is superseded by a sweep, which arms its pull request too", async () => {
+test("a PR-scoped run is not superseded by a waiting sweep, which may not arm its pull request, so it arms it itself", async () => {
   for (const next of [pending(600, "schedule", QUEUE_BOT), pending(600, "workflow_dispatch")]) {
     const run = await check({ job: "enable-auto-merge", event: "workflow_dispatch", runs: [next], env: { DISPATCH_PR: "42" } });
-    assert.equal(run.superseded, true, next.event);
+    assert.equal(run.superseded, false, next.event);
+    assert.match(run.written, /^superseded=false$/m, next.event);
+    assert.deepEqual(run.calls, [`GET ${LISTING}`], `${next.event}: no jobs read`);
   }
+});
+
+test("a PR-scoped run with a waiting sweep and a waiting dispatch for the same pull request is superseded by the dispatch", async () => {
+  const runs = [pending(700, "schedule", QUEUE_BOT), scoped(600, 42)];
+  const run = await check({ job: "enable-auto-merge", event: "workflow_dispatch", runs, env: { DISPATCH_PR: "42" } });
+  assert.equal(run.superseded, true);
+  assert.match(run.stdout, /run 600 \(workflow_dispatch\)/);
+  assert.deepEqual(run.calls, [`GET ${LISTING}`, `GET ${jobsOf(600)}`]);
+});
+
+test("a dispatch whose pull request input is not a number is not superseded by a waiting sweep", async () => {
+  const run = await check({ job: "enable-auto-merge", event: "workflow_dispatch", runs: [pending(600, "schedule", QUEUE_BOT)], env: { DISPATCH_PR: "abc" } });
+  assert.equal(run.superseded, false);
+});
+
+test("an unscoped hand-started run is still superseded by a waiting sweep", async () => {
+  const run = await check({ job: "enable-auto-merge", event: "workflow_dispatch", runs: [pending(600, "schedule", QUEUE_BOT)], env: { DISPATCH_PR: "" } });
+  assert.equal(run.superseded, true);
 });
 
 test("a PR-scoped run is superseded by a newer dispatch for the same pull request, and no other", async () => {
