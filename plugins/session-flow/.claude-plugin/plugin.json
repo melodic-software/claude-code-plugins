@@ -177,6 +177,12 @@
       "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, context-zone crossings, rate-limit approach) beside the live checks. They call no model. Off by default.",
       "default": false
     },
+    "observer_collision_check": {
+      "type": "boolean",
+      "title": "Observer collision check",
+      "description": "Report once per peer and item when another live session on this machine with this option on writes the same file, branch, pull request or issue, and offer to message it; nothing is sent on its own. Calls no model; runs one git remote get-url at session start. Needs observer_enabled; off by default.",
+      "default": false
+    },
     "observer_hook_log_dir": {
       "type": "string",
       "title": "Observer hook log folder",
