@@ -224,10 +224,12 @@ status label by the newest field event that set its value (an unset field: its r
 issue's creation), never by a label event. Owner touches count
 the field's changes as label events, dropping a bot's change before the model's
 `field-events-since`. The brief is a display reader: it reads the plain value with no setter
-check. Over REST the open-issue listing (100 a page, the same 1,000 cap) carries each issue's
-field values, so Queues and Parked still read the field; it carries no field events, so Stuck is
-`UNREADABLE`. A failed model or field read, or a value the model has no option for, makes the
-section reading it `UNREADABLE`.
+check. Over REST, Queues and Parked read each issue's field values from the
+[open-issue listing](https://docs.github.com/en/rest/issues/issues#list-repository-issues) (100 a
+page, the same 1,000 cap), and Stuck is `UNREADABLE`, because the brief reads field events only
+over GraphQL. A failed model or field read, a listing with no field values, a model field that no
+open issue carries, or a value the model has no option for makes the section reading it
+`UNREADABLE`.
 
 When the target repository exposes native GitHub Issue Statuses (`GET /repos/{owner}/{repo}/planning-statuses`),
 the Queues section also prints a `Native statuses (open):` breakdown over REST (ordered by the

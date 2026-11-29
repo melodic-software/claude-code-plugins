@@ -877,6 +877,7 @@ case "$mode" in
   rest)
     [[ "${1:-}" == "api" ]] || blocked
     shift
+    [[ -n "${MB_GH_LOG:-}" ]] && printf '%s\n' "$*" >>"$MB_GH_LOG"
     path=""
     for a in "$@"; do
       [[ "$a" == repos/* || "$a" == orgs/* ]] && path="$a"
@@ -2918,9 +2919,9 @@ models:
   issue-status:
     field-id: 48484079
     options:
-      "1": ready
-      "2": needs-owner-decision
-      "3": needs-human
+      "86380003": ready
+      "84879218": needs-owner-decision
+      "86380005": needs-human
     labels:
       ready:
         - "status: ready"
@@ -2929,23 +2930,24 @@ models:
       needs-human:
         - needs-human
 EOF
-cat >"$TMP/rest-model/$(rest_key "$R/issues?state=open&per_page=100").json" <<'EOF'
-[{"number": 50, "title": "Loop-lane telemetry: running per-lane status", "labels": []},
- {"number": 52, "title": "a pull request", "pull_request": {"url": "x"}, "labels": [],
-  "issue_field_values": [{"issue_field_id": 48484079, "single_select_option": {"id": 1, "name": "ready"}}]},
- {"number": 61, "title": "ready on the field", "html_url": "http://x/i/61", "labels": [],
-  "issue_field_values": [{"issue_field_id": 1, "single_select_option": {"id": 3, "name": "High"}},
-                         {"issue_field_id": 48484079, "single_select_option": {"id": 1, "name": "ready"}}]},
- {"number": 62, "title": "parked on the field", "html_url": "http://x/i/62", "labels": [{"name": "status: ready"}],
-  "body": "Which store?\nRECOMMENDED: the field-only option.",
-  "issue_field_values": [{"issue_field_id": 48484079, "single_select_option": {"id": 2, "name": "needs-owner-decision"}}]},
- {"number": 42, "title": "pick a store", "html_url": "http://x/i/42", "labels": [{"name": "needs-owner-decision"}],
-  "issue_field_values": [{"issue_field_id": 48484079, "single_select_option": {"id": 1, "name": "ready"}}]},
- {"number": 4, "title": "c", "html_url": "http://x/i/4", "labels": [{"name": "needs-human"}],
-  "issue_field_values": [{"issue_field_id": 48484079, "single_select_option": {"id": 1, "name": "ready"}}]}]
-EOF
+REST_LISTING="$TMP/rest-model/$(rest_key "$R/issues?state=open&per_page=100").json"
+jq '.[0] as $pr | .[1] as $i
+  | def ws($o; $n): .issue_field_values |= map(if .issue_field_id == 48484079
+      then .value = $o | .single_select_option |= (.id = $o | .name = $n) else . end);
+    def issue($n; $t; $l): $i | .number = $n | .title = $t | .html_url = "http://x/i/\($n)"
+      | .labels = [$l[] as $name | $i.labels[0] | .name = $name];
+  [ (issue(50; "Loop-lane telemetry: running per-lane status"; []) | .issue_field_values = []),
+    ($pr | .number = 52 | .issue_field_values = $i.issue_field_values | ws(86380003; "ready")),
+    (issue(61; "ready on the field"; []) | ws(86380003; "ready")),
+    (issue(62; "parked on the field"; ["status: ready"]) | ws(84879218; "needs-owner-decision")
+      | .body = "Which store?\nRECOMMENDED: the field-only option."),
+    (issue(42; "pick a store"; ["needs-owner-decision"]) | ws(86380003; "ready")),
+    (issue(4; "c"; ["needs-human"]) | ws(86380003; "ready")) ]' \
+  "$SCRIPT_DIR/fixtures/rest-open-issues.json" >"$REST_LISTING"
 printf '[]\n' >"$TMP/rest-model/$(rest_key "$R/issues/62/comments?per_page=100").json"
-OUT_REST_MODEL="$(MB_GH_FIXTURES="$TMP/rest-model" run_stub rest)"
+OUT_REST_MODEL="$(MB_GH_FIXTURES="$TMP/rest-model" MB_GH_LOG="$TMP/log-rest-model" run_stub rest)"
+assert_contains "status rest: the listing pins the API version that serves issue fields" "$(cat "$TMP/log-rest-model")" \
+  "-H X-GitHub-Api-Version: 2026-03-10 $R/issues?state=open&per_page=100"
 REST_MODEL_Q="$(section "$OUT_REST_MODEL" "== Queues")"
 assert_contains "status rest: queue counts come from the field, not the label filter" "$REST_MODEL_Q" "status: ready            3"
 assert_contains "status rest: a decision on the field counts" "$REST_MODEL_Q" "needs-owner-decision     1"
@@ -2957,6 +2959,19 @@ assert_contains "status rest: the field-only decision carries its RECOMMENDED li
 assert_not_contains "status rest: a decision label alone parks nothing" "$REST_MODEL_P" "#42 pick a store"
 assert_contains "status rest: Stuck names the field events it cannot read" "$(section "$OUT_REST_MODEL" "== Stuck")" \
   "UNREADABLE: Work status field events need GraphQL, which this session does not serve"
+rest_model_queues() { section "$(MB_GH_FIXTURES="$TMP/rest-model-$1" run_stub rest)" "== Queues"; }
+cp -R "$TMP/rest-model" "$TMP/rest-model-bare"
+jq 'map(del(.issue_field_values))' "$REST_LISTING" >"$TMP/rest-model-bare/${REST_LISTING##*/}"
+assert_contains "status rest: a listing without field values is unreadable, never all unset" "$(rest_model_queues bare)" \
+  "UNREADABLE: Work status: #50: the open-issue listing carries no issue_field_values"
+cp -R "$TMP/rest-model" "$TMP/rest-model-field"
+sed -i 's/field-id: 48484079/field-id: 48484080/' "$TMP/rest-model-field/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
+assert_contains "status rest: a field id no issue carries is named, never read as unset" "$(rest_model_queues field)" \
+  "UNREADABLE: Work status: no open issue carries a value of Work status field 48484080"
+cp -R "$TMP/rest-model" "$TMP/rest-model-option"
+sed -i 's/"86380003": ready/"1": ready/' "$TMP/rest-model-option/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
+assert_contains "status rest: an option id the model lacks is refused, never matched by name" "$(rest_model_queues option)" \
+  "UNREADABLE: Work status: #61: Work status option 86380003 (\`ready\`) is no option of the model"
 assert_not_contains "status rest: with no model there is no Work status line" "$(section "$OUT_REST" "== Queues")" "Work status"
 
 LIVE_ST="$TMP/gql-status-live"
