@@ -67,6 +67,7 @@ issue)
 api)
   case "$*" in
   *"--jq .permissions.push") [[ "$2" == repos/up/r ]] && echo false || echo true ;;
+  *"/issue-fields"*) printf '%b' "${GH_STUB_FIELDS-}" ;;
   *"-X PATCH"*)
     if [[ -n "${GH_STUB_PATCH_ERR:-}" ]]; then
       printf '%s\n' "$GH_STUB_PATCH_ERR" >&2
@@ -117,6 +118,18 @@ EOF
   assert_contains "create-item on gh 2.45 POSTs to the issues endpoint" "$CALLS" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=b --jq .number"
   assert_not_contains "create-item on gh 2.45 never calls issue create" "$CALLS" "issue create"
+
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 agent-ready\n48484079 needs-human\n48484079 ready\n' run_create --title t --body b --labels a,agent-ready,status:\ ready,needs-human --repo o/r)"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_contains "create-item with a Work status field keeps the other labels as labels" "$CALLS" \
+    "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a --jq .number"
+  assert_contains "create-item with a Work status field writes the hold state to the field" "$CALLS" \
+    "api -X POST -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/issues/42/issue-field-values --input -"
+  OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a,agent-ready --repo o/r)"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_contains "create-item with no Work status field applies a status label as a label" "$CALLS" \
+    "-f labels[]=a -f labels[]=agent-ready --jq .number"
+  assert_not_contains "create-item with no Work status field writes no field" "$CALLS" "issue-field-values"
 
   OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t)"
   rc=$?

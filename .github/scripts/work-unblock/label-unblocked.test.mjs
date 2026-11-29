@@ -5698,7 +5698,7 @@ test("a legacy admission-deferred label without status: ready costs no second fi
   assert.equal(await fieldReads([DEFERRED]), await fieldReads([]));
 });
 
-test("a person's agent-ready removal stands after sync-status leaves the field at confirmed", async (t) => {
+test("a person's agent-ready removal stands after the field moves to confirmed", async (t) => {
   t.mock.method(console, "log", () => {});
   const removed = { id: 502, event: "unlabeled", label: { name: "agent-ready" }, actor: OWNER, created_at: "2026-11-08T02:00:00Z" };
   const stopped = withFieldHistory(

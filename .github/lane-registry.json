@@ -3,8 +3,7 @@
   "workflows": {
     "intake-triage.yml": {
       "jobs": {
-        "apply-verdict": { "name": "Apply Verdict" },
-        "intake-label-needs-triage": { "name": "Intake Label Needs Triage", "earlier": ["intake-label-needs-triage"], "calls": "melodic-software/ci-workflows/.github/workflows/intake-label-needs-triage.yml" }
+        "apply-verdict": { "name": "Apply Verdict" }
       }
     },
     "pr-dispatch-feedback.yml": {

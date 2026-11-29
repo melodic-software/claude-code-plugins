@@ -78,6 +78,32 @@ degrade_type() {
   fi
 }
 
+requested_labels="$labels"
+status_field="" status_value=""
+if [[ -n "$labels" ]]; then
+  fields="$(gh api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/${target_repo%%/*}/issue-fields" \
+    --jq '.[] | select(.name == "Work status") | "\(.id) \(.options[]?.name)"' 2>/dev/null)" || fields=""
+  if [[ -n "$fields" ]]; then
+    status_field="${fields%% *}"
+    options="$(sed 's/^[0-9]* //' <<<"$fields")"
+    kept="" held="" picked=""
+    IFS=',' read -ra requested <<<"$labels"
+    for label in "${requested[@]+"${requested[@]}"}"; do
+      state="${label#status: }"
+      if grep -qxF -- "$state" <<<"$options"; then
+        [[ -n "$picked" ]] || picked="$state"
+        if [[ -z "$held" ]] && printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}" | grep -qxF -- "$state"; then
+          held="$state"
+        fi
+      else
+        kept="${kept:+$kept,}$label"
+      fi
+    done
+    status_value="${held:-$picked}"
+    labels="$kept"
+  fi
+fi
+
 native=0
 wit_gh_has_native_surface && native=1
 if [[ -n "$type" ]] && ((! native)); then
@@ -164,6 +190,12 @@ if ((! native)); then
   }
 fi
 
+if [[ -n "$status_value" ]]; then
+  jq -n -c --argjson field "$status_field" --arg value "$status_value" '{issue_field_values: [{field_id: $field, value: $value}]}' |
+    wit_run_gh write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$target_repo/issues/$number/issue-field-values" --input -
+fi
+
+labels="$requested_labels"
 target_native_status="$native_status"
 if [[ -z "$target_native_status" && -n "$labels" ]]; then
   ready_a="$(printf '%s' "${WIT_AUTONOMOUS_ELIGIBLE_LABEL:-$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL}" | tr '[:upper:]' '[:lower:]')"

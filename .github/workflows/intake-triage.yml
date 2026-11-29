@@ -124,7 +124,7 @@ jobs:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           budget: "true"
-          stop-notice: "{why} this triage and the needs-triage label (reason: {reason}, cause {cause})"
+          stop-notice: "{why} this triage (reason: {reason}, cause {cause})"
 
       - name: Check upstream status
         id: upstream
@@ -132,18 +132,6 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-
-  intake-label-needs-triage:
-    name: Intake Label Needs Triage
-    needs: [check-kill-switch, check-born-triaged]
-    if: ${{ !cancelled() && github.event_name == 'issues' && needs.check-kill-switch.outputs.proceed == 'true' && needs.check-born-triaged.outputs.rate-limited != 'true' && needs.check-born-triaged.outputs.skip != 'true' }}
-    permissions:
-      issues: write
-    cache-mode: read
-    uses: melodic-software/ci-workflows/.github/workflows/intake-label-needs-triage.yml@main
-    with:
-      runner: ubuntu-24.04
-      label: needs-triage
 
   dispatch-triage:
     name: Dispatch Triage

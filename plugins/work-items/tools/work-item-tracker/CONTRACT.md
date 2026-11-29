@@ -318,6 +318,10 @@ declare no state history.
 command substitution, a shape a worktree-isolated session refuses. `--body` together with
 `--body-file`, or a path that is not a readable, non-empty file, exits `2`.
 
+On GitHub, when the owner has a `Work status` issue field, `create-item` writes a `--labels` entry
+that names one of its options (bare, or as `status: <option>`) to that field instead of as a label:
+a hold state first, else the first such entry. Every other label is applied as given.
+
 `create-item --parent <id>` creates nothing when the parent already has a child with the same
 title (exact after trimming leading and trailing whitespace from both) that is open, or
 was closed within the last 24 hours. It then exits `0`, prints that child's normalized item
