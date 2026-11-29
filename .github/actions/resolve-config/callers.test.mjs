@@ -168,7 +168,7 @@ for (const [file, job, lane, laneSwitch] of [
   test(`${file}: the review runs only when the check-kill-switch job says proceed`, () => {
     const review = jobs[job];
     const gate = jobs["check-kill-switch"];
-    assertKillSwitchJob(gate, { defers: true });
+    assertKillSwitchJob(gate, { defers: true, lane: file.replace(/\.yml$/, "") });
     for (const proceed of ["true", "false", ""]) {
       const context = {
         "github.event.pull_request.draft": false,
@@ -234,7 +234,7 @@ test("pr-dispatch-feedback.yml: each job's sparse checkout holds what its steps 
   }
 });
 
-function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = {}) {
+function assertKillSwitchJob(gate, { starts = false, defers = false, notice, lane = "" } = {}) {
   assert.deepEqual(gate.permissions, { contents: "read" });
   const checkout = gate.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
   assertMainTip(gate.steps, checkout);
@@ -249,6 +249,7 @@ function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = 
     ...(starts && { budget: "true" }),
     ...(defers && { defer: "true", "defer-job": "review", "resolved-config": "${{ runner.temp }}/defer-config.json" }),
     ...(notice && { "stop-notice": notice }),
+    ...(lane && { lane, "standards-path": "${{ steps.standards.outputs.path }}" }),
   });
 }
 
@@ -1574,7 +1575,7 @@ test("pr-run-activity-read.yml: an issue run re-checks its blockers inside the s
   const budget = steps.at(-1);
   assert.equal(budget.uses, "./.base/.github/actions/log-api-budget");
   assert.equal(budget.if, "always()");
-  assert.deepEqual(check.permissions, { actions: "read", contents: "read", "id-token": "write", issues: "write" });
+  assert.deepEqual(check.permissions, { actions: "read", contents: "read", "id-token": "write", issues: "write", "pull-requests": "read" });
   assert.deepEqual(jobs.run.permissions, { contents: "read", "pull-requests": "read" });
   const first = { "inputs.issue-number": "7", "inputs.fallback": "", "steps.lease.outputs.lease": "held" };
   assert.equal(evaluate(recheck.if, first), true);
@@ -1590,13 +1591,8 @@ test("pr-run-activity-read.yml: an issue run re-checks its blockers inside the s
     assert.equal(evaluate(recheck.if, { ...first, ...change }), false, name);
   }
   const install = steps.find((step) => step.name === "Install resolve-config's packages");
-  for (const issue of ["7", ""]) {
-    for (const fallback of ["", "credit-stop", "no-key", "handoff", "fallback"]) {
-      const context = { "inputs.issue-number": issue, "inputs.fallback": fallback, "steps.lease.outputs.lease": "held" };
-      assert.equal(evaluate(install.if, context), evaluate(recheck.if, context), `install with ${JSON.stringify(context)}`);
-    }
-  }
-  assert.ok(steps.indexOf(install) < steps.indexOf(recheck));
+  assert.equal(install.if, undefined, "every leg installs the packages the kill switch's lane gate and the recheck read");
+  assert.ok(steps.indexOf(install) < steps.indexOf(steps.find((step) => step.id === "kill")) && steps.indexOf(install) < steps.indexOf(recheck));
   assert.equal(caller["resolve-issue"].with.fallback, undefined);
   assert.equal(caller["resolve-issue-fallback"].with.fallback, "fallback");
   const stop = steps.find((step) => step.name === "Stop on an open blocker");
@@ -8407,7 +8403,7 @@ test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () =
         `${file} ${id}: its sparse checkout lacks .github/npm-fetch.npmrc`,
       );
       const dir = checkout.with?.path ? `${checkout.with.path}/` : "";
-      const value = job.env?.npm_config_globalconfig ?? doc.env?.npm_config_globalconfig;
+      const value = steps[first].env?.npm_config_globalconfig ?? job.env?.npm_config_globalconfig ?? doc.env?.npm_config_globalconfig;
       assert.equal(value, `\${{ github.workspace }}/${dir}.github/npm-fetch.npmrc`, `${file} ${id}`);
       covered += 1;
     }
@@ -8424,7 +8420,7 @@ test("every workflow npm ci step is bounded, unretried, and skips audit and fund
       for (const step of job.steps ?? []) {
         if (!/\bnpm ci\b/.test(step.run ?? "")) continue;
         const where = `${file} ${id} "${step.name}"`;
-        const env = { ...doc.env, ...job.env };
+        const env = { ...doc.env, ...job.env, ...step.env };
         assert.equal(env.npm_config_audit, "false", `${where}: npm_config_audit`);
         assert.equal(env.npm_config_fund, "false", `${where}: npm_config_fund`);
         assert.equal(env.npm_config_fetch_timeout, "60000", `${where}: npm_config_fetch_timeout (#10061 done-when 1; same value as npm-fetch.npmrc)`);

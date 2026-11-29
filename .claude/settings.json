@@ -67,6 +67,7 @@
     "retro-audio@melodic-software": false,
     "skill-quality@melodic-software": true,
     "source-control@melodic-software": true,
-    "speech@melodic-software": true
+    "speech@melodic-software": true,
+    "typescript-lsp@claude-plugins-official": false
   }
 }

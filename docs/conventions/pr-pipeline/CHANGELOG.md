@@ -1,5 +1,15 @@
 # Changelog for the PR pipeline convention
 
+## [14.9.0] - 2026-11-29
+
+### Added
+
+- Intake's triage verdict can send an issue to `needs-prototype` in place of `ready`: `apply-verdict.mjs` writes that Work status, posts a verdict comment saying so, and runs no admission. A flag still holds the issue at `needs-owner-decision` first. While `models.issue-status` maps no `needs-prototype` option, the verdict applies as `ready` and the run warns why. The triage sweep counts `needs-prototype` as triaged.
+
+### Fixed
+
+- `merge-holds.mjs verify-state <pr> <combined-status-file>` and the ci-status read helper's `verify_hold <number> <head> <status-file>` read the head's combined status from a file, not stdin. pr-verify's report-status and lift-verify-fail had piped the api-budget-wrapped `gh api` read into `verify-state`. On the runner its `readFileSync(0)` met a non-blocking stdin pipe before the buffered response arrived and failed with `EAGAIN`, so every already-judged re-post failed. report-status, lift-verify-fail, rerun-ci-status and CI Status's pr-verify step now write the status to a file first, as `lifters` reads its reviews.
+
 ## [14.8.2] - 2026-11-29
 
 ### Changed
