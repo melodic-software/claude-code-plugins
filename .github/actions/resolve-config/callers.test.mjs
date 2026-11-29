@@ -1575,7 +1575,7 @@ test("pr-run-activity-read.yml: an issue run re-checks its blockers inside the s
   const budget = steps.at(-1);
   assert.equal(budget.uses, "./.base/.github/actions/log-api-budget");
   assert.equal(budget.if, "always()");
-  assert.deepEqual(check.permissions, { actions: "read", contents: "read", "id-token": "write", issues: "write" });
+  assert.deepEqual(check.permissions, { actions: "read", contents: "read", "id-token": "write", issues: "write", "pull-requests": "read" });
   assert.deepEqual(jobs.run.permissions, { contents: "read", "pull-requests": "read" });
   const first = { "inputs.issue-number": "7", "inputs.fallback": "", "steps.lease.outputs.lease": "held" };
   assert.equal(evaluate(recheck.if, first), true);
