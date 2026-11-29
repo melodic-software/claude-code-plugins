@@ -1583,7 +1583,7 @@ test("report-status re-posts an already-judged head's verdict only while the hea
     const run = judged("fail", { status: combined(["CI Status", "success"], ["pr-verify", state, "#41: pr-verify FAIL on this head"]) });
     assert.equal(run.status, 0, state);
     assert.deepEqual(run.gh, [STATUS_READ], `a ${state} pr-verify status for #41 stands`);
-    assert.deepEqual(run.outputs, [], `a ${state} status that stands names no head to re-run`);
+    assert.deepEqual([run.outputs, run.marker], MARKED, `a ${state} status that stands still names the head, so a re-run after a failed marker upload restores rerun-ci-status's trigger`);
     assert.match(run.stdout, new RegExp(`already judged and its pr-verify status for #41 is ${state}; no status posted`), state);
   }
   for (const leg of ["SUB", "FB"]) {

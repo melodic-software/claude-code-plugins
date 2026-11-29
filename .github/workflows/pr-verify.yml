@@ -2366,6 +2366,8 @@ jobs:
               fi
               if [ -n "$posted" ]; then
                 echo "::notice title=pr-verify status::$HEAD_SHA is already judged and its pr-verify status for #${!pr} is $posted; no status posted"
+                echo "$HEAD_SHA" >"$RUNNER_TEMP/verify-status"
+                echo "marker=verify-status-${!pr}-$HEAD_SHA" >>"$GITHUB_OUTPUT"
                 exit 0
               fi
               if ! judge "${!judged:-}" "${!pr}"; then
