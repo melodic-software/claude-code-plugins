@@ -286,6 +286,7 @@ jobs:
         .github/scripts/pr-unblock/declare-test-scope.mjs
         plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py
         .github/workflows/intake-reenter.yml
+        .github/workflows/intake-triage-refine-leg.yml
         .github/workflows/intake-triage.yml
         .github/workflows/maintenance-audit-lane-runs.yml
         .github/workflows/maintenance-measure-skill-edit-pass.yml
