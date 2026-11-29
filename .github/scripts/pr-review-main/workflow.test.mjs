@@ -1689,6 +1689,21 @@ test("the prompt says a rename-only entry is unseen and a change that references
   assert.ok(prompt.indexOf("rename from") < prompt.indexOf("DIFF_PARTS"));
 });
 
+test("an owner-decided criterion loosening points at a copied loosened-check section and real context kinds", () => {
+  const flat = prompt.replace(/\s+/g, " ");
+  const rule = /A loosened review criterion the owner decided is IMPORTANT instead.*?stays CRITICAL\./.exec(flat)?.[0];
+  assert.ok(rule, "the owner-decided rule is present");
+  const [, section, file] = /the "(\w+)" section of `CRITERIA_DIR\/\.\.\/([^`]+)`/.exec(rule);
+  const criteria = readFileSync(new URL("./criteria.txt", import.meta.url), "utf8");
+  assert.ok(criteria.split("\n").some((line) => line.trim().split(/\s+/).at(-1) === `review/skills/${file}`), file);
+  const source = readFileSync(new URL(`../../../plugins/review/skills/${file}`, import.meta.url), "utf8");
+  assert.match(source, new RegExp(`^## ${section}$`, "m"));
+  const selector = readFileSync(new URL("../../actions/select-trusted-text/select-trusted-text.mjs", import.meta.url), "utf8");
+  const kinds = [...rule.matchAll(/`([a-z-]+)`(?= item|,| or)/g)].map((m) => m[1]);
+  assert.deepEqual(kinds, ["linked-issue", "linked-issue-comment", "issue-comment"]);
+  for (const kind of kinds) assert.ok(selector.includes(`"${kind}"`), kind);
+});
+
 test("each leg's kill-switch report fails on an upstream outage and passes a kill-switch stop", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "report-"));
   try {

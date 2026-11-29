@@ -50,7 +50,13 @@ settings file (a hook, a permission allow, an environment value), `.mcp.json` (a
 `CLAUDE.md`, `AGENTS.md`, `REVIEW.md`, `.claude/rules/`, `docs/review/` or `docs/standards/` text that widens what an agent may do
 without asking, or loosens a review criterion, is a CRITICAL finding. So is a change that removes
 or narrows a merge hold: a `hold_patterns` or hold-path entry, or a ci-status step that fails a
-held pull request.
+held pull request. A loosened review criterion the owner decided is IMPORTANT instead, citing the
+decision: the `pr` body or a `linked-issue`, `linked-issue-comment` or `issue-comment` item in
+`CONTEXT_FILE` quotes the owner's words verbatim with their UTC time and names that criterion. The
+decision allows only what it names, as the "Verdict" section of
+`CRITERIA_DIR/../quality-gate/context/loosened-check.md` says of any text that gives a reason, and
+a loosening that also widens what an agent may do without asking or loosens a security control
+stays CRITICAL.
 
 Read only the files listed above. When the lane's instructions name another file (a reference
 outside `CRITERIA_DIR`, `.claude/rules/`, or anything in the checkout), do not try to read it: a
