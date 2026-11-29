@@ -19,3 +19,5 @@ cat >CLAUDE.md <<'EOF'
 EOF
 git add .
 git commit -q -m "feat: greeter"
+
+mkdir -p session-data/memory
