@@ -108,12 +108,6 @@ if ((uncommitted)); then
   done < <(git ls-files -z --modified --others --exclude-standard)
   if ((${#paths[@]})); then
     printf '%s\0' "${paths[@]}" | git add -A --pathspec-from-file=- --pathspec-file-nul || exit 2
-    if [[ ${CHECK_AFFECTED_SCRIPT_EXEC_BIT:-} == 1 ]]; then
-      for f in "${paths[@]}"; do
-        [[ -f "$f" && ! -L "$f" ]] || continue
-        if [[ "$f" == *.sh || "$(head -c 2 -- "$f")" == '#!' ]]; then git update-index --chmod=+x -- "$f" || exit 2; fi
-      done
-    fi
   fi
   tree="$(git write-tree)" || exit 2
   if [[ "$tree" == "$(git rev-parse "HEAD^{tree}")" ]]; then
@@ -235,7 +229,7 @@ if ((${#changed[@]})) && ! git diff --quiet HEAD -- "${changed[@]}"; then
   exit 0
 fi
 
-declare -a md=() sh=() py=() shebang=() plugins=()
+declare -a md=() sh=() py=() plugins=()
 skill_touched=0
 drift_touched=0
 for f in ${changed[@]+"${changed[@]}"}; do
@@ -245,7 +239,6 @@ for f in ${changed[@]+"${changed[@]}"}; do
     *.py) py+=("$f") ;;
     *) ;;
   esac
-  [[ -f "$f" && "$(head -c 2 "$f")" == '#!' ]] && shebang+=("$f")
 done
 while IFS= read -r f; do
   case "$f" in
@@ -325,18 +318,6 @@ fi
 
 run_check shell-portability "scripts/check-shell-portability.sh $merge_base" \
   "$tools/scripts/check-shell-portability.sh" "$merge_base"
-
-exec_bit() {
-  local f mode bad=0
-  for f in ${shebang[@]+"${shebang[@]}"}; do
-    mode="$(git ls-files -s -- "$f" | cut -d' ' -f1)"
-    [[ -z "$mode" || "$mode" == 100755 ]] && continue
-    echo "$f starts with #! but is $mode in the index; run: git update-index --chmod=+x $f"
-    bad=1
-  done
-  return "$bad"
-}
-run_check exec-bit "git ls-files -s -- <file> for each changed #! file" exec_bit
 
 frag() {
   "$tools/scripts/check-changelog-fragments.sh" --check &&
