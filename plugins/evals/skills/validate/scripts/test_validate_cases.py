@@ -1302,6 +1302,15 @@ class PluginsContainment(ValidatorTestCase):
         write(Path(self._tmp) / ".claude-plugin" / "plugin.json", '{"name": "x"}')
         self.assert_clean(self.plugins_case('["../..", "../../stubs/b"]'))
 
+    def test_entry_outside_the_suite_covering_the_case_fails(self):
+        write(Path(self._tmp) / ".claude-plugin" / "plugin.json", '{"name": "x"}')
+        self.eval_dir = Path(self._tmp) / "evals" / "nested"
+        self.eval_dir.mkdir()
+        self.assert_fail(
+            self.plugins_case('["../../..", "../.."]'),
+            'plugins entry "../.." is not loadable: a second plugin must sit',
+        )
+
     def test_manifest_sets_the_root(self):
         write(Path(self._tmp) / ".claude-plugin" / "plugin.json", '{"name": "x"}')
         self.eval_dir = Path(self._tmp) / "evals" / "nested"
