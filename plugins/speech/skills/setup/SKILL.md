@@ -28,7 +28,7 @@ Non-interactive: never prompt. Run the action, report what it printed, stop.
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" \
-  --model-dir '${user_config.model_dir}'
+  --model-dir '${user_config.model_dir}' --openai-model '${user_config.openai_model}'
 ```
 
 Where `python3` is not on PATH, run this and the `assets.py` command below with `python`; the

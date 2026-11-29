@@ -48,7 +48,7 @@ Keep the `--model-dir` argument exactly as shown, in single quotes: it carries t
   Report both paths and the length.
 - **Exit 2:** a prerequisite is missing. The message names it: espeak-ng, the model files, or the
   Python packages. Report the message as written and stop. Do not install anything.
-  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" --model-dir '${user_config.model_dir}'`
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" --model-dir '${user_config.model_dir}' --openai-model '${user_config.openai_model}'`
   lists every gap with its remedy, and installs nothing. Where `python3` is not on PATH, run it with
   `python`. Keep `--model-dir` exactly as shown, in single quotes; the script handles an unset
   `model_dir` option.

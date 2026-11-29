@@ -1,4 +1,5 @@
 # test-scope: plugins/speech/prerequisites.json plugins/speech/requirements.txt
+import contextlib
 import hashlib
 import io
 import json
@@ -6,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -231,6 +233,75 @@ class Check(unittest.TestCase):
             status, _, detail = check.model_row(Path(tmp))
         self.assertEqual(status, "FAIL")
         self.assertIn("/speech:setup apply install-model", detail)
+
+
+class OpenAIModelRow(unittest.TestCase):
+    """The openai-model row against /v1/models/<id> answers captured from OpenAI (fixtures/openai-models.json)."""
+
+    CAPTURED = json.loads(
+        (HERE / "fixtures" / "openai-models.json").read_text(encoding="utf-8")
+    )
+
+    def row(self, case, model="gpt-realtime-2.1-mini", today="2026-11-29"):
+        reply, seen = self.CAPTURED[case], []
+
+        def fetch(req, timeout):
+            seen.append((req.full_url, req.get_header("Authorization")))
+            body = io.BytesIO(json.dumps(reply["body"]).encode())
+            if reply["status"] != 200:
+                raise urllib.error.HTTPError(
+                    req.full_url, reply["status"], "", {}, body
+                )
+            return contextlib.closing(body)
+
+        result = check.openai_model_row(model, "sk-test", fetch=fetch, today=today)
+        return result, seen
+
+    def test_a_served_model_passes(self):
+        (status, name, detail), seen = self.row("served")
+        self.assertEqual((status, name), ("PASS", "openai-model"))
+        self.assertEqual(
+            seen,
+            [
+                (
+                    "https://api.openai.com/v1/models/gpt-realtime-2.1-mini",
+                    "Bearer sk-test",
+                )
+            ],
+        )
+
+    def test_a_model_with_a_future_shutdown_date_is_info_naming_the_date(self):
+        (status, _, detail), _ = self.row("retiring", "gpt-4o-mini-tts")
+        self.assertEqual(status, "INFO")
+        self.assertIn("shuts down on 2027-01-06", detail)
+
+    def test_a_model_past_its_shutdown_date_fails(self):
+        (status, _, detail), _ = self.row("retiring", "gpt-4o-mini-tts", "2027-01-06")
+        self.assertEqual(status, "FAIL")
+        self.assertIn("shut down on 2027-01-06", detail)
+
+    def test_a_model_openai_no_longer_serves_fails(self):
+        (status, _, detail), _ = self.row("missing", "no-such-model")
+        self.assertEqual(status, "FAIL")
+        self.assertIn("no longer serves no-such-model", detail)
+
+    def test_no_key_sends_nothing(self):
+        def fetch(req, timeout):
+            raise AssertionError("no request without a key")
+
+        status, _, _ = check.openai_model_row("gpt-realtime-2.1-mini", "", fetch=fetch)
+        self.assertEqual(status, "INFO")
+
+    def test_an_unreachable_api_is_info_not_a_failure(self):
+        def fetch(req, timeout):
+            raise urllib.error.URLError("offline")
+
+        status, _, detail = check.openai_model_row(
+            "gpt-realtime-2.1-mini", "sk-test", fetch=fetch
+        )
+        self.assertEqual(
+            (status, detail), ("INFO", "gpt-realtime-2.1-mini not checked: URLError")
+        )
 
 
 if __name__ == "__main__":
