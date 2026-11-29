@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { planFiling } from "../../../plugins/improvement/scripts/filing-plan.mjs";
 import { DRIFT_TITLE } from "../intake-triage/issue-spec.mjs";
 import { budgetedClient, pages } from "../lib/github-rest.mjs";
-import { countOpen, openItemCap, SOURCE_LABEL } from "./lane.mjs";
+import { countOpen } from "../../actions/check-kill-switch/lane-gate.mjs";
+import { LANE, SOURCE_LABEL } from "./lane.mjs";
 
 const MAX_ITEMS = 10;
 const MAX_TITLE = 120;
@@ -91,11 +92,11 @@ export async function main(command, env) {
     return;
   }
   if (command !== "file") throw new Error("usage: file-findings.mjs check | file");
-  const { cap, source, warnings } = openItemCap(env.BASE_DIR);
-  for (const warning of warnings) console.log(`::warning::${warning}`);
+  if (!/^\d+$/.test(env.MAX_OPEN ?? "")) throw new Error(`MAX_OPEN ${JSON.stringify(env.MAX_OPEN)} is not the gate's lanes.${LANE}.max-open`);
+  const cap = Number(env.MAX_OPEN);
   const call = budgetedClient(env, { budget: Number(env.CALL_BUDGET ?? 40) });
   const result = await fileFindings({ items, cap, call, repository: env.REPOSITORY });
-  console.log(`::notice::architecture scan filed ${result.filed.length} of ${items.length} item(s) under ${SOURCE_LABEL} (cap ${cap} from the ${source} layer)`);
+  console.log(`::notice::architecture scan filed ${result.filed.length} of ${items.length} item(s) under ${SOURCE_LABEL} (cap ${cap} from lanes.${LANE}.max-open)`);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, summary(result));
 }
 

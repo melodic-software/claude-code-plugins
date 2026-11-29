@@ -402,6 +402,9 @@ lanes:
         needs: [fix-docs]
   pr-unblock:
     stage: fix
+    max-open: 10
+    open-label: needs-human
+    open-kind: all
     slots:
       - activity: resolve-conflicts
       - activity: apply-conflict-patch
@@ -475,8 +478,37 @@ lanes:
     stage: maintenance
     enabled: true
     every-days: 1
+    max-open: 5
+    open-label: "source: architecture-improve"
     slots:
       - activity: file-architecture-findings
+  maintenance-audit-lane-runs:
+    stage: maintenance
+  post-merge-test-mutation:
+    stage: post-merge
+    max-open: 10
+    open-label: needs-human
+    open-kind: all
+  pr-explain:
+    stage: verify
+  pr-rate-merge-risk:
+    stage: verify
+  pr-require-checks:
+    stage: verify
+  pr-review:
+    stage: verify
+  pr-review-hosted:
+    stage: review
+  pr-review-main:
+    stage: review
+  pr-review-security-hosted:
+    stage: review
+  pr-run-checks:
+    stage: verify
+  pr-run-plugin-evals:
+    stage: verify
+  pr-verify:
+    stage: verify
   work-prototype-issue:
     stage: build
     slots:

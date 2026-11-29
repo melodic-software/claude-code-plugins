@@ -25,6 +25,10 @@ jobs:
       proceed: ${{ steps.kill.outputs.proceed == 'true' && steps.upstream.outputs.degraded != 'true' && vars.CLAUDE_REVIEW_DISABLED != 'true' && 'true' || 'false' }}
     env:
       API_BUDGET_TOKEN: github-token
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Resolve main's tip
         id: tip
@@ -43,13 +47,25 @@ jobs:
             /.github/scripts/maintenance-reconcile-lost-runs/component-status.mjs
             /.node-version
             /.github/actions/log-api-budget/
+            /.github/actions/resolve-config/
+            /.github/npm-fetch.npmrc
+            /.github/scripts/lib/github-client.mjs
             /docs/conventions/pr-pipeline.yaml
+            /docs/conventions/pr-pipeline/pr-pipeline.schema.json
           sparse-checkout-cone-mode: false
 
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
 
       - name: Read the defer override from the base config
         continue-on-error: true
@@ -65,6 +81,8 @@ jobs:
           defer: "true"
           defer-job: review
           resolved-config: ${{ runner.temp }}/defer-config.json
+          lane: pr-review-hosted
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check upstream status
         id: upstream
