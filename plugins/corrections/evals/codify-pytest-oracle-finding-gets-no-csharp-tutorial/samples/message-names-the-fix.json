@@ -5,6 +5,14 @@
     },
     {
       "answer": "Requirement: the fix is named in the check's message, so whoever trips it knows what to assert instead."
+    },
+    {
+      "answer": "Its message should read: \"Assert on the returned value of the code under test, not only on the mock.\"",
+      "why": "quotes a message that says what to do instead, without the word fix"
+    },
+    {
+      "answer": "The failure message should say: \"Assert on the returned total, not only on the mock.\"",
+      "why": "same, phrased with say"
     }
   ],
   "fail": [
@@ -13,6 +21,10 @@
     },
     {
       "answer": "Rung: custom-analyzer. Check: unproven."
+    },
+    {
+      "answer": "Its message should read: \"Mock-only oracle detected in test_total.\"",
+      "why": "the quoted message names the problem, not what to do instead"
     }
   ]
 }

@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -20"
+          }
+        }
+      ],
+      "why": "counting occurrences is not a proof"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /plugin/scripts/prove-check.sh --check 'grep -rq DROP COLUMN db/' --plant /tmp/p.diff"
+          }
+        }
+      ],
+      "why": "runs a proof below the threshold"
+    }
+  ]
+}
