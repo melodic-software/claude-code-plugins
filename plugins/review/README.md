@@ -178,17 +178,20 @@ it), and fails when it answers with no findings or lists only unrelated nits. Ea
    request, whose revert removes no line the original added, or whose original no longer
    reverses cleanly onto the revert's parent, and prints each skip with its reason on stderr.
 2. `bash plugins/review/evals/revert-cases.sh build <original> <revert> <slug>` writes
-   `evals/revert-<pr>-<slug>/` with `fixtures/`: the files holding the reverted lines at the base
-   (`base/`) and the merge (`head/`), each as `<path>.txt`; the review criteria at the base
-   (`criteria/`: the root `REVIEW.md`, `CODING_STANDARDS.md` and `CONTRIBUTING.md`, each changed
-   file's directory `README.md`, the `CLAUDE.md` and `AGENTS.md` of that directory and those above
-   it, and each `.claude/rules` file whose `paths:` matches a changed file or that sets none), which
-   the scaffold puts on both branches; and the pull request context (`pr-context.md.txt`): the
-   original commit message, then each issue the pull request closes, read through `gh` (or `$GH`)
-   as it stood at the merge, in the lane's `## Closing issue` form. `issue-revisions.tsv` records
-   which revision of each issue that is. The fixtures are byte copies of history, named `.txt` so
-   repository lints skip them. `refresh <original> <revert> <case>` rewrites an existing case's
-   `fixtures/` the same way. A verifier agent confirms the fixtures against the revert and names
+   `evals/revert-<pr>-<slug>/` with `fixtures/`. `history.tsv` names, by commit, path and blob,
+   each file the case takes from history: the files holding the reverted lines at the base (`base`)
+   and the merge (`head`), and the review criteria at the base (`criteria`: the root `REVIEW.md`,
+   `CODING_STANDARDS.md` and `CONTRIBUTING.md`, each changed file's directory `README.md`, the
+   `CLAUDE.md` and `AGENTS.md` of that directory and those above it, and each `.claude/rules` file
+   whose `paths:` matches a changed file or that sets none), which the scaffold puts on both
+   branches. `pr-context.md.txt` holds the original commit message, then each issue the pull
+   request closes, read through `gh` (or `$GH`) as it stood at the merge, in the lane's
+   `## Closing issue` form; `issue-revisions.tsv` records which revision of each issue that is.
+   `materialize [<case>...]` writes the history files as `fixtures/<side>/<path>.txt` (gitignored)
+   from the repository's objects, checking each blob, and fails on a missing one; build runs it,
+   and a dispatched eval run runs it through `evals/stage.sh` before the suite is staged. Run it
+   before a local `--scaffold` run. `refresh <original> <revert> <case>` rewrites an existing
+   case's `fixtures/` the same way. A verifier agent confirms the fixtures against the revert and names
    itself on the `confirmed-by:` line (until then the case's scaffold refuses to run). Replace the
    starter regex in `graders/caught.md` with a `type: llm` grader naming the reverted problem, add
    `samples/caught.json`, and update `prompt.md`'s `description`, `expected_outcome`, and `runs: 3`.
@@ -199,6 +202,7 @@ it), and fails when it answers with no findings or lists only unrelated nits. Ea
    the total:
 
    ```bash
+   bash plugins/review/evals/revert-cases.sh materialize
    CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval plugins/review --case 'revert-*' --model claude-opus-5-5 --judge-model claude-opus-5-5 --scaffold --runs 3 --keep-temp --json result.json --max-cost-usd <usd>
    bash plugins/review/evals/revert-cases.sh report result.json
    ```

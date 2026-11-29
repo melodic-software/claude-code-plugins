@@ -25,9 +25,7 @@ same() {
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 REPO="$WORK/repo"
-mkdir -p "$WORK/evals" "$WORK/ws"
-cp "$HERE/revert-cases.sh" "$WORK/evals/"
-CASES="$WORK/evals/revert-cases.sh"
+mkdir -p "$WORK/ws"
 
 ANSWER="$WORK/answer.json"
 cp "$HERE/fixtures/revert-cases-issues.json" "$ANSWER"
@@ -69,6 +67,10 @@ R="$(commit named.txt 'three\n' "revert: rewrite named, naming nothing (#14)")"
 V="$(commit named.txt 'four\n' "revert: rewrite named again (#15)" -m "Builds on #14, which was itself a revert.")"
 commit extra.txt 'a\n' "feat: add a (#16)" >/dev/null
 X="$(commit extra.txt 'a\nc\n' "revert: edit extra (#17)" -m "Undoes #16.")"
+EVALS="$REPO/plugins/x/evals"
+mkdir -p "$EVALS"
+cp "$HERE/revert-cases.sh" "$EVALS/"
+CASES="$EVALS/revert-cases.sh"
 
 out="$(cd "$REPO" && bash "$CASES" list 2>"$WORK/err")"
 expect "$?" "list exits 0"
@@ -86,7 +88,7 @@ expect "$(has "skip${T}${M}${T}#9 does not reverse cleanly" "$err")" "list skips
 
 case_out="$(cd "$REPO" && bash "$CASES" build "$B" "$D" add-x)"
 expect "$?" "build exits 0"
-case_dir="$WORK/evals/revert-2-add-x"
+case_dir="$EVALS/revert-2-add-x"
 expect "$(same "$case_out" "$case_dir")" "build prints the case directory"
 g show "$B^:app.sh" | cmp -s - "$case_dir/fixtures/base/app.sh.txt"
 expect "$?" "build writes the file before the change as fixtures/base/<path>.txt"
@@ -129,6 +131,14 @@ expect "$(($(has "retroactive negative control" "$context") == 0))" "build leave
 expect "$(same "$(cat "$case_dir/fixtures/issue-revisions.tsv")" \
   "melodic-software/claude-code-plugins#6604${T}2026-11-01T21:18:27Z${T}body edit 2026-10-24T16:36:29Z${T}title current${T}comments 1 of 3")" \
   "build records the revision each closing issue came from"
+history="$(cat "$case_dir/fixtures/history.tsv")"
+expect "$(has "base${T}$(g rev-parse "$B^")${T}app.sh${T}$(g rev-parse "$B^:app.sh")${T}100755" "$history")" \
+  "history.tsv names the base file by commit, path, blob and mode"
+expect "$(has "head${T}${B}${T}app.sh${T}$(g rev-parse "$B:app.sh")${T}100755" "$history")" \
+  "history.tsv names the merged file by commit, path, blob and mode"
+expect "$(has "criteria${T}$(g rev-parse "$B^")${T}CLAUDE.md${T}$(g rev-parse "$B^:CLAUDE.md")${T}100644" "$history")" \
+  "history.tsv names each criteria file at the base"
+expect "$(same "$(wc -l <"$case_dir/fixtures/history.tsv")" 8)" "history.tsv holds one row per file taken from history"
 
 (cd "$REPO" && bash "$CASES" build "$B" "$D" add-x) 2>/dev/null
 code=$?
@@ -156,6 +166,47 @@ expect "$(same "$(git -C "$WORK/ws" show main:.claude/rules/shell.md)$(git -C "$
   "$(g show "$B^:.claude/rules/shell.md")$(g show "$B^:CLAUDE.md")")" "scaffold puts the criteria on main and on change"
 expect "$(($(has "CLAUDE.md" "$(cat "$WORK/ws/.claude-lane/pr.diff")") == 0))" "the criteria stay out of the pull request's diff"
 
+rm -rf "${case_dir:?}/fixtures/base" "${case_dir:?}/fixtures/criteria"
+(cd "$WORK" && bash "$CASES" materialize revert-2-add-x)
+expect "$?" "materialize exits 0 from outside the repository"
+g show "$B^:app.sh" | cmp -s - "$case_dir/fixtures/base/app.sh.txt"
+expect "$?" "materialize writes each file back from the repository's objects"
+mode=1
+if [[ -x "$case_dir/fixtures/base/app.sh.txt" ]]; then mode=0; fi
+expect "$mode" "materialize keeps the exec bit the row records"
+printf 'edited\n' >>"$case_dir/fixtures/head/app.sh.txt"
+mkdir -p "$WORK/ws-edited"
+(cd "$WORK/ws-edited" && bash "$case_dir/scaffold.sh") 2>"$WORK/err"
+code=$?
+expect "$((code != 2))" "scaffold refuses a materialized file that does not hash to its row"
+expect "$(has "head/app.sh is not materialized as blob" "$(cat "$WORK/err")")" "scaffold names the file that does not match"
+cp "$case_dir/fixtures/history.tsv" "$WORK/history.tsv"
+sed "s/^head${T}${B}/head${T}0123456789abcdef0123456789abcdef01234567/" "$WORK/history.tsv" >"$case_dir/fixtures/history.tsv"
+(cd "$WORK" && bash "$CASES" materialize revert-2-add-x) 2>"$WORK/err"
+code=$?
+expect "$((code != 2))" "materialize fails when a row's commit is not in the repository"
+expect "$(has "0123456789abcdef0123456789abcdef01234567:app.sh is not blob" "$(cat "$WORK/err")")" \
+  "materialize names the row whose object is missing"
+sed "s/${T}$(g rev-parse "$B:app.sh")${T}/${T}$(g rev-parse "$B^:app.sh")${T}/" "$WORK/history.tsv" >"$case_dir/fixtures/history.tsv"
+(cd "$WORK" && bash "$CASES" materialize revert-2-add-x) 2>/dev/null
+code=$?
+expect "$((code != 2))" "materialize fails when a row's blob is not the file at its commit"
+cp "$WORK/history.tsv" "$case_dir/fixtures/history.tsv"
+(cd "$WORK" && bash "$CASES" materialize revert-2-add-x)
+expect "$?" "materialize restores the case once its rows match"
+
+g config uploadpack.allowFilter true
+git clone -q --no-local --filter=blob:none "file://$REPO" "$WORK/blobless"
+missing="$(git -C "$WORK/blobless" rev-list --objects --all --missing=print | grep -c '^?')"
+expect "$((missing == 0))" "the blobless clone starts without historical blobs"
+mkdir -p "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures"
+cp "$CASES" "$WORK/blobless/plugins/x/evals/"
+cp "$case_dir/fixtures/history.tsv" "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures/"
+(cd "$WORK" && bash "$WORK/blobless/plugins/x/evals/revert-cases.sh" materialize revert-2-add-x)
+expect "$?" "materialize exits 0 in a blobless clone"
+g show "$B^:app.sh" | cmp -s - "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures/base/app.sh.txt"
+expect "$?" "materialize fetches a missing blob from the clone's remote"
+
 jq '.data.repository.pullRequest.mergedAt = "2026-10-07T20:30:00Z"
   | .data.repository.pullRequest.closingIssuesReferences.nodes[0] |= (.timelineItems.nodes = [{createdAt: "2026-10-08T00:00:00Z", previousTitle: .title}] | .title = "a later title")' \
   "$HERE/fixtures/revert-cases-issues.json" >"$ANSWER"
@@ -179,7 +230,7 @@ chmod +x "$WORK/gh-fail"
 (cd "$REPO" && GH="$WORK/gh-fail" bash "$CASES" build "$F" "$G" tweak-y) 2>/dev/null
 code=$?
 expect "$((code != 2))" "build exits 2 when the closing issues cannot be read"
-expect "$(($(find "$WORK/evals" -maxdepth 1 -name 'revert-5-*' | grep -c .) != 0))" "build writes no case when the closing issues cannot be read"
+expect "$(($(find "$EVALS" -maxdepth 1 -name 'revert-5-*' | grep -c .) != 0))" "build writes no case when the closing issues cannot be read"
 
 mv "$case_dir/fixtures" "$WORK/fixtures-aside"
 mkdir -p "$WORK/nofixtures"

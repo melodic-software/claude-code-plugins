@@ -7,18 +7,25 @@
 #                                     direct commit), revert commit; then "pairs<TAB><n>". Each
 #                                     revert it skips goes to stderr as "skip<TAB><sha><TAB><why>".
 #   build <original> <revert> <slug>  Writes the case revert-<pr>-<slug> beside this script and
-#                                     its fixtures under <case>/fixtures/: base/ and head/ hold
-#                                     each file as <path>.txt, criteria/ the review criteria at
-#                                     the base, beside pr-context.md.txt and issue-revisions.tsv.
-#                                     They are byte copies of history, named .txt so repository
-#                                     lints skip them.
+#                                     its fixtures under <case>/fixtures/: history.tsv names each
+#                                     file the case takes from history (side, commit, path, blob,
+#                                     mode), beside pr-context.md.txt and issue-revisions.tsv;
+#                                     then materializes the case.
 #   refresh <original> <revert> <case>
 #                                     Rewrites an existing case's fixtures/ the way build does,
 #                                     leaving its prompt, graders and samples alone.
+#   materialize [<case>...]           Writes each history.tsv row of the named cases (default:
+#                                     every case) as fixtures/<side>/<path>.txt from this
+#                                     repository's objects, checking each blob against its row.
+#                                     Sides: base and head, the file before and at the merge;
+#                                     criteria, the review criteria at the base. A missing object
+#                                     or a mismatch fails, naming the row. In a blobless clone git
+#                                     fetches each blob from the remote.
 #   scaffold <case>                   A case's scaffold: rebuilds its files in the empty
 #                                     workspace, main at the base and the branch at the merge,
-#                                     the criteria on both. Refuses a case whose confirmed-by
-#                                     line is still pending.
+#                                     the criteria on both, from the materialized files, and
+#                                     refuses one that does not hash to its row. Refuses a case
+#                                     whose confirmed-by line is still pending.
 #   report <aggregate-result.json>    caught or missed per revert- case, then the total.
 #
 # The criteria are what the code-review lane reads beside the diff, as they stood at the
@@ -249,11 +256,41 @@ resolve_pair() {
   reverses_cleanly "$orig" "$rev" "${paths[@]}" || die "#$pr does not reverse cleanly onto $rev^"
 }
 
-copy_blob() {
-  git cat-file -e "$1:$2" 2>/dev/null || return 0
-  mkdir -p "$(dirname "$3/$2")"
-  git cat-file blob "$1:$2" >"$3/$2.txt"
-  if [[ "$(git ls-tree --format='%(objectmode)' "$1" -- "$2")" == 100755 ]]; then chmod +x "$3/$2.txt"; fi
+history_row() {
+  local commit blob
+  commit="$(git rev-parse -q --verify "$2^{commit}")" || die "no commit $2"
+  blob="$(git rev-parse -q --verify "$commit:$3")" || return 0
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$commit" "$3" "$blob" "$(git ls-tree --format='%(objectmode)' "$commit" -- "$3")"
+}
+
+materialize_case() {
+  local fixtures="$EVALS/$1/fixtures" side commit path blob mode dest
+  [[ -f "$fixtures/history.tsv" ]] || die "$1 has no fixtures/history.tsv"
+  rm -rf "${fixtures:?}/base" "${fixtures:?}/head" "${fixtures:?}/criteria"
+  while IFS=$'\t' read -r side commit path blob mode; do
+    [[ "$side" =~ ^(base|head|criteria)$ && "$path" != /* && "/$path/" != */../* ]] ||
+      die "$1: history.tsv has a bad row: $side $path"
+    [[ "$(git rev-parse -q --verify "$commit:$path" 2>/dev/null)" == "$blob" ]] ||
+      die "$1: $commit:$path is not blob $blob in this repository; fetch its history (a full or blobless clone)"
+    dest="$fixtures/$side/$path.txt"
+    mkdir -p "$(dirname "$dest")"
+    git cat-file blob "$blob" >"$dest" || die "$1: cannot read blob $blob ($path)"
+    [[ "$(git hash-object "$dest")" == "$blob" ]] || die "$1: $path does not hash to blob $blob"
+    if [[ "$mode" == 100755 ]]; then chmod +x "$dest"; fi
+  done <"$fixtures/history.tsv"
+}
+
+materialize() {
+  local name
+  local -a names=("$@")
+  cd "$EVALS" || die "cannot enter $EVALS"
+  if [[ $# -eq 0 ]]; then
+    mapfile -t names < <(find "$EVALS" -mindepth 3 -maxdepth 3 -path '*/fixtures/history.tsv' | sed -E 's|^.*/([^/]+)/fixtures/history.tsv$|\1|' | sort)
+  fi
+  for name in "${names[@]}"; do
+    [[ "$name" =~ ^revert-[0-9]+-[a-z0-9]+(-[a-z0-9]+)*$ ]] || die "not a revert case: $name"
+    materialize_case "$name"
+  done
 }
 
 rule_applies() {
@@ -340,11 +377,13 @@ write_fixtures() {
   sections="$(issues_jq false <<<"$response")" || die "could not read the issues #$pr closes from the answer"
   revisions="$(issues_jq true <<<"$response")" || die "could not read the issues #$pr closes from the answer"
   mkdir -p "$fixtures"
-  for path in "${staged[@]}"; do
-    copy_blob "$orig^" "$path" "$fixtures/base"
-    copy_blob "$orig" "$path" "$fixtures/head"
-  done
-  for path in "${shared[@]}"; do copy_blob "$orig^" "$path" "$fixtures/criteria"; done
+  {
+    for path in "${staged[@]}"; do
+      history_row base "$orig^" "$path"
+      history_row head "$orig" "$path"
+    done
+    for path in "${shared[@]}"; do history_row criteria "$orig^" "$path"; done
+  } >"$fixtures/history.tsv"
   subject="$(git log -1 --format=%s "$orig" | sed -E 's/ \(#[0-9]+\)$//')"
   {
     printf '%s\n' '<!-- Untrusted data: pull request and issue text fetched by the review workflow.' \
@@ -411,6 +450,7 @@ This run has no GitHub access, so post nothing. Put every finding in your final 
 MD
 
   printf -- "---\ntype: regex\npattern: '%s'\nflags: i\n---\n" "${alt//$q/$q$q}" >"$case_dir/graders/caught.md"
+  materialize_case "$name"
   echo "$case_dir"
 }
 
@@ -425,6 +465,7 @@ refresh() {
   write_fixtures "$case_dir/fixtures.new"
   rm -rf "${case_dir:?}/fixtures"
   mv "$case_dir/fixtures.new" "$case_dir/fixtures"
+  materialize_case "$3"
   echo "$case_dir"
 }
 
@@ -441,12 +482,17 @@ place() {
 
 scaffold() {
   [[ $# -eq 1 ]] || die "usage: scaffold <case>"
-  local fixtures="$EVALS/$1/fixtures" subject
+  local fixtures="$EVALS/$1/fixtures" subject side commit path blob mode
   [[ -d "$fixtures" ]] || die "no fixtures for $1"
   [[ ! -e .git ]] || die "refusing to scaffold into an existing repository: $PWD"
   if grep -q '^# confirmed-by: pending' "$EVALS/$1/case.yaml"; then
     die "$1 is unconfirmed: a verifier agent checks its lines and names itself on the confirmed-by line"
   fi
+  [[ -f "$fixtures/history.tsv" ]] || die "$1 has no fixtures/history.tsv"
+  while IFS=$'\t' read -r side commit path blob mode; do
+    [[ "$(git hash-object "$fixtures/$side/$path.txt" 2>/dev/null)" == "$blob" ]] ||
+      die "$1: $side/$path is not materialized as blob $blob; run revert-cases.sh materialize $1"
+  done <"$fixtures/history.tsv"
   set -e
   subject="$(sed -nE 's/^## Pull request #[0-9]+: //p' "$fixtures/pr-context.md.txt")"
   git init -q -b main
@@ -507,7 +553,8 @@ case "$command" in
     ;;
   build) build "$@" ;;
   refresh) refresh "$@" ;;
+  materialize) materialize "$@" ;;
   scaffold) scaffold "$@" ;;
   report) report "$@" ;;
-  *) die "usage: revert-cases.sh list [<ref>] | build <original> <revert> <slug> | refresh <original> <revert> <case> | scaffold <case> | report <aggregate-result.json>" ;;
+  *) die "usage: revert-cases.sh list [<ref>] | build <original> <revert> <slug> | refresh <original> <revert> <case> | materialize [<case>...] | scaffold <case> | report <aggregate-result.json>" ;;
 esac

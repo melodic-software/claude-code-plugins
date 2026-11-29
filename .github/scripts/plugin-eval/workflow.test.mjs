@@ -296,6 +296,12 @@ test("cases input reaches stage-suites and run-eval through env, and rejects cas
   }
 });
 
+test("the default branch is checked out with its history, and its stage hooks run before the runner is isolated", () => {
+  assert.match(step("Check out the default branch"), /path: \.base\n {10}fetch-depth: 0\n {10}filter: blob:none\n {10}persist-credentials: false\n/);
+  assert.match(step("Validate and stage the suites"), /RUN_STAGE_HOOKS: \$\{\{ inputs\.event-name != 'workflow_run' \}\}\n/);
+  assert.ok(legText.indexOf("- name: Validate and stage the suites") < legText.indexOf("- name: Isolate the runner"));
+});
+
 test("stage-suites.sh stages evals-selected when CASES is set on a non-deterministic run and passes --cases on a deterministic run", () => {
   const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
   const stageScript = fileURLToPath(new URL("./stage-suites.sh", import.meta.url));
@@ -341,6 +347,18 @@ test("stage-suites.sh stages evals-selected when CASES is set on a non-determini
     assert.match(detSelected.output, /root\/plugins\/demo\tevals-deterministic\n/);
     assert.ok(existsSync(join(plugin, "evals-deterministic/det/graders/says-hi.md")));
     assert.ok(!existsSync(join(plugin, "evals-deterministic/judged")));
+
+    write("evals/stage.sh", 'echo staged >"$(dirname "${BASH_SOURCE[0]}")/judged/made.txt"\n');
+    const unhooked = runStage({ DETERMINISTIC: "false", CASES: "judged" });
+    assert.equal(unhooked.res.status, 0, unhooked.res.stderr);
+    assert.ok(!existsSync(join(plugin, "evals/judged/made.txt")), "stage.sh runs only when RUN_STAGE_HOOKS is true");
+    const hooked = runStage({ DETERMINISTIC: "false", CASES: "judged", RUN_STAGE_HOOKS: "true" });
+    assert.equal(hooked.res.status, 0, hooked.res.stderr);
+    assert.ok(existsSync(join(plugin, "evals-selected/judged/made.txt")), "stage.sh runs before the suite is staged");
+    write("evals/stage.sh", "exit 3\n");
+    const failed = runStage({ DETERMINISTIC: "false", CASES: "judged", RUN_STAGE_HOOKS: "true" });
+    assert.equal(failed.res.status, 1);
+    assert.match(failed.res.stdout, /::error::plugins\/demo\/evals\/stage\.sh failed, so no eval runs/);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
