@@ -679,7 +679,7 @@ async function admitDeferred({ github, repo, humans, bot, gate, appId, admission
       }
       const { reason, held, kept, stale, notReady, deferred, current, lower } = await refusal({ github, repo, number, humans, closes, bot, appId, events, statusOf });
       if (humans.has(mark.actor?.id) && lower.includes(READY) && !held && current.state === "open") {
-        await admitMarked({ github, repo, number, issue: current, names: lower, events, humans, bot, appId, closes, gate, admission, doneBy, writer });
+        await admitMarked({ github, repo, number, issue: current, names: lower, events, humans, bot, appId, closes, gate, admission, doneBy, writer, statusOf });
         continue;
       }
       const pulls = reason === null ? await openPullsFor(github, repo, number) : [];
@@ -791,7 +791,7 @@ async function issueVerdict({ github, repo, number, humans, appId, dimensionsCon
 
 export const skipText = (reason) => `Left out of admission: ${reason}, so work-unblock took its Work status off \`deferred\`.`;
 
-async function admissionDecision({ github, repo, number, issue, names, events, humans, bot, appId, closes, admission, doneBy }) {
+async function admissionDecision({ github, repo, number, issue, names, events, humans, bot, appId, closes, admission, doneBy, statusOf }) {
   const { rules, dimensionsConfig, webHosts, fieldSetters } = await admission();
   const verdict = await issueVerdict({ github, repo, number, humans, appId, dimensionsConfig, fieldSetters });
   const facts = await admissionFacts({
@@ -804,6 +804,7 @@ async function admissionDecision({ github, repo, number, issue, names, events, h
     appId,
     isTrusted: (blocker, options) => trustedClose({ github, repo, number: blocker, humans, closes, bot, blocker: options?.blocker === true }),
     doneBy,
+    statusOf,
   });
   const unset = untrustedReady(events, { bot, humans });
   const decision = unset === null ? decide({ ...facts, verdict, rules, humans, appId, repository: repo, webHosts }) : { verdict: "skip", reasons: [unset] };
@@ -861,9 +862,9 @@ async function refuseDeferred({ github, repo, number, comments, reasons, labels,
   return false;
 }
 
-async function admitMarked({ github, repo, number, issue, names, events, humans, bot, appId, closes, gate, admission, doneBy, writer = NO_WRITER }) {
+async function admitMarked({ github, repo, number, issue, names, events, humans, bot, appId, closes, gate, admission, doneBy, writer = NO_WRITER, statusOf }) {
   const base = `/repos/${repo}/issues/${number}`;
-  const { decision, facts } = await admissionDecision({ github, repo, number, issue, names, events, humans, bot, appId, closes, admission, doneBy });
+  const { decision, facts } = await admissionDecision({ github, repo, number, issue, names, events, humans, bot, appId, closes, admission, doneBy, statusOf });
   const reasons = decision.reasons.join("; ");
   if (decision.verdict === "admit") {
     console.log(`label-unblocked: #${number}, marked by a person, passes the admission rules`);
@@ -983,7 +984,7 @@ async function readmitReady({ github, repo, listed: open, names = labelNames, hu
         console.log(`label-unblocked: #${number} left as is: ${settled}`);
         continue;
       }
-      const { decision, facts } = await admissionDecision({ github, repo, number, issue, names: labels, events, humans, bot, appId, closes, admission, doneBy });
+      const { decision, facts } = await admissionDecision({ github, repo, number, issue, names: labels, events, humans, bot, appId, closes, admission, doneBy, statusOf });
       const reasons = decision.reasons.join("; ");
       if (decision.verdict === "admit" || decision.verdict === "refuse" || (decision.verdict === "wait" && decision.pulls.length > 0)) {
         decided += 1;
