@@ -308,8 +308,8 @@ jobs:
       case: ${{ inputs.case }}
       cases: ${{ inputs.cases }}
       tags: ${{ inputs.tag }}
-      runs: ${{ fromJSON(inputs.runs || 1) }}
-      max-cost-usd: ${{ fromJSON(inputs.max-cost-usd || 5) }}
+      runs: ${{ inputs.runs || 1 }}
+      max-cost-usd: ${{ inputs.max-cost-usd || 5 }}
       deterministic-only: ${{ inputs.deterministic-only == true }}
       allow-tools: ${{ inputs.allow-tools }}
       allow-real-servers: ${{ inputs.allow-real-servers == true }}
@@ -343,8 +343,8 @@ jobs:
       case: ${{ inputs.case }}
       cases: ${{ inputs.cases }}
       tags: ${{ inputs.tag }}
-      runs: ${{ fromJSON(inputs.runs || 1) }}
-      max-cost-usd: ${{ fromJSON(inputs.max-cost-usd || 5) }}
+      runs: ${{ inputs.runs || 1 }}
+      max-cost-usd: ${{ inputs.max-cost-usd || 5 }}
       deterministic-only: ${{ inputs.deterministic-only == true }}
       allow-tools: ${{ inputs.allow-tools }}
       allow-real-servers: ${{ inputs.allow-real-servers == true }}
