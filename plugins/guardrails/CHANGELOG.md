@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.2] - 2026-11-29
+
+### Fixed
+
+- `block-root-delete-target` now refuses an `eval` whose quoted operand holds a command substitution, such as `eval "$(…)"`, `` eval "`…`" `` or `eval '$(…)'`, whatever the substitution prints. Before, `eval "$(cat <<'EOF' … EOF)"` and `eval "$(echo 'rm -rf /')"` ran a root delete unchecked. The guard does not read the substitution's output, so an `eval` of an ordinary delete printed this way, such as `eval "$(echo 'rm -rf ./build')"`, is refused too: run the command directly instead. The unquoted `eval $(…)` form is not covered ([#19918](https://github.com/melodic-software/claude-code-plugins/issues/19918)).
+
 ## [5.6.1] - 2026-11-29
 
 ### Fixed
