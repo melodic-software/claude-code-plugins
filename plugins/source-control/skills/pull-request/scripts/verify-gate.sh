@@ -7,16 +7,23 @@ usage() {
 verify-gate.sh: bind the ready flip's verify result to the head commit.
 
 Usage:
-  verify-gate.sh run    --head <sha> --base <commit-ish> [--dir <tree>] -- <command> [args...]
+  verify-gate.sh run    --head <sha> [--base <commit-ish>] [--dir <tree>] -- <command> [args...]
   verify-gate.sh record --head <sha> --result pass|fail|skipped [--dir <checkout>]
   verify-gate.sh record --from-pre-ready --repo <owner/repo> --base <b> --head <sha> [--dir <checkout>]
   verify-gate.sh check  --head <sha> [--dir <checkout>]
 
   run               run <command> in the tree at <sha> and record its result: `pass` on exit 0;
-                    on a failure, run it again in a throwaway worktree at the merge-base of
-                    <sha> and --base, and record `base-fail` when the same set of tests
-                    fails there (by failing test names, or by the same exit status
-                    when neither run's output names a failing test), otherwise `fail`
+                    on a failure with --base, run it again in a throwaway worktree at the
+                    merge-base of <sha> and --base, and record `base-fail` only when both runs
+                    exit with the same status and fail the same tests: the same sorted list of
+                    failing test names, duplicates included, from the output forms the gate
+                    reads (TAP, pytest, go, Pester, dotnet, spec reporters, `FAIL: [n] name`,
+                    `FAIL <name> (exit N)`); output in any other form is not compared. When
+                    neither run names a failing test, the logs must match once tree paths,
+                    40-hex shas, durations and color codes are normalized, and an exit of 2,
+                    126, 127 or 128 and above records `fail`. Anything else records `fail`;
+                    without --base a failure records `fail`. The command must not name the
+                    tree's path: any argument containing it as a substring is refused
   --head            the head commit the result binds to
   --result          the verify gate's result
   --from-pre-ready  record `skipped` only when the base's `pre_ready` turns verify off
@@ -84,7 +91,6 @@ done
 [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || die 1 "--head must be a full 40-character commit sha"
 if [[ "$CMD" == run ]]; then
   (($# > 0)) || die 1 "run needs a command after --"
-  [[ -n "$BASE" ]] || die 1 "run needs --base"
   [[ -z "$RESULT" && "$FROM_PRE_READY" == 0 && -z "$REPO" ]] || die 1 "run takes no --result, --from-pre-ready or --repo"
 elif ((FROM_PRE_READY)); then
   [[ "$CMD" == record ]] || die 1 "--from-pre-ready is a record option"
@@ -108,36 +114,82 @@ store() {
   printf '%s\n' "$@" >"$file" || die 2 "cannot write $file"
 }
 
-failing_names() {
-  awk '
-    { gsub(/\033\[[0-9;]*[A-Za-z]/, ""); sub(/[ \t\r]+$/, ""); n = "" }
-    /^[ \t]*not ok [0-9]+/ {
-      if (toupper($0) ~ /# *(TODO|SKIP)/) next
-      n = $0; sub(/^[ \t]*not ok [0-9]+( -)? */, "", n)
-    }
-    /^(FAILED|ERROR) [^ ]/ { n = $0; sub(/^[A-Z]+ /, "", n); sub(/ - .*$/, "", n) }
-    /^[ \t]*--- FAIL: / { n = $0; sub(/^[ \t]*--- FAIL: /, "", n); sub(/ \(.*$/, "", n) }
-    /^FAIL: \[[0-9]+\] / { n = $0; sub(/^FAIL: \[[0-9]+\] /, "", n); sub(/ — .*$/, "", n) }
-    /^FAIL [^ ]+ \(exit [0-9]+\)/ { n = $0; sub(/^FAIL /, "", n); sub(/ \(exit .*$/, "", n) }
-    /^[ \t]*\[-\] / { n = $0; sub(/^[ \t]*\[-\] /, "", n); sub(/ [0-9.]+ ?m?s( \(.*\))?$/, "", n) }
-    /^[ \t]*Failed [^ ]+ \[/ { n = $0; sub(/^[ \t]*Failed /, "", n); sub(/ \[.*$/, "", n) }
-    /^[ \t]*(✖|✕|×) / { n = $0; sub(/^[ \t]*(✖|✕|×) /, "", n); sub(/ \([0-9.]+ ?m?s\)$/, "", n) }
-    n != "" { print n }
-  ' "$1" | LC_ALL=C sort -u
+store_from() {
+  mkdir -p "$dir" || die 2 "cannot create $dir"
+  cp "$1" "$file" || die 2 "cannot write $file"
 }
 
-base_fail_line() {
-  local head="$1" base="$2" method="$3" shown n
-  shift 3
-  n=$#
-  if [[ "$method" == names ]]; then
-    shown=$(printf '%s, ' "${@:1:10}")
-    shown="${shown%, }"
-    ((n <= 10)) || shown+=" and $((n - 10)) more"
-    printf 'verify: base-fail on head %s: the same %d test(s) fail on base %s (compared by failing test names): %s\n' "$head" "$n" "$base" "$shown"
-  else
-    printf 'verify: base-fail on head %s: the command fails with the same exit status on base %s (compared by exit status: no failing test names in the output)\n' "$head" "$base"
-  fi
+failing_names() {
+  awk '
+    {
+      gsub(/\033\][^\007\033]*(\007|\033\\)/, "")
+      gsub(/\033\[[0-9;?]*[A-Za-z]/, "")
+      sub(/[ \t\r]+$/, "")
+      n = ""
+      d = ""
+      if ($0 ~ /^[ \t]*not ok [0-9]+/) {
+        if (toupper($0) ~ /# *(TODO|SKIP)/) next
+        n = $0; sub(/^[ \t]*not ok [0-9]+( -)? */, "", n)
+      } else if ($0 ~ /^(FAILED|ERROR) /) {
+        n = $0; sub(/^[A-Z]+ /, "", n)
+        if ((i = index(n, " - ")) > 0) { d = substr(n, i + 3); n = substr(n, 1, i - 1) }
+      } else if ($0 ~ /^[ \t]*--- FAIL:/) {
+        n = $0; sub(/^[ \t]*--- FAIL: */, "", n); sub(/ \(.*$/, "", n)
+      } else if ($0 ~ /^FAIL: \[[0-9]+\]/) {
+        n = $0; sub(/^FAIL: \[[0-9]+\] */, "", n)
+        if ((i = index(n, " — ")) > 0) { d = substr(n, i + length(" — ")); n = substr(n, 1, i - 1) }
+      } else if ($0 ~ /^FAIL [^ ]+ \(exit [0-9]+\)/) {
+        n = $0; sub(/^FAIL /, "", n); sub(/ \(exit .*$/, "", n)
+      } else if ($0 ~ /^[ \t]*\[-\]/) {
+        n = $0; sub(/^[ \t]*\[-\] */, "", n); sub(/ [0-9.]+ ?m?s( \(.*\))?$/, "", n)
+      } else if ($0 ~ /^[ \t]*Failed [^ ]+ \[/) {
+        n = $0; sub(/^[ \t]*Failed /, "", n); sub(/ \[.*$/, "", n)
+      } else if ($0 ~ /^[ \t]*(✖|✕|×)( |$)/) {
+        n = $0; sub(/^[ \t]*(✖|✕|×) */, "", n); sub(/ \([0-9.]+ ?m?s\)$/, "", n)
+      } else next
+      if (n == "") n = "<unnamed>"
+      print n "\t" d
+    }
+  ' "$1"
+}
+
+normalize() {
+  local -a paths
+  mapfile -t paths < <(printf '%s\n' "$tree" "$real_tree" "$base_tree" "$real_base" | awk '{ print length($0) "\t" $0 }' | sort -rn | cut -f2-)
+  P1="${paths[0]}" P2="${paths[1]}" P3="${paths[2]}" P4="${paths[3]}" awk '
+    function rep(s, f, t, i, o) {
+      o = ""
+      while (f != "" && (i = index(s, f)) > 0) { o = o substr(s, 1, i - 1) t; s = substr(s, i + length(f)) }
+      return o s
+    }
+    {
+      gsub(/\033\][^\007\033]*(\007|\033\\)/, "")
+      gsub(/\033\[[0-9;?]*[A-Za-z]/, "")
+      for (k = 1; k <= 4; k++) $0 = rep($0, ENVIRON["P" k], "<tree>")
+      print
+    }' "$1" | sed -E 's/[0-9a-f]{40}/<sha>/g; s/[0-9]+(\.[0-9]+)? ?(ns|us|µs|ms|s|m|h)([^[:alnum:]]|$)/<duration>\3/g'
+}
+
+report() {
+  awk -F '\t' -v head="$HEAD_SHA" '
+    NR == 2 { base = substr($0, 6) }
+    NR == 3 { method = substr($0, 8) }
+    /^failing / { names[++n] = substr($0, 9) }
+    /^detail-head / { dh[substr($1, 13)] = $2 }
+    /^detail-base / { db[substr($1, 13)] = $2 }
+    END {
+      if (method != "names") {
+        printf "verify: base-fail on head %s: the same %s and the same normalized output on base %s (compared by exit status and output: no failing test names in the output)\n", head, method, base
+        exit
+      }
+      for (i = 1; i <= n && i <= 10; i++) {
+        x = names[i]
+        if ((x in dh) || (x in db)) x = x " [head: " dh[x] "; base: " db[x] "]"
+        s = s (i > 1 ? ", " : "") x
+      }
+      if (n > 10) s = s " and " (n - 10) " more"
+      printf "verify: base-fail on head %s: the same %d failing test(s) and exit status on base %s (compared by failing test names; details are shown, not compared): %s\n", head, n, base, s
+    }' "$file"
 }
 
 if [[ "$CMD" == run ]]; then
@@ -150,8 +202,8 @@ if [[ "$CMD" == run ]]; then
   done
   unset CHECK_DATA_ROOT
   work=$(mktemp -d) || die 2 "cannot make a temp directory"
-  base_tree="$work/base"
-  trap '[[ ! -d "$base_tree" ]] || git -C "$tree" worktree remove --force "$base_tree" >/dev/null 2>&1 || git -C "$tree" worktree prune >/dev/null 2>&1; rm -rf "$work"' EXIT
+  base_tree="$work/base" real_base=""
+  trap 'rm -rf "$work"; git -C "$tree" worktree prune >/dev/null 2>&1' EXIT
   (cd "$tree" && "$@") 2>&1 | tee "$work/head.log"
   head_rc=${PIPESTATUS[0]}
   if ((head_rc == 0)); then
@@ -163,29 +215,42 @@ if [[ "$CMD" == run ]]; then
     store fail
     exit 3
   }
+  [[ -n "$BASE" ]] || refuse "no --base, so the failure is not compared with the base"
   base_sha=$(git -C "$tree" merge-base "$BASE" HEAD 2>/dev/null) || refuse "no merge-base with $(printf '%q' "$BASE") to compare against"
   [[ "$base_sha" != "$HEAD_SHA" ]] || refuse "the head is the base, so nothing predates it"
   git -C "$tree" -c core.hooksPath=/dev/null worktree add --quiet --detach "$base_tree" "$base_sha" >/dev/null 2>&1 ||
     refuse "cannot check out base $base_sha in a throwaway worktree"
+  real_base=$(cd "$base_tree" && pwd -P)
   printf 'verify-gate: head %s failed (exit %s); running the same command on base %s\n' "$HEAD_SHA" "$head_rc" "$base_sha" >&2
   (cd "$base_tree" && "$@") >"$work/base.log" 2>&1
   base_rc=$?
   ((base_rc != 0)) || refuse "the command passes on base $base_sha"
-  mapfile -t head_names < <(failing_names "$work/head.log")
-  mapfile -t base_names < <(failing_names "$work/base.log")
-  if ((${#head_names[@]})); then
-    mapfile -t new < <(LC_ALL=C comm -23 <(printf '%s\n' "${head_names[@]}") <(printf '%s\n' ${base_names[@]+"${base_names[@]}"}))
-    ((${#new[@]} == 0)) || refuse "$(printf '%d failing test(s) do not fail on base %s: ' "${#new[@]}" "$base_sha")$(printf '%s, ' "${new[@]}" | sed 's/, $//')"
-    ((${#base_names[@]} == ${#head_names[@]})) ||
-      refuse "base $base_sha fails $((${#base_names[@]} - ${#head_names[@]})) test(s) the head does not, so the failing sets differ"
-    store base-fail "base $base_sha" "method names" "${head_names[@]/#/failing }"
-    base_fail_line "$HEAD_SHA" "$base_sha" names "${head_names[@]}"
+  ((base_rc == head_rc)) || refuse "base $base_sha fails with exit $base_rc, not $head_rc"
+  failing_names "$work/head.log" >"$work/head.names"
+  failing_names "$work/base.log" >"$work/base.names"
+  if [[ -s "$work/head.names" || -s "$work/base.names" ]]; then
+    cut -f1 "$work/head.names" | LC_ALL=C sort >"$work/head.sorted"
+    cut -f1 "$work/base.names" | LC_ALL=C sort >"$work/base.sorted"
+    if ! cmp -s "$work/head.sorted" "$work/base.sorted"; then
+      only_head=$(LC_ALL=C comm -23 "$work/head.sorted" "$work/base.sorted" | paste -sd ',' - | sed 's/,/, /g')
+      only_base=$(LC_ALL=C comm -13 "$work/head.sorted" "$work/base.sorted" | paste -sd ',' - | sed 's/,/, /g')
+      refuse "the failing tests differ from base $base_sha (head only: ${only_head:-none}; base only: ${only_base:-none})"
+    fi
+    {
+      printf '%s\n' base-fail "base $base_sha" "method names"
+      sed 's/^/failing /' "$work/head.sorted"
+      awk -F '\t' '$2 != "" && !seen[$1]++ { print "detail-head " $1 "\t" $2 }' "$work/head.names"
+      awk -F '\t' '$2 != "" && !seen[$1]++ { print "detail-base " $1 "\t" $2 }' "$work/base.names"
+    } >"$work/record"
   else
-    ((${#base_names[@]} == 0)) || refuse "the head names no failing test but base $base_sha does"
-    ((base_rc == head_rc)) || refuse "base $base_sha fails with exit $base_rc, not $head_rc, and neither run names a failing test"
-    store base-fail "base $base_sha" "method exit $head_rc"
-    base_fail_line "$HEAD_SHA" "$base_sha" exit
+    ((head_rc != 2 && head_rc != 126 && head_rc != 127 && head_rc < 128)) ||
+      refuse "exit $head_rc means the command could not run or was killed, so its exit status says nothing about which tests failed"
+    cmp -s <(normalize "$work/head.log") <(normalize "$work/base.log") ||
+      refuse "neither run names a failing test, and the output differs from base $base_sha once paths, shas and durations are normalized"
+    printf '%s\n' base-fail "base $base_sha" "method exit $head_rc" >"$work/record"
   fi
+  store_from "$work/record"
+  report
   exit 0
 fi
 
@@ -213,17 +278,11 @@ read -r recorded <"$file" || die 2 "cannot read $file"
 case "$recorded" in
   pass | skipped) exit 0 ;;
   base-fail)
-    base_sha=$(sed -n 's/^base \([0-9a-f]\{40\}\)$/\1/p' "$file")
-    method=$(grep -m 1 -E '^method (names|exit [0-9]+)$' "$file")
-    method="${method#method }"
-    [[ -n "$base_sha" && -n "$method" ]] || die 2 "unreadable base-fail record for head $HEAD_SHA"
-    mapfile -t names < <(sed -n 's/^failing //p' "$file")
-    if [[ "$method" == names ]]; then
-      ((${#names[@]})) || die 2 "unreadable base-fail record for head $HEAD_SHA"
-      base_fail_line "$HEAD_SHA" "$base_sha" names "${names[@]}"
-    else
-      base_fail_line "$HEAD_SHA" "$base_sha" exit
-    fi
+    mapfile -t rec <"$file"
+    [[ "${rec[1]-}" =~ ^base\ [0-9a-f]{40}$ && "${rec[2]-}" =~ ^method\ (names|exit\ [0-9]+)$ ]] ||
+      die 2 "unreadable base-fail record for head $HEAD_SHA"
+    [[ "${rec[2]}" != "method names" || "${rec[3]-}" == failing\ * ]] || die 2 "unreadable base-fail record for head $HEAD_SHA"
+    report
     exit 0
     ;;
   fail) die 3 "the verify gate failed on head $HEAD_SHA; fix it and run the gate again" ;;

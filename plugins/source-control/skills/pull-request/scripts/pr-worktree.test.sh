@@ -113,8 +113,7 @@ if [[ -z "$GATE" ]]; then
   echo "FAIL: the verify gate command was not found in $REF" >&2
   exit 1
 fi
-git -C "$MAIN" update-ref refs/remotes/origin/main "$MAIN_HEAD"
-export READY_VERIFY_DIR="$TEST_TMPDIR/verify" REMOTE=origin BASE=main
+export READY_VERIFY_DIR="$TEST_TMPDIR/verify"
 out=$(cd "$MAIN" && PR_NUMBER=7 bash -c "$GATE" 2>&1)
 assert_exit "the gate command from the main checkout succeeds" 0 "$?"
 assert_contains "the gate checks the PR's worktree" "$out" "checked $PR_WT_REAL"
