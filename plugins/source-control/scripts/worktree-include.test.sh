@@ -170,6 +170,14 @@ elif printf 'same\n' 2>/dev/null >"$REPO_ODD/cfg/"$'a.env\r'; then
   assert_contains "diff compares a name ending in CR as itself" "$OUT" $'MODIFIED\tcfg/a.env\r\t'
   assert_not_contains "diff reads an identical name with a leading quote as clean" "$OUT" '"q.env'
   assert_eq "diff keeps rows in listing order" $'MODIFIED\tcfg/a.env\r\nNEW\tcfg/m.env\nMODIFIED\tcfg/z.env' "$(cut -f1,2 <<<"$OUT")"
+  WT_ODD_MAN="$TEST_TMPDIR/wt-odd-manifest"
+  git -C "$REPO_ODD" worktree add -q -b feat/odd-manifest "$WT_ODD_MAN" main >/dev/null 2>&1
+  run_inc copy --from "$REPO_ODD" --to "$WT_ODD_MAN"
+  run_inc diff "$WT_ODD_MAN" --main-root "$REPO_ODD" --worktree-only
+  assert_exit "carried-index: unchanged copies whose names end in CR or start with a quote read clean" 0 "$?"
+  printf 'edited\n' >"$WT_ODD_MAN/cfg/"$'a.env\r'
+  run_inc diff "$WT_ODD_MAN" --main-root "$REPO_ODD" --worktree-only
+  assert_eq "carried-index: an edited copy whose name ends in CR is the one MODIFIED row" $'MODIFIED\tcfg/a.env\r' "$(cut -f1,2 <<<"$OUT")"
 fi
 
 REPO_256="$(mktemp -d "$TEST_TMPDIR/repo256XXXXXX")"
@@ -323,16 +331,9 @@ assert_not_contains "carried manifest: a synced-back file no longer reads MODIFI
 MINIMAL_STAT=(env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.checkStat GIT_CONFIG_VALUE_0=minimal
   GIT_CONFIG_KEY_1=core.trustCtime GIT_CONFIG_VALUE_1=false)
 touch -d '@1700000000' "$REPO_CI/keys.env"
-$is_windows || printf 'q\n' >"$REPO_CI/\"q.env"
 WT_CI_MIN="$TEST_TMPDIR/wt-ci-minimal"
 git -C "$REPO_CI" worktree add -q -b feat/ci-minimal "$WT_CI_MIN" main >/dev/null 2>&1
 run_inc copy --from "$REPO_CI" --to "$WT_CI_MIN"
-if $is_windows; then
-  skip_case "carried-index: a carried file whose name starts with a quote: Windows file names cannot hold one"
-else
-  run_inc diff "$WT_CI_MIN" --main-root "$REPO_CI" --worktree-only
-  assert_exit "carried-index: an unchanged carried file whose name starts with a quote reads clean" 0 "$?"
-fi
 printf 'same-size-c\n' >"$WT_CI_MIN/keys.env"
 touch -d '@1700000000' "$WT_CI_MIN/keys.env"
 OUT_MINIMAL="$("${MINIMAL_STAT[@]}" bash "$INCLUDE" diff "$WT_CI_MIN" --main-root "$REPO_CI" --worktree-only 2>/dev/null)"

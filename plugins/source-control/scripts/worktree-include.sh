@@ -142,13 +142,20 @@ load_manifest() {
 }
 
 manifest_rows() {
-  local wt_top="$1" wt_list="$2" manifest="$3" rel i
+  local wt_top="$1" wt_list="$2" manifest="$3" rel i oid
   local -A carried_oid=()
-  local -a present=() oids=()
+  local -a present=() oids=() cr_names=()
   load_manifest "$manifest" "$wt_top" || die "diff: unreadable manifest: $manifest" 3
   for rel in "${!carried_oid[@]}"; do
     [[ "$rel" != *$'\t'* && "$rel" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $rel" 3
-    [[ -f "$wt_top/$rel" ]] && present+=("$rel")
+    [[ -f "$wt_top/$rel" ]] || continue
+    if [[ "$rel" == *$'\r' ]]; then cr_names+=("$rel"); else present+=("$rel"); fi
+  done
+  for rel in ${cr_names[@]+"${cr_names[@]}"}; do
+    oid="$(git -C "$wt_top" hash-object -- "./$rel" 2>/dev/null)" || die "diff: failed hashing carried file $rel in $wt_top" 3
+    [[ "$oid" == "${carried_oid[$rel]}" ]] && continue
+    diff_status+=("MODIFIED")
+    diff_rel+=("$rel")
   done
   if ((${#present[@]} > 0)); then
     mapfile -t oids < <(printf './%s\n' "${present[@]}" | git -C "$wt_top" hash-object --stdin-paths 2>/dev/null)

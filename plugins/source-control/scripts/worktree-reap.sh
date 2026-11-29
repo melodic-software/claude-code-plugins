@@ -334,7 +334,10 @@ with_timeout() {
 }
 
 # shellcheck source=lib/worktree-holders.sh
-. "$SCRIPT_DIR/lib/worktree-holders.sh"
+. "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || {
+  printf '%s: source-control script lib/worktree-holders.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
+  exit 2
+}
 win_processes=""
 if $on_windows; then
   win_processes="$(holders_win_listing with_timeout 120)"
@@ -949,7 +952,7 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" remove process-scan kept
       continue
     fi
-    if ((proc_rc == 0)); then
+    if ((proc_rc != 1)); then
       DETAIL["$path"]='a process entered it during the run'
       emit_record "$path" "$repo" "$branch" "$head" remove process-entered kept
       continue

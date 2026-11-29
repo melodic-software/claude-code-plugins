@@ -736,6 +736,14 @@ if $is_windows; then
 fi
 assert_contains "--help keeps 'Windows bash', which the provisioning Windows runner checks before it runs the reap" "$(bash "$REAP" --help 2>&1)" "Windows bash"
 
+mkdir -p "$TEST_TMPDIR/lone-reap"
+cp -p "$REAP" "$TEST_TMPDIR/lone-reap/"
+LONE_ERR="$(reap_env env WORKTREE_REAP_SCRIPTS="$SCRIPT_DIR" WORKTREE_REAP_PROC_ROOT="$PROC_HELD" \
+  bash "$TEST_TMPDIR/lone-reap/worktree-reap.sh" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1 >/dev/null)"
+assert_exit "a reap without lib/worktree-holders.sh beside it refuses with exit 2" 2 "$?"
+assert_contains "the refusal names the missing holder library" "$LONE_ERR" "lib/worktree-holders.sh not found"
+assert_dir_exists "the refused reap leaves the held worktree" "$ROOT_PROC/wt-held"
+
 path_without() {
   local farm="$1" d f n
   local -a dirs files
