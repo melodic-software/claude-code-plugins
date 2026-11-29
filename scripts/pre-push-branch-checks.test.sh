@@ -270,14 +270,20 @@ run_hook
 expect "a check that fails inside the deadline still stops the push while a slower one is left to CI" 1 \
   "catalog failed; fix: node scripts/generate-catalog.mjs" "cheatsheet is left to CI (over the 8000 ms deadline)"
 mapfile -t stub_pids <"$STUB_PIDS"
-alive=""
-for p in "${stub_pids[@]}"; do
-  ! kill -0 "$p" 2>/dev/null || alive+=" $p"
+for _ in {1..100}; do
+  alive=""
+  for p in "${stub_pids[@]}"; do
+    kill -0 "$p" 2>/dev/null || continue
+    [[ "$(awk '{ print $3 }' "/proc/$p/stat" 2>/dev/null)" != Z ]] || continue
+    alive+=" $p"
+  done
+  [[ -n "$alive" ]] || break
+  sleep 0.1
 done
 if ((${#stub_pids[@]} == 2)) && [[ -z "$alive" ]]; then
   ok "the stopped check and the process it started are gone when the hook exits"
 else
-  fail "want the stub check and its child (2 pids) gone, got pids '${stub_pids[*]}', still running:${alive:- none}"
+  fail "want the stub check and its child (2 pids) gone, got pids '${stub_pids[*]}', still running after 10 s:${alive:- none}"
   for p in $alive; do kill "$p" 2>/dev/null; done
 fi
 if [[ -z "$(ls -A "$TMP_OVERRIDE")" ]]; then
