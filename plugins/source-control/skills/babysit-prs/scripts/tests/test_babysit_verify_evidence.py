@@ -1044,6 +1044,27 @@ class ANewerPassSupersedesAnEarlierFailOnTheSameChange(unittest.TestCase):
         self.assertNotIn(ve.SUPERSEDE_PREFIX, err.getvalue())
 
 
+class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
+    """Each place that builds a `Reader` from the merge config with its FAIL
+    cap also hands it `merge.earlier-fail-supersede`, so the gate, pr-merge's
+    own verdict check, the capped close and the dequeue judge apply one rule."""
+
+    def test_each_configured_reader_gets_the_rule(self) -> None:
+        here = pathlib.Path(ve.__file__).parent
+        sites = 0
+        for path in sorted(here.glob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            for cap in re.finditer(r"max_fails\s*=\s*config\.max_verify_fails", text):
+                sites += 1
+                window = text[cap.start() - 400 : cap.end() + 400]
+                with self.subTest(file=path.name, at=cap.start()):
+                    self.assertRegex(
+                        window,
+                        r"earlier_fail_supersede\s*=\s*config\.earlier_fail_supersede",
+                    )
+        self.assertEqual(sites, 5)
+
+
 class AFailCarriesToAHeadOfTheSameChange(SameChangeCarries, unittest.TestCase):
     """A pass clears an earlier head's FAIL only when the pull request's own
     change at the head (the stable patch id of its diff from the merge base

@@ -1689,6 +1689,34 @@ class DependabotLane(Unattended):
         self.assertIs(out["unattended"]["reportOnly"], True)
         self.assertEqual(self.log, [])
 
+    def test_pr_merges_verdict_check_reads_the_earlier_fail_supersede_rule(
+        self,
+    ) -> None:
+        self.pr_user = {"login": IDENTITY, "type": "Bot"}
+        self.pr_view = fixtures._pr()
+        self.lane_eligible = policy.Eligibility(True, None, "C2")
+        self.lane_error = None
+        passing = merge.verify_evidence.Evidence(None, HEAD, (), 0)
+        for mode in (policy.SAME_CHANGE_CARRIES, policy.LATEST_PASS):
+            with self.subTest(mode=mode):
+                self.config = dataclasses.replace(
+                    self.config,
+                    require_verifier_verdict=True,
+                    earlier_fail_supersede=mode,
+                )
+                seen: list[str] = []
+
+                def evidence(reader: Any, *args: Any, **kwargs: Any) -> Any:
+                    seen.append(reader.earlier_fail_supersede)
+                    return passing
+
+                with mock.patch.object(
+                    merge.verify_evidence.Reader, "evidence", evidence
+                ):
+                    self.lane()
+                self.assertTrue(seen)
+                self.assertEqual(set(seen), {mode})
+
     def test_a_lane_pr_without_the_verdict_key_is_refused(self) -> None:
         self.pr_user = {"login": IDENTITY, "type": "Bot"}
         self.pr_view = fixtures._pr()
