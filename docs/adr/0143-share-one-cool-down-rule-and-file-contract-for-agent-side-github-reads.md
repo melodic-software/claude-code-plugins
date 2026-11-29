@@ -36,8 +36,11 @@ CI: which answer latches, which pool it holds, until when, and when a hold is a 
    `<until epoch> <tag>`; a server-error hold (a 5xx with Retry-After and no rate-limit sign) ends
    its tag in `_server-error`. A `\r` is stripped before parsing. A file that does not parse fails
    closed (exit 75, message containing `rate limit`) until it is `cooldown_cap_s` old, when it
-   counts as expired. The single `cooldown[-host][-token key]` file older copies write still holds
-   every pool, read only.
+   counts as expired. Until every copy reads the per-pool files, each hold is also written to the
+   single `cooldown[-host][-token key]` file older copies read, as `<until epoch> <tag> <pool>`
+   (`all` for every pool): older copies read the first field and hold every pool, and newer copies
+   skip a line with that third field, since its pool file already holds it. A two-field line there,
+   from an older copy, holds every pool.
 5. **ghx's entry.** `gh-reads.sh --gate -- <gh argv>` exits 0 or 75 without calling gh, for any
    command, writes included. `gh-reads.sh --record RC ERRFILE [HEADERSFILE] [BODYFILE] -- <gh argv>`
    applies the rule to an answer ghx already has: the argv gives the host and the pool, BODYFILE a

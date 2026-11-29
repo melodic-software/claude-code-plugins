@@ -240,6 +240,7 @@ for f in "${files[@]}"; do
   line=${line%$'\r'}
   if [[ $line =~ ^([0-9]{1,12})(\ .*)?$ ]]; then
     u=$((10#${BASH_REMATCH[1]}))
+    [[ $f == "$st/cooldown$sfx" && $line == *\ *\ * ]] && continue
     ((u > held)) && held=$u heldf=$f
   elif [[ -z $(find "$f" -maxdepth 0 -mmin +$((cap_s / 60)) 2>/dev/null) ]]; then
     bad=$f
@@ -279,8 +280,9 @@ settle() {
   ((server)) && line+=_server-error
   ps=$pool
   [[ $pool == '*' ]] && ps=$all_pools
-  for p in $ps; do
+  for p in $ps legacy; do
     f=$st/cooldown-$p$sfx
+    [[ $p == legacy ]] && f=$st/cooldown$sfx line+=" ${pool/\*/all}"
     [[ -L $f ]] && f=$(readlink -f -- "$f" 2>/dev/null || printf '%s' "$f")
     { read -r d _ <"$f"; } 2>/dev/null && d=${d%$'\r'} && [[ $d =~ ^[0-9]{1,12}$ ]] && ((10#$d >= until)) && continue
     printf '%s\n' "$line" >"$f.tmp$$" && mv -f "$f.tmp$$" "$f"

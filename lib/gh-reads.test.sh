@@ -214,6 +214,8 @@ if ((until == now + 120)); then ok "primary-reset: the cool-down runs to the ans
   bad "primary-reset: the cool-down runs to the answer's reset: expected $((now + 120)), got $until"
 fi
 assert_file_absent "primary-reset: a primary limit holds its own pool only" "$ST/cooldown-graphql"
+assert_eq "legacy-file: a new hold is also written to the single file older copies read, naming its pool" \
+  "$until probe.sh core" "$(cat "$ST/cooldown")"
 assert_eq "primary rate limit: logged as rate limited" 403-ratelimited "$(log_field 1 5)"
 : >"$STUB/calls"
 : >"$STUB/mode"
@@ -359,6 +361,9 @@ mkdir -p "$ST"
 printf '%s old-copy\n' $((now + 100)) >"$ST/cooldown"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_exit "legacy-file: the single file older copies write still holds" 75 "$?"
+printf '%s probe.sh core\n' $((now + 100)) >"$ST/cooldown"
+probe api graphql -f 'query=query Q { viewer { login } }' >/dev/null 2>&1
+assert_exit "legacy-file: a line naming its pool is skipped, since its pool file holds it" 0 "$?"
 
 fresh
 now=$(date -u +%s)
