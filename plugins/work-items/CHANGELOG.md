@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.8.3] - 2026-11-29
+
+### Fixed
+
+- The `tr-signature-cluster-one-parent` eval's `names-parent` regex grader no longer fails a reply that names #501 the parent through the rule that picks it or a "so it is the parent" clause; it still fails replies naming #487 the parent, including one where another issue number comes before #501 in the same clause or sits between #501 and "so it is the parent".
+
 ## [16.8.2] - 2026-11-29
 
 ### Changed
