@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.11] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
 ## [5.0.10] - 2026-11-29
 
 ### Changed
