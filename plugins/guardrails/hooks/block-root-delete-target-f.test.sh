@@ -174,7 +174,7 @@ expect_both "prose span: reserved word before the interpreter still tokenized" 2
 expect_both "prose span: alias before the interpreter still tokenized" 2 --command $'alias x=y; python3 - <<\'EOF\'\n'"$rdt_py"
 expect_both "prose span: eval before the interpreter still tokenized" 2 --command $'eval true; python3 - <<\'EOF\'\n'"$rdt_py"
 expect_both "prose span: dot source before the interpreter still tokenized" 2 --command $'. ./defs.sh; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span holding a dollar sign still tokenized" 2 --command $'python3 - <<\'EOF\'\nprint("`the form check ($x)`")\nEOF'
+expect_both "prose span holding a dollar sign still tokenized" 2 --command $'python3 - <<\'EOF\'\nimport os\nprint("`the form check ($x)`")\nEOF'
 rdt_pa=$'python3 - <<\'EOF\'\nimport os\ncmd = '
 rdt_pz=$'\nos.system(cmd)\nEOF'
 rdt_ja=$'node - <<\'EOF\'\nconst { execSync } = require("child_process");\nconst c = '
@@ -197,9 +197,9 @@ expect_both "node dollar-paren span joining a quoted piece into rm blocks" 2 --c
 expect_both "node span piping a printf octal escape into sh blocks" 2 --command "$rdt_ja"$'"echo `printf \'r\\155 -rf / form\' | sh`"'"$rdt_jz"
 expect_both "node span piping an echo -e hex escape into bash blocks" 2 --command "$rdt_ja"$'"echo `echo -e \'r\\x6d -rf / form\' | bash`"'"$rdt_jz" # portability-ok: payload text fed to the guard, never run
 expect_both "node span with an ANSI-C quoted piece blocks" 2 --command "$rdt_ja"$'"echo `$\'r\'m -rf / form`"'"$rdt_jz"
-rdt_pp=$'python3 - <<\'EOF\'\nprint("`the form check (x) '
+rdt_pp=$'python3 - <<\'EOF\'\nimport os\nprint("`the form check (x) '
 rdt_pq=$'`")\nEOF'
-rdt_jp=$'node - <<\'EOF\'\nconsole.log(`the form check (x) '
+rdt_jp=$'node - <<\'EOF\'\nconst cp = require("child_process");\nconsole.log(`the form check (x) '
 rdt_jq=$'`);\nEOF'
 expect_both "prose span with a brace still tokenized" 2 --command "$rdt_pp"'{a,b}'"$rdt_pq"
 expect_both "prose span with a bracket still tokenized" 2 --command "$rdt_pp"'a[1]'"$rdt_pq"
@@ -238,8 +238,18 @@ expect_both "prose span: ANSI-C split hash before the interpreter still tokenize
 expect_both "prose span: quote-split exec before the interpreter still tokenized" 2 --command $'ex""ec bash; python3 - <<\'EOF\'\n'"$rdt_py"
 expect_both "prose span: quote-split eval before the interpreter still tokenized" 2 --command $'e\'\'val true; python3 - <<\'EOF\'\n'"$rdt_py"
 expect_both "python heredoc with a tab-stripping opener and prose in a backtick span allowed" 0 --command $'python3 - <<-\'EOF\'\nprint("`the form check (x)`")\n\tEOF'
-expect_both "python heredoc with a tab-stripping opener and a backticked rm blocks" 2 --command $'python3 - <<-\'EOF\'\nprint("`rm -rf /`")\n\tEOF'
+expect_both "python heredoc with a tab-stripping opener and a backticked rm blocks" 2 --command $'python3 - <<-\'EOF\'\nimport os\nprint("`rm -rf /`")\n\tEOF'
 expect_both "python heredoc with a CRLF opener and prose in a backtick span allowed" 0 --command $'python3 - <<\'EOF\'\r\nprint("`the form check (x)`")\r\nEOF\r'
-expect_both "python heredoc with a CRLF opener and a backticked rm blocks" 2 --command $'python3 - <<\'EOF\'\r\nprint("`rm -rf /`")\r\nEOF\r'
+expect_both "python heredoc with a CRLF opener and a backticked rm blocks" 2 --command $'python3 - <<\'EOF\'\r\nimport os\r\nprint("`rm -rf /`")\r\nEOF\r'
+
+expect_both "python heredoc with no shell call and a deleter word in a backtick span allowed" 0 --command $'python3 - <<\'EOF\'\nprint("Run `git worktree remove (the old tree)` first.")\nEOF'
+expect_both "python heredoc with no shell call and a backticked rm allowed" 0 --command $'python3 - <<\'EOF\'\nimport pathlib\np = pathlib.Path("x.md")\np.write_text(p.read_text().replace("`rm -rf /` (old)", "`make clean`"))\nEOF'
+expect_both "python heredoc with no shell call and a metacharacter span allowed" 0 --command "${rdt_pp/import os/import json}"'a | b'"$rdt_pq"
+expect_both "node heredoc with no shell call and an interpolated template literal allowed" 0 --command $'node - <<\'EOF\'\nconst a = 1;\nconsole.log(`remove ${a} item (old)`);\nEOF'
+expect_both "node heredoc that can reach a shell still reads an interpolated template literal" 2 --command $'node - <<\'EOF\'\nconst cp = require("child_process");\nconsole.log(`remove ${a} item (old)`);\nEOF'
+expect_both "python heredoc reaching a shell through __import__ blocks" 2 --command $'python3 - <<\'EOF\'\nc = "echo `rm -rf /`"\n__import__("o" + "s").system(c)\nEOF'
+expect_both "python heredoc reaching a shell through getattr blocks" 2 --command $'python3 - <<\'EOF\'\nc = "echo `rm -rf /`"\ngetattr(__builtins__, "ex" + "ec")("import o" + "s; o" + "s.system(c)")\nEOF'
+expect_both "node heredoc reaching a shell through process.binding blocks" 2 --command $'node - <<\'EOF\'\nconst c = "echo $(rm -rf /)";\nprocess.binding("spawn_sync").spawn(c);\nEOF'
+expect_both "node heredoc reaching a shell through a function constructor blocks" 2 --command $'node - <<\'EOF\'\nconst c = "echo $(rm -rf /)";\n(() => 0).constructor("c", "return c")(c);\nEOF'
 
 rdt_finish

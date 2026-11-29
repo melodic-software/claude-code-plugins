@@ -4391,15 +4391,33 @@ rdt_hd_reader() {
   esac
 }
 
+RDT_HD_REDIR_RE='^[[:blank:]]*>>?[[:blank:]]*[A-Za-z0-9_./~+@%:,=-]+[[:blank:]]*$'
+rdt_hd_cat_file() {
+  [[ "$1" =~ ^[[:blank:]]*cat(.*)$ ]] && [[ "${BASH_REMATCH[1]}" =~ $RDT_HD_REDIR_RE ]]
+}
+
+RDT_HD_PY_SHELL_RE='(^|[^A-Za-z0-9_])(os|posix|nt|subprocess|pty|commands|popen[0-9]*|system|spawn[A-Za-z]*|exec[A-Za-z]*|eval|compile|__import__|importlib|ctypes|cffi|asyncio|multiprocessing|platform|webbrowser|runpy|getattr|globals|locals|vars|builtins|__builtins__|__dict__|__class__|__subclasses__|__globals__|__loader__|modules|breakpoint|pdb|code|pickle|marshal|dill)([^A-Za-z0-9_]|$)'
+RDT_HD_JS_SHELL_RE='(^|[^A-Za-z0-9_$])(child_process|require|process|import|module|Function|constructor|globalThis|global|eval|vm|worker_threads|Worker|spawn[A-Za-z]*|exec[A-Za-z]*|fork|Deno|Bun)([^A-Za-z0-9_$]|$)'
+rdt_hd_shell_api() {
+  if (($2 == 2)); then
+    [[ "$1" =~ $RDT_HD_JS_SHELL_RE ]]
+  else
+    [[ "$1" =~ $RDT_HD_PY_SHELL_RE ]]
+  fi
+}
+
 rdt_hd_interp() {
   local t="$1" stmt before bq w0
   local rebind_re='(^|[^A-Za-z0-9_])(hash|exec)([^A-Za-z0-9_]|$)'
   stmt="${t##*$'\n'}"
   stmt="${stmt##*[;&|]}"
   before="${t:0:${#t}-${#stmt}}"
-  if [[ "$stmt" =~ ^[[:blank:]]*(python|python3|python3\.[0-9]+)([[:blank:]]+-[BEIOPqRsSuv]+)*([[:blank:]]+-)?[[:blank:]]*$ ]] ||
-    [[ "$stmt" =~ ^[[:blank:]]*(node|nodejs)([[:blank:]]+-)?[[:blank:]]*$ ]]; then
+  if [[ "$stmt" =~ ^[[:blank:]]*(python|python3|python3\.[0-9]+)([[:blank:]]+-[BEIOPqRsSuv]+)*([[:blank:]]+-)?[[:blank:]]*$ ]]; then
     w0="${BASH_REMATCH[1]}"
+    rdt_hi_lang=1
+  elif [[ "$stmt" =~ ^[[:blank:]]*(node|nodejs)([[:blank:]]+-)?[[:blank:]]*$ ]]; then
+    w0="${BASH_REMATCH[1]}"
+    rdt_hi_lang=2
   else
     return 1
   fi
@@ -4419,8 +4437,8 @@ rdt_scan_gated() {
 # shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 rdt_scan_substitutions() {
   local s="$1" q="" c nx
-  local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi
-  local -a st_start=() st_q=() st_kind=() hd_delim=() hd_strip=() hd_quoted=() hd_sfx=() hd_interp=()
+  local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi rdt_hi_lang
+  local -a st_start=() st_q=() st_kind=() hd_delim=() hd_strip=() hd_quoted=() hd_sfx=() hd_interp=() hd_cat=()
   local hd line lc body pre hfull nested="${2:-}"
   local hd_word_re="^('[A-Za-z0-9_]+'|\"[A-Za-z0-9_]+\"|\\\\[A-Za-z0-9_]+)$"
   local -i hstart hend hcmt=-1
@@ -4431,7 +4449,8 @@ rdt_scan_substitutions() {
       for ((k = 0; k < ${#hd_delim[@]}; k++)); do
         hend=$i
         ((hcmt >= hd_sfx[k])) && hend=$hcmt
-        rdt_hd_plain "${s:hd_sfx[k]:hend - hd_sfx[k]}" || hd_quoted[k]=0
+        rdt_hd_plain "${s:hd_sfx[k]:hend - hd_sfx[k]}" ||
+          { ((hd_cat[k])) && [[ "${s:hd_sfx[k]:hend - hd_sfx[k]}" =~ $RDT_HD_REDIR_RE ]]; } || hd_quoted[k]=0
         [[ "${s:hd_sfx[k]:hend - hd_sfx[k]}" == *[![:space:]]* ]] && hd_interp[k]=0
       done
       i=$((i + 1))
@@ -4456,7 +4475,7 @@ rdt_scan_substitutions() {
         if ((${hd_quoted[k]:-0})); then
           :
         elif ((${hd_interp[k]:-0})); then
-          rdt_scan_gated "${hd_body[k]}"
+          rdt_hd_shell_api "${hd_body[k]}" "${hd_interp[k]}" && rdt_scan_gated "${hd_body[k]}"
         else
           rdt_scan_substitutions "${hd_body[k]}" nested
         fi
@@ -4466,6 +4485,7 @@ rdt_scan_substitutions() {
       hd_quoted=()
       hd_sfx=()
       hd_interp=()
+      hd_cat=()
       hcmt=-1
       continue
     fi
@@ -4516,14 +4536,16 @@ rdt_scan_substitutions() {
           esac
         done
         if ! [[ -z "$nested" && hcmt -lt 0 && "$pre" == "$hfull" && "${s:hstart:i-hstart}" =~ $hd_word_re ]] ||
-          ! { ((pd == 0)) && rdt_hd_plain "$pre" && rdt_hd_reader "$pre"; }; then
+          ! { ((pd == 0)) && { rdt_hd_plain "$pre" && rdt_hd_reader "$pre" || rdt_hd_cat_file "$pre"; }; }; then
           hq=0
         fi
         hi=0
         if [[ -z "$nested" && hcmt -lt 0 && "${s:hstart:i-hstart}" =~ $hd_word_re ]] &&
           ((pd == 0)) && rdt_hd_interp "$hfull"; then
-          hi=1
+          hi=$rdt_hi_lang
         fi
+        hd_cat+=(0)
+        [[ "$pre" =~ ^[[:blank:]]*cat[[:blank:]]*$ ]] && hd_cat[-1]=1
         hd_delim+=("$hd")
         hd_strip+=("$hs")
         hd_quoted+=("$hq")
