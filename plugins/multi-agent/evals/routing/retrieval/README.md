@@ -20,6 +20,14 @@ versions, and checking a primary source against misleading secondary summaries. 
 case's `scaffold.sh` writes synthetic offline fixture documents directly into the workspace, with no
 network access and no git history dependency.
 
+The three `rt-hard2-*` cases follow because both arms scored 1.00 on the `rt-hard-*` set
+([result](https://github.com/melodic-software/claude-code-plugins/issues/17732#issuecomment-7252041109)):
+there each authoritative file labels itself. In the `rt-hard2-*` cases no file names the answer.
+The answer comes from chaining five or more files, merging layered configuration into a complete
+set scored all-or-nothing, or applying a documented effective-time rule across about 6,000
+near-identical log lines, with a decoy at every step. Their prefix keeps them outside the
+`rt-hard-*` glob, so the recorded decision rule below still selects the set it was written for.
+
 Every grader is a deterministic `regex` over the final reply, and each has must-pass and must-fail
 answers under `samples/`. No case has an `llm` or `baseline` grader, so no judge model scores a run
 and no grader needs calibration. Each answer key was read off the snapshot's or fixture's files.
@@ -35,6 +43,9 @@ and no grader needs calibration. Each answer key was read off the snapshot's or 
 | `rt-hard-conflicting-sources` | Conflicting sources | `docs/contracts/webhook-delivery.md`, `90`, `decorrelated` |
 | `rt-hard-version-changed-fact` | Version-changed fact | `zstd`, `--codec`, `3.0.0` |
 | `rt-hard-primary-source-claim` | Primary-source claim | `denied`, `ERR_EXPORT_SCOPE_REQUIRED`, `src/authz/export_gate.py` |
+| `rt-hard2-multi-hop-escalation` | Multi-hop chain | `job-417`, `osprey`, `7` |
+| `rt-hard2-exhaustive-flag-merge` | Exhaustive set | `8`; `ai_summaries`, `audit_stream`, `bulk_export`, `dark_mode`, `graph_search`, `prorated_upgrades`, `sso_saml`, `tax_engine_v2` |
+| `rt-hard2-effective-time-needle` | Needle at length | `k-orc-0420`, `2025-06-29`, `k-orc-0302` |
 
 Check the cases before a paid run with
 `/evals:validate plugins/multi-agent/evals/routing/retrieval`.

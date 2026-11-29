@@ -2789,6 +2789,41 @@ test("the full pass queues each stopped review it leaves waiting on a running ch
   assert.deepEqual(done.settled.waiting_reviews, []);
 });
 
+test("a 25-review defer backlog re-runs 12 in the full pass and queues the 13 over the cap, which follow-up ticks re-run at most 12 a tick", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const heads = Array.from({ length: 13 }, (_, i) => i + 1);
+  const headRuns = (n, attempt = 1) =>
+    n === 13 ? [redChecks(113, sha(13)), deferredRun(213, sha(13))] : [redChecks(100 + n, sha(n)), deferredRun(200 + n, sha(n), { attempt }), deferredRun(300 + n, sha(n), { path: SECURITY_REVIEW, attempt })];
+  const full = await reconcile({ pulls: heads.map((n) => pr(n)), runs: heads.flatMap((n) => headRuns(n)), carry: null, env: SWITCHES_OFF, now: AFTER_GRACE });
+  assert.equal(full.code, 0);
+  assert.deepEqual(full.reruns, [201, 301, 202, 302, 203, 303, 204, 304, 205, 305, 206, 306]);
+  const overCap = [7, 8, 9, 10, 11, 12].flatMap((n) => queued(n).map((row) => ({ ...row, deferred: true })));
+  const queue = [...overCap, { checksRunId: 113, reviewRunId: 213, pr: 13, head: sha(13), path: REVIEW, deferred: true }];
+  assert.deepEqual(full.settled.waiting_reviews, queue);
+  const first = await followUpTick(queue, { pulls: heads.map((n) => pr(n)), runs: heads.flatMap((n) => headRuns(n, n <= 6 ? 2 : 1)) });
+  assert.deepEqual(first.reruns, [207, 307, 208, 308, 209, 309, 210, 310, 211, 311, 212, 312], "the cap of 12 holds on a follow-up tick");
+  assert.ok(log.mock.calls.some((c) => c.arguments[0] === "reconcile: #13: its deferred reviews wait, only 0 of 12 recovery places left this pass"));
+  const second = await followUpTick(queue, { pulls: heads.map((n) => pr(n)), runs: heads.flatMap((n) => headRuns(n, n <= 12 ? 2 : 1)) });
+  assert.deepEqual(second.reruns, [213], "the next tick takes the one left, the 12 already re-run being past attempt 1");
+});
+
+test("a follow-up tick drops a queued over-cap deferral whose head moved on, and re-runs nothing for it", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const rows = queued(1).map((row) => ({ ...row, deferred: true }));
+  const moved = await followUpTick(rows, { pulls: [{ ...pr(1), head: { ...pr(1).head, sha: sha(9) } }], runs: bothDeferred(1) });
+  assert.deepEqual(moved.reruns, []);
+  assert.ok(log.mock.calls.some((c) => c.arguments[0] === "reconcile: #1: the pull request is no longer an open ready PR into main at the queued head; the next full pass decides its reviews"));
+});
+
+test("an over-cap deferral is accepted on the full pass's gate notes, while a review queued on a running checks run still needs review stops alone", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const runningLane = () => run(301, sha(1), { path: SECURITY_REVIEW, status: "in_progress", conclusion: null, jobs: [] });
+  const notes = [laneNote(STOPPED_LINE), laneNote(LANE_PENDING_LINE), EXIT_LINE];
+  const tick = (row) => followUpTick([row], { pulls: [pr(1)], runs: [statusNoted(notes), deferredRun(201, sha(1)), runningLane()] });
+  assert.deepEqual((await tick({ ...queued(1)[0], deferred: true })).reruns, [201], "the pending note of the other lane is a gate note the full pass also accepts");
+  assert.deepEqual((await tick(queued(1)[0])).reruns, [], "the running-checks queue keeps the narrower acceptance");
+});
+
 test("a follow-up tick re-runs the queued reviews whole, recorded, once their checks run finished red on the stop, reading only the queued head", async (t) => {
   t.mock.method(console, "log", () => {});
   const { code, calls, reruns, failedJobReruns, outputs } = await followUpTick(queued(1), { pulls: [pr(1)], runs: bothDeferred(1) });
