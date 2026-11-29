@@ -172,9 +172,10 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   VOID), is still going, or was re-run
   ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
 - The session that merged the PR dispatches that run, states its cost first and watches it. A
-  FAIL that scores below its baseline arm (a loss) reverts the PR; one that beats its baseline
-  but misses the threshold keeps the PR and is fixed forward, with an issue filed, since a revert
-  would throw away a measured gain (owner standing direction; Basis:
+  FAIL is a loss, and reverts the PR, when it scores at or below its no-plugin baseline arm or
+  below the case's last default-branch record before the merge, when one exists. Any other FAIL is a gain that
+  misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
+  would throw the gain away (owner standing direction; Basis:
   [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67). With no live session, the next session that takes up the PR's
   follow-up does (Q57). The merged PRs that owe their run are those whose comments contain the
   text `cannot-start=compare-`; read comment bodies for it, since GitHub search splits the
