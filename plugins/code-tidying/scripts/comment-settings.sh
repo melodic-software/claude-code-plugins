@@ -3,8 +3,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$HERE"
-[[ -f "$LIB/parse-concern-value.sh" ]] || LIB="$HERE/../lib"
-READER="$LIB/parse-concern-value.sh"
+[[ -f "$LIB/yaml-subset.awk" ]] || LIB="$HERE/../lib"
+PARSER="$LIB/yaml-subset.awk"
 KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint comment_adr_dir)
 TEAM_ONLY_KEYS=" comment_lint comment_adr_dir "
 LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
@@ -42,11 +42,15 @@ The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
 Usage: comment-settings.sh [<dir>]
+       comment-settings.sh --lint [<dir>]
        comment-settings.sh --keep-list <value>
        comment-settings.sh --list comment_lint_allow|comment_lint_exclude|comment_lint_keep_opening [<dir>]
        comment-settings.sh --files
 
   <dir>        a directory inside the repository; default: the current directory.
+  --lint       print the key lines, then the --list output of comment_lint_exclude,
+               comment_lint_keep_opening and comment_lint_allow, each list line as
+               <list key><TAB><item>: everything the comment lint reads, in one run.
   --keep-list  check one comment_keep_list value from another layer (userConfig)
                against the current directory's repository, printing its key line
                with the layer userConfig, or its invalid line.
@@ -68,15 +72,20 @@ EOF
 }
 
 usage() {
-  echo "comment-settings: usage: comment-settings.sh [<dir>] | --keep-list <value> | --list comment_lint_allow|comment_lint_exclude|comment_lint_keep_opening [<dir>] | --files" >&2
+  echo "comment-settings: usage: comment-settings.sh [<dir>] | --lint [<dir>] | --keep-list <value> | --list comment_lint_allow|comment_lint_exclude|comment_lint_keep_opening [<dir>] | --files" >&2
   exit 2
 }
 keep_list=""
 list_key=""
+lint=""
 case "${1:-}" in
 -h | --help)
   help
   exit 0
+  ;;
+--lint)
+  lint=1
+  shift
   ;;
 --keep-list)
   (($# == 2)) && [[ -n "$2" ]] || usage
@@ -165,34 +174,99 @@ POLICY="$conventions/$POLICY_FILE"
 POLICY_PERSONAL="$conventions/$POLICY_PERSONAL_FILE"
 ORG="$conventions/$ORG_FILE"
 
+SKIP_RE='^[[:space:]]*(#|$)|^(---|\.\.\.)'
+INDENT_RE='^( *)'
+KEY_RE="[\"']?([A-Za-z0-9_-]+)[\"']?[[:space:]]*:"
+FILE_NAMES=()
+FILE_STATE=()
+FILE_ROOT_KEY_LINES=()
+FILE_RECORDS=()
+load() {
+  local i line indent="" first=1 keys="" records
+  for i in "${!FILE_NAMES[@]}"; do
+    if [[ "${FILE_NAMES[i]}" == "$1" ]]; then
+      slot=$i
+      return 0
+    fi
+  done
+  slot=${#FILE_NAMES[@]}
+  FILE_NAMES[slot]="$1"
+  FILE_STATE[slot]=absent
+  FILE_ROOT_KEY_LINES[slot]=""
+  FILE_RECORDS[slot]=""
+  [[ -f "$root/$1" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if ((first)); then
+      [[ "$line" =~ $SKIP_RE ]] && continue
+      [[ "$line" =~ $INDENT_RE ]] && indent="${BASH_REMATCH[1]}"
+      first=0
+    fi
+    [[ "$line" =~ ^$indent$KEY_RE ]] && keys+="<${BASH_REMATCH[1]}>"
+  done <"$root/$1"
+  FILE_ROOT_KEY_LINES[slot]="$keys"
+  if records="$(LC_ALL=C awk -f "$PARSER" "$root/$1" 2>/dev/null)"; then
+    FILE_STATE[slot]=parsed
+    FILE_RECORDS[slot]="$records"
+  else
+    FILE_STATE[slot]=unparsed
+  fi
+}
+
 key_count() {
-  local indent
-  indent="$(grep -m1 -vE '^[[:space:]]*(#|$)|^(---|\.\.\.)' "$1" | sed -E 's/^( *).*/\1/')"
-  grep -cE "^${indent}[\"']?${2}[\"']?[[:space:]]*:" "$1"
+  local all="${FILE_ROOT_KEY_LINES[$1]}" rest
+  rest="${all//"<$2>"/}"
+  count=$(((${#all} - ${#rest}) / (${#2} + 2)))
 }
 
 sets_key() {
-  [[ -f "$root/$1" ]] && (($(key_count "$root/$1" "$2") > 0))
+  load "$1"
+  [[ "${FILE_STATE[slot]}" != absent ]] || return 1
+  key_count "$slot" "$2"
+  ((count > 0))
 }
 
 layer_for() {
   if sets_key "$1" "$2"; then
-    printf '%s' "$1"
+    layer="$1"
   elif [[ "$1" == "$POLICY" ]]; then
-    printf '%s' "$TEAM"
+    layer="$TEAM"
   else
-    printf '%s' "$PERSONAL"
+    layer="$PERSONAL"
   fi
 }
 
+list_items() {
+  local file rec path seen=$'\n'
+  local -a values
+  layer_for "$POLICY" "$1"
+  for file in "$ORG" "$layer"; do
+    load "$file"
+    case "${FILE_STATE[slot]}" in
+    absent) continue ;;
+    unparsed)
+      printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$1" >&2
+      continue
+      ;;
+    esac
+    values=()
+    while IFS= read -r rec; do
+      path="${rec%%$'\t'*}"
+      [[ "$path" == "$1".* && "${path#"$1".}" =~ ^[0-9]+$ ]] || continue
+      rec="${rec#*$'\t'}"
+      rec="${rec%/}"
+      [[ -z "$rec" ]] || values+=("$rec")
+    done <<<"${FILE_RECORDS[slot]}"
+    ((${#values[@]})) || values=("")
+    for rec in "${values[@]}"; do
+      [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
+      seen+="$rec"$'\n'
+      printf '%s%s\n' "$2" "$rec"
+    done
+  done
+}
+
 if [[ -n "$list_key" ]]; then
-  for file in "$ORG" "$(layer_for "$POLICY" "$list_key")"; do
-    [[ -f "$root/$file" ]] || continue
-    "$BASH" "$READER" --strict --list "$root/$file" "$list_key" 2>/dev/null
-    if (($? == 3)); then
-      printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$list_key" >&2
-    fi
-  done | awk '!seen[$0]++'
+  list_items "$list_key" ""
   exit 0
 fi
 
@@ -213,22 +287,27 @@ warn_moved "$TEAM" "$POLICY"
 warn_moved "$PERSONAL" "$POLICY_PERSONAL"
 
 read_layer() {
-  local file="$root/$1" key="$2" count value
+  local records value
   val=""
   bad=""
-  [[ -f "$file" ]] || return 0
-  count="$(key_count "$file" "$key")"
-  if [[ "$count" =~ ^[0-9]+$ ]] && ((count > 1)); then
+  load "$1"
+  [[ "${FILE_STATE[slot]}" != absent ]] || return 0
+  key_count "$slot" "$2"
+  if ((count > 1)); then
     bad="set $count times"
     return 0
   fi
-  value="$("$BASH" "$READER" --strict "$file" "$key" 2>/dev/null)"
-  if (($? == 3)); then
+  if [[ "${FILE_STATE[slot]}" == unparsed ]]; then
     bad="does not parse"
     return 0
   fi
+  records=$'\n'"${FILE_RECORDS[slot]}"
+  value="${records#*$'\n'"$2"$'\t'}"
+  [[ "$value" == "$records" ]] && return 0
+  value="${value%%$'\n'*}"
+  value="${value%/}"
   [[ -z "$value" ]] && return 0
-  if valid "$key" "$value"; then
+  if valid "$2" "$value"; then
     val="$value"
   else
     bad="$value"
@@ -237,10 +316,18 @@ read_layer() {
 
 rank() {
   case "$1" in
-  off | explanatory | strict | balanced | conservative) echo 0 ;;
-  report | auto | necessary | aggressive) echo 1 ;;
-  *) echo 2 ;;
+  off | explanatory | strict | balanced | conservative) return 0 ;;
+  report | auto | necessary | aggressive) return 1 ;;
+  *) return 2 ;;
   esac
+}
+
+looser() {
+  local a
+  rank "$1"
+  a=$?
+  rank "$2"
+  ((a < $?))
 }
 
 for key in "${KEYS[@]}"; do
@@ -249,7 +336,10 @@ for key in "${KEYS[@]}"; do
   layers=("$TEAM" "$PERSONAL")
   where="$TEAM or $PERSONAL"
   if [[ "$POLICY_KEYS" == *" $key "* ]]; then
-    layers=("$ORG" "$(layer_for "$POLICY" "$key")" "$(layer_for "$POLICY_PERSONAL" "$key")")
+    layer_for "$POLICY" "$key"
+    team_layer="$layer"
+    layer_for "$POLICY_PERSONAL" "$key"
+    layers=("$ORG" "$team_layer" "$layer")
     where="$ORG, $POLICY, $POLICY_PERSONAL, $TEAM or $PERSONAL"
   fi
   if [[ "$TEAM_ONLY_KEYS" == *" $key "* ]]; then
@@ -262,8 +352,7 @@ for key in "${KEYS[@]}"; do
     if [[ -n "$bad" ]]; then
       printf '%s\tinvalid\t%s: %s\n' "$key" "$layer" "$bad"
     elif [[ -n "$val" ]]; then
-      if ((i == 1)) && [[ "$from" == "$ORG" && "$TIGHTEN_KEYS" == *" $key "* ]] &&
-        (($(rank "$val") < $(rank "$winner"))); then
+      if ((i == 1)) && [[ "$from" == "$ORG" && "$TIGHTEN_KEYS" == *" $key "* ]] && looser "$val" "$winner"; then
         printf 'comment-settings: %s sets %s: %s, looser than %s in %s; %s stands\n' \
           "$layer" "$key" "$val" "$winner" "$ORG" "$winner" >&2
         continue
@@ -278,3 +367,9 @@ for key in "${KEYS[@]}"; do
     printf '%s\tunset\tno valid value in %s\n' "$key" "$where"
   fi
 done
+
+if [[ -n "$lint" ]]; then
+  for key in comment_lint_exclude comment_lint_keep_opening comment_lint_allow; do
+    list_items "$key" "$key"$'\t'
+  done
+fi

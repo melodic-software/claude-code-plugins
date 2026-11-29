@@ -31,8 +31,8 @@ and what reaches the model.
    it, the pre-PR check (`/source-control:pull-request` runs it once per head before the pull
    request opens) or CI. `pre-push`, within its own 3 s budget, holds guardrails
    `pre-push-content`, the secrets and machine-path scan of the pushed commits, whose failure
-   cannot be undone once the commits reach a public repository, plus this repository's
-   `branch-checks` entry ([ADR 0072, 2026-11-24 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-a-changelog-fragment-entry-in-pre-push)). Basis: a course
+   cannot be undone once the commits reach a public repository, and nothing else
+   ([ADR 0072, 2026-11-28 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-28-pre-push-keeps-one-entry-again)). Basis: a course
    instructor's 3 s guidance ([ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md)) and the [measured timings](#duration-budgets).
 4. **Report-only findings never reach the model per edit.** A shipped hook must not send a
    report-only check's findings to the model on a per-edit `PostToolUse` event. A per-edit report fires on
@@ -463,7 +463,7 @@ comes from these rows. A hook over or near its budget follows the "Over or near 
 |---|---|---|
 | Per-batch formatter (`PostToolBatch`) | 1 s median per fire | judgment from the measured spread; revisit after the rollout's per-batch measurements |
 | Commit (`pre-commit` set) | 3 s for every shipped `pre-commit` entry run in a row, measured on a 10-file commit | a course instructor's 3 s guidance ([ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md)); measured timings: 0.91 s on 1 file and 1.91 s on 10 for the 11-entry set of 2026-11-16 (per-check timings below). Over it, the pre-PR check or CI |
-| Push (`pre-push`) | 3 s for the entries run together: guardrails `pre-push-content` and this repository's `branch-checks` ([ADR 0072, 2026-11-24 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-a-changelog-fragment-entry-in-pre-push)) | the same guidance; `pre-push-content` measured 0.17 s on a 28-file push. Over it, the order in that addendum |
+| Push (`pre-push`) | 3 s for its one entry, guardrails `pre-push-content` ([ADR 0072, 2026-11-28 addendum](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-28-pre-push-keeps-one-entry-again)) | the same guidance; `pre-push-content` measured 0.17 s on a 28-file push. This repository's `branch-checks` entry left `pre-push` at 0.8 s on one commit, 15.6 s on 170 files (native Windows) and 68.7 s on a fresh worktree's first push (WSL); the pre-PR check and CI run its fragment checks. Over it, the "Over or near budget" order in [ADR 0072](../../adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-11-24-ci-times-the-git-hooks) |
 
 ### Measured rows
 

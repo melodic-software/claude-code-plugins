@@ -92,7 +92,7 @@ check '--list with a key that is no list is a usage error' '2' "$?"
 check '--help prints the usage' '1' "$(bash "$SUT" --help | grep -c '^Usage: comment-settings.sh')"
 
 installed="$(mktemp -d "$TMP/installed.XXXXXX")"
-cp "$SUT" "$HERE/../lib/parse-concern-value.sh" "$HERE/../lib/yaml-subset.awk" "$HERE/../lib/resolve-convention-home.sh" "$installed/"
+cp "$SUT" "$HERE/../lib/yaml-subset.awk" "$HERE/../lib/resolve-convention-home.sh" "$installed/"
 repo="$(repo_with $'comment_lint: block\n' -)"
 check 'an installed copy finds its lib beside itself' \
   "comment_lint${TAB}block${TAB}$TEAM" "$(bash "$installed/comment-settings.sh" "$repo" | grep "^comment_lint${TAB}")"
@@ -337,6 +337,18 @@ check 'an invalid org value is named and the team value is read' \
   "comment_lint${TAB}invalid${TAB}$ORG: loud"$'\n'"comment_lint${TAB}report${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
 repo="$(org_repo $'comment_edit_scope: diff\n' $'comment_edit_scope: files\n' -)"
 check 'the org file supplies no remover key' "comment_edit_scope${TAB}files${TAB}$TEAM" "$(lines_for "$repo" comment_edit_scope)"
+
+repo="$(org_repo $'comment_lint_allow:\n  - "^org"\ncomment_lint_exclude:\n  - "org/**"\ncomment_lint_keep_opening:\n  - "o.sh"\n' - $'comment_lint: block\ncomment_lint_allow:\n  - "^team"\ncomment_lint_exclude:\n  - "vendor/**"\n')"
+check '--lint prints the key lines, then the exclude, keep-opening and allow items, each list line named by its key' \
+  "$(bash "$SUT" "$repo")"$'\n'"comment_lint_exclude${TAB}org/**"$'\n'"comment_lint_exclude${TAB}vendor/**"$'\n'"comment_lint_keep_opening${TAB}o.sh"$'\n'"comment_lint_allow${TAB}^org"$'\n'"comment_lint_allow${TAB}^team" \
+  "$(bash "$SUT" --lint "$repo")"
+check '--lint reads the lint level from the team file' "comment_lint${TAB}block${TAB}$POLICY" "$(bash "$SUT" --lint "$repo" | grep "^comment_lint${TAB}")"
+repo="$(org_repo $'comment_lint_allow:\n  - a\ncomment_lint_allow:\n  - b\n' $'comment_lint: report\n' $'comment_lint_allow:\n  - "^team"\n')"
+check '--lint names an org file that does not parse once per list, after the moved-key warning' \
+  "comment-settings: $TEAM sets comment_lint; move them to $POLICY"$'\n'"comment-settings: $ORG does not parse; comment_lint_exclude read as empty"$'\n'"comment-settings: $ORG does not parse; comment_lint_keep_opening read as empty"$'\n'"comment-settings: $ORG does not parse; comment_lint_allow read as empty" \
+  "$(stderr_for --lint "$repo")"
+check '--lint outside a git working tree prints the unset key lines and no list line' \
+  "$(bash "$SUT" "$(mktemp -d "$TMP/plain.XXXXXX")")" "$(bash "$SUT" --lint "$(mktemp -d "$TMP/plain.XXXXXX")")"
 
 bound_repo() {
   local d

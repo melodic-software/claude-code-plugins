@@ -166,18 +166,17 @@ classify_root() {
 }
 
 trim() {
-  local s="$1"
-  s="${s#$'\xEF\xBB\xBF'}"
-  s="${s#"${s%%[![:space:]]*}"}"
-  s="${s%"${s##*[![:space:]]}"}"
-  printf '%s' "$s"
+  TRIMMED="${1#$'\xEF\xBB\xBF'}"
+  TRIMMED="${TRIMMED#"${TRIMMED%%[![:space:]]*}"}"
+  TRIMMED="${TRIMMED%"${TRIMMED##*[![:space:]]}"}"
 }
 
 is_pure_shim() {
   local line seen=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
-    line="$(trim "$line")"
+    trim "$line"
+    line="$TRIMMED"
     [[ -z "$line" ]] && continue
     [[ "$line" == "@AGENTS.md" ]] || return 1
     seen=1
@@ -192,7 +191,8 @@ scan_file() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     line="${line:0:$MAX_LINE}"
-    case "$(trim "$line")" in
+    trim "$line"
+    case "$TRIMMED" in
     "$BEGIN_MARKER")
       if [[ $in_region -eq 1 ]]; then
         SCAN_STATE="nested"

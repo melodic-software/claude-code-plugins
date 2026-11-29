@@ -197,3 +197,17 @@ run time.
 the fixture; confirm every entry reads only the staged files (`pre-commit`) or the pushed range
 (`pre-push`), never the whole tree; optimize it (fewer process starts, one tool run instead of
 two); only if it still risks the budget, move the check to CI and remove it from the hook.
+
+## Addendum (2026-11-28): pre-push keeps one entry again
+
+Owner decision ([#19863](https://github.com/melodic-software/claude-code-plugins/issues/19863)).
+This replaces the 2026-11-24 addendum "a changelog-fragment entry in pre-push":
+
+- **One entry.** `pre-push` runs only guardrails `pre-push-content`. This repository's
+  `branch-checks` entry left it: it measured 0.8 s on a one-commit push and 15.6 s on a 170-file
+  push on native Windows, and 68.7 s on the first push from a fresh worktree on WSL, the usual case
+  for an agent session.
+- **The fragment checks stay before merge.** The pre-PR check (`scripts/check-affected.sh`) and CI
+  (`changelog_fragments_check` and `changelog_fragments_required` in
+  `.github/workflows/pr-require-checks.yml`) run `check-changelog-fragments.sh --check` and
+  `--check-required` against the base.

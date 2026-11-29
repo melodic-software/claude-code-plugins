@@ -844,8 +844,6 @@ scripts/node-notice-rows.test.sh 35
 scripts/pilot-plugin-quality-sim.test.sh 1
 scripts/plugin-validate-report.test.sh 1
 scripts/post-merge-demotion-alert.test.sh 96
-scripts/pre-push-branch-checks.test.sh 37
-scripts/pre-push-timing.test.sh 51
 scripts/run-outside-node-suites.test.sh 1
 scripts/run-plugin-tests.test.sh 41
 scripts/selection-audit.test.sh 1
