@@ -22,7 +22,9 @@ from pathlib import Path
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="lane_leg_messages.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        prog="lane_leg_messages.py", description=__doc__.splitlines()[0]
+    )
     parser.add_argument("leg", type=Path)
     parser.add_argument("--from", dest="start", type=int, default=0)
     parser.add_argument("--to", dest="end", type=int)
@@ -35,7 +37,10 @@ def main(argv: list[str]) -> int:
     except (OSError, EOFError, ValueError, zlib.error):
         messages = None
     if not isinstance(messages, list):
-        print(f"lane_leg_messages.py: {ns.leg} is not a readable lane leg", file=sys.stderr)
+        print(
+            f"lane_leg_messages.py: {ns.leg} is not a readable lane leg",
+            file=sys.stderr,
+        )
         return 2
     end = len(messages) - 1 if ns.end is None else ns.end
     for index in range(max(ns.start, 0), min(end, len(messages) - 1) + 1):

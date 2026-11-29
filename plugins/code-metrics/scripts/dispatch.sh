@@ -15,6 +15,8 @@ and print one code-metrics/v3 document.
   --disable-language <language>      turn a language off
   --scope-file <file>        read the file list from a file, one path per line
   --print-scope              print the scope as language<TAB>path rows and stop
+  --scope-json <file>        write scope metadata JSON alongside --print-scope
+  --repo <dir>               anchor the scan inside <dir>
   --no-collapse              keep sanctioned replicas as separate rows
   --no-anchor                leave paths cwd-relative
 Exit: 0 the document was produced (including an empty run); 2 usage or environment error;
@@ -54,6 +56,8 @@ BASE="auto"
 MODE_SET=0
 BASE_SET=0
 PRINT_SCOPE=0
+SCOPE_JSON_OUT=""
+REPO_DIR=""
 NO_COLLAPSE=0
 NO_ANCHOR=0
 SCOPE_FILE=""
@@ -61,90 +65,107 @@ DETECT_ARGS=()
 PATHS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --measures)
-    [[ $# -ge 2 ]] || die_usage "--measures needs a value"
-    MEASURES="$2"
-    shift 2
-    ;;
-  --all)
-    MODE="all"
-    MODE_SET=1
-    shift
-    ;;
-  --base)
-    [[ $# -ge 2 ]] || die_usage "--base needs a value"
-    BASE="$2"
-    BASE_SET=1
-    shift 2
-    ;;
-  --print-scope)
-    PRINT_SCOPE=1
-    shift
-    ;;
-  --no-collapse)
-    NO_COLLAPSE=1
-    shift
-    ;;
-  --no-anchor)
-    NO_ANCHOR=1
-    shift
-    ;;
-  --user-file)
-    cm_set_user_file "$@" || exit 2
-    shift 2
-    ;;
-  --config)
-    [[ $# -ge 2 ]] || die_usage "--config needs a value"
-    CONFIG="$2"
-    shift 2
-    ;;
-  --ladder)
-    [[ $# -ge 2 ]] || die_usage "--ladder needs a value"
-    LADDER="$2"
-    shift 2
-    ;;
-  --language-globs)
-    [[ $# -ge 2 ]] || die_usage "--language-globs needs a value"
-    DETECT_ARGS+=(--globs "$2")
-    shift 2
-    ;;
-  --disable-language)
-    [[ $# -ge 2 ]] || die_usage "--disable-language needs a value"
-    DETECT_ARGS+=(--disable "$2")
-    shift 2
-    ;;
-  --scope-file)
-    [[ $# -ge 2 ]] || die_usage "--scope-file needs a value"
-    SCOPE_FILE="$2"
-    MODE="paths"
-    shift 2
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --)
-    shift
-    PATHS+=("$@")
-    break
-    ;;
-  -*)
-    die_usage "unknown option $1"
-    ;;
-  *)
-    if [[ -z "$SKILL" ]]; then
-      SKILL="$1"
-    else
-      PATHS+=("$1")
-    fi
-    shift
-    ;;
+    --measures)
+      [[ $# -ge 2 ]] || die_usage "--measures needs a value"
+      MEASURES="$2"
+      shift 2
+      ;;
+    --all)
+      MODE="all"
+      MODE_SET=1
+      shift
+      ;;
+    --base)
+      [[ $# -ge 2 ]] || die_usage "--base needs a value"
+      BASE="$2"
+      BASE_SET=1
+      shift 2
+      ;;
+    --print-scope)
+      PRINT_SCOPE=1
+      shift
+      ;;
+    --scope-json)
+      [[ $# -ge 2 ]] || die_usage "--scope-json needs a value"
+      SCOPE_JSON_OUT="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 && -n "$2" ]] || die_usage "--repo needs a directory path"
+      REPO_DIR="$2"
+      shift 2
+      ;;
+    --no-collapse)
+      NO_COLLAPSE=1
+      shift
+      ;;
+    --no-anchor)
+      NO_ANCHOR=1
+      shift
+      ;;
+    --user-file)
+      cm_set_user_file "$@" || exit 2
+      shift 2
+      ;;
+    --config)
+      [[ $# -ge 2 ]] || die_usage "--config needs a value"
+      CONFIG="$2"
+      shift 2
+      ;;
+    --ladder)
+      [[ $# -ge 2 ]] || die_usage "--ladder needs a value"
+      LADDER="$2"
+      shift 2
+      ;;
+    --language-globs)
+      [[ $# -ge 2 ]] || die_usage "--language-globs needs a value"
+      DETECT_ARGS+=(--globs "$2")
+      shift 2
+      ;;
+    --disable-language)
+      [[ $# -ge 2 ]] || die_usage "--disable-language needs a value"
+      DETECT_ARGS+=(--disable "$2")
+      shift 2
+      ;;
+    --scope-file)
+      [[ $# -ge 2 ]] || die_usage "--scope-file needs a value"
+      SCOPE_FILE="$2"
+      MODE="paths"
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      PATHS+=("$@")
+      break
+      ;;
+    -*)
+      die_usage "unknown option $1"
+      ;;
+    *)
+      if [[ -z "$SKILL" ]]; then
+        SKILL="$1"
+      else
+        PATHS+=("$1")
+      fi
+      shift
+      ;;
   esac
 done
 [[ -n "$SKILL" ]] || die_usage "a skill name is required"
 [[ -n "$MEASURES" ]] || die_usage "--measures is required"
 [[ -f "$LADDER" ]] || die_usage "ladder file not found: $LADDER"
 [[ -z "$CONFIG" || -f "$CONFIG" ]] || die_usage "config file not found: $CONFIG"
+if [[ -n "$REPO_DIR" ]]; then
+  LADDER="$(cm_abs_path "$LADDER")"
+  [[ -z "$CONFIG" ]] || CONFIG="$(cm_abs_path "$CONFIG")"
+  [[ -z "$SCOPE_FILE" ]] || SCOPE_FILE="$(cm_abs_path "$SCOPE_FILE")"
+  [[ -z "$SCOPE_JSON_OUT" ]] || SCOPE_JSON_OUT="$(cm_abs_path "$SCOPE_JSON_OUT")"
+  cm_enter_repo "$REPO_DIR"
+fi
 [[ ${#PATHS[@]} -gt 0 && "$MODE" == "change" ]] && MODE="paths"
 [[ "$MODE" == "paths" ]] && MODE_SET=1
 
@@ -191,15 +212,15 @@ CONFIG_DETECT_ARGS=()
 for line in "${config_detect_args[@]}"; do
   [[ -n "$line" ]] || continue
   case "${line%% *}" in
-  --language-globs) CONFIG_DETECT_ARGS+=(--globs "${line#* }") ;;
-  --disable-language) CONFIG_DETECT_ARGS+=(--disable "${line#* }") ;;
-  --scope-default)
-    if [[ "$MODE_SET" -eq 0 && "$BASE_SET" -eq 0 && "${line#* }" == "all" ]]; then MODE="all"; fi
-    ;;
-  --scope-base)
-    if [[ "$BASE_SET" -eq 0 ]]; then BASE="${line#* }"; fi
-    ;;
-  *) die_usage "unexpected resolver output: $line" ;;
+    --language-globs) CONFIG_DETECT_ARGS+=(--globs "${line#* }") ;;
+    --disable-language) CONFIG_DETECT_ARGS+=(--disable "${line#* }") ;;
+    --scope-default)
+      if [[ "$MODE_SET" -eq 0 && "$BASE_SET" -eq 0 && "${line#* }" == "all" ]]; then MODE="all"; fi
+      ;;
+    --scope-base)
+      if [[ "$BASE_SET" -eq 0 ]]; then BASE="${line#* }"; fi
+      ;;
+    *) die_usage "unexpected resolver output: $line" ;;
   esac
 done
 DETECT_ARGS=("${CONFIG_DETECT_ARGS[@]}" "${DETECT_ARGS[@]}")
@@ -252,22 +273,22 @@ expand_path() {
 }
 
 rebase_onto_cwd() {
-  local root_prefix climb slashes i p
+  local root_prefix climb slashes i
   root_prefix="$(git rev-parse --show-prefix 2>/dev/null || true)"
-  climb=""
-  if [[ -n "$root_prefix" ]]; then
-    slashes="${root_prefix//[^\/]/}"
-    for ((i = 0; i < ${#slashes}; i++)); do climb+="../"; done
+  if [[ -z "$root_prefix" ]]; then
+    cat
+    return 0
   fi
-  while IFS= read -r p; do
-    if [[ -z "$root_prefix" ]]; then
-      printf '%s\n' "$p"
-    elif [[ "$p" == "$root_prefix"* ]]; then
-      printf '%s\n' "${p#"$root_prefix"}"
-    else
-      printf '%s\n' "$climb$p"
-    fi
-  done
+  climb=""
+  slashes="${root_prefix//[^\/]/}"
+  for ((i = 0; i < ${#slashes}; i++)); do climb+="../"; done
+  awk -v prefix="$root_prefix" -v climb="$climb" '
+    BEGIN { plen = length(prefix) }
+    {
+      if (substr($0, 1, plen) == prefix) print substr($0, plen + 1)
+      else print climb $0
+    }
+  '
 }
 
 to_root_relative() {
@@ -293,86 +314,118 @@ to_root_relative() {
 
 BASE_SHA=""
 case "$MODE" in
-all)
-  if [[ ${#PATHS[@]} -gt 0 ]]; then
-    for p in "${PATHS[@]}"; do expand_path "$p"; done >>"$FILES_LIST"
-  elif [[ "$in_git" == "true" ]]; then
-    git_listing "$WORK/all-listing" ls-files --cached --others --exclude-standard --full-name -- ':/'
-    rebase_onto_cwd <"$WORK/all-listing" >>"$FILES_LIST"
-  else
-    find . -type f >>"$FILES_LIST"
-  fi
-  ;;
-paths)
-  if [[ -n "$SCOPE_FILE" ]]; then
-    [[ -f "$SCOPE_FILE" ]] || die_usage "scope file does not exist: $SCOPE_FILE"
-    while IFS= read -r p; do
-      [[ -n "$p" ]] && expand_path "$p"
-    done <"$SCOPE_FILE" >>"$FILES_LIST"
-  fi
-  for p in "${PATHS[@]}"; do expand_path "$p"; done >>"$FILES_LIST"
-  ;;
-change)
-  [[ "$in_git" == "true" ]] || die_usage "change scope needs a git repository; pass paths or --all"
-  if [[ "$BASE" == "auto" ]]; then
-    default_ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
-    if [[ -z "$default_ref" ]]; then
-      for candidate in origin/main origin/master main master; do
-        if git rev-parse --verify --quiet "$candidate" >/dev/null; then
-          default_ref="$candidate"
-          break
-        fi
-      done
+  all)
+    if [[ ${#PATHS[@]} -gt 0 ]]; then
+      for p in "${PATHS[@]}"; do expand_path "$p"; done >>"$FILES_LIST"
+    elif [[ "$in_git" == "true" ]]; then
+      git_listing "$WORK/all-listing" ls-files --cached --others --exclude-standard --full-name -- ':/'
+      rebase_onto_cwd <"$WORK/all-listing" >>"$FILES_LIST"
+    else
+      find . -type f >>"$FILES_LIST"
     fi
-    [[ -n "$default_ref" ]] || die_usage "cannot find a default branch for the merge-base; pass --base <ref>"
-    BASE_SHA="$(git merge-base HEAD "$default_ref" 2>/dev/null || true)"
-    [[ -n "$BASE_SHA" ]] || die_usage "no merge-base between HEAD and $default_ref; pass --base <ref>"
-  else
-    BASE_SHA="$(git rev-parse --verify --quiet "$BASE" 2>/dev/null || true)"
-    [[ -n "$BASE_SHA" ]] || die_usage "base ref not found: $BASE"
-    base_merge="$(git merge-base HEAD "$BASE_SHA" 2>/dev/null || true)"
-    [[ -n "$base_merge" ]] || die_usage "no merge-base between HEAD and $BASE"
-    BASE_SHA="$base_merge"
-  fi
-  git_listing "$WORK/diff-listing" diff --name-only --diff-filter=d "$BASE_SHA"
-  git_listing "$WORK/work-listing" ls-files --others --exclude-standard --modified --full-name -- ':/'
-  cat "$WORK/diff-listing" "$WORK/work-listing" | rebase_onto_cwd >>"$FILES_LIST"
-  ;;
-*)
-  die_usage "unknown scope mode $MODE"
-  ;;
+    ;;
+  paths)
+    if [[ -n "$SCOPE_FILE" ]]; then
+      [[ -f "$SCOPE_FILE" ]] || die_usage "scope file does not exist: $SCOPE_FILE"
+      while IFS= read -r p; do
+        [[ -n "$p" ]] && expand_path "$p"
+      done <"$SCOPE_FILE" >>"$FILES_LIST"
+    fi
+    for p in "${PATHS[@]}"; do expand_path "$p"; done >>"$FILES_LIST"
+    ;;
+  change)
+    [[ "$in_git" == "true" ]] || die_usage "change scope needs a git repository; pass paths or --all"
+    if [[ "$BASE" == "auto" ]]; then
+      default_ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+      if [[ -z "$default_ref" ]]; then
+        for candidate in origin/main origin/master main master; do
+          if git rev-parse --verify --quiet "$candidate" >/dev/null; then
+            default_ref="$candidate"
+            break
+          fi
+        done
+      fi
+      [[ -n "$default_ref" ]] || die_usage "cannot find a default branch for the merge-base; pass --base <ref>"
+      BASE_SHA="$(git merge-base HEAD "$default_ref" 2>/dev/null || true)"
+      [[ -n "$BASE_SHA" ]] || die_usage "no merge-base between HEAD and $default_ref; pass --base <ref>"
+    else
+      BASE_SHA="$(git rev-parse --verify --quiet "$BASE" 2>/dev/null || true)"
+      [[ -n "$BASE_SHA" ]] || die_usage "base ref not found: $BASE"
+      base_merge="$(git merge-base HEAD "$BASE_SHA" 2>/dev/null || true)"
+      [[ -n "$base_merge" ]] || die_usage "no merge-base between HEAD and $BASE"
+      BASE_SHA="$base_merge"
+    fi
+    git_listing "$WORK/diff-listing" diff --name-only --diff-filter=d "$BASE_SHA"
+    git_listing "$WORK/work-listing" ls-files --others --exclude-standard --modified --full-name -- ':/'
+    cat "$WORK/diff-listing" "$WORK/work-listing" | rebase_onto_cwd >>"$FILES_LIST"
+    ;;
+  *)
+    die_usage "unknown scope mode $MODE"
+    ;;
 esac
 
 SCOPED="$WORK/scoped"
-if ! "${PY[@]}" "$SCOPE_FILTER" --paths-from "$FILES_LIST" >"$SCOPED"; then
+SCOPE_FILTER_ARGS=(--paths-from "$FILES_LIST")
+if [[ "$in_git" == "true" && "$MODE" == "all" && ${#PATHS[@]} -eq 0 ]]; then
+  git_listing "$WORK/tracked-stage" ls-files --cached --stage --full-name -- ':/'
+  git_listing "$WORK/dirty-files" diff-files --name-only --diff-filter=DMT
+  nul_rc=0
+  # portability-ok: git grep --perl-regexp falls back to full sniff when PCRE2 is absent
+  LC_ALL=C git -c core.quotePath=false grep --cached --full-name --perl-regexp -a -l -e '\x00' -- ':/' >"$WORK/nul-files" 2>/dev/null || nul_rc=$?
+  if [[ $nul_rc -eq 0 || $nul_rc -eq 1 ]]; then
+    : >"$WORK/encoded-files"
+    repo_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    attr_files=()
+    while IFS= read -r af; do
+      [[ -n "$af" && -f "$af" ]] && attr_files+=("$af")
+    done < <(
+      if [[ -n "$repo_top" ]]; then
+        git -C "$repo_top" -c core.quotePath=false ls-files --cached --others --exclude-standard -- '.gitattributes' ':(glob)**/.gitattributes' 2>/dev/null |
+          awk -v top="$repo_top" 'NF { print top "/" $0 }'
+      fi
+      git rev-parse --git-path info/attributes 2>/dev/null || true
+      git config --path --get core.attributesFile 2>/dev/null || true
+      printf '%s\n' "${XDG_CONFIG_HOME:-${HOME:-}/.config}/git/attributes" "/etc/gitattributes"
+    )
+    if [[ -n "$repo_top" && ${#attr_files[@]} -gt 0 ]] && grep -q 'working-tree-encoding' "${attr_files[@]}" 2>/dev/null; then
+      cut -f2 "$WORK/tracked-stage" | git -C "$repo_top" -c core.quotePath=false check-attr --stdin working-tree-encoding 2>/dev/null |
+        awk -F': working-tree-encoding: ' 'NF == 2 && $2 != "unspecified" && $2 != "unset" { print $1 }' >"$WORK/encoded-files"
+    fi
+    cat "$WORK/dirty-files" "$WORK/nul-files" "$WORK/encoded-files" >"$WORK/recheck-files"
+    awk -F'\t' '
+      FILENAME == ARGV[1] { skip[$0] = 1; next }
+      {
+        mode = substr($1, 1, 6)
+        if ((mode == "100644" || mode == "100755") && !($2 in skip)) print $2
+      }
+    ' "$WORK/recheck-files" "$WORK/tracked-stage" | rebase_onto_cwd >"$WORK/tracked-live"
+    SCOPE_FILTER_ARGS+=(--git-tracked "$WORK/tracked-live")
+  fi
+fi
+if ! "${PY[@]}" "$SCOPE_FILTER" "${SCOPE_FILTER_ARGS[@]}" >"$SCOPED"; then
   die_usage "the scope listing could not be filtered (see the message above)"
 fi
 EXCLUDED=0
-EXCLUSION_ROWS=()
+EXCLUSIONS_JSON="[]"
 if [[ ${#EXCLUDE_GLOBS[@]} -gt 0 && -s "$SCOPED" ]]; then
-  : >"$WORK/excluded-rootrel"
-  to_root_relative <"$SCOPED" >"$WORK/scoped-rootrel"
-  paste "$WORK/scoped-rootrel" "$SCOPED" >"$WORK/scope-map"
-  for pattern in "${EXCLUDE_GLOBS[@]}"; do
-    [[ -n "$pattern" ]] || continue
-    if ! "${PY[@]}" "$PATHGLOB" "$pattern" --paths-from "$WORK/scoped-rootrel" >"$WORK/excluded-hits"; then
-      die_usage "scope.exclude: the glob $pattern could not be used (see the message above)"
-    fi
-    if [[ -s "$WORK/excluded-hits" ]]; then
-      hits="$(count_lines "$WORK/excluded-hits")"
-      EXCLUSION_ROWS+=("$(printf '{"pattern": %s, "files": %s}' "$(json_str "$pattern")" "$hits")")
-      cat "$WORK/excluded-hits" >>"$WORK/excluded-rootrel"
-    fi
-  done
-  awk -F'\t' 'NR == FNR { hit[$0] = 1; next } hit[$1] { print $2 }' \
-    "$WORK/excluded-rootrel" "$WORK/scope-map" >"$WORK/excluded"
-  if [[ -s "$WORK/excluded" ]]; then
-    sort -u "$WORK/excluded" >"$WORK/excluded.sorted"
-    EXCLUDED="$(count_lines "$WORK/excluded.sorted")"
-    sort "$SCOPED" | comm -23 - "$WORK/excluded.sorted" >"$WORK/kept"
-    awk 'NR == FNR { keep[$0] = 1; next } keep[$0]' "$WORK/kept" "$SCOPED" >"$WORK/scoped.kept"
-    mv "$WORK/scoped.kept" "$SCOPED"
+  EXCLUDE_INPUT="$SCOPED"
+  if [[ -n "$(git rev-parse --show-prefix 2>/dev/null || true)" ]]; then
+    to_root_relative <"$SCOPED" >"$WORK/scoped-rootrel"
+    paste "$WORK/scoped-rootrel" "$SCOPED" >"$WORK/scope-map"
+    EXCLUDE_INPUT="$WORK/scope-map"
   fi
+  if ! "${PY[@]}" "$PATHGLOB" --exclude-from "$WORK/excludes" \
+    --paths-from "$EXCLUDE_INPUT" \
+    --kept-out "$WORK/scoped.kept" \
+    --counts-out "$WORK/exclude-counts.json"; then
+    die_usage "scope.exclude: a glob could not be used (see the message above)"
+  fi
+  mv "$WORK/scoped.kept" "$SCOPED"
+  read -r EXCLUDED EXCLUSIONS_JSON < <("${PY[@]}" -I -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(d["excluded"], json.dumps(d["rows"]))
+' "$WORK/exclude-counts.json")
 fi
 FILE_COUNT="$(count_lines "$SCOPED")"
 if [[ "${CODE_METRICS_PROGRESS:-}" == "1" || ("${CODE_METRICS_PROGRESS:-}" != "0" && "$FILE_COUNT" -gt 200) ]]; then
@@ -387,7 +440,16 @@ else
   : >"$LANGUAGES_TSV"
 fi
 
+write_scope_json() {
+  local target="$1" base_json=null classified
+  [[ -n "$BASE_SHA" ]] && base_json="$(json_str "${BASE_SHA:0:12}")"
+  classified="$(cut -f2 "$LANGUAGES_TSV" | awk 'NF && !seen[$0]++' | wc -l | tr -d ' ')"
+  printf '{"mode": %s, "base": %s, "files": %s, "unclassified": %s, "excluded": %s, "exclusions": %s}\n' \
+    "$(json_str "$MODE")" "$base_json" "$FILE_COUNT" "$((FILE_COUNT - classified))" "$EXCLUDED" "$EXCLUSIONS_JSON" >"$target"
+}
+
 if [[ "$PRINT_SCOPE" -eq 1 ]]; then
+  [[ -z "$SCOPE_JSON_OUT" ]] || write_scope_json "$SCOPE_JSON_OUT"
   cat "$LANGUAGES_TSV"
   exit 0
 fi
@@ -500,10 +562,10 @@ for language in "${LANGUAGES[@]}"; do
       [[ -n "$tool" ]] || continue
       status=""
       case "$tool" in
-      none) status=unavailable fallback="no collector" ;;
-      n/a) status=not-applicable fallback="not applicable" ;;
-      deferred) status=deferred fallback=deferred ;;
-      *) ;;
+        none) status=unavailable fallback="no collector" ;;
+        n/a) status=not-applicable fallback="not applicable" ;;
+        deferred) status=deferred fallback=deferred ;;
+        *) ;;
       esac
       if [[ -n "$status" ]]; then
         run_row "$slot" "$language" "$measure" '' "$status" "${note:-$fallback}"
@@ -572,26 +634,15 @@ for ((i = 0; i < SLOT; i++)); do
 done
 
 SCOPE_JSON="$WORK/scope.json"
-base_json=null
-[[ -n "$BASE_SHA" ]] && base_json="$(json_str "${BASE_SHA:0:12}")"
-CLASSIFIED="$(cut -f2 "$LANGUAGES_TSV" | awk 'NF && !seen[$0]++' | wc -l | tr -d ' ')"
-exclusions_json="[]"
-if [[ ${#EXCLUSION_ROWS[@]} -gt 0 ]]; then
-  exclusions_json="[$(
-    IFS=,
-    printf '%s' "${EXCLUSION_ROWS[*]}"
-  )]"
-fi
-printf '{"mode": %s, "base": %s, "files": %s, "unclassified": %s, "excluded": %s, "exclusions": %s}\n' \
-  "$(json_str "$MODE")" "$base_json" "$FILE_COUNT" "$((FILE_COUNT - CLASSIFIED))" "$EXCLUDED" "$exclusions_json" >"$SCOPE_JSON"
+write_scope_json "$SCOPE_JSON"
 
 THRESHOLDS="$WORK/thresholds.json"
 threshold_measures=""
 for measure in "${MEASURE_LIST[@]}"; do
   case "$measure" in
-  halstead) measure="halstead_difficulty" ;;
-  function_lines) measure="function_lines_pct" ;;
-  *) ;;
+    halstead) measure="halstead_difficulty" ;;
+    function_lines) measure="function_lines_pct" ;;
+    *) ;;
   esac
   threshold_measures+="${threshold_measures:+,}$measure"
 done

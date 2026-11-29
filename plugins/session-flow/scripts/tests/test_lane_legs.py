@@ -9,9 +9,26 @@ SCRIPT = Path(__file__).resolve().parents[1] / "lane_legs.py"
 URL = "https://github.com/acme/widgets/actions/runs"
 
 
-def row(run: int, leg: str, *, attempt: int = 1, lane: str = "pr-verify", date: str = "2026-11-01", hour: int = 10, outcome: str = "success", is_error: bool = False, model: str = "model-a", neutral: bool = True, transcript: str | None = "auto") -> dict:
+def row(
+    run: int,
+    leg: str,
+    *,
+    attempt: int = 1,
+    lane: str = "pr-verify",
+    date: str = "2026-11-01",
+    hour: int = 10,
+    outcome: str = "success",
+    is_error: bool = False,
+    model: str = "model-a",
+    neutral: bool = True,
+    transcript: str | None = "auto",
+) -> dict:
     created = f"{date}T{hour:02d}:00:00Z"
-    stored = f"transcripts/{date}/{lane}/{run}-{attempt}-{leg}.json.gz" if transcript == "auto" else transcript
+    stored = (
+        f"transcripts/{date}/{lane}/{run}-{attempt}-{leg}.json.gz"
+        if transcript == "auto"
+        else transcript
+    )
     out = {
         "artifact_id": run * 100 + len(leg),
         "run_id": run,
@@ -34,19 +51,28 @@ def row(run: int, leg: str, *, attempt: int = 1, lane: str = "pr-verify", date: 
         "transcript": stored,
     }
     if neutral:
-        out.update(provider="github", run_ref=str(run), run_url=f"{URL}/{run}/attempts/{attempt}", leg_key=leg)
+        out.update(
+            provider="github",
+            run_ref=str(run),
+            run_url=f"{URL}/{run}/attempts/{attempt}",
+            leg_key=leg,
+        )
     return out
 
 
 def sink_with(tmp_path: Path, rows: list[dict]) -> Path:
     sink = tmp_path / "sink"
     sink.mkdir()
-    (sink / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    (sink / "metrics.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8"
+    )
     return sink
 
 
 def resolve(*args: str) -> tuple[int, dict | None, str]:
-    done = subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=30)
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=30
+    )
     try:
         body = json.loads(done.stdout)
     except ValueError:
@@ -55,22 +81,40 @@ def resolve(*args: str) -> tuple[int, dict | None, str]:
 
 
 def legs_of(body: dict) -> list[tuple[str, str, str | None, int | None]]:
-    return [(r["run_ref"], leg["leg_key"], leg["kind"], leg["chunk"]) for r in body["runs"] for leg in r["legs"]]
+    return [
+        (r["run_ref"], leg["leg_key"], leg["kind"], leg["chunk"])
+        for r in body["runs"]
+        for leg in r["legs"]
+    ]
 
 
 def test_a_run_url_resolves_to_every_leg_of_that_run(tmp_path):
-    sink = sink_with(tmp_path, [row(7, "check-intent"), row(7, "check-intent-subscription", hour=11), row(8, "check-intent")])
+    sink = sink_with(
+        tmp_path,
+        [
+            row(7, "check-intent"),
+            row(7, "check-intent-subscription", hour=11),
+            row(8, "check-intent"),
+        ],
+    )
 
     code, body, _ = resolve("--sink", str(sink), f"{URL}/7/job/123")
 
     assert code == 0
-    assert legs_of(body) == [("7", "check-intent", "key", None), ("7", "check-intent-subscription", "subscription", None)]
+    assert legs_of(body) == [
+        ("7", "check-intent", "key", None),
+        ("7", "check-intent-subscription", "subscription", None),
+    ]
     assert body["runs"][0]["run_url"] == f"{URL}/7/attempts/1"
-    assert body["runs"][0]["legs"][0]["transcript"] == str(sink / "transcripts/2026-11-01/pr-verify/7-1-check-intent.json.gz")
+    assert body["runs"][0]["legs"][0]["transcript"] == str(
+        sink / "transcripts/2026-11-01/pr-verify/7-1-check-intent.json.gz"
+    )
 
 
 def test_a_bare_run_id_resolves_and_an_attempt_in_the_url_narrows_it(tmp_path):
-    sink = sink_with(tmp_path, [row(7, "check-intent"), row(7, "check-intent", attempt=2, hour=12)])
+    sink = sink_with(
+        tmp_path, [row(7, "check-intent"), row(7, "check-intent", attempt=2, hour=12)]
+    )
 
     _, by_id, _ = resolve("--sink", str(sink), "7")
     _, by_attempt, _ = resolve("--sink", str(sink), f"{URL}/7/attempts/2")
@@ -81,12 +125,24 @@ def test_a_bare_run_id_resolves_and_an_attempt_in_the_url_narrows_it(tmp_path):
 
 def test_review_legs_carry_their_kind_and_chunk(tmp_path):
     lane = "pr-review-main"
-    legs = ["review-claude-review", "review-claude-review-2", "review-fallback-claude-security-review-3", "code-review-subscription-4"]
-    sink = sink_with(tmp_path, [row(9, leg, lane=lane, hour=10 + i) for i, leg in enumerate(legs)])
+    legs = [
+        "review-claude-review",
+        "review-claude-review-2",
+        "review-fallback-claude-security-review-3",
+        "code-review-subscription-4",
+    ]
+    sink = sink_with(
+        tmp_path, [row(9, leg, lane=lane, hour=10 + i) for i, leg in enumerate(legs)]
+    )
 
     _, body, _ = resolve("--sink", str(sink), "9")
 
-    assert [(k, c) for _, _, k, c in legs_of(body)] == [("key", 1), ("key", 2), ("fallback", 3), ("subscription", 4)]
+    assert [(k, c) for _, _, k, c in legs_of(body)] == [
+        ("key", 1),
+        ("key", 2),
+        ("fallback", 3),
+        ("subscription", 4),
+    ]
 
 
 def test_a_writer_that_records_kind_and_chunk_wins_over_the_key(tmp_path):
@@ -99,7 +155,9 @@ def test_a_writer_that_records_kind_and_chunk_wins_over_the_key(tmp_path):
 
 
 def test_lane_and_last_take_the_newest_runs_of_that_lane(tmp_path):
-    rows = [row(n, "check-intent", hour=n) for n in (1, 2, 3)] + [row(4, "triage", lane="intake-triage", hour=20)]
+    rows = [row(n, "check-intent", hour=n) for n in (1, 2, 3)] + [
+        row(4, "triage", lane="intake-triage", hour=20)
+    ]
     sink = sink_with(tmp_path, rows)
 
     _, body, _ = resolve("--sink", str(sink), "--lane", "pr-verify", "--last", "2")
@@ -108,7 +166,11 @@ def test_lane_and_last_take_the_newest_runs_of_that_lane(tmp_path):
 
 
 def test_branch_keeps_only_runs_on_that_head_branch(tmp_path):
-    rows = [row(1, "check-intent"), {**row(2, "check-intent", hour=11), "head_branch": "feat/x-2"}, {**row(3, "triage", hour=12), "head_branch": None}]
+    rows = [
+        row(1, "check-intent"),
+        {**row(2, "check-intent", hour=11), "head_branch": "feat/x-2"},
+        {**row(3, "triage", hour=12), "head_branch": None},
+    ]
     sink = sink_with(tmp_path, rows)
 
     code, body, _ = resolve("--sink", str(sink), "--branch", "feat/x")
@@ -127,16 +189,33 @@ def test_a_date_window_with_outcome_and_model_keeps_only_matching_legs(tmp_path)
     ]
     sink = sink_with(tmp_path, rows)
 
-    _, body, _ = resolve("--sink", str(sink), "--since", "2026-11-01", "--until", "2026-11-02", "--outcome", "error", "--model", "model-a")
+    _, body, _ = resolve(
+        "--sink",
+        str(sink),
+        "--since",
+        "2026-11-01",
+        "--until",
+        "2026-11-02",
+        "--outcome",
+        "error",
+        "--model",
+        "model-a",
+    )
 
     assert legs_of(body) == [("2", "a", "key", None)]
 
 
 def test_outcome_error_matches_a_row_stored_as_success_with_is_error_true(tmp_path):
-    sink = sink_with(tmp_path, [row(5, "a", outcome="success", is_error=True), row(6, "a")])
+    sink = sink_with(
+        tmp_path, [row(5, "a", outcome="success", is_error=True), row(6, "a")]
+    )
 
-    _, errors, _ = resolve("--sink", str(sink), "--since", "2026-11-01", "--outcome", "error")
-    _, successes, _ = resolve("--sink", str(sink), "--since", "2026-11-01", "--outcome", "success")
+    _, errors, _ = resolve(
+        "--sink", str(sink), "--since", "2026-11-01", "--outcome", "error"
+    )
+    _, successes, _ = resolve(
+        "--sink", str(sink), "--since", "2026-11-01", "--outcome", "success"
+    )
 
     assert [r["run_ref"] for r in errors["runs"]] == ["5"]
     assert [r["run_ref"] for r in successes["runs"]] == ["6"]
@@ -154,7 +233,10 @@ def test_a_row_written_before_the_neutral_fields_reads_from_the_github_ones(tmp_
 
 
 def test_a_pruned_leg_is_kept_with_no_transcript_and_its_stored_tokens(tmp_path):
-    sink = sink_with(tmp_path, [{**row(7, "a", transcript=None), "input_tokens": 12, "output_tokens": 34}])
+    sink = sink_with(
+        tmp_path,
+        [{**row(7, "a", transcript=None), "input_tokens": 12, "output_tokens": 34}],
+    )
 
     code, body, _ = resolve("--sink", str(sink), "7")
 

@@ -9,7 +9,9 @@ import unittest
 from pathlib import Path
 
 _GATE_PATH = Path(__file__).resolve().parent / "check-code-metrics-skill-prose.py"
-_SPEC = importlib.util.spec_from_file_location("check_code_metrics_skill_prose", _GATE_PATH)
+_SPEC = importlib.util.spec_from_file_location(
+    "check_code_metrics_skill_prose", _GATE_PATH
+)
 assert _SPEC is not None and _SPEC.loader is not None
 gate = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(gate)
@@ -78,10 +80,14 @@ class ProseGateTests(unittest.TestCase):
             root = Path(temporary)
             self._materialize(root)
             self._rewrap_duplication(
-                root, "`duplication.max_size` (default", "`duplication.max_size`\n  (default"
+                root,
+                "`duplication.max_size` (default",
+                "`duplication.max_size`\n  (default",
             )
             self._rewrap_duplication(
-                root, "`duplication.max_lines` (default", "`duplication.max_lines`\n(default"
+                root,
+                "`duplication.max_lines` (default",
+                "`duplication.max_lines`\n(default",
             )
             self.assertEqual(gate.check(root, DEFAULTS), [])
 
@@ -90,7 +96,9 @@ class ProseGateTests(unittest.TestCase):
             root = Path(temporary)
             self._materialize(root)
             self._rewrap_duplication(
-                root, "`duplication.max_size` (default `1mb`", "`duplication.max_size`\n(default `2mb`"
+                root,
+                "`duplication.max_size` (default `1mb`",
+                "`duplication.max_size`\n(default `2mb`",
             )
             problems = gate.check(root, DEFAULTS)
             self.assertEqual(len(problems), 1)

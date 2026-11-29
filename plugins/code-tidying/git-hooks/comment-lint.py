@@ -70,6 +70,7 @@ DIRECTIVE = re.compile(
     | \bstylelint-(?:disable|enable)(?:-next-line|-line)?\b | [#@]\s*source(?:Mapping)?URL=
     | \bmarkdownlint-(?:disable|enable|capture|restore) | \bspellchecker:\s*(?:on|off|disable|ignore-next-line)
     | \bcspell:\s*\w | \btypos:\s*(?:on|off|ignore) | \bcodespell:\s*ignore | \bzizmor:\s*ignore
+    | \bactionlint[:-]ignore(?:-next-line)?(?=\s|$)
     | \bhadolint\s+ignore= | \byamllint\s+(?:disable|enable) | \bcheckov:skip= | \btfsec:ignore
     | \btrivy:ignore | \bdotnet_diagnostic | \bReSharper\s+(?:disable|restore)\b | \bnoinspection\b
     | \b@formatter:(?:off|on)\b | \blgtm\b | \bcoverage:\s*ignore
@@ -93,6 +94,9 @@ FIXME = re.compile(r"\bFIXME\((?:[\w.-]+/[\w.-]+)?#\d+\)")
 PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
+WORKFLOW_PATH = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
+PERMISSIONS_KEY = re.compile(r"^(\s*)permissions:\s*(?:#.*)?$")
+PERMISSION = re.compile(r"^(\s*)([a-z][a-z-]*):\s*(read|write|none)\s*(?:#.*)?$")
 IGNORE = "remove-comments-ignore"
 DISSOLVE = "dissolve-comments-ignore"
 LINK = re.compile(r"https?://\S|\bRFC[\s-]?\d+", re.IGNORECASE)
@@ -101,10 +105,13 @@ BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
 ADR_DIR = "docs/adr"
 ADR_POINTER = re.compile(
-    r"^[#/*;!%\s-]*(?:see\s+)?(?:adr[\s-]?(\d+)|([\w.-]*/[\w./-]+))[\s*/]*$", re.IGNORECASE
+    r"^[#/*;!%\s-]*(?:see\s+)?(?:adr[\s-]?(\d+)|([\w.-]*/[\w./-]+))[\s*/]*$",
+    re.IGNORECASE,
 )
 LEADING_NUMBER = re.compile(r"\d+")
-EXIT_HEADING = re.compile(r"^#+\s*(?:exit(?:\s+codes)?|exits)\s*:?(?:\s+(\d).*)?$", re.IGNORECASE)
+EXIT_HEADING = re.compile(
+    r"^#+\s*(?:exit(?:\s+codes)?|exits)\s*:?(?:\s+(\d).*)?$", re.IGNORECASE
+)
 EXIT_ENTRY = re.compile(r"^#+\s+\d+\b[^\w\n]*\w")
 HASH_INDENT = re.compile(r"^#+(\s*)")
 SET_LINE = re.compile(r"^\s*set\s+-")
@@ -262,11 +269,15 @@ def _paragraph(n: int, run: list[int], lines: list[_Line]) -> list[int]:
 
 def _linked(n: int, run: list[int], lines: list[_Line], max_lines: int) -> bool:
     if BLANK.match(lines[n].comment):
-        return any(_in_paragraph(m, lines) and _linked(m, run, lines, max_lines) for m in run)
+        return any(
+            _in_paragraph(m, lines) and _linked(m, run, lines, max_lines) for m in run
+        )
     if not _has_prose(lines[n]):
         return False
     paragraph = _paragraph(n, run, lines)
-    return len(paragraph) <= max_lines and any(LINK.search(lines[m].comment) for m in paragraph)
+    return len(paragraph) <= max_lines and any(
+        LINK.search(lines[m].comment) for m in paragraph
+    )
 
 
 def _adr_folder(repo: Path, adr_dir: str) -> Path:
@@ -302,7 +313,19 @@ def _adr_pointer(text: str, path: str, repo: Path | None, adr_dir: str) -> bool:
     return False
 
 
-def _passes(n, lines, run_of, block_of, source, posture, lexer_name, path="", repo=None, adr_dir=ADR_DIR, max_lines=CLASS_C_MAX_LINES) -> bool:
+def _passes(
+    n,
+    lines,
+    run_of,
+    block_of,
+    source,
+    posture,
+    lexer_name,
+    path="",
+    repo=None,
+    adr_dir=ADR_DIR,
+    max_lines=CLASS_C_MAX_LINES,
+) -> bool:
     ln = lines[n]
     text = ln.comment
     run = run_of.get(n, [n])
@@ -323,6 +346,8 @@ def _passes(n, lines, run_of, block_of, source, posture, lexer_name, path="", re
     if TRACKED.search(text) or (TRACKED.search(run_text[0]) and not ln.code):
         return True
     if ln.code and PINNED_SHA.match(_code_part(src, text)):
+        return True
+    if ln.code and _permission_reason(n, source, text, path):
         return True
     if IGNORE in text or DISSOLVE in text:
         return True
@@ -355,7 +380,9 @@ def _passes(n, lines, run_of, block_of, source, posture, lexer_name, path="", re
     return bool(DIRECTIVE.search(following) or CODE_WAIVER.search(nxt))
 
 
-def _header(lines: list[_Line], run_of: dict[int, list[int]], source: list[str]) -> list[int]:
+def _header(
+    lines: list[_Line], run_of: dict[int, list[int]], source: list[str]
+) -> list[int]:
     start = 2 if source and source[0].startswith("#!") else 1
     while start <= len(source) and not source[start - 1].strip():
         start += 1
@@ -364,9 +391,13 @@ def _header(lines: list[_Line], run_of: dict[int, list[int]], source: list[str])
     return run_of.get(start, [])
 
 
-def _opening(lines: list[_Line], run_of: dict[int, list[int]], source: list[str]) -> set[int]:
+def _opening(
+    lines: list[_Line], run_of: dict[int, list[int]], source: list[str]
+) -> set[int]:
     n = 2 if source and source[0].startswith("#!") else 1
-    while n <= len(source) and (not source[n - 1].strip() or SET_LINE.match(source[n - 1])):
+    while n <= len(source) and (
+        not source[n - 1].strip() or SET_LINE.match(source[n - 1])
+    ):
         n += 1
     return set() if n >= len(lines) or lines[n].code else set(run_of.get(n, []))
 
@@ -401,6 +432,26 @@ def _exit_doc(header: list[int], lines: list[_Line]) -> set[int]:
 def _code_part(src: str, comment: str) -> str:
     code = src.rstrip()
     return code[: -len(comment)] if comment and code.endswith(comment) else code
+
+
+def _permission_reason(n: int, source: list[str], comment: str, path: str) -> bool:
+    """Whether line n is a scope entry of a workflow permissions block, other than contents: read (zizmor undocumented-permissions)."""
+    if not WORKFLOW_PATH.match(path):
+        return False
+    entry = PERMISSION.match(_code_part(source[n - 1], comment))
+    if not entry or entry.group(2, 3) == ("contents", "read"):
+        return False
+    indent = len(entry.group(1))
+    for line in reversed(source[: n - 1]):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        depth = len(line) - len(line.lstrip())
+        if depth == indent and not PERMISSION.match(line):
+            return False
+        if depth < indent:
+            return bool(PERMISSIONS_KEY.match(line))
+    return False
 
 
 def _go_doc(run: list[int], source: list[str]) -> bool:
@@ -475,7 +526,9 @@ def _hunks(diff: Path | None) -> dict[str, list | None]:
     return out
 
 
-def _base(source: list[str], hunks: list) -> tuple[list[str], dict[int, tuple[int, int, int, int]]] | None:
+def _base(
+    source: list[str], hunks: list
+) -> tuple[list[str], dict[int, tuple[int, int, int, int]]] | None:
     """The base text the hunks were taken from, and each added line's hunk as (new start, added, old start, removed); None when the hunks do not fit."""
     old: list[str] = []
     span_of: dict[int, tuple[int, int, int, int]] = {}
@@ -495,7 +548,9 @@ def _base(source: list[str], hunks: list) -> tuple[list[str], dict[int, tuple[in
     return old, span_of
 
 
-def _same_trailing(n: int, lines: list[_Line], span_of: dict, base: list[_Line]) -> bool:
+def _same_trailing(
+    n: int, lines: list[_Line], span_of: dict, base: list[_Line]
+) -> bool:
     """Whether line n's trailing comment is the one its base line already carried (pairing: USAGE)."""
     span = span_of.get(n)
     if span is None or not lines[n].code:
@@ -505,12 +560,22 @@ def _same_trailing(n: int, lines: list[_Line], span_of: dict, base: list[_Line])
     if k == d:
         m = a + n - c
         return m < len(base) and base[m].code and base[m].comment == text
-    olds = [m for m in range(a, min(a + k, len(base))) if base[m].code and base[m].comment == text]
-    news = [x for x in range(c, min(c + d, len(lines))) if lines[x].code and lines[x].comment == text]
+    olds = [
+        m
+        for m in range(a, min(a + k, len(base)))
+        if base[m].code and base[m].comment == text
+    ]
+    news = [
+        x
+        for x in range(c, min(c + d, len(lines)))
+        if lines[x].code and lines[x].comment == text
+    ]
     return len(olds) == 1 and news == [n]
 
 
-def _comment_runs(lines: list[_Line], run_of: dict[int, list[int]], first: int, stop: int) -> list[list[int]]:
+def _comment_runs(
+    lines: list[_Line], run_of: dict[int, list[int]], first: int, stop: int
+) -> list[list[int]]:
     runs: list[list[int]] = []
     for m in range(first, min(stop, len(lines))):
         run = run_of.get(m)
@@ -519,7 +584,14 @@ def _comment_runs(lines: list[_Line], run_of: dict[int, list[int]], first: int, 
     return runs
 
 
-def _reworded(n: int, lines: list[_Line], run_of: dict, span_of: dict, base: list[_Line], base_runs: dict) -> bool:
+def _reworded(
+    n: int,
+    lines: list[_Line],
+    run_of: dict,
+    span_of: dict,
+    base: list[_Line],
+    base_runs: dict,
+) -> bool:
     """Whether line n's full-line comment run rewrites one base comment run of its hunk without growing (pairing: USAGE)."""
     span = span_of.get(n)
     if span is None or lines[n].code:
@@ -535,7 +607,18 @@ def _reworded(n: int, lines: list[_Line], run_of: dict, span_of: dict, base: lis
     return sum(c <= x < c + d for x in news[0]) <= sum(a <= m < a + k for m in olds[0])
 
 
-def findings(path: str, text: str, added, posture: str, allow: list[str], repo: Path | None = None, adr_dir: str = ADR_DIR, max_lines: int = CLASS_C_MAX_LINES, hunks: list | None = None, keep_opening: bool = False):
+def findings(
+    path: str,
+    text: str,
+    added,
+    posture: str,
+    allow: list[str],
+    repo: Path | None = None,
+    adr_dir: str = ADR_DIR,
+    max_lines: int = CLASS_C_MAX_LINES,
+    hunks: list | None = None,
+    keep_opening: bool = False,
+):
     """The finding lines for the comments on <added> lines of <path>; None when no lexer reads it."""
     lexer, tokens = _lex(path, text)
     if lexer is None:
@@ -565,7 +648,19 @@ def findings(path: str, text: str, added, posture: str, allow: list[str], repo: 
                 source[n - 1] if n - 1 < len(source) else "", lines[n].comment
             ):
                 continue
-            if not _passes(n, lines, run_of, block_of, source, posture, lexer.name, path, repo, adr_dir, max_lines):
+            if not _passes(
+                n,
+                lines,
+                run_of,
+                block_of,
+                source,
+                posture,
+                lexer.name,
+                path,
+                repo,
+                adr_dir,
+                max_lines,
+            ):
                 candidates.append(n)
     candidates = sorted(set(candidates))
     kept = _allowed([lines[n].comment for n in candidates], allow)
@@ -625,7 +720,16 @@ def main(argv: list[str]) -> int:
         text = (args.root / path).read_text(encoding="utf-8", errors="replace")
         try:
             got = findings(
-                path, text, ranges.get(path, []), args.posture, allow, args.records, args.adr_dir, args.class_c_max_lines, hunks.get(path), path in keep
+                path,
+                text,
+                ranges.get(path, []),
+                args.posture,
+                allow,
+                args.records,
+                args.adr_dir,
+                args.class_c_max_lines,
+                hunks.get(path),
+                path in keep,
             )
         except ValueError as err:
             print(

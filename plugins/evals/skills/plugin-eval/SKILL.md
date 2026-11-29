@@ -1,5 +1,5 @@
 ---
-description: "Run and read `claude plugin eval`: preflight, no-spend validation, cost estimate, the run, its validity verdict and the with-versus-without delta. Use when: a pasted validity verdict or noise-report line with a question about reporting or posting its number, 'run my plugin evals', 'evaluate this plugin', 'eval my skill', 'does my skill actually fire', 'did my change make the skill better', 'is this gain real', comparing runs or arm scores, aggregate-result.json, an eval CI gate, headless `claude -p` launches, missing socat or bubblewrap, `--allow-tools` order, worktree refusals, eval cost, measuring CLAUDE.md or rules. Load it before answering any of these. Not criteria design (/evals:design) or skill-creator JSON evals."
+description: "Run/read claude plugin eval: preflight, cost, validity verdict, noise-report, arm delta, aggregate-result.json, CI gate, headless claude -p, socat/bubblewrap, --allow-tools, worktree refusal, CLAUDE.md/rules. Load before answering: 'run my plugin evals', 'eval my skill', 'is this gain real'. Not for design: /evals:design; or skill-creator JSON."
 argument-hint: "[preflight|validate|run|read <json>|ci|init] [target]"
 user-invocable: true
 disable-model-invocation: false
@@ -310,7 +310,7 @@ Read in this order. Stopping early at any step is the finding.
    without-arm one is not read. The exceptions that turn a
    denial into a warning (a denial the environment makes in both arms, such as a user-scope read of
    `~/.claude/standards`; a denial in a case whose denial-free runs scored the same; an invocation
-   probe's denial; a sandbox network denial in an invocation probe, control or `no-network` case; a negative control's broken side, run with `--own-copy-search-warns`, searching its own copy, where such a case cannot decide the control; a finished without-arm run's search naming only the plugin it lacks, or its Grep or Glob rooted at its own eval root, which the verdict line names; a denied call a failed `max: 0` `tool_used` grader of its case forbids), Bash denial paths, A/B gating,
+   probe's denial; a sandbox network denial in an invocation probe, control or `no-network` case; a negative control's broken side, run with `--own-copy-search-warns`, searching its own copy, where such a case cannot decide the control; a finished without-arm run's search naming only the plugin it lacks, or its Grep or Glob rooted at its own eval root, which the verdict line names, or its call aimed only under its own project memory directory; a denied call a failed `max: 0` `tool_used` grader of its case forbids), Bash denial paths, A/B gating,
    the 0-turn `context: fork` run the gate passes, and invocation-probe misses and tools: [reading-results.md, Denials](reference/reading-results.md#denials).
 2. `partial`. `true` (with `partialReason` of `cost_ceiling`, `interrupted`, or `auth_failed`) means
    the suite did not finish: report that and keep the document out of any trend.

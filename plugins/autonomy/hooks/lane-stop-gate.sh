@@ -5,9 +5,9 @@ START=${EPOCHREALTIME:-}
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
 case "$HOOK_DIR" in
-/*) _gate_root="$HOOK_DIR/.." ;;
-?:[/\\]*) _gate_root="${HOOK_DIR//\\//}/.." ;;
-*) _gate_root=$(cd "$HOOK_DIR/.." 2>/dev/null && pwd) ;;
+  /*) _gate_root="$HOOK_DIR/.." ;;
+  ?:[/\\]*) _gate_root="${HOOK_DIR//\\//}/.." ;;
+  *) _gate_root=$(cd "$HOOK_DIR/.." 2>/dev/null && pwd) ;;
 esac
 
 gate_maybe_configured() {
@@ -182,7 +182,7 @@ gate_option_to() {
     [[ "${GATE_OPTION_KEYS[i]}" == "$key" ]] && idx=$i
   done
   ((idx >= 0)) || return 1
-  if ((!GATE_MANAGED_RESOLVED)); then
+  if ((! GATE_MANAGED_RESOLVED)); then
     GATE_MANAGED_RESOLVED=1
     gate_managed_options_to "${GATE_OPTION_KEYS[@]}" || true
   fi
@@ -200,7 +200,7 @@ gate_option_to() {
       return 0
     fi
   fi
-  if ((!GATE_USER_RESOLVED)); then
+  if ((! GATE_USER_RESOLVED)); then
     GATE_USER_RESOLVED=1
     if gate_user_settings_file_to uf && gate_settings_options_to "$uf" "${GATE_OPTION_KEYS[@]}"; then
       GATE_USER_OPT_HAVE=("${GATE_FILE_OPT_HAVE[@]}")
@@ -238,8 +238,8 @@ SENTINEL_RE=""
 for ((i = 0; i < ${#SENTINEL}; i++)); do
   c="${SENTINEL:i:1}"
   case "$c" in
-  '[' | ']' | "\\" | '.' | '^' | '$' | '*' | '+' | '?' | '(' | ')' | '{' | '}' | '|' | '/') SENTINEL_RE+="\\$c" ;;
-  *) SENTINEL_RE+="$c" ;;
+    '[' | ']' | "\\" | '.' | '^' | '$' | '*' | '+' | '?' | '(' | ')' | '{' | '}' | '|' | '/') SENTINEL_RE+="\\$c" ;;
+    *) SENTINEL_RE+="$c" ;;
   esac
 done
 SENTINEL_LINE_RE="(^|"$'\n'")[[:space:]]*${SENTINEL_RE}[[:space:]]*("$'\n'"|\$)"
@@ -293,10 +293,10 @@ marker_record_consumed() {
 gate_option_to MARKER lane_stop_gate_marker || MARKER=""
 if [[ "$SIGNALED" -eq 0 && -n "$MARKER" ]]; then
   case "$MARKER" in
-  /* | [A-Za-z]:[/\\]*) ;;
-  *)
-    [[ -n "$CWD" ]] && MARKER="${CWD%/}/$MARKER"
-    ;;
+    /* | [A-Za-z]:[/\\]*) ;;
+    *)
+      [[ -n "$CWD" ]] && MARKER="${CWD%/}/$MARKER"
+      ;;
   esac
   if [[ -f "$MARKER" ]] && ! marker_already_consumed "$MARKER"; then
     SIGNALED=1

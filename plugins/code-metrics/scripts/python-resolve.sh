@@ -35,7 +35,10 @@ _cm_probe() {
   shift
   # mapfile needs bash 4.0; bash 3.2 lacks it.
   # https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
-  mapfile -t lines < <("$@" -I -c "$probe" 2>/dev/null; printf '%s\n' "$?")
+  mapfile -t lines < <(
+    "$@" -I -c "$probe" 2>/dev/null
+    printf '%s\n' "$?"
+  )
   [[ "${lines[${#lines[@]} - 1]}" == 0 ]] || return 1
   CM_PY_NATIVE=("$@")
   if [[ "${lines[0]}" == *$'\r' ]]; then

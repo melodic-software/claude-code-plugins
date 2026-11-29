@@ -160,9 +160,9 @@ for key in ${keys[@]+"${keys[@]}"}; do
   cat "$out_dir/$key.head" "$out_dir/$key.out"
   rc="$(cat "$out_dir/$key.rc" 2>/dev/null || echo 1)"
   case "$rc" in
-  0) ;;
-  3) left=$((left + 1)) ;;
-  *) failed=$((failed + 1)) ;;
+    0) ;;
+    3) left=$((left + 1)) ;;
+    *) failed=$((failed + 1)) ;;
   esac
 done
 

@@ -562,7 +562,10 @@ else
 fi
 for case in "300 $((budget - 300))" "$budget 0" "$((budget + 60)) 0" " 0" "x 0"; do
   read -r waited want <<<"$case"
-  [[ -n "$want" ]] || { want=$waited; waited=; }
+  [[ -n "$want" ]] || {
+    want=$waited
+    waited=
+  }
   STUB_WAITED="$waited" expect "in the merge queue, after a ${waited:-unread} s wait, a pass at the head passes" 0 2 "#7: no verifier hold: pr-verify passed this head."
   if grep -qxF "reader-env floor-wait=$want" "$TMP_ROOT/log"; then
     ok "after a ${waited:-unread} s wait the verdict reader may wait $want s"
@@ -706,9 +709,7 @@ if [[ "$(readers)" -eq 1 && "$(files_read)" -eq 0 && "$(runs)" -eq 0 ]] && grep 
 else
   fail "an owner pull request read: '$(sort -u "$TMP_ROOT/log")'"
 fi
-STUB_EVIDENCE="$(evidence verify:repeated-fail)" expect "in the merge queue, the repeated-fail cap warns and does not hold an owner pull request" 0 2 \
-  "::warning::#7: pr-verify's repeated-fail cap stands at this head; owner-login PRs are not held on the cap (owner decision 2026-11-04)"
-for refusal in verify:fail verify:earlier-fail; do
+for refusal in verify:fail verify:earlier-fail verify:repeated-fail; do
   STUB_EVIDENCE="$(evidence "$refusal")" expect "in the merge queue, the reader's $refusal holds an owner pull request" 1 2 "::error title=pr-verify hold::#7: pr-verify's reader refuses this head ($refusal: why); push a new head"
 done
 for refusal in verify:missing verify:spec-changed verify:untrusted-spec verify:unreadable verify:too-old; do
@@ -723,9 +724,20 @@ STUB_EVIDENCE="$(evidence verify:fail)" STUB_REVIEWS="[$(approval kyle-sexton 15
   expect "in the merge queue, a trusted approval of the head lifts an owner pull request's FAIL hold" 0 2 "#7: no pr-verify FAIL hold: kyle-sexton approved this head, which lifts 'pr-verify's reader refuses this head (verify:fail: why)'."
 STUB_EVIDENCE="$(evidence verify:earlier-fail)" STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$OLD")]" \
   expect "in the merge queue, an approval of an earlier head lifts no owner FAIL hold" 1 2 "pr-verify's reader refuses this head (verify:earlier-fail: why)"
-printf '%s\n' 'export const switchHold = () => null;' "export { authorSkip, fromRest, humansOf, pathLifters, pinHold, withPinEdit } from \"$MODULE\";" >"$TMP_ROOT/no-evidence-hold.mjs"
+printf '%s\n' 'export const switchHold = () => null;' "export { authorSkip, fromRest, humansOf, judgedAuthorHolds, pathLifters, pinHold, withPinEdit } from \"$MODULE\";" >"$TMP_ROOT/no-evidence-hold.mjs"
 STUB_EVIDENCE="$(evidence verify:fail)" STUB_MODULE="$TMP_ROOT/no-evidence-hold.mjs" \
   expect "in the merge queue, a base module that cannot judge an owner FAIL fails closed" 1 2 "::error::merge-holds.mjs in the hold config could not judge the pr-verify FAIL (verify:fail) of #7"
+grep -v '^export const judgedAuthorHolds' "$MODULE" >"$TMP_ROOT/no-hold-rule.mjs"
+if grep -q judgedAuthorHolds "$TMP_ROOT/no-hold-rule.mjs"; then fail "the module stub still names judgedAuthorHolds"; else ok "the module stub lacks judgedAuthorHolds"; fi
+for refusal in verify:fail verify:earlier-fail verify:repeated-fail; do
+  STUB_EVIDENCE="$(evidence "$refusal")" STUB_MODULE="$TMP_ROOT/no-hold-rule.mjs" \
+    expect "in the merge queue, a base module without judgedAuthorHolds holds an owner's $refusal" 1 2 "::error title=pr-verify hold::#7: pr-verify's reader refuses this head ($refusal: why); push a new head"
+done
+STUB_EVIDENCE="$(evidence verify:missing)" STUB_MODULE="$TMP_ROOT/no-hold-rule.mjs" \
+  expect "in the merge queue, a base module without judgedAuthorHolds does not hold an owner's verify:missing" 0 2 "$NOT_HELD, and the reader reports verify:missing for $SHA."
+printf '%s\n' "export * from \"$MODULE\";" 'export const judgedAuthorHolds = () => { throw new Error("x"); };' >"$TMP_ROOT/broken-hold-rule.mjs"
+STUB_EVIDENCE="$(evidence verify:fail)" STUB_MODULE="$TMP_ROOT/broken-hold-rule.mjs" \
+  expect "in the merge queue, a base module whose refusal class fails fails an owner pull request closed" 1 2 "::error::merge-holds.mjs in the hold config could not class the reader's refusal (verify:fail) for #7"
 printf '%s\n' 'export const switchHold = () => null;' >"$TMP_ROOT/no-author-rule.mjs"
 STUB_MODULE="$TMP_ROOT/no-author-rule.mjs" \
   expect "in the merge queue, a base module without authorSkip fails an owner pull request closed" 1 0 "::error::cannot read whether pr-verify judges the author of #7"
@@ -807,10 +819,10 @@ EVENT=pull_request REF=refs/pull/7/merge PR_NUMBER=7 STUB_ARTIFACTS='{}' \
 export STUB_CONFIG=$'merge:\n  diff-check:\n    denied-paths: [docs/held/**]\n    path-holds: true'
 STUB_PULL="$(pull 'Closes #1')"
 stub_module() { printf 'export const switchHold = () => null;\nif (process.argv.length > 3) {\n%s\n}\n' "$2" >"$1"; }
-stub_module "$TMP_ROOT/old.mjs" 'console.log("#7: no hold path.");'
+stub_module "$TMP_ROOT/old.mjs" 'console.log("#7: no member veto and no hold path.");'
 STUB_ARTIFACTS="{\"pr-verify-7-$SHA-pass\":[11]}" STUB_MODULE="$TMP_ROOT/old.mjs"
 expect "in the merge queue, a base module that ignores the verdicts fails closed" 1 2 "::error::merge-holds.mjs exited 0 without its verifier verdict"
-stub_module "$TMP_ROOT/older.mjs" 'console.log("#7: no hold path.");
+stub_module "$TMP_ROOT/older.mjs" 'console.log("#7: no member veto and no hold path.");
 console.log("#7: no verifier hold: pr-verify passed this head.");'
 STUB_MODULE="$TMP_ROOT/older.mjs"
 expect "in the merge queue, a base module that ignores the reader's report fails closed" 1 2 "::error::merge-holds.mjs exited 0 without its pr-verify FAIL verdict"
@@ -818,7 +830,7 @@ stub_module "$TMP_ROOT/short-wording.mjs" 'console.log("#7: no hold path.");
 console.log("#7: no verifier hold: pr-verify passed this head.");
 console.log("#7: no pr-verify FAIL hold: none stands at this head.");'
 STUB_MODULE="$TMP_ROOT/short-wording.mjs"
-expect "in the merge queue, a base module that prints the short verdict wording passes" 0 2 "#7: no hold path."
+expect "in the merge queue, a base module that prints the short verdict wording fails closed" 1 2 "::error::merge-holds.mjs exited 0 without its verdict."
 stub_module "$TMP_ROOT/earliest-wording.mjs" 'console.log("#7: no body hold, no member veto and no hold path.");
 console.log("#7: no verifier hold: pr-verify passed this head.");
 console.log("#7: no pr-verify FAIL hold: none stands at this head.");'

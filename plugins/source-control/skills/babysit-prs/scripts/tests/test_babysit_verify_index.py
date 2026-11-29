@@ -479,7 +479,9 @@ class PassOut(IndexFixture):
         def flaky(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
             if args[-1].endswith("/10/zip") and not failed:
                 failed.append(args[-1])
-                return subprocess.CompletedProcess(args, 1, b"", "gh: Service Unavailable (HTTP 503)\n")
+                return subprocess.CompletedProcess(
+                    args, 1, b"", "gh: Service Unavailable (HTTP 503)\n"
+                )
             return fake(args, **kwargs)
 
         with (
@@ -489,7 +491,9 @@ class PassOut(IndexFixture):
             self.assertIsNone(self.cli(flaky, "--pass-out", str(self.out))["refusal"])
         self.assertEqual(failed, [f"repos/{REPO}/actions/artifacts/10/zip"])
         self.assertEqual(json.loads(self.out.read_text())["record"], record())
-        self.assertEqual([c.args[0] for c in sleep.call_args_list], [ve.PASS_RECORD_WAITS[0]])
+        self.assertEqual(
+            [c.args[0] for c in sleep.call_args_list], [ve.PASS_RECORD_WAITS[0]]
+        )
 
 
 SEED_ETAG = 'W/"e909a084392d174b"'
@@ -695,7 +699,9 @@ class RunsGitHub:
             listed = [r for r in self.runs if window[1] <= r["created_at"] <= window[2]]
             total = self.window_total.get(window[1], len(listed))
             first = (int(window[3]) - 1) * 100
-            return ok({"total_count": total, "workflow_runs": listed[first : first + 100]})
+            return ok(
+                {"total_count": total, "workflow_runs": listed[first : first + 100]}
+            )
         of_run = re.fullmatch(
             rf"repos/{REPO}/actions/runs/([0-9]+)/artifacts\?per_page=100", path
         )

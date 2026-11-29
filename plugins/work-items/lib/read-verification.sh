@@ -17,16 +17,16 @@ usage="default; usage: read-verification.sh --plugin <plugin> --skill <skill> [-
 plugin="" skill="" fixed=""
 while (($#)); do
   case "$1" in
-  --plugin | --skill | --file)
-    (($# >= 2)) || fallback "$usage"
-    case "$1" in
-    --plugin) plugin="$2" ;;
-    --skill) skill="$2" ;;
-    *) fixed="$2" ;;
-    esac
-    shift 2
-    ;;
-  *) fallback "$usage" ;;
+    --plugin | --skill | --file)
+      (($# >= 2)) || fallback "$usage"
+      case "$1" in
+        --plugin) plugin="$2" ;;
+        --skill) skill="$2" ;;
+        *) fixed="$2" ;;
+      esac
+      shift 2
+      ;;
+    *) fallback "$usage" ;;
   esac
 done
 name='^[a-z0-9][a-z0-9-]*$'
@@ -47,8 +47,8 @@ fi
 line="$(tail -n 1 "$err")"
 line="${line#default-branch-file: }"
 case "$rc" in
-0 | 1) ;;
-*) fallback "default; team layer skipped: $line" ;;
+  0 | 1) ;;
+  *) fallback "default; team layer skipped: $line" ;;
 esac
 file="${line%% at origin/*}"
 at="at ${line#"$file at "}"

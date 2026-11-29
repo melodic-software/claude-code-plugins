@@ -7,11 +7,11 @@ SCRIPT="${FLEET_DOC_GRAMMAR_SCRIPT:-plugins/repo-fleet-hygiene/skills/audit/scri
 SKILL="${FLEET_DOC_GRAMMAR_SKILL:-plugins/repo-fleet-hygiene/skills/audit/SKILL.md}"
 
 case "${1:-}" in
---check) ;;
-*)
-  echo "usage: $(basename "$0") --check" >&2
-  exit 2
-  ;;
+  --check) ;;
+  *)
+    echo "usage: $(basename "$0") --check" >&2
+    exit 2
+    ;;
 esac
 
 if [[ ! -f "$SCRIPT" ]]; then
@@ -111,12 +111,12 @@ probe_no_scope_and_collect_tokens() {
   : >"$tokens_file"
   while IFS= read -r line; do
     case "$line" in
-    '  <dir>'* | '  --'[a-z]*)
-      # shellcheck disable=SC2086 # intentional word-split of the indented form line
-      set -- $line
-      printf '%s\n' "$1" >>"$tokens_file"
-      ;;
-    *) ;;
+      '  <dir>'* | '  --'[a-z]*)
+        # shellcheck disable=SC2086 # intentional word-split of the indented form line
+        set -- $line
+        printf '%s\n' "$1" >>"$tokens_file"
+        ;;
+      *) ;;
     esac
   done <"$probe_out"
   if [[ ! -s "$tokens_file" ]]; then
@@ -130,30 +130,30 @@ errors=0
 
 bare_status="$(classify_bare_positional)"
 case "$bare_status" in
-accepted)
-  if ! argument_hint_has_bare; then
-    echo "MISSING BARE POSITIONAL: parser accepts a bare <dir> but argument-hint does not document [<dir>]" >&2
-    errors=$((errors + 1))
-  fi
-  if ! grammar_covers_token '<dir>'; then
-    echo "MISSING GRAMMAR BULLET: parser accepts a bare <dir> but Input resolution has no \`<dir>\` bullet" >&2
-    errors=$((errors + 1))
-  fi
-  ;;
-rejected | ignored)
-  if argument_hint_has_bare; then
-    echo "STALE BARE POSITIONAL: argument-hint documents [<dir>] but parser does not accept a bare path ($bare_status)" >&2
-    errors=$((errors + 1))
-  fi
-  if grammar_covers_token '<dir>'; then
-    echo "STALE GRAMMAR BULLET: Input resolution documents \`<dir>\` but parser does not accept a bare path ($bare_status)" >&2
-    errors=$((errors + 1))
-  fi
-  ;;
-*)
-  echo "check-fleet-audit-doc-grammar: probe inconclusive (bare status '$bare_status')" >&2
-  exit 2
-  ;;
+  accepted)
+    if ! argument_hint_has_bare; then
+      echo "MISSING BARE POSITIONAL: parser accepts a bare <dir> but argument-hint does not document [<dir>]" >&2
+      errors=$((errors + 1))
+    fi
+    if ! grammar_covers_token '<dir>'; then
+      echo "MISSING GRAMMAR BULLET: parser accepts a bare <dir> but Input resolution has no \`<dir>\` bullet" >&2
+      errors=$((errors + 1))
+    fi
+    ;;
+  rejected | ignored)
+    if argument_hint_has_bare; then
+      echo "STALE BARE POSITIONAL: argument-hint documents [<dir>] but parser does not accept a bare path ($bare_status)" >&2
+      errors=$((errors + 1))
+    fi
+    if grammar_covers_token '<dir>'; then
+      echo "STALE GRAMMAR BULLET: Input resolution documents \`<dir>\` but parser does not accept a bare path ($bare_status)" >&2
+      errors=$((errors + 1))
+    fi
+    ;;
+  *)
+    echo "check-fleet-audit-doc-grammar: probe inconclusive (bare status '$bare_status')" >&2
+    exit 2
+    ;;
 esac
 
 tokens_tmp="$seal_dir/tokens"

@@ -1,0 +1,49 @@
+{
+  "recorded": "2026-11-28 from api.github.com for melodic-software/claude-code-plugins, trimmed to the fields the pr-verify status writers and readers use: commit_pulls is GET /commits/3654fba2cf595825bc965e9516b60b39ec44402a/pulls; combined_status is GET /commits/5b79ca59f88200dbfe0ec14f245933cd86e19303/status, whose entries carry no creator; statuses is GET /commits/5b79ca59f88200dbfe0ec14f245933cd86e19303/statuses; reviews is one entry of GET /pulls/19763/reviews. No pull request in the organization has an APPROVED review, so the tests derive one from this owner review by changing its state.",
+  "commit_pulls": [
+    {
+      "number": 19764,
+      "state": "open",
+      "head": { "sha": "3654fba2cf595825bc965e9516b60b39ec44402a", "repo": { "full_name": "melodic-software/claude-code-plugins" } },
+      "base": { "ref": "main" }
+    }
+  ],
+  "combined_status": {
+    "state": "success",
+    "statuses": [
+      {
+        "id": 60106101800,
+        "state": "success",
+        "description": "All lanes passed.",
+        "target_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/46147012337",
+        "context": "ci-lanes",
+        "created_at": "2026-11-28T12:59:57Z",
+        "updated_at": "2026-11-28T12:59:57Z"
+      }
+    ],
+    "sha": "5b79ca59f88200dbfe0ec14f245933cd86e19303",
+    "total_count": 1
+  },
+  "statuses": [
+    {
+      "id": 60106101800,
+      "state": "success",
+      "description": "All lanes passed.",
+      "target_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/46147012337",
+      "context": "ci-lanes",
+      "created_at": "2026-11-28T12:59:57Z",
+      "updated_at": "2026-11-28T12:59:57Z",
+      "creator": { "login": "github-actions[bot]", "id": 41898282, "type": "Bot" }
+    }
+  ],
+  "reviews": [
+    {
+      "id": 6099145801,
+      "user": { "login": "kyle-sexton", "id": 153232337, "type": "User" },
+      "state": "COMMENTED",
+      "author_association": "MEMBER",
+      "commit_id": "1f400a5863559f48b85d0084aeec78a1298f40f4",
+      "submitted_at": "2026-11-28T16:54:10Z"
+    }
+  ]
+}

@@ -16,8 +16,8 @@ clean_git_common_dir() {
   dir="$(git -C "$repo_root" rev-parse --git-common-dir 2>/dev/null | tr -d '\r')"
   [[ -n "$dir" ]] || return 1
   case "$dir" in
-  /* | [A-Za-z]:*) ;;
-  *) dir="$repo_root/$dir" ;;
+    /* | [A-Za-z]:*) ;;
+    *) dir="$repo_root/$dir" ;;
   esac
   (cd "$dir" 2>/dev/null && pwd -P) || return 1
 }
@@ -162,12 +162,21 @@ clean_pr_map() {
 }
 
 clean_path_key() {
-  local value="${1//\\//}"
-  while [[ "$value" == */ && "$value" != "/" ]]; do value="${value%/}"; done
+  local value="${1//\\//}" windows=0 native
   case "$_CLEAN_OS" in
-  MINGW* | MSYS* | CYGWIN*) printf '%s' "$value" | tr '[:upper:]' '[:lower:]' ;;
-  *) printf '%s' "$value" ;;
+    MINGW* | MSYS* | CYGWIN*) windows=1 ;;
+    *) ;;
   esac
+  if ((windows)) && [[ "$value" == /* ]] && command -v cygpath >/dev/null 2>&1 &&
+    native="$(cygpath -m -- "$value" 2>/dev/null)" && [[ -n "$native" ]]; then
+    value="$native"
+  fi
+  while [[ "$value" == */ && "$value" != "/" ]]; do value="${value%/}"; done
+  if ((windows)); then
+    printf '%s' "$value" | tr '[:upper:]' '[:lower:]'
+  else
+    printf '%s' "$value"
+  fi
 }
 
 clean_skip_matches() {
@@ -192,11 +201,11 @@ clean_path_is_protected() {
   fi
 
   case "$norm" in
-  *"/.claude/skills/"*"/data/"*) return 0 ;;
-  */.env*) return 0 ;;
-  *".local.json" | *".local.jsonc" | *".local.md") return 0 ;;
-  *".csproj.user" | *".sln.docstates.suo" | *".suo") return 0 ;;
-  *) ;;
+    *"/.claude/skills/"*"/data/"*) return 0 ;;
+    */.env*) return 0 ;;
+    *".local.json" | *".local.jsonc" | *".local.md") return 0 ;;
+    *".csproj.user" | *".sln.docstates.suo" | *".suo") return 0 ;;
+    *) ;;
   esac
 
   for sub in "${CLEAN_PROTECTED_SUBSTRINGS[@]}"; do
@@ -262,8 +271,8 @@ clean_path_matches_secret_class() {
     else
       # shellcheck disable=SC2254
       case "$base" in
-      $pat) return 0 ;;
-      *) ;;
+        $pat) return 0 ;;
+        *) ;;
       esac
     fi
   done
@@ -278,8 +287,8 @@ clean_path_matches_skilldata() {
     pat="${pat%/}"
     # shellcheck disable=SC2254
     case "$rel" in
-    $pat | $pat/* | */$pat | */$pat/*) return 0 ;;
-    *) ;;
+      $pat | $pat/* | */$pat | */$pat/*) return 0 ;;
+      *) ;;
     esac
   done
   return 1
@@ -305,8 +314,8 @@ clean_branch_matches_protected_pattern() {
   for pat in "${CLEAN_PROTECTED_BRANCH_GLOBS[@]}"; do
     # shellcheck disable=SC2254
     case "$branch" in
-    $pat) return 0 ;;
-    *) ;;
+      $pat) return 0 ;;
+      *) ;;
     esac
   done
 
@@ -427,11 +436,11 @@ clean_plan() {
     class="${CLEAN_CAND_CLASS[$i]}"
     [[ -e "$abs" ]] || continue
     case "$abs" in
-    *$'\t'* | *$'\n'*)
-      printf 'Skip (unencodable path): %s\n' "${abs#"$root"/}" >&2
-      continue
-      ;;
-    *) ;;
+      *$'\t'* | *$'\n'*)
+        printf 'Skip (unencodable path): %s\n' "${abs#"$root"/}" >&2
+        continue
+        ;;
+      *) ;;
     esac
     if skip="$(clean_target_eligible "$root" "$abs")"; then
       elig_abs+=("$abs")
@@ -482,8 +491,8 @@ clean_manifest_rel_safe() {
   [[ -n "$norm" ]] || return 1
   [[ "$norm" == /* ]] && return 1
   case "/$norm/" in
-  */../*) return 1 ;;
-  *) return 0 ;;
+    */../*) return 1 ;;
+    *) return 0 ;;
   esac
 }
 
@@ -513,31 +522,49 @@ clean_is_plain_file() { [[ -f "$1" ]] && ! clean_path_is_reparse_point "$1"; }
 clean_manifest_target_valid() {
   local class="$1" rel="${2//\\//}" abs="$3" base="${2##*/}" e pat
   case "$class" in
-  caches)
-    for e in "${CLEAN_CACHE_EXPLICIT[@]}"; do
-      [[ "$rel" == "$e" ]] && { clean_is_plain_dir "$abs"; return; }
-    done
-    for e in "${CLEAN_CACHE_EXPLICIT_FILES[@]}"; do
-      [[ "$rel" == "$e" ]] && { clean_is_plain_file "$abs"; return; }
-    done
-    for e in "${CLEAN_CACHE_FIND_DIR_NAMES[@]}"; do
-      [[ "$base" == "$e" ]] && { clean_is_plain_dir "$abs"; return; }
-    done
-    for pat in "${CLEAN_CACHE_FIND_FILE_GLOBS[@]}"; do
-      # shellcheck disable=SC2053
-      [[ "$base" == $pat ]] && { clean_is_plain_file "$abs"; return; }
-    done
-    ;;
-  build)
-    for e in "${CLEAN_BUILD_DIR_NAMES[@]}"; do
-      [[ "$base" == "$e" ]] && { clean_is_plain_dir "$abs"; return; }
-    done
-    for pat in "${CLEAN_BUILD_FILE_GLOBS[@]}"; do
-      # shellcheck disable=SC2053
-      [[ "$base" == $pat ]] && { clean_is_plain_file "$abs"; return; }
-    done
-    ;;
-  *) ;;
+    caches)
+      for e in "${CLEAN_CACHE_EXPLICIT[@]}"; do
+        [[ "$rel" == "$e" ]] && {
+          clean_is_plain_dir "$abs"
+          return
+        }
+      done
+      for e in "${CLEAN_CACHE_EXPLICIT_FILES[@]}"; do
+        [[ "$rel" == "$e" ]] && {
+          clean_is_plain_file "$abs"
+          return
+        }
+      done
+      for e in "${CLEAN_CACHE_FIND_DIR_NAMES[@]}"; do
+        [[ "$base" == "$e" ]] && {
+          clean_is_plain_dir "$abs"
+          return
+        }
+      done
+      for pat in "${CLEAN_CACHE_FIND_FILE_GLOBS[@]}"; do
+        # shellcheck disable=SC2053
+        [[ "$base" == $pat ]] && {
+          clean_is_plain_file "$abs"
+          return
+        }
+      done
+      ;;
+    build)
+      for e in "${CLEAN_BUILD_DIR_NAMES[@]}"; do
+        [[ "$base" == "$e" ]] && {
+          clean_is_plain_dir "$abs"
+          return
+        }
+      done
+      for pat in "${CLEAN_BUILD_FILE_GLOBS[@]}"; do
+        # shellcheck disable=SC2053
+        [[ "$base" == $pat ]] && {
+          clean_is_plain_file "$abs"
+          return
+        }
+      done
+      ;;
+    *) ;;
   esac
   return 1
 }

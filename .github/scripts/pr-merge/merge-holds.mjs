@@ -34,6 +34,8 @@ export function authorSkip(user, verifyAuthors, laneIdentity, ownerIds) {
   if (verifyAuthors === "lane-or-owner" && !lane() && !owner()) return "author-not-lane-or-owner";
   return null;
 }
+const JUDGED_AUTHOR_HOLDS = Object.freeze(["verify:fail", "verify:earlier-fail", "verify:repeated-fail"]);
+export const judgedAuthorHolds = (refusal) => JUDGED_AUTHOR_HOLDS.includes(refusal);
 export const baselineNote = (baselineFile) =>
   `the lanes App's pull request changes only ${baselineFile} (merge.baseline-file), which merges with no linked issue or pr-verify verdict`;
 
@@ -225,6 +227,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/actions/resolve-config/**", "trust"],
   [".github/actions/check-kill-switch/**", "trust"],
   [".github/actions/request-lane-token/**", "trust"],
+  [".github/actions/setup-maintenance-write/**", "trust"],
   [".github/source-control-settings.json", "trust"],
   [".github/verify-legacy-fails.json", "trust"],
   [".github/actions/log-api-budget/rate-guard.mjs", "gate"],
@@ -296,6 +299,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/maintenance-scan-architecture/prepare-working-tree.sh", "enforcement"],
   [".github/scripts/maintenance-scan-architecture/prompt.md", "enforcement"],
   ["plugins/improvement/lib/state-key.sh", "enforcement"],
+  ["plugins/improvement/scripts/filing-plan.mjs", "enforcement"],
   ["plugins/architecture/lib/resolve-convention-home.sh", "enforcement"],
   ["plugins/architecture/lib/read-verification.sh", "enforcement"],
   ["plugins/architecture/lib/default-branch-file.sh", "enforcement"],
@@ -356,18 +360,21 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/post-merge-test-mutation.yml", "gate"],
   [".github/workflows/pr-dispatch-feedback.yml", "gate"],
   [".github/workflows/pr-merge.yml", "gate"],
+  [".github/workflows/pr-rate-merge-risk-leg.yml", "gate"],
   [".github/workflows/pr-rate-merge-risk.yml", "gate"],
   [".github/workflows/pr-refine.yml", "gate"],
   [".github/workflows/pr-require-checks.yml", "gate"],
   [".github/workflows/pr-review-approved.yml", "gate"],
   [".github/workflows/pr-review-comment-relay.yml", "gate"],
   [".github/workflows/pr-review-hosted.yml", "gate"],
+  [".github/workflows/pr-review-main-leg.yml", "gate"],
   [".github/workflows/pr-review-main.yml", "gate"],
   [".github/workflows/pr-review-security-hosted.yml", "gate"],
   [".github/workflows/pr-run-activity-read.yml", "gate"],
   [".github/workflows/pr-run-activity-write.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals.yml", "gate"],
   [".github/workflows/pr-unblock-dispatch.yml", "gate"],
+  [".github/workflows/pr-unblock-handoff.yml", "gate"],
   [".github/workflows/pr-unblock.yml", "gate"],
   [".github/workflows/pr-verify.yml", "gate"],
   [".github/workflows/release-generate-dependabot-changelog-fragments.yml", "gate"],
@@ -1285,7 +1292,33 @@ function pullAuthor(path) {
   }
 }
 
+const lines = (file) => readFileSync(file, "utf8").split("\n").filter((line) => line.trim());
+
+function actorsOf(file) {
+  const actors = JSON.parse(readFileSync(file, "utf8"))?.actors;
+  if (!Array.isArray(actors)) {
+    throw new Error("the trusted-actor list has no actors");
+  }
+  return actors;
+}
+
+export function liftersCli([reviewsFile, actorsFile, head] = []) {
+  try {
+    if (!reviewsFile || !actorsFile || !isSha(head)) {
+      throw new Error("usage: merge-holds.mjs lifters <reviews-file> <trusted-actors-file> <head-sha>");
+    }
+    console.log(pathLifters(lines(reviewsFile).map((line) => fromRest(JSON.parse(line))), humansOf(actorsOf(actorsFile)), head).join(", "));
+    return 0;
+  } catch (error) {
+    console.error(`merge-holds lifters: ${String(error?.message ?? error)}`);
+    return 2;
+  }
+}
+
 export async function main(argv = process.argv.slice(2), { env = process.env, github = fetchGitHub(env) } = {}) {
+  if (argv[0] === "lifters") {
+    return liftersCli(argv.slice(1));
+  }
   const [number, bodyFile, discussionFile, filesFile, deniedFile, actorsFile, head, verdictsFile, linkFile, evidenceFile] = argv;
   try {
     if (
@@ -1301,16 +1334,11 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
         "usage: merge-holds.mjs <number> <body-file> <discussion-file> <files-file> <denied-paths-file> <trusted-actors-file> <head-sha> [<verdicts-file> <link-file> [<evidence-file>]]",
       );
     }
-    const lines = (file) => readFileSync(file, "utf8").split("\n").filter((line) => line.trim());
     const items = lines(discussionFile).map((line) => fromRest(JSON.parse(line)));
     const changes = lines(filesFile).map((line) => changeOf(JSON.parse(line)));
     const files = changes.flatMap(({ path, previous }) => [path, ...(previous === null ? [] : [previous])]);
     const holdPaths = holdPathsOf(JSON.parse(readFileSync(deniedFile, "utf8")));
-    const actors = JSON.parse(readFileSync(actorsFile, "utf8"))?.actors;
-    if (!Array.isArray(actors)) {
-      throw new Error("the trusted-actor list has no actors");
-    }
-    const humans = humansOf(actors);
+    const humans = humansOf(actorsOf(actorsFile));
     const approved = pathLifters(items, humans, head);
     const body = readFileSync(bodyFile, "utf8");
     const repo = String(env.GITHUB_REPOSITORY);

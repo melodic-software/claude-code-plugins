@@ -82,7 +82,8 @@ done
 if [[ -z "$reader" ]]; then
   bad 'the workflow wiring check needs python3 with PyYAML (.github/requirements-ci.txt)'
 else
-  wiring=$("$reader" - "$WORKFLOW" <<'PY' 2>&1
+  wiring=$(
+    "$reader" - "$WORKFLOW" <<'PY' 2>&1
 import re
 import sys
 

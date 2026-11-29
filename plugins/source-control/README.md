@@ -370,15 +370,14 @@ see [hooks: WorktreeRemove](https://code.claude.com/docs/en/hooks#worktreeremove
   convention resolves from the layered source-control config (written by
   `/source-control:setup`) first, the tracked team file
   `docs/conventions/source-control.yaml` and a gitignored
-  `docs/conventions/source-control.local.yaml` personal override, merged per key
-  (`~/.claude/source-control.md` and `.claude/source-control.local.md` are still
-  read, with a warning, until `/source-control:setup apply` moves them), then the consuming project's own
+  `docs/conventions/source-control.local.yaml` personal override, merged per key,
+  then the consuming project's own
   `CLAUDE.md`, rules, and hooks; branch naming, PR template, merge style, and
   bot-identity wrappers also come from the project's own `CLAUDE.md` and
   rules. Defaults (Conventional Commits, squash merge) apply only when the
   project declares nothing.
 
-  This plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](reference/config-locations.md) says.
+  Retired `.claude/` paths are not read (`/source-control:setup check` reports a tracked `.claude/source-control.md` as retired). Config locations across all plugins: [config locations](reference/config-locations.md).
 
 ## Requirements
 
@@ -451,6 +450,7 @@ repo's owner.
 | `worktree_root` | directory | `worktrees/` under the plugin data dir (external root for `/source-control:worktree create`; never inside a repository or a repository-discovery root) |
 | `worktree_stale_days` | number | 14 (staleness threshold for `/source-control:worktree status`) |
 | `worktree_reap_after_hours` | number | 48 (last-commit age past which `/source-control:worktree cleanup` proposes a safe worktree by default) |
+| `leave_merged_worktree_to_reaper` | boolean | `false`: merge step 4.3 deletes the merged local branch. `true` leaves a merged branch checked out in a linked worktree, worktree and all, for `scripts/worktree-reap.sh`; set it only where that reaper runs on a schedule ([config-resolution.md](reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml)) |
 | `fetch_logs_max_bytes` | number | 52428800 (CI-log ZIP size cap for `fetch-logs`) |
 | `branch_issue_pattern` | string | deprecated fallback: set the `branch_issue_pattern` key in `docs/conventions/source-control.yaml` or another layer of the source-control config instead, which wins when present. Absent in both: the built-in `<type>/<N>-<slug>` (and `routine-issue-<N>`) branch-to-issue grammar; set an ERE (last capture group = the numeric GitHub issue number) for a scheme that places the number differently, e.g. `^[^/]+/([0-9]+)-` (`alice/1234-slug`) or `-([0-9]+)$` (`feat/add-widget-1234`) |
 | `setup_inference_window` | string | `1 year` (`git log --since` window for `/source-control:setup`'s commit-history convention inference; any git-approxidate) |
@@ -588,6 +588,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `worktree_root` | directory | *(none)* | External root under which /worktree create places worktrees, as <root>/<owner>-<repo>-<slug>, a path outside every repository (on Windows, the same drive as the repo). Absent: the worktrees/ subdirectory of the plugin data dir. Never the in-repo .claude/worktrees/ default. |
 | `worktree_stale_days` | number<br>*min 1* | `14` | Days since last commit before /worktree status classifies a worktree as stale. Default 14. |
 | `worktree_reap_after_hours` | number<br>*min 1* | `48` | Hours since last commit before /worktree cleanup proposes an already-safe worktree for removal by default. Default 48. |
+| `leave_merged_worktree_to_reaper` | boolean | `false` | When /source-control:pull-request merges a PR whose branch is checked out in a linked worktree, it leaves that worktree and branch for scripts/worktree-reap.sh to remove instead of deleting the branch itself. Off by default: the merge deletes the branch. |
 | `worktree_add_containment_gate_enabled` | boolean | `true` | Blocks a raw Bash git worktree add whose resolved target lands inside a git repository (a working tree, or a .git or bare directory), naming the configured external root. On by default. A conforming target, or one the hook cannot resolve statically, passes silently. |
 | `worktree_add_claim_enabled` | boolean | `true` | After a raw Bash git worktree add, locks the parsed add target with a session-distinct claim (host, session id, timestamp) so concurrent adds cannot steal each other's trees. On by default. Off leaves plain-add trees unclaimed. |
 | `babysit_watched_owners` | string (multiple) | *(none)* | GitHub owners (users or orgs) babysit-prs may act under. Absent: the current repo's owner is inferred per run. |

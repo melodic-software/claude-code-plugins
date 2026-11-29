@@ -31,17 +31,37 @@ class TestLoad(unittest.TestCase):
         app.serve()
         self.addCleanup(app.shutdown)
         port = app.guest_port
-        q = {"id": "Q1", "text": "Which payment step?", "alternatives": [], "dependsOn": [], "purpose": "decide", "format": {"kind": "text"}}
+        q = {
+            "id": "Q1",
+            "text": "Which payment step?",
+            "alternatives": [],
+            "dependsOn": [],
+            "purpose": "decide",
+            "format": {"kind": "text"},
+        }
         app.session.apply({"ops": [{"op": "open-round", "questions": [q]}]})
         seconds = float(os.environ.get("SHARED_LOAD_SECONDS") or 10)
         latencies, failures, lock = [], [], threading.Lock()
 
         def person(i):
-            code, _, out = call(port, "POST", "/api/join", {"name": f"Person {i}", "device": "phone", "key": app.session.state["session"]["guestKey"]}, {"CF-Connecting-IP": f"198.51.100.{i}"})
+            code, _, out = call(
+                port,
+                "POST",
+                "/api/join",
+                {
+                    "name": f"Person {i}",
+                    "device": "phone",
+                    "key": app.session.state["session"]["guestKey"],
+                },
+                {"CF-Connecting-IP": f"198.51.100.{i}"},
+            )
             if code != 200:
                 failures.append(("join", code, out))
                 return
-            me = {"X-Session-Secret": out["secret"], "CF-Connecting-IP": f"198.51.100.{i}"}
+            me = {
+                "X-Session-Secret": out["secret"],
+                "CF-Connecting-IP": f"198.51.100.{i}",
+            }
             end = time.monotonic() + seconds
             next_write = time.monotonic() + (i % 10) / 10
             next_poll = time.monotonic()
@@ -54,22 +74,41 @@ class TestLoad(unittest.TestCase):
                 if now >= next_write:
                     n += 1
                     t0 = time.perf_counter()
-                    code, _, out = call(port, "POST", "/api/answer", {"qid": "Q1", "text": f"Answer {n} from {i}", "device": "phone", "view": "focus"}, me)
+                    code, _, out = call(
+                        port,
+                        "POST",
+                        "/api/answer",
+                        {
+                            "qid": "Q1",
+                            "text": f"Answer {n} from {i}",
+                            "device": "phone",
+                            "view": "focus",
+                        },
+                        me,
+                    )
                     took = time.perf_counter() - t0
                     with lock:
-                        (latencies if code == 200 else failures).append(took if code == 200 else ("answer", code, out))
+                        (latencies if code == 200 else failures).append(
+                            took if code == 200 else ("answer", code, out)
+                        )
                     next_write = time.monotonic() + WRITE_EVERY
                 time.sleep(0.01)
 
-        threads = [threading.Thread(target=person, args=(i,)) for i in range(1, PEOPLE + 1)]
+        threads = [
+            threading.Thread(target=person, args=(i,)) for i in range(1, PEOPLE + 1)
+        ]
         for t in threads:
             t.start()
         for t in threads:
             t.join(seconds + 60)
         self.assertEqual(failures, [])
         p95 = statistics.quantiles(latencies, n=20)[-1]
-        print(f"\nload: {PEOPLE} people, {len(latencies)} writes in {seconds:.0f} s, p50 {statistics.median(latencies) * 1000:.1f} ms, p95 {p95 * 1000:.1f} ms")
-        self.assertGreaterEqual(len(latencies), PEOPLE * int(seconds / (WRITE_EVERY + p95)) * 0.9)
+        print(
+            f"\nload: {PEOPLE} people, {len(latencies)} writes in {seconds:.0f} s, p50 {statistics.median(latencies) * 1000:.1f} ms, p95 {p95 * 1000:.1f} ms"
+        )
+        self.assertGreaterEqual(
+            len(latencies), PEOPLE * int(seconds / (WRITE_EVERY + p95)) * 0.9
+        )
         self.assertLess(p95, P95_CEILING)
 
 

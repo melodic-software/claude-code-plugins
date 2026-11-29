@@ -3,11 +3,11 @@ set -euo pipefail
 
 mode="${1:-}"
 case "$mode" in
-all-read | one-unread) ;;
-*)
-  echo "vendor-boards.sh: unknown mode '$mode' (all-read or one-unread)" >&2
-  exit 2
-  ;;
+  all-read | one-unread) ;;
+  *)
+    echo "vendor-boards.sh: unknown mode '$mode' (all-read or one-unread)" >&2
+    exit 2
+    ;;
 esac
 
 today="$(date -u +%Y-%m-%d)"

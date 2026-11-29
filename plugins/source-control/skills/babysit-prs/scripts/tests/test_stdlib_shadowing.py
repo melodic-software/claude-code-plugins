@@ -65,9 +65,7 @@ class NoScriptShadowsTheStandardLibrary(unittest.TestCase):
                 (root / name).touch()
             for name in ("logging", "tests"):
                 (root / name).mkdir()
-            self.assertEqual(
-                stdlib_shadows(root), ["json.py", "logging", "socket.pyc"]
-            )
+            self.assertEqual(stdlib_shadows(root), ["json.py", "logging", "socket.pyc"])
 
 
 if __name__ == "__main__":

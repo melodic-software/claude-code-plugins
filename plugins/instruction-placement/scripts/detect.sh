@@ -62,12 +62,12 @@ if [[ "${1:-}" == "identity" ]]; then
   while [[ $# -gt 0 ]]; do
     [[ $# -lt 2 ]] && id_die "$1 needs a value"
     case "$1" in
-    --root) ROOT="$2" ;;
-    --file) ID_FILE="$2" ;;
-    --start) ID_START="$2" ;;
-    --direction) ID_DIRECTION="$2" ;;
-    --destination) ID_RUNG="$2" ;;
-    *) id_die "unknown argument: $1" ;;
+      --root) ROOT="$2" ;;
+      --file) ID_FILE="$2" ;;
+      --start) ID_START="$2" ;;
+      --direction) ID_DIRECTION="$2" ;;
+      --destination) ID_RUNG="$2" ;;
+      *) id_die "unknown argument: $1" ;;
     esac
     shift 2
   done
@@ -75,16 +75,16 @@ if [[ "${1:-}" == "identity" ]]; then
   [[ "$ID_FILE" != /* ]] || id_die "--file must be a path relative to --root: $ID_FILE"
   [[ "$ID_START" =~ ^[0-9]+$ ]] || id_die "--start must be an integer"
   case "$ID_DIRECTION" in
-  demote | promote) ;;
-  *) id_die "--direction must be demote or promote" ;;
+    demote | promote) ;;
+    *) id_die "--direction must be demote or promote" ;;
   esac
   case "$ID_RUNG" in
-  path-scoped-rule | nested-agents-md | skill | linter | deletion) ;;
-  *) id_die "--destination must be path-scoped-rule, nested-agents-md, skill, linter, or deletion" ;;
+    path-scoped-rule | nested-agents-md | skill | linter | deletion) ;;
+    *) id_die "--destination must be path-scoped-rule, nested-agents-md, skill, linter, or deletion" ;;
   esac
   case "/$ID_FILE/" in
-  */./* | */../* | *//* | *\\*) id_die "--file must be a canonical relative path (no ., .., empty or backslash segments): $ID_FILE" ;;
-  *) ;;
+    */./* | */../* | *//* | *\\*) id_die "--file must be a canonical relative path (no ., .., empty or backslash segments): $ID_FILE" ;;
+    *) ;;
   esac
   command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 ||
     id_die "identity needs sha256sum or shasum"
@@ -93,33 +93,33 @@ fi
 
 while [[ $IDENTITY -eq 0 && $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --root)
-    [[ $# -lt 2 ]] && die "--root needs a path"
-    ROOT="$2"
-    shift 2
-    ;;
-  --tier)
-    [[ $# -lt 2 ]] && die "--tier needs core or expanded"
-    case "$2" in
-    core | expanded) TIER="$2" ;;
-    *) die "--tier must be core or expanded" ;;
-    esac
-    shift 2
-    ;;
-  --)
-    shift
-    EXPLICIT+=("$@")
-    break
-    ;;
-  -*) die "unknown argument: $1" ;;
-  *)
-    EXPLICIT+=("$1")
-    shift
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root)
+      [[ $# -lt 2 ]] && die "--root needs a path"
+      ROOT="$2"
+      shift 2
+      ;;
+    --tier)
+      [[ $# -lt 2 ]] && die "--tier needs core or expanded"
+      case "$2" in
+        core | expanded) TIER="$2" ;;
+        *) die "--tier must be core or expanded" ;;
+      esac
+      shift 2
+      ;;
+    --)
+      shift
+      EXPLICIT+=("$@")
+      break
+      ;;
+    -*) die "unknown argument: $1" ;;
+    *)
+      EXPLICIT+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -128,28 +128,28 @@ cd "$ROOT" || die "cannot enter --root: $ROOT"
 
 is_excluded() {
   case "$1" in
-  */evals/fixtures/* | evals/fixtures/* | \
-    */node_modules/* | node_modules/* | \
-    */vendor/* | vendor/* | \
-    .git/* | \
-    CHANGELOG.md | */CHANGELOG.md) return 0 ;;
-  *) return 1 ;;
+    */evals/fixtures/* | evals/fixtures/* | \
+      */node_modules/* | node_modules/* | \
+      */vendor/* | vendor/* | \
+      .git/* | \
+      CHANGELOG.md | */CHANGELOG.md) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
 classify_tier() {
   case "$1" in
-  CLAUDE.md | AGENTS.md | CLAUDE.local.md | .claude/CLAUDE.md | \
-    */CLAUDE.md | */AGENTS.md | */CLAUDE.local.md | \
-    .claude/rules/*.md | */.claude/rules/*.md) printf 'core' ;;
-  CONTRIBUTING.md | SECURITY.md | ARCHITECTURE.md | CONVENTIONS.md | \
-    *guidelines*.md | *Guidelines*.md | \
-    *conventions*.md | *Conventions*.md | \
-    *standards*.md | *Standards*.md | \
-    *style*.md | *Style*.md) printf 'named' ;;
-  docs/*.md | documentation/*.md | .github/*.md) printf 'docs' ;;
-  */README.md) printf 'module-readme' ;;
-  *) printf 'other' ;;
+    CLAUDE.md | AGENTS.md | CLAUDE.local.md | .claude/CLAUDE.md | \
+      */CLAUDE.md | */AGENTS.md | */CLAUDE.local.md | \
+      .claude/rules/*.md | */.claude/rules/*.md) printf 'core' ;;
+    CONTRIBUTING.md | SECURITY.md | ARCHITECTURE.md | CONVENTIONS.md | \
+      *guidelines*.md | *Guidelines*.md | \
+      *conventions*.md | *Conventions*.md | \
+      *standards*.md | *Standards*.md | \
+      *style*.md | *Style*.md) printf 'named' ;;
+    docs/*.md | documentation/*.md | .github/*.md) printf 'docs' ;;
+    */README.md) printf 'module-readme' ;;
+    *) printf 'other' ;;
   esac
 }
 

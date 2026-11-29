@@ -1,0 +1,75 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "title": "Record monitor runs in the morning brief, open issues only when a person must act, and alert when a monitor stops - part 2 of 7",
+        "body": "<!-- intake-triage size-split child -->\nPart 2 of 7 of #19788, split at intake (owner Q93). The done-when below is copied from #19788 as written.\n\n## Done when\n\n- [ ] `docs/conventions/work-items.yaml` has `monitor_workflows` under `morning_brief:` with the six rows of the Design table and their `max_age_hours`, and `plugins/work-items/schemas/work-items.schema.json` accepts the key and refuses a row without a positive whole-number `max_age_hours`.",
+        "lastEditedAt": null,
+        "author": {
+          "__typename": "Bot",
+          "databaseId": 337595936
+        },
+        "editor": null,
+        "comments": {
+          "totalCount": 4,
+          "nodes": [
+            {
+              "databaseId": 7243769561,
+              "createdAt": "2026-11-28T18:24:42Z",
+              "updatedAt": "2026-11-28T18:30:52Z",
+              "body": "<!-- claude-lane intake-triage -->\n\nSize: small\nComplexity: low\nUncertainty: knowable\nFlags: intent\nBlocked by: none\n\nBlast radius: one key added to docs/conventions/work-items.yaml and its schema (plugins/work-items/schemas/work-items.schema.json); nothing reads the key until a later part of #19788.\nReversible: yes; revert the two file edits.\nClaims checked:\n1. `morning_brief:` exists in docs/conventions/work-items.yaml (held; docs/conventions/work-items.yaml:6) and in the schema (held; plugins/work-items/schemas/work-items.schema.json:130, with additionalProperties false, so the schema must add `monitor_workflows` or the yaml would be refused).\n2. No `monitor_workflows` key exists yet (held; grep of both files finds none).\n3. \"The six rows of the Design table and their max_age_hours\" are defined in this issue (not held). The body only says the done-when is copied from #19788. The Design table is not in this issue, and issue.json carries no comments or linked text with it. The six workflow names and their max_age_hours values cannot be read here.\nOpen questions:\n1. Which six monitor workflows, and what max_age_hours does each get? RECOMMENDED: copy the Design table from #19788 into this issue's body, or have the owner confirm that #19788's table is the source of record. Basis: judgment (the table is not available in this run; nothing in the checkout names the six monitors).\n2. Should the schema row shape be `{workflow, max_age_hours}` objects or a map keyed by workflow file name? RECOMMENDED: a list of objects with a required `workflow` name and a required `max_age_hours` set to a positive whole number (minimum 1), as the sibling lane_workflows list uses names. Basis: judgment (the done-when fixes only the max_age_hours rule; the shape is a choice of means and is reversible).\n\n<sub>Automated triage. A maintainer reviews it.</sub>",
+              "lastEditedAt": "2026-11-28T18:30:52Z",
+              "author": {
+                "__typename": "Bot",
+                "databaseId": 41898282
+              },
+              "editor": {
+                "__typename": "Bot",
+                "databaseId": 41898282
+              }
+            },
+            {
+              "databaseId": 7243802639,
+              "createdAt": "2026-11-28T18:27:19Z",
+              "updatedAt": "2026-11-28T18:31:15Z",
+              "body": "<!-- intake-triage verdict -->\nThe triage verdict left this issue at `needs-owner-decision`:\n\n- flagged: intent\n- held by needs-owner-decision\n- no lanes App verdict comment shows whether an earlier verdict was flagged\n\n<!-- intake-triage intent-raised-at 2026-11-28T18:30:52Z -->\nReason: `intent`\n<!-- stop-reason lane=intake-triage reason=intent -->",
+              "lastEditedAt": "2026-11-28T18:31:15Z",
+              "author": {
+                "__typename": "Bot",
+                "databaseId": 337595936
+              },
+              "editor": {
+                "__typename": "Bot",
+                "databaseId": 337595936
+              }
+            },
+            {
+              "databaseId": 7243863041,
+              "createdAt": "2026-11-28T18:32:06Z",
+              "updatedAt": "2026-11-28T18:32:06Z",
+              "body": "<!-- intake-triage refinement -->\n<!-- refined body sha256:502794e74cc7635dbb6eecfb86d402219fe6e6f155ad9775d44890d4188c449a -->\n**Refinement.** A read-only run explored this repository, searched its issues and pull requests, and read the allowed docs to draft what follows. On an issue a listed human filed, it counts as the issue's spec once posted, while unedited; it is still model text, so check it.\n\n**Intended outcome:** Add a `monitor_workflows` list under `morning_brief:` in work-items.yaml with six rows, each with a positive integer `max_age_hours`, and make the schema accept it and refuse a row without one.\n\n**Dependencies**\n\n- #\u200b19788 holds the Design table naming the six monitor workflows and their max_age_hours; it is not in this issue or the checkout\n\n**Related work**\n\n- #19788 (related): Parent issue; holds the Design table this issue needs.\n- #19797 (related): Sibling part 1 of 7.\n- #19799 (related): Sibling part 3 of 7; likely reads the key.\n- #19800 (related): Sibling part 4 of 7.\n- #19801 (related): Sibling part 5 of 7.\n- #19802 (related): Sibling part 6 of 7.\n- #19803 (related): Sibling part 7 of 7.\n- #17424 (related): Added the lane_workflows config and schema style this key should follow.\n\n**Open questions**\n\n1. Which six monitor workflows, and what max_age_hours for each, does the Design table in #\u200b19788 give?\n   RECOMMENDED: Copy the Design table from #\u200b19788 into this issue's body, or record in a `**Decision recorded.**` comment that #\u200b19788's table is authoritative, then re-run refinement. Basis: judgment: the table is not in this issue's body, and a search of the checkout for monitor_workflows finds no such key in work-items.yaml.\n   Reason: `intent`\n2. What shape is a row: a list of {workflow, max_age_hours} objects, or a map keyed by workflow file name?\n   RECOMMENDED: A list of objects with required `workflow` \\(string\\) and `max_age_hours` \\(integer, minimum 1\\), with additionalProperties false, matching the list style of lane_workflows at docs/conventions/work-items.yaml:18-27. Basis: docs/conventions/work-items.yaml:18\n   Reason: `design`\n\n**Sources read**\n\n- docs/conventions/work-items.yaml:6-31: morning_brief keys include lane_workflows as a list of workflow file names; there is no monitor_workflows key.\n- refine-data/context.json: the issue body has only the done-when line; the Design table is not included and comments are empty.\n\nTo answer, post a comment that starts with this line:\n\n```\n**Decision recorded.** <answer>\n```\n\n<sub>Automated refinement by the lanes App. Answer with a comment whose first line is `**Decision recorded.**`.</sub>",
+              "lastEditedAt": null,
+              "author": {
+                "__typename": "Bot",
+                "databaseId": 337595936
+              },
+              "editor": null
+            },
+            {
+              "databaseId": 7244731835,
+              "createdAt": "2026-11-28T19:41:22Z",
+              "updatedAt": "2026-11-28T19:41:22Z",
+              "body": "Answers to the triage's open questions, from #19788 (the parent, filed by a listed human), which holds the Design this part implements.\n\n1. The six rows and their `max_age_hours` are #19788's Design point 2 table:\n\n   | Workflow | Schedule | `max_age_hours` | Why it is watched |\n   |---|---|---|---|\n   | `maintenance-monitor-signals.yml` | `52 * * * *` | 3 | files the incidents (#19684, #19694) |\n   | `maintenance-audit-lane-runs.yml` | `17 * * * *`, `33 6 * * *` | 3 | files the done-check digest and watches the monitoring lane |\n   | `maintenance-reconcile-lost-runs.yml` | `4,19,34,49 * * * *` | 2 | re-runs held runs, which the record-only rule relies on |\n   | `maintenance-audit-test-selection.yml` | `43 10 * * *` | 50 | report-only audit read by signal 6 |\n   | `maintenance-file-upstream-drift-issues.yml` | `29 10 * * *` | 50 | files drift issues, read by signal 6 |\n   | `maintenance-check-links-online.yml` | `37 11 * * 2` | 360 | feeds the dead-link rollup that `maintenance-file-dead-links.yml` files |\n\n   Each max age lets at least two scheduled runs in a row go missing before it alerts.\n2. Row shape: take the triage's recommendation, a list of objects, each with a required `workflow` (the workflow file name) and a required `max_age_hours` that is a positive whole number (minimum 1), matching how the sibling `lane_workflows` list names workflows.\n\nParts 3 (#19799) and 4 (#19800) read these rows, so this part lands first.\n\nDone when:\n\n- [ ] `docs/conventions/work-items.yaml` has `monitor_workflows` under `morning_brief:` with the six rows of the table above and their `max_age_hours`, and `plugins/work-items/schemas/work-items.schema.json` accepts the key and refuses a row without a positive whole-number `max_age_hours`.\n",
+              "lastEditedAt": null,
+              "author": {
+                "__typename": "User",
+                "databaseId": 153232337
+              },
+              "editor": null
+            }
+          ]
+        }
+      }
+    }
+  }
+}

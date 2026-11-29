@@ -7,11 +7,11 @@ OWN_REPO=claude-code-plugins
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 ROOT="${ORG_REPO_TOKENS_ROOT:-$SCRIPT_DIR/..}"
 case "${1-}" in
-"" | --check) ;;
-*)
-  echo "usage: check-org-repo-tokens.sh [--check]" >&2
-  exit 2
-  ;;
+  "" | --check) ;;
+  *)
+    echo "usage: check-org-repo-tokens.sh [--check]" >&2
+    exit 2
+    ;;
 esac
 cd "$ROOT" || {
   echo "check-org-repo-tokens: cannot enter root: $ROOT" >&2

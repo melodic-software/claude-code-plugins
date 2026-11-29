@@ -12,8 +12,8 @@ source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
 
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
+    *) pass "$1" ;;
   esac
 }
 assert_file() {
@@ -70,9 +70,7 @@ cat >"$TEST_TMPDIR/meta.json" <<'EOF'
 }
 EOF
 
-
 assert_eq "epoch reports the highest partial present" "2" "$(run epoch --run-dir "$RUN_DIR")"
-
 
 OUT=$(run assemble --run-dir "$RUN_DIR" --meta "$TEST_TMPDIR/meta.json")
 assert_file "assembly writes findings.json" "$RUN_DIR/findings.json"
@@ -103,7 +101,6 @@ SKILLS_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));pri
 assert_eq "an ordinary completion marks the lane complete" "True" "$SKILLS_COMPLETE"
 
 assert_contains "the supersession record is carried into the document" "$JSON" "supersession"
-
 
 REPORT=$(cat "$RUN_DIR/report.md")
 assert_eq "the ownership line is the first line of report.md" \
@@ -155,7 +152,6 @@ assert_contains "an empty section says none rather than vanishing" "$REPORT" "no
 assert_contains "a lane's skipped surface is carried with its reason" "$REPORT" "class 2 exclusion"
 assert_contains "verification mode is reported per lane" "$REPORT" "mode: \`inline\`"
 
-
 cp "$RUN_DIR/report.md" "$TEST_TMPDIR/report-from-assembly.md"
 rm -f "$RUN_DIR/report.md"
 run render --findings "$RUN_DIR/findings.json" >/dev/null
@@ -166,7 +162,6 @@ else
   fail "and produces byte-identical output to the one assembly wrote" "the two renderings differ"
 fi
 
-
 BAD_DIR="$TEST_TMPDIR/bad"
 mkdir -p "$BAD_DIR"
 cat >"$BAD_DIR/findings.partial.1.jsonl" <<'EOF'
@@ -176,7 +171,6 @@ EOF
 rc=0
 run assemble --run-dir "$BAD_DIR" >/dev/null 2>&1 || rc=$?
 assert_exit "a malformed partial row fails assembly rather than being skipped" 2 "$rc"
-
 
 COPY="$TEST_TMPDIR/no-epoch-select.sh"
 # shellcheck disable=SC2016  # the $ sequences are literal script text, not expansions
@@ -198,7 +192,6 @@ bash "$COPY2" assemble --run-dir "$MUT2_DIR" >/dev/null 2>&1
 MUT2_JSON=$(cat "$MUT2_DIR/findings.json" 2>/dev/null || printf '')
 assert_contains "without the attempt filter an abandoned attempt's findings are assembled" \
   "$MUT2_JSON" "abandonedabandon"
-
 
 rc=0
 run >/dev/null 2>&1 || rc=$?

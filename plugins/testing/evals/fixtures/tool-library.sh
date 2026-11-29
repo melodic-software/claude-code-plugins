@@ -95,14 +95,14 @@ MD
 }
 
 case "$place" in
-root) glossary >GLOSSARY.md ;;
-docs)
-  mkdir -p docs
-  glossary >docs/glossary.md
-  ;;
-none) ;;
-*)
-  echo "tool-library.sh: unknown place '$place' (root|docs|none)" >&2
-  exit 2
-  ;;
+  root) glossary >GLOSSARY.md ;;
+  docs)
+    mkdir -p docs
+    glossary >docs/glossary.md
+    ;;
+  none) ;;
+  *)
+    echo "tool-library.sh: unknown place '$place' (root|docs|none)" >&2
+    exit 2
+    ;;
 esac

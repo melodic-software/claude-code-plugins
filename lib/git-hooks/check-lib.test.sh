@@ -43,7 +43,8 @@ in_repo() {
 
 nul_list() { tr '\0' '\n'; }
 
-new_repo; R="$REPO"
+new_repo
+R="$REPO"
 printf 'one\ntwo\nthree\n' >"$R/a.txt"
 printf 'keep\n' >"$R/gone.txt"
 git -C "$R" add a.txt gone.txt
@@ -60,7 +61,8 @@ expect "filter keeps a finding on a changed line only" \
   'a.txt:4: x' \
   "$(in_repo "$R" pre-commit 'checks_changed_lines; printf "a.txt:1: x\na.txt:4: x\nother:4: x\n" | checks_filter_findings')"
 
-new_repo; V="$REPO"
+new_repo
+V="$REPO"
 printf 'one\ntwo\nthree\nfour\nfive\n' >"$V/moved.md"
 printf 'alpha\nbeta\ngamma\ndelta\nepsilon\n' >"$V/edited.md"
 printf 'x\ny\n' >"$V/chmod.sh"
@@ -101,7 +103,8 @@ expect "copy fixture: git reports the copy as an exact copy" C100 \
 expect "pre-commit files: an exact copy is still listed" $'copied.md\norig.md' \
   "$(in_repo "$V" pre-commit 'checks_files' | nul_list | sort)"
 
-new_repo; N="$REPO"
+new_repo
+N="$REPO"
 pad="$(printf '%*s' 60 '' | tr ' ' p)"
 for ((i = 1; i <= 1500; i++)); do printf 'x\n' >"$N/$pad$i.txt"; done
 git -C "$N" add .
@@ -109,7 +112,8 @@ find "$N" -maxdepth 1 -name "${pad}1*.txt" -delete
 expect "files: a checks_files call inside a loop reading checks_files leaves both lists whole" "1500|888" \
   "$(in_repo "$N" pre-commit 'outer=0 inner=0; while IFS= read -r -d "" f; do outer=$((outer + 1)); if ((outer == 1)); then CHECKS_MODE=worktree; while IFS= read -r -d "" g; do inner=$((inner + 1)); done < <(checks_files); CHECKS_MODE=pre-commit; fi; done < <(checks_files); echo "$outer|$inner"')"
 
-new_repo; H="$REPO"
+new_repo
+H="$REPO"
 printf 'one\ntwo\n-- a/old\nfour\nfive\nsix\n' >"$H/f.txt"
 git -C "$H" add f.txt
 git -C "$H" commit -q -m seed
@@ -127,7 +131,8 @@ expect "pre-commit ranges: a diff.interHunkContext setting fuses no hunks" \
   $'f.txt\t2\t2\nf.txt\t5\t5\ng.txt\t1\t1' \
   "$(in_repo "$H" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"')"
 
-new_repo; W="$REPO"
+new_repo
+W="$REPO"
 printf 'if x; then\n# keep\nrun  a\nfi\nlast\n' >"$W/f.sh"
 printf '# from g\n' >"$W/g.sh"
 git -C "$W" add f.sh g.sh
@@ -180,7 +185,8 @@ expect "worktree ranges: the unstaged line counts, an untracked file is whole" \
   $'a.txt\t2\t2\na.txt\t4\t5\nb c.md\t1\t1\nuntracked.txt\t1\t2147483647' \
   "$(in_repo "$R" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"' --worktree)"
 
-new_repo; U="$REPO"
+new_repo
+U="$REPO"
 printf 'first\n' >"$U/x.txt"
 git -C "$U" add x.txt
 expect "pre-commit on an unborn branch sees the first file" $'x.txt\t1\t1' \
@@ -188,7 +194,8 @@ expect "pre-commit on an unborn branch sees the first file" $'x.txt\t1\t1' \
 expect "worktree mode on an unborn branch sees the first file" 'x.txt' \
   "$(in_repo "$U" pre-commit 'checks_files' --worktree | nul_list | sort -u)"
 
-new_repo; B="$REPO"
+new_repo
+B="$REPO"
 printf 'bin\0ary\nline\n' >"$B/blob.dat"
 printf 'text\n' >"$B/t.md"
 printf 'hidden.yml -diff\n' >"$B/.gitattributes"
@@ -205,17 +212,31 @@ printf 'loose\0bin\n' >"$B/loose.dat"
 expect "worktree ranges: an untracked binary file is dropped" no \
   "$(in_repo "$B" pre-commit 'checks_changed_lines; grep -q "^loose.dat" "$CHECKS_TMP/ranges" && echo yes || echo no' --worktree)"
 
-new_repo; E="$REPO"
+new_repo
+E="$REPO"
 printf 'text\n' >"$E/a.txt"
-{ printf '%*s' 7999 '' | tr ' ' a; printf '\0\nmore\n'; } >"$E/edge.dat"
-{ printf '%*s' 8000 '' | tr ' ' a; printf '\0\n'; } >"$E/late.txt"
+{
+  printf '%*s' 7999 '' | tr ' ' a
+  printf '\0\nmore\n'
+} >"$E/edge.dat"
+{
+  printf '%*s' 8000 '' | tr ' ' a
+  printf '\0\n'
+} >"$E/late.txt"
 printf 'x\n\0' >"$E/endnul.dat"
 printf 'tw\0in\n' >"$E/twin1.dat"
 cp "$E/twin1.dat" "$E/twin2.dat"
-{ printf '\0'; printf '%*s' 20000 '' | tr ' ' b; printf '\n'; } >"$E/big.dat"
+{
+  printf '\0'
+  printf '%*s' 20000 '' | tr ' ' b
+  printf '\n'
+} >"$E/big.dat"
 printf 'last\n' >"$E/z.txt"
 printf 'ctl\001x\n' >"$E/ctl.txt"
-{ printf '%*s' 7999 '' | tr ' ' c; printf '\n'; } >"$E/exact.txt"
+{
+  printf '%*s' 7999 '' | tr ' ' c
+  printf '\n'
+} >"$E/exact.txt"
 printf '\143af\303\251 \342\202\254\n' >"$E/utf8.txt"
 printf 'hi\303\251\377\0\n' >"$E/high.dat"
 git -C "$E" add .
@@ -252,8 +273,10 @@ push_head() {
   git -C "$1" commit -q -m many
   printf 'refs/heads/main %s refs/heads/main %s\n' "$(git -C "$1" rev-parse HEAD)" "$(git -C "$1" rev-parse HEAD~1)"
 }
-many_paths 3; FEW="$REPO"
-many_paths 40; MANY="$REPO"
+many_paths 3
+FEW="$REPO"
+many_paths 40
+MANY="$REPO"
 expect "pre-commit: the binary test's launches do not grow with the path count" \
   "$(launches "$FEW" pre-commit)" "$(launches "$MANY" pre-commit)"
 expect "pre-commit: with 40 text files, every text file keeps its line and the binary drops" "40|no" \
@@ -268,7 +291,8 @@ expect "pre-push: the binary test's launches do not grow with the path count" \
 expect "pre-push: with 40 text files, every text file keeps its line and the binary drops" "40|no" \
   "$(printf '%s\n' "$MANY_PUSH" | in_repo "$MANY" pre-push 'checks_changed_lines; printf "%s|" "$(grep -c . "$CHECKS_TMP/ranges")"; grep -q "^bin.dat" "$CHECKS_TMP/ranges" && echo yes || echo no' origin url)"
 
-new_repo; M="$REPO"
+new_repo
+M="$REPO"
 printf 'one\ntwo\n' >"$M/a.txt"
 git -C "$M" add a.txt
 git -C "$M" commit -q -m seed
@@ -288,7 +312,8 @@ expect "pre-commit ranges in a merge: only the lines no parent holds" $'a.txt\t2
 expect "worktree ranges in a merge: every line added against HEAD" $'a.txt\t2\t3\ns.txt\t1\t1' \
   "$(in_repo "$M" pre-commit 'checks_changed_lines; cat "$CHECKS_TMP/ranges"' --worktree)"
 
-new_repo; G="$REPO"
+new_repo
+G="$REPO"
 printf 'seed\n' >"$G/seed.txt"
 printf 'rename me\n' >"$G/r.txt"
 printf '#!/bin/sh\n' >"$G/m.sh"
@@ -332,7 +357,10 @@ expect "a sort that exits 0 without sorting lists every staged path, with one li
   "$MERGE_ALL|checks: sort $MERGE_FALLBACK" \
   "$(merge_fallback 'sort() { cat "$2"; }')"
 expect "a failing tool in a merge leaves the hook's exit status alone" "0" \
-  "$(in_repo "$G" pre-commit 'sort() { return 2; }; checks_files >/dev/null; exit 0' 2>/dev/null; echo $?)"
+  "$(
+    in_repo "$G" pre-commit 'sort() { return 2; }; checks_files >/dev/null; exit 0' 2>/dev/null
+    echo $?
+  )"
 mkdir "$G/sub"
 expect "pre-commit files in a merge: the same list from a subdirectory" 's.txt' \
   "$(in_repo "$G/sub" pre-commit 'checks_files' | nul_list)"
@@ -378,7 +406,8 @@ in_repo_failing() {
   rc=$?
   printf '%s|%s' "$rc" "${err##*$'\n'}"
 }
-new_repo; F="$REPO"
+new_repo
+F="$REPO"
 printf 'one\ntwo\n' >"$F/a.txt"
 git -C "$F" add a.txt
 expect "a failing awk in checks_changed_lines fails the hook" \
@@ -396,9 +425,15 @@ expect "checks_filter_findings with no ranges file fails the hook" \
 expect "a failing tool also makes the function return non-zero" "1" \
   "$(PATH="$SHIMS:$PATH" SHIM_FAIL='/^\+\+\+ /' in_repo "$F" pre-commit 'checks_changed_lines; echo $?' 2>/dev/null)"
 expect "a failing tool keeps a hook's own non-zero exit" "3" \
-  "$(PATH="$SHIMS:$PATH" SHIM_FAIL='/^\+\+\+ /' in_repo "$F" pre-commit 'checks_changed_lines; exit 3' 2>/dev/null; echo $?)"
+  "$(
+    PATH="$SHIMS:$PATH" SHIM_FAIL='/^\+\+\+ /' in_repo "$F" pre-commit 'checks_changed_lines; exit 3' 2>/dev/null
+    echo $?
+  )"
 expect "tools that all succeed pass through the shims unchanged" $'a.txt:1: x\n0' \
-  "$(PATH="$SHIMS:$PATH" SHIM_FAIL='no-such-marker' in_repo "$F" pre-commit 'checks_changed_lines; printf "a.txt:1: x\nb:1: y\n" | checks_filter_findings' 2>/dev/null; echo $?)"
+  "$(
+    PATH="$SHIMS:$PATH" SHIM_FAIL='no-such-marker' in_repo "$F" pre-commit 'checks_changed_lines; printf "a.txt:1: x\nb:1: y\n" | checks_filter_findings' 2>/dev/null
+    echo $?
+  )"
 expect "a failing awk narrowing a merge to its own lines fails the hook" \
   "1|checks: awk exited 2 while listing the lines the merge adds, so this change was not fully checked; fix that failure, then commit again" \
   "$(in_repo_failing "$M" pre-commit 'NR == FNR' 'checks_changed_lines; exit 0')"
@@ -415,7 +450,8 @@ mkdir "$ARGV_SHIMS"
 printf '#!/bin/sh\nn=0\nfor a in "$@"; do\n  case "$a" in *.txt) n=$((n + 1)) ;; esac\ndone\nif [ "$n" -gt 2 ]; then echo "git: $n paths on argv" >&2; exit 2; fi\nexec %s "$@"\n' \
   "$(command -v git)" >"$ARGV_SHIMS/git"
 chmod +x "$ARGV_SHIMS/git"
-new_repo; S="$REPO"
+new_repo
+S="$REPO"
 printf 'old\n' >"$S/outside.txt"
 git -C "$S" add outside.txt
 git -C "$S" commit -q -m seed
@@ -435,7 +471,10 @@ for f in "${rewrote[@]}"; do
 done
 printf 'unstaged edit\n' >"$S/outside.txt"
 expect "the argv stub refuses a long path list" 2 \
-  "$(PATH="$ARGV_SHIMS:$PATH" git -C "$S" add -- "${rewrote[@]}" 2>/dev/null; echo $?)"
+  "$(
+    PATH="$ARGV_SHIMS:$PATH" git -C "$S" add -- "${rewrote[@]}" 2>/dev/null
+    echo $?
+  )"
 expect "restage: prints the rewritten paths, none on argv" "$(printf '%s\n' "${rewrote[@]}")"$'\n|0' \
   "$(PATH="$ARGV_SHIMS:$PATH" in_repo "$S" pre-commit 'checks_restage "$@"; echo "|$?"' "${set_paths[@]}")"
 expect "restage: stages the rewritten paths and leaves other unstaged edits" 'outside.txt' \
@@ -451,7 +490,8 @@ expect "a failing git diff in checks_restage fails the hook" \
   "1|checks: git exited 2 while listing the rewritten files, so this change was not fully checked; fix that failure, then commit again" \
   "$(in_repo_failing "$S" pre-commit 'ignore-submodules=all' 'checks_restage r1.txt; exit 0')"
 
-new_repo; H="$REPO"
+new_repo
+H="$REPO"
 cat >"$H/.git/hooks/pre-commit" <<EOF
 #!/usr/bin/env bash
 . '$LIB'
@@ -493,7 +533,8 @@ expect "set -e: a present tool passes under errexit" "present" \
 
 REMOTE="$WORK/remote.git"
 git init -q --bare -b main "$REMOTE"
-new_repo; P="$REPO"
+new_repo
+P="$REPO"
 printf 'base\n' >"$P/f.txt"
 git -C "$P" add f.txt
 git -C "$P" commit -q -m base
@@ -588,7 +629,8 @@ else
   echo "skip: this git cannot create a SHA-256 repository"
 fi
 
-new_repo; Q="$REPO"
+new_repo
+Q="$REPO"
 printf 'one\ntwo\n' >"$Q/f.txt"
 printf 'gone\n' >"$Q/del.txt"
 git -C "$Q" add f.txt del.txt

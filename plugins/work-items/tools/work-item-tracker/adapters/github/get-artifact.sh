@@ -13,26 +13,26 @@ shift
 art_num="" art_name="" version="" include_versions=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --artifact)
-    [[ $# -ge 2 ]] || wit_usage_error "--artifact needs a value"
-    art_num="$2"
-    shift 2
-    ;;
-  --name)
-    [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--name needs a non-empty value"
-    art_name="$2"
-    shift 2
-    ;;
-  --version)
-    [[ $# -ge 2 ]] || wit_usage_error "--version needs a value"
-    version="$2"
-    shift 2
-    ;;
-  --versions)
-    include_versions=1
-    shift
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --artifact)
+      [[ $# -ge 2 ]] || wit_usage_error "--artifact needs a value"
+      art_num="$2"
+      shift 2
+      ;;
+    --name)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--name needs a non-empty value"
+      art_name="$2"
+      shift 2
+      ;;
+    --version)
+      [[ $# -ge 2 ]] || wit_usage_error "--version needs a value"
+      version="$2"
+      shift 2
+      ;;
+    --versions)
+      include_versions=1
+      shift
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 

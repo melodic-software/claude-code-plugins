@@ -13,8 +13,14 @@ nothing and writes nothing:
   callers    [{file, line, form, text, args?, runner?, target?, reached_by?}],
              form `script` for a call of comment-lint-ci.sh, `recipe` for
              comment-lint.sh run directly or the older check-comment-lint.sh
-             wrapper; a caller in a task-runner file names its target and the
-             CI files whose uncommented lines run that target
+             wrapper, `action` for a GitHub Actions step using an action
+             directory named check-comment-lint, `reusable` for a job calling
+             a reusable pr-run-checks.yml or pr-run-checks-go.yml (both run
+             that action) whose `with:` does not set `comment-lint: false`;
+             neither form takes arguments or needs the tools named in the
+             caller's file; a caller in a task-runner file
+             names its target and the CI files whose uncommented lines run
+             that target
   decisions  [{kind, ...}]: no-ci-system, several-systems, no-caller,
              recipe-caller, drift, unparsed, unreached-caller, local-caller,
              missing-tool
@@ -64,7 +70,12 @@ SYSTEMS: dict[str, tuple[str, ...]] = {
     "bitbucket-pipelines": ("bitbucket-pipelines.yml",),
     "travis-ci": (".travis.yml",),
     "drone": (".drone.yml",),
-    "woodpecker": (".woodpecker.yml", ".woodpecker.yaml", ".woodpecker/*.yml", ".woodpecker/*.yaml"),
+    "woodpecker": (
+        ".woodpecker.yml",
+        ".woodpecker.yaml",
+        ".woodpecker/*.yml",
+        ".woodpecker/*.yaml",
+    ),
     "buildkite": (".buildkite/**/*.yml", ".buildkite/**/*.yaml"),
     "appveyor": ("appveyor.yml", ".appveyor.yml"),
     "teamcity": (".teamcity/**/*.kts", ".teamcity/**/*.xml"),
@@ -79,6 +90,16 @@ RUNNERS: dict[str, tuple[str, ...]] = {
     "just": ("justfile", "Justfile", ".justfile"),
 }
 
+ACTION = re.compile(
+    r"\buses:\s*[\"']?(?:\S*/)?\.github/actions/check-comment-lint(?:@|[\"'\s]|$)"
+)
+REUSABLE = ("pr-run-checks.yml", "pr-run-checks-go.yml")
+REUSABLE_CALL = re.compile(
+    r"^(\s*)(?:-\s*)?uses:\s*[\"']?\S*/\.github/workflows/(?:"
+    + "|".join(re.escape(name) for name in REUSABLE)
+    + r")(?:@|[\"'\s]|$)"
+)
+TURNED_OFF = re.compile(r"^\s*comment-lint:\s*[\"']?false[\"']?\s*(?:#.*)?$")
 RECIPE = re.compile(r"(?<![\w-])(?:check-)?comment-lint\.sh\b")
 EXPRESSION = re.compile(r"\$\{\{.*?\}\}|\$\(.*?\)|\$\[.*?\]|\{\{.*?\}\}")
 COMMENT = re.compile(r"^\s*(?:-\s*)?(?:#|//)")
@@ -149,6 +170,25 @@ def caller(file: str, line: int, text: str) -> dict:
     return record
 
 
+def uses_form(lines: list[str], line: int, text: str) -> str | None:
+    if ACTION.search(text):
+        return "action"
+    if not (m := REUSABLE_CALL.match(text)):
+        return None
+    indent = len(m.group(1))
+
+    def outside(t: str) -> bool:
+        return bool(t.strip()) and len(t) - len(t.lstrip()) < indent
+
+    start = next((i for i in range(line - 2, -1, -1) if outside(lines[i])), -1)
+    for nxt in lines[start + 1 :]:
+        if outside(nxt):
+            break
+        if TURNED_OFF.match(nxt):
+            return None
+    return "reusable"
+
+
 def target_at(runner: str, lines: list[str], line: int) -> str | None:
     for text in reversed(lines[: line - 1]):
         if m := TARGET[runner].match(text):
@@ -172,14 +212,19 @@ def targets(runner: str, lines: list[str]) -> list[tuple[str, str]]:
     return out
 
 
-def targets_reaching(runner: str, lines: list[str], target: str) -> tuple[set[str], str | None]:
+def targets_reaching(
+    runner: str, lines: list[str], target: str
+) -> tuple[set[str], str | None]:
     defs = targets(runner, lines)
     names = {target}
     grew = True
     while grew:
         grew = False
         for name, deps in defs:
-            if name not in names and any(re.search(rf"(?<![\w.:-]){re.escape(t)}(?![\w.:-])", deps) for t in names):
+            if name not in names and any(
+                re.search(rf"(?<![\w.:-]){re.escape(t)}(?![\w.:-])", deps)
+                for t in names
+            ):
                 names.add(name)
                 grew = True
     if runner == "task":
@@ -194,15 +239,25 @@ def reaches(runner: str, names: set[str], default: str | None, text: str) -> boo
         if COMMENT.match(line):
             continue
         for m in re.finditer(rf"(?<![\w-]){runner}(?![\w-])([^;&|)\n]*)", line):
-            words = [w for w in re.findall(r"[^\s'\"]+", m.group(1)) if not w.startswith("-")]
+            words = [
+                w for w in re.findall(r"[^\s'\"]+", m.group(1)) if not w.startswith("-")
+            ]
             if names & set(words) or (not words and default in names):
                 return True
     return False
 
 
 def scan(root: Path) -> dict:
-    systems = [{"system": s, "files": f} for s, pats in SYSTEMS.items() if (f := found(root, pats))]
-    runners = [{"runner": r, "files": f} for r, pats in RUNNERS.items() if (f := found(root, pats))]
+    systems = [
+        {"system": s, "files": f}
+        for s, pats in SYSTEMS.items()
+        if (f := found(root, pats))
+    ]
+    runners = [
+        {"runner": r, "files": f}
+        for r, pats in RUNNERS.items()
+        if (f := found(root, pats))
+    ]
     files = [f for group in systems + runners for f in group["files"]]
     ci_files = [f for group in systems for f in group["files"]]
     runner_of = {f: r["runner"] for r in runners for f in r["files"]}
@@ -214,7 +269,14 @@ def scan(root: Path) -> dict:
             if tool in text or (tool == "python3" and re.search(r"\bpython\b", text)):
                 tools[tool].append(file)
         for line, logical in logical_lines(text):
-            if COMMENT.match(logical) or not (SCRIPT in logical or RECIPE.search(logical)):
+            if COMMENT.match(logical):
+                continue
+            if form := uses_form(text.splitlines(), line, logical):
+                callers.append(
+                    {"file": file, "line": line, "text": logical.strip(), "form": form}
+                )
+                continue
+            if not (SCRIPT in logical or RECIPE.search(logical)):
                 continue
             record = caller(file, line, logical)
             if runner := runner_of.get(file):
@@ -222,38 +284,61 @@ def scan(root: Path) -> dict:
                 record["target"] = target_at(runner, text.splitlines(), line)
                 record["reached_by"] = []
                 if record["target"]:
-                    names, default = targets_reaching(runner, text.splitlines(), record["target"])
+                    names, default = targets_reaching(
+                        runner, text.splitlines(), record["target"]
+                    )
                     record["reached_by"] = [
                         ci
                         for ci in ci_files
-                        if reaches(runner, names, default, (root / ci).read_text(encoding="utf-8", errors="replace"))
+                        if reaches(
+                            runner,
+                            names,
+                            default,
+                            (root / ci).read_text(encoding="utf-8", errors="replace"),
+                        )
                     ]
             callers.append(record)
 
     decisions: list[dict] = []
     if not systems:
-        decisions.append({"kind": "no-ci-system", "runners": [r["runner"] for r in runners]})
+        decisions.append(
+            {"kind": "no-ci-system", "runners": [r["runner"] for r in runners]}
+        )
     elif len(systems) > 1:
-        decisions.append({"kind": "several-systems", "systems": [s["system"] for s in systems]})
+        decisions.append(
+            {"kind": "several-systems", "systems": [s["system"] for s in systems]}
+        )
     if systems and not callers:
         decisions.append({"kind": "no-caller"})
-    reached = any(c["form"] == "script" and c.get("reached_by", True) for c in callers)
+    reached = any(c["form"] != "recipe" and c.get("reached_by", True) for c in callers)
     for c in callers:
         where = {"file": c["file"], "line": c["line"]}
         if "runner" in c and not c["reached_by"]:
             decisions.append(
-                {"kind": "local-caller" if reached else "unreached-caller", **where, "runner": c["runner"], "target": c["target"], "ci_files": ci_files}
+                {
+                    "kind": "local-caller" if reached else "unreached-caller",
+                    **where,
+                    "runner": c["runner"],
+                    "target": c["target"],
+                    "ci_files": ci_files,
+                }
             )
+        if c["form"] in ("action", "reusable"):
+            continue
         if c["form"] == "recipe":
             decisions.append({"kind": "recipe-caller", **where})
         elif "args" not in c:
             decisions.append({"kind": "unparsed", **where})
         elif len(c["args"]) != ARITY or any(a.startswith("-") for a in c["args"]):
-            decisions.append({"kind": "drift", **where, "args": c["args"], "interface": INTERFACE})
+            decisions.append(
+                {"kind": "drift", **where, "args": c["args"], "interface": INTERFACE}
+            )
+    caller_files = {c["file"] for c in callers if c["form"] in ("script", "recipe")}
     for tool, named in tools.items():
-        caller_files = {c["file"] for c in callers}
-        if callers and not caller_files & set(named):
-            decisions.append({"kind": "missing-tool", "tool": tool, "files": sorted(caller_files)})
+        if caller_files and not caller_files & set(named):
+            decisions.append(
+                {"kind": "missing-tool", "tool": tool, "files": sorted(caller_files)}
+            )
 
     return {
         "interface": INTERFACE,
@@ -266,7 +351,9 @@ def scan(root: Path) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(add_help=True, usage="comment-lint-ci-scan.py [--repo <dir>]")
+    parser = argparse.ArgumentParser(
+        add_help=True, usage="comment-lint-ci-scan.py [--repo <dir>]"
+    )
     parser.add_argument("--repo", default=".")
     try:
         opts = parser.parse_args()
@@ -274,7 +361,10 @@ def main() -> int:
         return 0 if exc.code == 0 else 2
     root = Path(opts.repo)
     if not root.is_dir():
-        print(f"comment-lint-ci-scan: --repo {opts.repo} is not a directory", file=sys.stderr)
+        print(
+            f"comment-lint-ci-scan: --repo {opts.repo} is not a directory",
+            file=sys.stderr,
+        )
         return 2
     json.dump(scan(root.resolve()), sys.stdout, indent=2)
     print()

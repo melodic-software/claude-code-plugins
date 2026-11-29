@@ -20,7 +20,7 @@ patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 mkdir -p "$repo/${patterns_lib%/*}"
 cp "$SELF_DIR/../$patterns_lib" "$repo/$patterns_lib"
 for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-plugin-imports check-changelog-parity check-changed-skills \
+  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
   check-comment-hygiene setup-env; do
   var="STUB_$(printf '%s' "$s" | tr 'a-z-' 'A-Z_')"
   printf '#!/usr/bin/env bash\necho "%s ran: $*" >&2\nexit "${%s:-0}"\n' "$s" "$var" >"$repo/scripts/$s.sh"
@@ -249,6 +249,12 @@ check "a comment-hygiene that could not fetch its patterns is a skip, not a fail
   '[[ $RC == 0 && $ERR == *"SKIP comment-hygiene (could not run, exit 2"* ]]'
 run STUB_CHECK_SPOKE_PLUGIN_ROOT=1 -- --base base
 check "a failing spoke-plugin-root fails the check" '[[ $RC == 1 && $ERR == *"FAIL spoke-plugin-root"* ]]'
+run STUB_CHECK_TOKEN_LITERALS=1 -- --base base
+check "a failing token-literals fails the check" '[[ $RC == 1 && $ERR == *"FAIL token-literals"* ]]'
+ahead_sha="$(git_test_config "$repo" commit-tree "base^{tree}" -p base -m "base moved on")"
+run STUB_CHECK_TOKEN_LITERALS=1 -- --base "$ahead_sha"
+check "token-literals compares growth against the merge-base, not a base tip the branch is behind" \
+  '[[ $ERR == *"check-token-literals ran: --base $base_sha"* ]]'
 run STUB_SYNC_PLUGIN_OPTIONS_DOCS=1 -- --base base
 check "a failing plugin-options-docs fails the check" '[[ $RC == 1 && $ERR == *"FAIL plugin-options-docs"* ]]'
 run STUB_CHECK_CHANGELOG_PARITY=1 -- --base base
@@ -623,7 +629,7 @@ mkdir -p "$tools/scripts/lib"
 cp "$SELF_DIR/check-affected.sh" "$tools/scripts/"
 cp "$SELF_DIR/lib/markdownlint-config-data.mjs" "$tools/scripts/lib/"
 for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-plugin-imports check-changelog-parity check-changed-skills \
+  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
   check-comment-hygiene; do
   printf '#!/usr/bin/env bash\necho "copy of %s read $CHECK_DATA_ROOT" >&2\nexit "${COPY_STUB_RC:-1}"\n' "$s" >"$tools/scripts/$s.sh"
 done
@@ -643,6 +649,8 @@ check "a copy run elsewhere runs its own comment-hygiene against the checked tre
   '[[ $ERR == *"copy of check-comment-hygiene read $repo"* && $ERR != *"check-comment-hygiene ran"* ]]'
 check "a copy run elsewhere points plugin-imports at the checked tree" \
   '[[ $ERR == *"copy of check-plugin-imports read $repo"* && $ERR != *"check-plugin-imports ran"* ]]'
+check "a copy run elsewhere points token-literals at the checked tree" \
+  '[[ $ERR == *"copy of check-token-literals read $repo"* && $ERR != *"check-token-literals ran"* ]]'
 check "a copy run elsewhere runs its own size check in the checked tree" \
   '[[ $ERR == *"copy of audit-size read "*"$repo"* && $ERR != *"audit-size ran"* ]]'
 check "a copy run elsewhere skips the checked tree's tests" \
@@ -819,12 +827,15 @@ state() {
   git_test_config "$repo" status --porcelain --untracked-files=all
   git_test_config "$repo" worktree list --porcelain
 }
+git_test_config "$repo" update-ref -d refs/remotes/origin/main
 # shellcheck disable=SC2034  # read inside check's eval
 before="$(state)"
 printf '#!/usr/bin/env bash\necho hi\n' >"$repo/new-tool"
 run -- --uncommitted
 check "--uncommitted checks an untracked #! file's mode on disk" \
   '[[ $RC == 1 && $ERR == *"FAIL exec-bit"* && $ERR == *"new-tool starts with #!"* ]]'
+check "--uncommitted with no origin/main says it checks only the uncommitted change" \
+  '[[ $ERR == *"origin/main has no merge-base with HEAD here, so only the uncommitted change is checked, against HEAD"* ]]'
 run CHECK_DATA_ROOT="$repo" -- --uncommitted
 check "--uncommitted under the lane's CHECK_DATA_ROOT still checks the work tree" \
   '[[ $RC == 1 && $ERR == *"new-tool starts with #!"* ]]'
@@ -891,6 +902,46 @@ fi
 check "--uncommitted leaves HEAD, the index and the worktree list as they were" '[[ $(state) == "$before" ]]'
 run -- --uncommitted
 check "--uncommitted with no edits passes with nothing to check" '[[ $RC == 0 && $OUT == *"over 0 changed files"* ]]'
+
+frag="$tmp/frag"
+git clone -q "$repo" "$frag" || exit 2
+git_init_test_repo "$frag" || exit 2
+cp "$SELF_DIR/check-changelog-fragments.sh" "$frag/scripts/"
+cp "$SELF_DIR/lib/gate-entry.sh" "$SELF_DIR/lib/changed-files.sh" "$SELF_DIR/lib/changelog-fragments.sh" "$frag/scripts/lib/"
+mkdir -p "$frag/plugins/demo/.claude-plugin" "$frag/plugins/demo/skills"
+printf '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n' >"$frag/plugins/demo/.claude-plugin/plugin.json"
+printf '# Changelog\n\n## [1.0.0] - 2026-10-01\n\n### Added\n\n- First.\n' >"$frag/plugins/demo/CHANGELOG.md"
+printf 'v1\n' >"$frag/plugins/demo/skills/a.md"
+printf '# fragment mode\ndemo\n' >"$frag/scripts/fragment-plugins.txt"
+git_test_config "$frag" add -A
+git_test_config "$frag" commit -q -m 'fragment base'
+git_test_config "$frag" update-ref refs/remotes/origin/main HEAD
+git_test_config "$frag" switch -q -c with-fragment
+printf 'v2\n' >"$frag/plugins/demo/skills/a.md"
+mkdir -p "$frag/.changes/demo"
+printf -- '---\nbump: patch\n---\n\n### Fixed\n\n- A fix.\n' >"$frag/.changes/demo/fix-a-1a2b3c4d.md"
+git_test_config "$frag" add -A
+git_test_config "$frag" commit -q -m 'change with its fragment'
+printf 'v3\n' >"$frag/plugins/demo/skills/a.md"
+fragrun() {
+  RC=0
+  OUT="$(cd "$frag" && bash scripts/check-affected.sh --uncommitted --no-fetch 2>&1)" || RC=$?
+  ERR="$OUT"
+}
+fragrun
+# shellcheck disable=SC2034  # read inside check's eval
+fragbase="$(git_test_config "$frag" rev-parse refs/remotes/origin/main)"
+check "--uncommitted diffs from the branch base on origin/main" '[[ $ERR == *"$fragbase"* ]]'
+check "--uncommitted counts a fragment committed earlier on the branch" \
+  '[[ $RC == 0 && $ERR != *"SKIP changelog-fragments"* && $ERR != *"FAIL changelog-fragments"* && $ERR != *"MISSING FRAGMENT"* ]]'
+git_test_config "$frag" restore --source=HEAD -- plugins/demo/skills/a.md
+git_test_config "$frag" switch -q -c no-fragment refs/remotes/origin/main
+printf 'v2\n' >"$frag/plugins/demo/skills/a.md"
+git_test_config "$frag" commit -q -am 'change without a fragment'
+printf 'v3\n' >"$frag/plugins/demo/skills/a.md"
+fragrun
+check "--uncommitted still fails a branch that carries no fragment" \
+  '[[ $RC == 1 && $ERR == *"FAIL changelog-fragments"* && $ERR == *"MISSING FRAGMENT"*"plugins/demo/"* ]]'
 
 unset CHECK_AFFECTED_JOBS
 mkdir -p "$tmp/nprocbin" "$tmp/cg/slice/scope/leaf"

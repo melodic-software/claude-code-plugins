@@ -294,7 +294,8 @@ class ConvertTest(ConverterTestCase):
 
     def test_body_wording_alone_grants_bash(self):
         tools = self.converted_tools(
-            "alpha", "---\ndescription: Check.\n---\n\nRun node --version through Bash.\n"
+            "alpha",
+            "---\ndescription: Check.\n---\n\nRun node --version through Bash.\n",
         )
         self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill", "Bash"])
 
@@ -332,7 +333,8 @@ class ConvertTest(ConverterTestCase):
 
     def test_a_negation_wrapped_onto_the_previous_line_grants_nothing(self):
         tools = self.converted_tools(
-            "wrapneg", "---\ndescription: Read.\n---\n\nDo not run the script\nthrough Bash.\n"
+            "wrapneg",
+            "---\ndescription: Read.\n---\n\nDo not run the script\nthrough Bash.\n",
         )
         self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill"])
 
@@ -374,8 +376,17 @@ class DeterministicTest(ConverterTestCase):
     def convert(self, skill, expectations, prompt="Check my README, please.", **case):
         self.source(
             skill,
-            [dict({"id": 1, "name": "case", "prompt": prompt,
-                   "expectations": expectations}, **case)],
+            [
+                dict(
+                    {
+                        "id": 1,
+                        "name": "case",
+                        "prompt": prompt,
+                        "expectations": expectations,
+                    },
+                    **case,
+                )
+            ],
         )
         done = run(self.plugin)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -495,8 +506,15 @@ class DeterministicTest(ConverterTestCase):
         ]
         self.source(
             "alpha",
-            [{"id": 1, "name": "case", "prompt": "Check my README, please.",
-              "expected_output": "A short report.", "expectations": wordings}],
+            [
+                {
+                    "id": 1,
+                    "name": "case",
+                    "prompt": "Check my README, please.",
+                    "expected_output": "A short report.",
+                    "expectations": wordings,
+                }
+            ],
         )
         self.assertEqual(run(self.plugin).returncode, 0)
         graders = self.case_yaml("alpha-case")["graders"]
@@ -511,8 +529,15 @@ class DeterministicTest(ConverterTestCase):
         ]
         self.source(
             "alpha",
-            [{"id": 1, "name": "case", "prompt": "Check my README, please.",
-              "expected_output": "A short report.", "expectations": wordings}],
+            [
+                {
+                    "id": 1,
+                    "name": "case",
+                    "prompt": "Check my README, please.",
+                    "expected_output": "A short report.",
+                    "expectations": wordings,
+                }
+            ],
         )
         self.assertEqual(run(self.plugin).returncode, 0)
         graders = self.case_yaml("alpha-case")["graders"]
@@ -522,9 +547,15 @@ class DeterministicTest(ConverterTestCase):
     def test_a_command_without_a_bash_grant_stays_llm(self):
         self.source(
             "alpha",
-            [{"id": 1, "name": "case", "prompt": "Check my README, please.",
-              "expected_output": "A short report.",
-              "expectations": ["Runs `scripts/check.py`"]}],
+            [
+                {
+                    "id": 1,
+                    "name": "case",
+                    "prompt": "Check my README, please.",
+                    "expected_output": "A short report.",
+                    "expectations": ["Runs `scripts/check.py`"],
+                }
+            ],
         )
         self.assertEqual(run(self.plugin).returncode, 0)
         graders = self.case_yaml("alpha-case")["graders"]
@@ -544,9 +575,17 @@ class DeterministicTest(ConverterTestCase):
             calls = [{"tool": "Bash", "input": {"command": command}}]
             return VALIDATE.grade_tool_used(graders[name], calls)[0]
 
-        self.assertFalse(grade("expectation-1", "cat scripts/check.py && echo --data-dir"))
-        self.assertFalse(grade("expectation-1", "grep -n x scripts/check.py --data-dir"))
-        self.assertTrue(grade("expectation-1", 'cd /w && python3 "/w/scripts/check.py" --data-dir /d'))
+        self.assertFalse(
+            grade("expectation-1", "cat scripts/check.py && echo --data-dir")
+        )
+        self.assertFalse(
+            grade("expectation-1", "grep -n x scripts/check.py --data-dir")
+        )
+        self.assertTrue(
+            grade(
+                "expectation-1", 'cd /w && python3 "/w/scripts/check.py" --data-dir /d'
+            )
+        )
         self.assertTrue(grade("expectation-2", "echo 'npm install -g ctx7@latest'"))
         self.assertFalse(grade("expectation-2", "npm install -g ctx7@latest"))
         self.assertFalse(grade("expectation-2", "cd /w && npm install -g ctx7@latest"))
@@ -612,8 +651,14 @@ class DeterministicTest(ConverterTestCase):
         (self.plugin / "skills" / "beta").mkdir(parents=True)
         self.source(
             "alpha",
-            [{"id": 1, "name": "case", "prompt": "Check my README, please.",
-              "expectations": ["Does not invoke /sample:beta"]}],
+            [
+                {
+                    "id": 1,
+                    "name": "case",
+                    "prompt": "Check my README, please.",
+                    "expectations": ["Does not invoke /sample:beta"],
+                }
+            ],
         )
         done = run(self.plugin)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -624,8 +669,14 @@ class DeterministicTest(ConverterTestCase):
     def test_a_refused_mapped_literal_names_its_case(self):
         self.source(
             "alpha",
-            [{"id": 1, "name": "case", "prompt": "Hi",
-              "expectations": ["Names `a\x01b`"]}],
+            [
+                {
+                    "id": 1,
+                    "name": "case",
+                    "prompt": "Hi",
+                    "expectations": ["Names `a\x01b`"],
+                }
+            ],
         )
         done = run(self.plugin)
         self.assertEqual(done.returncode, 1, done.stdout)
@@ -635,7 +686,9 @@ class DeterministicTest(ConverterTestCase):
 
     def test_a_slash_prompt_keeps_an_own_skill_invocation_llm(self):
         graders, _ = self.convert(
-            "alpha", ["Invokes the alpha skill"], prompt="/sample:alpha check it",
+            "alpha",
+            ["Invokes the alpha skill"],
+            prompt="/sample:alpha check it",
             expected_output="A report.",
         )
         self.assertEqual(graders["expectation-1"]["type"], "llm")
@@ -669,11 +722,15 @@ class RefuseTest(ConverterTestCase):
     def test_non_string_expectation(self):
         case = {"id": 1, "prompt": "Hi", "expectations": [{"text": "Greets"}]}
         alpha = self.source("alpha", [case])
-        self.assert_refused(run(self.plugin), "expectations item 1 is not a string", alpha)
+        self.assert_refused(
+            run(self.plugin), "expectations item 1 is not a string", alpha
+        )
 
     def test_case_with_no_criterion(self):
         alpha = self.source("alpha", [{"id": 1, "prompt": "Hi"}])
-        self.assert_refused(run(self.plugin), "no expectations and no expected_output", alpha)
+        self.assert_refused(
+            run(self.plugin), "no expectations and no expected_output", alpha
+        )
 
     def test_unreadable_source(self):
         path = self.plugin / "skills" / "alpha" / "evals" / "evals.json"

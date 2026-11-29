@@ -71,14 +71,41 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --paths-file) require_opt_value "detect.sh" "$@"; PATHS_FILE="$2"; shift 2 ;;
-  --offset) require_opt_value "detect.sh" "$@"; OFFSET="$2"; shift 2 ;;
-  --limit) require_opt_value "detect.sh" "$@"; LIMIT="$2"; shift 2 ;;
-  --show-config) SHOW_CONFIG=1; shift ;;
-  --list-targets) LIST_TARGETS=1; shift ;;
-  --help | -h) usage; exit 0 ;;
-  -*) echo "detect.sh: unknown option: $1" >&2; exit 2 ;;
-  *) TARGETS+=("$1"); shift ;;
+    --paths-file)
+      require_opt_value "detect.sh" "$@"
+      PATHS_FILE="$2"
+      shift 2
+      ;;
+    --offset)
+      require_opt_value "detect.sh" "$@"
+      OFFSET="$2"
+      shift 2
+      ;;
+    --limit)
+      require_opt_value "detect.sh" "$@"
+      LIMIT="$2"
+      shift 2
+      ;;
+    --show-config)
+      SHOW_CONFIG=1
+      shift
+      ;;
+    --list-targets)
+      LIST_TARGETS=1
+      shift
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "detect.sh: unknown option: $1" >&2
+      exit 2
+      ;;
+    *)
+      TARGETS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -87,14 +114,7 @@ if [[ -z "$REPO_ROOT" ]]; then
   REPO_ROOT="$(git -c core.fsmonitor= -c core.hooksPath=/dev/null rev-parse --show-toplevel 2>/dev/null || pwd)"
 fi
 
-resolve_config_layers "$REPO_ROOT" "$SHOW_CONFIG"
-
-HAVE_JQ=1
-command -v jq >/dev/null 2>&1 || HAVE_JQ=0
-HAVE_JSON_LAYER=0
-for _cfg in ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}; do
-  [[ "$_cfg" == *.json ]] && HAVE_JSON_LAYER=1
-done
+resolve_config_layers "$REPO_ROOT"
 
 VOCAB="$DEFAULT_VOCAB"
 PHRASE_ADD=()
@@ -130,8 +150,8 @@ if [[ "${#CFG_LAYERS[@]}" -gt 0 ]]; then
     filtered=""
     for w in $VOCAB; do
       case " $remove " in
-      *" $w "*) ;;
-      *) filtered="$filtered $w" ;;
+        *" $w "*) ;;
+        *) filtered="$filtered $w" ;;
       esac
     done
     VOCAB="${filtered# }"
@@ -140,9 +160,6 @@ if [[ "${#CFG_LAYERS[@]}" -gt 0 ]]; then
   PHRASE_ADD_LAYER="$cascade_list_layer"
   cascade::list PHRASE_REMOVE phrase_remove "${CFG_LAYERS[@]}"
   PHRASE_REMOVE_LAYER="$cascade_list_layer"
-fi
-if [[ "$HAVE_JQ" -eq 0 && "$HAVE_JSON_LAYER" -eq 1 ]]; then
-  echo "Note: jq not found; JSON config layers present but unread, using defaults" >&2
 fi
 
 VOCAB_ERE="($(printf '%s' "$VOCAB" | tr ' ' '|'))"
@@ -190,8 +207,8 @@ rule_allowed() {
 
 rule_disabled() {
   case " $DISABLED_RULES " in
-  *" $1 "*) return 0 ;;
-  *) return 1 ;;
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -202,7 +219,6 @@ if [[ "$SHOW_CONFIG" -eq 1 ]]; then
   else
     for layer in "${CFG_LAYERS[@]}"; do echo "  $layer"; done
   fi
-  [[ -n "$OLD_PATH_NOTE" ]] && echo "$OLD_PATH_NOTE"
   for entry in "${DENSITY_RULES[@]}"; do
     IFS='|' read -r slug key default _ <<<"$entry"
     _val=""
@@ -487,13 +503,13 @@ decline_rule() {
   local slug="$1" n="$2" cause="$3"
   DECLINED[$slug]=$((DECLINED[$slug] + n))
   case "$cause" in
-  marker) DECL_MARKER[$slug]=$((DECL_MARKER[$slug] + n)) ;;
-  quote) DECL_QUOTE[$slug]=$((DECL_QUOTE[$slug] + n)) ;;
-  config) DECL_CONFIG[$slug]=$((DECL_CONFIG[$slug] + n)) ;;
-  *)
-    echo "detect.sh: internal error: unknown decline cause '$cause'" >&2
-    exit 2
-    ;;
+    marker) DECL_MARKER[$slug]=$((DECL_MARKER[$slug] + n)) ;;
+    quote) DECL_QUOTE[$slug]=$((DECL_QUOTE[$slug] + n)) ;;
+    config) DECL_CONFIG[$slug]=$((DECL_CONFIG[$slug] + n)) ;;
+    *)
+      echo "detect.sh: internal error: unknown decline cause '$cause'" >&2
+      exit 2
+      ;;
   esac
 }
 
@@ -719,9 +735,9 @@ done
 
 for ((k = 1; k <= N_TARGETS; k++)); do
   case "${STATE_OF[k]:-}" in
-  excluded) echo "Declined: file=${REL_OF[k]} cause=excluded-glob" ;;
-  marker) echo "Declined: file=${REL_OF[k]} cause=file-marker" ;;
-  *) printf '%s' "${OUT[$k]:-}" ;;
+    excluded) echo "Declined: file=${REL_OF[k]} cause=excluded-glob" ;;
+    marker) echo "Declined: file=${REL_OF[k]} cause=file-marker" ;;
+    *) printf '%s' "${OUT[$k]:-}" ;;
   esac
 done
 

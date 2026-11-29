@@ -31,11 +31,6 @@ YAML's keys are the `file_names` keys, validated by
 schemas/docs-naming.schema.json. When --root is the home directory (or an
 ancestor of it) or is not inside a git working tree, there is no team layer or
 personal override, and `paths` reports both as not-applicable.
-
-Old user files: while the option is unset or invalid, ~/.claude/docs-naming.json,
-else ~/.claude/docs-hygiene.json, is read in the userConfig layer's place.
-`resolve` prints one warning on stderr whenever either file exists, naming it and
-the option to move its keys into; with a valid option set, neither file is read.
 An option value holding a whole old file ({"schema": 1, "file_names": {...}}) is
 read as its `file_names` object.
 
@@ -49,24 +44,22 @@ Usage:
   layers   print `key<TAB>layers` lines, one per key, naming every layer that
            contributed, plus `!inert:<key>` lines for ignored declarations
   paths    print `layer<TAB>path<TAB>state` lines. The userConfig row's path is
-           `file_names` and its state present, absent or invalid; then one
-           userConfig row per old user file, state legacy when it is read and
-           legacy-unread when it is not; then team and personal-override, each
-           present, absent or a not-applicable reason
+           `file_names` and its state present, absent or invalid; then team and
+           personal-override, each present, absent or a not-applicable reason
 
   --root         the repository root to resolve the team layer and personal
                  override against. Default: `git rev-parse --show-toplevel` from
                  the current directory, never the directory this script lives
                  in, so a worktree or a fixture is addressed explicitly.
-  --home         the directory whose .claude/ holds the old user files.
-                 Default: $HOME.
+  --home         the home directory used to classify whether --root is a home
+                 root. Default: $HOME.
   --user-config  the `file_names` option's value. Default:
                  $CLAUDE_PLUGIN_OPTION_FILE_NAMES. Empty, or a literal
                  ${user_config.file_names} placeholder, is unset. A value that is
                  not one JSON object is named on stderr and ignored.
 
-Exit: 0 resolved, 2 usage error or an unreadable, unparsable, or
-      unknown-schema file layer (the file is named on stderr).
+Exit: 0 resolved, 2 usage error or an unreadable or unparsable file layer
+      (the file is named on stderr).
 EOF
 }
 
@@ -81,32 +74,32 @@ USER_CONFIG="${CLAUDE_PLUGIN_OPTION_FILE_NAMES:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  resolve | layers | paths)
-    [[ -z "$ACTION" ]] || die "one action per run, got '$ACTION' and '$1'"
-    ACTION="$1"
-    ;;
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  --home)
-    shift
-    [[ $# -gt 0 ]] || die "--home needs a directory"
-    USER_HOME_DIR="$1"
-    ;;
-  --user-config)
-    shift
-    [[ $# -gt 0 ]] || die "--user-config needs a value"
-    USER_CONFIG="$1"
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    die "unknown argument '$1' (actions: resolve, layers, paths)"
-    ;;
+    resolve | layers | paths)
+      [[ -z "$ACTION" ]] || die "one action per run, got '$ACTION' and '$1'"
+      ACTION="$1"
+      ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    --home)
+      shift
+      [[ $# -gt 0 ]] || die "--home needs a directory"
+      USER_HOME_DIR="$1"
+      ;;
+    --user-config)
+      shift
+      [[ $# -gt 0 ]] || die "--user-config needs a value"
+      USER_CONFIG="$1"
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument '$1' (actions: resolve, layers, paths)"
+      ;;
   esac
   shift
 done
@@ -122,8 +115,8 @@ fi
 [[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
 
 case "$USER_CONFIG" in
-'${user_config.'*) USER_CONFIG="" ;;
-*) [[ -n "${USER_CONFIG//[[:space:]]/}" ]] || USER_CONFIG="" ;;
+  '${user_config.'*) USER_CONFIG="" ;;
+  *) [[ -n "${USER_CONFIG//[[:space:]]/}" ]] || USER_CONFIG="" ;;
 esac
 USER_STATE=absent
 USER_JSON=""
@@ -135,16 +128,6 @@ if [[ -n "$USER_CONFIG" ]]; then
     USER_JSON=""
   fi
 fi
-
-OLD_USER_FILES=""
-if [[ -n "$USER_HOME_DIR" ]]; then
-  for old in "$USER_HOME_DIR/.claude/docs-naming.json" "$USER_HOME_DIR/.claude/docs-hygiene.json"; do
-    [[ -f "$old" ]] && OLD_USER_FILES="$OLD_USER_FILES$old
-"
-  done
-fi
-OLD_USER_READ=""
-[[ "$USER_STATE" != present ]] && OLD_USER_READ="${OLD_USER_FILES%%$'\n'*}"
 
 # shellcheck source=../lib/config-root.sh
 . "$SCRIPT_DIR/../lib/config-root.sh"
@@ -162,14 +145,6 @@ fi
 
 if [[ "$ACTION" = paths ]]; then
   printf 'userConfig\tfile_names\t%s\n' "$USER_STATE"
-  while IFS= read -r old; do
-    [[ -n "$old" ]] || continue
-    if [[ "$old" == "$OLD_USER_READ" ]]; then
-      printf 'userConfig\t%s\tlegacy\n' "$old"
-    else
-      printf 'userConfig\t%s\tlegacy-unread\n' "$old"
-    fi
-  done <<<"$OLD_USER_FILES"
   for name in team personal-override; do
     path="$TEAM_YAML"
     [[ "$name" = team ]] || path="$PERSONAL_YAML"
@@ -187,49 +162,21 @@ fi
 read_layer() {
   layer_name="$1"
   layer_path="$2"
-  layer_kind="${3:-json}"
   [[ -n "$layer_path" ]] || return 0
   [[ -f "$layer_path" ]] || return 0
   [[ -r "$layer_path" ]] || die "$layer_name layer is not readable: $layer_path"
-  if [[ "$layer_kind" = yaml ]]; then
-    if ! layer_json="$(layer_yaml_to_json "$layer_path" 2>&1)"; then
-      die "$layer_name layer is not valid YAML ($layer_json): $layer_path"
-    fi
-    printf '%s' "$layer_json"
-    return 0
-  fi
-  if ! layer_json="$(jqr -e . "$layer_path" 2>/dev/null)"; then
-    die "$layer_name layer is not valid JSON: $layer_path"
-  fi
-  layer_schema="$(printf '%s' "$layer_json" | jqr -r '.schema // "missing"')"
-  if [[ "$layer_schema" != "$SCHEMA" ]]; then
-    die "$layer_name layer declares schema '$layer_schema', this contract is schema $SCHEMA: $layer_path"
+  if ! layer_json="$(layer_yaml_to_json "$layer_path" 2>&1)"; then
+    die "$layer_name layer is not valid YAML ($layer_json): $layer_path"
   fi
   printf '%s' "$layer_json"
 }
 
 BUNDLED_JSON="$(jqr -e . "$TEMPLATE" 2>/dev/null)" || die "bundled defaults are not valid JSON: $TEMPLATE"
-if [[ -n "$OLD_USER_READ" ]]; then
-  USER_JSON="$(read_layer 'old user file' "$OLD_USER_READ")" || exit $?
-fi
-TEAM_JSON="$(read_layer team "$TEAM_YAML" yaml)" || exit $?
-PERSONAL_JSON="$(read_layer personal-override "$PERSONAL_YAML" yaml)" || exit $?
+TEAM_JSON="$(read_layer team "$TEAM_YAML")" || exit $?
+PERSONAL_JSON="$(read_layer personal-override "$PERSONAL_YAML")" || exit $?
 
-if [[ "$ACTION" = resolve ]]; then
-  OPTION_NAME="the docs-naming plugin's file_names userConfig option"
-  if [[ "$USER_STATE" == invalid ]]; then
-    printf 'resolve-config: WARN: %s is not one JSON object and is ignored: %s\n' "$OPTION_NAME" "$USER_CONFIG" >&2
-  fi
-  old_list="$(printf '%s' "$OLD_USER_FILES" | awk 'NF { printf "%s%s", (n++ ? " and " : ""), $0 }')"
-  if [[ -n "$OLD_USER_READ" ]]; then
-    unread="${old_list#"$OLD_USER_READ"}"
-    unread="${unread# and }"
-    printf 'resolve-config: WARN: reading %s from an old location%s; move its keys into %s (/docs-naming:setup apply previews the copy)\n' \
-      "$OLD_USER_READ" "${unread:+, and $unread is not read while it exists}" "$OPTION_NAME" >&2
-  elif [[ -n "$old_list" ]]; then
-    printf 'resolve-config: WARN: %s is set, so %s at an old location is not read; move any key it still needs into the option (/docs-naming:setup apply previews the copy)\n' \
-      "$OPTION_NAME" "$old_list" >&2
-  fi
+if [[ "$ACTION" = resolve && "$USER_STATE" == invalid ]]; then
+  printf "resolve-config: WARN: the docs-naming plugin's file_names userConfig option is not one JSON object and is ignored: %s\n" "$USER_CONFIG" >&2
 fi
 
 layer_has() {
@@ -250,9 +197,9 @@ append_new() {
 
 stamp_layer() {
   case "$1" in
-  '' | null) printf '%s' "$1" ;;
-  \[*) jqr -n -c --argjson a "$1" --arg l "$2" '$a | map(if type == "object" then . + {_layer: $l} else . end)' ;;
-  *) printf '%s' "$1" ;;
+    '' | null) printf '%s' "$1" ;;
+    \[*) jqr -n -c --argjson a "$1" --arg l "$2" '$a | map(if type == "object" then . + {_layer: $l} else . end)' ;;
+    *) printf '%s' "$1" ;;
   esac
 }
 
@@ -266,48 +213,48 @@ for key in $KEY_ORDER; do
   contributors='bundled'
 
   case "$NEAREST_WINS" in
-  *" $key "*) layer_order='userConfig team personal-override' ;;
-  *) layer_order='team userConfig personal-override' ;;
+    *" $key "*) layer_order='userConfig team personal-override' ;;
+    *) layer_order='team userConfig personal-override' ;;
   esac
 
   for layer in $layer_order; do
     case "$layer" in
-    userConfig) layer_json="$USER_JSON" ;;
-    team) layer_json="$TEAM_JSON" ;;
-    personal-override) layer_json="$PERSONAL_JSON" ;;
-    *) layer_json='' ;;
+      userConfig) layer_json="$USER_JSON" ;;
+      team) layer_json="$TEAM_JSON" ;;
+      personal-override) layer_json="$PERSONAL_JSON" ;;
+      *) layer_json='' ;;
     esac
     layer_has "$key" "$layer_json" || continue
     incoming="$(layer_value "$key" "$layer_json")"
 
     case "$TEAM_ONLY" in
-    *" $key "*)
-      if [[ "$layer" = team ]]; then
-        value="$incoming"
-        contributors="$contributors,$layer"
-      else
-        inert_lines="$inert_lines!inert:$key	$layer	team-layer-only
+      *" $key "*)
+        if [[ "$layer" = team ]]; then
+          value="$incoming"
+          contributors="$contributors,$layer"
+        else
+          inert_lines="$inert_lines!inert:$key	$layer	team-layer-only
 "
-      fi
-      continue
-      ;;
-    *) ;;
+        fi
+        continue
+        ;;
+      *) ;;
     esac
 
     case "$NEAREST_WINS" in
-    *" $key "*)
-      value="$incoming"
-      contributors="$contributors,$layer"
-      ;;
-    *)
-      [[ "$key" = tiers ]] && incoming="$(stamp_layer "$incoming" "$layer")"
-      if [[ "$layer" = team || "$value" = "null" ]]; then
+      *" $key "*)
         value="$incoming"
-      else
-        value="$(append_new "$value" "$incoming")" || die "cannot merge key '$key' from the $layer layer"
-      fi
-      contributors="$contributors,$layer"
-      ;;
+        contributors="$contributors,$layer"
+        ;;
+      *)
+        [[ "$key" = tiers ]] && incoming="$(stamp_layer "$incoming" "$layer")"
+        if [[ "$layer" = team || "$value" = "null" ]]; then
+          value="$incoming"
+        else
+          value="$(append_new "$value" "$incoming")" || die "cannot merge key '$key' from the $layer layer"
+        fi
+        contributors="$contributors,$layer"
+        ;;
     esac
   done
 
@@ -318,14 +265,14 @@ for key in $KEY_ORDER; do
 done
 
 case "$ACTION" in
-resolve)
-  jqr -n --argjson s "$SCHEMA" --argjson m "$merged" '{schema: $s, file_names: $m}'
-  ;;
-layers)
-  printf '%s' "$prov_lines"
-  printf '%s' "$inert_lines"
-  ;;
-*)
-  die "unreachable action '$ACTION'"
-  ;;
+  resolve)
+    jqr -n --argjson s "$SCHEMA" --argjson m "$merged" '{schema: $s, file_names: $m}'
+    ;;
+  layers)
+    printf '%s' "$prov_lines"
+    printf '%s' "$inert_lines"
+    ;;
+  *)
+    die "unreachable action '$ACTION'"
+    ;;
 esac

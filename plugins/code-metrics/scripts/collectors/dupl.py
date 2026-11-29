@@ -120,7 +120,10 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         print(f"dupl.py: cannot collect {measure}", file=sys.stderr)
         return 2
     if language != LANGUAGE:
-        print(f"dupl.py: dupl parses Go only, not the {language} language", file=sys.stderr)
+        print(
+            f"dupl.py: dupl parses Go only, not the {language} language",
+            file=sys.stderr,
+        )
         return 3
     exe = shutil.which(NAME)
     if not exe:

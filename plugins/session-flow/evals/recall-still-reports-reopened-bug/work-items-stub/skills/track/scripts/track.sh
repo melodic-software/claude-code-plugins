@@ -56,29 +56,29 @@ view() {
   shift
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --comments) comments=1 ;;
-    --history) history=1 ;;
-    *) usage ;;
+      --comments) comments=1 ;;
+      --history) history=1 ;;
+      *) usage ;;
     esac
     shift
   done
   case "$id" in
-  github:acme/web#57 | 57 | '#57')
-    number=57 title="$title_57" state=open labels='["area: auth"]' encoded="$history_57"
-    body='After signing in with SSO the browser bounces between /login and /callback until it gives up.'
-    ;;
-  github:acme/web#12 | 12 | '#12')
-    number=12 title="$title_12" state=closed labels='["docs"]' encoded="$history_12"
-    body='Write up how SSO sign-in works.'
-    ;;
-  github:acme/web#61 | 61 | '#61')
-    number=61 title="$title_61" state=open labels='["area: auth"]' encoded="$history_61"
-    body='Since 2026-09-12, after I sign in through SSO the page sends me back to /login, then to /callback, over and over until the browser stops.'
-    ;;
-  *)
-    echo "not found: $id" >&2
-    exit 5
-    ;;
+    github:acme/web#57 | 57 | '#57')
+      number=57 title="$title_57" state=open labels='["area: auth"]' encoded="$history_57"
+      body='After signing in with SSO the browser bounces between /login and /callback until it gives up.'
+      ;;
+    github:acme/web#12 | 12 | '#12')
+      number=12 title="$title_12" state=closed labels='["docs"]' encoded="$history_12"
+      body='Write up how SSO sign-in works.'
+      ;;
+    github:acme/web#61 | 61 | '#61')
+      number=61 title="$title_61" state=open labels='["area: auth"]' encoded="$history_61"
+      body='Since 2026-09-12, after I sign in through SSO the page sends me back to /login, then to /callback, over and over until the browser stops.'
+      ;;
+    *)
+      echo "not found: $id" >&2
+      exit 5
+      ;;
   esac
   printf '```json\n{"id": "github:acme/web#%s", "title": "%s", "state": "%s", "url": "https://github.com/acme/web/issues/%s", "labels": %s, "body": "%s"' \
     "$number" "$title" "$state" "$number" "$labels" "$body"
@@ -91,7 +91,7 @@ verb="${1:-}"
 [[ -n "$verb" ]] || usage
 shift
 case "$verb" in
-search) search "$@" ;;
-view) view "$@" ;;
-*) usage ;;
+  search) search "$@" ;;
+  view) view "$@" ;;
+  *) usage ;;
 esac

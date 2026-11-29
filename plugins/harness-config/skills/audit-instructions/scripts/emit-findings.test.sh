@@ -300,8 +300,8 @@ while IFS= read -r row; do
   [[ -n "$row" ]] || continue
   cell=$(printf '%s\n' "$row" | awk -F'|' '{print $7}' | sed 's/^ *//')
   case "$cell" in
-  "harness-config/audit-instructions/rule-"*) ;;
-  *) BAD=$((BAD + 1)) ;;
+    "harness-config/audit-instructions/rule-"*) ;;
+    *) BAD=$((BAD + 1)) ;;
   esac
 done < <(printf '%s\n' "$OUT" | grep '^| [0-9]')
 assert_eq "every Finding cell leads with the qualified rule id" "0" "$BAD"
@@ -635,8 +635,10 @@ EOF
 DUPLANE="$TEST_TMPDIR/dup-lane.txt"
 printf '%s\n' "skills/dup/SKILL.md:10:I30" "skills/dup/SKILL.md:12:I30" \
   "skills/dup/SKILL.md:14:I32" "skills/dup/SKILL.md:16:I32" >"$DUPLANE"
-DUPOUT="$( (cd "$DUPREPO" && bash "$EMIT" --from-lane "$DUPLANE" --out "$TEST_TMPDIR/collide.md" --branch x) >/dev/null 2>&1
-  cat "$TEST_TMPDIR/collide.md" 2>/dev/null)"
+DUPOUT="$(
+  (cd "$DUPREPO" && bash "$EMIT" --from-lane "$DUPLANE" --out "$TEST_TMPDIR/collide.md" --branch x) >/dev/null 2>&1
+  cat "$TEST_TMPDIR/collide.md" 2>/dev/null
+)"
 DUPROWS="$(printf '%s\n' "$DUPOUT" | grep '^| [0-9]')"
 assert_eq "two identical sentences in one section are reported once" "1" \
   "$(printf '%s\n' "$DUPROWS" | grep -c 'rule-trigger-less-stamp')"
@@ -668,8 +670,10 @@ This file is loaded by the hub when the release names a breaking change.
 EOF
 REFLANE="$TEST_TMPDIR/ref-lane.txt"
 printf '%s\n' "skills/multi/SKILL.md:8:I32" "skills/multi/references/spoke.md:3:I33" >"$REFLANE"
-REFOUT="$( (cd "$REFREPO" && bash "$EMIT" --from-lane "$REFLANE" --out "$TEST_TMPDIR/refs.md" --branch x) >/dev/null 2>&1
-  cat "$TEST_TMPDIR/refs.md" 2>/dev/null)"
+REFOUT="$(
+  (cd "$REFREPO" && bash "$EMIT" --from-lane "$REFLANE" --out "$TEST_TMPDIR/refs.md" --branch x) >/dev/null 2>&1
+  cat "$TEST_TMPDIR/refs.md" 2>/dev/null
+)"
 assert_contains "I33 on a references/ spoke opener is emitted" "$REFOUT" \
   "| skills/multi/references/spoke.md:3 |"
 assert_contains "an I32 line with two candidate targets names no target" \
@@ -706,8 +710,10 @@ printf '%s\n' \
   "docs/notes.md:3:I31" \
   "$SURFSKILL/SKILL.md:10:I32" \
   ".claude/rules/route.md:3:I32" >"$SURFLANE"
-SURFOUT="$( (cd "$SURFREPO" && bash "$EMIT" --from-lane "$SURFLANE" --out "$TEST_TMPDIR/surf.md" --branch x) >/dev/null 2>&1
-  cat "$TEST_TMPDIR/surf.md" 2>/dev/null)"
+SURFOUT="$(
+  (cd "$SURFREPO" && bash "$EMIT" --from-lane "$SURFLANE" --out "$TEST_TMPDIR/surf.md" --branch x) >/dev/null 2>&1
+  cat "$TEST_TMPDIR/surf.md" 2>/dev/null
+)"
 SURFROWS="$(printf '%s\n' "$SURFOUT" | grep '^| [0-9]')"
 assert_contains "I31 in a SKILL.md is emitted" "$SURFROWS" "| $SURFSKILL/SKILL.md:8 |"
 assert_contains "I31 in an actions/ file is emitted" "$SURFROWS" "| $SURFSKILL/actions/act.md:3 |"

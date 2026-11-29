@@ -72,8 +72,8 @@ harness_ops::gitignore_escape() {
     ch="${s:i:1}"
     # shellcheck disable=SC1003  # '\' is a literal single-backslash case pattern, not a botched quote escape
     case "$ch" in
-    '*' | '?' | '[' | '\') out+='\' ;;
-    *) ;;
+      '*' | '?' | '[' | '\') out+='\' ;;
+      *) ;;
     esac
     out+="$ch"
   done
@@ -83,17 +83,17 @@ harness_ops::gitignore_escape() {
 harness_ops::resolve_skill_usage_dir() {
   local scope="$1" project_dir="$2" rel_dir="$3"
   case "$scope" in
-  user)
-    [[ -n "${HOME:-}" && -d "${HOME:-}" ]] || return 2
-    harness_ops::resolve_project_relative_dir "$HOME" "$rel_dir"
-    ;;
-  data-dir)
-    [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]] || return 2
-    printf '%s' "${CLAUDE_PLUGIN_DATA%/}/skill-usage/$(harness_ops::repo_slug "$project_dir")"
-    ;;
-  *)
-    harness_ops::resolve_project_relative_dir "$project_dir" "$rel_dir"
-    ;;
+    user)
+      [[ -n "${HOME:-}" && -d "${HOME:-}" ]] || return 2
+      harness_ops::resolve_project_relative_dir "$HOME" "$rel_dir"
+      ;;
+    data-dir)
+      [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]] || return 2
+      printf '%s' "${CLAUDE_PLUGIN_DATA%/}/skill-usage/$(harness_ops::repo_slug "$project_dir")"
+      ;;
+    *)
+      harness_ops::resolve_project_relative_dir "$project_dir" "$rel_dir"
+      ;;
   esac
 }
 
@@ -103,8 +103,8 @@ harness_ops::ensure_git_exclude() {
   exclude_file=$(git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$project_dir" rev-parse --git-path info/exclude 2>/dev/null | tr -d '\r')
   [[ -n "$exclude_file" ]] || return 0
   case "$exclude_file" in
-  /* | [A-Za-z]:*) ;;
-  *) exclude_file="${project_dir%/}/$exclude_file" ;;
+    /* | [A-Za-z]:*) ;;
+    *) exclude_file="${project_dir%/}/$exclude_file" ;;
   esac
   dir="$(harness_ops::normalize_rel_segments "$rel_dir")"
   if [[ -n "$dir" ]]; then
@@ -127,14 +127,14 @@ harness_ops::record_skill_use() {
   rel_dir="${CLAUDE_PLUGIN_OPTION_SKILL_USAGE_DIR:-.claude/observability}"
   scope="${CLAUDE_PLUGIN_OPTION_SKILL_USAGE_SCOPE:-repo}"
   case "$scope" in
-  repo | user | data-dir) ;;
-  *)
-    if hook::notice_once "${notice_prefix}-badscope" "$input"; then
-      hook::emit_skip_notice "$hook_event" "" \
-        "session-telemetry skill-usage logging: unknown skill_usage_scope \"${scope}\" (valid: repo, user, data-dir) — using the default repo scope."
-    fi
-    scope="repo"
-    ;;
+    repo | user | data-dir) ;;
+    *)
+      if hook::notice_once "${notice_prefix}-badscope" "$input"; then
+        hook::emit_skip_notice "$hook_event" "" \
+          "session-telemetry skill-usage logging: unknown skill_usage_scope \"${scope}\" (valid: repo, user, data-dir) — using the default repo scope."
+      fi
+      scope="repo"
+      ;;
   esac
   if ! log_dir=$(harness_ops::resolve_skill_usage_dir "$scope" "$project_dir" "$rel_dir"); then
     if hook::notice_once "${notice_prefix}-badconfig" "$input"; then

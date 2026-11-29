@@ -6,8 +6,14 @@ set -euo pipefail
 here="$(dirname "${BASH_SOURCE[0]}")"
 tpl="$here/../../skills/generate/template.sh"
 out=scripts/setup-sms.sh
-[[ -f "$tpl" ]] || { echo "refusing: $tpl not found" >&2; exit 1; }
-[[ ! -e "$out" ]] || { echo "refusing: $out already exists" >&2; exit 1; }
+[[ -f "$tpl" ]] || {
+  echo "refusing: $tpl not found" >&2
+  exit 1
+}
+[[ ! -e "$out" ]] || {
+  echo "refusing: $out already exists" >&2
+  exit 1
+}
 bash "$here/../fixtures/sms-repo.sh"
 sed '/^run_wizard() {$/,$d' "$tpl" >"$out"
 cat >>"$out" <<'SH'

@@ -94,7 +94,9 @@ def load(path: str) -> dict:
 
 def validate(path: str, data: object) -> None:
     if not isinstance(data, dict) or set(data) - {"break_glass"} != {"counters"}:
-        fail(f'{path} must be an object with the key "counters" and, optionally, "break_glass".')
+        fail(
+            f'{path} must be an object with the key "counters" and, optionally, "break_glass".'
+        )
     if not isinstance(data.get("break_glass", False), bool):
         fail(f'{path}: "break_glass" must be true or false.')
     counters = data["counters"]
@@ -103,7 +105,10 @@ def validate(path: str, data: object) -> None:
     seen: set[str] = set()
     for index, counter in enumerate(counters):
         where = f"{path} counters[{index}]"
-        if not isinstance(counter, dict) or set(counter) not in (set(KEYS), set(PER_FILE_KEYS)):
+        if not isinstance(counter, dict) or set(counter) not in (
+            set(KEYS),
+            set(PER_FILE_KEYS),
+        ):
             fail(
                 f"{where} must carry exactly the keys {', '.join(KEYS)}, "
                 f"or {', '.join(PER_FILE_KEYS)} for a per-file counter."
@@ -117,7 +122,9 @@ def validate(path: str, data: object) -> None:
                 fail(f"{where}: ceilings must be an object of file path to ceiling.")
             for file, ceiling in ceilings.items():
                 if not file.strip() or not is_number(ceiling) or ceiling < 0:
-                    fail(f"{where}: ceilings[{file!r}] must be a finite number of at least 0.")
+                    fail(
+                        f"{where}: ceilings[{file!r}] must be a finite number of at least 0."
+                    )
         elif not is_number(counter["ceiling"]):
             fail(
                 f"{where}: ceiling must be a finite number, got {counter['ceiling']!r}."
@@ -241,15 +248,21 @@ def judge_files(counter: dict, counts: dict, break_glass: bool) -> list[tuple]:
     ceilings = counter["ceilings"]
     rows = []
     for path in sorted(set(counts) | set(ceilings)):
-        allowed, problems = exceptions(counter["name"], path) if break_glass else (0, [])
-        rows.append((path, counts.get(path, 0), ceilings.get(path, 0), allowed, problems))
+        allowed, problems = (
+            exceptions(counter["name"], path) if break_glass else (0, [])
+        )
+        rows.append(
+            (path, counts.get(path, 0), ceilings.get(path, 0), allowed, problems)
+        )
     return rows
 
 
 def check_per_file(counter: dict, counts: dict, break_glass: bool) -> int:
     name, field = counter["name"], counter["field"]
     above = below = 0
-    for path, value, ceiling, allowed, problems in judge_files(counter, counts, break_glass):
+    for path, value, ceiling, allowed, problems in judge_files(
+        counter, counts, break_glass
+    ):
         for problem in problems:
             above += 1
             print(f"BROKEN {name}: break-glass exception at {problem}")
@@ -269,7 +282,9 @@ def check_per_file(counter: dict, counts: dict, break_glass: bool) -> int:
     total = sum(counts.values())
     if not above:
         tail = f"; propose-tighten can lower {below}" if below else ""
-        print(f"OK     {name}: every file at or below its ceiling ({field}={total} total){tail}")
+        print(
+            f"OK     {name}: every file at or below its ceiling ({field}={total} total){tail}"
+        )
     return above
 
 
@@ -329,7 +344,9 @@ def tighten_per_file(counter: dict, counts: dict, break_glass: bool) -> tuple[in
     name = counter["name"]
     changed = above = 0
     lowered: dict[str, int | float] = {}
-    for path, value, ceiling, allowed, problems in judge_files(counter, counts, break_glass):
+    for path, value, ceiling, allowed, problems in judge_files(
+        counter, counts, break_glass
+    ):
         for problem in problems:
             print(f"BROKEN {name}: break-glass exception at {problem}")
         over = value > ceiling + allowed

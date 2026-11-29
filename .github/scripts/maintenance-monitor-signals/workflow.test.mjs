@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { STATE_ARTIFACT } from "./monitor.mjs";
+
 const text = readFileSync(new URL("../../workflows/maintenance-monitor-signals.yml", import.meta.url), "utf8");
 
 test("only an hourly schedule or a manual run with no inputs starts it", () => {
@@ -41,6 +43,17 @@ test("the kill switch is checked before the script reads anything", () => {
   const work = text.indexOf("node .base/.github/scripts/maintenance-monitor-signals/monitor.mjs");
   assert.ok(kill > 0 && work > kill);
   assert.match(text, /\n {8}if: steps\.kill\.outputs\.proceed == 'true'\n {8}env:\n {10}GITHUB_TOKEN/);
+});
+
+test("the state lines the script writes are scanned, then uploaded under the name the brief reads", () => {
+  const path = "${{ runner.temp }}/monitor-state/state-lines.jsonl";
+  assert.ok(text.includes(`STATE_LINES_PATH: ${path}`));
+  const scan = text.indexOf("id: scan-state");
+  const upload = text.indexOf(`name: ${STATE_ARTIFACT}\n`);
+  assert.ok(scan > text.indexOf("node .base/.github/scripts/maintenance-monitor-signals/monitor.mjs") && upload > scan);
+  assert.ok(text.slice(scan, upload).includes(`path: ${path}`));
+  assert.match(text.slice(scan, upload), /steps\.scan-state\.outputs\.clean == 'true'/);
+  assert.ok(text.slice(upload).startsWith(`name: ${STATE_ARTIFACT}\n          path: ${path}\n`));
 });
 
 test("every action ref follows the pin rule", () => {

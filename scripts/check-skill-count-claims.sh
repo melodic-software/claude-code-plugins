@@ -62,27 +62,27 @@ normalize_line() {
 to_int() {
   local raw="${1,,}"
   case "$raw" in
-  [0-9]*)
-    printf '%d' "$raw"
-    ;;
-  *)
-    raw="${raw//-/}"
-    if [[ -n "${word_to_int[$raw]+set}" ]]; then
-      printf '%d' "${word_to_int[$raw]}"
-    fi
-    ;;
+    [0-9]*)
+      printf '%d' "$raw"
+      ;;
+    *)
+      raw="${raw//-/}"
+      if [[ -n "${word_to_int[$raw]+set}" ]]; then
+        printf '%d' "${word_to_int[$raw]}"
+      fi
+      ;;
   esac
 }
 
 render_expected() {
   local claimed_raw="$1" expected="$2"
   case "${claimed_raw,,}" in
-  [0-9]*)
-    printf '%d' "$expected"
-    ;;
-  *)
-    int_to_word "$expected"
-    ;;
+    [0-9]*)
+      printf '%d' "$expected"
+      ;;
+    *)
+      int_to_word "$expected"
+      ;;
   esac
 }
 
@@ -124,11 +124,11 @@ mark_if_exempt() {
 
 mode="${1:-discover}"
 case "$mode" in
-discover | --check) ;;
-*)
-  echo "usage: $(basename "$0") [--check]" >&2
-  exit 2
-  ;;
+  discover | --check) ;;
+  *)
+    echo "usage: $(basename "$0") [--check]" >&2
+    exit 2
+    ;;
 esac
 
 claims_found=0
@@ -161,8 +161,8 @@ for plugin_dir in plugins/*/; do
       next="${next#"${next%%[![:space:]]*}"}"
       subjects=("$line")
       case "$next" in
-      '' | '#'* | '|'* | '```'* | '~~~'* | '---'*) ;;
-      *) subjects+=("$line $next") ;;
+        '' | '#'* | '|'* | '```'* | '~~~'* | '---'*) ;;
+        *) subjects+=("$line $next") ;;
       esac
 
       next_norm=""
@@ -175,8 +175,8 @@ for plugin_dir in plugins/*/; do
         subject="${subjects[sub_idx]}"
         lower="${subject,,}"
         case "$lower" in
-        *skill*) ;;
-        *) continue ;;
+          *skill*) ;;
+          *) continue ;;
         esac
         normalize_line "$subject"
         norm="${norm_out,,}"

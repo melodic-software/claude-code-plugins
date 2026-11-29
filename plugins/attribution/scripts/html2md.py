@@ -33,7 +33,20 @@ ZW = re.compile(r"[​‌‍﻿]")
 LANG = re.compile(r"(?:language|lang)-([\w+-]+)")
 GLYPHS = re.compile("[\\s#¶§\U0001f517​-‍﻿]*")
 HIDDEN = re.compile(r"sr-only|visually-hidden|screen-reader-text")
-VOID = {"area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+VOID = {
+    "area",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "source",
+    "track",
+    "wbr",
+}
 
 
 def squash(parts):
@@ -72,7 +85,9 @@ class Conv(HTMLParser):
         elif self.head is not None:
             if self.hide is not None:
                 self.hide[1] += tag == self.hide[0]
-            elif tag not in VOID and (a.get("aria-hidden") == "true" or HIDDEN.search(a.get("class") or "")):
+            elif tag not in VOID and (
+                a.get("aria-hidden") == "true" or HIDDEN.search(a.get("class") or "")
+            ):
                 self.hide = [tag, 1]
             elif (
                 self.perma is None

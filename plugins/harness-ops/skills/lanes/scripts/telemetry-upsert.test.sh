@@ -582,7 +582,6 @@ out="$(printf '' | STUB_COMMENTS_FILE="$TMP/empty.json" bash "$SCRIPT" --repo "$
 rc=$?
 assert_eq "empty stdin body rejected pre-write exit 3" 3 "$rc"
 
-
 : >"$LOG"
 out="$(run "$TMP/empty.json" 2>&1)"
 rc=$?

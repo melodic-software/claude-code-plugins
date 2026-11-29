@@ -37,8 +37,15 @@ if WINDOWS:
     _k32.OpenProcess.restype = wintypes.HANDLE
     _k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
     _k32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
-    _k32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
-    _k32.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+    _k32.QueryFullProcessImageNameW.argtypes = (
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    )
+    _k32.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (
+        ctypes.POINTER(wintypes.FILETIME),
+    ) * 4
     _k32.CloseHandle.argtypes = (wintypes.HANDLE,)
     _QUERY = 0x1000
     _STILL_ACTIVE = 259
@@ -117,7 +124,10 @@ def which(name):
 
 
 def _is_wsl():
-    return bool(os.environ.get("WSL_DISTRO_NAME")) or "microsoft" in platform.uname().release.lower()
+    return (
+        bool(os.environ.get("WSL_DISTRO_NAME"))
+        or "microsoft" in platform.uname().release.lower()
+    )
 
 
 def _unescape_mount(field):
@@ -128,10 +138,18 @@ def _unescape_mount(field):
 def _mount_table():
     """(mount point, file system type, options) per line of /proc/self/mounts; [] when unreadable."""
     try:
-        lines = Path("/proc/self/mounts").read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = (
+            Path("/proc/self/mounts")
+            .read_text(encoding="utf-8", errors="replace")
+            .splitlines()
+        )
     except OSError:
         return []
-    return [(_unescape_mount(f[1]), f[2], f[3]) for f in (line.split() for line in lines) if len(f) >= 4]
+    return [
+        (_unescape_mount(f[1]), f[2], f[3])
+        for f in (line.split() for line in lines)
+        if len(f) >= 4
+    ]
 
 
 def data_dir_problem(path):
@@ -152,7 +170,11 @@ def data_dir_problem(path):
     if not _is_wsl():
         return None
     where = os.path.realpath(path)
-    mounts = [m for m in _mount_table() if where == m[0] or where.startswith(m[0].rstrip("/") + "/")]
+    mounts = [
+        m
+        for m in _mount_table()
+        if where == m[0] or where.startswith(m[0].rstrip("/") + "/")
+    ]
     if not mounts:
         return None
     point, fstype, options = max(mounts, key=lambda m: len(m[0]))
@@ -165,13 +187,22 @@ def data_dir_problem(path):
 def spawn(cmd, log=None, env=None, cwd=None):
     """Start cmd detached in `cwd`: no stdin, stdout and stderr to `log` (truncated) or nowhere. Returns the Popen."""
     out = open_private(log, "wb") if log else subprocess.DEVNULL
-    kw = {"stdin": subprocess.DEVNULL, "stdout": out, "stderr": subprocess.STDOUT if log else subprocess.DEVNULL, "close_fds": True, "env": env, "cwd": cwd}
+    kw = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": out,
+        "stderr": subprocess.STDOUT if log else subprocess.DEVNULL,
+        "close_fds": True,
+        "env": env,
+        "cwd": cwd,
+    }
     try:
         if not WINDOWS:
             return subprocess.Popen(cmd, start_new_session=True, **kw)
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
         try:
-            return subprocess.Popen(cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw)
+            return subprocess.Popen(
+                cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw
+            )
         except OSError:
             return subprocess.Popen(cmd, creationflags=flags, **kw)
     finally:
@@ -192,7 +223,9 @@ def _pid_ok(pid):
 
 def _output(cmd, timeout=5, env=None):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env).stdout
+        return subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, env=env
+        ).stdout
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -216,9 +249,19 @@ def describe(pid):
                 return None
             size = wintypes.DWORD(32768)
             buf = ctypes.create_unicode_buffer(size.value)
-            return buf.value if _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else None
+            return (
+                buf.value
+                if _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size))
+                else None
+            )
     try:
-        return (Path("/proc") / str(pid) / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+        return (
+            (Path("/proc") / str(pid) / "cmdline")
+            .read_bytes()
+            .replace(b"\0", b" ")
+            .decode("utf-8", "replace")
+            .strip()
+        )
     except OSError:
         pass
     return (_output(["ps", "-o", "args=", "-p", str(pid)]) or "").strip() or None
@@ -234,11 +277,16 @@ def exe_name(pid):
         seen = describe(pid)
         return ntpath.basename(seen) if seen else None
     try:
-        return os.path.basename(os.readlink(f"/proc/{pid}/exe")).removesuffix(" (deleted)")
+        return os.path.basename(os.readlink(f"/proc/{pid}/exe")).removesuffix(
+            " (deleted)"
+        )
     except OSError:
         if Path("/proc/self/exe").exists():
             return None
-    return os.path.basename((_output(["ps", "-o", "comm=", "-p", str(pid)]) or "").strip()) or None
+    return (
+        os.path.basename((_output(["ps", "-o", "comm=", "-p", str(pid)]) or "").strip())
+        or None
+    )
 
 
 def command_line(pid):
@@ -257,7 +305,12 @@ def command_line(pid):
         except OSError:
             pass
         cmd = ["ps", "-ww", "-o", "args=", "-p", str(pid)]
-    args = [a or b for a, b in re.findall(r'"([^"]*)"|(\S+)', (_output(cmd, timeout=30) or "").strip())]
+    args = [
+        a or b
+        for a, b in re.findall(
+            r'"([^"]*)"|(\S+)', (_output(cmd, timeout=30) or "").strip()
+        )
+    ]
     return args or None
 
 
@@ -277,11 +330,19 @@ def started(pid):
                 return None
             return str(times[0].dwHighDateTime << 32 | times[0].dwLowDateTime)
     try:
-        return (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[19]
+        return (
+            (Path("/proc") / str(pid) / "stat")
+            .read_text()
+            .rsplit(")", 1)[1]
+            .split()[19]
+        )
     except (OSError, IndexError):
         if Path("/proc/self/stat").exists():
             return None
-    out = _output(["ps", "-o", "lstart=", "-p", str(pid)], env={**os.environ, "LC_ALL": "C", "TZ": "UTC"})
+    out = _output(
+        ["ps", "-o", "lstart=", "-p", str(pid)],
+        env={**os.environ, "LC_ALL": "C", "TZ": "UTC"},
+    )
     return " ".join((out or "").split()) or None
 
 
@@ -292,7 +353,10 @@ def _running(pid):
             if not h:
                 return False
             code = wintypes.DWORD()
-            return bool(_k32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == _STILL_ACTIVE
+            return (
+                bool(_k32.GetExitCodeProcess(h, ctypes.byref(code)))
+                and code.value == _STILL_ACTIVE
+            )
     with contextlib.suppress(ChildProcessError, OSError):
         if os.waitpid(pid, os.WNOHANG)[0] == pid:
             return False
@@ -320,7 +384,11 @@ def alive(pid, marker, start=None):
     if not _pid_ok(pid) or not _running(pid):
         return False
     seen = describe(pid)
-    return seen is not None and marker.lower() in seen.lower() and (start is None or started(pid) == start)
+    return (
+        seen is not None
+        and marker.lower() in seen.lower()
+        and (start is None or started(pid) == start)
+    )
 
 
 def stop(pid, marker, start=None, wait=5.0):

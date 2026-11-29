@@ -43,27 +43,27 @@ uncommitted=0
 base=
 while (($#)); do
   case "$1" in
-  --tests) run_tests=1 ;;
-  --no-fetch) fetch=0 ;;
-  --uncommitted) uncommitted=1 ;;
-  --jobs)
-    [[ $# -ge 2 ]] || usage
-    jobs="$2"
-    shift
-    ;;
-  --jobs=*) jobs="${1#--jobs=}" ;;
-  --budget)
-    [[ $# -ge 2 ]] || usage
-    budget="$2"
-    shift
-    ;;
-  --budget=*) budget="${1#--budget=}" ;;
-  --base)
-    [[ $# -ge 2 && -n "$2" ]] || usage
-    base="$2"
-    shift
-    ;;
-  *) usage ;;
+    --tests) run_tests=1 ;;
+    --no-fetch) fetch=0 ;;
+    --uncommitted) uncommitted=1 ;;
+    --jobs)
+      [[ $# -ge 2 ]] || usage
+      jobs="$2"
+      shift
+      ;;
+    --jobs=*) jobs="${1#--jobs=}" ;;
+    --budget)
+      [[ $# -ge 2 ]] || usage
+      budget="$2"
+      shift
+      ;;
+    --budget=*) budget="${1#--budget=}" ;;
+    --base)
+      [[ $# -ge 2 && -n "$2" ]] || usage
+      base="$2"
+      shift
+      ;;
+    *) usage ;;
   esac
   shift
 done
@@ -77,10 +77,18 @@ top="$(git -C "${CHECK_DATA_ROOT:-$tools}" rev-parse --show-toplevel 2>/dev/null
 cd "$top" || exit 2
 
 if ((uncommitted)); then
+  default_base=0
   if [[ -z "$base" ]]; then
-    base=HEAD
-  elif ((fetch)) && [[ "$base" == */* ]]; then
+    base=origin/main
+    default_base=1
+  fi
+  if ((fetch)) && [[ "$base" == */* ]]; then
     git fetch --quiet "${base%%/*}" "${base#*/}" 2>/dev/null || export CHECK_AFFECTED_FETCH_FAILED=1
+  fi
+  if ((default_base)) && ! git merge-base HEAD "$base" >/dev/null 2>&1; then
+    echo "check-affected: $base has no merge-base with HEAD here, so only the uncommitted change is checked, against HEAD" >&2
+    unset CHECK_AFFECTED_FETCH_FAILED
+    base=HEAD
   fi
   base="$(git rev-parse --verify --quiet "$base^{commit}")" || {
     echo "check-affected: cannot resolve the base to a commit" >&2
@@ -189,9 +197,9 @@ run_check() {
     skip "$name: ${line#SKIP }" "reported by the check"
   done < <(grep '^SKIP ' "$out")
   case "$rc" in
-  0) passed+=("$name") ;;
-  2 | 127) skip "$name" "could not run, exit $rc: $(tail -n 1 "$out")" ;;
-  *) fail_check "$name" "$rc" "$repro" ;;
+    0) passed+=("$name") ;;
+    2 | 127) skip "$name" "could not run, exit $rc: $(tail -n 1 "$out")" ;;
+    *) fail_check "$name" "$rc" "$repro" ;;
   esac
 }
 
@@ -232,24 +240,24 @@ skill_touched=0
 drift_touched=0
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
-  *.md) md+=("$f") ;;
-  *.sh | *.bash) sh+=("$f") ;;
-  *.py) py+=("$f") ;;
-  *) ;;
+    *.md) md+=("$f") ;;
+    *.sh | *.bash) sh+=("$f") ;;
+    *.py) py+=("$f") ;;
+    *) ;;
   esac
   [[ -f "$f" && "$(head -c 2 "$f")" == '#!' ]] && shebang+=("$f")
 done
 while IFS= read -r f; do
   case "$f" in
-  plugins/*/*)
-    p="${f#plugins/}"
-    p="${p%%/*}"
-    [[ -d "plugins/$p" && " ${plugins[*]-} " != *" $p "* ]] && plugins+=("$p")
-    [[ "$f" == plugins/*/skills/* ]] && skill_touched=1
-    drift_touched=1
-    ;;
-  scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh) drift_touched=1 ;;
-  *) ;;
+    plugins/*/*)
+      p="${f#plugins/}"
+      p="${p%%/*}"
+      [[ -d "plugins/$p" && " ${plugins[*]-} " != *" $p "* ]] && plugins+=("$p")
+      [[ "$f" == plugins/*/skills/* ]] && skill_touched=1
+      drift_touched=1
+      ;;
+    scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh) drift_touched=1 ;;
+    *) ;;
   esac
 done <<<"$all_raw"
 
@@ -272,13 +280,13 @@ elif ((foreign)); then
     [[ -f "$stage/.markdownlint-cli2.jsonc" ]] || cp "$md_config" "$stage/.markdownlint-cli2.jsonc" || rc=2
     for f in ${changed[@]+"${changed[@]}"}; do
       case "${f##*/}" in
-      .markdownlint-cli2.jsonc) kind=options ;;
-      .markdownlint.jsonc | .markdownlint.json) kind=config ;;
-      .markdownlint*)
-        echo "SKIP config $f (refused: only .markdownlint-cli2.jsonc, .markdownlint.jsonc and .markdownlint.json are read as data)"
-        continue
-        ;;
-      *) continue ;;
+        .markdownlint-cli2.jsonc) kind=options ;;
+        .markdownlint.jsonc | .markdownlint.json) kind=config ;;
+        .markdownlint*)
+          echo "SKIP config $f (refused: only .markdownlint-cli2.jsonc, .markdownlint.jsonc and .markdownlint.json are read as data)"
+          continue
+          ;;
+        *) continue ;;
       esac
       mode="$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)"
       if [[ "$mode" != 100644 && "$mode" != 100755 ]]; then
@@ -394,7 +402,7 @@ if ((${#changed[@]} == 0)); then
   skip typos "no changed files"
 elif ! command -v typos >/dev/null 2>&1; then
   skip typos "typos not installed"
-elif ((!typos_org)) && [[ -n "${CI:-}" || -n "${STANDARDS_DIR:-}" ]]; then
+elif ((! typos_org)) && [[ -n "${CI:-}" || -n "${STANDARDS_DIR:-}" ]]; then
   no_std_config typos _typos.toml
 elif [[ ! -f "$typos_config" ]]; then
   skip typos "no $typos_rel"
@@ -411,7 +419,7 @@ fi
 
 comment_lint=plugins/code-tidying/git-hooks/comment-lint.sh
 comment_lint_merge_base_diff() {
-  local d="$out.cl" f home head
+  local d="$out.cl" f files home head
   head="$(git rev-parse HEAD)" &&
     git -c init.defaultBranch=lint init --quiet --template= "$d" &&
     printf '%s\n' "$(cd "$(git rev-parse --git-common-dir)/objects" && pwd -P)" >"$d/.git/objects/info/alternates" &&
@@ -425,9 +433,10 @@ comment_lint_merge_base_diff() {
   copy_from_merge_base AGENTS.md && copy_from_merge_base CLAUDE.md || return 2
   home="$(bash "$tools/plugins/code-tidying/lib/resolve-convention-home.sh" --root "$d" --ref "$merge_base" 2>/dev/null)" || home=""
   [[ -n "$home" && "$home" != /* && "$home" != *..* ]] || home=docs/conventions
-  for f in code-tidying.yaml code-tidying.local.yaml; do
+  files="$(bash "$tools/plugins/code-tidying/scripts/comment-settings.sh" --files)" || return 2
+  while IFS= read -r f; do
     copy_from_merge_base "${home%/}/$f" || return 2
-  done
+  done <<<"$files"
   (cd "$d" && AI_AGENT=ci sh "$tools/$comment_lint")
 }
 if ((${#changed[@]} == 0)); then
@@ -447,9 +456,9 @@ vocabulary_senses=scripts/vocabulary-senses.json
 declare -a vocabulary_files=() vocabulary_links=()
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" in
-  100644 | 100755) vocabulary_files+=("$f") ;;
-  120000) vocabulary_links+=("$f") ;;
-  *) ;;
+    100644 | 100755) vocabulary_files+=("$f") ;;
+    120000) vocabulary_links+=("$f") ;;
+    *) ;;
   esac
 done
 vocabulary_staged() {
@@ -564,12 +573,12 @@ machine_paths_check() {
     rc=0
     machine_paths_scan "${labels[i]}" "$((i == 1))" "${patterns[i]}" || rc=$?
     case "$rc" in
-    0) ;;
-    1) found=1 ;;
-    *)
-      echo "${labels[i]}: git grep failed"
-      errored=1
-      ;;
+      0) ;;
+      1) found=1 ;;
+      *)
+        echo "${labels[i]}: git grep failed"
+        errored=1
+        ;;
     esac
   done
   if ((found)); then
@@ -599,6 +608,9 @@ run_check as-of-recheck "scripts/check-as-of-recheck.sh --check" \
 
 run_check cost-figures "scripts/check-cost-figures.sh --check" \
   "$tools/scripts/check-cost-figures.sh" --check
+
+run_check token-literals "scripts/check-token-literals.sh --base $merge_base" \
+  "$tools/scripts/check-token-literals.sh" --base "$merge_base"
 
 rv=plugins/guardrails/git-hooks/reference-verify.sh
 if [[ -f "$tools/$rv" ]]; then
@@ -652,7 +664,7 @@ elif ! command -v claude >/dev/null 2>&1; then
   skip validate-plugins "claude CLI not installed"
 else
   contracts_skip=
-  if ((foreign && !snapshot)) && grep -qxE 'scripts/validate-plugin-contracts\.(mjs|test\.sh)' <<<"$all_raw"; then
+  if ((foreign && ! snapshot)) && grep -qxE 'scripts/validate-plugin-contracts\.(mjs|test\.sh)' <<<"$all_raw"; then
     contracts_skip="the branch changes the validator; CI runs the branch's copy"
   fi
   run_check validate-plugins "scripts/validate-plugins.sh --only \"${plugins[*]}\"" \
@@ -661,7 +673,7 @@ fi
 
 if ((halt)); then
   skip changed-skills "$halt_why"
-elif ((!skill_touched)); then
+elif ((! skill_touched)); then
   skip changed-skills "no changed skill file"
 elif ((foreign)); then
   skip changed-skills "runs the checked tree's own skill-quality code"
@@ -676,8 +688,8 @@ fi
 scoped_suites=()
 for f in ${changed[@]+"${changed[@]}"}; do
   case "${f##*/}" in
-  *.test.sh | *.test.js | *.test.mjs | test_*.py | *.Tests.ps1) grep -q 'test-scope:' "$f" 2>/dev/null && scoped_suites+=("$f") ;;
-  *) ;;
+    *.test.sh | *.test.js | *.test.mjs | test_*.py | *.Tests.ps1) grep -q 'test-scope:' "$f" 2>/dev/null && scoped_suites+=("$f") ;;
+    *) ;;
   esac
 done
 scope_globs() {
@@ -699,7 +711,7 @@ fi
 
 if ((run_tests && halt)); then
   skip tests "$halt_why"
-elif ((run_tests && foreign && !snapshot)); then
+elif ((run_tests && foreign && ! snapshot)); then
   skip tests "runs the checked tree's own test code"
 elif ((run_tests)); then
   npm_failed=0
@@ -749,8 +761,8 @@ elif ((run_tests)); then
         fi
       done
       case "$s" in
-      *.test.js | *.test.mjs) [[ -f "${s%.test.*}.test.sh" ]] && continue ;;
-      *) ;;
+        *.test.js | *.test.mjs) [[ -f "${s%.test.*}.test.sh" ]] && continue ;;
+        *) ;;
       esac
       unrun+=("$s")
     done <"$out.not-run"

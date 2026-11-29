@@ -48,11 +48,9 @@ SCHEMA_VERSION = 1
 OVERLAY_VERSIONS = (1, 2)
 RULE_MIN_AGE_BASES = ("mtime", "atime", "ctime")
 ELEVATION_VALUES = ("never", "uac-prompt")
-POLICY_FILE_NAME = "disk-hygiene.json"
 TEAM_POLICY_NAME = "disk-hygiene.yaml"
 PERSONAL_POLICY_NAME = "disk-hygiene.local.yaml"
 POLICY_FILE_OPTION = "policy_file"
-POLICY_SETUP_COMMAND = "/disk-hygiene:setup apply"
 DEFAULT_CONVENTION_HOME = ("docs", "conventions")
 CONVENTION_HOME_MARKERS = (
     "<!-- BEGIN GENERATED: convention-home -->",
@@ -410,7 +408,9 @@ def close_clean_runs(ended: Path | None = None) -> None:
             info = marker.lstat()
             if not stat.S_ISREG(info.st_mode):
                 return
-            close = time.time() - info.st_mtime >= data_root_state.RUN_IDLE_TIMEOUT_SECONDS
+            close = (
+                time.time() - info.st_mtime >= data_root_state.RUN_IDLE_TIMEOUT_SECONDS
+            )
             if not close and ended is not None:
                 recorded = json.loads(marker.read_text(encoding="utf-8"))["ends_with"]
                 close = isinstance(recorded, str) and os.path.normcase(
@@ -873,11 +873,7 @@ def hard_protection(
         if current.name.casefold() in VCS_NAMES:
             reasons.append("vcs-metadata")
         current = current.parent
-    roots = (
-        known_system_roots
-        if known_system_roots is not None
-        else system_roots()
-    )
+    roots = known_system_roots if known_system_roots is not None else system_roots()
     path_abs = path.absolute()
     if any(is_within(path_abs, root.absolute()) for root in roots):
         reasons.append("os-managed-root")
@@ -887,7 +883,6 @@ def hard_protection(
 convention_home = policy_cascade.convention_home
 user_policy_path = policy_cascade.user_policy_path
 _same_file = policy_cascade.same_file
-old_policy_paths = policy_cascade.old_policy_paths
 standing_policy_paths = policy_cascade.standing_policy_paths
 repository_policy_paths = policy_cascade.repository_policy_paths
 
@@ -1917,9 +1912,7 @@ def root_children_skipped_reason_counts(
 
 def withheld_home_container_note(skipped: list[dict[str, Any]]) -> str:
     names = {
-        item["name"].casefold()
-        for item in skipped
-        if isinstance(item.get("name"), str)
+        item["name"].casefold() for item in skipped if isinstance(item.get("name"), str)
     }
     container = volume_root_home_container_name()
     withheld = None
@@ -2112,9 +2105,7 @@ def normalize_root_child_selection(
         if key not in by_name:
             withheld = skipped_by_key.get(key)
             if withheld:
-                raise HygieneError(
-                    f"--root-child {raw!r} is withheld ({withheld})"
-                )
+                raise HygieneError(f"--root-child {raw!r} is withheld ({withheld})")
             raise HygieneError(
                 f"--root-child {raw!r} is not an admitted immediate child "
                 "of the scan target"
@@ -2434,9 +2425,7 @@ def annotate_stdlib_shadowing(
             cache["bytecode_sources"] = [
                 {
                     "module": module,
-                    "source": folded_children.get(fold(f"{module}.py"), {}).get(
-                        "path"
-                    ),
+                    "source": folded_children.get(fold(f"{module}.py"), {}).get("path"),
                     "shadows_stdlib": fold(module) in shadows,
                 }
                 for module in compiled
@@ -4874,9 +4863,7 @@ def _guid(text: str) -> Any:
     return (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID(text).bytes_le)
 
 
-def _com_call(
-    instance: int, slot: int, argtypes: tuple[Any, ...], *values: Any
-) -> int:
+def _com_call(instance: int, slot: int, argtypes: tuple[Any, ...], *values: Any) -> int:
     """Call vtable ``slot`` of the COM object at ``instance``; returns its HRESULT."""
     vtable = ctypes.cast(instance, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
     method = ctypes.WINFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, *argtypes)(
@@ -5044,7 +5031,9 @@ def windows_recycle(path: Path) -> dict[str, Any]:
         )
         if status < 0:
             return result("refused", "recycle-flags-refused", status)
-        status = create_item(str(path), None, _guid(_IID_SHELL_ITEM), ctypes.byref(item))
+        status = create_item(
+            str(path), None, _guid(_IID_SHELL_ITEM), ctypes.byref(item)
+        )
         if status < 0:
             return result("failed", "shell-item-unavailable", status)
         status = _com_call(
@@ -5540,8 +5529,7 @@ def main(argv: list[str] | None = None) -> int:
                             "whole. Re-run with --root-children and one or "
                             "more explicit --root-child NAME flags naming "
                             "admitted immediate children; a general "
-                            "'clean everything' is not selection."
-                            + home_note
+                            "'clean everything' is not selection." + home_note
                         )
                     else:
                         selection_note = (
@@ -5550,8 +5538,7 @@ def main(argv: list[str] | None = None) -> int:
                             "immediate children of this target; a general "
                             "'clean everything' is not selection. Selected "
                             "children are inventoried into one snapshot "
-                            "without walking the rest of the target."
-                            + home_note
+                            "without walking the rest of the target." + home_note
                         )
                     return emit(
                         {
@@ -5640,8 +5627,7 @@ def main(argv: list[str] | None = None) -> int:
                             "positional review. Hints are discovery "
                             "signals, never cleanup verdicts. "
                             "ranked_entries counts entries a review signal "
-                            "reached; review_rank orders review only."
-                            + home_note
+                            "reached; review_rank orders review only." + home_note
                         ),
                         {
                             "root_children_mode": True,
@@ -5790,9 +5776,7 @@ def main(argv: list[str] | None = None) -> int:
                 else []
             )
             answers = (
-                load_json(Path(args.answers)).get("answers", [])
-                if args.answers
-                else []
+                load_json(Path(args.answers)).get("answers", []) if args.answers else []
             )
             if not isinstance(findings, list) or not isinstance(answers, list):
                 raise HygieneError("catalog findings and answers must be arrays")

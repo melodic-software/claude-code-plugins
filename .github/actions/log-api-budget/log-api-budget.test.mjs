@@ -1,4 +1,5 @@
 // test-scope: .github/workflows/*.yml
+// test-scope: .github/scripts/pr-unblock/check-pr-head.sh .github/scripts/pr-run-activity-read/report-pr-head.sh
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -1242,8 +1243,12 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
     "post-merge-test-mutation.yml": { report: "github-token" },
     "pr-refine.yml": { "select-passes": "github-token" },
     "post-merge-file-demotion-issues.yml": { "file-demotion-issue": "github-token", "report-red-main": "github-token" },
+    "pr-unblock-handoff.yml": { handoff: "github-token" },
+    "pr-unblock-not-run.yml": { "not-run": "github-token" },
+    "pr-unblock-select.yml": { select: "github-token" },
+    "pr-unblock-subscription-handoff.yml": { handoff: "github-token" },
     "pr-unblock.yml": Object.fromEntries(
-      ["resolve-conflicts-not-run", "check-conflict-scan-refusal", "address-feedback-not-run", "review-dependency-not-run", "fix-ci-not-run", "fix-ci-unreported", "report-stop-status"].map((job) => [job, "github-token"]),
+      ["check-conflict-scan-refusal", "fix-ci-unreported", "report-stop-status"].map((job) => [job, "github-token"]),
     ),
     "pr-review-hosted.yml": { "check-kill-switch": "github-token" },
     "pr-review-security-hosted.yml": { "check-kill-switch": "github-token" },
@@ -1302,6 +1307,24 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
   const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
   const at = script.indexOf(selfWrap);
   assert.ok(at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m), `${filer} wraps gh before its first call`);
+});
+
+test("the PR-head scripts wrap gh before they source read-pr-head.bash and call read_pr_fields", () => {
+  const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
+  const helper = ". .base/.github/scripts/pr-unblock/read-pr-head.bash";
+  for (const [caller, script] of [
+    ["actions/select-pr-unblock-activity/action.yml", ".github/scripts/pr-unblock/check-pr-head.sh"],
+    ["workflows/pr-run-activity-read.yml", ".github/scripts/pr-run-activity-read/report-pr-head.sh"],
+  ]) {
+    assert.ok(readFileSync(new URL(`../../${caller}`, import.meta.url), "utf8").includes(`run: bash .base/${script}`), `${caller} runs ${script}`);
+    const text = readFileSync(new URL(`../../../${script}`, import.meta.url), "utf8");
+    const at = text.indexOf(wrap);
+    const sourced = text.indexOf(helper);
+    const called = text.search(/^[^#\n]*\bread_pr_fields\b/m);
+    assert.ok(at > 0, `${script} wraps gh with api_budget_wrap_gh`);
+    assert.ok(sourced > at, `${script} sources read-pr-head.bash after the wrap`);
+    assert.ok(called > sourced, `${script} calls read_pr_fields after sourcing it`);
+  }
 });
 
 test("pr-review-main's report-review-counts job ends with its own api-calls notice in the emitter's shape", () =>
@@ -1608,8 +1631,8 @@ function storedZip(name, text, link = false) {
 }
 
 function downloadStep(dir, answers) {
-  const step = jobText("post-verify-notes").split("\n      - name: ").find((text) => text.startsWith("Download the verdict"));
-  const body = /\n {8}run: \|\n((?: {10}[^\n]*\n|\n)+)/.exec(`${step}\n`)[1].replace(/^ {10}/gm, "");
+  const steps = jobText("post-verify-notes").split("\n      - name: ");
+  const body = (name) => /\n {8}run: \|\n((?: {10}[^\n]*\n|\n)+)/.exec(`${steps.find((text) => text.startsWith(name))}\n`)[1].replace(/^ {10}/gm, "");
   for (const sub of [".base/.github/actions/log-api-budget", "bin", "rt", "answers"]) {
     mkdirSync(join(dir, sub), { recursive: true });
   }
@@ -1620,11 +1643,12 @@ function downloadStep(dir, answers) {
   });
   writeFileSync(join(dir, "bin/gh"), `#!/usr/bin/env bash\n${cases.join("")}echo "args: $*" >&2\nexit 9\n`);
   chmodSync(join(dir, "bin/gh"), 0o755);
-  return spawnSync("bash", ["-e", "-c", body], {
-    cwd: dir,
-    encoding: "utf8",
-    env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, RUNNER_TEMP: join(dir, "rt"), TMPDIR: dir, RUN_ID: "77", GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(dir, "out") },
-  });
+  const env = { PATH: `${join(dir, "bin")}:${process.env.PATH}`, RUNNER_TEMP: join(dir, "rt"), TMPDIR: dir, GITHUB_REPOSITORY: "o/r" };
+  writeFileSync(join(dir, "listed"), "");
+  const listed = spawnSync("bash", ["-e", "-c", body("List the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, RUN_ID: "77", GITHUB_OUTPUT: join(dir, "listed") } });
+  const outputs = Object.fromEntries([...readFileSync(join(dir, "listed"), "utf8").matchAll(/^([a-z]+)=(.*)$/gm)].map((m) => [m[1], m[2]]));
+  if (listed.status !== 0 || !outputs.name) return listed;
+  return spawnSync("bash", ["-e", "-c", body("Download the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, ARTIFACT_ID: outputs.id, NAME: outputs.name, GITHUB_OUTPUT: join(dir, "out") } });
 }
 
 const LISTING = "repos/o/r/actions/runs/77/artifacts?per_page=100";

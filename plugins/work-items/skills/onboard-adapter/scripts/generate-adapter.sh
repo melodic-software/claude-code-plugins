@@ -13,7 +13,7 @@ SHEBANG='#!/usr/bin/env bash'
 
 readonly ADAPTER_VERBS=(
   create-item get-item claim renew-lease release reclaim link-blocks
-  add-sub-item list-items list-sub-items label-provenance set-fields get-field-options get-statuses
+  add-sub-item list-items list-sub-items label-provenance set-fields set-native-status get-field-options get-statuses
   change-link add-recurrence put-artifact list-artifacts get-artifact link-relates unlink-relates list-relates capabilities
 )
 readonly FEATURE_KEYS=(cross_repo_edges sub_items leases labels)
@@ -53,27 +53,27 @@ fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --spec)
-    [[ $# -ge 2 && -n "$2" ]] || die_usage "--spec needs a non-empty value"
-    SPEC="$2"
-    shift 2
-    ;;
-  --out-root)
-    [[ $# -ge 2 && -n "$2" ]] || die_usage "--out-root needs a non-empty value"
-    OUT_ROOT="$2"
-    shift 2
-    ;;
-  --force)
-    FORCE=1
-    shift
-    ;;
-  --dry-run)
-    DRY_RUN=1
-    shift
-    ;;
-  *)
-    die_usage "unknown argument: $1"
-    ;;
+    --spec)
+      [[ $# -ge 2 && -n "$2" ]] || die_usage "--spec needs a non-empty value"
+      SPEC="$2"
+      shift 2
+      ;;
+    --out-root)
+      [[ $# -ge 2 && -n "$2" ]] || die_usage "--out-root needs a non-empty value"
+      OUT_ROOT="$2"
+      shift 2
+      ;;
+    --force)
+      FORCE=1
+      shift
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    *)
+      die_usage "unknown argument: $1"
+      ;;
   esac
 done
 
@@ -118,8 +118,8 @@ HOST_SUFFIX="$(sget '.api.host_suffix')"
 
 AUTH_SCHEME="$(sget '.api.auth_scheme')"
 case "$AUTH_SCHEME" in
-bearer | token | basic | raw) ;;
-*) die_spec "api.auth_scheme must be one of: bearer, token, basic, raw (found: ${AUTH_SCHEME:-none})" ;;
+  bearer | token | basic | raw) ;;
+  *) die_spec "api.auth_scheme must be one of: bearer, token, basic, raw (found: ${AUTH_SCHEME:-none})" ;;
 esac
 
 SCOPE_PATTERN="$(jq -r '.api.scope_pattern // "^[A-Za-z0-9][A-Za-z0-9._/-]*$"' <<<"$SPEC_JSON")"
@@ -275,10 +275,10 @@ AUTH_CONFORMANCE_JQARG=""
 CONFORMANCE_AUTH_EXTRA=""
 
 case "$AUTH_SCHEME" in
-raw)
-  AUTH_DESCRIPTION="a $DISPLAY_NAME API key sent as the bare \`Authorization\` value, with no scheme word"
-  AUTH_HEADER_EXPECT="\"Authorization: \$SECRET\""
-  AUTH_HELPERS="
+  raw)
+    AUTH_DESCRIPTION="a $DISPLAY_NAME API key sent as the bare \`Authorization\` value, with no scheme word"
+    AUTH_HEADER_EXPECT="\"Authorization: \$SECRET\""
+    AUTH_HELPERS="
 # wit_${PROVIDER_FUNC}_auth_header — the Authorization header line. Built here and fed
 # to curl through the stdin config, so the credential never reaches argv. This provider
 # takes the key as the bare header value: no scheme word, and no leading space.
@@ -288,13 +288,13 @@ wit_${PROVIDER_FUNC}_auth_header() {
   printf 'Authorization: %s' \"\$token\"
 }
 "
-  ;;
-bearer | token)
-  scheme_word="Bearer"
-  [[ "$AUTH_SCHEME" == "token" ]] && scheme_word="token"
-  AUTH_DESCRIPTION="a $DISPLAY_NAME API token sent as \`Authorization: $scheme_word <token>\`"
-  AUTH_HEADER_EXPECT="\"Authorization: $scheme_word \$SECRET\""
-  AUTH_HELPERS="
+    ;;
+  bearer | token)
+    scheme_word="Bearer"
+    [[ "$AUTH_SCHEME" == "token" ]] && scheme_word="token"
+    AUTH_DESCRIPTION="a $DISPLAY_NAME API token sent as \`Authorization: $scheme_word <token>\`"
+    AUTH_HEADER_EXPECT="\"Authorization: $scheme_word \$SECRET\""
+    AUTH_HELPERS="
 # wit_${PROVIDER_FUNC}_auth_header — the Authorization header line. Built here and fed
 # to curl through the stdin config, so the credential never reaches argv.
 wit_${PROVIDER_FUNC}_auth_header() {
@@ -303,26 +303,26 @@ wit_${PROVIDER_FUNC}_auth_header() {
   printf 'Authorization: $scheme_word %s' \"\$token\"
 }
 "
-  ;;
-basic)
-  AUTH_DESCRIPTION="HTTP Basic — the account identity from \`config.$CONFIG_KEY.auth_user\` plus an API token"
-  AUTH_HEADER_EXPECT="\"Authorization: Basic \$(printf '%s' \"ci@example.invalid:\$SECRET\" | base64 | tr -d '\\n')\""
-  AUTH_CONFIG_READ="  WIT_${PROVIDER_UPPER}_AUTH_USER=\"\$(jq -r '.config.$CONFIG_KEY.auth_user // empty' <<<\"\$ejson\")\""
-  AUTH_CONFIG_REQUIRE="  [[ -n \"\$WIT_${PROVIDER_UPPER}_AUTH_USER\" ]] || missing+=\" config.$CONFIG_KEY.auth_user\""
-  AUTH_EXPORT_EXTRA=" WIT_${PROVIDER_UPPER}_AUTH_USER"
-  SAMPLE_AUTH_EXTRA=',"auth_user":"ci@example.invalid"'
-  # shellcheck disable=SC2016  # $au is a jq variable
-  CONFORMANCE_AUTH_EXTRA=',"auth_user":$au'
-  AUTH_CONFORMANCE_REQUIRE="  local auth_user
+    ;;
+  basic)
+    AUTH_DESCRIPTION="HTTP Basic — the account identity from \`config.$CONFIG_KEY.auth_user\` plus an API token"
+    AUTH_HEADER_EXPECT="\"Authorization: Basic \$(printf '%s' \"ci@example.invalid:\$SECRET\" | base64 | tr -d '\\n')\""
+    AUTH_CONFIG_READ="  WIT_${PROVIDER_UPPER}_AUTH_USER=\"\$(jq -r '.config.$CONFIG_KEY.auth_user // empty' <<<\"\$ejson\")\""
+    AUTH_CONFIG_REQUIRE="  [[ -n \"\$WIT_${PROVIDER_UPPER}_AUTH_USER\" ]] || missing+=\" config.$CONFIG_KEY.auth_user\""
+    AUTH_EXPORT_EXTRA=" WIT_${PROVIDER_UPPER}_AUTH_USER"
+    SAMPLE_AUTH_EXTRA=',"auth_user":"ci@example.invalid"'
+    # shellcheck disable=SC2016  # $au is a jq variable
+    CONFORMANCE_AUTH_EXTRA=',"auth_user":$au'
+    AUTH_CONFORMANCE_REQUIRE="  local auth_user
   auth_user=\"\${WIT_CONFORMANCE_${PROVIDER_UPPER}_AUTH_USER:?set WIT_CONFORMANCE_${PROVIDER_UPPER}_AUTH_USER to the throwaway account identity for HTTP Basic; the token half stays in the credential env var}\"
 "
-  # shellcheck disable=SC2016  # emitted verbatim
-  AUTH_CONFORMANCE_JQARG=' --arg au "$auth_user"'
-  SAMPLE_AUTH_EXTRA_DOC=",
+    # shellcheck disable=SC2016  # emitted verbatim
+    AUTH_CONFORMANCE_JQARG=' --arg au "$auth_user"'
+    SAMPLE_AUTH_EXTRA_DOC=",
       \"auth_user\": \"you@example.com\""
-  AUTH_DOC_ROW="
+    AUTH_DOC_ROW="
 | \`auth_user\` | yes | Account identity for HTTP Basic. The token half stays in the env var above. |"
-  AUTH_HELPERS="
+    AUTH_HELPERS="
 # wit_${PROVIDER_FUNC}_b64 <text> — single-line base64, portable across coreutils
 # (-w0) and BSD/macOS base64 (no -w flag).
 wit_${PROVIDER_FUNC}_b64() {
@@ -338,49 +338,49 @@ wit_${PROVIDER_FUNC}_auth_header() {
   printf 'Authorization: Basic %s' \"\$(wit_${PROVIDER_FUNC}_b64 \"\$WIT_${PROVIDER_UPPER}_AUTH_USER:\$token\")\"
 }
 "
-  ;;
-*)
-  die_spec "unreachable auth scheme: $AUTH_SCHEME"
-  ;;
+    ;;
+  *)
+    die_spec "unreachable auth scheme: $AUTH_SCHEME"
+    ;;
 esac
 
 usage_args_for() {
   case "$1" in
-  create-item) printf -- '--title <t> [--body <b>] [--labels a,b] [--type <name>] [--parent <id>] [--blocked-by <id>[,<id>]] [--repo <o>/<r>]' ;;
-  get-item) printf -- '<id>' ;;
-  claim) printf -- '<id> [--ttl-hours <n>] [--ttl-minutes <n>] [--session-id <s>]' ;;
-  renew-lease | release) printf -- '<id> --lease-comment-id <n>' ;;
-  reclaim) printf -- '<id>' ;;
-  link-blocks) printf -- '<id> --blocked-by <id>' ;;
-  add-sub-item) printf -- '<id> --parent <id>' ;;
-  list-items) printf -- '[--state open|closed|all] [--repo <o>/<r>]' ;;
-  list-sub-items) printf -- '<parent-id> [--state open|closed|all]' ;;
-  change-link) printf -- '(<id> | --branch-ref <ref>) [--repo <o>/<r>]' ;;
-  add-recurrence) printf -- '<id> --source-link <url> --note <text>' ;;
-  put-artifact) printf -- '<id> (--body-file <path> | --body <text> | --url <url>) [--name <name>] [--type generic|plan|embedded_html] [--artifact <number>]' ;;
-  list-artifacts) printf -- '<id> [--type generic|plan|link|embedded_html] [--limit <n>]' ;;
-  get-artifact) printf -- '<id> (--artifact <number> | --name <name>) [--version <n>] [--versions]' ;;
-  link-relates | unlink-relates) printf -- '<id> --related-to <id>' ;;
-  list-relates) printf -- '<id>' ;;
-  *) printf -- '' ;;
+    create-item) printf -- '--title <t> [--body <b>] [--labels a,b] [--type <name>] [--parent <id>] [--blocked-by <id>[,<id>]] [--repo <o>/<r>]' ;;
+    get-item) printf -- '<id>' ;;
+    claim) printf -- '<id> [--ttl-hours <n>] [--ttl-minutes <n>] [--session-id <s>]' ;;
+    renew-lease | release) printf -- '<id> --lease-comment-id <n>' ;;
+    reclaim) printf -- '<id>' ;;
+    link-blocks) printf -- '<id> --blocked-by <id>' ;;
+    add-sub-item) printf -- '<id> --parent <id>' ;;
+    list-items) printf -- '[--state open|closed|all] [--repo <o>/<r>]' ;;
+    list-sub-items) printf -- '<parent-id> [--state open|closed|all]' ;;
+    change-link) printf -- '(<id> | --branch-ref <ref>) [--repo <o>/<r>]' ;;
+    add-recurrence) printf -- '<id> --source-link <url> --note <text>' ;;
+    put-artifact) printf -- '<id> (--body-file <path> | --body <text> | --url <url>) [--name <name>] [--type generic|plan|embedded_html] [--artifact <number>]' ;;
+    list-artifacts) printf -- '<id> [--type generic|plan|link|embedded_html] [--limit <n>]' ;;
+    get-artifact) printf -- '<id> (--artifact <number> | --name <name>) [--version <n>] [--versions]' ;;
+    link-relates | unlink-relates) printf -- '<id> --related-to <id>' ;;
+    list-relates) printf -- '<id>' ;;
+    *) printf -- '' ;;
   esac
 }
 
 mapping_note_for() {
   case "$1" in
-  create-item) printf 'Create an item and emit the normalized item object. --type is the native type name; where the provider has no type registry, echo it back rather than inventing one. --blocked-by is comma-separated and each edge must actually be written, not silently dropped.' ;;
-  get-item) printf 'Fetch one item and emit the normalized item object. This verb is authoritative for parent_id — list surfaces may omit parent linkage, this one may not.' ;;
-  claim) printf 'Acquire the lease (CONTRACT.md "Lease protocol"): assignee PLUS a lease record. A lost race is exit 7, never a silent overwrite of another holder.' ;;
-  renew-lease) printf 'Bump renewed_at on the lease identified by --lease-comment-id. A comment belonging to another item is exit 7.' ;;
-  release) printf 'Supersede the caller'"'"'s own live lease in place, before its TTL elapses. Another item'"'"'s lease, another login'"'"'s lease, or a stale handle under a newer claim is exit 7 with nothing written. An already-ended lease is a no-op: released=false, exit 0. Never touch assignees (CONTRACT.md "Release").' ;;
-  reclaim) printf 'Release a lease whose TTL has expired. Emit reclaimed=false with a reason when the lease is still live — reclaiming a live lease is the one thing this verb must never do.' ;;
-  link-blocks) printf 'Write a blocked-by edge. Hitting the provider ceiling is exit 7 with the ceiling named on stderr.' ;;
-  add-sub-item) printf 'Link the item as a child of --parent. Depth and per-parent ceilings are exit 7 with the ceiling named.' ;;
-  list-items) printf 'Return raw candidates in the {items:[…]} envelope. Pagination is explicit: fetch up to limits.list_items_max from capabilities.json, never a client default — a silent truncation at some library default makes the frontier lie about what is available. Put --state in the provider query, never in a filter after the fetch, so the ceiling counts only matching items. Emit created_at on every item (CONTRACT.md "JSON output contract"), normalized with the seam lib'"'"'s wit_utc_ts jq helper.' ;;
-  list-sub-items) printf 'Return the raw children of <parent-id> in the {items:[…]} envelope, each parent_id set to the container. Keep closed children — the closed-children invariant check needs them. A parent with no children is an empty array, never an error.' ;;
-  change-link) printf 'Offline, never call the provider: emit the change-link object (CONTRACT.md "Change links") with wit_emit_change_link: closes (empty for null when a merge closes nothing on this provider), refs, branch_ref. With --branch-ref, qualify the branch token into an id, exit 2 when it cannot. Declare change_link.branch_pattern in the spec so the manifest carries the branch grammar.' ;;
-  add-recurrence) printf 'Record the source link and the note on the item with wit_recurrence_marker, from the seam lib'"'"'s recurrence.sh. When the item already carries a marker for the same link (wit_recurrence_has_link), write nothing and emit recorded=false, exit 0.' ;;
-  *) printf 'Emit this verb'"'"'s contract result shape.' ;;
+    create-item) printf 'Create an item and emit the normalized item object. --type is the native type name; where the provider has no type registry, echo it back rather than inventing one. --blocked-by is comma-separated and each edge must actually be written, not silently dropped.' ;;
+    get-item) printf 'Fetch one item and emit the normalized item object. This verb is authoritative for parent_id — list surfaces may omit parent linkage, this one may not.' ;;
+    claim) printf 'Acquire the lease (CONTRACT.md "Lease protocol"): assignee PLUS a lease record. A lost race is exit 7, never a silent overwrite of another holder.' ;;
+    renew-lease) printf 'Bump renewed_at on the lease identified by --lease-comment-id. A comment belonging to another item is exit 7.' ;;
+    release) printf 'Supersede the caller'"'"'s own live lease in place, before its TTL elapses. Another item'"'"'s lease, another login'"'"'s lease, or a stale handle under a newer claim is exit 7 with nothing written. An already-ended lease is a no-op: released=false, exit 0. Never touch assignees (CONTRACT.md "Release").' ;;
+    reclaim) printf 'Release a lease whose TTL has expired. Emit reclaimed=false with a reason when the lease is still live — reclaiming a live lease is the one thing this verb must never do.' ;;
+    link-blocks) printf 'Write a blocked-by edge. Hitting the provider ceiling is exit 7 with the ceiling named on stderr.' ;;
+    add-sub-item) printf 'Link the item as a child of --parent. Depth and per-parent ceilings are exit 7 with the ceiling named.' ;;
+    list-items) printf 'Return raw candidates in the {items:[…]} envelope. Pagination is explicit: fetch up to limits.list_items_max from capabilities.json, never a client default — a silent truncation at some library default makes the frontier lie about what is available. Put --state in the provider query, never in a filter after the fetch, so the ceiling counts only matching items. Emit created_at on every item (CONTRACT.md "JSON output contract"), normalized with the seam lib'"'"'s wit_utc_ts jq helper.' ;;
+    list-sub-items) printf 'Return the raw children of <parent-id> in the {items:[…]} envelope, each parent_id set to the container. Keep closed children — the closed-children invariant check needs them. A parent with no children is an empty array, never an error.' ;;
+    change-link) printf 'Offline, never call the provider: emit the change-link object (CONTRACT.md "Change links") with wit_emit_change_link: closes (empty for null when a merge closes nothing on this provider), refs, branch_ref. With --branch-ref, qualify the branch token into an id, exit 2 when it cannot. Declare change_link.branch_pattern in the spec so the manifest carries the branch grammar.' ;;
+    add-recurrence) printf 'Record the source link and the note on the item with wit_recurrence_marker, from the seam lib'"'"'s recurrence.sh. When the item already carries a marker for the same link (wit_recurrence_has_link), write nothing and emit recorded=false, exit 0.' ;;
+    *) printf 'Emit this verb'"'"'s contract result shape.' ;;
   esac
 }
 
@@ -426,57 +426,57 @@ EOF
 parse_block_for() {
   local verb="$1"
   case "$verb" in
-  get-item | reclaim)
-    id_head ID
-    no_more_args
-    require_id ID
-    ;;
-  claim)
-    id_head ID
-    printf 'TTL_HOURS=""\nTTL_MINUTES=""\nSESSION_ID=""\n'
-    opt_loop ttl-hours=TTL_HOURS ttl-minutes=TTL_MINUTES session-id=SESSION_ID
-    require_id ID
-    cat <<EOF
+    get-item | reclaim)
+      id_head ID
+      no_more_args
+      require_id ID
+      ;;
+    claim)
+      id_head ID
+      printf 'TTL_HOURS=""\nTTL_MINUTES=""\nSESSION_ID=""\n'
+      opt_loop ttl-hours=TTL_HOURS ttl-minutes=TTL_MINUTES session-id=SESSION_ID
+      require_id ID
+      cat <<EOF
 [[ -z "\$TTL_HOURS" || "\$TTL_HOURS" =~ ^[0-9]+\$ ]] || wit_usage_error "--ttl-hours must be a non-negative integer"
 [[ -z "\$TTL_MINUTES" || "\$TTL_MINUTES" =~ ^[0-9]+\$ ]] || wit_usage_error "--ttl-minutes must be 0-59"
 [[ -z "\$TTL_MINUTES" || "\$TTL_MINUTES" -le 59 ]] || wit_usage_error "--ttl-minutes must be 0-59"
 EOF
-    ;;
-  renew-lease | release)
-    id_head ID
-    printf 'LEASE_COMMENT_ID=""\n'
-    opt_loop lease-comment-id=LEASE_COMMENT_ID
-    require_id ID
-    cat <<EOF
+      ;;
+    renew-lease | release)
+      id_head ID
+      printf 'LEASE_COMMENT_ID=""\n'
+      opt_loop lease-comment-id=LEASE_COMMENT_ID
+      require_id ID
+      cat <<EOF
 [[ "\$LEASE_COMMENT_ID" =~ ^[0-9]+\$ ]] || wit_usage_error "--lease-comment-id is required and must be numeric"
 EOF
-    ;;
-  add-recurrence)
-    id_head ID
-    printf 'SOURCE_LINK=""\nNOTE=""\n'
-    opt_loop source-link=SOURCE_LINK note=NOTE
-    require_id ID
-    cat <<EOF
+      ;;
+    add-recurrence)
+      id_head ID
+      printf 'SOURCE_LINK=""\nNOTE=""\n'
+      opt_loop source-link=SOURCE_LINK note=NOTE
+      require_id ID
+      cat <<EOF
 [[ "\$SOURCE_LINK" =~ ^https?://[^[:space:]]+\$ ]] || wit_usage_error "--source-link must be an http(s) URL with no whitespace"
 [[ -n "\$NOTE" ]] || wit_usage_error "--note is required"
 EOF
-    ;;
-  link-blocks | add-sub-item)
-    local flag var
-    if [[ "$verb" == "link-blocks" ]]; then
-      flag="blocked-by" var="BLOCKED_BY"
-    else
-      flag="parent" var="PARENT"
-    fi
-    id_head ID
-    printf '%s=""\n' "$var"
-    opt_loop "$flag=$var"
-    require_id ID
-    printf '%s\n' "[[ -n \"\$$var\" ]] || wit_usage_error \"--$flag is required\""
-    require_id "$var"
-    ;;
-  create-item)
-    cat <<EOF
+      ;;
+    link-blocks | add-sub-item)
+      local flag var
+      if [[ "$verb" == "link-blocks" ]]; then
+        flag="blocked-by" var="BLOCKED_BY"
+      else
+        flag="parent" var="PARENT"
+      fi
+      id_head ID
+      printf '%s=""\n' "$var"
+      opt_loop "$flag=$var"
+      require_id ID
+      printf '%s\n' "[[ -n \"\$$var\" ]] || wit_usage_error \"--$flag is required\""
+      require_id "$var"
+      ;;
+    create-item)
+      cat <<EOF
 TITLE=""
 BODY=""
 LABELS=""
@@ -485,35 +485,35 @@ PARENT=""
 BLOCKED_BY=""
 REPO=""
 EOF
-    opt_loop title=TITLE body=BODY labels=LABELS type=TYPE parent=PARENT \
-      blocked-by=BLOCKED_BY repo=REPO
-    cat <<EOF
+      opt_loop title=TITLE body=BODY labels=LABELS type=TYPE parent=PARENT \
+        blocked-by=BLOCKED_BY repo=REPO
+      cat <<EOF
 [[ -n "\$TITLE" ]] || wit_usage_error "--title is required"
 [[ -z "\$PARENT" ]] || wit_require_${PROVIDER_FUNC}_id "\$PARENT" || wit_usage_error "not a @@PROVIDER@@ item id: \$PARENT"
 EOF
-    ;;
-  list-items)
-    cat <<EOF
+      ;;
+    list-items)
+      cat <<EOF
 STATE="open"
 REPO=""
 EOF
-    opt_loop state=STATE repo=REPO
-    state_check
-    ;;
-  list-sub-items)
-    id_head PARENT_ID
-    printf 'STATE="all"\n'
-    opt_loop state=STATE
-    require_id PARENT_ID
-    state_check
-    ;;
-  change-link)
-    cat <<EOF
+      opt_loop state=STATE repo=REPO
+      state_check
+      ;;
+    list-sub-items)
+      id_head PARENT_ID
+      printf 'STATE="all"\n'
+      opt_loop state=STATE
+      require_id PARENT_ID
+      state_check
+      ;;
+    change-link)
+      cat <<EOF
 wit_change_link_args "\$@"
 [[ -z "\$WIT_CL_ID" ]] || wit_require_${PROVIDER_FUNC}_id "\$WIT_CL_ID" || wit_usage_error "not a @@PROVIDER@@ item id: \$WIT_CL_ID"
 EOF
-    ;;
-  *) no_more_args ;;
+      ;;
+    *) no_more_args ;;
   esac
 }
 
@@ -522,11 +522,11 @@ PROVIDER_UPPER SAMPLE_AUTH_EXTRA SAMPLE_HOST SAMPLE_SCOPE SCOPE_PATTERN USAGE_AR
 
 quote_safe() {
   case "$QUOTED_CONTEXT_KEYS" in
-  *" $1 "*)
-    [[ "$2" != *\'* ]] ||
-      die_spec "$1 must not contain a single quote — it is rendered inside a single-quoted shell string, and a quote there ends the string and makes the rest executable (value: $2)"
-    ;;
-  *) ;;
+    *" $1 "*)
+      [[ "$2" != *\'* ]] ||
+        die_spec "$1 must not contain a single quote — it is rendered inside a single-quoted shell string, and a quote there ends the string and makes the rest executable (value: $2)"
+      ;;
+    *) ;;
   esac
 }
 

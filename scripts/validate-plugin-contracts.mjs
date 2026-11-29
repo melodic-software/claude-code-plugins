@@ -797,34 +797,46 @@ function gitText(args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 }
 
-const retirementsBaseRef = process.env.VALIDATE_CONTRACTS_BASE_REF?.trim() || null;
+const requestedBaseRef = process.env.VALIDATE_CONTRACTS_BASE_REF?.trim() || null;
+let retirementsBaseRef = requestedBaseRef;
 let retirementsAtBase = null;
-if (retirementsBaseRef === null) {
+if (requestedBaseRef === null) {
   console.log(
     `validate-plugin-contracts: VALIDATE_CONTRACTS_BASE_REF unset; retirements append-only check skipped`,
   );
 } else {
-  let resolved = true;
+  let baseSha = null;
   try {
-    gitText(["rev-parse", "--verify", "--quiet", `${retirementsBaseRef}^{commit}`]);
+    baseSha = gitText(["rev-parse", "--verify", "--quiet", `${requestedBaseRef}^{commit}`]).trim();
   } catch {
-    resolved = false;
     failures.push(
-      `VALIDATE_CONTRACTS_BASE_REF=${retirementsBaseRef} does not resolve to a commit; the retirements append-only check cannot run`,
+      `VALIDATE_CONTRACTS_BASE_REF=${requestedBaseRef} does not resolve to a commit; the retirements append-only check cannot run`,
     );
   }
-  if (resolved) {
+  if (baseSha !== null) {
+    let compareSha = baseSha;
+    try {
+      const mergeBase = gitText(["merge-base", baseSha, "HEAD"]).trim();
+      if (mergeBase !== baseSha) {
+        compareSha = mergeBase;
+        retirementsBaseRef = `the merge-base of ${requestedBaseRef} and HEAD (${mergeBase.slice(0, 12)})`;
+      }
+    } catch {
+      console.log(
+        `validate-plugin-contracts: no merge-base of ${requestedBaseRef} and HEAD (shallow or unrelated history); the retirements append-only check compares against ${requestedBaseRef} itself`,
+      );
+    }
     retirementsAtBase = new Map();
     let listing = "";
     try {
-      listing = gitText(["ls-tree", "-r", "--name-only", retirementsBaseRef, "--", "plugins"]);
+      listing = gitText(["ls-tree", "-r", "--name-only", compareSha, "--", "plugins"]);
     } catch {
       listing = "";
     }
     for (const line of listing.split(/\r?\n/)) {
       if (!/^plugins\/[^/]+\/retirements\.yaml$/.test(line)) continue;
       const { records, errors } = parseRetirementsManifest(
-        gitText(["show", `${retirementsBaseRef}:${line}`]),
+        gitText(["show", `${compareSha}:${line}`]),
       );
       if (errors.length > 0) {
         failures.push(

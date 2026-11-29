@@ -361,23 +361,37 @@ test("signal 6: a failed scheduled audit fires per workflow, a green one stays q
   );
 });
 
-test("signal 6: a failed drift-filer run reads as a failure, not as findings", () => {
+test("signal 6: a failed lane run names its cause from the run's failure annotations, not as audit findings", () => {
+  const deny = "lane-token-denied: the broker answered 403 with reason event-not-allowed";
   const [found] = auditFindings({
     ...base,
     audits: [
       {
-        workflow: "maintenance-file-upstream-drift-issues",
-        run: { id: 7, url: "https://github.com/o/r/actions/runs/7", conclusion: "failure", createdAt: "2026-11-16T10:29:00Z", failedJobs: ["File Upstream Drift Issues"] },
+        workflow: "maintenance-scan-architecture",
+        run: {
+          id: 46122482068,
+          url: "https://github.com/o/r/actions/runs/46122482068",
+          conclusion: "failure",
+          createdAt: "2026-11-28T07:43:00Z",
+          failedJobs: ["Scan"],
+          failures: [`Scan: ${deny}`],
+        },
       },
     ],
   });
-  assert.equal(found.key, "audit:maintenance-file-upstream-drift-issues");
-  assert.doesNotMatch(found.title, /reported findings/);
-  assert.match(found.title, /maintenance-file-upstream-drift-issues/);
-  assert.match(found.summary, /failed issue write/);
-  assert.match(found.summary, /exit contract/);
-  assert.match(found.summary, /report job fails with nothing filed when a drift check could not finish/);
-  assert.match(found.summary, /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);
+  assert.equal(found.key, "audit:maintenance-scan-architecture");
+  assert.match(found.title, /maintenance-scan-architecture/);
+  assert.doesNotMatch(found.title, /^Audit/, "a lane is not titled as an audit");
+  assert.deepEqual(found.facts, ["failed job: Scan", `failure: Scan: ${deny}`]);
+  assert.match(found.summary, /https:\/\/github\.com\/o\/r\/actions\/runs\/46122482068/);
+});
+
+test("signal 6: a scheduled run that timed out fires like a failure", () => {
+  const run = { id: 8, url: "https://github.com/o/r/actions/runs/8", conclusion: "timed_out", createdAt: "2026-11-28T07:43:00Z", failedJobs: [] };
+  assert.deepEqual(
+    auditFindings({ ...base, audits: [{ workflow: "maintenance-tidy-code-upkeep", run }] }).map((f) => f.key),
+    ["audit:maintenance-tidy-code-upkeep"],
+  );
 });
 
 const incident = {
@@ -736,21 +750,27 @@ test("signal 13: pr-verify's resolver and trigger-gate holds parse to fixed reas
 
 test("signal 13: pr-review-main's unread file-list hold parses to a fixed reason, in every select step", () => {
   const workflow = readFileSync(new URL("../../workflows/pr-review-main.yml", import.meta.url), "utf8");
-  const notices = [...workflow.matchAll(/echo "(::notice title=pr-review-main::held: [^"]*)"/g)].map((m) => m[1].replace("$retry_call_unknown", "HTTP 502"));
-  assert.equal(notices.length, 4, "the check-trigger job's select step and each of three legs'");
+  const legWorkflow = readFileSync(new URL("../../workflows/pr-review-main-leg.yml", import.meta.url), "utf8");
+  const both = `${workflow}\n${legWorkflow}`;
+  const notices = [...both.matchAll(/echo "(::notice title=pr-review-main::held: [^"]*)"/g)].map((m) => m[1].replace("$retry_call_unknown", "HTTP 502"));
+  assert.equal(notices.length, 2, "the check-trigger job's select step and the shared review leg's");
   for (const line of notices) assert.deepEqual(parseHold(...annotation(line)), { item: null, reason: "file list unread" });
   assert.equal(parseHold("pr-verify", annotation(notices[0])[1]), null);
   assert.equal(parseHold("pr-review-main", "the file list read 12 files"), null);
   const lane = HOLD_LANES.find((l) => l.lane === "pr-review-main");
   assert.deepEqual([lane.workflow, lane.holdStep], ["pr-review-main.yml", "Note the hold"]);
-  for (const job of lane.jobs) assert.match(workflow, new RegExp(`\\n  ${job}:\\n`), job);
-  assert.equal([...workflow.matchAll(/echo "::notice title=pr-review-main::held: [^"]*"\n {12}echo "held=true" >>"\$GITHUB_OUTPUT"\n/g)].length, 4);
-  assert.equal([...workflow.matchAll(/- name: Note the hold\n {8}id: note-hold\n {8}if: steps\.select\.outputs\.held == 'true'\n/g)].length, 4);
-  assert.equal(holdJob(lane.names, "Review (claude-review, claude-review)"), true);
+  for (const job of lane.jobs) {
+    const [caller, callee] = job.split(" / ");
+    assert.match(workflow, new RegExp(`\\n  ${caller}:\\n`), job);
+    if (callee) assert.match(legWorkflow, new RegExp(`\\n  ${callee}:\\n`), job);
+  }
+  assert.equal([...both.matchAll(/echo "::notice title=pr-review-main::held: [^"]*"\n {12}echo "held=true" >>"\$GITHUB_OUTPUT"\n/g)].length, 2);
+  assert.equal([...both.matchAll(/- name: Note the hold\n {8}id: note-hold\n {8}if: steps\.select\.outputs\.held == 'true'\n/g)].length, 2);
+  assert.equal(holdJob(lane.names, "Review / Review (claude-review, claude-review)"), true);
   assert.equal(holdJob(lane.names, "Check Trigger"), true);
   assert.equal(holdJob(lane.names, "Review Handoffs"), false);
   assert.equal(holdJob(lane.names, "Record"), false);
-  assert.equal(holdJob(lane.jobs, "review (claude-review, claude-review)"), true);
+  assert.equal(holdJob(lane.jobs, "review / review (claude-review, claude-review)"), true);
   assert.equal(holdJob(lane.jobs, "check-trigger"), true);
   assert.equal(holdJob(lane.jobs, "review-handoffs"), false);
   assert.deepEqual(lane.earlier, ["Trigger", "trigger"]);

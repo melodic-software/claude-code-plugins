@@ -64,7 +64,10 @@ chmod +x "$TMP_ROOT/bin/gh"
 
 run() {
   local envs=()
-  while [[ $1 != -- ]]; do envs+=("$1"); shift; done
+  while [[ $1 != -- ]]; do
+    envs+=("$1")
+    shift
+  done
   shift
   (cd "$repo" && env PATH="$TMP_ROOT/bin:$PATH" LYCHEE="$stub" STUB_DUMP="$dump" STANDARDS_DIR="$standards" "${envs[@]}" bash "$SCRIPT" "$@")
 }

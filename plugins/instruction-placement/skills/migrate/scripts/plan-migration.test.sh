@@ -21,7 +21,6 @@ make_repo() {
 
 commit_all() { (cd "$1" && git add -A && git commit -q -m "${2:-fixture}"); }
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_eq "--help exits 0" 0 "$rc"
@@ -44,7 +43,6 @@ mkdir -p "$TMP/norepo"
 rc=0
 GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT" --root "$TMP/norepo" >/dev/null 2>&1 || rc=$?
 assert_eq "outside a git repository exits 1" 1 "$rc"
-
 
 REPO="$TMP/states"
 make_repo "$REPO"
@@ -121,7 +119,6 @@ assert_contains "the canonical import without a trailing newline is shim" "$OUT"
 assert_contains "the canonical import with its trailing newline is shim" "$OUT" "DIR	nl	shim	11	"
 assert_contains "the canonical root import is shim" "$OUT" "DIR	.	shim	11	"
 
-
 TOOLS="$TMP/tools"
 make_repo "$TOOLS"
 mkdir -p "$TOOLS/.cursor/rules" "$TOOLS/.codex" "$TOOLS/.github" "$TOOLS/.claude" "$TOOLS/src"
@@ -141,7 +138,6 @@ assert_not_contains "a .github/AGENTS.md gets no row" "$OUT" ".github/AGENTS.md"
 assert_not_contains "a .claude/CLAUDE.md gets no row" "$OUT" "DIR	.claude"
 assert_contains "an ordinary subtree still gets one" "$OUT" "DIR	src	agents-only"
 
-
 BUDGET="$TMP/budget"
 make_repo "$BUDGET"
 mkdir -p "$BUDGET/deep/leaf"
@@ -154,7 +150,6 @@ OUT=$(bash "$SCRIPT" --root "$BUDGET" --home "$TMP/nohome")
 assert_contains "the root alone is under budget" "$OUT" "BUDGET	.	20000	OK"
 assert_contains "the path sum trips the Codex budget" "$OUT" "BUDGET	deep	40000	OVER"
 assert_contains "and every directory below it inherits the sum" "$OUT" "BUDGET	deep/leaf	40007	OVER"
-
 
 HAZARD="$TMP/hazard"
 make_repo "$HAZARD"
@@ -194,7 +189,6 @@ assert_contains "a tracked docs directory is the detected home" "$OUT" "DOCSHOME
 OUT=$(bash "$SCRIPT" --root "$BUDGET" --home "$TMP/nohome")
 assert_contains "a repository with no docs directory reports absent" "$OUT" "DOCSHOME	docs	absent"
 
-
 COMMENT="$TMP/comment"
 make_repo "$COMMENT"
 mkdir -p "$COMMENT/oneline" "$COMMENT/multiline" "$COMMENT/clean"
@@ -214,11 +208,9 @@ assert_contains "a multi-line comment above the import is too" "$OUT" "DIR	multi
 assert_contains "a bare import is still plain shim" "$OUT" "DIR	clean	shim"
 assert_not_contains "and neither comment case is both-with-content" "$OUT" "both-with-content"
 
-
 OUT=$(bash "$SCRIPT" --root "$COMMENT/multiline" --home "$TMP/nohome")
 assert_contains "a subdirectory --root still reports the repository root" "$OUT" "DIR	.	shim"
 assert_contains "and still reports its siblings" "$OUT" "DIR	oneline	shim-with-comment"
-
 
 OWNED="$TMP/owned"
 make_repo "$OWNED"
@@ -234,7 +226,6 @@ OUT=$(bash "$SCRIPT" --root "$OWNED" --home "$TMP/nohome")
 assert_contains "a Claude CLAUDE.md under .github is planned" "$OUT" "DIR	.github	content-in-claude"
 assert_contains "a Claude CLAUDE.md under .cursor is planned" "$OUT" "DIR	.cursor	content-in-claude"
 assert_contains "and the Cursor file is left out of the Codex budget" "$OUT" "BUDGET	.cursor	7	OK"
-
 
 MENTION="$TMP/mention"
 make_repo "$MENTION"
@@ -256,7 +247,6 @@ assert_contains "and it is still reported as a PATHDET" "$OUT" "PATHDET	src/find
 assert_not_contains "a changelog is history, not a mention to triage" "$OUT" "MENTION	CHANGELOG.md"
 assert_not_contains "the instruction files themselves are not mentions" "$OUT" "MENTION	CLAUDE.md"
 
-
 CLEAN="$TMP/cleanrows"
 make_repo "$CLEAN"
 printf '# Root\n' >"$CLEAN/AGENTS.md"
@@ -274,7 +264,6 @@ assert_not_contains "a populated CITE kind reports no NONE row" "$OUT" "CITE	NON
 assert_not_contains "a populated PATHDET kind reports no NONE row" "$OUT" "PATHDET	NONE"
 assert_contains "while an empty one alongside it still does" "$OUT" "CASE	NONE"
 
-
 DOTC2="$TMP/dotclaude-mentions"
 make_repo "$DOTC2"
 mkdir -p "$DOTC2/.claude/rules" "$DOTC2/.claude/hooks"
@@ -291,7 +280,6 @@ assert_contains "a .claude settings file naming CLAUDE.md is a MENTION" "$OUT" "
 assert_contains "a .claude hook naming CLAUDE.md is a MENTION" "$OUT" "MENTION	.claude/hooks/bootstrap.sh:1"
 assert_contains "a .claude rule naming CLAUDE.md is a MENTION" "$OUT" "MENTION	.claude/rules/py.md:5"
 assert_not_contains "but .claude/CLAUDE.md is an instruction file, not a mention" "$OUT" "MENTION	.claude/CLAUDE.md"
-
 
 FLOOD="$TMP/flood"
 make_repo "$FLOOD"
@@ -325,7 +313,6 @@ OUT=$(bash "$SCRIPT" --root "$FLOOD" --home "$TMP/nohome" --expand-mentions)
 assert_contains "--expand-mentions lists them all" "$OUT" "MENTION	corpus/doc1.md:1"
 assert_not_contains "and prints no roll-up line" "$OUT" "14 rows"
 
-
 OUT=$(bash "$SCRIPT" --root "$FLOOD" --home "$TMP/fakehome")
 if command -v cygpath >/dev/null 2>&1; then
   assert_not_contains "a SUPPRESS path is not left in MSYS form" "$OUT" "SUPPRESS	/c/"
@@ -334,7 +321,6 @@ else
   CASE_NUM=$((CASE_NUM + 2))
   printf 'SKIP: SUPPRESS path form (no cygpath on this host; the path is passed through unchanged)\n'
 fi
-
 
 HEADCITE="$TMP/headcite"
 make_repo "$HEADCITE"
@@ -359,7 +345,6 @@ assert_contains "an .mdc file counts too" "$OUT" "CITE	.cursor/rules/d.mdc:1"
 assert_not_contains "a bare mention with no heading is not a CITE" "$OUT" "CITE	docs/plain.md"
 assert_contains "it stays a MENTION" "$OUT" "MENTION	docs/plain.md:1"
 
-
 HOOKS="$TMP/hooktrees"
 make_repo "$HOOKS"
 mkdir -p "$HOOKS/.lefthook" "$HOOKS/.husky" "$HOOKS/.githooks"
@@ -379,7 +364,6 @@ for d in .lefthook .husky .githooks; do
   assert_not_contains "$d is never rolled up" "$OUT" "MENTION	$d/	12 rows"
   assert_contains "and $d rows are listed" "$OUT" "MENTION	$d/h1.sh:1"
 done
-
 
 PINS="$TMP/pins"
 make_repo "$PINS"
@@ -406,7 +390,6 @@ assert_contains "a composite action under .github/actions is scanned" "$OUT" \
   "ACTION	.github/actions/review/action.yml:3"
 assert_contains "and the base-action subpath form is a pin" "$OUT" "claude-code-action/base-action@2261fcf"
 
-
 CLAUDEDIR="$TMP/claudedir"
 make_repo "$CLAUDEDIR"
 mkdir -p "$CLAUDEDIR/.claude/hooks"
@@ -424,7 +407,6 @@ assert_contains "a detector under .claude/ is reported" "$OUT" "PATHDET	.claude/
 assert_not_contains "the acknowledgement list is not its own detector" "$OUT" \
   "PATHDET	.claude/cutover-pathdet-ack.txt"
 
-
 DUPE="$TMP/dupeimport"
 make_repo "$DUPE"
 mkdir -p "$DUPE/twice"
@@ -437,7 +419,6 @@ commit_all "$DUPE"
 OUT=$(bash "$SCRIPT" --root "$DUPE" --home "$TMP/nohome")
 assert_not_contains "a doubled import is not reported as the target shape" "$OUT" "DIR	twice	shim	"
 assert_contains "it is reported as content to resolve" "$OUT" "DIR	twice	both-with-content"
-
 
 RULES="$TMP/rules"
 make_repo "$RULES"
@@ -453,14 +434,12 @@ assert_contains "RULES counts the files, the unscoped ones, and their bytes" "$O
 OUT=$(bash "$SCRIPT" --root "$HOOKS" --home "$TMP/nohome")
 assert_contains "a repo with no rules says so" "$OUT" "RULES	0	0	0"
 
-
 mkdir -p "$TMP/fakehome"
 OUT=$(bash "$SCRIPT" --root "$HAZARD" --home "$TMP/fakehome")
 assert_contains "an absent bare ~/CLAUDE.md is reported as absent" "$OUT" "CLAUDE.md	no"
 printf '# Home\n' >"$TMP/fakehome/CLAUDE.md"
 OUT=$(bash "$SCRIPT" --root "$HAZARD" --home "$TMP/fakehome")
 assert_contains "a present bare ~/CLAUDE.md is reported as present" "$OUT" "/CLAUDE.md	yes"
-
 
 BEFORE=$(cd "$HAZARD" && git status --porcelain)
 bash "$SCRIPT" --root "$HAZARD" --home "$TMP/fakehome" >/dev/null

@@ -4,8 +4,8 @@ set -uo pipefail
 _WT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_WT_DIR" == "${BASH_SOURCE[0]}" ]] && _WT_DIR=.
 case "$_WT_DIR" in
-/* | ?:[/\\]*) HOOK_DIR="$_WT_DIR" ;;
-*) HOOK_DIR="$(cd "$_WT_DIR" && pwd)" ;;
+  /* | ?:[/\\]*) HOOK_DIR="$_WT_DIR" ;;
+  *) HOOK_DIR="$(cd "$_WT_DIR" && pwd)" ;;
 esac
 # shellcheck source=hook-utils.sh
 source "$HOOK_DIR/hook-utils.sh"
@@ -57,8 +57,8 @@ root="${CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT:-}"
 # The single-quoted ${user_config token is matched literally: the unexpanded placeholder is the input.
 # shellcheck disable=SC2016
 case "$root" in
-*'${user_config'*) root="" ;;
-*) ;;
+  *'${user_config'*) root="" ;;
+  *) ;;
 esac
 
 helper="$HOOK_DIR/../scripts/worktree-create.sh"
@@ -98,28 +98,28 @@ path="$(bash "$helper" "${args[@]}")"
 status=$?
 
 case "$status" in
-0) ;;
-2)
-  gate::refuse \
-    "choose a worktree name git accepts as a branch — no '..', no trailing '.lock', no reserved name like HEAD" \
-    "the helper rejected the request as a usage error (exit 2) for name: $name"
-  ;;
-3)
-  gate::refuse \
-    'set the worktreeroot.path git config key (git config --global worktreeroot.path <dir>) or the worktree_root plugin option to a directory outside every repository and on the same drive as the repository (Windows), then retry' \
-    'the helper refused with exit 3 — no usable external root, a root inside a repository, or a cross-drive root on Windows'
-  ;;
-4)
-  gate::refuse \
-    "if the helper named a worktree or session holding the target or its branch, finish there or choose another name; if $repo_dir is not a git repository, there is nothing to isolate: for a background session, set worktree.bgIsolation to \"none\" in settings so it edits in place; --worktree and subagent isolation need a repository" \
-    "the helper refused with exit 4: $repo_dir is not a git repository, the target or its branch is held by another worktree or session, or git worktree add itself failed" \
-    'the helper or git message above this line is the authoritative detail'
-  ;;
-*)
-  gate::refuse \
-    'read the helper output above for the failure, then retry' \
-    "the helper exited $status, which is outside its documented 0/2/3/4 taxonomy"
-  ;;
+  0) ;;
+  2)
+    gate::refuse \
+      "choose a worktree name git accepts as a branch — no '..', no trailing '.lock', no reserved name like HEAD" \
+      "the helper rejected the request as a usage error (exit 2) for name: $name"
+    ;;
+  3)
+    gate::refuse \
+      'set the worktreeroot.path git config key (git config --global worktreeroot.path <dir>) or the worktree_root plugin option to a directory outside every repository and on the same drive as the repository (Windows), then retry' \
+      'the helper refused with exit 3 — no usable external root, a root inside a repository, or a cross-drive root on Windows'
+    ;;
+  4)
+    gate::refuse \
+      "if the helper named a worktree or session holding the target or its branch, finish there or choose another name; if $repo_dir is not a git repository, there is nothing to isolate: for a background session, set worktree.bgIsolation to \"none\" in settings so it edits in place; --worktree and subagent isolation need a repository" \
+      "the helper refused with exit 4: $repo_dir is not a git repository, the target or its branch is held by another worktree or session, or git worktree add itself failed" \
+      'the helper or git message above this line is the authoritative detail'
+    ;;
+  *)
+    gate::refuse \
+      'read the helper output above for the failure, then retry' \
+      "the helper exited $status, which is outside its documented 0/2/3/4 taxonomy"
+    ;;
 esac
 
 if [[ -z "$path" ]]; then

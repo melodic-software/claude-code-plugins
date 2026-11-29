@@ -5,6 +5,7 @@ this directory on sys.path and import from here. Parsing is exact — no
 ``.strip()`` on fence payloads — because a per-line strip is how indented-fence
 corruption and a load-bearing trailing space earned a clean quote-gate result.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -15,16 +16,27 @@ from typing import Callable, Iterator, List, NamedTuple, NoReturn, Optional, Tup
 
 sys.dont_write_bytecode = True
 sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib")
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        os.pardir,
+        os.pardir,
+        os.pardir,
+        "lib",
+    ),
 )
 from gates import failures, headings  # noqa: E402  (the plugin's shared gate primitives)
 
 MIN_PYTHON = (3, 9)
 
 CLAIM_LABEL = re.compile(r"^\*\*C(\d+)\.\*\*")
-ATX_H2 = headings.atx_heading(level=2, max_indent=0, title_required=True, trail=headings.TRAIL_WHITESPACE)
+ATX_H2 = headings.atx_heading(
+    level=2, max_indent=0, title_required=True, trail=headings.TRAIL_WHITESPACE
+)
 FENCE = headings.fence(chars="`", indent=headings.INDENT_SPACES_TABS)
-NONE_MARKERS = frozenset({"none", "n/a", "(none)", "no prompt snippets", "no snippets", "none."})
+NONE_MARKERS = frozenset(
+    {"none", "n/a", "(none)", "no prompt snippets", "no snippets", "none."}
+)
 ECHO_LIMIT = 50
 
 

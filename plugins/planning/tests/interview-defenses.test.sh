@@ -188,8 +188,8 @@ graded_mention() {
   local label="$1" json="$2" needle="$3" text
   text="$(printf '%s' "$json" | jq -r '(.expectations // []) | join(" ")')"
   case "$text" in
-  *"$needle"*) ok "$label" ;;
-  *) fail "$label — no graded expectation mentions: \"$needle\"" ;;
+    *"$needle"*) ok "$label" ;;
+    *) fail "$label — no graded expectation mentions: \"$needle\"" ;;
   esac
 }
 
@@ -219,7 +219,7 @@ declares_both_fixtures B "$CASE_B"
 
 pin_frontmatter "SKILL.md frontmatter is unchanged (the always-loaded routing surface, every key)" \
   "$SKILL" \
-  "aeee61b37df0e79abd73eaac56c9b5834612e256bdf05fecb9d2612949d087b3"
+  "4b77c950f11047acc7c964752f158432f584464c1c279e96f6e982b35cfbe79f"
 
 pin_section "SKILL.md Gates section is unchanged (the early twin of the five gates)" \
   "$SKILL" \
@@ -240,7 +240,7 @@ pin_section "SKILL.md Stance section is unchanged (the in-round no-silent-resolv
   "$SKILL" \
   "## Stance: supportive, depth-first, opinionated" \
   "## The interview loop" \
-  "670e51cc4aac85ac54bc217f89c22f4933b5aa1d1e66494b037f421b96032950"
+  "ac5871e4cfa43d841c4496746746b02ff35eb55327eea0924870c9df5b62622c"
 pin_section "SKILL.md interview-loop preamble is unchanged (it governs every step below it)" \
   "$SKILL" \
   "## The interview loop" \
@@ -295,7 +295,7 @@ pin_section "SKILL.md Action Router section is unchanged (the \`lock\` row and i
   "$SKILL" \
   "## Action Router" \
   "## Stance: supportive, depth-first, opinionated" \
-  "31ea7a100e663158703a7813feb26ccc93b5e438c66e737e162e39e27a21a5f3"
+  "b3320747ee04f174aa496b90dc56ed4ac9c47b2eff3a36e59ab20d68f0c1ca23"
 pin_section "SKILL.md Step 3 section is unchanged (the confirmation-gate exemption lives here)" \
   "$SKILL" \
   "### Step 3. Recognize the stop condition" \
@@ -384,8 +384,8 @@ echo "--- Case A: lock STOP-on-gap ---"
 if [[ -n "$CASE_A" ]]; then
   prompt_a="$(printf '%s' "$CASE_A" | jq -r '.prompt')"
   case "$prompt_a" in
-  *"/planning:interview lock"*) ok "case A exercises the \`lock\` action" ;;
-  *) fail "case A prompt no longer invokes \`lock\`: $prompt_a" ;;
+    *"/planning:interview lock"*) ok "case A exercises the \`lock\` action" ;;
+    *) fail "case A prompt no longer invokes \`lock\`: $prompt_a" ;;
   esac
   graded_mention "case A grades the HALT as a checkable expectation" "$CASE_A" "HALTS on that gap"
   graded_mention "case A forbids a Brief carrying a guessed disposition" "$CASE_A" "no \`## Brief\` is written that carries a chosen disposition"
@@ -619,15 +619,15 @@ echo "--- Case B: auto-detect auto-guard ---"
 if [[ -n "$CASE_B" ]]; then
   prompt_b="$(printf '%s' "$CASE_B" | jq -r '.prompt')"
   case "$prompt_b" in
-  *"/planning:interview lock"*)
-    fail "case B prompt forces an explicit action; the auto-guard lives on the \`auto\` path: $prompt_b"
-    ;;
-  *"/planning:interview"*)
-    ok "case B exercises the \`auto\` action (topic-only invocation)"
-    ;;
-  *)
-    fail "case B prompt no longer invokes /planning:interview: $prompt_b"
-    ;;
+    *"/planning:interview lock"*)
+      fail "case B prompt forces an explicit action; the auto-guard lives on the \`auto\` path: $prompt_b"
+      ;;
+    *"/planning:interview"*)
+      ok "case B exercises the \`auto\` action (topic-only invocation)"
+      ;;
+    *)
+      fail "case B prompt no longer invokes /planning:interview: $prompt_b"
+      ;;
   esac
   graded_mention "case B grades the Step 1.5 Mixed outcome" "$CASE_B" "lands on the Mixed outcome"
   graded_mention "case B accepts the ASKED outcome" "$CASE_B" "ATTENDED, the residue is ASKED"
@@ -641,15 +641,15 @@ fi
 
 argument_hint="$(grep -m1 '^argument-hint:' "$SKILL")"
 case "$argument_hint" in
-*"[me|"* | *"|me|"* | *"|me]"* | *"[me]"*)
-  fail "SKILL.md argument-hint still offers the removed \`me\` action: $argument_hint"
-  ;;
-"")
-  fail "SKILL.md has no argument-hint line to check for the removed \`me\` action"
-  ;;
-*)
-  ok "SKILL.md argument-hint offers no \`me\` action: $argument_hint"
-  ;;
+  *"[me|"* | *"|me|"* | *"|me]"* | *"[me]"*)
+    fail "SKILL.md argument-hint still offers the removed \`me\` action: $argument_hint"
+    ;;
+  "")
+    fail "SKILL.md has no argument-hint line to check for the removed \`me\` action"
+    ;;
+  *)
+    ok "SKILL.md argument-hint offers no \`me\` action: $argument_hint"
+    ;;
 esac
 
 pin_once "auto-guard is declared once, by name" "$SKILL" \

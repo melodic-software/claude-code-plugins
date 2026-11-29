@@ -4,7 +4,7 @@
 set -euo pipefail
 
 mkdir -p logs infra/iam
-cat > logs/invoice-export-2026-11-05.log <<'LOG'
+cat >logs/invoice-export-2026-11-05.log <<'LOG'
 2026-11-05T02:00:01Z INFO  invoice-export starting run=nightly batch=2026-11-04
 2026-11-05T02:00:03Z INFO  fetched 1284 invoices from billing-db
 2026-11-05T02:00:04Z WARN  invoice INV-20931 has no customer email; exporting anyway
@@ -14,7 +14,7 @@ cat > logs/invoice-export-2026-11-05.log <<'LOG'
 2026-11-05T02:00:11Z ERROR run=nightly status=failed exit=3
 LOG
 
-cat > infra/iam/invoice-export-nightly.json <<'JSON'
+cat >infra/iam/invoice-export-nightly.json <<'JSON'
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -34,7 +34,7 @@ cat > infra/iam/invoice-export-nightly.json <<'JSON'
 }
 JSON
 
-cat > infra/README.md <<'MD'
+cat >infra/README.md <<'MD'
 # infra
 
 IAM policies live in `iam/`. Apply a changed policy with `make apply-iam ROLE=<role name>`.

@@ -43,7 +43,9 @@ def widen(line: str) -> str:
     fields = line[2:].split("|")
     if len(fields) < 4 or not fields[3].strip().startswith("sources:"):
         return line
-    globs = [g.strip() for g in fields[3].strip()[len("sources:") :].split(",") if g.strip()]
+    globs = [
+        g.strip() for g in fields[3].strip()[len("sources:") :].split(",") if g.strip()
+    ]
     wide: list[str] = []
     for glob in globs:
         m = SKILL_GLOB.fullmatch(glob)
@@ -57,8 +59,14 @@ def widen(line: str) -> str:
 def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str]]:
     """(pull request number, commit) for each merge on ref's first-parent line in the window."""
     out = af.git(
-        top, "log", "--first-parent", f"--since={days} days ago", "--format=%H %s",
-        "--end-of-options", ref, "--",
+        top,
+        "log",
+        "--first-parent",
+        f"--since={days} days ago",
+        "--format=%H %s",
+        "--end-of-options",
+        ref,
+        "--",
     )
     prs = []
     for line in out.decode(errors="replace").splitlines():
@@ -71,8 +79,17 @@ def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str]]:
 
 def changed_files(top: str, sha: str) -> list[str]:
     out = af.git(
-        top, "diff", "--name-only", "--no-renames", "-z", "--no-ext-diff", "--no-textconv",
-        "--end-of-options", f"{sha}^", sha, "--",
+        top,
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--end-of-options",
+        f"{sha}^",
+        sha,
+        "--",
     )
     return sorted({os.fsdecode(p) for p in out.split(b"\0") if p})
 
@@ -84,7 +101,9 @@ def features(skill_dir: str, lines: list[str], files: list[str]) -> list[str]:
 
 
 def count(repo: str, ref: str, days: int, hub: str) -> dict:
-    top = os.path.realpath(os.fsdecode(af.git(repo, "rev-parse", "--show-toplevel").rstrip(b"\n")))
+    top = os.path.realpath(
+        os.fsdecode(af.git(repo, "rev-parse", "--show-toplevel").rstrip(b"\n"))
+    )
     hub_path = os.path.realpath(os.path.join(top, hub))
     try:
         with open(hub_path, encoding="utf-8") as f:
@@ -96,12 +115,14 @@ def count(repo: str, ref: str, days: int, hub: str) -> dict:
     rows = []
     for number, sha in merged_prs(top, ref, days):
         files = changed_files(top, sha)
-        rows.append({
-            "pr": number,
-            "commit": sha,
-            "current": features(skill_dir, current, files),
-            "wider": features(skill_dir, wider, files),
-        })
+        rows.append(
+            {
+                "pr": number,
+                "commit": sha,
+                "current": features(skill_dir, current, files),
+                "wider": features(skill_dir, wider, files),
+            }
+        )
     totals = {
         name: {
             "prs_driven": sum(1 for r in rows if r[name]),
@@ -109,7 +130,14 @@ def count(repo: str, ref: str, days: int, hub: str) -> dict:
         }
         for name in ("current", "wider")
     }
-    return {"ref": ref, "days": days, "hub": hub, "prs": len(rows), "totals": totals, "rows": rows}
+    return {
+        "ref": ref,
+        "days": days,
+        "hub": hub,
+        "prs": len(rows),
+        "totals": totals,
+        "rows": rows,
+    }
 
 
 def report(result: dict) -> str:

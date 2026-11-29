@@ -777,11 +777,15 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
             "trusted_actors_source: standards\nstandards_repository: example-org/standards\n"
         )
         _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
-        _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c")
+        _git(
+            self.base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c"
+        )
         read = skip.merge_policy
         seen = []
         for text in ('{"version": 1}', '{"version": 1, "actors": []}'):
-            with mock.patch.object(read, "standards_file", return_value=text) as standards:
+            with mock.patch.object(
+                read, "standards_file", return_value=text
+            ) as standards:
                 seen.append(skip.main_inputs(self.base)[skip.STANDARDS_INPUT])
             standards.assert_called_once_with(
                 "example-org/standards", read.STANDARDS_TRUSTED_ACTORS
@@ -798,7 +802,9 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
             "trusted_actors_source: standards\n"
         )
         _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
-        _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c")
+        _git(
+            self.base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c"
+        )
         with self.assertRaisesRegex(RuntimeError, "standards_repository"):
             skip.main_inputs(self.base)
 
@@ -812,11 +818,22 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
             with self.subTest(team=team):
                 (self.base / "docs/conventions/source-control.yaml").write_text(team)
                 _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
-                _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c")
+                _git(
+                    self.base,
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "user.name=t",
+                    "commit",
+                    "-qm",
+                    "c",
+                )
                 read = skip.merge_policy
                 with mock.patch.object(read, "standards_file") as standards:
                     if expected is None:
-                        with self.assertRaisesRegex(RuntimeError, "trusted_actors_source"):
+                        with self.assertRaisesRegex(
+                            RuntimeError, "trusted_actors_source"
+                        ):
                             skip.main_inputs(self.base)
                     else:
                         inputs = skip.main_inputs(self.base)

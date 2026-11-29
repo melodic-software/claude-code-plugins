@@ -33,6 +33,7 @@ type World = {
   clock?: any
   runs: (readonly string[])[]
   gitCommonDir?: string
+  toplevel?: string
   appends: string[]
   submits: string[]
   aborts: string[]
@@ -46,6 +47,7 @@ const world = (on: any, env: Record<string, string> = {}, hasProcess = true) => 
     if (!hasProcess) throw new Error('process.run is not available on this surface')
     if (e.argv[1] === TEAM_SCRIPT) return { value: { exitCode: 0, stdout: JSON.stringify(w.team ?? { observer: {}, guidance: '', notes: [] }), stderr: '' } }
     w.runs.push(e.argv)
+    if (e.argv[0] === 'git' && e.argv.includes('--show-toplevel')) return { value: w.toplevel ? { exitCode: 0, stdout: `${w.toplevel}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
     if (e.argv[0] === 'git') return { value: w.gitCommonDir ? { exitCode: 0, stdout: `${w.gitCommonDir}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
     if ((e.argv[2] as string).includes('rmSync')) return { value: { exitCode: 0, stdout: '', stderr: '' } }
     const path = e.argv[3] as string
@@ -123,7 +125,7 @@ const complete = async ($: any, turnId: string, extra: object = {}) => {
 }
 const bash = ($: any) => $.tool.call({ tool: 'Bash', command: 'true' })
 const person = ($: any) => $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
-const live = (w: World) => (w.files[LIVE] ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
+const live = (w: World, sid = SID) => (w.files[`${DATA}/session-flow-observer/live-${sid}.jsonl`] ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
 const ledgerFiles = (w: World) => Object.keys(w.files).filter(f => f.startsWith(`${LEDGERS}/`))
 const answer = (text: string) => async () => ({ isAnswered: true, text, usage: USAGE })
 
@@ -532,13 +534,13 @@ test('each check records its usage', async ($, on) => {
   expect(live(w)[0]).toMatchObject({ trigger: 'step', turnId: 't1', step: 6, outcome: 'none', usage: USAGE })
 })
 
-test('a shown check row records the finding category', async ($, on) => {
+test('a shown check row records the finding category and key', async ($, on) => {
   const w = world(on)
   w.replies.push(answer('finding: Skipped the second ask.\ncategory: request\nrule: the person asked two things\nevidence: only one answered'))
   await start($)
   await turn($, 't1')
   await steps($, 't1', 6)
-  expect(live(w).find(r => (r as { trigger?: string }).trigger === 'step')).toMatchObject({ trigger: 'step', outcome: 'shown', category: 'request' })
+  expect(live(w).find(r => (r as { trigger?: string }).trigger === 'step')).toMatchObject({ trigger: 'step', outcome: 'shown', category: 'request', key: '287f34a1' })
 })
 
 test('a parse_failed check row records the reason and field lengths, never the reply text', async ($, on) => {
@@ -760,7 +762,7 @@ test('auto-send during a running turn appends the plugin-voice note and starts n
   await ui.unmount()
 })
 
-test('auto-send while idle starts one observer turn, and a finding after it appends instead', AUTO_IDLE, async ($, on) => {
+test('auto-send while idle starts one observer turn, and a finding after it starts one follow-up turn', AUTO_IDLE, async ($, on) => {
   const w = world(on)
   await start($)
   await idleFinding($, w, 't1')
@@ -771,8 +773,8 @@ test('auto-send while idle starts one observer turn, and a finding after it appe
   await bash($)
   await complete($, 't2', { usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 0, model: 'm' } })
   await settle()
-  expect(w.submits.length).toBe(1)
-  expect(w.appends.length).toBe(1)
+  expect([w.submits.length, w.appends.length]).toEqual([2, 0])
+  expect(live(w).filter(r => r.answer === 'auto_sent')[1]).toMatchObject({ delivery: 'submit', held: 1 })
   expect(live(w).find(r => r.observerTurn === 't2')).toMatchObject({ usage: { output_tokens: 2 } })
 })
 
@@ -906,11 +908,13 @@ test('a gate finding is redacted before its row and its refusal note', GATE, asy
 
 const HARNESS = { options: { observer_harness_check: true, observer_step_check: false } }
 const HOOK_LOG = `${PROJECT}/.observability/claude/sessions/${SID}.jsonl`
+const measure = ($: any, tokens: number, percent = 10, rateLimits: object[] = []) => $.session.measure({ context: { tokens, window: 1_000_000, percent }, rateLimits, changed: ['context'] }).then(settle)
 
-test('harness checks read the hook log at turn end and context from session.measure, call no model, and reach the ledger and band', HARNESS, async ($, on) => {
+test('harness checks read the hook log at turn end and context from session.measure, call no model, and reach the ledger and band with a command in the repository root', HARNESS, async ($, on) => {
   const w = world(on)
   on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
   on('session.info', () => ({ value: { platform: 'wsl' } }))
+  w.toplevel = '/repo'
   w.files[HOOK_LOG] = [100, 200, 300, 9000, 9400].map(ms => JSON.stringify({ source: 'envelope', hook: 'merge-guard', duration_ms: ms })).join('\n')
   await start($)
   await turn($, 't1')
@@ -919,12 +923,11 @@ test('harness checks read the hook log at turn end and context from session.meas
   expect(live(w)).toContainEqual(expect.objectContaining({ harness: 'hook-latency' }))
   const ledger = ledgerFiles(w).find(f => f.endsWith('.md'))!
   expect(w.files[ledger]).toContain('(harness)')
-  expect(w.files[ledger]).toContain("Fix: profile and speed up the hook in a dedicated session: cd '/proj' && claude -n hook-merge-guard")
+  expect(w.files[ledger]).toContain("Fix: profile and speed up the hook in a dedicated session: cd '/repo' && claude -n hook-merge-guard")
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /observer · harness \(hook-latency\) · Hook merge-guard is slow/ })).toBeDefined()
   await ui.unmount()
-  await $.session.measure({ context: { tokens: 600_000, window: 1_000_000, percent: 60 }, rateLimits: [], changed: ['context'] })
-  await settle()
+  await measure($, 600_000, 60)
   expect(live(w)).toContainEqual(expect.objectContaining({ harness: 'context' }))
   expect(w.forks).toEqual([])
 })
@@ -985,6 +988,18 @@ test('the default branch team layer adds repository guidance and wins over the u
   expect(live(w).find(r => r.answer === 'option_invalid')).toMatchObject({ key: 'team:codify_threshold' })
 })
 
+test('a team file the reader could not parse is recorded with its note, and the user options stand', { options: { observer_skill_check: false } }, async ($, on) => {
+  const w = world(on)
+  w.team = { observer: {}, guidance: '', notes: ['session-flow.yaml: unterminated flow sequence'] }
+  await start($)
+  await settle()
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect(live(w).find(r => r.answer === 'team_unread')).toMatchObject({ note: 'session-flow.yaml: unterminated flow sequence' })
+  expect(live(w).some(r => r.answer === 'option_invalid')).toBe(false)
+  expect(w.forks[0]).not.toContain('- skill: ')
+})
+
 test('a live finding routed to a session gets a ready command and is never auto-sent; an issue one is sent', AUTO, async ($, on) => {
   const w = world(on)
   w.replies.push(answer(`${FINDING}\nfix: session`))
@@ -1034,4 +1049,31 @@ test('after /clear the codify count reads the ended session as another session',
   await steps($, 't2', 6)
   const ledgers = ledgerFiles(w).map(f => w.files[f] ?? '').join('\n')
   expect(ledgers).toContain('A rule was broken in 3 observer findings across 3 sessions')
+})
+
+
+test('after /clear the first turn of the new session is not scored as a cache miss, and later harness rows go to the new session\'s file', HARNESS, async ($, on) => {
+  const w = world(on)
+  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  await start($)
+  for (const [sid, turnId, cacheWritten, tokens] of [[SID, 't1', 20_000, 100_000], ['sess-2', 't2', 160_000, 110_000], ['sess-2', 't3', 160_000, 120_000]] as const) {
+    w.sid = sid
+    await turn($, turnId)
+    await complete($, turnId, { usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1000, cache_creation_input_tokens: cacheWritten } })
+    await measure($, tokens)
+  }
+  expect(live(w).some(r => r.harness === 'cache-miss')).toBe(false)
+  expect(live(w, 'sess-2').filter(r => r.harness === 'cache-miss')).toEqual([expect.objectContaining({ cause: 'prefix-change', rewritten: 150_000 })])
+})
+
+test('a resumed session does not show its context crossing or rate-limit window again', HARNESS, async ($, on) => {
+  const w = world(on)
+  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  const window = (resetsAt: string) => [{ kind: 'five_hour', percentUsed: 85, resetsAt }]
+  await start($)
+  await measure($, 600_000, 60, window('r1'))
+  await start($)
+  await measure($, 610_000, 61, window('r1'))
+  await measure($, 800_000, 80, window('r2'))
+  expect(live(w).filter(r => r.harness === 'context' || r.harness === 'rate-limit').map(r => r.subject)).toEqual(['600000 tokens, 60% of the window', 'five_hour: 85% used, resets r1', '800000 tokens, 80% of the window', 'five_hour: 85% used, resets r2'])
 })

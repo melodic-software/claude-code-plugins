@@ -45,6 +45,7 @@ STUCK_JSON=""
 TOUCH_DAYS="2"
 TOUCH_JSON=""
 STATUS_JSON=""
+NATIVE_STATUS_JSON=""
 OWNER_LOGIN_ARG=""
 LANE_IDENTITY_ARG=""
 HOLD_LABEL="needs-human"
@@ -126,7 +127,7 @@ Usage: morning-brief.sh [options]
   --config-home DIR                 convention home holding work-items.yaml
   --help                            print this help
 Fixture flags (skip the network): --now, --counts-json, --repo-labels-json, --pr-json, --behind-json,
-  --decisions-json, --telemetry-json, --merged-json, --agent-decided-json, --stuck-json, --touch-json, --status-json,
+  --decisions-json, --telemetry-json, --merged-json, --agent-decided-json, --stuck-json, --touch-json, --status-json, --native-status-json,
   --lane-runs-json, --lane-annotations-json, --billing-usage-json, --billing-budgets-json, --azure-json, --org-scan-json
 
 Exit 0 every section read; 3 invalid argument; 4 gh or jq missing, or no repo; 5 every section unreadable;
@@ -177,110 +178,111 @@ take() {
   local kind="$1" var="$2" flag="$3" value="${4:-}"
   require_value "$flag" "$value"
   case "$kind" in
-  file) require_file "$flag" "$value" ;;
-  uint)
-    require_uint "$flag" "$value"
-    value="$((10#$value))"
-    ;;
-  percent)
-    require_percent "$flag" "$value"
-    value="$((10#$value))"
-    ;;
-  amount) require_amount "$flag" "$value" ;;
-  *) ;;
+    file) require_file "$flag" "$value" ;;
+    uint)
+      require_uint "$flag" "$value"
+      value="$((10#$value))"
+      ;;
+    percent)
+      require_percent "$flag" "$value"
+      value="$((10#$value))"
+      ;;
+    amount) require_amount "$flag" "$value" ;;
+    *) ;;
   esac
   printf -v "$var" '%s' "$value"
 }
 
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --repo)
-    take text REPO "$@"
-    REPO_SOURCE="--repo"
-    ;;
-  --telemetry-issue) take text TELEMETRY_ISSUE "$@" ;;
-  --queue-labels) take text QUEUE_LABELS_ARG "$@" ;;
-  --decision-label) take text DECISION_LABEL_ARG "$@" ;;
-  --stale-hours) take uint STALE_HOURS "$@" ;;
-  --rec-maxlen) take uint REC_MAXLEN "$@" ;;
-  --stranded-days) take uint STRANDED_DAYS "$@" ;;
-  --stuck-days) take uint STUCK_DAYS "$@" ;;
-  --landed-sample) take uint LANDED_SAMPLE "$@" ;;
-  --stuck-limit) take uint STUCK_LIMIT "$@" ;;
-  --data-dir)
-    require_value "$1" "${2:-}"
-    abs_re='^(/|[A-Za-z]:[/\\])' dotdot_re='(^|[/\\])\.\.([/\\]|$)'
-    [[ "$2" =~ $abs_re && ! "$2" =~ $dotdot_re && "$2" != *[[:cntrl:]]* ]] || {
-      printf 'morning-brief: --data-dir must be an absolute path with no .. segment or control character\n' >&2
+    -h | --help) usage ;;
+    --repo)
+      take text REPO "$@"
+      REPO_SOURCE="--repo"
+      ;;
+    --telemetry-issue) take text TELEMETRY_ISSUE "$@" ;;
+    --queue-labels) take text QUEUE_LABELS_ARG "$@" ;;
+    --decision-label) take text DECISION_LABEL_ARG "$@" ;;
+    --stale-hours) take uint STALE_HOURS "$@" ;;
+    --rec-maxlen) take uint REC_MAXLEN "$@" ;;
+    --stranded-days) take uint STRANDED_DAYS "$@" ;;
+    --stuck-days) take uint STUCK_DAYS "$@" ;;
+    --landed-sample) take uint LANDED_SAMPLE "$@" ;;
+    --stuck-limit) take uint STUCK_LIMIT "$@" ;;
+    --data-dir)
+      require_value "$1" "${2:-}"
+      abs_re='^(/|[A-Za-z]:[/\\])' dotdot_re='(^|[/\\])\.\.([/\\]|$)'
+      [[ "$2" =~ $abs_re && ! "$2" =~ $dotdot_re && "$2" != *[[:cntrl:]]* ]] || {
+        printf 'morning-brief: --data-dir must be an absolute path with no .. segment or control character\n' >&2
+        exit 3
+      }
+      DATA_DIR_ARG="$2"
+      ;;
+    --pr-limit) take uint PR_LIMIT "$@" ;;
+    --lane-workflows) take text LANE_WORKFLOWS_ARG "$@" ;;
+    --lane-read-limit) take uint LANE_READ_LIMIT "$@" ;;
+    --max-turns-hits) take uint MAX_TURNS_HITS "$@" ;;
+    --org)
+      require_value "$1" "${2:-}"
+      is_owner "$2" || {
+        printf 'morning-brief: --org requires a GitHub owner name (letters, digits, inner hyphens)\n' >&2
+        exit 3
+      }
+      ORG_ARG="$2"
+      ORG_FLAG=1
+      ;;
+    --subscription)
+      take text SUBSCRIPTION_ARG "$@"
+      SUBSCRIPTION_FLAG=1
+      ;;
+    --config-home) take text CONFIG_HOME_ARG "$@" ;;
+    --actions-included-minutes) take amount ACTIONS_INCLUDED_MINUTES "$@" ;;
+    --actions-included-storage-gb) take amount ACTIONS_INCLUDED_STORAGE_GB "$@" ;;
+    --usage-alert-percent) take percent USAGE_ALERT_PERCENT "$@" ;;
+    --log-cap-alert-percent) take percent LOG_CAP_ALERT_PERCENT "$@" ;;
+    --forecast-alert) take amount FORECAST_ALERT "$@" ;;
+    --required-budgets) take text REQUIRED_BUDGETS_ARG "$@" ;;
+    --anomaly-alert) take text ANOMALY_ALERT "$@" ;;
+    --expiry-days) take uint EXPIRY_DAYS "$@" ;;
+    --allowed-collaborators) take text ALLOWED_COLLABORATORS_ARG "$@" ;;
+    --workflow-read-limit) take uint WORKFLOW_READ_LIMIT "$@" ;;
+    --now) take text NOW_ISO "$@" ;;
+    --touch-days)
+      take uint TOUCH_DAYS "$@"
+      ((TOUCH_DAYS >= 1)) || {
+        printf 'morning-brief: --touch-days must be 1 or more\n' >&2
+        exit 3
+      }
+      ;;
+    --owner-login) take text OWNER_LOGIN_ARG "$@" ;;
+    --lane-identity) take text LANE_IDENTITY_ARG "$@" ;;
+    --hold-label) take text HOLD_LABEL "$@" ;;
+    --repo-labels-json) take file REPO_LABELS_JSON "$@" ;;
+    --counts-json) take file COUNTS_JSON "$@" ;;
+    --pr-json) take file PR_JSON "$@" ;;
+    --behind-json) take file BEHIND_JSON "$@" ;;
+    --decisions-json) take file DECISIONS_JSON "$@" ;;
+    --telemetry-json) take file TELEMETRY_JSON "$@" ;;
+    --merged-json) take file MERGED_JSON "$@" ;;
+    --agent-decided-json) take file AGENT_DECIDED_JSON "$@" ;;
+    --stuck-json) take file STUCK_JSON "$@" ;;
+    --touch-json) take file TOUCH_JSON "$@" ;;
+    --status-json) take file STATUS_JSON "$@" ;;
+    --native-status-json) take file NATIVE_STATUS_JSON "$@" ;;
+    --lane-runs-json) take file LANE_RUNS_JSON "$@" ;;
+    --lane-annotations-json) take file LANE_ANNOTATIONS_JSON "$@" ;;
+    --billing-usage-json) take file BILLING_USAGE_JSON "$@" ;;
+    --billing-budgets-json) take file BILLING_BUDGETS_JSON "$@" ;;
+    --org-scan-json) take file ORG_SCAN_JSON "$@" ;;
+    --azure-json) take file AZURE_JSON "$@" ;;
+    -*)
+      printf 'morning-brief: unknown flag %q (use --help)\n' "$1" >&2
       exit 3
-    }
-    DATA_DIR_ARG="$2"
-    ;;
-  --pr-limit) take uint PR_LIMIT "$@" ;;
-  --lane-workflows) take text LANE_WORKFLOWS_ARG "$@" ;;
-  --lane-read-limit) take uint LANE_READ_LIMIT "$@" ;;
-  --max-turns-hits) take uint MAX_TURNS_HITS "$@" ;;
-  --org)
-    require_value "$1" "${2:-}"
-    is_owner "$2" || {
-      printf 'morning-brief: --org requires a GitHub owner name (letters, digits, inner hyphens)\n' >&2
+      ;;
+    *)
+      printf 'morning-brief: unexpected argument %q\n' "$1" >&2
       exit 3
-    }
-    ORG_ARG="$2"
-    ORG_FLAG=1
-    ;;
-  --subscription)
-    take text SUBSCRIPTION_ARG "$@"
-    SUBSCRIPTION_FLAG=1
-    ;;
-  --config-home) take text CONFIG_HOME_ARG "$@" ;;
-  --actions-included-minutes) take amount ACTIONS_INCLUDED_MINUTES "$@" ;;
-  --actions-included-storage-gb) take amount ACTIONS_INCLUDED_STORAGE_GB "$@" ;;
-  --usage-alert-percent) take percent USAGE_ALERT_PERCENT "$@" ;;
-  --log-cap-alert-percent) take percent LOG_CAP_ALERT_PERCENT "$@" ;;
-  --forecast-alert) take amount FORECAST_ALERT "$@" ;;
-  --required-budgets) take text REQUIRED_BUDGETS_ARG "$@" ;;
-  --anomaly-alert) take text ANOMALY_ALERT "$@" ;;
-  --expiry-days) take uint EXPIRY_DAYS "$@" ;;
-  --allowed-collaborators) take text ALLOWED_COLLABORATORS_ARG "$@" ;;
-  --workflow-read-limit) take uint WORKFLOW_READ_LIMIT "$@" ;;
-  --now) take text NOW_ISO "$@" ;;
-  --touch-days)
-    take uint TOUCH_DAYS "$@"
-    ((TOUCH_DAYS >= 1)) || {
-      printf 'morning-brief: --touch-days must be 1 or more\n' >&2
-      exit 3
-    }
-    ;;
-  --owner-login) take text OWNER_LOGIN_ARG "$@" ;;
-  --lane-identity) take text LANE_IDENTITY_ARG "$@" ;;
-  --hold-label) take text HOLD_LABEL "$@" ;;
-  --repo-labels-json) take file REPO_LABELS_JSON "$@" ;;
-  --counts-json) take file COUNTS_JSON "$@" ;;
-  --pr-json) take file PR_JSON "$@" ;;
-  --behind-json) take file BEHIND_JSON "$@" ;;
-  --decisions-json) take file DECISIONS_JSON "$@" ;;
-  --telemetry-json) take file TELEMETRY_JSON "$@" ;;
-  --merged-json) take file MERGED_JSON "$@" ;;
-  --agent-decided-json) take file AGENT_DECIDED_JSON "$@" ;;
-  --stuck-json) take file STUCK_JSON "$@" ;;
-  --touch-json) take file TOUCH_JSON "$@" ;;
-  --status-json) take file STATUS_JSON "$@" ;;
-  --lane-runs-json) take file LANE_RUNS_JSON "$@" ;;
-  --lane-annotations-json) take file LANE_ANNOTATIONS_JSON "$@" ;;
-  --billing-usage-json) take file BILLING_USAGE_JSON "$@" ;;
-  --billing-budgets-json) take file BILLING_BUDGETS_JSON "$@" ;;
-  --org-scan-json) take file ORG_SCAN_JSON "$@" ;;
-  --azure-json) take file AZURE_JSON "$@" ;;
-  -*)
-    printf 'morning-brief: unknown flag %q (use --help)\n' "$1" >&2
-    exit 3
-    ;;
-  *)
-    printf 'morning-brief: unexpected argument %q\n' "$1" >&2
-    exit 3
-    ;;
+      ;;
   esac
   shift 2
 done
@@ -354,11 +356,11 @@ config_value() {
     fi
     [[ -n "$value" ]] || continue
     case "$kind" in
-    uint) [[ "$value" =~ ^[0-9]+$ ]] ;;
-    percent) is_percent "$value" ;;
-    owner) is_owner "$value" ;;
-    amount) [[ "$value" =~ ^[0-9]+(\.[0-9]+)?$ ]] ;;
-    *) [[ "$value" != *[[:cntrl:]]* ]] ;;
+      uint) [[ "$value" =~ ^[0-9]+$ ]] ;;
+      percent) is_percent "$value" ;;
+      owner) is_owner "$value" ;;
+      amount) [[ "$value" =~ ^[0-9]+(\.[0-9]+)?$ ]] ;;
+      *) [[ "$value" != *[[:cntrl:]]* ]] ;;
     esac || {
       printf 'morning-brief: %s: morning_brief.%s has an invalid value (%q); the default is used\n' "$file" "$key" "${value//$'\001'/}" >&2
       COST_SETTING_LAYERS+=("$key=default (invalid in $file)")
@@ -542,10 +544,10 @@ repo_from_git_remote() {
   url="${url%.git}"
   url="${url%/}"
   case "$url" in
-  *github.com[:/]*)
-    url="${url##*github.com[:/]}"
-    ;;
-  *) return 1 ;;
+    *github.com[:/]*)
+      url="${url##*github.com[:/]}"
+      ;;
+    *) return 1 ;;
   esac
   [[ "$url" == */* && "$url" != */*/* ]] || return 1
   printf '%s' "$url"
@@ -883,6 +885,84 @@ search_zero_unconfirmed() {
   [[ "$total" != "0" ]]
 }
 
+NATIVE_STATUS_PAGE_LIMIT=10
+print_native_statuses() {
+  local defs_file="$WORK/native-defs.json" issues_file="$WORK/native-issues.json" capped=0
+  if [[ -n "$NATIVE_STATUS_JSON" ]]; then
+    if jq -e 'type == "object" and has("issues")' "$NATIVE_STATUS_JSON" >/dev/null 2>&1; then
+      jq -c '.statuses // []' "$NATIVE_STATUS_JSON" >"$defs_file" 2>/dev/null || return 0
+      jq -c '.issues // []' "$NATIVE_STATUS_JSON" >"$issues_file" 2>/dev/null || return 0
+      jq -e '.capped == true' "$NATIVE_STATUS_JSON" >/dev/null 2>&1 && capped=1
+    elif jq -e 'type == "array"' "$NATIVE_STATUS_JSON" >/dev/null 2>&1; then
+      printf '[]\n' >"$defs_file"
+      cp "$NATIVE_STATUS_JSON" "$issues_file"
+    else
+      return 0
+    fi
+  elif [[ -n "$COUNTS_JSON" || -z "$REPO" ]]; then
+    return 0
+  else
+    gh_read "$defs_file" api "repos/$REPO/planning-statuses" || return 0
+    jq -e 'type == "array" and length > 0' "$defs_file" >/dev/null 2>&1 || return 0
+    local page=1 page_len url
+    printf '[]\n' >"$issues_file"
+    while :; do
+      url="repos/$REPO/issues?state=open&per_page=100"
+      ((page > 1)) && url+="&page=$page"
+      gh_read "$WORK/native.page" api "$url" || return 0
+      page_len="$(jq -e 'if type == "array" then length else error end' "$WORK/native.page" 2>/dev/null)" || return 0
+      jq -cs '.[0] + [.[1][] | select(has("pull_request") | not) | {number, status: (.status // null), sub_issues_summary: (.sub_issues_summary // null)}]' \
+        "$issues_file" "$WORK/native.page" >"$issues_file.next" 2>/dev/null || return 0
+      mv "$issues_file.next" "$issues_file"
+      ((page_len == 100)) || break
+      if ((page >= NATIVE_STATUS_PAGE_LIMIT)); then
+        capped=1
+        break
+      fi
+      page=$((page + 1))
+    done
+  fi
+  local out
+  out="$(jq -r --slurpfile defs "$defs_file" '
+    [ .[] | select(has("pull_request") | not)
+      | {status: (if (.status | type) == "object" and (.status.name | type) == "string" and (.status.name | length) > 0
+                  then .status.name
+                  elif (.status | type) == "string" and (.status | length) > 0 then .status
+                  else null end),
+        parent: ((.sub_issues_summary.total // 0) > (.sub_issues_summary.completed // 0))} ] as $items
+    | ([ $items[] | select(.status != null) ] | length) as $non_null
+    | if $non_null == 0 then empty
+      else
+        (reduce (($defs[0] // [])[] | .name // empty) as $n ([]; if index($n) then . else . + [$n] end)) as $ordered
+        | ([ $items[] | .status | select(. != null) ] | unique) as $seen
+        | ($ordered + [ $seen[] | select(. as $s | ($ordered | index($s)) | not) ]) as $names
+        | (reduce $names[] as $name ([];
+            ([ $items[] | select(.status == $name) ]) as $m
+            | ($m | length) as $total
+            | if $total == 0 then .
+              else
+                ([ $m[] | select(.parent == true) ] | length) as $parents
+                | ($total - $parents) as $leaf
+                | . + [{name: $name, text: (if $parents > 0 then "\($leaf) (+\($parents) with open sub-issues)" else "\($leaf)" end)}]
+              end)) as $rows
+        | ([ $items[] | select(.status == null) ]) as $unset_m
+        | ($unset_m | length) as $unset_total
+        | ([ $unset_m[] | select(.parent == true) ] | length) as $unset_parents
+        | ($unset_total - $unset_parents) as $unset_leaf
+        | ($rows + (if $unset_total > 0 then [{name: "unset", text: (if $unset_parents > 0 then "\($unset_leaf) (+\($unset_parents) with open sub-issues)" else "\($unset_leaf)" end)}] else [] end))
+        | .[] | "\(.name)\t\(.text)"
+      end
+  ' "$issues_file" 2>/dev/null)" || return 0
+  [[ -n "$out" ]] || return 0
+  echo "  Native statuses (open):"
+  local sname stext
+  while IFS=$'\t' read -r sname stext; do
+    [[ -n "$sname" ]] || continue
+    printf '    %-22s %s\n' "$sname" "$stext"
+  done <<<"$out"
+  ((capped)) && echo "  PARTIAL: the native-status open-issue read reached its $((NATIVE_STATUS_PAGE_LIMIT * 100))-issue cap; counts may be low"
+}
+
 print_queues() {
   echo "== Queues (open issues per label) =="
   local labels_to_show=() label n labels_available=0
@@ -904,6 +984,7 @@ print_queues() {
       else
         echo "  pinned: ${QUEUE_LABELS[*]}"
       fi
+      print_native_statuses
       echo
       return
     fi
@@ -966,6 +1047,7 @@ print_queues() {
   ((${#unavailable[@]})) && partial_labels "count unavailable: $SEARCH_ZERO_NOTE" "${unavailable[@]}"
   [[ "$STATUS_STATE" == rest ]] && echo "  PARTIAL: $STATUS_PARTIAL_NOTE; counts are by label alone"
   ((STATUS_CAPPED)) && echo "  PARTIAL: the open-issue read reached its $((STATUS_PAGE_LIMIT * 50))-issue cap; counts may be low"
+  print_native_statuses
   echo
 }
 
@@ -2275,7 +2357,10 @@ TOUCH_QUERY='
       }
     }'
 
-gql_stamp() { local s; s="$(from_epoch "$1")" && printf '%s:%sZ' "${s%Z}" "$2"; }
+gql_stamp() {
+  local s
+  s="$(from_epoch "$1")" && printf '%s:%sZ' "${s%Z}" "$2"
+}
 
 fetch_touch_pages() {
   local out="$1" start="$2" day_start day_end cursor pages args since fields="" query
@@ -2710,7 +2795,7 @@ billing_read() {
   if [[ -n "$fixture" ]]; then
     cp "$fixture" "$out"
     LAST_ERR="$(body_error "$out")"
-  elif ((!GH_COST_LIVE)); then
+  elif ((! GH_COST_LIVE)); then
     return 3
   elif ! have gh; then
     LAST_ERR="gh not installed"
@@ -2788,7 +2873,7 @@ cost_gh_unread_reason() {
 
 cost_github() {
   local usage="$WORK/billing-usage.json" budgets="$WORK/billing-budgets.json" scan="$WORK/org-scan.json" rc scanned=0
-  if [[ -z "$BILLING_USAGE_JSON$BILLING_BUDGETS_JSON$ORG_SCAN_JSON" ]] && ((!GH_COST_LIVE)); then
+  if [[ -z "$BILLING_USAGE_JSON$BILLING_BUDGETS_JSON$ORG_SCAN_JSON" ]] && ((! GH_COST_LIVE)); then
     cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" budgets "${SCAN_LABELS[@]}"
     return
   fi
@@ -2805,31 +2890,31 @@ cost_github() {
   billing_read "$usage" "$BILLING_USAGE_JSON" "orgs/$COST_ORG/settings/billing/usage?year=${COST_MONTH:0:4}&month=$((10#${COST_MONTH:5:2}))"
   rc=$?
   case $rc in
-  0)
-    cost_jq "$usage" "$USAGE_JQ" "" || cost_row UNREADABLE GitHub "usage $COST_MONTH" "could not parse the billing usage"
-    if ((scanned)); then
-      jq -n --slurpfile u "$usage" --slurpfile s "$scan" '{usage: $u[0], repos: $s[0].repos}' >"$WORK/included.json"
-    else
-      jq -n --slurpfile u "$usage" '{usage: $u[0], repos: null}' >"$WORK/included.json"
-    fi
-    cost_jq "$WORK/included.json" "$INCLUDED_JQ" "" ||
-      cost_unreadable GitHub "could not parse the billing usage" "${USAGE_LABELS[@]:1}"
-    ;;
-  1) cost_unreadable GitHub "$LAST_ERR" "${USAGE_LABELS[@]}" ;;
-  2) cost_unreadable GitHub "$ADMIN_FIX" "${USAGE_LABELS[@]}" ;;
-  *) cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" ;;
+    0)
+      cost_jq "$usage" "$USAGE_JQ" "" || cost_row UNREADABLE GitHub "usage $COST_MONTH" "could not parse the billing usage"
+      if ((scanned)); then
+        jq -n --slurpfile u "$usage" --slurpfile s "$scan" '{usage: $u[0], repos: $s[0].repos}' >"$WORK/included.json"
+      else
+        jq -n --slurpfile u "$usage" '{usage: $u[0], repos: null}' >"$WORK/included.json"
+      fi
+      cost_jq "$WORK/included.json" "$INCLUDED_JQ" "" ||
+        cost_unreadable GitHub "could not parse the billing usage" "${USAGE_LABELS[@]:1}"
+      ;;
+    1) cost_unreadable GitHub "$LAST_ERR" "${USAGE_LABELS[@]}" ;;
+    2) cost_unreadable GitHub "$ADMIN_FIX" "${USAGE_LABELS[@]}" ;;
+    *) cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" ;;
   esac
   billing_read "$budgets" "$BILLING_BUDGETS_JSON" "orgs/$COST_ORG/settings/billing/budgets?per_page=100"
   rc=$?
   case $rc in
-  0)
-    cost_jq "$budgets" "$BUDGETS_JQ" "" || cost_row UNREADABLE GitHub "budgets" "could not parse the billing budgets"
-    jq -e '.has_next_page == true' "$budgets" >/dev/null 2>&1 &&
-      COST_PARTIAL+=("GitHub budgets: more than one page; the rest were not read")
-    ;;
-  1) cost_row UNREADABLE GitHub "budgets" "$LAST_ERR" ;;
-  2) cost_row UNREADABLE GitHub "budgets" "$ADMIN_FIX" ;;
-  *) cost_row UNREADABLE GitHub "budgets" "$(cost_gh_unread_reason)" ;;
+    0)
+      cost_jq "$budgets" "$BUDGETS_JQ" "" || cost_row UNREADABLE GitHub "budgets" "could not parse the billing budgets"
+      jq -e '.has_next_page == true' "$budgets" >/dev/null 2>&1 &&
+        COST_PARTIAL+=("GitHub budgets: more than one page; the rest were not read")
+      ;;
+    1) cost_row UNREADABLE GitHub "budgets" "$LAST_ERR" ;;
+    2) cost_row UNREADABLE GitHub "budgets" "$ADMIN_FIX" ;;
+    *) cost_row UNREADABLE GitHub "budgets" "$(cost_gh_unread_reason)" ;;
   esac
   if ! { ((scanned)) && cost_jq "$scan" "$SCAN_JQ" ""; }; then
     ((scanned)) && scan_err="could not parse the org scan"
@@ -2914,7 +2999,7 @@ cost_query() {
 
 cost_azure() {
   local acct="$WORK/az-account.json" ws_file="$WORK/az-workspaces.json" sub arm id
-  if [[ -z "$AZURE_JSON" ]] && ((!AZ_COST_LIVE)); then
+  if [[ -z "$AZURE_JSON" ]] && ((! AZ_COST_LIVE)); then
     az_unreadable "not read live in a fixture run; pass --subscription or --azure-json"
     return
   fi
@@ -3030,7 +3115,7 @@ fi
 echo
 cat "$WORK/s1" "$WORK/s1b" "$WORK/s2" "$WORK/s3" "$WORK/s4" "$WORK/s5" "$WORK/s5b" "$WORK/s5c" "$WORK/s6" "$WORK/s6b" "$WORK/s7"
 
-if ((UNREADABLE - COST_LOST >= SECTIONS_TOTAL - 1 && !COST_HAS_DATA)); then
+if ((UNREADABLE - COST_LOST >= SECTIONS_TOTAL - 1 && ! COST_HAS_DATA)); then
   exit 5
 elif ((UNREADABLE > 0)); then
   exit 6

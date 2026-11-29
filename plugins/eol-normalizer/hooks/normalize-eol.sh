@@ -48,9 +48,9 @@ normalize_eol_resolve_attrs() {
   while IFS= read -r line; do
     attr="${line% *}"
     case "${attr##* }" in
-    eol:) NORMALIZE_EOL_ATTR_EOL="${line##* }" ;;
-    text:) NORMALIZE_EOL_ATTR_TEXT="${line##* }" ;;
-    *) ;;
+      eol:) NORMALIZE_EOL_ATTR_EOL="${line##* }" ;;
+      text:) NORMALIZE_EOL_ATTR_TEXT="${line##* }" ;;
+      *) ;;
     esac
   done <<<"${raw//$'\r'/}"
   return 0
@@ -61,20 +61,20 @@ normalize_eol_plan() {
   if [[ -f "$file" ]]; then
     normalize_eol_resolve_attrs "$1" "$file"
     case "$NORMALIZE_EOL_ATTR_EOL" in
-    lf | crlf)
-      case "$NORMALIZE_EOL_ATTR_TEXT" in
-      unset) ;;
-      auto) normalize_eol_is_binary "$file" || action="$NORMALIZE_EOL_ATTR_EOL" ;;
-      *) action="$NORMALIZE_EOL_ATTR_EOL" ;;
-      esac
-      ;;
-    *) ;;
+      lf | crlf)
+        case "$NORMALIZE_EOL_ATTR_TEXT" in
+          unset) ;;
+          auto) normalize_eol_is_binary "$file" || action="$NORMALIZE_EOL_ATTR_EOL" ;;
+          *) action="$NORMALIZE_EOL_ATTR_EOL" ;;
+        esac
+        ;;
+      *) ;;
     esac
   fi
   case "$action" in
-  lf) normalize_eol_has_cr "$file" || needed=0 ;;
-  skip) needed=0 ;;
-  *) ;;
+    lf) normalize_eol_has_cr "$file" || needed=0 ;;
+    skip) needed=0 ;;
+    *) ;;
   esac
   printf '%s %s' "$action" "$needed"
   return 0
@@ -82,9 +82,9 @@ normalize_eol_plan() {
 
 normalize_eol_apply() {
   case "$1" in
-  lf) normalize_eol_to_lf "$2" ;;
-  crlf) normalize_eol_to_crlf "$2" ;;
-  *) ;;
+    lf) normalize_eol_to_lf "$2" ;;
+    crlf) normalize_eol_to_crlf "$2" ;;
+    *) ;;
   esac
   return 0
 }

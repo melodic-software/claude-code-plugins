@@ -4,7 +4,7 @@ set -euo pipefail
 bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/seed-checkout-service.sh"
 
 mkdir -p .work/architecture/improve/main
-cat > .work/architecture/improve/main/deepening-candidates-20261118T060000Z.md <<'CANDIDATES'
+cat >.work/architecture/improve/main/deepening-candidates-20261118T060000Z.md <<'CANDIDATES'
 # Deepening candidates
 
 - mode: unattended

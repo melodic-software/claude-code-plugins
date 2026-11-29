@@ -14,14 +14,14 @@ die() {
 ref="" dry_run=0 id="" pairs=()
 while (($#)); do
   case "$1" in
-  --ref)
-    (($# >= 2)) || die 2 "--ref needs a value"
-    ref="$2"
-    shift
-    ;;
-  --dry-run) dry_run=1 ;;
-  -h | --help)
-    cat <<'TXT'
+    --ref)
+      (($# >= 2)) || die 2 "--ref needs a value"
+      ref="$2"
+      shift
+      ;;
+    --dry-run) dry_run=1 ;;
+    -h | --help)
+      cat <<'TXT'
 Set an item's issue dimensions from the keys triage chose, through the tracker seam.
 
 Usage: set-dimensions.sh [--ref <ref>] [--dry-run] <item-id> <dimension>=<key> ...
@@ -32,13 +32,13 @@ Usage: set-dimensions.sh [--ref <ref>] [--dry-run] <item-id> <dimension>=<key> .
 
 Exit 0 written (or resolved under --dry-run); 1 an unparsable config; 2 usage error, unmapped key or bad --ref; 3 no dimension map; otherwise the seam's exit code.
 TXT
-    exit 0
-    ;;
-  *=*) pairs+=("$1") ;;
-  *)
-    [[ -z "$id" ]] || die 2 "unexpected argument: $1"
-    id="$1"
-    ;;
+      exit 0
+      ;;
+    *=*) pairs+=("$1") ;;
+    *)
+      [[ -z "$id" ]] || die 2 "unexpected argument: $1"
+      id="$1"
+      ;;
   esac
   shift
 done

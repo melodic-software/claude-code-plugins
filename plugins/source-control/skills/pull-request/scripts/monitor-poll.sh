@@ -5,7 +5,7 @@ THREADS_SCRIPT="$SCRIPT_DIR/../../../scripts/source-control-review-threads"
 
 usage() {
   cat >&2 <<'EOF'
-usage: monitor-poll.sh --pr <n> (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--baseline <file>] [--snapshot <file>] [--once] [--verdict]
+usage: monitor-poll.sh --pr <n> (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--safety-interval <seconds>] [--no-events] [--baseline <file>] [--snapshot <file>] [--once] [--verdict]
 
 The pull-request monitor's Monitor watch: polls one PR over REST and prints a line for each
 check that finishes, each new comment on the three review surfaces, each change in the
@@ -14,14 +14,17 @@ branch has .github/workflows/pr-verify.yml. Contract: reference/monitor.md 3.0.1
 pull-request skill; the GitHub facts behind each read: reference/providers/github/pull-request/monitor.md
 "Poll checks over REST" in this plugin.
 
-  --checkout  the checkout of the PR's repository; target-repo.sh resolves the repository
-  --repo      the PR's base repository, named explicitly (a triangular flow); wins over --checkout
-  --interval  seconds between polls, default 90; every read is a conditional request, so a poll
-              where nothing changed counts nothing against the REST rate limit
-  --baseline  re-arm only: the file a --snapshot run of this script wrote
-  --snapshot  read the checks and the verdicts once, write them to this file under a marker line, then exit
-  --once      exit 0 at the end of the first poll that printed a check, comment, thread or verdict line
-  --verdict   read the pr-verify verdicts at the head once, print them, then exit
+  --checkout          the checkout of the PR's repository; target-repo.sh resolves the repository
+  --repo              the PR's base repository, named explicitly (a triangular flow); wins over --checkout
+  --interval          seconds between polls in fallback mode, default 90; every read is a conditional
+                      request, so a poll where nothing changed counts nothing against the REST rate limit
+  --safety-interval   max seconds between safety polls while gh event listen is active, default 600
+                      (clamped up to --interval if --interval is larger)
+  --no-events         disable gh event listen and poll on --interval (same as MONITOR_POLL_EVENTS=0)
+  --baseline          re-arm only: the file a --snapshot run of this script wrote
+  --snapshot          read the checks and the verdicts once, write them to this file under a marker line, then exit
+  --once              exit 0 at the end of the first poll that printed a check, comment, thread or verdict line
+  --verdict           read the pr-verify verdicts at the head once, print them, then exit
 
 Exit 0: the PR is merged or closed, the snapshot was written, a --once poll printed a line, or
         a --verdict run read the verdicts.
@@ -37,30 +40,53 @@ PR_NUMBER=""
 CHECKOUT=""
 OWNER_REPO=""
 INTERVAL=90
+SAFETY_INTERVAL=600
+SAFETY_SET=0
+USE_EVENTS=1
+[[ "${MONITOR_POLL_EVENTS:-1}" == 0 ]] && USE_EVENTS=0
 BASELINE_FILE=""
 SNAPSHOT_FILE=""
 ONCE=0
 VERDICT_ONLY=0
 while [[ $# -gt 0 ]]; do
-  if [[ "$1" == --once || "$1" == --verdict ]]; then
-    [[ "$1" == --once ]] && ONCE=1 || VERDICT_ONLY=1
-    shift
-    continue
-  fi
+  case "$1" in
+    --once)
+      ONCE=1
+      shift
+      continue
+      ;;
+    --verdict)
+      VERDICT_ONLY=1
+      shift
+      continue
+      ;;
+    --no-events)
+      USE_EVENTS=0
+      shift
+      continue
+      ;;
+    *) ;;
+  esac
   [[ $# -ge 2 ]] || usage
   case "$1" in
-  --pr) PR_NUMBER=$2 ;;
-  --checkout) CHECKOUT=$2 ;;
-  --repo) OWNER_REPO=$2 ;;
-  --interval) INTERVAL=$2 ;;
-  --baseline) BASELINE_FILE=$2 ;;
-  --snapshot) SNAPSHOT_FILE=$2 ;;
-  *) usage ;;
+    --pr) PR_NUMBER=$2 ;;
+    --checkout) CHECKOUT=$2 ;;
+    --repo) OWNER_REPO=$2 ;;
+    --interval) INTERVAL=$2 ;;
+    --safety-interval)
+      SAFETY_INTERVAL=$2
+      SAFETY_SET=1
+      ;;
+    --baseline) BASELINE_FILE=$2 ;;
+    --snapshot) SNAPSHOT_FILE=$2 ;;
+    *) usage ;;
   esac
   shift 2
 done
 [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || usage
 [[ "$INTERVAL" =~ ^[0-9]+$ ]] || usage
+[[ "$SAFETY_INTERVAL" =~ ^[1-9][0-9]*$ ]] || usage
+[[ "$SAFETY_SET" -eq 0 && "$INTERVAL" -gt "$SAFETY_INTERVAL" ]] && SAFETY_INTERVAL=$INTERVAL
 [[ -n "$OWNER_REPO" || -n "$CHECKOUT" ]] || usage
 if [[ -z "$OWNER_REPO" ]]; then
   OWNER_REPO=$(bash "$SCRIPT_DIR/target-repo.sh" --dir "$CHECKOUT") || exit 1
@@ -90,7 +116,10 @@ emitted=0
 errs=""
 read_into() {
   local all rest
-  all=$( { out=$("$@"); printf '\037%s:%s' "$?" "$out"; } 2>&1 )
+  all=$({
+    out=$("$@")
+    printf '\037%s:%s' "$?" "$out"
+  } 2>&1)
   errs+=${all%%$'\037'*}
   rest=${all#*$'\037'}
   out=${rest#*:}
@@ -132,9 +161,9 @@ cget() {
     tag="" next=""
     while IFS= read -r line; do
       case "$line" in
-      [Ee][Tt][Aa][Gg]:*) tag=${line#*: } ;;
-      [Ll][Ii][Nn][Kk]:*) [[ "$line" =~ $link_next ]] && next=${BASH_REMATCH[1]} ;;
-      *) ;;
+        [Ee][Tt][Aa][Gg]:*) tag=${line#*: } ;;
+        [Ll][Ii][Nn][Kk]:*) [[ "$line" =~ $link_next ]] && next=${BASH_REMATCH[1]} ;;
+        *) ;;
       esac
     done <<<"$head"
     if [[ "$status" == 304 ]] && cache_find "$url"; then
@@ -226,6 +255,141 @@ pv_print() {
   fi
 }
 
+EV_TYPES="com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
+EV_ATTACH_TIMEOUT=${MONITOR_POLL_ATTACH_TIMEOUT:-5}
+[[ "$EV_ATTACH_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || EV_ATTACH_TIMEOUT=5
+EV_BASH_MAJOR=${MONITOR_POLL_BASH_MAJOR:-${BASH_VERSINFO[0]}}
+[[ "$EV_BASH_MAJOR" =~ ^[0-9]+$ ]] || EV_BASH_MAJOR=${BASH_VERSINFO[0]}
+if ((EV_BASH_MAJOR >= 4)); then
+  EV_DRAIN_TIMEOUT=0.2
+else
+  EV_DRAIN_TIMEOUT=1
+fi
+ev_active=0
+ev_fd_open=0
+ev_pid=""
+ev_review=0
+ev_safety=0
+ev_next_safety=0
+
+ev_stop() {
+  if [[ "$ev_fd_open" -eq 1 ]]; then
+    exec 3<&- 2>/dev/null || true
+    ev_fd_open=0
+  fi
+  if [[ -n "$ev_pid" ]]; then
+    kill "$ev_pid" 2>/dev/null || true
+    wait "$ev_pid" 2>/dev/null || true
+    ev_pid=""
+  fi
+  ev_active=0
+}
+trap ev_stop EXIT
+trap 'ev_stop; exit 130' INT
+trap 'ev_stop; exit 143' TERM
+
+ev_start() {
+  local deadline rem line
+  exec 3< <(
+    exec 2>&1
+    # shellcheck disable=SC2016 # $PPID expands inside sh
+    printf '__PID__:%s\n' "${BASHPID:-$(sh -c 'echo "$PPID"')}"
+    exec gh event listen --follow \
+      --resource "https://github.com/$OWNER/$REPO/pull/$PR_NUMBER" \
+      --event "$EV_TYPES"
+  ) || return 0
+  ev_fd_open=1
+  deadline=$((SECONDS + EV_ATTACH_TIMEOUT))
+  while true; do
+    rem=$((deadline - SECONDS))
+    ((rem > 0)) || break
+    if IFS= read -r -t "$rem" line <&3; then
+      line=${line%$'\r'}
+      if [[ -z "$ev_pid" && "$line" == __PID__:* ]]; then
+        ev_pid=${line#__PID__:}
+      elif [[ "$line" == *"Listening for events."* ]]; then
+        ev_active=1
+        return 0
+      fi
+    else
+      break
+    fi
+  done
+  ev_stop
+}
+
+ev_is_wakeup_line() {
+  [[ "$1" == "{"* || "$1" == *"Listening for events."* ]]
+}
+
+ev_note_line() {
+  [[ "$1" == *"com.github.pull_request.review.submitted.v1"* ]] && ev_review=1
+  return 0
+}
+
+ev_read_timed_out() {
+  local rc=$1 elapsed=$2 timeout=$3
+  if ((EV_BASH_MAJOR >= 4)); then
+    ((rc > 128))
+  else
+    ((rc != 0 && elapsed >= timeout))
+  fi
+}
+
+ev_wait() {
+  local line rc drained rem t0
+  ev_review=0
+  ev_safety=0
+  if [[ "$ev_active" -ne 1 ]]; then
+    sleep "$INTERVAL"
+    return 0
+  fi
+  while true; do
+    rem=$((ev_next_safety - SECONDS))
+    if ((rem <= 0)); then
+      ev_safety=1
+      return 0
+    fi
+    t0=$SECONDS
+    rc=0
+    IFS= read -r -t "$rem" line <&3 || rc=$?
+    if ((rc == 0)); then
+      line=${line%$'\r'}
+      ev_is_wakeup_line "$line" || continue
+      ev_note_line "$line"
+      drained=0
+      while ((drained < 50)); do
+        t0=$SECONDS
+        rc=0
+        IFS= read -r -t "$EV_DRAIN_TIMEOUT" line <&3 || rc=$?
+        if ((rc == 0)); then
+          line=${line%$'\r'}
+          drained=$((drained + 1))
+          ev_is_wakeup_line "$line" && ev_note_line "$line"
+        else
+          ev_read_timed_out "$rc" $((SECONDS - t0)) "$EV_DRAIN_TIMEOUT" || ev_stop
+          break
+        fi
+      done
+      if ((SECONDS >= ev_next_safety)); then
+        ev_safety=1
+      fi
+      return 0
+    fi
+    if ev_read_timed_out "$rc" $((SECONDS - t0)) "$rem"; then
+      ev_safety=1
+      return 0
+    fi
+    ev_stop
+    sleep "$INTERVAL"
+    return 0
+  done
+}
+
+if [[ "$USE_EVENTS" -eq 1 && -z "$SNAPSHOT_FILE" && "$VERDICT_ONLY" -eq 0 ]]; then
+  ev_start
+fi
+
 while true; do
   if cget "repos/$OWNER/$REPO/pulls/$PR_NUMBER" &&
     pr=$(printf '%s' "$out" | jq -r '"\(if .merged then "MERGED" elif .state == "closed" then "CLOSED" else "OPEN" end) \(.head.sha) \(.base.ref) \(.base.repo.default_branch) \(.base.repo.full_name) \(.head.ref)"'); then
@@ -272,8 +436,11 @@ while true; do
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
     run_rows=$(printf '%s\n' "$runs_raw" | jq -s -r --argjson wf "$wf" "$b"' [.[].check_runs[] | {k: "\(.name)/\($wf[.check_suite.id | tostring] // "")", name, t: (.started_at // ""), s: (if .status == "completed" then .conclusion else .status end)}] | group_by(.k) | map(max_by(.t))[] | "\(.name): \(.s | b)"') || checks_ok=0
-    cur_checks=$({ printf '%s\n' "$run_rows"; printf '%s\n' "$stat_raw"; } \
-      | tr -d '\r' | grep -v -e '^$' -e ': pending$' | sort || true)
+    cur_checks=$({
+      printf '%s\n' "$run_rows"
+      printf '%s\n' "$stat_raw"
+    } |
+      tr -d '\r' | grep -v -e '^$' -e ': pending$' | sort || true)
   fi
   if [[ -n "$SNAPSHOT_FILE" ]]; then
     if [[ "$checks_ok" -ne 1 ]]; then
@@ -288,9 +455,9 @@ while true; do
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
     if [[ "$baselined" -eq 1 && "$cur_checks" != "$prev_checks" ]]; then
-      comm -13 <(echo "$prev_checks") <(echo "$cur_checks") | \
-        grep --line-buffered -E ': (pass|fail|skipping|cancel)$' \
-        && emitted=1
+      comm -13 <(echo "$prev_checks") <(echo "$cur_checks") |
+        grep --line-buffered -E ': (pass|fail|skipping|cancel)$' &&
+        emitted=1
     fi
     prev_checks="$cur_checks"
     baselined=1
@@ -313,9 +480,9 @@ while true; do
     "pulls/$PR_NUMBER/reviews?"; do
     # shellcheck disable=SC2016 # $ts is a jq variable
     case "$surface" in
-    issues/*) row='select(.updated_at >= $ts) | "COMMENT \(.user.login): \(.body[:80])"' ;;
-    */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login): \(.body[:80])"' ;;
-    *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)]: \(.body[:80])"' ;;
+      issues/*) row='select(.updated_at >= $ts) | "COMMENT \(.user.login): \(.body[:80])"' ;;
+      */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login): \(.body[:80])"' ;;
+      *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)]: \(.body[:80])"' ;;
     esac
     if ! cget "repos/$OWNER/$REPO/${surface}per_page=$per_page" defer; then
       fetch_ok=0
@@ -328,15 +495,16 @@ while true; do
   done
   [[ "$fetch_ok" -eq 1 ]] && last_comment_ts="$now"
 
-  if ((poll % 4 == 0)); then
+  if ((poll % 4 == 0 || ev_review == 1 || ev_safety == 1)); then
     read_into bash "$THREADS_SCRIPT" "$OWNER/$REPO#$PR_NUMBER"
-    cur_threads=$(printf '%s\n' "$out" \
-      | awk 'NR == 1 && /^THREADS_(OK|BLOCKED) unresolved=/ { sub(/.*unresolved=/, ""); sub(/[^0-9].*/, ""); print }')
+    cur_threads=$(printf '%s\n' "$out" |
+      awk 'NR == 1 && /^THREADS_(OK|BLOCKED) unresolved=/ { sub(/.*unresolved=/, ""); sub(/[^0-9].*/, ""); print }')
     cur_threads=${cur_threads:-THREADS_UNPROVEN}
     if [[ "$cur_threads" != "$prev_threads" ]]; then
       [[ "$poll" -gt 0 ]] && echo "REVIEW-THREADS unresolved=$cur_threads" && emitted=1
       prev_threads="$cur_threads"
     fi
+    ev_next_safety=$((SECONDS + SAFETY_INTERVAL))
   fi
   if grep -qiE 'rate limit|HTTP 429' <<<"$errs"; then
     echo "RATE-LIMITED — watch stopped: $(grep -iE -m1 'rate limit|HTTP 429' <<<"$errs")"
@@ -346,5 +514,5 @@ while true; do
   errs=""
   poll=$((poll + 1))
 
-  sleep "$INTERVAL"
+  ev_wait
 done

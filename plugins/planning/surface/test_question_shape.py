@@ -27,7 +27,9 @@ class TestRestates(unittest.TestCase):
 
     def test_the_recommended_marker_is_folded_away(self):
         self.assertTrue(restates("Yes (Recommended)", "Yes. It keeps things simple."))
-        self.assertFalse(restates("Later (recommended)", "Yes. It keeps things simple."))
+        self.assertFalse(
+            restates("Later (recommended)", "Yes. It keeps things simple.")
+        )
 
     def test_distinct_text_does_not_restate(self):
         self.assertFalse(restates("Later", "Yes. It keeps things simple."))
@@ -38,7 +40,11 @@ class TestRestates(unittest.TestCase):
         self.assertFalse(restates("Yes", None))
 
     def test_a_withheld_recommendation_has_nothing_to_restate(self):
-        self.assertFalse(restates("Ship now", "Withheld: whether we ship now depends on the load test."))
+        self.assertFalse(
+            restates(
+                "Ship now", "Withheld: whether we ship now depends on the load test."
+            )
+        )
 
 
 class TestWithheld(unittest.TestCase):

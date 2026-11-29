@@ -13,7 +13,6 @@ run_in() {
   (cd "$proj" && CLAUDE_CONFIG_DIR="$conf" bash "$SCRIPT" "$@")
 }
 
-
 PROJ="$TEST_TMPDIR/proj"
 CONF="$TEST_TMPDIR/conf"
 mkdir -p "$PROJ/.claude/rules" "$CONF/rules"
@@ -28,7 +27,6 @@ printf '# subtree memory, out of scope\n' >"$PROJ/sub/CLAUDE.md"
 printf '# user memory\n' >"$CONF/CLAUDE.md"
 printf '# a user rule\n' >"$CONF/rules/user-rule.md"
 
-
 OUT="$(run_in "$PROJ" "$CONF")"
 RC=$?
 
@@ -38,18 +36,14 @@ assert_contains "user-scope CLAUDE.md carries the user tag" "$OUT" "$(printf 'us
 assert_contains "user-scope rule is discovered" "$OUT" "$CONF/rules/user-rule.md"
 assert_contains "user-scope rule carries the user tag" "$OUT" "$(printf 'user\trule\t%s' "$CONF/rules/user-rule.md")"
 
-
 assert_contains "project CLAUDE.md is tagged project" "$OUT" "$(printf 'project\tclaude-md\tCLAUDE.md')"
 assert_contains "CLAUDE.local.md gets its own kind" "$OUT" "$(printf 'project\tclaude-local-md\tCLAUDE.local.md')"
 assert_contains "project rule is tagged project" "$OUT" "$(printf 'project\trule\t.claude/rules/project-rule.md')"
 
-
 assert_not_contains "user CLAUDE.md is never tagged project" "$OUT" "$(printf 'project\tclaude-md\t%s' "$CONF/CLAUDE.md")"
-
 
 assert_not_contains "non-.md under rules is not discovered" "$OUT" "nested-not-a-rule.txt"
 assert_not_contains "subtree CLAUDE.md is out of scope (depth 1 by design)" "$OUT" "sub/CLAUDE.md"
-
 
 OUT_USER="$(run_in "$PROJ" "$CONF" --scope user)"
 assert_contains "--scope user emits user surfaces" "$OUT_USER" "$CONF/CLAUDE.md"
@@ -58,7 +52,6 @@ assert_not_contains "--scope user suppresses project surfaces" "$OUT_USER" "$(pr
 OUT_PROJ="$(run_in "$PROJ" "$CONF" --scope project)"
 assert_contains "--scope project emits project surfaces" "$OUT_PROJ" "$(printf 'project\tclaude-md\tCLAUDE.md')"
 assert_not_contains "--scope project suppresses user surfaces" "$OUT_PROJ" "$(printf 'user\t')"
-
 
 EMPTY_PROJ="$TEST_TMPDIR/empty-proj"
 EMPTY_CONF="$TEST_TMPDIR/empty-conf"
@@ -92,7 +85,6 @@ else
   pass "skipped: cygpath unavailable (not Git Bash)"
 fi
 
-
 HOMEREPO="$TEST_TMPDIR/homerepo"
 mkdir -p "$HOMEREPO/.claude/rules"
 printf '# shared rule\n' >"$HOMEREPO/.claude/rules/shared-rule.md"
@@ -113,7 +105,6 @@ assert_not_contains "the overlapping rule is not also tagged user" "$OUT_HOME" "
 
 assert_contains "repo-root CLAUDE.md is still project" "$OUT_HOME" "$(printf 'project\tclaude-md\tCLAUDE.md')"
 assert_contains "config-root CLAUDE.md is still user" "$OUT_HOME" "$(printf 'user\tclaude-md\t%s/CLAUDE.md' "$HOMEREPO/.claude")"
-
 
 CONFREPO="$TEST_TMPDIR/confrepo"
 mkdir -p "$CONFREPO/rules"
@@ -160,7 +151,6 @@ assert_contains "--scope project still shows the both-tagged rule" "$OUT_HOME_PR
 
 assert_not_contains "distinct rules dirs never produce a both tag" "$OUT" "$(printf 'both\t')"
 
-
 AGENTS_PROJ="$TEST_TMPDIR/agents-proj"
 mkdir -p "$AGENTS_PROJ"
 printf '# project instructions\n\nreal content\n' >"$AGENTS_PROJ/AGENTS.md"
@@ -182,7 +172,6 @@ mkdir -p "$EMPTY_AGENTS"
 : >"$EMPTY_AGENTS/AGENTS.md"
 OUT_AGENTS_EMPTY="$(run_in "$EMPTY_AGENTS" "$EMPTY_CONF")"
 assert_contains "a 0-byte AGENTS.md is still a surface" "$OUT_AGENTS_EMPTY" "$(printf 'project\tagents-md\tAGENTS.md')"
-
 
 SHIM_PROJ="$TEST_TMPDIR/shim-proj"
 mkdir -p "$SHIM_PROJ"
@@ -216,7 +205,6 @@ assert_not_contains "--scope user suppresses the agents-md row" "$OUT_AGENTS_USE
 
 assert_not_contains "no agents-md row without an AGENTS.md" "$OUT" "$(printf 'agents-md\t')"
 
-
 DOTAGENTS="$TEST_TMPDIR/agents-dot"
 mkdir -p "$DOTAGENTS/.claude"
 printf '# project instructions\n' >"$DOTAGENTS/.claude/AGENTS.md"
@@ -236,7 +224,6 @@ printf '# project memory\n' >"$DOTBLOCKED/CLAUDE.md"
 printf '# project instructions\n' >"$DOTBLOCKED/.claude/AGENTS.md"
 OUT_DOTBLOCKED="$(run_in "$DOTBLOCKED" "$EMPTY_CONF")"
 assert_not_contains "a CLAUDE.md displaces .claude/AGENTS.md too" "$OUT_DOTBLOCKED" "$(printf 'agents-md\t')"
-
 
 ABOVE="$TEST_TMPDIR/anc"
 mkdir -p "$ABOVE/proj"
@@ -276,7 +263,6 @@ printf '# user memory\n' >"$HOMEONLY/.claude/CLAUDE.md"
 printf '# project instructions\n' >"$HOMEONLY/proj/AGENTS.md"
 OUT_HOMEONLY="$(cd "$HOMEONLY/proj" && HOME="$HOMEONLY" CLAUDE_CONFIG_DIR="$EMPTY_CONF" bash "$SCRIPT")"
 assert_contains "HOME/.claude is the user root even when CLAUDE_CONFIG_DIR names another" "$OUT_HOMEONLY" "$(printf 'project\tagents-md\tAGENTS.md')"
-
 
 run_in "$PROJ" "$CONF" --nonsense >/dev/null 2>&1
 assert_exit "unknown argument still exits 0 (advisory contract)" 0 "$?"

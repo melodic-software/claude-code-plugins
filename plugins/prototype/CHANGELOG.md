@@ -3,6 +3,30 @@
 All notable changes to the `prototype` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.3] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.1.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [1.1.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [1.1.0] - 2026-11-28
+
+### Added
+
+- Register `reference/html-tokens.css`, document the UI-feedback harness-chrome exception (`notes-bridge/host.html`, `notes-bridge/proto-pin.js`, `skills/explore-directions/assets/variant-switcher.html`) in the rendered-views contract, and add token/floor verification tests.
+
 ## [1.0.3] - 2026-11-28
 
 ### Changed

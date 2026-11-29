@@ -23,9 +23,9 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) OS_KEY=windows ;;
-darwin*) OS_KEY=macos ;;
-*) OS_KEY=linux ;;
+  msys* | cygwin* | win32) OS_KEY=windows ;;
+  darwin*) OS_KEY=macos ;;
+  *) OS_KEY=linux ;;
 esac
 OS_FACT=$(uname -s)
 

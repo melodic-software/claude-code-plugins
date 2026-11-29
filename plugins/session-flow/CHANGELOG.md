@@ -1,5 +1,67 @@
 # Changelog: session-flow plugin
 
+## [10.15.4] - 2026-11-29
+
+### Changed
+
+- `/session-flow:audit-sessions` runs collect in the background: a full re-read over 4 sources took about 20 minutes.
+
+## [10.15.3] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [10.15.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [10.15.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- Print `deliverable` or `not deliverable` on the last line of `save_point.py validate`, add one-line remedies for `OVER-CAP`, missing predecessor archives, and bad retire refs, default empty `Open questions` to `None.` with a `WARN`, and instruct the handoff skill to stop on `deliverable` or after one unchanged repeat of a `FAIL`.
+
+## [10.15.0] - 2026-11-28
+
+### Added
+
+- Observer auto-send: findings that arrive right after an observer turn are held until no check is in flight, then sent together, with any deferred findings, in one follow-up observer turn; `observer_followup_turns` (default 1, 0 keeps the old rule) caps those turns until the person writes again, after which a finding waits for the person's next message as before.
+
+### Fixed
+
+- Observer harness checks: after `/clear` the first turn of the new session is no longer scored as a cache miss against the previous session, and harness rows go to the new session's usage file.
+- Observer harness checks: a gap between two steps of one turn past the cache lifetime counts as idle, so a long tool run no longer reports a prefix-change cache miss.
+- Observer harness checks: a resumed session reads its context zone, rate-limit resets and shown cache-miss causes back from its usage rows, and rate-limit resets carry across `/clear`, so the same window or crossing is not shown again.
+- Observer: every answer row (`sent`, `noted`, `disputed`, `dismissed`, `ignored`, `resolved`, `auto_sent` and the answers after Dismiss) and each `shown` check row carry the finding's `category` and an 8-hex `key`, so answers can be counted per kind.
+- Observer: dedicated-session commands (codify, hook latency, cache miss, `fix: session`) start in the git top level of the project directory instead of the session's working directory.
+
+## [10.14.4] - 2026-11-28
+
+### Fixed
+
+- Observer: when the repository's `session-flow.yaml` does not parse or the default branch cannot be read, session start writes a `team_unread` usage row with the reader's note, which bare `/observer` counts, instead of dropping the note ([#19737](https://github.com/melodic-software/claude-code-plugins/issues/19737)).
+
+## [10.14.3] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+### Fixed
+
+- Observer: the cache-miss finding's rule names `observer_cache_miss_tokens` after its text, so the host's secret redactor no longer reads `observer_cache_miss_tokens: a ...` as a key and value and writes `[REDACTED] turn rewrites` into the band and the running-retro ledger.
+
+## [10.14.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
 ## [10.14.1] - 2026-11-28
 
 ### Changed

@@ -61,6 +61,7 @@ jobs:
     outputs:
       proceed: ${{ steps.gate.outputs.proceed }}
       areas: ${{ steps.gate.outputs.areas }}
+      post-merge: ${{ steps.gate.outputs.post-merge }}
       date: ${{ steps.gate.outputs.date }}
       spec-issue: ${{ steps.gate.outputs.spec-issue }}
       base-sha: ${{ github.sha }}
@@ -77,7 +78,6 @@ jobs:
           ref: ${{ github.sha }}
           path: .base
           fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
 
       - name: Download standards
@@ -235,6 +235,7 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
           AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
           DATE: ${{ needs.select-areas.outputs.date }}
           BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PROMPT_FILE: ${{ runner.temp }}/upkeep-prompt.md
@@ -270,6 +271,8 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
           MODEL: ${{ steps.models.outputs.model }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
         run: bash .github/scripts/maintenance-tidy-code-upkeep/prepare-working-tree.sh
 
       - name: Sweep the areas
@@ -530,6 +533,7 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
           AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
           DATE: ${{ needs.select-areas.outputs.date }}
           BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PROMPT_FILE: ${{ runner.temp }}/upkeep-prompt.md
@@ -565,6 +569,8 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
           MODEL: ${{ steps.models.outputs.model }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
         run: bash .github/scripts/maintenance-tidy-code-upkeep/prepare-working-tree.sh
 
       - name: Sweep the areas
@@ -787,6 +793,7 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
           AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
           DATE: ${{ needs.select-areas.outputs.date }}
           BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PROMPT_FILE: ${{ runner.temp }}/upkeep-prompt.md
@@ -822,6 +829,8 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
           MODEL: ${{ steps.models.outputs.model }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
         run: bash .github/scripts/maintenance-tidy-code-upkeep/prepare-working-tree.sh
 
       - name: Sweep the areas
@@ -1015,6 +1024,7 @@ jobs:
           OUT: ${{ runner.temp }}/scan-out
           RECORD_DIR: ${{ runner.temp }}/scan-record
           AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
           DATE: ${{ needs.select-areas.outputs.date }}
           BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           SPEC_ISSUE: ${{ needs.select-areas.outputs.spec-issue }}
@@ -1100,7 +1110,7 @@ jobs:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
-      skip-reason: ${{ steps.lane-token.outputs.skip-reason }}
+      skip-reason: ${{ steps.prepare.outputs.skip-reason }}
       heads: ${{ steps.push.outputs.heads }}
     steps:
       - name: Check out the default branch tip
@@ -1112,88 +1122,33 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-areas.outputs.standards-sha }}
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Setup the branch push
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: maintenance-tidy-code-upkeep
           activity: apply-upkeep-branches
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Download the plan and the branches
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.scan.outputs.artifact-id }}
-          path: ${{ runner.temp }}/plan
-
-      - name: Check the plan and the branches
-        id: verify
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        env:
-          DIR: ${{ runner.temp }}/plan
-          PLAN_SHA256: ${{ needs.scan.outputs.plan-sha256 }}
-          BUNDLE_SHA256: ${{ needs.scan.outputs.bundle-sha256 }}
-        run: |
-          for pair in "plan.json:$PLAN_SHA256" "branches.bundle:$BUNDLE_SHA256"; do
-            file="$DIR/${pair%%:*}" want="${pair#*:}"
-            if [ -L "$file" ] || [ ! -f "$file" ] || [ "$(stat -c %s "$file")" -gt 1048576 ]; then
-              echo "::error::the plan artifact holds no ${pair%%:*} of at most 1 MiB"
-              exit 1
-            fi
-            sum=$(sha256sum <"$file")
-            if ! [[ $want =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$want" ]; then
-              echo "::error::${pair%%:*} does not match the SHA-256 the scan job recorded"
-              exit 1
-            fi
-          done
-
-      - name: Request the lane token
-        id: lane-token
-        if: steps.verify.outcome == 'success'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.select-areas.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: maintenance-tidy-code-upkeep
-          activity: apply-upkeep-branches
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/plan
+          verify-file-1: plan.json
+          verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
+          verify-file-2: branches.bundle
+          verify-sha256-2: ${{ needs.scan.outputs.bundle-sha256 }}
 
       - name: Push the branches
         id: push
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
           COUNT_TOKEN: ${{ github.token }}
           API_BUDGET_TOKEN: lanes-app
           AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
           DATE: ${{ needs.select-areas.outputs.date }}
           BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PLAN_FILE: ${{ runner.temp }}/plan/plan.json
@@ -1203,10 +1158,10 @@ jobs:
         run: node .base/.github/scripts/maintenance-tidy-code-upkeep/batch.mjs push
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
         run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Log the API budget at the end
@@ -1241,82 +1196,29 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-areas.outputs.standards-sha }}
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Setup the pull request publish
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository]
         with:
           lane: maintenance-tidy-code-upkeep
           activity: publish-upkeep-prs
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Download the plan
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.scan.outputs.artifact-id }}
-          path: ${{ runner.temp }}/plan
-
-      - name: Check the plan
-        id: verify
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        env:
-          FILE: ${{ runner.temp }}/plan/plan.json
-          WANT: ${{ needs.scan.outputs.plan-sha256 }}
-        run: |
-          if [ -L "$FILE" ] || [ ! -f "$FILE" ] || [ "$(stat -c %s "$FILE")" -gt 1048576 ]; then
-            echo "::error::the plan artifact holds no plan.json of at most 1 MiB"
-            exit 1
-          fi
-          sum=$(sha256sum <"$FILE")
-          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
-            echo "::error::plan.json does not match the SHA-256 the scan job recorded"
-            exit 1
-          fi
-
-      - name: Request the lane token
-        id: lane-token
-        if: steps.verify.outcome == 'success'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.select-areas.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: maintenance-tidy-code-upkeep
-          activity: publish-upkeep-prs
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/plan
+          verify-file-1: plan.json
+          verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
 
       - name: Open the pull requests
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
           API_BUDGET_TOKEN: lanes-app
           AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
           DATE: ${{ needs.select-areas.outputs.date }}
           BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PLAN_FILE: ${{ runner.temp }}/plan/plan.json
@@ -1326,10 +1228,10 @@ jobs:
         run: node .base/.github/scripts/maintenance-tidy-code-upkeep/batch.mjs publish
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
         run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Log the API budget at the end

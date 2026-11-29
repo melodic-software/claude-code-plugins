@@ -47,42 +47,42 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --paths-file)
-    require_opt_value "check-stamps.sh" "$@"
-    PATHS_FILE="$2"
-    shift 2
-    ;;
-  --expiry-days)
-    require_opt_value "check-stamps.sh" "$@"
-    EXPIRY_OVERRIDE="$2"
-    shift 2
-    ;;
-  --as-of)
-    require_opt_value "check-stamps.sh" "$@"
-    AS_OF="$2"
-    shift 2
-    ;;
-  --trigger-less)
-    TRIGGER_LESS_FLAG=1
-    shift
-    ;;
-  --show-config)
-    SHOW_CONFIG=1
-    shift
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  -*)
-    echo "check-stamps.sh: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
-  *)
-    FILES+=("$1")
-    shift
-    ;;
+    --paths-file)
+      require_opt_value "check-stamps.sh" "$@"
+      PATHS_FILE="$2"
+      shift 2
+      ;;
+    --expiry-days)
+      require_opt_value "check-stamps.sh" "$@"
+      EXPIRY_OVERRIDE="$2"
+      shift 2
+      ;;
+    --as-of)
+      require_opt_value "check-stamps.sh" "$@"
+      AS_OF="$2"
+      shift 2
+      ;;
+    --trigger-less)
+      TRIGGER_LESS_FLAG=1
+      shift
+      ;;
+    --show-config)
+      SHOW_CONFIG=1
+      shift
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "check-stamps.sh: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+    *)
+      FILES+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -100,10 +100,6 @@ REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 CONFIG_ROOT="${CLAUDE_PROJECT_DIR:-$REPO_ROOT}"
 
 cfg_layers_init "$CONFIG_ROOT"
-
-if cfg_have_unread_layer; then
-  echo "check-stamps.sh: jq not found; JSON config layers present but unread, using defaults" >&2
-fi
 
 DEFAULT_EXPIRY_DAYS=180
 EXPIRY_DAYS="" TRIGGER_LESS=""
@@ -394,12 +390,12 @@ END { flush() }
 
 reason_text() {
   case "$1" in
-  month) printf 'unparsed stamp date: month name form, not ISO 8601 (YYYY-MM-DD)' ;;
-  slash) printf 'unparsed stamp date: slash form, not ISO 8601 (YYYY-MM-DD)' ;;
-  year) printf 'unparsed stamp date: bare year, no month or day' ;;
-  yearmonth) printf 'unparsed stamp date: year and month only, no day' ;;
-  invalid) printf 'unparsed stamp date: not a valid calendar date' ;;
-  *) printf 'unparsed stamp date' ;;
+    month) printf 'unparsed stamp date: month name form, not ISO 8601 (YYYY-MM-DD)' ;;
+    slash) printf 'unparsed stamp date: slash form, not ISO 8601 (YYYY-MM-DD)' ;;
+    year) printf 'unparsed stamp date: bare year, no month or day' ;;
+    yearmonth) printf 'unparsed stamp date: year and month only, no day' ;;
+    invalid) printf 'unparsed stamp date: not a valid calendar date' ;;
+    *) printf 'unparsed stamp date' ;;
   esac
 }
 
@@ -415,23 +411,23 @@ TRIGGERLESS_RULE="attribution/audit/rule-trigger-less-stamp"
 while IFS=$'\t' read -r kind file line c4 c5 c6; do
   [[ -n "$kind" ]] || continue
   case "$kind" in
-  P)
-    parsed=$((parsed + 1))
-    if [[ "$c5" -gt 0 ]]; then
-      FINDINGS+=("$EXPIRED_RULE"$'\t'"$file"$'\t'"$line"$'\t'"$c4"$'\t'"$c5")
-    fi
-    if [[ "$TRIGGER_LESS_CHECK" -eq 1 && "$c6" -eq 0 ]]; then
-      FINDINGS+=("$TRIGGERLESS_RULE"$'\t'"$file"$'\t'"$line"$'\t'"$c4"$'\t')
-    fi
-    ;;
-  D)
-    declined=$((declined + 1))
-    DECLINED_COUNT["$c4"]=$((${DECLINED_COUNT[$c4]:-0} + 1))
-    if [[ "${DECLINED_COUNT[$c4]}" -le 5 ]]; then
-      DECLINED_EXAMPLES["$c4"]="${DECLINED_EXAMPLES[$c4]:-}${file}"$'\t'"${line}"$'\t'"${c5}"$'\n'
-    fi
-    ;;
-  *) ;;
+    P)
+      parsed=$((parsed + 1))
+      if [[ "$c5" -gt 0 ]]; then
+        FINDINGS+=("$EXPIRED_RULE"$'\t'"$file"$'\t'"$line"$'\t'"$c4"$'\t'"$c5")
+      fi
+      if [[ "$TRIGGER_LESS_CHECK" -eq 1 && "$c6" -eq 0 ]]; then
+        FINDINGS+=("$TRIGGERLESS_RULE"$'\t'"$file"$'\t'"$line"$'\t'"$c4"$'\t')
+      fi
+      ;;
+    D)
+      declined=$((declined + 1))
+      DECLINED_COUNT["$c4"]=$((${DECLINED_COUNT[$c4]:-0} + 1))
+      if [[ "${DECLINED_COUNT[$c4]}" -le 5 ]]; then
+        DECLINED_EXAMPLES["$c4"]="${DECLINED_EXAMPLES[$c4]:-}${file}"$'\t'"${line}"$'\t'"${c5}"$'\n'
+      fi
+      ;;
+    *) ;;
   esac
 done <<<"$RECORDS"
 

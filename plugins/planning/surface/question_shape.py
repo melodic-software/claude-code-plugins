@@ -14,7 +14,13 @@ def withheld(rec):
 
 
 def _norm(s):
-    return re.sub(r"\s+", " ", MARKER.sub(" ", str(s or ""))).strip().casefold().rstrip(".,;:!?").strip()
+    return (
+        re.sub(r"\s+", " ", MARKER.sub(" ", str(s or "")))
+        .strip()
+        .casefold()
+        .rstrip(".,;:!?")
+        .strip()
+    )
 
 
 def _within(needle, hay):

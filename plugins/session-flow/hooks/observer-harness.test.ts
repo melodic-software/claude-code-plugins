@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { codify, commandKey, errorKey, harness, harnessInitial, type HarnessEvent, type HarnessState, hookRunsFrom, p95, sessionCommand, type Where } from './observer-harness.ts'
+import { codify, commandKey, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, sessionCommand, type Where } from './observer-harness.ts'
 import { fixText, ledgerSection, noteFor, summarize } from './observer-live.ts'
 import { initial, readOptions, step } from './observer-machine.ts'
 import HOOK_LOG from './observer-harness.hook-log.ts'
@@ -76,6 +76,14 @@ test('a mid-session cache rewrite with no break, compaction or model switch is r
   expect(r.findings[0]!.finding.evidence).toBe('150000 tokens rewritten (160000 written, context grew 10000)')
   expect(r.findings[0]!.finding.fix?.route).toBe('session')
   expect(r.rows).toContainEqual({ harness: 'cache-miss', cause: 'prefix-change', rewritten: 150_000, written: 160_000, finding: true })
+})
+
+test('the cache-miss rule survives a key: value secret redactor', () => {
+  const redact = (t: string) => t.replace(/\b(\w*(?:token|secret|password|key)s?)\s*[:=]\s*\S+/gi, '$1: [REDACTED]')
+  const r = run([...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 160_000), measured(110_000)])
+  const rule = r.findings[0]!.finding.rule
+  expect(rule).toContain('observer_cache_miss_tokens')
+  expect(redact(rule)).toBe(rule)
 })
 
 test('a cache write that only covers the context the turn added is no miss', () => {
@@ -239,4 +247,47 @@ test('codify reports a rule at the threshold across two or more sessions, never 
   expect(codify(rows(['a', 'a', 'a']), 'R6 merge only after the verdict', 3, WSL)).toBeUndefined()
   expect(codify(rows(['a', 'b']), 'R6 merge only after the verdict', 3, WSL)).toBeUndefined()
   expect(codify([...rows(['a', 'b', 'c']), { sid: 'd', outcome: 'deduped', rule: 'R6 merge only after the verdict' }], 'R6 merge only after the verdict', 0, WSL)).toBeUndefined()
+})
+
+test('a gap between two steps of one turn past the 5-minute cache lifetime makes the rewrite idle, not a miss', () => {
+  const r = run([
+    ...turn(0, 1000, 20_000),
+    measured(100_000),
+    { kind: 'turn-started', at: 60_000 },
+    { kind: 'step', at: 61_000 },
+    { kind: 'step', at: 61_000 + 6 * 60_000 },
+    { kind: 'turn-completed', at: 62_000 + 6 * 60_000, usage: { cache_read_input_tokens: 1000, cache_creation_input_tokens: 160_000, model: 'm1' } },
+    measured(110_000),
+  ])
+  expect(r.findings).toEqual([])
+  expect(r.rows).toEqual([{ harness: 'cache-miss', cause: 'idle', rewritten: 150_000, written: 160_000 }])
+})
+
+test('steps a minute apart inside a turn leave a rewrite a prefix change', () => {
+  const r = run([
+    ...turn(0, 1000, 20_000),
+    measured(100_000),
+    { kind: 'turn-started', at: 60_000 },
+    { kind: 'step', at: 61_000 },
+    { kind: 'step', at: 121_000 },
+    { kind: 'turn-completed', at: 122_000, usage: { cache_read_input_tokens: 1000, cache_creation_input_tokens: 160_000, model: 'm1' } },
+    measured(110_000),
+  ])
+  expect(r.rows).toEqual([{ harness: 'cache-miss', cause: 'prefix-change', rewritten: 150_000, written: 160_000, finding: true }])
+})
+
+test('a state resumed from a session\'s rows does not report its context crossing, rate-limit window or cache-miss cause again', () => {
+  const window = (percentUsed: number, resetsAt: string) => ({ kind: 'five_hour', percentUsed, resetsAt })
+  const first = run([measured(1, 60, [window(85, 'r1')]), ...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 160_000), measured(110_000)])
+  expect(first.findings.map(f => f.check)).toEqual(['context', 'rate-limit', 'cache-miss'])
+  const resumed = harnessResume(first.rows)
+  const again = run([measured(1, 62, [window(90, 'r1')]), ...turn(100_000, 101_000, 20_000), measured(120_000), ...turn(160_000, 161_000, 160_000), measured(130_000)], {}, resumed)
+  expect(again.findings).toEqual([])
+  const later = run([measured(1, 80, [window(85, 'r2')])], {}, resumed)
+  expect(later.findings.map(f => f.finding.evidence)).toEqual(['1 tokens, 80% of the window', 'five_hour: 85% used, resets r2'])
+})
+
+test('a resumed state starts its turn count at zero, so the first turn after a resume is never a miss', () => {
+  const resumed = harnessResume([{ harness: 'cache-miss', cause: 'model-switch', finding: true }])
+  expect(run([...turn(0, 1000, 500_000), measured(100_000)], {}, resumed).rows).toEqual([])
 })

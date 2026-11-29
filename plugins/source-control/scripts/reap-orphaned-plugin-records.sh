@@ -24,23 +24,23 @@ EOF
 paths=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --)
-    shift
-    paths+=("$@")
-    break
-    ;;
-  -*)
-    printf '%s: unknown argument: %s\n' "$PROG" "$1" >&2
-    exit 2
-    ;;
-  *)
-    paths+=("$1")
-    shift
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      paths+=("$@")
+      break
+      ;;
+    -*)
+      printf '%s: unknown argument: %s\n' "$PROG" "$1" >&2
+      exit 2
+      ;;
+    *)
+      paths+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -51,8 +51,8 @@ fi
 
 windows_shell=false
 case "$(uname -s 2>/dev/null)" in
-MINGW* | MSYS* | CYGWIN*) windows_shell=true ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*) windows_shell=true ;;
+  *) ;;
 esac
 
 strip_trailing_separators() {
@@ -100,8 +100,8 @@ for raw in "${paths[@]}"; do
     exit 1
   fi
   case "$path" in
-  /* | [A-Za-z]:[/\\]*) ;;
-  *) path="$start_dir/$path" ;;
+    /* | [A-Za-z]:[/\\]*) ;;
+    *) path="$start_dir/$path" ;;
   esac
   printf '[%s/%s] %s\n' "$index" "$total" "$path"
 

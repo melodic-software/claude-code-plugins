@@ -3,6 +3,24 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.5.9] - 2026-11-28
+
+### Changed
+
+- Overlap `pr-verify` config, trusted-actor, FAIL-index, and PASS artifact reads with checks/reviews/threads, cache commit-pinned standards reads, skip unused standards lookups when author eligibility is already settled, and cut redundant `jq` and option-reader forks in `merge-readiness.sh`.
+
+## [5.5.8] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [5.5.7] - 2026-11-28
+
+### Fixed
+
+- The merge guard now refuses a merge at a head pr-verify failed when no PASS or PASS-NOTES was judged after the FAIL, instead of letting it through after the 30-minute no-verdict wait. An approving review of the head by a person on the trusted-actor list lifts it, as the merge queue does.
+
 ## [5.5.6] - 2026-11-28
 
 ### Changed

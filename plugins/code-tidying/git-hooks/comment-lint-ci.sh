@@ -5,7 +5,7 @@ usage() {
   cat <<'EOF'
 Run the code-tidying comment lint over a change's whole diff, for any CI system.
 
-Usage: comment-lint-ci.sh <head> <base>
+Usage: comment-lint-ci.sh [--level] <head> <base>
 
   <head>  the change's head commit (a commit id or any revision that names a commit)
   <base>  the ref the change merges into, such as origin/main or a commit id
@@ -15,11 +15,16 @@ base fetched. It adds a detached worktree at <head> without checking files out,
 soft-resets it to the merge base of <head> and <base> so the change is the
 staged diff, and takes the files the lint's settings come from as the merge
 base holds them: AGENTS.md and CLAUDE.md (the convention-home pointer), then
-code-tidying.yaml and code-tidying.local.yaml in the home the merge base names.
+each file comment-settings.sh --files names, in the home the merge base names.
 So the level, posture and allow list are the base's, and a branch cannot lower
 its own level. It runs comment-lint.sh from beside this script there, removes
 the worktree, and exits with the lint's status: 0 clean or report-only, 1 a
 finding under block.
+
+--level prints the comment_lint level those merge-base settings give (off,
+report or block; off when no layer sets a valid one, the invalid value named on
+stderr) and runs no lint, so a CI step can skip installing the lint's
+dependencies when it prints off. It needs no python3.
 
 Needs python3 with pygments importable on PATH.
 Exit 2 on a usage error: a missing argument, a revision that names no commit,
@@ -31,6 +36,11 @@ if [[ $# -eq 1 && ("$1" == -h || "$1" == --help) ]]; then
   usage
   exit 0
 fi
+level_only=""
+if [[ "${1:-}" == --level ]]; then
+  level_only=1
+  shift
+fi
 if [[ $# -ne 2 || "$1" == -* || "$2" == -* ]]; then
   usage >&2
   exit 2
@@ -40,6 +50,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 entry="$here/comment-lint.sh"
 resolver="$here/resolve-convention-home.sh"
 [[ -f "$resolver" ]] || resolver="$here/../lib/resolve-convention-home.sh"
+settings="$here/comment-settings.sh"
+[[ -f "$settings" ]] || settings="$here/../scripts/comment-settings.sh"
 
 fail_usage() {
   echo "comment-lint-ci: $1" >&2
@@ -80,8 +92,19 @@ home="$("$BASH" "$resolver" --root "$tree" --ref "$base" 2>/dev/null)" || home="
 if [[ -z "$home" || "$home" == /* || "$home" == *..* ]]; then
   home=docs/conventions
 fi
-from_base "${home%/}/code-tidying.yaml"
-from_base "${home%/}/code-tidying.local.yaml"
+files="$("$BASH" "$settings" --files)"
+while IFS= read -r file; do
+  from_base "${home%/}/$file"
+done <<<"$files"
+
+if [[ -n "$level_only" ]]; then
+  "$BASH" "$settings" "$tree" 2>/dev/null | awk -F '\t' '
+    $1 != "comment_lint" { next }
+    $2 == "invalid" { print "comment-lint-ci: comment_lint " $3 > "/dev/stderr"; next }
+    { level = $2 }
+    END { print (level == "report" || level == "block") ? level : "off" }'
+  exit 0
+fi
 
 cd "$tree"
 AI_AGENT=ci sh "$entry"

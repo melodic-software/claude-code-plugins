@@ -18,8 +18,8 @@ assert_eq() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$(printf '%s' "$2" | head -c 400)" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "contains: $3" "$(printf '%s' "$2" | head -c 400)" ;;
   esac
 }
 assert_doc() {

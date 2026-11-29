@@ -211,9 +211,7 @@ class InMemoryTranscriptCwdAdapter:
     """Hermetic test adapter mapping project directory paths or names to recorded ``cwd``."""
 
     def __init__(self, cwds: Mapping[Path | str, str | None]) -> None:
-        self._by_str: dict[str, str | None] = {
-            str(k): v for k, v in cwds.items()
-        }
+        self._by_str: dict[str, str | None] = {str(k): v for k, v in cwds.items()}
 
     def read_cwd(self, project_dir: Path) -> str | None:
         if str(project_dir) in self._by_str:

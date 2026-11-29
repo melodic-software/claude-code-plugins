@@ -550,7 +550,8 @@ def _brace_pairs(s: str, lo: int, n: int, pairs: dict[int, int]) -> None:
                 j += 1
             word = s[i:j]
             of_ident = word == "of" and not (
-                prev_sig in ("]", "}") or (prev_word and prev_word not in _REGEX_KEYWORDS)
+                prev_sig in ("]", "}")
+                or (prev_word and prev_word not in _REGEX_KEYWORDS)
             )
             prev_word = "" if of_ident else word
             prev_sig = s[j - 1]
@@ -1276,10 +1277,7 @@ def _operand(
         if kept:
             values = values if quoted else []
         elif (
-            computed
-            or not values
-            or _ELLIPSIS in values
-            or (or_op and not all(values))
+            computed or not values or _ELLIPSIS in values or (or_op and not all(values))
         ):
             for v in values or []:
                 if v:
@@ -2141,14 +2139,18 @@ def _passes_fresh(
         for name, index in needs:
             for source in dict.fromkeys(p for n, p in imported if n == name):
                 start = _PARSER.module_start(src, source)
-                if start != lo and (start is not None or source.rsplit("/", 1)[-1] != file):
+                if start != lo and (
+                    start is not None or source.rsplit("/", 1)[-1] != file
+                ):
                     continue
                 taken = _PARSER.fresh_args(src, *span, name, source, index)
                 if taken is None:
                     return None
                 trusted.update(taken["trusted"])
                 if taken["needs"]:
-                    more = _passes_fresh(src, span[0], taken["needs"], loaders, depth + 1)
+                    more = _passes_fresh(
+                        src, span[0], taken["needs"], loaders, depth + 1
+                    )
                     if more is None:
                         return None
                     trusted |= more
@@ -5147,8 +5149,6 @@ def check_integrity(
     }
 
 
-
-
 def _load_json(path: Path) -> Any | None:
     try:
         with path.open(encoding="utf-8") as fh:
@@ -5539,11 +5539,17 @@ def global_config_path(root: Path, custom: bool) -> Path:
     return (root if custom else Path.home()) / ".claude.json"
 
 
-def custom_config_dir(config_dir: str | None, sources: transcript_sources.Sources, root: Path) -> bool:
+def custom_config_dir(
+    config_dir: str | None, sources: transcript_sources.Sources, root: Path
+) -> bool:
     """A sources-file root equal to `~/.claude` is the default dir, whose `.claude.json` sits in home."""
     if config_dir or os.environ.get("CLAUDE_CONFIG_DIR"):
         return True
-    return sources.origin == "file" and bool(sources.local()) and root.expanduser().resolve() != (Path.home() / ".claude").resolve()
+    return (
+        sources.origin == "file"
+        and bool(sources.local())
+        and root.expanduser().resolve() != (Path.home() / ".claude").resolve()
+    )
 
 
 def builtin_plugin_state(
@@ -5619,9 +5625,7 @@ def _cached_plugin_root(entry: Path) -> Path | None:
     if (entry / ".claude-plugin").is_dir() or (entry / "skills").is_dir():
         return entry
     live = [
-        d
-        for d in entry.iterdir()
-        if d.is_dir() and not (d / ".orphaned_at").exists()
+        d for d in entry.iterdir() if d.is_dir() and not (d / ".orphaned_at").exists()
     ]
     return max(live, key=lambda d: (d.stat().st_mtime, d.name), default=None)
 
@@ -5986,9 +5990,15 @@ def build_report(args: argparse.Namespace) -> dict[str, Any]:
 
     if not args.binary_only:
         lookup = transcript_sources.lookup_report(
-            args.sources_file, transcript_sources.retry_argv(__file__, args.argv), args.diagnostics_dir,
+            args.sources_file,
+            transcript_sources.retry_argv(__file__, args.argv),
+            args.diagnostics_dir,
         )
-        root = Path(args.config_dir) if args.config_dir else transcript_sources.first_local_config_dir(lookup.sources)
+        root = (
+            Path(args.config_dir)
+            if args.config_dir
+            else transcript_sources.first_local_config_dir(lookup.sources)
+        )
         report["header"] = lookup.header
         report["sources"]["disk"] = {"available": True}
         report["disk"] = scan_disk(root)
@@ -6111,8 +6121,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"--exclude: unknown state {', '.join(unknown)}", file=sys.stderr)
             return 2
         try:
-            root = Path(args.config_dir) if args.config_dir else transcript_sources.first_local_config_dir(
-                transcript_sources.lookup_report(args.sources_file, ()).sources
+            root = (
+                Path(args.config_dir)
+                if args.config_dir
+                else transcript_sources.first_local_config_dir(
+                    transcript_sources.lookup_report(args.sources_file, ()).sources
+                )
             )
         except transcript_sources.SourcesError as exc:
             print(f"--sources-file: {exc}", file=sys.stderr)

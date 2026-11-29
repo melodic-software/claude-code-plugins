@@ -324,13 +324,19 @@ ID_SEC_CHECK='pr-review-security / Status'
 run() { jq -cn --argjson id "$1" --arg f "$2" --arg st "${3:-completed}" --arg sha "${4:-$HEAD}" --arg ev "${5:-pull_request}" --arg hr "${6:-o/r}" \
   --argjson pr "${7:-77}" '{id: $id, path: (".github/workflows/" + $f), status: $st, head_sha: $sha, event: $ev, head_repository: {full_name: $hr},
     pull_requests: [{number: $pr}], html_url: ("https://github.com/o/r/actions/runs/\($id)")}'; }
-runs() { local IFS=,; printf '{"workflow_runs":[%s]}' "$*"; }
+runs() {
+  local IFS=,
+  printf '{"workflow_runs":[%s]}' "$*"
+}
 status() { jq -cn --arg n "$1" --arg st "$2" --arg c "$3" --arg h "${4:-success}" \
   '{id: 9, name: $n, status: $st, conclusion: (if $c == "" then null else $c end),
     steps: [{name: "Publish the review", conclusion: $c}, {name: "Apply the hold", conclusion: $h}, {name: "Upload the shadow report", conclusion: "skipped"}]}'; }
 kill_job() { jq -cn --arg c "$1" --arg r "$2" --arg n "${3:-Check Kill Switch}" '{id: 1, name: $n, status: "completed", conclusion: $c,
   steps: [{name: "Check the kill switch", conclusion: $c}, {name: "Report the kill switch", conclusion: $r}]}'; }
-jobs() { local IFS=,; printf '{"jobs":[%s]}' "$*"; }
+jobs() {
+  local IFS=,
+  printf '{"jobs":[%s]}' "$*"
+}
 
 expect() {
   local label="$1" want_rc="$2" out rc
@@ -366,9 +372,9 @@ else
 fi
 listings() {
   case $1 in
-  head) grep -c '/actions/runs?head_sha=' "$TMP_ROOT/log" ;;
-  file) grep -c '/actions/workflows/[^/]*/runs?' "$TMP_ROOT/log" ;;
-  *) return 2 ;;
+    head) grep -c '/actions/runs?head_sha=' "$TMP_ROOT/log" ;;
+    file) grep -c '/actions/workflows/[^/]*/runs?' "$TMP_ROOT/log" ;;
+    *) return 2 ;;
   esac
 }
 if [[ "$(listings head) $(listings file)" == "1 0" ]]; then
@@ -424,7 +430,7 @@ else
 fi
 etag_11="W/\"$(cksum <<<"$RUN_11" | cut -d' ' -f1)\""
 if [[ "$(grep -cxF 'api -i repos/o/r/actions/runs/11' "$TMP_ROOT/log")" == 1 &&
-  "$(grep -cxF "api -i -H If-None-Match: $etag_11 repos/o/r/actions/runs/11" "$TMP_ROOT/log")" == 14 ]]; then
+"$(grep -cxF "api -i -H If-None-Match: $etag_11 repos/o/r/actions/runs/11" "$TMP_ROOT/log")" == 14 ]]; then
   ok "the first poll of a run sends no condition, and each later one sends the ETag of its 200 verbatim"
 else
   fail "the wait's conditions on run 11: '$(grep -E '/actions/runs/11$' "$TMP_ROOT/log" | uniq -c)'"
@@ -535,7 +541,10 @@ fi
 
 listed() { jq -cn --arg n "$1" --argjson id "$2" --argjson steps "$3" '{id: $id, name: $n, status: "completed", conclusion: "success", steps: $steps}'; }
 note() { jq -cn --arg l "$1" --arg t "$2" --arg m "$3" '{annotation_level: $l, title: $t, message: $m}'; }
-notes() { local IFS=,; printf '[%s]'"\n" "$*"; }
+notes() {
+  local IFS=,
+  printf '[%s]'"\n" "$*"
+}
 COMPLETE="claude-lane-review-complete lane=claude-review sha=$HEAD"
 GOOD_NOTES="$(notes "$(note notice api-budget 'token=github-token job=status')" "$(note notice claude-lane-review-complete "$COMPLETE findings=0 inline=0 scope=whole")")"
 CUT='[{"number":3,"name":"Fetch the publish gate","status":"completed","conclusion":"success"},{"number":5,"name":"Publish the review","status":"in_progress","conclusion":null},{"number":6,"name":"Apply the hold","status":"pending","conclusion":null}]'
@@ -638,7 +647,6 @@ expect "an unlisted hold step with a skip record through an uncounted head fails
 NOTES_33="$(notes "$(note notice claude-lane-review-complete "claude-lane-review-complete lane=claude-review sha=$HEAD skip=docs-only")")"
 expect "an unlisted hold step with any other skip record stays uncounted" 1 "the job records no review-complete notice for claude-review on $HEAD"
 JOBS_10="$PASS_CODE" RUNS_CODE="$(runs "$(run 10 $CODE)")"
-
 
 for caller in pr-review-hosted.yml pr-review-security-hosted.yml; do
   if grep -qE '^ +echo "::notice::a kill switch stops this (security )?review \(' "$ROOT/.github/workflows/$caller"; then
@@ -763,19 +771,22 @@ STUB_FILES="$(files README.md)" STUB_CHANGED=3
 AUTHOR_ID=49699333 expect "a short file listing fails closed" 1 "::error::GitHub listed fewer files than #77 changes"
 STUB_CHANGED=1 STUB_FILES_FAIL=1 AUTHOR_ID=49699333 expect "an unreadable file listing fails closed" 1 "::error::could not read the files of #77"
 STUB_FILES_FAIL=1 STUB_CHANGED=3 SHARED_FILES="$(files README.md)$(files docs/a.md 'docs/b.md<docs/c.md')" \
-  AUTHOR_ID=49699333 expect "the broker step's file pages, across pages, are reused" 0 "no trust-gate path changed"
+AUTHOR_ID=49699333 expect "the broker step's file pages, across pages, are reused" 0 "no trust-gate path changed"
 if grep -q '/files' "$TMP_ROOT/log"; then fail "the files were read again"; else ok "a reused file list makes no files read"; fi
 STUB_FILES_FAIL=1 STUB_CHANGED=2 SHARED_FILES="$(files README.md 'docs/new.md<CODEOWNERS')" \
-  AUTHOR_ID=49699333 expect "a renamed trust-gate path in the reused list fails" 1 "trust-gate paths: CODEOWNERS."
+AUTHOR_ID=49699333 expect "a renamed trust-gate path in the reused list fails" 1 "trust-gate paths: CODEOWNERS."
 STUB_FILES_FAIL=1 STUB_CHANGED=4 SHARED_FILES="$(files README.md)" \
-  AUTHOR_ID=49699333 expect "a reused list shorter than the change fails closed" 1 "::error::GitHub listed fewer files than #77 changes"
+AUTHOR_ID=49699333 expect "a reused list shorter than the change fails closed" 1 "::error::GitHub listed fewer files than #77 changes"
 STUB_FILES='[]' STUB_CHANGED=0
 AUTHOR_ID=49699333999 expect "an id that only contains an exempt id is not exempt" 1 "is missing"
 mkdir -p "$TMP_ROOT/base-config" "$TMP_ROOT/standards/components/trusted-actors"
 printf '%s\n' '{"actors":[{"kind":"human","id":153232337,"login":"kyle-sexton"},{"kind":"app","id":49699333,"login":"dependabot[bot]"}]}' >"$TMP_ROOT/standards/components/trusted-actors/trusted-actors.json"
 review() { jq -cn --argjson id "$1" --arg st "$2" --arg sha "${3:-$HEAD}" \
   '{user: {id: $id, login: "u\($id)"}, state: $st, commit_id: $sha}'; }
-reviews() { local IFS=,; printf '[%s]\n' "$*"; }
+reviews() {
+  local IFS=,
+  printf '[%s]\n' "$*"
+}
 CLEAR='a person on the trusted-actor list approving this head clears it.'
 export STUB_REVIEWS STUB_REVIEWS_FAIL
 STUB_FILES="$(files CODEOWNERS)" STUB_CHANGED=1
@@ -850,9 +861,9 @@ else
   fail "unexpected tag read: '$(grep '^git ' "$TMP_ROOT/log")'"
 fi
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")")" \
-  BASE_CONFIG="$ROOT" dep "the repository's own pr-pipeline.yaml lists anthropics (owner decision Q-ANTHROPIC-DEPS)" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
+BASE_CONFIG="$ROOT" dep "the repository's own pr-pipeline.yaml lists anthropics (owner decision Q-ANTHROPIC-DEPS)" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "melodic-software/ci-workflows/.github/actions/run-claude-cli@$SHA_OLD # v0.74.0" "melodic-software/ci-workflows/.github/actions/run-claude-cli@$SHA_NEW # v0.75.0")")" \
-  BASE_CONFIG="$ROOT" dep "the repository's own pr-pipeline.yaml lists melodic-software, so a ci-workflows composite-action bump skips the hold" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
+BASE_CONFIG="$ROOT" dep "the repository's own pr-pipeline.yaml lists melodic-software, so a ci-workflows composite-action bump skips the hold" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
 STUB_CHANGED=2 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")")$(patch_file action.yml "$(swap "Anthropics/claude-code-base-action@$SHA_OLD" "Anthropics/claude-code-base-action@$SHA_BASE # v2.0.0")")" \
   dep "a listed owner matches in any letter case, over pages, in an action.yml" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
 STUB_CHANGED=2 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")")$(patch_file .github/workflows/ci.yml "$(swap evilcorp/checkout@v4 evilcorp/checkout@v5)")" \
@@ -879,28 +890,28 @@ STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" 'anthropics/c
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap anthropics/claude-code-action@v1.0.265 anthropics/claude-code-action@v1.0.266)")" \
   dep "a vendor tag-to-tag bump of a listed owner skips the hold" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap actions/checkout@v1 actions/checkout@v2)")" \
-  BASE_CONFIG="$ROOT" dep "a major-tag bump of actions/checkout skips the hold under the repository's own owner list" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
+BASE_CONFIG="$ROOT" dep "a major-tag bump of actions/checkout skips the hold under the repository's own owner list" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap Azure/login@v1 'Azure/login@v2 # v2')")" \
-  BASE_CONFIG="$ROOT" dep "a vendor owner matches in any letter case, with a version comment" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
+BASE_CONFIG="$ROOT" dep "a vendor owner matches in any letter case, with a version comment" 0 "owner decision Q-ANTHROPIC-DEPS" "::error::"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap actions/checkout@v1 actions/checkout@v2)")" \
   dep "a vendor tag bump of an unlisted owner waits for a merge verdict" 1 \
   "::error::#77 by Dependabot swaps only action refs, each to a tagged commit, on trust-gate paths: $WF, and merge.dependabot.trusted-action-owners does not list the owner of: actions/checkout."
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap actions/checkout@v1 actions/checkout@v9)")" \
-  BASE_CONFIG="$ROOT" dep "a vendor tag bump to a tag the repository lacks stays held" 1 "No tag of the action's repository points to, or its tag list could not be read for: actions/checkout@v9"
+BASE_CONFIG="$ROOT" dep "a vendor tag bump to a tag the repository lacks stays held" 1 "No tag of the action's repository points to, or its tag list could not be read for: actions/checkout@v9"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap melodic-software/ci-workflows/.github/actions/run-claude-cli@v1 melodic-software/ci-workflows/.github/actions/run-claude-cli@v2)")" \
-  BASE_CONFIG="$ROOT" dep "a first-party tag swap stays held, though its owner is listed" 1 "$HELD" "No tag of the action's repository"
+BASE_CONFIG="$ROOT" dep "a first-party tag swap stays held, though its owner is listed" 1 "$HELD" "No tag of the action's repository"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap evilcorp/setup-tool@v1 evilcorp/setup-tool@v2)")" \
-  BASE_CONFIG="$ROOT" dep "a third-party tag swap stays held" 1 "$HELD" "No tag of the action's repository"
+BASE_CONFIG="$ROOT" dep "a third-party tag swap stays held" 1 "$HELD" "No tag of the action's repository"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap actions/checkout@v1 actions/checkout@main)")" \
-  BASE_CONFIG="$ROOT" dep "a vendor tag swapped to a branch stays held" 1 "$HELD" "No tag of the action's repository"
+BASE_CONFIG="$ROOT" dep "a vendor tag swapped to a branch stays held" 1 "$HELD" "No tag of the action's repository"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap actions/checkout@v1 actions/checkout@v2-beta)")" \
-  BASE_CONFIG="$ROOT" dep "a vendor tag swapped to a non-version tag stays held" 1 "$HELD" "No tag of the action's repository"
+BASE_CONFIG="$ROOT" dep "a vendor tag swapped to a non-version tag stays held" 1 "$HELD" "No tag of the action's repository"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap actions/checkout@v1 actions/setup-node@v2)")" \
-  BASE_CONFIG="$ROOT" dep "a vendor tag swap that changes the action path stays held" 1 "$HELD"
+BASE_CONFIG="$ROOT" dep "a vendor tag swap that changes the action path stays held" 1 "$HELD"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "actions/checkout@$SHA_OLD # v1" actions/checkout@v2)")" \
-  BASE_CONFIG="$ROOT" dep "a vendor SHA swapped to a tag stays held" 1 "$HELD" "No tag of the action's repository"
+BASE_CONFIG="$ROOT" dep "a vendor SHA swapped to a tag stays held" 1 "$HELD" "No tag of the action's repository"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap actions/checkout@v1 "actions/checkout@$SHA_NEW # v2")")" \
-  BASE_CONFIG="$ROOT" dep "a vendor tag swapped to a SHA stays held" 1 "$HELD" "No tag of the action's repository"
+BASE_CONFIG="$ROOT" dep "a vendor tag swapped to a SHA stays held" 1 "$HELD" "No tag of the action's repository"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "anthropics/claude-code-action@$SHA_UNTAGGED # v1.0.266")")" \
   dep "a swap to a SHA no tag points to stays held" 1 "No tag of the action's repository points to, or its tag list could not be read for: anthropics/claude-code-action@$SHA_UNTAGGED"
 STUB_LSREMOTE_FAIL=1 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")")" \
@@ -936,17 +947,17 @@ STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")" 
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")" | jq -c 'map(.additions = 5)')" \
   dep "a patch shorter than its line counts stays held" 1 "$HELD"
 STUB_CHANGED=1 STUB_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")")" \
-  BODY="$TMP_ROOT/body.live.sh" AUTHOR_ID=49699333 BASE_CONFIG="$TMP_ROOT/dep-config" expect "a listed bump with no broker file pages stays held" 1 "$HELD"
+BODY="$TMP_ROOT/body.live.sh" AUTHOR_ID=49699333 BASE_CONFIG="$TMP_ROOT/dep-config" expect "a listed bump with no broker file pages stays held" 1 "$HELD"
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")")" \
-  BASE_CONFIG="$TMP_ROOT/bare-config" dep "a tagged bump with the owner key absent stays held for a merge verdict (Q24)" 1 \
+BASE_CONFIG="$TMP_ROOT/bare-config" dep "a tagged bump with the owner key absent stays held for a merge verdict (Q24)" 1 \
   "::error::#77 by Dependabot swaps only action refs, each to a tagged commit, on trust-gate paths: $WF, and merge.dependabot.trusted-action-owners does not list the owner of: anthropics/claude-code-action."
 STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")")" \
-  AUTHOR_ID=300666570 BASE_CONFIG="$TMP_ROOT/dep-config" expect "another exempt author's listed bump stays held" 1 "$HELD"
+AUTHOR_ID=300666570 BASE_CONFIG="$TMP_ROOT/dep-config" expect "another exempt author's listed bump stays held" 1 "$HELD"
 mkdir -p "$TMP_ROOT/dep-bad/docs/conventions"
 printf 'merge:\n  dependabot:\n    trusted-action-owners: anthropics\n' >"$TMP_ROOT/dep-bad/docs/conventions/pr-pipeline.yaml"
 for bad in "$TMP_ROOT/dep-bad" ''; do
   STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")")" \
-    BASE_CONFIG="$bad" dep "an unreadable owner list (${bad:-no base config}) fails closed" 1 "::error::could not read merge.dependabot.trusted-action-owners"
+  BASE_CONFIG="$bad" dep "an unreadable owner list (${bad:-no base config}) fails closed" 1 "::error::could not read merge.dependabot.trusted-action-owners"
 done
 mkdir -p "$TMP_ROOT/yq-fails" "$TMP_ROOT/yq-missing"
 printf '#!/usr/bin/env bash\necho "[\\"anthropics\\"]"\necho "Error: boom" >&2\nexit 1\n' >"$TMP_ROOT/yq-fails/yq"
@@ -954,13 +965,16 @@ printf '#!/usr/bin/env bash\necho "yq: command not found" >&2\nexit 127\n' >"$TM
 chmod +x "$TMP_ROOT/yq-fails/yq" "$TMP_ROOT/yq-missing/yq"
 for dir in yq-fails yq-missing; do
   STUB_CHANGED=1 SHARED_FILES="$(patch_file "$WF" "$(swap "$CCA_OLD" "$CCA_NEW")")" \
-    STUB_PATH="$TMP_ROOT/$dir" dep "an owner list read with $dir fails closed" 1 "::error::could not read merge.dependabot.trusted-action-owners"
+  STUB_PATH="$TMP_ROOT/$dir" dep "an owner list read with $dir fails closed" 1 "::error::could not read merge.dependabot.trusted-action-owners"
 done
 LANE_APP=337595936
 round() { jq -cn --argjson id "$1" --arg type "$2" --arg head "$3" --arg v "$4" --argjson m "$5" \
   '{id: (1000 + $m), created_at: "2026-11-23T10:\($m | tostring | if length < 2 then "0" + . else . end):00Z", user: {id: $id, type: $type},
     body: "<!-- pr-unblock:review-dependency-round head=\($head) verdict=\($v) run=4242-1 -->\nThe pr-unblock lane reviewed this Dependabot pull request."}'; }
-comments() { local IFS=,; printf '[%s]\n' "$*"; }
+comments() {
+  local IFS=,
+  printf '[%s]\n' "$*"
+}
 export STUB_COMMENTS STUB_COMMENTS_FAIL
 EVIL_OLD="evilcorp/setup-tool@$SHA_OLD # v1.0.0" EVIL_NEW="evilcorp/setup-tool@$SHA_NEW # v1.0.266"
 EVIL_FILES="$(patch_file "$WF" "$(swap "$EVIL_OLD" "$EVIL_NEW")")"
@@ -1051,7 +1065,10 @@ commit() { jq -cn --arg sha "$1" --arg a "$2" --arg c "$3" --arg e "$4" \
   '{sha: $sha, author: (if $a == "" then null else {login: $a} end), committer: (if $c == "" then null else {login: $c} end),
     commit: {author: {email: $e}, committer: {email: $e}}}'; }
 push() { jq -cn --arg a "$1" --arg after "$2" '{activity_type: "push", after: $after, actor: {login: $a, type: "User"}}'; }
-list() { local IFS=,; printf '[%s]' "$*"; }
+list() {
+  local IFS=,
+  printf '[%s]' "$*"
+}
 PERSON='153232337+kyle-sexton@users.noreply.github.com'
 export STUB_COMMITS STUB_PUSHES STUB_COMMIT_COUNT STUB_AUTHOR
 STUB_FILES="$(files README.md .github/actions/resolve-config/resolve.mjs)" STUB_CHANGED=2 STUB_COMMIT_COUNT=1

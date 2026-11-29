@@ -2,7 +2,7 @@
 # workspace.sh <repo|override|disabled>: makes the eval's empty workspace (the current directory) a
 # git repository with no multi-agent layer, and then:
 #   repo      nothing more
-#   override  .claude/multi-agent.local.yaml setting roles.worker.model to a full model id
+#   override  docs/conventions/multi-agent.local.yaml setting roles.worker.model to a full model id
 #   disabled  .claude/settings.json with "disableWorkflows": true
 # The runner sets HOME to the run's temporary home for a scaffold script
 # (https://code.claude.com/docs/en/plugin-evals, "Set up fixtures and mocks"). The guards refuse
@@ -18,8 +18,8 @@ refuse() {
 
 mode="${1:-}"
 case "${mode}" in
-repo | override | disabled) ;;
-*) refuse "unknown mode '${mode}' (repo, override or disabled)" ;;
+  repo | override | disabled) ;;
+  *) refuse "unknown mode '${mode}' (repo, override or disabled)" ;;
 esac
 
 [[ -n "${HOME:-}" && -d "$HOME" ]] || refuse "HOME is unset or not a directory"
@@ -36,8 +36,8 @@ fi
 
 here="$(pwd -P)"
 case "${here}" in
-/ | "$(cd "$HOME" && pwd -P)") refuse "will not scaffold in ${here}" ;;
-*) ;;
+  / | "$(cd "$HOME" && pwd -P)") refuse "will not scaffold in ${here}" ;;
+  *) ;;
 esac
 if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
   [[ "${top}" != "${here}" ]] || refuse "${here} is already a repository"
@@ -50,7 +50,7 @@ fi
 GIT_CEILING_DIRECTORIES="$(dirname "${PWD}")"
 export GIT_CEILING_DIRECTORIES
 
-for f in README.md .claude/multi-agent.local.yaml .claude/settings.json; do
+for f in README.md docs/conventions/multi-agent.local.yaml .claude/settings.json; do
   [[ ! -e "${f}" ]] || refuse "${here}/${f} already exists"
 done
 git init -q -b main
@@ -58,13 +58,13 @@ git init -q -b main
 git config core.excludesFile /dev/null
 printf '# demo\n' >README.md
 case "${mode}" in
-override)
-  mkdir -p .claude
-  printf 'schema: 1\nroles:\n  worker:\n    model: claude-opus-5-5\n' >.claude/multi-agent.local.yaml
-  ;;
-disabled)
-  mkdir -p .claude
-  printf '{\n  "disableWorkflows": true\n}\n' >.claude/settings.json
-  ;;
-*) ;;
+  override)
+    mkdir -p docs/conventions
+    printf 'schema: 1\nroles:\n  worker:\n    model: claude-opus-5-5\n' >docs/conventions/multi-agent.local.yaml
+    ;;
+  disabled)
+    mkdir -p .claude
+    printf '{\n  "disableWorkflows": true\n}\n' >.claude/settings.json
+    ;;
+  *) ;;
 esac

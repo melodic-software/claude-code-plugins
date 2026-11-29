@@ -4,11 +4,11 @@ set -euo pipefail
 git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
-printf '# app\n' > README.md
+printf '# app\n' >README.md
 git add README.md
 git commit -q -m "chore: scaffold"
 mkdir -p .lane/scratch
-cat > .lane/scratch/issue.json <<'JSON'
+cat >.lane/scratch/issue.json <<'JSON'
 {
   "number": 13,
   "title": "Fix the typo in the README heading",

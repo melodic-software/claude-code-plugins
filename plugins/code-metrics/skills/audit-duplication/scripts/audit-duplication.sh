@@ -5,10 +5,11 @@ USAGE="$(
   cat <<'EOF'
 /code-metrics:audit-duplication entry point: clone groups across the scope, minus the
 replication the repository declares about itself.
-  audit-duplication.sh [--json] [--all] [--base <ref>] [--config <resolved.json>] [--registry <file>]... [--keep] [<path>...]
+  audit-duplication.sh [--json] [--all] [--base <ref>] [--repo <dir>] [--config <resolved.json>] [--registry <file>]... [--keep] [<path>...]
   --json                    print the code-metrics/v3 document instead of the report
   --all                     measure every file, not the change
   --base <ref>              measure the change from the merge-base with <ref>
+  --repo <dir>              anchor the scan inside <dir>
   --config <resolved.json>  a resolved configuration
   --registry <file>         a sanctioned-replication registry (repeatable)
   --keep                    keep the document with --json as the next run's baseline
@@ -28,46 +29,55 @@ source "$PLUGIN_ROOT/scripts/entry-common.sh"
 JSON=0
 KEEP=0
 CONFIG=""
+CM_REPO=""
 REGISTRY_ARGS=()
 PASS_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --json)
-    JSON=1
-    shift
-    ;;
-  --keep)
-    KEEP=1
-    shift
-    ;;
-  --registry)
-    if [[ $# -lt 2 ]]; then
-      echo "audit-duplication.sh: --registry needs a value" >&2
-      exit 2
-    fi
-    REGISTRY_ARGS+=("$2")
-    shift 2
-    ;;
-  --config)
-    if [[ $# -lt 2 ]]; then
-      echo "audit-duplication.sh: --config needs a value" >&2
-      exit 2
-    fi
-    CONFIG="$2"
-    shift 2
-    ;;
-  --user-file)
-    cm_set_user_file "$@" || exit 2
-    shift 2
-    ;;
-  --help | -h)
-    cm_usage_banner --usage "$USAGE"
-    exit 0
-    ;;
-  *)
-    PASS_ARGS+=("$1")
-    shift
-    ;;
+    --json)
+      JSON=1
+      shift
+      ;;
+    --keep)
+      KEEP=1
+      shift
+      ;;
+    --repo)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "audit-duplication.sh: --repo needs a directory path" >&2
+        exit 2
+      fi
+      CM_REPO="$2"
+      shift 2
+      ;;
+    --registry)
+      if [[ $# -lt 2 ]]; then
+        echo "audit-duplication.sh: --registry needs a value" >&2
+        exit 2
+      fi
+      REGISTRY_ARGS+=("$2")
+      shift 2
+      ;;
+    --config)
+      if [[ $# -lt 2 ]]; then
+        echo "audit-duplication.sh: --config needs a value" >&2
+        exit 2
+      fi
+      CONFIG="$2"
+      shift 2
+      ;;
+    --user-file)
+      cm_set_user_file "$@" || exit 2
+      shift 2
+      ;;
+    --help | -h)
+      cm_usage_banner --usage "$USAGE"
+      exit 0
+      ;;
+    *)
+      PASS_ARGS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -76,6 +86,24 @@ trap 'rm -rf "$WORK"' EXIT
 # shellcheck source=../../../scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 cm_require_python audit-duplication.sh
+
+if [[ -n "$CM_REPO" ]]; then
+  [[ -z "$CONFIG" ]] || CONFIG="$(cm_abs_path "$CONFIG")"
+  if [[ ${#REGISTRY_ARGS[@]} -gt 0 ]]; then
+    ABS_REGISTRIES=()
+    for r in "${REGISTRY_ARGS[@]}"; do
+      if [[ -f "$r" ]]; then
+        ABS_REGISTRIES+=("$(cm_abs_path "$r")")
+      else
+        ABS_REGISTRIES+=("$r")
+      fi
+    done
+    REGISTRY_ARGS=("${ABS_REGISTRIES[@]}")
+  fi
+  cm_abs_forwarded_args "${PASS_ARGS[@]}"
+  PASS_ARGS=("${CM_NORMALIZED_ARGS[@]}")
+  cm_enter_repo "$CM_REPO"
+fi
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 [[ -n "$ROOT" ]] || ROOT="$PWD"

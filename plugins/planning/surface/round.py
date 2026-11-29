@@ -53,7 +53,8 @@ ops, and supersede and resolve read their text from a file.
                   `## Reopened answers`, and add `recheck:: Q<N>` to every row whose `depends::`
                   reaches it at any depth, printing each; --rechecked Q<N>... clears recheck::
                   from those rows. Needs no data dir; backs up and prints the verdict as supersede
-  show            print a saved round file at --level full (every line), standard or minimal, its
+  show            print a saved round file at --level full (every line), standard, minimal or
+                  lightning (each question as a condensed entry), its
                   citation labels per --links plain|vscode|file, its held-back block as the
                   Next round and Later: lines
   scope-check     print a round header's Scope check: line from --ledger F, a Wayfind: line on the
@@ -414,9 +415,7 @@ def require_affects(qid, affects):
 
 def require_alt_review(qid, alts, keep):
     if alts is not None and keep:
-        sys.exit(
-            f"refused: {qid} takes `alternatives` or `keepAlternatives`, not both"
-        )
+        sys.exit(f"refused: {qid} takes `alternatives` or `keepAlternatives`, not both")
     if alts is None and not keep:
         sys.exit(
             f"refused: a recommendation change on {qid} needs its alternatives reviewed: pass "
@@ -447,7 +446,11 @@ def checked_alts(q, alts):
     alts = [split_alt(s) for s in alts]
     for alt in alts:
         capped(f"{q['id']} alternative {alt['key']}", alt["text"], LINE_CAP)
-        capped(f"{q['id']} alternative {alt['key']} tradeoff", alt.get("tradeoff"), LINE_CAP)
+        capped(
+            f"{q['id']} alternative {alt['key']} tradeoff",
+            alt.get("tradeoff"),
+            LINE_CAP,
+        )
     check_alt_count(q["id"], len(alts), q)
     return alts
 
@@ -530,17 +533,16 @@ def add_question(doc, q, repoint=False, latest=None, earlier=None):
     check_reconciles(q, known if earlier is None else earlier)
     if q.get("supersedes"):
         old_short = find(doc, q["supersedes"]).get("short")
-        if " ".join(str(old_short or "").split()).casefold() == " ".join(
-            str(q.get("short")).split()
-        ).casefold():
+        if (
+            " ".join(str(old_short or "").split()).casefold()
+            == " ".join(str(q.get("short")).split()).casefold()
+        ):
             sys.exit(
                 f"refused: {q['id']} supersedes {q['supersedes']} but reuses its short "
                 f"title {old_short!r}; give the new question its own short title"
             )
     if q.get("group") and q["group"] not in {g["id"] for g in doc["groups"]}:
-        sys.exit(
-            f"unknown group in {q['id']}: {q['group']} (add it with a group op)"
-        )
+        sys.exit(f"unknown group in {q['id']}: {q['group']} (add it with a group op)")
     defaulted = "stage" not in q
     if defaulted:
         q["stage"] = newest_stage(doc)
@@ -592,7 +594,9 @@ def require_depends(d):
     except (OSError, ValueError):
         s = {}
     user = s.get("userSettings") if isinstance(s, dict) else None
-    settings, _ = Settings(repo_root(d)).resolve(d, user if isinstance(user, str) else None)
+    settings, _ = Settings(repo_root(d)).resolve(
+        d, user if isinstance(user, str) else None
+    )
     return settings["requireDepends"]["value"]
 
 
@@ -751,7 +755,9 @@ FACTS_REFERENCE = re.compile(
     r"|(?:^|[.!?;:(\[]|\s-)\s*\**judgment\b",
     re.IGNORECASE | re.MULTILINE,
 )
-CHECKED_AGAINST = re.compile(r"^\s*\**checked against:.*$", re.IGNORECASE | re.MULTILINE)
+CHECKED_AGAINST = re.compile(
+    r"^\s*\**checked against:.*$", re.IGNORECASE | re.MULTILINE
+)
 
 
 def sentence_count(text):
@@ -833,7 +839,9 @@ def lint_questions(doc, qs):
 def warn_mass_supersede(qs):
     pairs = [f"{q['supersedes']} by {q['id']}" for q in qs if q.get("supersedes")]
     if len(pairs) >= MASS_SUPERSEDE:
-        shown = ", ".join(pairs[:5]) + (f" and {len(pairs) - 5} more" if len(pairs) > 5 else "")
+        shown = ", ".join(pairs[:5]) + (
+            f" and {len(pairs) - 5} more" if len(pairs) > 5 else ""
+        )
         warn(
             f"this write supersedes {len(pairs)} questions one for one ({shown}); "
             "to reword a question or change its recommendation, alternatives or commitments, "
@@ -884,8 +892,6 @@ def put_group(doc, g):
             sys.exit(f"unknown group in {g['id']} dependsOn: {ref}")
 
 
-
-
 META_KEYS = ("title", "eyebrow", "stages", "next", "repo", "commit")
 ROUND_KINDS = ("sweep",)
 
@@ -898,7 +904,9 @@ def set_meta(doc, m):
         sys.exit(f"refused: unknown meta keys {extra} (known: {', '.join(META_KEYS)})")
     commit = m.get("commit")
     if commit and not (isinstance(commit, str) and COMMIT_SHA.fullmatch(commit)):
-        sys.exit(f"refused: meta.commit is a full 40-character commit SHA or empty, got {commit!r}")
+        sys.exit(
+            f"refused: meta.commit is a full 40-character commit SHA or empty, got {commit!r}"
+        )
     doc["meta"].update(m)
 
 
@@ -911,7 +919,9 @@ def newest_stage(doc):
 
 
 def stage_round(doc, stage):
-    return max([x.get("round", 1) for x in doc["questions"] if x.get("stage") == stage] or [1])
+    return max(
+        [x.get("round", 1) for x in doc["questions"] if x.get("stage") == stage] or [1]
+    )
 
 
 def stamp_meta(doc):
@@ -933,6 +943,11 @@ def op_meta(d, doc, a):
     set_meta(doc, a.set)
     stamp_meta(doc)
     return [], f"meta set {', '.join(sorted(a.set))}"
+
+
+def op_set_style(d, doc, a):
+    doc["meta"]["style"] = a.style
+    return [], f"style {a.style}"
 
 
 def op_add(d, doc, a):
@@ -971,7 +986,9 @@ def op_propose(d, doc, a):
         q["group"] = a.group
     if a.fromSeq is not None:
         events = load_json(d / "responses.json", EMPTY_RESPONSES).get("events", [])
-        if not any(e.get("seq") == a.fromSeq and e.get("kind") == "ask" for e in events):
+        if not any(
+            e.get("seq") == a.fromSeq and e.get("kind") == "ask" for e in events
+        ):
             sys.exit(f"refused: propose {a.id} fromSeq {a.fromSeq} names no ask event")
     q["stage"] = newest_stage(doc)
     q["round"] = stage_round(doc, q["stage"])
@@ -1055,7 +1072,9 @@ def store_round_restate(doc, qs, restate, kind=None):
     for key in ("decided", "open"):
         unknown = [i for i in restate[key] if i not in known]
         if unknown:
-            sys.exit(f"refused: restate {key} names unknown questions: {', '.join(unknown)}")
+            sys.exit(
+                f"refused: restate {key} names unknown questions: {', '.join(unknown)}"
+            )
     first = qs[0]
     entry = {
         "round": first.get("round", 1),
@@ -1064,7 +1083,9 @@ def store_round_restate(doc, qs, restate, kind=None):
         "restate": restate,
     }
     slot = (entry["round"], entry["stage"])
-    old = [r for r in doc.get("rounds") or [] if (r.get("round"), r.get("stage")) == slot]
+    old = [
+        r for r in doc.get("rounds") or [] if (r.get("round"), r.get("stage")) == slot
+    ]
     kind = kind or next((r["kind"] for r in old if r.get("kind")), None)
     if kind:
         entry["kind"] = kind
@@ -2101,6 +2122,7 @@ OP_ARGS = {
     ),
     "group-order": (op_group_order, {"ids": None}),
     "meta": (op_meta, {"set": None}),
+    "set-style": (op_set_style, {"style": None}),
     "note-reply": (op_note_reply, {"seq": None, "text": None, "needsAnswer": False}),
     "handle": (op_handle, {"seqs": None}),
     "archive": (op_archive, {"ids": None, "why": None}),
@@ -2310,7 +2332,11 @@ def cmd_status(d, a):
             + (f"; {len(archived)} archived" if archived else "")
             + (f"; {len(superseded)} superseded" if superseded else "")
             + (f"; open: {', '.join(opened)}" if opened else "")
-            + (f"; proposed, awaiting the user: {', '.join(proposed)}" if proposed else "")
+            + (
+                f"; proposed, awaiting the user: {', '.join(proposed)}"
+                if proposed
+                else ""
+            )
         )
         lines.extend(waits)
         lines.extend(
@@ -2487,9 +2513,7 @@ def cmd_doctor(d, a):
         for where, version in wrote.items()
         if version != running
     ]
-    not_checked = (
-        "the mechanism-tripwire question and whether the assumption sweep ran"
-    )
+    not_checked = "the mechanism-tripwire question and whether the assumption sweep ran"
     if a.json:
         print(
             json.dumps(
@@ -2618,7 +2642,9 @@ def read_last_recap(path):
 
 def cmd_export_ledger(d, a):
     if a.diff and (a.recap or a.changed):
-        sys.exit("export-ledger --diff writes nothing, so it takes no --recap or --changed")
+        sys.exit(
+            "export-ledger --diff writes nothing, so it takes no --recap or --changed"
+        )
     if a.diff:
         text = read_input(a.diff, "ledger")
         report_notes(
@@ -2652,7 +2678,9 @@ def cmd_export_ledger(d, a):
                 if d is None
                 else exporters.recap_state(rows)
             )
-            write_text(state, json.dumps({"rows": rows}, indent=2, ensure_ascii=False) + "\n")
+            write_text(
+                state, json.dumps({"rows": rows}, indent=2, ensure_ascii=False) + "\n"
+            )
         if d is not None and text is not None:
             report_notes(exporters.merged_register(d, text)[2], ("conflict",))
         return
@@ -2696,7 +2724,9 @@ def cmd_ledger_check(d, a):
             or (meta.get("seededFrom") or {}).get("ledger")
         )
         if not ledger:
-            print("no ledger to check: the page was not seeded from one or synced to one")
+            print(
+                "no ledger to check: the page was not seeded from one or synced to one"
+            )
             return
         drift, rows, changed = record_ledger_sync(d, doc, ledger)
         if changed:
@@ -2788,14 +2818,18 @@ def cmd_resolve(d, a):
 def cmd_reopen(d, a):
     if a.rechecked:
         if a.qid or a.round is not None or a.fact_file:
-            sys.exit("refused: --rechecked takes the rows to clear and --ledger, nothing else")
+            sys.exit(
+                "refused: --rechecked takes the rows to clear and --ledger, nothing else"
+            )
         a.qid = ", ".join(a.rechecked)
         edit_ledger(
             a, lambda text, where: exporters.clear_recheck(text, a.rechecked, where)
         )
         return
     if not a.qid or a.round is None or not a.fact_file:
-        sys.exit("refused: reopen needs Q<N>, --round and --fact-file, or --rechecked Q<N>...")
+        sys.exit(
+            "refused: reopen needs Q<N>, --round and --fact-file, or --rechecked Q<N>..."
+        )
     if a.round < 1:
         sys.exit(f"refused: --round must be 1 or more, not {a.round}")
     fact = read_input(a.fact_file, "fact file")
@@ -2821,7 +2855,7 @@ def cmd_next_id(d, a):
     print("\n".join([*(f"Q{top + k}" for k in range(1, a.count + 1)), *scope]))
 
 
-LEVELS = ("full", "standard", "minimal")
+LEVELS = ("full", "standard", "minimal", "lightning")
 BULLET_LABELS = ("Why", "Gains", "Costs", "Evidence", "Flips if")
 ROUND_LABELS = (
     "My recommendation",
@@ -2863,7 +2897,8 @@ PROTECTED = re.compile(
 LINK_FORMS = ("plain", "vscode", "file")
 CITATION = re.compile(
     r"\((?P<path>[^()\s`]*[A-Za-z][^()\s`]*):"
-    r"(?P<lines>(?P<first>[0-9]+)(?:-[0-9]+)?(?:, [0-9]+(?:-[0-9]+)?)*)\)$"
+    r"(?P<lines>(?P<first>[0-9]+)(?:-[0-9]+)?(?:, [0-9]+(?:-[0-9]+)?)*)\)"
+    r"(?P<alts> \(or: [^()]*\))?$"
 )
 ROUND_FENCE = re.compile(
     r"^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|[0-9]+[.)])[ \t]+)?(`{3,}|~{3,})(.*)$"
@@ -2945,7 +2980,12 @@ def read_held_back(text, where):
         opened = fence is None
         fence, fenced = fence_step(fence, bare)
         if fenced:
-            if opened and not asked and start is None and ROUND_FENCE.match(bare).group(2).strip() == "held-back":
+            if (
+                opened
+                and not asked
+                and start is None
+                and ROUND_FENCE.match(bare).group(2).strip() == "held-back"
+            ):
                 start = i
             elif start is not None and end is None:
                 if fence is None:
@@ -2988,17 +3028,139 @@ def expand_held_back(text, where):
     lines = text.splitlines(keepends=True)
     eol = eol_of(lines[start]) or "\n"
     shown = []
-    for waits, label in (("next", f"Next round (over the cap of {len(asked)})"), ("later", "Later")):
+    for waits, label in (
+        ("next", f"Next round (over the cap of {len(asked)})"),
+        ("later", "Later"),
+    ):
         titles = [x["title"].strip() for x in entries if x["waits"] == waits]
         if titles:
             shown.append(f"{label}: {', '.join(titles)}{eol}")
     return "".join(lines[:start] + shown + lines[end + 1 :])
 
 
+LIGHTNING_KEEP = (
+    "Withheld",
+    "Discovery",
+    "No recommendation",
+    "Your answer settles",
+    "Strong answer",
+)
+LIGHTNING_WARN = ("Flips if", "Second view", "Departs from")
+ALT_ITEM = re.compile(r"^[ \t]*[-*+][ \t]+\(([a-z])\)[ \t]*(.*)$")
+BOLD_ANSWER = re.compile(
+    r"^(?P<lead>.*?)My recommendation:[ \t]*(?P<bold>\*\*.+?\*\*)(?P<rest>.*)$"
+)
+
+
+def label_text(line, label):
+    """The text after `label:` on `line`, any list marker and bold around the label dropped."""
+    bare = line.strip()
+    bare = re.sub(r"^[-*+][ \t]+", "", bare)
+    bare = re.sub(rf"^(?:\*\*|__)?{re.escape(label)}(?:\*\*|__)?:[ \t]*", "", bare)
+    return bare.strip()
+
+
+def joined(seg):
+    """A labeled segment as one line: a wrapped value's continuation lines joined by spaces."""
+    first, *rest = [line.rstrip("\r\n") for line in seg]
+    return " ".join([first.rstrip(), *(line.strip() for line in rest if line.strip())])
+
+
+def alt_labels(seg):
+    """`a <label>` for each `(a) <label>. <tradeoff>` alternative under an Alternatives: line."""
+    out = []
+    for line in seg[1:]:
+        m = ALT_ITEM.match(line.rstrip("\r\n"))
+        if m:
+            label = (
+                re.split(r"\.(?:\s|$)", m.group(2).strip(), maxsplit=1)[0]
+                .strip()
+                .rstrip(".")
+            )
+            out.append(f"{m.group(1)} {label}")
+    return out
+
+
+def lightning_entry(parts, eol):
+    """One question's condensed entry from its labeled segments (label -> each segment's
+    lines, in order; "protected" holds the protected lines no label claimed)."""
+    out = list(parts["title"])
+    rec = parts.get("My recommendation")
+    if rec:
+        m = BOLD_ANSWER.match(joined(rec[0]))
+        if m:
+            basis = ""
+            if "Evidence" in parts:
+                basis = label_text(joined(parts["Evidence"][0]), "Evidence")
+            elif m.group("rest").strip(" .:-"):
+                basis = m.group("rest").strip(" .:-")
+            elif "Why" in parts:
+                basis = label_text(joined(parts["Why"][0]), "Why")
+            line = f"{m.group('lead')}{m.group('bold')}"
+            if basis:
+                line += f" - {basis}"
+            alts = alt_labels(parts.get("Alternatives", [[]])[0])
+            if alts:
+                line += f" (or: {', '.join(alts)})"
+            out.append(line + eol)
+    for label in LIGHTNING_KEEP:
+        for seg in parts.get(label, []):
+            out.extend(seg)
+    for label in LIGHTNING_WARN:
+        for seg in parts.get(label, []):
+            out.append(f"   {label}: {label_text(joined(seg), label)}{eol}")
+    for seg in parts.get("protected", []):
+        out.extend(seg)
+    for seg in parts.get("Commits you to", []):
+        for line in [label_text(seg[0], "Commits you to"), *seg[1:]]:
+            if line.strip():
+                out.append(f"   {line.strip()}{eol}")
+    return out
+
+
+def render_lightning(text):
+    """Every question as a condensed entry: its title line; the bold answer, its basis after a
+    dash and the alternatives' letters; warning and commitment lines when present; the
+    `say "more Q<N>"` hint before the round's closing text."""
+    segs = round_segments(text.splitlines(keepends=True))
+    header = segs[0][2] if segs and segs[0][0] == "header" else []
+    eol = eol_of(header[0]) if header else "\n"
+    order, entries, closing = [], {}, []
+    for label, qid, seg in segs[1:]:
+        if label == "title":
+            order.append(qid)
+            entries[qid] = {"title": seg}
+            closing = []
+            continue
+        parts = entries[qid]
+        if label in ("blank",):
+            continue
+        if label == "text":
+            if seg[0].strip().startswith("---"):
+                continue
+            if not PROTECTED.match(seg[0].rstrip("\r\n")):
+                closing.append(seg)
+                continue
+            label = "protected"
+        closing = []
+        parts.setdefault(label, []).append(list(seg))
+    out = [line for line in header if line.strip()]
+    for qid in order:
+        out.append(eol)
+        out.extend(lightning_entry(entries[qid], eol))
+    out.append(eol)
+    out.append(f'say "more Q<N>" for the full block.{eol}')
+    for seg in closing:
+        out.extend(seg)
+    return "".join(out)
+
+
 def render_round(text, level, where="round file"):
     text = expand_held_back(text, where)
     if level == "full":
         return text
+    if level == "lightning":
+        return render_lightning(text)
     out = []
     for label, qid, seg in round_segments(text.splitlines(keepends=True)):
         eol = eol_of(seg[0])
@@ -3077,7 +3239,8 @@ LINK_FORMATTERS = {"plain": plain_link, "vscode": vscode_link, "file": file_link
 
 
 def link_citations(text, form, round_file):
-    """`text` with each citation label `(path:line)` that ends a line, outside fences, printed
+    """`text` with each citation label `(path:line)` that ends a line, or comes just before a
+    lightning answer line's closing `(or: ...)`, outside fences, printed
     in `form`: a relative path resolves against the round file's repository top, else its
     folder."""
     fmt = LINK_FORMATTERS[form]
@@ -3098,7 +3261,7 @@ def link_citations(text, form, round_file):
                 base = repo_top(folder) or folder
             abs_path = quote((base / path).resolve().as_posix().lstrip("/"), safe="/:")
         label = fmt(path, m.group("lines"), m.group("first"), abs_path)
-        out.append(f"{bare[: m.start()]}({label}){eol_of(line)}")
+        out.append(f"{bare[: m.start()]}({label}){m.group('alts') or ''}{eol_of(line)}")
     return "".join(out)
 
 
@@ -3130,7 +3293,13 @@ WAYFIND = (
 
 
 def title_key(title):
-    return re.sub(r"\s+", " ", title.replace("*", "")).strip().rstrip("?.!:").strip().casefold()
+    return (
+        re.sub(r"\s+", " ", title.replace("*", ""))
+        .strip()
+        .rstrip("?.!:")
+        .strip()
+        .casefold()
+    )
 
 
 def saved_rounds(rounds_dir):
@@ -3160,8 +3329,12 @@ def round_counts(rows, saved, n, new=0):
     held = saved.get(n, (None,))[0]
     if held is None:
         return None, closed
-    waiting = {title_key(x["title"]) for k, (h, _) in saved.items() if k < n and h for x in h}
-    fresh = [t for _, _, rnd, t, _, _ in rows if rnd == n and title_key(t) not in waiting]
+    waiting = {
+        title_key(x["title"]) for k, (h, _) in saved.items() if k < n and h for x in h
+    }
+    fresh = [
+        t for _, _, rnd, t, _, _ in rows if rnd == n and title_key(t) not in waiting
+    ]
     named = {title_key(x["title"]) for x in held} - waiting
     return len(fresh) + new + len(named), closed
 
@@ -3173,7 +3346,11 @@ def upsert_round_counts(text, counts):
     lines = text.splitlines(keepends=True)
     eol = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
     at = next(
-        (i for i, line in enumerate(lines) if line.rstrip("\r\n").strip() == ROUND_COUNTS_HEADING),
+        (
+            i
+            for i, line in enumerate(lines)
+            if line.rstrip("\r\n").strip() == ROUND_COUNTS_HEADING
+        ),
         None,
     )
     if at is None:
@@ -3221,8 +3398,15 @@ def scope_lines(text, a, new=0):
     fog = len(counts) == 2 and all(o is not None and o > c for o, c in counts.values())
     counts[a.round] = round_counts(rows, saved, a.round, new)
     path = Path(a.ledger)
-    replace_text(path, upsert_round_counts(read_input(path, "ledger", newline=""), counts), "counts")
-    return [f"Scope check: {len(rows) + new} questions asked so far", *([WAYFIND] if fog else [])]
+    replace_text(
+        path,
+        upsert_round_counts(read_input(path, "ledger", newline=""), counts),
+        "counts",
+    )
+    return [
+        f"Scope check: {len(rows) + new} questions asked so far",
+        *([WAYFIND] if fog else []),
+    ]
 
 
 def cmd_scope_check(d, a):
@@ -3349,7 +3533,9 @@ def open_browser(url, cmd):
                 creationflags=bridge.NO_WINDOW,
             )
         except OSError as e:
-            print(f"could not open a browser ({e}); open {url} yourself", file=sys.stderr)
+            print(
+                f"could not open a browser ({e}); open {url} yourself", file=sys.stderr
+            )
         return
     if not webbrowser.open(url):
         print(f"could not open a browser; open {url} yourself", file=sys.stderr)
@@ -3645,7 +3831,9 @@ def main(argv=None):
     s.set_defaults(fn=write_op(op_handle, "handle"))
 
     for name in APPLY_ONLY:
-        s = sub.add_parser(name, help=f"removed: write a {name} op to an ops file and run apply")
+        s = sub.add_parser(
+            name, help=f"removed: write a {name} op to an ops file and run apply"
+        )
         s.set_defaults(fn=None)
 
     s = sub.add_parser(
@@ -3756,7 +3944,9 @@ def main(argv=None):
         help="also print the round's Scope check: line (and any Wayfind: line) after the ids, "
         "and record the round counts, as scope-check does with the --count new rows counted in",
     )
-    s.add_argument("--rounds-dir", dest="rounds_dir", help="as scope-check --rounds-dir")
+    s.add_argument(
+        "--rounds-dir", dest="rounds_dir", help="as scope-check --rounds-dir"
+    )
     s.set_defaults(fn=cmd_next_id)
 
     s = sub.add_parser(
@@ -3803,7 +3993,10 @@ def main(argv=None):
     )
     s.add_argument("--ledger", required=True, help="ledger markdown file")
     s.add_argument(
-        "--rounds-dir", dest="rounds_dir", required=True, help="dir holding round-<N>.md"
+        "--rounds-dir",
+        dest="rounds_dir",
+        required=True,
+        help="dir holding round-<N>.md",
     )
     s.add_argument("--level", required=True, choices=LEVELS, help="detail level")
     s.set_defaults(fn=cmd_measures)
@@ -3878,7 +4071,9 @@ def main(argv=None):
         nargs="?",
         help="the row: Q<N>, or the [<id>] a renumbered row leads with",
     )
-    s.add_argument("--round", type=int, help="the round the contradicting fact arrived in")
+    s.add_argument(
+        "--round", type=int, help="the round the contradicting fact arrived in"
+    )
     s.add_argument(
         "--fact-file",
         dest="fact_file",
@@ -3963,9 +4158,7 @@ def main(argv=None):
         cmd_show,
         cmd_scope_check,
         cmd_measures,
-    ) or (
-        a.fn is cmd_next_id and not a.dir
-    ):
+    ) or (a.fn is cmd_next_id and not a.dir):
         a.fn(None, a)
         return
     if (

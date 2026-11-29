@@ -303,16 +303,38 @@ class RecallScanTest(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("nothing published: the secret redaction rules did not load", result.stderr)
+        self.assertIn(
+            "nothing published: the secret redaction rules did not load", result.stderr
+        )
         self.assertEqual(result.stdout, "")
         self.assertNotIn("retry budget notes", result.stderr)
 
     def sources_file(self, **defaults: object) -> Path:
         path = self.tmp / "sources.json"
-        path.write_text(json.dumps({"schema": "transcript-sources/v1", "defaults": defaults, "sources": [
-            {"name": "host-a-wsl", "host": "host-a", "platform": "wsl", "config_dir": str(self.tmp)},
-            {"name": "host-b-wsl", "host": "host-b", "platform": "wsl", "config_dir": "/srv/user-b/.claude", "via": ["ssh", "host-b"]},
-        ]}), encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                {
+                    "schema": "transcript-sources/v1",
+                    "defaults": defaults,
+                    "sources": [
+                        {
+                            "name": "host-a-wsl",
+                            "host": "host-a",
+                            "platform": "wsl",
+                            "config_dir": str(self.tmp),
+                        },
+                        {
+                            "name": "host-b-wsl",
+                            "host": "host-b",
+                            "platform": "wsl",
+                            "config_dir": "/srv/user-b/.claude",
+                            "via": ["ssh", "host-b"],
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
         return path
 
     def make_store(self) -> Path:
@@ -322,96 +344,250 @@ class RecallScanTest(unittest.TestCase):
 
     def test_header_gaps_and_stale(self) -> None:
         store = self.make_store()
-        finished = (datetime.now(timezone.utc) - timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        retry = ["python3", "/srv/plugin/scripts/collect.py", "collect", "--data-dir", "/srv/data", "--source", "host-b-wsl"]
+        finished = (datetime.now(timezone.utc) - timedelta(days=20)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        retry = [
+            "python3",
+            "/srv/plugin/scripts/collect.py",
+            "collect",
+            "--data-dir",
+            "/srv/data",
+            "--source",
+            "host-b-wsl",
+        ]
         record = store / transcript_sources.DIAGNOSTICS_DIR / "run-1.json"
-        record.write_text(json.dumps({
-            "schema": "transcript-run.diagnostics/v1", "kind": "ingest", "started_at": finished, "finished_at": finished,
-            "sources": [{"name": "host-a-wsl", "gaps": 0, "cleanup_period_days": 30}, {"name": "host-b-wsl", "gaps": 1, "cleanup_period_days": 30}],
-            "gaps": [{"source": "host-b-wsl", "kind": "unreachable", "detail": "ssh exited 255", "holder_pid": None, "retry_argv": retry}],
-        }), encoding="utf-8")
-        write_transcript(self.alpha, "s-alpha", [user("s-alpha", "2026-09-01T10:00:00Z", "retry budget")])
+        record.write_text(
+            json.dumps(
+                {
+                    "schema": "transcript-run.diagnostics/v1",
+                    "kind": "ingest",
+                    "started_at": finished,
+                    "finished_at": finished,
+                    "sources": [
+                        {"name": "host-a-wsl", "gaps": 0, "cleanup_period_days": 30},
+                        {"name": "host-b-wsl", "gaps": 1, "cleanup_period_days": 30},
+                    ],
+                    "gaps": [
+                        {
+                            "source": "host-b-wsl",
+                            "kind": "unreachable",
+                            "detail": "ssh exited 255",
+                            "holder_pid": None,
+                            "retry_argv": retry,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        write_transcript(
+            self.alpha,
+            "s-alpha",
+            [user("s-alpha", "2026-09-01T10:00:00Z", "retry budget")],
+        )
 
         result = self.run_scan(
-            "--dir", str(self.alpha), "--term", "retry budget", "--data-dir", str(self.tmp / "data"),
-            "--sources-file", str(self.sources_file()),
+            "--dir",
+            str(self.alpha),
+            "--term",
+            "retry budget",
+            "--data-dir",
+            str(self.tmp / "data"),
+            "--sources-file",
+            str(self.sources_file()),
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        header = [line for line in result.stderr.splitlines() if line.split(":")[0] in ("Gap", "Stale", "Diagnostics")]
+        header = [
+            line
+            for line in result.stderr.splitlines()
+            if line.split(":")[0] in ("Gap", "Stale", "Diagnostics")
+        ]
         self.assertEqual(len(header), 4, result.stderr)
-        self.assertEqual(header, [
-            "Gap: host-b-wsl unreachable: ssh exited 255. Retry: " + " ".join(retry),
-            f"Stale: host-a-wsl was last collected without a gap at {finished}, past half its cleanupPeriodDays of 30.",
-            "Stale: host-b-wsl has no collection without a gap in the retained diagnostics.",
-            f"Diagnostics: {record}",
-        ])
+        self.assertEqual(
+            header,
+            [
+                "Gap: host-b-wsl unreachable: ssh exited 255. Retry: "
+                + " ".join(retry),
+                f"Stale: host-a-wsl was last collected without a gap at {finished}, past half its cleanupPeriodDays of 30.",
+                "Stale: host-b-wsl has no collection without a gap in the retained diagnostics.",
+                f"Diagnostics: {record}",
+            ],
+        )
 
-    def write_history(self, store: Path, key: str, session: str, project: str, slug: str | None = None) -> None:
+    def write_history(
+        self, store: Path, key: str, session: str, project: str, slug: str | None = None
+    ) -> None:
         prompt = store / "host-a-wsl" / "history" / f"{key}.json"
         prompt.parent.mkdir(parents=True, exist_ok=True)
-        prompt.write_text(json.dumps({
-            "schema": "history-prompt/v1", "key": key, "session_id": session, "project": project,
-            **({"project_slug": slug} if slug is not None else {}),
-            "time": {"start": "2026-08-01T09:00:00Z", "end": "2026-08-01T09:00:00Z"},
-            "excerpt": "what retry budget did we settle on", "pastes": {"restored": 0, "missing": 0},
-        }), encoding="utf-8")
+        prompt.write_text(
+            json.dumps(
+                {
+                    "schema": "history-prompt/v1",
+                    "key": key,
+                    "session_id": session,
+                    "project": project,
+                    **({"project_slug": slug} if slug is not None else {}),
+                    "time": {
+                        "start": "2026-08-01T09:00:00Z",
+                        "end": "2026-08-01T09:00:00Z",
+                    },
+                    "excerpt": "what retry budget did we settle on",
+                    "pastes": {"restored": 0, "missing": 0},
+                }
+            ),
+            encoding="utf-8",
+        )
 
     def test_history_only_prompts_match_from_the_store(self) -> None:
-        self.write_history(self.make_store(), "aaaabbbbaaaabbbb", "s-gone", "/work/orders/api")
+        self.write_history(
+            self.make_store(), "aaaabbbbaaaabbbb", "s-gone", "/work/orders/api"
+        )
         self.alpha.mkdir(parents=True)
 
-        result = self.run_scan("--dir", str(self.alpha), "--term", "retry budget", "--data-dir", str(self.tmp / "data"))
+        result = self.run_scan(
+            "--dir",
+            str(self.alpha),
+            "--term",
+            "retry budget",
+            "--data-dir",
+            str(self.tmp / "data"),
+        )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.lines(result), [{
-            "session": "s-gone", "file": "history.jsonl", "time": "2026-08-01T09:00:00Z", "role": "user",
-            "term": "retry budget", "snippet": "what retry budget did we settle on", "history": True,
-        }])
+        self.assertEqual(
+            self.lines(result),
+            [
+                {
+                    "session": "s-gone",
+                    "file": "history.jsonl",
+                    "time": "2026-08-01T09:00:00Z",
+                    "role": "user",
+                    "term": "retry budget",
+                    "snippet": "what retry budget did we settle on",
+                    "history": True,
+                }
+            ],
+        )
 
-    def test_a_history_prompt_from_another_project_is_kept_only_under_the_all_scope(self) -> None:
-        self.write_history(self.make_store(), "ccccddddccccdddd", "s-elsewhere", "/elsewhere/other-repo")
+    def test_a_history_prompt_from_another_project_is_kept_only_under_the_all_scope(
+        self,
+    ) -> None:
+        self.write_history(
+            self.make_store(),
+            "ccccddddccccdddd",
+            "s-elsewhere",
+            "/elsewhere/other-repo",
+        )
         self.alpha.mkdir(parents=True)
-        args = ("--dir", str(self.alpha), "--term", "retry budget", "--data-dir", str(self.tmp / "data"))
+        args = (
+            "--dir",
+            str(self.alpha),
+            "--term",
+            "retry budget",
+            "--data-dir",
+            str(self.tmp / "data"),
+        )
 
         worktree = self.run_scan(*args)
         everything = self.run_scan(*args, "--scope", "all")
 
-        self.assertEqual((worktree.returncode, everything.returncode), (0, 0), worktree.stderr + everything.stderr)
-        self.assertEqual(self.lines(worktree), [], "a worktree scan reads no other project's prompts")
-        self.assertEqual([line["session"] for line in self.lines(everything)], ["s-elsewhere"])
+        self.assertEqual(
+            (worktree.returncode, everything.returncode),
+            (0, 0),
+            worktree.stderr + everything.stderr,
+        )
+        self.assertEqual(
+            self.lines(worktree), [], "a worktree scan reads no other project's prompts"
+        )
+        self.assertEqual(
+            [line["session"] for line in self.lines(everything)], ["s-elsewhere"]
+        )
 
-    def test_a_history_prompt_under_a_home_matches_its_project_by_the_stored_raw_slug(self) -> None:
+    def test_a_history_prompt_under_a_home_matches_its_project_by_the_stored_raw_slug(
+        self,
+    ) -> None:
         store = self.make_store()
-        self.write_history(store, "eeeeffffeeeeffff", "s-home", "~/repos/orders", "-home-user-a-repos-orders")
-        self.write_history(store, "1111222211112222", "s-other", "~/repos/other", "-home-user-a-repos-other")
+        self.write_history(
+            store,
+            "eeeeffffeeeeffff",
+            "s-home",
+            "~/repos/orders",
+            "-home-user-a-repos-orders",
+        )
+        self.write_history(
+            store,
+            "1111222211112222",
+            "s-other",
+            "~/repos/other",
+            "-home-user-a-repos-other",
+        )
         mine = self.tmp / "projects" / "-home-user-a-repos-orders"
         mine.mkdir(parents=True)
 
-        result = self.run_scan("--dir", str(mine), "--term", "retry budget", "--data-dir", str(self.tmp / "data"))
+        result = self.run_scan(
+            "--dir",
+            str(mine),
+            "--term",
+            "retry budget",
+            "--data-dir",
+            str(self.tmp / "data"),
+        )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([line["session"] for line in self.lines(result)], ["s-home"], "only the scanned project's prompt")
+        self.assertEqual(
+            [line["session"] for line in self.lines(result)],
+            ["s-home"],
+            "only the scanned project's prompt",
+        )
 
     def test_a_held_host_lock_is_a_gap_and_reads_nothing(self) -> None:
         self.make_store()
-        write_transcript(self.alpha, "s-alpha", [user("s-alpha", "2026-09-01T10:00:00Z", "retry budget")])
+        write_transcript(
+            self.alpha,
+            "s-alpha",
+            [user("s-alpha", "2026-09-01T10:00:00Z", "retry budget")],
+        )
         holder = transcript_run.local_lock(LOCK_NAME)
         self.addCleanup(holder.release)
         if holder.mechanism == "missing":
             self.skipTest("no per-host lock on this platform")
 
         result = self.run_scan(
-            "--dir", str(self.alpha), "--term", "retry budget", "--data-dir", str(self.tmp / "data"),
-            "--sources-file", str(self.sources_file(lock_timeout_s=0)),
+            "--dir",
+            str(self.alpha),
+            "--term",
+            "retry budget",
+            "--data-dir",
+            str(self.tmp / "data"),
+            "--sources-file",
+            str(self.sources_file(lock_timeout_s=0)),
         )
 
         self.assertEqual((result.returncode, result.stdout), (1, ""), result.stderr)
-        self.assertRegex(result.stderr, r"(?m)^Gap: host-a-wsl busy: another reader holds the host lock")
-        retry = next(line for line in result.stderr.splitlines() if line.startswith("Gap: ")).split(". Retry: ", 1)[1]
+        self.assertRegex(
+            result.stderr,
+            r"(?m)^Gap: host-a-wsl busy: another reader holds the host lock",
+        )
+        retry = next(
+            line for line in result.stderr.splitlines() if line.startswith("Gap: ")
+        ).split(". Retry: ", 1)[1]
         self.assertTrue(retry.endswith(f"--lock-name {LOCK_NAME}"), retry)
-        records = list((self.tmp / "data" / "audit-sessions" / "store" / "v2" / transcript_sources.DIAGNOSTICS_DIR).glob("*.json"))
-        self.assertEqual([json.loads(r.read_text(encoding="utf-8"))["kind"] for r in records], ["lookup"])
+        records = list(
+            (
+                self.tmp
+                / "data"
+                / "audit-sessions"
+                / "store"
+                / "v2"
+                / transcript_sources.DIAGNOSTICS_DIR
+            ).glob("*.json")
+        )
+        self.assertEqual(
+            [json.loads(r.read_text(encoding="utf-8"))["kind"] for r in records],
+            ["lookup"],
+        )
 
     def test_missing_directory_exits_2(self) -> None:
         write_transcript(
@@ -440,7 +616,12 @@ class RecallScanTest(unittest.TestCase):
                 {
                     "schema": "transcript-sources/v1",
                     "sources": [
-                        {"name": "host-a-wsl", "host": "host-a", "platform": "wsl", "config_dir": str(self.tmp)},
+                        {
+                            "name": "host-a-wsl",
+                            "host": "host-a",
+                            "platform": "wsl",
+                            "config_dir": str(self.tmp),
+                        },
                         {
                             "name": "host-b-wsl",
                             "host": "host-b",
@@ -453,17 +634,30 @@ class RecallScanTest(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        text = f"retry budget on host-b in {home_b}/notes, ask ops-b" + "@" + "example.org"
-        write_transcript(self.alpha, "s-fleet", [user("s-fleet", "2026-09-02T08:00:00Z", text)])
+        text = (
+            f"retry budget on host-b in {home_b}/notes, ask ops-b" + "@" + "example.org"
+        )
+        write_transcript(
+            self.alpha, "s-fleet", [user("s-fleet", "2026-09-02T08:00:00Z", text)]
+        )
 
         result = self.run_scan(
-            "--dir", str(self.alpha), "--term", "retry budget", "--sources-file", str(sources)
+            "--dir",
+            str(self.alpha),
+            "--term",
+            "retry budget",
+            "--sources-file",
+            str(sources),
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
         (line,) = self.lines(result)
-        self.assertEqual(line["snippet"], "retry budget on <host-2> in ~/notes, ask <email>")
-        self.assertEqual(line["file"], "<host-1:config>/projects/-work-orders-api/s-fleet.jsonl")
+        self.assertEqual(
+            line["snippet"], "retry budget on <host-2> in ~/notes, ask <email>"
+        )
+        self.assertEqual(
+            line["file"], "<host-1:config>/projects/-work-orders-api/s-fleet.jsonl"
+        )
         for value in ("host-b", home_b, "example.org", str(self.tmp)):
             self.assertNotIn(value, result.stdout)
 

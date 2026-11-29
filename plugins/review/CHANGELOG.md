@@ -3,6 +3,63 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.0.5] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [13.0.4] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [13.0.3] - 2026-11-28
+
+### Fixed
+
+- `code-review`: with no `loosened_check_*` lines from the wrapper, the lane keeps the `fail` default with no consumer entries and asks for no citation, but reports this only in the `Loosened checks would be marked: fail (default); patterns: 0` line, not in extra summary sentences.
+- `code-review`: the summary's last line reads `Verifier: not run (M candidates).` when no verifier ran, and `Verifier dropped N of M candidates.` only when one did.
+- `prior-findings.mjs`: the lane's reviewed-head summary comment, which each review edits in place, is listed with no link, so a restated summary finding no longer links to the comment that contains it.
+
+## [13.0.2] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+## [13.0.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [13.0.0] - 2026-11-28
+
+### Changed
+
+- Standards contract 2.0.0: the concern file is `docs/conventions/standards.yaml` (keys `standards_dir`, `guidance_dir`, `standards_repositories`); a repository with only `.claude/standards.yaml` is told it moved, and the old file is not read.
+- Subscription entries take `surfaces` in place of `topics`, which is reported and skipped.
+- `scripts/org-standards.sh` gains a `guidance` command that prints the org layer's printed guidance index, and each `subscriptions` line gains a fourth field, the layer's printed guidance index or `-`. Team and repository source lists are read when their repository's owner is in `trusted_owners`, the repository list from its default branch only.
+- Skills read guidance through the contract's "Guidance layer (every rung)" paragraph, as advice below every standard, in place of the engineering-concepts lookup.
+
+## [12.1.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), chrome theme toggle, and `--team-ref`-scoped branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the `explain-change` HTML digest.
+
+### Changed
+
+- Shared `README.md` synced to standards contract 1.3.2 (carriers of the ecosystem-resolution contract named as paved-path readers; merged pull request counts as acceptance for ecosystem records only); no change to this plugin's reference.
+
+## [12.0.0] - 2026-11-28
+
+### Removed
+
+- Drop legacy `~/.claude/review-digest.json` and `.claude/review-digest.local.json` dual-reads, warnings, and `digest-migrate.mjs` migration helper from `review-digest` config resolution and `/review:setup`.
+
 ## [11.1.5] - 2026-11-28
 
 ### Changed

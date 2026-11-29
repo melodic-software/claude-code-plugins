@@ -3,6 +3,49 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.1] - 2026-11-29
+
+### Fixed
+
+- The cart project that `k36-cart-total`, `k36-cart-total-named`, `write-first-*` and `write-refactor-*` start from now lives in `evals/fixtures/cart-project.sh`, and the shop command line those `write-first-*` cases add lives in `evals/fixtures/shop-cli.sh`. Before, those cases ran another case's `scaffold.sh`, which a run of selected cases does not copy, so each of them failed with exit 127 unless the case it borrowed from was selected too.
+
+## [7.1.0] - 2026-11-28
+
+### Added
+
+- Add `--json` structured report output (compatible with `--check` and `--strict`) and `--repo <dir>` root targeting to `testing:audit`'s `cant-fail-scan.sh`.
+
+### Changed
+
+- Speed up `cant-fail-scan.sh` full-repository scans with single-pass file classification (`classify-files.awk`), batched multi-file parallel `awk` execution, and a single cached tracked-file index.
+- Narrow `rule-recomputed-derived` (skip single-identifier literal-string prefix/suffix concatenation) and `rule-source-text-read` (skip `grep -o` token extraction and `sed ... >` temp-copy staging) to eliminate advisory false positives.
+
+## [7.0.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- `/testing:audit`'s description keeps its existing text and adds one closing sentence, "Load it to judge any test, even a pasted one.", so a request to audit a test pasted into the prompt loads the skill instead of being answered without it.
+
+## [7.0.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [7.0.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [7.0.0] - 2026-11-28
+
+### Removed
+
+- Stop reading retired `~/.claude/testing.yaml`, `.claude/testing.yaml`, `.claude/testing.local.yaml`, `~/.claude/testing/e2e.md`, `.claude/testing/e2e.md`, `.claude/testing/e2e.local.md`, and `.claude/testing/worst-case.md` files across `resolve-config.sh`, `visual-compare.sh`, `cant-fail-scan.sh`, `judge-lib.sh`, and `run-e2e`, and remove `/testing:setup` `--copy-old` and the `.claude/testing.yaml` write fallback.
+
 ## [6.0.10] - 2026-11-28
 
 ### Changed

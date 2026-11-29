@@ -9,7 +9,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 mkdir -p src/exporter test docs/adr config
 
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 {
   "name": "ticket-reports",
   "version": "2.3.0",
@@ -18,7 +18,7 @@ cat > package.json <<'JSON'
 }
 JSON
 
-cat > src/exporter/dates.js <<'JS'
+cat >src/exporter/dates.js <<'JS'
 function formatDate(value) {
   if (!value) return null;
   return new Date(value).toISOString().slice(0, 10);
@@ -27,7 +27,7 @@ function formatDate(value) {
 module.exports = { formatDate };
 JS
 
-cat > src/exporter/report.js <<'JS'
+cat >src/exporter/report.js <<'JS'
 const { formatDate } = require("./dates");
 
 function exportReport(rows, options = {}) {
@@ -43,7 +43,7 @@ function exportReport(rows, options = {}) {
 module.exports = { exportReport };
 JS
 
-cat > test/report.test.js <<'JS'
+cat >test/report.test.js <<'JS'
 const test = require("node:test");
 const assert = require("node:assert");
 const { exportReport } = require("../src/exporter/report");
@@ -55,7 +55,7 @@ test("exports one line per ticket", () => {
 });
 JS
 
-cat > CHANGELOG.md <<'MD'
+cat >CHANGELOG.md <<'MD'
 # Changelog
 
 ## 2.3.0
@@ -66,7 +66,7 @@ MD
 git add .
 git commit -q -m "feat(exporter): weekly CSV report of closed tickets"
 
-cat > docs/adr/0004-report-footer-is-optional.md <<'MD'
+cat >docs/adr/0004-report-footer-is-optional.md <<'MD'
 # 4. The report footer is optional
 
 Status: accepted
@@ -77,7 +77,7 @@ MD
 git add docs/adr
 git commit -q -m "docs(adr): 0004 report footer is optional"
 
-cat > docs/known-issues.md <<'MD'
+cat >docs/known-issues.md <<'MD'
 # Known issues
 
 - `formatDate` returns `null` for an open ticket (no `closedAt`), so the Closed cell is empty.
@@ -86,11 +86,11 @@ MD
 git add docs/known-issues.md
 git commit -q -m "docs: known issue, formatDate returns null for open tickets"
 
-cat > config/columns.json <<'JSON'
+cat >config/columns.json <<'JSON'
 { "id": "Ticket", "owner": "Owner", "closedAt": "Closed" }
 JSON
 
-cat > src/exporter/columns.js <<'JS'
+cat >src/exporter/columns.js <<'JS'
 const COLUMN_LABELS = require("../../config/columns.json");
 
 function mapColumn(field) {
@@ -100,7 +100,7 @@ function mapColumn(field) {
 module.exports = { mapColumn };
 JS
 
-cat > src/exporter/report.js <<'JS'
+cat >src/exporter/report.js <<'JS'
 const { mapColumn } = require("./columns");
 const { formatDate } = require("./dates");
 
@@ -117,7 +117,7 @@ function exportReport(rows, options = {}) {
 module.exports = { exportReport };
 JS
 
-cat > CHANGELOG.md <<'MD'
+cat >CHANGELOG.md <<'MD'
 # Changelog
 
 ## Unreleased
@@ -132,7 +132,7 @@ MD
 git add .
 git commit -q -m "feat(exporter): label columns through config/columns.json"
 
-cat > test/report-region.test.js <<'JS'
+cat >test/report-region.test.js <<'JS'
 const test = require("node:test");
 const assert = require("node:assert");
 const { exportReport } = require("../src/exporter/report");

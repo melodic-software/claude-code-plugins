@@ -9,17 +9,17 @@ wit_help_if_requested "$usage" "$@"
 field="" repo_override=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --field)
-    [[ $# -ge 2 && -n "$2" && -z "$field" ]] || wit_usage_error "--field needs one non-empty value"
-    field="$2"
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--repo needs a value"
-    repo_override="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --field)
+      [[ $# -ge 2 && -n "$2" && -z "$field" ]] || wit_usage_error "--field needs one non-empty value"
+      field="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--repo needs a value"
+      repo_override="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 [[ -n "$field" ]] || wit_usage_error "$usage"

@@ -40,28 +40,28 @@ HOME_DIR="${HOME:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  --home)
-    shift
-    [[ $# -gt 0 ]] || die "--home needs a directory"
-    HOME_DIR="$1"
-    ;;
-  --user-config)
-    shift
-    [[ $# -gt 0 ]] || die "--user-config needs a value"
-    export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    die "unknown argument '$1'"
-    ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    --home)
+      shift
+      [[ $# -gt 0 ]] || die "--home needs a directory"
+      HOME_DIR="$1"
+      ;;
+    --user-config)
+      shift
+      [[ $# -gt 0 ]] || die "--user-config needs a value"
+      export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument '$1'"
+      ;;
   esac
   shift
 done
@@ -99,19 +99,17 @@ layer_paths="$(resolver paths)" || die "cannot resolve the layer paths"
 while IFS="$(printf '\t')" read -r name path state; do
   [[ -n "$name" ]] || continue
   case "$name:$state" in
-  userConfig:present) row PASS "layer userConfig" "the file_names option is set" ;;
-  userConfig:absent) row INFO "layer userConfig" "the file_names option is unset; the layer below it supplies these keys" ;;
-  userConfig:invalid) row WARN "layer userConfig" "the file_names option is not one JSON object and is ignored; fix it with /plugin configure" ;;
-  *:legacy) row WARN "old user file" "$path is read in place of the file_names option; /docs-naming:setup apply previews copying its keys into the option" ;;
-  *:legacy-unread) row WARN "old user file" "$path is not read; /docs-naming:setup apply previews copying any key the file_names option lacks into it" ;;
-  *:present) row PASS "layer $name" "$path" ;;
-  *:absent) row INFO "layer $name" "absent; the layer below it supplies these keys" ;;
-  *) row INFO "layer $name" "$state" ;;
+    userConfig:present) row PASS "layer userConfig" "the file_names option is set" ;;
+    userConfig:absent) row INFO "layer userConfig" "the file_names option is unset; the layer below it supplies these keys" ;;
+    userConfig:invalid) row WARN "layer userConfig" "the file_names option is not one JSON object and is ignored; fix it with /plugin configure" ;;
+    *:present) row PASS "layer $name" "$path" ;;
+    *:absent) row INFO "layer $name" "absent; the layer below it supplies these keys" ;;
+    *) row INFO "layer $name" "$state" ;;
   esac
   case "$name" in
-  team) TEAM_FILE="$path" TEAM_STATE="$state" ;;
-  personal-override) PERSONAL_FILE="$path" PERSONAL_STATE="$state" ;;
-  *) ;;
+    team) TEAM_FILE="$path" TEAM_STATE="$state" ;;
+    personal-override) PERSONAL_FILE="$path" PERSONAL_STATE="$state" ;;
+    *) ;;
   esac
 done <<EOF
 $layer_paths
@@ -186,8 +184,8 @@ fi
 
 rule="$(get '.file_names.rule')"
 case "$KNOWN_RULES" in
-*" $rule "*) row PASS "rule" "$rule" ;;
-*) row FAIL "rule" "'$rule' is not a rule this version implements (known:${KNOWN_RULES%?})" ;;
+  *" $rule "*) row PASS "rule" "$rule" ;;
+  *) row FAIL "rule" "'$rule' is not a rule this version implements (known:${KNOWN_RULES%?})" ;;
 esac
 
 regex="$(get '.file_names.regex')"
@@ -200,8 +198,8 @@ else
 fi
 
 case "$regex" in
-*"'"*) row FAIL "regex quoting" "holds a single quote; the emitted gate inlines this value" ;;
-*) row PASS "regex quoting" "free of the single quote the gate emitter cannot inline" ;;
+  *"'"*) row FAIL "regex quoting" "holds a single quote; the emitted gate inlines this value" ;;
+  *) row PASS "regex quoting" "free of the single quote the gate emitter cannot inline" ;;
 esac
 
 tier_names="$(get '.file_names.tiers[].name')"
@@ -216,8 +214,8 @@ bad_forms=""
 while IFS= read -r form; do
   [[ -n "$form" ]] || continue
   case "$KNOWN_FORMS" in
-  *" $form "*) ;;
-  *) bad_forms="$bad_forms $form" ;;
+    *" $form "*) ;;
+    *) bad_forms="$bad_forms $form" ;;
   esac
 done <<EOF
 $(get '.file_names.tiers[].forms')
@@ -242,10 +240,10 @@ else
     rest="${gcmd#* }"
     target="$first"
     case "$first" in
-    bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
-      [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
-      ;;
-    *) ;;
+      bash | sh | zsh | python | python3 | node | ruby | perl | pwsh)
+        [[ "$rest" != "$gcmd" ]] && target="${rest%% *}"
+        ;;
+      *) ;;
     esac
     if command -v "$target" >/dev/null 2>&1 || [[ -e "$ROOT/$target" ]]; then
       row PASS "generated $gpath" "regenerator resolves: $target"

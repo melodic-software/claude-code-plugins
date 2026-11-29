@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { AUTO_NOTE, buildPrompt, ledgerLine, noteFor, summarize, type Finding } from './observer-live.ts'
+import { AUTO_NOTE, buildPrompt, findingKey, ledgerLine, noteFor, summarize, type Finding } from './observer-live.ts'
 import { initial, readOptions, step } from './observer-machine.ts'
 
 const F: Finding = { finding: 'Merged without the verdict.', category: 'verification', rule: 'R6', evidence: 'gh pr merge ran first' }
@@ -224,4 +224,42 @@ test('a deferred finding the person disputes, dismisses or sends, or a check res
   const resolved = step(held, { kind: 'check-replied', req: { ...req, open: held.card }, reply: { isAnswered: true, text: 'finding: none\nresolved: yes' }, paused: false, seen: [], disputed: [] }, o).state
   expect(sent(resolved)).toBe(false)
   expect(sent(step(held, { kind: 'noted', ok: true }, o).state)).toBe(true)
+})
+
+test('findingKey is the 32-bit FNV-1a hash of the finding\'s comparison key, as 8 hex digits', () => {
+  expect(findingKey('')).toBe('811c9dc5')
+  expect(findingKey('a')).toBe('e40c292c')
+  expect(findingKey('foobar')).toBe('bf9cf968')
+  expect(findingKey('Merged without the verdict.')).toBe('55136bbf')
+  expect(findingKey('  merged WITHOUT the verdict ')).toBe('55136bbf')
+})
+
+test('every answer row about a finding names its category and key', () => {
+  const o = readOptions({}).options
+  const about = { category: 'verification', key: '55136bbf' }
+  const card = { id: 1, finding: F, ledger: '/l.md', source: 'step 6', promptsSurvived: 0, isOpen: false }
+  const s = { ...initial(), on: true, card }
+  const rows = (r: ReturnType<typeof step>) => r.effects.flatMap(fx => (fx.kind === 'record' ? [fx.row] : []))
+  expect(rows(step(s, { kind: 'dismiss' }, o))).toEqual([{ answer: 'dismissed', ...about }])
+  expect(rows(step(s, { kind: 'noted', ok: true }, o))).toEqual([{ answer: 'noted', ...about }])
+  expect(rows(step(s, { kind: 'send' }, o))).toEqual([{ answer: 'sent', ...about }])
+  expect(rows(step(s, { kind: 'dispute', disputed: [] }, o))).toEqual([{ answer: 'disputed', ...about }])
+  expect(rows(step(s, { kind: 'delivered', cardId: 1, delivery: 'append', chars: 9 }, o))).toEqual([{ answer: 'auto_sent', delivery: 'append', chars: 9, ...about }])
+  const ignored = step(s, { kind: 'prompt-submitted', byPerson: true, ours: false, paused: false, typedPast: 0 }, readOptions({ observer_clear_after_prompts: 1 }).options)
+  expect(rows(ignored)).toEqual([{ answer: 'ignored', ...about }])
+  const req = { trigger: 'step' as const, turnId: 't1', step: 6, gen: 0, open: card }
+  expect(rows(step(s, { kind: 'check-replied', req, reply: { isAnswered: true, text: 'finding: none\nresolved: yes' }, paused: false, seen: [], disputed: [] }, o))).toEqual([{ answer: 'resolved', ...about }])
+  const dismissed = step(s, { kind: 'dismiss' }, o).state
+  expect(rows(step(dismissed, { kind: 'rate', answer: 'not_relevant', notRelevant: [], unclear: 0 }, o))).toEqual([{ answer: 'not_relevant', ...about }])
+})
+
+test('with no follow-up turns, a finding after an observer turn is attached and marked queued, since no turn will read it until the person writes', () => {
+  const { options } = readOptions({ observer_auto_send: true, observer_followup_turns: 0 })
+  const req = { trigger: 'turn-end' as const, turnId: 't2', step: -1, gen: 1, open: null }
+  const s = { ...initial(), on: true, gen: 1, turnRunning: false, lastTurnWasObserver: true }
+  const r = step(s, { kind: 'finding-accepted', req, finding: { finding: 'x.', category: 'skill', rule: 'r', evidence: 'e' }, ledger: '/l.md' }, options)
+  expect(r.effects).toContainEqual(expect.objectContaining({ kind: 'deliver', delivery: 'append' }))
+  expect(r.state.card?.queued).toBe(true)
+  const mid = step({ ...s, turnRunning: true, lastTurnWasObserver: false }, { kind: 'finding-accepted', req: { ...req, trigger: 'step' as const, step: 6 }, finding: { finding: 'y.', category: 'process', rule: 'r', evidence: 'e' }, ledger: '/l.md' }, options)
+  expect(mid.state.card?.queued).toBeUndefined()
 })

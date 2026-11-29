@@ -7,6 +7,8 @@ cd "$ROOT" || exit 2
 . scripts/lib/read-list.sh || exit 2
 # shellcheck source=lib/changed-files.sh
 . scripts/lib/changed-files.sh || exit 2
+# shellcheck source=lib/suite-corpus.sh
+. scripts/lib/suite-corpus.sh || exit 2
 
 SECONDS_LIST="scripts/suite-seconds.txt"
 WINDOWS_LIST="scripts/test-windows-plan.txt"
@@ -167,8 +169,8 @@ declare -A OUTSIDE_TRIGGERS=(
   [.github/scripts/lane-run-report]=".github/workflows/pr-run-activity-read.yml .github/workflows/pr-run-activity-write.yml .github/scripts/lib/"
   [.github/scripts/pr-run-activity-read]=".github/workflows/pr-run-activity-read.yml .github/scripts/lib/"
   [.github/scripts/upstream-apply-changelog]=".github/workflows/upstream-apply-changelog.yml .github/scripts/lib/"
-  [.github/scripts/pr-review-main]=".github/workflows/pr-review-main.yml .github/scripts/lib/"
-  [.github/scripts/pr-merge-risk]=".github/workflows/pr-rate-merge-risk.yml .github/scripts/lib/"
+  [.github/scripts/pr-review-main]=".github/workflows/pr-review-main.yml .github/workflows/pr-review-main-leg.yml .github/scripts/lib/"
+  [.github/scripts/pr-merge-risk]=".github/workflows/pr-rate-merge-risk.yml .github/workflows/pr-rate-merge-risk-leg.yml .github/scripts/lib/"
   [.github/scripts/post-merge-test-mutation]=".github/workflows/post-merge-test-mutation.yml .github/scripts/lib/"
   [.github/scripts/plugin-eval]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/maintenance-measure-skill-edit-pass.yml .github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
   [.github/scripts/maintenance-audit-lane-runs]=".github/workflows/maintenance-audit-lane-runs.yml .github/scripts/lib/"
@@ -246,7 +248,8 @@ python_corpus() {
 }
 
 if ((whole)); then
-  bash scripts/run-plugin-tests.sh --list >"$WORK/bash" || die "listing the shell corpus failed"
+  suite_corpus::shell >"$WORK/bash" || die "listing the shell corpus failed"
+  [[ -s "$WORK/bash" ]] || die "the shell corpus is empty: git lists no *.test.sh file"
   python_corpus >"$WORK/python"
 else
   printf '%s\n' ${BASH_SET[@]+"${!BASH_SET[@]}"} | LC_ALL=C sort -u | grep . >"$WORK/bash"
@@ -339,8 +342,9 @@ pack() {
         return L
       }
       # critical(L): the longest leg as the runner runs it: its suites over the
-      # workers longest first, then the serial ones, plus 25 s per toolchain
-      # (pr-require-checks.yml JOB COSTS: 15 s bare, 40 s with one).
+      # workers longest first, then the serial ones, plus 5 s per toolchain: the
+      # time before the run step rose about that much per toolchain across the 34
+      # test-bash legs of main runs 46188045729, 46190709434 and 46194314561.
       function critical(L,   l, i, k, m, t, worst) {
         worst = 0
         for (l = 0; l < L; l++) {
@@ -356,7 +360,7 @@ pack() {
           m = 0
           for (k = 1; k < workers; k++) if (wk[k] > wk[m]) m = k
           t += wk[m]
-          for (k = 1; k <= nt; k++) if ((l, toolchain[k]) in has) t += 25
+          for (k = 1; k <= nt; k++) if ((l, toolchain[k]) in has) t += 5
           if (t > worst) worst = t
         }
         return worst

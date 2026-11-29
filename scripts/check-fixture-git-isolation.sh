@@ -11,12 +11,12 @@ BASELINE="scripts/fixture-git-isolation-baseline.txt"
 GBASELINE="scripts/fixture-git-global-baseline.txt"
 mode="check"
 case "${1:-}" in
-"" | --check) ;;
---list) mode="list" ;;
-*)
-  echo "usage: scripts/check-fixture-git-isolation.sh [--check|--list]" >&2
-  exit 2
-  ;;
+  "" | --check) ;;
+  --list) mode="list" ;;
+  *)
+    echo "usage: scripts/check-fixture-git-isolation.sh [--check|--list]" >&2
+    exit 2
+    ;;
 esac
 
 scan() {
@@ -40,15 +40,15 @@ done
 
 while IFS=$'\t' read -r kind file extra; do
   case "$kind" in
-  CLEARS)
-    ISOLATING_BASENAME["${file##*/}"]=1
-    CLEARS_FILE["$file"]=1
-    ;;
-  FIXTURE) IS_FIXTURE["$file"]=1 ;;
-  SCOPE) SCOPED["$file"]=1 ;;
-  SOURCE) SOURCES["$file"]="${SOURCES["$file"]:-} $extra" ;;
-  G) GEV["$file"]+=" ${extra//$'\t'/:}" ;;
-  *) ;;
+    CLEARS)
+      ISOLATING_BASENAME["${file##*/}"]=1
+      CLEARS_FILE["$file"]=1
+      ;;
+    FIXTURE) IS_FIXTURE["$file"]=1 ;;
+    SCOPE) SCOPED["$file"]=1 ;;
+    SOURCE) SOURCES["$file"]="${SOURCES["$file"]:-} $extra" ;;
+    G) GEV["$file"]+=" ${extra//$'\t'/:}" ;;
+    *) ;;
   esac
 done < <(scan "${tracked[@]}" ${js_suites[@]+"${js_suites[@]}"})
 
@@ -66,30 +66,30 @@ g_eval() {
     bit=1
     [[ "$arg" == N ]] && bit=2
     case "$kind" in
-    S) state=$((state | bit)) fstate=$((fstate | bit)) ;;
-    U) state=$((state & ~bit)) fstate=$((fstate & ~bit)) ;;
-    s) fstate=$((fstate | bit)) ;;
-    u) fstate=$((fstate & ~bit)) ;;
-    D)
-      deferred=0
-      [[ "$arg" == *:F ]] && arg="${arg%:F}" deferred=1
-      case "${fin[$arg]:-inherit}" in
-      full) ;;
-      fresh) [[ -n "$bad" ]] || bad="$ln" ;;
-      *)
-        if ((deferred)); then
-          [[ -n "$late" ]] || late="$ln"
-        else
-          ((state == 3)) || [[ -n "$bad" ]] || bad="$ln"
-        fi
+      S) state=$((state | bit)) fstate=$((fstate | bit)) ;;
+      U) state=$((state & ~bit)) fstate=$((fstate & ~bit)) ;;
+      s) fstate=$((fstate | bit)) ;;
+      u) fstate=$((fstate & ~bit)) ;;
+      D)
+        deferred=0
+        [[ "$arg" == *:F ]] && arg="${arg%:F}" deferred=1
+        case "${fin[$arg]:-inherit}" in
+          full) ;;
+          fresh) [[ -n "$bad" ]] || bad="$ln" ;;
+          *)
+            if ((deferred)); then
+              [[ -n "$late" ]] || late="$ln"
+            else
+              ((state == 3)) || [[ -n "$bad" ]] || bad="$ln"
+            fi
+            ;;
+        esac
         ;;
-      esac
-      ;;
-    F) [[ -n "$late" ]] || late="$ln" ;;
-    R) ((state == 3)) || [[ -n "$bad" ]] || bad="$ln" ;;
-    B) [[ -n "$bad" ]] || bad="$ln" ;;
-    C) (($2 < 4)) && g_harness "$1" "$arg" $(($2 + 1)) && state=3 ;;
-    *) ;;
+      F) [[ -n "$late" ]] || late="$ln" ;;
+      R) ((state == 3)) || [[ -n "$bad" ]] || bad="$ln" ;;
+      B) [[ -n "$bad" ]] || bad="$ln" ;;
+      C) (($2 < 4)) && g_harness "$1" "$arg" $(($2 + 1)) && state=3 ;;
+      *) ;;
     esac
   done
   ((fstate == 3)) || [[ -n "$bad" || -z "$late" ]] || bad="$late"
@@ -113,9 +113,9 @@ g_resolve() {
     out=()
     for seg in "${segs[@]}"; do
       case "$seg" in
-      "" | .) ;;
-      ..) ((${#out[@]})) && unset 'out[${#out[@]}-1]' ;;
-      *) out+=("$seg") ;;
+        "" | .) ;;
+        ..) ((${#out[@]})) && unset 'out[${#out[@]}-1]' ;;
+        *) out+=("$seg") ;;
       esac
     done
     G_RES=""

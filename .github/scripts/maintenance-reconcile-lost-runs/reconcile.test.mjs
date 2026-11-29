@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch, RateLimitStop } from "../../actions/log-api-budget/rate-guard.mjs";
 import { deferResets, stopRecordLine } from "../../actions/check-kill-switch/stop-record.mjs";
-import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_STEP, RATE_WRITE_STEP, RATER, RATER_LEGS, RATER_RESOLVE_STEP, RATER_SWITCH_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_TRIGGERS, main, NPM_STATUS_URL, MISSING_REVIEW_NOTE, PENDING_BACKOFF_MINUTES, PENDING_REVIEW_NOTE, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
+import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_STEP, RATE_WRITE_STEP, RATER, RATER_LEGS, RATER_RESOLVE_STEP, RATER_SWITCH_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, MISSING_REVIEW_NOTE, PENDING_BACKOFF_MINUTES, PENDING_REVIEW_NOTE, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
 import { listCommits } from "../lib/trusted-actors.fixtures.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -79,16 +79,17 @@ function fakeGitHub({ pulls, runs = [], fail = {}, statuses = {} }) {
       const found = runs.filter((r) => r.head_sha === listing[1]);
       return { total_count: found.length, workflow_runs: found };
     }
-    const byWorkflow = /^\/repos\/[^/]+\/[^/]+\/actions\/workflows\/([a-z0-9-]+\.yml)\/runs\?created=%3E%3D([0-9-]+T[0-9]{2}%3A[0-9]{2}%3A[0-9]{2}Z)(?:&status=([a-z_]+))?&per_page=100(?:&page=([0-9]+))?$/.exec(path);
+    const byWorkflow = /^\/repos\/[^/]+\/[^/]+\/actions\/workflows\/([a-z0-9-]+\.yml)\/runs\?created=(?:%3E%3D)?([0-9-]+T[0-9]{2}%3A[0-9]{2}%3A[0-9]{2}Z)(?:\.\.([0-9-]+T[0-9]{2}%3A[0-9]{2}%3A[0-9]{2}Z))?(?:&status=([a-z_]+))?&per_page=100(?:&page=([0-9]+))?$/.exec(path);
     if (method === "GET" && byWorkflow) {
-      const after = Date.parse(decodeURIComponent(byWorkflow[2]));
+      const [, file, from, to, status, at] = byWorkflow;
       const found = runs.filter(
         (r) =>
-          r.path === `.github/workflows/${byWorkflow[1]}` &&
-          Date.parse(r.created_at) >= after &&
-          (byWorkflow[3] === undefined || r.status === byWorkflow[3] || r.conclusion === byWorkflow[3]),
+          r.path === `.github/workflows/${file}` &&
+          Date.parse(r.created_at) >= Date.parse(decodeURIComponent(from)) &&
+          (to === undefined || Date.parse(r.created_at) <= Date.parse(decodeURIComponent(to))) &&
+          (status === undefined || r.status === status || r.conclusion === status),
       );
-      const page = Number(byWorkflow[4] ?? 1);
+      const page = Number(at ?? 1);
       return { total_count: found.length, workflow_runs: found.slice((page - 1) * 100, page * 100) };
     }
     const byStatus = /^\/repos\/[^/]+\/[^/]+\/actions\/runs\?created=%3E%3D2026-10-18T20%3A00%3A00Z&status=([a-z_]+)&per_page=100$/.exec(path);
@@ -546,8 +547,10 @@ test("pr-verify still names its judge step as the reconciler reads it, in every 
 });
 
 test("pr-review-main still names its review and write steps as the reconciler reads them, and takes its record, in every review leg", () => {
-  const legs = verifyLegs("pr-review-main.yml").filter(({ body }) => new RegExp(`^ {6}- name: ${REVIEW_STEP}$`, "m").test(body));
-  assert.equal(legs.length, 3);
+  const callers = verifyLegs("pr-review-main.yml").filter(({ body }) => /uses: \.\/\.github\/workflows\/pr-review-main-leg\.yml\b/.test(body));
+  assert.equal(callers.length, 3);
+  const legs = verifyLegs("pr-review-main-leg.yml").filter(({ body }) => new RegExp(`^ {6}- name: ${REVIEW_STEP}$`, "m").test(body));
+  assert.equal(legs.length, 1);
   for (const { name, body } of legs) {
     const steps = legSteps(body);
     const names = steps.map((s) => s.match(/^ {6}- name: (.+)$/m)[1]);
@@ -831,20 +834,71 @@ test("a succeeded run is read for a hold when an open head's run listing failed 
   assert.ok(jobReads(noStart.calls).includes(321), "no open head could own the review run, so nothing rules it out");
 });
 
+const switchStopped = (name = "Check Intent") => [
+  {
+    name,
+    steps: [
+      { name: "Set up job", status: "completed", conclusion: "success" },
+      { name: "Check the kill switch", status: "completed", conclusion: "success" },
+      { name: "Report the kill switch", status: "completed", conclusion: "failure" },
+      { name: "Check the trigger", status: "completed", conclusion: "skipped" },
+    ],
+  },
+];
+
 test("a verify run the kill switch stopped is re-run once the switch is off", async () => {
-  const stopped = [
-    {
-      name: "Check Intent",
-      steps: [
-        { name: "Set up job", status: "completed", conclusion: "success" },
-        { name: "Check the kill switch", status: "completed", conclusion: "success" },
-        { name: "Report the kill switch", status: "completed", conclusion: "failure" },
-        { name: "Check the trigger", status: "completed", conclusion: "skipped" },
-      ],
-    },
-  ];
-  const { reruns } = await reconcile({ pulls: [], runs: [{ ...verifyRun(201, { conclusion: "failure" }), jobs: stopped }] });
+  const { reruns } = await reconcile({ pulls: [], runs: [{ ...verifyRun(201, { conclusion: "failure" }), jobs: switchStopped() }] });
   assert.deepEqual(reruns, [201]);
+});
+
+const checksAt = (id, n, done) => run(id, sha(n), { conclusion: "success", created: done.replace("T12:00:00Z", "T11:50:00Z"), updated: done });
+const oldVerify = (id, created, jobs) => ({ ...verifyRun(id, { conclusion: "failure", created }), jobs });
+
+test("a verify run the kill switch stopped past the lookback is re-run within the re-run window when it pairs with an open head's newest checks", async () => {
+  const { code, reruns, outputs, calls } = await reconcile({
+    pulls: [pr(1), pr(2), pr(3)],
+    runs: [
+      checksAt(101, 1, "2026-10-10T12:00:00Z"),
+      oldVerify(201, "2026-10-10T12:00:30Z", switchStopped("Check Intent Fallback")),
+      oldVerify(205, "2026-10-10T12:30:00Z", switchStopped()),
+      checksAt(102, 2, "2026-10-12T12:00:00Z"),
+      oldVerify(202, "2026-10-12T12:00:30Z", verifyJob("failure")),
+      oldVerify(203, "2026-10-05T00:00:00Z", switchStopped()),
+      checksAt(103, 3, "2026-09-19T12:00:00Z"),
+      oldVerify(204, "2026-09-19T12:00:30Z", switchStopped()),
+    ],
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [201], "202 failed on its judge step, 203 follows no open head, 204 is past the 30-day window, 205 started 30 minutes after head 1's checks");
+  assert.deepEqual(records(outputs), [`reconcile-rerun-201-2-${MAIN_TIP}`, "", ""]);
+  assert.deepEqual(jobReads(calls), [201, 202], "only the one run paired to each open head's newest checks is read");
+  assert.ok(calls.some((c) => c.includes("/workflows/pr-verify.yml/runs?created=2026-09-19T20%3A00%3A00Z..2026-10-18T20%3A00%3A00Z&status=failure&")));
+  assert.ok(calls.some((c) => c.includes("/workflows/pr-verify.yml/runs?created=%3E%3D2026-10-18T20%3A00%3A00Z&status=failure&")), "the lookback's failures are listed as before");
+});
+
+test("a verify listing of older failures past its page cap drops only the older runs", async () => {
+  const dir = tempDir("reconcile-summary-");
+  try {
+    const summary = path.join(dir, "summary.md");
+    writeFileSync(summary, "");
+    const older = Array.from({ length: LANE_RUN_PAGES * 100 + 1 }, (_, i) => oldVerify(10_000 + i, new Date(Date.parse("2026-10-10T12:00:00Z") + i * 60_000).toISOString().replace(".000Z", "Z"), switchStopped()));
+    const { code, reruns, calls } = await reconcile({
+      pulls: [pr(1), pr(2)],
+      runs: [
+        checksAt(101, 1, "2026-10-10T12:00:00Z"),
+        ...older,
+        run(102, sha(2), { conclusion: "success", created: "2026-10-19T18:50:00Z", updated: "2026-10-19T18:59:00Z" }),
+        { ...verifyRun(201, { conclusion: "failure" }), jobs: switchStopped() },
+      ],
+      env: { GITHUB_STEP_SUMMARY: summary },
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(reruns, [201]);
+    assert.deepEqual(jobReads(calls), [201]);
+    assert.match(readFileSync(summary, "utf8"), /pr-verify\.yml: its failed runs created 2026-10-10T11:59:00Z\.\.2026-10-18T20:00:00Z were not listed \(.*has more than 5 pages\); only kill switch stops from the last 24 hours are re-run/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a failed verify run's second attempt is never re-run", async () => {
@@ -1859,13 +1913,13 @@ test("a verdict run that failed anywhere but the kill-switch step, or at attempt
   assert.equal(calls.filter((c) => c.startsWith("POST ")).length, 0);
 });
 
-test("post-verify-notes still fails at the kill-switch step the reconciler matches, before any read", () => {
+test("post-verify-notes still fails at the kill-switch step the reconciler matches on a listed verdict, before downloading it", () => {
   const job = verifyLegs("pr-dispatch-feedback.yml").find(({ name }) => name === "post-verify-notes");
   const steps = legSteps(job?.body ?? "");
   const stop = steps.findIndex((s) => s.startsWith(`      - name: ${VERDICT_STOP_STEP}\n`));
   assert.ok(stop > 0, "the kill-switch stop step is in the job");
   assert.match(steps[stop - 1], /^ {6}- name: Check the kill switch\n/);
-  assert.match(steps[stop], /if: steps\.kill\.outputs\.proceed != 'true' && github\.event\.workflow_run\.conclusion == 'success'\n/);
+  assert.match(steps[stop], /if: steps\.list\.outputs\.name != '' && steps\.kill\.outputs\.proceed != 'true' && github\.event\.workflow_run\.conclusion == 'success'\n/);
   assert.match(steps[stop], /\n {10}exit 1\n/);
   assert.match(steps[stop + 1], /^ {6}- name: Download the verdict\n/);
 });
@@ -4076,16 +4130,30 @@ test("a floor's reset is the latest real reset its refusals name, a guessed one 
 
 test("every workflow whose trigger check takes this workflow's record is a recorded lane", () => {
   const dir = new URL("../../workflows/", import.meta.url);
-  const taking = readdirSync(dir)
-    .filter((f) => f.endsWith(".yml") && /\n[ ]+reconciler-workflow: \.github\/workflows\/maintenance-reconcile-lost-runs\.yml\n/.test(readFileSync(new URL(f, dir), "utf8")))
-    .map((f) => `.github/workflows/${f}`);
-  assert.deepEqual(taking.sort(), [...RECORDED_LANES.keys()].sort());
+  const files = readdirSync(dir).filter((f) => f.endsWith(".yml"));
+  const texts = new Map(files.map((f) => [f, readFileSync(new URL(f, dir), "utf8")]));
+  const taking = new Set();
+  for (const [f, text] of texts) {
+    if (!/\n[ ]+reconciler-workflow: \.github\/workflows\/maintenance-reconcile-lost-runs\.yml\n/.test(text)) continue;
+    const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? "";
+    const triggers = [...on.matchAll(/^ {2}([a-z_]+):/gm)].map(([, t]) => t);
+    if (triggers.length === 1 && triggers[0] === "workflow_call") {
+      const callersOf = files.filter((caller) => texts.get(caller).includes(`uses: ./.github/workflows/${f}`));
+      assert.ok(callersOf.length > 0, `${f} has a caller`);
+      for (const caller of callersOf) taking.add(`.github/workflows/${caller}`);
+    } else {
+      taking.add(`.github/workflows/${f}`);
+    }
+  }
+  assert.deepEqual([...taking].sort(), [...RECORDED_LANES.keys()].sort());
 });
 
 test("pr-rate-merge-risk still names its rate and write steps as the reconciler reads them, and takes its record, in every leg", () => {
   assert.deepEqual(RECORDED_LANES.get(RATER), { judge: RATE_STEP, write: RATE_WRITE_STEP });
-  const legs = verifyLegs("pr-rate-merge-risk.yml");
-  assert.equal(legs.length, 3);
+  const callers = verifyLegs("pr-rate-merge-risk.yml").filter(({ body }) => /uses: \.\/\.github\/workflows\/pr-rate-merge-risk-leg\.yml/.test(body));
+  assert.equal(callers.length, 3);
+  const legs = verifyLegs("pr-rate-merge-risk-leg.yml");
+  assert.equal(legs.length, 1);
   for (const { name, body } of legs) {
     const steps = legSteps(body);
     const names = steps.map((s) => s.match(/^ {6}- name: (.+)$/m)[1]);
@@ -4144,10 +4212,36 @@ test("a merge-risk run whose resolver ran is not re-run and is settled, so its j
   assert.deepEqual(settled.runs, [{ id: 44405353994, reason: "" }]);
 });
 
+test("a merge-risk run with reusable-workflow job names and a handoff job is still re-run when the switch stops the handed-off leg", async () => {
+  const stopped = recordedRater("switch-stopped-44405002826");
+  const [key, subscription, fallback] = stopped.jobs;
+  const resolvedKey = { ...key, name: `${key.name} / Rate Merge Risk`, steps: key.steps.map((step) => (step.name === RATER_RESOLVE_STEP ? { ...step, conclusion: "success" } : step)) };
+  const handoffJob = {
+    id: 9999999,
+    name: "Rate Merge Risk Handoff",
+    status: "completed",
+    conclusion: "success",
+    steps: [
+      { number: 1, name: "Set up job", status: "completed", conclusion: "success" },
+      { number: 2, name: "Check fallback token presence", status: "completed", conclusion: "success" },
+      { number: 3, name: "Complete job", status: "completed", conclusion: "success" },
+    ],
+  };
+  const stoppedSubscription = { ...subscription, name: `${subscription.name} / Rate Merge Risk`, conclusion: "success", steps: key.steps };
+  const skippedFallback = { ...fallback, name: `${fallback.name} / Rate Merge Risk` };
+  const handedOff = { ...stopped, jobs: [resolvedKey, handoffJob, stoppedSubscription, skippedFallback] };
+  const { code, reruns, settled } = await reconcile({ pulls: [stoppedPull], runs: [stoppedChecks, handedOff], now: PASS_2212, carry: null });
+  assert.equal(code, 0);
+  assert.deepEqual(reruns, [44405002826]);
+  assert.deepEqual(settled.runs, []);
+});
+
 test("pr-rate-merge-risk still gates its resolver on the kill-switch step the reconciler reads, in every leg", () => {
-  const legs = verifyLegs("pr-rate-merge-risk.yml");
-  assert.equal(legs.length, 3);
-  assert.deepEqual(legs.map(({ body }) => /^ {4}name: (.*)$/m.exec(body)?.[1]), RATER_LEGS);
+  const callers = verifyLegs("pr-rate-merge-risk.yml").filter(({ body }) => /uses: \.\/\.github\/workflows\/pr-rate-merge-risk-leg\.yml/.test(body));
+  assert.equal(callers.length, 3);
+  assert.deepEqual(callers.map(({ body }) => /^ {4}name: (.*)$/m.exec(body)?.[1]), RATER_LEGS);
+  const legs = verifyLegs("pr-rate-merge-risk-leg.yml");
+  assert.equal(legs.length, 1);
   for (const { name, body } of legs) {
     const steps = legSteps(body);
     const kill = steps.find((s) => s.startsWith(`      - name: ${RATER_SWITCH_STEP}\n`));

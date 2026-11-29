@@ -1,5 +1,48 @@
 # Changelog for the PR pipeline convention
 
+## [14.4.0] - 2026-11-29
+
+### Changed
+
+- The monitoring lane's signal 6 reads the newest scheduled run of every workflow under `.github/workflows/` with an `on.schedule` trigger, not a hand-kept list of two, so a new scheduled lane such as `maintenance-scan-architecture` is watched as soon as its file lands. `pr-require-checks` stays with signal 1 (main red). A run that ended `failure` or `timed_out` fires, and the finding lists the failed jobs' failure annotations, read from the run, in place of per-workflow prose about what a failure means. The incident title is now "Fix the failing scheduled workflow".
+
+## [14.3.1] - 2026-11-28
+
+### Changed
+
+- The ci-status queue step accepts only `no member veto and no hold path.` from `merge-holds.mjs`, the one verdict line the module prints since its compatibility fix; a module that prints the older short `no hold path.` line fails closed with `merge-holds.mjs exited 0 without its verdict.`
+
+## [14.3.0] - 2026-11-28
+
+### Changed
+
+- The monitoring lane's signal 13 (lane holds) stays on in the job summary while a burst's holds fill its window, but a run that finds no held run newer than the newest one the previous run saw is record-only: it opens no incident, and its open timer restarts only once `open-hours` pass with no new hold. An incident files on a run where new holds arrive after the signal stayed on past `open-hours`, so a lane must hold at least once every `open-hours` (default 2) to file; one that holds less often stays on in the job summary and files nothing. The newest hold seen and the time new holds last arrived are carried with the signal timers.
+- A `pr-not-eligible` broker deny that says the pull request is not open is no longer a signal 3 (throttling) finding; the job summary lists it as logged, not filed.
+
+## [14.2.0] - 2026-11-28
+
+### Added
+
+- A `pr-verify` commit status on same-repository pull request heads and merge-group commits, so a merge-queue ruleset can require it. pr-verify's `report-status` job posts success for a PASS or PASS-NOTES and failure for a FAIL unless a trusted approval of the head lifts it (`merge-holds.mjs` `pathLifters`); `ci-status` posts success for an author pr-verify does not judge and the verify gate's decision on the merge-group commit; `pr-dispatch-feedback.yml`'s `lift-verify-fail` job posts success when a trusted approval of the head finds its status anything but success. `release-publish-plugins.yml` queues a release pull request only once its head's `pr-verify` status is success.
+
+### Changed
+
+- In the merge queue, the `merge.max-verify-fails` cap (`verify:repeated-fail`) now holds a pull request pr-verify judges that is not the lanes App's (an owner-login one included) like any FAIL, instead of only warning (owner decision 2026-11-28).
+- `maintenance-reconcile-lost-runs` re-runs a pr-verify run the lanes kill switch stopped up to 30 days after it started, not only within its 24-hour lookback, when the run follows an open head's newest checks run, so a head whose run a switch stopped more than a day before it cleared still gets its `pr-verify` status.
+
+- `fix-ci` merges main into a head that is behind main when every failing check failed on the head's merge base with main and passed on main's tip. It uses the `merge-base` row and the new `apply-base-merge` job instead of a fixer round. A conflicted merge, a failed read or a head that already took the merge runs the fixer as before.
+
+## [14.1.0] - 2026-11-28
+
+### Added
+
+- Added hardcoded repo-side `pr-verify` spec templates in `resolve-pr.mjs` for dead-link rollups (`dead-link-rollup`), non-`files-only` vendored drift rows (`upstream-drift`), post-merge demotion alerts (`demotion-alert`), and the remaining monitoring-lane signal incidents (`monitor-incident`), without reading bot body text or loosening trust boundaries.
+
+### Fixed
+
+- `release-eval-hold.mjs` removes `do-not-merge` only when the eval hold set it: the newest label event and an eval reason line are by the same listed human or by the lanes App, the line posted within 10 minutes after the label (`OWN_LABEL_WINDOW_MS`). A label a person or a lane added for another reason, including one re-added after an eval release, now stays (`label-not-eval-owned`) even when an eval-only reason line and a record follow it.
+- report-outcome posts a `<!-- pr-hold reason=person -->` line on every pull request it holds for a person, not only on an eval-gated one, so a later eval-only reason line cannot release that hold. It sends no label write for a pull request that already carries `do-not-merge`.
+
 ## [14.0.1] - 2026-11-28
 
 ### Fixed
@@ -679,7 +722,7 @@
 
 ### Changed
 
-- `dependency-fix-refused` now routes `fail` with `needs-session` instead of `hold` with owner reason `security` and `needs-human`. A commit other than Dependabot's on a dependency update comes from one of our own actors, so the hold it raised guarded only against them. That makes it friction, not a security stop (owner decision 2026-11-19, [owner-decisions.md line 248](https://github.com/melodic-software/architecture/blob/b571aa10b962ae6489dbac5520d1371162bf11f4/docs/owner-decisions.md#L248), #17569: only a token or secret leak, an account compromise or billing goes to the owner). A session builder drops or rebuilds the commit, for example with `@dependabot recreate`, and the new head starts clean. #17344 waited for a person from 04:20Z until a session removed the label, though the recreate at 06:14Z had already removed the commit. `dependency-escalate-security` still holds a HIGH or CRITICAL risk in the update for the owner.
+- `dependency-fix-refused` now routes `fail` with `needs-session` instead of `hold` with owner reason `security` and `needs-human`. A commit other than Dependabot's on a dependency update comes from one of our own actors, so the hold it raised guarded only against them. That makes it friction, not a security stop (owner decision 2026-11-19, retired `melodic-software/architecture` `docs/owner-decisions.md` L248, #17569: only a token or secret leak, an account compromise or billing goes to the owner). A session builder drops or rebuilds the commit, for example with `@dependabot recreate`, and the new head starts clean. #17344 waited for a person from 04:20Z until a session removed the label, though the recreate at 06:14Z had already removed the commit. `dependency-escalate-security` still holds a HIGH or CRITICAL risk in the update for the owner.
 
 ## [10.19.0] - 2026-11-20
 

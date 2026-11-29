@@ -3,6 +3,82 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.2.4] - 2026-11-28
+
+### Changed
+
+- The babysit-prs merge-policy docstring no longer names a `Hold:` line as a pull request hold; the hold label is the only hold.
+
+## [17.2.3] - 2026-11-28
+
+### Changed
+
+- Overlap `pr-verify` config, trusted-actor, FAIL-index, and PASS artifact reads with checks/reviews/threads, cache commit-pinned standards reads, skip unused standards lookups when author eligibility is already settled, and cut redundant `jq` and option-reader forks in `merge-readiness.sh`.
+
+## [17.2.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [17.2.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [17.2.0] - 2026-11-28
+
+### Added
+
+- `worktree-claim.sh take <path> --session-id ID` takes a worktree for a session in one call. It claims an unlocked tree, keeps the session's own lock, refuses a lock with no reason or a claim that is not provably stale, and takes over a stale claim. When the branch is `[gone]` upstream, it replaces the stale claim with a new one.
+
+### Changed
+
+- `worktree-create.sh` now reuses an existing worktree through `worktree-claim.sh take`, so both scripts take over a stale lane lock that names no session. Before, `worktree-create.sh` refused it.
+
+## [17.1.0] - 2026-11-28
+
+### Added
+
+- `pull-request` monitor: `monitor-poll.sh` attaches a persistent `gh event listen` stream before its initial poll for immediate PR wakeups (coalescing bursts into one conditional poll pass, running `source-control-review-threads` immediately on submitted reviews, and running a `--safety-interval` safety poll defaulting to 600s) with automatic fallback to `--interval` polling when `gh event` is absent, returns an error, fails to attach, exits mid-watch, or is disabled via `--no-events` or `MONITOR_POLL_EVENTS=0`.
+
+## [17.0.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [17.0.1] - 2026-11-28
+
+### Fixed
+
+- `worktree-reap.sh` refuses to reap or dry-run under Windows bash (Git Bash, MSYS, Cygwin) with exit 3: its `/proc` lists only that bash's own processes, so a native Windows process holding a worktree was invisible. `--report` still runs.
+- `worktree-reap.sh` runs without GNU `realpath -e`, `find -printf` or `timeout`, falling back to `cd -P`, `readlink` and a shell watchdog, and takes its `--log` lock through `perl` when `flock` is missing; with neither it refuses with exit 2. Each fallback taken is named in the run's output, and the usage text now lists the exit codes.
+- The Windows test lane runs the `worktree-reap`, `worktree-include` and `landed-work` suites; two `worktree-include` cases Windows cannot represent skip there with their reason.
+
+## [17.0.0] - 2026-11-28
+
+### Changed
+
+- The post-merge check reads default-branch files (the tracker binding, the pipeline config) from the checkout `BABYSIT_CONFIG_CHECKOUT` names when its HEAD is main's tip the workflow step passed in `MAIN_TIP_SHA`, and through the contents API otherwise.
+
+- babysit-prs: the run cache shares only a "not a draft" judgment of a FAIL between one pr-merge run's gate processes; a judgment that the FAIL came from a draft run, which dismisses it, is read fresh by each process and never stored or served, so a stored answer can keep a FAIL counted but never dismiss one.
+
+- The babysit-prs unattended merge gate refuses a pull request with `rung-off:<input>` as soon as it reads the effective rung as off, before the in-flight, eligibility and verify-evidence reads, so a demoted lane's scheduled sweep no longer reads each candidate's evidence; the refusal, blockers, queue writes and AI-review re-runs are unchanged, and a Dependabot pull request still has its class read for the dependency hold.
+
+### Removed
+
+- Stop reading retired `~/.claude/source-control.md` and `.claude/source-control.local.md` files in `parse-branch-issue.sh`, `commit`, and `setup`, and remove `convention-key.sh old-files` and the `/source-control:setup` old-location migration path.
+
+### Fixed
+
+- Point the GitHub `review-venue` failure-class annotation reference at the live `pr-review-cli.yml` workflow and `publish-review/publish.cjs` action after `pr-review.yml` was retired.
+
+- `merge-readiness.sh` now refuses a merge (`BLOCKED verify-fail`) at a head pr-verify failed when no PASS or PASS-NOTES was judged after the FAIL, instead of letting it through after the 30-minute no-verdict wait. An approving review of the head by a person on the trusted-actor list lifts it, as the merge queue does. A head with no verdict keeps the 30-minute wait.
+
+- `landed-work.sh --merged-pr-proof` looks up a branch's merged pull requests by name when the newest-1000 listing is full and the branch is not in it, so in a busy repository a worktree whose PR merged at its head before that window is proven landed instead of sent to `worktree-reap` review.
+
 ## [16.0.1] - 2026-11-28
 
 ### Changed

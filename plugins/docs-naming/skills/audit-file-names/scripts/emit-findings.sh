@@ -35,46 +35,46 @@ REPLACE=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --inventory)
-    shift
-    [[ $# -gt 0 ]] || die "--inventory needs a file"
-    INVENTORY="$1"
-    ;;
-  --sweep)
-    shift
-    [[ $# -gt 0 ]] || die "--sweep needs a file"
-    SWEEP="$1"
-    ;;
-  --out)
-    shift
-    [[ $# -gt 0 ]] || die "--out needs a path"
-    OUT="$1"
-    ;;
-  --memory-root)
-    shift
-    [[ $# -gt 0 && -n "$1" ]] || die "--memory-root needs a directory"
-    MEMORY_ROOT="$1"
-    ;;
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  --config-path)
-    shift
-    [[ $# -gt 0 ]] || die "--config-path needs a value"
-    CONFIG_PATH="$1"
-    ;;
-  --replace)
-    REPLACE=1
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    die "unknown argument '$1'"
-    ;;
+    --inventory)
+      shift
+      [[ $# -gt 0 ]] || die "--inventory needs a file"
+      INVENTORY="$1"
+      ;;
+    --sweep)
+      shift
+      [[ $# -gt 0 ]] || die "--sweep needs a file"
+      SWEEP="$1"
+      ;;
+    --out)
+      shift
+      [[ $# -gt 0 ]] || die "--out needs a path"
+      OUT="$1"
+      ;;
+    --memory-root)
+      shift
+      [[ $# -gt 0 && -n "$1" ]] || die "--memory-root needs a directory"
+      MEMORY_ROOT="$1"
+      ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    --config-path)
+      shift
+      [[ $# -gt 0 ]] || die "--config-path needs a value"
+      CONFIG_PATH="$1"
+      ;;
+    --replace)
+      REPLACE=1
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument '$1'"
+      ;;
   esac
   shift
 done
@@ -110,8 +110,8 @@ fi
 HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || printf 'unknown')"
 if [[ -z "$OUT" ]]; then
   case "$MEMORY_ROOT" in
-  /*) mem="$MEMORY_ROOT" ;;
-  *) mem="$ROOT/$MEMORY_ROOT" ;;
+    /*) mem="$MEMORY_ROOT" ;;
+    *) mem="$ROOT/$MEMORY_ROOT" ;;
   esac
   OUT="${mem%/}/docs-hygiene/${BRANCH//[^A-Za-z0-9._-]/-}/file-names.md"
   printf 'home: %s (memory root %s, branch %s)\n' "$OUT" "$MEMORY_ROOT" "$BRANCH"

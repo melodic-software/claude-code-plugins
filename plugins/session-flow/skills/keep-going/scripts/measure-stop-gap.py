@@ -127,7 +127,11 @@ def measure(path: Path, now: datetime) -> dict:
         raise ValueError(
             f"transcript {path} has no assistant entry with a usable timestamp"
         )
-    stop_at = last_error if last_error is not None and last_error >= last_assistant else last_assistant
+    stop_at = (
+        last_error
+        if last_error is not None and last_error >= last_assistant
+        else last_assistant
+    )
     seconds = max(0, int((now - stop_at).total_seconds()))
     return {
         "last_assistant": last_assistant.isoformat(),

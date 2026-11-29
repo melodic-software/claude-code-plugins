@@ -3,6 +3,7 @@
 Nearest-neighbor downscale (center of each integer source cell when the
 source size divides the target), then the same snap `render.py --snap` uses.
 """
+
 import palette as palette_mod
 
 
@@ -20,12 +21,19 @@ def cell_downscale(rows, target_w, target_h):
         sample_x = step_x // 2
         sample_y = step_y // 2
         return [
-            [rows[y * step_y + sample_y][x * step_x + sample_x] for x in range(target_w)]
+            [
+                rows[y * step_y + sample_y][x * step_x + sample_x]
+                for x in range(target_w)
+            ]
             for y in range(target_h)
         ]
     return [
-        [rows[min(src_h - 1, int((y + 0.5) * src_h / target_h))][min(src_w - 1, int((x + 0.5) * src_w / target_w))]
-         for x in range(target_w)]
+        [
+            rows[min(src_h - 1, int((y + 0.5) * src_h / target_h))][
+                min(src_w - 1, int((x + 0.5) * src_w / target_w))
+            ]
+            for x in range(target_w)
+        ]
         for y in range(target_h)
     ]
 

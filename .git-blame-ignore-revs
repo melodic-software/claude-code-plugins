@@ -1,0 +1,7 @@
+# Formatter-only bulk reformatting commits for git blame
+# (#19761) style: format proof-owned shell and Python files
+7fc59136f01fafa32100e382a0470a08d5aeaeb5
+# (#19840) style: bulk format Python files with pinned ruff
+8aa635713ad74466f90049e13efb11d6b3be2abb
+# (#19877) style: bulk format shell files with pinned shfmt
+4e2d5a4c7c725878b80a884b362f7e524109d0e4

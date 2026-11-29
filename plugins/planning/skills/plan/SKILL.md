@@ -1,5 +1,5 @@
 ---
-description: "Produce structured implementation plans with goal, approach, test strategy, blast radius, parallelism, and a user approval gate before any code is written, persisted as PLAN.md for fresh-session handoff. Use when: 'plan this', 'architect this', 'how should we implement', 'implementation plan', 'write a plan for this', 'what's the approach here', 'review this plan' (audits an existing plan's completeness), or proactively before executing without a formalized plan."
+description: "Produce structured implementation plans (goal, approach, test strategy, blast radius, parallelism, approval gate before code) in PLAN.md for fresh-session handoff, plus `review` (audit existing plan) and `close-out`. Use to write implementation plan/approach ('plan this', 'architect this', 'review this plan'). Not for options: /planning:brainstorm."
 argument-hint: "[task description|review|close-out] [--unattended] [--reader guardrails|standard|step-by-step]"
 user-invocable: true
 disable-model-invocation: false
@@ -172,7 +172,7 @@ Before formulating, resolve the consumer's standards and load what this task tou
 - **Pull selectively**: only matched files, and within them only the sections this task needs. Never re-pull ambient content (auto-loaded `CLAUDE.md`, fired `.claude/rules` directives). Post-compaction context and a new task both count as not ambient. Re-resolve per task.
 - **Depth rides the plan-scale table below**. A trivial plan takes no standards fetch beyond ambient context; larger scales ground the surfaces they touch. There is no grounding flag.
 - **Name provenance** when a personal-layer rule (a `*.local.md` personal override or the user-global layer) materially shapes the plan.
-- **Adopted shipped concepts**: a loaded file that cites shipped concept ids follows the binding's "Adopted shipped concepts" paragraph, with `/engineering-concepts:lookup` (if enabled); otherwise apply each entry as written.
+- **Guidance**: read guidance through the binding's "Guidance layer (every rung)" paragraph: advice below every standard, never a plan requirement.
 - **Broken index row** → surface it and offer the fix. Never silent. **Always compare** the index's `standards-contract` frontmatter to the binding's own version; on any mismatch, degrade per the binding's tolerant-reader rule and report the skew in the plan (older: best-effort + "index at vX, contract at vY. Re-run setup"; newer: best-effort + "update the plugin", no migration offer).
 - The plan **cites the standards sections loaded** for the surfaces it touches (the template's "Standards grounding" element), or states why grounding was skipped (scale tier).
 

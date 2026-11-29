@@ -34,11 +34,11 @@ cdp::norm_to() {
   local __p="${2//\\//}"
   while [[ "$__p" == */ && "$__p" != / ]]; do __p="${__p%/}"; done
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32)
-    __p="${__p,,}"
-    [[ "$__p" =~ ^/([a-z])(/.*)?$ ]] && __p="${BASH_REMATCH[1]}:${BASH_REMATCH[2]}"
-    ;;
-  *) ;;
+    msys* | cygwin* | win32)
+      __p="${__p,,}"
+      [[ "$__p" =~ ^/([a-z])(/.*)?$ ]] && __p="${BASH_REMATCH[1]}:${BASH_REMATCH[2]}"
+      ;;
+    *) ;;
   esac
   printf -v "$1" '%s' "$__p"
 }
@@ -46,8 +46,8 @@ cdp::norm_to() {
 # shellcheck disable=SC2329  # invoked by the parse callback below
 cdp::relative_target() {
   case "$2" in
-  '' | /* | '~'* | '$'* | \\* | [A-Za-z]:*) return 1 ;;
-  *) ;;
+    '' | /* | '~'* | '$'* | \\* | [A-Za-z]:*) return 1 ;;
+    *) ;;
   esac
   [[ "$1" == '>&' && "$2" =~ ^([0-9]+|-)$ ]] && return 1
   return 0
@@ -74,8 +74,8 @@ cdp::segment() {
   done
   for ((i = 0; i < ${#HOOK_SEG_REDIR_OP[@]}; i++)); do
     case "${HOOK_SEG_REDIR_OP[i]}" in
-    '>' | '>>' | '<>' | '>&') ;;
-    *) continue ;;
+      '>' | '>>' | '<>' | '>&') ;;
+      *) continue ;;
     esac
     [[ "${HOOK_SEG_REDIR_OPAQUE[i]-0}" == 1 ]] && continue
     cdp::relative_target "${HOOK_SEG_REDIR_OP[i]}" "${HOOK_SEG_REDIR_TARGET[i]-}" && CDP_HIT="${CDP_HIT:-redirect}"

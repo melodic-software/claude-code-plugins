@@ -285,7 +285,6 @@ commit_repo "$mixed_repo"
 out="$(bash "$SCRIPT" "$mixed_repo")"
 assert_equals "shell: suppressed when another runtime matched" "$(field "$out" runtime)" "node"
 
-
 dotdir_repo="$(make_repo ci-pinned)"
 mkdir -p "$dotdir_repo/.github" "$dotdir_repo/.mypy_cache/vendored"
 cat >"$dotdir_repo/.github/requirements-ci.txt" <<'REQ'

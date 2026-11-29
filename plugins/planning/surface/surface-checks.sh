@@ -9,7 +9,7 @@ ok() { echo "ok: $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL: $1"; fail=$((fail + 1)); }
 
 declare -A PARTS=([main]="ab e live" [page]="page" [ui-c]="c" [ui-c-listen]="c_listen" [ui-c-ledger]="c_ledger" [journey]="journey")
-declare -A CHECKS=([ab]=98 [c]=176 [c_listen]=21 [c_ledger]=10 [e]=22 [journey]=237 [live]=18 [page]=135)
+declare -A CHECKS=([ab]=98 [c]=176 [c_listen]=21 [c_ledger]=10 [e]=30 [journey]=237 [live]=18 [page]=135)
 part=main
 case "$#:${1:-}" in
   0:) ;;
@@ -124,7 +124,7 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     pw run-code --filename "$(script_path "$1")" >"$2" 2>&1
     echo "$((SECONDS - start))" >"$2.secs"
   }
-  if [[ "$part" == journey ]]; then
+  if [[ "$part" == journey || "$part" == main || "$part" == page ]]; then
     PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0 pw open >/dev/null 2>&1
   else
     pw open >/dev/null 2>&1

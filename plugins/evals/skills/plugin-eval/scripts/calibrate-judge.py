@@ -293,7 +293,8 @@ def case_yaml(name, sample):
         'schema_version: "1.1"\n'
         "name: %s\n"
         "execution:\n"
-        "  append_system_prompt: %s\n" % (yaml_quoted(name), yaml_quoted(system_prompt(sample)))
+        "  append_system_prompt: %s\n"
+        % (yaml_quoted(name), yaml_quoted(system_prompt(sample)))
     )
 
 

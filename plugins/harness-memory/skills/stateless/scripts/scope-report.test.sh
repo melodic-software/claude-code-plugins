@@ -11,12 +11,10 @@ iso_env() {
   env -u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_DISABLE_AUTO_MEMORY -u GIT_DIR HOME="$ISO_HOME" "$@"
 }
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 assert_contains "--help prints usage" "$OUT" "Usage:"
-
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
@@ -33,10 +31,8 @@ assert_contains "reports default memory dir section" "$OUT" "Default auto-memory
 assert_contains "reports MEMORY.md absent when none written" "$OUT" "MEMORY.md: absent"
 assert_contains "env var reported unset when not exported" "$OUT" "unset in OS environment"
 
-
 OUT=$(cd "$REPO" && iso_env env CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 bash "$SCRIPT")
 assert_contains "env var reported set when exported" "$OUT" "set in OS environment"
-
 
 RESOLVER="$SCRIPT_DIR/../../audit/scripts/resolve-memory-dir.sh"
 MEM_DIR=$(cd "$REPO" && iso_env bash "$RESOLVER" 2>/dev/null | tr -d '\r')
@@ -55,14 +51,12 @@ OUT=$(cd "$REPO" && iso_env bash "$SCRIPT")
 assert_contains "MEMORY.md present is reported" "$OUT" "MEMORY.md: PRESENT"
 assert_contains "topic file count reported" "$OUT" "topic files: 1"
 
-
 printf '# topic\n' >"$MEM_DIR/oops"$'\n'"weird.md"
 
 OUT=$(cd "$REPO" && iso_env bash "$SCRIPT")
 assert_contains "newline-named topic file counted once, not twice" "$OUT" "topic files: 2"
 
 rm -f "$MEM_DIR/oops"$'\n'"weird.md"
-
 
 NONREPO="$TEST_TMPDIR/plain"
 mkdir -p "$NONREPO"
@@ -79,7 +73,6 @@ assert_contains "non-git dir notes the cwd is the project key" "$OUT" "current d
 assert_contains "non-git dir reports the resolved memory dir" "$OUT" "$ISO_HOME/.claude/projects/"
 assert_contains "non-git dir reports MEMORY.md state" "$OUT" "MEMORY.md: absent"
 
-
 CFG="$TEST_TMPDIR/cfg"
 mkdir -p "$CFG"
 printf '{}\n' >"$CFG/settings.json"
@@ -87,7 +80,6 @@ OUT=$(cd "$REPO" && env -u CLAUDE_CODE_DISABLE_AUTO_MEMORY HOME="$ISO_HOME" CLAU
 assert_contains "reports CLAUDE_CONFIG_DIR when set" "$OUT" "CLAUDE_CONFIG_DIR=$CFG"
 assert_contains "user settings resolved under CLAUDE_CONFIG_DIR" "$OUT" "$CFG/settings.json"
 assert_contains "memory dir resolved under CLAUDE_CONFIG_DIR" "$OUT" "$CFG/projects/"
-
 
 AMBIENT="$TEST_TMPDIR/ambient-config"
 mkdir -p "$AMBIENT"

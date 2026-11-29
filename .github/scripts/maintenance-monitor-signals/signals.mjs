@@ -32,7 +32,7 @@ const share = (r) => r.used / r.limit;
 const masked = (text) => text.replace(/\d+/g, "N");
 const reasonOf = (r) => r.reason ?? "no reason recorded";
 
-function finding({ key, signal, title, area, summary, facts, evidence, observedAt = null }) {
+function finding({ key, signal, title, area, summary, facts, evidence, observedAt = null, logOnly = false, retried = false }) {
   return {
     observedAt,
     key,
@@ -42,6 +42,8 @@ function finding({ key, signal, title, area, summary, facts, evidence, observedA
     summary: inert(summary, 500),
     facts: facts.slice(0, MAX_FACTS).map((line) => inert(line)),
     fingerprint: hash(evidence),
+    ...(logOnly && { logOnly: true }),
+    ...(retried && { retried: true }),
   };
 }
 
@@ -100,6 +102,9 @@ const RATE_LIMITED = /github-rate-limited|rate limit|\b429\b/i;
 const BROKER_DENY = /^lane-(?:token|check)-denied: the broker answered (\d{3}) with reason ([a-z]+(?:-[a-z]+)*)/;
 const BROKER_UNREACHABLE = /^broker-unreachable:/;
 const EXPECTED_REASONS = new Set(["workflow-modified"]);
+const PR_NOT_OPEN = /^: pull request \d+ is not open\b/;
+const PR_NOT_OPEN_KEY = "broker-deny:pr-not-open";
+const prNotOpen = (deny, text) => deny[2] === "pr-not-eligible" && PR_NOT_OPEN.test(text.slice(deny[0].length));
 
 export function throttleFindings({ windowStart, failedRuns = [], budgetReadings = [], heldSweeps = [] }) {
   const groups = new Map();
@@ -116,6 +121,7 @@ export function throttleFindings({ windowStart, failedRuns = [], budgetReadings 
       const deny = BROKER_DENY.exec(text);
       let key = null;
       if (RATE_LIMITED.test(text)) key = "throttle:rate-limited";
+      else if (deny && prNotOpen(deny, text)) key = PR_NOT_OPEN_KEY;
       else if (deny && !EXPECTED_REASONS.has(deny[2])) key = `broker-deny:${deny[1]}-${deny[2]}`;
       else if (BROKER_UNREACHABLE.test(text)) key = "broker-deny:unreachable";
       if (key) add(key, run.id, `${run.name} ${run.url}: ${text}`);
@@ -138,11 +144,14 @@ export function throttleFindings({ windowStart, failedRuns = [], budgetReadings 
       title:
         key === "throttle:rate-limited"
           ? "Throttling: GitHub rate limits hit in the last hour"
-          : `Broker deny: ${key.slice("broker-deny:".length)} in the last hour`,
+          : key === PR_NOT_OPEN_KEY
+            ? "Broker deny: a lane token for a pull request no longer open in the last hour"
+            : `Broker deny: ${key.slice("broker-deny:".length)} in the last hour`,
       area: "GitHub Support (lanes token broker and rate limits)",
-      summary: `${lines.length} occurrences across ${runs.size} runs in the last hour.`,
+      summary: `${lines.length} occurrences across ${runs.size} runs in the last hour.${key === PR_NOT_OPEN_KEY ? " The pull request merged or closed before the lane asked for its token, so no person needs to act." : ""}`,
       facts: lines,
       evidence: [key, [...runs].map(String).sort()],
+      logOnly: key === PR_NOT_OPEN_KEY,
     }),
   );
 }
@@ -236,15 +245,15 @@ export function heldFindings({ now, sweep = null }) {
 
 export function auditFindings({ audits = [] }) {
   return audits
-    .filter(({ run }) => run?.conclusion === "failure")
+    .filter(({ run }) => ["failure", "timed_out"].includes(run?.conclusion))
     .map(({ workflow, run }) =>
       finding({
         key: `audit:${slug(workflow)}`,
         signal: "6 report-only audit",
-        title: `Audit failed: the newest scheduled run of ${workflow} failed`,
-        area: "Maintenance audits",
-        summary: `The newest scheduled run of ${workflow} (${run.createdAt}) failed. A report-only audit fails when it has findings; the drift filer fails on a failed issue write, an unreachable upstream, or a check script that exited outside its exit contract, each after filing every issue, or its report job fails with nothing filed when a drift check could not finish. The run's annotations name the cause: ${run.url}`,
-        facts: (run.failedJobs ?? []).map((name) => `failed job: ${name}`),
+        title: `Scheduled run failed: ${workflow}`,
+        area: "Scheduled workflows",
+        summary: `The newest scheduled run of ${workflow} (${run.createdAt}) ended ${run.conclusion}. What a failure means differs by workflow (an audit fails on findings, a lane on an error), so the failure annotations below, read from the run, name the cause: ${run.url}`,
+        facts: [...(run.failedJobs ?? []).map((name) => `failed job: ${name}`), ...(run.failures ?? []).map((line) => `failure: ${line}`)],
         evidence: [`audit:${workflow}`, String(run.id)],
       }),
     );
@@ -441,7 +450,7 @@ export const HOLD_LANES = [
   },
   {
     lane: "pr-review-main",
-    ...holdJobs("pr-review-main.yml", ["check-trigger", "review", "review-subscription", "review-fallback"]),
+    ...holdJobs("pr-review-main.yml", ["check-trigger", ["review", "review"], ["review-subscription", "review"], ["review-fallback", "review"]]),
     area: "Review lanes (pr-review-main)",
     holdRuns: 70,
     listPages: 4,
@@ -512,6 +521,7 @@ export function laneHoldFindings({ laneHolds = [], holdRule: rule = null }) {
         facts: holds.map((h) => `${h.at}${h.item ? ` ${h.item}` : ""} ${h.url}: ${h.reason}`),
         evidence: [`lane-hold:${lane}`, [...new Set(holds.map((h) => masked(h.reason)))].sort()],
         observedAt: holds[0].at,
+        retried: true,
       }),
     );
   }

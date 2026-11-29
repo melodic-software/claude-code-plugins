@@ -5681,8 +5681,8 @@ def lane_eligibility(
     and carry none of `issue_holds` nor a held `issue_status`
     (`issue_hold_refusal`; empty `issue_holds` refuses).
     `pr` is the REST record, whose `changed_files` the file listing must
-    reach. Holds on the pull request (a hold label, a `Hold:` line) are the
-    gate's, and adoption's too."""
+    reach. A hold on the pull request (the hold label) is the gate's, and
+    adoption's too."""
     owner, name = _split_repo(repo)
     issue_number = None
     adoption = None
@@ -6906,9 +6906,7 @@ def _config_checkout(sha: str, env: str = CONFIG_CHECKOUT_ENV) -> Path | None:
     return None
 
 
-def checkout_file_at(
-    path: str, sha: str, env: str = CONFIG_CHECKOUT_ENV
-) -> str | None:
+def checkout_file_at(path: str, sha: str, env: str = CONFIG_CHECKOUT_ENV) -> str | None:
     """The file's text at `sha` from an `env` checkout whose HEAD is `sha`
     (`_config_checkout`), or None when no checkout holds it, so the caller
     reads it through the API."""
@@ -7842,7 +7840,11 @@ def assess(
     (`with_default_branch`; `merge.max-in-flight` the head's alone,
     `_run_max_in_flight`) and its authority, and the post-merge check: any
     refusal there stops the reads and leaves the path not `enabled`, so no
-    later read can lead to a write. Then the rung (demotion and cap), the
+    later read can lead to a write. Then the rung (demotion and cap): an
+    effective rung of off refuses there (`rung-off:<input>`), as `lane_room`
+    does, with no in-flight, promotion or eligibility read (so no review
+    evidence is scored), except for a Dependabot pull request in the lane,
+    whose class the gate still reads for its dependency hold. Otherwise the
     in-flight rule, the promotion evidence for the rung (`RUNG_CELLS`; no
     work class is read) and the pull request's eligibility: each refuses a
     merge, and all are reported, but
@@ -8054,6 +8056,21 @@ def assess(
         cap=cap.value,
         demoted=demotion.active,
     )
+    details.update(
+        rung=rung.rung,
+        rungInputs=dict(rung.inputs),
+        rungCap={"value": cap.value, "reason": cap.reason},
+    )
+    if rung.rung == "off" and not dependabot_pr:
+        inputs["rung"] = rung.rung
+        return UnattendedPolicy(
+            f"rung-off:{rung.limited_by}",
+            identity,
+            details,
+            enabled=True,
+            promoted=lane,
+            inputs=inputs,
+        )
     flight_cap, cap_source = _run_max_in_flight(
         repo, default, head if isinstance(head, str) else None, config
     )
@@ -8067,9 +8084,6 @@ def assess(
         max_in_flight=flight_cap,
     )
     details.update(
-        rung=rung.rung,
-        rungInputs=dict(rung.inputs),
-        rungCap={"value": cap.value, "reason": cap.reason},
         inFlight={
             "clear": flight.clear,
             "reason": flight.reason,

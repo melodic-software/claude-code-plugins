@@ -7,12 +7,10 @@ SCRIPT="$SCRIPT_DIR/orphan-rule-check.sh"
 # shellcheck source=../../../scripts/test-helpers.sh
 source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 assert_contains "--help prints usage" "$OUT" "Usage:"
-
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
@@ -25,7 +23,6 @@ printf '# Project\n\nSee referenced.md for details.\n' >"$REPO/CLAUDE.md"
 
 (cd "$REPO" && git add -A && git commit -q -m "fixture")
 
-
 rc=0
 OUT=$(cd "$REPO" && bash "$SCRIPT") || rc=$?
 assert_exit "report exits 0 (advisory)" 0 "$rc"
@@ -33,20 +30,16 @@ assert_contains "flags orphan.md" "$OUT" "orphan.md"
 assert_not_contains "does NOT flag referenced.md" "$OUT" "referenced.md"
 assert_not_contains "does NOT flag path-scoped scoped.md" "$OUT" "scoped.md"
 
-
 OUT=$(cd "$REPO" && bash "$SCRIPT" --count)
 assert_eq "--count == 1" "1" "$OUT"
-
 
 printf '\nAlso see orphan.md.\n' >>"$REPO/CLAUDE.md"
 (cd "$REPO" && git add -A && git commit -q -m "reference orphan")
 OUT=$(cd "$REPO" && bash "$SCRIPT" --count)
 assert_eq "--count == 0 after referencing" "0" "$OUT"
 
-
 OUT=$(cd "$REPO" && bash "$SCRIPT")
 assert_contains "clean repo reports no orphans" "$OUT" "No orphan"
-
 
 FB="$TEST_TMPDIR/fallback"
 make_repo "$FB"
@@ -57,7 +50,6 @@ printf 'see c.md\n' >"$FB/.work/refC.md"
 
 OUT=$(cd "$FB" && bash "$SCRIPT")
 assert_contains ".work ref is excluded => c.md orphan" "$OUT" "c.md"
-
 
 DESC="$TEST_TMPDIR/described"
 make_repo "$DESC"
@@ -74,7 +66,6 @@ assert_contains "frontmatter without description: does not exempt" "$OUT" "other
 assert_contains "a local orphan carries the local route" "$OUT" "local: add a description: line"
 OUT=$(cd "$DESC" && bash "$SCRIPT" --count)
 assert_eq "--count == 2 with one self-describing rule" "2" "$OUT"
-
 
 SYNC="$TEST_TMPDIR/synced"
 make_repo "$SYNC"

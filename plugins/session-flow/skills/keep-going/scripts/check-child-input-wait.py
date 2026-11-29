@@ -40,7 +40,12 @@ import sys
 
 READ_SYSCALL = {"x86_64": 0, "amd64": 0, "aarch64": 63, "arm64": 63}
 _X86_NO_INPUT, _ARM_NO_INPUT = (35, 230, 61, 247), (101, 115, 260, 95)
-NO_INPUT_SYSCALLS = {"x86_64": _X86_NO_INPUT, "amd64": _X86_NO_INPUT, "aarch64": _ARM_NO_INPUT, "arm64": _ARM_NO_INPUT}
+NO_INPUT_SYSCALLS = {
+    "x86_64": _X86_NO_INPUT,
+    "amd64": _X86_NO_INPUT,
+    "aarch64": _ARM_NO_INPUT,
+    "arm64": _ARM_NO_INPUT,
+}
 TTY_READ_WCHAN = "n_tty_read"
 
 
@@ -113,7 +118,9 @@ def _linux_stdin(pid: int) -> str | None:
 def _ps_table() -> tuple[dict[int, tuple[int, str]], dict[int, str]]:
     out = subprocess.run(
         ["ps", "-axo", "pid=,ppid=,stat=,command="],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     table, states = {}, {}
     for line in out.splitlines():
@@ -133,13 +140,18 @@ def _windows_table() -> dict[int, tuple[int, str]]:
     )
     out = subprocess.run(
         ["powershell", "-NoProfile", "-Command", script],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     rows = json.loads(out)
     if isinstance(rows, dict):
         rows = [rows]
     return {
-        int(r["ProcessId"]): (int(r["ParentProcessId"]), r.get("CommandLine") or r.get("Name") or "")
+        int(r["ProcessId"]): (
+            int(r["ParentProcessId"]),
+            r.get("CommandLine") or r.get("Name") or "",
+        )
         for r in rows
     }
 
@@ -191,15 +203,28 @@ def main(argv: list[str]) -> int:
             verdict = "no" if states.get(pid, "")[:1] in ("R", "Z") else "unknown"
         else:
             verdict = "unknown"
-        procs.append({
-            "pid": pid, "ppid": table[pid][0], "depth": depth,
-            "command": table[pid][1], "waiting_on_input": verdict,
-            "stdin": _linux_stdin(pid) if system == "Linux" else None,
-        })
+        procs.append(
+            {
+                "pid": pid,
+                "ppid": table[pid][0],
+                "depth": depth,
+                "command": table[pid][1],
+                "waiting_on_input": verdict,
+                "stdin": _linux_stdin(pid) if system == "Linux" else None,
+            }
+        )
     waiting = [p["pid"] for p in procs if p["waiting_on_input"] == "yes"]
     unknown = [p["pid"] for p in procs if p["waiting_on_input"] == "unknown"]
-    json.dump({"root": root, "platform": system, "processes": procs,
-               "waiting": waiting, "unknown": unknown}, sys.stdout)
+    json.dump(
+        {
+            "root": root,
+            "platform": system,
+            "processes": procs,
+            "waiting": waiting,
+            "unknown": unknown,
+        },
+        sys.stdout,
+    )
     print()
     return 1 if waiting else 4 if unknown else 0
 

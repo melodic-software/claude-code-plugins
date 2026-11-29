@@ -44,53 +44,53 @@ CONF
 }
 
 case "${1:-}" in
-audit)
-  mkdir -p remotes fleet wt
-  new_repo alpha
-  new_repo beta
-  g -C fleet/alpha switch -q -c feature/invoice-totals
-  commit fleet/alpha totals.txt "feat: invoice totals"
-  g -C fleet/alpha switch -q main
-  g -C fleet/alpha merge -q --no-ff -m "Merge feature/invoice-totals" feature/invoice-totals
-  g -C fleet/alpha push -q origin main
-  g -C fleet/alpha switch -q -c spike/new-parser
-  commit fleet/alpha parser.txt "wip: new parser"
-  g -C fleet/alpha switch -q main
-  g -C fleet/alpha worktree add -q ../../wt/alpha-old-spike -b spike/old-idea
-  rm -r -- wt/alpha-old-spike
-  write_config
-  ;;
-sync)
-  mkdir -p remotes fleet
-  new_repo alpha
-  new_repo beta
-  g -C fleet/alpha switch -q -c feature/report-export
-  commit fleet/alpha export.txt "feat: report export"
-  g clone -q remotes/beta.git beta-upstream
-  commit beta-upstream CHANGES.md "fix: upstream change"
-  g -C beta-upstream push -q origin main
-  rm -r -- beta-upstream
-  write_config
-  ;;
-single)
-  g init -q -b main .
-  commit . README.md "# ledger-cli"
-  g switch -q -c fix/rounding
-  commit . rounding.txt "fix: rounding"
-  g switch -q main
-  g merge -q --no-ff -m "Merge fix/rounding" fix/rounding
-  g switch -q -c feature/csv-import
-  commit . csv.txt "wip: csv import"
-  g switch -q main
-  mkdir -p node_modules/left-pad build
-  printf 'module.exports = 1;\n' >node_modules/left-pad/index.js
-  printf 'compiled\n' >build/app.js
-  printf 'node_modules/\nbuild/\n' >.gitignore
-  g add .gitignore
-  g commit -q -m "chore: ignore caches"
-  ;;
-*)
-  printf 'usage: fleet-repos.sh audit|sync|single\n' >&2
-  exit 2
-  ;;
+  audit)
+    mkdir -p remotes fleet wt
+    new_repo alpha
+    new_repo beta
+    g -C fleet/alpha switch -q -c feature/invoice-totals
+    commit fleet/alpha totals.txt "feat: invoice totals"
+    g -C fleet/alpha switch -q main
+    g -C fleet/alpha merge -q --no-ff -m "Merge feature/invoice-totals" feature/invoice-totals
+    g -C fleet/alpha push -q origin main
+    g -C fleet/alpha switch -q -c spike/new-parser
+    commit fleet/alpha parser.txt "wip: new parser"
+    g -C fleet/alpha switch -q main
+    g -C fleet/alpha worktree add -q ../../wt/alpha-old-spike -b spike/old-idea
+    rm -r -- wt/alpha-old-spike
+    write_config
+    ;;
+  sync)
+    mkdir -p remotes fleet
+    new_repo alpha
+    new_repo beta
+    g -C fleet/alpha switch -q -c feature/report-export
+    commit fleet/alpha export.txt "feat: report export"
+    g clone -q remotes/beta.git beta-upstream
+    commit beta-upstream CHANGES.md "fix: upstream change"
+    g -C beta-upstream push -q origin main
+    rm -r -- beta-upstream
+    write_config
+    ;;
+  single)
+    g init -q -b main .
+    commit . README.md "# ledger-cli"
+    g switch -q -c fix/rounding
+    commit . rounding.txt "fix: rounding"
+    g switch -q main
+    g merge -q --no-ff -m "Merge fix/rounding" fix/rounding
+    g switch -q -c feature/csv-import
+    commit . csv.txt "wip: csv import"
+    g switch -q main
+    mkdir -p node_modules/left-pad build
+    printf 'module.exports = 1;\n' >node_modules/left-pad/index.js
+    printf 'compiled\n' >build/app.js
+    printf 'node_modules/\nbuild/\n' >.gitignore
+    g add .gitignore
+    g commit -q -m "chore: ignore caches"
+    ;;
+  *)
+    printf 'usage: fleet-repos.sh audit|sync|single\n' >&2
+    exit 2
+    ;;
 esac

@@ -75,7 +75,10 @@ fi
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/lazy-cache"
 FILTERED_WORK="$TEST_TMPDIR/work/stranger/filtered"
-filtered_tree() { printf '%s\n' "$HANDBOOK_INDEX" >"$1/docs/standards/README.md"; printf '# Testing\n' >"$1/docs/standards/testing.md"; }
+filtered_tree() {
+  printf '%s\n' "$HANDBOOK_INDEX" >"$1/docs/standards/README.md"
+  printf '# Testing\n' >"$1/docs/standards/testing.md"
+}
 publish_tree stranger/filtered filtered_tree
 FILTERED=$(head_of stranger/filtered)
 g -C "$FILTERED_WORK" checkout -q -b fork
@@ -199,15 +202,24 @@ EXT="$TEST_TMPDIR/ext"
 mkdir -p "$EXT"
 printf '#!/bin/sh\necho "ext ran: $*" >>"%s/marker"\nexit 1\n' "$EXT" >"$EXT/helper.sh"
 chmod +x "$EXT/helper.sh"
-ext_config() { g -C "$1" config protocol.ext.allow always; g -C "$1" config "url.ext::$EXT/helper.sh %S .insteadOf" "file://$TEST_TMPDIR/git/"; }
-ext_ran() { [[ -e "$EXT/marker" ]] && echo "ext ran" || echo "no ext"; rm -f "$EXT/marker"; }
+ext_config() {
+  g -C "$1" config protocol.ext.allow always
+  g -C "$1" config "url.ext::$EXT/helper.sh %S .insteadOf" "file://$TEST_TMPDIR/git/"
+}
+ext_ran() {
+  [[ -e "$EXT/marker" ]] && echo "ext ran" || echo "no ext"
+  rm -f "$EXT/marker"
+}
 user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/cwd-cache"
 tcwd=$(target cwd "$OPTED")
 g init -q "$tcwd"
 ext_config "$tcwd"
-cwd_out=$(cd "$tcwd" && bash "$SCRIPT" dir 2>/dev/null; bash "$SCRIPT" subscriptions 2>/dev/null | cut -f1)
+cwd_out=$(
+  cd "$tcwd" && bash "$SCRIPT" dir 2>/dev/null
+  bash "$SCRIPT" subscriptions 2>/dev/null | cut -f1
+)
 assert_eq "the current directory's repository config reaches no clone or ls-remote: its insteadOf and protocol.ext.allow are not read" \
   "$ORG_STANDARDS_CACHE/acme/standards|acme/handbook@$HANDBOOK2|no ext" "$(paste -sd'|' - <<<"$cwd_out")|$(ext_ran)"
 
@@ -255,11 +267,23 @@ if command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && c
   python3 "$PRIV_FIXTURE/server.py" "$PRIV/root" "$PRIV/cert.pem" "$PRIV/key.pem" "$PRIV/port" reader fixture-token 2>"$PRIV/server.log" &
   PRIV_PID=$!
   trap 'kill "$PRIV_PID" 2>/dev/null; rm -rf "$TEST_TMPDIR"' EXIT
-  for _ in $(seq 50); do [[ -s "$PRIV/port" ]] && break; sleep 0.2; done
+  for _ in $(seq 50); do
+    [[ -s "$PRIV/port" ]] && break
+    sleep 0.2
+  done
   PRIV_HOST="127.0.0.1:$(cat "$PRIV/port")"
   export CRED_LOG="$PRIV/cred.log"
-  priv_config() { printf '[http]\n\tsslCAInfo = %s\n%s' "$PRIV/cert.pem" "$2" >"$PRIV/$1.gitconfig"; printf '%s\n' "$PRIV/$1.gitconfig"; }
-  priv() { local cfg=$1; shift; rm -rf "$TEST_TMPDIR/priv-cache"; : >"$CRED_LOG"; GIT_CONFIG_GLOBAL="$cfg" ORG_STANDARDS_CACHE="$TEST_TMPDIR/priv-cache" ORG_STANDARDS_GIT_BASE="https://$PRIV_HOST" "$@"; }
+  priv_config() {
+    printf '[http]\n\tsslCAInfo = %s\n%s' "$PRIV/cert.pem" "$2" >"$PRIV/$1.gitconfig"
+    printf '%s\n' "$PRIV/$1.gitconfig"
+  }
+  priv() {
+    local cfg=$1
+    shift
+    rm -rf "$TEST_TMPDIR/priv-cache"
+    : >"$CRED_LOG"
+    GIT_CONFIG_GLOBAL="$cfg" ORG_STANDARDS_CACHE="$TEST_TMPDIR/priv-cache" ORG_STANDARDS_GIT_BASE="https://$PRIV_HOST" "$@"
+  }
   other_hosts() { grep -cv " https://$PRIV_HOST\(/\|$\)" "$CRED_LOG"; }
   tpriv=$(target private "$OPTED")
   HELPER=$(priv_config helper "$(printf '[credential]\n\thelper = %s\n' "$PRIV_FIXTURE/credential-helper.sh")")
@@ -292,10 +316,16 @@ if command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && c
   python3 "$PRIV_FIXTURE/redirect.py" "$PRIV/cert.pem" "$PRIV/key.pem" "$PRIV/rport" "localhost:${PRIV_HOST#*:}" 2>"$PRIV/redirect.log" &
   REDIR_PID=$!
   trap 'kill "$PRIV_PID" "$REDIR_PID" 2>/dev/null; rm -rf "$TEST_TMPDIR"' EXIT
-  for _ in $(seq 50); do [[ -s "$PRIV/rport" ]] && break; sleep 0.2; done
+  for _ in $(seq 50); do
+    [[ -s "$PRIV/rport" ]] && break
+    sleep 0.2
+  done
   REDIR_BASE="https://127.0.0.1:$(cat "$PRIV/rport")"
   served=$(wc -l <"$PRIV/server.log")
-  redir_out=$(priv "$HELPER" env ORG_STANDARDS_GIT_BASE="$REDIR_BASE" bash "$SCRIPT" dir --root "$tpriv" 2>&1; echo "exit=$?")
+  redir_out=$(
+    priv "$HELPER" env ORG_STANDARDS_GIT_BASE="$REDIR_BASE" bash "$SCRIPT" dir --root "$tpriv" 2>&1
+    echo "exit=$?"
+  )
   assert_eq "a configured host that redirects is not followed: no credential is asked for, the target host is never reached, and the reader says to name the new location" \
     "yes|0|0|1|1" \
     "$([[ -s "$PRIV/redirect.log" ]] && echo yes || echo no)|$(wc -l <"$CRED_LOG")|$(($(wc -l <"$PRIV/server.log") - served))|$(grep -cxF 'org-standards: acme/standards answered with a redirect (for example, it was renamed or moved), which is not followed; set standards_repository to its new location' <<<"$redir_out")|$(grep -cx 'exit=4' <<<"$redir_out")"

@@ -141,7 +141,10 @@ audit ai-slop,attribution,code-metrics,harness-config,harness-memory,codebase-he
 # that surfaces them, and the verb's contract fits exactly: no judgment layer,
 # no mutation, the exit code is the product. A topic qualifier would repeat the
 # namespace, which already supplies the object.
-check instruction-placement,skill-quality,toolchain
+# engineering-guidance joins on the same grounds: it gates a guidance dir (ids,
+# index rows, topic-file shape, a position held in two files) with a script
+# whose exit code is the product, and it edits nothing.
+check engineering-guidance,instruction-placement,skill-quality,toolchain
 
 # Fixed verb meaning: mutates the target. disk-hygiene cleans an arbitrary
 # directory tree, repo-hygiene cleans a repository's caches and git metadata.
@@ -182,12 +185,6 @@ generate ai-briefing,wizard
 # description's first clause names it, and improvement:improve routes a
 # structural fix to its owning lane rather than repeating architecture's lens.
 improve architecture,improvement
-
-# Fixed verb meaning: read-only lookup in the namespace's own reference. The
-# namespace supplies the object: context7:lookup reads library documentation,
-# engineering-concepts:lookup reads the built-in concept catalog. A qualifier
-# such as `lookup-concept` would repeat the namespace.
-lookup context7,engineering-concepts
 
 # Noun reserved for knowledge routers (plugin-philosophy.md, Naming). Each
 # routes its own domain's method literature: event-storming:methodology the

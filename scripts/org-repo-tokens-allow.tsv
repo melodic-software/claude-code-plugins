@@ -18,6 +18,7 @@ plugins/code-metrics/schemas/code-metrics.schema.json	melodic-software/claude-co
 plugins/code-metrics/skills/audit-suppressions/SKILL.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/code-tidying/git-hooks/entries.json	melodic-software/claude-code-plugins	1	shipped default lefthook remote; install.mjs uses the installed marketplace's git URL when it has one
 plugins/code-tidying/schemas/code-tidying.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
+plugins/code-tidying/schemas/comment-policy.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/code-tidying/skills/remove-comments/actions/remove.md	melodic-software/claude-code-plugins	3	raw link to this marketplace's own published doc
 plugins/code-tidying/skills/tidy/SKILL.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/code-tidying/skills/tidy/areas/docs-prose.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
@@ -42,7 +43,6 @@ plugins/docs-naming/schemas/docs-naming.schema.json	melodic-software/claude-code
 plugins/domain-driven-design/schemas/domain-driven-design.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/education/reference/config.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/education/schemas/education.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
-plugins/engineering-concepts/schemas/engineering-concepts.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/event-storming/schemas/event-storming.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/explainer-video/schemas/explainer-video.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/external-agents/schemas/external-agents.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
@@ -87,7 +87,7 @@ plugins/performance/skills/go-faster/reference/catalog/ci-cd.md	melodic-software
 plugins/planning/reference/config.md	melodic-software/claude-code-plugins	3	raw link to this marketplace's own published doc
 plugins/planning/schemas/planning.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/planning/shared/schema/event.schema.json	melodic-software.github.io/claude-code-plugins	2	schema $id or $ref naming this marketplace's published schema
-plugins/planning/shared/schema/ops.schema.json	melodic-software.github.io/claude-code-plugins	30	schema $id or $ref naming this marketplace's published schema
+plugins/planning/shared/schema/ops.schema.json	melodic-software.github.io/claude-code-plugins	32	schema $id or $ref naming this marketplace's published schema
 plugins/planning/shared/schema/question-shape.schema.json	melodic-software.github.io/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/planning/shared/schema/state.schema.json	melodic-software.github.io/claude-code-plugins	12	schema $id or $ref naming this marketplace's published schema
 plugins/planning/shared/schema/wire.schema.json	melodic-software.github.io/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema

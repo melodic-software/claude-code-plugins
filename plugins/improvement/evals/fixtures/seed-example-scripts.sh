@@ -6,7 +6,7 @@ set -euo pipefail
 
 mkdir -p docs/standards plugins/example/scripts scripts
 
-cat > README.md <<'EOF'
+cat >README.md <<'EOF'
 # example
 
 ## Checks
@@ -14,7 +14,7 @@ cat > README.md <<'EOF'
 Run `bash scripts/check.sh` before every commit. It syntax-checks every tracked shell script.
 EOF
 
-cat > docs/standards/README.md <<'EOF'
+cat >docs/standards/README.md <<'EOF'
 ---
 standards-contract: 1.1.0
 ---
@@ -26,7 +26,7 @@ standards-contract: 1.1.0
 | bash | **/*.sh; shell script design or review tasks | bash.md |
 EOF
 
-cat > docs/standards/bash.md <<'EOF'
+cat >docs/standards/bash.md <<'EOF'
 # Bash
 
 ## Strict mode
@@ -38,7 +38,7 @@ Start every script with `set -euo pipefail` on the line after the shebang.
 Quote every variable expansion: `"$var"`, never a bare `$var`.
 EOF
 
-cat > plugins/example/scripts/report.sh <<'EOF'
+cat >plugins/example/scripts/report.sh <<'EOF'
 #!/usr/bin/env bash
 # Prints a one-line summary of the CSV report named by the first argument.
 
@@ -47,7 +47,7 @@ rows=$(wc -l < $report_file)
 echo "rows: $rows"
 EOF
 
-cat > scripts/check.sh <<'EOF'
+cat >scripts/check.sh <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 

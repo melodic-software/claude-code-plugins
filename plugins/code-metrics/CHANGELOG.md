@@ -3,6 +3,48 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.1] - 2026-11-29
+
+### Fixed
+
+- `audit-size.sh` given paths that all lie in one git repository other than the working directory's measures that repository, as `--repo` would: the report is anchored at its root and reads its configuration. Before, it anchored at the working directory's repository and read that repository's references. The change scope and `--check` from outside the tree being measured still need `--repo`, and the usage text now says so.
+
+## [3.2.0] - 2026-11-28
+
+### Changed
+
+- `audit-suppressions`: a directive with no reason on its own line now takes the comment lines directly above it as its reason. This covers comment directives, C# `#pragma warning disable` and C# and Java suppression attributes. For example, `# jq filters are literal text.` on the line above `# shellcheck disable=SC2016` now justifies it, and so does `// The raw list comes from a legacy API.` above `@SuppressWarnings("unchecked")`. A blank line, a code line, another directive or a shebang between the two still leaves the directive unjustified. A C# or Java documentation comment (`///`, or a `/** ... */` block) is never a reason, so a documented member's undocumented suppression stays unjustified. In other languages a documentation comment above a directive is read like any other comment.
+- `audit-suppressions`: whole-tree scans run faster. The scanner skips files that contain none of their kind's directive literals, reads only a binary probe of files whose name gives no kind, and splits large scans across worker processes. Record order and content stay the same.
+
+## [3.1.0] - 2026-11-28
+
+### Added
+
+- Add `--repo <dir>` to `dispatch.sh` and all five `code-metrics` audit entry scripts so scans can be anchored cleanly from outside the target repository.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+### Fixed
+
+- Batch exclude-glob evaluation in `pathglob.py --exclude-from`, add a `--git-tracked` fast path in `scope-filter.py`, and replace the pure-Bash loops in `detect-languages.sh` and `dispatch.sh` (`rebase_onto_cwd`) to cut scope/dispatch overhead.
+- Invoke `lizard` with `-t <workers>` and sort rows deterministically in `lizard.py`.
+- Handle `Source file found twice under different module names` in `mypy-report.py` so conflicting files are held out as `partial` instead of failing the whole `--all` run with `status: empty`.
+- Short-circuit `audit-coverage.sh` when zero coverage artifacts exist, skipping `audit-complexity.sh` and coalescing well-known artifact discovery into one `find` call.
+
+## [3.0.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [3.0.1] - 2026-11-28
+
+### Changed
+
+- Backfilled invocation probe file (`probes/audit.json`) and trimmed skill frontmatter descriptions (`audit`: 847 -> 339 chars, `audit-coverage`: 474 -> 330 chars, `audit-duplication`: 434 -> 302 chars, `audit-suppressions`: 898 -> 419 chars, `principles`: 415 -> 307 chars, `setup`: 944 -> 147 chars; total 4,012 -> 1,844 chars, saving 2,168 chars) while preserving all modes, directive families, `Not for` sibling exclusions, report-only/no-gate posture, and zero probe TR or FP regressions across all 4 probed skills.
+
 ## [3.0.0] - 2026-11-28
 
 ### Removed

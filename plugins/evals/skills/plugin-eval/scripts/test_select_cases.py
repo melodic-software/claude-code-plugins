@@ -76,7 +76,9 @@ class SelectCasesTest(unittest.TestCase):
 
     def test_skill_reference_file_cut_runs(self):
         path = self.repo / "plugins/alpha/skills/one/reference/details.md"
-        text = path.read_text(encoding="utf-8").replace("input schema", "request payload")
+        text = path.read_text(encoding="utf-8").replace(
+            "input schema", "request payload"
+        )
         path.write_text(text, encoding="utf-8")
         _commit_all(self.repo, "cut skill reference")
 
@@ -115,7 +117,9 @@ class SelectCasesTest(unittest.TestCase):
         )
         agent_b = self.repo / "plugins/beta/agents/worker.md"
         agent_b.write_text(
-            agent_b.read_text(encoding="utf-8").replace("deterministically", "uniformly"),
+            agent_b.read_text(encoding="utf-8").replace(
+                "deterministically", "uniformly"
+            ),
             encoding="utf-8",
         )
         _commit_all(self.repo, "cut agents")
@@ -355,7 +359,7 @@ class SelectCasesTest(unittest.TestCase):
     def test_description_edit_skips_slash_invoked_case_with_skill_grader(self):
         grader = self.repo / "plugins/alpha/evals/one-basic/graders/fired.md"
         grader.write_text(
-            "---\ntype: tool_used\ntool: Skill\ninput_match: '\"skill\"\\s*:\\s*\"alpha:one\"'\nmin: 1\n---\n",
+            '---\ntype: tool_used\ntool: Skill\ninput_match: \'"skill"\\s*:\\s*"alpha:one"\'\nmin: 1\n---\n',
             encoding="utf-8",
         )
         _commit_all(self.repo, "slash-invoked case with a Skill grader")
@@ -371,7 +375,9 @@ class SelectCasesTest(unittest.TestCase):
         res = _run_select(self.repo, base)
         self.assertEqual(0, res.returncode, res.stderr)
         blocks = _parse_blocks(res.stdout)
-        self.assertNotIn("one-basic", blocks["plugins/alpha"]["run-after-merge"].split())
+        self.assertNotIn(
+            "one-basic", blocks["plugins/alpha"]["run-after-merge"].split()
+        )
 
     def test_reworded_description_is_cut_and_runs_before_merge(self):
         path = self.repo / "plugins/alpha/skills/one/SKILL.md"
@@ -514,7 +520,9 @@ class SelectCasesTest(unittest.TestCase):
         )
         self.assertEqual("4", beta["agent-runs"])
 
-    def test_grader_reading_other_plugin_skill_stays_on_cases_without_compare_arms(self):
+    def test_grader_reading_other_plugin_skill_stays_on_cases_without_compare_arms(
+        self,
+    ):
         self._add_beta_grader_reading_alpha(compare_arms=False)
         _commit_all(self.repo, "cut alpha one")
 
@@ -524,7 +532,9 @@ class SelectCasesTest(unittest.TestCase):
 
     def test_grader_reading_other_plugin_skill_stays_on_cases_when_plugin_changes(self):
         self._add_beta_grader_reading_alpha()
-        _write(self.repo, "plugins/beta/evals/group/sub/nested-dir/samples/ok.json", "{}\n")
+        _write(
+            self.repo, "plugins/beta/evals/group/sub/nested-dir/samples/ok.json", "{}\n"
+        )
         _commit_all(self.repo, "cut alpha one and add a beta sample")
 
         payload = json.loads(_run_select(self.repo, as_json=True).stdout)
@@ -703,12 +713,29 @@ class SelectCasesTest(unittest.TestCase):
 
         path = self.repo / "plugins/alpha/skills/check/SKILL.md"
         original = path.read_text(encoding="utf-8")
-        flips = ["not", "never", "no", "don't", "only", "except", "unless", "cannot", "can't", "won't",
-                 "shouldn't", "mustn't", "don\u2019t"]
-        for word, expected in [(w, "cases") for w in flips] + [("quietly", "affected-no-run")]:
+        flips = [
+            "not",
+            "never",
+            "no",
+            "don't",
+            "only",
+            "except",
+            "unless",
+            "cannot",
+            "can't",
+            "won't",
+            "shouldn't",
+            "mustn't",
+            "don\u2019t",
+        ]
+        for word, expected in [(w, "cases") for w in flips] + [
+            ("quietly", "affected-no-run")
+        ]:
             with self.subTest(word=word):
                 path.write_text(
-                    original.replace("Do continue on failure.", "Do %s continue on failure." % word),
+                    original.replace(
+                        "Do continue on failure.", "Do %s continue on failure." % word
+                    ),
                     encoding="utf-8",
                 )
                 _commit_all(self.repo, "insert %s" % word)
@@ -718,7 +745,6 @@ class SelectCasesTest(unittest.TestCase):
                 blocks = _parse_blocks(res.stdout)
                 self.assertEqual("check", blocks["plugins/alpha"].get(expected))
                 _git(self.repo, "reset", "-q", "--hard", "base")
-
 
     def test_flip_word_on_a_wholly_new_line_stays_additive(self):
         path = self.repo / "plugins/alpha/skills/one/SKILL.md"
@@ -733,6 +759,7 @@ class SelectCasesTest(unittest.TestCase):
         self.assertEqual(0, res.returncode, res.stderr)
         blocks = _parse_blocks(res.stdout)
         self.assertNotIn("cases", blocks["plugins/alpha"])
+
 
 if __name__ == "__main__":
     unittest.main()

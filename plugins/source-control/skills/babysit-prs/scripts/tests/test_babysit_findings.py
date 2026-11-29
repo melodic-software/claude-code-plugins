@@ -26,8 +26,15 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_findings as bf
 
 
-def _thread(comments, *, truncated=False, total=None, id="t1", isResolved=False,
-            isOutdated=False):
+def _thread(
+    comments,
+    *,
+    truncated=False,
+    total=None,
+    id="t1",
+    isResolved=False,
+    isOutdated=False,
+):
     return {
         "id": id,
         "isResolved": isResolved,
@@ -46,20 +53,28 @@ class FetchLiveCommentsTruncationTests(unittest.TestCase):
     """A truncated thread must fail closed rather than under-count silently."""
 
     def test_truncated_thread_raises(self) -> None:
-        with mock.patch.object(bf, "fetch_issue_comments", return_value=[]), \
-                mock.patch.object(bf, "fetch_pull_request_reviews", return_value=[]), \
-                mock.patch.object(
-                    bf, "fetch_review_threads",
-                    return_value=[_thread([_comment()], truncated=True, total=150)]):
+        with (
+            mock.patch.object(bf, "fetch_issue_comments", return_value=[]),
+            mock.patch.object(bf, "fetch_pull_request_reviews", return_value=[]),
+            mock.patch.object(
+                bf,
+                "fetch_review_threads",
+                return_value=[_thread([_comment()], truncated=True, total=150)],
+            ),
+        ):
             with self.assertRaises(RuntimeError):
                 bf.fetch_live_comments("owner/repo", 1)
 
     def test_untruncated_thread_collects_comments(self) -> None:
-        with mock.patch.object(bf, "fetch_issue_comments", return_value=[]), \
-                mock.patch.object(bf, "fetch_pull_request_reviews", return_value=[]), \
-                mock.patch.object(
-                    bf, "fetch_review_threads",
-                    return_value=[_thread([_comment(body="[CRITICAL] open")])]):
+        with (
+            mock.patch.object(bf, "fetch_issue_comments", return_value=[]),
+            mock.patch.object(bf, "fetch_pull_request_reviews", return_value=[]),
+            mock.patch.object(
+                bf,
+                "fetch_review_threads",
+                return_value=[_thread([_comment(body="[CRITICAL] open")])],
+            ),
+        ):
             comments = bf.fetch_live_comments("owner/repo", 1)
         self.assertEqual([c["body"] for c in comments], ["[CRITICAL] open"])
 
@@ -71,15 +86,23 @@ class SurfaceStampingTests(unittest.TestCase):
     not."""
 
     def test_thread_comments_stamped_pr_level_comments_not(self) -> None:
-        with mock.patch.object(
-                bf, "fetch_issue_comments",
-                return_value=[{"author": "human", "body": "issue-level note"}]), \
-                mock.patch.object(
-                    bf, "fetch_pull_request_reviews",
-                    return_value=[{"author": "codex[bot]", "body": "review summary"}]), \
-                mock.patch.object(
-                    bf, "fetch_review_threads",
-                    return_value=[_thread([_comment(body="[CRITICAL] inline")])]):
+        with (
+            mock.patch.object(
+                bf,
+                "fetch_issue_comments",
+                return_value=[{"author": "human", "body": "issue-level note"}],
+            ),
+            mock.patch.object(
+                bf,
+                "fetch_pull_request_reviews",
+                return_value=[{"author": "codex[bot]", "body": "review summary"}],
+            ),
+            mock.patch.object(
+                bf,
+                "fetch_review_threads",
+                return_value=[_thread([_comment(body="[CRITICAL] inline")])],
+            ),
+        ):
             comments = bf.fetch_live_comments("owner/repo", 1)
         by_body = {c["body"]: c["in_review_thread"] for c in comments}
         self.assertEqual(by_body["issue-level note"], False)
@@ -95,18 +118,27 @@ class Main642FailOpenTests(unittest.TestCase):
 
     def test_stale_pr_level_row_blocks_open_thread_finding(self) -> None:
         buffer = io.StringIO()
-        with mock.patch.object(bf, "resolve_repo", return_value="owner/repo"), \
-                mock.patch.object(bf, "fetch_issue_comments", return_value=[]), \
-                mock.patch.object(
-                    bf, "fetch_pull_request_reviews",
-                    return_value=[{
+        with (
+            mock.patch.object(bf, "resolve_repo", return_value="owner/repo"),
+            mock.patch.object(bf, "fetch_issue_comments", return_value=[]),
+            mock.patch.object(
+                bf,
+                "fetch_pull_request_reviews",
+                return_value=[
+                    {
                         "author": "me[bot]",
                         "body": "| 1 | old resolved finding | VALID | fixed |",
-                    }]), \
-                mock.patch.object(
-                    bf, "fetch_review_threads",
-                    return_value=[_thread(
-                        [_comment(body="[CRITICAL] fresh unclassified finding")])]):
+                    }
+                ],
+            ),
+            mock.patch.object(
+                bf,
+                "fetch_review_threads",
+                return_value=[
+                    _thread([_comment(body="[CRITICAL] fresh unclassified finding")])
+                ],
+            ),
+        ):
             with redirect_stdout(buffer):
                 code = bf.main(["--pr", "1", "--self", "me[bot]"])
         self.assertEqual(code, 0)
@@ -119,12 +151,16 @@ class MainTruncationContractTests(unittest.TestCase):
 
     def test_main_exits_2_with_no_count_line_on_truncation(self) -> None:
         buffer = io.StringIO()
-        with mock.patch.object(bf, "resolve_repo", return_value="owner/repo"), \
-                mock.patch.object(bf, "fetch_issue_comments", return_value=[]), \
-                mock.patch.object(bf, "fetch_pull_request_reviews", return_value=[]), \
-                mock.patch.object(
-                    bf, "fetch_review_threads",
-                    return_value=[_thread([_comment()], truncated=True, total=150)]):
+        with (
+            mock.patch.object(bf, "resolve_repo", return_value="owner/repo"),
+            mock.patch.object(bf, "fetch_issue_comments", return_value=[]),
+            mock.patch.object(bf, "fetch_pull_request_reviews", return_value=[]),
+            mock.patch.object(
+                bf,
+                "fetch_review_threads",
+                return_value=[_thread([_comment()], truncated=True, total=150)],
+            ),
+        ):
             with redirect_stdout(buffer):
                 code = bf.main(["--pr", "1", "--self", "me[bot]"])
         self.assertEqual(code, 2)

@@ -57,7 +57,6 @@ page "$worst" >"$d/explore-directions.html"
 browser_serve
 url="http://127.0.0.1:$port/"
 
-
 pw open >/dev/null 2>&1
 sed "s/__PORT__/$port/" "$here/relocate-browser-take.js" >"$tmp/take.js"
 while IFS= read -r line; do

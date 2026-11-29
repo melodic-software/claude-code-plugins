@@ -26,27 +26,27 @@ owner_override=""
 print_owner=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --owner)
-    shift
-    [[ $# -gt 0 ]] || {
-      printf 'reference-edges.sh: --owner needs a value\n' >&2
+    --owner)
+      shift
+      [[ $# -gt 0 ]] || {
+        printf 'reference-edges.sh: --owner needs a value\n' >&2
+        exit 2
+      }
+      owner_override="$1"
+      ;;
+    --owner=*) owner_override="${1#--owner=}" ;;
+    --print-owner) print_owner=1 ;;
+    -*)
+      printf 'reference-edges.sh: unknown option: %s\n' "$1" >&2
       exit 2
-    }
-    owner_override="$1"
-    ;;
-  --owner=*) owner_override="${1#--owner=}" ;;
-  --print-owner) print_owner=1 ;;
-  -*)
-    printf 'reference-edges.sh: unknown option: %s\n' "$1" >&2
-    exit 2
-    ;;
-  *)
-    [[ -z "$repo_arg" ]] || {
-      printf 'reference-edges.sh: one repository path only\n' >&2
-      exit 2
-    }
-    repo_arg="$1"
-    ;;
+      ;;
+    *)
+      [[ -z "$repo_arg" ]] || {
+        printf 'reference-edges.sh: one repository path only\n' >&2
+        exit 2
+      }
+      repo_arg="$1"
+      ;;
   esac
   shift
 done
@@ -71,7 +71,6 @@ if ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
   printf 'reference-edges.sh: not a git repository, no tracked files to read: %s\n' "$repo" >&2
   exit 1
 fi
-
 
 origin="$(git -C "$repo" remote get-url origin 2>/dev/null)" || origin=""
 origin="$(github_remote_path "$origin")" || origin=""
@@ -100,62 +99,61 @@ fi
 
 is_reserved_owner() {
   case "$1" in
-  sponsors | features | orgs | settings | apps | marketplace | topics | \
-    collections | about | pricing | security | login | join | new | notifications | \
-    explore | trending | events | site | contact | readme | pulls | issues | \
-    codespaces | enterprise | customer-stories | organizations | user-attachments)
-    return 0
-    ;;
-  *) return 1 ;;
+    sponsors | features | orgs | settings | apps | marketplace | topics | \
+      collections | about | pricing | security | login | join | new | notifications | \
+      explore | trending | events | site | contact | readme | pulls | issues | \
+      codespaces | enterprise | customer-stories | organizations | user-attachments)
+      return 0
+      ;;
+    *) return 1 ;;
   esac
 }
 
 is_valid_segment() {
   case "$1" in
-  "" | . | ..) return 1 ;;
-  *[!A-Za-z0-9_.-]*) return 1 ;;
-  *) return 0 ;;
+    "" | . | ..) return 1 ;;
+    *[!A-Za-z0-9_.-]*) return 1 ;;
+    *) return 0 ;;
   esac
 }
 
 is_valid_owner() {
   is_valid_segment "$1" || return 1
   case "$1" in
-  *.*) return 1 ;;
-  *) return 0 ;;
+    *.*) return 1 ;;
+    *) return 0 ;;
   esac
 }
 
 is_placeholder_owner() {
   case "$1" in
-  owner | org | user | username | your-org | your-owner | myorg | my-org | \
-    example | example-org | acme | acme-corp | foo | bar | OWNER | ORG | USER | \
-    other | eval-fixture)
-    return 0
-    ;;
-  *) return 1 ;;
+    owner | org | user | username | your-org | your-owner | myorg | my-org | \
+      example | example-org | acme | acme-corp | foo | bar | OWNER | ORG | USER | \
+      other | eval-fixture)
+      return 0
+      ;;
+    *) return 1 ;;
   esac
 }
 
-
 is_fixture_file() {
   case "$1" in
-  *.test.* | *.spec.* | *.vectors.json) return 0 ;;
-  test_*.py | */test_*.py | *_test.py | *_test.go) return 0 ;;
-  */tests/* | tests/*) return 0 ;;
-  */evals/* | evals/*) return 0 ;;
-  */fixtures/* | fixtures/*) return 0 ;;
-  */testdata/* | testdata/*) return 0 ;;
-  *) is_own_artifact "$1" ;;
+    *.test.* | *.spec.* | *.vectors.json) return 0 ;;
+    test_*.py | */test_*.py | *_test.py | *_test.go) return 0 ;;
+    */tests/* | tests/*) return 0 ;;
+    */evals/* | evals/*) return 0 ;;
+    */fixtures/* | fixtures/*) return 0 ;;
+    */testdata/* | testdata/*) return 0 ;;
+    *) is_own_artifact "$1" ;;
   esac
 }
 
 is_own_artifact() {
   case "${1##*/}" in
-  landscape.json | landscape.md | landscape.dsl | landscape-notes.md | portfolio.md)
-    return 0
-    ;;
-  *) return 1 ;;
+    landscape.json | landscape.md | landscape.dsl | landscape-notes.md | portfolio.md)
+      return 0
+      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -175,8 +173,8 @@ add_hit() {
   local target="$2" file="$3" o r
   is_fixture_file "$file" && return 0
   case "$target" in
-  */*) ;;
-  *) return 0 ;;
+    */*) ;;
+    *) return 0 ;;
   esac
   o="${target%%/*}"
   r="${target#*/}"
@@ -192,7 +190,6 @@ add_hit() {
   HITS="$HITS$1	$o/$r	$file"$'\n'
 }
 
-
 grep_tracked() {
   local pattern="$1"
   shift
@@ -206,19 +203,19 @@ while IFS= read -r line; do
   ref="${match#*uses:}"
   ref="${ref#"${ref%%[![:space:]]*}"}"
   case "$ref" in
-  \"?*\")
-    ref="${ref#\"}"
-    ref="${ref%\"}"
-    ;;
-  \'?*\')
-    ref="${ref#\'}"
-    ref="${ref%\'}"
-    ;;
-  *) ;;
+    \"?*\")
+      ref="${ref#\"}"
+      ref="${ref%\"}"
+      ;;
+    \'?*\')
+      ref="${ref#\'}"
+      ref="${ref%\'}"
+      ;;
+    *) ;;
   esac
   case "$ref" in
-  ./* | docker://*) continue ;;
-  *) ;;
+    ./* | docker://*) continue ;;
+    *) ;;
   esac
   add_hit uses-workflow "$ref" "$file"
 done < <(grep_tracked '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^[:space:]]+' \
@@ -230,8 +227,8 @@ while IFS= read -r line; do
   match="${line#*:}"
   ref="${match##*[ \"]}"
   case "$ref" in
-  ./* | ../* | /* | "") continue ;;
-  *) ;;
+    ./* | ../* | /* | "") continue ;;
+    *) ;;
   esac
   add_hit installs-plugin "$ref" "$file"
 done < <(grep_tracked '(plugin marketplace add[[:space:]]+|"source"[[:space:]]*:[[:space:]]*")[A-Za-z0-9_./-]+' \
@@ -250,8 +247,8 @@ while IFS= read -r line; do
   file="${line%%:*}"
   match="${line#*:}"
   case "$file" in
-  go.mod | */go.mod) continue ;;
-  *) ;;
+    go.mod | */go.mod) continue ;;
+    *) ;;
   esac
   ref="${match#*github.com/}"
   add_hit cites "$ref" "$file"
@@ -266,7 +263,6 @@ if [[ -n "$owner" ]]; then
     add_hit cites "$owner/$ref" "$file"
   done < <(grep_tracked "(^|[^A-Za-z0-9_./-])${owner}/[A-Za-z0-9_.-]+")
 fi
-
 
 [[ -n "$HITS" ]] || exit 0
 

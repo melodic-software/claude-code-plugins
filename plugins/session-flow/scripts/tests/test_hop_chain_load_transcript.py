@@ -33,10 +33,12 @@ def test_drops_a_non_object_line_and_replaces_invalid_utf8(tmp_path):
         tmp_path,
         SESSION_ID,
         [
-            json.dumps({"type": "user", "message": {"content": "first"}}).encode() + b"\n",
+            json.dumps({"type": "user", "message": {"content": "first"}}).encode()
+            + b"\n",
             b"[1, 2, 3]\n",
             b'{"type": "assistant", "text": "bad \xff\xfe bytes"}\n',
-            json.dumps({"type": "user", "message": {"content": "last"}}).encode() + b"\n",
+            json.dumps({"type": "user", "message": {"content": "last"}}).encode()
+            + b"\n",
         ],
     )
 
@@ -44,7 +46,11 @@ def test_drops_a_non_object_line_and_replaces_invalid_utf8(tmp_path):
 
     assert transcript.found
     assert transcript.path == path
-    assert [record["type"] for record in transcript.records] == ["user", "assistant", "user"]
+    assert [record["type"] for record in transcript.records] == [
+        "user",
+        "assistant",
+        "user",
+    ]
     assert all(isinstance(record, dict) for record in transcript.records)
     assert transcript.records[1]["text"] == "bad �� bytes"
 
@@ -52,7 +58,9 @@ def test_drops_a_non_object_line_and_replaces_invalid_utf8(tmp_path):
 def test_a_session_id_with_no_transcript_is_an_empty_transcript(tmp_path):
     write_transcript(tmp_path, SESSION_ID, [b'{"type": "user"}\n'])
 
-    transcript = hop_chain.load_transcript("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", tmp_path)
+    transcript = hop_chain.load_transcript(
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", tmp_path
+    )
 
     assert not transcript.found
     assert transcript.path is None

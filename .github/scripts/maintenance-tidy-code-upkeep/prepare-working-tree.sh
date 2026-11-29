@@ -17,3 +17,7 @@ fi
 mkdir .lane
 cp -R "$STAGE/plugins" .lane/plugins
 chmod -R a-w .lane/plugins
+if [[ -n "${POST_MERGE:-}" ]]; then
+  OUT_FILE=.lane/post-merge-lines.tsv node .github/scripts/maintenance-tidy-code-upkeep/batch.mjs lines
+  chmod a-w .lane/post-merge-lines.tsv
+fi

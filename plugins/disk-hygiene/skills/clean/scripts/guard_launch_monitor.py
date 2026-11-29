@@ -254,9 +254,7 @@ def _owned_dir(path: Path) -> bool:
     return stat.S_ISDIR(info.st_mode) and (getuid is None or info.st_uid == getuid())
 
 
-def _read_launches(
-    data_root: str | None, session_id: str
-) -> list[tuple[Path, bytes]]:
+def _read_launches(data_root: str | None, session_id: str) -> list[tuple[Path, bytes]]:
     launches: list[tuple[Path, bytes]] = []
     for path in _trusted_candidates(
         _marker_path_candidates(data_root, session_id, ".launched")
@@ -432,9 +430,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     except BaseException:  # noqa: BLE001 - detector must never fail loudly
-        sys.stderr.write(
-            "disk-hygiene guard-launch-monitor: did not run; fail-open\n"
-        )
+        sys.stderr.write("disk-hygiene guard-launch-monitor: did not run; fail-open\n")
         return 0
 
 

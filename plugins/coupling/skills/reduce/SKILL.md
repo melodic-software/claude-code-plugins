@@ -115,8 +115,11 @@ Beside co-change, measure collision hotspots when the repository is hosted on Gi
 `bash "${CLAUDE_SKILL_DIR}/scripts/collision-hotspots.sh" --prs <n>` from the repository root
 (add `--repo <owner>/<repo>` when `gh`'s default repository is not the one that holds the pull
 requests, `--exclude <glob>` for more files that change on every release, `--max-pairs <m>` to
-cap the replays, and `--dry-run` to see the pairs before fetching anything). The script lists
-pull requests from that one repository and fetches their heads from `origin` when `origin` names
+cap the replays, `--dry-run` to see the pairs before fetching anything, `--json` for structured
+output on stdout (with any `gap:` lines on stderr), and `--unattended` to disable prompts and fail with a single-line reason on fetch or host
+errors). The script lists
+pull requests from that one repository and fetches their heads into a temporary object store without
+writing to `.git/objects` or `.git/refs`, reading from `origin` when `origin` names
 it, otherwise from the URL `gh` reports for it. Size `--prs` by the
 days of history wanted: count the merges into the default branch over the last few days with
 `git log --first-parent --since='<n> days ago' --format=%h <default-branch>`, one line per merge,
