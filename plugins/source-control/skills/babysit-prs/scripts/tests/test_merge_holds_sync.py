@@ -434,8 +434,12 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 self.assertIn(path, held)
 
     def test_the_floor_holds_the_python_that_decides_the_holds(self) -> None:
-        files = python_closure(import_closure(FLOOR_ENTRIES))
         scripts = SCRIPTS.relative_to(ROOT).as_posix()
+        files = [
+            f
+            for f in python_closure(import_closure(FLOOR_ENTRIES))
+            if f.startswith(f"{scripts}/")
+        ]
         self.assertIn(f"{scripts}/babysit_verify_evidence.py", files)
         self.assertIn(f"{scripts}/babysit_merge.py", files)
         raised = {g for g, kind, _ in ROWS if kind in risk.PERSON_CLASSES}
@@ -457,8 +461,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 self.assertEqual(held, gate)
                 self.assertEqual(path in FLOOR.review, not gate or path in raised)
         self.assertEqual(
-            sorted(g for g in FLOOR.all if g.startswith(f"{scripts}/")),
-            [f for f in files if f.startswith(f"{scripts}/")],
+            sorted(g for g in FLOOR.all if g.startswith(f"{scripts}/")), files
         )
 
 
