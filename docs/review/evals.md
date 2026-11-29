@@ -175,8 +175,9 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   FAIL is a loss, and reverts the PR, when it scores at or below its no-plugin baseline arm or
   below the case's before-score. The before-score is the newest score for that case at or before
   the merge's parent: a compare record's before arm, or a suite run whose score the issue or PR it
-  governs quotes with its run link. A case the PR did not add, with no before-score, counts a FAIL
-  as a loss. Any other FAIL is a gain that
+  governs quotes with its run link, taken with the same graders. A case the PR adds or whose
+  graders it changes has no comparable before-score and is judged against the no-plugin arm alone;
+  any other case with no before-score counts a FAIL as a loss. Any other FAIL is a gain that
   misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
   would throw the gain away (owner standing direction; Basis:
   [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67). With no live session, the next session that takes up the PR's
