@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.5.0] - 2026-11-29
+
+### Changed
+
+- babysit-prs' merge policy reads a lane pull request's linked-issue hold from the issue's Work status field when the repository maps `models.issue-status`: a hold label that model maps, such as `needs-human` on the issue, no longer holds the pull request, while labels outside the model, such as `attended`, still do.
+
 ## [17.4.0] - 2026-11-29
 
 ### Added
