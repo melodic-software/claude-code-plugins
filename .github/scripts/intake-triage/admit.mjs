@@ -7,7 +7,7 @@ import { carried, DECISION_LABELS, HOLD_STATES, isStatusLabel, readyWhileDeferre
 import { isDecisionComment, selectTrustedIssueComments } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { OUTSIDE_ACTOR_LABEL, UNTRUSTED_LABEL, UNTRUSTED_LABELS } from "../pr-merge/merge-holds.mjs";
 import { ADMIT_MARKER, refusalText, sayWhy as writeWhy } from "../lib/admission-comment.mjs";
-import { contentHash, matchesRecord, readAdmissionRecord, writeAdmissionRecord } from "../lib/admission-record.mjs";
+import { contentHash, matchesRecord, personAdmissions, readAdmissionRecord, writeAdmissionRecord } from "../lib/admission-record.mjs";
 import { stopLine, subIssueLeftOpen } from "../lib/done-evidence.mjs";
 import { ACTIONS_BOT_ID, AGENT_READY, ATTENDED, HOST_RUN, LANES_APP_LOGIN, NEEDS_DECISION, READY, REFINE_MARKER } from "../lib/lane-vocabulary.mjs";
 import { PERSON_REASONS, personReasonLines } from "../lib/stop-reason.mjs";
@@ -499,10 +499,11 @@ export function addedByTrusted(events, label, humans, appId) {
 export const PATCH_CAP_STOP = "scan-refused-patch";
 const INTAKE_OUTCOME = /^<!-- work-resolve-issue outcome=intake(?: [a-z]+=\S+)* -->$/;
 
-export function patchCapStopped(comments, events, humans, appId) {
+export function patchCapStopped(comments, events, humans, appId, readySets = []) {
   const reset = Math.max(
     Number.NEGATIVE_INFINITY,
     ...(events ?? []).filter((event) => event?.event === "labeled" && event.label?.name === AGENT_READY && humans.has(event.actor?.id)).map((event) => Date.parse(event.created_at)).filter(Number.isFinite),
+    ...readySets,
   );
   return (comments ?? []).some((comment) => {
     const [marker, stop] = String(comment?.body ?? "").split(/\r?\n/);
@@ -594,9 +595,11 @@ export function admissionSettled(labels, events, isMark, state) {
  * verdict written after that close judges the issue against it, the wait
  * carries `retriage` and admit() sends the issue back to intake; once one has,
  * the issue's own criteria decide. `comments` (admissionFacts) carry
- * report-outcome's patch-cap stop (patchCapStopped).
+ * report-outcome's patch-cap stop (patchCapStopped); `readySets`
+ * (admissionFacts) are the times a listed human set Work status agent-ready,
+ * each of which resets an earlier stop as their agent-ready label add did.
  */
-export function decide({ issue, verdict, rules, parent, blockers, trustedCloses, reported = new Map(), pulls = [], subIssues = [], finished = false, doneBy = [], events, comments = [], spec, schedule, humans, appId, repository, webHosts, public: isPublic = false, charges = chargePattern(), chargeEdits = [], holdLabels, fieldState, sourceOpen }) {
+export function decide({ issue, verdict, rules, parent, blockers, trustedCloses, reported = new Map(), pulls = [], subIssues = [], finished = false, doneBy = [], events, comments = [], readySets = [], spec, schedule, humans, appId, repository, webHosts, public: isPublic = false, charges = chargePattern(), chargeEdits = [], holdLabels, fieldState, sourceOpen }) {
   const labels = names(holdLabels ?? issue.labels);
   if (!labels.includes(READY)) {
     return { verdict: "skip", reasons: [`no ${READY}`] };
@@ -670,7 +673,7 @@ export function decide({ issue, verdict, rules, parent, blockers, trustedCloses,
   const parked = [];
   const openSubs = subIssues.filter((item) => item?.state !== "closed");
   const size = verdict.dimensions?.size;
-  const overCap = rules.sizes.includes(size) && patchCapStopped(comments, events, humans, appId);
+  const overCap = rules.sizes.includes(size) && patchCapStopped(comments, events, humans, appId, readySets);
   if (ownAgent && (size === "large" || (rules.sizes.includes(size) && !OWN_AGENT_SIZES.includes(size)))) {
     refuse.push(ownAgentSize(size));
     holdFor("intent");
@@ -1205,11 +1208,13 @@ export async function admissionFacts({ github, repository, number, issue, rules,
   const sourceOpen = counted
     ? (await paginate(github, `/repos/${repository}/issues?state=open&labels=${encodeURIComponent(sources[0])}`)).filter((item) => !item?.pull_request).map((item) => Number(item.number))
     : undefined;
+  const statusField = statusOf?.field ? await statusOf.field() : null;
   return {
     sourceOpen,
     issue,
     ...(statusOf && { holdLabels: await readyWhileDeferred(await writtenLabels({ statusOf, number: Number(number), names: names(issue.labels), wrote, sleep })) }),
     ...(statusOf?.state && { fieldState: await statusOf.state(Number(number)) }),
+    ...(statusField != null && { readySets: personAdmissions(await statusOf.fieldRows(Number(number)), { fieldId: statusField, humans }).map(({ at }) => at) }),
     comments: await paginate(github, `${base}/comments`),
     spec,
     schedule: readSchedule(),

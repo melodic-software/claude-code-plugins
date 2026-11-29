@@ -1,0 +1,87 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "timelineItems": {
+          "nodes": [
+            {
+              "__typename": "IssueFieldAddedEvent",
+              "createdAt": "2026-11-29T09:42:15Z",
+              "value": "medium",
+              "actor": { "__typename": "Bot", "login": "github-actions", "databaseId": 41898282 },
+              "issueField": { "fullDatabaseId": "49622037" }
+            },
+            {
+              "__typename": "IssueFieldAddedEvent",
+              "createdAt": "2026-11-29T09:42:49Z",
+              "value": "knowable",
+              "actor": { "__typename": "Bot", "login": "melodic-automation-lanes", "databaseId": 337595936 },
+              "issueField": { "fullDatabaseId": "48625721" }
+            },
+            {
+              "__typename": "IssueFieldAddedEvent",
+              "createdAt": "2026-11-29T09:42:49Z",
+              "value": "medium",
+              "actor": { "__typename": "Bot", "login": "melodic-automation-lanes", "databaseId": 337595936 },
+              "issueField": { "fullDatabaseId": "48625720" }
+            },
+            {
+              "__typename": "IssueFieldAddedEvent",
+              "createdAt": "2026-11-29T09:42:49Z",
+              "value": "medium",
+              "actor": { "__typename": "Bot", "login": "melodic-automation-lanes", "databaseId": 337595936 },
+              "issueField": { "fullDatabaseId": "15462270" }
+            },
+            {
+              "__typename": "IssueFieldAddedEvent",
+              "createdAt": "2026-11-29T09:42:50Z",
+              "value": "ready",
+              "actor": { "__typename": "Bot", "login": "melodic-automation-lanes", "databaseId": 337595936 },
+              "issueField": { "fullDatabaseId": "48484079" }
+            },
+            {
+              "__typename": "IssueFieldChangedEvent",
+              "createdAt": "2026-11-29T09:43:59Z",
+              "previousValue": "ready",
+              "newValue": "confirmed",
+              "actor": { "__typename": "Bot", "login": "melodic-automation-lanes", "databaseId": 337595936 },
+              "issueField": { "fullDatabaseId": "48484079" }
+            },
+            {
+              "__typename": "IssueFieldChangedEvent",
+              "createdAt": "2026-11-29T09:47:01Z",
+              "previousValue": "confirmed",
+              "newValue": "needs-triage",
+              "actor": { "__typename": "Bot", "login": "melodic-automation-lanes", "databaseId": 337595936 },
+              "issueField": { "fullDatabaseId": "48484079" }
+            },
+            {
+              "__typename": "IssueFieldChangedEvent",
+              "createdAt": "2026-11-29T09:57:48Z",
+              "previousValue": "needs-triage",
+              "newValue": "ready",
+              "actor": { "__typename": "Bot", "login": "melodic-automation-lanes", "databaseId": 337595936 },
+              "issueField": { "fullDatabaseId": "48484079" }
+            },
+            {
+              "__typename": "IssueFieldChangedEvent",
+              "createdAt": "2026-11-29T09:58:10Z",
+              "previousValue": "ready",
+              "newValue": "deferred",
+              "actor": { "__typename": "Bot", "login": "melodic-automation-lanes", "databaseId": 337595936 },
+              "issueField": { "fullDatabaseId": "48484079" }
+            },
+            {
+              "__typename": "IssueFieldChangedEvent",
+              "createdAt": "2026-11-29T09:58:17Z",
+              "previousValue": "deferred",
+              "newValue": "agent-ready",
+              "actor": { "__typename": "Bot", "login": "melodic-automation-lanes", "databaseId": 337595936 },
+              "issueField": { "fullDatabaseId": "48484079" }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
