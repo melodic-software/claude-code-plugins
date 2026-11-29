@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["skill", "summary", "files"],
+  "properties": {
+    "skill": { "enum": ["explore-directions", "pressure-test"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "content"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "content": { "type": "string", "maxLength": 120000 }
+        }
+      }
+    }
+  }
+}
