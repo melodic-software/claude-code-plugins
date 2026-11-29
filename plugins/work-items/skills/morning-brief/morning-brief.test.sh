@@ -2819,10 +2819,10 @@ assert_contains "status stuck: a field-only hold is stuck under its label" "$STA
 assert_not_contains "status stuck: a hold label alone puts no issue in the stage" "$STATUS_S" "#403 issue  held on the label  (needs-human"
 assert_contains "status stuck: an issue with no event is days unknown" "$STATUS_S" "  #405 issue  label only  (needs-triage, days unknown)"
 assert_contains "status stuck: the label search keeps its pull requests" "$STATUS_S" "  #204 PR  boundary item  (needs-human, 8d in stage)"
-assert_eq "status stuck: oldest first; the search's issues give way to the status read" "#401#403#402#204#407#405" "$(stuck_order "$STATUS_S")"
+assert_eq "status stuck: oldest first; the search's issues give way to the status read" "#401#402#204#405" "$(stuck_order "$STATUS_S")"
 
 STATUS_P="$(section "$OUT_STATUS" "== Parked")"
-assert_contains "status parked: the labeled decision stays" "$STATUS_P" "#407 parked on the label"
+assert_not_contains "status parked: a decision label alone parks nothing" "$STATUS_P" "#407 parked on the label"
 assert_contains "status parked: a decision only on the field joins" "$STATUS_P" "#406 parked on the field"
 assert_contains "status parked: the field-only decision carries its RECOMMENDED line" "$STATUS_P" "RECOMMENDED: the field-only option."
 
@@ -2928,7 +2928,7 @@ assert_contains "native status: In review excludes pull requests" "$NATIVE_Q" " 
 assert_contains "native status: pre-preview null issues count under unset" "$NATIVE_Q" "    unset                  1"
 assert_eq "native status: preserves planning-statuses lifecycle order" $'Backlog\nTodo\nIn progress\nIn review\nunset' \
   "$(awk '/^  Native statuses \(open\):/{f=1;next} f && /^    /{sub(/^    /,""); sub(/  +.*/,""); print; next} f{f=0}' <<<"$NATIVE_Q")"
-assert_contains "native status: keeps Work status counts intact alongside native statuses" "$NATIVE_Q" "  needs-human              2"
+assert_contains "native status: keeps Work status counts intact alongside native statuses" "$NATIVE_Q" "  needs-human              1"
 
 jq '{statuses, issues: [{number: 136, status: null}]}' "$TMP/native-status.json" >"$TMP/native-status-all-null.json"
 OUT_NATIVE_NULL="$(run_status --native-status-json "$TMP/native-status-all-null.json")"
