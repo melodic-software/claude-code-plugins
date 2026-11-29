@@ -18,15 +18,15 @@ EOF
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-"") ;;
-*)
-  echo "ERROR: unknown argument '$1'" >&2
-  exit 2
-  ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  "") ;;
+  *)
+    echo "ERROR: unknown argument '$1'" >&2
+    exit 2
+    ;;
 esac
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -300,10 +300,12 @@ END {
     # misread: the colon in `PowerShell(*env:*lefthook*)` is the literal `$env:`
     # it means to match. A space brings back the prefix-then-words shape
     # (`Bash(* git:* push)`, `Bash(*foo:* rm)`), so those still fire.
-    # A colon after a space or before `**` is a literal refspec colon
-    # (`Bash(git push * :**)` matches `git push origin :branch`), not a prefix.
+    # A colon after a space, or between `*` and `**`, is a literal refspec colon
+    # (`Bash(git push * :**)` matches `git push origin :branch`), not a prefix;
+    # `git:**` stays a glued prefix.
     cs = index(body, ":*")
-    refspec_colon = (substr(body, cs + 2, 1) == "*" || (cs > 1 && substr(body, cs - 1, 1) ~ /[ \t]/))
+    before = (cs > 1) ? substr(body, cs - 1, 1) : ""
+    refspec_colon = (before ~ /[ \t]/ || (before == "*" && substr(body, cs + 2, 1) == "*"))
     mid_colon_star = (cs > 0 && cs + 1 < length(body) && !refspec_colon && !(substr(body, 1, 1) == "*" && body !~ /[ \t]/))
     is_param_shape = (pfx ~ /^[A-Za-z_][A-Za-z0-9_]*$/) && (value_of(body) !~ /[ \t]/)
     is_param_only = (tool SUBSEP pfx) in param_only

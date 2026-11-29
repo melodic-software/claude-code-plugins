@@ -429,7 +429,10 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/scripts/findings-state.
   --plugin-data "${CLAUDE_PLUGIN_DATA}" --root <audited-repo-root>
 ```
 
-That serves this project's newest run. Implement the candidates whose `approved` is `true`. Where
+That serves this project's newest run, a light run included. Never implement or offer a candidate
+whose verdict is `unverified`: when the newest run holds only those, run a full audit first, or
+take an earlier verified run's id from `list` and read it with `--run-id`. Implement the candidates
+whose `approved` is `true`. Where
 no candidate carries `approved: true`, the stored run predates the human's selection, so ask which
 items to implement rather than treating every passing candidate as chosen: a `PASS` verdict is this
 skill's judgment, not the operator's consent.
