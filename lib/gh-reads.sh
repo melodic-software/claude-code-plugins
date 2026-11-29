@@ -124,9 +124,8 @@ decide() {
   [[ -z $status || $status == 403 || $status == 429 ]] || ((gq)) && sig=1
   [[ $status == 429 ]] && too=1
   if [[ -s $bf ]] && grep -qiE 'rate limit|abuse detection|RATE_LIMITED' "$bf"; then
-    if f=$(jq -r --argjson g "$gq" "$jqprog" "$bf" 2>/dev/null) && [[ $f =~ ^[01]\ [01]\ [01]\ [01]$ ]]; then
+    f=$(jq -r --argjson g "$gq" "$jqprog" "$bf" 2>/dev/null) && [[ $f =~ ^[01]\ [01]\ [01]\ [01]$ ]] &&
       read -r msg sec gql any <<<"$f"
-    else words "$bf"; fi
   fi
   [[ -n $ef && -s $ef ]] && words "$ef"
   ((sig)) || msg=0 sec=0

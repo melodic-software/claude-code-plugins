@@ -329,6 +329,11 @@ printf gqlbody >"$STUB/mode"
 BODYTEXT='{"data":{"repository":{"issue":{"title":"API rate limit exceeded: abuse detection"}}}}' \
   probe api graphql -f 'query=query Q { viewer { login } }' >/dev/null 2>&1
 assert_file_absent "graphql-body: rate-limit words in the data set no hold" "$ST/cooldown-graphql"
+fresh
+printf gqlbody >"$STUB/mode"
+BODYTEXT='# a script that greps for RATE_LIMITED and "API rate limit exceeded"' \
+  probe api -H 'Accept: application/vnd.github.raw' repos/acme/app/contents/x.sh >/dev/null 2>&1
+assert_file_absent "raw-body: a body that is not JSON sets no hold, whatever words it holds" "$ST/cooldown-core"
 
 fresh
 mkdir -p "$ST"
