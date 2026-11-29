@@ -877,11 +877,12 @@ def _run_independent(
     *,
     gh_results: list[subprocess.CompletedProcess[str]] | None = None,
     resolve_ok: bool = True,
+    pr_author: str = "someone-else",
 ) -> tuple[int, dict[str, object]]:
     buffer = io.StringIO()
     with (
         mock.patch.object(rt, "fetch_threads", return_value=threads),
-        mock.patch.object(rt, "fetch_pull_request_author", return_value="someone-else"),
+        mock.patch.object(rt, "fetch_pull_request_author", return_value=pr_author),
         mock.patch.object(rt, "gh_capture", side_effect=list(gh_results or [])),
         mock.patch.object(rt, "resolve_thread", return_value=(resolve_ok, "")),
         mock.patch.object(sys, "argv", ["babysit_resolve_thread.py", *argv]),
@@ -1198,6 +1199,61 @@ class IndependentResolverEvidence(unittest.TestCase):
         self.assertEqual(threads[0]["action"], "resolved")
         self.assertEqual(threads[0]["disposition"], "deferred")
         self.assertEqual(code, 0)
+
+    def test_deferred_resolves_on_a_pr_a_self_login_authored(self) -> None:
+        code, payload = _run_independent(
+            [_bot_thread()],
+            _independent_argv(
+                "--self-logins",
+                "worker-bot",
+                "--disposition",
+                "deferred",
+                "--tracker-item",
+                "#42",
+            ),
+            gh_results=[_proc(0, json.dumps({"state": "open"}))],
+            pr_author="worker-bot",
+        )
+        threads = cast(list[dict[str, object]], payload["threads"])
+        self.assertEqual(threads[0]["action"], "resolved")
+        self.assertTrue(payload["ownPr"])
+        self.assertNotIn("skippedOwnPr", payload)
+        self.assertEqual(code, 0)
+
+    def test_own_pr_keeps_the_severity_line(self) -> None:
+        _, payload = _run_independent(
+            [_bot_thread(severity_flagged=True)],
+            _independent_argv(
+                "--self-logins",
+                "worker-bot",
+                "--disposition",
+                "deferred",
+                "--tracker-item",
+                "#42",
+            ),
+            pr_author="worker-bot",
+        )
+        threads = cast(list[dict[str, object]], payload["threads"])
+        self.assertEqual(threads[0]["action"], "skipped-severity-marked")
+        self.assertEqual(payload["resolvedCount"], 0)
+
+    def test_own_pr_still_verifies_the_evidence(self) -> None:
+        code, payload = _run_independent(
+            [_bot_thread()],
+            _independent_argv(
+                "--self-logins",
+                "worker-bot",
+                "--disposition",
+                "deferred",
+                "--tracker-item",
+                "#42",
+            ),
+            gh_results=[_proc(0, json.dumps({"state": "closed"}))],
+            pr_author="worker-bot",
+        )
+        threads = cast(list[dict[str, object]], payload["threads"])
+        self.assertEqual(threads[0]["action"], "refused-tracker-item-not-open")
+        self.assertEqual(code, 10)
 
     def test_deferred_refuses_a_closed_tracker_item(self) -> None:
         code, payload = _run_independent(

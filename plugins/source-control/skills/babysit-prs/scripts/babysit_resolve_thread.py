@@ -63,10 +63,10 @@ Deterministic guards encoded here:
   thread whose comment page is truncated cannot prove the absence of a marker
   and is refused the same way. Interactive modes are unaffected -- severity
   judgment there stays with the evaluating agent.
-- `--autonomous` and `--independent-resolver` refuse when the PR author is a
-  configured self login (`--self-logins`, including `@me`). Resolving threads on
-  the caller's own PR is the same actor signing its own permission slip the
-  unattended guards exist to prevent. Interactive modes are unaffected.
+- `--autonomous` refuses when the PR author is a configured self login
+  (`--self-logins`, including `@me`). Resolving threads on the caller's own PR
+  is the same actor signing its own permission slip the unattended guards exist
+  to prevent. Interactive modes are unaffected.
 - `--own-pr-lane-logins` is the one narrow exception, for `--autonomous` only:
   on a PR whose author is a self login, it admits a thread a pipeline lane has
   already answered, so the claim that the finding is handled comes from the
@@ -81,7 +81,9 @@ Deterministic guards encoded here:
   when the PR's base commit and the default branch head both declare the same
   one (`repo_lane_identity`), never read from the PR head; with neither, the
   own-PR refusal above is unchanged. The flag wins when set.
-  `--independent-resolver` keeps the own-PR refusal with no exception.
+  `--independent-resolver` has no own-PR refusal: its independence comes from
+  the dispatch, not from who opened the PR, and where one shared login opens
+  every PR the refusal would block every grounded deferral.
 - `--independent-resolver` is a third mode, parallel to `--autonomous` and not a
   relaxation of it. `--autonomous`'s `isOutdated` requirement is right about the
   merging worker, but `isOutdated` means "the referenced code moved" -- on a prose
@@ -575,7 +577,7 @@ def classify(
         return "skipped-not-outdated"
     if (autonomous or independent) and thread.get("severityFlagged", True):
         return "skipped-severity-marked"
-    if own_pr and not thread.get("laneAnswered", False):
+    if own_pr and autonomous and not thread.get("laneAnswered", False):
         return "skipped-own-pr-not-lane-answered"
     if independent and not _is_single_finding(thread):
         return "skipped-multi-finding-thread"
@@ -1182,7 +1184,7 @@ def main() -> int:
         if own_pr and args.autonomous and not lane_logins:
             identity, lane_logins_source = repo_lane_identity(repo, number)
             lane_logins = normalize_login_set([identity] if identity else [])
-        if own_pr and not (args.autonomous and lane_logins):
+        if own_pr and args.autonomous and not lane_logins:
             print(
                 json.dumps(
                     {
@@ -1195,8 +1197,8 @@ def main() -> int:
                         "threads": [],
                         "error": (
                             "refused: PR author is a configured self login; "
-                            "--autonomous and --independent-resolver do not "
-                            "resolve threads on own PRs"
+                            "--autonomous does not resolve threads on own PRs "
+                            "without a lane login"
                         ),
                     },
                     indent=2,

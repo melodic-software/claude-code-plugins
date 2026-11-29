@@ -1209,6 +1209,31 @@ PREDICATES: tuple[Predicate, ...] = (
         expected="eligible",
     ),
     Predicate(
+        id="classify.independent-own-pr-needs-no-lane-answer",
+        claim=(
+            "Under --independent-resolver the PR's author is not a guard: on a PR a "
+            "self login opened, a current single-finding clean bot thread with no lane "
+            "answer is eligible, and the mode's evidence check in main still applies. "
+            "Independence comes from the dispatch, not from who opened the PR."
+        ),
+        enforced_at=CLASSIFY_ANCHOR,
+        thread=_thread(
+            resolved=False,
+            bot_only=True,
+            outdated=False,
+            severity_flagged=False,
+            finding_count=1,
+        ),
+        flags={
+            "autonomous": False,
+            "only_outdated": False,
+            "include_human": False,
+            "independent": True,
+            "own_pr": True,
+        },
+        expected="eligible",
+    ),
+    Predicate(
         id="classify.already-resolved-precedes-every-guard",
         claim=(
             "An already-resolved thread is skipped before any other guard is consulted, "
