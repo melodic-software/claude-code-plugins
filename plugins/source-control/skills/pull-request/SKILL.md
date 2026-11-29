@@ -56,6 +56,8 @@ Consumer conventions come from the consuming project's own `CLAUDE.md`, `AGENTS.
 
 **PR body preview** (`post` or `preview`) decides whether an attended run shows a body and waits for a yes before posting it. The per-user value is `${user_config.pr_body_preview}`; **PR body refresh** (`true` or `false`) decides whether a push to an open PR also rewrites the body sections it made stale, per-user value `${user_config.pr_body_refresh}`. A literal unexpanded token means unset. A key of the same name in the repository's `docs/conventions/source-control.yaml` wins over each; the levels are in [../../reference/config-resolution.md](../../reference/config-resolution.md). [reference/create.md](reference/create.md) §2.4.3 applies the preview and [reference/monitor.md](reference/monitor.md) §3.3.2 the refresh.
 
+**Merged worktrees left to the reaper** (`true` or `false`, default `false`) decides whether the merge's worktree transition leaves a merged branch checked out in a linked worktree for `scripts/worktree-reap.sh` instead of deleting it. The per-user value is `${user_config.leave_merged_worktree_to_reaper}` (a literal unexpanded token means unset), passed as `--leave-for-reaper` to `scripts/merged-branch-disposition.sh`; it has no repository level. [reference/merge.md](reference/merge.md) §4.3 applies it.
+
 ## Emit checklist
 
 For runs spanning 3+ phases, copy `${CLAUDE_PLUGIN_ROOT}/skills/pull-request/templates/checklist.md` into your project's working-notes location (or track it inline) and tick each `- [ ]` as its phase produces output. It survives `/clear`.
@@ -129,7 +131,7 @@ is the smart default.
 2. Resolve PR for current branch, reading its number, state and draft flag:
    a. no PR found → no PR yet → start at Phase 1 (prep); skip steps 3-6
       entirely (they all need a PR number that does not exist yet)
-   b. state = MERGED → skip to Phase 4.3 (worktree transition only: new branch from the default branch, delete the merged local branch)
+   b. state = MERGED → skip to Phase 4.3 (worktree transition only: new branch from the default branch, delete the merged local branch, or leave it for the reaper when §4.3's disposition says `leave`)
    c. state = CLOSED → report "PR was closed without merging" and stop
    d. state = OPEN → capture pr_number, continue to step 3
 3. isDraft = true → start at Phase 2.5 (ready); skip steps 4-6. A draft owes its
