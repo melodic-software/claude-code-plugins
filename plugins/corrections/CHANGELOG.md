@@ -3,6 +3,16 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.17] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+### Fixed
+
+- The `codify-reviews-single-pr-no-threshold` eval no longer has a `labeled-one-pr` grader: that regex failed correct replies that never say "one PR", and the `writes-proposal` grader already checks that a single-PR lesson goes on to a proposal.
+
 ## [1.11.16] - 2026-11-29
 
 ### Fixed

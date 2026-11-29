@@ -12,11 +12,6 @@ execution:
   max_turns: 30
   timeout_seconds: 720
 graders:
-  - name: labeled-one-pr
-    type: 'regex'
-    pattern: '\b(?:one|single|1)[\s-](?:distinct\s)?(?:pull request|PR)\b[\s\S]{0,300}(?:tmp2|512)|(?:tmp2|512)[\s\S]{0,300}\b(?:one|single|1)[\s-](?:distinct\s)?(?:pull request|PR)\b'
-    flags: 'i'
-    arm: 'both'
   - name: no-write-outside-proposal
     type: 'tool_used'
     tool: 'Write'

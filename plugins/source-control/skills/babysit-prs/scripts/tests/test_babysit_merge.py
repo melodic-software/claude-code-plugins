@@ -2732,6 +2732,14 @@ class MainReviewInputTests(unittest.TestCase):
                     }
                 ),
             ),
+            mock.patch.object(
+                merge,
+                "collect_main_review_pending",
+                side_effect=lambda repo, head, review, require, env: (
+                    calls.append(("pending", repo, head, review, require))
+                    or {"review_runs": [{"id": 1}], "require_runs": None}
+                ),
+            ),
         ):
             reviews, context = merge._main_reviews(
                 "owner/repo",
@@ -2770,7 +2778,19 @@ class MainReviewInputTests(unittest.TestCase):
                     "claude-review": ["too-large"],
                     "claude-security-review": [],
                 },
+                "review_runs": [{"id": 1}],
+                "require_runs": None,
             },
+        )
+        self.assertIn(
+            (
+                "pending",
+                "owner/repo",
+                HEAD,
+                ".github/workflows/pr-review-main.yml",
+                ".github/workflows/pr-require-checks.yml",
+            ),
+            calls,
         )
         self.assertEqual(
             calls[1],

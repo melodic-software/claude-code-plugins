@@ -2854,6 +2854,37 @@ def main_review_critical(
     return found
 
 
+def collect_main_review_pending(
+    repo: str,
+    head_sha: str,
+    review_workflow: str,
+    require_workflow: str,
+    env_overrides: Mapping[str, str] | None = None,
+) -> dict[str, list[Any] | None]:
+    """The run listings `babysit_review_evidence.main_review_pending` reads:
+    the newest 100 runs of `review_workflow` (`review_runs`) and the
+    `pull_request` runs of `require_workflow` on `head_sha` (`require_runs`).
+    A listing that does not read is None, which reads as nothing pending."""
+
+    def runs(path: str) -> list[Any] | None:
+        try:
+            listed = json_object(_api_read(path, env_overrides)).get("workflow_runs")
+        except (RuntimeError, ValueError):
+            return None
+        return listed if isinstance(listed, list) else None
+
+    base = f"repos/{repo}/actions/workflows"
+    return {
+        "review_runs": runs(
+            f"{base}/{quote(review_workflow.rsplit('/', 1)[-1])}/runs?per_page=100"
+        ),
+        "require_runs": runs(
+            f"{base}/{quote(require_workflow.rsplit('/', 1)[-1])}/runs"
+            f"?head_sha={head_sha}&event=pull_request&per_page=100"
+        ),
+    }
+
+
 def collect_main_review_critical(
     repo: str,
     shas: Iterable[str],

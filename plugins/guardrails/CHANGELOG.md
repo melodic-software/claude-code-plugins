@@ -3,6 +3,14 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.5] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+- `block-pr-poller`'s reason now says `/source-control:pull-request monitor` waits on one fixed event set and, without that skill, to pass the same `--event` list on every `gh event listen` wait, since each different event set opens another subscription and each account has a limited number.
+
 ## [5.6.4] - 2026-11-29
 
 ### Changed

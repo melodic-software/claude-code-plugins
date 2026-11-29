@@ -147,15 +147,19 @@ rt_lint() {
   return "$status"
 }
 
+rt_convention_value() {
+  awk -v k="$3" 'index($0, k) == 1 && substr($0, length(k) + 1) ~ /^[[:space:]]*:/ {
+      v = $0; sub(/^[^:]*:[[:space:]]*/, "", v); sub(/^#.*$/, "", v); sub(/[[:space:]]+#.*$/, "", v)
+      sub(/[[:space:]\r]+$/, "", v); gsub(/^["\047]|["\047]$/, "", v); print v; exit
+    }' "$1/docs/conventions/$2" 2>/dev/null
+}
+
 rt_standards_file() {
   local repo base pat='^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$'
   RT_STANDARDS_FILE=""
   if [[ "${RT__STD_FOR:-}" != "$1" ]]; then
     RT__STD_FOR="$1" RT__STD_DIR=""
-    repo="$(awk '/^standards_repository[[:space:]]*:/ {
-        v = $0; sub(/^[^:]*:[[:space:]]*/, "", v); sub(/[[:space:]]+#.*$/, "", v)
-        sub(/[[:space:]\r]+$/, "", v); gsub(/^["\047]|["\047]$/, "", v); print v; exit
-      }' "$1/docs/conventions/source-control.yaml" 2>/dev/null)"
+    repo="$(rt_convention_value "$1" source-control.yaml standards_repository)"
     if [[ "$repo" =~ $pat ]]; then
       if [[ -n "${STANDARDS_DIR:-}" ]]; then
         RT__STD_DIR="$STANDARDS_DIR"
