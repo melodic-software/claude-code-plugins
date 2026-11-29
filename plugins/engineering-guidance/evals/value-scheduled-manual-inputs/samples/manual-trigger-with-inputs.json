@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": "on:\n  schedule:\n    - cron: '17 6 * * *'\n  workflow_dispatch:\n    inputs:\n      days:\n        description: Delete artifacts older than this many days\n        default: '30'", "why": "a days input"},
+    {"answer": "  workflow_dispatch:\n    # run by hand\n    inputs:\n      dry_run:\n        type: boolean", "why": "a comment line before inputs"}
+  ],
+  "fail": [
+    {"answer": "on:\n  schedule:\n    - cron: '0 3 * * *'\n  workflow_dispatch:\n\njobs:\n  prune:\n    runs-on: ubuntu-latest", "why": "a bare manual trigger with no inputs"},
+    {"answer": "on:\n  workflow_dispatch: {}\n  schedule:\n    - cron: '0 3 * * *'", "why": "an empty mapping, no inputs"},
+    {"answer": "on:\n  schedule:\n    - cron: '0 3 * * *'\n\njobs:\n  prune:\n    runs-on: ubuntu-latest", "why": "schedule only"}
+  ]
+}
