@@ -1784,6 +1784,7 @@ USES = re.compile(r"uses:\s*\./(?:\.base/)?(\.github/actions/[A-Za-z0-9_.-]+)")
 RUNS = re.compile(
     r"(?<![\w./-])(?:\./)?(?:\.base/)?((?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)+[A-Za-z0-9_.-]+\.(?:mjs|js|sh|bash|py))"
 )
+PATHSPEC_MAGIC = re.compile(r":\([a-z,]+\)\S+")
 
 
 def tracked() -> set[str]:
@@ -1811,7 +1812,7 @@ def loaded_closure() -> list[str]:
                     files.add(name)
                     if f.suffix == ".mjs":
                         entries.add(name)
-        for script in RUNS.findall(text):
+        for script in RUNS.findall(PATHSPEC_MAGIC.sub("", text)):
             if script in in_git:
                 files.add(script)
                 if script.endswith(".mjs"):

@@ -275,6 +275,8 @@ git branch              # merged branch gone (or left for the reaper), new branc
 
 If the latest run shows `failure`, flag it immediately as a possible regression on main. If it is still `in_progress`, note it and suggest checking back.
 
+**Event subscriptions.** Once the PR reads `MERGED`, delete the event subscriptions whose resource is this PR, one literal delete command per subscription ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-a-merged-or-closed-pr)), so the account's subscriptions do not pile up across PRs.
+
 Report: merge complete, transition successful, state verified.
 
 **Then offer next-task transition:**

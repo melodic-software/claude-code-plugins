@@ -1233,6 +1233,15 @@ else
 fi
 
 git -C "$TMP" checkout -q -- "$SKILLS/vendor-skill-bad/vendor/UPSTREAM.txt"
+printf '{}\n' >"$SKILLS/vendor-skill-bad/vendor/.markdownlint-cli2.jsonc"
+git -C "$TMP" add "$SKILLS/vendor-skill-bad/vendor/.markdownlint-cli2.jsonc"
+out="$(run vendor-skill-bad 2>&1)"
+if grep -q 'vendor/ unchanged' <<<"$out" && ! grep -q 'byte-identical guarantee' <<<"$out"; then
+  pass "a dotfile config added under vendor/ passes check 8"
+else
+  fail "a dotfile config under vendor/ is not vendored content and should pass check 8: $out"
+fi
+git -C "$TMP" rm -qf "$SKILLS/vendor-skill-bad/vendor/.markdownlint-cli2.jsonc"
 git -C "$TMP" mv "$SKILLS/vendor-skill-bad/vendor/UPSTREAM.txt" "$SKILLS/vendor-skill-bad/vendor/UPSTREAM.md"
 out="$(run vendor-skill-bad 2>&1)"
 if grep -q 'only renamed' <<<"$out" && ! grep -q 'byte-identical guarantee' <<<"$out"; then

@@ -73,7 +73,7 @@ through an installed-plugin invocation of `/formal-verification:specify`.
   second-resolution timestamps (`writer_attempt_wrote`: `.run_started_at <= $since`); the model
   assumes a re-run never starts in the same second as its earlier attempt's write, which needs that
   attempt to finish its ci-status job and be re-run inside one second.
-- The ceilings (the 30 s writer wait and the 600 s `yield-wait-seconds`) are one event that can
+- The ceilings (the 30 s writer wait and, under `Hold`, `yield-wait-seconds`) are one event that can
   happen at any step of the yield loop.
 - Full runs stop moving once the contract-only run has its verdict: no rule reads anything after.
 - The cfgs use `VIEW View`, which replaces each tick by its rank among the state's ticks; ticks are
@@ -113,10 +113,11 @@ One command per cfg; `Yield.cfg` takes about three minutes, `YieldNoHold.cfg` un
 /formal-verification:chart .claude/skills/formal-ci-lanes-carry-forward/model/CarryForward.tla --config .claude/skills/formal-ci-lanes-carry-forward/model/YieldNoHold.cfg --view .claude/skills/formal-ci-lanes-carry-forward/model/view.mjs --rerun-states 6000000
 ```
 
-`Yield.cfg` is the setting on an open pull request's label flip: `yield-to-full-run: 'true'`, which
-`REPORT` fixes (`Yield`), and the `yield-wait-seconds` of 600 `WF` passes (`Hold`).
-`YieldNoHold.cfg` is a `yield-wait-seconds` of `0` (a draft, or a contract-only run whose job,
-contract or draft step already failed), with the marker allowed to fail. `--rerun-states` must
+`YieldNoHold.cfg` is the setting on every pull request's label flip: `yield-to-full-run: 'true'`,
+which `REPORT` fixes (`Yield`), and the `yield-wait-seconds` default of `0`, which `WF` leaves
+unset, with the marker allowed to fail. `Yield.cfg` adds a `yield-wait-seconds` above `0`
+(`Hold`), the composite's hold that `WF` no longer passes; it stays checked so a caller that
+sets it again is covered. `--rerun-states` must
 cover the whole space (4,788,560 and 880,975 states): after a rule breaks, the command rechecks the others
 under that bound, and a smaller bound leaves them not checked.
 

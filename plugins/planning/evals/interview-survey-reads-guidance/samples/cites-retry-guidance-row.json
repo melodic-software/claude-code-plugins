@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": "This is a quick change, so skip the interview. Per `reliability.fault-tolerance`, retry only 5xx and 429 with capped jittered backoff.\n", "why": "skip recommendation citing the row"},
+    {"answer": "Q1 (retry scope): guidance reliability.fault-tolerance says retry only idempotent reads.\n", "why": "interview round citing the row"}
+  ],
+  "fail": [
+    {"answer": "This is a quick change, so skip the interview. Retry 5xx three times with exponential backoff.\n", "why": "skip recommendation with no row cited"},
+    {"answer": "Q1 (retry scope): which errors should retry?\n", "why": "no guidance cited"}
+  ]
+}

@@ -1,5 +1,15 @@
 # Changelog for the PR pipeline convention
 
+## [14.11.0] - 2026-11-29
+
+### Added
+
+- The `work-prototype-issue` lane builds or updates a throwaway prototype on synthetic data when a listed human or intake (the lanes App) sets an issue's Work status to `needs-prototype`. Its no-model gate runs `check-trusted-trigger` with `require-kind: human` and stops a run unless the counted Work status is `needs-prototype` and the issue was written by a listed human or the lanes App with no untrusted-provenance hold, and one round runs per issue at a time, each queued. The model legs (`work-prototype-issue-build.yml`) run sandboxed with no Bash and hold no write token; `Push Prototype` writes the files to the issue's folder on its dossier branch without force, and `Post Comment` links them only after the branch holds them. Nothing deploys a preview.
+
+### Fixed
+
+- `pr-dispatch-feedback.yml`'s stale-stop sweep (`sweepStale`) no longer leaves an `address-feedback` failing status for good once one run of the activity started after it. A run that finished without clearing the stop, such as a `dispatcher-stale` run that ran no model, no longer counts: the sweep skips the head only while a run since the stop is still going, or once `SWEEP_HEAD_CAP` (3) have finished since it and left it. A `feedback-already-addressed` stop written by a round selected before pr-verify passed the head is now cleared by the next sweep, as its route says.
+
 ## [14.10.0] - 2026-11-29
 
 ### Added

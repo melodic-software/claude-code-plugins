@@ -1,3 +1,5 @@
 {
+  // reader: labeled samples captured from model runs are judge inputs; reformatting them changes what the judge is measured on:
+  // https://github.com/melodic-software/claude-code-plugins/pull/10723
   "ignores": ["**"]
 }
