@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.1] - 2026-11-29
+
+### Fixed
+
+- `block-foreground-wait` no longer refuses a Monitor command that waits with an `until` loop. On PreToolUse it moved from the `Bash|PowerShell` row to its own `Bash|Monitor` row, which hands it the Monitor call itself rather than a Bash copy of it ([Match Monitor commands](https://code.claude.com/docs/en/hooks#match-monitor-commands)), so a Monitor call passes and a foreground Bash `until` or `--watch` without `run_in_background` is still refused. Injected skill commands still run it. Both refusals now say to set `run_in_background` to true or run the command with Monitor.
+
 ## [5.6.0] - 2026-11-29
 
 ### Added
