@@ -79,10 +79,7 @@ for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
   .github/workflows/pr-require-checks.yml) whole=1 ;;
   .github/workflows/pr-test-platforms.yml | "$WINDOWS_INERT") whole_windows=1 ;;
-  .github/actions/download-full-history/*)
-    whole=1
-    whole_windows=1
-    ;;
+  .github/actions/download-full-history/*) whole=1 ;;
   .python-version)
     python_pin=1
     whole_windows=1

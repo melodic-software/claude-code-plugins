@@ -24,10 +24,9 @@ inputs:
       relies on an anonymous fetch in those later steps, which a public
       repository allows. Empty
       (the default) fetches every blob. Opt in only from a job whose
-      historical blob reads are few and fail closed:
-      gitleaks in lint-repo reads every blob in its range, and the bump
-      checks in check-plugins and check-skills read base blobs and treat a
-      failed read as empty, so those keep the full fetch.
+      historical blob reads are few and fail closed. A job that needs every
+      blob, such as one that treats a failed blob read as empty, checks out
+      with fetch-depth: 0 instead of calling this action.
     required: false
     default: ""
   token:

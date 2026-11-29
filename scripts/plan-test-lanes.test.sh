@@ -414,8 +414,8 @@ is "$(key bash_legs)" "[0,1,2]" && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
 check "a pr-require-checks.yml change runs every pr-require-checks.yml lane whole, and test-windows from the selection" $?
 
 plan -- .github/actions/download-full-history/action.yml
-is "$(key bash_legs)" "[0,1,2]" && is "$(key windows_jobs)" '["win-a","win-b"]'
-check "the local action every lane runs plans every lane whole" $?
+is "$(key bash_legs)" "[0,1,2]" && is "$(key windows_jobs)" "[]"
+check "the history action pr-require-checks.yml lanes run plans those lanes whole and no Windows job" $?
 
 plan -- .github/actions/other/action.yml
 is "$(key bash)" false && is "$(key python)" false && is "$(key windows_jobs)" "[]"
