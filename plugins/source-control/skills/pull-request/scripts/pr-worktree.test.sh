@@ -108,12 +108,13 @@ assert_exit "--dir naming no directory is a usage error" 1 "$?"
 bash "$SCRIPT" --pr 7 --dir "$MAIN" --dir "$PR_WT" >/dev/null 2>&1
 assert_exit "--dir given twice is a usage error" 1 "$?"
 
-GATE=$(grep -F 'pr-worktree.sh" --pr' "$REF" | grep -F 'check-affected.sh" --tests' | sed -e 's/^ *//' -e "s#<skill-dir>#$SKILL_DIR#g" -e "s#<checkout>#$MAIN#g")
+GATE=$(grep -F 'pr-worktree.sh" --pr' "$REF" | grep -F 'verify-gate.sh" run' | grep -F 'check-affected.sh --tests' | sed -e 's/^ *//' -e "s#<skill-dir>#$SKILL_DIR#g" -e "s#<checkout>#$MAIN#g")
 if [[ -z "$GATE" ]]; then
   echo "FAIL: the verify gate command was not found in $REF" >&2
   exit 1
 fi
-export READY_VERIFY_DIR="$TEST_TMPDIR/verify"
+git -C "$MAIN" update-ref refs/remotes/origin/main "$MAIN_HEAD"
+export READY_VERIFY_DIR="$TEST_TMPDIR/verify" REMOTE=origin BASE=main
 out=$(cd "$MAIN" && PR_NUMBER=7 bash -c "$GATE" 2>&1)
 assert_exit "the gate command from the main checkout succeeds" 0 "$?"
 assert_contains "the gate checks the PR's worktree" "$out" "checked $PR_WT_REAL"

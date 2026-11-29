@@ -437,7 +437,7 @@ When it reads `tests ci healthy`, CI already ran the test suites on the commit 2
 the suites only: the gate's deterministic last part still runs, as `scripts/check-affected.sh`
 without `--tests` (still running the repository's other affected checks), or the commands §1.5
 resolves when the repository does not ship it.
-Record `pass` or `fail` from its exit status with the first
+Record its result with the first
 command below. Report the verify line as that result, with the suites `skipped (CI covers it)`
 and the venue line's detail, naming the suites skipped: the list `scripts/affected-tests.sh`
 prints with no arguments, run from `$PR_TREE`, when the repository ships it, otherwise the
@@ -447,21 +447,37 @@ draft reads `local`: a draft skips the test lanes, so its first flip runs the su
 budget and leaves the rest to CI. A PR moved back to draft keeps the results of a head pushed while
 it was ready. `ci-status` gates the merge either way.
 
-- `verify` ran: after the rest of §1.5, run its deterministic last part and the record as one
-  shell command, so `pass` is never typed by hand. The gate runs the PR worktree's own
-  `scripts/check-affected.sh` with `CHECK_DATA_ROOT` naming that tree, so the tree checked never
-  depends on the shell's directory, and the record names that tree's HEAD:
+- `verify` ran: after the rest of §1.5, run its deterministic last part through
+  `verify-gate.sh run`, which runs the command and records the result itself, so no result is
+  typed by hand. It runs the command from the PR worktree's top level, so the tree checked never
+  depends on the shell's directory, and the record names that tree's HEAD. `$BASE` is the PR's
+  base branch and `$REMOTE` the remote `resolve-remote.sh --dir "$PR_TREE"` prints, as
+  [Decide and carry out the update](#decide-and-carry-out-the-update) step 2 reads them, read
+  again when `base-merge` did not run:
 
   ```bash
-  PR_TREE=$(bash "<skill-dir>/scripts/pr-worktree.sh" --pr "$PR_NUMBER" --dir "<checkout>") || exit 1; if CHECK_DATA_ROOT="$PR_TREE" bash "$PR_TREE/scripts/check-affected.sh" --tests; then R=pass; else R=fail; fi; bash "<skill-dir>/scripts/verify-gate.sh" record --dir "$PR_TREE" --head "$(git -C "$PR_TREE" rev-parse HEAD)" --result "$R"
+  PR_TREE=$(bash "<skill-dir>/scripts/pr-worktree.sh" --pr "$PR_NUMBER" --dir "<checkout>") || exit 1; bash "<skill-dir>/scripts/verify-gate.sh" run --dir "$PR_TREE" --head "$(git -C "$PR_TREE" rev-parse HEAD)" --base "$REMOTE/$BASE" -- bash scripts/check-affected.sh --tests
   ```
+
+  A pass records `pass`. A failure is run again, by the same command, in a throwaway worktree at
+  the merge-base of the head and `$REMOTE/$BASE`, and records `base-fail` when every failing test
+  of the head also fails there: the failure predates the pull request. The comparison is by the
+  failing test names the output gives (TAP `not ok`, pytest `FAILED`, go `--- FAIL:`, Pester,
+  dotnet, the spec reporters' cross marks, and this repository's test helpers), or, when neither
+  run names one, by the same non-zero exit status, which is weaker and the record says so. A
+  failing test the base does not have, a base that passes, or a base that cannot be checked out
+  records `fail`, and the command's stderr names why. `base-fail` does not stop the flip; its
+  one line, naming the base commit and the failing tests, goes in the 2.5.7 report. A command
+  whose selection depends on the diff, such as `scripts/check-affected.sh`, finds nothing to check
+  on the base, so its failures record `fail`.
 
   When the venue's `tests` line read `ci` (above), drop `--tests` from the command, so the suites
   CI already ran are the only part skipped. Without `scripts/check-affected.sh` in the PR worktree,
-  the `if` holds the commands §1.5 resolves joined with `&&`, run from `$PR_TREE`
-  (`(cd "$PR_TREE" && <commands>)`), with the test suites added unless the line read `ci`. When an earlier
-  part of §1.5 already failed, record `fail` directly, with the `skip verify` bullet's command
-  and `--result fail`. A recorded `fail` stops the flip.
+  the command after `--` is the commands §1.5 resolves, as `bash -c '<commands joined with &&>'`,
+  with the test suites added unless the line read `ci`. Name paths in it relative to the tree:
+  `run` refuses a command that names the PR worktree's path, since the base run would check the
+  head again. When an earlier part of §1.5 already failed, record `fail` directly, with the
+  `skip verify` bullet's command and `--result fail`. A recorded `fail` stops the flip.
 - `verify` did not run because the `read-pre-ready.sh` output has a `verify disabled` line:
   record with `--from-pre-ready`, which reads `pre_ready` at the base itself and records
   `skipped` only when the base is the base repository's default branch and its list turns
@@ -484,8 +500,8 @@ it was ready. `ci-status` gates the merge either way.
 
 Completion criterion, for each step that ran: any review evidence the plan asks for is linked,
 the findings of each review that ran are fixed or recorded, and the verify gate is clean on the
-PR worktree's HEAD. In every run, a result is recorded for the PR worktree's HEAD: `pass` or
-`fail` from the gate's exit status, or `skipped`.
+PR worktree's HEAD. In every run, a result is recorded for the PR worktree's HEAD: `pass`,
+`base-fail` or `fail` from `verify-gate.sh run`, or `skipped`.
 
 ## 2.5.4 Flip to ready
 
@@ -545,7 +561,8 @@ the way create.md §2.4.1 writes them; the body is the author's to change, and `
 after it changes. The flip's own shell command also checks that the forge's head for the
 PR is that local head, then runs `verify-gate.sh check` for it, and goes on only on exit 0: a head
 the forge never matched or that moved since, a `fail`, or no result recorded for that head (a
-commit after the record voids it) refuses the flip and the PR stays a draft. Otherwise, when
+commit after the record voids it) refuses the flip and the PR stays a draft. A `base-fail` exits 0
+and prints its one line, which the 2.5.7 report carries. Otherwise, when
 `--skip` removed a step, post the skip comment (see "Skip a step for this run"), then mark the PR
 ready
 ([GitHub](../../../reference/providers/github/pull-request/ready-for-review.md#flip-to-ready)).
@@ -643,6 +660,9 @@ Report one line per step, in the order they ran, each with exactly one outcome:
   (or the fallback that stood in for the review), and for a review, that it ran in place of its CI
   lane and the venue line that sent it here; the verify gate's result with the head it ran on, and
   when CI's test lanes covered the suites, `skipped (CI covers it)` naming the skipped suites;
+- **ran, failed on the base too**, for a `verify` that recorded `base-fail`, with the
+  `verify: base-fail ...` line `verify-gate.sh` printed, which names the base commit, the failing
+  tests and whether it compared test names or exit status;
 - **skipped**, naming the built-in condition (a docs-only diff, the CI lane covers it with the
   venue line's detail, no plan or no evidence-asking `Review:` value, already out of draft for the
   flip, an unattended run for `evidence`);
