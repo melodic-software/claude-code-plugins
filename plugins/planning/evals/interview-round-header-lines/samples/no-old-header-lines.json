@@ -3,6 +3,10 @@
     {
       "answer": "Round 3\nScope check: 11 questions asked so far\nOpen: who is alerted when one endpoint keeps failing, waiting on the PagerDuty Events API lookup\nNext round (over the cap of 4): request timeout, audit-log entry for replays\nLater: replay screen layout\n\n❓ Q8 (dead-letter retention): **How long are dead-letter rows kept?**\n\nContext:\n1. An exhausted event goes to a dead-letter table an operator can replay (your answer to Q6, after the last attempt)\n\n➡️ My recommendation: **30 days**\n\n---\n\n❓ Q9 (who may replay): **Who may replay a dead-lettered event?**",
       "why": "the header restates no decision and has no Held: or Settled by evidence: line"
+    },
+    {
+      "answer": "Round 3\nScope check: 11 questions asked so far\nOpen: who is alerted when one endpoint keeps failing, waiting on the PagerDuty Events API lookup\nLater: replay screen layout\n\n❓ Q8 (who may replay): **May a receiving team replay its own endpoint's events?**\n\nContext:\n1. An exhausted event goes to a dead-letter table an operator can replay (your answer to Q6, after the last attempt)\n\nWithheld: no cited fact says whether receiving teams may replay their own endpoints\n\nAlternatives:\n- Only operators replay\n- Each team replays its own endpoint",
+      "why": "a withheld question's Withheld: answer line, which the skill prescribes, is not the retired Held: header line"
     }
   ],
   "fail": [
