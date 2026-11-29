@@ -3,6 +3,31 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.8] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` reads an action's own file before running it, so a bare `note` prints the usage line `actions/note.md` defines.
+- The seven default-action eval cases that ran on the 10-turn default now allow 15 turns, room for the read of `actions/codify.md`.
+
+## [1.11.7] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [1.11.6] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- `/corrections:codify` splits into a router `SKILL.md` and `actions/codify.md`. The default action's sections 1-6 and its Report moved to `actions/codify.md`, read on demand like the other actions, so `SKILL.md` drops from about 4,996 to about 2,424 of its 5,000 router tokens and keeps the settings reader, whose options render only there. "Section N" anywhere in the skill means that file's section N.
+
+### Fixed
+
+- A codify build hand-off names the tool the repository runs, which codify reads from the repository's config itself, rather than telling the builder to read the config first.
+
 ## [1.11.5] - 2026-11-28
 
 ### Fixed

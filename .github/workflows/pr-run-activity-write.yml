@@ -460,7 +460,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -471,7 +471,7 @@ jobs:
         env:
           API_BUDGET_TOKEN: github-token
           API_BUDGET_SCRIPT: check-trigger
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           standards-path: ${{ steps.standards.outputs.path }}
           pr-number: ${{ inputs.pr-number }}
@@ -501,7 +501,7 @@ jobs:
       - name: Assert the base is on the default branch
         id: trusted-base
         if: steps.gate.outputs.proceed == 'true'
-        uses: ./.base/.github/actions/check-trusted-base # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-trusted-base # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           base-sha: ${{ steps.gate.outputs.base-sha }}
           pr-number: ${{ steps.gate.outputs.pr-number }}
@@ -513,7 +513,7 @@ jobs:
         env:
           API_BUDGET_TOKEN: github-token
           API_BUDGET_SCRIPT: resolve-config
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: ${{ inputs.lane }}
           activity: ${{ inputs.activity }}
@@ -757,7 +757,7 @@ jobs:
       - name: Request the lane token
         id: lane-token
         if: steps.head-recheck.outputs.proceed == 'true'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           kill-switch-ok: ${{ inputs.activity != 'report-escalation' }}
           pr-workflow-change-ok: ${{ inputs.issue-number == '' && github.event_name == 'pull_request' }}
@@ -782,7 +782,7 @@ jobs:
         if: >-
           steps.lane-token.outputs.token != '' && steps.config.outputs.reads-untrusted == 'true'
           && inputs.issue-number == ''
-        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/select-trusted-text # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           pr-number: ${{ steps.gate.outputs.pr-number }}
           standards-path: ${{ steps.standards.outputs.path }}
@@ -792,7 +792,7 @@ jobs:
       - name: Stage the activity from the base
         id: stage
         if: steps.lane-token.outputs.token != ''
-        uses: ./.base/.github/actions/collect-base-activity # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/collect-base-activity # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           kind: ${{ steps.config.outputs.kind }}
           script: ${{ steps.config.outputs.script }}
@@ -1009,14 +1009,14 @@ jobs:
 
       - name: Isolate the runner
         if: steps.lane-token.outputs.token != ''
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
 
       - name: Log the API budget before the head checkout
         id: api-budget
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
           outside: >-
@@ -1519,7 +1519,7 @@ jobs:
           always() && inputs.issue-number == ''
           && needs.run.outputs.can-commit != 'false'
           && needs.run.outputs.pr-number != ''
-        uses: ./.base/.github/actions/check-signed-commits # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-signed-commits # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           pr-number: ${{ needs.run.outputs.pr-number }}
           since-sha: ${{ needs.run.outputs.head-sha }}
@@ -1568,7 +1568,7 @@ jobs:
         if: >-
           always() && inputs.issue-number == ''
           && !(github.event_name != 'pull_request' && needs.run.outputs.head-sha == '')
-        uses: ./.base/.github/actions/report-check-run # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/report-check-run # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: ${{ inputs.lane }}
           activity: ${{ inputs.activity }}
@@ -1638,6 +1638,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token

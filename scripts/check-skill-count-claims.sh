@@ -36,6 +36,7 @@ num_alt="$(
   printf '%s' "${number_words[*]}"
 )"
 num_re="(twenty-(one|two|three|four|five|six|seven|eight|nine)|${num_alt}|[0-9]+)"
+every_form_core_re="${num_re}"'[[:space:]]+skill'
 
 claim_forms=(
   'minus-one:(other)[[:space:]]+'"${num_re}"'[[:space:]]+skills?([^[:alnum:]]|$)'
@@ -150,7 +151,9 @@ for plugin_dir in plugins/*/; do
     [[ -f "$file" ]] || continue
     file_lines=()
     mapfile -t file_lines <"$file"
+    lower_lines=("${file_lines[@],,}")
     for ((idx = 0; idx < ${#file_lines[@]}; idx++)); do
+      [[ "${lower_lines[idx]}" == *skill* || "${lower_lines[idx + 1]-}" == *skill* ]] || continue
       lineno=$((idx + 1))
       line="${file_lines[idx]}"
 
@@ -180,6 +183,7 @@ for plugin_dir in plugins/*/; do
         esac
         normalize_line "$subject"
         norm="${norm_out,,}"
+        [[ "$norm" =~ $every_form_core_re ]] || continue
 
         for form in "${claim_forms[@]}"; do
           basis="${form%%:*}"

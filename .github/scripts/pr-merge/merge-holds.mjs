@@ -372,6 +372,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/pr-review-security-hosted.yml", "gate"],
   [".github/workflows/pr-run-activity-read.yml", "gate"],
   [".github/workflows/pr-run-activity-write.yml", "gate"],
+  [".github/workflows/pr-run-plugin-evals-leg.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals.yml", "gate"],
   [".github/workflows/pr-unblock-dispatch.yml", "gate"],
   [".github/workflows/pr-unblock-handoff.yml", "gate"],
@@ -1282,6 +1283,23 @@ export function queueHolds({ pull, tracker = null, lanes = {} } = {}) {
     throw new Error("the pull request does not read");
   }
   return [...labelHolds(pull.labels, tracker, pull.number), switchHold(pull, lanes)].filter(Boolean);
+}
+
+export async function queuedPinHold({ pull, comments, reviews, appId } = {}, github) {
+  const head = pull?.head?.sha;
+  if (!Number.isInteger(pull?.number) || !isSha(head) || !/^[1-9][0-9]*$/.test(String(appId)) || !Array.isArray(comments) || !Array.isArray(reviews)) {
+    return null;
+  }
+  const lanes = pull?.user?.type === "Bot" && pull?.user?.id === Number(appId);
+  const reviewed = reviews.map(fromRest);
+  const items = await withPinEdit(github, [...comments.map(fromRest), ...(lanes ? reviewed : [])], { unpins: !lanes });
+  const pin = newestPin(items, !lanes);
+  if (pin === undefined || !("lastEditedAt" in pin)) {
+    return null;
+  }
+  const held = pinHold(items, head, { unpins: !lanes });
+  const people = new Set(reviewed.filter(({ isUser }) => isUser).map(({ userId }) => userId));
+  return held === null || pathLifters(reviewed, people, head).length ? null : `#${pull.number}: ${held}.`;
 }
 
 function pullAuthor(path) {

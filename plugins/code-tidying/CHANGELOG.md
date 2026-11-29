@@ -3,6 +3,36 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.5.1] - 2026-11-29
+
+### Changed
+
+- The `pre-commit` comment lint reads its settings in one `comment-settings.sh --lint` run instead of three, and `comment-settings.sh` parses each layer file once instead of once per key. On a native Windows host the lint's settings read drops from about 24 s to under half a second; the settings, the lists and every stderr diagnostic are the same as before.
+- `comment-settings.sh --lint [<dir>]` prints the key lines followed by the `comment_lint_exclude`, `comment_lint_keep_opening` and `comment_lint_allow` items, each list line as `<list key><TAB><item>`.
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows.
+
+## [2.5.0] - 2026-11-29
+
+### Added
+
+- `comment-lint-ci.sh --level <head> <base>` prints the `comment_lint` level the merge base's
+  settings give (`off`, `report` or `block`) and runs no lint, so a CI step can skip installing the
+  lint's dependencies when the level is `off`.
+- `comment-lint-ci-scan.py` reports two more caller forms: `action`, a GitHub Actions step using an
+  action directory named `check-comment-lint`, and `reusable`, a job calling a reusable
+  `pr-run-checks.yml` or `pr-run-checks-go.yml` whose `with:` does not set `comment-lint: false`.
+  `/code-tidying:setup check` reports either as PASS instead of `no-caller`.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.4.1] - 2026-11-29
+
+### Fixed
+
+- The comment lint (`comment-lint.py`) passes a trailing comment on a `<scope>: read|write|none` entry of a workflow or job `permissions:` block in a `.github/workflows/*.yml` or `*.yaml` file, the reason zizmor's `undocumented-permissions` audit asks for. A comment on `contents: read`, on such a line outside a `permissions:` block, or in any other file is still flagged.
+
 ## [2.4.0] - 2026-11-28
 
 ### Changed

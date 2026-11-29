@@ -28,13 +28,14 @@ cp -p "$SCRIPT_DIR/monitor-poll.sh" "$SCRIPT_DIR/target-repo.sh" "$PLUGIN/skills
 cp -p "$SCRIPT_DIR/../../../lib/github-remote.sh" "$PLUGIN/lib/"
 cat >"$PLUGIN/scripts/source-control-review-threads" <<'THREADS_EOF'
 #!/usr/bin/env bash
-if [[ -n "${STUB_THREADS_COUNT:-}" ]]; then
-  tc=$(cat "$STUB_THREADS_COUNT" 2>/dev/null || echo 0)
-  echo $((tc + 1)) >"$STUB_THREADS_COUNT"
-fi
 unresolved=0
 if [[ -n "${STUB_THREADS_FILE:-}" && -f "$STUB_THREADS_FILE" ]]; then
   unresolved=$(cat "$STUB_THREADS_FILE")
+fi
+# Counted after the read, so a test that waits on the count may then change the value.
+if [[ -n "${STUB_THREADS_COUNT:-}" ]]; then
+  tc=$(cat "$STUB_THREADS_COUNT" 2>/dev/null || echo 0)
+  echo $((tc + 1)) >"$STUB_THREADS_COUNT"
 fi
 echo "THREADS_OK unresolved=$unresolved"
 THREADS_EOF

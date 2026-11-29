@@ -1,5 +1,29 @@
 # Changelog: session-flow plugin
 
+## [10.15.6] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+### Fixed
+
+- Friction mining: a tool call the session-flow observer refused is keyed `denied/observer` instead of `denied/rule`, and `/session-flow:audit-friction` names its cause `observer` instead of `rule-unmatched`.
+- Friction mining: a reply that says nothing is waiting on the person ("Nothing is waiting on you") no longer counts as a hand-off.
+- The collector's digest changes with this release, so the next collect re-reads every transcript once.
+
+## [10.15.5] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [10.15.4] - 2026-11-29
+
+### Changed
+
+- `/session-flow:audit-sessions` runs collect in the background: a full re-read over 4 sources took about 20 minutes.
+
 ## [10.15.3] - 2026-11-28
 
 ### Changed

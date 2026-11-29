@@ -277,6 +277,8 @@ else
   ref_line="reference workload: $((parts_ms[0] + parts_ms[1] + parts_ms[2])) ms: pwsh ${parts_ms[0]} ms (desk $h_pwsh), starts ${parts_ms[1]} ms (desk $h_starts), files ${parts_ms[2]} ms (desk $h_files), median of 5 each; spawn S ${parts_ms[3]} ms (desk $h_spawn)"
 fi
 limit_of() { awk -v b="$budget_ms" -v r="$1" 'BEGIN { printf "%.0f", b * 1000 * r }'; }
+PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$(($(limit_of "$ratio_push") / 1000))
+export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS
 tracer="$(awk '/^TracerPid:/ { print $2 }' /proc/$$/status 2>/dev/null)"
 g() { git -C "$fx" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "$@"; }
 g init -q -b main

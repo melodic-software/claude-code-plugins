@@ -1,11 +1,14 @@
 """Unit tests for the friction parsing: transcript_reader's permission helpers and friction_scan's shapes.
 
-Records are synthetic, written from the transcript shapes the reader documents. The end-to-end path
+Records are synthetic, written from the transcript shapes the reader documents, except the observer
+refusal, a captured Claude Code 2.1.332 record (ids and paths replaced) replayed from
+`fixtures/friction/observer-denial.jsonl`. The end-to-end path
 (collect.py writing a record's `friction` block) is covered by the audit-friction suite.
 """
 
 from __future__ import annotations
 
+import json
 import time
 
 import friction_scan
@@ -13,6 +16,7 @@ import pytest
 import redact
 import session_record
 import transcript_reader
+from conftest import FIXTURES
 
 
 def denial_record(
@@ -410,6 +414,60 @@ def test_hook_denial_with_no_next_call_keeps_the_fields_empty():
     assert [(e["next_tool"], e["next_ok"]) for e in scan.events] == [(None, None)]
     block = scan.block(session_record.Scrubber(redact.load_redactor(), 200), 200)
     assert block["events"][0]["next_tool"] is None
+
+
+def test_an_observer_flag_is_keyed_as_its_own_cause_not_a_rule():
+    line = (FIXTURES / "friction" / "observer-denial.jsonl").read_text(encoding="utf-8")
+    record = json.loads(line)
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add(
+        call("toolu_01XHHBEqfwdojBzJSuktYX9U", "Bash", command="gh pr create --draft")
+    )
+    scan.add(record)
+    assert [friction_scan.event_key(e) for e in scan.events] == ["denied/observer"]
+    assert scan.counts == {("main", "denied/observer"): 1}
+
+
+def test_a_rule_denial_without_the_observer_lead_stays_a_rule():
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add(call("t1", "Bash", command="git branch -D old"))
+    scan.add(
+        denial_record(
+            "Error: Permission to use Bash has been denied.",
+            kind="permission-rule",
+            decision=None,
+            use_id="t1",
+        )
+    )
+    assert [friction_scan.event_key(e) for e in scan.events] == ["denied/rule"]
+
+
+def reply_after(text: str) -> list[str]:
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add(
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+    )
+    scan.typed_turn("thanks", None, correction=False)
+    return [e["kind"] for e in scan.events]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "PR merged.\n\n**Needs you**: None. Nothing is waiting on you.",
+        "Done. Nothing's waiting on you.",
+        "All green; nothing waiting on you right now.",
+    ],
+)
+def test_a_reply_saying_nothing_is_waiting_on_you_is_not_a_handoff(text):
+    assert reply_after(text) == []
+
+
+def test_a_reply_saying_a_step_is_waiting_on_you_is_a_handoff():
+    assert reply_after("The approval step is waiting on you.") == ["handoff"]
 
 
 def test_next_tool_is_read_per_file_and_only_for_hook_denials():

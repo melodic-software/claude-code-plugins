@@ -125,7 +125,7 @@ runs:
 
     - name: Check the kill switch
       id: kill
-      uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+      uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       with:
         value: ${{ inputs.kill-switch-value }}
         repo-value: ${{ inputs.kill-switch-repo-value }}
@@ -141,7 +141,7 @@ runs:
       if: steps.kill.outputs.proceed == 'true' && (inputs.install-resolve-config-deps != 'true' || steps.install-resolve-config.outcome == 'success')
       env:
         API_BUDGET_TOKEN: github-token
-      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       with:
         lane: ${{ inputs.lane }}
         activity: ${{ inputs.activity }}
@@ -182,7 +182,7 @@ runs:
     - name: Request the lane token
       id: lane-token
       if: inputs.mint-token == 'true' && steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && (inputs.verify-file-1 == '' || steps.verify.outcome == 'success')
-      uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
+      uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       with:
         broker-url: ${{ inputs.broker-url }}
         audience: ${{ inputs.broker-audience }}

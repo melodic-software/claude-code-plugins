@@ -54,7 +54,9 @@ stops the action before it reads history. The rest stays data, as above.
 
 An action or reference file that names `<plugin-root>` means `${CLAUDE_PLUGIN_ROOT}`. "Section N"
 anywhere in this skill means section N of [actions/codify.md](actions/codify.md); read that file
-before running the default action or any section another action names.
+before running the default action or any section another action names. Read every other action's
+file before running it. When a stop rule there says to print a `usage:` line, print that line
+exactly as the rule gives it, not the file's `Usage:` heading.
 
 ## Settings reader
 

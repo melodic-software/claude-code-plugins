@@ -516,7 +516,7 @@ def cause_hint(
             if flags & SHAPE_FLAGS_MISS
             else "no-allow-rule"
         )
-    if cause in ("classifier", "hook"):
+    if cause in ("classifier", "hook", "observer"):
         return cause
     if cause == "user-rejected":
         return "person-declined"

@@ -3,6 +3,24 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.1] - 2026-11-29
+
+### Fixed
+
+- `block-foreground-wait` no longer refuses a Monitor command that waits with an `until` loop. On PreToolUse it moved from the `Bash|PowerShell` row to its own `Bash|Monitor` row, which hands it the Monitor call itself rather than a Bash copy of it ([Match Monitor commands](https://code.claude.com/docs/en/hooks#match-monitor-commands)), so a Monitor call passes and a foreground Bash `until` or `--watch` without `run_in_background` is still refused. Injected skill commands still run it. Both refusals now say to set `run_in_background` to true or run the command with Monitor.
+
+## [5.6.0] - 2026-11-29
+
+### Added
+
+- `subagent-shell-context`, a `SubagentStart` hook that gives each subagent one line of context: run shell commands one per call with absolute paths and no `cd` prefix (`git -C <dir>`), the rule `block-cd-prefix` enforces. Subagents whose briefs a plugin or built-in agent wrote hit that block more often than main sessions. `block_cd_prefix_enabled` turns both off.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
 ## [5.5.9] - 2026-11-28
 
 ### Changed

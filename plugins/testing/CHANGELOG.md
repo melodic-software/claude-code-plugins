@@ -3,6 +3,26 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [7.1.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [7.1.1] - 2026-11-29
+
+### Fixed
+
+- The cart project that `k36-cart-total`, `k36-cart-total-named`, `write-first-*` and `write-refactor-*` start from now lives in `evals/fixtures/cart-project.sh`, and the shop command line those `write-first-*` cases add lives in `evals/fixtures/shop-cli.sh`. Before, those cases ran another case's `scaffold.sh`, which a run of selected cases does not copy, so each of them failed with exit 127 unless the case it borrowed from was selected too.
+
 ## [7.1.0] - 2026-11-28
 
 ### Added

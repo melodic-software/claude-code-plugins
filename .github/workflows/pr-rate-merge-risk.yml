@@ -35,7 +35,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
-    uses: ./.github/workflows/pr-rate-merge-risk-leg.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-rate-merge-risk-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       leg: key
       job-id: rate-merge-risk
@@ -82,7 +82,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
-    uses: ./.github/workflows/pr-rate-merge-risk-leg.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-rate-merge-risk-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       leg: subscription
       job-id: rate-merge-risk-subscription
@@ -108,7 +108,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
-    uses: ./.github/workflows/pr-rate-merge-risk-leg.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-rate-merge-risk-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       leg: fallback
       job-id: rate-merge-risk-fallback

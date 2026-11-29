@@ -191,9 +191,33 @@ and is mostly short process spawns, so one reference cannot track both. A slower
 own ratio to that desk, and CI warns when the two ratios differ by more than 30%. It fails a
 hook over that budget, an entry whose tool is missing, and a pre-push entry that skips a check
 or exits non-zero. A local run skips a missing tool (item 4's skip). Nothing kills a hook at
-run time.
+run time, except the `branch-checks` deadline in the 2026-11-28 addendum below.
 
 **Over or near budget** (near: within 10% of it, a judgment threshold). In order: measure it on
 the fixture; confirm every entry reads only the staged files (`pre-commit`) or the pushed range
 (`pre-push`), never the whole tree; optimize it (fewer process starts, one tool run instead of
 two); only if it still risks the budget, move the check to CI and remove it from the hook.
+
+## Addendum (2026-11-28): a run-time deadline for the branch checks
+
+Owner decision, given 2026-11-28 at about 23:40 UTC in the optimization session in reply to
+the recommended option (a): "go w/ recommendations". This amends the 2026-11-24 addenda's
+"Budget unchanged" and "Nothing kills a hook at run time" for `branch-checks` only:
+
+- **Optimize first.** `check-changelog-fragments.sh --check` reads every fragment in one awk
+  pass (548 process starts to 6 on 135 fragments), and `validate-plugin-contracts.mjs` indexes
+  the plugin file list by directory once.
+- **Deadline.** The whole-branch checks share one deadline that starts with the hook, 3 s
+  (`hook_budget_ms` in `scripts/pre-push-branch-checks.sh`). A check still running at it is
+  killed with its process group and reported as left to CI (over the 3 s hook budget), the same
+  way a check whose tool is missing is left to CI; CI runs every one of these checks anyway. A
+  check that finished with a failure still blocks the push.
+- **Fragment checks stay outside the deadline.** They run first and still block, as the
+  2026-11-24 addendum places them.
+- **CI raises the deadline.** The hook budget gate sets `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS` to
+  its scaled budget, so a slower runner still times every check and fails only past that budget.
+- **Evidence.** The job costs 2.0 to 2.4 CPU-s over 297 process starts, so its wall time follows
+  the CPU share it gets: under `systemd-run --user --scope -p CPUQuota=` it took 8,216 ms at 25%
+  and 24,607 ms at 10%, matching real pushes of 24,870 ms and 21,202 ms (16 pushes over budget on
+  2026-11-28). With the cuts and the deadline, base against head: 7,911 ms to 3,265 ms at 25%
+  and 19,981 ms to 4,069 ms at 10%, where the fragment checks alone took 3,028 ms.

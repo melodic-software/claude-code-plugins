@@ -214,7 +214,8 @@ and copy its line into the report ([levels](https://github.com/melodic-software/
 here, dispatch neither this gate nor the Phase 4 step 6 reviewer, and never run either inline in
 its place: write `verification: skipped (<level>)` where the gate results or the review would go.
 The gate's verdict is this audit's product, so each candidate is listed as `unverified`, never
-`PASS`, `CONDITIONAL` or `REJECT`, and none is persisted for `--implement`.
+`PASS`, `CONDITIONAL` or `REJECT`; each is persisted with verdict `unverified`, which `--implement`
+never implements.
 
 | Gate | Condition | Evidence Required |
 |------|-----------|-------------------|
@@ -391,11 +392,13 @@ Skip the second write only when nothing passed, since there is then nothing to s
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/scripts/findings-state.sh" write \
-  --plugin-data "${CLAUDE_PLUGIN_DATA}" --findings <file-or-->
+  --plugin-data "${CLAUDE_PLUGIN_DATA}" --root <audited-repo-root> --findings <file-or-->
 ```
 
 We pass `${CLAUDE_PLUGIN_DATA}` as that argument rather than relying on the shell to have it; the
-script exits 2 rather than guessing when it is missing.
+script exits 2 rather than guessing when it is missing. `--root` is the absolute path of the
+repository the audit covered, so the findings key follows that repository rather than the shell's
+working directory; every `findings-state.sh` call in a run passes the same `--root`.
 
 - **Pointer**: when deciding how a script receives a plugin path variable, fetch
   [plugins manifest reference: where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)
@@ -423,10 +426,13 @@ Recover the prior run's verdicts first, rather than re-deriving them:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/scripts/findings-state.sh" read \
-  --plugin-data "${CLAUDE_PLUGIN_DATA}"
+  --plugin-data "${CLAUDE_PLUGIN_DATA}" --root <audited-repo-root>
 ```
 
-That serves this project's newest run. Implement the candidates whose `approved` is `true`. Where
+That serves this project's newest run, a light run included. Never implement or offer a candidate
+whose verdict is `unverified`: when the newest run holds only those, run a full audit first, or
+take an earlier verified run's id from `list` and read it with `--run-id`. Implement the candidates
+whose `approved` is `true`. Where
 no candidate carries `approved: true`, the stored run predates the human's selection, so ask which
 items to implement rather than treating every passing candidate as chosen: a `PASS` verdict is this
 skill's judgment, not the operator's consent.

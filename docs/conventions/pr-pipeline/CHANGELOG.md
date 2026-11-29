@@ -1,5 +1,17 @@
 # Changelog for the PR pipeline convention
 
+## [14.4.1] - 2026-11-29
+
+### Changed
+
+- The merge queue's early hold step in Select Tests also fails a queued pull request whose newest lanes App pin names another head, with ci-status's pin-hold text, so the group fails before its lanes run instead of at the end. It reads the pull request's comments and reviews and the pin's edit time, and leaves the pin to ci-status when a read fails, when any person approved the queued head (ci-status lifts the hold only for a trusted one), or when the base commit's `merge-holds.mjs` has no `queuedPinHold`. ci-status still judges the pin, and every other hold, at the end of the run.
+
+## [14.4.0] - 2026-11-29
+
+### Changed
+
+- The monitoring lane's signal 6 reads the newest scheduled run of every workflow under `.github/workflows/` with an `on.schedule` trigger, not a hand-kept list of two, so a new scheduled lane such as `maintenance-scan-architecture` is watched as soon as its file lands. `pr-require-checks` stays with signal 1 (main red). A run that ended `failure` or `timed_out` fires, and the finding lists the failed jobs' failure annotations, read from the run, in place of per-workflow prose about what a failure means. The incident title is now "Fix the failing scheduled workflow".
+
 ## [14.3.1] - 2026-11-28
 
 ### Changed

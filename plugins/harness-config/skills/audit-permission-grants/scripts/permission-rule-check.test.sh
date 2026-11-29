@@ -1047,6 +1047,12 @@ assert_exit "a visible error-tier finding still exits 1 on a blind scan" 1 \
 assert_contains "the blind-and-finding run prints the finding, not the clean bill" \
   "$(run_args "$D16_BOTH" --check)" "[P2b]"
 
+D_MCP="$TEST_TMPDIR/p5-bare-mcp"
+mkdir -p "$D_MCP/.claude"
+jq -n '{permissions:{allow:["mcp__claude-code-remote__add_repo","mcp__my-server"]}}' >"$D_MCP/.claude/settings.json"
+assert_exit "a bare hyphenated MCP tool rule passes --check" 0 "$(gate_args_rc "$D_MCP" --check)"
+assert_not_contains "a bare hyphenated MCP tool rule is not P5" "$(run_args "$D_MCP")" "[P5]"
+
 real_bash=$(command -v bash)
 empty_path_dir="$TEST_TMPDIR/empty-path"
 mkdir -p "$empty_path_dir"

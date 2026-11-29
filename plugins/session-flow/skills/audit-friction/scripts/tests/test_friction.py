@@ -522,6 +522,15 @@ def test_cause_maps_events_to_rules(store, tmp_path):
     ]
 
 
+def test_cause_hint_names_an_observer_flag_not_an_unmatched_rule():
+    sys.path.insert(0, str(SCRIPTS))
+    import friction as friction_module
+
+    assert (
+        friction_module.cause_hint("denied", "observer", set(), [], False) == "observer"
+    )
+
+
 def test_cause_without_merge_input_warns(store, tmp_path):
     mined = tmp_path / "friction.json"
     friction("mine", "--data-dir", str(store), *WINDOW, "--out", str(mined))

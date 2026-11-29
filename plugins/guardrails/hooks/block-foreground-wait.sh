@@ -131,10 +131,9 @@ if [[ -z "$FWG_HIT" ]] && ((FWG_UNTIL)); then
 fi
 [[ -n "$FWG_HIT" ]] || exit 0
 
-# shellcheck disable=SC2016  # the backticks are literal text in the reasons
-if [[ "$FWG_HIT" == until ]]; then
-  echo 'BLOCKED: This `until` loop waits in the foreground. Run it with Bash and run_in_background set to true, and read the result when it finishes. The Monitor tool is for a stream of events, not a wait for one condition.' >&2
-else
-  echo 'BLOCKED: This `--watch` command waits in the foreground. Run it with run_in_background set to true, or watch it with the Monitor tool, and read the result when it finishes.' >&2
-fi
+# shellcheck disable=SC2016  # the backticks are literal text in the reason
+FWG_WHAT='`until` loop'
+# shellcheck disable=SC2016
+[[ "$FWG_HIT" == watch ]] && FWG_WHAT='`--watch` command'
+echo "BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes." >&2
 exit 2
