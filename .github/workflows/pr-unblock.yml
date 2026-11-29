@@ -95,7 +95,7 @@ jobs:
         if: always() && inputs.dispatcher-run-id != ''
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -108,7 +108,7 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: resolve-conflicts
       pr-number: ${{ inputs.pr-number }}
@@ -125,7 +125,7 @@ jobs:
     permissions:
       checks: write
       contents: read
-    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: resolve-conflicts
       not-run-reason: >-
@@ -148,7 +148,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -172,7 +172,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: resolve-conflicts
     secrets:
@@ -194,7 +194,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -219,7 +219,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: resolve-conflicts-subscription
 
@@ -237,7 +237,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -273,7 +273,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -354,7 +354,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -367,7 +367,7 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: sync-shared-copies
       pr-number: ${{ inputs.pr-number }}
@@ -383,7 +383,7 @@ jobs:
     permissions:
       checks: write
       contents: read
-    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: sync-shared-copies
       run-result: ${{ needs.sync-shared-copies-select.result == 'failure' && 'failure' || 'skipped' }}
@@ -407,7 +407,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -435,7 +435,7 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: fix-test-scope
       pr-number: ${{ inputs.pr-number }}
@@ -451,7 +451,7 @@ jobs:
     permissions:
       checks: write
       contents: read
-    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: fix-test-scope
       run-result: ${{ needs.fix-test-scope-select.result == 'failure' && 'failure' || 'skipped' }}
@@ -475,7 +475,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -501,7 +501,7 @@ jobs:
       checks: read
       actions: read
       issues: read
-    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: address-feedback
       pr-number: ${{ inputs.pr-number }}
@@ -520,7 +520,7 @@ jobs:
     permissions:
       checks: write
       contents: read
-    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: address-feedback
       extra-activity: publish-feedback
@@ -542,7 +542,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -567,7 +567,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: address-feedback
     secrets:
@@ -589,7 +589,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -615,7 +615,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: address-feedback-subscription
 
@@ -633,7 +633,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -668,7 +668,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -774,7 +774,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -818,7 +818,7 @@ jobs:
         if: fromJSON(steps.prepare.outputs.count || '0') > 0
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: adjudicate-feedback
           base-path: .base
@@ -861,7 +861,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.key.outputs.present == 'true' || steps.sub.outputs.present == 'true' || steps.fb.outputs.present == 'true'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -1655,7 +1655,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1673,7 +1673,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -1716,7 +1716,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -1741,7 +1741,7 @@ jobs:
       pull-requests: read
       checks: read
       issues: read
-    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: review-dependency
       pr-number: ${{ inputs.pr-number }}
@@ -1758,7 +1758,7 @@ jobs:
     permissions:
       checks: write
       contents: read
-    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: review-dependency
       not-run-reason: ${{ needs.review-dependency-select.outputs.skip-reason || 'awaiting-human' }}
@@ -1778,7 +1778,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -1802,7 +1802,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: review-dependency
     secrets:
@@ -1824,7 +1824,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -1849,7 +1849,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: review-dependency-subscription
 
@@ -1867,7 +1867,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -1901,7 +1901,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -1933,7 +1933,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2080,7 +2080,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2257,7 +2257,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2286,7 +2286,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2313,7 +2313,7 @@ jobs:
       checks: read
       actions: read
       statuses: read
-    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-select.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: fix-ci
       pr-number: ${{ inputs.pr-number }}
@@ -2329,7 +2329,7 @@ jobs:
     permissions:
       checks: write
       contents: read
-    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-not-run.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       activity: fix-ci
       not-run-reason: ${{ needs.fix-ci-context.outputs.skip-reason || 'not-applicable' }}
@@ -2349,7 +2349,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2374,7 +2374,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: fix-ci
     secrets:
@@ -2396,7 +2396,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2422,7 +2422,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: fix-ci-subscription
 
@@ -2440,7 +2440,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2476,7 +2476,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2509,7 +2509,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2541,7 +2541,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2568,7 +2568,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: fix-ci-rung-up
     secrets:
@@ -2591,7 +2591,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2617,7 +2617,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-unblock-subscription-handoff.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       calls: fix-ci-rung-up-subscription
 
@@ -2635,7 +2635,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-read.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2671,7 +2671,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -2730,7 +2730,7 @@ jobs:
 
       - name: Post the check run
         if: steps.posted.outputs.posted == 'false' && steps.posted.outputs.allowed == 'true'
-        uses: ./.base/.github/actions/report-check-run # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/report-check-run # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: pr-unblock
           activity: fix-ci
@@ -2745,7 +2745,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -2893,7 +2893,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -2959,7 +2959,7 @@ jobs:
     concurrency:
       group: pr-pipeline-write-${{ inputs.pr-number }}
       queue: max
-    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/pr-run-activity-write.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       role: pr-unblock
       lane: pr-unblock
@@ -3241,6 +3241,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token

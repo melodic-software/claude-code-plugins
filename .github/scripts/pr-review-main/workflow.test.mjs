@@ -61,7 +61,7 @@ test("each leg reviews chunk 1, then every later chunk eight at once in one step
   assert.equal(MAX_CHUNKS, 75);
   assert.equal(PARALLELISM, 8);
   for (const job of LEGS) {
-    assert.match(jobText(job), /^ {4}uses: \.\/\.github\/workflows\/pr-review-main-leg\.yml # zizmor: ignore\[self-repository\]$/m, job);
+    assert.match(jobText(job), /^ {4}uses: \.\/\.github\/workflows\/pr-review-main-leg\.yml # zizmor: ignore\[self-repository\] see docs\/conventions\/pr-pipeline\/README\.md#zizmor-self-repository-ignores$/m, job);
     assert.match(jobText(job), /^ {4}cache-mode: read$/m, job);
     assert.equal(callerMap(job, "with")["job-id"], job, job);
   }
@@ -1639,7 +1639,7 @@ test("every leg calls the reusable leg workflow and sync-credential-legs passes 
   assert.match(legText, /^on:\n {2}workflow_call:/m);
   assert.deepEqual(legWf.ids, ["review"]);
   for (const job of LEGS) {
-    assert.match(jobText(job), /^ {4}uses: \.\/\.github\/workflows\/pr-review-main-leg\.yml # zizmor: ignore\[self-repository\]$/m, job);
+    assert.match(jobText(job), /^ {4}uses: \.\/\.github\/workflows\/pr-review-main-leg\.yml # zizmor: ignore\[self-repository\] see docs\/conventions\/pr-pipeline\/README\.md#zizmor-self-repository-ignores$/m, job);
   }
   const sync = fileURLToPath(new URL("../../../scripts/sync-credential-legs.mjs", import.meta.url));
   const run = spawnSync(process.execPath, [sync, "--check"], { encoding: "utf8" });

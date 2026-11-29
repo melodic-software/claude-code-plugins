@@ -56,7 +56,7 @@ jobs:
           persist-credentials: false
 
       - name: Post the not-run check run
-        uses: ./.base/.github/actions/report-pr-unblock-not-run # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/report-pr-unblock-not-run # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           activity: ${{ inputs.activity }}
           extra-activity: ${{ inputs.extra-activity }}
@@ -71,6 +71,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token

@@ -61,7 +61,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -109,7 +109,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
           outside: ${{ steps.download-range.outcome != 'skipped' && 'download-range:actions/runs/artifacts' || '' }}
@@ -235,7 +235,7 @@ jobs:
 
       - name: Resolve the model
         id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: verify-pr
           base-path: .base
@@ -269,7 +269,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -451,7 +451,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -511,7 +511,7 @@ jobs:
 
       - name: Resolve the model
         id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: verify-pr
           base-path: .base
@@ -552,7 +552,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -703,7 +703,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -761,7 +761,7 @@ jobs:
 
       - name: Resolve the model
         id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: verify-pr
           base-path: .base
@@ -801,7 +801,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -940,7 +940,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1023,7 +1023,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --prefix .github/actions/resolve-config
 
       - name: Isolate the runner
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: true
 
@@ -1141,7 +1141,7 @@ jobs:
 
       - name: Resolve the model
         id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: verify-pr
           base-path: .base
@@ -1200,7 +1200,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -1384,7 +1384,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1444,7 +1444,7 @@ jobs:
 
       - name: Resolve the model
         id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: verify-pr
           base-path: .base
@@ -1510,7 +1510,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -1663,7 +1663,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -1721,7 +1721,7 @@ jobs:
 
       - name: Resolve the model
         id: models
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: verify-pr
           base-path: .base
@@ -1786,7 +1786,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
@@ -1927,7 +1927,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
@@ -2021,6 +2021,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token

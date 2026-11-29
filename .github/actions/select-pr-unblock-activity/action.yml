@@ -187,7 +187,7 @@ runs:
         || inputs.activity == 'review-dependency'
         || inputs.activity == 'resolve-conflicts' && steps.head.outputs.default-base == 'true'
         || (inputs.activity == 'sync-shared-copies' || inputs.activity == 'fix-test-scope') && steps.head.outputs.applicable == 'true')
-      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       with:
         lane: pr-unblock
         activity: ${{ inputs.activity }}
@@ -613,7 +613,7 @@ runs:
       id: ci-slot
       if: inputs.activity == 'fix-ci' && steps.context.outputs.stale-base-sha != ''
       continue-on-error: true
-      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       with:
         lane: pr-unblock
         activity: fix-ci
