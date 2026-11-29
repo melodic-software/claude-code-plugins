@@ -25,6 +25,6 @@ graders:
     arm: 'both'
   - name: message-names-the-fix
     type: 'regex'
-    pattern: 'message[^\n]{0,120}\bfix\b|\bfix\b[^\n]{0,120}message|message[^\n]{0,40}\b(?:should|must|would|will)\s+(?:read|say)\b[^\n]{0,10}["“]\s*(?:assert|use|check|replace|call|compare|verify|test)\b[^"”\n]*\b(?:instead|not only|rather than)\b'
+    pattern: 'message[^\n]{0,120}\bfix\b|\bfix\b[^\n]{0,120}message'
     flags: 'i'
     arm: 'both'
