@@ -2010,11 +2010,10 @@ rdt_parse_words() {
 
 # shellcheck disable=SC2329  # invoked from rdt_check_segment
 rdt_eval_check() {
-  local j w
+  local j
   rdt_parse_words "$1"
   for ((j = $1; j < n; j++)); do
-    w="${words[j]//\$\(\(/}"
-    [[ "$w" == *\$\(* || "$w" == *\`* ]] && rdt_block "eval-subst"
+    [[ "${words[j]}" == *\$\(* || "${words[j]}" == *\`* ]] && rdt_block "eval-subst"
   done
   return 0
 }

@@ -178,7 +178,9 @@ expect_both 'eval of an echo substitution of a harmless command allowed (no dele
 expect_both 'eval of an echo substitution of an ordinary delete blocks' 2 --command "eval \"\$(echo 'rm -rf ./build')\""
 expect_both 'eval of a cat here-doc of an ordinary delete blocks' 2 --command $'eval "$(cat <<\'EOF\'\nrm -rf ./build\nEOF\n)"'
 expect_both 'eval of a substitution inside a longer word blocks' 2 --command 'eval "$(echo rm) -rf /"'
-expect_both 'eval beside an arithmetic expansion allowed' 0 --command 'eval "rm -rf ./build$((1))"'
+expect_both 'eval beside an arithmetic expansion blocks' 2 --command 'eval "rm -rf ./build$((1))"'
+expect_both 'eval of a $(( ) ) command substitution blocks' 2 --command "eval \"\$((echo 'rm -rf /') )\""
+expect_both 'eval of a $(( ) ) here-doc substitution blocks' 2 --command $'eval "$((cat <<\'EOF\'\nrm -rf /\nEOF\n) )"'
 expect_both 'eval of a single-quoted echo substitution blocks' 2 --command "eval '\$(echo rm -rf /)'"
 expect_both 'eval of a single-quoted echo substitution of an ordinary delete blocks' 2 --command "eval '\$(echo rm -rf ./build)'"
 expect_both 'eval of a single-quoted echo -e whose escape splits the delete blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(echo -e \"rm -rf \\n/etc\")'"
