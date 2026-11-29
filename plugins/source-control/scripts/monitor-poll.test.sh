@@ -28,7 +28,7 @@ mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
 cp -p "$SRC" "$SCRIPT_DIR/../skills/pull-request/scripts/target-repo.sh" \
   "$SCRIPT_DIR/../skills/pull-request/scripts/pr-verify-run.jq" "$PLUGIN/skills/pull-request/scripts/"
 export MP_FIXTURES="$SCRIPT_DIR/fixtures/monitor-poll"
-cp -p "$SCRIPT_DIR/../lib/github-remote.sh" "$PLUGIN/lib/"
+cp -p "$SCRIPT_DIR/../lib/github-remote.sh" "$SCRIPT_DIR/../lib/gh.sh" "$PLUGIN/lib/"
 POLL="$PLUGIN/skills/pull-request/scripts/monitor-poll.sh"
 
 cat >"$BIN/gh" <<'STUB'
@@ -449,6 +449,19 @@ assert_contains "--verdict: says the base branch runs no pr-verify" "$(run_poll 
 
 assert_eq "poll script runs no rm" "" "$(grep -nE '(^|[^[:alnum:]_-])rm([^[:alnum:]_-]|$)' "$SRC")"
 assert_eq "poll script makes no temp file" "" "$(grep -n 'mktemp' "$SRC")"
+
+SEAM="$TEST_TMPDIR/seam"
+mkdir -p "$SEAM/path" "$SEAM/fx"
+cp -p "$BIN/gh" "$SEAM/gh-on-seam"
+printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM/path/gh"
+chmod +x "$SEAM/path/gh"
+runs_json a >"$SEAM/fx/checks.1"
+echo 9 >"$SEAM/fx/merged_at"
+(cd "$TEST_TMPDIR" && FX="$SEAM/fx" TMPDIR="$POLL_TMP" PATH="$SEAM/path:$PATH" SOURCE_CONTROL_GH="$SEAM/gh-on-seam" \
+  timeout 60 bash "$POLL" --pr 7 --repo owner/repo --snapshot "$SEAM/snap" >/dev/null 2>&1)
+assert_exit "SOURCE_CONTROL_GH: the snapshot is read while the gh on PATH fails" 0 "$?"
+assert_contains "SOURCE_CONTROL_GH: the named gh answered the PR read" "$(cat "$SEAM/fx/calls" 2>/dev/null)" "repos/owner/repo/pulls/7"
+assert_contains "SOURCE_CONTROL_GH: the snapshot holds the named gh's check" "$(cat "$SEAM/snap" 2>/dev/null)" "a: pass"
 
 FX5="$TEST_TMPDIR/fx5"
 mkdir -p "$FX5"

@@ -8,8 +8,8 @@ import { WIP_DEFAULTS } from "../../scripts/work-resolve-issue/limits.mjs";
 import { BLOCKER_READS, isHeld, listedStatusOf, main, readLaneWip, wipStatus } from "./check-wip-cap.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { standardsCheckout } from "../../scripts/lib/trusted-actors.fixtures.mjs";
-import { HUMAN_ID, mirroredStatusOf, STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "../resolve-config/read-status.fixtures.mjs";
-import { statusReader } from "../resolve-config/read-status.mjs";
+import { HUMAN_ID, STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "../resolve-config/read-status.fixtures.mjs";
+import { statusLabels } from "../resolve-config/read-status.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const AUTHOR = "author:app/melodic-automation-lanes";
@@ -25,7 +25,7 @@ const pr = ({ labels = [], body = "", ageHours = 1, number } = {}) => ({
   created_at: new Date(NOW - ageHours * HOUR).toISOString(),
 });
 
-function searchApi({ open = [], merged = 0, admitted = 0, queued = [], incomplete = false, heads = {}, blockedBy = {}, failQueuedPage = null } = {}) {
+function searchApi({ open = [], merged = 0, admitted = 0, queued = [], incomplete = false, heads = {}, blockedBy = {} } = {}) {
   const paths = [];
   const github = async (method, path) => {
     paths.push(`${method} ${path}`);
@@ -46,20 +46,6 @@ function searchApi({ open = [], merged = 0, admitted = 0, queued = [], incomplet
       }
       return { number: Number(pull[1]), head: { ref: head } };
     }
-    if (/^\/repos\/[^/]+\/[^/]+\/issues$/.test(url.pathname)) {
-      const page = Number(url.searchParams.get("page"));
-      if (queued instanceof Error) {
-        throw queued;
-      }
-      if (page === failQueuedPage) {
-        throw new Error(`GET ${path} failed with status 502`);
-      }
-      if (!Array.isArray(queued)) {
-        return {};
-      }
-      const size = Number(url.searchParams.get("per_page"));
-      return queued.slice((page - 1) * size, page * size);
-    }
     const q = url.searchParams.get("q");
     const answer = q.includes("is:merged") ? merged : q.includes("created:") ? admitted : open;
     if (answer instanceof Error) {
@@ -72,10 +58,28 @@ function searchApi({ open = [], merged = 0, admitted = 0, queued = [], incomplet
     }
     return answer === null ? {} : { total_count: answer, incomplete_results: incomplete, items: [] };
   };
-  return { github, paths };
+  return { github, paths, statusOf: listedQueued(queued) };
 }
 
-const read = (answers, extra = {}) => readLaneWip(searchApi(answers).github, { repo: REPO, now: NOW, windowHours: 24, ...extra });
+function listedQueued(queued) {
+  const statusOf = async (_number, names) => names;
+  statusOf.queued = async () => {
+    if (queued instanceof Error) {
+      throw queued;
+    }
+    return Array.isArray(queued)
+      ? queued
+          .filter((item) => !item.pull_request)
+          .map((item) => ({ number: item.number, names: statusLabels("agent-ready", (item.labels ?? []).map((label) => label?.name).filter((name) => typeof name === "string"), STATUS_CONFIG) }))
+      : null;
+  };
+  return statusOf;
+}
+
+const read = (answers, extra = {}) => {
+  const { github, statusOf } = searchApi(answers);
+  return readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24, statusOf, ...extra });
+};
 const status = (reads, wip = {}, limits = LIMITS) => wipStatus(reads, { limits, wip: { ...WIP, ...wip }, now: NOW });
 
 test("each hold label holds a PR: needs-human or do-not-merge; the body holds nothing", () => {
@@ -104,12 +108,12 @@ test("near misses do not hold a PR", () => {
   assert.equal(isHeld({ labels: null, body: null }), false);
 });
 
-test("the reads are three serial searches for the lanes App's PRs, then the issues listing of open agent-ready issues, oldest first", async () => {
-  const { github, paths } = searchApi({ open: [pr()], merged: 5, admitted: 3 });
-  await readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24 });
+test("the reads are three serial searches for the lanes App's PRs, and no label listing", async () => {
+  const { github, paths, statusOf } = searchApi({ open: [pr()], merged: 5, admitted: 3 });
+  await readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24, statusOf });
   const queries = paths.map((path) => new URL(path.slice("GET ".length), "https://api.github.com"));
-  assert.equal(queries.length, 4);
-  assert.ok(queries.slice(0, 3).every((url) => url.pathname === "/search/issues"));
+  assert.equal(queries.length, 3);
+  assert.ok(queries.every((url) => url.pathname === "/search/issues"));
   assert.deepEqual(
     queries.slice(0, 3).map((url) => url.searchParams.get("q")),
     [
@@ -118,11 +122,9 @@ test("the reads are three serial searches for the lanes App's PRs, then the issu
       `repo:${REPO} is:pr ${AUTHOR} created:>=2026-10-17T12:00:00Z`,
     ],
   );
-  assert.equal(queries[3].pathname, `/repos/${REPO}/issues`);
-  assert.deepEqual(Object.fromEntries(queries[3].searchParams), { labels: "agent-ready", state: "open", sort: "created", direction: "asc", per_page: "100", page: "1" });
 });
 
-test("the queued listing leaves out pull requests and hold labels in any case, in listing order", async () => {
+test("the queued listing leaves out pull requests and the host-run and attended labels in any case, and a status label holds nothing", async () => {
   const queued = [
     { number: 1 },
     { number: 2, pull_request: {} },
@@ -136,62 +138,9 @@ test("the queued listing leaves out pull requests and hold labels in any case, i
     { number: 10, labels: [{ name: "attended" }] },
   ];
   const reads = await read({ merged: 24, queued });
-  assert.deepEqual(reads.queued, [1, 7, 8]);
+  assert.deepEqual(reads.queued, [1, 3, 4, 5, 6, 7, 8]);
   assert.equal(reads.queuedUnlisted, 0);
-  assert.equal(status(reads).queued_issues, 3);
-});
-
-const fieldRead = (fields, queued) => {
-  const { github } = searchApi({ merged: 24, queued });
-  const fielded = withFields(github, fields);
-  const statusOf = statusReader({ github: fielded, repository: REPO, config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} });
-  return readLaneWip(fielded, { repo: REPO, now: NOW, windowHours: 24, statusOf });
-};
-
-test("a field that mirrors the labels changes no queued answer", async () => {
-  const queued = [
-    { number: 1 },
-    { number: 2, pull_request: {} },
-    { number: 3, labels: [{ name: "needs-human" }] },
-    { number: 4, labels: [{ name: "Needs-Owner-Decision" }] },
-    { number: 5, labels: [{ name: "needs-owner-decision" }] },
-    { number: 6, labels: [{ name: "needs-reporter-info" }] },
-    { number: 7, labels: [{ name: "agent-ready" }, { name: "priority: high" }, null, { name: 7 }] },
-    { number: 8, labels: [{ name: "status: ready" }] },
-    { number: 9, labels: [{ name: "agent-ready" }, { name: "needs-spec" }] },
-  ];
-  const reads = await read({ merged: 24, queued }, { statusOf: mirroredStatusOf });
-  assert.deepEqual(reads.queued, [1, 7, 8]);
-});
-
-test("a hold in the Work status field the labels lack keeps an issue out of the queue", async () => {
-  const queued = [
-    { number: 1, labels: [{ name: "agent-ready" }] },
-    { number: 2, labels: [{ name: "agent-ready" }, { name: "needs-human" }] },
-    { number: 3, labels: [{ name: "agent-ready" }] },
-  ];
-  const reads = await fieldRead({ 1: { state: "needs-human" }, 2: { state: "agent-ready" } }, queued);
-  assert.deepEqual(reads.queued, [3]);
-});
-
-test("a queued issue whose Work status field is unset, or set by another account, is judged by its labels", async () => {
-  const queued = [
-    { number: 1, labels: [{ name: "agent-ready" }] },
-    { number: 2, labels: [{ name: "agent-ready" }] },
-  ];
-  const reads = await fieldRead({ 2: { state: "needs-human", setter: STRANGER_ID } }, queued);
-  assert.deepEqual(reads.queued, [1, 2]);
-});
-
-test("a queued issue whose Work status field read fails counts as queued", async () => {
-  const queued = [
-    { number: 1, labels: [{ name: "agent-ready" }] },
-    { number: 2, labels: [{ name: "agent-ready" }] },
-    { number: 3, labels: [{ name: "agent-ready" }] },
-  ];
-  const reads = await fieldRead({ 2: new Error("HTTP 502"), 3: { state: "needs-human" } }, queued);
-  assert.deepEqual(reads.queued, [1, 2]);
-  assert.equal(reads.queuedUnlisted, 0);
+  assert.equal(status(reads).queued_issues, 7);
 });
 
 const fieldListing = (issues, { fail = false, fields = {} } = {}) => {
@@ -248,7 +197,7 @@ test("with a Work status listing, the field decides which issues are queued, old
     { number: 7, createdAt: "2026-10-06T00:00:00Z", field: { state: "agent-ready", setter: STRANGER_ID } },
   ]);
   const result = await reads();
-  assert.deepEqual(result.queued, [1, 3, 5]);
+  assert.deepEqual(result.queued, [1, 5, 4], "a status label neither queues nor holds; only the field does");
   assert.equal(result.queuedUnlisted, 0);
   assert.equal(paths.filter((path) => path.startsWith(`GET /repos/${REPO}/issues?`)).length, 0);
 });
@@ -258,20 +207,10 @@ test("a Work status listing that fails leaves the queued count unread", async ()
   assert.equal((await reads()).queued, null);
 });
 
-test("the queued listing pages until a short page, counting pull requests toward the page size", async () => {
-  const queued = Array.from({ length: 150 }, (_, i) => (i % 10 === 0 ? { number: i + 1, pull_request: {} } : { number: i + 1 }));
-  const { github, paths } = searchApi({ merged: 24, queued });
-  const reads = await readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24 });
-  assert.equal(paths.filter((path) => path.startsWith(`GET /repos/${REPO}/issues?`)).length, 2);
-  assert.equal(reads.queued.length, 135);
-  assert.deepEqual(reads.queued.slice(0, 3), [2, 3, 4]);
-});
-
-test("a failed page or an answer that is no list leaves the queued count unread, so admissions read fail-open", async () => {
-  const many = Array.from({ length: 150 }, (_, i) => ({ number: i + 1 }));
-  for (const answers of [{ queued: many, failQueuedPage: 2 }, { queued: many, failQueuedPage: 1 }, { queued: null }]) {
+test("a failed Work status listing, or none, leaves the queued count unread, so admissions read fail-open", async () => {
+  for (const answers of [{ queued: new Error("GraphQL answered 502") }, { queued: null }]) {
     const reads = await read({ merged: 24, ...answers });
-    assert.equal(reads.queued, null, JSON.stringify(answers.failQueuedPage));
+    assert.equal(reads.queued, null, String(answers.queued));
     assert.equal(reads.searchIncomplete, false);
     const result = status(reads, { "pause-from": "2026-10-01" });
     assert.equal(result.queued_issues, null);
@@ -281,8 +220,8 @@ test("a failed page or an answer that is no list leaves the queued count unread,
 
 test("the open listing pages until a short page", async () => {
   const open = Array.from({ length: 150 }, () => pr());
-  const { github, paths } = searchApi({ open });
-  const reads = await readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24 });
+  const { github, paths, statusOf } = searchApi({ open });
+  const reads = await readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24, statusOf });
   assert.equal(reads.open.length, 150);
   assert.equal(paths.filter((path) => path.includes("is%3Apr%20is%3Aopen")).length, 2);
 });
@@ -427,8 +366,8 @@ test("blocker reads skip issues a lane PR names, stop at BLOCKER_READS, and a fa
   const many = Array.from({ length: BLOCKER_READS + 5 }, (_, i) => i + 1);
   const blockedBy = Object.fromEntries(many.map((n) => [n, [blocker(1000 + n)]]));
   blockedBy[2] = new Error("GET failed with status 502");
-  const { github, paths } = searchApi({ open: [pr({ body: "Closes #1" })], merged: 24, queued: issues(...many), blockedBy });
-  const reads = await readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24 });
+  const { github, paths, statusOf } = searchApi({ open: [pr({ body: "Closes #1" })], merged: 24, queued: issues(...many), blockedBy });
+  const reads = await readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24, statusOf });
   const depReads = paths.filter((path) => path.includes("/dependencies/blocked_by"));
   assert.equal(depReads.length, BLOCKER_READS);
   assert.ok(!depReads.some((path) => path.includes("/issues/1/")), "a named issue costs no read");
@@ -453,8 +392,8 @@ test("queued work is the agent-ready issues no open lane PR names first, plus th
 
 test("a lane PR whose edited body names no issue still takes its issue out of the queue by its head branch", async () => {
   const open = [pr({ number: 50, body: "Closes #1" }), pr({ number: 51, body: "Edited by a person.\n\nCloses #3" })];
-  const { github, paths } = searchApi({ open, merged: 24, queued: issues(1, 2, 3), heads: { 51: "work-resolve-issue/issue-3-123-1" } });
-  const result = status(await readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24 }));
+  const { github, paths, statusOf } = searchApi({ open, merged: 24, queued: issues(1, 2, 3), heads: { 51: "work-resolve-issue/issue-3-123-1" } });
+  const result = status(await readLaneWip(github, { repo: REPO, now: NOW, windowHours: 24, statusOf }));
   assert.equal(result.queued_issues, 1);
   assert.deepEqual(
     paths.filter((path) => path.includes("/pulls/")),
@@ -513,22 +452,6 @@ test("over the queued cap new admissions pause only on or after pause-from, and 
   assert.equal(under.admission_open, true);
   assert.equal(under.admission_room, 1);
   assert.equal(status(await read({ merged: 48, queued: issues(1, 2, 3) }), { "pause-from": "2026-10-01" }).admission_room, 36);
-});
-
-test("past the listing's 10 pages, an unlisted queued issue still counts and admissions pause", async () => {
-  const queued = issues(...Array.from({ length: 1050 }, (_, i) => i + 1));
-  const reads = await read({ open: [pr({ body: "Closes #1" })], merged: 0, queued });
-  assert.equal(reads.queued.length, 1000);
-  assert.equal(reads.queuedUnlisted, 1);
-  const result = status(reads, { "pause-from": "2026-10-01" }, { ...LIMITS, "admission-min-per-hour": 100 });
-  assert.equal(result.queued_cap, 2400);
-  assert.equal(result.queued_issues, 1000);
-  assert.equal(result.queued_truncated, true);
-  assert.equal(result.queued_over, true);
-  assert.equal(result.admission_open, false);
-  assert.equal(result.admission_room, 0);
-  const listed = status(await read({ merged: 0, queued: issues(1, 2) }), { "pause-from": "2026-10-01" });
-  assert.equal(listed.queued_truncated, false);
 });
 
 test("a queued read that fails leaves admissions open and touches no run pause", async () => {
@@ -637,7 +560,7 @@ async function runMain(answers, extraEnv = {}, config) {
   const fromQueued = () =>
     (Array.isArray(answers.queued) ? answers.queued : [])
       .filter((item) => !item.pull_request)
-      .map((item) => ({ number: item.number, createdAt: "2026-10-01T00:00:00Z", labels: { nodes: [...(item.labels ?? []), { name: "agent-ready" }] }, issueFieldValues: { nodes: [] }, timelineItems: { nodes: [] } }));
+      .map((item) => ({ ...listedNode(item.number, "agent-ready"), labels: { nodes: item.labels ?? [] } }));
   const listed = async (method, path, body, ...rest) => {
     if (method === "POST" && path === "/graphql" && String(body?.query).includes("issues(states: OPEN")) {
       if (answers.queued instanceof Error) throw answers.queued;
@@ -956,7 +879,7 @@ test("pick-slot reads only what the pause needs; admitting jobs read everything"
   assert.deepEqual(Object.keys(pickSlot.outputs).filter((key) => /wip|admission/.test(pickSlot.outputs[key])), ["capped"]);
 });
 
-test("a routed agent-ready issue takes no queued room on the label listing; an ordinary one still does", async () => {
+test("a routed agent-ready issue takes no queued room; an ordinary one still does", async () => {
   const room = async (queued) => status(await read({ merged: 24, queued }), { "pause-from": "2026-10-01" });
   const none = await room([]);
   const routed = await room([{ number: 2, labels: [{ name: "spec-container" }] }, { number: 3, labels: [{ name: "wayfind: decision" }] }]);

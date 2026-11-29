@@ -3845,7 +3845,7 @@ before it reaches the default branch. Residuals, accepted by the owner:
 
 The paths `.github/CODEOWNERS` lists with no owner are the synced pyright data file and the
 synced caller workflow
-`pr-check-managed-files-hosted.yml`. The required `check-managed-files` job in `ci-status` fails
+`pr-check-managed-files-hosted.yml`. The managed-files guard step in the required `check-plugins` job fails
 any hand edit or deletion of them. The hosted review callers (`pr-review-hosted.yml`,
 `pr-review-security-hosted.yml`) are locally owned, so `/.github/workflows/**` owns them.
 `pr-merge` refuses a PR that touches a path `merge.diff-check.denied-paths` lists and leaves it

@@ -68,5 +68,5 @@ install.
 - Exit 126 or 127 where the mistake is usually means the command did not run; the script warns,
   and the warning means unproven.
 - A check that fails on the current code only because existing violations remain is not wrong:
-  report the proof as pending the cleanup or the ratchet the proposal offers (section 6), and rerun
+  report the proof as pending the cleanup or the ratchet the proposal offers (never both), and rerun
   it once that lands.

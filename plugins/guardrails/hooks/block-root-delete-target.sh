@@ -214,6 +214,11 @@ rdt_block() {
         'BLOCKED: decoded text (base64 -d, base32 -d, basenc -d, xxd -r or [Convert]::FromBase64String) is run as a command, by a shell, eval, source, Invoke-Expression or a substitution in command position, so this guard cannot read what would run.' \
         'Fix: decode to a file, read it, and run the commands it holds as commands of their own.'
       ;;
+    eval-subst)
+      printf -v msg '%s\n' \
+        'BLOCKED: eval runs the output of a command substitution, which this guard does not read, so a delete inside it cannot be ruled out.' \
+        "Fix: run the commands themselves instead of through eval and \$(...) or backticks."
+      ;;
     encoded-unreadable)
       printf -v msg '%s\n' \
         'BLOCKED: this -EncodedCommand is not a literal base64 string of UTF-16LE text this guard can read (printable ASCII, tab and line breaks), so a delete inside it cannot be ruled out.' \
@@ -2003,6 +2008,16 @@ rdt_parse_words() {
   rdt_parse "$text"
 }
 
+# shellcheck disable=SC2329  # invoked from rdt_check_segment
+rdt_eval_check() {
+  local j
+  rdt_parse_words "$1"
+  for ((j = $1; j < n; j++)); do
+    [[ "${words[j]}" == *\$\(* || "${words[j]}" == *\`* ]] && rdt_block "eval-subst"
+  done
+  return 0
+}
+
 # shellcheck disable=SC2329  # invoked from rdt_segment, the hook::bash_parse_segments callback
 rdt_check_segment() {
   local rdt_depth=$((rdt_depth + 1))
@@ -2304,7 +2319,7 @@ rdt_check_segment() {
   fi
 
   if [[ "$base" == "eval" ]] && ((i + 1 < n)); then
-    rdt_parse_words "$((i + 1))"
+    rdt_eval_check "$((i + 1))"
     return 0
   fi
 

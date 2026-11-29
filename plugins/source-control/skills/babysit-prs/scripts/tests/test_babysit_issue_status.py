@@ -591,7 +591,7 @@ class TheConfigBlock(unittest.TestCase):
         self.assertEqual((status.hold_states, status.ready_state), (("a",), "b"))
         self.assertEqual(
             policy.status_label_names("c", ["x", "y", "w"], status),
-            ["x", "y", "w", "z"],
+            ["w", "z"],
         )
         issue = issue_node(labels=[])
         reader = policy.IssueStatusReader(REPO, status)
@@ -737,15 +737,13 @@ class TheLaneGate(StatusCase):
             self.both(live_config()), ("closing-issue-status-unreadable",) * 2
         )
 
-    def test_a_hold_label_still_refuses_whatever_the_field_says(self) -> None:
+    def test_a_hold_label_holds_nothing_the_field_does_not(self) -> None:
         self.labels(["needs-human"])
         self.gh.graphql["PolicyIssueStatus"] = answer(
             "ready", setter(HUMAN_ID, "kyle-sexton", "User")
         )
-        self.assertEqual(
-            self.both(live_config()), ("closing-issue-held:needs-human",) * 2
-        )
-        self.assertFalse(any("PolicyIssueStatus" in " ".join(c) for c in self.gh.calls))
+        self.assertEqual(self.both(live_config()), (None, None))
+        self.assertTrue(any("PolicyIssueStatus" in " ".join(c) for c in self.gh.calls))
 
     def test_no_block_reads_no_field_and_no_trusted_list(self) -> None:
         self.assertIsNone(policy.issue_status_reader(REPO, None))
@@ -756,24 +754,24 @@ class TheLaneGate(StatusCase):
 
 
 class TheStatusLabels(unittest.TestCase):
-    """read-status.mjs statusLabels: the field's state decides; queue-state
-    labels give way to it, hold labels and agent-ready stay. Expected values
-    are the JS reader's output for the same inputs."""
+    """read-status.mjs statusLabels: the field's state alone decides; every
+    mapped label, hold labels and agent-ready included, gives way to it.
+    Expected values are the JS reader's output for the same inputs."""
 
     def test_the_field_decides_as_statusLabels_does(self) -> None:
         config = live_config()
         for state, names, want in (
-            (None, ["status: ready"], ["status: ready"]),
+            (None, ["status: ready", "bug"], ["bug"]),
             ("confirmed", ["status: ready"], ["status: confirmed"]),
             ("needs-spec", ["status: ready"], ["needs-spec"]),
-            ("needs-spec", ["needs-human"], ["needs-human", "needs-spec"]),
+            ("needs-spec", ["needs-human"], ["needs-spec"]),
             ("confirmed", ["bug"], ["bug", "status: confirmed"]),
             ("needs-triage", ["bug"], ["bug", "needs-triage"]),
             ("agent-ready", ["status: ready", "agent-ready"], ["agent-ready"]),
             (
                 "ready",
                 ["Status: Confirmed", "needs-human"],
-                ["needs-human", "status: ready"],
+                ["status: ready"],
             ),
             ("ready", ["status: ready"], ["status: ready"]),
         ):

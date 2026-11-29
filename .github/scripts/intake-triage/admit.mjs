@@ -1194,7 +1194,7 @@ export async function admissionFacts({ github, repository, number, issue, rules,
   const parentHolds = statusOf && typed && parent !== null && here(parent.repository_url, repository) ? await statusOf(parent.number, names(parent.labels)) : undefined;
   const parentEvents = parentHolds && (() => statusOf.events(parent.number));
   const decisionOpen =
-    typed && parent !== null && carried(names(parent.labels), DECISION_LABELS) ? await parentDecisionOpen({ github, repository, parent, humans, appId, events: parentEvents }) : undefined;
+    typed && parent !== null && carried(parentHolds ?? names(parent.labels), DECISION_LABELS) ? await parentDecisionOpen({ github, repository, parent, humans, appId, events: parentEvents }) : undefined;
   const isPublic = (await github("GET", `/repos/${repository}`))?.visibility === "public";
   const subIssues = await openSubIssues(github, base, issue);
   const sources = sourceLabels(issue.labels);

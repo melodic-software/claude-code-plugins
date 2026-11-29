@@ -198,6 +198,39 @@ both limits when presenting the number.
 The report proposes no cap. The owner records the cap as a decision from the report before any
 change adds the setting or enforces it.
 
+## Lifecycle map columns
+
+`lifecycle-columns.mjs` produces the Work per run and Skill use columns of the
+[lifecycle map](../../docs/conventions/lifecycle-map/README.md). It prints one JSON object with a
+`cell` per task, keyed `<workflow file>` or `<workflow file> <activity>`; a person pastes the
+cells into the map's rows, so a rerun never edits the map.
+
+```bash
+node scripts/lane-transcripts/lifecycle-columns.mjs work --since 2026-11-22 --until 2026-11-28
+node scripts/lane-transcripts/lifecycle-columns.mjs skills --sink "$HOME/.local/share/lane-transcripts"
+```
+
+Both take `--since` and `--until` (`YYYY-MM-DD`, inclusive); the default is the 7 days ending
+today in UTC, the time CI keeps a transcript artifact, so both columns cover one window.
+
+- `work` needs only `gh`, and a lane can run it. For every workflow with completed runs in the
+  window it counts them and takes the median wall time of the newest 100 (the Actions runs API).
+  For a workflow in `LANE_WORKFLOWS` it reads the lane-outcome records of its newest `--runs` (5)
+  record-bearing runs from their check runs' annotations, trying up to 5 runs per run read and
+  listing older pages of the window when the newest 100 run out, sums each run's records per
+  activity (GitHub calls once per job `spanId`, since every record of a job carries the job's
+  count), and reports the median turns, model time, cost, tokens and GitHub calls, and the
+  models. The `cell` leaves the cost out, since the map is a doc
+  ([cost claims](../../.claude/rules/cost-claims.md)). A fork's run is not read. It stops at `--budget` (600) `gh` calls and keeps what it read, or at the first rate limit,
+  exiting 1. Set `LANE_TRANSCRIPTS_GH` to a path to spawn that binary in place of `gh`, such as
+  a wrapper that meters calls.
+- `skills` counts, per lane and activity, each Skill tool call's skill and each Agent or Task tool
+  call's subagent type in the transcripts `pull` already opened into the sink. It never opens a
+  sealed file and never reads the private key; only names that look like a skill or agent name
+  are printed, any other value counts as `(unnamed)`, and no transcript text or path is printed.
+  It refuses to run, exiting 2, when `CI` or `GITHUB_ACTIONS` is set: it is the attended local
+  step, run on the machine that holds the sink.
+
 ## Retention
 
 Every pull, and `prune`, applies it in this order:
