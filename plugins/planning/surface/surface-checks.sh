@@ -119,6 +119,10 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     bash "$here/round.sh" --dir "$1" apply --file "$2"
   }
   port_of() { sed -n 's/^PORT=//p' "$1/.interview-session.env" | tr -d '\r'; }
+  leave_and_stop() {
+    pw goto about:blank >/dev/null 2>&1
+    bash "$here/round.sh" --dir "$1" stop >/dev/null 2>&1
+  }
   run_code() {
     local start=$SECONDS
     pw run-code --filename "$(script_path "$1")" >"$2" 2>&1
@@ -226,7 +230,7 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     handler=$!
     run_code "$tmp/ui_c6.js" "$tmp/ui_c6.out"
     wait "$handler" 2>/dev/null
-    bash "$here/round.sh" --dir "$f" stop >/dev/null 2>&1
+    leave_and_stop "$f"
     for n in 4 5 6; do grade "ui_c.$n" "$tmp/ui_c$n.out"; done
   }
 
@@ -249,7 +253,7 @@ live = [r for r in rows if r[1] != "withdrawn"]
 print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in live), **{r[4].split("]")[0].lstrip("["): r[1] for r in rows}}))' "$tmp/s3-ledger.md")
     sed "s/__PORT__/$sport/; s/__PHASE__/8/; s/__LEDGER__/$ledger/" tests/ui_c.js >"$tmp/ui_c8.js"
     run_code "$tmp/ui_c8.js" "$tmp/ui_c8.out"
-    bash "$here/round.sh" --dir "$sd" stop >/dev/null 2>&1
+    leave_and_stop "$sd"
 
     for n in 9 10; do
       x="$tmp/x$n"
@@ -260,7 +264,7 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
       xport=$(port_of "$x")
       sed "s/__PORT__/$xport/; s/__PHASE__/$n/" tests/ui_c.js >"$tmp/ui_c$n.js"
       run_code "$tmp/ui_c$n.js" "$tmp/ui_c$n.out"
-      bash "$here/round.sh" --dir "$x" stop >/dev/null 2>&1
+      leave_and_stop "$x"
     done
     for n in 7 8 9 10; do grade "ui_c.$n" "$tmp/ui_c$n.out"; done
   }
@@ -272,7 +276,7 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
     gport=$(port_of "$g")
     sed "s/__PORT__/$gport/" tests/ui_e.js >"$tmp/ui_e.js"
     run_code "$tmp/ui_e.js" "$tmp/ui_e.out"
-    bash "$here/round.sh" --dir "$g" stop >/dev/null 2>&1
+    leave_and_stop "$g"
     grade ui_e "$tmp/ui_e.out"
   }
 
@@ -400,7 +404,7 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
     jtime restart bash "$here/round.sh" --dir "$j" ensure-running --port 0 >/dev/null
     [[ "$(port_of "$j")" == "$jport" ]] || bad "journey: stop then ensure-running changed the port"
     jrun 20
-    bash "$here/round.sh" --dir "$j" stop >/dev/null 2>&1
+    leave_and_stop "$j"
     for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do grade "ui_journey.$n" "$tmp/uj$n.out"; done
     local k line=""
     for k in setup apply handle sleep restart; do
@@ -434,7 +438,7 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
     rapply "$l" "$l/ops/r3.json" '{"ops": [{"op": "revise", "id": "Q3", "title": "Should the build cache its dependencies between runs?", "short": "Dependency cache", "force": true}]}' >/dev/null || bad "live: title and short revise refused"
     grep -qE 'open: .*Q3 |Q3 .*to confirm' <<<"$(bash "$here/round.sh" --dir "$l" status)" && bad "live: status lists Q3 open or to confirm after the title and short revise"
     lrun 6
-    bash "$here/round.sh" --dir "$l" stop >/dev/null 2>&1
+    leave_and_stop "$l"
     for n in 1 2 3 4 5 6; do grade "ui_live.$n" "$tmp/ul$n.out"; done
   }
 
@@ -520,7 +524,7 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
     grun 26
     rapply "$pg" "$pg/ops/restate2.json" '{"ops": [{"op": "restate", "sections": {"goal": "Ship the release on Wednesday, with the release owner telling the team."}}]}' >/dev/null || bad "page: the second restate was refused"
     grun 27
-    bash "$here/round.sh" --dir "$pg" stop >/dev/null 2>&1
+    leave_and_stop "$pg"
     for n in $(seq 1 "$gphases"); do grade "ui_page.$n" "$tmp/up$n.out"; done
   }
 
