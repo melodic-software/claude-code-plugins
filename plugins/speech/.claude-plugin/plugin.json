@@ -35,6 +35,23 @@
       "default": "eleven_v4",
       "options": ["eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_v3", "eleven_v4"]
     },
+    "openai_model": {
+      "type": "string",
+      "title": "OpenAI model",
+      "description": "Model id the paid openai backend of a backend chain voices with. The value is used as written and never upgraded to a newer model.",
+      "default": "gpt-4o-mini-tts"
+    },
+    "openai_voice": {
+      "type": "string",
+      "title": "OpenAI voice",
+      "description": "Voice the openai backend uses when a run names none with --voice openai:NAME, such as marin or cedar.",
+      "default": "marin"
+    },
+    "openai_instructions": {
+      "type": "string",
+      "title": "OpenAI instructions",
+      "description": "Tone, pacing and intonation the openai backend asks the model for, such as: Calm and unhurried, with short pauses between sentences. Unset sends none."
+    },
     "model_dir": {
       "type": "directory",
       "title": "Kokoro model directory",

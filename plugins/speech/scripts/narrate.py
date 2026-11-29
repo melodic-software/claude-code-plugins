@@ -5,6 +5,7 @@ usage: pydeps.py run --data-dir DIR -- narrate.py --data-dir DIR [--model-dir DI
        [--voice NAME] [--speed X]
        pydeps.py run --data-dir DIR -- narrate.py ... --backend-chain NAME[,NAME...] [--voice BACKEND:VOICE]...
        [--command TEMPLATE] [--timeout S] [--allow-paid-voice] [--scan-pattern REGEX]...
+       [--openai-model M] [--openai-voice V] [--openai-instructions TEXT | --openai-instructions-file FILE]
 
 Every whitespace-separated token of the script is a word in words.json, with a start and end in seconds.
 
@@ -17,7 +18,8 @@ its remedy; 1 any other failure.
 With --backend-chain the backends are tried in order and one of them voices the whole script, so a video never mixes
 voices. A failed call (a non-zero exit, a network error) is retried after 1, 2 and 4 seconds (edge-tts: 5, 20 and 60),
 then the whole script goes to the next backend. A call that passes its hard timeout (--timeout), or a backend that cannot run at all (a
-missing package, model or key), goes to the next backend at once. voice.json records {backend, voice, attempts[]}; backend and voice are null when nothing was voiced.
+missing package, model or key), goes to the next backend at once. voice.json records {backend, voice, model, attempts[]};
+backend and voice are null when nothing was voiced, model is null for a backend that names none.
 A per-paragraph backend sends one request per blank-line separated paragraph, each with its own timeout and retries;
 the paragraphs' audio is joined into one narration.wav and their words moved onto its timeline. If any paragraph
 fails, everything that backend voiced is discarded and the whole script goes to the next backend. Its attempts
@@ -25,7 +27,8 @@ carry the paragraph's number, counted from 1.
   edge-tts    online, free; Microsoft's read-aloud endpoint; default voice en-US-AndrewNeural; needs ffmpeg;
               per paragraph
   kokoro      local; the backend above, with --speed, --data-dir and --model-dir
-  openai      online, paid; OPENAI_API_KEY; default voice marin; word times estimated
+  openai      online, paid; OPENAI_API_KEY; --openai-model (default gpt-4o-mini-tts), --openai-voice (default marin)
+              and --openai-instructions (tone and pacing; unset sends none); word times estimated
   elevenlabs  online, paid; ELEVENLABS_API_KEY in the environment (no vault-exec relaunch in a chain)
   command     --command TEMPLATE run without a shell, {script} the script file, {out} the WAV to write; its egress
               is unknown, so it counts as online; word times estimated
@@ -299,6 +302,13 @@ class Backend:
     timed: bool = False
     per_paragraph: bool = False
     retry_delays_s: tuple = RETRY_DELAYS_S
+    model: str | None = None
+
+
+def option(value, default=""):
+    """A plugin option handed over as '${user_config.<key>}': blank, or still unsubstituted, counts as unset."""
+    value = (value or "").strip()
+    return default if not value or value.startswith("${") else value
 
 
 def estimate_words(text, duration):
@@ -530,19 +540,22 @@ def edge_backend():
     )
 
 
-def openai_backend(env):
+def openai_backend(
+    env, model=OPENAI_MODEL, default_voice=OPENAI_VOICE, instructions=""
+):
     def voice(script, out_dir, name, timeout):
         key = env.get("OPENAI_API_KEY", "").strip()
         if not key:
             raise Unavailable("OPENAI_API_KEY is not set")
-        body = json.dumps(
-            {
-                "model": OPENAI_MODEL,
-                "input": script,
-                "voice": name,
-                "response_format": "pcm",
-            }
-        )
+        request = {
+            "model": model,
+            "input": script,
+            "voice": name,
+            "response_format": "pcm",
+        }
+        if instructions:
+            request["instructions"] = instructions
+        body = json.dumps(request)
         req = urllib.request.Request(
             f"https://{OPENAI_HOST}/v1/audio/speech",
             data=body.encode("utf-8"),
@@ -572,7 +585,7 @@ def openai_backend(env):
         wav = write_pcm_wav(out_dir / "narration.wav", pcm)
         return wav, estimate_words(script, wav_info(wav)[1])
 
-    return Backend("openai", voice, OPENAI_VOICE, paid=True)
+    return Backend("openai", voice, default_voice, paid=True, model=model)
 
 
 def elevenlabs_backend(env, data_flag):
@@ -606,12 +619,14 @@ def elevenlabs_backend(env, data_flag):
     return Backend("elevenlabs", voice, elevenlabs.DEFAULT_VOICE, paid=True, timed=True)
 
 
-def registry(command="", data_flag=None, model_dir=None, speed=1.0, env=None):
+def registry(
+    command="", data_flag=None, model_dir=None, speed=1.0, env=None, openai=None
+):
     env = os.environ if env is None else env
     found = (
         edge_backend(),
         kokoro_backend(data_flag, model_dir, speed),
-        openai_backend(env),
+        openai_backend(env, **(openai or {})),
         elevenlabs_backend(env, data_flag),
         command_backend(command),
     )
@@ -821,6 +836,7 @@ def run_chain(
             {
                 "backend": winner[0].name if winner else None,
                 "voice": winner[1] if winner else None,
+                "model": winner[0].model if winner else None,
                 "attempts": attempts,
             },
             indent=2,
@@ -833,8 +849,23 @@ def run_chain(
 
 
 def chain_main(a, out):
+    instructions = option(a.openai_instructions) or option(
+        a.openai_instructions_file.read_text(encoding="utf-8")
+        if a.openai_instructions_file
+        else ""
+    )
     chain = [n.strip() for n in a.backend_chain.split(",") if n.strip()]
-    backends = registry(a.command, a.data_dir, a.model_dir, a.speed)
+    backends = registry(
+        a.command,
+        a.data_dir,
+        a.model_dir,
+        a.speed,
+        openai={
+            "model": option(a.openai_model, OPENAI_MODEL),
+            "default_voice": option(a.openai_voice, OPENAI_VOICE),
+            "instructions": instructions,
+        },
+    )
     unknown = [n for n in chain if n not in backends]
     if not chain or unknown:
         sys.stderr.write(
@@ -861,7 +892,9 @@ def chain_main(a, out):
             voices,
             a.timeout,
             a.allow_paid_voice,
-            scan=lambda text: scan_script(text, a.scan_pattern),
+            scan=lambda text: scan_script(
+                "\n".join(filter(None, (text, instructions))), a.scan_pattern
+            ),
         )
     except (ValueError, OSError) as e:
         sys.stderr.write(f"speech: {e}\n")
@@ -926,6 +959,26 @@ def main(argv=None):
         "--allow-paid-voice",
         action="store_true",
         help="let the chain call a paid backend",
+    )
+    ap.add_argument(
+        "--openai-model",
+        default="",
+        help=f"the openai_model option (default {OPENAI_MODEL})",
+    )
+    ap.add_argument(
+        "--openai-voice",
+        default="",
+        help=f"the openai_voice option (default {OPENAI_VOICE}); --voice openai:NAME wins",
+    )
+    ap.add_argument(
+        "--openai-instructions",
+        default="",
+        help="the openai_instructions option: tone and pacing, sent only when set",
+    )
+    ap.add_argument(
+        "--openai-instructions-file",
+        type=Path,
+        help="a UTF-8 file holding the openai_instructions text; --openai-instructions wins",
     )
     ap.add_argument(
         "--scan-pattern",

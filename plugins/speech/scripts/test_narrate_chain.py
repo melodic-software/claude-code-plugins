@@ -381,6 +381,103 @@ class PaidTimeouts(unittest.TestCase):
         )
 
 
+class OpenAIRequest(unittest.TestCase):
+    """The openai backend's request, with urlopen replaced by a recorder that answers 0.1 s of silent PCM."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.script = self.dir / "script.txt"
+        self.script.write_text("Hi there.", encoding="utf-8")
+        self.sent = []
+
+    def fake(self, req, timeout):
+        self.sent.append(req)
+        return io.BytesIO(bytes(4800))
+
+    def main(self, *args):
+        env = {k: v for k, v in os.environ.items() if k != narrate.FLOOR_VAR}
+        env["OPENAI_API_KEY"] = "sk-test"
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(narrate, "scan_script", lambda text, extra=(): []),
+            mock.patch("urllib.request.urlopen", self.fake),
+        ):
+            code = narrate.main(
+                [
+                    "--script",
+                    str(self.script),
+                    "--out",
+                    str(self.dir / "out"),
+                    "--backend-chain",
+                    "openai",
+                    "--allow-paid-voice",
+                    *args,
+                ]
+            )
+        voice = json.loads((self.dir / "out" / "voice.json").read_text("utf-8"))
+        return code, voice
+
+    def test_with_no_options_set_the_body_is_byte_identical_to_the_pre_option_request(
+        self,
+    ):
+        """A pin: the literal is the body the backend sent before the options existed."""
+        for unset in (
+            [],
+            [
+                "--openai-model",
+                "${user_config.openai_model}",
+                "--openai-voice",
+                " ",
+                "--openai-instructions",
+                "${user_config.openai_instructions}",
+            ],
+        ):
+            with self.subTest(args=unset):
+                self.sent.clear()
+                code, voice = self.main(*unset)
+                self.assertEqual(code, 0)
+                self.assertEqual(
+                    self.sent[0].data,
+                    b'{"model": "gpt-4o-mini-tts", "input": "Hi there.", '
+                    b'"voice": "marin", "response_format": "pcm"}',
+                )
+                self.assertEqual(
+                    self.sent[0].full_url, "https://api.openai.com/v1/audio/speech"
+                )
+                self.assertEqual(
+                    (voice["backend"], voice["voice"], voice["model"]),
+                    ("openai", "marin", "gpt-4o-mini-tts"),
+                )
+
+    def test_set_options_change_the_model_voice_and_instructions_sent(self):
+        code, voice = self.main(
+            "--openai-model",
+            "gpt-4o-tts-next",
+            "--openai-voice",
+            "cedar",
+            "--openai-instructions",
+            "Calm and unhurried.",
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            json.loads(self.sent[0].data),
+            {
+                "model": "gpt-4o-tts-next",
+                "input": "Hi there.",
+                "voice": "cedar",
+                "response_format": "pcm",
+                "instructions": "Calm and unhurried.",
+            },
+        )
+        self.assertEqual((voice["voice"], voice["model"]), ("cedar", "gpt-4o-tts-next"))
+
+    def test_a_voice_flag_wins_over_the_voice_option(self):
+        code, voice = self.main("--openai-voice", "cedar", "--voice", "openai:ash")
+        self.assertEqual((code, json.loads(self.sent[0].data)["voice"]), (0, "ash"))
+        self.assertEqual(voice["voice"], "ash")
+
+
 LONG = "One two three.\n\nFour five.\n\n\nSix seven eight nine.\n\nTen."
 LONG_PARAGRAPHS = ["One two three.", "Four five.", "Six seven eight nine.", "Ten."]
 WORD_S, SPOKEN_S = 0.25, 0.2
@@ -572,6 +669,42 @@ class Cli(unittest.TestCase):
         )
         self.assertEqual(seen, [["A", "B"]])
 
+    def test_openai_instructions_reach_the_floor(self):
+        seen = []
+        template = (
+            f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
+        )
+        self.main(
+            "--backend-chain",
+            "command",
+            "--command",
+            template,
+            "--openai-instructions",
+            "speak slowly",
+            scan=lambda text, extra=(): seen.append(text) or [],
+        )
+        self.assertEqual(len(seen), 1)
+        self.assertIn("speak slowly", seen[0])
+        self.assertIn(SCRIPT.strip(), seen[0])
+
+    def test_openai_instructions_file_carries_an_apostrophe(self):
+        seen = []
+        instructions = self.dir / "instructions.txt"
+        instructions.write_text("Don't rush.\n", encoding="utf-8")
+        template = (
+            f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
+        )
+        self.main(
+            "--backend-chain",
+            "command",
+            "--command",
+            template,
+            "--openai-instructions-file",
+            str(instructions),
+            scan=lambda text, extra=(): seen.append(text) or [],
+        )
+        self.assertIn("Don't rush.", seen[0])
+
     def test_a_custom_command_voices_the_script(self):
         template = (
             f"{shlex.quote(sys.executable)} {shlex.quote(str(self.writer))} {{out}}"
@@ -588,7 +721,7 @@ class Cli(unittest.TestCase):
             (1.0, 1.0, "estimated"),
         )
         v = json.loads((self.dir / "out" / "voice.json").read_text(encoding="utf-8"))
-        self.assertEqual(v["backend"], "command")
+        self.assertEqual((v["backend"], v["model"]), ("command", None))
 
     def test_no_backend_producing_audio_exits_5(self):
         self.assertEqual(
