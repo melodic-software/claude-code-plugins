@@ -89,6 +89,18 @@ test("each lane the README's Lanes table names is a lane id and a workflow file 
   }
 });
 
+function lanesWithoutBlock(laneIds, config) {
+  return laneIds.filter((lane) => !Object.hasOwn(config.lanes ?? {}, lane));
+}
+
+test("every lane id has a lanes block in pr-pipeline.yaml, which the lane gate stops a lane without", async () => {
+  const { parse } = (await import("node:module")).createRequire(import.meta.url)("yaml");
+  const config = parse(read("../../../docs/conventions/pr-pipeline.yaml"));
+  assert.deepEqual(lanesWithoutBlock([...LANES], config), []);
+  const { "pr-verify": _dropped, ...lanes } = config.lanes;
+  assert.deepEqual(lanesWithoutBlock([...LANES], { ...config, lanes }), ["pr-verify"], "a lane id with no block is named");
+});
+
 test("each lane's stage is one the schema allows, and the glossary lists every one", () => {
   const stages = SCHEMA.$defs.stage.enum;
   for (const [lane, { stage }] of Object.entries(LANE_RULES)) {

@@ -4,55 +4,16 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { budgetedClient } from "../lib/github-rest.mjs";
-import { countOpen, LANE, openItemCap, SOURCE_LABEL } from "./lane.mjs";
+import { LANE, SOURCE_LABEL } from "./lane.mjs";
 
 export const WORKFLOW = `${LANE}.yml`;
 export const SCAN_DONE_JOB = "Scan";
-export const DEFAULT_EVERY_DAYS = 1;
-const RUNS_PAGE = 100;
-const CALL_BUDGET = 1000;
-const MAX_RUNS = 400;
-const DAY_MS = 86_400_000;
 const PROMPT_TEMPLATE = fileURLToPath(new URL("./prompt.md", import.meta.url));
 
-const dayOf = (ms) => Math.floor(ms / DAY_MS);
-
-export function laneSettings(doc, lane = LANE) {
-  const section = doc?.lanes?.[lane];
-  if (section === undefined) throw new Error(`pr-pipeline.yaml has no lane ${lane}`);
-  return { enabled: section.enabled ?? true, everyDays: section["every-days"] ?? DEFAULT_EVERY_DAYS };
-}
-
-export function decide({ enabled, everyDays, cap, open, lastScan, merges, now, force = false }) {
-  const stop = (reason) => ({ run: false, reason, room: Math.max(0, cap - open) });
-  if (!enabled && !force) return stop("lane-off");
-  if (open >= cap) return stop("at-cap");
-  if (lastScan !== null && !force && dayOf(now) - dayOf(lastScan.at) < everyDays) return stop("not-due");
-  if (lastScan !== null && merges === 0) return stop("no-merges");
-  return { run: true, reason: lastScan === null ? "first-scan" : "due", room: cap - open };
-}
-
-export function configStop({ enabled, cap, force = false, readsConfined = false }) {
-  if (!enabled && !force) return "lane-off";
+export function decide({ readsConfined, lastScan, merges }) {
   if (!readsConfined) return "reads-unconfined";
-  if (cap === 0) return "at-cap";
-  return null;
-}
-
-export async function lastScan(call, repository, { workflow = WORKFLOW, perPage = RUNS_PAGE, maxRuns = MAX_RUNS } = {}) {
-  for (let page = 1; (page - 1) * perPage < maxRuns; page += 1) {
-    const listing = await call("GET", `/repos/${repository}/actions/workflows/${workflow}/runs?branch=main&status=completed&per_page=${perPage}&page=${page}`);
-    const runs = listing?.workflow_runs ?? [];
-    for (const run of runs) {
-      const jobs = (await call("GET", `/repos/${repository}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`))?.jobs ?? [];
-      if (jobs.some((job) => job.name === SCAN_DONE_JOB && job.conclusion === "success")) {
-        return { at: Date.parse(run.created_at), sha: run.head_sha, run: run.id };
-      }
-    }
-    if (runs.length < perPage) return null;
-  }
-  return null;
+  if (lastScan !== null && merges === 0) return "no-merges";
+  return lastScan === null ? "first-scan" : "due";
 }
 
 const git = (root, args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -68,7 +29,7 @@ export function mergesSince(root, scan) {
 const REASONS = {
   "lane-off": `the lane is off (lanes.${LANE}.enabled in docs/conventions/pr-pipeline.yaml)`,
   "reads-unconfined": "READS_CONFINED is not true, which the gate step sets only while every model leg blocks reads outside the checkout (run-claude-cli block-outside-reads), so no leg starts",
-  "at-cap": `the open \`${SOURCE_LABEL}\` issues are at or above find_open_item_cap`,
+  "at-cap": `the open \`${SOURCE_LABEL}\` issues are at or above lanes.${LANE}.max-open`,
   "not-due": `fewer days than lanes.${LANE}.every-days passed since the last scan`,
   "no-merges": "nothing merged to main since the last scan",
   "first-scan": "no earlier scan was found",
@@ -76,24 +37,28 @@ const REASONS = {
 };
 export const explain = (reason) => REASONS[reason];
 
-export async function readLaneSettings(root, standardsDir) {
-  const { configFromBase } = await import("../../actions/resolve-config/resolve-config.mjs");
-  return laneSettings(configFromBase({ BASE_PATH: root, STANDARDS_DIR: standardsDir }));
+const count = (name, value) => {
+  if (!/^\d+$/.test(value ?? "")) throw new Error(`${name} ${JSON.stringify(value)} is not the lane gate's non-negative integer output`);
+  return Number(value);
+};
+
+function lastScanOf(value) {
+  if (!value) return null;
+  const scan = JSON.parse(value);
+  if (!Number.isFinite(scan?.at) || !/^[0-9a-f]{40}$/.test(scan?.sha ?? "")) throw new Error(`LAST_RUN ${JSON.stringify(value)} is not the lane gate's last-run output`);
+  return scan;
 }
 
-export async function gate({ root, env, call, now = Date.now() }) {
-  const settings = await readLaneSettings(root, env.STANDARDS_DIR);
-  const capping = openItemCap(root);
-  const force = env.EVENT_NAME === "workflow_dispatch" && env.FORCE === "true";
-  const unread = { force, open: null, cap: capping.cap, capSource: capping.source, warnings: capping.warnings, ...settings, lastScan: null, merges: null };
-  const early = configStop({ ...settings, cap: capping.cap, force, readsConfined: env.READS_CONFINED === "true" });
-  if (early !== null) return { run: false, reason: early, room: 0, ...unread };
-  const open = await countOpen(call, env.REPOSITORY, SOURCE_LABEL, capping.cap);
-  if (open >= capping.cap) return { run: false, reason: "at-cap", room: 0, ...unread, open };
-  const scan = await lastScan(call, env.REPOSITORY);
-  const merges = scan === null ? null : mergesSince(root, scan);
-  const result = decide({ ...settings, cap: capping.cap, open, lastScan: scan, merges, now, force });
-  return { ...result, force, open, cap: capping.cap, capSource: capping.source, warnings: capping.warnings, ...settings, lastScan: scan, merges };
+export function gate({ root, env }) {
+  const cap = count("MAX_OPEN", env.MAX_OPEN);
+  const open = count("OPEN", env.OPEN);
+  const lastScan = lastScanOf(env.LAST_RUN);
+  const settings = { enabled: env.LANE_ENABLED === "true", everyDays: count("EVERY_DAYS", env.EVERY_DAYS), force: env.EVENT_NAME === "workflow_dispatch" && env.FORCE === "true" };
+  const readsConfined = env.READS_CONFINED === "true";
+  const merges = readsConfined && lastScan !== null ? mergesSince(root, lastScan) : null;
+  const reason = decide({ readsConfined, lastScan, merges });
+  const run = reason === "first-scan" || reason === "due";
+  return { run, reason, room: run ? cap - open : 0, ...settings, open, cap, lastScan, merges };
 }
 
 export function promptText(room) {
@@ -136,13 +101,13 @@ export function statusLine(result) {
   const merges = result.merges ?? "n/a";
   const open = result.open ?? "n/a";
   const forced = result.force ? ", forced" : "";
-  return `${result.run ? "scan" : "stop"} ${result.reason}: ${explain(result.reason)} (open ${open} of cap ${result.cap} from the ${result.capSource} layer, every ${result.everyDays} day(s), merges since the last scan ${merges}${forced})`;
+  return `${result.run ? "scan" : "stop"} ${result.reason}: ${explain(result.reason)} (open ${open} of cap ${result.cap} from lanes.${LANE}.max-open, every ${result.everyDays} day(s), merges since the last scan ${merges}${forced})`;
 }
 
 export function gateSummary(result) {
   const verdict = result.run ? `Started a scan (${result.reason}): ${explain(result.reason)}.` : `Stopped (${result.reason}): ${explain(result.reason)}.`;
   const bullets = [
-    `open \`${SOURCE_LABEL}\` issues: ${result.open ?? "not read"} of cap ${result.cap} (${result.capSource} layer)`,
+    `open \`${SOURCE_LABEL}\` issues: ${result.open ?? "not read"} of cap ${result.cap} (lanes.${LANE}.max-open)`,
     `cadence: every ${result.everyDays} day(s); merges since the last scan: ${result.merges ?? "not read"}`,
     ...(result.force ? ["forced by the dispatch input, which skips only the lane-off and not-due stops"] : []),
   ];
@@ -166,9 +131,7 @@ async function main(argv, env) {
     console.error("usage: gate.mjs gate | prompt");
     return 2;
   }
-  const call = budgetedClient(env, { budget: CALL_BUDGET });
-  const result = await gate({ root: env.BASE_DIR, env, call });
-  for (const warning of result.warnings) console.log(`::warning::${warning}`);
+  const result = gate({ root: env.BASE_DIR, env });
   const line = statusLine(result);
   console.log(`::group::gate result: ${result.run ? "scan" : `stop ${result.reason}`}`);
   console.log(JSON.stringify(result, null, 2));

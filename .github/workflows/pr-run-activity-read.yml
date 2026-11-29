@@ -265,7 +265,6 @@ jobs:
           package-manager-cache: false
 
       - name: Install resolve-config's packages
-        if: inputs.issue-number != '' && (inputs.fallback == '' || inputs.fallback == 'credit-stop' || inputs.fallback == 'no-key')
         timeout-minutes: 5
         run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
 
@@ -277,6 +276,8 @@ jobs:
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           budget: ${{ inputs.start-gate && (inputs.fallback == '' || inputs.fallback == 'credit-stop' || inputs.fallback == 'no-key') && 'true' || 'false' }}
           project: ${{ inputs.start-gate && (inputs.fallback == '' || inputs.fallback == 'credit-stop' || inputs.fallback == 'no-key') && 'true' || 'false' }}
+          lane: ${{ inputs.lane }}
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Stop on a low GITHUB_TOKEN budget until ${{ steps.kill.outputs.reset }}
         if: steps.kill.outputs.cause == 'budget'

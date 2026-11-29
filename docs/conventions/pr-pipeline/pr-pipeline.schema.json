@@ -1056,14 +1056,29 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["stage"],
+      "dependentRequired": { "max-open": ["open-label"] },
       "properties": {
         "stage": { "$ref": "#/$defs/stage" },
-        "enabled": { "type": "boolean", "default": true },
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "false stops the lane: check-kill-switch's lane gate stops it before its model with cause lane-off, and every slot is off. It cannot turn on a lane a kill-switch variable turned off (README.md, Lanes)."
+        },
         "every-days": {
           "type": "integer",
           "minimum": 1,
           "default": 1,
-          "description": "Days a scheduled lane waits before it runs again, counted from its last run whose Scan job succeeded, read by the lane's gate script; a lane with no cadence gate ignores it (README.md, Lanes)."
+          "description": "Days a scheduled lane waits before it runs again, counted from its last main run whose done-job (check-kill-switch's input) succeeded; the lane gate stops it not-due inside that window. A gate that names no done-job ignores it (README.md, Lanes)."
+        },
+        "max-open": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Open issues carrying open-label at which the lane gate stops the lane with cause at-cap; 0 stops it before any read. Unset: no cap (README.md, Lanes)."
+        },
+        "open-label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The label whose open issues max-open counts."
         },
         "slots": { "type": "array", "items": { "$ref": "#/$defs/slot" } }
       }

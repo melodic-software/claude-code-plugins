@@ -66,6 +66,32 @@ reset is within it sleeps to a second past the reset and reads the budget once m
 again on that reading. It logs `started after the reset` when the start then goes ahead. The value
 follows rate-guard's `waitBudgetMs` rule, and the job's timeout must hold it.
 
+With `lane` set, the gate also reads that lane's `lanes.<id>` block in
+[`pr-pipeline.yaml`](../../../docs/conventions/pr-pipeline.yaml) through resolve-config's
+`configFromBase` (the job installs resolve-config's packages first and passes `standards-path`), in
+[`lane-gate.mjs`](lane-gate.mjs). It reads the block only after both switches proceed, so the block
+can stop a lane but never start one a switch, or a per-lane variable such as
+`CLAUDE_REVIEW_DISABLED`, turned off. It stops the lane with:
+
+- `lane-off` when `enabled` is `false`, before the budget read and any other read, or when the
+  block cannot be read: no `lanes.<id>` section, a config the schema rejects, or a `max-open` with
+  no `open-label`. A block the lane cannot read stops it as a switch it cannot read does
+  ([ADR 0049](../../../docs/adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md)).
+- `at-cap` when the open issues carrying `open-label` reach `max-open`, after the budget read. A
+  `max-open` of 0 stops before any read, an unset one is no cap, and a count that fails stops the
+  lane.
+- `not-due` when the gate passes `done-job` and fewer than `every-days` calendar days passed since
+  the newest completed main run of `<lane>.yml` whose `done-job` job succeeded (read back through
+  the newest 400 runs). A read that fails stops the lane. A gate with no `done-job` has no cadence.
+
+`force: "true"` on a `workflow_dispatch` run skips `lane-off` and `not-due`, never the switches,
+the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-open`, `open` and
+`last-run` for a later step, such as the architecture scan's own `no-merges` check. Each lane stop
+logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are the read runner's
+`check-broker` (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`) and
+`maintenance-scan-architecture`'s gate; [`lane-gate.test.mjs`](lane-gate.test.mjs) checks a
+pull-request, a scheduled and an issue lane.
+
 The repository switch has its own name because a repository variable named
 `CLAUDE_LANES_DISABLED` replaces the org value in `vars`, so it could re-enable lanes under an
 org-wide stop. This gate cannot see such a shadow. The token broker denies a write lane's mint,
@@ -85,7 +111,12 @@ and a read lane's broker check, while one exists.
 | `resolved-config` | empty | With `defer`, a JSON file whose `limits.api` overrides `rate-limits.json` |
 | `wait-seconds` | empty | With `budget`, a budget stop whose reset is within this many seconds waits for it and reads once more |
 | `stop-notice` | empty | The `::notice::` line a stop writes; `{why}`, `{reason}` and `{cause}` are filled from the stop |
-| `token` | `${{ github.token }}` | The token whose GET /rate_limit answer is the budget reading |
+| `token` | `${{ github.token }}` | The token whose GET /rate_limit answer is the budget reading, and that reads a lane's count and last run |
+| `lane` | empty | The lane id whose `lanes.<id>` block also stops the lane; empty reads no block |
+| `base-path` | `.base` | With `lane`, the checkout holding `pr-pipeline.yaml` and resolve-config |
+| `standards-path` | empty | With `lane`, the standards checkout resolve-config reads the vocabulary from |
+| `force` | `false` | `true` on a dispatch skips `lane-off` and `not-due` |
+| `done-job` | empty | With `lane`, the job whose success marks the lane's last run, for `every-days` |
 
 Set `budget: "true"` only on a gate that starts new work: the read runner's `check-broker` on the
 first call of a caller that passes `start-gate: true` (the issue lane only), and a workflow's
@@ -119,13 +150,15 @@ and fails on one it does not know.
 |---|---|
 | `proceed` | `true` when both switches proceed and the budget does not stop the lane; otherwise `false` |
 | `reason` | `ok` or `kill-switch`, for every stop |
-| `cause` | `ok`, `switch` (a switch stops), `budget` or `defer` |
+| `cause` | `ok`, `switch` (a switch stops), `budget`, `defer`, `lane-off`, `at-cap` or `not-due` |
 | `reset` | on a budget or defer stop, the epoch second the reading's window resets; otherwise empty |
+| `enabled`, `every-days`, `max-open`, `open`, `last-run` | with `lane` only: the block's values, the open count and the last done run (`{"at":<epoch ms>,"sha":...,"run":<id>}`), each empty when not read |
 
 The step always exits 0. A stopped lane is an expected outcome, not a failure. A lane reports its
 stop through `stop-notice` rather than a step of its own. `{why}` reads "the GITHUB_TOKEN budget is
-low until <reset> (epoch seconds), which stops" on a budget stop and "the lanes kill switch stops"
-otherwise, so a budget stop is not read as a switch. A lane keeps its own report step only where
+low until <reset> (epoch seconds), which stops" on a budget stop, "the lane's lanes block stops" on
+`lane-off`, `at-cap` or `not-due`, and "the lanes kill switch stops" otherwise, so neither a budget
+nor a block stop is read as a switch. A lane keeps its own report step only where
 that step does more than print: pr-verify's fails the job at `Report the kill switch`, the step
 the lost-run reconciler keys its re-run on, and the review lanes' steps also read their own switch.
 

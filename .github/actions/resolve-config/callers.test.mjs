@@ -1603,13 +1603,8 @@ test("pr-run-activity-read.yml: an issue run re-checks its blockers inside the s
     assert.equal(evaluate(recheck.if, { ...first, ...change }), false, name);
   }
   const install = steps.find((step) => step.name === "Install resolve-config's packages");
-  for (const issue of ["7", ""]) {
-    for (const fallback of ["", "credit-stop", "no-key", "handoff", "fallback"]) {
-      const context = { "inputs.issue-number": issue, "inputs.fallback": fallback, "steps.lease.outputs.lease": "held" };
-      assert.equal(evaluate(install.if, context), evaluate(recheck.if, context), `install with ${JSON.stringify(context)}`);
-    }
-  }
-  assert.ok(steps.indexOf(install) < steps.indexOf(recheck));
+  assert.equal(install.if, undefined, "every leg installs the packages the kill switch's lane gate and the recheck read");
+  assert.ok(steps.indexOf(install) < steps.indexOf(steps.find((step) => step.id === "kill")) && steps.indexOf(install) < steps.indexOf(recheck));
   assert.equal(caller["resolve-issue"].with.fallback, undefined);
   assert.equal(caller["resolve-issue-fallback"].with.fallback, "fallback");
   const stop = steps.find((step) => step.name === "Stop on an open blocker");
