@@ -4118,6 +4118,21 @@ jobs:
               console.log(authorSkip(JSON.parse(readFileSync(0, "utf8")).user, authors, identity, ids) === null);' \
               "$1" "$2" "$list" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
           }
+          # baseline_only <user.json> <files.jsonl> <baseline-file> prints whether
+          # the pull request by the author in user.json, whose files are the
+          # [filename, previous_filename] lines of files.jsonl, is the lanes App's
+          # change to the baseline file alone, by the hold config's
+          # merge-holds.mjs baselineOnly. A module without it prints false.
+          baseline_only() {
+            # shellcheck disable=SC2016 # JavaScript, not shell
+            node --input-type=module -e 'import { readFileSync } from "node:fs";
+              import { pathToFileURL } from "node:url";
+              const [user, files, appId, baselineFile, module] = process.argv.slice(1);
+              const { baselineOnly } = await import(pathToFileURL(module).href);
+              const paths = readFileSync(files, "utf8").split("\n").filter(Boolean).flatMap((line) => JSON.parse(line).filter((path) => typeof path === "string"));
+              console.log(typeof baselineOnly === "function" && baselineOnly(JSON.parse(readFileSync(user, "utf8")), paths, appId, baselineFile) === true);' \
+              "$1" "$2" "${LANES_APP_ID:-}" "$3" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
+          }
           # trusted_humans sets actors to the trusted-actor list (trusted_list)
           # and humans to its `human` entries' numeric ids, space-separated, or
           # names why it cannot and fails.
@@ -4194,7 +4209,7 @@ jobs:
           # The api-budget gh wrapper too: every `gh api` of a sourcing step,
           # gh_read's included, leaves its rate-limit reading for the notices
           # the job's last step writes.
-          { echo 'exec 9>&2'; declare -f gh_read pr_read pr_read_file pr_read_put pr_read_forget trusted_list verify_judged trusted_humans lane_holds; printf '%s\n' "${API_BUDGET_SH:-}" '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'; } >"$RUNNER_TEMP/gh-read.sh"
+          { echo 'exec 9>&2'; declare -f gh_read pr_read pr_read_file pr_read_put pr_read_forget trusted_list verify_judged baseline_only trusted_humans lane_holds; printf '%s\n' "${API_BUDGET_SH:-}" '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'; } >"$RUNNER_TEMP/gh-read.sh"
 
       - name: Record each job's runner tail
         if: github.event_name == 'merge_group' && endsWith(github.run_id, '0')
@@ -5248,14 +5263,7 @@ jobs:
             gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" --paginate --jq '.[] | [.filename, .previous_filename] | @json' >"$RUNNER_TEMP/queued-files.jsonl" &&
             [ "$(grep -c . "$RUNNER_TEMP/queued-files.jsonl")" = "$(jq -r '.changed_files' <<<"$pull_rest")" ]; then
             jq -c '.user' <<<"$pull_rest" >"$RUNNER_TEMP/queued-user.json"
-            # shellcheck disable=SC2016 # JavaScript, not shell
-            baseline=$(node --input-type=module -e 'import { readFileSync } from "node:fs";
-              import { pathToFileURL } from "node:url";
-              const [user, files, appId, baselineFile, module] = process.argv.slice(1);
-              const { baselineOnly } = await import(pathToFileURL(module).href);
-              const paths = readFileSync(files, "utf8").split("\n").filter(Boolean).flatMap((line) => JSON.parse(line).filter((path) => typeof path === "string"));
-              console.log(typeof baselineOnly === "function" && baselineOnly(JSON.parse(readFileSync(user, "utf8")), paths, appId, baselineFile) === true);' \
-              "$RUNNER_TEMP/queued-user.json" "$RUNNER_TEMP/queued-files.jsonl" "$LANES_APP_ID" "$baseline_file" "$module") || baseline=false
+            baseline=$(baseline_only "$RUNNER_TEMP/queued-user.json" "$RUNNER_TEMP/queued-files.jsonl" "$baseline_file") || baseline=false
           fi
           if [ "$baseline" = true ]; then
             echo "#$pr is the lanes App's and changes only $baseline_file (merge.baseline-file), which needs no issue link."
@@ -5846,6 +5854,7 @@ jobs:
             exit 1
           fi
       - name: Report an author pr-verify does not judge as the pr-verify status on the head
+        id: verify_author
         if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         timeout-minutes: 2
         env:
@@ -5867,7 +5876,9 @@ jobs:
             echo "::error::the pull request author is not in the payload; no pr-verify status posted."
             exit 1
           fi
+          # judged, read by the pr-verify pass step; an error exit leaves it unset.
           if [ "$AUTHOR_ID $AUTHOR_TYPE" = "${LANES_APP_ID:-} Bot" ]; then
+            echo "judged=true" >>"$GITHUB_OUTPUT"
             echo "The lanes App's pull request: pr-verify posts its pr-verify status."
             exit 0
           fi
@@ -5879,6 +5890,7 @@ jobs:
             echo "::error::whether pr-verify judges this author could not be read from merge.verify-authors in the hold config and the trusted-actor list; no pr-verify status posted."
             exit 1
           fi
+          echo "judged=$judged" >>"$GITHUB_OUTPUT"
           if [ "$judged" = true ]; then
             echo "pr-verify judges this author (merge.verify-authors: $authors): pr-verify posts its pr-verify status."
             exit 0
@@ -6577,6 +6589,46 @@ jobs:
             esac
           done <<<"$lanes"
           exit "$failed"
+      - name: Require a pr-verify pass on this head
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft == false || steps.draft_rerun.outputs.ready == 'true') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == github.event.repository.default_branch }}
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          JUDGED: ${{ steps.verify_author.outputs.judged }}
+          AUTHOR: ${{ toJSON(github.event.pull_request.user) }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
+        run: |
+          . "$RUNNER_TEMP/gh-read.sh"
+          if [ "${JUDGED:-}" != true ]; then
+            echo "pr-verify does not judge this author, or the author step did not decide (its own error fails this run); no pr-verify pass is required here."
+            exit 0
+          fi
+          # pr-verify posts success on the lanes App's change to merge.baseline-file alone and uploads no verdict to wait for.
+          if [ "${CHANGED_FILES:-}" = 1 ] && [ -s "$RUNNER_TEMP/pr-files.json" ] &&
+            baseline_file=$(yq '.merge."baseline-file" // ""' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null) && [ -n "$baseline_file" ] &&
+            printf '%s\n' "$AUTHOR" >"$RUNNER_TEMP/verify-user.json" &&
+            jq -c '.[] | [.filename, .previous_filename]' "$RUNNER_TEMP/pr-files.json" >"$RUNNER_TEMP/verify-files.jsonl" 2>/dev/null &&
+            [ "$(baseline_only "$RUNNER_TEMP/verify-user.json" "$RUNNER_TEMP/verify-files.jsonl" "$baseline_file")" = true ]; then
+            echo "The lanes App's change touches only $baseline_file (merge.baseline-file): pr-verify passes it as native-baseline, with no verdict to wait for."
+            exit 0
+          fi
+          if ! status=$(gh_read "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100") ||
+            ! state=$(jq -er '(.total_count | numbers) as $n | if $n > (.statuses | arrays | length) then error else first(.statuses[] | select(.context == "pr-verify") | .state) // "" end' <<<"$status" 2>/dev/null); then
+            echo "::error::could not read the commit status of $HEAD_SHA; re-run this run."
+            exit 1
+          fi
+          case $state in
+          success)
+            echo "pr-verify's status on $HEAD_SHA is success."
+            exit 0
+            ;;
+          "") echo "::error::#$PR_NUMBER: pr-verify has no verdict on $HEAD_SHA yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status." ;;
+          *) echo "::error::#$PR_NUMBER: pr-verify's status on $HEAD_SHA is $state; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then." ;;
+          esac
+          exit 1
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1

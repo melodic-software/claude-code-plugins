@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-verify/resolve-pr.mjs .github/scripts/pr-verify/fixtures/status-api.json .github/scripts/pr-verify/fixtures/pr-files-baseline.json .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-merge/merge-holds.mjs
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -45,7 +45,10 @@ cat >"$BIN/gh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$GH_LOG"
 n=$(wc -l <"$GH_LOG")
-[ "$n" -gt "${GH_FAILS:-0}" ]
+[ "$n" -gt "${GH_FAILS:-0}" ] || exit 1
+case $* in
+  "api repos/"*"/commits/"*"/status?"*) [ "${GH_STATUS-}" != fail ] && printf '%s\n' "${GH_STATUS-}" ;;
+esac
 SH
 cat >"$BIN/sleep" <<'SH'
 #!/usr/bin/env bash
@@ -132,7 +135,8 @@ STANDARDS="$ROOT/.github/scripts/lib/fixtures/standards"
 run_head() {
   : >"$TMP_ROOT/gh.log"
   : >"$TMP_ROOT/sleep.log"
-  LAST_OUTPUT="$(env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$HEAD_DIR" GH_LOG="$TMP_ROOT/gh.log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
+  : >"$HEAD_DIR/output"
+  LAST_OUTPUT="$(env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$HEAD_DIR" GH_LOG="$TMP_ROOT/gh.log" SLEEP_LOG="$TMP_ROOT/sleep.log" GITHUB_OUTPUT="$HEAD_DIR/output" \
     GITHUB_REPOSITORY=o/r GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ID=9 GH_TOKEN=t GH_FAILS="${GH_FAILS:-0}" LANES_APP_ID=337595936 \
     HEAD_SHA="${HEAD_SHA-$SHA}" AUTHOR_ID="$1" AUTHOR_TYPE="$2" AUTHOR_LOGIN="$3" BASE_CONFIG="${BASE_CONFIG-$CONFIG}" STANDARDS_DIR="${STANDARDS_DIR-$STANDARDS}" \
     bash --noprofile --norc -e "$HEAD_DIR/body.sh" 2>&1)"
@@ -149,6 +153,13 @@ for authors in lane any lane-or-owner; do
     '153232337 User kyle-sexton' '337595936 Bot melodic-automation-lanes[bot]' '300666570 Bot melodic-standards-sync[bot]' '209825114 Bot claude[bot]'; do
     read -r id type login <<<"$author"
     run_head "$id" "$type" "$login"
+    judged=true
+    [[ " $unjudged " != *" $login "* ]] || judged=false
+    if [[ "$(cat "$HEAD_DIR/output")" == "judged=$judged" ]]; then
+      ok "$authors: $login -> the head step writes judged=$judged"
+    else
+      fail "$authors: $login: output '$(cat "$HEAD_DIR/output")', want judged=$judged"
+    fi
     if [[ " $unjudged " == *" $login "* ]]; then
       if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$(post success "author not judged (merge.verify-authors: $authors)")" ]]; then
         ok "$authors: $login, an author pr-verify does not judge, gets pr-verify success on the head"
@@ -167,7 +178,7 @@ for why in BASE_CONFIG STANDARDS_DIR; do
   export "${why?}"
   run_head 49699333 Bot 'dependabot[bot]'
   unset "$why"
-  if [[ $LAST_STATUS -ne 0 && ! -s "$TMP_ROOT/gh.log" && "$LAST_OUTPUT" == *"could not be read from merge.verify-authors"* ]]; then
+  if [[ $LAST_STATUS -ne 0 && ! -s "$TMP_ROOT/gh.log" && ! -s "$HEAD_DIR/output" && "$LAST_OUTPUT" == *"could not be read from merge.verify-authors"* ]]; then
     ok "with no $why the head step posts nothing and fails"
   else
     fail "no $why: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")'"
@@ -175,16 +186,136 @@ for why in BASE_CONFIG STANDARDS_DIR; do
 done
 for payload in '' 'x' '0'; do
   run_head "$payload" Bot 'dependabot[bot]'
-  if [[ $LAST_STATUS -ne 0 && ! -s "$TMP_ROOT/gh.log" ]]; then ok "a payload author id of '$payload' posts nothing"; else fail "author id '$payload' posted"; fi
+  if [[ $LAST_STATUS -ne 0 && ! -s "$TMP_ROOT/gh.log" && ! -s "$HEAD_DIR/output" ]]; then ok "a payload author id of '$payload' posts nothing"; else fail "author id '$payload' posted"; fi
 done
 HEAD_SHA=main run_head 49699333 Bot 'dependabot[bot]'
-if [[ $LAST_STATUS -ne 0 && ! -s "$TMP_ROOT/gh.log" ]]; then ok "a head that is not a SHA posts nothing"; else fail "a bad head posted"; fi
+if [[ $LAST_STATUS -ne 0 && ! -s "$TMP_ROOT/gh.log" && ! -s "$HEAD_DIR/output" ]]; then ok "a head that is not a SHA posts nothing"; else fail "a bad head posted"; fi
 GH_FAILS=3 run_head 49699333 Bot 'dependabot[bot]'
 if [[ $LAST_STATUS -ne 0 && "$(wc -l <"$TMP_ROOT/gh.log")" -eq 3 && "$(paste -sd' ' "$TMP_ROOT/sleep.log")" == "5 10" &&
 "$LAST_OUTPUT" == *"::error::could not post pr-verify success on $SHA; re-run this run."* ]]; then
   ok "the head step retries a failed post twice, then fails"
 else
   fail "head retry: status $LAST_STATUS, $(wc -l <"$TMP_ROOT/gh.log") calls, output '$LAST_OUTPUT'"
+fi
+
+resolve_pr() {
+  # shellcheck disable=SC2016 # JavaScript, not shell
+  node --input-type=module -e 'const value = (await import(process.argv[2]))[process.argv[3]];
+    console.log(typeof value === "function" ? value(...process.argv.slice(4)) : value);' resolve-pr "$ROOT/.github/scripts/pr-verify/resolve-pr.mjs" "$@"
+}
+VERIFY_NAME="$(resolve_pr VERIFY_HOLD_STEP)"
+VERIFY_DIR="$TMP_ROOT/verify"
+mkdir -p "$VERIFY_DIR"
+verify_step="$(ci_step::read "$WORKFLOW" "$VERIFY_NAME" "$VERIFY_DIR/body.sh")" || ci_step::abort "$WORKFLOW" "$VERIFY_NAME"
+# shellcheck disable=SC2016 # workflow literals to match, not shell expansions
+for line in "github.event_name == 'pull_request'" \
+  "(github.event.pull_request.draft == false || steps.draft_rerun.outputs.ready == 'true')" \
+  'github.event.pull_request.head.repo.full_name == github.repository' \
+  'github.event.pull_request.base.ref == github.event.repository.default_branch' \
+  'JUDGED: ${{ steps.verify_author.outputs.judged }}' \
+  'HEAD_SHA: ${{ github.event.pull_request.head.sha }}' \
+  'PR_NUMBER: ${{ github.event.pull_request.number }}'; do
+  if [[ "$verify_step" == *"$line"* ]]; then ok "the verify step carries '$line'"; else fail "the verify step lost '$line'"; fi
+done
+if [[ "$verify_step" != *continue-on-error* ]]; then ok "a held head fails CI Status"; else fail "the verify step continues on error"; fi
+if [[ "$head_step" == *"        id: verify_author"* ]]; then ok "the head step carries the id the verify step reads"; else fail "the head step lost id verify_author"; fi
+if grep -qxF "  gate_step='$VERIFY_NAME'" "$ROOT/.github/scripts/pr-dispatch-feedback/rerun-ci-status.sh"; then
+  ok "rerun-ci-status.sh reads the verify step by its name"
+else
+  fail "rerun-ci-status.sh names no '$VERIFY_NAME' step"
+fi
+lanes_line="$(grep -nxF '      - name: Require both review lanes on this head' "$WORKFLOW" | cut -d: -f1)"
+verify_line="$(grep -nxF "      - name: $VERIFY_NAME" "$WORKFLOW" | cut -d: -f1)"
+next_step="$(awk -v from="${verify_line:-0}" 'NR > from && /^      - name: / { print; exit }' "$WORKFLOW")"
+if [[ "$lanes_line" =~ ^[0-9]+$ && "$verify_line" =~ ^[0-9]+$ && "$lanes_line" -lt "$verify_line" && "$next_step" == "      - name: Log the API budget at the end" ]]; then
+  ok "the verify step sits after the review lanes, right before the job's budget log"
+else
+  fail "the verify step is out of place (review lanes: $lanes_line, verify: $verify_line, next: '$next_step')"
+fi
+
+ci_gh_read::install "$WORKFLOW" "$VERIFY_DIR" || fail "the ci-status gh_read helper step is missing or fails"
+FILES_FIX="$ROOT/.github/scripts/pr-verify/fixtures/pr-files-baseline.json"
+STATUS_FIX="$ROOT/.github/scripts/pr-verify/fixtures/status-api.json"
+VCONFIG="$VERIFY_DIR/base-config"
+mkdir -p "$VCONFIG/docs/conventions" "$VCONFIG/.github/scripts/pr-merge"
+cp "$ROOT/.github/scripts/pr-merge/merge-holds.mjs" "$VCONFIG/.github/scripts/pr-merge/"
+printf 'merge:\n  baseline-file: %s\n' "$(jq -r '.files[0].filename' "$FILES_FIX")" >"$VCONFIG/docs/conventions/pr-pipeline.yaml"
+LANES_USER="$(jq -c .user "$FILES_FIX")"
+PERSON="$(jq -c '.reviews[0].user' "$STATUS_FIX")"
+verify_files() {
+  jq -c --argjson n "$1" '.files | if $n > 1 then . + [.[0] | .filename = "docs/upstream/README.md"] else . end' "$FILES_FIX" >"$VERIFY_DIR/pr-files.json"
+}
+status() {
+  jq -c --arg s "$1" --argjson extra "${2:-0}" '.combined_status
+    | (if $s == "" then . else .statuses += [.statuses[0] + {context: "pr-verify", state: $s}] | .total_count += 1 end)
+    | .total_count += $extra' "$STATUS_FIX"
+}
+run_verify() {
+  : >"$TMP_ROOT/gh.log"
+  : >"$TMP_ROOT/sleep.log"
+  LAST_OUTPUT="$(env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$VERIFY_DIR" GH_LOG="$TMP_ROOT/gh.log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
+    GITHUB_REPOSITORY=o/r GH_TOKEN=t LANES_APP_ID=337595936 HEAD_SHA="$SHA" PR_NUMBER=41 JUDGED="$1" \
+    AUTHOR="${AUTHOR:-$PERSON}" CHANGED_FILES="${CHANGED_FILES:-2}" BASE_CONFIG="$VCONFIG" GH_STATUS="${GH_STATUS-}" \
+    bash --noprofile --norc -e "$VERIFY_DIR/body.sh" 2>&1)"
+  LAST_STATUS=$?
+  LAST_ERRORS="$(grep '^::error::' <<<"$LAST_OUTPUT")"
+}
+READ="api repos/o/r/commits/$SHA/status?per_page=100"
+verify_files 2
+for judged in false ''; do
+  GH_STATUS="$(status '')" run_verify "$judged"
+  if [[ $LAST_STATUS -eq 0 && ! -s "$TMP_ROOT/gh.log" ]]; then
+    ok "JUDGED='$judged' passes with no read"
+  else
+    fail "JUDGED='$judged': status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")'"
+  fi
+done
+verify_files 1
+AUTHOR="$LANES_USER" CHANGED_FILES=1 GH_STATUS="$(status '')" run_verify true
+if [[ $LAST_STATUS -eq 0 && ! -s "$TMP_ROOT/gh.log" && "$LAST_OUTPUT" == *"(merge.baseline-file)"* ]]; then
+  ok "the lanes App's baseline-only change passes with no read"
+else
+  fail "baseline-only: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', output '$LAST_OUTPUT'"
+fi
+verify_files 2
+AUTHOR="$LANES_USER" CHANGED_FILES=2 GH_STATUS="$(status success)" run_verify true
+if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" ]]; then
+  ok "the lanes App's baseline beside another file reads the status once"
+else
+  fail "baseline plus a file: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")'"
+fi
+GH_STATUS="$(status success)" run_verify true
+if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" ]]; then
+  ok "a pr-verify success passes after one read of the head's status"
+else
+  fail "success: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', errors '$LAST_ERRORS'"
+fi
+GH_STATUS="$(status '')" run_verify true
+if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "::error::$(resolve_pr verifyMissingLine 41 "$SHA")" ]]; then
+  ok "no pr-verify status fails with resolve-pr.mjs's verifyMissingLine alone"
+else
+  fail "no status: status $LAST_STATUS, errors '$LAST_ERRORS'"
+fi
+for state in failure error pending; do
+  GH_STATUS="$(status "$state")" run_verify true
+  if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "::error::$(resolve_pr verifyNotPassedLine 41 "$SHA" "$state")" ]]; then
+    ok "a pr-verify $state fails with resolve-pr.mjs's verifyNotPassedLine alone"
+  else
+    fail "$state: status $LAST_STATUS, errors '$LAST_ERRORS'"
+  fi
+done
+UNREAD="::error::could not read the commit status of $SHA; re-run this run."
+GH_STATUS="$(status success 1)" run_verify true
+if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$UNREAD" && "$(cat "$TMP_ROOT/gh.log")" == "$READ" ]]; then
+  ok "a status list cut short fails closed after one send"
+else
+  fail "cut short: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")', errors '$LAST_ERRORS'"
+fi
+GH_STATUS=fail run_verify true
+if [[ $LAST_STATUS -eq 1 && "$LAST_ERRORS" == "$UNREAD" ]]; then
+  ok "a failed status read fails closed"
+else
+  fail "read fails: status $LAST_STATUS, errors '$LAST_ERRORS'"
 fi
 
 test_harness::report
