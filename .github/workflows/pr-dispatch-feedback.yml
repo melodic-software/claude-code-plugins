@@ -558,6 +558,7 @@ jobs:
       pull-requests: read
     env:
       API_BUDGET_TOKEN: github-token
+      RATE_WAIT_SECONDS: '720'
     steps:
       - name: Resolve main's tip
         id: tip
@@ -593,7 +594,6 @@ jobs:
           PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           LANE_PATH: ${{ github.event.workflow_run.path }}
           LANE_DONE_AT: ${{ github.event.workflow_run.updated_at }}
-          RATE_WAIT_SECONDS: '720'
           REVIEW_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           REVIEW_RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_RUNS_FILE: ${{ runner.temp }}/rerun-ci-status-head-runs.json
@@ -634,7 +634,7 @@ jobs:
           LANE_DONE_AT: ${{ github.event.workflow_run.updated_at }}
           POLL_SECONDS: '60'
           POLL_LIMIT_SECONDS: '600'
-          RATE_WAIT_SECONDS: '720'
+          RATE_WAITED: ${{ steps.pair.outputs.waited }}
           RECORD_FILE: ${{ runner.temp }}/rerun-ci-status-record.json
           REVIEW_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           REVIEW_RERUNNER_ID: ${{ github.event.workflow_run.triggering_actor.id }}

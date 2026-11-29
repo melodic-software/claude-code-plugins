@@ -42,7 +42,7 @@ else
 fi
 # shellcheck disable=SC2016 # the ${{ }} text is workflow source, not shell
 for env in 'HEAD_SHA: ${{ github.event.workflow_run.head_sha }}' 'PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}' \
-  'LANE_PATH: ${{ github.event.workflow_run.path }}' 'LANE_DONE_AT: ${{ github.event.workflow_run.updated_at }}' "POLL_LIMIT_SECONDS: '600'" "RATE_WAIT_SECONDS: '720'" \
+  'LANE_PATH: ${{ github.event.workflow_run.path }}' 'LANE_DONE_AT: ${{ github.event.workflow_run.updated_at }}' "POLL_LIMIT_SECONDS: '600'" 'RATE_WAITED: ${{ steps.pair.outputs.waited }}' \
   'REVIEW_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}' 'REVIEW_RERUNNER_ID: ${{ github.event.workflow_run.triggering_actor.id }}' \
   'TRUSTED_ACTORS: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json' \
   'REVIEW_RUN_ID: ${{ github.event.workflow_run.id }}' 'DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}' \
@@ -57,6 +57,7 @@ if [[ "$job" == *$'    permissions:\n      contents: read\n      actions: write\
 else
   fail "the job's permissions changed"
 fi
+if grep -qx "      RATE_WAIT_SECONDS: '720'" <<<"$job"; then ok "the job env holds the one rate-wait budget both runs of the script share"; else fail "the job env lacks RATE_WAIT_SECONDS: '720'"; fi
 admit_if="$(awk '/^    if: >-$/ { on = 1; next } on && /^    [a-z]/ { exit } on { sub(/^ +/, ""); printf "%s ", $0 }' <<<"$job")"
 if [[ -z "$admit_if" ]] || grep -qvE '^([[:space:]]|github\.[a-z_.]+|==|!=|&&|\|\||[()]|'"'"'[^'"'"']*'"'"')*$' <<<"$admit_if"; then
   fail "the job's if: is missing or uses more than contexts, ==, !=, && and ||: '$admit_if'"
@@ -608,6 +609,13 @@ check_reran 1 "the read after the reset goes on to the re-run"
 if [[ "$(grep -c '^sleep 120$' "$TMP_ROOT/log")" == 1 ]]; then ok "it slept until one second past the reset"; else fail "sleeps: $(grep '^sleep' "$TMP_ROOT/log" | paste -sd'|')"; fi
 check_calls 5 "the refused read is counted and its reading kept"
 if grep -qx '403 na 0 na 1119 na repos/{repo}/actions/runs' "$TMP_ROOT/rt/api-budget/github-token"; then ok "the refusal's reading names its status and reset"; else fail "readings: $(paste -sd'|' "$TMP_ROOT/rt/api-budget/github-token")"; fi
+echo 1 >"$STUB_LIMIT_FILE"
+PAIR_ONLY=1 expect "a rate-limited pair check waits for the reset, then goes on" 0 "Rate limited reading the pull_request runs on $HEAD; waiting 120s for the reset."
+if grep -qx "waited=120" "$TMP_ROOT/out"; then ok "the pair check hands its 120 s wait on"; else fail "pair outputs: $(paste -sd"|" "$TMP_ROOT/out")"; fi
+if grep -q '^job-id=' "$TMP_ROOT/out" || grep -q '^api -X POST' "$TMP_ROOT/log"; then fail "the pair check re-ran ci-status"; else ok "the pair check re-runs nothing"; fi
+echo 1 >"$STUB_LIMIT_FILE"
+RATE_WAITED=650 expect "the full run counts the pair check's wait toward the one rate-wait budget" 1 "past this job's 720s cap"
+check_reran 0 "nothing is re-run when the waits together pass the cap"
 echo 1 >"$STUB_LIMIT_FILE"
 STUB_RETRY_AFTER=30 expect "a retry-after refusal waits that many seconds" 0 "waiting 30s for the reset."
 check_reran 1 "the read after retry-after goes on to the re-run"

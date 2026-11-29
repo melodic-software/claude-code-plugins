@@ -39,7 +39,8 @@ case $LANE_PATH in
   exit 1
   ;;
 esac
-waited=0
+waited=${RATE_WAITED:-0}
+[[ $waited =~ ^[0-9]{1,5}$ ]] || waited=0
 declare -A etags=() etag_bodies=()
 read_api() {
   local attempt out hdr status left reset after wait cond
@@ -134,6 +135,7 @@ for other in $others; do
   fi
 done
 if [[ -n ${PAIR_ONLY:-} ]]; then
+  echo "waited=$waited" >>"$GITHUB_OUTPUT"
   [[ -z $head_runs || -z ${HEAD_RUNS_FILE:-} ]] || printf '%s\n' "$head_runs" >"$HEAD_RUNS_FILE"
   exit 0
 fi
