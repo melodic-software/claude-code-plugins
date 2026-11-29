@@ -1,5 +1,5 @@
 ---
-description: "Hard retrieval (exhaustive enumeration, synthetic fixture): merge four flag layers under the loader's precedence, kill-list and file-inclusion rules and list every flag on for one tier and environment; hard because the answer is a complete set scored all-or-nothing, the rules live in a separate file, and archived, disabled, commented-out and other-tier files hold decoy values"
+description: "Hard retrieval (exhaustive enumeration, synthetic fixture): merge four flag layers under the loader's ordering, kill-list and file-inclusion rules and list every flag on for one tenant plan and environment; hard because the answer is a complete set scored all-or-nothing, the rules live in a separate file, and archived, disabled, commented-out and other-plan files hold decoy values"
 tags: [routing, retrieval, hard]
 max_turns: 40
 timeout_seconds: 900
