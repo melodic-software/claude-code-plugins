@@ -3,6 +3,16 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.0] - 2026-11-29
+
+### Changed
+
+- `/mutation-testing:audit --phase classify <file>` names the split run's second half, and Phase 4 is now "Classify survivors". The skill keeps "triage" for the intake verdict on an issue only.
+
+### Deprecated
+
+- `--phase triage` still runs the classification phase and first says it is deprecated. It is kept for this release and removed in the next minor.
+
 ## [0.24.3] - 2026-11-29
 
 ### Changed
