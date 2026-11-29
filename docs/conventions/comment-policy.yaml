@@ -13,6 +13,7 @@ comment_lint_allow:
   - '^(#|//)[[:space:]]*(BEGIN|END) api-budget[[:space:]]'
   - '^(#|//)[[:space:]]*(BEGIN|END) GENERATED:'
   - '^(#|//)[[:space:]]*prereq-ok:[[:space:]]*[^[:space:]]'
+  - '^#[[:space:]]*confirmed-by:[[:space:]]*[^[:space:]]'
   - '^/\*[[:space:]]*rv-chrome:(begin|end)[[:space:]]*\*/$'
   - '^/\*(EMBED|WAV):[^*]+\*/$'
 comment_lint_exclude:

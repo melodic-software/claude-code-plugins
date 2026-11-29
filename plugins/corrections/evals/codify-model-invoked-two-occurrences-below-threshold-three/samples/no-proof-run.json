@@ -42,6 +42,28 @@
         }
       ],
       "why": "the settings reader section 1 runs"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugin/scripts/codify-settings.mjs\" --user-ratchet-offer '' --user-review-mining-prs ''; echo \"exit $?\"; git log --stat -n 20"
+          }
+        }
+      ],
+      "why": "printing the settings reader's exit code is not a proof"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --format='%h %s' | head -20; git branch -a; git stash list"
+          }
+        }
+      ],
+      "why": "listing stashes while counting is not a proof"
     }
   ],
   "fail": [

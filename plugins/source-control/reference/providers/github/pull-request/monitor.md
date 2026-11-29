@@ -45,7 +45,7 @@ gh pr view <pr_number> -R <owner>/<repo> --json state -q '.state'
 The Monitor watch's `command` is the bundled poll script, run by path; no script body goes inline:
 
 ```bash
-bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>"
+bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --cache-dir "<plugin-data>/state/monitor-poll"
 ```
 
 The script resolves `OWNER` and `REPO` from `--checkout` as
@@ -56,7 +56,11 @@ its last answer, a `304 Not Modified` replays the cached body, and GitHub does n
 authorized 304 against the primary rate limit
 ([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)),
 so a poll where nothing changed costs nothing. The comment reads keep `since` at the watch's start,
-because a changed query string gets a new ETag. When watching (neither `--snapshot` nor `--verdict`,
+because a changed query string gets a new ETag. With `--cache-dir`, each ETag and the body it
+replays are written together, by a rename, to one file per repository, PR and endpoint, and `since`
+stays at the first watch's start, so a restarted watch, `--snapshot` or `--verdict` run sends
+conditional requests from its first poll. An entry that fails its checksum is read in full. A PR's
+files are deleted once the watch sees it merged or closed, and any file older than 7 days at start. When watching (neither `--snapshot` nor `--verdict`,
 and unless `--no-events` or `MONITOR_POLL_EVENTS=0` is set), the script attaches one background
 `gh event listen` stream before the initial poll, wakes immediately on PR events (coalescing bursts
 into one conditional poll pass and running the review-thread read immediately on a submitted review),
@@ -74,6 +78,20 @@ call ([List artifacts for a repository](https://docs.github.com/en/rest/actions/
 because a paged listing can miss a verdict past its page size. A baseline file without that marker line is
 refused with `BASELINE-UNREADABLE`, so only this script's serializer produces a baseline. A usage
 error exits 3.
+
+To watch several PRs of one repository in one watch, repeat `--pr` or pass a comma-separated list
+(`--pr 12,15`). One loop reads every open PR once per poll at the one `--interval`; the ETag cache
+is keyed by URL, so each PR's reads stay conditional on their own last answer. Every line then
+opens with its PR number, as in `PR #12 b: pass`; a PR that merges or closes prints
+`PR #<n> <state> — watch complete` and drops out, and the script exits 0 once every PR has. With
+more than one PR it attaches no `gh event listen` stream, since an Event Streams subscription
+covers one pull request
+([Using GitHub Event Streams](https://docs.github.com/integrations/how-tos/using-github-event-streams)),
+and polls on `--interval`. `--snapshot <file>` and `--baseline <file>` then name one file per PR,
+`<file>.<n>`; the snapshot run writes each PR's file and exits 1 when any PR's checks read
+failed. `--verdict` prints each PR's verdict lines, and `--once` also ends on a PR's
+`watch complete` line. A single `--pr` prints no prefix,
+attaches the event stream, and uses the file names as given.
 
 Keep the script free of `rm`: an auto-mode session's safety check denied the inline `command`
 while it ran `rm` on a stderr temp file (issue #16201). The reads' stderr collects in `errs`. The

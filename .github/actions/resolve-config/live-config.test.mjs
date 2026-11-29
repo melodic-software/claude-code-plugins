@@ -613,8 +613,8 @@ test("live config: apply-issue-patch runs apply-patch.mjs and holds on the issue
   assert.equal(skipReason("work-resolve-issue", "apply-issue-patch", { ...ISSUE, labels: [] }), "not-applicable");
 });
 
-test("live config: label-unblocked and sync-status may only write issues", () => {
-  for (const activity of ["label-unblocked", "sync-status"]) {
+test("live config: label-unblocked may only write issues", () => {
+  for (const activity of ["label-unblocked"]) {
     assert.deepEqual(resolveGrant(FILES, { lane: "work-unblock", activity, configPath: CONFIG_PATH }), {
       effect: "mutate-tracker",
       grant: { contents: "read", "pull-requests": "read", issues: "write" },
@@ -886,7 +886,7 @@ test("live config: test-scope.apply is off, so fix-test-scope uploads its patch 
 test("live config: every activity but the four runner-written reporters reads its input as untrusted", () => {
   const doc = parse(FILES.config);
   const trusted = Object.entries(doc.activities).filter(([, a]) => a["reads-untrusted"] !== true).map(([name]) => name);
-  assert.deepEqual(trusted.sort(), ["publish-lane-level", "report-escalation", "report-outcome", "sync-status"]);
+  assert.deepEqual(trusted.sort(), ["publish-lane-level", "report-escalation", "report-outcome"]);
 });
 
 test("live config: resolve-issue and apply-issue-patch wait on security: outside-actor", () => {

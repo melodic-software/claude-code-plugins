@@ -39,7 +39,8 @@ rollback condition fired, and default setup was set to not configured at about 0
 The owner's rule is that nothing may reduce throughput. Two controls already cover the same risk:
 the security-review lane on every ready pull request
 (`.github/workflows/pr-review-security-hosted.yml`), and zizmor on workflow changes (the
-`Run zizmor` step in `.github/workflows/pr-require-checks.yml`). The first scan's 2 critical
+`PR Audit Workflows` job in `.github/workflows/pr-require-checks.yml`, which calls ci-workflows'
+`pr-audit-workflows.yml`). The first scan's 2 critical
 alerts (untrusted checkout) were false positives.
 
 ## Decision

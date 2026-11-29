@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:load", "args": "nightly scheduled GitHub Actions workflow"}}],
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:load", "args": "nightly scheduled GitHub Actions workflow for the search index"}}],
       "why": "qualified name with args"
     },
     {

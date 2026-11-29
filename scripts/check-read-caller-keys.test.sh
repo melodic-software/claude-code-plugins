@@ -196,6 +196,37 @@ run_case "a workflow that does not parse fails" 1 \
   "printf 'jobs: [unclosed\n' >.github/workflows/broken.yml" \
   ".github/workflows/broken.yml: does not parse as YAML"
 
+LEG=.github/workflows/leg.yml
+# shellcheck disable=SC2016  # literal workflow expressions, never expanded
+mk_leg() { printf 'on:\n  workflow_call:\n    secrets:\n      credential:\n        required: false\njobs:\n  leg:\n    permissions: {}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n        env:\n          KEY: ${{ secrets.%s }}\n' "$1" >"$LEG"; }
+# shellcheck disable=SC2016  # literal workflow expressions, never expanded
+call_leg() { printf '  leg:\n    uses: ./%s\n    secrets:\n      credential: ${{ secrets.%s }}\n' "$LEG" "$1" >>"$CALLER"; }
+
+run_case "a reusable in a read caller's run reads the secret it declares, which the caller names" 0 \
+  "mk_leg credential && call_leg PR_UNBLOCK_CLAUDE_API_KEY"
+
+run_case "a reusable in a read caller's run reading a secret it does not declare fails" 1 \
+  "mk_leg DEPLOY_TOKEN && call_leg PR_UNBLOCK_CLAUDE_API_KEY" \
+  "$LEG:13: reads secrets.DEPLOY_TOKEN, which is not on the read-run allowlist"
+
+run_case "a read caller passing the App key as a reusable's declared secret fails" 1 \
+  "mk_leg credential && call_leg AUTOMATION_LANES_APP_PRIVATE_KEY" \
+  "$CALLER:14: references the App key"
+
+run_case "a read caller passing another role's key as a reusable's declared secret fails" 1 \
+  "mk_leg credential && call_leg ISSUE_LANE_CLAUDE_API_KEY" \
+  "$CALLER:14: reads secrets.ISSUE_LANE_CLAUDE_API_KEY"
+
+run_case "a reusable with another trigger reading a secret it declares fails" 1 \
+  "mk_leg credential && call_leg PR_UNBLOCK_CLAUDE_API_KEY && { printf 'on:\n  push:\n'; tail -n +2 $LEG; } >$LEG.new && mv $LEG.new $LEG" \
+  "$LEG:14: reads secrets.credential, which is not on the read-run allowlist"
+
+run_case "a read caller with another trigger reading secrets it declares under workflow_call fails" 1 \
+  "{ printf 'on:\n  pull_request:\n  workflow_call:\n    secrets:\n      deploy_token:\n        required: false\n      issue_lane_claude_api_key:\n        required: false\n'; tail -n +2 $CALLER; } >$CALLER.new && mv $CALLER.new $CALLER &&
+   printf '  model:\n    permissions: {}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo model\n        env:\n          KEY: \${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}\n          OTHER: \${{ secrets.DEPLOY_TOKEN }}\n' >>$CALLER" \
+  "$CALLER:24: reads secrets.ISSUE_LANE_CLAUDE_API_KEY, which is in neither the shared read-run set nor pr-unblock.yml's CALLER_SECRETS entry" \
+  "$CALLER:25: reads secrets.DEPLOY_TOKEN, which is not on the read-run allowlist"
+
 append_check_job() {
   printf '  %s:\n    permissions:\n      id-token: write\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          ref: %s\n' \
     "$1" "$2" >>"$READ"

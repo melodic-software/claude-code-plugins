@@ -116,7 +116,7 @@
       "readers": [
         ".github/workflows/intake-triage.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says INTAKE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/intake-triage.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says INTAKE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/intake-triage-refine-leg.yml, called from .github/workflows/intake-triage.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
     "key-credit-stop-PR_UNBLOCK_CLAUDE_API_KEY": {
@@ -460,10 +460,11 @@
       "reason": "Read by the run its workflow_run event starts; 7 days covers a manual re-run of that run.",
       "scan": "none"
     },
-    "post-merge-test-mutation-generate-*": {
+    "post-merge-test-mutation-leg-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/post-merge-test-mutation.yml run-mutants downloads it by id and checks its SHA-256, same run"
+        ".github/workflows/post-merge-test-mutation.yml run-mutants downloads the generate result by id and checks its SHA-256, same run",
+        ".github/workflows/post-merge-test-mutation.yml report downloads the triage result by id and checks its SHA-256, same run"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
@@ -476,14 +477,6 @@
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
     },
-    "post-merge-test-mutation-triage-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/post-merge-test-mutation.yml report downloads it by id and checks its SHA-256, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
     "key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
@@ -491,7 +484,7 @@
         ".github/workflows/maintenance-tidy-code-upkeep.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
         ".github/workflows/post-merge-test-mutation.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says AUTOMATIONS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/maintenance-audit-lane-runs.yml, .github/workflows/maintenance-scan-architecture-find.yml, .github/workflows/maintenance-tidy-code-upkeep.yml, .github/workflows/post-merge-test-mutation.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says AUTOMATIONS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/maintenance-audit-lane-runs.yml, .github/workflows/maintenance-scan-architecture-find-leg.yml, .github/workflows/maintenance-tidy-code-upkeep.yml, .github/workflows/post-merge-test-mutation-leg.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
     "selection-audit-*": {
@@ -637,6 +630,17 @@
       ],
       "reason": "Must outlive every pr-feedback-deferred record (1 day) uploaded after it, so 2 days. It holds the reconciler's plan (kinds, run ids and paths, PR numbers, SHAs) and no model text, so no leak scan runs over it.",
       "scan": "none"
+    },
+    "verify-status-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/pr-dispatch-feedback.yml post-verify-notes reads its name in the PR Verify run's listing, for rerun-ci-status's head"
+      ],
+      "reason": "Read by the pr-dispatch-feedback run that PR Verify's completion starts; 1 day is the minimum. It holds the head SHA, written by the step itself, no model text.",
+      "scan": "none",
+      "uploads": [
+        ".github/workflows/pr-verify.yml#report-status"
+      ]
     },
     "rerun-ci-status-*": {
       "retention-days": 1,

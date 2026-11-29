@@ -1,5 +1,5 @@
 # test-scope: .github/actions/resolve-config/issue-status.mjs .github/actions/resolve-config/dimensions.mjs docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk .github/actions/resolve-config/package.json
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py
 """The Work status field (`models.issue-status`) as a hold source for the
 pr-merge lane, the capped-close park and the post-merge demotion record.
@@ -826,6 +826,25 @@ class TheCappedClose(unittest.TestCase):
         ]
         return world
 
+    def test_the_field_alone_decides_agent_ready_and_the_holds(self) -> None:
+        def ready_world() -> World:
+            world = World()
+            world.field_rows = [
+                {"issue_field_id": FIELD, "single_select_option": {"id": 84879220}}
+            ]
+            return world
+
+        restarted = self.run_close(ready_world(), lambda *a: "agent-ready", labels=())
+        self.assertEqual(restarted["restarted"], [CAPPED_ISSUE], "no agent-ready label")
+        left = self.run_close(World(), lambda *a: "confirmed", labels=("agent-ready",))
+        self.assertEqual(
+            left["unrestarted"], [CAPPED_ISSUE], "a stale agent-ready label"
+        )
+        unheld = self.run_close(
+            ready_world(), lambda *a: "agent-ready", labels=("needs-human",)
+        )
+        self.assertTrue(unheld["closed"], "a stale needs-human label holds nothing")
+
     def test_parking_sets_the_field_to_confirmed_with_no_status_label(self) -> None:
         world = self.parked_world()
         result = self.run_close(world, lambda *a: "ready")
@@ -1023,6 +1042,19 @@ class TheCappedClose(unittest.TestCase):
         self.assertEqual(
             result,
             {"closed": False, "reason": "closing-issue-held:needs-owner-decision"},
+        )
+        self.assertEqual(world.writes, [])
+
+    def test_with_no_field_reader_a_mapped_hold_label_still_holds(self) -> None:
+        world = World()
+        with mock.patch.object(
+            ve.merge_policy, "issue_status_reader", return_value=None
+        ):
+            result = self.run_close(
+                world, lambda *a: "agent-ready", labels=("needs-human",)
+            )
+        self.assertEqual(
+            result, {"closed": False, "reason": "closing-issue-held:needs-human"}
         )
         self.assertEqual(world.writes, [])
 

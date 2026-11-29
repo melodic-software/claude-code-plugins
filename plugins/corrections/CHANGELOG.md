@@ -3,6 +3,25 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.15] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` proposals for a custom rule now name its test harness in one fixed line, `Harness: <API> in <source> (valid: <n>, invalid: <m>)`, by the test class or function the harness provides rather than the command that runs it.
+
+## [1.11.14] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` below its occurrence threshold now stops at the count in a paragraph of its own, and its report names no rung or check for a later run. The `below-threshold-three` eval's `no-proof-run` grader no longer counts `git stash list` or an echo of the settings reader's exit code as a proof.
+
+## [1.11.13] - 2026-11-29
+
+### Changed
+
+- `/corrections:codify` reads the repository's own check commands, pre-commit hooks and CI first: an existing check that is unwired, skipped or broken is the fix, proposed before a new check. A repository that runs no lint, type or test command in a pre-commit hook or in CI is reported as a separate finding after the "no guardrail" one, never in its place.
+- A part a check holds gets no new instruction line beside it, and a guidance-rung proposal places one example of the failure beside its line.
+
 ## [1.11.12] - 2026-11-29
 
 ### Fixed

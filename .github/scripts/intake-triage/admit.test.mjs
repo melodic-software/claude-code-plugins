@@ -16,7 +16,7 @@ import { join } from "node:path";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
-import { STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
+import { HUMAN_ID, STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
 import { statusEvents, statusReader, syntheticFrom } from "../../actions/resolve-config/read-status.mjs";
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
 import { ADMISSION_STATUS_READS, ADMIT_MARKER, AGENT_READY, confirmedOnly, DEFERRED, DEFERRED_AHEAD_READS, PAID_EVAL, deferredAhead, refineDue, RACE_WINDOW_MS, UNTRUSTED as UNTRUSTED_CLASS, admissionFacts, admissionSettled, admissionsAhead, admissionsSince, admit, authorAdmitted, chargeEditsOf, chargeHits, closedByTrusted, chargePattern, decide, deferralLapsed, doneReason, finishedParent, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING, loadRules, mergedRefsAfter, mergedRefsReader, noteUnrunnable, openPullsNaming, readSchedule, refsNames, reportCleared, judgedSince, refusalText, retriageText, revisionWraps, roomDeferred, titleWraps, unrunnableCriteria, unrunnableRulesOf, issueUnrunnableRules, untrustedHold, workCharges } from "./admit.mjs";
@@ -653,6 +653,12 @@ describe("decide", () => {
       assert.deepEqual(decide(sized("medium", { comments: [stopComment("2026-10-21T10:00:00Z", HUMAN)] })), { verdict: "admit", reasons: [] });
       const own = [labeled(AGENT_READY, "2026-10-21T12:00:00Z", APP)];
       assert.equal(decide(sized("medium", { comments: [stopComment("2026-10-21T10:00:00Z")], events: own })).verdict, "wait");
+    });
+
+    test("is ignored once a listed human sets Work status agent-ready after it, as their label add was", () => {
+      const comments = [stopComment("2026-10-21T10:00:00Z")];
+      assert.deepEqual(decide(sized("medium", { comments, readySets: [Date.parse("2026-10-21T12:00:00Z")] })), { verdict: "admit", reasons: [] });
+      assert.equal(decide(sized("medium", { comments, readySets: [Date.parse("2026-10-21T09:00:00Z")] })).verdict, "wait");
     });
 
     test("leaves an unset Size refused, and an issue whose rules take Size large, as a split child's do, unsplit", () => {
@@ -2750,6 +2756,39 @@ describe("admit() with the Work status field", () => {
       assert.equal(result.outcome, "refused", state);
       assert.ok(result.reasons.includes(PARENT_HELD), `${state}: ${result.reasons}`);
     }
+  });
+
+  test("a listed human's Work status agent-ready set after a scan-refused-patch stop resets it; another account's set does not", async () => {
+    const stop = {
+      user: { id: APP },
+      created_at: "2026-11-20T10:00:00Z",
+      body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.",
+    };
+    const field = { fullDatabaseId: String(STATUS_CONFIG["field-id"]) };
+    const set = (newValue, actor, createdAt) => ({ __typename: "IssueFieldChangedEvent", newValue, actor, createdAt, issueField: field });
+    const nodes = (setter) => [set("agent-ready", setter, "2026-11-20T11:00:00Z"), set("ready", { __typename: "User", databaseId: HUMAN_ID }, "2026-11-20T12:00:00Z")];
+    const reset = await admit(withStatus(fakeGitHub({ comments: [stop] }), { 7: { state: "ready", nodes: nodes(USER(HUMAN)) } }));
+    assert.equal(reset.outcome, "admitted", String(reset.reasons));
+    const stranger = await admit(withStatus(fakeGitHub({ comments: [stop] }), { 7: { state: "ready", nodes: nodes(USER(STRANGER_ID)) } }));
+    assert.notEqual(stranger.outcome, "admitted");
+    assert.ok(stranger.reasons.some((reason) => reason.includes("scan-refused-patch")), String(stranger.reasons));
+  });
+
+  test("a listed human's raw agent-ready label add after a scan-refused-patch stop resets it before field-events-since, not after", async () => {
+    const cutoff = Date.parse(STATUS_CONFIG["field-events-since"]);
+    const at = (offset) => new Date(cutoff + offset).toISOString();
+    const stopAt = (createdAt) => ({
+      user: { id: APP },
+      created_at: createdAt,
+      body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.",
+    });
+    const added = (createdAt) => ({ id: 1, event: "labeled", label: { name: AGENT_READY }, actor: { id: HUMAN }, created_at: createdAt });
+    const hour = 3_600_000;
+    const before = await admit(withStatus(fakeGitHub({ comments: [stopAt(at(-2 * hour))], events: [added(at(-hour))] }), { 7: { state: "ready" } }));
+    assert.equal(before.outcome, "admitted", String(before.reasons));
+    const after = await admit(withStatus(fakeGitHub({ comments: [stopAt(at(hour))], events: [added(at(2 * hour))] }), { 7: { state: "ready" } }));
+    assert.notEqual(after.outcome, "admitted");
+    assert.ok(after.reasons.some((reason) => reason.includes("scan-refused-patch")), String(after.reasons));
   });
 
   test("a field hold beside a stale status: ready label and no hold label is no ready issue", async () => {

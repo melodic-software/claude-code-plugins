@@ -53,6 +53,7 @@ export type Options = HarnessOptions & {
   deferKinds: readonly string[]
   codifyThreshold: number
   followupTurns: number
+  collisionCheck: boolean
 }
 
 const KINDS: readonly string[] = [...CATEGORIES, 'harness']
@@ -111,6 +112,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     codifyThreshold: int('observer_codify_threshold', 3, 0),
     followupTurns: int('observer_followup_turns', 1, 0),
     harnessCheck: bool('observer_harness_check', false),
+    collisionCheck: bool('observer_collision_check', false),
     hookLogDir: text('observer_hook_log_dir', '.observability/claude'),
     hookP95Ms: int('observer_hook_p95_ms', 1000, 1),
     hookMinRuns: int('observer_hook_min_runs', 5, 1),

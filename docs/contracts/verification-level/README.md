@@ -100,7 +100,7 @@ every run.
 | `/harness-config:audit-pass` | the Phase 5 apply-verify dispatch and the Phase 6 main-session verification |
 | `/harness-config:audit-prompting-postures` | the Phase D verifier, on proposals and on verdicts |
 | `/bugs:scan` | the Step 4 gate, the product: `light` reports candidates as `unverified` |
-| `/mutation-testing:audit` | the Phase 4 triage, the product: `light` reports survivors as unclassified |
+| `/mutation-testing:audit` | the Phase 4 survivor classification, the product: `light` reports survivors as unclassified |
 | `/testing:cleanup` | the Cannot-fail-only mode's step 2 skeptic: `light` clears no row, so that mode deletes nothing |
 | `/testing:write` | the Handoff advisor checkpoint for a HIGH or CRITICAL suite; `strict` calls it for every suite |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |

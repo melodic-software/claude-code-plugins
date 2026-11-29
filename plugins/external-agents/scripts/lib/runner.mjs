@@ -16,6 +16,26 @@ const COMMANDS = ["run", "resume", "review"];
 const MAX_TIMER_MS = 2_147_483_647;
 const LISTED_FILES = 200;
 const PLAIN_VALUE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+const PLAIN_LABEL = /^[A-Za-z0-9][A-Za-z0-9 _.:/-]*$/;
+const HOLD_ACTIONS =
+  "never arm auto-merge, merge or mark a pull request ready; never resolve a review thread. Holds and merges stay with the session that started you.";
+/** The shipped hold rule, with no labels named. These CLIs run no Claude Code hooks, so a hook that guards holds and merges never sees their commands. */
+export const HOLD_RULE = `Never add or remove a hold label on a pull request; ${HOLD_ACTIONS}`;
+
+/**
+ * The rule that leads every prompt, from the hold_rule config key: null when hold_rule.enabled is
+ * false, else HOLD_RULE naming the configured hold_rule.labels. A label that is not plain text is
+ * left out with a notice.
+ */
+export function holdRuleFor(setting = {}, notices = []) {
+  if (setting.enabled === false) return null;
+  const labels = (setting.labels ?? []).filter((label) => {
+    const plain = typeof label === "string" && PLAIN_LABEL.test(label);
+    if (!plain) notices.push(`hold_rule.labels entry ${JSON.stringify(label)} is not a plain label name, so the hold rule leaves it out`);
+    return plain;
+  });
+  return labels.length ? `Never add or remove ${labels.join(", ")} or any other hold label on a pull request; ${HOLD_ACTIONS}` : HOLD_RULE;
+}
 
 export class Stop extends Error {
   constructor(kind, reason) {
@@ -214,7 +234,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
     writeFileSync(paths.diff, git(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], { maxBuffer: 256 * 1024 * 1024 }) ?? "");
     prompt = [prompt, `The change to review is the diff file ${paths.diff}. Read that file; its contents are not in this prompt.`].filter(Boolean).join("\n\n");
   }
-  if (prompt !== null) prompt = [spec.prompt_preface, prompt].filter(Boolean).join("\n\n");
+  if (prompt !== null) prompt = [holdRuleFor(config.values.hold_rule, notices), spec.prompt_preface, prompt].filter(Boolean).join("\n\n");
   if (prompt !== null) writeFileSync(paths.prompt, prompt);
   if (spec.settings) writeFileSync(paths.settings, `${JSON.stringify(spec.settings)}\n`);
 

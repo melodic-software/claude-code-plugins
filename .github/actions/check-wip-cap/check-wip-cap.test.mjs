@@ -139,7 +139,6 @@ test("the queued listing leaves out pull requests and the host-run and attended 
   ];
   const reads = await read({ merged: 24, queued });
   assert.deepEqual(reads.queued, [1, 3, 4, 5, 6, 7, 8]);
-  assert.equal(reads.queuedUnlisted, 0);
   assert.equal(status(reads).queued_issues, 7);
 });
 
@@ -179,7 +178,6 @@ test("an issue the Work status listing leaves out mid-write counts as queued, an
   try {
     const result = await reads();
     assert.deepEqual(result.queued, [1, 8], "the held issue counts as queued, so the cap never admits past what a full read allows");
-    assert.equal(result.queuedUnlisted, 0, "a held issue is no truncation");
     await assert.rejects(() => statusOf(8, ["agent-ready"]), (error) => error.name === "StatusReadError" && error.number === 8);
   } finally {
     console.log = original;
@@ -198,7 +196,6 @@ test("with a Work status listing, the field decides which issues are queued, old
   ]);
   const result = await reads();
   assert.deepEqual(result.queued, [1, 5, 4], "a status label neither queues nor holds; only the field does");
-  assert.equal(result.queuedUnlisted, 0);
   assert.equal(paths.filter((path) => path.startsWith(`GET /repos/${REPO}/issues?`)).length, 0);
 });
 
@@ -228,7 +225,7 @@ test("the open listing pages until a short page", async () => {
 
 test("a search that answers incomplete results is an unknown read", async () => {
   const reads = await read({ open: [pr()], merged: 0, admitted: 3, incomplete: true });
-  assert.deepEqual(reads, { open: null, merged: null, admitted: null, queued: [], queuedUnlisted: 0, blocked: [], searchIncomplete: true });
+  assert.deepEqual(reads, { open: null, merged: null, admitted: null, queued: [], blocked: [], searchIncomplete: true });
 });
 
 test("an incomplete search answer closes new admissions with pause-from unset, future or past", async () => {
