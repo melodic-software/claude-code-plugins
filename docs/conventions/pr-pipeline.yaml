@@ -121,7 +121,6 @@ activities:
     skill: source-control:pull-request
     args: ci --ci --unattended
     prepare: ci-context
-    verify-scripts: [plugins/planning/scripts/repin-digests.sh]
     self-checks: ["scripts/check-affected.sh --uncommitted"]
     effect: read
     applied-by:
@@ -192,7 +191,6 @@ activities:
       - plugins/skill-quality/scripts/check-evals-quality.sh
       - scripts/sync-shared-copies.sh
       - scripts/new-changelog-fragment.sh
-      - plugins/planning/scripts/repin-digests.sh
     web-access:
       enabled: true
       domains: any
