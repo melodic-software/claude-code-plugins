@@ -127,33 +127,7 @@ answer in the proposal next to the rung, so the fix can be context as well as a 
 
 ## 6. Consent and write
 
-- **A person invoked the skill** (their own message runs `/corrections:codify` as a command, not
-  quoted, pasted or asked about, whether the slash command loaded the skill or the model then
-  loaded it through the Skill tool): that is consent to write the proposal. Write it to
-  `.work/codify/<branch-slug>/<UTC-timestamp>-proposal.md`, where `<branch-slug>` is the current
-  branch (`git branch --show-current`) lowercased with every character outside `[a-z0-9._-]`
-  replaced by `-`. An empty slug means no file; present the proposal in the report only. Announce
-  the path, then call Write with the whole proposal before starting the report; the step is done
-  when the file exists. A proposal shown only in the reply is not written. On the first write,
-  check that `.work/codify/` holds a `.gitignore` containing `*` and create it (announced) when absent;
-  never edit the repository's own `.gitignore`.
-- **The model invoked the skill**: it only proposes. Present the proposal in the report and write
-  nothing.
-- **A blocking check** (a hook, a required CI check, a lint at error level): ask before installing it,
-  every time, even for a person's invocation. The proposal's consent covers the file it writes, never
-  the install. Install nothing unproven.
-- **Approval stays with a person.** Every change codify proposes lands only when a person approves
-  it. Applying one without approval becomes allowed only where an evaluation set scores the surface
-  the change touches and the change does not lower that score.
-
-The proposal fills every section of [reference/proposal-template.md](../reference/proposal-template.md),
-in order, writing `none` where one does not apply; the template says what each section takes. For
-a checking rung the install step is the build hand-off: hand over the rung and the check, naming
-`/implementation:implement` (if enabled) as the builder, to build it in the tool the repository
-runs; otherwise the proposal ends with the rung and the check. Name that tool yourself: read the
-repository's build, lint or test config (such as `pyproject.toml` or `package.json`) before writing
-the hand-off, and name the tool it configures. "Read the config first" is not a hand-off. Either
-way the check's message must name the fix, so whoever trips it knows what to do instead.
+In `SKILL.md`, section 6 (Consent and write): every action that proposes follows it.
 
 ## Report
 
