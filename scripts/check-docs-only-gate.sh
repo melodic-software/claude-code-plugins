@@ -62,6 +62,8 @@ CONTRACT_ONLY_PREDICATE="github.event.pull_request.head.repo.full_name == github
 JOB_GATE="\${{ !(${CONTRACT_ONLY_PREDICATE}) }}"
 JOB_GATE_DRAFT="\${{ !(${CONTRACT_ONLY_PREDICATE}) && github.event.pull_request.draft != true }}"
 job_gate_skip() { printf '%s' "\${{ !(${CONTRACT_ONLY_PREDICATE}) && github.event.pull_request.draft != true && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
+REUSABLE_LANES="pr-audit-workflows${TAB}workflows"
+reusable_row() { awk -F '\t' -v j="$1" '$1 == j { print $2 }' <<<"$REUSABLE_LANES"; }
 SKIP_CHECK_STEP_ID="lanes"
 SKIP_CHECKED_RESULTS="\${{ steps.${SKIP_CHECK_STEP_ID}.outputs.results }}"
 REFERENCE_PREFIX="needs.${RESOLVER_JOB}.outputs."
@@ -624,7 +626,8 @@ while IFS="$TAB" read -r refjob reford kind text; do
       ;;
   esac
 
-  if has_line "$REC_USES" "$refjob"; then
+  row="$(reusable_row "$refjob")"
+  if has_line "$REC_USES" "$refjob" && ! [[ -n "$row" && "$kind" == jobif && "$text" == "$(job_gate_skip "$row")" ]]; then
     report "ONE CONSUMER FORM: job '$refjob' delegates to a reusable workflow and reads $OUTPUT_NAME. Such a job has no steps of its own, so its polarity decision would live in a file this gate never opens."
   fi
 done <<<"$REC_REF"
@@ -691,12 +694,14 @@ while IFS= read -r refjob; do
     lane="${refjob#test-}"
     [[ "$refjob" == lint-shell ]] && lane=shell
     [[ "$refjob" == check-tests ]] && lane=check_tests
-    if [[ "$refjob" == test-* || "$refjob" == lint-shell || "$refjob" == check-tests ]] && table_has "run_$lane" &&
+    row="$(reusable_row "$refjob")"
+    [[ -n "$row" ]] && lane="$row"
+    if [[ -n "$row" || "$refjob" == test-* || "$refjob" == lint-shell || "$refjob" == check-tests ]] && table_has "run_$lane" &&
       [[ "$ctext" == "$(job_gate_skip "$lane")" ]]; then
       skip_lanes+="$refjob"$'\n'
       continue
     fi
-    report "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job '$refjob' reads $OUTPUT_NAME, is reachable from ${AGGREGATE_JOB}.needs, and carries a job-level condition that is not the contract-only gate: if: $ctext. If that condition ever lets the job run when '$RESOLVER_JOB' did not succeed, $OUTPUT_NAME is the empty string, both sanctioned forms are false, and the lane reports success having run nothing. Gate the steps and let the needs edge decide whether the job runs at all. The only sanctioned job-level conditions here are exactly: $JOB_GATE, or $JOB_GATE_DRAFT, or on a job test-<x> (or lint-shell, row shell; check-tests, row check_tests) whose run_<x> row the table names: $(job_gate_skip '<x>')"
+    report "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job '$refjob' reads $OUTPUT_NAME, is reachable from ${AGGREGATE_JOB}.needs, and carries a job-level condition that is not the contract-only gate: if: $ctext. If that condition ever lets the job run when '$RESOLVER_JOB' did not succeed, $OUTPUT_NAME is the empty string, both sanctioned forms are false, and the lane reports success having run nothing. Gate the steps and let the needs edge decide whether the job runs at all. The only sanctioned job-level conditions here are exactly: $JOB_GATE, or $JOB_GATE_DRAFT, or on a job test-<x> (or lint-shell, row shell; check-tests, row check_tests; reusable lane $(awk -F '\t' '{ printf "%s%s, row %s", (NR > 1 ? "; " : ""), $1, $2 }' <<<"$REUSABLE_LANES")) whose run_<x> row the table names: $(job_gate_skip '<x>')"
   done <<<"$REC_JOBIF"
 done <<<"$gate_refjobs"
 

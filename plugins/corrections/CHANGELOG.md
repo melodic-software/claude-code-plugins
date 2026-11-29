@@ -3,6 +3,27 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.13] - 2026-11-29
+
+### Changed
+
+- `/corrections:codify` reads the repository's own check commands, pre-commit hooks and CI first: an existing check that is unwired, skipped or broken is the fix, proposed before a new check. A repository that runs no lint, type or test command in a pre-commit hook or in CI is reported as a separate finding after the "no guardrail" one, never in its place.
+- A part a check holds gets no new instruction line beside it, and a guidance-rung proposal places one example of the failure beside its line.
+
+## [1.11.12] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify findings` treats a `## By dimension` heading as a default: a row whose own text names a class, such as a formatting rule or a banned API, takes that class's rung. Only rule-id and rule-family rows fix the rung.
+- A codify proposal offers the cleanup of existing violations or the ratchet, never both, and reports a check that fails on the current code only because of those violations as pending that offer.
+- The `ratchet_offer` report line has one fixed shape, `ratchet_offer: <true|false> (<path, else layer>)`.
+
+## [1.11.11] - 2026-11-29
+
+### Fixed
+
+- Three `/corrections:codify` eval cases test codify's own contract: `existing-violations` names the replacement module, `reviews-replies-stay-excluded` drops a grader for a rule the source-control plugin owns, and `below-threshold-three` adds a deterministic `no-proof-run` grader beside its judged `proposes-nothing`.
+
 ## [1.11.10] - 2026-11-29
 
 ### Fixed

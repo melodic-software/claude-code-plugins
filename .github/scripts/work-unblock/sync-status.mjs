@@ -23,7 +23,7 @@ export function translateLabel(event, config) {
     if (state === AGENT_READY) {
       return { why: "agent-ready, which a person sets on the Work status field itself" };
     }
-    return HOLD_STATES.includes(state) ? { why: "a hold label, which the reader adds on top of the field" } : { set: state };
+    return { set: state };
   }
   if (event.action === "unlabeled" && state === AGENT_READY) {
     return { leave: true };
@@ -46,11 +46,11 @@ export async function onLabelEvent({ event, config, status }) {
     return { outcome: "skipped", reason: asked.why };
   }
   const held = await status.fieldState(number);
-  if (HOLD_STATES.includes(held)) {
-    return { outcome: "skipped", reason: `the field holds ${held}` };
-  }
   if (held === asked.set) {
     return { outcome: "unchanged", state: held };
+  }
+  if (HOLD_STATES.includes(held) && !HOLD_STATES.includes(asked.set)) {
+    return { outcome: "skipped", reason: `the field holds ${held}` };
   }
   return status.set(number, asked.set);
 }

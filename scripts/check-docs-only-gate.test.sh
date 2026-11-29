@@ -448,6 +448,35 @@ f="$scratch/ordered-skip-no-check-step.yml"
 xform_delete "$ordered" "        id: lanes" "$f"
 expect "an ordered skip with no checking step is rejected" 1 "has no step 'id: lanes'" --check "$f"
 
+audit_form="${skip_form/run_python/run_workflows}"
+audit="$scratch/reusable-lane.yml"
+xform_insert_after "$ordered" "      - test-python" "      - pr-audit-workflows" "$scratch/ra1.yml"
+xform_append "$scratch/ra1.yml" "
+  pr-audit-workflows:
+    needs: [select-tests]
+    if: $audit_form
+    uses: some-org/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
+    with:
+      paths: ." "$audit"
+expect "the sanctioned reusable lane skipping on its run_workflows row is allowed" 0 "scope resolved once" --check "$audit"
+
+f="$scratch/reusable-lane-with-read.yml"
+xform_insert_after "$audit" "      paths: ." "      runner: \${{ needs.select-tests.outputs.run_workflows }}" "$f"
+expect "the sanctioned reusable lane reading an output in with: is rejected" 1 "delegates to a reusable workflow" --check "$f"
+
+f="$scratch/reusable-lane-other-job.yml"
+xform_replace_line "$audit" "  pr-audit-workflows:" "  pr-audit-other:" "$scratch/ro1.yml"
+xform_replace_line "$scratch/ro1.yml" "      - pr-audit-workflows" "      - pr-audit-other" "$f"
+expect "another reusable job with the sanctioned condition is rejected" 1 "delegates to a reusable workflow" --check "$f"
+
+f="$scratch/reusable-lane-flipped.yml"
+xform_replace_line "$audit" "    if: $audit_form" "    if: ${audit_form/"run_workflows == 'true'"/"run_workflows == 'false'"}" "$f"
+expect "the reusable lane with its polarity flipped is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
+
+f="$scratch/reusable-lane-other-row.yml"
+xform_replace_line "$audit" "    if: $audit_form" "    if: ${audit_form/run_workflows/run_full}" "$f"
+expect "the reusable lane skipping on another row is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
+
 f="$scratch/missing-edge.yml"
 xform_delete "$base" "needs: [select-tests]" "$f"
 expect "a consumer reading the output without the needs edge is rejected" 1 "EDGE DECLARED" --check "$f"

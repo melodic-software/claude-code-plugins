@@ -3,6 +3,24 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.5.1] - 2026-11-29
+
+### Fixed
+
+- A `SOURCE_CONTROL_GH` that names a missing or non-executable command no longer breaks the scripts that source `lib/gh.sh`: they warn once on stderr and run the `gh` on PATH.
+
+## [17.5.0] - 2026-11-29
+
+### Changed
+
+- babysit-prs' merge policy reads a lane pull request's linked-issue hold from the issue's Work status field when the repository maps `models.issue-status`: a hold label that model maps, such as `needs-human` on the issue, no longer holds the pull request, while labels outside the model, such as `attended`, still do.
+
+## [17.4.0] - 2026-11-29
+
+### Added
+
+- `SOURCE_CONTROL_GH` names the gh command that the PR watch (`monitor-poll.sh`), `check-ready-holds.sh`, `pr-worktree.sh` and `branch-update-signals.sh` run (default `gh`), so a machine can route their reads through a wrapper that logs calls or honors a rate-limit cool-down.
+
 ## [17.3.0] - 2026-11-29
 
 ### Added

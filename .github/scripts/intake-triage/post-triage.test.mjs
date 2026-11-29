@@ -24,7 +24,7 @@ const verdict = (overrides = {}) => {
 };
 
 const REPO = "/repos/o/r";
-function fakeGitHub({ labels = ["priority: medium", "priority: high", "needs-human", "needs-triage", "duplicate"], issueLabels = [], type = null, comments = [], fieldValue = "" } = {}) {
+function fakeGitHub({ labels = ["priority: medium", "priority: high", "needs-human", "needs-triage", "duplicate"], issueLabels = [], type = null, comments = [], fieldValue = "", statusValue = "" } = {}) {
   const calls = [];
   const github = async (method, path, body) => {
     calls.push({ method, path, body });
@@ -32,8 +32,13 @@ function fakeGitHub({ labels = ["priority: medium", "priority: high", "needs-hum
     if (method === "GET" && path.startsWith(`${REPO}/labels?`)) return labels.map((name) => ({ name }));
     if (method === "GET" && path.startsWith(`${REPO}/labels/`)) return { name: decodeURIComponent(path.split("/").pop()) };
     if (method === "GET" && path.startsWith(`${REPO}/issues/7/comments`)) return comments;
-    if (method === "GET" && path.startsWith(`${REPO}/issues/7/issue-field-values`)) return fieldValue ? [{ issue_field_id: 49622037, single_select_option: { name: fieldValue } }] : [];
-    if (method === "POST" && path === `${REPO}/issues/7/issue-field-values`) return [{ issue_field_id: 49622037, single_select_option: { name: body.issue_field_values[0].value } }];
+    if (method === "GET" && path.startsWith(`${REPO}/issues/7/issue-field-values`)) {
+      return [
+        ...(fieldValue ? [{ issue_field_id: 49622037, single_select_option: { name: fieldValue } }] : []),
+        ...(statusValue ? [{ issue_field_id: 48484079, single_select_option: { name: statusValue } }] : []),
+      ];
+    }
+    if (method === "POST" && path === `${REPO}/issues/7/issue-field-values`) return [{ issue_field_id: body.issue_field_values[0].field_id, single_select_option: { name: body.issue_field_values[0].value } }];
     if (method === "POST" && path === "/graphql" && body.query.includes("issueTypes")) return { data: { repository: { issueTypes: { nodes: [{ id: "T1", name: "Task", isEnabled: true }, { id: "T2", name: "Bug", isEnabled: true }] } } } };
     if (method === "POST" && path === "/graphql" && body.query.includes("updateIssue")) return { data: { updateIssue: { issue: { issueType: { name: "Task" } } } } };
     if (method === "POST" || method === "PATCH" || method === "DELETE") return {};
@@ -55,7 +60,6 @@ const run = async ({ v = verdict(), turns = { denied_total: 0 }, github = fakeGi
       ACT_TURNS_FILE: turns === null ? join(dir, "missing") : file(turns),
       ALLOWED_LABELS: "priority: critical\npriority: high\npriority: medium\npriority: low\nneeds-human\nduplicate\nagent-ready",
       ESCALATION_LABEL: "needs-human",
-      FLOOR_LABEL: "needs-triage",
       PRIORITY_FIELD_ID: "49622037",
       AUTHOR_IDS: "153232337",
       GITHUB_OUTPUT: output,
@@ -78,14 +82,14 @@ describe("post-triage", () => {
     assert.deepEqual(parsed.problems, []);
   });
 
-  test("a clean verdict posts the comment, writes the priority field, sets the type, clears the floor and outputs the typed fields", async () => {
+  test("a clean verdict posts the comment, writes the priority field, sets the type, touches no needs-triage label and outputs the typed fields", async () => {
     const { code, calls, output } = await run();
     assert.equal(code, 0);
     const posted = calls.find((c) => c.method === "POST" && c.path === `${REPO}/issues/7/comments`);
     assert.ok(posted.body.body.startsWith(`${MARKER}\n\nSize: small`));
     assert.ok(calls.some((c) => c.method === "POST" && c.path === `${REPO}/issues/7/issue-field-values`));
     assert.ok(calls.some((c) => c.path === "/graphql" && c.body.query.includes("updateIssue") && c.body.variables.type === "T1"));
-    assert.ok(calls.some((c) => c.method === "DELETE" && c.path === `${REPO}/issues/7/labels/needs-triage`));
+    assert.ok(!calls.some((c) => c.path.includes("needs-triage")));
     assert.equal(output, `verdict=${JSON.stringify({ size: "small", complexity: "low", uncertainty: "known", flags: [], blocked_by: [] })}\n`);
   });
 
@@ -161,10 +165,9 @@ describe("post-triage", () => {
     assert.ok(!calls.some((c) => c.path === "/graphql" && c.body.query.includes("updateIssue")));
   });
 
-  test("a type the repository does not enable is not set, and the floor stays", async () => {
+  test("a type the repository does not enable is not set", async () => {
     const { calls } = await run({ v: verdict({ type: "Epic" }) });
     assert.ok(!calls.some((c) => c.path === "/graphql" && c.body.query.includes("updateIssue")));
-    assert.ok(calls.some((c) => c.method === "POST" && c.path === `${REPO}/issues/7/labels` && c.body.labels[0] === "needs-triage"));
   });
 
   test("the step summary leads with the lane and activity, then the result, at most five bullets and the rest collapsed", async () => {
@@ -232,5 +235,35 @@ describe("post-triage", () => {
     const { code, calls } = await run({ env: { ISSUE_NUMBER: "7; rm" } });
     assert.equal(code, 1);
     assert.deepEqual(calls, []);
+  });
+});
+
+describe("post-triage with the Work status field", () => {
+  const FIELD_ENV = { STATUS_FIELD_ID: "48484079", STATUS_STATES: "needs-human needs-owner-decision needs-reporter-info", ALLOWED_LABELS: "priority: medium\nneeds-human\nneeds-owner-decision\nneeds-reporter-info\nduplicate" };
+  const statusWrites = (calls) =>
+    calls.filter((c) => c.method === "POST" && c.path === `${REPO}/issues/7/issue-field-values` && c.body.issue_field_values[0].field_id === 48484079).map((c) => c.body.issue_field_values[0].value);
+  const labelPosts = (calls) => calls.filter((c) => c.method === "POST" && c.path === `${REPO}/issues/7/labels`).flatMap((c) => c.body.labels);
+  const liveWithout = ["priority: medium", "duplicate"];
+
+  test("an escalation writes Work status needs-human and adds no needs-human label, though no such label exists", async () => {
+    const { code, calls } = await run({ v: verdict({ needs_human: true }), github: fakeGitHub({ labels: liveWithout }), env: FIELD_ENV });
+    assert.equal(code, 0);
+    assert.deepEqual(statusWrites(calls), ["needs-human"]);
+    assert.deepEqual(labelPosts(calls), []);
+  });
+
+  test("a verdict's status label is written to the field and never as a label, the first in STATUS_STATES order winning", async () => {
+    const { code, calls } = await run({ v: verdict({ labels: ["priority: medium", "needs-reporter-info", "needs-owner-decision"] }), github: fakeGitHub({ labels: liveWithout }), env: FIELD_ENV });
+    assert.equal(code, 0);
+    assert.deepEqual(statusWrites(calls), ["needs-owner-decision"]);
+    assert.ok(!labelPosts(calls).some((label) => label.startsWith("needs-")), JSON.stringify(labelPosts(calls)));
+  });
+
+  test("a triage writes no floor: an unset Work status is the untriaged floor", async () => {
+    for (const v of [verdict({ labels: ["duplicate"] }), verdict()]) {
+      const { calls } = await run({ v, github: fakeGitHub({ labels: liveWithout }), env: FIELD_ENV });
+      assert.deepEqual(statusWrites(calls), [], JSON.stringify(v.labels));
+      assert.ok(!calls.some((c) => c.path.includes("/labels/needs-triage") || (c.method === "POST" && c.path.endsWith("/labels") && c.body.labels.includes("needs-triage"))));
+    }
   });
 });

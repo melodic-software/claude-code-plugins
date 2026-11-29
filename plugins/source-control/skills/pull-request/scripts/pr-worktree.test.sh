@@ -91,6 +91,15 @@ out=$(cd "$MAIN" && SOURCE_CONTROL_GH="$TEST_TMPDIR/gh-on-seam" PATH="$SEAM_PATH
 assert_exit "SOURCE_CONTROL_GH: the head branch is read while the gh on PATH fails" 0 "$?"
 assert_eq "SOURCE_CONTROL_GH: the path is the PR's worktree" "$PR_WT_REAL" "$(physical_dir "$out")"
 
+printf '#!/usr/bin/env bash\nexit 97\n' >"$TEST_TMPDIR/gh-not-executable"
+for missing in "$TEST_TMPDIR/no-such-gh" "$TEST_TMPDIR/gh-not-executable"; do
+  out=$(cd "$MAIN" && SOURCE_CONTROL_GH="$missing" bash "$SCRIPT" --pr 7 2>"$TEST_TMPDIR/seam-err")
+  assert_exit "SOURCE_CONTROL_GH=${missing##*/}: falls back to the gh on PATH" 0 "$?"
+  assert_eq "SOURCE_CONTROL_GH=${missing##*/}: the path is the PR's worktree" "$PR_WT_REAL" "$(physical_dir "$out")"
+  assert_eq "SOURCE_CONTROL_GH=${missing##*/}: one warning names the setting" \
+    "source-control: SOURCE_CONTROL_GH=$missing is not an executable command; using gh" "$(cat "$TEST_TMPDIR/seam-err")"
+done
+
 bash "$SCRIPT" --pr abc >/dev/null 2>&1
 assert_exit "a non-numeric --pr is a usage error" 1 "$?"
 bash "$SCRIPT" >/dev/null 2>&1
@@ -117,7 +126,7 @@ assert_exit "--dir naming no directory is a usage error" 1 "$?"
 bash "$SCRIPT" --pr 7 --dir "$MAIN" --dir "$PR_WT" >/dev/null 2>&1
 assert_exit "--dir given twice is a usage error" 1 "$?"
 
-GATE=$(grep -F 'pr-worktree.sh" --pr' "$REF" | grep -F 'check-affected.sh" --tests' | sed -e 's/^ *//' -e "s#<skill-dir>#$SKILL_DIR#g" -e "s#<checkout>#$MAIN#g")
+GATE=$(grep -F 'pr-worktree.sh" --pr' "$REF" | grep -F 'verify-gate.sh" run' | grep -F 'check-affected.sh --tests' | sed -e 's/^ *//' -e "s#<skill-dir>#$SKILL_DIR#g" -e "s#<checkout>#$MAIN#g")
 if [[ -z "$GATE" ]]; then
   echo "FAIL: the verify gate command was not found in $REF" >&2
   exit 1

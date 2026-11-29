@@ -628,8 +628,9 @@ jobs:
           VERDICT_FILE: ${{ steps.check.outputs.file }}
           ACT_TURNS_FILE: ${{ runner.temp }}/triage-reply/act-turns.json
           ESCALATION_LABEL: needs-human
-          FLOOR_LABEL: needs-triage
           PRIORITY_FIELD_ID: "49622037"
+          STATUS_FIELD_ID: "48484079"
+          STATUS_STATES: needs-human needs-owner-decision needs-reporter-info
           AUTHOR_IDS: ${{ needs.check-born-triaged.outputs.human-ids }}
           ALLOWED_LABELS: |
             priority: critical

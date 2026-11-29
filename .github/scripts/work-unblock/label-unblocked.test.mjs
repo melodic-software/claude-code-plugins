@@ -152,10 +152,6 @@ function world({
     let match;
     if (route === base && method === "GET") {
       const params = new URL(path, "https://x").searchParams;
-      if (params.get("labels") === "admission-deferred") {
-        assert.equal(params.get("state"), "open");
-        return listed(deferred);
-      }
       if (!params.has("labels") && params.get("state") === "open") {
         assert.equal(`${params.get("sort")} ${params.get("direction")}`, "updated asc");
         return listed([...ready, ...openIssues]);
@@ -280,6 +276,21 @@ function world({
       const refs = { nodes: closing[body.variables.number] ?? [], pageInfo: { hasNextPage: false, endCursor: null } };
       return { data: { repository: { issue: { closedByPullRequestsReferences: refs } } } };
     }
+    if (method === "POST" && route === "/graphql" && body.query.includes("issues(states: OPEN")) {
+      const field = { fullDatabaseId: String(STATUS_CONFIG["field-id"]) };
+      const node = (number, state, labels = [], createdAt = "2026-10-01T00:00:00Z") => ({
+        number,
+        createdAt,
+        labels: { nodes: labels.map((label) => ({ name: typeof label === "string" ? label : label.name })) },
+        issueFieldValues: { nodes: [{ name: state, field }] },
+        timelineItems: { nodes: [{ __typename: "IssueFieldAddedEvent", createdAt: "2026-10-01T00:00:00Z", value: state, actor: { __typename: "User", login: OWNER.login, databaseId: OWNER.id }, issueField: field }] },
+      });
+      const nodes = [
+        ...queuedIssues.map((number) => node(number, "agent-ready")),
+        ...deferred.map((item) => node(item.number, "deferred", item.labels ?? [], item.created_at ?? "2026-10-01T00:00:00Z")),
+      ];
+      return { data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } };
+    }
     if (method === "POST" && route === "/graphql") {
       const { owner, name, number } = body.variables;
       if (body.query.includes("comments(first: 100)")) {
@@ -331,7 +342,7 @@ function world({
     leaveAgentReady: async (number, state) => readsAgentReady(number) && calls.push(`LEAVE ${number} ${state}`),
     restart: async (number) => calls.push(`RESTART ${number}`),
   };
-  return { github: Object.assign(github, { writer }), calls, writer };
+  return { github: Object.assign(github, { writer, deferred }), calls, writer };
 }
 
 function envFor(event = {}, extra = {}) {
@@ -347,6 +358,8 @@ function envFor(event = {}, extra = {}) {
     GITHUB_EVENT_PATH: eventPath,
     KILL_SWITCH: "proceed",
     TRUSTED_ACTORS_PATH: TRUSTED,
+    BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)),
+    STANDARDS_DIR: STANDARDS.dir,
     ACTOR_ID: String(OWNER.id),
     GITHUB_RUN_ID: RUN_ID,
     GITHUB_RUN_ATTEMPT: "1",
@@ -568,15 +581,13 @@ test("a Work status read that fails admits nothing for that issue: a warning, no
   assert.ok(lines.some((line) => line.startsWith("::warning title=label-unblocked::#20: #20's Work status could not be read") && line.endsWith("not admitted or lifted this run")), lines.join("\n"));
 });
 
-test("the labels decide a hold when the Work status field is unset, set by another account, or names a ready state", async () => {
-  for (const fields of [{}, { 20: { state: "ready", setter: STRANGER_ID } }, { 20: { state: "ready" } }]) {
-    const { github, calls } = oneDependent({ labels: ["needs-human"] });
-    assert.equal(await main({ env: envFor(), ...withStatus({ github }, fields) }), 0);
-    assert.deepEqual(writes(calls), [], JSON.stringify(fields));
-  }
-  const free = oneDependent({ labels: [] });
-  assert.equal(await main({ env: envFor(), ...withStatus(free, {}) }), 0);
-  assert.deepEqual(writes(free.calls), [labeled(20)]);
+test("a hold label holds nothing while a status reader reads the field: the field's hold does", async () => {
+  const held = oneDependent({ labels: [] });
+  assert.equal(await main({ env: envFor(), ...withStatus(held, { 20: { state: "needs-human" } }) }), 0);
+  assert.deepEqual(writes(held.calls), []);
+  const labelOnly = oneDependent({ labels: ["needs-human"] });
+  assert.equal(await main({ env: envFor(), ...withStatus(labelOnly, {}) }), 0);
+  assert.deepEqual(writes(labelOnly.calls), [labeled(20)]);
 });
 
 test("a hold or agent-ready label in another casing still counts", async () => {
@@ -810,8 +821,13 @@ const SINCE = "2026-10-16T09:00:00.000Z";
 const LANES_BOT = { id: LANES_APP_ID, login: "melodic-automation-lanes[bot]", type: "Bot" };
 const closedAt = (number, at, closer = LANES_BOT, graphCloser = mergedPr({ number: 900 + number })) =>
   issue(number, { state: "closed", at, closer, graphCloser });
+const deferredListing = (github) =>
+  github?.deferred?.length
+    ? async (states) => (states?.length === 1 && states[0] === "deferred" ? github.deferred.map((item) => ({ ...item, created_at: item.created_at ?? "2026-10-01T00:00:00Z", state: "deferred" })) : null)
+    : undefined;
 const sweep = (args, extra = {}) =>
   main({
+    byStatus: deferredListing(args.github),
     now: NOW,
     env: envFor({ schedule: "47 * * * *" }, {
       GITHUB_EVENT_NAME: "schedule",
@@ -1150,9 +1166,8 @@ test("sweeps held in a row keep the window back, up to the 6-hour limit", async 
   assert.deepEqual(writes(next.calls), [labeled(20)]);
 });
 
-test("a failed listing of the deferred, open or agent-ready issues holds with a notice while the rest of the sweep runs", async (t) => {
+test("a failed listing of the open or agent-ready issues holds with a notice while the rest of the sweep runs", async (t) => {
   const listings = [
-    [`/repos/${REPO}/issues?state=open&labels=admission-deferred`, "admission-deferred"],
     [`/repos/${REPO}/issues?state=open&sort=updated`, "open"],
     [`/repos/${REPO}/issues?state=open&labels=agent-ready`, "agent-ready"],
   ];
@@ -5660,14 +5675,14 @@ test("a blocker's close leaves an issue the App unparked on the field for intake
   assert.ok(writes(readied.calls).includes(labeled(20)), writes(readied.calls).join("\n"));
 });
 
-test("a person's admission-deferred label that sync-status wrote into the field is still the person's mark, judged by the rules", async (t) => {
+test("a person's admission-deferred label is no mark: the App's deferral on the field decides", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const personAdd = { id: 501, event: "labeled", label: { name: DEFERRED }, actor: OWNER, created_at: "2026-11-08T02:00:00Z" };
   const fake = fieldOnlyDeferred([fieldEvent(GRAPH_OWNER, "ready", null, 1), fieldEvent(GRAPH_APP, "deferred", "ready", "2026-11-08T02:00:30Z")], { labels: [DEFERRED], events: [personAdd] });
   assert.equal(await fieldSweep(fake), 0);
   assert.deepEqual(writes(fake.calls), [labeled(25)]);
   const lines = log.mock.calls.map((call) => String(call.arguments[0]));
-  assert.ok(lines.includes("label-unblocked: #25, marked by a person, passes the admission rules"), lines.join("\n"));
+  assert.ok(!lines.includes("label-unblocked: #25, marked by a person, passes the admission rules"), lines.join("\n"));
 });
 
 test("a legacy admission-deferred label without status: ready costs no second field read while the field reads deferred", async (t) => {
@@ -5833,12 +5848,12 @@ test("a limit-stopped issue's restart through the Work status writer clears the 
   assert.deepEqual(
     await restartOf("agent-ready", [fieldEvent(GRAPH_APP, "agent-ready", null, 1)], ["needs-triage", "area: security"]),
     [`DELETE /repos/${REPO}/issues/30/labels/needs-triage`, cleared, set],
-    "needs-triage comes off before the restart; area: security stays",
+    "needs-triage comes off before the restart, so the broker sees no status label but agent-ready; area: security stays",
   );
   assert.deepEqual(
     await restartOf("agent-ready", [fieldEvent(GRAPH_APP, "agent-ready", null, 1)], ["needs-triage", "needs-human"]),
-    [],
-    "a hold label: no label removed, no clear and no set, so no run the broker refuses",
+    [`DELETE /repos/${REPO}/issues/30/labels/needs-triage`, `DELETE /repos/${REPO}/issues/30/labels/needs-human`, cleared, set],
+    "a hold label alone stops no restart: it comes off with the other status labels, and the field decides",
   );
   assert.deepEqual(await restartOf("needs-owner-decision", [fieldEvent(GRAPH_OWNER, "needs-owner-decision", null, 1)]), [], "a person's hold: no clear and no set");
   assert.ok(logs.includes("label-unblocked: #30 left as is: its Work status is now needs-owner-decision"), logs.join("\n"));
@@ -7499,7 +7514,9 @@ test("the labels come from the binding at BASE_PATH: a remapped container and pr
   writeFileSync(join(base, "docs/conventions/work-items.yaml"), 'tracker:\n  config:\n    container_label: epic\n    wayfind_label_prefix: "chart:"\n');
   const items = [readyIssue(26, { labels: [...READY_LABELS, "epic"] }), readyIssue(27, { labels: [...READY_LABELS, "chart: open"] }), readyIssue(28, { labels: [...READY_LABELS, "spec-container"] })];
   const { github, calls } = readyWorld({ items });
-  assert.equal(await sweep({ github, admission: admissionFor() }, { ...PAUSING, BASE_PATH: base }), 0);
+  const statusOf = async (_number, names) => names;
+  statusOf.queued = async () => [];
+  assert.equal(await sweep({ github, admission: admissionFor(), statusOf }, { ...PAUSING, BASE_PATH: base }), 0);
   assert.deepEqual(writes(calls), [labeled(28)]);
   assert.ok(logs.includes(mapNotice([[26, "epic"], [27, "chart: open"]])), logs.join("\n"));
 });

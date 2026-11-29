@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.6.0] - 2026-11-29
+
+### Changed
+
+- On Work status field storage the autonomous frontier and the morning brief read an item's hold from the field alone: a hold label, the human-gated role label included, holds nothing there. The tracker seam's "Reading an item's status" rule says so, and an unset value reads as `needs-triage`. Labels storage is unchanged.
+
 ## [16.5.8] - 2026-11-29
 
 ### Fixed

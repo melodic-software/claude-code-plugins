@@ -565,8 +565,9 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
   const counted = (setter) => humans.has(setter) || isApp(setter, appId) || bots.some((entry) => entry.id === setter);
   const writeState = async () =>
     state ? setStatus(number, state, { fields: counted(fields[field]?.setter) ? { [field]: fields[field] } : {}, ...(HOLD_STATES.includes(state) ? {} : { keepHold: true }) }) : null;
-  const labelAdds = add.filter((name) => !STATUS_ADDS.has(name));
-  const labelRemoves = remove.filter((name) => !QUEUE_LABELS.has(name));
+  const statusNames = new Set(Object.values(statusConfig?.labels ?? {}).flat());
+  const labelAdds = add.filter((name) => !STATUS_ADDS.has(name) && !statusNames.has(name));
+  const labelRemoves = remove.filter((name) => !QUEUE_LABELS.has(name) && !statusNames.has(name));
   if (labeled) {
     await removeLabels(github, base, labelRemoves);
     await addLabels(github, base, labelAdds);
