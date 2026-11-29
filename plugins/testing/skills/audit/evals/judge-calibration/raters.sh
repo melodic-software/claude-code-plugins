@@ -161,12 +161,12 @@ run() {
 
 mode=run
 case "${1:-}" in
---merge) mode=merge && shift ;;
--h | --help)
-  sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
-  exit 0
-  ;;
-*) ;;
+  --merge) mode=merge && shift ;;
+  -h | --help)
+    sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
+    exit 0
+    ;;
+  *) ;;
 esac
 labels="${1:-$HERE/labels.tsv}"
 [[ -f "$labels" ]] || {

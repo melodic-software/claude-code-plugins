@@ -14,12 +14,12 @@ shift
 BLOCKED_BY=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --blocked-by)
-    [[ $# -ge 2 ]] || wit_usage_error "--blocked-by needs a value"
-    BLOCKED_BY="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unexpected argument: $1" ;;
+    --blocked-by)
+      [[ $# -ge 2 ]] || wit_usage_error "--blocked-by needs a value"
+      BLOCKED_BY="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unexpected argument: $1" ;;
   esac
 done
 wit_require_gitea_id "$ID" || wit_usage_error "not a gitea item id: $ID"

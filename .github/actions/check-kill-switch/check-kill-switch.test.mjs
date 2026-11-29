@@ -517,8 +517,8 @@ test("a failed budget read proceeds", async () => {
 });
 
 const GATES = {
-  "pr-run-plugin-evals.yml": { "run-eval": "switch", "run-eval-subscription": "switch", "compare-prepare": "switch", "compare-record": "switch" },
-  "maintenance-measure-skill-edit-pass.yml": { "run-eval": "switch", "run-eval-subscription": "switch" },
+  "pr-run-plugin-evals.yml": { "check-trigger": "switch", "compare-prepare": "switch", "compare-record": "switch" },
+  "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "intake-reenter.yml": { reenter: "start" },
   "intake-triage.yml": {
     "check-kill-switch": "start",
@@ -551,7 +551,7 @@ const GATES = {
   "post-merge-test-mutation.yml": { "check-range": "start" },
   "pr-dispatch-feedback.yml": { "post-verify-notes": "switch", dispatch: "switch", "rerun-ci-status": "switch" },
   "pr-merge.yml": { "dispatch-post-merge-runs": "switch", merge: "switch", "enable-auto-merge": "defer" },
-  "pr-rate-merge-risk.yml": { "rate-merge-risk": "switch", "rate-merge-risk-subscription": "switch", "rate-merge-risk-fallback": "switch" },
+  "pr-rate-merge-risk-leg.yml": { rate: "switch" },
   "pr-review-hosted.yml": { "check-kill-switch": "defer" },
   "pr-review-main.yml": { "check-trigger": "switch", "collect-trusted-text": "switch" },
   "pr-review-main-leg.yml": { review: "switch" },

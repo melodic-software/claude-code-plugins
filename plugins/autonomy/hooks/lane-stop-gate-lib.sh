@@ -31,9 +31,9 @@ gate_resolve_anchor() {
 gate_plugin_root_to() {
   local __root
   case "$2" in
-  /*) __root="$2/.." ;;
-  ?:[/\\]*) __root="${2//\\//}/.." ;;
-  *) __root=$(cd "$2/.." 2>/dev/null && pwd) ;;
+    /*) __root="$2/.." ;;
+    ?:[/\\]*) __root="${2//\\//}/.." ;;
+    *) __root=$(cd "$2/.." 2>/dev/null && pwd) ;;
   esac
   printf -v "$1" '%s' "$__root"
 }
@@ -45,7 +45,6 @@ gate_resolve_plugin_name() {
   [[ -n "$name" ]] || return 1
   GATE_PLUGIN_NAME="$name"
 }
-
 
 gate_resolve_install() {
   local root="$1"
@@ -105,14 +104,14 @@ gate_managed_settings_files_load() {
   GATE_MANAGED_FILES_LOADED=1
   { platform=$(uname -s); } 2>/dev/null || platform=""
   case "$platform" in
-  Darwin) primary="$GATE_MANAGED_PRIMARY_DARWIN" ;;
-  MINGW* | MSYS* | CYGWIN*) primary="$GATE_MANAGED_PRIMARY_WINDOWS" ;;
-  Linux) primary="$GATE_MANAGED_PRIMARY_LINUX" ;;
-  *) return 0 ;;
+    Darwin) primary="$GATE_MANAGED_PRIMARY_DARWIN" ;;
+    MINGW* | MSYS* | CYGWIN*) primary="$GATE_MANAGED_PRIMARY_WINDOWS" ;;
+    Linux) primary="$GATE_MANAGED_PRIMARY_LINUX" ;;
+    *) return 0 ;;
   esac
   case "$primary" in
-  /* | [A-Za-z]:[/\\]*) ;;
-  *) return 0 ;;
+    /* | [A-Za-z]:[/\\]*) ;;
+    *) return 0 ;;
   esac
   [[ -f "$primary" ]] && GATE_MANAGED_FILES+=("$primary")
   local dropin="${primary%/*}/managed-settings.d" f

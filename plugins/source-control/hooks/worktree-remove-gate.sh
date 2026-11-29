@@ -4,8 +4,8 @@ set -uo pipefail
 _WT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_WT_DIR" == "${BASH_SOURCE[0]}" ]] && _WT_DIR=.
 case "$_WT_DIR" in
-/* | ?:[/\\]*) HOOK_DIR="$_WT_DIR" ;;
-*) HOOK_DIR="$(cd "$_WT_DIR" && pwd)" ;;
+  /* | ?:[/\\]*) HOOK_DIR="$_WT_DIR" ;;
+  *) HOOK_DIR="$(cd "$_WT_DIR" && pwd)" ;;
 esac
 
 gate::refuse() {
@@ -38,20 +38,20 @@ session_id="${session_id//$'\r'/}"
     'the WorktreeRemove payload carried no worktree_path string'
 
 case "${OSTYPE:-}" in
-msys* | cygwin*)
-  while [[ ${#path} -gt 1 && ("$path" == */ || "$path" == *\\) ]]; do path="${path%?}"; done
-  ;;
-*)
-  while [[ ${#path} -gt 1 && "$path" == */ ]]; do path="${path%?}"; done
-  ;;
+  msys* | cygwin*)
+    while [[ ${#path} -gt 1 && ("$path" == */ || "$path" == *\\) ]]; do path="${path%?}"; done
+    ;;
+  *)
+    while [[ ${#path} -gt 1 && "$path" == */ ]]; do path="${path%?}"; done
+    ;;
 esac
 
 case "$path" in
-/* | [A-Za-z]:[/\\]*) ;;
-*)
-  gate::refuse 'run /source-control:worktree cleanup to remove the worktree' \
-    "worktree_path is not absolute: $path"
-  ;;
+  /* | [A-Za-z]:[/\\]*) ;;
+  *)
+    gate::refuse 'run /source-control:worktree cleanup to remove the worktree' \
+      "worktree_path is not absolute: $path"
+    ;;
 esac
 
 [[ -e "$path" || -L "$path" ]] || exit 0

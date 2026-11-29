@@ -14,8 +14,8 @@ command -v jq >/dev/null 2>&1 || exit 0
 input_field() { printf '%s' "$INPUT" | jq -r ".$1 // \"\"" 2>/dev/null; }
 
 case "$(input_field source)" in
-startup | resume) ;;
-*) exit 0 ;;
+  startup | resume) ;;
+  *) exit 0 ;;
 esac
 [[ -z "$(input_field agent_type)" ]] || exit 0
 

@@ -29,19 +29,19 @@ norm() {
     p="${rest%%/*}"
     rest="${rest#*/}"
     case "$p" in
-    "" | .) ;;
-    ..)
-      if ((k)) && [[ "${out[k - 1]}" != .. ]]; then
-        k=$((k - 1))
-      else
-        out[k]=..
+      "" | .) ;;
+      ..)
+        if ((k)) && [[ "${out[k - 1]}" != .. ]]; then
+          k=$((k - 1))
+        else
+          out[k]=..
+          k=$((k + 1))
+        fi
+        ;;
+      *)
+        out[k]="$p"
         k=$((k + 1))
-      fi
-      ;;
-    *)
-      out[k]="$p"
-      k=$((k + 1))
-      ;;
+        ;;
     esac
   done
   REPLY=""
@@ -182,14 +182,14 @@ scan_line() {
   local file="$1" n="$2" line="$3" ext="${1##*.}" s rest base ups whole rel name
   s="${line#"${line%%[![:space:]]*}"}"
   case "$ext" in
-  mjs | js | cjs | jsx | ts | mts | cts | tsx)
-    [[ "$s" == //* || "$s" == \** || "$s" == /\** ]] && return 0
-    ;;
-  ps1 | psm1)
-    [[ "$s" == \#* || "$s" == '<#'* ]] && return 0
-    line="${line//\\//}"
-    ;;
-  *) [[ "$s" == \#* ]] && return 0 ;;
+    mjs | js | cjs | jsx | ts | mts | cts | tsx)
+      [[ "$s" == //* || "$s" == \** || "$s" == /\** ]] && return 0
+      ;;
+    ps1 | psm1)
+      [[ "$s" == \#* || "$s" == '<#'* ]] && return 0
+      line="${line//\\//}"
+      ;;
+    *) [[ "$s" == \#* ]] && return 0 ;;
   esac
 
   rest="$line"
@@ -201,14 +201,14 @@ scan_line() {
   done
 
   case "$ext" in
-  mjs | js | cjs | jsx | ts | mts | cts | tsx)
-    rest="$line"
-    while [[ "$rest" == *from* || "$rest" == *require* || "$rest" == *import* ]] && [[ "$rest" =~ $re_spec ]]; do
-      consider "$file" "$n" "${BASH_REMATCH[2]}"
-      rest="${rest#*"${BASH_REMATCH[0]}"}"
-    done
-    ;;
-  *) ;;
+    mjs | js | cjs | jsx | ts | mts | cts | tsx)
+      rest="$line"
+      while [[ "$rest" == *from* || "$rest" == *require* || "$rest" == *import* ]] && [[ "$rest" =~ $re_spec ]]; do
+        consider "$file" "$n" "${BASH_REMATCH[2]}"
+        rest="${rest#*"${BASH_REMATCH[0]}"}"
+      done
+      ;;
+    *) ;;
   esac
 
   rest="$line"

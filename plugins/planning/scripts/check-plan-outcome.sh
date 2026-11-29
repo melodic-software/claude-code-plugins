@@ -33,22 +33,22 @@ plan=""
 approval_only=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --approval-only)
-    approval_only=1
-    shift
-    ;;
-  -*)
-    die "unknown option: $1"
-    ;;
-  *)
-    [[ -z "$plan" ]] || die "exactly one PLAN.md path is expected"
-    plan="$1"
-    shift
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --approval-only)
+      approval_only=1
+      shift
+      ;;
+    -*)
+      die "unknown option: $1"
+      ;;
+    *)
+      [[ -z "$plan" ]] || die "exactly one PLAN.md path is expected"
+      plan="$1"
+      shift
+      ;;
   esac
 done
 

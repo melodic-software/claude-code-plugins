@@ -1894,6 +1894,65 @@ test("queueHolds: the kill switch holds only the lanes App's pull request, until
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(app), lanes: { appId: "", disabled: "true" } }), [], "no app id");
 });
 
+const QUEUED_PIN = JSON.parse(readFileSync(new URL("./fixtures/queued-pin-hold.json", import.meta.url), "utf8"));
+const editAnswer = (calls, answer = QUEUED_PIN.person.edited) => async (method, path, body) => {
+  calls.push([method, path, body.query, body.variables.id]);
+  if (answer instanceof Error) throw answer;
+  return answer;
+};
+const PINNED_TEXT = "the head the lanes App pinned when it armed auto-merge, so the arm's checks never judged this head";
+
+test("queuedPinHold: the lanes App's pull request queued past its pin holds with ci-status's #19830 text", async () => {
+  const { pull, comments } = QUEUED_PIN.lanes;
+  const calls = [];
+  const held = await holdsModule.queuedPinHold({ pull, comments: comments.slice(0, 1), reviews: [], appId: String(QUEUED_PIN.appId) }, editAnswer(calls));
+  assert.ok(held?.startsWith(`#19830: its head is not c3db96d8be179bed4d690f5fac1de8951755f650, ${PINNED_TEXT}; `), held);
+  assert.deepEqual(calls, [["POST", "/graphql", COMMENT_EDITED_QUERY, "IC_kwDOTCGFQM8AAAABr9LvWQ"]]);
+  assert.equal(
+    await holdsModule.queuedPinHold({ pull, comments, reviews: [], appId: String(QUEUED_PIN.appId) }, editAnswer([])),
+    null,
+    "the pin it merged under names its head",
+  );
+});
+
+test("queuedPinHold: a person's pull request the lanes App pinned at another head holds with ci-status's #19855 text", async () => {
+  const { pull, comments, reviews } = QUEUED_PIN.person;
+  const held = await holdsModule.queuedPinHold({ pull, comments, reviews, appId: String(QUEUED_PIN.appId) }, editAnswer([]));
+  assert.ok(held?.startsWith(`#19855: its head is not e83b6b7873b64072614f5c8d2bdc03f96ef33bd6, ${PINNED_TEXT}; `), held);
+  assert.ok(held.endsWith("."), held);
+});
+
+test("queuedPinHold: an unread pin edit time leaves the pin to ci-status", async () => {
+  const { pull, comments, reviews } = QUEUED_PIN.person;
+  const appId = String(QUEUED_PIN.appId);
+  assert.equal(await holdsModule.queuedPinHold({ pull, comments, reviews, appId }, editAnswer([], new Error("HTTP 502"))), null, "a failed read");
+  assert.equal(await holdsModule.queuedPinHold({ pull, comments, reviews, appId }, editAnswer([], { data: { node: null } })), null, "no node");
+});
+
+test("queuedPinHold: any person's approval of the queued head leaves the pin to ci-status's trusted-actor lift", async () => {
+  const { comments, reviews } = QUEUED_PIN.person;
+  const { approval } = QUEUED_PIN;
+  const pull = { ...QUEUED_PIN.person.pull, head: { sha: approval.commit_id } };
+  const appId = String(QUEUED_PIN.appId);
+  assert.ok((await holdsModule.queuedPinHold({ pull, comments, reviews, appId }, editAnswer([])))?.startsWith("#19855: its head is not e83b6b78"), "unapproved, it holds");
+  assert.equal(await holdsModule.queuedPinHold({ pull, comments, reviews: [...reviews, approval], appId }, editAnswer([])), null);
+});
+
+test("queuedPinHold: no reads, no lanes App id, or no pin answer null and read nothing", async () => {
+  const { pull, comments, reviews } = QUEUED_PIN.person;
+  const appId = String(QUEUED_PIN.appId);
+  const calls = [];
+  for (const [name, input] of [
+    ["no comments", { pull, reviews, appId }],
+    ["no reviews", { pull, comments, appId }],
+    ["no app id", { pull, comments, reviews, appId: "" }],
+    ["no pin", { pull, comments: [], reviews, appId }],
+  ]) {
+    assert.equal(await holdsModule.queuedPinHold(input, editAnswer(calls)), null, name);
+  }
+  assert.deepEqual(calls, []);
+});
+
 test("queueHolds: a pull request or label list that does not read throws", () => {
   assert.throws(() => holdsModule.queueHolds({ pull: { number: 7, head: {} } }), /does not read/);
   assert.throws(() => holdsModule.queueHolds({ pull: queuedPull({ labels: null }) }), /labels are not a list/);

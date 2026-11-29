@@ -41,37 +41,37 @@ declare -a EXPECT=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --root)
-    [[ $# -lt 2 ]] && die "--root needs a path"
-    ROOT="$2"
-    shift 2
-    ;;
-  --trigger)
-    [[ $# -lt 2 ]] && die "--trigger needs a path"
-    TRIGGER="$2"
-    shift 2
-    ;;
-  --expect)
-    [[ $# -lt 2 ]] && die "--expect needs a path"
-    EXPECT+=("$2")
-    shift 2
-    ;;
-  --claude)
-    [[ $# -lt 2 ]] && die "--claude needs a path"
-    CLAUDE_BIN="$2"
-    shift 2
-    ;;
-  --timeout)
-    [[ $# -lt 2 ]] && die "--timeout needs a number"
-    [[ "$2" =~ ^[0-9]+$ ]] || die "--timeout must be an integer"
-    PROBE_TIMEOUT="$2"
-    shift 2
-    ;;
-  *) die "unknown argument: $1" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root)
+      [[ $# -lt 2 ]] && die "--root needs a path"
+      ROOT="$2"
+      shift 2
+      ;;
+    --trigger)
+      [[ $# -lt 2 ]] && die "--trigger needs a path"
+      TRIGGER="$2"
+      shift 2
+      ;;
+    --expect)
+      [[ $# -lt 2 ]] && die "--expect needs a path"
+      EXPECT+=("$2")
+      shift 2
+      ;;
+    --claude)
+      [[ $# -lt 2 ]] && die "--claude needs a path"
+      CLAUDE_BIN="$2"
+      shift 2
+      ;;
+    --timeout)
+      [[ $# -lt 2 ]] && die "--timeout needs a number"
+      [[ "$2" =~ ^[0-9]+$ ]] || die "--timeout must be an integer"
+      PROBE_TIMEOUT="$2"
+      shift 2
+      ;;
+    *) die "unknown argument: $1" ;;
   esac
 done
 

@@ -9,10 +9,10 @@ github_repo_of() {
   local url="${1%/}"
   url="${url%.git}"
   case "$(lower "$url")" in
-  https://github.com/*) echo "${url:19}" ;;
-  ssh://git@github.com/*) echo "${url:21}" ;;
-  git@github.com:*) echo "${url:15}" ;;
-  *) ;;
+    https://github.com/*) echo "${url:19}" ;;
+    ssh://git@github.com/*) echo "${url:21}" ;;
+    git@github.com:*) echo "${url:15}" ;;
+    *) ;;
   esac
 }
 
@@ -25,16 +25,16 @@ DIR=.
 WRITE=
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --dir)
-    [[ $# -ge 2 ]] || usage
-    DIR="$2"
-    shift 2
-    ;;
-  --write)
-    WRITE=1
-    shift
-    ;;
-  *) usage ;;
+    --dir)
+      [[ $# -ge 2 ]] || usage
+      DIR="$2"
+      shift 2
+      ;;
+    --write)
+      WRITE=1
+      shift
+      ;;
+    *) usage ;;
   esac
 done
 cd "$DIR" || exit 1
@@ -101,17 +101,17 @@ fi
 [[ -n "$VIEW" ]] && found "$VIEW"
 
 case ${#REPOS[@]} in
-1) found "${REPOS[0]}" ;;
-0)
-  REPO=$(gh api 'repos/{owner}/{repo}' --jq .full_name | tr -d '\r') && [[ -n "$REPO" ]] || exit 1
-  found "$REPO"
-  ;;
-*)
-  {
-    echo "target-repo: the remotes name ${#REPOS[@]} GitHub repositories (${REPOS[*]}), none a fork of another that you can push to, and no gh default is set, so gh would pick one by remote name."
-    echo "Choose the repository this checkout's issues and pull requests belong to, then run:"
-    echo "  gh repo set-default <owner>/<repo>"
-  } >&2
-  exit 1
-  ;;
+  1) found "${REPOS[0]}" ;;
+  0)
+    REPO=$(gh api 'repos/{owner}/{repo}' --jq .full_name | tr -d '\r') && [[ -n "$REPO" ]] || exit 1
+    found "$REPO"
+    ;;
+  *)
+    {
+      echo "target-repo: the remotes name ${#REPOS[@]} GitHub repositories (${REPOS[*]}), none a fork of another that you can push to, and no gh default is set, so gh would pick one by remote name."
+      echo "Choose the repository this checkout's issues and pull requests belong to, then run:"
+      echo "  gh repo set-default <owner>/<repo>"
+    } >&2
+    exit 1
+    ;;
 esac

@@ -225,28 +225,28 @@ wf_scenario() {
   [[ "$runs" == no-url ]] && u2='' u3=''
   echo '{"total_count":3,"check_runs":[{"id":901,"name":"ci-status","app":{"id":15368,"slug":"github-actions"},"check_suite":{"id":1},"status":"completed","conclusion":"'"$5"'"},{"id":902,"name":"pr-review / claude-review-status","app":{"id":15368,"slug":"github-actions"},"check_suite":{"id":2},"status":"completed","conclusion":"failure"'"$u2"'},{"id":903,"name":"pr-review-security / security-review","app":{"id":15368,"slug":"github-actions"},"check_suite":{"id":3},"status":"completed","conclusion":"failure"'"$u3"'}]}' >"$FIX/checks.json"
   case "$runs" in
-  base | no-url) ref='{"path":"acme/widgets/.github/workflows/pr-review.yml@main","sha":"base999","ref":"refs/heads/main"}' ;;
-  own) own='.github/workflows/pr-review.yml' ref='{"path":"acme/widgets/.github/workflows/pr-review.yml@main","sha":"base999","ref":"refs/heads/main"}' ;;
-  head) ref='{"path":"acme/widgets/.github/workflows/pr-review.yml@refs/pull/42/merge","sha":"merge777","ref":"refs/pull/42/merge"}' ;;
-  other-repo) ref='{"path":"other/ci-workflows/.github/workflows/pr-review.yml@main","sha":"cw555","ref":"refs/heads/main"}' ;;
-  unrelated) ref='{"path":"acme/widgets/.github/workflows/other.yml@main","sha":"base999","ref":"refs/heads/main"}' ;;
-  *) ref='' ;;
+    base | no-url) ref='{"path":"acme/widgets/.github/workflows/pr-review.yml@main","sha":"base999","ref":"refs/heads/main"}' ;;
+    own) own='.github/workflows/pr-review.yml' ref='{"path":"acme/widgets/.github/workflows/pr-review.yml@main","sha":"base999","ref":"refs/heads/main"}' ;;
+    head) ref='{"path":"acme/widgets/.github/workflows/pr-review.yml@refs/pull/42/merge","sha":"merge777","ref":"refs/pull/42/merge"}' ;;
+    other-repo) ref='{"path":"other/ci-workflows/.github/workflows/pr-review.yml@main","sha":"cw555","ref":"refs/heads/main"}' ;;
+    unrelated) ref='{"path":"acme/widgets/.github/workflows/other.yml@main","sha":"base999","ref":"refs/heads/main"}' ;;
+    *) ref='' ;;
   esac
   if [[ "$runs" != unreadable ]]; then
     echo '{"id":7002,"path":"'"$own"'","head_sha":"abc123","referenced_workflows":['"$ref"']}' >"$FIX/run_7002.json"
     echo '{"id":7003,"path":"'"$own"'","head_sha":"abc123","referenced_workflows":['"$ref"']}' >"$FIX/run_7003.json"
   fi
   case "$3" in
-  action) echo '[{"filename":"src/app.py","status":"modified"},{"filename":".github/actions/report-lane-outcome/outcome-step.cjs","status":"modified"}]' >"$FIX/files.json" ;;
-  workflow) echo '[{"filename":".github/workflows/pr-review.yml","status":"modified"}]' >"$FIX/files.json" ;;
-  renamed) echo '[{"filename":"old/pr-review.yml","previous_filename":".github/workflows/pr-review.yml","status":"renamed"}]' >"$FIX/files.json" ;;
-  source) echo '[{"filename":"src/app.py","status":"modified"},{"filename":"docs/.github/workflows/x.yml","status":"added"}]' >"$FIX/files.json" ;;
-  *) ;;
+    action) echo '[{"filename":"src/app.py","status":"modified"},{"filename":".github/actions/report-lane-outcome/outcome-step.cjs","status":"modified"}]' >"$FIX/files.json" ;;
+    workflow) echo '[{"filename":".github/workflows/pr-review.yml","status":"modified"}]' >"$FIX/files.json" ;;
+    renamed) echo '[{"filename":"old/pr-review.yml","previous_filename":".github/workflows/pr-review.yml","status":"renamed"}]' >"$FIX/files.json" ;;
+    source) echo '[{"filename":"src/app.py","status":"modified"},{"filename":"docs/.github/workflows/x.yml","status":"added"}]' >"$FIX/files.json" ;;
+    *) ;;
   esac
   case "$4" in
-  ci-status) echo '[{"type":"pull_request","parameters":{}},{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"required_status_checks":[{"context":"ci-status"}]}}]' >"$FIX/rules.json" ;;
-  none) echo '[{"type":"pull_request","parameters":{}}]' >"$FIX/rules.json" ;;
-  *) ;;
+    ci-status) echo '[{"type":"pull_request","parameters":{}},{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"required_status_checks":[{"context":"ci-status"}]}}]' >"$FIX/rules.json" ;;
+    none) echo '[{"type":"pull_request","parameters":{}}]' >"$FIX/rules.json" ;;
+    *) ;;
   esac
 }
 WF_MERGE='gh pr merge 42 -R acme/widgets --squash --match-head-commit abc123'

@@ -62,31 +62,31 @@ unset fallback_root_file data_root_file
 project_dir="${CLAUDE_PROJECT_DIR:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --repo-dir)
-    [[ $# -ge 2 ]] || usage
-    named+=("$2")
-    shift 2
-    ;;
-  --fallback-root-file)
-    [[ $# -ge 2 ]] || usage
-    fallback_root_file="$2"
-    shift 2
-    ;;
-  --data-root-file)
-    [[ $# -ge 2 ]] || usage
-    data_root_file="$2"
-    shift 2
-    ;;
-  --project-dir)
-    [[ $# -ge 2 ]] || usage
-    project_dir="$2"
-    shift 2
-    ;;
-  --remove-input-files)
-    trap remove_input_files_on_exit EXIT
-    shift
-    ;;
-  *) usage ;;
+    --repo-dir)
+      [[ $# -ge 2 ]] || usage
+      named+=("$2")
+      shift 2
+      ;;
+    --fallback-root-file)
+      [[ $# -ge 2 ]] || usage
+      fallback_root_file="$2"
+      shift 2
+      ;;
+    --data-root-file)
+      [[ $# -ge 2 ]] || usage
+      data_root_file="$2"
+      shift 2
+      ;;
+    --project-dir)
+      [[ $# -ge 2 ]] || usage
+      project_dir="$2"
+      shift 2
+      ;;
+    --remove-input-files)
+      trap remove_input_files_on_exit EXIT
+      shift
+      ;;
+    *) usage ;;
   esac
 done
 if [[ -n "${fallback_root_file+x}" ]]; then
@@ -121,9 +121,9 @@ if [[ ${#candidates[@]} -eq 0 && ${#search_roots[@]} -eq 0 ]]; then
   # shellcheck disable=SC2119  # no named paths reach this branch
   while IFS=$'\t' read -r kind value; do
     case "$kind" in
-    repo) candidates+=("$value") ;;
-    root) search_roots+=("$value") ;;
-    *) ;;
+      repo) candidates+=("$value") ;;
+      root) search_roots+=("$value") ;;
+      *) ;;
     esac
   done < <(scope_resolve_fallback || true)
 fi

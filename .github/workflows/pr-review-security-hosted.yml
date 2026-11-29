@@ -294,6 +294,7 @@ jobs:
         .github/workflows/post-merge-test-mutation.yml
         .github/workflows/pr-dispatch-feedback.yml
         .github/workflows/pr-merge.yml
+        .github/workflows/pr-rate-merge-risk-leg.yml
         .github/workflows/pr-rate-merge-risk.yml
         .github/workflows/pr-refine.yml
         .github/workflows/pr-require-checks.yml
@@ -305,6 +306,7 @@ jobs:
         .github/workflows/pr-review-security-hosted.yml
         .github/workflows/pr-run-activity-read.yml
         .github/workflows/pr-run-activity-write.yml
+        .github/workflows/pr-run-plugin-evals-leg.yml
         .github/workflows/pr-run-plugin-evals.yml
         .github/workflows/pr-unblock-dispatch.yml
         .github/workflows/pr-unblock-handoff.yml

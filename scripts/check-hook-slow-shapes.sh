@@ -75,8 +75,8 @@ on_hook() {
 # shellcheck disable=SC2329  # called by hook_configs::scan by name
 on_unreadable() {
   case "$1" in
-  frontmatter) finding "UNREADABLE FRONTMATTER: ${2}:${3}: ${4}" ;;
-  *) finding "UNREADABLE HOOK CONFIG: ${2}: not parseable as JSON; this gate cannot clear it" ;;
+    frontmatter) finding "UNREADABLE FRONTMATTER: ${2}:${3}: ${4}" ;;
+    *) finding "UNREADABLE HOOK CONFIG: ${2}: not parseable as JSON; this gate cannot clear it" ;;
   esac
 }
 

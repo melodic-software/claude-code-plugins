@@ -91,12 +91,10 @@ cat >"$EMPTY" <<'EOF'
 {"candidates": [], "maturity": "A clean bill of health."}
 EOF
 
-
 rc=0
 OUT=$(run --help 2>&1) || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 assert_contains "--help names every subcommand" "$OUT" "findings-state.sh list"
-
 
 rc=0
 OUT=$(run paths --plugin-data "$DATA" --root "$REPO_A" 2>&1) || rc=$?
@@ -111,7 +109,6 @@ rc=0
 OUT=$(run paths --plugin-data "$DATA" --root "$TEST_TMPDIR" 2>&1) || rc=$?
 assert_exit "a non-repository directory still keys" 0 "$rc"
 assert_contains "the non-repository rung is used" "$OUT" "state_key=nonrepo/"
-
 
 rc=0
 OUT=$(env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" \
@@ -150,7 +147,6 @@ assert_exit "a relative --plugin-data is refused" 2 "$rc"
 rc=0
 OUT=$(run paths --plugin-data "/tmp/../etc" --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "a --plugin-data containing '..' is refused" 2 "$rc"
-
 
 rc=0
 OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id "a..b" 2>&1) || rc=$?
@@ -197,7 +193,6 @@ else
     "$broken_out" "findings-a..b.json"
 fi
 
-
 rc=0
 OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" 2>&1) || rc=$?
 assert_exit "read exits 4 when this project has no artifact" 4 "$rc"
@@ -210,7 +205,6 @@ rc=0
 OUT=$(run list --plugin-data "$DATA" --root "$REPO_A" 2>/dev/null) || rc=$?
 assert_exit "list exits 0 when this project has no artifact" 0 "$rc"
 assert_eq "list prints nothing on stdout when there is nothing" "" "$OUT"
-
 
 rc=0
 OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001 --findings "$GOOD" 2>&1) || rc=$?
@@ -251,7 +245,6 @@ assert_exit "read accepts an explicit --run-id" 0 "$rc"
 rc=0
 OUT=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id no-such-run 2>&1) || rc=$?
 assert_exit "read exits 4 for a run id with no file" 4 "$rc"
-
 
 rc=0
 OUT=$(run write --plugin-data "$DATA" --root "$REPO_A" --findings - <"$EMPTY" 2>&1) || rc=$?
@@ -312,7 +305,6 @@ else
   assert_eq "with the state key deleted, repo A is served repo B's artifact" \
     "$B_KEY" "$broken_latest"
 fi
-
 
 BAD="$TEST_TMPDIR/bad.json"
 cat >"$BAD" <<'EOF'
@@ -377,10 +369,26 @@ else
   assert_exit "with the plan requirement inverted, a PASS with no plan is accepted" 0 "$rc"
 fi
 
-
 rc=0
 OUT=$(run 2>&1) || rc=$?
 assert_exit "no command exits 2" 2 "$rc"
+
+UNVERIFIED="$TEST_TMPDIR/unverified.json"
+cat >"$UNVERIFIED" <<'EOF'
+{"candidates": [
+  {"id": "1", "candidate": "shfmt hook", "category": "hooks", "verdict": "unverified", "evidence": ["light run"]}
+]}
+EOF
+UNV_DATA="$TEST_TMPDIR/unverified-data"
+mkdir -p "$UNV_DATA" "$REPO_A/sub"
+rc=0
+OUT=$(cd "$TEST_TMPDIR" && run write --plugin-data "$UNV_DATA" --root "$REPO_A/sub" --findings "$UNVERIFIED" 2>&1) || rc=$?
+assert_exit "a light run's unverified verdict is stored" 0 "$rc"
+assert_contains "--root from a non-repository directory keys to the audited repository" "$OUT" \
+  "state_key=github.com/example/alpha/"
+assert_not_contains "--root from a non-repository directory is not keyed nonrepo" "$OUT" "state_key=nonrepo/"
+assert_eq "an unverified verdict is counted as unverified" "1 0 1" \
+  "$(run read --plugin-data "$UNV_DATA" --root "$REPO_A" | jq -r '[.counts.total, .counts.pass, .counts.unverified] | join(" ")')"
 
 rc=0
 OUT=$(run bogus 2>&1) || rc=$?
@@ -415,7 +423,6 @@ rc=0
 OUT=$(run paths --plugin-data "$DATA" --root "$TEST_TMPDIR/not-there" 2>&1) || rc=$?
 assert_exit "a --root that is not a directory exits 2" 2 "$rc"
 
-
 CDATA="$TEST_TMPDIR/concurrent-data"
 mkdir -p "$CDATA"
 for i in 1 2 3 4 5; do
@@ -449,7 +456,6 @@ assert_eq "the history carries one row per surviving run, not five claiming one 
 assert_eq "read serves a real per-run file after the race" "1" \
   "$(run read --plugin-data "$CDATA" --root "$REPO_A" | jq -r '.findings.candidates | length')"
 
-
 MULTI="$TEST_TMPDIR/multi.json"
 cat >"$MULTI" <<'EOF'
 {"candidates": [], "maturity": "a clean bill of health"}
@@ -463,7 +469,6 @@ assert_contains "the refusal says which half would have been kept" "$OUT" \
   "only the first document would be persisted"
 assert_eq "a multi-document payload writes no findings file" "" \
   "$(find "$A_DIR" -name 'findings-multi*.json')"
-
 
 ODATA="$TEST_TMPDIR/orphan-data"
 ODIR="$ODATA/audit-automation-gaps/$A_KEY"
@@ -567,7 +572,6 @@ assert_exit "read exits 5 when the findings payload does not parse" 5 "$rc"
 assert_contains "the report says the payload cannot be trusted" "$OUT" "cannot be trusted"
 assert_not_contains "the corrupt bytes are never served" "$OUT" "corrupt-not-json"
 
-
 CAPDATA="$TEST_TMPDIR/cap-data"
 CAPDIR="$CAPDATA/audit-automation-gaps/$A_KEY"
 mkdir -p "$CAPDIR"
@@ -581,7 +585,6 @@ rc=0
 OUT=$(run write --plugin-data "$CAPDATA" --root "$REPO_A" --run-id cap --findings "$GOOD" 2>&1) || rc=$?
 assert_exit "an exhausted suffix range exits 5, not the usage code" 5 "$rc"
 assert_contains "the refusal names the run id whose names are taken" "$OUT" "run id: cap"
-
 
 ENVELOPE=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id run-0001)
 assert_eq "the envelope records the repo root it was derived from" \
@@ -597,13 +600,13 @@ run write --plugin-data "$DATA" --root "$REPO_A" --run-id stamped --findings "$G
 stamp_after=$(date -u +%Y-%m-%d)
 stamped=$(run read --plugin-data "$DATA" --root "$REPO_A" --run-id stamped | jq -r '.written_at')
 case "$stamped" in
-"$stamp_before"T*Z | "$stamp_after"T*Z)
-  pass "written_at is stamped when the run is written"
-  ;;
-*)
-  fail "written_at is stamped when the run is written" \
-    "expected a UTC stamp dated $stamp_before or $stamp_after, got: $stamped"
-  ;;
+  "$stamp_before"T*Z | "$stamp_after"T*Z)
+    pass "written_at is stamped when the run is written"
+    ;;
+  *)
+    fail "written_at is stamped when the run is written" \
+      "expected a UTC stamp dated $stamp_before or $stamp_after, got: $stamped"
+    ;;
 esac
 
 POISON="$TEST_TMPDIR/poison-data"
@@ -653,7 +656,6 @@ else
 fi
 assert_eq "no staged pointer temporary is left behind" "0" \
   "$(find "$PTRDIR" -name 'latest.*' | wc -l | tr -d ' ')"
-
 
 NOJQ_BIN="$TEST_TMPDIR/nojq-bin"
 mkdir -p "$NOJQ_BIN"

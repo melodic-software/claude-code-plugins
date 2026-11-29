@@ -58,9 +58,9 @@ while IFS= read -r -d '' name && IFS= read -r -d '' want && IFS= read -r -d '' w
   err="$(env -i ${pairs[@]+"${pairs[@]}"} "$BASH" -c 'set -uo pipefail; source "$1"; hook::session_attended' _ "$dir/session-attended.sh" 2>&1 >/dev/null)"
   rc=$?
   case "$rc" in
-  0) got=true ;;
-  1) got=false ;;
-  *) got="exit $rc" ;;
+    0) got=true ;;
+    1) got=false ;;
+    *) got="exit $rc" ;;
   esac
   if [[ "$got" == "$want" && -z "$err" ]]; then
     pass "bash: $name -> $want"

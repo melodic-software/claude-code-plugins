@@ -414,7 +414,6 @@ rc=0
 PERMISSION_HYGIENE_FIXTURE_DIR="$TEST_TMPDIR/does-not-exist" bash "$SCRIPT" --count >/dev/null 2>&1 || rc=$?
 assert_exit "--count refuses a nonexistent root too" 2 "$rc"
 
-
 D10A="$TEST_TMPDIR/empty-root"
 mkdir -p "$D10A"
 OUT=$(run "$D10A")
@@ -1047,6 +1046,12 @@ assert_exit "a visible error-tier finding still exits 1 on a blind scan" 1 \
   "$(gate_args_rc "$D16_BOTH" --check)"
 assert_contains "the blind-and-finding run prints the finding, not the clean bill" \
   "$(run_args "$D16_BOTH" --check)" "[P2b]"
+
+D_MCP="$TEST_TMPDIR/p5-bare-mcp"
+mkdir -p "$D_MCP/.claude"
+jq -n '{permissions:{allow:["mcp__claude-code-remote__add_repo","mcp__my-server"]}}' >"$D_MCP/.claude/settings.json"
+assert_exit "a bare hyphenated MCP tool rule passes --check" 0 "$(gate_args_rc "$D_MCP" --check)"
+assert_not_contains "a bare hyphenated MCP tool rule is not P5" "$(run_args "$D_MCP")" "[P5]"
 
 real_bash=$(command -v bash)
 empty_path_dir="$TEST_TMPDIR/empty-path"

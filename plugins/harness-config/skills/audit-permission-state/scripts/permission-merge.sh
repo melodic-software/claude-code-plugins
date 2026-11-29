@@ -28,16 +28,16 @@ EOF
 
 passthrough=1
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
---merge-only) passthrough=0 ;;
-"") ;;
-*)
-  echo "ERROR: unknown argument '$1'" >&2
-  exit 2
-  ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --merge-only) passthrough=0 ;;
+  "") ;;
+  *)
+    echo "ERROR: unknown argument '$1'" >&2
+    exit 2
+    ;;
 esac
 
 if [[ -t 0 ]]; then

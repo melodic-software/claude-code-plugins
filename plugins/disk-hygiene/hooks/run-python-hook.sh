@@ -7,8 +7,8 @@ if [[ "$_SOURCE_DIR" == "${BASH_SOURCE[0]}" ]]; then
   _SOURCE_DIR="."
 fi
 case "$_SOURCE_DIR" in
-/* | ?:[/\\]*) SCRIPT_DIR="$_SOURCE_DIR" ;;
-*) SCRIPT_DIR="$(cd "$_SOURCE_DIR" && pwd)" ;;
+  /* | ?:[/\\]*) SCRIPT_DIR="$_SOURCE_DIR" ;;
+  *) SCRIPT_DIR="$(cd "$_SOURCE_DIR" && pwd)" ;;
 esac
 ENGINE="$SCRIPT_DIR/../skills/clean/scripts/hygiene.py"
 
@@ -36,23 +36,23 @@ ONLY_SKILL=""
 unset DISK_HYGIENE_UNWRITTEN_MARKER
 while (($#)); do
   case "$1" in
-  --marker-root)
-    MARKER_ROOT="${2:-}"
-    shift 2 || break
-    ;;
-  --launch-marker)
-    LAUNCH_MARKER_SUBDIR="${2:-}"
-    shift 2 || break
-    ;;
-  --skip-unless-marker)
-    SKIP_MARKER_SUBDIR="${2:-}"
-    shift 2 || break
-    ;;
-  --only-skill)
-    ONLY_SKILL="${2:-}"
-    shift 2 || break
-    ;;
-  *) break ;;
+    --marker-root)
+      MARKER_ROOT="${2:-}"
+      shift 2 || break
+      ;;
+    --launch-marker)
+      LAUNCH_MARKER_SUBDIR="${2:-}"
+      shift 2 || break
+      ;;
+    --skip-unless-marker)
+      SKIP_MARKER_SUBDIR="${2:-}"
+      shift 2 || break
+      ;;
+    --only-skill)
+      ONLY_SKILL="${2:-}"
+      shift 2 || break
+      ;;
+    *) break ;;
   esac
 done
 
@@ -61,10 +61,10 @@ shift || true
 
 MODE=unknown
 case "$SCRIPT" in
-*guard_launch_monitor.py*) MODE=monitor ;;
-*destructive_guard.py*) MODE=guard ;;
-*engine_context.py*) MODE=context ;;
-*) ;;
+  *guard_launch_monitor.py*) MODE=monitor ;;
+  *destructive_guard.py*) MODE=guard ;;
+  *engine_context.py*) MODE=context ;;
+  *) ;;
 esac
 
 # shellcheck disable=SC2016  # the literal placeholder, deliberately unexpanded
@@ -129,7 +129,7 @@ if [[ -n "$SKIP_MARKER_SUBDIR" ]]; then
         break
       fi
     done
-    if ((_marker_dir_seen && !_marker_unseen)); then
+    if ((_marker_dir_seen && ! _marker_unseen)); then
       exit 0
     fi
   fi
@@ -183,8 +183,8 @@ _interpreter_shaped() {
   local base="${1##*/}"
   base="${base##*\\}"
   case "${base,,}" in
-  python3 | python | py | python3.* | python.exe | py.exe) return 0 ;;
-  *) return 1 ;;
+    python3 | python | py | python3.* | python.exe | py.exe) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -249,11 +249,11 @@ _cached_python3() {
   local -a lookups=()
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in
-    "schema="*) schema="${line#schema=}" ;;
-    "written="*) written="${line#written=}" ;;
-    "interpreter="*) interp="${line#interpreter=}" ;;
-    "lookup="*) lookups+=("${line#lookup=}") ;;
-    *) ;;
+      "schema="*) schema="${line#schema=}" ;;
+      "written="*) written="${line#written=}" ;;
+      "interpreter="*) interp="${line#interpreter=}" ;;
+      "lookup="*) lookups+=("${line#lookup=}") ;;
+      *) ;;
     esac
   done <"$file"
 
@@ -262,8 +262,8 @@ _cached_python3() {
   for entry in "${lookups[@]}"; do
     name="${entry%%|*}"
     case "$name" in
-    python3 | python | py) ;;
-    *) return 1 ;;
+      python3 | python | py) ;;
+      *) return 1 ;;
     esac
     _lookup "$name"
     [[ "$_LOOKUP" == "${entry#*|}" ]] || return 1
@@ -372,18 +372,18 @@ _guard_without_python() {
 
 if [[ -z "$PYTHON" ]]; then
   case "$MODE" in
-  guard) _guard_without_python "$@" ;;
-  context)
-    printf '{"decision":"block","reason":"%s"}\n' \
-      "disk-hygiene: /disk-hygiene:clean cannot run: $_NO_PYTHON. $_NO_PYTHON_FIX"
-    ;;
-  monitor)
-    ((_BUFFERED_STDIN)) || _read_payload
-    _no_python_noticed && exit 0
-    printf '{"systemMessage":"%s"}\n' \
-      "disk-hygiene: $_NO_PYTHON, so this session's guarded calls were denied or ran unchecked. $_NO_PYTHON_FIX"
-    ;;
-  *) ;;
+    guard) _guard_without_python "$@" ;;
+    context)
+      printf '{"decision":"block","reason":"%s"}\n' \
+        "disk-hygiene: /disk-hygiene:clean cannot run: $_NO_PYTHON. $_NO_PYTHON_FIX"
+      ;;
+    monitor)
+      ((_BUFFERED_STDIN)) || _read_payload
+      _no_python_noticed && exit 0
+      printf '{"systemMessage":"%s"}\n' \
+        "disk-hygiene: $_NO_PYTHON, so this session's guarded calls were denied or ran unchecked. $_NO_PYTHON_FIX"
+      ;;
+    *) ;;
   esac
   exit 0
 fi

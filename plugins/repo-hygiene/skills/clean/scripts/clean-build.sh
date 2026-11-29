@@ -42,19 +42,19 @@ die() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --dry-run) DRY_RUN=1 ;;
-  --apply) DRY_RUN=0 ;;
-  --include-caches) INCLUDE_CACHES=1 ;;
-  --manifest)
-    [[ $# -ge 2 ]] || die "--manifest requires a value" 2
-    MANIFEST_ARG="$2"
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *) die "unknown arg '$1'" 2 ;;
+    --dry-run) DRY_RUN=1 ;;
+    --apply) DRY_RUN=0 ;;
+    --include-caches) INCLUDE_CACHES=1 ;;
+    --manifest)
+      [[ $# -ge 2 ]] || die "--manifest requires a value" 2
+      MANIFEST_ARG="$2"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown arg '$1'" 2 ;;
   esac
   shift
 done

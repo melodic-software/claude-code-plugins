@@ -827,12 +827,15 @@ state() {
   git_test_config "$repo" status --porcelain --untracked-files=all
   git_test_config "$repo" worktree list --porcelain
 }
+git_test_config "$repo" update-ref -d refs/remotes/origin/main
 # shellcheck disable=SC2034  # read inside check's eval
 before="$(state)"
 printf '#!/usr/bin/env bash\necho hi\n' >"$repo/new-tool"
 run -- --uncommitted
 check "--uncommitted checks an untracked #! file's mode on disk" \
   '[[ $RC == 1 && $ERR == *"FAIL exec-bit"* && $ERR == *"new-tool starts with #!"* ]]'
+check "--uncommitted with no origin/main says it checks only the uncommitted change" \
+  '[[ $ERR == *"origin/main has no merge-base with HEAD here, so only the uncommitted change is checked, against HEAD"* ]]'
 run CHECK_DATA_ROOT="$repo" -- --uncommitted
 check "--uncommitted under the lane's CHECK_DATA_ROOT still checks the work tree" \
   '[[ $RC == 1 && $ERR == *"new-tool starts with #!"* ]]'
@@ -899,6 +902,46 @@ fi
 check "--uncommitted leaves HEAD, the index and the worktree list as they were" '[[ $(state) == "$before" ]]'
 run -- --uncommitted
 check "--uncommitted with no edits passes with nothing to check" '[[ $RC == 0 && $OUT == *"over 0 changed files"* ]]'
+
+frag="$tmp/frag"
+git clone -q "$repo" "$frag" || exit 2
+git_init_test_repo "$frag" || exit 2
+cp "$SELF_DIR/check-changelog-fragments.sh" "$frag/scripts/"
+cp "$SELF_DIR/lib/gate-entry.sh" "$SELF_DIR/lib/changed-files.sh" "$SELF_DIR/lib/changelog-fragments.sh" "$frag/scripts/lib/"
+mkdir -p "$frag/plugins/demo/.claude-plugin" "$frag/plugins/demo/skills"
+printf '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n' >"$frag/plugins/demo/.claude-plugin/plugin.json"
+printf '# Changelog\n\n## [1.0.0] - 2026-10-01\n\n### Added\n\n- First.\n' >"$frag/plugins/demo/CHANGELOG.md"
+printf 'v1\n' >"$frag/plugins/demo/skills/a.md"
+printf '# fragment mode\ndemo\n' >"$frag/scripts/fragment-plugins.txt"
+git_test_config "$frag" add -A
+git_test_config "$frag" commit -q -m 'fragment base'
+git_test_config "$frag" update-ref refs/remotes/origin/main HEAD
+git_test_config "$frag" switch -q -c with-fragment
+printf 'v2\n' >"$frag/plugins/demo/skills/a.md"
+mkdir -p "$frag/.changes/demo"
+printf -- '---\nbump: patch\n---\n\n### Fixed\n\n- A fix.\n' >"$frag/.changes/demo/fix-a-1a2b3c4d.md"
+git_test_config "$frag" add -A
+git_test_config "$frag" commit -q -m 'change with its fragment'
+printf 'v3\n' >"$frag/plugins/demo/skills/a.md"
+fragrun() {
+  RC=0
+  OUT="$(cd "$frag" && bash scripts/check-affected.sh --uncommitted --no-fetch 2>&1)" || RC=$?
+  ERR="$OUT"
+}
+fragrun
+# shellcheck disable=SC2034  # read inside check's eval
+fragbase="$(git_test_config "$frag" rev-parse refs/remotes/origin/main)"
+check "--uncommitted diffs from the branch base on origin/main" '[[ $ERR == *"$fragbase"* ]]'
+check "--uncommitted counts a fragment committed earlier on the branch" \
+  '[[ $RC == 0 && $ERR != *"SKIP changelog-fragments"* && $ERR != *"FAIL changelog-fragments"* && $ERR != *"MISSING FRAGMENT"* ]]'
+git_test_config "$frag" restore --source=HEAD -- plugins/demo/skills/a.md
+git_test_config "$frag" switch -q -c no-fragment refs/remotes/origin/main
+printf 'v2\n' >"$frag/plugins/demo/skills/a.md"
+git_test_config "$frag" commit -q -am 'change without a fragment'
+printf 'v3\n' >"$frag/plugins/demo/skills/a.md"
+fragrun
+check "--uncommitted still fails a branch that carries no fragment" \
+  '[[ $RC == 1 && $ERR == *"FAIL changelog-fragments"* && $ERR == *"MISSING FRAGMENT"*"plugins/demo/"* ]]'
 
 unset CHECK_AFFECTED_JOBS
 mkdir -p "$tmp/nprocbin" "$tmp/cg/slice/scope/leaf"

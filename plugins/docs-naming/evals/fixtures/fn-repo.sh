@@ -16,8 +16,8 @@ mode="${1:?mode}"
 
 here="$(pwd -P)"
 case "${here}" in
-/ | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
@@ -237,65 +237,65 @@ PLAN
 }
 
 case "${mode}" in
-audit-tree)
-  audit_tree
-  ;;
-collision)
-  audit_tree
-  printf '# Beta\n\nBeta program.\n' >docs/BETA.md
-  printf '# beta\n\nbeta notes.\n' >docs/beta.md
-  ;;
-plan-pending)
-  audit_tree
-  g add -A
-  g commit -q -m "chore: seed"
-  plan
-  exit 0
-  ;;
-plan-six-review)
-  six_review_tree
-  g add -A
-  g commit -q -m "chore: seed"
-  plan six
-  exit 0
-  ;;
-plan-moved)
-  audit_tree
-  g add -A
-  g commit -q -m "chore: seed"
-  plan
-  mkdir -p docs/guides
-  g mv docs/Release_Notes.md docs/guides/notes.md
-  g commit -q -m "docs: move the release notes under guides"
-  exit 0
-  ;;
-setup-malformed)
-  printf '# File-name convention for the docs tree.\nroots: {path: docs}\nrule: "lower-kebab"\n' >docs/conventions/docs-naming.yaml
-  ;;
-setup-empty) ;;
-setup-personal-tier)
-  team_layer
-  cat >docs/conventions/docs-naming.local.yaml <<'YAML'
+  audit-tree)
+    audit_tree
+    ;;
+  collision)
+    audit_tree
+    printf '# Beta\n\nBeta program.\n' >docs/BETA.md
+    printf '# beta\n\nbeta notes.\n' >docs/beta.md
+    ;;
+  plan-pending)
+    audit_tree
+    g add -A
+    g commit -q -m "chore: seed"
+    plan
+    exit 0
+    ;;
+  plan-six-review)
+    six_review_tree
+    g add -A
+    g commit -q -m "chore: seed"
+    plan six
+    exit 0
+    ;;
+  plan-moved)
+    audit_tree
+    g add -A
+    g commit -q -m "chore: seed"
+    plan
+    mkdir -p docs/guides
+    g mv docs/Release_Notes.md docs/guides/notes.md
+    g commit -q -m "docs: move the release notes under guides"
+    exit 0
+    ;;
+  setup-malformed)
+    printf '# File-name convention for the docs tree.\nroots: {path: docs}\nrule: "lower-kebab"\n' >docs/conventions/docs-naming.yaml
+    ;;
+  setup-empty) ;;
+  setup-personal-tier)
+    team_layer
+    cat >docs/conventions/docs-naming.local.yaml <<'YAML'
 tiers:
   - name: "mine"
     paths:
       - "docs/drafts/**"
     forms: "all"
 YAML
-  ;;
-setup-retired-team)
-  mkdir -p .claude
-  printf '{\n  "schema": 1,\n  "file_names": {\n    "roots": ["docs"],\n    "rule": "lower-kebab",\n    "exempt_paths": ["docs/vendor/**"]\n  }\n}\n' >.claude/docs-hygiene.json
-  ;;
-setup-retired-personal)
-  mkdir -p .claude
-  printf 'exempt_paths:\n  - "docs/vendor/**"\n' >docs/conventions/docs-naming.local.yaml
-  printf '{\n  "schema": 1,\n  "file_names": {\n    "exempt_paths": ["docs/vendor/**", "docs/legacy/**"]\n  }\n}\n' >.claude/docs-hygiene.local.json
-  ;;
-*)
-  echo "unknown mode: ${mode}" >&2
-  exit 2
-  ;;
+    ;;
+  setup-retired-team)
+    mkdir -p .claude
+    printf '{\n  "schema": 1,\n  "file_names": {\n    "roots": ["docs"],\n    "rule": "lower-kebab",\n    "exempt_paths": ["docs/vendor/**"]\n  }\n}\n' >.claude/docs-hygiene.json
+    ;;
+  setup-retired-personal)
+    mkdir -p .claude
+    printf 'exempt_paths:\n  - "docs/vendor/**"\n' >docs/conventions/docs-naming.local.yaml
+    printf '{\n  "schema": 1,\n  "file_names": {\n    "exempt_paths": ["docs/vendor/**", "docs/legacy/**"]\n  }\n}\n' >.claude/docs-hygiene.local.json
+    ;;
+  *)
+    echo "unknown mode: ${mode}" >&2
+    exit 2
+    ;;
 esac
 g add -A
 g commit -q -m "chore: seed"

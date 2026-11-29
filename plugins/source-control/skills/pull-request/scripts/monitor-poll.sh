@@ -50,36 +50,36 @@ ONCE=0
 VERDICT_ONLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --once)
-    ONCE=1
-    shift
-    continue
-    ;;
-  --verdict)
-    VERDICT_ONLY=1
-    shift
-    continue
-    ;;
-  --no-events)
-    USE_EVENTS=0
-    shift
-    continue
-    ;;
-  *) ;;
+    --once)
+      ONCE=1
+      shift
+      continue
+      ;;
+    --verdict)
+      VERDICT_ONLY=1
+      shift
+      continue
+      ;;
+    --no-events)
+      USE_EVENTS=0
+      shift
+      continue
+      ;;
+    *) ;;
   esac
   [[ $# -ge 2 ]] || usage
   case "$1" in
-  --pr) PR_NUMBER=$2 ;;
-  --checkout) CHECKOUT=$2 ;;
-  --repo) OWNER_REPO=$2 ;;
-  --interval) INTERVAL=$2 ;;
-  --safety-interval)
-    SAFETY_INTERVAL=$2
-    SAFETY_SET=1
-    ;;
-  --baseline) BASELINE_FILE=$2 ;;
-  --snapshot) SNAPSHOT_FILE=$2 ;;
-  *) usage ;;
+    --pr) PR_NUMBER=$2 ;;
+    --checkout) CHECKOUT=$2 ;;
+    --repo) OWNER_REPO=$2 ;;
+    --interval) INTERVAL=$2 ;;
+    --safety-interval)
+      SAFETY_INTERVAL=$2
+      SAFETY_SET=1
+      ;;
+    --baseline) BASELINE_FILE=$2 ;;
+    --snapshot) SNAPSHOT_FILE=$2 ;;
+    *) usage ;;
   esac
   shift 2
 done
@@ -116,7 +116,10 @@ emitted=0
 errs=""
 read_into() {
   local all rest
-  all=$( { out=$("$@"); printf '\037%s:%s' "$?" "$out"; } 2>&1 )
+  all=$({
+    out=$("$@")
+    printf '\037%s:%s' "$?" "$out"
+  } 2>&1)
   errs+=${all%%$'\037'*}
   rest=${all#*$'\037'}
   out=${rest#*:}
@@ -158,9 +161,9 @@ cget() {
     tag="" next=""
     while IFS= read -r line; do
       case "$line" in
-      [Ee][Tt][Aa][Gg]:*) tag=${line#*: } ;;
-      [Ll][Ii][Nn][Kk]:*) [[ "$line" =~ $link_next ]] && next=${BASH_REMATCH[1]} ;;
-      *) ;;
+        [Ee][Tt][Aa][Gg]:*) tag=${line#*: } ;;
+        [Ll][Ii][Nn][Kk]:*) [[ "$line" =~ $link_next ]] && next=${BASH_REMATCH[1]} ;;
+        *) ;;
       esac
     done <<<"$head"
     if [[ "$status" == 304 ]] && cache_find "$url"; then
@@ -433,8 +436,11 @@ while true; do
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
     run_rows=$(printf '%s\n' "$runs_raw" | jq -s -r --argjson wf "$wf" "$b"' [.[].check_runs[] | {k: "\(.name)/\($wf[.check_suite.id | tostring] // "")", name, t: (.started_at // ""), s: (if .status == "completed" then .conclusion else .status end)}] | group_by(.k) | map(max_by(.t))[] | "\(.name): \(.s | b)"') || checks_ok=0
-    cur_checks=$({ printf '%s\n' "$run_rows"; printf '%s\n' "$stat_raw"; } \
-      | tr -d '\r' | grep -v -e '^$' -e ': pending$' | sort || true)
+    cur_checks=$({
+      printf '%s\n' "$run_rows"
+      printf '%s\n' "$stat_raw"
+    } |
+      tr -d '\r' | grep -v -e '^$' -e ': pending$' | sort || true)
   fi
   if [[ -n "$SNAPSHOT_FILE" ]]; then
     if [[ "$checks_ok" -ne 1 ]]; then
@@ -449,9 +455,9 @@ while true; do
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
     if [[ "$baselined" -eq 1 && "$cur_checks" != "$prev_checks" ]]; then
-      comm -13 <(echo "$prev_checks") <(echo "$cur_checks") | \
-        grep --line-buffered -E ': (pass|fail|skipping|cancel)$' \
-        && emitted=1
+      comm -13 <(echo "$prev_checks") <(echo "$cur_checks") |
+        grep --line-buffered -E ': (pass|fail|skipping|cancel)$' &&
+        emitted=1
     fi
     prev_checks="$cur_checks"
     baselined=1
@@ -474,9 +480,9 @@ while true; do
     "pulls/$PR_NUMBER/reviews?"; do
     # shellcheck disable=SC2016 # $ts is a jq variable
     case "$surface" in
-    issues/*) row='select(.updated_at >= $ts) | "COMMENT \(.user.login): \(.body[:80])"' ;;
-    */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login): \(.body[:80])"' ;;
-    *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)]: \(.body[:80])"' ;;
+      issues/*) row='select(.updated_at >= $ts) | "COMMENT \(.user.login): \(.body[:80])"' ;;
+      */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login): \(.body[:80])"' ;;
+      *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)]: \(.body[:80])"' ;;
     esac
     if ! cget "repos/$OWNER/$REPO/${surface}per_page=$per_page" defer; then
       fetch_ok=0
@@ -491,8 +497,8 @@ while true; do
 
   if ((poll % 4 == 0 || ev_review == 1 || ev_safety == 1)); then
     read_into bash "$THREADS_SCRIPT" "$OWNER/$REPO#$PR_NUMBER"
-    cur_threads=$(printf '%s\n' "$out" \
-      | awk 'NR == 1 && /^THREADS_(OK|BLOCKED) unresolved=/ { sub(/.*unresolved=/, ""); sub(/[^0-9].*/, ""); print }')
+    cur_threads=$(printf '%s\n' "$out" |
+      awk 'NR == 1 && /^THREADS_(OK|BLOCKED) unresolved=/ { sub(/.*unresolved=/, ""); sub(/[^0-9].*/, ""); print }')
     cur_threads=${cur_threads:-THREADS_UNPROVEN}
     if [[ "$cur_threads" != "$prev_threads" ]]; then
       [[ "$poll" -gt 0 ]] && echo "REVIEW-THREADS unresolved=$cur_threads" && emitted=1

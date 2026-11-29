@@ -11,7 +11,7 @@ system's own documentation.
    counts, so a `missing-tool` decision is a lead, not a verdict), and how they get the change's
    head commit and target branch, including how deep the checkout fetches. Follow a job into the
    script or task-runner target it calls.
-2. **Stop when it is there.** Stop and report it only for a `script` caller with no `drift` or
+2. **Stop when it is there.** Stop and report it for an `action` or `reusable` caller, or for a `script` caller with no `drift` or
    `unreached-caller` against it (a `local-caller` beside it is a local convenience, not a gap), in a CI file or reached from one (`reached_by`), whose job you
    confirmed runs on a change. `unreached-caller`: a task-runner target holds the call but no CI
    file runs it, so the lint is not installed: propose the CI step that runs that target, or the

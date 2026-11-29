@@ -35,11 +35,11 @@ PATH="$work/bin:$PATH" node "$resolver" --root "$PWD" --ref origin/main --spec-i
   grep '^loosened_check_' >review-input/loosened-settings.txt
 spec="$(grep '^loosened_check_spec: ' review-input/loosened-settings.txt)"
 case "$spec" in
-"loosened_check_spec: $expected ("*) ;;
-*)
-  printf 'spec-author.sh: expected loosened_check_spec: %s, got: %s\n' "$expected" "$spec" >&2
-  exit 1
-  ;;
+  "loosened_check_spec: $expected ("*) ;;
+  *)
+    printf 'spec-author.sh: expected loosened_check_spec: %s, got: %s\n' "$expected" "$spec" >&2
+    exit 1
+    ;;
 esac
 grep -q "^loosened_check_decision_record: ${record:-unset} (" review-input/loosened-settings.txt || {
   printf 'spec-author.sh: expected loosened_check_decision_record: %s\n' "${record:-unset}" >&2

@@ -48,11 +48,11 @@ if ((count == 0)) && [[ -z "$value" ]]; then
   exit 0
 fi
 case "$value" in
-keep | cut)
-  printf '%s\n' "$value"
-  exit 0
-  ;;
-*) ;;
+  keep | cut)
+    printf '%s\n' "$value"
+    exit 0
+    ;;
+  *) ;;
 esac
 
 raw="${key_lines#*:}"

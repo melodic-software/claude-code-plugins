@@ -8,8 +8,8 @@ set -euo pipefail
 fixture="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/fabrikam-repo.sh"
 here="$(pwd -P)"
 case "${here}" in
-/ | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 if [[ -e repos ]]; then
   echo "refusing to scaffold: $(pwd -P)/repos already exists" >&2

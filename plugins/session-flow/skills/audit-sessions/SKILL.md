@@ -158,10 +158,11 @@ transcript (a full re-read) on:
 - redaction starting or stopping failing closed;
 - `--force`.
 
-A full re-read takes about 70 s for 2.6 GB of transcripts (measured 2026-10-02 on Claude Code
-2.1.287; recheck when a first run on a machine of similar size exceeds 300 s), so give any run that
-may be one the longest Bash timeout allowed (the ceiling: [timeout and output limits](https://code.claude.com/docs/en/tools-reference#timeout-and-output-limits)) or run it in the background. Other runs take under a second
-when nothing changed.
+Run collect in the background, wait for its completion notification, and read its exit code
+before Step 2: it reads one source after another, and full re-reads over 4
+sources took 1,196 s and 1,173 s (measured 2026-11-27 and 2026-11-28 on Claude Code 2.1.332,
+session-flow 10.11.0 and 10.15.0; recheck when a full re-read's diagnostics `duration_s` falls
+outside 600 to 2,400 s).
 
 Exit 2 means the data directory is unusable or the sources file is malformed (the summary names
 it): report the summary and stop. Exit 1 is a gap (a source unreachable, busy, partial or

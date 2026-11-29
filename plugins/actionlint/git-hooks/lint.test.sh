@@ -39,9 +39,9 @@ new_repo() {
   git -C "$REPO" config user.email t@example.invalid
   mkdir -p "$REPO/.github/workflows"
   case "${1:-}" in
-  NONE) ;;
-  yml) printf '%s' "$CONFIG" >"$REPO/.github/actionlint.yml" ;;
-  *) printf '%s' "$CONFIG" >"$REPO/.github/actionlint.yaml" ;;
+    NONE) ;;
+    yml) printf '%s' "$CONFIG" >"$REPO/.github/actionlint.yml" ;;
+    *) printf '%s' "$CONFIG" >"$REPO/.github/actionlint.yaml" ;;
   esac
   printf 'seed\n' >"$REPO/seed.txt"
   git -C "$REPO" add -A

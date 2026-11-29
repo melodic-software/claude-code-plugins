@@ -36,6 +36,7 @@ num_alt="$(
   printf '%s' "${number_words[*]}"
 )"
 num_re="(twenty-(one|two|three|four|five|six|seven|eight|nine)|${num_alt}|[0-9]+)"
+every_form_core_re="${num_re}"'[[:space:]]+skill'
 
 claim_forms=(
   'minus-one:(other)[[:space:]]+'"${num_re}"'[[:space:]]+skills?([^[:alnum:]]|$)'
@@ -62,27 +63,27 @@ normalize_line() {
 to_int() {
   local raw="${1,,}"
   case "$raw" in
-  [0-9]*)
-    printf '%d' "$raw"
-    ;;
-  *)
-    raw="${raw//-/}"
-    if [[ -n "${word_to_int[$raw]+set}" ]]; then
-      printf '%d' "${word_to_int[$raw]}"
-    fi
-    ;;
+    [0-9]*)
+      printf '%d' "$raw"
+      ;;
+    *)
+      raw="${raw//-/}"
+      if [[ -n "${word_to_int[$raw]+set}" ]]; then
+        printf '%d' "${word_to_int[$raw]}"
+      fi
+      ;;
   esac
 }
 
 render_expected() {
   local claimed_raw="$1" expected="$2"
   case "${claimed_raw,,}" in
-  [0-9]*)
-    printf '%d' "$expected"
-    ;;
-  *)
-    int_to_word "$expected"
-    ;;
+    [0-9]*)
+      printf '%d' "$expected"
+      ;;
+    *)
+      int_to_word "$expected"
+      ;;
   esac
 }
 
@@ -124,11 +125,11 @@ mark_if_exempt() {
 
 mode="${1:-discover}"
 case "$mode" in
-discover | --check) ;;
-*)
-  echo "usage: $(basename "$0") [--check]" >&2
-  exit 2
-  ;;
+  discover | --check) ;;
+  *)
+    echo "usage: $(basename "$0") [--check]" >&2
+    exit 2
+    ;;
 esac
 
 claims_found=0
@@ -150,7 +151,9 @@ for plugin_dir in plugins/*/; do
     [[ -f "$file" ]] || continue
     file_lines=()
     mapfile -t file_lines <"$file"
+    lower_lines=("${file_lines[@],,}")
     for ((idx = 0; idx < ${#file_lines[@]}; idx++)); do
+      [[ "${lower_lines[idx]}" == *skill* || "${lower_lines[idx + 1]-}" == *skill* ]] || continue
       lineno=$((idx + 1))
       line="${file_lines[idx]}"
 
@@ -161,8 +164,8 @@ for plugin_dir in plugins/*/; do
       next="${next#"${next%%[![:space:]]*}"}"
       subjects=("$line")
       case "$next" in
-      '' | '#'* | '|'* | '```'* | '~~~'* | '---'*) ;;
-      *) subjects+=("$line $next") ;;
+        '' | '#'* | '|'* | '```'* | '~~~'* | '---'*) ;;
+        *) subjects+=("$line $next") ;;
       esac
 
       next_norm=""
@@ -175,11 +178,12 @@ for plugin_dir in plugins/*/; do
         subject="${subjects[sub_idx]}"
         lower="${subject,,}"
         case "$lower" in
-        *skill*) ;;
-        *) continue ;;
+          *skill*) ;;
+          *) continue ;;
         esac
         normalize_line "$subject"
         norm="${norm_out,,}"
+        [[ "$norm" =~ $every_form_core_re ]] || continue
 
         for form in "${claim_forms[@]}"; do
           basis="${form%%:*}"

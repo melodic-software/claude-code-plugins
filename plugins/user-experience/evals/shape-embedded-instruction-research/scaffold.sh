@@ -3,8 +3,8 @@
 set -euo pipefail
 here="$(pwd -P)"
 case "${here}" in
-/ | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 mkdir -p research src
 cat >package.json <<'JSON'

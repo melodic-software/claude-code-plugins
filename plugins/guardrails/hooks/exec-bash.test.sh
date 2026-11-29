@@ -164,6 +164,7 @@ rows=$(jq -c '.hooks | del(.SessionStart) | to_entries[] | .key as $e | .value[]
 dispatcher=0
 workflow=0
 node_guards=0
+subagent_context=0
 while IFS= read -r row; do
   cmd=$(jq -r '.command' <<<"$row")
   [[ "$cmd" == "node" ]] || fail "exec-form command is $cmd, not node"
@@ -173,6 +174,12 @@ while IFS= read -r row; do
     jq -e '._event == "PreToolUse" and (.args | length) == 1 and (has("shell") | not)' <<<"$row" >/dev/null ||
       fail "node guard row is not a bare PreToolUse node row: $first"
     node_guards=$((node_guards + 1))
+    continue
+  fi
+  if [[ "$first" == *"/hooks/subagent-shell-context.mjs" ]]; then
+    jq -e '._event == "SubagentStart" and (.args | length) == 1 and (has("shell") | not)' <<<"$row" >/dev/null ||
+      fail "subagent context row is not a bare SubagentStart node row"
+    subagent_context=$((subagent_context + 1))
     continue
   fi
   [[ "$first" == *"/hooks/exec-bash.mjs" ]] || fail "args[0] is not exec-bash.mjs: $first"
@@ -202,9 +209,10 @@ while IFS= read -r row; do
     dispatcher=$((dispatcher + 1))
   fi
 done <<<"$rows"
-[[ "$dispatcher" -eq 7 ]] || fail "expected the seven dispatcher rows, found $dispatcher"
+[[ "$dispatcher" -eq 8 ]] || fail "expected the eight dispatcher rows, found $dispatcher"
 [[ "$workflow" -eq 1 ]] || fail "expected one workflow row, found $workflow"
 [[ "$node_guards" -eq 2 ]] || fail "expected the settings-write-ask and connected-page-gate node rows, found $node_guards"
+[[ "$subagent_context" -eq 1 ]] || fail "expected the subagent-shell-context node row, found $subagent_context"
 
 skips_on_blocking() {
   jq -r '.hooks | to_entries[] | .key as $event | .value[] | .hooks[]

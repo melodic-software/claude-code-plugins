@@ -42,16 +42,16 @@ fi
 
 fixture_tree::build root_outside
 case "$root_outside" in
-"$REPO_ROOT" | "$REPO_ROOT"/*)
-  fail "the built root is inside the checkout: $root_outside"
-  ;;
-*)
-  if [[ -d "$root_outside/scripts" ]]; then
-    ok "the built root is outside the checkout and carries scripts/"
-  else
-    fail "the built root has no scripts/ dir: $root_outside"
-  fi
-  ;;
+  "$REPO_ROOT" | "$REPO_ROOT"/*)
+    fail "the built root is inside the checkout: $root_outside"
+    ;;
+  *)
+    if [[ -d "$root_outside/scripts" ]]; then
+      ok "the built root is outside the checkout and carries scripts/"
+    else
+      fail "the built root has no scripts/ dir: $root_outside"
+    fi
+    ;;
 esac
 
 out="$(
@@ -216,9 +216,9 @@ out="$(
 still_set=()
 while IFS= read -r line; do
   case "$line" in
-  *"=[]") ;;
-  *"=["*"]") still_set+=("$line") ;;
-  *) ;;
+    *"=[]") ;;
+    *"=["*"]") still_set+=("$line") ;;
+    *) ;;
   esac
 done <<<"$out"
 if ((${#still_set[@]} == 0)); then
@@ -229,10 +229,10 @@ fi
 
 for path_case in normal explicit-exit set-e-failure; do
   case "$path_case" in
-  normal) tail='exit 0' ;;
-  explicit-exit) tail='exit 3' ;;
-  set-e-failure) tail='set -e; false' ;;
-  *) tail='exit 0' ;;
+    normal) tail='exit 0' ;;
+    explicit-exit) tail='exit 3' ;;
+    set-e-failure) tail='set -e; false' ;;
+    *) tail='exit 0' ;;
   esac
   out="$(
     run_child "

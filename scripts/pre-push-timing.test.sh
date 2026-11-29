@@ -17,6 +17,7 @@ HOOK="$SELF_DIR/pre-push-branch-checks.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
 
+export PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=600000
 BUDGET_DESK_MS=3000
 REFERENCE_DESK_MS=100
 ROUNDS=3
@@ -105,11 +106,11 @@ else
 fi
 
 case "$(uname -s 2>/dev/null)" in
-MINGW* | MSYS* | CYGWIN*)
-  test_harness::report
-  exit
-  ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*)
+    test_harness::report
+    exit
+    ;;
+  *) ;;
 esac
 
 slow="$(mktemp "$f/.git/slow.XXXXXX")"

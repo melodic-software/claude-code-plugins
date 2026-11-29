@@ -18,14 +18,14 @@ hook::jq_fields "$INPUT" '.tool_name' '.tool_input.file_path' '.tool_input.noteb
 ((HOOK_JQ_FIELDS_NUL)) && exit 0
 
 case "${HOOK_JQ_FIELDS[0]}" in
-Write | Edit | NotebookEdit) ;;
-*) exit 0 ;;
+  Write | Edit | NotebookEdit) ;;
+  *) exit 0 ;;
 esac
 MCE_PATH="${HOOK_JQ_FIELDS[1]:-${HOOK_JQ_FIELDS[2]}}"
 MCE_PATH="${MCE_PATH//\\//}"
 case "$MCE_PATH" in
-/* | [A-Za-z]:/*) ;;
-*) exit 0 ;;
+  /* | [A-Za-z]:/*) ;;
+  *) exit 0 ;;
 esac
 [[ "$MCE_PATH/" == */.git/* ]] && exit 0
 
@@ -62,8 +62,8 @@ else
   [[ "$MCE_LINE" == "gitdir: "* ]] || exit 0
   MCE_GITDIR="${MCE_LINE#gitdir: }"
   case "$MCE_GITDIR" in
-  /* | [A-Za-z]:/*) ;;
-  *) MCE_GITDIR="$MCE_ROOT/$MCE_GITDIR" ;;
+    /* | [A-Za-z]:/*) ;;
+    *) MCE_GITDIR="$MCE_ROOT/$MCE_GITDIR" ;;
   esac
   [[ -e "$MCE_GITDIR/commondir" ]] && exit 0
 fi

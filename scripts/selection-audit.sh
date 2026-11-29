@@ -83,8 +83,8 @@ cmd_changed() {
   local base="" f
   while (($#)); do
     case "$1" in
-    --base) base="${2:-}" && shift 2 ;;
-    *) die "unknown changed option: $1" ;;
+      --base) base="${2:-}" && shift 2 ;;
+      *) die "unknown changed option: $1" ;;
     esac
   done
   [[ -n "$base" ]] || die "changed needs --base REF"
@@ -133,9 +133,9 @@ trace_one() {
     return 0
   fi
   case "$suite" in
-  *.py) runner=("$AUDIT_PYTHON" -m pytest -q -p no:cacheprovider "$suite") ;;
-  *.test.mjs) runner=(node --test "$suite") ;;
-  *) runner=(bash "$suite") ;;
+    *.py) runner=("$AUDIT_PYTHON" -m pytest -q -p no:cacheprovider "$suite") ;;
+    *.test.mjs) runner=(node --test "$suite") ;;
+    *) runner=(bash "$suite") ;;
   esac
   start="$(date +%s)"
   timeout -k 10 600 strace -f -y -z -qq --seccomp-bpf -e trace=open,openat -e signal=none \
@@ -180,13 +180,13 @@ cmd_trace() {
   local -a suites=()
   while (($#)); do
     case "$1" in
-    --strict) strict=1 && shift ;;
-    --shard) shard="${2:-}" && shift 2 ;;
-    --jobs) jobs="${2:-}" && shift 2 ;;
-    --budget) budget="${2:-}" && shift 2 ;;
-    --out) out="${2:-}" && shift 2 ;;
-    -*) die "unknown trace option: $1" ;;
-    *) suites+=("$1") && shift ;;
+      --strict) strict=1 && shift ;;
+      --shard) shard="${2:-}" && shift 2 ;;
+      --jobs) jobs="${2:-}" && shift 2 ;;
+      --budget) budget="${2:-}" && shift 2 ;;
+      --out) out="${2:-}" && shift 2 ;;
+      -*) die "unknown trace option: $1" ;;
+      *) suites+=("$1") && shift ;;
     esac
   done
   [[ "$shard" =~ ^[0-9]+/[1-9][0-9]*$ ]] || die "--shard wants I/N; got: $shard"
@@ -385,11 +385,11 @@ cmd_replay() {
   local suite="" good="" bad="" out=""
   while (($#)); do
     case "$1" in
-    --suite) suite="${2:-}" && shift 2 ;;
-    --good) good="${2:-}" && shift 2 ;;
-    --bad) bad="${2:-}" && shift 2 ;;
-    --out) out="${2:-}" && shift 2 ;;
-    *) die "unknown replay option: $1" ;;
+      --suite) suite="${2:-}" && shift 2 ;;
+      --good) good="${2:-}" && shift 2 ;;
+      --bad) bad="${2:-}" && shift 2 ;;
+      --out) out="${2:-}" && shift 2 ;;
+      *) die "unknown replay option: $1" ;;
     esac
   done
   [[ -n "$suite" && -n "$good" && -n "$bad" ]] || die "replay needs --suite, --good and --bad"
@@ -418,10 +418,10 @@ cmd_red_replay() {
   local run="" repo="${GITHUB_REPOSITORY:-}" out="" max_runs=30
   while (($#)); do
     case "$1" in
-    --run-id) run="${2:-}" && shift 2 ;;
-    --repo) repo="${2:-}" && shift 2 ;;
-    --out) out="${2:-}" && shift 2 ;;
-    *) die "unknown red-replay option: $1" ;;
+      --run-id) run="${2:-}" && shift 2 ;;
+      --repo) repo="${2:-}" && shift 2 ;;
+      --out) out="${2:-}" && shift 2 ;;
+      *) die "unknown red-replay option: $1" ;;
     esac
   done
   [[ "$run" =~ ^[0-9]+$ && -n "$repo" ]] || die "red-replay needs --run-id and --repo (or GITHUB_REPOSITORY)"
@@ -478,23 +478,23 @@ cmd_red_replay() {
 }
 
 case "${1:-}" in
-trace | changed | replay | red-replay)
-  if ! ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ! cd "$ROOT"; then
-    die "not inside a git work tree"
-  fi
-  cmd="cmd_${1/-/_}"
-  shift && "$cmd" "$@"
-  ;;
-reads)
-  [[ $# -eq 3 ]] || die "reads needs <strace-log> <root>"
-  reads "$2" "$3"
-  ;;
--h | --help)
-  usage
-  exit 0
-  ;;
-*)
-  usage >&2
-  exit 2
-  ;;
+  trace | changed | replay | red-replay)
+    if ! ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ! cd "$ROOT"; then
+      die "not inside a git work tree"
+    fi
+    cmd="cmd_${1/-/_}"
+    shift && "$cmd" "$@"
+    ;;
+  reads)
+    [[ $# -eq 3 ]] || die "reads needs <strace-log> <root>"
+    reads "$2" "$3"
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
 esac

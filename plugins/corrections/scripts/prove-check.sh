@@ -33,27 +33,27 @@ have_fixture=0
 have_new=0
 while (($# > 0)); do
   case "$1" in
-  --check | --old | --plant | --fixture | --new)
-    if (($# < 2)) || [[ -z "$2" ]]; then
-      usage_error "$1 needs a value"
-    fi
-    case "$1" in
-    --check) check="$2" have_check=1 ;;
-    --old) old="$2" have_old=1 ;;
-    --plant) plant="$2" have_plant=1 ;;
-    --fixture) fixture="$2" have_fixture=1 ;;
-    --new) new="$2" have_new=1 ;;
-    *) ;;
-    esac
-    shift 2
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    usage_error "unknown argument: $1"
-    ;;
+    --check | --old | --plant | --fixture | --new)
+      if (($# < 2)) || [[ -z "$2" ]]; then
+        usage_error "$1 needs a value"
+      fi
+      case "$1" in
+        --check) check="$2" have_check=1 ;;
+        --old) old="$2" have_old=1 ;;
+        --plant) plant="$2" have_plant=1 ;;
+        --fixture) fixture="$2" have_fixture=1 ;;
+        --new) new="$2" have_new=1 ;;
+        *) ;;
+      esac
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage_error "unknown argument: $1"
+      ;;
   esac
 done
 if ((have_check == 0 || have_old + have_plant + have_fixture != 1)); then

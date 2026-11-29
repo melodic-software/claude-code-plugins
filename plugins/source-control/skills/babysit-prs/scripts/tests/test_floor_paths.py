@@ -98,21 +98,21 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 192)
+        self.assertEqual(len(FLOOR.classes), 194)
         self.assertEqual(
-            digest(f"{g}	{c}" for g, c in FLOOR.classes),
-            "7cb6b0d82b381bf518301d27568314fb1b6372159bf03f74c729e1154d8211fa",
+            digest(f"{g}\t{c}" for g, c in FLOOR.classes),
+            "a1f68c82e8ab8ec91ef5b80ac5813d58450fc50425813bb31d73aa797c0a1a99",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "cf3eb74a891646c6989a75869b288e26d6cbc4a8779c8f3ba727e7f04fc789cc",
+            FLOOR.high: "8ea6eb2041dd1a7a7a705daa14c0fa4b3a7a651e17cf8aa1307e2ef436e3cc9c",
             FLOOR.review: "4f9c6b39884eb35d63961ad34881434452cc2b6bb7674aa1782124b00785047f",
             FLOOR.author_review: "2a46fb05fab0dedaa119e7174ac7daa14570b61d93740a1aee609a7ee1165c8e",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (107, 85, 25),
+            (109, 85, 25),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -170,7 +170,7 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
         self.assertEqual(len(risk.FLOOR_CLASSES), 32)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 192 - 32)
+        self.assertEqual(len(ROWS), 194 - 32)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):

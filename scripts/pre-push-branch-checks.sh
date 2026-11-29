@@ -8,6 +8,10 @@ gate="$SCRIPT_DIR/check-changelog-fragments.sh"
 self="$(basename "$0")"
 remote="${1:-origin}"
 zero=0000000000000000000000000000000000000000
+hook_budget_ms=3000
+deadline_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-$hook_budget_ms}"
+deadline_text="the $((hook_budget_ms / 1000)) s hook budget"
+[[ "$deadline_ms" == "$hook_budget_ms" ]] || deadline_text="the ${deadline_ms} ms deadline"
 started="${EPOCHREALTIME:-}"
 parallel_started=""
 
@@ -19,10 +23,10 @@ report_time() {
   [[ -n "$started" && -n "${EPOCHREALTIME:-}" ]] || return 0
   local ms split=""
   ms="$(since_ms "$started")"
-  ((ms > 3000)) || return 0
+  ((ms > hook_budget_ms)) || return 0
   [[ -z "$parallel_started" ]] ||
     split=" (git state and fragment checks $((ms - $(since_ms "$parallel_started"))) ms, whole-branch checks $(since_ms "$parallel_started") ms)"
-  echo "$self: this push's checks took ${ms} ms${split}, over the 3 s hook budget (owner-decisions L413); report it so the slow check is made faster or moved to CI." >&2
+  echo "$self: this push's checks took ${ms} ms${split}, over the $((hook_budget_ms / 1000)) s hook budget (owner-decisions L413); report it so the slow check is made faster or moved to CI." >&2
 }
 trap report_time EXIT
 
@@ -61,20 +65,20 @@ if ((status != 1)); then
 fi
 blocked=0
 case "$status" in
-0) ;;
-1)
-  echo "$self: fix the fragment finding above, commit, and push again (ADR 0048; scripts/new-changelog-fragment.sh writes one)." >&2
-  blocked=1
-  ;;
-*) echo "$self: the fragment gate could not run (exit $status); left to CI." >&2 ;;
+  0) ;;
+  1)
+    echo "$self: fix the fragment finding above, commit, and push again (ADR 0048; scripts/new-changelog-fragment.sh writes one)." >&2
+    blocked=1
+    ;;
+  *) echo "$self: the fragment gate could not run (exit $status); left to CI." >&2 ;;
 esac
 
 case "$(uname -s 2>/dev/null)" in
-MINGW* | MSYS* | CYGWIN*)
-  echo "$self: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2
-  exit "$blocked"
-  ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*)
+    echo "$self: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2
+    exit "$blocked"
+    ;;
+  *) ;;
 esac
 if [[ -n "$(git status --porcelain --untracked-files=all 2>/dev/null)" ]]; then
   echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
@@ -104,7 +108,21 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-checks.XXXXXX")" || {
   echo "$self: mktemp failed; the whole-branch checks are left to CI." >&2
   exit "$blocked"
 }
-trap 'rm -rf "$work"; report_time' EXIT
+pids=()
+watchdog=""
+# shellcheck disable=SC2329 # run by the EXIT trap below
+cleanup() {
+  local p
+  for p in "${pids[@]}" "$watchdog"; do
+    [[ -z "$p" ]] || kill -TERM -- "-$p" 2>/dev/null
+  done
+  wait
+  rm -rf "$work"
+  report_time
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
 names=(changelog-parity plugin-options-docs plugin-contracts marketplace catalog cheatsheet)
 tools=(bash python3 node node node node)
@@ -117,7 +135,7 @@ fixes=(
   "node scripts/generate-cheatsheet.mjs --root ."
 )
 parallel_started="${EPOCHREALTIME:-}"
-pids=()
+set -m
 for i in "${!names[@]}"; do
   pids[i]=""
   if ! command -v "${tools[i]}" >/dev/null 2>&1; then
@@ -125,32 +143,55 @@ for i in "${!names[@]}"; do
     continue
   fi
   case "${names[i]}" in
-  changelog-parity) parity ;;
-  plugin-options-docs) python3 "$SCRIPT_DIR/sync-plugin-options-docs.py" --check ;;
-  plugin-contracts) contracts ;;
-  marketplace) node "$SCRIPT_DIR/generate-marketplace.mjs" --check ;;
-  catalog) node "$SCRIPT_DIR/generate-catalog.mjs" --check ;;
-  cheatsheet) node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . ;;
-  *) ;;
-  esac >"$work/${names[i]}" 2>&1 &
+    changelog-parity) parity ;;
+    plugin-options-docs) python3 "$SCRIPT_DIR/sync-plugin-options-docs.py" --check ;;
+    plugin-contracts) contracts ;;
+    marketplace) node "$SCRIPT_DIR/generate-marketplace.mjs" --check ;;
+    catalog) node "$SCRIPT_DIR/generate-catalog.mjs" --check ;;
+    cheatsheet) node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . ;;
+    *) ;;
+  esac </dev/null >"$work/${names[i]}" 2>&1 &
   pids[i]=$!
 done
+if [[ -n "$started" ]]; then
+  left=$((deadline_ms - $(since_ms "$started")))
+  ((left > 0)) || left=0
+  printf -v left '%d.%03d' $((left / 1000)) $((left % 1000))
+  {
+    sleep "$left"
+    for i in "${!names[@]}"; do
+      [[ -n "${pids[i]}" ]] || continue
+      : >"$work/${names[i]}.over"
+      kill -TERM -- "-${pids[i]}" 2>/dev/null || rm -f "$work/${names[i]}.over"
+    done
+  } </dev/null >/dev/null 2>&1 &
+  watchdog=$!
+fi
+set +m
 
 for i in "${!names[@]}"; do
   [[ -n "${pids[i]}" ]] || continue
   rc=0
   wait "${pids[i]}" || rc=$?
+  pids[i]=""
+  ((rc < 2)) || [[ ! -e "$work/${names[i]}.over" ]] || rc=over
   case "$rc" in
-  0) ;;
-  1)
-    {
-      cat "$work/${names[i]}"
-      echo "$self: ${names[i]} failed; fix: ${fixes[i]}"
-    } >&2
-    blocked=1
-    ;;
-  *) echo "$self: ${names[i]} could not run (exit $rc); left to CI." >&2 ;;
+    0) ;;
+    1)
+      {
+        cat "$work/${names[i]}"
+        echo "$self: ${names[i]} failed; fix: ${fixes[i]}"
+      } >&2
+      blocked=1
+      ;;
+    over) echo "$self: ${names[i]} is left to CI (over $deadline_text)." >&2 ;;
+    *) echo "$self: ${names[i]} could not run (exit $rc); left to CI." >&2 ;;
   esac
 done
+if [[ -n "$watchdog" ]]; then
+  kill -TERM -- "-$watchdog" 2>/dev/null
+  wait "$watchdog"
+  watchdog=""
+fi
 ((blocked == 0)) || echo "$self: commit the fixes above and push again." >&2
 exit "$blocked"

@@ -12,16 +12,16 @@ shift
 pairs="[]"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --field)
-    [[ $# -ge 2 && "$2" =~ ^([1-9][0-9]*)=([1-9][0-9]*)$ ]] ||
-      wit_usage_error "--field needs <field-id>=<option-id>, both whole numbers"
-    field="${BASH_REMATCH[1]}"
-    [[ "$(jq --argjson f "$field" 'any(.[]; .field_id == $f)' <<<"$pairs")" == "false" ]] ||
-      wit_usage_error "field $field given twice"
-    pairs="$(jq -c --argjson f "$field" --argjson o "${BASH_REMATCH[2]}" '. + [{field_id: $f, option_id: $o}]' <<<"$pairs")"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --field)
+      [[ $# -ge 2 && "$2" =~ ^([1-9][0-9]*)=([1-9][0-9]*)$ ]] ||
+        wit_usage_error "--field needs <field-id>=<option-id>, both whole numbers"
+      field="${BASH_REMATCH[1]}"
+      [[ "$(jq --argjson f "$field" 'any(.[]; .field_id == $f)' <<<"$pairs")" == "false" ]] ||
+        wit_usage_error "field $field given twice"
+      pairs="$(jq -c --argjson f "$field" --argjson o "${BASH_REMATCH[2]}" '. + [{field_id: $f, option_id: $o}]' <<<"$pairs")"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 [[ "$pairs" != "[]" ]] || wit_usage_error "at least one --field is required"

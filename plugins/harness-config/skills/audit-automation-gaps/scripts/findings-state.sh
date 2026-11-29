@@ -26,7 +26,7 @@ COMPONENT="audit-automation-gaps"
 SCHEMA_VERSION=1
 
 CATEGORIES='["hooks","mcp","skills","subagents","scheduled"]'
-VERDICTS='["PASS","CONDITIONAL","REJECT"]'
+VERDICTS='["PASS","CONDITIONAL","REJECT","unverified"]'
 
 EXIT_PAYLOAD=3
 EXIT_NO_ARTIFACT=4
@@ -140,16 +140,16 @@ validate_run_id() {
     die "--run-id must be a plain path segment matching [A-Za-z0-9][A-Za-z0-9_.-]*: $id"
   fi
   case "$id" in
-  *..*) die "--run-id must not contain '..': $id" ;;
-  *) : ;;
+    *..*) die "--run-id must not contain '..': $id" ;;
+    *) : ;;
   esac
 }
 
 require_absolute_path() {
   local name="$1" value="$2"
   case "$value" in
-  /* | ?:[\\/]*) : ;;
-  *) die "$name must be an absolute path: $value" ;;
+    /* | ?:[\\/]*) : ;;
+    *) die "$name must be an absolute path: $value" ;;
   esac
 }
 
@@ -160,10 +160,10 @@ resolve_plugin_data() {
   fi
   require_absolute_path "--plugin-data" "$value"
   case "$value" in
-  .. | ../* | ..[\\]* | *[/\\].. | *[/\\]..[/\\]*)
-    die "--plugin-data must not contain a '..' path component: $value"
-    ;;
-  *) : ;;
+    .. | ../* | ..[\\]* | *[/\\].. | *[/\\]..[/\\]*)
+      die "--plugin-data must not contain a '..' path component: $value"
+      ;;
+    *) : ;;
   esac
   PLUGIN_DATA="$value"
 }
@@ -285,29 +285,29 @@ parse_common_args() {
   ARG_FINDINGS_GIVEN=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --plugin-data)
-      [[ $# -ge 2 ]] || die "--plugin-data needs a path"
-      ARG_PLUGIN_DATA="$2"
-      shift 2
-      ;;
-    --root)
-      [[ $# -ge 2 ]] || die "--root needs a path"
-      ARG_ROOT="$2"
-      shift 2
-      ;;
-    --run-id)
-      [[ $# -ge 2 ]] || die "--run-id needs a value"
-      ARG_RUN_ID="$2"
-      ARG_RUN_ID_GIVEN=1
-      shift 2
-      ;;
-    --findings)
-      [[ $# -ge 2 ]] || die "--findings needs a path or -"
-      ARG_FINDINGS="$2"
-      ARG_FINDINGS_GIVEN=1
-      shift 2
-      ;;
-    *) die "unknown argument to $context: $1" ;;
+      --plugin-data)
+        [[ $# -ge 2 ]] || die "--plugin-data needs a path"
+        ARG_PLUGIN_DATA="$2"
+        shift 2
+        ;;
+      --root)
+        [[ $# -ge 2 ]] || die "--root needs a path"
+        ARG_ROOT="$2"
+        shift 2
+        ;;
+      --run-id)
+        [[ $# -ge 2 ]] || die "--run-id needs a value"
+        ARG_RUN_ID="$2"
+        ARG_RUN_ID_GIVEN=1
+        shift 2
+        ;;
+      --findings)
+        [[ $# -ge 2 ]] || die "--findings needs a path or -"
+        ARG_FINDINGS="$2"
+        ARG_FINDINGS_GIVEN=1
+        shift 2
+        ;;
+      *) die "unknown argument to $context: $1" ;;
     esac
   done
 }
@@ -537,19 +537,19 @@ main() {
   local command="$1"
   shift
   case "$command" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  paths) cmd_paths "$@" ;;
-  write) cmd_write "$@" ;;
-  read) cmd_read "$@" ;;
-  list) cmd_list "$@" ;;
-  *)
-    printf '%s: unknown command: %s\n' "$PROG" "$command" >&2
-    usage >&2
-    exit 2
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    paths) cmd_paths "$@" ;;
+    write) cmd_write "$@" ;;
+    read) cmd_read "$@" ;;
+    list) cmd_list "$@" ;;
+    *)
+      printf '%s: unknown command: %s\n' "$PROG" "$command" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 }
 

@@ -72,41 +72,41 @@ fail_usage() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --dry-run) DRY_RUN=1 ;;
-  --apply) DRY_RUN=0 ;;
-  --include-dirty) INCLUDE_DIRTY=1 ;;
-  --force-default-branch) FORCE_DEFAULT=1 ;;
-  --include-deps) INCLUDE_DEPS=1 ;;
-  --include-secrets) INCLUDE_SECRETS=1 ;;
-  --repo)
-    [[ $# -ge 2 && "$2" != -* ]] || fail_usage "--repo requires a directory"
-    shift
-    while [[ $# -gt 0 && "$1" != -* ]]; do
-      REPO_INPUTS+=("$1")
+    --dry-run) DRY_RUN=1 ;;
+    --apply) DRY_RUN=0 ;;
+    --include-dirty) INCLUDE_DIRTY=1 ;;
+    --force-default-branch) FORCE_DEFAULT=1 ;;
+    --include-deps) INCLUDE_DEPS=1 ;;
+    --include-secrets) INCLUDE_SECRETS=1 ;;
+    --repo)
+      [[ $# -ge 2 && "$2" != -* ]] || fail_usage "--repo requires a directory"
       shift
-    done
-    continue
-    ;;
-  --repos-from)
-    [[ $# -ge 2 ]] || fail_usage "--repos-from requires a file or -"
-    batch_read_lines_into REPO_INPUTS "$2" || fail_usage "file not found: $2"
-    shift
-    ;;
-  --skip)
-    [[ $# -ge 2 ]] || fail_usage "--skip requires an entry"
-    BATCH_SKIP_INPUTS+=("$2")
-    shift
-    ;;
-  --skip-from)
-    [[ $# -ge 2 ]] || fail_usage "--skip-from requires a file"
-    batch_read_lines_into BATCH_SKIP_INPUTS "$2" || fail_usage "file not found: $2"
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *) fail_usage "unknown arg '$1'" ;;
+      while [[ $# -gt 0 && "$1" != -* ]]; do
+        REPO_INPUTS+=("$1")
+        shift
+      done
+      continue
+      ;;
+    --repos-from)
+      [[ $# -ge 2 ]] || fail_usage "--repos-from requires a file or -"
+      batch_read_lines_into REPO_INPUTS "$2" || fail_usage "file not found: $2"
+      shift
+      ;;
+    --skip)
+      [[ $# -ge 2 ]] || fail_usage "--skip requires an entry"
+      BATCH_SKIP_INPUTS+=("$2")
+      shift
+      ;;
+    --skip-from)
+      [[ $# -ge 2 ]] || fail_usage "--skip-from requires a file"
+      batch_read_lines_into BATCH_SKIP_INPUTS "$2" || fail_usage "file not found: $2"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) fail_usage "unknown arg '$1'" ;;
   esac
   shift
 done
@@ -179,10 +179,10 @@ COUNT_FAILED=0
 record() {
   batch_emit "$1" "$2" "$3"
   case "$2" in
-  skipped) COUNT_SKIPPED=$((COUNT_SKIPPED + 1)) ;;
-  blocked) COUNT_BLOCKED=$((COUNT_BLOCKED + 1)) ;;
-  failed) COUNT_FAILED=$((COUNT_FAILED + 1)) ;;
-  *) COUNT_RESET=$((COUNT_RESET + 1)) ;;
+    skipped) COUNT_SKIPPED=$((COUNT_SKIPPED + 1)) ;;
+    blocked) COUNT_BLOCKED=$((COUNT_BLOCKED + 1)) ;;
+    failed) COUNT_FAILED=$((COUNT_FAILED + 1)) ;;
+    *) COUNT_RESET=$((COUNT_RESET + 1)) ;;
   esac
 }
 
@@ -216,41 +216,41 @@ for ((i = 0; i < ${#REPO_TOPS[@]}; i++)); do
   rc=0
   out="$(cd "$top" && bash "$TREE_RESET" "$CHILD_MODE" ${CHILD_PASS[@]+"${CHILD_PASS[@]}"} 2>&1)" || rc=$?
   case "$rc" in
-  0)
-    tracked_dirty="$(child_label "$out" TrackedDirty)"
-    ahead="$(child_label "$out" AheadCount)"
-    reason=none
-    if [[ "$INCLUDE_DIRTY" -eq 1 ]]; then
-      verb="$([[ "$DRY_RUN" -eq 1 ]] && echo 'would be discarded' || echo 'discarded')"
-      [[ "${tracked_dirty:-0}" -gt 0 ]] && add_reason "$tracked_dirty uncommitted/untracked change(s) $verb"
-      [[ "${ahead:-0}" -gt 0 ]] && add_reason "$ahead unpushed commit(s) $verb"
-    fi
-    if [[ "$DRY_RUN" -eq 1 ]]; then
-      record "$top" would-reset "$reason"
-    else
-      unremovable="$(child_label "$out" Unremovable)"
-      if [[ "${unremovable:-0}" -gt 0 ]]; then
-        add_reason "incomplete clean: $unremovable path(s) unremovable (locked / in use)"
-        printf '%s\n' "$out" | grep -E 'could not be removed|failed to remove' >&2 || true
+    0)
+      tracked_dirty="$(child_label "$out" TrackedDirty)"
+      ahead="$(child_label "$out" AheadCount)"
+      reason=none
+      if [[ "$INCLUDE_DIRTY" -eq 1 ]]; then
+        verb="$([[ "$DRY_RUN" -eq 1 ]] && echo 'would be discarded' || echo 'discarded')"
+        [[ "${tracked_dirty:-0}" -gt 0 ]] && add_reason "$tracked_dirty uncommitted/untracked change(s) $verb"
+        [[ "${ahead:-0}" -gt 0 ]] && add_reason "$ahead unpushed commit(s) $verb"
       fi
-      record "$top" "done" "$reason"
-    fi
-    ;;
-  2) record "$top" skipped "no upstream tracking branch" ;;
-  3) record "$top" blocked "default-branch (pass --force-default-branch)" ;;
-  4)
-    record "$top" blocked "unpushed commits after fetch (pass --include-dirty)"
-    ;;
-  5)
-    record "$top" failed "reset --hard failed mid-apply (child output below)"
-    printf '%s\n' "$out" >&2
-    ;;
-  7)
-    record "$top" failed "clean failed after a successful reset -- partial apply, tree not fully cleaned (child output below)"
-    printf '%s\n' "$out" >&2
-    ;;
-  6) record "$top" blocked "upstream-unresolved" ;;
-  *) record "$top" blocked "tree-reset error (child exit $rc)" ;;
+      if [[ "$DRY_RUN" -eq 1 ]]; then
+        record "$top" would-reset "$reason"
+      else
+        unremovable="$(child_label "$out" Unremovable)"
+        if [[ "${unremovable:-0}" -gt 0 ]]; then
+          add_reason "incomplete clean: $unremovable path(s) unremovable (locked / in use)"
+          printf '%s\n' "$out" | grep -E 'could not be removed|failed to remove' >&2 || true
+        fi
+        record "$top" "done" "$reason"
+      fi
+      ;;
+    2) record "$top" skipped "no upstream tracking branch" ;;
+    3) record "$top" blocked "default-branch (pass --force-default-branch)" ;;
+    4)
+      record "$top" blocked "unpushed commits after fetch (pass --include-dirty)"
+      ;;
+    5)
+      record "$top" failed "reset --hard failed mid-apply (child output below)"
+      printf '%s\n' "$out" >&2
+      ;;
+    7)
+      record "$top" failed "clean failed after a successful reset -- partial apply, tree not fully cleaned (child output below)"
+      printf '%s\n' "$out" >&2
+      ;;
+    6) record "$top" blocked "upstream-unresolved" ;;
+    *) record "$top" blocked "tree-reset error (child exit $rc)" ;;
   esac
 done
 

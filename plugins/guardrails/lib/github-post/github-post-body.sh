@@ -11,11 +11,11 @@ ghpost::read_to() {
   local p="$2"
   __ghp_dest=""
   case "$p" in
-  - | /dev/stdin | /dev/fd/0) return 1 ;;
-  \~) p="$HOME" ;;
-  \~/*) p="$HOME/${p#\~/}" ;;
-  /* | [A-Za-z]:[\\/]*) ;;
-  *) p="$GHPOST_CWD/$p" ;;
+    - | /dev/stdin | /dev/fd/0) return 1 ;;
+    \~) p="$HOME" ;;
+    \~/*) p="$HOME/${p#\~/}" ;;
+    /* | [A-Za-z]:[\\/]*) ;;
+    *) p="$GHPOST_CWD/$p" ;;
   esac
   [[ -f "$p" && -r "$p" ]] || return 1
   IFS= read -r -N "$GHPOST_MAX_READ" __ghp_dest <"$p"
@@ -41,9 +41,9 @@ ghpost::reset() {
 
 ghpost::file_operand() {
   case "$1" in
-  - | /dev/stdin | /dev/fd/0) GHPOST_STDIN=1 ;;
-  ?*) GHPOST_FILES+=("$1") ;;
-  *) ;;
+    - | /dev/stdin | /dev/fd/0) GHPOST_STDIN=1 ;;
+    ?*) GHPOST_FILES+=("$1") ;;
+    *) ;;
   esac
 }
 
@@ -78,10 +78,10 @@ ghpost::gh_body() {
     a="$1"
     shift
     case "$a" in
-    -F | --body-file) ghpost::file_operand "${1-}" && shift ;;
-    --body-file=*) ghpost::file_operand "${a#--body-file=}" ;;
-    -F?*) ghpost::file_operand "${a#-F}" ;;
-    *) ;;
+      -F | --body-file) ghpost::file_operand "${1-}" && shift ;;
+      --body-file=*) ghpost::file_operand "${a#--body-file=}" ;;
+      -F?*) ghpost::file_operand "${a#-F}" ;;
+      *) ;;
     esac
   done
 }
@@ -94,42 +94,42 @@ ghpost::gh_api() {
     shift
     v=""
     case "$a" in
-    -X | --method) method="${1-}" && shift && continue ;;
-    --method=*) method="${a#--method=}" && continue ;;
-    -X?*) method="${a#-X}" && continue ;;
-    -F | --field) v="${1-}" && shift ;;
-    --field=*) v="${a#--field=}" ;;
-    -F?*) v="${a#-F}" ;;
-    -f | --raw-field)
-      vals+=("${1-}")
-      shift
-      writes=1
-      continue
-      ;;
-    --raw-field=*) vals+=("${a#--raw-field=}") && writes=1 && continue ;;
-    -f?*) vals+=("${a#-f}") && writes=1 && continue ;;
-    --input)
-      ghpost::file_operand "${1-}"
-      shift
-      writes=1
-      continue
-      ;;
-    --input=*) ghpost::file_operand "${a#--input=}" && writes=1 && continue ;;
-    -H | --header | -q | --jq | -t | --template | --hostname | --cache | -p | --preview) shift && continue ;;
-    -*) continue ;;
-    *)
-      [[ -z "$endpoint" ]] && endpoint="$a"
-      continue
-      ;;
+      -X | --method) method="${1-}" && shift && continue ;;
+      --method=*) method="${a#--method=}" && continue ;;
+      -X?*) method="${a#-X}" && continue ;;
+      -F | --field) v="${1-}" && shift ;;
+      --field=*) v="${a#--field=}" ;;
+      -F?*) v="${a#-F}" ;;
+      -f | --raw-field)
+        vals+=("${1-}")
+        shift
+        writes=1
+        continue
+        ;;
+      --raw-field=*) vals+=("${a#--raw-field=}") && writes=1 && continue ;;
+      -f?*) vals+=("${a#-f}") && writes=1 && continue ;;
+      --input)
+        ghpost::file_operand "${1-}"
+        shift
+        writes=1
+        continue
+        ;;
+      --input=*) ghpost::file_operand "${a#--input=}" && writes=1 && continue ;;
+      -H | --header | -q | --jq | -t | --template | --hostname | --cache | -p | --preview) shift && continue ;;
+      -*) continue ;;
+      *)
+        [[ -z "$endpoint" ]] && endpoint="$a"
+        continue
+        ;;
     esac
     writes=1
     vals+=("$v")
     ghpost::at_operand "${v#*=}"
   done
   case "${method^^}" in
-  "") ;;
-  GET | HEAD) writes=0 ;;
-  *) writes=1 ;;
+    "") ;;
+    GET | HEAD) writes=0 ;;
+    *) writes=1 ;;
   esac
   if ((writes)) && [[ "${endpoint#/}" == graphql ]]; then
     ghpost::is_mutation "$mark" ${vals[@]+"${vals[@]}"} || writes=0
@@ -152,46 +152,46 @@ ghpost::curl() {
       local k
       for ((k = 1; k < ${#a}; k++)); do
         case "${a:k:1}" in
-        G) get=1 ;;
-        d | F | T)
-          a="-${a:k}"
-          break
-          ;;
-        *) ;;
+          G) get=1 ;;
+          d | F | T)
+            a="-${a:k}"
+            break
+            ;;
+          *) ;;
         esac
       done
     fi
     case "$a" in
-    -d | --data | --data-ascii | --data-binary | --json | --data-urlencode | --expand-data) v="${1-}" && shift ;;
-    --data=* | --data-ascii=* | --data-binary=* | --json=* | --data-urlencode=* | --expand-data=*) v="${a#*=}" ;;
-    -d?*) v="${a#-d}" ;;
-    --data-raw | --form-string) vals+=("${1-}") && shift && data=1 && continue ;;
-    --data-raw=* | --form-string=*) vals+=("${a#*=}") && data=1 && continue ;;
-    -F | --form)
-      v="${1-}"
-      shift
-      vals+=("$v")
-      data=1
-      v="${v#*=}"
-      [[ "$v" == '<'* ]] && v="@${v#<}"
-      ghpost::at_operand "${v%%;*}"
-      continue
-      ;;
-    -T | --upload-file) ghpost::file_operand "${1-}" && shift && data=1 && continue ;;
-    --upload-file=*) ghpost::file_operand "${a#*=}" && data=1 && continue ;;
-    -G | --get) get=1 && continue ;;
-    *)
-      [[ "$a" =~ $re_gh ]] && github=1
-      [[ "$a" == */graphql* ]] && graphql=1
-      continue
-      ;;
+      -d | --data | --data-ascii | --data-binary | --json | --data-urlencode | --expand-data) v="${1-}" && shift ;;
+      --data=* | --data-ascii=* | --data-binary=* | --json=* | --data-urlencode=* | --expand-data=*) v="${a#*=}" ;;
+      -d?*) v="${a#-d}" ;;
+      --data-raw | --form-string) vals+=("${1-}") && shift && data=1 && continue ;;
+      --data-raw=* | --form-string=*) vals+=("${a#*=}") && data=1 && continue ;;
+      -F | --form)
+        v="${1-}"
+        shift
+        vals+=("$v")
+        data=1
+        v="${v#*=}"
+        [[ "$v" == '<'* ]] && v="@${v#<}"
+        ghpost::at_operand "${v%%;*}"
+        continue
+        ;;
+      -T | --upload-file) ghpost::file_operand "${1-}" && shift && data=1 && continue ;;
+      --upload-file=*) ghpost::file_operand "${a#*=}" && data=1 && continue ;;
+      -G | --get) get=1 && continue ;;
+      *)
+        [[ "$a" =~ $re_gh ]] && github=1
+        [[ "$a" == */graphql* ]] && graphql=1
+        continue
+        ;;
     esac
     data=1
     vals+=("$v")
     [[ "$v" != @* && "$v" =~ ^[^=@]*@ ]] && v="@${v#*@}"
     ghpost::at_operand "$v"
   done
-  if ((github && data && !get)) && { ((!graphql)) || ghpost::is_mutation "$mark" ${vals[@]+"${vals[@]}"}; }; then
+  if ((github && data && ! get)) && { ((! graphql)) || ghpost::is_mutation "$mark" ${vals[@]+"${vals[@]}"}; }; then
     return 0
   fi
   GHPOST_FILES=("${GHPOST_FILES[@]:0:mark}")
@@ -204,13 +204,13 @@ ghpost::_wrapper() {
   local i=0 b
   ghpost::_cmd_name_to b "$1"
   case "$b" in
-  bash | sh | zsh | dash | ksh | mksh)
-    i=1
-    while [[ "${w[i]-}" == -* ]]; do ((i++)); done
-    [[ "${w[i]-}" == *.sh ]] || return 1
-    ;;
-  *.sh) ;;
-  *) return 1 ;;
+    bash | sh | zsh | dash | ksh | mksh)
+      i=1
+      while [[ "${w[i]-}" == -* ]]; do ((i++)); done
+      [[ "${w[i]-}" == *.sh ]] || return 1
+      ;;
+    *.sh) ;;
+    *) return 1 ;;
   esac
   for ((i++; i < ${#w[@]}; i++)); do
     if [[ "${w[i]}" == -- ]]; then
@@ -232,13 +232,13 @@ ghpost::segment() {
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     ((${HOOK_SEG_REDIR_OPAQUE[j]:-0})) && continue
     case "${HOOK_SEG_REDIR_OP[j]}" in
-    '<') GHPOST_AUX_FILES+=("${HOOK_SEG_REDIR_TARGET[j]}") ;;
-    '>' | '>>' | '>|' | '<>')
-      [[ "${HOOK_SEG_REDIR_TARGET[j]}" =~ ^/dev/(null|stdout|stderr|tty|fd/[0-9]+)$ ]] ||
-        GHPOST_WTARGETS+=("${HOOK_SEG_REDIR_TARGET[j]}")
-      ;;
-    '<<<') GHPOST_AUX_TEXTS+=("${HOOK_SEG_REDIR_TARGET[j]}") ;;
-    *) ;;
+      '<') GHPOST_AUX_FILES+=("${HOOK_SEG_REDIR_TARGET[j]}") ;;
+      '>' | '>>' | '>|' | '<>')
+        [[ "${HOOK_SEG_REDIR_TARGET[j]}" =~ ^/dev/(null|stdout|stderr|tty|fd/[0-9]+)$ ]] ||
+          GHPOST_WTARGETS+=("${HOOK_SEG_REDIR_TARGET[j]}")
+        ;;
+      '<<<') GHPOST_AUX_TEXTS+=("${HOOK_SEG_REDIR_TARGET[j]}") ;;
+      *) ;;
     esac
   done
   if hook::shell_c_operand "$@"; then
@@ -247,16 +247,16 @@ ghpost::segment() {
   fi
   while (($#)); do
     case "$1" in
-    '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) shift ;;
-    -u | -g | -C | -D)
-      shift
-      (($#)) && shift
-      ;;
-    -* | [0-9]*) shift ;;
-    *)
-      [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-      shift
-      ;;
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) shift ;;
+      -u | -g | -C | -D)
+        shift
+        (($#)) && shift
+        ;;
+      -* | [0-9]*) shift ;;
+      *)
+        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
+        shift
+        ;;
     esac
   done
   (($#)) || return 0
@@ -277,47 +277,47 @@ ghpost::segment() {
   ghpost::_cmd_name_to cmd "$1"
   shift
   case "$cmd" in
-  eval)
-    hook::bash_parse_segments "$*" ghpost::segment
-    return 0
-    ;;
-  cp | mv | ln | install | rsync | tee)
-    GHPOST_WTARGETS+=("$cmd")
-    for j in "$@"; do
-      [[ "$j" == -* ]] || GHPOST_AUX_FILES+=("$j")
-    done
-    return 0
-    ;;
-  cat | type | get-content | gc)
-    for j in "$@"; do
-      [[ "$j" == -* ]] || GHPOST_AUX_FILES+=("$j")
-    done
-    return 0
-    ;;
-  gh)
-    case "${1-}" in
-    pr | issue)
-      local group="$1"
-      shift
-      while [[ "${1-}" == -R || "${1-}" == --repo ]]; do
-        shift
-        (($#)) && shift
+    eval)
+      hook::bash_parse_segments "$*" ghpost::segment
+      return 0
+      ;;
+    cp | mv | ln | install | rsync | tee)
+      GHPOST_WTARGETS+=("$cmd")
+      for j in "$@"; do
+        [[ "$j" == -* ]] || GHPOST_AUX_FILES+=("$j")
       done
-      [[ "${1-}" == --repo=* || "${1-}" == -R?* ]] && shift
+      return 0
+      ;;
+    cat | type | get-content | gc)
+      for j in "$@"; do
+        [[ "$j" == -* ]] || GHPOST_AUX_FILES+=("$j")
+      done
+      return 0
+      ;;
+    gh)
       case "${1-}" in
-      comment | review | create | edit)
-        form="gh-$group-$1"
-        ghpost::gh_body "${@:2}"
-        ;;
-      *) ;;
+        pr | issue)
+          local group="$1"
+          shift
+          while [[ "${1-}" == -R || "${1-}" == --repo ]]; do
+            shift
+            (($#)) && shift
+          done
+          [[ "${1-}" == --repo=* || "${1-}" == -R?* ]] && shift
+          case "${1-}" in
+            comment | review | create | edit)
+              form="gh-$group-$1"
+              ghpost::gh_body "${@:2}"
+              ;;
+            *) ;;
+          esac
+          ;;
+        api) ghpost::gh_api "${@:2}" && form="gh-api" ;;
+        *) ;;
       esac
       ;;
-    api) ghpost::gh_api "${@:2}" && form="gh-api" ;;
+    curl) ghpost::curl "$@" && form="curl" ;;
     *) ;;
-    esac
-    ;;
-  curl) ghpost::curl "$@" && form="curl" ;;
-  *) ;;
   esac
   [[ -n "$form" ]] || return 0
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
@@ -342,12 +342,12 @@ ghpost::segment() {
     fi
     if [[ "$form" == curl || "$form" == gh-api ]]; then
       case "$w" in
-      -H | --header)
-        skip=1
-        continue
-        ;;
-      --header=*) continue ;;
-      *) ;;
+        -H | --header)
+          skip=1
+          continue
+          ;;
+        --header=*) continue ;;
+        *) ;;
       esac
     fi
     if ((cap)); then
@@ -359,14 +359,14 @@ ghpost::segment() {
         fi
       elif [[ "$before" != -* || "$before" == - || "$before" == *=* ]]; then
         case "$w" in
-        --attach) attach=1 ;;
-        --attach=*)
-          if ghpost::_literal_operand "$before" && ghpost::_literal_operand "${w#--attach=}"; then
-            GHPOST_ATTACH+=("${w#--attach=}")
-            continue
-          fi
-          ;;
-        *) ;;
+          --attach) attach=1 ;;
+          --attach=*)
+            if ghpost::_literal_operand "$before" && ghpost::_literal_operand "${w#--attach=}"; then
+              GHPOST_ATTACH+=("${w#--attach=}")
+              continue
+            fi
+            ;;
+          *) ;;
         esac
       fi
     fi

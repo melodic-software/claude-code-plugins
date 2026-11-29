@@ -25,17 +25,17 @@ HOOKS_JSON="$HOOK_DIR/hooks.json"
 if command -v cygpath >/dev/null 2>&1; then HOOKS_JSON=$(cygpath -m "$HOOKS_JSON"); fi
 
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32)
-  OS_KEY=windows
-  OTHER_KEY=linux
-  OTHER_ROOT=/placeholder/other
-  ;;
-*)
-  OS_KEY=linux
-  [[ "${OSTYPE:-}" == darwin* ]] && OS_KEY=macos
-  OTHER_KEY=windows
-  OTHER_ROOT='C:\placeholder\other'
-  ;;
+  msys* | cygwin* | win32)
+    OS_KEY=windows
+    OTHER_KEY=linux
+    OTHER_ROOT=/placeholder/other
+    ;;
+  *)
+    OS_KEY=linux
+    [[ "${OSTYPE:-}" == darwin* ]] && OS_KEY=macos
+    OTHER_KEY=windows
+    OTHER_ROOT='C:\placeholder\other'
+    ;;
 esac
 
 TREES="$TEST_TMPDIR/trees"
@@ -228,9 +228,9 @@ verdict "from beta-org's clone, beta's own paths" allow
 
 sp() {
   case "$1" in
-  windows) printf "'Q:%splaceholder%s%s'" "$BS" "$BS" "${2//"$FS"/"$BS"}" ;;
-  msys) printf '/q/placeholder/%s' "$2" ;;
-  *) printf '/mnt/q/placeholder/%s' "$2" ;;
+    windows) printf "'Q:%splaceholder%s%s'" "$BS" "$BS" "${2//"$FS"/"$BS"}" ;;
+    msys) printf '/q/placeholder/%s' "$2" ;;
+    *) printf '/mnt/q/placeholder/%s' "$2" ;;
   esac
 }
 shared() {

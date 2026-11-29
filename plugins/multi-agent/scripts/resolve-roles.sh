@@ -106,28 +106,28 @@ USER_HOME_DIR="${HOME:-}"
 USER_FILE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  pointers) MODE=pointers ;;
-  --workload | --session-model | --root | --home | --user-file | --defaults)
-    [[ $# -gt 1 ]] || die "$1 needs a value"
-    case "$1" in
-    --workload) WORKLOAD="$2" ;;
-    --session-model) SESSION_MODEL="$2" ;;
-    --root) ROOT="$2" ;;
-    --home) USER_HOME_DIR="$2" ;;
-    --user-file) USER_FILE="$2" ;;
-    *) DEFAULTS="$2" ;;
-    esac
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  -*) die "unknown option '$1'" ;;
-  *)
-    [[ -z "$TARGET" ]] || die "one role or 'all', not '$TARGET' and '$1'"
-    TARGET="$1"
-    ;;
+    pointers) MODE=pointers ;;
+    --workload | --session-model | --root | --home | --user-file | --defaults)
+      [[ $# -gt 1 ]] || die "$1 needs a value"
+      case "$1" in
+        --workload) WORKLOAD="$2" ;;
+        --session-model) SESSION_MODEL="$2" ;;
+        --root) ROOT="$2" ;;
+        --home) USER_HOME_DIR="$2" ;;
+        --user-file) USER_FILE="$2" ;;
+        *) DEFAULTS="$2" ;;
+      esac
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -*) die "unknown option '$1'" ;;
+    *)
+      [[ -z "$TARGET" ]] || die "one role or 'all', not '$TARGET' and '$1'"
+      TARGET="$1"
+      ;;
   esac
   shift
 done
@@ -196,21 +196,21 @@ fi
 
 valid_value() {
   case "$1" in
-  model) [[ "$2" == inherit || "$ALIASES" == *" $2 "* ]] ;;
-  fanout_model) [[ "$ALIASES" == *" $2 "* ]] ;;
-  effort) [[ "$EFFORTS" == *" $2 "* ]] ;;
-  frontier_guard | declared | bool) [[ "$2" == true || "$2" == false ]] ;;
-  trials_prove) [[ "$2" =~ ^[1-9][0-9]*$ ]] ;;
-  trials_fail) [[ "$2" =~ ^[1-9][0-9]*$ ]] && ((10#$2 >= 2)) ;;
-  vendor_rank) [[ "$2" =~ ^-?(0|[1-9][0-9]*)$ ]] ;;
-  frontier)
-    local a parts=()
-    [[ "$2" != *, ]] || return 1
-    IFS=',' read -ra parts <<<"$2"
-    ((${#parts[@]})) || return 1
-    for a in "${parts[@]}"; do [[ "$ALIASES" == *" $a "* ]] || return 1; done
-    ;;
-  *) return 1 ;;
+    model) [[ "$2" == inherit || "$ALIASES" == *" $2 "* ]] ;;
+    fanout_model) [[ "$ALIASES" == *" $2 "* ]] ;;
+    effort) [[ "$EFFORTS" == *" $2 "* ]] ;;
+    frontier_guard | declared | bool) [[ "$2" == true || "$2" == false ]] ;;
+    trials_prove) [[ "$2" =~ ^[1-9][0-9]*$ ]] ;;
+    trials_fail) [[ "$2" =~ ^[1-9][0-9]*$ ]] && ((10#$2 >= 2)) ;;
+    vendor_rank) [[ "$2" =~ ^-?(0|[1-9][0-9]*)$ ]] ;;
+    frontier)
+      local a parts=()
+      [[ "$2" != *, ]] || return 1
+      IFS=',' read -ra parts <<<"$2"
+      ((${#parts[@]})) || return 1
+      for a in "${parts[@]}"; do [[ "$ALIASES" == *" $a "* ]] || return 1; done
+      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -231,56 +231,56 @@ apply_layer() {
     role=""
     sid=""
     case "$key" in
-    frontier) field=frontier ;;
-    verification | verification_skills.*) continue ;;
-    fanout.frontier_guard) field=frontier_guard ;;
-    fanout.model) field=fanout_model ;;
-    vendors.auto_delegation)
-      if [[ "$label" != user-config ]]; then
-        NOTES+=("$label: vendors.auto_delegation ignored: only the user layer (role_map_file) sets it, never a file inside a repository")
-        continue
-      fi
-      field=bool
-      ;;
-    vendors.routing | vendors.trials) field=bool ;;
-    vendors.trials_prove) field=trials_prove ;;
-    vendors.trials_fail) field=trials_fail ;;
-    *)
-      if [[ "$key" =~ ^workloads\.([^.]+)$ ]]; then
-        w="${BASH_REMATCH[1]}" field=declared
-        if [[ ! "$w" =~ $WL_NAME_RE ]]; then
-          NOTES+=("$label: ${key//[^[:print:]]/?} ignored: a workload name holds only letters, digits, _ and -, and does not start with -")
-          continue
-        fi
-      elif [[ "$key" =~ ^roles\.([^.]+)\.(model|effort)$ ]]; then
-        role="${BASH_REMATCH[1]}" field="${BASH_REMATCH[2]}"
-      elif [[ "$key" =~ ^roles\.([^.]+)\.workloads\.([^.]+)\.(model|effort)$ ]]; then
-        role="${BASH_REMATCH[1]}" w="${BASH_REMATCH[2]}" field="${BASH_REMATCH[3]}"
-        if [[ ! "$w" =~ $WL_NAME_RE ]]; then
-          NOTES+=("$label: ${key//[^[:print:]]/?} ignored: a workload name holds only letters, digits, _ and -, and does not start with -")
-          continue
-        fi
-      elif [[ "$key" =~ ^vendors\.(claude|codex|antigravity)\.(in_use|rank)$ ]]; then
-        if [[ "${BASH_REMATCH[2]}" == in_use ]]; then
-          field=bool
-        else
-          field=vendor_rank
-        fi
-      elif [[ "$key" =~ ^vendors\.sources\.([^.]+)\.enabled$ ]]; then
-        sid="${BASH_REMATCH[1]}"
-        if [[ ! "$sid" =~ $SOURCE_ID_RE ]]; then
-          NOTES+=("$label: ${key//[^[:print:]]/?} ignored: a source id holds only lowercase letters, digits and -, and does not start with -")
+      frontier) field=frontier ;;
+      verification | verification_skills.*) continue ;;
+      fanout.frontier_guard) field=frontier_guard ;;
+      fanout.model) field=fanout_model ;;
+      vendors.auto_delegation)
+        if [[ "$label" != user-config ]]; then
+          NOTES+=("$label: vendors.auto_delegation ignored: only the user layer (role_map_file) sets it, never a file inside a repository")
           continue
         fi
         field=bool
-      elif [[ "$key" =~ ^(roles\.[^.]+|fanout)\.(pointer[^.]*|basis_[^.]*|claim_[^.]*|reason_[^.]*|as_of|recheck)$ ]]; then
-        NOTES+=("$label: $key ignored: provenance keys are read from the bundled layer only")
-        continue
-      else
-        NOTES+=("$label: $key ignored: unknown key")
-        continue
-      fi
-      ;;
+        ;;
+      vendors.routing | vendors.trials) field=bool ;;
+      vendors.trials_prove) field=trials_prove ;;
+      vendors.trials_fail) field=trials_fail ;;
+      *)
+        if [[ "$key" =~ ^workloads\.([^.]+)$ ]]; then
+          w="${BASH_REMATCH[1]}" field=declared
+          if [[ ! "$w" =~ $WL_NAME_RE ]]; then
+            NOTES+=("$label: ${key//[^[:print:]]/?} ignored: a workload name holds only letters, digits, _ and -, and does not start with -")
+            continue
+          fi
+        elif [[ "$key" =~ ^roles\.([^.]+)\.(model|effort)$ ]]; then
+          role="${BASH_REMATCH[1]}" field="${BASH_REMATCH[2]}"
+        elif [[ "$key" =~ ^roles\.([^.]+)\.workloads\.([^.]+)\.(model|effort)$ ]]; then
+          role="${BASH_REMATCH[1]}" w="${BASH_REMATCH[2]}" field="${BASH_REMATCH[3]}"
+          if [[ ! "$w" =~ $WL_NAME_RE ]]; then
+            NOTES+=("$label: ${key//[^[:print:]]/?} ignored: a workload name holds only letters, digits, _ and -, and does not start with -")
+            continue
+          fi
+        elif [[ "$key" =~ ^vendors\.(claude|codex|antigravity)\.(in_use|rank)$ ]]; then
+          if [[ "${BASH_REMATCH[2]}" == in_use ]]; then
+            field=bool
+          else
+            field=vendor_rank
+          fi
+        elif [[ "$key" =~ ^vendors\.sources\.([^.]+)\.enabled$ ]]; then
+          sid="${BASH_REMATCH[1]}"
+          if [[ ! "$sid" =~ $SOURCE_ID_RE ]]; then
+            NOTES+=("$label: ${key//[^[:print:]]/?} ignored: a source id holds only lowercase letters, digits and -, and does not start with -")
+            continue
+          fi
+          field=bool
+        elif [[ "$key" =~ ^(roles\.[^.]+|fanout)\.(pointer[^.]*|basis_[^.]*|claim_[^.]*|reason_[^.]*|as_of|recheck)$ ]]; then
+          NOTES+=("$label: $key ignored: provenance keys are read from the bundled layer only")
+          continue
+        else
+          NOTES+=("$label: $key ignored: unknown key")
+          continue
+        fi
+        ;;
     esac
     if [[ -n "$role" && " ${ROLES[*]} " != *" $role "* ]]; then
       NOTES+=("$label: $key ignored: unknown role '$role' (valid: ${ROLES[*]})")
@@ -394,8 +394,8 @@ basis_of() {
   fi
   b="$(val "$1.basis_${4:+$4_}$2")"
   case "$b" in
-  upstream | judgment) printf '%s' "$b" ;;
-  *) printf 'unrecorded' ;;
+    upstream | judgment) printf '%s' "$b" ;;
+    *) printf 'unrecorded' ;;
   esac
 }
 

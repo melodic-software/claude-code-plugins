@@ -3,6 +3,19 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.1] - 2026-11-29
+
+### Fixed
+
+- `audit-size.sh` given paths that all lie in one git repository other than the working directory's measures that repository, as `--repo` would: the report is anchored at its root and reads its configuration. Before, it anchored at the working directory's repository and read that repository's references. The change scope and `--check` from outside the tree being measured still need `--repo`, and the usage text now says so.
+
+## [3.2.0] - 2026-11-28
+
+### Changed
+
+- `audit-suppressions`: a directive with no reason on its own line now takes the comment lines directly above it as its reason. This covers comment directives, C# `#pragma warning disable` and C# and Java suppression attributes. For example, `# jq filters are literal text.` on the line above `# shellcheck disable=SC2016` now justifies it, and so does `// The raw list comes from a legacy API.` above `@SuppressWarnings("unchecked")`. A blank line, a code line, another directive or a shebang between the two still leaves the directive unjustified. A C# or Java documentation comment (`///`, or a `/** ... */` block) is never a reason, so a documented member's undocumented suppression stays unjustified. In other languages a documentation comment above a directive is read like any other comment.
+- `audit-suppressions`: whole-tree scans run faster. The scanner skips files that contain none of their kind's directive literals, reads only a binary probe of files whose name gives no kind, and splits large scans across worker processes. Record order and content stay the same.
+
 ## [3.1.0] - 2026-11-28
 
 ### Added

@@ -214,9 +214,11 @@ printf 'token=%s\n' "$FAKE_GHP" >"$REPO/notes/keys.md"
 git -C "$REPO" add .gitignore
 git -C "$REPO" add -f notes/keys.md
 expect "the Write-time path options do not exempt a commit" 1 \
-  "$(cd "$REPO" && env CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ALLOWED_ROOTS="$REPO/notes" \
-    CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_SKIP_GITIGNORED=true bash "$CHECK" >/dev/null 2>&1
-  printf '%s' "$?")"
+  "$(
+    cd "$REPO" && env CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ALLOWED_ROOTS="$REPO/notes" \
+      CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_SKIP_GITIGNORED=true bash "$CHECK" >/dev/null 2>&1
+    printf '%s' "$?"
+  )"
 
 new_repo
 ln -s "token=$FAKE_GHP" "$REPO/link.txt"

@@ -26,17 +26,17 @@ FILE=""
 hook::read_file_path_to FILE "$INPUT" || exit 0
 IS_MD=false
 case "$FILE" in
-*.md) IS_MD=true ;;
-*.sh | *.bash | *.ps1 | *.psm1) ;;
-*) exit 0 ;;
+  *.md) IS_MD=true ;;
+  *.sh | *.bash | *.ps1 | *.psm1) ;;
+  *) exit 0 ;;
 esac
 
 hook::jq_fields "$INPUT" '.tool_name' '.tool_input.new_string' '.tool_input.content' || exit 0
 TOOL="${HOOK_JQ_FIELDS[0]}"
 case "$TOOL" in
-Edit) SCAN_CONTENT="${HOOK_JQ_FIELDS[1]}" ;;
-Write) SCAN_CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
-*) exit 0 ;;
+  Edit) SCAN_CONTENT="${HOOK_JQ_FIELDS[1]}" ;;
+  Write) SCAN_CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
+  *) exit 0 ;;
 esac
 [[ -n "$SCAN_CONTENT" ]] || exit 0
 
@@ -107,17 +107,17 @@ extract_candidates() {
     while ((idx < ${#toks[@]})); do
       lead="${toks[idx]#[\`\'\"\(\!]}"
       case "$lead" in
-      sudo | command | env | time | exec | xargs | then | do | else | "!")
-        ((idx++))
-        continue
-        ;;
-      *)
-        if [[ "$lead" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+        sudo | command | env | time | exec | xargs | then | do | else | "!")
           ((idx++))
           continue
-        fi
-        break
-        ;;
+          ;;
+        *)
+          if [[ "$lead" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            ((idx++))
+            continue
+          fi
+          break
+          ;;
       esac
     done
     ((idx < ${#toks[@]})) || continue
@@ -154,31 +154,31 @@ extract_candidates() {
         q="'"
       fi
       case "$tk" in
-      --)
-        break
-        ;;
-      --*)
-        chain_done=1
-        fl="${tk%%=*}"
-        if [[ "$fl" =~ ^(--[a-zA-Z][a-zA-Z0-9-]*) ]]; then
-          fl="${BASH_REMATCH[1]}"
-          case "$fl" in
-          --help | --version) ;;
-          *) seg_flags+=("$fl") ;;
-          esac
-        fi
-        ;;
-      -?*)
-        ((chain_done == 0 && ${#chain[@]} > 0)) && chain_done=1
-        ;;
-      *)
-        ct="${tk%[\`\'\"\):;,]}"
-        ct="${ct#[\`\'\"\(]}"
-        [[ " $BINS " == *" $ct "* ]] && break
-        if ((chain_done == 0)) && [[ "$ct" =~ ^[a-z][a-z0-9-]*$ ]] && ((${#chain[@]} < 4)); then
-          chain+=("$ct")
-        fi
-        ;;
+        --)
+          break
+          ;;
+        --*)
+          chain_done=1
+          fl="${tk%%=*}"
+          if [[ "$fl" =~ ^(--[a-zA-Z][a-zA-Z0-9-]*) ]]; then
+            fl="${BASH_REMATCH[1]}"
+            case "$fl" in
+              --help | --version) ;;
+              *) seg_flags+=("$fl") ;;
+            esac
+          fi
+          ;;
+        -?*)
+          ((chain_done == 0 && ${#chain[@]} > 0)) && chain_done=1
+          ;;
+        *)
+          ct="${tk%[\`\'\"\):;,]}"
+          ct="${ct#[\`\'\"\(]}"
+          [[ " $BINS " == *" $ct "* ]] && break
+          if ((chain_done == 0)) && [[ "$ct" =~ ^[a-z][a-z0-9-]*$ ]] && ((${#chain[@]} < 4)); then
+            chain+=("$ct")
+          fi
+          ;;
       esac
     done
 

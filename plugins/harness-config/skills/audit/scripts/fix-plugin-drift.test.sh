@@ -57,14 +57,14 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
+    *) pass "$1" ;;
   esac
 }
 
@@ -140,7 +140,6 @@ run_fix_internal() {
     bash "$SCRIPT" "$@" 2>&1
 }
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 echo '[{"key":"market1","status":"ok","skip_reason":"","orphans":[],"new_upstream":[],"renames":[]}]' >"$case_dir/findings.json"
@@ -151,7 +150,6 @@ out=$(run_fix_dry "$case_dir") || exit_code=$?
 
 assert_exit "case-1: no-op exit 0" 0 "$exit_code"
 assert_contains "case-1: nothing-to-do msg" "$out" "No drift detected"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -188,7 +186,6 @@ assert_contains "case-2: a pending removal names what was not checked" "$out" \
 unchanged=$(jq -e '.enabledPlugins["removed@market1"] == false' "$case_dir/settings.json" >/dev/null && echo yes || echo no)
 assert_eq "case-2: settings.json unchanged" "yes" "$unchanged"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 cat >"$case_dir/findings.json" <<'EOF'
@@ -224,7 +221,6 @@ assert_jq "case-3: NEW is never added" "$case_dir/settings.json" '.enabledPlugin
 assert_eq "case-3: existing entry preserved" "yes" "$alpha_preserved"
 assert_contains "case-3: summary counts removals only" "$out" "Applied: 1 removals to $case_dir/settings.json"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 cat >"$case_dir/findings.json" <<'EOF'
@@ -253,7 +249,6 @@ assert_contains "case-4: lists the broken plugin" "$out" "broken-but-enabled@mar
 preserved=$(jq -e '.enabledPlugins["broken-but-enabled@market1"] == true' "$case_dir/settings.json" >/dev/null && echo yes || echo no)
 assert_eq "case-4: true-orphan preserved (not auto-removed)" "yes" "$preserved"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 cat >"$case_dir/findings.json" <<'EOF'
@@ -279,7 +274,6 @@ out=$(run_fix_dry "$case_dir") || true
 assert_contains "case-5: RENAME advisory" "$out" "RENAME?"
 assert_contains "case-5: pair shown" "$out" "old-name -> old-name-renamed"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 echo '[]' >"$case_dir/findings.json"
@@ -289,7 +283,6 @@ exit_code=0
 out=$(run_fix_dry "$case_dir" 2>&1) || exit_code=$?
 
 assert_exit "case-6: dry-run with empty findings exits 0" 0 "$exit_code"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -313,7 +306,6 @@ alpha_preserved=$(jq -e '.enabledPlugins["alpha@market1"] == true' "$case_dir/se
 assert_eq "case-7: hostile-name entry removed literally" "yes" "$evil_absent"
 assert_eq "case-7: other entries untouched (no filter injection)" "yes" "$alpha_preserved"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 
 exit_code=0
@@ -321,7 +313,6 @@ out=$(bash "$SCRIPT" --input 2>&1) || exit_code=$?
 
 assert_exit "case-8: bare --input exits 2" 2 "$exit_code"
 assert_contains "case-8: usage error message" "$out" "Missing value for --input"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -333,7 +324,6 @@ out=$(run_fix_internal "$case_dir") || exit_code=$?
 assert_exit "case-9: fatal check exits 2" 2 "$exit_code"
 assert_contains "case-9: names the check and its status" "$out" "check-plugin-drift.sh failed with status 2"
 assert_not_contains "case-9: never reports a clean bill of health" "$out" "No drift detected"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -382,7 +372,6 @@ else
   assert_eq "case-10: backup is 0600" "$bak" "$(find "$bak" -perm 600)"
 fi
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 mkdir -p "$case_dir/.claude"
@@ -426,7 +415,6 @@ fi
 assert_eq "case-11: settings file byte-identical" "yes" "$untouched"
 assert_eq "case-11: no backup created" "0" "$(backup_count "$case_dir/.claude")"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 echo '{}' >"$case_dir/settings.json"
@@ -437,7 +425,6 @@ out=$(run_fix_internal "$case_dir") || exit_code=$?
 assert_exit "case-12b: no declared marketplaces exits 0" 0 "$exit_code"
 assert_contains "case-12b: stdout says nothing was audited" "$out" "No marketplace was audited"
 assert_not_contains "case-12b: never claims a clean audit" "$out" "No drift detected"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -495,7 +482,6 @@ else
 fi
 assert_eq "case-12: CRLF backup holds the untouched original" "yes" "$crlf_bak"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 mkdir -p "$case_dir/.claude"
@@ -530,7 +516,6 @@ assert_contains "case-13: warns that the guard was waived" "$out" "CLAUDE_SETTIN
 applied=$(jq -e '.enabledPlugins | has("removed@market1") | not' "$case_dir/.claude/settings.json" >/dev/null && echo yes || echo no)
 assert_eq "case-13: the edit landed" "yes" "$applied"
 
-
 DRIFT_FINDINGS='[{
   "key": "market1",
   "status": "ok",
@@ -545,7 +530,6 @@ SETTINGS_FIXTURE='{
     "removed@market1": false
   }
 }'
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -578,7 +562,6 @@ else
   chmod 644 "$case_dir/settings.json" 2>/dev/null
 fi
 
-
 signal_shim() {
   local dir="$1" sig="$2" real
   real=$(command -v jq)
@@ -610,7 +593,7 @@ if [[ "$(trap -p INT)" == "trap -- '' SIGINT" ]]; then
 fi
 
 # run_signalled <case-dir> <signal> - an apply interrupted at that point.  # identifier, not prose # spellchecker:disable-line
-run_signalled() {  # identifier, not prose # spellchecker:disable-line
+run_signalled() { # identifier, not prose # spellchecker:disable-line
   local case_dir="$1" sig="$2"
   guard_apply "$case_dir/settings.json"
   signal_shim "$case_dir/shim" "$sig"
@@ -639,7 +622,7 @@ for sig_case in "15 TERM 143" "16 INT 130"; do
   cp "$case_dir/settings.json" "$case_dir/settings.pre"
 
   exit_code=0
-  out=$(run_signalled "$case_dir" "$sig_name") || exit_code=$?  # identifier, not prose # spellchecker:disable-line
+  out=$(run_signalled "$case_dir" "$sig_name") || exit_code=$? # identifier, not prose # spellchecker:disable-line
 
   if [[ ! -e "$case_dir/fired" ]]; then
     skip "case-$1: SIG$sig_name during the apply" "the shim never fired, so the signal was never delivered"
@@ -657,7 +640,6 @@ unchanged_since() {
 }
 
 SKIPPED_BLOCK='{"key":"market2","status":"skipped","skip_reason":"fetch failed","orphans":[],"new_upstream":[],"renames":[]}'
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -679,7 +661,6 @@ for mode in dry apply; do
   assert_eq "case-17: $mode no backup" "0" "$(backup_count "$case_dir")"
 done
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 mkdir -p "$case_dir/clean" "$case_dir/drift"
@@ -699,7 +680,6 @@ out=$(run_fix_dry "$case_dir/drift") || true
 assert_contains "case-18: drift run renders the plan" "$out" "AUTO-REMOVE"
 before_plan="${out%%AUTO-REMOVE*}"
 assert_contains "case-18: SKIPPED section sits above the plan" "$before_plan" "  - market2 (fetch failed)"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -721,7 +701,6 @@ out=$(run_fix_dry "$case_dir") || true
 assert_contains "case-19: dry run says nothing to apply" "$out" "Nothing to apply (no pending removal)."
 assert_not_contains "case-19: dry run never asks for --yes" "$out" "Re-run with"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 printf '%s\n' "$DRIFT_FINDINGS" >"$case_dir/findings.json"
@@ -740,7 +719,6 @@ assert_contains "case-20: nothing left to apply" "$out" "Nothing to apply (no pe
 assert_not_contains "case-20: never reports an apply" "$out" "Applied"
 assert_eq "case-20: settings byte-identical" "yes" "$(unchanged_since "$case_dir")"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 for bad in "orphans:orphan removals" "renames:renames"; do
@@ -758,18 +736,17 @@ for bad in "orphans:orphan removals" "renames:renames"; do
   assert_eq "case-21: bad $field no backup" "0" "$(backup_count "$case_dir")"
 done
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 printf '%s\n' "$SETTINGS_FIXTURE" >"$case_dir/settings.json"
 cp "$case_dir/settings.json" "$case_dir/settings.pre"
 for shape in object string empty element multi; do
   case "$shape" in
-  object) printf '{"not":"an array"}\n' >"$case_dir/findings.json" ;;
-  multi) printf '{"x":%s}\n[]\n' "$(printf '%s' "$DRIFT_FINDINGS" | jq -c '.[0]')" >"$case_dir/findings.json" ;;
-  string) printf '"text"\n' >"$case_dir/findings.json" ;;
-  element) printf '[1]\n' >"$case_dir/findings.json" ;;
-  *) : >"$case_dir/findings.json" ;;
+    object) printf '{"not":"an array"}\n' >"$case_dir/findings.json" ;;
+    multi) printf '{"x":%s}\n[]\n' "$(printf '%s' "$DRIFT_FINDINGS" | jq -c '.[0]')" >"$case_dir/findings.json" ;;
+    string) printf '"text"\n' >"$case_dir/findings.json" ;;
+    element) printf '[1]\n' >"$case_dir/findings.json" ;;
+    *) : >"$case_dir/findings.json" ;;
   esac
   exit_code=0
   out=$(run_fix_apply "$case_dir") || exit_code=$?
@@ -777,7 +754,6 @@ for shape in object string empty element multi; do
   assert_not_contains "case-22: $shape input never claims a clean audit" "$out" "No drift detected"
   assert_eq "case-22: $shape settings byte-identical" "yes" "$(unchanged_since "$case_dir")"
 done
-
 
 concurrent_shim() {
   local dir="$1" real
@@ -828,7 +804,6 @@ else
   assert_eq "case-23: no backup" "0" "$(backup_count "$case_dir")"
 fi
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 printf '%s\n' "$DRIFT_FINDINGS" >"$case_dir/findings.json"
@@ -853,7 +828,6 @@ for mode in dry apply; do
 done
 assert_eq "case-24: non-object no backup" "0" "$(backup_count "$case_dir/nonobj")"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 printf '%s\n' "$DRIFT_FINDINGS" >"$case_dir/findings.json"
@@ -864,7 +838,6 @@ out=$(run_fix_dry "$case_dir") || exit_code=$?
 assert_exit "case-25: dry run exits 2" 2 "$exit_code"
 assert_contains "case-25: names the settings file" "$out" "ERROR: cannot read $case_dir/settings.json to filter the plan against it"
 assert_not_contains "case-25: never asks for --yes" "$out" "Re-run with"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -883,7 +856,6 @@ for mode in dry apply; do
   assert_eq "case-26: $mode settings byte-identical" "yes" "$(unchanged_since "$case_dir")"
   assert_eq "case-26: $mode no backup" "0" "$(backup_count "$case_dir")"
 done
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -908,7 +880,6 @@ assert_exit "case-27: apply exits 0" 0 "$exit_code"
 assert_jq "case-27: the edit removed the raw key and nothing else" "$case_dir/settings.json" \
   '.enabledPlugins == {"alpha@market1": true}'
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 printf '[{"key":"market4","status":"skipped","orphans":[],"new_upstream":[],"renames":[]}]\n' >"$case_dir/findings.json"
@@ -916,7 +887,6 @@ printf '%s\n' "$SETTINGS_FIXTURE" >"$case_dir/settings.json"
 
 out=$(run_fix_dry "$case_dir") || true
 assert_contains "case-28: missing reason is named" "$out" "  - market4 (no reason given)"
-
 
 date_shim() {
   local dir="$1"
@@ -938,9 +908,9 @@ link_to_null() {
 
 old_backup_intact() {
   case "$1" in
-  file) [[ -f "$2" && ! -L "$2" ]] && cmp -s "$3" "$2" && echo yes || echo no ;;
-  dir) [[ -d "$2" && ! -L "$2" ]] && echo yes || echo no ;;
-  *) [[ -L "$2" ]] && echo yes || echo no ;;
+    file) [[ -f "$2" && ! -L "$2" ]] && cmp -s "$3" "$2" && echo yes || echo no ;;
+    dir) [[ -d "$2" && ! -L "$2" ]] && echo yes || echo no ;;
+    *) [[ -L "$2" ]] && echo yes || echo no ;;
   esac
 }
 
@@ -959,9 +929,9 @@ for backup_case in "29 quiet" "30 concurrent"; do
     old_bak="$case_dir/settings.json.20260925T000000Z.bak"
     printf 'decoy\n' >"$case_dir/decoy.ref"
     case "$kind" in
-    file) cp "$case_dir/decoy.ref" "$old_bak" ;;
-    dir) mkdir -p "$old_bak" ;;
-    *) link_to_null "$old_bak" ;;
+      file) cp "$case_dir/decoy.ref" "$old_bak" ;;
+      dir) mkdir -p "$old_bak" ;;
+      *) link_to_null "$old_bak" ;;
     esac
     if [[ "$kind" == link && ! -L "$old_bak" ]]; then
       skip "case-$case_no: $run_kind run beside a symlink at the old backup name" "ln -s did not make a real symlink on this host"
@@ -999,7 +969,6 @@ for backup_case in "29 quiet" "30 concurrent"; do
   done
 done
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 cr_name=$'cr\rname'
@@ -1018,7 +987,6 @@ assert_exit "case-31: apply exits 0" 0 "$exit_code"
 assert_contains "case-31: the removal applied" "$out" "Applied: 1 removals"
 assert_jq "case-31: only the exact CR-bearing key is removed, nothing is added" "$case_dir/settings.json" \
   '.enabledPlugins == {"crname@market1": false, "alpha@market1": true}'
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -1045,7 +1013,6 @@ assert_contains "case-32: both CR-bearing orphans removed" "$out" "Applied: 2 re
 assert_jq "case-32: exactly the CR-bearing orphan keys are gone" "$case_dir/.claude/settings.json" \
   '(.enabledPlugins | keys) == (["alpha@mk\r", "dup@mk\r", "gone@mk"] | sort)'
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 mkdir -p "$case_dir/fixtures"
@@ -1061,7 +1028,6 @@ assert_exit "case-33: check then apply exits 0" 0 "$exit_code"
 assert_contains "case-33: one removal" "$out" "Applied: 1 removals"
 assert_jq "case-33: only the = and / key is removed" "$case_dir/settings.json" \
   '.enabledPlugins == {"k@market1": false, "alpha@market1": true}'
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -1084,7 +1050,6 @@ for mode in dry apply; do
   assert_eq "case-34: $mode no backup" "0" "$(backup_count "$case_dir")"
 done
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 mkdir -p "$case_dir/user"
@@ -1103,7 +1068,6 @@ assert_contains "case-35: says what it did not check" "$out" \
   "Not checked: other developers' user scopes and managed settings."
 assert_jq "case-35: the orphan is gone" "$case_dir/settings.json" '.enabledPlugins | has("removed@market1") | not'
 
-
 CASE_NUM=$((CASE_NUM + 1))
 for variant in invalid nonobject directory; do
   case_dir="$(make_case)/$variant"
@@ -1112,9 +1076,9 @@ for variant in invalid nonobject directory; do
   printf '%s\n' "$SETTINGS_FIXTURE" >"$case_dir/settings.json"
   cp "$case_dir/settings.json" "$case_dir/settings.pre"
   case "$variant" in
-  invalid) printf 'not json\n' >"$case_dir/user/settings.json" ;;
-  nonobject) printf '{"enabledPlugins":["removed@market1"]}\n' >"$case_dir/user/settings.json" ;;
-  *) mkdir -p "$case_dir/user/settings.json" ;;
+    invalid) printf 'not json\n' >"$case_dir/user/settings.json" ;;
+    nonobject) printf '{"enabledPlugins":["removed@market1"]}\n' >"$case_dir/user/settings.json" ;;
+    *) mkdir -p "$case_dir/user/settings.json" ;;
   esac
   for mode in dry apply; do
     exit_code=0
@@ -1127,7 +1091,6 @@ for variant in invalid nonobject directory; do
     assert_eq "case-36: $variant $mode settings byte-identical" "yes" "$(unchanged_since "$case_dir")"
   done
 done
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -1158,7 +1121,6 @@ assert_exit "case-37: free local apply exits 0" 0 "$exit_code"
 assert_jq "case-37: the free local removal landed" "$case_dir/free/settings.local.json" \
   '.enabledPlugins | has("removed@market1") | not'
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 mkdir -p "$case_dir/fixtures"
@@ -1187,7 +1149,6 @@ assert_contains "case-38: one removal applied" "$out" "Applied: 1 removals"
 assert_jq "case-38: only the false orphan is gone" "$case_dir/settings.json" \
   '.enabledPlugins == {"t@market1": true, "p@market1": "yes", "q@market1": {"x": 1}, "n@market1": null}'
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 printf '%s\n' "$DRIFT_FINDINGS" >"$case_dir/findings.json"
@@ -1203,7 +1164,6 @@ manual_section="${out#*MANUAL REVIEW}"
 assert_contains "case-39: listed under MANUAL REVIEW" "$manual_section" \
   "removed@market1 (now neither true nor false in this file)"
 assert_eq "case-39: settings byte-identical" "yes" "$(unchanged_since "$case_dir")"
-
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
@@ -1224,7 +1184,6 @@ else
   assert_eq "case-40: settings byte-identical" "yes" "$(unchanged_since "$case_dir")"
 fi
 chmod u+rwx "$case_dir/locked"
-
 
 mktemp_shim() {
   mkdir -p "$1"
@@ -1310,7 +1269,6 @@ exit_code=0
 out=$(guard_probe "$TEST_TMPDIR/case-x/settings.json") || exit_code=$?
 assert_eq "guard: a path under the suite temp dir passes" "0 reached" "$exit_code $out"
 
-
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_case)
 jq -n '[{
@@ -1352,7 +1310,6 @@ assert_eq "renames-map: only the false orphan is removed" \
   '{"old":true,"heur":true,"gone":false,"stale":null}' "$kept"
 assert_eq "renames-map: the file was eligible to change" "changed" \
   "$([[ "$before" == "$after" ]] && echo same || echo changed)"
-
 
 printf '\nPASS %d, FAIL %d, SKIP %d\n' "$PASSED" "$FAILED" "$SKIPPED"
 if [[ "$FAILED" -eq 0 ]]; then

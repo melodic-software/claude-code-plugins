@@ -1554,6 +1554,18 @@ export async function main({ env = process.env, github, actions, laneReads, veri
           ({ action, reason } = { action: "none", reason: NO_TIME_LEFT });
           break;
         }
+        if (action === "verify" && pull.autoMergeRequest == null && roomHold(pull)?.disarm) {
+          if (facts.pinUnchanged === true) {
+            ({ action, reason, pinUnchanged } = { action: "none", reason: roomHold(pull).reason, pinUnchanged: true });
+            break;
+          }
+          if (!("comments" in facts)) {
+            action = "comments";
+          } else if (!Array.isArray(facts.comments) || stalePin(facts.comments, slug, pull.headRefOid) === null) {
+            ({ action, reason } = { action: "none", reason: roomHold(pull).reason });
+            break;
+          }
+        }
         const key = { files: "files", cost: "cost", "lane-source": "laneSources", verify: "verify", comments: "comments" }[action];
         try {
           if (action === "comments") {

@@ -12,11 +12,11 @@ TEST="${FLEET_FINDING_TEST:-plugins/repo-fleet-hygiene/skills/audit/scripts/audi
 
 mode="${1:-discover}"
 case "$mode" in
-discover | --check) ;;
-*)
-  echo "usage: $(basename "$0") [--check]" >&2
-  exit 2
-  ;;
+  discover | --check) ;;
+  *)
+    echo "usage: $(basename "$0") [--check]" >&2
+    exit 2
+    ;;
 esac
 
 if [[ ! -f "$SCRIPT" ]]; then

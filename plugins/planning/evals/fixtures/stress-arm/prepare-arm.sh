@@ -12,8 +12,8 @@ value="$1"
 dest="$2"
 degrade="${3:-}"
 case "$value" in
-reviewer | devils-advocate | both | auto) ;;
-*) usage ;;
+  reviewer | devils-advocate | both | auto) ;;
+  *) usage ;;
 esac
 [[ -z "$degrade" || "$degrade" == "--degrade-devils-advocate" ]] || usage
 if [[ -e "$dest" ]]; then

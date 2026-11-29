@@ -72,64 +72,64 @@ TARGETS=()
 TARGET_MODES=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --out | --manifest | --profile | --index-url | --follow | --mode | --max-age | --max-page-bytes | --cache-dir | --expect)
-    [[ $# -ge 2 ]] || die "$1 needs a value"
-    case "$1" in
-    --out) OUT="$2" ;;
-    --manifest) MANIFEST="$2" ;;
-    --profile) PROFILE="$2" ;;
-    --index-url) INDEX_URL="$2" ;;
-    --follow) [[ "$2" =~ ^[0-9]+$ ]] || die "--follow needs a non-negative integer" ;;
-    --mode)
-      [[ "$2" == full || "$2" == search ]] || die "--mode is full or search"
-      MODE="$2"
+    -h | --help)
+      usage
+      exit 0
       ;;
-    --max-age)
-      [[ "$2" =~ ^(0|[1-9][0-9]{0,17})$ ]] || die "--max-age needs a non-negative integer"
-      MAX_AGE="$2"
+    --out | --manifest | --profile | --index-url | --follow | --mode | --max-age | --max-page-bytes | --cache-dir | --expect)
+      [[ $# -ge 2 ]] || die "$1 needs a value"
+      case "$1" in
+        --out) OUT="$2" ;;
+        --manifest) MANIFEST="$2" ;;
+        --profile) PROFILE="$2" ;;
+        --index-url) INDEX_URL="$2" ;;
+        --follow) [[ "$2" =~ ^[0-9]+$ ]] || die "--follow needs a non-negative integer" ;;
+        --mode)
+          [[ "$2" == full || "$2" == search ]] || die "--mode is full or search"
+          MODE="$2"
+          ;;
+        --max-age)
+          [[ "$2" =~ ^(0|[1-9][0-9]{0,17})$ ]] || die "--max-age needs a non-negative integer"
+          MAX_AGE="$2"
+          ;;
+        --max-page-bytes)
+          [[ "$2" =~ ^[1-9][0-9]{0,17}$ ]] || die "--max-page-bytes needs a positive integer"
+          MAX_PAGE="$2"
+          ;;
+        --cache-dir)
+          [[ -n "$2" ]] || die "--cache-dir needs a value"
+          CACHE_DIR="$2"
+          ;;
+        --expect)
+          [[ -n "$2" ]] || die "--expect needs a value"
+          EXPECT="$2"
+          ;;
+        *) die "unreachable" ;;
+      esac
+      shift 2
       ;;
-    --max-page-bytes)
-      [[ "$2" =~ ^[1-9][0-9]{0,17}$ ]] || die "--max-page-bytes needs a positive integer"
-      MAX_PAGE="$2"
+    --discover)
+      DISCOVER=1
+      shift
       ;;
-    --cache-dir)
-      [[ -n "$2" ]] || die "--cache-dir needs a value"
-      CACHE_DIR="$2"
+    --cache)
+      CACHE=1
+      shift
       ;;
-    --expect)
-      [[ -n "$2" ]] || die "--expect needs a value"
-      EXPECT="$2"
+    --public-only)
+      PUBLIC_ONLY=1
+      shift
       ;;
-    *) die "unreachable" ;;
-    esac
-    shift 2
-    ;;
-  --discover)
-    DISCOVER=1
-    shift
-    ;;
-  --cache)
-    CACHE=1
-    shift
-    ;;
-  --public-only)
-    PUBLIC_ONLY=1
-    shift
-    ;;
-  --render-fallback)
-    RENDER_FALLBACK=1
-    shift
-    ;;
-  -*) die "unknown argument: $1" ;;
-  *)
-    TARGETS+=("$1")
-    TARGET_MODES+=("$MODE")
-    shift
-    ;;
+    --render-fallback)
+      RENDER_FALLBACK=1
+      shift
+      ;;
+    -*) die "unknown argument: $1" ;;
+    *)
+      TARGETS+=("$1")
+      TARGET_MODES+=("$MODE")
+      shift
+      ;;
   esac
 done
 
@@ -141,10 +141,10 @@ profile() {
   P_KIND=index P_DOCS_PATH="/docs/" P_SUFFIX=".md" P_FORMAT=markdown
   P_INDEX_CTYPE='^text/(plain|markdown)' P_PAGE_CTYPE="$MD_CTYPE"
   case "$1" in
-  anthropic) P_INDEX_URL="https://code.claude.com/docs/llms.txt" ;;
-  platform) P_INDEX_URL="https://platform.claude.com/llms.txt" ;;
-  generic) P_KIND=url P_INDEX_URL="" ;;
-  *) return 1 ;;
+    anthropic) P_INDEX_URL="https://code.claude.com/docs/llms.txt" ;;
+    platform) P_INDEX_URL="https://platform.claude.com/llms.txt" ;;
+    generic) P_KIND=url P_INDEX_URL="" ;;
+    *) return 1 ;;
   esac
 }
 profile "$PROFILE" || die "unknown profile: $PROFILE (known: $PROFILES)"
@@ -255,9 +255,9 @@ pin() {
     if resolve_python; then
       v="$(with_timeout 30 "$PY" -I -c "$PIN_PY" "$1" 2>/dev/null </dev/null)" || rc=$?
       case "$rc" in
-      0) v="${v%%,*}" v="${v%$'\r'}" ;;
-      3) v=97 ;;
-      *) v=6 ;;
+        0) v="${v%%,*}" v="${v%$'\r'}" ;;
+        3) v=97 ;;
+        *) v=6 ;;
       esac
     fi
     map_put PINS "$1" "$v"
@@ -300,11 +300,11 @@ http_get() {
       line="${line%$'\r'}"
       dc_lower low "$line"
       case "$low" in
-      http/*) H_ETAG="" H_LM="" date="" ;;
-      etag:*) H_ETAG="$(trim "${line#*:}")" ;;
-      last-modified:*) H_LM="$(trim "${line#*:}")" ;;
-      date:*) date="$(trim "${line#*:}")" ;;
-      *) ;;
+        http/*) H_ETAG="" H_LM="" date="" ;;
+        etag:*) H_ETAG="$(trim "${line#*:}")" ;;
+        last-modified:*) H_LM="$(trim "${line#*:}")" ;;
+        date:*) date="$(trim "${line#*:}")" ;;
+        *) ;;
       esac
     done <"$hdr"
     rm -f "$hdr"
@@ -315,10 +315,10 @@ http_get() {
 
 failure_reason() {
   case "$H_RC" in
-  63) printf too-large ;;
-  97) printf private-address ;;
-  96) printf address-unchecked ;;
-  *) printf fetch-failed ;;
+    63) printf too-large ;;
+    97) printf private-address ;;
+    96) printf address-unchecked ;;
+    *) printf fetch-failed ;;
   esac
 }
 
@@ -358,19 +358,19 @@ settle_unread() {
   shift 2
   [[ $CACHE -eq 1 && "$G_STATE" != read ]] || return 0
   case "$reason" in
-  fetch-failed | http-5[0-9][0-9] | http-403 | http-429)
-    if [[ "$reason" == http-403 || "$reason" == http-429 ]]; then
-      [[ $RENDER_FALLBACK -eq 1 && "$DC_CFG_renderer" == firecrawl ]] || return 0
-    fi
-    [[ $MAX_AGE -gt 0 && -n "$C_REF" ]] || return 0
-    ! removal_quarantined "${C_REF%-*}" || return 0
-    serve_cached "$dest" "$status" || return 0
-    G_STALE=1 G_REASON="$reason"
-    ;;
-  http-404 | http-410 | redirected-off-origin | redirected-off-path | not-in-index)
-    for f in "$@"; do dc_quarantine_reason "$(dc_key "$url" "$f")" "$reason"; done
-    ;;
-  *) ;;
+    fetch-failed | http-5[0-9][0-9] | http-403 | http-429)
+      if [[ "$reason" == http-403 || "$reason" == http-429 ]]; then
+        [[ $RENDER_FALLBACK -eq 1 && "$DC_CFG_renderer" == firecrawl ]] || return 0
+      fi
+      [[ $MAX_AGE -gt 0 && -n "$C_REF" ]] || return 0
+      ! removal_quarantined "${C_REF%-*}" || return 0
+      serve_cached "$dest" "$status" || return 0
+      G_STALE=1 G_REASON="$reason"
+      ;;
+    http-404 | http-410 | redirected-off-origin | redirected-off-path | not-in-index)
+      for f in "$@"; do dc_quarantine_reason "$(dc_key "$url" "$f")" "$reason"; done
+      ;;
+    *) ;;
   esac
 }
 

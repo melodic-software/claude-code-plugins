@@ -27,6 +27,8 @@ A key is `kind[/cause][/hook][/reason][/reply]`:
 - `denied/hook/<plugin or label>/<first line>`: a PreToolUse hook block.
 - `denied/rule/<reason type>`: a permission rule denial; for one with no prompt host, see the
   ask-rule entry in [the skill's Gotchas](../SKILL.md#gotchas).
+- `denied/observer`: the session-flow observer refused the call (its tool error opens with the
+  observer's flag line); judge each on whether the flag held, not as a permission rule.
 - `denied/user-rejected`: the person declined at a prompt.
 - `prompt-approved`: the person approved a permission prompt.
 - `agent-ask/<reply>`, `handoff/<reply>`: what the person replied: `approve`, `correction`,

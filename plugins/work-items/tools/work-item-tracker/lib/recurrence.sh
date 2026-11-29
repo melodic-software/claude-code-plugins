@@ -16,11 +16,11 @@ wit_recurrence_marker() {
 wit_recurrence_source_link() {
   local line="$1"
   case "$line" in
-  "$WIT_RECURRENCE_MARKER"*" -->"*)
-    line="${line#"$WIT_RECURRENCE_MARKER"}"
-    jq -r '.source_link // empty' <<<"${line%% -->*}" 2>/dev/null || true
-    ;;
-  *) ;;
+    "$WIT_RECURRENCE_MARKER"*" -->"*)
+      line="${line#"$WIT_RECURRENCE_MARKER"}"
+      jq -r '.source_link // empty' <<<"${line%% -->*}" 2>/dev/null || true
+      ;;
+    *) ;;
   esac
 }
 
