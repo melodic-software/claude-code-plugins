@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+SCRIPT_DIR=.
+[[ "${BASH_SOURCE[0]}" != */* ]] || SCRIPT_DIR="${BASH_SOURCE[0]%/*}/"
+SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 0
 # shellcheck source=lib/changed-files.sh
 . "$SCRIPT_DIR/lib/changed-files.sh" || exit 0
 gate="$SCRIPT_DIR/check-changelog-fragments.sh"
-self="$(basename "$0")"
+self="${0##*/}"
 remote="${1:-origin}"
 zero=0000000000000000000000000000000000000000
 hook_budget_ms=3000

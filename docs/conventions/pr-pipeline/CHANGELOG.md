@@ -1,5 +1,30 @@
 # Changelog for the PR pipeline convention
 
+## [14.6.4] - 2026-11-29
+
+### Changed
+
+- Intake-triage's apply-verdict verdict comment follows the lane output format: the `<!-- intake-triage verdict -->` marker, then the `### intake-triage / apply-verdict` heading, then a verdict line (`Cleared: the triage verdict holds nothing, and ...` or `Held: the triage verdict left this issue at ...`), then at most five reasons, with the rest in a `<details>` block. `triageBriefed` in `admit.mjs` reads the new verdict line under the heading and still reads the old shape on existing issues. `ownVerdict`, `earlierFlags` and `raisedAt` read both shapes unchanged.
+- The apply-verdict step summary opens with `### intake-triage / apply-verdict` and a verdict line naming the issue and its status, then shows at most five bullets, with the rest in a `<details>` block.
+
+## [14.6.3] - 2026-11-29
+
+### Fixed
+
+- pr-merge's `enable-auto-merge` job no longer fails red when its pull request merges or closes while the run waits in the concurrency queue. `request-lane-token` takes a new `pr-not-open-ok` input: a 403 `pr-not-eligible` whose detail is exactly `pull request <pr-number> is not open` ends green with a `lane-token-pr-closed` notice, no token and `skip-reason` `pr-not-open`. The broker still refuses the token; any other `pr-not-eligible` detail, another PR's number, or no `pr-number` still fails red.
+
+## [14.6.2] - 2026-11-29
+
+### Removed
+
+- The advisory `pr-check-managed-files-hosted.yml` copy of the managed-files guard is gone; the guard runs only in the required `check-plugins` job.
+
+## [14.6.1] - 2026-11-29
+
+### Fixed
+
+- `rate-guard.mjs` `classify` is the one reader of whether a GitHub answer is a rate-limit refusal. The new `limitWaitMs` turns its verdict into a wait (Retry-After exactly, the time to `x-ratelimit-reset`, or the fallback), and `classify`'s `secondaryOn429` option reads a 429 whose window is not spent as a secondary limit. `retry-fetch.mjs` (apply-patch, pr-unblock, work-resolve-issue) drops its own 403/429 rules, `SECONDARY_WAIT_MS` and secondary-limit regex for `limitWaitMs`, so it now waits the minute on an abuse-detection 403 and, when Retry-After and a spent window disagree, waits for the later reset rather than resending into the spent window. `reconcile.mjs` and `enable-auto-merge.mjs` read the refusal from `classify` in place of their inline header tests.
+
 ## [14.6.0] - 2026-11-29
 
 ### Changed

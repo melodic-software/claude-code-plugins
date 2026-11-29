@@ -181,12 +181,16 @@ ONLY_GH="$TEST_TMPDIR/only-gh"
 mkdir -p "$NOGH/work" "$ONLY_JQ" "$ONLY_GH"
 ln -s "$JQ_DIR/jq" "$ONLY_JQ/jq"
 ln -s "$STUB_BIN/gh" "$ONLY_GH/gh"
-OUT="$(cd "$NOGH/work" && PATH="$ONLY_JQ" "$BASH" "$SCRIPT" --prs 2 2>/dev/null)"
+ln -s "$(command -v dirname)" "$ONLY_JQ/dirname"
+ln -s "$(command -v dirname)" "$ONLY_GH/dirname"
+OUT="$(cd "$NOGH/work" && PATH="$ONLY_JQ" "$BASH" "$SCRIPT" --prs 2 2>"$TEST_TMPDIR/nogh.err")"
 RC=$?
 assert_eq "missing gh: exit 2 and empty stdout" "2:" "$RC:$OUT"
-OUT="$(cd "$NOGH/work" && FIX="$F" PATH="$ONLY_GH" "$BASH" "$SCRIPT" --prs 2 2>/dev/null)"
+assert_eq "missing gh: the seam's message names gh" "read-review-comments: gh not found on PATH" "$(cat "$TEST_TMPDIR/nogh.err")"
+OUT="$(cd "$NOGH/work" && FIX="$F" PATH="$ONLY_GH" "$BASH" "$SCRIPT" --prs 2 2>"$TEST_TMPDIR/nojq.err")"
 RC=$?
 assert_eq "missing jq: exit 2 and empty stdout" "2:" "$RC:$OUT"
+assert_eq "missing jq: the message names jq" "read-review-comments: jq not found" "$(cat "$TEST_TMPDIR/nojq.err")"
 
 A="$TEST_TMPDIR/after-merge"
 mkdir -p "$A"

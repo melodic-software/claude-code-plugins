@@ -126,7 +126,7 @@ assert_exit "--dir naming no directory is a usage error" 1 "$?"
 bash "$SCRIPT" --pr 7 --dir "$MAIN" --dir "$PR_WT" >/dev/null 2>&1
 assert_exit "--dir given twice is a usage error" 1 "$?"
 
-GATE=$(grep -F 'pr-worktree.sh" --pr' "$REF" | grep -F 'check-affected.sh" --tests' | sed -e 's/^ *//' -e "s#<skill-dir>#$SKILL_DIR#g" -e "s#<checkout>#$MAIN#g")
+GATE=$(grep -F 'pr-worktree.sh" --pr' "$REF" | grep -F 'verify-gate.sh" run' | grep -F 'check-affected.sh --tests' | sed -e 's/^ *//' -e "s#<skill-dir>#$SKILL_DIR#g" -e "s#<checkout>#$MAIN#g")
 if [[ -z "$GATE" ]]; then
   echo "FAIL: the verify gate command was not found in $REF" >&2
   exit 1

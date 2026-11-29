@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the review-comments read; every read is a gh call.
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 LIMIT_BYTES=65536
 
@@ -38,9 +40,8 @@ fi
 repo_re='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
 [[ -z "$repo" || "$repo" =~ $repo_re ]] || die "--repo must be <owner>/<repo>"
 
-for tool in gh jq; do
-  command -v "$tool" >/dev/null 2>&1 || die "$tool not found"
-done
+gh_require 2
+command -v jq >/dev/null 2>&1 || die "jq not found"
 
 tmp="$(mktemp -d)" || die "cannot create a temporary directory"
 trap 'rm -rf "$tmp"' EXIT

@@ -355,7 +355,7 @@ export function serverErrorHold({ status, headers, body }) {
   return !texts.some((text) => SIGNALS.message.test(text)) && !errors.some((error) => error?.type === SIGNALS.graphqlErrorType);
 }
 
-export function classify({ url, status, headers, body }, { now = Date.now(), readFloor = null, stopFloor = null, floorGraceMs = 0 } = {}) {
+export function classify({ url, status, headers, body }, { now = Date.now(), readFloor = null, stopFloor = null, floorGraceMs = 0, secondaryOn429 = false } = {}) {
   const get = headerReader(headers);
   const graphqlPool = poolOf(url) === "graphql";
   const parsed = parseBody(body);
@@ -367,9 +367,9 @@ export function classify({ url, status, headers, body }, { now = Date.now(), rea
   const messages = [parsed?.message, ...(graphqlPool ? errors.map((error) => error?.message) : [])].map((text) => String(text ?? ""));
   const flagged = SIGNALS.statuses.includes(status) || graphqlPool;
   const message = flagged && messages.some((text) => SIGNALS.message.test(text));
-  const secondary = flagged && messages.some((text) => SIGNALS.secondary.test(text));
   const graphql = errors.some((error) => error?.type === SIGNALS.graphqlErrorType);
   const tooMany = status === 429;
+  const secondary = flagged && (messages.some((text) => SIGNALS.secondary.test(text)) || (secondaryOn429 && tooMany && remaining !== 0));
   const floored = stopFloor !== null && limit > 0 && remaining !== null && reset !== null && reset * 1000 > now + floorGraceMs && remaining <= stopFloor * limit;
   const latched = remaining === 0 || floored || retryAfter !== null || message || graphql || tooMany;
   const low = readFloor !== null && limit > 0 && remaining !== null && remaining < readFloor * limit;
@@ -390,6 +390,23 @@ export function classify({ url, status, headers, body }, { now = Date.now(), rea
   const every = retryAfter !== null || secondary || ((message || tooMany) && remaining !== 0);
   const pool = every ? "*" : /^[a-z_]+$/.test(resource) ? resource : poolOf(url);
   return { latched, low, reset_source: source, reset: Math.min(at, MAX_RESET), pool };
+}
+
+/**
+ * How long to hold a read before sending it again, in ms, or null when the
+ * answer is no rate limit. Retry-After counts from the answer, so it is waited
+ * exactly. `secondaryOn429` reads a 429 whose window is not spent as a
+ * secondary limit, held SIGNALS.fallbackSeconds rather than the latch's hour.
+ */
+export function limitWaitMs(answer, { now = Date.now(), secondaryOn429 = false } = {}) {
+  const verdict = classify(answer, { now, secondaryOn429 });
+  if (!verdict.latched) {
+    return null;
+  }
+  if (verdict.reset_source === "retry-after") {
+    return intHeader(headerReader(answer.headers), "retry-after") * 1000;
+  }
+  return verdict.reset_source === "fallback" ? (verdict.reset - Math.floor(now / 1000)) * 1000 : Math.max(0, verdict.reset * 1000 - now);
 }
 
 export function headerStop({ url, status, headers }, options) {

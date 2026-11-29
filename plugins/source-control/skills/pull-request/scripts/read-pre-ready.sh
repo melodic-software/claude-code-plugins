@@ -8,6 +8,8 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/pre-ready-steps.sh"
 # shellcheck source=../../../lib/base-file.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../lib" && pwd)/base-file.sh"
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   echo "read-pre-ready: usage: read-pre-ready.sh --repo <owner/repo> --base <b>, or --base <b> --default-branch <d> (- | --http-response)" >&2

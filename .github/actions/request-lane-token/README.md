@@ -29,6 +29,7 @@ run, and mints nothing ([Check mode](#check-mode)).
 | `superseded-ok` | `true` ends green, with a `lane-token-superseded` warning and no token, on a 403 whose reason is `workflow-modified` (a newer copy of the caller workflow on the default branch, whose run does the work). Default `false` |
 | `kill-switch-ok` | `true` ends green, with a `lane-token-stopped` notice (`lane-check-stopped` in `check` mode), no token, no `allowed` and `skip-reason` `kill-switch`, on a 403 whose reason is `kill-switch` (a kill switch turned on after the run read its variables, a designed stop). Steps that use the token must gate on `token`, and jobs that need this one on `skip-reason`. Default `false` |
 | `rate-limit-hold-ok` | `true` ends green, with a `Lane token hold` notice, no token, no `allowed` and `skip-reason` `rate-limited`, when the broker's last answer is 503 `github-rate-limited`: a rate limit the 1-minute retry budget could not wait out, which the caller holds on. The same gating rules as `kill-switch-ok`. Default `false` |
+| `pr-not-open-ok` | `true` ends green, with a `lane-token-pr-closed` notice, no token and `skip-reason` `pr-not-open`, on a 403 `pr-not-eligible` whose detail is exactly `pull request <pr-number> is not open` (the PR merged or closed while the run waited). Any other detail, or no `pr-number`, fails red. The same gating rules as `kill-switch-ok`. Default `false` |
 | `pr-workflow-change-ok` | `token` mode with `pr-number`: `true` ends green, with no token and `skip-reason` `workflow-modified`, on a 403 `workflow-modified` naming a workflow file the PR itself changes ([below](#a-workflow-file-the-pr-changes)). Default `false` |
 | `head-sha`, `default-branch`, `github-token` | Required with `pr-workflow-change-ok`: the gated head, the default branch, and a token that reads the repository's contents, for the compare |
 
@@ -40,7 +41,7 @@ run, and mints nothing ([Check mode](#check-mode)).
 | `expires-at` | The expiry the broker returned |
 | `mint-id` | `<check_run_id>-<run_attempt>`, the broker's audit key for this mint |
 | `failure-reason` | The one-line reason the step failed with (`lane-token-denied: ...`); empty on a success |
-| `skip-reason` | `workflow-modified` when `pr-workflow-change-ok` skipped, `kill-switch` when `kill-switch-ok` did, `rate-limited` when `rate-limit-hold-ok` did; empty otherwise |
+| `skip-reason` | `workflow-modified` when `pr-workflow-change-ok` skipped, `kill-switch` when `kill-switch-ok` did, `rate-limited` when `rate-limit-hold-ok` did, `pr-not-open` when `pr-not-open-ok` did; empty otherwise |
 | `allowed` | `check` mode: `true` on the broker's allow; unset otherwise |
 
 ## What it does
@@ -82,6 +83,9 @@ run, and mints nothing ([Check mode](#check-mode)).
    `kill-switch` ends green with a notice and `skip-reason` `kill-switch`, setting no token. With
    `rate-limit-hold-ok: true`, a last answer of 503 `github-rate-limited` holds green the same way,
    with a `Lane token hold` notice and `skip-reason` `rate-limited` (the outage posture's element 2).
+   With `pr-not-open-ok: true`, a 403 `pr-not-eligible` whose detail is exactly `pull request
+   <pr-number> is not open` ends green with a `lane-token-pr-closed` notice and `skip-reason`
+   `pr-not-open`: the PR merged or closed while the run waited.
 5. On 200, masks the token, then compares the broker's `effect`, `permissions`, `lane`, `activity`
    and `repository_ids` with this job's values (`pull-requests` is `pull_requests` in the API). Any
    difference revokes the token and fails red with `effect-mismatch`. That happens when the PR's

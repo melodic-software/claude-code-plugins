@@ -6,12 +6,16 @@ import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/mod
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const TEXT = readFileSync(new URL("../../workflows/post-merge-test-mutation.yml", import.meta.url), "utf8");
+const LEG_TEXT = readFileSync(new URL("../../workflows/post-merge-test-mutation-leg.yml", import.meta.url), "utf8");
 const wf = workflowText(TEXT);
-const S = await loadSelect(selectPin(TEXT));
+const legWf = workflowText(LEG_TEXT);
+const S = await loadSelect(selectPin(TEXT, LEG_TEXT));
+const LEG_USES = "./.github/workflows/post-merge-test-mutation-leg.yml";
 
 const KEY = "AUTOMATIONS_CLAUDE_API_KEY";
 const TOKEN = "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
+const LEG_SECRET = { key: KEY, subscription: TOKEN, fallback: FALLBACK };
 const SAME_REPO = "github.event.workflow_run.head_repository.full_name == github.repository";
 
 const CHAINS = {
@@ -97,46 +101,71 @@ function oldChain(stage, s) {
 }
 
 const prefixed = (prefix, map) => Object.fromEntries(Object.entries(map).map(([k, v]) => [`${prefix}.${k}`, v]));
+const callerMap = (id, section) => {
+  const match = new RegExp(`^ {4}${section}:\\n((?: {6}.*\\n?)+)`, "m").exec(wf.job(id));
+  return Object.fromEntries([...(match?.[1] ?? "").matchAll(/^ {6}([\w-]+): (.*)$/gm)].map(([, k, v]) => [k, v]));
+};
+const LEGS = ["key", "subscription", "fallback"];
 
-function newLeg(id, legName, ctx, failAt, outcome) {
-  const call = wf.step(id, "credential");
+function callContext(id, stage, legName, ctx) {
+  const inputs = callerMap(id, "with");
+  assert.equal(inputs.phase, stage, `${id} phase`);
+  assert.equal(inputs.leg, legName, `${id} leg`);
+  assert.equal(inputs["job-id"], id, `${id} names its own transcript and artifact`);
+  assert.deepEqual(callerMap(id, "secrets"), { credential: `\${{ secrets.${LEG_SECRET[legName]} }}` }, `${id} passes only its own leg's secret`);
+  const input = (name) => (inputs[name] === undefined ? "" : value(inputs[name], ctx));
+  return {
+    "inputs.phase": stage,
+    "inputs.leg": legName,
+    "inputs.selected": input("selected"),
+    "inputs.reason": input("reason"),
+    "inputs.fallback-set": inputs["fallback-set"] === undefined ? "false" : input("fallback-set"),
+    "secrets.credential": value(callerMap(id, "secrets").credential, ctx),
+  };
+}
+
+function newLeg(id, stage, legName, ctx, failAt, outcome) {
+  const legCtx = callContext(id, stage, legName, ctx);
+  for (const other of LEGS) assert.equal(runs(legWf.step("leg", `credential-${other}`).if, legCtx), other === legName, `${id} runs only its own credential check`);
+  const call = legWf.step("leg", `credential-${legName}`);
   assert.equal(call.inputs.leg, legName, `${id} credential leg`);
-  assert.equal(call.if, "", `${id} credential call runs unless a step before it failed`);
-  let outputs = {};
+  let checked = {};
   let failed = false;
+  let outputs = {};
   if (failAt !== "before-credential") {
-    const input = (name) => (call.inputs[name] === undefined ? "" : value(call.inputs[name], ctx));
-    outputs = S.leg({ leg: legName, role: input("role"), credentialSet: input("credential-set"), fallbackSet: input("fallback-set"), keyOff: input("key-off"), selected: input("selected"), reason: input("reason") }).outputs;
-    if (legName !== "key") failed = runs(wf.step(id, "no-token").if, prefixed("steps.credential.outputs", outputs));
+    const input = (name) => (call.inputs[name] === undefined ? "" : value(call.inputs[name], legCtx));
+    checked = S.leg({ leg: legName, role: input("role"), credentialSet: input("credential-set"), fallbackSet: input("fallback-set"), keyOff: input("key-off"), selected: input("selected"), reason: input("reason") }).outputs;
+    const recorded = legWf.step("leg", "credential");
+    const stepCtx = { ...legCtx, ...prefixed(`steps.credential-${legName}.outputs`, checked), [`steps.credential-${legName}.outcome`]: "success" };
+    assert.ok(runs(recorded.if, stepCtx), `${id} records its credential`);
+    outputs = { present: value(recorded.env.PRESENT, stepCtx), state: value(recorded.env.STATE, stepCtx), "fallback-ready": value(recorded.env.FALLBACK_READY, stepCtx), "fallback-reason": value(recorded.env.FALLBACK_REASON, stepCtx) };
+    failed = runs(legWf.step("leg", "no-token").if, { ...legCtx, ...prefixed("steps.credential.outputs", outputs) });
+    if (legName === "key") assert.equal(failed, false, `${id}, the key leg, never fails for a missing token`);
   }
   const model = outputs.present === "true";
   assert.ok(!(failed && model), `${id} fails only when its model does not run`);
   const leg = ran(model, failAt, outcome);
-  const stepCtx = { ...ctx, ...prefixed("steps.credential.outputs", outputs), ...prefixed("steps.run.outputs", leg) };
-  const result = { outputs, model, failed };
+  const stepCtx = { ...legCtx, ...prefixed("steps.credential.outputs", outputs), ...prefixed("steps.run.outputs", leg) };
+  const result = { outputs, model, failed, legCtx };
+  const next = legWf.step("leg", "next");
+  assert.match(next.text, /^ {8}continue-on-error: true$/m, `${id} next-leg call`);
+  assert.equal(next.if, "${{ always() && inputs.leg != 'fallback' }}", `${id} hands on whatever failed after its credential`);
   if (legName !== "fallback") {
-    const next = wf.step(id, "next");
-    assert.equal(next.if, "${{ always() }}", `${id} hands on whatever failed after its credential`);
-    assert.match(next.text, /^ {8}continue-on-error: true$/m, `${id} next-leg call`);
+    assert.ok(runs(next.if, stepCtx), `${id} runs the next-leg pick`);
     const decided = S.next({ state: value(next.inputs.state, stepCtx), handoff: value(next.inputs.handoff, stepCtx), handoffReason: value(next.inputs["handoff-reason"], stepCtx) });
-    const jobOutputs = wf.outputs(id);
+    const jobOutputs = legWf.outputs("leg");
     result.needs = Object.fromEntries(["next-leg", "next-reason"].map((name) => [`needs.${id}.outputs.${name}`, value(jobOutputs[name], { ...stepCtx, ...prefixed("steps.next.outputs", decided) })]));
   } else {
-    assert.equal(wf.job(id).includes("id: next\n"), false, `${id}, the last leg, names no next leg`);
+    assert.equal(runs(next.if, stepCtx), false, `${id}, the last leg, names no next leg`);
   }
   return result;
 }
 
-const recordInput = (id) => {
-  const steps = wf.job(id).split(/\n(?= {6}- name: )/).filter((step) => step.startsWith("      - name: Record the leg\n"));
-  assert.equal(steps.length, 1, `${id} Record the leg`);
-  return /^ {10}fallback-reason: (.*)$/m.exec(steps[0])[1];
-};
-const recordReason = (id, outputs) => value(recordInput(id), prefixed("steps.credential.outputs", outputs));
-const runReady = (id, outputs) => value(wf.step(id, "run").inputs["fallback-ready"], prefixed("steps.credential.outputs", outputs));
+const recordReason = (r) => value(legWf.stepNamed("leg", "Record the leg").inputs["fallback-reason"], { ...r.legCtx, ...prefixed("steps.credential.outputs", r.outputs) });
+const runReady = (r) => value(legWf.step("leg", "run").inputs["fallback-ready"], { ...r.legCtx, ...prefixed("steps.credential.outputs", r.outputs) });
 
 function newChain(stage, s) {
-  const [key, sub, fb] = [stage, `${stage}-subscription`, `${stage}-fallback`];
+  const [key, handoff, sub, fb] = [stage, `${stage}-handoff`, `${stage}-subscription`, `${stage}-fallback`];
   const gate = s.gate === "failed" ? {} : S.start({ skipKey: s.gate === "skip" });
   const gateOutputs = wf.outputs("check-key-credit");
   const ctx = {
@@ -149,20 +178,23 @@ function newChain(stage, s) {
   const out = { started: [], legs: {} };
   if (runs(wf.jobIf(key), ctx)) {
     out.started.push(key);
-    const r = newLeg(key, "key", ctx, failOf(s, "key"), s.keyOutcome);
+    const r = newLeg(key, stage, "key", ctx, failOf(s, "key"), s.keyOutcome);
     out.legs[key] = record(s.keyFail, r);
     Object.assign(ctx, r.needs);
   }
+  const presence = runs(wf.jobIf(handoff), ctx);
+  ctx[`needs.${handoff}.outputs.fallback-set`] = presence ? value(wf.step(handoff, "fallback").env.SET, ctx) : "";
   if (runs(wf.jobIf(sub), ctx)) {
+    assert.ok(presence, `${handoff} checks the fallback token whenever ${sub} starts`);
     out.started.push(sub);
-    const r = newLeg(sub, "subscription", ctx, failOf(s, "subscription"), s.subOutcome);
-    out.legs[sub] = record(s.legFail, { ...r, ready: runReady(sub, r.outputs), reason: recordReason(sub, r.outputs) });
+    const r = newLeg(sub, stage, "subscription", ctx, failOf(s, "subscription"), s.subOutcome);
+    out.legs[sub] = record(s.legFail, { ...r, ready: runReady(r), reason: recordReason(r) });
     Object.assign(ctx, r.needs);
   }
   if (runs(wf.jobIf(fb), ctx)) {
     out.started.push(fb);
-    const r = newLeg(fb, "fallback", ctx, failOf(s, "fallback"), { handoff: "", reason: "" });
-    out.legs[fb] = record(s.legFail, { ...r, reason: recordReason(fb, r.outputs) });
+    const r = newLeg(fb, stage, "fallback", ctx, failOf(s, "fallback"), { handoff: "", reason: "" });
+    out.legs[fb] = record(s.legFail, { ...r, reason: recordReason(r) });
   }
   return out;
 }
@@ -181,6 +213,23 @@ function* states() {
                   for (const subOutcome of launcherOutcomes(S.handoffReason, "subscription", fallback).slice(0, head === "open" ? undefined : 1))
                     yield { head, gate, key, sub, fallback, keyFail, legFail, keyOutcome, subOutcome };
 }
+
+test("each leg job calls the leg workflow, and only the handoff jobs read the fallback token, as a presence check", () => {
+  for (const stage of Object.keys(CHAINS)) {
+    for (const id of [stage, `${stage}-subscription`, `${stage}-fallback`]) {
+      assert.match(wf.job(id), new RegExp(`\\n {4}uses: ${LEG_USES.replace(/[./]/g, "\\$&")} `), id);
+      assert.doesNotMatch(wf.job(id), /secrets: inherit|\n {4}(runs-on|steps):/, id);
+    }
+    const handoff = wf.job(`${stage}-handoff`);
+    assert.match(handoff, /\n {4}permissions: \{\}\n/);
+    assert.deepEqual([...handoff.matchAll(/secrets\.\w+[^\n]*/g)].map((m) => m[0]), [`secrets.${FALLBACK} != '' }}`]);
+  }
+  assert.doesNotMatch(LEG_TEXT, /secrets\.(?!credential\b)/, "the leg reads only the one secret its caller passes");
+  assert.doesNotMatch(LEG_TEXT, /cancel-in-progress/, "a called workflow's concurrency group would carry the caller's name");
+  for (const name of ["next-leg", "next-reason", "stop-class", "mode", "artifact-id", "sha256"]) {
+    assert.match(LEG_TEXT, new RegExp(`\\n {6}${name}:\\n {8}value: \\$\\{\\{ jobs\\.leg\\.outputs\\.${name} \\}\\}\\n`), `the leg passes ${name} up to its caller`);
+  }
+});
 
 for (const stage of Object.keys(CHAINS)) {
   test(`the ${stage} chain starts the same legs with the same credential decisions as before select-model-credential`, () => {
