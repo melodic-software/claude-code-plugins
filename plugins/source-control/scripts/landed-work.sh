@@ -17,6 +17,11 @@ source "$LANDED_DIR/lib/worktree-facts.sh" || {
   echo "error: cannot load lib/worktree-facts.sh" >&2
   exit 4
 }
+# shellcheck source=../lib/gh.sh
+source "$LANDED_DIR/../lib/gh.sh" || {
+  echo "error: cannot load lib/gh.sh" >&2
+  exit 4
+}
 
 PROG=${0##*/}
 
@@ -578,7 +583,7 @@ merged_pr_proof() {
   local -a pr_heads=()
   local commits_file="$WORKDIR/merged-pr.commits"
   : >"$commits_file"
-  if ! command -v gh >/dev/null 2>&1; then
+  if ! gh_present; then
     add_reason "merged-pr-read-failed:gh-not-found"
     return 1
   fi

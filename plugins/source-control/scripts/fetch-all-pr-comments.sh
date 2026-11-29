@@ -2,6 +2,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/gh.sh
+source "$SCRIPT_DIR/../lib/gh.sh"
 PR_NUMBER=""
 CHECKOUT=""
 
@@ -74,10 +76,7 @@ fi
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-have gh || {
-  printf 'fetch-all-pr-comments: gh CLI required\n' >&2
-  exit 5
-}
+gh_require 5
 have jq || {
   printf 'fetch-all-pr-comments: jq required\n' >&2
   exit 5

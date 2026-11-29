@@ -10,6 +10,15 @@ REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
 
+case "$(uname -s 2>/dev/null)" in
+  MINGW* | MSYS* | CYGWIN*)
+    printf 'SKIP: on Windows every case is left to CI: the planner runs only in the ubuntu plan job of pr-test-platforms.yml, and its about 60 planner runs take 90 s or more under Git Bash against a 30 s share; Linux CI covers them (no coverage here, not a pass)\n'
+    test_harness::report
+    exit
+    ;;
+  *) ;;
+esac
+
 repo="" scratch=""
 fixture_tree::build repo --sut plan-test-lanes.sh --sut affected-tests.sh --sut run-plugin-tests.sh \
   --git --label plan-test-lanes || exit 1
@@ -24,7 +33,8 @@ printf '%s\n' plugins/knowledge/vendor/repo-analysis .github/actions/check-signe
 printf 'plugins/fx/evals/fixtures/\n' >"$repo/scripts/outside-node-exclusions.txt"
 
 mk() {
-  mkdir -p "$repo/$(dirname "$1")"
+  local dir="${1%/*}"
+  [[ "$dir" == "$1" || -d "$repo/$dir" ]] || mkdir -p "$repo/$dir"
   printf '%s\n' "${2:-# $1}" >"$repo/$1"
 }
 mk lib/widget.sh "widget() { :; }"
