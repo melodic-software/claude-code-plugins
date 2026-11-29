@@ -132,7 +132,7 @@ consumed() {
       top_end="${esc_top}([^A-Za-z0-9._/-]|$)"
       grep -qE -- "(^|[^A-Za-z0-9._-])fixtures/${top_end}" "${seeders[@]}" && return 0
       if ((${#seeders[@]} > ${#scaffolds[@]})); then
-        grep -qE -- '\$\(dirname "?\$(0|\{BASH_SOURCE\[0\]\})"?\)"?/'"${top_end}" "${seeders[@]:${#scaffolds[@]}}" && return 0
+        grep -qE -- '[$]\(dirname "?[$](0|[{]BASH_SOURCE\[0\][}])"?\)"?/'"${top_end}" "${seeders[@]:${#scaffolds[@]}}" && return 0
       fi
     fi
     if [[ "$base" == *.txt ]]; then
