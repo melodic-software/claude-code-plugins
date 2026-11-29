@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json
+# test-scope: .github/workflows/pr-dispatch-feedback.yml .github/scripts/pr-dispatch-feedback/rerun-ci-status.sh .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json .github/actions/check-trusted-trigger/fixtures/api-pull-42.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -804,9 +804,22 @@ pv_status() {
     | (if $s == "" then . else .statuses += [.statuses[0] + {context: "pr-verify", state: $s}] | .total_count += 1 end)
     | .total_count += $extra' "$ROOT/.github/scripts/pr-verify/fixtures/status-api.json"
 }
+vrun() {
+  jq -c --argjson id "$1" --arg st "${2:-completed}" --arg sha "$HEAD" --arg at "$DONE" '.workflow_runs[0]
+    | .id = $id | .status = $st | .head_sha = $sha | .updated_at = $at | .run_attempt = 1 | .head_repository = {full_name: "o/r"}
+    | if $st == "completed" then . else .conclusion = null end' "$ROOT/plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json"
+}
+vruns() {
+  local IFS=,
+  jq -c --argjson runs "[$*]" '.workflow_runs = $runs | .total_count = ($runs | length)' "$ROOT/plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json"
+}
+vpr() {
+  jq -c --arg sha "$HEAD" --argjson id "${1:-$KYLE}" --arg type "${2:-User}" '.head.sha = $sha | .user.id = $id | .user.type = $type' \
+    "$ROOT/.github/actions/check-trusted-trigger/fixtures/api-pull-42.json"
+}
 export STUB_STATUS
 verify_case() { LANE_PATH=$VERIFY expect "$@"; }
-STUB_PR="$(pr)" STUB_LANE_RUNS="$(runs)" STUB_RUNS="$(runs "$(run 9)")" STUB_RUN_SEQ=''
+STUB_PR="$(vpr)" STUB_LANE_RUNS="$(vruns)" STUB_RUNS="$(vruns "$(vrun 9)")" STUB_RUN_SEQ=''
 
 STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success)"
 verify_case "a verify step that failed under a pr-verify success is re-run" 0 "ci-status of run 9 ended '$VSTEP' with failure, but pr-verify's status on $HEAD is now success."
@@ -850,27 +863,27 @@ verify_case "a status list cut short fails closed" 1 "::error::the commit status
 check_reran 0 "a cut-short status list re-runs nothing"
 STUB_STATUS_FAIL=1 verify_case "an unreadable status fails" 1 "::error::could not read the commit status of $HEAD; re-run this run."
 check_reran 0 "an unreadable status re-runs nothing"
-STUB_STATUS='{"total_count":"1","statuses":[]}' verify_case "a status whose count is not a number fails closed" 1 "did not come back whole"
+STUB_STATUS="$(jq -c '.combined_status | .total_count |= tostring' "$ROOT/.github/scripts/pr-verify/fixtures/status-api.json")" verify_case "a status whose count is not a number fails closed" 1 "did not come back whole"
 
-STUB_STATUS="$(pv_status success)" STUB_RUNS="$(runs "$(run 9 in_progress)")" STUB_JOBS="$(vjob '' '' in_progress)"
-STUB_JOBS_LATER="$(vjob failure)" STUB_RUN_SEQ="$(run 9)"
+STUB_STATUS="$(pv_status success)" STUB_RUNS="$(vruns "$(vrun 9 in_progress)")" STUB_JOBS="$(vjob '' '' in_progress)"
+STUB_JOBS_LATER="$(vjob failure)" STUB_RUN_SEQ="$(vrun 9)"
 verify_case "a ci-status still running is polled, then judged on its verify step" 0 "ended '$VSTEP' with failure, but pr-verify's status on $HEAD is now success."
 check_reran 1 "a polled run whose verify step failed under a success is re-run"
 STUB_JOBS_LATER="$(vjob success)"
 verify_case "a polled run whose verify step read the success is left alone" 0 "a re-run can only end the same."
 check_reran 0 "a polled run that read the verdict is not re-run"
-STUB_JOBS_LATER='' STUB_RUNS="$(runs "$(run 9 queued)")" STUB_JOBS='{"jobs":[]}' STUB_RUN_SEQ=''
+STUB_JOBS_LATER='' STUB_RUNS="$(vruns "$(vrun 9 queued)")" STUB_JOBS="$(jq -c '.jobs = [] | .total_count = 0' "$ROOT/plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json")" STUB_RUN_SEQ=''
 verify_case "a ci-status that has not started reads the status when it runs" 0 "ci-status of run 9 has not started; it reads the reviews and pr-verify's status when it runs."
 check_reran 0 "an unstarted ci-status is not re-run"
-STUB_RUNS="$(runs)"
+STUB_RUNS="$(vruns)"
 verify_case "no pr-require-checks run on the head yet" 0 "No pr-require-checks run on $HEAD yet"
 
-STUB_RUNS="$(runs "$(run 9)")" STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success)"
+STUB_RUNS="$(vruns "$(vrun 9)")" STUB_JOBS="$(vjob failure)" STUB_STATUS="$(pv_status success)"
 REVIEW_ATTEMPT=2 REVIEW_RERUNNER_ID=$STRANGER verify_case "a PR Verify run an unlisted user re-ran is not recorded" 0 "is not a listed human"
 check_unrecorded "an unlisted re-runner of PR Verify hands on the job and no record"
 REVIEW_ATTEMPT=2 REVIEW_RERUNNER_ID=$KYLE verify_case "a PR Verify run a listed human re-ran is recorded" 0 "as attempt 2."
 check_reran 1 "a listed human's PR Verify re-run hands on the record"
-STUB_PR="$(lanes_pr)"
+STUB_PR="$(vpr "$LANES_APP" Bot)"
 LANES_PROCEED=false APP_SENDER_ID=$LANES_APP verify_case "switch on: a lanes App PR is not re-run on a verdict" 0 "is not re-run; the lost-run reconciler"
 check_reran 0 "switch on: no job id or record on a verdict"
 STUB_PR="$(pr)" STUB_LANE_RUNS="$(runs "$(run 3 completed "$HEAD" "$SEC")")" STUB_JOBS="$(cijob completed)"

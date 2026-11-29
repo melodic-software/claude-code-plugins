@@ -1,4 +1,4 @@
-// test-scope: docs/upstream/* .github/workflows/maintenance-file-dead-links.yml .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
+// test-scope: docs/upstream/* .github/workflows/maintenance-file-dead-links.yml .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -1349,10 +1349,16 @@ const VERIFY_STEP = "Require a pr-verify pass on this head";
 const REVIEW_STEP = "Require both review lanes on this head";
 const VERIFY_MISSING = `#41: pr-verify has no verdict on ${HEAD} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
 const VERIFY_FAILED = `#41: pr-verify's status on ${HEAD} is failure; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
-const VERIFY_CI_STEPS = [...CI_STEPS.slice(0, -1), [REVIEW_STEP, "success"], [VERIFY_STEP, "skipped"], ["Log the API budget at the end", "success"], CI_STEPS.at(-1)];
-const verifyFailing = (...names) => ({
-  jobs: heldJobs(ciJob(VERIFY_CI_STEPS.map(([n, c]) => [n, names.includes(n) ? "failure" : n === HOLD_STEP ? "success" : c]))),
-});
+const CAPTURED_JOBS = JSON.parse(readFileSync(fileURLToPath(new URL("../../../plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json", import.meta.url)), "utf8"));
+const CAPTURED_CI = CAPTURED_JOBS.jobs.find((job) => job.name === "CI Status");
+const verifyJobs = (conclusionOf) => {
+  const steps = CAPTURED_CI.steps.flatMap((step) => (step.name === REVIEW_STEP ? [step, { ...step, name: VERIFY_STEP }] : [step]));
+  const ci = { ...CAPTURED_CI, conclusion: "failure", steps: steps.map((step, i) => ({ ...step, number: i + 1, conclusion: conclusionOf(step.name) ?? step.conclusion })) };
+  return { jobs: { ...CAPTURED_JOBS, jobs: CAPTURED_JOBS.jobs.map((job) => (job === CAPTURED_CI ? ci : job)) } };
+};
+const verifyFailing = (...names) => verifyJobs((name) => (names.includes(name) ? "failure" : undefined));
+const verifyHeld = (log, setup) =>
+  reason({ run: upstream({ conclusion: "failure" }), ...setup }, { readLog: async (id) => (id === CAPTURED_CI.id ? log : "") });
 const verifyLog = (line) =>
   [`2026-11-28T16:30:00.0000000Z ##[error]${line}`, "2026-11-28T16:30:00.0000001Z ##[error]Process completed with exit code 1."].join("\r\n");
 
@@ -1366,12 +1372,12 @@ test("the verify-hold step and its lines are the ones ci-status's step will writ
 });
 
 test("a run that failed only on the verify hold, alone or beside another hold pr-verify judges, is judged", async () => {
-  assert.equal(await held(verifyLog(VERIFY_MISSING), verifyFailing(VERIFY_STEP)), "ok");
-  assert.equal(await held(verifyLog(VERIFY_FAILED), verifyFailing(VERIFY_STEP)), "ok");
-  assert.equal(await held(verifyLog(VERIFY_FAILED.replace("failure", "error")), verifyFailing(VERIFY_STEP)), "ok");
-  assert.equal(await held(`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(HOLD_STEP, VERIFY_STEP)), "ok");
-  assert.equal(await held(`${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(CONTRACT_STEP, VERIFY_STEP)), "ok");
-  assert.equal(await held(`${logOf(PATH_HOLD)}\r\n${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(HOLD_STEP, CONTRACT_STEP, VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(verifyLog(VERIFY_MISSING), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(verifyLog(VERIFY_FAILED), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(verifyLog(VERIFY_FAILED.replace("failure", "error")), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(HOLD_STEP, VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(`${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(CONTRACT_STEP, VERIFY_STEP)), "ok");
+  assert.equal(await verifyHeld(`${logOf(PATH_HOLD)}\r\n${contractLog(DO_NOT_MERGE_LINE)}\r\n${verifyLog(VERIFY_FAILED)}`, verifyFailing(HOLD_STEP, CONTRACT_STEP, VERIFY_STEP)), "ok");
 });
 
 test("a verify-hold failure the step does not account for starts nothing", async () => {
@@ -1384,10 +1390,10 @@ test("a verify-hold failure the step does not account for starts nothing", async
     "no line": ["2026-11-28T16:30:00.0000001Z ##[error]Process completed with exit code 1.", verifyFailing(VERIFY_STEP)],
     "the line while the step passed": [`${logOf(PATH_HOLD)}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(HOLD_STEP)],
     "a failed review-lanes step": [`${verifyLog("'claude-review' is missing.")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(REVIEW_STEP, VERIFY_STEP)],
-    "the step cancelled": [verifyLog(VERIFY_MISSING), { jobs: heldJobs(ciJob(VERIFY_CI_STEPS.map(([n, c]) => [n, n === VERIFY_STEP ? "cancelled" : n === HOLD_STEP ? "success" : c]))) }],
+    "the step cancelled": [verifyLog(VERIFY_MISSING), verifyJobs((name) => (name === VERIFY_STEP ? "cancelled" : undefined))],
   };
   for (const [name, [log, setup]] of Object.entries(cases)) {
-    assert.equal(await held(log, setup), "not-a-passing-run", name);
+    assert.equal(await verifyHeld(log, setup), "not-a-passing-run", name);
   }
 });
 

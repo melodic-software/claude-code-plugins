@@ -3050,17 +3050,22 @@ test("a label hold beside a review stop is neutral: the stopped review re-runs, 
 const VERIFY_MISSING_LINE = `#1: pr-verify has no verdict on ${sha(1)} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
 const VERIFY_FAILED_LINE = `#1: pr-verify's status on ${sha(1)} is failure; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
 
+const CI_STATUS_FLOOR = fixture("annotations-floor.json")["ci-status-133584509558"];
+const capturedNote = (message) => ({ ...CI_STATUS_FLOOR.find((note) => note.annotation_level === "failure"), message });
+const CAPTURED_EXIT = capturedNote("Process completed with exit code 1.");
+
 test("a verify-hold line is a companion to a review stop, a pending review and a floor note, never a cause alone", () => {
-  const verify = [laneNote(VERIFY_FAILED_LINE), EXIT_LINE];
-  assert.equal(reviewStopsAmidGateNotes([laneNote(STOPPED_LINE), EXIT_LINE, ...verify]), true, "a review stop beside the verify hold");
+  const verify = [capturedNote(VERIFY_FAILED_LINE), CAPTURED_EXIT];
+  assert.equal(reviewStopsAmidGateNotes([capturedNote(STOPPED_LINE), CAPTURED_EXIT, ...verify]), true, "a review stop beside the verify hold");
   assert.equal(reviewStopsAmidGateNotes(verify), false, "the verify hold alone");
-  assert.equal(pendingReviewNoted([laneNote(LANE_PENDING_LINE), EXIT_LINE, laneNote(VERIFY_MISSING_LINE), EXIT_LINE]), true, "a pending review beside the verify hold");
-  assert.equal(pendingReviewNoted([laneNote(LANE_PENDING_LINE), EXIT_LINE, EXIT_LINE]), false, "a second exit with no verify hold");
-  assert.equal(pendingReviewNoted([laneNote(LANE_PENDING_LINE), EXIT_LINE, laneNote(VERIFY_MISSING_LINE), laneNote(VERIFY_FAILED_LINE), EXIT_LINE, EXIT_LINE]), false, "two verify-hold lines");
+  assert.equal(pendingReviewNoted([capturedNote(LANE_PENDING_LINE), CAPTURED_EXIT, capturedNote(VERIFY_MISSING_LINE), CAPTURED_EXIT]), true, "a pending review beside the verify hold");
+  assert.equal(pendingReviewNoted([capturedNote(LANE_PENDING_LINE), CAPTURED_EXIT, CAPTURED_EXIT]), false, "a second exit with no verify hold");
+  assert.equal(pendingReviewNoted([capturedNote(LANE_PENDING_LINE), CAPTURED_EXIT, capturedNote(VERIFY_MISSING_LINE), capturedNote(VERIFY_FAILED_LINE), CAPTURED_EXIT, CAPTURED_EXIT]), false, "two verify-hold lines");
   assert.equal(pendingReviewNoted(verify), false, "the verify hold alone");
-  assert.equal(floorNoted([laneNote(FLOOR_LINE), EXIT_LINE, ...verify]), true, "a floor note beside the verify hold");
+  assert.equal(floorNoted(CI_STATUS_FLOOR), true, "the captured ci-status floor notes");
+  assert.equal(floorNoted([...CI_STATUS_FLOOR, ...verify]), true, "a floor note beside the verify hold");
   assert.equal(floorNoted(verify), false, "the verify hold alone");
-  assert.equal(floorNoted([laneNote(FLOOR_LINE), laneNote(VERIFY_FAILED_LINE.replace("failure", "success")), EXIT_LINE]), false, "a success state is no verify-hold line");
+  assert.equal(floorNoted([...CI_STATUS_FLOOR, capturedNote(VERIFY_FAILED_LINE.replace("failure", "success")), CAPTURED_EXIT]), false, "a success state is no verify-hold line");
 });
 
 test("a follow-up tick names itself in a notice with its queued and planned counts", async (t) => {
