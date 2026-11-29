@@ -1733,35 +1733,7 @@ jobs:
         env:
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         run: |
-          files=''
-          if [ -n "$DIFF_BASE" ]; then
-            files=$(git diff --name-only "$DIFF_BASE...HEAD")
-            whole='^\.shellcheckrc$|^\.github/workflows/pr-require-checks\.yml$|^"| '
-            sourced='(^|/)lib/.*\.(sh|bash)$|-(harness|helpers)\.sh$'
-            extra=''
-            while IFS= read -r path; do
-              if [[ $path =~ $whole ]]; then
-                files=''
-                break
-              fi
-              [[ $path =~ $sourced ]] || continue
-              if [[ $path != plugins/*/* ]]; then
-                files=''
-                break
-              fi
-              plugin=${path#plugins/}
-              plugin=${plugin%%/*}
-              extra+="$(git ls-files -- "plugins/$plugin/*.sh" "plugins/$plugin/*.bash")"$'\n'
-              rc=0
-              names=$(git grep -l -w -F -e "${path##*/}" -- '*.sh' '*.bash') || rc=$?
-              if [ "$rc" -gt 1 ]; then
-                files=''
-                break
-              fi
-              extra+="$names"$'\n'
-            done <<<"$files"
-            [ -z "$files" ] || files=$(printf '%s\n%s' "$files" "$extra" | sort -u)
-          fi
+          files=$(scripts/select-shell-lint-files.sh "$DIFF_BASE") || files=''
           {
             printf 'files<<SHELL_FILES\n%s\nSHELL_FILES\n' "$files"
           } >>"$GITHUB_OUTPUT"
