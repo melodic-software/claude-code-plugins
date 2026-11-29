@@ -310,6 +310,24 @@ export const accountFrom = (text: string) => {
   return id
 }
 
+export const READ_MAX = 4 * 1024 * 1024
+
+const strayContinuationBytes = (s: string) => /^\uFFFD{0,3}/.exec(s)![0].length
+
+export const accountScan = async (read: (offset: number, length: number) => Promise<string>, at: number, size: number, max = READ_MAX) => {
+  let id: string | undefined
+  while (at < size) {
+    const length = Math.min(max, size - at)
+    const text = await read(at, length)
+    const lines = text.slice(0, text.lastIndexOf('\n') + 1)
+    id = accountFrom(lines) ?? id
+    if (lines !== '') at += new TextEncoder().encode(lines).length - 2 * strayContinuationBytes(lines)
+    else if (length === max) at += length
+    if (length < max) break
+  }
+  return { id, at }
+}
+
 export const hookRunsFrom = (text: string) =>
   text.split('\n').flatMap(line => {
     try {

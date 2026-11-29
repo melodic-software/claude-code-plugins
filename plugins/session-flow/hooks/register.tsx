@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { askedRow, band } from './observer-band.tsx'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.ts'
 import { about, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
-import { accountFrom, codify, commandKey, errorKey, type HarnessEvent, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
+import { accountScan, codify, commandKey, errorKey, type HarnessEvent, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
 import { teamLayer } from './observer-team.ts'
 
 const DAY_MS = 86_400_000
@@ -315,8 +315,6 @@ const readTeam = async ($: EngineInterface, env: Record<string, string>, user: R
   st.repoGuidance = team.guidance
 }
 
-const READ_MAX = 4 * 1024 * 1024
-
 const accountTail = async ($: EngineInterface) => {
   const path = (await $.session.info()).transcriptPath
   if (!path) return undefined
@@ -324,15 +322,8 @@ const accountTail = async ($: EngineInterface) => {
   st.transcript = path
   const { size } = await $.fs.stat(path)
   if (size < st.transcriptAt) st.transcriptAt = 0
-  let id: string | undefined
-  while (st.transcriptAt < size) {
-    const length = Math.min(READ_MAX, size - st.transcriptAt)
-    const text = (await $.fs.read(path, { offset: st.transcriptAt, length })) as string
-    const lines = text.slice(0, text.lastIndexOf('\n') + 1)
-    id = accountFrom(lines) ?? id
-    st.transcriptAt += lines === '' && length === READ_MAX ? length : new TextEncoder().encode(lines).length
-    if (length < READ_MAX) break
-  }
+  const { id, at } = await accountScan(async (offset, length) => (await $.fs.read(path, { offset, length })) as string, st.transcriptAt, size)
+  st.transcriptAt = at
   return id
 }
 

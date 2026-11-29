@@ -1,5 +1,6 @@
 import { expect } from 'claude-code/testing'
 
+import SAMPLE from './observer-harness.transcript.ts'
 import { BAND, DATA, FINDING, PROJECT, SID, type World, answer, complete, ledgerFiles, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.ts'
 
 const HARNESS = { options: { observer_harness_check: true, observer_step_check: false } }
@@ -88,7 +89,7 @@ test('after /clear the first turn of the new session is not scored as a cache mi
 })
 
 const TRANSCRIPT = '/transcripts/sess-1.jsonl'
-const org = (id: string) => `${JSON.stringify({ type: 'attachment', attachment: { type: 'credential_org', organizationUuid: id } })}\n`
+const [ORG_A, SIDECHAIN, ORG_B] = SAMPLE.split('\n').map(l => `${l}\n`) as [string, string, string]
 const twoTurns = async ($: any, between: () => void = () => {}) => {
   for (const [turnId, cacheWritten, tokens] of [['t1', 20_000, 100_000], ['t2', 160_000, 110_000]] as const) {
     if (turnId === 't2') between()
@@ -102,20 +103,21 @@ test('a rewrite after the transcript names another organization is recorded as a
   const w = world(on)
   on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
   on('session.info', () => ({ value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }))
-  w.files[TRANSCRIPT] = `{"type":"user"}\n${org('org-a-uuid')}`
+  const first = `{"type":"user","text":"café 漢字"}\n${ORG_A}`
+  w.files[TRANSCRIPT] = first
   await start($)
-  await twoTurns($, () => (w.files[TRANSCRIPT] += `${org('org-b-uuid')}{"type":"partial`))
+  await twoTurns($, () => (w.files[TRANSCRIPT] += `{"type":"user","text":"naïve"}\n${SIDECHAIN}${ORG_B}{"type":"partial`))
   expect(live(w).filter(r => r.harness === 'cache-miss')).toEqual([expect.objectContaining({ cause: 'account-switch', rewritten: 150_000 })])
   expect(live(w).find(r => r.harness === 'cache-miss')).not.toHaveProperty('finding')
   expect(ledgerFiles(w)).toEqual([])
-  expect(w.offsets).toEqual([0, `{"type":"user"}\n${org('org-a-uuid')}`.length])
+  expect(w.offsets).toEqual([0, new TextEncoder().encode(first).length])
   expect(Object.values(w.files).join('\n').replace(w.files[TRANSCRIPT]!, '')).not.toContain('org-')
 })
 
 for (const [name, info, setup] of [
   ['a denied session.info', { deny: 'privacy' }, () => {}],
   ['a missing transcript', { value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }, () => {}],
-  ['a transcript read error', { value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }, (w: World) => ((w.files[TRANSCRIPT] = org('org-a-uuid')), (w.readError = TRANSCRIPT))],
+  ['a transcript read error', { value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }, (w: World) => ((w.files[TRANSCRIPT] = ORG_A), (w.readError = TRANSCRIPT))],
 ] as const) {
   test(`with ${name} the account signal is unknown: the observer keeps working and the rewrite stays a prefix change`, HARNESS, async ($, on) => {
     const w = world(on)

@@ -1,9 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
-import { accountFrom, codify, commandKey, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, sessionCommand, type Where } from './observer-harness.ts'
+import { accountFrom, accountScan, codify, commandKey, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, type Where } from './observer-harness.ts'
 import { fixText, ledgerSection, noteFor, summarize } from './observer-live.ts'
 import { initial, readOptions, step } from './observer-machine.ts'
 import HOOK_LOG from './observer-harness.hook-log.ts'
+import TRANSCRIPT from './observer-harness.transcript.ts'
 
 const opts = (raw: Record<string, unknown> = {}) => readOptions({ observer_harness_check: true, ...raw }).options
 const WSL: Where = { repo: '/srv/repo', platform: 'wsl' }
@@ -161,17 +162,41 @@ test('compaction and idle win over an account switch, and the switch explains on
   expect(r.findings).toHaveLength(1)
 })
 
-test('accountFrom takes the last main-thread credential_org organization from transcript lines', () => {
-  const text = [
-    JSON.stringify({ type: 'attachment', attachment: { type: 'credential_org', organizationUuid: 'org-a' } }),
-    'not json credential_org',
-    JSON.stringify({ type: 'attachment', isSidechain: true, attachment: { type: 'credential_org', organizationUuid: 'org-s' } }),
-    JSON.stringify({ type: 'attachment', attachment: { type: 'credential_org', organizationUuid: 'org-b' } }),
-    JSON.stringify({ type: 'user', message: 'hi' }),
-    '',
-  ].join('\n')
-  expect(accountFrom(text)).toBe('org-b')
+test('accountFrom takes the last main-thread credential_org organization from captured transcript lines', () => {
+  const [a, sidechain, b] = TRANSCRIPT.split('\n')
+  expect(accountFrom(TRANSCRIPT)).toBe('org-b-uuid')
+  expect(accountFrom(`${b}\n${sidechain}\n`)).toBe('org-b-uuid')
+  expect(accountFrom(`${a}\nnot json credential_org\n`)).toBe('org-a-uuid')
   expect(accountFrom('{"type":"user"}\n')).toBeUndefined()
+})
+
+const bytes = (s: string) => new TextEncoder().encode(s)
+const reader = (s: string) => async (offset: number, length: number) => new TextDecoder().decode(bytes(s).slice(offset, offset + length))
+const scan = (s: string, max: number, at = 0) => accountScan(reader(s), at, bytes(s).length, max)
+
+test('accountScan reads a transcript in chunks and finds an organization in a later chunk', async () => {
+  const text = `${'{"type":"user"}\n'.repeat(60)}${TRANSCRIPT}`
+  expect(await scan(text, 600)).toEqual({ id: 'org-b-uuid', at: bytes(text).length })
+})
+
+test('accountScan skips a line longer than a chunk and still finds the organization after it', async () => {
+  const text = `{"type":"tool_result","content":"${'x'.repeat(1500)}"}\n${TRANSCRIPT}`
+  expect(await scan(text, 600)).toEqual({ id: 'org-b-uuid', at: bytes(text).length })
+})
+
+test('accountScan counts bytes, not characters, across non-ASCII lines and chunks that start inside a character', async () => {
+  const [a, , b] = TRANSCRIPT.split('\n')
+  for (const max of [601, 604, 607, 610, 613]) {
+    const text = `${a}\n{"type":"user","text":"${'é漢😀'.repeat(200)}"}\n${b}\n`
+    expect(await scan(text, max)).toEqual({ id: 'org-b-uuid', at: bytes(text).length })
+  }
+})
+
+test('accountScan stops before a partial last line and resumes from there', async () => {
+  const [a, , b] = TRANSCRIPT.split('\n')
+  const head = `${a}\n`
+  expect(await scan(`${head}${b}`, READ_MAX)).toEqual({ id: 'org-a-uuid', at: bytes(head).length })
+  expect(await scan(`${head}${b}\n`, READ_MAX, bytes(head).length)).toEqual({ id: 'org-b-uuid', at: bytes(`${head}${b}\n`).length })
 })
 
 test('a tool failing the same way observer_loop_repeat times in a row is reported once as a loop', () => {

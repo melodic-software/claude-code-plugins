@@ -66,11 +66,11 @@ export const world = (on: any, env: Record<string, string> = {}, hasProcess = tr
     if (!(e.path in w.files) || e.path === w.readError) throw new Error(`ENOENT: ${e.path}`)
     if (e.offset !== undefined) w.offsets.push(e.offset)
     const from = e.offset ?? 0
-    return { value: w.files[e.path]!.slice(from, e.length === undefined ? undefined : from + e.length) }
+    return { value: new TextDecoder().decode(new TextEncoder().encode(w.files[e.path]!).slice(from, e.length === undefined ? undefined : from + e.length)) }
   })
   on('fs.stat', ($: unknown, e: { path: string }) => {
     if (!(e.path in w.files)) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file', size: w.files[e.path]!.length, mtimeMs: 1_791_050_400_000 } }
+    return { value: { kind: 'file', size: new TextEncoder().encode(w.files[e.path]!).length, mtimeMs: 1_791_050_400_000 } }
   })
   on('fs.write', ($: unknown, e: { path: string; text: string }) => {
     if (e.path in w.files) w.rewrites.push(e.path)
