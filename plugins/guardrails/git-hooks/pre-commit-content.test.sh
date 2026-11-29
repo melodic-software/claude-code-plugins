@@ -135,6 +135,22 @@ expect "--worktree: a token in an untracked file holding a NUL byte blocks" 1 \
   "$(git -C "$REPO" rm -q --cached blob.bin && rc_of "$REPO" --worktree)"
 
 new_repo
+printf 'line one\nline two\n\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
+{
+  printf 'x%.0s' {1..8000}
+  printf '\0\ntoken=%s\n' "$FAKE_GHP"
+} >"$REPO/late.dat"
+printf 'MZ\0\0token=%s' "$FAKE_GHP" >"$REPO/a.bin"
+printf '' >"$REPO/empty.md"
+printf 'see %s' "$FAKE_LINUX" >"$REPO/tail.md"
+git -C "$REPO" add notes.md late.dat a.bin empty.md tail.md
+expect "one batch reads text, NUL-holding, empty and unterminated files alike" "1|a.bin:1: secret or credential pattern: GitHub PAT
+late.dat:2: secret or credential pattern: GitHub PAT
+notes.md:4: secret or credential pattern: GitHub PAT
+tail.md:1: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
+new_repo
 if printf 'token=%s\n' "$FAKE_GHP" 2>/dev/null >"$REPO/a\"b.txt"; then
   git -C "$REPO" add -- "a\"b.txt"
   expect "a token in a file whose name git quotes blocks" 1 "$(rc_of "$REPO")"
@@ -370,7 +386,7 @@ FAKE_MAC="${SL}Users${SL}alice${SL}projects${SL}demo"
 # shellcheck disable=SC2016 # each marker is literal program text
 for c in \
   'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
-  'the added-lines filter|want=|token=%s\n' \
+  'the added-lines filter|left == 1|token=%s\n' \
   'the findings filter|match($0, /:[0-9]+: /)|token=%s\n' \
   'the path findings|tag=|see '"$FAKE_LINUX"' here %.0s\n' \
   'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"' %.0s\n' \

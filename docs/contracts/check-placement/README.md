@@ -515,6 +515,7 @@ copies of `hook-utils.sh`), 45 files (`5fdcd660b4`, 24 `.mjs`, 12 workflows); 28
 | spelling `lint` | pre-commit | 0.06 s; 0.13 s; 0.86 s; 0.36 s | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
 | markdown-format `format` and `lint`, measured as one entry | pre-commit | 0.01 s; 0.40 s; 0.35 s; 0.55 s | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
 | guardrails `pre-commit-content` | pre-commit | 0.06 s; 0.14 s; 0.39 s; 0.37 s | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
+| guardrails `pre-commit-content` and `pre-push-content`, files read in one `git cat-file --batch` (before; after) | pre-commit; pre-push | 0.81 s; 0.28 s (pre-commit), 0.81 s; 0.27 s (pre-push), p50 of 5 | 86 files | Linux, WSL2, 24 CPUs | 2026-11-29 |
 | actionlint `lint` | pre-commit | 0.01 s; 0.01 s; 0.01 s; 0.10 s | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
 | instruction-placement `index-check` | pre-commit | 0.03 s on every sample | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
 | javascript-format, python-format, go-format, powershell-format entries, each plugin's then one entry | pre-commit | 0.01-0.02 s each on every sample (no file of their types, or a few `.mjs`) | 1; 10; 44; 45 files | Linux, WSL2, 24 CPUs | 2026-11-16 |
@@ -531,6 +532,7 @@ copies of `hook-utils.sh`), 45 files (`5fdcd660b4`, 24 `.mjs`, 12 workflows); 28
 | `scripts/check-cost-figures.sh --check` (before; after) | pre-PR check and CI | 20.1 s; 7.1 s | whole tree | Windows, Git Bash | 2026-11-21 |
 | `scripts/check-as-of-recheck.sh --check` (before; after) | pre-PR check and CI | 6.5 s; 3.1 s | whole tree | Windows, Git Bash | 2026-11-21 |
 | guardrails `pre-push-content` | pre-push | 0.54 s (3 files); 0.67 s (32 files) | `8da0aa01d2`; `81495b571d` | Windows, Git Bash | 2026-11-21 |
+| guardrails `pre-commit-content` and `pre-push-content`, files read in one `git cat-file --batch` (before; after) | pre-commit; pre-push | 9.91 s; 3.27 s (pre-commit), 11.09 s; 3.50 s (pre-push), p50 of 5; 1 file about 1.0-1.2 s either way | 86 files | Windows, Git Bash (`git 2.56.0.windows.4`) | 2026-11-29 |
 | guardrails `reference-verify` | pre-PR check (moved from pre-push) | 43.6-66.8 s (3 files); 47.5 s (32 files) | `8da0aa01d2`; `81495b571d` | Windows, Git Bash | 2026-11-21 |
 
 On Linux WSL2, `reference-verify` took 1.25 s on the 28-file sample and 10.6 s on 44 files,
