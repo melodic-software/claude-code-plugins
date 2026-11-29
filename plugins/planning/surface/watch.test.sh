@@ -7,8 +7,14 @@ export WATCH_ID=suite
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 pass=0
 fail=0
-ok() { echo "ok: $1"; pass=$((pass + 1)); }
-bad() { echo "FAIL: $1"; fail=$((fail + 1)); }
+ok() {
+  echo "ok: $1"
+  pass=$((pass + 1))
+}
+bad() {
+  echo "FAIL: $1"
+  fail=$((fail + 1))
+}
 
 py=$(command -v python3 || command -v python)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/iv-watch.XXXXXX")

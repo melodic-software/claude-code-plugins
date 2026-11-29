@@ -1468,7 +1468,7 @@ test("pr-unblock.yml: address-feedback-select hands the head step's PR read to t
   const file = (step) => /^ {8}PULL_FILE: (.+)$/m.exec(actionStepBlock("select-pr-unblock-activity", step).join("\n"))?.[1];
   assert.match(file("Read the PR head") ?? "", /^\$\{\{ runner\.temp \}\}\/pr-head\.json$/);
   assert.equal(file("Select the review threads"), file("Read the PR head"));
-  assert.match(HEAD_SCRIPT, /^  printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
+  assert.match(HEAD_SCRIPT, /^ {4}printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
 });
 
 const HEAD_SCRIPT = readFileSync(new URL("./check-pr-head.sh", import.meta.url), "utf8");
@@ -1493,8 +1493,8 @@ function placeReader(dir) {
 for (const job of ["resolve-conflicts-select", "sync-shared-copies-select", "address-feedback-select", "review-dependency-select", "fix-test-scope-select"]) {
   test(`pr-unblock.yml: ${job} reads the PR head through the shared helper from the default branch checkout`, () => {
     const activity = headRun(job).split(" ").at(-1);
-    const branch = new RegExp(`^${activity}\\)\\n([\\s\\S]*?)^  ;;$`, "m").exec(HEAD_SCRIPT)?.[1] ?? "";
-    assert.match(branch, /^ {2}read_pr_fields "\$PR_NUMBER" '[^']+' \|\| exit 1$/m, `${activity} reads through read_pr_fields`);
+    const branch = new RegExp(`^ {2}${activity}\\)\\n([\\s\\S]*?)^ {4};;$`, "m").exec(HEAD_SCRIPT)?.[1] ?? "";
+    assert.match(branch, /^ {4}read_pr_fields "\$PR_NUMBER" '[^']+' \|\| exit 1$/m, `${activity} reads through read_pr_fields`);
     assert.match(HEAD_SCRIPT, /^\. \.base\/\.github\/scripts\/pr-unblock\/read-pr-head\.bash$/m);
     assert.doesNotMatch(HEAD_SCRIPT, /^ *\{ read .*< <\(gh api/m);
   });
