@@ -14,6 +14,7 @@ The suite is executed by validate-cases.test.sh, which run-plugin-tests.sh
 discovers. Run it directly with: python3 test_validate_cases.py
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -359,14 +360,54 @@ class PrecedenceFixture(ValidatorTestCase):
 
 
 class UnparsedFixture(ValidatorTestCase):
-    def test_block_scalar_fails_closed(self):
+    def test_block_scalars_load(self):
+        self.case(
+            "block-scalars",
+            prompt="""\
+            ---
+            description: >
+              A folded
+              description.
+            append_system_prompt: |
+              Two lines
+              of system prompt.
+            ---
+
+            Do the thing.
+            """,
+            graders={
+                "judged": """\
+                ---
+                type: llm
+                criteria: |
+                  Names conftest.py.
+                  # Stays under 100 words.
+                ---
+                """,
+                "names-conftest": """\
+                ---
+                type: regex
+                pattern: |-
+                  conftest\\.py
+                ---
+                """,
+            },
+        )
+        self.samples(
+            "block-scalars",
+            "names-conftest",
+            passing=["edit conftest.py"],
+            failing=["edit conftestXpy"],
+        )
+        self.assert_clean(self.validate_without_node())
+
+    def test_malformed_block_scalar_header_fails_closed(self):
         self.case(
             "unparsed-block-scalar",
             prompt="""\
             ---
-            append_system_prompt: |
-              Two lines
-              of system prompt.
+            append_system_prompt: |x
+              Two lines.
             ---
 
             Do the thing.
@@ -825,6 +866,21 @@ class GraderLookAtFixture(ValidatorTestCase):
         self.assertNotIn("FAIL", result.stdout)
         self.assertNotIn("is not a value", result.stdout)
 
+    def test_an_undocumented_match_value_fails(self):
+        self.case(
+            "bad-match",
+            prompt=CLEAN_PROMPT,
+            graders={
+                "boolean": regex_grader("TODO", "match: false\n"),
+                "spelled": regex_grader("ok", 'match: "count:two"\n'),
+            },
+        )
+        self.assert_fail(
+            self.validate_without_node(),
+            'bad-match/graders/boolean.md: match "false" is not a value',
+            'bad-match/graders/spelled.md: match "count:two" is not a value',
+        )
+
 
 class CleanFixture(ValidatorTestCase):
     def test_clean_case_exits_zero(self):
@@ -1232,6 +1288,19 @@ class PluginsContainment(ValidatorTestCase):
 
     def test_nested_stub_inside_the_case_passes(self):
         self.assert_clean(self.plugins_case('["../..", "stubs/speech"]'))
+
+    def test_eval_directory_covering_the_case_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", ".."]'),
+            'plugins entry ".." is not loadable: a second plugin must sit',
+        )
+
+    def test_plugins_beside_the_suite_pass(self):
+        self.assert_clean(self.plugins_case('["../../plugins/a", "../../plugins/b"]'))
+
+    def test_stub_in_the_plugin_outside_the_suite_passes(self):
+        write(Path(self._tmp) / ".claude-plugin" / "plugin.json", '{"name": "x"}')
+        self.assert_clean(self.plugins_case('["../..", "../../stubs/b"]'))
 
     def test_manifest_sets_the_root(self):
         write(Path(self._tmp) / ".claude-plugin" / "plugin.json", '{"name": "x"}')
@@ -2062,6 +2131,60 @@ class StaleReferences(ValidatorTestCase):
         self.ref_case(prompt_line="/demo:gone go", tags="[demo:gone]")
         result = self.validate_without_node()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+
+def load_validator():
+    spec = importlib.util.spec_from_file_location("validate_cases", str(SCRIPT))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class BlockScalars(unittest.TestCase):
+    """Expected values are the YAML 1.2.2 spec's, chapter 8.1."""
+
+    parse = staticmethod(load_validator().parse_yaml)
+
+    def test_chomping_indicators(self):
+        self.assertEqual(
+            {"strip": "text", "clip": "text\n", "keep": "text\n\n", "after": 1},
+            self.parse(
+                "strip: |-\n  text\nclip: |\n  text\n\nkeep: |+\n  text\n\nafter: 1\n"
+            ),
+        )
+
+    def test_folding_keeps_more_indented_lines_and_blank_lines(self):
+        self.assertEqual(
+            {
+                "folded": "\nfolded line\nnext line\n  * bullet\n\n  * list\n"
+                "  * lines\n\nlast line\n"
+            },
+            self.parse(
+                "folded: >\n\n  folded\n  line\n\n  next\n  line\n    * bullet\n\n"
+                "    * list\n    * lines\n\n  last\n  line\n\n# Comment\n"
+            ),
+        )
+
+    def test_literal_keeps_comment_lines_and_inner_indentation(self):
+        self.assertEqual(
+            {"literal": "# not a comment\n  indented\nbase\n"},
+            self.parse("literal: |\n  # not a comment\n    indented\n  base\n"),
+        )
+
+    def test_indentation_indicator_sets_the_content_indent(self):
+        self.assertEqual(
+            {"value": "  indented\nbase\n"},
+            self.parse("value: |2\n    indented\n  base\n"),
+        )
+
+    def test_block_scalar_inside_a_grader_list_entry(self):
+        self.assertEqual(
+            {"graders": [{"name": "j", "criteria": "One\nTwo\n", "type": "llm"}]},
+            self.parse(
+                "graders:\n  - name: j\n    criteria: |\n      One\n      Two\n"
+                "    type: llm\n"
+            ),
+        )
 
 
 class PilotSuite(unittest.TestCase):

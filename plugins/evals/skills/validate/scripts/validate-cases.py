@@ -43,9 +43,9 @@ Exit codes:
     1  at least one FAIL finding
     2  usage error, or the eval dir is missing or unreadable
 
-The YAML this reads is a bounded subset: scalars, quoted scalars, flow lists and
-flow mappings, block lists including lists of mappings, and block mappings three
-levels deep. Anything outside it is reported as `frontmatter not parsed
+The YAML this reads is a bounded subset: scalars, quoted scalars, literal (`|`)
+and folded (`>`) block scalars, flow lists and flow mappings, block lists
+including lists of mappings, and block mappings three levels deep. Anything outside it is reported as `frontmatter not parsed
 (<construct>)` at FAIL, never waved through at exit 0: a validator must not
 green-light input it did not read. Simplify the file, or run the CLI, which
 carries the full parser.
@@ -117,13 +117,21 @@ different engine, an ECMAScript edition changes either section, or Claude Code
 ships on a runtime other than Bun.
 
 Drift record. CLAIM: a grader or `prompt.md` whose frontmatter holds `---`
-on a line other than its two delimiter lines is a FAIL naming the line. This
-is stricter than the loader may need: which split rule the binary uses is not
-verified, so the check catches every `---` instead of copying an unknown rule.
-BASIS: in the #6598 measured pass on Claude Code 2.1.316, a grader whose regex
+on a line other than its two delimiter lines is a FAIL naming the line. BASIS:
+in the #6598 measured pass on Claude Code 2.1.316, a grader whose regex
 `pattern` held `\\|---\\|` produced 0 runs with `invalid YAML frontmatter: YAML
-Parse error: Unexpected EOF`. AS OF: 2026-11-03. Recheck when the loader's
-split rule is read out of a release, and narrow the check to that rule.
+Parse error: Unexpected EOF`; the frontmatter split in Claude Code 2.1.332 is
+`/^---\\s*\\n([\\s\\S]*?)---\\s*\\n?/`, which ends the frontmatter at the first
+`---` anywhere, mid-line included. AS OF: 2026-11-29. Recheck when a release
+changes that split.
+
+Drift record. CLAIM: a regex `match` must be `contains`, `not_contains` or
+a `count:N` string; any other value, such as `match: false`, is a FAIL
+naming the file. BASIS: the regex row of
+https://code.claude.com/docs/en/plugin-evals#grader-types, and the regex
+grader schema in Claude Code 2.1.332, a strict union of those two names and
+a string matching `^count:\\d+$`. AS OF: 2026-11-29. Recheck when that row
+names another mode.
 
 Drift record. CLAIM: a regex `target` or an llm `focus` must be
 `last_message`, `trace`, `files`, `mock_calls` or `{ source: file, path:
@@ -229,6 +237,9 @@ LOOK_AT_FIELD = {"regex": "target", "llm": "focus"}
 LOOK_AT_NAMES = ("last_message", "trace", "files", "mock_calls")
 LOOK_AT_MESSAGE = " | ".join(LOOK_AT_NAMES) + " | { source: file, path: <path> }"
 
+MATCH_NAMES = ("contains", "not_contains")
+MATCH_MESSAGE = " | ".join(MATCH_NAMES) + " | count:N"
+
 READ_ONLY_TOOLS = frozenset(
     [
         "Read",
@@ -272,6 +283,11 @@ ESCAPES = {"\\": "\\", '"': '"', "/": "/", "n": "\n", "t": "\t", "r": "\r"}
 
 ENV_KEY = re.compile(r"^EVAL_[A-Z0-9_]*$")
 KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.\-]*)[ \t]*:(?:[ \t]+(.*))?$")
+BLOCK_HEADER = re.compile(
+    r"^(?P<style>[|>])"
+    r"(?:(?P<indent_a>[1-9])(?P<chomp_a>[-+])?|(?P<chomp_b>[-+])(?P<indent_b>[1-9])?)?"
+    r"(?:[ \t]+#.*)?$"
+)
 INT_SCALAR = re.compile(r"^[-+]?[0-9]+$")
 FLOAT_SCALAR = re.compile(r"^[-+]?[0-9]*\.[0-9]+$")
 
@@ -352,8 +368,14 @@ class Unmirrored(Exception):
 
 
 def _prepare(text):
+    """Indented lines with comments and blanks dropped, each block scalar
+    folded into its header line as the double-quoted scalar it reads as."""
+    raw_lines = text.splitlines()
     prepared = []
-    for raw in text.splitlines():
+    index = 0
+    while index < len(raw_lines):
+        raw = raw_lines[index]
+        index += 1
         stripped = raw.strip()
         if not stripped or stripped.startswith("#"):
             continue
@@ -364,8 +386,110 @@ def _prepare(text):
             raise ParseError("document marker")
         if stripped.startswith("<<:"):
             raise ParseError("merge key")
-        prepared.append((len(raw) - len(body), stripped))
+        indent = len(raw) - len(body)
+        block = _block_header(indent, stripped)
+        if block is not None:
+            head, header, parent = block
+            value, index = _read_block_scalar(raw_lines, index, parent, header)
+            stripped = head + _double_quoted(value)
+        prepared.append((indent, stripped))
     return prepared
+
+
+def _block_header(indent, stripped):
+    """(text before the indicator, header match, parent indent) for a line
+    whose value is a block scalar, else None."""
+    head, rest, parent = "", stripped, indent
+    if stripped == "-" or stripped.startswith("- "):
+        rest = stripped[1:].lstrip(" ")
+        head = stripped[: len(stripped) - len(rest)]
+    key = KEY_LINE.match(rest)
+    if key:
+        if key.group(2) is None:
+            return None
+        if head:
+            parent = indent + len(head)
+        head += rest[: key.start(2)]
+        rest = key.group(2)
+    header = BLOCK_HEADER.match(rest)
+    if header is None:
+        return None
+    return head, header, parent
+
+
+def _read_block_scalar(lines, index, parent, header):
+    """The value of the block scalar whose content starts at lines[index], and
+    the index of the first line after it, per YAML 1.2.2 chapter 8.1."""
+    digit = header.group("indent_a") or header.group("indent_b")
+    chomp = header.group("chomp_a") or header.group("chomp_b") or ""
+    content_indent = parent + int(digit) if digit else None
+    end = index
+    while end < len(lines):
+        line = lines[end]
+        if line.strip():
+            width = len(line) - len(line.lstrip(" "))
+            if content_indent is None:
+                if width <= parent:
+                    break
+                content_indent = width
+            elif width < content_indent:
+                break
+        end += 1
+    if content_indent is None:
+        return "", end
+    texts = [
+        None
+        if not line.strip() and len(line) <= content_indent
+        else line[content_indent:]
+        for line in lines[index:end]
+    ]
+    trailing = 0
+    while trailing < len(texts) and texts[len(texts) - 1 - trailing] is None:
+        trailing += 1
+    texts = texts[: len(texts) - trailing]
+    if not texts:
+        return ("\n" * trailing if chomp == "+" else ""), end
+    if header.group("style") == "|":
+        value = "\n".join("" if text is None else text for text in texts)
+    else:
+        value = _fold(texts)
+    if chomp == "-":
+        return value, end
+    if chomp == "+":
+        return value + "\n" * (1 + trailing), end
+    return value + "\n", end
+
+
+def _fold(texts):
+    folded = ""
+    previous = None
+    empty = 0
+    for text in texts:
+        if text is None:
+            empty += 1
+            continue
+        if previous is None:
+            folded += "\n" * empty
+        elif previous.startswith((" ", "\t")) or text.startswith((" ", "\t")):
+            folded += "\n" * (1 + empty)
+        else:
+            folded += "\n" * empty if empty else " "
+        folded += text
+        previous = text
+        empty = 0
+    return folded
+
+
+def _double_quoted(value):
+    for char, escape in (
+        ("\\", "\\\\"),
+        ('"', '\\"'),
+        ("\n", "\\n"),
+        ("\t", "\\t"),
+        ("\r", "\\r"),
+    ):
+        value = value.replace(char, escape)
+    return '"%s"' % value
 
 
 def _scalar(text):
@@ -859,33 +983,45 @@ def containment_root(eval_dir):
         here = parent
 
 
-def check_plugins(case_dir, root, value, case, path, findings):
+def _within(parent, path):
+    return os.path.commonpath([parent, path]) == parent
+
+
+def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
     """FAIL a `plugins` entry the binary refuses at load: one outside the
-    containment root, or one inside it that is neither the root itself nor a
-    subdirectory of the case. Containment rule source: the "Run the plugin eval" step log of
+    containment root, or one inside the eval directory or covering the case
+    that is neither the root itself nor a subdirectory of the case. An entry
+    elsewhere under the root, such as a sibling plugin, loads. Containment
+    rule source: the "Run the plugin eval" step log of
     https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524
-    (as of 2026-11-04); recheck when the CLI's containment-root message changes."""
+    (as of 2026-11-04), and the case loader of Claude Code 2.1.332, which
+    refuses only entries under the eval directory that do not sit in their
+    own case subdirectory (as of 2026-11-29); recheck when the CLI's
+    containment-root message changes."""
     if not isinstance(value, list):
         return
     real_root = os.path.realpath(root)
     real_case = os.path.realpath(case_dir)
+    real_eval = os.path.realpath(eval_dir)
     for entry in value:
         if not isinstance(entry, str):
             continue
         target = os.path.realpath(os.path.join(case_dir, entry))
-        if os.path.commonpath([real_root, target]) != real_root:
+        if not _within(real_root, target):
             message = (
                 "it resolves outside the plugin under evaluation, and only "
                 "plugins under it load from a case"
             )
         elif target == real_root or (
-            target != real_case and os.path.commonpath([real_case, target]) == real_case
+            target != real_case and _within(real_case, target)
         ):
+            continue
+        elif not _within(real_eval, target) and not _within(target, real_case):
             continue
         else:
             message = (
                 "a second plugin must sit in a subdirectory of the case's own "
-                "directory; only the plugin under evaluation loads from elsewhere"
+                "directory when it lies inside the eval directory or covers the case"
             )
         findings.append(
             Finding(
@@ -1100,6 +1236,16 @@ def valid_look_at(value):
     return value in LOOK_AT_NAMES
 
 
+def valid_match(value):
+    return isinstance(value, str) and (
+        value in MATCH_NAMES or COUNT_MATCH.match(value) is not None
+    )
+
+
+def yaml_text(value):
+    return value if isinstance(value, str) else json.dumps(value)
+
+
 def check_grader(case, path, options, findings):
     kind = options.get("type")
     if kind not in GRADER_TYPES:
@@ -1155,6 +1301,16 @@ def check_grader(case, path, options, findings):
                 path,
                 '%s "%s" is not a value `claude plugin eval` accepts (%s)'
                 % (field, looks_at, LOOK_AT_MESSAGE),
+            )
+        )
+    if kind == "regex" and "match" in options and not valid_match(options["match"]):
+        findings.append(
+            Finding(
+                "FAIL",
+                case,
+                path,
+                'match "%s" is not a value `claude plugin eval` accepts (%s)'
+                % (yaml_text(options["match"]), MATCH_MESSAGE),
             )
         )
     if looks_at == "files":
@@ -1873,8 +2029,9 @@ def check_samples(case, graders, samples, findings):
 
 
 def analyze_case(
-    case_dir, case, findings, plugin_root, containment, references, js_jobs_out
+    case_dir, case, findings, eval_dir, containment, references, js_jobs_out
 ):
+    plugin_root = os.path.dirname(eval_dir)
     fields = {}
     tags = None
     tag_sources = []
@@ -1990,7 +2147,7 @@ def analyze_case(
         check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings)
     if containment is not None and "plugins" in fields:
         value, path = fields["plugins"]
-        check_plugins(case_dir, containment, value, case, path, findings)
+        check_plugins(case_dir, containment, eval_dir, value, case, path, findings)
 
     graders = collect_graders(case_dir, case, yaml_data, findings)
     if references is not None:
@@ -2075,9 +2232,7 @@ def validate(eval_dir):
     jobs = []
     for case_dir in cases:
         case = os.path.relpath(case_dir, eval_dir).replace(os.sep, "/")
-        analyze_case(
-            case_dir, case, findings, os.path.dirname(eval_dir), root, references, jobs
-        )
+        analyze_case(case_dir, case, findings, eval_dir, root, references, jobs)
     check_js_engine(jobs, findings)
 
     findings.sort(key=Finding.sort_key)

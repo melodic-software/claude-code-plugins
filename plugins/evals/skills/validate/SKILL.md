@@ -42,8 +42,9 @@ sharing a name, a non-positive `weight`, `runs` / `max_turns` / `timeout_seconds
 supplies both), a case with no prompt (`prompt.md` body or `execution.prompt`), a grader missing an
 option its type requires, a grader or `prompt.md` whose frontmatter holds `---` on a line other
 than its two delimiter lines (the binary cannot load the file; spell it `-{3}` in a regex), a
-`plugins` entry that resolves outside the plugin under evaluation or, inside it, to anything but
-the plugin itself or a subdirectory of the case (see the containment record below), and a
+`plugins` entry that resolves outside the plugin under evaluation or, inside the eval directory, to
+anything but a subdirectory of the case (see the containment record below), a regex `match` other
+than `contains`, `not_contains` or `count:N`, and a
 `schema_version` that is not a quoted version string or whose major is newer than the binary
 supports. The complete sets the script checks, so a question about a key or a type is answered
 here without opening the script:
@@ -169,13 +170,13 @@ run feeds the judge, and that run is the operator's to start.
 
 ## When the parser stops
 
-The script reads a bounded YAML subset: scalars, quoted scalars, flow lists and mappings, block
-lists including lists of mappings, and block mappings three levels deep. An anchor, an alias, a tag,
-a block scalar, a merge key, tab indentation, a nested sequence in either spelling, a backslash
-escape outside `\\`, `\"`, `\/`, `\n`, `\t`, `\r`, or nesting past three levels is reported as
-`frontmatter not parsed (<construct>)` at FAIL, never waved through at exit 0, because a validator
-that green-lights input it could not read is worse than no validator. Simplify the file, or run the
-CLI, which carries the full parser.
+The script reads a bounded YAML subset: scalars, quoted scalars, literal (`|`) and folded (`>`)
+block scalars, flow lists and mappings, block lists including lists of mappings, and block mappings
+three levels deep. An anchor, an alias, a tag, a malformed block scalar header, a merge key, tab
+indentation, a nested sequence in either spelling, a backslash escape outside `\\`, `\"`, `\/`,
+`\n`, `\t`, `\r`, or nesting past three levels is reported as `frontmatter not parsed (<construct>)`
+at FAIL, never waved through at exit 0, because a validator that green-lights input it could not
+read is worse than no validator. Simplify the file, or run the CLI, which carries the full parser.
 
 ## Mirroring record
 
@@ -192,15 +193,17 @@ The load-time FAIL findings match what the binary rejects when it loads a case, 
   one value.
 
 The `plugins` check takes the plugin under evaluation as the nearest directory at or above the
-suite with a plugin manifest, else the suite's parent. A case that needs a second plugin loads a
-stand-in from a subdirectory of its own directory; a stub shared between cases does not load.
+suite with a plugin manifest, else the suite's parent. A second plugin elsewhere under that root,
+outside the eval directory, loads; one inside the eval directory loads only from a subdirectory of
+the case's own directory, so a stub shared between cases does not load.
 
 - **Pointer**: the CLI's load refusal for a `plugins` entry outside its containment root, in the
   "Run the plugin eval" step log of
   <https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524>; its refusal
   of a stub shared between cases, in the Fix section of
-  <https://github.com/melodic-software/claude-code-plugins/pull/13376>.
-- **As of**: 2026-11-04
+  <https://github.com/melodic-software/claude-code-plugins/pull/13376>; the case loader of Claude
+  Code 2.1.332, which applies that refusal only to entries under the eval directory.
+- **As of**: 2026-11-29
 - **Recheck trigger**: a Claude Code release that changes that refusal message or how the
   containment root is chosen.
 
