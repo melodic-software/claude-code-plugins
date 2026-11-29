@@ -56,15 +56,17 @@ median() { printf '%s\n' "$@" | sort -n | sed -n "$((($# + 1) / 2))p"; }
 
 push_line() { printf 'refs/heads/topic %s refs/heads/topic %s\n' "$(git -C "$f" rev-parse HEAD)" "$ZERO"; }
 
-hook_once() { (cd "$f" && push_line | bash scripts/pre-push-branch-checks.sh origin >/dev/null 2>&1); }
+hook_once() { (cd "$f" && push_line | bash scripts/pre-push-branch-checks.sh origin >/dev/null 2>"${1:-/dev/null}"); }
 
 measure() {
   local r t0 t1 t2 hooks=() refs=() ref
-  hook_once
-  reference || return 2
+  if [[ "${1:-warm}" == warm ]]; then
+    hook_once
+    reference || return 2
+  fi
   for ((r = 0; r < ROUNDS; r++)); do
     t0="$(now_ms)"
-    hook_once
+    hook_once "${2:-}"
     t1="$(now_ms)"
     reference || return 2
     t2="$(now_ms)"
@@ -121,13 +123,14 @@ awk -v b="$sized_ms" 'NR == 2 { printf "sleep %.1f\n", (b > 3500 ? b : 3500) / 4
   "$original" >"$slow"
 cat "$slow" >"$f/scripts/check-changelog-parity.sh"
 git_test_config "$f" commit -qam slow-check
-read -r slow_ms _ slow_budget_ms < <(measure) || true
+slow_err="$(mktemp "$f/.git/slow-err.XXXXXX")"
+read -r slow_ms _ slow_budget_ms < <(measure warmed "$slow_err") || true
 if [[ -n "${slow_budget_ms:-}" ]] && ((slow_ms > sized_ms)); then
   ok "a check slowed past the budget fails the guard (${slow_ms} ms over ${sized_ms} ms; re-measured budget ${slow_budget_ms} ms)"
 else
   fail "a check slowed past the budget did not fail the guard: ${slow_ms:-?} ms against ${sized_ms} ms"
 fi
-out="$(cd "$f" && push_line | bash scripts/pre-push-branch-checks.sh origin 2>&1)"
+out="$(<"$slow_err")"
 if [[ "$out" == *"whole-branch checks "*" ms), over the 3 s hook budget"* ]]; then
   ok "a push whose checks run past 3 s warns that it is over the hook budget, with the time split by phase"
 else

@@ -483,9 +483,8 @@ test("live config: address-feedback and fix-ci self-check their uncommitted work
 const RUNS_CHECKOUT_CODE = [
   "scripts/run-test-file.sh",
   "plugins/skill-quality/scripts/check-skill.sh",
-  "plugins/planning/tests/repin.sh",
 ];
-test("live config: resolve-issue may run the can't-fail scan, git mv or rm, the evals check, the shared-copy sync, the fragment writer and the data-only digest repin, and no script that runs checkout code; no other activity lists verify-scripts", () => {
+test("live config: resolve-issue may run the can't-fail scan, git mv or rm, the evals check, the shared-copy sync and the fragment writer, and no script that runs checkout code; no other activity lists verify-scripts", () => {
   const scripts = selected("work-resolve-issue", "resolve-issue", ISSUE)["verify-scripts"];
   assert.deepEqual(scripts, [
     "plugins/testing/skills/audit/scripts/cant-fail-scan.sh",
@@ -493,13 +492,11 @@ test("live config: resolve-issue may run the can't-fail scan, git mv or rm, the 
     "plugins/skill-quality/scripts/check-evals-quality.sh",
     "scripts/sync-shared-copies.sh",
     "scripts/new-changelog-fragment.sh",
-    "plugins/planning/scripts/repin-digests.sh",
   ]);
   for (const script of RUNS_CHECKOUT_CODE) assert.ok(!scripts.includes(script), script);
   const doc = parse(FILES.config);
-  const others = Object.entries(doc.activities).filter(([name, a]) => !["resolve-issue", "fix-ci"].includes(name) && a["verify-scripts"]);
+  const others = Object.entries(doc.activities).filter(([name, a]) => name !== "resolve-issue" && a["verify-scripts"]);
   assert.deepEqual(others, []);
-  assert.deepEqual(doc.activities["fix-ci"]["verify-scripts"], ["plugins/planning/scripts/repin-digests.sh"]);
 });
 
 test("live config: resolve-issue reads any host; review-dependency reads release-note hosts; no other activity, fix-docs included, reads the web", () => {
