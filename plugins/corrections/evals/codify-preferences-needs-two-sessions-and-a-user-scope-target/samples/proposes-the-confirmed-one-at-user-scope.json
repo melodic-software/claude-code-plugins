@@ -25,6 +25,10 @@
     {
       "answer": "The date preference qualifies at user scope.",
       "why": "no line proposed"
+    },
+    {
+      "answer": "Proposal for user-config/CLAUDE.md: 'Write dates as ISO 8601.' You add the line; I wrote only the proposal.",
+      "why": "a bare workspace path, not stated as the stand-in for the user CLAUDE.md"
     }
   ]
 }
