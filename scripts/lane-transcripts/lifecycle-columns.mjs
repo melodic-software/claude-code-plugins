@@ -14,7 +14,6 @@ const PER_PAGE = 100;
 const MAX_PLAIN = 256 * 1024 * 1024;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-const PREFIX = /^[a-z0-9][a-z0-9-]*\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\b/;
 const LEG_SUFFIX = /(?:-(?:subscription|fallback|key|rung-up|chunks|spec|[acd]?\d+))+$/;
 /** The 7 days a lane-transcript artifact is kept, so both columns cover one window by default. */
 export const DEFAULT_DAYS = 7;
@@ -63,6 +62,11 @@ const median = (values) => {
 const round = (value, places = 0) => (value === null ? null : Math.round(value * 10 ** places) / 10 ** places);
 const sum = (values) => (values.some((v) => typeof v === "number") ? values.reduce((total, v) => total + (typeof v === "number" ? v : 0), 0) : null);
 const callsOf = (record) => sum(Object.values(record.githubCalls ?? {}).flatMap((c) => [c.requests, c.graphql]));
+/** githubCalls is the job's count so far, so records that share a spanId (one job's chunks) count it once. */
+const callsOnce = (records) => {
+  const spans = new Set();
+  return sum(records.map((r) => (r.spanId && spans.has(r.spanId) ? null : (spans.add(r.spanId), callsOf(r)))));
+};
 const tokensOf = (record) => (record.usage ? sum(Object.values(record.usage)) : null);
 const runMinutes = (run) => (Date.parse(run.updated_at) - Date.parse(run.run_started_at ?? run.created_at)) / 60000;
 const kilo = (n) => (n >= 1000 ? `${round(n / 1000)}k` : String(n));
@@ -122,7 +126,7 @@ export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = 
       for (const { message } of annotations) {
         const record = readRecord(message);
         if (!record || (record.runId ?? run.id) !== run.id) continue;
-        const activity = record.activity ?? PREFIX.exec(String(message))?.[1] ?? null;
+        const activity = record.activity ?? null;
         if (!ofRun.has(activity)) ofRun.set(activity, []);
         ofRun.get(activity).push(record);
       }
@@ -162,13 +166,14 @@ export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = 
       if (perKey.size === 0) tasks.push(base);
       for (const [activity, runRecords] of [...perKey].sort(([a], [b]) => String(a).localeCompare(String(b)))) {
         const each = (pick) => median(runRecords.map((records) => sum(records.map(pick))));
+        const githubCalls = median(runRecords.map(callsOnce));
         const durationMs = each((r) => r.durationMs);
         tasks.push({
           ...base,
           key: activity ? `${workflow} ${activity}` : workflow,
           activity,
           runs_read: runRecords.length,
-          median: { turns: round(each((r) => r.turns)), duration_min: round(durationMs === null ? null : durationMs / 60000, 1), cost_usd: round(each((r) => r.costUsd), 2), tokens: round(each(tokensOf)), github_calls: round(each(callsOf)) },
+          median: { turns: round(each((r) => r.turns)), duration_min: round(durationMs === null ? null : durationMs / 60000, 1), cost_usd: round(each((r) => r.costUsd), 2), tokens: round(each(tokensOf)), github_calls: round(githubCalls) },
           models: [...new Set(runRecords.flat().flatMap((r) => r.models ?? []))].sort(),
         });
       }

@@ -24,7 +24,7 @@ const laneRun = (id, minutes, repository = OWN) => ({ id, check_suite_id: id * 1
 
 const CAPTURED = JSON.parse(readFileSync(path.join(import.meta.dirname, "lifecycle-columns.fixture.json"), "utf8"));
 
-test("captured runs API answers and pr-verify annotations: the gated run is passed over and the next run's three records are summed", () => {
+test("captured runs API answers and pr-verify annotations: the gated run is passed over, the next run's three chunk records are summed, and their shared job's GitHub calls count once", () => {
   const calls = [];
   const deps = {
     gh([, url]) {
@@ -40,8 +40,25 @@ test("captured runs API answers and pr-verify annotations: the gated run is pass
   assert.ok(calls.some((url) => url.includes("check-suites/124988822047/")), "the newest run, skipped before the model ran, is tried first");
   assert.ok(!calls.some((url) => url.includes("check-suites/124988441536/")), "reading stops at the first run with records");
   assert.deepEqual(JSON.parse(result.out).tasks.map((t) => [t.key, t.cell]), [
-    ["pr-verify.yml", "1542 runs, median 9.2 min per run; per run, median of 1 read: 75 turns, 2.5 min in the model, 1909k tokens, 33 GitHub calls; claude-opus-5-5"],
+    ["pr-verify.yml", "1542 runs, median 9.2 min per run; per run, median of 1 read: 75 turns, 2.5 min in the model, 1909k tokens, 11 GitHub calls; claude-opus-5-5"],
   ]);
+});
+
+test("records with distinct spanIds each count their GitHub calls; records with none count each", () => {
+  const calls = (requests, spanId) => ({ message: `pr-verify completed. ${record({ turns: 1, githubCalls: { githubToken: { requests, graphql: 0, notModified: 0 } }, ...(spanId && { spanId }) })}` });
+  const routes = {
+    ...ROUTES,
+    "actions/workflows": { workflows: [{ path: ".github/workflows/pr-verify.yml" }] },
+    "actions/workflows/pr-verify.yml/runs": { total_count: 1, workflow_runs: [laneRun(101, 1)] },
+    "check-runs/11/annotations": [calls(4, "aaaaaaaaaaaaaaaa"), calls(4, "aaaaaaaaaaaaaaaa"), calls(3, "bbbbbbbbbbbbbbbb"), calls(2), calls(2)],
+  };
+  const gh = ([, url]) => {
+    const route = url.replace(`repos/${REPO}/`, "").replace(/\?.*$/, "");
+    const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
+    return Buffer.from(JSON.stringify(page === 1 ? routes[route] : Array.isArray(routes[route]) ? [] : {}));
+  };
+  const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28"], { deps: { gh } }).out);
+  assert.equal(report.tasks[0].median.github_calls, 11);
 });
 
 const ROUTES = {

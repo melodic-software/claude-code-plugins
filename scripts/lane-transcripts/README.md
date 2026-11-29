@@ -218,7 +218,8 @@ today in UTC, the time CI keeps a transcript artifact, so both columns cover one
   For a workflow in `LANE_WORKFLOWS` it reads the lane-outcome records of its newest `--runs` (5)
   record-bearing runs from their check runs' annotations, trying up to 5 runs per run read and
   listing older pages of the window when the newest 100 run out, sums each run's records per
-  activity, and reports the median turns, model time, cost, tokens and GitHub calls, and the
+  activity (GitHub calls once per job `spanId`, since every record of a job carries the job's
+  count), and reports the median turns, model time, cost, tokens and GitHub calls, and the
   models. The `cell` leaves the cost out, since the map is a doc
   ([cost claims](../../.claude/rules/cost-claims.md)). A fork's run is not read. It stops at `--budget` (600) `gh` calls and keeps what it read, or at the first rate limit,
   exiting 1.
