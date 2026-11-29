@@ -78,6 +78,46 @@ degrade_type() {
   fi
 }
 
+requested_labels="$labels"
+status_field="" status_value="" status_named=0
+status_names="$(printf '%s\n' "${WIT_HOLD_STATE_LABELS[@]}" agent-ready needs-triage confirmed ready deferred)"
+IFS=',' read -ra requested <<<"$labels"
+for label in "${requested[@]+"${requested[@]}"}"; do
+  if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then
+    status_named=1
+    break
+  fi
+done
+if ((status_named)); then
+  fields=""
+  if wit_gh_capture read api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/${target_repo%%/*}/issue-fields" \
+    --jq '.[] | select(.name == "Work status") | "\(.id) \(.options[]?.name)"'; then
+    fields="$WIT_GH_OUT"
+  elif [[ "$WIT_GH_ERR" != *"HTTP 404"* ]]; then
+    printf 'create-item: could not read the Work status field, so nothing was created: %s\n' "${WIT_GH_ERR:0:300}" >&2
+    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+  fi
+  if [[ -n "$fields" ]]; then
+    status_field="${fields%% *}"
+    options="$(cut -d' ' -f2- <<<"$fields")"
+    kept="" held="" picked=""
+    IFS=',' read -ra requested <<<"$labels"
+    for label in "${requested[@]+"${requested[@]}"}"; do
+      state="${label#status: }"
+      if grep -qxF -- "$state" <<<"$options"; then
+        [[ -n "$picked" ]] || picked="$state"
+        if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$(printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")"; then
+          held="$state"
+        fi
+      else
+        kept="${kept:+$kept,}$label"
+      fi
+    done
+    status_value="${held:-$picked}"
+    labels="$kept"
+  fi
+fi
+
 native=0
 wit_gh_has_native_surface && native=1
 if [[ -n "$type" ]] && ((! native)); then
@@ -164,6 +204,15 @@ if ((! native)); then
   }
 fi
 
+if [[ -n "$status_value" ]]; then
+  jq -n -c --argjson field "$status_field" --arg value "$status_value" '{issue_field_values: [{field_id: $field, value: $value}]}' |
+    wit_run_gh write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$target_repo/issues/$number/issue-field-values" --input - || {
+    printf 'create-item: created %s#%s but could not set its Work status to %s; set it by hand\n' "$target_repo" "$number" "$status_value" >&2
+    exit "$EX_UNAVAILABLE"
+  }
+fi
+
+labels="$requested_labels"
 target_native_status="$native_status"
 if [[ -z "$target_native_status" && -n "$labels" ]]; then
   ready_a="$(printf '%s' "${WIT_AUTONOMOUS_ELIGIBLE_LABEL:-$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL}" | tr '[:upper:]' '[:lower:]')"

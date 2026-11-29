@@ -3,6 +3,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../../lib/gh.sh
+source "$SCRIPT_DIR/../../../lib/gh.sh"
 PR_NUMBER=""
 FAILED_ONLY=0
 CHECKOUT=""
@@ -54,7 +56,7 @@ done
 [[ -n "$PR_NUMBER" ]] || die 1 "<pr-number> required"
 [[ -z "$CHECKOUT" || -d "$CHECKOUT" ]] || die 1 "--dir $(printf '%q' "$CHECKOUT") is not a directory"
 
-command -v gh >/dev/null 2>&1 || die 5 "gh CLI required"
+gh_require 5
 command -v jq >/dev/null 2>&1 || die 5 "jq required"
 
 REPO="${FETCH_ANNOT_REPO:-}"

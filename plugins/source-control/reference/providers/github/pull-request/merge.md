@@ -107,7 +107,8 @@ checks. The first line of the output is the verdict:
 - `READY` (exit 0): every mechanical condition holds. Each `NOTICE:` line after it goes in the
   merge report: a failed check the workflow-file exemption covers, or no pr-verify verdict at the
   head 30 minutes after its last check finished.
-- `BLOCKED no-verify-pass` (exit 1): pr-verify judges this PR and has not passed this head yet.
+- `BLOCKED no-verify-pass` (exit 1): pr-verify judges this PR and has not passed this head yet,
+  or has, and `CI Status`, failed only on its hold for that pass, has not re-run on it yet.
   Run the check again every 90 seconds; the script itself ends the wait 30 minutes after the
   head's last check finished.
 - `BLOCKED <kind>` (exit 1), any other kind (`hold-label`, `not-ready`, `head-moved`, `closed`,

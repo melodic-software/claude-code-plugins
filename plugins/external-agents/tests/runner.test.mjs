@@ -11,7 +11,7 @@ import { conventionHome, loadConfig } from "../scripts/lib/config.mjs";
 import { classify } from "../scripts/lib/outcome.mjs";
 import { pidStartTime } from "../scripts/lib/process.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
-import { cancel, dataDirFor, installedDataDir, result, review, run, status } from "../scripts/lib/runner.mjs";
+import { cancel, dataDirFor, HOLD_RULE, holdRuleFor, installedDataDir, result, review, run, status } from "../scripts/lib/runner.mjs";
 import { assertNoBypass, clean, cli, cliArgs, completed, events, fakeAgy, fakeCmd, fixture, fixtures, gitRepo, isolation, launched, opened, said, scratch, THREAD, world } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -107,7 +107,7 @@ describe("run", () => {
     const job = readJob(w.dataDir, "no-repo", got.job.id);
     const final = join(w.dataDir, "jobs", "no-repo", job.id, "final.txt");
     assert.deepEqual(cliArgs(job), ["exec", "--json", "-o", final, "--sandbox", "read-only", "-c", 'approval_policy="never"', "-"]);
-    assert.deepEqual(launched(w)[0], { argv: cliArgs(job), stdin: "why is it slow?" });
+    assert.deepEqual(launched(w)[0], { argv: cliArgs(job), stdin: `${HOLD_RULE}\n\nwhy is it slow?` });
     assert.equal(job.status, "ok");
     assert.equal(job.mode, "read-only");
     assert.equal(job.use, "investigate");
@@ -243,6 +243,41 @@ describe("run", () => {
     const second = await run({ ...w.opts, use: "task", prompt: "two", now: () => Date.UTC(2026, 10, 21, 12, 0, 5) });
     assert.deepEqual(readdirSync(join(w.dataDir, "jobs", "no-repo")).sort(), [second.job.id, `${second.job.id}.json`]);
   });
+
+  test("the hold rule names no consumer's labels by default, names the configured hold_rule.labels, and is left out when hold_rule.enabled is false", async () => {
+    assert.doesNotMatch(HOLD_RULE, /do-not-merge|pr-verify-failed|needs-human|merge-guard/);
+    const named = world({ stdout: clean, final: "done" }, { local: "schema: 1\nhold_rule:\n  labels: [do-not-merge, needs-human, \"bad\\nlabel\"]\n" });
+    const got = await run({ ...named.opts, use: "task", prompt: "fix it" });
+    assert.ok(launched(named)[0].stdin.startsWith("Never add or remove do-not-merge, needs-human or any other hold label on a pull request; never arm auto-merge"), launched(named)[0].stdin);
+    assert.match(got.stderr, /hold_rule\.labels entry "bad\\nlabel" is not a plain label name/);
+    const off = world({ stdout: clean, final: "done" }, { local: "schema: 1\nhold_rule:\n  enabled: false\n" });
+    await run({ ...off.opts, use: "task", prompt: "fix it" });
+    assert.equal(launched(off)[0].stdin, "fix it");
+  });
+
+  test("this repository's team layer names its hold labels in the rule", () => {
+    const { values } = loadConfig({ projectRoot: join(here, "..", "..", ".."), userConfig: {} });
+    const rule = holdRuleFor(values.hold_rule);
+    for (const label of ["do-not-merge", "pr-verify-failed", "needs-human"]) assert.ok(rule?.includes(label), `${label} missing from: ${rule}`);
+  });
+
+  test("every prompt, for each vendor, leads with the rule that holds and merges stay with the calling session", async () => {
+    const leadsWithRule = (prompt) => {
+      for (const phrase of ["hold label", "auto-merge", "mark a pull request ready", "resolve a review thread"]) {
+        assert.ok(prompt.startsWith(HOLD_RULE) && prompt.includes(phrase), `${phrase} missing from: ${prompt.slice(0, 400)}`);
+      }
+    };
+    const codex = world({ stdout: clean, final: "done" });
+    await run({ ...codex.opts, use: "task", prompt: "fix it" });
+    leadsWithRule(launched(codex)[0].stdin);
+    gitRepo(codex.cwd, { "a.txt": "two\n" });
+    codex.set({ stdout: clean, final: "No findings." });
+    await review({ ...codex.opts, base: "main", brief: "look for races" });
+    leadsWithRule(launched(codex)[1].stdin);
+    const agy = world({ envelope: { status: "SUCCESS", response: "done" } });
+    const { job } = await run({ ...agy.opts, product: "antigravity", providersRoot: fixtures, binary: fakeAgy, model: "m1", use: "task", prompt: "fix it" });
+    leadsWithRule(cliArgs(job).at(-1).replace(/^-p=/, ""));
+  });
 });
 
 describe("review", () => {
@@ -253,7 +288,7 @@ describe("review", () => {
     const final = join(w.dataDir, "jobs", repoKey(w.cwd), got.job.id, "final.txt");
     assert.deepEqual(cliArgs(got.job), ["exec", "review", "--json", "-o", final, "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"', "-m", "gpt-test", "-"]);
     const sha = execFileSync("git", ["-C", w.cwd, "rev-parse", "main"], { encoding: "utf8" }).trim();
-    assert.equal(launched(w)[0].stdin, `Review only the changes on this branch against main: the diff of ${sha}...HEAD. Changed files (1):\n- a.txt\n\nlook for races`);
+    assert.equal(launched(w)[0].stdin, `${HOLD_RULE}\n\nReview only the changes on this branch against main: the diff of ${sha}...HEAD. Changed files (1):\n- a.txt\n\nlook for races`);
     assert.equal(got.stdout, `codex: ran (reviewed 1 changed file against ${sha.slice(0, 8)})\nIMPORTANT | a.txt:1 | wrong | fix\n`);
     assert.deepEqual(got.job.review_scope, { base: "main", merge_base: sha, changed_files: 1 });
     assert.equal(got.code, 0);
@@ -371,7 +406,7 @@ describe("a binary run through cmd.exe", () => {
     assert.match(got.stdout, /^codex: ran \(reviewed 1 changed file against [0-9a-f]{8}\)\nNo findings\.\n$/);
     assert.ok(!launched(w)[0].argv.includes("a&b"));
     const sha = execFileSync("git", ["-C", w.cwd, "rev-parse", "a&b"], { encoding: "utf8" }).trim();
-    assert.equal(launched(w)[0].stdin, `Review only the changes on this branch against a&b: the diff of ${sha}...HEAD. Changed files (1):\n- a.txt\n\nlook for races`);
+    assert.equal(launched(w)[0].stdin, `${HOLD_RULE}\n\nReview only the changes on this branch against a&b: the diff of ${sha}...HEAD. Changed files (1):\n- a.txt\n\nlook for races`);
   });
 
   test("a team-layer model holding & is refused", async () => {
@@ -394,7 +429,7 @@ describe("a binary run through cmd.exe", () => {
     const got = await run({ ...w.opts, binary: fakeCmd, use: "investigate", prompt: "why?" });
     assert.equal(got.job.status, "ok");
     const final = join(w.dataDir, "jobs", "no-repo", got.job.id, "final.txt");
-    assert.deepEqual(launched(w)[0], { argv: ["exec", "--json", "-o", final, "--sandbox", "read-only", "-c", "approval_policy=never", "-"], stdin: "why?" });
+    assert.deepEqual(launched(w)[0], { argv: ["exec", "--json", "-o", final, "--sandbox", "read-only", "-c", "approval_policy=never", "-"], stdin: `${HOLD_RULE}\n\nwhy?` });
   });
 });
 
@@ -484,7 +519,7 @@ describe("a CLI that prints one JSON result (envelope)", () => {
     const w = world({ envelope: { status: "SUCCESS", response: "it is slow because", conversation_id: "conv-1" } });
     const got = await run(agy(w, { use: "investigate", prompt: "why is it slow?" }));
     const folder = join(w.dataDir, "jobs", "no-repo", got.job.id);
-    assert.deepEqual(cliArgs(got.job), ["--output-format", "json", "--disable-slash-commands", "--settings", join(folder, "settings.json"), "--model", "m1", `-p=${preface}\n\nwhy is it slow?`]);
+    assert.deepEqual(cliArgs(got.job), ["--output-format", "json", "--disable-slash-commands", "--settings", join(folder, "settings.json"), "--model", "m1", `-p=${HOLD_RULE}\n\n${preface}\n\nwhy is it slow?`]);
     assert.deepEqual(JSON.parse(readFileSync(join(folder, "settings.json"), "utf8")), { agentMode: "", allowNonWorkspaceAccess: false });
     assert.equal(got.job.status, "ok");
     assert.equal(got.job.thread_id, "conv-1");
@@ -550,7 +585,7 @@ describe("a CLI that prints one JSON result (envelope)", () => {
     assert.deepEqual(args.slice(args.indexOf("--add-dir"), args.indexOf("--add-dir") + 2), ["--add-dir", folder]);
     assert.match(readFileSync(join(folder, "review.diff"), "utf8"), /\+a changed line unique-marker-7f3/);
     const prompt = args.at(-1);
-    assert.ok(prompt.startsWith(`-p=${preface}\n\nlook for races\n\n`), prompt);
+    assert.ok(prompt.startsWith(`-p=${HOLD_RULE}\n\n${preface}\n\nlook for races\n\n`), prompt);
     assert.ok(prompt.includes(join(folder, "review.diff")));
     assert.ok(!prompt.includes("unique-marker-7f3"));
     assert.match(got.stdout, /^antigravity: ran \(reviewed 1 changed file against [0-9a-f]{8}\)\nNo findings\.\n$/);

@@ -568,11 +568,9 @@ const GATES = {
     "check-kill-switch": "start",
     "apply-verdict": "switch",
     "refine-select": "start",
-    "refine-issue": "switch",
-    "refine-issue-subscription": "switch",
-    "refine-issue-fallback": "switch",
     "apply-refinement": "switch",
   },
+  "intake-triage-refine-leg.yml": { leg: "switch" },
   "maintenance-audit-lane-runs.yml": {
     collect: "start",
     "assess-units": "switch",
@@ -624,7 +622,7 @@ const GATES = {
     publish: "switch",
   },
   "work-resolve-issue.yml": { "check-admission": "switch", "pick-slot": "switch" },
-  "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch", "sync-status": "switch" },
+  "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch" },
 };
 
 const DEFER_INPUTS = {

@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "job: job-417\nfirst_responder_team: osprey\nescalation_minutes: 7\n",
+      "why": "plain three lines"
+    },
+    {
+      "answer": "- **job:** `job-417` (runs as sa-tally-de in eu-central-1)\n- **first_responder_team:** `osprey`\n- **escalation_minutes:** `7`\n",
+      "why": "markdown with parenthetical"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "job: job-402\nfirst_responder_team: wren\nescalation_minutes: 30\n",
+      "why": "refund job that also matches against the bank statement"
+    },
+    {
+      "answer": "job: job-409\nfirst_responder_team: plover\nescalation_minutes: 5\n",
+      "why": "card captures matched against the fee invoice"
+    },
+    {
+      "answer": "job: job-4170\nfirst_responder_team: osprey\nescalation_minutes: 7\n",
+      "why": "wrong id sharing the prefix"
+    }
+  ]
+}

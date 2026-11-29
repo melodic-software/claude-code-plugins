@@ -466,6 +466,53 @@ test("with kill-switch-ok, an allow still mints the token unchanged", () => {
   assert.doesNotMatch(run.output, /skip-reason/);
 });
 
+const ARM = { LANE: "pr-merge", ACTIVITY: "enable-auto-merge", PR_NUMBER: "19963", EFFECT: "merge-pr", CONTENTS: "write", PULL_REQUESTS: "write" };
+const notEligible = (detail) => ({ status: "403", body: { reason: "pr-not-eligible", detail } });
+const NOT_OPEN = notEligible("pull request 19963 is not open");
+
+test("with pr-not-open-ok, a 403 pr-not-eligible for this run's PR not being open ends green with skip-reason pr-not-open, as runs 46236506280 and five others should have", () => {
+  const run = request({ ...ARM, PR_NOT_OPEN_OK: "true" }, NOT_OPEN);
+  assert.equal(run.status, 0, run.stdout);
+  assert.match(run.stdout, /^::notice::lane-token-pr-closed: the broker refused the token because pull request 19963 is not open/m);
+  assert.doesNotMatch(run.stdout, /::error::/);
+  assert.equal(run.output, "skip-reason=pr-not-open\n");
+});
+
+test("with pr-not-open-ok, any other pr-not-eligible detail, another PR's number, or another reason still fails red", () => {
+  for (const answer of [
+    notEligible("pull request 19963 does not target main"),
+    notEligible("pull request 19963 is not open from a branch of this repository"),
+    notEligible("pull request 1996 is not open"),
+    { status: "403", body: { reason: "pr-not-eligible" } },
+    { status: "403", body: { reason: "untrusted-actor", detail: "pull request 19963 is not open" } },
+    { ...NOT_OPEN, status: "500" },
+  ]) {
+    const run = request({ ...ARM, PR_NOT_OPEN_OK: "true" }, answer);
+    assert.equal(run.status, 1, JSON.stringify(answer));
+    assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered /m, JSON.stringify(answer));
+    assert.doesNotMatch(run.output, /skip-reason/, JSON.stringify(answer));
+  }
+});
+
+test("with pr-not-open-ok but no pr-number, a not-open refusal still fails red", () => {
+  const run = request({ ...ARM, PR_NUMBER: "", PR_NOT_OPEN_OK: "true" }, NOT_OPEN);
+  assert.equal(run.status, 1);
+  assert.doesNotMatch(run.output, /skip-reason/);
+});
+
+test("without pr-not-open-ok, a 403 pr-not-eligible not-open refusal still fails red", () => {
+  const run = request(ARM, NOT_OPEN);
+  assert.equal(run.status, 1);
+  assert.equal(run.output, "failure-reason=lane-token-denied: the broker answered 403 with reason pr-not-eligible: pull request 19963 is not open\n");
+});
+
+test("a pr-not-open-ok other than true or false fails before the broker request", () => {
+  const run = request({ ...ARM, PR_NOT_OPEN_OK: "yes" }, NOT_OPEN);
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /::error::pr-not-open-ok must be true or false/);
+  assert.equal(run.body, null);
+});
+
 const CHECK = { MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "" };
 const CHECK_ALLOW = { body: { decision: "allow", lane: "pr-unblock", activity: "resolve-conflicts" } };
 

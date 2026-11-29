@@ -32,12 +32,8 @@ export function statusLabels(state, names, config) {
   return label === undefined ? kept : [...kept, label];
 }
 
-export async function readyWhileDeferred(field, own, fieldDeferred = async () => false) {
-  if (!field.includes("admission-deferred") || field.includes("status: ready")) {
-    return field;
-  }
-  const lost = own.includes("admission-deferred") && !own.includes("status: ready") && !(await fieldDeferred());
-  return lost ? field : [...field, "status: ready"];
+export async function readyWhileDeferred(field) {
+  return field.includes("admission-deferred") && !field.includes("status: ready") ? [...field, "status: ready"] : field;
 }
 
 export function syntheticFrom(event, config) {
@@ -115,8 +111,10 @@ export async function fieldStatusSetter({ github, repository, number, config, tr
  * most `limit` reads a run. `labels.events(number)` is statusEvents for the
  * issue, reusing the field events the newest `labels` call for it read, and
  * `labels.state(number)` the trusted state that call read (null when unset),
- * reading it only when no call has. A failed read, or one past the limit,
- * throws StatusReadError from any of them.
+ * reading it only when no call has. `labels.fieldRows(number)` is the
+ * issue's field events, and `labels.field()` the Work status field id (null
+ * with no config). A failed read, or one past the limit, throws
+ * StatusReadError from any of them.
  * `config` and `trustedActors` default to the base config's models.issue-status
  * and the trusted-actor list (loadTrustedActors: STANDARDS_DIR, else
  * TRUSTED_ACTORS_PATH, never BASE_PATH).
@@ -214,6 +212,7 @@ export function statusReader({ env = {}, github, repository, log = console.log, 
       throw new StatusReadError(issue, error);
     }
   };
+  labels.field = async () => (await ready())?.config?.["field-id"] ?? null;
   labels.fieldRows = async (number) => {
     const issue = Number(number);
     if ((await ready()) === null) {

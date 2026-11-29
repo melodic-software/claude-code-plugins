@@ -54,7 +54,11 @@ and never look up the plugin's install path. Delegate only when the user asks fo
 Write the prompt with the Write tool to a file in a gitignored scratch folder (this repository's
 convention, else the session scratchpad) and pass it with `--prompt-file`; the command keeps its
 own copy in the job folder. Name the files and paths Codex should read; never paste file contents,
-diffs or logs into the prompt. Codex reads them itself inside its sandbox.
+diffs or logs into the prompt. Codex reads them itself inside its sandbox. Unless the `hold_rule`
+config key turns it off (`hold_rule.enabled: false`), the command opens every prompt with the hold
+rule (`holdRuleFor` in [scripts/lib/runner.mjs](../../scripts/lib/runner.mjs)), naming the labels
+in `hold_rule.labels`. While it is on, never ask Codex for what it forbids: hold labels, merges and
+review threads stay with you.
 
 Before a write task, list every directory it will write outside the worktree and outside the temp
 directories (which the sandbox already allows), pass each with `--add-dir` and name them in the

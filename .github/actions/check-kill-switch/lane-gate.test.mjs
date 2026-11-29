@@ -235,7 +235,6 @@ const LANE_GATES = {
   "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
   "work-unblock.yml label-unblocked": "work-unblock",
   "work-unblock.yml publish-lane-level": "work-unblock",
-  "work-unblock.yml sync-status": "work-unblock",
 };
 const READ_RUNNER_LANES = ["intake-triage", "pr-refine", "pr-unblock", "work-resolve-issue"];
 const UNWIRED = {

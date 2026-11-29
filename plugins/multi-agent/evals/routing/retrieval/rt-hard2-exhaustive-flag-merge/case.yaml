@@ -1,0 +1,20 @@
+schema_version: "1.1"
+name: rt-hard2-exhaustive-flag-merge
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'correct-count'
+    type: 'regex'
+    pattern: '^[^\n]*\benabled_count\b[^\n:]*:[*`\s]*8(?![0-9])'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'lists-every-enabled'
+    type: 'regex'
+    pattern: '^[^\n]*\benabled_flags\b[^\n:]*:(?=[^\n]*\bai_summaries\b)(?=[^\n]*\baudit_stream\b)(?=[^\n]*\bbulk_export\b)(?=[^\n]*\bdark_mode\b)(?=[^\n]*\bgraph_search\b)(?=[^\n]*\bprorated_upgrades\b)(?=[^\n]*\bsso_saml\b)(?=[^\n]*\btax_engine_v2\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'lists-no-disabled'
+    type: 'regex'
+    pattern: '^[^\n]*\benabled_flags\b[^\n:]*:(?![^\n]*\b(?:legacy_reports|usage_invoices|webhooks_v3|realtime_fx)\b)[^\n]*\w'
+    flags: 'im'
+    target: 'last_message'

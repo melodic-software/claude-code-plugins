@@ -922,6 +922,7 @@ jobs:
           APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
           ACTIVITY: ${{ inputs.patch-activity }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          ISSUE_NUMBER: ${{ inputs.issue-number }}
         run: |
           hold_label=needs-human
           if [ -f .base/docs/conventions/work-items.yaml ]; then
@@ -954,6 +955,16 @@ jobs:
             echo "::error::cannot read the activity's labels-absent list from the resolved config"
             exit 1
           }
+          if [ -n "$ISSUE_NUMBER" ]; then
+            # An issue's holds live on the Work status field, which this job's
+            # resolve-config selection already read, so the raw label list
+            # apply-patch reads drops every label the field maps.
+            if ! mapped=$(yq -o=json -I=0 '.models["issue-status"].labels // {} | [.[][]]' .base/docs/conventions/pr-pipeline.yaml) ||
+              ! labels=$(jq -ce --argjson mapped "$mapped" '. - $mapped' <<<"$labels"); then
+              echo "::error::cannot read the issue-status labels from the base docs/conventions/pr-pipeline.yaml"
+              exit 1
+            fi
+          fi
           echo "labels=$labels" >>"$GITHUB_OUTPUT"
 
       - name: Read the required labels

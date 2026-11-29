@@ -55,7 +55,6 @@ export const GATED_REVIEWS = new Set(REVIEW_SWITCHES.keys());
 export const CI_WORKFLOWS = new Set([
   ".github/workflows/pr-require-checks.yml",
   ".github/workflows/pr-test-platforms.yml",
-  ".github/workflows/pr-check-managed-files-hosted.yml",
   ...GATED_REVIEWS,
 ]);
 export const GATE_JOBS = new Set([...GATED_REVIEWS].flatMap((path) => jobNames(path.slice(".github/workflows/".length), "check-kill-switch")));
@@ -72,13 +71,10 @@ export const RERUN_WINDOW_DAYS = 30;
 export const TOO_OLD_DAYS = 80;
 export const RECORDED_UPSTREAMS = new Set([".github/workflows/pr-require-checks.yml"]);
 export const INTAKE = ".github/workflows/intake-triage.yml";
-export const INTAKE_LABEL_JOBS = jobNames("intake-triage.yml", "intake-label-needs-triage");
-const isIntakeLabelJob = (job) => INTAKE_LABEL_JOBS.some((name) => String(job?.name ?? "").startsWith(`${name} / `));
 export const VERDICT_DISPATCH = ".github/workflows/pr-dispatch-feedback.yml";
 export const VERDICT_JOBS = new Set(jobNames("pr-dispatch-feedback.yml", "post-verify-notes"));
 export const VERDICT_STOP_STEP = "Stop on the kill switch";
 const NOT_RERUN = new Set(["success", "skipped", "neutral"]);
-const INTAKE_JOBS_WINDOW_MS = 2 * 3_600_000;
 export const JUDGE_STEP = "Judge the pull request";
 export const JUDGE_PREDECESSOR = "Write the prompt and schema";
 export const WRITE_STEP = "Write the verdict";
@@ -91,7 +87,7 @@ const LANE_STOPPED = "failure (kill switch stop)";
 const LANES = new Map([
   [VERIFY, { judge: JUDGE_STEP, write: WRITE_STEP, triggers: ["success", "failure"], gated: false, faultHeld: true }],
   [".github/workflows/pr-review-main.yml", { judge: REVIEW_STEP, write: WRITE_STEP, triggers: ["success"], gated: true, faultHeld: true }],
-  [RATER, { judge: RATE_STEP, write: RATE_WRITE_STEP, triggers: ["success"], gated: false, faultHeld: true }],
+  [RATER, { judge: RATE_STEP, write: RATE_WRITE_STEP, triggers: ["success", "failure"], gated: false, faultHeld: true }],
 ]);
 const lanesWhere = (flag) => new Set([...LANES].filter(([, lane]) => lane[flag]).map(([path]) => path));
 export const RECORDED_LANES = new Map([...LANES].map(([path, { judge, write }]) => [path, { judge, write }]));
@@ -160,7 +156,8 @@ const carriedPassesEntry = (e) =>
   e.runs.every((r) => Number.isSafeInteger(r?.id) && r.id > 0 && isTime(r.started_at));
 
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
-export const waitingReview = (e) => positiveId(e?.checksRunId) && positiveId(e.reviewRunId) && positiveId(e.pr) && SHA.test(e.head ?? "") && GATED_REVIEWS.has(e.path);
+export const waitingReview = (e) =>
+  positiveId(e?.checksRunId) && positiveId(e.reviewRunId) && positiveId(e.pr) && SHA.test(e.head ?? "") && GATED_REVIEWS.has(e.path) && (e.deferred === undefined || e.deferred === true);
 
 export function parseSettled(text, repo) {
   const data = JSON.parse(text);
@@ -237,8 +234,6 @@ function ciRunsByWorkflow(runs) {
 
 const isLost = (r, since) => r.status === "completed" && LOST.has(r.conclusion) && r.run_attempt === 1 && Date.parse(r.created_at) >= since;
 const isLostAgain = (r, since) => r.status === "completed" && LOST.has(r.conclusion) && r.run_attempt > 1 && Date.parse(r.created_at) >= since;
-const isFailedIntake = (r, since) =>
-  r.path === INTAKE && r.event === "issues" && r.status === "completed" && r.conclusion === "failure" && r.run_attempt === 1 && Date.parse(r.created_at) >= since;
 const isStoppedVerdict = (r, since) =>
   r.path === VERDICT_DISPATCH && r.event === "workflow_run" && r.status === "completed" && r.conclusion === "failure" && r.run_attempt === 1 && Date.parse(r.created_at) >= since;
 const isLostLane = (r, since) =>
@@ -364,9 +359,6 @@ const lostNow = (item, r, since) => {
   }
   if (item.kind === "review") {
     return isUnreviewed(r);
-  }
-  if (item.kind === "intake") {
-    return isFailedIntake(r, since);
   }
   if (item.kind === "verdict") {
     return isStoppedVerdict(r, since);
@@ -793,6 +785,8 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
   const keepJobs = new Map();
   const keepPasses = [];
   const waiting = [];
+  const overflow = [];
+  const checksOf = new Map();
   const prefetchedReads = new Map();
   const batches = { failed: false };
   const send = call;
@@ -960,7 +954,13 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
         }
         set.push({ kind: "infra", pr: pull.number, id: r.id, path: r.path, conclusion: "failure (infra only)", attempt: r.run_attempt, head: pull.head.sha });
       }
-      const headReviews = () => stoppedReviews({ call, repo, own, pull, env, now, readJobs, say, waitReset, gateHold });
+      const headReviews = async () => {
+        const found = await stoppedReviews({ call, repo, own, pull, env, now, readJobs, say, waitReset, gateHold });
+        if (positiveId(checks?.id)) {
+          found.forEach((item) => checksOf.set(item.id, checks.id));
+        }
+        return found;
+      };
       if (set.length === 0 && isRedChecks(checks)) {
         const status = onlyAggregateFailed(tested.find((t) => t?.run?.id === checks.id)?.jobs ?? (await readJobs(checks)));
         const notes = status && (status.annotations ?? (await call("GET", annotationsPath(repo, status.id))));
@@ -1278,33 +1278,6 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     }
   }
 
-  const intake = [];
-  let candidates = [];
-  try {
-    const listed = await paginate(runsPage, `/repos/${repo}/actions/workflows/${workflowFile(INTAKE)}/runs?created=${created}&status=failure`, LANE_RUN_PAGES);
-    candidates = listed.filter((r) => isFailedIntake(r, since) && now - Date.parse(r.updated_at) <= INTAKE_JOBS_WINDOW_MS).sort(byAge);
-  } catch (error) {
-    noteFailure(INTAKE, error);
-  }
-  await prefetch(candidates.filter((r) => !settled.has(r.id)));
-  for (const r of candidates) {
-    if (settled.has(r.id)) {
-      settle.push({ id: r.id, reason: "" });
-      continue;
-    }
-    try {
-      const listing = await firstAttemptJobs(call, repo, r.id);
-      const rerun = listing.jobs.filter((job) => !NOT_RERUN.has(job?.conclusion));
-      if (rerun.length > 0 && rerun.every(isIntakeLabelJob)) {
-        intake.push({ kind: "intake", id: r.id, path: r.path, conclusion: r.conclusion, head: r.head_sha });
-      } else if (rerun.length > 0 && wholeListing(listing)) {
-        settle.push({ id: r.id, reason: "" });
-      }
-    } catch (error) {
-      noteFailure(`intake run ${r.id}`, error);
-    }
-  }
-
   const verdicts = [];
   let stopped = [];
   try {
@@ -1364,6 +1337,11 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     if (band.length > deferRoom) {
       deferred += 1;
       say(`${what}: its deferred ${band.some(isReview) ? "reviews wait" : "run waits"}, only ${deferRoom} of ${DEFER_MAX} recovery places left this pass`);
+      overflow.push(
+        ...band
+          .filter((item) => isReview(item) && checksOf.has(item.id))
+          .map((item) => ({ checksRunId: checksOf.get(item.id), reviewRunId: item.id, pr: item.pr, head: item.head, path: item.path, deferred: true })),
+      );
     } else {
       items.push(...band);
       deferRoom -= band.length;
@@ -1406,7 +1384,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
   for (const set of ready.filter(flakeOnly)) {
     place(`#${set[0].pr}`, set);
   }
-  items.push(...intake, ...verdicts);
+  items.push(...verdicts);
   const selected = new Set(ready.flat().map((item) => item.id));
   return {
     items,
@@ -1416,13 +1394,12 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     heldSince,
     jobs: [...keepJobs.values()],
     passes: [...new Map(keepPasses.map((e) => [passesKey(e.pr, e.head), e])).values()],
-    waiting: waiting.filter((w) => !selected.has(w.reviewRunId)),
+    waiting: [...waiting.filter((w) => !selected.has(w.reviewRunId)), ...overflow],
   };
 }
 
-const RUN_ONLY_KINDS = new Set(["lane", "fault-held", "intake", "verdict"]);
+const RUN_ONLY_KINDS = new Set(["lane", "fault-held", "verdict"]);
 const FAILED_JOBS_WHY = new Map([
-  ["intake", ""],
   ["verdict", ""],
   ["infra", ", which failed on infra only"],
   ["flake", ", its one re-run before fix-ci takes it"],
@@ -1460,9 +1437,7 @@ async function act({ repo, call, say, since, sleep, items }) {
       if (FAILED_JOBS_WHY.has(item.kind)) {
         await call("POST", `/repos/${repo}/actions/runs/${item.id}/rerun-failed-jobs`);
         say(
-          item.kind === "intake"
-            ? `${where}: re-ran the failed jobs of floor-label run ${item.id}, whose first attempt failed`
-            : item.kind === "verdict"
+          item.kind === "verdict"
               ? `${where}: re-ran run ${item.id} (${item.path}), whose pr-verify verdict ${item.floor ? "the GITHUB_TOKEN's rate-limit floor" : "the lanes kill switch"} kept from its PR`
               : `${where}: re-ran the failed jobs of run ${item.id} (${item.path}) attempt ${item.attempt}${FAILED_JOBS_WHY.get(item.kind)}`,
         );

@@ -2033,6 +2033,7 @@ jobs:
           superseded-ok: true
           kill-switch-ok: true
           rate-limit-hold-ok: true
+          pr-not-open-ok: true
 
       - name: Check whether a full run covers the newest lane merge
         id: precheck

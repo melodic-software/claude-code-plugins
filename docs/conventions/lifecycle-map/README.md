@@ -1,8 +1,10 @@
 # Lifecycle map
 
-Each automated task in this repository's delivery lifecycle, from a new issue to a merged pull
-request and on into post-merge, release and maintenance work. A task is one workflow in
-`.github/workflows/`, or one distinct job or activity inside one. The rules each lane follows live
+Each task in this repository's delivery lifecycle, automated or attended, from planning an idea to
+a merged pull request and on into post-merge, release and maintenance work. An automated task is
+one workflow in `.github/workflows/`, or one distinct job or activity inside one. An attended task
+is a step a person runs in their own Claude Code session. Post-deployment tasks stay off the map
+until a production repository exists (ledger Q1023). The rules each lane follows live
 in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
@@ -26,6 +28,9 @@ request.
   - `runner`: checks and test or review runs on a commit;
   - `orchestrator`: decides which run starts next and starts it, doing none of its work;
   - `observability`: reads runs and state and writes only reports, digests or incident issues.
+
+  These five values are the points where a provider plugs into the factory. Tracker and git host
+  are wired-up providers, and the work-items tracker adapters are the pattern for bringing your own.
 - **Model**: `yes` when the task runs a Claude model, `no` when it runs scripts only.
 - **Trigger**, **Inputs** and **Outputs**: the events that start it, what it reads and what it
   writes.
@@ -34,16 +39,32 @@ request.
   [Filling the columns](#filling-the-columns) names. A cell with no value names why. What that work
   costs is the [costs page](https://code.claude.com/docs/en/costs#track-your-costs)'s to state.
 
+**Context bloat**: a run is split into a separate run only on measured context bloat. A pull
+request that adds a run carries the run-log evidence, and the review lanes judge it. No standing
+watcher looks for bloat.
+
+## Attended steps
+
+A person runs these steps before an issue exists, each when they start it, in their own session.
+So the table has only the step and what it produces.
+
+| Step | What it produces |
+|---|---|
+| [`/planning:wayfind`](../../../plugins/planning/skills/wayfind/SKILL.md) | a map of decision items on the tracker for an effort too large for one session |
+| [`/planning:interview`](../../../plugins/planning/skills/interview/SKILL.md) | a locked brief: goal, constraints, criteria and done |
+| [`/planning:plan`](../../../plugins/planning/skills/plan/SKILL.md) | an implementation plan in `PLAN.md` |
+| File the issue | a new issue, which is where [Intake](#intake) starts |
+
 ## Intake
 
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
 | Flag outside-actor activity (`intake-label-outside-actor-activity.yml`) | own run | tracker | no | `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` and `pull_request_target` events | event payload; trusted-actor list on main | `security: outside-actor` label; Work status `needs-human` or the PR's `needs-human` label; one comment per outside actor | 2500+ runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Send an answered issue back to intake (`intake-reenter.yml`) | own run | tracker | no | `issue_comment` created; `issues` unlabeled, field added or removed | comment and issue read from the API; label and field history | status label removed; Work status `needs-triage`; a reply comment; an `intake-triage.yml` dispatch | 2500+ runs, median 0 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| Intake gate and floor label | step in `intake-triage.yml` | tracker | no | `issues` opened or reopened; `workflow_dispatch` with an issue number | issue labels; kill switch | skips an issue that has a routing label; `needs-triage` when no priority label is set | no record of its own; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run | none: no model |
-| Triage verdict | step in `intake-triage.yml` | tracker | yes | the gate passes | issue; trusted comments | labels, triage comment, Size, Complexity and Uncertainty fields and a status label, written by the lanes App | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | needs the attended local run ([command](#filling-the-columns)) |
-| Admission | step in `intake-triage.yml` | orchestrator | no | the verdict is applied | `admission-rules.json`; lane caps | `agent-ready`, which starts `work-resolve-issue.yml`, or `admission-deferred` | no record of its own; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run | none: no model |
-| Refinement | step in `intake-triage.yml` | tracker | yes | a thin issue, or done-when items admission parked | issue body | refinement comment; a re-triage dispatch | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Intake gate | step in `intake-triage.yml` | tracker | no | `issues` opened or reopened; `workflow_dispatch` with an issue number | issue labels; kill switch | skips an issue that has a routing label | no record of its own; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run | none: no model |
+| Triage verdict | step in `intake-triage.yml` | tracker | yes | the gate passes | issue; trusted comments | labels, triage comment, Size, Complexity and Uncertainty fields and Work status, written by the lanes App | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | needs the attended local run ([command](#filling-the-columns)) |
+| Admission | step in `intake-triage.yml` | orchestrator | no | the verdict is applied | `admission-rules.json`; lane caps | Work status `agent-ready`, which starts `work-resolve-issue.yml`, or `deferred` | no record of its own; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run | none: no model |
+| Refinement (`intake-triage-refine-leg.yml`) | step in `intake-triage.yml` | tracker | yes | a thin issue, or done-when items admission parked | issue body | refinement comment; a re-triage dispatch | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | needs the attended local run ([command](#filling-the-columns)) |
 | Size split | step in `intake-triage.yml` | tracker | yes | an issue with Size Large | issue done-when items | sub-issues, each dispatched to triage, or a comment declining the split | its run's records are not split by task; the whole `intake-triage.yml` run: 738 runs, median 12.3 min per run; per run, median of 3 read: 14 turns, 0.6 min in the model, 179k tokens, 8 GitHub calls; claude-sonnet-5-5 | needs the attended local run ([command](#filling-the-columns)) |
 | Hourly triage sweep | step in `maintenance-audit-lane-runs.yml` | tracker | no | schedule, hourly | issues waiting for intake | `needs-triage` and a comment; `intake-triage.yml` dispatches | no record of its own; the whole `maintenance-audit-lane-runs.yml` run: 176 runs, median 0.6 min per run | none: no model |
 
@@ -63,7 +84,6 @@ request.
 |---|---|---|---|---|---|---|---|---|
 | Required CI (`pr-require-checks.yml`) | own run | runner | no | `pull_request` events; `merge_group`; schedule; `workflow_dispatch` from `pr-merge.yml` | PR diff, labels, title and linkage; repository files | check runs, including the required `CI Status`; `ci-lanes` status; `pr-verify` status for an author pr-verify does not judge and on each merge-group commit; linkage comment and label | 2500+ runs, median 7.8 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Windows and macOS tests (`pr-test-platforms.yml`) | own run | runner | no | `pull_request` events; schedule; `workflow_dispatch` | PR diff; Windows test plan | informational job checks | 2500+ runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| Managed-file check (`pr-check-managed-files-hosted.yml`) | own run | runner | no | `pull_request` opened, synchronize, reopened | PR file list; standards sync manifest | advisory check `PR Check Managed Files` | 1847 runs, median 0.6 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Code review (`pr-review-hosted.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready, reopened | PR diff; closing issues | review and inline comments; reviewed-head marker; `pr-review / claude-review-status` check | 2500+ runs, median 4.3 min per run; per run, median of 3 read: 17 turns, 1.1 min in the model, 371k tokens, 7 GitHub calls; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
 | Security review (`pr-review-security-hosted.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready, reopened | PR diff | security review comments and check | 2500+ runs, median 3.7 min per run; per run, median of 3 read: 10 turns, 0.4 min in the model, 179k tokens, 7 GitHub calls; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
 | Review from main for lane-source changes (`pr-review-main.yml`, calling `pr-review-main-leg.yml`) | own run after `pr-require-checks.yml` | runner | yes | PR Require Checks completes off main | diff; trusted PR text and criteria | review verdict artifact the merge gate reads; a count check run | 2500+ runs, median 0 min per run; per run, median of 2 read: 42 turns, 2.4 min in the model, 1157k tokens, 36 GitHub calls; claude-opus-5-5 | needs the attended local run ([command](#filling-the-columns)) |
@@ -241,22 +261,35 @@ cheapest post-merge place:
 - It already reads each area's churn from git history.
 - It already caps its open pull requests (`upkeep_max_open` in
   `docs/conventions/code-tidying.yaml`) and honors the lanes kill switch.
-- A schedule starts it, not a merge. So it starts no agent work on a merge before this map
-  settles the brakes for the deferred item "A merge starts the next run"
-  ([#17133](https://github.com/melodic-software/claude-code-plugins/issues/17133)).
+- A schedule starts it, not a merge, so the brakes on merge-started runs do not apply to it.
+
+**Brakes on a merge-started run** (the deferred item "A merge starts the next run" of
+[#17133](https://github.com/melodic-software/claude-code-plugins/issues/17133)): every model lane
+that a merge starts stops at its `check-kill-switch` per-lane block: on/off, open-item cap and
+cadence. That block lands with
+[#19806](https://github.com/melodic-software/claude-code-plugins/issues/19806), still open as of
+the date above. A lane that opens pull
+requests from issues also passes `check-wip-cap`. The model lanes a merge starts:
+
+- `work-resolve-issue`, through `work-unblock.yml` when the merge closes an issue;
+- `pr-unblock`, through `pr-unblock-dispatch.yml` on push to main;
+- `post-merge-test-mutation`, through `post-merge-select-mutation-range.yml` on push to main.
 
 `pr-refine.yml`'s fix-docs, which tidies markdown inside the pull request, stays as
 the [PR pipeline convention](../pr-pipeline/README.md#owner-pull-requests) records it.
 
 ## Is a lifecycle UI needed?
 
-**Provisional answer**: no, not yet. The map and the existing reports are enough. Repository data
-gives this answer, and it does not stand in for the owner's. The owner decides it in a
-[`/planning:wayfind`](../../../plugins/planning/skills/wayfind/SKILL.md) interview.
+**Decision**: no UI now. The map and the existing reports are enough. **Re-ask trigger**: ask
+again once the attended run fills the Skill use column under
+[Filling the columns](#filling-the-columns)
+([#19773](https://github.com/melodic-software/claude-code-plugins/issues/19773)), and the Work per
+run and Skill use columns are joined per issue and kept for longer than 7 days.
 
 **Evidence**:
 
-- **The structure fits one page.** The tables above hold 72 tasks in eight stages, one row each.
+- **The structure fits one page.** The tables above hold 72 automated tasks in eight stages,
+  one row each, plus four attended steps.
 - **Live state already has read-only views**:
   - `maintenance-audit-lane-runs.yml` rewrites a daily digest issue.
   - `maintenance-monitor-signals.yml` opens at most one incident issue per signal.
@@ -269,8 +302,7 @@ gives this answer, and it does not stand in for the owner's. The owner decides i
   each run (see [Filling the columns](#filling-the-columns)).
 - **One gap**: no view follows one issue through every task that touched it, from intake to merge.
   A UI would serve that case. It would need the Work per run and Skill use columns joined per
-  issue and kept for longer than the 7 days CI keeps a lane transcript artifact. Ask the question
-  again once the attended run fills the Skill use column.
+  issue and kept for longer than the 7 days CI keeps a lane transcript artifact.
 
 ## Filling the columns
 
