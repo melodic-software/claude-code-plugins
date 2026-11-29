@@ -86,7 +86,7 @@ big "$REPO/big.sh" 2000
 printf '%s\necho small\n' "$SHEBANG" >"$REPO/small.sh"
 commit
 expect "a pushed script over 2,000 lines gets one full-analysis run; a small one is not re-run" \
-  "0||-x -f gcc -S warning -- big.sh" "$(stub "$REPO")"
+  "0||-x -f gcc -- big.sh" "$(stub "$REPO")"
 
 new_repo
 big "$REPO/big.sh" 2000
@@ -98,11 +98,11 @@ expect "a script over 2,000 lines the push does not change is not checked" "0||"
 line2 "$REPO/big.sh" 'echo changed'
 commit
 line2 "$REPO/big.sh" 'echo "stub: finding"'
-expect "a work tree finding the pushed tip lacks does not block: the tip is linted" "0||-x -f gcc -S warning -- big.sh" "$(stub "$REPO")"
+expect "a work tree finding the pushed tip lacks does not block: the tip is linted" "0||-x -f gcc -- big.sh" "$(stub "$REPO")"
 git -C "$REPO" commit -q -am finding --no-verify
 line2 "$REPO/big.sh" 'echo fixed'
 expect "a pushed finding the work tree has fixed still blocks: the tip is linted" "1|big.sh:2: warning: stub finding [SC2154]
-$HINT|-x -f gcc -S warning -- big.sh" "$(stub "$REPO")"
+$HINT|-x -f gcc -- big.sh" "$(stub "$REPO")"
 
 new_repo
 big "$REPO/big.sh" 2000
@@ -111,7 +111,7 @@ commit
 BASE="$(git -C "$REPO" rev-parse HEAD)"
 printf 'echo last\n' >>"$REPO/big.sh"
 commit
-expect "a finding on a line the push does not add does not block" "0||-x -f gcc -S warning -- big.sh" "$(stub "$REPO")"
+expect "a finding on a line the push does not add does not block" "0||-x -f gcc -- big.sh" "$(stub "$REPO")"
 
 new_repo
 mkdir -p "$REPO/x" "$REPO/y"
@@ -123,7 +123,7 @@ expect "identical pushed copies in two directories are linted once, and the find
   "1|x/big.sh:2: warning: stub finding [SC2154]
 y/big.sh:2: warning: stub finding [SC2154]
 $HINT|--norc --extended-analysis=false -s bash -f gcc -S info -
--x -f gcc -S warning -- x/big.sh" "$(stub "$REPO")"
+-x -f gcc -- x/big.sh" "$(stub "$REPO")"
 expect "with a ShellCheck older than 0.10 the pre-commit entry ran full analysis, so nothing runs again" \
   "0||" "$(SC_STUB_VERSION=0.9.0 stub "$REPO")"
 
@@ -140,7 +140,7 @@ expect "identical copies larger than a pipe buffer are linted once when the sour
   "1|x/big.sh:2: warning: stub finding [SC2154]
 y/big.sh:2: warning: stub finding [SC2154]
 $HINT|--norc --extended-analysis=false -s bash -f gcc -S info -
--x -f gcc -S warning -- x/big.sh" "$(stub "$REPO")"
+-x -f gcc -- x/big.sh" "$(stub "$REPO")"
 
 base_stub() {
   local out rc
@@ -155,7 +155,7 @@ big "$REPO/big.sh" 2000
 line2 "$REPO/big.sh" 'echo "stub: finding"'
 commit
 expect "--base lints a script over 2,000 lines the branch adds, from its merge-base with the ref" "1|big.sh:2: warning: stub finding [SC2154]
-$HINT|-x -f gcc -S warning -- big.sh" "$(base_stub "$REPO" fork-point)"
+$HINT|-x -f gcc -- big.sh" "$(base_stub "$REPO" fork-point)"
 expect "--base at the tip lints nothing" "0||" "$(base_stub "$REPO" HEAD)"
 
 if ! command -v shellcheck >/dev/null 2>&1 ||

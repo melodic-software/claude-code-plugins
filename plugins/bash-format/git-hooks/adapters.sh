@@ -7,7 +7,7 @@ RT_PLUGIN=bash-format
 RT_IDS=bash
 BF_SHFMT_INSTALL='see https://github.com/mvdan/sh#shfmt'
 BF_SC_INSTALL='see https://github.com/koalaman/shellcheck#installing'
-BF_SC_ARGS=(-x -f gcc -S warning)
+BF_SC_ARGS=(-x -f gcc)
 BF_SC_LARGE_LINES=2000
 
 BF_SC_RC=""

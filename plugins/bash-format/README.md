@@ -90,7 +90,7 @@ is not an entry:
 - `format` rewrites. At commit it refuses a partly staged shell script the shfmt adapter governs,
   untouched; runs shfmt over the staged `.sh` and `.bash` files it governs; and re-stages what
   changed.
-- `lint` reports. It runs ShellCheck (`warning` severity and above) over the staged shell files
+- `lint` reports. It runs ShellCheck at its default severity (`style` and above) over the staged shell files
   and blocks the commit only on a finding on a line the commit adds,
   printed as `<path>:<line>: <message>`. A partly staged or deleted script is linted as staged, from
   the index. A ShellCheck that exits non-zero with no such line fails the commit and shows its
