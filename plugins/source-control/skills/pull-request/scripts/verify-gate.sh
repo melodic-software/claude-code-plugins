@@ -18,10 +18,11 @@ Usage:
                     exit with the same status and fail the same tests: the same sorted list of
                     failing test names, duplicates included, from the output forms the gate
                     reads (TAP, pytest, go, Pester, dotnet, spec reporters, `FAIL: [n] name`,
-                    `FAIL <name> (exit N)`); output in any other form is not compared. When
-                    neither run names a failing test, the logs must match once tree paths,
-                    40-hex shas, durations and color codes are normalized, and an exit of 2,
-                    126, 127 or 128 and above records `fail`. Anything else records `fail`;
+                    `FAIL <name> (exit N)`, compared with its exit); output in any other form
+                    is not compared. An exit of 128 and above records `fail`. When neither run
+                    names a failing test, the logs must match once tree paths, 40-hex shas,
+                    `<n>ms`/`<n>s` durations and color codes are normalized, and an exit of 2,
+                    126 or 127, or a head log with nothing in it, records `fail`. Anything else records `fail`;
                     without --base a failure records `fail`. The command must not name the
                     tree's path: any argument containing it as a substring is refused
   --head            the head commit the result binds to
@@ -132,14 +133,16 @@ failing_names() {
         n = $0; sub(/^[ \t]*not ok [0-9]+( -)? */, "", n)
       } else if ($0 ~ /^(FAILED|ERROR) /) {
         n = $0; sub(/^[A-Z]+ /, "", n)
-        if ((i = index(n, " - ")) > 0) { d = substr(n, i + 3); n = substr(n, 1, i - 1) }
+        p = 0
+        for (j = 1; j <= length(n); j++) if (substr(n, j, 1) == "]") p = j
+        if ((i = index(substr(n, p + 1), " - ")) > 0) { i += p; d = substr(n, i + 3); n = substr(n, 1, i - 1) }
       } else if ($0 ~ /^[ \t]*--- FAIL:/) {
         n = $0; sub(/^[ \t]*--- FAIL: */, "", n); sub(/ \(.*$/, "", n)
       } else if ($0 ~ /^FAIL: \[[0-9]+\]/) {
         n = $0; sub(/^FAIL: \[[0-9]+\] */, "", n)
         if ((i = index(n, " — ")) > 0) { d = substr(n, i + length(" — ")); n = substr(n, 1, i - 1) }
-      } else if ($0 ~ /^FAIL [^ ]+ \(exit [0-9]+\)/) {
-        n = $0; sub(/^FAIL /, "", n); sub(/ \(exit .*$/, "", n)
+      } else if (match($0, /^FAIL [^ ]+ \(exit [0-9]+\)/)) {
+        n = substr($0, 6, RLENGTH - 5)
       } else if ($0 ~ /^[ \t]*\[-\]/) {
         n = $0; sub(/^[ \t]*\[-\] */, "", n); sub(/ [0-9.]+ ?m?s( \(.*\))?$/, "", n)
       } else if ($0 ~ /^[ \t]*Failed [^ ]+ \[/) {
@@ -148,6 +151,8 @@ failing_names() {
         n = $0; sub(/^[ \t]*(✖|✕|×) */, "", n); sub(/ \([0-9.]+ ?m?s\)$/, "", n)
       } else next
       if (n == "") n = "<unnamed>"
+      gsub(/\t/, " ", n)
+      gsub(/\t/, " ", d)
       print n "\t" d
     }
   ' "$1"
@@ -167,7 +172,7 @@ normalize() {
       gsub(/\033\[[0-9;?]*[A-Za-z]/, "")
       for (k = 1; k <= 4; k++) $0 = rep($0, ENVIRON["P" k], "<tree>")
       print
-    }' "$1" | sed -E 's/[0-9a-f]{40}/<sha>/g; s/[0-9]+(\.[0-9]+)? ?(ns|us|µs|ms|s|m|h)([^[:alnum:]]|$)/<duration>\3/g'
+    }' "$1" | sed -E 's/[0-9a-f]{40}/<sha>/g; s/[0-9]+(\.[0-9]+)?(ms|s)([^[:alnum:]]|$)/<duration>\3/g'
 }
 
 report() {
@@ -216,6 +221,7 @@ if [[ "$CMD" == run ]]; then
     exit 3
   }
   [[ -n "$BASE" ]] || refuse "no --base, so the failure is not compared with the base"
+  ((head_rc < 128)) || refuse "exit $head_rc means the command was killed by a signal, so its output may stop before the failures that matter"
   base_sha=$(git -C "$tree" merge-base "$BASE" HEAD 2>/dev/null) || refuse "no merge-base with $(printf '%q' "$BASE") to compare against"
   [[ "$base_sha" != "$HEAD_SHA" ]] || refuse "the head is the base, so nothing predates it"
   git -C "$tree" -c core.hooksPath=/dev/null worktree add --quiet --detach "$base_tree" "$base_sha" >/dev/null 2>&1 ||
@@ -243,9 +249,11 @@ if [[ "$CMD" == run ]]; then
       awk -F '\t' '$2 != "" && !seen[$1]++ { print "detail-base " $1 "\t" $2 }' "$work/base.names"
     } >"$work/record"
   else
-    ((head_rc != 2 && head_rc != 126 && head_rc != 127 && head_rc < 128)) ||
-      refuse "exit $head_rc means the command could not run or was killed, so its exit status says nothing about which tests failed"
-    cmp -s <(normalize "$work/head.log") <(normalize "$work/base.log") ||
+    ((head_rc != 2 && head_rc != 126 && head_rc != 127)) ||
+      refuse "exit $head_rc means the command could not run, so its exit status says nothing about which tests failed"
+    normalize "$work/head.log" >"$work/head.norm"
+    [[ -n "$(tr -d '[:space:]' <"$work/head.norm")" ]] || refuse "the command printed nothing to compare"
+    normalize "$work/base.log" | cmp -s "$work/head.norm" - ||
       refuse "neither run names a failing test, and the output differs from base $base_sha once paths, shas and durations are normalized"
     printf '%s\n' base-fail "base $base_sha" "method exit $head_rc" >"$work/record"
   fi

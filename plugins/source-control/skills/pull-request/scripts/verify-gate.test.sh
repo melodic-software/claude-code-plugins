@@ -235,7 +235,7 @@ assert_eq "the helpers form records the names, not the details" "method names|fa
 
 run_at "$C2" "$C1" bash formats.sh >/dev/null 2>&1
 assert_eq "each known runner form yields its test name, and a TAP TODO is not a failure" \
-  "Ns.Class.Method|Pester.It|TestGo|node spec test|npm-deps|tests/test_x.py::test_y" \
+  "Ns.Class.Method|Pester.It|TestGo|node spec test|npm-deps (exit 1)|tests/test_x.py::test_y" \
   "$(sed -n 's/^failing //p' "$READY_VERIFY_DIR/$C2" | paste -sd '|' -)"
 
 run_at "$C2" "$C1" bash exit.sh >/dev/null 2>&1
@@ -277,7 +277,7 @@ assert_contains "the duplicate is named as head only" "$PROBE_OUT" "head only: w
 
 probe partial-abort 'echo "not ok 1 - a"; echo "ok 2 - b"; exit 1' 'echo "not ok 1 - a"; exit 139' bash t.sh
 assert_exit "a head killed after the shared failure records fail" 3 "$PROBE_RC"
-assert_contains "the refusal names both exits" "$PROBE_OUT" "fails with exit 1, not 139"
+assert_contains "the refusal names the signal exit of the head" "$PROBE_OUT" "exit 139 means the command was killed by a signal"
 
 probe unnamed-tap 'echo "not ok 1 - a"; exit 1' 'echo "not ok 1 - a"; echo "not ok 2"; exit 1' bash t.sh
 assert_exit "a new TAP failure with no description records fail" 3 "$PROBE_RC"
@@ -304,7 +304,7 @@ probe and-chain 'case $1 in env) echo "FAILED tests/t.py::test_env - mise"; exit
   'case $1 in env) echo "FAILED tests/t.py::test_env - mise"; exit 1 ;; *) echo "lint error: new"; exit 1 ;; esac' \
   bash -c "$RUNNER step env bash t.sh env; step lint bash t.sh lint; exit \$rc"
 assert_exit "a later step failing only on the head records fail under the step runner" 3 "$PROBE_RC"
-assert_contains "the failing step is named" "$PROBE_OUT" "head only: lint; base only: none"
+assert_contains "the failing step is named" "$PROBE_OUT" "head only: lint (exit 1); base only: none"
 
 probe same-name-new-reason 'echo "FAILED tests/t.py::test_x - mise not trusted"; exit 1' \
   'echo "FAILED tests/t.py::test_x - AssertionError: the PR broke it"; exit 1' bash t.sh
@@ -323,6 +323,35 @@ assert_contains "the ready reference states that only the listed forms are compa
 probe osc-noise 'printf "not ok 1 - \033]8;;file://%s/a\033\\\\a\033]8;;\033\\\\\n" "$PWD"; exit 1' \
   'printf "not ok 1 - \033]8;;file://%s/a\033\\\\a\033]8;;\033\\\\\n" "$PWD"; true; exit 1' bash t.sh
 assert_exit "an OSC 8 hyperlink around a name is stripped before comparing" 0 "$PROBE_RC"
+
+probe step-crash-masked 'echo "not ok 1 - a"; exit 1' 'echo "not ok 1 - a"; exit 139' \
+  bash -c "$RUNNER step tests bash t.sh; exit \$rc"
+assert_exit "a step that crashes where the base's step fails records fail" 3 "$PROBE_RC"
+assert_contains "the step is compared with its exit" "$PROBE_OUT" "head only: tests (exit 139); base only: tests (exit 1)"
+
+# shellcheck disable=SC2016 # literal script text for the probe repository
+probe names-signal-both 'echo "not ok 1 - a"; kill -SEGV $$' 'echo "not ok 1 - a"; echo more; kill -SEGV $$' bash t.sh
+assert_exit "named failures under a signal exit on both runs record fail" 3 "$PROBE_RC"
+assert_contains "the refusal names the signal exit" "$PROBE_OUT" "killed by a signal"
+
+probe names-exit2-both 'echo "ERROR tests/t.py - ModuleNotFoundError: mise"; exit 2' \
+  'echo "ERROR tests/t.py - ModuleNotFoundError: mise"; exit 2 # head' bash t.sh
+assert_exit "a named exit-2 collection error already on the base still records base-fail" 0 "$PROBE_RC"
+
+probe silent-both 'exit 1' 'true; exit 1' bash t.sh
+assert_exit "two silent failures record fail" 3 "$PROBE_RC"
+assert_contains "the refusal says there was nothing to compare" "$PROBE_OUT" "the command printed nothing to compare"
+
+probe tab-in-name 'printf "not ok 1 - works\told\n"; exit 1' 'printf "not ok 1 - works\tnew-regression\n"; exit 1' bash t.sh
+assert_exit "a name differing after a tab records fail" 3 "$PROBE_RC"
+
+probe pytest-dash-id 'echo "FAILED t.py::test_x[a - b] - mise not trusted"; exit 1' \
+  'echo "FAILED t.py::test_x[a - c] - AssertionError"; exit 1' bash t.sh
+assert_exit "pytest ids that differ after a ' - ' inside the brackets record fail" 3 "$PROBE_RC"
+assert_contains "the whole parameter id is the name" "$PROBE_OUT" "head only: t.py::test_x[a - c]"
+
+probe duration-swallow 'echo "error: 3 m"; exit 1' 'echo "error: 9 m"; exit 1' bash t.sh
+assert_exit "a number followed by a spaced unit is not normalized as a duration" 3 "$PROBE_RC"
 
 bash "$SCRIPT" check --head "$C2" --dir "$RT" -- true >/dev/null 2>&1
 assert_exit "a command on check is a usage error" 1 "$?"

@@ -485,14 +485,18 @@ it was ready. `ci-status` gates the merge either way.
   are compared by name, as the sorted list of every failing test name, duplicates included. Only
   these output forms are read: TAP `not ok` (not `# TODO` or `# SKIP`; one with no description is
   `<unnamed>`), pytest `FAILED` and `ERROR`, go `--- FAIL:`, Pester `[-]`, dotnet `Failed`, the
-  spec reporters' cross marks, `FAIL: [n] name`, and the runner's `FAIL <name> (exit N)`. A
+  spec reporters' cross marks, `FAIL: [n] name`, and the runner's `FAIL <name> (exit N)`, which
+  is compared with its exit, so a step that crashed differs from one that failed. A
   failure printed in any other form is not compared, so a new failure in another form beside a
   shared named one is not caught. Two runs that fail the same test for different reasons also
   match: the comparison is by name only, so the record keeps each test's first detail (the text
-  after ` - ` or ` — `) from both runs and the `base-fail` line shows both. When neither run names
-  a failing test, the two logs must be the same once color codes, the two tree paths, 40-hex shas
-  and durations are normalized, and an exit of 2, 126, 127 or 128 and above records `fail`, since
-  it means the command could not run or was killed. A failing test only one run has, a different
+  after ` - ` or ` — `, after a pytest parameter id's `]`) from both runs and the `base-fail` line
+  shows both. An exit of 128 and above records `fail` in either case, since a command killed by a
+  signal can stop before the failures that matter. When neither run names a failing test, the two
+  logs must be the same once color codes, the two tree paths, 40-hex shas and `<n>ms` or `<n>s`
+  durations are normalized, and an exit of 2, 126 or 127 (the command could not run) or a head
+  log with nothing in it records `fail`. An exit of 2 with named failures, such as a pytest
+  collection error already on the base, is compared by name. A failing test only one run has, a different
   exit status, a base that passes, or a base that cannot be checked out records `fail`, and the
   command's stderr names why; a base worktree without the head's setup can fail everything, which
   records `fail`. `base-fail` does not stop the flip; its one line, naming the base commit and the
