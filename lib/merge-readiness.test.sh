@@ -365,6 +365,14 @@ pv_fail
 touch "$FIX/artifacts_error"
 check "$REAL_REPO" "$REAL_PR"
 assert_exit "a failed FAIL-index read -> UNCHECKED" 3 "$RC"
+pv_real 2099-01-01T00:00:00Z
+pv_fail
+ci_failed
+held_notes "$(merge_holds verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
+touch "$FIX/artifacts_error"
+check "$REAL_REPO" "$REAL_PR"
+assert_eq "CI Status held on pr-verify and a failed artifact read -> BLOCKED not-ready, never UNCHECKED" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_contains "a failed artifact read on the held path -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
 RERUN_WAIT="CI Status still fails on its hold for a pr-verify pass at its head $REAL_SHA"
 for at in 2099-01-01T00:00:00Z 2026-01-01T00:00:00Z; do
   pv_real "$at"

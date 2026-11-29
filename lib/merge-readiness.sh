@@ -664,7 +664,10 @@ _mg_verify_rerun_wait() {
 _mg_verify() {
   local pv_res pv_status pv_ta=""
   _mg_pv_wanted || return 0
-  _mg_join pvdata _mg_pv_fetch || _mg_unchecked "$MG_ERR" "its pr-verify verdict"
+  if ! _mg_join pvdata _mg_pv_fetch; then
+    [[ "${1-}" != held ]] || return 0
+    _mg_unchecked "$MG_ERR" "its pr-verify verdict"
+  fi
   pv_res="$MG_OUT"
   pv_status="${pv_res%%$'\n'*}"
   [[ "$pv_res" == *$'\n'* ]] && pv_ta="${pv_res#*$'\n'}"
@@ -705,7 +708,10 @@ _mg_verify() {
         "pr-verify judges this author, and its verdict lands minutes after the head's other checks finish; a CI Status that waits on it re-runs once it lands. A PR queued before it fails in the merge group and rebuilds every entry behind it. With no verdict $((MG_VERIFY_WAIT_S / 60)) minutes after the head's last check finished, the merge goes ahead." \
         "Wait for pr-verify's verdict on ${_mg_sha}, then retry. A FAIL puts the pr-verify-failed label on the PR: fix what its comment names and push, and pr-verify judges the new head."
       ;;
-    *) _mg_unchecked "the pr-verify verdict could not be judged" "its pr-verify verdict" ;;
+    *)
+      [[ "${1-}" != held ]] || return 0
+      _mg_unchecked "the pr-verify verdict could not be judged" "its pr-verify verdict"
+      ;;
   esac
 }
 
