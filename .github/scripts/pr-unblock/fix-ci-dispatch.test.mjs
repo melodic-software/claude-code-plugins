@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { COUNTED_PAGES, createGitHubApi, LIST_QUERY } from "./dispatch.mjs";
 import { failingChecks } from "./gate-source.mjs";
 import { emptyRecord, isHandled } from "./dispatch-record.mjs";
+import { isPrUnblockTitle } from "../lib/run-title.mjs";
 import { RERUN_DUE_MINUTES } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
 import { adoptableOwnerIds, DEFAULTS, dispatchCiFixes, dispatchTestScope, humanGatedLabel, skipReason, staleStop, testScopeSkip } from "./fix-ci-dispatch.mjs";
 
@@ -1416,6 +1417,8 @@ const fixCiStop = (state = "FAILURE", creator = ACTIONS_BOT) => ({ __typename: "
 const settled = (checks, extra = {}) =>
   pr(9, { ...extra, commits: { nodes: [{ commit: { oid: "9".padStart(40, "a"), statusCheckRollup: { contexts: { nodes: checks, pageInfo: { hasNextPage: false } } } } }] } });
 const green = [lanes("SUCCESS"), check("lint", "SUCCESS"), check("ci-status", "FAILURE"), fixCiStop()];
+const FIX_CI_RUNS = JSON.parse(readFileSync(new URL("./fixtures/workflow-runs-pr-unblock-fix-ci.json", import.meta.url), "utf8")).workflow_runs;
+const sinceStop = (run, extra = {}) => ({ ...run, display_title: run.display_title.replace(/#[0-9]+$/, "#9"), created_at: "2026-10-22T11:30:00Z", ...extra });
 
 test("a head whose fix-ci stop fails with every check passed is dispatched fix-ci once", async () => {
   const { api, result } = await run({ pages: [[settled(green)]] });
@@ -1447,8 +1450,8 @@ test("a fix-ci stop is left on a head with a check failing or going, a run since
     ["another account's status", settled([lanes("SUCCESS"), fixCiStop("FAILURE", { __typename: "User", databaseId: 1 })]), {}],
     ["do-not-merge", settled(green, { labels: { nodes: [{ name: "do-not-merge" }] } }), {}],
     ["a person's PR", settled(green, { author: { login: "someone", databaseId: 1 } }), {}],
-    ["a run since the stop not done", settled(green), { workflowRuns: [{ id: 3, status: "in_progress", display_title: "PR Unblock fix-ci #9", created_at: "2026-10-22T11:30:00Z" }] }],
-    ["three done runs since the stop", settled(green), { workflowRuns: [3, 4, 5].map((id) => ({ id, status: "completed", display_title: "PR Unblock fix-ci #9", created_at: "2026-10-22T11:30:00Z" })) }],
+    ["a run since the stop not done", settled(green), { workflowRuns: [sinceStop(FIX_CI_RUNS[0], { status: "in_progress", conclusion: null })] }],
+    ["three done runs since the stop", settled(green), { workflowRuns: FIX_CI_RUNS.map((run) => sinceStop(run)) }],
   ]) {
     const { api } = await run({ pages: [[page]], ...options });
     assert.deepEqual(api.calls.dispatch, [], label);
@@ -1456,12 +1459,13 @@ test("a fix-ci stop is left on a head with a check failing or going, a run since
   const opts = { base: "main", appSenderId: APP, holdLabels: ["do-not-merge"], gateLabel: "needs-human" };
   assert.equal(staleStop(settled([lanes("SUCCESS"), check("lint", "FAILURE"), fixCiStop()]), opts), null);
   assert.equal(staleStop(settled(green), opts).state, "FAILURE");
-  const older = await run({ pages: [[settled(green)]], workflowRuns: [{ id: 2, status: "completed", display_title: "PR Unblock fix-ci #9", created_at: "2026-10-22T10:00:00Z" }] });
+  const older = await run({ pages: [[settled(green)]], workflowRuns: [sinceStop(FIX_CI_RUNS[0], { created_at: "2026-10-22T10:00:00Z" })] });
   assert.equal(older.api.calls.dispatch.length, 1);
 });
 
 test("a run since the fix-ci stop that finished without clearing it, such as a dispatcher-stale one, does not keep the head from being sent again", async () => {
-  const { api, lines } = await run({ pages: [[settled(green)]], workflowRuns: [{ id: 3, status: "completed", conclusion: "success", display_title: "PR Unblock fix-ci #9", created_at: "2026-10-22T11:30:00Z" }] });
+  assert.ok(FIX_CI_RUNS.every((run) => isPrUnblockTitle(run.display_title, "fix-ci", Number(run.display_title.split("#")[1]))));
+  const { api, lines } = await run({ pages: [[settled(green)]], workflowRuns: [sinceStop(FIX_CI_RUNS[0])] });
   assert.deepEqual(api.calls.dispatch.map((call) => call.inputs["pr-number"]), ["9"], lines.join("\n"));
 });
 
