@@ -89,6 +89,12 @@ describe("post-triage", () => {
     assert.equal(output, `verdict=${JSON.stringify({ size: "small", complexity: "low", uncertainty: "known", flags: [], blocked_by: [] })}\n`);
   });
 
+  test("a verdict asking for a prototype hands needs_prototype on to apply-verdict", async () => {
+    const { code, output } = await run({ v: verdict({ needs_prototype: true }) });
+    assert.equal(code, 0);
+    assert.equal(output, `verdict=${JSON.stringify({ size: "small", complexity: "low", uncertainty: "known", flags: [], blocked_by: [], needs_prototype: true })}\n`);
+  });
+
   test("a rerun edits the lane's earlier comment", async () => {
     const github = fakeGitHub({ comments: [{ id: 55, user: { login: "github-actions[bot]" }, body: `${MARKER}\n\nold` }] });
     const { calls } = await run({ github });
