@@ -3377,8 +3377,14 @@ head:
   `pass-notes` verdicts at the head whose runs were all created after every such `fail`'s run
   clear it, each `created_at` read fresh from GitHub (a missing one keeps the refusal; a
   re-attempt keeps its run's `created_at` and moves `run_started_at` later, so a re-run of an
-  earlier pass never clears a later `fail`), when the pull request's own change at the head
-  differs from its change at every `fail`ed head, and those passes decide as below. A change is
+  earlier pass never clears a later `fail`), and those passes decide as below. Under
+  `merge.earlier-fail-supersede: latest-pass` (the default) pr-verify's newest verdict governs,
+  whatever the change, and the reader writes one `babysit-verify-supersede` JSON line to stderr
+  for each such clear (pull request, head, `fail`ed heads, time, mode), which ci-status's log keeps.
+  `same-change-carries` (any other value, or either of the base's and the default branch's configs
+  setting it) keeps the stricter rule the rest of this item gives: the passes clear the `fail`
+  only when the pull request's own change at the head differs from its change at every `fail`ed
+  head. A change is
   a sha256 digest of the changed lines in the compare diff from its merge base with the branch:
   per file its path, a rename's old and new paths, mode lines, the binary-change line and the `-`
   and `+` lines with whitespace removed and the marker kept (blank ones and trailing carriage

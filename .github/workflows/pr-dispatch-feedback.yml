@@ -54,10 +54,6 @@ jobs:
             /docs/conventions/
             /lib/publish-gate.mjs
             /plugins/multi-agent/reference/defaults.yaml
-            /plugins/source-control/.claude-plugin/plugin.json
-            /plugins/source-control/lib/parse-concern-value.sh
-            /plugins/source-control/lib/yaml-subset.awk
-            /plugins/source-control/skills/babysit-prs/scripts/*.py
             /plugins/work-items/scripts/charge-words.json
             /.node-version
           sparse-checkout-cone-mode: false
@@ -108,13 +104,6 @@ jobs:
         if: steps.list.outputs.name != '' || steps.list.outputs.reposted-head != ''
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
 
-      - name: Write the source-control trust settings
-        if: steps.list.outputs.name != ''
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-        with:
-          drop-in-file: .base/.github/source-control-settings.json
-          drop-in-name: 50-source-control
-
       - name: Set up Node
         if: steps.list.outputs.name != '' || steps.list.outputs.reposted-head != ''
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
@@ -158,7 +147,6 @@ jobs:
         if: steps.verdict.outputs.name != ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GH_TOKEN: ${{ github.token }}
           APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
           ARTIFACT_NAME: ${{ steps.verdict.outputs.name }}
           VERDICT_FILE: ${{ runner.temp }}/verdict/verdict.json

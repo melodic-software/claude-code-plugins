@@ -58,11 +58,16 @@ failed read, a list cut short or no such run keeps the FAIL.
   `verify:earlier-fail`. Counted PASS or PASS-NOTES verdicts at the
   head whose runs were all created after every such FAIL's run (each
   creation time read fresh from GitHub, which a re-attempt keeps; a missing
-  one keeps the refusal) clear it when the
+  one keeps the refusal) clear it, and those passes decide, as below: under
+  `merge.earlier-fail-supersede` `latest-pass` (the default), pr-verify's
+  newest verdict governs, whatever the change, and each such clear writes one
+  `babysit-verify-supersede` line to stderr (pull request, head, FAILed heads,
+  time, mode). The rest of this item is `same-change-carries`, which clears
+  only when the
   pull request's own change at the head differs from its change at every
   FAILed head (`change_digest`: a head that only merges the branch or adds
   an empty commit carries the FAIL forward, and a diff that holds no change
-  or answers 404 keeps the refusal), and those passes decide, as below. A
+  or answers 404 keeps the refusal). A
   FAILed head of the same change is cleared too when every counted FAIL at
   that head records `spec_kind` `refs` for this pull request and every
   counted pass at the head records `spec_kind` `closes` with exactly the
@@ -362,6 +367,7 @@ LEGACY_FAILS_VERSION = 1
 INDEX_RUNS_CAP = 120
 INDEX_NAMES_CAP = 100
 INDEX_READS_PREFIX = "babysit-index-reads"
+SUPERSEDE_PREFIX = "babysit-verify-supersede"
 EMPTY_ETAG_SUFFIX = ".empty-etag"
 EMPTY_ETAG_SEED_NAME = "babysit-empty-etag-seed"
 EMPTY_NAMED = {"total_count": 0, "artifacts": []}
@@ -1820,6 +1826,7 @@ class Reader:
         default_factory=lambda: os.environ.get(HEAD_REFS_ENV) or None
     )
     max_fails: int = merge_policy.MAX_VERIFY_FAILS
+    earlier_fail_supersede: str = merge_policy.LATEST_PASS
     agent_identity: str | None = None
     baseline_file: str | None = None
     listing_max_age: timedelta | None = LISTING_MAX_AGE
@@ -4388,7 +4395,8 @@ class Reader:
                 refusal, detail = REPEATED_FAIL, capped(heads)
         elif fails and (
             not self._passes_follow(fails, passes)
-            or not self._change_differs(
+            or self.earlier_fail_supersede == merge_policy.SAME_CHANGE_CARRIES
+            and not self._change_differs(
                 head,
                 failed,
                 lambda sha: (
@@ -4422,6 +4430,21 @@ class Reader:
             detail = f"created {created.isoformat()}"
         else:
             refusal = MISSING
+        cleared = sorted(failed - {head})
+        if cleared and refusal not in (FAIL, REPEATED_FAIL, EARLIER_FAIL):
+            print(
+                f"{SUPERSEDE_PREFIX} "
+                + json.dumps(
+                    {
+                        "pr": number,
+                        "head": head,
+                        "failedHeads": cleared,
+                        "at": (self.now or datetime.now(UTC)).isoformat(),
+                        "mode": self.earlier_fail_supersede,
+                    }
+                ),
+                file=sys.stderr,
+            )
         return Evidence(
             refusal, head, tuple(verdicts), ignored, detail, head_superseded
         )
@@ -6150,6 +6173,7 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
             args.branch,
             now=now,
             max_fails=config.max_verify_fails,
+            earlier_fail_supersede=config.earlier_fail_supersede,
             agent_identity=config.agent_identity,
         )
         reader.listing_max_age = None
@@ -7112,6 +7136,7 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
         refusal = Evidence(UNREADABLE, args.head, (), 0, f"config: {exc}")
         return refusal.report() | link
     reader.max_fails = config.max_verify_fails
+    reader.earlier_fail_supersede = config.earlier_fail_supersede
     reader.agent_identity = config.agent_identity
     if args.lane_reviews:
         try:

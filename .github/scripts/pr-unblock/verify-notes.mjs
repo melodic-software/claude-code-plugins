@@ -2,8 +2,6 @@ import { appendFileSync, readFileSync } from "node:fs";
 
 import { runAsScript } from "../lib/run-main.mjs";
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { judgedAuthorHolds } from "../pr-merge/merge-holds.mjs";
-import { pythonVerify, ReaderRateLimited } from "../pr-merge/verifier.mjs";
 import { personReasonLines } from "../lib/stop-reason.mjs";
 import { headRefDigest, isVerdictName, NAME } from "../pr-verify/write-verdict.mjs";
 import { createGitHubApi, humanGatedLabelFrom, MARKER_AUTHOR_ID, need, quote, staleVerifyNotes, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
@@ -75,55 +73,17 @@ export function supersededComment({ head, verdict }) {
   return [VERIFY_NOTE_MARKER, "### pr-verify / verify note", "", `Superseded: the verifier passed head \`${head}\` (${verdict}), so an earlier fail no longer holds this pull request.`, "- This comment's edit history keeps the fail."].join("\n");
 }
 
-export function stillHeldComment({ head, verdict, refusal, failedHeads }) {
-  return [
-    VERIFY_NOTE_MARKER,
-    "### pr-verify / verify note",
-    "",
-    `The verifier passed head \`${head}\` (${verdict}), but the merge gate's verdict reader still refuses this head \`${refusal}\`, so \`${FAILED_LABEL}\` stays on. pr-verify failed ${failedHeads.length === 1 ? "head" : "heads"} ${failedHeads.map((sha) => `\`${sha}\``).join(", ")}, and a FAIL carries to a later head with the same change.`,
-    "- An approving review of this head by a person on the trusted-actor list lifts the gate's hold; that person then removes the label.",
-    "- Or push a new head whose change differs from the failed heads': pr-verify judges it, and its pass lifts the label.",
-    "- This comment's edit history keeps the fail.",
-  ].join("\n");
-}
-
-async function writeNote({ api, pull, pr, body, create }) {
-  const last = pull.comments === 0 ? undefined : (await api.listIssueComments(pr)).findLast((comment) => markedBy(comment, VERIFY_NOTE_MARKER));
-  if (last === undefined) {
-    if (create) {
-      await api.createIssueComment(pr, body);
-    }
-    return create;
-  }
-  if (last.body === body) {
-    return false;
-  }
-  await api.updateIssueComment(last.id, body);
-  return true;
-}
-
 async function supersedeFailComment({ api, pull, verdict, log }) {
-  if (await writeNote({ api, pull, pr: verdict.pr, body: supersededComment(verdict), create: false })) {
-    log(`#${verdict.pr}: the ${verdict.verdict} at ${verdict.head} marked its fail comment superseded`);
+  const { pr, head } = verdict;
+  if (pull.comments === 0) {
+    return;
   }
-}
-
-async function gateHold({ verify, pull, verdict: { pr, head }, log }) {
-  let evidence;
-  try {
-    evidence = await verify({ number: pr, headRefOid: head, baseRefOid: pull.base?.sha });
-  } catch (error) {
-    if (error instanceof ReaderRateLimited) {
-      throw error;
-    }
-    log(`::warning::#${pr}: the verdict reader could not judge ${head} (${error.message}); the merge gate holds a pull request it cannot judge only on a FAIL it reads, so this pass lifts ${FAILED_LABEL}`);
-    return null;
+  const last = (await api.listIssueComments(pr)).findLast((comment) => markedBy(comment, VERIFY_NOTE_MARKER));
+  const body = supersededComment(verdict);
+  if (last !== undefined && last.body !== body) {
+    await api.updateIssueComment(last.id, body);
+    log(`#${pr}: the ${verdict.verdict} at ${head} marked its fail comment superseded`);
   }
-  if (evidence?.head !== head || !judgedAuthorHolds(evidence.refusal)) {
-    return null;
-  }
-  const failedHeads = [...(evidence.atHead?.includes("fail") ? [head] : []), ...(evidence.earlierFails ?? [])];
-  return { refusal: evidence.refusal, failedHeads: failedHeads.length > 0 ? failedHeads : [head] };
 }
 
 const hasLabel = async (api, pull, pr, name = FAILED_LABEL) => (Array.isArray(pull?.labels) ? pull.labels : await api.listLabels(pr)).some((label) => label.name === name);
@@ -236,7 +196,7 @@ export function readVerdict(name, text) {
   return { pr: verdict.pr, head: verdict.head_sha, verdict: kind, summary: verdict.summary, notes: verdict.notes, withheld: verdict.withheld === true };
 }
 
-export async function findStaleNotes({ api, verdict, appId, verify, log }) {
+export async function findStaleNotes({ api, verdict, appId, log }) {
   const { pr, head } = verdict;
   laneAppId(appId);
   const pull = await api.getPull(pr);
@@ -245,12 +205,6 @@ export async function findStaleNotes({ api, verdict, appId, verify, log }) {
     return false;
   }
   if (pull.user?.id !== appId) {
-    const held = (await hasLabel(api, pull, pr)) ? await gateHold({ verify, pull, verdict, log }) : null;
-    if (held !== null) {
-      await writeNote({ api, pull, pr, body: stillHeldComment({ ...verdict, ...held }), create: true });
-      log(`#${pr}: the ${verdict.verdict} at ${head} keeps ${FAILED_LABEL}: the verdict reader refuses ${held.refusal} on the FAIL at ${held.failedHeads.join(", ")}`);
-      return false;
-    }
     await everyStep(log, [
       async () => {
         if (await hasLabel(api, pull, pr)) {
@@ -314,7 +268,7 @@ async function postAtHead({ api, pull, verdict, appId, log }) {
   return true;
 }
 
-export async function main(env, { api, verify, log = (line) => console.log(line) } = {}) {
+export async function main(env, { api, log = (line) => console.log(line) } = {}) {
   need(env, ["GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_OUTPUT", "APP_SENDER_ID", "ARTIFACT_NAME", "VERDICT_FILE"]);
   const appId = laneAppId(Number(env.APP_SENDER_ID));
   const verdict = readVerdict(env.ARTIFACT_NAME, readFileSync(env.VERDICT_FILE, "utf8"));
@@ -328,7 +282,7 @@ export async function main(env, { api, verify, log = (line) => console.log(line)
       fetch: rateLimitLatch.guard(globalThis.fetch),
     });
   if (verdict.verdict !== "fail") {
-    if (await findStaleNotes({ api: client, verdict, appId, verify: verify ?? pythonVerify(env, { lane: false, caller: "verify-notes.mjs" }), log })) {
+    if (await findStaleNotes({ api: client, verdict, appId, log })) {
       appendFileSync(env.GITHUB_OUTPUT, `pass-head-sha=${verdict.head}\n`);
     }
   } else if (await postNotes({ api: client, verdict, appId, humanGatedLabel: () => humanGatedLabelFrom(env.TRACKER_CONFIG || ".base/docs/conventions/work-items.yaml"), log })) {

@@ -87,9 +87,9 @@ export function ghCalls(stderr) {
 export const costLine = ({ number, calls, ms }) =>
   `#${number} ${calls === null ? "calls=unknown" : `calls=${calls.total} github-token=${calls.githubToken} paginated=${calls.paginated}`} ms=${ms}`;
 
-export const readerEnv = (env, timeoutMs, caller = "enable-auto-merge.mjs") => ({ ...env, BABYSIT_VERIFY_DEADLINE_SECONDS: String(timeoutMs / 1000), BABYSIT_VERIFY_CALLER: caller });
+export const readerEnv = (env, timeoutMs) => ({ ...env, BABYSIT_VERIFY_DEADLINE_SECONDS: String(timeoutMs / 1000), BABYSIT_VERIFY_CALLER: "enable-auto-merge.mjs" });
 
-export function pythonVerify(env, { spawn = spawnSync, clock = Date.now, lane = true, caller = "enable-auto-merge.mjs" } = {}) {
+export function pythonVerify(env, { spawn = spawnSync, clock = Date.now, lane = true } = {}) {
   const verify = async ({ number, headRefOid: head, baseRefOid: base }, rung) => {
     if (!SHA.test(String(base))) {
       throw new Error("its base commit is not a commit SHA");
@@ -99,7 +99,7 @@ export function pythonVerify(env, { spawn = spawnSync, clock = Date.now, lane = 
       args.push("--rung", rung);
     }
     const started = clock();
-    const done = spawn("python3", [...args, String(number), head], { encoding: "utf8", env: readerEnv(env, VERIFY_TIMEOUT_MS, caller), timeout: VERIFY_TIMEOUT_MS });
+    const done = spawn("python3", [...args, String(number), head], { encoding: "utf8", env: readerEnv(env, VERIFY_TIMEOUT_MS), timeout: VERIFY_TIMEOUT_MS });
     const cost = { number, calls: ghCalls(done.stderr), ms: clock() - started };
     let evidence;
     if (done.status === 0) {
@@ -110,7 +110,7 @@ export function pythonVerify(env, { spawn = spawnSync, clock = Date.now, lane = 
       }
     }
     verify.costs.push(cost);
-    console.log(`${caller.replace(/\.mjs$/, "")}: ${costLine(cost)}`);
+    console.log(`enable-auto-merge: ${costLine(cost)}`);
     const calls = ghCallsLine(done.stderr);
     if (calls !== null) {
       console.log(calls);

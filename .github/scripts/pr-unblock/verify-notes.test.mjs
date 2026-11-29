@@ -7,7 +7,6 @@ import { WITHHELD_SUMMARY } from "../pr-verify/write-verdict.mjs";
 import { keepThreads, staleVerifyNotes, threadAuthors, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
 import { CREDENTIAL_HOLD } from "./gate-source.mjs";
 import { failComment, main, noteComments, notePath, postNotes, readVerdict } from "./verify-notes.mjs";
-import { pythonVerify, ReaderRateLimited } from "../pr-merge/verifier.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
 const APP = 337595936;
@@ -430,7 +429,6 @@ const thread = (id, { resolved = false, author = ACTIONS_BOT, body = noteBody(OL
 });
 const PASS = `pr-verify-42-${HEAD}-pass`;
 const passText = (extra = {}) => JSON.stringify({ verdict: "pass", pr: 42, head_sha: HEAD, summary: "ok", notes: [], ...extra });
-const clear = async ({ headRefOid }) => ({ head: headRefOid, refusal: null, atHead: ["pass"], earlierFails: [] });
 
 test("a pass or pass-notes verdict reads with the checks a fail's does, and takes no issue numbers", () => {
   assert.deepEqual(readVerdict(PASS, passText()), { pr: 42, head: HEAD, verdict: "pass" });
@@ -504,7 +502,7 @@ test("a pass on a person's PR at its head removes pr-verify-failed and names no 
     writeFileSync(env.VERDICT_FILE, text);
     writeFileSync(env.GITHUB_OUTPUT, "");
     const api = { ...fakeApi({ pull: { user: { id: PERSON }, ...pull }, labels }), listThreads: async () => [thread("PRRT_old")] };
-    await main(env, { api, verify: clear, log: () => {} });
+    await main(env, { api, log: () => {} });
     assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "", "no pass-only round");
     return api.writes;
   };
@@ -522,7 +520,7 @@ test("a pass on a person's PR marks its fail comment superseded, naming the pass
     writeFileSync(env.VERDICT_FILE, passText());
     writeFileSync(env.GITHUB_OUTPUT, "");
     const api = fakeApi({ pull: { user: { id: PERSON }, ...pull }, issueComments, labels });
-    await main(env, { api, verify: clear, log: () => {} });
+    await main(env, { api, log: () => {} });
     assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "", "no pass-only round");
     return api.writes;
   };
@@ -569,7 +567,7 @@ test("a pass reads the labels and review comment count from the pull request rea
       listLabels: async () => assert.fail("the labels come with the pull request"),
       listThreads: async () => assert.fail("no review comment, no fail-note thread"),
     };
-    await main(env, { api, verify: clear, log: () => {} });
+    await main(env, { api, log: () => {} });
     return { writes: api.writes, out: readFileSync(env.GITHUB_OUTPUT, "utf8") };
   };
   assert.deepEqual(await run({ user: { id: PERSON }, labels: [{ name: "ci" }, { name: "pr-verify-failed" }] }), { writes: [{ op: "unlabel", pr: 42, name: "pr-verify-failed" }], out: "" });
@@ -585,109 +583,4 @@ test("a person's PR fail reads the label from the pull request read", async () =
   const api = { ...fakeApi({ pull: { user: { id: PERSON }, labels: [{ name: "pr-verify-failed" }] } }), listLabels: async () => assert.fail("the labels come with the pull request") };
   await main(env, { api, log: () => {} });
   assert.deepEqual(ops(api), ["comment"], "labeled already: the comment alone");
-});
-
-test("a pass on a person's PR keeps pr-verify-failed while the verdict reader refuses its head on a FAIL", async () => {
-  const BASE = "d".repeat(40);
-  const EARLIER = ["1".repeat(40), "2".repeat(40)];
-  const failed = { id: 9, user: { id: ACTIONS_BOT }, body: personBody(EARLIER[1]) };
-  const run = async ({ verify, labels = ["pr-verify-failed"], issueComments = [failed] } = {}) => {
-    const dir = tempDir("verify-notes-");
-    const env = { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(dir, "out"), ARTIFACT_NAME: PASS, VERDICT_FILE: join(dir, "verdict.json"), APP_SENDER_ID: String(APP) };
-    writeFileSync(env.VERDICT_FILE, passText());
-    writeFileSync(env.GITHUB_OUTPUT, "");
-    const api = fakeApi({ pull: { user: { id: PERSON }, base: { sha: BASE } }, issueComments, labels });
-    const lines = [];
-    await main(env, { api, verify, log: (line) => lines.push(line) });
-    assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "", "no pass-only round");
-    return { writes: api.writes, lines };
-  };
-  const asked = [];
-  const earlier = async (pull) => {
-    asked.push(pull);
-    return { head: HEAD, refusal: "verify:earlier-fail", atHead: ["pass"], earlierFails: EARLIER };
-  };
-  const { writes } = await run({ verify: earlier });
-  assert.deepEqual(asked, [{ number: 42, headRefOid: HEAD, baseRefOid: BASE }], "the gate's reader judges the passing head against the pull request's base");
-  assert.deepEqual(
-    writes.map(({ op, id }) => ({ op, id })),
-    [{ op: "update", id: 9 }],
-    "the label stays and the fail comment is rewritten in place",
-  );
-  const body = writes[0].body;
-  assert.equal(body.split("\n")[0], VERIFY_NOTE_MARKER, "a later verdict still finds the comment");
-  assert.match(body, new RegExp(`passed head \`${HEAD}\` \\(pass\\)`));
-  assert.match(body, /`verify:earlier-fail`/);
-  assert.match(body, new RegExp(`failed heads \`${EARLIER[0]}\`, \`${EARLIER[1]}\``));
-  assert.match(body, /approving review of this head by a person on the trusted-actor list/);
-  assert.match(body, /new head whose change differs/);
-  assert.doesNotMatch(body, /Superseded/);
-  assert.deepEqual((await run({ verify: earlier, issueComments: [{ ...failed, body }] })).writes, [], "a re-run changes nothing");
-  assert.deepEqual(
-    (await run({ verify: earlier, issueComments: [] })).writes.map(({ op }) => op),
-    ["comment"],
-    "no fail comment yet: one is posted",
-  );
-  const atHead = async () => ({ head: HEAD, refusal: "verify:fail", atHead: ["fail", "pass"], earlierFails: [] });
-  assert.match((await run({ verify: atHead })).writes[0].body, new RegExp(`failed head \`${HEAD}\``), "a FAIL at the head names the head");
-});
-
-test("a pass on a person's PR lifts pr-verify-failed when the verdict reader holds nothing on a FAIL", async () => {
-  const run = async (verify, labels = ["pr-verify-failed"]) => {
-    const dir = tempDir("verify-notes-");
-    const env = { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(dir, "out"), ARTIFACT_NAME: PASS, VERDICT_FILE: join(dir, "verdict.json"), APP_SENDER_ID: String(APP) };
-    writeFileSync(env.VERDICT_FILE, passText());
-    writeFileSync(env.GITHUB_OUTPUT, "");
-    const api = fakeApi({ pull: { user: { id: PERSON }, base: { sha: "d".repeat(40) } }, labels });
-    const lines = [];
-    await main(env, { api, verify, log: (line) => lines.push(line) });
-    return { writes: api.writes.map(({ op }) => op), lines };
-  };
-  for (const refusal of ["verify:spec-changed", "verify:unreadable", null]) {
-    assert.deepEqual((await run(async () => ({ head: HEAD, refusal, atHead: ["pass"], earlierFails: [] }))).writes, ["unlabel"], `${refusal} is no FAIL hold`);
-  }
-  assert.deepEqual((await run(async () => ({ head: OLD, refusal: "verify:earlier-fail", earlierFails: [OLD_HEAD] }))).writes, ["unlabel"], "a read at another head");
-  const broken = await run(async () => {
-    throw new Error("babysit_verify_evidence.py exited 1");
-  });
-  assert.deepEqual(broken.writes, ["unlabel"], "the gate holds a pull request it cannot judge on nothing, so neither does the label");
-  assert.ok(broken.lines.some((line) => line.startsWith("::warning::#42: the verdict reader could not judge")));
-  assert.deepEqual((await run(async () => assert.fail("no label, no reader read"), [])).writes, []);
-});
-
-test("a rate-limited verdict read fails the step and leaves the label and comment alone", async () => {
-  const dir = tempDir("verify-notes-");
-  const env = { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(dir, "out"), ARTIFACT_NAME: PASS, VERDICT_FILE: join(dir, "verdict.json"), APP_SENDER_ID: String(APP) };
-  writeFileSync(env.VERDICT_FILE, passText());
-  writeFileSync(env.GITHUB_OUTPUT, "");
-  const api = fakeApi({ pull: { user: { id: PERSON }, base: { sha: "d".repeat(40) } }, labels: ["pr-verify-failed"] });
-  const verify = async () => {
-    throw new ReaderRateLimited("#42's verifier read", "");
-  };
-  await assert.rejects(main(env, { api, verify, log: () => {} }), ReaderRateLimited);
-  assert.deepEqual(api.writes, []);
-});
-
-test("verify-notes runs the merge gate's verdict reader with the trusted-author arguments, under its own name", async () => {
-  const calls = [];
-  const spawn = (command, args, options) => {
-    calls.push({ command, args, caller: options.env.BABYSIT_VERIFY_CALLER });
-    return { status: 0, stdout: `${JSON.stringify({ head: HEAD, refusal: null })}\n`, stderr: 'babysit-gh-calls {"calls":{"api GET repos/o/r/actions/artifacts":3},"total":3}\n' };
-  };
-  const logged = [];
-  const log = console.log;
-  console.log = (line) => logged.push(line);
-  try {
-    await pythonVerify({ GITHUB_REPOSITORY: "o/r" }, { spawn, clock: () => 0, lane: false, caller: "verify-notes.mjs" })({ number: 42, headRefOid: HEAD, baseRefOid: "d".repeat(40) });
-  } finally {
-    console.log = log;
-  }
-  assert.deepEqual(calls, [
-    {
-      command: "python3",
-      args: [".base/plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", "evidence", "--shared-listing", "--repo", "o/r", "--base-sha", "d".repeat(40), "42", HEAD],
-      caller: "verify-notes.mjs",
-    },
-  ]);
-  assert.equal(logged[0], "verify-notes: #42 calls=3 github-token=0 paginated=0 ms=0", "the reader's REST cost is in the step log");
 });
