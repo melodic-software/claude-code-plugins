@@ -10,7 +10,6 @@ import { tempDir } from "../lib/test-tmp.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WRAPPER = path.join(REPO, "scripts/node-test.mjs");
-const PENDING = new Set([".github/actions/check-kill-switch/package.json"]);
 
 describe("concurrencyArgs", () => {
   test("defaults to one below the core count, capped at MAX_CONCURRENCY and floored at 1", () => {
@@ -76,8 +75,7 @@ test("every package.json test script under .github/ and scripts/ runs through no
     if (script === undefined) continue;
     const m = /^node (\S+)$/.exec(script);
     const wrapped = m !== null && path.resolve(REPO, path.dirname(file), m[1]) === WRAPPER;
-    if (PENDING.has(file)) assert.equal(wrapped, false, `${file} is migrated: drop it from PENDING`);
-    else if (!wrapped) wrong.push(`${file}: ${JSON.stringify(script)}`);
+    if (!wrapped) wrong.push(`${file}: ${JSON.stringify(script)}`);
   }
   assert.ok(files.length > 40, `found only ${files.length} package.json files`);
   assert.deepEqual(wrong, [], `point these at ${path.relative(REPO, WRAPPER)} (node <relative path>)`);
