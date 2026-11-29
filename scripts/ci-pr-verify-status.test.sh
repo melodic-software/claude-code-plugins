@@ -281,7 +281,7 @@ fi
 MISSING_LINE="::error::$(merge_holds verifyMissingLine 41 "$SHA")"
 held_alone() {
   verify_files "$1"
-  AUTHOR="$2" CHANGED_FILES=1 GH_STATUS="$(status '')" run_verify true
+  AUTHOR="$2" CHANGED_FILES="${CHANGED_FILES:-1}" GH_STATUS="$(status '')" run_verify true
   if [[ $LAST_STATUS -eq 1 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && "$LAST_ERRORS" == "$MISSING_LINE" ]]; then
     ok "$3 is held after one read of the head's status"
   else
@@ -290,13 +290,7 @@ held_alone() {
 }
 held_alone baseline "$PERSON" "a person's change to the baseline file alone"
 held_alone other "$LANES_USER" "the lanes App's change to another file alone"
-verify_files both
-AUTHOR="$LANES_USER" CHANGED_FILES=2 GH_STATUS="$(status success)" run_verify true
-if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" ]]; then
-  ok "a change of more than one file skips the baseline test and reads the status once"
-else
-  fail "baseline plus a file: status $LAST_STATUS, calls '$(cat "$TMP_ROOT/gh.log")'"
-fi
+CHANGED_FILES=2 held_alone baseline "$LANES_USER" "the lanes App's change of two files whose file list holds only the baseline file"
 GH_STATUS="$(status success)" run_verify true
 if [[ $LAST_STATUS -eq 0 && "$(cat "$TMP_ROOT/gh.log")" == "$READ" && -z "$LAST_ERRORS" && "$LAST_OUTPUT" == *"is success for #41."* ]]; then
   ok "a pr-verify success for this pull request passes after one read of the head's status"

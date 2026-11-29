@@ -127,6 +127,14 @@ for want in 'continue-on-error: true' 'uses: actions/checkout@' "if: steps.tip.o
   '/.node-version' 'sparse-checkout-cone-mode: false'; do
   if [[ "$scripts_step" == *"$want"* ]]; then ok "the scripts checkout carries '$want'"; else fail "the scripts checkout lacks '$want'"; fi
 done
+SPARSE="$TMP_ROOT/sparse"
+sparse_paths="$(awk '/^ *sparse-checkout: \|$/ { on = 1; next } on && /sparse-checkout-cone-mode/ { exit } on { print $1 }' <<<"$scripts_step")"
+[[ -n "$sparse_paths" ]] || fail "the scripts checkout lists no sparse paths"
+while read -r path; do
+  path="${path#/}" path="${path%/}"
+  mkdir -p "$(dirname "$SPARSE/$path")"
+  cp -R "$ROOT/$path" "$SPARSE/$path" || fail "the sparse path /$path is not in the tree"
+done <<<"$sparse_paths"
 order="$(grep -nE '^      - name: ' <<<"$job" | cut -d: -f3- | paste -sd'|')"
 if [[ "$order" == " Resolve main's tip| Check out the re-run scripts| Download standards| Set up Node| Check the kill switch| Find the ci-status to re-run| Scan the upload for credentials| Record the re-run| Re-run ci-status| Log the API budget at the end" ]]; then
   ok "the job reads the switch, finds, scans, records, re-runs, then logs the API budget"
@@ -326,7 +334,7 @@ expect() {
     REVIEW_ATTEMPT="${REVIEW_ATTEMPT-1}" REVIEW_RERUNNER_ID="${REVIEW_RERUNNER_ID-$KYLE}" \
     REVIEW_RUN_ID="${REVIEW_RUN_ID-3}" RECONCILER_RECORD="${RECONCILER_RECORD-$TMP_ROOT/record-stub.mjs}" STUB_RECORD_RC="${STUB_RECORD_RC-3}" \
     TRUSTED_ACTORS="${TRUSTED_ACTORS-$TMP_ROOT/trusted-actors.json}" RUNNER_TEMP="$TMP_ROOT/rt" \
-    POLL_SECONDS=60 POLL_LIMIT_SECONDS=600 RATE_WAIT_SECONDS=720 bash "${SCRIPT_COPY-$ROOT/$FIND_SCRIPT}" 2>&1)" && rc=0 || rc=$?
+    POLL_SECONDS=60 POLL_LIMIT_SECONDS=600 RATE_WAIT_SECONDS=720 bash "${SCRIPT_COPY-$SPARSE/$FIND_SCRIPT}" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
   elif [[ -n "${3:-}" && "$out" != *"$3"* ]]; then
