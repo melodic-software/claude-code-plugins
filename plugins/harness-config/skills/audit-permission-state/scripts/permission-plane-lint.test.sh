@@ -311,6 +311,20 @@ assert_contains "a leading wildcard before prefix-shaped words still fires" "$OU
 assert_contains "a leading wildcard glued to a prefix still fires" "$OUT" "[C6-colonStar] user Bash(*foo:* rm -rf /)"
 assert_not_contains "a leading-wildcard literal colon is not called broken" "$OUT" "PowerShell(*env:*lefthook*)"
 
+REFSPEC=$(
+  printf '%s\n' "$SURFACES"
+  cat <<'EOF'
+rule user settings ask Bash(git push * :**)
+rule user settings ask Bash(git push origin :* --dry-run)
+rule user settings ask Bash(git push*:** now)
+rule user settings deny Bash(git:* push)
+EOF
+)
+OUT=$(lint "$REFSPEC")
+assert_eq "a refspec-delete colon is a literal, not a broken prefix" 1 "$(count_matching "$OUT" '\[C6-colonStar\]')"
+assert_contains "the glued command prefix still fires beside them" "$OUT" "[C6-colonStar] user Bash(git:* push)"
+assert_eq "no refspec colon is called ambiguous" 0 "$(count_matching "$OUT" '\[C6-colonStarAmbiguous\]')"
+
 DOUBLE=$(
   printf '%s\n' "$SURFACES"
   printf 'rule user settings allow Agent(model:*-haiku)\n'
