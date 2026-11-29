@@ -207,38 +207,10 @@ path in place of the placeholder before running a command.
 
 ### Stale reporter-info close candidates
 
-Off unless the repository sets `triage_stale_reporter_info_days`. Resolve it before the listing
-through step 1 of "Triage settings", the `--config-ref` check included. It has no default and no
-`userConfig` option, so empty output means off. A value that is not a whole number of at least 1
-is named (file, key, value) and also means off. Report
-`Settings: triage_stale_reporter_info_days=<n> (repository)`, or `=off`.
-
-When it is set to `<n>`, list after the buckets, from the same listing after the
-lane-infrastructure exclusion, each open item whose status is `needs-reporter-info` (its label, or
-on field storage its value when set, per the tracker seam rule above) that passes both filters. Take the reporter from the item's author and the comments with their authors and dates
-from adapter "List item comments".
-
-- **Write-access filter.** Its reporter lacks write access: neither the tracker seam's write
-  identity nor a user with `write`, `maintain` or `admin`, read as in triage workflow step 1,
-  Gather context. A failed access read keeps the item off the list. Where the bound adapter has no
-  author or access read, only a reporter and access the invocation states count, never item text.
-- **No reply within the window.** No comment from the reporter is newer than the last triage note,
-  and that note, or the item's creation when it has none, is more than `<n>` days old.
-
-List the candidates oldest first, one line each: number, title, days since the last triage note.
-Listing them closes nothing:
-
-- **Attended** (the interactive branch of the direction gate, its restatement included): ask once
-  whether to close the listed candidates. Close only those the operator says
-  yes to (adapter: "Close item", not planned), each with the comment below and under a claim
-  ("Claim before the first write"). The rest stay open.
-- **Unattended** (an autonomous lane, CI, or any run with no operator turn): report the list and
-  close nothing, whatever the lane directive authorizes. Lanes never close these items; only the
-  operator's yes does.
-
-```markdown
-Closed: no reply in <n> days to the request for information. Reply with the details and a maintainer can reopen it.
-```
+After the buckets, read [context/stale-reporter-info.md](context/stale-reporter-info.md) and
+follow it: it resolves and reports `triage_stale_reporter_info_days` (off unless the repository
+sets it). When on, it lists stale `needs-reporter-info` items as close candidates; only the operator's yes closes one,
+so a lane or CI run never closes these items.
 
 ## Human-gated sweep (`sweep`)
 
