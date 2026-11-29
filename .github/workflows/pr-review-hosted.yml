@@ -165,6 +165,7 @@ jobs:
         .github/actions/check-kill-switch/**
         .github/actions/request-lane-token/**
         .github/actions/setup-maintenance-write/**
+        .github/actions/setup-maintenance-scan/**
         .github/source-control-settings.json
         .github/verify-legacy-fails.json
         .github/actions/log-api-budget/rate-guard.mjs
