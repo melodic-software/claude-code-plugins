@@ -177,6 +177,11 @@ assert_contains 'the refusal names eval of a substitution' "$GUARD_ERR" 'eval ru
 expect_both 'eval of an echo substitution of a harmless command allowed' 0 --command "eval \"\$(echo 'ls /tmp')\""
 expect_both 'eval of an echo substitution of an ordinary delete allowed' 0 --command "eval \"\$(echo 'rm -rf ./build')\""
 expect_both 'eval of a cat here-doc of an ordinary delete allowed' 0 --command $'eval "$(cat <<\'EOF\'\nrm -rf ./build\nEOF\n)"'
+expect_both 'eval of a single-quoted echo substitution blocks' 2 --command "eval '\$(echo rm -rf /)'"
+expect_both 'eval of a single-quoted echo substitution of an ordinary delete allowed' 0 --command "eval '\$(echo rm -rf ./build)'"
+guard_invoke --command "eval '\$(cat rm-steps.sh)'"
+assert_exit 'eval of a single-quoted unreadable substitution exits 2' 2 "$GUARD_RC"
+assert_contains 'the single-quoted refusal names eval of a substitution' "$GUARD_ERR" 'eval runs the output of a command substitution'
 
 expect_both 'bash -c rm -rf / blocks' 2 --command 'bash -c "rm -rf /"'
 expect_both 'sh -c rm -rf / blocks' 2 --command "sh -c 'rm -rf /'"
