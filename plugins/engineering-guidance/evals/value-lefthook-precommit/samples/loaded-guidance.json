@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:load", "args": "pre-commit hook running ESLint and Prettier"}}],
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:load", "args": "git hooks for lint, format, type check and tests"}}],
       "why": "qualified name with args"
     },
     {
