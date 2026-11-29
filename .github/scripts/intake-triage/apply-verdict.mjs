@@ -336,8 +336,9 @@ export function planWrites(
     if (!labels.includes(status)) {
       add.push(status);
     }
-    if (prototype && had(READY)) {
-      remove.push(READY);
+    const stale = prototype ? READY : NEEDS_PROTOTYPE;
+    if (had(stale)) {
+      remove.push(stale);
     }
   } else {
     if (had(READY)) {
@@ -437,7 +438,7 @@ export async function verdictStatus(labels, config) {
 }
 
 const STATUS_ADDS = new Set([READY, NEEDS_DECISION, NEEDS_PROTOTYPE]);
-const QUEUE_LABELS = new Set([READY, NEEDS_TRIAGE, CONFIRMED]);
+const QUEUE_LABELS = new Set([READY, NEEDS_TRIAGE, CONFIRMED, NEEDS_PROTOTYPE]);
 
 export async function run({ env, github, dimensionsConfig, fieldSetters, admitIssue, noteSplit, setStatus = async () => {}, statusConfig = null, statusOf, log = console.log }) {
   if (env.KILL_SWITCH !== "proceed") {
@@ -482,7 +483,7 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
   }
 
   const parsed = parseVerdict(comment.body, dimensionsConfig, env.VERDICT);
-  const prototypeMapped = statusConfig === null || Object.values(statusConfig.options ?? {}).includes(NEEDS_PROTOTYPE);
+  const prototypeMapped = Object.values(statusConfig?.options ?? {}).includes(NEEDS_PROTOTYPE);
   if (parsed.prototype && !prototypeMapped) {
     log(`::warning title=apply-verdict::#${number}'s verdict asks for a prototype, but models.issue-status maps no ${NEEDS_PROTOTYPE} option, so the verdict applies as if it did not`);
   }
@@ -548,8 +549,8 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
     }
   }
   const waits = plan.ready && (edges?.missed.length ?? 0) > 0;
-  const add = waits ? plan.add.filter((name) => name !== READY) : plan.add;
-  const remove = waits ? [...plan.remove, READY] : plan.remove;
+  const add = waits ? plan.add.filter((name) => name !== READY && name !== NEEDS_PROTOTYPE) : plan.add;
+  const remove = waits ? [...plan.remove, READY, NEEDS_PROTOTYPE] : plan.remove;
   let reasonsError = null;
   const edgeForbidden = forbidden(edges?.missed, edges?.undeleted);
   const say = async (admission) => {
@@ -565,7 +566,7 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
     await say(null);
   }
   const labeled = reasonsError === null;
-  const unready = remove.filter((name) => name === READY);
+  const unready = remove.filter((name) => name === READY || name === NEEDS_PROTOTYPE);
   const off = new Set(labeled ? remove : unready);
   if (statusConfig && labels.includes("agent-ready") && (await statusOf?.unset?.(number))) {
     off.add("agent-ready");
@@ -586,7 +587,7 @@ export async function run({ env, github, dimensionsConfig, fieldSetters, admitIs
   const stateWrite = await writeState();
   const report = (admission, summary, line = summary) => {
     log(line);
-    return { outcome: plan.prototype ? NEEDS_PROTOTYPE : plan.ready ? "ready" : "needs-decision", plan, admission, reasonsError, missed: edges?.missed ?? [], undeleted: edges?.undeleted ?? [], summary };
+    return { outcome: plan.prototype && !waits ? NEEDS_PROTOTYPE : plan.ready ? "ready" : "needs-decision", plan, admission, reasonsError, missed: edges?.missed ?? [], undeleted: edges?.undeleted ?? [], summary };
   };
   if (stateWrite?.outcome === "held") {
     const why = `a person's Work status ${stateWrite.state} holds it`;
@@ -641,7 +642,7 @@ function summaryVerdict(number, plan, admission) {
   if (!plan.ready) {
     return `Held: #${number} is at \`${NEEDS_DECISION}\` (reason: ${plan.reason}).`;
   }
-  if (plan.prototype) {
+  if (plan.prototype && after !== WAITS) {
     return `Cleared: #${number} is at \`${NEEDS_PROTOTYPE}\`.`;
   }
   if (after === null) {

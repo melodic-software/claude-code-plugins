@@ -2755,6 +2755,37 @@ describe("a needs-prototype verdict", () => {
     assert.deepEqual(result.add, [NEEDS_DECISION]);
   });
 
+  test("a later clean verdict without a prototype takes needs-prototype off, so the issue reaches status: ready", () => {
+    const result = plan(typed({ needs_prototype: false }), [NEEDS_PROTOTYPE]);
+    assert.deepEqual(result.add, [READY]);
+    assert.deepEqual(result.remove, [NEEDS_PROTOTYPE]);
+  });
+
+  test("a missing blocked-by edge writes no needs-prototype status, so the triage sweep runs intake again", async () => {
+    const fake = fakeGitHub({
+      comments: [laneComment()],
+      blockers: { 12: { id: 9012, number: 12, state: "open", repository_url: "https://api.github.com/repos/o/r" } },
+    });
+    const github = async (method, path, body) => {
+      if (method === "POST" && path.endsWith("/dependencies/blocked_by")) {
+        throw new GitHubError(502, "POST");
+      }
+      return fake.github(method, path, body);
+    };
+    const result = await run({
+      env: { ...ENV, VERDICT: typed({ blocked_by: [12] }) },
+      github,
+      dimensionsConfig: DIMS,
+      fieldSetters: noSetters,
+      setStatus: fake.setStatus,
+      statusConfig: PROTOTYPE_STATUS,
+      log: () => {},
+    });
+    assert.deepEqual(result.missed, [{ number: 12, status: 502 }]);
+    assert.ok(!states(fake.calls).includes(NEEDS_PROTOTYPE), states(fake.calls).join(", "));
+    assert.match(result.summary, /^Cleared: #7, but admission waits for intake to run again, since a blocked-by edge is missing\.$/m);
+  });
+
   test("a verdict that leaves needs_prototype out reaches status: ready as before", () => {
     const result = plan(typed({ needs_prototype: undefined }));
     assert.equal(result.prototype, false);
