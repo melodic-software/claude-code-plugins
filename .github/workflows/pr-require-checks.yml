@@ -1805,6 +1805,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Guard managed files
+        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
+      - name: Return the tree to the checked-out commit
+        run: |
+          rm -rf .managed-files-guard-standards
+          git checkout --quiet --force --detach "$GITHUB_SHA"
+          left=$(git status --porcelain --untracked-files=all)
+          [ -z "$left" ] || { echo "::error::the managed-files guard left changes in the tree: $left"; exit 1; }
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -3224,24 +3232,6 @@ jobs:
           path: /tmp/ci-workflows-at-pin
           key: ${{ steps.pin_cache.outputs.cache-primary-key }}
 
-  check-managed-files:
-    name: Check Managed Files
-    needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 16
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Guard managed files
-        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
-
   check-tests:
     name: Check Tests
     needs: [select-tests]
@@ -3340,7 +3330,6 @@ jobs:
       - test-bash
       - test-python
       - test-node
-      - check-managed-files
       - check-tests
       - prove-formatting
     if: ${{ !cancelled() }}
