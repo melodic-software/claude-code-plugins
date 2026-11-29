@@ -3,6 +3,12 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.0] - 2026-11-28
+
+### Changed
+
+- `ratchet`: the vendored `suppression-scan.py` now counts a directive (a comment directive, a C# `#pragma` or a C# or Java attribute) as justified when the comment lines directly above it give a reason and its own line gives none. A C# or Java documentation comment (`///`, or a `/** ... */` block) never counts as that reason. A `suppression-scan.py --count` baseline frozen before this change can read fewer `unjustified` suppressions afterwards. Large scans also run faster, with the same counts for the same tree.
+
 ## [3.4.4] - 2026-11-28
 
 ### Changed

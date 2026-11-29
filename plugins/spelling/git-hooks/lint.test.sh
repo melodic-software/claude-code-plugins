@@ -358,7 +358,10 @@ expect "the bundled config, resolver and adapter are installed beside the copy" 
 printf 'an old teh line\nfixed in 1aded9f\n' >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "control: typos without the bundled config flags the SHA" 2 \
-  "$(git -C "$REPO" show :notes.md | typos --format brief - >/dev/null 2>&1; echo $?)"
+  "$(
+    git -C "$REPO" show :notes.md | typos --format brief - >/dev/null 2>&1
+    echo $?
+  )"
 err="$(git -C "$REPO" commit -q -m sha 2>&1)"
 expect "installed copy: the bundled config lets a SHA on an added line pass" "0|" "$?|$err"
 printf 'an old teh line\nfixed in 1aded9f\nagain 1aded9f\n' >"$REPO/notes.md"
@@ -386,8 +389,10 @@ expect "standards default: a word only the standards config flags blocks" "1|a.m
   "$(STANDARDS_DIR="$STD" check "$REPO" | head -1)"
 expect "standards default, control: opted out, the same word passes" "0|" "$(check "$REPO")"
 expect "standards default: no checkout holds the file, so the bundled config is the base" yes \
-  "$(STANDARDS_DIR="$WORK/nowhere" stub_check "$REPO" >/dev/null
-    [[ "$(cat "$STUB_OUT/argv")" == *" -c $PLUGIN/config/default-typos.toml "* ]] && echo yes)"
+  "$(
+    STANDARDS_DIR="$WORK/nowhere" stub_check "$REPO" >/dev/null
+    [[ "$(cat "$STUB_OUT/argv")" == *" -c $PLUGIN/config/default-typos.toml "* ]] && echo yes
+  )"
 printf '[default.extend-words]\nteh = "teh"\n' >"$REPO/_typos.toml"
 printf 'a grey teh cat\n' >"$REPO/a.md"
 git -C "$REPO" add -A

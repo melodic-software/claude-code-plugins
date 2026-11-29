@@ -25,14 +25,14 @@ EOF
 
 if (($#)); then
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    err "unknown argument: $1 (see --help)"
-    exit 3
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      err "unknown argument: $1 (see --help)"
+      exit 3
+      ;;
   esac
 fi
 

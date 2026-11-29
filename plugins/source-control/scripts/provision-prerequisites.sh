@@ -12,13 +12,16 @@ seed_root=""
 tree=""
 while (($#)); do
   case "$1" in
-  --cap | --seed-root)
-    (($# >= 2)) || { printf '%s: %s needs a value\n' "$PROG" "$1" >&2 && exit 2; }
-    if [[ "$1" == --cap ]]; then cap="$2"; else seed_root="$2"; fi
-    shift 2
-    ;;
-  -*) printf '%s: unknown option %s\n' "$PROG" "$1" >&2 && exit 2 ;;
-  *) [[ -z "$tree" ]] || { printf '%s: one tree only\n' "$PROG" >&2 && exit 2; }; tree="$1" && shift ;;
+    --cap | --seed-root)
+      (($# >= 2)) || { printf '%s: %s needs a value\n' "$PROG" "$1" >&2 && exit 2; }
+      if [[ "$1" == --cap ]]; then cap="$2"; else seed_root="$2"; fi
+      shift 2
+      ;;
+    -*) printf '%s: unknown option %s\n' "$PROG" "$1" >&2 && exit 2 ;;
+    *)
+      [[ -z "$tree" ]] || { printf '%s: one tree only\n' "$PROG" >&2 && exit 2; }
+      tree="$1" && shift
+      ;;
   esac
 done
 [[ -n "$tree" && -d "$tree" ]] || {

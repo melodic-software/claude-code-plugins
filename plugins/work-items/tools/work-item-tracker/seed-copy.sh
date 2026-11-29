@@ -55,18 +55,18 @@ provider=""
 root=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --root)
-    [[ $# -ge 2 && -n "$2" ]] || usage
-    root="$2"
-    shift 2
-    ;;
-  -h | --help) usage ;;
-  -*) usage ;;
-  *)
-    [[ -z "$provider" ]] || usage
-    provider="$1"
-    shift
-    ;;
+    --root)
+      [[ $# -ge 2 && -n "$2" ]] || usage
+      root="$2"
+      shift 2
+      ;;
+    -h | --help) usage ;;
+    -*) usage ;;
+    *)
+      [[ -z "$provider" ]] || usage
+      provider="$1"
+      shift
+      ;;
   esac
 done
 [[ -n "$provider" ]] || usage

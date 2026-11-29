@@ -28,43 +28,43 @@ cycles_only=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --record)
-    [[ $# -ge 2 ]] || die "--record needs a file" 2
-    record="$2"
-    shift 2
-    ;;
-  --record=*)
-    record="${1#--record=}"
-    shift
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a directory" 2
-    outdir="$2"
-    shift 2
-    ;;
-  --out=*)
-    outdir="${1#--out=}"
-    shift
-    ;;
-  --include-external)
-    include_external=1
-    shift
-    ;;
-  --external-only)
-    external_only=1
-    shift
-    ;;
-  --cycles-only)
-    cycles_only=1
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a file" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a directory" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    --include-external)
+      include_external=1
+      shift
+      ;;
+    --external-only)
+      external_only=1
+      shift
+      ;;
+    --cycles-only)
+      cycles_only=1
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 

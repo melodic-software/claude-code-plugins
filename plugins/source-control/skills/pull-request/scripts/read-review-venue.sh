@@ -25,20 +25,20 @@ resolve() {
 mode="" base="" default="" user="" has_base=0 has_default=0
 while (($#)); do
   case "$1" in
-  --user | --base | --default-branch)
-    (($# >= 2)) || usage
-    case "$1" in
-    --user) user="$2" ;;
-    --base) base="$2" has_base=1 ;;
-    *) default="$2" has_default=1 ;;
-    esac
-    shift
-    ;;
-  - | --http-response)
-    [[ -z "$mode" ]] || usage
-    mode="$1"
-    ;;
-  *) usage ;;
+    --user | --base | --default-branch)
+      (($# >= 2)) || usage
+      case "$1" in
+        --user) user="$2" ;;
+        --base) base="$2" has_base=1 ;;
+        *) default="$2" has_default=1 ;;
+      esac
+      shift
+      ;;
+    - | --http-response)
+      [[ -z "$mode" ]] || usage
+      mode="$1"
+      ;;
+    *) usage ;;
   esac
   shift
 done
@@ -49,9 +49,18 @@ elif ((has_base || has_default)); then
 fi
 
 read_repo() {
-  [[ -n "$base" ]] || { notice "the pull request's base branch could not be read; the repository level is unread"; return; }
-  [[ -n "$default" ]] || { notice "the base repository's default branch could not be read; the repository level is unread"; return; }
-  [[ "$base" == "$default" ]] || { notice "base $base is not the default branch $default; the repository level is unread"; return; }
+  [[ -n "$base" ]] || {
+    notice "the pull request's base branch could not be read; the repository level is unread"
+    return
+  }
+  [[ -n "$default" ]] || {
+    notice "the base repository's default branch could not be read; the repository level is unread"
+    return
+  }
+  [[ "$base" == "$default" ]] || {
+    notice "base $base is not the default branch $default; the repository level is unread"
+    return
+  }
 
   base_file_read_key "$mode" review_venue
   if [[ "$BASE_FILE_STATE" == failed ]]; then

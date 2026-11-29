@@ -16,11 +16,11 @@ EOF
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-*) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *) ;;
 esac
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -98,16 +98,16 @@ emit_file_facts() {
   printf 'Valid JSON: yes\n'
   printf 'Top-level keys: %s\n' "$(tr -d '\r' <"$path" | jq -r 'keys | length')"
   case "$kind" in
-  settings)
-    tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'
+    settings)
+      tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'
         permission_counts,
         "Hooks events: \(key_count(.hooks))",
         "MCP servers: \(key_count(.mcpServers))",
         "Plugins enabled: \([.enabledPlugins // {} | to_entries[] | select(.value == true)] | length)"
       '
-    ;;
-  local)
-    tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'
+      ;;
+    local)
+      tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'
         "Env keys: \(key_count(.env))",
         permission_counts,
         "Plugin keys: \(key_count(.enabledPlugins))",
@@ -117,18 +117,18 @@ emit_file_facts() {
         "Available models: \(list_or_unset("availableModels"))",
         "Enforce available models: \(value_or_unset("enforceAvailableModels"))"
       '
-    ;;
-  mcp)
-    tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'"MCP servers: \(key_count(.mcpServers))"'
-    ;;
-  managed)
-    tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'
+      ;;
+    mcp)
+      tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'"MCP servers: \(key_count(.mcpServers))"'
+      ;;
+    managed)
+      tr -d '\r' <"$path" | jq -r "$JQ_DEFS"'
         permission_counts,
         "Hooks events: \(key_count(.hooks))",
         "Env keys: \(key_count(.env))"
       '
-    ;;
-  *) ;;
+      ;;
+    *) ;;
   esac
   return 0
 }

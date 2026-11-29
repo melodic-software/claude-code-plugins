@@ -11,13 +11,13 @@ layer_yaml_home() {
   rc=$?
   out="${out//$'\r'/}"
   case "$rc" in
-  0) printf '%s' "$out" ;;
-  1 | 4 | 5) printf 'docs/conventions' ;;
-  *)
-    printf 'convention home did not resolve (exit %s): %s\n' "$rc" "$(tr -d '\r' <"$err")" >&2
-    rm -f "$err"
-    return 1
-    ;;
+    0) printf '%s' "$out" ;;
+    1 | 4 | 5) printf 'docs/conventions' ;;
+    *)
+      printf 'convention home did not resolve (exit %s): %s\n' "$rc" "$(tr -d '\r' <"$err")" >&2
+      rm -f "$err"
+      return 1
+      ;;
   esac
   rm -f "$err"
 }

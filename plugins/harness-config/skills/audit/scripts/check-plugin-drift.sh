@@ -12,7 +12,6 @@
 # shellcheck disable=SC2016
 set -uo pipefail
 
-
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 RESOLVE_SCOPES_LIB="$PLUGIN_ROOT/lib/resolve-scopes.sh"
 if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
@@ -44,7 +43,6 @@ if ! jq empty "$SETTINGS" 2>/dev/null; then
   echo "ERROR: settings file is not valid JSON: $SETTINGS" >&2
   exit 2
 fi
-
 
 if [[ -n "${NO_COLOR:-}" || ! -t 1 ]]; then
   RED="" YELLOW="" GREEN="" CYAN="" RESET=""
@@ -79,7 +77,6 @@ print_items() {
   done < <(jq -r "$JQ_DEFS $2" <<<"$1" | display_lines)
 }
 
-
 JQ_SIMILAR='def similar($a; $b):
   (($a | length) >= 4 and ($b | length) >= 4 and ($a[0:4] == $b[0:4] or $a[-4:] == $b[-4:]))
   or (($a | length) >= 5 and ($b | contains($a)))
@@ -106,7 +103,6 @@ JQ_FOLLOW='def follow($map; $start):
             end
         end)
   | if .kind == "walk" then .kind = "cycle" else . end;'
-
 
 fetch_fixture() {
   local market_key="$1"
@@ -182,7 +178,6 @@ settings_file_is_managed() {
   [[ "$base" == "managed-settings.json" || "$base" == "remote-settings.json" || "$parent" == "managed-settings.d" ]]
 }
 
-
 resolve_directory_path() {
   local raw="$1"
   raw="${raw//\\//}"
@@ -202,7 +197,6 @@ resolve_directory_path() {
     printf '%s/%s\n' "$project_root" "$raw"
   fi
 }
-
 
 record_skip() {
   local index="$1" display_key="$2" suffix="$3" message="$4" json_reason="$5" source="${6:-repo}"
@@ -329,7 +323,6 @@ audit_marketplace() {
   block="${block%$'\r'}"
   JSON_LINES+="$block"$'\n'
 
-
   local orphan_count new_count removed_count rename_count heuristic_count
   orphan_count=$(jq -j '.orphans | length' <<<"$block")
   new_count=$(jq -j '.new_upstream | length' <<<"$block")
@@ -398,7 +391,6 @@ audit_marketplace() {
   fi
 }
 
-
 print_coverage() {
   local line
   if ! line=$(jq -j "$JQ_DEFS"'
@@ -421,7 +413,6 @@ write_findings() {
   fi
   printf '  JSON written to: %s\n' "${SETTINGS_AUDIT_OUTPUT_JSON//[[:cntrl:]]/?}"
 }
-
 
 main() {
   printf '%sPlugin drift audit%s\n' "$CYAN" "$RESET"

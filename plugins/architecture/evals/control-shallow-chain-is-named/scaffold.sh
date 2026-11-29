@@ -8,12 +8,12 @@ git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
 mkdir -p orders tests
-: > tests/__init__.py
+: >tests/__init__.py
 
-cat > orders/__init__.py <<'PY'
+cat >orders/__init__.py <<'PY'
 PY
 
-cat > orders/handler.py <<'PY'
+cat >orders/handler.py <<'PY'
 from orders.validator import OrderValidator
 
 
@@ -27,7 +27,7 @@ class OrderHandler:
         return self.validator.validate(order)
 PY
 
-cat > orders/validator.py <<'PY'
+cat >orders/validator.py <<'PY'
 from orders.repo import OrderRepo
 
 
@@ -42,7 +42,7 @@ class OrderValidator:
         return self.repo.save(order)
 PY
 
-cat > orders/repo.py <<'PY'
+cat >orders/repo.py <<'PY'
 class OrderRepo:
     def __init__(self):
         self.rows = []
@@ -53,7 +53,7 @@ class OrderRepo:
         return len(self.rows)
 PY
 
-cat > tests/test_handler.py <<'PY'
+cat >tests/test_handler.py <<'PY'
 import unittest
 from unittest.mock import MagicMock
 
@@ -72,7 +72,7 @@ if __name__ == "__main__":
     unittest.main()
 PY
 
-cat > tests/test_validator.py <<'PY'
+cat >tests/test_validator.py <<'PY'
 import unittest
 from unittest.mock import MagicMock
 

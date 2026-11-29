@@ -242,38 +242,38 @@ batch_take_selection_arg() {
   BATCH_ARG_SHIFT=1
   shift
   case "$flag" in
-  --repo)
-    if [[ $# -lt 1 || "$1" == -* ]]; then
-      BATCH_ARG_ERROR="--repo requires a directory"
+    --repo)
+      if [[ $# -lt 1 || "$1" == -* ]]; then
+        BATCH_ARG_ERROR="--repo requires a directory"
+        return 1
+      fi
+      while [[ $# -gt 0 && "$1" != -* ]]; do
+        BATCH_REPO_INPUTS+=("$1")
+        BATCH_ARG_SHIFT=$((BATCH_ARG_SHIFT + 1))
+        shift
+      done
+      ;;
+    --repos-from | --skip | --skip-from)
+      if [[ $# -lt 1 ]]; then
+        BATCH_ARG_ERROR="$flag requires a value"
+        return 1
+      fi
+      BATCH_ARG_SHIFT=2
+      if [[ "$flag" == --skip ]]; then
+        BATCH_SKIP_INPUTS+=("$1")
+        return 0
+      fi
+      local dest=BATCH_REPO_INPUTS
+      [[ "$flag" == --skip-from ]] && dest=BATCH_SKIP_INPUTS
+      batch_read_lines_into "$dest" "$1" || {
+        BATCH_ARG_ERROR="file not found: $1"
+        return 1
+      }
+      ;;
+    *)
+      BATCH_ARG_ERROR="not a selection flag: $flag"
       return 1
-    fi
-    while [[ $# -gt 0 && "$1" != -* ]]; do
-      BATCH_REPO_INPUTS+=("$1")
-      BATCH_ARG_SHIFT=$((BATCH_ARG_SHIFT + 1))
-      shift
-    done
-    ;;
-  --repos-from | --skip | --skip-from)
-    if [[ $# -lt 1 ]]; then
-      BATCH_ARG_ERROR="$flag requires a value"
-      return 1
-    fi
-    BATCH_ARG_SHIFT=2
-    if [[ "$flag" == --skip ]]; then
-      BATCH_SKIP_INPUTS+=("$1")
-      return 0
-    fi
-    local dest=BATCH_REPO_INPUTS
-    [[ "$flag" == --skip-from ]] && dest=BATCH_SKIP_INPUTS
-    batch_read_lines_into "$dest" "$1" || {
-      BATCH_ARG_ERROR="file not found: $1"
-      return 1
-    }
-    ;;
-  *)
-    BATCH_ARG_ERROR="not a selection flag: $flag"
-    return 1
-    ;;
+      ;;
   esac
 }
 

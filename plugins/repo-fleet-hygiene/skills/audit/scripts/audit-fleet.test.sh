@@ -1050,7 +1050,7 @@ assert_contains_file "remote-branch handoff names the gated apply path" \
   "apply-plan.sh gets --apply --remote-branches in an interactive terminal, one confirmation per branch" "$unmerged_out"
 unmerged_plan_arg="$unmerged_plan"
 if [[ "$(uname -s)" =~ ^(MINGW|MSYS|CYGWIN) ]]; then unmerged_plan_arg="$(cygpath -m -- "$unmerged_plan")"; fi
-if MSYS_NO_PATHCONV=1 python3 - "$unmerged_plan_arg" "$TMP/canonical-a" <<'PY'; then
+if MSYS_NO_PATHCONV=1 python3 - "$unmerged_plan_arg" "$TMP/canonical-a" <<'PY'
 import json, sys
 plan, canonical = json.load(open(sys.argv[1])), sys.argv[2]
 remote = [a for a in plan["actions"] if a["operation"] == "delete-remote-branches"]
@@ -1065,6 +1065,7 @@ assert remote[0]["targets"] == [b["target"] for b in remote[0]["remote_branches"
 ident = {(b["remote_key"], b["github_repo"]) for b in remote[0]["remote_branches"]}
 assert ident == {("github.com/acme/repo-a", "acme/repo-a")}, ident
 PY
+then
   printf 'PASS: plan emits delete-remote-branches with class, expected_oid, and PR for exactly the candidates\n'
 else
   printf 'FAIL: plan emits delete-remote-branches with class, expected_oid, and PR for exactly the candidates\n' >&2
@@ -2062,7 +2063,7 @@ else
   printf 'FAIL: action plan file missing\n' >&2
   failures=$((failures + 1))
 fi
-if PLAN_FILE="$PLAN_FILE" python3 - <<PY; then
+if PLAN_FILE="$PLAN_FILE" python3 - <<PY
 import json, os, sys
 plan = json.load(open(os.environ["PLAN_FILE"], encoding="utf-8"))
 assert plan.get("schema_version") == 1
@@ -2083,6 +2084,7 @@ for repo in plan.get("repositories") or []:
     assert len(targets) == len(set(targets)), targets
 print("plan-json-ok")
 PY
+then
   printf 'PASS: action plan JSON schema, ordering, and collapsed targets\n'
 else
   printf 'FAIL: action plan JSON validation\n' >&2
@@ -2125,7 +2127,7 @@ else
   failures=$((failures + 1))
 fi
 
-if PLAN_FILE="$PLAN_FILE" EVIL_PATH="$EVIL_PATH" python3 - <<'PY'; then
+if PLAN_FILE="$PLAN_FILE" EVIL_PATH="$EVIL_PATH" python3 - <<'PY'
 import json, os, sys
 plan = json.load(open(os.environ["PLAN_FILE"], encoding="utf-8"))
 evil = os.environ["EVIL_PATH"]
@@ -2146,6 +2148,7 @@ if not found:
     sys.exit(1)
 print("nul-targets-ok")
 PY
+then
   printf 'PASS: newline-bearing worktree path stays one action target\n'
 else
   printf 'FAIL: newline-bearing worktree path was split across action targets\n' >&2

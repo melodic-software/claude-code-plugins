@@ -39,40 +39,40 @@ FORCE=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --config)
-    shift
-    [[ $# -gt 0 ]] || die "--config needs a file"
-    CONFIG_FILE="$1"
-    ;;
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  --user-config)
-    shift
-    [[ $# -gt 0 ]] || die "--user-config needs a value"
-    export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
-    ;;
-  --out-dir)
-    shift
-    [[ $# -gt 0 ]] || die "--out-dir needs a directory"
-    OUT_DIR="${1%/}"
-    [[ "$OUT_DIR" != /* ]] || die "--out-dir must be relative to the root, not '$OUT_DIR'"
-    case "/$OUT_DIR/" in
-    */../*) die "--out-dir must not leave the root: '$OUT_DIR'" ;;
-    *) ;;
-    esac
-    [[ "$OUT_DIR" =~ ^[A-Za-z0-9._/-]*$ ]] ||
-      die "--out-dir may use letters, digits, dot, dash, underscore, and slash only: '$OUT_DIR'"
-    ;;
-  --rule) WITH_RULE=1 ;;
-  --force) FORCE=1 ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *) die "unknown argument '$1'" ;;
+    --config)
+      shift
+      [[ $# -gt 0 ]] || die "--config needs a file"
+      CONFIG_FILE="$1"
+      ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    --user-config)
+      shift
+      [[ $# -gt 0 ]] || die "--user-config needs a value"
+      export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
+      ;;
+    --out-dir)
+      shift
+      [[ $# -gt 0 ]] || die "--out-dir needs a directory"
+      OUT_DIR="${1%/}"
+      [[ "$OUT_DIR" != /* ]] || die "--out-dir must be relative to the root, not '$OUT_DIR'"
+      case "/$OUT_DIR/" in
+        */../*) die "--out-dir must not leave the root: '$OUT_DIR'" ;;
+        *) ;;
+      esac
+      [[ "$OUT_DIR" =~ ^[A-Za-z0-9._/-]*$ ]] ||
+        die "--out-dir may use letters, digits, dot, dash, underscore, and slash only: '$OUT_DIR'"
+      ;;
+    --rule) WITH_RULE=1 ;;
+    --force) FORCE=1 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *) die "unknown argument '$1'" ;;
   esac
   shift
 done

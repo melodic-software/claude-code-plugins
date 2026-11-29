@@ -8,11 +8,11 @@ if (($# > 0)); then
 fi
 
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) ;;
-*)
-  echo "check-drive-root-litter.sh: no-op on a non-Windows host (OSTYPE=${OSTYPE:-unset}); drive-root litter is a Windows-only shape."
-  exit 0
-  ;;
+  msys* | cygwin* | win32) ;;
+  *)
+    echo "check-drive-root-litter.sh: no-op on a non-Windows host (OSTYPE=${OSTYPE:-unset}); drive-root litter is a Windows-only shape."
+    exit 0
+    ;;
 esac
 
 mount_root="${DRIVE_ROOT_LITTER_MOUNT_ROOT:-/}"

@@ -52,9 +52,9 @@ while IFS= read -r sha; do
     [[ -f "plugins/$plugin/.claude-plugin/plugin.json" ]] || continue
     changelog_fragments::in_mode "$plugin"
     case $? in
-    0) ;;
-    1) continue ;;
-    *) exit 2 ;;
+      0) ;;
+      1) continue ;;
+      *) exit 2 ;;
     esac
     # shellcheck disable=SC2310  # the non-zero return IS the answer
     listed_at "$sha" "$plugin" || continue

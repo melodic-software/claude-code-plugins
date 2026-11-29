@@ -10,19 +10,19 @@ timings_file=""
 base="origin/main"
 while (($# > 0)); do
   case "$1" in
-  --timings)
-    [[ $# -ge 2 ]] || usage
-    timings_file="$2"
-    shift
-    ;;
-  --timings=*) timings_file="${1#--timings=}" ;;
-  --base)
-    [[ $# -ge 2 ]] || usage
-    base="$2"
-    shift
-    ;;
-  --base=*) base="${1#--base=}" ;;
-  *) usage ;;
+    --timings)
+      [[ $# -ge 2 ]] || usage
+      timings_file="$2"
+      shift
+      ;;
+    --timings=*) timings_file="${1#--timings=}" ;;
+    --base)
+      [[ $# -ge 2 ]] || usage
+      base="$2"
+      shift
+      ;;
+    --base=*) base="${1#--base=}" ;;
+    *) usage ;;
   esac
   shift
 done

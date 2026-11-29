@@ -6,7 +6,7 @@ set -euo pipefail
 
 mkdir -p src/checkout
 
-cat > package.json <<'EOF'
+cat >package.json <<'EOF'
 {
   "name": "checkout-service",
   "version": "1.4.0",
@@ -19,7 +19,7 @@ EOF
 
 for step in address basket billing cart confirm coupon currency delivery discount gift \
   inventory invoice loyalty payment pricing receipt refund shipping summary tax; do
-  cat > "src/checkout/${step}.js" <<EOF
+  cat >"src/checkout/${step}.js" <<EOF
 import request from "request";
 
 const BASE_URL = "https://${step}.internal.example";

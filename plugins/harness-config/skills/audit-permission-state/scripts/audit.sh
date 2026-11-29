@@ -28,22 +28,22 @@ oracle=0 critique=0 narrowed=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --scopes) want_scopes=1 narrowed=1 ;;
-  --entry-diff) want_entry=1 narrowed=1 ;;
-  --lint) want_lint=1 narrowed=1 ;;
-  --managed) want_managed=1 narrowed=1 ;;
-  --block) want_block=1 narrowed=1 ;;
-  --oracle) oracle=1 ;;
-  --critique) critique=1 ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "ERROR: unknown argument '$1'" >&2
-    usage >&2
-    exit 2
-    ;;
+    --scopes) want_scopes=1 narrowed=1 ;;
+    --entry-diff) want_entry=1 narrowed=1 ;;
+    --lint) want_lint=1 narrowed=1 ;;
+    --managed) want_managed=1 narrowed=1 ;;
+    --block) want_block=1 narrowed=1 ;;
+    --oracle) oracle=1 ;;
+    --critique) critique=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ERROR: unknown argument '$1'" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
   shift
 done

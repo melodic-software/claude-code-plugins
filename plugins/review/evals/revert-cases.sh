@@ -331,7 +331,10 @@ report() {
 command="${1:-}"
 [[ $# -gt 0 ]] && shift
 case "$command" in
-  list) [[ $# -le 1 ]] || die "usage: list [<ref>]"; list "$@" ;;
+  list)
+    [[ $# -le 1 ]] || die "usage: list [<ref>]"
+    list "$@"
+    ;;
   build) build "$@" ;;
   scaffold) scaffold "$@" ;;
   report) report "$@" ;;

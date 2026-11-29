@@ -15,8 +15,8 @@ source "$_HOOK_SELF/hook-utils.sh" || exit 70
 start=${EPOCHREALTIME:-}
 
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) ;;
-*) exit 0 ;;
+  msys* | cygwin* | win32) ;;
+  *) exit 0 ;;
 esac
 
 hook::buffer_stdin_to INPUT || {
@@ -88,8 +88,8 @@ contains_shell_word() {
     unquote_token_to tok "$tok"
     token_basename_to base "$tok"
     case "$base" in
-    bash | sh | dash | zsh | ksh | eval) return 0 ;;
-    *) ;;
+      bash | sh | dash | zsh | ksh | eval) return 0 ;;
+      *) ;;
     esac
   done
   return 1
@@ -126,9 +126,9 @@ leaks_into_child_shell() {
       [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && continue
       token_basename_to base "$tok"
       case "$base" in
-      env | command | builtin | exec | nohup | -*) continue ;;
-      bash | sh | dash | zsh | ksh) return 0 ;;
-      *) seen=0 ;;
+        env | command | builtin | exec | nohup | -*) continue ;;
+        bash | sh | dash | zsh | ksh) return 0 ;;
+        *) seen=0 ;;
       esac
       continue
     fi

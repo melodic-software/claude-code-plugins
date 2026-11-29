@@ -9,8 +9,8 @@ SCOPE_FILTER="all"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    cat <<'EOF'
+    --help | -h)
+      cat <<'EOF'
 discover-instruction-surfaces.sh — list in-scope CLAUDE.md and rules files with their scope tag.
 
 Usage: discover-instruction-surfaces.sh [--scope project|user|all] [--help]
@@ -37,16 +37,16 @@ reporting a repo-scoped finding against a personal file.
 
 Always exits 0. A surface that does not exist is simply not emitted.
 EOF
-    exit 0
-    ;;
-  --scope)
-    shift
-    SCOPE_FILTER="${1:-all}"
-    ;;
-  *)
-    printf 'discover-instruction-surfaces.sh: unknown argument: %s\n' "$1" >&2
-    exit 0
-    ;;
+      exit 0
+      ;;
+    --scope)
+      shift
+      SCOPE_FILTER="${1:-all}"
+      ;;
+    *)
+      printf 'discover-instruction-surfaces.sh: unknown argument: %s\n' "$1" >&2
+      exit 0
+      ;;
   esac
   shift
 done
@@ -54,8 +54,8 @@ done
 emit() {
   local scope="$1" kind="$2" path="$3"
   case "$SCOPE_FILTER" in
-  all | "$scope") ;;
-  *) [[ "$scope" == "both" ]] || return 0 ;;
+    all | "$scope") ;;
+    *) [[ "$scope" == "both" ]] || return 0 ;;
   esac
   printf '%s\t%s\t%s\n' "$scope" "$kind" "$path"
 }

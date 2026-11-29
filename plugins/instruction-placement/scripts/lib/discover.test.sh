@@ -456,7 +456,6 @@ a="$(ip_discover_rules "$repo")"
 b="$(ip_discover_rules "$repo")"
 assert_lists "rules discovery is byte-identical across runs" "$a" "$b"
 
-
 printf '\n%d case(s), %d failure(s), %d host skip(s)\n' "$CASE_NUM" "$FAILED" "$SKIPPED"
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

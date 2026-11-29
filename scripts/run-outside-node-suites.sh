@@ -15,14 +15,14 @@ paths_file=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --paths)
-    paths_file="${2:?usage: run-outside-node-suites.sh [--paths FILE]}"
-    shift 2
-    ;;
-  *)
-    echo "usage: scripts/run-outside-node-suites.sh [--paths FILE]" >&2
-    exit 2
-    ;;
+    --paths)
+      paths_file="${2:?usage: run-outside-node-suites.sh [--paths FILE]}"
+      shift 2
+      ;;
+    *)
+      echo "usage: scripts/run-outside-node-suites.sh [--paths FILE]" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -114,12 +114,12 @@ else
       continue
     fi
     case "$path" in
-    *.Tests.ps1)
-      echo "PESER: $path is run by the test-windows Pester lane"
-      continue
-      ;;
-    *.test.js | *.test.mjs | *.test.cjs) sh_wrapper="${path%.test.*}.test.sh" ;;
-    *) sh_wrapper="" ;;
+      *.Tests.ps1)
+        echo "PESER: $path is run by the test-windows Pester lane"
+        continue
+        ;;
+      *.test.js | *.test.mjs | *.test.cjs) sh_wrapper="${path%.test.*}.test.sh" ;;
+      *) sh_wrapper="" ;;
     esac
     if under_prefix "$path" ${subproject_owners[@]+"${subproject_owners[@]}"}; then
       echo "OWNED: $path is run by its sub-project CI step"

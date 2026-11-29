@@ -101,8 +101,8 @@ gitea_fixture_adapter() {
   mkdir -p "$GITEA_FIX_ADAPTER"
   for f in "$src"/*.sh; do
     case "$f" in
-    *.test.sh | */mock.sh) ;;
-    *) cp "$f" "$GITEA_FIX_ADAPTER/" ;;
+      *.test.sh | */mock.sh) ;;
+      *) cp "$f" "$GITEA_FIX_ADAPTER/" ;;
     esac
   done
   jq --argjson max "$1" '.limits.list_items_max = $max' "$src/capabilities.json" \

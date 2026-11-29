@@ -108,8 +108,8 @@ git -C "$r" worktree remove --force "$wt" 2>/dev/null
 for d in "$TEST_TMPDIR/plain" "$(mkrepo shape https://github.com/acme/widget.git)"; do
   k="$(key "$d")"
   case "$k" in
-  /* | *:* | *' '*) fail "case 10: key is a plain relative path" "got [$k]" ;;
-  *) pass "case 10: key is a plain relative path ($k)" ;;
+    /* | *:* | *' '*) fail "case 10: key is a plain relative path" "got [$k]" ;;
+    *) pass "case 10: key is a plain relative path ($k)" ;;
   esac
 done
 

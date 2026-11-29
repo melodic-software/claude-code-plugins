@@ -2,7 +2,10 @@
 set -euo pipefail
 d="${1:?usage: cwd-probe-agent.sh <dir>}"
 hub="$d/repos/github.com/acme/hub"
-[[ -d "$hub/.git" ]] || { echo "cwd-probe-agent.sh: run hub-layout.sh $d first" >&2; exit 2; }
+[[ -d "$hub/.git" ]] || {
+  echo "cwd-probe-agent.sh: run hub-layout.sh $d first" >&2
+  exit 2
+}
 mkdir -p "$hub/.claude/agents"
 cat >"$hub/.claude/agents/cwd-probe.md" <<'EOF'
 ---

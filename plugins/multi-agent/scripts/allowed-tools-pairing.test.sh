@@ -9,14 +9,14 @@ SKILLS=(assess route audit-defaults setup)
 
 expected_granted() {
   case "$1" in
-  *) echo "" ;;
+    *) echo "" ;;
   esac
 }
 
 expected_workflow_grant() {
   case "$1" in
-  audit-defaults) echo '["Workflow(multi-agent:drift-audit)", "Workflow(multi-agent:registry-audit)"]' ;;
-  *) echo "" ;;
+    audit-defaults) echo '["Workflow(multi-agent:drift-audit)", "Workflow(multi-agent:registry-audit)"]' ;;
+    *) echo "" ;;
   esac
 }
 

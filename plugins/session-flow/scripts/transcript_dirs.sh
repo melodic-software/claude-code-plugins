@@ -16,9 +16,17 @@ SCOPE=""
 SOURCES_FILE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --scope) [[ $# -ge 2 && -z "$SCOPE" ]] || usage; SCOPE="$2"; shift 2 ;;
-  --sources-file) [[ $# -ge 2 ]] || usage; SOURCES_FILE="$2"; shift 2 ;;
-  *) usage ;;
+    --scope)
+      [[ $# -ge 2 && -z "$SCOPE" ]] || usage
+      SCOPE="$2"
+      shift 2
+      ;;
+    --sources-file)
+      [[ $# -ge 2 ]] || usage
+      SOURCES_FILE="$2"
+      shift 2
+      ;;
+    *) usage ;;
   esac
 done
 case "$SCOPE" in worktree | repo | all) ;; *) usage ;; esac
@@ -106,13 +114,13 @@ emit() {
 pinned="${CLAUDE_CODE_PROJECT_DIR_NAME:-}"
 if [[ -n "${CLAUDE_CONFIG_DIR:-}" && "$pinned" =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then
   case "$(printf '%s' "$pinned" | tr '[:upper:]' '[:lower:]')" in
-  con | prn | aux | nul | com[0-9] | lpt[0-9]) ;;
-  *)
-    for STORE in ${STORES[@]+"${STORES[@]}"}; do
-      [[ -d "$STORE/$pinned" ]] && emit "$STORE/$pinned"
-    done
-    exit 0
-    ;;
+    con | prn | aux | nul | com[0-9] | lpt[0-9]) ;;
+    *)
+      for STORE in ${STORES[@]+"${STORES[@]}"}; do
+        [[ -d "$STORE/$pinned" ]] && emit "$STORE/$pinned"
+      done
+      exit 0
+      ;;
   esac
 fi
 

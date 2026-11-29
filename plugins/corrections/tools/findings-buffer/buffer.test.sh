@@ -275,7 +275,7 @@ for path in out into vendor/nested/adapter tools/split "$R/tools/abs"; do
 done
 check "a refused user-scope binding never runs" \
   test ! -e "$TEST_TMPDIR/outside/captured.jsonl" -a ! -e "$R/vendor/nested/adapter/captured.jsonl" \
-    -a ! -e "$R/tools/split/captured.jsonl" -a ! -e "$R/tools/abs/captured.jsonl"
+  -a ! -e "$R/tools/split/captured.jsonl" -a ! -e "$R/tools/abs/captured.jsonl"
 jq -n '{pluginConfigs: {"corrections@mkt": {options: {findings_buffer_adapter_path: "tools/abs"}}}}' >"$CONFIG/settings.json"
 run "$R" append < <(printf '%s\n' "$ROW")
 DETAIL="exit $RC; stderr: $ERR"

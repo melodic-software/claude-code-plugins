@@ -44,27 +44,27 @@ need_value() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --claude-json | --project | --mcp-json | --managed-dir | --config | --date)
-    need_value "$1" $#
-    case "$1" in
-    --claude-json) CLAUDE_JSON="$2" ;;
-    --project) PROJECT="$2" ;;
-    --mcp-json) MCP_JSON="$2" ;;
-    --managed-dir) MANAGED_DIR="$2" ;;
-    --config) CONFIGS+=("$2") ;;
-    --date) DATE="$2" ;;
-    *) ;;
-    esac
-    shift 2
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "inventory.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
+    --claude-json | --project | --mcp-json | --managed-dir | --config | --date)
+      need_value "$1" $#
+      case "$1" in
+        --claude-json) CLAUDE_JSON="$2" ;;
+        --project) PROJECT="$2" ;;
+        --mcp-json) MCP_JSON="$2" ;;
+        --managed-dir) MANAGED_DIR="$2" ;;
+        --config) CONFIGS+=("$2") ;;
+        --date) DATE="$2" ;;
+        *) ;;
+      esac
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "inventory.sh: unknown arg '$1'" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -83,9 +83,9 @@ fi
 [[ -z "$MCP_JSON" ]] && MCP_JSON="${PROJECT%/}/.mcp.json"
 if [[ -z "$MANAGED_DIR" ]]; then
   case "$(uname -s 2>/dev/null)" in
-  Darwin) MANAGED_DIR="/Library/Application Support/ClaudeCode" ;;
-  MINGW* | MSYS* | CYGWIN*) MANAGED_DIR="C:/Program Files/ClaudeCode" ;;
-  *) MANAGED_DIR="/etc/claude-code" ;;
+    Darwin) MANAGED_DIR="/Library/Application Support/ClaudeCode" ;;
+    MINGW* | MSYS* | CYGWIN*) MANAGED_DIR="C:/Program Files/ClaudeCode" ;;
+    *) MANAGED_DIR="/etc/claude-code" ;;
   esac
 fi
 

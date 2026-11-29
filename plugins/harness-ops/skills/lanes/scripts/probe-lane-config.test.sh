@@ -172,8 +172,8 @@ out="$(bash "$SCRIPT" --bogus 2>&1)"
 rc=$?
 assert_eq "unknown argument exits 3" "3" "$rc"
 case "$out" in
-*"unknown argument: --bogus"*) pass "unknown argument is named on stderr" ;;
-*) fail "unknown argument is named on stderr" "unknown argument: --bogus" "$out" ;;
+  *"unknown argument: --bogus"*) pass "unknown argument is named on stderr" ;;
+  *) fail "unknown argument is named on stderr" "unknown argument: --bogus" "$out" ;;
 esac
 
 bash "$SCRIPT" --help >/dev/null 2>&1

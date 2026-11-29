@@ -49,38 +49,38 @@ need_arg() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --root)
-    need_arg "$1" $#
-    ROOT="$2"
-    shift 2
-    ;;
-  --confirm)
-    CONFIRM=1
-    shift
-    ;;
-  --claude-bin)
-    need_arg "$1" $#
-    CLAUDE_BIN="$2"
-    shift 2
-    ;;
-  --installed-plugins)
-    need_arg "$1" $#
-    INSTALLED_PLUGINS="$2"
-    shift 2
-    ;;
-  --check-arg)
-    need_arg "$1" $#
-    CHECK_ARGS+=("$2")
-    shift 2
-    ;;
-  *)
-    echo "remove-shims: unknown argument: $1" >&2
-    exit 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --root)
+      need_arg "$1" $#
+      ROOT="$2"
+      shift 2
+      ;;
+    --confirm)
+      CONFIRM=1
+      shift
+      ;;
+    --claude-bin)
+      need_arg "$1" $#
+      CLAUDE_BIN="$2"
+      shift 2
+      ;;
+    --installed-plugins)
+      need_arg "$1" $#
+      INSTALLED_PLUGINS="$2"
+      shift 2
+      ;;
+    --check-arg)
+      need_arg "$1" $#
+      CHECK_ARGS+=("$2")
+      shift 2
+      ;;
+    *)
+      echo "remove-shims: unknown argument: $1" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -233,13 +233,13 @@ while IFS=$'\t' read -r kind dir state cb ab; do
   [[ "$kind" == "DIR" ]] || continue
   DIR_ROWS=1
   case "$state" in
-  shim) SHIM_DIRS+=("$dir") ;;
-  agents-only) echo "  $dir: already unshimmed ($ab bytes of AGENTS.md)" ;;
-  *)
-    [[ "$ab" != "0" ]] ||
-      refuse "$dir is '$state' with an AGENTS.md of 0 bytes. A zero-byte AGENTS.md cannot be canaried, so it is never de-shimmed."
-    refuse "$dir is '$state' ($cb bytes of CLAUDE.md, $ab of AGENTS.md), not the target shape. Finish the migration there first."
-    ;;
+    shim) SHIM_DIRS+=("$dir") ;;
+    agents-only) echo "  $dir: already unshimmed ($ab bytes of AGENTS.md)" ;;
+    *)
+      [[ "$ab" != "0" ]] ||
+        refuse "$dir is '$state' with an AGENTS.md of 0 bytes. A zero-byte AGENTS.md cannot be canaried, so it is never de-shimmed."
+      refuse "$dir is '$state' ($cb bytes of CLAUDE.md, $ab of AGENTS.md), not the target shape. Finish the migration there first."
+      ;;
   esac
 done <"$PLAN"
 
@@ -287,8 +287,8 @@ canary_line() {
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     case "$line" in
-    '' | '#'* | '|'* | '-'* | '>'* | '!'* | '<'* | *http*) continue ;;
-    *) ;;
+      '' | '#'* | '|'* | '-'* | '>'* | '!'* | '<'* | *http*) continue ;;
+      *) ;;
     esac
     ((${#line} >= 45)) || continue
     ((${#line} > ${#best})) || continue
@@ -371,15 +371,15 @@ for dir in "${SHIM_DIRS[@]}"; do
     continue
   fi
   case "$reply" in
-  *"$line"*) echo "  $dir: the AGENTS.md line came back" ;;
-  *NONE*)
-    echo "  $dir: clean NONE, the AGENTS.md did not load"
-    MISS=$((MISS + 1))
-    ;;
-  *)
-    echo "  $dir: UNREACH, neither the line nor NONE came back"
-    MISS=$((MISS + 1))
-    ;;
+    *"$line"*) echo "  $dir: the AGENTS.md line came back" ;;
+    *NONE*)
+      echo "  $dir: clean NONE, the AGENTS.md did not load"
+      MISS=$((MISS + 1))
+      ;;
+    *)
+      echo "  $dir: UNREACH, neither the line nor NONE came back"
+      MISS=$((MISS + 1))
+      ;;
   esac
 done
 echo

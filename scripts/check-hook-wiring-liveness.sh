@@ -36,8 +36,8 @@ shopt -s nullglob
 for hook in "$HOOKS_DIR"/*.sh; do
   base="$(basename "$hook")"
   case "$base" in
-  *.test.sh) continue ;;
-  *) ;;
+    *.test.sh) continue ;;
+    *) ;;
   esac
   ere="$(printf '%s' "$base" | sed 's/[][(){}.^$*+?|\\]/\\&/g')"
   pat="(^|[/\\\\ \"'])${ere}([/\\\\ \"']|$)"

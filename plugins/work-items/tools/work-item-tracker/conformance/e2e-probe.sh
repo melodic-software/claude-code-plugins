@@ -19,14 +19,14 @@ usage_error() {
 EVIDENCE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --evidence)
-    [[ $# -ge 2 ]] || usage_error
-    EVIDENCE="$2"
-    shift 2
-    ;;
-  *)
-    usage_error
-    ;;
+    --evidence)
+      [[ $# -ge 2 ]] || usage_error
+      EVIDENCE="$2"
+      shift 2
+      ;;
+    *)
+      usage_error
+      ;;
   esac
 done
 

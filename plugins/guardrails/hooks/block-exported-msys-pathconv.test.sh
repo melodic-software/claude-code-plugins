@@ -50,7 +50,7 @@ printf '%s\n' \
   'jq() { return 127; }' >"$HIDE_JQ"
 rc=0
 env OSTYPE=linux-gnu BASH_ENV="$HIDE_JQ" bash "$HOOK" <<<"$(command_json 'git status')" \
-  >"$TEST_TMPDIR/nojq.out" 2>"$TEST_TMPDIR/nojq.err" || rc=$?
+>"$TEST_TMPDIR/nojq.out" 2>"$TEST_TMPDIR/nojq.err" || rc=$?
 assert_exit "Linux host, jq hidden: allowed (host gate before the jq gate)" 0 "$rc"
 assert_silent "Linux host, jq hidden: stays quiet" "$(cat "$TEST_TMPDIR/nojq.out" "$TEST_TMPDIR/nojq.err")"
 rc=0
@@ -163,7 +163,6 @@ run_win "export on the second line of a multi-line command (blocked)" \
 run_win "ordinary git worktree add with an MSYS path (allowed)" \
   'git worktree add --detach /d/worktrees/x origin/main' 0
 run_win "ordinary command (allowed)" 'ls -la /c/Users' 0
-
 
 run_win_pwsh "PowerShell wrapping bash -c with an export (blocked)" \
   "bash -c 'export MSYS_NO_PATHCONV=1; git worktree add /d/worktrees/x'" 2

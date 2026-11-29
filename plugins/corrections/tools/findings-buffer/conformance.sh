@@ -38,8 +38,8 @@ append() { (cd "$REPO" && bash "$ADAPTER/append.sh" "$@"); }
 read_rows() { (cd "$REPO" && bash "$ADAPTER/read.sh" "$@"); }
 
 CAPS="$ADAPTER/capabilities.json"
-if [[ -f "$CAPS" ]] \
-  && jq -e '.schema_version == "1.0" and (.adapter | type == "string" and length > 0)' "$CAPS" >/dev/null 2>&1; then
+if [[ -f "$CAPS" ]] &&
+  jq -e '.schema_version == "1.0" and (.adapter | type == "string" and length > 0)' "$CAPS" >/dev/null 2>&1; then
   pass "capabilities.json declares schema_version 1.0 and an adapter name"
 else
   fail "capabilities.json declares schema_version 1.0 and an adapter name"
@@ -77,8 +77,8 @@ else
   fail "read.sh returns every appended row exactly once" "exit $RC, rows $total, off:$miss"
 fi
 
-printf '{"obs_id":"nested","ctx":{"ts":"2026-01-01T00:00:00Z"},"ts":"2026-10-21T10:00:09Z"}\n' \
-  | append >/dev/null 2>&1
+printf '{"obs_id":"nested","ctx":{"ts":"2026-01-01T00:00:00Z"},"ts":"2026-10-21T10:00:09Z"}\n' |
+  append >/dev/null 2>&1
 
 OUT="$(read_rows --since 2026-10-21T10:00:05Z 2>/dev/null)"
 RC=$?

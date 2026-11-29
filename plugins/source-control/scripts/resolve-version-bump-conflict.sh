@@ -46,9 +46,12 @@ resolve() {
   local pM=${BASH_REMATCH[1]} pm=${BASH_REMATCH[2]} pp=${BASH_REMATCH[3]}
   semver "$m" || return 1
   local mM=${BASH_REMATCH[1]} mm=${BASH_REMATCH[2]} mp=${BASH_REMATCH[3]}
-  if ((pM != bM)); then new="$((mM + 1)).0.0"
-  elif ((pm != bm)); then new="$mM.$((mm + 1)).0"
-  elif ((pp != bp)); then new="$mM.$mm.$((mp + 1))"
+  if ((pM != bM)); then
+    new="$((mM + 1)).0.0"
+  elif ((pm != bm)); then
+    new="$mM.$((mm + 1)).0"
+  elif ((pp != bp)); then
+    new="$mM.$mm.$((mp + 1))"
   else return 1; fi
 
   for side in base pr main; do

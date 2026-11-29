@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/worker-notes.md <<'MD'
+cat >docs/worker-notes.md <<'MD'
 # Ingest worker notes
 
 The retry limit lives in `config/ingest.toml`, under the `[worker]` table.

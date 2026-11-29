@@ -50,8 +50,8 @@ die() {
 
 print_path() {
   case "$1" in
-  *$'\n'*) printf '%q' "$1" ;;
-  *) printf '%s' "$1" ;;
+    *$'\n'*) printf '%q' "$1" ;;
+    *) printf '%s' "$1" ;;
   esac
 }
 
@@ -62,27 +62,27 @@ paths=()
 
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
-  --list | --list0 | --probe | --fix) mode=${1#--} ;;
-  --all) all=1 ;;
-  --repo-dir)
-    [[ "$#" -ge 2 ]] || die 2 "--repo-dir needs a value"
-    repo_dir="$2"
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --)
-    shift
-    paths+=("$@")
-    break
-    ;;
-  *)
-    echo "$PROG: unknown argument '$1'" >&2
-    usage
-    exit 2
-    ;;
+    --list | --list0 | --probe | --fix) mode=${1#--} ;;
+    --all) all=1 ;;
+    --repo-dir)
+      [[ "$#" -ge 2 ]] || die 2 "--repo-dir needs a value"
+      repo_dir="$2"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      paths+=("$@")
+      break
+      ;;
+    *)
+      echo "$PROG: unknown argument '$1'" >&2
+      usage
+      exit 2
+      ;;
   esac
   shift
 done
@@ -100,8 +100,8 @@ repo_top="$(git rev-parse --show-toplevel 2>/dev/null)"
 if [[ -n "$repo_prefix" ]] && [[ "${#paths[@]}" -gt 0 ]]; then
   for i in "${!paths[@]}"; do
     case "${paths[i]}" in
-    /* | :*) ;;
-    *) paths[i]="$repo_prefix${paths[i]}" ;;
+      /* | :*) ;;
+      *) paths[i]="$repo_prefix${paths[i]}" ;;
     esac
   done
 fi
@@ -121,23 +121,23 @@ while IFS= read -r -d '' info; do
   src_mode="${info%% *}"
   status="${info##* }"
   case "$status" in
-  R*)
-    IFS= read -r -d '' _source || break
-    IFS= read -r -d '' path || break
-    [[ "$src_mode" == "100755" ]] && added+=("$path")
-    ;;
-  C*)
-    IFS= read -r -d '' _source || break
-    IFS= read -r -d '' path || break
-    added+=("$path")
-    ;;
-  A)
-    IFS= read -r -d '' path || break
-    added+=("$path")
-    ;;
-  *)
-    IFS= read -r -d '' _path || break
-    ;;
+    R*)
+      IFS= read -r -d '' _source || break
+      IFS= read -r -d '' path || break
+      [[ "$src_mode" == "100755" ]] && added+=("$path")
+      ;;
+    C*)
+      IFS= read -r -d '' _source || break
+      IFS= read -r -d '' path || break
+      added+=("$path")
+      ;;
+    A)
+      IFS= read -r -d '' path || break
+      added+=("$path")
+      ;;
+    *)
+      IFS= read -r -d '' _path || break
+      ;;
   esac
 done < <(git diff --cached --raw -z -- ${paths[@]+"${paths[@]}"} 2>/dev/null)
 
@@ -152,58 +152,58 @@ done
 count=${#offenders[@]}
 
 case "$mode" in
-list)
-  for path in ${offenders+"${offenders[@]}"}; do
-    print_path "$path"
-    printf '\n'
-  done
-  ;;
-list0)
-  for path in ${offenders+"${offenders[@]}"}; do
-    printf '%s\0' "$path"
-  done
-  ;;
-probe)
-  if [[ "$count" -eq 0 ]]; then
-    printf 'none\n'
-  else
-    printf '%s staged shebang file(s) still at mode 100644:' "$count"
-    for path in "${offenders[@]}"; do
-      printf ' '
+  list)
+    for path in ${offenders+"${offenders[@]}"}; do
       print_path "$path"
+      printf '\n'
     done
-    printf '\n'
-  fi
-  ;;
-fix)
-  if [[ "$count" -eq 0 ]]; then
-    printf 'exec-bit-check: nothing to fix\n'
-    exit 0
-  fi
-  failed=0
-  for path in "${offenders[@]}"; do
-    if [[ -L "$path" ]]; then
-      echo "$PROG: refusing '$path': staged as a regular file but the worktree entry is a symlink" >&2
-      failed=1
-      continue
-    elif [[ -e "$path" ]]; then
-      chmod +x -- "$path" 2>/dev/null || {
-        echo "$PROG: chmod +x failed for '$path'" >&2
+    ;;
+  list0)
+    for path in ${offenders+"${offenders[@]}"}; do
+      printf '%s\0' "$path"
+    done
+    ;;
+  probe)
+    if [[ "$count" -eq 0 ]]; then
+      printf 'none\n'
+    else
+      printf '%s staged shebang file(s) still at mode 100644:' "$count"
+      for path in "${offenders[@]}"; do
+        printf ' '
+        print_path "$path"
+      done
+      printf '\n'
+    fi
+    ;;
+  fix)
+    if [[ "$count" -eq 0 ]]; then
+      printf 'exec-bit-check: nothing to fix\n'
+      exit 0
+    fi
+    failed=0
+    for path in "${offenders[@]}"; do
+      if [[ -L "$path" ]]; then
+        echo "$PROG: refusing '$path': staged as a regular file but the worktree entry is a symlink" >&2
+        failed=1
+        continue
+      elif [[ -e "$path" ]]; then
+        chmod +x -- "$path" 2>/dev/null || {
+          echo "$PROG: chmod +x failed for '$path'" >&2
+          failed=1
+          continue
+        }
+      else
+        echo "$PROG: warning: '$path' is staged but absent from the worktree; fixing the index entry only" >&2
+      fi
+      git update-index --chmod=+x -- "$path" 2>/dev/null || {
+        echo "$PROG: git update-index --chmod=+x failed for '$path'" >&2
         failed=1
         continue
       }
-    else
-      echo "$PROG: warning: '$path' is staged but absent from the worktree; fixing the index entry only" >&2
-    fi
-    git update-index --chmod=+x -- "$path" 2>/dev/null || {
-      echo "$PROG: git update-index --chmod=+x failed for '$path'" >&2
-      failed=1
-      continue
-    }
-    printf 'exec-bit-check: fixed %s\n' "$path"
-  done
-  [[ "$failed" -eq 0 ]] || exit 4
-  ;;
-*) die 2 "internal error: unhandled mode '$mode'" ;;
+      printf 'exec-bit-check: fixed %s\n' "$path"
+    done
+    [[ "$failed" -eq 0 ]] || exit 4
+    ;;
+  *) die 2 "internal error: unhandled mode '$mode'" ;;
 esac
 exit 0

@@ -41,10 +41,10 @@ require_value() {
 
 set_opt() {
   case "$1" in
-  --plugin) WANT_PLUGINS+=("$2") ;;
-  --repo) REPO="$2" ;;
-  --max-worktrees) MAX_WORKTREES="$2" ;;
-  *) ;;
+    --plugin) WANT_PLUGINS+=("$2") ;;
+    --repo) REPO="$2" ;;
+    --max-worktrees) MAX_WORKTREES="$2" ;;
+    *) ;;
   esac
 }
 
@@ -55,23 +55,23 @@ MAX_WORKTREES=50
 declare -a WANT_PLUGINS=()
 while (($#)); do
   case "$1" in
-  --plugin | --repo | --max-worktrees)
-    require_value "$1" "${2:-}"
-    set_opt "$1" "$2"
-    shift 2
-    ;;
-  --plugin=* | --repo=* | --max-worktrees=*)
-    set_opt "${1%%=*}" "${1#*=}"
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    err "unknown argument: $1 (see --help)"
-    exit 3
-    ;;
+    --plugin | --repo | --max-worktrees)
+      require_value "$1" "${2:-}"
+      set_opt "$1" "$2"
+      shift 2
+      ;;
+    --plugin=* | --repo=* | --max-worktrees=*)
+      set_opt "${1%%=*}" "${1#*=}"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      err "unknown argument: $1 (see --help)"
+      exit 3
+      ;;
   esac
 done
 
@@ -125,12 +125,12 @@ read_worktrees() {
   common_dir="$(git -C "$REPO" rev-parse --git-common-dir 2>/dev/null | tr -d '\r')"
   if [[ -n "$common_dir" ]]; then
     case "$common_dir" in
-    /* | [A-Za-z]:[\\/]*) : ;;
-    *) common_dir="$REPO/$common_dir" ;;
+      /* | [A-Za-z]:[\\/]*) : ;;
+      *) common_dir="$REPO/$common_dir" ;;
     esac
     case "$common_dir" in
-    */.git) CLONE_PATH="${common_dir%/.git}" ;;
-    *) CLONE_PATH="$(dirname "$common_dir")" ;;
+      */.git) CLONE_PATH="${common_dir%/.git}" ;;
+      *) CLONE_PATH="$(dirname "$common_dir")" ;;
     esac
   fi
   CURRENT_WT="$(git -C "$REPO" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
@@ -138,16 +138,16 @@ read_worktrees() {
   local path="" branch=""
   while IFS= read -r line; do
     case "$line" in
-    "worktree "*) path="${line#worktree }" ;;
-    "branch "*) branch="${line#branch refs/heads/}" ;;
-    "detached") branch="(detached)" ;;
-    "")
-      if [[ -n "$path" ]]; then
-        WT_LINES+=("$path|${branch:-(detached)}")
-        path="" branch=""
-      fi
-      ;;
-    *) ;;
+      "worktree "*) path="${line#worktree }" ;;
+      "branch "*) branch="${line#branch refs/heads/}" ;;
+      "detached") branch="(detached)" ;;
+      "")
+        if [[ -n "$path" ]]; then
+          WT_LINES+=("$path|${branch:-(detached)}")
+          path="" branch=""
+        fi
+        ;;
+      *) ;;
     esac
   done <<<"$porcelain"$'\n'
 }

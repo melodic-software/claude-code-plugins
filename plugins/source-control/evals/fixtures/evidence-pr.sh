@@ -18,7 +18,10 @@ for flag in "${@:2}"; do
   case "$flag" in
     --record-fields) record=1 ;;
     --e2e) e2e=1 ;;
-    *) echo "evidence-pr.sh: unknown argument $flag" >&2; exit 2 ;;
+    *)
+      echo "evidence-pr.sh: unknown argument $flag" >&2
+      exit 2
+      ;;
   esac
 done
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

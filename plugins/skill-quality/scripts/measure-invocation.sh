@@ -84,8 +84,8 @@ is_dmi_true() {
   raw="${raw%"${raw##*[![:space:]]}"}"
   val="${raw,,}"
   case "$val" in
-  true | yes | on | 1) return 0 ;;
-  *) return 1 ;;
+    true | yes | on | 1) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -594,10 +594,10 @@ plugin_eval_runs_setting() {
   local -a layers=()
   home="$(bash "$lib/resolve-convention-home.sh" --root "$root" 2>/dev/null)"
   case $? in
-  0) layers=("$home/skill-quality.yaml" "$home/skill-quality.local.yaml") ;;
-  1) layers=("docs/conventions/skill-quality.yaml" "docs/conventions/skill-quality.local.yaml") ;;
-  3) warn "the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): plugin_eval_runs uses its default" ;;
-  *) ;;
+    0) layers=("$home/skill-quality.yaml" "$home/skill-quality.local.yaml") ;;
+    1) layers=("docs/conventions/skill-quality.yaml" "docs/conventions/skill-quality.local.yaml") ;;
+    3) warn "the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): plugin_eval_runs uses its default" ;;
+    *) ;;
   esac
   for rel in ${layers[@]+"${layers[@]}"}; do
     [[ -f "$root/$rel" ]] || continue

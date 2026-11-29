@@ -22,8 +22,8 @@ EXPAND_MENTIONS=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    cat <<'EOF'
+    --help | -h)
+      cat <<'EOF'
 plan-migration.sh — what a repository's move to AGENTS.md would touch.
 
 Usage: plan-migration.sh [--root <dir>] [--home <dir>] [--expand-mentions] [--help]
@@ -57,33 +57,33 @@ columns, so "checked, none" never looks like "did not run".
 
 Exit: 0 printed, 1 not a git repository, 2 usage error.
 EOF
-    exit 0
-    ;;
-  --dry-run) shift ;;
-  --expand-mentions)
-    EXPAND_MENTIONS=1
-    shift
-    ;;
-  --root)
-    [[ $# -ge 2 ]] || {
-      echo "plan-migration: --root needs a directory" >&2
+      exit 0
+      ;;
+    --dry-run) shift ;;
+    --expand-mentions)
+      EXPAND_MENTIONS=1
+      shift
+      ;;
+    --root)
+      [[ $# -ge 2 ]] || {
+        echo "plan-migration: --root needs a directory" >&2
+        exit 2
+      }
+      ROOT="$2"
+      shift 2
+      ;;
+    --home)
+      [[ $# -ge 2 ]] || {
+        echo "plan-migration: --home needs a directory" >&2
+        exit 2
+      }
+      HOME_DIR="$2"
+      shift 2
+      ;;
+    *)
+      echo "plan-migration: unknown argument: $1" >&2
       exit 2
-    }
-    ROOT="$2"
-    shift 2
-    ;;
-  --home)
-    [[ $# -ge 2 ]] || {
-      echo "plan-migration: --home needs a directory" >&2
-      exit 2
-    }
-    HOME_DIR="$2"
-    shift 2
-    ;;
-  *)
-    echo "plan-migration: unknown argument: $1" >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 
@@ -111,11 +111,11 @@ ours_agents_bytes() {
   local dir="$1" seg
   for seg in $IP_FOREIGN_AGENT_TREES; do
     case "/$dir/" in
-    */"$seg"/*)
-      printf '0\n'
-      return 0
-      ;;
-    *) ;;
+      */"$seg"/*)
+        printf '0\n'
+        return 0
+        ;;
+      *) ;;
     esac
   done
   file_bytes "$dir/AGENTS.md"
@@ -138,13 +138,13 @@ classify_claude_md() {
       continue
     fi
     case "$trimmed" in
-    "@AGENTS.md" | "@./AGENTS.md") import=$((import + 1)) ;;
-    "<!--"*"-->") comment=1 ;;
-    "<!--"*)
-      comment=1
-      inblock=1
-      ;;
-    *) other=1 ;;
+      "@AGENTS.md" | "@./AGENTS.md") import=$((import + 1)) ;;
+      "<!--"*"-->") comment=1 ;;
+      "<!--"*)
+        comment=1
+        inblock=1
+        ;;
+      *) other=1 ;;
     esac
   done <"$file"
   if ((other)) || ((import != 1)); then
@@ -202,12 +202,12 @@ while IFS= read -r dir; do
     fi
   else
     case "$(classify_claude_md "$claude")" in
-    shim)
-      state="shim-noncanonical"
-      is_exact_shim "$claude" "$cb" && state="shim"
-      ;;
-    shim-with-comment) state="shim-with-comment" ;;
-    *) state="both-with-content" ;;
+      shim)
+        state="shim-noncanonical"
+        is_exact_shim "$claude" "$cb" && state="shim"
+        ;;
+      shim-with-comment) state="shim-with-comment" ;;
+      *) state="both-with-content" ;;
     esac
   fi
   printf 'DIR\t%s\t%s\t%s\t%s\n' "$dir" "$state" "$cb" "$ab"

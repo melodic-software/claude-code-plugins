@@ -37,28 +37,28 @@ PAIRS=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --defaults)
-    WANT_DEFAULTS=1
-    ;;
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  -*)
-    die "unknown flag '$1'"
-    ;;
-  *=*)
-    PAIRS="$PAIRS
+    --defaults)
+      WANT_DEFAULTS=1
+      ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -*)
+      die "unknown flag '$1'"
+      ;;
+    *=*)
+      PAIRS="$PAIRS
 $1"
-    ;;
-  *)
-    die "expected --defaults or <key>=<value>, got '$1'"
-    ;;
+      ;;
+    *)
+      die "expected --defaults or <key>=<value>, got '$1'"
+      ;;
   esac
   shift
 done

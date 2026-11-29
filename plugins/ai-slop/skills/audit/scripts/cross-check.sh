@@ -23,15 +23,39 @@ TARGETS_FILE=""
 DETECTOR=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --targets) require_opt_value "$ME" "$@"; TARGETS_FILE="$2"; shift 2 ;;
-  --detector) require_opt_value "$ME" "$@"; DETECTOR="$2"; shift 2 ;;
-  --help | -h) usage; exit 0 ;;
-  *) echo "$ME: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+    --targets)
+      require_opt_value "$ME" "$@"
+      TARGETS_FILE="$2"
+      shift 2
+      ;;
+    --detector)
+      require_opt_value "$ME" "$@"
+      DETECTOR="$2"
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "$ME: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 done
-[[ -n "$TARGETS_FILE" ]] || { usage >&2; exit 2; }
-[[ -r "$TARGETS_FILE" ]] || { echo "$ME: cannot read --targets: $TARGETS_FILE" >&2; exit 2; }
-[[ -z "$DETECTOR" || -r "$DETECTOR" ]] || { echo "$ME: cannot read --detector: $DETECTOR" >&2; exit 2; }
+[[ -n "$TARGETS_FILE" ]] || {
+  usage >&2
+  exit 2
+}
+[[ -r "$TARGETS_FILE" ]] || {
+  echo "$ME: cannot read --targets: $TARGETS_FILE" >&2
+  exit 2
+}
+[[ -z "$DETECTOR" || -r "$DETECTOR" ]] || {
+  echo "$ME: cannot read --detector: $DETECTOR" >&2
+  exit 2
+}
 
 config="$(bash "$SCRIPT_DIR/detect.sh" --show-config 2>/dev/null | tr -d '\r')"
 disabled="$(sed -n 's/^Effective: disabled_rules=//p' <<<"$config")"

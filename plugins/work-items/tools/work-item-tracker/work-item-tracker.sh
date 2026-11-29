@@ -118,11 +118,11 @@ wit_detect_status_storage() {
   rm -f "$errfile"
   refused="false"
   case "$fields_rc" in
-  "$EX_NOT_FOUND") refused="true" ;;
-  "$EX_AUTH")
-    [[ "$WIT_STATUS_ERR" == *"HTTP 403"* && "$WIT_STATUS_ERR" != *"rate limit"* ]] && refused="true"
-    ;;
-  *) ;;
+    "$EX_NOT_FOUND") refused="true" ;;
+    "$EX_AUTH")
+      [[ "$WIT_STATUS_ERR" == *"HTTP 403"* && "$WIT_STATUS_ERR" != *"rate limit"* ]] && refused="true"
+      ;;
+    *) ;;
   esac
   if ((fields_rc == 0)); then
     if jq -e '.options | length > 0' <<<"$fields_out" >/dev/null 2>&1; then
@@ -227,58 +227,58 @@ main() {
 
   local adapter_verb="$verb"
   case "$verb" in
-  create-item | get-item | claim | renew-lease | release | reclaim | link-blocks | add-sub-item | list-sub-items | label-provenance | set-fields | set-native-status | get-field-options | get-statuses | change-link | add-recurrence | put-artifact | list-artifacts | get-artifact | link-relates | unlink-relates | list-relates | capabilities) ;;
-  list-items | status-storage) ;;
-  list-frontier)
-    adapter_verb="list-items"
-    local a
-    for a in "$@"; do
-      if [[ "$a" == "--parent" ]]; then
-        adapter_verb="list-sub-items"
-        break
-      fi
-    done
-    ;;
-  *) fail_usage ;;
+    create-item | get-item | claim | renew-lease | release | reclaim | link-blocks | add-sub-item | list-sub-items | label-provenance | set-fields | set-native-status | get-field-options | get-statuses | change-link | add-recurrence | put-artifact | list-artifacts | get-artifact | link-relates | unlink-relates | list-relates | capabilities) ;;
+    list-items | status-storage) ;;
+    list-frontier)
+      adapter_verb="list-items"
+      local a
+      for a in "$@"; do
+        if [[ "$a" == "--parent" ]]; then
+          adapter_verb="list-sub-items"
+          break
+        fi
+      done
+      ;;
+    *) fail_usage ;;
   esac
 
   if [[ "$WIT_PROVIDER" == "github" ]]; then
     case "$adapter_verb" in
-    create-item)
-      local gated_flag="" a
-      for a in "$@"; do
-        if [[ "$a" == "--parent" || "$a" == "--blocked-by" ]]; then
-          gated_flag="$a"
-          break
+      create-item)
+        local gated_flag="" a
+        for a in "$@"; do
+          if [[ "$a" == "--parent" || "$a" == "--blocked-by" ]]; then
+            gated_flag="$a"
+            break
+          fi
+        done
+        if [[ -n "$gated_flag" ]]; then
+          check_gh_version "$gated_flag"
+        else
+          check_gh_present
         fi
-      done
-      if [[ -n "$gated_flag" ]]; then
-        check_gh_version "$gated_flag"
-      else
+        ;;
+      list-sub-items)
+        check_gh_version "list-sub-items"
+        ;;
+      link-blocks)
+        check_gh_version "--blocked-by"
+        ;;
+      add-sub-item)
+        check_gh_version "--parent"
+        ;;
+      list-items)
+        if wit_gh_session_refuses_graphql; then
+          check_gh_present
+        else
+          check_gh_version
+        fi
+        ;;
+      capabilities | change-link)
+        ;;
+      *)
         check_gh_present
-      fi
-      ;;
-    list-sub-items)
-      check_gh_version "list-sub-items"
-      ;;
-    link-blocks)
-      check_gh_version "--blocked-by"
-      ;;
-    add-sub-item)
-      check_gh_version "--parent"
-      ;;
-    list-items)
-      if wit_gh_session_refuses_graphql; then
-        check_gh_present
-      else
-        check_gh_version
-      fi
-      ;;
-    capabilities | change-link)
-      ;;
-    *)
-      check_gh_present
-      ;;
+        ;;
     esac
   fi
 
@@ -286,12 +286,12 @@ main() {
     local repo_args=()
     while [[ $# -gt 0 ]]; do
       case "$1" in
-      --repo)
-        [[ $# -ge 2 && -n "$2" ]] || fail_usage
-        repo_args=(--repo "$2")
-        shift 2
-        ;;
-      *) fail_usage ;;
+        --repo)
+          [[ $# -ge 2 && -n "$2" ]] || fail_usage
+          repo_args=(--repo "$2")
+          shift 2
+          ;;
+        *) fail_usage ;;
       esac
     done
     if ! wit_detect_status_storage "$adapter_dir" "$manifest" "${repo_args[@]+"${repo_args[@]}"}"; then
@@ -315,33 +315,33 @@ main() {
     local autonomous="false" parent="" state="open" label="" list_args=() repo_args=()
     while [[ $# -gt 0 ]]; do
       case "$1" in
-      --autonomous)
-        [[ "$verb" == "list-frontier" ]] || fail_usage
-        autonomous="true"
-        shift
-        ;;
-      --parent)
-        [[ "$verb" == "list-frontier" && $# -ge 2 ]] || fail_usage
-        parent="$2"
-        shift 2
-        ;;
-      --state)
-        [[ "$verb" == "list-items" && $# -ge 2 ]] || fail_usage
-        state="$2"
-        shift 2
-        ;;
-      --repo)
-        [[ $# -ge 2 ]] || fail_usage
-        list_args+=(--repo "$2")
-        repo_args=(--repo "$2")
-        shift 2
-        ;;
-      --label)
-        [[ $# -ge 2 && -n "$2" ]] || fail_usage
-        label="$2"
-        shift 2
-        ;;
-      *) fail_usage ;;
+        --autonomous)
+          [[ "$verb" == "list-frontier" ]] || fail_usage
+          autonomous="true"
+          shift
+          ;;
+        --parent)
+          [[ "$verb" == "list-frontier" && $# -ge 2 ]] || fail_usage
+          parent="$2"
+          shift 2
+          ;;
+        --state)
+          [[ "$verb" == "list-items" && $# -ge 2 ]] || fail_usage
+          state="$2"
+          shift 2
+          ;;
+        --repo)
+          [[ $# -ge 2 ]] || fail_usage
+          list_args+=(--repo "$2")
+          repo_args=(--repo "$2")
+          shift 2
+          ;;
+        --label)
+          [[ $# -ge 2 && -n "$2" ]] || fail_usage
+          label="$2"
+          shift 2
+          ;;
+        *) fail_usage ;;
       esac
     done
     if [[ -n "$parent" && ${#list_args[@]} -gt 0 ]]; then
@@ -404,24 +404,24 @@ main() {
     local ci_args=() body_file="" has_body="false"
     while [[ $# -gt 0 ]]; do
       case "$1" in
-      --body-file)
-        [[ $# -ge 2 && -n "$2" && -z "$body_file" ]] || fail_usage
-        body_file="$2"
-        shift 2
-        ;;
-      --title | --body | --labels | --type | --parent | --blocked-by | --native-status | --repo)
-        [[ "$1" == "--body" ]] && has_body="true"
-        ci_args+=("$1")
-        shift
-        if [[ $# -gt 0 ]]; then
+        --body-file)
+          [[ $# -ge 2 && -n "$2" && -z "$body_file" ]] || fail_usage
+          body_file="$2"
+          shift 2
+          ;;
+        --title | --body | --labels | --type | --parent | --blocked-by | --native-status | --repo)
+          [[ "$1" == "--body" ]] && has_body="true"
           ci_args+=("$1")
           shift
-        fi
-        ;;
-      *)
-        ci_args+=("$1")
-        shift
-        ;;
+          if [[ $# -gt 0 ]]; then
+            ci_args+=("$1")
+            shift
+          fi
+          ;;
+        *)
+          ci_args+=("$1")
+          shift
+          ;;
       esac
     done
     if [[ -n "$body_file" ]]; then

@@ -43,38 +43,38 @@ REMOTE_BRANCHES=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --plan-file)
-    [[ $# -ge 2 && -n "$2" ]] || fail "--plan-file requires a path"
-    [[ -z "$PLAN_FILE" ]] || fail "--plan-file may be supplied only once"
-    PLAN_FILE=$2
-    shift 2
-    ;;
-  --apply)
-    DO_APPLY=1
-    shift
-    ;;
-  --yes | -y)
-    YES=1
-    shift
-    ;;
-  --remote-branches)
-    REMOTE_BRANCHES=1
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --)
-    shift
-    break
-    ;;
-  -*)
-    fail "unknown flag: $1"
-    ;;
-  *)
-    fail "unexpected argument: $1 (require --plan-file PATH)"
-    ;;
+    --plan-file)
+      [[ $# -ge 2 && -n "$2" ]] || fail "--plan-file requires a path"
+      [[ -z "$PLAN_FILE" ]] || fail "--plan-file may be supplied only once"
+      PLAN_FILE=$2
+      shift 2
+      ;;
+    --apply)
+      DO_APPLY=1
+      shift
+      ;;
+    --yes | -y)
+      YES=1
+      shift
+      ;;
+    --remote-branches)
+      REMOTE_BRANCHES=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      fail "unknown flag: $1"
+      ;;
+    *)
+      fail "unexpected argument: $1 (require --plan-file PATH)"
+      ;;
   esac
 done
 [[ $# -eq 0 ]] || fail "unexpected argument: $1"
@@ -357,18 +357,18 @@ worktree_path_for_branch() {
   local line path="" cur_path=""
   while IFS= read -r line; do
     case "$line" in
-    worktree\ *)
-      cur_path="${line#worktree }"
-      ;;
-    branch\ refs/heads/*)
-      if [[ "${line#branch refs/heads/}" == "$branch" ]]; then
-        path=$cur_path
-      fi
-      ;;
-    "")
-      cur_path=""
-      ;;
-    *) ;;
+      worktree\ *)
+        cur_path="${line#worktree }"
+        ;;
+      branch\ refs/heads/*)
+        if [[ "${line#branch refs/heads/}" == "$branch" ]]; then
+          path=$cur_path
+        fi
+        ;;
+      "")
+        cur_path=""
+        ;;
+      *) ;;
     esac
   done < <(git_probe -C "$canonical" worktree list --porcelain 2>/dev/null || true)
   printf '%s\n' "$path"
@@ -379,23 +379,23 @@ worktree_locked() {
   local line cur_path="" locked=0
   while IFS= read -r line; do
     case "$line" in
-    worktree\ *)
-      cur_path="${line#worktree }"
-      locked=0
-      ;;
-    locked*)
-      if [[ "$cur_path" == "$wt_path" ]]; then
-        locked=1
-      fi
-      ;;
-    "")
-      if [[ "$cur_path" == "$wt_path" && "$locked" -eq 1 ]]; then
-        return 0
-      fi
-      cur_path=""
-      locked=0
-      ;;
-    *) ;;
+      worktree\ *)
+        cur_path="${line#worktree }"
+        locked=0
+        ;;
+      locked*)
+        if [[ "$cur_path" == "$wt_path" ]]; then
+          locked=1
+        fi
+        ;;
+      "")
+        if [[ "$cur_path" == "$wt_path" && "$locked" -eq 1 ]]; then
+          return 0
+        fi
+        cur_path=""
+        locked=0
+        ;;
+      *) ;;
     esac
   done < <(git_probe -C "$canonical" worktree list --porcelain 2>/dev/null || true)
   [[ "$cur_path" == "$wt_path" && "$locked" -eq 1 ]]
@@ -541,15 +541,15 @@ refresh_worktree_cleanup() {
   fi
 
   case "$kind" in
-  prunable-worktree | missing-worktree)
-    decide prune-worktrees "prune stale/missing worktree registrations"
-    return 0
-    ;;
-  reclaimable-worktree)
-    decide skip "reclaimable-worktree retired; delegate to source-control:worktree status"
-    return 0
-    ;;
-  *) ;;
+    prunable-worktree | missing-worktree)
+      decide prune-worktrees "prune stale/missing worktree registrations"
+      return 0
+      ;;
+    reclaimable-worktree)
+      decide skip "reclaimable-worktree retired; delegate to source-control:worktree status"
+      return 0
+      ;;
+    *) ;;
   esac
 
   if [[ -z "$ref" ]]; then
@@ -730,19 +730,19 @@ for line in "${UNITS[@]:-}"; do
   [[ -n "$line" ]] || continue
   IFS=$'\037' read -r phase op canonical ref expected kind target remote rclass rkey rrepo _ <<<"$line"
   case "$op" in
-  delete-remote-branches)
-    refresh_remote_delete "$phase" "$op" "$canonical" "$ref" "$expected" "$kind" "$target" \
-      "$remote" "$rclass" "$rkey" "$rrepo"
-    ;;
-  delete-merged-local-branches)
-    refresh_branch_delete "$phase" "$op" "$canonical" "$ref" "$expected" "$kind" "$target"
-    ;;
-  cleanup-worktrees)
-    refresh_worktree_cleanup "$phase" "$op" "$canonical" "$ref" "$expected" "$kind" "$target"
-    ;;
-  *)
-    decide skip "unknown operation"
-    ;;
+    delete-remote-branches)
+      refresh_remote_delete "$phase" "$op" "$canonical" "$ref" "$expected" "$kind" "$target" \
+        "$remote" "$rclass" "$rkey" "$rrepo"
+      ;;
+    delete-merged-local-branches)
+      refresh_branch_delete "$phase" "$op" "$canonical" "$ref" "$expected" "$kind" "$target"
+      ;;
+    cleanup-worktrees)
+      refresh_worktree_cleanup "$phase" "$op" "$canonical" "$ref" "$expected" "$kind" "$target"
+      ;;
+    *)
+      decide skip "unknown operation"
+      ;;
   esac
 done
 
@@ -751,9 +751,9 @@ remote_mutable=0
 skipped=0
 for ((i = 0; i < ${#D_ACTION[@]}; i++)); do
   case "${D_ACTION[$i]}" in
-  delete-branch | remove-worktree-then-branch | prune-worktrees) mutable=$((mutable + 1)) ;;
-  delete-remote-branch) remote_mutable=$((remote_mutable + 1)) ;;
-  *) skipped=$((skipped + 1)) ;;
+    delete-branch | remove-worktree-then-branch | prune-worktrees) mutable=$((mutable + 1)) ;;
+    delete-remote-branch) remote_mutable=$((remote_mutable + 1)) ;;
+    *) skipped=$((skipped + 1)) ;;
   esac
 done
 LEDGER="${PLAN_FILE}.tip-ledger"
@@ -829,11 +829,11 @@ elif [[ "$YES" -eq 0 ]]; then
   confirm=""
   IFS= read -r confirm || true
   case "$confirm" in
-  y | Y | yes | YES) ;;
-  *)
-    printf 'Aborted: confirmation declined; mutate nothing.\n'
-    exit 3
-    ;;
+    y | Y | yes | YES) ;;
+    *)
+      printf 'Aborted: confirmation declined; mutate nothing.\n'
+      exit 3
+      ;;
   esac
 else
   printf '\nConfirmation: --yes supplied; proceeding with %s mutable action(s).\n' "$mutable"
@@ -848,143 +848,143 @@ for ((i = 0; i < ${#D_ACTION[@]}; i++)); do
   expected="${D_EXPECTED[$i]}"
   wt_path="${D_WT_PATH[$i]}"
   case "$action" in
-  skip)
-    printf 'SKIP: %s (%s)\n' "${D_TARGET[$i]}" "${D_REASON[$i]}"
-    ;;
-  prune-worktrees)
-    if git_mutate -C "$canonical" worktree prune; then
-      printf 'APPLIED: worktree prune in %s\n' "$canonical"
-      applied=$((applied + 1))
-    else
-      printf 'FAIL: worktree prune in %s\n' "$canonical" >&2
-      failures=$((failures + 1))
-    fi
-    ;;
-  delete-branch)
-    tip="$(branch_tip "$canonical" "$ref")"
-    if [[ -z "$tip" ]]; then
-      printf 'SKIP: %s (branch disappeared before delete)\n' "$ref"
-      continue
-    fi
-    if ! oids_match "$expected" "$tip"; then
-      printf 'SKIP: %s (OID drift at execution)\n' "$ref"
-      continue
-    fi
-    wt_now="$(worktree_path_for_branch "$canonical" "$ref")"
-    if [[ -n "$wt_now" ]]; then
-      printf 'SKIP: %s (became worktree-attached before delete)\n' "$ref"
-      continue
-    fi
-    if git_mutate -C "$canonical" branch -D "$ref"; then
-      printf 'APPLIED: deleted branch %s in %s (was %s)\n' "$ref" "$canonical" "$tip"
-      applied=$((applied + 1))
-    else
-      printf 'FAIL: delete branch %s in %s\n' "$ref" "$canonical" >&2
-      failures=$((failures + 1))
-    fi
-    ;;
-  remove-worktree-then-branch)
-    if [[ -z "$wt_path" || ! -d "$wt_path" ]]; then
-      tip="$(branch_tip "$canonical" "$ref")"
-      if [[ -n "$tip" ]] && oids_match "$expected" "$tip"; then
-        if git_mutate -C "$canonical" branch -D "$ref"; then
-          printf 'APPLIED: deleted branch %s in %s (worktree already gone)\n' "$ref" "$canonical"
-          applied=$((applied + 1))
-        else
-          printf 'FAIL: delete branch %s in %s\n' "$ref" "$canonical" >&2
-          failures=$((failures + 1))
-        fi
-      else
-        printf 'SKIP: %s (worktree gone; branch tip missing or drifted)\n' "$ref"
-      fi
-      continue
-    fi
-    head="$(worktree_head "$wt_path")"
-    if ! oids_match "$expected" "$head"; then
-      printf 'SKIP: %s (worktree HEAD drifted at execution)\n' "$ref"
-      continue
-    fi
-    if worktree_locked "$canonical" "$wt_path"; then
-      printf 'SKIP: %s (locked at execution)\n' "$ref"
-      continue
-    fi
-    if worktree_is_unsafe_to_remove "$wt_path"; then
-      printf 'SKIP: %s (dirty or unpushed at execution)\n' "$ref"
-      continue
-    fi
-    if ! git_mutate -C "$canonical" worktree remove "$wt_path"; then
-      printf 'FAIL: worktree remove %s\n' "$wt_path" >&2
-      failures=$((failures + 1))
-      continue
-    fi
-    printf 'APPLIED: removed worktree %s\n' "$wt_path"
-    tip="$(branch_tip "$canonical" "$ref")"
-    if [[ -n "$tip" ]]; then
-      if oids_match "$expected" "$tip"; then
-        if git_mutate -C "$canonical" branch -D "$ref"; then
-          printf 'APPLIED: deleted branch %s in %s after worktree remove\n' "$ref" "$canonical"
-          applied=$((applied + 1))
-        else
-          printf 'FAIL: delete branch %s after worktree remove in %s\n' "$ref" "$canonical" >&2
-          failures=$((failures + 1))
-        fi
-      else
-        printf 'SKIP: %s (branch tip drifted after worktree remove)\n' "$ref"
-      fi
-    else
-      applied=$((applied + 1))
-    fi
-    ;;
-  delete-remote-branch)
-    remote="${D_REMOTE[$i]}"
-    class="${D_CLASS[$i]}"
-    tip="${D_ACTUAL[$i]}"
-    remote_delete_argv "$canonical" "$remote" "$ref" "$tip"
-    printf '\nDelete remote branch?\n  repo:   %s\n  remote: %s\n  branch: %s\n  class:  %s\n  tip:    %s\n  command: %s\n[y/N] ' \
-      "$canonical" "$remote" "$ref" "$class" "$tip" "$(remote_delete_cmdline "$canonical" "$remote" "$ref" "$tip")" >&2
-    confirm=""
-    IFS= read -r confirm || true
-    case "$confirm" in
-    y | Y | yes | YES) ;;
-    *)
-      printf 'SKIP: %s/%s in %s (remote deletion not confirmed)\n' "$remote" "$ref" "$canonical"
-      continue
+    skip)
+      printf 'SKIP: %s (%s)\n' "${D_TARGET[$i]}" "${D_REASON[$i]}"
       ;;
-    esac
-    if ! remote_names_audited_repo "$canonical" "$remote" "${D_KEY[$i]}"; then
-      printf 'SKIP: %s/%s in %s (remote no longer names the audited repository)\n' "$remote" "$ref" "$canonical"
-      continue
-    fi
-    if ! why="$(remote_pr_state_ok "${D_REPO[$i]}" "$ref" "$class" "$tip")"; then
-      printf 'SKIP: %s/%s in %s (%s)\n' "$remote" "$ref" "$canonical" "$why"
-      continue
-    fi
-    if ! git_probe -C "$canonical" cat-file -e "${tip}^{commit}" 2>/dev/null; then
-      git_mutate -C "$canonical" fetch --quiet --no-tags "$remote" "refs/heads/${ref}" 2>/dev/null || true
-    fi
-    if ! git_probe -C "$canonical" cat-file -e "${tip}^{commit}" 2>/dev/null; then
-      printf 'SKIP: %s/%s in %s (tip %s not available locally; the restore command would not work)\n' \
-        "$remote" "$ref" "$canonical" "$tip"
-      continue
-    fi
-    if ! record_tip "$canonical" "$remote" "$ref" "$class" "$tip"; then
-      printf 'FAIL: cannot append to tip ledger %s; %s/%s not deleted\n' "$LEDGER" "$remote" "$ref" >&2
-      failures=$((failures + 1))
-      continue
-    fi
-    printf 'LEDGER: %s\n' "$LEDGER_LINE"
-    if git_mutate "${RD_ARGV[@]}"; then
-      printf 'APPLIED: deleted remote branch %s/%s in %s (was %s)\n' "$remote" "$ref" "$canonical" "$tip"
-      applied=$((applied + 1))
-    else
-      printf 'FAIL: remote delete %s/%s in %s (lease or push rejected; ledger line kept)\n' \
-        "$remote" "$ref" "$canonical" >&2
-      failures=$((failures + 1))
-    fi
-    ;;
-  *)
-    printf 'SKIP: unknown action %s\n' "$action"
-    ;;
+    prune-worktrees)
+      if git_mutate -C "$canonical" worktree prune; then
+        printf 'APPLIED: worktree prune in %s\n' "$canonical"
+        applied=$((applied + 1))
+      else
+        printf 'FAIL: worktree prune in %s\n' "$canonical" >&2
+        failures=$((failures + 1))
+      fi
+      ;;
+    delete-branch)
+      tip="$(branch_tip "$canonical" "$ref")"
+      if [[ -z "$tip" ]]; then
+        printf 'SKIP: %s (branch disappeared before delete)\n' "$ref"
+        continue
+      fi
+      if ! oids_match "$expected" "$tip"; then
+        printf 'SKIP: %s (OID drift at execution)\n' "$ref"
+        continue
+      fi
+      wt_now="$(worktree_path_for_branch "$canonical" "$ref")"
+      if [[ -n "$wt_now" ]]; then
+        printf 'SKIP: %s (became worktree-attached before delete)\n' "$ref"
+        continue
+      fi
+      if git_mutate -C "$canonical" branch -D "$ref"; then
+        printf 'APPLIED: deleted branch %s in %s (was %s)\n' "$ref" "$canonical" "$tip"
+        applied=$((applied + 1))
+      else
+        printf 'FAIL: delete branch %s in %s\n' "$ref" "$canonical" >&2
+        failures=$((failures + 1))
+      fi
+      ;;
+    remove-worktree-then-branch)
+      if [[ -z "$wt_path" || ! -d "$wt_path" ]]; then
+        tip="$(branch_tip "$canonical" "$ref")"
+        if [[ -n "$tip" ]] && oids_match "$expected" "$tip"; then
+          if git_mutate -C "$canonical" branch -D "$ref"; then
+            printf 'APPLIED: deleted branch %s in %s (worktree already gone)\n' "$ref" "$canonical"
+            applied=$((applied + 1))
+          else
+            printf 'FAIL: delete branch %s in %s\n' "$ref" "$canonical" >&2
+            failures=$((failures + 1))
+          fi
+        else
+          printf 'SKIP: %s (worktree gone; branch tip missing or drifted)\n' "$ref"
+        fi
+        continue
+      fi
+      head="$(worktree_head "$wt_path")"
+      if ! oids_match "$expected" "$head"; then
+        printf 'SKIP: %s (worktree HEAD drifted at execution)\n' "$ref"
+        continue
+      fi
+      if worktree_locked "$canonical" "$wt_path"; then
+        printf 'SKIP: %s (locked at execution)\n' "$ref"
+        continue
+      fi
+      if worktree_is_unsafe_to_remove "$wt_path"; then
+        printf 'SKIP: %s (dirty or unpushed at execution)\n' "$ref"
+        continue
+      fi
+      if ! git_mutate -C "$canonical" worktree remove "$wt_path"; then
+        printf 'FAIL: worktree remove %s\n' "$wt_path" >&2
+        failures=$((failures + 1))
+        continue
+      fi
+      printf 'APPLIED: removed worktree %s\n' "$wt_path"
+      tip="$(branch_tip "$canonical" "$ref")"
+      if [[ -n "$tip" ]]; then
+        if oids_match "$expected" "$tip"; then
+          if git_mutate -C "$canonical" branch -D "$ref"; then
+            printf 'APPLIED: deleted branch %s in %s after worktree remove\n' "$ref" "$canonical"
+            applied=$((applied + 1))
+          else
+            printf 'FAIL: delete branch %s after worktree remove in %s\n' "$ref" "$canonical" >&2
+            failures=$((failures + 1))
+          fi
+        else
+          printf 'SKIP: %s (branch tip drifted after worktree remove)\n' "$ref"
+        fi
+      else
+        applied=$((applied + 1))
+      fi
+      ;;
+    delete-remote-branch)
+      remote="${D_REMOTE[$i]}"
+      class="${D_CLASS[$i]}"
+      tip="${D_ACTUAL[$i]}"
+      remote_delete_argv "$canonical" "$remote" "$ref" "$tip"
+      printf '\nDelete remote branch?\n  repo:   %s\n  remote: %s\n  branch: %s\n  class:  %s\n  tip:    %s\n  command: %s\n[y/N] ' \
+        "$canonical" "$remote" "$ref" "$class" "$tip" "$(remote_delete_cmdline "$canonical" "$remote" "$ref" "$tip")" >&2
+      confirm=""
+      IFS= read -r confirm || true
+      case "$confirm" in
+        y | Y | yes | YES) ;;
+        *)
+          printf 'SKIP: %s/%s in %s (remote deletion not confirmed)\n' "$remote" "$ref" "$canonical"
+          continue
+          ;;
+      esac
+      if ! remote_names_audited_repo "$canonical" "$remote" "${D_KEY[$i]}"; then
+        printf 'SKIP: %s/%s in %s (remote no longer names the audited repository)\n' "$remote" "$ref" "$canonical"
+        continue
+      fi
+      if ! why="$(remote_pr_state_ok "${D_REPO[$i]}" "$ref" "$class" "$tip")"; then
+        printf 'SKIP: %s/%s in %s (%s)\n' "$remote" "$ref" "$canonical" "$why"
+        continue
+      fi
+      if ! git_probe -C "$canonical" cat-file -e "${tip}^{commit}" 2>/dev/null; then
+        git_mutate -C "$canonical" fetch --quiet --no-tags "$remote" "refs/heads/${ref}" 2>/dev/null || true
+      fi
+      if ! git_probe -C "$canonical" cat-file -e "${tip}^{commit}" 2>/dev/null; then
+        printf 'SKIP: %s/%s in %s (tip %s not available locally; the restore command would not work)\n' \
+          "$remote" "$ref" "$canonical" "$tip"
+        continue
+      fi
+      if ! record_tip "$canonical" "$remote" "$ref" "$class" "$tip"; then
+        printf 'FAIL: cannot append to tip ledger %s; %s/%s not deleted\n' "$LEDGER" "$remote" "$ref" >&2
+        failures=$((failures + 1))
+        continue
+      fi
+      printf 'LEDGER: %s\n' "$LEDGER_LINE"
+      if git_mutate "${RD_ARGV[@]}"; then
+        printf 'APPLIED: deleted remote branch %s/%s in %s (was %s)\n' "$remote" "$ref" "$canonical" "$tip"
+        applied=$((applied + 1))
+      else
+        printf 'FAIL: remote delete %s/%s in %s (lease or push rejected; ledger line kept)\n' \
+          "$remote" "$ref" "$canonical" >&2
+        failures=$((failures + 1))
+      fi
+      ;;
+    *)
+      printf 'SKIP: unknown action %s\n' "$action"
+      ;;
   esac
 done
 

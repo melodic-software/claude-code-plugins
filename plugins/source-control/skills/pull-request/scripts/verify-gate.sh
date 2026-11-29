@@ -36,35 +36,35 @@ die() {
 
 (($# > 0)) || die 1 "a subcommand is required (use --help)"
 case "$1" in
--h | --help) usage ;;
-record | check) CMD="$1" ;;
-*) die 1 "unknown subcommand $(printf '%q' "$1") (use --help)" ;;
+  -h | --help) usage ;;
+  record | check) CMD="$1" ;;
+  *) die 1 "unknown subcommand $(printf '%q' "$1") (use --help)" ;;
 esac
 shift
 
 HEAD_SHA="" RESULT="" CHECKOUT="" FROM_PRE_READY=0 REPO="" BASE=""
 while (($# > 0)); do
   case "$1" in
-  --head | --result | --repo | --base)
-    (($# >= 2)) || die 1 "$1 needs a value"
-    case "$1" in
-    --head) HEAD_SHA="$2" ;;
-    --result) RESULT="$2" ;;
-    --repo) REPO="$2" ;;
-    *) BASE="$2" ;;
-    esac
-    shift 2
-    ;;
-  --from-pre-ready)
-    FROM_PRE_READY=1
-    shift
-    ;;
-  --dir)
-    (($# >= 2)) && [[ -n "$2" && -z "$CHECKOUT" ]] || die 1 "--dir needs one value and is given once"
-    CHECKOUT="$2"
-    shift 2
-    ;;
-  *) die 1 "unknown argument $(printf '%q' "$1") (use --help)" ;;
+    --head | --result | --repo | --base)
+      (($# >= 2)) || die 1 "$1 needs a value"
+      case "$1" in
+        --head) HEAD_SHA="$2" ;;
+        --result) RESULT="$2" ;;
+        --repo) REPO="$2" ;;
+        *) BASE="$2" ;;
+      esac
+      shift 2
+      ;;
+    --from-pre-ready)
+      FROM_PRE_READY=1
+      shift
+      ;;
+    --dir)
+      (($# >= 2)) && [[ -n "$2" && -z "$CHECKOUT" ]] || die 1 "--dir needs one value and is given once"
+      CHECKOUT="$2"
+      shift 2
+      ;;
+    *) die 1 "unknown argument $(printf '%q' "$1") (use --help)" ;;
   esac
 done
 [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || die 1 "--head must be a full 40-character commit sha"
@@ -96,8 +96,8 @@ fi
 
 if [[ "$CMD" == record ]]; then
   case "$RESULT" in
-  pass | fail | skipped) ;;
-  *) die 1 "--result must be pass, fail or skipped" ;;
+    pass | fail | skipped) ;;
+    *) die 1 "--result must be pass, fail or skipped" ;;
   esac
   mkdir -p "$dir" || die 2 "cannot create $dir"
   printf '%s\n' "$RESULT" >"$file" || die 2 "cannot write $file"
@@ -108,7 +108,7 @@ fi
 [[ -f "$file" ]] || die 2 "no verify result is recorded for head $HEAD_SHA; run the verify gate on this head and record it"
 read -r recorded <"$file" || die 2 "cannot read $file"
 case "$recorded" in
-pass | skipped) exit 0 ;;
-fail) die 3 "the verify gate failed on head $HEAD_SHA; fix it and run the gate again" ;;
-*) die 2 "unreadable verify result for head $HEAD_SHA" ;;
+  pass | skipped) exit 0 ;;
+  fail) die 3 "the verify gate failed on head $HEAD_SHA; fix it and run the gate again" ;;
+  *) die 2 "unreadable verify result for head $HEAD_SHA" ;;
 esac

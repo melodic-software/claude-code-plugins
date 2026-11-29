@@ -114,7 +114,7 @@ aggregate_results() {
 
   while IFS='=' read -r check result; do
     [[ -n "$check" && "$result" != success ]] && is_step_log_check "$check" && composites+="${composites:+ }$check"
-  done <<< "$input"
+  done <<<"$input"
 
   while IFS='=' read -r check result; do
     [[ -n "$check" || -n "$result" ]] || continue
@@ -137,7 +137,7 @@ aggregate_results() {
       fi
       failed=1
     fi
-  done <<< "$input"
+  done <<<"$input"
 
   return "$failed"
 }
@@ -296,5 +296,8 @@ JSON
 case "${1:-}" in
   '') aggregate_results "${CHECK_RESULTS:-}" ;;
   --self-test) self_test ;;
-  *) echo "usage: $0 [--self-test]" >&2; exit 2 ;;
+  *)
+    echo "usage: $0 [--self-test]" >&2
+    exit 2
+    ;;
 esac

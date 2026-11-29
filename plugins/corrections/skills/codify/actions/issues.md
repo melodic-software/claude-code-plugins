@@ -1,7 +1,7 @@
 # Issues: `/corrections:codify issues [--label <name>] [--limit <n>]`
 
 Mines the closed bug items of the bound tracker for mistakes that came back. Each lesson step 5
-keeps goes through sections 2 to 6 of the hub. Here a person's invocation names a source, not a
+keeps goes through sections 2 to 6 of `actions/codify.md`. Here a person's invocation names a source, not a
 mistake, so section 1's exceptions do not lift the threshold.
 
 1. **Gate.** The items belong to `/work-items:track`, which owns the tracker and its adapters. Use

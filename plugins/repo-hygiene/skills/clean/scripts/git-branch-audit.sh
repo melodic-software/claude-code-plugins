@@ -132,43 +132,43 @@ REMOTE=0
 REMOTE_FAMILIES=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --remote-families)
-    REMOTE_FAMILIES=1
-    shift
-    ;;
-  --capture-file)
-    if [[ -z "${2:-}" ]]; then
-      echo "git-branch-audit.sh: --capture-file requires a value" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --remote-families)
+      REMOTE_FAMILIES=1
+      shift
+      ;;
+    --capture-file)
+      if [[ -z "${2:-}" ]]; then
+        echo "git-branch-audit.sh: --capture-file requires a value" >&2
+        exit 2
+      fi
+      CAPTURE_ARG="$2"
+      shift 2
+      ;;
+    --read-only)
+      READ_ONLY=1
+      shift
+      ;;
+    --remote)
+      REMOTE=1
+      shift
+      ;;
+    --repo | --repos-from | --skip | --skip-from)
+      if ! batch_take_selection_arg "$@"; then
+        echo "git-branch-audit.sh: $BATCH_ARG_ERROR" >&2
+        exit 2
+      fi
+      [[ "$1" == --skip* ]] || FLEET=1
+      shift "$BATCH_ARG_SHIFT"
+      ;;
+    *)
+      echo "git-branch-audit.sh: unknown arg '$1'" >&2
+      usage >&2
       exit 2
-    fi
-    CAPTURE_ARG="$2"
-    shift 2
-    ;;
-  --read-only)
-    READ_ONLY=1
-    shift
-    ;;
-  --remote)
-    REMOTE=1
-    shift
-    ;;
-  --repo | --repos-from | --skip | --skip-from)
-    if ! batch_take_selection_arg "$@"; then
-      echo "git-branch-audit.sh: $BATCH_ARG_ERROR" >&2
-      exit 2
-    fi
-    [[ "$1" == --skip* ]] || FLEET=1
-    shift "$BATCH_ARG_SHIFT"
-    ;;
-  *)
-    echo "git-branch-audit.sh: unknown arg '$1'" >&2
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 
@@ -271,11 +271,11 @@ remote_audit() {
       fi
     fi
     case "$tier" in
-    PROTECTED) prot=$((prot + 1)) ;;
-    MERGED) merged=$((merged + 1)) ;;
-    MERGED-DRIFT) drift=$((drift + 1)) ;;
-    NO-MERGED-PR) nomerge=$((nomerge + 1)) ;;
-    *) unknown=$((unknown + 1)) ;;
+      PROTECTED) prot=$((prot + 1)) ;;
+      MERGED) merged=$((merged + 1)) ;;
+      MERGED-DRIFT) drift=$((drift + 1)) ;;
+      NO-MERGED-PR) nomerge=$((nomerge + 1)) ;;
+      *) unknown=$((unknown + 1)) ;;
     esac
     printf 'RemoteBranch: %s\nRemoteTip: %s\nRemoteTier: %s\nRemotePR: %s\nRemoteReason: %s\n' "$name" "$tip" "$tier" "$pr_line" "$reason"
     [[ -n "$ahead_line" ]] && printf 'RemoteAhead: %s\n' "$ahead_line"
@@ -323,13 +323,13 @@ fi
 
 branch_family() {
   case "$1" in
-  claude/*) printf claude ;;
-  plan/*) printf plan ;;
-  stranded/*) printf stranded ;;
-  pre-wipe/*) printf pre-wipe ;;
-  *)
-    if [[ "$1" =~ ^agent-[0-9a-f]+$ ]]; then printf agent; else printf none; fi
-    ;;
+    claude/*) printf claude ;;
+    plan/*) printf plan ;;
+    stranded/*) printf stranded ;;
+    pre-wipe/*) printf pre-wipe ;;
+    *)
+      if [[ "$1" =~ ^agent-[0-9a-f]+$ ]]; then printf agent; else printf none; fi
+      ;;
   esac
 }
 
@@ -345,9 +345,9 @@ remote_families_report() {
   done
   while IFS=$'\t' read -r head state num refoid; do
     case "$state" in
-    OPEN) open_pr["$head"]="$num" ;;
-    MERGED) merged_prs["$head"]+="$num $refoid"$'\n' ;;
-    *) ;;
+      OPEN) open_pr["$head"]="$num" ;;
+      MERGED) merged_prs["$head"]+="$num $refoid"$'\n' ;;
+      *) ;;
     esac
   done <"$PR_MAP_FILE"
   while IFS= read -r line; do
@@ -391,29 +391,29 @@ remote_families_report() {
       why="PR open"
     else
       case "$family" in
-      agent)
-        if [[ -n "${wt[$name]+x}" ]]; then
-          why="checked out in worktree ${wt[$name]}"
-        else
-          expired=1 why="no worktree has it checked out (owner: source-control:worktree cleanup)"
-        fi
-        ;;
-      pre-wipe | claude | plan | stranded)
-        case "$family" in
-        pre-wipe) days="$CLEAN_RETENTION_PREWIPE_DAYS" ;;
-        claude) days="$CLEAN_RETENTION_CLAUDE_DAYS" ;;
-        plan) days="$CLEAN_RETENTION_PLAN_DAYS" ;;
-        *) days="$CLEAN_RETENTION_STRANDED_DAYS" ;;
-        esac
-        if [[ "$age_days" -gt "$days" ]]; then
-          expired=1 why="tip is ${age_days}d old, past the ${days}d retention for $family"
-        else
-          why="tip is ${age_days}d old, within the ${days}d retention for $family"
-        fi
-        ;;
-      *)
-        verdict="n/a" why="no retention rule for this family"
-        ;;
+        agent)
+          if [[ -n "${wt[$name]+x}" ]]; then
+            why="checked out in worktree ${wt[$name]}"
+          else
+            expired=1 why="no worktree has it checked out (owner: source-control:worktree cleanup)"
+          fi
+          ;;
+        pre-wipe | claude | plan | stranded)
+          case "$family" in
+            pre-wipe) days="$CLEAN_RETENTION_PREWIPE_DAYS" ;;
+            claude) days="$CLEAN_RETENTION_CLAUDE_DAYS" ;;
+            plan) days="$CLEAN_RETENTION_PLAN_DAYS" ;;
+            *) days="$CLEAN_RETENTION_STRANDED_DAYS" ;;
+          esac
+          if [[ "$age_days" -gt "$days" ]]; then
+            expired=1 why="tip is ${age_days}d old, past the ${days}d retention for $family"
+          else
+            why="tip is ${age_days}d old, within the ${days}d retention for $family"
+          fi
+          ;;
+        *)
+          verdict="n/a" why="no retention rule for this family"
+          ;;
       esac
     fi
     if [[ $expired -eq 1 ]]; then
@@ -430,11 +430,11 @@ remote_families_report() {
       fi
     fi
     case "$verdict" in
-    CANDIDATE) n_cand=$((n_cand + 1)) ;;
-    KEEP) n_keep=$((n_keep + 1)) ;;
-    KEEP-UNIQUE) n_unique=$((n_unique + 1)) ;;
-    KEEP-UNDETERMINED) n_unknown=$((n_unknown + 1)) ;;
-    *) n_na=$((n_na + 1)) ;;
+      CANDIDATE) n_cand=$((n_cand + 1)) ;;
+      KEEP) n_keep=$((n_keep + 1)) ;;
+      KEEP-UNIQUE) n_unique=$((n_unique + 1)) ;;
+      KEEP-UNDETERMINED) n_unknown=$((n_unknown + 1)) ;;
+      *) n_na=$((n_na + 1)) ;;
     esac
 
     printf 'RemoteBranch: %s\n' "$name"
@@ -724,12 +724,12 @@ classify_branch() {
 
   if [[ "$tier" == REVIEW && $ORIGIN_DEFAULT -eq 1 && -n "$local_tip" && -n "$ahead_default" ]]; then
     case "${PR_STATE[$branch]:-}" in
-    MERGED | CLOSED | OPEN) ;;
-    *)
-      if landed_reason="$(landed_proof "$branch")"; then
-        tier=LIKELY-SAFE reason="$landed_reason"
-      fi
-      ;;
+      MERGED | CLOSED | OPEN) ;;
+      *)
+        if landed_reason="$(landed_proof "$branch")"; then
+          tier=LIKELY-SAFE reason="$landed_reason"
+        fi
+        ;;
     esac
   fi
 
@@ -738,51 +738,51 @@ classify_branch() {
   fi
 
   case "$tier" in
-  PROTECTED | WORKTREE | SAFE | LIKELY-SAFE)
-    loss_line="not assessed ($tier)"
-    ;;
-  *)
-    if [[ -z "$local_tip" ]]; then
-      loss_line="undetermined (tip unresolved)"
-    elif [[ -z "$ahead_default" ]]; then
-      loss_line="undetermined (no origin/${DEFAULT_BRANCH} to compare against)"
-    elif ! branch_loss_count; then
-      lost=""
-      loss_line="undetermined (could not count commits absent from every remote ref and tag)"
-    elif [[ "$lost" -eq 0 ]]; then
-      loss_line="none (every commit is on a remote ref or a tag)"
-    else
-      loss_line="${lost} commits only on this branch"
-      case "${PR_STATE[$branch]:-}" in
-      MERGED)
-        loss_line+=" (PR merged; count unreliable after a squash, stays REVIEW)"
-        ;;
-      OPEN)
-        loss_line+=" (PR open, stays REVIEW)"
-        ;;
-      *)
-        if [[ -n "$OP_PATH" ]]; then
-          reason="operation in progress: $OP_PATH"
-        else
-          tier="LOSSY"
-          LOSSY_BRANCHES+=("$branch")
-          LOSSY_COUNTS+=("$lost")
-          LOSSY_REASONS+=("$reason")
-          LOSSY_TIPS+=("$local_tip")
-        fi
-        ;;
-      esac
-    fi
-    ;;
+    PROTECTED | WORKTREE | SAFE | LIKELY-SAFE)
+      loss_line="not assessed ($tier)"
+      ;;
+    *)
+      if [[ -z "$local_tip" ]]; then
+        loss_line="undetermined (tip unresolved)"
+      elif [[ -z "$ahead_default" ]]; then
+        loss_line="undetermined (no origin/${DEFAULT_BRANCH} to compare against)"
+      elif ! branch_loss_count; then
+        lost=""
+        loss_line="undetermined (could not count commits absent from every remote ref and tag)"
+      elif [[ "$lost" -eq 0 ]]; then
+        loss_line="none (every commit is on a remote ref or a tag)"
+      else
+        loss_line="${lost} commits only on this branch"
+        case "${PR_STATE[$branch]:-}" in
+          MERGED)
+            loss_line+=" (PR merged; count unreliable after a squash, stays REVIEW)"
+            ;;
+          OPEN)
+            loss_line+=" (PR open, stays REVIEW)"
+            ;;
+          *)
+            if [[ -n "$OP_PATH" ]]; then
+              reason="operation in progress: $OP_PATH"
+            else
+              tier="LOSSY"
+              LOSSY_BRANCHES+=("$branch")
+              LOSSY_COUNTS+=("$lost")
+              LOSSY_REASONS+=("$reason")
+              LOSSY_TIPS+=("$local_tip")
+            fi
+            ;;
+        esac
+      fi
+      ;;
   esac
 
   case "$tier" in
-  PROTECTED) prot=$((prot + 1)) ;;
-  WORKTREE) wt=$((wt + 1)) ;;
-  SAFE) safe=$((safe + 1)) ;;
-  LIKELY-SAFE) likely=$((likely + 1)) ;;
-  LOSSY) lossy=$((lossy + 1)) ;;
-  *) review=$((review + 1)) ;;
+    PROTECTED) prot=$((prot + 1)) ;;
+    WORKTREE) wt=$((wt + 1)) ;;
+    SAFE) safe=$((safe + 1)) ;;
+    LIKELY-SAFE) likely=$((likely + 1)) ;;
+    LOSSY) lossy=$((lossy + 1)) ;;
+    *) review=$((review + 1)) ;;
   esac
 
   if [[ -n "${PR_STATE[$branch]:-}" && "$pr_line" == "none" ]]; then

@@ -76,16 +76,16 @@ else
   }
   NOTICE="powershell-format: pwsh not on the hook PATH"
   case "$(probe_says "$PROBE_DIR/root" PSScriptAnalyzerSettings.psd1 build.ps1)" in
-  *"$NOTICE"*) ok "probe: a settings file at the repository root reports a missing pwsh" ;;
-  *) fail "probe: a root settings file did not report pwsh" ;;
+    *"$NOTICE"*) ok "probe: a settings file at the repository root reports a missing pwsh" ;;
+    *) fail "probe: a root settings file did not report pwsh" ;;
   esac
   case "$(probe_says "$PROBE_DIR/nested" mod/PSScriptAnalyzerSettings.psd1)" in
-  *"$NOTICE"*) ok "probe: a settings file tracked only in a subdirectory reports a missing pwsh" ;;
-  *) fail "probe: a nested settings file did not report pwsh" ;;
+    *"$NOTICE"*) ok "probe: a settings file tracked only in a subdirectory reports a missing pwsh" ;;
+    *) fail "probe: a nested settings file did not report pwsh" ;;
   esac
   case "$(probe_says "$PROBE_DIR/none" mod/build.ps1)" in
-  *"$NOTICE"* | *"probe exited"*) fail "probe: a repository with no settings file reported pwsh, or the probe failed" ;;
-  *) ok "probe: a repository with no settings file stays quiet about pwsh" ;;
+    *"$NOTICE"* | *"probe exited"*) fail "probe: a repository with no settings file reported pwsh, or the probe failed" ;;
+    *) ok "probe: a repository with no settings file stays quiet about pwsh" ;;
   esac
 fi
 if jq -e '.session_probe.run_if_unset_or_true == "POWERSHELL_FORMAT_ENABLED"' "$MANIFEST" >/dev/null &&

@@ -68,24 +68,24 @@ worktree_facts_parse_z() {
   while IFS= read -r -d '' line || [[ -n "$line" ]]; do
     line="${line//$'\r'/}"
     case "$line" in
-    "worktree "*)
-      _worktree_facts_flush
-      path="${line#worktree }"
-      ;;
-    "HEAD "*) head="${line#HEAD }" ;;
-    "branch "*) branch="${line#branch refs/heads/}" ;;
-    "detached") detached=1 ;;
-    "bare") bare=yes ;;
-    "locked")
-      locked=""
-      is_locked=yes
-      ;;
-    "locked "*)
-      locked="${line#locked }"
-      is_locked=yes
-      ;;
-    "prunable" | "prunable "*) prunable=yes ;;
-    *) ;;
+      "worktree "*)
+        _worktree_facts_flush
+        path="${line#worktree }"
+        ;;
+      "HEAD "*) head="${line#HEAD }" ;;
+      "branch "*) branch="${line#branch refs/heads/}" ;;
+      "detached") detached=1 ;;
+      "bare") bare=yes ;;
+      "locked")
+        locked=""
+        is_locked=yes
+        ;;
+      "locked "*)
+        locked="${line#locked }"
+        is_locked=yes
+        ;;
+      "prunable" | "prunable "*) prunable=yes ;;
+      *) ;;
     esac
   done <"$file"
   _worktree_facts_flush

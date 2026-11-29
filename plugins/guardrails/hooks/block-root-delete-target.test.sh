@@ -451,7 +451,6 @@ expect_both 'numactl -i all ls / allowed' 0 --command 'numactl -i all ls /'
 expect_both 'echo of the launcher names allowed' 0 --command 'echo runuser taskset chrt flock unshare nsenter chroot numactl'
 expect_both 'git commit -m quoting runuser allowed' 0 --command "git commit -m \"runuser -c 'rm -rf /'\""
 
-
 expect_both 'rm -rf "" blocks (empty operand)' 2 --command 'rm -rf ""'
 expect_both "rm -rf '' blocks (empty operand)" 2 --command "rm -rf ''"
 expect_both 'rm -rf "" build blocks' 2 --command 'rm -rf "" build'
@@ -1002,31 +1001,31 @@ else
 fi
 
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32)
-  mkdir -p "$TEST_TMPDIR/RdtScratchpadLongName"
-  rdt_long=$(cygpath -l -m -- "$TEST_TMPDIR/RdtScratchpadLongName")
-  rdt_short=$(cygpath -s -m -- "$rdt_long")
-  if [[ -n "$rdt_short" && "$rdt_short" != "$rdt_long" ]]; then
-    expect_both '8.3: the short spelling of a long-named scratchpad blocks' 2 \
-      --payload "$(rdt_pl "rm -rf '$rdt_short'" "$RDT_TOP" "$rdt_long")"
-    expect_both '8.3: the long spelling of a short-named scratchpad blocks' 2 \
-      --payload "$(rdt_pl "rm -rf '$rdt_long'" "$RDT_TOP" "$rdt_short")"
-    expect_both '8.3: under the short spelling allowed' 0 \
-      --payload "$(rdt_pl "rm -rf '$rdt_short/x'" "$RDT_TOP" "$rdt_long")"
-  else
-    rdt_skip "this volume generates no 8.3 short names (3 cases)"
-  fi
-  rdt_tmp_alias="/tmp/${TEST_TMPDIR##*/}/RdtScratchpadLongName"
-  if [[ -d "$rdt_tmp_alias" && "$rdt_tmp_alias" -ef "$rdt_long" ]]; then
-    expect_both 'mount alias: the /tmp spelling of the scratchpad blocks' 2 \
-      --payload "$(rdt_pl "rm -rf $rdt_tmp_alias" "$RDT_TOP" "$rdt_long")"
-    expect_both 'mount alias: under the /tmp spelling allowed' 0 \
-      --payload "$(rdt_pl "rm -rf $rdt_tmp_alias/x" "$RDT_TOP" "$rdt_long")"
-  else
-    rdt_skip "the suite scratch directory is not reachable under /tmp (2 cases)"
-  fi
-  ;;
-*) rdt_skip "8.3 and /tmp mount cases need a Windows host (5 cases)" ;;
+  msys* | cygwin* | win32)
+    mkdir -p "$TEST_TMPDIR/RdtScratchpadLongName"
+    rdt_long=$(cygpath -l -m -- "$TEST_TMPDIR/RdtScratchpadLongName")
+    rdt_short=$(cygpath -s -m -- "$rdt_long")
+    if [[ -n "$rdt_short" && "$rdt_short" != "$rdt_long" ]]; then
+      expect_both '8.3: the short spelling of a long-named scratchpad blocks' 2 \
+        --payload "$(rdt_pl "rm -rf '$rdt_short'" "$RDT_TOP" "$rdt_long")"
+      expect_both '8.3: the long spelling of a short-named scratchpad blocks' 2 \
+        --payload "$(rdt_pl "rm -rf '$rdt_long'" "$RDT_TOP" "$rdt_short")"
+      expect_both '8.3: under the short spelling allowed' 0 \
+        --payload "$(rdt_pl "rm -rf '$rdt_short/x'" "$RDT_TOP" "$rdt_long")"
+    else
+      rdt_skip "this volume generates no 8.3 short names (3 cases)"
+    fi
+    rdt_tmp_alias="/tmp/${TEST_TMPDIR##*/}/RdtScratchpadLongName"
+    if [[ -d "$rdt_tmp_alias" && "$rdt_tmp_alias" -ef "$rdt_long" ]]; then
+      expect_both 'mount alias: the /tmp spelling of the scratchpad blocks' 2 \
+        --payload "$(rdt_pl "rm -rf $rdt_tmp_alias" "$RDT_TOP" "$rdt_long")"
+      expect_both 'mount alias: under the /tmp spelling allowed' 0 \
+        --payload "$(rdt_pl "rm -rf $rdt_tmp_alias/x" "$RDT_TOP" "$rdt_long")"
+    else
+      rdt_skip "the suite scratch directory is not reachable under /tmp (2 cases)"
+    fi
+    ;;
+  *) rdt_skip "8.3 and /tmp mount cases need a Windows host (5 cases)" ;;
 esac
 
 rdt_timed_payload() {
@@ -1069,23 +1068,23 @@ rdt_timed_payload 'a chain of 40 relative cd lines is refused in time' 2 "$(rdt_
 guard_invoke --payload "$(rdt_pl "${rdt_cds}rm -rf x" "$RDT_TOP")"
 assert_contains "the cd chain refusal names the directory cap" "$GUARD_ERR" "too many directory changes"
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32)
-  rdt_free=""
-  for rdt_l in Q R S T U V W X Y Z; do
-    [[ -e "$rdt_l:/" ]] || {
-      rdt_free="$rdt_l"
-      break
-    }
-  done
-  if [[ -n "$rdt_free" ]]; then
-    rdt_timed_payload 'an unmapped drive target is refused in time' 2 "$(rdt_pl "rm -rf $rdt_free:/rdt-x" "$RDT_TOP")"
-    rdt_timed_payload 'a cd to an unmapped drive then a delete is refused in time' 2 \
-      "$(rdt_pl "cd $rdt_free:/ && rm -rf x" "$RDT_TOP")"
-  else
-    rdt_skip "every drive letter Q to Z is mapped (2 cases)"
-  fi
-  ;;
-*) rdt_skip "unmapped drive cases need a Windows host (2 cases)" ;;
+  msys* | cygwin* | win32)
+    rdt_free=""
+    for rdt_l in Q R S T U V W X Y Z; do
+      [[ -e "$rdt_l:/" ]] || {
+        rdt_free="$rdt_l"
+        break
+      }
+    done
+    if [[ -n "$rdt_free" ]]; then
+      rdt_timed_payload 'an unmapped drive target is refused in time' 2 "$(rdt_pl "rm -rf $rdt_free:/rdt-x" "$RDT_TOP")"
+      rdt_timed_payload 'a cd to an unmapped drive then a delete is refused in time' 2 \
+        "$(rdt_pl "cd $rdt_free:/ && rm -rf x" "$RDT_TOP")"
+    else
+      rdt_skip "every drive letter Q to Z is mapped (2 cases)"
+    fi
+    ;;
+  *) rdt_skip "unmapped drive cases need a Windows host (2 cases)" ;;
 esac
 
 rdt_finish

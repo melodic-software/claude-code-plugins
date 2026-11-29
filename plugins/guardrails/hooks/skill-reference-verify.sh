@@ -22,9 +22,9 @@ hook::require jq "PostToolUse" guardrails "$INPUT"
 FILE=""
 hook::read_file_path_to FILE "$INPUT" || exit 0
 case "$FILE" in
-*/CHANGELOG.md | CHANGELOG.md) exit 0 ;;
-*.md) ;;
-*) exit 0 ;;
+  */CHANGELOG.md | CHANGELOG.md) exit 0 ;;
+  *.md) ;;
+  *) exit 0 ;;
 esac
 
 FILE_DIR="${FILE%/*}"
@@ -56,19 +56,19 @@ TOOL="${HOOK_JQ_FIELDS[0]}"
 EDIT_WROTE_LINES=""
 REPLACE_ALL=false
 case "$TOOL" in
-Edit)
-  SCAN_CONTENT="${HOOK_JQ_FIELDS[1]}"
-  REPLACE_ALL="${HOOK_JQ_FIELDS[3]}"
-  case "$REPLACE_ALL" in
-  true | false) ;;
-  *)
-    exit 0
+  Edit)
+    SCAN_CONTENT="${HOOK_JQ_FIELDS[1]}"
+    REPLACE_ALL="${HOOK_JQ_FIELDS[3]}"
+    case "$REPLACE_ALL" in
+      true | false) ;;
+      *)
+        exit 0
+        ;;
+    esac
+    EDIT_WROTE_LINES="${HOOK_JQ_FIELDS[4]}"
     ;;
-  esac
-  EDIT_WROTE_LINES="${HOOK_JQ_FIELDS[4]}"
-  ;;
-Write) SCAN_CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
-*) exit 0 ;;
+  Write) SCAN_CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
+  *) exit 0 ;;
 esac
 [[ -n "$SCAN_CONTENT" ]] || exit 0
 
@@ -124,7 +124,7 @@ build_plugin_index() {
       fi
     fi
   fi
-  if ((!use_cache)); then
+  if ((! use_cache)); then
     rows=()
     while IFS= read -r line || [[ -n "$line" ]]; do
       rows+=("$line")

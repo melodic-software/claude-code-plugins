@@ -23,8 +23,8 @@ cfv_cache_key_to() {
 
 cfv_global_chain_to() {
   case "$2" in
-  az) printf -v "$1" '%s' version ;;
-  *) printf -v "$1" '%s' "" ;;
+    az) printf -v "$1" '%s' version ;;
+    *) printf -v "$1" '%s' "" ;;
   esac
 }
 

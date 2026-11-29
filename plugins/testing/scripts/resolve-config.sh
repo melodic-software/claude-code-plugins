@@ -22,11 +22,11 @@ tcfg_glob_re() {
       fi
     else
       case "$c" in
-      '*') re+='[^/]*' ;;
-      '?') re+='[^/]' ;;
-      '^') re+='\^' ;;
-      '.' | '[' | ']' | '$' | '(' | ')' | '+' | '{' | '}' | '|') re+="[$c]" ;;
-      *) re+="$c" ;;
+        '*') re+='[^/]*' ;;
+        '?') re+='[^/]' ;;
+        '^') re+='\^' ;;
+        '.' | '[' | ']' | '$' | '(' | ')' | '+' | '{' | '}' | '|') re+="[$c]" ;;
+        *) re+="$c" ;;
       esac
     fi
   done
@@ -165,28 +165,28 @@ if [[ "${1:-}" == e2e || "${1:-}" == map || "${1:-}" == write ]]; then
 fi
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --root)
-    [[ $# -gt 1 ]] || die "--root needs a directory"
-    ROOT="$2"
-    shift
-    ;;
-  --user)
-    [[ "$MODE" == e2e || "$MODE" == map ]] || die "--user is an e2e or map option"
-    [[ $# -gt 1 && "$2" == *=* ]] || die "--user takes <key>=<value>"
-    case "$MODE:${2%%=*}" in
-    e2e:e2e_driver | e2e:reuse_running_instance | e2e:browser_driver) users+=("$2") ;;
-    map:map_unit | map:map_entry_points | map:map_report_order | map:file_findings | map:file_findings_floor) users+=("$2") ;;
-    e2e:*) die "--user names a run-e2e key: e2e_driver, reuse_running_instance or browser_driver" ;;
-    *) die "--user names a map key: map_unit, map_entry_points, map_report_order, file_findings or file_findings_floor" ;;
-    esac
-    shift
-    ;;
-  --quick) QUICK=1 ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *) die "unknown argument '$1'" ;;
+    --root)
+      [[ $# -gt 1 ]] || die "--root needs a directory"
+      ROOT="$2"
+      shift
+      ;;
+    --user)
+      [[ "$MODE" == e2e || "$MODE" == map ]] || die "--user is an e2e or map option"
+      [[ $# -gt 1 && "$2" == *=* ]] || die "--user takes <key>=<value>"
+      case "$MODE:${2%%=*}" in
+        e2e:e2e_driver | e2e:reuse_running_instance | e2e:browser_driver) users+=("$2") ;;
+        map:map_unit | map:map_entry_points | map:map_report_order | map:file_findings | map:file_findings_floor) users+=("$2") ;;
+        e2e:*) die "--user names a run-e2e key: e2e_driver, reuse_running_instance or browser_driver" ;;
+        *) die "--user names a map key: map_unit, map_entry_points, map_report_order, file_findings or file_findings_floor" ;;
+      esac
+      shift
+      ;;
+    --quick) QUICK=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown argument '$1'" ;;
   esac
   shift
 done
@@ -212,14 +212,14 @@ if [[ -n "$ROOT" ]]; then
   home_rc=0
   bound="$(bash "$PLUGIN/lib/resolve-convention-home.sh" --root "$ROOT" 2>/dev/null)" || home_rc=$?
   case "$home_rc" in
-  0) CONV_HOME="${bound//$'\r'/}" ;;
-  1 | 4 | 5) ;;
-  *)
-    broken="the convention-home pointer in $ROOT does not resolve (resolve-convention-home.sh exit $home_rc)"
-    [[ "$MODE" != scan ]] || die "$broken"
-    warn "$broken; reading no layer under it"
-    CONV_HOME=""
-    ;;
+    0) CONV_HOME="${bound//$'\r'/}" ;;
+    1 | 4 | 5) ;;
+    *)
+      broken="the convention-home pointer in $ROOT does not resolve (resolve-convention-home.sh exit $home_rc)"
+      [[ "$MODE" != scan ]] || die "$broken"
+      warn "$broken; reading no layer under it"
+      CONV_HOME=""
+      ;;
   esac
 fi
 TEAM_NEW="${CONV_HOME:+$ROOT/$CONV_HOME/testing.yaml}"
@@ -285,19 +285,19 @@ mode_keys() {
   done
   for key in "$@"; do
     case "$key" in
-    e2e_driver) allowed="auto harness run playwright chrome" def=auto ;;
-    reuse_running_instance) allowed="auto true false" def=auto ;;
-    browser_driver) allowed="" def=playwright-cli ;;
-    map_unit) allowed="feature part" def=feature ;;
-    map_entry_points) allowed="all first" def=all ;;
-    map_report_order)
-      allowed="new,pre-existing,gone new,gone,pre-existing pre-existing,new,gone pre-existing,gone,new gone,new,pre-existing gone,pre-existing,new"
-      def=new,pre-existing,gone
-      ;;
-    file_findings) allowed="none new" def=none ;;
-    file_findings_floor) allowed="critical high medium low" def=high ;;
-    tdd_refactor_step) allowed="on off" def=on ;;
-    *) allowed="user-flow unit" def=user-flow ;;
+      e2e_driver) allowed="auto harness run playwright chrome" def=auto ;;
+      reuse_running_instance) allowed="auto true false" def=auto ;;
+      browser_driver) allowed="" def=playwright-cli ;;
+      map_unit) allowed="feature part" def=feature ;;
+      map_entry_points) allowed="all first" def=all ;;
+      map_report_order)
+        allowed="new,pre-existing,gone new,gone,pre-existing pre-existing,new,gone pre-existing,gone,new gone,new,pre-existing gone,pre-existing,new"
+        def=new,pre-existing,gone
+        ;;
+      file_findings) allowed="none new" def=none ;;
+      file_findings_floor) allowed="critical high medium low" def=high ;;
+      tdd_refactor_step) allowed="on off" def=on ;;
+      *) allowed="user-flow unit" def=user-flow ;;
     esac
     val="" src="" raw="" u="${user_val[$key]:-}"
     for f in ${files[@]+"${files[@]}"}; do
@@ -384,30 +384,30 @@ for f in "${layers[@]}"; do out+=("layer"$'\t'"$f"); done
 while IFS=$'\t' read -r key val; do
   [[ -n "$key" ]] || continue
   case "$key" in
-  block)
-    IFS=$'\t' read -r _ blk_from blk_to <<<"$val"
-    continue
-    ;;
-  paths.include | paths.exclude)
-    tcfg_norm "$val"
-    val="$TCFG_NORM"
-    ;;
-  adapter_dirs)
-    tcfg_norm "$val"
-    val="$TCFG_NORM"
-    [[ "$val" == \~/* ]] && val="${HOME:-}/${val#\~/}"
-    [[ "$val" == /* ]] || val="$ROOT/$val"
-    [[ -d "$val" ]] || die "adapter_dirs entry is not a directory: $val"
-    val="$(cd "$val" && pwd)"
-    dirs+=("$val")
-    ;;
-  adapters.enable | adapters.disable) ids+=("$val") ;;
-  extend.*)
-    rest="${key#extend.}"
-    ext+="${rest%%.*}"$'\t'"${rest#*.}"$'\t'"$val"$'\n'
-    [[ "${rest#*.}" == files ]] && consumer_globs+=("$val")
-    ;;
-  *) ;;
+    block)
+      IFS=$'\t' read -r _ blk_from blk_to <<<"$val"
+      continue
+      ;;
+    paths.include | paths.exclude)
+      tcfg_norm "$val"
+      val="$TCFG_NORM"
+      ;;
+    adapter_dirs)
+      tcfg_norm "$val"
+      val="$TCFG_NORM"
+      [[ "$val" == \~/* ]] && val="${HOME:-}/${val#\~/}"
+      [[ "$val" == /* ]] || val="$ROOT/$val"
+      [[ -d "$val" ]] || die "adapter_dirs entry is not a directory: $val"
+      val="$(cd "$val" && pwd)"
+      dirs+=("$val")
+      ;;
+    adapters.enable | adapters.disable) ids+=("$val") ;;
+    extend.*)
+      rest="${key#extend.}"
+      ext+="${rest%%.*}"$'\t'"${rest#*.}"$'\t'"$val"$'\n'
+      [[ "${rest#*.}" == files ]] && consumer_globs+=("$val")
+      ;;
+    *) ;;
   esac
   out+=("$key"$'\t'"$val")
 done <<<"$records"

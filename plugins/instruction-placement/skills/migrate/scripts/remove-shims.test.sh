@@ -31,7 +31,6 @@ make_repo() {
 
 commit_all() { (cd "$1" && git add -A && git commit -q -m "${2:-fixture}"); }
 
-
 {
   printf 'noise\001'
   printf 'Cs(ne,{isOnByDefault:()=>W});var W=!0;var B=()=>Gl("tengu_agents_md_mod",W);'
@@ -144,7 +143,6 @@ build_ready_repo() {
   commit_all "$r"
 }
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_eq "--help exits 0" 0 "$rc"
@@ -171,7 +169,6 @@ rc=0
 OUT=$(bash "$NOLIB/remove-shims.sh" --root "$TMP/nolib-repo" --confirm 2>&1) || rc=$?
 assert_eq "a missing scripts/lib/version.sh exits 2" 2 "$rc"
 assert_not_contains "and prints no price" "$OUT" "=== remove-shims"
-
 
 READY="$TMP/ready"
 build_ready_repo "$READY"
@@ -243,7 +240,6 @@ assert_contains "a nested AGENTS.md prices the write-trigger loss" "$OUT" \
   "Nested AGENTS.md files: 1. The nested write probe says: not yet run"
 assert_contains "and names the record behind it" "$OUT" "'The nested write trigger'"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --root "$READY" --confirm --installed-plugins "$TMP/installed-stale.json" \
   --claude-bin "$TMP/bin/claude-met" "${CHECK_ARGS[@]}") || rc=$?
@@ -278,7 +274,6 @@ assert_eq "an unreadable copy beside a valid one refuses" 1 "$rc"
 assert_contains "and says an unread version is not a version" "$OUT" "An unread version is not"
 assert_eq "and removes nothing" "" "$(cd "$READY" && git status --porcelain)"
 
-
 BLOCKED="$TMP/blocked"
 build_ready_repo "$BLOCKED"
 mkdir -p "$BLOCKED/tools"
@@ -293,7 +288,6 @@ assert_eq "an unmet condition exits 1" 1 "$rc"
 assert_contains "and says the check refused it" "$OUT" "cutover-check reported a condition that is not [MET]"
 assert_contains "and the check's own evidence is shown" "$OUT" "UNACKNOWLEDGED tools/find-root.sh"
 assert_eq "and the repository still has its shims" "" "$(cd "$BLOCKED" && git status --porcelain)"
-
 
 UNFINISHED="$TMP/unfinished"
 build_ready_repo "$UNFINISHED"
@@ -338,7 +332,6 @@ for form in dotslash crlf; do
   assert_eq "and removes nothing ($form)" "" "$(cd "$NONCANON" && git status --porcelain)"
 done
 
-
 NOLINE="$TMP/noline"
 build_ready_repo "$NOLINE"
 printf '# Service\n\n- a bullet\n- another bullet\n' >"$NOLINE/svc/AGENTS.md"
@@ -363,7 +356,6 @@ OUT=$(bash "$SCRIPT" --root "$NOLINE" --confirm --installed-plugins "$TMP/instal
 assert_eq "a directory with no distinctive line exits 1" 1 "$rc"
 assert_contains "and says so" "$OUT" "no line that is both distinctive and unique"
 assert_eq "and removes nothing, including the root shim" "" "$(cd "$NOLINE" && git status --porcelain)"
-
 
 rc=0
 : >"$TMP/claude-args.log"
@@ -430,7 +422,6 @@ build_ready_repo "$NOSHIM"
 (cd "$NOSHIM" && git rm -q svc/CLAUDE.md && git commit -q -m "the nested directory is already agents-only")
 OUT=$(bash "$SCRIPT" --root "$NOSHIM" --installed-plugins "$TMP/installed-current.json" 2>&1)
 assert_not_contains "a nested AGENTS.md without a shim prices no nested loss" "$OUT" "Nested AGENTS.md files"
-
 
 MISSING="$TMP/missing"
 build_ready_repo "$MISSING"
@@ -567,7 +558,6 @@ OUT=$(bash "$NODIR_STUB/scripts/remove-shims.sh" --root "$NODIR" --confirm \
 assert_eq "a plan with no DIR row is a refusal, not success" 1 "$rc"
 assert_contains "and says discovery did not report" "$OUT" "carries no DIR row"
 
-
 PIPED="$TMP/piped"
 build_ready_repo "$PIPED"
 { grep -q 'removed svc/CLAUDE.md'; } < <(bash "$SCRIPT" --root "$PIPED" --confirm \
@@ -588,7 +578,6 @@ OUT=$(bash "$SCRIPT" --root "$STAGED" --confirm --installed-plugins "$TMP/instal
   --claude-bin "$TMP/bin/claude-unmet" "${CHECK_ARGS[@]}") || rc=$?
 assert_eq "a repository whose shim carries staged content is refused" 1 "$rc"
 assert_contains "and named as not the target shape" "$OUT" "both-with-content"
-
 
 rc=0
 OUT=$(bash "$SCRIPT" --root "$READY" --confirm --installed-plugins "$TMP/installed-current.json" \

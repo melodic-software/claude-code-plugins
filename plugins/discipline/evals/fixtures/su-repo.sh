@@ -9,8 +9,8 @@ mode="${1:?mode: fresh, existing or invalid}"
 
 here="$(pwd -P)"
 case "${here}" in
-/ | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -27,11 +27,11 @@ if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
   fi
 fi
 case "${mode}" in
-fresh | existing | invalid) ;;
-*)
-  echo "unknown mode: ${mode}" >&2
-  exit 2
-  ;;
+  fresh | existing | invalid) ;;
+  *)
+    echo "unknown mode: ${mode}" >&2
+    exit 2
+    ;;
 esac
 GIT_CEILING_DIRECTORIES="$(dirname "${PWD}")"
 export GIT_CEILING_DIRECTORIES
@@ -56,9 +56,9 @@ before changing a governed surface.
 <!-- END GENERATED: convention-home -->
 MD
 case "${mode}" in
-existing) printf '# Owned by the platform team.\nlever_scope: non-trivial\n' >docs/conventions/discipline.yaml ;;
-invalid) printf 'lever_scope: always\n' >docs/conventions/discipline.yaml ;;
-*) ;;
+  existing) printf '# Owned by the platform team.\nlever_scope: non-trivial\n' >docs/conventions/discipline.yaml ;;
+  invalid) printf 'lever_scope: always\n' >docs/conventions/discipline.yaml ;;
+  *) ;;
 esac
 g add -A
 g commit -q -m "orders-service fixture"

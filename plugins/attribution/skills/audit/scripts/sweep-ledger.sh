@@ -57,36 +57,36 @@ declare -A OPT=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --topic | --dispositions | --pointer-liveness | --semantic-diff | --in-span | --carve-out)
-    require_opt_value "sweep-ledger.sh" "$@"
-    OPT["${1#--}"]="$2"
-    shift 2
-    ;;
-  --user-config)
-    require_opt_value "sweep-ledger.sh" "$@"
-    cfg_user_config "$2" || {
-      echo "sweep-ledger.sh: --user-config takes <key>=<value> for one of: ${CFG_USER_CONFIG_KEYS[*]}" >&2
+    --topic | --dispositions | --pointer-liveness | --semantic-diff | --in-span | --carve-out)
+      require_opt_value "sweep-ledger.sh" "$@"
+      OPT["${1#--}"]="$2"
+      shift 2
+      ;;
+    --user-config)
+      require_opt_value "sweep-ledger.sh" "$@"
+      cfg_user_config "$2" || {
+        echo "sweep-ledger.sh: --user-config takes <key>=<value> for one of: ${CFG_USER_CONFIG_KEYS[*]}" >&2
+        exit 2
+      }
+      shift 2
+      ;;
+    --show-config)
+      SHOW_CONFIG=1
+      shift
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "sweep-ledger.sh: unknown argument: $1" >&2
+      usage >&2
       exit 2
-    }
-    shift 2
-    ;;
-  --show-config)
-    SHOW_CONFIG=1
-    shift
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  -*)
-    echo "sweep-ledger.sh: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
-  *)
-    ARGS+=("$1")
-    shift
-    ;;
+      ;;
+    *)
+      ARGS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -146,26 +146,26 @@ load_ledger() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     case "$line" in
-    "- sweep: "*)
-      rest="${line#- sweep: }"
-      SWEEP_ID="${rest%% | checkout: *}"
-      rest="${rest#* | checkout: }"
-      SWEEP_ROOT="${rest%% | started: *}"
-      SWEEP_AT="${rest#* | started: }"
-      ;;
-    "- spend: "*)
-      n="${line#- spend: }"
-      [[ "$n" =~ ^[0-9]+$ ]] && SPEND=$((SPEND + 10#$n))
-      ;;
-    "- closed: "*)
-      rest="${line#- closed: }"
-      CLOSED["${rest%% | *}"]=1
-      ;;
-    "- cache: "*)
-      rest="${line#- cache: }"
-      CACHE["${rest%% | *}"]="${rest#* | }"
-      ;;
-    *) ;;
+      "- sweep: "*)
+        rest="${line#- sweep: }"
+        SWEEP_ID="${rest%% | checkout: *}"
+        rest="${rest#* | checkout: }"
+        SWEEP_ROOT="${rest%% | started: *}"
+        SWEEP_AT="${rest#* | started: }"
+        ;;
+      "- spend: "*)
+        n="${line#- spend: }"
+        [[ "$n" =~ ^[0-9]+$ ]] && SPEND=$((SPEND + 10#$n))
+        ;;
+      "- closed: "*)
+        rest="${line#- closed: }"
+        CLOSED["${rest%% | *}"]=1
+        ;;
+      "- cache: "*)
+        rest="${line#- cache: }"
+        CACHE["${rest%% | *}"]="${rest#* | }"
+        ;;
+      *) ;;
     esac
   done <"$LEDGER"
   [[ "$SWEEP_ROOT" == "$REPO_ROOT" ]] ||
@@ -180,99 +180,99 @@ need_ledger() {
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 case "$CMD" in
-init)
-  want 0 "no arguments"
-  if [[ -f "$LEDGER" ]]; then
-    load_ledger
-    echo "ledger exists: $LEDGER (a resume of sweep $SWEEP_ID; run status)"
-  else
-    mkdir -p "$(dirname "$LEDGER")" || die 5 "cannot create $(dirname "$LEDGER")"
-    at="$(now)"
-    SWEEP_ID="$TOPIC-${at//[-:]/}"
-    printf '%s\n' \
-      "# Sweep ledger" \
-      "" \
-      "Checkout-local and never tracked. One appended line per event: the running spend is the" \
-      "sum of the \`spend\` lines, and the newest \`cache\` line for a URL wins." \
-      "" \
-      "- sweep: $SWEEP_ID | checkout: $REPO_ROOT | started: $at" >"$LEDGER" || die 5 "cannot write $LEDGER"
-    echo "created: $LEDGER (sweep $SWEEP_ID)"
-  fi
-  ;;
-close)
-  want 1 "one argument, the repo-relative file that closed"
-  file="${ARGS[0]#./}"
-  [[ -n "$file" ]] || die 2 "close takes a repo-relative path, not an empty one"
-  [[ "$file" != /* ]] || die 2 "close takes a repo-relative path, not $file"
-  plain file "$file"
-  missing=""
-  entry="- closed: $file"
-  for field in dispositions pointer-liveness semantic-diff in-span carve-out; do
-    if [[ -z "${OPT[$field]:-}" ]]; then
-      missing+=" --$field"
+  init)
+    want 0 "no arguments"
+    if [[ -f "$LEDGER" ]]; then
+      load_ledger
+      echo "ledger exists: $LEDGER (a resume of sweep $SWEEP_ID; run status)"
     else
-      plain "--$field" "${OPT[$field]}"
-      entry+=" | $field: ${OPT[$field]}"
+      mkdir -p "$(dirname "$LEDGER")" || die 5 "cannot create $(dirname "$LEDGER")"
+      at="$(now)"
+      SWEEP_ID="$TOPIC-${at//[-:]/}"
+      printf '%s\n' \
+        "# Sweep ledger" \
+        "" \
+        "Checkout-local and never tracked. One appended line per event: the running spend is the" \
+        "sum of the \`spend\` lines, and the newest \`cache\` line for a URL wins." \
+        "" \
+        "- sweep: $SWEEP_ID | checkout: $REPO_ROOT | started: $at" >"$LEDGER" || die 5 "cannot write $LEDGER"
+      echo "created: $LEDGER (sweep $SWEEP_ID)"
     fi
-  done
-  [[ -z "$missing" ]] || die 2 "close refused for $file, missing:$missing"
-  need_ledger
-  [[ -z "${CLOSED[$file]+x}" ]] || die 3 "already closed: $file"
-  append "$entry | spent: $SPEND"
-  echo "closed: $file ($((${#CLOSED[@]} + 1)) closed, spend $SPEND)"
-  ;;
-spend)
-  want 1 "one argument, a whole number of fetches"
-  n="${ARGS[0]}"
-  [[ "$n" =~ ^[0-9]+$ && "${#n}" -le 9 ]] || die 2 "spend takes a whole number of fetches (at most 9 digits), not $n"
-  need_ledger
-  n=$((10#$n))
-  append "- spend: $n"
-  echo "spend: +$n, $((SPEND + n)) so far"
-  ;;
-cache-add)
-  want 2 "two arguments, a URL and its sha256"
-  url="${ARGS[0]}"
-  sha="${ARGS[1]}"
-  [[ "$url" =~ ^https?://[^[:space:]\|]+$ ]] || die 2 "cache-add takes an http(s) URL with no whitespace or '|', not $url"
-  [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || die 2 "cache-add takes a lowercase hex sha256 (64 characters)"
-  need_ledger
-  at="$(now)"
-  append "- cache: $url | $sha | $at"
-  echo "cached: $url at $at"
-  ;;
-cache-check)
-  want 1 "one argument, a URL"
-  url="${ARGS[0]}"
-  need_ledger
-  entry="${CACHE[$url]-}"
-  if [[ -z "$entry" ]]; then
-    echo "not cached: $url (fetch it, spend the fetch, then cache-add it)"
-  else
-    echo "re-validate: $url was fetched at ${entry#* | } with sha256 ${entry%% | *}; fetch it again and compare the hash before reusing it, spend that fetch, then cache-add the result"
-  fi
-  ;;
-status)
-  want 0 "no arguments"
-  if [[ ! -f "$LEDGER" ]]; then
-    echo "$NO_LEDGER"
-    exit 0
-  fi
-  load_ledger
-  echo "ledger: $LEDGER"
-  echo "sweep: $SWEEP_ID (started $SWEEP_AT)"
-  echo "closed files: ${#CLOSED[@]}"
-  [[ "${#CLOSED[@]}" -eq 0 ]] || printf '  %s\n' "${!CLOSED[@]}" | sort
-  echo "spend: $SPEND of $CEILING corpus_fetch_ceiling $CEILING_LABEL"
-  echo "cache entries: ${#CACHE[@]}"
-  if [[ "$SPEND" -ge "$CEILING" ]]; then
-    echo "at or over corpus_fetch_ceiling: stop fetching; a candidate still unresolved takes the budget-exhausted neutral outcome"
-    exit 1
-  fi
-  ;;
-*)
-  echo "sweep-ledger.sh: unknown subcommand: $CMD" >&2
-  usage >&2
-  exit 2
-  ;;
+    ;;
+  close)
+    want 1 "one argument, the repo-relative file that closed"
+    file="${ARGS[0]#./}"
+    [[ -n "$file" ]] || die 2 "close takes a repo-relative path, not an empty one"
+    [[ "$file" != /* ]] || die 2 "close takes a repo-relative path, not $file"
+    plain file "$file"
+    missing=""
+    entry="- closed: $file"
+    for field in dispositions pointer-liveness semantic-diff in-span carve-out; do
+      if [[ -z "${OPT[$field]:-}" ]]; then
+        missing+=" --$field"
+      else
+        plain "--$field" "${OPT[$field]}"
+        entry+=" | $field: ${OPT[$field]}"
+      fi
+    done
+    [[ -z "$missing" ]] || die 2 "close refused for $file, missing:$missing"
+    need_ledger
+    [[ -z "${CLOSED[$file]+x}" ]] || die 3 "already closed: $file"
+    append "$entry | spent: $SPEND"
+    echo "closed: $file ($((${#CLOSED[@]} + 1)) closed, spend $SPEND)"
+    ;;
+  spend)
+    want 1 "one argument, a whole number of fetches"
+    n="${ARGS[0]}"
+    [[ "$n" =~ ^[0-9]+$ && "${#n}" -le 9 ]] || die 2 "spend takes a whole number of fetches (at most 9 digits), not $n"
+    need_ledger
+    n=$((10#$n))
+    append "- spend: $n"
+    echo "spend: +$n, $((SPEND + n)) so far"
+    ;;
+  cache-add)
+    want 2 "two arguments, a URL and its sha256"
+    url="${ARGS[0]}"
+    sha="${ARGS[1]}"
+    [[ "$url" =~ ^https?://[^[:space:]\|]+$ ]] || die 2 "cache-add takes an http(s) URL with no whitespace or '|', not $url"
+    [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || die 2 "cache-add takes a lowercase hex sha256 (64 characters)"
+    need_ledger
+    at="$(now)"
+    append "- cache: $url | $sha | $at"
+    echo "cached: $url at $at"
+    ;;
+  cache-check)
+    want 1 "one argument, a URL"
+    url="${ARGS[0]}"
+    need_ledger
+    entry="${CACHE[$url]-}"
+    if [[ -z "$entry" ]]; then
+      echo "not cached: $url (fetch it, spend the fetch, then cache-add it)"
+    else
+      echo "re-validate: $url was fetched at ${entry#* | } with sha256 ${entry%% | *}; fetch it again and compare the hash before reusing it, spend that fetch, then cache-add the result"
+    fi
+    ;;
+  status)
+    want 0 "no arguments"
+    if [[ ! -f "$LEDGER" ]]; then
+      echo "$NO_LEDGER"
+      exit 0
+    fi
+    load_ledger
+    echo "ledger: $LEDGER"
+    echo "sweep: $SWEEP_ID (started $SWEEP_AT)"
+    echo "closed files: ${#CLOSED[@]}"
+    [[ "${#CLOSED[@]}" -eq 0 ]] || printf '  %s\n' "${!CLOSED[@]}" | sort
+    echo "spend: $SPEND of $CEILING corpus_fetch_ceiling $CEILING_LABEL"
+    echo "cache entries: ${#CACHE[@]}"
+    if [[ "$SPEND" -ge "$CEILING" ]]; then
+      echo "at or over corpus_fetch_ceiling: stop fetching; a candidate still unresolved takes the budget-exhausted neutral outcome"
+      exit 1
+    fi
+    ;;
+  *)
+    echo "sweep-ledger.sh: unknown subcommand: $CMD" >&2
+    usage >&2
+    exit 2
+    ;;
 esac

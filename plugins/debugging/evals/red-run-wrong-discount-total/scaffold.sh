@@ -7,7 +7,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 mkdir -p orders
 
-cat > cart.py <<'PY'
+cat >cart.py <<'PY'
 import json
 import sys
 
@@ -30,7 +30,7 @@ if __name__ == "__main__":
         print("Total: %.2f" % total(json.load(handle)))
 PY
 
-cat > orders/discounted.json <<'JSON'
+cat >orders/discounted.json <<'JSON'
 {"code": "SAVE10", "items": [{"sku": "mug", "price": 40.00, "qty": 1}, {"sku": "tee", "price": 35.50, "qty": 1}]}
 JSON
 

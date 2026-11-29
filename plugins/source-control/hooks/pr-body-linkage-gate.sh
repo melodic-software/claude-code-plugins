@@ -98,13 +98,13 @@ validate_body() {
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 takes_value() {
   case "$1" in
-  --assignee | --base | --body | --body-file | --head | --label | --milestone | \
-    --project | --reviewer | --template | --title | --repo | --recover | \
-    --add-assignee | --add-label | --add-project | --add-reviewer | \
-    --remove-assignee | --remove-label | --remove-project | --remove-reviewer)
-    return 0
-    ;;
-  *) return 1 ;;
+    --assignee | --base | --body | --body-file | --head | --label | --milestone | \
+      --project | --reviewer | --template | --title | --repo | --recover | \
+      --add-assignee | --add-label | --add-project | --add-reviewer | \
+      --remove-assignee | --remove-label | --remove-project | --remove-reviewer)
+      return 0
+      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -120,29 +120,29 @@ parse_short_cluster() {
     c="${rest:0:1}"
     rest="${rest:1}"
     case "$c" in
-    b | F | R | a | B | H | l | m | p | r | T | t)
-      if [[ -n "$rest" ]]; then
-        SHORT_VAL="$rest"
-      elif ((have_next)); then
-        SHORT_VAL="$next"
-        SHORT_ATE_NEXT=1
-      else
+      b | F | R | a | B | H | l | m | p | r | T | t)
+        if [[ -n "$rest" ]]; then
+          SHORT_VAL="$rest"
+        elif ((have_next)); then
+          SHORT_VAL="$next"
+          SHORT_ATE_NEXT=1
+        else
+          SHORT_KIND="unknown"
+          return 0
+        fi
+        case "$c" in
+          b) SHORT_KIND="body" ;;
+          F) SHORT_KIND="file" ;;
+          R) SHORT_KIND="repo" ;;
+          *) SHORT_KIND="other" ;;
+        esac
+        return 0
+        ;;
+      d | e | f | w) ;;
+      *)
         SHORT_KIND="unknown"
         return 0
-      fi
-      case "$c" in
-      b) SHORT_KIND="body" ;;
-      F) SHORT_KIND="file" ;;
-      R) SHORT_KIND="repo" ;;
-      *) SHORT_KIND="other" ;;
-      esac
-      return 0
-      ;;
-    d | e | f | w) ;;
-    *)
-      SHORT_KIND="unknown"
-      return 0
-      ;;
+        ;;
     esac
   done
   return 0
@@ -157,49 +157,49 @@ parse_wrapper_flag() {
   WRAP_ATE_NEXT=0
 
   case "$word" in
-  --*)
-    case "$wrapper:${word%%=*}" in
-    env:--chdir | sudo:--chdir | sudo:--chroot | sudo:--login)
-      WRAP_KIND="chdir"
+    --*)
+      case "$wrapper:${word%%=*}" in
+        env:--chdir | sudo:--chdir | sudo:--chroot | sudo:--login)
+          WRAP_KIND="chdir"
+          return 0
+          ;;
+        env:--split-string) WRAP_KIND="split" ;;
+        env:--unset | sudo:--user | sudo:--group | sudo:--host | sudo:--prompt | \
+          sudo:--close-from | sudo:--command-timeout | sudo:--other-user | \
+          sudo:--role | sudo:--type)
+          WRAP_KIND="value"
+          ;;
+        env:--help | env:--version | sudo:--help | sudo:--version)
+          WRAP_KIND="terminal"
+          return 0
+          ;;
+        env:--ignore-environment | env:--null | env:--debug | env:--list-signal-handling | \
+          env:--block-signal | env:--default-signal | env:--ignore-signal | \
+          sudo:--askpass | sudo:--background | sudo:--bell | sudo:--preserve-env | \
+          sudo:--set-home | sudo:--remove-timestamp | sudo:--reset-timestamp | \
+          sudo:--non-interactive | sudo:--preserve-groups | sudo:--stdin | \
+          sudo:--shell | sudo:--validate)
+          return 0
+          ;;
+        *)
+          WRAP_KIND="unknown"
+          return 0
+          ;;
+      esac
+      case "$word" in
+        *=*) WRAP_VAL="${word#*=}" ;;
+        *)
+          if ((have_next)); then
+            WRAP_VAL="$next"
+            WRAP_ATE_NEXT=1
+          else
+            WRAP_KIND="none"
+          fi
+          ;;
+      esac
       return 0
       ;;
-    env:--split-string) WRAP_KIND="split" ;;
-    env:--unset | sudo:--user | sudo:--group | sudo:--host | sudo:--prompt | \
-      sudo:--close-from | sudo:--command-timeout | sudo:--other-user | \
-      sudo:--role | sudo:--type)
-      WRAP_KIND="value"
-      ;;
-    env:--help | env:--version | sudo:--help | sudo:--version)
-      WRAP_KIND="terminal"
-      return 0
-      ;;
-    env:--ignore-environment | env:--null | env:--debug | env:--list-signal-handling | \
-      env:--block-signal | env:--default-signal | env:--ignore-signal | \
-      sudo:--askpass | sudo:--background | sudo:--bell | sudo:--preserve-env | \
-      sudo:--set-home | sudo:--remove-timestamp | sudo:--reset-timestamp | \
-      sudo:--non-interactive | sudo:--preserve-groups | sudo:--stdin | \
-      sudo:--shell | sudo:--validate)
-      return 0
-      ;;
-    *)
-      WRAP_KIND="unknown"
-      return 0
-      ;;
-    esac
-    case "$word" in
-    *=*) WRAP_VAL="${word#*=}" ;;
-    *)
-      if ((have_next)); then
-        WRAP_VAL="$next"
-        WRAP_ATE_NEXT=1
-      else
-        WRAP_KIND="none"
-      fi
-      ;;
-    esac
-    return 0
-    ;;
-  *) ;;
+    *) ;;
   esac
 
   rest="${word#-}"
@@ -207,27 +207,27 @@ parse_wrapper_flag() {
     c="${rest:0:1}"
     rest="${rest:1}"
     case "$wrapper:$c" in
-    env:C | sudo:D | sudo:R | sudo:i)
-      WRAP_KIND="chdir"
-      return 0
-      ;;
-    env:S) WRAP_KIND="split" ;;
-    env:u | sudo:u | sudo:g | sudo:h | sudo:p | sudo:C | sudo:T | sudo:U | sudo:r | sudo:t)
-      WRAP_KIND="value"
-      ;;
-    sudo:V)
-      WRAP_KIND="terminal"
-      return 0
-      ;;
-    command:p | \
-      env:i | env:0 | env:v | sudo:A | sudo:B | sudo:b | sudo:E | sudo:H | sudo:K | \
-      sudo:k | sudo:n | sudo:P | sudo:S | sudo:s | sudo:v)
-      continue
-      ;;
-    *)
-      WRAP_KIND="unknown"
-      return 0
-      ;;
+      env:C | sudo:D | sudo:R | sudo:i)
+        WRAP_KIND="chdir"
+        return 0
+        ;;
+      env:S) WRAP_KIND="split" ;;
+      env:u | sudo:u | sudo:g | sudo:h | sudo:p | sudo:C | sudo:T | sudo:U | sudo:r | sudo:t)
+        WRAP_KIND="value"
+        ;;
+      sudo:V)
+        WRAP_KIND="terminal"
+        return 0
+        ;;
+      command:p | \
+        env:i | env:0 | env:v | sudo:A | sudo:B | sudo:b | sudo:E | sudo:H | sudo:K | \
+        sudo:k | sudo:n | sudo:P | sudo:S | sudo:s | sudo:v)
+        continue
+        ;;
+      *)
+        WRAP_KIND="unknown"
+        return 0
+        ;;
     esac
     if [[ -n "$rest" ]]; then
       WRAP_VAL="$rest"
@@ -258,16 +258,16 @@ check_segment() {
   d=$i
   while ((d < n)); do
     case "${w[d]}" in
-    command | builtin | eval | -p) ((d++)) ;;
-    *) break ;;
+      command | builtin | eval | -p) ((d++)) ;;
+      *) break ;;
     esac
   done
   case "${w[d]:-}" in
-  cd | pushd | popd)
-    DIR_CHANGED=1
-    return 0
-    ;;
-  *) ;;
+    cd | pushd | popd)
+      DIR_CHANGED=1
+      return 0
+      ;;
+    *) ;;
   esac
   ((DIR_CHANGED)) && return 0
 
@@ -278,43 +278,43 @@ check_segment() {
       continue
     fi
     case "${word##*/}" in
-    env | command | sudo)
-      wrapper="${word##*/}"
-      ((i++))
-      while ((i < n)); do
-        case "${w[i]}" in
-        --)
-          ((i++))
-          break
-          ;;
-        -*)
-          parse_wrapper_flag "$wrapper" "${w[i]}" "${w[i + 1]:-}" "$((i + 1 < n))"
-          case "$WRAP_KIND" in
-          chdir | terminal) return 0 ;;
-          split)
-            split_from=$((i + 1))
-            ((WRAP_ATE_NEXT)) && split_from=$((i + 2))
-            reparse="$WRAP_VAL"
-            for ((k = split_from; k < n; k++)); do
-              printf -v qword '%q' "${w[k]}"
-              reparse+=" $qword"
-            done
-            hook::bash_parse_segments "$reparse" check_segment
-            return 0
-            ;;
-          value) ((WRAP_ATE_NEXT)) && ((i++)) ;;
-          unknown) return 0 ;;
-          *) ;;
+      env | command | sudo)
+        wrapper="${word##*/}"
+        ((i++))
+        while ((i < n)); do
+          case "${w[i]}" in
+            --)
+              ((i++))
+              break
+              ;;
+            -*)
+              parse_wrapper_flag "$wrapper" "${w[i]}" "${w[i + 1]:-}" "$((i + 1 < n))"
+              case "$WRAP_KIND" in
+                chdir | terminal) return 0 ;;
+                split)
+                  split_from=$((i + 1))
+                  ((WRAP_ATE_NEXT)) && split_from=$((i + 2))
+                  reparse="$WRAP_VAL"
+                  for ((k = split_from; k < n; k++)); do
+                    printf -v qword '%q' "${w[k]}"
+                    reparse+=" $qword"
+                  done
+                  hook::bash_parse_segments "$reparse" check_segment
+                  return 0
+                  ;;
+                value) ((WRAP_ATE_NEXT)) && ((i++)) ;;
+                unknown) return 0 ;;
+                *) ;;
+              esac
+              ((i++))
+              ;;
+            *=*) ((i++)) ;;
+            *) break ;;
           esac
-          ((i++))
-          ;;
-        *=*) ((i++)) ;;
-        *) break ;;
-        esac
-      done
-      continue
-      ;;
-    *) break ;;
+        done
+        continue
+        ;;
+      *) break ;;
     esac
   done
 
@@ -325,8 +325,8 @@ check_segment() {
   bin="${bin%.exe}"
   [[ "$bin" == "gh" && "${w[i + 1]:-}" == "pr" ]] || return 0
   case "${w[i + 2]:-}" in
-  create | new | edit) ;;
-  *) return 0 ;;
+    create | new | edit) ;;
+    *) return 0 ;;
   esac
 
   for ((i = i + 3; i < n; i++)); do
@@ -338,45 +338,45 @@ check_segment() {
       have_next=1
     }
     case "$word" in
-    --) break ;;
-    --repo | --repo=*) return 0 ;;
-    --body)
-      ((have_next)) || return 0
-      body_flag="body"
-      body_val="$next"
-      ((i++))
-      ;;
-    --body=*)
-      body_flag="body"
-      body_val="${word#--body=}"
-      ;;
-    --body-file)
-      ((have_next)) || return 0
-      body_flag="file"
-      body_val="$next"
-      ((i++))
-      ;;
-    --body-file=*)
-      body_flag="file"
-      body_val="${word#--body-file=}"
-      ;;
-    --*)
-      # shellcheck disable=SC2310  # takes_value is a pure classifier; a false return is the "no value" case
-      if takes_value "$word"; then ((i++)); fi
-      ;;
-    -?*)
-      parse_short_cluster "$word" "$next" "$have_next"
-      case "$SHORT_KIND" in
-      repo) return 0 ;;
-      body | file)
-        body_flag="$SHORT_KIND"
-        body_val="$SHORT_VAL"
+      --) break ;;
+      --repo | --repo=*) return 0 ;;
+      --body)
+        ((have_next)) || return 0
+        body_flag="body"
+        body_val="$next"
+        ((i++))
+        ;;
+      --body=*)
+        body_flag="body"
+        body_val="${word#--body=}"
+        ;;
+      --body-file)
+        ((have_next)) || return 0
+        body_flag="file"
+        body_val="$next"
+        ((i++))
+        ;;
+      --body-file=*)
+        body_flag="file"
+        body_val="${word#--body-file=}"
+        ;;
+      --*)
+        # shellcheck disable=SC2310  # takes_value is a pure classifier; a false return is the "no value" case
+        if takes_value "$word"; then ((i++)); fi
+        ;;
+      -?*)
+        parse_short_cluster "$word" "$next" "$have_next"
+        case "$SHORT_KIND" in
+          repo) return 0 ;;
+          body | file)
+            body_flag="$SHORT_KIND"
+            body_val="$SHORT_VAL"
+            ;;
+          *) ;;
+        esac
+        ((SHORT_ATE_NEXT)) && ((i++))
         ;;
       *) ;;
-      esac
-      ((SHORT_ATE_NEXT)) && ((i++))
-      ;;
-    *) ;;
     esac
   done
 

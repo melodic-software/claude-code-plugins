@@ -21,16 +21,16 @@ EOF
 
 critique=0
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
---critique) critique=1 ;;
-"") ;;
-*)
-  echo "ERROR: unknown argument '$1'" >&2
-  exit 2
-  ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --critique) critique=1 ;;
+  "") ;;
+  *)
+    echo "ERROR: unknown argument '$1'" >&2
+    exit 2
+    ;;
 esac
 
 note() { printf 'BLOCK-NOTE: %s\n' "$1"; }
@@ -342,8 +342,8 @@ echo "--- end critique ---"
 
 last_char="$(tr -d '[:space:]' <"$crit" | tail -c 1)"
 case "$last_char" in
-. | '!' | '?' | ')' | ']' | '`') ;;
-*)
-  note "The critique above appears TRUNCATED -- it does not end on sentence-final punctuation, and truncation is not detectable from exit status (measured: 0 on every run, including an empty one). Treat it as partial and run 'claude auto-mode critique' yourself for the full text."
-  ;;
+  . | '!' | '?' | ')' | ']' | '`') ;;
+  *)
+    note "The critique above appears TRUNCATED -- it does not end on sentence-final punctuation, and truncation is not detectable from exit status (measured: 0 on every run, including an empty one). Treat it as partial and run 'claude auto-mode critique' yourself for the full text."
+    ;;
 esac

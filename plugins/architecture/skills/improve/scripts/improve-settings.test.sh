@@ -3,7 +3,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 SUT="$SCRIPT_DIR/improve-settings.mjs"
-command -v node >/dev/null 2>&1 || { echo "node is required" >&2; exit 2; }
+command -v node >/dev/null 2>&1 || {
+  echo "node is required" >&2
+  exit 2
+}
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

@@ -64,7 +64,10 @@ for where in main linked; do
 done
 
 out="$(cd "$TEST_TMPDIR" && bash "$SCRIPT" 2>&1)"
-assert_eq "outside a work tree: exits 1" "1" "$(cd "$TEST_TMPDIR" && bash "$SCRIPT" >/dev/null 2>&1; echo $?)"
+assert_eq "outside a work tree: exits 1" "1" "$(
+  cd "$TEST_TMPDIR" && bash "$SCRIPT" >/dev/null 2>&1
+  echo $?
+)"
 assert_eq "outside a work tree: one stderr line" "1" "$(printf '%s\n' "$out" | grep -c .)"
 
 if [[ "$FAILED" -eq 0 ]]; then

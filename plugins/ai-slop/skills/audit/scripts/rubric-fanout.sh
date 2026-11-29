@@ -247,8 +247,8 @@ mtime() {
 
 is_impact() {
   case "/$1" in
-  */CLAUDE.md | */AGENTS.md | */SKILL.md | */README.md | */.claude/rules/*) return 0 ;;
-  *) return 1 ;;
+    */CLAUDE.md | */AGENTS.md | */SKILL.md | */README.md | */.claude/rules/*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -256,11 +256,26 @@ cmd_plan() {
   local out="" budget=50000 order=auto targets=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --out) require_opt_value "$ME" "$@"; out="$2"; shift 2 ;;
-    --budget) require_opt_value "$ME" "$@"; budget="$2"; shift 2 ;;
-    --order) require_opt_value "$ME" "$@"; order="$2"; shift 2 ;;
-    -*) die "plan: unknown option: $1" ;;
-    *) targets="$1"; shift ;;
+      --out)
+        require_opt_value "$ME" "$@"
+        out="$2"
+        shift 2
+        ;;
+      --budget)
+        require_opt_value "$ME" "$@"
+        budget="$2"
+        shift 2
+        ;;
+      --order)
+        require_opt_value "$ME" "$@"
+        order="$2"
+        shift 2
+        ;;
+      -*) die "plan: unknown option: $1" ;;
+      *)
+        targets="$1"
+        shift
+        ;;
     esac
   done
   [[ -n "$out" && -n "$targets" ]] || die "plan needs --out <dir> and a targets file"
@@ -294,32 +309,32 @@ cmd_plan() {
 
   local i ordered
   case "$order" in
-  repo)
-    local -A changes=()
-    if [[ -n "$top" ]]; then
-      local n k
-      while IFS=$'\t' read -r n k; do
-        changes[$k]="$n"
-      done < <(git_safe -C "$top" -c core.quotePath=false log --since=90.days --name-only --format= 2>/dev/null |
-        awk 'NF { c[$0]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }')
-    fi
-    local -A prefix=()
-    local d rel
-    ordered="$(for i in "${!keys[@]}"; do
-      d="$(dirname "${paths[$i]}")"
-      [[ -n "${prefix[$d]+set}" ]] || prefix[$d]="$(git_safe -C "$d" rev-parse --show-prefix 2>/dev/null)"
-      rel="${prefix[$d]}${paths[$i]##*/}"
-      c=1
-      is_impact "${keys[$i]}" && c=0
-      printf '%d\t%d\t%s\t%d\n' "$c" "${changes[$rel]:-0}" "${keys[$i]}" "$i"
-    done | sort -t$'\t' -k1,1n -k2,2nr -k3,3 | cut -f4)"
-    ;;
-  mtime)
-    ordered="$(for i in "${!keys[@]}"; do
-      printf '%d\t%s\t%d\n' "$(mtime "${paths[$i]}")" "${keys[$i]}" "$i"
-    done | sort -t$'\t' -k1,1nr -k2,2 | cut -f3)"
-    ;;
-  *) die "plan: --order must be auto, repo, or mtime" ;;
+    repo)
+      local -A changes=()
+      if [[ -n "$top" ]]; then
+        local n k
+        while IFS=$'\t' read -r n k; do
+          changes[$k]="$n"
+        done < <(git_safe -C "$top" -c core.quotePath=false log --since=90.days --name-only --format= 2>/dev/null |
+          awk 'NF { c[$0]++ } END { for (k in c) printf "%d\t%s\n", c[k], k }')
+      fi
+      local -A prefix=()
+      local d rel
+      ordered="$(for i in "${!keys[@]}"; do
+        d="$(dirname "${paths[$i]}")"
+        [[ -n "${prefix[$d]+set}" ]] || prefix[$d]="$(git_safe -C "$d" rev-parse --show-prefix 2>/dev/null)"
+        rel="${prefix[$d]}${paths[$i]##*/}"
+        c=1
+        is_impact "${keys[$i]}" && c=0
+        printf '%d\t%d\t%s\t%d\n' "$c" "${changes[$rel]:-0}" "${keys[$i]}" "$i"
+      done | sort -t$'\t' -k1,1n -k2,2nr -k3,3 | cut -f4)"
+      ;;
+    mtime)
+      ordered="$(for i in "${!keys[@]}"; do
+        printf '%d\t%s\t%d\n' "$(mtime "${paths[$i]}")" "${keys[$i]}" "$i"
+      done | sort -t$'\t' -k1,1nr -k2,2 | cut -f3)"
+      ;;
+    *) die "plan: --order must be auto, repo, or mtime" ;;
   esac
 
   local -a lists=() plists=() words=() counts=()
@@ -328,20 +343,26 @@ cmd_plan() {
   for i in $ordered; do
     w=""
     [[ -f "${paths[$i]}" && -r "${paths[$i]}" ]] && w="$(wc -w <"${paths[$i]}" 2>/dev/null | tr -d ' ')"
-    [[ -n "$w" ]] || { echo "$ME: plan: cannot read ${paths[$i]}; counted as 0 words" >&2; w=0; }
+    [[ -n "$w" ]] || {
+      echo "$ME: plan: cannot read ${paths[$i]}; counted as 0 words" >&2
+      w=0
+    }
     if [[ "$cur_n" -gt 0 && $((cur_w + w)) -gt "$budget" ]]; then
-      lists+=("$cur"); plists+=("$cur_p"); words+=("$cur_w"); counts+=("$cur_n")
+      lists+=("$cur")
+      plists+=("$cur_p")
+      words+=("$cur_w")
+      counts+=("$cur_n")
       cur="" cur_p="" cur_w=0 cur_n=0
     fi
     ap="${paths[$i]}"
     case "$ap" in
-    /* | [A-Za-z]:[/\\]*) ;;
-    *)
-      dir="$(dirname "$ap")"
-      [[ -n "${absdir[$dir]+set}" ]] ||
-        absdir[$dir]="$(CDPATH='' cd -P -- "$dir" >/dev/null 2>&1 && pwd)"
-      [[ -n "${absdir[$dir]}" ]] && ap="${absdir[$dir]}/${ap##*/}"
-      ;;
+      /* | [A-Za-z]:[/\\]*) ;;
+      *)
+        dir="$(dirname "$ap")"
+        [[ -n "${absdir[$dir]+set}" ]] ||
+          absdir[$dir]="$(CDPATH='' cd -P -- "$dir" >/dev/null 2>&1 && pwd)"
+        [[ -n "${absdir[$dir]}" ]] && ap="${absdir[$dir]}/${ap##*/}"
+        ;;
     esac
     [[ -f "$ap" && -r "$ap" ]] || echo "$ME: plan: sidecar path unreadable: $ap" >&2
     cur_p+="$ap"$'\n'
@@ -349,7 +370,10 @@ cmd_plan() {
     cur_w=$((cur_w + w))
     cur_n=$((cur_n + 1))
   done
-  lists+=("$cur"); plists+=("$cur_p"); words+=("$cur_w"); counts+=("$cur_n")
+  lists+=("$cur")
+  plists+=("$cur_p")
+  words+=("$cur_w")
+  counts+=("$cur_n")
 
   local width=${#lists[@]} b nn list scope="" digest digests=""
   width=${#width}
@@ -459,8 +483,12 @@ cmd_extract() {
   local out=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --out) require_opt_value "$ME" "$@"; out="$2"; shift 2 ;;
-    *) die "extract: unknown argument: $1" ;;
+      --out)
+        require_opt_value "$ME" "$@"
+        out="$2"
+        shift 2
+        ;;
+      *) die "extract: unknown argument: $1" ;;
     esac
   done
   [[ -r "$CATALOG" ]] || die "extract: cannot read catalog: $CATALOG"
@@ -530,10 +558,22 @@ parse_dirs() {
   BATCHES="" RESULTS="" OUT=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --batches) require_opt_value "$ME" "$@"; BATCHES="$2"; shift 2 ;;
-    --results) require_opt_value "$ME" "$@"; RESULTS="$2"; shift 2 ;;
-    --out) require_opt_value "$ME" "$@"; OUT="$2"; shift 2 ;;
-    *) die "unknown argument: $1" ;;
+      --batches)
+        require_opt_value "$ME" "$@"
+        BATCHES="$2"
+        shift 2
+        ;;
+      --results)
+        require_opt_value "$ME" "$@"
+        RESULTS="$2"
+        shift 2
+        ;;
+      --out)
+        require_opt_value "$ME" "$@"
+        OUT="$2"
+        shift 2
+        ;;
+      *) die "unknown argument: $1" ;;
     esac
   done
   [[ -n "$BATCHES" && -n "$RESULTS" ]] || die "--batches <dir> and --results <dir> are required"
@@ -673,16 +713,16 @@ cmd_merge() {
 }
 
 case "${1:-}" in
-plan | extract | status | merge)
-  cmd="$1"
-  shift
-  "cmd_$cmd" "$@"
-  ;;
---help | -h)
-  usage
-  ;;
-*)
-  usage >&2
-  exit 2
-  ;;
+  plan | extract | status | merge)
+    cmd="$1"
+    shift
+    "cmd_$cmd" "$@"
+    ;;
+  --help | -h)
+    usage
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
 esac

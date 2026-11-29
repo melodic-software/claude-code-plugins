@@ -532,17 +532,17 @@ ld_base="$(git -C "$LD" rev-parse HEAD)"
 for b in merged rebased squashed partial; do
   git -C "$LD" checkout -q -b "feat/$b" main
   case "$b" in
-  merged) ld_commit m1 "merged one" ;;
-  rebased) ld_commit r1 "rebased one" ;;
-  squashed)
-    ld_commit s1 "squashed one"
-    ld_commit s2 "squashed two"
-    ;;
-  partial)
-    ld_commit p1 "partial one"
-    ld_commit p2 "partial two"
-    ;;
-  *) ;;
+    merged) ld_commit m1 "merged one" ;;
+    rebased) ld_commit r1 "rebased one" ;;
+    squashed)
+      ld_commit s1 "squashed one"
+      ld_commit s2 "squashed two"
+      ;;
+    partial)
+      ld_commit p1 "partial one"
+      ld_commit p2 "partial two"
+      ;;
+    *) ;;
   esac
   git -C "$LD" checkout -q main
 done

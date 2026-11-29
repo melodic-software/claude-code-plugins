@@ -4,18 +4,18 @@ set -uo pipefail
 ROOT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --root)
-    [[ $# -gt 1 ]] || {
-      echo "list-targets: --root needs a directory" >&2
+    --root)
+      [[ $# -gt 1 ]] || {
+        echo "list-targets: --root needs a directory" >&2
+        exit 2
+      }
+      ROOT="$2"
+      shift 2
+      ;;
+    *)
+      echo "list-targets: unknown argument '$1'" >&2
       exit 2
-    }
-    ROOT="$2"
-    shift 2
-    ;;
-  *)
-    echo "list-targets: unknown argument '$1'" >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 [[ -n "$ROOT" ]] || ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
