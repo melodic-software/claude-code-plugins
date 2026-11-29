@@ -44,8 +44,8 @@
     "openai_voice": {
       "type": "string",
       "title": "OpenAI voice",
-      "description": "Voice the openai backend uses when a run names none with --voice openai:NAME, such as marin or cedar.",
-      "default": "marin"
+      "description": "Voice the openai backend uses when a run names none with --voice openai:NAME: one voice, or a comma-separated list tried in order (the next is tried only when one is unavailable, such as a retired voice), such as cedar,marin.",
+      "default": "cedar,marin"
     },
     "openai_instructions": {
       "type": "string",

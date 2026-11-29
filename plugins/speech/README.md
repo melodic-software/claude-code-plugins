@@ -162,7 +162,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `install_python_deps_enabled` | boolean | `false` | Install speech Python packages (numpy, onnxruntime) into the plugin data directory at session start. Off by default; running /speech:narrate without them prints the one-line install command. |
 | `elevenlabs_model` | string | `"eleven_v4"` | Model id the elevenlabs backend uses when a run names none, one of the ids in the MODELS table of scripts/elevenlabs.py. The default matches the script's own default. |
 | `openai_model` | string | `"gpt-realtime-2.1-mini"` | Model id the paid openai backend of a backend chain voices with. A Realtime model such as the default opens a Realtime session; tts-1 or gpt-4o-mini-tts posts the speech endpoint until its shutdown. Used as written, never upgraded. |
-| `openai_voice` | string | `"marin"` | Voice the openai backend uses when a run names none with --voice openai:NAME, such as marin or cedar. |
+| `openai_voice` | string | `"cedar,marin"` | Voice the openai backend uses when a run names none with --voice openai:NAME: one voice, or a comma-separated list tried in order (the next is tried only when one is unavailable, such as a retired voice), such as cedar,marin. |
 | `openai_instructions` | string | *(none)* | Tone, pacing and intonation the openai backend asks the model for, such as: Calm and unhurried, with short pauses between sentences. Unset sends none. |
 | `model_dir` | directory | *(none)* | Folder that holds the downloaded Kokoro model set (a kokoro-<revision> subfolder per pin), for a larger disk or one cache shared across worktrees and plugins. Unset keeps it under the plugin data directory's models folder. |
 

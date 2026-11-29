@@ -18,7 +18,9 @@ its remedy; 1 any other failure.
 With --backend-chain the backends are tried in order and one of them voices the whole script, so a video never mixes
 voices. A failed call (a non-zero exit, a network error) is retried after 1, 2 and 4 seconds (edge-tts: 5, 20 and 60),
 then the whole script goes to the next backend. A call that passes its hard timeout (--timeout), or a backend that cannot run at all (a
-missing package, model or key), goes to the next backend at once. voice.json records {backend, voice, model, attempts[]};
+missing package, model or key), goes to the next backend at once. A backend's voice may be a comma-separated list
+(cedar,marin): when a voice is unavailable (rejected, as a retired voice is), the next voice is tried; any other
+failure sends the script to the next backend. voice.json records {backend, voice, model, attempts[]};
 backend and voice are null when nothing was voiced, model is null for a backend that names none.
 A per-paragraph backend sends one request per blank-line separated paragraph, each with its own timeout and retries;
 the paragraphs' audio is joined into one narration.wav and their words moved onto its timeline. If any paragraph
@@ -28,7 +30,7 @@ carry the paragraph's number, counted from 1.
               per paragraph
   kokoro      local; the backend above, with --speed, --data-dir and --model-dir
   openai      online, paid; OPENAI_API_KEY; --openai-model (default gpt-realtime-2.1-mini), --openai-voice (default
-              marin) and --openai-instructions (tone and pacing; unset sends none); word times estimated. A tts-1* or
+              cedar,marin) and --openai-instructions (tone and pacing; unset sends none); word times estimated. A tts-1* or
               gpt-4o-mini-tts* model posts /v1/audio/speech; any other model opens one Realtime WebSocket session
               (aiohttp), and the call fails unless the transcript of its audio holds the script's words exactly
   elevenlabs  online, paid; ELEVENLABS_API_KEY in the environment (no vault-exec relaunch in a chain)
@@ -286,7 +288,7 @@ DEFAULT_TIMEOUT_S = 120.0
 TIMEOUT_GRACE_S = 1.0
 FLOOR_VAR = "SPEECH_EGRESS_FLOOR"
 EDGE_VOICE = "en-US-AndrewNeural"
-OPENAI_MODEL, OPENAI_VOICE = "gpt-realtime-2.1-mini", "marin"
+OPENAI_MODEL, OPENAI_VOICE = "gpt-realtime-2.1-mini", "cedar,marin"
 ERROR_CHARS = 300
 EXIT_PAID, EXIT_FLOOR, EXIT_NO_AUDIO = 3, 4, 5
 
@@ -722,9 +724,16 @@ def run_chain(
             shutil.rmtree(work, ignore_errors=True)
         return None
 
-    for name in chain:
+    def voice_list(name):
+        spec = voices.get(name, backends[name].default_voice)
+        return [v.strip() for v in spec.split(",") if v.strip()] or [spec]
+
+    tries = [(name, v) for name in chain for v in voice_list(name)]
+    spent = set()
+    for name, v in tries:
+        if name in spent:
+            continue
         b = backends[name]
-        v = voices.get(name, b.default_voice)
         if b.online and local_only:
             note(name, v, "forbidden", f"{FLOOR_VAR} allows no online backend")
             continue
@@ -773,6 +782,8 @@ def run_chain(
             break
         for _, _, work in voiced:
             shutil.rmtree(work, ignore_errors=True)
+        if attempts and attempts[-1]["status"] != "unavailable":
+            spent.add(name)
 
     if winner:
         b, v, wav, words, rate, duration, works = winner

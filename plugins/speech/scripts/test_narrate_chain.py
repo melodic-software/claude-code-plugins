@@ -256,6 +256,25 @@ class Chain(unittest.TestCase):
         )
         self.assertEqual((set(a.calls), b.calls), ({"x"}, ["y"]))
 
+    def test_a_voice_list_tries_the_backup_voice_before_the_next_backend(self):
+        def first_fails(script, out_dir, voice, timeout):
+            if voice == "cedar":
+                raise narrate.Unavailable("voice rejected")
+            return Fake()(script, out_dir, voice, timeout)
+
+        nxt = Fake()
+        backends = {"o": backend("o", first_fails), "b": backend("b", nxt)}
+        self.assertEqual(
+            self.run_chain(["o", "b"], backends, voices={"o": " cedar, marin "}), 0
+        )
+        v = self.voice_json()
+        self.assertEqual((v["backend"], v["voice"]), ("o", "marin"))
+        self.assertEqual(
+            [(a["voice"], a["status"]) for a in v["attempts"]],
+            [("cedar", "unavailable"), ("marin", "ok")],
+        )
+        self.assertEqual(nxt.calls, [], "the next backend never ran")
+
 
 class PaidTimeouts(unittest.TestCase):
     """A paid backend that passes the chain timeout goes to the next backend at once: no retry of a billed call, and
@@ -524,7 +543,7 @@ class OpenAIRequest(unittest.TestCase):
     def test_the_speech_model_body_with_no_instructions_is_byte_identical_to_the_old_request(
         self,
     ):
-        """A pin: the literal is the body the backend sent before the options existed."""
+        """A pin: the literal is the body the backend sent before the options existed, with today's default voice."""
         code, voice, _ = self.main(
             "--openai-model",
             "gpt-4o-mini-tts",
@@ -537,12 +556,12 @@ class OpenAIRequest(unittest.TestCase):
         self.assertEqual(
             self.posts[0].data,
             b'{"model": "gpt-4o-mini-tts", "input": "Hi there.", '
-            b'"voice": "marin", "response_format": "pcm"}',
+            b'"voice": "cedar", "response_format": "pcm"}',
         )
         self.assertEqual(
             self.posts[0].full_url, "https://api.openai.com/v1/audio/speech"
         )
-        self.assertEqual((voice["voice"], voice["model"]), ("marin", "gpt-4o-mini-tts"))
+        self.assertEqual((voice["voice"], voice["model"]), ("cedar", "gpt-4o-mini-tts"))
         self.assertEqual(
             self.aiohttp.urls, [], "a speech model opens no Realtime session"
         )
@@ -588,7 +607,7 @@ class OpenAIRequest(unittest.TestCase):
         self.assertEqual(update["session"]["output_modalities"], ["audio"])
         self.assertEqual(
             update["session"]["audio"]["output"],
-            {"format": {"type": "audio/pcm", "rate": 24000}, "voice": "marin"},
+            {"format": {"type": "audio/pcm", "rate": 24000}, "voice": "cedar"},
         )
         self.assertNotIn("Delivery:", update["session"]["instructions"])
         self.assertEqual(create["type"], "response.create")
@@ -605,7 +624,7 @@ class OpenAIRequest(unittest.TestCase):
         )
         self.assertEqual(
             (voice["backend"], voice["voice"], voice["model"]),
-            ("openai", "marin", "gpt-realtime-2.1-mini"),
+            ("openai", "cedar", "gpt-realtime-2.1-mini"),
         )
         with wave.open(str(self.dir / "out" / "narration.wav"), "rb") as w:
             self.assertEqual(
@@ -646,14 +665,14 @@ class OpenAIRequest(unittest.TestCase):
 
     def test_realtime_failures_map_as_http_failures_do(self):
         for name, fake, statuses in (
-            ("401 handshake", FakeAiohttp(handshake_status=401), ["unavailable"]),
+            ("401 handshake", FakeAiohttp(handshake_status=401), ["unavailable"] * 2),
             ("429 handshake", FakeAiohttp(handshake_status=429), ["failed"] * 4),
             ("503 handshake", FakeAiohttp(handshake_status=503), ["failed"] * 4),
             ("network error", FakeAiohttp(connect_error=True), ["failed"] * 4),
             (
                 "rejected voice",
                 FakeAiohttp(captured_error()),
-                ["unavailable"],
+                ["unavailable"] * 2,
             ),
             (
                 "server error event",
@@ -670,7 +689,7 @@ class OpenAIRequest(unittest.TestCase):
                 FakeAiohttp(copy.deepcopy(CAPTURED["success"][:2])),
                 ["failed"] * 4,
             ),
-            ("aiohttp missing", None, ["unavailable"]),
+            ("aiohttp missing", None, ["unavailable"] * 2),
         ):
             with self.subTest(name):
                 self.aiohttp = fake
