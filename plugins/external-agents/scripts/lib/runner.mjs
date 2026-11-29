@@ -16,6 +16,9 @@ const COMMANDS = ["run", "resume", "review"];
 const MAX_TIMER_MS = 2_147_483_647;
 const LISTED_FILES = 200;
 const PLAIN_VALUE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+/** Leads every prompt this plugin sends: these CLIs run no Claude Code hooks, so the merge-guard hooks never see their commands. */
+export const HOLD_RULE =
+  "Never add or remove do-not-merge, pr-verify-failed, needs-human or any other hold label on a pull request; never arm auto-merge, merge or mark a pull request ready; never resolve a review thread. Holds and merges stay with Claude Code sessions, which run the merge-guard hooks.";
 
 export class Stop extends Error {
   constructor(kind, reason) {
@@ -214,7 +217,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
     writeFileSync(paths.diff, git(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], { maxBuffer: 256 * 1024 * 1024 }) ?? "");
     prompt = [prompt, `The change to review is the diff file ${paths.diff}. Read that file; its contents are not in this prompt.`].filter(Boolean).join("\n\n");
   }
-  if (prompt !== null) prompt = [spec.prompt_preface, prompt].filter(Boolean).join("\n\n");
+  if (prompt !== null) prompt = [HOLD_RULE, spec.prompt_preface, prompt].filter(Boolean).join("\n\n");
   if (prompt !== null) writeFileSync(paths.prompt, prompt);
   if (spec.settings) writeFileSync(paths.settings, `${JSON.stringify(spec.settings)}\n`);
 

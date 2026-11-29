@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
-import { review, run, status } from "../scripts/lib/runner.mjs";
+import { HOLD_RULE, review, run, status } from "../scripts/lib/runner.mjs";
 import { operatorUserConfig } from "../scripts/lib/config.mjs";
 import { OptionsError } from "../lib/plugin-options.mjs";
 import { assertNoBypass, clean, cli, cliArgs, fakeAgy, fixtures, gitRepo, scratch, world } from "./support/world.mjs";
@@ -95,7 +95,7 @@ describe("write fences and extra writable directories", () => {
     const [a] = dirs(w, "shared");
     const got = await run(agy(w, { addDirs: [a] }));
     const { job } = got;
-    assert.deepEqual(cliArgs(job), ["--mode", "accept-edits", "--output-format", "json", "--disable-slash-commands", "--settings", join(folderOf(w, job), "settings.json"), "--add-dir", a, "--model", "m1", "-p=fix it"]);
+    assert.deepEqual(cliArgs(job), ["--mode", "accept-edits", "--output-format", "json", "--disable-slash-commands", "--settings", join(folderOf(w, job), "settings.json"), "--add-dir", a, "--model", "m1", `-p=${HOLD_RULE}\n\nfix it`]);
     assert.deepEqual(settingsOf(w, job), HARD_FENCE);
     assert.equal(job.fence, "sandbox");
     assert.deepEqual(job.add_dirs, [a]);
@@ -126,7 +126,7 @@ describe("write fences and extra writable directories", () => {
     const w = world({ envelope: { status: "SUCCESS", response: "done" } }, { local: agyWrite });
     const { job } = await run(agy(w, { unsandboxed: "auto" }));
     const folder = folderOf(w, job);
-    assert.deepEqual(cliArgs(job), ["--mode", "auto", "--output-format", "json", "--disable-slash-commands", "--settings", join(folder, "settings.json"), "--log-file", join(folder, "cli.log"), "--model", "m1", "-p=fix it"]);
+    assert.deepEqual(cliArgs(job), ["--mode", "auto", "--output-format", "json", "--disable-slash-commands", "--settings", join(folder, "settings.json"), "--log-file", join(folder, "cli.log"), "--model", "m1", `-p=${HOLD_RULE}\n\nfix it`]);
     assert.deepEqual(settingsOf(w, job), { allowNonWorkspaceAccess: false });
     assert.equal(job.fence, "unsandboxed auto");
     assert.match(status({ ...w.opts, jobId: job.id }).stdout, /^fence: unsandboxed auto$/m);

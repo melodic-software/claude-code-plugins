@@ -56,7 +56,9 @@ Write the prompt with the Write tool to a file in a gitignored scratch folder (t
 convention, else the session scratchpad) and pass it with `--prompt-file`; the command keeps its
 own copy in the job folder. Name the files and paths agy should read; never paste file contents,
 diffs or logs into the prompt. For an investigation, name the paths: a read-only agy run reads
-files by path and cannot search or list directories.
+files by path and cannot search or list directories. The command opens every prompt with the hold
+rule (`HOLD_RULE` in [scripts/lib/runner.mjs](../../scripts/lib/runner.mjs)), so never ask agy for
+what it forbids: hold labels, merges and review threads stay with you.
 
 Before a write task, decide its fence (details in [reference/run.md](reference/run.md#run)):
 every directory outside the worktree it will write, each passed with `--add-dir` and named in the
