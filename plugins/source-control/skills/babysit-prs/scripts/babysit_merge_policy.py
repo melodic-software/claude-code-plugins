@@ -3093,27 +3093,15 @@ def status_label_names(
     state: str | None, names: list[str], config: IssueStatusConfig | None
 ) -> list[str]:
     """`names` (an issue's labels) as its Work status `state` decides them
-    (read-status.mjs statusLabels). With no state, `names` unchanged. With
-    one: every queue-state label (a state neither held nor the config's ready
-    state) is dropped, hold labels and the ready state's are kept, and the
-    state's first label is added unless present or the state is the ready
-    state."""
-    if state is None or config is None:
+    (read-status.mjs statusLabels). With no config, `names` unchanged. With
+    one: every label the config maps, hold labels and the ready state's
+    included, is dropped, and a state adds its first label."""
+    if config is None:
         return names
-    labels = dict(config.labels)
-    queue = {
-        n.casefold()
-        for s, group in labels.items()
-        if s != config.ready_state and s not in config.hold_states
-        for n in group
-    }
-    kept = [n for n in names if n.casefold() not in queue]
-    label = next(iter(labels.get(state, ())), None)
-    if state == config.ready_state or label is None:
-        return kept
-    return (
-        kept if any(n.casefold() == label.casefold() for n in kept) else [*kept, label]
-    )
+    mapped = {n.casefold() for _, group in config.labels for n in group}
+    kept = [n for n in names if n.casefold() not in mapped]
+    label = next(iter(dict(config.labels).get(state, ())), None) if state else None
+    return kept if label is None else [*kept, label]
 
 
 FIELD_API_VERSION = "2026-03-10"
