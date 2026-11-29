@@ -58,6 +58,7 @@ while IFS= read -r line; do
       }
       ;;
     "") in_main_worktree=0 ;;
+    *) ;;
   esac
 done <<<"$list"
 printf 'delete\tnot checked out in a linked worktree\n'

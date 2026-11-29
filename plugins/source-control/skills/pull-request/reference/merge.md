@@ -206,7 +206,7 @@ First decide the merged branch's disposition while it is still checked out:
 bash "<skill-dir>/scripts/merged-branch-disposition.sh" --branch <old-branch> --leave-for-reaper '<SKILL.md "Merged worktrees left to the reaper" value>'
 ```
 
-It prints `delete<TAB><reason>` (the setting is off, or the branch is not checked out in a linked worktree): carry on below. Or it prints `leave<TAB><worktree-path>`: change nothing in that worktree (no stash, no new branch, no `git branch -D`), release this session's lock on it as for a worktree that is not reused (below) so the reaper can prove it idle, and report "Left `<old-branch>` checked out in `<worktree-path>` for `scripts/worktree-reap.sh`, which removes the worktree and its branch once it proves the work landed." The next task starts in a new worktree. Skip to 4.4.
+It prints `delete<TAB><reason>` (the setting is off, or the branch is not checked out in a linked worktree): carry on below. Or it prints `leave<TAB><worktree-path>`: change nothing in that worktree (no stash, no new branch, no `git branch -D`), release this session's lock on it as for a worktree that is not reused (below) so the reaper can prove it idle, and report "Left `<old-branch>` checked out in `<worktree-path>` for `<scripts-dir>/worktree-reap.sh`, which removes the worktree and its branch once it proves the work landed." The next task starts in a new worktree. Skip to 4.4.
 
 **If in a worktree (primary pattern, worktree reuse):**
 
@@ -280,3 +280,5 @@ Report: merge complete, transition successful, state verified.
 >
 > 1. **Continue in this session**: `/clear` for fresh context, then start the new task on the branch we just created
 > 2. **End session**: close and start fresh next time
+
+After a `leave` disposition no branch was created and this session still sits on the merged branch, so option 1 instead reads: **Continue in a new worktree**: `/source-control:worktree create` for the next task, never new work in the worktree left for the reaper.
