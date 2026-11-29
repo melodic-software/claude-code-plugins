@@ -56,8 +56,18 @@ if ! changed_files::verify_base "$default"; then
   exit 0
 fi
 
+dirty=0
+changes_dirty=0
+while IFS= read -r -d '' entry; do
+  dirty=1
+  [[ "${entry:3}" != .changes/* ]] || changes_dirty=1
+  if [[ "${entry:0:2}" == *[RC]* ]] && IFS= read -r -d '' entry && [[ "$entry" == .changes/* ]]; then
+    changes_dirty=1
+  fi
+done < <(git status --porcelain -z 2>/dev/null)
+
 status=0
-if [[ -n "$(git status --porcelain --untracked-files=all -- .changes 2>/dev/null)" ]]; then
+if ((changes_dirty)); then
   echo "$self: .changes/ has uncommitted edits, so the pushed fragments' format is left to CI." >&2
 else
   "$gate" --check || status=$?
@@ -82,7 +92,7 @@ case "$(uname -s 2>/dev/null)" in
     ;;
   *) ;;
 esac
-if [[ -n "$(git status --porcelain --untracked-files=all 2>/dev/null)" ]]; then
+if ((dirty)); then
   echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
   exit "$blocked"
 fi
