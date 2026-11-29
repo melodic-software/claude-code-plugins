@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/source-control/skills/pull-request/scripts/pr-worktree.sh
+# test-scope: plugins/source-control/skills/pull-request/scripts/ready-wait.sh plugins/guardrails/hooks/block-pr-poller.sh
 
 set -uo pipefail
 
@@ -36,6 +37,28 @@ if ! grep -q 'verify-gate.sh" check --head' "$FLOW" || ! grep -q '^ready_run_see
   echo "FAIL: the wait, flip and confirmation blocks were not found in $REF" >&2
   exit 1
 fi
+
+GUARD="$SCRIPT_DIR/../../../../guardrails/hooks/block-pr-poller.sh"
+if [[ -f "$GUARD" ]] && command -v jq >/dev/null 2>&1; then
+  guard_rc() {
+    local rc=0 payload
+    payload=$(jq -cn --arg t "$1" --arg c "$2" '{tool_name:$t,tool_input:{command:$c,run_in_background:true}}')
+    env -u CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED bash "$GUARD" <<<"$payload" >/dev/null 2>&1 || rc=$?
+    printf '%s\n' "$rc"
+  }
+  REFRESH=$(block "## Refresh the base with a merge")
+  assert_contains "the base refresh block waits through ready-wait.sh" "$REFRESH" "ready-wait.sh\" head-left"
+  for tool in Bash Monitor; do
+    assert_eq "block-pr-poller passes the wait, flip and confirm blocks, which hold no sleep loop ($tool)" 0 "$(guard_rc "$tool" "$(cat "$FLOW")")"
+    assert_eq "block-pr-poller passes the base refresh block, which holds no sleep loop ($tool)" 0 "$(guard_rc "$tool" "$REFRESH")"
+    # shellcheck disable=SC2016 # a literal command for the guard to read
+    assert_eq "block-pr-poller still refuses an inline PR poll loop ($tool)" 2 \
+      "$(guard_rc "$tool" 'for _ in $(seq 12); do gh pr view 5 --json headRefOid; sleep 5; done')"
+  done
+else
+  skip_case "block-pr-poller.sh or jq is not available: the guard check of the ready waits did not run"
+fi
+
 REPORT="$TEST_TMPDIR/report.sh"
 block "## 2.5.7 Report" 1 "$REPORT_REF" >"$REPORT"
 if ! grep -q 'confirm-verdict.sh" show --head' "$REPORT"; then

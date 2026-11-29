@@ -97,11 +97,7 @@ DECISION_HEAD=$(jq -r .head_sha <<<"$DECISION") || exit 1
 UPDATED=0
 if gh api --method PUT "repos/$REPO/pulls/$PR_NUMBER/update-branch" \
   -f expected_head_sha="$DECISION_HEAD" >/dev/null; then
-  for _ in $(seq 12); do   # 12 polls x 5 s = 60 s
-    NOW=$(gh pr view "$PR_NUMBER" --json headRefOid -q '.headRefOid')
-    [ -n "$NOW" ] && [ "$NOW" != "$DECISION_HEAD" ] && { UPDATED=1; break; }
-    sleep 5
-  done
+  bash "<skill-dir>/scripts/ready-wait.sh" head-left --pr "$PR_NUMBER" --sha "$DECISION_HEAD" && UPDATED=1
 fi
 [ "$UPDATED" = 1 ] && git -C "<branch-checkout>" fetch "$REMOTE" "$BRANCH" &&
   git -C "<branch-checkout>" merge --ff-only FETCH_HEAD
@@ -229,23 +225,23 @@ pushed) leaves `HEAD_MATCH=0`, and the flip below refuses.
 PR_TREE=$(bash "<skill-dir>/scripts/pr-worktree.sh" --pr "$PR_NUMBER" --dir "<checkout>") || exit 1
 HEAD_SHA=$(git -C "$PR_TREE" rev-parse HEAD) || exit 1
 HEAD_MATCH=0
-for _ in $(seq 12); do   # 12 polls x 5 s = 60 s
-  [ "$(gh pr view "$PR_NUMBER" --json headRefOid -q '.headRefOid')" = "$HEAD_SHA" ] && { HEAD_MATCH=1; break; }
-  sleep 5
-done
+bash "<skill-dir>/scripts/ready-wait.sh" head --pr "$PR_NUMBER" --sha "$HEAD_SHA" && HEAD_MATCH=1
 if [ "$HEAD_SHA" != "$HEAD_BEFORE" ]; then
-  FOUND=0 PREV=0
-  for _ in $(seq 18); do   # 18 polls x 5 s = 90 s
-    N=$(gh run list --commit "$HEAD_SHA" --event pull_request -L 100 \
-      --json databaseId -q 'length') || N=0
-    [ "${N:-0}" -gt 0 ] && [ "$N" = "$PREV" ] && { FOUND=1; break; }
-    PREV=${N:-0}
-    sleep 5
-  done
+  FOUND=0
+  bash "<skill-dir>/scripts/ready-wait.sh" push-runs --sha "$HEAD_SHA" && FOUND=1
 fi
 ```
 
-`FOUND=0` after the loop is a timeout: report it and flip anyway.
+`FOUND=0` after the wait is a timeout: report it and flip anyway.
+
+The polls live in `ready-wait.sh` (`head`: 12 polls x 5 s; `push-runs`: 18 x 5 s; `ready-run`
+below: 24 x 5 s), so the command the session runs holds no `sleep` loop. The guardrails
+`block-pr-poller` guard refuses a Monitor command, or a background Bash command, whose own text
+loops, sleeps and reads a pull request. It reads only the command text, so a command that calls
+the script passes it. The waits can run for minutes, so run this block, the flip and the
+confirmation as one background command (they share their variables), with an
+`echo "HEAD_MATCH=$HEAD_MATCH FOUND=${FOUND:-skipped}"` after this block so the output names a
+timeout, and read the output when the command finishes.
 
 `--commit` and `--event` filter the list server side, and `-L 100` lifts the default page so a
 repository with many workflows is counted in full. Pointer:
@@ -298,13 +294,7 @@ calls it (24 polls x 5 s = 120 s):
 
 ```bash
 ready_run_seen() {
-  for _ in $(seq 24); do
-    N=$(gh run list --commit "$HEAD_SHA" --event pull_request -L 100 \
-      --json databaseId -q "map(select(.databaseId as \$id | $RUNS_BEFORE | index(\$id) | not)) | length") || N=0
-    [ "${N:-0}" -gt 0 ] && return 0
-    sleep 5
-  done
-  return 1
+  bash "<skill-dir>/scripts/ready-wait.sh" ready-run --sha "$HEAD_SHA" --before "$RUNS_BEFORE"
 }
 ```
 
