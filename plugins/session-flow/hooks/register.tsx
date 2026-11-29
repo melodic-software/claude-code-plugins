@@ -5,7 +5,7 @@ import { type CheckRequest, type Effect, type Event, type Options, type Rate, in
 import { about, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
 import { accountScan, codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
 import { teamLayer } from './observer-team.ts'
-import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, touched } from './observer-peers.ts'
+import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.ts'
 
 const DAY_MS = 86_400_000
 const USAGE = `Usage: /observer [on|off]. Bare /observer shows this session's and the last day's checks.`
@@ -15,7 +15,7 @@ const PLUGIN = 'session-flow'
 
 type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }
 
-const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', mainDir: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0 })
+const fresh = () => ({ sid: '', dataDir: '', liveFile: '', ledgerDir: '', projectDir: '', repoDir: '', mainDir: '', ghRepo: '', platform: 'unknown' as Platform, icon: '◆', rows: [] as object[], repoGuidance: '', otherRules: undefined as RuleRow[] | undefined, transcript: '', transcriptAt: 0 })
 let st = fresh()
 let m = initial()
 let hs = harnessInitial()
@@ -54,6 +54,10 @@ const mainCheckout = async ($: EngineInterface, dir: string) => {
 const repoRoot = async ($: EngineInterface, dir: string) => {
   const r = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
   return r?.exitCode === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : dir
+}
+const originSlug = async ($: EngineInterface, dir: string) => {
+  const r = await $.process.run(['git', 'remote', 'get-url', 'origin'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
+  return (r?.exitCode === 0 && repoSlug(r.stdout)) || ''
 }
 const where = () => ({ repo: st.repoDir, platform: st.platform })
 
@@ -303,12 +307,13 @@ const checkPeers = async ($: EngineInterface, tool: string, input: Readonly<Reco
   await syncSession($)
   if (me === undefined) return
   const now = await $.clock.now()
-  const items = touched(tool, input, st.mainDir)
+  const items = touched(tool, input, st.ghRepo || st.mainDir)
   if (items.length > 0) {
     me = addItems(me, items, now)
     await $.store.set(peerKey(me.sessionId), me)
   }
   if (me.files.length + me.branches.length + me.prs.length + me.issues.length === 0) return
+  if (!m.on || (await $.store.get('paused')) === true) return
   const keys = (await $.store.keys()).filter(k => k.startsWith(PEER_PREFIX) && k !== peerKey(me!.sessionId))
   const records = await Promise.all(keys.map(async key => ({ key, value: await $.store.get(key) })))
   const r = collisions(me, records, now, notified)
@@ -387,7 +392,10 @@ export const register: Register = (on, options) => {
     await syncSession($)
     st.mainDir = await mainCheckout($, env.CLAUDE_PROJECT_DIR || e.cwd)
     st.ledgerDir = `${st.mainDir}/.work/running-retros`
-    if (opts.collisionCheck) await join($)
+    if (opts.collisionCheck) {
+      st.ghRepo = await originSlug($, st.mainDir)
+      await join($)
+    }
     void prune($, await $.clock.now())
     st.icon = (await $.env.get('TERM')) === 'dumb' ? '*' : '◆'
     void readTeam($, env, options).catch(() => undefined)

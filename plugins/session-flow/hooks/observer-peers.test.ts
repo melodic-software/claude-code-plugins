@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { addItems, collisions, PEER_LIST_MAX, PEER_TTL_MS, type Peer, peerInitial, peerKey, touched } from './observer-peers.ts'
+import { addItems, collisions, PEER_LIST_MAX, PEER_TTL_MS, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.ts'
 
 const NOW = 1_791_050_400_000
 const REPO = '/srv/repo'
@@ -23,12 +23,34 @@ test('a git push records its branch, with or without -C, and a bare push or HEAD
   expect(touched('Bash', { command: 'git status && git log' }, REPO)).toEqual([])
 })
 
+test('a piped or redirected git push records its branch, and a bare one records none', () => {
+  expect(touched('Bash', { command: 'git push origin feat/x 2>&1 | tail -5' }, REPO)).toEqual([{ kind: 'branch', value: `${REPO}@feat/x` }])
+  expect(touched('Bash', { command: 'git push origin feat/x > out.txt' }, REPO)).toEqual([{ kind: 'branch', value: `${REPO}@feat/x` }])
+  expect(touched('Bash', { command: 'git push 2>&1 | tail -3' }, REPO)).toEqual([])
+})
+
 test('gh pr and issue writes record the number, qualified by -R or the repository; reads and creates record none', () => {
   expect(touched('Bash', { command: 'gh pr comment 12 -R o/r --body-file x.md' }, REPO)).toEqual([{ kind: 'pr', value: 'o/r#12' }])
   expect(touched('Bash', { command: 'gh issue comment 7 --body-file x.md' }, REPO)).toEqual([{ kind: 'issue', value: `${REPO}#7` }])
-  expect(touched('Bash', { command: 'gh pr merge https://github.com/o/r/pull/9 --squash' }, REPO)).toEqual([{ kind: 'pr', value: `${REPO}#9` }])
+  expect(touched('Bash', { command: 'gh pr merge https://github.com/o/r/pull/9 --squash' }, REPO)).toEqual([{ kind: 'pr', value: 'o/r#9' }])
   expect(touched('Bash', { command: 'gh pr view 12 -R o/r' }, REPO)).toEqual([])
   expect(touched('Bash', { command: 'gh pr create --title t --body-file b.md' }, REPO)).toEqual([])
+})
+
+test('one pull request gets one key however the command names it, and another repository keeps its own', () => {
+  const key = (command: string) => touched('Bash', { command }, 'o/r')
+  const same = [{ kind: 'pr', value: 'o/r#12' }]
+  expect(key('gh pr comment 12 --body-file x.md')).toEqual(same)
+  expect(key('gh pr comment 12 -R O/R --body-file x.md')).toEqual(same)
+  expect(key('gh pr comment 12 --repo github.com/o/r --body-file x.md')).toEqual(same)
+  expect(key('gh pr merge https://github.com/O/R/pull/12 --squash')).toEqual(same)
+  expect(key('gh pr merge https://github.com/o/other/pull/12 --squash')).toEqual([{ kind: 'pr', value: 'o/other#12' }])
+})
+
+test('repoSlug reads owner/repo from each GitHub remote form, lower-cased, and nothing from a path', () => {
+  for (const url of ['https://github.com/O/R.git', 'https://github.com/o/r', 'git@github.com:o/r.git', 'ssh://git@github.com/o/r.git']) expect(repoSlug(url)).toBe('o/r')
+  expect(repoSlug('/srv/repo/.git')).toBeUndefined()
+  expect(repoSlug('')).toBeUndefined()
 })
 
 test('a record keeps each item once and caps each list', () => {

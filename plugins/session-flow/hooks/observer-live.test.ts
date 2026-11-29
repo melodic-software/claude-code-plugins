@@ -894,6 +894,18 @@ test('the same peer and file is reported once per session', COLLIDE, async ($, o
   expect(collisionFindings(w).length).toBe(1)
 })
 
+test('a collision first met while paused is reported after /observer on', COLLIDE, async ($, on) => {
+  const w = world(on)
+  peerRecord(w, SHARED)
+  await start($)
+  await $.command.run({ command: 'observer', args: 'off' })
+  await write($, SHARED)
+  expect(collisionFindings(w)).toEqual([])
+  await $.command.run({ command: 'observer', args: 'on' })
+  await write($, SHARED)
+  expect(collisionFindings(w)).toEqual(['Another live session (sess-2'])
+})
+
 test('sessions writing disjoint files get no finding', COLLIDE, async ($, on) => {
   const w = world(on)
   peerRecord(w, `${PROJECT}/src/other.ts`)

@@ -16,6 +16,13 @@ const ISSUE_WRITES = /^(comment|edit|close|reopen|delete|transfer|pin|unpin|lock
 
 export const peerKey = (sessionId: string) => `${PEER_PREFIX}${sessionId}`
 
+const slug = (owner: string, name: string) => `${owner}/${name.replace(/\.git$/, '')}`.toLowerCase()
+
+export const repoSlug = (remote: string) => {
+  const m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)\/?$/.exec(remote.trim())
+  return m ? slug(m[1]!, m[2]!) : undefined
+}
+
 export const peerInitial = (sessionId: string, root: string, cwd: string, at: number): Peer => ({ sessionId, root, cwd, updatedAt: at, files: [], branches: [], prs: [], issues: [] })
 
 const words = (command: string) => command.trim().split(/\s+/).filter(w => !/^\w+=/.test(w))
@@ -39,13 +46,23 @@ const pushBranch = (ws: readonly string[]) => {
   return dst === '' || dst === 'HEAD' ? undefined : dst.replace(/^\+/, '').replace(/^refs\/heads\//, '')
 }
 
-const ghNumber = (ws: readonly string[]) => {
+const ghTarget = (ws: readonly string[]) => {
   for (const w of ws) {
-    if (/^#?\d+$/.test(w)) return w.replace('#', '')
-    const url = /\/(?:pull|issues)\/(\d+)/.exec(w)
-    if (url) return url[1]
+    if (/^#?\d+$/.test(w)) return { n: w.replace('#', '') }
+    const url = /\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)/.exec(w)
+    if (url) return { n: url[3]!, repo: slug(url[1]!, url[2]!) }
   }
   return undefined
+}
+
+const repoFlag = (value: string | undefined) => {
+  const parts = value?.split('/').filter(Boolean) ?? []
+  return parts.length >= 2 ? slug(parts.at(-2)!, parts.at(-1)!) : undefined
+}
+
+const untilRedirect = (ws: string[]) => {
+  const at = ws.findIndex(w => /^(\d*[<>]|&>)/.test(w))
+  return at < 0 ? ws : ws.slice(0, at)
 }
 
 export const touched = (tool: string, input: Readonly<Record<string, unknown>>, repo: string): Item[] => {
@@ -57,8 +74,8 @@ export const touched = (tool: string, input: Readonly<Record<string, unknown>>, 
   const command = input.command
   if (tool !== 'Bash' || typeof command !== 'string') return []
   const items: Item[] = []
-  for (const part of command.split(/&&|\|\||;|\n/)) {
-    const ws = words(part)
+  for (const part of command.split(/&&|\|\||[;|\n]/)) {
+    const ws = untilRedirect(words(part))
     const g = ws.indexOf('git')
     if (g >= 0) {
       let j = g + 1
@@ -74,9 +91,9 @@ export const touched = (tool: string, input: Readonly<Record<string, unknown>>, 
     const verb = ws[i + 2] ?? ''
     if (!(noun === 'pr' ? PR_WRITES : ISSUE_WRITES).test(verb)) continue
     const rest = ws.slice(i + 3).filter((w, n, a) => !(a[n - 1] === '-R' || a[n - 1] === '--repo' || a[n - 1] === '-b' || a[n - 1] === '--body' || a[n - 1] === '-t' || a[n - 1] === '--title'))
-    const n = ghNumber(rest)
-    if (n === undefined) continue
-    items.push({ kind: noun, value: `${flag(ws, ['-R', '--repo']) ?? repo}#${n}` })
+    const target = ghTarget(rest)
+    if (target === undefined) continue
+    items.push({ kind: noun, value: `${target.repo ?? repoFlag(flag(ws, ['-R', '--repo'])) ?? repo}#${target.n}` })
   }
   return items
 }

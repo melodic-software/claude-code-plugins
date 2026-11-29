@@ -162,10 +162,13 @@ each interactive session registers under its own `$.store` key, `peer:<session i
 `{ sessionId, root, cwd, updatedAt, files, branches, prs, issues }`. Every session on the machine
 that runs the plugin shares one store, and one key per session means no session rewrites another's
 record. On a main-thread `tool.call` it adds the absolute path a `Write`, `Edit` or `NotebookEdit`
-names, the branch a `git push` names (qualified by the main checkout), and the number a
-`gh pr` or `gh issue` write names (qualified by `-R`, else the main checkout); each list keeps its
-newest 100 entries so the store stays under its 4 MiB cap. It then reads the other `peer:*` keys
-and reports, once per peer and item in this session, an item a live peer also holds. The finding
+names, the branch a `git push` names, and the number a `gh pr` or `gh issue` write names. A
+branch is qualified by the repository, and a number by the repository its URL or `-R` names, else
+this one. The repository is the lower-cased `owner/repo` of the main checkout's `origin`, read once
+at session start (the checkout path when `origin` is not on GitHub), so `-R o/r`, a URL and a bare
+number name one item the same way. Each list keeps its newest 100 entries so the store stays under
+its 4 MiB cap. While live checks are on and not paused, it then reads the other `peer:*` keys and
+reports, once per peer and item in this session, an item a live peer also holds. The finding
 names the peer's session id and working directory and the shared item, and offers to message it
 with `SendMessage` or `$.session.send({ to: { sessionId }, text })`; nothing is sent on its own.
 A record not refreshed for 12 hours (a crashed session) is ignored and deleted; a session deletes
@@ -367,7 +370,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_defer_kinds` | `""` | Categories auto-send holds to the turn's end; the repository's `observer.defer_kinds` wins. |
 | `observer_codify_threshold` | `3` | Rule findings across sessions before a codify finding; `0` is off; the repository's `observer.codify_threshold` wins. |
 | `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model. |
-| `observer_collision_check` | `false` | Report a file, branch, pull request or issue another live session also touched (see "Collision check"); calls no model and runs no process. |
+| `observer_collision_check` | `false` | Report a file, branch, pull request or issue another live session also touched (see "Collision check"); calls no model and runs one `git remote get-url` at session start. |
 | `observer_hook_log_dir` | `.observability/claude` | Folder of session-telemetry's per-session hook log, absolute or relative to the project. |
 | `observer_hook_p95_ms` | `1000` | Hook p95 latency budget in milliseconds. |
 | `observer_hook_min_runs` | `5` | Runs a hook needs before its p95 is judged. |
