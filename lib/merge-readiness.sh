@@ -231,7 +231,6 @@ _mg_exempt() {
   req="$(jq -c '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context] | unique' \
     <<<"$MG_OUT")" || return 1
   jq -e 'type == "array" and length > 0' <<<"$req" >/dev/null 2>&1 || return 1
-  # The Actions runs behind the failed checks the rules do not require.
   local -a run_ids=()
   # shellcheck disable=SC2016
   while IFS= read -r id; do

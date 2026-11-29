@@ -1317,11 +1317,12 @@ jobs:
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/check-machine-paths@main
         with:
+          # reader: path detectors and the adversarial fixtures their tests read carry the host paths this scan rejects:
+          # https://github.com/melodic-software/claude-code-plugins/tree/main/plugins/guardrails/lib/path-detection
           exclude: >-
             :(exclude)plugins/guardrails/lib/path-detection/**
             :(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/**
             :(exclude)plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.manifest.json
-            :(exclude)plugins/harness-config/skills/audit-permission-state/reference/criteria.md
             :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.sh
             :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh
             :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/automode-entry-diff.test.sh
@@ -1337,11 +1338,18 @@ jobs:
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@main
         with:
+          # reader: the comment-detector tests and these eval inputs plant the markers this scan rejects:
+          # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh
           exclude: >-
-            :(exclude)plugins/code-tidying/skills/remove-comments/scripts/detect*
-            :(exclude)plugins/code-tidying/skills/remove-comments/scripts/lib/**
-            :(exclude)plugins/code-tidying/skills/remove-comments/evals/**
-            :(exclude)plugins/implementation/evals/*/scaffold.sh
+            :(exclude)plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh
+            :(exclude)plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py
+            :(exclude)plugins/implementation/evals/completion-open-decisions/scaffold.sh
+            :(exclude)plugins/implementation/evals/id-invalid-attempt-count-takes-default/scaffold.sh
+            :(exclude)plugins/implementation/evals/im-observability-runtime-code/scaffold.sh
+            :(exclude)plugins/implementation/evals/im-repo-dispatch-chains-dispatch/scaffold.sh
+            :(exclude)plugins/implementation/evals/implement-light-skips-verifier/scaffold.sh
+            :(exclude)plugins/implementation/evals/verification-strict-verifies-mechanical/scaffold.sh
+            :(exclude)plugins/implementation/evals/verify-mechanical-phases-on/scaffold.sh
 
       - name: Check repo-local hooks are wired in settings.json
         id: hook_wiring

@@ -1,12 +1,20 @@
+# generator: Dependabot changelog fragment names carry hex SHA fragments typos reads as words:
+# https://github.com/melodic-software/claude-code-plugins/pull/18733
 [type.dependabot-fragment]
 extend-glob = ["dependabot-[0-9]*-*.md"]
 check-filename = false
+# reader: the lane-record tests feed misspelled install commands the writer must refuse:
+# https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/toolchain/skills/check/scripts/lane-record.test.mjs
 [type.lane-record]
 extend-glob = ["lane-record.mjs", "lane-record.test.mjs"]
-extend-ignore-re = ['"(?:isntall|instal|udpate|isntall-clean|npm isntall-clean)"','\(\?:ba\|']
+extend-ignore-re = ['"(?:isntall|instal|udpate|isntall-clean|npm isntall-clean)"']
+# reader: a captured Realtime API event stream whose random ids the speech tests replay verbatim:
+# https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/speech/scripts/fixtures/realtime-events.json
 [type.realtime-capture]
 extend-glob = ["realtime-events.json"]
 extend-ignore-re = ['"(?:[a-z_]*id|obfuscation)": "[A-Za-z0-9_-]+"']
+# reader: a captured GitHub commits response whose base64 node ids the babysit-prs tests replay verbatim:
+# https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
 [type.github-commits-capture]
 extend-glob = ["until_per_page_1.json"]
 extend-ignore-re = ['"node_id":"[A-Za-z0-9_=-]+"']
