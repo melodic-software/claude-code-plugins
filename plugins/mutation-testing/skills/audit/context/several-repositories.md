@@ -29,7 +29,7 @@ dirty or behind checkout is not a stop. Its one write is a findings file in its 
 `--persist-findings` (below). A clone with no `origin/HEAD` is reported skipped with the reason.
 
 The Phase 0 snapshot and every restoration check compare that worktree with itself. The worktree
-stays until that repository's Phase 4 returns, so triage can run an equivalence demonstration in
+stays until that repository's Phase 4 returns, so survivor classification can run an equivalence demonstration in
 it. Then it is removed with `git -C <root> worktree remove --force <dir>`, confirmed gone with
 `git -C <root> worktree list`; `--force` because installed dependencies and tool reports are
 untracked files. A repository that fails in Phase 0 or 1, or whose run the user declines, has its
@@ -54,7 +54,7 @@ that repository's failure, so the evidence survives; nothing from that repositor
   mutants, never the set's total.
 - **Suppression** reads that repository's own record at `origin/HEAD`. An entry never suppresses a
   mutant in another repository.
-- **Verification level** for each repository's triage comes from that repository's
+- **Verification level** for each repository's survivor classification comes from that repository's
   `docs/conventions/mutation-testing.yaml` at its default branch on `origin`. Run Phase 4's
   `read-verification.sh` command with `CLAUDE_PROJECT_DIR=<root>` before `bash`, `<root>` being
   that repository's main checkout, and the same `--file docs/conventions/mutation-testing.yaml`.
@@ -80,11 +80,11 @@ path, the resolved config and its `Config:` line, the Phase 0 snapshot and basel
 resolved regime, the cached test selection, the Phase 1 mutant set after the coverage drop and
 suppression, and the suppression dispositions Phase 5 reports.
 
-## Triage stays fresh
+## Survivor classification stays fresh
 
 A repository's subagent runs Phases 2 and 3 and returns its survivors with each mutated line, its
 surrounding code and the tests that covered it. Phase 4 then runs from this session, one
-fresh-context triage subagent per repository, briefed as Phase 4 says and given that repository's
+fresh-context classification subagent per repository, briefed as Phase 4 says and given that repository's
 worktree path; the lint over each arid proposal runs here too. The context that ran a repository's
 mutants never grades them.
 
