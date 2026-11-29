@@ -244,7 +244,7 @@ when needed, and read its last four lines when it finishes: they name `PR_TREE`,
 `HEAD_MATCH` and `FOUND` (`skipped` when the head was unchanged), so a timeout shows. Never put the
 flip in this command: the phase runs the hold re-check and the closing-claims check between the
 wait and the flip, and stops in draft when either fails. Then run the flip and the confirmation
-below as one command of their own, which share `RUNS_BEFORE` and `ready_run_seen`, setting
+below as one command of their own, which share `RUNS_BEFORE`, `FLIP` and `ready_run_seen`, setting
 `PR_TREE`, `HEAD_SHA`, `HEAD_MATCH` and `FOUND` at its top from the values this block printed.
 
 `--commit` and `--event` filter the list server side, and `-L 100` lifts the default page so a
@@ -263,9 +263,13 @@ RUNS_BEFORE=$(gh run list --commit "$HEAD_SHA" --event pull_request -L 100 \
   [ "$(gh pr view "$PR_NUMBER" --json headRefOid -q '.headRefOid')" = "$HEAD_SHA" ] &&
   bash "<skill-dir>/scripts/verify-gate.sh" check --head "$HEAD_SHA" --dir "$PR_TREE" &&
   gh pr ready "$PR_NUMBER" -R "$REPO"
+FLIP=$?
+echo "FLIP=$FLIP"
 ```
 
-The two head tests exit 1 when the PR's head on GitHub is not `HEAD_SHA`: the wait never saw it
+`FLIP` keeps the flip's own exit status, which the confirmation below reads, and the printed line
+shows it even when the command as a whole exits with the confirmation's status. The two head
+tests exit 1 when the PR's head on GitHub is not `HEAD_SHA`: the wait never saw it
 match, or it moved since. Report the head GitHub returned and leave the PR a draft.
 `verify-gate.sh check` exits 0 only when the record that ends 2.5.3 holds `pass`, or `skipped`,
 when `--skip` removed `verify` or `pre_ready` disabled it, for exactly `HEAD_SHA`; exit 3 is a
@@ -283,11 +287,14 @@ route, guarded the same way:
   [ "$(gh pr view "$PR_NUMBER" --json headRefOid -q '.headRefOid')" = "$HEAD_SHA" ] &&
   bash "<skill-dir>/scripts/verify-gate.sh" check --head "$HEAD_SHA" --dir "$PR_TREE" &&
   gh api --method POST "repos/$REPO/pulls/$PR_NUMBER/ccr/ready_for_review"
+FLIP=$?
+echo "FLIP=$FLIP"
 ```
 
 Or the GitHub MCP `update_pull_request` call with `draft: false`. It is a tool call, so a shell
 `&&` cannot cover it: run the head tests and `verify-gate.sh check` as their own preceding command
-and make the call only on exit 0.
+and make the call only on exit 0. Set `FLIP=0` for the confirmation only when the call succeeded,
+else the preceding command's or the call's failure as a non-zero `FLIP`.
 
 ## Confirm a ready run
 
@@ -306,14 +313,17 @@ When the wait above timed out (`FOUND=0`), the push's run had not registered whe
 taken and a new id proves nothing: do not call `ready_run_seen` here, go straight to the toggle,
 which starts a run after the draft one has registered. The block below, run right after the flip,
 does that itself: with `FOUND=0` it returns 1 without calling `ready_run_seen`, otherwise it calls
-it:
+it. It runs nothing when the flip refused (`FLIP` other than 0), so a refused flip never reaches
+the toggle:
 
 ```bash
-[ "${FOUND:-skipped}" != 0 ] && ready_run_seen
+[ "$FLIP" = 0 ] && [ "${FOUND:-skipped}" != 0 ] && ready_run_seen
 ```
 
-When it returns 1, toggle once and wait again; a rerun replays the draft payload, so it does not
-help:
+When `FLIP` is not 0, the PR is still a draft: report the refusal by that exit status and stop,
+with no toggle. `gh pr ready --undo` exits 0 on a PR already in draft, so a toggle after a refused
+flip would mark the PR ready past every check above. When `FLIP=0` and the block returns 1, toggle
+once and wait again; a rerun replays the draft payload, so it does not help:
 
 ```bash
 RUNS_BEFORE=$(gh run list --commit "$HEAD_SHA" --event pull_request -L 100 \

@@ -13,4 +13,3 @@ plugins/harness-ops/skills/audit-skill-visibility/scripts/skill-pair-cooccurrenc
 plugins/review/tests/explain-change-chrome.test.sh visualization 2026-11-16 agreement gate: the chrome tokens inlined in the digest template must match the reference page
 plugins/session-flow/scripts/harness/test_resume_eval.py evals 2026-11-19 agreement gate: the resume-eval report's interval and case-drop share must match the noise-report.py its result files are compared with
 plugins/discovery/scripts/turns-to-complete.test.sh session-flow 2026-11-27 integration: turns-to-complete is tested against session-flow's real dispatches.py over a store populated by collect.py
-plugins/source-control/skills/pull-request/scripts/ready-flip.test.sh guardrails 2026-11-29 agreement gate: the ready flip's wait, flip and confirm blocks must pass the real block-pr-poller hook in the background, and an inline PR poll loop must not

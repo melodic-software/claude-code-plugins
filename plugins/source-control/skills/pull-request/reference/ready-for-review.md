@@ -557,7 +557,8 @@ When none appears, switch the PR back to draft and mark it ready again, once, th
 way. A rerun does not help: it replays the draft payload. Never toggle a second time. When the
 toggle fails or the second wait also finds none, read the draft flag again, report both, and stop;
 a PR left in draft by a failed re-ready is a failure to name, not to retry. Skip this confirmation
-when the PR was already out of draft at 2.5.1.
+when the PR was already out of draft at 2.5.1, and whenever the flip refused: the confirmation and
+the toggle run only after a flip that exited 0, since the toggle's re-ready has no guard of its own.
 
 In a cloud session the CLI flip fails, because the flip is a GraphQL mutation. Two routes work
 there: the proxy's REST route, or the GitHub MCP `update_pull_request` call with `draft: false`
