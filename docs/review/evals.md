@@ -141,7 +141,7 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   decision); a skill rename, since compare mode refuses its
   manifest and probe edits and a renamed skill has no comparable base arm (owner decision);
   and one whose compare run cannot start, because the org API key is off or compare mode refuses
-  the PR, where a FAIL of the run that follows reverts it (owner decision).
+  the PR, where the run that follows decides it as "The session that merged the PR" below says (owner decision).
   Any other cut keeps its compare run before merge. One suite run
   on the default branch, scoped to the affected cases, follows; a rename's run uses `runs: 3`.
   For a judged case, the dispatching session posts the
@@ -171,8 +171,11 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   plugin, an older run at that head since the label that failed its `Compare Verdict` (a LOSS or
   VOID), is still going, or was re-run
   ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
-- The session that merged the PR dispatches that run, states its cost first and watches it; it
-  fixes or reverts a failing case. With no live session, the next session that takes up the PR's
+- The session that merged the PR dispatches that run, states its cost first and watches it. A
+  FAIL that scores below its baseline arm (a loss) reverts the PR; one that beats its baseline
+  but misses the threshold keeps the PR and is fixed forward, with an issue filed, since a revert
+  would throw away a measured gain (owner standing direction; Basis:
+  [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67). With no live session, the next session that takes up the PR's
   follow-up does (Q57). The merged PRs that owe their run are those whose comments contain the
   text `cannot-start=compare-`; read comment bodies for it, since GitHub search splits the
   marker into words and matches far more.
