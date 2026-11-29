@@ -83,7 +83,7 @@ const REFUSED_TOOLS = new Set([
   "winget", "scoop", "snap", "dnf", "yum", "apk", "pacman", "zypper", "port", "nix-env", "curl", "wget",
 ]);
 const WRAPPERS = new Set(["env", "command", "exec", "nice", "nohup", "time", "xargs", "stdbuf", "setsid", "timeout", "ionice", "chrt"]);
-const SHELLS = /^(?:(?:ba|da|z|k|fi)?sh|pwsh|powershell|cmd)$/;
+const SHELLS = /^(?:bash|dash|zsh|ksh|fish|sh|pwsh|powershell|cmd)$/;
 
 const LOCKFILES = {
   "package-lock.json": "npm",

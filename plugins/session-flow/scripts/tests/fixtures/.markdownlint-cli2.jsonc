@@ -1,3 +1,5 @@
 {
+  // reader: validator input specimens, several malformed on purpose because test_save_point.py asserts the validator rejects them:
+  // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/session-flow/scripts/tests/test_save_point.py
   "ignores": ["**"]
 }

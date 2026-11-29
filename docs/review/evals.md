@@ -149,6 +149,10 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
 - Only the compare run's own record that it cannot start counts. A run that passes its
   dispatcher, input and head checks and then finds `compare-arms.sh` refusing the PR
   (`compare-refused`) runs no arm and succeeds its `Compare Cannot Start: compare-refused` job.
+  One whose arms may not move to the subscription token, and whose `EVALS_CLAUDE_API_KEY` is off
+  (`CLAUDE_API_KEYS_DISABLED`), empty or at its credit stop by the same check the arms run, runs no
+  arm and succeeds `Compare Cannot Start: compare-key-stopped`, which releases the hold like a
+  refusal; the arms of a PR that may use the token run on it instead.
   Compare arms grant only the validator's `READ_ONLY_TOOLS`, so they drop each case with a
   `tool_used` grader that fails when an ungranted tool is never called, and log the case and the
   tool. When every deterministic case in the plugin's whole suite is dropped that way, decided
@@ -209,6 +213,14 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   than that floor (Q37). The floor is reported, not gating; a reviewer weighs it (Q49).
 - A grader that fails in every base run cannot show a loss. Fix it before its "no loss" counts
   (Q25).
+- In a compare run, a grader that either arm's `results.json` reports as `cannot pass with the
+  granted tools` in that case's `advisories` list, which the eval CLI writes, is VOID: the verdict
+  leaves it out of the lost-grader check, the mean-score drop and the count of graders that cannot
+  show a loss, and lists it by case and grader name, since it scores calls to a tool the arm lacks.
+  The same sentence in a grader explanation, a reply or any other text the arm's model writes voids
+  nothing, so the head arm cannot silence its own loss. A case whose every grader is VOID makes the
+  compare VOID, which decides nothing
+  ([`compare-verdict.mjs`](../../.github/scripts/plugin-eval/compare-verdict.mjs)).
 - A suite case passes only when its unscored with-arm graders (`arm: with-only`, a Skill call)
   also pass at the threshold: the score leaves them out to keep `Δ` comparable, so a score alone
   can pass a run that skipped the skill's own action (`summarize.mjs`).

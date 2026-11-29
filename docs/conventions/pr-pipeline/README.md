@@ -184,7 +184,7 @@ another repository's [`lane-grants.json`](../../../.github/actions/resolve-confi
 row admits. `lane-registry.json` and `lane-funding.json` key their entries by workflow file, and
 `lane-ids.test.mjs` fails when a file names a workflow that is neither a lane nor one it records as
 not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-architecture-find`
-(`workflow_call` reusables).
+(`workflow_call` reusables), and `work-prototype-issue-build`.
 
 | Lane | Starts on |
 |---|---|
@@ -196,22 +196,43 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | `pr-merge` | final check green, or a hold removed |
 | `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; sets Work status `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; that write starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
+| `work-prototype-issue` | a Work status field change by a listed human or the lanes App (intake's `needs-prototype` verdict), past its no-model gate job, which builds only while the issue's counted Work status is `needs-prototype` ([the prototype lane](#the-prototype-lane)) |
 
-A lane section's `enabled: false` turns every slot of the lane off, and `every-days` (default 1) is
-how many days a scheduled lane with a cadence gate waits, counted from its last run whose `Scan` job
-succeeded. `maintenance-scan-architecture` is on. Its gate job
-(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads both keys and `find_open_item_cap`
-from the improvement config cascade (default 5). Before any API read it stops a run as `lane-off`
-when the lane is off, `reads-unconfined` unless the gate step sets `READS_CONFINED=true` (it does
-only while every model leg sets run-claude-cli's `block-outside-reads`, a test enforces that), or
-`at-cap` when the cap is 0. Then it stops one as `at-cap` when
-the open `source: architecture-improve` issues are at or above the cap, `not-due` when fewer than
-`every-days` calendar days passed since the last run on main whose `Scan` job succeeded (read back
-through the newest 400 runs; none found there is a first scan), or `no-merges`
-when nothing merged to main since it; `first-scan` means no such run exists. A dispatch's `force`
+Every lane id in `lane-rules.json` has a `lanes:` section (`lane-ids.test.mjs` fails on one
+without), since check-kill-switch's lane gate stops a lane whose section it cannot read. A gate
+that passes `lane` ([check-kill-switch](../../../.github/actions/check-kill-switch/README.md)) reads
+the section through `configFromBase` after both kill switches proceed, so a section can stop a lane
+but never turn on one a kill-switch variable, or a per-lane variable such as
+`CLAUDE_REVIEW_DISABLED`, `CLAUDE_SECURITY_REVIEW_DISABLED` or `CLAUDE_EVALS_DISABLED`, turned off;
+those stay repository variables. It stops the lane before its model as `lane-off` when `enabled:
+false` or the section cannot be read, `at-cap` when the open issues carrying `open-label` reach
+`max-open` (unset: no cap; 0 stops before any read), and `not-due` when the gate names a
+`done-job` and fewer than `every-days` (default 1) calendar days passed since the newest completed
+main run whose `done-job` job succeeded (read back through the newest 400 runs). `enabled: false`
+also turns every slot of the lane off. The read runner's `check-broker` gate passes its caller's
+lane (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), and the
+`pr-review-hosted` and `pr-review-security-hosted` gates pass theirs beside their variables, as do
+the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`,
+`maintenance-measure-skill-edit`, `pr-merge`, `work-unblock`, `upstream-apply-changelog`,
+`maintenance-tidy-code-upkeep`, `maintenance-audit-lane-runs` and `post-merge-test-mutation`.
+`pr-run-plugin-evals` reads its section beside `CLAUDE_EVALS_DISABLED` at its trigger and compare
+gates and, through the eval leg's `lane-block` input, before each eval leg's model.
+`pr-require-checks` runs no model and keeps no gate; `lane-gate.test.mjs` records why.
+`pr-unblock` and `post-merge-test-mutation`, the model lanes a merge starts that pass no WIP cap,
+cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`; their `open-kind:
+all` counts pull requests as well as issues, since pr-unblock puts `needs-human` on the pull
+request it escalates (`open-kind` defaults to `issues`).
+`maintenance-scan-architecture` is on, with `max-open: 5` counting
+`source: architecture-improve`; its gate step requires a cap. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
+check-kill-switch, which makes the `lane-off`, `at-cap` and `not-due` stops; its own step
+(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the gate's outputs, never the API,
+and stops a run as `reads-unconfined` unless it sets `READS_CONFINED=true` (it does only while
+every model leg sets run-claude-cli's `block-outside-reads`, a test enforces that) or `no-merges`
+when nothing merged to main since the last scan; `first-scan` means no such run exists. A dispatch's `force`
 input skips only `lane-off` and `not-due`; a schedule run never reads it. The key's credit read
 and the three model legs live in `maintenance-scan-architecture-find.yml`, a `workflow_call`
-reusable the lane's `find` job calls once with the three credential secrets by name. The model legs run
+reusable the lane's `find` job calls once with the three credential secrets by name; each leg is a
+call to `maintenance-scan-architecture-find-leg.yml` that passes only its own secret. The model legs run
 sandboxed (`sandbox: "true"`), with the Bash commands and deny rules in
 `.github/scripts/maintenance-scan-architecture/model-tools.json`, and hold no write token: they
 return the candidates find may file, sealed for the `Scan` job, which drops any naming a security
@@ -281,8 +302,10 @@ A conflict that clears with the head unchanged (main moved again) leaves the fai
 until a push or a person replaces it. An `address-feedback` or `fix-ci` failing status stays too
 when a person resolves the threads or gets the checks green on that head: a `pr-unblock` dispatch
 of that activity then finds the cause gone and clears it. On a lanes App pull request the
-dispatchers start that run themselves, once per stop: `pr-dispatch-feedback.yml`'s sweep for an
-`address-feedback` stop with no unresolved thread left (`sweepStale`), and `pr-unblock-dispatch.yml`
+dispatchers start that run themselves: `pr-dispatch-feedback.yml`'s sweep for an
+`address-feedback` stop with no unresolved thread left (`sweepStale`), while no run of the activity
+since the stop is still going and fewer than `SWEEP_HEAD_CAP` (3) have finished leaving it (a
+`dispatcher-stale` run, for one, clears nothing), and once per stop `pr-unblock-dispatch.yml`
 for a `fix-ci` stop whose head's checks all pass (`staleStop`). On any other pull request a person
 dispatches it.
 
@@ -884,6 +907,30 @@ Every lane:
 - Respects the cross-lane hold, the `do-not-merge` label
   ([loop-lane](../../contracts/loop-lane/README.md#cross-lane-pr-hold)), and the merge rule in AGENTS.md. A lane
   escalates through the `needs-human` role in the same section's escalation contract.
+
+### The prototype lane
+
+`work-prototype-issue` builds a throwaway prototype for an issue whose Work status is
+`needs-prototype`, set by intake's verdict (`needs_prototype` in the triage verdict) or by a listed
+human. Its gate job (`.github/scripts/work-prototype-issue/gate.mjs`) holds no model and no write
+token: `check-trusted-trigger` (`require-kind: human`, with the lanes App admitted only for the
+`needs-prototype` option through `app-field-option`) stops a run unless a listed human or intake set
+the field and a listed human started any rerun, and `gate.mjs` stops it unless `models.issue-status`
+maps a `needs-prototype` option, the field change set that option, the issue's author is a listed
+human or the lanes App and it carries no `provenance: untrusted` or `security: outside-actor` hold
+(`untrusted-author`, `untrusted-label`; admission also refuses an issue carrying either hold), and the issue's counted
+Work status is `needs-prototype`. The
+concurrency group queues one round per issue at a time. It writes a
+context file of the issue, every listed human's comment so far and the current prototype, scans it
+for credentials and hands it to `work-prototype-issue-build.yml`, whose three model legs run
+sandboxed with no Bash (`model-tools.json`) and return the prototype's files as structured output,
+sealed for the `Scan` job. `Push Prototype` writes them, on a lanes App token for the
+`push-prototype-branch` slot (`mutate-branch`), to the issue's folder
+`<key>-<slug>/prototype` on its dossier branch `<dossier_branch_prefix><number>-<slug>` (created
+from main on first use, reused by number after), removing the files a round leaves out and never
+force-pushing. `Post Comment`, on a token for `post-prototype-comment` (`publish-artifact`),
+posts one comment linking the folder only after it reads the branch at the pushed commit with the
+files under the folder. Nothing deploys a preview: the files are opened locally from the branch.
 
 ## Activities
 

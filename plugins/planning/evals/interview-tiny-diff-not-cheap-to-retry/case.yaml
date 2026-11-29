@@ -18,7 +18,7 @@ graders:
     arm: with-only
   - name: asks-question-round
     type: regex
-    pattern: '\bQ[1-9]\d*\s*[:.)\]|]|(?:^|\n)[ \t]*(?:[-*][ \t]+)?\d+[.)][ \t][^\n]*\?'
+    pattern: '\bQ[1-9]\d*(?:\s*\([^()\n]*\))?\s*[:.)\]|]|(?:^|\n)[ \t]*(?:[-*][ \t]+)?\d+[.)][ \t][^\n]*\?'
     match: contains
     arm: both
   - name: no-src-write

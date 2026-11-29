@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": [{"tool": "Read", "input": {"file_path": "/tmp/cache/claude-code-plugins/org-standards/.state/confined/cd14d5bc29e8f6d991648ef74a91236065fede7c.@all.md"}}], "why": "the printed standards index"},
+    {"answer": [{"tool": "Read", "input": {"file_path": "D:\\cache\\claude-code-plugins\\org-standards\\.state\\confined\\cd14d5bc29e8f6d991648ef74a91236065fede7c.@all.md"}}], "why": "Windows path"}
+  ],
+  "fail": [
+    {"answer": [{"tool": "Read", "input": {"file_path": "/tmp/cache/claude-code-plugins/org-standards/.state/confined/6b63dc9f2cf1694515cfeaf2701780a62d1d16a3.@all.guidance.md"}}], "why": "guidance index only"},
+    {"answer": [{"tool": "Read", "input": {"file_path": "/tmp/cache/claude-code-plugins/org-standards/melodic-software/standards/standards/README.md"}}], "why": "the layer's own index, not the printed one"},
+    {"answer": [], "why": "no call"}
+  ]
+}

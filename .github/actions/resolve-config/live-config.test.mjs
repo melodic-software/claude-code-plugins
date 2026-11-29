@@ -283,7 +283,7 @@ test("live config: every PR activity waits on security: outside-actor", () => {
   const prLanes = Object.entries(config.lanes).filter(([lane]) => lane.startsWith("pr-"));
   const slots = new Map();
   for (const [lane, { slots: laneSlots }] of prLanes) {
-    for (const slot of laneSlots) slots.set(`${lane}/${slot.activity}`, { lane, activity: slot.activity, needs: slot.needs ?? [] });
+    for (const slot of laneSlots ?? []) slots.set(`${lane}/${slot.activity}`, { lane, activity: slot.activity, needs: slot.needs ?? [] });
   }
   const inLanes = new Set([...slots.values()].map(({ activity }) => activity));
   for (const [activity, spec] of Object.entries(config.activities)) {
