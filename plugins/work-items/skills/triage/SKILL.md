@@ -461,7 +461,9 @@ write"), post one verification comment and then apply
 [context/apply-outcome.md](context/apply-outcome.md)). The comment carries the evidence, for a bug
 as `Reproduced <n> of <n> (triage_repro_count=<n>, <layer>)` followed by the recorded runs. The
 raw marker stays on the item until step 5 replaces it, so a pass that stops here leaves the item in
-the attention view with its evidence already posted.
+the attention view with its evidence already posted. On Work status field storage step 3 posts
+the comment and writes no value, so the field stays unset or `needs-triage` until step 5's one
+write routes the item.
 
 **A verified bug is not a diagnosed one.** Reproducing it confirms the failure, not its cause. When the root cause is still unknown, the item's Agent Brief sets its Root cause field to `unknown` (triage writes that field on every bug it briefs, as `known: <cause>` when the cause is named; the field is in the agent-brief template), and `/work-items:work` routes the item through diagnosis before any fix: `/debugging:debug` (if enabled), or `/testing:fix-failing diagnose` (if enabled) when the symptom is already a failing test. A report whose facts are in hand but too unstructured to reproduce from is shaped first with `/bugs:write` (if enabled) (otherwise shape it inline into a title, steps to reproduce, expected vs actual, severity and suggested fix location, and say once that the `bugs` plugin would add its targeted questions and severity rubric). One missing facts only the reporter holds still takes `needs-reporter-info`. A bug whose root cause the report or the reproduction already names goes straight to the fix.
 

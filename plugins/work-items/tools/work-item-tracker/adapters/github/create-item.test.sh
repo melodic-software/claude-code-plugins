@@ -146,9 +146,16 @@ EOF
   assert_contains "create-item with no Work status field applies a status label as a label" "$CALLS" \
     "-f labels[]=a -f labels[]=agent-ready --jq .number"
   assert_not_contains "create-item with no Work status field writes no field" "$CALLS" "issue-field-values"
-  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: API rate limit exceeded (HTTP 403)' run_create --title t --body b --labels a,agent-ready --repo o/r 2>/dev/null)"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: API rate limit exceeded (HTTP 429)' run_create --title t --body b --labels a,agent-ready --repo o/r 2>/dev/null)"
   assert_eq "create-item stops when the Work status field cannot be read" "8" "$?"
   assert_not_contains "create-item creates nothing on an unread Work status field" "$(<"$STUB/calls.log")" "repos/o/r/issues -f"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Resource not accessible by integration (HTTP 403)' run_create --title t --body b --labels status:\ ready --repo o/r 2>/dev/null)"
+  assert_eq "create-item maps a 403 on the Work status read to EX_AUTH" "4" "$?"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Resource not accessible by integration (HTTP 403)' run_create --title t --body b --labels 'type: bug' --repo o/r)"
+  assert_eq "create-item with no status label creates the issue whatever the field read would do" "0" "$?"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_not_contains "create-item with no status label reads no Work status field" "$CALLS" "issue-fields"
+  assert_contains "create-item with no status label applies its labels" "$CALLS" "-f labels[]=type: bug --jq .number"
   OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Not Found (HTTP 404)' run_create --title t --body b --labels a,agent-ready --repo o/r 2>/dev/null)"
   assert_contains "create-item on an owner with no issue fields applies the labels" "$(<"$STUB/calls.log")" \
     "-f labels[]=a -f labels[]=agent-ready --jq .number"

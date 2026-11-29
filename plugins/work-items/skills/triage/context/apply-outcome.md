@@ -109,7 +109,8 @@ Label edits, retitles from step 2, comments, and closes route through the adapte
 - **`status: confirmed` is not a routing outcome.** Step 3 applies it beside the raw marker. The outcome edit here always clears the raw marker, and replaces `status: confirmed` when it applies another `status:` value; a human-gated outcome, which applies none, keeps `status: confirmed`.
 
 On field storage (next section) the unset Work status is the raw marker, so the outcome's Work
-status write is what takes the item off raw.
+status write is what takes the item off raw. Step 3 writes no Work status there: the field holds
+one value, so a `confirmed` write would take the item off raw before any outcome routes it.
 
 ## Status on field storage
 
@@ -121,7 +122,7 @@ it as a label: no lane copies a status label into the field, so a status label p
 | Status this file names | Work status value |
 |---|---|
 | raw marker (`needs-triage`) | unset or `needs-triage`; there is no label to clear |
-| `status: confirmed` (step 3) | `confirmed` |
+| `status: confirmed` (step 3) | none: step 3 writes nothing to the field, and its verification comment records the pass |
 | `status: ready` | `ready` |
 | autonomous-eligible role (default `agent-ready`) | `agent-ready` |
 | human-gated role (default `needs-human`) | `needs-human` |
@@ -132,7 +133,8 @@ Write the value as "Lifting a hold" in that section does: `"$TRACKER" get-field-
 <field_id>=<option_id>`, right before the outcome's label edit. Work status holds one value, so an
 outcome that names two writes the one it ends in: the decision-defaulted exit and the multi-surface
 stub write `agent-ready`. A `null` `field_id`, a missing option or a failed write stops the outcome
-with no label change, reported, and the item stays raw for the next pass. The rules above that
+with no label change, reported, and the item stays raw for the next pass, since step 3 wrote no
+value. The rules above that
 gate the autonomous-eligible role label (a trusted author, the pairing ban, the work-loop sweep's
 proposal, issue dimensions) gate the `agent-ready` value the same way, since setting it admits the
 item to the issue lane where one runs. The outcome's other labels (category, provenance, capability
@@ -152,8 +154,8 @@ These labels this skill writes come from the live label set and are never invent
 (adapter: "List labels"). When it is absent, stop without mutating
 anything, not even the other labels of that edit, and report it as a provisioning gap for the
 repository's label-as-code owner, or for a person to create in the tracker. Never fall back to a
-different label. On field storage `status: confirmed` and `needs-spec` are Work status values, so
-the preflight skips them and the field write's option read stands in for it.
+different label. On field storage step 3 writes no `status: confirmed`, and `needs-spec` is a Work status value, so
+the preflight skips both and the field write's option read stands in for it.
 
 The `status:` axis is single-valued: the edit that applies `status: confirmed`, `status: ready` or
 `needs-reporter-info` removes every other `status:` label. No triage outcome or lane edit removes
@@ -161,8 +163,9 @@ The `status:` axis is single-valued: the edit that applies `status: confirmed`, 
 
 ## Verification comment
 
-Step 3 posts it on a passed verification, before the label edit that applies `status: confirmed`.
-If the comment cannot be posted, apply no label. In an autonomous session it starts with the AI
+Step 3 posts it on a passed verification, before the label edit that applies `status: confirmed`
+(on field storage, the comment is the whole record). If the comment cannot be posted, apply no
+label. In an autonomous session it starts with the AI
 disclaimer when the setting resolves `true` ([`reference/ai-disclaimer.md`](../../../reference/ai-disclaimer.md)).
 
 ```markdown

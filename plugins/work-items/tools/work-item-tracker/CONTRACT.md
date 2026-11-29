@@ -320,7 +320,10 @@ command substitution, a shape a worktree-isolated session refuses. `--body` toge
 
 On GitHub, when the owner has a `Work status` issue field, `create-item` writes a `--labels` entry
 that names one of its options (bare, or as `status: <option>`) to that field instead of as a label:
-a hold state first, else the first such entry. Every other label is applied as given.
+a hold state first, else the first such entry. Every other label is applied as given. It reads the
+field only when an entry is a known status name (a hold state, `agent-ready`, `needs-triage`,
+`confirmed`, `ready`, `deferred`, or any `status: <name>`); a failed read other than a 404 then
+creates nothing and exits with the mapped error code (`4` on a 401 or 403).
 
 `create-item --parent <id>` creates nothing when the parent already has a child with the same
 title (exact after trimming leading and trailing whitespace from both) that is open, or

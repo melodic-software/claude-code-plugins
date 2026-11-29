@@ -79,19 +79,24 @@ degrade_type() {
 }
 
 requested_labels="$labels"
-status_field="" status_value=""
-if [[ -n "$labels" ]]; then
-  field_err="$(mktemp)"
-  if ! fields="$(gh api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/${target_repo%%/*}/issue-fields" \
-    --jq '.[] | select(.name == "Work status") | "\(.id) \(.options[]?.name)"' 2>"$field_err")"; then
-    if ! grep -q "HTTP 404" "$field_err"; then
-      printf 'create-item: could not read the Work status field, so nothing was created: %s\n' "$(head -c 300 "$field_err")" >&2
-      rm -f "$field_err"
-      exit "$EX_UNAVAILABLE"
-    fi
-    fields=""
+status_field="" status_value="" status_named=0
+status_names="$(printf '%s\n' "${WIT_HOLD_STATE_LABELS[@]}" agent-ready needs-triage confirmed ready deferred)"
+IFS=',' read -ra requested <<<"$labels"
+for label in "${requested[@]+"${requested[@]}"}"; do
+  if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then
+    status_named=1
+    break
   fi
-  rm -f "$field_err"
+done
+if ((status_named)); then
+  fields=""
+  if wit_gh_capture read api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/${target_repo%%/*}/issue-fields" \
+    --jq '.[] | select(.name == "Work status") | "\(.id) \(.options[]?.name)"'; then
+    fields="$WIT_GH_OUT"
+  elif [[ "$WIT_GH_ERR" != *"HTTP 404"* ]]; then
+    printf 'create-item: could not read the Work status field, so nothing was created: %s\n' "${WIT_GH_ERR:0:300}" >&2
+    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+  fi
   if [[ -n "$fields" ]]; then
     status_field="${fields%% *}"
     options="$(cut -d' ' -f2- <<<"$fields")"
