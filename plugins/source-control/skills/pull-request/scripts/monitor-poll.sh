@@ -7,7 +7,7 @@ source "$SCRIPT_DIR/../../../lib/gh.sh"
 
 usage() {
   cat >&2 <<'EOF'
-usage: monitor-poll.sh --pr <n> (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--safety-interval <seconds>] [--no-events] [--baseline <file>] [--snapshot <file>] [--once] [--verdict]
+usage: monitor-poll.sh --pr <n> (--checkout <dir> | --repo <owner>/<repo>) [--interval <seconds>] [--safety-interval <seconds>] [--no-events] [--baseline <file>] [--snapshot <file>] [--cache-dir <dir>] [--once] [--verdict]
 
 The pull-request monitor's Monitor watch: polls one PR over REST and prints a line for each
 check that finishes, each new comment on the three review surfaces, each change in the
@@ -25,6 +25,10 @@ pull-request skill; the GitHub facts behind each read: reference/providers/githu
   --no-events         disable gh event listen and poll on --interval (same as MONITOR_POLL_EVENTS=0)
   --baseline          re-arm only: the file a --snapshot run of this script wrote
   --snapshot          read the checks and the verdicts once, write them to this file under a marker line, then exit
+  --cache-dir         keep each read's ETag and body in a file per repository, PR and endpoint under this
+                      directory, so a restarted watch, --snapshot or --verdict run sends conditional
+                      requests from its first poll; a PR's files go once the watch sees it merged or
+                      closed, and files older than 7 days go at start. Without it the cache lives in memory
   --once              exit 0 at the end of the first poll that printed a check, comment, thread or verdict line
   --verdict           read the pr-verify verdicts at the head once, print them, then exit
 
@@ -48,6 +52,7 @@ USE_EVENTS=1
 [[ "${MONITOR_POLL_EVENTS:-1}" == 0 ]] && USE_EVENTS=0
 BASELINE_FILE=""
 SNAPSHOT_FILE=""
+CACHE_ROOT=""
 ONCE=0
 VERDICT_ONLY=0
 while [[ $# -gt 0 ]]; do
@@ -81,6 +86,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --baseline) BASELINE_FILE=$2 ;;
     --snapshot) SNAPSHOT_FILE=$2 ;;
+    --cache-dir) CACHE_ROOT=$2 ;;
     *) usage ;;
   esac
   shift 2
@@ -112,6 +118,20 @@ elif [[ -n "$BASELINE_FILE" ]]; then
 fi
 watch_start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 last_comment_ts=$watch_start
+CACHE_MARK='# monitor-poll etag cache 1'
+cache_dir=""
+if [[ -n "$CACHE_ROOT" ]] && mkdir -p "$CACHE_ROOT"; then
+  find "$CACHE_ROOT" -mindepth 2 -maxdepth 2 -path "$CACHE_ROOT/*+*+*/*" -type f -mmin +10080 -delete 2>/dev/null
+  find "$CACHE_ROOT" -mindepth 1 -maxdepth 1 -type d -name '*+*+*' -empty -delete 2>/dev/null
+  cache_dir="$CACHE_ROOT/${OWNER//[^A-Za-z0-9._-]/_}+${REPO//[^A-Za-z0-9._-]/_}+$PR_NUMBER"
+  since=""
+  [[ -f "$cache_dir/since" ]] && since=$(<"$cache_dir/since")
+  if [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+    watch_start=$since
+  elif mkdir -p "$cache_dir"; then
+    printf '%s\n' "$watch_start" >"$cache_dir/since"
+  fi
+fi
 prev_threads=""
 poll=0
 emitted=0
@@ -139,11 +159,41 @@ cache_find() {
   ci=${#c_url[@]}
   return 1
 }
+cache_file() {
+  local key=${1#"repos/$OWNER/$REPO/"}
+  cache_path=$cache_dir/${key//[^A-Za-z0-9._-]/_}
+}
+cache_load() {
+  local mark url tag next full sum body
+  [[ -n "$cache_dir" ]] || return 1
+  cache_file "$1"
+  [[ -f "$cache_path" ]] || return 1
+  {
+    IFS= read -r mark && IFS= read -r url && IFS= read -r tag && IFS= read -r next &&
+      IFS= read -r full && IFS= read -r sum && body=$(cat)
+  } <"$cache_path" 2>/dev/null
+  if [[ "$mark" == "$CACHE_MARK" && "$url" == "$1" && -n "$tag" && "$full" =~ ^[01]$ &&
+    "$sum" == "$(printf '%s' "$body" | cksum)" ]]; then
+    c_url[ci]=$1 c_etag[ci]=$tag c_body[ci]=$body c_next[ci]=$next c_full[ci]=$full
+    return 0
+  fi
+  echo "monitor-poll: unreadable ETag cache entry, reading unconditionally: $cache_path" >&2
+  return 1
+}
+cache_save() {
+  [[ -n "$cache_dir" ]] || return 0
+  cache_file "${c_url[$1]}"
+  mkdir -p "$cache_dir" &&
+    printf '%s\n%s\n%s\n%s\n%s\n%s\n%s' "$CACHE_MARK" "${c_url[$1]}" "${c_etag[$1]}" "${c_next[$1]}" \
+      "${c_full[$1]}" "$(printf '%s' "${c_body[$1]}" | cksum)" "${c_body[$1]}" >"$cache_path.$$.tmp" &&
+    mv -f "$cache_path.$$.tmp" "$cache_path"
+}
 cache_commit() {
   local i
   for ((i = 0; i < ${#s_url[@]}; i++)); do
     cache_find "${s_url[i]}"
     c_url[ci]=${s_url[i]} c_etag[ci]=${s_etag[i]} c_body[ci]=${s_body[i]} c_next[ci]=${s_next[i]} c_full[ci]=${s_full[i]}
+    cache_save "$ci"
   done
   s_url=()
 }
@@ -153,7 +203,7 @@ cget() {
   fresh=0 s_url=() s_etag=() s_body=() s_next=() s_full=()
   while [[ -n "$url" ]]; do
     cond=()
-    cache_find "$url" && cond=(-H "If-None-Match: ${c_etag[ci]}")
+    { cache_find "$url" || cache_load "$url"; } && cond=(-H "If-None-Match: ${c_etag[ci]}")
     read_into gh api -i "${cond[@]}" "$url"
     out=${out//$'\r'/}
     head=${out%%$'\n\n'*} body=""
@@ -401,6 +451,7 @@ while true; do
     exit 2
   fi
   if [[ "$state" == "MERGED" || "$state" == "CLOSED" ]]; then
+    [[ -z "$cache_dir" ]] || find "$cache_dir" -delete 2>/dev/null
     echo "PR #$PR_NUMBER $state — watch complete"
     exit 0
   fi
