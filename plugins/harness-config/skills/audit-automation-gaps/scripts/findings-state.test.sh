@@ -373,6 +373,23 @@ rc=0
 OUT=$(run 2>&1) || rc=$?
 assert_exit "no command exits 2" 2 "$rc"
 
+UNVERIFIED="$TEST_TMPDIR/unverified.json"
+cat >"$UNVERIFIED" <<'EOF'
+{"candidates": [
+  {"id": "1", "candidate": "shfmt hook", "category": "hooks", "verdict": "unverified", "evidence": ["light run"]}
+]}
+EOF
+UNV_DATA="$TEST_TMPDIR/unverified-data"
+mkdir -p "$UNV_DATA" "$REPO_A/sub"
+rc=0
+OUT=$(cd "$TEST_TMPDIR" && run write --plugin-data "$UNV_DATA" --root "$REPO_A/sub" --findings "$UNVERIFIED" 2>&1) || rc=$?
+assert_exit "a light run's unverified verdict is stored" 0 "$rc"
+assert_contains "--root from a non-repository directory keys to the audited repository" "$OUT" \
+  "state_key=github.com/example/alpha/"
+assert_not_contains "--root from a non-repository directory is not keyed nonrepo" "$OUT" "state_key=nonrepo/"
+assert_eq "an unverified verdict is counted as unverified" "1 0 1" \
+  "$(run read --plugin-data "$UNV_DATA" --root "$REPO_A" | jq -r '[.counts.total, .counts.pass, .counts.unverified] | join(" ")')"
+
 rc=0
 OUT=$(run bogus 2>&1) || rc=$?
 assert_exit "an unknown command exits 2" 2 "$rc"

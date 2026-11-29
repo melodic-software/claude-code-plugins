@@ -5,8 +5,9 @@ usage() {
   cat <<'EOF'
 permission-rule-check.sh — flag fragile Claude Code permission grants.
 
-Usage: permission-rule-check.sh [--count|--check|--strict|--help]
+Usage: permission-rule-check.sh [--root <dir>] [--count|--check|--strict|--help]
 
+  --root <dir>  scan <dir> (also --root=<dir>); wins over $PERMISSION_HYGIENE_SCAN_ROOT
   (no arg)   print one finding line per fragile grant, then the coverage block; exit 0
   --count    print the integer finding count on stdout, coverage block on stderr; exit 0
   --check    gate mode: print findings and the coverage block exactly as the
@@ -33,7 +34,9 @@ paths) and P4 (inert substitution tokens), and plugin settings.json for P3
 (unsupported self-granted `permissions`). With the root taken from git, a run
 started in a subdirectory also reads that directory's .claude/settings.json, and
 a run in a linked worktree also reads the main checkout's
-.claude/settings.local.json, the files Claude Code reads there.
+.claude/settings.local.json, the files Claude Code reads there. The walk never
+enters a .git directory, and when the root is a git working tree's top level it
+skips git-ignored paths (scratch copies, build output).
 
 Every run ends with a COVERAGE BLOCK giving the denominator: how many
 allowed-tools blocks and allow rules were actually read, per settings scope; how
@@ -56,8 +59,8 @@ own inputs were unreadable, and an unreadable input is exactly where a fragile
 grant sits unexamined.
 
 Environment gaps exit 2 in every mode instead of reporting a clean bill: missing jq,
-and a scan root that resolves to neither a git toplevel nor $CLAUDE_PROJECT_DIR. Set
-$PERMISSION_HYGIENE_SCAN_ROOT to scan an explicit directory — a supported operator
+and a scan root that resolves to neither a git toplevel nor $CLAUDE_PROJECT_DIR. Pass
+--root or set $PERMISSION_HYGIENE_SCAN_ROOT to scan an explicit directory — a supported operator
 lever, not a test-only seam. $PERMISSION_HYGIENE_FIXTURE_DIR remains as a
 back-compatible alias; the new name wins when both are set.
 EOF
@@ -71,7 +74,10 @@ raise_mode() {
     mode="$1"
   fi
 }
-for arg in "$@"; do
+ROOT_FLAG=""
+while [[ "$#" -gt 0 ]]; do
+  arg="$1"
+  shift
   case "$arg" in
     -h | --help)
       usage
@@ -80,6 +86,16 @@ for arg in "$@"; do
     --count) raise_mode count 1 ;;
     --check) raise_mode check 2 ;;
     --strict) raise_mode strict 3 ;;
+    --root=*) ROOT_FLAG="${arg#--root=}" ;;
+    --root)
+      if [[ "$#" -eq 0 || -z "$1" ]]; then
+        printf 'ERROR: --root needs a directory\n\n' >&2
+        usage >&2
+        exit 2
+      fi
+      ROOT_FLAG="$1"
+      shift
+      ;;
     "") ;;
     *)
       printf 'ERROR: unrecognized argument: %s\n\n' "$arg" >&2
@@ -111,7 +127,10 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 ROOT_SOURCE=""
-if [[ -n "${PERMISSION_HYGIENE_SCAN_ROOT:-}" ]]; then
+if [[ -n "$ROOT_FLAG" ]]; then
+  ROOT="$ROOT_FLAG"
+  ROOT_SOURCE="--root"
+elif [[ -n "${PERMISSION_HYGIENE_SCAN_ROOT:-}" ]]; then
   ROOT="$PERMISSION_HYGIENE_SCAN_ROOT"
   ROOT_SOURCE="\$PERMISSION_HYGIENE_SCAN_ROOT"
 elif [[ -n "${PERMISSION_HYGIENE_FIXTURE_DIR:-}" ]]; then
@@ -130,15 +149,15 @@ if [[ -z "$ROOT" ]]; then
   cat >&2 <<'EOF'
 ERROR: no scan root resolved — refusing to scan.
 
-Tried, in order: $PERMISSION_HYGIENE_SCAN_ROOT (alias:
+Tried, in order: --root, $PERMISSION_HYGIENE_SCAN_ROOT (alias:
 $PERMISSION_HYGIENE_FIXTURE_DIR), the current directory's git toplevel, then
 $CLAUDE_PROJECT_DIR. None resolved, and there is deliberately no fallback to the
 current directory: outside a repository that is usually the user profile, and
 scanning it would walk the whole home tree and still report success.
 
-Fix by running from inside the repository you mean to scan, or set
-$PERMISSION_HYGIENE_SCAN_ROOT to the directory to scan explicitly. That variable is
-a supported operator lever, not a test-only seam.
+Fix by running from inside the repository you mean to scan, passing --root <dir>,
+or setting $PERMISSION_HYGIENE_SCAN_ROOT to the directory to scan explicitly. That
+variable is a supported operator lever, not a test-only seam.
 EOF
   exit 2
 fi
@@ -147,6 +166,7 @@ if [[ ! -d "$ROOT" ]]; then
   printf 'ERROR: scan root does not exist or is not a directory: %s\n' "$ROOT" >&2
   exit 2
 fi
+[[ "$ROOT" == / ]] || ROOT="${ROOT%/}"
 
 START_DIR=""
 MAIN_ROOT=""
@@ -346,6 +366,22 @@ USER_PLUGINS_REAL=""
 [[ -n "$USER_CONFIG_ROOT" && -d "$USER_CONFIG_ROOT/plugins" ]] &&
   USER_PLUGINS_REAL="$(cd "$USER_CONFIG_ROOT/plugins" && pwd -P)"
 ROOT_REAL="$(cd "$ROOT" && pwd -P)"
+GIT_FILTER=0
+git_top="$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+[[ -n "$git_top" && "$(cd "$git_top" && pwd -P)" == "$ROOT_REAL" ]] && GIT_FILTER=1
+git_ignored_skipped=0
+walk_root() {
+  WALKED="$(find "$ROOT" -name .git -prune -o -type f \( "$@" \) -print 2>>"$WALK_ERR" | sort -u)"
+  [[ "$GIT_FILTER" == 1 && -n "$WALKED" ]] || return 0
+  local rel ignored
+  rel="$(printf '%s\n' "$WALKED" | while IFS= read -r f; do printf '%s\n' "${f#"$ROOT"/}"; done)"
+  ignored="$(printf '%s\n' "$rel" | git -C "$ROOT" -c core.quotePath=false check-ignore --stdin 2>/dev/null |
+    grep -v '^\.claude/')"
+  [[ -n "$ignored" ]] || return 0
+  git_ignored_skipped=$((git_ignored_skipped + $(printf '%s\n' "$ignored" | awk 'END{print NR}')))
+  WALKED="$(printf '%s\n' "$rel" | grep -vxF -f <(printf '%s\n' "$ignored") |
+    while IFS= read -r f; do printf '%s/%s\n' "$ROOT" "$f"; done)"
+}
 under_user_plugins() {
   [[ -n "$USER_PLUGINS_REAL" && "$ROOT_REAL/$1" == "$USER_PLUGINS_REAL"/* ]]
 }
@@ -379,6 +415,7 @@ frontmatter_is_loadable() {
       ;;
   esac
 }
+walk_root -name 'SKILL.md' -o \( -name '*.md' -path '*/agents/*' \) -o \( -name '*.md' -path '*/commands/*' \)
 while IFS= read -r file; do
   [[ -n "$file" ]] || continue
   fm_candidates=$((fm_candidates + 1))
@@ -400,13 +437,7 @@ while IFS= read -r file; do
   scan_rule "$at" "$rel allowed-tools" "$file"
   scan_bare_tool "$at" "$rel allowed-tools"
   scan_agent "$at" "$rel allowed-tools"
-done < <(
-  find "$ROOT" -type f \( \
-    -name 'SKILL.md' \
-    -o \( -name '*.md' -path '*/agents/*' \) \
-    -o \( -name '*.md' -path '*/commands/*' \) \
-    \) 2>>"$WALK_ERR" | sort -u
-)
+done <<<"$WALKED"
 
 scan_settings_allow() {
   local file="$1" label="$2" short="$3" rule n=0
@@ -459,7 +490,9 @@ else
   echo "NOTE: user-global scope not scanned — neither CLAUDE_CONFIG_DIR nor HOME is set, so ~/.claude could not be resolved." >&2
 fi
 
+walk_root -path '*/.claude-plugin/plugin.json'
 while IFS= read -r manifest; do
+  [[ -n "$manifest" ]] || continue
   plugin_manifests=$((plugin_manifests + 1))
   plugin_dir="$(dirname "$(dirname "$manifest")")"
   settings="$plugin_dir/settings.json"
@@ -473,7 +506,7 @@ while IFS= read -r manifest; do
     rel="${settings#"$ROOT"/}"
     emit warning P3 "$rel" "plugin settings.json declares 'permissions' — a plugin's settings.json takes effect only for the deprecated agent key (Claude Code 2.1.323 removed subagentStatusLine), so this grant is ignored. The operative allow-rule must be added by the operator to ~/.claude/settings.json."
   fi
-done < <(find "$ROOT" -type f -path '*/.claude-plugin/plugin.json' 2>>"$WALK_ERR" | sort -u)
+done <<<"$WALKED"
 
 walk_errors="$(awk 'NF{n++} END{print n+0}' "$WALK_ERR" 2>/dev/null)"
 [[ -n "$walk_errors" ]] || walk_errors=0
@@ -503,6 +536,9 @@ coverage_block() {
   fi
   printf '\nScan coverage (the denominator — what this run actually read):\n'
   printf '  root: %s (resolved from %s)\n' "$ROOT" "$ROOT_SOURCE"
+  if [[ "$GIT_FILTER" == 1 ]]; then
+    printf '  git working tree: %d git-ignored path(s) skipped; .git directories are never walked\n' "$git_ignored_skipped"
+  fi
   printf '  DENOMINATOR = %d input(s) successfully examined: %d frontmatter file(s) + %d settings scope(s) + %d plugin settings.json. The unit on every axis is "read and examined", never "produced a finding".\n' \
     "$audited" "$fm_examined" "$scopes_read" "$plugin_settings_parsed"
   printf '  frontmatter: %d allowed-tools block(s) parsed from %d candidate file(s); %d excluded as non-loadable (not at a documented skills/agents/commands path)\n' \
