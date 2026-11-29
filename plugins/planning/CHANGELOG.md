@@ -3,6 +3,22 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.3.0] - 2026-11-29
+
+### Removed
+
+- `tests/interview-defenses.test.sh` no longer carries digest pins (section, frontmatter, file, eval-case and roster hashes), so editing the interview or audit-answers text no longer needs a re-pin. Its phrase and exact-line pins stay. `tests/repin.sh`, `scripts/repin-digests.sh`, `scripts/lib/pin-digests.sh` and their tests are removed, and no lane activity lists `repin-digests.sh` as a verify script.
+
+### Fixed
+
+- `/planning:interview`'s round check counts a term as defined in a question's Context only when that Context defines it (the term opens a line, or `:`, ` is `, ` are `, ` means `, an appositive or a definition parenthetical follows it), so a bare mention such as "the open cluster" now prints `undefined=`. The Context rules also name a coined term's plain word and forms, today's state for a neighboring part, and prose pointers to another question.
+
+## [7.2.0] - 2026-11-29
+
+### Added
+
+- The shared chat surface resolver, `lib/chat-surface.sh`, which prints `terminal`, `desktop`, `web` or `mobile` for the session (override with the `CHAT_SURFACE` environment variable), and the shared phone formatting rules in `reference/chat-surface/mobile.md`.
+
 ## [7.1.7] - 2026-11-29
 
 ### Fixed

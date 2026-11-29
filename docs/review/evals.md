@@ -149,11 +149,20 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
 - Only the compare run's own record that it cannot start counts. A run that passes its
   dispatcher, input and head checks and then finds `compare-arms.sh` refusing the PR
   (`compare-refused`) runs no arm and succeeds its `Compare Cannot Start: compare-refused` job.
-  pr-merge's release step lifts the eval hold only when, for every plugin whose skill, agent or
+  Compare arms grant only the validator's `READ_ONLY_TOOLS`, so they drop each case with a
+  `tool_used` grader that fails when an ungranted tool is never called, and log the case and the
+  tool. When every deterministic case in the plugin's whole suite is dropped that way, decided
+  from the after arm's git objects whatever the dispatch selected, the run starts no arm and
+  succeeds `Compare Cannot Start: compare-tool-not-granted`, which releases the hold like a
+  refusal (agent rule; Basis: the
+  [pr-verify finding on #19972](https://github.com/melodic-software/claude-code-plugins/pull/19972)
+  that a caller-chosen subset must not lift the hold). When only the cases that `cases`, or a
+  `case` with no glob, names are all dropped that way, it succeeds
+  `Compare Cannot Start: compare-selection-not-granted`, which keeps the hold. pr-merge's release step lifts the eval hold only when, for every plugin whose skill, agent or
   context text the PR changes (or, when it changes none, every plugin it changes), the newest compare run at the current head since the label was last
   added that names that plugin as its target is such a run, read back under the same checks as a
   compare record; a refusal for one plugin never lifts a hold over another plugin's cut. It comments
-  `<!-- eval-hold-released head=<sha> cannot-start=compare-refused run=<run ids> -->`. A missing
+  `<!-- eval-hold-released head=<sha> cannot-start=<cause> run=<run ids> -->`. A missing
   record alone keeps the hold, and so do a PR file list that does not read in full and, for a
   plugin, an older run at that head since the label that failed its `Compare Verdict` (a LOSS or
   VOID), is still going, or was re-run
@@ -161,7 +170,7 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
 - The session that merged the PR dispatches that run, states its cost first and watches it; it
   fixes or reverts a failing case. With no live session, the next session that takes up the PR's
   follow-up does (Q57). The merged PRs that owe their run are those whose comments contain the
-  text `cannot-start=compare-refused`; read comment bodies for it, since GitHub search splits the
+  text `cannot-start=compare-`; read comment bodies for it, since GitHub search splits the
   marker into words and matches far more.
 - An eval-pair record names one head. A push before the hold releases needs a new compare run (Q58).
 - Every eval run reads only the `EVALS` role's secrets, `EVALS_CLAUDE_API_KEY` and

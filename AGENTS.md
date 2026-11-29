@@ -92,7 +92,9 @@ the current head: `plugins/source-control/skills/pull-request/reference/merge.md
 Filing issues for a review summary's advisories is paused until open issues reach zero: list each
 under `## Follow-ups` in the PR body, starting `Pre-existing (advisory):` (source-control
 `reference/review-discipline.md` D4.6; review threads keep their D4.6 route). When the pause
-lifts, one sweep files each marked entry from merged PRs' bodies and review summaries.
+lifts, one sweep reads each marked entry from merged PRs' bodies and review summaries, checks it
+against main, drops fixed or superseded ones, merges duplicates, and files one issue per PR title
+scope (unscoped titles share one) with `- [ ]` criteria, never one issue per entry.
 `## Follow-ups` holds only those entries, and `ci-status` reports a bullet there without the
 marker: a follow-up that is not a review advisory gets its own heading or a filed issue.
 

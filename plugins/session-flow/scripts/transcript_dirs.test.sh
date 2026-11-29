@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/session-flow/scripts/transcript_sources.py
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_CODE_PROJECT_DIR_NAME
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -7,8 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/transcript_dirs.sh"
 
 case "$(uname -s)" in
-MINGW* | MSYS* | CYGWIN*) WINHOST=1 ;;
-*) WINHOST=0 ;;
+  MINGW* | MSYS* | CYGWIN*) WINHOST=1 ;;
+  *) WINHOST=0 ;;
 esac
 if [[ "$WINHOST" -eq 1 ]] && ! command -v cygpath >/dev/null 2>&1; then
   echo "SKIP: a Windows bash without cygpath; the script cannot form Windows paths here"
@@ -28,12 +29,12 @@ if [[ "$WINHOST" -eq 1 ]]; then
   )"
 else
   case "$T" in
-  /tmp/*) base="-tmp-${T#/tmp/}" ;;
-  /private/tmp/*) base="-private-tmp-${T#/private/tmp/}" ;;
-  *)
-    echo "SKIP: the temp dir resolved outside /tmp ($T)"
-    exit 0
-    ;;
+    /tmp/*) base="-tmp-${T#/tmp/}" ;;
+    /private/tmp/*) base="-private-tmp-${T#/private/tmp/}" ;;
+    *)
+      echo "SKIP: the temp dir resolved outside /tmp ($T)"
+      exit 0
+      ;;
   esac
   NOCYG="$T/nocyg"
   mkdir -p "$NOCYG"

@@ -443,6 +443,16 @@ GH_REPO=example-org/app LABEL="GH_REPO" run "$WC" --pr 7
 assert_contains "GH_REPO: the pull request is read from GH_REPO's repository" "$(cat "$FAKE/calls")" "api repos/example-org/app/pulls/7"
 expect "GH_REPO: head_sha read" head_sha "$SHA"
 
+SEAM_PATH="$WORKDIR/seam-path"
+mkdir -p "$SEAM_PATH"
+printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM_PATH/gh"
+chmod +x "$SEAM_PATH/gh"
+cp -p "$SHIM/gh" "$WORKDIR/gh-on-seam"
+reset_fake "$SHA"
+SOURCE_CONTROL_GH="$WORKDIR/gh-on-seam" PATH="$SEAM_PATH:$PATH" LABEL="SOURCE_CONTROL_GH" run "$WC" --pr 7 --repo example-org/app
+assert_contains "SOURCE_CONTROL_GH: the named gh read the pull request" "$(cat "$FAKE/calls")" "api repos/example-org/app/pulls/7"
+expect "SOURCE_CONTROL_GH: head_sha read while the gh on PATH fails" head_sha "$SHA"
+
 reset_fake "$SHA"
 LABEL="--dir" run "$WORKDIR" --pr 7 --dir "$WC"
 assert_contains "--dir: the pull request is read from the checkout's repository" "$(cat "$FAKE/calls")" "api repos/example-org/app/pulls/7"

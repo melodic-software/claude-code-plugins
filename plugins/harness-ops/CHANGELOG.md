@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.4.9] - 2026-11-29
+
+### Fixed
+
+- `plugins` reset `clean` reads the `claude plugin install --json` result line instead of the last output line, so a command-source plugin shows its declared command and asks before reinstalling instead of being counted as a failure.
+
 ## [11.4.8] - 2026-11-29
 
 ### Changed

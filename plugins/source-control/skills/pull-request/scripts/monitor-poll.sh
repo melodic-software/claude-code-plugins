@@ -2,6 +2,8 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 THREADS_SCRIPT="$SCRIPT_DIR/../../../scripts/source-control-review-threads"
+# shellcheck source=../../../lib/gh.sh
+source "$SCRIPT_DIR/../../../lib/gh.sh"
 
 usage() {
   cat >&2 <<'EOF'

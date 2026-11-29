@@ -3584,8 +3584,9 @@ over the trusted-actor list's people at the head, run as `node merge-holds.mjs l
    lift if an approval landed meanwhile. A lanes App baseline-only change (`native-baseline`) posts
    success. An `already-judged` skip re-posts the head's own judged verdict, lift included, only
    while the head has no `pr-verify` status (the combined status endpoint's latest per context);
-   every other skip posts nothing. A run the lanes kill switch stopped posts nothing until
-   `maintenance-reconcile-lost-runs` re-runs it, as the kill-switch clear text below says.
+   every other skip posts nothing, and the job skips without a runner. A run the lanes kill switch
+   stopped posts nothing until `maintenance-reconcile-lost-runs` re-runs it, as the kill-switch
+   clear text below says.
 2. `ci-status` on `pull_request`, for an author pr-verify does not judge (above): success,
    `author not judged (merge.verify-authors: <value>)`. A post that fails turns `CI Status` red.
 3. `pr-dispatch-feedback.yml`'s `lift-verify-fail` job, after `pr-review-approved.yml` relays an

@@ -327,9 +327,7 @@ class _ShellComments:
         self.pending: list[tuple[str, bool]] = []
         self.lost: tuple[int, int] | None = None
 
-    def tokens(self) -> list:
-        from pygments.token import Comment, String, Text
-
+    def spans_sorted(self) -> list[tuple[str, int, int]]:
         at = 0
         if self.s.startswith("#!"):
             at = self._line_end(0)
@@ -348,13 +346,18 @@ class _ShellComments:
             start, resume = self.lost
             self.spans = [span for span in self.spans if span[1] < start]
             at = resume if resume > at else min(self._line_end(at) + 1, self.n)
+        return sorted(self.spans, key=lambda span: span[1])
+
+    def tokens(self) -> list:
+        from pygments.token import Comment, String, Text
+
         kinds = {
             "hashbang": Comment.Hashbang,
             "comment": Comment.Single,
             "heredoc": String,
         }
         out, at = [], 0
-        for kind, start, end in sorted(self.spans, key=lambda span: span[1]):
+        for kind, start, end in self.spans_sorted():
             if start > at:
                 out.append((Text, self.s[at:start]))
             out.append((kinds[kind], self.s[start:end]))

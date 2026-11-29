@@ -127,10 +127,13 @@ that call no model, so they cost no tokens:
 - *Cache miss*: cache tokens a turn wrote beyond the context growth the next `session.measure`
   reports count as rewritten; past `observer_cache_miss_tokens`, the cause is compaction, idle
   past the cache lifetime (5 minutes, or 60 once a 1-hour cache write is seen; the larger of the
-  gap before the turn and the longest gap between two of its steps), a model switch, or else a
-  prefix change. An account switch is not detected and counts as a prefix change. Compaction and
-  idle misses are recorded, not shown; the first turn of a session, or after `/clear` or a resume,
-  never counts, and each cause is shown once a session.
+  gap before the turn and the longest gap between two of its steps), an account switch, a model
+  switch, or else a prefix change. An account switch is a change in the organization the
+  transcript's latest `credential_org` entry names: at each turn's end the observer reads only the
+  transcript's new lines and compares the id in memory, never recording it; an unreadable
+  transcript leaves the cause a prefix change. Compaction, idle and account-switch misses are
+  recorded, not shown; the first turn of a session, or after `/clear` or a resume, never counts,
+  and each cause is shown once a session.
 - *Slow tool*: `tool.run` times each call; a tool (a Bash command by its first two words) that runs
   past `observer_tool_slow_seconds` `observer_tool_repeat` times is reported once.
 - *Loop*: a tool (keyed the same way) whose call fails `observer_loop_repeat` times in a row with

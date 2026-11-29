@@ -17,7 +17,7 @@ export const MAX_SUITES = 20;
 export const MAX_TRACE_BYTES = 1024 * 1024;
 export const JOB_PAGES = 10;
 export const REQUIRED_WORKFLOW = ".github/workflows/pr-require-checks.yml";
-export const TRACE_JOB = "Test Selection";
+export const TRACE_JOB = "Test Bash";
 export const TRACE_STEP = "Trace the changed suites";
 const TRACE_SHARD = new RegExp(`^${TRACE_JOB}(?: \\(\\d+\\))?$`);
 export const ACCEPTED_VERDICT = /^(selects |unmapped: )/;
@@ -44,7 +44,7 @@ function failedAtTrace(job) {
     return false;
   }
   const at = job.steps.findIndex((step) => step?.conclusion === "failure");
-  return at !== -1 && job.steps[at].name === TRACE_STEP && job.steps.slice(0, at).every((step) => PASSED_STEP.has(step?.conclusion));
+  return at !== -1 && job.steps[at].name === TRACE_STEP && job.steps.every((step, index) => index === at || PASSED_STEP.has(step?.conclusion));
 }
 
 class TraceError extends Error {}

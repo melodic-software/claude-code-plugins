@@ -1,5 +1,17 @@
 # Changelog: session-flow plugin
 
+## [10.16.0] - 2026-11-29
+
+### Added
+
+- The shared chat surface resolver, `lib/chat-surface.sh`, which prints `terminal`, `desktop`, `web` or `mobile` for the session (override with the `CHAT_SURFACE` environment variable), and the shared phone formatting rules in `reference/chat-surface/mobile.md`.
+
+## [10.15.7] - 2026-11-29
+
+### Fixed
+
+- `audit-sessions`: editing only comments, docstrings or formatting in the collector's inputs no longer changes `collector_digest`, so it no longer forces a full re-read of every transcript. The digest now hashes a normalized form of each input: a Python file's AST without docstrings, the gitleaks rules JSON re-serialized with sorted keys, and `lib/state-key.sh` without blank and comment-only lines. A code change to any input still changes the digest, and `--force` still re-reads every session. Every stored digest changes once with this release, so the next collect on each machine re-reads every transcript one more time. Upgrading the Python that runs collect can change the AST dump and so the digest, costing one more re-read.
+
 ## [10.15.6] - 2026-11-29
 
 ### Changed
