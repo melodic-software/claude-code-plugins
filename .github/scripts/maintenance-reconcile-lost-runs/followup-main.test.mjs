@@ -6,8 +6,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { REVIEW_STOP_NOTE, REVIEW_STOP_STEP } from "./reconcile.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { verifyMissingLine } from "../pr-merge/merge-holds.mjs";
+import { REVIEW_STOP_NOTE, REVIEW_STOP_STEP } from "./reconcile.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./reconcile.mjs", import.meta.url));
 const STATUS = readFileSync(new URL("./fixtures/components.json", import.meta.url), "utf8");
@@ -34,7 +35,7 @@ const run = (id, workflowPath, { conclusion, status = "completed", jobs }) => ({
   head_repository: { full_name: REPO },
   jobs,
 });
-const redChecks = (status) =>
+const redChecks = (status, extraNotes = []) =>
   run(101, CHECKS, {
     conclusion: "failure",
     status,
@@ -46,7 +47,7 @@ const redChecks = (status) =>
         status: "completed",
         conclusion: "failure",
         steps: [],
-        notes: [{ annotation_level: "failure", message: `'pr-review / claude-review-status' did not run on ${HEAD} (https://github.com/o/r/actions/runs/1): ${REVIEW_STOP_NOTE}.` }],
+        notes: [{ annotation_level: "failure", message: `'pr-review / claude-review-status' did not run on ${HEAD} (https://github.com/o/r/actions/runs/1): ${REVIEW_STOP_NOTE}.` }, ...extraNotes],
       },
     ],
   });
@@ -185,6 +186,28 @@ test("a follow-up tick run as the workflow runs it exits 0 and plans the queued 
   );
   assert.equal(plan.failed, 0);
   assert.ok(calls.includes(`GET /repos/${REPO}/actions/runs?head_sha=${HEAD}&per_page=100`), "the queued head is read through the stand-in");
+});
+
+test("a follow-up tick re-runs the queued reviews when ci-status also holds for the head's missing pr-verify verdict", async () => {
+  const hold = { annotation_level: "failure", message: verifyMissingLine(1, HEAD) };
+  const result = await planStep(queued, [redChecks("completed", [hold]), deferredReview(201, REVIEW, reset(-600)), deferredReview(301, SECURITY_REVIEW, reset(-600))]);
+  exitedZero(result);
+  assert.deepEqual(notices(result.stdout), ["::notice title=reconcile::reconcile follow-up tick: 2 queued, 2 re-run"]);
+  assert.deepEqual(
+    result.plan.items.map((item) => item.id),
+    [201, 301],
+  );
+});
+
+test("a follow-up tick leaves the queued reviews to the full pass when the other review lane hit an outage", async () => {
+  const lane = {
+    annotation_level: "failure",
+    message: `'pr-review-security / claude-security-review-status' did not run on ${HEAD} (https://github.com/o/r/actions/runs/301): GitHub Actions or npm listed an outage on its status page when it started. Within 24 hours of the run, the lost-run reconciler re-runs its failed jobs once, as soon as neither lists an outage and GitHub Actions is operational. Once that review passes, its dispatch re-runs this ci-status job under the reconciler's record, so pr-verify accepts it; if that re-run does not come, a person re-runs this ci-status job, not the review run; after 24 hours, push to the head.`,
+  };
+  const result = await planStep(queued, [redChecks("completed", [lane]), deferredReview(201, REVIEW, reset(-600)), deferredReview(301, SECURITY_REVIEW, reset(-600))]);
+  exitedZero(result);
+  assert.deepEqual(notices(result.stdout), ["::notice title=reconcile::reconcile follow-up tick: 2 queued, 0 re-run"]);
+  assert.match(result.stdout, /reconcile: #1: checks run 101 failed on more than a review stop; the next full pass decides its reviews/);
 });
 
 test("a follow-up tick with an empty queue exits 0, reads no GitHub route and plans nothing", async () => {
