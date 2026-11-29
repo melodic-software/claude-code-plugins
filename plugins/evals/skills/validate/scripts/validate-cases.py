@@ -423,6 +423,7 @@ def _read_block_scalar(lines, index, parent, header):
     digit = header.group("indent_a") or header.group("indent_b")
     chomp = header.group("chomp_a") or header.group("chomp_b") or ""
     content_indent = parent + int(digit) if digit else None
+    leading_width = 0
     end = index
     while end < len(lines):
         line = lines[end]
@@ -431,9 +432,13 @@ def _read_block_scalar(lines, index, parent, header):
             if content_indent is None:
                 if width <= parent:
                     break
+                if leading_width > width:
+                    raise ParseError("block scalar")
                 content_indent = width
             elif width < content_indent:
                 break
+        elif content_indent is None:
+            leading_width = max(leading_width, len(line))
         end += 1
     if content_indent is None:
         return "", end

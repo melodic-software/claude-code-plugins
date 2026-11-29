@@ -193,17 +193,19 @@ The load-time FAIL findings match what the binary rejects when it loads a case, 
   one value.
 
 The `plugins` check takes the plugin under evaluation as the nearest directory at or above the
-suite with a plugin manifest, else the suite's parent. A second plugin elsewhere under that root,
-outside the eval directory, loads; one inside the eval directory loads only from a subdirectory of
-the case's own directory, so a stub shared between cases does not load.
+suite with a plugin manifest, else the suite's parent. It passes a second plugin under that root
+and outside the eval directory, and fails one inside the eval directory that is not in a
+subdirectory of the case's own directory, such as a stub shared between cases.
 
-- **Pointer**: the CLI's load refusal for a `plugins` entry outside its containment root, in the
-  "Run the plugin eval" step log of
+- **Pointer**: the `plugins` field in
+  <https://code.claude.com/docs/en/plugin-evals#prompt-md-fields>; the CLI's load refusal
+  for a `plugins` entry outside its containment root, in the "Run the plugin eval" step log of
   <https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524>; its refusal
   of a stub shared between cases, in the Fix section of
-  <https://github.com/melodic-software/claude-code-plugins/pull/13376>; the case loader of Claude
-  Code 2.1.332, which applies that refusal only to entries under the eval directory.
-- **As of**: 2026-11-29
+  <https://github.com/melodic-software/claude-code-plugins/pull/13376>; the loader evidence for
+  entries outside the eval directory, in the `check_plugins` docstring of
+  `scripts/validate-cases.py`.
+- **As of**: 2026-11-04
 - **Recheck trigger**: a Claude Code release that changes that refusal message or how the
   containment root is chosen.
 

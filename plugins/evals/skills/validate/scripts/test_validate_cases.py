@@ -2140,10 +2140,13 @@ def load_validator():
     return module
 
 
+VALIDATOR = load_validator()
+
+
 class BlockScalars(unittest.TestCase):
     """Expected values are the YAML 1.2.2 spec's, chapter 8.1."""
 
-    parse = staticmethod(load_validator().parse_yaml)
+    parse = staticmethod(VALIDATOR.parse_yaml)
 
     def test_chomping_indicators(self):
         self.assertEqual(
@@ -2176,6 +2179,13 @@ class BlockScalars(unittest.TestCase):
             {"value": "  indented\nbase\n"},
             self.parse("value: |2\n    indented\n  base\n"),
         )
+
+    def test_leading_blank_line_wider_than_the_content_fails_closed(self):
+        with self.assertRaises(VALIDATOR.ParseError):
+            self.parse("pattern: |-\n    \n  ok\n")
+
+    def test_leading_blank_lines_no_wider_than_the_content_load(self):
+        self.assertEqual({"pattern": "\nok\n"}, self.parse("pattern: |\n  \n  ok\n"))
 
     def test_block_scalar_inside_a_grader_list_entry(self):
         self.assertEqual(
