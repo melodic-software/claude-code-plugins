@@ -183,10 +183,10 @@ done
 want="$(cd "$f" && use_lib && for path in "${paths[@]}"; do reference HEAD~1 HEAD "$path"; done)"
 got="$(cd "$f" && use_lib && answer HEAD~1 HEAD "${paths[@]}")"
 if [[ "$got" == "$want" ]]; then ok "compare_newest matches the per-file pipelines on every case at once"; else fail "compare_newest on every case: want '$want', got '$got'"; fi
-clean=(a/.claude-plugin/plugin.json b/.claude-plugin/plugin.json c/.claude-plugin/plugin.json d/.claude-plugin/plugin.json e/.claude-plugin/plugin.json h/.claude-plugin/plugin.json x/CHANGELOG.md z/CHANGELOG.md)
+clean=(a/.claude-plugin/plugin.json b/.claude-plugin/plugin.json c/.claude-plugin/plugin.json d/.claude-plugin/plugin.json e/.claude-plugin/plugin.json h/.claude-plugin/plugin.json)
 : >"$calls"
 (cd "$f" && use_lib && changelog_fragments::compare_newest HEAD~1 HEAD "${clean[@]}")
-expect_rc "well-formed manifests and CHANGELOGs are read with one git start" 1 "$(wc -l <"$calls")"
+expect_rc "well-formed manifests are read with one git start" 1 "$(wc -l <"$calls")"
 : >"$calls"
 (cd "$f" && use_lib && changelog_fragments::existing_at HEAD~1 keep a/.claude-plugin/plugin.json d/.claude-plugin/plugin.json nope)
 expect_rc "existing_at reads every path with one git start" 1 "$(wc -l <"$calls")"

@@ -89,62 +89,53 @@ _CF_COMPARE_JQ='
       | if ($v | type) != "string" or ($v | contains("\u0000")) then fallback else . end
       | [($v | sub("\n+$"; "")), (del(.version) | canon | tojson)]
     end;
-  def newest:
-    if . == null then ""
-    elif contains("\u0000") then fallback
-    else first(splits("\n") | sub("\r$"; "") | capture("^##[ \t]+\\[?(?<v>[0-9]+(\\.[0-9]+)+)").v) // ""
-    end;
-  ($kinds | split("")) as $k
-  | reduce inputs as $l ({need: 0, buf: "", docs: []};
-      if ($l | contains("�")) then fallback
-      elif .need > 0 then
-        .buf += $l + "\n"
-        | .need -= (($l | utf8bytelength) + 1)
-        | if .need < 0 then fallback
-          elif .need == 0 then .docs += [.buf[:-1]] | .buf = ""
-          else . end
-      elif ($l | test("^[0-9a-f]+ blob [0-9]+$")) then .need = (($l | split(" ")[2] | tonumber) + 1)
-      elif ($l | endswith(" missing")) then .docs += [null]
-      else fallback end)
-  | if .need != 0 or (.docs | length) != 2 * ($k | length) then fallback else .docs end
+  reduce inputs as $l ({need: 0, buf: "", docs: []};
+    if ($l | contains("�")) then fallback
+    elif .need > 0 then
+      .buf += $l + "\n"
+      | .need -= (($l | utf8bytelength) + 1)
+      | if .need < 0 then fallback
+        elif .need == 0 then .docs += [.buf[:-1]] | .buf = ""
+        else . end
+    elif ($l | test("^[0-9a-f]+ blob [0-9]+$")) then .need = (($l | split(" ")[2] | tonumber) + 1)
+    elif ($l | endswith(" missing")) then .docs += [null]
+    else fallback end)
+  | if .need != 0 or (.docs | length) != 2 * $n then fallback else .docs end
   | . as $docs
-  | (range(0; $k | length) as $i
-      | if $k[$i] == "m" then
-          ($docs[2 * $i] | manifest) as $a | ($docs[2 * $i + 1] | manifest) as $b
-          | "\($a[0] != $b[0]) \($a[1] != $b[1])"
-        else "\(($docs[2 * $i] | newest) != ($docs[2 * $i + 1] | newest)) false" end),
+  | (range(0; $n) as $i
+      | ($docs[2 * $i] | manifest) as $a | ($docs[2 * $i + 1] | manifest) as $b
+      | "\($a[0] != $b[0]) \($a[1] != $b[1])"),
     "ok"
 '
 
 # shellcheck disable=SC2034 # CF_* are read by the sourcing script
 changelog_fragments::compare_newest() {
-  local from="$1" to="$2" path kinds="" input="" out moved reshaped
-  local -a paths
+  local from="$1" to="$2" path input="" out moved reshaped
+  local -a manifests=()
   shift 2
   declare -gA CF_MOVED=() CF_RESHAPED=()
-  (($#)) || return 0
-  paths=("$@")
   for path; do
-    if [[ "$path" == */plugin.json ]]; then kinds+=m; else kinds+=c; fi
-    input+="$from:$path"$'\n'"$to:$path"$'\n'
+    if [[ "$path" == */plugin.json ]]; then
+      manifests+=("$path")
+      input+="$from:$path"$'\n'"$to:$path"$'\n'
+    elif [[ "$(git show "$from:$path" 2>/dev/null | changelog_fragments::newest_version -)" != "$(git show "$to:$path" 2>/dev/null | changelog_fragments::newest_version -)" ]]; then
+      CF_MOVED["$path"]=1
+    fi
   done
-  if [[ "${paths[*]}" != *$'\n'* ]] &&
-    out="$(git cat-file --batch <<<"${input%$'\n'}" 2>/dev/null | jq -nrR --arg kinds "$kinds" "$_CF_COMPARE_JQ" 2>/dev/null)" &&
-    [[ "$out" == ok || "$out" == *$'\n'ok ]]; then
-    for path; do
-      read -r moved reshaped || return 2
+  ((${#manifests[@]})) || return 0
+  if [[ "${manifests[*]}" != *$'\n'* ]] &&
+    out="$(git cat-file --batch <<<"${input%$'\n'}" 2>/dev/null | jq -nrR --argjson n "${#manifests[@]}" "$_CF_COMPARE_JQ" 2>/dev/null)" &&
+    [[ "$out" == *$'\n'ok ]]; then
+    for path in "${manifests[@]}"; do
+      read -r moved reshaped
       [[ "$moved" == false ]] || CF_MOVED["$path"]=1
       [[ "$reshaped" == false ]] || CF_RESHAPED["$path"]=1
     done <<<"$out"
     return 0
   fi
-  for path; do
-    if [[ "$path" == */plugin.json ]]; then
-      [[ "$(_cf_manifest_version "$from" "$path")" == "$(_cf_manifest_version "$to" "$path")" ]] || CF_MOVED["$path"]=1
-      [[ "$(_cf_manifest_sans_version "$from" "$path")" == "$(_cf_manifest_sans_version "$to" "$path")" ]] || CF_RESHAPED["$path"]=1
-    elif [[ "$(git show "$from:$path" 2>/dev/null | changelog_fragments::newest_version -)" != "$(git show "$to:$path" 2>/dev/null | changelog_fragments::newest_version -)" ]]; then
-      CF_MOVED["$path"]=1
-    fi
+  for path in "${manifests[@]}"; do
+    [[ "$(_cf_manifest_version "$from" "$path")" == "$(_cf_manifest_version "$to" "$path")" ]] || CF_MOVED["$path"]=1
+    [[ "$(_cf_manifest_sans_version "$from" "$path")" == "$(_cf_manifest_sans_version "$to" "$path")" ]] || CF_RESHAPED["$path"]=1
   done
 }
 
