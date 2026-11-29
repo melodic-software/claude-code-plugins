@@ -10075,7 +10075,8 @@ for (const stage of ["generate", "triage"]) {
 
 test("maintenance-scan-architecture-find.yml: key, subscription and fallback legs each reach the launcher with one credential", () => {
   const { jobs } = workflow("maintenance-scan-architecture-find.yml");
-  const leg = workflow("maintenance-scan-architecture-find-leg.yml").jobs.leg;
+  const legDoc = workflow("maintenance-scan-architecture-find-leg.yml");
+  const leg = legDoc.jobs.leg;
   const ids = ["find-candidates", "find-candidates-subscription", "find-candidates-fallback"];
   const legStep = (id) => leg.steps.find((s) => s.id === id);
   const run = legStep("run");
@@ -10084,14 +10085,17 @@ test("maintenance-scan-architecture-find.yml: key, subscription and fallback leg
   assert.equal(run.with["fallback-ready"], "${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}");
   assert.equal(run.with["fallback-token"], "${{ inputs.leg == 'fallback' && secrets.credential || '' }}");
   assert.deepEqual(leg.permissions, { contents: "read" }, "the leg holds no write grant");
-  const readers = leg.steps.filter((s) => JSON.stringify(s).includes("secrets."));
+  assert.equal(secretRefs({ env: legDoc.env }).size, 0, "the leg workflow env reads no secret");
+  const { steps, ...legWithoutSteps } = leg;
+  assert.equal(secretRefs(legWithoutSteps).size, 0, "the leg job reads no secret outside its steps");
+  const readers = steps.filter((s) => secretRefs(s).size > 0);
   assert.deepEqual(readers.map((s) => s.id), ["credential-key", "credential-subscription", "credential-fallback", "run"], "only the launcher and the presence checks read a secret");
   for (const name of ["key", "subscription", "fallback"]) {
     const check = legStep(`credential-${name}`);
     assert.equal(check.with.leg, name);
     assert.equal(check.if, `steps.models.outcome == 'success' && inputs.leg == '${name}'`);
     assert.equal(check.with["credential-set"], "${{ secrets.credential != '' }}");
-    assert.equal(Object.values(check.with).filter((v) => String(v).includes("secrets.")).length, 1, `credential-${name} reads only the presence of its credential`);
+    assert.equal(Object.values(check.with).filter((v) => secretRefs(String(v)).size > 0).length, 1,`credential-${name} reads only the presence of its credential`);
   }
   assert.ok(!JSON.stringify(leg).includes("secrets.AUTOMATIONS_") && !JSON.stringify(leg).includes("secrets.FALLBACK_"), "the leg names no secret but its own credential");
   assert.deepEqual(
