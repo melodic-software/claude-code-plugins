@@ -10,17 +10,17 @@ baseline=""
 newer=""
 while (($#)); do
   case "$1" in
-  --baseline)
-    (($# >= 2)) || usage
-    baseline="$2"
-    shift 2
-    ;;
-  -*) usage ;;
-  *)
-    [[ -z "$newer" ]] || usage
-    newer="$1"
-    shift
-    ;;
+    --baseline)
+      (($# >= 2)) || usage
+      baseline="$2"
+      shift 2
+      ;;
+    -*) usage ;;
+    *)
+      [[ -z "$newer" ]] || usage
+      newer="$1"
+      shift
+      ;;
   esac
 done
 [[ -n "$newer" ]] || usage

@@ -39,29 +39,29 @@ worktree_root="${PREFLIGHT_WORKTREE_ROOT:-}"
 project_root="${PREFLIGHT_PROJECT_ROOT:-}"
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --count) mode="count" ;;
-  --worktree-root | --project-root)
-    [[ "$#" -gt 1 ]] || {
-      echo "ERROR: $1 requires a path" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --count) mode="count" ;;
+    --worktree-root | --project-root)
+      [[ "$#" -gt 1 ]] || {
+        echo "ERROR: $1 requires a path" >&2
+        exit 2
+      }
+      if [[ "$1" == "--worktree-root" ]]; then
+        worktree_root="$2"
+      else
+        project_root="$2"
+      fi
+      shift
+      ;;
+    --worktree-root=*) worktree_root="${1#*=}" ;;
+    --project-root=*) project_root="${1#*=}" ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
       exit 2
-    }
-    if [[ "$1" == "--worktree-root" ]]; then
-      worktree_root="$2"
-    else
-      project_root="$2"
-    fi
-    shift
-    ;;
-  --worktree-root=*) worktree_root="${1#*=}" ;;
-  --project-root=*) project_root="${1#*=}" ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    exit 2
-    ;;
+      ;;
   esac
   shift
 done
@@ -87,25 +87,25 @@ norm_path() {
     home="${home%\\}"
     # shellcheck disable=SC2088  # the literal ~ arms are patterns being matched, not paths to expand
     case "$p" in
-    "~") p="$home" ;;
-    "~/"* | "~\\"*) p="$home/${p:2}" ;;
-    *) ;;
+      "~") p="$home" ;;
+      "~/"* | "~\\"*) p="$home/${p:2}" ;;
+      *) ;;
     esac
   fi
   p="${p//\\//}"
   case "$p" in
-  [A-Za-z]:/*)
-    p="${p,,}"
-    p="/${p%%:*}${p#*:}"
-    ;;
-  /[A-Za-z]/*)
-    p="${p,,}"
-    ;;
-  *) ;;
+    [A-Za-z]:/*)
+      p="${p,,}"
+      p="/${p%%:*}${p#*:}"
+      ;;
+    /[A-Za-z]/*)
+      p="${p,,}"
+      ;;
+    *) ;;
   esac
   case "$p" in
-  ?*/) p="${p%/}" ;;
-  *) ;;
+    ?*/) p="${p%/}" ;;
+    *) ;;
   esac
   NORM_OUT="$p"
 }
@@ -162,8 +162,8 @@ resolve_main_root() {
   cand="$(GIT_DIR="$main_gitdir" git config --get core.worktree 2>/dev/null | tr -d '\r')"
   if [[ -n "$cand" ]]; then
     case "$cand" in
-    /* | [A-Za-z]:[/\\]*) ;;
-    *) cand="$main_gitdir/$cand" ;;
+      /* | [A-Za-z]:[/\\]*) ;;
+      *) cand="$main_gitdir/$cand" ;;
     esac
     cand="$(cd "$cand" 2>/dev/null && pwd)"
     if accept_main_worktree "$cand"; then
@@ -196,12 +196,12 @@ detect_layout() {
   local cur_uid tag entry owner root_n home_n root_p home_p
   [[ -n "$uname_s" ]] || layout_reason="the platform (uname -s) is unreadable"
   case "$uname_s" in
-  MINGW* | MSYS* | CYGWIN*)
-    layout="per-worktree"
-    layout_causes="Windows"
-    return 0
-    ;;
-  *) ;;
+    MINGW* | MSYS* | CYGWIN*)
+      layout="per-worktree"
+      layout_causes="Windows"
+      return 0
+      ;;
+    *) ;;
   esac
   if [[ -n "$home" ]]; then
     norm_path "$main_root"
@@ -218,33 +218,33 @@ detect_layout() {
   fi
   cur_uid="${PREFLIGHT_UID:-$(id -u 2>/dev/null)}"
   case "$cur_uid" in
-  "" | *[!0-9]*) layout_reason="the current user id is unreadable ('$cur_uid')" ;;
-  *)
-    for tag in ROOT GIT CLAUDE; do
-      case "$tag" in
-      ROOT) entry="$main_root" owner="${PREFLIGHT_OWNER_ROOT:-}" ;;
-      GIT) entry="$main_root/.git" owner="${PREFLIGHT_OWNER_GIT:-}" ;;
-      *) entry="$main_root/.claude" owner="${PREFLIGHT_OWNER_CLAUDE:-}" ;;
-      esac
-      if [[ ! -e "$entry" ]]; then
-        [[ "$tag" == "CLAUDE" ]] && continue
-        layout_reason="'$entry' does not exist, so its owner cannot be read"
-        continue
-      fi
-      if [[ -z "$owner" ]]; then
-        # portability-ok: GNU-first rung of a dual-dialect ladder; the BSD -f spelling is the || fallback, and a non-numeric owner falls to "unknown"
-        owner="$(stat -c %u "$entry" 2>/dev/null || stat -f %u "$entry" 2>/dev/null)"
-      fi
-      case "$owner" in
-      "" | *[!0-9]*) layout_reason="the owner of '$entry' is unreadable" ;;
-      "$cur_uid") ;;
-      *)
-        layout_causes="${layout_causes:+$layout_causes, }root, .git or .claude not owned by the user"
-        break
-        ;;
-      esac
-    done
-    ;;
+    "" | *[!0-9]*) layout_reason="the current user id is unreadable ('$cur_uid')" ;;
+    *)
+      for tag in ROOT GIT CLAUDE; do
+        case "$tag" in
+          ROOT) entry="$main_root" owner="${PREFLIGHT_OWNER_ROOT:-}" ;;
+          GIT) entry="$main_root/.git" owner="${PREFLIGHT_OWNER_GIT:-}" ;;
+          *) entry="$main_root/.claude" owner="${PREFLIGHT_OWNER_CLAUDE:-}" ;;
+        esac
+        if [[ ! -e "$entry" ]]; then
+          [[ "$tag" == "CLAUDE" ]] && continue
+          layout_reason="'$entry' does not exist, so its owner cannot be read"
+          continue
+        fi
+        if [[ -z "$owner" ]]; then
+          # portability-ok: GNU-first rung of a dual-dialect ladder; the BSD -f spelling is the || fallback, and a non-numeric owner falls to "unknown"
+          owner="$(stat -c %u "$entry" 2>/dev/null || stat -f %u "$entry" 2>/dev/null)"
+        fi
+        case "$owner" in
+          "" | *[!0-9]*) layout_reason="the owner of '$entry' is unreadable" ;;
+          "$cur_uid") ;;
+          *)
+            layout_causes="${layout_causes:+$layout_causes, }root, .git or .claude not owned by the user"
+            break
+            ;;
+        esac
+      done
+      ;;
   esac
   if [[ -n "$layout_causes" ]]; then
     layout="per-worktree"
@@ -291,15 +291,15 @@ verb_in_rules() {
   while IFS= read -r rule; do
     [[ -n "$rule" ]] || continue
     case "$rule" in
-    "Bash("*")") inner="${rule#Bash(}" ;;
-    "PowerShell("*")") inner="${rule#PowerShell(}" ;;
-    *) continue ;;
+      "Bash("*")") inner="${rule#Bash(}" ;;
+      "PowerShell("*")") inner="${rule#PowerShell(}" ;;
+      *) continue ;;
     esac
     inner="${inner%)}"
     if [[ "$mode" != "bare-exact-only" ]]; then
       case "$inner" in
-      "$verb "'*' | "$verb:"'*') return 0 ;;
-      *) ;;
+        "$verb "'*' | "$verb:"'*') return 0 ;;
+        *) ;;
       esac
     fi
     if [[ "$mode" == "bare" || "$mode" == "bare-exact-only" ]]; then
@@ -326,8 +326,8 @@ dir_covered() {
     [[ "$entry" == "/" || "$entry" == "" ]] && return 0
     [[ "$want" == "$entry" ]] && return 0
     case "$want" in
-    "$entry"/*) return 0 ;;
-    *) ;;
+      "$entry"/*) return 0 ;;
+      *) ;;
     esac
   done <<DIRS
 $ALL_ADDDIRS

@@ -31,22 +31,22 @@ die() {
 PR="" REPO="" UNATTENDED=false
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --unattended)
-    UNATTENDED=true
-    shift
-    ;;
-  --repo)
-    (($# >= 2)) || die 1 "--repo needs a value"
-    REPO="$2"
-    shift 2
-    ;;
-  -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
-  *)
-    [[ -z "$PR" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
-    PR="$1"
-    shift
-    ;;
+    -h | --help) usage ;;
+    --unattended)
+      UNATTENDED=true
+      shift
+      ;;
+    --repo)
+      (($# >= 2)) || die 1 "--repo needs a value"
+      REPO="$2"
+      shift 2
+      ;;
+    -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
+    *)
+      [[ -z "$PR" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
+      PR="$1"
+      shift
+      ;;
   esac
 done
 [[ "$PR" =~ ^[0-9]+$ ]] || die 1 "a pull request number is required (use --help)"

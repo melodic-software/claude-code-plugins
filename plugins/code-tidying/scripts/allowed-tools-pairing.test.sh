@@ -10,7 +10,7 @@ SKILLS=(tidy audit-dead-code remove-comments tidy-diff)
 
 expected_granted() {
   case "$1" in
-  *) echo "" ;;
+    *) echo "" ;;
   esac
 }
 

@@ -316,9 +316,31 @@ test("upstream-apply-changelog.yml: every resolve-config step resolves on schedu
   const dir = tempDir("upstream-resolve-");
   const eventPath = join(dir, "event.json");
   writeFileSync(eventPath, "{}");
-  const steps = Object.values(workflow("upstream-apply-changelog.yml").jobs).flatMap((job) =>
-    (job.steps ?? []).filter((step) => step.uses?.startsWith(RESOLVE)),
+  const prepareAction = parse(readFileSync(new URL("../setup-maintenance-write/action.yml", import.meta.url), "utf8"));
+  const prepareResolve = prepareAction.runs.steps.find((step) => step.uses?.startsWith(RESOLVE));
+  assert.ok(prepareResolve, "setup-maintenance-write invokes resolve-config");
+  assert.equal(prepareResolve.with.lane, "${{ inputs.lane }}");
+  assert.equal(prepareResolve.with.activity, "${{ inputs.activity }}");
+  assert.equal(prepareResolve.with["base-path"], ".base");
+  assert.equal(prepareResolve.with["standards-path"], "${{ steps.standards.outputs.path }}");
+  const steps = Object.entries(workflow("upstream-apply-changelog.yml").jobs).flatMap(([jobId, job]) =>
+    (job.steps ?? [])
+      .filter((step) => step.uses?.startsWith(RESOLVE) || /\/setup-maintenance-write$/.test(String(step.uses ?? "").split(" ")[0]))
+      .map((step) =>
+        step.uses?.startsWith(RESOLVE)
+          ? step
+          : {
+              id: `${jobId}:${step.id}`,
+              with: {
+                lane: step.with.lane,
+                activity: step.with.activity,
+                "base-path": ".base",
+                "standards-path": "${{ steps.standards.outputs.path }}",
+              },
+            },
+      ),
   );
+  assert.equal(steps.length, 10, "all 10 upstream-apply-changelog resolve-config calls (including setup-maintenance-write) are covered");
   assert.ok(steps.some((step) => step.id === "models"));
   const github = async (method, path) => {
     throw new Error(`unexpected API call ${method} ${path}`);
@@ -2307,6 +2329,7 @@ const evalLegReadsFallback = (job) => {
   const readers = (job.steps ?? []).filter((step) => claudeReads(withoutPresenceChecks(step)).includes(FALLBACK_SECRET));
   return readers.length > 0 && readers.every((step) => isEvalLegStep(step, job) && step.env?.CLAUDE_CODE_OAUTH_TOKEN === FALLBACK_VALUE);
 };
+const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml"]);
 const readsFallback = (job) =>
   (FALLBACK_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
@@ -2316,7 +2339,7 @@ const readsFallback = (job) =>
   (job.steps ?? []).some((step) => isLauncherStep(step, "run-claude-cli") && step.with?.["fallback-token"] === FALLBACK_VALUE) ||
   evalLegReadsFallback(job) ||
   (job.uses === READ_RUNNER && job.with?.fallback === "fallback" && job.secrets?.["fallback-claude-code-oauth-token"] === FALLBACK_VALUE) ||
-  (job.uses === "./.github/workflows/pr-review-main-leg.yml" && job.with?.leg === "fallback" && job.secrets?.credential === FALLBACK_VALUE) ||
+  (SINGLE_SECRET_LEG_REUSABLES.has(job.uses) && job.with?.leg === "fallback" && job.secrets?.credential === FALLBACK_VALUE) ||
   (claudeReads(job).includes(FALLBACK_SECRET) && !claudeReads(withoutPresenceChecks(job)).includes(FALLBACK_SECRET));
 test("the fallback token is allowed only in a plugin eval leg's eval and probe steps", () => {
   const token = { CLAUDE_CODE_OAUTH_TOKEN: FALLBACK_VALUE };
@@ -3284,9 +3307,7 @@ test("API_BUDGET_HOLD is set step by step, only where the script holds, and neve
     "actions/select-pr-unblock-activity/action.yml: Check the human-gated hold",
     "intake-triage.yml apply-verdict: Write the verdict",
     "pr-merge.yml merge: List the candidate PRs",
-    "pr-rate-merge-risk.yml rate-merge-risk-fallback: Resolve the pull request",
-    "pr-rate-merge-risk.yml rate-merge-risk-subscription: Resolve the pull request",
-    "pr-rate-merge-risk.yml rate-merge-risk: Resolve the pull request",
+    "pr-rate-merge-risk-leg.yml rate: Resolve the pull request",
     "pr-refine.yml select-passes: Check the human-gated hold",
     "pr-refine.yml select-passes: List the PR's changed files",
     "pr-refine.yml select-passes: Read the PR's head SHA",
@@ -8530,13 +8551,23 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
       assert.ok(!cond.includes(`needs.${id}.outputs.${skip} == 'kill-switch'`), `${name}:${otherId} never runs on ${id}'s kill-switch`);
     }
   };
+  const prepareAction = parse(readFileSync(new URL("../setup-maintenance-write/action.yml", import.meta.url), "utf8"));
+  assert.ok(
+    prepareAction.runs.steps.some((step) => /request-lane-token$/.test(step.uses ?? "") && step.with?.["kill-switch-ok"] === true),
+    "setup-maintenance-write passes kill-switch-ok: true to request-lane-token",
+  );
   const names = readdirSync(new URL("../../workflows/", import.meta.url)).filter((f) => /\.ya?ml$/.test(f));
   for (const name of names) {
     const parsed = workflow(name);
     const { jobs } = parsed;
     for (const [id, job] of Object.entries(jobs ?? {})) {
       const steps = job.steps ?? [];
-      const at = steps.findIndex((step) => step.with?.["kill-switch-ok"] === true || String(step.with?.["kill-switch-ok"] ?? "").includes("${{"));
+      const at = steps.findIndex(
+        (step) =>
+          step.with?.["kill-switch-ok"] === true ||
+          String(step.with?.["kill-switch-ok"] ?? "").includes("${{") ||
+          (/setup-maintenance-write$/.test(String(step.uses ?? "").split(" ")[0]) && step.with?.["mint-token"] !== "false"),
+      );
       if (at === -1) continue;
       callers.push(`${name}:${id}`);
       const tokenId = steps[at].id;
@@ -9088,7 +9119,7 @@ test("every job that runs or reads untrusted head content has a read-only Action
     "pr-review-main.yml": ["review", "review-subscription", "review-fallback"],
     "pr-review-main-leg.yml": ["review"],
     "pr-verify.yml": ["check-intent", "check-intent-subscription", "check-intent-fallback"],
-    "pr-rate-merge-risk.yml": ["rate-merge-risk", "rate-merge-risk-subscription", "rate-merge-risk-fallback"],
+    "pr-rate-merge-risk-leg.yml": ["rate"],
     "upstream-apply-changelog.yml": ["apply-changelog", "scan", "push-branches", "publish"],
     "maintenance-tidy-code-upkeep.yml": ["sweep-areas", "sweep-areas-subscription", "sweep-areas-fallback", "scan", "push-branches", "publish"],
   };
@@ -10125,6 +10156,10 @@ function creditWindowProblems(files, load, readText, rawText = readText) {
 function keyLegGate(doc, id, job) {
   if (GATED_REUSABLE.test(String(job.uses ?? "")) || LEG_REUSABLES.has(job.uses)) return "reusable";
   if (job.uses === READ_RUNNER) return job.with?.["key-credit-job"] === id ? "read-runner" : null;
+  if (String(job.uses ?? "").startsWith("./.github/workflows/")) {
+    const called = workflow(job.uses.slice("./.github/workflows/".length));
+    if (Object.values(called?.jobs ?? {}).some((callee) => (callee?.steps ?? []).some(isCreditGate))) return "reusable";
+  }
   if ((job.steps ?? []).some(isCreditGate)) return "in-job";
   const text = JSON.stringify(job);
   const gated = [job.needs ?? []].flat().some((need) => {

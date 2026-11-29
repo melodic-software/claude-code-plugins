@@ -232,8 +232,8 @@ for sid in s0 s75x snull nosuchsession storn; do
     fail "stdout not exactly one word for '$sid': '$OUT'"
   fi
   case "$OUT" in
-  light | moderate | heavy | unknown) ok "vocabulary word for '$sid'" ;;
-  *) fail "out-of-vocabulary output for '$sid': '$OUT'" ;;
+    light | moderate | heavy | unknown) ok "vocabulary word for '$sid'" ;;
+    *) fail "out-of-vocabulary output for '$sid': '$OUT'" ;;
   esac
 done
 

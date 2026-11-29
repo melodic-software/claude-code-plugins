@@ -3,6 +3,13 @@
 All notable changes to the `engineering-concepts` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.1] - 2026-11-28
+
+### Fixed
+
+- `check` reports a reader finding when the reader finds no usable index without printing a reason, instead of `check: ok`.
+- `check` with no argument reads `docs/conventions/standards.yaml` from the git top level, so it works from a subdirectory.
+
 ## [1.0.0] - 2026-11-28
 
 ### Added

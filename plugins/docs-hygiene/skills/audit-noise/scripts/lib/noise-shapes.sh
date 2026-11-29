@@ -57,9 +57,9 @@ audit_noise_line_has_conversational_antecedent() {
       follower="${BASH_REMATCH[1],,}"
       rest="${BASH_REMATCH[2]}"
       case "$follower" in
-      above | below | earlier | later | previously | elsewhere) return 1 ;;
-      in | under | at | on) audit_noise_follower_is_document_locator "$rest" && return 1 ;;
-      *) ;;
+        above | below | earlier | later | previously | elsewhere) return 1 ;;
+        in | under | at | on) audit_noise_follower_is_document_locator "$rest" && return 1 ;;
+        *) ;;
       esac
     fi
     return 0
@@ -178,9 +178,9 @@ audit_noise_shape_tier_into() {
   local shape="$1"
   local -n _audit_noise_tier_out="$2"
   case "$shape" in
-  ghost-ref | preamble | ticket-pr-residue | negation) _audit_noise_tier_out=2 ;;
-  citation | enum-list | scope-meta | plan-reference | conversational-antecedent) _audit_noise_tier_out=1 ;;
-  *) _audit_noise_tier_out=3 ;;
+    ghost-ref | preamble | ticket-pr-residue | negation) _audit_noise_tier_out=2 ;;
+    citation | enum-list | scope-meta | plan-reference | conversational-antecedent) _audit_noise_tier_out=1 ;;
+    *) _audit_noise_tier_out=3 ;;
   esac
 }
 
@@ -192,9 +192,9 @@ audit_noise_section_exempt() {
     heading="${BASH_REMATCH[1]}"
   fi
   case "$heading" in
-  "Recheck triggers" | "Cross-references" | "Sources" | "History" | "External authority") return 0 ;;
-  "Reference index. Load on demand" | "Context ladder (read on demand)" | "Maintenance. Load on demand") return 0 ;;
-  *) ;;
+    "Recheck triggers" | "Cross-references" | "Sources" | "History" | "External authority") return 0 ;;
+    "Reference index. Load on demand" | "Context ladder (read on demand)" | "Maintenance. Load on demand") return 0 ;;
+    *) ;;
   esac
   [[ "$heading" == *"amendment"* ]] && return 0
   return 1
@@ -287,10 +287,10 @@ audit_noise_clause_names_alternative() {
     while :; do
       seg="${seg#"${seg%%[![:space:]]*}"}"
       case "$seg" in
-      \**) seg="${seg#\*}" ;;
-      _*) seg="${seg#_}" ;;
-      \[*) seg="${seg#\[}" ;;
-      *) break ;;
+        \**) seg="${seg#\*}" ;;
+        _*) seg="${seg#_}" ;;
+        \[*) seg="${seg#\[}" ;;
+        *) break ;;
       esac
     done
     while :; do

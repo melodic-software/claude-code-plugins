@@ -362,9 +362,9 @@ check_reran 1 "only the ci-status job of the newest run is re-run"
 check_calls 4 "the last lane reads the head's runs, the jobs, the PR and the run again"
 listings() {
   case $1 in
-  head) grep -c '/actions/runs?head_sha=' "$TMP_ROOT/log" ;;
-  file) grep -c '/actions/workflows/[^/]*/runs?' "$TMP_ROOT/log" ;;
-  *) return 2 ;;
+    head) grep -c '/actions/runs?head_sha=' "$TMP_ROOT/log" ;;
+    file) grep -c '/actions/workflows/[^/]*/runs?' "$TMP_ROOT/log" ;;
+    *) return 2 ;;
   esac
 }
 if grep -qxF "api -i repos/o/r/actions/runs?head_sha=$HEAD&event=pull_request&per_page=100" "$TMP_ROOT/log" &&

@@ -43,24 +43,24 @@ BODY_DIR=""
 APP_SLUG=""
 while (($#)); do
   case "$1" in
-  --lane=* | --instance=* | --repo=* | --issue=* | --body-file=* | --body-dir=* | --app-slug=*)
-    set -- "${1%%=*}" "${1#*=}" "${@:2}"
-    ;;
-  --lane | --instance | --repo | --issue | --body-file | --body-dir | --app-slug)
-    require_value "$@"
-    var="${1#--}"
-    var="${var//-/_}"
-    printf -v "${var^^}" '%s' "$2"
-    shift 2
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    err "unknown argument: $1"
-    exit 2
-    ;;
+    --lane=* | --instance=* | --repo=* | --issue=* | --body-file=* | --body-dir=* | --app-slug=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
+    --lane | --instance | --repo | --issue | --body-file | --body-dir | --app-slug)
+      require_value "$@"
+      var="${1#--}"
+      var="${var//-/_}"
+      printf -v "${var^^}" '%s' "$2"
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      err "unknown argument: $1"
+      exit 2
+      ;;
   esac
 done
 
@@ -70,11 +70,11 @@ done
 }
 
 case "$LANE" in
-work-loop | attend-queue) : ;;
-*)
-  err "--lane must be work-loop or attend-queue (got: '$LANE')"
-  exit 3
-  ;;
+  work-loop | attend-queue) : ;;
+  *)
+    err "--lane must be work-loop or attend-queue (got: '$LANE')"
+    exit 3
+    ;;
 esac
 
 # shellcheck disable=SC2016  # the placeholder is matched literally, never expanded
@@ -97,15 +97,15 @@ if ! tbg_safe_dir work-items "$BODY_DIR"; then
 fi
 tbg_read_body "$BODY_FILE"
 case $? in
-0) : ;;
-2)
-  err "body is missing or empty - nothing written; fix the body composition, do not re-run blind"
-  exit 9
-  ;;
-*)
-  err "$TBG_ERR - nothing read or written"
-  exit 16
-  ;;
+  0) : ;;
+  2)
+    err "body is missing or empty - nothing written; fix the body composition, do not re-run blind"
+    exit 9
+    ;;
+  *)
+    err "$TBG_ERR - nothing read or written"
+    exit 16
+    ;;
 esac
 BODY_FILE="$TBG_COPY"
 trap 'rm -f "$BODY_FILE"' EXIT
@@ -120,11 +120,11 @@ if [[ -z "$INSTANCE" ]]; then
 fi
 
 case "$INSTANCE" in
-"" | -* | *[!a-z0-9-]*)
-  err "lane_instance '$INSTANCE' is not ^[a-z0-9][a-z0-9-]{0,31}\$; refusing to build a marker"
-  exit 4
-  ;;
-*) : ;;
+  "" | -* | *[!a-z0-9-]*)
+    err "lane_instance '$INSTANCE' is not ^[a-z0-9][a-z0-9-]{0,31}\$; refusing to build a marker"
+    exit 4
+    ;;
+  *) : ;;
 esac
 if ((${#INSTANCE} > 32)); then
   err "lane_instance '$INSTANCE' exceeds 32 characters; refusing to build a marker"

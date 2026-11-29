@@ -700,9 +700,9 @@ _mg_held_for_verify() {
   while [[ -n "$rest" ]]; do
     name="${rest%%, *}" rest="${rest#*, }"
     case "$name" in
-    "CI Status" | ci-status) ci=1 ;;
-    pr-verify) ;;
-    *) return 1 ;;
+      "CI Status" | ci-status) ci=1 ;;
+      pr-verify) ;;
+      *) return 1 ;;
     esac
   done
   ((ci))

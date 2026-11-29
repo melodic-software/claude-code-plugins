@@ -61,8 +61,8 @@ cmd_epoch() {
   local run_dir=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --run-dir) run_dir="${2-}" ;;
-    *) die "unknown argument: $1" ;;
+      --run-dir) run_dir="${2-}" ;;
+      *) die "unknown argument: $1" ;;
     esac
     [[ $# -ge 2 ]] || die "$1 needs a value"
     shift 2
@@ -76,10 +76,10 @@ cmd_assemble() {
   local run_dir="" out_dir="" meta=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --run-dir) run_dir="${2-}" ;;
-    --out-dir) out_dir="${2-}" ;;
-    --meta) meta="${2-}" ;;
-    *) die "unknown argument: $1" ;;
+      --run-dir) run_dir="${2-}" ;;
+      --out-dir) out_dir="${2-}" ;;
+      --meta) meta="${2-}" ;;
+      *) die "unknown argument: $1" ;;
     esac
     [[ $# -ge 2 ]] || die "$1 needs a value"
     shift 2
@@ -399,9 +399,9 @@ cmd_render() {
   local findings="" out=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --findings) findings="${2-}" ;;
-    --out) out="${2-}" ;;
-    *) die "unknown argument: $1" ;;
+      --findings) findings="${2-}" ;;
+      --out) out="${2-}" ;;
+      *) die "unknown argument: $1" ;;
     esac
     [[ $# -ge 2 ]] || die "$1 needs a value"
     shift 2
@@ -422,17 +422,17 @@ main() {
   local cmd="$1"
   shift
   case "$cmd" in
-  assemble) cmd_assemble "$@" ;;
-  render) cmd_render "$@" ;;
-  epoch) cmd_epoch "$@" ;;
-  --help | -h | help)
-    usage
-    exit 0
-    ;;
-  *)
-    usage >&2
-    exit 2
-    ;;
+    assemble) cmd_assemble "$@" ;;
+    render) cmd_render "$@" ;;
+    epoch) cmd_epoch "$@" ;;
+    --help | -h | help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
   esac
 }
 

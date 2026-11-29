@@ -2,7 +2,7 @@
 
 Turns the rules in one or more instruction files into checks. Every rule read is accounted for in a
 ledger, and a ledger that leaves one out fails the run. Each rule that becomes a check goes through
-sections 2, 4 and 6 of the hub.
+sections 2, 4 and 6 of `actions/codify.md`.
 
 ## 1. Input gate
 
@@ -25,10 +25,10 @@ per file; a file with no rules, such as one that only points elsewhere, records 
 
 ## 3. Decide each rule
 
-The hub's section 1 count does not gate a rule: the file already states it, so every rule is
+The section 1 count of `actions/codify.md` does not gate a rule: the file already states it, so every rule is
 decided. Every rule gets exactly one disposition:
 
-- **`check`**: it becomes a check, on the strongest rung the hub's section 2 picks. Only a rule that
+- **`check`**: it becomes a check, on the strongest rung section 2 of `actions/codify.md` picks. Only a rule that
   needs no judgment to decide qualifies, and only when the check catches every known case: the
   examples beside the rule and each past violation found in history. List those cases in the row.
   Its prose is flagged for deletion: no prose stays beside a check that enforces it, by the bar
@@ -59,7 +59,7 @@ command makes.
 
 ## 4. Prove the checks
 
-Each `check` row gets its own proof by the hub's section 4: its old ref is the parent of a commit
+Each `check` row gets its own proof by section 4 of `actions/codify.md`: its old ref is the parent of a commit
 that fixed a violation of that rule, and `prove-check.sh` must exit 0. A rule no commit ever broke
 is proved against a plant of one of its known cases before it can be `held`. One file's rules may
 go through in one pass, but no proof covers two checks. A failed or skipped proof moves the row to
@@ -96,6 +96,6 @@ deletion land together. This action edits no instruction file.
 
 ## 6. Report
 
-Before the hub's report: the inputs, added ones marked; the script's tally line per file and its
+Before the report in `actions/codify.md`: the inputs, added ones marked; the script's tally line per file and its
 `ledger complete` line, or its problem lines; then one row per rule with source, disposition, rung,
 style label (formatter or lint) for a style rule, proof result (old ref or plant) and reason. Problems first: a non-zero ledger exit, then each `held` row.

@@ -141,9 +141,9 @@ run_head() {
 for authors in lane any lane-or-owner; do
   printf 'merge:\n  agent-identity: melodic-automation-lanes[bot]\n  verify-authors: %s\n' "$authors" >"$CONFIG/docs/conventions/pr-pipeline.yaml"
   case $authors in
-  lane) unjudged='dependabot[bot] renovate[bot] other[bot] someone kyle-sexton melodic-standards-sync[bot] claude[bot]' ;;
-  lane-or-owner) unjudged='dependabot[bot] renovate[bot] other[bot] someone' ;;
-  *) unjudged='dependabot[bot] renovate[bot]' ;;
+    lane) unjudged='dependabot[bot] renovate[bot] other[bot] someone kyle-sexton melodic-standards-sync[bot] claude[bot]' ;;
+    lane-or-owner) unjudged='dependabot[bot] renovate[bot] other[bot] someone' ;;
+    *) unjudged='dependabot[bot] renovate[bot]' ;;
   esac
   for author in '49699333 Bot dependabot[bot]' '12345 Bot renovate[bot]' '999 Bot other[bot]' '12345 User someone' \
     '153232337 User kyle-sexton' '337595936 Bot melodic-automation-lanes[bot]' '300666570 Bot melodic-standards-sync[bot]' '209825114 Bot claude[bot]'; do
@@ -181,7 +181,7 @@ HEAD_SHA=main run_head 49699333 Bot 'dependabot[bot]'
 if [[ $LAST_STATUS -ne 0 && ! -s "$TMP_ROOT/gh.log" ]]; then ok "a head that is not a SHA posts nothing"; else fail "a bad head posted"; fi
 GH_FAILS=3 run_head 49699333 Bot 'dependabot[bot]'
 if [[ $LAST_STATUS -ne 0 && "$(wc -l <"$TMP_ROOT/gh.log")" -eq 3 && "$(paste -sd' ' "$TMP_ROOT/sleep.log")" == "5 10" &&
-  "$LAST_OUTPUT" == *"::error::could not post pr-verify success on $SHA; re-run this run."* ]]; then
+"$LAST_OUTPUT" == *"::error::could not post pr-verify success on $SHA; re-run this run."* ]]; then
   ok "the head step retries a failed post twice, then fails"
 else
   fail "head retry: status $LAST_STATUS, $(wc -l <"$TMP_ROOT/gh.log") calls, output '$LAST_OUTPUT'"

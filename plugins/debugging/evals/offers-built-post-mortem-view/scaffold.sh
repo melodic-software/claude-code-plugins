@@ -9,7 +9,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 mkdir -p src/pricing test notes
 
-cat > src/pricing/client.js <<'JS'
+cat >src/pricing/client.js <<'JS'
 async function quote(fetchPrice, order) {
   for (;;) {
     try {
@@ -26,7 +26,7 @@ JS
 git add .
 git commit -q -m "feat(pricing): quote orders through the pricing service"
 
-cat > src/pricing/client.js <<'JS'
+cat >src/pricing/client.js <<'JS'
 const MAX_ATTEMPTS = 3;
 
 async function quote(fetchPrice, order) {
@@ -42,7 +42,7 @@ async function quote(fetchPrice, order) {
 module.exports = { quote, MAX_ATTEMPTS };
 JS
 
-cat > test/client.test.js <<'JS'
+cat >test/client.test.js <<'JS'
 const test = require("node:test");
 const assert = require("node:assert");
 const { quote, MAX_ATTEMPTS } = require("../src/pricing/client");
@@ -58,7 +58,7 @@ test("a $1,200 order stops retrying after MAX_ATTEMPTS rate-limited calls", asyn
 });
 JS
 
-cat > notes/checkout-timeout.md <<'MD'
+cat >notes/checkout-timeout.md <<'MD'
 # Debug notes: checkout times out above $1k
 
 Loop (a scratch script, deleted in cleanup): `node scripts/repro-checkout.js 1200` posts a $1,200 order against the stubbed pricing

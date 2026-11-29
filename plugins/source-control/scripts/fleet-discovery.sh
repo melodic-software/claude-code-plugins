@@ -8,10 +8,10 @@ validate_skip_name() {
   local name="$1" origin="$2"
   [[ -n "$name" ]] || fail "invalid ${origin} value (expected a bare directory name): (empty)"
   case "$name" in
-  */* | *\\*)
-    fail "invalid ${origin} value (expected a bare directory name, no path separator): $name"
-    ;;
-  *) ;;
+    */* | *\\*)
+      fail "invalid ${origin} value (expected a bare directory name, no path separator): $name"
+      ;;
+    *) ;;
   esac
 }
 
@@ -22,8 +22,8 @@ fleet_config_values() {
 fleet_clean_project_dir() {
   local dir="${1:-}"
   case "$dir" in
-  "\${"*) dir="" ;;
-  *) ;;
+    "\${"*) dir="" ;;
+    *) ;;
   esac
   printf '%s\n' "$dir"
 }
@@ -117,8 +117,8 @@ fleet_resolve_max_depth() {
 should_skip_dir_name() {
   local name="$1" skip
   case "$name" in
-  . | .. | .git) return 0 ;;
-  *) ;;
+    . | .. | .git) return 0 ;;
+    *) ;;
   esac
   for skip in "${SKIP_NAMES[@]}"; do
     [[ -n "$skip" && "$name" == "$skip" ]] && return 0

@@ -29,18 +29,18 @@ die() {
 ISSUES=() REPO=""
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --repo)
-    (($# >= 2)) || die 1 "--repo needs a value"
-    REPO="$2"
-    shift 2
-    ;;
-  -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
-  *)
-    [[ "$1" =~ ^[1-9][0-9]{0,8}$ ]] || die 1 "not an issue number: $(printf '%q' "$1")"
-    ISSUES+=("$1")
-    shift
-    ;;
+    -h | --help) usage ;;
+    --repo)
+      (($# >= 2)) || die 1 "--repo needs a value"
+      REPO="$2"
+      shift 2
+      ;;
+    -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
+    *)
+      [[ "$1" =~ ^[1-9][0-9]{0,8}$ ]] || die 1 "not an issue number: $(printf '%q' "$1")"
+      ISSUES+=("$1")
+      shift
+      ;;
   esac
 done
 ((${#ISSUES[@]} > 0)) || die 1 "an issue number is required (use --help)"

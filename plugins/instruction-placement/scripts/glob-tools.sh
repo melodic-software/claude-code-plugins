@@ -153,65 +153,64 @@ glob_to_ere() {
   local pattern="$1"
   local out="" i=0 len char
   case "$pattern" in
-  /*) pattern="${pattern#/}" ;;
-  */*) ;;
-  *) out="(.*/)?" ;;
+    /*) pattern="${pattern#/}" ;;
+    */*) ;;
+    *) out="(.*/)?" ;;
   esac
   len="${#pattern}"
   while ((i < len)); do
     char="${pattern:i:1}"
     case "$char" in
-    "\\")
-      out+="\\${pattern:i+1:1}"
-      i=$((i + 2))
-      continue
-      ;;
-    "*")
-      if [[ "${pattern:i:3}" == "**/" ]]; then
-        out+="(.*/)?"
-        i=$((i + 3))
-        continue
-      fi
-      if [[ "${pattern:i:2}" == "**" ]]; then
-        out+=".*"
+      "\\")
+        out+="\\${pattern:i+1:1}"
         i=$((i + 2))
         continue
-      fi
-      out+="[^/]*"
-      ;;
-    "?") out+="[^/]" ;;
-    "[")
-      local j=$((i + 1)) body="["
-      if [[ "${pattern:j:1}" == "!" || "${pattern:j:1}" == "^" ]]; then
-        body+="^"
-        ((j++))
-      fi
-      if [[ "${pattern:j:1}" == "]" ]]; then
-        body+="]"
-        ((j++))
-      fi
-      while ((j < len)) && [[ "${pattern:j:1}" != "]" ]]; do
-        if [[ "${pattern:j:1}" == "\\" ]]; then
-          body+="${pattern:j:2}"
-          j=$((j + 2))
+        ;;
+      "*")
+        if [[ "${pattern:i:3}" == "**/" ]]; then
+          out+="(.*/)?"
+          i=$((i + 3))
           continue
         fi
-        body+="${pattern:j:1}"
-        ((j++))
-      done
-      body+="]"
-      out+="$body"
-      i=$((j + 1))
-      continue
-      ;;
-    "." | "^" | "$" | "+" | "(" | ")" | "|" | "{" | "}") out+="\\$char" ;;
-    *) out+="$char" ;;
+        if [[ "${pattern:i:2}" == "**" ]]; then
+          out+=".*"
+          i=$((i + 2))
+          continue
+        fi
+        out+="[^/]*"
+        ;;
+      "?") out+="[^/]" ;;
+      "[")
+        local j=$((i + 1)) body="["
+        if [[ "${pattern:j:1}" == "!" || "${pattern:j:1}" == "^" ]]; then
+          body+="^"
+          ((j++))
+        fi
+        if [[ "${pattern:j:1}" == "]" ]]; then
+          body+="]"
+          ((j++))
+        fi
+        while ((j < len)) && [[ "${pattern:j:1}" != "]" ]]; do
+          if [[ "${pattern:j:1}" == "\\" ]]; then
+            body+="${pattern:j:2}"
+            j=$((j + 2))
+            continue
+          fi
+          body+="${pattern:j:1}"
+          ((j++))
+        done
+        body+="]"
+        out+="$body"
+        i=$((j + 1))
+        continue
+        ;;
+      "." | "^" | "$" | "+" | "(" | ")" | "|" | "{" | "}") out+="\\$char" ;;
+      *) out+="$char" ;;
     esac
     ((i++))
   done
   printf '%s' "$out"
 }
-
 
 [[ $# -eq 0 ]] && {
   usage >&2
@@ -219,15 +218,15 @@ glob_to_ere() {
 }
 
 case "$1" in
--h | --help)
-  usage
-  exit 0
-  ;;
-validate | rules)
-  SUBCOMMAND="$1"
-  shift
-  ;;
-*) die "unknown subcommand: $1 (expected validate or rules)" ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  validate | rules)
+    SUBCOMMAND="$1"
+    shift
+    ;;
+  *) die "unknown subcommand: $1 (expected validate or rules)" ;;
 esac
 
 ROOT="$PWD"
@@ -237,27 +236,27 @@ declare -a CLI_GLOBS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --root)
-    [[ $# -lt 2 ]] && die "--root needs a path"
-    ROOT="$2"
-    shift 2
-    ;;
-  --glob)
-    [[ $# -lt 2 ]] && die "--glob needs a pattern"
-    CLI_GLOBS+=("$2")
-    shift 2
-    ;;
-  --breadth-max)
-    [[ $# -lt 2 ]] && die "--breadth-max needs an integer percent"
-    [[ "$2" =~ ^[0-9]+$ ]] || die "--breadth-max must be an integer percent"
-    BREADTH_MAX="$2"
-    shift 2
-    ;;
-  *) die "unknown argument: $1" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root)
+      [[ $# -lt 2 ]] && die "--root needs a path"
+      ROOT="$2"
+      shift 2
+      ;;
+    --glob)
+      [[ $# -lt 2 ]] && die "--glob needs a pattern"
+      CLI_GLOBS+=("$2")
+      shift 2
+      ;;
+    --breadth-max)
+      [[ $# -lt 2 ]] && die "--breadth-max needs an integer percent"
+      [[ "$2" =~ ^[0-9]+$ ]] || die "--breadth-max must be an integer percent"
+      BREADTH_MAX="$2"
+      shift 2
+      ;;
+    *) die "unknown argument: $1" ;;
   esac
 done
 
@@ -371,9 +370,9 @@ for idx in "${!PATTERNS[@]}"; do
   fi
 
   case "$status" in
-  bad-bracket | over-budget | zero-match) INVALID=$((INVALID + 1)) ;;
-  over-broad) OVERBROAD=$((OVERBROAD + 1)) ;;
-  *) ;;
+    bad-bracket | over-budget | zero-match) INVALID=$((INVALID + 1)) ;;
+    over-broad) OVERBROAD=$((OVERBROAD + 1)) ;;
+    *) ;;
   esac
 
   printf 'PATTERN\t%s\t%s\t%s\t%s\t%s\n' \

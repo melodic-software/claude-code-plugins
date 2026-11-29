@@ -26,7 +26,6 @@ make_repo() {
 
 commit_all() { (cd "$1" && git add -A && git commit -q -m "${2:-fixture}"); }
 
-
 make_bundle() {
   {
     printf 'noise\001\002\003'
@@ -127,7 +126,6 @@ printf 'jobs:\n  a:\n    steps:\n      - uses: anthropics/claude-code-action@56c
 printf 'if [[ -f "$root/CLAUDE.md" ]]; then echo found; fi\n' >"$DIRTY/tools/find-root.sh"
 commit_all "$DIRTY"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_eq "--help exits 0" 0 "$rc"
@@ -182,7 +180,6 @@ OUT=$(bash "$NOLIB/cutover-check.sh" --repo "$CLEAN" --sources "$REAL_SOURCES" \
 assert_eq "a missing scripts/lib/version.sh exits 2" 2 "$rc"
 assert_not_contains "and grades nothing without a comparator" "$OUT" "[MET]"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
   --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" \
@@ -199,7 +196,6 @@ assert_contains "condition 3 shows both legs" "$OUT" "second-path cwd"
 assert_eq "the home-leg scratch directory is gone" "" "$(ls "$TMP/canary-home" 2>/dev/null)"
 assert_eq "the second-path scratch directory is gone" "" "$(ls "$TMP/canary-alt" 2>/dev/null)"
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --repo "$DIRTY" --sources "$REAL_SOURCES" \
   --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" \
@@ -209,7 +205,6 @@ assert_contains "the verdict names the unmet conditions" "$OUT" "Condition(s) 2,
 assert_contains "condition 2 names the pin below the floor" "$OUT" "BELOW 2.1.277"
 assert_contains "condition 4 names the unacknowledged row" "$OUT" "UNACKNOWLEDGED tools/find-root.sh"
 assert_contains "the verdict says nothing was removed" "$OUT" "nothing is removed"
-
 
 rc=0
 OUT=$(bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
@@ -313,7 +308,6 @@ assert_contains "an untied registration is UNREACH" "$OUT" "no isOnByDefault exp
 OUT=$(bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
   --bundle "$TMP/bundle-twice" --env-vars-file "$ENVVARS_LISTED" --skip-canary)
 assert_contains "two agreeing occurrences are one answer" "$OUT" "code default for tengu_agents_md_mod is true"
-
 
 UNKNOWN="$TMP/unknownpin"
 make_repo "$UNKNOWN"
@@ -466,7 +460,6 @@ OUT=$(bash "$SCRIPT" --repo "$NOPIN" --sources "$REAL_SOURCES" \
   --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" --skip-canary)
 assert_contains "a repository with no pin says so" "$OUT" "no claude-code-action pin"
 
-
 OUT=$(bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
   --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" \
   --claude-bin "$TMP/bin/claude-unmet" "${CANARY_ROOTS[@]}")
@@ -489,7 +482,6 @@ OUT=$(bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
 assert_contains "a canary root inside a git repository is refused" "$OUT" \
   "is inside a git repository"
 assert_eq "and that repository is untouched" "" "$(cd "$CLEAN" && git status --porcelain)"
-
 
 mkdir -p "$DIRTY/.claude"
 # shellcheck disable=SC2016 # the fixture line is literal text; $root must not expand here
@@ -541,7 +533,6 @@ OUT=$(bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
   --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" --skip-canary)
 assert_contains "no rows and no file is MET" "$OUT" "no path detection"
 
-
 write_probe_run() {
   rc=0
   OUT=$(bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
@@ -579,7 +570,6 @@ assert_contains "a CLI that fails is UNREACH" "$PROBE" "[UNREACH]"
 OUT=$(bash "$SCRIPT" --repo "$CLEAN" --sources "$REAL_SOURCES" \
   --bundle "$TMP/bundle-true" --env-vars-file "$ENVVARS_LISTED" --skip-canary)
 assert_contains "--skip-canary skips the probe too" "$OUT" "--skip-canary: the probe did not run"
-
 
 assert_eq "the checked repository is untouched" "" "$(cd "$CLEAN" && git status --porcelain)"
 

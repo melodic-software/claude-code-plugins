@@ -8,27 +8,27 @@ wit_help_if_requested "usage: list-items [--state open|closed|all] [--repo <site
 state="open" repo_override="" label=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --state)
-    [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
-    state="$2"
-    shift 2
-    ;;
-  --label)
-    [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a value"
-    label="$2"
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
-    repo_override="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --state)
+      [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
+      state="$2"
+      shift 2
+      ;;
+    --label)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a value"
+      label="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "--repo needs a value"
+      repo_override="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 case "$state" in
-open | closed | all) ;;
-*) wit_usage_error "--state must be open|closed|all (got: $state)" ;;
+  open | closed | all) ;;
+  *) wit_usage_error "--state must be open|closed|all (got: $state)" ;;
 esac
 
 wit_need_jira_config
@@ -48,10 +48,10 @@ else
 fi
 
 case "$state" in
-open) status_clause=" AND statusCategory not in ($(wit_jira_value_list "$WIT_JIRA_DONE_KEYS"))" ;;
-closed) status_clause=" AND statusCategory in ($(wit_jira_value_list "$WIT_JIRA_DONE_KEYS"))" ;;
-all) status_clause="" ;;
-*) wit_usage_error "internal: unexpected --state '$state'" ;;
+  open) status_clause=" AND statusCategory not in ($(wit_jira_value_list "$WIT_JIRA_DONE_KEYS"))" ;;
+  closed) status_clause=" AND statusCategory in ($(wit_jira_value_list "$WIT_JIRA_DONE_KEYS"))" ;;
+  all) status_clause="" ;;
+  *) wit_usage_error "internal: unexpected --state '$state'" ;;
 esac
 projects_clause="project in ($(wit_jira_value_list "$projects_json"))"
 label_clause=""

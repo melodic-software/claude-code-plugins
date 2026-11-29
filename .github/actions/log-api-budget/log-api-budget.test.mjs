@@ -1631,8 +1631,8 @@ function storedZip(name, text, link = false) {
 }
 
 function downloadStep(dir, answers) {
-  const step = jobText("post-verify-notes").split("\n      - name: ").find((text) => text.startsWith("Download the verdict"));
-  const body = /\n {8}run: \|\n((?: {10}[^\n]*\n|\n)+)/.exec(`${step}\n`)[1].replace(/^ {10}/gm, "");
+  const steps = jobText("post-verify-notes").split("\n      - name: ");
+  const body = (name) => /\n {8}run: \|\n((?: {10}[^\n]*\n|\n)+)/.exec(`${steps.find((text) => text.startsWith(name))}\n`)[1].replace(/^ {10}/gm, "");
   for (const sub of [".base/.github/actions/log-api-budget", "bin", "rt", "answers"]) {
     mkdirSync(join(dir, sub), { recursive: true });
   }
@@ -1643,11 +1643,12 @@ function downloadStep(dir, answers) {
   });
   writeFileSync(join(dir, "bin/gh"), `#!/usr/bin/env bash\n${cases.join("")}echo "args: $*" >&2\nexit 9\n`);
   chmodSync(join(dir, "bin/gh"), 0o755);
-  return spawnSync("bash", ["-e", "-c", body], {
-    cwd: dir,
-    encoding: "utf8",
-    env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, RUNNER_TEMP: join(dir, "rt"), TMPDIR: dir, RUN_ID: "77", GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(dir, "out") },
-  });
+  const env = { PATH: `${join(dir, "bin")}:${process.env.PATH}`, RUNNER_TEMP: join(dir, "rt"), TMPDIR: dir, GITHUB_REPOSITORY: "o/r" };
+  writeFileSync(join(dir, "listed"), "");
+  const listed = spawnSync("bash", ["-e", "-c", body("List the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, RUN_ID: "77", GITHUB_OUTPUT: join(dir, "listed") } });
+  const outputs = Object.fromEntries([...readFileSync(join(dir, "listed"), "utf8").matchAll(/^([a-z]+)=(.*)$/gm)].map((m) => [m[1], m[2]]));
+  if (listed.status !== 0 || !outputs.name) return listed;
+  return spawnSync("bash", ["-e", "-c", body("Download the verdict")], { cwd: dir, encoding: "utf8", env: { ...env, ARTIFACT_ID: outputs.id, NAME: outputs.name, GITHUB_OUTPUT: join(dir, "out") } });
 }
 
 const LISTING = "repos/o/r/actions/runs/77/artifacts?per_page=100";

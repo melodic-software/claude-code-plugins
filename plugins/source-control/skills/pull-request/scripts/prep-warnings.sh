@@ -30,19 +30,19 @@ die() {
 BASE="" DIR="."
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --base)
-    (($# >= 2)) || die 1 "--base needs a value"
-    [[ -n "$2" && "$2" != -* ]] || die 1 "--base must name a ref"
-    BASE="$2"
-    shift 2
-    ;;
-  --dir)
-    (($# >= 2)) || die 1 "--dir needs a value"
-    DIR="$2"
-    shift 2
-    ;;
-  *) die 1 "unknown argument $(printf '%q' "$1") (use --help)" ;;
+    -h | --help) usage ;;
+    --base)
+      (($# >= 2)) || die 1 "--base needs a value"
+      [[ -n "$2" && "$2" != -* ]] || die 1 "--base must name a ref"
+      BASE="$2"
+      shift 2
+      ;;
+    --dir)
+      (($# >= 2)) || die 1 "--dir needs a value"
+      DIR="$2"
+      shift 2
+      ;;
+    *) die 1 "unknown argument $(printf '%q' "$1") (use --help)" ;;
   esac
 done
 [[ -n "$BASE" ]] || die 1 "--base is required"

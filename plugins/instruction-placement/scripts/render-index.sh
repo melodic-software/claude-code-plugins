@@ -217,15 +217,15 @@ is_abs_path() { [[ "$1" == /* || "$1" =~ ^[A-Za-z]:[\\/] ]]; }
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-render | check | write | reachable | wiring)
-  SUBCOMMAND="$1"
-  shift
-  ;;
-*) die "unknown subcommand: $1 (expected render, check, write, reachable, or wiring)" ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  render | check | write | reachable | wiring)
+    SUBCOMMAND="$1"
+    shift
+    ;;
+  *) die "unknown subcommand: $1 (expected render, check, write, reachable, or wiring)" ;;
 esac
 
 ROOT="$PWD"
@@ -233,28 +233,28 @@ ROOT_GIVEN=0
 TARGET=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --root)
-    [[ $# -lt 2 ]] && die "--root needs a path"
-    ROOT="$(normalize_drive_path "$2")"
-    ROOT_GIVEN=1
-    shift 2
-    ;;
-  --file)
-    [[ $# -lt 2 ]] && die "--file needs a path"
-    TARGET="$(normalize_drive_path "$2")"
-    shift 2
-    ;;
-  --max-rows)
-    [[ $# -lt 2 ]] && die "--max-rows needs an integer"
-    [[ "$2" =~ ^[0-9]+$ ]] || die "--max-rows must be an integer"
-    MAX_ROWS="$2"
-    shift 2
-    ;;
-  *) die "unknown argument: $1" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root)
+      [[ $# -lt 2 ]] && die "--root needs a path"
+      ROOT="$(normalize_drive_path "$2")"
+      ROOT_GIVEN=1
+      shift 2
+      ;;
+    --file)
+      [[ $# -lt 2 ]] && die "--file needs a path"
+      TARGET="$(normalize_drive_path "$2")"
+      shift 2
+      ;;
+    --max-rows)
+      [[ $# -lt 2 ]] && die "--max-rows needs an integer"
+      [[ "$2" =~ ^[0-9]+$ ]] || die "--max-rows must be an integer"
+      MAX_ROWS="$2"
+      shift 2
+      ;;
+    *) die "unknown argument: $1" ;;
   esac
 done
 
@@ -333,108 +333,108 @@ fi
 BLOCK="$(render_block)"
 
 case "$SUBCOMMAND" in
-render)
-  printf '%s\n' "$BLOCK"
-  ;;
+  render)
+    printf '%s\n' "$BLOCK"
+    ;;
 
-check)
-  [[ -f "$TARGET" ]] || die "--file is not a readable file: $TARGET"
-  begin_count="$(grep -cF "$BEGIN_MARKER" "$TARGET")"
-  if [[ "$begin_count" -gt 1 ]]; then
-    printf 'NO-BLOCK\t%s\t%s begin markers; the block extent is ambiguous\n' \
-      "$TARGET" "$begin_count"
-    exit 3
-  fi
-  if [[ "$begin_count" -eq 0 ]]; then
-    if block_is_empty "$BLOCK"; then
-      printf 'IN-SYNC\t%s\tnothing to index, and no block to keep in sync\n' "$TARGET"
-      exit 0
+  check)
+    [[ -f "$TARGET" ]] || die "--file is not a readable file: $TARGET"
+    begin_count="$(grep -cF "$BEGIN_MARKER" "$TARGET")"
+    if [[ "$begin_count" -gt 1 ]]; then
+      printf 'NO-BLOCK\t%s\t%s begin markers; the block extent is ambiguous\n' \
+        "$TARGET" "$begin_count"
+      exit 3
     fi
-    printf 'NO-BLOCK\t%s\n' "$TARGET"
-    exit 3
-  fi
-  if ! grep -qF "$END_MARKER" "$TARGET"; then
-    printf 'NO-BLOCK\t%s\tbegin marker present, end marker missing\n' "$TARGET"
-    exit 3
-  fi
-  if block_is_empty "$BLOCK"; then
-    printf 'DRIFTED\t%s\tnothing to index; the block should be removed\n' "$TARGET"
-    print_fix
-    exit 1
-  fi
-  current="$(awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
+    if [[ "$begin_count" -eq 0 ]]; then
+      if block_is_empty "$BLOCK"; then
+        printf 'IN-SYNC\t%s\tnothing to index, and no block to keep in sync\n' "$TARGET"
+        exit 0
+      fi
+      printf 'NO-BLOCK\t%s\n' "$TARGET"
+      exit 3
+    fi
+    if ! grep -qF "$END_MARKER" "$TARGET"; then
+      printf 'NO-BLOCK\t%s\tbegin marker present, end marker missing\n' "$TARGET"
+      exit 3
+    fi
+    if block_is_empty "$BLOCK"; then
+      printf 'DRIFTED\t%s\tnothing to index; the block should be removed\n' "$TARGET"
+      print_fix
+      exit 1
+    fi
+    current="$(awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
     $0 == b { inblock = 1 }
     inblock { print }
     $0 == e { inblock = 0 }
   ' "$TARGET")"
-  if [[ "$current" == "$BLOCK" ]]; then
-    printf 'IN-SYNC\t%s\n' "$TARGET"
-    exit 0
-  fi
-  printf 'DRIFTED\t%s\n' "$TARGET"
-  print_row_diff "$current" "$BLOCK"
-  print_fix
-  exit 1
-  ;;
+    if [[ "$current" == "$BLOCK" ]]; then
+      printf 'IN-SYNC\t%s\n' "$TARGET"
+      exit 0
+    fi
+    printf 'DRIFTED\t%s\n' "$TARGET"
+    print_row_diff "$current" "$BLOCK"
+    print_fix
+    exit 1
+    ;;
 
-write)
-  [[ -f "$TARGET" ]] || die "--file is not a readable file: $TARGET"
-  tmp="$(mktemp)" || die "cannot create a temporary file"
-  begin_count="$(grep -cF "$BEGIN_MARKER" "$TARGET")"
-  if [[ "$begin_count" -gt 1 ]]; then
-    rm -f "$tmp"
-    printf 'ERROR: %s has %s begin markers; refusing to guess which block to replace\n' \
-      "$TARGET" "$begin_count" >&2
-    exit 1
-  fi
-  if [[ "$begin_count" -eq 1 ]] && ! grep -qF "$END_MARKER" "$TARGET"; then
-    rm -f "$tmp"
-    printf 'ERROR: %s has a begin marker with no end marker; refusing to guess its extent\n' \
-      "$TARGET" >&2
-    exit 1
-  fi
-  if [[ "$begin_count" -eq 0 ]] && block_is_empty "$BLOCK"; then
-    rm -f "$tmp"
-    printf 'NO-INDEX-NEEDED\t%s\tno path-scoped rules and no nested instruction files; an always-loaded block saying so is pure cost\n' \
-      "$TARGET"
-    exit 0
-  fi
-  if [[ "$begin_count" -eq 1 ]]; then
-    if block_is_empty "$BLOCK"; then
-      awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
+  write)
+    [[ -f "$TARGET" ]] || die "--file is not a readable file: $TARGET"
+    tmp="$(mktemp)" || die "cannot create a temporary file"
+    begin_count="$(grep -cF "$BEGIN_MARKER" "$TARGET")"
+    if [[ "$begin_count" -gt 1 ]]; then
+      rm -f "$tmp"
+      printf 'ERROR: %s has %s begin markers; refusing to guess which block to replace\n' \
+        "$TARGET" "$begin_count" >&2
+      exit 1
+    fi
+    if [[ "$begin_count" -eq 1 ]] && ! grep -qF "$END_MARKER" "$TARGET"; then
+      rm -f "$tmp"
+      printf 'ERROR: %s has a begin marker with no end marker; refusing to guess its extent\n' \
+        "$TARGET" >&2
+      exit 1
+    fi
+    if [[ "$begin_count" -eq 0 ]] && block_is_empty "$BLOCK"; then
+      rm -f "$tmp"
+      printf 'NO-INDEX-NEEDED\t%s\tno path-scoped rules and no nested instruction files; an always-loaded block saying so is pure cost\n' \
+        "$TARGET"
+      exit 0
+    fi
+    if [[ "$begin_count" -eq 1 ]]; then
+      if block_is_empty "$BLOCK"; then
+        awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
         $0 == b { skipping = 1; if (blankheld) blankheld = 0; next }
         $0 == e { skipping = 0; next }
         skipping { next }
         /^$/ { blankheld = 1; next }
         { if (blankheld) { print ""; blankheld = 0 } print }
       ' "$TARGET" >"$tmp"
-    else
-      IP_INDEX_BLOCK="$BLOCK" awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
+      else
+        IP_INDEX_BLOCK="$BLOCK" awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
         $0 == b { print ENVIRON["IP_INDEX_BLOCK"]; skipping = 1; next }
         $0 == e { skipping = 0; next }
         !skipping { print }
       ' "$TARGET" >"$tmp"
+      fi
+    else
+      cat "$TARGET" >"$tmp"
+      [[ -s "$tmp" ]] && printf '\n' >>"$tmp"
+      printf '%s\n' "$BLOCK" >>"$tmp"
     fi
-  else
-    cat "$TARGET" >"$tmp"
-    [[ -s "$tmp" ]] && printf '\n' >>"$tmp"
-    printf '%s\n' "$BLOCK" >>"$tmp"
-  fi
-  if cat "$tmp" >"$TARGET"; then
+    if cat "$tmp" >"$TARGET"; then
+      rm -f "$tmp"
+      printf 'WROTE\t%s\n' "$TARGET"
+      if ! reach="$(ip_index_target_loaded "." "$REL_TARGET")"; then
+        printf 'WARNING\t%s\n' "${reach#*$'\t'}" >&2
+      fi
+      while IFS=$'\t' read -r state nested detail; do
+        [[ "$state" == "UNWIRED" ]] || continue
+        printf 'WARNING\t%s is indexed but %s\n' "$nested" "$detail" >&2
+      done < <(nested_agents_wiring || true)
+      exit 0
+    fi
     rm -f "$tmp"
-    printf 'WROTE\t%s\n' "$TARGET"
-    if ! reach="$(ip_index_target_loaded "." "$REL_TARGET")"; then
-      printf 'WARNING\t%s\n' "${reach#*$'\t'}" >&2
-    fi
-    while IFS=$'\t' read -r state nested detail; do
-      [[ "$state" == "UNWIRED" ]] || continue
-      printf 'WARNING\t%s is indexed but %s\n' "$nested" "$detail" >&2
-    done < <(nested_agents_wiring || true)
-    exit 0
-  fi
-  rm -f "$tmp"
-  printf 'ERROR: failed writing %s\n' "$TARGET" >&2
-  exit 1
-  ;;
-*) die "unreachable subcommand: $SUBCOMMAND" ;;
+    printf 'ERROR: failed writing %s\n' "$TARGET" >&2
+    exit 1
+    ;;
+  *) die "unreachable subcommand: $SUBCOMMAND" ;;
 esac

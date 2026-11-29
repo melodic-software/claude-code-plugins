@@ -13,8 +13,8 @@ SKILLS=(clean)
 
 expected_granted() {
   case "$1" in
-  clean) echo "git-branch-audit.sh git-stash-audit.sh preflight.sh resolve-clean-action.sh scan.sh" ;;
-  *) echo "" ;;
+    clean) echo "git-branch-audit.sh git-stash-audit.sh preflight.sh resolve-clean-action.sh scan.sh" ;;
+    *) echo "" ;;
   esac
 }
 

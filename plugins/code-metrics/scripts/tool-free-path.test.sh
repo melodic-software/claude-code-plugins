@@ -28,32 +28,32 @@ trap 'rm -rf "$WORK"' EXIT
 tools="$(cm_ladder_tools | tr '\n' ' ')"
 tools="${tools% }"
 case " $tools " in
-*" lizard "* | *" type-coverage "* | *" mypy-report "* | *" cpd "* | *" line-counter "*)
-  pass "the ladder lists shipped collectors"
-  ;;
-*)
-  fail "the ladder lists shipped collectors" "lizard type-coverage mypy-report cpd line-counter" "$tools"
-  ;;
+  *" lizard "* | *" type-coverage "* | *" mypy-report "* | *" cpd "* | *" line-counter "*)
+    pass "the ladder lists shipped collectors"
+    ;;
+  *)
+    fail "the ladder lists shipped collectors" "lizard type-coverage mypy-report cpd line-counter" "$tools"
+    ;;
 esac
 case " $tools " in
-*" none "* | *" n/a "* | *" deferred "*)
-  fail "reserved rungs are not collectors" "no none/n/a/deferred" "$tools"
-  ;;
-*)
-  pass "reserved rungs are not collectors"
-  ;;
+  *" none "* | *" n/a "* | *" deferred "*)
+    fail "reserved rungs are not collectors" "no none/n/a/deferred" "$tools"
+    ;;
+  *)
+    pass "reserved rungs are not collectors"
+    ;;
 esac
 
 bins="$(cm_ladder_path_bins | tr '\n' ' ')"
 bins="${bins% }"
 case " $bins " in
-*" mypy "* | *" pmd "* | *" eslint "*)
-  pass "adapter PATH names that differ from the ladder tool are excluded"
-  ;;
-*)
-  fail "adapter PATH names that differ from the ladder tool are excluded" \
-    "mypy pmd eslint among the bins" "$bins"
-  ;;
+  *" mypy "* | *" pmd "* | *" eslint "*)
+    pass "adapter PATH names that differ from the ladder tool are excluded"
+    ;;
+  *)
+    fail "adapter PATH names that differ from the ladder tool are excluded" \
+      "mypy pmd eslint among the bins" "$bins"
+    ;;
 esac
 
 EMPTY="$WORK/empty"
@@ -73,12 +73,12 @@ chmod +x "$WORK/leak/lizard"
 leaked="$(cm_resolvable_ladder_collectors "$WORK/leak" | sort -u | tr '\n' ' ')"
 leaked="${leaked% }"
 case " $leaked " in
-*" lizard "*)
-  pass "a collector put back on the path is reported as resolvable"
-  ;;
-*)
-  fail "a collector put back on the path is reported as resolvable" "lizard among: $leaked" "$leaked"
-  ;;
+  *" lizard "*)
+    pass "a collector put back on the path is reported as resolvable"
+    ;;
+  *)
+    fail "a collector put back on the path is reported as resolvable" "lizard among: $leaked" "$leaked"
+    ;;
 esac
 
 REAL_PY="$(command -v python3 || command -v python)"

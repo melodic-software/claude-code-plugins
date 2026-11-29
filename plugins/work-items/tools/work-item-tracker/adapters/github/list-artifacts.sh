@@ -13,17 +13,17 @@ shift
 art_type="" limit=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --type)
-    [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
-    art_type="$2"
-    shift 2
-    ;;
-  --limit)
-    [[ $# -ge 2 ]] || wit_usage_error "--limit needs a value"
-    limit="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --type)
+      [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
+      art_type="$2"
+      shift 2
+      ;;
+    --limit)
+      [[ $# -ge 2 ]] || wit_usage_error "--limit needs a value"
+      limit="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 
@@ -32,8 +32,8 @@ owner="$WIT_ID_OWNER" repo="$WIT_ID_REPO" number="$WIT_ID_NUMBER"
 
 if [[ -n "$art_type" ]]; then
   case "$art_type" in
-  generic | plan | link | embedded_html) ;;
-  *) wit_usage_error "--type must be one of: generic, plan, link, embedded_html" ;;
+    generic | plan | link | embedded_html) ;;
+    *) wit_usage_error "--type must be one of: generic, plan, link, embedded_html" ;;
   esac
 fi
 if [[ -n "$limit" && ! "$limit" =~ ^[1-9][0-9]*$ ]]; then

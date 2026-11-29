@@ -77,23 +77,23 @@ for plugin in plugins/*/; do
   [[ -f "$manifest" ]] || continue
   hooks_type="$(jq -r '.hooks | type' "$manifest" 2>/dev/null | tr -d '\r' || echo invalid)"
   case "$hooks_type" in
-  string)
-    rel="$(jq -r '.hooks' "$manifest" | tr -d '\r')"
-    scan_manifest_path "$plugin" "$manifest" "$rel"
-    ;;
-  array)
-    while IFS= read -r rel; do
-      rel="${rel%$'\r'}"
+    string)
+      rel="$(jq -r '.hooks' "$manifest" | tr -d '\r')"
       scan_manifest_path "$plugin" "$manifest" "$rel"
-    done < <(jq -r '.hooks[] | select(type == "string")' "$manifest" 2>/dev/null || true)
-    ;;
-  object)
-    if grep -qF "$TOKEN" < <(jq -c '.hooks' "$manifest" 2>/dev/null); then
-      flag "$manifest" "inline hooks object"
-    fi
-    check_require_true "$manifest" "$manifest" .hooks
-    ;;
-  *) ;;
+      ;;
+    array)
+      while IFS= read -r rel; do
+        rel="${rel%$'\r'}"
+        scan_manifest_path "$plugin" "$manifest" "$rel"
+      done < <(jq -r '.hooks[] | select(type == "string")' "$manifest" 2>/dev/null || true)
+      ;;
+    object)
+      if grep -qF "$TOKEN" < <(jq -c '.hooks' "$manifest" 2>/dev/null); then
+        flag "$manifest" "inline hooks object"
+      fi
+      check_require_true "$manifest" "$manifest" .hooks
+      ;;
+    *) ;;
   esac
 done
 

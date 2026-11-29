@@ -100,6 +100,9 @@ export const FAULT_HELD_LANES = lanesWhere("faultHeld");
 export const RATER_SWITCH_STEP = "Check the kill switch";
 export const RATER_RESOLVE_STEP = "Resolve the pull request";
 export const RATER_LEGS = ["rate-merge-risk", "rate-merge-risk-subscription", "rate-merge-risk-fallback"].map((id) => laneJob("pr-rate-merge-risk.yml", id).name);
+export const RATER_LEG_CALLED = laneJob("pr-rate-merge-risk-leg.yml", "rate").name;
+export const RATER_HANDOFF_JOB = "Rate Merge Risk Handoff";
+const raterLegIndex = (name) => RATER_LEGS.findIndex((leg) => name === leg || name === `${leg} / ${RATER_LEG_CALLED}`);
 export const FAULT_HELD_HOURS = 6;
 export const FAULT_HELD_READS = 100;
 export const MAX_IN_FLIGHT = 3;
@@ -645,8 +648,8 @@ async function faultHeld(call, repo, run, carry = new Map(), keep = new Map()) {
   const listing = await firstAttemptJobs(call, repo, run.id);
   if (run.path === RATER) {
     const whole = wholeListing(listing) && listing.jobs.every((job) => stepsKnown(job));
-    const ran = listing.jobs.filter((job) => Array.isArray(job?.steps) && job.steps.length > 0);
-    const legs = ran.map((job) => RATER_LEGS.indexOf(job.name));
+    const ran = listing.jobs.filter((job) => Array.isArray(job?.steps) && job.steps.length > 0 && job.name !== RATER_HANDOFF_JOB);
+    const legs = ran.map((job) => raterLegIndex(job.name));
     const last = legs.includes(-1) ? undefined : ran[legs.indexOf(Math.max(...legs))];
     const stopped =
       last !== undefined &&

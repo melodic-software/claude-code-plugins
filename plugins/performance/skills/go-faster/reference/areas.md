@@ -373,19 +373,35 @@ them live when a command's output, or the files you find, do not match the entry
 ## ci-cd
 
 - **Source**: GitHub Actions run and job timestamps.
-- **Run**: `"$PY" "$ROOT/scripts/findings.py" ci-timing --repo <OWNER/REPO>`. It lists the 20
-  most recent completed runs, groups them by workflow under `workflows`, and fetches jobs for each
-  workflow's five newest successful runs. Keep its JSON in context; `gates` and `tests` read the
-  same output.
+- **Run**: `"$PY" "$ROOT/scripts/findings.py" ci-timing --repo <OWNER/REPO>`. It lists up to
+  1000 completed runs created in the last 24 hours in one `gh run list`, ranks workflows by summed
+  run minutes under `cost_ranking`, and fetches jobs for the 10 newest successful runs of the five
+  costliest, which it reports under `workflows`. One list read and at most 50 job reads keep the
+  sweep a small share of the hourly REST budget every session on the login shares
+  ([primary rate limit for authenticated users](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-authenticated-users));
+  the list cap follows the filtered-search ceiling in
+  [List workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28#list-workflow-runs-for-a-repository).
+  Keep its JSON in context; `gates` and `tests` read the same output.
 - **Owner**: none.
-- **Record**: for each entry in `workflows`, a measured finding for queue wait from its
+- **Record**: for each entry in `workflows`, a measured finding for its cost from its
+  `run_minutes` (sum over every listed run of it, whatever its outcome, of `updatedAt` minus
+  `startedAt`: wall minutes, not billed minutes): unit `ci-minutes`, tier E2, workload
+  `all <workflow> runs since <window.covered_from>`, `command` its `command`, title naming its
+  rank in `cost_ranking`. When
+  `window.truncated` is true, the title says the list reached its cap, so the runs cover only
+  `covered_from` onward, not the 24 hours. A measured finding for queue wait from its
   `queue_wait` (per job, `started_at` minus `created_at`, skipped jobs excluded, median across its
-  timed runs): unit `wait-ms`, tier E2, workload `ci jobs, last 5 successful <workflow> runs`,
-  `command` its `command`. A second measured finding for run length from its `run_length` (per
+  timed runs): unit `wait-ms`, tier E2, workload `ci jobs, last <runs_timed> successful <workflow>
+  runs`, `command` its `command`. A measured finding for run length from its `run_length` (per
   run, latest job `completed_at` minus earliest job `started_at`, median): unit `ci-minutes`, same
-  tier and workload. Each title names the workflow and says the runs were successful ones, and
-  the key ends in `/<workflow>`. Here and in `gates` and `tests`, `<workflow>` is the entry's
-  `workflow` as printed, a code span, and in a key it drops the backticks. Both horizon `later`, route `performance-chain`, `fix_owner`
+  tier and workload. One measured finding per entry in its `slowest_jobs` (a job or matrix leg, by
+  median `completed_at` minus `started_at`): unit `elapsed-ms`, the same tier, workload and
+  `command` form, title
+  naming the `job`, its `max_ms`, and, when `headroom_ms` is not null, its `timeout_minutes` from
+  `timeout_source` and the headroom. Each title names the workflow and says the runs were successful ones (the cost
+  finding's runs are all outcomes), and the key ends in `/<workflow>` (`/<workflow>/<job>` for a
+  job, its backticks dropped). Here and in `gates` and `tests`, `<workflow>` is the entry's
+  `workflow` as printed, a code span, and in a key it drops the backticks. All horizon `later`, route `performance-chain`, `fix_owner`
   `/performance:goal`. Never combine numbers across workflows.
 - **Not checked**: `runs_listed` is 0: `no-data`, reason "no completed CI runs in this
   repository; this area applies once this repository has completed GitHub Actions runs; this
@@ -403,7 +419,7 @@ them live when a command's output, or the files you find, do not match the entry
 - **Owner**: none.
 - **Record**: for each entry in `workflows`, a measured finding for its slowest step by median
   duration across its timed runs (skipped steps excluded): unit `elapsed-ms`, tier E2, workload
-  `ci steps, last 5 successful <workflow> runs`, title naming its `step`, its `job` and the
+  `ci steps, last <runs_timed> successful <workflow> runs`, title naming its `step`, its `job` and the
   workflow, key ending in `/<workflow>`, `command` its `command`, horizon `later`, route
   `performance-chain`, `fix_owner` `/performance:goal`. Classify the step: a
   verifying check (test, lint, build, type or security check) or a guard. A remedy that runs it on
@@ -473,11 +489,11 @@ them live when a command's output, or the files you find, do not match the entry
 - **Run**: no new call; read each workflow's `reruns` and `test_steps` from the `ci-timing` output `ci-cd` holds.
 - **Owner**: none.
 - **Record**: for each entry in `workflows`, a measured finding from its `reruns`, unit `count`,
-  value its runs among the 20 listed with `attempt` above 1, tier E2, workload
-  `<workflow> runs among the last 20 ci runs`, `fix_owner` `/testing:fix-failing`, `command` its
+  value its listed runs with `attempt` above 1, tier E2, workload
+  `<runs_listed> <workflow> runs since <window.covered_from>`, `fix_owner` `/testing:fix-failing`, `command` its
   `command`, horizon `later`, route `next-run`; and a measured finding from its `test_steps` for
   the median duration of steps whose name contains `test` (any case), unit `elapsed-ms`, tier E2,
-  workload `ci steps, last 5 successful <workflow> runs`, `command` its `command`, horizon
+  workload `ci steps, last <runs_timed> successful <workflow> runs`, `command` its `command`, horizon
   `later`, route `performance-chain`, `fix_owner` `/performance:goal`. Each title names the
   workflow, and each key ends in `/<workflow>`. Running fewer tests per change is
   `effect: fewer-checks` with a `guard_metric`; deleting or weakening tests goes to

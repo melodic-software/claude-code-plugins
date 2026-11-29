@@ -135,9 +135,9 @@ model_class() {
 
 service_extras() {
   case "$1" in
-  category)
-    extras_exported="moveTo, childrenOf"
-    cat <<'JS'
+    category)
+      extras_exported="moveTo, childrenOf"
+      cat <<'JS'
 
   function moveTo(id, position) {
     return update(id, { position: Math.max(0, position) });
@@ -147,10 +147,10 @@ service_extras() {
     return [...items.values()].filter((item) => item.parentId === parentId);
   }
 JS
-    ;;
-  coupon)
-    extras_exported="redeem"
-    cat <<'JS'
+      ;;
+    coupon)
+      extras_exported="redeem"
+      cat <<'JS'
 
   function redeem(id) {
     const coupon = items.get(id);
@@ -160,10 +160,10 @@ JS
     return update(id, { redeemed: coupon.redeemed + 1 });
   }
 JS
-    ;;
-  customer)
-    extras_exported="addLoyaltyPoints"
-    cat <<'JS'
+      ;;
+    customer)
+      extras_exported="addLoyaltyPoints"
+      cat <<'JS'
 
   function addLoyaltyPoints(id, points) {
     const customer = items.get(id);
@@ -173,10 +173,10 @@ JS
     return update(id, { loyaltyPoints: (customer.loyaltyPoints ?? 0) + points });
   }
 JS
-    ;;
-  invoice)
-    extras_exported="markPaid"
-    cat <<'JS'
+      ;;
+    invoice)
+      extras_exported="markPaid"
+      cat <<'JS'
 
   function markPaid(id, paidAt = new Date().toISOString()) {
     const invoice = items.get(id);
@@ -186,10 +186,10 @@ JS
     return update(id, { paidAt });
   }
 JS
-    ;;
-  order)
-    extras_exported="cancel"
-    cat <<'JS'
+      ;;
+    order)
+      extras_exported="cancel"
+      cat <<'JS'
 
   function cancel(id) {
     const order = items.get(id);
@@ -199,10 +199,10 @@ JS
     return update(id, { status: "cancelled" });
   }
 JS
-    ;;
-  product)
-    extras_exported="reserveStock, releaseStock"
-    cat <<'JS'
+      ;;
+    product)
+      extras_exported="reserveStock, releaseStock"
+      cat <<'JS'
 
   // Hold stock for an order being placed; null when there is not enough.
   function reserveStock(id, quantity) {
@@ -222,10 +222,10 @@ JS
     return update(id, { stockLevel: product.stockLevel + quantity });
   }
 JS
-    ;;
-  review)
-    extras_exported="markHelpful"
-    cat <<'JS'
+      ;;
+    review)
+      extras_exported="markHelpful"
+      cat <<'JS'
 
   function markHelpful(id) {
     const review = items.get(id);
@@ -235,10 +235,10 @@ JS
     return update(id, { helpfulVotes: (review.helpfulVotes ?? 0) + 1 });
   }
 JS
-    ;;
-  shipment)
-    extras_exported="markDelivered"
-    cat <<'JS'
+      ;;
+    shipment)
+      extras_exported="markDelivered"
+      cat <<'JS'
 
   function markDelivered(id, deliveredAt = new Date().toISOString()) {
     const shipment = items.get(id);
@@ -248,20 +248,20 @@ JS
     return update(id, { deliveredAt, status: "delivered" });
   }
 JS
-    ;;
-  supplier)
-    extras_exported="rate"
-    cat <<'JS'
+      ;;
+    supplier)
+      extras_exported="rate"
+      cat <<'JS'
 
   function rate(id, rating) {
     return update(id, { rating: Math.min(5, Math.max(1, Math.round(rating))) });
   }
 JS
-    ;;
-  *)
-    echo "scaffold: no extras for $1" >&2
-    exit 1
-    ;;
+      ;;
+    *)
+      echo "scaffold: no extras for $1" >&2
+      exit 1
+      ;;
   esac
 }
 

@@ -77,85 +77,85 @@ need_value() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --run) do_run=1 ;;
-  --allow-unmapped) allow_unmapped=1 ;;
-  --unmapped-corpus) unmapped_corpus=1 ;;
-  --explain) explain=1 ;;
-  --with-always) ;;
-  --jobs)
-    need_value "$1" $# "${2:-}" "a positive integer"
-    jobs="$2"
-    shift
-    ;;
-  --jobs=*) jobs="${1#--jobs=}" ;;
-  --budget)
-    need_value "$1" $# "${2:-}" "seconds, a positive integer"
-    budget="$2"
-    budget_given=1
-    shift
-    ;;
-  --budget=*) budget="${1#--budget=}" budget_given=1 ;;
-  --base)
-    need_value "$1" $# "${2:-}" "a ref"
-    base_ref="$2"
-    shift
-    ;;
-  --base=*) base_ref="${1#--base=}" ;;
-  --shard)
-    need_value "$1" $# "${2:-}" "<index>/<total>"
-    shard_spec="$2"
-    shard_given=1
-    shift
-    ;;
-  --shard=*)
-    shard_spec="${1#--shard=}"
-    shard_given=1
-    ;;
-  --print-fanout)
-    need_value "$1" $# "${2:-}" "a path"
-    print_fanout="$2"
-    shift
-    ;;
-  --replay)
-    need_value "$1" $# "${2:-}" "a revision range"
-    replay_range="$2"
-    shift
-    ;;
-  --against)
-    need_value "$1" $# "${2:-}" "a ref"
-    against_ref="$2"
-    shift
-    ;;
-  --write-not-run)
-    need_value "$1" $# "${2:-}" "a file"
-    not_run_file="$2"
-    shift
-    ;;
-  --each-from)
-    need_value "$1" $# "${2:-}" "a file of <key>:<path> lines"
-    each_from="$2"
-    shift
-    ;;
-  --each-out)
-    need_value "$1" $# "${2:-}" "a directory"
-    each_out="$2"
-    shift
-    ;;
-  --)
-    shift
-    explicit_paths+=("$@")
-    break
-    ;;
-  -*)
-    echo "error: unknown option: $1" >&2
-    usage >&2
-    exit 2
-    ;;
-  *) explicit_paths+=("$1") ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --run) do_run=1 ;;
+    --allow-unmapped) allow_unmapped=1 ;;
+    --unmapped-corpus) unmapped_corpus=1 ;;
+    --explain) explain=1 ;;
+    --with-always) ;;
+    --jobs)
+      need_value "$1" $# "${2:-}" "a positive integer"
+      jobs="$2"
+      shift
+      ;;
+    --jobs=*) jobs="${1#--jobs=}" ;;
+    --budget)
+      need_value "$1" $# "${2:-}" "seconds, a positive integer"
+      budget="$2"
+      budget_given=1
+      shift
+      ;;
+    --budget=*) budget="${1#--budget=}" budget_given=1 ;;
+    --base)
+      need_value "$1" $# "${2:-}" "a ref"
+      base_ref="$2"
+      shift
+      ;;
+    --base=*) base_ref="${1#--base=}" ;;
+    --shard)
+      need_value "$1" $# "${2:-}" "<index>/<total>"
+      shard_spec="$2"
+      shard_given=1
+      shift
+      ;;
+    --shard=*)
+      shard_spec="${1#--shard=}"
+      shard_given=1
+      ;;
+    --print-fanout)
+      need_value "$1" $# "${2:-}" "a path"
+      print_fanout="$2"
+      shift
+      ;;
+    --replay)
+      need_value "$1" $# "${2:-}" "a revision range"
+      replay_range="$2"
+      shift
+      ;;
+    --against)
+      need_value "$1" $# "${2:-}" "a ref"
+      against_ref="$2"
+      shift
+      ;;
+    --write-not-run)
+      need_value "$1" $# "${2:-}" "a file"
+      not_run_file="$2"
+      shift
+      ;;
+    --each-from)
+      need_value "$1" $# "${2:-}" "a file of <key>:<path> lines"
+      each_from="$2"
+      shift
+      ;;
+    --each-out)
+      need_value "$1" $# "${2:-}" "a directory"
+      each_out="$2"
+      shift
+      ;;
+    --)
+      shift
+      explicit_paths+=("$@")
+      break
+      ;;
+    -*)
+      echo "error: unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+    *) explicit_paths+=("$1") ;;
   esac
   shift
 done
@@ -263,22 +263,22 @@ build_sync_map() {
         value="${line#*$'\t'}"
       fi
       case "$kind" in
-      src)
-        block_src+=("$value")
-        block_has_copy+=(0)
-        block_patterns+=("")
-        ;;
-      copy)
-        if [[ ${#block_src[@]} -eq 0 ]]; then
-          block_src+=("")
+        src)
+          block_src+=("$value")
           block_has_copy+=(0)
           block_patterns+=("")
-        fi
-        i=$((${#block_src[@]} - 1))
-        block_has_copy[i]=1
-        block_patterns[i]+="$value"$'\n'
-        ;;
-      *) ;;
+          ;;
+        copy)
+          if [[ ${#block_src[@]} -eq 0 ]]; then
+            block_src+=("")
+            block_has_copy+=(0)
+            block_patterns+=("")
+          fi
+          i=$((${#block_src[@]} - 1))
+          block_has_copy[i]=1
+          block_patterns[i]+="$value"$'\n'
+          ;;
+        *) ;;
       esac
     done <"$outfile"
 
@@ -443,12 +443,12 @@ add_suite() {
 
 is_suite_path() {
   case "$1" in
-  *.test.sh | *.test.js | *.test.mjs | *.Tests.ps1) return 0 ;;
-  *) ;;
+    *.test.sh | *.test.js | *.test.mjs | *.Tests.ps1) return 0 ;;
+    *) ;;
   esac
   case "${1##*/}" in
-  test_*.py) return 0 ;;
-  *) ;;
+    test_*.py) return 0 ;;
+    *) ;;
   esac
   return 1
 }
@@ -456,11 +456,11 @@ is_suite_path() {
 LANG_FAMILY=""
 lang_family() {
   case "$1" in
-  *.sh | *.bash) LANG_FAMILY='sh' ;;
-  *.js | *.mjs | *.cjs) LANG_FAMILY='node' ;;
-  *.py) LANG_FAMILY='py' ;;
-  *.ps1 | *.psm1) LANG_FAMILY='ps' ;;
-  *) LANG_FAMILY="ext:${1##*.}" ;;
+    *.sh | *.bash) LANG_FAMILY='sh' ;;
+    *.js | *.mjs | *.cjs) LANG_FAMILY='node' ;;
+    *.py) LANG_FAMILY='py' ;;
+    *.ps1 | *.psm1) LANG_FAMILY='ps' ;;
+    *) LANG_FAMILY="ext:${1##*.}" ;;
   esac
 }
 
@@ -841,11 +841,11 @@ colocated_suites() {
     [[ -f "$candidate" ]] && printf '%s\n' "$candidate"
   done
   case "${p##*/}" in
-  conftest.py | __init__.py)
-    awk -v d="$dir/" '{ b = $0; sub(/.*\//, "", b) } b ~ /^test_.*\.py$/ && (d == "./" || index($0, d) == 1)' \
-      "$WORK_DIR/all-files"
-    ;;
-  *) ;;
+    conftest.py | __init__.py)
+      awk -v d="$dir/" '{ b = $0; sub(/.*\//, "", b) } b ~ /^test_.*\.py$/ && (d == "./" || index($0, d) == 1)' \
+        "$WORK_DIR/all-files"
+      ;;
+    *) ;;
   esac
   return 0
 }
@@ -900,11 +900,11 @@ select_for() {
         fi
       done <"$WORK_DIR/colocated"
       case "$p" in
-      plugins/autonomy/reference/*)
-        add_suite "scripts/validate-plugin-contracts"".test.sh" \
-          "path class: autonomy reference/ is gated by the contract validator" || true
-        ;;
-      *) ;;
+        plugins/autonomy/reference/*)
+          add_suite "scripts/validate-plugin-contracts"".test.sh" \
+            "path class: autonomy reference/ is gated by the contract validator" || true
+          ;;
+        *) ;;
       esac
       b="${p##*/}"
       [[ "$MANIFEST_BASENAMES" == *" $b "* ]] && continue
@@ -1249,13 +1249,13 @@ elif [[ ${#explicit_paths[@]} -gt 0 ]]; then
   for p in "${explicit_paths[@]}"; do
     p="${p#./}"
     case "$p" in
-    "$PWD"/*) p="${p#"$PWD"/}" ;;
-    /* | [A-Za-z]:[/\\]*)
-      echo "error: '$p' is absolute and does not sit under this repository as spelled." >&2
-      echo "       Pass repository-relative paths (Git Bash spells this checkout '$PWD')." >&2
-      exit 2
-      ;;
-    *) ;;
+      "$PWD"/*) p="${p#"$PWD"/}" ;;
+      /* | [A-Za-z]:[/\\]*)
+        echo "error: '$p' is absolute and does not sit under this repository as spelled." >&2
+        echo "       Pass repository-relative paths (Git Bash spells this checkout '$PWD')." >&2
+        exit 2
+        ;;
+      *) ;;
     esac
     changed+=("$p")
   done
@@ -1281,10 +1281,10 @@ select_unmapped_corpus() {
   for f in "$@"; do
     lang_family "$f"
     case "$LANG_FAMILY" in
-    sh | py | node | ps) corpora["$LANG_FAMILY"]=1 ;;
-    *)
-      [[ -f "$f" && "$(head -c 2 "$f" 2>/dev/null)" == '#!' ]] && corpora[sh]=1
-      ;;
+      sh | py | node | ps) corpora["$LANG_FAMILY"]=1 ;;
+      *)
+        [[ -f "$f" && "$(head -c 2 "$f" 2>/dev/null)" == '#!' ]] && corpora[sh]=1
+        ;;
     esac
   done
   CORPUS_LANGS="${!corpora[*]}"
@@ -1327,8 +1327,8 @@ run_each() {
     if [[ ${#SUITES[@]} -gt 0 ]]; then
       for s in "${!SUITES[@]}"; do
         case "$s" in
-        *.test.js | *.test.mjs) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
-        *) ;;
+          *.test.js | *.test.mjs) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
+          *) ;;
         esac
       done
       printf '%s\n' "${!SUITES[@]}" | sort -u
@@ -1401,8 +1401,8 @@ declare -a selected=()
 if [[ ${#SUITES[@]} -gt 0 ]]; then
   for s in "${!SUITES[@]}"; do
     case "$s" in
-    *.test.js | *.test.mjs) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
-    *) ;;
+      *.test.js | *.test.mjs) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
+      *) ;;
     esac
   done
   if ! printf '%s\n' "${!SUITES[@]}" | sort -u >"$WORK_DIR/selected"; then
@@ -1450,8 +1450,8 @@ fi
 declare -a runnable=() delegated=()
 for s in "${selected[@]}"; do
   case "$s" in
-  *.test.sh) runnable+=("$s") ;;
-  *) delegated+=("$s") ;;
+    *.test.sh) runnable+=("$s") ;;
+    *) delegated+=("$s") ;;
   esac
 done
 if [[ -n "$not_run_file" && ${#delegated[@]} -gt 0 ]] &&

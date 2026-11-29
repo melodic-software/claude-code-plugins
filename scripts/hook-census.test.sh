@@ -57,13 +57,13 @@ expect "a substitution running date is one fork and one exec more" 0 "spawns=3 c
 
 census '# whole' --measure transcript-bytes --transcript-bytes 51200
 case "$OUT" in
-bytes=5[0-9][0-9][0-9][0-9]) pass "a whole-file read counts every transcript byte" ;;
-*) bad "a whole-file read counts every transcript byte" "$OUT" ;;
+  bytes=5[0-9][0-9][0-9][0-9]) pass "a whole-file read counts every transcript byte" ;;
+  *) bad "a whole-file read counts every transcript byte" "$OUT" ;;
 esac
 census '# whole' --measure growth
 case "$OUT" in
-growth=[1-9]*) pass "a whole-file read grows with the transcript" ;;
-*) bad "a whole-file read grows with the transcript" "$OUT" ;;
+  growth=[1-9]*) pass "a whole-file read grows with the transcript" ;;
+  *) bad "a whole-file read grows with the transcript" "$OUT" ;;
 esac
 census '# bounded' --measure growth
 expect "a bounded read is flat" 0 "growth=0 small=100 large=100"

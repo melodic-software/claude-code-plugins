@@ -60,33 +60,8 @@ jobs:
             /.node-version
           sparse-checkout-cone-mode: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Stop on the kill switch
-        if: steps.kill.outputs.proceed != 'true' && github.event.workflow_run.conclusion == 'success'
-        env:
-          REASON: ${{ steps.kill.outputs.reason }}
-        run: |
-          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable}); the verdict is applied when the lost-run reconciler re-runs this job"
-          exit 1
-
-      - name: Download the verdict
-        id: verdict
-        if: steps.kill.outputs.proceed == 'true'
+      - name: List the verdict
+        id: list
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
@@ -121,11 +96,50 @@ jobs:
             echo "::error::run $RUN_ID listed $name with no artifact id"
             exit 1
           fi
+          printf 'name=%s\nid=%s\n' "$name" "$id" >>"$GITHUB_OUTPUT"
+
+      - name: Download standards
+        id: standards
+        if: steps.list.outputs.name != ''
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Set up Node
+        if: steps.list.outputs.name != ''
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        if: steps.list.outputs.name != ''
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        with:
+          value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+
+      - name: Stop on the kill switch
+        if: steps.list.outputs.name != '' && steps.kill.outputs.proceed != 'true' && github.event.workflow_run.conclusion == 'success'
+        env:
+          REASON: ${{ steps.kill.outputs.reason }}
+        run: |
+          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable}); the verdict is applied when the lost-run reconciler re-runs this job"
+          exit 1
+
+      - name: Download the verdict
+        id: verdict
+        if: steps.kill.outputs.proceed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.list.outputs.id }}
+          NAME: ${{ steps.list.outputs.name }}
+        run: |
+          # shellcheck source=/dev/null
+          { . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true
           mkdir -p "$RUNNER_TEMP/verdict"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$RUNNER_TEMP/verdict.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" >"$RUNNER_TEMP/verdict.zip"
           unzip -p "$RUNNER_TEMP/verdict.zip" verdict.json >"$RUNNER_TEMP/verdict/verdict.json"
-          [[ $name =~ ^pr-verify-([1-9][0-9]*)-([0-9a-f]{40})- ]]
-          printf 'name=%s\npr=%s\nhead=%s\n' "$name" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" >>"$GITHUB_OUTPUT"
+          [[ $NAME =~ ^pr-verify-([1-9][0-9]*)-([0-9a-f]{40})- ]]
+          printf 'name=%s\npr=%s\nhead=%s\n' "$NAME" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" >>"$GITHUB_OUTPUT"
 
       - name: Post a fail's notes, or find a pass's stale ones
         id: post

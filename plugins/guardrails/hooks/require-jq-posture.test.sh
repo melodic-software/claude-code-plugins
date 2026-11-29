@@ -11,14 +11,13 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 
-
 FAIL_CLOSED=()
 FAIL_OPEN=()
 for f in "$HOOK_DIR"/*.sh; do
   base="${f##*/}"
   case "$base" in
-  hook-utils.sh | abort-boundary.sh | guardrails-test-helpers.sh | resolve-convention-pattern.sh | *.test.sh) continue ;;
-  *) ;;
+    hook-utils.sh | abort-boundary.sh | guardrails-test-helpers.sh | resolve-convention-pattern.sh | *.test.sh) continue ;;
+    *) ;;
   esac
   grep -qE 'hook::require(_jq_blocking| jq)' "$f" 2>/dev/null || continue
   if grep -qE '^MAX_COMMAND_LEN=' "$f"; then
@@ -65,7 +64,6 @@ POSTURE_DOC="$(cat "$HOOK_DIR/../../../docs/contracts/prerequisites/README.md")"
 for needle in "### The jq gate: two postures" "hook::require_jq_blocking" "MAX_COMMAND_LEN" "require-jq-posture.test.sh"; do
   assert_contains "the prerequisites contract's posture section mentions '$needle'" "$POSTURE_DOC" "$needle"
 done
-
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
 cat >"$HIDE_JQ" <<'HIDEEOF'
@@ -127,7 +125,6 @@ if ((JQ_HIDING_WORKS)); then
   assert_eq "control — the same predicate reports jq PRESENT without the override" \
     "GATE-SEES-JQ" "$gate_view_plain"
 fi
-
 
 WORKDIR="$TEST_TMPDIR/work"
 mkdir -p "$WORKDIR"
@@ -214,8 +211,8 @@ if ((JQ_HIDING_WORKS)); then
   checked_advisory=0
   for advisory in "${FAIL_OPEN[@]}"; do
     case "$advisory" in
-    block-noncanonical-commit.sh | block-convention-violation.sh) ;;
-    *) continue ;;
+      block-noncanonical-commit.sh | block-convention-violation.sh) ;;
+      *) continue ;;
     esac
     checked_advisory=$((checked_advisory + 1))
     a_present="$(verdict "$advisory" "$SAFE" show)"

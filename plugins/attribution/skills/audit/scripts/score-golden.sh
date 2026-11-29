@@ -30,29 +30,29 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --golden)
-    require_opt_value "score-golden.sh" "$@"
-    GOLDEN="$2"
-    shift 2
-    ;;
-  --actual)
-    require_opt_value "score-golden.sh" "$@"
-    ACTUAL="$2"
-    shift 2
-    ;;
-  --show-config)
-    SHOW_CONFIG=1
-    shift
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "score-golden.sh: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+    --golden)
+      require_opt_value "score-golden.sh" "$@"
+      GOLDEN="$2"
+      shift 2
+      ;;
+    --actual)
+      require_opt_value "score-golden.sh" "$@"
+      ACTUAL="$2"
+      shift 2
+      ;;
+    --show-config)
+      SHOW_CONFIG=1
+      shift
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "score-golden.sh: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 done
 

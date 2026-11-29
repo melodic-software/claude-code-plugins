@@ -813,6 +813,8 @@ merge:
         class: trust
       - glob: ".github/actions/request-lane-token/**"
         class: trust
+      - glob: ".github/actions/setup-maintenance-write/**"
+        class: trust
       - glob: ".github/source-control-settings.json"
         class: trust
       - glob: ".github/verify-legacy-fails.json"
@@ -1089,6 +1091,8 @@ merge:
       - glob: ".github/workflows/pr-dispatch-feedback.yml"
         class: gate
       - glob: ".github/workflows/pr-merge.yml"
+        class: gate
+      - glob: ".github/workflows/pr-rate-merge-risk-leg.yml"
         class: gate
       - glob: ".github/workflows/pr-rate-merge-risk.yml"
         class: gate

@@ -89,23 +89,23 @@ strip_scalar() {
   raw="${raw//$'\r'/}"
   raw="${raw#"${raw%%[![:space:]]*}"}"
   case "$raw" in
-  '"'*)
-    val="${raw#\"}"
-    val="${val%%\"*}"
-    ;;
-  "'"*)
-    val="${raw#\'}"
-    val="${val%%\'*}"
-    ;;
-  *)
-    val="$raw"
-    if [[ "$val" == '#'* ]]; then
-      val=""
-    else
-      val="${val%%[[:space:]]#*}"
-    fi
-    val="${val%"${val##*[![:space:]]}"}"
-    ;;
+    '"'*)
+      val="${raw#\"}"
+      val="${val%%\"*}"
+      ;;
+    "'"*)
+      val="${raw#\'}"
+      val="${val%%\'*}"
+      ;;
+    *)
+      val="$raw"
+      if [[ "$val" == '#'* ]]; then
+        val=""
+      else
+        val="${val%%[[:space:]]#*}"
+      fi
+      val="${val%"${val##*[![:space:]]}"}"
+      ;;
   esac
   printf '%s' "$val"
 }
@@ -148,28 +148,28 @@ parse_frontmatter() {
       if ((indent == base_indent)); then
         cur_key="$key"
         case "$key" in
-        abstract)
-          local rest_trimmed
-          rest_trimmed="${rest#"${rest%%[![:space:]]*}"}"
-          case "$rest_trimmed" in
-          '|'* | '>'*)
-            shape_error "$label: abstract is a block scalar; abstracts must be ONE unwrapped line"
+          abstract)
+            local rest_trimmed
+            rest_trimmed="${rest#"${rest%%[![:space:]]*}"}"
+            case "$rest_trimmed" in
+              '|'* | '>'*)
+                shape_error "$label: abstract is a block scalar; abstracts must be ONE unwrapped line"
+                ;;
+              *) ;;
+            esac
+            FM_ABSTRACT="$(strip_scalar "$rest")"
+            if [[ "$FM_ABSTRACT" =~ (^|[^[:alnum:]_])__?[^_[:space:]]([^_]*[^_[:space:]])?__?($|[^[:alnum:]_]) ]]; then
+              shape_error "$label: abstract carries _-delimited emphasis; the markdown formatter rewrites _emphasis_/__strong__ in the generated body but never in this header, so the mirror would oscillate. Restyle with *asterisks* or plain text."
+            fi
+            ;;
+          children)
+            local cval
+            cval="$(strip_scalar "$rest")"
+            if [[ -n "$cval" && "$cval" != "[]" ]]; then
+              shape_error "$label: children must be a block list (one '- name' per line) or []"
+            fi
             ;;
           *) ;;
-          esac
-          FM_ABSTRACT="$(strip_scalar "$rest")"
-          if [[ "$FM_ABSTRACT" =~ (^|[^[:alnum:]_])__?[^_[:space:]]([^_]*[^_[:space:]])?__?($|[^[:alnum:]_]) ]]; then
-            shape_error "$label: abstract carries _-delimited emphasis; the markdown formatter rewrites _emphasis_/__strong__ in the generated body but never in this header, so the mirror would oscillate. Restyle with *asterisks* or plain text."
-          fi
-          ;;
-        children)
-          local cval
-          cval="$(strip_scalar "$rest")"
-          if [[ -n "$cval" && "$cval" != "[]" ]]; then
-            shape_error "$label: children must be a block list (one '- name' per line) or []"
-          fi
-          ;;
-        *) ;;
         esac
       else
         if [[ "$cur_key" == "abstract" ]]; then
@@ -225,15 +225,15 @@ begin_index=-1
 end_index=-1
 for ((i = fm_end_index + 1; i < slice_line_count; i++)); do
   case "${slice_lines[$i]}" in
-  "$BEGIN_MARKER")
-    begin_count=$((begin_count + 1))
-    begin_index=$i
-    ;;
-  "$END_MARKER")
-    end_count=$((end_count + 1))
-    end_index=$i
-    ;;
-  *) ;;
+    "$BEGIN_MARKER")
+      begin_count=$((begin_count + 1))
+      begin_index=$i
+      ;;
+    "$END_MARKER")
+      end_count=$((end_count + 1))
+      end_index=$i
+      ;;
+    *) ;;
   esac
 done
 if ((begin_count != 1 || end_count != 1)); then

@@ -7,8 +7,14 @@
 #      run's compare-refused cause
 # shellcheck disable=SC2154 # the step env sets REPO, MAIN_SHA, HEAD_SHA, PLUGIN and OUT, and the runner GITHUB_OUTPUT
 set -euo pipefail
-[[ $MAIN_SHA =~ ^[0-9a-f]{40}$ && $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::MAIN_SHA and HEAD_SHA must be full SHAs"; exit 1; }
-[[ $PLUGIN =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "::error::PLUGIN must be a plugin directory name"; exit 1; }
+[[ $MAIN_SHA =~ ^[0-9a-f]{40}$ && $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || {
+  echo "::error::MAIN_SHA and HEAD_SHA must be full SHAs"
+  exit 1
+}
+[[ $PLUGIN =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || {
+  echo "::error::PLUGIN must be a plugin directory name"
+  exit 1
+}
 here=${BASH_SOURCE[0]%/*}
 refuse() {
   echo "::error::$1"

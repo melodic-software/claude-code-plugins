@@ -32,11 +32,11 @@ dc_config_valid() {
   local type=number re='^(0|[1-9][0-9]{0,17})$'
   DC_WANT="a non-negative integer with no leading zero"
   case "$1" in
-  max_page_bytes) re='^[1-9][0-9]{0,17}$' DC_WANT="a positive integer with no leading zero" ;;
-  cache_dir) type=string re='.' DC_WANT="a non-empty string" ;;
-  cache_enabled) type=boolean re='^(true|false)$' DC_WANT="true or false" ;;
-  renderer) type=string re='^(none|firecrawl)$' DC_WANT="none or firecrawl" ;;
-  *) ;;
+    max_page_bytes) re='^[1-9][0-9]{0,17}$' DC_WANT="a positive integer with no leading zero" ;;
+    cache_dir) type=string re='.' DC_WANT="a non-empty string" ;;
+    cache_enabled) type=boolean re='^(true|false)$' DC_WANT="true or false" ;;
+    renderer) type=string re='^(none|firecrawl)$' DC_WANT="none or firecrawl" ;;
+    *) ;;
   esac
   [[ ("$2" == text || "$2" == "$type") && "$3" =~ $re && "$3" != *[[:cntrl:]]* ]]
 }
@@ -654,15 +654,15 @@ dc_prune() {
       [[ -n "$n" ]] || continue
       cur=0 snap=""
       case "$rel" in
-      */.tmp-*) continue ;;
-      entries/*)
-        tier=1 k16="${rel:8:16}"
-        dc_ptr "$k16"
-        snap="$P_LINE"
-        [[ "${P_NAME:0:16}-${P_NAME:65:16}" != "${rel#entries/}" ]] || cur=1
-        ;;
-      summaries/*) tier=2 k16="${rel:10:16}" ;;
-      *) tier=3 k16="${rel:6:16}" ;;
+        */.tmp-*) continue ;;
+        entries/*)
+          tier=1 k16="${rel:8:16}"
+          dc_ptr "$k16"
+          snap="$P_LINE"
+          [[ "${P_NAME:0:16}-${P_NAME:65:16}" != "${rel#entries/}" ]] || cur=1
+          ;;
+        summaries/*) tier=2 k16="${rel:10:16}" ;;
+        *) tier=3 k16="${rel:6:16}" ;;
       esac
       ranked+="$tier"$'\t'"$(dc_access "$k16")"$'\t'"$cur"$'\t'"$n"$'\t'"$rel"$'\t'"$k16"$'\t'"$snap"$'\n'
     done <<<"$items"
@@ -670,23 +670,23 @@ dc_prune() {
       [[ $total -gt $DC_CFG_size_cap_bytes ]] || break
       [[ $((DC_NOW - $(dc_access "$k16"))) -ge $DC_CFG_prune_grace_seconds ]] || continue
       case "$tier" in
-      1)
-        kind=entry
-        gone="$DC_DIR/entries/.tmp-evict-$$-$RANDOM$RANDOM"
-        dc_rename_dir "$DC_DIR/$rel" "$gone" || continue
-        dc_ptr "$k16"
-        if [[ "$P_LINE" != "$snap" ]]; then
-          dc_rename_dir "$gone" "$DC_DIR/$rel" || rm -rf "$gone"
-          continue
-        fi
-        [[ $cur -eq 0 ]] || rm -f "$DC_DIR/keys/$k16"
-        rm -rf "$gone"
-        ;;
-      *)
-        kind=summary
-        [[ $tier -eq 2 ]] || kind=note
-        rm -f "$DC_DIR/$rel" 2>/dev/null && [[ ! -e "$DC_DIR/$rel" ]] || continue
-        ;;
+        1)
+          kind=entry
+          gone="$DC_DIR/entries/.tmp-evict-$$-$RANDOM$RANDOM"
+          dc_rename_dir "$DC_DIR/$rel" "$gone" || continue
+          dc_ptr "$k16"
+          if [[ "$P_LINE" != "$snap" ]]; then
+            dc_rename_dir "$gone" "$DC_DIR/$rel" || rm -rf "$gone"
+            continue
+          fi
+          [[ $cur -eq 0 ]] || rm -f "$DC_DIR/keys/$k16"
+          rm -rf "$gone"
+          ;;
+        *)
+          kind=summary
+          [[ $tier -eq 2 ]] || kind=note
+          rm -f "$DC_DIR/$rel" 2>/dev/null && [[ ! -e "$DC_DIR/$rel" ]] || continue
+          ;;
       esac
       total=$((total - n))
       printf 'evicted\t%s\t%s\t%s\n' "$kind" "$rel" "$n"
@@ -749,14 +749,14 @@ dc_main() {
   local cmd sub map body tmp rc=0 read_mode=0 key flags=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --cache-dir) key=cache_dir ;;
-    --whole-page-bytes) key=whole_page_bytes ;;
-    --escalate-percent) key=escalate_section_percent ;;
-    --escalate-bytes) key=escalate_bytes ;;
-    --max-bytes) key=size_cap_bytes ;;
-    --grace) key=prune_grace_seconds ;;
-    --max-notes-per-key) key=max_notes_per_key ;;
-    *) break ;;
+      --cache-dir) key=cache_dir ;;
+      --whole-page-bytes) key=whole_page_bytes ;;
+      --escalate-percent) key=escalate_section_percent ;;
+      --escalate-bytes) key=escalate_bytes ;;
+      --max-bytes) key=size_cap_bytes ;;
+      --grace) key=prune_grace_seconds ;;
+      --max-notes-per-key) key=max_notes_per_key ;;
+      *) break ;;
     esac
     [[ $# -ge 2 && -n "$2" ]] || {
       echo "ERROR: $1 needs a value" >&2
@@ -778,156 +778,156 @@ dc_main() {
   dc_config ${flags[@]+"${flags[@]}"}
   [[ "$cmd" == config ]] || dc_config_warn
   case "$cmd" in
-  -h | --help)
-    dc_usage
-    ;;
-  key)
-    [[ $# -eq 2 ]] || {
-      dc_usage >&2
-      return 2
-    }
-    dc_key "$1" "$2"
-    ;;
-  put)
-    [[ $# -ge 3 && $# -le 4 && -f "$3" ]] || {
-      echo "ERROR: put needs <url> <format> <file> [content-type] and an existing file" >&2
-      return 2
-    }
-    dc_put "$@" || {
-      echo "ERROR: nothing stored in $DC_DIR (${DC_ERR:-the bytes could not be copied or mapped})" >&2
-      return 2
-    }
-    printf '%s\n' "$DC_KEY"
-    ;;
-  info)
-    [[ $# -eq 1 ]] || {
-      dc_usage >&2
-      return 2
-    }
-    dc_lookup "$1" || return 1
-    local q=null
-    [[ ! -f "$DC_DIR/keys/${DC_KEY:0:16}.quarantine" ]] || q="$(cat "$DC_DIR/keys/${DC_KEY:0:16}.quarantine")"
-    jq -c --arg e "$DC_ENTRY" --arg v "$DC_VALIDATED" --arg ve "$DC_VALIDATED_EPOCH" --argjson now "$DC_NOW" \
-      --arg et "$DC_ETAG" --arg lm "$DC_LM" --arg sd "$DC_SERVER_DATE" --argjson q "$q" \
-      'def n: if . == "" then null else . end;
-       . + {validated: ($v | n), age_seconds: (if $ve == "" then null else $now - ($ve | tonumber) end),
-            etag: ($et | n), last_modified: ($lm | n), server_date: ($sd | n), quarantine: $q, entry: $e}' "$DC_ENTRY/meta.json"
-    ;;
-  map | slice)
-    if [[ "${1:-}" == --file ]]; then
-      [[ $# -ge 2 && -f "$2" ]] || {
-        echo "ERROR: --file needs an existing file" >&2
+    -h | --help)
+      dc_usage
+      ;;
+    key)
+      [[ $# -eq 2 ]] || {
+        dc_usage >&2
         return 2
       }
-      body="$2"
-      shift 2
-    else
-      [[ $# -ge 1 ]] || {
+      dc_key "$1" "$2"
+      ;;
+    put)
+      [[ $# -ge 3 && $# -le 4 && -f "$3" ]] || {
+        echo "ERROR: put needs <url> <format> <file> [content-type] and an existing file" >&2
+        return 2
+      }
+      dc_put "$@" || {
+        echo "ERROR: nothing stored in $DC_DIR (${DC_ERR:-the bytes could not be copied or mapped})" >&2
+        return 2
+      }
+      printf '%s\n' "$DC_KEY"
+      ;;
+    info)
+      [[ $# -eq 1 ]] || {
         dc_usage >&2
         return 2
       }
       dc_lookup "$1" || return 1
-      body="$DC_ENTRY/body" map="$DC_ENTRY/map.tsv"
-      shift
-    fi
-    if [[ "$cmd" == slice && $# -eq 0 ]]; then
-      echo "ERROR: slice needs a section id" >&2
-      return 2
-    fi
-    if [[ -z "${map:-}" ]]; then
-      tmp="$(mktemp)" || return 2
-      dc_map_file "$body" >"$tmp" || rc=2
-      map="$tmp"
-    fi
-    if [[ $rc -eq 0 ]]; then
-      if [[ "$cmd" == map ]]; then
-        cat "$map"
-      elif dc_escalates "$map" "$body" "$@"; then
-        cat "$body"
+      local q=null
+      [[ ! -f "$DC_DIR/keys/${DC_KEY:0:16}.quarantine" ]] || q="$(cat "$DC_DIR/keys/${DC_KEY:0:16}.quarantine")"
+      jq -c --arg e "$DC_ENTRY" --arg v "$DC_VALIDATED" --arg ve "$DC_VALIDATED_EPOCH" --argjson now "$DC_NOW" \
+        --arg et "$DC_ETAG" --arg lm "$DC_LM" --arg sd "$DC_SERVER_DATE" --argjson q "$q" \
+        'def n: if . == "" then null else . end;
+       . + {validated: ($v | n), age_seconds: (if $ve == "" then null else $now - ($ve | tonumber) end),
+            etag: ($et | n), last_modified: ($lm | n), server_date: ($sd | n), quarantine: $q, entry: $e}' "$DC_ENTRY/meta.json"
+      ;;
+    map | slice)
+      if [[ "${1:-}" == --file ]]; then
+        [[ $# -ge 2 && -f "$2" ]] || {
+          echo "ERROR: --file needs an existing file" >&2
+          return 2
+        }
+        body="$2"
+        shift 2
       else
-        dc_slice_rows "$map" "$body" "$@" || rc=1
+        [[ $# -ge 1 ]] || {
+          dc_usage >&2
+          return 2
+        }
+        dc_lookup "$1" || return 1
+        body="$DC_ENTRY/body" map="$DC_ENTRY/map.tsv"
+        shift
       fi
-    fi
-    [[ -z "${tmp:-}" ]] || rm -f "$tmp"
-    return "$rc"
-    ;;
-  read)
-    case "${1:-}" in
-    --raw)
-      read_mode=raw
-      shift
-      ;;
-    --index)
-      read_mode=index
-      shift
-      ;;
-    *) ;;
-    esac
-    [[ $# -eq 1 ]] || {
-      dc_usage >&2
-      return 2
-    }
-    dc_lookup "$1" || return 1
-    dc_read "$read_mode"
-    ;;
-  summary | note)
-    sub="${1:-}"
-    shift || true
-    case "$cmd $sub $#" in
-    "summary get 2" | "note get 1" | "note list 1") ;;
-    "summary put "*) [[ $# -ge 3 ]] || sub="" ;;
-    "note put "*) [[ $# -ge 1 ]] || sub="" ;;
-    *) sub="" ;;
-    esac
-    [[ -n "$sub" ]] || {
-      dc_usage >&2
-      return 2
-    }
-    dc_lookup "$1" || return 1
-    shift
-    DC_ERR=""
-    case "$cmd $sub" in
-    "summary put") dc_summary_put "$@" || rc=$? ;;
-    "summary get") dc_summary_get "$1" || rc=$? ;;
-    "note put")
-      if dc_note_put "$@"; then printf '%s\n' "$DC_NOTE_ID"; else rc=$?; fi
-      ;;
-    "note list") dc_notes list ;;
-    *)
-      if [[ "$DC_QUARANTINED" == 1 ]]; then
-        dc_quarantine_note >&2
-      else
-        tmp="$(dc_notes get)"
-        if [[ -n "$tmp" ]]; then
-          dc_block_open
-          printf '%s\n' "$tmp"
-          dc_block_close
+      if [[ "$cmd" == slice && $# -eq 0 ]]; then
+        echo "ERROR: slice needs a section id" >&2
+        return 2
+      fi
+      if [[ -z "${map:-}" ]]; then
+        tmp="$(mktemp)" || return 2
+        dc_map_file "$body" >"$tmp" || rc=2
+        map="$tmp"
+      fi
+      if [[ $rc -eq 0 ]]; then
+        if [[ "$cmd" == map ]]; then
+          cat "$map"
+        elif dc_escalates "$map" "$body" "$@"; then
+          cat "$body"
+        else
+          dc_slice_rows "$map" "$body" "$@" || rc=1
         fi
       fi
+      [[ -z "${tmp:-}" ]] || rm -f "$tmp"
+      return "$rc"
       ;;
-    esac
-    if [[ $rc -eq 1 && -z "$DC_ERR" && "$sub" != get ]]; then DC_ERR="unknown section id"; fi
-    [[ -z "$DC_ERR" ]] || echo "ERROR: $DC_ERR" >&2
-    return "$rc"
-    ;;
-  prune)
-    [[ $# -eq 0 ]] || {
+    read)
+      case "${1:-}" in
+        --raw)
+          read_mode=raw
+          shift
+          ;;
+        --index)
+          read_mode=index
+          shift
+          ;;
+        *) ;;
+      esac
+      [[ $# -eq 1 ]] || {
+        dc_usage >&2
+        return 2
+      }
+      dc_lookup "$1" || return 1
+      dc_read "$read_mode"
+      ;;
+    summary | note)
+      sub="${1:-}"
+      shift || true
+      case "$cmd $sub $#" in
+        "summary get 2" | "note get 1" | "note list 1") ;;
+        "summary put "*) [[ $# -ge 3 ]] || sub="" ;;
+        "note put "*) [[ $# -ge 1 ]] || sub="" ;;
+        *) sub="" ;;
+      esac
+      [[ -n "$sub" ]] || {
+        dc_usage >&2
+        return 2
+      }
+      dc_lookup "$1" || return 1
+      shift
+      DC_ERR=""
+      case "$cmd $sub" in
+        "summary put") dc_summary_put "$@" || rc=$? ;;
+        "summary get") dc_summary_get "$1" || rc=$? ;;
+        "note put")
+          if dc_note_put "$@"; then printf '%s\n' "$DC_NOTE_ID"; else rc=$?; fi
+          ;;
+        "note list") dc_notes list ;;
+        *)
+          if [[ "$DC_QUARANTINED" == 1 ]]; then
+            dc_quarantine_note >&2
+          else
+            tmp="$(dc_notes get)"
+            if [[ -n "$tmp" ]]; then
+              dc_block_open
+              printf '%s\n' "$tmp"
+              dc_block_close
+            fi
+          fi
+          ;;
+      esac
+      if [[ $rc -eq 1 && -z "$DC_ERR" && "$sub" != get ]]; then DC_ERR="unknown section id"; fi
+      [[ -z "$DC_ERR" ]] || echo "ERROR: $DC_ERR" >&2
+      return "$rc"
+      ;;
+    prune)
+      [[ $# -eq 0 ]] || {
+        dc_usage >&2
+        return 2
+      }
+      dc_prune
+      ;;
+    config)
+      [[ $# -eq 0 ]] || {
+        dc_usage >&2
+        return 2
+      }
+      dc_config_print
+      ;;
+    *)
       dc_usage >&2
       return 2
-    }
-    dc_prune
-    ;;
-  config)
-    [[ $# -eq 0 ]] || {
-      dc_usage >&2
-      return 2
-    }
-    dc_config_print
-    ;;
-  *)
-    dc_usage >&2
-    return 2
-    ;;
+      ;;
   esac
 }
 

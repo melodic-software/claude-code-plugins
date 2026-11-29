@@ -9,7 +9,7 @@ SKILLS=(explore-directions pressure-test)
 
 expected_granted() {
   case "$1" in
-  *) echo "" ;;
+    *) echo "" ;;
   esac
 }
 

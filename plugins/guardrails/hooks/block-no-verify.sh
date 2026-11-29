@@ -72,18 +72,18 @@ alias_record() {
   local -a pos=()
   while (($# > 0)); do
     case "$1" in
-    --get | --get-all | --get-regexp | --get-urlmatch | --get-color | --get-colorbool | \
-      --unset | --unset-all | --remove-section | --rename-section | -l | --list | -e | --edit) return 0 ;;
-    -f | --file | --blob | -t | --type | --default | --comment) shift ;;
-    -*) ;;
-    *) pos+=("$1") ;;
+      --get | --get-all | --get-regexp | --get-urlmatch | --get-color | --get-colorbool | \
+        --unset | --unset-all | --remove-section | --rename-section | -l | --list | -e | --edit) return 0 ;;
+      -f | --file | --blob | -t | --type | --default | --comment) shift ;;
+      -*) ;;
+      *) pos+=("$1") ;;
     esac
     shift
   done
   case "${pos[0]:-}" in
-  get | unset | list | edit | remove-section | rename-section) return 0 ;;
-  set) pos=("${pos[@]:1}") ;;
-  *) ;;
+    get | unset | list | edit | remove-section | rename-section) return 0 ;;
+    set) pos=("${pos[@]:1}") ;;
+    *) ;;
   esac
   ((${#pos[@]} >= 2)) || return 0
   key="${pos[0],,}"
@@ -97,23 +97,23 @@ hookspath_write_check() {
   local scoped=0 top f
   while (($# > 0)); do
     case "$1" in
-    --get | --get-all | --get-regexp | --get-urlmatch | --unset | --unset-all | \
-      --remove-section | --rename-section | -l | --list | -e | --edit) return 0 ;;
-    -f | --file | --blob)
-      scoped=1
-      shift
-      ;;
-    -t | --type | --default | --comment) shift ;;
-    --local | --add | --replace-all | --fixed-value | --no-includes | --includes | --show-origin) ;;
-    -*) scoped=1 ;;
-    *) pos+=("$1") ;;
+      --get | --get-all | --get-regexp | --get-urlmatch | --unset | --unset-all | \
+        --remove-section | --rename-section | -l | --list | -e | --edit) return 0 ;;
+      -f | --file | --blob)
+        scoped=1
+        shift
+        ;;
+      -t | --type | --default | --comment) shift ;;
+      --local | --add | --replace-all | --fixed-value | --no-includes | --includes | --show-origin) ;;
+      -*) scoped=1 ;;
+      *) pos+=("$1") ;;
     esac
     shift
   done
   case "${pos[0]:-}" in
-  get | unset | list | edit | remove-section | rename-section) return 0 ;;
-  set) pos=("${pos[@]:1}") ;;
-  *) ;;
+    get | unset | list | edit | remove-section | rename-section) return 0 ;;
+    set) pos=("${pos[@]:1}") ;;
+    *) ;;
   esac
   ((${#pos[@]} >= 2)) || return 0
   [[ "${pos[0],,}" == core.hookspath ]] || return 0
@@ -186,16 +186,16 @@ check_segment() {
   sub=$HOOK_GITINV_SUB
   sub_idx=$HOOK_GITINV_SUB_IDX
   case "$sub" in
-  commit | push) ;;
-  config)
-    hookspath_write_check "${w[@]:sub_idx+1}"
-    alias_record "${w[@]:sub_idx+1}"
-    return 0
-    ;;
-  *)
-    alias_expand "$sub" "$sub_idx" "${w[@]}"
-    return 0
-    ;;
+    commit | push) ;;
+    config)
+      hookspath_write_check "${w[@]:sub_idx+1}"
+      alias_record "${w[@]:sub_idx+1}"
+      return 0
+      ;;
+    *)
+      alias_expand "$sub" "$sub_idx" "${w[@]}"
+      return 0
+      ;;
   esac
 
   for cv in ${HOOK_GITINV_CONFIG_VALUES[@]+"${HOOK_GITINV_CONFIG_VALUES[@]}"}; do
@@ -218,33 +218,33 @@ check_segment() {
   while ((k < nseg)); do
     x="${w[k]}"
     case "$x" in
-    -m | --message | -F | --file | -t | --template | -c | -C | --author | --date)
-      ((k += 2))
-      continue
-      ;;
-    --message=* | --file=* | --template=* | --author=* | --date=*)
-      ((k++))
-      continue
-      ;;
-    *) ;;
+      -m | --message | -F | --file | -t | --template | -c | -C | --author | --date)
+        ((k += 2))
+        continue
+        ;;
+      --message=* | --file=* | --template=* | --author=* | --date=*)
+        ((k++))
+        continue
+        ;;
+      *) ;;
     esac
     [[ "$x" == "--no-verify" ]] && block "no-verify" "$nv_msg"
     if [[ "$sub" == "commit" && "$x" =~ ^-[A-Za-z]+$ ]]; then
       rest="${x#-}"
       for ((ch = 0; ch < ${#rest}; ch++)); do
         case "${rest:ch:1}" in
-        n) block "no-verify" "$nv_msg" ;;
-        m | F | c | C | t | u | S | G)
-          if ((ch + 1 < ${#rest})); then
-            ((k++))
-          elif ((k + 1 < nseg)); then
-            ((k += 2))
-          else
-            ((k++))
-          fi
-          continue 2
-          ;;
-        *) ;;
+          n) block "no-verify" "$nv_msg" ;;
+          m | F | c | C | t | u | S | G)
+            if ((ch + 1 < ${#rest})); then
+              ((k++))
+            elif ((k + 1 < nseg)); then
+              ((k += 2))
+            else
+              ((k++))
+            fi
+            continue 2
+            ;;
+          *) ;;
         esac
       done
     fi
@@ -262,10 +262,10 @@ fi
 sink_allowed() {
   local tok="$1" list=",${CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW:-},"
   case "$tok" in
-  ps-unparsable-dynamic-invocation | ps-unparsable-launcher | \
-  ps-unparsable-special-construct | ps-unparsable-herestring-unbalanced | \
-  ps-unparsable-herestring-subexpr) ;;
-  *) return 1 ;;
+    ps-unparsable-dynamic-invocation | ps-unparsable-launcher | \
+      ps-unparsable-special-construct | ps-unparsable-herestring-unbalanced | \
+      ps-unparsable-herestring-subexpr) ;;
+    *) return 1 ;;
   esac
   [[ "$list" == *,"$tok",* ]]
 }
@@ -355,8 +355,8 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
     _ps_rc=$?
   done
   case $_ps_rc in
-  1) exit 0 ;;
-  *) COMMAND="$PS_SAFE_COMMAND" ;;
+    1) exit 0 ;;
+    *) COMMAND="$PS_SAFE_COMMAND" ;;
   esac
 fi
 

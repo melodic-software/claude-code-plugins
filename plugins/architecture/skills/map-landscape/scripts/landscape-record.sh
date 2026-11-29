@@ -29,7 +29,6 @@ die() {
   exit "$2"
 }
 
-
 repos=()
 edges_from=""
 owner=""
@@ -40,71 +39,71 @@ compare_to=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --edges-from)
-    [[ $# -ge 2 ]] || die "--edges-from needs a path" 2
-    edges_from="$2"
-    shift 2
-    ;;
-  --edges-from=*)
-    edges_from="${1#--edges-from=}"
-    shift
-    ;;
-  --owner)
-    [[ $# -ge 2 ]] || die "--owner needs a value" 2
-    owner="$2"
-    shift 2
-    ;;
-  --owner=*)
-    owner="${1#--owner=}"
-    shift
-    ;;
-  --source)
-    [[ $# -ge 2 ]] || die "--source needs a value" 2
-    source_text="$2"
-    shift 2
-    ;;
-  --source=*)
-    source_text="${1#--source=}"
-    shift
-    ;;
-  --remote)
-    [[ $# -ge 2 ]] || die "--remote needs a value" 2
-    remote_text="$2"
-    shift 2
-    ;;
-  --remote=*)
-    remote_text="${1#--remote=}"
-    shift
-    ;;
-  --remote-facts)
-    [[ $# -ge 2 ]] || die "--remote-facts needs a path" 2
-    remote_facts="$2"
-    shift 2
-    ;;
-  --remote-facts=*)
-    remote_facts="${1#--remote-facts=}"
-    shift
-    ;;
-  --drift-against)
-    [[ $# -ge 2 ]] || die "--drift-against needs a path" 2
-    compare_to="$2"
-    shift 2
-    ;;
-  --drift-against=*)
-    compare_to="${1#--drift-against=}"
-    shift
-    ;;
-  -*)
-    die "unknown option: $1" 2
-    ;;
-  *)
-    repos+=("$1")
-    shift
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --edges-from)
+      [[ $# -ge 2 ]] || die "--edges-from needs a path" 2
+      edges_from="$2"
+      shift 2
+      ;;
+    --edges-from=*)
+      edges_from="${1#--edges-from=}"
+      shift
+      ;;
+    --owner)
+      [[ $# -ge 2 ]] || die "--owner needs a value" 2
+      owner="$2"
+      shift 2
+      ;;
+    --owner=*)
+      owner="${1#--owner=}"
+      shift
+      ;;
+    --source)
+      [[ $# -ge 2 ]] || die "--source needs a value" 2
+      source_text="$2"
+      shift 2
+      ;;
+    --source=*)
+      source_text="${1#--source=}"
+      shift
+      ;;
+    --remote)
+      [[ $# -ge 2 ]] || die "--remote needs a value" 2
+      remote_text="$2"
+      shift 2
+      ;;
+    --remote=*)
+      remote_text="${1#--remote=}"
+      shift
+      ;;
+    --remote-facts)
+      [[ $# -ge 2 ]] || die "--remote-facts needs a path" 2
+      remote_facts="$2"
+      shift 2
+      ;;
+    --remote-facts=*)
+      remote_facts="${1#--remote-facts=}"
+      shift
+      ;;
+    --drift-against)
+      [[ $# -ge 2 ]] || die "--drift-against needs a path" 2
+      compare_to="$2"
+      shift 2
+      ;;
+    --drift-against=*)
+      compare_to="${1#--drift-against=}"
+      shift
+      ;;
+    -*)
+      die "unknown option: $1" 2
+      ;;
+    *)
+      repos+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -117,7 +116,6 @@ done
 
 [[ -n "$edges_from" ]] || edges_from="${repos[0]}"
 [[ -d "$edges_from" ]] || die "not a directory: $edges_from" 1
-
 
 facts_out="$(bash "$FACTS" "${repos[@]}")" || die "fact collection failed" 1
 
@@ -158,7 +156,6 @@ if [[ -n "$remote_facts" ]]; then
   ' - "$remote_facts")" || die "malformed remote facts: $remote_facts" 1
   facts_out="$merged"
 fi
-
 
 read -r -d '' SPLIT_AWK <<'AWK' || true
 function unquote(v) {
@@ -211,7 +208,6 @@ if [[ -z "$compare_to" ]]; then
   printf '}\n'
   exit 0
 fi
-
 
 [[ -r "$compare_to" ]] || die "cannot read record: $compare_to" 1
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$compare_to" ||
@@ -310,9 +306,9 @@ compare_fields() {
     while IFS= read -r c; do
       [[ -n "$c" ]] || continue
       case "$c" in
-      last_touched:*) note "  moved on $id: $c" ;;
-      remote:*) note "  remote transport differs on $id: $c" ;;
-      *) say "  changed $label on $id: $c" ;;
+        last_touched:*) note "  moved on $id: $c" ;;
+        remote:*) note "  remote transport differs on $id: $c" ;;
+        *) say "  changed $label on $id: $c" ;;
       esac
     done <<<"$changed"
   done <<<"$4"

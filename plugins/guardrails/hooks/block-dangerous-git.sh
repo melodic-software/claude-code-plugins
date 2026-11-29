@@ -163,12 +163,12 @@ repo_oid_width() {
     hook::git_untrusted "$@" rev-parse --show-object-format
   )" || true
   case "$out" in
-  sha1) _repo_oid_width=40 ;;
-  sha256) _repo_oid_width=64 ;;
-  *)
-    _repo_oid_width_err="${out:-could not read repository object format}"
-    _repo_oid_width_key=""
-    ;;
+    sha1) _repo_oid_width=40 ;;
+    sha256) _repo_oid_width=64 ;;
+    *)
+      _repo_oid_width_err="${out:-could not read repository object format}"
+      _repo_oid_width_key=""
+      ;;
   esac
 }
 
@@ -176,8 +176,8 @@ repo_oid_width() {
 temp_root_persists() {
   local p="${1%/}/" t
   case "$p" in
-  /var/tmp/* | /private/var/tmp/*) ;;
-  *) return 1 ;;
+    /var/tmp/* | /private/var/tmp/*) ;;
+    *) return 1 ;;
   esac
   for t in "${TMPDIR:-}" "${TMP:-}" "${TEMP:-}"; do
     [[ -n "$t" && "$p" == "${t%/}"/* ]] && return 1
@@ -194,8 +194,8 @@ repo_is_temp_scratch() {
   ((gi == 0 && HOOK_ALIAS_DEPTH == 0)) || return 1
   for ((j = gi + 1; j < sub_idx; j++)); do
     case "${w[j]}" in
-    -c* | --config*) return 1 ;;
-    *) ;;
+      -c* | --config*) return 1 ;;
+      *) ;;
     esac
   done
   key="${git_locating_opts[*]}"
@@ -240,18 +240,18 @@ collect_git_locating_opts() {
   done
   while ((j < sub_idx)); do
     case "${w[j]}" in
-    -C | --git-dir | --work-tree | --namespace)
-      ((j + 1 < sub_idx)) && git_locating_opts+=("${w[j]}" "${w[j + 1]}")
-      ((j += 2))
-      ;;
-    --git-dir=* | --work-tree=* | --namespace=*)
-      git_locating_opts+=("${w[j]}")
-      ((j++))
-      ;;
-    -c | --config | --config-env | --super-prefix | --attr-source | --exec-path)
-      ((j += 2))
-      ;;
-    *) ((j++)) ;;
+      -C | --git-dir | --work-tree | --namespace)
+        ((j + 1 < sub_idx)) && git_locating_opts+=("${w[j]}" "${w[j + 1]}")
+        ((j += 2))
+        ;;
+      --git-dir=* | --work-tree=* | --namespace=*)
+        git_locating_opts+=("${w[j]}")
+        ((j++))
+        ;;
+      -c | --config | --config-env | --super-prefix | --attr-source | --exec-path)
+        ((j += 2))
+        ;;
+      *) ((j++)) ;;
     esac
   done
   if ((${#HOOK_GIT_INHERITED_LOCATING_OPTS[@]})); then
@@ -268,18 +268,18 @@ git_inherited_locating_opts_from_words() {
   HOOK_GIT_INHERITED_LOCATING_OPTS=()
   while ((j < sub_idx)); do
     case "${w[j]}" in
-    --git-dir | --work-tree | --namespace)
-      ((j + 1 < sub_idx)) && HOOK_GIT_INHERITED_LOCATING_OPTS+=("${w[j]}" "${w[j + 1]}")
-      ((j += 2))
-      ;;
-    --git-dir=* | --work-tree=* | --namespace=*)
-      HOOK_GIT_INHERITED_LOCATING_OPTS+=("${w[j]}")
-      ((j++))
-      ;;
-    -C | -c | --config | --config-env | --super-prefix | --attr-source | --exec-path)
-      ((j += 2))
-      ;;
-    *) ((j++)) ;;
+      --git-dir | --work-tree | --namespace)
+        ((j + 1 < sub_idx)) && HOOK_GIT_INHERITED_LOCATING_OPTS+=("${w[j]}" "${w[j + 1]}")
+        ((j += 2))
+        ;;
+      --git-dir=* | --work-tree=* | --namespace=*)
+        HOOK_GIT_INHERITED_LOCATING_OPTS+=("${w[j]}")
+        ((j++))
+        ;;
+      -C | -c | --config | --config-env | --super-prefix | --attr-source | --exec-path)
+        ((j += 2))
+        ;;
+      *) ((j++)) ;;
     esac
   done
 }
@@ -307,24 +307,24 @@ lease_ref_claimed() {
 is_tree_wide_pathspec() {
   local magic pattern
   case "$1" in
-  "." | ":/") return 0 ;;
-  ":("*")"*)
-    magic="${1#:(}"
-    pattern="${magic#*)}"
-    magic="${magic%%)*}"
-    [[ ",${magic}," == *",exclude,"* ]] && return 1
-    [[ -z "$pattern" || "$pattern" =~ ^[./*?]+$ ]]
-    ;;
-  ":/"*)
-    [[ "${1#:/}" =~ ^[./*?]+$ ]]
-    ;;
-  ":!"* | ":^"*) return 1 ;;
-  ":"*)
-    [[ "${1#:}" =~ ^:?[./*?]*$ ]]
-    ;;
-  *)
-    [[ "$1" =~ ^[./*?]+$ ]]
-    ;;
+    "." | ":/") return 0 ;;
+    ":("*")"*)
+      magic="${1#:(}"
+      pattern="${magic#*)}"
+      magic="${magic%%)*}"
+      [[ ",${magic}," == *",exclude,"* ]] && return 1
+      [[ -z "$pattern" || "$pattern" =~ ^[./*?]+$ ]]
+      ;;
+    ":/"*)
+      [[ "${1#:/}" =~ ^[./*?]+$ ]]
+      ;;
+    ":!"* | ":^"*) return 1 ;;
+    ":"*)
+      [[ "${1#:}" =~ ^:?[./*?]*$ ]]
+      ;;
+    *)
+      [[ "$1" =~ ^[./*?]+$ ]]
+      ;;
   esac
 }
 
@@ -332,13 +332,13 @@ is_tree_wide_pathspec() {
 is_exclude_pathspec() {
   local magic
   case "$1" in
-  ":!"* | ":^"*) return 0 ;;
-  ":("*")"*)
-    magic="${1#:(}"
-    magic="${magic%%)*}"
-    [[ ",${magic}," == *",exclude,"* ]]
-    ;;
-  *) return 1 ;;
+    ":!"* | ":^"*) return 0 ;;
+    ":("*")"*)
+      magic="${1#:(}"
+      magic="${magic%%)*}"
+      [[ ",${magic}," == *",exclude,"* ]]
+      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -426,385 +426,385 @@ check_segment() {
   fi
 
   case "$sub" in
-  push)
-    dry=0
-    if_includes=0
-    lease_tracking=0
-    lease_movable=0
-    lease_width_unknown=0
-    lease_empty=0
-    _lease_oid_width_unknown=0
-    lease_seen=""
-    k=$((sub_idx + 1))
-    while ((k < nseg)); do
-      x="${w[k]}"
-      case "$x" in
-      --) break ;;
-      -o | --push-option | --repo | --receive-pack | --exec)
-        ((k += 2))
-        continue
-        ;;
-      -o?* | --push-option=* | --repo=* | --receive-pack=* | --exec=*) ;;
-      --no-*)
-        abbrev_match "dry-run" "--${x#--no-}" 2 && dry=0
-        abbrev_match "force-if-includes" "--${x#--no-}" 7 && if_includes=0
-        if abbrev_match "force-with-lease" "--${x#--no-}" 7; then
-          lease_tracking=0
-          lease_movable=0
-          lease_width_unknown=0
-          lease_empty=0
-          _lease_oid_width_unknown=0
-          lease_seen=""
-        fi
-        ((k++))
-        continue
-        ;;
-      --*)
-        if is_push_value_opt "$x"; then
-          ((k += 2))
-          continue
-        fi
-        ;;&
-      *)
-        if [[ "$x" == "-n" ]] || abbrev_match "dry-run" "$x" 2 ||
-          [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *n* ]]; then
-          dry=1
-        fi
-        abbrev_match "force-if-includes" "${x%%=*}" 7 && if_includes=1
-        if is_lease_opt "$x"; then
-          if [[ "$x" != *=* ]]; then
-            lease_tracking=1
-          else
-            lease_ref="${x#*=}"
-            lease_ref="${lease_ref%%:*}"
-            if ! lease_ref_claimed "$lease_seen" "$lease_ref"; then
-              lease_seen="$lease_seen$lease_ref"$'\n'
-              if [[ "$x" != *=*:* ]]; then
-                lease_tracking=1
-              else
-                lease_expect="${x#*=}"
-                lease_expect="${lease_expect#*:}"
-                [[ -z "$lease_expect" ]] && lease_empty=1
-                if ! lease_expect_is_immutable "$lease_expect"; then
-                  if ((_lease_oid_width_unknown)); then
-                    lease_width_unknown=1
-                  else
-                    lease_movable=1
-                  fi
-                fi
-              fi
-            fi
-          fi
-        fi
-        ;;
-      esac
-      ((k++))
-    done
-    ((dry)) && return 0
-    if ((lease_width_unknown)); then
-      block "push-lease-unsafe" \
-        "BLOCKED: --force-with-lease=<ref>:<sha> needs the repo's hash format, which could not be read (${_repo_oid_width_err:-git rev-parse --show-object-format failed})." \
-        "Name the repository with -C: git -C <repo> push --force-with-lease=<ref>:<full-sha>"
-    fi
-    if ((lease_movable)); then
-      block "push-lease-unsafe" \
-        "BLOCKED: --force-with-lease=<ref>:<expect> with a name (branch, tag, HEAD, short or wrong-width sha) leases against a moving target." \
-        "Resolve it first (git rev-parse <ref>) and pass =<ref>:<full-sha> literally; a substitution is not evaluated here"
-    fi
-    if ((lease_tracking)) && ((!if_includes)); then
-      block "push-lease-unsafe" \
-        "BLOCKED: --force-with-lease without an expected value can still clobber work a background fetch pulled in." \
-        "Use $PUSH_FORCE_FIX, resolving <full-sha> in a separate step"
-    fi
-    if ((lease_tracking || lease_empty)) && unpinned_lease_blocked; then
-      block "push-lease-unsafe" \
-        "BLOCKED: $_unpinned_lease_source allows only a lease pinned to a full commit id; this --force-with-lease pins none." \
-        "Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step"
-    fi
-    k=$((sub_idx + 1))
-    while ((k < nseg)); do
-      x="${w[k]}"
-      case "$x" in
-      --)
-        for ((k++; k < nseg; k++)); do
-          [[ "${w[k]}" == +* ]] && block_push_refspec_plus
-        done
-        break
-        ;;
-      -o | --push-option | --repo | --receive-pack | --exec)
-        ((k += 2))
-        continue
-        ;;
-      -o?* | --push-option=* | --repo=* | --receive-pack=* | --exec=*)
-        ((k++))
-        continue
-        ;;
-      --*)
-        if is_push_value_opt "$x"; then
-          ((k += 2))
-          continue
-        fi
-        ;;&
-      --force)
-        block "push-force" \
-          "BLOCKED: git push --force overwrites remote commits." \
-          "Use $PUSH_FORCE_FIX"
-        ;;
-      --force-*) ;;
-      +*)
-        block_push_refspec_plus
-        ;;
-      -[A-Za-z]*)
-        if [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
-          block "push-force" \
-            "BLOCKED: git push -f overwrites remote commits." \
-            "Use $PUSH_FORCE_FIX"
-        fi
-        ;;
-      *)
-        if abbrev_match "mirror" "$x" 1; then
-          block "push-force" \
-            "BLOCKED: git push --mirror force-updates every remote ref." \
-            "Push specific refs instead"
-        fi
-        ;;
-      esac
-      ((k++))
-    done
-    ;;
-  reset)
-    for ((k = sub_idx + 1; k < nseg; k++)); do
-      x="${w[k]}"
-      [[ "$x" == "--" ]] && break
-      if [[ "$x" != *=* ]] && abbrev_match "pathspec-from-file" "$x" 11; then
-        ((k++))
-        continue
-      fi
-      abbrev_match "hard" "$x" 1 && ! repo_is_temp_scratch && block "reset-hard" \
-        "BLOCKED: git reset --hard discards uncommitted work." \
-        "Commit or stash first (git stash push -u), or use git reset --keep"
-    done
-    ;;
-  clean)
-    dry=0
-    forced=0
-    for ((k = sub_idx + 1; k < nseg; k++)); do
-      x="${w[k]}"
-      [[ "$x" == "--" ]] && break
-      case "$x" in
-      -e)
-        ((k++))
-        continue
-        ;;
-      -e?*) continue ;;
-      --no-*)
-        abbrev_match "dry-run" "--${x#--no-}" 1 && dry=0
-        continue
-        ;;
-      *) ;;
-      esac
-      if [[ "$x" == --*=* ]] && abbrev_match "exclude" "${x%%=*}" 1; then
-        continue
-      fi
-      if [[ "$x" != *=* ]] && abbrev_match "exclude" "$x" 1; then
-        ((k++))
-        continue
-      fi
-      if [[ "$x" =~ ^-[A-Za-z]*e[A-Za-z]*$ ]]; then
-        rest="${x%%e*}"
-        [[ "$x" == *e ]] && ((k++))
-        [[ "$rest" == *n* ]] && dry=1
-        [[ "$rest" == *f* ]] && ((++forced))
-        continue
-      fi
-      if [[ "$x" == "-n" ]] || abbrev_match "dry-run" "$x" 1 ||
-        [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *n* ]]; then
-        dry=1
-      fi
-      if abbrev_match "force" "$x" 1 || [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
-        ((++forced))
-      fi
-    done
-    ((dry)) && return 0
-    for (( ; forced > 0; forced--)); do
-      block_clean_force
-    done
-    ;;
-  checkout)
-    excl=0
-    pos=0
-    opseen=0
-    k=$((sub_idx + 1))
-    while ((k < nseg)); do
-      x="${w[k]}"
-      case "$x" in
-      --)
-        for ((k++; k < nseg; k++)); do
-          is_tree_wide_pathspec "${w[k]}" && block_checkout_tree_wide
-          if is_exclude_pathspec "${w[k]}"; then ((excl++)); else ((pos++)); fi
-        done
-        break
-        ;;
-      --pathspec-*)
-        rest="${x%%=*}"
-        if abbrev_match "pathspec-from-file" "$rest" 11; then
-          block "checkout-dot" \
-            "BLOCKED: git checkout --pathspec-from-file can address the whole worktree, and the file cannot be checked." \
-            "Pass explicit paths instead"
-          if [[ "$x" == *=* ]]; then ((k++)); else ((k += 2)); fi
-        else
-          ((k++))
-        fi
-        continue
-        ;;
-      -b | -B | --orphan | --conflict)
-        ((k += 2))
-        continue
-        ;;
-      -b?* | -B?*)
-        ((k++))
-        continue
-        ;;
-      *)
-        if [[ "$x" != *=* ]] &&
-          { abbrev_match "conflict" "$x" 1 || abbrev_match "orphan" "$x" 2; }; then
-          ((k += 2))
-          continue
-        fi
-        if [[ "$x" == "-f" ]] || abbrev_match "force" "$x" 1 ||
-          [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
-          block "checkout-force" \
-            "BLOCKED: git checkout -f/--force throws away local modifications." \
-            "Commit or stash first"
-        fi
-        is_tree_wide_pathspec "$x" && block_checkout_tree_wide
-        if [[ "$x" != -* ]]; then
-          if is_exclude_pathspec "$x"; then
-            ((excl++))
-            opseen=1
-          elif ((opseen)) || [[ "$x" == :* ]]; then
-            ((pos++))
-            opseen=1
-          else
-            opseen=1
-          fi
-        fi
-        ;;
-      esac
-      ((k++))
-    done
-    ((excl > 0 && pos == 0)) && block "checkout-dot" \
-      "BLOCKED: an exclude-only git checkout pathspec restores everything outside the excluded set." \
-      "Add positive paths to scope the checkout"
-    ;;
-  switch)
-    k=$((sub_idx + 1))
-    while ((k < nseg)); do
-      x="${w[k]}"
-      case "$x" in
-      --) break ;;
-      -c | -C | --orphan | --conflict)
-        ((k += 2))
-        continue
-        ;;
-      -c?* | -C?*)
-        ((k++))
-        continue
-        ;;
-      *)
-        if [[ "$x" == "-f" ]] || abbrev_match "force" "$x" 1 ||
-          abbrev_match "discard-changes" "$x" 2 ||
-          [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
-          block "checkout-force" \
-            "BLOCKED: git switch -f/--discard-changes throws away local modifications." \
-            "Commit or stash first"
-        fi
-        ;;
-      esac
-      ((k++))
-    done
-    ;;
-  restore)
-    staged=0
-    worktree=0
-    for ((k = sub_idx + 1; k < nseg; k++)); do
-      x="${w[k]}"
-      [[ "$x" == "--" ]] && break
-      case "$x" in
-      --no-*)
-        rest="--${x#--no-}"
-        abbrev_match "staged" "$rest" 2 && staged=0
-        abbrev_match "worktree" "$rest" 1 && worktree=0
-        ;;
-      --s* | --w*)
-        abbrev_match "staged" "$x" 2 && staged=1
-        abbrev_match "worktree" "$x" 1 && worktree=1
-        ;;
-      -[A-Za-z]*)
-        if [[ "$x" =~ ^-[A-Za-z]+$ ]]; then
-          rest="${x#-}"
-          for ((ch = 0; ch < ${#rest}; ch++)); do
-            case "${rest:ch:1}" in
-            S) staged=1 ;;
-            W) worktree=1 ;;
-            *) ;;
-            esac
-          done
-        fi
-        ;;
-      *) ;;
-      esac
-    done
-    if ((staged == 0 || worktree == 1)); then
-      excl=0
-      pos=0
+    push)
+      dry=0
+      if_includes=0
+      lease_tracking=0
+      lease_movable=0
+      lease_width_unknown=0
+      lease_empty=0
+      _lease_oid_width_unknown=0
+      lease_seen=""
       k=$((sub_idx + 1))
       while ((k < nseg)); do
         x="${w[k]}"
         case "$x" in
-        --)
-          for ((k++; k < nseg; k++)); do
-            is_tree_wide_pathspec "${w[k]}" && block_restore_tree_wide
-            if is_exclude_pathspec "${w[k]}"; then ((excl++)); else ((pos++)); fi
-          done
-          break
-          ;;
-        --pathspec-*)
-          rest="${x%%=*}"
-          if abbrev_match "pathspec-from-file" "$rest" 11; then
-            block "restore-dot" \
-              "BLOCKED: git restore --pathspec-from-file can address the whole worktree, and the file cannot be checked." \
-              "Pass explicit paths instead"
-            if [[ "$x" == *=* ]]; then ((k++)); else ((k += 2)); fi
-          else
-            ((k++))
-          fi
-          continue
-          ;;
-        -s | --source | --conflict)
-          ((k += 2))
-          continue
-          ;;
-        *)
-          if [[ "$x" != *=* ]] &&
-            { abbrev_match "source" "$x" 2 || abbrev_match "conflict" "$x" 1; }; then
+          --) break ;;
+          -o | --push-option | --repo | --receive-pack | --exec)
             ((k += 2))
             continue
-          fi
-          is_tree_wide_pathspec "$x" && block_restore_tree_wide
-          if [[ "$x" != -* ]]; then
-            if is_exclude_pathspec "$x"; then ((excl++)); else ((pos++)); fi
-          fi
-          ;;
+            ;;
+          -o?* | --push-option=* | --repo=* | --receive-pack=* | --exec=*) ;;
+          --no-*)
+            abbrev_match "dry-run" "--${x#--no-}" 2 && dry=0
+            abbrev_match "force-if-includes" "--${x#--no-}" 7 && if_includes=0
+            if abbrev_match "force-with-lease" "--${x#--no-}" 7; then
+              lease_tracking=0
+              lease_movable=0
+              lease_width_unknown=0
+              lease_empty=0
+              _lease_oid_width_unknown=0
+              lease_seen=""
+            fi
+            ((k++))
+            continue
+            ;;
+          --*)
+            if is_push_value_opt "$x"; then
+              ((k += 2))
+              continue
+            fi
+            ;;&
+          *)
+            if [[ "$x" == "-n" ]] || abbrev_match "dry-run" "$x" 2 ||
+              [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *n* ]]; then
+              dry=1
+            fi
+            abbrev_match "force-if-includes" "${x%%=*}" 7 && if_includes=1
+            if is_lease_opt "$x"; then
+              if [[ "$x" != *=* ]]; then
+                lease_tracking=1
+              else
+                lease_ref="${x#*=}"
+                lease_ref="${lease_ref%%:*}"
+                if ! lease_ref_claimed "$lease_seen" "$lease_ref"; then
+                  lease_seen="$lease_seen$lease_ref"$'\n'
+                  if [[ "$x" != *=*:* ]]; then
+                    lease_tracking=1
+                  else
+                    lease_expect="${x#*=}"
+                    lease_expect="${lease_expect#*:}"
+                    [[ -z "$lease_expect" ]] && lease_empty=1
+                    if ! lease_expect_is_immutable "$lease_expect"; then
+                      if ((_lease_oid_width_unknown)); then
+                        lease_width_unknown=1
+                      else
+                        lease_movable=1
+                      fi
+                    fi
+                  fi
+                fi
+              fi
+            fi
+            ;;
         esac
         ((k++))
       done
-      ((excl > 0 && pos == 0)) && block "restore-dot" \
-        "BLOCKED: an exclude-only git restore pathspec discards everything outside the excluded set." \
-        "Add positive paths to scope the restore"
-    fi
-    ;;
-  *) ;;
+      ((dry)) && return 0
+      if ((lease_width_unknown)); then
+        block "push-lease-unsafe" \
+          "BLOCKED: --force-with-lease=<ref>:<sha> needs the repo's hash format, which could not be read (${_repo_oid_width_err:-git rev-parse --show-object-format failed})." \
+          "Name the repository with -C: git -C <repo> push --force-with-lease=<ref>:<full-sha>"
+      fi
+      if ((lease_movable)); then
+        block "push-lease-unsafe" \
+          "BLOCKED: --force-with-lease=<ref>:<expect> with a name (branch, tag, HEAD, short or wrong-width sha) leases against a moving target." \
+          "Resolve it first (git rev-parse <ref>) and pass =<ref>:<full-sha> literally; a substitution is not evaluated here"
+      fi
+      if ((lease_tracking)) && ((! if_includes)); then
+        block "push-lease-unsafe" \
+          "BLOCKED: --force-with-lease without an expected value can still clobber work a background fetch pulled in." \
+          "Use $PUSH_FORCE_FIX, resolving <full-sha> in a separate step"
+      fi
+      if ((lease_tracking || lease_empty)) && unpinned_lease_blocked; then
+        block "push-lease-unsafe" \
+          "BLOCKED: $_unpinned_lease_source allows only a lease pinned to a full commit id; this --force-with-lease pins none." \
+          "Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step"
+      fi
+      k=$((sub_idx + 1))
+      while ((k < nseg)); do
+        x="${w[k]}"
+        case "$x" in
+          --)
+            for ((k++; k < nseg; k++)); do
+              [[ "${w[k]}" == +* ]] && block_push_refspec_plus
+            done
+            break
+            ;;
+          -o | --push-option | --repo | --receive-pack | --exec)
+            ((k += 2))
+            continue
+            ;;
+          -o?* | --push-option=* | --repo=* | --receive-pack=* | --exec=*)
+            ((k++))
+            continue
+            ;;
+          --*)
+            if is_push_value_opt "$x"; then
+              ((k += 2))
+              continue
+            fi
+            ;;&
+          --force)
+            block "push-force" \
+              "BLOCKED: git push --force overwrites remote commits." \
+              "Use $PUSH_FORCE_FIX"
+            ;;
+          --force-*) ;;
+          +*)
+            block_push_refspec_plus
+            ;;
+          -[A-Za-z]*)
+            if [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
+              block "push-force" \
+                "BLOCKED: git push -f overwrites remote commits." \
+                "Use $PUSH_FORCE_FIX"
+            fi
+            ;;
+          *)
+            if abbrev_match "mirror" "$x" 1; then
+              block "push-force" \
+                "BLOCKED: git push --mirror force-updates every remote ref." \
+                "Push specific refs instead"
+            fi
+            ;;
+        esac
+        ((k++))
+      done
+      ;;
+    reset)
+      for ((k = sub_idx + 1; k < nseg; k++)); do
+        x="${w[k]}"
+        [[ "$x" == "--" ]] && break
+        if [[ "$x" != *=* ]] && abbrev_match "pathspec-from-file" "$x" 11; then
+          ((k++))
+          continue
+        fi
+        abbrev_match "hard" "$x" 1 && ! repo_is_temp_scratch && block "reset-hard" \
+          "BLOCKED: git reset --hard discards uncommitted work." \
+          "Commit or stash first (git stash push -u), or use git reset --keep"
+      done
+      ;;
+    clean)
+      dry=0
+      forced=0
+      for ((k = sub_idx + 1; k < nseg; k++)); do
+        x="${w[k]}"
+        [[ "$x" == "--" ]] && break
+        case "$x" in
+          -e)
+            ((k++))
+            continue
+            ;;
+          -e?*) continue ;;
+          --no-*)
+            abbrev_match "dry-run" "--${x#--no-}" 1 && dry=0
+            continue
+            ;;
+          *) ;;
+        esac
+        if [[ "$x" == --*=* ]] && abbrev_match "exclude" "${x%%=*}" 1; then
+          continue
+        fi
+        if [[ "$x" != *=* ]] && abbrev_match "exclude" "$x" 1; then
+          ((k++))
+          continue
+        fi
+        if [[ "$x" =~ ^-[A-Za-z]*e[A-Za-z]*$ ]]; then
+          rest="${x%%e*}"
+          [[ "$x" == *e ]] && ((k++))
+          [[ "$rest" == *n* ]] && dry=1
+          [[ "$rest" == *f* ]] && ((++forced))
+          continue
+        fi
+        if [[ "$x" == "-n" ]] || abbrev_match "dry-run" "$x" 1 ||
+          [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *n* ]]; then
+          dry=1
+        fi
+        if abbrev_match "force" "$x" 1 || [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
+          ((++forced))
+        fi
+      done
+      ((dry)) && return 0
+      for (( ; forced > 0; forced--)); do
+        block_clean_force
+      done
+      ;;
+    checkout)
+      excl=0
+      pos=0
+      opseen=0
+      k=$((sub_idx + 1))
+      while ((k < nseg)); do
+        x="${w[k]}"
+        case "$x" in
+          --)
+            for ((k++; k < nseg; k++)); do
+              is_tree_wide_pathspec "${w[k]}" && block_checkout_tree_wide
+              if is_exclude_pathspec "${w[k]}"; then ((excl++)); else ((pos++)); fi
+            done
+            break
+            ;;
+          --pathspec-*)
+            rest="${x%%=*}"
+            if abbrev_match "pathspec-from-file" "$rest" 11; then
+              block "checkout-dot" \
+                "BLOCKED: git checkout --pathspec-from-file can address the whole worktree, and the file cannot be checked." \
+                "Pass explicit paths instead"
+              if [[ "$x" == *=* ]]; then ((k++)); else ((k += 2)); fi
+            else
+              ((k++))
+            fi
+            continue
+            ;;
+          -b | -B | --orphan | --conflict)
+            ((k += 2))
+            continue
+            ;;
+          -b?* | -B?*)
+            ((k++))
+            continue
+            ;;
+          *)
+            if [[ "$x" != *=* ]] &&
+              { abbrev_match "conflict" "$x" 1 || abbrev_match "orphan" "$x" 2; }; then
+              ((k += 2))
+              continue
+            fi
+            if [[ "$x" == "-f" ]] || abbrev_match "force" "$x" 1 ||
+              [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
+              block "checkout-force" \
+                "BLOCKED: git checkout -f/--force throws away local modifications." \
+                "Commit or stash first"
+            fi
+            is_tree_wide_pathspec "$x" && block_checkout_tree_wide
+            if [[ "$x" != -* ]]; then
+              if is_exclude_pathspec "$x"; then
+                ((excl++))
+                opseen=1
+              elif ((opseen)) || [[ "$x" == :* ]]; then
+                ((pos++))
+                opseen=1
+              else
+                opseen=1
+              fi
+            fi
+            ;;
+        esac
+        ((k++))
+      done
+      ((excl > 0 && pos == 0)) && block "checkout-dot" \
+        "BLOCKED: an exclude-only git checkout pathspec restores everything outside the excluded set." \
+        "Add positive paths to scope the checkout"
+      ;;
+    switch)
+      k=$((sub_idx + 1))
+      while ((k < nseg)); do
+        x="${w[k]}"
+        case "$x" in
+          --) break ;;
+          -c | -C | --orphan | --conflict)
+            ((k += 2))
+            continue
+            ;;
+          -c?* | -C?*)
+            ((k++))
+            continue
+            ;;
+          *)
+            if [[ "$x" == "-f" ]] || abbrev_match "force" "$x" 1 ||
+              abbrev_match "discard-changes" "$x" 2 ||
+              [[ "$x" =~ ^-[A-Za-z]+$ && "$x" == *f* ]]; then
+              block "checkout-force" \
+                "BLOCKED: git switch -f/--discard-changes throws away local modifications." \
+                "Commit or stash first"
+            fi
+            ;;
+        esac
+        ((k++))
+      done
+      ;;
+    restore)
+      staged=0
+      worktree=0
+      for ((k = sub_idx + 1; k < nseg; k++)); do
+        x="${w[k]}"
+        [[ "$x" == "--" ]] && break
+        case "$x" in
+          --no-*)
+            rest="--${x#--no-}"
+            abbrev_match "staged" "$rest" 2 && staged=0
+            abbrev_match "worktree" "$rest" 1 && worktree=0
+            ;;
+          --s* | --w*)
+            abbrev_match "staged" "$x" 2 && staged=1
+            abbrev_match "worktree" "$x" 1 && worktree=1
+            ;;
+          -[A-Za-z]*)
+            if [[ "$x" =~ ^-[A-Za-z]+$ ]]; then
+              rest="${x#-}"
+              for ((ch = 0; ch < ${#rest}; ch++)); do
+                case "${rest:ch:1}" in
+                  S) staged=1 ;;
+                  W) worktree=1 ;;
+                  *) ;;
+                esac
+              done
+            fi
+            ;;
+          *) ;;
+        esac
+      done
+      if ((staged == 0 || worktree == 1)); then
+        excl=0
+        pos=0
+        k=$((sub_idx + 1))
+        while ((k < nseg)); do
+          x="${w[k]}"
+          case "$x" in
+            --)
+              for ((k++; k < nseg; k++)); do
+                is_tree_wide_pathspec "${w[k]}" && block_restore_tree_wide
+                if is_exclude_pathspec "${w[k]}"; then ((excl++)); else ((pos++)); fi
+              done
+              break
+              ;;
+            --pathspec-*)
+              rest="${x%%=*}"
+              if abbrev_match "pathspec-from-file" "$rest" 11; then
+                block "restore-dot" \
+                  "BLOCKED: git restore --pathspec-from-file can address the whole worktree, and the file cannot be checked." \
+                  "Pass explicit paths instead"
+                if [[ "$x" == *=* ]]; then ((k++)); else ((k += 2)); fi
+              else
+                ((k++))
+              fi
+              continue
+              ;;
+            -s | --source | --conflict)
+              ((k += 2))
+              continue
+              ;;
+            *)
+              if [[ "$x" != *=* ]] &&
+                { abbrev_match "source" "$x" 2 || abbrev_match "conflict" "$x" 1; }; then
+                ((k += 2))
+                continue
+              fi
+              is_tree_wide_pathspec "$x" && block_restore_tree_wide
+              if [[ "$x" != -* ]]; then
+                if is_exclude_pathspec "$x"; then ((excl++)); else ((pos++)); fi
+              fi
+              ;;
+          esac
+          ((k++))
+        done
+        ((excl > 0 && pos == 0)) && block "restore-dot" \
+          "BLOCKED: an exclude-only git restore pathspec discards everything outside the excluded set." \
+          "Add positive paths to scope the restore"
+      fi
+      ;;
+    *) ;;
   esac
 
   return 0
@@ -852,8 +852,8 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
     _ps_rc=$?
   done
   case $_ps_rc in
-  1) exit 0 ;;
-  *) COMMAND="$PS_SAFE_COMMAND" ;;
+    1) exit 0 ;;
+    *) COMMAND="$PS_SAFE_COMMAND" ;;
   esac
 fi
 

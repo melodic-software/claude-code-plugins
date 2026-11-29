@@ -48,11 +48,11 @@ cr_comment_text() {
       continue
     fi
     case "$ch" in
-    '"' | \' | '`')
-      quote="$ch"
-      continue
-      ;;
-    *) ;;
+      '"' | \' | '`')
+        quote="$ch"
+        continue
+        ;;
+      *) ;;
     esac
     nx="${line:i+1:1}"
     if [[ "$ch$nx" == '//' || "$ch$nx" == '--' ]]; then
@@ -176,7 +176,7 @@ cr_detect_shapes_text() {
     cr_add_shape 'conversational-antecedent'
   fi
 
-  if ! cr_is_sanctioned_todo "$ct" && ((!in_license_block)); then
+  if ! cr_is_sanctioned_todo "$ct" && ((! in_license_block)); then
     if [[ "$lc" =~ (^[[:space:]]*|[,\;:][[:space:]]+|\([[:space:]]*)(ported|copied|migrated|adapted|borrowed|lifted|taken)[[:space:]]+from${eb} ]] ||
       [[ "$lc" =~ (^[[:space:]]*|[,\;:][[:space:]]+)(added|merged|introduced|backported|ported)[[:space:]]+(on[[:space:]]+)?[0-9]{4}-[0-9]{2}-[0-9]{2}(t[0-9:]{4,8}z?)?${eb} ]]; then
       cr_add_shape 'origin-note'
@@ -194,12 +194,12 @@ cr_detect_shapes_text() {
   local workaround=0
   if cr_has_workaround_cue "$ct"; then
     workaround=1
-    if ((!in_justified_run)) && ! cr_has_workaround_justification "$ct"; then
+    if ((! in_justified_run)) && ! cr_has_workaround_justification "$ct"; then
       cr_add_shape 'unjustified-workaround'
     fi
   fi
 
-  if ((!workaround)) && ! cr_is_sanctioned_todo "$ct"; then
+  if ((! workaround)) && ! cr_is_sanctioned_todo "$ct"; then
     if [[ "$lc" =~ (see[[:space:]]+(pr|mr|issue)|(^|[^[:alnum:]])(pr|issue|mr)[[:space:]]*#?[0-9]|github\.com/[^[:space:]]+/(pull|issues)/[0-9]+|[a-z0-9_.-]+/[a-z0-9_.-]+#[0-9]+|(^|[^[:alnum:]_.-])[a-z0-9][a-z0-9_.-]{2,}#[0-9]+([^[:alnum:]]|$)|from[[:space:]]+branch|from[[:space:]]+(the[[:space:]]+)?[a-z0-9][a-z0-9._/-]*[[:space:]]+branch|in[[:space:]]this[[:space:]]session([^[:alnum:]]|$)) ]] ||
       [[ "$lc" =~ (ticket|issue|jira|linear)([[:space:]]#?[a-z0-9]*-?[0-9]|-[0-9]) ]]; then
       cr_add_shape 'ticket-pr-residue'
@@ -211,8 +211,8 @@ cr_detect_shapes_text() {
 
 cr_shape_tier() {
   case "$1" in
-  history-narration | plan-reference | conversational-antecedent | origin-note) printf '1' ;;
-  history-narration-weak | ticket-pr-residue | unjustified-workaround) printf '2' ;;
-  *) printf '3' ;;
+    history-narration | plan-reference | conversational-antecedent | origin-note) printf '1' ;;
+    history-narration-weak | ticket-pr-residue | unjustified-workaround) printf '2' ;;
+    *) printf '3' ;;
   esac
 }

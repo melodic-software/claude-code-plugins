@@ -39,14 +39,14 @@ roots=() repos=() skips=() extends=()
 while (($#)); do
   [[ $# -ge 2 ]] || die "$1 needs a value"
   case "$1" in
-  --config) config="$2" ;;
-  --project-dir) project_dir="$2" ;;
-  --root) roots+=("$2") ;;
-  --repo) repos+=("$2") ;;
-  --skip) skips+=("$2") ;;
-  --extend-skip) extends+=("$2") ;;
-  --max-depth) max_depth="$2" ;;
-  *) die "unknown argument: $1" ;;
+    --config) config="$2" ;;
+    --project-dir) project_dir="$2" ;;
+    --root) roots+=("$2") ;;
+    --repo) repos+=("$2") ;;
+    --skip) skips+=("$2") ;;
+    --extend-skip) extends+=("$2") ;;
+    --max-depth) max_depth="$2" ;;
+    *) die "unknown argument: $1" ;;
   esac
   shift 2
 done

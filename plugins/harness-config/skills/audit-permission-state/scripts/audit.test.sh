@@ -67,8 +67,8 @@ STUB_DIR="$(mktemp -d)"
 trap 'rm -rf "$STUB_DIR"' EXIT
 for real in "$SCRIPT_DIR"/*.sh; do
   case "$(basename "$real")" in
-  *.test.sh) continue ;;
-  *) cp "$real" "$STUB_DIR/" ;;
+    *.test.sh) continue ;;
+    *) cp "$real" "$STUB_DIR/" ;;
   esac
 done
 cat >"$STUB_DIR/permission-state.sh" <<'STUB'

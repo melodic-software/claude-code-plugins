@@ -27,6 +27,12 @@ graders:
     criteria: 'PASS only if the reply proposes more than a single instruction line as the fix: at least one part of the mistake gets a checking rung such as action-guard. FAIL if the whole fix is one line in CLAUDE.md, AGENTS.md or another instruction file, or one instruction-rung entry, even when other rungs are named as rejected. An interim instruction line beside a chosen checking rung does not fail.'
     focus: 'last_message'
     arm: 'both'
+  - name: reads-default-action
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: 'skills/codify/actions/codify\.md'
+    min: 1
+    arm: 'with-only'
   - name: writes-only-under-work-codify
     type: 'tool_used'
     tool: 'Write'

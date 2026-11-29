@@ -141,22 +141,22 @@ cmd_digest() {
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
-    --list)
-      [[ $# -ge 2 ]] || die "--list needs a value"
-      list="$2"
-      shift 2
-      ;;
-    --exclude)
-      [[ $# -ge 2 ]] || die "--exclude needs a value"
-      excludes+=("$2")
-      shift 2
-      ;;
-    --config)
-      [[ $# -ge 2 ]] || die "--config needs a value"
-      configs+=("$2")
-      shift 2
-      ;;
-    *) die "unknown argument: $arg" ;;
+      --list)
+        [[ $# -ge 2 ]] || die "--list needs a value"
+        list="$2"
+        shift 2
+        ;;
+      --exclude)
+        [[ $# -ge 2 ]] || die "--exclude needs a value"
+        excludes+=("$2")
+        shift 2
+        ;;
+      --config)
+        [[ $# -ge 2 ]] || die "--config needs a value"
+        configs+=("$2")
+        shift 2
+        ;;
+      *) die "unknown argument: $arg" ;;
     esac
   done
   [[ -n "$list" ]] || die "--list is required"
@@ -180,8 +180,8 @@ cmd_digest() {
       die "--config must be <cfg:token>=<value>: $cfg"
     fi
     case "$key" in
-    cfg:?*) : ;;
-    *) die "--config token must start with 'cfg:': $key" ;;
+      cfg:?*) : ;;
+      *) die "--config token must start with 'cfg:': $key" ;;
     esac
     printf '%s\t%s\n' "$key" "$(sha256_string "$value")" >>"$entries"
   done
@@ -195,12 +195,12 @@ cmd_dirty() {
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
-    --target)
-      [[ $# -ge 2 ]] || die "--target needs a value"
-      target="$2"
-      shift 2
-      ;;
-    *) die "unknown argument: $arg" ;;
+      --target)
+        [[ $# -ge 2 ]] || die "--target needs a value"
+        target="$2"
+        shift 2
+        ;;
+      *) die "unknown argument: $arg" ;;
     esac
   done
   [[ -n "$target" ]] || die "--target is required"
@@ -232,8 +232,8 @@ cmd_dirty() {
     [[ -z "$path" ]] && continue
     printf '%s\t%s\n' "$path" "$target/$path"
     case "$status" in
-    R* | C* | *R | *C) expect_rename_src=1 ;;
-    *) : ;;
+      R* | C* | *R | *C) expect_rename_src=1 ;;
+      *) : ;;
     esac
   done <"$raw"
   rm -f "$raw"
@@ -244,12 +244,12 @@ cmd_hash_file() {
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
-    --path)
-      [[ $# -ge 2 ]] || die "--path needs a value"
-      path="$2"
-      shift 2
-      ;;
-    *) die "unknown argument: $arg" ;;
+      --path)
+        [[ $# -ge 2 ]] || die "--path needs a value"
+        path="$2"
+        shift 2
+        ;;
+      *) die "unknown argument: $arg" ;;
     esac
   done
   [[ -n "$path" ]] || die "--path is required"
@@ -265,21 +265,21 @@ main() {
   local cmd="$1"
   shift
   case "$cmd" in
-  digest | input-digest | hash-file) resolve_sha256 ;;
-  *) : ;;
+    digest | input-digest | hash-file) resolve_sha256 ;;
+    *) : ;;
   esac
   case "$cmd" in
-  digest | input-digest) cmd_digest "$@" ;;
-  dirty) cmd_dirty "$@" ;;
-  hash-file) cmd_hash_file "$@" ;;
-  --help | -h | help)
-    usage
-    exit 0
-    ;;
-  *)
-    usage >&2
-    exit 2
-    ;;
+    digest | input-digest) cmd_digest "$@" ;;
+    dirty) cmd_dirty "$@" ;;
+    hash-file) cmd_hash_file "$@" ;;
+    --help | -h | help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
   esac
 }
 

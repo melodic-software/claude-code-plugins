@@ -19,7 +19,10 @@ loaded_version() {
     if [[ -f $manifest ]]; then
       [[ $(jq -r '.name // empty' "$manifest") == "$plugin" ]] || return 0
       segment=$(jq -r '.version // empty' "$manifest")
-      [[ -z $segment ]] || { printf '%s\n' "$segment"; return 0; }
+      [[ -z $segment ]] || {
+        printf '%s\n' "$segment"
+        return 0
+      }
       break
     fi
     [[ $d == */* ]] || break

@@ -2,8 +2,8 @@
 # shellcheck disable=SC2034,SC2154 # HOOK_DIR and SCANNER come from the hook; DATA, PKEY and SCAN_RC go back to it
 
 case "${TESTING_OSTYPE:-${OSTYPE:-}}" in
-msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;
-*) ;;
+  msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;
+  *) ;;
 esac
 
 testing::fields() {
@@ -87,11 +87,11 @@ testing::run_bounded() {
 testing::norm_copy_path() {
   local v="$2"
   case "${TESTING_OSTYPE:-${OSTYPE:-}}" in
-  msys* | cygwin* | win32)
-    v="${v//\\//}"
-    v="${v,,}"
-    ;;
-  *) ;;
+    msys* | cygwin* | win32)
+      v="${v//\\//}"
+      v="${v,,}"
+      ;;
+    *) ;;
   esac
   v="${v%/}"
   printf -v "$1" '%s' "$v"
@@ -122,8 +122,8 @@ testing::record_skip() {
     [[ -d "$raw" && "$raw" != *$'\n'* ]] && dirs+=("$raw")
   done
   case "${TESTING_OSTYPE:-${OSTYPE:-}}" in
-  msys* | cygwin* | win32) ;;
-  *) return 1 ;;
+    msys* | cygwin* | win32) ;;
+    *) return 1 ;;
   esac
   ((${#dirs[@]})) && command -v cygpath >/dev/null 2>&1 || return 1
   for form in -l -s; do

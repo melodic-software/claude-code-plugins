@@ -28,9 +28,9 @@ collect() {
   find "$root" -type f -name "$name" | LC_ALL=C sort | while IFS= read -r f; do
     rel="${f#"$root"/}"
     case "$rel" in
-    node_modules/* | */node_modules/* | .git/* | */.git/* | \
-      vendor/* | */vendor/* | evals/fixtures/* | */evals/fixtures/*) continue ;;
-    *) printf '%s\n' "$f" ;;
+      node_modules/* | */node_modules/* | .git/* | */.git/* | \
+        vendor/* | */vendor/* | evals/fixtures/* | */evals/fixtures/*) continue ;;
+      *) printf '%s\n' "$f" ;;
     esac
   done
 }
@@ -73,42 +73,42 @@ classify_tier() {
   local path="$1" rel="$2" base fm repo_root
   base="$(basename "$path")"
   case "$base" in
-  CLAUDE.md | CLAUDE.local.md | AGENTS.md | MEMORY.md)
-    repo_root=no
-    [[ "$base" == MEMORY.md ]] || repo_root="$(at_repo_root "$path")"
-    if [[ "$rel" == "$base" || "$repo_root" == yes ]]; then
-      printf 'always'
-    else
+    CLAUDE.md | CLAUDE.local.md | AGENTS.md | MEMORY.md)
+      repo_root=no
+      [[ "$base" == MEMORY.md ]] || repo_root="$(at_repo_root "$path")"
+      if [[ "$rel" == "$base" || "$repo_root" == yes ]]; then
+        printf 'always'
+      else
+        printf 'invocation'
+      fi
+      return
+      ;;
+    SKILL.md)
       printf 'invocation'
-    fi
-    return
-    ;;
-  SKILL.md)
-    printf 'invocation'
-    return
-    ;;
-  *) ;;
+      return
+      ;;
+    *) ;;
   esac
   case "$path" in
-  */.claude/rules/*.md | .claude/rules/*.md)
-    fm="$(frontmatter "$path")"
-    if grep -Eq '^[[:space:]]*paths[[:space:]]*:' <<<"$fm"; then
+    */.claude/rules/*.md | .claude/rules/*.md)
+      fm="$(frontmatter "$path")"
+      if grep -Eq '^[[:space:]]*paths[[:space:]]*:' <<<"$fm"; then
+        printf 'invocation'
+      else
+        printf 'always'
+      fi
+      return
+      ;;
+    */.claude/agents/*.md | .claude/agents/*.md | */agents/*.md | \
+      */.claude/commands/*.md | .claude/commands/*.md | */commands/*.md)
       printf 'invocation'
-    else
-      printf 'always'
-    fi
-    return
-    ;;
-  */.claude/agents/*.md | .claude/agents/*.md | */agents/*.md | \
-    */.claude/commands/*.md | .claude/commands/*.md | */commands/*.md)
-    printf 'invocation'
-    return
-    ;;
-  */context/*.md | */reference/*.md | */references/*.md | */docs/*.md | docs/*.md)
-    printf 'on-demand'
-    return
-    ;;
-  *) ;;
+      return
+      ;;
+    */context/*.md | */reference/*.md | */references/*.md | */docs/*.md | docs/*.md)
+      printf 'on-demand'
+      return
+      ;;
+    *) ;;
   esac
   printf 'unknown'
 }
@@ -138,9 +138,9 @@ md_links() {
     while IFS=$'\t' read -r ln target; do
       target="${target%%#*}"
       case "$target" in
-      http://* | https://* | mailto:*) continue ;;
-      *.md) ;;
-      *) continue ;;
+        http://* | https://* | mailto:*) continue ;;
+        *.md) ;;
+        *) continue ;;
       esac
       printf '%s\t%s\t%s\n' "$ln" "$target" "$(line_ctx "$1" "$ln")"
     done
@@ -160,9 +160,9 @@ backtick_paths() {
       span="${span//\`/}"
       target="${span%%#*}"
       case "$target" in
-      /* | *[!A-Za-z0-9._+/-]*) continue ;;
-      */*.md) ;;
-      *) continue ;;
+        /* | *[!A-Za-z0-9._+/-]*) continue ;;
+        */*.md) ;;
+        *) continue ;;
       esac
       printf '%s\t%s\t%s\n' "$ln" "$target" "$(line_ctx "$1" "$ln")"
     done
@@ -224,12 +224,12 @@ normalize() {
   local -a out=()
   while IFS= read -r seg; do
     case "$seg" in
-    '' | '.') continue ;;
-    '..')
-      ((${#out[@]})) || return 1
-      out=("${out[@]:0:${#out[@]}-1}")
-      ;;
-    *) out+=("$seg") ;;
+      '' | '.') continue ;;
+      '..')
+        ((${#out[@]})) || return 1
+        out=("${out[@]:0:${#out[@]}-1}")
+        ;;
+      *) out+=("$seg") ;;
     esac
   done < <(printf '%s\n' "${raw//\//$'\n'}")
   (
@@ -262,8 +262,8 @@ for hub in "${HUB_ROOTS[@]:-}"; do
         t="$(normalize "$base_dir/$cand")" || continue
         [[ -f "$t" ]] || continue
         case "$t" in
-        "$hub"/*) ;;
-        *) continue ;;
+          "$hub"/*) ;;
+          *) continue ;;
         esac
         if [[ -z "${reached[$t]:-}" ]]; then
           reached[$t]=1
@@ -275,8 +275,8 @@ for hub in "${HUB_ROOTS[@]:-}"; do
   while IFS= read -r spoke; do
     rel="${spoke#"$hub"/}"
     case "$rel" in
-    scripts/* | vendor/* | evals/* | node_modules/*) continue ;;
-    *) ;;
+      scripts/* | vendor/* | evals/* | node_modules/*) continue ;;
+      *) ;;
     esac
     if [[ -z "${reached[$spoke]:-}" ]]; then
       printf 'orphan\t%s\thub=%s\n' "$spoke" "$hub" >>"$ORPHAN_RECORDS"

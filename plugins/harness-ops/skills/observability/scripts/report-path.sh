@@ -27,39 +27,39 @@ DO_MKDIR=0
 EXPLAIN=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --root)
-    if [[ $# -lt 2 ]]; then
-      echo "ERROR: --root needs a path" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --root needs a path" >&2
+        exit 2
+      fi
+      ROOT_ARG="$2"
+      shift 2
+      ;;
+    --date)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --date needs a YYYY-MM-DD value" >&2
+        exit 2
+      fi
+      DATE_ARG="$2"
+      shift 2
+      ;;
+    --mkdir)
+      DO_MKDIR=1
+      shift
+      ;;
+    --explain)
+      EXPLAIN=1
+      shift
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
       exit 2
-    fi
-    ROOT_ARG="$2"
-    shift 2
-    ;;
-  --date)
-    if [[ $# -lt 2 ]]; then
-      echo "ERROR: --date needs a YYYY-MM-DD value" >&2
-      exit 2
-    fi
-    DATE_ARG="$2"
-    shift 2
-    ;;
-  --mkdir)
-    DO_MKDIR=1
-    shift
-    ;;
-  --explain)
-    EXPLAIN=1
-    shift
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 

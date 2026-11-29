@@ -17,8 +17,8 @@ if [[ "${1:-}" == --end-of-turn ]]; then
   report=""
   while IFS= read -r line; do
     case "$line" in
-    "FAIL: "*" missing. Install: "* | "To skip only while "*" is missing: "*) ;;
-    *) report+="$line"$'\n' ;;
+      "FAIL: "*" missing. Install: "* | "To skip only while "*" is missing: "*) ;;
+      *) report+="$line"$'\n' ;;
     esac
   done <<<"$err"
   [[ -n "${report//[[:space:]]/}" ]] || exit 0
@@ -45,13 +45,13 @@ tool_path_to() {
   local dest="$1" lm
   printf -v "$dest" '%s' "$2"
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32)
-    if command -v cygpath >/dev/null 2>&1; then
-      lm=$(cygpath -lm -- "$2" 2>/dev/null)
-      [[ -n "$lm" && -f "$lm" ]] && printf -v "$dest" '%s' "$lm"
-    fi
-    ;;
-  *) ;;
+    msys* | cygwin* | win32)
+      if command -v cygpath >/dev/null 2>&1; then
+        lm=$(cygpath -lm -- "$2" 2>/dev/null)
+        [[ -n "$lm" && -f "$lm" ]] && printf -v "$dest" '%s' "$lm"
+      fi
+      ;;
+    *) ;;
   esac
 }
 

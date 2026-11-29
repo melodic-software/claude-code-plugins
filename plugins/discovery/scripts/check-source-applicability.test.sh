@@ -241,7 +241,10 @@ sed 's/$/\r/' "$crlf_bad/RESEARCH-s.md" >"$crlf_bad/crlf.tmp" && mv "$crlf_bad/c
 run 1 "CRLF sidecar still graded" --err "source 1: $DERIVES_HIST" "$crlf_bad"
 
 bom="$(mkslice bom - "$(claim "$V9" "$PRIMARY")")"
-{ printf '\xef\xbb\xbf'; cat "$bom/RESEARCH-s.md"; } >"$bom/bom.tmp" && mv "$bom/bom.tmp" "$bom/RESEARCH-s.md"
+{
+  printf '\xef\xbb\xbf'
+  cat "$bom/RESEARCH-s.md"
+} >"$bom/bom.tmp" && mv "$bom/bom.tmp" "$bom/RESEARCH-s.md"
 run 0 "BOM sidecar parses" "$bom"
 
 no_claims="$WORK/no-claims"

@@ -28,15 +28,15 @@ EOF
 FROM_SETTINGS=0
 while [[ "${1:-}" == -* ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --from-settings) FROM_SETTINGS=1 ;;
-  *)
-    printf 'Error: unknown option: %s (run with --help)\n' "$1" >&2
-    exit 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --from-settings) FROM_SETTINGS=1 ;;
+    *)
+      printf 'Error: unknown option: %s (run with --help)\n' "$1" >&2
+      exit 2
+      ;;
   esac
   shift
 done

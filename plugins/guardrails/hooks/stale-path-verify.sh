@@ -22,9 +22,9 @@ hook::require jq "PostToolUse" guardrails "$INPUT"
 FILE=""
 hook::read_file_path_to FILE "$INPUT" || exit 0
 case "$FILE" in
-*/CHANGELOG.md | CHANGELOG.md) exit 0 ;;
-*.md) ;;
-*) exit 0 ;;
+  */CHANGELOG.md | CHANGELOG.md) exit 0 ;;
+  *.md) ;;
+  *) exit 0 ;;
 esac
 
 hook::jq_fields "$INPUT" '.tool_name' '.tool_input.new_string' \
@@ -32,18 +32,18 @@ hook::jq_fields "$INPUT" '.tool_name' '.tool_input.new_string' \
 TOOL="${HOOK_JQ_FIELDS[0]}"
 REPLACE_ALL=false
 case "$TOOL" in
-Edit)
-  SCAN_CONTENT="${HOOK_JQ_FIELDS[1]}"
-  REPLACE_ALL="${HOOK_JQ_FIELDS[3]}"
-  case "$REPLACE_ALL" in
-  true | false) ;;
-  *)
-    exit 0
+  Edit)
+    SCAN_CONTENT="${HOOK_JQ_FIELDS[1]}"
+    REPLACE_ALL="${HOOK_JQ_FIELDS[3]}"
+    case "$REPLACE_ALL" in
+      true | false) ;;
+      *)
+        exit 0
+        ;;
+    esac
     ;;
-  esac
-  ;;
-Write) SCAN_CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
-*) exit 0 ;;
+  Write) SCAN_CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
+  *) exit 0 ;;
 esac
 [[ -n "$SCAN_CONTENT" ]] || exit 0
 
@@ -224,8 +224,8 @@ root_basename_is_ambiguous() {
   local base="$1"
   local -a matches=()
   case "$base" in
-  README.md | README | package.json | package-lock.json | LICENSE | LICENCE | CHANGELOG.md | Makefile | GNUmakefile | .gitignore | .gitattributes | .editorconfig) return 0 ;; # both license-file spellings are matched on purpose # spellchecker:disable-line
-  *) ;;
+    README.md | README | package.json | package-lock.json | LICENSE | LICENCE | CHANGELOG.md | Makefile | GNUmakefile | .gitignore | .gitattributes | .editorconfig) return 0 ;; # both license-file spellings are matched on purpose # spellchecker:disable-line
+    *) ;;
   esac
   tracked_basename_matches "$base" || return 1
   ((${#matches[@]} > 1))
@@ -250,14 +250,14 @@ normalize_candidate() {
   [[ "$t" == */* ]] || is_root=1
 
   case "$t" in
-  *://* | //* | mailto:* | \#*) return 0 ;;
-  /* | [A-Za-z]:[/\\]*) return 0 ;;
-  '~'*) return 0 ;;
-  ../* | */../*) return 0 ;;
-  *'*'* | *'?'* | *'['* | *']'* | *'{'* | *'}'* | *'<'* | *'>'* | *'$'* | *'('* | *')'* | *'|'* | *'!'*) return 0 ;;
-  *...*) return 0 ;;
-  node_modules/* | */node_modules/* | .git/* | */.git/*) return 0 ;;
-  *) ;;
+    *://* | //* | mailto:* | \#*) return 0 ;;
+    /* | [A-Za-z]:[/\\]*) return 0 ;;
+    '~'*) return 0 ;;
+    ../* | */../*) return 0 ;;
+    *'*'* | *'?'* | *'['* | *']'* | *'{'* | *'}'* | *'<'* | *'>'* | *'$'* | *'('* | *')'* | *'|'* | *'!'*) return 0 ;;
+    *...*) return 0 ;;
+    node_modules/* | */node_modules/* | .git/* | */.git/*) return 0 ;;
+    *) ;;
   esac
 
   local last="${t##*/}"

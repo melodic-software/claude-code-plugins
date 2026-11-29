@@ -34,41 +34,41 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --trials | --filler)
-    [[ $# -lt 2 ]] && {
-      printf 'ERROR: %s needs a number\n' "$1" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --trials | --filler)
+      [[ $# -lt 2 ]] && {
+        printf 'ERROR: %s needs a number\n' "$1" >&2
+        exit 2
+      }
+      [[ "$2" =~ ^[0-9]+$ ]] || {
+        printf 'ERROR: %s must be an integer\n' "$1" >&2
+        exit 2
+      }
+      case "$1" in
+        --trials) TRIALS="$2" ;;
+        *) FILLER_SECTIONS="$2" ;;
+      esac
+      shift 2
+      ;;
+    --claude)
+      [[ $# -lt 2 ]] && {
+        printf 'ERROR: --claude needs a path\n' >&2
+        exit 2
+      }
+      CLAUDE_BIN="$2"
+      shift 2
+      ;;
+    --keep)
+      KEEP=1
+      shift
+      ;;
+    *)
+      printf 'ERROR: unknown argument: %s\n' "$1" >&2
       exit 2
-    }
-    [[ "$2" =~ ^[0-9]+$ ]] || {
-      printf 'ERROR: %s must be an integer\n' "$1" >&2
-      exit 2
-    }
-    case "$1" in
-    --trials) TRIALS="$2" ;;
-    *) FILLER_SECTIONS="$2" ;;
-    esac
-    shift 2
-    ;;
-  --claude)
-    [[ $# -lt 2 ]] && {
-      printf 'ERROR: --claude needs a path\n' >&2
-      exit 2
-    }
-    CLAUDE_BIN="$2"
-    shift 2
-    ;;
-  --keep)
-    KEEP=1
-    shift
-    ;;
-  *)
-    printf 'ERROR: unknown argument: %s\n' "$1" >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 
