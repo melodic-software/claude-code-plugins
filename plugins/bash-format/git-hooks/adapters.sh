@@ -10,6 +10,18 @@ BF_SC_INSTALL='see https://github.com/koalaman/shellcheck#installing'
 BF_SC_ARGS=(-x -f gcc)
 BF_SC_LARGE_LINES=2000
 
+bf__severity() {
+  local v
+  [[ "${BF_SC_SEV_FOR-}" == "$1" ]] && return 0
+  BF_SC_SEV_FOR="$1" BF_SC_ARGS=(-x -f gcc)
+  v="$(rt_convention_value "$1" bash-format.yaml shellcheck_severity)"
+  case "$v" in
+  "") ;;
+  error | warning | info | style) BF_SC_ARGS+=(-S "$v") ;;
+  *) printf 'bash-format: ignored shellcheck_severity "%s" in docs/conventions/bash-format.yaml; use error, warning, info or style\n' "$v" >&2 ;;
+  esac
+}
+
 BF_SC_RC=""
 export BF_SC_RC
 
@@ -246,6 +258,7 @@ bf__set() {
   *)
     RT_ADAPTER=shellcheck RT_TOOL=shellcheck RT_BIN=shellcheck RT_INSTALL="$BF_SC_INSTALL"
     RT_CONFIGS=".shellcheckrc shellcheckrc"
+    bf__severity "$3"
     bf_sc_script
     RT_DETAIL="config $2; binary shellcheck on PATH"
     ;;

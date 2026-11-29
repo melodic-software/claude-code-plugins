@@ -90,8 +90,8 @@ is not an entry:
 - `format` rewrites. At commit it refuses a partly staged shell script the shfmt adapter governs,
   untouched; runs shfmt over the staged `.sh` and `.bash` files it governs; and re-stages what
   changed.
-- `lint` reports. It runs ShellCheck at its default severity (`style`, every finding) over the
-  staged shell files and blocks the commit only on a finding on a line the commit adds,
+- `lint` reports. It runs ShellCheck at its default severity (`style`, every finding) unless
+  `shellcheck_severity` is set (see Configuration), over the staged shell files, and blocks the commit only on a finding on a line the commit adds,
   printed as `<path>:<line>: <message>`. A partly staged or deleted script is linted as staged, from
   the index. A ShellCheck that exits non-zero with no such line fails the commit and shows its
   output. Identical staged scripts are linted once when nothing path-dependent can differ. A script
@@ -188,6 +188,20 @@ when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, de
 It is passed with `--rcfile` when the repository has no `.shellcheckrc` of its own;
 ShellCheck reads one rc file and has no include, so any repository `.shellcheckrc` replaces it
 whole. Suppress a single finding with a `# shellcheck disable=` directive. With no such checkout or file, ShellCheck's own defaults apply.
+
+ShellCheck's rc file cannot set a minimum severity, so the repository sets it in
+`docs/conventions/bash-format.yaml`, read by the `lint` entry, `lint-full.sh` and the end-of-turn
+run:
+
+```yaml
+shellcheck_severity: warning
+```
+
+`error`, `warning`, `info` or `style` is passed as `--severity`. Absent or empty, no `--severity` is
+passed and ShellCheck reports every finding (its default, `style`), as the
+[ci-workflows `shellcheck` action](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/shellcheck/action.yml)
+does by default; set the same value your CI passes. Any other value is named on stderr and
+ignored.
 
 The linting and formatting rules come from the `.shellcheckrc` and
 `.editorconfig` already in your repository, which the plugin reads automatically.

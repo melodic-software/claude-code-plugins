@@ -87,6 +87,9 @@ printf '%s\necho small\n' "$SHEBANG" >"$REPO/small.sh"
 commit
 expect "a pushed script over 2,000 lines gets one full-analysis run; a small one is not re-run" \
   "0||-x -f gcc -- big.sh" "$(stub "$REPO")"
+mkdir -p "$REPO/docs/conventions"
+printf 'shellcheck_severity: warning\n' >"$REPO/docs/conventions/bash-format.yaml"
+expect "shellcheck_severity: warning reaches the full-analysis run" "0||-x -f gcc -S warning -- big.sh" "$(stub "$REPO")"
 
 new_repo
 big "$REPO/big.sh" 2000
