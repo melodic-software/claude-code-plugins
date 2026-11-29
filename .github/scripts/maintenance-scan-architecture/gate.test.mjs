@@ -15,7 +15,7 @@ import { forge } from "./forge.fixtures.mjs";
 import { main as killSwitch } from "../../actions/check-kill-switch/check-kill-switch.mjs";
 import { readOutputs } from "../../actions/check-kill-switch/fixtures/read-outputs.mjs";
 import { countOpen, decide as laneDecide, lastRun } from "../../actions/check-kill-switch/lane-gate.mjs";
-import { decide, gate, gateSummary, mergesSince, modelTools, promptText, SCAN_DONE_JOB, stagedGrants, statusLine, WORKFLOW } from "./gate.mjs";
+import { decide, gate, gateSummary, main as gateMain, mergesSince, modelTools, promptText, SCAN_DONE_JOB, stagedGrants, statusLine, WORKFLOW } from "./gate.mjs";
 import { LANE, SOURCE_LABEL } from "./lane.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -566,7 +566,7 @@ async function runGate(root, { open = 2, scanAt = NOW - 2 * DAY, before = [], en
   return gate({ root: root.dir, env: { READS_CONFINED: "true", ...events, LANE_ENABLED: kill.enabled, EVERY_DAYS: kill["every-days"], MAX_OPEN: kill["max-open"], OPEN: kill.open, LAST_RUN: kill["last-run"] } });
 }
 
-test("the gate claims confined reads only while every leg blocks reads outside the checkout; unconfined, no run starts a leg", async () => {
+test("the gate claims confined reads only while every leg blocks reads outside the checkout; unconfined, no run starts a leg and the only API reads are the shared gate's count and run history", async () => {
   const workflow = parse(WORKFLOW_TEXT);
   const gateStep = workflow.jobs.gate.steps.find((step) => /gate\.mjs gate$/.test(step.run ?? ""));
   assert.equal(gateStep.env.READS_CONFINED, "true");
@@ -576,12 +576,32 @@ test("the gate claims confined reads only while every leg blocks reads outside t
     assert.equal(launch.with["block-outside-reads"], "true", `${leg} blocks reads outside its working directories`);
   }
   for (const env of [{}, { EVENT_NAME: "workflow_dispatch", FORCE: "true" }]) {
-    const result = await runGate(configRoot({ enabled: true }), { env: { ...env, READS_CONFINED: undefined } });
+    const root = configRoot({ enabled: true });
+    const fake = forge({ open: 2, runs: [{ at: NOW - 2 * DAY, sha: root.sha }] });
+    const result = await runGate(root, { fake, env: { ...env, READS_CONFINED: undefined } });
     assert.deepEqual([result.run, result.reason, result.room], [false, "reads-unconfined", 0], JSON.stringify(env));
+    const shared = fake.calls.filter((path) => /\/repos\/o\/r\/(issues\?state=open&|actions\/workflows\/[^/]+\/runs\?|actions\/runs\/[0-9]+\/jobs)/.test(path));
+    assert.deepEqual(fake.calls, shared, `only the shared gate read the API: ${fake.calls.join(", ")}`);
   }
   const forced = await runGate(configRoot({ enabled: false }), { env: { EVENT_NAME: "workflow_dispatch", FORCE: "true", READS_CONFINED: "false" } });
   assert.equal(forced.reason, "reads-unconfined", "force skips lane-off but not the read stop");
   assert.equal((await runGate(configRoot({ enabled: false }), { env: { READS_CONFINED: "false" } })).reason, "lane-off");
+});
+
+test("gate.mjs gate writes the cap File Findings reads, beside run, reason, room and enabled", async () => {
+  const root = configRoot({ cap: 7 });
+  const output = join(root.dir, ".gate-output");
+  writeFileSync(output, "");
+  const env = { BASE_DIR: root.dir, GITHUB_OUTPUT: output, READS_CONFINED: "true", EVENT_NAME: "schedule", LANE_ENABLED: "true", EVERY_DAYS: "1", MAX_OPEN: "7", OPEN: "2", LAST_RUN: JSON.stringify({ at: NOW - 2 * DAY, sha: root.sha, run: 1 }) };
+  const log = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(await gateMain(["gate"], env), 0);
+  } finally {
+    console.log = log;
+  }
+  const written = readOutputs(readFileSync(output, "utf8"));
+  assert.deepEqual([written.run, written.cap, written.room], ["true", "7", "5"]);
 });
 
 test("lane-off and a cap of 0 stop the gate before any API read, and its status line says what was not read", async () => {

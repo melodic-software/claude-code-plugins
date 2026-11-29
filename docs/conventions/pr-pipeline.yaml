@@ -396,6 +396,8 @@ lanes:
         needs: [fix-docs]
   pr-unblock:
     stage: fix
+    max-open: 10
+    open-label: needs-human
     slots:
       - activity: resolve-conflicts
       - activity: apply-conflict-patch
@@ -478,6 +480,8 @@ lanes:
     stage: maintenance
   post-merge-test-mutation:
     stage: post-merge
+    max-open: 10
+    open-label: needs-human
   pr-explain:
     stage: verify
   pr-rate-merge-risk:

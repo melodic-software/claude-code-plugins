@@ -217,9 +217,15 @@ main run whose `done-job` job succeeded (read back through the newest 400 runs).
 also turns every slot of the lane off. The read runner's `check-broker` gate passes its caller's
 lane (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), and the
 `pr-review-hosted` and `pr-review-security-hosted` gates pass theirs beside their variables, as do
-the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk` and
-`maintenance-measure-skill-edit`. `lane-gate.test.mjs` records every lane whose gates read no
-section yet with its reason. `maintenance-scan-architecture` is on, with `max-open: 5` counting
+the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`,
+`maintenance-measure-skill-edit`, `pr-merge`, `work-unblock`, `upstream-apply-changelog`,
+`maintenance-tidy-code-upkeep`, `maintenance-audit-lane-runs` and `post-merge-test-mutation`.
+`pr-run-plugin-evals` reads its section beside `CLAUDE_EVALS_DISABLED` at its trigger and compare
+gates and, through the eval leg's `lane-block` input, before each eval leg's model.
+`pr-require-checks` runs no model and keeps no gate; `lane-gate.test.mjs` records why.
+`pr-unblock` and `post-merge-test-mutation`, the model lanes a merge starts that pass no WIP cap,
+cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`.
+`maintenance-scan-architecture` is on, with `max-open: 5` counting
 `source: architecture-improve`; its gate step requires a cap. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
 check-kill-switch, which makes the `lane-off`, `at-cap` and `not-due` stops; its own step
 (`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the gate's outputs, never the API,

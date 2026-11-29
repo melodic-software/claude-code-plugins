@@ -115,7 +115,7 @@ export function gateSummary(result) {
   return `### ${LANE} / gate\n\n${verdict}\n\n${bullets.map((bullet) => `- ${bullet}`).join("\n")}\n`;
 }
 
-async function main(argv, env) {
+export async function main(argv, env) {
   const [command] = argv;
   if (command === "prompt") {
     const grants = stagedGrants(env.STAGE);

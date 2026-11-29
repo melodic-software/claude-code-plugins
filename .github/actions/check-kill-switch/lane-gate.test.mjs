@@ -187,6 +187,7 @@ test("a hosted review lane stops when either its repository variable or its lane
 });
 
 const LANE_PATHS = [".github/actions/resolve-config/", ".github/scripts/lib/github-client.mjs", "docs/conventions/pr-pipeline.yaml", "docs/conventions/pr-pipeline/pr-pipeline.schema.json"];
+const REST_CLIENT_PATHS = [".github/scripts/lib/github-rest.mjs", ".github/actions/log-api-budget/rate-guard.mjs"];
 
 test("every job whose gate reads a lane block installs resolve-config's packages and downloads standards first, and checks out what it reads", () => {
   const gates = {};
@@ -203,37 +204,54 @@ test("every job whose gate reads a lane block installs resolve-config's packages
       const sparse = before.find((step) => /actions\/checkout@/.test(step.uses ?? ""))?.with?.["sparse-checkout"];
       if (sparse === undefined) continue;
       const entries = sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
-      for (const needed of LANE_PATHS) assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
+      const reads = steps[at].with["done-job"] || CONFIG.lanes[steps[at].with.lane]?.["max-open"] !== undefined;
+      for (const needed of [...LANE_PATHS, ...(reads ? REST_CLIENT_PATHS : [])]) assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
     }
   }
   assert.deepEqual(gates, LANE_GATES);
 });
 
 const LANE_GATES = {
+  "maintenance-audit-lane-runs.yml collect": "maintenance-audit-lane-runs",
   "maintenance-measure-skill-edit.yml check-inputs": "maintenance-measure-skill-edit",
   "maintenance-scan-architecture.yml gate": "maintenance-scan-architecture",
+  "maintenance-tidy-code-upkeep.yml select-areas": "maintenance-tidy-code-upkeep",
+  "post-merge-test-mutation.yml check-range": "post-merge-test-mutation",
+  "pr-merge.yml dispatch-post-merge-runs": "pr-merge",
+  "pr-merge.yml enable-auto-merge": "pr-merge",
+  "pr-merge.yml merge": "pr-merge",
   "pr-rate-merge-risk-leg.yml rate": "pr-rate-merge-risk",
   "pr-review-hosted.yml check-kill-switch": "pr-review-hosted",
   "pr-review-main.yml check-trigger": "pr-review-main",
   "pr-review-security-hosted.yml check-kill-switch": "pr-review-security-hosted",
   "pr-run-activity-read.yml check-broker": "${{ inputs.lane }}",
+  "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
+  "pr-run-plugin-evals.yml check-trigger": "pr-run-plugin-evals",
+  "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
   "pr-verify.yml check-intent": "pr-verify",
   "pr-verify.yml check-intent-fallback": "pr-verify",
   "pr-verify.yml check-intent-subscription": "pr-verify",
+  "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
+  "work-unblock.yml label-unblocked": "work-unblock",
+  "work-unblock.yml publish-lane-level": "work-unblock",
+  "work-unblock.yml sync-status": "work-unblock",
 };
 const READ_RUNNER_LANES = ["intake-triage", "pr-refine", "pr-unblock", "work-resolve-issue"];
 const UNWIRED = {
-  "pr-require-checks": "CI Status, a required check: stopping it would block every merge",
-  "pr-run-plugin-evals": "its workflow is outside this change's fence; CLAUDE_EVALS_DISABLED stays its switch",
-  "pr-merge": "its workflow is open in another pull request",
-  "work-unblock": "its workflow is open in another pull request",
-  "upstream-apply-changelog": "its workflow is open in another pull request",
-  "maintenance-tidy-code-upkeep": "its workflow is open in another pull request",
-  "maintenance-audit-lane-runs": "its workflow is open in another pull request",
-  "post-merge-test-mutation": "its workflow is open in another pull request",
+  "pr-require-checks": "it runs no model and has no kill-switch gate: CI Status is a required check, and stopping it would block every merge",
 };
 
-test("every lane with a workflow here has a gate that reads its block, or a recorded reason it has none yet", () => {
+test("the eval leg reads the evals lane's block on both of pr-run-plugin-evals' leg calls, and no other caller passes one", () => {
+  const { jobs } = workflow("pr-run-plugin-evals.yml");
+  assert.deepEqual([jobs["run-eval"].with["lane-block"], jobs["run-eval-subscription"].with["lane-block"]], ["pr-run-plugin-evals", "pr-run-plugin-evals"]);
+  for (const job of Object.values(workflow("maintenance-measure-skill-edit-pass.yml").jobs)) assert.equal(job.with?.["lane-block"], undefined);
+  const steps = workflow("pr-run-plugin-evals-leg.yml").jobs["run-eval"].steps;
+  const install = steps.find((step) => /npm ci .*resolve-config$/.test(step.run ?? ""));
+  assert.equal(install.if, "inputs.lane-block != ''", "a caller with no block installs nothing more");
+  assert.match(steps.find((step) => step.id === "standards").if, /\|\| inputs\.lane-block != ''$/);
+});
+
+test("every lane with a workflow here has a gate that reads its block, or a recorded reason it has none", () => {
   const rules = JSON.parse(readFileSync(path.join(REPO, ".github/actions/resolve-config/lane-rules.json"), "utf8"));
   const read = new Set([...Object.values(LANE_GATES).filter((lane) => !lane.includes("${{")), ...READ_RUNNER_LANES]);
   for (const lane of Object.keys(rules).filter((id) => readdirSync(WORKFLOWS).includes(`${id}.yml`))) {
@@ -241,12 +259,41 @@ test("every lane with a workflow here has a gate that reads its block, or a reco
   }
 });
 
-test("the shipped lanes keep today's behavior: every block is on, and only the scan carries a cap, its old default of 5", () => {
+test("the shipped lanes: every block is on; the scan keeps its old cap of 5, and the two merge-started model lanes cap at wip.held-cap", () => {
   const capped = {};
   for (const lane of Object.keys(CONFIG.lanes)) {
     const settings = laneSettings(CONFIG, lane);
     assert.equal(settings.enabled, true, lane);
     if (settings.maxOpen !== null) capped[lane] = [settings.maxOpen, settings.openLabel];
   }
-  assert.deepEqual(capped, { "maintenance-scan-architecture": [5, "source: architecture-improve"] });
+  const held = [CONFIG.wip["held-cap"], "needs-human"];
+  assert.deepEqual(capped, { "maintenance-scan-architecture": [5, "source: architecture-improve"], "pr-unblock": held, "post-merge-test-mutation": held });
+});
+
+for (const lane of ["pr-unblock", "post-merge-test-mutation"]) {
+  test(`${lane} stops at-cap once its open-label count reaches its shipped max-open, and runs under it`, async () => {
+    const cap = CONFIG.lanes[lane]["max-open"];
+    const at = await runLane(lane, { fake: forge({ open: cap }) });
+    assert.deepEqual([at.outputs.proceed, at.outputs.cause, at.outputs.open], ["false", "at-cap", String(cap)]);
+    assert.match(at.calls[0], /\/repos\/o\/r\/issues\?state=open&labels=needs-human&/);
+    const under = await runLane(lane, { fake: forge({ open: cap - 1 }) });
+    assert.deepEqual([under.outputs.proceed, under.outputs.cause], ["true", "ok"]);
+  });
+}
+
+test("the mutation lane's cap is read before its first model step: every model job needs Check Range to proceed", () => {
+  const { jobs } = workflow("post-merge-test-mutation.yml");
+  assert.equal(killStep(jobs["check-range"]).with.lane, "post-merge-test-mutation");
+  const range = jobs["check-range"].steps.find((step) => step.id === "range");
+  assert.equal(range.if, "steps.kill.outputs.proceed == 'true'", "proceed is written only past the gate");
+  for (const id of ["check-key-credit", "generate", "generate-subscription", "generate-fallback", "run-mutants"]) {
+    assert.match(jobs[id].if, /needs\.check-range\.outputs\.proceed == 'true'/, id);
+  }
+  for (const id of ["triage", "triage-subscription", "triage-fallback"]) assert.ok([jobs[id].needs].flat().includes("run-mutants"), id);
+});
+
+test("pr-unblock's cap is read before its first model step: each of its read-runner calls passes lane pr-unblock to the gate", () => {
+  const calls = Object.entries(workflow("pr-unblock.yml").jobs).filter(([, job]) => job.uses === "./.github/workflows/pr-run-activity-read.yml");
+  assert.ok(calls.length > 0);
+  for (const [id, job] of calls) assert.equal(job.with.lane, "pr-unblock", id);
 });
