@@ -74,6 +74,16 @@ Before the recommendation, `context` carries what drives the decision and nothin
   naming a term is not defining it: each later question gives the definition again in full.
 - a term named only in passing, as a dependency ("escalate only works once the cluster step
   exists"), still counts as relied on, so that question defines it too.
+- a plain word the source gives its own meaning, and each form of a coined term, counts as a
+  term apart from the step's name: a question that defines "the cluster step" and then says "the
+  open cluster" or "a cluster gains reports" also defines a cluster ("the reports sharing one
+  fingerprint"), and one that says "normalized" says what normalizing strips.
+- every decision question about one change carries the numbered line stating what today's code
+  does where that change acts ("intake groups nothing today; every report opens its own issue"),
+  even when the question decides a neighboring part whose own absence it also states (no
+  paging, no test data).
+- a Context line never points at another question in prose ("the normalizing in the fingerprint
+  question", "as in Q3"): it states that fact again with its own source.
 
 This holds in every lane and is the one home for which terms a question defines: no lane puts a
 terms table at the top of a round in its place.

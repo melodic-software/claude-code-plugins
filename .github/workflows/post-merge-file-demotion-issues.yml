@@ -441,12 +441,7 @@ jobs:
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Report the kill switch
-        if: steps.kill.outputs.proceed != 'true'
-        env:
-          REASON: ${{ steps.kill.outputs.reason }}
-        run: echo "::notice::the lanes kill switch stops this report (reason ${REASON:-unreadable}); nothing read or written"
+          stop-notice: "the lanes kill switch stops this report (reason {reason}); nothing read or written"
 
       - name: Install resolve-config's dependencies
         timeout-minutes: 5

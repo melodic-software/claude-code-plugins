@@ -62,9 +62,13 @@ Structure checks run beside the bare-code check:
                   `over-cap=<count>`
   ledger terms    each term in the ledger's `## Terminology matrix` table
                   (first column) or defined in another question's `Context:`
-                  that a question uses is also in that question's own Context
-                  (from its `Context:` line to its answer line); a use with
-                  no Context mention prints `undefined=<question line>:<term>`
+                  that a question uses is also defined in that question's own
+                  Context (from its `Context:` line to its answer line): a
+                  use there that opens its line, after an optional article
+                  or possessive, or is followed by `:`, ` is `, ` are `,
+                  ` means `, `, a` or a `(a`, `(the` or `("` parenthetical;
+                  a use with no such Context definition prints
+                  `undefined=<question line>:<term>`
   basis and flip  each `My recommendation:` question carries a checkable basis
                   (a file:line, URL, user-stated fact, session tool check with
                   what it showed, or a sourced Context reference — never bare
@@ -209,8 +213,10 @@ LC_ALL=C awk '
     if (before ~ /[A-Za-z][^()]*\([ \t]*$/ && after ~ /^[ \t]*[),;]/) return 1
     return 0
   }
-  function has_term(hay, t,    pos, off, len, prev, next1) {
-    off = 0
+  # The offset where the first whole-word use of t (a plural s included) after
+  # offset from ends, or 0 when there is none; term_start is where it begins.
+  function term_end(hay, t, from,    pos, off, len, prev, next1) {
+    off = from
     while ((pos = index(substr(hay, off + 1), t)) > 0) {
       pos += off
       len = length(t)
@@ -219,7 +225,24 @@ LC_ALL=C awk '
       if (next1 == "s" && substr(hay, pos + len + 1, 1) !~ /[a-z0-9_-]/) { len++; next1 = substr(hay, pos + len, 1) }
       off = pos + len - 1
       if (prev ~ /[a-z0-9_-]/ || next1 ~ /[a-z0-9_-]/) continue
-      return 1
+      term_start = pos
+      return off
+    }
+    return 0
+  }
+  function has_term(hay, t) {
+    return term_end(hay, t, 0) > 0
+  }
+  # A Context use defines t when t opens the line as its subject ("upstream'\''s
+  # cluster step attaches ...") or a definition marker follows it: `:`, ` is `,
+  # ` are `, ` means `, an appositive `, a ` or a parenthetical opening with an
+  # article or a quote, which a source label such as `(intake.py:12)` never
+  # does. A bare mention ("the open cluster") does not.
+  function defines_term(hay, t,    e) {
+    e = 0
+    while ((e = term_end(hay, t, e)) > 0) {
+      if (substr(hay, 1, term_start - 1) ~ /^[^ -~]*[ \t]*((\*\*|__)?context(\*\*|__)?:)?[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)?[`*_"]*((a|an|the|[a-z0-9_-]+'\''s)[ \t]+)?$/) return 1
+      if (substr(hay, e + 1) ~ /^[`*_"]*[ \t]*(:|(is|are|means)[ \t]|,[ \t]+(a|an|the)[ \t]|\([ \t]*("|(a|an|the)[ \t]))/) return 1
     }
     return 0
   }
@@ -772,7 +795,7 @@ LC_ALL=C awk '
       for (i = 1; i <= n_terms; i++) {
         if (has_term(hay, term[i])) {
           tused[i] = 1
-          if (in_ctx) tctx[i] = 1
+          if (in_ctx && defines_term(hay, term[i])) tctx[i] = 1
         }
       }
     } else if (pacing == "single" && $0 !~ /^[ \t]*$/) {

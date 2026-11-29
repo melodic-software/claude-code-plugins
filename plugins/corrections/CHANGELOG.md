@@ -3,6 +3,12 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.10] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` says its `actions/` and `reference/` files are under the skill directory, not the plugin root, so the session reads `skills/codify/actions/findings.md` instead of a missing `actions/findings.md` at the plugin root, which an eval run denies.
+
 ## [1.11.9] - 2026-11-29
 
 ### Fixed
