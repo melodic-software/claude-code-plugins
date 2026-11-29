@@ -469,6 +469,7 @@ Remaining optional environment variables:
 |---|---|---|
 | `FETCH_LOGS_SCRATCH` / `FETCH_LOGS_REPO` | `fetch-logs` | Scratch dir and repo override |
 | `SOURCE_CONTROL_GH` | the plugin's bash scripts, through [`lib/gh.sh`](lib/gh.sh) | The gh command they run and check for (default `gh`): point it at a drop-in wrapper that logs calls or honors a rate-limit cool-down. A value that names no executable command warns once on stderr and falls back to `gh`. Still on the `gh` on PATH: the `monitor-poll.sh` event stream, and `target-repo.sh`, `merge-readiness.sh` and `lane-push.sh`, the copies generated from the repository's `lib/` that other scripts here run |
+| `SOURCE_CONTROL_PR_EVENT_TYPES` | every `gh event listen` on a pull request, through [`lib/gh.sh`](lib/gh.sh) | Comma-separated event types that replace the default set in `GH_PR_EVENT_TYPES`. `gh` reuses a subscription only for the same resource and event types, so a set that differs from other sessions' opens a second subscription per pull request |
 
 The plugin-scope finding-classification gate accepts extra posting identities via its
 `--extra-self` flag (fed from `babysit_self_logins`), added to your

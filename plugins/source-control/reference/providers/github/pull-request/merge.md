@@ -377,3 +377,22 @@ the result, and `enqueue` again means the mutation returned but the PR is not in
 gh run list -R <owner>/<repo> --branch "$DEFAULT_BRANCH" --limit 1 --json conclusion,displayTitle \
   --jq '.[0] | "\(.conclusion): \(.displayTitle)"'
 ```
+
+## Delete the event subscriptions of a merged or closed PR
+
+Once the PR reads `MERGED` or `CLOSED`, list the subscriptions whose resource is its URL:
+
+```bash
+gh event subscription list --limit 100 --json id,resourceUrl \
+  --jq '.[] | select(.resourceUrl == "https://github.com/<owner>/<repo>/pull/<n>") | .id'
+```
+
+Delete each ID it prints with its own literal command, one per call, never a loop, script or
+variable, so the permission check sees each one:
+
+```bash
+gh event subscription delete <id>
+```
+
+Deleting stops only that PR's events and frees a place under the account's subscription limit; a
+subscription left in place expires on its own (`gh event subscription --help`).
