@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.0] - 2026-11-28
+
+### Added
+
+- `subagent-shell-context`, a `SubagentStart` hook that gives each subagent one line of context: run shell commands one per call with absolute paths and no `cd` prefix (`git -C <dir>`), the rule `block-cd-prefix` enforces. Subagents whose briefs a plugin or built-in agent wrote hit that block more often than main sessions. `block_cd_prefix_enabled` turns both off.
+
 ## [5.5.9] - 2026-11-28
 
 ### Changed

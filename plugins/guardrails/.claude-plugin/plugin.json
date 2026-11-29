@@ -151,7 +151,7 @@
     "block_cd_prefix_enabled": {
       "type": "boolean",
       "title": "Block-cd-prefix guard",
-      "description": "Denies a Bash command that opens with cd <path> followed by &&, ; or a newline and then runs git or writes to a relative path, with the reason to use git -C <abs path>. cd . and a cd to the current directory pass. On by default.",
+      "description": "Denies a Bash command that opens with cd <path> followed by &&, ; or a newline and then runs git or writes to a relative path, with the reason to use git -C <abs path>. cd . and a cd to the current directory pass. Also tells each subagent at its start to run commands one per call with absolute paths and no cd. On by default.",
       "default": true
     },
     "block_main_checkout_edit_enabled": {
@@ -258,5 +258,5 @@
       "default": ""
     }
   },
-  "version": "5.5.9"
+  "version": "5.6.0"
 }
