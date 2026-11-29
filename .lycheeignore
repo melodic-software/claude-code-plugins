@@ -2,6 +2,10 @@
 # https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 /plugins/[^/]+/skills/[^/]+/vendor/
 
+# Eval-only review stand-ins carry a verbatim copy of the findings contract; its relative links target fanout files the stand-ins do not hold.
+# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+/plugins/attribution/evals/[^/]+/review-stub/skills/fanout/context/
+
 # Claude Code runtime variables, expanded after a plugin installs: not filesystem paths in source.
 # https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 CLAUDE_(PLUGIN_ROOT|PLUGIN_DATA|PROJECT_DIR|SKILL_DIR)

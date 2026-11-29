@@ -1343,6 +1343,7 @@ jobs:
           exclude: >-
             :(exclude)plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh
             :(exclude)plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py
+            :(exclude)plugins/code-tidying/skills/remove-comments/evals/fixtures/origin-notes.sh
             :(exclude)plugins/implementation/evals/completion-open-decisions/scaffold.sh
             :(exclude)plugins/implementation/evals/id-invalid-attempt-count-takes-default/scaffold.sh
             :(exclude)plugins/implementation/evals/im-observability-runtime-code/scaffold.sh
