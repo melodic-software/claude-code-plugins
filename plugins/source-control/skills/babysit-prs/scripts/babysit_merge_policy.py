@@ -2947,8 +2947,10 @@ def issue_hold_refusal(
     case-insensitively and named; then, when `status` reads the issue's Work
     status (`issue_status_reader`), a state in `hold_states` (by default the
     reader's config's, else `HOLD_STATES`), named, or a read that raises
-    `PolicyReadError`. A person clears it by removing the label or setting the
-    field; an edit to the issue is the verifier's (`verify:spec-changed`)."""
+    `PolicyReadError`. With a Work status reader, a hold label `models.issue-status`
+    maps holds nothing: the field alone holds. A person clears a hold by removing
+    the label or setting the field; an edit to the issue is the verifier's
+    (`verify:spec-changed`)."""
     if hold_states is None:
         hold_states = (
             status.config.hold_states
@@ -2957,6 +2959,9 @@ def issue_hold_refusal(
         )
     if not holds:
         return "closing-issue-holds-unresolved"
+    if isinstance(status, IssueStatusReader):
+        mapped = {n.casefold() for _, group in status.config.labels for n in group}
+        holds = [h for h in holds if h.casefold() not in mapped]
     labels = _label_names(issue)
     if labels is None:
         return "issue-labels-unreadable"

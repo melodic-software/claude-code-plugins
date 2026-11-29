@@ -727,7 +727,8 @@ STATUS_DEFS='
   def effective($state):
     ([$m.labels | to_entries[] | .value[] | fold]) as $mapped
     | [ .[] | select(fold | IN($mapped[]) | not) ] as $kept
-    | (if $state == null then null else $m.labels[$state][0] end) as $label
+    | (if $state == null then ($m.order // [] | last // "needs-triage") else $state end) as $read
+    | $m.labels[$read][0] as $label
     | if $label == null then $kept else $kept + [$label] end;
   def synthetic:
     reduce (.[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring))) as $e ({held: null, out: []};

@@ -4,6 +4,9 @@ export const RESTART_GAP_MS = 3000;
 
 const NAME_REFUSED = new Set([400, 422]);
 const AGENT_READY = "agent-ready";
+const HOST_RUN_OR_PARK_STOP_STATE = "confirmed";
+const fold = (name) => String(name).toLowerCase();
+const notFound = (error) => error?.status === 404 || /\bstatus 404\b/.test(String(error?.message ?? error));
 const titleCased = (name) => name.charAt(0).toUpperCase() + name.slice(1);
 
 export async function postOptionNames(post, values, titled, log = console.log) {
@@ -85,7 +88,7 @@ export async function writeState({ github, repository, number, state, config, cu
   return { outcome: "written", state, option };
 }
 
-export async function statusWriter({ env, github, repository, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export async function statusWriter({ env, github, repository, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), log = console.log }) {
   let config;
   let trustedActors;
   let failure;
@@ -107,6 +110,59 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
       throw new StatusWriteError(`#${number}'s Work status field could not be read: ${error?.message ?? error}`, { cause: error });
     }
   };
+  const clearStatusLabels = async (number) => {
+    const path = `/repos/${repository}/issues/${number}/labels`;
+    let names;
+    try {
+      const { paginate } = await import("../../scripts/lib/github-client.mjs");
+      names = (await paginate(github, path)).map((label) => String(label?.name ?? label));
+    } catch (error) {
+      throw new StatusWriteError(`#${number}'s labels could not be read before its agent-ready write: ${error?.message ?? error}`, { cause: error });
+    }
+    const states = Object.keys(config?.labels ?? {});
+    const stateOf = (name) => states.find((one) => config.labels[one].some((label) => fold(label) === fold(name)));
+    const stale = [];
+    for (const name of names) {
+      const one = stateOf(name);
+      if (one !== undefined && one !== AGENT_READY) {
+        stale.push(name);
+      }
+    }
+    const removed = [];
+    for (const name of stale) {
+      try {
+        await github("DELETE", `${path}/${encodeURIComponent(name)}`);
+        removed.push(name);
+      } catch (error) {
+        if (!notFound(error)) {
+          throw new StatusWriteError(`#${number}'s status label \`${name}\` was not removed, so agent-ready was not set: ${error?.message ?? error}`, { cause: error });
+        }
+      }
+    }
+    return { removed };
+  };
+  const restoreAndThrow = async (number, removed, error) => {
+    if (removed.length > 0) {
+      try {
+        await github("POST", `/repos/${repository}/issues/${number}/labels`, { labels: removed });
+      } catch (putBack) {
+        throw new StatusWriteError(`${error?.message ?? error}; the status labels it removed (${removed.join(", ")}) were not put back: ${putBack?.message ?? putBack}`, { cause: error });
+      }
+    }
+    throw error;
+  };
+  const dropAgentReadyLabel = async (number) => {
+    for (const name of config?.labels?.[AGENT_READY] ?? []) {
+      try {
+        await github("DELETE", `/repos/${repository}/issues/${number}/labels/${encodeURIComponent(name)}`);
+      } catch (error) {
+        if (!notFound(error)) {
+          log(`::warning title=write-status::#${number}'s \`${name}\` label was not removed after its Work status left agent-ready: ${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`);
+        }
+      }
+    }
+  };
+  const stopsLane = async (state) => state === HOST_RUN_OR_PARK_STOP_STATE || (await import("./read-status.mjs")).HOLD_STATES.includes(state);
   const set = async (number, state, { fields, keepHold, releases, from } = {}) => {
     if (failure) {
       throw failure;
@@ -125,9 +181,21 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
         return { outcome: "moved", state: now.state };
       }
     }
+    let removed = [];
+    if (state === AGENT_READY && config) {
+      ({ removed } = await clearStatusLabels(number));
+    }
     const current = fresh ? null : (wrote.get(number) ?? fields?.[String(config?.["field-id"])]?.option);
-    const result = await writeState({ github, repository, number, state, config, current });
+    let result;
+    try {
+      result = await writeState({ github, repository, number, state, config, current });
+    } catch (error) {
+      await restoreAndThrow(number, removed, error);
+    }
     wrote.set(number, result.option);
+    if (result.outcome === "written" && (await stopsLane(state))) {
+      await dropAgentReadyLabel(number);
+    }
     return result;
   };
   const leaveAgentReady = async (number, state, { orUnset = false } = {}) => {
@@ -149,6 +217,7 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
     if (Array.isArray(from) && !from.includes(now.state ?? null)) {
       return { outcome: "moved", state: now.state };
     }
+    await clearStatusLabels(number);
     try {
       await github("DELETE", `/repos/${repository}/issues/${number}/issue-field-values/${config["field-id"]}`, undefined, FIELD_API);
       await sleep(RESTART_GAP_MS);

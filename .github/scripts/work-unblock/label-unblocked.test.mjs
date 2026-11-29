@@ -5847,13 +5847,13 @@ test("a limit-stopped issue's restart through the Work status writer clears the 
   assert.deepEqual(await restartOf("agent-ready", [fieldEvent(GRAPH_APP, "agent-ready", null, 1)]), [cleared, set], "the field is cleared, then set to agent-ready");
   assert.deepEqual(
     await restartOf("agent-ready", [fieldEvent(GRAPH_APP, "agent-ready", null, 1)], ["needs-triage", "area: security"]),
-    [cleared, set],
-    "a needs-triage label is left alone: the field alone is restarted",
+    [`DELETE /repos/${REPO}/issues/30/labels/needs-triage`, cleared, set],
+    "needs-triage comes off before the restart, so the broker sees no status label but agent-ready; area: security stays",
   );
   assert.deepEqual(
     await restartOf("agent-ready", [fieldEvent(GRAPH_APP, "agent-ready", null, 1)], ["needs-triage", "needs-human"]),
-    [cleared, set],
-    "a hold label alone stops no restart: the field decides",
+    [`DELETE /repos/${REPO}/issues/30/labels/needs-triage`, `DELETE /repos/${REPO}/issues/30/labels/needs-human`, cleared, set],
+    "a hold label alone stops no restart: it comes off with the other status labels, and the field decides",
   );
   assert.deepEqual(await restartOf("needs-owner-decision", [fieldEvent(GRAPH_OWNER, "needs-owner-decision", null, 1)]), [], "a person's hold: no clear and no set");
   assert.ok(logs.includes("label-unblocked: #30 left as is: its Work status is now needs-owner-decision"), logs.join("\n"));

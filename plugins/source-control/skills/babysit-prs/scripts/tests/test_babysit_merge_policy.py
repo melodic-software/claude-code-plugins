@@ -6071,6 +6071,38 @@ class IssueHoldLabels(unittest.TestCase):
         )
         self.assertIsNone(policy.issue_hold_refusal(issue, ("needs-human",)))
 
+    def test_with_a_work_status_reader_a_mapped_hold_label_holds_nothing(self) -> None:
+        config = policy.IssueStatusConfig(
+            field_id=48484079,
+            options=(("1", "needs-human"), ("2", "agent-ready")),
+            labels=(
+                ("needs-human", ("needs-human",)),
+                ("agent-ready", ("agent-ready",)),
+            ),
+            order=("needs-human", "agent-ready"),
+        )
+
+        class FieldReads(policy.IssueStatusReader):
+            def __call__(self, number: int) -> str | None:
+                return states[number]
+
+        states = {41: "agent-ready", 42: "needs-human"}
+        reader = FieldReads(REPO, config)
+        holds = ("needs-human", "attended")
+        labeled = LaneEligibility.issue_node(self, labels=["needs-human"])
+        self.assertIsNone(
+            policy.issue_hold_refusal({**labeled, "number": 41}, holds, reader)
+        )
+        self.assertEqual(
+            policy.issue_hold_refusal({**labeled, "number": 42}, holds, reader),
+            "closing-issue-held:needs-human",
+        )
+        attended = LaneEligibility.issue_node(self, labels=["attended"])
+        self.assertEqual(
+            policy.issue_hold_refusal({**attended, "number": 41}, holds, reader),
+            "closing-issue-held:attended",
+        )
+
     def test_the_stricter_config_holds_on_both_sides_lists(self) -> None:
         base = policy.PipelineConfig(
             SHA, "C2", "pr-merge", IDENTITY, None, (), None, issue_holds=("a",)
