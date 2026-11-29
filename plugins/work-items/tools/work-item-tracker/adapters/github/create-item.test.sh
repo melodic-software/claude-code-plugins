@@ -85,6 +85,13 @@ api)
     done
     jq -cn --arg s "$st" '{number: 42, status: {id: 3, name: $s, category: "planned"}}'
     ;;
+  *"/issue-field-values"*)
+    cat >"$GH_STUB_DIR/field.json"
+    if [[ -n "${GH_STUB_FIELD_WRITE_ERR:-}" ]]; then
+      printf '%s\n' "$GH_STUB_FIELD_WRITE_ERR" >&2
+      exit 1
+    fi
+    ;;
   *"--method POST"*) printf '42\n' ;;
   *"/labels?"*) printf '%b' "${GH_STUB_LABELS-type: bug\ntype: feature\ntype: task\n}" ;;
   *"repos/{owner}/{repo}"*) printf 'o/r\n' ;;
@@ -131,6 +138,9 @@ EOF
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a --jq .number"
   assert_contains "create-item with a Work status field writes the hold state to the field" "$CALLS" \
     "api -X POST -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/issues/42/issue-field-values --input -"
+  assert_eq "create-item with a Work status field writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 agent-ready\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels agent-ready --repo o/r >/dev/null 2>&1
+  assert_eq "create-item exits 8 when the Work status write fails" "8" "$?"
   OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a,agent-ready --repo o/r)"
   CALLS="$(<"$STUB/calls.log")"
   assert_contains "create-item with no Work status field applies a status label as a label" "$CALLS" \

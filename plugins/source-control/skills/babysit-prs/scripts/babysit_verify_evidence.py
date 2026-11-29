@@ -5826,10 +5826,13 @@ def capped_close(
             raise RuntimeError(f"#{issue} Work status: {exc}") from exc
         return states[issue]
 
+    mapped = (
+        [n for _, group in issue_status.labels for n in group] if issue_status else []
+    )
     for node in live.values():
         if (
             refused := merge_policy.issue_hold_refusal(
-                node, issue_holds, read_status and status, hold_states
+                node, issue_holds, read_status and status, hold_states, mapped
             )
         ) is not None:
             return {"closed": False, "reason": refused}
@@ -5863,8 +5866,11 @@ def capped_close(
             f"repos/{repo}/issues/{issue}/comments?per_page=100", f"#{issue} comments"
         )
         found = _capped_record(comments, identity, number)
-        carried = admission.lower() in (
-            label.lower() for label in merge_policy._label_names(live[issue]) or []
+        carried = (
+            states.get(issue) == issue_status.ready_state
+            if issue_status is not None and read_status
+            else admission.lower()
+            in (label.lower() for label in merge_policy._label_names(live[issue]) or [])
         )
         if found is not None and found[0][3] is not None:
             prior, since = found

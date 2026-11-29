@@ -2940,6 +2940,7 @@ def issue_hold_refusal(
     holds: Collection[str],
     status: Callable[[int], str | None] | None = None,
     hold_states: Collection[str] | None = None,
+    mapped: Collection[str] = (),
 ) -> str | None:
     """Why a hold refuses the lane's linked `issue` (a node read with its
     `labels`), or None: no hold label resolved (`issue_hold_labels`), labels
@@ -2948,7 +2949,8 @@ def issue_hold_refusal(
     status (`issue_status_reader`), a state in `hold_states` (by default the
     reader's config's, else `HOLD_STATES`), named, or a read that raises
     `PolicyReadError`. With a Work status reader, a hold label `models.issue-status`
-    maps holds nothing: the field alone holds. A person clears a hold by removing
+    maps holds nothing: the field alone holds; `mapped` names those labels when
+    `status` is a plain reader. A person clears a hold by removing
     the label or setting the field; an edit to the issue is the verifier's
     (`verify:spec-changed`)."""
     if hold_states is None:
@@ -2960,8 +2962,9 @@ def issue_hold_refusal(
     if not holds:
         return "closing-issue-holds-unresolved"
     if isinstance(status, IssueStatusReader):
-        mapped = {n.casefold() for _, group in status.config.labels for n in group}
-        holds = [h for h in holds if h.casefold() not in mapped]
+        mapped = [n for _, group in status.config.labels for n in group]
+    folded = {n.casefold() for n in mapped}
+    holds = [h for h in holds if h.casefold() not in folded]
     labels = _label_names(issue)
     if labels is None:
         return "issue-labels-unreadable"

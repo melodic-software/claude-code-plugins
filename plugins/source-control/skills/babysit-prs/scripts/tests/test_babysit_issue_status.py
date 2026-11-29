@@ -826,6 +826,25 @@ class TheCappedClose(unittest.TestCase):
         ]
         return world
 
+    def test_the_field_alone_decides_agent_ready_and_the_holds(self) -> None:
+        def ready_world() -> World:
+            world = World()
+            world.field_rows = [
+                {"issue_field_id": FIELD, "single_select_option": {"id": 84879220}}
+            ]
+            return world
+
+        restarted = self.run_close(ready_world(), lambda *a: "agent-ready", labels=())
+        self.assertEqual(restarted["restarted"], [CAPPED_ISSUE], "no agent-ready label")
+        left = self.run_close(World(), lambda *a: "confirmed", labels=("agent-ready",))
+        self.assertEqual(
+            left["unrestarted"], [CAPPED_ISSUE], "a stale agent-ready label"
+        )
+        unheld = self.run_close(
+            ready_world(), lambda *a: "agent-ready", labels=("needs-human",)
+        )
+        self.assertTrue(unheld["closed"], "a stale needs-human label holds nothing")
+
     def test_parking_sets_the_field_to_confirmed_with_no_status_label(self) -> None:
         world = self.parked_world()
         result = self.run_close(world, lambda *a: "ready")

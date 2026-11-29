@@ -201,7 +201,10 @@ fi
 
 if [[ -n "$status_value" ]]; then
   jq -n -c --argjson field "$status_field" --arg value "$status_value" '{issue_field_values: [{field_id: $field, value: $value}]}' |
-    wit_run_gh write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$target_repo/issues/$number/issue-field-values" --input -
+    wit_run_gh write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/$target_repo/issues/$number/issue-field-values" --input - || {
+    printf 'create-item: created %s#%s but could not set its Work status to %s; set it by hand\n' "$target_repo" "$number" "$status_value" >&2
+    exit "$EX_UNAVAILABLE"
+  }
 fi
 
 labels="$requested_labels"

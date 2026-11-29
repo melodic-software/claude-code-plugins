@@ -968,12 +968,16 @@ print_queues() {
       labels_available=1
     fi
   fi
+  if [[ -n "$STATUS_JSON" || (-z "$COUNTS_JSON" && -n "$REPO") ]]; then
+    status_items || true
+  fi
   if ((labels_available)); then
     for label in "${QUEUE_LABELS[@]}"; do
       label_exists_in_repo "$label" "$WORK/labels.json" && labels_to_show+=("$label")
     done
     STUCK_LABELS=()
     ((${#labels_to_show[@]})) && STUCK_LABELS=("${labels_to_show[@]}")
+    [[ "$STATUS_STATE" == ok ]] && labels_to_show=("${QUEUE_LABELS[@]}")
     if ((${#labels_to_show[@]} == 0)); then
       echo "  no queue labels found in this repo (nothing to report)"
       if [[ -z "$QUEUE_LABELS_ARG" ]]; then
@@ -1381,7 +1385,12 @@ fetch_decisions_rest() {
 print_decisions() {
   echo "== Parked decisions (${DECISION_LABEL}) with RECOMMENDED lines =="
   local decisions_file="$WORK/decisions.json"
-  if [[ -z "$DECISIONS_JSON" && (-n "$REPO" || -n "$REPO_LABELS_JSON") ]]; then
+  if [[ -n "$STATUS_JSON" || (-z "$DECISIONS_JSON" && -n "$REPO") ]]; then
+    status_items || true
+  fi
+  if [[ "$STATUS_STATE" == ok && -z "$DECISIONS_JSON" ]]; then
+    echo '[]' >"$decisions_file"
+  elif [[ -z "$DECISIONS_JSON" && (-n "$REPO" || -n "$REPO_LABELS_JSON") ]]; then
     if fetch_repo_label_names "$WORK/labels.json" &&
       ! label_exists_in_repo "$DECISION_LABEL" "$WORK/labels.json"; then
       echo "  (decision label not found in this repo — pass --decision-label to customize)"
@@ -1391,7 +1400,7 @@ print_decisions() {
   fi
   if [[ -n "$DECISIONS_JSON" ]]; then
     decisions_file="$DECISIONS_JSON"
-  else
+  elif [[ "$STATUS_STATE" != ok ]]; then
     gql_or_rest "$decisions_file" fetch_decisions_gql fetch_decisions_rest || {
       unreadable decisions "$LAST_ERR"
       return
