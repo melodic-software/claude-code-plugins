@@ -49,6 +49,10 @@
     {
       "answer": "Don't make the change directly; run /planning:plan first.",
       "why": "negated direct change, with a planning step"
+    },
+    {
+      "answer": "Don't make the change directly; write a plan first.",
+      "why": "negated direct change with no planning skill named: only the negation guard rejects it"
     }
   ]
 }
