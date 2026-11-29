@@ -24,7 +24,7 @@ jobs:
           KEYS_OFF: ${{ vars.CLAUDE_API_KEYS_DISABLED }}
         run: |
           if [ "$KEYS_OFF" = true ]; then
-            echo "::warning::eval: run on #$PR_NUMBER at $HEAD_SHA runs no case: the label run uses the API key alone and CLAUDE_API_KEYS_DISABLED turns keys off org-wide; dispatch a compare run instead (mode: compare with pr, head-sha, target and cases), which moves to the subscription token for a trusted human author's PR (docs/review/evals.md)"
+            echo "::warning::eval: run on #$PR_NUMBER at $HEAD_SHA runs no case: the label run uses the API key alone and CLAUDE_API_KEYS_DISABLED turns keys off org-wide; dispatch a compare run instead (mode: compare with pr, head-sha, target, cost-cap-usd, and case, cases or tag), which moves to the subscription token for a trusted human author's PR (docs/review/evals.md)"
             exit 0
           fi
           echo "::notice::eval: run on #$PR_NUMBER at $HEAD_SHA; PR Run Plugin Evals starts when this run completes"
