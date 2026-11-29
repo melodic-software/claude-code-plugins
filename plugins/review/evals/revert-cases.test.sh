@@ -42,8 +42,19 @@ commit() {
   g rev-parse HEAD
 }
 
-mkdir -p "$REPO/.claude/rules" "$REPO/docs"
-for name in CLAUDE.md AGENTS.md REVIEW.md README.md docs/AGENTS.md; do printf '%s criteria\n' "$name" >"$REPO/$name"; done
+mkdir -p "$REPO/.claude/rules" "$REPO/docs/review"
+for name in CLAUDE.md README.md docs/AGENTS.md docs/review/notes.txt docs/review/unlinked.md docs/review/deeper.md \
+  docs/outside.md docs/far.md; do
+  printf '%s criteria\n' "$name" >"$REPO/$name"
+done
+# shellcheck disable=SC2016 # a markdown code span, not a command substitution
+printf 'REVIEW.md criteria\nRead `docs/review/README.md` and the files it lists.\n' >"$REPO/REVIEW.md"
+printf '%s\n' 'AGENTS.md criteria' \
+  'Cuts: [skill criteria](docs/skill-criteria.md#cuts), [a rule](.claude/rules/docs.md), [docs](docs/AGENTS.md),' \
+  '[upstream](https://example.com/x.md), [gone](docs/missing.md).' >"$REPO/AGENTS.md"
+printf 'docs/review/README.md criteria\n- [tests](tests.md)\n- [outside](../outside.md)\n' >"$REPO/docs/review/README.md"
+printf 'docs/review/tests.md criteria\n[deeper](deeper.md)\n' >"$REPO/docs/review/tests.md"
+printf 'docs/skill-criteria.md criteria\n[far](far.md)\n' >"$REPO/docs/skill-criteria.md"
 printf -- '---\npaths:\n  - "**/*.sh"\n---\nshell rule\n' >"$REPO/.claude/rules/shell.md"
 printf -- '---\npaths: "docs/**", "*.py"\n---\ndocs rule\n' >"$REPO/.claude/rules/docs.md"
 printf 'rule for every file\n' >"$REPO/.claude/rules/always.md"
@@ -116,9 +127,20 @@ for name in CLAUDE.md AGENTS.md REVIEW.md README.md .claude/rules/shell.md .clau
   g show "$B^:$name" | cmp -s - "$criteria/$name.txt"
   expect "$?" "build stages $name from the base as fixtures/criteria/$name.txt"
 done
+g show "$B^:docs/skill-criteria.md" | cmp -s - "$criteria/docs/skill-criteria.md.txt"
+expect "$?" "build stages a file a criteria file links to"
+g show "$B^:docs/review/README.md" | cmp -s - "$criteria/docs/review/README.md.txt"
+expect "$?" "build stages a file a criteria file names by its path"
+g show "$B^:docs/review/tests.md" | cmp -s - "$criteria/docs/review/tests.md.txt"
+expect "$?" "build stages a file a linked README.md lists in its own directory"
 staged=1
 if [[ ! -e "$criteria/.claude/rules/docs.md.txt" && ! -e "$criteria/docs/AGENTS.md.txt" ]]; then staged=0; fi
-expect "$staged" "build leaves out a rule whose paths match no changed file and a directory's file above no changed file"
+expect "$staged" "build leaves out a rule whose paths match no changed file and a directory's file above no changed file, linked or not"
+staged=1
+if [[ -z "$(find "$criteria/docs" -name 'outside.md.txt' -o -name 'far.md.txt' -o -name 'deeper.md.txt' -o -name 'unlinked.md.txt' -o -name 'notes.txt.txt')" ]]; then
+  staged=0
+fi
+expect "$staged" "build follows a link from a linked file only for a README.md inside its own directory"
 expect "$(has "number=2" "$(cat "$WORK/gh-args")")" "build asks for the issues the original pull request closes"
 context="$(cat "$case_dir/fixtures/pr-context.md.txt")"
 expect "$(has "## Closing issue melodic-software/claude-code-plugins#6604: Concise skills rollout: domain-driven-design (1 skills, 1 model-invoked)" "$context")" \
@@ -138,7 +160,7 @@ expect "$(has "head${T}${B}${T}app.sh${T}$(g rev-parse "$B:app.sh")${T}100755" "
   "history.tsv names the merged file by commit, path, blob and mode"
 expect "$(has "criteria${T}$(g rev-parse "$B^")${T}CLAUDE.md${T}$(g rev-parse "$B^:CLAUDE.md")${T}100644" "$history")" \
   "history.tsv names each criteria file at the base"
-expect "$(same "$(wc -l <"$case_dir/fixtures/history.tsv")" 8)" "history.tsv holds one row per file taken from history"
+expect "$(same "$(wc -l <"$case_dir/fixtures/history.tsv")" 11)" "history.tsv holds one row per file taken from history"
 
 (cd "$REPO" && bash "$CASES" build "$B" "$D" add-x) 2>/dev/null
 code=$?
@@ -224,6 +246,22 @@ expect "$(has "body edit 2026-10-07T20:27:13Z${T}title before rename 2026-10-08T
 (cd "$REPO" && bash "$CASES" refresh "$B" "$D" revert-5-tweak-y) 2>/dev/null
 code=$?
 expect "$((code != 2))" "refresh refuses a case of another pull request"
+
+jq '.data.repository.pullRequest.closingIssuesReferences.nodes[0].comments.nodes |=
+  (.[1] |= (.userContentEdits.nodes = [{editedAt: "2026-11-05T00:00:00Z", diff: "a reason added after the merge"},
+      {editedAt: .createdAt, diff: .body}] | .body = "a reason added after the merge")
+   | . + [{body: "posted before the merge, known only as edited after it", createdAt: "2026-10-30T00:00:00Z",
+      authorAssociation: "OWNER", author: {login: "o"},
+      userContentEdits: {nodes: [{editedAt: "2026-11-04T00:00:00Z", diff: "posted before the merge, known only as edited after it"}]}}])' \
+  "$HERE/fixtures/revert-cases-issues.json" >"$ANSWER"
+(cd "$REPO" && bash "$CASES" refresh "$B" "$D" revert-2-add-x >/dev/null)
+context="$(cat "$case_dir/fixtures/pr-context.md.txt")"
+expect "$(has "Released by the owner's HITL session" "$context")" "refresh writes a comment as it stood at the merge"
+expect "$(($(has "a reason added after the merge" "$context") == 0))" "refresh leaves out a comment edit made after the merge"
+expect "$(($(has "known only as edited after it" "$context") == 0))" \
+  "refresh leaves out a comment with no revision from before the merge"
+expect "$(has "comments 1 of 4, 2 edited after the merge" "$(cat "$case_dir/fixtures/issue-revisions.tsv")")" \
+  "refresh records the comments edited after the merge"
 
 printf '#!/usr/bin/env bash\nexit 1\n' >"$WORK/gh-fail"
 chmod +x "$WORK/gh-fail"

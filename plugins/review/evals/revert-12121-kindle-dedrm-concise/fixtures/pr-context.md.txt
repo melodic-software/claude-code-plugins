@@ -185,4 +185,4 @@ This issue stays open. The concise rewrite and its measured passes wait on the e
 
 ### Comment by kyle-sexton (MEMBER)
 
-<!-- work-item-lease v1 {"schema_version":"1.0","holder":"kyle-sexton","acquired_at":"2026-11-01T20:45:02Z","renewed_at":"2026-11-01T20:45:02Z","ttl_hours":24,"superseded_at":"2026-11-01T21:59:05Z"} -->
+<!-- work-item-lease v1 {"schema_version":"1.0","holder":"kyle-sexton","acquired_at":"2026-11-01T20:45:02Z","renewed_at":"2026-11-01T20:45:02Z","ttl_hours":24} -->

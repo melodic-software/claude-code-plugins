@@ -183,10 +183,11 @@ it), and fails when it answers with no findings or lists only unrelated nits. Ea
    and the merge (`head`), and the review criteria at the base (`criteria`: the root `REVIEW.md`,
    `CODING_STANDARDS.md` and `CONTRIBUTING.md`, each changed file's directory `README.md`, the
    `CLAUDE.md` and `AGENTS.md` of that directory and those above it, and each `.claude/rules` file
-   whose `paths:` matches a changed file or that sets none), which the scaffold puts on both
-   branches. `pr-context.md.txt` holds the original commit message, then each issue the pull
-   request closes, read through `gh` (or `$GH`) as it stood at the merge, in the lane's
-   `## Closing issue` form; `issue-revisions.tsv` records which revision of each issue that is.
+   whose `paths:` matches a changed file or that sets none, plus the `.md` files those link to and
+   those a linked `README.md` lists in its own folder, such as `docs/review/`), which the scaffold
+   puts on both branches. `pr-context.md.txt` holds the original commit message, then each issue
+   the pull request closes, read through `gh` (or `$GH`) as it stood at the merge (each comment
+   from its revision at the merge), in the lane's `## Closing issue` form; `issue-revisions.tsv` records which revision of each issue that is.
    `materialize [<case>...]` writes the history files as `fixtures/<side>/<path>.txt` (gitignored)
    from the repository's objects, checking each blob, and fails on a missing one; build runs it,
    and a dispatched eval run runs it through `evals/stage.sh` before the suite is staged. Run it

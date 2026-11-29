@@ -31,13 +31,18 @@
 # The criteria are what the code-review lane reads beside the diff, as they stood at the
 # original's parent: ROOT_CRITERIA, SUBTREE_CRITERIA in each changed file's directory and every
 # directory above it, DIR_CRITERIA in each changed file's own directory, and each .claude/rules
-# file whose paths: matches a changed file or that sets none. A criteria file the pull request
-# changed is staged with its base and head instead.
+# file whose paths: matches a changed file or that sets none; then each .md file those link to (a
+# markdown link read from the linking file, a code-span path from the root), and each .md file a
+# linked README.md below the root links to in its own directory or below, as an index does. A link to a rule or a
+# SUBTREE_CRITERIA file is not followed, since those are chosen by paths: and by place. A criteria
+# file the pull request changed is staged with its base and head instead.
 #
 # build and refresh read the issues the original closes through $GH (default gh) and write each
 # one as the lane's wrapper does, at its revision when the original merged: the body from the
 # newest edit at or before the merge, the title before any later rename, and the OWNER and
-# MEMBER comments posted by then. issue-revisions.tsv records which revision each came from.
+# MEMBER comments posted by then, each from its newest edit at or before the merge (a comment
+# edited after the merge with no earlier revision is left out). issue-revisions.tsv records
+# which revision each came from.
 #
 # A revert is a commit whose subject starts "revert:" or "revert(<scope>):", or whose body has a
 # "This reverts commit <sha>" line. Its original is that sha, else the newest earlier commit whose
@@ -69,7 +74,9 @@ ISSUES_QUERY='query RevertCaseIssues($owner: String!, $name: String!, $number: I
           timelineItems(first: 100, itemTypes: [RENAMED_TITLE_EVENT]) {
             nodes { ... on RenamedTitleEvent { createdAt previousTitle } }
           }
-          comments(first: 50) { nodes { body createdAt authorAssociation author { login } } }
+          comments(first: 50) {
+            nodes { body createdAt authorAssociation author { login } userContentEdits(first: 100) { nodes { editedAt diff } } }
+          }
         }
       }
     }
@@ -78,18 +85,24 @@ ISSUES_QUERY='query RevertCaseIssues($owner: String!, $name: String!, $number: I
 # shellcheck disable=SC2016 # jq variables, not shell expansions
 ISSUES_JQ='
   def cap($n): (. // "") | .[0:$n];
+  def as_of($at): first(.userContentEdits.nodes[]? | select(.editedAt <= $at)) // null;
+  def edited_after($at): any(.userContentEdits.nodes[]?; .editedAt > $at);
   .data.repository.pullRequest as $pr
-  | if $pr.mergedAt == null then error("the pull request has no merge time") else $pr.mergedAt end as $at
+  | (if $pr.mergedAt == null then error("the pull request has no merge time") else $pr.mergedAt end) as $at
   | $pr.closingIssuesReferences.nodes // [] | map(select(. != null))[]
-  | (first(.userContentEdits.nodes[]? | select(.editedAt <= $at)) // null) as $edit
+  | as_of($at) as $edit
   | (first(.timelineItems.nodes[]? | select(.createdAt > $at)) // null) as $rename
-  | [.comments.nodes[]? | select(.createdAt <= $at and (.authorAssociation | IN("OWNER", "MEMBER")))] as $kept
+  | [.comments.nodes[]? | select(.createdAt <= $at and (.authorAssociation | IN("OWNER", "MEMBER")))] as $posted
+  | [$posted[] | select(edited_after($at))] as $later
+  | [$posted[] | as_of($at) as $was
+     | if $was then .body = ($was.diff // .body) elif edited_after($at) then empty else . end] as $kept
   | "\(.repository.nameWithOwner)#\(.number)" as $id
   | if $record then
       [$id, $at,
        (if $edit then "body edit \($edit.editedAt)" else "body unedited" end),
        (if $rename then "title before rename \($rename.createdAt)" else "title current" end),
-       "comments \($kept | length) of \(.comments.nodes | length)"] | join("\t")
+       "comments \($kept | length) of \(.comments.nodes | length)"
+       + (if $later == [] then "" else ", \($later | length) edited after the merge" end)] | join("\t")
     elif (.repository.nameWithOwner | ascii_downcase) != ($repo | ascii_downcase) then
       "", "## Closing issue \($id)"
     else
@@ -345,7 +358,59 @@ rule_applies() {
     }'
 }
 
+linked() {
+  git cat-file blob "$1:$2" | awk -v dir="$(dirname "$2")" '
+    function norm(p, parts, n, i, k, out) {
+      n = split(p, parts, "/")
+      for (i = 1; i <= n; i++) {
+        if (parts[i] == "" || parts[i] == ".") continue
+        if (parts[i] != "..") stack[++k] = parts[i]
+        else if (k) k--
+        else return ""
+      }
+      for (i = 1; i <= k; i++) out = out (i > 1 ? "/" : "") stack[i]
+      return out
+    }
+    {
+      line = $0
+      while (match(line, /\]\([^)[:space:]]+\)|`[A-Za-z0-9_.\/-]+\.md(#[^`]*)?`/)) {
+        t = substr(line, RSTART, RLENGTH)
+        line = substr(line, RSTART + RLENGTH)
+        md = substr(t, 1, 1) == "]"
+        t = md ? substr(t, 3, length(t) - 3) : substr(t, 2, length(t) - 2)
+        sub(/#.*/, "", t)
+        if (t !~ /\.md$/ || t ~ /^\/|:\/\/|\$/) continue
+        t = norm(md ? dir "/" t : t)
+        if (t != "") print t
+      }
+    }'
+}
+
+followed() {
+  local path
+  while IFS= read -r path; do
+    [[ "$path" != .claude/rules/* ]] || continue
+    if listed "$(basename "$path")" "${SUBTREE_CRITERIA[@]}"; then continue; fi
+    if git cat-file -e "$1:$path" 2>/dev/null; then echo "$path"; fi
+  done
+}
+
 criteria_paths() {
+  local at="$1" path
+  shift
+  local -a seeds hops
+  mapfile -t seeds < <(direct_criteria "$at" "$@")
+  mapfile -t hops < <(for path in "${seeds[@]}"; do linked "$at" "$path"; done | sort -u | followed "$at")
+  {
+    printf '%s\n' "${seeds[@]}" "${hops[@]}"
+    for path in "${hops[@]}"; do
+      [[ "$path" == */README.md ]] || continue
+      linked "$at" "$path" | awk -v dir="${path%README.md}" 'index($0, dir) == 1' | followed "$at"
+    done
+  } | grep -v '^$' | sort -u
+}
+
+direct_criteria() {
   local at="$1" path dir name rule
   shift
   {

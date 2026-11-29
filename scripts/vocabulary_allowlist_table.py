@@ -127,7 +127,7 @@ ALLOWLIST = [
     *eval_rows("rung", RUNG_LINE),
     path(
         "rung",
-        "plugins/review/evals/revert-*/fixtures/**",
+        "plugins/review/evals/revert-*/fixtures/pr-context.md.txt",
         "plugins/review/evals/revert-1-x/fixtures/pr-context.md.txt",
         RUNG_LINE,
     ),
