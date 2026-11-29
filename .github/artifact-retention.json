@@ -631,7 +631,7 @@
     "verify-status-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-dispatch-feedback.yml post-verify-notes reads its name in the PR Verify run's listing, for rerun-ci-status's head"
+        ".github/workflows/pr-dispatch-feedback.yml post-verify-notes reads its name in the PR Verify run's listing, for the head its ci-status re-run steps take"
       ],
       "reason": "Read by the pr-dispatch-feedback run that PR Verify's completion starts; 1 day is the minimum. It holds the head SHA, written by the step itself, no model text.",
       "scan": "none",
