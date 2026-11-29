@@ -1,7 +1,7 @@
 # Default action: `"<description>" [#PR]`
 
-Counts one described mistake, picks the strongest rung, places the lesson by scope, proposes the
-check and proves it. Other actions take their lessons through these sections, and every "section
+Counts one described mistake and, at or over the threshold, picks the strongest rung, places the
+lesson by scope, proposes the check and proves it. Other actions take their lessons through these sections, and every "section
 N" in this skill's files means this file's section N.
 
 ## 1. Count
@@ -34,7 +34,11 @@ dropped). When a proposal is at stake, print the `ratchet_offer` line in exactly
 the value and the `path` the reader printed for it, else its `layer`:
 `ratchet_offer: <true|false> (<path, else layer>)`, such as
 `ratchet_offer: false (docs/conventions/corrections.yaml)` or `ratchet_offer: true (defaults)`.
-When the script cannot run, use 2, `true` and 20, print `ratchet_offer: true (defaults)`, and say so. Below the threshold, report the count and stop. Two exceptions act at once, whatever the count:
+When the script cannot run, use 2, `true` and 20, print `ratchet_offer: true (defaults)`, and say so.
+
+**Below the threshold, the run ends at the count.** Report the count and stop: sections 2-6 do not
+run, so name no rung (not even a likely one), compose no check, run no proof and write no proposal.
+Two exceptions act at once, whatever the count:
 
 - A person's direct "codify this", typed in the session or as the invocation itself.
 - A finding the ladder's guardrail criterion calls policy-class.
@@ -138,7 +142,7 @@ In `SKILL.md`, section 6 (Consent and write): every action that proposes follows
 When section 6 writes a proposal file, write it before this report. Problems first: a mistake
 that meets the ladder's "Guardrail criterion" with no check in the repository yet, stated in those
 words as a "no guardrail" finding naming that section; an unproven check; a count below threshold;
-no old ref, plant or fixture; "no rung above holds it", in those words. Then the count; a run section 1 stopped ends there.
+no old ref, plant or fixture; "no rung above holds it", in those words. Then the count; a run section 1 stopped ends there, naming no rung or check for a later run.
 Otherwise the classification, the
 rung for each part by its id, each rung considered and rejected with its `## Next` route (an
 `action-guard` or a model-judged hook: `/harness-config:audit-automation-gaps`), the scope, the
