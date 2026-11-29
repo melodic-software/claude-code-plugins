@@ -1,4 +1,6 @@
 {
+  // reader: verbatim upstream baselines the skill's update action diffs against, never edited for local style:
+  // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/context7/skills/lookup/SKILL.md
   "config": {
     "default": false
   }

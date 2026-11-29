@@ -221,6 +221,9 @@ follows this cadence:
   until `x-ratelimit-reset`, or `retry-after` when a secondary limit sends it, else at least one
   minute, then back off exponentially and give up after a few tries. `gh api rate_limit` does not
   show secondary limits and can count against them.
+- **Event subscriptions.** On `Subscription limit exceeded` from `gh event listen`, delete the
+  subscriptions of PRs confirmed `MERGED` or `CLOSED`, one literal command each
+  ([Delete the event subscriptions of a merged or closed PR](pull-request/merge.md#delete-the-event-subscriptions-of-a-merged-or-closed-pr)).
 
 Pointer: [best practices for using the REST API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api),
 [REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api),

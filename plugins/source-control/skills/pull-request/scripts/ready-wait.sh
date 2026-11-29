@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the ready flip's bounded waits; every read is a gh call.
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   cat <<'EOF'

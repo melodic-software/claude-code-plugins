@@ -125,7 +125,8 @@ This repository opts in to formal verification: `/corrections:codify` may place 
 
 ## Running tests locally
 
-Run node suites with `node --test --test-concurrency=4`; run at most one full `.github` suite (about
+Run node suites with `node --test --test-concurrency=4`, or `npm test` in a `.github` or `scripts`
+package, which caps itself through `scripts/node-test.mjs`; run at most one full `.github` suite (about
 8,200 tests) per machine at a time, across all sessions, only on an unloaded host: two at once can
 exhaust it.
 

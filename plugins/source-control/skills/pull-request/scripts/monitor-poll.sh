@@ -361,7 +361,6 @@ rate_limited() {
   exit 2
 }
 
-EV_TYPES="com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
 EV_ATTACH_TIMEOUT=${MONITOR_POLL_ATTACH_TIMEOUT:-5}
 [[ "$EV_ATTACH_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || EV_ATTACH_TIMEOUT=5
 EV_BASH_MAJOR=${MONITOR_POLL_BASH_MAJOR:-${BASH_VERSINFO[0]}}
@@ -402,7 +401,7 @@ ev_start() {
     printf '__PID__:%s\n' "${BASHPID:-$(sh -c 'echo "$PPID"')}"
     exec gh event listen --follow \
       --resource "https://github.com/$OWNER/$REPO/pull/$PR_NUMBER" \
-      --event "$EV_TYPES"
+      --event "$GH_PR_EVENT_TYPES"
   ) || return 0
   ev_fd_open=1
   deadline=$((SECONDS + EV_ATTACH_TIMEOUT))

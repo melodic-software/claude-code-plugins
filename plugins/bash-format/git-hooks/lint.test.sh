@@ -328,6 +328,12 @@ expect "an unknown shellcheck_severity is named and ignored: ShellCheck's defaul
 a.sh:2: note: Double quote to prevent globbing and word splitting. [SC2086]
 $HINT" "$(check "$REPO")"
 
+new_repo 'enable=check-set-e-suppressed'
+printf '%s\nset -e\nf() { :; }\nf || exit 1\n' "$SHEBANG" >"$REPO/a.sh"
+git -C "$REPO" add a.sh
+expect "an optional check the rc enables reports at info level (SC2310)" "1||a.sh:4: note: This function is invoked in an || condition so set -e will be disabled. Invoke separately if failures should cause the script to exit. [SC2310]
+$HINT" "$(check "$REPO")"
+
 new_repo
 rm "$REPO/.editorconfig"
 git -C "$REPO" commit -q -am 'no editorconfig' --no-verify

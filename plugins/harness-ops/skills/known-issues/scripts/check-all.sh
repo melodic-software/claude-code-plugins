@@ -25,6 +25,9 @@ Exit  : 0  every row was attempted; a row whose lookup failed is a FETCH_FAILED
            row in the results file, not a failure of the run
         1  no snapshot in the output directory
         2  bad argument, gh or jq missing, or no output directory could be resolved
+        3  stopped early on a rate limit: the first lookup whose gh error names
+           a rate limit ends the run's GitHub requests, and that row and every
+           later one is a RATE_LIMITED row in the results file
 EOF
   exit 0
 fi
@@ -96,12 +99,31 @@ fi
 : >"$LOG"
 echo "number	repo	tracked_status	current_state	state_reason	closed_at	transition" >"$OUT"
 
+GH_ERR=$(mktemp "$OUT_DIR/gh-stderr.XXXXXX") || {
+  echo "ERROR: could not create a temporary file in the output directory: $OUT_DIR" >&2
+  exit 2
+}
+trap 'rm -f "$GH_ERR"' EXIT
+
 n=0
+limited_at=0
 total=$(grep -c '' "$SNAPSHOT" | tr -d '\r ')
 while IFS=$'\t' read -r number repo tracked || [[ -n "$number" ]]; do
   n=$((n + 1))
   printf '[%d/%d] %s#%s ' "$n" "$total" "$repo" "$number" >>"$LOG"
-  result=$(gh issue view "$number" --repo "$repo" --json state,stateReason,closedAt 2>>"$LOG")
+  if [[ $limited_at -gt 0 ]]; then
+    echo "RATE_LIMITED (not sent)" >>"$LOG"
+    printf '%s\t%s\t%s\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    continue
+  fi
+  result=$(gh issue view "$number" --repo "$repo" --json state,stateReason,closedAt 2>"$GH_ERR")
+  cat "$GH_ERR" >>"$LOG"
+  if [[ -z "$result" ]] && grep -qi 'rate limit' "$GH_ERR"; then
+    limited_at=$n
+    echo "RATE_LIMITED (stopping: no later row is sent to GitHub)" >>"$LOG"
+    printf '%s\t%s\t%s\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    continue
+  fi
   if [[ -z "$result" ]]; then
     echo "FETCH_FAILED" >>"$LOG"
     printf '%s\t%s\t%s\t\t\t\tFETCH_FAILED\n' "$number" "$repo" "$tracked" >>"$OUT"
@@ -120,5 +142,11 @@ while IFS=$'\t' read -r number repo tracked || [[ -n "$number" ]]; do
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$number" "$repo" "$tracked" "$state" "$reason" "$closed" "$transition" >>"$OUT"
   echo "$state $reason $transition" >>"$LOG"
 done <"$SNAPSHOT"
+
+if [[ $limited_at -gt 0 ]]; then
+  echo "STOPPED: rate limited at row $limited_at of $total" >>"$LOG"
+  echo "ERROR: GitHub rate-limited the lookup at row $limited_at of $total; that row and every later one is RATE_LIMITED in $OUT" >&2
+  exit 3
+fi
 
 echo "DONE" >>"$LOG"

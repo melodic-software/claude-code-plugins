@@ -115,11 +115,22 @@ test("a mixed case keeps its deterministic graders and loses the paid ones and t
 });
 
 test("a cut the parser cannot confirm drops the case", () => {
-  withPlugin({ "evals/scalar/case.yaml": MIXED_YAML }, (dir) => {
+  const anchored = MIXED_YAML.replace("    criteria: >-\n      The reply is kind.", "    criteria: &kind The reply is kind.");
+  withPlugin({ "evals/anchor/case.yaml": anchored }, (dir) => {
     const warnings = [];
     const result = deterministicSuite(dir, "evals-deterministic", (line) => warnings.push(line));
-    assert.deepEqual(result, { evalDir: "evals", kept: [], dropped: ["scalar"], stripped: {} });
-    assert.match(warnings[0], /^deterministic-suite: scalar dropped: /);
+    assert.deepEqual(result, { evalDir: "evals", kept: [], dropped: ["anchor"], stripped: {} });
+    assert.match(warnings[0], /^deterministic-suite: anchor dropped: /);
+  });
+});
+
+test("a cut through a block scalar the parser reads keeps the case without the paid grader", () => {
+  withPlugin({ "evals/scalar/case.yaml": MIXED_YAML }, (dir) => {
+    const result = deterministicSuite(dir, "evals-deterministic", () => {});
+    assert.deepEqual(result, { evalDir: "evals", kept: ["scalar"], dropped: [], stripped: { scalar: ["kind"] } });
+    const copied = readFileSync(join(dir, "evals-deterministic/scalar/case.yaml"), "utf8");
+    assert.ok(!copied.includes("The reply is kind."), copied);
+    assert.ok(copied.includes("name: no-bash"), copied);
   });
 });
 
