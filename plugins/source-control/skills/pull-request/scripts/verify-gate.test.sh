@@ -327,7 +327,7 @@ assert_exit "an OSC 8 hyperlink around a name is stripped before comparing" 0 "$
 probe step-crash-masked 'echo "not ok 1 - a"; exit 1' 'echo "not ok 1 - a"; exit 139' \
   bash -c "$RUNNER step tests bash t.sh; exit \$rc"
 assert_exit "a step that crashes where the base's step fails records fail" 3 "$PROBE_RC"
-assert_contains "the step is compared with its exit" "$PROBE_OUT" "head only: tests (exit 139); base only: tests (exit 1)"
+assert_contains "the crashed step is refused" "$PROBE_OUT" "a step was killed by a signal"
 
 # shellcheck disable=SC2016 # literal script text for the probe repository
 probe names-signal-both 'echo "not ok 1 - a"; kill -SEGV $$' 'echo "not ok 1 - a"; echo more; kill -SEGV $$' bash t.sh
@@ -352,6 +352,16 @@ assert_contains "the whole parameter id is the name" "$PROBE_OUT" "head only: t.
 
 probe duration-swallow 'echo "error: 3 m"; exit 1' 'echo "error: 9 m"; exit 1' bash t.sh
 assert_exit "a number followed by a spaced unit is not normalized as a duration" 3 "$PROBE_RC"
+
+probe duration-in-word 'echo "error in case_1s: config"; exit 1' 'echo "error in case_7s: config"; exit 1' bash t.sh
+assert_exit "a number inside a word is not normalized as a duration" 3 "$PROBE_RC"
+
+# shellcheck disable=SC2016 # literal script text for the probe repository
+probe step-signal-both 'echo "not ok 1 - a"; echo "ok 2 - b"; kill -SEGV $$' 'echo "not ok 1 - a"; kill -SEGV $$' \
+  bash -c "$RUNNER step tests bash t.sh; exit \$rc"
+assert_exit "a step killed by a signal on both runs records fail" 3 "$PROBE_RC"
+assert_contains "the refusal says a step was killed" "$PROBE_OUT" "a step was killed by a signal"
+assert_contains "the ready reference warns against fail-fast steps" "$(tr '\n' ' ' <"$REF" | tr -s ' ')" "Give no step a fail-fast flag"
 
 bash "$SCRIPT" check --head "$C2" --dir "$RT" -- true >/dev/null 2>&1
 assert_exit "a command on check is a usage error" 1 "$?"

@@ -172,7 +172,7 @@ normalize() {
       gsub(/\033\[[0-9;?]*[A-Za-z]/, "")
       for (k = 1; k <= 4; k++) $0 = rep($0, ENVIRON["P" k], "<tree>")
       print
-    }' "$1" | sed -E 's/[0-9a-f]{40}/<sha>/g; s/[0-9]+(\.[0-9]+)?(ms|s)([^[:alnum:]]|$)/<duration>\3/g'
+    }' "$1" | sed -E 's/[0-9a-f]{40}/<sha>/g; s/(^|[^[:alnum:]_])[0-9]+(\.[0-9]+)?(ms|s)([^[:alnum:]]|$)/\1<duration>\4/g'
 }
 
 report() {
@@ -236,6 +236,8 @@ if [[ "$CMD" == run ]]; then
   failing_names "$work/base.log" >"$work/base.names"
   if [[ -s "$work/head.names" || -s "$work/base.names" ]]; then
     cut -f1 "$work/head.names" | LC_ALL=C sort >"$work/head.sorted"
+    ! grep -Eq ' \(exit (1(2[89]|[3-9][0-9])|2[0-9][0-9])\)$' "$work/head.sorted" ||
+      refuse "a step was killed by a signal, so its output may stop before the failures that matter"
     cut -f1 "$work/base.names" | LC_ALL=C sort >"$work/base.sorted"
     if ! cmp -s "$work/head.sorted" "$work/base.sorted"; then
       only_head=$(LC_ALL=C comm -23 "$work/head.sorted" "$work/base.sorted" | paste -sd ',' - | sed 's/,/, /g')

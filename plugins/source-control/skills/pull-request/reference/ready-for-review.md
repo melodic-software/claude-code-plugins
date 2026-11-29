@@ -468,6 +468,9 @@ it was ready. `ci-status` gates the merge either way.
   unless the line read `ci`, as steps of the runner below: each `step <name> <command>` runs
   whatever the earlier steps did and prints `FAIL <name> (exit N)` for a step that fails, so every
   step runs on the head and on the base and a step's failure is named. A step name has no spaces.
+  Give no step a fail-fast flag (`set -e`, `pytest -x`, `jest --bail`): a run that stops at its
+  first failure never prints the later ones, so a new failure behind a shared one is not compared.
+  A step killed by a signal (`FAIL <name> (exit N)`, N of 128 and above) records `fail`.
   `$BASE` is the PR's base branch and `$REMOTE` the remote `resolve-remote.sh --dir "$PR_TREE"`
   prints, as [Decide and carry out the update](#decide-and-carry-out-the-update) step 2 reads
   them, read again when `base-merge` did not run:
