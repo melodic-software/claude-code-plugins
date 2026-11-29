@@ -9548,8 +9548,7 @@ test("every tip step is the pinned resolve-branch-tip action reading this reposi
     const workflowCallOnly = doc.on && typeof doc.on === "object" && Object.keys(doc.on).length === 1 && Object.hasOwn(doc.on, "workflow_call");
     for (const [jobId, job] of Object.entries(doc.jobs ?? {})) {
       for (const step of job.steps ?? []) {
-        const standardsSyncPinned = file === "pr-check-managed-files-hosted.yml";
-        const pin = standardsSyncPinned ? null : CI_WORKFLOWS_ACTION.exec(String(step.uses ?? ""));
+        const pin = CI_WORKFLOWS_ACTION.exec(String(step.uses ?? ""));
         if (pin) pins.add(pin[1]);
         if (!/^Resolve main's tip/.test(step.name ?? "") && !String(step.uses ?? "").includes("/resolve-branch-tip@")) continue;
         if (step.uses === undefined) inline.push(`${file}#${jobId}`);
