@@ -725,14 +725,10 @@ STATUS_DEFS='
   def ready: $m["ready-state"] // "" | if . == "" then "agent-ready" else . end;
   def mapped: if . == null or IN($m.options[]) then . else error("Work status `\(.)` is no option of the model") end;
   def effective($state):
-    if $state == null then .
-    else ready as $ready | ([$m.labels | to_entries[]
-           | select(.key != $ready and (.key | IN(holds[]) | not))
-           | .value[] | fold]) as $queue
-      | [ .[] | select(fold | IN($queue[]) | not) ] as $kept
-      | $m.labels[$state][0] as $label
-      | if $state == $ready or $label == null or any($kept[]; fold == ($label | fold)) then $kept else $kept + [$label] end
-    end;
+    ([$m.labels | to_entries[] | .value[] | fold]) as $mapped
+    | [ .[] | select(fold | IN($mapped[]) | not) ] as $kept
+    | (if $state == null then null else $m.labels[$state][0] end) as $label
+    | if $label == null then $kept else $kept + [$label] end;
   def synthetic:
     reduce (.[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring))) as $e ({held: null, out: []};
       (if $e.__typename == "IssueFieldRemovedEvent" then null elif $e.__typename == "IssueFieldChangedEvent" then $e.newValue else $e.value end | mapped) as $to

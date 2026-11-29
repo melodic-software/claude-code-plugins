@@ -152,10 +152,6 @@ function world({
     let match;
     if (route === base && method === "GET") {
       const params = new URL(path, "https://x").searchParams;
-      if (params.get("labels") === "admission-deferred") {
-        assert.equal(params.get("state"), "open");
-        return listed(deferred);
-      }
       if (!params.has("labels") && params.get("state") === "open") {
         assert.equal(`${params.get("sort")} ${params.get("direction")}`, "updated asc");
         return listed([...ready, ...openIssues]);
@@ -282,13 +278,17 @@ function world({
     }
     if (method === "POST" && route === "/graphql" && body.query.includes("issues(states: OPEN")) {
       const field = { fullDatabaseId: String(STATUS_CONFIG["field-id"]) };
-      const nodes = queuedIssues.map((number) => ({
+      const node = (number, state, labels = [], createdAt = "2026-10-01T00:00:00Z") => ({
         number,
-        createdAt: "2026-10-01T00:00:00Z",
-        labels: { nodes: [] },
-        issueFieldValues: { nodes: [{ name: "agent-ready", field }] },
-        timelineItems: { nodes: [{ __typename: "IssueFieldAddedEvent", createdAt: "2026-10-01T00:00:00Z", value: "agent-ready", actor: { __typename: "User", login: OWNER.login, databaseId: OWNER.id }, issueField: field }] },
-      }));
+        createdAt,
+        labels: { nodes: labels.map((label) => ({ name: typeof label === "string" ? label : label.name })) },
+        issueFieldValues: { nodes: [{ name: state, field }] },
+        timelineItems: { nodes: [{ __typename: "IssueFieldAddedEvent", createdAt: "2026-10-01T00:00:00Z", value: state, actor: { __typename: "User", login: OWNER.login, databaseId: OWNER.id }, issueField: field }] },
+      });
+      const nodes = [
+        ...queuedIssues.map((number) => node(number, "agent-ready")),
+        ...deferred.map((item) => node(item.number, "deferred", item.labels ?? [], item.created_at ?? "2026-10-01T00:00:00Z")),
+      ];
       return { data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } };
     }
     if (method === "POST" && route === "/graphql") {
@@ -342,7 +342,7 @@ function world({
     leaveAgentReady: async (number, state) => readsAgentReady(number) && calls.push(`LEAVE ${number} ${state}`),
     restart: async (number) => calls.push(`RESTART ${number}`),
   };
-  return { github: Object.assign(github, { writer }), calls, writer };
+  return { github: Object.assign(github, { writer, deferred }), calls, writer };
 }
 
 function envFor(event = {}, extra = {}) {
@@ -821,8 +821,13 @@ const SINCE = "2026-10-16T09:00:00.000Z";
 const LANES_BOT = { id: LANES_APP_ID, login: "melodic-automation-lanes[bot]", type: "Bot" };
 const closedAt = (number, at, closer = LANES_BOT, graphCloser = mergedPr({ number: 900 + number })) =>
   issue(number, { state: "closed", at, closer, graphCloser });
+const deferredListing = (github) =>
+  github?.deferred?.length
+    ? async (states) => (states?.length === 1 && states[0] === "deferred" ? github.deferred.map((item) => ({ ...item, created_at: item.created_at ?? "2026-10-01T00:00:00Z", state: "deferred" })) : null)
+    : undefined;
 const sweep = (args, extra = {}) =>
   main({
+    byStatus: deferredListing(args.github),
     now: NOW,
     env: envFor({ schedule: "47 * * * *" }, {
       GITHUB_EVENT_NAME: "schedule",
@@ -1161,9 +1166,8 @@ test("sweeps held in a row keep the window back, up to the 6-hour limit", async 
   assert.deepEqual(writes(next.calls), [labeled(20)]);
 });
 
-test("a failed listing of the deferred, open or agent-ready issues holds with a notice while the rest of the sweep runs", async (t) => {
+test("a failed listing of the open or agent-ready issues holds with a notice while the rest of the sweep runs", async (t) => {
   const listings = [
-    [`/repos/${REPO}/issues?state=open&labels=admission-deferred`, "admission-deferred"],
     [`/repos/${REPO}/issues?state=open&sort=updated`, "open"],
     [`/repos/${REPO}/issues?state=open&labels=agent-ready`, "agent-ready"],
   ];

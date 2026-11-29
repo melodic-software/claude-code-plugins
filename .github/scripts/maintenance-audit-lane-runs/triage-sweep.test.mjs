@@ -248,7 +248,7 @@ test("an issue whose Work status field is unset, or set by another account, read
 test("the agent-ready label with the Work status unset is no status: the listing drops it and the issue is dispatched", async () => {
   const issues = [issue(1, { labels: [{ name: "Agent-Ready" }, { name: "bug" }] }), issue(2, { labels: [{ name: "agent-ready" }] })];
   const map = await listing(issues, { 2: { state: "agent-ready" } });
-  assert.equal(map.get(1), undefined, "an unset Work status is not listed");
+  assert.deepEqual(map.get(1), ["bug"], "an unset Work status lists as the floor, its status labels dropped");
   assert.deepEqual(map.get(2), ["agent-ready"]);
   assert.deepEqual(selectCandidates({ issues, now: NOW, authorIds: authors, statusLabels: map }).map((i) => i.number), [1]);
 });

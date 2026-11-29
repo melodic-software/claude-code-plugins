@@ -84,6 +84,12 @@ test("only the field lists an issue: a status label alone lists nothing, and a s
   assert.deepEqual(numbers(await list(pages(nodes).github, ["ready"])), ["8 ready"]);
 });
 
+test("an issue with no trusted Work status lists under needs-triage, the floor, as unset", async () => {
+  const nodes = [issue(4), issue(5, { value: "ready", setter: STRANGER_ID }), issue(6, { value: "ready" })];
+  assert.deepEqual(numbers(await list(pages(nodes).github, ["needs-triage"])), ["4 null", "5 null"]);
+  assert.deepEqual(numbers(await list(pages(nodes).github, ["ready"])), ["6 ready"]);
+});
+
 test("an untrusted change after a person's hold leaves the issue listed as held", async () => {
   const held = issue(11, { value: "needs-human" });
   held.issueFieldValues.nodes[0].name = "ready";

@@ -259,7 +259,7 @@ export async function issuesByStatus(github, repository, states, { since, config
           continue;
         }
       }
-      if (state !== null && states.includes(state)) {
+      if (states.includes(state ?? config.order.at(-1))) {
         found.push({ number: node.number, created_at: node.createdAt, labels, state });
       }
     }

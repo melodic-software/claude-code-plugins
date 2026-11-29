@@ -650,12 +650,7 @@ async function reenterStopped({ github, repo, listed, names, humans, bot, writer
 
 async function deferredIssues(github, repo, byStatus) {
   const listed = byStatus ? await byStatus(["deferred"]) : null;
-  if (listed) {
-    return listed.filter((item) => NUMBER.test(String(item.number))).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.number - b.number);
-  }
-  return (await paginate(github, `/repos/${repo}/issues?state=open&labels=${DEFERRED_LABEL}&sort=created&direction=asc`)).filter(
-    (item) => !item.pull_request && NUMBER.test(String(item.number)),
-  );
+  return (listed ?? []).filter((item) => NUMBER.test(String(item.number))).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.number - b.number);
 }
 
 async function admitDeferred({ github, repo, humans, bot, gate, appId, admission, writer = NO_WRITER, statusOf, byStatus, maps = NO_MAPS }) {

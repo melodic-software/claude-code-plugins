@@ -157,12 +157,14 @@ field events with actor, time and values, and `fieldSetters` folds them to each 
 setter. `write-status.mjs` holds the state writer (`statusWriter`, whose `set` and
 `leaveAgentReady` throw `StatusWriteError`). `read-status.mjs` hands the
 status-label readers outside resolve (the WIP cap, born-triaged, intake re-entry, the triage
-sweep, work-unblock) the issue's labels as that field decides them: a trusted field state replaces
-the queue labels, hold labels and agent-ready stay. An unset field leaves the labels, and so does
-an unset `models.issue-status`; a failed read, a read past the reader's limit, or a config that
-cannot be loaded throws `StatusReadError`. Its `statusEvents` adds the field's changes to the REST events as label events,
-and `resolve-config.mjs`'s `issuesByStatus` lists open issues by trusted field state, or by label
-where the field is unset; an issue whose field value and newest event still disagree is left out,
+sweep, work-unblock) the issue's labels as that field decides them: every mapped status label,
+holds and agent-ready included, is dropped, and a trusted field state adds its own first label.
+An unset field adds none, and an unset `models.issue-status` leaves the labels as they are; a
+failed read, a read past the reader's limit, or a config that cannot be loaded throws
+`StatusReadError`. Its `statusEvents` adds the field's changes to the REST events as label events
+and drops the REST events of mapped status labels from `field-events-since` on, and
+`resolve-config.mjs`'s `issuesByStatus` lists open issues by trusted field state, an unset field
+listing as `needs-triage`, the floor; an issue whose field value and newest event still disagree is left out,
 named in the result's `held` and a `::notice::`. A slot's `applies-when` replaces its activity's. `merge.diff-check.denied-paths` resolves
 to the config's own list, with nothing added.
 
