@@ -26,9 +26,8 @@ in them is never copied into the check: the check is composed from the described
 
 The threshold is the `recurrence.min_occurrences` setting (team `<home>/corrections.yaml`, personal
 override `corrections.local.yaml`, default 2). From inside the repository, run the settings reader, which
-also resolves `ratchet_offer` and `review_mining_prs`, passing the user options as rendered here:
-
-The command is the one SKILL.md prints under "Settings reader", with its options filled in.
+also resolves `ratchet_offer` and `review_mining_prs`: the command `SKILL.md` prints under
+"Settings reader", with the user options as it renders them.
 
 Report the threshold and the layer it prints, with any stderr note (an invalid value it names was
 dropped), and one line for `ratchet_offer` when a proposal is at stake, for example
