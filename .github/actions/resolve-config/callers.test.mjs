@@ -10073,6 +10073,49 @@ for (const stage of ["generate", "triage"]) {
   });
 }
 
+test("maintenance-scan-architecture-find.yml: key, subscription and fallback legs each reach the launcher with one credential", () => {
+  const { jobs } = workflow("maintenance-scan-architecture-find.yml");
+  const leg = workflow("maintenance-scan-architecture-find-leg.yml").jobs.leg;
+  const ids = ["find-candidates", "find-candidates-subscription", "find-candidates-fallback"];
+  const legStep = (id) => leg.steps.find((s) => s.id === id);
+  const run = legStep("run");
+  assert.equal(run.with["api-key"], "${{ inputs.leg == 'key' && secrets.credential || '' }}");
+  assert.equal(run.with["subscription-token"], "${{ inputs.leg == 'subscription' && secrets.credential || '' }}");
+  assert.equal(run.with["fallback-ready"], "${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}");
+  assert.equal(run.with["fallback-token"], "${{ inputs.leg == 'fallback' && secrets.credential || '' }}");
+  assert.deepEqual(leg.permissions, { contents: "read" }, "the leg holds no write grant");
+  const readers = leg.steps.filter((s) => JSON.stringify(s).includes("secrets."));
+  assert.deepEqual(readers.map((s) => s.id), ["credential-key", "credential-subscription", "credential-fallback", "run"], "only the launcher and the presence checks read a secret");
+  for (const name of ["key", "subscription", "fallback"]) {
+    const check = legStep(`credential-${name}`);
+    assert.equal(check.with.leg, name);
+    assert.equal(check.if, `steps.models.outcome == 'success' && inputs.leg == '${name}'`);
+    assert.equal(check.with["credential-set"], "${{ secrets.credential != '' }}");
+    assert.equal(Object.values(check.with).filter((v) => String(v).includes("secrets.")).length, 1, `credential-${name} reads only the presence of its credential`);
+  }
+  assert.ok(!JSON.stringify(leg).includes("secrets.AUTOMATIONS_") && !JSON.stringify(leg).includes("secrets.FALLBACK_"), "the leg names no secret but its own credential");
+  assert.deepEqual(
+    ids.map((id) => jobs[id].secrets),
+    ["AUTOMATIONS_CLAUDE_API_KEY", "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"].map((name) => ({ credential: `\${{ secrets.${name} }}` })),
+    "each leg is passed its own credential and no other",
+  );
+  for (const id of ids) {
+    assert.equal(jobs[id].uses, "./.github/workflows/maintenance-scan-architecture-find-leg.yml", id);
+    assert.equal(jobs[id].with["job-id"], id);
+    assert.deepEqual(jobs[id].permissions, { contents: "read" }, `${id} holds no write grant`);
+  }
+  assert.deepEqual(ids.map((id) => jobs[id].with.leg), ["key", "subscription", "fallback"]);
+  const handoff = jobs["find-candidates-handoff"];
+  assert.deepEqual(handoff.permissions, {}, "the handoff job holds no grant");
+  assert.equal(handoff.if, jobs["find-candidates-subscription"].if, "the handoff runs exactly when the subscription leg does");
+  assert.deepEqual(handoff.steps.map((s) => s.env), [{ SET: "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}" }], "the handoff reads only the fallback token's presence");
+  assert.equal(jobs["find-candidates-subscription"].with["fallback-set"], "${{ needs.find-candidates-handoff.outputs.fallback-set == 'true' }}");
+  const marker = legStep("credit-marker-upload");
+  assert.equal(marker.with.name, "key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY");
+  assert.match(legStep("credit-marker").if, /inputs\.leg == 'key'/);
+  assert.equal(jobs["find-candidates"].with.marker, "${{ needs.check-key-credit.outputs.marker }}");
+});
+
 const LEG_SUFFIX = /-(?:subscription|fallback|handoffs?)$/;
 function laneLegs(catalog, launched = (lane) => lane.currentSecrets) {
   const lanes = new Map();
