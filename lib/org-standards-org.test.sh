@@ -70,8 +70,12 @@ assert_eq "past the TTL the cache is refreshed" "$(listed "# Org review v2")" "$
 printf '# Org review v3\n' >"$ORG_WORK/REVIEW.md"
 g -C "$ORG_WORK" commit -q -am v3
 g -C "$ORG_WORK" push -q origin main
-assert_eq "--cached past the TTL prints the cache without refreshing it" "$cache|# Org review v2" \
-  "$(ORG_STANDARDS_TTL=0 run dir --cached --root "$t")|$(cat "$cache/REVIEW.md")"
+assert_eq "--cached within the TTL prints the cache without refreshing it" "$cache|# Org review v2" \
+  "$(run dir --cached --root "$t")|$(cat "$cache/REVIEW.md")"
+assert_eq "--cached past the TTL exits 4 and fetches nothing" "4|# Org review v2" \
+  "$(ORG_STANDARDS_TTL=0 code dir --cached --root "$t")|$(cat "$cache/REVIEW.md")"
+assert_eq "--cached past the TTL says how to fetch it" "1" \
+  "$(ORG_STANDARDS_TTL=0 bash "$SCRIPT" dir --cached --root "$t" 2>&1 >/dev/null | grep -c 'run without --cached to fetch it')"
 assert_eq "--cached with review is a usage error" "2" "$(code review --cached --root "$t")"
 
 mv "$TEST_TMPDIR/git/acme/standards.git" "$TEST_TMPDIR/moved.git"

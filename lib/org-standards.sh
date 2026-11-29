@@ -173,9 +173,13 @@ org_dir() {
     rm -rf "${old:?}"
   fi
   if [[ -d "$cache/.git" ]]; then
-    if [[ -n "$cached" ]] || { [[ -f "$stamp" ]] && [[ $((now - $(cat "$stamp"))) -lt "$ttl" ]]; }; then
+    if [[ -f "$stamp" ]] && [[ $((now - $(cat "$stamp"))) -lt "$ttl" ]]; then
       printf '%s\n' "$cache"
       return 0
+    fi
+    if [[ -n "$cached" ]]; then
+      note "the cached copy of $repo is older than ${ttl}s; run without --cached to fetch it"
+      return 4
     fi
     if net_git -C "$cache" fetch --quiet --depth=1 origin main &&
       checkout_git "$cache" -c core.symlinks=false checkout --quiet --force --detach FETCH_HEAD 2>/dev/null; then
