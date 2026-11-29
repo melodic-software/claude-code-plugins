@@ -198,10 +198,8 @@ shellcheck_severity: warning
 ```
 
 `error`, `warning`, `info` or `style` is passed as `--severity`. Absent or empty, no `--severity` is
-passed and ShellCheck reports every finding (its default, `style`), as the
-[ci-workflows `shellcheck` action](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/shellcheck/action.yml)
-does by default; set the same value your CI passes. Any other value is named on stderr and
-ignored.
+passed and ShellCheck reports every finding (its default, `style`), as a CI step that passes no
+`--severity` does; set the value your CI passes. Any other value is named on stderr and ignored.
 
 The linting and formatting rules come from the `.shellcheckrc` and
 `.editorconfig` already in your repository, which the plugin reads automatically.
