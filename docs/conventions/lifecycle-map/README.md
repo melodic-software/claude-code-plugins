@@ -29,6 +29,9 @@ request.
 - **Model**: `yes` when the task runs a Claude model, `no` when it runs scripts only.
 - **Trigger**, **Inputs** and **Outputs**: the events that start it, what it reads and what it
   writes.
+- **Work per run** and **Skill use**: what one run costs, and which skills and subagents its model
+  invokes, over the window and from the sources [Filling the columns](#filling-the-columns)
+  names. A cell with no value names why.
 
 ## Intake
 
@@ -262,30 +265,42 @@ gives this answer, and it does not stand in for the owner's. The owner decides i
   - [`/work-items:measure-delivery`](../../../plugins/work-items/skills/measure-delivery/SKILL.md)
     reports the delivery trend.
 - **Most per-run facts are already recorded.** Most model tasks write a lane-outcome record for
-  each run (see Follow-ups).
+  each run (see [Filling the columns](#filling-the-columns)).
 - **One gap**: no view follows one issue through every task that touched it, from intake to merge.
-  A UI would serve that case. It would need the follow-ups below joined per issue and kept for
-  longer than the 7 days `pr-run-activity-read.yml` keeps its transcripts. Ask the question again once they land.
+  A UI would serve that case. It would need the Work per run and Skill use columns joined per
+  issue and kept for longer than the 7 days CI keeps a lane transcript artifact. Ask the question
+  again once the attended run fills the Skill use column.
 
-## Follow-ups
+## Filling the columns
 
-These columns are pending. No task row carries them yet.
+`scripts/lane-transcripts/lifecycle-columns.mjs` produces both columns over a stated window and
+prints one cell per task; a person pastes the cells into the rows above
+([how it reads them](../../../scripts/lane-transcripts/README.md#lifecycle-map-columns)).
 
-- **Skill use per task**: which skills and subagents each task's model runs invoke. Data source:
-  the sealed `lane-transcript-*` run artifacts, sealed to the `LANE_TRANSCRIPT_PUBLIC_KEY`
-  variable's key, so reading them needs the matching private key.
-  - `pr-run-activity-read.yml`'s `upload-transcript` job uploads one for each lane activity and
-    keeps it for 7 days.
-  - Other model workflows, such as `intake-triage.yml` and `maintenance-tidy-code-upkeep.yml`,
-    upload theirs through the ci-workflows `upload-lane-transcript` action.
-  - For attended work, the source is the session transcripts.
-- **Work per run**: turns, duration, cost, tokens, models and GitHub API calls for each task.
-  Data source: the lane-outcome record. Its fields are `turns`, `maxTurns`, `durationMs`,
-  `costUsd`, `usage`, `models` and `githubCalls`, read through
-  `.github/scripts/lib/lane-outcome.mjs`.
-  - Most model workflows write it as run annotations through the ci-workflows
-    `report-lane-outcome` action.
-  - Activities run through `pr-run-activity-read.yml` also carry it in their
-    `<lane> / <activity>` check run's output.
-  - `pr-review-hosted.yml`, `pr-review-security-hosted.yml` and the tasks with no model write no
-    record. Their run and job timings come from the GitHub Actions runs and jobs API.
+- **Work per run**: from the lane-outcome records in each run's check-run annotations, read
+  through `.github/scripts/lib/lane-outcome.mjs` and summed per run, and from the GitHub Actions
+  runs API for a task with no record. The cells above come from this run, over the window
+  2026-11-22 to 2026-11-28, reading the newest 3 runs of each lane workflow:
+
+  ```bash
+  node scripts/lane-transcripts/lifecycle-columns.mjs work --since 2026-11-22 --until 2026-11-28 --runs 3
+  ```
+
+  A step with no record of its own names the run of the workflow it is a step in. Run counts
+  and median wall times cover the whole window; the record medians cover only the runs read.
+- **Skill use**: which skills and subagents each task's model runs invoke, counted from the lane
+  transcripts. CI seals each transcript to the `LANE_TRANSCRIPT_PUBLIC_KEY` variable's key, and
+  only the owner's machine holds the matching private key, so this column is filled by an
+  attended local run on that machine, never in CI. The scheduled
+  [transcript pull](../../../scripts/lane-transcripts/README.md) opens the transcripts into the
+  local sink; the count reads the sink, prints only skill and subagent names with counts, and
+  refuses to run when `CI` or `GITHUB_ACTIONS` is set:
+
+  ```bash
+  node scripts/lane-transcripts/lifecycle-columns.mjs skills --sink "$HOME/.local/share/lane-transcripts" --since 2026-11-22 --until 2026-11-28
+  ```
+
+  Until that run, each model task's Skill use cell reads "needs the attended local run". Only the
+  counted cells are committed; no transcript, key or transcript text enters the repository. A
+  task with no model reads "none: no model". A model task whose workflow uploads no transcript
+  names that.
