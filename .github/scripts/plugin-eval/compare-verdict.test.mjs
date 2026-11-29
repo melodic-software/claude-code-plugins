@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { comment, judge, main, recordLines } from "./compare-verdict.mjs";
 
@@ -79,27 +80,23 @@ test("the comment holds the record lines only on PASS, and no case name that is 
 });
 
 const ADVISORY = 'grader "writes-proposal" cannot pass with the granted tools';
-const advised = (results, where) => {
-  const entry = results.cases[0];
-  if (where === "case") entry.warnings = [ADVISORY];
-  if (where === "row") entry.arms.with[0].warnings = [ADVISORY];
-  if (where === "suite") results.warnings = [`${entry.name}: ${ADVISORY}`];
+const advised = (results) => {
+  results.cases[0].advisories = [ADVISORY];
   return results;
 };
+const CAPTURED = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "compare-advisory.json"), "utf8"));
 
 test("a grader that goes 2/3 to 0/3 while its advisory fires is VOID, not LOSS", () => {
-  for (const where of ["case", "row", "suite"]) {
-    const result = judge({
-      before: advised(arm({ "writes-proposal": 2, "writes-no-hook": 3 }), where),
-      after: arm({ "writes-proposal": 0, "writes-no-hook": 3 }),
-      beforeValidity: VALID,
-      afterValidity: VALID,
-    });
-    assert.equal(result.verdict, "PASS", where);
-    assert.deepEqual(result.cases[0].voided, ["writes-proposal"], where);
-    assert.deepEqual(result.cases[0].lost, [], where);
-    assert.equal(result.cases[0].before, 1, where);
-    assert.equal(result.cases[0].after, 1, where);
+  const result = judge({ before: CAPTURED.before, after: CAPTURED.after, beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.verdict, "PASS");
+  assert.deepEqual(result.cases[0].voided, ["writes-proposal"]);
+  assert.deepEqual(result.cases[0].lost, []);
+  assert.equal(result.cases[0].before, 5 / 6);
+  assert.equal(result.cases[0].after, 1);
+  for (const side of ["before", "after"]) {
+    const copy = structuredClone(CAPTURED);
+    copy[side].cases[0].advisories = [];
+    assert.deepEqual(judge({ before: copy.before, after: copy.after, beforeValidity: VALID, afterValidity: VALID }).cases[0].voided, ["writes-proposal"], side);
   }
 });
 
@@ -108,6 +105,9 @@ test("the same drop without the advisory is still a LOSS", () => {
   assert.equal(result.verdict, "LOSS");
   assert.deepEqual(result.cases[0].lost, ["writes-proposal"]);
   assert.deepEqual(result.cases[0].voided, []);
+  const bare = structuredClone(CAPTURED);
+  for (const side of ["before", "after"]) delete bare[side].cases[0].advisories;
+  assert.equal(judge({ before: bare.before, after: bare.after, beforeValidity: VALID, afterValidity: VALID }).verdict, "LOSS");
 });
 
 test("the advisory sentence in model-written text does not void the grader, so the drop is still a LOSS", () => {
@@ -118,7 +118,7 @@ test("the advisory sentence in model-written text does not void the grader, so t
     transcript: (results) => (results.cases[0].arms.with[0].transcript = [{ role: "assistant", content: ADVISORY }]),
     prompt: (results) => (results.cases[0].prompt = ADVISORY),
     suiteField: (results) => (results.note = ADVISORY),
-    nonString: (results) => (results.cases[0].warnings = [{ text: ADVISORY }]),
+    nonString: (results) => (results.cases[0].advisories = [{ text: ADVISORY }]),
   };
   for (const [where, put] of Object.entries(plant)) {
     for (const side of ["before", "after"]) {
@@ -132,28 +132,34 @@ test("the advisory sentence in model-written text does not void the grader, so t
   }
 });
 
-test("a suite-level advisory voids the grader only in the case it names", () => {
+test("an advisory voids the grader only in the case that carries it", () => {
   const two = (first, second) => ({ cases: [...arm(first, { name: "p1-rules" }).cases, ...arm(second, { name: "p2-rules" }).cases] });
-  for (const text of [`p1-rules: ${ADVISORY}`, `p1-rules.x: ${ADVISORY}`, ADVISORY]) {
-    const before = Object.assign(two({ "writes-proposal": 3, g2: 3 }, { "writes-proposal": 3, g2: 3 }), { warnings: [text] });
+  const plant = {
+    case: (results) => (results.cases[0].advisories = [ADVISORY]),
+    row: (results) => (results.cases[1].arms.with[0].advisories = [ADVISORY]),
+    suite: (results) => (results.advisories = [`p2-rules: ${ADVISORY}`]),
+  };
+  for (const [where, put] of Object.entries(plant)) {
+    const before = two({ "writes-proposal": 3, g2: 3 }, { "writes-proposal": 3, g2: 3 });
+    put(before);
     const result = judge({ before, after: two({ "writes-proposal": 3, g2: 3 }, { "writes-proposal": 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID });
-    assert.equal(result.verdict, "LOSS", text);
+    assert.equal(result.verdict, "LOSS", where);
     const [p1, p2] = result.cases;
-    assert.deepEqual(p1.voided, text.startsWith("p1-rules:") ? ["writes-proposal"] : [], text);
-    assert.deepEqual(p2.voided, [], text);
-    assert.deepEqual(p2.lost, ["writes-proposal"], text);
+    assert.deepEqual(p1.voided, where === "case" ? ["writes-proposal"] : [], where);
+    assert.deepEqual(p2.voided, [], where);
+    assert.deepEqual(p2.lost, ["writes-proposal"], where);
   }
 });
 
 test("a case whose every grader is VOID is VOID and decides nothing", () => {
-  const result = judge({ before: arm({ "writes-proposal": 2 }), after: advised(arm({ "writes-proposal": 0 }), "case"), beforeValidity: VALID, afterValidity: VALID });
+  const result = judge({ before: arm({ "writes-proposal": 2 }), after: advised(arm({ "writes-proposal": 0 })), beforeValidity: VALID, afterValidity: VALID });
   assert.equal(result.verdict, "VOID");
   assert.equal(result.cases[0].verdict, "VOID");
 });
 
 test("the comment lists each VOID grader by case and grader name", () => {
   const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
-  const text = comment(judge({ before: advised(arm({ "writes-proposal": 2, g2: 3 }), "case"), after: arm({ "writes-proposal": 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID }), where);
+  const text = comment(judge({ before: advised(arm({ "writes-proposal": 2, g2: 3 })), after: arm({ "writes-proposal": 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID }), where);
   assert.ok(text.includes("- VOID grader: `p1-rules`, `writes-proposal`:"));
 });
 

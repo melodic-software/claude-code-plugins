@@ -210,12 +210,12 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
 - A grader that fails in every base run cannot show a loss. Fix it before its "no loss" counts
   (Q25).
 - In a compare run, a grader that either arm's `results.json` reports as `cannot pass with the
-  granted tools` in a `warnings` list (the case's, a with-arm run's, or a suite-level one that
-  names the case) is VOID: the verdict leaves it out of the lost-grader check, the mean-score drop
-  and the count of graders that cannot show a loss, and lists it by case and grader name, since it
-  scores calls to a tool the arm lacks. The same sentence in a grader explanation, a reply or any
-  other text the arm's model writes voids nothing, so the head arm cannot silence its own loss. A case
-  whose every grader is VOID makes the compare VOID, which decides nothing
+  granted tools` in that case's `advisories` list, which the eval CLI writes, is VOID: the verdict
+  leaves it out of the lost-grader check, the mean-score drop and the count of graders that cannot
+  show a loss, and lists it by case and grader name, since it scores calls to a tool the arm lacks.
+  The same sentence in a grader explanation, a reply or any other text the arm's model writes voids
+  nothing, so the head arm cannot silence its own loss. A case whose every grader is VOID makes the
+  compare VOID, which decides nothing
   ([`compare-verdict.mjs`](../../.github/scripts/plugin-eval/compare-verdict.mjs)).
 - A suite case passes only when its unscored with-arm graders (`arm: with-only`, a Skill call)
   also pass at the threshold: the score leaves them out to keep `Δ` comparable, so a score alone
