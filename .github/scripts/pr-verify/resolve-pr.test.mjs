@@ -1398,24 +1398,17 @@ test("a verify-hold failure the step does not account for starts nothing", async
   }
 });
 
-/**
- * Each step's env block echoes the body as one value: the runner timestamps
- * its first line only, as the CI Status job 141369957000 of run 46269695508 shows.
- */
+const BODY_ENV_LOG = JSON.parse(readFileSync(fileURLToPath(new URL("./fixtures/ci-status-body-env-log.json", import.meta.url)), "utf8"));
+const bodyEnvLog = (env) => [...env, BODY_ENV_LOG.errors[0].replace(/(##\[error\]).*/, `$1${VERIFY_MISSING}`), BODY_ENV_LOG.errors[1]].join("\r\n");
+
 test("a body line in a step's env block that starts with an error marker is no runner error", async () => {
-  const body = [
-    "2026-11-29T14:00:43.6167618Z   PR_BODY: Refs: #41",
-    "```text",
-    `##[error]${VERIFY_MISSING}`,
-    "##[error]report-status: could not read the pr-verify status; no status posted",
-    "```",
-  ].join("\r\n");
-  assert.equal(await verifyHeld(`${body}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(VERIFY_STEP)), "ok", "untimestamped body lines are not counted");
-  assert.equal(
-    await verifyHeld(`${body.replace("\r\n##[error]report", "\r\n2026-11-29T14:00:43.6167619Z ##[error]report")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(VERIFY_STEP)),
-    "not-a-passing-run",
-    "a timestamped error line still counts",
-  );
+  const quoted = BODY_ENV_LOG.env.findIndex((line) => line.startsWith("##[error]"));
+  assert.ok(quoted > 0, "the captured env block holds an untimestamped error-marker line");
+  const withVerifyCopy = BODY_ENV_LOG.env.toSpliced(quoted, 0, `##[error]${VERIFY_MISSING}`);
+  assert.equal(await verifyHeld(bodyEnvLog(BODY_ENV_LOG.env), verifyFailing(VERIFY_STEP)), "ok", "the captured body line is not counted");
+  assert.equal(await verifyHeld(bodyEnvLog(withVerifyCopy), verifyFailing(VERIFY_STEP)), "ok", "a body copy of the verify-hold line is not counted");
+  const timestamped = BODY_ENV_LOG.env.with(quoted, `${BODY_ENV_LOG.env[0].slice(0, 28)} ${BODY_ENV_LOG.env[quoted]}`);
+  assert.equal(await verifyHeld(bodyEnvLog(timestamped), verifyFailing(VERIFY_STEP)), "not-a-passing-run", "the same line with a runner timestamp counts");
 });
 
 /**
