@@ -66,7 +66,11 @@ while ((i < len)); do
       ;;
     ';' | '&' | '|') segments+=$nl ;;
     '<')
-      if [[ "${cmd:i:3}" == '<<<' || "${cmd:i:2}" != '<<' ]]; then
+      if [[ "${cmd:i:3}" == '<<<' ]]; then
+        segments+='<<<'
+        ((i += 3))
+        continue
+      elif [[ "${cmd:i:2}" != '<<' ]]; then
         segments+=$c
       else
         rest=${cmd:i+2} rest=${rest#-} rest=${rest#"${rest%%[! $'\t']*}"}

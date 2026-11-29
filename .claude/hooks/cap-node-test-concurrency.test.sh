@@ -48,6 +48,8 @@ check 0 "node --test 'my dir/a.test.mjs'"
 check 2 'echo "$(node --test lib/)"'
 check 2 'out=`node --test lib/`'
 check 2 $'cat > notes.md <<EOF\nnote\nEOF\nnode --test lib/'
+check 2 $'jq -r .x <<<"$json"\nnode --test .github/scripts/'
+check 2 $'cat <<<x\nnode --test lib/'
 
 if jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[].command] | any(test("cap-node-test-concurrency.sh"))' \
   "$here/../settings.json" >/dev/null; then
