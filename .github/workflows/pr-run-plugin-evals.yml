@@ -560,6 +560,8 @@ jobs:
       - name: Check the evals key for arms that may not use the subscription token
         id: key
         if: steps.arms.outputs.cannot-start == '' && !(steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success')
+        continue-on-error: true
+        timeout-minutes: 2
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: key

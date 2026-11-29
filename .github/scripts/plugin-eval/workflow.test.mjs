@@ -300,7 +300,13 @@ test("a compare run whose arms may not use the subscription token records a stop
   }
   assert.ok(names.indexOf(key.name) < names.indexOf(stopped.name));
   assert.match(key.text, /uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@main\n/);
-  const armStart = workflowText(readFileSync(new URL("../../workflows/maintenance-measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history").inputs;
+  const armStartStep = workflowText(readFileSync(new URL("../../workflows/maintenance-measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history");
+  const armStart = armStartStep.inputs;
+  const setting = (s, name) => new RegExp(`\\n {8}${name}: (.*)\\n`).exec(s.text)?.[1];
+  for (const name of ["continue-on-error", "timeout-minutes"]) {
+    assert.ok(setting(armStartStep, name), `the arms' credit read sets ${name}`);
+    assert.equal(setting(key, name), setting(armStartStep, name), `a failed or hung key check fails no more than the arms' own read: ${name}`);
+  }
   const armKeyOff = workflowText(legText).step("run-eval", "credential-key").inputs["key-off"];
   assert.deepEqual(key.inputs, {
     leg: "key",
