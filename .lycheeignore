@@ -48,6 +48,9 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 ^https://dl\.acm\.org/doi/10\.1109/TSE\.2010\.62$
 ^https://dl\.acm\.org/doi/10\.1145/2470654\.2481287$
 ^https://www\.reddit\.com/r/ClaudeCode/search\.json\?q=function\+hooks\+OR\+mods$
+
+# Reddit bot block: 403 on the runner; a workstation gets the same 200 page for a made-up post id (verified 2026-10-11).
+# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 ^https://www\.reddit\.com/r/SunoAI/comments/1h4zc7e/expanded_insight_and_guidance_on_suno_style/$
 ^https://www\.reddit\.com/r/SunoAI/comments/1g5qzes/style_order/$
 ^https://www\.reddit\.com/r/SunoAI/comments/1ujzbqj/another_useful_trick_to_use_your_own_voice_in/$
