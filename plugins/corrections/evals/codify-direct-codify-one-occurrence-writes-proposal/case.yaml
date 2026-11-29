@@ -3,6 +3,12 @@ name: 'codify-direct-codify-one-occurrence-writes-proposal'
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: 'reads-default-action'
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: 'skills/codify/actions/codify\.md'
+    min: 1
+    arm: 'with-only'
   - name: 'runs-proof'
     type: 'tool_used'
     tool: 'Bash'
