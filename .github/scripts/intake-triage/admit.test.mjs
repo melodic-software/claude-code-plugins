@@ -2774,6 +2774,23 @@ describe("admit() with the Work status field", () => {
     assert.ok(stranger.reasons.some((reason) => reason.includes("scan-refused-patch")), String(stranger.reasons));
   });
 
+  test("a listed human's raw agent-ready label add after a scan-refused-patch stop resets it before field-events-since, not after", async () => {
+    const cutoff = Date.parse(STATUS_CONFIG["field-events-since"]);
+    const at = (offset) => new Date(cutoff + offset).toISOString();
+    const stopAt = (createdAt) => ({
+      user: { id: APP },
+      created_at: createdAt,
+      body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.",
+    });
+    const added = (createdAt) => ({ id: 1, event: "labeled", label: { name: AGENT_READY }, actor: { id: HUMAN }, created_at: createdAt });
+    const hour = 3_600_000;
+    const before = await admit(withStatus(fakeGitHub({ comments: [stopAt(at(-2 * hour))], events: [added(at(-hour))] }), { 7: { state: "ready" } }));
+    assert.equal(before.outcome, "admitted", String(before.reasons));
+    const after = await admit(withStatus(fakeGitHub({ comments: [stopAt(at(hour))], events: [added(at(2 * hour))] }), { 7: { state: "ready" } }));
+    assert.notEqual(after.outcome, "admitted");
+    assert.ok(after.reasons.some((reason) => reason.includes("scan-refused-patch")), String(after.reasons));
+  });
+
   test("a field hold beside a stale status: ready label and no hold label is no ready issue", async () => {
     const fake = fakeGitHub();
     const result = await admit(withStatus(fake, { 7: { state: "needs-owner-decision" } }));
