@@ -228,6 +228,12 @@ marker cc58cbc53fbbb2cca68e071507b82d3e3ff896ff plugins/repo-fleet-hygiene/skill
 # #2189 added only in whitespace: lyric and fence lines moved from an indented
 # block to column 0, one re-aligned `- Closure:` field, and two blank lines.
 # None was lost content. The 500-commit ranking was not re-run under -w.
+#
+# DECISION (known blind spot, #19923): under -w a revert that only restores
+# old indentation counts as no deletion, so the canary no longer sees an
+# indentation-only revert in Python, YAML or a Makefile, where indentation
+# carries meaning. The canary counts lost text at a 200-line threshold; a
+# behavior change carried by indentation alone is left to tests and review.
 clean 9a2307c431ad22b2e8f758976109bf4e59010d6b [3584ae1fa00ec73208ccbc2725674607b1c0d1d6=180] feat(songwriting) rewrote 180 lines of research text #2183 had just restored
 
 # The previously pinned closest miss, kept as a second verified-quiet guard --
