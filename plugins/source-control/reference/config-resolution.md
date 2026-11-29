@@ -342,6 +342,15 @@ reads the file itself, through a script where the key names one below.
   name whose description sanitizes to nothing (`_`) keeps the name verbatim too. The derivation is
   many-to-one, though: `feat/login` and `feature/login` both give `feat/login`, so while one is
   checked out in a worktree the other exits 4, naming that worktree.
+- `leave_merged_worktree_to_reaper`: `true` or `false`, default `false`, whether
+  `/source-control:pull-request merge` step 4.3
+  ([merge.md](../skills/pull-request/reference/merge.md#43-worktree-transition-and-next-task-setup))
+  leaves a merged branch that is checked out in a linked worktree, worktree and all, for
+  [`scripts/worktree-reap.sh`](../scripts/worktree-reap.sh) instead of deleting the branch, and
+  reports that it did. `userConfig` only, with no key in either YAML layer: whether a reaper runs
+  is a property of the machine, not the repository. Set it only where the reaper runs on a
+  schedule, or merged worktrees pile up. `skills/pull-request/scripts/merged-branch-disposition.sh`
+  reads the substituted value; anything but `true` is off, and another value is reported.
 - `linkage_gate_uses_pattern`: the POSIX ERE that turns on the PR-body linkage hooks
   (`hooks/pr-body-linkage-gate.sh`, `hooks/pr-linkage-mcp-gate.sh`): each runs only in a
   repository where a `.github/workflows/*.yml` or `*.yaml` file matches it, usually the `uses:`

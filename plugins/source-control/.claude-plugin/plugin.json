@@ -100,6 +100,12 @@
       "default": 48,
       "min": 1
     },
+    "leave_merged_worktree_to_reaper": {
+      "type": "boolean",
+      "title": "Merged worktrees left to the reaper",
+      "description": "When /source-control:pull-request merges a PR whose branch is checked out in a linked worktree, it leaves that worktree and branch for scripts/worktree-reap.sh to remove instead of deleting the branch itself. Off by default: the merge deletes the branch.",
+      "default": false
+    },
     "worktree_add_containment_gate_enabled": {
       "type": "boolean",
       "title": "Worktree-add-containment-gate hook",
