@@ -6,6 +6,8 @@ set -uo pipefail
 base=${1:-}
 [[ -n "$base" ]] || exit 0
 
+WHOLE_TREE_AS_FAST_PAST_PERCENT=37
+
 whole_tree() {
   printf '::notice::Lint Shell checks the whole tree: %s\n' "$1" >&2
   exit 0
@@ -51,9 +53,14 @@ while ((${#frontier[@]} > 0)); do
 done
 
 dependents=${#seen[@]}
-printf '::notice::Lint Shell checks the changed files plus %d file(s) that name a changed library, directly or through another\n' "$dependents" >&2
-{
+selected=$({
   printf '%s\n' "$changed"
   printf '%s' "$extra"
   [[ "$dependents" -eq 0 ]] || printf '%s\n' "${!seen[@]}"
-} | sed '/^$/d' | sort -u
+} | sed '/^$/d' | sort -u)
+selected_shell=$(grep -cE '\.(sh|bash)$' <<<"$selected")
+tree_shell=$(git ls-files -- '*.sh' '*.bash' | wc -l)
+((selected_shell * 100 <= tree_shell * WHOLE_TREE_AS_FAST_PAST_PERCENT)) ||
+  whole_tree "$selected_shell of $tree_shell shell files selected, over the $WHOLE_TREE_AS_FAST_PAST_PERCENT% past which the whole tree lints as fast"
+printf '::notice::Lint Shell checks the changed files plus %d file(s) that name a changed library, directly or through another\n' "$dependents" >&2
+[[ -z "$selected" ]] || printf '%s\n' "$selected"
