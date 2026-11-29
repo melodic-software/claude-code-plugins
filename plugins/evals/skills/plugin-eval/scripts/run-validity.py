@@ -170,8 +170,9 @@ one line per check, detail lines indented under it:
                       never qualifies, nor does a part left holding an
                       unquoted glob, brace or tilde or an unresolved $. A
                       denied named call other than Skill that a tool_used
-                      grader of its case forbids with max 0 and no
-                      input_match is set aside the same way when that grader
+                      grader of its case forbids with max 0, and no
+                      input_match or one matching the call's compact JSON
+                      input, is set aside the same way when that grader
                       failed in the run, unless it is a with-arm call naming
                       no absolute path or one at, under or above the
                       plugin's directory: the grader already scored the call
@@ -374,7 +375,9 @@ PRE_COMMAND_FAILURE = re.compile(
 )
 SLASH_LOAD_FAILED = "a slash-invoked skill's pre-computed command failed"
 SKILL_CALL_LOAD_FAILED = "its Skill call returned a failed pre-computed command"
-ABORTED_LOAD_FAILED = "it took 0 turns and its last message is a failed pre-computed command"
+ABORTED_LOAD_FAILED = (
+    "it took 0 turns and its last message is a failed pre-computed command"
+)
 _QUOTED = r"[\"'\u2018]([^\"'\u2019\n]+)[\"'\u2019]"
 READ_ONLY_TARGET = re.compile(
     r"(?:%s|(?<![^\s:])(?!(?-i:E[A-Z0-9]+):|errno:|error:)([^\s:\"'\u2018\u2019]+))"
@@ -1039,7 +1042,9 @@ def last_message(run):
     line's string result, else the last assistant line's text, else None."""
     trace = run.trace or []
     for line in reversed(trace):
-        if line.get(LINE_TYPE) == TRACE_RESULT and isinstance(line.get(TRACE_RESULT), str):
+        if line.get(LINE_TYPE) == TRACE_RESULT and isinstance(
+            line.get(TRACE_RESULT), str
+        ):
             return line[TRACE_RESULT]
     for line in reversed(trace):
         if line.get(LINE_TYPE) != TRACE_ASSISTANT:
@@ -2284,18 +2289,33 @@ def forbidden_denial(run, denial, roots, root):
     if run.arm == "with" and any(inside(p, roots) for p in paths):
         return False
     results = {g.get(GRADER_NAME): g for g in as_list(run.row.get(RUN_GRADERS))}
+    encoded = json.dumps(
+        own_input(run, denial), separators=(",", ":"), ensure_ascii=False
+    )
     for grader in as_list(run.case.get(CASE_GRADER_DEFS)):
         config = as_dict(grader.get(GRADER_CONFIG))
         if (
             grader.get(GRADER_TYPE) == FIRE_GRADER_TYPE
             and config.get(CONFIG_TOOL) == name
             and config.get(CONFIG_MAX) == 0
-            and grader_input_match(run.case, grader, root) is None
+            and input_matches(grader_input_match(run.case, grader, root), encoded)
             and as_dict(results.get(grader.get(GRADER_NAME))).get(GRADER_PASSED)
             is False
         ):
             return True
     return False
+
+
+def input_matches(pattern, encoded):
+    """True when a tool_used grader's input_match counts a call whose input
+    JSON-encodes, compactly as the eval harness encodes it, to encoded: no
+    pattern counts every call. A pattern Python cannot compile never matches."""
+    if pattern is None:
+        return True
+    try:
+        return re.search(pattern, encoded) is not None
+    except re.error:
+        return False
 
 
 def names_absent(term, absent):
@@ -2786,7 +2806,8 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
     absent = {n.lower() for n in plugin_names if isinstance(n, str) and n}
     memory = {r: [d for d in every[r] if own_memory_denial(r, d)] for r in traced}
     data = {
-        r: [d for d in every[r] if d in memory[r] or own_data_denial(r, d)] for r in traced
+        r: [d for d in every[r] if d in memory[r] or own_data_denial(r, d)]
+        for r in traced
     }
     results = {
         r: [
@@ -2999,7 +3020,9 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
             % (
                 " or at the session's own transcript" if read_own else "",
                 " or a finished without-arm run's named call other than Skill aimed only"
-                " under its own project memory directory," if remembered else "",
+                " under its own project memory directory,"
+                if remembered
+                else "",
                 " or, under --own-copy-search-warns, a Read, Grep or Glob aimed only"
                 " at the plugin copy a finished run loaded that no tool_used grader of"
                 " its case names,"

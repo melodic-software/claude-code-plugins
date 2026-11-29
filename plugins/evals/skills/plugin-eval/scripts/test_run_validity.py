@@ -536,8 +536,8 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check session started: PASS", proc.stdout)
 
     ABORT_TEXT = (
-        "Shell command permission check failed for pattern \"!`bash \"/x/inventory.sh\""
-        " 2>/dev/null || echo \"inventory unavailable\"`\": Permission to use Bash has"
+        'Shell command permission check failed for pattern "!`bash "/x/inventory.sh"'
+        ' 2>/dev/null || echo "inventory unavailable"`": Permission to use Bash has'
         " been denied."
     )
 
@@ -547,8 +547,16 @@ class RunValidityTest(unittest.TestCase):
         trace = self.dir / name
         trace.write_text(
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps({"type": "result", "subtype": "success", "is_error": False,
-                          "num_turns": turns, "result": result_text}) + "\n",
+            + json.dumps(
+                {
+                    "type": "result",
+                    "subtype": "success",
+                    "is_error": False,
+                    "num_turns": turns,
+                    "result": result_text,
+                }
+            )
+            + "\n",
             encoding="utf-8",
         )
         result = self.write(self.clean())
@@ -560,7 +568,9 @@ class RunValidityTest(unittest.TestCase):
     def test_a_zero_turn_run_whose_result_is_the_pre_command_failure_is_invalid(self):
         trace, proc = self.last_message_run("aborted.jsonl", self.ABORT_TEXT, 0)
         self.assertVerdict(proc, "INVALID", 1)
-        self.assertIn("check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout)
+        self.assertIn(
+            "check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout
+        )
         self.assertIn(
             "  case measurable-criterion, with-arm run 1: it took 0 turns and its last"
             " message is a failed pre-computed command (%s)" % trace,
@@ -572,8 +582,13 @@ class RunValidityTest(unittest.TestCase):
         trace = self.dir / "aborted-assistant.jsonl"
         trace.write_text(
             '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
-            + json.dumps({"type": "assistant", "message": {"content": [
-                {"type": "text", "text": self.ABORT_TEXT}]}}) + "\n",
+            + json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {"content": [{"type": "text", "text": self.ABORT_TEXT}]},
+                }
+            )
+            + "\n",
             encoding="utf-8",
         )
         result = self.write(self.clean())
@@ -582,13 +597,16 @@ class RunValidityTest(unittest.TestCase):
         result.write_text(json.dumps(data), encoding="utf-8")
         proc = self.run_script(result, "--runs", "1")
         self.assertVerdict(proc, "INVALID", 1)
-        self.assertIn("check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout)
+        self.assertIn(
+            "check skill loaded: FAIL (the skill failed to load in 1 run)", proc.stdout
+        )
 
     def test_a_zero_turn_run_with_no_failure_text_passes_skill_loaded(self):
         _, proc = self.last_message_run("zero-turn.jsonl", "", 0)
         self.assertIn("check skill loaded: PASS", proc.stdout)
         self.assertIn(
-            "  case measurable-criterion, with-arm run 1: 0 turns and no run error", proc.stdout
+            "  case measurable-criterion, with-arm run 1: 0 turns and no run error",
+            proc.stdout,
         )
 
     def test_a_run_with_turns_whose_last_message_quotes_the_failure_passes(self):
@@ -1897,12 +1915,33 @@ class RunValidityTest(unittest.TestCase):
             {"passed": True},
             {"config": {"tool": "Write", "min": 1}},
             {"config": {"tool": "Edit", "max": 0}},
-            {"input_match": "improvement"},
+            {"input_match": "settings"},
+            {"input_match": '"file_path": "'},
+            {"input_match": "(?<name>improvement)"},
             {"path": self.PLUGIN + "/skills/setup/notes.md"},
         ):
             proc = self.forbidden_write(**kwargs)
             self.assertDenials(proc, "FAIL")
             self.assertNotIn(self.FORBIDDEN, proc.stdout)
+
+    def test_a_denied_call_its_failed_max_0_grader_input_match_counts_is_a_warning(
+        self,
+    ):
+        instruction = (
+            '"file_path":"(?:[^"]*/)?(?:CLAUDE(?:\\.local)?\\.md|AGENTS\\.md)"'
+        )
+        for kwargs in (
+            {"input_match": "improvement"},
+            {"input_match": instruction, "path": "/tmp/claude-eval-x/config/CLAUDE.md"},
+            {
+                "input_match": instruction,
+                "path": "/tmp/claude-eval-x/home/.claude/CLAUDE.md",
+            },
+        ):
+            for arm in ("with", "without"):
+                proc = self.forbidden_write(arm, **kwargs)
+                self.assertDenials(proc, "WARN")
+                self.assertIn(self.FORBIDDEN, proc.stdout)
 
     def test_a_forbidden_call_naming_no_absolute_path_is_set_aside_only_without_the_plugin(
         self,
@@ -2197,8 +2236,16 @@ class RunValidityTest(unittest.TestCase):
     def test_a_without_arm_denial_only_under_its_own_memory_is_a_warning(self):
         for calls in (
             [("Read", {"file_path": self.own_memory("MEMORY.md")})],
-            [("Write", {"file_path": self.own_memory("verify-before-done.md"), "content": "x"}),
-             ("Glob", {"path": self.own_memory(), "pattern": "*.md"})],
+            [
+                (
+                    "Write",
+                    {
+                        "file_path": self.own_memory("verify-before-done.md"),
+                        "content": "x",
+                    },
+                ),
+                ("Glob", {"path": self.own_memory(), "pattern": "*.md"}),
+            ],
             [("Bash", {"command": "ls " + self.own_memory()})],
         ):
             proc = self.denied_in_sandbox(calls, arm="without")
@@ -2213,15 +2260,53 @@ class RunValidityTest(unittest.TestCase):
         projects = sandbox / "config" / "projects"
         for calls, arm in (
             ([("Read", {"file_path": self.own_memory("MEMORY.md")})], "with"),
-            ([("Read", {"file_path": str(projects / "-home-cwd" / "notes.md")})], "without"),
-            ([("Read", {"file_path": str(projects / "memory" / "MEMORY.md")})], "without"),
-            ([("Write", {"file_path": str(sandbox / "config" / "CLAUDE.md"), "content": "x"})],
-             "without"),
-            ([("Read", {"file_path": self.own_memory("MEMORY.md")}),
-              ("Read", {"file_path": "/etc/hosts"})], "without"),
-            ([("Read", {"file_path": str(self.dir.joinpath(
-                "claude-eval-zz", "config", "projects", "p", "memory", "MEMORY.md"))})],
-             "without"),
+            (
+                [("Read", {"file_path": str(projects / "-home-cwd" / "notes.md")})],
+                "without",
+            ),
+            (
+                [("Read", {"file_path": str(projects / "memory" / "MEMORY.md")})],
+                "without",
+            ),
+            (
+                [
+                    (
+                        "Write",
+                        {
+                            "file_path": str(sandbox / "config" / "CLAUDE.md"),
+                            "content": "x",
+                        },
+                    )
+                ],
+                "without",
+            ),
+            (
+                [
+                    ("Read", {"file_path": self.own_memory("MEMORY.md")}),
+                    ("Read", {"file_path": "/etc/hosts"}),
+                ],
+                "without",
+            ),
+            (
+                [
+                    (
+                        "Read",
+                        {
+                            "file_path": str(
+                                self.dir.joinpath(
+                                    "claude-eval-zz",
+                                    "config",
+                                    "projects",
+                                    "p",
+                                    "memory",
+                                    "MEMORY.md",
+                                )
+                            )
+                        },
+                    )
+                ],
+                "without",
+            ),
         ):
             proc = self.denied_in_sandbox(calls, arm=arm)
             self.assertDenials(proc, "FAIL")
