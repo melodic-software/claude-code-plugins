@@ -254,5 +254,7 @@ expect_both "node heredoc reaching a shell through a function constructor blocks
 expect_both "node heredoc reaching a shell through an escaped identifier blocks" 2 --command $'node - <<\'EOF\'\nconst r = requ\\u0069re; const cp = r("child_pro" + "cess");\ncp.\\u0065xecSync("echo `rm -rf /`");\nEOF'
 expect_both "node heredoc reaching a shell through computed members blocks" 2 --command $'node - <<\'EOF\'\nconst k = "constr" + "uctor";\nconst f = [][k][k]("c", "return glob" + "alThis.proc" + "ess.main" + "Module.req" + "uire(\'child_pro\' + \'cess\').exe" + "cSync(c)");\nf("echo `rm -rf /`");\nEOF'
 expect_both "python heredoc reaching a shell through a non-ASCII identifier blocks" 2 --command $'python3 - <<\'EOF\'\nc = "echo `rm -rf /`"\n__\xef\xbd\x89mport__("o" + "s").\xef\xbd\x93ystem(c)\nEOF'
+expect_both "python heredoc writing a file the command then runs blocks" 2 --command $'python3 - <<\'EOF\'\nopen("/tmp/x.sh", "w").write("echo `rm -rf /`")\nEOF\nsh /tmp/x.sh'
+expect_both "node heredoc followed by a command that runs a file blocks" 2 --command $'node - <<\'EOF\'\nconst s = "echo `rm -rf /`";\nconsole.log(s);\nEOF\nsh /tmp/x.sh'
 
 rdt_finish

@@ -4439,7 +4439,7 @@ rdt_scan_gated() {
 # shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 rdt_scan_substitutions() {
   local s="$1" q="" c nx
-  local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi rdt_hi_lang
+  local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi rdt_hi_lang tail
   local -a st_start=() st_q=() st_kind=() hd_delim=() hd_strip=() hd_quoted=() hd_sfx=() hd_interp=() hd_cat=()
   local hd line lc body pre hfull nested="${2:-}"
   local hd_word_re="^('[A-Za-z0-9_]+'|\"[A-Za-z0-9_]+\"|\\\\[A-Za-z0-9_]+)$"
@@ -4472,12 +4472,13 @@ rdt_scan_substitutions() {
         done
         hd_body+=("$body")
       done
-      [[ "${s:i}" == *[![:space:]]* ]] && hd_quoted=()
+      tail=0
+      [[ "${s:i}" == *[![:space:]]* ]] && tail=1 hd_quoted=()
       for ((k = 0; k < ${#hd_body[@]}; k++)); do
         if ((${hd_quoted[k]:-0})); then
           :
         elif ((${hd_interp[k]:-0})); then
-          rdt_hd_shell_api "${hd_body[k]}" "${hd_interp[k]}" && rdt_scan_gated "${hd_body[k]}"
+          { ((tail)) || rdt_hd_shell_api "${hd_body[k]}" "${hd_interp[k]}"; } && rdt_scan_gated "${hd_body[k]}"
         else
           rdt_scan_substitutions "${hd_body[k]}" nested
         fi
