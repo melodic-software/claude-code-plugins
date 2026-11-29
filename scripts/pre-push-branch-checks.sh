@@ -64,7 +64,7 @@ while IFS= read -r -d '' entry; do
   if [[ "${entry:0:2}" == *[RC]* ]] && IFS= read -r -d '' entry && [[ "$entry" == .changes/* ]]; then
     changes_dirty=1
   fi
-done < <(git status --porcelain -z 2>/dev/null)
+done < <(git status --porcelain -z --untracked-files=normal 2>/dev/null)
 
 status=0
 if ((changes_dirty)); then

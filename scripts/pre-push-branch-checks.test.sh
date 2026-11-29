@@ -187,6 +187,13 @@ run_hook
 expect "an unfinished fragment in an untracked .changes/ folder does not block a valid push" 0 \
   "the pushed fragments' format is left to CI" "$uncommitted_left"
 rm -rf "${f:?}/.changes/not-yet-a-plugin"
+git -C "$f" config status.showUntrackedFiles no
+fragment "$PLAIN" 89abcdef "Unfinished."
+run_hook
+expect "with status.showUntrackedFiles=no an untracked unfinished fragment still does not block a valid push" 0 \
+  "the pushed fragments' format is left to CI" "$uncommitted_left"
+git -C "$f" config --unset status.showUntrackedFiles
+rm -f "$f/.changes/$PLAIN/topic-89abcdef.md"
 run_hook
 expect "the valid branch passes once the untracked fragment is gone" 0
 
