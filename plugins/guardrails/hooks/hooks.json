@@ -239,6 +239,7 @@
               "block-body-format-violation.sh",
               "block-cross-domain.sh",
               "block-cd-prefix.sh",
+              "block-foreground-wait.sh",
               "block-pr-poller.sh"
             ],
             "timeout": 60,

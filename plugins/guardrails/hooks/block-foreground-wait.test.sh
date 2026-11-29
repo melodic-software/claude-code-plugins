@@ -49,6 +49,7 @@ deny_until "until in a subshell" '(until test -f x; do sleep 1; done)'
 deny_until "until as an if condition" 'if until test -f x; do sleep 1; done; then echo ok; fi'
 deny_until "until with a tab" $'until\ttest -f x; do sleep 1; done'
 deny_until "run_in_background false" '' --payload "$(payload 'until test -f x; do sleep 1; done' false)"
+deny_until "a Monitor call's Bash twin looks like a foreground call, so no Bash-only row may run the guard" '' --payload "$(<"$HOOK_DIR/fixtures/monitor-until-bash-twin-payload.json")"
 deny_watch "gh pr checks --watch" 'gh pr checks 42 --watch'
 deny_watch "gh run watch flag after options" 'gh run view 99 --exit-status --watch'
 deny_watch "--watch with an env prefix" 'NODE_ENV=test npx jest --watch'
@@ -86,12 +87,14 @@ allow "PowerShell tool" 'until x; do y; done' --tool PowerShell
 expect_both "kill switch off: allowed" 0 --command 'gh pr checks 42 --watch' \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED=false
 
-rows_with() {
-  jq -r --arg m "$1" '[.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[].args | map(tostring) | join(" ")
-    | select(contains(" block-foreground-wait.sh"))] | length' "$HOOK_DIR/hooks.json"
+guard_matchers() {
+  jq -r --arg e "$1" '.hooks[$e][] | select(any(.hooks[].args // [] | map(tostring) | join(" ");
+    contains(" block-foreground-wait.sh"))) | .matcher' "$HOOK_DIR/hooks.json" | sort | paste -sd ' ' -
 }
-assert_eq "hooks.json runs the guard on the Bash|Monitor row" 1 "$(rows_with 'Bash|Monitor')"
-assert_eq "hooks.json keeps the guard off the Bash|PowerShell row" 0 "$(rows_with 'Bash|PowerShell')"
+assert_eq "hooks.json runs the guard on PreToolUse only through Bash|Monitor" "Bash|Monitor" \
+  "$(guard_matchers PreToolUse)"
+assert_eq "hooks.json runs the guard on injected skill commands" "Bash|PowerShell" \
+  "$(guard_matchers PreSkillShellCommand)"
 assert_eq "plugin.json declares the kill switch, default on" "true" \
   "$(jq -r '.userConfig.block_foreground_wait_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")"
 
