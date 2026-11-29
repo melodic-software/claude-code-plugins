@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py .github/scripts/plugin-eval/select-plugins.mjs .github/scripts/pr-merge/release-eval-hold.mjs
+# test-scope: .github/actions/log-api-budget/rate-guard.mjs .github/scripts/lib/github-client.mjs .github/scripts/lib/trusted-actors.mjs .github/scripts/pr-merge/merge-holds.mjs
 """Tests for the compare-refused line of select-cases.py.
 
 Copies the repository's own select-plugins.mjs into a throwaway fixture
