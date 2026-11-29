@@ -11,7 +11,8 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../scripts/test-helpers.sh
 source "$SCRIPT_DIR/../scripts/test-helpers.sh"
-unset SOURCE_CONTROL_GH GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN
+unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN
+export SOURCE_CONTROL_GH=reads
 
 STUB="$TEST_TMPDIR/stub"
 mkdir -p "$STUB/bin"
@@ -74,10 +75,10 @@ log_field() { awk -F'\t' -v n="$1" -v c="$2" 'NR == n {print $c}' "$LOG"; }
 
 fresh
 out=$(probe api repos/acme/app/pulls/7 2>&1)
-assert_exit "default: a REST read succeeds" 0 "$?"
-assert_eq "default: the read goes out with -i" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
-assert_eq "default: the caller gets the body without the headers" '{"n":1}' "$out"
-assert_eq "default: one log line with tag, kind, endpoint, status, cache, resource, used and reset" \
+assert_exit "reads: a REST read succeeds" 0 "$?"
+assert_eq "reads: the read goes out with -i" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_eq "reads: the caller gets the body without the headers" '{"n":1}' "$out"
+assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, used and reset" \
   "probe.sh rest repos/acme/app/pulls/7 200 store core 42 1999999999" \
   "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9}' "$LOG")"
 
@@ -124,6 +125,11 @@ probe pr view 7 --json state >/dev/null 2>&1
 assert_eq "a view subcommand: arguments unchanged" "pr view 7 --json state" "$(cat "$STUB/calls")"
 assert_eq "a view subcommand: logged as a read with no rate-limit headers" "pr view ok -" \
   "$(awk -F'\t' '{print $4, $5, $7}' "$LOG")"
+
+fresh
+out=$(SOURCE_CONTROL_GH='' probe api repos/acme/app/pulls/7 2>&1)
+assert_eq "unset SOURCE_CONTROL_GH: plain gh with the arguments unchanged" "api repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
+assert_file_absent "unset SOURCE_CONTROL_GH: no call log" "$LOG"
 
 fresh
 out=$(SOURCE_CONTROL_GH=gh probe api repos/acme/app/pulls/7 2>&1)

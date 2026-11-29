@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 _source_control_gh_reads=''
-if [[ -z "${SOURCE_CONTROL_GH:-}" ]]; then
+if [[ "${SOURCE_CONTROL_GH:-}" == reads ]]; then
+  SOURCE_CONTROL_GH=gh
   _source_control_gh_reads="${BASH_SOURCE[0]%/*}"
   [[ "$_source_control_gh_reads" == "${BASH_SOURCE[0]}" ]] && _source_control_gh_reads=.
   _source_control_gh_reads="$(cd "$_source_control_gh_reads" 2>/dev/null && pwd)/gh-reads.sh"
