@@ -36,6 +36,7 @@
         {"path": "**/evals/**/graders/**", "reason": "grader patterns matched against recorded samples; an edit changes what the eval measures"},
         {"phrase": "^\\s*(?:-\\s*)?pattern:\\s*['\"]", "reason": "a case.yaml grader pattern matched against recorded samples; an edit changes what the eval measures"},
         {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"},
+        {"path": "plugins/review/evals/revert-*/fixtures/pr-context.md.txt", "reason": "a revert case's pull request and closing-issue text, verbatim as it stood at the merge; an edit changes what the eval measures"},
         {"phrase": "\\bfetch-route rungs?\\b", "reason": "the upstream-drift fetch route's rungs are read methods, not view forms"},
         {"path": "docs/contracts/upstream-drift/**", "reason": "the upstream-drift fetch route's rungs are read methods, not view forms"},
         {"path": "plugins/attribution/prerequisites.json", "reason": "the upstream-drift fetch route's numbered rungs are read methods, not view forms"},

@@ -808,11 +808,55 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
         self.assertIn(
-            "harness failure: 1 run never started or had no sandbox, so the score"
-            " measures the harness, not the skill",
+            "harness failure: 1 run never started or had no sandbox (0 turns 0,"
+            " read-only file system 0, sandbox start 1, all Bash calls failed 0),"
+            " so the score measures the harness, not the skill",
             proc.stdout.splitlines()[-1],
         )
         self.assertIn("check permission denials: PASS", proc.stdout)
+
+    def assertOneCause(self, proc, cause):
+        self.assertVerdict(proc, "INVALID", 1)
+        counts = ", ".join(
+            "%s %d" % (c, c == cause)
+            for c in (
+                "0 turns",
+                "read-only file system",
+                "sandbox start",
+                "all Bash calls failed",
+            )
+        )
+        self.assertIn(
+            "1 run never started or had no sandbox (%s)," % counts,
+            proc.stdout.splitlines()[-1],
+        )
+
+    def test_the_verdict_counts_a_zero_turn_run_under_0_turns(self):
+        result = self.clean()
+        result["cases"][0]["arms"]["with"][0].update(turns=0, costUsd=0, error=None)
+        self.assertOneCause(
+            self.run_script(self.write(result), "--runs", "1"), "0 turns"
+        )
+
+    def test_the_verdict_counts_a_read_only_file_system_under_its_cause(self):
+        proc, _ = self.bash_trace(
+            "ro-count/out/trace.jsonl",
+            [(True, "touch: cannot touch './made-by-bash': Read-only file system")],
+        )
+        self.assertOneCause(proc, "read-only file system")
+
+    def test_the_verdict_counts_a_sandbox_start_failure_under_its_cause(self):
+        proc, _ = self.bash_trace(
+            "start-count.jsonl",
+            [(True, "Sandbox is required but failed to initialize: no bridge.")],
+        )
+        self.assertOneCause(proc, "sandbox start")
+
+    def test_the_verdict_counts_all_failed_bash_calls_under_their_cause(self):
+        proc, _ = self.bash_trace(
+            "fail-count.jsonl", [(True, ""), (True, "Exit code 1")]
+        )
+        self.assertOneCause(proc, "all Bash calls failed")
 
     def test_a_shim_error_in_a_run_is_invalid(self):
         proc, trace = self.bash_trace(
