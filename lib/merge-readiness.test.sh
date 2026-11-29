@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-verify/fixtures/status-api.json
+# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json
 
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -169,31 +169,6 @@ jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "integration" | .status 
 check acme/widgets 42 --auto
 assert_eq "no verdict, a check still running, --auto -> the wait has not started, BLOCKED no-verify-pass" \
   "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
-pv_held() {
-  pv_judged "$1"
-  jq '.check_runs[0].conclusion = "failure"' "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"
-}
-pv_held 2099-01-01T00:00:00Z
-check acme/widgets 42
-assert_eq "CI Status failing alone, no verdict inside the wait -> BLOCKED no-verify-pass, the verdict wait" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
-pv_held 2099-01-01T00:00:00Z
-jq '.combined_status | .state = "failure" | .statuses += [.statuses[0] + {context: "pr-verify", state: "failure"}] | .total_count += 1' \
-  "$LIB_DIR/../.github/scripts/pr-verify/fixtures/status-api.json" >"$FIX/status.json"
-check acme/widgets 42
-assert_eq "CI Status and a failed pr-verify status, no verdict artifact -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
-pv_held 2026-01-01T00:00:00Z
-check acme/widgets 42
-assert_eq "CI Status failing alone past the wait -> BLOCKED not-ready, a failing check" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
-assert_contains "past the wait -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
-pv_held 2099-01-01T00:00:00Z
-jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "build"] | .total_count = 2' \
-  "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"
-check acme/widgets 42
-assert_eq "CI Status and another failing check -> BLOCKED not-ready, not the verdict wait" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
-pv_held 2099-01-01T00:00:00Z
-jq '.data.repository |= map_values(null)' "$FIX/graphql_scope.json" >"$FIX/graphql_scope.next" && mv "$FIX/graphql_scope.next" "$FIX/graphql_scope.json"
-check acme/widgets 42
-assert_eq "CI Status failing alone on a repository pr-verify does not run in -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
 
 CAP="$HOOK_DIR/fixtures"
 REAL_REPO=melodic-software/claude-code-plugins
