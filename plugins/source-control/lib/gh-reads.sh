@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# GENERATED from lib/gh-reads.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
 # A 304 replay costs no rate limit:
 # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
 # shellcheck disable=SC2292 # [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
@@ -100,7 +102,7 @@ logline() {
 now=$(date -u +%s)
 if { read -r until _ <"$stop"; } 2>/dev/null && [[ $until =~ ^[0-9]+$ ]] && ((until > now)); then
   logline cooldown-skip - - - - 0
-  printf 'source-control: GitHub rate-limit cool-down for %ss more (until epoch %s, %s); not called\n' \
+  printf 'gh-reads: GitHub rate limit cool-down for %ss more (until epoch %s, %s); not called\n' \
     "$((until - now))" "$until" "$stop" >&2
   exit 75
 fi
@@ -190,7 +192,7 @@ if ((rc != 0)); then
     u=$((now + s))
     { read -r cur _ <"$stop"; } 2>/dev/null && [[ $cur =~ ^[0-9]+$ ]] && ((cur > u)) && u=$cur
     printf '%s %s\n' "$u" "$tag" >"$stop.tmp$$" && mv "$stop.tmp$$" "$stop" &&
-      printf 'source-control: GitHub reads pause for %ss (cool-down until epoch %s, %s)\n' "$((u - now))" "$u" "$stop" >&2
+      printf 'gh-reads: GitHub reads pause for %ss (cool-down until epoch %s, %s)\n' "$((u - now))" "$u" "$stop" >&2
   fi
 fi
 logline "$status" "$hit" "$res" "$used" "$reset" "$ms"
