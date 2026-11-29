@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.4] - 2026-11-29
+
+### Changed
+
+- `/planning:interview` reads the org standards and guidance indexes in its Step 1 survey of an engineering session, instead of waiting for a recommendation to trigger the read, and names each file it read.
+
 ## [7.1.3] - 2026-11-28
 
 ### Changed
