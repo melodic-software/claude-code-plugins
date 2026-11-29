@@ -124,6 +124,29 @@ It writes a fragment, with the bump and section the title's Conventional Commits
 
 After the last commit (2.3.3's fragments included), the 2.2 update and any update 2.4.1 makes before its push, run the pre-PR check of [prep.md](prep.md) §1.5 on the head that push sends. When `push-branch.sh` reports it merged the base, run it again on the merged head before opening the PR. Skip it when the prep report names the same head (`git rev-parse HEAD`) as the one its check passed on. It runs no test suite. A failure stops create: fix it, commit through `/source-control:commit`, and run the check again on the new head.
 
+### 2.3.5 Open pull requests changing the same files, once per branch
+
+Before the first push, list the open pull requests that change a file this branch changes, so a
+second session's copy of the same fix is caught before it costs CI runs, reviews and a merge-queue
+conflict. One forge read; a failed read prints a `skipped:` line and lists nothing, so it never
+blocks the push. `--base` is the fetched base ref §2.2 resolved:
+
+```bash
+bash "<skill-dir>/scripts/open-pr-overlap.sh" --dir "<checkout>" --base "$REMOTE/$DEFAULT_BRANCH"
+```
+
+Each line it prints names a pull request and the paths it shares with this branch. For each, read
+that pull request's change to those paths:
+
+- **It makes this branch's change, in whole or in part:** open no second pull request for that
+  part. Report the pull request number and what this branch adds beyond it, if anything; that
+  remainder goes to that pull request's owner or waits for it to merge.
+- **It makes a different change to the same files:** go on, and name it in the body's related
+  section (`#<n> also changes <paths>`), so reviewers and the merge order see it.
+
+Shared files alone are not a duplicate: two different changes to one workflow file are common, so
+the script lists and the change decides.
+
 ## 2.4 Push, create PR, and persist PR number
 
 ### 2.4.0 Resolve linked issue(s)
@@ -707,7 +730,7 @@ BRANCH=$(git -C "$WT" branch --show-current)
 
 **Sub-steps relative to the normal `create` path:**
 
-- **§2.1 / §2.3 (branch-name prompts, stage + commit):** skipped. The worker already committed; the preconditions above replace them.
+- **§2.1 / §2.3 (branch-name prompts, stage + commit):** skipped. The worker already committed; the preconditions above replace them. §2.3.5's open pull request check still runs, before the PR opens: `--dir "$WT" --branch "$BRANCH"`, `--base` the fetched remote-tracking ref of `$BASE`.
 - **§2.2 (bring the branch current):** skipped. The worker brings the branch current before returning; the Phase 3 mergeability read and CI catch residual staleness. The out-of-tree orchestrator cannot update a branch it is not on, so it never owns this step.
 - **§2.4.1 (push):** skipped, replaced by the unpushed-commits assertion above, except §2.4.1's base update: when it applies, run [Decide and carry out the update](ready-for-review.md#decide-and-carry-out-the-update) from `$WT` with the signals script's `--branch "$BRANCH" --base "$BASE"` mode, `$BASE` resolved as the §2.4.3 bullet below says, before the read. What differs here: only `none`, `merge` and `hold` can come back, because this run's head is pushed and cannot be rewritten and a branch-only read reports no managed head. A `merge` runs in `$WT` (`git -C "$WT"`, the fetch remote from `resolve-remote.sh` without `--push` run from `$WT`) and is pushed with `push-branch.sh --dir "$WT"`. After `none` or `hold` the run pushes nothing and goes on to open the PR. When the merge conflicts, run `git -C "$WT" merge --abort`, so `$WT` returns to the worker's clean tree, then stop and report the conflict: no push and no PR create, since this unattended run has no PR to leave in draft and cannot resolve the conflict itself.
 - **§2.4.0 (`Closes #N`), §2.4.1 (body assembly), §2.4.2 (pre-create gates):** run unchanged, except every `git`/diff read is anchored with `git -C "$WT"` and the branch is `$BRANCH`, never the session branch. In §2.4.0 this means passing `$BRANCH` as `parse-branch-issue.sh`'s explicit first positional and running it with `CLAUDE_PROJECT_DIR="$WT"` (`CLAUDE_PROJECT_DIR="$WT" parse-branch-issue.sh "$BRANCH" ['<branch-issue-pattern>']`), so it reads the worktree's own source-control config layers, not the orchestrator's. The script defaults to `git branch --show-current` **in its own process**, which `git -C` cannot redirect, so leaving it implicit would parse `Closes #N` from the orchestrator's branch and silently drop the linkage.
