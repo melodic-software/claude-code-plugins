@@ -223,7 +223,6 @@ check "a paginated read whose headers are unseen fails at once on a primary limi
 STUB_NOW=$((NOW + 120)) STUB_SCRIPT='ok never' run 'gh_read repos/o/r/pulls --paginate || echo "rc=$?"'
 check "two minutes later that pool is still stopped and nothing is sent" 0 0 "" "rc=1"
 
-
 if [[ $(id -u) == 0 ]]; then
   ok "skipped as root: an unrecorded stop needs a directory root cannot write past"
 else
@@ -277,22 +276,30 @@ jitter() {
   local label="$1" want_rc="$2" want_calls="$3" want_out='' i s
   shift 3
   local -a ceilings=() got=()
-  while [[ $# -gt 0 && "$1" != -- ]]; do ceilings+=("$1"); shift; done
+  while [[ $# -gt 0 && "$1" != -- ]]; do
+    ceilings+=("$1")
+    shift
+  done
   [[ "${1:-}" != -- ]] || want_out="$2"
   read -ra got <<<"$sleeps"
   if [[ "$rc" -ne "$want_rc" ]]; then
-    fail "$label: expected rc=$want_rc got rc=$rc out='$out'"; return
+    fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
+    return
   elif [[ "$calls" -ne "$want_calls" ]]; then
-    fail "$label: expected $want_calls call(s) got $calls: '$(cat "$TMP_ROOT/log")'"; return
+    fail "$label: expected $want_calls call(s) got $calls: '$(cat "$TMP_ROOT/log")'"
+    return
   elif [[ "${#got[@]}" -ne "${#ceilings[@]}" ]]; then
-    fail "$label: expected ${#ceilings[@]} sleep(s) got '$sleeps'"; return
+    fail "$label: expected ${#ceilings[@]} sleep(s) got '$sleeps'"
+    return
   elif [[ -n "$want_out" && "$out" != *"$want_out"* ]]; then
-    fail "$label: output lacks '$want_out': '$out'"; return
+    fail "$label: output lacks '$want_out': '$out'"
+    return
   fi
   for i in "${!ceilings[@]}"; do
     s="${got[$i]}"
     if ! [[ "$s" =~ ^[0-9]+$ ]] || [[ "${ceilings[$i]}" != - && "$s" -gt "${ceilings[$i]}" ]]; then
-      fail "$label: sleep $((i + 1)) was '$s', not 0 to ${ceilings[$i]} s"; return
+      fail "$label: sleep $((i + 1)) was '$s', not 0 to ${ceilings[$i]} s"
+      return
     fi
   done
   ok "$label"

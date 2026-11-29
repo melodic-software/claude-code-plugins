@@ -131,7 +131,6 @@ OUT="$(run "$(build_input permission_prompt)" \
   CLAUDE_PLUGIN_OPTION_DESKTOP_NOTIFICATION_BELL_ENABLED=false CLAUDE_PLUGIN_OPTION_DESKTOP_NOTIFICATION_TERMINAL_NOTIFY_ENABLED=false)"
 if [[ -z "$OUT" ]]; then ok "both terminal channels off → silent stdout"; else fail "both off → stdout not empty: $OUT"; fi
 
-
 OUT="$(run "$(build_input permission_prompt)")"
 if printf '%s' "$OUT" | jq -e '.terminalSequence' >/dev/null 2>&1; then ok "telemetry/unset: terminalSequence parity"; else fail "telemetry/unset: no terminalSequence: $OUT"; fi
 if printf '%s' "$OUT" | jq -e '.schema_version' >/dev/null 2>&1; then fail "telemetry/unset: envelope leaked to hook stdout"; else ok "telemetry/unset: no envelope in hook stdout"; fi
@@ -213,7 +212,6 @@ RC_FS=$?
 wait_for_sink "$FAIL_FILE"
 if [[ $RC_FS -eq 0 ]]; then ok "telemetry/fail-sink: hook exit 0 despite sink failure"; else fail "telemetry/fail-sink: hook exit $RC_FS"; fi
 rm -f "$FAIL_FILE"
-
 
 EVIL="$(printf -- '-danger"q\033]9;INJECTED\007mid\tafter\nline2')"
 

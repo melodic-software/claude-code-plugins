@@ -32,15 +32,24 @@ resolve_configs() {
   local standards repository
   if [[ -n ${STANDARDS_DIR:-} ]]; then
     standards=$STANDARDS_DIR/lychee.toml
-    [[ -f $standards ]] || { echo "$me: the standards checkout $STANDARDS_DIR has no lychee.toml" >&2; exit 2; }
+    [[ -f $standards ]] || {
+      echo "$me: the standards checkout $STANDARDS_DIR has no lychee.toml" >&2
+      exit 2
+    }
   else
     repository=$(bash "$parser" docs/conventions/source-control.yaml standards_repository)
     [[ $repository =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
-      { echo "$me: no standards checkout (STANDARDS_DIR) and no standards_repository in docs/conventions/source-control.yaml" >&2; exit 2; }
+      {
+        echo "$me: no standards checkout (STANDARDS_DIR) and no standards_repository in docs/conventions/source-control.yaml" >&2
+        exit 2
+      }
     standards=$(mktemp --suffix=.toml)
     temporary+=("$standards")
     gh api -H 'Accept: application/vnd.github.raw' "repos/$repository/contents/lychee.toml" >"$standards" ||
-      { echo "$me: $repository lychee.toml could not be read" >&2; exit 2; }
+      {
+        echo "$me: $repository lychee.toml could not be read" >&2
+        exit 2
+      }
   fi
   configs=(--config "$standards")
   if [[ -f lychee.toml ]]; then configs+=(--config lychee.toml); fi
@@ -127,5 +136,9 @@ case $rc in
     fi
     exit 1
     ;;
-  *) printf '%s\n' "$report" >&2; echo "$me: lychee failed (exit $rc)" >&2; exit 2 ;;
+  *)
+    printf '%s\n' "$report" >&2
+    echo "$me: lychee failed (exit $rc)" >&2
+    exit 2
+    ;;
 esac

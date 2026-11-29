@@ -15,8 +15,8 @@ assert_eq() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3 (got: $2)" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3 (got: $2)" ;;
   esac
 }
 
@@ -61,7 +61,11 @@ run() {
 }
 
 r="$(mkrepo agents-only)"
-{ printf '# Repo\n\nIntro prose.\n\n'; region "$(pointer docs/conventions)"; printf '\nMore prose.\n'; } >"$r/AGENTS.md"
+{
+  printf '# Repo\n\nIntro prose.\n\n'
+  region "$(pointer docs/conventions)"
+  printf '\nMore prose.\n'
+} >"$r/AGENTS.md"
 run "$r"
 assert_exit "case 1: resolves with exit 0" 0 "$RC"
 assert_eq "case 1: prints the repo-relative home" "docs/conventions" "$OUT"
@@ -131,7 +135,11 @@ assert_exit "case 9: command-substitution token exits 3" 3 "$RC"
 if [[ -e "$marker" ]]; then fail "case 9: token was executed" "marker file exists"; else pass "case 9: token was not executed"; fi
 
 r="$(mkrepo crlf)"
-{ printf '# Repo\r\n\r\n'; region "$(pointer docs/conventions)" | sed 's/$/\r/'; printf 'tail\r\n'; } >"$r/AGENTS.md"
+{
+  printf '# Repo\r\n\r\n'
+  region "$(pointer docs/conventions)" | sed 's/$/\r/'
+  printf 'tail\r\n'
+} >"$r/AGENTS.md"
 run "$r"
 assert_exit "case 10: CRLF file resolves" 0 "$RC"
 assert_eq "case 10: printed home carries no CR" "docs/conventions" "$OUT"
@@ -141,7 +149,11 @@ run "$r"
 assert_exit "case 11: no root file exits 1" 1 "$RC"
 
 r="$(mkrepo unterminated)"
-{ printf '%s\n' "$BEGIN"; pointer docs/conventions; printf '\n'; } >"$r/AGENTS.md"
+{
+  printf '%s\n' "$BEGIN"
+  pointer docs/conventions
+  printf '\n'
+} >"$r/AGENTS.md"
 run "$r"
 assert_exit "case 12: unterminated region exits 3" 3 "$RC"
 assert_contains "case 12: names the condition" "$ERR" "no END marker"
@@ -171,7 +183,12 @@ assert_exit "case 16: trailing slash accepted" 0 "$RC"
 assert_eq "case 16: normalized without trailing slash" "docs/conventions" "$OUT"
 
 r="$(mkrepo marker-ws)"
-{ printf '  %s  \n' "$BEGIN"; pointer docs/conventions; printf '\n'; printf '\t%s\n' "$END"; } >"$r/AGENTS.md"
+{
+  printf '  %s  \n' "$BEGIN"
+  pointer docs/conventions
+  printf '\n'
+  printf '\t%s\n' "$END"
+} >"$r/AGENTS.md"
 run "$r"
 assert_exit "case 17: indented markers still delimit the region" 0 "$RC"
 
@@ -226,7 +243,8 @@ assert_eq "case 22b: with BOM prints the home" "docs/conventions" "$OUT"
 
 r="$(mkrepo class-home)"
 { region "$(pointer docs/conventions)"; } >"$r/AGENTS.md"
-OUT="$(HOME="$r" bash "$SCRIPT" --root "$r" 2>/dev/null)"; RC=0
+OUT="$(HOME="$r" bash "$SCRIPT" --root "$r" 2>/dev/null)"
+RC=0
 HOME="$r" bash "$SCRIPT" --root "$r" >/dev/null 2>&1 || RC=$?
 assert_exit "case 23a: a root at \$HOME is not applicable" 5 "$RC"
 assert_eq "case 23a: nothing on stdout" "" "$OUT"
@@ -259,8 +277,8 @@ run "$r"
 assert_exit "case 24a: CLAUDE.md -> AGENTS.md resolves" 0 "$RC"
 assert_eq "case 24a: prints the home" "docs/conventions" "$OUT"
 case "$ERR" in
-*duplicate:*) fail "case 24a: no duplicate line for a symlinked CLAUDE.md" "stderr: $ERR" ;;
-*) pass "case 24a: no duplicate line for a symlinked CLAUDE.md" ;;
+  *duplicate:*) fail "case 24a: no duplicate line for a symlinked CLAUDE.md" "stderr: $ERR" ;;
+  *) pass "case 24a: no duplicate line for a symlinked CLAUDE.md" ;;
 esac
 
 r="$(mkrepo symlink-agents)"
@@ -269,8 +287,8 @@ ln -s CLAUDE.md "$r/AGENTS.md"
 run "$r"
 assert_exit "case 24b: AGENTS.md -> CLAUDE.md resolves" 0 "$RC"
 case "$ERR" in
-*duplicate:*) fail "case 24b: no duplicate line for a symlinked AGENTS.md" "stderr: $ERR" ;;
-*) pass "case 24b: no duplicate line for a symlinked AGENTS.md" ;;
+  *duplicate:*) fail "case 24b: no duplicate line for a symlinked AGENTS.md" "stderr: $ERR" ;;
+  *) pass "case 24b: no duplicate line for a symlinked AGENTS.md" ;;
 esac
 
 r="$(mkrepo copy-claude)"
@@ -285,11 +303,13 @@ printf 'x\n' >"$r/docs/conventions/x.md"
 sha="$(commit_all "$r")"
 git -C "$r" update-ref refs/remotes/origin/main "$sha"
 { region "Nothing is bound here."; } >"$r/AGENTS.md"
-OUT="$(bash "$SCRIPT" --root "$r" --ref "$sha" 2>/dev/null)"; RC=0
+OUT="$(bash "$SCRIPT" --root "$r" --ref "$sha" 2>/dev/null)"
+RC=0
 bash "$SCRIPT" --root "$r" --ref "$sha" >/dev/null 2>&1 || RC=$?
 assert_exit "case 25a: a 40-hex ref reads the committed file" 0 "$RC"
 assert_eq "case 25a: prints the committed home" "docs/conventions" "$OUT"
-OUT="$(bash "$SCRIPT" --root "$r" --ref origin/main 2>/dev/null)"; RC=0
+OUT="$(bash "$SCRIPT" --root "$r" --ref origin/main 2>/dev/null)"
+RC=0
 bash "$SCRIPT" --root "$r" --ref origin/main >/dev/null 2>&1 || RC=$?
 assert_exit "case 25b: origin/<name> reads the committed file" 0 "$RC"
 assert_eq "case 25b: prints the committed home" "docs/conventions" "$OUT"
@@ -322,12 +342,14 @@ mkdir -p "$r/sub/docs/conventions"
 printf 'x\n' >"$r/sub/docs/conventions/x.md"
 { region "$(pointer docs/conventions)"; } >"$r/sub/AGENTS.md"
 sha="$(commit_all "$r")"
-OUT="$(bash "$SCRIPT" --root "$r/sub" --ref "$sha" 2>/dev/null)"; RC=0
+OUT="$(bash "$SCRIPT" --root "$r/sub" --ref "$sha" 2>/dev/null)"
+RC=0
 bash "$SCRIPT" --root "$r/sub" --ref "$sha" >/dev/null 2>&1 || RC=$?
 assert_exit "case 25h: --ref with a --root below the toplevel reads that directory's file" 0 "$RC"
 assert_eq "case 25h: prints the home" "docs/conventions" "$OUT"
 
-OUT="$({ region "$(pointer docs/conventions)"; } | bash "$SCRIPT" - 2>/dev/null)"; RC=0
+OUT="$({ region "$(pointer docs/conventions)"; } | bash "$SCRIPT" - 2>/dev/null)"
+RC=0
 { region "$(pointer docs/conventions)"; } | bash "$SCRIPT" - >/dev/null 2>&1 || RC=$?
 assert_exit "case 26a: stdin region resolves" 0 "$RC"
 assert_eq "case 26a: prints the home" "docs/conventions" "$OUT"
@@ -366,7 +388,8 @@ assert_exit "case 27d: declined beside a pointer is a FAIL" 3 "$RC"
 r="$(mkrepo toplevel)"
 mkdir -p "$r/packages/app"
 { region "$(pointer docs/conventions)"; } >"$r/AGENTS.md"
-OUT="$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$r/packages/app" bash "$SCRIPT" 2>/dev/null)"; RC=0
+OUT="$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$r/packages/app" bash "$SCRIPT" 2>/dev/null)"
+RC=0
 (cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$r/packages/app" bash "$SCRIPT" >/dev/null 2>&1) || RC=$?
 assert_exit "case 28a: CLAUDE_PROJECT_DIR in a subdirectory reads the toplevel's file" 0 "$RC"
 assert_eq "case 28a: prints the toplevel's home" "docs/conventions" "$OUT"
@@ -409,7 +432,8 @@ assert_exit "case 30c: a symlink out of the repository exits 3" 3 "$RC"
 r="$(mkrepo symlinked-root)"
 { region "$(pointer docs/conventions)"; } >"$r/AGENTS.md"
 ln -s "$r" "$TEST_TMPDIR/root-link"
-OUT="$(bash "$SCRIPT" --root "$TEST_TMPDIR/root-link" 2>/dev/null)"; RC=0
+OUT="$(bash "$SCRIPT" --root "$TEST_TMPDIR/root-link" 2>/dev/null)"
+RC=0
 bash "$SCRIPT" --root "$TEST_TMPDIR/root-link" >/dev/null 2>&1 || RC=$?
 assert_exit "case 30d: a symlinked --root with a real home resolves" 0 "$RC"
 assert_eq "case 30d: prints the home" "docs/conventions" "$OUT"

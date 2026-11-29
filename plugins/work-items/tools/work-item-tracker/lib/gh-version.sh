@@ -34,8 +34,8 @@ wit_gh_has_native_surface() {
   major="${raw%%.*}"
   minor="${raw#*.}"
   [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
-  ((major > WIT_GH_NATIVE_SURFACE_MAJOR ||
-    (major == WIT_GH_NATIVE_SURFACE_MAJOR && minor >= WIT_GH_NATIVE_SURFACE_MINOR)))
+  ((major > WIT_GH_NATIVE_SURFACE_MAJOR || (\
+  major == WIT_GH_NATIVE_SURFACE_MAJOR && minor >= WIT_GH_NATIVE_SURFACE_MINOR)))
 }
 
 wit_gh_has_issue_artifact() {

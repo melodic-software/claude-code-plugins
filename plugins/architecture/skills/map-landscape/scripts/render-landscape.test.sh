@@ -87,8 +87,8 @@ assert_contains "structurizr: the External tag has a style to render through" "$
 
 for sys in acme_web_ui acme_billing_api acme_design_tokens actions_checkout; do
   case "$md$dsl" in
-  *"$sys"*) pass "dialects: $sys appears in both" ;;
-  *) fail "dialects: $sys appears in both" "missing" ;;
+    *"$sys"*) pass "dialects: $sys appears in both" ;;
+    *) fail "dialects: $sys appears in both" "missing" ;;
   esac
 done
 

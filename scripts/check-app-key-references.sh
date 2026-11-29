@@ -2,11 +2,11 @@
 set -euo pipefail
 
 case "${1:-}" in
-'' | --check) ;;
-*)
-  printf 'usage: %s [--check]\n' "${0##*/}" >&2
-  exit 2
-  ;;
+  '' | --check) ;;
+  *)
+    printf 'usage: %s [--check]\n' "${0##*/}" >&2
+    exit 2
+    ;;
 esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2

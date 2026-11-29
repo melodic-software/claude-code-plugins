@@ -159,8 +159,8 @@ strip_trailing_punct() {
   local s="$1"
   while true; do
     case "$s" in
-    *[[:punct:]]) s="${s%?}" ;;
-    *) break ;;
+      *[[:punct:]]) s="${s%?}" ;;
+      *) break ;;
     esac
   done
   printf '%s' "$s"
@@ -178,32 +178,32 @@ fixture_missing() {
 while IFS="$US" read -r kind a b c; do
   [[ -z "$kind" ]] && continue
   case "$kind" in
-  FAIL) err "$a" ;;
-  WARN) warn "$a" ;;
-  FILE)
-    if [[ "$c" == /* || "$c" =~ ^[A-Za-z]: || "/$c/" == *"/../"* ]]; then
-      err "$a: $b: files entry \"$c\" escapes the documented fixture roots (absolute path or '..' component) — fixtures must live under the skill or evals directory (Q4)"
-    else
-      set_fixture_roots "$a"
-      if fixture_missing "$c"; then
-        err "$a: $b: files entry \"$c\" not found under $skill_dir/ or $evals_dir/ — a case whose fixtures cannot be found cannot be exercised (Q4)"
+    FAIL) err "$a" ;;
+    WARN) warn "$a" ;;
+    FILE)
+      if [[ "$c" == /* || "$c" =~ ^[A-Za-z]: || "/$c/" == *"/../"* ]]; then
+        err "$a: $b: files entry \"$c\" escapes the documented fixture roots (absolute path or '..' component) — fixtures must live under the skill or evals directory (Q4)"
+      else
+        set_fixture_roots "$a"
+        if fixture_missing "$c"; then
+          err "$a: $b: files entry \"$c\" not found under $skill_dir/ or $evals_dir/ — a case whose fixtures cannot be found cannot be exercised (Q4)"
+        fi
       fi
-    fi
-    ;;
-  PROSE)
-    c="$(strip_trailing_punct "$c")"
-    [[ -z "$c" ]] && continue
-    first="${c%%/*}"
-    if [[ "$c" == *"://"* ]] ||
-      [[ "$first" =~ ^[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}$ ]]; then
-      continue
-    fi
-    set_fixture_roots "$a"
-    if [[ "/$c/" == *"/../"* ]] || fixture_missing "$c"; then
-      warn "$a: $b: path-shaped token \"$c\" in prompt/expected_output resolves to no fixture under $skill_dir/ or $evals_dir/ while files is empty — add it to files, ship a fixture, or set narration: true (Q4)"
-    fi
-    ;;
-  *) err "internal: unrecognized lint line kind '$kind'" ;;
+      ;;
+    PROSE)
+      c="$(strip_trailing_punct "$c")"
+      [[ -z "$c" ]] && continue
+      first="${c%%/*}"
+      if [[ "$c" == *"://"* ]] ||
+        [[ "$first" =~ ^[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,}$ ]]; then
+        continue
+      fi
+      set_fixture_roots "$a"
+      if [[ "/$c/" == *"/../"* ]] || fixture_missing "$c"; then
+        warn "$a: $b: path-shaped token \"$c\" in prompt/expected_output resolves to no fixture under $skill_dir/ or $evals_dir/ while files is empty — add it to files, ship a fixture, or set narration: true (Q4)"
+      fi
+      ;;
+    *) err "internal: unrecognized lint line kind '$kind'" ;;
   esac
 done <<<"$LINT_OUT"
 

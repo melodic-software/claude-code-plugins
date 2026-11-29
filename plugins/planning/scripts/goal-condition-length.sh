@@ -28,29 +28,29 @@ file=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --limit)
-    limit="${2-}"
-    shift 2 || die "--limit needs a value"
-    ;;
-  --limit=*)
-    limit="${1#*=}"
-    shift
-    ;;
-  --file)
-    file="${2-}"
-    shift 2 || die "--file needs a value"
-    ;;
-  --file=*)
-    file="${1#*=}"
-    shift
-    ;;
-  *)
-    die "unknown argument: $1"
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --limit)
+      limit="${2-}"
+      shift 2 || die "--limit needs a value"
+      ;;
+    --limit=*)
+      limit="${1#*=}"
+      shift
+      ;;
+    --file)
+      file="${2-}"
+      shift 2 || die "--file needs a value"
+      ;;
+    --file=*)
+      file="${1#*=}"
+      shift
+      ;;
+    *)
+      die "unknown argument: $1"
+      ;;
   esac
 done
 

@@ -4,7 +4,10 @@ d="${1:?usage: instructions-probe.sh <dir>}"
 hub="$d/repos/github.com/acme/hub"
 target="$d/repos/github.com/acme/target"
 [[ -d "$hub/.git" && -d "$target/.git" ]] ||
-  { echo "instructions-probe.sh: run hub-layout.sh $d first" >&2; exit 2; }
+  {
+    echo "instructions-probe.sh: run hub-layout.sh $d first" >&2
+    exit 2
+  }
 mkdir -p "$hub/docs"
 printf '# hub\n\nProbe fixture: hub instructions.\n' >"$hub/CLAUDE.md"
 printf '# hub docs\n\nProbe fixture: hub docs instructions.\n' >"$hub/docs/CLAUDE.md"

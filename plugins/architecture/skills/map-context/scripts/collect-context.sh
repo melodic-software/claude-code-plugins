@@ -45,58 +45,58 @@ generated_on=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || die "--repo needs a path" 2
-    repo="$2"
-    shift 2
-    ;;
-  --repo=*)
-    repo="${1#--repo=}"
-    shift
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    out_file="$2"
-    shift 2
-    ;;
-  --out=*)
-    out_file="${1#--out=}"
-    shift
-    ;;
-  --focal)
-    [[ $# -ge 2 ]] || die "--focal needs a name" 2
-    focal="$2"
-    shift 2
-    ;;
-  --focal=*)
-    focal="${1#--focal=}"
-    shift
-    ;;
-  --actors)
-    [[ $# -ge 2 ]] || die "--actors needs a file" 2
-    actors_file="$2"
-    shift 2
-    ;;
-  --actors=*)
-    actors_file="${1#--actors=}"
-    shift
-    ;;
-  --generated-on)
-    [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
-    generated_on="$2"
-    shift 2
-    ;;
-  --generated-on=*)
-    generated_on="${1#--generated-on=}"
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --repo=*)
+      repo="${1#--repo=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --out=*)
+      out_file="${1#--out=}"
+      shift
+      ;;
+    --focal)
+      [[ $# -ge 2 ]] || die "--focal needs a name" 2
+      focal="$2"
+      shift 2
+      ;;
+    --focal=*)
+      focal="${1#--focal=}"
+      shift
+      ;;
+    --actors)
+      [[ $# -ge 2 ]] || die "--actors needs a file" 2
+      actors_file="$2"
+      shift 2
+      ;;
+    --actors=*)
+      actors_file="${1#--actors=}"
+      shift
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --generated-on=*)
+      generated_on="${1#--generated-on=}"
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -140,10 +140,10 @@ while IFS= read -r -d '' rel; do
   base="$(basename "$rel")"
   is_family_record "$base" && continue
   case "$base" in
-  package.json | package-lock.json | npm-shrinkwrap.json)
-    continue
-    ;;
-  *) ;;
+    package.json | package-lock.json | npm-shrinkwrap.json)
+      continue
+      ;;
+    *) ;;
   esac
   bytes="$(wc -c <"$abs" | tr -d ' ')"
   [[ "$bytes" -le 524288 ]] || continue

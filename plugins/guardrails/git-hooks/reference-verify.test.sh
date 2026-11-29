@@ -551,7 +551,10 @@ expect "--base judges every commit from the merge-base, pushed ones included" "1
 git -C "$REPO" checkout -q main
 expect "--base on a branch that adds nothing passes" "0|" "$(base_check origin/main)"
 expect "--base with no ref is a usage error" 2 \
-  "$(cd "$REPO" && bash "$CHECK" --base >/dev/null 2>&1 </dev/null; echo "$?")"
+  "$(
+    cd "$REPO" && bash "$CHECK" --base >/dev/null 2>&1 </dev/null
+    echo "$?"
+  )"
 
 new_repo
 git -C "$REPO" checkout -q -b several

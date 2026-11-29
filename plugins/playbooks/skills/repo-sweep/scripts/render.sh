@@ -10,9 +10,9 @@ usage() {
 }
 mode=${1-}
 case $mode in
---checklist) (($# == 3 || $# == 4)) || usage ;;
---page) (($# == 3)) || usage ;;
-*) usage ;;
+  --checklist) (($# == 3 || $# == 4)) || usage ;;
+  --page) (($# == 3)) || usage ;;
+  *) usage ;;
 esac
 catalog=$2
 recs=${4-}

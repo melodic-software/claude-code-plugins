@@ -115,8 +115,8 @@ render_fallback() {
   local url="$1" dest="$2" rdir meta r_url r_status r_title has_md rc=0
   [[ $RENDER_FALLBACK -eq 1 && "$DC_CFG_renderer" == firecrawl && $FIXTURE_SET -eq 0 ]] || return 1
   case "$G_REASON" in
-  fetch-failed | http-403 | http-429 | unexpected-content-type | no-content) ;;
-  *) return 1 ;;
+    fetch-failed | http-403 | http-429 | unexpected-content-type | no-content) ;;
+    *) return 1 ;;
   esac
   if [[ $PUBLIC_ONLY -eq 1 ]]; then
     url_parts "$url" || return 1
@@ -162,21 +162,21 @@ render_fallback() {
     return 1
   fi
   case "$(landed "$url" "$r_url")" in
-  off-origin)
-    rm -rf "$rdir"
-    G_STATUS="$r_status" G_REASON="redirected-off-origin"
-    return 1
-    ;;
-  off-path)
-    rm -rf "$rdir"
-    G_STATUS="$r_status" G_REASON="redirected-off-path"
-    return 1
-    ;;
-  same) ;;
-  *)
-    rm -rf "$rdir"
-    return 1
-    ;;
+    off-origin)
+      rm -rf "$rdir"
+      G_STATUS="$r_status" G_REASON="redirected-off-origin"
+      return 1
+      ;;
+    off-path)
+      rm -rf "$rdir"
+      G_STATUS="$r_status" G_REASON="redirected-off-path"
+      return 1
+      ;;
+    same) ;;
+    *)
+      rm -rf "$rdir"
+      return 1
+      ;;
   esac
   if [[ "$r_status" == 404 || "$r_status" == 410 ]]; then
     rm -rf "$rdir"
@@ -255,9 +255,9 @@ generic_read() {
     G_REASON="$(failure_reason)"
   else
     case "$(landed "$url" "$H_EFF")" in
-    off-origin) G_REASON="redirected-off-origin" ;;
-    off-path) G_REASON="redirected-off-path" ;;
-    *) ;;
+      off-origin) G_REASON="redirected-off-origin" ;;
+      off-path) G_REASON="redirected-off-path" ;;
+      *) ;;
     esac
   fi
   if [[ -n "$G_REASON" ]]; then

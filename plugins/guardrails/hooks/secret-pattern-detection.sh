@@ -46,16 +46,16 @@ TOOL="${HOOK_JQ_FIELDS[0]}"
 
 secret_path_allowlisted() {
   case "$1" in
-  *.claude/hooks/*) return 0 ;;
-  *settings.local.json) return 0 ;;
-  *CLAUDE.local.md) return 0 ;;
-  */.venv/* | .venv/*) return 0 ;;
-  */node_modules/* | node_modules/*) return 0 ;;
-  *.env.example | *.env.sample | *.env.template) return 0 ;;
-  *tests/fixtures/* | *tests/testdata/* | *Tests/fixtures/* | *Tests/testdata/*) return 0 ;;
-  *.claude/skills/*/context/*) return 0 ;;
-  *.claude/skills/*/completed/*) return 0 ;;
-  *) return 1 ;;
+    *.claude/hooks/*) return 0 ;;
+    *settings.local.json) return 0 ;;
+    *CLAUDE.local.md) return 0 ;;
+    */.venv/* | .venv/*) return 0 ;;
+    */node_modules/* | node_modules/*) return 0 ;;
+    *.env.example | *.env.sample | *.env.template) return 0 ;;
+    *tests/fixtures/* | *tests/testdata/* | *Tests/fixtures/* | *Tests/testdata/*) return 0 ;;
+    *.claude/skills/*/context/*) return 0 ;;
+    *.claude/skills/*/completed/*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -137,13 +137,13 @@ mcp_lane() {
 }
 
 case "$TOOL" in
-Write | Edit | NotebookEdit) ;;
-mcp__github__push_files | mcp__github__create_or_update_file | \
-  mcp__plugin_*_github__push_files | mcp__plugin_*_github__create_or_update_file)
-  mcp_lane
-  exit 0
-  ;;
-*) exit 0 ;;
+  Write | Edit | NotebookEdit) ;;
+  mcp__github__push_files | mcp__github__create_or_update_file | \
+    mcp__plugin_*_github__push_files | mcp__plugin_*_github__create_or_update_file)
+    mcp_lane
+    exit 0
+    ;;
+  *) exit 0 ;;
 esac
 
 FILE="${HOOK_JQ_FIELDS[1]}"
@@ -161,9 +161,9 @@ PROJECT_DIR=""
 if [[ -n "$spd_scope_root" ]]; then
   spd_keep=1
   case "$spd_scope_root" in
-  *//* | */./* | */../* | */. | */.. | *~*) spd_keep=0 ;;
-  /* | [A-Za-z]:/*) ;;
-  *) spd_keep=0 ;;
+    *//* | */./* | */../* | */. | */.. | *~*) spd_keep=0 ;;
+    /* | [A-Za-z]:/*) ;;
+    *) spd_keep=0 ;;
   esac
   spd_scope_root="${spd_scope_root%/}"
   if ((spd_keep)); then
@@ -202,18 +202,17 @@ if [[ -n "$spd_scope_root" ]]; then
 fi
 if [[ -n "$PROJECT_DIR" ]]; then
   case "$NORM_FILE" in
-  "$PROJECT_DIR"/*) ;;
-  *) exit 0 ;;
+    "$PROJECT_DIR"/*) ;;
+    *) exit 0 ;;
   esac
 fi
 
 secret_path_allowlisted "$ALLOW_FILE" && exit 0
 
-
 spd_win=0
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) spd_win=1 ;;
-*) ;;
+  msys* | cygwin* | win32) spd_win=1 ;;
+  *) ;;
 esac
 
 if ((BASH_VERSINFO[0] >= 4)); then
@@ -291,41 +290,41 @@ spd_temp_declines() {
   fi
   [[ "$chars" == *[!A-Za-z0-9._/:+,=@%-]* ]] && return 1
   case "$t" in
-  *//* | */./* | */../* | */. | */..) return 1 ;;
-  *) ;;
+    *//* | */./* | */../* | */. | */..) return 1 ;;
+    *) ;;
   esac
   full=$short
   shopt -q nocasematch && nocase=1
   shopt -s nocasematch
   while :; do
     if ((full)); then hook::_temp_root_candidates; else hook::_temp_root_candidates --no-drive; fi
-    if ((!short)); then
+    if ((! short)); then
       case "$t" in
-      */tmp/* | */temp/*) hit=1 ;;
-      *) ;;
+        */tmp/* | */temp/*) hit=1 ;;
+        *) ;;
       esac
     fi
     custom=0
     for cand in ${_HOOK_TEMP_CANDS[@]+"${_HOOK_TEMP_CANDS[@]}"}; do
       case "$cand" in
-      */tmp | */tmp/* | */temp | */temp/*) ;;
-      *) custom=1 ;;
+        */tmp | */tmp/* | */temp | */temp/*) ;;
+        *) custom=1 ;;
       esac
       ((hit)) && continue
       hook::normalize_path_to norm "$cand"
       norm="${norm%/}"
       [[ -n "$norm" && "$t" == "$norm"/* ]] && hit=1
     done
-    ((hit || full || !spd_win || !custom)) && break
+    ((hit || full || ! spd_win || ! custom)) && break
     full=1
   done
   ((nocase)) || shopt -u nocasematch
   ((hit)) || return 1
-  if ((spd_win && !full)); then hook::_temp_root_candidates; fi
+  if ((spd_win && ! full)); then hook::_temp_root_candidates; fi
   [[ -n "$r" ]] || return 1
   case "$r" in
-  *'$'* | *'`'* | *~* | *'*'* | *'?'* | *'['* | *//* | */./* | */../* | */. | */..) return 1 ;;
-  *) ;;
+    *'$'* | *'`'* | *~* | *'*'* | *'?'* | *'['* | *//* | */./* | */../* | */. | */..) return 1 ;;
+    *) ;;
   esac
   if ((spd_win)); then
     [[ "$r" == /?* || "$r" == [A-Za-z]:/?* ]] || return 1
@@ -348,8 +347,8 @@ spd_temp_declines() {
   hook::physical_path_to phys "$spd_ancestor" || return 1
   if ((short)); then
     case "${phys%/}$spd_sfx" in
-    *'$'* | *'`'* | *'~'* | *'*'* | *'?'* | *'['*) return 1 ;;
-    *) ;;
+      *'$'* | *'`'* | *'~'* | *'*'* | *'?'* | *'['*) return 1 ;;
+      *) ;;
     esac
   fi
   spd_under_temp "${phys%/}$spd_sfx"
@@ -357,10 +356,10 @@ spd_temp_declines() {
 spd_temp_declines "$FILE" && exit 0
 
 case "$TOOL" in
-Write) CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
-Edit) CONTENT="${HOOK_JQ_FIELDS[3]}" ;;
-NotebookEdit) CONTENT="${HOOK_JQ_FIELDS[4]}" ;;
-*) exit 0 ;;
+  Write) CONTENT="${HOOK_JQ_FIELDS[2]}" ;;
+  Edit) CONTENT="${HOOK_JQ_FIELDS[3]}" ;;
+  NotebookEdit) CONTENT="${HOOK_JQ_FIELDS[4]}" ;;
+  *) exit 0 ;;
 esac
 [[ -n "$CONTENT" ]] || exit 0
 
@@ -386,7 +385,6 @@ if [[ -z "$scan_out" ]]; then
   exit 0
 fi
 
-
 spd_et=""
 spd_exempt_target() {
   local t="$1"
@@ -398,8 +396,8 @@ spd_exempt_target() {
     [[ "$t" == /?* && "$t" != *\\* ]] || return 1
   fi
   case "$t" in
-  *//* | */./* | */../* | */. | */.. | *[$'\n\r']*) return 1 ;;
-  *) ;;
+    *//* | */./* | */../* | */. | */.. | *[$'\n\r']*) return 1 ;;
+    *) ;;
   esac
   spd_one_link "$t" || return 1
   spd_et="$t"

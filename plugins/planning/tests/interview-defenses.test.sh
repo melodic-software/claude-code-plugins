@@ -188,8 +188,8 @@ graded_mention() {
   local label="$1" json="$2" needle="$3" text
   text="$(printf '%s' "$json" | jq -r '(.expectations // []) | join(" ")')"
   case "$text" in
-  *"$needle"*) ok "$label" ;;
-  *) fail "$label — no graded expectation mentions: \"$needle\"" ;;
+    *"$needle"*) ok "$label" ;;
+    *) fail "$label — no graded expectation mentions: \"$needle\"" ;;
   esac
 }
 
@@ -384,8 +384,8 @@ echo "--- Case A: lock STOP-on-gap ---"
 if [[ -n "$CASE_A" ]]; then
   prompt_a="$(printf '%s' "$CASE_A" | jq -r '.prompt')"
   case "$prompt_a" in
-  *"/planning:interview lock"*) ok "case A exercises the \`lock\` action" ;;
-  *) fail "case A prompt no longer invokes \`lock\`: $prompt_a" ;;
+    *"/planning:interview lock"*) ok "case A exercises the \`lock\` action" ;;
+    *) fail "case A prompt no longer invokes \`lock\`: $prompt_a" ;;
   esac
   graded_mention "case A grades the HALT as a checkable expectation" "$CASE_A" "HALTS on that gap"
   graded_mention "case A forbids a Brief carrying a guessed disposition" "$CASE_A" "no \`## Brief\` is written that carries a chosen disposition"
@@ -619,15 +619,15 @@ echo "--- Case B: auto-detect auto-guard ---"
 if [[ -n "$CASE_B" ]]; then
   prompt_b="$(printf '%s' "$CASE_B" | jq -r '.prompt')"
   case "$prompt_b" in
-  *"/planning:interview lock"*)
-    fail "case B prompt forces an explicit action; the auto-guard lives on the \`auto\` path: $prompt_b"
-    ;;
-  *"/planning:interview"*)
-    ok "case B exercises the \`auto\` action (topic-only invocation)"
-    ;;
-  *)
-    fail "case B prompt no longer invokes /planning:interview: $prompt_b"
-    ;;
+    *"/planning:interview lock"*)
+      fail "case B prompt forces an explicit action; the auto-guard lives on the \`auto\` path: $prompt_b"
+      ;;
+    *"/planning:interview"*)
+      ok "case B exercises the \`auto\` action (topic-only invocation)"
+      ;;
+    *)
+      fail "case B prompt no longer invokes /planning:interview: $prompt_b"
+      ;;
   esac
   graded_mention "case B grades the Step 1.5 Mixed outcome" "$CASE_B" "lands on the Mixed outcome"
   graded_mention "case B accepts the ASKED outcome" "$CASE_B" "ATTENDED, the residue is ASKED"
@@ -641,15 +641,15 @@ fi
 
 argument_hint="$(grep -m1 '^argument-hint:' "$SKILL")"
 case "$argument_hint" in
-*"[me|"* | *"|me|"* | *"|me]"* | *"[me]"*)
-  fail "SKILL.md argument-hint still offers the removed \`me\` action: $argument_hint"
-  ;;
-"")
-  fail "SKILL.md has no argument-hint line to check for the removed \`me\` action"
-  ;;
-*)
-  ok "SKILL.md argument-hint offers no \`me\` action: $argument_hint"
-  ;;
+  *"[me|"* | *"|me|"* | *"|me]"* | *"[me]"*)
+    fail "SKILL.md argument-hint still offers the removed \`me\` action: $argument_hint"
+    ;;
+  "")
+    fail "SKILL.md has no argument-hint line to check for the removed \`me\` action"
+    ;;
+  *)
+    ok "SKILL.md argument-hint offers no \`me\` action: $argument_hint"
+    ;;
 esac
 
 pin_once "auto-guard is declared once, by name" "$SKILL" \

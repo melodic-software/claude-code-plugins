@@ -21,20 +21,20 @@ usage() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --strict)
-    STRICT=1
-    shift
-    ;;
-  -h | --help) usage ;;
-  -- | --all | --paths)
-    POSITIONAL+=("$1")
-    shift
-    break
-    ;;
-  *)
-    POSITIONAL+=("$1")
-    shift
-    ;;
+    --strict)
+      STRICT=1
+      shift
+      ;;
+    -h | --help) usage ;;
+    -- | --all | --paths)
+      POSITIONAL+=("$1")
+      shift
+      break
+      ;;
+    *)
+      POSITIONAL+=("$1")
+      shift
+      ;;
   esac
 done
 POSITIONAL+=("$@")
@@ -80,31 +80,31 @@ if ! gate_entry::classify ${POSITIONAL[@]+"${POSITIONAL[@]}"}; then
   usage
 fi
 case "$GE_MODE" in
-all)
-  mapfile -t targets < <(find plugins -path 'plugins/*/skills/*/SKILL.md' -type f 2>/dev/null | sort)
-  ;;
-paths)
-  targets=("${GE_PATHS[@]}")
-  ;;
-base)
-  changed=()
-  gate_entry::collect_changed changed "$GE_REF" -- 'plugins/'
-  for f in ${changed[@]+"${changed[@]}"}; do
-    case "$f" in
-    plugins/*/skills/*/SKILL.md)
-      rest_path="${f#plugins/}"
-      rest_path="${rest_path#*/skills/}"
-      [[ "$rest_path" == "${rest_path%%/*}/SKILL.md" ]] || continue
-      targets+=("$f")
-      ;;
-    *) ;;
-    esac
-  done
-  ;;
-*)
-  printf 'Error: unrecognized gate mode: %s\n' "$GE_MODE" >&2
-  gate_entry::finish 2
-  ;;
+  all)
+    mapfile -t targets < <(find plugins -path 'plugins/*/skills/*/SKILL.md' -type f 2>/dev/null | sort)
+    ;;
+  paths)
+    targets=("${GE_PATHS[@]}")
+    ;;
+  base)
+    changed=()
+    gate_entry::collect_changed changed "$GE_REF" -- 'plugins/'
+    for f in ${changed[@]+"${changed[@]}"}; do
+      case "$f" in
+        plugins/*/skills/*/SKILL.md)
+          rest_path="${f#plugins/}"
+          rest_path="${rest_path#*/skills/}"
+          [[ "$rest_path" == "${rest_path%%/*}/SKILL.md" ]] || continue
+          targets+=("$f")
+          ;;
+        *) ;;
+      esac
+    done
+    ;;
+  *)
+    printf 'Error: unrecognized gate mode: %s\n' "$GE_MODE" >&2
+    gate_entry::finish 2
+    ;;
 esac
 
 violations=0

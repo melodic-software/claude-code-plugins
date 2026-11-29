@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 bash "${here}/../fixtures/scaffold-guard.sh" src index.html
 mkdir -p src
-cat > index.html <<'HTML'
+cat >index.html <<'HTML'
 <!doctype html>
 <html lang="en">
   <head><link rel="stylesheet" href="src/app.css"><script src="src/app.js" defer></script></head>
@@ -16,7 +16,7 @@ cat > index.html <<'HTML'
   </body>
 </html>
 HTML
-cat > src/app.css <<'CSS'
+cat >src/app.css <<'CSS'
 .reveal { opacity: 0; transform: translateY(24px); }
 .reveal.is-visible { opacity: 1; transform: none; transition: opacity 600ms ease-out, transform 600ms ease-out; }
 .card { transition: transform 300ms ease-out; }
@@ -28,7 +28,7 @@ cat > src/app.css <<'CSS'
 .accordion-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 200ms ease-out; }
 .accordion[open] .accordion-panel { grid-template-rows: 1fr; }
 CSS
-cat > src/app.js <<'JS'
+cat >src/app.js <<'JS'
 const observer = new IntersectionObserver((entries) => {
   for (const entry of entries) if (entry.isIntersecting) entry.target.classList.add("is-visible");
 });

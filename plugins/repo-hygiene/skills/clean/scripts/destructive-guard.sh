@@ -78,60 +78,60 @@ argv_destructive() {
     [[ "$word" == "--apply" ]] && apply=1
     [[ "$base" =~ ^(${CLEAN_SCRIPT_NAMES})\.sh$ ]] && script=1
     case "$base" in
-    rm)
-      recursive=0 force=0
-      for ((j = i + 1; j < n; j++)); do
-        [[ "${w[j]}" =~ ^-[a-zA-Z]*[rR] || "${w[j]}" =~ ^--recursive(=.*)?$ ]] && recursive=1
-        [[ "${w[j]}" =~ ^-[a-zA-Z]*f || "${w[j]}" == --force ]] && force=1
-      done
-      ((recursive && force)) && return 0
-      ;;
-    Remove-Item)
-      for ((j = i + 1; j < n; j++)); do
-        [[ "${w[j]}" == -Recurse* ]] && return 0
-      done
-      ;;
-    git)
-      hook::git_resolve_subcommand "$i" "${w[@]}" || continue
-      sub="$HOOK_GIT_SUB"
-      rest=("${w[@]:HOOK_GIT_SUB_IDX+1}")
-      force=0
-      for word in "${rest[@]}"; do
-        [[ "$word" =~ ^-[a-zA-Z]*f || "$word" == --force ]] && force=1
-      done
-      case "$sub" in
-      clean)
-        ((force)) && return 0
+      rm)
+        recursive=0 force=0
+        for ((j = i + 1; j < n; j++)); do
+          [[ "${w[j]}" =~ ^-[a-zA-Z]*[rR] || "${w[j]}" =~ ^--recursive(=.*)?$ ]] && recursive=1
+          [[ "${w[j]}" =~ ^-[a-zA-Z]*f || "${w[j]}" == --force ]] && force=1
+        done
+        ((recursive && force)) && return 0
         ;;
-      worktree)
-        [[ "${rest[0]:-}" == remove ]] && ((force)) && return 0
-        ;;
-      branch)
-        for word in "${rest[@]}"; do
-          [[ "$word" =~ ^-[a-zA-Z]*[dD] || "$word" =~ ^--delete ]] && return 0
+      Remove-Item)
+        for ((j = i + 1; j < n; j++)); do
+          [[ "${w[j]}" == -Recurse* ]] && return 0
         done
         ;;
-      push)
-        del=0 dry=0
+      git)
+        hook::git_resolve_subcommand "$i" "${w[@]}" || continue
+        sub="$HOOK_GIT_SUB"
+        rest=("${w[@]:HOOK_GIT_SUB_IDX+1}")
+        force=0
         for word in "${rest[@]}"; do
-          [[ "$word" =~ ^--delete || "$word" =~ ^-[a-np-zA-Z]*d || "$word" =~ ^[+]?:. ]] && del=1
-          [[ "$word" == --dry-run || "$word" =~ ^-[a-np-zA-Z]*n[a-np-zA-Z]*$ ]] && dry=1
+          [[ "$word" =~ ^-[a-zA-Z]*f || "$word" == --force ]] && force=1
         done
-        ((del && !dry)) && return 0
-        ;;
-      reset)
-        [[ "${rest[0]:-}" == --hard ]] && return 0
-        ;;
-      checkout)
-        [[ "${rest[0]:-}" == -- ]] && return 0
-        ;;
-      stash)
-        [[ "${rest[0]:-}" == drop || "${rest[0]:-}" == clear ]] && return 0
+        case "$sub" in
+          clean)
+            ((force)) && return 0
+            ;;
+          worktree)
+            [[ "${rest[0]:-}" == remove ]] && ((force)) && return 0
+            ;;
+          branch)
+            for word in "${rest[@]}"; do
+              [[ "$word" =~ ^-[a-zA-Z]*[dD] || "$word" =~ ^--delete ]] && return 0
+            done
+            ;;
+          push)
+            del=0 dry=0
+            for word in "${rest[@]}"; do
+              [[ "$word" =~ ^--delete || "$word" =~ ^-[a-np-zA-Z]*d || "$word" =~ ^[+]?:. ]] && del=1
+              [[ "$word" == --dry-run || "$word" =~ ^-[a-np-zA-Z]*n[a-np-zA-Z]*$ ]] && dry=1
+            done
+            ((del && ! dry)) && return 0
+            ;;
+          reset)
+            [[ "${rest[0]:-}" == --hard ]] && return 0
+            ;;
+          checkout)
+            [[ "${rest[0]:-}" == -- ]] && return 0
+            ;;
+          stash)
+            [[ "${rest[0]:-}" == drop || "${rest[0]:-}" == clear ]] && return 0
+            ;;
+          *) ;;
+        esac
         ;;
       *) ;;
-      esac
-      ;;
-    *) ;;
     esac
   done
   ((script && apply)) && return 0
@@ -194,12 +194,12 @@ substitutions_to() {
   n=${#chars[@]}
   while ((i < n)); do
     ((hd && i >= hd_end)) && hd=0
-    while ((!hd && b < nb)); do
+    while ((! hd && b < nb)); do
       rest="${bodies[b]#* }"
       ((${rest%% *} <= i && ${bodies[b]%% *} < i)) || break
       b=$((b + 1))
     done
-    if ((!hd && b < nb)); then
+    if ((! hd && b < nb)); then
       start="${bodies[b]%% *}"
       if ((i >= start)); then
         rest="${bodies[b]#* }"
@@ -215,50 +215,50 @@ substitutions_to() {
     fi
     c="${chars[i]}"
     case "$c" in
-    '\')
-      i=$((i + 2))
-      continue
-      ;;
-    "'")
-      if ((!dq && !hd)); then
-        i=$((i + 1))
-        while ((i < n)) && [[ "${chars[i]}" != "'" ]]; do i=$((i + 1)); done
-      fi
-      ;;
-    '"')
-      ((hd)) || dq=$((!dq))
-      ;;
-    '$')
-      if ((dq || hd)) && [[ "${chars[i + 1]-}" == '(' ]]; then
-        subst_end_to j $((i + 2))
-        hook::_c_locale byte_slice_to s "$cmd" $((i + 2)) $((j - i - 2))
-        _st_out+=("$s")
-        i=$j
-      elif ((!dq && !hd)) && [[ "${chars[i + 1]-}" == "'" ]]; then
+      '\')
         i=$((i + 2))
-        while ((i < n)) && [[ "${chars[i]}" != "'" ]]; do
-          [[ "${chars[i]}" == '\' ]] && i=$((i + 1))
+        continue
+        ;;
+      "'")
+        if ((! dq && ! hd)); then
           i=$((i + 1))
-        done
-      fi
-      ;;
-    '`')
-      if ((dq || hd)); then
-        s=""
-        for ((i++; i < n; i++)); do
-          [[ "${chars[i]}" == '`' ]] && break
-          [[ "${chars[i]}" == '\' && "${chars[i + 1]-}" == [\$\`\\\"] ]] && i=$((i + 1))
-          s+="${chars[i]}"
-        done
-        _st_out+=("$s")
-      fi
-      ;;
-    '#')
-      if ((!dq && !hd)) && { ((i == 0)) || [[ "${chars[i - 1]}" == [[:space:]\;\&\|\(\)] ]]; }; then
-        while ((i + 1 < n)) && [[ "${chars[i + 1]}" != $'\n' ]]; do i=$((i + 1)); done
-      fi
-      ;;
-    *) ;;
+          while ((i < n)) && [[ "${chars[i]}" != "'" ]]; do i=$((i + 1)); done
+        fi
+        ;;
+      '"')
+        ((hd)) || dq=$((! dq))
+        ;;
+      '$')
+        if ((dq || hd)) && [[ "${chars[i + 1]-}" == '(' ]]; then
+          subst_end_to j $((i + 2))
+          hook::_c_locale byte_slice_to s "$cmd" $((i + 2)) $((j - i - 2))
+          _st_out+=("$s")
+          i=$j
+        elif ((! dq && ! hd)) && [[ "${chars[i + 1]-}" == "'" ]]; then
+          i=$((i + 2))
+          while ((i < n)) && [[ "${chars[i]}" != "'" ]]; do
+            [[ "${chars[i]}" == '\' ]] && i=$((i + 1))
+            i=$((i + 1))
+          done
+        fi
+        ;;
+      '`')
+        if ((dq || hd)); then
+          s=""
+          for ((i++; i < n; i++)); do
+            [[ "${chars[i]}" == '`' ]] && break
+            [[ "${chars[i]}" == '\' && "${chars[i + 1]-}" == [\$\`\\\"] ]] && i=$((i + 1))
+            s+="${chars[i]}"
+          done
+          _st_out+=("$s")
+        fi
+        ;;
+      '#')
+        if ((! dq && ! hd)) && { ((i == 0)) || [[ "${chars[i - 1]}" == [[:space:]\;\&\|\(\)] ]]; }; then
+          while ((i + 1 < n)) && [[ "${chars[i + 1]}" != $'\n' ]]; do i=$((i + 1)); done
+        fi
+        ;;
+      *) ;;
     esac
     i=$((i + 1))
   done
@@ -294,29 +294,29 @@ paren_close_to() {
       continue
     fi
     case "${chars[k]}" in
-    '#')
-      if [[ "${chars[k - 1]}" == [[:space:]\;\&\|\(\)] ]]; then
-        while ((k + 1 < n)) && [[ "${chars[k + 1]}" != $'\n' ]]; do k=$((k + 1)); done
-      fi
-      ;;
-    '\') k=$((k + 1)) ;;
-    "'")
-      k=$((k + 1))
-      while ((k < n)) && [[ "${chars[k]}" != "'" ]]; do k=$((k + 1)); done
-      ;;
-    '"')
-      k=$((k + 1))
-      while ((k < n)) && [[ "${chars[k]}" != '"' ]]; do
-        [[ "${chars[k]}" == '\' ]] && k=$((k + 1))
+      '#')
+        if [[ "${chars[k - 1]}" == [[:space:]\;\&\|\(\)] ]]; then
+          while ((k + 1 < n)) && [[ "${chars[k + 1]}" != $'\n' ]]; do k=$((k + 1)); done
+        fi
+        ;;
+      '\') k=$((k + 1)) ;;
+      "'")
         k=$((k + 1))
-      done
-      ;;
-    '(') depth=$((depth + 1)) ;;
-    ')')
-      depth=$((depth - 1))
-      ((depth)) || break
-      ;;
-    *) ;;
+        while ((k < n)) && [[ "${chars[k]}" != "'" ]]; do k=$((k + 1)); done
+        ;;
+      '"')
+        k=$((k + 1))
+        while ((k < n)) && [[ "${chars[k]}" != '"' ]]; do
+          [[ "${chars[k]}" == '\' ]] && k=$((k + 1))
+          k=$((k + 1))
+        done
+        ;;
+      '(') depth=$((depth + 1)) ;;
+      ')')
+        depth=$((depth - 1))
+        ((depth)) || break
+        ;;
+      *) ;;
     esac
     k=$((k + 1))
   done
@@ -328,16 +328,16 @@ shell_reads_stdin() {
   local n=$# i=0 s=0
   while ((i < n)); do
     case "${a[i]}" in
-    --)
-      i=$((i + 1))
-      break
-      ;;
-    -o | +o | -O | +O | --rcfile | --init-file) i=$((i + 2)) ;;
-    -* | +*)
-      [[ "${a[i]}" =~ ^-[A-Za-z]*s[A-Za-z]*$ ]] && s=1
-      i=$((i + 1))
-      ;;
-    *) break ;;
+      --)
+        i=$((i + 1))
+        break
+        ;;
+      -o | +o | -O | +O | --rcfile | --init-file) i=$((i + 2)) ;;
+      -* | +*)
+        [[ "${a[i]}" =~ ^-[A-Za-z]*s[A-Za-z]*$ ]] && s=1
+        i=$((i + 1))
+        ;;
+      *) break ;;
     esac
   done
   ((s || i >= n))
@@ -355,11 +355,11 @@ ssh_command_to() {
     [[ "$t" == -- ]] && break
     for ((k = 1; k < ${#t}; k++)); do
       case "${t:k:1}" in
-      [BbcDEeFIiJLlmOoPpQRSWw])
-        ((k + 1 < ${#t})) || i=$((i + 1))
-        break
-        ;;
-      *) ;;
+        [BbcDEeFIiJLlmOoPpQRSWw])
+          ((k + 1 < ${#t})) || i=$((i + 1))
+          break
+          ;;
+        *) ;;
       esac
     done
   done
@@ -386,17 +386,17 @@ stdin_script_reader() {
       :
     else
       case "$name" in
-      sudo | doas | env | timeout | nice | nohup | time | command | exec | stdbuf | setsid) wrapped=1 ;;
-      *) break ;;
+        sudo | doas | env | timeout | nice | nohup | time | command | exec | stdbuf | setsid) wrapped=1 ;;
+        *) break ;;
       esac
     fi
     i=$((i + 1))
   done
   ((i < n)) || return 1
   case "$name" in
-  bash | sh | zsh | dash | ksh | mksh) shell_reads_stdin "${w[@]:i+1}" ;;
-  ssh) ssh_command_to line "${w[@]:i+1}" && [[ -z "$line" ]] ;;
-  *) return 1 ;;
+    bash | sh | zsh | dash | ksh | mksh) shell_reads_stdin "${w[@]:i+1}" ;;
+    ssh) ssh_command_to line "${w[@]:i+1}" && [[ -z "$line" ]] ;;
+    *) return 1 ;;
   esac
 }
 
@@ -411,12 +411,12 @@ argv_segment() {
   local n=$# i j name line dec
   for ((j = 0; j < ${#ops[@]}; j++)); do
     case "${ops[j]}" in
-    '<<' | '<<-')
-      hd+=("$_gp_hd_seen")
-      _gp_hd_seen=$((_gp_hd_seen + 1))
-      ;;
-    '<<<') hs+=("${targets[j]}") ;;
-    *) ;;
+      '<<' | '<<-')
+        hd+=("$_gp_hd_seen")
+        _gp_hd_seen=$((_gp_hd_seen + 1))
+        ;;
+      '<<<') hs+=("${targets[j]}") ;;
+      *) ;;
     esac
   done
   _gp_prev=("$@")
@@ -429,23 +429,23 @@ argv_segment() {
   for ((i = 0; i < n; i++)); do
     shell_name_to name "${w[i]}"
     case "$name" in
-    eval)
-      guard_parse "${w[*]:i+1}"
-      break
-      ;;
-    ssh)
-      if ssh_command_to line "${w[@]:i+1}" && [[ -n "$line" ]]; then
-        guard_parse "$line"
+      eval)
+        guard_parse "${w[*]:i+1}"
         break
-      fi
-      ;;
-    bash | sh | zsh | dash | ksh | mksh | wsl)
-      if hook::shell_c_operand "${w[@]:i}"; then
-        guard_parse "$HOOK_SHELL_C_OPERAND"
-        break
-      fi
-      ;;
-    *) ;;
+        ;;
+      ssh)
+        if ssh_command_to line "${w[@]:i+1}" && [[ -n "$line" ]]; then
+          guard_parse "$line"
+          break
+        fi
+        ;;
+      bash | sh | zsh | dash | ksh | mksh | wsl)
+        if hook::shell_c_operand "${w[@]:i}"; then
+          guard_parse "$HOOK_SHELL_C_OPERAND"
+          break
+        fi
+        ;;
+      *) ;;
     esac
   done
   ((ARGV_HIT)) && return 0
@@ -478,13 +478,13 @@ script_segment() {
   base="${base##*/}"
   base="${base##*\\}"
   case "$base" in
-  bash | sh)
-    for ((i++; i < n; i++)); do [[ "${w[i]}" == -* ]] || break; done
-    base="${w[i]:-}"
-    base="${base##*/}"
-    base="${base##*\\}"
-    ;;
-  *) ;;
+    bash | sh)
+      for ((i++; i < n; i++)); do [[ "${w[i]}" == -* ]] || break; done
+      base="${w[i]:-}"
+      base="${base##*/}"
+      base="${base##*\\}"
+      ;;
+    *) ;;
   esac
   [[ "$base" =~ ^(${CLEAN_SCRIPT_NAMES})\.sh$ ]] && SCRIPT_HIT=1
   return 0
@@ -551,17 +551,17 @@ fi
 is_acknowledged() {
   local cmd="$1" tool="$2"
   case "$tool" in
-  Bash)
-    [[ "$cmd" == CLEAN_GUARD_ACK=1\ * ]]
-    ;;
-  PowerShell)
-    # shellcheck disable=SC2016  # literal `$env:` is the PowerShell spelling
-    local ps_ack_re='^[[:space:]]*\$env:CLEAN_GUARD_ACK[[:space:]]*=[[:space:]]*(1|'"'"'1'"'"'|"1")[[:space:]]*;'
-    [[ "$cmd" =~ $ps_ack_re ]]
-    ;;
-  *)
-    return 1
-    ;;
+    Bash)
+      [[ "$cmd" == CLEAN_GUARD_ACK=1\ * ]]
+      ;;
+    PowerShell)
+      # shellcheck disable=SC2016  # literal `$env:` is the PowerShell spelling
+      local ps_ack_re='^[[:space:]]*\$env:CLEAN_GUARD_ACK[[:space:]]*=[[:space:]]*(1|'"'"'1'"'"'|"1")[[:space:]]*;'
+      [[ "$cmd" =~ $ps_ack_re ]]
+      ;;
+    *)
+      return 1
+      ;;
   esac
 }
 
@@ -577,9 +577,9 @@ if command_is_destructive; then
   refresh_marker
   # shellcheck disable=SC2016  # literal `$env:` is the PowerShell spelling
   case "$TOOL" in
-  Bash) ack_form='CLEAN_GUARD_ACK=1 <command>' ;;
-  PowerShell) ack_form='$env:CLEAN_GUARD_ACK=1; <command>' ;;
-  *) ack_form='' ;;
+    Bash) ack_form='CLEAN_GUARD_ACK=1 <command>' ;;
+    PowerShell) ack_form='$env:CLEAN_GUARD_ACK=1; <command>' ;;
+    *) ack_form='' ;;
   esac
   {
     echo "BLOCKED by the clean skill's destructive guard (session-scoped skill hook)."

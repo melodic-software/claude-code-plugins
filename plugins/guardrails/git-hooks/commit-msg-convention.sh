@@ -7,8 +7,8 @@ msg_file="${1:-}"
 [ -f "$msg_file" ] || exit 0
 
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 resolver="$here/resolve-convention-pattern.sh"
 [ -f "$resolver" ] || resolver="$here/../hooks/resolve-convention-pattern.sh"
@@ -34,13 +34,13 @@ fi
 
 comment_char="$(git config --get core.commentChar 2>/dev/null || true)"
 case "$comment_char" in
-"" | auto) comment_char="#" ;;
-*) ;;
+  "" | auto) comment_char="#" ;;
+  *) ;;
 esac
 case "$(git config --get commit.cleanup 2>/dev/null || true)" in
-strip) strip=1 ;;
-verbatim | whitespace | scissors) strip=0 ;;
-*) if [ "${GIT_EDITOR:-}" = ":" ]; then strip=0; else strip=1; fi ;;
+  strip) strip=1 ;;
+  verbatim | whitespace | scissors) strip=0 ;;
+  *) if [ "${GIT_EDITOR:-}" = ":" ]; then strip=0; else strip=1; fi ;;
 esac
 
 cr="$(printf '\r')"
@@ -50,8 +50,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   [ -n "$line" ] || continue
   if [ "$strip" -eq 1 ]; then
     case "$line" in
-    "$comment_char"*) continue ;;
-    *) ;;
+      "$comment_char"*) continue ;;
+      *) ;;
     esac
   fi
   subject="$line"
@@ -61,8 +61,8 @@ done <"$msg_file"
 [ -n "$subject" ] || exit 0
 
 case "$subject" in
-"fixup! "* | "squash! "* | "amend! "* | "Merge "* | 'Revert "'*) exit 0 ;;
-*) ;;
+  "fixup! "* | "squash! "* | "amend! "* | "Merge "* | 'Revert "'*) exit 0 ;;
+  *) ;;
 esac
 
 grep -Eq -- "$subject_ere" <<EOF && exit 0
@@ -70,15 +70,15 @@ $subject
 EOF
 layer="$(sh "$resolver" --layer "$repo_root" subject_pattern 2>/dev/null)" || layer=""
 case "$layer" in
-docs/conventions/source-control.local.yaml)
-  owner="your personal convention"
-  fix="edit $layer, which only you read"
-  ;;
-*)
-  [ -n "$layer" ] || layer="the team convention file"
-  owner="the team convention"
-  fix="change it in $layer through a pull request"
-  ;;
+  docs/conventions/source-control.local.yaml)
+    owner="your personal convention"
+    fix="edit $layer, which only you read"
+    ;;
+  *)
+    [ -n "$layer" ] || layer="the team convention file"
+    owner="the team convention"
+    fix="change it in $layer through a pull request"
+    ;;
 esac
 {
   printf 'guardrails: the commit subject does not match %s.\n' "$owner"

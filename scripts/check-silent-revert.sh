@@ -123,35 +123,35 @@ attribute_file() {
     local binary_rc=0
     grep -q '^Binary files ' "$diff_out" || binary_rc=$?
     case "$binary_rc" in
-    0)
-      local binary_attr
-      binary_attr="$(git check-attr --source "$parent" binary -- "$file")" ||
-        die "git check-attr failed attributing $file at $parent"
-      case "$binary_attr" in
-      *': binary: set') ;;
-      *)
-        local old_blob new_blob blob_out
-        old_blob="$(git rev-parse --verify "${parent}:${file}" 2>/dev/null)" ||
-          die "could not resolve ${parent}:${file} after a Binary files header"
-        if ! new_blob="$(git rev-parse --verify "${commit}:${file}" 2>/dev/null)"; then
-          new_blob="$(git hash-object -w --stdin </dev/null)" ||
-            die "could not hash empty blob attributing $file in $commit"
-        fi
-        if [[ "$old_blob" != "$new_blob" ]]; then
-          blob_out="$(mktemp)" || die "mktemp failed"
-          run_attributing_git "$blob_out" \
-            "git diff failed attributing blobs of $file in $commit" \
-            diff --no-ext-diff --no-textconv --unified=0 --no-color \
-            --diff-algorithm=myers "$old_blob" "$new_blob"
-          append_deleted_ranges ranges "$blob_out"
-          print_added_lines "$blob_out" >>"$added_out"
-          rm -f "$blob_out"
-        fi
+      0)
+        local binary_attr
+        binary_attr="$(git check-attr --source "$parent" binary -- "$file")" ||
+          die "git check-attr failed attributing $file at $parent"
+        case "$binary_attr" in
+          *': binary: set') ;;
+          *)
+            local old_blob new_blob blob_out
+            old_blob="$(git rev-parse --verify "${parent}:${file}" 2>/dev/null)" ||
+              die "could not resolve ${parent}:${file} after a Binary files header"
+            if ! new_blob="$(git rev-parse --verify "${commit}:${file}" 2>/dev/null)"; then
+              new_blob="$(git hash-object -w --stdin </dev/null)" ||
+                die "could not hash empty blob attributing $file in $commit"
+            fi
+            if [[ "$old_blob" != "$new_blob" ]]; then
+              blob_out="$(mktemp)" || die "mktemp failed"
+              run_attributing_git "$blob_out" \
+                "git diff failed attributing blobs of $file in $commit" \
+                diff --no-ext-diff --no-textconv --unified=0 --no-color \
+                --diff-algorithm=myers "$old_blob" "$new_blob"
+              append_deleted_ranges ranges "$blob_out"
+              print_added_lines "$blob_out" >>"$added_out"
+              rm -f "$blob_out"
+            fi
+            ;;
+        esac
         ;;
-      esac
-      ;;
-    1) ;;
-    *) die "grep failed looking for a binary-files header attributing $file in $commit (exit $binary_rc)" ;;
+      1) ;;
+      *) die "grep failed looking for a binary-files header attributing $file in $commit (exit $binary_rc)" ;;
     esac
   fi
   rm -f "$diff_out"
@@ -624,10 +624,10 @@ parse_attribution_field() {
   field="${field%\]}"
   [[ -n "$field" ]] || die "empty attribution field in $INCIDENTS_FILE"
   case "$field" in
-  *, | ,* | *,,*)
-    die "malformed attribution field in $INCIDENTS_FILE (empty entry from a leading, trailing, or doubled comma)"
-    ;;
-  *) ;;
+    *, | ,* | *,,*)
+      die "malformed attribution field in $INCIDENTS_FILE (empty entry from a leading, trailing, or doubled comma)"
+      ;;
+    *) ;;
   esac
   local IFS=','
   for entry in $field; do
@@ -700,10 +700,10 @@ verify_known_incidents() {
     : >"$expected_file"
     if [[ -n "$attribution" ]]; then
       case "$expect" in
-      fires | clean) ;;
-      *)
-        die "row for $sha in $INCIDENTS_FILE records an attribution on a '$expect' row; only 'fires' and 'clean' rows may carry one"
-        ;;
+        fires | clean) ;;
+        *)
+          die "row for $sha in $INCIDENTS_FILE records an attribution on a '$expect' row; only 'fires' and 'clean' rows may carry one"
+          ;;
       esac
       parse_attribution_field "$attribution" >"$expected_file"
       sort -o "$expected_file" "$expected_file"
@@ -723,44 +723,44 @@ verify_known_incidents() {
     sort -o "$observed_file" "$observed_file"
 
     case "$expect" in
-    fires)
-      if [[ "$status" -ne 1 ]]; then
-        printf 'FAIL %s should fire and did not  (%s)\n' "${sha:0:9}" "$note"
-        printf '%s\n' "$out"
-        rc=1
-      elif [[ -n "$attribution" ]] && ! cmp -s "$expected_file" "$observed_file"; then
-        report_mismatch "${sha:0:9} fires, but NOT as recorded  ($note)" "attribution" \
-          "$expected_file" "$observed_file" "A row that fires for the wrong reason"
-        rc=1
-      elif [[ -n "$attribution" ]]; then
-        printf 'ok   %s fires as recorded, %s attribution(s) reproduced exactly  (%s)\n' \
-          "${sha:0:9}" "$(wc -l <"$expected_file" | tr -d '[:space:]')" "$note"
-      else
-        printf 'ok   %s fires as recorded  (%s)\n' "${sha:0:9}" "$note"
-      fi
-      ;;
-    clean)
-      if [[ "$status" -ne 0 ]]; then
-        printf 'FAIL %s should stay clean and fired  (%s)\n' "${sha:0:9}" "$note"
-        printf '%s\n' "$out"
-        rc=1
-      elif [[ -n "$attribution" ]]; then
-        largest_attributions "$all_attr_file" >"$observed_file"
-        sort -o "$observed_file" "$observed_file"
-        if ! cmp -s "$expected_file" "$observed_file"; then
-          report_mismatch "${sha:0:9} stays clean, but NOT as recorded  ($note)" \
-            "largest sub-threshold attribution" "$expected_file" "$observed_file" \
-            "A clean row whose figure has moved"
+      fires)
+        if [[ "$status" -ne 1 ]]; then
+          printf 'FAIL %s should fire and did not  (%s)\n' "${sha:0:9}" "$note"
+          printf '%s\n' "$out"
           rc=1
+        elif [[ -n "$attribution" ]] && ! cmp -s "$expected_file" "$observed_file"; then
+          report_mismatch "${sha:0:9} fires, but NOT as recorded  ($note)" "attribution" \
+            "$expected_file" "$observed_file" "A row that fires for the wrong reason"
+          rc=1
+        elif [[ -n "$attribution" ]]; then
+          printf 'ok   %s fires as recorded, %s attribution(s) reproduced exactly  (%s)\n' \
+            "${sha:0:9}" "$(wc -l <"$expected_file" | tr -d '[:space:]')" "$note"
         else
-          printf 'ok   %s stays clean as recorded, largest sub-threshold attribution reproduced exactly  (%s)\n' \
-            "${sha:0:9}" "$note"
+          printf 'ok   %s fires as recorded  (%s)\n' "${sha:0:9}" "$note"
         fi
-      else
-        printf 'ok   %s stays clean as recorded  (%s)\n' "${sha:0:9}" "$note"
-      fi
-      ;;
-    *) die "unknown expectation '$expect' in $INCIDENTS_FILE" ;;
+        ;;
+      clean)
+        if [[ "$status" -ne 0 ]]; then
+          printf 'FAIL %s should stay clean and fired  (%s)\n' "${sha:0:9}" "$note"
+          printf '%s\n' "$out"
+          rc=1
+        elif [[ -n "$attribution" ]]; then
+          largest_attributions "$all_attr_file" >"$observed_file"
+          sort -o "$observed_file" "$observed_file"
+          if ! cmp -s "$expected_file" "$observed_file"; then
+            report_mismatch "${sha:0:9} stays clean, but NOT as recorded  ($note)" \
+              "largest sub-threshold attribution" "$expected_file" "$observed_file" \
+              "A clean row whose figure has moved"
+            rc=1
+          else
+            printf 'ok   %s stays clean as recorded, largest sub-threshold attribution reproduced exactly  (%s)\n' \
+              "${sha:0:9}" "$note"
+          fi
+        else
+          printf 'ok   %s stays clean as recorded  (%s)\n' "${sha:0:9}" "$note"
+        fi
+        ;;
+      *) die "unknown expectation '$expect' in $INCIDENTS_FILE" ;;
     esac
   done <"$INCIDENTS_FILE"
 
@@ -790,61 +790,61 @@ parse_incidents_file() {
     read -r kind sha path rest <<<"$line"
 
     case "$kind" in
-    '' | '#'*) continue ;;
-    fires | clean)
-      [[ "$sha" =~ ^[0-9a-f]{40}$ ]] ||
-        die "incident sha '$sha' in $INCIDENTS_FILE is not a full 40-character sha"
-      if [[ "$kind" = "fires" ]]; then
-        printf '%s\n' "$sha" >>"$fires_out"
-      fi
-      ;;
-    marker)
-      case "$line" in
-      *"$SEP"*) die "marker row for $sha in $INCIDENTS_FILE contains a control character" ;;
-      *) ;;
-      esac
-      [[ "$sha" =~ ^[0-9a-f]{40}$ ]] ||
-        die "marker row sha '$sha' in $INCIDENTS_FILE is not a full 40-character sha"
-      [[ -n "$path" ]] ||
-        die "marker row for $sha in $INCIDENTS_FILE records no path"
-      case "$path" in
-      \[*) die "marker row for $sha in $INCIDENTS_FILE has a disposition where its path should be" ;;
-      /* | [A-Za-z]:[/\\]* | \\*)
-        die "marker path '$path' for $sha in $INCIDENTS_FILE is absolute -- use a path relative to the repository root"
+      '' | '#'*) continue ;;
+      fires | clean)
+        [[ "$sha" =~ ^[0-9a-f]{40}$ ]] ||
+          die "incident sha '$sha' in $INCIDENTS_FILE is not a full 40-character sha"
+        if [[ "$kind" = "fires" ]]; then
+          printf '%s\n' "$sha" >>"$fires_out"
+        fi
         ;;
-      .. | ../* | */../* | */..)
-        die "marker path '$path' for $sha in $INCIDENTS_FILE escapes the repository with '..'"
-        ;;
-      :*)
-        die "marker path '$path' for $sha in $INCIDENTS_FILE uses pathspec magic -- a marker binds to one literal file path"
-        ;;
-      *[*?[]*)
-        die "marker path '$path' for $sha in $INCIDENTS_FILE contains a glob character -- a marker binds to one literal file path"
-        ;;
-      *) ;;
-      esac
+      marker)
+        case "$line" in
+          *"$SEP"*) die "marker row for $sha in $INCIDENTS_FILE contains a control character" ;;
+          *) ;;
+        esac
+        [[ "$sha" =~ ^[0-9a-f]{40}$ ]] ||
+          die "marker row sha '$sha' in $INCIDENTS_FILE is not a full 40-character sha"
+        [[ -n "$path" ]] ||
+          die "marker row for $sha in $INCIDENTS_FILE records no path"
+        case "$path" in
+          \[*) die "marker row for $sha in $INCIDENTS_FILE has a disposition where its path should be" ;;
+          /* | [A-Za-z]:[/\\]* | \\*)
+            die "marker path '$path' for $sha in $INCIDENTS_FILE is absolute -- use a path relative to the repository root"
+            ;;
+          .. | ../* | */../* | */..)
+            die "marker path '$path' for $sha in $INCIDENTS_FILE escapes the repository with '..'"
+            ;;
+          :*)
+            die "marker path '$path' for $sha in $INCIDENTS_FILE uses pathspec magic -- a marker binds to one literal file path"
+            ;;
+          *[*?[]*)
+            die "marker path '$path' for $sha in $INCIDENTS_FILE contains a glob character -- a marker binds to one literal file path"
+            ;;
+          *) ;;
+        esac
 
-      reason=""
-      marker="$rest"
-      if [[ "$rest" == \[* ]]; then
-        [[ "$rest" == \[*\]* ]] ||
-          die "unterminated disposition on the marker row for $sha in $INCIDENTS_FILE (no closing ']'): $rest"
-        local disposition="${rest%%\]*}"
-        disposition="${disposition#\[}"
-        grep -Eq '^not-restored:[[:space:]]*[^[:space:]]' <<<"$disposition" ||
-          die "disposition '[$disposition]' on the marker row for $sha in $INCIDENTS_FILE must be [not-restored: <non-empty reason>]"
-        reason="${disposition#not-restored:}"
-        reason="${reason#"${reason%%[![:space:]]*}"}"
-        marker="${rest#*\]}"
-        marker="${marker#"${marker%%[![:space:]]*}"}"
-      fi
-      [[ -n "$marker" ]] ||
-        die "marker row for $sha in $INCIDENTS_FILE records no marker text"
+        reason=""
+        marker="$rest"
+        if [[ "$rest" == \[* ]]; then
+          [[ "$rest" == \[*\]* ]] ||
+            die "unterminated disposition on the marker row for $sha in $INCIDENTS_FILE (no closing ']'): $rest"
+          local disposition="${rest%%\]*}"
+          disposition="${disposition#\[}"
+          grep -Eq '^not-restored:[[:space:]]*[^[:space:]]' <<<"$disposition" ||
+            die "disposition '[$disposition]' on the marker row for $sha in $INCIDENTS_FILE must be [not-restored: <non-empty reason>]"
+          reason="${disposition#not-restored:}"
+          reason="${reason#"${reason%%[![:space:]]*}"}"
+          marker="${rest#*\]}"
+          marker="${marker#"${marker%%[![:space:]]*}"}"
+        fi
+        [[ -n "$marker" ]] ||
+          die "marker row for $sha in $INCIDENTS_FILE records no marker text"
 
-      printf '%s%s%s%s%s%s%s\n' \
-        "$sha" "$SEP" "$path" "$SEP" "$reason" "$SEP" "$marker" >>"$markers_out"
-      ;;
-    *) die "unknown row kind '$kind' in $INCIDENTS_FILE" ;;
+        printf '%s%s%s%s%s%s%s\n' \
+          "$sha" "$SEP" "$path" "$SEP" "$reason" "$SEP" "$marker" >>"$markers_out"
+        ;;
+      *) die "unknown row kind '$kind' in $INCIDENTS_FILE" ;;
     esac
   done <"$INCIDENTS_FILE"
 }
@@ -858,13 +858,13 @@ marker_present() {
     mode="$(git ls-tree "$rev" -- "$path" 2>/dev/null)"
     mode="${mode%% *}"
     case "$mode" in
-    100644 | 100755) ;;
-    120000)
-      die "marker path '$path' is a symlink at $rev -- bind a marker to the file that holds the content"
-      ;;
-    *)
-      die "marker path '$path' is not a regular file at $rev (mode '${mode:-unreadable}') -- bind a marker to exactly one file"
-      ;;
+      100644 | 100755) ;;
+      120000)
+        die "marker path '$path' is a symlink at $rev -- bind a marker to the file that holds the content"
+        ;;
+      *)
+        die "marker path '$path' is not a regular file at $rev (mode '${mode:-unreadable}') -- bind a marker to exactly one file"
+        ;;
     esac
     content="$(git cat-file blob "${rev}:${path}" 2>/dev/null)" ||
       die "could not read '$path' at $rev"
@@ -880,9 +880,9 @@ marker_present() {
   grep -qF -e "$marker" <<<"$content"
   status=$?
   case "$status" in
-  0) return 0 ;;
-  1) return 1 ;;
-  *) die "grep failed (status $status) resolving a marker in $path at ${rev:-the working tree}" ;;
+    0) return 0 ;;
+    1) return 1 ;;
+    *) die "grep failed (status $status) resolving a marker in $path at ${rev:-the working tree}" ;;
   esac
 }
 
@@ -968,28 +968,28 @@ main() {
   [[ $# -ge 1 ]] || usage
 
   case "$1" in
-  --verify-known-incidents)
-    verify_known_incidents
-    exit $?
-    ;;
-  --verify-restoration)
-    [[ $# -le 2 ]] || usage
-    verify_restoration "${2:-}"
-    exit $?
-    ;;
-  --commit)
-    [[ $# -eq 2 ]] || usage
-    scan_commit "$2"
-    exit $?
-    ;;
-  -*) usage ;;
-  *) ;;
+    --verify-known-incidents)
+      verify_known_incidents
+      exit $?
+      ;;
+    --verify-restoration)
+      [[ $# -le 2 ]] || usage
+      verify_restoration "${2:-}"
+      exit $?
+      ;;
+    --commit)
+      [[ $# -eq 2 ]] || usage
+      scan_commit "$2"
+      exit $?
+      ;;
+    -*) usage ;;
+    *) ;;
   esac
 
   local range="$1"
   case "$range" in
-  *..*) ;;
-  *) die "expected a commit range like A..B, got '$range'" ;;
+    *..*) ;;
+    *) die "expected a commit range like A..B, got '$range'" ;;
   esac
 
   local commits

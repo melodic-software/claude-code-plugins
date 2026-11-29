@@ -22,30 +22,30 @@ cm_entry_args() {
   ARGS=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --json)
-      JSON=1
-      shift
-      ;;
-    --repo)
-      if [[ $# -lt 2 || -z "$2" ]]; then
-        echo "--repo needs a directory path" >&2
-        exit 2
-      fi
-      CM_REPO="$2"
-      shift 2
-      ;;
-    --user-file)
-      cm_set_user_file "$@" || exit 2
-      shift 2
-      ;;
-    --help | -h)
-      cm_usage_banner "$file" "$last"
-      exit 0
-      ;;
-    *)
-      ARGS+=("$1")
-      shift
-      ;;
+      --json)
+        JSON=1
+        shift
+        ;;
+      --repo)
+        if [[ $# -lt 2 || -z "$2" ]]; then
+          echo "--repo needs a directory path" >&2
+          exit 2
+        fi
+        CM_REPO="$2"
+        shift 2
+        ;;
+      --user-file)
+        cm_set_user_file "$@" || exit 2
+        shift 2
+        ;;
+      --help | -h)
+        cm_usage_banner "$file" "$last"
+        exit 0
+        ;;
+      *)
+        ARGS+=("$1")
+        shift
+        ;;
     esac
   done
 }
@@ -66,18 +66,18 @@ cm_abs_forwarded_args() {
   CM_NORMALIZED_ARGS=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --)
-      CM_NORMALIZED_ARGS+=("$@")
-      break
-      ;;
-    --scope-file | --ladder | --config | --scope-json)
-      if [[ $# -ge 2 ]]; then
-        CM_NORMALIZED_ARGS+=("$1" "$(cm_abs_path "$2")")
-        shift 2
-        continue
-      fi
-      ;;
-    *) ;;
+      --)
+        CM_NORMALIZED_ARGS+=("$@")
+        break
+        ;;
+      --scope-file | --ladder | --config | --scope-json)
+        if [[ $# -ge 2 ]]; then
+          CM_NORMALIZED_ARGS+=("$1" "$(cm_abs_path "$2")")
+          shift 2
+          continue
+        fi
+        ;;
+      *) ;;
     esac
     CM_NORMALIZED_ARGS+=("$1")
     shift

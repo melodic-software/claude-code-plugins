@@ -18,15 +18,15 @@ EOF
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-"") ;;
-*)
-  echo "ERROR: unknown argument '$1'" >&2
-  exit 2
-  ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  "") ;;
+  *)
+    echo "ERROR: unknown argument '$1'" >&2
+    exit 2
+    ;;
 esac
 
 if ! command -v jq >/dev/null 2>&1; then

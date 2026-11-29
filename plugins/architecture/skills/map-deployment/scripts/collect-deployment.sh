@@ -44,37 +44,37 @@ containers_file=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || die "--repo needs a path" 2
-    repo="$2"
-    shift 2
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    out_file="$2"
-    shift 2
-    ;;
-  --generated-on)
-    [[ $# -ge 2 ]] || die "--generated-on needs a value" 2
-    generated_on="$2"
-    shift 2
-    ;;
-  --live)
-    live=1
-    shift
-    ;;
-  --containers)
-    [[ $# -ge 2 ]] || die "--containers needs a path" 2
-    containers_file="$2"
-    shift 2
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a value" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --live)
+      live=1
+      shift
+      ;;
+    --containers)
+      [[ $# -ge 2 ]] || die "--containers needs a path" 2
+      containers_file="$2"
+      shift 2
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -201,9 +201,9 @@ is_compose() {
   local base
   base="$(basename "$1")"
   case "$base" in
-  compose.yml | compose.yaml | docker-compose.yml | docker-compose.yaml) return 0 ;;
-  compose.*.yml | compose.*.yaml | docker-compose.*.yml | docker-compose.*.yaml) return 0 ;;
-  *) return 1 ;;
+    compose.yml | compose.yaml | docker-compose.yml | docker-compose.yaml) return 0 ;;
+    compose.*.yml | compose.*.yaml | docker-compose.*.yml | docker-compose.*.yaml) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -235,8 +235,8 @@ is_cfn_template() {
     return 0
   fi
   case "$file" in
-  *.json) grep -E -q '"Resources"[[:space:]]*:' "$file" ;;
-  *) grep -E -q '^Resources[[:space:]]*:' "$file" ;;
+    *.json) grep -E -q '"Resources"[[:space:]]*:' "$file" ;;
+    *) grep -E -q '^Resources[[:space:]]*:' "$file" ;;
   esac && grep -E -q '"?Type"?[[:space:]]*:[[:space:]]*"?AWS::[A-Za-z0-9]+::[A-Za-z0-9]+' "$file"
 }
 
@@ -250,12 +250,12 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] || continue
   base="$(basename "$rel")"
   case "$base" in
-  deployment.json | deployment.md | deployment.dsl) continue ;;
-  *) ;;
+    deployment.json | deployment.md | deployment.dsl) continue ;;
+    *) ;;
   esac
   case "$rel" in
-  .github/* | */.github/* | .gitlab/* | */.gitlab/* | .circleci/* | */.circleci/* | .azuredevops/* | .buildkite/* | .forgejo/* | .gitea/*) continue ;;
-  *) ;;
+    .github/* | */.github/* | .gitlab/* | */.gitlab/* | .circleci/* | */.circleci/* | .azuredevops/* | .buildkite/* | .forgejo/* | .gitea/*) continue ;;
+    *) ;;
   esac
   if is_compose "$rel"; then
     printf '%s\n' "$rel" >>"$TMP/compose.txt"
@@ -263,61 +263,61 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     continue
   fi
   case "$base" in
-  Chart.yaml | Chart.yml)
-    add_tool helm no "$rel"
-    continue
-    ;;
-  Pulumi.yaml | Pulumi.yml)
-    runtime="$(pulumi_runtime "$repo/$rel")"
-    if [[ "$runtime" == yaml ]]; then
-      printf '%s\n' "$rel" >>"$TMP/pulumi.txt"
-      add_tool pulumi-yaml yes "$rel"
-      if grep -q 'kubernetes:helm\.sh/' "$repo/$rel"; then
-        add_tool helm no "$rel (kubernetes:helm.sh)"
+    Chart.yaml | Chart.yml)
+      add_tool helm no "$rel"
+      continue
+      ;;
+    Pulumi.yaml | Pulumi.yml)
+      runtime="$(pulumi_runtime "$repo/$rel")"
+      if [[ "$runtime" == yaml ]]; then
+        printf '%s\n' "$rel" >>"$TMP/pulumi.txt"
+        add_tool pulumi-yaml yes "$rel"
+        if grep -q 'kubernetes:helm\.sh/' "$repo/$rel"; then
+          add_tool helm no "$rel (kubernetes:helm.sh)"
+        fi
+      else
+        add_tool pulumi no "$rel (runtime $runtime)"
       fi
-    else
-      add_tool pulumi no "$rel (runtime $runtime)"
-    fi
-    continue
-    ;;
-  Pulumi.*.yaml | Pulumi.*.yml)
-    printf '%s\n' "$rel" >>"$TMP/pulumi.txt"
-    continue
-    ;;
-  kustomization.yaml | kustomization.yml)
-    add_tool kustomize no "$rel"
-    continue
-    ;;
-  *.bicep | *.bicepparam)
-    printf '%s\n' "$rel" >>"$TMP/azure.txt"
-    add_tool bicep yes "$rel"
-    continue
-    ;;
-  *.tf | *.tfvars | *.tf.json | *.tfvars.json)
-    printf '%s\n' "$rel" >>"$TMP/tf.txt"
-    add_tool terraform yes "$rel"
-    if grep -E -q '^[[:space:]]*resource[[:space:]]+"?helm_release"?[[:space:]]|"helm_release"[[:space:]]*:' \
-      < <(awk 'BEGIN { RS = "\001" } { gsub(/\/\*([^*]|\*+[^*\/])*\*+\//, ""); print }' "$repo/$rel"); then
-      add_tool helm no "$rel (helm_release)"
-    fi
-    continue
-    ;;
-  *.json)
-    if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentTemplate' "$repo/$rel"; then
+      continue
+      ;;
+    Pulumi.*.yaml | Pulumi.*.yml)
+      printf '%s\n' "$rel" >>"$TMP/pulumi.txt"
+      continue
+      ;;
+    kustomization.yaml | kustomization.yml)
+      add_tool kustomize no "$rel"
+      continue
+      ;;
+    *.bicep | *.bicepparam)
       printf '%s\n' "$rel" >>"$TMP/azure.txt"
-      add_tool arm yes "$rel"
+      add_tool bicep yes "$rel"
       continue
-    fi
-    if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentParameters' "$repo/$rel"; then
-      printf '%s\n' "$rel" >>"$TMP/azure.txt"
+      ;;
+    *.tf | *.tfvars | *.tf.json | *.tfvars.json)
+      printf '%s\n' "$rel" >>"$TMP/tf.txt"
+      add_tool terraform yes "$rel"
+      if grep -E -q '^[[:space:]]*resource[[:space:]]+"?helm_release"?[[:space:]]|"helm_release"[[:space:]]*:' \
+        < <(awk 'BEGIN { RS = "\001" } { gsub(/\/\*([^*]|\*+[^*\/])*\*+\//, ""); print }' "$repo/$rel"); then
+        add_tool helm no "$rel (helm_release)"
+      fi
       continue
-    fi
-    if is_cfn_parameter_file "$repo/$rel"; then
-      printf '%s\n' "$rel" >>"$TMP/cfn.txt"
-      continue
-    fi
-    ;;
-  *) ;;
+      ;;
+    *.json)
+      if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentTemplate' "$repo/$rel"; then
+        printf '%s\n' "$rel" >>"$TMP/azure.txt"
+        add_tool arm yes "$rel"
+        continue
+      fi
+      if grep -E -i -q '"[$]schema"[[:space:]]*:[[:space:]]*"[^"]*deploymentParameters' "$repo/$rel"; then
+        printf '%s\n' "$rel" >>"$TMP/azure.txt"
+        continue
+      fi
+      if is_cfn_parameter_file "$repo/$rel"; then
+        printf '%s\n' "$rel" >>"$TMP/cfn.txt"
+        continue
+      fi
+      ;;
+    *) ;;
   esac
   if [[ "$base" == *.yml || "$base" == *.yaml || "$base" == *.json || "$base" == *.template ]] &&
     is_cfn_template "$repo/$rel"; then
@@ -326,18 +326,18 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     continue
   fi
   case "$rel" in
-  *.yml | *.yaml)
-    chart="$(dirname "$(dirname "$rel")")"
-    if [[ "$(basename "$(dirname "$rel")")" == templates && (-f "$repo/$chart/Chart.yaml" || -f "$repo/$chart/Chart.yml") ]]; then
-      continue
-    fi
-    if grep -E -q '^kind:[[:space:]]*(Deployment|StatefulSet|DaemonSet|Service|Ingress|CronJob|Job)[[:space:]]*$' "$repo/$rel" &&
-      grep -q '^apiVersion:' "$repo/$rel"; then
-      printf '%s\n' "$rel" >>"$TMP/k8s.txt"
-      add_tool kubernetes yes "$rel"
-    fi
-    ;;
-  *) ;;
+    *.yml | *.yaml)
+      chart="$(dirname "$(dirname "$rel")")"
+      if [[ "$(basename "$(dirname "$rel")")" == templates && (-f "$repo/$chart/Chart.yaml" || -f "$repo/$chart/Chart.yml") ]]; then
+        continue
+      fi
+      if grep -E -q '^kind:[[:space:]]*(Deployment|StatefulSet|DaemonSet|Service|Ingress|CronJob|Job)[[:space:]]*$' "$repo/$rel" &&
+        grep -q '^apiVersion:' "$repo/$rel"; then
+        printf '%s\n' "$rel" >>"$TMP/k8s.txt"
+        add_tool kubernetes yes "$rel"
+      fi
+      ;;
+    *) ;;
   esac
 done < <(git -C "$repo" ls-files)
 
@@ -358,17 +358,17 @@ env_of_compose() {
   base="${base%.yml}"
   base="${base%.yaml}"
   case "$base" in
-  docker-compose.* | compose.*)
-    printf '%s' "${base#*.}"
-    ;;
-  *)
-    dir="$(dirname "$rel")"
-    if [[ "$dir" == "." ]]; then
-      printf 'default'
-    else
-      basename "$dir"
-    fi
-    ;;
+    docker-compose.* | compose.*)
+      printf '%s' "${base#*.}"
+      ;;
+    *)
+      dir="$(dirname "$rel")"
+      if [[ "$dir" == "." ]]; then
+        printf 'default'
+      else
+        basename "$dir"
+      fi
+      ;;
   esac
 }
 

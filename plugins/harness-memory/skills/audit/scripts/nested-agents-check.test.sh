@@ -9,8 +9,8 @@ source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
 
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3 in: $2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3 in: $2" ;;
   esac
 }
 
@@ -38,7 +38,6 @@ commit_all() {
   }
 }
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_eq "--help exits 0" 0 "$rc"
@@ -51,7 +50,6 @@ mkdir -p "$NOREPO"
 rc=0
 (cd "$NOREPO" && GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$SCRIPT") >/dev/null 2>&1 || rc=$?
 assert_eq "outside a git repo exits 1" 1 "$rc"
-
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
@@ -91,12 +89,10 @@ rc=0
 (cd "$REPO" && bash "$SCRIPT" --check) >/dev/null 2>&1 || rc=$?
 assert_eq "--check exits 1 with a finding" 1 "$rc"
 
-
 printf '# Bare\n\nNo import here.\n' >"$REPO/bare/CLAUDE.md"
 commit_all "$REPO" "sibling without import"
 OUT=$(cd "$REPO" && bash "$SCRIPT" --count)
 assert_eq "a sibling CLAUDE.md with no import does not wire it" "1" "$OUT"
-
 
 printf '@AGENTS.md\n' >"$REPO/bare/CLAUDE.md"
 commit_all "$REPO" "add shim"
@@ -106,12 +102,10 @@ rc=0
 (cd "$REPO" && bash "$SCRIPT" --check) >/dev/null 2>&1 || rc=$?
 assert_eq "--check exits 0 when clean" 0 "$rc"
 
-
 mkdir -p "$REPO/untracked"
 printf 'untracked\n' >"$REPO/untracked/AGENTS.md"
 OUT=$(cd "$REPO" && bash "$SCRIPT" --count)
 assert_eq "untracked files are outside discovery" "0" "$OUT"
-
 
 ENTRY="$TEST_TMPDIR/entry"
 make_repo "$ENTRY"
@@ -133,7 +127,6 @@ assert_contains "a file no entry point imports is still a finding" "$OUT" "FAIL 
 OUT=$(cd "$ENTRY" && bash "$SCRIPT" --count)
 assert_eq "--count == 1 with three entry-point-wired files" "1" "$OUT"
 
-
 HOPS="$TEST_TMPDIR/hops"
 make_repo "$HOPS"
 mkdir -p "$HOPS/four" "$HOPS/five"
@@ -153,7 +146,6 @@ commit_all "$HOPS"
 OUT=$(cd "$HOPS" && bash "$SCRIPT")
 assert_not_contains "a fourth-hop AGENTS.md is wired" "$OUT" "four/AGENTS.md"
 assert_contains "a fifth-hop AGENTS.md is not loaded, so it is a finding" "$OUT" "FAIL [N1]: five/AGENTS.md"
-
 
 NATIVE="$TEST_TMPDIR/native"
 make_repo "$NATIVE"
@@ -176,7 +168,6 @@ rc=0
 (cd "$NATIVE" && bash "$SCRIPT" --check) >/dev/null 2>&1 || rc=$?
 assert_eq "--check exits 0 when only unblocked files remain" 0 "$rc"
 
-
 DOTC="$TEST_TMPDIR/dotclaude"
 make_repo "$DOTC"
 mkdir -p "$DOTC/blocked/.claude" "$DOTC/wired/.claude" "$DOTC/free"
@@ -193,7 +184,6 @@ assert_contains "a nested .claude/CLAUDE.md with no import is a finding" "$OUT" 
 assert_not_contains "a nested .claude/CLAUDE.md that imports it wires it" "$OUT" "wired/AGENTS.md"
 assert_not_contains "a directory with none of the three is not a finding" "$OUT" "free/AGENTS.md"
 
-
 OWNED="$TEST_TMPDIR/owned"
 make_repo "$OWNED"
 mkdir -p "$OWNED/.cursor" "$OWNED/.github"
@@ -208,7 +198,6 @@ OUT=$(cd "$OWNED" && bash "$SCRIPT")
 assert_not_contains "another tool's AGENTS.md is never a finding" "$OUT" ".cursor/AGENTS.md"
 OUT=$(cd "$OWNED" && bash "$SCRIPT" --count)
 assert_eq "and a Claude CLAUDE.md there is not an AGENTS.md finding either" "0" "$OUT"
-
 
 NONE="$TEST_TMPDIR/none"
 make_repo "$NONE"

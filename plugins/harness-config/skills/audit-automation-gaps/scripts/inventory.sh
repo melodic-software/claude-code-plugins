@@ -54,12 +54,12 @@ usage_error() {
 
 if [[ "$#" -gt 0 ]]; then
   case "$1" in
-  -h | --help)
-    [[ "$#" -eq 1 ]] || usage_error "$2"
-    usage
-    exit 0
-    ;;
-  *) usage_error "$1" ;;
+    -h | --help)
+      [[ "$#" -eq 1 ]] || usage_error "$2"
+      usage
+      exit 0
+      ;;
+    *) usage_error "$1" ;;
   esac
 fi
 
@@ -102,12 +102,12 @@ if [[ -n "$git_root" ]]; then
   root_real="$(pwd -P)"
   [[ "$start_dir" == "$root_real" ]] || project_settings="$start_dir/.claude/settings.json"
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32*)
-    local_settings="${project_settings%settings.json}settings.local.json"
-    ;;
-  *)
-    [[ -z "$main_root" || "$main_root" == "$root_real" ]] || local_settings="$main_root/.claude/settings.local.json"
-    ;;
+    msys* | cygwin* | win32*)
+      local_settings="${project_settings%settings.json}settings.local.json"
+      ;;
+    *)
+      [[ -z "$main_root" || "$main_root" == "$root_real" ]] || local_settings="$main_root/.claude/settings.local.json"
+      ;;
   esac
 fi
 
@@ -173,8 +173,8 @@ jq_num() {
   local program="$1" file="$2" out
   out="$("$jq_bin" -r "$program" "$file" 2>/dev/null)" || return 1
   case "$out" in
-  '' | *[!0-9]*) return 1 ;;
-  *) printf '%s' "$out" ;;
+    '' | *[!0-9]*) return 1 ;;
+    *) printf '%s' "$out" ;;
   esac
 }
 
@@ -198,23 +198,23 @@ count_dir() {
   local status="$1" dir="$2"
   shift 2
   case "$status" in
-  present) find0 "$dir" -- "$@" | count0 ;;
-  absent) printf '0' ;;
-  *) printf '%s' "$status" ;;
+    present) find0 "$dir" -- "$@" | count0 ;;
+    absent) printf '0' ;;
+    *) printf '%s' "$status" ;;
   esac
 }
 
 add_counts() {
   case "$1$2" in
-  *[!0-9]*) printf '%s+%s' "$1" "$2" ;;
-  *) printf '%s' "$(($1 + $2))" ;;
+    *[!0-9]*) printf '%s+%s' "$1" "$2" ;;
+    *) printf '%s' "$(($1 + $2))" ;;
   esac
 }
 
 scope_count() {
   case "$1" in
-  present | absent) printf '%s' "$2" ;;
-  *) printf '%s' "$1" ;;
+    present | absent) printf '%s' "$2" ;;
+    *) printf '%s' "$1" ;;
   esac
 }
 
@@ -241,7 +241,6 @@ count_frontmatter_hooks() {
 row() {
   printf '  %-20s %-12s %-11s %7s %9s %8s  %s\n' "$1" "$2" "$3" "$4" "$5" "$6" "$7"
 }
-
 
 shc_status=""
 shc_events=0
@@ -288,28 +287,28 @@ managed_policy_row() {
   settings_hook_counts "$base"
   base_status="$shc_status"
   case "$base_status" in
-  present)
-    read_any=1
-    [[ "$shc_events" -gt 0 ]] && declaring=$((declaring + 1))
-    handlers=$((handlers + shc_handlers))
-    ;;
-  absent) ;;
-  *) floor="$base_status" ;;
+    present)
+      read_any=1
+      [[ "$shc_events" -gt 0 ]] && declaring=$((declaring + 1))
+      handlers=$((handlers + shc_handlers))
+      ;;
+    absent) ;;
+    *) floor="$base_status" ;;
   esac
 
   case "$dropin_status" in
-  present)
-    while IFS= read -r -d '' f; do
-      [[ -n "$f" ]] || continue
-      drops+=("$f")
-    done < <(find0 "$dropin_dir" -- -maxdepth 1 -type f -name '*.json')
-    ;;
-  absent | not-probed) ;;
-  *)
-    probed_floor="$dropin_status"
-    [[ -n "$floor" ]] || floor="$dropin_status"
-    note "managed-settings.d exists at $dropin_dir but could not be traversed ($dropin_status), so how many drop-in files it holds is unknown to this run. They merge on top of managed-settings.json, so the managed policy in force may carry hooks nothing above accounts for, and the managed-policy row is a floor rather than a total."
-    ;;
+    present)
+      while IFS= read -r -d '' f; do
+        [[ -n "$f" ]] || continue
+        drops+=("$f")
+      done < <(find0 "$dropin_dir" -- -maxdepth 1 -type f -name '*.json')
+      ;;
+    absent | not-probed) ;;
+    *)
+      probed_floor="$dropin_status"
+      [[ -n "$floor" ]] || floor="$dropin_status"
+      note "managed-settings.d exists at $dropin_dir but could not be traversed ($dropin_status), so how many drop-in files it holds is unknown to this run. They merge on top of managed-settings.json, so the managed policy in force may carry hooks nothing above accounts for, and the managed-policy row is a floor rather than a total."
+      ;;
   esac
 
   for f in ${drops[@]+"${drops[@]}"}; do
@@ -386,8 +385,8 @@ frontmatter_row() {
   scanned="$(count0 <"$listfile")"
   if [[ "$scanned" -eq 0 ]]; then
     case "$scope_status" in
-    present | absent) row "$label" absent conditional 0 - - "$source_label" ;;
-    *) row "$label" "$scope_status" conditional - - - "$source_label" ;;
+      present | absent) row "$label" absent conditional 0 - - "$source_label" ;;
+      *) row "$label" "$scope_status" conditional - - - "$source_label" ;;
     esac
     return
   fi
@@ -407,8 +406,8 @@ agents_dir_status="$(dir_status .claude/agents)"
 hooks_dir_status="$(dir_status .claude/hooks)"
 for scope_pair in "skills:$skills_dir_status" "agents:$agents_dir_status" "hooks:$hooks_dir_status"; do
   case "${scope_pair#*:}" in
-  present | absent) ;;
-  *) note ".claude/${scope_pair%%:*} exists but could not be traversed (${scope_pair#*:}); whatever it holds is missing from the counts below, which are floors rather than totals for that scope." ;;
+    present | absent) ;;
+    *) note ".claude/${scope_pair%%:*} exists but could not be traversed (${scope_pair#*:}); whatever it holds is missing from the counts below, which are floors rather than totals for that scope." ;;
   esac
 done
 
@@ -447,7 +446,6 @@ fi
 plugin_hook_row
 frontmatter_row skill-frontmatter "$skill_list" "$skills_total SKILL.md" "$skills_dir_status"
 frontmatter_row subagent-frontmatter "$agent_list" "$agents_total agent definitions" "$agents_dir_status"
-
 
 hook_scripts="$(count_in_plugin_roots -type f -path '*/hooks/*' ! -name '*.json' ! -name '*.test.sh')"
 project_hook_scripts="$(count_dir "$hooks_dir_status" .claude/hooks -type f ! -name '*.json' ! -name '*.test.sh')"
@@ -499,7 +497,6 @@ printf '  mcp servers          %s across %s .mcp.json file(s)\n' "$mcp_servers" 
 printf '  hook scripts on disk %s in plugin hooks/ dirs, %s in .claude/hooks (+%s test scripts)\n' \
   "$hook_scripts" "$project_hook_scripts" "$hook_tests"
 
-
 ENABLED_ON_JQ='[(.enabledPlugins // {}) | to_entries[] | select(.value == true)] | length'
 ENABLED_OFF_JQ='[(.enabledPlugins // {}) | to_entries[] | select(.value == false)] | length'
 
@@ -544,7 +541,6 @@ if [[ -f .claude-plugin/marketplace.json && "$have_jq" -eq 1 ]]; then
   fi
 fi
 printf '  No effective enablement is computed here. Run /harness-ops:plugins-audit for the verdict.\n'
-
 
 note "A hook script on disk is not a wired hook: the Components counts are files present, and only the HANDLERS column counts entries a settings file or manifest actually registers."
 note "skill-frontmatter and subagent-frontmatter rows are conditional, so they are not part of the standing set: a skill's hooks register only once that skill is invoked, and a subagent's only while that subagent runs. Do not fold them into the always-on set."

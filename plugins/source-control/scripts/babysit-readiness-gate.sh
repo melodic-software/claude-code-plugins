@@ -71,35 +71,35 @@ require_value() {
 
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --comments-json | --checklist | --self | --extra-self | --repo)
-    require_value "$1" "${2:-}"
-    case "$1" in
-    --comments-json) COMMENTS_JSON="$2" ;;
-    --checklist) CHECKLIST="$2" ;;
-    --self) SELF_CSV="$2" ;;
-    --extra-self) EXTRA_SELF_CSV="$2" ;;
-    *) REPO_SLUG="$2" ;;
-    esac
-    shift 2
-    ;;
-  -*)
-    printf 'babysit-readiness-gate: unknown flag %q (use --help)\n' "$1" >&2
-    unproven bad-args 3
-    ;;
-  *)
-    if [[ -z "$PR_NUMBER" ]]; then
-      if [[ ! "$1" =~ ^[0-9]+$ ]]; then
-        printf 'babysit-readiness-gate: <pr> must be a number, got %q\n' "$1" >&2
+    -h | --help) usage ;;
+    --comments-json | --checklist | --self | --extra-self | --repo)
+      require_value "$1" "${2:-}"
+      case "$1" in
+        --comments-json) COMMENTS_JSON="$2" ;;
+        --checklist) CHECKLIST="$2" ;;
+        --self) SELF_CSV="$2" ;;
+        --extra-self) EXTRA_SELF_CSV="$2" ;;
+        *) REPO_SLUG="$2" ;;
+      esac
+      shift 2
+      ;;
+    -*)
+      printf 'babysit-readiness-gate: unknown flag %q (use --help)\n' "$1" >&2
+      unproven bad-args 3
+      ;;
+    *)
+      if [[ -z "$PR_NUMBER" ]]; then
+        if [[ ! "$1" =~ ^[0-9]+$ ]]; then
+          printf 'babysit-readiness-gate: <pr> must be a number, got %q\n' "$1" >&2
+          unproven bad-args 3
+        fi
+        PR_NUMBER="$1"
+      else
+        printf 'babysit-readiness-gate: unexpected argument %q\n' "$1" >&2
         unproven bad-args 3
       fi
-      PR_NUMBER="$1"
-    else
-      printf 'babysit-readiness-gate: unexpected argument %q\n' "$1" >&2
-      unproven bad-args 3
-    fi
-    shift
-    ;;
+      shift
+      ;;
   esac
 done
 

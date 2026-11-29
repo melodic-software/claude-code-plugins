@@ -24,7 +24,6 @@ ref_sha() {
   fi
 }
 
-
 assert_eq "trailing whitespace is stripped and internal runs collapse to one space" \
   "one two three" "$(run normalize --excerpt '  one   two
 three  ')"
@@ -67,7 +66,6 @@ assert_eq "surrounding emphasis markers are stripped, nested ones too" \
 assert_eq "an emphasis marker inside the excerpt is content and stays" \
   "a *b* c" "$(run normalize --excerpt 'a *b* c')"
 
-
 A=$(run anchor --excerpt 'some rule' --heading-path 'Rules')
 if [[ "$A" =~ ^e:[0-9a-f]{12}:[0-9a-f]{8}$ ]]; then
   pass "an excerpt anchor is e:<12hex>:<8hex>"
@@ -96,7 +94,6 @@ SENTINEL_EXPECTED=$(printf '\x00' | ref_sha)
 assert_eq "a surface with no heading above the excerpt uses the 0x00 sentinel" \
   "${SENTINEL_EXPECTED:0:8}" "${NO_HEADING##*:}"
 
-
 ID_AB=$(run finding-id --check p/s/c --claim claim.one --site 'a.md=s:' --site 'b.md=s:')
 ID_REVERSED=$(run finding-id --check p/s/c --claim claim.one --site 'b.md=s:' --site 'a.md=s:')
 assert_eq "1.4: site order does not change finding_id" "$ID_AB" "$ID_REVERSED"
@@ -112,7 +109,6 @@ assert_ne "1.7: renaming a surface changes an s: finding's id" "$ID_AB" "$ID_REN
 ID_OTHER_CLAIM=$(run finding-id --check p/s/c --claim claim.two --site 'a.md=s:' --site 'b.md=s:')
 assert_ne "a different claim is a different finding" "$ID_AB" "$ID_OTHER_CLAIM"
 
-
 G=$(run group-id --check p/s/c --claim claim.one)
 if [[ "$G" =~ ^g:[0-9a-f]{16}$ ]]; then
   pass "group/v1 is g:<16hex>"
@@ -121,7 +117,6 @@ else
 fi
 assert_eq "1.12: group does not depend on any site" "$G" "$(run group-id --check p/s/c --claim claim.one)"
 assert_ne "a different claim is a different group" "$G" "$(run group-id --check p/s/c --claim claim.two)"
-
 
 if ! command -v python3 >/dev/null 2>&1; then
   printf 'SKIP: python3 absent, the emitter guard cases do not run\n'
@@ -253,7 +248,6 @@ else
   assert_exit "and the real guard refuses the same record" 4 "$rc"
 fi
 
-
 if ! command -v python3 >/dev/null 2>&1; then
   printf 'SKIP: python3 absent, guarded-append cannot run its guard\n'
 else
@@ -355,7 +349,6 @@ else
   run guarded-append --run-dir "$GA_RUN" --epoch 2 >/dev/null 2>&1 || rc=$?
   assert_exit "guarded-append without --record exits 2" 2 "$rc"
 fi
-
 
 rc=0
 run >/dev/null 2>&1 || rc=$?

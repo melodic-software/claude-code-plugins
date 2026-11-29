@@ -88,11 +88,11 @@ gh_write() {
 wit_map_gh_error() {
   local err="$1"
   case "$err" in
-  *"Could not resolve"* | *"Not Found"* | *"HTTP 404"*) echo "$EX_NOT_FOUND" ;;
-  *"HTTP 401"* | *"HTTP 403"* | *"not logged in"* | *authentication*) echo "$EX_AUTH" ;;
-  *"rate limit"* | *"no such host"* | *"connection refused"* | *timeout* | *"network"*) echo "$EX_UNAVAILABLE" ;;
-  *maximum* | *"limit of"*) echo "$EX_CONFLICT" ;;
-  *) echo "$EX_INTERNAL" ;;
+    *"Could not resolve"* | *"Not Found"* | *"HTTP 404"*) echo "$EX_NOT_FOUND" ;;
+    *"HTTP 401"* | *"HTTP 403"* | *"not logged in"* | *authentication*) echo "$EX_AUTH" ;;
+    *"rate limit"* | *"no such host"* | *"connection refused"* | *timeout* | *"network"*) echo "$EX_UNAVAILABLE" ;;
+    *maximum* | *"limit of"*) echo "$EX_CONFLICT" ;;
+    *) echo "$EX_INTERNAL" ;;
   esac
 }
 
@@ -156,16 +156,16 @@ wit_gh_is_feature_unavailable() {
   local err="$1" owner="$2" repo="$3" number="$4" check_404="${5:-1}"
   [[ "$err" == *"rate limit"* ]] && return 1
   case "$err" in
-  *"HTTP 403"* | *"403 Forbidden"* | *"unknown command"* | *"unknown flag"* | *"doesn't exist on type"* | *"Cannot query field"*)
-    return 0
-    ;;
-  *"HTTP 404"* | *"Not Found"*)
-    [[ "$check_404" == "1" ]] && wit_gh_issue_exists "$owner" "$repo" "$number" && return 0
-    return 1
-    ;;
-  *)
-    return 1
-    ;;
+    *"HTTP 403"* | *"403 Forbidden"* | *"unknown command"* | *"unknown flag"* | *"doesn't exist on type"* | *"Cannot query field"*)
+      return 0
+      ;;
+    *"HTTP 404"* | *"Not Found"*)
+      [[ "$check_404" == "1" ]] && wit_gh_issue_exists "$owner" "$repo" "$number" && return 0
+      return 1
+      ;;
+    *)
+      return 1
+      ;;
   esac
 }
 
@@ -183,10 +183,10 @@ wit_gh_is_native_status_unavailable() {
   local err="$1" owner="$2" repo="$3" number="$4"
   [[ "$err" == *"rate limit"* ]] && return 1
   case "$err" in
-  *"HTTP 422"* | *"Unprocessable Entity"* | *"is not a valid status"* | *"unknown field"*)
-    return 0
-    ;;
-  *) ;;
+    *"HTTP 422"* | *"Unprocessable Entity"* | *"is not a valid status"* | *"unknown field"*)
+      return 0
+      ;;
+    *) ;;
   esac
   wit_gh_is_feature_unavailable "$err" "$owner" "$repo" "$number" 1
 }
@@ -314,16 +314,16 @@ wit_gh_mutate_relates() {
   fi
   # shellcheck disable=SC2016  # GraphQL variables, not bash expansions
   case "$mutation" in
-  addRelatesTo)
-    mutation_query='mutation($issueId:ID!,$relatedIssueId:ID!){addRelatesTo(input:{issueId:$issueId,relatedIssueId:$relatedIssueId}){issue{number} relatedIssue{number}}}'
-    ;;
-  removeRelatesTo)
-    mutation_query='mutation($issueId:ID!,$relatedIssueId:ID!){removeRelatesTo(input:{issueId:$issueId,relatedIssueId:$relatedIssueId}){issue{number} relatedIssue{number}}}'
-    ;;
-  *)
-    printf '%s: unsupported relates mutation: %s\n' "$verb" "$mutation" >&2
-    exit "$EX_INTERNAL"
-    ;;
+    addRelatesTo)
+      mutation_query='mutation($issueId:ID!,$relatedIssueId:ID!){addRelatesTo(input:{issueId:$issueId,relatedIssueId:$relatedIssueId}){issue{number} relatedIssue{number}}}'
+      ;;
+    removeRelatesTo)
+      mutation_query='mutation($issueId:ID!,$relatedIssueId:ID!){removeRelatesTo(input:{issueId:$issueId,relatedIssueId:$relatedIssueId}){issue{number} relatedIssue{number}}}'
+      ;;
+    *)
+      printf '%s: unsupported relates mutation: %s\n' "$verb" "$mutation" >&2
+      exit "$EX_INTERNAL"
+      ;;
   esac
   if ! wit_gh_capture write api graphql \
     -f query="$mutation_query" \
@@ -421,12 +421,12 @@ wit_parse_edge_args() {
   local other=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    "--$option")
-      [[ $# -ge 2 ]] || wit_usage_error "--$option needs a value"
-      other="$2"
-      shift 2
-      ;;
-    *) wit_usage_error "unknown argument: $1" ;;
+      "--$option")
+        [[ $# -ge 2 ]] || wit_usage_error "--$option needs a value"
+        other="$2"
+        shift 2
+        ;;
+      *) wit_usage_error "unknown argument: $1" ;;
     esac
   done
   [[ -n "$other" ]] || wit_usage_error "--$option is required"
@@ -509,12 +509,12 @@ wit_gh_load_status_trust() {
     then $g.status_trust | {trusted_actors, model, lanes_app}
     else "bad" end' <<<"$_WIT_GH_BINDING_JSON")"
   case "$WIT_GH_STATUS_TRUST" in
-  null) WIT_GH_STATUS_TRUST="" ;;
-  '"bad"')
-    echo "github: config.github.status_trust must set trusted_actors (a repo-relative path or standards:<owner>/<repo>:<path>), model (a repo-relative path) and lanes_app (a login)" >&2
-    exit "$EX_CONFIG"
-    ;;
-  *) ;;
+    null) WIT_GH_STATUS_TRUST="" ;;
+    '"bad"')
+      echo "github: config.github.status_trust must set trusted_actors (a repo-relative path or standards:<owner>/<repo>:<path>), model (a repo-relative path) and lanes_app (a login)" >&2
+      exit "$EX_CONFIG"
+      ;;
+    *) ;;
   esac
 }
 

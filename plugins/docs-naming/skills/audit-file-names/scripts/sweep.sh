@@ -30,33 +30,33 @@ PAIRS_FILE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --config)
-    shift
-    [[ $# -gt 0 ]] || die "--config needs a file"
-    CONFIG_FILE="$1"
-    ;;
-  --root)
-    shift
-    [[ $# -gt 0 ]] || die "--root needs a directory"
-    ROOT="$1"
-    ;;
-  --pairs)
-    shift
-    [[ $# -gt 0 ]] || die "--pairs needs a file or -"
-    PAIRS_FILE="$1"
-    ;;
-  --user-config)
-    shift
-    [[ $# -gt 0 ]] || die "--user-config needs a value"
-    export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    die "unknown argument '$1'"
-    ;;
+    --config)
+      shift
+      [[ $# -gt 0 ]] || die "--config needs a file"
+      CONFIG_FILE="$1"
+      ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || die "--root needs a directory"
+      ROOT="$1"
+      ;;
+    --pairs)
+      shift
+      [[ $# -gt 0 ]] || die "--pairs needs a file or -"
+      PAIRS_FILE="$1"
+      ;;
+    --user-config)
+      shift
+      [[ $# -gt 0 ]] || die "--user-config needs a value"
+      export CLAUDE_PLUGIN_OPTION_FILE_NAMES="$1"
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument '$1'"
+      ;;
   esac
   shift
 done
@@ -93,8 +93,8 @@ while [[ "$i" -lt "$tier_count" ]]; do
   tforms="$(cfg ".file_names.tiers[$i].forms")"
   tlayer="$(cfg ".file_names.tiers[$i]._layer")"
   case "$tlayer" in
-  user-global | userConfig | personal-override) tauth=0 ;;
-  *) tauth=1 ;;
+    user-global | userConfig | personal-override) tauth=0 ;;
+    *) tauth=1 ;;
   esac
   matched=0
   while IFS= read -r glob; do
@@ -172,15 +172,15 @@ classify_forms() {
 
 action_for() {
   case "$1" in
-  all) printf 'edit' ;;
-  none) printf 'report' ;;
-  links-and-paths)
-    case "$2" in
-    md-link | backtick-path | raw-url | github-url) printf 'edit' ;;
+    all) printf 'edit' ;;
+    none) printf 'report' ;;
+    links-and-paths)
+      case "$2" in
+        md-link | backtick-path | raw-url | github-url) printf 'edit' ;;
+        *) printf 'report' ;;
+      esac
+      ;;
     *) printf 'report' ;;
-    esac
-    ;;
-  *) printf 'report' ;;
   esac
 }
 
@@ -191,8 +191,8 @@ is_excluded_site() {
     eliteral="${entry#*:}"
     [[ "$efile" == "$1" ]] || continue
     case "$2" in
-    *"$eliteral"*) return 0 ;;
-    *) ;;
+      *"$eliteral"*) return 0 ;;
+      *) ;;
     esac
   done <<EOF
 $EXCLUDE_SITES
@@ -219,8 +219,8 @@ read_tier() {
 
 override_action() {
   case "$GENERATED" in
-  *" $file "*) action='regenerate' ;;
-  *) ;;
+    *" $file "*) action='regenerate' ;;
+    *) ;;
   esac
   if is_excluded_site "$file" "$text"; then action='skip'; fi
 }
@@ -261,16 +261,16 @@ while IFS="$(printf '\t')" read -r old _new; do
     read_hit "$hit"
     case "
 $seen" in
-    *"
+      *"
 $file:$lineno
 "*) stem_outside_basename "$text" || continue ;;
-    *) ;;
+      *) ;;
     esac
     read_tier
     action="$(action_for "$tforms" bare-stem)"
     case "$stem" in
-    *-* | *[0-9]*) ;;
-    *) [[ "$action" == "edit" ]] && action='review' ;;
+      *-* | *[0-9]*) ;;
+      *) [[ "$action" == "edit" ]] && action='review' ;;
     esac
     override_action
     printf 'REF\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$old" "$file" "$lineno" "bare-stem" "$tname" "$action" "$(trim "$text")"

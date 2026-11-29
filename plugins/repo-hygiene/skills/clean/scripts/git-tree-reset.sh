@@ -54,20 +54,20 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --dry-run) DRY_RUN=1 ;;
-  --apply) DRY_RUN=0 ;;
-  --force-default-branch) FORCE_DEFAULT=1 ;;
-  --include-deps) INCLUDE_DEPS=1 ;;
-  --include-secrets) INCLUDE_SECRETS=1 ;;
-  --allow-unpushed) ALLOW_UNPUSHED=1 ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "git-tree-reset.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
+    --dry-run) DRY_RUN=1 ;;
+    --apply) DRY_RUN=0 ;;
+    --force-default-branch) FORCE_DEFAULT=1 ;;
+    --include-deps) INCLUDE_DEPS=1 ;;
+    --include-secrets) INCLUDE_SECRETS=1 ;;
+    --allow-unpushed) ALLOW_UNPUSHED=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "git-tree-reset.sh: unknown arg '$1'" >&2
+      exit 2
+      ;;
   esac
   shift
 done

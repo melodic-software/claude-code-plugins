@@ -9,15 +9,15 @@ git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
 
-printf '.work/\n__pycache__/\n' > .gitignore
-printf '# textkit\n\nSmall text helpers.\n' > README.md
+printf '.work/\n__pycache__/\n' >.gitignore
+printf '# textkit\n\nSmall text helpers.\n' >README.md
 mkdir -p textkit tests
-: > textkit/__init__.py
+: >textkit/__init__.py
 git add .
 git commit -q -m "chore: scaffold textkit"
 git checkout -q -b feat/slugify
 
-cat > textkit/slug.py <<'PY'
+cat >textkit/slug.py <<'PY'
 import re
 
 
@@ -26,7 +26,7 @@ def slugify(text):
     return "-".join(words)
 PY
 
-cat > tests/test_slug.py <<'PY'
+cat >tests/test_slug.py <<'PY'
 import unittest
 
 from textkit.slug import slugify
@@ -43,7 +43,7 @@ PY
 git add -N textkit/slug.py tests/test_slug.py
 
 mkdir -p .work/slugify
-cat > .work/slugify/PLAN.md <<'MD'
+cat >.work/slugify/PLAN.md <<'MD'
 # slugify
 
 Approval: approved by the maintainer in the planning session

@@ -14,7 +14,10 @@ FAILED=0
 CASE_NUM=0
 EXPECTED_CASES=22
 
-pass() { CASE_NUM=$((CASE_NUM + 1)); printf 'PASS: %s\n' "$1"; }
+pass() {
+  CASE_NUM=$((CASE_NUM + 1))
+  printf 'PASS: %s\n' "$1"
+}
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   FAILED=$((FAILED + 1))

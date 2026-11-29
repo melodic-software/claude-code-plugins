@@ -79,15 +79,32 @@ rows_only=0
 limit=15
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help) usage; exit 0 ;;
-  --root)
-    [[ $# -ge 2 ]] || { echo "rule-inventory.sh: --root needs a directory" >&2; exit 2; }
-    root="$2"; shift ;;
-  --rows) rows_only=1 ;;
-  --limit)
-    [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || { echo "rule-inventory.sh: --limit needs a number" >&2; exit 2; }
-    limit="$2"; shift ;;
-  *) echo "rule-inventory.sh: unrecognized argument: $1" >&2; usage >&2; exit 2 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root)
+      [[ $# -ge 2 ]] || {
+        echo "rule-inventory.sh: --root needs a directory" >&2
+        exit 2
+      }
+      root="$2"
+      shift
+      ;;
+    --rows) rows_only=1 ;;
+    --limit)
+      [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || {
+        echo "rule-inventory.sh: --limit needs a number" >&2
+        exit 2
+      }
+      limit="$2"
+      shift
+      ;;
+    *)
+      echo "rule-inventory.sh: unrecognized argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
   shift
 done
@@ -108,7 +125,10 @@ if [[ ! -d "$root" ]] || ! cd -- "$root" 2>/dev/null; then
 fi
 root="$PWD"
 
-[[ -r "$ladder" ]] || { echo "rule-inventory.sh: ladder copy $ladder is not readable" >&2; exit 2; }
+[[ -r "$ladder" ]] || {
+  echo "rule-inventory.sh: ladder copy $ladder is not readable" >&2
+  exit 2
+}
 ladder_version="$(awk -F': *' '/^enforcement-ladder:/ {print $2; exit}' "$ladder")"
 rungs="$(awk '
   /^## / && seen { exit }
@@ -117,7 +137,10 @@ rungs="$(awk '
   /^[0-9]+\. \*\*`[a-z-]+`\*\*/ { id = $0; sub(/^[0-9]+\. \*\*`/, "", id); sub(/`.*/, "", id); print id "\t" tier "\t" name; next }
   /^\| `[a-z-]+` \|/ { id = $0; sub(/^\| `/, "", id); sub(/`.*/, "", id); print id "\t" tier "\t" name }
 ' "$ladder")"
-[[ -n "$rungs" ]] || { echo "rule-inventory.sh: no rung ids found in $ladder" >&2; exit 2; }
+[[ -n "$rungs" ]] || {
+  echo "rule-inventory.sh: no rung ids found in $ladder" >&2
+  exit 2
+}
 rung_map=" $(awk -F'\t' '{printf "%s:%s ", $1, $2}' <<<"$rungs")"
 
 work="$(mktemp -d)" || exit 2
@@ -179,8 +202,10 @@ emit_items() {
 }
 
 read_status() {
-  if [[ ! -e "$1" ]]; then echo absent
-  elif [[ ! -r "$1" ]]; then echo unreadable
+  if [[ ! -e "$1" ]]; then
+    echo absent
+  elif [[ ! -r "$1" ]]; then
+    echo unreadable
   else echo ok; fi
 }
 
@@ -191,11 +216,11 @@ if [[ ! -r "$resolve_home" ]]; then
 else
   h="$(bash "$resolve_home" --root "$root" 2>"$work/home.err")"
   case $? in
-  0) home="$h" ;;
-  1) ;;
-  4) skip="the repository declined a convention home" ;;
-  5) skip="no convention home applies to this root" ;;
-  *) skip="the convention home did not resolve ($(head -n 1 "$work/home.err"))" ;;
+    0) home="$h" ;;
+    1) ;;
+    4) skip="the repository declined a convention home" ;;
+    5) skip="no convention home applies to this root" ;;
+    *) skip="the convention home did not resolve ($(head -n 1 "$work/home.err"))" ;;
   esac
 fi
 decl="$home/harness-config.yaml"
@@ -205,57 +230,57 @@ if [[ -n "$skip" ]]; then
   status=skipped
 fi
 case "$status" in
-skipped) note "declared: not read, so no declared rows: $skip" ;;
-absent) note "declared: $decl absent, so no declared rows" ;;
-unreadable) note "declared: $decl unreadable" ;;
-*)
-  if ! command -v awk >/dev/null || [[ ! -r "$yaml_awk" ]]; then
-    note "declared: $decl not parsed (no YAML reader at $yaml_awk)"
-  elif ! flat="$(awk -f "$yaml_awk" "$decl")"; then
-    note "declared: $decl does not parse: ${flat#error	}"
-  else
-    n=0
-    while :; do
-      r="$(awk -F'\t' -v k="rule_inventory.declared.$n.rule" '$1 == k {print $2}' <<<"$flat")"
-      e="$(awk -F'\t' -v k="rule_inventory.declared.$n.enforcer" '$1 == k {print $2}' <<<"$flat")"
-      g="$(awk -F'\t' -v k="rule_inventory.declared.$n.rung" '$1 == k {print $2}' <<<"$flat")"
-      [[ -n "$r$e$g" ]] || break
-      if [[ "$g" == semgrep-rule ]]; then
-        note "declared: item $n names semgrep-rule, read as syntax-pattern-rule (renamed in ladder 3.0.0)"
-        g=syntax-pattern-rule
-      fi
-      if [[ -z "$r" || -z "$g" ]]; then
-        note "declared: item $n in $decl lacks a rule or a rung; skipped"
-      else
-        emit "$r" "${e:-declared in $decl}" "$g" "$r"
-      fi
-      n=$((n + 1))
-    done
-    note "declared: $decl read, $n item(s)"
-  fi
-  ;;
+  skipped) note "declared: not read, so no declared rows: $skip" ;;
+  absent) note "declared: $decl absent, so no declared rows" ;;
+  unreadable) note "declared: $decl unreadable" ;;
+  *)
+    if ! command -v awk >/dev/null || [[ ! -r "$yaml_awk" ]]; then
+      note "declared: $decl not parsed (no YAML reader at $yaml_awk)"
+    elif ! flat="$(awk -f "$yaml_awk" "$decl")"; then
+      note "declared: $decl does not parse: ${flat#error	}"
+    else
+      n=0
+      while :; do
+        r="$(awk -F'\t' -v k="rule_inventory.declared.$n.rule" '$1 == k {print $2}' <<<"$flat")"
+        e="$(awk -F'\t' -v k="rule_inventory.declared.$n.enforcer" '$1 == k {print $2}' <<<"$flat")"
+        g="$(awk -F'\t' -v k="rule_inventory.declared.$n.rung" '$1 == k {print $2}' <<<"$flat")"
+        [[ -n "$r$e$g" ]] || break
+        if [[ "$g" == semgrep-rule ]]; then
+          note "declared: item $n names semgrep-rule, read as syntax-pattern-rule (renamed in ladder 3.0.0)"
+          g=syntax-pattern-rule
+        fi
+        if [[ -z "$r" || -z "$g" ]]; then
+          note "declared: item $n in $decl lacks a rule or a rung; skipped"
+        else
+          emit "$r" "${e:-declared in $decl}" "$g" "$r"
+        fi
+        n=$((n + 1))
+      done
+      note "declared: $decl read, $n item(s)"
+    fi
+    ;;
 esac
 
 settings=".claude/settings.json"
 case "$(read_status "$settings")" in
-absent) note "settings: $settings absent" ;;
-unreadable) note "settings: $settings unreadable" ;;
-*)
-  if ! command -v jq >/dev/null; then
-    note "settings: $settings not read (jq is not on PATH)"
-  elif ! jq -e 'type == "object"' "$settings" >/dev/null 2>&1; then
-    note "settings: $settings is not a JSON object"
-  else
-    while IFS= read -r d; do emit "$d" "$settings permissions.deny" harness-setting "$d"; done \
-      < <(jq -r '(.permissions.deny // [])[] | strings' "$settings")
-    while IFS=$'\t' read -r ev m cond; do
-      emit "$ev $m${cond:+ if $cond}" "$settings hooks" action-guard "$m${cond:+ $cond}"
-    done < <(jq -r '(.hooks // {}) | to_entries[] | select(.key == "PreToolUse" or .key == "PermissionRequest")
+  absent) note "settings: $settings absent" ;;
+  unreadable) note "settings: $settings unreadable" ;;
+  *)
+    if ! command -v jq >/dev/null; then
+      note "settings: $settings not read (jq is not on PATH)"
+    elif ! jq -e 'type == "object"' "$settings" >/dev/null 2>&1; then
+      note "settings: $settings is not a JSON object"
+    else
+      while IFS= read -r d; do emit "$d" "$settings permissions.deny" harness-setting "$d"; done \
+        < <(jq -r '(.permissions.deny // [])[] | strings' "$settings")
+      while IFS=$'\t' read -r ev m cond; do
+        emit "$ev $m${cond:+ if $cond}" "$settings hooks" action-guard "$m${cond:+ $cond}"
+      done < <(jq -r '(.hooks // {}) | to_entries[] | select(.key == "PreToolUse" or .key == "PermissionRequest")
         | .key as $ev | (.value // [])[] | (.matcher // "*") as $m | (.hooks // [])[]
         | [$ev, $m, (.if // "")] | map(tostring | gsub("[\t\r\n]"; " ")) | join("\t")' "$settings")
-    note "settings: $settings read"
-  fi
-  ;;
+      note "settings: $settings read"
+    fi
+    ;;
 esac
 
 eco_n=0
@@ -265,16 +290,20 @@ for f in docs/conventions/ecosystems/*.yaml .claude/ecosystems/*.yaml; do
     note "ecosystems: $f is not read: docs/conventions/ecosystems/${f##*/} takes its place; delete it"
     continue
   fi
-  if [[ ! -r "$f" ]]; then note "ecosystems: $f unreadable"; continue; fi
+  if [[ ! -r "$f" ]]; then
+    note "ecosystems: $f unreadable"
+    continue
+  fi
   eco_n=$((eco_n + 1))
-  name="${f##*/}"; name="${name%.yaml}"
+  name="${f##*/}"
+  name="${name%.yaml}"
   while IFS=$'\t' read -r key cmd; do
     case "$key" in
-    check-cmd) rung=analyzer-pack-rule ;;
-    test-cmd) rung=behavior-test ;;
-    build-cmd) rung=compiler-setting ;;
-    fix-cmd) rung=formatter ;;
-    *) continue ;;
+      check-cmd) rung=analyzer-pack-rule ;;
+      test-cmd) rung=behavior-test ;;
+      build-cmd) rung=compiler-setting ;;
+      fix-cmd) rung=formatter ;;
+      *) continue ;;
     esac
     emit "$name $key: $cmd" "$f" "$rung" "$cmd"
   done < <(awk '
@@ -308,27 +337,28 @@ note "test files: one behavior-test row per test file found by name; tests in fi
 
 for s in .claude/skills/*/SKILL.md; do
   [[ -e "$s" ]] || continue
-  d="${s%/SKILL.md}"; d="${d##*/}"
+  d="${s%/SKILL.md}"
+  d="${d##*/}"
   case "$d" in
-  control-*) emit "runtime verification through the $d skill" "$s" runtime-verification ;;
-  *) emit "the $d skill's procedure" "$s" skill ;;
+    control-*) emit "runtime verification through the $d skill" "$s" runtime-verification ;;
+    *) emit "the $d skill's procedure" "$s" skill ;;
   esac
 done
 
 review_n=0
 bash "$plugin_root/scripts/org-standards.sh" review --root "$root" >"$work/review.md" 2>"$work/review.err"
 case $? in
-0)
-  label=REVIEW.md
-  if ! cmp -s "$work/review.md" REVIEW.md 2>/dev/null; then
-    label="REVIEW.md in effect"
-    note "review: the REVIEW.md in effect is the organization's criteria with this repository's appended (org-standards.sh review); its rows cite lines of that text"
-  fi
-  emit_items "$work/review.md" automated-review 0 "$label"
-  review_n=1
-  ;;
-3) [[ ! -s "$work/review.err" ]] || note "review: the REVIEW.md in effect did not resolve ($(head -n 1 "$work/review.err"))" ;;
-*) note "review: the REVIEW.md in effect did not resolve ($(head -n 1 "$work/review.err"))" ;;
+  0)
+    label=REVIEW.md
+    if ! cmp -s "$work/review.md" REVIEW.md 2>/dev/null; then
+      label="REVIEW.md in effect"
+      note "review: the REVIEW.md in effect is the organization's criteria with this repository's appended (org-standards.sh review); its rows cite lines of that text"
+    fi
+    emit_items "$work/review.md" automated-review 0 "$label"
+    review_n=1
+    ;;
+  3) [[ ! -s "$work/review.err" ]] || note "review: the REVIEW.md in effect did not resolve ($(head -n 1 "$work/review.err"))" ;;
+  *) note "review: the REVIEW.md in effect did not resolve ($(head -n 1 "$work/review.err"))" ;;
 esac
 while IFS=$'\t' read -r layer _; do
   [[ -z "$layer" ]] || note "review: the personal standards subscription $layer is present, not counted: it is the user's, not this repository's"
@@ -370,17 +400,26 @@ rules="$(own_files | grep -E '^\.claude/rules/[^/]+\.md$' || true)"
 inst_n=0
 while IFS= read -r f; do
   [[ -n "$f" ]] || continue
-  if [[ -r "$f" ]]; then emit_items "$f" instruction; inst_n=$((inst_n + 1)); else note "instruction: $f unreadable"; fi
+  if [[ -r "$f" ]]; then
+    emit_items "$f" instruction
+    inst_n=$((inst_n + 1))
+  else note "instruction: $f unreadable"; fi
 done <<<"$inst
 $rules"
 note "instruction: $inst_n instruction file(s) read"
 
 human_n=0
 for f in CONTRIBUTING.md docs/CONTRIBUTING.md .github/CONTRIBUTING.md; do
-  [[ -r "$f" ]] && { emit_items "$f" human-review; human_n=$((human_n + 1)); }
+  [[ -r "$f" ]] && {
+    emit_items "$f" human-review
+    human_n=$((human_n + 1))
+  }
 done
 for f in .github/pull_request_template.md .github/PULL_REQUEST_TEMPLATE.md PULL_REQUEST_TEMPLATE.md docs/pull_request_template.md; do
-  [[ -r "$f" ]] && { emit_items "$f" human-review 1; human_n=$((human_n + 1)); }
+  [[ -r "$f" ]] && {
+    emit_items "$f" human-review 1
+    human_n=$((human_n + 1))
+  }
 done
 [[ "$human_n" -gt 0 ]] || note "human: no CONTRIBUTING.md and no pull request template in this repository"
 
@@ -444,9 +483,10 @@ for t in $(cut -f2 <<<"$rungs" | uniq); do
   by="$(awk -F'\t' -v t="$t" '$4 == t {c[$3]++} END {for (r in c) print r " " c[r]}' "$rows" | sort | paste -sd, - | sed 's/,/, /g')"
   if [[ "$n" -eq 0 ]]; then
     case "$t" in
-    1) if [[ -n "$skip" ]]; then by="declared rows not read (see the declared source line); no file shows this tier"
-       else by="none declared; no file shows this tier, so only declared rows count"; fi ;;
-    *) by="none found in the sources below" ;;
+      1) if [[ -n "$skip" ]]; then
+        by="declared rows not read (see the declared source line); no file shows this tier"
+      else by="none declared; no file shows this tier, so only declared rows count"; fi ;;
+      *) by="none found in the sources below" ;;
     esac
   fi
   echo "| $t $tname | $n | $by |"

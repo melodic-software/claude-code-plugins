@@ -78,8 +78,8 @@ arm() {
   mkdir -p "$(dirname "$wt/$readpath")"
   printf 'worktree target\n' >"$wt/$readpath"
   local claude_err="$TRACE_DIR/$label.claude.err"
-  ( cd "$wt" && claude -p "Read $readpath and reply with exactly: OK" \
-      --settings "$SETTINGS" >"$TRACE_DIR/$label.claude.out" 2>"$claude_err" )
+  (cd "$wt" && claude -p "Read $readpath and reply with exactly: OK" \
+    --settings "$SETTINGS" >"$TRACE_DIR/$label.claude.out" 2>"$claude_err")
   if [[ -s "$TRACE_DIR/trace.jsonl" ]]; then
     printf 'rule files named in the trace:\n'
     grep -oE '"[^"]*scoped\.md"' "$TRACE_DIR/trace.jsonl" | sort -u | sed 's/^/  /'
@@ -98,8 +98,11 @@ arm() {
     # (auth refusal was observed on stdout on 2.1.232).
     if [[ -s "$TRACE_DIR/$label.claude.out" || -s "$claude_err" ]]; then
       printf 'claude output (first lines):\n'
-      { head -n 5 "$TRACE_DIR/$label.claude.out" 2>/dev/null; head -n 5 "$claude_err" 2>/dev/null; } \
-        | sed '/^$/d' | head -n 5 | sed 's/^/  /'
+      {
+        head -n 5 "$TRACE_DIR/$label.claude.out" 2>/dev/null
+        head -n 5 "$claude_err" 2>/dev/null
+      } |
+        sed '/^$/d' | head -n 5 | sed 's/^/  /'
     fi
   fi
   cp -f "$TRACE_DIR/trace.jsonl" "$TRACE_DIR/$label.jsonl" 2>/dev/null || true

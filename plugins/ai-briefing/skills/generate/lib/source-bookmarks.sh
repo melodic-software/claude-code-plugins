@@ -19,13 +19,13 @@ data_dir="" profile="" source_id="" state="" read_kind="" at=""
 while [[ $# -gt 0 ]]; do
   [[ $# -ge 2 ]] || die "missing value for $1"
   case "$1" in
-  --data-dir) data_dir="$2" ;;
-  --profile) profile="$2" ;;
-  --source) source_id="$2" ;;
-  --state) state="$2" ;;
-  --read) read_kind="$2" ;;
-  --at) at="$2" ;;
-  *) die "unknown argument $1" ;;
+    --data-dir) data_dir="$2" ;;
+    --profile) profile="$2" ;;
+    --source) source_id="$2" ;;
+    --state) state="$2" ;;
+    --read) read_kind="$2" ;;
+    --at) at="$2" ;;
+    *) die "unknown argument $1" ;;
   esac
   shift 2
 done
@@ -56,9 +56,9 @@ fi
 [[ "$at" =~ ^([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ ]] || die "--at must be YYYY-MM-DD"
 y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]}))
 case "$m" in
-4 | 6 | 9 | 11) max=30 ;;
-2) max=$(((y % 4 == 0 && y % 100 != 0) || y % 400 == 0 ? 29 : 28)) ;;
-*) max=31 ;;
+  4 | 6 | 9 | 11) max=30 ;;
+  2) max=$(((y % 4 == 0 && y % 100 != 0) || y % 400 == 0 ? 29 : 28)) ;;
+  *) max=31 ;;
 esac
 ((d <= max)) || die "--at is not a calendar date"
 

@@ -2,21 +2,21 @@
 
 jqhint::install_command() {
   case "${1:-}" in
-  darwin*) printf 'brew install jq\n' ;;
-  msys* | cygwin* | win32*) printf 'winget install jqlang.jq\n' ;;
-  *)
-    if command -v apt-get >/dev/null 2>&1; then
-      printf 'sudo apt-get install jq\n'
-    elif command -v dnf >/dev/null 2>&1; then
-      printf 'sudo dnf install jq\n'
-    elif command -v zypper >/dev/null 2>&1; then
-      printf 'sudo zypper install jq\n'
-    elif command -v pacman >/dev/null 2>&1; then
-      printf 'sudo pacman -S jq\n'
-    elif command -v brew >/dev/null 2>&1; then
-      printf 'brew install jq\n'
-    fi
-    ;;
+    darwin*) printf 'brew install jq\n' ;;
+    msys* | cygwin* | win32*) printf 'winget install jqlang.jq\n' ;;
+    *)
+      if command -v apt-get >/dev/null 2>&1; then
+        printf 'sudo apt-get install jq\n'
+      elif command -v dnf >/dev/null 2>&1; then
+        printf 'sudo dnf install jq\n'
+      elif command -v zypper >/dev/null 2>&1; then
+        printf 'sudo zypper install jq\n'
+      elif command -v pacman >/dev/null 2>&1; then
+        printf 'sudo pacman -S jq\n'
+      elif command -v brew >/dev/null 2>&1; then
+        printf 'brew install jq\n'
+      fi
+      ;;
   esac
 }
 

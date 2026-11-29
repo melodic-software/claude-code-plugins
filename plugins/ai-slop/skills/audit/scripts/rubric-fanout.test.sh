@@ -10,8 +10,14 @@ export LC_ALL=C
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FANOUT="$SCRIPT_DIR/rubric-fanout.sh"
 CATALOG="$SCRIPT_DIR/../reference/catalog.md"
-TEST_TMPDIR="$(mktemp -d)" || { echo "mktemp failed" >&2; exit 2; }
-[[ -n "$TEST_TMPDIR" && -d "$TEST_TMPDIR" ]] || { echo "mktemp gave no directory: $TEST_TMPDIR" >&2; exit 2; }
+TEST_TMPDIR="$(mktemp -d)" || {
+  echo "mktemp failed" >&2
+  exit 2
+}
+[[ -n "$TEST_TMPDIR" && -d "$TEST_TMPDIR" ]] || {
+  echo "mktemp gave no directory: $TEST_TMPDIR" >&2
+  exit 2
+}
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export HOME="$TEST_TMPDIR/home"
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig"
@@ -333,13 +339,20 @@ mkdir -p "$MX/b" "$MX/results" "$MX/docs/d.md"
 printf 'one\n' >"$MX/docs/r.md"
 printf 'r.md\nm.md\nd.md\n' >"$MX/b/batch-01.txt"
 printf '%s\n' "$MX/docs/r.md" "$MX/docs/m.md" "$MX/docs/d.md" >"$MX/b/batch-01.paths"
-want="$({ cat "$MX/b/batch-01.txt"; printf -- '--- rubric-fanout batch contents ---\n'; sha256sum -- "$MX/docs/r.md"; } | sha256sum | cut -d' ' -f1)"
+want="$({
+  cat "$MX/b/batch-01.txt"
+  printf -- '--- rubric-fanout batch contents ---\n'
+  sha256sum -- "$MX/docs/r.md"
+} | sha256sum | cut -d' ' -f1)"
 out="$(bash "$FANOUT" status --batches "$MX/b" --results "$MX/results" 2>&1)"
 assert_eq "digest: regular, missing and directory entries match an independent computation" \
   "$(digest_of "$out" 01)" "$want"
 
 FF="$TEST_TMPDIR/fifo"
-release() { local f; for f in "$@"; do [[ -p "$f" ]] && : <>"$f"; done; }
+release() {
+  local f
+  for f in "$@"; do [[ -p "$f" ]] && : <>"$f"; done
+}
 fifo_cases=(
   "fifo: status with a FIFO at a listed path exits 1 within the timeout"
   "fifo: that missing row says reason=paths"
@@ -605,7 +618,7 @@ k5=(
   "$(printf 'Go to <https://x/seam> or <mailto:seam@x.y> now.\n')"
   "$(printf '# Title\n    seam code\n')"
   "$(printf '[ref]: https://x/u\n    seam\n')"
-  "$(printf 'A \\<!-- seam --> seam\n')" # portability-ok: printf data with an escaped comment opener, not a regex
+  "$(printf 'A \\<!-- seam --> seam\n')"      # portability-ok: printf data with an escaped comment opener, not a regex
   "$(printf '%s\n' 'A \\<!-- seam --> seam')" # portability-ok: printf data with an escaped comment opener, not a regex
   "$(printf 'A \\"seam\\" seam and "q" seam\n')"
   "$(printf -- '- item seam\n\n  [ref]: https://x/seam "seam"\n')"
@@ -660,9 +673,9 @@ X="$TEST_TMPDIR/replay"
 mkdir -p "$X/docs" "$X/results" "$X/clean" "$X/old"
 for n in 01 02 03 04 05 06 07 08 09 10 11 12; do
   case "$n" in
-  05) printf 'a seam b c\n' ;;
-  12) printf 'a b c d\n' ;;
-  *) printf 'a load-bearing b c\n' ;;
+    05) printf 'a seam b c\n' ;;
+    12) printf 'a b c d\n' ;;
+    *) printf 'a load-bearing b c\n' ;;
   esac >"$X/docs/r$n.md"
   touch -t 202601010000 "$X/docs/r$n.md"
   printf 'r%s.md\t%s\n' "$n" "$X/docs/r$n.md"

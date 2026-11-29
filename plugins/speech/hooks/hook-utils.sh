@@ -197,18 +197,18 @@ hook::prereq_notice_to() {
   shift 4
   while (($#)); do
     case "$1" in
-    --label) __hu_prn_label="$2" ;;
-    --where) __hu_prn_where="$2" ;;
-    --install)
-      __hu_prn_inst="$2"
-      __hu_prn_inst_set=1
-      ;;
-    --no-path)
-      __hu_prn_path=0
-      shift
-      continue
-      ;;
-    *) ;;
+      --label) __hu_prn_label="$2" ;;
+      --where) __hu_prn_where="$2" ;;
+      --install)
+        __hu_prn_inst="$2"
+        __hu_prn_inst_set=1
+        ;;
+      --no-path)
+        __hu_prn_path=0
+        shift
+        continue
+        ;;
+      *) ;;
     esac
     shift 2 || break
   done
@@ -292,14 +292,14 @@ hook::require_jq_blocking() {
 hook::normalize_path_to() {
   local __hu_p="${2//\\//}"
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32)
-    if [[ "$__hu_p" =~ ^/([a-zA-Z])/ || "$__hu_p" =~ ^([a-zA-Z]):/ ]]; then
-      local __hu_rest="${__hu_p:2}"
-      printf -v "$1" '%s' "${BASH_REMATCH[1]^}:${__hu_rest,,}"
-      return 0
-    fi
-    ;;
-  *) ;;
+    msys* | cygwin* | win32)
+      if [[ "$__hu_p" =~ ^/([a-zA-Z])/ || "$__hu_p" =~ ^([a-zA-Z]):/ ]]; then
+        local __hu_rest="${__hu_p:2}"
+        printf -v "$1" '%s' "${BASH_REMATCH[1]^}:${__hu_rest,,}"
+        return 0
+      fi
+      ;;
+    *) ;;
   esac
   printf -v "$1" '%s' "$__hu_p"
 }
@@ -307,11 +307,11 @@ hook::normalize_path_to() {
 hook::expand_8dot3_to() {
   local __hu_p="$2"
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32) ;;
-  *)
-    printf -v "$1" '%s' "$__hu_p"
-    return 0
-    ;;
+    msys* | cygwin* | win32) ;;
+    *)
+      printf -v "$1" '%s' "$__hu_p"
+      return 0
+      ;;
   esac
   if [[ "$__hu_p" == *~* ]] && command -v cygpath >/dev/null 2>&1; then
     local __hu_plain __hu_long
@@ -432,8 +432,8 @@ hook::_physical_prime() {
     [[ -n "$__hu_p" ]] || continue
     [[ "$__hu_p" == *$'\n'* ]] && return 0
     case "$__hu_seen" in
-    *"|$__hu_p|"*) continue ;;
-    *) ;;
+      *"|$__hu_p|"*) continue ;;
+      *) ;;
     esac
     __hu_seen="$__hu_seen|$__hu_p|"
     hook::_phys_cache_index "$__hu_p" && continue
@@ -466,16 +466,16 @@ hook::_temp_root_candidates() {
   for __hu_cand in "${TMPDIR:-}" "${TMP:-}" "${TEMP:-}" /tmp /var/tmp; do
     [[ -n "$__hu_cand" && -d "$__hu_cand" ]] || continue
     case "$__hu_seen" in
-    *"|$__hu_cand|"*) continue ;;
-    *) ;;
+      *"|$__hu_cand|"*) continue ;;
+      *) ;;
     esac
     __hu_seen="$__hu_seen|$__hu_cand|"
     _HOOK_TEMP_CANDS+=("$__hu_cand")
   done
   [[ "${1:-}" == --no-drive ]] && return 0
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32) ;;
-  *) return 0 ;;
+    msys* | cygwin* | win32) ;;
+    *) return 0 ;;
   esac
   ((${#_HOOK_TEMP_CANDS[@]})) || return 0
   if [[ "$_HOOK_TEMP_WIN_KEY" != "$__hu_seen" ]]; then
@@ -485,8 +485,8 @@ hook::_temp_root_candidates() {
   for __hu_cand in ${_HOOK_TEMP_WIN[@]+"${_HOOK_TEMP_WIN[@]}"}; do
     [[ -n "$__hu_cand" && -d "$__hu_cand" ]] || continue
     case "$__hu_seen" in
-    *"|$__hu_cand|"*) continue ;;
-    *) ;;
+      *"|$__hu_cand|"*) continue ;;
+      *) ;;
     esac
     __hu_seen="$__hu_seen|$__hu_cand|"
     _HOOK_TEMP_CANDS+=("$__hu_cand")
@@ -533,8 +533,8 @@ _HOOK_UTR_TARGET_PHYSICAL=0
 hook::under_temp_root() {
   local target="$1" cand norm phys
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32) hook::normalize_path_to target "$target" ;;
-  *) ;;
+    msys* | cygwin* | win32) hook::normalize_path_to target "$target" ;;
+    *) ;;
   esac
   hook::_temp_root_candidates
   for cand in ${_HOOK_TEMP_CANDS[@]+"${_HOOK_TEMP_CANDS[@]}"}; do
@@ -650,8 +650,8 @@ hook::_json_skeleton() {
   local __hu_s="$1" __hu_i __hu_n __hu_part __hu_off=0 __hu_sk="" __hu_g="" __hu_prev __hu_esc __hu_c
   local __hu_rx=1 __hu_partcntrl=1
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32) __hu_rx=0 ;;
-  *) ;;
+    msys* | cygwin* | win32) __hu_rx=0 ;;
+    *) ;;
   esac
   local __hu_cntrl='[[:cntrl:]]'
   local __hu_badesc='\\([^/bfnrtu]|$|u(.?.?.?$|[^0-9a-fA-F]|.[^0-9a-fA-F]|..[^0-9a-fA-F]|...[^0-9a-fA-F]))'
@@ -741,24 +741,24 @@ hook::json_unescape_to() {
     __hu_c=${__hu_raw:0:1}
     __hu_raw=${__hu_raw:1}
     case "$__hu_c" in
-    '"') __hu_out+='"' ;;
-    "\\") __hu_out+="\\" ;;
-    '/') __hu_out+='/' ;;
-    b) __hu_out+=$'\b' ;; # portability-ok: bash ANSI-C backspace byte, not a GNU grep word boundary
-    f) __hu_out+=$'\f' ;;
-    n) __hu_out+=$'\n' ;;
-    r) __hu_out+=$'\r' ;;
-    t) __hu_out+=$'\t' ;;
-    u)
-      __hu_hex=${__hu_raw:0:4}
-      [[ "$__hu_hex" =~ ^00[0-7][0-9a-fA-F]$ ]] || return 1
-      [[ "$__hu_hex" == 0000 ]] && return 1
-      __hu_raw=${__hu_raw:4}
-      printf -v __hu_oct '%03o' "$((16#$__hu_hex))"
-      printf -v __hu_ch '%b' "\\0$__hu_oct"
-      __hu_out+=$__hu_ch
-      ;;
-    *) return 1 ;;
+      '"') __hu_out+='"' ;;
+      "\\") __hu_out+="\\" ;;
+      '/') __hu_out+='/' ;;
+      b) __hu_out+=$'\b' ;; # portability-ok: bash ANSI-C backspace byte, not a GNU grep word boundary
+      f) __hu_out+=$'\f' ;;
+      n) __hu_out+=$'\n' ;;
+      r) __hu_out+=$'\r' ;;
+      t) __hu_out+=$'\t' ;;
+      u)
+        __hu_hex=${__hu_raw:0:4}
+        [[ "$__hu_hex" =~ ^00[0-7][0-9a-fA-F]$ ]] || return 1
+        [[ "$__hu_hex" == 0000 ]] && return 1
+        __hu_raw=${__hu_raw:4}
+        printf -v __hu_oct '%03o' "$((16#$__hu_hex))"
+        printf -v __hu_ch '%b' "\\0$__hu_oct"
+        __hu_out+=$__hu_ch
+        ;;
+      *) return 1 ;;
     esac
   done
   __hu_out+=$__hu_raw
@@ -792,15 +792,15 @@ hook::_fast_file_path_to() {
       hook::json_unescape_to __hu_body "$__hu_body" || continue
     fi
     case "$__hu_body" in
-    tool_input)
-      ((__hu_ti < 0)) || return 2
-      __hu_ti=$__hu_i
-      ;;
-    file_path)
-      ((__hu_fp < 0)) || return 2
-      __hu_fp=$__hu_i
-      ;;
-    *) ;;
+      tool_input)
+        ((__hu_ti < 0)) || return 2
+        __hu_ti=$__hu_i
+        ;;
+      file_path)
+        ((__hu_fp < 0)) || return 2
+        __hu_fp=$__hu_i
+        ;;
+      *) ;;
     esac
   done
   ((__hu_fp >= 0)) || return 1
@@ -904,9 +904,9 @@ hook::_fast_fields() {
     fi
     if [[ -n "${__hu_k2[__hu_j]}" ]]; then
       case "$__hu_tok" in
-      null) __hu_vals+=("$__hu_nil") && continue ;;
-      \{*\}) ;;
-      *) return 2 ;;
+        null) __hu_vals+=("$__hu_nil") && continue ;;
+        \{*\}) ;;
+        *) return 2 ;;
       esac
       __hu_fi=${__hu_idx[${__hu_k2[__hu_j]}]--2}
       ((__hu_fi != -1)) || return 2
@@ -923,13 +923,13 @@ hook::_fast_fields() {
       __hu_tok=${BASH_REMATCH[2]}
     fi
     case "$__hu_tok" in
-    \"#*) __hu_raw=${__hu_tok:2:${#__hu_tok}-3} ;;
-    null) __hu_vals+=("$__hu_nil") && continue ;;
-    true | false)
-      [[ -n "${__hu_df[__hu_j]}" ]] || return 2
-      __hu_vals+=("$__hu_tok") && continue
-      ;;
-    *) return 2 ;;
+      \"#*) __hu_raw=${__hu_tok:2:${#__hu_tok}-3} ;;
+      null) __hu_vals+=("$__hu_nil") && continue ;;
+      true | false)
+        [[ -n "${__hu_df[__hu_j]}" ]] || return 2
+        __hu_vals+=("$__hu_tok") && continue
+        ;;
+      *) return 2 ;;
     esac
     __hu_val=${__hu_s:${_HOOK_JSON_OFF[__hu_raw]}:${#_HOOK_JSON_PARTS[__hu_raw]}}
     if [[ "$__hu_val" == *\\* ]]; then
@@ -1043,11 +1043,11 @@ hook::read_file_path_uncached_to() {
     hook::_fast_file_path_to __hu_rf_file "$1" || __hu_rf_mode=$?
   fi
   case "$__hu_rf_mode" in
-  0) ;;
-  1) return 1 ;;
-  *)
-    __hu_rf_file=$(hook::_print_nul_joined "$@" | jq -r '(.tool_input.file_path // empty) | gsub("\r";"")' 2>/dev/null)
-    ;;
+    0) ;;
+    1) return 1 ;;
+    *)
+      __hu_rf_file=$(hook::_print_nul_joined "$@" | jq -r '(.tool_input.file_path // empty) | gsub("\r";"")' 2>/dev/null)
+      ;;
   esac
   [[ -n "$__hu_rf_file" ]] || return 1
   [[ -f "$__hu_rf_file" ]] || return 1
@@ -1174,12 +1174,12 @@ hook::repo_relative_path_to() {
   local __hu_rp_fold=0 __hu_rp_file_lm="" __hu_rp_root_lm=""
   HOOK_REPO_RELATIVE_DEGRADED=0
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32)
-    __hu_rp_fold=1
-    __hu_rp_file_n="${__hu_rp_file_n//\\//}"
-    __hu_rp_root_n="${__hu_rp_root_n//\\//}"
-    ;;
-  *) ;;
+    msys* | cygwin* | win32)
+      __hu_rp_fold=1
+      __hu_rp_file_n="${__hu_rp_file_n//\\//}"
+      __hu_rp_root_n="${__hu_rp_root_n//\\//}"
+      ;;
+    *) ;;
   esac
   hook::_rstrip_slashes_to __hu_rp_root_n "$__hu_rp_root_n"
   hook::_rstrip_slashes_to __hu_rp_file_n "$__hu_rp_file_n"
@@ -1201,12 +1201,12 @@ hook::repo_relative_path_to() {
     __hu_rp_rel=$__hu_rp_file_n
   fi
   case "$__hu_rp_rel" in
-  /* | [A-Za-z]:* | \\\\*)
-    __hu_rp_rel="${__hu_rp_rel##*/}"
-    __hu_rp_rel="${__hu_rp_rel##*\\}"
-    HOOK_REPO_RELATIVE_DEGRADED=1
-    ;;
-  *) ;;
+    /* | [A-Za-z]:* | \\\\*)
+      __hu_rp_rel="${__hu_rp_rel##*/}"
+      __hu_rp_rel="${__hu_rp_rel##*\\}"
+      HOOK_REPO_RELATIVE_DEGRADED=1
+      ;;
+    *) ;;
   esac
   printf -v "$__hu_rp_dest" '%s' "$__hu_rp_rel"
   ((HOOK_REPO_RELATIVE_DEGRADED == 0))
@@ -1410,13 +1410,13 @@ hook::path_matches() {
   for __hu_pm_glob in "$@"; do
     # shellcheck disable=SC2254  # the glob is the pattern; quoting would match it literally
     case "$__hu_pm_path" in
-    $__hu_pm_glob) return 0 ;;
-    *) ;;
+      $__hu_pm_glob) return 0 ;;
+      *) ;;
     esac
     # shellcheck disable=SC2254  # same, on the normalized spelling
     case "$__hu_pm_norm" in
-    $__hu_pm_glob) return 0 ;;
-    *) ;;
+      $__hu_pm_glob) return 0 ;;
+      *) ;;
     esac
   done
   return 1
@@ -1438,17 +1438,17 @@ hook::data_json_to() {
     __hu_dj_val="$3"
     shift 3
     case "$__hu_dj_kind" in
-    array)
-      __hu_dj_stdin+="${__hu_dj_sep}\"${__hu_dj_key}\":${__hu_dj_val:-[]}"
-      __hu_dj_sep=","
-      __hu_dj_prog+=" + {${__hu_dj_key}: .${__hu_dj_key}}"
-      __hu_dj_fallback+=",\"${__hu_dj_key}\":[]"
-      ;;
-    *)
-      __hu_dj_args+=(--arg "$__hu_dj_key" "$__hu_dj_val")
-      __hu_dj_prog+=" + {${__hu_dj_key}: \$${__hu_dj_key}}"
-      __hu_dj_fallback+=",\"${__hu_dj_key}\":\"\""
-      ;;
+      array)
+        __hu_dj_stdin+="${__hu_dj_sep}\"${__hu_dj_key}\":${__hu_dj_val:-[]}"
+        __hu_dj_sep=","
+        __hu_dj_prog+=" + {${__hu_dj_key}: .${__hu_dj_key}}"
+        __hu_dj_fallback+=",\"${__hu_dj_key}\":[]"
+        ;;
+      *)
+        __hu_dj_args+=(--arg "$__hu_dj_key" "$__hu_dj_val")
+        __hu_dj_prog+=" + {${__hu_dj_key}: \$${__hu_dj_key}}"
+        __hu_dj_fallback+=",\"${__hu_dj_key}\":\"\""
+        ;;
     esac
   done
   __hu_dj_stdin+="}"
@@ -1469,18 +1469,18 @@ hook::begin() {
   local __hu_bg_root_fn="" __hu_bg_prejq_fn=""
   while (($#)); do
     case "$1" in
-    --relative) __hu_bg_relative=1 ;;
-    --no-membership) __hu_bg_unscoped=1 ;;
-    --notebook) __hu_bg_notebook=1 ;;
-    --repo-root)
-      __hu_bg_root_fn="$2"
-      shift
-      ;;
-    --pre-jq)
-      __hu_bg_prejq_fn="$2"
-      shift
-      ;;
-    *) break ;;
+      --relative) __hu_bg_relative=1 ;;
+      --no-membership) __hu_bg_unscoped=1 ;;
+      --notebook) __hu_bg_notebook=1 ;;
+      --repo-root)
+        __hu_bg_root_fn="$2"
+        shift
+        ;;
+      --pre-jq)
+        __hu_bg_prejq_fn="$2"
+        shift
+        ;;
+      *) break ;;
     esac
     shift
   done
@@ -1529,8 +1529,8 @@ hook::begin() {
   FILE_BASE="${FILE_BASE##*\\}"
   FILE_DIR="${FILE%/*}"
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32) FILE_DIR="${FILE%[/\\]*}" ;;
-  *) ;;
+    msys* | cygwin* | win32) FILE_DIR="${FILE%[/\\]*}" ;;
+    *) ;;
   esac
   [[ "$FILE_DIR" == "$FILE" ]] && FILE_DIR=.
   [[ -n "$FILE_DIR" ]] || FILE_DIR=/
@@ -1563,28 +1563,28 @@ hook::finish() {
   local __hu_fi_changed_set=0 __hu_fi_id="${HOOK_PLUGIN:-}"
   while (($#)); do
     case "$1" in
-    --context)
-      __hu_fi_ctx="$2"
-      shift
-      ;;
-    --message)
-      __hu_fi_msg="$2"
-      shift
-      ;;
-    --disclose)
-      __hu_fi_disclose="$2"
-      shift
-      ;;
-    --changed)
-      __hu_fi_changed="$2"
-      __hu_fi_changed_set=1
-      shift
-      ;;
-    --id)
-      __hu_fi_id="$2"
-      shift
-      ;;
-    *) break ;;
+      --context)
+        __hu_fi_ctx="$2"
+        shift
+        ;;
+      --message)
+        __hu_fi_msg="$2"
+        shift
+        ;;
+      --disclose)
+        __hu_fi_disclose="$2"
+        shift
+        ;;
+      --changed)
+        __hu_fi_changed="$2"
+        __hu_fi_changed_set=1
+        shift
+        ;;
+      --id)
+        __hu_fi_id="$2"
+        shift
+        ;;
+      *) break ;;
     esac
     shift
   done
@@ -1808,16 +1808,16 @@ hook::emit_telemetry() {
 
   local sink="$HOOK_TELEMETRY_SINK"
   case "$sink" in
-  @session-telemetry | @harness-ops)
-    hook::session_telemetry_sink_to sink || return 0
-    ;;
-  @*) return 0 ;;
-  /* | [A-Za-z]:[/\\]*) ;;
-  *)
-    local root="${repo_root:-${CLAUDE_PROJECT_DIR:-}}"
-    [[ -n "$root" ]] || return 0
-    sink="${root%/}/$sink"
-    ;;
+    @session-telemetry | @harness-ops)
+      hook::session_telemetry_sink_to sink || return 0
+      ;;
+    @*) return 0 ;;
+    /* | [A-Za-z]:[/\\]*) ;;
+    *)
+      local root="${repo_root:-${CLAUDE_PROJECT_DIR:-}}"
+      [[ -n "$root" ]] || return 0
+      sink="${root%/}/$sink"
+      ;;
   esac
 
   printf '%s\n' "$envelope" | ("$sink" >/dev/null 2>&1) &
@@ -1837,41 +1837,41 @@ hook::env_s_split() {
   for ((i = 0; i < n; i++)); do
     c="${s:i:1}"
     case "$c" in
-    "'")
-      ((i++))
-      while ((i < n)) && [[ "${s:i:1}" != "'" ]]; do
-        word+="${s:i:1}"
+      "'")
         ((i++))
-      done
-      have=1
-      ;;
-    '"')
-      ((i++))
-      while ((i < n)) && [[ "${s:i:1}" != '"' ]]; do
-        [[ "${s:i:1}" == '\' ]] && ((i + 1 < n)) && ((i++))
-        word+="${s:i:1}"
+        while ((i < n)) && [[ "${s:i:1}" != "'" ]]; do
+          word+="${s:i:1}"
+          ((i++))
+        done
+        have=1
+        ;;
+      '"')
         ((i++))
-      done
-      have=1
-      ;;
-    '\')
-      if ((i + 1 < n)); then
-        word+="${s:i+1:1}"
-        ((i++))
-      fi
-      have=1
-      ;;
-    ' ' | $'\t')
-      if ((have)); then
-        HOOK_ENV_S_WORDS+=("$word")
-        word=""
-        have=0
-      fi
-      ;;
-    *)
-      word+="$c"
-      have=1
-      ;;
+        while ((i < n)) && [[ "${s:i:1}" != '"' ]]; do
+          [[ "${s:i:1}" == '\' ]] && ((i + 1 < n)) && ((i++))
+          word+="${s:i:1}"
+          ((i++))
+        done
+        have=1
+        ;;
+      '\')
+        if ((i + 1 < n)); then
+          word+="${s:i+1:1}"
+          ((i++))
+        fi
+        have=1
+        ;;
+      ' ' | $'\t')
+        if ((have)); then
+          HOOK_ENV_S_WORDS+=("$word")
+          word=""
+          have=0
+        fi
+        ;;
+      *)
+        word+="$c"
+        have=1
+        ;;
     esac
   done
   ((have)) && HOOK_ENV_S_WORDS+=("$word")
@@ -1891,30 +1891,30 @@ hook::shell_c_operand() {
     return
   fi
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32)
-    b="${b,,}"
-    b="${b%.exe}"
-    ;;
-  *) ;;
+    msys* | cygwin* | win32)
+      b="${b,,}"
+      b="${b%.exe}"
+      ;;
+    *) ;;
   esac
   case "$b" in
-  bash | sh | zsh | dash | ksh | mksh) ;;
-  *) return 1 ;;
+    bash | sh | zsh | dash | ksh | mksh) ;;
+    *) return 1 ;;
   esac
   ((i++))
   while ((i < n)); do
     t="${w[i]}"
     case "$t" in
-    --)
-      ((i++))
-      break
-      ;;
-    -o | +o | -O | +O | --rcfile | --init-file) ((i += 2)) ;;
-    -*)
-      [[ "$t" =~ ^-[A-Za-z]+$ && "$t" == *c* ]] && has_c=1
-      ((i++))
-      ;;
-    *) break ;;
+      --)
+        ((i++))
+        break
+        ;;
+      -o | +o | -O | +O | --rcfile | --init-file) ((i += 2)) ;;
+      -*)
+        [[ "$t" =~ ^-[A-Za-z]+$ && "$t" == *c* ]] && has_c=1
+        ((i++))
+        ;;
+      *) break ;;
     esac
   done
   ((has_c && i < n)) || return 1
@@ -1932,22 +1932,22 @@ hook::wsl_operand() {
   ((i < n)) && [[ "${w[i]}" == "~" ]] && ((++i))
   while ((i < n)); do
     case "${w[i]}" in
-    --)
-      ((++i))
-      break
-      ;;
-    -e | --exec)
-      exec_mode=1
-      ((++i))
-      break
-      ;;
-    --shell-type)
-      [[ "${w[i + 1]-}" == none ]] && exec_mode=1
-      ((i += 2))
-      ;;
-    -d | --distribution | --distribution-id | -u | --user | --cd | --parent-console) ((i += 2)) ;;
-    -*) ((++i)) ;;
-    *) break ;;
+      --)
+        ((++i))
+        break
+        ;;
+      -e | --exec)
+        exec_mode=1
+        ((++i))
+        break
+        ;;
+      --shell-type)
+        [[ "${w[i + 1]-}" == none ]] && exec_mode=1
+        ((i += 2))
+        ;;
+      -d | --distribution | --distribution-id | -u | --user | --cd | --parent-console) ((i += 2)) ;;
+      -*) ((++i)) ;;
+      *) break ;;
     esac
   done
   ((i < n)) || return 1
@@ -1993,12 +1993,12 @@ hook::git_is_bin() {
   local b="${1##*/}"
   b="${b##*\\}"
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32)
-    local lc="${b,,}"
-    lc="${lc%.exe}"
-    [[ "$lc" == "git" ]]
-    ;;
-  *) [[ "$b" == "git" ]] ;;
+    msys* | cygwin* | win32)
+      local lc="${b,,}"
+      lc="${lc%.exe}"
+      [[ "$lc" == "git" ]]
+      ;;
+    *) [[ "$b" == "git" ]] ;;
   esac
 }
 
@@ -2033,130 +2033,130 @@ hook::git_resolve_index() {
     fi
 
     case "${tok##*/}" in
-    env)
-      ((i++))
-      local env_past_optmark=0 env_ci=-1 etok
-      while ((i < n)); do
-        if ((env_past_optmark == 0)) && [[ "${w[i]}" == -* ]]; then
-          etok="${w[i]}"
-          while [[ "$etok" =~ ^-[i0v](.+)$ ]]; do etok="-${BASH_REMATCH[1]}"; done
-          case "$etok" in
-          --)
-            ((i++))
-            env_past_optmark=1
-            ;;
-          -S* | --split-string | --split-string=*)
-            local sval skip=1
-            if [[ "$etok" == -S || "$etok" == --split-string ]]; then
-              sval="${w[i + 1]-}"
-              skip=2
-            else
-              sval="${etok#-S}"
-              sval="${sval#--split-string=}"
-            fi
-            hook::env_s_split "$sval"
-            w=(${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"} "${w[@]:i+skip}")
-            n=${#w[@]}
-            i=0
-            continue
-            ;;
-          -C | --chdir)
-            ((i + 1 < n)) && hook::wrapper_chdir_record env_ci "${w[i + 1]}"
-            ((i += 2))
-            ;;
-          --chdir=*)
-            hook::wrapper_chdir_record env_ci "${etok#--chdir=}"
-            ((i++))
-            ;;
-          -C*)
-            hook::wrapper_chdir_record env_ci "${etok#-C}"
-            ((i++))
-            ;;
-          -u | --unset) ((i += 2)) ;;
-          *) ((i++)) ;;
-          esac
-        elif [[ "${w[i]}" == *=* ]]; then
-          env_past_optmark=1
-          ((i++))
-        else
-          break
-        fi
-      done
-      continue
-      ;;
-    nice | nohup)
-      ((i++))
-      while ((i < n)) && [[ "${w[i]}" == -* ]]; do
-        case "${w[i]}" in
-        -n | --adjustment) ((i += 2)) ;;
-        *) ((i++)) ;;
-        esac
-      done
-      ((i < n)) && [[ "${w[i]}" =~ ^-?[0-9]+$ ]] && ((i++))
-      continue
-      ;;
-    sudo)
-      ((i++))
-      local sudo_ci=-1 stok
-      while ((i < n)) && [[ "${w[i]}" == -* ]]; do
-        stok="${w[i]}"
-        while [[ "$stok" =~ ^-[ABbeEHKklnPsSvV](.+)$ ]]; do stok="-${BASH_REMATCH[1]}"; done
-        case "$stok" in
-        -D | --chdir)
-          ((i + 1 < n)) && hook::wrapper_chdir_record sudo_ci "${w[i + 1]}"
-          ((i += 2))
-          ;;
-        --chdir=*)
-          hook::wrapper_chdir_record sudo_ci "${stok#--chdir=}"
-          ((i++))
-          ;;
-        -D*)
-          hook::wrapper_chdir_record sudo_ci "${stok#-D}"
-          ((i++))
-          ;;
-        -u | -g | -h | -p | -C | -R | -T | --user | --group) ((i += 2)) ;;
-        *) ((i++)) ;;
-        esac
-      done
-      continue
-      ;;
-    timeout)
-      ((i++))
-      while ((i < n)) && [[ "${w[i]}" == -* ]]; do
-        case "${w[i]}" in
-        -s | --signal | -k | --kill-after) ((i += 2)) ;;
-        *) ((i++)) ;;
-        esac
-      done
-      ((i < n)) && [[ "${w[i]}" =~ ^[0-9]+([.][0-9]+)?(s|m|h|d)?$ ]] && ((i++))
-      continue
-      ;;
-    command | exec | builtin | eval | !)
-      ((i++))
-      while ((i < n)) && [[ "${w[i]}" == -* && "${w[i]}" != "--" ]]; do
-        [[ "${tok##*/}" == command && "${w[i]}" == -*[vV]* ]] && return 1
-        [[ "${w[i]}" == "-a" ]] && ((i++))
+      env)
         ((i++))
-      done
-      ((i < n)) && [[ "${w[i]}" == "--" ]] && ((i++))
-      continue
-      ;;
-    time)
-      ((i++))
-      ((i < n)) && [[ "${w[i]}" == "-p" ]] && ((i++))
-      continue
-      ;;
-    if | then | elif | else | while | until | for | do | case | select | coproc | '{' | '}')
-      ((i++))
-      continue
-      ;;
-    *)
-      if hook::git_is_bin "$tok"; then
-        HOOK_GIT_RESOLVED_GI=$i
-        return 0
-      fi
-      return 1
-      ;;
+        local env_past_optmark=0 env_ci=-1 etok
+        while ((i < n)); do
+          if ((env_past_optmark == 0)) && [[ "${w[i]}" == -* ]]; then
+            etok="${w[i]}"
+            while [[ "$etok" =~ ^-[i0v](.+)$ ]]; do etok="-${BASH_REMATCH[1]}"; done
+            case "$etok" in
+              --)
+                ((i++))
+                env_past_optmark=1
+                ;;
+              -S* | --split-string | --split-string=*)
+                local sval skip=1
+                if [[ "$etok" == -S || "$etok" == --split-string ]]; then
+                  sval="${w[i + 1]-}"
+                  skip=2
+                else
+                  sval="${etok#-S}"
+                  sval="${sval#--split-string=}"
+                fi
+                hook::env_s_split "$sval"
+                w=(${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"} "${w[@]:i+skip}")
+                n=${#w[@]}
+                i=0
+                continue
+                ;;
+              -C | --chdir)
+                ((i + 1 < n)) && hook::wrapper_chdir_record env_ci "${w[i + 1]}"
+                ((i += 2))
+                ;;
+              --chdir=*)
+                hook::wrapper_chdir_record env_ci "${etok#--chdir=}"
+                ((i++))
+                ;;
+              -C*)
+                hook::wrapper_chdir_record env_ci "${etok#-C}"
+                ((i++))
+                ;;
+              -u | --unset) ((i += 2)) ;;
+              *) ((i++)) ;;
+            esac
+          elif [[ "${w[i]}" == *=* ]]; then
+            env_past_optmark=1
+            ((i++))
+          else
+            break
+          fi
+        done
+        continue
+        ;;
+      nice | nohup)
+        ((i++))
+        while ((i < n)) && [[ "${w[i]}" == -* ]]; do
+          case "${w[i]}" in
+            -n | --adjustment) ((i += 2)) ;;
+            *) ((i++)) ;;
+          esac
+        done
+        ((i < n)) && [[ "${w[i]}" =~ ^-?[0-9]+$ ]] && ((i++))
+        continue
+        ;;
+      sudo)
+        ((i++))
+        local sudo_ci=-1 stok
+        while ((i < n)) && [[ "${w[i]}" == -* ]]; do
+          stok="${w[i]}"
+          while [[ "$stok" =~ ^-[ABbeEHKklnPsSvV](.+)$ ]]; do stok="-${BASH_REMATCH[1]}"; done
+          case "$stok" in
+            -D | --chdir)
+              ((i + 1 < n)) && hook::wrapper_chdir_record sudo_ci "${w[i + 1]}"
+              ((i += 2))
+              ;;
+            --chdir=*)
+              hook::wrapper_chdir_record sudo_ci "${stok#--chdir=}"
+              ((i++))
+              ;;
+            -D*)
+              hook::wrapper_chdir_record sudo_ci "${stok#-D}"
+              ((i++))
+              ;;
+            -u | -g | -h | -p | -C | -R | -T | --user | --group) ((i += 2)) ;;
+            *) ((i++)) ;;
+          esac
+        done
+        continue
+        ;;
+      timeout)
+        ((i++))
+        while ((i < n)) && [[ "${w[i]}" == -* ]]; do
+          case "${w[i]}" in
+            -s | --signal | -k | --kill-after) ((i += 2)) ;;
+            *) ((i++)) ;;
+          esac
+        done
+        ((i < n)) && [[ "${w[i]}" =~ ^[0-9]+([.][0-9]+)?(s|m|h|d)?$ ]] && ((i++))
+        continue
+        ;;
+      command | exec | builtin | eval | !)
+        ((i++))
+        while ((i < n)) && [[ "${w[i]}" == -* && "${w[i]}" != "--" ]]; do
+          [[ "${tok##*/}" == command && "${w[i]}" == -*[vV]* ]] && return 1
+          [[ "${w[i]}" == "-a" ]] && ((i++))
+          ((i++))
+        done
+        ((i < n)) && [[ "${w[i]}" == "--" ]] && ((i++))
+        continue
+        ;;
+      time)
+        ((i++))
+        ((i < n)) && [[ "${w[i]}" == "-p" ]] && ((i++))
+        continue
+        ;;
+      if | then | elif | else | while | until | for | do | case | select | coproc | '{' | '}')
+        ((i++))
+        continue
+        ;;
+      *)
+        if hook::git_is_bin "$tok"; then
+          HOOK_GIT_RESOLVED_GI=$i
+          return 0
+        fi
+        return 1
+        ;;
     esac
   done
   return 1
@@ -2177,30 +2177,30 @@ hook::git_resolve_subcommand() {
   while ((j < nseg)); do
     gw="${w[j]}"
     case "$gw" in
-    -c | --config | --config-env | --config=* | --config-env=*)
-      kind="inline"
-      [[ "$gw" == --config-env* ]] && kind="env"
-      if [[ "$gw" == *=* ]]; then
-        HOOK_GIT_CONFIG_VALUES+=("${gw#*=}")
-      elif ((++j < nseg)); then
-        HOOK_GIT_CONFIG_VALUES+=("${w[j]}")
-      else
-        break
-      fi
-      HOOK_GIT_CONFIG_VALUE_KINDS+=("$kind")
-      ((j++))
-      ;;
-    -C | --git-dir | --work-tree | --namespace | --super-prefix | --attr-source | --exec-path)
-      ((j += 2))
-      ;;
-    -*)
-      ((j++))
-      ;;
-    *)
-      HOOK_GIT_SUB="$gw"
-      HOOK_GIT_SUB_IDX=$j
-      return 0
-      ;;
+      -c | --config | --config-env | --config=* | --config-env=*)
+        kind="inline"
+        [[ "$gw" == --config-env* ]] && kind="env"
+        if [[ "$gw" == *=* ]]; then
+          HOOK_GIT_CONFIG_VALUES+=("${gw#*=}")
+        elif ((++j < nseg)); then
+          HOOK_GIT_CONFIG_VALUES+=("${w[j]}")
+        else
+          break
+        fi
+        HOOK_GIT_CONFIG_VALUE_KINDS+=("$kind")
+        ((j++))
+        ;;
+      -C | --git-dir | --work-tree | --namespace | --super-prefix | --attr-source | --exec-path)
+        ((j += 2))
+        ;;
+      -*)
+        ((j++))
+        ;;
+      *)
+        HOOK_GIT_SUB="$gw"
+        HOOK_GIT_SUB_IDX=$j
+        return 0
+        ;;
     esac
   done
   return 1
@@ -2257,12 +2257,12 @@ hook::git_invocation() {
 
   hook::git_alias_expansion "$HOOK_GITINV_SUB"
   case $? in
-  0)
-    HOOK_GITINV_ALIAS_TERM="inline"
-    HOOK_GITINV_ALIAS_EXPS=(${HOOK_GIT_ALIAS_EXPS[@]+"${HOOK_GIT_ALIAS_EXPS[@]}"})
-    ;;
-  2) HOOK_GITINV_ALIAS_TERM="config-env" ;;
-  *) ;;
+    0)
+      HOOK_GITINV_ALIAS_TERM="inline"
+      HOOK_GITINV_ALIAS_EXPS=(${HOOK_GIT_ALIAS_EXPS[@]+"${HOOK_GIT_ALIAS_EXPS[@]}"})
+      ;;
+    2) HOOK_GITINV_ALIAS_TERM="config-env" ;;
+    *) ;;
   esac
   return 0
 }
@@ -2271,19 +2271,19 @@ hook::git_invocation() {
 # https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias
 hook::git_subcommand_ignores_alias() {
   case "$1" in
-  add | am | annotate | apply | archive | bisect | blame | branch | bundle | \
-    cat-file | check-attr | check-ignore | check-mailmap | check-ref-format | checkout | \
-    checkout-index | cherry | cherry-pick | clean | clone | column | commit | commit-graph | \
-    commit-tree | config | describe | diff | diff-files | diff-index | diff-tree | \
-    difftool | fetch | for-each-ref | format-patch | fsck | gc | grep | hash-object | help | \
-    init | interpret-trailers | log | ls-files | ls-remote | ls-tree | merge | \
-    merge-base | mv | notes | pull | push | range-diff | rebase | reflog | remote | repack | \
-    replace | reset | restore | rev-list | rev-parse | revert | rm | shortlog | show | \
-    show-ref | sparse-checkout | stash | status | switch | symbolic-ref | tag | \
-    update-ref | version | worktree)
-    return 0
-    ;;
-  *) return 1 ;;
+    add | am | annotate | apply | archive | bisect | blame | branch | bundle | \
+      cat-file | check-attr | check-ignore | check-mailmap | check-ref-format | checkout | \
+      checkout-index | cherry | cherry-pick | clean | clone | column | commit | commit-graph | \
+      commit-tree | config | describe | diff | diff-files | diff-index | diff-tree | \
+      difftool | fetch | for-each-ref | format-patch | fsck | gc | grep | hash-object | help | \
+      init | interpret-trailers | log | ls-files | ls-remote | ls-tree | merge | \
+      merge-base | mv | notes | pull | push | range-diff | rebase | reflog | remote | repack | \
+      replace | reset | restore | rev-list | rev-parse | revert | rm | shortlog | show | \
+      show-ref | sparse-checkout | stash | status | switch | symbolic-ref | tag | \
+      update-ref | version | worktree)
+      return 0
+      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -2564,12 +2564,12 @@ hook::_bps_tree_word() {
     __hu_btag=${__hu_bt[__hu_bi++]}
     __hu_bv=${__hu_bt[__hu_bi++]}
     case "$__hu_btag" in
-    L) __hu_bw+=$__hu_bv ;;
-    A)
-      hook::ansi_c_decode_to __hu_bansi "$__hu_bv"
-      __hu_bw+=$__hu_bansi
-      ;;
-    *) __hu_bw+=${__hu_bcmd:${__hu_bv%:*}:$((${__hu_bv#*:} - ${__hu_bv%:*}))} ;;
+      L) __hu_bw+=$__hu_bv ;;
+      A)
+        hook::ansi_c_decode_to __hu_bansi "$__hu_bv"
+        __hu_bw+=$__hu_bansi
+        ;;
+      *) __hu_bw+=${__hu_bcmd:${__hu_bv%:*}:$((${__hu_bv#*:} - ${__hu_bv%:*}))} ;;
     esac
   done
 }
@@ -2581,107 +2581,107 @@ hook::_bps_tree_decode() {
   __hu_bp=0
   while ((__hu_bi < __hu_bn)); do
     case "${__hu_bt[__hu_bi++]}" in
-    G)
-      __hu_bk=${__hu_bt[__hu_bi++]}
-      __hu_br=${__hu_bt[__hu_bi++]}
-      __hu_ac+=("$__hu_bk")
-      __hu_rc+=("$__hu_br")
-      for ((__hu_bj = 0; __hu_bj < __hu_bk; __hu_bj++)); do
-        hook::_bps_tree_word
-        __hu_wd+=("$__hu_bw")
-        __hu_wq+=("$__hu_bq")
-      done
-      for ((__hu_bj = 0; __hu_bj < __hu_br; __hu_bj++)); do
-        __hu_rop+=("${__hu_bt[__hu_bi++]}")
-        __hu_rfd+=("${__hu_bt[__hu_bi++]}")
+      G)
+        __hu_bk=${__hu_bt[__hu_bi++]}
+        __hu_br=${__hu_bt[__hu_bi++]}
+        __hu_ac+=("$__hu_bk")
+        __hu_rc+=("$__hu_br")
+        for ((__hu_bj = 0; __hu_bj < __hu_bk; __hu_bj++)); do
+          hook::_bps_tree_word
+          __hu_wd+=("$__hu_bw")
+          __hu_wq+=("$__hu_bq")
+        done
+        for ((__hu_bj = 0; __hu_bj < __hu_br; __hu_bj++)); do
+          __hu_rop+=("${__hu_bt[__hu_bi++]}")
+          __hu_rfd+=("${__hu_bt[__hu_bi++]}")
+          __hu_bs=${__hu_bt[__hu_bi++]}
+          __hu_ro+=("${__hu_bt[__hu_bi++]}")
+          hook::_bps_tree_word
+          __hu_rtg+=("$__hu_bw")
+          ((__hu_bs)) && __hu_bs=1
+          __hu_rq+=("$__hu_bs")
+        done
+        ;;
+      H)
         __hu_bs=${__hu_bt[__hu_bi++]}
-        __hu_ro+=("${__hu_bt[__hu_bi++]}")
-        hook::_bps_tree_word
-        __hu_rtg+=("$__hu_bw")
-        ((__hu_bs)) && __hu_bs=1
-        __hu_rq+=("$__hu_bs")
-      done
-      ;;
-    H)
-      __hu_bs=${__hu_bt[__hu_bi++]}
-      __hu_bo=${__hu_bt[__hu_bi++]}
-      __hu_bquoted=${__hu_bt[__hu_bi++]}
-      __hu_bstrip=${__hu_bt[__hu_bi++]}
-      __hu_bd=${__hu_bt[__hu_bi++]}
-      if ((__hu_bs < 0)); then
-        __hu_be=${__hu_bcmd:__hu_bo}
-        __hu_be=${__hu_be%%$'\n'*}
-        __hu_bs=$((__hu_bo + ${#__hu_be} + 1))
-        ((__hu_bp > __hu_bs)) && __hu_bs=$__hu_bp
-      fi
-      __hu_be=$__hu_bs
-      __hu_bc=0
-      while ((__hu_be < __hu_bcn)); do
-        __hu_bl=${__hu_bcmd:__hu_be}
-        __hu_bl=${__hu_bl%%$'\n'*}
-        __hu_be=$((__hu_be + ${#__hu_bl} + 1))
-        if ((__hu_bstrip)); then
-          while [[ "$__hu_bl" == $'\t'* ]]; do __hu_bl=${__hu_bl#?}; done
+        __hu_bo=${__hu_bt[__hu_bi++]}
+        __hu_bquoted=${__hu_bt[__hu_bi++]}
+        __hu_bstrip=${__hu_bt[__hu_bi++]}
+        __hu_bd=${__hu_bt[__hu_bi++]}
+        if ((__hu_bs < 0)); then
+          __hu_be=${__hu_bcmd:__hu_bo}
+          __hu_be=${__hu_be%%$'\n'*}
+          __hu_bs=$((__hu_bo + ${#__hu_be} + 1))
+          ((__hu_bp > __hu_bs)) && __hu_bs=$__hu_bp
         fi
-        if [[ "$__hu_bl" == "$__hu_bd" ]]; then
-          __hu_bc=1
-          break
+        __hu_be=$__hu_bs
+        __hu_bc=0
+        while ((__hu_be < __hu_bcn)); do
+          __hu_bl=${__hu_bcmd:__hu_be}
+          __hu_bl=${__hu_bl%%$'\n'*}
+          __hu_be=$((__hu_be + ${#__hu_bl} + 1))
+          if ((__hu_bstrip)); then
+            while [[ "$__hu_bl" == $'\t'* ]]; do __hu_bl=${__hu_bl#?}; done
+          fi
+          if [[ "$__hu_bl" == "$__hu_bd" ]]; then
+            __hu_bc=1
+            break
+          fi
+        done
+        ((__hu_be > __hu_bcn)) && __hu_be=$__hu_bcn
+        __hu_bp=$__hu_be
+        __hu_hs+=("$__hu_bs")
+        __hu_hb+=("$__hu_bs $__hu_be $__hu_bquoted $__hu_bc $__hu_bd")
+        if ((! __hu_bquoted)); then
+          __hu_bl=${__hu_bcmd:__hu_bs:__hu_be-__hu_bs}
+          if [[ "$__hu_bl" == *$'\\\n'* ]]; then
+            ((__hu_bstrip)) && __hu_bq='<<-' || __hu_bq='<<'
+            __hu_bt_more+=(": $__hu_bq$__hu_bd"$'\n'"${__hu_bl//$'\\\n'/}")
+          fi
         fi
-      done
-      ((__hu_be > __hu_bcn)) && __hu_be=$__hu_bcn
-      __hu_bp=$__hu_be
-      __hu_hs+=("$__hu_bs")
-      __hu_hb+=("$__hu_bs $__hu_be $__hu_bquoted $__hu_bc $__hu_bd")
-      if ((!__hu_bquoted)); then
-        __hu_bl=${__hu_bcmd:__hu_bs:__hu_be-__hu_bs}
-        if [[ "$__hu_bl" == *$'\\\n'* ]]; then
-          ((__hu_bstrip)) && __hu_bq='<<-' || __hu_bq='<<'
-          __hu_bt_more+=(": $__hu_bq$__hu_bd"$'\n'"${__hu_bl//$'\\\n'/}")
-        fi
-      fi
-      ;;
-    B)
-      __hu_bs=${__hu_bt[__hu_bi++]}
-      __hu_be=${__hu_bt[__hu_bi++]}
-      __hu_bc=${__hu_bt[__hu_bi++]}
-      if ((__hu_bc)); then
-        HOOK_BPS_FAIL="a here-doc opened inside backticks, which bash reads differently"
-        return 1
-      fi
-      for __hu_bj in ${__hu_hs[@]+"${__hu_hs[@]}"}; do
-        if ((__hu_bj > __hu_bs && __hu_bj < __hu_be)); then
-          HOOK_BPS_FAIL="a here-doc body that starts inside backticks, which bash reads differently"
+        ;;
+      B)
+        __hu_bs=${__hu_bt[__hu_bi++]}
+        __hu_be=${__hu_bt[__hu_bi++]}
+        __hu_bc=${__hu_bt[__hu_bi++]}
+        if ((__hu_bc)); then
+          HOOK_BPS_FAIL="a here-doc opened inside backticks, which bash reads differently"
           return 1
         fi
-      done
-      __hu_bl=${__hu_bcmd:__hu_bs+1:__hu_be-__hu_bs-2}
-      __hu_bd=${__hu_bl//\\\\/}
-      __hu_bd=${__hu_bd//\\\`/}
-      if [[ "$__hu_bd" == *\`* ]]; then
-        HOOK_BPS_FAIL="backticks bash would end at a different backtick"
+        for __hu_bj in ${__hu_hs[@]+"${__hu_hs[@]}"}; do
+          if ((__hu_bj > __hu_bs && __hu_bj < __hu_be)); then
+            HOOK_BPS_FAIL="a here-doc body that starts inside backticks, which bash reads differently"
+            return 1
+          fi
+        done
+        __hu_bl=${__hu_bcmd:__hu_bs+1:__hu_be-__hu_bs-2}
+        __hu_bd=${__hu_bl//\\\\/}
+        __hu_bd=${__hu_bd//\\\`/}
+        if [[ "$__hu_bd" == *\`* ]]; then
+          HOOK_BPS_FAIL="backticks bash would end at a different backtick"
+          return 1
+        fi
+        if [[ "$__hu_bl" == *\\\`* ]]; then
+          __hu_bl=${__hu_bl//\\\\/$'\x01'}
+          __hu_bl=${__hu_bl//\\\`/\`}
+          __hu_bl=${__hu_bl//\\\$/\$}
+          __hu_bt_more+=("${__hu_bl//$'\x01'/\\}")
+        fi
+        ;;
+      E) __hu_bext=1 ;;
+      Y)
+        __hu_bs=${__hu_bt[__hu_bi++]}
+        if [[ "${__hu_bcmd:__hu_bs:1}" == '#' ]]; then
+          __hu_sp=${__hu_sp:-$__hu_bcmd}
+          __hu_sp=${__hu_sp:0:__hu_bs+__hu_bsshift}';_'${__hu_sp:__hu_bs+__hu_bsshift+1}
+          __hu_spins+=($((__hu_bs + __hu_bsshift)))
+          ((__hu_bsshift += 1))
+        fi
+        ;;
+      *)
+        HOOK_BPS_FAIL="a parse tree entry the reader does not know"
         return 1
-      fi
-      if [[ "$__hu_bl" == *\\\`* ]]; then
-        __hu_bl=${__hu_bl//\\\\/$'\x01'}
-        __hu_bl=${__hu_bl//\\\`/\`}
-        __hu_bl=${__hu_bl//\\\$/\$}
-        __hu_bt_more+=("${__hu_bl//$'\x01'/\\}")
-      fi
-      ;;
-    E) __hu_bext=1 ;;
-    Y)
-      __hu_bs=${__hu_bt[__hu_bi++]}
-      if [[ "${__hu_bcmd:__hu_bs:1}" == '#' ]]; then
-        __hu_sp=${__hu_sp:-$__hu_bcmd}
-        __hu_sp=${__hu_sp:0:__hu_bs+__hu_bsshift}';_'${__hu_sp:__hu_bs+__hu_bsshift+1}
-        __hu_spins+=($((__hu_bs + __hu_bsshift)))
-        ((__hu_bsshift += 1))
-      fi
-      ;;
-    *)
-      HOOK_BPS_FAIL="a parse tree entry the reader does not know"
-      return 1
-      ;;
+        ;;
     esac
   done
 }
@@ -2812,21 +2812,21 @@ hook::findings_to() {
   fi
   while (($#)); do
     case "$1" in
-    --max)
-      __hu_ft_max="$2"
-      shift 2
-      ;;
-    --more)
-      __hu_ft_more="$2"
-      shift 2
-      ;;
-    --delta)
-      __hu_ft_delta=1
-      __hu_ft_in="$2"
-      __hu_ft_file="$3"
-      shift 3
-      ;;
-    *) shift ;;
+      --max)
+        __hu_ft_max="$2"
+        shift 2
+        ;;
+      --more)
+        __hu_ft_more="$2"
+        shift 2
+        ;;
+      --delta)
+        __hu_ft_delta=1
+        __hu_ft_in="$2"
+        __hu_ft_file="$3"
+        shift 3
+        ;;
+      *) shift ;;
     esac
   done
   [[ "$__hu_ft_max" =~ ^[0-9]+$ ]] || __hu_ft_max=0

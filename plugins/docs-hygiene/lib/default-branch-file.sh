@@ -18,9 +18,9 @@ stop() {
 
 plugin="" file=""
 case "${1:-}:${2:-}:${3:-}" in
---plugin:?*:) plugin="$2" ;;
---path:?*:) file="$2" ;;
-*) stop 2 "usage: default-branch-file.sh --plugin <plugin> | --path <path>" ;;
+  --plugin:?*:) plugin="$2" ;;
+  --path:?*:) file="$2" ;;
+  *) stop 2 "usage: default-branch-file.sh --plugin <plugin> | --path <path>" ;;
 esac
 if [[ -n "$plugin" && ! "$plugin" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
   stop 2 "--plugin takes a name of lowercase letters, digits and -"
@@ -31,9 +31,9 @@ fi
 
 root="$(config_root_resolve)"
 case "$(config_root_classify "$root")" in
-home) stop 2 "the root is \$HOME or an ancestor of it" ;;
-non-repo) stop 2 "the root is not inside a git working tree" ;;
-*) ;;
+  home) stop 2 "the root is \$HOME or an ancestor of it" ;;
+  non-repo) stop 2 "the root is not inside a git working tree" ;;
+  *) ;;
 esac
 root="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" || stop 2 "the repository top level could not be read"
 
@@ -55,9 +55,9 @@ if [[ -n "$plugin" ]]; then
   rc=0
   home="$(bash "$SCRIPT_DIR/resolve-convention-home.sh" --root "$root" --ref "$sha" 2>/dev/null)" || rc=$?
   case "$rc" in
-  0) ;;
-  1 | 4) home=docs/conventions ;;
-  *) stop 2 "the convention-home pointer at origin/$branch is broken (resolve-convention-home.sh exit $rc)" ;;
+    0) ;;
+    1 | 4) home=docs/conventions ;;
+    *) stop 2 "the convention-home pointer at origin/$branch is broken (resolve-convention-home.sh exit $rc)" ;;
   esac
   file="$home/$plugin.yaml"
 fi

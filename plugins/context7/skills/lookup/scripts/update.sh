@@ -3,11 +3,11 @@ set -uo pipefail
 
 MODE="${1:-report}"
 case "$MODE" in
-report | --fix | --refresh-baseline) ;;
-*)
-  echo "✖ Unknown mode: $MODE (expected report, --fix or --refresh-baseline)" >&2
-  exit 2
-  ;;
+  report | --fix | --refresh-baseline) ;;
+  *)
+    echo "✖ Unknown mode: $MODE (expected report, --fix or --refresh-baseline)" >&2
+    exit 2
+    ;;
 esac
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -181,15 +181,15 @@ if [[ "$CLI_DRIFT" == 0 && $FIND_DOCS_RC == 0 && $CLI_SKILL_RC == 0 ]]; then
 fi
 echo "↳ Drift or unverifiable state present. See sections above."
 case "$CLI_DRIFT" in
-1) echo "  - CLI version behind" ;;
-2) echo "  - CLI state unverifiable (npm registry unreachable)" ;;
-*) ;;
+  1) echo "  - CLI version behind" ;;
+  2) echo "  - CLI state unverifiable (npm registry unreachable)" ;;
+  *) ;;
 esac
 for entry in "find-docs:$FIND_DOCS_RC" "context7-cli:$CLI_SKILL_RC"; do
   case "${entry#*:}" in
-  1) echo "  - ${entry%%:*} SKILL.md changed upstream (or baseline missing)" ;;
-  2) echo "  - ${entry%%:*} upstream unreachable or baseline write failed (state unverifiable)" ;;
-  *) ;;
+    1) echo "  - ${entry%%:*} SKILL.md changed upstream (or baseline missing)" ;;
+    2) echo "  - ${entry%%:*} upstream unreachable or baseline write failed (state unverifiable)" ;;
+    *) ;;
   esac
 done
 if [[ "$CLI_DRIFT" == 1 || $FIND_DOCS_RC == 1 || $CLI_SKILL_RC == 1 ]]; then

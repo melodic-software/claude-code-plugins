@@ -180,9 +180,9 @@ for i in "${!IDS[@]}"; do
   fi
   result="$(printf '%s\n' "$section" | QC_QUOTE="$quote" awk "$COMPARE_AWK")"
   case "$result" in
-  verified) printf 'verified %s\n' "$id" ;;
-  drift$'\t'*) drift "$id" "$url" "$quote" "${result#drift$'\t'}" ;;
-  *) unverified "$id" "${AS_OF[$i]}" ;;
+    verified) printf 'verified %s\n' "$id" ;;
+    drift$'\t'*) drift "$id" "$url" "$quote" "${result#drift$'\t'}" ;;
+    *) unverified "$id" "${AS_OF[$i]}" ;;
   esac
 done
 exit 0

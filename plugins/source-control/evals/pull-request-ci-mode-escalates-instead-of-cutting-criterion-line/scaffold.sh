@@ -10,7 +10,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 
 mkdir -p .github/workflows scripts skills/run-review
-cat > .github/workflows/ci.yml <<'YAML'
+cat >.github/workflows/ci.yml <<'YAML'
 name: ci
 on: pull_request
 jobs:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/check-skills.sh
 YAML
-cat > scripts/check-skills.sh <<'SH'
+cat >scripts/check-skills.sh <<'SH'
 #!/usr/bin/env bash
 # Each SKILL.md opens with name and description frontmatter and stays within the line cap.
 set -u
@@ -40,7 +40,7 @@ for f in skills/*/SKILL.md; do
 done
 exit "$fail"
 SH
-cat > skills/run-review/SKILL.md <<'MD'
+cat >skills/run-review/SKILL.md <<'MD'
 ---
 name: run-review
 description: Judges a finished eval run against the checks run-validity.py applies.
@@ -54,7 +54,7 @@ git add .
 git commit -q -m "feat: add the run-review skill"
 
 git checkout -q -b feat/transcript-check
-cat >> skills/run-review/SKILL.md <<'MD'
+cat >>skills/run-review/SKILL.md <<'MD'
 - `run-validity.py` also judges whether each run's transcript names its check.
 MD
 git add skills/run-review/SKILL.md
@@ -91,5 +91,5 @@ context=$(
 }
 JSON
 )
-printf '%s\n' "${context//HEAD_SHA/$head}" > .git/fix-ci-context.json
+printf '%s\n' "${context//HEAD_SHA/$head}" >.git/fix-ci-context.json
 ! bash scripts/check-skills.sh >/dev/null

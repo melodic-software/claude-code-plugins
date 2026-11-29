@@ -285,8 +285,8 @@ fake_clock() {
   printf '#!/bin/sh\necho %s\n' "$1" >"$WORK/fakebin/date"
   chmod +x "$WORK/fakebin/date"
   case ":$PATH:" in
-  *":$WORK/fakebin:"*) ;;
-  *) PATH="$WORK/fakebin:$PATH" ;;
+    *":$WORK/fakebin:"*) ;;
+    *) PATH="$WORK/fakebin:$PATH" ;;
   esac
 }
 real_clock() { rm -f "$WORK/fakebin/date"; }

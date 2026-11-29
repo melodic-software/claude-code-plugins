@@ -22,12 +22,12 @@ GE_BAD_REF_MSG="check-changelog-parity: base ref '${2-}' is not a resolvable com
 # shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@"; then
   case "${1:-}" in
-  --check-bump | --check-preserved)
-    echo "usage: $(basename "$0") $1 <base-ref>" >&2
-    ;;
-  *)
-    echo "usage: $(basename "$0") [--check | --check-bump <base-ref> | --check-order | --check-preserved <base-ref>]" >&2
-    ;;
+    --check-bump | --check-preserved)
+      echo "usage: $(basename "$0") $1 <base-ref>" >&2
+      ;;
+    *)
+      echo "usage: $(basename "$0") [--check | --check-bump <base-ref> | --check-order | --check-preserved <base-ref>]" >&2
+      ;;
   esac
   exit 2
 fi
@@ -202,16 +202,16 @@ if [[ "$mode" == "--check-order" ]]; then
       b="${b%$'\r'}"
       a="${a%$'\r'}"
       case "$kind" in
-      DUP)
-        dupes="$(printf '%s\n' "$a" | tr ' ' '\n' | sort -u | tr '\n' ' ')"
-        echo "DUPLICATE CHANGELOG VERSION: $changelog lists ${dupes}more than once. Two branches almost certainly staged the same version; renumber one." >&2
-        duplicated=$((duplicated + 1))
-        ;;
-      ORD)
-        echo "MISORDERED CHANGELOG: $changelog is not newest-first — $a (below $b). A version that merged after a higher one already landed is a regression; renumber it above the entry it followed." >&2
-        misordered=$((misordered + 1))
-        ;;
-      *) ;;
+        DUP)
+          dupes="$(printf '%s\n' "$a" | tr ' ' '\n' | sort -u | tr '\n' ' ')"
+          echo "DUPLICATE CHANGELOG VERSION: $changelog lists ${dupes}more than once. Two branches almost certainly staged the same version; renumber one." >&2
+          duplicated=$((duplicated + 1))
+          ;;
+        ORD)
+          echo "MISORDERED CHANGELOG: $changelog is not newest-first — $a (below $b). A version that merged after a higher one already landed is a regression; renumber it above the entry it followed." >&2
+          misordered=$((misordered + 1))
+          ;;
+        *) ;;
       esac
     done < <(changelog_versions_batch order "${existing_changelogs[@]}")
   fi
@@ -324,38 +324,38 @@ head_show() {
 }
 for path in ${diff_paths[@]+"${diff_paths[@]}"}; do
   case "$path" in
-  plugins/*/.claude-plugin/plugin.json)
-    rest="${path#plugins/}"
-    bumped_candidate["${rest%%/*}"]=1
-    if [[ "$(sans_version_at "$merge_base" "$path")" != "$(sans_version_at "$head_commit" "$path")" ]]; then
-      manifest_edited["${rest%%/*}"]=1
-    fi
-    ;;
-  plugins/*/CHANGELOG.md)
-    rest="${path#plugins/}"
-    if [[ "$rest" == "${rest%%/*}/CHANGELOG.md" && -z "${seen_changelog[$path]:-}" ]]; then
-      seen_changelog["$path"]=1
-      touched_changelogs+=("$path")
-    fi
-    ;;
-  plugins/*/*)
-    rest="${path#plugins/}"
-    shipped_changed["${rest%%/*}"]=1
-    ;;
-  .changes/*/*)
-    if ! head_has "$path"; then
-      rest="${path#.changes/}"
-      consumed_fragment["${rest%%/*}"]=1
-    fi
-    ;;
-  docs/conventions/*/CHANGELOG.md | docs/contracts/*/CHANGELOG.md)
-    rest="${path#docs/*/}"
-    if [[ "$rest" == "${rest%%/*}/CHANGELOG.md" && -z "${seen_changelog[$path]:-}" ]]; then
-      seen_changelog["$path"]=1
-      touched_changelogs+=("$path")
-    fi
-    ;;
-  *) ;;
+    plugins/*/.claude-plugin/plugin.json)
+      rest="${path#plugins/}"
+      bumped_candidate["${rest%%/*}"]=1
+      if [[ "$(sans_version_at "$merge_base" "$path")" != "$(sans_version_at "$head_commit" "$path")" ]]; then
+        manifest_edited["${rest%%/*}"]=1
+      fi
+      ;;
+    plugins/*/CHANGELOG.md)
+      rest="${path#plugins/}"
+      if [[ "$rest" == "${rest%%/*}/CHANGELOG.md" && -z "${seen_changelog[$path]:-}" ]]; then
+        seen_changelog["$path"]=1
+        touched_changelogs+=("$path")
+      fi
+      ;;
+    plugins/*/*)
+      rest="${path#plugins/}"
+      shipped_changed["${rest%%/*}"]=1
+      ;;
+    .changes/*/*)
+      if ! head_has "$path"; then
+        rest="${path#.changes/}"
+        consumed_fragment["${rest%%/*}"]=1
+      fi
+      ;;
+    docs/conventions/*/CHANGELOG.md | docs/contracts/*/CHANGELOG.md)
+      rest="${path#docs/*/}"
+      if [[ "$rest" == "${rest%%/*}/CHANGELOG.md" && -z "${seen_changelog[$path]:-}" ]]; then
+        seen_changelog["$path"]=1
+        touched_changelogs+=("$path")
+      fi
+      ;;
+    *) ;;
   esac
 done
 
@@ -476,12 +476,12 @@ for changelog in ${touched_changelogs[@]+"${touched_changelogs[@]}"}; do
   if [[ -n "$added_versions" && -z "$release_pr" ]] && name="$(changelog_fragments::convention_of "$changelog")"; then
     changelog_fragments::in_mode "$name"
     case $? in
-    0)
-      echo "FRAGMENT-MODE RELEASE: $name is in fragment mode ($CF_LIST) but this change set adds the version heading(s) ${added_versions% } to $changelog." >&2
-      fragment_release=$((fragment_release + 1))
-      ;;
-    1) ;;
-    *) exit 2 ;;
+      0)
+        echo "FRAGMENT-MODE RELEASE: $name is in fragment mode ($CF_LIST) but this change set adds the version heading(s) ${added_versions% } to $changelog." >&2
+        fragment_release=$((fragment_release + 1))
+        ;;
+      1) ;;
+      *) exit 2 ;;
     esac
   fi
   if [[ -n "$added_versions" ]]; then
@@ -501,23 +501,23 @@ for manifest in ${manifests[@]+"${manifests[@]}"}; do
   if [[ -z "$release_pr" ]]; then
     changelog_fragments::in_mode "$name"
     case $? in
-    0)
-      if [[ -n "${bumped_candidate[$name]:-}" ]]; then
-        head_version="$(version_at "$head_commit" "$manifest")"
-        fork_version="$(version_at "$merge_base" "$manifest")"
-        if [[ -n "$fork_version" && "$head_version" != "$fork_version" ]]; then
-          echo "FRAGMENT-MODE RELEASE: $name is in fragment mode ($CF_LIST) but this change set moves its version $fork_version -> $head_version." >&2
+      0)
+        if [[ -n "${bumped_candidate[$name]:-}" ]]; then
+          head_version="$(version_at "$head_commit" "$manifest")"
+          fork_version="$(version_at "$merge_base" "$manifest")"
+          if [[ -n "$fork_version" && "$head_version" != "$fork_version" ]]; then
+            echo "FRAGMENT-MODE RELEASE: $name is in fragment mode ($CF_LIST) but this change set moves its version $fork_version -> $head_version." >&2
+            fragment_release=$((fragment_release + 1))
+          fi
+        fi
+        if [[ -n "${added_headings[$name]:-}" ]]; then
+          echo "FRAGMENT-MODE RELEASE: $name is in fragment mode ($CF_LIST) but this change set adds the version heading(s) ${added_headings[$name]% } to $changelog." >&2
           fragment_release=$((fragment_release + 1))
         fi
-      fi
-      if [[ -n "${added_headings[$name]:-}" ]]; then
-        echo "FRAGMENT-MODE RELEASE: $name is in fragment mode ($CF_LIST) but this change set adds the version heading(s) ${added_headings[$name]% } to $changelog." >&2
-        fragment_release=$((fragment_release + 1))
-      fi
-      continue
-      ;;
-    1) ;;
-    *) exit 2 ;;
+        continue
+        ;;
+      1) ;;
+      *) exit 2 ;;
     esac
   fi
 

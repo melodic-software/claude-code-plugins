@@ -21,16 +21,16 @@ fail() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3
   actual: $2" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "unexpected substring: $3
+    *"$3"*) fail "$1" "unexpected substring: $3
   actual: $2" ;;
-  *) pass "$1" ;;
+    *) pass "$1" ;;
   esac
 }
 assert_equals() {
@@ -187,7 +187,7 @@ EOF
 }
 leak_keys="CS_SQL CS_BLOB CS_BUS BLOB_SAS UPSTREAM_A UPSTREAM_B AWS_ACCESS_KEY_ID CLOUD_B SIGNING_KEY PEM_BLOB PARTNER_URL AUTH_HEADER"
 leak_needles=("$fake" "$(gh_tok S)" "$(gh_tok P)" "$(gh_pat S)" "$(gh_pat P)" "$(aws_id S)" "$(aws_id P)"
-  "$(aws_secret S)" "$(aws_secret P)" "PRIVATE KEY" "MIIFAKE" "Basic " "${sas_sig}=")
+"$(aws_secret S)" "$(aws_secret P)" "PRIVATE KEY" "MIIFAKE" "Basic " "${sas_sig}=")
 assert_no_leak() {
   local label="$1" text="$2" needle
   for needle in "${leak_needles[@]}"; do

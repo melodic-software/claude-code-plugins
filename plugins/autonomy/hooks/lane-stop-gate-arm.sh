@@ -39,32 +39,32 @@ MARKER_SET=0
 
 while (($#)); do
   case "$1" in
-  --id)
-    ID="${2:-}"
-    shift
-    ;;
-  --cwd)
-    CWD="${2:-}"
-    shift
-    ;;
-  --sentinel)
-    SENTINEL="${2:-}"
-    SENTINEL_SET=1
-    shift
-    ;;
-  --marker)
-    MARKER="${2:-}"
-    MARKER_SET=1
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    err "unknown argument: $1"
-    exit 3
-    ;;
+    --id)
+      ID="${2:-}"
+      shift
+      ;;
+    --cwd)
+      CWD="${2:-}"
+      shift
+      ;;
+    --sentinel)
+      SENTINEL="${2:-}"
+      SENTINEL_SET=1
+      shift
+      ;;
+    --marker)
+      MARKER="${2:-}"
+      MARKER_SET=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      err "unknown argument: $1"
+      exit 3
+      ;;
   esac
   shift
 done

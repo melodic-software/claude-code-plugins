@@ -29,8 +29,8 @@ source "$_RG_DIR/hook-utils.sh" || exit 70
 HOOK_BPS_MEMO=1
 
 case "$_RG_DIR" in
-/* | ?:[/\\]*) HOOK_DIR="$_RG_DIR" ;;
-*) HOOK_DIR="$(cd "$_RG_DIR" && pwd)" ;;
+  /* | ?:[/\\]*) HOOK_DIR="$_RG_DIR" ;;
+  *) HOOK_DIR="$(cd "$_RG_DIR" && pwd)" ;;
 esac
 
 RUN_GUARDS_START=${EPOCHREALTIME:-}
@@ -43,37 +43,37 @@ RUN_GUARDS_REPORT=0
 RUN_GUARDS_SEEDED=0
 while (($#)); do
   case "$1" in
-  --max-substitutions)
-    [[ "${2-}" =~ ^[1-9][0-9]*$ ]] || exit 70
-    RUN_GUARDS_MAX_SUBST=$2
-    RUN_GUARDS_OPTS+=("$1" "$2")
-    shift 2
-    ;;
-  --max-command-len)
-    [[ "${2-}" =~ ^[1-9][0-9]*$ ]] || exit 70
-    RUN_GUARDS_MAX_CMD=$2
-    RUN_GUARDS_OPTS+=("$1" "$2")
-    shift 2
-    ;;
-  --report)
-    RUN_GUARDS_REPORT=1
-    _GUARD_SAID="${2-}"
-    shift 2
-    ;;
-  --bps-seeded)
-    RUN_GUARDS_SEEDED=1
-    RUN_GUARDS_OPTS+=("$1")
-    shift
-    ;;
-  --lib)
-    LIBS+=("$2")
-    RUN_GUARDS_OPTS+=("$1" "$2")
-    shift 2
-    ;;
-  *)
-    GUARDS+=("$1")
-    shift
-    ;;
+    --max-substitutions)
+      [[ "${2-}" =~ ^[1-9][0-9]*$ ]] || exit 70
+      RUN_GUARDS_MAX_SUBST=$2
+      RUN_GUARDS_OPTS+=("$1" "$2")
+      shift 2
+      ;;
+    --max-command-len)
+      [[ "${2-}" =~ ^[1-9][0-9]*$ ]] || exit 70
+      RUN_GUARDS_MAX_CMD=$2
+      RUN_GUARDS_OPTS+=("$1" "$2")
+      shift 2
+      ;;
+    --report)
+      RUN_GUARDS_REPORT=1
+      _GUARD_SAID="${2-}"
+      shift 2
+      ;;
+    --bps-seeded)
+      RUN_GUARDS_SEEDED=1
+      RUN_GUARDS_OPTS+=("$1")
+      shift
+      ;;
+    --lib)
+      LIBS+=("$2")
+      RUN_GUARDS_OPTS+=("$1" "$2")
+      shift 2
+      ;;
+    *)
+      GUARDS+=("$1")
+      shift
+      ;;
   esac
 done
 if ((RUN_GUARDS_SEEDED)) && [[ -n "${HOOK_BPS_SEED_KEY+x}" && -n "${HOOK_BPS_SEED_VAL+x}" ]]; then
@@ -166,21 +166,21 @@ run_guards::counted_text() {
       out+=${BASH_REMATCH[0]}
       rest=${rest:${#BASH_REMATCH[0]}}
       case $rest in
-      '"'*)
-        out+='"'
-        rest=${rest:1}
-        dq=0
-        ;;
-      '\'?*)
-        out+=${rest:0:2}
-        rest=${rest:2}
-        ;;
-      '$('* | '${'* | '$['*) break ;;
-      '$'?*)
-        out+='$'
-        rest=${rest:1}
-        ;;
-      *) break ;;
+        '"'*)
+          out+='"'
+          rest=${rest:1}
+          dq=0
+          ;;
+        '\'?*)
+          out+=${rest:0:2}
+          rest=${rest:2}
+          ;;
+        '$('* | '${'* | '$['*) break ;;
+        '$'?*)
+          out+='$'
+          rest=${rest:1}
+          ;;
+        *) break ;;
       esac
       continue
     fi
@@ -192,83 +192,83 @@ run_guards::counted_text() {
       [[ $m == *[\[\{]* || $m == *'(('* ]] && br=1
       [[ -n $rest ]] || break
       case ${m: -1} in
-      [$' \t\n;&|()>']) ws=1 ;;
-      *) ws=0 ;;
+        [$' \t\n;&|()>']) ws=1 ;;
+        *) ws=0 ;;
       esac
     fi
     case $rest in
-    "'"*)
-      ((br == 0 && hd == 0)) && [[ $out != *'$' && $rest =~ $re_sq ]] || break
-      m=${BASH_REMATCH[1]}
-      rest=${rest:$((${#m} + 2))}
-      [[ $m =~ $re_base ]] && m=${BASH_REMATCH[1]}
-      if [[ $m =~ $re_name ]]; then out+=$m; else out+=' '; fi
-      ws=0
-      ;;
-    '"'*)
-      out+='"'
-      rest=${rest:1}
-      dq=1
-      ws=0
-      ;;
-    '\'?*)
-      [[ ${rest:1:1} == "$nl" ]] || ws=0
-      out+=${rest:0:2}
-      rest=${rest:2}
-      ;;
-    '\')
-      out+=$rest
-      rest=""
-      ;;
-    "\$'"* | "\$\$'"*) break ;;
-    '$$'*)
-      out+='$$'
-      rest=${rest:2}
-      ws=0
-      ;;
-    '$'*)
-      out+='$'
-      rest=${rest:1}
-      ws=0
-      ;;
-    '<<<'*)
-      out+='<<<'
-      rest=${rest:3}
-      ws=1
-      ;;
-    '<<'*)
-      ((br == 0)) && [[ $out != *['$<>']'('* && $rest =~ $re_hd ]] || break
-      m=${BASH_REMATCH[0]}
-      d=${BASH_REMATCH[2]//[\'\"\\]/}
-      [[ -n $d && $d != "${BASH_REMATCH[2]}" ]] || break
-      re_end=$nl
-      [[ -n ${BASH_REMATCH[1]} ]] && re_end+="$tab*"
-      re_end+=$d$nl
-      t=$nl${rest:${#m}}$nl
-      [[ $t =~ $re_end ]] || break
-      out+=$m
-      m=${t%%"${BASH_REMATCH[0]}"*}
-      rest=${t:$((${#m} + ${#BASH_REMATCH[0]}))}
-      rest=${rest%"$nl"}
-      ws=1
-      hd=1
-      ;;
-    '<'*)
-      out+='<'
-      rest=${rest:1}
-      ws=1
-      ;;
-    '#'*)
-      if ((ws)); then
-        [[ $rest =~ $re_cmt && ${BASH_REMATCH[0]} != *[\'\"\`]* ]] || break
-        out+=${BASH_REMATCH[0]}
-        rest=${rest:${#BASH_REMATCH[0]}}
-      else
-        out+='#'
+      "'"*)
+        ((br == 0 && hd == 0)) && [[ $out != *'$' && $rest =~ $re_sq ]] || break
+        m=${BASH_REMATCH[1]}
+        rest=${rest:$((${#m} + 2))}
+        [[ $m =~ $re_base ]] && m=${BASH_REMATCH[1]}
+        if [[ $m =~ $re_name ]]; then out+=$m; else out+=' '; fi
+        ws=0
+        ;;
+      '"'*)
+        out+='"'
         rest=${rest:1}
-      fi
-      ;;
-    *) break ;;
+        dq=1
+        ws=0
+        ;;
+      '\'?*)
+        [[ ${rest:1:1} == "$nl" ]] || ws=0
+        out+=${rest:0:2}
+        rest=${rest:2}
+        ;;
+      '\')
+        out+=$rest
+        rest=""
+        ;;
+      "\$'"* | "\$\$'"*) break ;;
+      '$$'*)
+        out+='$$'
+        rest=${rest:2}
+        ws=0
+        ;;
+      '$'*)
+        out+='$'
+        rest=${rest:1}
+        ws=0
+        ;;
+      '<<<'*)
+        out+='<<<'
+        rest=${rest:3}
+        ws=1
+        ;;
+      '<<'*)
+        ((br == 0)) && [[ $out != *['$<>']'('* && $rest =~ $re_hd ]] || break
+        m=${BASH_REMATCH[0]}
+        d=${BASH_REMATCH[2]//[\'\"\\]/}
+        [[ -n $d && $d != "${BASH_REMATCH[2]}" ]] || break
+        re_end=$nl
+        [[ -n ${BASH_REMATCH[1]} ]] && re_end+="$tab*"
+        re_end+=$d$nl
+        t=$nl${rest:${#m}}$nl
+        [[ $t =~ $re_end ]] || break
+        out+=$m
+        m=${t%%"${BASH_REMATCH[0]}"*}
+        rest=${t:$((${#m} + ${#BASH_REMATCH[0]}))}
+        rest=${rest%"$nl"}
+        ws=1
+        hd=1
+        ;;
+      '<'*)
+        out+='<'
+        rest=${rest:1}
+        ws=1
+        ;;
+      '#'*)
+        if ((ws)); then
+          [[ $rest =~ $re_cmt && ${BASH_REMATCH[0]} != *[\'\"\`]* ]] || break
+          out+=${BASH_REMATCH[0]}
+          rest=${rest:${#BASH_REMATCH[0]}}
+        else
+          out+='#'
+          rest=${rest:1}
+        fi
+        ;;
+      *) break ;;
     esac
   done
   m=$out$rest
@@ -290,7 +290,7 @@ fi
 if ((RUN_GUARDS_MAX_SUBST && RUN_GUARDS_STDIN_RC == 0)); then
   _rg_data=""
   run_guards::count_subst "$_rg_text"
-  if ((_rg_subst > RUN_GUARDS_MAX_SUBST && RUN_GUARDS_PRIMED && !RUN_GUARDS_OVERLONG)) &&
+  if ((_rg_subst > RUN_GUARDS_MAX_SUBST && RUN_GUARDS_PRIMED && ! RUN_GUARDS_OVERLONG)) &&
     [[ "${RUN_GUARDS_FIELD['.tool_name']-}" == Bash && ($_rg_text == *"'"* || $_rg_text == *'<<'*) ]]; then
     run_guards::counted_text "$_rg_text"
     run_guards::count_subst "$_rg_counted"
@@ -570,8 +570,8 @@ run_guards::run_from() {
   for ((__rg_i = $1; __rg_i < ${#GUARDS[@]}; __rg_i++)); do
     RUN_GUARDS_CUR=$__rg_i
     case "${GUARDS[__rg_i]}" in
-    */*) __rg_path="${GUARDS[__rg_i]}" ;;
-    *) __rg_path="$HOOK_DIR/${GUARDS[__rg_i]}" ;;
+      */*) __rg_path="${GUARDS[__rg_i]}" ;;
+      *) __rg_path="$HOOK_DIR/${GUARDS[__rg_i]}" ;;
     esac
     if [[ ! -f "$__rg_path" ]]; then
       echo "run-guards: guard not found: $__rg_path" >&2

@@ -44,34 +44,34 @@ CLEAN_ID=""
 I_MIGRATED=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --manifest)
-    [[ $# -ge 2 ]] || die "--manifest needs a path"
-    MANIFEST="$2"
-    shift 2
-    ;;
-  --root)
-    [[ $# -ge 2 ]] || die "--root needs a path"
-    ROOT_ARG="$2"
-    shift 2
-    ;;
-  --clean)
-    [[ $# -ge 2 ]] || die "--clean needs a record id"
-    CLEAN_ID="$2"
-    shift 2
-    ;;
-  --i-migrated)
-    I_MIGRATED=1
-    shift
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --manifest)
+      [[ $# -ge 2 ]] || die "--manifest needs a path"
+      MANIFEST="$2"
+      shift 2
+      ;;
+    --root)
+      [[ $# -ge 2 ]] || die "--root needs a path"
+      ROOT_ARG="$2"
+      shift 2
+      ;;
+    --clean)
+      [[ $# -ge 2 ]] || die "--clean needs a record id"
+      CLEAN_ID="$2"
+      shift 2
+      ;;
+    --i-migrated)
+      I_MIGRATED=1
+      shift
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -153,15 +153,15 @@ invalid() { bad_record "field '$1' $2"; }
 strip_quotes() {
   local v="$1"
   case "$v" in
-  \'*\')
-    v="${v#\'}"
-    v="${v%\'}"
-    ;;
-  \"*\")
-    v="${v#\"}"
-    v="${v%\"}"
-    ;;
-  *) ;;
+    \'*\')
+      v="${v#\'}"
+      v="${v%\'}"
+      ;;
+    \"*\")
+      v="${v#\"}"
+      v="${v%\"}"
+      ;;
+    *) ;;
   esac
   printf '%s' "$v"
 }
@@ -173,10 +173,10 @@ finish_record() {
   grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?-r[0-9]{3,}$' <<<"$r_id" ||
     invalid id "must be <plugin>-rNNN: '$r_id'"
   case "$SEEN_IDS" in
-  *"
+    *"
 $r_id
 "*) invalid id "duplicates an earlier record's id: '$r_id'" ;;
-  *) ;;
+    *) ;;
   esac
   SEEN_IDS="${SEEN_IDS}${r_id}
 "
@@ -190,20 +190,20 @@ $r_id
     invalid plugin_version "must be semver: '$r_plugin_version'"
 
   case "$r_kind" in
-  file | dir | line | block) ;;
-  "") invalid kind "is required" ;;
-  *) invalid kind "must be file, dir, line or block: '$r_kind'" ;;
+    file | dir | line | block) ;;
+    "") invalid kind "is required" ;;
+    *) invalid kind "must be file, dir, line or block: '$r_kind'" ;;
   esac
 
   [[ -n "$r_path" ]] || invalid path "is required"
   case "$r_path" in
-  /*) invalid path "must be repo-relative, not absolute: '$r_path'" ;;
-  [A-Za-z]:*) invalid path "must be repo-relative, not a drive path: '$r_path'" ;;
-  '~'*) invalid path "must not start with ~: '$r_path'" ;;
-  *"$BACKSLASH"*) invalid path "must use forward slashes: '$r_path'" ;;
-  *"$TAB"*) invalid path "must not contain a tab: '$r_path'" ;;
-  . | ./ | ./. | */. | */./ | *//*) invalid path "must name a file or directory inside the repo, not the repo itself: '$r_path'" ;;
-  *) ;;
+    /*) invalid path "must be repo-relative, not absolute: '$r_path'" ;;
+    [A-Za-z]:*) invalid path "must be repo-relative, not a drive path: '$r_path'" ;;
+    '~'*) invalid path "must not start with ~: '$r_path'" ;;
+    *"$BACKSLASH"*) invalid path "must use forward slashes: '$r_path'" ;;
+    *"$TAB"*) invalid path "must not contain a tab: '$r_path'" ;;
+    . | ./ | ./. | */. | */./ | *//*) invalid path "must name a file or directory inside the repo, not the repo itself: '$r_path'" ;;
+    *) ;;
   esac
   grep -Eq '(^|/)\.\.(/|$)' <<<"$r_path" &&
     invalid path "must not contain a .. segment: '$r_path'"
@@ -227,27 +227,27 @@ $r_id
   fi
 
   case "$r_action" in
-  delete)
-    [[ "$r_kind" != "line" ]] || invalid action "delete is not allowed for kind line (use remove-line)"
-    [[ "$r_kind" != "block" ]] || invalid action "kind block takes only migrate (action is delete)"
-    ;;
-  remove-line)
-    [[ "$r_kind" == "line" ]] || invalid action "remove-line requires kind line (kind is $r_kind)"
-    ;;
-  migrate)
-    [[ -n "$r_successor" ]] || invalid successor "is required for action migrate"
-    ;;
-  "") invalid action "is required" ;;
-  *) invalid action "must be delete, remove-line or migrate: '$r_action'" ;;
+    delete)
+      [[ "$r_kind" != "line" ]] || invalid action "delete is not allowed for kind line (use remove-line)"
+      [[ "$r_kind" != "block" ]] || invalid action "kind block takes only migrate (action is delete)"
+      ;;
+    remove-line)
+      [[ "$r_kind" == "line" ]] || invalid action "remove-line requires kind line (kind is $r_kind)"
+      ;;
+    migrate)
+      [[ -n "$r_successor" ]] || invalid successor "is required for action migrate"
+      ;;
+    "") invalid action "is required" ;;
+    *) invalid action "must be delete, remove-line or migrate: '$r_action'" ;;
   esac
 
   [[ -n "$r_note" ]] || invalid note "is required"
   [[ "$r_note" != *"$TAB"* ]] || invalid note "must not contain a tab"
 
   case "$r_status" in
-  "") r_status="active" ;;
-  active | report-only) ;;
-  *) invalid status "must be active or report-only: '$r_status'" ;;
+    "") r_status="active" ;;
+    active | report-only) ;;
+    *) invalid status "must be active or report-only: '$r_status'" ;;
   esac
 
   REC_ID[REC_COUNT]="$r_id"
@@ -274,8 +274,8 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     continue
   fi
   case "${line#"${line%%[![:space:]]*}"}" in
-  "" | \#*) continue ;;
-  *) ;;
+    "" | \#*) continue ;;
+    *) ;;
   esac
   [[ "$line" =~ ^([a-z_]+):[[:space:]]*(.*)$ ]] ||
     bad_record "line $lineno is not 'key: value': $line"
@@ -287,19 +287,19 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   [[ "$r_keys" != *" $key "* ]] || invalid "$key" "is set twice (line $lineno)"
   r_keys="${r_keys}${key} "
   case "$key" in
-  id) r_id="$value" ;;
-  retired) r_retired="$value" ;;
-  plugin_version) r_plugin_version="$value" ;;
-  kind) r_kind="$value" ;;
-  path) r_path="$value" ;;
-  match) r_match="$value" ;;
-  heading) r_heading="$value" ;;
-  content_match) r_content_match="$value" ;;
-  action) r_action="$value" ;;
-  successor) r_successor="$value" ;;
-  note) r_note="$value" ;;
-  status) r_status="$value" ;;
-  *) invalid "$key" "is not part of the schema (line $lineno)" ;;
+    id) r_id="$value" ;;
+    retired) r_retired="$value" ;;
+    plugin_version) r_plugin_version="$value" ;;
+    kind) r_kind="$value" ;;
+    path) r_path="$value" ;;
+    match) r_match="$value" ;;
+    heading) r_heading="$value" ;;
+    content_match) r_content_match="$value" ;;
+    action) r_action="$value" ;;
+    successor) r_successor="$value" ;;
+    note) r_note="$value" ;;
+    status) r_status="$value" ;;
+    *) invalid "$key" "is not part of the schema (line $lineno)" ;;
   esac
 done <"$MANIFEST"
 finish_record
@@ -348,8 +348,8 @@ matching_line_nrs() {
   scoped=$(section_body_nrs "$file" "$heading" | tr '\n' ' ')
   for n in $all; do
     case " $scoped " in
-    *" $n "*) printf '%s ' "$n" ;;
-    *) ;;
+      *" $n "*) printf '%s ' "$n" ;;
+      *) ;;
     esac
   done
 }
@@ -371,8 +371,8 @@ COMMON_DIR=""
 if [[ -f "$ROOT/.git" ]]; then
   COMMON_DIR=$(git -C "$ROOT" rev-parse --git-common-dir 2>/dev/null | tr -d '\r')
   case "$COMMON_DIR" in
-  "" | /* | [A-Za-z]:*) ;;
-  *) COMMON_DIR="$ROOT/$COMMON_DIR" ;;
+    "" | /* | [A-Za-z]:*) ;;
+    *) COMMON_DIR="$ROOT/$COMMON_DIR" ;;
   esac
   COMMON_DIR="${COMMON_DIR%/}"
 fi
@@ -396,20 +396,20 @@ present() {
   local i="$1" target nrs
   target=$(target_of "${REC_PATH[$i]}")
   case "${REC_KIND[$i]}" in
-  file)
-    [[ -f "$target" ]] || return 1
-    [[ -z "${REC_CONTENT_MATCH[$i]}" ]] && return 0
-    content_hits "$target" "${REC_CONTENT_MATCH[$i]}"
-    ;;
-  dir)
-    [[ -d "$target" ]]
-    ;;
-  line | block)
-    [[ -f "$target" ]] || return 1
-    nrs=$(matching_line_nrs "$target" "${REC_MATCH[$i]}" "${REC_HEADING[$i]}")
-    [[ -n "${nrs// /}" ]]
-    ;;
-  *) return 1 ;;
+    file)
+      [[ -f "$target" ]] || return 1
+      [[ -z "${REC_CONTENT_MATCH[$i]}" ]] && return 0
+      content_hits "$target" "${REC_CONTENT_MATCH[$i]}"
+      ;;
+    dir)
+      [[ -d "$target" ]]
+      ;;
+    line | block)
+      [[ -f "$target" ]] || return 1
+      nrs=$(matching_line_nrs "$target" "${REC_MATCH[$i]}" "${REC_HEADING[$i]}")
+      [[ -n "${nrs// /}" ]]
+      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -475,8 +475,8 @@ assert_target_inside_root() {
   real_root=$(cd "$base" 2>/dev/null && pwd -P) || die "cannot resolve root: $base"
   real_parent=$(cd "$(dirname -- "$target")" 2>/dev/null && pwd -P) || die "cannot resolve $path"
   case "$real_parent" in
-  "$real_root" | "$real_root"/*) ;;
-  *) die "refusing to remove $path — it resolves outside the repository root ($real_parent)" ;;
+    "$real_root" | "$real_root"/*) ;;
+    *) die "refusing to remove $path — it resolves outside the repository root ($real_parent)" ;;
   esac
 }
 
@@ -490,39 +490,39 @@ if ! present "$idx"; then
 fi
 
 case "$kind" in
-file)
-  assert_target_inside_root
-  rm -f "$target" || die "could not remove $path — $locked_hint"
-  echo "check-retirements: $CLEAN_ID: removed $path." >&2
-  exit 0
-  ;;
-dir)
-  real_root=$(cd "$base" 2>/dev/null && pwd -P) || die "cannot resolve root: $base"
-  real_target=$(cd "$target" 2>/dev/null && pwd -P) || die "cannot resolve $path"
-  [[ "$real_target" != "$real_root" ]] || die "refusing to remove $path — it resolves to the repository root"
-  case "$real_target" in
-  "$real_root"/*) ;;
-  *) die "refusing to remove $path — it resolves outside the repository root ($real_target)" ;;
-  esac
-  rm -rf "$target" || die "could not remove directory $path — $locked_hint"
-  echo "check-retirements: $CLEAN_ID: removed directory $path." >&2
-  exit 0
-  ;;
-line | block)
-  assert_target_inside_root
-  match="${REC_MATCH[$idx]}"
-  matched_lines=$(matching_line_nrs "$target" "$match" "${REC_HEADING[$idx]}")
-  [[ -n "$matched_lines" ]] || {
-    echo "check-retirements: $CLEAN_ID: no line of $path matches; nothing to clean." >&2
-    exit 1
-  }
-  [[ "$kind" == "line" ]] || matched_lines=$(block_line_nrs "$target" "$matched_lines")
-  ends_with_newline=1
-  [[ -z "$(tail -c 1 "$target")" ]] || ends_with_newline=0
-  dir=$(dirname "$target")
-  tmp=$(mktemp "$dir/.check-retirements.XXXXXX") || die "could not create a temp file beside $path"
-  cp -p "$target" "$tmp" 2>/dev/null || true
-  if ! awk -v skip=" $matched_lines" -v nl="$ends_with_newline" '
+  file)
+    assert_target_inside_root
+    rm -f "$target" || die "could not remove $path — $locked_hint"
+    echo "check-retirements: $CLEAN_ID: removed $path." >&2
+    exit 0
+    ;;
+  dir)
+    real_root=$(cd "$base" 2>/dev/null && pwd -P) || die "cannot resolve root: $base"
+    real_target=$(cd "$target" 2>/dev/null && pwd -P) || die "cannot resolve $path"
+    [[ "$real_target" != "$real_root" ]] || die "refusing to remove $path — it resolves to the repository root"
+    case "$real_target" in
+      "$real_root"/*) ;;
+      *) die "refusing to remove $path — it resolves outside the repository root ($real_target)" ;;
+    esac
+    rm -rf "$target" || die "could not remove directory $path — $locked_hint"
+    echo "check-retirements: $CLEAN_ID: removed directory $path." >&2
+    exit 0
+    ;;
+  line | block)
+    assert_target_inside_root
+    match="${REC_MATCH[$idx]}"
+    matched_lines=$(matching_line_nrs "$target" "$match" "${REC_HEADING[$idx]}")
+    [[ -n "$matched_lines" ]] || {
+      echo "check-retirements: $CLEAN_ID: no line of $path matches; nothing to clean." >&2
+      exit 1
+    }
+    [[ "$kind" == "line" ]] || matched_lines=$(block_line_nrs "$target" "$matched_lines")
+    ends_with_newline=1
+    [[ -z "$(tail -c 1 "$target")" ]] || ends_with_newline=0
+    dir=$(dirname "$target")
+    tmp=$(mktemp "$dir/.check-retirements.XXXXXX") || die "could not create a temp file beside $path"
+    cp -p "$target" "$tmp" 2>/dev/null || true
+    if ! awk -v skip=" $matched_lines" -v nl="$ends_with_newline" '
     { if (index(skip, " " NR " ") > 0) next; kept[++k] = $0; at[k] = NR }
     END {
       for (i = 1; i <= k; i++) {
@@ -532,21 +532,21 @@ line | block)
         if (at[i] < NR || nl) printf "\n"
       }
     }' "$target" >"$tmp"; then
-    rm -f "$tmp"
-    die "could not rewrite $path — $locked_hint"
-  fi
-  if ! mv -f "$tmp" "$target"; then
-    rm -f "$tmp"
-    die "could not replace $path with the rewritten file — $locked_hint"
-  fi
-  removed=$(printf '%s' "$matched_lines" | wc -w | tr -d ' ')
-  if [[ "$kind" == "block" ]] && ! grep -q '[^[:space:]]' "$target"; then
-    rm -f "$target" || die "could not remove $path, left with no content — $locked_hint"
-    echo "check-retirements: $CLEAN_ID: removed $removed line(s) from $path, then the file, which held nothing else." >&2
+      rm -f "$tmp"
+      die "could not rewrite $path — $locked_hint"
+    fi
+    if ! mv -f "$tmp" "$target"; then
+      rm -f "$tmp"
+      die "could not replace $path with the rewritten file — $locked_hint"
+    fi
+    removed=$(printf '%s' "$matched_lines" | wc -w | tr -d ' ')
+    if [[ "$kind" == "block" ]] && ! grep -q '[^[:space:]]' "$target"; then
+      rm -f "$target" || die "could not remove $path, left with no content — $locked_hint"
+      echo "check-retirements: $CLEAN_ID: removed $removed line(s) from $path, then the file, which held nothing else." >&2
+      exit 0
+    fi
+    echo "check-retirements: $CLEAN_ID: removed $removed line(s) from $path." >&2
     exit 0
-  fi
-  echo "check-retirements: $CLEAN_ID: removed $removed line(s) from $path." >&2
-  exit 0
-  ;;
-*) die "unreachable kind: $kind" ;;
+    ;;
+  *) die "unreachable kind: $kind" ;;
 esac

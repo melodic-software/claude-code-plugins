@@ -9,8 +9,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 
 windows=0
 case "${OSTYPE:-}" in
-msys* | cygwin* | win32) windows=1 ;;
-*) ;;
+  msys* | cygwin* | win32) windows=1 ;;
+  *) ;;
 esac
 
 errors=0
@@ -35,8 +35,8 @@ image_name() {
 
 is_shell_image() {
   case "$1" in
-  bash | bash.exe | sh | sh.exe) return 0 ;;
-  *) return 1 ;;
+    bash | bash.exe | sh | sh.exe) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -45,30 +45,30 @@ NOT_EXE_HINT='is not a real Windows executable (no shell and no shebang). Use "c
 consider() {
   local file="$1" where="$2" cmd="$3" base low
   case "$cmd" in
-  */* | *\\*)
-    base="${cmd##*/}"
-    base="${base##*\\}"
-    low="$(lower "$base")"
-    case "$low" in
-    bash.exe | sh.exe)
-      flag "$file" "$where" "$cmd" "names a shell image (${base}). Use \"command\": \"node\" with hooks/exec-bash.mjs and then the script; a machine-specific bash.exe path is not a portable exec-form row."
-      ;;
-    *.exe)
-      ok_rows=$((ok_rows + 1))
+    */* | *\\*)
+      base="${cmd##*/}"
+      base="${base##*\\}"
+      low="$(lower "$base")"
+      case "$low" in
+        bash.exe | sh.exe)
+          flag "$file" "$where" "$cmd" "names a shell image (${base}). Use \"command\": \"node\" with hooks/exec-bash.mjs and then the script; a machine-specific bash.exe path is not a portable exec-form row."
+          ;;
+        *.exe)
+          ok_rows=$((ok_rows + 1))
+          ;;
+        *)
+          flag "$file" "$where" "$cmd" "$NOT_EXE_HINT"
+          ;;
+      esac
       ;;
     *)
-      flag "$file" "$where" "$cmd" "$NOT_EXE_HINT"
+      # shellcheck disable=SC2310 # allowed_exec_name is a pure loop test; it cannot fail unexpectedly
+      if hook_configs::allowed_exec_name "$cmd"; then
+        ok_rows=$((ok_rows + 1))
+      else
+        flag "$file" "$where" "$cmd" "$NOT_EXE_HINT"
+      fi
       ;;
-    esac
-    ;;
-  *)
-    # shellcheck disable=SC2310 # allowed_exec_name is a pure loop test; it cannot fail unexpectedly
-    if hook_configs::allowed_exec_name "$cmd"; then
-      ok_rows=$((ok_rows + 1))
-    else
-      flag "$file" "$where" "$cmd" "$NOT_EXE_HINT"
-    fi
-    ;;
   esac
 }
 
@@ -83,15 +83,15 @@ on_hook() {
 
 on_unreadable() {
   case "$1" in
-  json)
-    echo "UNREADABLE HOOK CONFIG: ${2}: not parseable as JSON; this gate cannot clear it" >&2
-    errors=$((errors + 1))
-    ;;
-  frontmatter)
-    echo "UNREADABLE FRONTMATTER: ${2}:${3}: ${4}" >&2
-    errors=$((errors + 1))
-    ;;
-  *) ;;
+    json)
+      echo "UNREADABLE HOOK CONFIG: ${2}: not parseable as JSON; this gate cannot clear it" >&2
+      errors=$((errors + 1))
+      ;;
+    frontmatter)
+      echo "UNREADABLE FRONTMATTER: ${2}:${3}: ${4}" >&2
+      errors=$((errors + 1))
+      ;;
+    *) ;;
   esac
 }
 
@@ -104,8 +104,8 @@ resolve_node() {
     [[ -n "$resolved" && -f "$resolved" ]] || continue
     base="$(lower "${resolved##*/}")"
     case "$base" in
-    *.cmd | *.bat) continue ;;
-    *) ;;
+      *.cmd | *.bat) continue ;;
+      *) ;;
     esac
     if ((windows)); then
       magic="$(dd if="$resolved" bs=2 count=1 2>/dev/null || true)"

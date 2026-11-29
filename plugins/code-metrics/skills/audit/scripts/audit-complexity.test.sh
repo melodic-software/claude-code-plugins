@@ -97,8 +97,8 @@ assert_eq "an unwritable report directory does not fail the run" 0 "$rc"
 assert_contains "an unwritable report directory is named on stderr with the --json remedy" "$err" "not writable"
 out="$(PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_REPORT_DIR=/proc/code-metrics-cannot-write bash "$SCRIPT" --all "$SOURCES" 2>/dev/null)"
 case "$out" in
-*"Full document:"*) fail "no document line when nothing was persisted" "no Full document line" "$(printf '%s' "$out" | tail -3)" ;;
-*) pass "no document line when nothing was persisted" ;;
+  *"Full document:"*) fail "no document line when nothing was persisted" "no Full document line" "$(printf '%s' "$out" | tail -3)" ;;
+  *) pass "no document line when nothing was persisted" ;;
 esac
 
 out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" --json --all "$SOURCES")"

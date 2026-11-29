@@ -281,16 +281,16 @@ print(next(t["provenance"] for t in doc["thresholds"] if t["measure"] == "file_l
 for surface in "$SCRIPT_DIR/../actions/size.md" "$SCRIPT_DIR/../../principles/reference/thresholds.md"; do
   folded="$(tr -s '[:space:]' ' ' <"$surface")"
   case "$folded" in
-  *"$provenance"*) pass "${surface##*/} carries the file_lines provenance verbatim" ;;
-  *) fail "${surface##*/} carries the file_lines provenance verbatim" "$provenance" "$(printf '%s' "$folded" | grep -o '.\{0,80\}ISO-backed.\{0,80\}' | head -1)" ;;
+    *"$provenance"*) pass "${surface##*/} carries the file_lines provenance verbatim" ;;
+    *) fail "${surface##*/} carries the file_lines provenance verbatim" "$provenance" "$(printf '%s' "$folded" | grep -o '.\{0,80\}ISO-backed.\{0,80\}' | head -1)" ;;
   esac
 done
 
 description="$(sed -n '2p' "$SCRIPT_DIR/../SKILL.md")"
 case "$description" in
-*"wrong tool"*) fail "the description no longer disowns --all" "no 'wrong tool' clause" "$description" ;;
-*"(\`--all\`)"*) pass "the description no longer disowns --all" ;;
-*) fail "the description no longer disowns --all" "names --all" "$description" ;;
+  *"wrong tool"*) fail "the description no longer disowns --all" "no 'wrong tool' clause" "$description" ;;
+  *"(\`--all\`)"*) pass "the description no longer disowns --all" ;;
+  *) fail "the description no longer disowns --all" "names --all" "$description" ;;
 esac
 length="$("$PY" -c 'import sys; print(len(sys.argv[1]))' "$description")"
 if [[ "$length" -lt 1024 ]]; then pass "the description is under 1024 codepoints ($length)"; else fail "the description is under 1024 codepoints" "< 1024" "$length"; fi

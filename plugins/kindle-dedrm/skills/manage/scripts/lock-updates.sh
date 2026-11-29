@@ -26,60 +26,60 @@ icacls_updates() {
 }
 
 case "${action}" in
-apply)
-  ensure_dir || exit 2
-  if [[ -f "${CACHED_INSTALLER}" ]]; then
-    echo "[lock-updates] deleting cached installer"
-    rm -f "${CACHED_INSTALLER}"
-  else
-    echo "[lock-updates] no cached installer to delete"
-  fi
-  echo "[lock-updates] applying ICACLS deny for ${TRUSTEE}"
-  icacls_updates "/deny '${TRUSTEE}:(W,WD,AD,WA)'" || {
-    echo "[lock-updates] icacls deny failed"
+  apply)
+    ensure_dir || exit 2
+    if [[ -f "${CACHED_INSTALLER}" ]]; then
+      echo "[lock-updates] deleting cached installer"
+      rm -f "${CACHED_INSTALLER}"
+    else
+      echo "[lock-updates] no cached installer to delete"
+    fi
+    echo "[lock-updates] applying ICACLS deny for ${TRUSTEE}"
+    icacls_updates "/deny '${TRUSTEE}:(W,WD,AD,WA)'" || {
+      echo "[lock-updates] icacls deny failed"
+      exit 1
+    }
+    if touch "${TEST_WRITE}" 2>/dev/null; then
+      echo "[lock-updates] WARNING: lock test write succeeded — deny did not stick"
+      rm -f "${TEST_WRITE}"
+      exit 1
+    fi
+    echo "[lock-updates] verified: writes are blocked"
+    ;;
+  remove)
+    ensure_dir || {
+      echo "[lock-updates] dir absent — no deny to remove"
+      exit 0
+    }
+    echo "[lock-updates] removing ICACLS deny for ${TRUSTEE}"
+    icacls_updates "/remove:d '${TRUSTEE}'" || {
+      echo "[lock-updates] icacls remove:d failed"
+      exit 1
+    }
+    if touch "${TEST_WRITE}" 2>/dev/null; then
+      rm -f "${TEST_WRITE}"
+      echo "[lock-updates] verified: writes work (deny removed)"
+    else
+      echo "[lock-updates] WARNING: still cannot write — another deny may remain"
+      icacls_updates
+      exit 1
+    fi
+    ;;
+  check)
+    ensure_dir || {
+      echo "[lock-updates] absent (n/a)"
+      exit 0
+    }
+    if grep -q '(DENY)(W)' < <(icacls_updates 2>/dev/null); then
+      echo "[lock-updates] DENY active"
+      exit 0
+    else
+      echo "[lock-updates] no DENY in place"
+      exit 1
+    fi
+    ;;
+  *)
+    echo "Usage: $0 {apply|remove|check}"
     exit 1
-  }
-  if touch "${TEST_WRITE}" 2>/dev/null; then
-    echo "[lock-updates] WARNING: lock test write succeeded — deny did not stick"
-    rm -f "${TEST_WRITE}"
-    exit 1
-  fi
-  echo "[lock-updates] verified: writes are blocked"
-  ;;
-remove)
-  ensure_dir || {
-    echo "[lock-updates] dir absent — no deny to remove"
-    exit 0
-  }
-  echo "[lock-updates] removing ICACLS deny for ${TRUSTEE}"
-  icacls_updates "/remove:d '${TRUSTEE}'" || {
-    echo "[lock-updates] icacls remove:d failed"
-    exit 1
-  }
-  if touch "${TEST_WRITE}" 2>/dev/null; then
-    rm -f "${TEST_WRITE}"
-    echo "[lock-updates] verified: writes work (deny removed)"
-  else
-    echo "[lock-updates] WARNING: still cannot write — another deny may remain"
-    icacls_updates
-    exit 1
-  fi
-  ;;
-check)
-  ensure_dir || {
-    echo "[lock-updates] absent (n/a)"
-    exit 0
-  }
-  if grep -q '(DENY)(W)' < <(icacls_updates 2>/dev/null); then
-    echo "[lock-updates] DENY active"
-    exit 0
-  else
-    echo "[lock-updates] no DENY in place"
-    exit 1
-  fi
-  ;;
-*)
-  echo "Usage: $0 {apply|remove|check}"
-  exit 1
-  ;;
+    ;;
 esac

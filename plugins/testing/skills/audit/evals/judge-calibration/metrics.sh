@@ -438,19 +438,19 @@ table() {
 
 mode=report
 case "${1:-}" in
---check | --sweep | --table) mode="${1#--}" && shift ;;
---rerun)
-  [[ $# -ge 3 ]] || {
-    echo "metrics.sh: --rerun <model> <effort> [labels.tsv]" >&2
-    exit 2
-  }
-  mode=rerun m="$2" e="$3" && shift 3
-  ;;
--h | --help)
-  sed -n '2,/^set -uo/p' "$SELF" | sed '$d; s/^# \{0,1\}//'
-  exit 0
-  ;;
-*) ;;
+  --check | --sweep | --table) mode="${1#--}" && shift ;;
+  --rerun)
+    [[ $# -ge 3 ]] || {
+      echo "metrics.sh: --rerun <model> <effort> [labels.tsv]" >&2
+      exit 2
+    }
+    mode=rerun m="$2" e="$3" && shift 3
+    ;;
+  -h | --help)
+    sed -n '2,/^set -uo/p' "$SELF" | sed '$d; s/^# \{0,1\}//'
+    exit 0
+    ;;
+  *) ;;
 esac
 labels="${1:-${SELF%/*}/labels.tsv}"
 [[ -f "$labels" ]] || {

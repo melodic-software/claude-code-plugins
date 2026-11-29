@@ -7,7 +7,10 @@ LIB_TEST="$SCRIPT_DIR/lib/legacy-frontier-tier-signal.test.sh"
 
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }
-fail() { FAILED=$((FAILED + 1)); printf 'FAIL: %s\n' "$1" >&2; }
+fail() {
+  FAILED=$((FAILED + 1))
+  printf 'FAIL: %s\n' "$1" >&2
+}
 
 chmod +x "$BACKFILL" "$LIB_TEST"
 

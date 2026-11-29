@@ -29,13 +29,13 @@ fi
 
 mode="report"
 case "${1:-}" in
-"") ;;
---count) mode="count" ;;
---check) mode="check" ;;
-*)
-  echo "nested-agents-check: unknown argument: $1" >&2
-  exit 2
-  ;;
+  "") ;;
+  --count) mode="count" ;;
+  --check) mode="check" ;;
+  *)
+    echo "nested-agents-check: unknown argument: $1" >&2
+    exit 2
+    ;;
 esac
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')

@@ -31,10 +31,10 @@ SESSION_ID="${FIELDS[7]}"
 CHANGED="${FIELDS[8]}"
 
 case "$STATUS" in
-ok) STATUS_OUT=success EXIT_CODE=0 ;;
-skipped) STATUS_OUT=skipped EXIT_CODE=0 ;;
-blocked) STATUS_OUT=blocked EXIT_CODE=2 ;;
-*) STATUS_OUT=error EXIT_CODE=2 ;;
+  ok) STATUS_OUT=success EXIT_CODE=0 ;;
+  skipped) STATUS_OUT=skipped EXIT_CODE=0 ;;
+  blocked) STATUS_OUT=blocked EXIT_CODE=2 ;;
+  *) STATUS_OUT=error EXIT_CODE=2 ;;
 esac
 
 project_dir=""
