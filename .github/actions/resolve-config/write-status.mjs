@@ -105,7 +105,8 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
       trustedActors ??= loadTrustedActors(env);
       const { state, setter } = await fieldStatusSetter({ github, repository, number, config, trustedActors });
       const person = (trustedActors?.actors ?? []).some((actor) => actor?.kind === "human" && actor?.id === setter);
-      return { state, personHold: person && HOLD_STATES.includes(state) };
+      const held = HOLD_STATES.includes(state);
+      return { state, held, personHold: person && held };
     } catch (error) {
       throw new StatusWriteError(`#${number}'s Work status field could not be read: ${error?.message ?? error}`, { cause: error });
     }
@@ -171,7 +172,7 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
     const fresh = guarded || Array.isArray(from);
     if (fresh) {
       const now = await readField(number);
-      if (guarded && now.personHold && now.state !== releases) {
+      if (guarded && (state === AGENT_READY ? now.held : now.personHold) && now.state !== releases) {
         return { outcome: "held", state: now.state };
       }
       if (now.state === state) {
@@ -211,7 +212,7 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
       throw failure;
     }
     const now = await readField(number);
-    if (now.personHold) {
+    if (now.held) {
       return { outcome: "held", state: now.state };
     }
     if (Array.isArray(from) && !from.includes(now.state ?? null)) {

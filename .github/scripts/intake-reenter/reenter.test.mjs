@@ -641,6 +641,10 @@ function reenterGate({ event, labels, label = null, comment = null, sender = nul
     .join(" ");
   body = body.replace(/contains\(github\.event\.issue\.labels\.\*\.name, ('[^']*')\)/g, (_, name) => `${JSON.stringify(labels)}.includes(${name})`);
   body = body.replace(
+    /contains\(fromJSON\('(\[[^']*\])'\), github\.event\.comment\.author_association\)/g,
+    (_, list) => `${list}.includes(${JSON.stringify(comment?.association ?? "NONE")})`,
+  );
+  body = body.replace(
     /contains\(github\.event\.comment\.body, ('[^']*')\)/g,
     (_, text) => `${JSON.stringify(String(comment?.body ?? "").toLowerCase())}.includes(${text}.toLowerCase())`,
   );
@@ -682,6 +686,16 @@ test("a comment starts the job when it says decision recorded in any form, on an
     assert.equal(comment(labels, "Hub decision on the lane's intent stop: option 1."), false, `${labels.join()}: no such phrase`);
   }
   assert.equal(comment(["needs-reporter-info"], "An answer."), false, "a status label opens no gate; the author's reply or a field release does");
+  for (const association of ["OWNER", "MEMBER", "COLLABORATOR"]) {
+    assert.equal(
+      reenterGate({ event: "issue_comment", comment: { type: "User", body: "An answer.", association }, labels: [] }),
+      true,
+      `${association}: a possible listed human's plain answer reaches the script, which checks the field and the list`,
+    );
+  }
+  for (const association of ["CONTRIBUTOR", "NONE"]) {
+    assert.equal(reenterGate({ event: "issue_comment", comment: { type: "User", body: "An answer.", association }, labels: [] }), false, association);
+  }
   assert.equal(reenterGate({ event: "issue_comment", comment: { type: "Bot", body: DECISION }, labels: [] }), false, "a bot");
 });
 

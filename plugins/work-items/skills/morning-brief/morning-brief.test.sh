@@ -2904,6 +2904,48 @@ assert_contains "status rest: Parked says a field-only decision is not shown" "$
   "PARTIAL: the Work status field needs GraphQL, which this session does not serve; an issue parked only on the field is not shown"
 assert_not_contains "status rest: with no model there is no Work status line" "$(section "$OUT_REST" "== Queues")" "Work status"
 
+LIVE_ST="$TMP/gql-status-live"
+mkdir -p "$LIVE_ST"
+cat >"$LIVE_ST/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json" <<'EOF'
+models:
+  issue-status:
+    field-id: 48484079
+    field-events-since: "2026-07-07T09:45:00Z"
+    options:
+      "84879216": needs-triage
+      "86380003": ready
+      "86380005": needs-human
+    labels:
+      needs-triage:
+        - needs-triage
+      ready:
+        - "status: ready"
+      needs-human:
+        - needs-human
+    order:
+      - needs-human
+      - ready
+      - needs-triage
+EOF
+cat >"$LIVE_ST/api-graphql-first.json" <<'EOF'
+{"data": {"repository": {"issues": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+  {"number": 501, "title": "no Work status, another field set", "url": "http://x/i/501", "subIssuesSummary": {"total": 0, "completed": 0},
+   "labels": {"nodes": []},
+   "issueFieldValues": {"pageInfo": {"hasNextPage": false}, "nodes": [{"name": "medium", "field": {"fullDatabaseId": "49622037"}}]},
+   "labelEvents": {"nodes": [{"__typename": "LabeledEvent", "createdAt": "2026-07-19T05:21:55Z", "label": {"name": "needs-triage"}}]},
+   "fieldEvents": {"nodes": [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-19T06:21:07Z", "value": "medium", "actor": {"__typename": "Bot", "login": "github-actions"}, "issueField": {"fullDatabaseId": "49622037"}}]}},
+  {"number": 502, "title": "Work status set", "url": "http://x/i/502", "subIssuesSummary": {"total": 0, "completed": 0},
+   "labels": {"nodes": [{"name": "session-owned"}]},
+   "issueFieldValues": {"pageInfo": {"hasNextPage": false}, "nodes": [{"name": "needs-human", "field": {"fullDatabaseId": "48484079"}}]},
+   "labelEvents": {"nodes": [{"__typename": "LabeledEvent", "createdAt": "2026-07-18T17:03:59Z", "label": {"name": "session-owned"}}]},
+   "fieldEvents": {"nodes": [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-19T05:17:07Z", "value": "needs-human", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}}]}}
+]}}}}
+EOF
+LIVE_ST_Q="$(section "$(MB_GH_FIXTURES="$LIVE_ST" run_stub gql "${FIX_ARGS[@]:2}" --merged-json "$TMP/merged-clean.json")" "== Queues")"
+assert_not_contains "status live: a pr-pipeline.yaml model with an order: list reads an unset field" "$LIVE_ST_Q" "UNREADABLE"
+assert_contains "status live: an unset field reads as the order's last state" "$LIVE_ST_Q" "  needs-triage             1"
+assert_contains "status live: a set field counts under its state" "$LIVE_ST_Q" "  needs-human              1"
+
 NATIVE_FIXTURES="$SCRIPT_DIR/../../tools/work-item-tracker/adapters/github/fixtures"
 jq -n --slurpfile defs "$NATIVE_FIXTURES/gh-planning-statuses.json" '{
   statuses: $defs[0],

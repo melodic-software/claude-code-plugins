@@ -210,6 +210,19 @@ test("statusWriter set to agent-ready over a stale hold label removes it and wri
   }
 });
 
+test("statusWriter set to agent-ready and restart stop on a field hold the lanes App or a listed bot set", async () => {
+  for (const [why, setter] of [["the lanes App", 337595936], ["github-actions", 41898282]]) {
+    for (const hold of ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"]) {
+      const option = Number(Object.keys(CONFIG.options).find((id) => CONFIG.options[id] === hold));
+      const mirrored = fieldWorld(option, setter, [hold]);
+      assert.deepEqual(await (await writerOver(mirrored.github)).set(7, "agent-ready", { keepHold: true }), { outcome: "held", state: hold }, `${why} ${hold}`);
+      assert.deepEqual(mirrored.labels(), [hold], `${why} ${hold}: the hold label stays`);
+      const restarted = fieldWorld(option, setter);
+      assert.deepEqual(await (await writerOver(restarted.github)).restart(7), { outcome: "held", state: hold }, `${why} ${hold}: restart`);
+      assert.deepEqual([...mirrored.steps(), ...restarted.steps()], [], `${why} ${hold}: no label removed and no field write`);
+    }
+  }
+});
 
 test("statusWriter set to agent-ready throws and writes nothing when a status label cannot be read or removed; a 404 removal counts as removed", async () => {
   const over = (fail) => {
