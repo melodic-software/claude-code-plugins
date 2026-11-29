@@ -232,10 +232,12 @@ read as JSON, `.psd1` as PowerShell, `.csproj`, `.props` and `.targets` as XML),
 extensionless script, its shebang. A `.tmpl` file is read as the file it renders to: the suffix
 dropped and the [chezmoi source prefixes](https://www.chezmoi.io/reference/source-state-attributes/)
 mapped (`dot_` to a leading dot; `create_`, `encrypted_`, `private_`, `executable_`, `readonly_`,
-`empty_`, `modify_`, `run_`, `once_`, `onchange_`, `before_` and `after_` dropped; `literal_`
-dropped and the mapping stopped), with each `{{ }}` action blanked to spaces so lines and columns
-hold. A shebang counts on its first non-blank line and on the first line after each `{{ else }}`
-of a block that opens before anything rendered. It gets a verdict only when that file is one the lint judges (the rule below):
+`empty_`, `modify_`, `symlink_`, `run_`, `once_`, `onchange_`, `before_` and `after_` dropped;
+`literal_` dropped and the mapping stopped), with each `{{ }}` action blanked to spaces so lines
+and columns hold. A shebang counts on its first non-blank line and on the first line after each
+`{{ else }}` of a block that opens before anything rendered; the opening-header rules apply after
+each such shebang. A `modify_` template is a script, read by its shebang alone, and a `symlink_`
+template holds a link target, so it gets no verdict. Any other template gets a verdict only when that file is one the lint judges (the rule below):
 `README.md.tmpl`, `config.json.tmpl` and `dot_zshrc.tmpl` get none, as their targets get none. The lint judges
 files whose extension `scripts/code-extensions.txt` lists and extensionless files whose first line
 matches `scripts/code-shebang.ere` (an sh, bash, dash, zsh, node or python3 shebang), skips a file

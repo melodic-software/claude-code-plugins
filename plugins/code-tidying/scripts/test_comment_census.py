@@ -624,6 +624,12 @@ class SharedExtensionList(unittest.TestCase):
                 "Bash",
                 {6},
             ),
+            "run_v.sh.tmpl": (
+                "{{ if .a }}#!/bin/sh{{ else }}#!/bin/bash{{ end }}\nx=1 # a\n",
+                "Bash",
+                {2},
+            ),
+            "modify_dot_c.json.tmpl": ("#!/bin/sh\nx=1 # a\n", "Bash", {2}),
         }
         for name, (text, language, comment_lines) in cases.items():
             with self.subTest(name=name):
@@ -637,6 +643,15 @@ class SharedExtensionList(unittest.TestCase):
                     name, text, text.count("\n") + 1
                 )
                 self.assertEqual(set(found), comment_lines)
+        crlf = "x = 1\r\n# a\r\ny = 2  # b\r\n"
+        found, only = lexer.extract_pygments_comments("a.py", crlf, 4)
+        self.assertEqual((found, only), ({2: " a", 3: " b"}, {2}))
+        for name, text in (
+            ("modify_dot_c.json.tmpl", '{\n  // a\n  "k": 1\n}\n'),
+            ("symlink_dot_x.sh.tmpl", "# a\n"),
+        ):
+            with self.subTest(name=name):
+                self.assertIsNone(census.lexer_for(name, text))
 
     @unittest.skipUnless(pygments_present(), "pygments not installed")
     def test_a_template_rendering_to_a_file_outside_the_list_is_not_read(self):

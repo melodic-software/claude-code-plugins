@@ -266,6 +266,7 @@ CHEZMOI_DROPPED_PREFIXES = (
     "readonly_",
     "empty_",
     "modify_",
+    "symlink_",
     "run_",
     "once_",
     "onchange_",
@@ -279,15 +280,21 @@ BLOCK_ACTION = re.compile(r"\{\{-?\s*(else|end|if|with|range|block|define)\b")
 
 
 def template_target(base: str) -> str:
-    """The name a template file <base> renders to: its .tmpl suffix dropped, then the chezmoi
-    source prefixes (https://www.chezmoi.io/reference/source-state-attributes/) mapped,
-    dot_ to a leading dot, literal_ dropped with the mapping stopped, the others dropped."""
-    name = base[: -len(TEMPLATE_SUFFIX)]
+    """The name a template file <base> renders to (chezmoi_source)."""
+    return chezmoi_source(base)[1]
+
+
+def chezmoi_source(base: str) -> tuple[set[str], str]:
+    """The chezmoi source prefixes (https://www.chezmoi.io/reference/source-state-attributes/)
+    of template file <base> and the name it renders to: its .tmpl suffix dropped, dot_ mapped
+    to a leading dot, literal_ dropped with the mapping stopped, the others dropped."""
+    name, prefixes = base[: -len(TEMPLATE_SUFFIX)], set()
     while name.startswith(CHEZMOI_DROPPED_PREFIXES):
-        name = name.split("_", 1)[1]
+        prefix, name = name.split("_", 1)
+        prefixes.add(prefix + "_")
     if name.startswith("literal_"):
-        return name[len("literal_") :]
-    return "." + name[len("dot_") :] if name.startswith("dot_") else name
+        return prefixes, name[len("literal_") :]
+    return prefixes, "." + name[len("dot_") :] if name.startswith("dot_") else name
 
 
 def blank_actions(text: str) -> str:
@@ -345,11 +352,13 @@ def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
         starts = dict.fromkeys(
             at + len(text[at:]) - len(text[at:].lstrip()) for at in starts
         )
-    return [
-        (at, text[at:].split("\n", 1)[0].rstrip("\r"))
-        for at in starts
-        if text.startswith("#!", at)
-    ]
+    found: list[tuple[int, str]] = []
+    for at in sorted(starts):
+        if text.startswith("#!", at) and (
+            not found or at > found[-1][0] + len(found[-1][1])
+        ):
+            found.append((at, text[at:].split("\n", 1)[0].rstrip("\r")))
+    return found
 
 
 def lexer_for(name: str, text: str):
@@ -359,16 +368,24 @@ def lexer_for(name: str, text: str):
     to (template_target), with its actions blanked (blank_actions), when that file is one
     the lint judges by the selectors' rule: its extension is in code-extensions.txt (.tmpl
     aside), or it has no dot and its first shebang_lines entry is a code-shebang.ere line;
-    otherwise None."""
+    otherwise None. A modify_ template is a script, read by its shebang alone; a symlink_
+    template holds a link target and gets None."""
     from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
     from pygments.util import ClassNotFound
 
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
     template = base.lower().endswith(TEMPLATE_SUFFIX)
     options = {"stripnl": False, "template": template}
+    prefixes: set[str] = set()
     if template:
-        name = base = template_target(base)
+        prefixes, base = chezmoi_source(base)
+        name = base
+    if "symlink_" in prefixes:
+        return None
     first_line = next(iter(shebang_lines(text, template)), (0, ""))[1]
+    if "modify_" in prefixes:
+        script = shebang_lexer(first_line)
+        return None if script is None else get_lexer_by_name(script, **options)
     if template and _suffix(base) not in code_extensions() - {TEMPLATE_SUFFIX}:
         if "." in base or shebang_lexer(first_line) is None:
             return None

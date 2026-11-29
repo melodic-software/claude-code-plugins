@@ -1028,7 +1028,7 @@ class AddedTypes(unittest.TestCase):
                 "#!/usr/bin/env bash\n{{ .y }}\n# a note\n",
                 [3],
             ),
-            ("modify_dot_x.bash.tmpl", "x=1\n# a note\n", [2]),
+            ("modify_dot_x.json.tmpl", "#!/bin/sh\nx=1\n# a note\n", [3]),
             ("a.yaml.tmpl", "k: {{ .v }} # a note\n", [1]),
             (
                 "dot_x.sh.tmpl",
@@ -1066,6 +1066,27 @@ class AddedTypes(unittest.TestCase):
                 "{{ if .a -}}\n#!/bin/bash\n\n# Exits:\n#   0 ok\nx=1\n",
                 [],
             ),
+            (
+                "x.sh.tmpl",
+                "#!/bin/sh\ncat <<EOF\n{{ if .a }}\n#!/bin/sh\n{{ else }}\n#!/bin/bash\n"
+                "# inside heredoc\n{{ end }}\nEOF\nx=1\n",
+                [],
+            ),
+            (
+                "x.py.tmpl",
+                '#!/usr/bin/env python3\ns = """\n{{ if .a }}\n{{ else }}\n#!/bin/sh\n# data\n"""\n',
+                [],
+            ),
+            (
+                "run_x.sh.tmpl",
+                "{{ if .a }}#!/bin/sh{{ else }}#!/bin/bash{{ end }}\nx=1 # a\n",
+                [2],
+            ),
+            (
+                "x.sh.tmpl",
+                "{{ if .a -}}\n#!/bin/sh\ny=1\n{{ else -}}\n#!/bin/bash\n# Exits:\n#   0 ok\nx=1\n{{ end -}}\n",
+                [],
+            ),
         ]
         for path, text, want in cases:
             with self.subTest(path=path, text=text):
@@ -1093,6 +1114,8 @@ class AddedTypes(unittest.TestCase):
             ("notes.tmpl", "# a note\n"),
             ("x.tmpl.tmpl", "# a note\n"),
             ("dot_gitconfig.tmpl", "# a note\n"),
+            ("modify_dot_config.json.tmpl", '{\n  // a note\n  "a": 1\n}\n'),
+            ("symlink_dot_x.sh.tmpl", "# a note\n"),
         ):
             with self.subTest(path=path):
                 self.assertIsNone(lint.findings(path, text, [(1, 1)], "necessary", []))
