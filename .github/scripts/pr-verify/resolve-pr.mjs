@@ -20,7 +20,7 @@ import { countRequests } from "../../actions/log-api-budget/rate-guard.mjs";
 import { PR_READS, prReads, titleRenamers } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { issuesSuffix, isVerdictName, NAME } from "./write-verdict.mjs";
 import { specSource } from "./spec-source.mjs";
-import { authorSkip, baselineOnly, DEPENDENCY_MANAGERS, isDependencyManager, loginKey, refsIssue, VERIFY_HOLD_STEP, VERIFY_STATES, verifyMissingLine, verifyNotPassedLine, visibleLines } from "../pr-merge/merge-holds.mjs";
+import { authorSkip, baselineOnly, DEPENDENCY_MANAGERS, isDependencyManager, loginKey, refsIssue, visibleLines } from "../pr-merge/merge-holds.mjs";
 import { GATE_ALIAS, gateEntries } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
 import { ACTIONS_BOT_ID, briefedIssue, carriesSplit, ownAgentIds, readSchedule, SOURCE_LABEL, sourceLabels, webHostsFrom } from "../intake-triage/admit.mjs";
 import { actionsBotOnly, baseAdmissionRules, DRIFT_TITLE, driftIssue, loadRules, ownAgentText, personChecks, refinementSpec, SPLIT_CHILD_MARKER, splitChildBody, splitScope, taskItems, trustedDriftSpec, vendoredDriftLead, vendoredRows } from "../intake-triage/issue-spec.mjs";
@@ -223,6 +223,12 @@ export const personHoldLine = (line, number) =>
     `^#${number}: it changes .+, a hold path${escapeRegExp(PERSON_LIFT)}, and the approval carries over later merges (?:that bring only the base's changes|of the base that leave its net change the same); then re-run ci-status\\.$`,
   ).test(line);
 
+export const VERIFY_HOLD_STEP = "Require a pr-verify pass on this head";
+export const VERIFY_STATES = ["error", "failure", "pending"];
+export const verifyMissingLine = (number, head) =>
+  `#${number}: pr-verify has no verdict on ${head} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
+export const verifyNotPassedLine = (number, head, state) =>
+  `#${number}: pr-verify's status on ${head} is ${state}; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
 const verifyLines = (number, head) => [verifyMissingLine(number, head), ...VERIFY_STATES.map((state) => verifyNotPassedLine(number, head, state))];
 export const verifyHoldLine = (line, number, head) => verifyLines(number, head).includes(line);
 const VERIFY_HOLD_NOTE = new RegExp(

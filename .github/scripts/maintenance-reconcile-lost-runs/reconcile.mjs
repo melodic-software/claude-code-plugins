@@ -87,7 +87,7 @@ const LANE_STOPPED = "failure (kill switch stop)";
 const LANES = new Map([
   [VERIFY, { judge: JUDGE_STEP, write: WRITE_STEP, triggers: ["success", "failure"], gated: false, faultHeld: true }],
   [".github/workflows/pr-review-main.yml", { judge: REVIEW_STEP, write: WRITE_STEP, triggers: ["success"], gated: true, faultHeld: true }],
-  [RATER, { judge: RATE_STEP, write: RATE_WRITE_STEP, triggers: ["success", "failure"], gated: false, faultHeld: true }],
+  [RATER, { judge: RATE_STEP, write: RATE_WRITE_STEP, triggers: ["success"], gated: false, faultHeld: true }],
 ]);
 const lanesWhere = (flag) => new Set([...LANES].filter(([, lane]) => lane[flag]).map(([path]) => path));
 export const RECORDED_LANES = new Map([...LANES].map(([path, { judge, write }]) => [path, { judge, write }]));

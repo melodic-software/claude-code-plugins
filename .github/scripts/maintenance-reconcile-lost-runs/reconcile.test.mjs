@@ -523,10 +523,7 @@ const judgingLegs = () => {
   const jobs = verifyLegs();
   const legs = jobs.filter(({ body }) => /^ {8}id: judge$/m.test(body));
   for (const { name, body } of jobs.filter((job) => !legs.includes(job))) {
-    assert.doesNotMatch(body, /run-claude-cli|secrets\./, name);
-    for (const upload of legSteps(body).filter((s) => /uses: actions\/upload-artifact@/.test(s))) {
-      assert.match(upload, /^ {10}name: \$\{\{ steps\.post\.outputs\.marker \}\}$/m, `${name} uploads only the re-post marker`);
-    }
+    assert.doesNotMatch(body, /run-claude-cli|secrets\.|upload-artifact/, name);
     for (const step of [JUDGE_STEP, JUDGE_PREDECESSOR, WRITE_STEP]) assert.ok(!legSteps(body).some((s) => s.startsWith(`      - name: ${step}\n`)), `${name}: ${step}`);
   }
   assert.equal(legs.length, 3);

@@ -35,8 +35,8 @@ jobs:
       head-sha: ${{ steps.post.outputs.head-sha }}
       pass-head-sha: ${{ steps.post.outputs.pass-head-sha }}
       standards-sha: ${{ steps.standards.outputs.sha }}
-      verdict-pr: ${{ steps.verdict.outputs.pr || steps.list.outputs.reposted-pr }}
-      verdict-head: ${{ steps.verdict.outputs.head || steps.list.outputs.reposted-head }}
+      verdict-pr: ${{ steps.verdict.outputs.pr }}
+      verdict-head: ${{ steps.verdict.outputs.head }}
     env:
       API_BUDGET_TOKEN: github-token
     steps:
@@ -84,9 +84,6 @@ jobs:
             echo "::error::run $RUN_ID uploaded a verdict whose name no reader takes"
             exit 1
           fi
-          # report-status's marker for a head it re-posted an already-judged verdict on, which uploads none.
-          jq -r 'first(.artifacts[] | select(.expired == false) | .name | capture("\\Averify-status-(?<pr>[1-9][0-9]{0,9})-(?<head>[0-9a-f]{40})\\z")
-            | "reposted-pr=\(.pr)\nreposted-head=\(.head)") // empty' <<<"$listing" >>"$GITHUB_OUTPUT"
           if [ -z "$names" ]; then
             echo "::notice::run $RUN_ID uploaded no verdict; nothing to post"
             exit 0
@@ -600,7 +597,6 @@ jobs:
             /.github/scripts/lib/trusted-actors.mjs
             /.github/actions/check-kill-switch/
             /.github/scripts/pr-dispatch-feedback/
-            /.github/scripts/pr-merge/merge-holds.mjs
             /lib/publish-gate.mjs
             /.node-version
           sparse-checkout-cone-mode: false
@@ -757,12 +753,9 @@ jobs:
             echo "::notice title=pr-verify lift::no single open pull request into main has head $HEAD_SHA; nothing to lift"
             exit 0
           fi
-          if ! state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" | node .base/.github/scripts/pr-merge/merge-holds.mjs verify-state "$number"); then
-            echo "::error::lift-verify-fail: the pr-verify status of $HEAD_SHA did not read"
-            exit 1
-          fi
+          state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --jq 'first(.statuses[] | select(.context == "pr-verify") | .state) // ""')
           if [ "$state" = success ]; then
-            echo "::notice title=pr-verify lift::pr-verify is already success on $HEAD_SHA for #$number; nothing to lift"
+            echo "::notice title=pr-verify lift::pr-verify is already success on $HEAD_SHA; nothing to lift"
             exit 0
           fi
           gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews?per_page=100" --paginate --jq '.[] | @json' >"$RUNNER_TEMP/reviews.jsonl"
@@ -772,9 +765,9 @@ jobs:
             exit 0
           fi
           if [ "$state" = failure ]; then
-            description="#$number: pr-verify FAIL lifted: $lifters approved this head"
+            description="pr-verify FAIL lifted: $lifters approved this head"
           else
-            description="#$number: pr-verify not passed at this head; lifted: $lifters approved this head"
+            description="pr-verify not passed at this head; lifted: $lifters approved this head"
           fi
           for attempt in 1 2 3; do
             if gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
