@@ -30,10 +30,74 @@ check_invocation() {
   return 0
 }
 
-segments=$cmd
-for sep in '&&' '||' ';' '&' '|' '(' ')' '`'; do
-  segments=${segments//"$sep"/$'\n'}
+[[ "$cmd" == *node* ]] || exit 0
+LC_ALL=C
+
+nl=$'\n' text_sep=$'[;&|()`\n]'
+segments='' stack='' heredocs=() i=0 len=${#cmd}
+while ((i < len)); do
+  c=${cmd:i:1} top=${stack: -1}
+  if [[ "$top" == D ]]; then
+    case "$c" in
+      \\) n=${cmd:i+1:1} && segments+=${n//$text_sep/_} && ((i += 2)) && continue ;;
+      '"') stack=${stack%?} ;;
+      '`') stack+=B segments+=$nl ;;
+      '$') [[ "${cmd:i+1:1}" == '(' ]] && stack+=C segments+=$nl && ((++i)) || segments+=$c ;;
+      *) segments+=${c//$text_sep/_} ;;
+    esac
+    ((i++))
+    continue
+  fi
+  case "$c" in
+    \\) n=${cmd:i+1:1} && segments+=${n//$text_sep/_} && ((i += 2)) && continue ;;
+    "'")
+      q=${cmd:i+1} q=${q%%\'*}
+      segments+=${q//$text_sep/_}
+      ((i += ${#q} + 2))
+      continue
+      ;;
+    '"') stack+=D ;;
+    '`') [[ "$top" == B ]] && stack=${stack%?} segments+="$nl"'_ ' || stack+=B segments+=$nl ;;
+    '$') [[ "${cmd:i+1:1}" == '(' ]] && stack+=C segments+=$nl && ((++i)) || segments+=$c ;;
+    '(') stack+=C segments+=$nl ;;
+    ')')
+      [[ "$top" == C ]] && stack=${stack%?}
+      segments+="$nl"'_ '
+      ;;
+    ';' | '&' | '|') segments+=$nl ;;
+    '<')
+      if [[ "${cmd:i:3}" == '<<<' || "${cmd:i:2}" != '<<' ]]; then
+        segments+=$c
+      else
+        rest=${cmd:i+2} rest=${rest#-} rest=${rest#"${rest%%[! $'\t']*}"}
+        word=${rest%%[$' \t\n;&|()<>']*}
+        i=$((len - ${#rest} + ${#word}))
+        word=${word//[\'\"\\]/}
+        heredocs+=("$word") segments+=' '
+        continue
+      fi
+      ;;
+    "$nl")
+      segments+=$nl
+      for delim in "${heredocs[@]}"; do
+        while ((i < len)); do
+          line=${cmd:i+1} line=${line%%"$nl"*} start=$((i + 1))
+          ((i += ${#line} + 1))
+          body=${line#"${line%%[! $'\t']*}"}
+          [[ "$body" == "$delim" ]] && break
+          if [[ "$body" == "$delim)"* ]]; then
+            i=$((start + ${#line} - ${#body} + ${#delim} - 1))
+            break
+          fi
+        done
+      done
+      heredocs=()
+      ;;
+    *) segments+=$c ;;
+  esac
+  ((i++))
 done
+
 while IFS= read -r segment; do
   check_invocation "$segment"
 done <<<"$segments"

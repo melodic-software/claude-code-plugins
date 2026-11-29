@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: .claude/hooks/cap-node-test-concurrency.sh .claude/settings.json
+# shellcheck disable=SC2016 # fixtures are literal command text the hook must parse
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,6 +39,15 @@ check 0 'npm test --prefix .github/scripts/pr-verify'
 check 0 'node scripts/node-test.mjs .github/scripts/pr-verify/'
 check 0 'node ../../../scripts/node-test.mjs --test-concurrency=4'
 check 0 'node --test --test-concurrency=3 .github/scripts/pr-verify/'
+check 0 'git commit -m "docs: run \`node --test lib/\` first"'
+check 0 "echo 'x; node --test lib/'"
+check 0 $'gh pr create --body "$(cat <<\'EOF\'\n## Verification\n- `node --test .github/scripts/pr-verify/`\nEOF\n)"'
+check 0 $'gh pr create --body "$(cat <<\'EOF\'\nnode --test lib/\nEOF)"'
+check 0 $'cat > notes.md <<\'EOF\'\nnode --test dir/\nEOF'
+check 0 "node --test 'my dir/a.test.mjs'"
+check 2 'echo "$(node --test lib/)"'
+check 2 'out=`node --test lib/`'
+check 2 $'cat > notes.md <<EOF\nnote\nEOF\nnode --test lib/'
 
 if jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[].command] | any(test("cap-node-test-concurrency.sh"))' \
   "$here/../settings.json" >/dev/null; then
