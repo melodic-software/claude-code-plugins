@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # GENERATED from lib/chat-surface.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# Prints the chat surface this session renders in, one of terminal, desktop, web or mobile, read
-# from the names and values in chat-surface.env beside this file. Always exits 0; terminal when
-# that file is missing or malformed.
 
 unset CHAT_SURFACE_OVERRIDE_VAR CHAT_SURFACE_ENTRYPOINT_VAR CHAT_SURFACE_REMOTE_VAR \
   CHAT_SURFACE_REMOTE_VALUE CHAT_SURFACE_DESKTOP_ENTRYPOINTS CHAT_SURFACE_MOBILE_ENTRYPOINTS
@@ -24,6 +21,7 @@ chat_surface::resolve() {
       printf '%s\n' "$override"
       return
       ;;
+    *) ;;
   esac
   entrypoint="$(chat_surface::read "${CHAT_SURFACE_ENTRYPOINT_VAR-}")"
   remote="$(chat_surface::read "${CHAT_SURFACE_REMOTE_VAR-}")"
