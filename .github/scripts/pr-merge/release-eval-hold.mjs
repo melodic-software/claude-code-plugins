@@ -19,8 +19,8 @@ export const SPLIT_RELEASE_ENV = "EVAL_SPLIT_RELEASE";
 export const SELECT_CASES = "plugins/evals/skills/plugin-eval/scripts/select-cases.py";
 const RECORD = /^<!-- eval-pair verdict=no-loss validity=VALID head=([0-9a-f]{40}) -->$/;
 const RUN = /^<!-- eval-pair-run id=([1-9][0-9]{0,19}) -->$/;
-const COMPARE_TITLE = /^eval-compare pr=([1-9][0-9]{0,9}) head=([0-9a-f]{40})(?: target=plugins\/([A-Za-z0-9][A-Za-z0-9._-]*)\/?)?(?: cases=(.*))?$/;
-const TITLE_CASES = /^\[([A-Za-z0-9._ -]*)\]$/;
+const GRADED = /^<!-- eval-pair-cases names=([A-Za-z0-9._ -]*) -->$/;
+const COMPARE_TITLE = /^eval-compare pr=([1-9][0-9]{0,9}) head=([0-9a-f]{40})(?: target=plugins\/([A-Za-z0-9][A-Za-z0-9._-]*)\/?)?$/;
 const EVAL_TEXT = /^plugins\/([A-Za-z0-9._-]+)\/(?:skills|agents|context)\//;
 const PLUGIN_FILE = /^plugins\/([A-Za-z0-9._-]+)\//;
 export const COMPARE_WORKFLOW = ".github/workflows/pr-run-plugin-evals.yml";
@@ -234,18 +234,25 @@ function ownsLabel(label, comment, humans) {
 }
 
 /**
- * The compare run cases a run name carries in `cases=[...]`, or null: a run
- * dispatched before its name carried them, or a name cut short, covers none.
+ * The cases run `runId`'s record for `head` names as graded, or null when no
+ * record of that run names them or its records disagree. A case a compare
+ * run dropped, such as one whose grader needs a tool its arms lack, is not
+ * named, so it stays missing.
  */
-export function titleCases(displayTitle) {
-  const listed = TITLE_CASES.exec(String(COMPARE_TITLE.exec(String(displayTitle ?? ""))?.[4]));
-  return listed === null ? null : listed[1].split(" ").filter(Boolean);
+export function gradedCases(comments, runId, head) {
+  const lists = (comments ?? [])
+    .filter((comment) => citedRun(comment) === runId && markers(comment.body, RECORD)[0] === head)
+    .map((comment) => markers(comment.body, GRADED));
+  if (lists.length === 0 || lists.some((list) => list.length !== 1) || new Set(lists.map(([names]) => names)).size !== 1) {
+    return null;
+  }
+  return lists[0][0].split(" ").filter(Boolean);
 }
 
 /**
- * Whether `passRuns` ({ plugin, cases }) cover the affected set: every case
+ * Whether `passRuns` ({ plugin, cases: the cases each graded }) cover the affected set: every case
  * select-cases.py names for a plugin in `affected` (its JSON, keyed
- * `plugins/<name>`) ran in some passing run of that plugin, and each plugin
+ * `plugins/<name>`) was graded by some passing run of that plugin, and each plugin
  * in `plugins` or `affected` has a passing run. `missing` names each case left
  * out as `<plugin>/<case>`, and each plugin with no passing run alone.
  */
@@ -334,7 +341,7 @@ export const cannotStartComment = (head, cannotStart) =>
 export const splitMarker = (head, { runs }) => `<!-- eval-hold-released head=${head} ${SPLIT_MARKER_FIELD}=${runs.map((run) => run.id).join(",")} -->`;
 
 export const splitComment = (head, split) =>
-  `${splitMarker(head, split)}\nThe \`${LABEL}\` hold waited only on eval evidence split across dispatches (\`reason=${EVAL_REASON}\`, \`reason=${SPLIT_REASON}\`), and the compare runs for \`${head}\` since the label went on, each read back as this pull request's, passed and together ran every affected case \`select-cases.py\` names at that head, with no run at that head failing its \`${VERDICT_JOB}\`, still going or re-run: ${split.runs.map((run) => `\`${run.plugin}\` ${run.html_url}`).join(", ")}. pr-merge removed \`${LABEL}\`. To hold again, add the label back with a new \`pr-hold\` reason line.`;
+  `${splitMarker(head, split)}\nThe \`${LABEL}\` hold waited only on eval evidence split across dispatches (\`reason=${EVAL_REASON}\`, \`reason=${SPLIT_REASON}\`), and the compare runs for \`${head}\` since the label went on, each read back as this pull request's, passed and together graded every affected case \`select-cases.py\` names at that head, with no run at that head failing its \`${VERDICT_JOB}\`, still going or re-run: ${split.runs.map((run) => `\`${run.plugin}\` ${run.html_url}`).join(", ")}. pr-merge removed \`${LABEL}\`. To hold again, add the label back with a new \`pr-hold\` reason line.`;
 
 /**
  * A reason to stop before the remaining reads, or null. A cited run is read
@@ -516,7 +523,7 @@ async function readAll(github, repo, number, humans, runsGitHub, listRuns, { spl
   }
   const plugins = listed.complete && named.length > 0 ? await readEvalPlugins(github, repo, number, pull?.changed_files) : null;
   if (splitHeld) {
-    const split = plugins === null ? null : await readSplit(runsGitHub, repo, { number, named, vouched, since, head: pull?.head?.sha, defaultBranch, plugins });
+    const split = plugins === null ? null : await readSplit(runsGitHub, repo, { number, named, vouched, comments, since, head: pull?.head?.sha, defaultBranch, plugins });
     const affected = split?.runs?.length > 0 ? readAffected({ number, base: pull?.base?.sha, head: split.head }) : null;
     return { pull, comments, events, vouched, split, affected };
   }
@@ -530,7 +537,7 @@ async function readAll(github, repo, number, humans, runsGitHub, listRuns, { spl
  * failed its verdict, is going or was re-run, or a passing run does not read
  * back. A run a record already vouched for is not read again.
  */
-async function readSplit(github, repo, { number, named, vouched, since, head, defaultBranch, plugins }) {
+async function readSplit(github, repo, { number, named, vouched, comments, since, head, defaultBranch, plugins }) {
   if (!/^[0-9a-f]{40}$/.test(String(head)) || typeof defaultBranch !== "string") {
     return null;
   }
@@ -555,7 +562,7 @@ async function readSplit(github, repo, { number, named, vouched, since, head, de
     if (!vouch || vouch.pr !== number || vouch.head !== head || vouch.plugin === null) {
       return { head, reason: "split-run-unread" };
     }
-    runs.push({ plugin: vouch.plugin, cases: titleCases(run.display_title), id: String(run.id), html_url: run.html_url });
+    runs.push({ plugin: vouch.plugin, cases: gradedCases(comments, String(run.id), head), id: String(run.id), html_url: run.html_url });
   }
   return { head, plugins, runs };
 }

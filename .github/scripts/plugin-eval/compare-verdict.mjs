@@ -12,6 +12,9 @@ const CASE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 
 export const recordLines = (head, runId) => [`<!-- eval-pair verdict=no-loss validity=VALID head=${head} -->`, `<!-- eval-pair-run id=${runId} -->`];
 
+/** The record line naming the cases a PASS graded, the coverage release-eval-hold.mjs reads for a split hold. */
+export const gradedLine = (cases) => `<!-- eval-pair-cases names=${cases.filter((c) => c.verdict === "PASS" && CASE_NAME.test(c.name)).map((c) => c.name).join(" ")} -->`;
+
 const valid = (validity) => /^verdict: VALID(?: |$)/.test(String(validity ?? "").trimEnd().split("\n").at(-1) ?? "");
 
 /**
@@ -98,7 +101,7 @@ export function comment(result, { base, head, runId, runUrl }) {
     `Run: ${runUrl}`,
     "",
     "Posted by pr-run-plugin-evals.yml compare mode.",
-    ...(result.verdict === "PASS" ? recordLines(head, runId) : []),
+    ...(result.verdict === "PASS" ? [...recordLines(head, runId), gradedLine(result.cases)] : []),
     "",
   ].join("\n");
 }

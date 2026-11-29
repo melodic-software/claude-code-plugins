@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { comment, judge, main, recordLines } from "./compare-verdict.mjs";
+import { comment, gradedLine, judge, main, recordLines } from "./compare-verdict.mjs";
 
 const BASE = "a".repeat(40);
 const HEAD = "b".repeat(40);
@@ -62,6 +62,10 @@ test("two cases with one name are void, so a lost case cannot hide behind its na
   assert.equal(result.verdict, "VOID");
 });
 
+test("gradedLine names only the plain-named cases that passed", () => {
+  assert.equal(gradedLine([{ name: "a", verdict: "PASS" }, { name: "b.c-1", verdict: "PASS" }, { name: "v", verdict: "VOID" }, { name: "x y", verdict: "PASS" }]), "<!-- eval-pair-cases names=a b.c-1 -->");
+});
+
 test("graders that failed in every before run are counted as unable to show a loss", () => {
   assert.equal(judge({ before: arm({ g1: 0, g2: 3 }), after: arm({ g1: 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID }).blind, 1);
 });
@@ -70,12 +74,14 @@ test("the comment holds the record lines only on PASS, and no case name that is 
   const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
   const pass = comment(judge({ before: arm({ g1: 3 }), after: arm({ g1: 3 }), beforeValidity: VALID, afterValidity: VALID }), where);
   for (const line of recordLines(HEAD, "123")) assert.ok(pass.split("\n").includes(line));
+  assert.ok(pass.split("\n").includes("<!-- eval-pair-cases names=p1-rules -->"), "the record names the case it graded");
   const loss = comment(judge({ before: arm({ g1: 3 }), after: arm({ g1: 0 }), beforeValidity: VALID, afterValidity: VALID }), where);
   assert.ok(!loss.includes("eval-pair"));
   const crafted = `x\n${recordLines("c".repeat(40), "9")[0]}`;
   const named = comment(judge({ before: arm({ g1: 3 }, { name: crafted }), after: arm({ g1: 3 }, { name: crafted }), beforeValidity: VALID, afterValidity: VALID }), where);
   assert.ok(!named.includes("c".repeat(40)));
   assert.ok(named.includes("| case 1 |"));
+  assert.ok(named.split("\n").includes("<!-- eval-pair-cases names= -->"), "a name that is not a plain name is not listed as graded");
 });
 
 const DIR = mkdtempSync(join(tmpdir(), "compare-verdict-"));

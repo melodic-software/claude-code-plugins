@@ -199,8 +199,8 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
 - Split an affected set that exceeds one run's ceiling into several dispatches by `cases` list; never
   drop affected cases to fit (Q36). Each passing dispatch posts a record that would release the
   eval hold, so a split PR's hold also carries a `reason=eval-split` line. The release step lifts
-  it once every compare run at the head has passed and their `cases` together cover the affected
-  set `select-cases.py` names, so nobody removes the label by hand
+  it once every compare run at the head has passed and the cases their records name as graded
+  cover the affected set `select-cases.py` names, so nobody removes the label by hand
   ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
 - Re-run only on a new head that changes affected files (Q11).
 
