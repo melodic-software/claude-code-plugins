@@ -16,7 +16,7 @@ export type HarnessOptions = {
 export type Platform = 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown'
 export type Where = { repo: string; platform: Platform }
 
-export type HarnessCheck = 'hook-latency' | 'cache-miss' | 'slow-tool' | 'loop' | 'context' | 'rate-limit' | 'codify'
+export type HarnessCheck = 'hook-latency' | 'cache-miss' | 'slow-tool' | 'loop' | 'context' | 'rate-limit' | 'codify' | 'collision'
 
 type Usage = { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; ephemeral_1h_input_tokens?: number; model?: string }
 export type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
