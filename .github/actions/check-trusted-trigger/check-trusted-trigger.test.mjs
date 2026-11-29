@@ -1505,13 +1505,6 @@ for (const eventName of ["pull_request", "workflow_run", "schedule"]) {
   });
 }
 
-const commented = (sender) => ({ action: "created", sender, issue: { number: 7, user: KYLE }, comment: { user: sender }, repository: { full_name: REPOSITORY } });
-
-test("actor-only: a listed human's issue comment proceeds, and anyone else's stops", async () => {
-  assert.deepEqual((await actorOnly({ eventName: "issue_comment", requireKind: "human", event: commented(KYLE) })).outputs, ACTORS_OK);
-  assert.deepEqual((await actorOnly({ eventName: "issue_comment", requireKind: "human", event: commented(STRANGER) })).outputs, STOPPED("untrusted-actor"));
-});
-
 const intake = (rest) => actorOnly({ requireKind: "human", botSenderIds: "41898282,337595936", issueAuthor: "true", ...rest });
 const opened = (sender, author = sender, action = "opened") => ({ action, sender, issue: { number: 7, user: author }, repository: { full_name: REPOSITORY } });
 

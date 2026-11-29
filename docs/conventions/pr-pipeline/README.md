@@ -202,7 +202,7 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | `pr-merge` | final check green, or a hold removed |
 | `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; labels `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; the label starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
-| `work-prototype-issue` | a Work status field change by a listed human or the lanes App (intake's `needs-prototype` verdict), or a comment by a listed human, past its no-model gate job, which builds only while the issue's counted Work status is `needs-prototype` ([the prototype lane](#the-prototype-lane)) |
+| `work-prototype-issue` | a Work status field change by a listed human or the lanes App (intake's `needs-prototype` verdict), past its no-model gate job, which builds only while the issue's counted Work status is `needs-prototype` ([the prototype lane](#the-prototype-lane)) |
 
 A lane section's `enabled: false` turns every slot of the lane off, and `every-days` (default 1) is
 how many days a scheduled lane with a cadence gate waits, counted from its last run whose `Scan` job
@@ -898,10 +898,11 @@ Every lane:
 `work-prototype-issue` builds a throwaway prototype for an issue whose Work status is
 `needs-prototype`, set by intake's verdict (`needs_prototype` in the triage verdict) or by a listed
 human. Its gate job (`.github/scripts/work-prototype-issue/gate.mjs`) holds no model and no write
-token: it stops a run unless the sender is a listed human, or the lanes App on a field change, a rerun
-was started by a listed human, `models.issue-status` maps a `needs-prototype` option, and the
-issue's counted Work status is `needs-prototype`. So the lane's own comment, a bot's, or anyone
-else's starts nothing, and the concurrency group runs one round per issue at a time. It writes a
+token: `check-trusted-trigger` (`require-kind: human`, with the lanes App admitted only for the
+`needs-prototype` option through `app-field-option`) stops a run unless a listed human or intake set
+the field and a listed human started any rerun, and `gate.mjs` stops it unless `models.issue-status`
+maps a `needs-prototype` option and the issue's counted Work status is `needs-prototype`. The
+concurrency group queues one round per issue at a time. It writes a
 context file of the issue, every listed human's comment so far and the current prototype, scans it
 for credentials and hands it to `work-prototype-issue-build.yml`, whose three model legs run
 sandboxed with no Bash (`model-tools.json`) and return the prototype's files as structured output,

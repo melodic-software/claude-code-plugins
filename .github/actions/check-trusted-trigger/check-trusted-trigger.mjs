@@ -627,7 +627,7 @@ async function checkAppLabel({ github, repository, event, list, deniedIds, lanes
 }
 
 async function evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, botSenderIds = new Set(), issueAuthor = false, runId, runAttempt }) {
-  if (eventName !== "workflow_dispatch" && eventName !== "issues" && eventName !== "issue_comment" && eventName !== "push") {
+  if (eventName !== "workflow_dispatch" && eventName !== "issues" && eventName !== "push") {
     throw new Stop("no-pr");
   }
   if (eventName === "issues" && issueAuthor && (event.action !== "opened" || !Number.isInteger(event.sender?.id) || event.sender.id !== event.issue?.user?.id)) {

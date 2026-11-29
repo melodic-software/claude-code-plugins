@@ -65,22 +65,16 @@ describe("who starts a run", () => {
   const env = (overrides) => ({ EVENT_NAME: "issues", SENDER_ID: String(HUMAN), LANES_APP_ID: String(LANES_APP), RUN_ATTEMPT: "1", ...overrides });
   const list = { humans, logins };
 
-  test("a listed human's field change or comment starts one", () => {
+  test("a listed human's field change starts one", () => {
     assert.equal(triggerStop(env({}), list), null);
-    assert.equal(triggerStop(env({ EVENT_NAME: "issue_comment" }), list), null);
   });
 
   test("intake's field change through the lanes App starts one", () => {
     assert.equal(triggerStop(env({ SENDER_ID: String(LANES_APP) }), list), null);
   });
 
-  test("a comment by the lanes App starts none, so the lane's own comment never loops", () => {
-    assert.equal(triggerStop(env({ EVENT_NAME: "issue_comment", SENDER_ID: String(LANES_APP) }), list), "untrusted-sender");
-  });
-
-  test("anyone else's change or comment starts none", () => {
+  test("anyone else's change starts none", () => {
     assert.equal(triggerStop(env({ SENDER_ID: String(STRANGER) }), list), "untrusted-sender");
-    assert.equal(triggerStop(env({ EVENT_NAME: "issue_comment", SENDER_ID: String(STRANGER) }), list), "untrusted-sender");
   });
 
   test("a rerun by someone not listed starts none", () => {
@@ -105,7 +99,7 @@ function fakeGitHub({ refs = [], tree = [], blobs = {}, issue = {} } = {}) {
 }
 
 describe("gate", () => {
-  const env = { EVENT_NAME: "issue_comment", SENDER_ID: String(HUMAN), LANES_APP_ID: String(LANES_APP), RUN_ATTEMPT: "1", TRUSTED_ACTORS_PATH: TRUSTED, ISSUE_NUMBER: "12", REPOSITORY: "o/r", BASE_DIR: "/nonexistent" };
+  const env = { EVENT_NAME: "issues", SENDER_ID: String(HUMAN), LANES_APP_ID: String(LANES_APP), RUN_ATTEMPT: "1", TRUSTED_ACTORS_PATH: TRUSTED, ISSUE_NUMBER: "12", REPOSITORY: "o/r", BASE_DIR: "/nonexistent" };
   const comments = async ({ ids }) => {
     assert.deepEqual([...ids], [HUMAN, 2001], "only listed humans' comments are kept");
     return { kept: [{ comment: { user: { login: "kyle-sexton" }, created_at: "2026-11-28T00:00:00Z", body: "Make the list denser." } }] };
@@ -123,14 +117,14 @@ describe("gate", () => {
   });
 
   test("the first run creates the prototype on a new dossier branch", async () => {
-    const result = await gate({ env: { ...env, EVENT_NAME: "issues" }, github: fakeGitHub().github, config: CONFIG, readStatus: at("needs-prototype"), selectComments: comments });
+    const result = await gate({ env, github: fakeGitHub().github, config: CONFIG, readStatus: at("needs-prototype"), selectComments: comments });
     assert.equal(result.reason, "start");
     assert.equal(result.context.round, "create");
     assert.equal(result.branch, "dossier/12-try-a-layout");
     assert.deepEqual(result.context.files, []);
   });
 
-  test("a listed human's comment updates the existing prototype with every listed comment so far", async () => {
+  test("setting the status again updates the existing prototype, reading every listed human's comment so far", async () => {
     const fake = fakeGitHub({
       refs: ["dossier/12-try-a-layout"],
       tree: [
@@ -140,7 +134,7 @@ describe("gate", () => {
       blobs: { s1: "<p/>" },
     });
     const result = await gate({ env, github: fake.github, config: CONFIG, readStatus: at("needs-prototype"), selectComments: comments });
-    assert.equal(result.reason, "round");
+    assert.equal(result.reason, "start");
     assert.equal(result.context.round, "update");
     assert.deepEqual(result.context.files, [{ path: "index.html", content: "<p/>" }]);
     assert.deepEqual(result.context.comments.map(({ body }) => body), ["Make the list denser."]);

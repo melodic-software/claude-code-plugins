@@ -15,19 +15,18 @@ const MODEL_TOOLS = fileURLToPath(new URL("./model-tools.json", import.meta.url)
 const REASONS = {
   "lane-off": `the lane is off (lanes.${LANE}.enabled in docs/conventions/pr-pipeline.yaml)`,
   "unmapped-state": `models.issue-status maps no option to \`${STATE}\``,
-  "untrusted-sender": "the event's sender is neither a listed human nor, for a field change, the lanes App",
+  "untrusted-sender": "the field change's sender is neither a listed human nor the lanes App",
   "untrusted-rerunner": "a rerun was started by someone who is not a listed human",
   "not-open": "the item is not an open issue",
   "other-state": `the issue's counted Work status is not \`${STATE}\``,
-  start: "a listed human or intake set the Work status, so the run builds the prototype",
-  round: "a listed human commented, so the run updates the prototype from every listed human's comment so far",
+  start: "a listed human or intake set the Work status, so the run builds or updates the prototype",
 };
 export const explain = (reason) => REASONS[reason];
 
 export function triggerStop(env, { humans, logins }) {
   const sender = Number(env.SENDER_ID);
   const app = NUMBER.test(env.LANES_APP_ID ?? "") ? Number(env.LANES_APP_ID) : null;
-  const senderOk = humans.has(sender) || (env.EVENT_NAME === "issues" && app !== null && sender === app);
+  const senderOk = humans.has(sender) || (app !== null && sender === app);
   if (!NUMBER.test(env.SENDER_ID ?? "") || !senderOk) return "untrusted-sender";
   if (env.RUN_ATTEMPT !== "1") {
     const rerunner = logins.get(String(env.TRIGGERING_ACTOR ?? "").toLowerCase());
@@ -88,7 +87,7 @@ export async function gate({ env, github, config, readStatus, selectComments = s
     folder,
     files,
   };
-  return { run: true, reason: env.EVENT_NAME === "issue_comment" ? "round" : "start", branch, folder, created, round: context.round, context };
+  return { run: true, reason: "start", branch, folder, created, round: context.round, context };
 }
 
 export function promptText(context) {

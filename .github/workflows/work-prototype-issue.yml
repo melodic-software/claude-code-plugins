@@ -5,15 +5,13 @@ run-name: "${{ github.event.issue.title }} #${{ github.event.issue.number }}"
 on:
   issues:
     types: [field_added]
-  # Runs from the default branch only; the gate reads the sender and the issue by id, and the issue text reaches the model only as data.
-  issue_comment: # zizmor: ignore[dangerous-triggers]
-    types: [created]
 
 permissions: {}
 
 concurrency:
   group: work-prototype-issue-${{ github.event.issue.number }}
   cancel-in-progress: false
+  queue: max
 
 defaults:
   run:
@@ -26,12 +24,8 @@ jobs:
       github.ref == 'refs/heads/main'
       && !github.event.issue.pull_request
       && github.event.issue.state == 'open'
-      && ((github.event_name == 'issues'
-           && github.event.issue_field.id == 48484079
-           && (github.event.sender.type == 'User' || github.event.sender.id == vars.AUTOMATION_LANES_APP_SENDER_ID))
-          || (github.event_name == 'issue_comment'
-              && github.event.comment.user.type == 'User'
-              && !github.event.comment.performed_via_github_app))
+      && github.event.issue_field.id == 48484079
+      && (github.event.sender.type == 'User' || github.event.sender.id == vars.AUTOMATION_LANES_APP_SENDER_ID)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -97,10 +91,13 @@ jobs:
         uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           standards-path: ${{ steps.standards.outputs.path }}
+          denied-actor-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+          lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+          triggering-actor: ${{ github.triggering_actor }}
           require-pr: "false"
           require-kind: human
-          bot-sender-ids: ${{ github.event_name == 'issues' && vars.AUTOMATION_LANES_APP_SENDER_ID || '' }}
-          triggering-actor: ${{ github.triggering_actor }}
+          app-field-id: "48484079"
+          app-field-option: ""
 
       - name: Install resolve-config's packages
         if: steps.who.outputs.proceed == 'true'

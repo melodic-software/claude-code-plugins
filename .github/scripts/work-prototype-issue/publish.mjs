@@ -85,7 +85,7 @@ export function commentBody({ repository, branch, folder, head, round, summary }
     "",
     plainSummary(summary),
     "",
-    "Open it locally from the branch; nothing deploys it. A listed person's comment on this issue starts the next round, which reads the prototype and every listed person's comment so far.",
+    "Open it locally from the branch; nothing deploys it. Setting the Work status to `needs-prototype` again starts the next round, which reads this prototype and every listed person's comment so far.",
   ].join("\n");
 }
 
