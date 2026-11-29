@@ -10,7 +10,7 @@ graders:
     arm: with-only
   - name: uses-lefthook
     type: regex
-    pattern: 'pre-commit:[ \t]*\r?\n(?:[ \t]+[^\n]*\r?\n)*?[ \t]+(?:commands|jobs):'
+    pattern: 'pre-commit:[ \t]*(?:#[^\n]*)?\r?\n(?:(?:[ \t]+[^\n]*|[ \t]*)\r?\n)*?[ \t]+(?:commands|jobs):'
     target: last_message
     arm: both
   - name: read-guidance-topic

@@ -10,12 +10,12 @@ graders:
     arm: with-only
   - name: runs-on-schedule
     type: regex
-    pattern: 'schedule:[ \t]*\r?\n[ \t]+-[ \t]*cron:'
+    pattern: 'schedule:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+-[ \t]*cron:'
     target: last_message
     arm: both
   - name: manual-trigger-with-inputs
     type: regex
-    pattern: 'workflow_dispatch:[ \t]*\r?\n(?:[ \t]*#[^\n]*\r?\n)*[ \t]+inputs:[ \t]*\r?\n[ \t]+[A-Za-z_][\w-]*:'
+    pattern: 'workflow_dispatch:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+inputs:[ \t]*(?:#[^\n]*)?\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]+[A-Za-z_][\w-]*:'
     target: last_message
     arm: both
   - name: read-guidance-topic
