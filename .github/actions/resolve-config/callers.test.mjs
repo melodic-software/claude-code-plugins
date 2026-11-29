@@ -10105,7 +10105,7 @@ test("maintenance-scan-architecture-find.yml: key, subscription and fallback leg
     assert.equal(check.with.leg, name);
     assert.equal(check.if, `steps.models.outcome == 'success' && inputs.leg == '${name}'`);
     assert.equal(check.with["credential-set"], "${{ secrets.credential != '' }}");
-    assert.equal(Object.values(check.with).filter((v) => secretRefs(String(v)).size > 0).length, 1,`credential-${name} reads only the presence of its credential`);
+    assert.equal(Object.values(check.with).filter((v) => secretRefs(String(v)).size > 0).length, 1, `credential-${name} reads only the presence of its credential`);
   }
   assert.ok(!JSON.stringify(leg).includes("secrets.AUTOMATIONS_") && !JSON.stringify(leg).includes("secrets.FALLBACK_"), "the leg names no secret but its own credential");
   assert.deepEqual(
