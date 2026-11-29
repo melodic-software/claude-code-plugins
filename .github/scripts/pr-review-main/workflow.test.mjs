@@ -176,6 +176,11 @@ test("the concurrency group is per PR and head unless the upstream was cancelled
   for (const id of wf.ids) assert.equal(admits(wf.jobIf(id), context("cancelled")), false, id);
 });
 
+test("a later run on the head queues behind a pending one instead of replacing it", () => {
+  const block = /^concurrency:\n((?: {2}.*\n)+)/m.exec(text)[1];
+  assert.match(block, /^ {2}queue: max$/m, "a run the gate refuses must not cancel a pending run that would review the head");
+});
+
 const grantsOf = (block) =>
   [...block.matchAll(/^ {6}([a-z-]+): (\w+)(?: #.*)?$/gm)].filter(([, scope]) =>
     ["contents", "pull-requests", "actions", "checks", "issues", "statuses", "id-token"].includes(scope),
