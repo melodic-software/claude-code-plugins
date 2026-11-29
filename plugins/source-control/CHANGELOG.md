@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.8.2] - 2026-11-29
+
+### Changed
+
+- With a Work status config, the pr-merge lane's capped close reads whether the linked issue is `agent-ready` from its Work status, and a hold label the config maps to a Work status option holds nothing, so a stale label neither restarts nor holds the issue.
+
 ## [17.8.1] - 2026-11-29
 
 ### Changed
