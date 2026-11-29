@@ -487,7 +487,7 @@ it was ready. `ci-status` gates the merge either way.
   with the same status and fail the same tests: the failure predates the pull request. The tests
   are compared by name, as the sorted list of every failing test name, duplicates included. Only
   these output forms are read: TAP `not ok` (not `# TODO` or `# SKIP`; one with no description is
-  `<unnamed>`), pytest `FAILED` and `ERROR`, go `--- FAIL:`, Pester `[-]`, dotnet `Failed`, the
+  `<unnamed>`), pytest `FAILED` and `ERROR`, go `--- FAIL:`, Pester `[-]`, dotnet `Failed`, the <!-- portability-ok: dotnet names a runner output form the gate reads, not a stack default -->
   spec reporters' cross marks, `FAIL: [n] name`, and the runner's `FAIL <name> (exit N)`, which
   is compared with its exit, so a step that crashed differs from one that failed. A
   failure printed in any other form is not compared, so a new failure in another form beside a
