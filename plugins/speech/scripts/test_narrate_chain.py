@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import copy
 import functools
 import io
 import json
@@ -384,24 +385,37 @@ class PaidTimeouts(unittest.TestCase):
         )
 
 
+CAPTURED = json.loads(
+    (HERE / "fixtures" / "realtime-events.json").read_text(encoding="utf-8")
+)
+
+
 def realtime_reply(pcm, transcript):
-    """Server events of one finished Realtime response, named as the Realtime API reference names them."""
+    """The captured gpt-realtime-2.1-mini success stream, with its audio and transcript deltas carrying pcm and
+    transcript instead; every other event, field and the event order stay as the service sent them."""
+    events = copy.deepcopy(CAPTURED["success"])
+    audio = [e for e in events if e["type"] == "response.output_audio.delta"]
+    said = [e for e in events if e["type"] == "response.output_audio_transcript.delta"]
     half = len(pcm) // 2 // 2 * 2
-    return [
-        {"type": "session.created"},
-        {"type": "session.updated"},
-        {
-            "type": "response.output_audio.delta",
-            "delta": base64.b64encode(pcm[:half]).decode(),
-        },
-        {
-            "type": "response.output_audio.delta",
-            "delta": base64.b64encode(pcm[half:]).decode(),
-        },
-        {"type": "response.output_audio_transcript.delta", "delta": transcript[:4]},
-        {"type": "response.output_audio_transcript.delta", "delta": transcript[4:]},
-        {"type": "response.done", "response": {"status": "completed"}},
-    ]
+    audio[0]["delta"] = base64.b64encode(pcm[:half]).decode()
+    audio[-1]["delta"] = base64.b64encode(pcm[half:]).decode()
+    for i, e in enumerate(said):
+        e["delta"] = transcript if i == 0 else ""
+    return events
+
+
+def captured_error(**error):
+    """The captured invalid-voice stream, its error event's fields replaced by the given ones."""
+    events = copy.deepcopy(CAPTURED["invalid_voice"])
+    events[-1]["error"].update(error)
+    return events
+
+
+def captured_done(status):
+    """The captured success stream cut at its response.done, with that response's status replaced."""
+    events = copy.deepcopy(CAPTURED["success"])
+    events[-1]["response"]["status"] = status
+    return events
 
 
 class FakeAiohttp(types.ModuleType):
@@ -638,35 +652,22 @@ class OpenAIRequest(unittest.TestCase):
             ("network error", FakeAiohttp(connect_error=True), ["failed"] * 4),
             (
                 "rejected voice",
-                FakeAiohttp(
-                    [
-                        {
-                            "type": "error",
-                            "error": {
-                                "type": "invalid_request_error",
-                                "code": "invalid_value",
-                                "message": "Invalid voice",
-                            },
-                        }
-                    ]
-                ),
+                FakeAiohttp(captured_error()),
                 ["unavailable"],
             ),
             (
                 "server error event",
-                FakeAiohttp([{"type": "error", "error": {"type": "server_error"}}]),
+                FakeAiohttp(captured_error(type="server_error", code="server_error")),
                 ["failed"] * 4,
             ),
             (
                 "incomplete response",
-                FakeAiohttp(
-                    [{"type": "response.done", "response": {"status": "incomplete"}}]
-                ),
+                FakeAiohttp(captured_done("incomplete")),
                 ["failed"] * 4,
             ),
             (
                 "closed early",
-                FakeAiohttp([{"type": "session.created"}]),
+                FakeAiohttp(copy.deepcopy(CAPTURED["success"][:2])),
                 ["failed"] * 4,
             ),
             ("aiohttp missing", None, ["unavailable"]),
