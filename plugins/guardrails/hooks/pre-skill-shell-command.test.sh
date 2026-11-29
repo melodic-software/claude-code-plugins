@@ -28,10 +28,13 @@ assert_eq "hooks.json has one PreSkillShellCommand entry" 1 "$(jq length <<<"$SK
 assert_eq "the entry matches both tools that run injected commands" "Bash|PowerShell" \
   "$(jq -r '.[0].matcher' <<<"$SKILL_ROW")"
 assert_eq "the entry runs one hook" 1 "$(jq '.[0].hooks | length' <<<"$SKILL_ROW")"
-for key in type command args timeout onFailure; do
+for key in type command timeout onFailure; do
   assert_eq "the hook's $key is the PreToolUse Bash|PowerShell hook's" \
     "$(jq -c ".[0].hooks[0].$key" <<<"$PRE_ROW")" "$(jq -c ".[0].hooks[0].$key" <<<"$SKILL_ROW")"
 done
+assert_eq "the hook's args are the PreToolUse Bash|PowerShell hook's, plus block-foreground-wait" \
+  "$(jq -c '.[0].hooks[0].args' <<<"$PRE_ROW")" \
+  "$(jq -c '.[0].hooks[0].args - ["block-foreground-wait.sh"]' <<<"$SKILL_ROW")"
 assert_eq "a failed or timed-out hook blocks the command" '"block"' \
   "$(jq -c '.[0].hooks[0].onFailure' <<<"$SKILL_ROW")"
 assert_eq "the hook is not async, so it can block" false \
