@@ -97,14 +97,28 @@ function afterFrontmatter(content) {
 const pluginRoot = join(root, "plugins");
 const pluginFiles = filesUnder(pluginRoot);
 
-function filesIn(directory) {
-  return pluginFiles.filter((path) => path.startsWith(directory + sep));
+const filesByDirectory = new Map();
+for (const path of pluginFiles) {
+  for (let end = path.lastIndexOf(sep); end >= pluginRoot.length; end = path.lastIndexOf(sep, end - 1)) {
+    const directory = path.slice(0, end);
+    let files = filesByDirectory.get(directory);
+    if (!files) filesByDirectory.set(directory, (files = []));
+    files.push(path);
+  }
 }
 
+function filesIn(directory) {
+  return filesByDirectory.get(directory) ?? [];
+}
+
+const pluginPrefix = pluginRoot + sep;
 const pathParts = new Map();
 function pluginPathParts(path) {
   let parts = pathParts.get(path);
-  if (!parts) pathParts.set(path, (parts = relative(pluginRoot, path).split(sep)));
+  if (!parts) {
+    const rel = path.startsWith(pluginPrefix) ? path.slice(pluginPrefix.length) : relative(pluginRoot, path);
+    pathParts.set(path, (parts = rel.split(sep)));
+  }
   return parts;
 }
 
