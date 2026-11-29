@@ -5924,7 +5924,6 @@ jobs:
           treat-skipped-as: ${{ github.event.pull_request.draft && 'pass' || 'fail' }}
           exempt-authors: 'dependabot[bot],melodic-release[bot]'
           draft: allow
-          yield-wait-seconds: ${{ github.event.pull_request.draft && '0' || '600' }}
           rerun-contract-only-siblings: ${{ github.event.pull_request.draft && 'false' || 'true' }}
           step-name: Aggregate lane results
           alias-jobs: Prove Formatting
