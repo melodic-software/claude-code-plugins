@@ -527,6 +527,10 @@ class SharedExtensionList(unittest.TestCase):
             "run_once_before_install.sh.tmpl": "install.sh",
             "run_onchange_after_z.tmpl": "z",
             "dot_run_me.tmpl": ".run_me",
+            "create_dot_foo.tmpl": ".foo",
+            "encrypted_private_dot_k.tmpl": ".k",
+            "literal_run_x.tmpl": "run_x",
+            "executable_literal_dot_y.tmpl": "dot_y",
         }
         for source, target in cases.items():
             with self.subTest(source=source):
@@ -606,6 +610,17 @@ class SharedExtensionList(unittest.TestCase):
             "dot_x.sh.tmpl": ("{{ .a }}\nx=1\n#!/bin/bash\n", "Bash", {3}),
             "executable_y.tmpl": (
                 "{{- if .w -}}\n#!/bin/sh\nexec x\n{{- else -}}\n#!/usr/bin/env bash\nx=1 # a\n{{ end }}\n",
+                "Bash",
+                {6},
+            ),
+            "run_z.sh.tmpl": (
+                "#!/bin/bash\necho a\n{{ if .a }}\necho b\n{{ else }}\n#! c\n{{ end }}\n",
+                "Bash",
+                {6},
+            ),
+            "executable_w.tmpl": (
+                "{{- if .a -}}\n#!/bin/sh\n{{- if .b }}\nx\n{{- else }}\n#! c\n{{ end }}\n"
+                "{{- else -}}\n#!/bin/bash\n{{ end }}\n",
                 "Bash",
                 {6},
             ),

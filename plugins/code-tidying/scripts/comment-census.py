@@ -259,6 +259,8 @@ NAME_LEXERS = {
 
 TEMPLATE_SUFFIX = ".tmpl"
 CHEZMOI_DROPPED_PREFIXES = (
+    "create_",
+    "encrypted_",
     "private_",
     "executable_",
     "readonly_",
@@ -273,16 +275,18 @@ CHEZMOI_DROPPED_PREFIXES = (
 ACTION_PART = re.compile(
     r'"(?:\\.|[^"\\])*"|`[^`]*`|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|\}\}', re.DOTALL
 )
-ELSE_ACTION = re.compile(r"\{\{-?\s*else\b")
+BLOCK_ACTION = re.compile(r"\{\{-?\s*(else|end|if|with|range|block|define)\b")
 
 
 def template_target(base: str) -> str:
     """The name a template file <base> renders to: its .tmpl suffix dropped, then the chezmoi
     source prefixes (https://www.chezmoi.io/reference/source-state-attributes/) mapped,
-    dot_ to a leading dot and the others dropped."""
+    dot_ to a leading dot, literal_ dropped with the mapping stopped, the others dropped."""
     name = base[: -len(TEMPLATE_SUFFIX)]
     while name.startswith(CHEZMOI_DROPPED_PREFIXES):
         name = name.split("_", 1)[1]
+    if name.startswith("literal_"):
+        return name[len("literal_") :]
     return "." + name[len("dot_") :] if name.startswith("dot_") else name
 
 
@@ -315,13 +319,29 @@ def _action_spans(text: str):
 def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
     """(offset, text) of each #! line a render can emit first, the only place a shebang
     counts: line 1, or in a template (actions blanked) its first non-blank line and the first
-    one after each {{ else }} action, since trimmed actions drop the blank lines before it."""
+    one after each {{ else }} of a block whose opening action nothing rendered precedes,
+    since trimmed actions drop the blank lines before it. blocks holds, per open block,
+    whether it can render first and where its current branch starts."""
     starts = [0]
     if template:
-        starts += [
-            end for start, end in _action_spans(text) if ELSE_ACTION.match(text, start)
-        ]
-        text = blank_actions(text)
+        blanked = blank_actions(text)
+        blocks = [(True, 0)]
+        for start, end in _action_spans(text):
+            keyword = BLOCK_ACTION.match(text, start)
+            keyword = keyword and keyword.group(1)
+            if keyword in ("else", "end") and len(blocks) == 1:
+                continue
+            if keyword == "else":
+                first, _ = blocks[-1]
+                blocks[-1] = (first, end)
+                if first:
+                    starts.append(end)
+            elif keyword == "end":
+                blocks.pop()
+            elif keyword:
+                first, branch = blocks[-1]
+                blocks.append((first and not blanked[branch:start].strip(), end))
+        text = blanked
         starts = dict.fromkeys(
             at + len(text[at:]) - len(text[at:].lstrip()) for at in starts
         )
