@@ -312,6 +312,22 @@ assert_contains "two PRs, --snapshot: PR 7's file holds its check" "$(cat "$FXMS
 assert_contains "two PRs, --snapshot: PR 8's file holds its check" "$(cat "$FXMS/snap.8" 2>/dev/null)" "x: pass"
 assert_file_absent "two PRs, --snapshot: no unsuffixed file" "$FXMS/snap"
 
+FXMS2="$TEST_TMPDIR/fx-multi-rearm"
+mkdir -p "$FXMS2"
+runs_json a b >"$FXMS2/checks.1"
+runs_json x y >"$FXMS2/checks8.1"
+echo 2 >"$FXMS2/closed8_at"
+echo 2 >"$FXMS2/merged_at"
+outms2="$(run_poll "$FXMS2" --pr 8 --baseline "$FXMS/snap")"
+assert_exit "two PRs, --baseline: the re-armed watch exits 0" 0 "$?"
+assert_not_contains "two PRs, --baseline: each PR's file is read" "$outms2" "BASELINE-UNREADABLE"
+assert_not_contains "two PRs, --baseline: PR 7's baselined check is not emitted" "$outms2" "a: pass"
+assert_not_contains "two PRs, --baseline: PR 8's baselined check is not emitted" "$outms2" "x: pass"
+assert_eq "two PRs, --baseline: PR 7's new check is emitted once on the first poll" "1" \
+  "$(grep -c '^PR #7 b: pass$' <<<"$outms2")"
+assert_eq "two PRs, --baseline: PR 8's new check is emitted once on the first poll" "1" \
+  "$(grep -c '^PR #8 y: pass$' <<<"$outms2")"
+
 FXMV="$TEST_TMPDIR/fx-multi-verdict"
 mkdir -p "$FXMV"
 runs_json a >"$FXMV/checks.1"
