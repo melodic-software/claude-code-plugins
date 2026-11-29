@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: lib/fixtures/gh-reads/*
 
 set -uo pipefail
 
