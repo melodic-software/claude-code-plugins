@@ -323,9 +323,16 @@ assert_not_contains "carried manifest: a synced-back file no longer reads MODIFI
 MINIMAL_STAT=(env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.checkStat GIT_CONFIG_VALUE_0=minimal
   GIT_CONFIG_KEY_1=core.trustCtime GIT_CONFIG_VALUE_1=false)
 touch -d '@1700000000' "$REPO_CI/keys.env"
+$is_windows || printf 'q\n' >"$REPO_CI/\"q.env"
 WT_CI_MIN="$TEST_TMPDIR/wt-ci-minimal"
 git -C "$REPO_CI" worktree add -q -b feat/ci-minimal "$WT_CI_MIN" main >/dev/null 2>&1
 run_inc copy --from "$REPO_CI" --to "$WT_CI_MIN"
+if $is_windows; then
+  skip_case "carried-index: a carried file whose name starts with a quote: Windows file names cannot hold one"
+else
+  run_inc diff "$WT_CI_MIN" --main-root "$REPO_CI" --worktree-only
+  assert_exit "carried-index: an unchanged carried file whose name starts with a quote reads clean" 0 "$?"
+fi
 printf 'same-size-c\n' >"$WT_CI_MIN/keys.env"
 touch -d '@1700000000' "$WT_CI_MIN/keys.env"
 OUT_MINIMAL="$("${MINIMAL_STAT[@]}" bash "$INCLUDE" diff "$WT_CI_MIN" --main-root "$REPO_CI" --worktree-only 2>/dev/null)"

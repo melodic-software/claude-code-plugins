@@ -333,29 +333,17 @@ with_timeout() {
   return "$rc"
 }
 
-# shellcheck disable=SC2016 # PowerShell variables, not shell expansions
-WIN_PROCESS_QUERY='[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | ForEach-Object { $_.ExecutablePath; $_.CommandLine }'
+# shellcheck source=lib/worktree-holders.sh
+. "$SCRIPT_DIR/lib/worktree-holders.sh"
 win_processes=""
 if $on_windows; then
-  while IFS= read -r line; do
-    line="${line%$'\r'}"
-    [[ -n "$line" ]] || continue
-    line="${line,,}"
-    win_processes+="${line//\//\\}"$'\n'
-  done < <(with_timeout 120 powershell.exe -NoProfile -NonInteractive -Command "$WIN_PROCESS_QUERY" 2>/dev/null)
+  win_processes="$(holders_win_listing with_timeout 120)"
   if [[ -z "$win_processes" ]]; then
     printf '%s: refusing to run under Windows bash (%s): the Windows process query read no process, so it cannot see native Windows processes and a worktree in use could be removed\n' \
       "$PROG" "$(uname -s)" >&2
     exit 3
   fi
 fi
-win_holds() {
-  local w
-  w="$(cygpath -m -l -- "$1" 2>/dev/null)" || return 0
-  w="${w,,}"
-  w="${w//\//\\}"
-  [[ "$win_processes" == *"$w"[\\\"\'\ $'\n']* ]]
-}
 
 if $use_log; then
   if command -v flock >/dev/null 2>&1; then
@@ -439,22 +427,6 @@ printf '%s start (%s): roots %s, reap age %s h, idle %s m, scripts %s\n' \
 )"
 avail_before=$(df -Pk -- "${roots[0]}" | awk 'NR==2 {print $4}')
 
-scan_proc_targets_z() {
-  (
-    shopt -s nullglob
-    local -a entries=("$proc_root"/[0-9]*/cwd "$proc_root"/[0-9]*/fd/*)
-    ((${#entries[@]} > 0)) || exit 0
-    if $find_printf; then
-      find "${entries[@]}" -maxdepth 0 -type l -printf '%l\0' 2>/dev/null || true
-    else
-      local e t
-      for e in "${entries[@]}"; do
-        [[ -L "$e" ]] && t="$(readlink -- "$e" 2>/dev/null)" && printf '%s\0' "$t"
-      done
-    fi
-  )
-}
-
 path_under_any_root() {
   local p="$1" r
   for r in "${roots[@]}"; do
@@ -469,7 +441,7 @@ while IFS= read -r -d '' target; do
     held["$target"]=1
     target="${target%/*}"
   done
-done < <(scan_proc_targets_z)
+done < <(holders_proc_targets_z "$proc_root" "$find_printf")
 
 declare -A plugin_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
@@ -718,9 +690,9 @@ branch_ok() { [[ "$1" =~ ^[A-Za-z0-9._/-]+$ && "$1" != -* && "$1" != *..* ]]; }
 relock() {
   [[ "${cand_locked[$1]:-no}" == yes ]] || return 0
   if [[ -n "${cand_reason[$1]}" ]]; then
-    git -C "$repo" worktree lock --reason "${cand_reason[$1]}" "$1" || true
+    git -C "$repo" worktree lock --reason "${cand_reason[$1]}" "${2:-$1}" || true
   else
-    git -C "$repo" worktree lock "$1" || true
+    git -C "$repo" worktree lock "${2:-$1}" || true
   fi
 }
 
@@ -810,7 +782,7 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
     set_fact "$path" worktree-reap age_ok "$age_ok"
-    if [[ -n "${held[$path]+x}" ]] || { $on_windows && win_holds "$path"; }; then
+    if [[ -n "${held[$path]+x}" ]] || { $on_windows && holders_win_names "$win_processes" "$path"; }; then
       set_fact "$path" worktree-reap held yes
     else
       set_fact "$path" worktree-reap held no
@@ -970,21 +942,14 @@ for repo in "${repo_list[@]}"; do
       continue
     fi
 
-    seen_proc=0
-    proc_hit=0
-    while IFS= read -r -d '' target; do
-      seen_proc=1
-      if [[ "$target" == "$path" || "$target" == "$path"/* ]]; then
-        proc_hit=1
-        break
-      fi
-    done < <(scan_proc_targets_z)
-    if ((seen_proc == 0)); then
+    proc_rc=0
+    holders_proc_hold "$path" "$proc_root" "$find_printf" || proc_rc=$?
+    if ((proc_rc == 2)); then
       DETAIL["$path"]='no /proc entries readable'
       emit_record "$path" "$repo" "$branch" "$head" remove process-scan kept
       continue
     fi
-    if ((proc_hit)); then
+    if ((proc_rc == 0)); then
       DETAIL["$path"]='a process entered it during the run'
       emit_record "$path" "$repo" "$branch" "$head" remove process-entered kept
       continue
@@ -1021,9 +986,9 @@ for repo in "${repo_list[@]}"; do
     fi
 
     if ! git -C "$repo" worktree remove "$gone_path"; then
-      [[ "$gone_path" == "$path" ]] || git -C "$repo" worktree move "$gone_path" "$path" || true
-      relock "$path"
-      printf '  FAILED to remove %s; left in place\n' "$path"
+      [[ "$gone_path" != "$path" ]] && git -C "$repo" worktree move "$gone_path" "$path" && gone_path="$path"
+      relock "$path" "$gone_path"
+      printf '  FAILED to remove %s; left at %s\n' "$path" "$gone_path"
       failed=$((failed + 1))
       emit_record "$path" "$repo" "$branch" "$head" remove landed remove-failed
       continue

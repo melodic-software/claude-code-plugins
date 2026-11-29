@@ -597,7 +597,7 @@ assert_exit "Windows bash: a dry run whose process query reads no process refuse
 WIN_REPORT="$(reap_env env PATH="$shim:$PATH" bash "$REAP" --report "$RUN_DRY" 2>&1)"
 assert_contains "Windows bash: --report still prints a run's report" "$WIN_REPORT" "would remove 4 worktrees"
 
-WIN_CAPTURE=$'C:\\WINDOWS\\system32\\sihost.exe\r\nsihost.exe\r\n'
+WIN_CAPTURE=$'C:\\WINDOWS\\system32\\sihost.exe\r\nsihost.exe\r\n' # portability-ok: a literal Windows path, not a regex
 shim="$(win_shim MINGW64_NT-10.0-26100 "$WIN_CAPTURE")"
 RUN_WIN_DRY="$(
   reap_env env PATH="$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
@@ -634,6 +634,29 @@ assert_eq "Windows bash: a refused rename keeps the worktree" "remove rename-ref
 assert_dir_exists "Windows bash: the worktree whose rename was refused stays on disk" "$TEST_TMPDIR/root-win-lock/wt"
 assert_contains "Windows bash: a refused rename restores the stale lock it lifted" \
   "$(git -C "$REPO_WIN_LOCK" worktree list --porcelain | awk -v RS= '/root-win-lock/')" "$WIN_LOCK_REASON"
+
+REPO_WIN_STUCK="$(landed_root root-win-stuck)"
+WIN_STUCK_REASON="$(make_lock_reason "win-stuck-stale")"
+git -C "$REPO_WIN_STUCK" worktree lock --reason "$WIN_STUCK_REASON" "$TEST_TMPDIR/root-win-stuck/wt"
+STUCK_BIN="$TEST_TMPDIR/stuck-bin"
+mkdir -p "$STUCK_BIN"
+cat >"$STUCK_BIN/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in
+*" worktree remove "* | *" worktree move "*.reap-*" "?*)
+  echo "fatal: simulated failure" >&2
+  exit 128
+  ;;
+*) exec "$REAL_GIT" "\$@" ;;
+esac
+EOF
+chmod +x "$STUCK_BIN/git"
+OUT_WIN_STUCK="$(reap_env env PATH="$STUCK_BIN:$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+  bash "$REAP" --root "$TEST_TMPDIR/root-win-stuck" --no-log --no-pr-proof 2>&1)"
+STUCK_AT="$(git -C "$REPO_WIN_STUCK" worktree list --porcelain | awk -v RS= '/root-win-stuck/')"
+assert_contains "Windows bash: a failed removal whose rename back fails names where the worktree was left" \
+  "$OUT_WIN_STUCK" "left at $(physical_dir "$TEST_TMPDIR/root-win-stuck")/wt.reap-"
+assert_contains "Windows bash: that renamed worktree gets back the stale lock the reap lifted" "$STUCK_AT" "$WIN_STUCK_REASON"
 
 reap_env env PATH="$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
   bash "$REAP" --root "$ROOT_WIN" --no-log --no-pr-proof >/dev/null 2>&1
@@ -765,9 +788,9 @@ landed_root root-nognu-held >/dev/null
 ROOT_NOGNU_HELD="$TEST_TMPDIR/root-nognu-held"
 mkdir -p "$PROC_NOGNU/4343"
 ln -s "$(physical_dir "$ROOT_NOGNU_HELD/wt")" "$PROC_NOGNU/4343/cwd"
-OUT_NOGNU_HELD="$(reap_env env PATH="$NO_GNU_PATH" WORKTREE_REAP_PROC_ROOT="$PROC_NOGNU" \
-  bash "$REAP" --root "$ROOT_NOGNU_HELD" --no-log --no-pr-proof 2>&1)"
-assert_contains "no GNU tools: the readlink scan finds a process holding the worktree" "$OUT_NOGNU_HELD" "process-holds=1"
+reap_env env PATH="$NO_GNU_PATH" WORKTREE_REAP_PROC_ROOT="$PROC_NOGNU" \
+  bash "$REAP" --root "$ROOT_NOGNU_HELD" --no-log --no-pr-proof >/dev/null 2>&1
+assert_eq "no GNU tools: the readlink scan finds a process holding the worktree" "keep process-holds kept" "$(row "$(latest_run)" /root-nognu-held/wt)"
 assert_dir_exists "no GNU tools: the held worktree stays on disk" "$ROOT_NOGNU_HELD/wt"
 
 OUT_NOGNU_LOCK="$(

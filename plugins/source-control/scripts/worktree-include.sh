@@ -151,7 +151,7 @@ manifest_rows() {
     [[ -f "$wt_top/$rel" ]] && present+=("$rel")
   done
   if ((${#present[@]} > 0)); then
-    mapfile -t oids < <(printf '%s\n' "${present[@]}" | git -C "$wt_top" hash-object --stdin-paths 2>/dev/null)
+    mapfile -t oids < <(printf './%s\n' "${present[@]}" | git -C "$wt_top" hash-object --stdin-paths 2>/dev/null)
     ((${#oids[@]} == ${#present[@]})) || die "diff: failed hashing carried files in $wt_top" 3
     for i in "${!present[@]}"; do
       [[ "${oids[$i]}" == "${carried_oid[${present[$i]}]:-}" ]] && continue
