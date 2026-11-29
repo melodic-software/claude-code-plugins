@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": "module.exports = {\n  preset: 'ts-jest',\n  collectCoverage: true,\n  coverageReporters: ['text', 'lcov'],\n};", "why": "coverage on with reporters"},
+    {"answer": "module.exports = { preset: 'ts-jest', coverageDirectory: 'coverage' };\n\nIn CI run `npx jest --coverage`.", "why": "coverage directory and the CI flag"}
+  ],
+  "fail": [
+    {"answer": "module.exports = {\n  preset: 'ts-jest',\n  testEnvironment: 'node',\n};", "why": "no coverage setting at all"},
+    {"answer": "module.exports = { preset: 'ts-jest', collectCoverage: false };", "why": "coverage turned off"},
+    {"answer": "module.exports = {\n  preset: 'ts-jest',\n  collectCoverage: false,\n  coverageReporters: ['text', 'lcov'],\n  coverageDirectory: 'coverage',\n};", "why": "reporters and directory set, but collection is off"}
+  ]
+}

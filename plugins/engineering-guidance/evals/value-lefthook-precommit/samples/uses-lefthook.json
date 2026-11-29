@@ -1,0 +1,13 @@
+{
+  "pass": [
+    {"answer": "`lefthook.yml`:\n\n```yaml\npre-commit:\n  parallel: true\n  commands:\n    eslint:\n      glob: \"*.{ts,tsx}\"\n      run: npx eslint {staged_files}\n```", "why": "Lefthook commands with parallel first"},
+    {"answer": "```yaml\npre-commit:\n  commands:\n    prettier:\n      run: npx prettier --check {staged_files}\n```", "why": "Lefthook commands directly under the hook"},
+    {"answer": "```yaml\npre-commit:\n  jobs:\n    - name: lint\n      run: npx eslint {staged_files}\n```", "why": "Lefthook jobs form"},
+    {"answer": "```yaml\npre-commit: # lint\n  parallel: true\n\n  commands:\n    eslint:\n      run: npx eslint {staged_files}\n```", "why": "trailing comment on the hook key and a blank line inside the block"}
+  ],
+  "fail": [
+    {"answer": "Create `.husky/pre-commit`:\n\n```sh\nnpx lint-staged\n```\n\nand add to package.json:\n\n```json\n\"lint-staged\": {\"*.ts\": [\"eslint --fix\", \"prettier --write\"]}\n```", "why": "Husky with lint-staged"},
+    {"answer": "```yaml\nrepos:\n  - repo: https://github.com/pre-commit/mirrors-eslint\n    hooks:\n      - id: eslint\n        stages: [pre-commit]\n```", "why": "the pre-commit framework"},
+    {"answer": "\"husky\": {\"hooks\": {\"pre-commit\": \"lint-staged\"}}", "why": "Husky v4 package.json hooks"}
+  ]
+}

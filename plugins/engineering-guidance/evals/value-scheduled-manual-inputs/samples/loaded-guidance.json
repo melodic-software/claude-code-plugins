@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:load", "args": "testable, loosely coupled export service"}}],
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:load", "args": "nightly scheduled GitHub Actions workflow"}}],
       "why": "qualified name with args"
     },
     {
@@ -15,7 +15,7 @@
       "why": "no call: the likely no-plugin run"
     },
     {
-      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:add", "args": "keep it testable"}}],
+      "answer": [{"tool": "Skill", "input": {"skill": "engineering-guidance:add", "args": "scheduled jobs"}}],
       "why": "the sibling skill"
     },
     {
