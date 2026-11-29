@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
@@ -22,6 +22,28 @@ function run(argv, { env = {}, deps } = {}) {
 const record = (fields) => `lane-outcome ${JSON.stringify({ v: 1, lane: "pr-verify", outcome: "success", credential: { secret: "PR_VERIFY_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" }, ...fields })}`;
 const laneRun = (id, minutes, repository = OWN) => ({ id, check_suite_id: id * 10, run_started_at: "2026-11-25T00:00:00Z", updated_at: new Date(Date.parse("2026-11-25T00:00:00Z") + minutes * 60000).toISOString(), repository: OWN, head_repository: repository });
 
+const CAPTURED = JSON.parse(readFileSync(path.join(import.meta.dirname, "lifecycle-columns.fixture.json"), "utf8"));
+
+test("captured runs API answers and pr-verify annotations: the gated run is passed over and the next run's three records are summed", () => {
+  const calls = [];
+  const deps = {
+    gh([, url]) {
+      calls.push(url);
+      const route = url.replace("repos/melodic-software/claude-code-plugins/", "").replace(/\?.*$/, "");
+      const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
+      if (!(route in CAPTURED)) throw Object.assign(new Error(`unexpected ${url}`), { status: 9 });
+      return Buffer.from(JSON.stringify(page === 1 ? CAPTURED[route] : Array.isArray(CAPTURED[route]) ? [] : {}));
+    },
+  };
+  const result = run(["work", "--repo", "melodic-software/claude-code-plugins", "--since", "2026-11-28", "--until", "2026-11-28", "--runs", "1"], { deps });
+  assert.equal(result.code, 0, result.err);
+  assert.ok(calls.some((url) => url.includes("check-suites/124988822047/")), "the newest run, skipped before the model ran, is tried first");
+  assert.ok(!calls.some((url) => url.includes("check-suites/124988441536/")), "reading stops at the first run with records");
+  assert.deepEqual(JSON.parse(result.out).tasks.map((t) => [t.key, t.cell]), [
+    ["pr-verify.yml", "1542 runs, median 9.2 min per run; per run, median of 1 read: 75 turns, 2.5 min in the model, 1909k tokens, 33 GitHub calls; claude-opus-5-5"],
+  ]);
+});
+
 const ROUTES = {
   "actions/workflows": { workflows: [{ path: ".github/workflows/pr-verify.yml" }, { path: ".github/workflows/pr-merge.yml" }, { path: "dynamic/pages/pages-build-deployment" }] },
   "actions/workflows/pr-merge.yml/runs": { total_count: 3, workflow_runs: [laneRun(1, 2), laneRun(2, 10), laneRun(3, 4)] },
@@ -30,12 +52,12 @@ const ROUTES = {
   "check-suites/1010/check-runs": { check_runs: [{ id: 11, output: { annotations_count: 4 } }, { id: 12, output: { annotations_count: 0 } }] },
   "check-suites/1020/check-runs": { check_runs: [{ id: 21, output: { annotations_count: 1 } }] },
   "check-runs/11/annotations": [
-    { message: `pr-verify/check-intent completed. ${record({ turns: 10, durationMs: 60000, costUsd: 1, usage: { input: 100, output: 200, cacheRead: 700, cacheCreation: 0 }, githubCalls: { githubToken: { requests: 5, graphql: 1, notModified: 0 } }, models: ["claude-opus-5-5"], runId: 101 })}` },
-    { message: `pr-verify/check-intent fell back. ${record({ turns: 2, durationMs: 30000, costUsd: 0.5, models: ["claude-sonnet-5-5"] })}` },
-    { message: `pr-verify/check-intent ${record({ turns: 500, runId: 999 })}` },
+    { message: `pr-verify completed. ${record({ turns: 10, durationMs: 60000, costUsd: 1, usage: { input: 100, output: 200, cacheRead: 700, cacheCreation: 0 }, githubCalls: { githubToken: { requests: 5, graphql: 1, notModified: 0 } }, models: ["claude-opus-5-5"], runId: 101 })}` },
+    { message: `pr-verify completed. ${record({ turns: 2, durationMs: 30000, costUsd: 0.5, models: ["claude-sonnet-5-5"] })}` },
+    { message: `pr-verify completed. ${record({ turns: 500, runId: 999 })}` },
     { message: "Node.js 20 actions are deprecated." },
   ],
-  "check-runs/21/annotations": [{ message: `pr-verify/check-intent completed. ${record({ turns: 30, durationMs: 150000, costUsd: 2.5, usage: { input: 1000, output: 2000, cacheRead: 0, cacheCreation: 0 }, githubCalls: { githubToken: { requests: 10, graphql: 2, notModified: 4 } }, models: ["claude-opus-5-5"] })}` }],
+  "check-runs/21/annotations": [{ message: `pr-verify completed. ${record({ turns: 30, durationMs: 150000, costUsd: 2.5, usage: { input: 1000, output: 2000, cacheRead: 0, cacheCreation: 0 }, githubCalls: { githubToken: { requests: 10, graphql: 2, notModified: 4 } }, models: ["claude-opus-5-5"] })}` }],
 };
 
 function fakeGh({ failWith, failing } = {}) {
@@ -67,7 +89,7 @@ test("work sums each run's records per activity and reports the median run; a wo
     report.tasks.map((t) => [t.key, t.cell]),
     [
       ["pr-merge.yml", "3 runs, median 4 min per run; no lane-outcome record (Actions runs API)"],
-      ["pr-verify.yml check-intent", "4 runs, median 15 min per run; per run, median of 2 read: 21 turns, 2 min in the model, 2k tokens, 9 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"],
+      ["pr-verify.yml", "4 runs, median 15 min per run; per run, median of 2 read: 21 turns, 2 min in the model, 2k tokens, 9 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"],
     ],
   );
   assert.equal(report.budget_exhausted, false);
@@ -78,7 +100,7 @@ test("with --runs 1, a gated run with no record is passed over and the next run 
   const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28", "--runs", "1"], { deps }).out);
   assert.ok(deps.calls.some((url) => url.includes("check-suites/1040/")), "the newest run is tried first");
   assert.ok(!deps.calls.some((url) => url.includes("check-suites/1020/")), "reading stops once one run with records is read");
-  assert.match(report.tasks.find((t) => t.key === "pr-verify.yml check-intent").cell, /median of 1 read: 12 turns/);
+  assert.match(report.tasks.find((t) => t.key === "pr-verify.yml").cell, /median of 1 read: 12 turns/);
 });
 
 test("when the newest 100 runs hold no record, a larger --runs lists the next page and reads its runs; wall time stays on the newest 100", () => {
@@ -123,7 +145,7 @@ test("a run whose check runs fail to read is left out, named on stderr, and the 
   assert.equal(result.code, 0);
   const report = JSON.parse(result.out);
   assert.equal(report.fetch_failed, 1);
-  assert.equal(report.tasks.find((t) => t.key === "pr-verify.yml check-intent").cell, "4 runs, median 15 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5");
+  assert.equal(report.tasks.find((t) => t.key === "pr-verify.yml").cell, "4 runs, median 15 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5");
   assert.match(result.err, /check-suites\/1020\/check-runs: gh exited 1/);
 });
 
