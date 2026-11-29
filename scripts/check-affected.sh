@@ -238,6 +238,7 @@ fi
 declare -a md=() sh=() py=() shebang=() plugins=()
 skill_touched=0
 drift_touched=0
+org_tokens_touched=0
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
     *.md) md+=("$f") ;;
@@ -255,8 +256,10 @@ while IFS= read -r f; do
       [[ -d "plugins/$p" && " ${plugins[*]-} " != *" $p "* ]] && plugins+=("$p")
       [[ "$f" == plugins/*/skills/* ]] && skill_touched=1
       drift_touched=1
+      org_tokens_touched=1
       ;;
     scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh) drift_touched=1 ;;
+    scripts/org-repo-tokens-allow.tsv | scripts/check-org-repo-tokens.sh) org_tokens_touched=1 ;;
     *) ;;
   esac
 done <<<"$all_raw"
@@ -630,6 +633,13 @@ if ((drift_touched)); then
     "$tools/scripts/check-cross-plugin-source-drift.sh" --check
 else
   skip cross-plugin-source-drift "no plugin file, drift script or registry changed"
+fi
+
+if ((org_tokens_touched)); then
+  run_check org-repo-tokens "scripts/check-org-repo-tokens.sh --check" \
+    "$tools/scripts/check-org-repo-tokens.sh" --check
+else
+  skip org-repo-tokens "no plugin file, org-repo-tokens script or allow file changed"
 fi
 
 run_check plugin-imports "scripts/check-plugin-imports.sh" \
