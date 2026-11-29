@@ -1278,7 +1278,7 @@ const TREE_QUERY = `query($owner: String!, $name: String!, $expression: String!)
 }`;
 
 export const QUEUE_ENTRY_QUERY = `query($owner: String!, $name: String!, $pr: Int!) {
-  repository(owner: $owner, name: $name) { pullRequest(number: $pr) { id mergeQueueEntry { id } } }
+  repository(owner: $owner, name: $name) { pullRequest(number: $pr) { id headRefOid mergeQueueEntry { id } } }
 }`;
 export const DEQUEUE_MUTATION = "mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }";
 
@@ -1572,7 +1572,7 @@ export function createGitHubApi({ token, repository, apiUrl, graphqlUrl, fetch: 
     },
     async readQueueEntry(pr) {
       const pull = (await graphql(QUEUE_ENTRY_QUERY, { owner, name, pr })).repository.pullRequest;
-      return { id: pull.id, queued: pull.mergeQueueEntry !== null };
+      return { id: pull.id, head: pull.headRefOid, queued: pull.mergeQueueEntry !== null };
     },
     async dequeuePull(id) {
       await graphql(DEQUEUE_MUTATION, { id });

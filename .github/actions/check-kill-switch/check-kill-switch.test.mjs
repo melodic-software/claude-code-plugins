@@ -628,7 +628,7 @@ const GATES = {
 };
 
 const DEFER_INPUTS = {
-  "pr-merge.yml": /^ {10}defer: \$\{\{ inputs\.pr && 'true' \|\| 'false' \}\}$/m,
+  "pr-merge.yml": /^ {10}defer: \$\{\{ inputs\.pr && inputs\.verdict != 'fail' && 'true' \|\| 'false' \}\}$/m,
   "pr-review-hosted.yml": /^ {10}defer: "true"$/m,
   "pr-review-security-hosted.yml": /^ {10}defer: "true"$/m,
   "pr-verify.yml": /^ {10}defer: "true"$/m,

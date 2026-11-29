@@ -2,7 +2,7 @@
 // test-scope: .github/actions/check-trusted-trigger/action.yml .github/actions/collect-base-activity/action.yml
 // test-scope: .github/actions/log-api-budget/pace.mjs .github/actions/request-lane-token/action.yml
 // test-scope: .github/actions/resolve-config/action.yml .github/actions/select-trusted-text/action.yml
-// test-scope: .github/actions/setup-runner-isolation/action.yml
+// test-scope: .github/actions/setup-maintenance-write/action.yml .github/actions/setup-runner-isolation/action.yml
 // test-scope: .github/workflows/*.yml
 // test-scope: .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.schema.json .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json
 import assert from "node:assert/strict";
@@ -653,7 +653,7 @@ test("pr-merge takes a pr input, runs every 30 minutes and names a PR-scoped run
   );
   const last = /- name: Read the post-merge report the last sweep kept\n([\s\S]*?)(?=\n {6}- name: )/.exec(arm)?.[1];
   assert.ok(last, "a PR-scoped run reads the last sweep's post-merge report");
-  assert.match(last, /^ {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && steps\.precheck\.outputs\.uncovered != 'true'\n/);
+  assert.match(last, /^ {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && inputs\.verdict != 'fail' && steps\.precheck\.outputs\.uncovered != 'true'\n/);
   assert.match(last, /\n {10}LAST_REPORT_DIR: \$\{\{ runner\.temp \}\}\/post-merge\n/);
   assert.match(last, /\n {8}run: node \.base\/\.github\/scripts\/pr-merge\/last-report\.mjs\n/);
   assert.ok(arm.indexOf("Read the post-merge report the last sweep kept") < arm.indexOf("- name: Arm and disarm auto-merge"));
@@ -750,7 +750,7 @@ test("a PR-scoped run keeps the last sweep's report only when settle --idle-tick
   assert.equal(kept.calls.length, 1);
   assert.match(kept.calls[0], SETTLE_LAST);
   assert.equal(kept.json, "{}");
-  assert.match(kept.body, /\n {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && steps\.precheck\.outputs\.uncovered != 'true'\n/);
+  assert.match(kept.body, /\n {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && inputs\.verdict != 'fail' && steps\.precheck\.outputs\.uncovered != 'true'\n/);
   assert.match(kept.body, /\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
   const arm = job("enable-auto-merge");
   assert.ok(arm.indexOf("- name: Read the post-merge report the last sweep kept") < arm.indexOf(`- name: ${KEEP_STEP}`));
@@ -850,13 +850,13 @@ test("a PR-scoped run whose passing last report ran other code reads neither the
   assert.equal(changed.status, 0);
   assert.equal(changed.output, "changed=true\n");
   assert.deepEqual(changed.calls, [`.base/plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py check-code --code-sha ${"c".repeat(40)}`]);
-  assert.match(changed.body, /^ {8}id: code\n {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && steps\.precheck\.outputs\.uncovered != 'true'\n {8}continue-on-error: true\n/);
+  assert.match(changed.body, /^ {8}id: code\n {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && inputs\.verdict != 'fail' && steps\.precheck\.outputs\.uncovered != 'true'\n {8}continue-on-error: true\n/);
   const arm = job("enable-auto-merge");
   const at = (name) => arm.indexOf(`- name: ${name}\n`);
   assert.ok(at("Read the post-merge report the last sweep kept") < at(CODE_STEP));
   for (const name of ["Read the verdict reads the last run kept", "Start the run cache from them", "Read the lane records the last run kept"]) {
     const step = new RegExp(`- name: ${name}\\n([\\s\\S]*?)(?=\\n {6}- name: )`).exec(arm)[1];
-    assert.match(step, /\n {10}&& steps\.code\.outputs\.changed != 'true' && steps\.precheck\.outputs\.uncovered != 'true'\n/, name);
+    assert.match(step, /\n {10}&& steps\.code\.outputs\.changed != 'true' && steps\.precheck\.outputs\.uncovered != 'true' && inputs\.verdict != 'fail'\n/, name);
     assert.ok(at(CODE_STEP) < at(name), `${name} comes after the code check`);
   }
   assert.ok(at(CODE_STEP) < at(KEEP_STEP));
@@ -1026,7 +1026,7 @@ test("a PR-scoped run whose newest lane merge no full run covers ends the wake o
     `.base/plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge.py --repo o/r --branch main --uncovered-at ${LANE_SHA}`,
   ]);
   assert.match(run.stdout, /::notice::the pre-check found a lane merge \(8930f4caa3e1792ddc4c4a693b0085c3d3c41e0d\) no dispatch run covers yet; its report would need a dispatch/);
-  assert.match(run.body, /^ {8}id: precheck\n {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n/);
+  assert.match(run.body, /^ {8}id: precheck\n {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && inputs\.verdict != 'fail'\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n/);
   assert.match(run.body, /\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}API_BUDGET_TOKEN: github-token\n {10}API_BUDGET_SCRIPT: uncovered-at\n/);
 });
 
@@ -1094,7 +1094,7 @@ test("a PR-scoped run the defer gate stopped reports the deferral, its cause and
   );
   assert.match(wakeOutcome({ KILL: "false", KILL_CAUSE: "switch" }), /outcome=skipped: the lanes kill switch stopped it$/);
   const gate = /- name: Check the kill switch\n {8}id: kill\n([\s\S]*?)(?=\n\n)/.exec(job("enable-auto-merge"))[1];
-  assert.match(gate, /\n {10}defer: \$\{\{ inputs\.pr && 'true' \|\| 'false' \}\}\n/, "only a PR-scoped run defers; the sweep keeps switches only");
+  assert.match(gate, /\n {10}defer: \$\{\{ inputs\.pr && inputs\.verdict != 'fail' && 'true' \|\| 'false' \}\}\n/, "only a PR-scoped run defers; the sweep keeps switches only");
   assert.match(gate, /\n {10}resolved-config: \$\{\{ runner\.temp \}\}\/defer-config\.json/);
   assert.match(gate, /\n {10}defer-job: pr-merge\n/, "the horizon is the config's defer-run-minutes-pr-merge");
   assert.doesNotMatch(gate, /defer-minutes:/);
@@ -1120,6 +1120,32 @@ test("a PR-scoped run's outcome names the fresh check's refusal and which report
     wakeOutcome({ KILL: "true", WHO: "true", FRESH_STARTED: "true" }),
     /report=fresh outcome=skipped: the fresh post-merge check did not finish \(timeout or cancel\)$/,
   );
+});
+
+test("a fail wake dequeues with the lane token right after the mint, and skips the report and arm steps, so it never arms", () => {
+  const arm = job("enable-auto-merge");
+  const at = (name) => arm.indexOf(`- name: ${name}\n`);
+  const step = /- name: Dequeue the pull request pr-verify failed\n([\s\S]*?)(?=\n\n {6}- name: )/.exec(arm)?.[1];
+  assert.ok(step, "the dequeue step exists");
+  assert.match(step, /^ {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && inputs\.verdict == 'fail'$/m);
+  assert.match(step, /^ {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}$/m, "the queue read stays on GITHUB_TOKEN");
+  assert.match(step, /^ {10}LANE_TOKEN: \$\{\{ steps\.lane-token\.outputs\.token \}\}$/m, "only the dequeue write takes the lane token");
+  assert.match(step, /^ {10}HEAD_SHA: \$\{\{ inputs\.head \}\}$/m);
+  assert.match(step, /^ {8}run: node \.base\/\.github\/scripts\/pr-merge\/dequeue-failed\.mjs$/m);
+  assert.ok(at("Request the lane token") < at("Dequeue the pull request pr-verify failed"));
+  assert.ok(at("Dequeue the pull request pr-verify failed") < at(KEEP_STEP));
+  assert.match(arm, /- name: Keep the last sweep's report only while nothing it read has moved\n {8}id: keep-report\n {8}if: [^\n]*inputs\.verdict != 'fail'/, "a fail wake keeps no report, so the arm step skips");
+  for (const name of ["Check whether a full run covers the newest lane merge", "Read the post-merge report the last sweep kept", CODE_STEP, "Read the verdict reads the last run kept", "Start the run cache from them", "Read the lane records the last run kept"]) {
+    const body = arm.slice(at(name)).split(/\n {6}- name: /)[0];
+    const condition = /\n {8}if: ([^\n]*(?:\n {10}[^\n]*)*)/.exec(body)?.[1] ?? "";
+    assert.match(condition, /inputs\.verdict != 'fail'/, `a fail wake skips ${name}, whose output only the report and arm steps read`);
+  }
+  assert.match(arm, /\n {10}defer: \$\{\{ inputs\.pr && inputs\.verdict != 'fail' && 'true' \|\| 'false' \}\}\n/, "a fail wake is never deferred, so its dequeue always runs");
+  for (const input of ["verdict", "head"]) {
+    assert.match(merge, new RegExp(`\\n {6}${input}:\\n {8}description: [^\\n]+\\n {8}type: string\\n {8}required: false\\n`), input);
+  }
+  assert.equal(wakeOutcome({ KILL: "true", WHO: "true", DEQUEUE: "dequeued" }), "::notice title=pr-merge-wake::pr=7 github-token=0 lanes-app=0 report=none outcome=pr-verify failed: dequeued");
+  assert.match(wakeOutcome({ KILL: "true", WHO: "true", DEQUEUE: "not-queued" }), /report=none outcome=pr-verify failed: not-queued$/);
 });
 
 test("a PR-scoped run with no standing report skips the arm step, so it disarms nothing", () => {
@@ -1388,7 +1414,7 @@ test("enable-auto-merge reads the lane's room from this run's dispatch-post-merg
   assert.equal(checks.length, 1);
   const keepStep = /- name: Keep the last sweep's report only while nothing it read has moved\n([\s\S]*?)(?=\n {6}- name: )/.exec(arm);
   assert.ok(checks[0].index > keepStep.index && checks[0].index < keepStep.index + keepStep[0].length);
-  assert.match(keepStep[1], /^ {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && steps\.precheck\.outputs\.uncovered != 'true'\n/m);
+  assert.match(keepStep[1], /^ {8}if: steps\.lane-token\.outputs\.token != '' && github\.event_name == 'workflow_dispatch' && inputs\.pr && inputs\.verdict != 'fail' && steps\.precheck\.outputs\.uncovered != 'true'\n/m);
   const read = /- name: Read this run's post-merge report\n([\s\S]*?)(?=\n {6}- name: )/.exec(arm)?.[1];
   assert.ok(read, "a download of the report");
   assert.match(read, /uses: actions\/download-artifact@v8\b/);
