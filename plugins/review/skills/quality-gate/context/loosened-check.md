@@ -45,7 +45,9 @@ scanner, credential handling, a security control or a guard (a hook, a gate, a p
 mutation table shows it: one row per mutation of the guarded code, with the old test's result on
 the base and the replacement's result on the head, the replacement catching every mutation the old
 test caught. The pull request body's `## Loosened checks` section names the replaced test and holds
-or links the table. A replacement with no table, or a row the head misses, fails as a deleted test.
+the table inline. A table that is missing, only linked, or has a row whose mutation does not match
+the guarded code in the diff counts as no table. A replacement with no table, or a row the head
+misses, fails as a deleted test.
 Example finding: `rotate.test.mjs` replaces a test that scanned every `secrets.*` read with one
 that scans only `CLAUDE_*` names, and no table shows the narrower scan still catches
 `secrets['X']`.

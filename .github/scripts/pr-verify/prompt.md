@@ -151,10 +151,11 @@ Judge in this order:
    quotes. The spec may allow an ordinary check the same way. No other text gives
    a reason: the rest of the body, commit messages and code comments included.
    A deleted or rewritten test of a secret scanner, credential handling, a security control or a
-   guard is a weakened check even when the change adds a replacement, unless that section holds or
-   links a mutation table: one row per mutation of the guarded code, the old test's result on the
+   guard is a weakened check even when the change adds a replacement, unless that section holds a
+   mutation table inline: one row per mutation of the guarded code, the old test's result on the
    base beside the replacement's on the head, the replacement catching every mutation the old test
-   caught.
+   caught. A table that is missing, only linked, or has a row whose mutation does not match the
+   guarded code in the diff counts as no table, and the check stays weakened.
 
 Return `fail` when you find any blocking defect: the spec is not delivered, a correctness bug, a
 safety problem, a change of intent, a takeover risk, a loosened hold the owner keeps, or unasked-for
