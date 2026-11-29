@@ -222,7 +222,8 @@ today in UTC, the time CI keeps a transcript artifact, so both columns cover one
   count), and reports the median turns, model time, cost, tokens and GitHub calls, and the
   models. The `cell` leaves the cost out, since the map is a doc
   ([cost claims](../../.claude/rules/cost-claims.md)). A fork's run is not read. It stops at `--budget` (600) `gh` calls and keeps what it read, or at the first rate limit,
-  exiting 1.
+  exiting 1. Set `LANE_TRANSCRIPTS_GH` to a path to spawn that binary in place of `gh`, such as
+  a wrapper that meters calls.
 - `skills` counts, per lane and activity, each Skill tool call's skill and each Agent or Task tool
   call's subagent type in the transcripts `pull` already opened into the sink. It never opens a
   sealed file and never reads the private key; only names that look like a skill or agent name

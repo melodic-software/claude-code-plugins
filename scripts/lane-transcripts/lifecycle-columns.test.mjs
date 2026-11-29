@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 
-import { activityOf, main, workCell } from "./lifecycle-columns.mjs";
+import { activityOf, ghDeps, main, workCell } from "./lifecycle-columns.mjs";
 import { sinkDir } from "./pull-fixtures.mjs";
 import { ensureDir, writeRows } from "./store.mjs";
 
@@ -263,4 +263,12 @@ test("a missing or relative sink, an unknown flag or a reversed window is a usag
   assert.equal(run(["work", "--sink", "/tmp/x"]).code, 2);
   assert.equal(run(["work", "--since", "2026-11-28", "--until", "2026-11-01"]).code, 2);
   assert.equal(run(["decrypt"]).code, 2);
+});
+
+test("gh calls spawn LANE_TRANSCRIPTS_GH when it is set, else gh", () => {
+  const spawned = [];
+  const exec = (file, args) => (spawned.push([file, ...args]), Buffer.from("{}"));
+  ghDeps({ LANE_TRANSCRIPTS_GH: "/opt/ghx" }, exec).gh(["api", "rate_limit"]);
+  ghDeps({}, exec).gh(["api", "rate_limit"]);
+  assert.deepEqual(spawned, [["/opt/ghx", "api", "rate_limit"], ["gh", "api", "rate_limit"]]);
 });

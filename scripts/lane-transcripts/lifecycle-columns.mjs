@@ -244,6 +244,8 @@ export function skills({ sink, since, until }) {
 
 const inCi = (env) => Boolean(env.CI || env.GITHUB_ACTIONS);
 
+export const ghDeps = (env, exec = execFileSync) => ({ gh: (args) => exec(env.LANE_TRANSCRIPTS_GH || "gh", args, { env, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }) });
+
 export function main(argv = process.argv.slice(2), env = process.env, deps = undefined, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }) {
   let parsed;
   try {
@@ -266,7 +268,7 @@ export function main(argv = process.argv.slice(2), env = process.env, deps = und
       return 1;
     }
   }
-  const d = deps ?? { gh: (args) => execFileSync("gh", args, { env, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }) };
+  const d = deps ?? ghDeps(env);
   try {
     const report = work({ repo: flags.repo ?? REPO, since: flags.since, until: flags.until, runs: flags.runs, budget: flags.budget, deps: d });
     io.out(`${JSON.stringify(report)}\n`);
