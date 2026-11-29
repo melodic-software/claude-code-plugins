@@ -44,11 +44,11 @@ else
   fail "ci-status lost its job-level if: \${{ !cancelled() }}"
 fi
 
-managed="$(job_of check-managed-files)"
-if [[ "$(permissions_of "$managed" | paste -sd, -)" == "contents: read,pull-requests: read" ]]; then
-  ok "check-managed-files holds read-only contents and pull-requests"
+plugins="$(job_of check-plugins)"
+if [[ "$(permissions_of "$plugins" | paste -sd, -)" == "contents: read,pull-requests: read" ]]; then
+  ok "check-plugins, which runs the managed-files guard, holds read-only contents and pull-requests"
 else
-  fail "check-managed-files permissions changed: $(permissions_of "$managed" | paste -sd, -)"
+  fail "check-plugins permissions changed: $(permissions_of "$plugins" | paste -sd, -)"
 fi
 
 missing="$(awk '

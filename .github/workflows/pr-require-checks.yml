@@ -2206,6 +2206,10 @@ jobs:
         if: needs.select-tests.outputs.run_tests == 'false'
         run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the manifest schemas and duplicate-key detector, the shared-library bump checks, the cross-plugin drift check and the counter ceilings cannot be affected — reporting success."
 
+      - name: Guard managed files
+        if: ${{ !cancelled() }}
+        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
+
       - name: Aggregate hygiene results
         if: always()
         env:
@@ -3275,24 +3279,6 @@ jobs:
         with:
           tokens: github-token
 
-  check-managed-files:
-    name: Check Managed Files
-    needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 16
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Guard managed files
-        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
-
   check-tests:
     name: Check Tests
     needs: [select-tests]
@@ -3392,7 +3378,6 @@ jobs:
       - test-python
       - test-node
       - test-selection
-      - check-managed-files
       - check-tests
       - prove-formatting
     if: ${{ !cancelled() }}
