@@ -38,6 +38,39 @@ const JUDGED_AUTHOR_HOLDS = Object.freeze(["verify:fail", "verify:earlier-fail",
 export const judgedAuthorHolds = (refusal) => JUDGED_AUTHOR_HOLDS.includes(refusal);
 export const baselineNote = (baselineFile) =>
   `the lanes App's pull request changes only ${baselineFile} (merge.baseline-file), which merges with no linked issue or pr-verify verdict`;
+/**
+ * ci-status's hold for a pr-verify pass: its step name and its one error line
+ * for the head's `pr-verify` state ("" when it has none). ci-status writes the
+ * line from the hold config's copy of this module, the default branch's, which
+ * pr-verify's resolver (resolve-pr.mjs heldOnly) reads it with.
+ */
+export const VERIFY_HOLD_STEP = "Require a pr-verify pass on this head";
+export const VERIFY_STATES = Object.freeze(["error", "failure", "pending"]);
+export const verifyMissingLine = (number, head) =>
+  `#${number}: pr-verify has no verdict on ${head} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
+export const verifyNotPassedLine = (number, head, state) =>
+  `#${number}: pr-verify's status on ${head} is ${state}; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
+/**
+ * Pull request `number`'s `pr-verify` state in a head's combined commit status:
+ * the latest `pr-verify` status's state when its description starts
+ * `#<number>: `, as pr-verify's writers start it, else "". A commit status
+ * belongs to the commit, so another pull request's status at the same head is
+ * none for this one, and so is a status no verdict wrote. Throws on a list cut short.
+ */
+export function verifyState(combined, number) {
+  const statuses = combined?.statuses;
+  if (!Array.isArray(statuses) || !Number.isSafeInteger(combined.total_count) || combined.total_count > statuses.length) {
+    throw new Error("the combined status did not come back whole");
+  }
+  const status = statuses.find((entry) => entry?.context === "pr-verify");
+  return String(status?.description ?? "").startsWith(`#${number}: `) ? String(status.state) : "";
+}
+/** ci-status's hold line for pull request `number` at `head` from the head's combined status, or null once its pr-verify state is success. */
+export function verifyHold(combined, number, head) {
+  const state = verifyState(combined, number);
+  if (state === "success") return null;
+  return state === "" ? verifyMissingLine(number, head) : verifyNotPassedLine(number, head, state);
+}
 
 const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -1345,9 +1378,25 @@ export function liftersCli([reviewsFile, actorsFile, head] = []) {
   }
 }
 
+export function verifyStateCli([number] = [], input = 0) {
+  try {
+    if (!/^[1-9][0-9]{0,9}$/.test(String(number))) {
+      throw new Error("usage: merge-holds.mjs verify-state <pull-request-number>, with the head's combined status JSON on stdin");
+    }
+    console.log(verifyState(JSON.parse(readFileSync(input, "utf8")), number));
+    return 0;
+  } catch (error) {
+    console.error(`merge-holds verify-state: ${String(error?.message ?? error)}`);
+    return 2;
+  }
+}
+
 export async function main(argv = process.argv.slice(2), { env = process.env, github = fetchGitHub(env) } = {}) {
   if (argv[0] === "lifters") {
     return liftersCli(argv.slice(1));
+  }
+  if (argv[0] === "verify-state") {
+    return verifyStateCli(argv.slice(1));
   }
   const [number, bodyFile, discussionFile, filesFile, deniedFile, actorsFile, head, verdictsFile, linkFile, evidenceFile] = argv;
   try {

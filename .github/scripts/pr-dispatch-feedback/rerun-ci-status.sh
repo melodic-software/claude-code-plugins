@@ -190,10 +190,11 @@ if [[ $LANE_PATH == "$verify" ]]; then
       ;;
   esac
   read_api combined "the commit status of $HEAD_SHA" "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100"
-  if ! state=$(jq -er '(.total_count | numbers) as $n | if $n > (.statuses | arrays | length) then error else first(.statuses[] | select(.context == "pr-verify") | .state) // "none" end' <<<"$combined" 2>/dev/null); then
+  if ! state=$(node "${BASH_SOURCE[0]%/*}/../pr-merge/merge-holds.mjs" verify-state "$PR_NUMBER" <<<"$combined" 2>/dev/null); then
     echo "::error::the commit status of $HEAD_SHA did not come back whole; re-run this run."
     exit 1
   fi
+  state=${state:-none}
   if [[ $step == success && $state == success || $step == failure && $state != success ]]; then
     echo "ci-status of run $id ended '$gate_step' with $step, and pr-verify's status on $HEAD_SHA is $state; a re-run can only end the same."
     exit 0
