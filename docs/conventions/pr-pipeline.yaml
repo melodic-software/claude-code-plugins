@@ -1073,6 +1073,8 @@ merge:
         class: gate
       - glob: ".github/workflows/maintenance-reconcile-lost-runs.yml"
         class: gate
+      - glob: ".github/workflows/maintenance-scan-architecture-find-leg.yml"
+        class: gate
       - glob: ".github/workflows/maintenance-scan-architecture-find.yml"
         class: gate
       - glob: ".github/workflows/maintenance-scan-architecture.yml"
