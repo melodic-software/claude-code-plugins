@@ -413,7 +413,23 @@ READ_ONLY_TARGET = re.compile(
     r"|read-only file system,\s*\w+\s+%s" % (_QUOTED, _QUOTED, _QUOTED),
     re.IGNORECASE,
 )
+SANDBOX_PROTECTED = tuple(
+    tuple(p.split("/"))
+    for p in (
+        ".claude/settings.json .claude/settings.local.json .claude/skills"
+        " .claude/agents .claude/commands .claude/hooks .claude/workflows"
+        " .claude/scheduled_tasks.json .claude/.cc-writes .mcp.json .bashrc"
+        " .bash_profile .profile .zshrc .zprofile .gitconfig .vscode .idea"
+        " .git/hooks .git/config"
+    ).split()
+)
 MIN_BASH_CALLS = 2
+STARTED_CAUSES = ZERO_TURNS, READ_ONLY_FS, SANDBOX_START, ALL_BASH_FAILED = (
+    "0 turns",
+    "read-only file system",
+    "sandbox start",
+    "all Bash calls failed",
+)
 EXIT_LINE = re.compile(r"\AExit code -?\d+\s*")
 TARGET_KEYS = ("file_path", "path")
 BASH_TOOL, BASH_COMMAND = "Bash", "command"
@@ -924,16 +940,30 @@ def in_run_sandbox(path, sandbox):
     return not rooted(path) or (sandbox is not None and under(path, sandbox))
 
 
+def sandbox_protected(path):
+    """True when a relative path, so one in the workspace, is one
+    SANDBOX_PROTECTED names or lies inside one: the shell sandbox write-protects
+    those by design (https://code.claude.com/docs/en/sandboxing#protected-paths;
+    .claude/.cc-writes per https://github.com/anthropics/claude-code/issues/79945),
+    so a read-only refusal there is the sandbox working."""
+    if rooted(path):
+        return False
+    parts = tuple(posixpath.normpath(path.replace(os.sep, "/")).split("/"))
+    return any(parts[: len(p)] == p for p in SANDBOX_PROTECTED)
+
+
 def shell_failure(run):
-    """Why the run had no working shell, or None: a failed Bash result reporting
-    a read-only file system in the run's workspace or TMPDIR, or the sandbox not
-    starting, or every one of at least MIN_BASH_CALLS Bash calls failing with no
-    output. A failed call that printed output ran, so the shell worked. A denied
+    """Why the run had no working shell, as (cause, reason), or None: a failed
+    Bash result reporting a read-only file system in the run's workspace or
+    TMPDIR, or the sandbox not starting, or every one of at least MIN_BASH_CALLS
+    Bash calls failing with no output. A failed call that printed output ran, so the shell worked. A denied
     call never reached the shell, so it counts toward none; check_denials judges
     it. A relative read-only path in a call that only reads (only_reads), such
     as a grep of a saved tool result, is text it read; a path under the run's
     sandbox, fresh per run, is always this run's, as when Bash cannot write its
-    cwd file to TMPDIR whatever the command."""
+    cwd file to TMPDIR whatever the command. A relative protected path
+    (sandbox_protected) is read-only in a writable workspace, so it counts
+    toward none."""
     sandbox = sandbox_dir(run)
     bash_ids, failed_ids, commands = set(), set(), {}
     for line in run.trace or []:
@@ -954,19 +984,22 @@ def shell_failure(run):
                     continue
                 reads = only_reads(commands.get(block.get(RESULT_USE_ID)))
                 if any(
-                    in_run_sandbox(p, sandbox) and (rooted(p) or not reads)
+                    in_run_sandbox(p, sandbox)
+                    and (rooted(p) or not reads)
+                    and not sandbox_protected(p)
                     for p in read_only_targets(block.get(CONTENT))
                 ):
                     return (
+                        READ_ONLY_FS,
                         "a Bash call hit a read-only file system in the run's"
-                        " workspace or TMPDIR"
+                        " workspace or TMPDIR",
                     )
                 if sandbox_failed(block):
-                    return "the shell sandbox failed to start"
+                    return SANDBOX_START, "the shell sandbox failed to start"
                 if not has_output(block.get(CONTENT)):
                     failed_ids.add(block.get(RESULT_USE_ID))
     if len(bash_ids) >= MIN_BASH_CALLS and failed_ids == bash_ids:
-        return "all %d Bash calls failed" % len(bash_ids)
+        return ALL_BASH_FAILED, "all %d Bash calls failed" % len(bash_ids)
     return None
 
 
@@ -1159,8 +1192,9 @@ def check_started(runs):
     sandbox failing to start, scored a session that never ran or had no shell.
     A 0-turn run whose trace holds assistant messages ran in a forked session
     (a slash-invoked `context: fork` skill), which the turn count leaves out.
-    A run whose skill failed to load is check_loaded's."""
-    details, failed, forked = [], set(), []
+    A run whose skill failed to load is check_loaded's. The verdict reason
+    counts each flagged run under one STARTED_CAUSES label, 0 turns first."""
+    details, causes, forked = [], {}, []
     for r in runs:
         if (
             not load_failure(r)
@@ -1178,19 +1212,22 @@ def check_started(runs):
                 )
             else:
                 details.append("%s: 0 turns and no run error" % r.where)
-                failed.add(r)
-        reason = shell_failure(r)
-        if reason:
-            details.append("%s: %s (%s)" % (r.where, reason, r.trace_path))
-            failed.add(r)
+                causes[r] = ZERO_TURNS
+        shell = shell_failure(r)
+        if shell:
+            details.append("%s: %s (%s)" % (r.where, shell[1], r.trace_path))
+            causes.setdefault(r, shell[0])
     if details:
-        count = plural(len(failed), "run")
+        count = plural(len(causes), "run")
+        tally = ", ".join(
+            "%s %d" % (c, list(causes.values()).count(c)) for c in STARTED_CAUSES
+        )
         return (
             FAIL,
             "%s never started or had no sandbox" % count,
             details + forked,
-            "harness failure: %s never started or had no sandbox, so the score"
-            " measures the harness, not the skill" % count,
+            "harness failure: %s never started or had no sandbox (%s), so the score"
+            " measures the harness, not the skill" % (count, tally),
         )
     summary = "every run took a turn and no trace shows a sandbox failure"
     if forked:

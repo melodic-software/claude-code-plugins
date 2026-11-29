@@ -38,6 +38,12 @@ describe("checkVerdict", () => {
     assert.deepEqual(checkVerdict(verdict({ flags: ["intent", "cost"], blocked_by: [12, 40] })), []);
   });
 
+  it("takes needs_prototype as true or false, and refuses any other value", () => {
+    assert.deepEqual(checkVerdict(verdict({ needs_prototype: true })), []);
+    assert.deepEqual(checkVerdict(verdict({ needs_prototype: false })), []);
+    assert.deepEqual(checkVerdict(verdict({ needs_prototype: "yes" })), ["needs_prototype is not true or false"]);
+  });
+
   it("refuses a comment line that disagrees with its typed field", () => {
     const good = verdict();
     const comment = good.comment.replace("Size: small", "Size: large");

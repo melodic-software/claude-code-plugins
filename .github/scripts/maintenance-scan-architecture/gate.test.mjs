@@ -12,8 +12,11 @@ import { STANDARDS_FIXTURE } from "../lib/trusted-actors.fixtures.mjs";
 import { runs } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 import { forge } from "./forge.fixtures.mjs";
-import { decide, gate, gateSummary, lastScan, mergesSince, modelTools, promptText, stagedGrants, statusLine } from "./gate.mjs";
-import { countOpen, openItemCap, SOURCE_LABEL } from "./lane.mjs";
+import { main as killSwitch } from "../../actions/check-kill-switch/check-kill-switch.mjs";
+import { readOutputs } from "../../actions/check-kill-switch/fixtures/read-outputs.mjs";
+import { countOpen, decide as laneDecide, lastRun } from "../../actions/check-kill-switch/lane-gate.mjs";
+import { decide, gate, gateSummary, main as gateMain, mergesSince, modelTools, promptText, SCAN_DONE_JOB, stagedGrants, statusLine, WORKFLOW } from "./gate.mjs";
+import { LANE, SOURCE_LABEL } from "./lane.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -27,37 +30,53 @@ const LEG_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-sca
 const LEG_USES = "./.github/workflows/maintenance-scan-architecture-find-leg.yml";
 const legJob = () => parse(LEG_TEXT).jobs.leg;
 const CONFIG = readFileSync(join(REPO_ROOT, "docs/conventions/pr-pipeline.yaml"), "utf8");
-const LANE_BLOCK = "  maintenance-scan-architecture:\n    stage: maintenance\n    enabled: true\n    every-days: 1\n";
+const LANE_BLOCK = '  maintenance-scan-architecture:\n    stage: maintenance\n    enabled: true\n    every-days: 1\n    max-open: 5\n    open-label: "source: architecture-improve"\n';
 const NOW = Date.parse("2026-11-26T07:41:00Z");
 const DAY = 86_400_000;
-const on = { enabled: true, everyDays: 1, cap: 5, open: 0, merges: 3, now: NOW };
+const on = { enabled: true, everyDays: 1, maxOpen: 5, open: 0, now: NOW };
 const scanned = (days) => ({ at: NOW - days * DAY, sha: "a".repeat(40) });
+const scan = { readsConfined: true, merges: 3 };
 
-test("each of the four stops names its reason and skips the scan; a due lane scans with the room under the cap", () => {
-  assert.deepEqual(decide({ ...on, enabled: false, lastScan: scanned(2) }), { run: false, reason: "lane-off", room: 5 });
-  assert.deepEqual(decide({ ...on, open: 5, lastScan: scanned(2) }), { run: false, reason: "at-cap", room: 0 });
-  assert.deepEqual(decide({ ...on, open: 7, lastScan: scanned(2) }), { run: false, reason: "at-cap", room: 0 });
-  assert.deepEqual(decide({ ...on, everyDays: 3, lastScan: scanned(2) }), { run: false, reason: "not-due", room: 5 });
-  assert.deepEqual(decide({ ...on, merges: 0, lastScan: scanned(2) }), { run: false, reason: "no-merges", room: 5 });
-  assert.deepEqual(decide({ ...on, open: 2, lastScan: scanned(2) }), { run: true, reason: "due", room: 3 });
+test("the shared lane gate stops lane-off, at-cap and not-due; the scan's own step stops no-merges and otherwise scans", () => {
+  assert.equal(laneDecide({ ...on, enabled: false, lastRun: scanned(2) }), "lane-off");
+  assert.equal(laneDecide({ ...on, open: 5, lastRun: scanned(2) }), "at-cap");
+  assert.equal(laneDecide({ ...on, open: 7, lastRun: scanned(2) }), "at-cap");
+  assert.equal(laneDecide({ ...on, everyDays: 3, lastRun: scanned(2) }), "not-due");
+  assert.equal(laneDecide({ ...on, open: 2, lastRun: scanned(2) }), null);
+  assert.equal(decide({ ...scan, merges: 0, lastScan: scanned(2) }), "no-merges");
+  assert.equal(decide({ ...scan, lastScan: scanned(2) }), "due");
+  assert.equal(decide({ ...scan, readsConfined: false, lastScan: scanned(2) }), "reads-unconfined");
 });
 
 test("the cadence counts calendar days: three days after a scan is due under every-days 3, two is not", () => {
-  assert.equal(decide({ ...on, everyDays: 3, lastScan: scanned(3) }).run, true);
-  assert.equal(decide({ ...on, everyDays: 3, lastScan: scanned(2) }).reason, "not-due");
-  assert.equal(decide({ ...on, everyDays: 1, lastScan: { ...scanned(0), at: NOW - 23 * 3_600_000 } }).run, true, "yesterday's run 23 hours ago is a day back");
+  assert.equal(laneDecide({ ...on, everyDays: 3, lastRun: scanned(3) }), null);
+  assert.equal(laneDecide({ ...on, everyDays: 3, lastRun: scanned(2) }), "not-due");
+  assert.equal(laneDecide({ ...on, everyDays: 1, lastRun: { ...scanned(0), at: NOW - 23 * 3_600_000 } }), null, "yesterday's run 23 hours ago is a day back");
 });
 
-test("with no earlier scan the lane scans whatever merged, and cap 0 stops it", () => {
-  assert.deepEqual(decide({ ...on, merges: null, lastScan: null }), { run: true, reason: "first-scan", room: 5 });
-  assert.deepEqual(decide({ ...on, cap: 0, merges: null, lastScan: null }), { run: false, reason: "at-cap", room: 0 });
+test("with no earlier scan the lane scans whatever merged, and max-open 0 stops it", () => {
+  assert.equal(decide({ ...scan, merges: null, lastScan: null }), "first-scan");
+  assert.equal(laneDecide({ ...on, maxOpen: 0, lastRun: null }), "at-cap");
 });
 
 test("force skips only the lane-off and not-due stops; the cap and no-merges stops still hold", () => {
-  assert.equal(decide({ ...on, enabled: false, force: true, lastScan: scanned(2) }).run, true);
-  assert.equal(decide({ ...on, everyDays: 7, force: true, lastScan: scanned(2) }).run, true);
-  assert.equal(decide({ ...on, open: 5, force: true, lastScan: scanned(2) }).reason, "at-cap");
-  assert.equal(decide({ ...on, merges: 0, force: true, lastScan: scanned(2) }).reason, "no-merges");
+  assert.equal(laneDecide({ ...on, enabled: false, force: true, lastRun: scanned(2) }), null);
+  assert.equal(laneDecide({ ...on, everyDays: 7, force: true, lastRun: scanned(2) }), null);
+  assert.equal(laneDecide({ ...on, open: 5, force: true, lastRun: scanned(2) }), "at-cap");
+  assert.equal(decide({ ...scan, merges: 0, lastScan: scanned(2) }), "no-merges");
+});
+
+test("the gate step hands the lane gate this lane, the Scan done job and the dispatch's force", () => {
+  const steps = parse(WORKFLOW_TEXT).jobs.gate.steps;
+  const kill = steps.find((step) => step.id === "kill");
+  assert.deepEqual([kill.with.lane, kill.with["done-job"], `${kill.with.lane}.yml`], [LANE, SCAN_DONE_JOB, WORKFLOW]);
+  assert.equal(kill.with.force, "${{ github.event_name == 'workflow_dispatch' && inputs.force && 'true' || 'false' }}");
+  const gateStep = steps.find((step) => step.id === "gate");
+  assert.match(gateStep.if, /steps\.kill\.outputs\.proceed == 'true'/);
+  for (const [name, output] of [["LANE_ENABLED", "enabled"], ["EVERY_DAYS", "every-days"], ["MAX_OPEN", "max-open"], ["OPEN", "open"], ["LAST_RUN", "last-run"]]) {
+    assert.equal(gateStep.env[name], `\${{ steps.kill.outputs.${output} }}`, name);
+  }
+  assert.equal(parse(CONFIG).lanes[LANE]["open-label"], SOURCE_LABEL, "the block counts the label the lane files under");
 });
 
 const LEGS = ["find-candidates", "find-candidates-subscription", "find-candidates-fallback"];
@@ -223,7 +242,7 @@ test("with the lane off, a forced scan files nothing: File Findings runs only wh
   assert.equal(runs(wf.jobIf("file-findings"), ctx("false")), false);
   assert.equal(runs(wf.jobIf("file-findings"), ctx("")), false, "an unread setting files nothing");
   assert.equal(runs(wf.jobIf("file-findings"), ctx("true")), true);
-  assert.equal(decide({ ...on, enabled: false, force: true, lastScan: scanned(2) }).run, true, "the forced scan itself still runs");
+  assert.equal(laneDecide({ ...on, enabled: false, force: true, lastRun: scanned(2) }), null, "the forced scan itself still runs");
 });
 
 test("File Findings alone files, on a lanes App token the broker grants its tracker-write activity, revoked whatever happens", () => {
@@ -252,14 +271,14 @@ test("File Findings alone files, on a lanes App token the broker grants its trac
 });
 
 test("the gate's step summary heads as lane / gate, says the verdict verb first, and names what was not read", () => {
-  const base = { cap: 5, capSource: "default", everyDays: 1, force: false };
+  const base = { cap: 5, everyDays: 1, force: false };
   const off = gateSummary({ ...base, run: false, reason: "lane-off", open: null, merges: null });
   assert.match(off, /^### maintenance-scan-architecture \/ gate\n\nStopped \(lane-off\): the lane is off [^\n]+\.\n\n- /);
   assert.match(off, /issues: not read of cap 5/);
   assert.match(off, /merges since the last scan: not read/);
   const due = gateSummary({ ...base, run: true, reason: "due", open: 2, merges: 3, force: true });
   assert.match(due, /\n\nStarted a scan \(due\): /);
-  assert.match(due, /issues: 2 of cap 5 \(default layer\)/);
+  assert.match(due, /issues: 2 of cap 5 \(lanes\.maintenance-scan-architecture\.max-open\)/);
   assert.match(due, /forced by the dispatch input/);
   assert.ok(due.split("\n").filter((row) => row.startsWith("- ")).length <= 5, "at most five bullets");
 });
@@ -352,22 +371,15 @@ test("a model leg goes red when its scan failed without a handoff or finished wi
   }
 });
 
-test("every job that reads the improvement cascade installs resolve-config's packages first, since openItemCap loads yaml from them", () => {
-  const prepareAction = parse(readFileSync(join(REPO_ROOT, ".github/actions/setup-maintenance-write/action.yml"), "utf8"));
-  assert.ok(
-    prepareAction.runs.steps.some((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? "")),
-    "setup-maintenance-write installs resolve-config's packages when requested",
-  );
-  for (const [name, job] of [WORKFLOW_TEXT, FIND_TEXT, LEG_TEXT].flatMap((text) => Object.entries(parse(text).jobs))) {
-    const reads = job.steps?.findIndex((step) => /(gate|file-findings)\.mjs (gate|file)$/.test(step.run ?? "")) ?? -1;
-    if (reads === -1) continue;
-    const install = job.steps.findIndex(
-      (step) =>
-        /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? "") ||
-        (/setup-maintenance-write$/.test(step.uses ?? "") && step.with?.["install-resolve-config-deps"] === "true"),
-    );
-    assert.ok(install !== -1 && install < reads, `${name} installs resolve-config's packages before reading the cascade`);
-  }
+test("the gate job installs resolve-config's packages before the lane gate reads the block through them, and File Findings takes the gate's cap", () => {
+  const { jobs } = parse(WORKFLOW_TEXT);
+  const steps = jobs.gate.steps;
+  const install = steps.findIndex((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? ""));
+  const kill = steps.findIndex((step) => step.id === "kill");
+  assert.ok(install !== -1 && install < kill, "resolve-config's packages are installed before the lane gate");
+  assert.equal(jobs.gate.outputs.cap, "${{ steps.gate.outputs.cap }}");
+  const file = jobs["file-findings"].steps.find((step) => /file-findings\.mjs file$/.test(step.run ?? ""));
+  assert.equal(file.env.MAX_OPEN, "${{ needs.gate.outputs.cap }}");
 });
 
 test("the workflow runs only on its daily schedule and a dispatch, with no push trigger", () => {
@@ -416,6 +428,7 @@ test("the last scan is the newest completed main run whose Scan job succeeded; a
     { ...daysBack(3), scan: "absent" },
     { ...daysBack(4, "4".repeat(40)), scan: "success" },
   ];
+  const lastScan = (call, repository) => lastRun(call, repository, { workflow: WORKFLOW, doneJob: SCAN_DONE_JOB });
   const found = await lastScan(forge({ runs: runsList }).call, "o/r");
   assert.deepEqual([found.at, found.sha], [NOW - 4 * DAY, "4".repeat(40)]);
   assert.equal(await lastScan(forge({ runs: runsList.slice(0, 3) }).call, "o/r"), null, "a history with no successful Scan job is a first scan");
@@ -423,6 +436,7 @@ test("the last scan is the newest completed main run whose Scan job succeeded; a
 });
 
 test("a scan behind more stopped runs than one page holds is still found, and only an exhausted history is a first scan", async () => {
+  const lastScan = (call, repository) => lastRun(call, repository, { workflow: WORKFLOW, doneJob: SCAN_DONE_JOB });
   const stopped = Array.from({ length: 140 }, (_, i) => ({ ...daysBack(i + 1), scan: "skipped" }));
   const behind = forge({ runs: [...stopped, { ...daysBack(141, "b".repeat(40)), scan: "success" }] });
   assert.equal((await lastScan(behind.call, "o/r")).sha, "b".repeat(40));
@@ -525,7 +539,7 @@ test("the stage refuses any plugin part, manifest key or skill frontmatter key o
 test("the run-history walk stops after a bounded window, below the runs API's 1000-result cap and the call budget", async () => {
   const stopped = Array.from({ length: 450 }, (_, i) => ({ at: NOW - (i + 1) * 3_600_000, sha: "c".repeat(40), scan: "skipped" }));
   const fake = forge({ runs: [...stopped, { at: NOW - 500 * 3_600_000, sha: "d".repeat(40), scan: "success" }] });
-  assert.equal(await lastScan(fake.call, "o/r"), null, "a scan past the window reads as a first scan");
+  assert.equal(await lastRun(fake.call, "o/r", { workflow: WORKFLOW, doneJob: SCAN_DONE_JOB }), null, "a scan past the window reads as a first scan");
   assert.ok(fake.calls.length <= 405, `${fake.calls.length} calls`);
 });
 
@@ -537,42 +551,35 @@ test("merges since the last scan count first-parent commits after its head", () 
   assert.equal(mergesSince(dir, { sha, at: NOW }), 2);
 });
 
-test("the open cap reads find_open_item_cap from the improvement config cascade, default 5", () => {
-  const dir = tempDir("scan-cap-");
-  const home = join(dir, "docs/conventions");
-  mkdirSync(home, { recursive: true });
-  assert.deepEqual(openItemCap(dir), { cap: 5, source: "default", warnings: [] });
-  writeFileSync(join(home, "improvement.yaml"), "find_open_item_cap: 2\n");
-  assert.deepEqual(openItemCap(dir), { cap: 2, source: "team", warnings: [] });
-  writeFileSync(join(home, "improvement.local.yaml"), "find_open_item_cap: 1\n");
-  assert.deepEqual(openItemCap(dir), { cap: 1, source: "personal", warnings: [] });
-  writeFileSync(join(home, "improvement.local.yaml"), "find_open_item_cap: 9\n");
-  const raised = openItemCap(dir);
-  assert.equal(raised.cap, 2, "a personal layer never raises the cap");
-  assert.match(raised.warnings[0], /only lowers it/);
-  writeFileSync(join(home, "improvement.yaml"), "find_open_item_cap: many\n");
-  writeFileSync(join(home, "improvement.local.yaml"), "{}\n");
-  const malformed = openItemCap(dir);
-  assert.deepEqual([malformed.cap, malformed.source], [5, "default"]);
-  assert.match(malformed.warnings[0], /not a non-negative integer/);
-});
-
 function configRoot({ enabled = true, everyDays = 1, cap } = {}) {
   const { dir, git, sha } = repo();
   mkdirSync(join(dir, "docs/conventions/pr-pipeline"), { recursive: true });
   assert.ok(CONFIG.includes(LANE_BLOCK), "the lane block reads as the test expects");
-  const block = LANE_BLOCK.replace("enabled: true", `enabled: ${enabled}`).replace("every-days: 1", `every-days: ${everyDays}`);
+  const block = LANE_BLOCK.replace("enabled: true", `enabled: ${enabled}`).replace("every-days: 1", `every-days: ${everyDays}`).replace("max-open: 5", `max-open: ${cap ?? 5}`);
   writeFileSync(join(dir, "docs/conventions/pr-pipeline.yaml"), CONFIG.replace(LANE_BLOCK, block));
   copyFileSync(join(REPO_ROOT, "docs/conventions/pr-pipeline/pr-pipeline.schema.json"), join(dir, "docs/conventions/pr-pipeline/pr-pipeline.schema.json"));
-  if (cap !== undefined) writeFileSync(join(dir, "docs/conventions/improvement.yaml"), `find_open_item_cap: ${cap}\n`);
   git("commit", "-q", "--allow-empty", "-m", "merged since the scan");
   return { dir, sha };
 }
 
-const runGate = async (root, { open = 2, scanAt = NOW - 2 * DAY, before = [], env = {}, fake = forge({ open, runs: [...before, { at: scanAt, sha: root.sha }] }) } = {}) =>
-  gate({ root: root.dir, call: fake.call, now: NOW, env: { REPOSITORY: "o/r", STANDARDS_DIR: STANDARDS_FIXTURE, EVENT_NAME: "schedule", READS_CONFINED: "true", ...env } });
+async function runGate(root, { open = 2, scanAt = NOW - 2 * DAY, before = [], env = {}, fake = forge({ open, runs: [...before, { at: scanAt, sha: root.sha }] }) } = {}) {
+  const outputPath = join(root.dir, ".kill-output");
+  writeFileSync(outputPath, "");
+  const events = { EVENT_NAME: "schedule", ...env };
+  const lines = [];
+  await killSwitch(
+    { GITHUB_OUTPUT: outputPath, KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false", LANE, BASE_PATH: root.dir, STANDARDS_DIR: STANDARDS_FIXTURE, DONE_JOB: SCAN_DONE_JOB, REPOSITORY: "o/r", ...events },
+    { call: fake.call, now: () => NOW, log: (line) => lines.push(line) },
+  );
+  const kill = readOutputs(readFileSync(outputPath, "utf8"));
+  const cap = Number(kill["max-open"]);
+  if (kill.proceed !== "true") {
+    return { run: false, reason: kill.cause, room: 0, cap, open: kill.open === "" ? null : Number(kill.open), lastScan: kill["last-run"] ? JSON.parse(kill["last-run"]) : null, merges: null, everyDays: Number(kill["every-days"]), enabled: kill.enabled === "true", lines };
+  }
+  return gate({ root: root.dir, env: { READS_CONFINED: "true", ...events, LANE_ENABLED: kill.enabled, EVERY_DAYS: kill["every-days"], MAX_OPEN: kill["max-open"], OPEN: kill.open, LAST_RUN: kill["last-run"] } });
+}
 
-test("the gate claims confined reads only while every leg blocks reads outside the checkout; unconfined, no run starts a leg or reads the API", async () => {
+test("the gate claims confined reads only while every leg blocks reads outside the checkout; unconfined, no run starts a leg and the only API reads are the shared gate's count and run history", async () => {
   const workflow = parse(WORKFLOW_TEXT);
   const gateStep = workflow.jobs.gate.steps.find((step) => /gate\.mjs gate$/.test(step.run ?? ""));
   assert.equal(gateStep.env.READS_CONFINED, "true");
@@ -582,13 +589,32 @@ test("the gate claims confined reads only while every leg blocks reads outside t
     assert.equal(launch.with["block-outside-reads"], "true", `${leg} blocks reads outside its working directories`);
   }
   for (const env of [{}, { EVENT_NAME: "workflow_dispatch", FORCE: "true" }]) {
-    const fake = forge();
-    const result = await runGate(configRoot({ enabled: true }), { fake, env: { ...env, READS_CONFINED: undefined } });
-    assert.deepEqual([result.run, result.reason, fake.calls], [false, "reads-unconfined", []], JSON.stringify(env));
+    const root = configRoot({ enabled: true });
+    const fake = forge({ open: 2, runs: [{ at: NOW - 2 * DAY, sha: root.sha }] });
+    const result = await runGate(root, { fake, env: { ...env, READS_CONFINED: undefined } });
+    assert.deepEqual([result.run, result.reason, result.room], [false, "reads-unconfined", 0], JSON.stringify(env));
+    const shared = fake.calls.filter((path) => /\/repos\/o\/r\/(issues\?state=open&|actions\/workflows\/[^/]+\/runs\?|actions\/runs\/[0-9]+\/jobs)/.test(path));
+    assert.deepEqual(fake.calls, shared, `only the shared gate read the API: ${fake.calls.join(", ")}`);
   }
   const forced = await runGate(configRoot({ enabled: false }), { env: { EVENT_NAME: "workflow_dispatch", FORCE: "true", READS_CONFINED: "false" } });
   assert.equal(forced.reason, "reads-unconfined", "force skips lane-off but not the read stop");
   assert.equal((await runGate(configRoot({ enabled: false }), { env: { READS_CONFINED: "false" } })).reason, "lane-off");
+});
+
+test("gate.mjs gate writes the cap File Findings reads, beside run, reason, room and enabled", async () => {
+  const root = configRoot({ cap: 7 });
+  const output = join(root.dir, ".gate-output");
+  writeFileSync(output, "");
+  const env = { BASE_DIR: root.dir, GITHUB_OUTPUT: output, READS_CONFINED: "true", EVENT_NAME: "schedule", LANE_ENABLED: "true", EVERY_DAYS: "1", MAX_OPEN: "7", OPEN: "2", LAST_RUN: JSON.stringify({ at: NOW - 2 * DAY, sha: root.sha, run: 1 }) };
+  const log = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(await gateMain(["gate"], env), 0);
+  } finally {
+    console.log = log;
+  }
+  const written = readOutputs(readFileSync(output, "utf8"));
+  assert.deepEqual([written.run, written.cap, written.room], ["true", "7", "5"]);
 });
 
 test("lane-off and a cap of 0 stop the gate before any API read, and its status line says what was not read", async () => {
@@ -624,7 +650,7 @@ test("every-days above forty holds until that many days passed since the last sc
   assert.equal((await runGate(root, { before: stopped, scanAt: NOW - 60 * DAY })).reason, "due");
 });
 
-test("the shipped config keeps the lane off, so the gate stops lane-off", async () => {
+test("a lane block turned off stops the gate lane-off with the block's cap and cadence", async () => {
   const result = await runGate(configRoot({ enabled: false }));
   assert.deepEqual([result.run, result.reason, result.cap, result.everyDays], [false, "lane-off", 5, 1]);
 });
@@ -635,7 +661,7 @@ test("editing only the config files changes the gate: on/off, every-days and the
   assert.equal((await runGate(configRoot({ everyDays: 3 }))).reason, "not-due");
   assert.equal((await runGate(configRoot({ everyDays: 2 }))).reason, "due");
   const capped = await runGate(configRoot({ cap: 2 }));
-  assert.deepEqual([capped.reason, capped.cap, capped.capSource], ["at-cap", 2, "team"]);
+  assert.deepEqual([capped.reason, capped.cap], ["at-cap", 2]);
   const roomier = await runGate(configRoot({ cap: 4 }));
   assert.deepEqual([roomier.reason, roomier.room], ["due", 2]);
 });
@@ -645,6 +671,12 @@ test("the gate honors force only on a dispatch, never on a schedule run", async 
   assert.equal((await runGate(root, { env: { EVENT_NAME: "workflow_dispatch", FORCE: "true" } })).run, true);
   assert.equal((await runGate(root, { env: { EVENT_NAME: "schedule", FORCE: "true" } })).reason, "lane-off");
   assert.equal((await runGate(root, { env: { EVENT_NAME: "workflow_dispatch", FORCE: "false" } })).reason, "lane-off");
+});
+
+test("the scan never starts without a cap: an unset max-open fails the gate step, which the shipped block sets", () => {
+  const env = { READS_CONFINED: "true", LANE_ENABLED: "true", EVERY_DAYS: "1", OPEN: "", LAST_RUN: "" };
+  assert.throws(() => gate({ root: REPO_ROOT, env: { ...env, MAX_OPEN: "" } }), /lanes\.maintenance-scan-architecture\.max-open is unset/);
+  assert.equal(parse(CONFIG).lanes[LANE]["max-open"], 5);
 });
 
 test("the gate stops no-merges when main has not moved since the last scan", async () => {

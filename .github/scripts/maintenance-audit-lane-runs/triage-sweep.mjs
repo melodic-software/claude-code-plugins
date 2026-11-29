@@ -32,7 +32,7 @@ const HANDED_TEXT = "so the sweep no longer dispatches it";
 const FLOOR = "needs-triage";
 const HAND_OFF_FROM = [null, FLOOR];
 const BORN_HAND_OFF_FROM = [...HAND_OFF_FROM, "ready"];
-const TRIAGED = /^(needs-human|needs-spec|needs-owner-decision|needs-reporter-info|agent-ready|admission-deferred)$|^status: /;
+const TRIAGED = /^(needs-human|needs-spec|needs-owner-decision|needs-reporter-info|needs-prototype|agent-ready|admission-deferred)$|^status: /;
 const ADMISSION_HOLDS = new Set(["agent-ready", "admission-deferred", "needs-human", "needs-owner-decision", "needs-reporter-info", ...UNTRUSTED_LABELS]);
 
 const names = (i, labels) => (labels ?? (i.labels ?? []).map((l) => l.name)).map((n) => String(n ?? "").toLowerCase());

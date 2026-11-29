@@ -31,7 +31,7 @@ session reports in one of them, look there.
   never run a command that does. If a findings.py write is denied (exit 3, a `cannot write` line),
   stop and return `write-denied` with the command that was refused. This plugin's own measurement scripts (`untracked-cache-probe.sh`, `ab.sh`) create and remove their
   own scratch under the system temp directory; that is theirs, not a write of yours. The same holds
-  for `scripts/fetch-docs.sh`, which writes a catalog pointer's page into its `--out` directory
+  for `scripts/fetch-catalog-pointer.sh` (which runs `scripts/fetch-docs.sh`): it writes a catalog pointer's page into its `--out` directory
   (put it under the system temp directory) and the shared user-scope docs cache, its own store.
 - **One plain command per Bash call.** `$PY`, `$ROOT`, `$RUN`, `$DATA` and `$SESSION` in this file
   and in `areas.md` stand for the values in your dispatch prompt: type each value literally into
