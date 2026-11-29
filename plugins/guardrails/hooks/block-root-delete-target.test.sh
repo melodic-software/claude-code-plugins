@@ -179,6 +179,9 @@ expect_both 'eval of an echo substitution of an ordinary delete allowed' 0 --com
 expect_both 'eval of a cat here-doc of an ordinary delete allowed' 0 --command $'eval "$(cat <<\'EOF\'\nrm -rf ./build\nEOF\n)"'
 expect_both 'eval of a single-quoted echo substitution blocks' 2 --command "eval '\$(echo rm -rf /)'"
 expect_both 'eval of a single-quoted echo substitution of an ordinary delete allowed' 0 --command "eval '\$(echo rm -rf ./build)'"
+expect_both 'eval of a single-quoted printf whose newline splits the delete blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(printf \"rm -rf\\n/etc\")'"
+expect_both 'eval of a single-quoted echo whose # is a field, not a comment, blocks' 2 --command "eval '\$(echo rm -rf \"#\" /c)'"
+expect_both 'eval of a single-quoted echo whose quoted blank splits an operand blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(echo rm -rf \\\"a /opt/x b\\\")'"
 guard_invoke --command "eval '\$(cat rm-steps.sh)'"
 assert_exit 'eval of a single-quoted unreadable substitution exits 2' 2 "$GUARD_RC"
 assert_contains 'the single-quoted refusal names eval of a substitution' "$GUARD_ERR" 'eval runs the output of a command substitution'

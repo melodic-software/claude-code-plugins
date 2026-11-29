@@ -2010,23 +2010,36 @@ rdt_parse_words() {
 
 # shellcheck disable=SC2329  # invoked from rdt_check_segment
 rdt_eval_check() {
-  local j w dec=0 hit=0
-  local -a q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"}) ev=()
+  local j w s f dec=0 hit=0
+  local -a q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"}) ev=() sp=() fs=()
   rdt_parse_words "$1"
   for ((j = $1; j < n; j++)); do
     w="${words[j]}"
+    s="$w"
     if [[ "${q0[j]:-0}" == 2 && "$w" != \$\(\(* && ("$w" == \$\(*\) || "$w" == '`'*'`') ]]; then
       rdt_eval_out "$w" || rdt_block "eval-subst"
       w="${RDT_EV_OUT:1}"
       while [[ "$w" == *$'\n' ]]; do w="${w%$'\n'}"; done
       [[ "$RDT_EV_OUT" == e* ]] && dec=1
       hit=1
+      IFS=$' \t\n' read -r -d '' -a fs <<<"$w" || true
+      s=""
+      for f in ${fs[@]+"${fs[@]}"}; do
+        printf -v f '%q' "$f"
+        f="${f//\\\*/*}" f="${f//\\\?/?}" f="${f//\\\[/[}" f="${f//\\\]/]}"
+        s+=" $f"
+      done
+      s="${s# }"
     elif [[ -z "$w" ]] && ((${q0[j]:-0} == 1)); then
-      w="\\"
+      w="\\" s="\\"
     fi
     ev+=("$w")
+    sp+=("$s")
   done
-  ((hit)) && rdt_shell_prog "${ev[*]}" "$dec"
+  if ((hit)); then
+    rdt_shell_prog "${ev[*]}" "$dec"
+    rdt_shell_prog "${sp[*]}" "$dec"
+  fi
   return 0
 }
 
