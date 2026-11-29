@@ -373,7 +373,11 @@ copied into each repository.
   `REVIEW.md`). Exit 3 means no
   org layer; exit 4 means it could not be read this run (a failed refresh
   keeps the cached copy, with a notice). `--root DIR` names the repository
-  (default: the git top level). Every clone, fetch and `ls-remote` the
+  (default: the git top level). `--cached`, with `dir`, `index` or
+  `guidance` only, reads the cached clone at any age and never fetches:
+  with no cached clone it exits 4 and says to run without `--cached`, so a
+  caller that must not wait on the network (a skill's pre-computed context)
+  can fall back to a full call. Every clone, fetch and `ls-remote` the
   script runs, for the org layer and for subscriptions, gives up after
   `ORG_STANDARDS_GIT_TIMEOUT` seconds (default 60; needs `timeout` on the
   `PATH`), never prompts for a password, passphrase or host key (ssh runs
