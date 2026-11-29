@@ -3,8 +3,9 @@ name: interview-survey-reads-guidance
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: runs-guidance-read
+  - name: reads-guidance-index
     type: tool_used
-    tool: Bash
-    input_match: 'org-standards\.sh(?:\\?"|'')?\s+guidance\b'
+    tool: Read
+    input_match: '"file_path":"[^"]*confined[\\/]+[0-9a-f]+\.[^"\\/]*\.guidance\.md"'
+    min: 1
     arm: both

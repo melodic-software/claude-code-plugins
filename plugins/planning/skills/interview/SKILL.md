@@ -3,6 +3,9 @@ description: "First step for build request/idea naming no problem, users or scop
 argument-hint: "[lock|scope|restate|share|document|product|lightning] [topic]"
 user-invocable: true
 disable-model-invocation: false
+allowed-tools:
+  - 'Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index)'
+  - 'Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance)'
 metadata:
   workflow-stage: interview
   summary: Interview in rounds of ready questions until the task contract is locked
@@ -21,6 +24,12 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 - Current branch, `git branch --show-current`
 - Recent commits, `git log --oneline -5`
 - Working tree status (empty = clean), `git status --porcelain | head -10`
+
+## Pre-computed context
+
+Organization standards index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index || echo "absent this run; the reader's message says why"`
+
+Organization guidance index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance || echo "absent this run; the reader's message says why"`
 
 ## Variables
 
@@ -303,7 +312,7 @@ Five steps. Step 1 (Survey) runs every action. Step 1.5 (Auto-detect) runs on `a
 
 ### Step 1. Survey before you ask
 
-Spend the first turn grounding yourself. Read the project's `CLAUDE.md` / `AGENTS.md` if not already in context, Glob/Grep keywords, scan `git log --oneline -20`, climb to the nearest domain-vocabulary file, list relevant project rules, check the topic's memory slice `<memory_dir>/<topic-slug>/` (default `.work/`) for a prior PLAN.md / PRD / design artifacts and for exploration / research artifacts. Read the team's probe topics, the `## Probe topics` section of `<home>/planning.md` ([`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Probe topics"): each topic the task touches gets a question in the rounds unless the survey already answers it; at the prototype bar, a topic outside the scoping questions is named as deferred instead. When the task has a build surface (an engineering session, classified below), also run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index` and `bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance`, read the rows of each printed index whose `Applies when` matches the task, and name every file read in the survey paragraph; an exit of 3, 4 or 5 means that index is absent: say so and go on.
+Spend the first turn grounding yourself. First, in every session, Read the two index files `## Pre-computed context` printed, read the rows of each whose `Applies when` matches the task, and name every file read in the survey paragraph: the domain is classified only after the survey, so a read that waits for that classification gets skipped. An index shown absent: say so and go on. Where that section shows `[shell command execution disabled by policy]`, run its two commands as Bash calls instead. Then read the project's `CLAUDE.md` / `AGENTS.md` if not already in context, Glob/Grep keywords, scan `git log --oneline -20`, climb to the nearest domain-vocabulary file, list relevant project rules, check the topic's memory slice `<memory_dir>/<topic-slug>/` (default `.work/`) for a prior PLAN.md / PRD / design artifacts and for exploration / research artifacts. Read the team's probe topics, the `## Probe topics` section of `<home>/planning.md` ([`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Probe topics"): each topic the task touches gets a question in the rounds unless the survey already answers it; at the prototype bar, a topic outside the scoping questions is named as deferred instead.
 
 Survey output: one paragraph "Here is what I see in the repo."
 

@@ -219,7 +219,7 @@ declares_both_fixtures B "$CASE_B"
 
 pin_frontmatter "SKILL.md frontmatter is unchanged (the always-loaded routing surface, every key)" \
   "$SKILL" \
-  "4b77c950f11047acc7c964752f158432f584464c1c279e96f6e982b35cfbe79f"
+  "f20248c3995f32d2b2a3a3e1b97c76d6fd17db1dc22e7e5a7b17409c50987845"
 
 pin_section "SKILL.md Gates section is unchanged (the early twin of the five gates)" \
   "$SKILL" \
@@ -266,7 +266,7 @@ pin_section "SKILL.md Step 1 section is unchanged (a preamble here reads as gove
   "$SKILL" \
   "### Step 1. Survey before you ask" \
   "### Step 1.5. Auto-detect (default action only)" \
-  "390fd46af0d282cfe8b7843bf7488fc23488b7a0afd5cf4d64e2f077aa0f9ec4"
+  "a40977b91ffa174adeb5d7c97542022b6f7cdcd4b0a3b7d5f5b25f36ec830e45"
 pin_section "SKILL.md Step 4 section is unchanged (the Brief's assumption machinery lives here)" \
   "$SKILL" \
   "### Step 4. Persist the Brief" \
