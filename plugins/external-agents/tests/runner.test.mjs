@@ -11,7 +11,7 @@ import { conventionHome, loadConfig } from "../scripts/lib/config.mjs";
 import { classify } from "../scripts/lib/outcome.mjs";
 import { pidStartTime } from "../scripts/lib/process.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
-import { cancel, dataDirFor, HOLD_RULE, installedDataDir, result, review, run, status } from "../scripts/lib/runner.mjs";
+import { cancel, dataDirFor, HOLD_RULE, holdRuleFor, installedDataDir, result, review, run, status } from "../scripts/lib/runner.mjs";
 import { assertNoBypass, clean, cli, cliArgs, completed, events, fakeAgy, fakeCmd, fixture, fixtures, gitRepo, isolation, launched, opened, said, scratch, THREAD, world } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -253,6 +253,12 @@ describe("run", () => {
     const off = world({ stdout: clean, final: "done" }, { local: "schema: 1\nhold_rule:\n  enabled: false\n" });
     await run({ ...off.opts, use: "task", prompt: "fix it" });
     assert.equal(launched(off)[0].stdin, "fix it");
+  });
+
+  test("this repository's team layer names its hold labels in the rule", () => {
+    const { values } = loadConfig({ projectRoot: join(here, "..", "..", ".."), userConfig: {} });
+    const rule = holdRuleFor(values.hold_rule);
+    for (const label of ["do-not-merge", "pr-verify-failed", "needs-human"]) assert.ok(rule?.includes(label), `${label} missing from: ${rule}`);
   });
 
   test("every prompt, for each vendor, leads with the rule that holds and merges stay with the calling session", async () => {
