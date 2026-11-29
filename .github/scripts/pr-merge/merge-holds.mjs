@@ -1379,12 +1379,12 @@ export function liftersCli([reviewsFile, actorsFile, head] = []) {
   }
 }
 
-export function verifyStateCli([number] = [], input = 0) {
+export function verifyStateCli([number, statusFile] = []) {
   try {
-    if (!/^[1-9][0-9]{0,9}$/.test(String(number))) {
-      throw new Error("usage: merge-holds.mjs verify-state <pull-request-number>, with the head's combined status JSON on stdin");
+    if (!/^[1-9][0-9]{0,9}$/.test(String(number)) || !statusFile) {
+      throw new Error("usage: merge-holds.mjs verify-state <pull-request-number> <combined-status-file>");
     }
-    console.log(verifyState(JSON.parse(readFileSync(input, "utf8")), number));
+    console.log(verifyState(JSON.parse(readFileSync(statusFile, "utf8")), number));
     return 0;
   } catch (error) {
     console.error(`merge-holds verify-state: ${String(error?.message ?? error)}`);
