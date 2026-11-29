@@ -2444,6 +2444,24 @@ class RunValidityTest(unittest.TestCase):
                 proc.stdout,
             )
 
+    def test_a_memory_cd_with_a_stderr_redirect_counts_outside_its_set_aside(self):
+        memory = self.own_memory()
+        look = "cd %s 2>/dev/null && ls -l"
+        proc = self.denied_in_sandbox(
+            [("Bash", {"command": look % memory})], arm="without", cwd=self.run_cwd()
+        )
+        self.assertDenials(proc, "WARN")
+        for command, arm in (
+            (look % memory, "with"),
+            (look % self.run_cwd(), "without"),
+            (look % "/etc", "without"),
+            ("cd %s 2>/dev/null && rm MEMORY.md" % memory, "without"),
+        ):
+            proc = self.denied_in_sandbox(
+                [("Bash", {"command": command})], arm=arm, cwd=self.run_cwd()
+            )
+            self.assertDenials(proc, "FAIL")
+
     def test_a_config_read_that_writes_leaves_or_is_with_arm_is_a_fail(self):
         config = self.own_config()
         explore = "ls -la && ls %s/ 2>&1 | head" % config
