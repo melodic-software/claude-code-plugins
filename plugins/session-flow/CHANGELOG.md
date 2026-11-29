@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.15.4] - 2026-11-29
+
+### Changed
+
+- `/session-flow:audit-sessions` runs collect in the background: a full re-read over 4 sources took about 20 minutes.
+
 ## [10.15.3] - 2026-11-28
 
 ### Changed
