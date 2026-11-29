@@ -391,6 +391,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/maintenance-scan-architecture.yml", "gate"],
   [".github/workflows/maintenance-tidy-code-upkeep.yml", "gate"],
   [".github/workflows/post-merge-file-demotion-issues.yml", "gate"],
+  [".github/workflows/post-merge-test-mutation-leg.yml", "gate"],
   [".github/workflows/post-merge-test-mutation.yml", "gate"],
   [".github/workflows/pr-dispatch-feedback.yml", "gate"],
   [".github/workflows/pr-merge.yml", "gate"],

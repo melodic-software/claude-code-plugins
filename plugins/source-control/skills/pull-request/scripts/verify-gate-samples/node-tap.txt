@@ -1,0 +1,26 @@
+TAP version 13
+# Subtest: node spec test
+not ok 1 - node spec test
+  ---
+  duration_ms: 0.379848
+  type: 'test'
+  location: '/work/a.test.js:1:30'
+  failureType: 'testCodeFailure'
+  error: 'boom'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/work/a.test.js:1:60)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 34.93896
