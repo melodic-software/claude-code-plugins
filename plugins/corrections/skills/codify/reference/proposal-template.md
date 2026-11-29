@@ -45,7 +45,7 @@ was loaded and ignored or never loaded>
 <team standard, project rule or user scope, and why; the existing rule this strengthens, or none>
 
 ## Check
-<the one command, or none for a guidance or human rung; the line its message shows, naming the fix>
+<the one command and the line its message shows, naming the fix; for a guidance or human rung, none, and one example of the failure placed beside the rule's line>
 
 ## Proof
 <old ref, plant or fixture; both exit codes and the script's own lines; or none>
