@@ -247,6 +247,7 @@ list_items() {
       printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$1" >&2
       continue
       ;;
+    *) ;;
     esac
     values=()
     while IFS= read -r rec; do
