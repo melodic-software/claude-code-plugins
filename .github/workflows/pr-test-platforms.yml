@@ -28,8 +28,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Fetch base
-        uses: $/.github/actions/download-full-history
+          fetch-depth: 0
       - name: Plan the Windows steps the change selects
         id: plan
         env:

@@ -18,10 +18,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Deepen history
-        uses: $/.github/actions/download-full-history
-        with:
-          fetch-base: "false"
+          fetch-depth: 0
 
       - parallel:
           - name: Test the silent-revert detector
