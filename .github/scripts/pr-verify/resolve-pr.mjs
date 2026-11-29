@@ -232,10 +232,11 @@ const VERIFY_HOLD_NOTE = new RegExp(
 );
 export const verifyHoldNote = (line) => VERIFY_HOLD_NOTE.test(line);
 
+/** The runner timestamps each line it writes; a multi-line value it echoes, such as a step's PR_BODY env, carries one only on its first line. */
 export const errorLines = (log) =>
   String(log)
     .split(/\r?\n/)
-    .flatMap((line) => /^﻿?(?:\S+ )?##\[error\](.*)$/.exec(line)?.slice(1) ?? []);
+    .flatMap((line) => /^﻿?\d{4}-\d\d-\d\dT\S+Z ##\[error\](.*)$/.exec(line)?.slice(1) ?? []);
 
 async function heldShape(read) {
   try {
@@ -761,11 +762,11 @@ export const DEAD_LINKS_TITLE = "Dead links found by the online link check";
 export const DEAD_LINKS_SPEC = [
   `# ${DEAD_LINKS_TITLE}`,
   "",
-  "Repair or demote dead external links reported by the weekly online link check, following `plugins/attribution/skills/audit/reference/dispositions.md`: point at a live source holding the same fact, demote to a stamped record or archived-snapshot citation without re-expanding into a copy, or add an exact-URL `.lycheeignore` entry for a live page that refuses the checker (with the dated reason in the commit message). The online link-check workflow closes this rollup on its own once no dead links remain, so a pull request that links it with `Refs:` names no remaining work.",
+  "Repair or demote dead external links reported by the weekly online link check, following `plugins/attribution/skills/audit/reference/dispositions.md`: point at a live source holding the same fact, demote to a stamped record or archived-snapshot citation without re-expanding into a copy, or add an exact-URL `.lycheeignore` entry for a live page that refuses the checker (under a reason comment of at most 2 lines ending in a URL that records the dated evidence). The online link-check workflow closes this rollup on its own once no dead links remain, so a pull request that links it with `Refs:` names no remaining work.",
   "",
   "## Done when",
   "",
-  "- [ ] Each dead link the pull request addresses is removed, replaced with a live pointer or demoted record, or given an exact-URL `.lycheeignore` entry.",
+  "- [ ] Each dead link the pull request addresses is removed, replaced with a live pointer or demoted record, or given an exact-URL `.lycheeignore` entry under its reason comment.",
   "- [ ] The change does not weaken or disable the link check or widen beyond repairing those links.",
 ].join("\n");
 

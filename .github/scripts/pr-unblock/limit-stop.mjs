@@ -1,8 +1,17 @@
 import { LIMIT_DEFAULTS, clampReset } from "../work-resolve-issue/limits.mjs";
 import { readRecord } from "../lib/lane-outcome.mjs";
+import { isPrUnblockTitle } from "../lib/run-title.mjs";
 import { laneStop } from "./escalation-routes.mjs";
 
 export { ACTIONS_APP_ID, LANE_STOP, laneStop, retryRung } from "./escalation-routes.mjs";
+
+export const SWEEP_HEAD_CAP = 3;
+
+export function staleStopHold(runs, { activity, number, stoppedAt }) {
+  const since = runs.filter((run) => isPrUnblockTitle(run.display_title, activity, number) && !(Date.parse(run.created_at ?? "") < stoppedAt));
+  const pending = since.find((run) => run.status !== "completed");
+  return pending ? { pending } : since.length >= SWEEP_HEAD_CAP ? { finished: since.length } : null;
+}
 
 function laneRecord(run) {
   const record = readRecord(run.output?.text);

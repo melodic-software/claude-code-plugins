@@ -20,7 +20,7 @@ import { failingChecks } from "./fix-ci-context.mjs";
 import { traceOnlyFailure } from "./declare-test-scope.mjs";
 import { DEPENDABOT_ID } from "./dependency-classify.mjs";
 import { prHold, reviewReader } from "./gate-source.mjs";
-import { HEAD_LAG_STOP, KILL_SWITCH_STOP, killSwitchStop, laneStop, releasesHead } from "./limit-stop.mjs";
+import { HEAD_LAG_STOP, KILL_SWITCH_STOP, killSwitchStop, laneStop, releasesHead, staleStopHold } from "./limit-stop.mjs";
 import { serverFailure } from "./request-budget.mjs";
 import { deadlineWarning } from "./verify-cap.mjs";
 
@@ -522,9 +522,13 @@ export async function dispatchCiFixes({
   }
   for (const node of stale) {
     const stoppedAt = Date.parse(staleStop(node, { base, appSenderId, holdLabels, gateLabel }).createdAt ?? "");
-    const since = runs.find((run) => isPrUnblockTitle(run.display_title, activity, node.number) && !(Date.parse(run.created_at ?? "") < stoppedAt));
-    if (since) {
-      log(`skip fix-ci #${node.number}: ${workflow} run ${since.id} started after the fix-ci stop on head ${node.headRefOid}`);
+    const hold = staleStopHold(runs, { activity, number: node.number, stoppedAt });
+    if (hold?.pending) {
+      log(`skip fix-ci #${node.number}: ${workflow} run ${hold.pending.id} started after the fix-ci stop on head ${node.headRefOid} and is not done yet`);
+      continue;
+    }
+    if (hold) {
+      log(`skip fix-ci #${node.number}: ${hold.finished} ${workflow} runs finished since the fix-ci stop on head ${node.headRefOid} and left it, the sweep's cap`);
       continue;
     }
     if (sent >= maxDispatch) {

@@ -64,5 +64,5 @@ if [[ "$PRP_TOOL" == Bash ]]; then
 fi
 
 # shellcheck disable=SC2016  # the backticks are literal text in the reason
-echo 'BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict); for one change event, use `gh event listen` on the pull request.' >&2
+echo 'BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, wait with `gh event listen` on the pull request and pass the same `--event` list on every wait: each different event set opens another subscription, and each account has a limited number.' >&2
 exit 2

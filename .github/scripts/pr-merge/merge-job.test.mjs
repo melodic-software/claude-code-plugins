@@ -42,9 +42,10 @@ test("the re-dispatch for earlier lane merges waits on neither the listing nor t
     [
       "Resolve main's tip",
       "Check out the default branch tip",
-      "Resolve the standards commit",
+      "Download standards",
       "Write the source-control trust settings",
       "Set up Node",
+      "Install resolve-config's packages",
       "Check the kill switch",
       "Read the pace override from the base config",
       "Pace the tick on the GITHUB_TOKEN burn rate",

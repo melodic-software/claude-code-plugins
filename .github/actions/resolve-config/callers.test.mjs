@@ -168,7 +168,7 @@ for (const [file, job, lane, laneSwitch] of [
   test(`${file}: the review runs only when the check-kill-switch job says proceed`, () => {
     const review = jobs[job];
     const gate = jobs["check-kill-switch"];
-    assertKillSwitchJob(gate, { defers: true });
+    assertKillSwitchJob(gate, { defers: true, lane: file.replace(/\.yml$/, "") });
     for (const proceed of ["true", "false", ""]) {
       const context = {
         "github.event.pull_request.draft": false,
@@ -234,7 +234,7 @@ test("pr-dispatch-feedback.yml: each job's sparse checkout holds what its steps 
   }
 });
 
-function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = {}) {
+function assertKillSwitchJob(gate, { starts = false, defers = false, notice, lane = "" } = {}) {
   assert.deepEqual(gate.permissions, { contents: "read" });
   const checkout = gate.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
   assertMainTip(gate.steps, checkout);
@@ -249,6 +249,7 @@ function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = 
     ...(starts && { budget: "true" }),
     ...(defers && { defer: "true", "defer-job": "review", "resolved-config": "${{ runner.temp }}/defer-config.json" }),
     ...(notice && { "stop-notice": notice }),
+    ...(lane && { lane, "standards-path": "${{ steps.standards.outputs.path }}" }),
   });
 }
 
@@ -1574,7 +1575,7 @@ test("pr-run-activity-read.yml: an issue run re-checks its blockers inside the s
   const budget = steps.at(-1);
   assert.equal(budget.uses, "./.base/.github/actions/log-api-budget");
   assert.equal(budget.if, "always()");
-  assert.deepEqual(check.permissions, { actions: "read", contents: "read", "id-token": "write", issues: "write" });
+  assert.deepEqual(check.permissions, { actions: "read", contents: "read", "id-token": "write", issues: "write", "pull-requests": "read" });
   assert.deepEqual(jobs.run.permissions, { contents: "read", "pull-requests": "read" });
   const first = { "inputs.issue-number": "7", "inputs.fallback": "", "steps.lease.outputs.lease": "held" };
   assert.equal(evaluate(recheck.if, first), true);
@@ -1590,13 +1591,8 @@ test("pr-run-activity-read.yml: an issue run re-checks its blockers inside the s
     assert.equal(evaluate(recheck.if, { ...first, ...change }), false, name);
   }
   const install = steps.find((step) => step.name === "Install resolve-config's packages");
-  for (const issue of ["7", ""]) {
-    for (const fallback of ["", "credit-stop", "no-key", "handoff", "fallback"]) {
-      const context = { "inputs.issue-number": issue, "inputs.fallback": fallback, "steps.lease.outputs.lease": "held" };
-      assert.equal(evaluate(install.if, context), evaluate(recheck.if, context), `install with ${JSON.stringify(context)}`);
-    }
-  }
-  assert.ok(steps.indexOf(install) < steps.indexOf(recheck));
+  assert.equal(install.if, undefined, "every leg installs the packages the kill switch's lane gate and the recheck read");
+  assert.ok(steps.indexOf(install) < steps.indexOf(steps.find((step) => step.id === "kill")) && steps.indexOf(install) < steps.indexOf(recheck));
   assert.equal(caller["resolve-issue"].with.fallback, undefined);
   assert.equal(caller["resolve-issue-fallback"].with.fallback, "fallback");
   const stop = steps.find((step) => step.name === "Stop on an open blocker");
@@ -2141,7 +2137,7 @@ const NAMED_ACCESS = String.raw`\s*\.\s*[\w-]|\s*\[\s*['"][\w-]+['"]\s*\]`;
 const BARE_SECRETS = new RegExp(String.raw`(?<![\w.-])secrets(?![\w-])(?!${NAMED_ACCESS})`, "i");
 function secretRefs(node, key = "", refs = new Set()) {
   if (typeof node === "string") {
-    for (const [, dotted, quoted] of node.matchAll(/secrets\.([\w-]+)|secrets\[\s*['"]([\w-]+)['"]\s*\]/gi)) refs.add(dotted ?? quoted);
+    for (const [, dotted, quoted] of node.matchAll(/secrets\s*\.\s*([\w-]+)|secrets\[\s*['"]([\w-]+)['"]\s*\]/gi)) refs.add(dotted ?? quoted);
     const expressions = key === "if" ? [node] : [...node.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((m) => m[1]);
     if (expressions.some((expression) => BARE_SECRETS.test(expression))) refs.add(ALL_SECRETS);
   } else if (Array.isArray(node)) {
@@ -2161,11 +2157,13 @@ const claudeReads = (...nodes) => {
   return [...refs].filter((name) => name === ALL_SECRETS || CLAUDE_CREDENTIAL.test(name)).sort();
 };
 const isApiKey = (name) => name === ALL_SECRETS || /(^|_)CLAUDE_API_KEY$|^ANTHROPIC_/i.test(name);
+const KEY_PRESENCE_CHECKS = new Set(["pr-run-plugin-evals.yml compare-prepare"]);
 function claudeSecretJobs(files = workflowFiles(), load = workflow) {
   const jobs = new Map();
   for (const file of files) {
     const doc = load(file);
     for (const [id, job] of Object.entries(doc.jobs ?? {})) {
+      if (KEY_PRESENCE_CHECKS.has(`${file} ${id}`)) continue;
       const names = claudeReads({ env: doc.env }, job);
       if (names.length) jobs.set(`${file} ${id}`, { doc, job, names });
     }
@@ -2285,6 +2283,25 @@ function gatedTriggerJobs(files = workflowFiles(), load = workflow) {
   return jobs;
 }
 
+test("a job left out of the lane catalog as a key presence check only asks whether a Claude secret is set, and runs no model", () => {
+  for (const key of KEY_PRESENCE_CHECKS) {
+    const [file, id] = key.split(" ");
+    const job = workflow(file).jobs?.[id];
+    assert.ok(job, `${key} exists`);
+    assert.ok(claudeReads(job).length > 0, `${key} checks a Claude secret's presence, or it needs no entry`);
+    assert.deepEqual(claudeReads(withoutPresenceChecks(job)), [], `${key} reads no Claude secret's value`);
+    assert.equal(job.uses, undefined, `${key} calls no reusable workflow`);
+    for (const launcher of ["run-claude-cli", "claude-code-action", "claude-cli"]) {
+      assert.ok(!(job.steps ?? []).some((step) => isLauncherStep(step, launcher)), `${key} has no ${launcher} step`);
+    }
+    assert.ok(!catalogLanes().some(({ key: lane }) => lane === key), `${key} is not also a catalog lane`);
+  }
+  const reader = { steps: [{ env: { KEY: "${{ secrets.EVALS_CLAUDE_API_KEY }}" } }] };
+  const presence = { steps: [{ with: { "credential-set": "${{ secrets.EVALS_CLAUDE_API_KEY != '' }}" } }] };
+  assert.deepEqual(claudeReads(withoutPresenceChecks(reader)), ["EVALS_CLAUDE_API_KEY"], "a value read stays a read");
+  assert.deepEqual(claudeReads(withoutPresenceChecks(presence)), [], "a presence check is not a read");
+});
+
 test("lane-funding.json validates against its schema", () => {
   const validate = new Ajv2020({ allErrors: true, strict: true }).compile(JSON.parse(read("../../lane-funding.schema.json")));
   assert.ok(validate(fundingCatalog()), JSON.stringify(validate.errors));
@@ -2308,7 +2325,7 @@ const FALLBACK_SECRET = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/(?:intake-triage|pr-review-cli)\.yml@main$/;
 const EVAL_PASS_REUSABLE = "./.github/workflows/maintenance-measure-skill-edit-pass.yml";
 const EVAL_LEG_REUSABLE = "./.github/workflows/pr-run-plugin-evals-leg.yml";
-const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml"]);
+const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml", "./.github/workflows/work-prototype-issue-build.yml"]);
 const FALLBACK_VALUE = `\${{ secrets.${FALLBACK_SECRET} }}`;
 const EVAL_RUN = /^\s*claude plugin eval /m;
 const isEvalLegStep = (step, job) =>
@@ -2318,7 +2335,7 @@ const evalLegReadsFallback = (job) => {
   const readers = (job.steps ?? []).filter((step) => claudeReads(withoutPresenceChecks(step)).includes(FALLBACK_SECRET));
   return readers.length > 0 && readers.every((step) => isEvalLegStep(step, job) && step.env?.CLAUDE_CODE_OAUTH_TOKEN === FALLBACK_VALUE);
 };
-const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-refine-leg.yml"]);
+const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-refine-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
 const readsFallback = (job) =>
   (FALLBACK_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
@@ -5542,8 +5559,8 @@ test("scan job: every run job output set after head code must be in its closed s
   }
 });
 
-const CARRIER_HOLDERS = ["upstream-apply-changelog.yml", "maintenance-tidy-code-upkeep.yml", "maintenance-scan-architecture.yml"];
-const CARRIER_SELECT = { "upstream-apply-changelog.yml": "select-release", "maintenance-tidy-code-upkeep.yml": "select-areas", "maintenance-scan-architecture.yml": "gate" };
+const CARRIER_HOLDERS = ["upstream-apply-changelog.yml", "maintenance-tidy-code-upkeep.yml", "maintenance-scan-architecture.yml", "work-prototype-issue.yml"];
+const CARRIER_SELECT = { "upstream-apply-changelog.yml": "select-release", "maintenance-tidy-code-upkeep.yml": "select-areas", "maintenance-scan-architecture.yml": "gate", "work-prototype-issue.yml": "gate" };
 
 test("pr-run-activity-read.yml: the scan-carrier key is passed by name by each read-runner caller, read by the scan job's decode step alone, and its environment is on that job alone", () => {
   const files = workflowFiles();
@@ -8407,7 +8424,7 @@ test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () =
         `${file} ${id}: its sparse checkout lacks .github/npm-fetch.npmrc`,
       );
       const dir = checkout.with?.path ? `${checkout.with.path}/` : "";
-      const value = job.env?.npm_config_globalconfig ?? doc.env?.npm_config_globalconfig;
+      const value = steps[first].env?.npm_config_globalconfig ?? job.env?.npm_config_globalconfig ?? doc.env?.npm_config_globalconfig;
       assert.equal(value, `\${{ github.workspace }}/${dir}.github/npm-fetch.npmrc`, `${file} ${id}`);
       covered += 1;
     }
@@ -8424,7 +8441,7 @@ test("every workflow npm ci step is bounded, unretried, and skips audit and fund
       for (const step of job.steps ?? []) {
         if (!/\bnpm ci\b/.test(step.run ?? "")) continue;
         const where = `${file} ${id} "${step.name}"`;
-        const env = { ...doc.env, ...job.env };
+        const env = { ...doc.env, ...job.env, ...step.env };
         assert.equal(env.npm_config_audit, "false", `${where}: npm_config_audit`);
         assert.equal(env.npm_config_fund, "false", `${where}: npm_config_fund`);
         assert.equal(env.npm_config_fetch_timeout, "60000", `${where}: npm_config_fetch_timeout (#10061 done-when 1; same value as npm-fetch.npmrc)`);
@@ -8649,6 +8666,8 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
     "maintenance-measure-skill-edit.yml:push-branch",
     "maintenance-measure-skill-edit.yml:publish",
     "maintenance-scan-architecture.yml:file-findings",
+    "work-prototype-issue.yml:push-prototype",
+    "work-prototype-issue.yml:post-comment",
   ].sort());
 });
 
@@ -10036,6 +10055,65 @@ for (const stage of ["generate", "triage"]) {
     assert.equal(start.with["key-job"], stage);
   });
 }
+
+test("maintenance-scan-architecture-find.yml: key, subscription and fallback legs each reach the launcher with one credential", () => {
+  const { jobs } = workflow("maintenance-scan-architecture-find.yml");
+  const legDoc = workflow("maintenance-scan-architecture-find-leg.yml");
+  const leg = legDoc.jobs.leg;
+  const ids = ["find-candidates", "find-candidates-subscription", "find-candidates-fallback"];
+  const legStep = (id) => leg.steps.find((s) => s.id === id);
+  const run = legStep("run");
+  assert.equal(run.with["api-key"], "${{ inputs.leg == 'key' && secrets.credential || '' }}");
+  assert.equal(run.with["subscription-token"], "${{ inputs.leg == 'subscription' && secrets.credential || '' }}");
+  assert.equal(run.with["fallback-ready"], "${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}");
+  assert.equal(run.with["fallback-token"], "${{ inputs.leg == 'fallback' && secrets.credential || '' }}");
+  assert.deepEqual(leg.permissions, { contents: "read" }, "the leg holds no write grant");
+  assert.equal(secretRefs({ env: legDoc.env }).size, 0, "the leg workflow env reads no secret");
+  const { steps, ...legWithoutSteps } = leg;
+  assert.equal(secretRefs(legWithoutSteps).size, 0, "the leg job reads no secret outside its steps");
+  const reads = steps.flatMap((step, i) =>
+    Object.entries(step).flatMap(([field, value]) =>
+      (value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value).map(([sub, v]) => [`${field}.${sub}`, { [field]: { [sub]: v } }]) : [[field, { [field]: value }]])
+        .map(([path, node]) => [`${step.id ?? i}.${path}`, [...secretRefs(node)]])
+        .filter(([, refs]) => refs.length > 0),
+    ),
+  );
+  assert.deepEqual(
+    reads,
+    [
+      ...["key", "subscription", "fallback"].map((name) => [`credential-${name}.with.credential-set`, ["credential"]]),
+      ...["api-key", "subscription-token", "fallback-token"].map((slot) => [`run.with.${slot}`, ["credential"]]),
+    ],
+    "no step field reads a secret but each presence check's credential-set and the launcher's three credential slots",
+  );
+  for (const name of ["key", "subscription", "fallback"]) {
+    const check = legStep(`credential-${name}`);
+    assert.equal(check.with.leg, name);
+    assert.equal(check.if, `steps.models.outcome == 'success' && inputs.leg == '${name}'`);
+    assert.equal(check.with["credential-set"], "${{ secrets.credential != '' }}");
+  }
+  assert.ok(!JSON.stringify(leg).includes("secrets.AUTOMATIONS_") && !JSON.stringify(leg).includes("secrets.FALLBACK_"), "the leg names no secret but its own credential");
+  assert.deepEqual(
+    ids.map((id) => jobs[id].secrets),
+    ["AUTOMATIONS_CLAUDE_API_KEY", "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"].map((name) => ({ credential: `\${{ secrets.${name} }}` })),
+    "each leg is passed its own credential and no other",
+  );
+  for (const id of ids) {
+    assert.equal(jobs[id].uses, "./.github/workflows/maintenance-scan-architecture-find-leg.yml", id);
+    assert.equal(jobs[id].with["job-id"], id);
+    assert.deepEqual(jobs[id].permissions, { contents: "read" }, `${id} holds no write grant`);
+  }
+  assert.deepEqual(ids.map((id) => jobs[id].with.leg), ["key", "subscription", "fallback"]);
+  const handoff = jobs["find-candidates-handoff"];
+  assert.deepEqual(handoff.permissions, {}, "the handoff job holds no grant");
+  assert.equal(handoff.if, jobs["find-candidates-subscription"].if, "the handoff runs exactly when the subscription leg does");
+  assert.deepEqual(handoff.steps.map((s) => s.env), [{ SET: "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}" }], "the handoff reads only the fallback token's presence");
+  assert.equal(jobs["find-candidates-subscription"].with["fallback-set"], "${{ needs.find-candidates-handoff.outputs.fallback-set == 'true' }}");
+  const marker = legStep("credit-marker-upload");
+  assert.equal(marker.with.name, "key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY");
+  assert.match(legStep("credit-marker").if, /inputs\.leg == 'key'/);
+  assert.equal(jobs["find-candidates"].with.marker, "${{ needs.check-key-credit.outputs.marker }}");
+});
 
 const LEG_SUFFIX = /-(?:subscription|fallback|handoffs?)$/;
 function laneLegs(catalog, launched = (lane) => lane.currentSecrets) {

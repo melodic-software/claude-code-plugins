@@ -30,6 +30,11 @@
       },
       { "name": "respond-mention", "status": "in-use" },
       {
+        "name": "prototype-issue",
+        "status": "reserved",
+        "purpose": "Build or update a throwaway prototype for a needs-prototype issue on its dossier branch."
+      },
+      {
         "name": "unblock",
         "status": "reserved",
         "purpose": "Promote issues whose last blocker closed."

@@ -15,7 +15,7 @@ import { answeredIds, anyListed, askedComments, fixRequesters, humanGatedLabelFr
 export { NO_ADOPTION, ownerAdoption, ownerAuthored };
 import { commentItems, gateSource, listLabelEvents, prHold, reviewReader } from "./gate-source.mjs";
 import { emptyRecord, isHandled, markHandled, readRecord, RUN_ID, startOf, writeRecord } from "./dispatch-record.mjs";
-import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles } from "./limit-stop.mjs";
+import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles, staleStopHold, SWEEP_HEAD_CAP } from "./limit-stop.mjs";
 import { laneRecordStore } from "./lane-record-cache.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
 import { FAIL as VERIFY_FAIL, final as capFinal, deadlineWarning, verifyReader } from "./verify-cap.mjs";
@@ -56,7 +56,7 @@ export async function ownerSkip({ api, pull, adoption, now }) {
 }
 
 export const SWEEP_WORKFLOW = ".github/workflows/pr-unblock-dispatch.yml";
-export const SWEEP_HEAD_CAP = 3;
+export { SWEEP_HEAD_CAP };
 
 const newestStarted = (runs) => runs.reduce((a, b) => (startOf(b) > startOf(a) ? b : a), runs[0]);
 const isoSeconds = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -696,9 +696,13 @@ async function sweepStale({ api, pull, repository, appSenderId, log, settings, r
   if ((await api.listReviewThreads(number)).some((thread) => thread.isResolved === false)) {
     return null;
   }
-  const since = await runSince({ api, settings }, number, Date.parse(status.created_at ?? ""));
-  if (since) {
-    log(`skip: #${number}: ${settings.workflow} run ${since.id} for ${settings.activity} started after the stop on head ${head}`);
+  const hold = staleStopHold(await api.listWorkflowRuns(settings.workflow), { activity: settings.activity, number, stoppedAt: Date.parse(status.created_at ?? "") });
+  if (hold?.pending) {
+    log(`skip: #${number}: ${settings.workflow} run ${hold.pending.id} for ${settings.activity} started after the stop on head ${head} and is not done yet`);
+    return null;
+  }
+  if (hold) {
+    log(`skip: #${number}: ${hold.finished} ${settings.workflow} runs for ${settings.activity} finished since the stop on head ${head} and left it, the sweep's cap`);
     return null;
   }
   const resolved = await rest.resolveSlot({ number, head });

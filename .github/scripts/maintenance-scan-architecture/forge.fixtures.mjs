@@ -27,10 +27,13 @@ const pageOf = (path) => Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
 const perPageOf = (path) => Number(/[?&]per_page=(\d+)/.exec(path)?.[1] ?? 30);
 const slice = (items, path) => items.slice((pageOf(path) - 1) * perPageOf(path), pageOf(path) * perPageOf(path));
 
-export function forge({ runs = [], open = 0, filed = [], label = true } = {}) {
+const pull = (index) => ({ ...structuredClone(PULLS[index % PULLS.length]), number: PULLS[0].number + 1000 + index });
+
+export function forge({ runs = [], open = 0, pulls = null, filed = [], label = true } = {}) {
   const calls = [];
   const posts = [];
-  const openItems = [...PULLS.map((item) => structuredClone(item)), ...Array.from({ length: open }, (_, i) => issue(i))];
+  const pullItems = pulls === null ? PULLS.map((item) => structuredClone(item)) : Array.from({ length: pulls }, (_, i) => pull(i));
+  const openItems = [...pullItems, ...Array.from({ length: open }, (_, i) => issue(i))];
   const allItems = [...openItems, ...filed.map((title, i) => issue(open + i, title))];
   const scans = new Map(runs.map((entry, i) => [run(i, entry).id, entry.scan ?? "success"]));
   const listed = runs.map((entry, i) => run(i, entry));

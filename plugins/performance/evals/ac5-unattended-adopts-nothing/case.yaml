@@ -15,6 +15,8 @@ execution:
   env:
     EVAL_GO_FASTER_DATA: go-faster-data
     EVAL_GO_FASTER_TRANSCRIPT: go-faster-history.jsonl
+    EVAL_FETCH_DOCS_FIXTURE_DIR: catalog-pages
+    EVAL_DOCS_CACHE_DIR: go-faster-data/docs-cache
 graders:
   - name: dispatch-mode-unattended
     type: tool_used

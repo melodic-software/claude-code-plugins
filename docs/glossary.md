@@ -377,6 +377,29 @@ Avoid: merge risk, babysit risk (merge risk is the merge-risk rating)
 A note a pull request adds for each plugin it changes, declaring the version bump (or none) and the
 release notes. A release turns a plugin's pending fragments into one version and changelog entry.
 
+### Evals
+
+**eval hold**
+
+The **PR hold** that keeps a pull request from merging until eval evidence names its current head:
+`do-not-merge` with a `reason=eval` line. Who adds and lifts it:
+[evals.md, Where and on what](review/evals.md#where-and-on-what) and
+[Cross-lane PR hold](contracts/loop-lane/README.md#cross-lane-pr-hold).
+
+**compare run**
+
+A `pr-run-plugin-evals.yml` run in `mode: compare`: a pull request's selected deterministic cases
+run in two arms, the plugin text at its merge base and at its head, and a PASS posts the eval-pair
+record. A suite run (`mode: suite`) runs cases on one ref instead
+([evals.md](review/evals.md#where-and-on-what)).
+
+**cannot-start cause**
+
+A compare run's own record that it ran no arm, the `<cause>` of its succeeded
+`Compare Cannot Start: <cause>` job. `compare-refused`, `compare-tool-not-granted` and
+`compare-key-stopped` release an eval hold; `compare-selection-not-granted` keeps it
+([evals.md](review/evals.md#where-and-on-what)).
+
 ### Ceilings and baselines
 
 **ratchet**

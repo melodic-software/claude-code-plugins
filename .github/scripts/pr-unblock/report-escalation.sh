@@ -223,7 +223,7 @@ if [[ $ESCALATION_REASON == feedback-not-converging || $ESCALATION_REASON == fee
     threads='- the open review threads could not be read; see the pull request'"'"'s Files changed tab'
   fi
   if [[ $ESCALATION_REASON == feedback-not-converging ]]; then
-    details=$'\n'"The review rounds are not converging after the round cap and one fresh fixer round. Open review threads:"$'\n\n'"$threads"$'\n'
+    details=$'\n'"Open review threads:"$'\n\n'"$threads"$'\n'
   else
     details=$'\n<details>\n<summary>Open review threads: the disputed finding is one of them</summary>\n\n'"$threads"$'\n\n</details>'
   fi
@@ -253,12 +253,12 @@ if [[ $route == fail ]]; then
   if [[ ${GITHUB_RUN_ID:-} =~ ^[1-9][0-9]*$ ]]; then
     run_line="- Run: ${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"$'\n'
   fi
-  labels_line='The lane sets no label: the run'
+  labels_line='sets no label; the run'
   if [[ -n $session_label ]]; then
-    labels_line="The lane labels it \`$session_label\` for a session builder, who makes the change this lane cannot, and the run"
+    labels_line="labels it \`$session_label\` for a session builder, who makes the change this lane cannot; the run"
   fi
   more=''
-  next_text='When a retry on this head can change the outcome, the lane runs one on its own, up to its per-head cap, and edits this comment if it stops again; a run that does not stop clears the status. When no retry can (a review thread the lane does not take or settle, or a failing check after the retries are spent), a person resolves the threads or gets the checks green, then dispatches the workflow below: that run finds the cause gone and clears the status. On a pull request the lanes App opened, the dispatchers start that run once per stop; on any other, a person does. A new commit to the branch starts clean.'
+  next_text='When a retry on this head can change the outcome, the lane runs one on its own, up to its per-head cap, and edits this comment if it stops again; a run that does not stop clears the status. When no retry can (a review thread the lane does not take or settle, or a failing check after the retries are spent), a person resolves the threads or gets the checks green, then dispatches the workflow below: that run finds the cause gone and clears the status. On a pull request the lanes App opened, the dispatchers start that run, up to three times per stop; on any other, a person does. A new commit to the branch starts clean.'
   if [[ $ESCALATION_REASON == feedback-not-converging && ${lane_pr:-false} == true ]]; then
     next_text="The pr-merge lane closes this pull request on its next run and re-admits its issue for a fresh attempt. To keep it open for one more round, first add \`$label\`, which holds the close but not a requested round, then reply on a thread, from an account with write access, starting \`PR-fix lane: please fix this finding\`. \`do-not-merge\` holds the close too, but it also stops the lane's rounds, so with it a person resolves the threads and dispatches the workflow below before removing it."
   elif [[ $ESCALATION_REASON == feedback-not-converging ]]; then
@@ -266,11 +266,16 @@ if [[ $route == fail ]]; then
   fi
   cat >"$body" <<EOF
 $marker
-The pr-unblock lane stopped \`$activity\` on this pull request: $why. $labels_line ends in a failing \`$context\` status on the head the lane gated.
+### pr-unblock / $activity
+Stopped: $why.
 
 - Reason: \`$ESCALATION_REASON\`
 - Head: \`$HEAD_SHA\`
-$run_line$details
+- Status: the lane $labels_line ends in a failing \`$context\` status on this head.
+$run_line
+<details>
+<summary>How the lane runs it again</summary>
+$details
 $next_text$more
 
 To run it again on this head now, dispatch the \`pr-unblock\` workflow:
@@ -278,6 +283,8 @@ To run it again on this head now, dispatch the \`pr-unblock\` workflow:
 \`\`\`sh
 $dispatch
 \`\`\`
+
+</details>
 EOF
   if [[ -n $session_label ]] && [[ $(gh api "$issue" | jq --arg l "$session_label" '[.labels[].name] | index($l) != null') != true ]]; then
     gh api -X POST "$issue/labels" -f "labels[]=$session_label" >/dev/null

@@ -10,6 +10,8 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../scripts/test-helpers.sh
 source "$SCRIPT_DIR/../scripts/test-helpers.sh"
+unset SOURCE_CONTROL_GH
+export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
 FAILING_PATH="$TEST_TMPDIR/failing"
 EMPTY_PATH="$TEST_TMPDIR/empty"
@@ -37,6 +39,7 @@ case "$action" in
     gh "$@"
     ;;
   present) gh_present ;;
+  event-types) printf '%s' "$GH_PR_EVENT_TYPES" ;;
   require)
     gh_require "$@"
     printf 'required-ok\n'
@@ -82,5 +85,12 @@ assert_eq "no gh anywhere: the exit message names the script and gh" "probe: gh 
 out=$(SOURCE_CONTROL_GH="$TEST_TMPDIR/no-such-gh" PATH="$EMPTY_PATH" probe require 4 2>/dev/null)
 assert_exit "SOURCE_CONTROL_GH naming no command and no gh on PATH: gh_require exits with the given code" 4 "$?"
 assert_silent "the script stops at the presence check" "$out"
+
+out=$(env -u SOURCE_CONTROL_PR_EVENT_TYPES "$BASH" "$PROBE" "$SEAM" event-types)
+assert_contains "unset SOURCE_CONTROL_PR_EVENT_TYPES: the default set holds the PR state-change type" \
+  "$out" "com.github.pull_request.state.changed.v1"
+
+out=$(SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.review.submitted.v1 "$BASH" "$PROBE" "$SEAM" event-types)
+assert_eq "SOURCE_CONTROL_PR_EVENT_TYPES: replaces the default set" "com.github.pull_request.review.submitted.v1" "$out"
 
 [[ $FAILED -eq 0 ]] || exit 1
