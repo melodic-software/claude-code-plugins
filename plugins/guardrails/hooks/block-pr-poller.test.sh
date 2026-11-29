@@ -15,6 +15,7 @@ jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED
 
 REASON='BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor'
+EVENT_SET_REASON='pass the same `--event` list on every wait: each different event set opens another subscription, and each account has a limited number.'
 NL=$'\n'
 
 bg() {
@@ -28,6 +29,7 @@ deny() {
     guard_invoke --via "$via" "$@"
     assert_exit "$label ($via)" 2 "$GUARD_RC"
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$REASON"
+    assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
   done
 }
 deny_monitor() { deny "$1 (Monitor)" --tool Monitor --command "$2"; }
