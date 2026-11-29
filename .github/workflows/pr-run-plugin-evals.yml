@@ -1,7 +1,7 @@
 name: PR Run Plugin Evals
 run-name: >-
   ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'compare'
-  && format('eval-compare pr={0} head={1} target={2}', inputs.pr, inputs.head-sha, inputs.target) || '' }}
+  && format('eval-compare pr={0} head={1} target={2} cases=[{3}]', inputs.pr, inputs.head-sha, inputs.target, inputs.cases) || '' }}
 
 on:
   workflow_dispatch:

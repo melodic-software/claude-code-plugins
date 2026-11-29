@@ -926,6 +926,7 @@ jobs:
             echo "gate-deferred-minutes=$(yq '.merge."gate-deferred-minutes" // ""' "$config")"
             echo "skip-max-minutes=$(yq '.merge."skip-unchanged"."max-minutes" // ""' "$config")"
             echo "skip-max-skips=$(yq '.merge."skip-unchanged"."max-skips" // ""' "$config")"
+            echo "eval-split-release=$(yq '.merge."eval-split-release"' "$config")"
           } >>"$GITHUB_OUTPUT"
 
       - name: Report a lane the config turns off
@@ -1788,6 +1789,7 @@ jobs:
           KILL_SWITCH: ${{ steps.kill.outputs.proceed == 'true' && 'proceed' || '' }}
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          EVAL_SPLIT_RELEASE: ${{ steps.mode.outputs.eval-split-release }}
         run: node .base/.github/scripts/pr-merge/release-eval-hold.mjs
 
       - name: Mark this tick's work done

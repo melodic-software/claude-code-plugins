@@ -25,7 +25,11 @@ import {
   onDefaultBranch,
   OWN_LABEL_WINDOW_MS,
   ownLines,
+  readAffected,
   RELEASES_PER_RUN,
+  splitCoverage,
+  splitMarker,
+  titleCases,
   VERDICT_JOB,
   verdictFailed,
   runVouches,
@@ -712,7 +716,7 @@ test("a cannot-start record lifts only an eval hold: another reason still keeps 
   const superseded = comment(holdLine("superseded"), { at: "2026-11-06T10:02:00Z" });
   assert.equal(run({ comments: [holdComment(), superseded], cannotStart: cannotStart() }).reason, "hold-reason-superseded");
   const split = comment(holdLine("eval-split"), { at: "2026-11-06T10:02:00Z" });
-  assert.equal(run({ comments: [holdComment(), split], cannotStart: cannotStart() }).reason, "hold-reason-eval-split");
+  assert.equal(run({ comments: [holdComment(), split], cannotStart: cannotStart() }).reason, "split-no-runs");
   assert.equal(run({ pull: pull({ body: "Closes #1\n\nHold: waiting on the desk" }), comments: [holdComment()], cannotStart: cannotStart() }).release, true);
   const veto = comment("Do not merge yet.", { at: "2026-11-06T10:05:00Z" });
   assert.equal(run({ comments: [holdComment(), veto], cannotStart: cannotStart() }).release, true);
@@ -999,4 +1003,129 @@ test("an older loss for another plugin at the head does not keep a refused plugi
   const same = fakeGitHub({ 7: { pull: pull(), comments: [holdComment()] } }, { listed: [listedRun(), lossRun()], jobs: { [CANNOT_RUN_ID]: cannotStartJobs(), [LOSS_RUN_ID]: lossJobs() } });
   await quietMain(same.github);
   assert.deepEqual(same.calls.filter(isWrite), []);
+});
+
+const splitHold = (user = PERSON) => comment(`Split across dispatches.\n${holdLine("eval-split")}`, { user, at: "2026-11-06T10:02:00Z" });
+const passRun = (id, cases, overrides = {}) =>
+  listedRun({ id, html_url: `https://github.com/${REPO}/actions/runs/${id}`, display_title: `eval-compare pr=7 head=${HEAD} target=plugins/alpha cases=[${cases}]`, ...overrides });
+const AFFECTED = { "plugins/alpha": { cases: ["a", "b", "c"] } };
+const SPLIT_RUNS = [passRun(5001, "a b", { created_at: "2026-11-06T10:40:00Z" }), passRun(5002, "c")];
+
+const splitMain = async ({ comments = [holdComment(), splitHold()], listed = SPLIT_RUNS, affected = AFFECTED, timeline = events, jobs = {}, env = {} } = {}) => {
+  const { github, calls } = fakeGitHub({ 7: { pull: pull(), comments } }, { listed, jobs, timeline });
+  const reads = [];
+  const log = console.log;
+  const lines = [];
+  console.log = (line) => lines.push(line);
+  try {
+    const code = await main({
+      env: { GITHUB_REPOSITORY: REPO, KILL_SWITCH: "proceed", TRUSTED_ACTORS_PATH: TRUSTED, GITHUB_OUTPUT: outputFile(), ...env },
+      github,
+      readAffected: (request) => {
+        reads.push(request);
+        return affected;
+      },
+    });
+    return { code, lines, calls, reads, writes: calls.filter(isWrite) };
+  } finally {
+    console.log = log;
+  }
+};
+
+test("titleCases reads the cases a compare run name carries, and none from a name without them or cut short", () => {
+  assert.deepEqual(titleCases(`eval-compare pr=7 head=${HEAD} target=plugins/alpha cases=[a  b-1 c.d]`), ["a", "b-1", "c.d"]);
+  assert.deepEqual(titleCases(`eval-compare pr=7 head=${HEAD} target=plugins/alpha cases=[]`), []);
+  assert.equal(titleCases(`eval-compare pr=7 head=${HEAD} target=plugins/alpha`), null);
+  assert.equal(titleCases(`eval-compare pr=7 head=${HEAD} target=plugins/alpha cases=[a b`), null);
+  assert.equal(titleCases("PR Run Plugin Evals"), null);
+});
+
+test("splitCoverage covers a plugin only when its passing runs together ran every affected case", () => {
+  const runs = [{ plugin: "alpha", cases: ["a", "b"] }, { plugin: "alpha", cases: ["c"] }];
+  assert.deepEqual(splitCoverage({ affected: AFFECTED, plugins: ["alpha"], passRuns: runs }), { covered: true, missing: [] });
+  assert.deepEqual(splitCoverage({ affected: AFFECTED, plugins: ["alpha"], passRuns: runs.slice(0, 1) }), { covered: false, missing: ["alpha/c"] });
+  assert.deepEqual(splitCoverage({ affected: AFFECTED, plugins: ["alpha"], passRuns: [{ plugin: "alpha", cases: null }] }), { covered: false, missing: ["alpha/a", "alpha/b", "alpha/c"] });
+  assert.deepEqual(splitCoverage({ affected: {}, plugins: ["alpha", "beta"], passRuns: runs }), { covered: false, missing: ["beta"] }, "each plugin of the eval set needs a passing run");
+  const wider = { ...AFFECTED, "plugins/gamma": { cases: ["g"] }, "plugins/delta": { cases: [] } };
+  assert.deepEqual(splitCoverage({ affected: wider, plugins: ["alpha"], passRuns: runs }), { covered: false, missing: ["gamma"] }, "an affected case in another plugin needs its own run");
+});
+
+test("every passing run at the head covering the affected set releases a split hold, once, with a split marker", async () => {
+  const { code, writes, reads, lines } = await splitMain();
+  assert.equal(code, 0);
+  assert.deepEqual(writes.map((call) => `${call.method} ${call.path}`), [`POST /repos/${REPO}/issues/7/comments`, `DELETE /repos/${REPO}/issues/7/labels/${LABEL}`]);
+  const body = writes[0].body.body;
+  assert.equal([...ownLines(body)][0], `<!-- eval-hold-released head=${HEAD} split=5001,5002 -->`);
+  assert.ok(body.includes(`\`alpha\` https://github.com/${REPO}/actions/runs/5001`));
+  assert.deepEqual(reads, [{ number: 7, base: undefined, head: HEAD }]);
+  assert.ok(lines.includes(`release-eval-hold: #7 released head=${HEAD} split=https://github.com/${REPO}/actions/runs/5001,https://github.com/${REPO}/actions/runs/5002`));
+  const explained = comment(splitMarker(HEAD, { runs: [{ id: "5001" }, { id: "5002" }] }), { user: APP, at: "2026-11-06T10:50:00Z", app: { id: 1, slug: "lanes" } });
+  const again = await splitMain({ comments: [holdComment(), splitHold(), explained] });
+  assert.deepEqual(again.writes.map((call) => call.method), ["DELETE"]);
+});
+
+test("a run a compare record already vouched for is not read back again", async () => {
+  const { calls } = await splitMain();
+  assert.equal(calls.filter((call) => call.path.includes("/actions/runs/5001/jobs?")).length, 1);
+  const recorded = ciRecord(HEAD, { id: "5001" });
+  const { github, calls: vouchedCalls } = fakeGitHub(
+    { 7: { pull: pull(), comments: [holdComment(), splitHold(), recorded] } },
+    { listed: SPLIT_RUNS, runs: { 5001: compareRun({ id: 5001, display_title: SPLIT_RUNS[0].display_title }) } },
+  );
+  await quiet(() => main({ env: { GITHUB_REPOSITORY: REPO, KILL_SWITCH: "proceed", TRUSTED_ACTORS_PATH: TRUSTED }, github, readAffected: () => AFFECTED }));
+  assert.equal(vouchedCalls.filter((call) => call.path.includes("/actions/runs/5001/jobs?")).length, 1, "read once, by the record's read-back");
+  assert.deepEqual(vouchedCalls.filter(isWrite).map((call) => call.method), ["POST", "DELETE"]);
+});
+
+test("a missing affected case keeps the split hold and names the reason and the case", async () => {
+  const { writes, lines } = await splitMain({ listed: SPLIT_RUNS.slice(0, 1) });
+  assert.deepEqual(writes, []);
+  assert.ok(lines.includes("release-eval-hold: #7 kept: split-coverage-missing (alpha/c)"));
+});
+
+test("a LOSS or VOID run, a pending run or a re-run at the head keeps the split hold", async () => {
+  const failed = passRun(5003, "c", { conclusion: "failure", created_at: "2026-11-06T10:45:00Z" });
+  for (const [name, options] of Object.entries({
+    "a run whose Compare Verdict failed, as a LOSS or VOID does": { listed: [...SPLIT_RUNS, failed], jobs: { 5003: lossJobs() } },
+    "a run still going": { listed: [...SPLIT_RUNS, passRun(5003, "c", { status: "in_progress", conclusion: null })] },
+    "a re-run": { listed: [...SPLIT_RUNS.slice(0, 1), passRun(5002, "c", { run_attempt: 2 })] },
+  })) {
+    const { writes, lines, reads } = await splitMain(options);
+    assert.deepEqual(writes, [], name);
+    assert.ok(lines.includes("release-eval-hold: #7 kept: split-run-unsettled"), name);
+    assert.deepEqual(reads, [], `${name}: select-cases never runs`);
+  }
+});
+
+test("a run from before the label's newest add neither blocks nor covers", async () => {
+  const before = { created_at: "2026-11-06T09:00:00Z" };
+  const oldLoss = passRun(5003, "c", { ...before, conclusion: "failure" });
+  const released = await splitMain({ listed: [...SPLIT_RUNS, oldLoss], jobs: { 5003: lossJobs() } });
+  assert.deepEqual(released.writes.map((call) => call.method), ["POST", "DELETE"]);
+  const { writes, lines } = await splitMain({ listed: [SPLIT_RUNS[0], passRun(5002, "c", before)] });
+  assert.deepEqual(writes, []);
+  assert.ok(lines.includes("release-eval-hold: #7 kept: split-coverage-missing (alpha/c)"));
+});
+
+test("an unreadable select-cases result keeps the split hold", async () => {
+  const { writes, lines } = await splitMain({ affected: null });
+  assert.deepEqual(writes, []);
+  assert.ok(lines.includes("release-eval-hold: #7 kept: split-coverage-unreadable"));
+  assert.equal(readAffected({ number: 7, base: "main", head: HEAD }), null, "a base that is not a SHA reads nothing");
+});
+
+test("an unlisted label or split-line author keeps the split hold", async () => {
+  const stranger = await splitMain({ timeline: [labeledBy(STRANGER)] });
+  assert.deepEqual(stranger.writes, []);
+  assert.ok(stranger.lines.includes("release-eval-hold: #7 kept: label-not-eval-owned"));
+  const line = await splitMain({ comments: [holdComment(), splitHold(STRANGER)] });
+  assert.deepEqual(line.writes, []);
+  assert.ok(line.lines.includes("release-eval-hold: #7 kept: hold-reason-unlisted-author"));
+});
+
+test("merge.eval-split-release false keeps a split hold as before", async () => {
+  const { writes, lines, reads } = await splitMain({ env: { EVAL_SPLIT_RELEASE: "false" } });
+  assert.deepEqual(writes, []);
+  assert.deepEqual(reads, []);
+  assert.ok(lines.includes("release-eval-hold: #7 kept: hold-reason-eval-split"));
 });

@@ -743,6 +743,7 @@ merge:
     - trust-path-hold-off[bot]
   report-only: false
   full-run-cap-bypass: true
+  eval-split-release: true
   lane-prs: native
   baseline-file: docs/upstream/claude-code-native-surfaces.min.json
   refire-skip-branches: [release/plugins]

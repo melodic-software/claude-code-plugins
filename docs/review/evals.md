@@ -198,9 +198,10 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   `cost-cap-usd` and `max-cost-usd` inputs enforce (Q11).
 - Split an affected set that exceeds one run's ceiling into several dispatches by `cases` list; never
   drop affected cases to fit (Q36). Each passing dispatch posts a record that would release the
-  eval hold, so a split PR's hold also carries a `reason=eval-split` line, which the release step
-  does not lift ([loop-lane hold convention](../contracts/loop-lane/README.md)); the dispatching
-  session removes `do-not-merge` once every dispatch has passed.
+  eval hold, so a split PR's hold also carries a `reason=eval-split` line. The release step lifts
+  it once every compare run at the head has passed and their `cases` together cover the affected
+  set `select-cases.py` names, so nobody removes the label by hand
+  ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
 - Re-run only on a new head that changes affected files (Q11).
 
 ## Reading a result
