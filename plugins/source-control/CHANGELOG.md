@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.10.1] - 2026-11-29
+
+### Changed
+
+- The gh read seam (`lib/gh.sh`) and the read wrapper (`lib/gh-reads.sh`) are now generated from the repository's root `lib/`, so other plugins share one copy. Their stderr messages start `gh-reads:` instead of `source-control:`, and the cool-down message reads "rate limit cool-down" so callers that look for `rate limit` match it. `SOURCE_CONTROL_GH` and the state folder are unchanged.
+
 ## [17.10.0] - 2026-11-29
 
 ### Added

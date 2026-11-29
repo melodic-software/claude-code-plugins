@@ -693,6 +693,7 @@ fi
 exec bash "$SCRIPT_DIR/fleet-state.sh" "\$@"
 STUB
 : >"$case_dir/claude.log"
+EXTRA_ENV=(SYNC_RUN_FLEET_STATE="$case_dir/stubs/fleet-state.sh" SYNC_FLEET_STATE_STORE_MARGIN_S=999999)
 out=$(run_sync "$case_dir" --marketplace market1 --journal-root "$case_dir/journal")
 assert_contains "failed mid read: reported as an error" \
   "$(jq -r '.marketplaces[0].errors | join(" | ")' <<<"$out")" "mid fleet-state read failed (exit 3)"
