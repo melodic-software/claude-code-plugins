@@ -256,10 +256,10 @@ else
   bad "reopen: reopens, then edits the body" "$c"
 fi
 expect_lacks "reopen: no label is added" "$c" 'add-label'
-if grep -Eq '^issue edit 12 --body-file [^ ]+ --remove-label needs-human$' <<<"$c"; then
-  pass "reopen: the body edit strips a needs-human hold left from before"
+if grep -Eq '^issue edit 12 --body-file [^ ]+$' <<<"$c"; then
+  pass "reopen: the body edit writes no label: Work status holds the issue"
 else
-  bad "reopen: the body edit strips a needs-human hold left from before" "$c"
+  bad "reopen: the body edit writes no label: Work status holds the issue" "$c"
 fi
 closed_list 'null'
 run_sut "$DRIFT"

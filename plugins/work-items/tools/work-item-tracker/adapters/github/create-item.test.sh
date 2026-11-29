@@ -67,6 +67,13 @@ issue)
 api)
   case "$*" in
   *"--jq .permissions.push") [[ "$2" == repos/up/r ]] && echo false || echo true ;;
+  *"/issue-fields"*)
+    if [[ -n "${GH_STUB_FIELDS_ERR:-}" ]]; then
+      printf '%s\n' "$GH_STUB_FIELDS_ERR" >&2
+      exit 1
+    fi
+    printf '%b' "${GH_STUB_FIELDS-}"
+    ;;
   *"-X PATCH"*)
     if [[ -n "${GH_STUB_PATCH_ERR:-}" ]]; then
       printf '%s\n' "$GH_STUB_PATCH_ERR" >&2
@@ -77,6 +84,13 @@ api)
       case "$a" in status=*) st="${a#status=}" ;; *) : ;; esac
     done
     jq -cn --arg s "$st" '{number: 42, status: {id: 3, name: $s, category: "planned"}}'
+    ;;
+  *"/issue-field-values"*)
+    cat >"$GH_STUB_DIR/field.json"
+    if [[ -n "${GH_STUB_FIELD_WRITE_ERR:-}" ]]; then
+      printf '%s\n' "$GH_STUB_FIELD_WRITE_ERR" >&2
+      exit 1
+    fi
     ;;
   *"--method POST"*) printf '42\n' ;;
   *"/labels?"*) printf '%b' "${GH_STUB_LABELS-type: bug\ntype: feature\ntype: task\n}" ;;
@@ -117,6 +131,34 @@ EOF
   assert_contains "create-item on gh 2.45 POSTs to the issues endpoint" "$CALLS" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=b --jq .number"
   assert_not_contains "create-item on gh 2.45 never calls issue create" "$CALLS" "issue create"
+
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 agent-ready\n48484079 needs-human\n48484079 ready\n' run_create --title t --body b --labels a,agent-ready,status:\ ready,needs-human --repo o/r)"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_contains "create-item with a Work status field keeps the other labels as labels" "$CALLS" \
+    "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a --jq .number"
+  assert_contains "create-item with a Work status field writes the hold state to the field" "$CALLS" \
+    "api -X POST -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/issues/42/issue-field-values --input -"
+  assert_eq "create-item with a Work status field writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 agent-ready\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels agent-ready --repo o/r >/dev/null 2>&1
+  assert_eq "create-item exits 8 when the Work status write fails" "8" "$?"
+  OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t --body b --labels a,agent-ready --repo o/r)"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_contains "create-item with no Work status field applies a status label as a label" "$CALLS" \
+    "-f labels[]=a -f labels[]=agent-ready --jq .number"
+  assert_not_contains "create-item with no Work status field writes no field" "$CALLS" "issue-field-values"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: API rate limit exceeded (HTTP 429)' run_create --title t --body b --labels a,agent-ready --repo o/r 2>/dev/null)"
+  assert_eq "create-item stops when the Work status field cannot be read" "8" "$?"
+  assert_not_contains "create-item creates nothing on an unread Work status field" "$(<"$STUB/calls.log")" "repos/o/r/issues -f"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Resource not accessible by integration (HTTP 403)' run_create --title t --body b --labels status:\ ready --repo o/r 2>/dev/null)"
+  assert_eq "create-item maps a 403 on the Work status read to EX_AUTH" "4" "$?"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Resource not accessible by integration (HTTP 403)' run_create --title t --body b --labels 'type: bug' --repo o/r)"
+  assert_eq "create-item with no status label creates the issue whatever the field read would do" "0" "$?"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_not_contains "create-item with no status label reads no Work status field" "$CALLS" "issue-fields"
+  assert_contains "create-item with no status label applies its labels" "$CALLS" "-f labels[]=type: bug --jq .number"
+  OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS_ERR='gh: Not Found (HTTP 404)' run_create --title t --body b --labels a,agent-ready --repo o/r 2>/dev/null)"
+  assert_contains "create-item on an owner with no issue fields applies the labels" "$(<"$STUB/calls.log")" \
+    "-f labels[]=a -f labels[]=agent-ready --jq .number"
 
   OUT="$(GH_STUB_VERSION=2.45.0 run_create --title t)"
   rc=$?

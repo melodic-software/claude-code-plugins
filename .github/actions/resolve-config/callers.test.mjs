@@ -302,7 +302,7 @@ test("intake-triage.yml: intake runs triage-issue in the read runner's verdict m
   assert.deepEqual(intake.needs, ["check-born-triaged", "check-kill-switch"]);
   assert.deepEqual(dispatcher.needs, ["check-born-triaged", "check-kill-switch"]);
   const killSwitch = jobs["check-kill-switch"];
-  assertKillSwitchJob(killSwitch, { starts: true, notice: "{why} this triage and the needs-triage label (reason: {reason}, cause {cause})" });
+  assertKillSwitchJob(killSwitch, { starts: true, notice: "{why} this triage (reason: {reason}, cause {cause})" });
   const killRuns = (event, action, ref = "refs/heads/main") =>
     evaluate(killSwitch.if, { "github.event_name": event, "github.event.action": action, "github.ref": ref });
   assert.equal(killRuns("issues", "opened"), true);
@@ -391,31 +391,10 @@ test("intake-triage.yml: the kill switch stops the born-triaged check and the fl
   for (const path of [...importClosure(".github/scripts/pr-merge/merge-holds.mjs"), "docs/conventions/work-items.yaml"]) {
     assert.ok(sparse.includes(`/${path}`), `the gate's sparse checkout lacks ${path}, which holds the routing labels`);
   }
-  const label = jobs["intake-label-needs-triage"];
-  assert.deepEqual(label.needs, ["check-kill-switch", "check-born-triaged"]);
-  const labels = (proceed, skip, limited = "false", event = "issues") =>
-    evaluate(label.if, {
-      "github.event_name": event,
-      "needs.check-kill-switch.outputs.proceed": proceed,
-      "needs.check-born-triaged.outputs.skip": skip,
-      "needs.check-born-triaged.outputs.rate-limited": limited,
-    });
-  assert.equal(labels("true", ""), true, "a skipped or failed born-triaged check still labels");
-  assert.equal(labels("true", "false"), true);
-  assert.equal(labels("true", "true"), false, "a born-triaged or routed issue gets no floor label");
-  assert.equal(labels("false", ""), false, "the kill switch stops the label");
-  assert.equal(labels("", ""), false, "a failed check-kill-switch job stops the label");
-  assert.equal(labels("true", "false", "true"), false, "a rate limit on the gate's read stops the label's calls");
-  assert.equal(labels("true", "", ""), true, "a gate job that wrote no output still labels");
-  assert.equal(labels("true", "false", "false", "workflow_dispatch"), false, "a dispatch triages and never labels");
-  assert.deepEqual(label.permissions, { issues: "write" });
-  assert.equal(label.concurrency, undefined);
-  assert.equal(label.secrets, undefined);
-  assert.match(label.uses, /^melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-needs-triage\.yml@main$/);
-  assert.deepEqual(label.with, { runner: "ubuntu-24.04", label: "needs-triage" });
+  assert.equal(jobs["intake-label-needs-triage"], undefined, "an unset Work status is the untriaged floor, so no job writes a floor label");
 });
 
-test("intake-triage.yml: a reopened issue runs only the gate, the kill switch and the floor label", () => {
+test("intake-triage.yml: a reopened issue runs only the gate and the kill switch", () => {
   const { on, jobs } = workflow("intake-triage.yml");
   assert.deepEqual(on.issues.types, ["opened", "reopened"]);
   assert.equal(existsSync(new URL("../../workflows/intake-label-needs-triage.yml", import.meta.url)), false, "no second workflow on the same issue event");
@@ -438,7 +417,7 @@ test("intake-triage.yml: a reopened issue runs only the gate, the kill switch an
     );
     if (job.if === undefined || evaluate(job.if, { ...reopened, ...results, ...outputs })) ran.add(id);
   }
-  assert.deepEqual([...ran].sort(), ["check-born-triaged", "check-kill-switch", "intake-label-needs-triage"]);
+  assert.deepEqual([...ran].sort(), ["check-born-triaged", "check-kill-switch"]);
 });
 
 test("intake-triage.yml: each job keeps its own least-privilege permissions", () => {
@@ -448,7 +427,6 @@ test("intake-triage.yml: each job keeps its own least-privilege permissions", ()
   assert.deepEqual(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, job.permissions])), {
     "check-born-triaged": { contents: "read", issues: "read" },
     "check-kill-switch": { contents: "read" },
-    "intake-label-needs-triage": { issues: "write" },
     "dispatch-triage": { actions: "write", contents: "read" },
     "intake-triage": READ_CALL,
     "intake-triage-handoff": { actions: "read", contents: "read" },
@@ -9298,7 +9276,6 @@ test("work-unblock.yml: a finished work-resolve-issue run in this repository swe
   assert.equal(runs({ ref: "refs/heads/feature" }), false);
   assert.equal(runs({ event: "issues", sender: "Bot" }), false, "a bot's close still skips");
   assert.equal(runs({ event: "issues", sender: "User" }), true);
-  for (const action of ["labeled", "unlabeled"]) assert.equal(runs({ event: "issues", sender: "User", action }), false, `a ${action} event is sync-status's`);
   const config = job.steps.find((step) => step.id === "config");
   const resolves = (event, who, kill = "true", paced = "false") =>
     evaluate(config.if, { "steps.kill.outputs.proceed": kill, "steps.who.outputs.proceed": who, "github.event_name": event, "steps.pace.outputs.paced": paced });
@@ -9311,7 +9288,7 @@ test("work-unblock.yml: a finished work-resolve-issue run in this repository swe
   assert.equal(resolves("schedule", "", "true", ""), true, "a pacer that wrote nothing");
 });
 
-test("work-unblock.yml: a hand-started run on main sweeps as the schedule does, and starts no sync-status", () => {
+test("work-unblock.yml: a hand-started run on main sweeps as the schedule does", () => {
   const doc = workflow("work-unblock.yml");
   assert.ok("workflow_dispatch" in doc.on);
   const job = doc.jobs["label-unblocked"];
@@ -9334,35 +9311,12 @@ test("work-unblock.yml: a hand-started run on main sweeps as the schedule does, 
   assert.equal(evaluate(step("config").if, context("workflow_dispatch")), true, "a hand-started sweep has no closer to check");
   assert.equal(evaluate(step("who").if, context("workflow_dispatch")), false);
   assert.equal(evaluate(step("config").if, { ...context("workflow_dispatch"), "steps.kill.outputs.proceed": "false" }), false, "the kill switch stops it");
-  assert.equal(evaluate(doc.jobs["sync-status"].if, { "github.event_name": "workflow_dispatch", "github.event.action": null, "github.event.sender.type": "User", "github.event.issue.pull_request": null }), false);
 });
 
-test("work-unblock.yml: sync-status runs on a person's label event only, and mints only for a listed human", () => {
+test("work-unblock.yml: no job writes the Work status field from a label: the workflow takes no label event", () => {
   const doc = workflow("work-unblock.yml");
-  assert.deepEqual(doc.on.issues, { types: ["closed", "labeled", "unlabeled"] });
-  const job = doc.jobs["sync-status"];
-  assert.deepEqual(job.permissions, { contents: "read", "id-token": "write" });
-  const runs = ({ event = "issues", action = "labeled", sender = "User", pr = undefined, ref = "refs/heads/main" } = {}) =>
-    evaluate(job.if, {
-      "github.event.issue.pull_request": pr,
-      "github.event.sender.type": sender,
-      "github.event.action": action,
-      "github.event_name": event,
-      "github.ref": ref,
-    });
-  assert.equal(runs(), true);
-  assert.equal(runs({ action: "unlabeled" }), true);
-  assert.equal(runs({ action: "closed" }), false, "a close is label-unblocked's");
-  assert.equal(runs({ sender: "Bot" }), false, "the lanes App's scripts mirror their own writes");
-  assert.equal(runs({ pr: { url: "x" } }), false);
-  assert.equal(runs({ event: "schedule", action: undefined }), false, "no sweep writes the field from labels");
-  assert.equal(runs({ event: "workflow_run", action: undefined }), false);
-  const step = (id) => job.steps.find((s) => s.id === id);
-  assert.equal(step("config").with.activity, "sync-status");
-  assert.equal(step("lane-token").with.activity, "sync-status");
-  assert.equal(step("lane-token").with.lane, "work-unblock");
-  assert.equal(step("config").if, "steps.who.outputs.proceed == 'true'");
-  assert.match(step("who").run, /\.kind == "human"/);
+  assert.deepEqual(doc.on.issues, { types: ["closed"] });
+  assert.equal(doc.jobs["sync-status"], undefined);
 });
 
 test("pr-unblock.yml: resolve-feedback-threads is its own base-only script job after publish-feedback, which is unchanged", () => {
