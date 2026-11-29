@@ -11,6 +11,8 @@ TARGET_REPO="$SCRIPT_DIR/../skills/pull-request/scripts/target-repo.sh"
 source "$SCRIPT_DIR/../lib/base-file.sh"
 # shellcheck source=../lib/github-remote.sh
 source "$SCRIPT_DIR/../lib/github-remote.sh"
+# shellcheck source=../lib/gh.sh
+source "$SCRIPT_DIR/../lib/gh.sh"
 readonly DEPENDENCY_MANAGERS='dependabot dependabot-preview renovate renovate-bot'
 readonly NORM='def norm: ascii_downcase | sub("^app/"; "") | sub("\\[bot\\]$"; "");'
 

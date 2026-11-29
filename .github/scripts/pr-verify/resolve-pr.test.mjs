@@ -11,14 +11,14 @@ import { createHash } from "node:crypto";
 
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { allVendoredRows, CARRY_MAX, carryMain, closing, CONTRACT_LINE, CONTRACT_STEP, DEAD_LINKS_SPEC, demotionAlertSpec, DO_NOT_MERGE_LINE, DRAFT_STEP, failureAnnotation, HOLD_STEP, linkedIssues, main, monitorIncidentSpec, packReads, ratedBy, RELINK_QUERY, resolvePull, SIBLINGS_MAX, siblingNumbers, specChanged, takeReads, upstreamPages, vendoredNonFilesOnlySpecText, vendoredRows, VERIFY_HOLD_STEP, verifyHoldNote, verifyMissingLine, verifyNotPassedLine } from "./resolve-pr.mjs";
+import { allVendoredRows, CARRY_MAX, carryMain, closing, CONTRACT_LINE, CONTRACT_STEP, DEAD_LINKS_SPEC, demotionAlertSpec, DO_NOT_MERGE_LINE, DRAFT_STEP, failureAnnotation, HOLD_STEP, linkedIssues, main, monitorIncidentSpec, packReads, ratedBy, RELINK_QUERY, resolvePull, SIBLINGS_MAX, siblingNumbers, specChanged, takeReads, upstreamPages, vendoredNonFilesOnlySpecText, vendoredRows, verifyHoldNote } from "./resolve-pr.mjs";
 import { FILING, renderBody } from "../maintenance-monitor-signals/issues.mjs";
 import { DEMOTION, FAILURE, recordMarker, SIGNALS as DEMOTION_SIGNALS } from "../post-merge-demotion-alert/demotion-record.mjs";
 import { KEPT_JOBS, keptJobs, shapeJobs } from "./upstream-jobs.mjs";
 import { PR_READS, takePrReads } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { artifactName } from "./write-verdict.mjs";
 import { bodyVersion, loadRules, REFINE_MARKER, splitItemsLine } from "../intake-triage/admit.mjs";
-import { holds, labelHolds } from "../pr-merge/merge-holds.mjs";
+import { holds, labelHolds, VERIFY_HOLD_STEP, verifyMissingLine, verifyNotPassedLine } from "../pr-merge/merge-holds.mjs";
 import { recordBody } from "../lib/admission-record.mjs";
 import { listCommits } from "../lib/trusted-actors.fixtures.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -3197,6 +3197,13 @@ test("a rated read skips a head its own origin already rated, and only that", as
   assert.equal(await reason({ artifacts: [artifact(name, 903, true)], runs: { 903: rateRun(903) } }, { rated }), "ok");
   assert.equal(await reason({ pulls: [pull({ draft: true })] }, { rated }), "draft");
   assert.equal(await reason({ pulls: [HUMAN_PR] }, { rated }), "author-not-lane");
+});
+
+test("a rated read takes a ci-status run held only on its pr-verify hold, as pr-verify does, and no other failed run", async () => {
+  const rated = ratedBy(RATED_ENV);
+  const ratedHeld = (log, setup) => reason({ run: upstream({ conclusion: "failure" }), ...setup }, { readLog: async (id) => (id === CAPTURED_CI.id ? log : ""), rated });
+  assert.equal(await ratedHeld(verifyLog(VERIFY_MISSING), verifyFailing(VERIFY_STEP)), "ok");
+  assert.equal(await ratedHeld(`${verifyLog("'claude-review' is missing.")}\r\n${verifyLog(VERIFY_MISSING)}`, verifyFailing(REVIEW_STEP, VERIFY_STEP)), "not-a-passing-run");
 });
 
 const tagOf = (text) => `W/"${createHash("sha256").update(text).digest("hex")}"`;

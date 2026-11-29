@@ -573,16 +573,6 @@ const quoted = (text) =>
     .map((row) => `> ${row.replaceAll("<", "&lt;").replaceAll("@", "@​")}`)
     .join("\n");
 
-async function removeLabel(github, base, name) {
-  try {
-    await github("DELETE", `${base}/labels/${encodeURIComponent(name)}`);
-  } catch (error) {
-    if (!(error instanceof GitHubError && error.status === 404)) {
-      throw error;
-    }
-  }
-}
-
 const movedLine = (moved) =>
   moved.length === 1
     ? `Done-when item ${moved[0]} of the issue body needs a person: it is a check a person runs, listed below, and the lane does not do it.`
@@ -667,7 +657,7 @@ export async function applyRefinement({ github, repository, number, appId, human
     log(`refine: #${number} is ${kind()}; ${why}`);
     return settled(false);
   };
-  const exactRetriage = async (why, lift = async () => {}) => {
+  const exactRetriage = async (why) => {
     if (await untrusted()) {
       return settled(false);
     }
@@ -675,7 +665,6 @@ export async function applyRefinement({ github, repository, number, appId, human
     if (held) {
       return held;
     }
-    await lift();
     await post(true);
     log(`refine: #${number} is ${kind()}; ${why}`);
     return settled(true);
@@ -708,7 +697,7 @@ export async function applyRefinement({ github, repository, number, appId, human
   if (stays !== null) {
     return exactStays(`${stays}, so it stays`);
   }
-  return exactRetriage(`${NEEDS_DECISION} lifted and triage asked again`, () => removeLabel(github, base, carried(own, DECISION_LABELS) ?? decisionHold));
+  return exactRetriage(`${NEEDS_DECISION} lifted and triage asked again`);
 }
 
 export function renderSplit(record) {

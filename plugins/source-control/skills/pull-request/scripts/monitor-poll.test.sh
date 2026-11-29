@@ -25,7 +25,7 @@ unset GH_REPO
 PLUGIN="$TEST_TMPDIR/plugin"
 mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
 cp -p "$SCRIPT_DIR/monitor-poll.sh" "$SCRIPT_DIR/target-repo.sh" "$PLUGIN/skills/pull-request/scripts/"
-cp -p "$SCRIPT_DIR/../../../lib/github-remote.sh" "$PLUGIN/lib/"
+cp -p "$SCRIPT_DIR/../../../lib/github-remote.sh" "$SCRIPT_DIR/../../../lib/gh.sh" "$PLUGIN/lib/"
 cat >"$PLUGIN/scripts/source-control-review-threads" <<'THREADS_EOF'
 #!/usr/bin/env bash
 unresolved=0

@@ -2247,9 +2247,12 @@ jobs:
       && (needs.check-intent.outputs.verdict != ''
       || needs.check-intent-subscription.outputs.verdict != ''
       || needs.check-intent-fallback.outputs.verdict != ''
-      || needs.check-intent.outputs.resolve-reason != ''
-      || needs.check-intent-subscription.outputs.resolve-reason != ''
-      || needs.check-intent-fallback.outputs.resolve-reason != '')
+      || needs.check-intent.outputs.resolve-reason == 'native-baseline'
+      || needs.check-intent-subscription.outputs.resolve-reason == 'native-baseline'
+      || needs.check-intent-fallback.outputs.resolve-reason == 'native-baseline'
+      || needs.check-intent.outputs.resolve-reason == 'already-judged'
+      || needs.check-intent-subscription.outputs.resolve-reason == 'already-judged'
+      || needs.check-intent-fallback.outputs.resolve-reason == 'already-judged')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -2293,6 +2296,7 @@ jobs:
           node-version-file: .base/.node-version
 
       - name: Post the pr-verify status on the head
+        id: post
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2324,15 +2328,18 @@ jobs:
               node .base/.github/scripts/pr-merge/merge-holds.mjs lifters "$RUNNER_TEMP/reviews.jsonl" "$TRUSTED_ACTORS" "$HEAD_SHA"
           }
           # Sets the status for verdict $1 of pull request $2: a FAIL stands unless a trusted approval of the head lifts it.
+          # The description starts '#<pr>: ', which binds the status to that pull request (merge-holds.mjs verifyState).
           judge() {
+            bound=''
+            [[ ! $2 =~ ^[1-9][0-9]{0,9}$ ]] || bound="#$2: "
             case $1 in
-            pass | pass-notes) state=success description="pr-verify ${1^^} on this head" ;;
+            pass | pass-notes) state=success description="${bound}pr-verify ${1^^} on this head" ;;
             fail)
-              state=failure description="pr-verify FAIL on this head" failed_pr=$2
+              state=failure description="${bound}pr-verify FAIL on this head" failed_pr=$2
               if ! approvers=$(lifters "$2"); then
                 echo "::warning title=pr-verify status::the reviews of pull request '$2' or the trusted-actor list could not be read; the FAIL stands"
               elif [ -n "$approvers" ]; then
-                state=success description="pr-verify FAIL lifted: $approvers approved this head"
+                state=success description="${bound}pr-verify FAIL lifted: $approvers approved this head"
               fi
               ;;
             *) return 1 ;;
@@ -2353,18 +2360,22 @@ jobs:
             case $reason in
             native-baseline) state=success description="lanes App baseline-only change, not judged" ;;
             already-judged)
-              if ! posted=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --paginate --jq '.statuses[] | select(.context == "pr-verify") | .state'); then
-                echo "::error::report-status: could not read the pr-verify status of $HEAD_SHA; no status posted"
+              if ! posted=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" | node .base/.github/scripts/pr-merge/merge-holds.mjs verify-state "${!pr:-}"); then
+                echo "::error::report-status: could not read the pr-verify status of $HEAD_SHA for pull request '${!pr:-}'; no status posted"
                 exit 1
               fi
               if [ -n "$posted" ]; then
-                echo "::notice title=pr-verify status::$HEAD_SHA is already judged and its pr-verify status is $posted; no status posted"
+                echo "::notice title=pr-verify status::$HEAD_SHA is already judged and its pr-verify status for #${!pr} is $posted; no status posted"
+                echo "$HEAD_SHA" >"$RUNNER_TEMP/verify-status"
+                echo "marker=verify-status-${!pr}-$HEAD_SHA" >>"$GITHUB_OUTPUT"
                 exit 0
               fi
-              if ! judge "${!judged:-}" "${!pr:-}"; then
+              if ! judge "${!judged:-}" "${!pr}"; then
                 echo "::notice title=pr-verify status::$HEAD_SHA is already judged, but its verdict ('${!judged:-}') did not reach this job; no status posted"
                 exit 0
               fi
+              # This path uploads no verdict, so a marker names the head for pr-dispatch-feedback.yml's rerun-ci-status.
+              reposted=${!pr}
               ;;
             *)
               echo "::notice title=pr-verify status::no verdict and no lanes App baseline-only change for $HEAD_SHA (reason: ${reason:-none}); no status posted here"
@@ -2389,8 +2400,22 @@ jobs:
           post "$state" "$description" || exit 1
           # An approval that landed after the first reviews read may have met lift-verify-fail before this failure did.
           if [ "$state" = failure ] && approvers=$(lifters "${failed_pr:-}") && [ -n "$approvers" ]; then
-            post success "pr-verify FAIL lifted: $approvers approved this head"
+            post success "${bound}pr-verify FAIL lifted: $approvers approved this head"
           fi
+          if [ -n "${reposted:-}" ]; then
+            echo "$HEAD_SHA" >"$RUNNER_TEMP/verify-status"
+            echo "marker=verify-status-$reposted-$HEAD_SHA" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Name the re-posted head for rerun-ci-status
+        if: steps.post.outputs.marker != ''
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.post.outputs.marker }}
+          path: ${{ runner.temp }}/verify-status
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Log the API budget
         if: always()

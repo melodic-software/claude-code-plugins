@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "10.16.0",
+  "version": "10.17.0",
   "license": "MIT",
   "engines": {
     "claude-code": ">=2.1.331"
@@ -175,6 +175,12 @@
       "type": "boolean",
       "title": "Observer harness checks",
       "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, context-zone crossings, rate-limit approach) beside the live checks. They call no model. Off by default.",
+      "default": false
+    },
+    "observer_collision_check": {
+      "type": "boolean",
+      "title": "Observer collision check",
+      "description": "Report once per peer and item when another live session on this machine with this option on writes the same file, branch, pull request or issue, and offer to message it; nothing is sent on its own. Calls no model; runs one git remote get-url at session start. Needs observer_enabled; off by default.",
       "default": false
     },
     "observer_hook_log_dir": {

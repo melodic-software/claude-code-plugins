@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { apiLimits, apiLimitsOrBuiltIn, classify, createRateLimitLatch, DISPATCH_FLOOR_GRACE_MS, entryOf, FALLBACK_NOTE, headerStop, isContentWrite, poolOf, RateLimitStop, RESEND, serverErrorHold, WAIT_BUDGET_SECONDS, waitBudgetMs } from "./rate-guard.mjs";
+import { apiLimits, apiLimitsOrBuiltIn, classify, createRateLimitLatch, DISPATCH_FLOOR_GRACE_MS, entryOf, FALLBACK_NOTE, headerStop, isContentWrite, limitWaitMs, poolOf, RateLimitStop, RESEND, serverErrorHold, WAIT_BUDGET_SECONDS, waitBudgetMs } from "./rate-guard.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { workflowText } from "../../scripts/lib/workflow-text.mjs";
 
@@ -39,6 +39,25 @@ for (const vector of VECTORS.vectors) {
     assert.deepEqual(classify(vector.input, { now: NOW, readFloor: READ_FLOOR }), vector.expect);
   });
 }
+
+test("a limit wait is the Retry-After seconds exactly, the time to x-ratelimit-reset, or the minute for a secondary limit", () => {
+  const url = "https://api.github.com/repos/o/r";
+  const at = NOW + 437;
+  assert.equal(limitWaitMs({ url, status: 429, headers: { "retry-after": "60" }, body: "" }, { now: at }), 60_000, "Retry-After counts from the answer, not the next whole second");
+  assert.equal(limitWaitMs({ url, status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(VECTORS.vector_now + 30) }, body: "" }, { now: NOW }), 30_000);
+  assert.equal(limitWaitMs({ url, status: 403, headers: { "x-ratelimit-remaining": "4000" }, body: '{"message":"You have exceeded a secondary rate limit."}' }, { now: at }), 60_000);
+  assert.equal(limitWaitMs({ url, status: 403, headers: { "x-ratelimit-remaining": "4000" }, body: '{"message":"Resource not accessible by integration"}' }, { now: at }), null);
+  assert.equal(limitWaitMs({ url, status: 200, headers: { "x-ratelimit-remaining": "4000" }, body: "{}" }, { now: at }), null);
+});
+
+test("secondaryOn429 waits the minute on a 429 whose window is not spent, and the reset on one whose window is", () => {
+  const url = "https://api.github.com/repos/o/r";
+  const bare = { url, status: 429, headers: {}, body: "" };
+  assert.equal(limitWaitMs(bare, { now: NOW }), 3_600_000, "without it a bare 429 holds the latch's hour");
+  assert.equal(limitWaitMs(bare, { now: NOW, secondaryOn429: true }), 60_000);
+  assert.equal(limitWaitMs({ url, status: 429, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(VECTORS.vector_now + 30) }, body: "" }, { now: NOW, secondaryOn429: true }), 30_000);
+  assert.equal(limitWaitMs({ url, status: 403, headers: {}, body: '{"message":"API rate limit exceeded for installation ID 1."}' }, { now: NOW, secondaryOn429: true }), 3_600_000, "a 403 is not read as a 429");
+});
 
 test("headerStop is a stop every body's verdict keeps, and none where the body decides the time", () => {
   const bodies = [null, ...VECTORS.vectors.map((vector) => vector.input.body)];

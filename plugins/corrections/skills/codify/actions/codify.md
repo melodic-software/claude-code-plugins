@@ -1,7 +1,7 @@
 # Default action: `"<description>" [#PR]`
 
-Counts one described mistake, picks the strongest rung, places the lesson by scope, proposes the
-check and proves it. Other actions take their lessons through these sections, and every "section
+Counts one described mistake and, at or over the threshold, picks the strongest rung, places the
+lesson by scope, proposes the check and proves it. Other actions take their lessons through these sections, and every "section
 N" in this skill's files means this file's section N.
 
 ## 1. Count
@@ -30,9 +30,15 @@ also resolves `ratchet_offer` and `review_mining_prs`: the command `SKILL.md` pr
 "Settings reader", with the user options as it renders them.
 
 Report the threshold and the layer it prints, with any stderr note (an invalid value it names was
-dropped), and one line for `ratchet_offer` when a proposal is at stake, for example
-`ratchet_offer: false (docs/conventions/corrections.yaml)`. When the script cannot run, use 2, `true`
-and 20, and say so. Below the threshold, report the count and stop. Two exceptions act at once, whatever the count:
+dropped). When a proposal is at stake, print the `ratchet_offer` line in exactly this shape, with
+the value and the `path` the reader printed for it, else its `layer`:
+`ratchet_offer: <true|false> (<path, else layer>)`, such as
+`ratchet_offer: false (docs/conventions/corrections.yaml)` or `ratchet_offer: true (defaults)`.
+When the script cannot run, use 2, `true` and 20, print `ratchet_offer: true (defaults)`, and say so.
+
+**Below the threshold, the run ends at the count.** Report the count and stop: sections 2-6 do not
+run, so name no rung (not even a likely one), compose no check, run no proof and write no proposal.
+Two exceptions act at once, whatever the count:
 
 - A person's direct "codify this", typed in the session or as the invocation itself.
 - A finding the ladder's guardrail criterion calls policy-class.
@@ -68,10 +74,13 @@ checking rung. A rule loaded and ignored moves up the ladder, and when no rung a
 apply the ladder's fallback: strengthen the existing rule, never add a second line, and report "no
 rung above holds it" as a problem.
 
-Check that no existing check already catches the mistake. A recurring mistake that meets the
-criterion with no check is reported as a "no guardrail" finding, naming the "Guardrail criterion"
-section. When a check replaces an existing instruction line, propose removing that line in the same
-change.
+Check that no existing check already catches the mistake: read the repository's own check commands
+(its lint, type-check and test scripts), its pre-commit hook configuration and its CI workflows first. An existing check that should
+have caught the mistake but is not wired in, is skipped or is broken is the fix: propose wiring or
+repairing it before any new check. A recurring mistake that meets the criterion with no check is
+reported as a "no guardrail" finding, naming the "Guardrail criterion" section. A part a check
+holds gets no new instruction line beside it: the check's message carries the fix. When a check
+replaces an existing instruction line, propose removing that line in the same change.
 
 The `make-impossible` rung is only proposed here: hand the redesign to `/architecture:improve` (if enabled), otherwise to `/planning:design` (if enabled).
 
@@ -102,8 +111,8 @@ end: a run past the count ends in a proposed check, a placed rule or a filed wor
 
 ## 4. Propose the check and prove it
 
-A guidance or human rung has no check, so nothing is proved: the proposal states the line and where
-it goes. Otherwise write the check as one command that exits non-zero when the mistake is present.
+A guidance or human rung has no check, so nothing is proved: the proposal states the line, one
+example of the failure to place beside it, and where it goes. Otherwise write the check as one command that exits non-zero when the mistake is present.
 It runs from the root of a checkout or inside a fixture input, and reads no path outside it.
 
 Prove it with `<plugin-root>/scripts/prove-check.sh` by
@@ -111,7 +120,9 @@ Prove it with `<plugin-root>/scripts/prove-check.sh` by
 
 - A check over tracked files fails on the **old ref** (the code that still held the mistake, from
   `#PR` or the fixing commit) or on a **plant** (the smallest diff that makes the mistake), and
-  passes on the current code.
+  passes on the current code. When existing violations make it fail on the current code, report the
+  proof as pending the one offer the proposal makes, cleanup or ratchet
+  ([reference/proof.md](../reference/proof.md#reading-the-result)).
 - A check over an agent action or turn fails on a **fixture**'s `with-mistake` input and passes on
   its `without-mistake` input. Both inputs are synthetic, written from the described mistake; never
   a raw session transcript, log line or real user's text.
@@ -133,8 +144,10 @@ In `SKILL.md`, section 6 (Consent and write): every action that proposes follows
 
 When section 6 writes a proposal file, write it before this report. Problems first: a mistake
 that meets the ladder's "Guardrail criterion" with no check in the repository yet, stated in those
-words as a "no guardrail" finding naming that section; an unproven check; a count below threshold;
-no old ref, plant or fixture; "no rung above holds it", in those words. Then the count; a run section 1 stopped ends there.
+words as a "no guardrail" finding naming that section; a repository that runs no lint, type or
+test command in a pre-commit hook or in CI, a separate finding listed after the "no guardrail" one,
+never in its place; an unproven check; a count below threshold;
+no old ref, plant or fixture; "no rung above holds it", in those words. Then the count; a run section 1 stopped ends there, naming no rung or check for a later run.
 Otherwise the classification, the
 rung for each part by its id, each rung considered and rejected with its `## Next` route (an
 `action-guard` or a model-judged hook: `/harness-config:audit-automation-gaps`), the scope, the

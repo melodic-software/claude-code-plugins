@@ -877,6 +877,7 @@ case "$mode" in
   rest)
     [[ "${1:-}" == "api" ]] || blocked
     shift
+    [[ -n "${MB_GH_LOG:-}" ]] && printf '%s\n' "$*" >>"$MB_GH_LOG"
     path=""
     for a in "$@"; do
       [[ "$a" == repos/* || "$a" == orgs/* ]] && path="$a"
@@ -2792,7 +2793,11 @@ cat >"$TMP/status-pages.json" <<'EOF'
    "fieldEvents": {"nodes": []}}
 ]}}}}]
 EOF
-jq -n --argjson m "$MODEL_JSON" --slurpfile p "$TMP/status-pages.json" '{model: $m, pages: $p[0]}' >"$TMP/status.json"
+jq -n --argjson m "$MODEL_JSON" --slurpfile p "$TMP/status-pages.json" '
+  ($m.options | to_entries | map({id: "IFSSO_\(.key)", fullDatabaseId: .key})) as $opts
+  | {model: $m, pages: ($p[0] | (.. | objects | select(.field.fullDatabaseId? == $m["field-id"]))
+      |= (.name as $n | .optionId = ([$opts[] | select($m.options[.fullDatabaseId] == $n) | .id][0]) | .field.options = $opts))}' \
+  >"$TMP/status.json"
 cat >"$TMP/decisions-407.json" <<'EOF'
 [{"number": 407, "title": "parked on the label", "url": "http://x/i/407", "body": "RECOMMENDED: the labeled option.", "comments": []}]
 EOF
@@ -2806,23 +2811,23 @@ run_status() {
 OUT_STATUS="$(run_status)"
 assert_exit "status: a fully fixtured brief with a model exits 0" 0 "$?"
 STATUS_Q="$(section "$OUT_STATUS" "== Queues")"
-assert_contains "status: a field value moves an issue off its queue label" "$STATUS_Q" "  needs-triage             1"
+assert_contains "status: a field value moves an issue off its queue label, and an unset field reads as needs-triage" "$STATUS_Q" "  needs-triage             1"
 assert_contains "status: ready over a needs-triage label; agent-ready leaves status: ready" "$STATUS_Q" "  status: ready            1"
-assert_contains "status: a field-only decision and a labeled one both count" "$STATUS_Q" "  needs-owner-decision     2"
-assert_contains "status: a hold on the field and a hold label both count" "$STATUS_Q" "  needs-human              2"
+assert_contains "status: a decision on the field counts, and a decision label alone does not" "$STATUS_Q" "  needs-owner-decision     1"
+assert_contains "status: a hold on the field counts, and a hold label alone does not" "$STATUS_Q" "  needs-human              1"
 assert_not_contains "status: the model replaces --counts-json" "$STATUS_Q" "44"
 
 STATUS_S="$(section "$OUT_STATUS" "== Stuck")"
 assert_contains "status stuck: days in stage from the field event that set the state" "$STATUS_S" \
   "  #401 issue  ready over triage  (status: ready, 19d in stage)"
 assert_contains "status stuck: a field-only hold is stuck under its label" "$STATUS_S" "  #402 issue  held on the field  (needs-human, 10d in stage)"
-assert_contains "status stuck: a hold label keeps its own age" "$STATUS_S" "  #403 issue  held on the label  (needs-human, 15d in stage)"
+assert_not_contains "status stuck: a hold label alone puts no issue in the stage" "$STATUS_S" "#403 issue  held on the label  (needs-human"
 assert_contains "status stuck: an issue with no event is days unknown" "$STATUS_S" "  #405 issue  label only  (needs-triage, days unknown)"
 assert_contains "status stuck: the label search keeps its pull requests" "$STATUS_S" "  #204 PR  boundary item  (needs-human, 8d in stage)"
-assert_eq "status stuck: oldest first; the search's issues give way to the status read" "#401#403#402#204#407#405" "$(stuck_order "$STATUS_S")"
+assert_eq "status stuck: oldest first; the search's issues give way to the status read" "#401#402#204#405" "$(stuck_order "$STATUS_S")"
 
 STATUS_P="$(section "$OUT_STATUS" "== Parked")"
-assert_contains "status parked: the labeled decision stays" "$STATUS_P" "#407 parked on the label"
+assert_not_contains "status parked: a decision label alone parks nothing" "$STATUS_P" "#407 parked on the label"
 assert_contains "status parked: a decision only on the field joins" "$STATUS_P" "#406 parked on the field"
 assert_contains "status parked: the field-only decision carries its RECOMMENDED line" "$STATUS_P" "RECOMMENDED: the field-only option."
 
@@ -2831,7 +2836,7 @@ assert_contains "status: an issue held only on the field is a needs-human row of
   "$(section "$(run_status --status-json "$TMP/status-held.json")" "== Queues")" "  needs-human              1"
 
 jq '{model, pages: [.pages[0] | .data.repository.issues.nodes |= ([.[] | select(.number == 405)][0] as $n
-     | [$n + {subIssuesSummary: {total: 2, completed: 0}}, $n + {number: 408}, $n + {number: 409}])]}' \
+     | [$n + {subIssuesSummary: {total: 2, completed: 0}}, $n + {number: 408}, $n + {number: 409}] + [.[] | select(.number == 402)])]}' \
   "$TMP/status.json" >"$TMP/status-parents.json"
 STATUS_PARENTS_Q="$(section "$(run_status --status-json "$TMP/status-parents.json")" "== Queues")"
 assert_contains "status parents: one parent and two open children count 2, the parent listed beside them" "$STATUS_PARENTS_Q" \
@@ -2849,11 +2854,15 @@ assert_eq "status: no model renders exactly as no --status-json" \
     --lane-runs-json "$TMP/lanes-empty.json" "${CLEAR_COST_ARGS[@]}" --stuck-json "$TMP/stuck.json" \
     --touch-json "$TMP/touch-empty.json" 2>&1)"
 
-jq '.pages[0].data.repository.issues.nodes[0].issueFieldValues.nodes[0].name = "bogus"' "$TMP/status.json" >"$TMP/status-unmapped.json"
+jq '.model.options |= with_entries(if .key == "3" then .key = "30" else . end)' "$TMP/status.json" >"$TMP/status-unmapped.json"
 OUT_UNMAPPED="$(run_status --status-json "$TMP/status-unmapped.json")"
 assert_exit "status: an unmapped value exits 6" 6 "$?"
-assert_contains "status: a value the model has no option for is UNREADABLE" "$(section "$OUT_UNMAPPED" "== Queues")" \
-  "UNREADABLE: Work status: #401: Work status \`bogus\` is no option of the model"
+assert_contains "status: an option id the model lacks is refused, never matched by name" "$(section "$OUT_UNMAPPED" "== Queues")" \
+  "UNREADABLE: Work status: #401: Work status option 3 (\`ready\`) is no option of the model"
+jq '.model["field-id"] = "48484080"' "$TMP/status.json" >"$TMP/status-field.json"
+assert_contains "status: a field id no issue carries is named, never read as unset" \
+  "$(section "$(run_status --status-json "$TMP/status-field.json")" "== Queues")" \
+  "UNREADABLE: Work status: no open issue carries a value of Work status field 48484080"
 jq '.pages[0].data.repository.issues.nodes[1].fieldEvents.nodes[0].value = "bogus"' "$TMP/status.json" >"$TMP/status-unmapped-event.json"
 assert_contains "status: a field event the model has no option for is UNREADABLE" \
   "$(section "$(run_status --status-json "$TMP/status-unmapped-event.json")" "== Stuck")" "UNREADABLE: Work status: #402:"
@@ -2893,16 +2902,130 @@ assert_contains "status touches: a bot field event before field-events-since is 
   "$(printf '  2026-07-19  %9s%9s%9s%9s%9s%9s%22s' 0 0 0 0 1 0 1)"
 assert_contains "status touches: a lift whose bot apply was dropped has no wait" "$TOUCH_SINCE_SEC" "n=0, 1 with no apply event read"
 
+jq '(.pages[0].data.repository.issues.nodes[] | select(.number == 402) | .labelEvents.nodes)
+      = [{"__typename": "LabeledEvent", "createdAt": "2026-07-18T08:00:00Z", "label": {"name": "needs-human"}}]
+    | (.pages[0].data.repository.issues.nodes[] | select(.number == 404) | .fieldEvents.nodes)
+      = [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-05T08:00:00Z", "value": "agent-ready", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}}]
+    | (.pages[0].data.repository.issues.nodes[] | select(.number == 405) | .createdAt) = "2026-07-01T08:00:00Z"' \
+  "$TMP/status.json" >"$TMP/status-ages.json"
+STATUS_AGES_S="$(section "$(run_status --status-json "$TMP/status-ages.json" --queue-labels "needs-triage,needs-human,agent-ready")" "== Stuck")"
+assert_contains "status stuck: a newer status-label event does not reset the field's age" "$STATUS_AGES_S" \
+  "  #402 issue  held on the field  (needs-human, 10d in stage)"
+assert_contains "status stuck: the ready state is dated by its field event" "$STATUS_AGES_S" "  #404 issue  agent-ready  (agent-ready, 15d in stage)"
+assert_contains "status stuck: a never-set field is dated from the issue's creation" "$STATUS_AGES_S" "  #405 issue  label only  (needs-triage, 19d in stage)"
+jq '(.pages[0].data.repository.issues.nodes[] | select(.number == 405)) |= (.createdAt = "2026-07-01T08:00:00Z" | .fieldEvents.nodes = [
+      {"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-03T08:00:00Z", "value": "needs-human", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}},
+      {"__typename": "IssueFieldRemovedEvent", "createdAt": "2026-07-08T08:00:00Z", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}}])' \
+  "$TMP/status.json" >"$TMP/status-unset.json"
+assert_contains "status stuck: a field unset by its removal is dated from the removal" \
+  "$(section "$(run_status --status-json "$TMP/status-unset.json" --queue-labels "needs-triage,needs-human,agent-ready")" "== Stuck")" \
+  "  #405 issue  label only  (needs-triage, 12d in stage)"
+
 cp -R "$REST" "$TMP/rest-model"
-printf 'models:\n  issue-status:\n    field-id: 48484079\n    options:\n      "1": ready\n    labels:\n      ready:\n        - "status: ready"\n' \
-  >"$TMP/rest-model/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
-OUT_REST_MODEL="$(MB_GH_FIXTURES="$TMP/rest-model" run_stub rest)"
-assert_contains "status rest: the label count still prints" "$(section "$OUT_REST_MODEL" "== Queues")" "status: ready            2"
-assert_contains "status rest: Queues says the field was unread" "$(section "$OUT_REST_MODEL" "== Queues")" \
-  "PARTIAL: the Work status field needs GraphQL, which this session does not serve; counts are by label alone"
-assert_contains "status rest: Parked says a field-only decision is not shown" "$(section "$OUT_REST_MODEL" "== Parked")" \
-  "PARTIAL: the Work status field needs GraphQL, which this session does not serve; an issue parked only on the field is not shown"
+cat >"$TMP/rest-model/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json" <<'EOF'
+models:
+  issue-status:
+    field-id: 48484079
+    options:
+      "86380003": ready
+      "84879218": needs-owner-decision
+      "86380005": needs-human
+    labels:
+      ready:
+        - "status: ready"
+      needs-owner-decision:
+        - needs-owner-decision
+      needs-human:
+        - needs-human
+EOF
+REST_LISTING="$TMP/rest-model/$(rest_key "$R/issues?state=open&per_page=100").json"
+jq '.[0] as $pr | .[1] as $i
+  | def ws($o; $n): .issue_field_values |= map(if .issue_field_id == 48484079
+      then .value = $o | .single_select_option |= (.id = $o | .name = $n) else . end);
+    def issue($n; $t; $l): $i | .number = $n | .title = $t | .html_url = "http://x/i/\($n)"
+      | .labels = [$l[] as $name | $i.labels[0] | .name = $name];
+  [ (issue(50; "Loop-lane telemetry: running per-lane status"; []) | .issue_field_values = []),
+    ($pr | .number = 52 | .issue_field_values = $i.issue_field_values | ws(86380003; "ready")),
+    (issue(61; "ready on the field"; []) | ws(86380003; "ready")),
+    (issue(62; "parked on the field"; ["status: ready"]) | ws(84879218; "needs-owner-decision")
+      | .body = "Which store?\nRECOMMENDED: the field-only option."),
+    (issue(42; "pick a store"; ["needs-owner-decision"]) | ws(86380003; "ready")),
+    (issue(4; "c"; ["needs-human"]) | ws(86380003; "ready")) ]' \
+  "$SCRIPT_DIR/fixtures/rest-open-issues.json" >"$REST_LISTING"
+printf '[]\n' >"$TMP/rest-model/$(rest_key "$R/issues/62/comments?per_page=100").json"
+OUT_REST_MODEL="$(MB_GH_FIXTURES="$TMP/rest-model" MB_GH_LOG="$TMP/log-rest-model" run_stub rest)"
+assert_contains "status rest: the listing pins the API version that serves issue fields" "$(cat "$TMP/log-rest-model")" \
+  "-H X-GitHub-Api-Version: 2026-03-10 $R/issues?state=open&per_page=100"
+REST_MODEL_Q="$(section "$OUT_REST_MODEL" "== Queues")"
+assert_contains "status rest: queue counts come from the field, not the label filter" "$REST_MODEL_Q" "status: ready            3"
+assert_contains "status rest: a decision on the field counts" "$REST_MODEL_Q" "needs-owner-decision     1"
+assert_contains "status rest: a hold label with another field state counts nothing" "$REST_MODEL_Q" "needs-human              0"
+assert_not_contains "status rest: no PARTIAL for an unread field" "$REST_MODEL_Q" "PARTIAL"
+REST_MODEL_P="$(section "$OUT_REST_MODEL" "== Parked")"
+assert_contains "status rest: a decision only on the field is parked" "$REST_MODEL_P" "#62 parked on the field"
+assert_contains "status rest: the field-only decision carries its RECOMMENDED line" "$REST_MODEL_P" "RECOMMENDED: the field-only option."
+assert_not_contains "status rest: a decision label alone parks nothing" "$REST_MODEL_P" "#42 pick a store"
+assert_contains "status rest: Stuck names the field events it cannot read" "$(section "$OUT_REST_MODEL" "== Stuck")" \
+  "UNREADABLE: Work status field events need GraphQL, which this session does not serve"
+rest_model_queues() { section "$(MB_GH_FIXTURES="$TMP/rest-model-$1" run_stub rest)" "== Queues"; }
+cp -R "$TMP/rest-model" "$TMP/rest-model-bare"
+jq 'map(del(.issue_field_values))' "$REST_LISTING" >"$TMP/rest-model-bare/${REST_LISTING##*/}"
+assert_contains "status rest: a listing without field values is unreadable, never all unset" "$(rest_model_queues bare)" \
+  "UNREADABLE: Work status: #50: the open-issue listing carries no issue_field_values"
+REST_PIPELINE="$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
+cp -R "$TMP/rest-model" "$TMP/rest-model-field"
+sed 's/field-id: 48484079/field-id: 48484080/' "$TMP/rest-model/$REST_PIPELINE" >"$TMP/rest-model-field/$REST_PIPELINE"
+assert_contains "status rest: a field id no issue carries is named, never read as unset" "$(rest_model_queues field)" \
+  "UNREADABLE: Work status: no open issue carries a value of Work status field 48484080"
+cp -R "$TMP/rest-model" "$TMP/rest-model-option"
+sed 's/"86380003": ready/"1": ready/' "$TMP/rest-model/$REST_PIPELINE" >"$TMP/rest-model-option/$REST_PIPELINE"
+assert_contains "status rest: an option id the model lacks is refused, never matched by name" "$(rest_model_queues option)" \
+  "UNREADABLE: Work status: #61: Work status option 86380003 (\`ready\`) is no option of the model"
 assert_not_contains "status rest: with no model there is no Work status line" "$(section "$OUT_REST" "== Queues")" "Work status"
+
+LIVE_ST="$TMP/gql-status-live"
+mkdir -p "$LIVE_ST"
+cat >"$LIVE_ST/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json" <<'EOF'
+models:
+  issue-status:
+    field-id: 48484079
+    field-events-since: "2026-07-07T09:45:00Z"
+    options:
+      "84879216": needs-triage
+      "86380003": ready
+      "86380005": needs-human
+    labels:
+      needs-triage:
+        - needs-triage
+      ready:
+        - "status: ready"
+      needs-human:
+        - needs-human
+    order:
+      - needs-human
+      - ready
+      - needs-triage
+EOF
+cat >"$LIVE_ST/api-graphql-first.json" <<'EOF'
+{"data": {"repository": {"issues": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+  {"number": 501, "title": "no Work status, another field set", "url": "http://x/i/501", "subIssuesSummary": {"total": 0, "completed": 0},
+   "labels": {"nodes": []},
+   "issueFieldValues": {"pageInfo": {"hasNextPage": false}, "nodes": [{"name": "medium", "field": {"fullDatabaseId": "49622037"}}]},
+   "labelEvents": {"nodes": [{"__typename": "LabeledEvent", "createdAt": "2026-07-19T05:21:55Z", "label": {"name": "needs-triage"}}]},
+   "fieldEvents": {"nodes": [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-19T06:21:07Z", "value": "medium", "actor": {"__typename": "Bot", "login": "github-actions"}, "issueField": {"fullDatabaseId": "49622037"}}]}},
+  {"number": 502, "title": "Work status set", "url": "http://x/i/502", "subIssuesSummary": {"total": 0, "completed": 0},
+   "labels": {"nodes": [{"name": "session-owned"}]},
+   "issueFieldValues": {"pageInfo": {"hasNextPage": false}, "nodes": [{"name": "needs-human", "optionId": "IFSSO_86380005",
+     "field": {"fullDatabaseId": "48484079", "options": [{"id": "IFSSO_84879216", "fullDatabaseId": "84879216"},
+       {"id": "IFSSO_86380003", "fullDatabaseId": "86380003"}, {"id": "IFSSO_86380005", "fullDatabaseId": "86380005"}]}}]},
+   "labelEvents": {"nodes": [{"__typename": "LabeledEvent", "createdAt": "2026-07-18T17:03:59Z", "label": {"name": "session-owned"}}]},
+   "fieldEvents": {"nodes": [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-19T05:17:07Z", "value": "needs-human", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}}]}}
+]}}}}
+EOF
+LIVE_ST_Q="$(section "$(MB_GH_FIXTURES="$LIVE_ST" run_stub gql "${FIX_ARGS[@]:2}" --merged-json "$TMP/merged-clean.json")" "== Queues")"
+assert_not_contains "status live: a pr-pipeline.yaml model with an order: list reads an unset field" "$LIVE_ST_Q" "UNREADABLE"
+assert_contains "status live: an unset field reads as the order's last state" "$LIVE_ST_Q" "  needs-triage             1"
+assert_contains "status live: a set field counts under its state" "$LIVE_ST_Q" "  needs-human              1"
 
 NATIVE_FIXTURES="$SCRIPT_DIR/../../tools/work-item-tracker/adapters/github/fixtures"
 jq -n --slurpfile defs "$NATIVE_FIXTURES/gh-planning-statuses.json" '{
@@ -2928,7 +3051,7 @@ assert_contains "native status: In review excludes pull requests" "$NATIVE_Q" " 
 assert_contains "native status: pre-preview null issues count under unset" "$NATIVE_Q" "    unset                  1"
 assert_eq "native status: preserves planning-statuses lifecycle order" $'Backlog\nTodo\nIn progress\nIn review\nunset' \
   "$(awk '/^  Native statuses \(open\):/{f=1;next} f && /^    /{sub(/^    /,""); sub(/  +.*/,""); print; next} f{f=0}' <<<"$NATIVE_Q")"
-assert_contains "native status: keeps Work status counts intact alongside native statuses" "$NATIVE_Q" "  needs-human              2"
+assert_contains "native status: keeps Work status counts intact alongside native statuses" "$NATIVE_Q" "  needs-human              1"
 
 jq '{statuses, issues: [{number: 136, status: null}]}' "$TMP/native-status.json" >"$TMP/native-status-all-null.json"
 OUT_NATIVE_NULL="$(run_status --native-status-json "$TMP/native-status-all-null.json")"

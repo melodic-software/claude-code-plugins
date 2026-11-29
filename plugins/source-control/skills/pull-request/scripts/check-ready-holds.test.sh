@@ -61,6 +61,25 @@ assert_exit "an unheld pull request with an open linked issue exits 0" 0 "$?"
 assert_silent "an unheld pull request prints nothing" "$out"
 assert_contains "the issue state is read over REST" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/issues/10 --jq .state"
 
+SEAM_PATH="$TEST_TMPDIR/seam-path"
+mkdir -p "$SEAM_PATH"
+printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM_PATH/gh"
+chmod +x "$SEAM_PATH/gh"
+: >"$TEST_TMPDIR/calls"
+out=$(SOURCE_CONTROL_GH="$STUB_DIR/gh" PATH="$SEAM_PATH:$PATH" bash "$SCRIPT" 7)
+assert_exit "SOURCE_CONTROL_GH: the holds are read while the gh on PATH fails" 0 "$?"
+assert_contains "SOURCE_CONTROL_GH: the named gh read the issue state" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/issues/10 --jq .state"
+: >"$TEST_TMPDIR/calls"
+out=$(SOURCE_CONTROL_GH="$TEST_TMPDIR/no-such-gh" PATH="$STUB_DIR:$PATH" bash "$SCRIPT" 7 2>/dev/null)
+assert_exit "SOURCE_CONTROL_GH naming no command: falls back to the gh on PATH" 0 "$?"
+assert_contains "SOURCE_CONTROL_GH naming no command: the gh on PATH read the issue state" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/issues/10 --jq .state"
+NO_GH_PATH="$TEST_TMPDIR/no-gh-path"
+mkdir -p "$NO_GH_PATH"
+ln -s "$(command -v dirname)" "$NO_GH_PATH/dirname"
+ln -s "$(command -v jq)" "$NO_GH_PATH/jq"
+out=$(SOURCE_CONTROL_GH="$TEST_TMPDIR/no-such-gh" PATH="$NO_GH_PATH" "$BASH" "$SCRIPT" 7 2>&1)
+assert_exit "SOURCE_CONTROL_GH naming no command and no gh on PATH: prerequisite missing" 5 "$?"
+
 REAL_JQ=$(command -v jq)
 CRLF_DIR="$TEST_TMPDIR/crlf"
 mkdir -p "$CRLF_DIR"

@@ -23,25 +23,17 @@ export const carried = (labels, names) => names.find((name) => labels.includes(n
 export const isStatusLabel = (name) => fold(name).startsWith("status:") || HOLD_NAMES.has(fold(name));
 
 export function statusLabels(state, names, config) {
-  if (state === null || state === undefined || !config) {
+  if (!config) {
     return names;
   }
-  const queue = new Set(
-    Object.keys(config.labels)
-      .filter((one) => !HOLD_STATES.includes(one))
-      .flatMap((one) => config.labels[one].map(fold)),
-  );
-  const kept = names.filter((name) => !queue.has(fold(name)));
-  const label = config.labels[state]?.[0];
-  return label === undefined || kept.some((name) => fold(name) === fold(label)) ? kept : [...kept, label];
+  const mapped = new Set(Object.values(config.labels).flatMap((labels) => labels.map(fold)));
+  const kept = names.filter((name) => !mapped.has(fold(name)));
+  const label = state === null || state === undefined ? undefined : config.labels[state]?.[0];
+  return label === undefined ? kept : [...kept, label];
 }
 
-export async function readyWhileDeferred(field, own, fieldDeferred = async () => false) {
-  if (!field.includes("admission-deferred") || field.includes("status: ready")) {
-    return field;
-  }
-  const lost = own.includes("admission-deferred") && !own.includes("status: ready") && !(await fieldDeferred());
-  return lost ? field : [...field, "status: ready"];
+export async function readyWhileDeferred(field) {
+  return field.includes("admission-deferred") && !field.includes("status: ready") ? [...field, "status: ready"] : field;
 }
 
 export function syntheticFrom(event, config) {
@@ -64,7 +56,10 @@ export async function statusEvents({ github, repository, number, config, since =
   const synthetic = (await events(github, repository, number))
     .filter((event) => event.field === field && !(event.actorType === "Bot" && Date.parse(event.at) < cutoff))
     .flatMap((event) => syntheticFrom(event, config));
-  const keyed = [...rest.map((event) => [0, event]), ...synthetic.map((event) => [1, event])];
+  const mapped = new Set(Object.values(config.labels).flatMap((labels) => labels.map(fold)));
+  const fieldDecides = (event) =>
+    ["labeled", "unlabeled"].includes(event?.event) && mapped.has(fold(event.label?.name)) && !(Date.parse(event.created_at) < cutoff);
+  const keyed = [...rest.filter((event) => !fieldDecides(event)).map((event) => [0, event]), ...synthetic.map((event) => [1, event])];
   keyed.sort(([a, x], [b, y]) => Date.parse(x.created_at) - Date.parse(y.created_at) || a - b || (a === 0 ? x.id - y.id : 0));
   return keyed.map(([, event]) => event);
 }
@@ -116,8 +111,10 @@ export async function fieldStatusSetter({ github, repository, number, config, tr
  * most `limit` reads a run. `labels.events(number)` is statusEvents for the
  * issue, reusing the field events the newest `labels` call for it read, and
  * `labels.state(number)` the trusted state that call read (null when unset),
- * reading it only when no call has. A failed read, or one past the limit,
- * throws StatusReadError from any of them.
+ * reading it only when no call has. `labels.fieldRows(number)` is the
+ * issue's field events, and `labels.field()` the Work status field id (null
+ * with no config). A failed read, or one past the limit, throws
+ * StatusReadError from any of them.
  * `config` and `trustedActors` default to the base config's models.issue-status
  * and the trusted-actor list (loadTrustedActors: STANDARDS_DIR, else
  * TRUSTED_ACTORS_PATH, never BASE_PATH).
@@ -215,6 +212,7 @@ export function statusReader({ env = {}, github, repository, log = console.log, 
       throw new StatusReadError(issue, error);
     }
   };
+  labels.field = async () => (await ready())?.config?.["field-id"] ?? null;
   labels.fieldRows = async (number) => {
     const issue = Number(number);
     if ((await ready()) === null) {

@@ -84,6 +84,8 @@ export const world = (on: any, env: Record<string, string> = {}, hasProcess = tr
   }))
   on('store.get', ($: unknown, e: { key: string }) => ({ value: w.store[e.key] }))
   on('store.set', ($: unknown, e: { key: string; value: unknown }) => ((w.store[e.key] = e.value), { value: undefined }))
+  on('store.delete', ($: unknown, e: { key: string }) => (delete w.store[e.key], { value: undefined }))
+  on('store.keys', () => ({ value: Object.keys(w.store) }))
   on('model.fork', async ($: unknown, e: { prompt: string }) => {
     w.forks.push(e.prompt)
     const reply = w.replies.shift()

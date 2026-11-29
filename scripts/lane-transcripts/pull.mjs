@@ -61,12 +61,12 @@ const VERIFY_LEGS = ["", ...Array.from({ length: 11 }, (_, i) => `-${i + 2}`), "
 const CHUNKS = ["", "-2", "-3", "-4", "-chunks"];
 const REVIEW_CHUNKS = ["claude-review", "claude-security-review"].flatMap((lane) => CHUNKS.map((chunk) => `-${lane}${chunk}`));
 export const TRANSCRIPT_JOB_IDS = {
-  "intake-triage.yml": legs("refine-issue"),
+  "intake-triage-refine-leg.yml": legs("refine-issue"),
   "maintenance-audit-lane-runs.yml": legs("assess-units", AUDIT_UNITS),
   "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "maintenance-scan-architecture-find.yml": legs("find-candidates"),
   "maintenance-tidy-code-upkeep.yml": legs("sweep-areas"),
-  "post-merge-test-mutation.yml": [...legs("generate"), ...legs("triage")],
+  "post-merge-test-mutation-leg.yml": [...legs("generate"), ...legs("triage")],
   "pr-review-main-leg.yml": legs("review", REVIEW_CHUNKS),
   "pr-run-activity-read.yml": [
     ...legs("reuse-summary"),
@@ -87,7 +87,9 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
 export const TRANSCRIPT_CALLERS = {
+  "intake-triage-refine-leg.yml": ["intake-triage.yml"],
   "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
+  "post-merge-test-mutation-leg.yml": ["post-merge-test-mutation.yml"],
   "pr-rate-merge-risk-leg.yml": ["pr-rate-merge-risk.yml"],
   "pr-review-main-leg.yml": ["pr-review-main.yml"],
   "pr-run-activity-read.yml": ["intake-triage.yml", "pr-refine.yml", "pr-unblock.yml", "work-resolve-issue.yml"],

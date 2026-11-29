@@ -1,5 +1,76 @@
 # Changelog for the PR pipeline convention
 
+## [14.8.1] - 2026-11-29
+
+### Fixed
+
+- Admission's patch-cap stop (`patchCapStopped`) resets when a listed human sets Work status to `agent-ready` after it, read from the field's events, as their `agent-ready` label add did before the field held issue status. `statusReader` gains `field()`, the Work status field id.
+
+## [14.8.0] - 2026-11-29
+
+### Changed
+
+- The `sync-status` label-to-field mirror is retired with its `work-unblock` job, so `work-unblock` no longer runs on an issue label event; set an issue's status on its Work status field. intake-triage no longer adds a `needs-triage` floor label at open (an unset Work status is the floor), and maintenance-reconcile-lost-runs no longer re-runs that removed floor-label job.
+- work-unblock no longer restarts an issue on its `agent-ready` label when the config sets no Work status field, and an issue with no Work status lists as `needs-triage` only, whatever status label it carries. check-wip-cap drops the `queued_truncated` status key, which no listing could set. intake-reenter drops a label check the Work status read made unreachable.
+- work-unblock reads a stopped issue's holds and `agent-ready` from Work status alone, and admission no longer treats a raw `admission-deferred` label as a lost `status: ready`. Its issue comments name Work status writes, not label moves. The upstream drift lane no longer strips a `needs-human` label when it reopens an issue.
+- The issue-mode apply-patch hold check no longer reads hold labels the Work status field maps (such as `needs-human`): the job's config selection already read those holds from the field.
+
+## [14.7.0] - 2026-11-29
+
+### Added
+
+- `ci-status`'s `Require a pr-verify pass on this head` step, after the review-lanes step on a non-draft `pull_request` head from this repository into the default branch: for an author pr-verify judges it reads the head's combined status once and fails until the pull request's `pr-verify` state is success, with one error line, `merge-holds.mjs`'s `verifyMissingLine` when the pull request has no state and `verifyNotPassedLine` otherwise, taken from the hold config's copy (`verifyHold`), the one pr-verify's resolver reads the line with. A hold config whose `merge-holds.mjs` has no `verifyHold` holds no head. A read that fails, a status list cut short, or a hold config with no `merge-holds.mjs` fails with a re-run line pr-verify does not judge. An author pr-verify does not judge, and the lanes App's change to `merge.baseline-file` alone, pass with no read.
+- `merge-holds.mjs` `verifyState`, a pull request's `pr-verify` state in a head's combined status: the latest `pr-verify` status counts only when its description starts `#<pr>:` and a space, so another pull request's status at the same commit, or a success no verdict wrote, is none. `verifyHold` builds the step's line from it, and `node merge-holds.mjs verify-state <pr>` reads it from stdin for `rerun-ci-status`, `report-status` and `lift-verify-fail`, so all four judge the state by one rule.
+- The `Report an author pr-verify does not judge as the pr-verify status on the head` step has id `verify_author` and writes `judged=true` or `judged=false` to its outputs once it has decided the author; an exit before that writes none.
+- The ci-status read helper's `baseline_only <user.json> <files.jsonl> <baseline-file>`, the base config's `merge-holds.mjs` `baselineOnly` over a file list, used by the queue-hold step and the new step, and `verify_hold <number> <head>`, the base config's `verifyHold` over the combined status on stdin, used by the new step.
+- `pr-verify.yml`'s `report-status`, after re-posting an already-judged head's verdict (a path that uploads no verdict), uploads a `verify-status-<pr>-<head>` marker (1 day), and names it again when a re-run finds that head's status for the pull request already posted, named by `write-verdict.mjs` `verifyStatusMarker`. `pr-dispatch-feedback.yml`'s `post-verify-notes` reads its name from the run's artifact listing into `verdict-pr` and `verdict-head`, so `rerun-ci-status` re-runs that head's ci-status as it does after a verdict.
+
+### Changed
+
+- A `pull_request` `CI Status` now stays red on a head pr-verify judges until its `pr-verify` status is success for that pull request, so GitHub refuses an enqueue before pr-verify's pass; the verdict's `rerun-ci-status` re-runs ci-status once the status lands.
+- `report-status` and `lift-verify-fail` start each `pr-verify` description with `#<pr>:` and a space, binding the status to the pull request it judged. `report-status` re-posts an already-judged verdict while the head has no status for that pull request, so a status another pull request at the same commit earned gives way; an already-judged result with no pull request number now fails the job instead of posting.
+- `pr-rate-merge-risk.yml` takes pr-verify's trigger: a `pr-require-checks` run that failed only on ci-status's holds, which `resolve-pr.mjs` reads as pr-verify does, so the rating runs beside pr-verify instead of after its pass and ci-status's re-run.
+- `VERIFY_HOLD_STEP`, `VERIFY_STATES`, `verifyMissingLine` and `verifyNotPassedLine` move from `resolve-pr.mjs` to `merge-holds.mjs`, which the resolver imports them from.
+
+## [14.6.4] - 2026-11-29
+
+### Changed
+
+- Intake-triage's apply-verdict verdict comment follows the lane output format: the `<!-- intake-triage verdict -->` marker, then the `### intake-triage / apply-verdict` heading, then a verdict line (`Cleared: the triage verdict holds nothing, and ...` or `Held: the triage verdict left this issue at ...`), then at most five reasons, with the rest in a `<details>` block. `triageBriefed` in `admit.mjs` reads the new verdict line under the heading and still reads the old shape on existing issues. `ownVerdict`, `earlierFlags` and `raisedAt` read both shapes unchanged.
+- The apply-verdict step summary opens with `### intake-triage / apply-verdict` and a verdict line naming the issue and its status, then shows at most five bullets, with the rest in a `<details>` block.
+
+## [14.6.3] - 2026-11-29
+
+### Fixed
+
+- pr-merge's `enable-auto-merge` job no longer fails red when its pull request merges or closes while the run waits in the concurrency queue. `request-lane-token` takes a new `pr-not-open-ok` input: a 403 `pr-not-eligible` whose detail is exactly `pull request <pr-number> is not open` ends green with a `lane-token-pr-closed` notice, no token and `skip-reason` `pr-not-open`. The broker still refuses the token; any other `pr-not-eligible` detail, another PR's number, or no `pr-number` still fails red.
+
+## [14.6.2] - 2026-11-29
+
+### Removed
+
+- The advisory `pr-check-managed-files-hosted.yml` copy of the managed-files guard is gone; the guard runs only in the required `check-plugins` job.
+
+## [14.6.1] - 2026-11-29
+
+### Fixed
+
+- `rate-guard.mjs` `classify` is the one reader of whether a GitHub answer is a rate-limit refusal. The new `limitWaitMs` turns its verdict into a wait (Retry-After exactly, the time to `x-ratelimit-reset`, or the fallback), and `classify`'s `secondaryOn429` option reads a 429 whose window is not spent as a secondary limit. `retry-fetch.mjs` (apply-patch, pr-unblock, work-resolve-issue) drops its own 403/429 rules, `SECONDARY_WAIT_MS` and secondary-limit regex for `limitWaitMs`, so it now waits the minute on an abuse-detection 403 and, when Retry-After and a spent window disagree, waits for the later reset rather than resending into the spent window. `reconcile.mjs` and `enable-auto-merge.mjs` read the refusal from `classify` in place of their inline header tests.
+
+## [14.6.0] - 2026-11-29
+
+### Changed
+
+- Every lane reads an issue's status from the Work status field alone. A status label, a hold label included, no longer places or holds an issue: the readers drop every label `models.issue-status` maps and add only the field's state, and an issue with no trusted Work status lists as `needs-triage`, the floor. `sync-status` now writes a hold label a listed human adds to the field, post-triage writes the triage verdict's hold or escalation to the field, and intake re-entry starts on a comment or a Work status field change only. check-wip-cap and label-unblocked no longer list issues by the `agent-ready` or `admission-deferred` label.
+
+- The managed-files guard runs in the required `check-plugins` job right after its checkout, before any repository code; the `check-managed-files` job is gone.
+
+## [14.5.1] - 2026-11-29
+
+### Changed
+
+- pr-verify's `report-status` job runs only for a verdict or a `native-baseline` or `already-judged` resolver reason, the cases its script posts for. Every other skip (such as `not-a-passing-run`, `draft` or `no-single-pr`) now skips the job without a runner instead of starting one to post nothing.
+
 ## [14.5.0] - 2026-11-29
 
 ### Added

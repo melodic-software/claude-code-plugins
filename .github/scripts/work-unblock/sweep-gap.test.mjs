@@ -144,7 +144,7 @@ test("a failed read runs the sweep, with a warning", async () => {
 
 test("work-unblock.yml gates the lane token on the check, after the config", () => {
   const text = readFileSync(new URL("../../workflows/work-unblock.yml", import.meta.url), "utf8");
-  const job = text.split("\n  sync-status:\n")[0];
+  const job = text.split("\n  publish-lane-level:\n")[0];
   const steps = job.split(/\n(?= {6}- name: )/).slice(1).map((s) => ({ name: /^ {6}- name: (.*)$/m.exec(s)[1], s: s.replace(/(\n *(#[^\n]*)?)+$/, "") }));
   const at = (name) => steps.findIndex((step) => step.name === name);
   const check = steps[at("Skip a sweep right after a full sweep")]?.s ?? "";

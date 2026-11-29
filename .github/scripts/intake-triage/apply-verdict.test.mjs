@@ -25,6 +25,7 @@ import {
   MARKER,
   missedAnnotation,
   NEEDS_DECISION,
+  ownVerdict,
   parseVerdict,
   planWrites,
   raisedAt,
@@ -1117,6 +1118,7 @@ describe("run", () => {
     assert.deepEqual(admitted, [], "admission never runs");
     assert.deepEqual(result.admission, { outcome: "held", reasons: ["a person's Work status needs-human holds it"], status: "needs-human" });
     assert.deepEqual(logged, ["apply-verdict: #7 left as is (a person's Work status needs-human holds it); no admission"]);
+    assert.equal(result.summary, "### intake-triage / apply-verdict\n\nHeld: #7 left as is: a person's Work status needs-human holds it, so no admission ran.");
     assert.deepEqual(
       writes(fake.calls).map(({ method, path }) => `${method} ${path}`),
       ["POST /repos/o/r/issues/7/issue-field-values"],
@@ -1545,9 +1547,7 @@ describe("run", () => {
     });
     assert.equal((await go(fake)).outcome, "ready");
     assert.ok(
-      writes(fake.calls).some(
-        ({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(NEEDS_DECISION)}`,
-      ),
+      states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)),
     );
   });
 
@@ -1761,7 +1761,7 @@ describe("run", () => {
       events: [{ event: "labeled", label: { name: "needs-human" }, actor: { id: ACTIONS_BOT }, created_at: ENV.STARTED_AT }],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === "/repos/o/r/issues/7/labels/needs-human"));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("events replay by time and id, not API order", async () => {
@@ -1775,7 +1775,7 @@ describe("run", () => {
       ],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === "/repos/o/r/issues/7/labels/needs-human"));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("a needs-human taken off before this run started and applied by its triage is refused", async () => {
@@ -1789,7 +1789,7 @@ describe("run", () => {
       ],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === "/repos/o/r/issues/7/labels/needs-human"));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   for (const late of ["security: outside-actor", "provenance: untrusted"]) {
@@ -1863,7 +1863,7 @@ describe("run", () => {
       events: [{ event: "labeled", label: { name: NEEDS_DECISION }, actor: { id: LANES_APP } }],
     });
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(NEEDS_DECISION)}`));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("a flagged look-alike verdict comment from anyone but the lanes App does not keep the hold", async () => {
@@ -1993,9 +1993,20 @@ describe("run", () => {
     test("a verdict admission refused ends with the judged text's hashes, which brief that text and no other", async () => {
       const body = await posted(APP_FILED);
       assert.equal(body.split("\n").at(-1), judgedLine(TEXT), body);
-      assert.match(body, /^<!-- intake-triage verdict -->\nThe latest triage verdict holds nothing: admission moved the issue to `needs-owner-decision`/);
+      assert.match(body, /^<!-- intake-triage verdict -->\n### intake-triage \/ apply-verdict\nCleared: the triage verdict holds nothing, and admission moved the issue to `needs-owner-decision`/);
       assert.equal(triageBriefed([asNode(body)], LANES_APP, TEXT), true);
       assert.equal(triageBriefed([asNode(body)], LANES_APP, { ...TEXT, body: `${TEXT.body}\n- [ ] More.` }), false);
+    });
+
+    test("triageBriefed still reads the verdict shape on existing issues, and no mix of the two shapes", () => {
+      const stamp = judgedLine(TEXT);
+      const old = "The latest triage verdict holds nothing: admission moved the issue to `needs-owner-decision`; its comment says why.";
+      const headed = "Cleared: the triage verdict holds nothing, and admission moved the issue to `needs-owner-decision`; its comment says why.";
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, old, stamp].join("\n"))], LANES_APP, TEXT), true);
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, "### intake-triage / apply-verdict", headed, stamp].join("\n"))], LANES_APP, TEXT), true);
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, "### intake-triage / apply-verdict", old, stamp].join("\n"))], LANES_APP, TEXT), false);
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, headed, stamp].join("\n"))], LANES_APP, TEXT), false);
+      assert.equal(triageBriefed([asNode([VERDICT_MARKER, "### intake-triage / apply-verdict"].join("\n"))], LANES_APP, TEXT), false);
     });
 
     test("a body edited at the verdict's time is stamped, and one edited after it is not", async () => {
@@ -2035,7 +2046,7 @@ describe("run", () => {
     });
     const posted = writes(fake.calls).filter(({ method, path }) => method === "POST" && path === "/repos/o/r/issues/7/comments");
     assert.deepEqual(posted, []);
-    assert.match(result.summary, /- Status: status: confirmed/);
+    assert.match(result.summary, /^Cleared: #7, and admission moved it to `status: confirmed`\.$/m);
   });
 
   test("a mechanical admission refusal to status: confirmed still settles an earlier verdict comment, naming the label admission wrote", async () => {
@@ -2215,7 +2226,7 @@ describe("run", () => {
       const patch = writes(fake.calls).find(({ path }) => path === "/repos/o/r/issues/comments/51");
       assert.ok(patch, `${outcome}: the earlier comment is edited`);
       assert.ok(!patch.body.body.includes(READY), `${outcome}: ${patch.body.body}`);
-      assert.ok(!result.summary.includes(`- Status: ${READY}`), `${outcome}: ${result.summary}`);
+      assert.ok(!result.summary.includes(READY), `${outcome}: ${result.summary}`);
     }
   });
 
@@ -2365,13 +2376,13 @@ describe("run", () => {
       assert.ok(!states(fake.calls).includes("ready"), `the Work status is not set to ready: ${states(fake.calls).join(", ")}`);
       assert.ok(!fake.calls.some(({ method, path }) => method === "DELETE" && path.endsWith(`/labels/${encodeURIComponent(READY)}`)), "status: ready is not taken off as a label");
       assert.ok(result.summary.includes(`- Blocked by: #12 not written (GitHub answered ${status})`), result.summary);
-      assert.match(result.summary, /- Status: none: admission waits for intake to run again, since a blocked-by edge is missing/);
+      assert.match(result.summary, /^Cleared: #7, but admission waits for intake to run again, since a blocked-by edge is missing\.$/m);
       const said = fake.calls.find(({ method, path }) => (method === "POST" && path.endsWith("/comments")) || (method === "PATCH" && path.endsWith("/comments/51")));
       assert.ok(said?.body.body.startsWith(`${VERDICT_MARKER}\n`), said?.body.body);
       assert.ok(!said.body.body.includes(`is at \`${READY}\``), said.body.body);
       assert.match(said.body.body, /blocked-by edge is missing/);
       if (status === 403) {
-        assert.ok(said.body.body.endsWith(`starts. GitHub answered 403 for an edge, and ${FORBIDDEN_EDGE}.`), said.body.body);
+        assert.ok(said.body.body.endsWith(`starts.\n\nGitHub answered 403 for an edge, and ${FORBIDDEN_EDGE}.`), said.body.body);
       } else {
         assert.ok(said.body.body.endsWith("which the hourly triage sweep starts."), said.body.body);
         assert.ok(!said.body.body.includes("Issues repository permission"), said.body.body);
@@ -2564,6 +2575,54 @@ describe("held verdict reason codes", () => {
     assert.equal(raisedAt(body), "2026-10-22T12:05:00Z", "this run's intent flag records its raise time");
     assert.deepEqual(earlierFlags([{ body, user: { id: LANES_APP } }], LANES_APP), ["security", "intent"]);
   });
+
+  test("the held comment and summary open with the heading and a verdict line, and fold reasons past five into details that earlierFlags still reads", async () => {
+    const fake = fakeGitHub({
+      issue: { labels: [{ name: NEEDS_DECISION }] },
+      comments: [laneComment(laneBody({ lines: [] }))],
+      events: [{ event: "labeled", label: { name: NEEDS_DECISION }, actor: { id: HUMAN } }],
+    });
+    const result = await go(fake);
+    assert.equal(result.outcome, "needs-decision");
+    assert.equal(result.plan.reasons.length, 6, result.plan.reasons.join("; "));
+    const body = writes(fake.calls).find(({ method, path }) => method === "POST" && path.endsWith("/comments")).body.body;
+    const lines = body.split("\n");
+    assert.deepEqual(lines.slice(0, 3), [VERDICT_MARKER, "### intake-triage / apply-verdict", `Held: the triage verdict left this issue at \`${NEEDS_DECISION}\`.`]);
+    const open = lines.indexOf("<details><summary>Every other reason</summary>");
+    assert.ok(open > 0, body);
+    assert.equal(lines.slice(0, open).filter((line) => line.startsWith("- ")).length, 5, body);
+    assert.ok(lines.slice(open).includes(`- ${UNRECORDED}`), body);
+    assert.equal(earlierFlags([{ body, user: { id: LANES_APP } }], LANES_APP), null, "the unrecorded line in details still reads as unrecorded");
+    assert.deepEqual(result.summary.split("\n").slice(0, 3), ["### intake-triage / apply-verdict", "", `Held: #7 is at \`${NEEDS_DECISION}\` (reason: intent).`]);
+    assert.ok(result.summary.split("\n").filter((line) => line.startsWith("- ")).length <= 5, result.summary);
+  });
+
+  test("ownVerdict, earlierFlags and raisedAt read the verdict comment on existing issues and in the lane output shape", () => {
+    const raised = "<!-- intake-triage intent-raised-at 2026-10-22T12:00:00Z -->";
+    const old = [VERDICT_MARKER, `The triage verdict left this issue at \`${NEEDS_DECISION}\`:`, "", "- flagged: security", "- flagged: intent (an earlier verdict)", "", raised].join("\n");
+    const headed = [
+      VERDICT_MARKER,
+      "### intake-triage / apply-verdict",
+      `Held: the triage verdict left this issue at \`${NEEDS_DECISION}\`.`,
+      "",
+      ...["- no `Size:` line", "- no `Complexity:` line", "- no `Uncertainty:` line", "- no `Flags:` line", "- held by needs-owner-decision"],
+      "",
+      "<details><summary>Every other reason</summary>",
+      "",
+      "- flagged: security",
+      "- flagged: intent (an earlier verdict)",
+      "",
+      "</details>",
+      "",
+      raised,
+    ].join("\n");
+    for (const body of [old, headed]) {
+      const comments = [{ id: 51, body, user: { id: LANES_APP } }];
+      assert.equal(ownVerdict(comments, LANES_APP)?.id, 51, body);
+      assert.deepEqual(earlierFlags(comments, LANES_APP), ["security", "intent"], body);
+      assert.equal(raisedAt(body), "2026-10-22T12:00:00Z", body);
+    }
+  });
 });
 
 describe("re-entry after a recorded decision", () => {
@@ -2620,7 +2679,7 @@ describe("re-entry after a recorded decision", () => {
   test("a carried intent flag a newer decision answers does not re-hold a clean verdict", async () => {
     const fake = held([appVerdict("- flagged: intent"), decision()]);
     assert.equal((await go(fake)).outcome, "ready");
-    assert.ok(writes(fake.calls).some(({ method, path }) => method === "DELETE" && path === `/repos/o/r/issues/7/labels/${encodeURIComponent(NEEDS_DECISION)}`));
+    assert.ok(states(fake.calls).includes("ready") && !writes(fake.calls).some(({ method, path }) => method === "DELETE" && /labels\/(needs-|status)/.test(path)));
   });
 
   test("an unrecorded earlier flag still holds after a decision, since it may have been security", async () => {

@@ -38,6 +38,39 @@ const JUDGED_AUTHOR_HOLDS = Object.freeze(["verify:fail", "verify:earlier-fail",
 export const judgedAuthorHolds = (refusal) => JUDGED_AUTHOR_HOLDS.includes(refusal);
 export const baselineNote = (baselineFile) =>
   `the lanes App's pull request changes only ${baselineFile} (merge.baseline-file), which merges with no linked issue or pr-verify verdict`;
+/**
+ * ci-status's hold for a pr-verify pass: its step name and its one error line
+ * for the head's `pr-verify` state ("" when it has none). ci-status writes the
+ * line from the hold config's copy of this module, the default branch's, which
+ * pr-verify's resolver (resolve-pr.mjs heldOnly) reads it with.
+ */
+export const VERIFY_HOLD_STEP = "Require a pr-verify pass on this head";
+export const VERIFY_STATES = Object.freeze(["error", "failure", "pending"]);
+export const verifyMissingLine = (number, head) =>
+  `#${number}: pr-verify has no verdict on ${head} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
+export const verifyNotPassedLine = (number, head, state) =>
+  `#${number}: pr-verify's status on ${head} is ${state}; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
+/**
+ * Pull request `number`'s `pr-verify` state in a head's combined commit status:
+ * the latest `pr-verify` status's state when its description starts
+ * `#<number>: `, as pr-verify's writers start it, else "". A commit status
+ * belongs to the commit, so another pull request's status at the same head is
+ * none for this one, and so is a status no verdict wrote. Throws on a list cut short.
+ */
+export function verifyState(combined, number) {
+  const statuses = combined?.statuses;
+  if (!Array.isArray(statuses) || !Number.isSafeInteger(combined.total_count) || combined.total_count > statuses.length) {
+    throw new Error("the combined status did not come back whole");
+  }
+  const status = statuses.find((entry) => entry?.context === "pr-verify");
+  return String(status?.description ?? "").startsWith(`#${number}: `) ? String(status.state) : "";
+}
+/** ci-status's hold line for pull request `number` at `head` from the head's combined status, or null once its pr-verify state is success. */
+export function verifyHold(combined, number, head) {
+  const state = verifyState(combined, number);
+  if (state === "success") return null;
+  return state === "" ? verifyMissingLine(number, head) : verifyNotPassedLine(number, head, state);
+}
 
 const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -349,6 +382,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/pr-unblock/declare-test-scope.mjs", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", "gate"],
   [".github/workflows/intake-reenter.yml", "gate"],
+  [".github/workflows/intake-triage-refine-leg.yml", "gate"],
   [".github/workflows/intake-triage.yml", "gate"],
   [".github/workflows/maintenance-audit-lane-runs.yml", "gate"],
   [".github/workflows/maintenance-measure-skill-edit-pass.yml", "gate"],
@@ -358,6 +392,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/maintenance-scan-architecture.yml", "gate"],
   [".github/workflows/maintenance-tidy-code-upkeep.yml", "gate"],
   [".github/workflows/post-merge-file-demotion-issues.yml", "gate"],
+  [".github/workflows/post-merge-test-mutation-leg.yml", "gate"],
   [".github/workflows/post-merge-test-mutation.yml", "gate"],
   [".github/workflows/pr-dispatch-feedback.yml", "gate"],
   [".github/workflows/pr-merge.yml", "gate"],
@@ -1236,6 +1271,8 @@ export function humanGatedLabel(tracker) {
   return typeof label === "string" && label.trim() ? label.trim() : "needs-human";
 }
 
+export const DO_NOT_MERGE = "do-not-merge";
+
 export const OUTSIDE_ACTOR_LABEL = "security: outside-actor";
 
 export const UNTRUSTED_LABEL = "provenance: untrusted";
@@ -1243,18 +1280,25 @@ export const UNTRUSTED_LABELS = Object.freeze([UNTRUSTED_LABEL]);
 
 export const PR_VERIFY_FAILED_LABEL = "pr-verify-failed";
 
+export const MERGE_HOLD_LABELS = Object.freeze([DO_NOT_MERGE, PR_VERIFY_FAILED_LABEL, OUTSIDE_ACTOR_LABEL]);
+
+export function heldLabels(labels, holds) {
+  const names = new Set(labels.map((label) => String((typeof label === "string" ? label : label?.name) ?? "").toLowerCase()));
+  return holds.filter((hold) => names.has(hold.toLowerCase()));
+}
+
 export function labelHolds(labels, tracker, number) {
   if (!Array.isArray(labels)) {
     throw new Error("the labels are not a list");
   }
-  const names = new Set(labels.map((label) => (typeof label === "string" ? label : label?.name)));
   const gated = humanGatedLabel(tracker);
+  const held = new Set(heldLabels(labels, [...MERGE_HOLD_LABELS, gated]));
   return [
-    names.has("do-not-merge") && `#${number} carries the 'do-not-merge' label; the merge queue removes it. Remove the label and re-queue to merge.`,
-    names.has(gated) && `#${number} carries '${gated}'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.`,
-    names.has(PR_VERIFY_FAILED_LABEL) &&
+    held.has(DO_NOT_MERGE) && `#${number} carries the '${DO_NOT_MERGE}' label; the merge queue removes it. Remove the label and re-queue to merge.`,
+    held.has(gated) && `#${number} carries '${gated}'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.`,
+    held.has(PR_VERIFY_FAILED_LABEL) &&
       `#${number} carries '${PR_VERIFY_FAILED_LABEL}': pr-verify failed its head, and a pr-verify pass removes the label, at a new commit or at the same head: once a trusted person edits the body, and only trusted people have edited it since the fail, that head is judged again, so a fail on the body or the issues it links needs only the body fixed, no new commit. The merge queue removes it; re-queue it once the label is off.`,
-    names.has(OUTSIDE_ACTOR_LABEL) &&
+    held.has(OUTSIDE_ACTOR_LABEL) &&
       `#${number} carries '${OUTSIDE_ACTOR_LABEL}': someone outside the organization wrote on it, and only a person removes the label. Re-queue it once the label is off.`,
   ].filter(Boolean);
 }
@@ -1334,9 +1378,25 @@ export function liftersCli([reviewsFile, actorsFile, head] = []) {
   }
 }
 
+export function verifyStateCli([number] = [], input = 0) {
+  try {
+    if (!/^[1-9][0-9]{0,9}$/.test(String(number))) {
+      throw new Error("usage: merge-holds.mjs verify-state <pull-request-number>, with the head's combined status JSON on stdin");
+    }
+    console.log(verifyState(JSON.parse(readFileSync(input, "utf8")), number));
+    return 0;
+  } catch (error) {
+    console.error(`merge-holds verify-state: ${String(error?.message ?? error)}`);
+    return 2;
+  }
+}
+
 export async function main(argv = process.argv.slice(2), { env = process.env, github = fetchGitHub(env) } = {}) {
   if (argv[0] === "lifters") {
     return liftersCli(argv.slice(1));
+  }
+  if (argv[0] === "verify-state") {
+    return verifyStateCli(argv.slice(1));
   }
   const [number, bodyFile, discussionFile, filesFile, deniedFile, actorsFile, head, verdictsFile, linkFile, evidenceFile] = argv;
   try {

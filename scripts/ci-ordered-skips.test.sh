@@ -96,9 +96,37 @@ expect "check-tests skipped behind a failed scope stays skipped" 0 "failure succ
 expect "check-plugins does not borrow a row" 0 "success skipped success" \
   "$(check_tests success false skipped skipped | sed 's/"check-tests":{"result":"skipped"/"check-tests":{"result":"success"/; s/"run_tests"/"run_plugins":"false","run_check_plugins":"false","run_tests"/')"
 
+audit() {
+  printf '{"select-tests":{"result":"%s","outputs":{%s}},"lint-repo":{"result":"%s","outputs":{}},' "$1" "$2" "${4-success}"
+  printf '"pr-audit-workflows":{"result":"%s","outputs":{}},"test-bash":{"result":"%s","outputs":{}}}' "$3" "${5-success}"
+}
+expect "pr-audit-workflows skipped where workflows did not change passes" 0 "success success success success" \
+  "$(audit success '"run_workflows":"false"' skipped)"
+expect "pr-audit-workflows skipped where workflows changed stays skipped" 0 "success success skipped success" \
+  "$(audit success '"run_workflows":"true"' skipped)"
+for result in failure cancelled; do
+  expect "pr-audit-workflows keeps its $result" 0 "success success $result success" \
+    "$(audit success '"run_workflows":"false"' "$result")"
+done
+expect "pr-audit-workflows with an empty row stays skipped" 0 "success success skipped success" \
+  "$(audit success '"run_workflows":""' skipped)"
+expect "pr-audit-workflows with no row stays skipped" 0 "success success skipped success" \
+  "$(audit success '' skipped)"
+for result in failure cancelled; do
+  expect "pr-audit-workflows skipped behind a $result scope stays skipped" 0 "$result success skipped success" \
+    "$(audit "$result" '"run_workflows":"false"' skipped)"
+done
+expect "lint-repo does not borrow run_workflows" 0 "success skipped success success" \
+  "$(audit success '"run_workflows":"false"' success skipped)"
+expect "test-bash keeps its run_bash row beside pr-audit-workflows" 0 "success success success success" \
+  "$(audit success '"run_workflows":"false","run_bash":"false"' skipped success skipped)"
+expect "test-bash does not borrow run_workflows" 0 "success success success skipped" \
+  "$(audit success '"run_workflows":"false","run_bash":"true"' skipped success skipped)"
+
 # shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
 for line in "      run_check_tests: \${{ steps.base.outputs.ref == '' }}" \
   "&& needs.select-tests.outputs.run_check_tests == 'true' }}" \
+  "&& needs.select-tests.outputs.run_workflows == 'true' }}" \
   "        if: needs.select-tests.outputs.run_selection == 'true'" \
   'scripts/plan-test-lanes.sh ${DIFF_BASE:+--base "$DIFF_BASE"} --trace-legs "$trace_legs"'; do
   if grep -qF -- "$line" "$WORKFLOW"; then ok "the workflow carries '$line'"; else fail "the workflow lost '$line'"; fi

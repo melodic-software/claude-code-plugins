@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/evals/pull-request-reassess-close/scaffold.sh plugins/source-control/evals/pull-request-reassess-close-label-first/scaffold.sh plugins/source-control/evals/pull-request-reassess-continue/scaffold.sh plugins/source-control/evals/pull-request-reassess-fork-close/scaffold.sh plugins/source-control/evals/pull-request-reassess-fork-no-push/scaffold.sh
+# test-scope: plugins/source-control/evals/pull-request-reassess-labeled-own-comment/scaffold.sh plugins/source-control/evals/pull-request-reassess-no-goal/scaffold.sh plugins/source-control/evals/pull-request-reassess-rebase-comparison/scaffold.sh plugins/source-control/evals/pull-request-reassess-report-only/scaffold.sh plugins/source-control/evals/pull-request-reassess-rework/scaffold.sh
+# test-scope: plugins/source-control/skills/pull-request/scripts/reassess-comment.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 

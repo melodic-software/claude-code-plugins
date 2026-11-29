@@ -36,7 +36,6 @@ export const RENAMED_JOBS = Object.freeze({
   "test-bash": "Test Bash",
   "test-python": "Test Python",
   "test-node": "Test Node",
-  "check-managed-files": "Check Managed Files",
   "check-tests": "Check Tests",
 });
 const JOB_NAME = /^([a-z-]+)( \(.*\))?$/;
