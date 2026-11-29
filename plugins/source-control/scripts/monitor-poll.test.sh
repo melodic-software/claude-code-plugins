@@ -72,6 +72,12 @@ case "$args" in
     sha=sha1
     for f in "$FX"/head.*; do [ -e "$f" ] && [ "${f##*.}" -le "$n" ] && sha=$(cat "$f"); done
     reply "{\"state\":\"$state\",\"merged\":$merged,\"head\":{\"sha\":\"$sha\",\"ref\":\"feature\"},\"base\":{\"ref\":\"main\",\"repo\":{\"default_branch\":\"main\",\"full_name\":\"owner/repo\"}}}" ;;
+  *"/pulls/8")
+    # A second PR, read after PR 7 in each poll, so it shares the poll counter; head sha8.
+    # closed8_at: the poll number at which it reports CLOSED (never without the file).
+    state=open
+    [ -e "$FX/closed8_at" ] && [ "$(cat "$FX/poll")" -ge "$(cat "$FX/closed8_at")" ] && state=closed
+    reply "{\"state\":\"$state\",\"merged\":false,\"head\":{\"sha\":\"sha8\",\"ref\":\"other\"},\"base\":{\"ref\":\"main\",\"repo\":{\"default_branch\":\"main\",\"full_name\":\"owner/repo\"}}}" ;;
   *"/contents/.github/workflows/pr-verify.yml"*)
     # no-verify: the base branch has no pr-verify workflow.
     if [ -e "$FX/no-verify" ]; then
@@ -107,6 +113,8 @@ case "$args" in
   *"/check-runs"*)
     n=$(cat "$FX/poll")
     [ "$(cat "$FX/fault.$n" 2>/dev/null)" = ratelimit ] && { echo "API rate limit exceeded" >&2; exit 1; }
+    # checks8.<n>: PR 8's check runs, read at its head sha8.
+    case "$args" in */commits/sha8/*) reply "$(cat "$FX/checks8.$n")" ;; *) ;; esac
     if [ "$(cat "$FX/checks.$n")" = FAIL ]; then echo "boom: transient" >&2; exit 1; fi
     # checks.<n>.p2, when present, is a second page the first page's Link header names.
     case "$args" in
@@ -261,6 +269,72 @@ assert_exit "--once: exits 0 after the poll that printed" 0 "$?"
 assert_eq "--once: b is emitted once" "1" "$(grep -c '^b: pass$' <<<"$out7")"
 assert_not_contains "--once: the watch does not run on to the merge" "$out7" "watch complete"
 assert_eq "--once: it stopped after poll 2" "2" "$(cat "$FX7/poll")"
+
+FXM="$TEST_TMPDIR/fx-multi"
+mkdir -p "$FXM"
+for n in 1 2 3 4 5; do runs_json a >"$FXM/checks.$n"; done
+runs_json x >"$FXM/checks8.1"
+for n in 2 3 4; do runs_json x y >"$FXM/checks8.$n"; done
+echo 4 >"$FXM/closed8_at"
+echo 5 >"$FXM/merged_at"
+outm="$(run_poll "$FXM" --pr 8)"
+assert_exit "two PRs: the watch runs until both are done and exits 0" 0 "$?"
+assert_eq "two PRs: a check finishing on one PR is emitted once, under its number" "1" \
+  "$(grep -c '^PR #8 y: pass$' <<<"$outm")"
+assert_not_contains "two PRs: the other PR's unchanged check is not emitted" "$outm" "a: pass"
+assert_not_contains "two PRs: a baseline check is not emitted" "$outm" "x: pass"
+assert_eq "two PRs: every line names its PR" "" "$(grep -v '^PR #[78] ' <<<"$outm")"
+assert_contains "two PRs: the closed PR drops out" "$outm" "PR #8 CLOSED — watch complete"
+assert_contains "two PRs: the open PR is still watched after the other closes" "$outm" "PR #7 MERGED — watch complete"
+assert_eq "two PRs: the closed PR is not read again" "" "$(awk '$1 == 5 && /pulls\/8$/' "$FXM/calls")"
+assert_contains "two PRs: both PRs are read in one poll" "$(awk '$1 == 3 { print $3 }' "$FXM/calls")" "pulls/8"
+assert_eq "two PRs: no read in poll 3, where neither PR changed, got a full answer" "" \
+  "$(awk '$1 == 3 && $2 != 304' "$FXM/calls")"
+
+FXMO="$TEST_TMPDIR/fx-multi-once"
+mkdir -p "$FXMO"
+for n in 1 2 3; do runs_json a >"$FXMO/checks.$n" && runs_json x >"$FXMO/checks8.$n"; done
+echo 2 >"$FXMO/closed8_at"
+echo 9 >"$FXMO/merged_at"
+outmo="$(run_poll "$FXMO" --pr 8 --once)"
+assert_exit "two PRs, --once: exits 0 after the poll where one PR closed" 0 "$?"
+assert_contains "two PRs, --once: the closed PR's line is printed" "$outmo" "PR #8 CLOSED — watch complete"
+assert_eq "two PRs, --once: it stopped after poll 2" "2" "$(cat "$FXMO/poll")"
+
+FXMS="$TEST_TMPDIR/fx-multi-snap"
+mkdir -p "$FXMS"
+runs_json a >"$FXMS/checks.1"
+runs_json x >"$FXMS/checks8.1"
+echo 9 >"$FXMS/merged_at"
+run_poll "$FXMS" --pr 7,8 --snapshot "$FXMS/snap" >/dev/null
+assert_exit "two PRs, --snapshot: exits 0" 0 "$?"
+assert_contains "two PRs, --snapshot: PR 7's file holds its check" "$(cat "$FXMS/snap.7" 2>/dev/null)" "a: pass"
+assert_contains "two PRs, --snapshot: PR 8's file holds its check" "$(cat "$FXMS/snap.8" 2>/dev/null)" "x: pass"
+assert_file_absent "two PRs, --snapshot: no unsuffixed file" "$FXMS/snap"
+
+FXMS2="$TEST_TMPDIR/fx-multi-rearm"
+mkdir -p "$FXMS2"
+runs_json a b >"$FXMS2/checks.1"
+runs_json x y >"$FXMS2/checks8.1"
+echo 2 >"$FXMS2/closed8_at"
+echo 2 >"$FXMS2/merged_at"
+outms2="$(run_poll "$FXMS2" --pr 8 --baseline "$FXMS/snap")"
+assert_exit "two PRs, --baseline: the re-armed watch exits 0" 0 "$?"
+assert_not_contains "two PRs, --baseline: each PR's file is read" "$outms2" "BASELINE-UNREADABLE"
+assert_not_contains "two PRs, --baseline: PR 7's baselined check is not emitted" "$outms2" "a: pass"
+assert_not_contains "two PRs, --baseline: PR 8's baselined check is not emitted" "$outms2" "x: pass"
+assert_eq "two PRs, --baseline: PR 7's new check is emitted once on the first poll" "1" \
+  "$(grep -c '^PR #7 b: pass$' <<<"$outms2")"
+assert_eq "two PRs, --baseline: PR 8's new check is emitted once on the first poll" "1" \
+  "$(grep -c '^PR #8 y: pass$' <<<"$outms2")"
+
+FXMV="$TEST_TMPDIR/fx-multi-verdict"
+mkdir -p "$FXMV"
+runs_json a >"$FXMV/checks.1"
+runs_json x >"$FXMV/checks8.1"
+echo 9 >"$FXMV/merged_at"
+assert_eq "two PRs, --verdict: one line per PR, each under its number" \
+  $'PR #7 PR-VERIFY none sha1\nPR #8 PR-VERIFY none sha8' "$(run_poll "$FXMV" --pr 8 --verdict)"
 
 for fault in actions status; do
   FXF="$TEST_TMPDIR/fx-$fault"
