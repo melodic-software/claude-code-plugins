@@ -112,6 +112,7 @@ pids=()
 watchdog=""
 # shellcheck disable=SC2329 # run by the EXIT trap below
 cleanup() {
+  ((BASHPID == $$)) || return 0
   local p
   for p in "${pids[@]}" "$watchdog"; do
     [[ -z "$p" ]] || kill -TERM -- "-$p" 2>/dev/null
