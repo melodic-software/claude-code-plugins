@@ -724,12 +724,17 @@ STATUS_DEFS='
   def holds: $m["hold-states"] // [] | if length == 0 then ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"] else . end;
   def ready: $m["ready-state"] // "" | if . == "" then "agent-ready" else . end;
   def mapped: if . == null or IN($m.options[]) then . else error("Work status `\(.)` is no option of the model") end;
+  def status_label($state): $m.labels[if $state == null then ($m.order // [] | last // "needs-triage") else $state end][0];
   def effective($state):
     ([$m.labels | to_entries[] | .value[] | fold]) as $mapped
     | [ .[] | select(fold | IN($mapped[]) | not) ] as $kept
-    | (if $state == null then ($m.order // [] | last // "needs-triage") else $state end) as $read
-    | $m.labels[$read][0] as $label
+    | status_label($state) as $label
     | if $label == null then $kept else $kept + [$label] end;
+  def state_since($state; $created):
+    [ .[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring) and .createdAt != null)
+      | {at: .createdAt,
+         to: (if .__typename == "IssueFieldRemovedEvent" then null elif .__typename == "IssueFieldChangedEvent" then .newValue else .value end | mapped)} ]
+    | ([ .[] | select(.to == $state) | .at ] | max) // (if $state == null then $created else null end);
   def synthetic:
     reduce (.[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring))) as $e ({held: null, out: []};
       (if $e.__typename == "IssueFieldRemovedEvent" then null elif $e.__typename == "IssueFieldChangedEvent" then $e.newValue else $e.value end | mapped) as $to
@@ -759,7 +764,7 @@ STATUS_QUERY='
         issues(states:OPEN, first:50, after:$endCursor) {
           pageInfo { hasNextPage endCursor }
           nodes {
-            number title url
+            number title url createdAt
             subIssuesSummary { total completed }
             labels(first:100) { nodes { name } }
             issueFieldValues(first:25) {
@@ -798,8 +803,48 @@ fetch_status_pages() {
 }
 
 STATUS_STATE=""
+STATUS_VIA=""
 STATUS_CAPPED=0
-STATUS_PARTIAL_NOTE="the Work status field needs GraphQL, which this session does not serve"
+status_items_rest() {
+  local pages="$WORK/status.rest" page=1 page_len url
+  printf '[]\n' >"$pages"
+  while :; do
+    url="repos/$REPO/issues?state=open&per_page=100"
+    ((page > 1)) && url+="&page=$page"
+    gh_read "$WORK/status.page" api "$url" || {
+      LAST_ERR="Work status: $LAST_ERR"
+      return 1
+    }
+    if ! page_len="$(jq -e 'if type == "array" then length else error end' "$WORK/status.page" 2>/dev/null)" ||
+      ! jq -cs '.[0] + [.[1][] | select(has("pull_request") | not)]' "$pages" "$WORK/status.page" >"$pages.next" 2>/dev/null; then
+      LAST_ERR="Work status: could not parse the open-issue pages"
+      return 1
+    fi
+    mv "$pages.next" "$pages"
+    ((page_len == 100)) || break
+    if ((page * 2 >= STATUS_PAGE_LIMIT)); then
+      STATUS_CAPPED=1
+      break
+    fi
+    page=$((page + 1))
+  done
+  jq -c --argjson m "$STATUS_MODEL" "$STATUS_DEFS"'
+    .[] | . as $n
+    | ([ .issue_field_values[]? | select((.issue_field_id | tostring) == ($m["field-id"] | tostring))
+         | $m.options[.single_select_option.id | tostring] // .single_select_option.name ][0]
+       | try mapped catch error("#\($n.number): \(.)")) as $v
+    | {number, title: ((.title // "") | gsub("[\\r\\n]+"; " ")), url: .html_url,
+       parent: ((.sub_issues_summary.total // 0) > (.sub_issues_summary.completed // 0)),
+       labels: ([.labels[]?.name] | effective($v)), status: status_label($v), since: null, events: []}
+  ' "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
+    local err
+    err="$(sed -n 's/^jq: error ([^)]*): //p' "$WORK/status.err" | head -n1)"
+    LAST_ERR="Work status: ${err:-could not parse the open-issue pages}"
+    return 1
+  }
+  STATUS_STATE=ok STATUS_VIA=rest
+}
+
 status_items() {
   [[ -n "$STATUS_STATE" ]] && return 0
   local pages="$WORK/status.pages"
@@ -811,15 +856,16 @@ status_items() {
   if [[ -n "$STATUS_JSON" ]]; then
     jq -c '.pages // []' "$STATUS_JSON" >"$pages"
   elif [[ "$TRANSPORT" == rest ]]; then
-    STATUS_STATE=rest
-    return 0
+    status_items_rest
+    return
   elif ! fetch_status_pages "$pages"; then
     graphql_blocked "$LAST_ERR" || {
       LAST_ERR="Work status: $LAST_ERR"
       return 1
     }
-    TRANSPORT=rest STATUS_STATE=rest
-    return 0
+    TRANSPORT=rest
+    status_items_rest
+    return
   fi
   local err
   err="$(body_error "$pages")"
@@ -844,8 +890,9 @@ status_items() {
     | {number, title: ((.title // "") | gsub("[\\r\\n]+"; " ")), url,
        parent: ((.subIssuesSummary.total // 0) > (.subIssuesSummary.completed // 0)),
        labels: ([.labels.nodes[]?.name] | effective($v)),
-       events: ([.labelEvents.nodes[]? | select(.createdAt != null)]
-                + [.fieldEvents.nodes | try synthetic catch error("#\($n.number): \(.)")])}
+       status: status_label($v),
+       since: (.fieldEvents.nodes | try state_since($v; $n.createdAt) catch error("#\($n.number): \(.)")),
+       events: [.labelEvents.nodes[]? | select(.createdAt != null)]}
   ' "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
     err="$(sed -n 's/^jq: error ([^)]*): //p' "$WORK/status.err" | head -n1)"
     LAST_ERR="Work status: ${err:-could not parse the open-issue pages}"
@@ -1042,7 +1089,6 @@ print_queues() {
   ((LABELS_CAPPED)) && echo "  PARTIAL: the label inventory reached its $LABEL_LIMIT-label cap; rows are not filtered to labels that exist"
   ((${#capped[@]})) && partial_labels "count reached the $COUNT_LIMIT-issue read cap; the true count may be higher" "${capped[@]}"
   ((${#unavailable[@]})) && partial_labels "count unavailable: $SEARCH_ZERO_NOTE" "${unavailable[@]}"
-  [[ "$STATUS_STATE" == rest ]] && echo "  PARTIAL: $STATUS_PARTIAL_NOTE; counts are by label alone"
   ((STATUS_CAPPED)) && echo "  PARTIAL: the open-issue read reached its $((STATUS_PAGE_LIMIT * 50))-issue cap; counts may be low"
   print_native_statuses
   echo
@@ -1118,7 +1164,8 @@ print_stuck() {
     echo
     return
   elif [[ "$TRANSPORT" == "rest" ]]; then
-    unreadable stuck "label events need GraphQL, which this session does not serve"
+    status_items || true
+    unreadable stuck "$([[ "$STATUS_VIA" == rest ]] && echo "Work status field" || echo label) events need GraphQL, which this session does not serve"
     return
   fi
   if ((${#STUCK_LABELS[@]} == 0)); then
@@ -1132,8 +1179,8 @@ print_stuck() {
       unreadable stuck "$LAST_ERR"
       return
     }
-    [[ "$STATUS_STATE" == rest ]] && {
-      unreadable stuck "label events need GraphQL, which this session does not serve"
+    [[ "$STATUS_VIA" == rest ]] && {
+      unreadable stuck "Work status field events need GraphQL, which this session does not serve"
       return
     }
     [[ "$STATUS_STATE" == ok ]] && by_status=true
@@ -1143,9 +1190,10 @@ print_stuck() {
   for label in "${STUCK_LABELS[@]}"; do
     if [[ "$by_status" == true ]]; then
       status_with_label "$label" | jq -c --arg l "$label" '
+        def fold: ascii_downcase;
         {number, title, label: $l, kind: "issue",
-         since: ([ .events[] | select(.__typename == "LabeledEvent" and (.label.name | ascii_downcase) == ($l | ascii_downcase))
-                   | .createdAt | fromdateiso8601 ] | max)}' >>"$items"
+         since: (if (.status // "" | fold) == ($l | fold) then .since | if . == null then null else fromdateiso8601 end
+                 else [ .events[] | select((.label.name | fold) == ($l | fold)) | .createdAt | fromdateiso8601 ] | max end)}' >>"$items"
     fi
     if [[ -n "$STUCK_JSON" ]]; then
       jq -c --arg l "$label" '.[$l] // []' "$STUCK_JSON" >"$pages" 2>/dev/null || {
@@ -1419,6 +1467,13 @@ print_decisions() {
       if [[ -n "$STATUS_JSON" ]]; then
         jq -c -s --argjson n "$number" 'first(.. | objects | select(has("data")) | .data.repository.issues.nodes[]? | select(.number == $n)
           | {number, title, url, body, comments: (.comments // [])})' "$WORK/status.pages" >"$WORK/dec.view"
+      elif [[ "$STATUS_VIA" == rest ]]; then
+        rest_paginate_array "$WORK/dec.comments" "repos/$REPO/issues/$number/comments?per_page=100" || {
+          unreadable decisions "#$number: $LAST_ERR"
+          return
+        }
+        jq -c --argjson n "$number" --slurpfile c "$WORK/dec.comments" 'first(.[] | select(.number == $n))
+          | {number, title, url: .html_url, body, comments: ($c[0] | map({body}))}' "$WORK/status.rest" >"$WORK/dec.view"
       else
         gh_read "$WORK/dec.view" issue view "$number" "${REPO_ARGS[@]}" --json number,title,url,body,comments || {
           unreadable decisions "#$number: $LAST_ERR"
@@ -1471,7 +1526,6 @@ print_decisions() {
 }
 
 decisions_status_partial() {
-  [[ "$STATUS_STATE" == rest ]] && echo "  PARTIAL: $STATUS_PARTIAL_NOTE; an issue parked only on the field is not shown"
   ((STATUS_CAPPED)) && echo "  PARTIAL: the open-issue read reached its $((STATUS_PAGE_LIMIT * 50))-issue cap; an issue parked only on the field past it is not shown"
   return 0
 }

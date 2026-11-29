@@ -2893,15 +2893,63 @@ assert_contains "status touches: a bot field event before field-events-since is 
   "$(printf '  2026-07-19  %9s%9s%9s%9s%9s%9s%22s' 0 0 0 0 1 0 1)"
 assert_contains "status touches: a lift whose bot apply was dropped has no wait" "$TOUCH_SINCE_SEC" "n=0, 1 with no apply event read"
 
+jq '(.pages[0].data.repository.issues.nodes[] | select(.number == 402) | .labelEvents.nodes)
+      = [{"__typename": "LabeledEvent", "createdAt": "2026-07-18T08:00:00Z", "label": {"name": "needs-human"}}]
+    | (.pages[0].data.repository.issues.nodes[] | select(.number == 404) | .fieldEvents.nodes)
+      = [{"__typename": "IssueFieldAddedEvent", "createdAt": "2026-07-05T08:00:00Z", "value": "agent-ready", "actor": {"__typename": "User", "login": "op-user"}, "issueField": {"fullDatabaseId": "48484079"}}]
+    | (.pages[0].data.repository.issues.nodes[] | select(.number == 405) | .createdAt) = "2026-07-01T08:00:00Z"' \
+  "$TMP/status.json" >"$TMP/status-ages.json"
+STATUS_AGES_S="$(section "$(run_status --status-json "$TMP/status-ages.json" --queue-labels "needs-triage,needs-human,agent-ready")" "== Stuck")"
+assert_contains "status stuck: a newer status-label event does not reset the field's age" "$STATUS_AGES_S" \
+  "  #402 issue  held on the field  (needs-human, 10d in stage)"
+assert_contains "status stuck: the ready state is dated by its field event" "$STATUS_AGES_S" "  #404 issue  agent-ready  (agent-ready, 15d in stage)"
+assert_contains "status stuck: a never-set field is dated from the issue's creation" "$STATUS_AGES_S" "  #405 issue  label only  (needs-triage, 19d in stage)"
+
 cp -R "$REST" "$TMP/rest-model"
-printf 'models:\n  issue-status:\n    field-id: 48484079\n    options:\n      "1": ready\n    labels:\n      ready:\n        - "status: ready"\n' \
-  >"$TMP/rest-model/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
+cat >"$TMP/rest-model/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json" <<'EOF'
+models:
+  issue-status:
+    field-id: 48484079
+    options:
+      "1": ready
+      "2": needs-owner-decision
+      "3": needs-human
+    labels:
+      ready:
+        - "status: ready"
+      needs-owner-decision:
+        - needs-owner-decision
+      needs-human:
+        - needs-human
+EOF
+cat >"$TMP/rest-model/$(rest_key "$R/issues?state=open&per_page=100").json" <<'EOF'
+[{"number": 50, "title": "Loop-lane telemetry: running per-lane status", "labels": []},
+ {"number": 52, "title": "a pull request", "pull_request": {"url": "x"}, "labels": [],
+  "issue_field_values": [{"issue_field_id": 48484079, "single_select_option": {"id": 1, "name": "ready"}}]},
+ {"number": 61, "title": "ready on the field", "html_url": "http://x/i/61", "labels": [],
+  "issue_field_values": [{"issue_field_id": 1, "single_select_option": {"id": 3, "name": "High"}},
+                         {"issue_field_id": 48484079, "single_select_option": {"id": 1, "name": "ready"}}]},
+ {"number": 62, "title": "parked on the field", "html_url": "http://x/i/62", "labels": [{"name": "status: ready"}],
+  "body": "Which store?\nRECOMMENDED: the field-only option.",
+  "issue_field_values": [{"issue_field_id": 48484079, "single_select_option": {"id": 2, "name": "needs-owner-decision"}}]},
+ {"number": 42, "title": "pick a store", "html_url": "http://x/i/42", "labels": [{"name": "needs-owner-decision"}],
+  "issue_field_values": [{"issue_field_id": 48484079, "single_select_option": {"id": 1, "name": "ready"}}]},
+ {"number": 4, "title": "c", "html_url": "http://x/i/4", "labels": [{"name": "needs-human"}],
+  "issue_field_values": [{"issue_field_id": 48484079, "single_select_option": {"id": 1, "name": "ready"}}]}]
+EOF
+printf '[]\n' >"$TMP/rest-model/$(rest_key "$R/issues/62/comments?per_page=100").json"
 OUT_REST_MODEL="$(MB_GH_FIXTURES="$TMP/rest-model" run_stub rest)"
-assert_contains "status rest: the label count still prints" "$(section "$OUT_REST_MODEL" "== Queues")" "status: ready            2"
-assert_contains "status rest: Queues says the field was unread" "$(section "$OUT_REST_MODEL" "== Queues")" \
-  "PARTIAL: the Work status field needs GraphQL, which this session does not serve; counts are by label alone"
-assert_contains "status rest: Parked says a field-only decision is not shown" "$(section "$OUT_REST_MODEL" "== Parked")" \
-  "PARTIAL: the Work status field needs GraphQL, which this session does not serve; an issue parked only on the field is not shown"
+REST_MODEL_Q="$(section "$OUT_REST_MODEL" "== Queues")"
+assert_contains "status rest: queue counts come from the field, not the label filter" "$REST_MODEL_Q" "status: ready            3"
+assert_contains "status rest: a decision on the field counts" "$REST_MODEL_Q" "needs-owner-decision     1"
+assert_contains "status rest: a hold label with another field state counts nothing" "$REST_MODEL_Q" "needs-human              0"
+assert_not_contains "status rest: no PARTIAL for an unread field" "$REST_MODEL_Q" "PARTIAL"
+REST_MODEL_P="$(section "$OUT_REST_MODEL" "== Parked")"
+assert_contains "status rest: a decision only on the field is parked" "$REST_MODEL_P" "#62 parked on the field"
+assert_contains "status rest: the field-only decision carries its RECOMMENDED line" "$REST_MODEL_P" "RECOMMENDED: the field-only option."
+assert_not_contains "status rest: a decision label alone parks nothing" "$REST_MODEL_P" "#42 pick a store"
+assert_contains "status rest: Stuck names the field events it cannot read" "$(section "$OUT_REST_MODEL" "== Stuck")" \
+  "UNREADABLE: Work status field events need GraphQL, which this session does not serve"
 assert_not_contains "status rest: with no model there is no Work status line" "$(section "$OUT_REST" "== Queues")" "Work status"
 
 LIVE_ST="$TMP/gql-status-live"
