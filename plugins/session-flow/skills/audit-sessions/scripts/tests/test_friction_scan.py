@@ -412,6 +412,64 @@ def test_hook_denial_with_no_next_call_keeps_the_fields_empty():
     assert block["events"][0]["next_tool"] is None
 
 
+OBSERVER_TEXT = (
+    "<tool_use_error>The session-flow observer, a side reviewer beside this session, flagged this. "
+    "It is not the person's instruction.\n> instruction: six writes in one call.</tool_use_error>"
+)
+
+
+def test_an_observer_flag_is_keyed_as_its_own_cause_not_a_rule():
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add(call("t1", "Bash", command="gh pr merge 1"))
+    scan.add(
+        denial_record(OBSERVER_TEXT, kind="permission-rule", decision=None, use_id="t1")
+    )
+    assert [friction_scan.event_key(e) for e in scan.events] == ["denied/observer"]
+    assert scan.counts == {("main", "denied/observer"): 1}
+
+
+def test_a_rule_denial_without_the_observer_lead_stays_a_rule():
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add(call("t1", "Bash", command="git branch -D old"))
+    scan.add(
+        denial_record(
+            "Error: Permission to use Bash has been denied.",
+            kind="permission-rule",
+            decision=None,
+            use_id="t1",
+        )
+    )
+    assert [friction_scan.event_key(e) for e in scan.events] == ["denied/rule"]
+
+
+def reply_after(text: str) -> list[str]:
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("main", None)
+    scan.add(
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+    )
+    scan.typed_turn("thanks", None, correction=False)
+    return [e["kind"] for e in scan.events]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "PR merged.\n\n**Needs you**: None. Nothing is waiting on you.",
+        "Done. Nothing's waiting on you.",
+        "All green; nothing waiting on you right now.",
+    ],
+)
+def test_a_reply_saying_nothing_is_waiting_on_you_is_not_a_handoff(text):
+    assert reply_after(text) == []
+
+
+def test_a_reply_saying_a_step_is_waiting_on_you_is_a_handoff():
+    assert reply_after("The approval step is waiting on you.") == ["handoff"]
+
+
 def test_next_tool_is_read_per_file_and_only_for_hook_denials():
     scan = hook_denial_scan()
     scan.start_file("sub", "a")

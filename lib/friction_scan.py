@@ -4,8 +4,9 @@
 `FrictionScan` sees every record session_record.py reads, main transcript first, then each subagent, and
 keeps one event per friction moment:
 
-- `denied`: a tool call refused by the classifier, a hook, a permission rule, or the person
-  (`cause`); a stream-json `result` record's `permission_denials` count once per tool call.
+- `denied`: a tool call refused by the classifier, a hook, a permission rule, the session-flow
+  observer, or the person (`cause`); a stream-json `result` record's `permission_denials` count
+  once per tool call.
   A hook-block denial also carries `next_tool` (the next tool call in the same transcript file, `None`
   when none follows) and `next_ok` (whether that call succeeded, `None` while unknown).
 - `prompt-approved`: a call the person approved at a permission prompt.
@@ -47,7 +48,8 @@ ASK_RE = re.compile(
 HANDOFF_RE = re.compile(
     r"\b((you('ll| will)? )?need to (run|paste|apply|approve|merge|click)|please (run|paste|apply|approve|merge|click)|"
     r"run (this|these|it|the (following|command|script)) yourself|your step\b|paste (this|it|the following) into|"
-    r"(in|from) your (own )?(terminal|shell)|on your side|you('ll| will)? have to (run|do)|waiting on you|"
+    r"(in|from) your (own )?(terminal|shell)|on your side|you('ll| will)? have to (run|do)|"
+    r"(?<!nothing )(?<!nothing is )(?<!nothing's )waiting on you|"
     r"needs? your (approval|review|action))"
     r"|`!\s?[\w./~-]",
     re.I,
@@ -69,6 +71,9 @@ CONFLICT_COMMAND_RE = re.compile(
     r"(?:\s+(?:-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|[^\s\"'])\S*|-[pP]|--(?:git-dir|work-tree|namespace|config-env)\s+\S+"
     r"|--(?!(?:git-dir|work-tree|namespace|config-env)\s)[\w-]+(?:=\S+)?))*\s+"
     r"(?:merge|rebase|pull|cherry-pick|revert|am|stash\s+(?:pop|apply))(?![\w-])"
+)
+OBSERVER_FLAG = (
+    "The session-flow observer, a side reviewer beside this session, flagged this."
 )
 PERF_COUNTS = ("tool_waits_gt5m", "polling_calls", "ci_wait_calls", "merge_conflicts")
 # Older transcripts carry the legacy MultiEdit tool: https://code.claude.com/docs/en/permissions#read-and-edit
@@ -403,6 +408,8 @@ class FrictionScan:
             if not self._first(use_id, "denied"):
                 return
             self.denied_ids.add(use_id)
+            if OBSERVER_FLAG in text[:200]:
+                permission.update(cause="observer", reason=None)
             event = self._event(
                 "denied",
                 ts,
