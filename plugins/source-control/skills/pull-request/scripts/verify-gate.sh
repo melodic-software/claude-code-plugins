@@ -134,7 +134,7 @@ failing_names() {
       } else if ($0 ~ /^(FAILED|ERROR) /) {
         n = $0; sub(/^[A-Z]+ /, "", n)
         p = 0
-        for (j = 1; j <= length(n); j++) if (substr(n, j, 1) == "]") p = j
+        if ((s = index(n, " - ")) > 0 && (b = index(n, "[")) > 0 && b < s && (c = index(substr(n, b), "]")) > 0) p = b + c - 1
         if ((i = index(substr(n, p + 1), " - ")) > 0) { i += p; d = substr(n, i + 3); n = substr(n, 1, i - 1) }
       } else if ($0 ~ /^[ \t]*--- FAIL:/) {
         n = $0; sub(/^[ \t]*--- FAIL: */, "", n); sub(/ \(.*$/, "", n)
@@ -149,6 +149,7 @@ failing_names() {
         n = $0; sub(/^[ \t]*Failed /, "", n); sub(/ \[.*$/, "", n)
       } else if ($0 ~ /^[ \t]*(✖|✕|×)( |$)/) {
         n = $0; sub(/^[ \t]*(✖|✕|×) */, "", n); sub(/ \([0-9.]+ ?m?s\)$/, "", n)
+        if (n == "failing tests:") next
       } else next
       if (n == "") n = "<unnamed>"
       gsub(/\t/, " ", n)

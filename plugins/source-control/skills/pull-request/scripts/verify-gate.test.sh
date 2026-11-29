@@ -169,14 +169,13 @@ cat >"$RR/exit.sh" <<'EOF'
 echo boom
 exit "$(cat code.txt)"
 EOF
+cp "$SCRIPT_DIR"/verify-gate-samples/*.txt "$RR/"
 cat >"$RR/formats.sh" <<'EOF'
+cat go-test.txt pester.txt node-spec.txt node-tap.txt
 cat <<'OUT'
 FAILED tests/test_x.py::test_y - AssertionError: boom
-    --- FAIL: TestGo (0.00s)
 FAIL npm-deps (exit 1). Reproduce: bash scripts/setup-env.sh --node
-  [-] Pester.It 12ms (10ms|2ms)
   Failed Ns.Class.Method [5 ms]
-✖ node spec test (1.5ms)
 not ok 9 - todo thing # TODO later
 OUT
 exit 1
@@ -235,7 +234,7 @@ assert_eq "the helpers form records the names, not the details" "method names|fa
 
 run_at "$C2" "$C1" bash formats.sh >/dev/null 2>&1
 assert_eq "each known runner form yields its test name, and a TAP TODO is not a failure" \
-  "Ns.Class.Method|Pester.It|TestGo|node spec test|npm-deps (exit 1)|tests/test_x.py::test_y" \
+  "Ns.Class.Method|Pester.It|TestGo|node spec test|node spec test|node spec test|npm-deps (exit 1)|tests/test_x.py::test_y" \
   "$(sed -n 's/^failing //p' "$READY_VERIFY_DIR/$C2" | paste -sd '|' -)"
 
 run_at "$C2" "$C1" bash exit.sh >/dev/null 2>&1
@@ -349,6 +348,10 @@ probe pytest-dash-id 'echo "FAILED t.py::test_x[a - b] - mise not trusted"; exit
   'echo "FAILED t.py::test_x[a - c] - AssertionError"; exit 1' bash t.sh
 assert_exit "pytest ids that differ after a ' - ' inside the brackets record fail" 3 "$PROBE_RC"
 assert_contains "the whole parameter id is the name" "$PROBE_OUT" "head only: t.py::test_x[a - c]"
+
+probe pytest-bracket-detail 'echo "FAILED t.py::test_x - assert [1] == [2]"; echo "FAILED t.py::test_y[p] - KeyError: [\"a\"]"; exit 1' \
+  'echo "FAILED t.py::test_x - assert [1] == [3]"; echo "FAILED t.py::test_y[p] - KeyError: [\"b\"]"; exit 1' bash t.sh
+assert_exit "brackets in a pytest failure detail do not change the compared name" 0 "$PROBE_RC"
 
 probe duration-swallow 'echo "error: 3 m"; exit 1' 'echo "error: 9 m"; exit 1' bash t.sh
 assert_exit "a number followed by a spaced unit is not normalized as a duration" 3 "$PROBE_RC"
