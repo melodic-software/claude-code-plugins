@@ -175,7 +175,8 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   comments each case's with and without scores and the run link on the PR. That comment is the
   case's before-score for the next PR only when the PR stays merged; a reverted PR's comment says
   it was reverted, and the before-score stays the one from before it. A FAIL is a loss, and reverts the PR, when it scores at or below its no-plugin baseline arm or
-  below the case's before-score, and a second run at the same head confirms that drop. The before-score is the newest score for that case at or before
+  below the case's before-score by at least two runs' worth (2 divided by the run count, 0.40 at
+  `runs: 5`), so one unlucky run never reverts. The before-score is the newest score for that case at or before
   the merge's parent: a compare record's before arm, or a suite run whose score the issue or PR it
   governs quotes with its run link, taken with the same graders. A case the PR adds or whose
   graders it changes has no comparable before-score and is judged against the no-plugin arm alone;
