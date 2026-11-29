@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/intake-triage/admit.mjs .github/scripts/intake-triage/size-split.mjs .github/actions/resolve-config/admission-rules.json .github/actions/resolve-config/resolve-config.mjs .github/scripts/work-unblock/label-unblocked.mjs
+# test-scope: .github/scripts/intake-triage/admit.mjs .github/scripts/intake-triage/size-split.mjs .github/actions/resolve-config/admission-rules.json .github/actions/resolve-config/resolve-config.mjs .github/scripts/work-unblock/label-unblocked.mjs .github/actions/resolve-config/read-status.mjs .github/scripts/lib/admission-record.mjs
 """The gate's own-agent trust rule (`babysit_verify_evidence._trusted_spec`)
 takes the filings intake admission admits (ADR 0111): an issue an identity in
 `own-agents.identities` wrote, no other account edited, carrying exactly one
@@ -418,6 +418,73 @@ class ARunStoppedOverTheScanCap(unittest.TestCase):
                 self.assertEqual(fake.tokens[read], {"GH_TOKEN": "actions-token"})
 
 
+STATUS_FIELD = 503
+CUTOFF = "2026-11-10T02:30:00Z"
+STATUS_CONFIG = (
+    f"{CONFIG}  issue-status:\n"
+    f"    field-id: {STATUS_FIELD}\n"
+    f'    field-events-since: "{CUTOFF}"\n'
+)
+
+
+def status_set(
+    actor: dict[str, Any] | None,
+    value: str = "agent-ready",
+    at: str = AFTER,
+    kind: str = "IssueFieldChangedEvent",
+    field: int = STATUS_FIELD,
+) -> dict[str, Any]:
+    key = "newValue" if kind == "IssueFieldChangedEvent" else "value"
+    return field_event(actor, kind, field) | {key: value, "createdAt": at}
+
+
+class AStopOnWorkStatusFieldStorage(unittest.TestCase):
+    """With `models.issue-status`, a listed human's Work status set to
+    agent-ready resets the stop, and agent-ready label adds count only before
+    `field-events-since`, as admission reads them through statusEvents."""
+
+    def capped(self, field: list[dict[str, Any]], labels: list[Any]) -> bool:
+        trusted, _ = judge(
+            config=STATUS_CONFIG,
+            comments=[stop_comment()],
+            events=[field_event(APP), *field],
+            issue_events=labels,
+        )
+        return not trusted
+
+    def test_a_listed_humans_later_field_set_lifts_the_stop(self) -> None:
+        for kind in ("IssueFieldAddedEvent", "IssueFieldChangedEvent"):
+            with self.subTest(kind):
+                self.assertIs(self.capped([status_set(HUMAN, kind=kind)], []), False)
+
+    def test_a_field_set_that_does_not_reset_leaves_the_stop(self) -> None:
+        for why, event in {
+            "a listed human's set before the stop": status_set(HUMAN, at=BEFORE),
+            "the lanes App's set": status_set(APP),
+            "an outsider's set": status_set(OUTSIDER),
+            "a bot using a listed id": status_set({**HUMAN, "__typename": "Bot"}),
+            "a set to another state": status_set(HUMAN, value="ready"),
+            "a set of another field": status_set(HUMAN, field=OTHER_FIELD),
+            "a removal": status_set(HUMAN, kind="IssueFieldRemovedEvent"),
+        }.items():
+            with self.subTest(why):
+                self.assertIs(self.capped([event], []), True)
+
+    def test_a_label_add_counts_only_before_the_cutoff(self) -> None:
+        self.assertIs(self.capped([], [ready_added(AFTER)]), True)
+        late = STATUS_CONFIG.replace(CUTOFF, "2026-11-10T04:00:00Z")
+        trusted, _ = judge(
+            config=late, comments=[stop_comment()], issue_events=[ready_added(AFTER)]
+        )
+        self.assertIs(trusted, True)
+
+    def test_label_storage_reads_no_status_field(self) -> None:
+        trusted, _ = judge(
+            comments=[stop_comment()], events=[field_event(APP), status_set(HUMAN)]
+        )
+        self.assertIs(trusted, False)
+
+
 class OnlyTheListedIdentitiesCount(unittest.TestCase):
     def test_with_no_list_the_lanes_app_alone_counts(self) -> None:
         self.assertIs(judge(rules={"task-list": "- [ ] "})[0], True)
@@ -753,6 +820,84 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
                 self.assertEqual(js, expected, "admission")
                 gate = ve.patch_cap_stopped(
                     comments, events, frozenset({HUMAN_ID}), APP_ID
+                )
+                self.assertEqual(gate, expected, "the gate")
+
+    def test_both_read_the_same_patch_cap_stop_on_field_storage(self) -> None:
+        cases = {
+            "a human's later field set": ([status_set(HUMAN)], [], False),
+            "a human's earlier field set": ([status_set(HUMAN, at=BEFORE)], [], True),
+            "the App's later field set": ([status_set(APP)], [], True),
+            "an outsider's later field set": ([status_set(OUTSIDER)], [], True),
+            "a later set to another state": (
+                [status_set(HUMAN, value="ready")],
+                [],
+                True,
+            ),
+            "a later set of another field": (
+                [status_set(HUMAN, field=OTHER_FIELD)],
+                [],
+                True,
+            ),
+            "a human's label add before the cutoff": (
+                [],
+                [ready_added("2026-11-10T02:15:00Z")],
+                False,
+            ),
+            "a human's label add after the cutoff": ([], [ready_added(AFTER)], True),
+        }
+        root = ADMIT.parents[2]
+        script = (
+            f"import {{ patchCapStopped }} from {json.dumps(ADMIT.as_uri())};"
+            " import { statusEvents } from"
+            f" {json.dumps((root / 'actions/resolve-config/read-status.mjs').as_uri())};"
+            f" import {{ fieldEvents }} from {json.dumps(RESOLVE_CONFIG.as_uri())};"
+            " import { personAdmissions } from"
+            f" {json.dumps((root / 'scripts/lib/admission-record.mjs').as_uri())};"
+            " const { cases, humans, app, config } = JSON.parse(process.argv[1]);"
+            " const people = new Set(humans); const out = [];"
+            " for (const [nodes, events] of cases) {"
+            "   const github = async (method) => method === 'GET' ? events"
+            "     : { data: { repository: { issue: { timelineItems: { nodes } } } } };"
+            "   const rows = await fieldEvents(github, 'o/r', 7);"
+            "   const seen = await statusEvents({ github, repository: 'o/r', number: 7,"
+            "     config, fieldEvents: async () => rows });"
+            "   const sets = personAdmissions(rows, { fieldId: config['field-id'],"
+            "     humans: people }).map(({ at }) => at);"
+            "   out.push(patchCapStopped([COMMENT], seen, people, app, sets));"
+            " }"
+            " console.log(JSON.stringify(out));"
+        ).replace("COMMENT", json.dumps(stop_comment()))
+        config = {
+            "field-id": STATUS_FIELD,
+            "field-events-since": CUTOFF,
+            "labels": {"agent-ready": ["agent-ready"], "ready": ["status: ready"]},
+        }
+        payload = {
+            "cases": [case[:2] for case in cases.values()],
+            "humans": [HUMAN_ID],
+            "app": APP_ID,
+            "config": config,
+        }
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", script, json.dumps(payload)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        status = {"id": STATUS_FIELD, "since": ve._event_time(CUTOFF)}
+        for (why, (nodes, events, expected)), js in zip(
+            cases.items(), json.loads(proc.stdout), strict=True
+        ):
+            with self.subTest(why):
+                self.assertEqual(js, expected, "admission")
+                gate = ve.patch_cap_stopped(
+                    [stop_comment()],
+                    events,
+                    frozenset({HUMAN_ID}),
+                    APP_ID,
+                    nodes,
+                    status,
                 )
                 self.assertEqual(gate, expected, "the gate")
 

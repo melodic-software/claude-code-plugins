@@ -3170,7 +3170,8 @@ agent filed. The merge gate trusts the filing admission admits, read live at eac
 identity on main's `own-agents` list wrote it, no other account edited its body, it carries exactly
 one well-formed `source: <producer>` label, its Size field holds small or medium, last set by a
 listed human or the lanes App, and no run's patch stopped over the scan job's size cap
-(`scan-refused-patch`) since a listed human last added `agent-ready`. A filing short of any of these reads `verify:untrusted-spec`, and a
+(`scan-refused-patch`) since a listed human last set Work status to `agent-ready` (or, before
+`field-events-since`, added the `agent-ready` label). A filing short of any of these reads `verify:untrusted-spec`, and a
 failed read `verify:unreadable`. github-actions[bot] never counts as an own-agent identity, even if
 the list names it, and comments still count only when a listed human wrote them.
 A lanes App filing intake briefed and no one vetoed is spec too (owner's standing rule):
