@@ -1020,17 +1020,6 @@ jobs:
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}
 
-      - name: Run zizmor
-        id: zizmor
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh zizmor {0}
-        run: scripts/run-zizmor.sh
-
       - name: Check every inlined rate-limit floor matches its reader contract
         id: loop_lane_floor_drift
         continue-on-error: true
@@ -1496,7 +1485,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
           CHECK_RESULTS: |
-            zizmor=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.zizmor.outcome }}
             loop-lane-floor-drift=${{ steps.loop_lane_floor_drift.outcome }}
             org-repo-tokens=${{ steps.org_repo_tokens.outcome }}
             conformance-registry=${{ steps.conformance_registry.outcome }}
@@ -1549,6 +1537,18 @@ jobs:
         uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
+
+  pr-audit-workflows:
+    name: PR Audit Workflows
+    needs: [select-tests]
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
+    permissions:
+      contents: read
+    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
+    with:
+      runner: ubuntu-24.04
+      paths: .
+      fail-on-severity: low
 
   lint-repo-tree:
     name: Lint Repo Tree
@@ -3322,6 +3322,7 @@ jobs:
       - mark-lanes
       - select-tests
       - lint-repo
+      - pr-audit-workflows
       - lint-repo-tree
       - lint-shell
       - check-plugins
@@ -5874,9 +5875,11 @@ jobs:
             | del(.["prove-formatting"])
             | to_entries
             | map(.key as $lane | .value.result as $r
-                | if $r == "skipped" and $s.result == "success"
-                    and ($lane | test("^(test-[a-z]+|lint-shell|check-tests)$"))
-                    and ($s.outputs["run_" + ($lane | sub("^(test|lint)-"; "") | gsub("-"; "_"))] == "false")
+                | (if $lane == "pr-audit-workflows" then "workflows"
+                    elif ($lane | test("^(test-[a-z]+|lint-shell|check-tests)$")) then $lane | sub("^(test|lint)-"; "") | gsub("-"; "_")
+                    else null end) as $row
+                | if $r == "skipped" and $s.result == "success" and $row != null
+                    and $s.outputs["run_" + $row] == "false"
                   then "success" else $r end)
             | join(" ")' <<<"$LANES")
           if [ -z "$results" ]; then
