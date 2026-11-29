@@ -15,7 +15,7 @@ jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED
 
 REASON='BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor'
-EVENT_SET_REASON='pass the same `--event` list on every wait: each different event set opens another subscription'
+EVENT_SET_REASON='pass the same `--event` list on every wait: each different event set opens another subscription, and each account has a limited number.'
 NL=$'\n'
 
 bg() {
