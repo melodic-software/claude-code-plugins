@@ -67,7 +67,7 @@ tacit pass.
 extension list `scripts/code-extensions.txt` admits 43 extensions, and `scripts/code-shebang.ere`
 admits extensionless sh, bash, dash, zsh, node and python3 scripts; `change-shape.py` proves 18 of
 the extensions and `commented-out-code.py` 14, and their union is 18. The 25 neither backend reads,
-`.awk .c .cc .cpp .csproj .css .editorconfig .go .h .hpp .htm .html .java .jsonc .kt .lua .props
+`.awk .c .cc .cpp .csproj .css .editorconfig .go .h .hpp .htm .html .java .jsonc .kt .lua .props <!-- portability-ok: R6 lists the shared extension set, not a stack default -->
 .psd1 .rb .rs .scss .sql .targets .tmpl .xml`, and the extensionless scripts, reach triage normally and then
 have **no** applicable tier-0 or tier-1 proof, so every deletion and rename in them is a proposal.
 Say so in the report rather than reporting those files as clean: a file nothing could prove is not
