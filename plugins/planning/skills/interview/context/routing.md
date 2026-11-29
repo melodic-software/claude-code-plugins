@@ -10,8 +10,10 @@ is small, ship it" exit.
 A change whose diff is quick to review and cheap to retry skips the interview (SKILL.md "What
 this skill does NOT do"). Work that fails either test is interview-first,
 and an effort too big and too foggy for one session is reached from here, never first
-(`/planning:wayfind` sends a cold start back to this skill). When the interview is invoked on one, say so in one line and recommend
-just doing it: build it, then review the diff and align on it there. The user can still ask for the
+(`/planning:wayfind` sends a cold start back to this skill). When the interview is invoked on one,
+first read the two printed indexes as SKILL.md "Step 1. Survey before you ask" opens, then say so in
+one line and recommend just doing it: build it, then review the diff and align on it there. Any
+choice that recommendation makes (what retries, which default) cites the matching index rows. The user can still ask for the
 interview, and then it runs as usual.
 
 Which stage or skill the work goes to next, and why, is route choice, and its one home is
