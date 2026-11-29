@@ -133,6 +133,19 @@ if [[ $rc -ne 0 && "$out" == *"ORPHANED FIXTURE"*"stray.md.txt"* ]]; then ok "a 
 rm -rf "$repo"
 
 mk_repo repo
+mkdir -p "$repo/plugins/p/evals/case-c" "$repo/plugins/p/evals/fixtures/pages/sub"
+printf 'bash ../fixtures/stage-pages.sh\n' >"$repo/plugins/p/evals/case-c/scaffold.sh"
+printf 'cp -R "../fixtures/pages" pages\n' >"$repo/plugins/p/evals/fixtures/stage-pages.sh"
+printf 'x\n' >"$repo/plugins/p/evals/fixtures/pages/one.md"
+printf 'x\n' >"$repo/plugins/p/evals/fixtures/pages/sub/two.md"
+if run_check "$repo" >/dev/null; then ok "every file under a fixture directory a seeder copies wholesale passes --check"; else fail "wholesale-copied directory wrongly flagged: $(run_check_out "$repo")"; fi
+printf 'cp "../fixtures/pages/one.md" one.md\n' >"$repo/plugins/p/evals/fixtures/stage-pages.sh"
+out="$(run_check_out "$repo")"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"ORPHANED FIXTURE"*"pages/sub/two.md"* && "$out" != *"pages/one.md is"* ]]; then ok "a seeder naming one file under a directory consumes only that file"; else fail "per-file directory reference consumed siblings: rc=$rc out='$out'"; fi
+rm -rf "$repo"
+
+mk_repo repo
 mkdir -p "$repo/plugins/p/evals/case-b" "$repo/plugins/p/skills/s/evals/fixtures/cfg"
 printf 'au_copy cfg/test_plugin_case.py test_plugin_case.py\n' >"$repo/plugins/p/evals/case-b/scaffold.sh"
 printf 'x\n' >"$repo/plugins/p/skills/s/evals/fixtures/cfg/test_plugin_case.py"
