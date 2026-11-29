@@ -2192,18 +2192,25 @@ class RecordLift(unittest.TestCase):
                 self.assertEqual(not read_demotion().active, lifts)
 
     CULPRIT = "4" * 40
+    SECOND_CULPRIT = "5" * 40
     BEFORE_RECORD = "c" * 40
     ACK_AT = f"repos/{REPO}/contents/scripts/silent-revert-acknowledged.txt?ref="
     CULPRIT_LINE = (
         f"\n- Pull request: https://github.com/owner/repo/pull/5 (commit `{CULPRIT}`)"
     )
+    COMMITS_ANSWER = json.loads(
+        (
+            pathlib.Path(__file__).parent / "fixtures/commits/until_per_page_1.json"
+        ).read_text(encoding="utf-8")
+    )
 
     def acknowledged(self, gh: GhFake, at_tip: Any, at_record: Any = 404) -> None:
         """The ack file at main's tip and at main when the record was filed:
-        its text, or an HTTP status."""
+        its text, or an HTTP status. main when the record was filed is the
+        captured commits answer naming `BEFORE_RECORD`."""
         gh.rest[
             f"repos/{REPO}/commits?sha={FIX_MERGE}&until=2026-10-12T09:59:59Z&per_page=1"
-        ] = [{"sha": self.BEFORE_RECORD}]
+        ] = [self.COMMITS_ANSWER[0] | {"sha": self.BEFORE_RECORD}]
         for ref, text in ((FIX_MERGE, at_tip), (self.BEFORE_RECORD, at_record)):
             gh.rest[self.ACK_AT + ref] = (
                 text if isinstance(text, int) else RawText(text)
@@ -2236,6 +2243,30 @@ class RecordLift(unittest.TestCase):
                 self.assertIn(
                     ["api", self.ACK_AT + FIX_MERGE], [c[:2] for c in gh.calls]
                 )
+
+    def test_a_canary_record_lifts_only_once_every_culprit_is_newly_acknowledged(
+        self,
+    ) -> None:
+        line = (
+            f"\n- Pull request: https://github.com/owner/repo/pull/5 (commit "
+            f"`{self.CULPRIT}`), https://github.com/owner/repo/pull/6 (commit "
+            f"`{self.SECOND_CULPRIT}`)"
+        )
+        first = f"{self.CULPRIT}  #5 whitespace-only reformat\n"
+        both = first + f"{self.SECOND_CULPRIT}  #6 whitespace-only reformat\n"
+        for name, at_tip, at_record, lifts in (
+            ("both acknowledged since the record", both, 404, True),
+            ("only one acknowledged", first, 404, False),
+            ("one already acknowledged when the record was filed", both, first, False),
+        ):
+            with self.subTest(name):
+                gh = self.fake(CANARY_BODY + line, lift_answer())
+                self.acknowledged(gh, at_tip, at_record)
+                result = read_demotion()
+                if lifts:
+                    self.lifted(result, "2026-10-12T10:00:00Z")
+                else:
+                    self.assertEqual(result.reason, "#9 open")
 
     def test_a_non_canary_record_never_reads_the_acknowledgments(self) -> None:
         gh = self.fake(REVERT_BODY + self.CULPRIT_LINE, lift_answer())
