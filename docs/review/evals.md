@@ -143,7 +143,7 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   and one whose compare run cannot start, because the org API key is off or compare mode refuses
   the PR, where the run that follows decides it as "The session that merged the PR" below says (owner decision).
   Any other cut keeps its compare run before merge. One suite run
-  on the default branch, scoped to the affected cases, follows; a rename's run uses `runs: 3`.
+  on the default branch, scoped to the affected cases, follows at `runs: 5`.
   For a judged case, the dispatching session posts the
   record by hand under [Graders](#graders).
 - Only the compare run's own record that it cannot start counts. A run that passes its
@@ -175,7 +175,8 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   comments each case's with and without scores and the run link on the PR. That comment is the
   case's before-score for the next PR only when the PR stays merged; a reverted PR's comment says
   it was reverted, and the before-score stays the one from before it. A FAIL is a loss, and reverts the PR, when it scores at or below its no-plugin baseline arm or
-  below the case's before-score. The before-score is the newest score for that case at or before
+  below the case's before-score by more than the run's floor (the smallest change it could detect,
+  below). The before-score is the newest score for that case at or before
   the merge's parent: a compare record's before arm, or a suite run whose score the issue or PR it
   governs quotes with its run link, taken with the same graders. A case the PR adds or whose
   graders it changes has no comparable before-score and is judged against the no-plugin arm alone;
