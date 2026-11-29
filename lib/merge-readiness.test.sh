@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-verify/resolve-pr.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json
+# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json
 
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -169,13 +169,13 @@ jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "integration" | .status 
 check acme/widgets 42 --auto
 assert_eq "no verdict, a check still running, --auto -> the wait has not started, BLOCKED no-verify-pass" \
   "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
-resolve_pr() {
+merge_holds() {
   node --input-type=module -e 'const value = (await import(process.argv[2]))[process.argv[3]];
-    console.log(typeof value === "function" ? value(...process.argv.slice(4)) : value);' resolve-pr "$LIB_DIR/../.github/scripts/pr-verify/resolve-pr.mjs" "$@"
+    console.log(typeof value === "function" ? value(...process.argv.slice(4)) : [value].flat().join(" "));' merge-holds "$LIB_DIR/../.github/scripts/pr-merge/merge-holds.mjs" "$@"
 }
 HELD_CAP="$HOOK_DIR/fixtures/annotations-ci-status-held.json"
 CI_ID="$(jq -r '.check_runs[0].id' "$HOOK_DIR/fixtures/check-runs-ci-status.json")"
-MISSING="$(resolve_pr verifyMissingLine 42 abc123)"
+MISSING="$(merge_holds verifyMissingLine 42 abc123)"
 DNM="$(jq -r '.annotations[] | select(.message | startswith("check-contract: ")) | .message' "$HELD_CAP")"
 ci_failed() { jq '.check_runs[0].conclusion = "failure"' "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"; }
 held_notes() {
@@ -192,11 +192,22 @@ pv_held() {
 pv_held 2099-01-01T00:00:00Z
 check acme/widgets 42
 assert_eq "CI Status failing only on its pr-verify hold for this head, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
-pv_held 2099-01-01T00:00:00Z "$(resolve_pr verifyNotPassedLine 42 abc123 failure)"
+pv_held 2099-01-01T00:00:00Z "$(merge_holds verifyNotPassedLine 42 abc123 failure)"
 jq '.combined_status | .state = "failure" | .statuses += [.statuses[0] + {context: "pr-verify", state: "failure"}] | .total_count += 1' \
   "$LIB_DIR/../.github/scripts/pr-verify/fixtures/status-api.json" >"$FIX/status.json"
 check acme/widgets 42
 assert_eq "CI Status held on a failed pr-verify status, no verdict artifact -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+for state in $(merge_holds VERIFY_STATES); do
+  pv_held 2099-01-01T00:00:00Z "$(merge_holds verifyNotPassedLine 42 abc123 "$state")"
+  check acme/widgets 42
+  assert_eq "CI Status held on a pr-verify $state line, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+done
+EXIT_LINE="$(jq -r '[.annotations[].message | select(startswith("Process completed with exit code "))] | first' "$HELD_CAP")"
+pv_held 2099-01-01T00:00:00Z
+held_notes "$MISSING" "$EXIT_LINE"
+check acme/widgets 42
+assert_eq "the pr-verify hold beside a second step's bare exit -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_contains "a second failed step -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
 pv_held 2026-01-01T00:00:00Z
 check acme/widgets 42
 assert_eq "CI Status held on pr-verify past the wait -> BLOCKED not-ready, a failing check" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
@@ -207,7 +218,7 @@ jq .annotations "$HELD_CAP" >"$FIX/annotations_$CI_ID.json"
 check acme/widgets 42
 assert_eq "CI Status failing on the captured do-not-merge and contract lines -> BLOCKED not-ready, never the verdict wait" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
 assert_contains "a real CI Status failure -> named as failing" "$OUT" "Failing checks: CI Status"
-for line in "$(resolve_pr verifyMissingLine 42 0123456789abcdef0123456789abcdef01234567)" "$(resolve_pr verifyMissingLine 7 abc123)"; do
+for line in "$(merge_holds verifyMissingLine 42 0123456789abcdef0123456789abcdef01234567)" "$(merge_holds verifyMissingLine 7 abc123)"; do
   pv_held 2099-01-01T00:00:00Z "$line"
   check acme/widgets 42
   assert_eq "a pr-verify hold line for another head or pull request -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
@@ -305,7 +316,7 @@ assert_exit "a FAIL from a run that is not pr-verify -> ignored, READY past the 
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 ci_failed
-held_notes "$(resolve_pr verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
+held_notes "$(merge_holds verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
 check "$REAL_REPO" "$REAL_PR"
 assert_eq "CI Status held on a pr-verify failure with a FAIL at the head -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
 pv_trusted_review() {
@@ -334,6 +345,31 @@ pv_fail
 touch "$FIX/artifacts_error"
 check "$REAL_REPO" "$REAL_PR"
 assert_exit "a failed FAIL-index read -> UNCHECKED" 3 "$RC"
+RERUN_WAIT="CI Status still fails on its hold for a pr-verify pass at its head $REAL_SHA"
+for at in 2099-01-01T00:00:00Z 2026-01-01T00:00:00Z; do
+  pv_real "$at"
+  pv_fail
+  pv_pass $((FAIL_RUN + 1)) 600
+  ci_failed
+  held_notes "$(merge_holds verifyMissingLine "$REAL_PR" "$REAL_SHA")"
+  check "$REAL_REPO" "$REAL_PR"
+  if [[ "$at" == 2099-* ]]; then
+    assert_eq "CI Status held on pr-verify after a PASS at the head, inside the wait -> BLOCKED no-verify-pass, CI Status's re-run" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+    assert_contains "a PASS awaiting CI Status's re-run -> says so" "$OUT" "$RERUN_WAIT"
+    assert_contains "a PASS awaiting CI Status's re-run -> names the pass" "$OUT" "pr-verify passed $REAL_SHA; that re-runs CI Status"
+  else
+    assert_eq "CI Status held on pr-verify after a PASS, past the wait -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+    assert_contains "a PASS past the wait -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
+  fi
+done
+pv_real 2099-01-01T00:00:00Z
+pv_fail
+pv_trusted_review APPROVED
+ci_failed
+held_notes "$(merge_holds verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
+check "$REAL_REPO" "$REAL_PR"
+assert_eq "CI Status held on a pr-verify FAIL a trusted approval lifted, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+assert_contains "a lifted FAIL awaiting CI Status's re-run -> names who approved" "$OUT" "amy approved this head from the trusted-actor list, which lifts the FAIL; that re-runs CI Status"
 
 DRAFT_STEP="Note a draft"
 EARLY_RUN="$(jq -r --arg at "$FAIL_AT" '[.workflow_runs[] | select(.created_at < $at) | .id] | first' "$CAP/pr-require-checks-runs.json")"

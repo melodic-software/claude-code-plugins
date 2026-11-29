@@ -647,6 +647,20 @@ _mg_pv_fetch() {
   fi
   MG_OUT="none"
 }
+_mg_verify_waited() {
+  local done_at=""
+  [[ -n "$_mg_running" ]] || done_at="${_mg_done_at:-}"
+  _mg_waited=""
+  [[ ! "$done_at" =~ ^[0-9]+$ ]] || _mg_waited=$(($(date +%s) - done_at))
+}
+_mg_verify_rerun_wait() {
+  _mg_verify_waited
+  [[ -n "$_mg_waited" ]] && ((_mg_waited >= MG_VERIFY_WAIT_S)) && return 0
+  _mg_refuse_merge no-verify-pass \
+    "BLOCKED: ${MG_REPO}#${MG_NUM}'s CI Status still fails on its hold for a pr-verify pass at its head ${_mg_sha}, so this merge is refused (--auto and merge-queue requests included)." \
+    "$1; that re-runs CI Status, which then reads the head's pr-verify success. With CI Status still holding $((MG_VERIFY_WAIT_S / 60)) minutes after the head's last check finished, this reads as a failing check." \
+    "Wait for CI Status to re-run on ${_mg_sha}, then retry."
+}
 _mg_verify() {
   local pv_res pv_status pv_ta=""
   _mg_pv_wanted || return 0
@@ -655,7 +669,11 @@ _mg_verify() {
   pv_status="${pv_res%%$'\n'*}"
   [[ "$pv_res" == *$'\n'* ]] && pv_ta="${pv_res#*$'\n'}"
   case "$pv_status" in
-    skip | pass) return 0 ;;
+    skip) return 0 ;;
+    pass)
+      [[ "${1-}" != held ]] || _mg_verify_rerun_wait "pr-verify passed ${_mg_sha}"
+      return 0
+      ;;
     fail)
       # The merge queue's own lift for a FAIL:
       # https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-merge/merge-holds.mjs
@@ -668,6 +686,7 @@ _mg_verify() {
       | group_by(.user.id) | map(max_by(.submitted_at // "") | select(.state == "APPROVED") | .user.login) | sort | join(", ")' \
         <<<"${_mg_reviews:-[]}")" || approvers=""
       if [[ -n "$approvers" ]]; then
+        [[ "${1-}" != held ]] || _mg_verify_rerun_wait "pr-verify failed ${_mg_sha}, and $approvers approved this head from the trusted-actor list, which lifts the FAIL"
         _mg_notices+=("pr-verify failed ${_mg_sha}; $approvers approved this head from the trusted-actor list, which lifts the FAIL as the merge queue does.")
         return 0
       fi
@@ -676,11 +695,9 @@ _mg_verify() {
         "The merge queue removes a PR at a head pr-verify failed, and each removal rebuilds every entry behind it. A PR that leaves the queue unmerged is reported to the user, not re-enqueued."
       ;;
     none)
-      local done_at="" now
-      [[ -n "$_mg_running" ]] || done_at="${_mg_done_at:-}"
-      now="$(date +%s)"
-      if [[ "$done_at" =~ ^[0-9]+$ ]] && ((now - done_at >= MG_VERIFY_WAIT_S)); then
-        _mg_notices+=("pr-verify has no verdict at ${_mg_sha}, $(((now - done_at) / 60)) minutes after its last check finished, past the $((MG_VERIFY_WAIT_S / 60))-minute wait, so this merge goes ahead without one; a lanes App pull request still needs a pass in the merge queue.")
+      _mg_verify_waited
+      if [[ -n "$_mg_waited" ]] && ((_mg_waited >= MG_VERIFY_WAIT_S)); then
+        _mg_notices+=("pr-verify has no verdict at ${_mg_sha}, $((_mg_waited / 60)) minutes after its last check finished, past the $((MG_VERIFY_WAIT_S / 60))-minute wait, so this merge goes ahead without one; a lanes App pull request still needs a pass in the merge queue.")
         return 0
       fi
       _mg_refuse_merge no-verify-pass \
@@ -904,7 +921,7 @@ merge_readiness::check() {
 
   _mg_running="$_mg_pending"
   ((${MG_AUTO:-0})) && _mg_pending=""
-  ! _mg_held_for_verify || _mg_verify
+  ! _mg_held_for_verify || _mg_verify held
   _mg_nonreq_line=""
   [[ -n "$_mg_nonreq" ]] &&
     _mg_nonreq_line="Failing checks that the base branch's rules do not require (not blocking, because this PR changes a workflow or action definition file and each one's run loaded the base branch's copy of this repository's workflows, so it may not run the fix yet): $_mg_nonreq"
