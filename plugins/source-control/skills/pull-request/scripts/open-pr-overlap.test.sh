@@ -75,7 +75,7 @@ out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
 assert_eq "a PR with more files than the read returned lists nothing on stdout" "" "$out"
 assert_contains "it is named on stderr as partial" "$(cat "$TEST_TMPDIR/err")" "partial: #20157 lists 2 of its 300 files"
 
-respond '[range(1000) as $i | .[1] | .number = $i | .files = []]'
+respond '.[1] | .files = [] | [limit(1000; repeat(.))]'
 out=$(bash "$SCRIPT" --dir "$REPO" --base main 2>"$TEST_TMPDIR/err")
 assert_contains "a list as long as the limit is named partial" "$(cat "$TEST_TMPDIR/err")" "partial: only the newest 1000 open pull requests were read"
 
