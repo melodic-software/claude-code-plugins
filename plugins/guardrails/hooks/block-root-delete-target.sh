@@ -214,6 +214,11 @@ rdt_block() {
         'BLOCKED: decoded text (base64 -d, base32 -d, basenc -d, xxd -r or [Convert]::FromBase64String) is run as a command, by a shell, eval, source, Invoke-Expression or a substitution in command position, so this guard cannot read what would run.' \
         'Fix: decode to a file, read it, and run the commands it holds as commands of their own.'
       ;;
+    eval-subst)
+      printf -v msg '%s\n' \
+        'BLOCKED: eval runs the output of a command substitution this guard cannot read: it reads only one echo, printf or cat of a here-doc or here-string whose text the shell does not expand, so a delete inside it cannot be ruled out.' \
+        "Fix: run the commands themselves instead of through eval \"\$(...)\", or print them from literal text, such as a cat <<'EOF' here-doc."
+      ;;
     encoded-unreadable)
       printf -v msg '%s\n' \
         'BLOCKED: this -EncodedCommand is not a literal base64 string of UTF-16LE text this guard can read (printable ASCII, tab and line breaks), so a delete inside it cannot be ruled out.' \
@@ -2003,6 +2008,97 @@ rdt_parse_words() {
   rdt_parse "$text"
 }
 
+# shellcheck disable=SC2329  # invoked from rdt_check_segment
+rdt_eval_check() {
+  local j w dec=0 hit=0
+  local -a q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"}) ev=()
+  rdt_parse_words "$1"
+  for ((j = $1; j < n; j++)); do
+    w="${words[j]}"
+    if [[ "${q0[j]:-0}" == 2 && "$w" != \$\(\(* && ("$w" == \$\(*\) || "$w" == '`'*'`') ]]; then
+      rdt_eval_out "$w" || rdt_block "eval-subst"
+      w="${RDT_EV_OUT:1}"
+      while [[ "$w" == *$'\n' ]]; do w="${w%$'\n'}"; done
+      [[ "$RDT_EV_OUT" == e* ]] && dec=1
+      hit=1
+    elif [[ -z "$w" ]] && ((${q0[j]:-0} == 1)); then
+      w="\\"
+    fi
+    ev+=("$w")
+  done
+  ((hit)) && rdt_shell_prog "${ev[*]}" "$dec"
+  return 0
+}
+
+# shellcheck disable=SC2329  # invoked from rdt_eval_check
+rdt_eval_out() {
+  local b="$1" rdt_ev_n=0 rdt_text_out="" rdt_hd_at=0
+  RDT_EV_OUT=""
+  if [[ "$b" == \$\(* ]]; then
+    b="${b:2:${#b}-3}"
+  else
+    b="${b:1:${#b}-2}"
+    [[ "$b" != *\\* ]] || return 1
+  fi
+  hook::bash_parse_segments_shfmt "$b" rdt_eval_seg 1 || return 1
+  ((rdt_ev_n == 1)) || return 1
+  case "$RDT_EV_OUT" in
+    x) rdt_block "eval-too-long" ;;
+    [et]*) hook::_c_locale rdt_ev_expands "$b" && return 1 ;;
+    h*) hook::_c_locale rdt_ev_heredoc "$b" "${RDT_EV_OUT:1}" || return 1 ;;
+    *) return 1 ;;
+  esac
+  return 0
+}
+
+# shellcheck disable=SC2329  # the hook::bash_parse_segments_shfmt callback of rdt_eval_out
+rdt_eval_seg() {
+  rdt_ev_n=$((rdt_ev_n + 1))
+  rdt_text_class "$@"
+  RDT_EV_OUT="$rdt_text_out"
+}
+
+# shellcheck disable=SC2329  # invoked from rdt_eval_out through hook::_c_locale
+rdt_ev_heredoc() {
+  local b="$1" k="${2%%:*}" e s u
+  local -a hdb=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"})
+  [[ "$k" == 0 && ${#hdb[@]} == 1 ]] || return 1
+  e="${hdb[k]}"
+  s="${e%% *}"
+  e="${e#* }"
+  u="${e%% *}"
+  e="${e#* }"
+  rdt_ev_expands "${b:0:s}${b:u}" && return 1
+  [[ "${e%% *}" == 1 || "${b:s:u-s}" != *[\$\`]* ]] || return 1
+  RDT_IX_BODIES=()
+  rdt_ix_slice "$b" "$k"
+  RDT_EV_OUT="t${RDT_IX_BODIES[0]-}"
+}
+
+# shellcheck disable=SC2329  # invoked from rdt_eval_out and rdt_ev_heredoc
+rdt_ev_expands() {
+  local s="$1" c q="" i
+  case "$s" in
+    *[\$\`\{\*\?]* | *\[*) ;;
+    *) return 1 ;;
+  esac
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    if [[ "$q" == "'" ]]; then
+      [[ "$c" == "'" ]] && q=""
+      continue
+    fi
+    case "$c" in
+      '$' | '`' | '{' | '*' | '?' | '[') return 0 ;;
+      \\) i=$((i + 1)) ;;
+      '"') if [[ -z "$q" ]]; then q='"'; else q=""; fi ;;
+      "'") [[ -n "$q" ]] || q="'" ;;
+      *) ;;
+    esac
+  done
+  return 1
+}
+
 # shellcheck disable=SC2329  # invoked from rdt_segment, the hook::bash_parse_segments callback
 rdt_check_segment() {
   local rdt_depth=$((rdt_depth + 1))
@@ -2304,7 +2400,7 @@ rdt_check_segment() {
   fi
 
   if [[ "$base" == "eval" ]] && ((i + 1 < n)); then
-    rdt_parse_words "$((i + 1))"
+    rdt_eval_check "$((i + 1))"
     return 0
   fi
 
