@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-scope: plugins/source-control/.claude-plugin/plugin.json
 
 set -uo pipefail
 
@@ -8,8 +7,8 @@ SEAM="$SCRIPT_DIR/gh.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../scripts/test-helpers.sh"
+# shellcheck source=hook-test-helpers.sh
+source "$SCRIPT_DIR/hook-test-helpers.sh"
 unset SOURCE_CONTROL_GH
 export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
@@ -73,7 +72,7 @@ assert_exit "unset SOURCE_CONTROL_GH: the call reaches the gh on PATH" 97 "$?"
 out=$(SOURCE_CONTROL_GH="$TEST_TMPDIR/no-such-gh" PATH="$FAILING_PATH" probe call api user 2>&1)
 assert_exit "SOURCE_CONTROL_GH naming no command: the call falls back to the gh on PATH" 97 "$?"
 assert_eq "SOURCE_CONTROL_GH naming no command: one warning names the setting" \
-  "source-control: SOURCE_CONTROL_GH=$TEST_TMPDIR/no-such-gh is not an executable command; using gh" "$out"
+  "gh-reads: SOURCE_CONTROL_GH=$TEST_TMPDIR/no-such-gh is not an executable command; using gh" "$out"
 
 PATH="$EMPTY_PATH" probe present
 assert_exit "no gh anywhere: gh_present fails though gh is a function" 1 "$?"
@@ -93,4 +92,4 @@ assert_contains "unset SOURCE_CONTROL_PR_EVENT_TYPES: the default set holds the 
 out=$(SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.review.submitted.v1 "$BASH" "$PROBE" "$SEAM" event-types)
 assert_eq "SOURCE_CONTROL_PR_EVENT_TYPES: replaces the default set" "com.github.pull_request.review.submitted.v1" "$out"
 
-[[ $FAILED -eq 0 ]] || exit 1
+[[ $FAIL -eq 0 ]] || exit 1

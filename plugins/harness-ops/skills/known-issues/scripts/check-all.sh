@@ -26,8 +26,13 @@ Exit  : 0  every row was attempted; a row whose lookup failed is a FETCH_FAILED
         1  no snapshot in the output directory
         2  bad argument, gh or jq missing, or no output directory could be resolved
         3  stopped early on a rate limit: the first lookup whose gh error names
-           a rate limit ends the run's GitHub requests, and that row and every
-           later one is a RATE_LIMITED row in the results file
+           a rate limit, or that the gh seam held (exit 75), ends the run's
+           GitHub requests, and that row and every later one is a
+           RATE_LIMITED row in the results file
+
+gh runs through lib/gh.sh: SOURCE_CONTROL_GH=reads routes reads through
+lib/gh-reads.sh (call log, conditional requests, shared rate-limit cool-down);
+unset or gh runs plain gh; a path runs that command.
 EOF
   exit 0
 fi
@@ -80,12 +85,16 @@ if [[ $PRINT_ONLY -eq 1 ]]; then
   exit 0
 fi
 
-for tool in gh jq; do
-  command -v "$tool" >/dev/null 2>&1 || {
-    echo "ERROR: $tool is required to re-check issues but is not on PATH" >&2
-    exit 2
-  }
-done
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh" || exit 2
+gh_present || {
+  echo "ERROR: gh is required to re-check issues but is not on PATH" >&2
+  exit 2
+}
+command -v jq >/dev/null 2>&1 || {
+  echo "ERROR: jq is required to re-check issues but is not on PATH" >&2
+  exit 2
+}
 
 SNAPSHOT="$OUT_DIR/registry-snapshot.tsv"
 OUT="$OUT_DIR/check-all-results.tsv"
@@ -117,8 +126,9 @@ while IFS=$'\t' read -r number repo tracked || [[ -n "$number" ]]; do
     continue
   fi
   result=$(gh issue view "$number" --repo "$repo" --json state,stateReason,closedAt 2>"$GH_ERR")
+  rc=$?
   cat "$GH_ERR" >>"$LOG"
-  if [[ -z "$result" ]] && grep -qi 'rate limit' "$GH_ERR"; then
+  if [[ $rc -eq 75 ]] || { [[ -z "$result" ]] && grep -qi 'rate limit' "$GH_ERR"; }; then
     limited_at=$n
     echo "RATE_LIMITED (stopping: no later row is sent to GitHub)" >>"$LOG"
     printf '%s\t%s\t%s\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"

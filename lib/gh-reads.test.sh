@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/source-control/.claude-plugin/plugin.json
-# test-scope: plugins/source-control/lib/fixtures/gh-reads/200.txt plugins/source-control/lib/fixtures/gh-reads/304.txt
+# test-scope: lib/fixtures/gh-reads/*
 
 set -uo pipefail
 
@@ -10,8 +9,8 @@ READS="$SCRIPT_DIR/gh-reads.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../scripts/test-helpers.sh"
+# shellcheck source=hook-test-helpers.sh
+source "$SCRIPT_DIR/hook-test-helpers.sh"
 unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN GH_HOST
 export SOURCE_CONTROL_GH=reads
 
@@ -196,8 +195,8 @@ printf ratelimit >"$STUB/mode"
 RESET=$((now + 120)) probe api repos/acme/app/pulls/7 >/dev/null 2>"$TEST_TMPDIR/err"
 assert_exit "primary rate limit: the caller sees gh's failure" 1 "$?"
 read -r until _ <"$ST/cooldown"
-if ((until >= now + 121 && until <= now + 123)); then pass "primary rate limit: the cool-down runs to the answer's reset"; else
-  fail "primary rate limit: the cool-down runs to the answer's reset" "$((now + 121))" "$until"
+if ((until >= now + 121 && until <= now + 123)); then ok "primary rate limit: the cool-down runs to the answer's reset"; else
+  bad "primary rate limit: the cool-down runs to the answer's reset: expected $((now + 121)), got $until"
 fi
 assert_eq "primary rate limit: logged as rate limited" 403-ratelimited "$(log_field 1 5)"
 : >"$STUB/calls"
@@ -226,15 +225,15 @@ probe pr view 8 -R acme/app >/dev/null 2>&1
 assert_eq "an OWNER/REPO -R is github.com's, so the cool-down holds it" "" "$(cat "$STUB/calls")"
 printf ratelimit >"$STUB/mode"
 RESET=$((now + 120)) probe api --hostname ghe.example.com repos/acme/app/pulls/9 >/dev/null 2>&1
-assert_file_exists "a limit on another host: its own cool-down file" "$ST/cooldown-ghe.example.com"
+if [[ -e "$ST/cooldown-ghe.example.com" ]]; then ok "a limit on another host: its own cool-down file"; else bad "a limit on another host: its own cool-down file: missing $ST/cooldown-ghe.example.com"; fi
 
 fresh
 now=$(date -u +%s)
 printf secondary >"$STUB/mode"
 RETRY=30 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 read -r until _ <"$ST/cooldown"
-if ((until >= now + 30 && until <= now + 32)); then pass "secondary limit with Retry-After: the cool-down lasts the Retry-After"; else
-  fail "secondary limit with Retry-After: the cool-down lasts the Retry-After" "$((now + 30))" "$until"
+if ((until >= now + 30 && until <= now + 32)); then ok "secondary limit with Retry-After: the cool-down lasts the Retry-After"; else
+  bad "secondary limit with Retry-After: the cool-down lasts the Retry-After: expected $((now + 30)), got $until"
 fi
 
 fresh
@@ -245,7 +244,7 @@ touch -d '2 days ago' "$ST/gh-etag/stale"
 seq 20001 >"$LOG"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_file_absent "upkeep: a cached answer unused for 24 h is removed" "$ST/gh-etag/stale"
-assert_file_exists "upkeep: a recent cached answer stays" "$ST/gh-etag/recent"
+if [[ -e "$ST/gh-etag/recent" ]]; then ok "upkeep: a recent cached answer stays"; else bad "upkeep: a recent cached answer stays: missing $ST/gh-etag/recent"; fi
 assert_eq "upkeep: a log past 20000 lines keeps its newest 10000, then this call's line" 10001 "$(wc -l <"$LOG" | tr -d ' ')"
 assert_eq "upkeep: the kept lines are the newest" 10002 "$(head -1 "$LOG")"
 
@@ -262,7 +261,7 @@ if dash_bin=$(type -P dash); then
   assert_eq "fallback, a shell older than bash 4: plain gh with the arguments unchanged" "api repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
   assert_file_absent "fallback, a shell older than bash 4: no call log" "$LOG"
 else
-  skip_case "fallback, a shell older than bash 4" "dash is not installed"
+  echo "skip: fallback, a shell older than bash 4 (dash is not installed)"
 fi
 
-[[ $FAILED -eq 0 ]] || exit 1
+[[ $FAIL -eq 0 ]] || exit 1
