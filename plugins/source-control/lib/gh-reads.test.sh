@@ -90,8 +90,9 @@ assert_eq "reads: the caller gets the body without the headers" "$BODY" "$out"
 assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, used and reset" \
   "probe.sh rest repos/acme/app/pulls/7 200 store core 1722 1795975242" \
   "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9}' "$LOG")"
-assert_eq "reads: the state folder and cache entry are this account's only" "700 600" \
-  "$(stat -c %a "$ST") $(stat -c %a "$ST"/gh-etag/*)"
+assert_eq "reads: the state folder and cache entry are this account's only" \
+  "$ST $ST/gh-etag" "$(find "$ST" "$ST/gh-etag" -maxdepth 0 -perm 700 | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "reads: every cache entry is 600" "" "$(find "$ST/gh-etag" -type f ! -perm 600)"
 
 : >"$STUB/calls"
 out=$(probe api repos/acme/app/pulls/7 2>&1)
