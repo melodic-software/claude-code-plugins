@@ -2,6 +2,6 @@
   "name": "post-merge-demotion-alert",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node ../../../scripts/node-test.mjs"
   }
 }

@@ -2,6 +2,6 @@
   "name": "pr-review-main",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node ../../../scripts/node-test.mjs"
   }
 }

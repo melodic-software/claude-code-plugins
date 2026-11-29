@@ -2,6 +2,6 @@
   "name": "maintenance-tidy-code-upkeep",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node ../../../scripts/node-test.mjs"
   }
 }

@@ -2,7 +2,7 @@
   "name": "work-unblock",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node ../../../scripts/node-test.mjs"
   },
   "dependencies": {
     "resolve-config": "file:../../actions/resolve-config"
