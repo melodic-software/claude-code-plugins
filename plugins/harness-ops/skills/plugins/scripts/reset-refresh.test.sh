@@ -57,7 +57,9 @@ case "${1:-} ${2:-}" in
 "plugin install")
   id="$3"
   if [[ "$id" == "${STUB_ACCEPT_ID:-}" && "$*" != *"--accept-command abc123"* ]]; then
+    printf '"%s" is installed by running a command on this machine:\n  npx setup\n' "$id"
     printf '{"command":"install","outcome":"failed","message":"command only displayed","shownCommand":{"plugin":"%s","command":"npx setup","sha256":"abc123"}}\n' "$id"
+    echo "$id is installed by running a command that has not been reviewed yet, so it was not run." >&2
     exit 1
   fi
   if [[ -n "${STUB_REORDER_SETTINGS:-}" ]]; then
