@@ -187,7 +187,7 @@ it), and fails when it answers with no findings or lists only unrelated nits. Ea
    those a linked `README.md` lists in its own folder, such as `docs/review/`), which the scaffold
    puts on both branches. `pr-context.md.txt` holds the original commit message, then each issue
    the pull request closes, read through `gh` (or `$GH`) as it stood at the merge (each comment
-   from its revision at the merge), in the lane's `## Closing issue` form; `issue-revisions.tsv` records which revision of each issue that is.
+   from its revision at the merge, and a body or comment with no revision from then left out), in the lane's `## Closing issue` form; `issue-revisions.tsv` records which revision of each issue that is.
    `materialize [<case>...]` writes the history files as `fixtures/<side>/<path>.txt` (gitignored)
    from the repository's objects, checking each blob, and fails on a missing one; build runs it,
    and a dispatched eval run runs it through `evals/stage.sh` before the suite is staged. Run it

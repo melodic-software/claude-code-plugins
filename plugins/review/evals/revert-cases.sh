@@ -40,9 +40,9 @@
 # build and refresh read the issues the original closes through $GH (default gh) and write each
 # one as the lane's wrapper does, at its revision when the original merged: the body from the
 # newest edit at or before the merge, the title before any later rename, and the OWNER and
-# MEMBER comments posted by then, each from its newest edit at or before the merge (a comment
-# edited after the merge with no earlier revision is left out). issue-revisions.tsv records
-# which revision each came from.
+# MEMBER comments posted by then, each from its newest edit at or before the merge. A body or
+# comment edited after the merge with no earlier revision is left out. issue-revisions.tsv
+# records which revision each came from.
 #
 # A revert is a commit whose subject starts "revert:" or "revert(<scope>):", or whose body has a
 # "This reverts commit <sha>" line. Its original is that sha, else the newest earlier commit whose
@@ -87,19 +87,23 @@ ISSUES_JQ='
   def cap($n): (. // "") | .[0:$n];
   def as_of($at): first(.userContentEdits.nodes[]? | select(.editedAt <= $at)) // null;
   def edited_after($at): any(.userContentEdits.nodes[]?; .editedAt > $at);
+  def body_at($at): as_of($at) as $was
+    | if $was then ($was.diff // .body) elif edited_after($at) then null else .body end;
   .data.repository.pullRequest as $pr
   | (if $pr.mergedAt == null then error("the pull request has no merge time") else $pr.mergedAt end) as $at
   | $pr.closingIssuesReferences.nodes // [] | map(select(. != null))[]
   | as_of($at) as $edit
+  | body_at($at) as $body
   | (first(.timelineItems.nodes[]? | select(.createdAt > $at)) // null) as $rename
   | [.comments.nodes[]? | select(.createdAt <= $at and (.authorAssociation | IN("OWNER", "MEMBER")))] as $posted
   | [$posted[] | select(edited_after($at))] as $later
-  | [$posted[] | as_of($at) as $was
-     | if $was then .body = ($was.diff // .body) elif edited_after($at) then empty else . end] as $kept
+  | [$posted[] | body_at($at) as $was | select($was != null) | .body = $was] as $kept
   | "\(.repository.nameWithOwner)#\(.number)" as $id
   | if $record then
       [$id, $at,
-       (if $edit then "body edit \($edit.editedAt)" else "body unedited" end),
+       (if $edit then "body edit \($edit.editedAt)"
+        elif $body == null then "body left out, edited after the merge with no earlier revision"
+        else "body unedited" end),
        (if $rename then "title before rename \($rename.createdAt)" else "title current" end),
        "comments \($kept | length) of \(.comments.nodes | length)"
        + (if $later == [] then "" else ", \($later | length) edited after the merge" end)] | join("\t")
@@ -107,7 +111,7 @@ ISSUES_JQ='
       "", "## Closing issue \($id)"
     else
       "", "## Closing issue \($id): \(($rename.previousTitle // .title) | cap(300))",
-      "", (($edit.diff // .body) | cap(20000)),
+      ($body | values | "", cap(20000)),
       ($kept[] | "", "### Comment by \(.author.login // "unknown") (\(.authorAssociation))", "", (.body | cap(4000)))
     end'
 

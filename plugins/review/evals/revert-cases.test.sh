@@ -263,6 +263,15 @@ expect "$(($(has "known only as edited after it" "$context") == 0))" \
 expect "$(has "comments 1 of 4, 2 edited after the merge" "$(cat "$case_dir/fixtures/issue-revisions.tsv")")" \
   "refresh records the comments edited after the merge"
 
+jq '.data.repository.pullRequest.mergedAt = "2026-10-01T00:00:00Z"' "$HERE/fixtures/revert-cases-issues.json" >"$ANSWER"
+(cd "$REPO" && bash "$CASES" refresh "$B" "$D" revert-2-add-x >/dev/null)
+context="$(cat "$case_dir/fixtures/pr-context.md.txt")"
+expect "$(has "## Closing issue melodic-software/claude-code-plugins#6604: Concise skills rollout" "$context")" \
+  "refresh keeps the heading of an issue whose body has no revision from before the merge"
+expect "$(($(has "Part of #6476" "$context") == 0))" "refresh leaves out a body with no revision from before the merge"
+expect "$(has "#6604${T}2026-10-01T00:00:00Z${T}body left out, edited after the merge with no earlier revision${T}" \
+  "$(cat "$case_dir/fixtures/issue-revisions.tsv")")" "refresh records the body it left out"
+
 printf '#!/usr/bin/env bash\nexit 1\n' >"$WORK/gh-fail"
 chmod +x "$WORK/gh-fail"
 (cd "$REPO" && GH="$WORK/gh-fail" bash "$CASES" build "$F" "$G" tweak-y) 2>/dev/null
