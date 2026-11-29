@@ -1,4 +1,7 @@
 import asyncio
+import base64
+import copy
+import functools
 import io
 import json
 import os
@@ -18,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import elevenlabs  # noqa: E402
 import narrate  # noqa: E402
+import openai_voice  # noqa: E402
 
 SCRIPT = (
     "First line of the script.\nSecond line, with a comma.\n\nThird paragraph — last."
@@ -252,6 +256,25 @@ class Chain(unittest.TestCase):
         )
         self.assertEqual((set(a.calls), b.calls), ({"x"}, ["y"]))
 
+    def test_a_voice_list_tries_the_backup_voice_before_the_next_backend(self):
+        def first_fails(script, out_dir, voice, timeout):
+            if voice == "cedar":
+                raise narrate.Unavailable("voice rejected")
+            return Fake()(script, out_dir, voice, timeout)
+
+        nxt = Fake()
+        backends = {"o": backend("o", first_fails), "b": backend("b", nxt)}
+        self.assertEqual(
+            self.run_chain(["o", "b"], backends, voices={"o": " cedar, marin "}), 0
+        )
+        v = self.voice_json()
+        self.assertEqual((v["backend"], v["voice"]), ("o", "marin"))
+        self.assertEqual(
+            [(a["voice"], a["status"]) for a in v["attempts"]],
+            [("cedar", "unavailable"), ("marin", "ok")],
+        )
+        self.assertEqual(nxt.calls, [], "the next backend never ran")
+
 
 class PaidTimeouts(unittest.TestCase):
     """A paid backend that passes the chain timeout goes to the next backend at once: no retry of a billed call, and
@@ -280,7 +303,7 @@ class PaidTimeouts(unittest.TestCase):
         return code, [(a["backend"], a["status"]) for a in attempts], slept, nxt.calls
 
     def test_an_openai_socket_timeout_is_one_request_then_the_next_backend(self):
-        b = narrate.openai_backend({"OPENAI_API_KEY": "sk-test"})
+        b = narrate.openai_backend({"OPENAI_API_KEY": "sk-test"}, "gpt-4o-mini-tts")
         for error in (
             TimeoutError("timed out"),
             urllib.error.URLError(TimeoutError("timed out")),
@@ -381,18 +404,109 @@ class PaidTimeouts(unittest.TestCase):
         )
 
 
+CAPTURED = json.loads(
+    (HERE / "fixtures" / "realtime-events.json").read_text(encoding="utf-8")
+)
+
+
+def realtime_reply(pcm, transcript):
+    """The captured gpt-realtime-2.1-mini success stream, with its audio and transcript deltas carrying pcm and
+    transcript instead; every other event, field and the event order stay as the service sent them."""
+    events = copy.deepcopy(CAPTURED["success"])
+    audio = [e for e in events if e["type"] == "response.output_audio.delta"]
+    said = [e for e in events if e["type"] == "response.output_audio_transcript.delta"]
+    half = len(pcm) // 2 // 2 * 2
+    audio[0]["delta"] = base64.b64encode(pcm[:half]).decode()
+    audio[-1]["delta"] = base64.b64encode(pcm[half:]).decode()
+    for i, e in enumerate(said):
+        e["delta"] = transcript if i == 0 else ""
+    return events
+
+
+def captured_error(**error):
+    """The captured invalid-voice stream, its error event's fields replaced by the given ones."""
+    events = copy.deepcopy(CAPTURED["invalid_voice"])
+    events[-1]["error"].update(error)
+    return events
+
+
+def captured_done(status):
+    """The captured success stream cut at its response.done, with that response's status replaced."""
+    events = copy.deepcopy(CAPTURED["success"])
+    events[-1]["response"]["status"] = status
+    return events
+
+
+class FakeAiohttp(types.ModuleType):
+    """Stands in for aiohttp: records the URL, headers and client events, and answers the given server events."""
+
+    def __init__(self, reply=(), handshake_status=None, connect_error=False, delay=0.0):
+        super().__init__("aiohttp")
+        self.reply, self.delay = list(reply), delay
+        self.urls, self.headers, self.sent = [], [], []
+
+        class ClientError(Exception):
+            pass
+
+        class WSServerHandshakeError(ClientError):
+            def __init__(self, status):
+                super().__init__(f"handshake {status}")
+                self.status = status
+
+        self.ClientError = ClientError
+        self.WSServerHandshakeError = WSServerHandshakeError
+        self.ClientConnectorError = type("ClientConnectorError", (ClientError,), {})
+        self.WSMsgType = types.SimpleNamespace(TEXT="text", CLOSED="closed")
+        fake = self
+
+        class Socket:
+            async def __aenter__(self):
+                if handshake_status:
+                    raise WSServerHandshakeError(handshake_status)
+                if connect_error:
+                    raise fake.ClientConnectorError("connection refused")
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+            async def send_json(self, event):
+                fake.sent.append(event)
+
+            async def __aiter__(self):
+                if fake.delay:
+                    await asyncio.sleep(fake.delay)
+                for event in fake.reply:
+                    yield types.SimpleNamespace(type="text", data=json.dumps(event))
+
+        class ClientSession:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+            def ws_connect(self, url, headers, max_msg_size):
+                fake.urls.append(url)
+                fake.headers.append(headers)
+                return Socket()
+
+        self.ClientSession = ClientSession
+
+
 class OpenAIRequest(unittest.TestCase):
-    """The openai backend's request, with urlopen replaced by a recorder that answers 0.1 s of silent PCM."""
+    """The openai backend end to end through main(): urlopen and aiohttp are replaced, nothing reaches the network."""
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.script = self.dir / "script.txt"
         self.script.write_text("Hi there.", encoding="utf-8")
-        self.sent = []
+        self.posts = []
+        self.aiohttp = FakeAiohttp(realtime_reply(bytes(4800), "Hi there."))
 
-    def fake(self, req, timeout):
-        self.sent.append(req)
+    def fake_urlopen(self, req, timeout):
+        self.posts.append(req)
         return io.BytesIO(bytes(4800))
 
     def main(self, *args):
@@ -400,8 +514,14 @@ class OpenAIRequest(unittest.TestCase):
         env["OPENAI_API_KEY"] = "sk-test"
         with (
             mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.dict(sys.modules, {"aiohttp": self.aiohttp}),
             mock.patch.object(narrate, "scan_script", lambda text, extra=(): []),
-            mock.patch("urllib.request.urlopen", self.fake),
+            mock.patch.object(
+                narrate,
+                "run_chain",
+                functools.partial(narrate.run_chain, sleep=lambda s: None),
+            ),
+            mock.patch("urllib.request.urlopen", self.fake_urlopen),
         ):
             code = narrate.main(
                 [
@@ -410,50 +530,46 @@ class OpenAIRequest(unittest.TestCase):
                     "--out",
                     str(self.dir / "out"),
                     "--backend-chain",
-                    "openai",
+                    "openai,command",
+                    "--command",
+                    "false",
                     "--allow-paid-voice",
                     *args,
                 ]
             )
         voice = json.loads((self.dir / "out" / "voice.json").read_text("utf-8"))
-        return code, voice
+        return code, voice, [(a["backend"], a["status"]) for a in voice["attempts"]]
 
-    def test_with_no_options_set_the_body_is_byte_identical_to_the_pre_option_request(
+    def test_the_speech_model_body_with_no_instructions_is_byte_identical_to_the_old_request(
         self,
     ):
-        """A pin: the literal is the body the backend sent before the options existed."""
-        for unset in (
-            [],
-            [
-                "--openai-model",
-                "${user_config.openai_model}",
-                "--openai-voice",
-                " ",
-                "--openai-instructions",
-                "${user_config.openai_instructions}",
-            ],
-        ):
-            with self.subTest(args=unset):
-                self.sent.clear()
-                code, voice = self.main(*unset)
-                self.assertEqual(code, 0)
-                self.assertEqual(
-                    self.sent[0].data,
-                    b'{"model": "gpt-4o-mini-tts", "input": "Hi there.", '
-                    b'"voice": "marin", "response_format": "pcm"}',
-                )
-                self.assertEqual(
-                    self.sent[0].full_url, "https://api.openai.com/v1/audio/speech"
-                )
-                self.assertEqual(
-                    (voice["backend"], voice["voice"], voice["model"]),
-                    ("openai", "marin", "gpt-4o-mini-tts"),
-                )
-
-    def test_set_options_change_the_model_voice_and_instructions_sent(self):
-        code, voice = self.main(
+        """A pin: the literal is the body the backend sent before the options existed, with today's default voice."""
+        code, voice, _ = self.main(
             "--openai-model",
-            "gpt-4o-tts-next",
+            "gpt-4o-mini-tts",
+            "--openai-voice",
+            " ",
+            "--openai-instructions",
+            "${user_config.openai_instructions}",
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            self.posts[0].data,
+            b'{"model": "gpt-4o-mini-tts", "input": "Hi there.", '
+            b'"voice": "cedar", "response_format": "pcm"}',
+        )
+        self.assertEqual(
+            self.posts[0].full_url, "https://api.openai.com/v1/audio/speech"
+        )
+        self.assertEqual((voice["voice"], voice["model"]), ("cedar", "gpt-4o-mini-tts"))
+        self.assertEqual(
+            self.aiohttp.urls, [], "a speech model opens no Realtime session"
+        )
+
+    def test_speech_model_options_reach_the_body(self):
+        code, voice, _ = self.main(
+            "--openai-model",
+            "tts-1-hd",
             "--openai-voice",
             "cedar",
             "--openai-instructions",
@@ -461,21 +577,177 @@ class OpenAIRequest(unittest.TestCase):
         )
         self.assertEqual(code, 0)
         self.assertEqual(
-            json.loads(self.sent[0].data),
+            json.loads(self.posts[0].data),
             {
-                "model": "gpt-4o-tts-next",
+                "model": "tts-1-hd",
                 "input": "Hi there.",
                 "voice": "cedar",
                 "response_format": "pcm",
                 "instructions": "Calm and unhurried.",
             },
         )
-        self.assertEqual((voice["voice"], voice["model"]), ("cedar", "gpt-4o-tts-next"))
+        self.assertEqual((voice["voice"], voice["model"]), ("cedar", "tts-1-hd"))
 
-    def test_a_voice_flag_wins_over_the_voice_option(self):
-        code, voice = self.main("--openai-voice", "cedar", "--voice", "openai:ash")
-        self.assertEqual((code, json.loads(self.sent[0].data)["voice"]), (0, "ash"))
-        self.assertEqual(voice["voice"], "ash")
+    def test_by_default_one_realtime_session_on_gpt_realtime_2_1_mini_voices_the_script(
+        self,
+    ):
+        code, voice, attempts = self.main(
+            "--openai-model", "${user_config.openai_model}"
+        )
+        self.assertEqual((code, attempts), (0, [("openai", "ok")]))
+        self.assertEqual(self.posts, [], "no /v1/audio/speech request")
+        self.assertEqual(
+            self.aiohttp.urls,
+            ["wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini"],
+        )
+        self.assertEqual(self.aiohttp.headers, [{"Authorization": "Bearer sk-test"}])
+        update, create = self.aiohttp.sent
+        self.assertEqual(update["type"], "session.update")
+        self.assertEqual(update["session"]["type"], "realtime")
+        self.assertEqual(update["session"]["output_modalities"], ["audio"])
+        self.assertEqual(
+            update["session"]["audio"]["output"],
+            {"format": {"type": "audio/pcm", "rate": 24000}, "voice": "cedar"},
+        )
+        self.assertNotIn("Delivery:", update["session"]["instructions"])
+        self.assertEqual(create["type"], "response.create")
+        self.assertEqual(create["response"]["conversation"], "none")
+        self.assertEqual(
+            create["response"]["input"],
+            [
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [{"type": "input_text", "text": "Hi there."}],
+                }
+            ],
+        )
+        self.assertEqual(
+            (voice["backend"], voice["voice"], voice["model"]),
+            ("openai", "cedar", "gpt-realtime-2.1-mini"),
+        )
+        with wave.open(str(self.dir / "out" / "narration.wav"), "rb") as w:
+            self.assertEqual(
+                (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()),
+                (24000, 1, 2, 2400),
+            )
+        words = json.loads((self.dir / "out" / "words.json").read_text("utf-8"))
+        self.assertEqual([w["word"] for w in words["words"]], ["Hi", "there."])
+
+    def test_realtime_voice_and_instructions_reach_the_session(self):
+        code, _, _ = self.main(
+            "--openai-voice",
+            "cedar",
+            "--openai-instructions",
+            "Calm and unhurried.",
+            "--voice",
+            "openai:ash",
+        )
+        session = self.aiohttp.sent[0]["session"]
+        self.assertEqual(code, 0)
+        self.assertEqual(session["audio"]["output"]["voice"], "ash", "--voice wins")
+        self.assertTrue(
+            session["instructions"].endswith(" Delivery: Calm and unhurried.")
+        )
+
+    def test_a_preface_the_script_lacks_fails_every_attempt_then_the_chain_moves_on(
+        self,
+    ):
+        self.aiohttp.reply = realtime_reply(
+            bytes(4800), "Sure, let me read that out exactly as written. Hi there."
+        )
+        code, voice, attempts = self.main()
+        self.assertEqual(
+            attempts, [("openai", "failed")] * 4 + [("command", "failed")] * 4
+        )
+        self.assertEqual((code, voice["backend"]), (5, None))
+        self.assertIn("verbatim", voice["attempts"][0]["error"])
+
+    def test_realtime_failures_map_as_http_failures_do(self):
+        for name, fake, statuses in (
+            ("401 handshake", FakeAiohttp(handshake_status=401), ["unavailable"] * 2),
+            ("429 handshake", FakeAiohttp(handshake_status=429), ["failed"] * 4),
+            ("503 handshake", FakeAiohttp(handshake_status=503), ["failed"] * 4),
+            ("network error", FakeAiohttp(connect_error=True), ["failed"] * 4),
+            (
+                "rejected voice",
+                FakeAiohttp(captured_error()),
+                ["unavailable"] * 2,
+            ),
+            (
+                "server error event",
+                FakeAiohttp(captured_error(type="server_error", code="server_error")),
+                ["failed"] * 4,
+            ),
+            (
+                "incomplete response",
+                FakeAiohttp(captured_done("incomplete")),
+                ["failed"] * 4,
+            ),
+            (
+                "closed early",
+                FakeAiohttp(copy.deepcopy(CAPTURED["success"][:2])),
+                ["failed"] * 4,
+            ),
+            ("aiohttp missing", None, ["unavailable"] * 2),
+        ):
+            with self.subTest(name):
+                self.aiohttp = fake
+                code, _, attempts = self.main()
+                self.assertEqual(
+                    attempts,
+                    [("openai", s) for s in statuses] + [("command", "failed")] * 4,
+                )
+                self.assertEqual(code, 5)
+
+    def test_a_missing_key_is_unavailable_without_a_session(self):
+        b = narrate.openai_backend({})
+        with mock.patch.dict(sys.modules, {"aiohttp": self.aiohttp}):
+            with self.assertRaises(narrate.Unavailable):
+                b.voice("Hi there.", self.dir, "marin", 5)
+        self.assertEqual(self.aiohttp.urls, [])
+
+    def test_a_silent_realtime_session_times_out_once_then_the_next_backend(self):
+        b = narrate.openai_backend({"OPENAI_API_KEY": "sk-test"})
+        self.aiohttp = FakeAiohttp(realtime_reply(bytes(4800), "Hi there."), delay=30)
+        nxt = Fake()
+        start = time.monotonic()
+        with mock.patch.dict(sys.modules, {"aiohttp": self.aiohttp}):
+            code = narrate.run_chain(
+                "Hi there.",
+                self.dir / "out",
+                ["openai", "kokoro"],
+                {"openai": b, "kokoro": backend("kokoro", nxt)},
+                timeout=0.3,
+                allow_paid=True,
+                env={},
+                sleep=lambda s: None,
+                scan=lambda text: [],
+            )
+        self.assertLess(time.monotonic() - start, 15)
+        attempts = json.loads((self.dir / "out" / "voice.json").read_text("utf-8"))
+        self.assertEqual(
+            [(a["backend"], a["status"]) for a in attempts["attempts"]],
+            [("openai", "timeout"), ("kokoro", "ok")],
+        )
+        self.assertEqual((code, len(self.aiohttp.urls)), (0, 1))
+
+
+class Verbatim(unittest.TestCase):
+    def test_case_and_punctuation_do_not_count(self):
+        openai_voice.check_verbatim(
+            "Hello, world. It's twenty-one — done!", "hello world it’s twenty one done"
+        )
+
+    def test_an_added_dropped_or_changed_word_fails(self):
+        for said in (
+            "Sure. Hello world.",
+            "Hello.",
+            "Hello there world.",
+            "Hello word.",
+        ):
+            with self.subTest(said=said), self.assertRaises(RuntimeError):
+                openai_voice.check_verbatim("Hello world.", said)
 
 
 LONG = "One two three.\n\nFour five.\n\n\nSix seven eight nine.\n\nTen."
@@ -644,7 +916,11 @@ class Cli(unittest.TestCase):
 
     def main(self, *args, scan=lambda text, extra=(): []):
         with (
-            mock.patch.object(narrate, "RETRY_DELAYS_S", (0, 0, 0)),
+            mock.patch.object(
+                narrate,
+                "run_chain",
+                functools.partial(narrate.run_chain, sleep=lambda s: None),
+            ),
             mock.patch.object(narrate, "scan_script", scan),
         ):
             return narrate.main(

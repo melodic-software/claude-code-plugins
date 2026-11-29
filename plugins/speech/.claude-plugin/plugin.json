@@ -38,14 +38,14 @@
     "openai_model": {
       "type": "string",
       "title": "OpenAI model",
-      "description": "Model id the paid openai backend of a backend chain voices with. The value is used as written and never upgraded to a newer model.",
-      "default": "gpt-4o-mini-tts"
+      "description": "Model id the paid openai backend of a backend chain voices with. A Realtime model such as the default opens a Realtime session; tts-1 or gpt-4o-mini-tts posts the speech endpoint until its shutdown. Used as written, never upgraded.",
+      "default": "gpt-realtime-2.1-mini"
     },
     "openai_voice": {
       "type": "string",
       "title": "OpenAI voice",
-      "description": "Voice the openai backend uses when a run names none with --voice openai:NAME, such as marin or cedar.",
-      "default": "marin"
+      "description": "Voice the openai backend uses when a run names none with --voice openai:NAME: one voice, or a comma-separated list tried in order (the next is tried only when one is unavailable, such as a retired voice), such as cedar,marin.",
+      "default": "cedar,marin"
     },
     "openai_instructions": {
       "type": "string",

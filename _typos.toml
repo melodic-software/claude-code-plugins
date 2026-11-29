@@ -4,3 +4,6 @@ check-filename = false
 [type.lane-record]
 extend-glob = ["lane-record.mjs", "lane-record.test.mjs"]
 extend-ignore-re = ['"(?:isntall|instal|udpate|isntall-clean|npm isntall-clean)"','\(\?:ba\|']
+[type.realtime-capture]
+extend-glob = ["realtime-events.json"]
+extend-ignore-re = ['"(?:[a-z_]*id|obfuscation)": "[A-Za-z0-9_-]+"']

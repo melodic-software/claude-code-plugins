@@ -18,7 +18,9 @@ its remedy; 1 any other failure.
 With --backend-chain the backends are tried in order and one of them voices the whole script, so a video never mixes
 voices. A failed call (a non-zero exit, a network error) is retried after 1, 2 and 4 seconds (edge-tts: 5, 20 and 60),
 then the whole script goes to the next backend. A call that passes its hard timeout (--timeout), or a backend that cannot run at all (a
-missing package, model or key), goes to the next backend at once. voice.json records {backend, voice, model, attempts[]};
+missing package, model or key), goes to the next backend at once. A backend's voice may be a comma-separated list
+(cedar,marin): when a voice is unavailable (rejected, as a retired voice is), the next voice is tried; any other
+failure sends the script to the next backend. voice.json records {backend, voice, model, attempts[]};
 backend and voice are null when nothing was voiced, model is null for a backend that names none.
 A per-paragraph backend sends one request per blank-line separated paragraph, each with its own timeout and retries;
 the paragraphs' audio is joined into one narration.wav and their words moved onto its timeline. If any paragraph
@@ -27,8 +29,10 @@ carry the paragraph's number, counted from 1.
   edge-tts    online, free; Microsoft's read-aloud endpoint; default voice en-US-AndrewNeural; needs ffmpeg;
               per paragraph
   kokoro      local; the backend above, with --speed, --data-dir and --model-dir
-  openai      online, paid; OPENAI_API_KEY; --openai-model (default gpt-4o-mini-tts), --openai-voice (default marin)
-              and --openai-instructions (tone and pacing; unset sends none); word times estimated
+  openai      online, paid; OPENAI_API_KEY; --openai-model (default gpt-realtime-2.1-mini), --openai-voice (default
+              cedar,marin) and --openai-instructions (tone and pacing; unset sends none); word times estimated. A tts-1* or
+              gpt-4o-mini-tts* model posts /v1/audio/speech; any other model opens one Realtime WebSocket session
+              (aiohttp), and the call fails unless the transcript of its audio holds the script's words exactly
   elevenlabs  online, paid; ELEVENLABS_API_KEY in the environment (no vault-exec relaunch in a chain)
   command     --command TEMPLATE run without a shell, {script} the script file, {out} the WAV to write; its egress
               is unknown, so it counts as online; word times estimated
@@ -53,8 +57,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.error
-import urllib.request
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,6 +64,13 @@ from typing import Callable
 
 import assets
 import pydeps
+from openai_voice import (
+    OPENAI_HOST,
+    SPEECH_MODELS,
+    realtime_pcm,
+    speech_pcm,
+)
+from voice_errors import CallTimeout, Unavailable
 
 SAMPLE_RATE = 24000
 MODEL = "onnx/model.onnx"
@@ -279,17 +288,9 @@ DEFAULT_TIMEOUT_S = 120.0
 TIMEOUT_GRACE_S = 1.0
 FLOOR_VAR = "SPEECH_EGRESS_FLOOR"
 EDGE_VOICE = "en-US-AndrewNeural"
-OPENAI_HOST, OPENAI_MODEL, OPENAI_VOICE = "api.openai.com", "gpt-4o-mini-tts", "marin"
+OPENAI_MODEL, OPENAI_VOICE = "gpt-realtime-2.1-mini", "cedar,marin"
 ERROR_CHARS = 300
 EXIT_PAID, EXIT_FLOOR, EXIT_NO_AUDIO = 3, 4, 5
-
-
-class Unavailable(Exception):
-    """The backend cannot run here at all (package, model, key, voice); retrying cannot help."""
-
-
-class CallTimeout(Exception):
-    """The call passed its timeout."""
 
 
 @dataclass(frozen=True)
@@ -547,39 +548,8 @@ def openai_backend(
         key = env.get("OPENAI_API_KEY", "").strip()
         if not key:
             raise Unavailable("OPENAI_API_KEY is not set")
-        request = {
-            "model": model,
-            "input": script,
-            "voice": name,
-            "response_format": "pcm",
-        }
-        if instructions:
-            request["instructions"] = instructions
-        body = json.dumps(request)
-        req = urllib.request.Request(
-            f"https://{OPENAI_HOST}/v1/audio/speech",
-            data=body.encode("utf-8"),
-            method="POST",
-            headers={
-                "Authorization": f"Bearer {key}",
-                "Content-Type": "application/json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                pcm = r.read()
-        except urllib.error.HTTPError as e:
-            e.close()
-            if e.code == 429 or e.code >= 500:
-                raise RuntimeError(f"{OPENAI_HOST} answered HTTP {e.code}") from None
-            raise Unavailable(f"{OPENAI_HOST} answered HTTP {e.code}") from None
-        except (urllib.error.URLError, OSError) as e:
-            reason = getattr(e, "reason", e)
-            if isinstance(reason, TimeoutError):
-                raise CallTimeout(f"{OPENAI_HOST} passed {timeout:g} s") from None
-            raise RuntimeError(
-                f"the request to {OPENAI_HOST} failed: {reason}"
-            ) from None
+        send = speech_pcm if model.startswith(SPEECH_MODELS) else realtime_pcm
+        pcm = send(key, model, script, name, instructions, timeout)
         if not pcm or len(pcm) % 2:
             raise RuntimeError(f"{OPENAI_HOST} returned no 16-bit PCM audio")
         wav = write_pcm_wav(out_dir / "narration.wav", pcm)
@@ -754,9 +724,16 @@ def run_chain(
             shutil.rmtree(work, ignore_errors=True)
         return None
 
-    for name in chain:
+    def voice_list(name):
+        spec = voices.get(name, backends[name].default_voice)
+        return [v.strip() for v in spec.split(",") if v.strip()] or [spec]
+
+    tries = [(name, v) for name in chain for v in voice_list(name)]
+    spent = set()
+    for name, v in tries:
+        if name in spent:
+            continue
         b = backends[name]
-        v = voices.get(name, b.default_voice)
         if b.online and local_only:
             note(name, v, "forbidden", f"{FLOOR_VAR} allows no online backend")
             continue
@@ -805,6 +782,8 @@ def run_chain(
             break
         for _, _, work in voiced:
             shutil.rmtree(work, ignore_errors=True)
+        if attempts and attempts[-1]["status"] != "unavailable":
+            spent.add(name)
 
     if winner:
         b, v, wav, words, rate, duration, works = winner
