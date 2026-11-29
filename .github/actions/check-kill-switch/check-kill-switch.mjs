@@ -76,7 +76,12 @@ export async function checkBudget({ token, api = "https://api.github.com", share
 /** The caller's stop-notice template filled from one stop's outputs, or null for an empty template. */
 export function stopNotice(template, { reason, cause, reset }) {
   if (!template) return null;
-  const why = cause === "budget" ? `the GITHUB_TOKEN budget is low until ${reset} (epoch seconds), which stops` : "the lanes kill switch stops";
+  const why =
+    cause === "budget"
+      ? `the GITHUB_TOKEN budget is low until ${reset} (epoch seconds), which stops`
+      : LANE_CAUSES.includes(cause)
+        ? "the lane's lanes block stops"
+        : "the lanes kill switch stops";
   const fields = { why, reason, cause };
   return `::notice::${template.replace(/\{(why|reason|cause)\}/g, (_, name) => fields[name]).replace(/[\r\n]+/g, " ")}`;
 }
@@ -111,12 +116,35 @@ async function waitBudget(value, log) {
   }
 }
 
+const LANE_CAUSES = ["lane-off", "at-cap", "not-due"];
+const laneStop = (cause) =>({ proceed: "false", reason: "kill-switch", cause, reset: "" });
+
+async function readLane(env, log) {
+  const gate = await import("./lane-gate.mjs");
+  try {
+    const settings = await gate.readLaneSettings({ basePath: env.BASE_PATH || ".base", standardsDir: env.STANDARDS_DIR || undefined, lane: env.LANE });
+    return { gate, settings, force: gate.forced(env) };
+  } catch (error) {
+    log(`::warning title=lane-gate::the lanes.${clean(env.LANE)} block could not be read (${clean(String(error?.message ?? error).split("\n")[0])}), so the lane stops as if it were off`);
+    return { gate, settings: null, force: false };
+  }
+}
+
+async function laneCall(env) {
+  const [{ budgetedClient }, { CALL_BUDGET }] = await Promise.all([import("../../scripts/lib/github-rest.mjs"), import("./lane-gate.mjs")]);
+  return budgetedClient({ GITHUB_TOKEN: env.BUDGET_TOKEN, GITHUB_API_URL: env.GITHUB_API_URL || undefined }, { budget: CALL_BUDGET });
+}
+
 export async function main(
   env = process.env,
-  { fetchImpl = fetch, now = Date.now, log = (line) => console.log(line), rateLimits, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {},
+  { fetchImpl = fetch, now = Date.now, log = (line) => console.log(line), rateLimits, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), call } = {},
 ) {
   const policy = budgetPolicy({ resolvedPath: env.RESOLVED_CONFIG ?? "", defaultsPath: rateLimits, log });
   let result = { ...checkKillSwitch(env.KILL_SWITCH_VALUE, env.REPO_KILL_SWITCH_VALUE), reset: "" };
+  const lane = result.proceed === "true" && env.LANE ? await readLane(env, log) : null;
+  if (lane && (lane.settings === null || (!lane.settings.enabled && !lane.force))) {
+    result = laneStop("lane-off");
+  }
   if (result.proceed === "true" && env.BUDGET_CHECK === "true") {
     if (await policy.ready("start", { project: env.PROJECT_CHECK === "true" })) {
       const decide = (reading, at) => policy.decide("start", reading, at);
@@ -156,7 +184,35 @@ export async function main(
       }
     }
   }
-  writeOutputs(result, env.GITHUB_OUTPUT);
+  let counted = { open: null, lastRun: null };
+  if (result.proceed === "true" && lane) {
+    const reads = lane.settings.maxOpen !== null || Boolean(env.DONE_JOB);
+    const { cause, ...state } = await lane.gate.laneGate({
+      settings: lane.settings,
+      force: lane.force,
+      call: call ?? (reads ? await laneCall(env).catch(() => null) : null),
+      repository: env.REPOSITORY,
+      workflow: `${env.LANE}.yml`,
+      doneJob: env.DONE_JOB || "",
+      now: now(),
+      log,
+    });
+    counted = state;
+    if (cause) result = laneStop(cause);
+  }
+  if (lane && LANE_CAUSES.includes(result.cause)) {
+    log(lane.gate.stopNotice(result.cause, clean(env.LANE), lane.settings, counted));
+  }
+  const laneOutputs = env.LANE
+    ? {
+        enabled: lane?.settings ? String(lane.settings.enabled) : "",
+        "every-days": lane?.settings?.everyDays ?? "",
+        "max-open": lane?.settings?.maxOpen ?? "",
+        open: counted.open ?? "",
+        "last-run": counted.lastRun ? JSON.stringify(counted.lastRun) : "",
+      }
+    : {};
+  writeOutputs({ ...result, ...laneOutputs }, env.GITHUB_OUTPUT);
   if (result.proceed === "false") {
     try {
       log(stopRecordLine({ pool: result.reset ? "core" : null, cause: result.cause, reset: result.reset ? Number(result.reset) : null }));
@@ -170,5 +226,8 @@ export async function main(
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  await main();
+  main().catch((error) => {
+    console.log(`::error title=check-kill-switch::${clean(error?.message ?? error)}`);
+    process.exitCode = 1;
+  });
 }

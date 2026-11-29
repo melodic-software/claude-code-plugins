@@ -197,18 +197,37 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; sets Work status `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; that write starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
 
-A lane section's `enabled: false` turns every slot of the lane off, and `every-days` (default 1) is
-how many days a scheduled lane with a cadence gate waits, counted from its last run whose `Scan` job
-succeeded. `maintenance-scan-architecture` is on. Its gate job
-(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads both keys and `find_open_item_cap`
-from the improvement config cascade (default 5). Before any API read it stops a run as `lane-off`
-when the lane is off, `reads-unconfined` unless the gate step sets `READS_CONFINED=true` (it does
-only while every model leg sets run-claude-cli's `block-outside-reads`, a test enforces that), or
-`at-cap` when the cap is 0. Then it stops one as `at-cap` when
-the open `source: architecture-improve` issues are at or above the cap, `not-due` when fewer than
-`every-days` calendar days passed since the last run on main whose `Scan` job succeeded (read back
-through the newest 400 runs; none found there is a first scan), or `no-merges`
-when nothing merged to main since it; `first-scan` means no such run exists. A dispatch's `force`
+Every lane id in `lane-rules.json` has a `lanes:` section (`lane-ids.test.mjs` fails on one
+without), since check-kill-switch's lane gate stops a lane whose section it cannot read. A gate
+that passes `lane` ([check-kill-switch](../../../.github/actions/check-kill-switch/README.md)) reads
+the section through `configFromBase` after both kill switches proceed, so a section can stop a lane
+but never turn on one a kill-switch variable, or a per-lane variable such as
+`CLAUDE_REVIEW_DISABLED`, `CLAUDE_SECURITY_REVIEW_DISABLED` or `CLAUDE_EVALS_DISABLED`, turned off;
+those stay repository variables. It stops the lane before its model as `lane-off` when `enabled:
+false` or the section cannot be read, `at-cap` when the open issues carrying `open-label` reach
+`max-open` (unset: no cap; 0 stops before any read), and `not-due` when the gate names a
+`done-job` and fewer than `every-days` (default 1) calendar days passed since the newest completed
+main run whose `done-job` job succeeded (read back through the newest 400 runs). `enabled: false`
+also turns every slot of the lane off. The read runner's `check-broker` gate passes its caller's
+lane (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), and the
+`pr-review-hosted` and `pr-review-security-hosted` gates pass theirs beside their variables, as do
+the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`,
+`maintenance-measure-skill-edit`, `pr-merge`, `work-unblock`, `upstream-apply-changelog`,
+`maintenance-tidy-code-upkeep`, `maintenance-audit-lane-runs` and `post-merge-test-mutation`.
+`pr-run-plugin-evals` reads its section beside `CLAUDE_EVALS_DISABLED` at its trigger and compare
+gates and, through the eval leg's `lane-block` input, before each eval leg's model.
+`pr-require-checks` runs no model and keeps no gate; `lane-gate.test.mjs` records why.
+`pr-unblock` and `post-merge-test-mutation`, the model lanes a merge starts that pass no WIP cap,
+cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`; their `open-kind:
+all` counts pull requests as well as issues, since pr-unblock puts `needs-human` on the pull
+request it escalates (`open-kind` defaults to `issues`).
+`maintenance-scan-architecture` is on, with `max-open: 5` counting
+`source: architecture-improve`; its gate step requires a cap. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
+check-kill-switch, which makes the `lane-off`, `at-cap` and `not-due` stops; its own step
+(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the gate's outputs, never the API,
+and stops a run as `reads-unconfined` unless it sets `READS_CONFINED=true` (it does only while
+every model leg sets run-claude-cli's `block-outside-reads`, a test enforces that) or `no-merges`
+when nothing merged to main since the last scan; `first-scan` means no such run exists. A dispatch's `force`
 input skips only `lane-off` and `not-due`; a schedule run never reads it. The key's credit read
 and the three model legs live in `maintenance-scan-architecture-find.yml`, a `workflow_call`
 reusable the lane's `find` job calls once with the three credential secrets by name; each leg is a
