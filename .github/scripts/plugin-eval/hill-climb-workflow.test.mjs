@@ -14,6 +14,7 @@ const prepareVerify = readFileSync(new URL("../../actions/setup-maintenance-writ
 const code = (text) => text.replace(/^\s*#.*$/gm, "");
 const main = read("maintenance-measure-skill-edit.yml");
 const pass = read("maintenance-measure-skill-edit-pass.yml");
+const leg = read("pr-run-plugin-evals-leg.yml");
 const WRITERS = { "push-branch": "apply-skill-edit-branch", publish: "publish-skill-edit-pr" };
 const jobs = (text) => {
   const wf = workflowText(text);
@@ -26,7 +27,7 @@ const step = (block, name) => {
 };
 
 test("only push-branch and publish hold id-token, each for its one lane token; every other job reads only", () => {
-  for (const [file, text] of [["maintenance-measure-skill-edit.yml", main], ["maintenance-measure-skill-edit-pass.yml", pass]]) {
+  for (const [file, text] of [["maintenance-measure-skill-edit.yml", main], ["maintenance-measure-skill-edit-pass.yml", pass], ["pr-run-plugin-evals-leg.yml", leg]]) {
     assert.match(text, /^permissions: \{\}$/m, file);
     assert.doesNotMatch(code(text), /\b(checks|statuses|actions|workflows|pull-requests|issues|contents): write\b|write-all/, file);
     for (const [name, block] of Object.entries(jobs(text))) {
@@ -94,11 +95,14 @@ test("pass a, a2 and b run the one pass workflow, and only pass b gets the scann
   }
   assert.doesNotMatch(all["measure-baseline"] + all["measure-baseline-again"], /edit-(?!pass\.yml)/);
   assert.match(all["measure-edit"], /edit-sha256: \$\{\{ needs\.scan\.outputs\.sha256 \}\}/);
-  assert.match(step(pass, "Apply the edit"), /\[ "\$\{sum%% \*\}" != "\$WANT" \]/);
+  for (const id of ["run-eval", "run-eval-subscription"]) {
+    assert.match(jobs(pass)[id], /\n {4}uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /, id);
+  }
+  assert.match(step(leg, "Apply the edit"), /\[ "\$\{sum%% \*\}" != "\$WANT" \]/);
 });
 
 test("every pass runs 3 runs per case per arm under --max-cost-usd 5, with no tool beyond the read-only set", () => {
-  const run = step(pass, "Run the pass");
+  const run = step(leg, "Run the pass");
   assert.equal(run.match(/^\s+claude plugin eval /gm).length, 1);
   assert.match(run, /--max-cost-usd "\$MAX_COST" --runs 3 --scaffold --keep-temp/);
   assert.match(run, /MAX_COST: \$\{\{ inputs\.max-cost-usd \}\}\n/);
@@ -107,13 +111,13 @@ test("every pass runs 3 runs per case per arm under --max-cost-usd 5, with no to
   assert.doesNotMatch(run, /--allow-tools|--allow-real-servers/);
   assert.match(run, /CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"/);
   assert.match(run, />"\$RUNNER_TEMP\/console\.log" 2>&1/);
-  assert.match(step(pass, "Read the pass"), /run-validity\.py "\$OUT\/results\.json" --runs 3 --scaffolded/);
-  const order = ["Deny the eval's reads", "Isolate the runner", "Probe that the policy", "Run the pass"].map((name) => pass.indexOf(`- name: ${name}`));
+  assert.match(step(leg, "Read the pass"), /run-validity\.py "\$OUT\/results\.json" --runs 3 --scaffolded/);
+  const order = ["Deny the eval's reads", "Isolate the runner", "Probe that the policy", "Run the pass"].map((name) => leg.indexOf(`- name: ${name}`));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
 
 test("no trace leaves a pass runner: a pass uploads its result, summary and validity bash ran and verdict lines only", () => {
-  const readPass = step(pass, "Read the pass");
+  const readPass = step(leg, "Read the pass");
   assert.doesNotMatch(code(readPass), /trace/i);
   assert.match(readPass, /cp "\$OUT\/results\.json" "\$STAGE\/results\.json"\n/);
   assert.match(readPass, /bash_ran=\$\(printf '%s\\n' "\$validity" \| tail -n 2 \| head -n 1 \| grep -xE 'bash ran: \(n\/a\|\[a-z-\]\+ /);
@@ -125,21 +129,21 @@ test("no trace leaves a pass runner: a pass uploads its result, summary and vali
     ["summary.md", "validity.txt", "manifest.sha256"],
     "besides the copied results.json, the pass writes only its summary, verdict line and manifest",
   );
-  assert.match(step(pass, "Upload the pass"), /path: \$\{\{ runner\.temp \}\}\/upload\/\n/);
+  assert.match(step(leg, "Upload the pass"), /path: \$\{\{ runner\.temp \}\}\/upload\/\n/);
   assert.doesNotMatch(step(jobs(main)["generate-edit"], "Write the prompt and schema"), /traces\//);
 });
 
 test("every ci-workflows action, and the classifier each pass leg checks out, tracks main", () => {
-  const refs = [...(main + pass).matchAll(/uses: melodic-software\/ci-workflows\/[^@\n]+@(\S+)/g)].map(([, ref]) => ref);
+  const refs = [...(main + pass + leg).matchAll(/uses: melodic-software\/ci-workflows\/[^@\n]+@(\S+)/g)].map(([, ref]) => ref);
   assert.ok(refs.length >= 2);
   for (const ref of refs) assert.equal(ref, "main");
-  const classifier = [...pass.matchAll(/repository: melodic-software\/ci-workflows\n {10}ref: (\S+)/g)].map(([, ref]) => ref);
-  assert.deepEqual(classifier, ["main", "main"]);
+  const classifier = [...leg.matchAll(/repository: melodic-software\/ci-workflows\n {10}ref: (\S+)/g)].map(([, ref]) => ref);
+  assert.deepEqual(classifier, ["main"]);
 });
 
 test("the model step is read-only, on the evals key alone, and frames what it reads as data", () => {
   assert.equal(main.match(/run-claude-cli@/g).length, 1);
-  assert.doesNotMatch(pass, /run-claude-cli@/);
+  assert.doesNotMatch(pass + leg, /run-claude-cli@/);
   const propose = jobs(main)["generate-edit"];
   const key = step(propose, "Propose the edit on the API key");
   assert.match(key, /api-key: \$\{\{ secrets\.EVALS_CLAUDE_API_KEY \}\}\n/);
@@ -182,7 +186,7 @@ test("the verdict names the stopping gate, and only a win is kept, for 3 days", 
   const upload = step(verdict, "Upload the win");
   assert.match(upload, /retention-days: 3\n/);
   assert.match(upload, /if: \(steps\.decide\.outputs\.win == 'true'\) && steps\.scan-upload\.outputs\.clean == 'true'/);
-  for (const text of [main, pass]) {
+  for (const text of [main, leg]) {
     for (const days of text.match(/retention-days: \d+/g)) {
       assert.ok(["retention-days: 1", "retention-days: 3"].includes(days), days);
     }
@@ -245,7 +249,7 @@ test("pass workflow accepts cases through env, passes --cases when set, and reje
     pass,
     /\n {6}cases:\n {8}description: Exact case names, space-separated; stages a suite copy with only these cases\. Not with case\.\n {8}required: false\n {8}type: string\n {8}default: ""\n/,
   );
-  const stage = step(pass, "Stage the suite");
+  const stage = step(leg, "Stage the suite");
   assert.match(stage, /CASE: \$\{\{ inputs\.case \}\}\n/);
   assert.match(stage, /CASES: \$\{\{ inputs\.cases \}\}\n/);
   assert.match(stage, /stage_args=\(--cases "\$CASES"\)/);

@@ -26,7 +26,7 @@ COMPONENT="audit-automation-gaps"
 SCHEMA_VERSION=1
 
 CATEGORIES='["hooks","mcp","skills","subagents","scheduled"]'
-VERDICTS='["PASS","CONDITIONAL","REJECT"]'
+VERDICTS='["PASS","CONDITIONAL","REJECT","unverified"]'
 
 EXIT_PAYLOAD=3
 EXIT_NO_ARTIFACT=4

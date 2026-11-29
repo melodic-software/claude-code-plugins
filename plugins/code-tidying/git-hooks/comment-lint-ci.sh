@@ -5,7 +5,7 @@ usage() {
   cat <<'EOF'
 Run the code-tidying comment lint over a change's whole diff, for any CI system.
 
-Usage: comment-lint-ci.sh <head> <base>
+Usage: comment-lint-ci.sh [--level] <head> <base>
 
   <head>  the change's head commit (a commit id or any revision that names a commit)
   <base>  the ref the change merges into, such as origin/main or a commit id
@@ -21,6 +21,11 @@ its own level. It runs comment-lint.sh from beside this script there, removes
 the worktree, and exits with the lint's status: 0 clean or report-only, 1 a
 finding under block.
 
+--level prints the comment_lint level those merge-base settings give (off,
+report or block; off when no layer sets a valid one, the invalid value named on
+stderr) and runs no lint, so a CI step can skip installing the lint's
+dependencies when it prints off. It needs no python3.
+
 Needs python3 with pygments importable on PATH.
 Exit 2 on a usage error: a missing argument, a revision that names no commit,
 or no merge base between the two.
@@ -30,6 +35,11 @@ EOF
 if [[ $# -eq 1 && ("$1" == -h || "$1" == --help) ]]; then
   usage
   exit 0
+fi
+level_only=""
+if [[ "${1:-}" == --level ]]; then
+  level_only=1
+  shift
 fi
 if [[ $# -ne 2 || "$1" == -* || "$2" == -* ]]; then
   usage >&2
@@ -86,6 +96,15 @@ files="$("$BASH" "$settings" --files)"
 while IFS= read -r file; do
   from_base "${home%/}/$file"
 done <<<"$files"
+
+if [[ -n "$level_only" ]]; then
+  "$BASH" "$settings" "$tree" 2>/dev/null | awk -F '\t' '
+    $1 != "comment_lint" { next }
+    $2 == "invalid" { print "comment-lint-ci: comment_lint " $3 > "/dev/stderr"; next }
+    { level = $2 }
+    END { print (level == "report" || level == "block") ? level : "off" }'
+  exit 0
+fi
 
 cd "$tree"
 AI_AGENT=ci sh "$entry"

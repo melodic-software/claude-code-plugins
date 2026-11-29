@@ -128,12 +128,29 @@
               "block-body-format-violation.sh",
               "block-cross-domain.sh",
               "block-cd-prefix.sh",
-              "block-foreground-wait.sh",
               "block-pr-poller.sh"
             ],
             "timeout": 60,
             "onFailure": "block",
-            "statusMessage": "Checking the command against the git, hook-bypass, commit-convention, Windows path, root-delete, credential-read, PR-merge, lanes-PR auto-merge disable, fix-request, GitHub post content, PR and issue body format, identity-domain, cd-prefix, foreground-wait, and PR-poller guards..."
+            "statusMessage": "Checking the command against the git, hook-bypass, commit-convention, Windows path, root-delete, credential-read, PR-merge, lanes-PR auto-merge disable, fix-request, GitHub post content, PR and issue body format, identity-domain, cd-prefix, and PR-poller guards..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--fail-closed",
+              "--require-verdict",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh",
+              "block-foreground-wait.sh"
+            ],
+            "timeout": 10,
+            "statusMessage": "Checking the command for a foreground wait..."
           }
         ]
       },

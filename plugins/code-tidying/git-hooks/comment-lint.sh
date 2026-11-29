@@ -71,7 +71,13 @@ checks_init pre-commit "$@" || exit 0
 setting() {
   awk -F '\t' -v k="$1" '$1 == k && $2 != "invalid" { print $2; exit }' "$CHECKS_TMP/settings"
 }
-checks_bash_run "$settings" . >"$CHECKS_TMP/settings"
+checks_bash_run "$settings" --lint . |
+  awk -F '\t' -v d="$CHECKS_TMP" '
+    BEGIN { printf "" > (d "/settings")
+            n = split("comment_lint_allow comment_lint_exclude comment_lint_keep_opening", lists, " ")
+            for (i = 1; i <= n; i++) { list[lists[i]]; printf "" > (d "/" lists[i]) } }
+    $1 in list { print substr($0, length($1) + 2) > (d "/" $1); next }
+    { print > (d "/settings") }'
 level="$(setting comment_lint)"
 case "$level" in
 report | block) ;;
@@ -148,7 +154,7 @@ exclude_res=()
 while IFS= read -r g; do
   excludes+=("$g")
   exclude_res+=("$(glob_ere "$g")")
-done < <(checks_bash_run "$settings" --list comment_lint_exclude .)
+done <"$CHECKS_TMP/comment_lint_exclude"
 excluded_by() {
   local i
   for i in "${!exclude_res[@]}"; do
@@ -159,7 +165,7 @@ excluded_by() {
 keep_res=()
 while IFS= read -r g; do
   keep_res+=("$(glob_ere "$g")")
-done < <(checks_bash_run "$settings" --list comment_lint_keep_opening .)
+done <"$CHECKS_TMP/comment_lint_keep_opening"
 keeps_opening() {
   local re
   for re in ${keep_res[@]+"${keep_res[@]}"}; do
@@ -217,8 +223,7 @@ max_lines="$(setting class_c_max_lines)"
 checks_changed_lines --skip-reindent
 checks_diff -U0 --text --diff-filter=ACMR --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 >"$CHECKS_TMP/diff" 2>/dev/null ||
   : >"$CHECKS_TMP/diff"
-checks_bash_run "$settings" --list comment_lint_allow . >"$CHECKS_TMP/allow"
-python3 "$judge" --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/allow" --keep-opening "$CHECKS_TMP/keep-opening" \
+python3 "$judge" --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
   <"$CHECKS_TMP/paths" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
 rc=$?
 ((rc == 3)) && pygments_missing
