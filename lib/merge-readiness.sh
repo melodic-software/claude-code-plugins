@@ -685,11 +685,25 @@ _mg_verify() {
       fi
       _mg_refuse_merge no-verify-pass \
         "BLOCKED: ${MG_REPO}#${MG_NUM} has no pr-verify PASS or PASS-NOTES verdict at its head ${_mg_sha}, so this merge is refused (--auto and merge-queue requests included)." \
-        "pr-verify judges this author, and its verdict lands minutes after CI Status turns green. A PR queued before it fails in the merge group and rebuilds every entry behind it. With no verdict $((MG_VERIFY_WAIT_S / 60)) minutes after the head's last check finished, the merge goes ahead." \
+        "pr-verify judges this author, and its verdict lands minutes after the head's other checks finish; a CI Status that waits on it re-runs once it lands. A PR queued before it fails in the merge group and rebuilds every entry behind it. With no verdict $((MG_VERIFY_WAIT_S / 60)) minutes after the head's last check finished, the merge goes ahead." \
         "Wait for pr-verify's verdict on ${_mg_sha}, then retry. A FAIL puts the pr-verify-failed label on the PR: fix what its comment names and push, and pr-verify judges the new head."
       ;;
     *) _mg_unchecked "the pr-verify verdict could not be judged" "its pr-verify verdict" ;;
   esac
+}
+
+_mg_held_for_verify() {
+  local name rest="$_mg_failed, " ci=0
+  ((_mg_ci_verify)) && [[ -n "$_mg_failed" && -z "$_mg_threads$_mg_changes$_mg_pending" ]] || return 1
+  while [[ -n "$rest" ]]; do
+    name="${rest%%, *}" rest="${rest#*, }"
+    case "$name" in
+      "CI Status" | ci-status) ci=1 ;;
+      pr-verify) ;;
+      *) return 1 ;;
+    esac
+  done
+  ((ci))
 }
 
 _mg_want_opt=0
@@ -712,12 +726,16 @@ _mg_read_opt() {
 _mg_sup_annotation() {
   _mg_api_pages "repos/$MG_REPO/check-runs/$1/annotations" . || return 1
   # shellcheck disable=SC2016
-  MG_OUT="$(jq -r '
+  MG_OUT="$(jq -r --arg num "$MG_NUM" --arg sha "$_mg_sha" '
     [.[] | select(.annotation_level == "failure") | .message // ""] as $m
-    | if all($m[]; test("^superseded by full run https://[^ ]+/actions/runs/[0-9]+ in flight on [0-9a-f]+[:. ]")
-        or test("^Process completed with exit code [0-9]+\\.$"))
-      then [$m[] | capture("^superseded by full run https://[^ ]+/actions/runs/(?<run>[0-9]+) in flight on (?<sha>[0-9a-f]+)[:. ]")
+    | [$m[] | select(test("^Process completed with exit code [0-9]+\\.$") | not)] as $why
+    | if all($why[]; test("^superseded by full run https://[^ ]+/actions/runs/[0-9]+ in flight on [0-9a-f]+[:. ]"))
+      then [$why[] | capture("^superseded by full run https://[^ ]+/actions/runs/(?<run>[0-9]+) in flight on (?<sha>[0-9a-f]+)[:. ]")
         | "\(.run) \(.sha)"] | first // empty
+      elif ($m | length) == 2 and ($why | length) == 1 and ($why[0] | IN(
+          "#\($num): pr-verify has no verdict on \($sha) yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.",
+          ("error", "failure", "pending" | "#\($num): pr-verify'\''s status on \($sha) is \(.); a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.")))
+      then "verify"
       else empty end' <<<"$MG_OUT")" || return 1
 }
 
@@ -782,7 +800,7 @@ merge_readiness::check() {
     _mg_unchecked "the reviews could not be judged"
 
   _mg_join checks _mg_api_pages "repos/$MG_REPO/commits/$_mg_sha/check-runs" .check_runs || _mg_unchecked "$MG_ERR"
-  local _mg_checks_raw="$MG_OUT" _mg_ci_ids=""
+  local _mg_checks_raw="$MG_OUT" _mg_ci_ids="" _mg_ci_verify=0 _mg_verified=0
   # shellcheck disable=SC2016
   MG_OUT="$(jq -r --arg s "${CLAUDE_PLUGIN_OPTION_MERGE_GUARD_IGNORED_CHECKS-github-actions:Merge,github-actions:merge}" '
     ($s | split(",") | map(gsub("^ +| +$"; "") | select(length > 0))) as $ign
@@ -827,6 +845,7 @@ merge_readiness::check() {
       done
       for _mg_id in "${_mg_cids[@]}"; do
         _mg_join "an_$_mg_id" _mg_sup_annotation "$_mg_id" || continue
+        [[ "$MG_OUT" == verify ]] && ((++_mg_verified))
         read -r _mg_frun _mg_fsha <<<"$MG_OUT"
         [[ -n "$_mg_frun" && "$_mg_fsha" == "$_mg_sha" ]] || continue
         _mg_sup="$(jq -c --arg k "$_mg_id" --arg v "$_mg_frun" '.[$k] = $v' <<<"$_mg_sup")" || _mg_sup='{}'
@@ -834,12 +853,14 @@ merge_readiness::check() {
     elif ((${#_mg_cids[@]} == 1)); then
       _mg_id="${_mg_cids[0]}"
       if _mg_sup_annotation "$_mg_id"; then
+        [[ "$MG_OUT" == verify ]] && _mg_verified=1
         read -r _mg_frun _mg_fsha <<<"$MG_OUT"
         if [[ -n "$_mg_frun" && "$_mg_fsha" == "$_mg_sha" ]]; then
           _mg_sup="$(jq -c --arg k "$_mg_id" --arg v "$_mg_frun" '.[$k] = $v' <<<"$_mg_sup")" || _mg_sup='{}'
         fi
       fi
     fi
+    ((${#_mg_cids[@]} > 0 && _mg_verified == ${#_mg_cids[@]})) && _mg_ci_verify=1
     # shellcheck disable=SC2016
     MG_OUT="$(printf '%s\n%s\n' "$_mg_all" "$_mg_runs" | jq -rs --argjson sup "$_mg_sup" '
       def actions_run: (.details_url // "") | if type == "string" then (capture("/actions/runs/(?<r>[0-9]+)(/|$)").r // "") else "" end;
@@ -883,6 +904,7 @@ merge_readiness::check() {
 
   _mg_running="$_mg_pending"
   ((${MG_AUTO:-0})) && _mg_pending=""
+  ! _mg_held_for_verify || _mg_verify
   _mg_nonreq_line=""
   [[ -n "$_mg_nonreq" ]] &&
     _mg_nonreq_line="Failing checks that the base branch's rules do not require (not blocking, because this PR changes a workflow or action definition file and each one's run loaded the base branch's copy of this repository's workflows, so it may not run the fix yet): $_mg_nonreq"

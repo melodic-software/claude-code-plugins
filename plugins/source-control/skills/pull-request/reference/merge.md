@@ -53,8 +53,10 @@ Re-check all check runs for any state changes, then re-check for new comments si
    (security triage, the cooldown, the stale-base guard, `CLEAN`, unattended eligibility), and the
    repository's rulesets stay the server-side backstop. Merge or enqueue only on `READY`, and
    carry each `NOTICE:` line into the report. On `BLOCKED no-verify-pass` (pr-verify has not judged
-   the head yet), run it again every 90 seconds: the script ends that wait itself 30 minutes after
-   the head's last check finished, then reads `READY` with a notice that no verdict was read. Any
+   the head yet, including a required CI check whose only failure is its own hold for a pr-verify
+   pass on this head), run it again every 90 seconds: the script ends that wait itself 30 minutes after
+   the head's last check finished, then reads `READY` with a notice that no verdict was read, or
+   `BLOCKED not-ready` naming that check when it still holds the head. Any
    other `BLOCKED`, and `UNCHECKED` (a read failed), is a hold to report: unlike the guard, which
    lets a merge run when it cannot read the PR, this phase never merges on evidence it did not
    read. The pr-verify wait exists because the merge queue removes a PR whose head pr-verify

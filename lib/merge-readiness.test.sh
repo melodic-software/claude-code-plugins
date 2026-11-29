@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json
+# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-verify/resolve-pr.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json
 
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -169,6 +169,67 @@ jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "integration" | .status 
 check acme/widgets 42 --auto
 assert_eq "no verdict, a check still running, --auto -> the wait has not started, BLOCKED no-verify-pass" \
   "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+resolve_pr() {
+  node --input-type=module -e 'const value = (await import(process.argv[2]))[process.argv[3]];
+    console.log(typeof value === "function" ? value(...process.argv.slice(4)) : value);' resolve-pr "$LIB_DIR/../.github/scripts/pr-verify/resolve-pr.mjs" "$@"
+}
+HELD_CAP="$HOOK_DIR/fixtures/annotations-ci-status-held.json"
+CI_ID="$(jq -r '.check_runs[0].id' "$HOOK_DIR/fixtures/check-runs-ci-status.json")"
+MISSING="$(resolve_pr verifyMissingLine 42 abc123)"
+DNM="$(jq -r '.annotations[] | select(.message | startswith("check-contract: ")) | .message' "$HELD_CAP")"
+ci_failed() { jq '.check_runs[0].conclusion = "failure"' "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"; }
+held_notes() {
+  jq -n --slurpfile cap "$HELD_CAP" '$cap[0].annotations
+    | (map(select(.message | startswith("Process completed with exit code "))) | first) as $exit
+    | map(select(.annotation_level != "failure")) + [$exit] + [$ARGS.positional[] as $line | $exit | .message = $line]' \
+    --args "$@" >"$FIX/annotations_$CI_ID.json"
+}
+pv_held() {
+  pv_judged "$1"
+  ci_failed
+  held_notes "${2-$MISSING}"
+}
+pv_held 2099-01-01T00:00:00Z
+check acme/widgets 42
+assert_eq "CI Status failing only on its pr-verify hold for this head, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+pv_held 2099-01-01T00:00:00Z "$(resolve_pr verifyNotPassedLine 42 abc123 failure)"
+jq '.combined_status | .state = "failure" | .statuses += [.statuses[0] + {context: "pr-verify", state: "failure"}] | .total_count += 1' \
+  "$LIB_DIR/../.github/scripts/pr-verify/fixtures/status-api.json" >"$FIX/status.json"
+check acme/widgets 42
+assert_eq "CI Status held on a failed pr-verify status, no verdict artifact -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+pv_held 2026-01-01T00:00:00Z
+check acme/widgets 42
+assert_eq "CI Status held on pr-verify past the wait -> BLOCKED not-ready, a failing check" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_contains "past the wait -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
+pv_judged 2099-01-01T00:00:00Z
+ci_failed
+jq .annotations "$HELD_CAP" >"$FIX/annotations_$CI_ID.json"
+check acme/widgets 42
+assert_eq "CI Status failing on the captured do-not-merge and contract lines -> BLOCKED not-ready, never the verdict wait" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_contains "a real CI Status failure -> named as failing" "$OUT" "Failing checks: CI Status"
+for line in "$(resolve_pr verifyMissingLine 42 0123456789abcdef0123456789abcdef01234567)" "$(resolve_pr verifyMissingLine 7 abc123)"; do
+  pv_held 2099-01-01T00:00:00Z "$line"
+  check acme/widgets 42
+  assert_eq "a pr-verify hold line for another head or pull request -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+done
+pv_judged 2099-01-01T00:00:00Z
+ci_failed
+held_notes "$MISSING" "$DNM"
+check acme/widgets 42
+assert_eq "the pr-verify hold beside a second failure -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+pv_judged 2099-01-01T00:00:00Z
+ci_failed
+check acme/widgets 42
+assert_eq "CI Status failing with unreadable annotations -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+pv_held 2099-01-01T00:00:00Z
+jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "build"] | .total_count = 2' \
+  "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"
+check acme/widgets 42
+assert_eq "CI Status held on pr-verify and another failing check -> BLOCKED not-ready, not the verdict wait" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+pv_held 2099-01-01T00:00:00Z
+jq '.data.repository |= map_values(null)' "$FIX/graphql_scope.json" >"$FIX/graphql_scope.next" && mv "$FIX/graphql_scope.next" "$FIX/graphql_scope.json"
+check acme/widgets 42
+assert_eq "CI Status held on pr-verify in a repository pr-verify does not run in -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
 
 CAP="$HOOK_DIR/fixtures"
 REAL_REPO=melodic-software/claude-code-plugins
@@ -241,6 +302,12 @@ pv_fail
 jq '.path = ".github/workflows/other.yml"' "$FIX/run_$FAIL_RUN.json" >"$FIX/run.next" && mv "$FIX/run.next" "$FIX/run_$FAIL_RUN.json"
 check "$REAL_REPO" "$REAL_PR"
 assert_exit "a FAIL from a run that is not pr-verify -> ignored, READY past the wait" 0 "$RC"
+pv_real 2026-01-01T00:00:00Z
+pv_fail
+ci_failed
+held_notes "$(resolve_pr verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
+check "$REAL_REPO" "$REAL_PR"
+assert_eq "CI Status held on a pr-verify failure with a FAIL at the head -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
 pv_trusted_review() {
   printf '{"data":{"repository":{"w":{"oid":"f00"},"c":{"text":"merge:\\n  verify-authors: any\\n"},"t":{"text":"{\\"actors\\":[{\\"id\\":5,\\"kind\\":\\"human\\"},{\\"id\\":6,\\"kind\\":\\"bot\\"}]}"}}}}\n' >"$FIX/graphql_scope.json"
   jq -n --arg s "$1" --argjson id "${2:-5}" --arg c "${3:-$REAL_SHA}" \
