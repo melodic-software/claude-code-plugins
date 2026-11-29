@@ -756,8 +756,6 @@ jobs:
           exit 1
       - name: Fetch base
         uses: $/.github/actions/download-full-history
-        with:
-          filter: blob:none
       - name: Resolve the diff base
         id: base
         env:
@@ -1638,8 +1636,6 @@ jobs:
           persist-credentials: false
       - name: Fetch base
         uses: $/.github/actions/download-full-history
-        with:
-          filter: blob:none
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -2262,8 +2258,6 @@ jobs:
       - name: Fetch base
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: $/.github/actions/download-full-history
-        with:
-          filter: blob:none
 
       - name: Set up Python
         if: needs.select-tests.outputs.run_tests == 'true'
@@ -2642,8 +2636,6 @@ jobs:
           persist-credentials: false
       - name: Fetch base
         uses: $/.github/actions/download-full-history
-        with:
-          filter: blob:none
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -2877,8 +2869,6 @@ jobs:
           persist-credentials: false
       - name: Fetch base
         uses: $/.github/actions/download-full-history
-        with:
-          filter: blob:none
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -3199,8 +3189,6 @@ jobs:
           persist-credentials: false
       - name: Fetch base
         uses: $/.github/actions/download-full-history
-        with:
-          filter: blob:none
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
