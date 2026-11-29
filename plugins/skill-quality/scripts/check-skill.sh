@@ -858,8 +858,9 @@ metadata_value() {
 if [[ "$HAVE_GIT" != 1 ]]; then
   [[ -d "$SKILL_DIR/vendor" ]] && note "not in a git repo — vendor byte-identity (check 8) skipped"
 elif [[ -d "$SKILL_DIR/vendor" && "$HAVE_BASE_FM" == 1 ]]; then
-  VENDOR_STATUS="$(git -C "$REPO_ROOT" diff --name-status -M100% "$BASE_REF" -- "$SKILL_REL/vendor/" 2>/dev/null)"
-  if git -C "$REPO_ROOT" diff --quiet "$BASE_REF" -- "$SKILL_REL/vendor/" 2>/dev/null; then
+  VENDOR_CONTENT_NO_DOTFILES=("$SKILL_REL/vendor/" ":(exclude,glob)$SKILL_REL/vendor/**/.*" ":(exclude,glob)$SKILL_REL/vendor/**/.*/**")
+  VENDOR_STATUS="$(git -C "$REPO_ROOT" diff --name-status -M100% "$BASE_REF" -- "${VENDOR_CONTENT_NO_DOTFILES[@]}" 2>/dev/null)"
+  if git -C "$REPO_ROOT" diff --quiet "$BASE_REF" -- "${VENDOR_CONTENT_NO_DOTFILES[@]}" 2>/dev/null; then
     note "vendor/ unchanged vs $BASE_REF"
   elif [[ -n "$VENDOR_STATUS" ]] && ! grep -qv '^R100' <<<"$VENDOR_STATUS"; then
     note "vendor/ only renamed vs $BASE_REF (contents byte-identical)"
