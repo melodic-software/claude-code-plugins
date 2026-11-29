@@ -3,6 +3,18 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.3.0] - 2026-11-29
+
+### Added
+
+- `leave_merged_worktree_to_reaper` option, off by default: when on, `/source-control:pull-request merge` leaves a merged branch that is checked out in a linked worktree for `scripts/worktree-reap.sh` instead of deleting it with `git branch -D`, and reports that it did.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
 ## [17.2.4] - 2026-11-28
 
 ### Changed
