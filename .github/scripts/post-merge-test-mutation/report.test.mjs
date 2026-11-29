@@ -201,76 +201,108 @@ const permissionsOf = (block) => {
 };
 const GATE = read("post-merge-select-mutation-range.yml");
 const LANE = read("post-merge-test-mutation.yml");
+const LEG = read("post-merge-test-mutation-leg.yml");
+const LEG_USES = "./.github/workflows/post-merge-test-mutation-leg.yml";
+const triggersOf = (text) => [...text.split("\non:\n")[1].split("\npermissions:")[0].matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
 
 test("only a push to main starts the gate, and only the gate's run starts the lane", () => {
-  for (const text of [GATE, LANE]) {
+  for (const text of [GATE, LANE, LEG]) {
     assert.doesNotMatch(text, /pull_request/);
     assert.match(text, /\npermissions: \{\}\n/);
   }
-  assert.deepEqual([...GATE.split("\non:\n")[1].split("\npermissions:")[0].matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]), ["push"]);
-  assert.deepEqual([...LANE.split("\non:\n")[1].split("\npermissions:")[0].matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]), ["workflow_run"]);
+  assert.deepEqual(triggersOf(GATE), ["push"]);
+  assert.deepEqual(triggersOf(LANE), ["workflow_run"]);
+  assert.deepEqual(triggersOf(LEG), ["workflow_call"], "the leg runs only when the lane calls it");
   assert.match(LANE, /\n {4}workflows: \[Post Merge Select Mutation Range\]\n/);
 });
 
 const MODEL_JOBS = ["generate", "generate-subscription", "generate-fallback", "triage", "triage-subscription", "triage-fallback"];
+const HANDOFF_JOBS = ["generate-handoff", "triage-handoff"];
+const PHASES = ["generate", "triage"];
 const stepOf = (block, key) => {
   const step = stepsOf(block).find((s) => s.name === key || s.text.includes(`\n        id: ${key}\n`));
   assert.ok(step, key);
   return step.text;
 };
-const literal = (step, key) => {
+const PHASE_LINE = /^\$\{\{ inputs\.phase (==|!=) '([a-z]+)' && '(.+)' \|\| '' \}\}$/;
+const literal = (step, key, phase) => {
   const lines = step.split(`\n          ${key}: |\n`)[1].split("\n");
   const end = lines.findIndex((line) => !line.startsWith("            "));
-  return lines.slice(0, end < 0 ? lines.length : end).map((line) => line.trim());
+  return lines
+    .slice(0, end < 0 ? lines.length : end)
+    .map((line) => line.trim())
+    .map((line) => {
+      const m = PHASE_LINE.exec(line);
+      return m ? ((m[1] === "==") === (phase === m[2]) ? m[3] : "") : line;
+    })
+    .filter(Boolean);
 };
 const script = (step) => step.split("\n        run: |\n")[1].split("\n").map((line) => line.replace(/^ {10}/, "")).join("\n");
 const field = (step, key) => new RegExp(`\\n {8,10}${key}: (.*)\\n`).exec(step)?.[1];
+const callInput = (block, key) => new RegExp(`\\n {6}${key}: (.*)\\n`).exec(block)?.[1];
+const legJob = () => jobsOf(LEG).leg;
 
 test("only the model-free report job writes, the model jobs read contents only, and the mutants run in a job with no secret", () => {
   const jobs = jobsOf(LANE);
-  assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", ...MODEL_JOBS.slice(0, 3), "run-mutants", ...MODEL_JOBS.slice(3), "report"]);
-  for (const block of [...Object.values(jobsOf(GATE)), jobs["check-range"], jobs["check-key-credit"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id])]) {
+  assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", "generate", "generate-handoff", "generate-subscription", "generate-fallback", "run-mutants", "triage", "triage-handoff", "triage-subscription", "triage-fallback", "report"]);
+  assert.deepEqual(Object.keys(jobsOf(LEG)), ["leg"]);
+  const leg = legJob();
+  for (const block of [...Object.values(jobsOf(GATE)), jobs["check-range"], jobs["check-key-credit"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
     assert.ok(Object.values(permissionsOf(block)).every((value) => value === "read"), block.split("\n")[0]);
   }
   for (const id of MODEL_JOBS) {
     assert.deepEqual(permissionsOf(jobs[id]), { contents: "read" }, id);
-    assert.match(jobs[id], /run-claude-cli@main\b/, id);
-    assert.match(jobs[id], /\n {10}permission-mode: dontAsk\n/, id);
-    assert.doesNotMatch(jobs[id].replace(/^\s*#.*$/gm, ""), /run-covering-tests|execute\.mjs|setup-env\.sh/, `${id} runs no test and no head install`);
+    assert.match(jobs[id], new RegExp(`\\n {4}uses: ${LEG_USES.replace(/[./]/g, "\\$&")} `), `${id} calls the leg workflow`);
+    assert.doesNotMatch(jobs[id], /secrets: inherit/, id);
   }
+  for (const id of HANDOFF_JOBS) {
+    assert.deepEqual(permissionsOf(jobs[id]), {}, id);
+    assert.deepEqual([...jobs[id].matchAll(/secrets\.[A-Z_]+[^\n]*/g)].map((m) => m[0]), ["secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}"], `${id} reads only whether the fallback token is set`);
+    assert.doesNotMatch(jobs[id], /actions\/checkout@|run-claude-cli/, id);
+  }
+  assert.deepEqual(permissionsOf(leg), { contents: "read" });
+  assert.match(leg, /run-claude-cli@main\b/);
+  assert.match(leg, /\n {10}permission-mode: dontAsk\n/);
+  assert.doesNotMatch(leg.replace(/^\s*#.*$/gm, ""), /run-covering-tests|execute\.mjs|setup-env\.sh/, "the leg runs no test and no head install");
   assert.deepEqual(permissionsOf(jobs["run-mutants"]), { contents: "read" });
   assert.doesNotMatch(jobs["run-mutants"], /secrets\.|github\.token|run-claude-cli/, "the run-mutants job holds no secret and runs no model");
   assert.match(jobs["run-mutants"], /post-merge-test-mutation\/execute\.mjs "\$GENERATION"/);
   assert.match(jobs["run-mutants"], /\n {10}install-subprocess-isolation: true\n/);
   assert.deepEqual(permissionsOf(jobs.report), { contents: "read", "pull-requests": "write" });
   assert.doesNotMatch(jobs.report, /claude-code-action|run-claude-cli|secrets\./, "the writing job runs no model and holds no secret");
-  assert.doesNotMatch(LANE, /anthropics\/claude-code-action@/);
-  assert.equal(LANE.match(/\/run-claude-cli@/g).length, 6);
-  assert.doesNotMatch(`${GATE}${LANE}`, /id-token|request-lane-token|persist-credentials: true/);
-  assert.equal(LANE.match(/actions\/checkout@/g).length, LANE.match(/persist-credentials: false/g).length);
+  assert.doesNotMatch(`${LANE}${LEG}`, /anthropics\/claude-code-action@/);
+  assert.equal(LANE.match(/\/run-claude-cli@/g), null, "the lane runs the model only through the leg workflow");
+  assert.equal(LEG.match(/\/run-claude-cli@/g).length, 1);
+  assert.doesNotMatch(`${GATE}${LANE}${LEG}`, /id-token|request-lane-token|persist-credentials: true/);
+  for (const text of [LANE, LEG]) assert.equal(text.match(/actions\/checkout@/g).length, text.match(/persist-credentials: false/g).length);
 });
 
 test("the model's Bash allows git reads only and its git reads stay in the checkout", () => {
-  const jobs = jobsOf(LANE);
-  for (const id of MODEL_JOBS) {
-    const run = stepOf(jobs[id], "run");
-    const allowed = literal(run, "allowed-tools");
+  const run = stepOf(legJob(), "run");
+  for (const phase of PHASES) {
+    const allowed = literal(run, "allowed-tools", phase);
     const git = allowed.flatMap((rule) => [.../^Bash\(git ([a-z-]+)/.exec(rule) ?? []].slice(1));
-    assert.ok(git.length > 0, id);
-    assert.deepEqual(git.filter((verb) => !["status", "diff", "branch", "rev-parse"].includes(verb)), [], id);
-    assert.deepEqual(allowed.filter((rule) => rule.startsWith("Bash(") && !rule.startsWith("Bash(git ")), ["Bash(bash ${{ steps.prompt.outputs.lint }} *)"], id);
-    const denied = literal(run, "disallowed-tools");
+    assert.ok(git.length > 0, phase);
+    assert.deepEqual(git.filter((verb) => !["status", "diff", "branch", "rev-parse"].includes(verb)), [], phase);
+    assert.deepEqual(allowed.filter((rule) => rule.startsWith("Bash(") && !rule.startsWith("Bash(git ")), ["Bash(bash ${{ steps.prompt.outputs.lint }} *)"], phase);
+    const denied = literal(run, "disallowed-tools", phase);
     for (const rule of ["Edit", "Write", "NotebookEdit", "Bash(git log *)", "Bash(git show *)", "Bash(git diff *--no-index*)", "Bash(git diff *--output*)", "Bash(git diff *~*)", "Bash(git diff * /*)", "Bash(git diff *../*)", "Bash(git diff *$*)"]) {
-      assert.ok(denied.includes(rule), `${id} ${rule}`);
+      assert.ok(denied.includes(rule), `${phase} ${rule}`);
     }
   }
+  const tools = (phase) => literal(run, "tools", phase);
+  assert.deepEqual(tools("generate"), ["Read", "Grep", "Glob", "Skill", "Bash"], "generate spawns no subagent");
+  assert.ok(literal(run, "disallowed-tools", "generate").includes("Agent"));
+  assert.deepEqual(tools("triage"), ["Read", "Grep", "Glob", "Skill", "Bash", "Agent"]);
+  assert.ok(literal(run, "allowed-tools", "triage").includes("Read(./mutation-data/**)"), "triage reads executed.json");
+  assert.ok(!literal(run, "allowed-tools", "generate").includes("Read(./mutation-data/**)"));
 });
 
 function stopStep(failureClass) {
-  const step = stepOf(jobsOf(LANE).generate, "stop");
+  const step = stepOf(legJob(), "stop");
   const dir = tempDir("mutation-stop-");
   const output = join(dir, "output");
-  const res = spawnSync("bash", ["-e", "-c", script(step)], { env: { PATH: process.env.PATH, FAILURE_CLASS: failureClass, GITHUB_OUTPUT: output }, encoding: "utf8" });
+  const res = spawnSync("bash", ["-e", "-c", script(step)], { env: { PATH: process.env.PATH, PHASE: "generate", FAILURE_CLASS: failureClass, GITHUB_OUTPUT: output }, encoding: "utf8" });
   return { code: res.status, output: existsSync(output) ? readFileSync(output, "utf8") : "" };
 }
 
@@ -281,9 +313,7 @@ test("the stop step passes a usage or capacity limit and fails every other class
   for (const failureClass of ["auth", "max-turns", "timeout", "no-execution", "other", ""]) {
     assert.deepEqual(stopStep(failureClass), { code: 1, output: "" }, failureClass);
   }
-  for (const id of MODEL_JOBS) {
-    assert.equal(field(stepOf(jobsOf(LANE)[id], "stop"), "if"), "always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'", id);
-  }
+  assert.equal(field(stepOf(legJob(), "stop"), "if"), "always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'");
 });
 
 test("the run-mutants job applies mutants under the config's mutate globs and checks the tree it leaves", () => {
@@ -293,8 +323,10 @@ test("the run-mutants job applies mutants under the config's mutate globs and ch
   assert.match(execute, /cp -R scripts "\$HARNESS\/"\n\s*chmod -R a-w "\$HARNESS"/, "a mutant of the harness cannot break the harness");
   assert.match(stepOf(jobs["run-mutants"], "restored"), /git diff --quiet HEAD/);
   assert.match(field(stepOf(jobs["run-mutants"], "mutants"), "WANT"), /needs\.generate-fallback\.outputs\.sha256/);
+  assert.equal(field(stepOf(legJob(), "Check the executed mutants"), "WANT"), "${{ inputs.executed-sha256 }}");
   for (const id of ["triage", "triage-subscription", "triage-fallback"]) {
-    assert.equal(field(stepOf(jobs[id], "Check the executed mutants"), "WANT"), "${{ needs.run-mutants.outputs.sha256 }}", id);
+    assert.equal(callInput(jobs[id], "executed-sha256"), "${{ needs.run-mutants.outputs.sha256 }}", id);
+    assert.equal(callInput(jobs[id], "executed-artifact-id"), "${{ needs.run-mutants.outputs.artifact-id }}", id);
   }
   assert.match(stepOf(jobs.report, "report"), /pinned "\$EXECUTED" "\$EXECUTED_SUM"/);
 });

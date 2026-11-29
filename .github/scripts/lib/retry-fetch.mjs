@@ -2,26 +2,19 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 
+import { limitWaitMs, SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
+
 const RETRY_CAPS_MS = [4000, 8000];
 const RATE_WAIT_BUDGET_MS = 60_000;
-const SECONDARY_WAIT_MS = 60_000;
 
-export async function rateLimitWait(response, now = Date.now) {
-  if (response?.status !== 403 && response?.status !== 429) return null;
-  const header = (name) => response.headers?.get?.(name) ?? null;
-  const retryAfter = header("retry-after");
-  if (/^\d+$/.test(retryAfter ?? "")) return Number(retryAfter) * 1000;
-  if (header("x-ratelimit-remaining") === "0") {
-    const reset = header("x-ratelimit-reset");
-    return /^\d+$/.test(reset ?? "") ? Math.max(0, Number(reset) * 1000 - now()) : null;
-  }
-  if (response.status === 429) return SECONDARY_WAIT_MS;
-  let text = "";
+async function rateLimitWait(url, response, now) {
+  if (!SIGNALS.statuses.includes(response?.status)) return null;
+  let body = null;
   try {
-    text = typeof response.clone === "function" ? await response.clone().text() : "";
+    body = typeof response.clone === "function" ? await response.clone().text() : null;
   } catch {
   }
-  return /secondary rate limit/i.test(text) ? SECONDARY_WAIT_MS : null;
+  return limitWaitMs({ url, status: response.status, headers: response.headers, body }, { now: now(), secondaryOn429: true });
 }
 
 export const networkError = (error) =>
@@ -84,7 +77,7 @@ export function retryFetch(
         error = thrown;
       }
       const cap = RETRY_CAPS_MS[attempt];
-      const limit = error === undefined && resend && !counted && cap !== undefined ? await rateLimitWait(response, now) : null;
+      const limit = error === undefined && resend && !counted && cap !== undefined ? await rateLimitWait(url, response, now) : null;
       const limited = limit !== null && rateWaited + limit <= RATE_WAIT_BUDGET_MS;
       const failed = error !== undefined ? networkError(error) : response.status >= 500 || limited;
       if (!failed || !resend || cap === undefined) {

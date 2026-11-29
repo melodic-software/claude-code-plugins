@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 
 import { createGitHub, errorLabel, GitHubError, paginate } from "../lib/github-client.mjs";
 import { loadTrustedList, readRawTrustedActors, trustedListPath } from "../lib/trusted-actors.mjs";
-import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
+import { classify, rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { laneChecker } from "../lib/lane-binding.mjs";
 import { bindTimeline, DEQUEUE_MUTATION, humanGatedLabelFrom, laneReader, leaveQueueOnHold, QUEUE_ENTRY_QUERY, quote } from "../pr-unblock/address-feedback.mjs";
 import {
@@ -1187,7 +1187,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
     const pathHolds = readPathHolds(env.RESOLVED_CONFIG ?? "");
     let answer = null;
     const onResponse = (response) => {
-      answer = { limited: response.headers.get("x-ratelimit-remaining") === "0" || response.headers.has("retry-after"), text: response.clone().text().catch(() => "") };
+      answer = { limited: classify({ url: response.url, status: response.status, headers: response.headers, body: null }).latched, text: response.clone().text().catch(() => "") };
     };
     const injected = github !== undefined;
     latch ??= rateLimitLatch;

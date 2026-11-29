@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { writeOutputs } from "../../actions/check-kill-switch/check-kill-switch.mjs";
 import { deferResets } from "../../actions/check-kill-switch/stop-record.mjs";
 import { createGitHub, paginate } from "../lib/github-client.mjs";
+import { classify as classifyAnswer, SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { listChangedAt } from "../lib/trusted-actors.mjs";
 import { callers, jobNames, laneJob } from "../lib/lane-registry.mjs";
 import { annotationsPath, firstAttemptJobsPath, graphqlCall, isObject, jobsKey, serveFirstAttemptJobs, slimJob } from "../lib/run-jobs.mjs";
@@ -1492,9 +1493,7 @@ export async function main({ env = process.env, github, fetchStatus: readStatus 
       try {
         return await github(...args);
       } catch (error) {
-        const limited =
-          error?.status === 429 ||
-          (error?.status === 403 && (last?.headers?.get("x-ratelimit-remaining") === "0" || last?.headers?.has("retry-after")));
+        const limited = SIGNALS.statuses.includes(error?.status) && classifyAnswer({ url: last?.url, status: error.status, headers: last?.headers, body: null }).latched;
         throw limited ? new RateLimited(`rate limited at ${args[0]} ${args[1]}`) : error;
       }
     };
