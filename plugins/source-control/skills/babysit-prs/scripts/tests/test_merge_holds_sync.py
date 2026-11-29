@@ -590,6 +590,24 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
         )
         self.assertEqual(shared, list(policy.MERGE_HOLD_LABELS))
 
+    def test_the_merge_queue_holds_the_same_labels_whatever_their_case(self) -> None:
+        labels = [label.upper() for label in policy.MERGE_HOLD_LABELS]
+        script = (
+            f"const m = await import({json.dumps(MODULE.as_uri())});"
+            f"const labels = {json.dumps(labels)};"
+            "console.log(JSON.stringify({ list: m.MERGE_HOLD_LABELS,"
+            " held: labels.map((name) => m.labelHolds([{ name }], null, 1).length) }));"
+        )
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        out = json.loads(proc.stdout)
+        self.assertEqual(out["list"], list(policy.MERGE_HOLD_LABELS))
+        self.assertEqual(out["held"], [1] * len(labels))
+
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class TheNativeBaselineIsTheGates(unittest.TestCase):
