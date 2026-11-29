@@ -82,7 +82,7 @@ closest type and states what it adds.
 | Surface type | What "pass" must mean | Conforming when |
 |---|---|---|
 | **Engine health-check** | The capability demonstrably ran end-to-end, not only that binaries exist, env vars are set, or a daemon answered a ping that does not exercise the real code path. | Fail loud on dead engine **or** a self-test probe that executes the capability and surfaces failure; never "healthy" on configuration alone. |
-| **Advisory lane** | Findings may not block merge, but they must not be invisible. | Every finding published to an agent-readable channel (e.g. SARIF uploaded to code-scanning per [#510](https://github.com/melodic-software/claude-code-plugins/issues/510)'s options). Annotations-only is non-conforming. |
+| **Advisory lane** | Findings may not block merge, but they must not be invisible. | Every finding published to an agent-readable channel (e.g. every finding as an `##[error]` line in the failed job's log, as the PR Audit Workflows job does). Annotations-only is non-conforming. |
 | **Gate / classifier** | The verdict reflects the actual state read, not a wrong count or misread signal. | Fail-closed on ambiguity; never green when findings were miscounted or approval state was misread ([#465](https://github.com/melodic-software/claude-code-plugins/issues/465), [#499](https://github.com/melodic-software/claude-code-plugins/issues/499), with mechanical fixes tracked in [#534](https://github.com/melodic-software/claude-code-plugins/issues/534)). |
 
 Placement of a CI meta-check (composite action in `ci-workflows` vs repo-local script like
