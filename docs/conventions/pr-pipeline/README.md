@@ -901,8 +901,10 @@ human. Its gate job (`.github/scripts/work-prototype-issue/gate.mjs`) holds no m
 token: `check-trusted-trigger` (`require-kind: human`, with the lanes App admitted only for the
 `needs-prototype` option through `app-field-option`) stops a run unless a listed human or intake set
 the field and a listed human started any rerun, and `gate.mjs` stops it unless `models.issue-status`
-maps a `needs-prototype` option, the field change set that option, and the issue's counted Work status
-is `needs-prototype`. The
+maps a `needs-prototype` option, the field change set that option, the issue's author is a listed
+human or the lanes App and it carries no `provenance: untrusted` or `security: outside-actor` hold
+(`untrusted-author`, `untrusted-label`; admission also refuses an issue carrying either hold), and the issue's counted
+Work status is `needs-prototype`. The
 concurrency group queues one round per issue at a time. It writes a
 context file of the issue, every listed human's comment so far and the current prototype, scans it
 for credentials and hands it to `work-prototype-issue-build.yml`, whose three model legs run

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { selectTrustedIssueComments } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { createGitHub, paginate } from "../lib/github-client.mjs";
 import { loadTrustedList } from "../lib/trusted-actors.mjs";
+import { OUTSIDE_ACTOR_LABEL, UNTRUSTED_LABELS } from "../pr-merge/merge-holds.mjs";
 import { branchFor, dossierPrefix, folderOf, LANE, MAX_TOTAL_BYTES, STATE } from "./lane.mjs";
 
 const NUMBER = /^[1-9][0-9]{0,14}$/;
@@ -18,15 +19,26 @@ const REASONS = {
   "untrusted-sender": "the field change's sender is neither a listed human nor the lanes App",
   "untrusted-rerunner": "a rerun was started by someone who is not a listed human",
   "not-open": "the item is not an open issue",
+  "untrusted-label": `the issue carries an untrusted-provenance hold (${[...UNTRUSTED_LABELS, OUTSIDE_ACTOR_LABEL].join(", ")}), which a person lifts`,
+  "untrusted-author": "the issue's author is neither a listed human nor the lanes App, so its body never reaches the model",
   "other-option": `the field change set an option other than \`${STATE}\``,
   "other-state": `the issue's counted Work status is not \`${STATE}\``,
   start: "a listed human or intake set the Work status, so the run builds or updates the prototype",
 };
 export const explain = (reason) => REASONS[reason];
 
+const appIdOf = (env) => (NUMBER.test(env.LANES_APP_ID ?? "") ? Number(env.LANES_APP_ID) : null);
+const HOLDS = new Set([...UNTRUSTED_LABELS, OUTSIDE_ACTOR_LABEL]);
+
+export function issueStop(issue, humans, app) {
+  if ((issue?.labels ?? []).some((label) => HOLDS.has(typeof label === "string" ? label : label?.name))) return "untrusted-label";
+  const author = issue?.user?.id;
+  return humans.has(author) || (app !== null && author === app) ? null : "untrusted-author";
+}
+
 export function triggerStop(env, { humans, logins }) {
   const sender = Number(env.SENDER_ID);
-  const app = NUMBER.test(env.LANES_APP_ID ?? "") ? Number(env.LANES_APP_ID) : null;
+  const app = appIdOf(env);
   const senderOk = humans.has(sender) || (app !== null && sender === app);
   if (!NUMBER.test(env.SENDER_ID ?? "") || !senderOk) return "untrusted-sender";
   if (env.RUN_ATTEMPT !== "1") {
@@ -68,6 +80,8 @@ export async function gate({ env, github, config, readStatus, selectComments = s
   const repository = env.REPOSITORY;
   const issue = await github("GET", `/repos/${repository}/issues/${number}`);
   if (issue?.pull_request || issue?.state !== "open") return stop("not-open");
+  const held = issueStop(issue, list.humans, appIdOf(env));
+  if (held) return stop(held);
   const { state } = await readStatus(number);
   if (state !== STATE) return stop("other-state", { state });
   const prefix = dossierPrefix(env.BASE_DIR);

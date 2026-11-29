@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -114,13 +115,21 @@ describe("who starts a run", () => {
   });
 });
 
+test("intake's field event passes the trigger check exactly when models.issue-status maps the needs-prototype option it names", () => {
+  const { parse } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
+  const read = (path) => parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8"));
+  const who = read("../../workflows/work-prototype-issue.yml").jobs.gate.steps.find((step) => step.id === "who");
+  const mapped = Object.entries(read("../../../docs/conventions/pr-pipeline.yaml").models["issue-status"].options).filter(([, state]) => state === "needs-prototype").map(([id]) => id);
+  assert.deepEqual(who.with["app-field-option"] ? [String(who.with["app-field-option"])] : [], mapped, "set app-field-option and map its option id together; until both are set, no run starts (the PR's owner step)");
+});
+
 const CONFIG = { lanes: { "work-prototype-issue": {} }, models: { "issue-status": { options: { 1: "needs-prototype", 2: "ready" } } } };
 
 function fakeGitHub({ refs = [], tree = [], blobs = {}, issue = {} } = {}) {
   const calls = [];
   const github = async (method, path, body) => {
     calls.push({ method, path, body });
-    if (path === "/repos/o/r/issues/12") return { number: 12, state: "open", title: "Try a layout", body: "Done when: a layout is picked.", ...issue };
+    if (path === "/repos/o/r/issues/12") return { number: 12, state: "open", title: "Try a layout", body: "Done when: a layout is picked.", user: { id: HUMAN }, labels: [], ...issue };
     if (path.startsWith("/repos/o/r/git/matching-refs/")) return refs.map((name) => ({ ref: `refs/heads/${name}`, object: { sha: TIP } }));
     if (path === `/repos/o/r/git/commits/${TIP}`) return { tree: { sha: "t9" } };
     if (path === "/repos/o/r/git/trees/t9?recursive=1") return { tree };
@@ -146,6 +155,21 @@ describe("gate", () => {
   test("a listed human's change to another option starts nothing, even when the status reads needs-prototype by then", async () => {
     const result = await gate({ env: { ...env, OPTION_ID: "2" }, github: fakeGitHub().github, config: CONFIG, readStatus: at("needs-prototype"), selectComments: comments });
     assert.deepEqual([result.run, result.reason], [false, "other-option"]);
+  });
+
+  test("a listed human's change on an issue an outsider wrote, or one carrying an untrusted-provenance hold, starts nothing and reads no status", async () => {
+    const never = async () => assert.fail("the status is read only for a trusted issue");
+    for (const [issue, reason] of [
+      [{ user: { id: STRANGER } }, "untrusted-author"],
+      [{ user: null }, "untrusted-author"],
+      [{ labels: [{ name: "provenance: untrusted" }] }, "untrusted-label"],
+      [{ labels: [{ name: "security: outside-actor" }] }, "untrusted-label"],
+    ]) {
+      const result = await gate({ env, github: fakeGitHub({ issue }).github, config: CONFIG, readStatus: never, selectComments: comments });
+      assert.deepEqual([result.run, result.reason, result.context], [false, reason, undefined], JSON.stringify(issue));
+    }
+    const app = await gate({ env, github: fakeGitHub({ issue: { user: { id: LANES_APP } } }).github, config: CONFIG, readStatus: at("needs-prototype"), selectComments: comments });
+    assert.equal(app.reason, "start", "an issue the lanes App filed is trusted");
   });
 
   test("an issue whose counted status is not needs-prototype starts nothing", async () => {
