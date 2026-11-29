@@ -163,16 +163,14 @@ if [[ -n "$CACHE_ROOT" ]] && mkdir -p "$CACHE_ROOT"; then
 else
   CACHE_ROOT=""
 fi
-# Per PR: its cache directory, and the comment reads' since= kept at the first watch's start
-# so their ETags match across restarts; last_comment_ts still starts at this process's start.
 cache_open() {
-  local since=""
+  local first_watch_start_for_stable_etags=""
   cache_dir="" watch_start=$proc_start
   [[ -n "$CACHE_ROOT" ]] || return 0
   cache_dir="$CACHE_ROOT/${OWNER//[^A-Za-z0-9._-]/_}+${REPO//[^A-Za-z0-9._-]/_}+$PR_NUMBER"
-  [[ -f "$cache_dir/since" ]] && since=$(<"$cache_dir/since")
-  if [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
-    watch_start=$since
+  [[ -f "$cache_dir/since" ]] && first_watch_start_for_stable_etags=$(<"$cache_dir/since")
+  if [[ "$first_watch_start_for_stable_etags" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+    watch_start=$first_watch_start_for_stable_etags
   elif mkdir -p "$cache_dir"; then
     printf '%s\n' "$watch_start" >"$cache_dir/since"
   fi
