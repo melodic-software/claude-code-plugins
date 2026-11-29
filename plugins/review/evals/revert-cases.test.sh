@@ -25,9 +25,13 @@ same() {
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 REPO="$WORK/repo"
-mkdir -p "$WORK/evals" "$WORK/ws"
-cp "$HERE/revert-cases.sh" "$WORK/evals/"
-CASES="$WORK/evals/revert-cases.sh"
+mkdir -p "$WORK/ws"
+
+ANSWER="$WORK/answer.json"
+cp "$HERE/fixtures/revert-cases-issues.json" "$ANSWER"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s"\ncat "%s"\n' "$WORK/gh-args" "$ANSWER" >"$WORK/gh"
+chmod +x "$WORK/gh"
+export GH="$WORK/gh"
 
 git init -q -b main "$REPO"
 g() { git -C "$REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
@@ -38,6 +42,22 @@ commit() {
   g rev-parse HEAD
 }
 
+mkdir -p "$REPO/.claude/rules" "$REPO/docs/review"
+for name in CLAUDE.md README.md docs/AGENTS.md docs/review/notes.txt docs/review/unlinked.md docs/review/deeper.md \
+  docs/outside.md docs/far.md; do
+  printf '%s criteria\n' "$name" >"$REPO/$name"
+done
+# shellcheck disable=SC2016 # a markdown code span, not a command substitution
+printf 'REVIEW.md criteria\nRead `docs/review/README.md` and the files it lists.\n' >"$REPO/REVIEW.md"
+printf '%s\n' 'AGENTS.md criteria' \
+  'Cuts: [skill criteria](docs/skill-criteria.md#cuts), [a rule](.claude/rules/docs.md), [docs](docs/AGENTS.md),' \
+  '[upstream](https://example.com/x.md), [gone](docs/missing.md).' >"$REPO/AGENTS.md"
+printf 'docs/review/README.md criteria\n- [tests](tests.md)\n- [outside](../outside.md)\n' >"$REPO/docs/review/README.md"
+printf 'docs/review/tests.md criteria\n[deeper](deeper.md)\n' >"$REPO/docs/review/tests.md"
+printf 'docs/skill-criteria.md criteria\n[far](far.md)\n' >"$REPO/docs/skill-criteria.md"
+printf -- '---\npaths:\n  - "**/*.sh"\n---\nshell rule\n' >"$REPO/.claude/rules/shell.md"
+printf -- '---\npaths: "docs/**", "*.py"\n---\ndocs rule\n' >"$REPO/.claude/rules/docs.md"
+printf 'rule for every file\n' >"$REPO/.claude/rules/always.md"
 touch "$REPO/app.sh"
 chmod +x "$REPO/app.sh"
 commit app.sh 'a\nb\nc\n' "chore: seed (#1)" >/dev/null
@@ -58,6 +78,10 @@ R="$(commit named.txt 'three\n' "revert: rewrite named, naming nothing (#14)")"
 V="$(commit named.txt 'four\n' "revert: rewrite named again (#15)" -m "Builds on #14, which was itself a revert.")"
 commit extra.txt 'a\n' "feat: add a (#16)" >/dev/null
 X="$(commit extra.txt 'a\nc\n' "revert: edit extra (#17)" -m "Undoes #16.")"
+EVALS="$REPO/plugins/x/evals"
+mkdir -p "$EVALS"
+cp "$HERE/revert-cases.sh" "$EVALS/"
+CASES="$EVALS/revert-cases.sh"
 
 out="$(cd "$REPO" && bash "$CASES" list 2>"$WORK/err")"
 expect "$?" "list exits 0"
@@ -75,7 +99,7 @@ expect "$(has "skip${T}${M}${T}#9 does not reverse cleanly" "$err")" "list skips
 
 case_out="$(cd "$REPO" && bash "$CASES" build "$B" "$D" add-x)"
 expect "$?" "build exits 0"
-case_dir="$WORK/evals/revert-2-add-x"
+case_dir="$EVALS/revert-2-add-x"
 expect "$(same "$case_out" "$case_dir")" "build prints the case directory"
 g show "$B^:app.sh" | cmp -s - "$case_dir/fixtures/base/app.sh.txt"
 expect "$?" "build writes the file before the change as fixtures/base/<path>.txt"
@@ -97,6 +121,46 @@ prompt="$(cat "$case_dir/prompt.md")"
 expect "$(has "PR NUMBER: 2" "$prompt")" "prompt names the original pull request"
 expect "$(has "reverted by #4 ${D:0:12}" "$prompt")" "prompt names the revert"
 expect "$(has "app.sh lines 2-3" "$prompt")" "prompt records the reverted lines"
+
+criteria="$case_dir/fixtures/criteria"
+for name in CLAUDE.md AGENTS.md REVIEW.md README.md .claude/rules/shell.md .claude/rules/always.md; do
+  g show "$B^:$name" | cmp -s - "$criteria/$name.txt"
+  expect "$?" "build stages $name from the base as fixtures/criteria/$name.txt"
+done
+g show "$B^:docs/skill-criteria.md" | cmp -s - "$criteria/docs/skill-criteria.md.txt"
+expect "$?" "build stages a file a criteria file links to"
+g show "$B^:docs/review/README.md" | cmp -s - "$criteria/docs/review/README.md.txt"
+expect "$?" "build stages a file a criteria file names by its path"
+g show "$B^:docs/review/tests.md" | cmp -s - "$criteria/docs/review/tests.md.txt"
+expect "$?" "build stages a file a linked README.md lists in its own directory"
+staged=1
+if [[ ! -e "$criteria/.claude/rules/docs.md.txt" && ! -e "$criteria/docs/AGENTS.md.txt" ]]; then staged=0; fi
+expect "$staged" "build leaves out a rule whose paths match no changed file and a directory's file above no changed file, linked or not"
+staged=1
+if [[ -z "$(find "$criteria/docs" -name 'outside.md.txt' -o -name 'far.md.txt' -o -name 'deeper.md.txt' -o -name 'unlinked.md.txt' -o -name 'notes.txt.txt')" ]]; then
+  staged=0
+fi
+expect "$staged" "build follows a link from a linked file only for a README.md inside its own directory"
+expect "$(has "number=2" "$(cat "$WORK/gh-args")")" "build asks for the issues the original pull request closes"
+context="$(cat "$case_dir/fixtures/pr-context.md.txt")"
+expect "$(has "## Closing issue melodic-software/claude-code-plugins#6604: Concise skills rollout: domain-driven-design (1 skills, 1 model-invoked)" "$context")" \
+  "build writes each closing issue under the lane's heading"
+expect "$(has "**Path: description-only**" "$context")" "build writes the issue body as it stood at the merge"
+expect "$(has "### Comment by kyle-sexton (MEMBER)" "$context")" "build heads a kept comment with its author"
+expect "$(has "Released by the owner's HITL session" "$context")" "build keeps a member comment posted before the merge"
+expect "$(($(has "Proposed work class" "$context") == 0))" "build leaves out a comment from an account that is not an owner or member"
+expect "$(($(has "retroactive negative control" "$context") == 0))" "build leaves out a comment posted after the merge"
+expect "$(same "$(cat "$case_dir/fixtures/issue-revisions.tsv")" \
+  "melodic-software/claude-code-plugins#6604${T}2026-11-01T21:18:27Z${T}body edit 2026-10-24T16:36:29Z${T}title current${T}comments 1 of 3")" \
+  "build records the revision each closing issue came from"
+history="$(cat "$case_dir/fixtures/history.tsv")"
+expect "$(has "base${T}$(g rev-parse "$B^")${T}app.sh${T}$(g rev-parse "$B^:app.sh")${T}100755" "$history")" \
+  "history.tsv names the base file by commit, path, blob and mode"
+expect "$(has "head${T}${B}${T}app.sh${T}$(g rev-parse "$B:app.sh")${T}100755" "$history")" \
+  "history.tsv names the merged file by commit, path, blob and mode"
+expect "$(has "criteria${T}$(g rev-parse "$B^")${T}CLAUDE.md${T}$(g rev-parse "$B^:CLAUDE.md")${T}100644" "$history")" \
+  "history.tsv names each criteria file at the base"
+expect "$(same "$(wc -l <"$case_dir/fixtures/history.tsv")" 11)" "history.tsv holds one row per file taken from history"
 
 (cd "$REPO" && bash "$CASES" build "$B" "$D" add-x) 2>/dev/null
 code=$?
@@ -120,6 +184,100 @@ expect "$(same "$(git -C "$WORK/ws" show main:app.sh)"$'\n'"$(git -C "$WORK/ws" 
 (cd "$WORK/ws" && bash "$case_dir/scaffold.sh" 2>/dev/null)
 code=$?
 expect "$((code != 2))" "scaffold refuses a directory that is already a repository"
+expect "$(same "$(git -C "$WORK/ws" show main:.claude/rules/shell.md)$(git -C "$WORK/ws" show change:CLAUDE.md)" \
+  "$(g show "$B^:.claude/rules/shell.md")$(g show "$B^:CLAUDE.md")")" "scaffold puts the criteria on main and on change"
+expect "$(($(has "CLAUDE.md" "$(cat "$WORK/ws/.claude-lane/pr.diff")") == 0))" "the criteria stay out of the pull request's diff"
+
+rm -rf "${case_dir:?}/fixtures/base" "${case_dir:?}/fixtures/criteria"
+(cd "$WORK" && bash "$CASES" materialize revert-2-add-x)
+expect "$?" "materialize exits 0 from outside the repository"
+g show "$B^:app.sh" | cmp -s - "$case_dir/fixtures/base/app.sh.txt"
+expect "$?" "materialize writes each file back from the repository's objects"
+mode=1
+if [[ -x "$case_dir/fixtures/base/app.sh.txt" ]]; then mode=0; fi
+expect "$mode" "materialize keeps the exec bit the row records"
+printf 'edited\n' >>"$case_dir/fixtures/head/app.sh.txt"
+mkdir -p "$WORK/ws-edited"
+(cd "$WORK/ws-edited" && bash "$case_dir/scaffold.sh") 2>"$WORK/err"
+code=$?
+expect "$((code != 2))" "scaffold refuses a materialized file that does not hash to its row"
+expect "$(has "head/app.sh is not materialized as blob" "$(cat "$WORK/err")")" "scaffold names the file that does not match"
+cp "$case_dir/fixtures/history.tsv" "$WORK/history.tsv"
+sed "s/^head${T}${B}/head${T}0123456789abcdef0123456789abcdef01234567/" "$WORK/history.tsv" >"$case_dir/fixtures/history.tsv"
+(cd "$WORK" && bash "$CASES" materialize revert-2-add-x) 2>"$WORK/err"
+code=$?
+expect "$((code != 2))" "materialize fails when a row's commit is not in the repository"
+expect "$(has "0123456789abcdef0123456789abcdef01234567:app.sh is not blob" "$(cat "$WORK/err")")" \
+  "materialize names the row whose object is missing"
+sed "s/${T}$(g rev-parse "$B:app.sh")${T}/${T}$(g rev-parse "$B^:app.sh")${T}/" "$WORK/history.tsv" >"$case_dir/fixtures/history.tsv"
+(cd "$WORK" && bash "$CASES" materialize revert-2-add-x) 2>/dev/null
+code=$?
+expect "$((code != 2))" "materialize fails when a row's blob is not the file at its commit"
+cp "$WORK/history.tsv" "$case_dir/fixtures/history.tsv"
+(cd "$WORK" && bash "$CASES" materialize revert-2-add-x)
+expect "$?" "materialize restores the case once its rows match"
+
+g config uploadpack.allowFilter true
+git clone -q --no-local --filter=blob:none "file://$REPO" "$WORK/blobless"
+missing="$(git -C "$WORK/blobless" rev-list --objects --all --missing=print | grep -c '^?')"
+expect "$((missing == 0))" "the blobless clone starts without historical blobs"
+mkdir -p "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures"
+cp "$CASES" "$WORK/blobless/plugins/x/evals/"
+cp "$case_dir/fixtures/history.tsv" "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures/"
+(cd "$WORK" && bash "$WORK/blobless/plugins/x/evals/revert-cases.sh" materialize revert-2-add-x)
+expect "$?" "materialize exits 0 in a blobless clone"
+g show "$B^:app.sh" | cmp -s - "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures/base/app.sh.txt"
+expect "$?" "materialize fetches a missing blob from the clone's remote"
+
+jq '.data.repository.pullRequest.mergedAt = "2026-10-07T20:30:00Z"
+  | .data.repository.pullRequest.closingIssuesReferences.nodes[0] |= (.timelineItems.nodes = [{createdAt: "2026-10-08T00:00:00Z", previousTitle: .title}] | .title = "a later title")' \
+  "$HERE/fixtures/revert-cases-issues.json" >"$ANSWER"
+before="$(cat "$case_dir/prompt.md" "$case_dir/case.yaml" "$case_dir/graders/caught.md")"
+(cd "$REPO" && bash "$CASES" refresh "$B" "$D" revert-2-add-x >/dev/null)
+expect "$?" "refresh exits 0"
+expect "$(same "$(cat "$case_dir/prompt.md" "$case_dir/case.yaml" "$case_dir/graders/caught.md")" "$before")" \
+  "refresh leaves the prompt, case.yaml and graders alone"
+context="$(cat "$case_dir/fixtures/pr-context.md.txt")"
+expect "$(has "#6604: Concise skills rollout" "$context")" "refresh writes the title from before a later rename"
+expect "$(has "Approve the eval spend for this plugin" "$context")" "refresh writes the body from the newest edit at or before the merge"
+expect "$(($(has "Path: description-only" "$context") == 0))" "refresh leaves out a body edit made after the merge"
+expect "$(has "body edit 2026-10-07T20:27:13Z${T}title before rename 2026-10-08T00:00:00Z${T}comments 0 of 3" \
+  "$(cat "$case_dir/fixtures/issue-revisions.tsv")")" "refresh records the older revision"
+(cd "$REPO" && bash "$CASES" refresh "$B" "$D" revert-5-tweak-y) 2>/dev/null
+code=$?
+expect "$((code != 2))" "refresh refuses a case of another pull request"
+
+jq '.data.repository.pullRequest.closingIssuesReferences.nodes[0].comments.nodes |=
+  (.[1] |= (.userContentEdits.nodes = [{editedAt: "2026-11-05T00:00:00Z", diff: "a reason added after the merge"},
+      {editedAt: .createdAt, diff: .body}] | .body = "a reason added after the merge")
+   | . + [{body: "posted before the merge, known only as edited after it", createdAt: "2026-10-30T00:00:00Z",
+      authorAssociation: "OWNER", author: {login: "o"},
+      userContentEdits: {nodes: [{editedAt: "2026-11-04T00:00:00Z", diff: "posted before the merge, known only as edited after it"}]}}])' \
+  "$HERE/fixtures/revert-cases-issues.json" >"$ANSWER"
+(cd "$REPO" && bash "$CASES" refresh "$B" "$D" revert-2-add-x >/dev/null)
+context="$(cat "$case_dir/fixtures/pr-context.md.txt")"
+expect "$(has "Released by the owner's HITL session" "$context")" "refresh writes a comment as it stood at the merge"
+expect "$(($(has "a reason added after the merge" "$context") == 0))" "refresh leaves out a comment edit made after the merge"
+expect "$(($(has "known only as edited after it" "$context") == 0))" \
+  "refresh leaves out a comment with no revision from before the merge"
+expect "$(has "comments 1 of 4, 2 edited after the merge" "$(cat "$case_dir/fixtures/issue-revisions.tsv")")" \
+  "refresh records the comments edited after the merge"
+
+jq '.data.repository.pullRequest.mergedAt = "2026-10-01T00:00:00Z"' "$HERE/fixtures/revert-cases-issues.json" >"$ANSWER"
+(cd "$REPO" && bash "$CASES" refresh "$B" "$D" revert-2-add-x >/dev/null)
+context="$(cat "$case_dir/fixtures/pr-context.md.txt")"
+expect "$(has "## Closing issue melodic-software/claude-code-plugins#6604: Concise skills rollout" "$context")" \
+  "refresh keeps the heading of an issue whose body has no revision from before the merge"
+expect "$(($(has "Part of #6476" "$context") == 0))" "refresh leaves out a body with no revision from before the merge"
+expect "$(has "#6604${T}2026-10-01T00:00:00Z${T}body left out, edited after the merge with no earlier revision${T}" \
+  "$(cat "$case_dir/fixtures/issue-revisions.tsv")")" "refresh records the body it left out"
+
+printf '#!/usr/bin/env bash\nexit 1\n' >"$WORK/gh-fail"
+chmod +x "$WORK/gh-fail"
+(cd "$REPO" && GH="$WORK/gh-fail" bash "$CASES" build "$F" "$G" tweak-y) 2>/dev/null
+code=$?
+expect "$((code != 2))" "build exits 2 when the closing issues cannot be read"
+expect "$(($(find "$EVALS" -maxdepth 1 -name 'revert-5-*' | grep -c .) != 0))" "build writes no case when the closing issues cannot be read"
 
 mv "$case_dir/fixtures" "$WORK/fixtures-aside"
 mkdir -p "$WORK/nofixtures"

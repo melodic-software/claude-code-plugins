@@ -6637,6 +6637,33 @@ test("a status: ready only in the Work status puts an issue in no queue through 
   assert.deepEqual(writes(bare.calls), []);
 });
 
+const PATCH_CAP_STOP = {
+  id: 10,
+  user: LANES_BOT,
+  created_at: FIELD_AT(5),
+  updated_at: FIELD_AT(5),
+  body: "<!-- work-resolve-issue outcome=intake run=555 -->\nThe work-resolve-issue lane stopped on this issue (`scan-refused-patch`): the scan job refused the run's patch for its size.",
+};
+async function readmitAfterAgentReadySet(setter) {
+  const fake = withFieldHistory(readyWorld({ fields: [...SMALL_LOW_KNOWN, workRow("ready")], extra: { comments: { 26: [note(), PATCH_CAP_STOP] } } }), {
+    26: [fieldEvent(setter, "agent-ready", null, 6), fieldEvent(GRAPH_OWNER, "ready", "agent-ready", 7)],
+  });
+  assert.equal(await sweep({ github: fake.github, writer: fake.writer, statusOf: fake.statusOf, admission: admissionFor(), now: Date.parse("2026-11-08T12:00:00Z") }, PAUSING), 0);
+  return writes(fake.calls);
+}
+
+test("a listed human's Work status agent-ready set after a scan-refused-patch stop resets it, so the sweep's admission admits the issue", async (t) => {
+  t.mock.method(console, "log", () => {});
+  assert.deepEqual(await readmitAfterAgentReadySet(GRAPH_OWNER), [labeled(26)]);
+});
+
+test("the same Work status set by an account that is not listed leaves the scan-refused-patch stop holding the issue", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const written = await readmitAfterAgentReadySet({ __typename: "User", login: "drive-by", databaseId: 4242 });
+  assert.ok(!written.includes(labeled(26)), written.join("\n"));
+  assert.ok(written.some((line) => line.includes("scan-refused-patch")), written.join("\n"));
+});
+
 test("an issue the field listing holds mid-write is not decided this sweep, though its labels read status: ready", async (t) => {
   t.mock.method(console, "log", () => {});
   const listingOf = (held) => async (states) => (states ? [] : Object.defineProperty([], "held", { value: held }));

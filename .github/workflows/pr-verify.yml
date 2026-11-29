@@ -2393,7 +2393,8 @@ jobs:
             case $reason in
             native-baseline) state=success description="lanes App baseline-only change, not judged" ;;
             already-judged)
-              if ! posted=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" | node .base/.github/scripts/pr-merge/merge-holds.mjs verify-state "${!pr:-}"); then
+              if ! gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" >"$RUNNER_TEMP/verify-status.json" ||
+                ! posted=$(node .base/.github/scripts/pr-merge/merge-holds.mjs verify-state "${!pr:-}" "$RUNNER_TEMP/verify-status.json"); then
                 echo "::error::report-status: could not read the pr-verify status of $HEAD_SHA for pull request '${!pr:-}'; no status posted"
                 exit 1
               fi

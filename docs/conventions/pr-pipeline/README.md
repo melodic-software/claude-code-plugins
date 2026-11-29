@@ -230,7 +230,8 @@ every model leg sets run-claude-cli's `block-outside-reads`, a test enforces tha
 when nothing merged to main since the last scan; `first-scan` means no such run exists. A dispatch's `force`
 input skips only `lane-off` and `not-due`; a schedule run never reads it. The key's credit read
 and the three model legs live in `maintenance-scan-architecture-find.yml`, a `workflow_call`
-reusable the lane's `find` job calls once with the three credential secrets by name. The model legs run
+reusable the lane's `find` job calls once with the three credential secrets by name; each leg is a
+call to `maintenance-scan-architecture-find-leg.yml` that passes only its own secret. The model legs run
 sandboxed (`sandbox: "true"`), with the Bash commands and deny rules in
 `.github/scripts/maintenance-scan-architecture/model-tools.json`, and hold no write token: they
 return the candidates find may file, sealed for the `Scan` job, which drops any naming a security

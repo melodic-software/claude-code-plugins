@@ -1,4 +1,4 @@
-// test-scope: plugins/architecture/** plugins/improvement/** .github/actions/resolve-config/package.json .github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json .github/scripts/maintenance-scan-architecture/model-tools.json
+// test-scope: plugins/architecture/** plugins/improvement/** .github/actions/resolve-config/package.json .github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json .github/scripts/maintenance-scan-architecture/model-tools.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -26,6 +26,9 @@ const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const WORKFLOW_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture.yml"), "utf8");
 const FIND_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture-find.yml"), "utf8");
 const FIND_USES = "./.github/workflows/maintenance-scan-architecture-find.yml";
+const LEG_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture-find-leg.yml"), "utf8");
+const LEG_USES = "./.github/workflows/maintenance-scan-architecture-find-leg.yml";
+const legJob = () => parse(LEG_TEXT).jobs.leg;
 const CONFIG = readFileSync(join(REPO_ROOT, "docs/conventions/pr-pipeline.yaml"), "utf8");
 const LANE_BLOCK = '  maintenance-scan-architecture:\n    stage: maintenance\n    enabled: true\n    every-days: 1\n    max-open: 5\n    open-label: "source: architecture-improve"\n';
 const NOW = Date.parse("2026-11-26T07:41:00Z");
@@ -88,6 +91,10 @@ test("the model legs run only through the find call, which is skipped whenever t
   assert.deepEqual(Object.keys(parse(FIND_TEXT).on), ["workflow_call"], "the leg workflow starts only from a caller");
   const callers = Object.entries(parse(WORKFLOW_TEXT).jobs).filter(([, job]) => job.uses === FIND_USES);
   assert.deepEqual(callers.map(([id]) => id), ["find"], "one job calls the legs");
+  assert.deepEqual(Object.keys(parse(LEG_TEXT).on), ["workflow_call"], "the leg body starts only from a caller");
+  assert.deepEqual(Object.keys(parse(LEG_TEXT).jobs), ["leg"], "one leg body");
+  const legCalls = Object.entries(parse(FIND_TEXT).jobs).filter(([, job]) => job.uses === LEG_USES);
+  assert.deepEqual(legCalls.map(([id, job]) => [id, job.with.leg, job.with["job-id"]]), LEGS.map((id, i) => [id, ["key", "subscription", "fallback"][i], id]), "each leg calls the one leg body under its own job id");
 });
 
 test("inside the find call the key leg runs unless the credit history holds it off, and the subscription leg takes a key stop", () => {
@@ -194,10 +201,9 @@ test("the model legs' Bash rules admit none of the escape routes and still allow
 });
 
 test("every model leg runs sandboxed, and its Bash rules allow no network-capable or interpreter command", () => {
-  const workflow = parse(FIND_TEXT);
   const { allowed, disallowed } = modelTools("/runner/work/r/r");
-  for (const leg of LEGS) {
-    const steps = workflow.jobs[leg].steps;
+  for (const leg of ["leg"]) {
+    const steps = legJob().steps;
     const launch = steps.find((step) => /run-claude-cli@/.test(step.uses ?? ""));
     assert.equal(launch.with.sandbox, "true", `${leg} sandbox`);
     assert.equal(launch.with["permission-mode"], "dontAsk", leg);
@@ -256,7 +262,7 @@ test("File Findings alone files, on a lanes App token the broker grants its trac
   for (const [name, other] of Object.entries(jobs).filter(([name]) => name !== "file-findings")) {
     assert.ok(!JSON.stringify(other).includes("request-lane-token") && !JSON.stringify(other).includes("setup-maintenance-write"), `${name} requests no lane token`);
   }
-  assert.ok(!FIND_TEXT.includes("request-lane-token"), "no model leg holds a lane token");
+  assert.ok(!FIND_TEXT.includes("request-lane-token") && !LEG_TEXT.includes("request-lane-token"), "no model leg holds a lane token");
   const config = parse(CONFIG);
   assert.equal(config.activities["file-architecture-findings"].effect, "mutate-tracker");
   assert.deepEqual(config.lanes["maintenance-scan-architecture"].slots, [{ activity: "file-architecture-findings" }]);
@@ -278,10 +284,16 @@ test("the gate's step summary heads as lane / gate, says the verdict verb first,
 });
 
 test("every workflow step that writes the step summary heads it as maintenance-scan-architecture / <job> with a verb-first verdict", () => {
-  const writers = [WORKFLOW_TEXT, FIND_TEXT].flatMap((text) => Object.values(parse(text).jobs)).flatMap((job) => (job.steps ?? []).filter((step) => /GITHUB_STEP_SUMMARY/.test(step.run ?? "")));
-  assert.ok(writers.length >= 2, "the key and subscription handoffs write a summary");
-  for (const step of writers) {
+  const writersIn = (text) => Object.values(parse(text).jobs).flatMap((job) => (job.steps ?? []).filter((step) => /GITHUB_STEP_SUMMARY/.test(step.run ?? "")));
+  const callerWriters = [WORKFLOW_TEXT, FIND_TEXT].flatMap(writersIn);
+  const legWriters = writersIn(LEG_TEXT);
+  assert.ok(callerWriters.length + legWriters.length >= 2, "the key and subscription handoffs write a summary");
+  for (const step of callerWriters) {
     assert.match(step.run, /printf '### maintenance-scan-architecture \/ %s\\n\\n(Handed off|Failed): %s\.\\n' "\$GITHUB_JOB" "\$line" >>"\$GITHUB_STEP_SUMMARY"/, step.name);
+  }
+  for (const step of legWriters) {
+    assert.match(step.run, /printf '### maintenance-scan-architecture \/ %s\\n\\n(Handed off|Failed): %s\.\\n' "\$JOB_ID" "\$line" >>"\$GITHUB_STEP_SUMMARY"/, step.name);
+    assert.equal(step.env?.JOB_ID, "${{ inputs.job-id }}", `${step.name} heads the summary with the calling job's id`);
   }
 });
 
@@ -324,11 +336,11 @@ test("the Scan job's check writes the kept findings apart from open-lane-output'
 });
 
 test("a model leg goes red when its scan failed without a handoff or finished with no findings file; a handoff or a limit stop stays green", () => {
-  const wf = workflowText(FIND_TEXT);
-  const jobs = parse(FIND_TEXT).jobs;
+  const wf = workflowText(LEG_TEXT);
+  const { steps } = legJob();
   const dir = tempDir("scan-architecture-fail-leg-");
   for (const leg of LEGS) {
-    const { if: condition } = wf.stepNamed(leg, FAIL_STEP);
+    const { if: condition } = wf.stepNamed("leg", FAIL_STEP);
     const ctx = (outcome, handoff, file) => ({ "steps.run.outcome": outcome, "steps.run.outputs.handoff": handoff, "steps.run.outputs.structured-output-file": file });
     assert.equal(runs(condition, ctx("failure", "", "")), true, `${leg}: a failed scan with no handoff`);
     assert.equal(runs(condition, ctx("failure", "true", "")), false, `${leg}: a handoff hands the scan to the next leg`);
@@ -336,14 +348,14 @@ test("a model leg goes red when its scan failed without a handoff or finished wi
     assert.equal(runs(condition, ctx("success", "", "/tmp/findings.json")), false, `${leg}: a finished scan with findings`);
     assert.equal(runs(condition, ctx("skipped", "", "")), false, `${leg}: a scan that never started`);
 
-    const names = jobs[leg].steps.map((step) => step.name);
+    const names = steps.map((step) => step.name);
     assert.ok(names.indexOf(FAIL_STEP) < names.indexOf("Seal the findings"), `${leg}: the check runs before the seal`);
-    const script = jobs[leg].steps.find((step) => step.name === FAIL_STEP).run;
+    const script = steps.find((step) => step.name === FAIL_STEP).run;
     const exitOf = (OUTCOME, FAILURE_CLASS) => {
       const GITHUB_STEP_SUMMARY = join(dir, `${leg}-${OUTCOME}-${FAILURE_CLASS}.md`);
       writeFileSync(GITHUB_STEP_SUMMARY, "");
       try {
-        execFileSync("bash", ["-c", script], { env: { PATH: process.env.PATH, OUTCOME, FAILURE_CLASS, GITHUB_JOB: leg, GITHUB_STEP_SUMMARY }, stdio: "pipe" });
+        execFileSync("bash", ["-c", script], { env: { PATH: process.env.PATH, OUTCOME, FAILURE_CLASS, JOB_ID: leg, GITHUB_STEP_SUMMARY }, stdio: "pipe" });
         return { code: 0, summary: readFileSync(GITHUB_STEP_SUMMARY, "utf8") };
       } catch (error) {
         return { code: error.status, summary: readFileSync(GITHUB_STEP_SUMMARY, "utf8") };
@@ -486,9 +498,10 @@ test("the prepared working tree is read-only but for .git and .work, so no comma
 });
 
 test("every leg names the scanned branch from the gate-pinned ref, which the schedule payload cannot leave empty", () => {
-  const prepares = FIND_TEXT.match(/run: bash \.github\/scripts\/maintenance-scan-architecture\/prepare-working-tree\.sh/g) ?? [];
-  const branches = FIND_TEXT.match(/^ {10}BRANCH: \$\{\{ github\.ref_name \}\}$/gm) ?? [];
-  assert.ok(prepares.length >= 3);
+  assert.equal(FIND_TEXT.match(/prepare-working-tree\.sh/g), null, "the find workflow prepares no tree itself");
+  const prepares = LEG_TEXT.match(/run: bash \.github\/scripts\/maintenance-scan-architecture\/prepare-working-tree\.sh/g) ?? [];
+  const branches = LEG_TEXT.match(/^ {10}BRANCH: \$\{\{ github\.ref_name \}\}$/gm) ?? [];
+  assert.equal(prepares.length, 1);
   assert.equal(branches.length, prepares.length);
   assert.match(WORKFLOW_TEXT, /if: github\.ref == 'refs\/heads\/main'/);
 });
@@ -518,7 +531,7 @@ test("the stage refuses any plugin part, manifest key or skill frontmatter key o
   assert.deepEqual(stage((p) => writeFileSync(join(p, ".claude-plugin/marketplace.json"), "{}")), ["plugins/architecture/.claude-plugin/marketplace.json"]);
   assert.deepEqual(stage((p) => writeFileSync(join(p, "skills/find/SKILL.md"), "---\nname: find\nhooks:\n  PreToolUse: []\n---\n")), ["plugins/architecture/skills/find/SKILL.md hooks"]);
   assert.deepEqual(stage((p) => writeFileSync(join(p, "skills/find/SKILL.md"), "---\nname: find\ndescription: d\nmetadata:\n  hooks: x\nshell: bash\n---\nbody\n")), [], "nested keys and the allowed keys pass");
-  const stageStep = parse(FIND_TEXT).jobs["find-candidates"].steps.find((step) => step.id === "stage");
+  const stageStep = legJob().steps.find((step) => step.id === "stage");
   assert.match(stageStep.run, /gate\.mjs prompt/);
   assert.equal(stageStep.env.STAGE, "${{ runner.temp }}/scan-stage");
 });
@@ -570,9 +583,9 @@ test("the gate claims confined reads only while every leg blocks reads outside t
   const workflow = parse(WORKFLOW_TEXT);
   const gateStep = workflow.jobs.gate.steps.find((step) => /gate\.mjs gate$/.test(step.run ?? ""));
   assert.equal(gateStep.env.READS_CONFINED, "true");
-  const legs = parse(FIND_TEXT).jobs;
-  for (const leg of LEGS) {
-    const launch = legs[leg].steps.find((step) => /run-claude-cli@/.test(step.uses ?? ""));
+  assert.equal(FIND_TEXT.match(/run-claude-cli@/g), null, "the find workflow launches no model itself");
+  for (const leg of ["leg"]) {
+    const launch = legJob().steps.find((step) => /run-claude-cli@/.test(step.uses ?? ""));
     assert.equal(launch.with["block-outside-reads"], "true", `${leg} blocks reads outside its working directories`);
   }
   for (const env of [{}, { EVENT_NAME: "workflow_dispatch", FORCE: "true" }]) {

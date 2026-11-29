@@ -2137,7 +2137,7 @@ const NAMED_ACCESS = String.raw`\s*\.\s*[\w-]|\s*\[\s*['"][\w-]+['"]\s*\]`;
 const BARE_SECRETS = new RegExp(String.raw`(?<![\w.-])secrets(?![\w-])(?!${NAMED_ACCESS})`, "i");
 function secretRefs(node, key = "", refs = new Set()) {
   if (typeof node === "string") {
-    for (const [, dotted, quoted] of node.matchAll(/secrets\.([\w-]+)|secrets\[\s*['"]([\w-]+)['"]\s*\]/gi)) refs.add(dotted ?? quoted);
+    for (const [, dotted, quoted] of node.matchAll(/secrets\s*\.\s*([\w-]+)|secrets\[\s*['"]([\w-]+)['"]\s*\]/gi)) refs.add(dotted ?? quoted);
     const expressions = key === "if" ? [node] : [...node.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((m) => m[1]);
     if (expressions.some((expression) => BARE_SECRETS.test(expression))) refs.add(ALL_SECRETS);
   } else if (Array.isArray(node)) {
@@ -2314,7 +2314,7 @@ const evalLegReadsFallback = (job) => {
   const readers = (job.steps ?? []).filter((step) => claudeReads(withoutPresenceChecks(step)).includes(FALLBACK_SECRET));
   return readers.length > 0 && readers.every((step) => isEvalLegStep(step, job) && step.env?.CLAUDE_CODE_OAUTH_TOKEN === FALLBACK_VALUE);
 };
-const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-refine-leg.yml"]);
+const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-refine-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
 const readsFallback = (job) =>
   (FALLBACK_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
@@ -10032,6 +10032,65 @@ for (const stage of ["generate", "triage"]) {
     assert.equal(start.with["key-job"], stage);
   });
 }
+
+test("maintenance-scan-architecture-find.yml: key, subscription and fallback legs each reach the launcher with one credential", () => {
+  const { jobs } = workflow("maintenance-scan-architecture-find.yml");
+  const legDoc = workflow("maintenance-scan-architecture-find-leg.yml");
+  const leg = legDoc.jobs.leg;
+  const ids = ["find-candidates", "find-candidates-subscription", "find-candidates-fallback"];
+  const legStep = (id) => leg.steps.find((s) => s.id === id);
+  const run = legStep("run");
+  assert.equal(run.with["api-key"], "${{ inputs.leg == 'key' && secrets.credential || '' }}");
+  assert.equal(run.with["subscription-token"], "${{ inputs.leg == 'subscription' && secrets.credential || '' }}");
+  assert.equal(run.with["fallback-ready"], "${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}");
+  assert.equal(run.with["fallback-token"], "${{ inputs.leg == 'fallback' && secrets.credential || '' }}");
+  assert.deepEqual(leg.permissions, { contents: "read" }, "the leg holds no write grant");
+  assert.equal(secretRefs({ env: legDoc.env }).size, 0, "the leg workflow env reads no secret");
+  const { steps, ...legWithoutSteps } = leg;
+  assert.equal(secretRefs(legWithoutSteps).size, 0, "the leg job reads no secret outside its steps");
+  const reads = steps.flatMap((step, i) =>
+    Object.entries(step).flatMap(([field, value]) =>
+      (value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value).map(([sub, v]) => [`${field}.${sub}`, { [field]: { [sub]: v } }]) : [[field, { [field]: value }]])
+        .map(([path, node]) => [`${step.id ?? i}.${path}`, [...secretRefs(node)]])
+        .filter(([, refs]) => refs.length > 0),
+    ),
+  );
+  assert.deepEqual(
+    reads,
+    [
+      ...["key", "subscription", "fallback"].map((name) => [`credential-${name}.with.credential-set`, ["credential"]]),
+      ...["api-key", "subscription-token", "fallback-token"].map((slot) => [`run.with.${slot}`, ["credential"]]),
+    ],
+    "no step field reads a secret but each presence check's credential-set and the launcher's three credential slots",
+  );
+  for (const name of ["key", "subscription", "fallback"]) {
+    const check = legStep(`credential-${name}`);
+    assert.equal(check.with.leg, name);
+    assert.equal(check.if, `steps.models.outcome == 'success' && inputs.leg == '${name}'`);
+    assert.equal(check.with["credential-set"], "${{ secrets.credential != '' }}");
+  }
+  assert.ok(!JSON.stringify(leg).includes("secrets.AUTOMATIONS_") && !JSON.stringify(leg).includes("secrets.FALLBACK_"), "the leg names no secret but its own credential");
+  assert.deepEqual(
+    ids.map((id) => jobs[id].secrets),
+    ["AUTOMATIONS_CLAUDE_API_KEY", "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"].map((name) => ({ credential: `\${{ secrets.${name} }}` })),
+    "each leg is passed its own credential and no other",
+  );
+  for (const id of ids) {
+    assert.equal(jobs[id].uses, "./.github/workflows/maintenance-scan-architecture-find-leg.yml", id);
+    assert.equal(jobs[id].with["job-id"], id);
+    assert.deepEqual(jobs[id].permissions, { contents: "read" }, `${id} holds no write grant`);
+  }
+  assert.deepEqual(ids.map((id) => jobs[id].with.leg), ["key", "subscription", "fallback"]);
+  const handoff = jobs["find-candidates-handoff"];
+  assert.deepEqual(handoff.permissions, {}, "the handoff job holds no grant");
+  assert.equal(handoff.if, jobs["find-candidates-subscription"].if, "the handoff runs exactly when the subscription leg does");
+  assert.deepEqual(handoff.steps.map((s) => s.env), [{ SET: "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}" }], "the handoff reads only the fallback token's presence");
+  assert.equal(jobs["find-candidates-subscription"].with["fallback-set"], "${{ needs.find-candidates-handoff.outputs.fallback-set == 'true' }}");
+  const marker = legStep("credit-marker-upload");
+  assert.equal(marker.with.name, "key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY");
+  assert.match(legStep("credit-marker").if, /inputs\.leg == 'key'/);
+  assert.equal(jobs["find-candidates"].with.marker, "${{ needs.check-key-credit.outputs.marker }}");
+});
 
 const LEG_SUFFIX = /-(?:subscription|fallback|handoffs?)$/;
 function laneLegs(catalog, launched = (lane) => lane.currentSecrets) {
