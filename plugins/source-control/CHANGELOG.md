@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.8.3] - 2026-11-29
+
+### Fixed
+
+- The babysit-prs merge gate's own-agent spec check (`patch_cap_stopped`) reads a patch-cap stop as admission does on Work status field storage: a listed human's set of Work status to `agent-ready` after the stop resets it, and an `agent-ready` label add counts only before `models.issue-status.field-events-since`.
+
 ## [17.8.2] - 2026-11-29
 
 ### Changed
