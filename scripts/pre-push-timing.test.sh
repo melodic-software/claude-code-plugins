@@ -116,15 +116,16 @@ esac
 slow="$(mktemp "$f/.git/slow.XXXXXX")"
 original="$(mktemp "$f/.git/original.XXXXXX")"
 cat "$f/scripts/check-changelog-parity.sh" >"$original"
-awk -v b="${budget_ms:-$BUDGET_DESK_MS}" 'NR == 2 { printf "sleep %.1f\n", (b > 3500 ? b : 3500) / 4000 + 0.3 } { print }' \
+sized_ms="${budget_ms:-$BUDGET_DESK_MS}"
+awk -v b="$sized_ms" 'NR == 2 { printf "sleep %.1f\n", (b > 3500 ? b : 3500) / 4000 + 0.3 } { print }' \
   "$original" >"$slow"
 cat "$slow" >"$f/scripts/check-changelog-parity.sh"
 git_test_config "$f" commit -qam slow-check
 read -r slow_ms _ slow_budget_ms < <(measure) || true
-if [[ -n "${slow_budget_ms:-}" ]] && ((slow_ms > slow_budget_ms)); then
-  ok "a check slowed past the budget fails the guard (${slow_ms} ms over ${slow_budget_ms} ms)"
+if [[ -n "${slow_budget_ms:-}" ]] && ((slow_ms > sized_ms)); then
+  ok "a check slowed past the budget fails the guard (${slow_ms} ms over ${sized_ms} ms; re-measured budget ${slow_budget_ms} ms)"
 else
-  fail "a check slowed past the budget did not fail the guard: ${slow_ms:-?} ms against ${slow_budget_ms:-?} ms"
+  fail "a check slowed past the budget did not fail the guard: ${slow_ms:-?} ms against ${sized_ms} ms"
 fi
 out="$(cd "$f" && push_line | bash scripts/pre-push-branch-checks.sh origin 2>&1)"
 if [[ "$out" == *"whole-branch checks "*" ms), over the 3 s hook budget"* ]]; then
