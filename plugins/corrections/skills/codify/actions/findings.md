@@ -27,7 +27,8 @@ row: the last step always gives a class.
    row: `class-basis: rule-id`. The prose is not consulted.
 2. The id's `<plugin>/<skill>/` prefix is a rule-family row: `class-basis: rule-family`.
 3. The row's `## By dimension` heading is a dimension row: `class-basis: dimension`. An unlisted
-   dimension falls through.
+   dimension falls through, and so does a row whose `Finding` and `Action` text names another
+   class: the heading is a default, never a cap.
 4. Your judgment over `Finding` and `Action`, into the class vocabulary: `class-basis: judgment`.
 5. Nothing resolved: `unclassified`, `class-basis: unresolved`.
 
@@ -59,6 +60,6 @@ also never carries `type: review-findings`, a top-level `branch:` key or a `## F
 
 ## 5. Report
 
-Before the report in `actions/codify.md`: the `ratchet_offer` line, any `> DEGRADED:` line, then one row per finding
+Before the report in `actions/codify.md`: the `ratchet_offer` line in section 1's shape, any `> DEGRADED:` line, then one row per finding
 with rank, class, class basis, rung, hand-off, proof result and proposal path, then
 `N findings → N proposals in <home>`, where N is the table's row count.
