@@ -268,7 +268,7 @@ claim to have verified something you yourself ran with a tool available to you;
 label anything else as author-claimed and unverified. A result the PR body
 claims, such as no loss or a limit passed, gets the closing-issue evidence test
 ("Closing issue" above): a measurement that could not have shown the failure is
-a finding.
+a blocking finding, as an unmet criterion is.
 
 ## High-signal bar
 
