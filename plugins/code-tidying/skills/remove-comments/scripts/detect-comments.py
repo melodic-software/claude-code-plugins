@@ -420,13 +420,15 @@ def audit_file(
     text = (
         raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
     )
-    lines = text.splitlines()
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
     lexer = _lexer_module()
     kind, comment_text, comment_only = lexer.extract_comments(fs_path, text, len(lines))
     findings = _audit_with_spans(
         display_path, lines, comment_text, comment_only, added_lines, trace_counter
     )
-    if findings and kind == "js_ts":
+    if kind == "js_ts" and (findings or "`" in text):
         pyg = lexer.extract_pygments_comments(fs_path, text, len(lines))
         if pyg is not None:
             findings = _audit_with_spans(

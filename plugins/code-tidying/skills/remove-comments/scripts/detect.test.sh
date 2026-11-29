@@ -82,6 +82,16 @@ const s = "text";  // used to return null
 // it's no longer used
 EOF
 
+REGEX_TICK="$TEST_TMPDIR/regex-tick.js"
+cat >"$REGEX_TICK" <<'EOF'
+const re = /`/;
+// used to be slow
+const s = `value`;
+EOF
+
+FORMFEED="$TEST_TMPDIR/formfeed.py"
+printf 'x = 1\n\x0c\n# used to buffer\n' >"$FORMFEED"
+
 TICKET="$TEST_TMPDIR/ticket.js"
 cat >"$TICKET" <<'EOF'
 // JIRA-123 tracks the original design
@@ -110,6 +120,12 @@ assert_contains "plan-reference finding" "$out" "Finding shape: plan-reference"
 assert_contains "ticket-pr-residue finding" "$out" "Finding shape: ticket-pr-residue"
 assert_contains "ticket-pr-residue is tier 2" "$out" "Finding tier: 2"
 assert_contains "file summary present" "$out" "Summary file: $ALL_SHAPES"
+
+tick_out="$(bash "$DETECT" "$REGEX_TICK")"
+assert_contains "a backtick in a regex literal does not hide a later comment" "$tick_out" "Finding shape: history-narration"
+
+ff_out="$(bash "$DETECT" "$FORMFEED")"
+assert_contains "a form feed does not shift a finding's excerpt off its line" "$ff_out" "Finding excerpt: # used to buffer"
 
 clean_out="$(bash "$DETECT" "$CLEAN")"
 assert_contains "clean summary present" "$clean_out" "Summary total:"
