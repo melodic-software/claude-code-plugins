@@ -354,6 +354,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/maintenance-measure-skill-edit-pass.yml", "gate"],
   [".github/workflows/maintenance-measure-skill-edit.yml", "gate"],
   [".github/workflows/maintenance-reconcile-lost-runs.yml", "gate"],
+  [".github/workflows/maintenance-scan-architecture-find-leg.yml", "gate"],
   [".github/workflows/maintenance-scan-architecture-find.yml", "gate"],
   [".github/workflows/maintenance-scan-architecture.yml", "gate"],
   [".github/workflows/maintenance-tidy-code-upkeep.yml", "gate"],

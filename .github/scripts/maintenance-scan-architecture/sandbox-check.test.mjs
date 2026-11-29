@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/maintenance-scan-architecture-find.yml
+// test-scope: .github/workflows/maintenance-scan-architecture-find-leg.yml
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -30,7 +30,7 @@ test("the check fails the step on a refusal, writes a summary without the refusa
     writeFileSync(file, JSON.stringify(messages));
     writeFileSync(summary, "");
     try {
-      const stdout = execFileSync("node", [SCRIPT], { env: { PATH: process.env.PATH, EXECUTION_FILE: file, GITHUB_JOB: "find-candidates", GITHUB_STEP_SUMMARY: summary }, encoding: "utf8" });
+      const stdout = execFileSync("node", [SCRIPT], { env: { PATH: process.env.PATH, EXECUTION_FILE: file, JOB_ID: "find-candidates", GITHUB_STEP_SUMMARY: summary }, encoding: "utf8" });
       return { status: 0, stdout, summary: readFileSync(summary, "utf8") };
     } catch (error) {
       return { status: error.status, stdout: error.stdout, summary: readFileSync(summary, "utf8") };
@@ -45,9 +45,13 @@ test("the check fails the step on a refusal, writes a summary without the refusa
 });
 
 test("every model leg runs the check from the trusted checkout", () => {
-  const text = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture-find.yml"), "utf8");
-  const legs = text.match(/uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main/g) ?? [];
+  const LAUNCHER = /uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main/g;
+  const find = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture-find.yml"), "utf8");
+  assert.equal(find.match(LAUNCHER), null, "the find workflow runs no model itself");
+  assert.equal(find.match(/^ {4}uses: \.\/\.github\/workflows\/maintenance-scan-architecture-find-leg\.yml\b/gm)?.length, 3, "each of the three legs calls the leg workflow");
+  const text = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture-find-leg.yml"), "utf8");
+  const legs = text.match(LAUNCHER) ?? [];
   const checks = text.match(/run: node \.lane-trusted\/\.github\/scripts\/maintenance-scan-architecture\/sandbox-check\.mjs/g) ?? [];
-  assert.ok(legs.length >= 3);
+  assert.equal(legs.length, 1);
   assert.equal(checks.length, legs.length);
 });

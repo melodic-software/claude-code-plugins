@@ -214,7 +214,7 @@ test("every caller of a transcript reusable is in TRANSCRIPT_CALLERS, every reus
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
       const local = /^\s+uses:\s*\.\/\.github\/workflows\/([^\s#]+)/.exec(line)?.[1];
-      if (local && TRANSCRIPT_JOB_IDS[local]) (callers[local] ??= new Set()).add(file);
+      if (local && (TRANSCRIPT_JOB_IDS[local] || TRANSCRIPT_CALLERS[local])) (callers[local] ??= new Set()).add(file);
       if (/^\s+lane-transcript-public-key:/.test(line)) {
         const uses = lines.slice(0, i).findLast((l) => /^\s+uses:/.test(l));
         const reusable = /ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(uses)[1];
