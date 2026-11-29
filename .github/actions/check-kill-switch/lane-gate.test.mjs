@@ -89,8 +89,8 @@ test("a lane at its max-open stops at-cap; under it the lane proceeds with the c
   const at = await runLane(KINDS.issue, { block, fake: forge({ open: 2 }) });
   assert.deepEqual([at.outputs.proceed, at.outputs.cause, at.outputs.open, at.outputs["max-open"]], ["false", "at-cap", "2", "2"]);
   assert.match(at.calls[0], /\/repos\/o\/r\/issues\?state=open&labels=source%3A%20x&/);
-  const under = await runLane(KINDS.issue, { block, fake: forge({ open: 1 }) });
-  assert.deepEqual([under.outputs.proceed, under.outputs.open], ["true", "1"]);
+  const under = await runLane(KINDS.issue, { block, fake: forge({ open: 1, pulls: 5 }) });
+  assert.deepEqual([under.outputs.proceed, under.outputs.open], ["true", "1"], "the default open-kind counts issues only");
   const zero = await runLane(KINDS.issue, { block: { ...block, "max-open": 0 } });
   assert.deepEqual([zero.outputs.cause, zero.calls], ["at-cap", []], "max-open 0 stops before any read");
   const failing = await runLane(KINDS.issue, { block, fake: { calls: [], call: async () => { throw new Error("HTTP 502"); } } });
@@ -122,6 +122,7 @@ test("a block the gate cannot read stops the lane lane-off, as ADR 0049 has a sw
     "a config the schema rejects": { lane: KINDS.issue, block: { enabled: "no" } },
     "unparsable yaml": { lane: KINDS.issue, config: "lanes: [\n" },
     "max-open with no label": { lane: KINDS.issue, block: { "max-open": 3 } },
+    "an unknown open-kind": { lane: KINDS.issue, block: { "max-open": 3, "open-label": "x", "open-kind": "pulls" } },
   };
   for (const [label, { lane, ...options }] of Object.entries(cases)) {
     const { outputs, lines } = await runLane(lane, options);
@@ -264,20 +265,22 @@ test("the shipped lanes: every block is on; the scan keeps its old cap of 5, and
   for (const lane of Object.keys(CONFIG.lanes)) {
     const settings = laneSettings(CONFIG, lane);
     assert.equal(settings.enabled, true, lane);
-    if (settings.maxOpen !== null) capped[lane] = [settings.maxOpen, settings.openLabel];
+    if (settings.maxOpen !== null) capped[lane] = [settings.maxOpen, settings.openLabel, settings.openKind];
   }
-  const held = [CONFIG.wip["held-cap"], "needs-human"];
-  assert.deepEqual(capped, { "maintenance-scan-architecture": [5, "source: architecture-improve"], "pr-unblock": held, "post-merge-test-mutation": held });
+  const held = [CONFIG.wip["held-cap"], "needs-human", "all"];
+  assert.deepEqual(capped, { "maintenance-scan-architecture": [5, "source: architecture-improve", "issues"], "pr-unblock": held, "post-merge-test-mutation": held });
 });
 
 for (const lane of ["pr-unblock", "post-merge-test-mutation"]) {
-  test(`${lane} stops at-cap once its open-label count reaches its shipped max-open, and runs under it`, async () => {
+  test(`${lane} stops at-cap once its open-label count of issues and pull requests reaches its shipped max-open, and runs under it`, async () => {
     const cap = CONFIG.lanes[lane]["max-open"];
-    const at = await runLane(lane, { fake: forge({ open: cap }) });
+    const at = await runLane(lane, { fake: forge({ open: cap - 1, pulls: 1 }) });
     assert.deepEqual([at.outputs.proceed, at.outputs.cause, at.outputs.open], ["false", "at-cap", String(cap)]);
     assert.match(at.calls[0], /\/repos\/o\/r\/issues\?state=open&labels=needs-human&/);
-    const under = await runLane(lane, { fake: forge({ open: cap - 1 }) });
-    assert.deepEqual([under.outputs.proceed, under.outputs.cause], ["true", "ok"]);
+    const pullsOnly = await runLane(lane, { fake: forge({ open: 0, pulls: cap }) });
+    assert.deepEqual([pullsOnly.outputs.proceed, pullsOnly.outputs.cause, pullsOnly.outputs.open], ["false", "at-cap", String(cap)], "escalated pull requests alone reach the cap");
+    const under = await runLane(lane, { fake: forge({ open: cap - 2, pulls: 1 }) });
+    assert.deepEqual([under.outputs.proceed, under.outputs.cause, under.outputs.open], ["true", "ok", String(cap - 1)]);
   });
 }
 

@@ -5,6 +5,8 @@ export const RUNS_PAGE = 100;
 export const MAX_RUNS = 400;
 export const CALL_BUDGET = 1000;
 const DAY_MS = 86_400_000;
+const OPEN_KINDS = ["issues", "all"];
+const KIND_NOUNS = { issues: "issue(s)", all: "issue(s) and pull request(s)" };
 
 const dayOf = (ms) => Math.floor(ms / DAY_MS);
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -16,11 +18,14 @@ export function laneSettings(doc, lane) {
   if (maxOpen !== null && (!isCount(maxOpen) || typeof section["open-label"] !== "string" || section["open-label"] === "")) {
     throw new Error(`lanes.${lane}.max-open needs a non-negative integer and an open-label to count`);
   }
+  const openKind = section["open-kind"] ?? "issues";
+  if (!OPEN_KINDS.includes(openKind)) throw new Error(`lanes.${lane}.open-kind must be one of ${OPEN_KINDS.join(", ")}`);
   return {
     enabled: section.enabled ?? true,
     everyDays: section["every-days"] ?? DEFAULT_EVERY_DAYS,
     maxOpen,
     openLabel: maxOpen === null ? null : section["open-label"],
+    openKind,
   };
 }
 
@@ -38,11 +43,11 @@ export function decide({ enabled, everyDays, maxOpen, open, lastRun, now, force 
   return null;
 }
 
-export async function countOpen(call, repository, label, cap) {
+export async function countOpen(call, repository, label, cap, kind = "issues") {
   let open = 0;
   for (let page = 1; open <= cap; page += 1) {
     const batch = (await call("GET", `/repos/${repository}/issues?state=open&labels=${encodeURIComponent(label)}&per_page=100&page=${page}`)) ?? [];
-    open += batch.filter((item) => !item.pull_request).length;
+    open += kind === "all" ? batch.length : batch.filter((item) => !item.pull_request).length;
     if (batch.length < 100) break;
   }
   return open;
@@ -66,7 +71,7 @@ export async function lastRun(call, repository, { workflow, doneJob, perPage = R
 export function stopNotice(cause, lane, settings, { open, lastRun }) {
   const why = {
     "lane-off": settings ? `lanes.${lane}.enabled is false` : `lanes.${lane} could not be read`,
-    "at-cap": `${open ?? "an uncounted number of"} open \`${settings?.openLabel}\` issue(s) reach lanes.${lane}.max-open ${settings?.maxOpen}`,
+    "at-cap": `${open ?? "an uncounted number of"} open \`${settings?.openLabel}\` ${KIND_NOUNS[settings?.openKind] ?? KIND_NOUNS.issues} reach lanes.${lane}.max-open ${settings?.maxOpen}`,
     "not-due": lastRun ? `fewer than lanes.${lane}.every-days ${settings?.everyDays} day(s) passed since run ${lastRun.run}` : "the last run could not be read",
   }[cause];
   return `::notice title=lane-gate::${why}, so the lane stops (cause ${cause})`;
@@ -78,9 +83,9 @@ export async function laneGate({ settings, force, call, repository, workflow, do
   if (settings.maxOpen !== null) {
     if (settings.maxOpen === 0) return stop("at-cap");
     try {
-      state.open = await countOpen(call, repository, settings.openLabel, settings.maxOpen);
+      state.open = await countOpen(call, repository, settings.openLabel, settings.maxOpen, settings.openKind);
     } catch (error) {
-      log(`::warning title=lane-gate::the open \`${settings.openLabel}\` issues were not counted (${clean(String(error?.message ?? error).split("\n")[0])}); the lane stops at-cap`);
+      log(`::warning title=lane-gate::the open \`${settings.openLabel}\` ${KIND_NOUNS[settings.openKind]} were not counted (${clean(String(error?.message ?? error).split("\n")[0])}); the lane stops at-cap`);
       return stop("at-cap");
     }
     if (decide({ ...settings, open: state.open, lastRun: null, now, force }) === "at-cap") return stop("at-cap");

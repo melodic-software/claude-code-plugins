@@ -224,7 +224,9 @@ the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`,
 gates and, through the eval leg's `lane-block` input, before each eval leg's model.
 `pr-require-checks` runs no model and keeps no gate; `lane-gate.test.mjs` records why.
 `pr-unblock` and `post-merge-test-mutation`, the model lanes a merge starts that pass no WIP cap,
-cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`.
+cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`; their `open-kind:
+all` counts pull requests as well as issues, since pr-unblock puts `needs-human` on the pull
+request it escalates (`open-kind` defaults to `issues`).
 `maintenance-scan-architecture` is on, with `max-open: 5` counting
 `source: architecture-improve`; its gate step requires a cap. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
 check-kill-switch, which makes the `lane-off`, `at-cap` and `not-due` stops; its own step

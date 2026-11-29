@@ -398,6 +398,7 @@ lanes:
     stage: fix
     max-open: 10
     open-label: needs-human
+    open-kind: all
     slots:
       - activity: resolve-conflicts
       - activity: apply-conflict-patch
@@ -482,6 +483,7 @@ lanes:
     stage: post-merge
     max-open: 10
     open-label: needs-human
+    open-kind: all
   pr-explain:
     stage: verify
   pr-rate-merge-risk:

@@ -1073,12 +1073,17 @@
         "max-open": {
           "type": "integer",
           "minimum": 0,
-          "description": "Open issues carrying open-label at which the lane gate stops the lane with cause at-cap; 0 stops it before any read. Unset: no cap (README.md, Lanes)."
+          "description": "Open items (open-kind) carrying open-label at which the lane gate stops the lane with cause at-cap; 0 stops it before any read. Unset: no cap (README.md, Lanes)."
         },
         "open-label": {
           "type": "string",
           "minLength": 1,
-          "description": "The label whose open issues max-open counts."
+          "description": "The label whose open items max-open counts."
+        },
+        "open-kind": {
+          "enum": ["issues", "all"],
+          "default": "issues",
+          "description": "What max-open counts: open issues only, or all open issues and pull requests carrying open-label."
         },
         "slots": { "type": "array", "items": { "$ref": "#/$defs/slot" } }
       }

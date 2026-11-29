@@ -77,9 +77,9 @@ can stop a lane but never start one a switch, or a per-lane variable such as
   block cannot be read: no `lanes.<id>` section, a config the schema rejects, or a `max-open` with
   no `open-label`. A block the lane cannot read stops it as a switch it cannot read does
   ([ADR 0049](../../../docs/adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md)).
-- `at-cap` when the open issues carrying `open-label` reach `max-open`, after the budget read. A
-  `max-open` of 0 stops before any read, an unset one is no cap, and a count that fails stops the
-  lane.
+- `at-cap` when the open issues carrying `open-label` reach `max-open`, after the budget read;
+  `open-kind: all` counts open pull requests carrying it too. A `max-open` of 0 stops before any
+  read, an unset one is no cap, and a count that fails stops the lane.
 - `not-due` when the gate passes `done-job` and fewer than `every-days` calendar days passed since
   the newest completed main run of `<lane>.yml` whose `done-job` job succeeded (read back through
   the newest 400 runs). A read that fails stops the lane. A gate with no `done-job` has no cadence.
