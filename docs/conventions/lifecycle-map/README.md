@@ -284,7 +284,7 @@ issue and kept for longer than 7 days.
 
 **Evidence**:
 
-- **The structure fits one page.** The tables above hold 65 automated tasks in eight stages,
+- **The structure fits one page.** The tables above hold 72 automated tasks in eight stages,
   one row each, plus four attended steps.
 - **Live state already has read-only views**:
   - `maintenance-audit-lane-runs.yml` rewrites a daily digest issue.
