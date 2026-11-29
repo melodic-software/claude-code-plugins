@@ -62,6 +62,7 @@ Prints one JSON envelope on stdout; exit 0 pass, 1 warning, 2 error. Stdlib only
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -103,6 +104,7 @@ COLLECTOR_INPUTS = (
     "vendor/gitleaks/gitleaks-rules.json",
     "lib/state-key.sh",
 )
+AST_DUMP_OPTIONS = {"show_empty": True} if sys.version_info >= (3, 13) else {}
 
 
 def emit(status: str, summary: str, data: dict, code: int, schema: str = SCHEMA) -> int:
@@ -120,15 +122,48 @@ def collector_version() -> str:
 
 
 def collector_digest() -> str:
-    """SHA-256 over COLLECTOR_INPUTS in order, CRLF read as LF so a checkout's line endings do not count."""
+    """SHA-256 over COLLECTOR_INPUTS in order, each read with CRLF as LF and hashed in its `code_form`."""
     digest = hashlib.sha256()
     for relative in COLLECTOR_INPUTS:
         try:
-            data = (PLUGIN_ROOT / relative).read_bytes().replace(b"\r\n", b"\n")
+            data = code_form(relative, (PLUGIN_ROOT / relative).read_bytes().replace(b"\r\n", b"\n"))
         except OSError:
             data = b"<missing>"
         digest.update(relative.encode("utf-8") + b"\0" + hashlib.sha256(data).digest())
     return digest.hexdigest()
+
+
+def code_form(relative: str, data: bytes) -> bytes:
+    """`data` without what never shapes a record, so a comment, docstring or formatting edit keeps the digest.
+
+    A Python file is its AST dump without docstrings (`AST_DUMP_OPTIONS` pins `show_empty` where the
+    interpreter has it, since the default dump changes between Python versions:
+    https://docs.python.org/3/library/ast.html#ast.dump); a JSON file is its value parsed
+    from UTF-8, as redact.py reads it, re-serialized with sorted keys; a shell file is its lines less the blank and comment-only ones.
+    A Python or JSON file that does not parse is its bytes.
+    """
+    try:
+        if relative.endswith(".py"):
+            return ast.dump(_without_docstrings(ast.parse(data)), **AST_DUMP_OPTIONS).encode("utf-8")
+        if relative.endswith(".json"):
+            return json.dumps(json.loads(data.decode("utf-8")), sort_keys=True).encode("utf-8")
+    except (SyntaxError, ValueError, RecursionError):
+        return data
+    if relative.endswith(".sh"):
+        return b"\n".join(line for line in data.split(b"\n") if line.strip() and not line.lstrip().startswith(b"#"))
+    return data
+
+
+def _without_docstrings(tree: ast.Module) -> ast.Module:
+    """`tree` with the docstring dropped from the module and from every class and function body.
+
+    A body that was only its docstring becomes `pass`, the statement that replaces it in the source.
+    """
+    for node in ast.walk(tree):
+        documentable = isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        if documentable and ast.get_docstring(node, clean=False) is not None:
+            node.body = node.body[1:] or [ast.Pass()]
+    return tree
 
 
 def _manifest() -> dict:

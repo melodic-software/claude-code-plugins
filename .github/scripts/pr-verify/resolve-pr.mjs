@@ -223,6 +223,21 @@ export const personHoldLine = (line, number) =>
     `^#${number}: it changes .+, a hold path${escapeRegExp(PERSON_LIFT)}, and the approval carries over later merges (?:that bring only the base's changes|of the base that leave its net change the same); then re-run ci-status\\.$`,
   ).test(line);
 
+export const VERIFY_HOLD_STEP = "Require a pr-verify pass on this head";
+export const VERIFY_STATES = ["error", "failure", "pending"];
+export const verifyMissingLine = (number, head) =>
+  `#${number}: pr-verify has no verdict on ${head} yet; pr-verify judges this head when this run ends, and its verdict re-runs ci-status.`;
+export const verifyNotPassedLine = (number, head, state) =>
+  `#${number}: pr-verify's status on ${head} is ${state}; a pass at a new head, a re-judgment after a trusted person edits the body, or an approving review of this head by a person on the trusted-actor list lifts it, and ci-status re-runs then.`;
+const verifyLines = (number, head) => [verifyMissingLine(number, head), ...VERIFY_STATES.map((state) => verifyNotPassedLine(number, head, state))];
+export const verifyHoldLine = (line, number, head) => verifyLines(number, head).includes(line);
+const VERIFY_HOLD_NOTE = new RegExp(
+  `^(?:${verifyLines("\u0001", "\u0002")
+    .map((text) => escapeRegExp(text).replace("\u0001", "[1-9][0-9]*").replace("\u0002", "[0-9a-f]{40}"))
+    .join("|")})$`,
+);
+export const verifyHoldNote = (line) => VERIFY_HOLD_NOTE.test(line);
+
 export const errorLines = (log) =>
   String(log)
     .split(/\r?\n/)
@@ -248,7 +263,7 @@ async function heldShape(read) {
     const names = failed.map((step) => step?.name);
     if (
       failed.length === 0 ||
-      failed.some((step) => step.conclusion !== "failure" || ![...HOLD_STEPS, ...CONTRACT_STEPS].includes(step.name)) ||
+      failed.some((step) => step.conclusion !== "failure" || ![...HOLD_STEPS, ...CONTRACT_STEPS, VERIFY_HOLD_STEP].includes(step.name)) ||
       new Set(names).size !== names.length ||
       names.filter((name) => CONTRACT_STEPS.includes(name)).length > 1 ||
       !steps.some((step) => step?.name === AGGREGATE_STEP && step.conclusion === "success")
@@ -261,17 +276,19 @@ async function heldShape(read) {
   }
 }
 
-async function heldOnly(readLog, { ciId, names }, number) {
+async function heldOnly(readLog, { ciId, names }, number, head) {
   try {
     const errors = errorLines(await readLog(ciId));
     const reasons = errors.filter((line) => line !== STEP_EXIT);
     const person = reasons.filter((line) => personHoldLine(line, number));
     const label = reasons.filter((line) => line === DO_NOT_MERGE_LINE);
     const own = reasons.filter((line) => line === CONTRACT_LINE);
+    const verify = reasons.filter((line) => verifyHoldLine(line, number, head));
     const composite = names.includes(CONTRACT_STEP) ? 1 : 0;
     return (
       errors.length - reasons.length === names.length + composite &&
-      person.length + label.length + own.length === reasons.length &&
+      person.length + label.length + own.length + verify.length === reasons.length &&
+      verify.length === (names.includes(VERIFY_HOLD_STEP) ? 1 : 0) &&
       (person.length > 0) === names.some((name) => HOLD_STEPS.includes(name)) &&
       label.length === (names.some((name) => CONTRACT_STEPS.includes(name)) ? 1 : 0) &&
       own.length === composite
@@ -1005,7 +1022,7 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
   if (unjudged !== null) {
     return skip(unjudged);
   }
-  if (run.conclusion === "failure" && !(await heldOnly(readLog, shape, pull.number))) {
+  if (run.conclusion === "failure" && !(await heldOnly(readLog, shape, pull.number, head))) {
     return skip("not-a-passing-run");
   }
   if (baselineOnly(pull.user, [baselineFile], laneAppId, baselineFile)) {

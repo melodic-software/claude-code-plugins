@@ -2,24 +2,32 @@
 """Read-only prerequisite report for the speech plugin: one PASS or FAIL row per prerequisite, then a summary.
 Standard library only, and it installs nothing.
 
-usage: check.py [--data-dir DIR] [--model-dir DIR]
+usage: check.py [--data-dir DIR] [--model-dir DIR] [--openai-model M]
 
 Rows: each cli and runtime entry in ../prerequisites.json (found on PATH, at its version floor), each env entry (set
-or not; an unset optional one is an INFO row, and the value is never printed), the hash-locked
+or not; an unset optional one is an INFO row, and the value is never printed), the openai backend's model as OpenAI's
+/v1/models/<id> reports it when OPENAI_API_KEY is set (FAIL when no longer served or past its shutdown_date, WARN
+with the date when one is set or when the check could not reach OpenAI), the hash-locked
 Python packages the SessionStart hook installs, and the Kokoro model files /speech:setup apply downloads. A FAIL row
 carries the entry's degrade line and its install hints, or the repair command. Exit 1 when any row fails.
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import assets
+import narrate
+import openai_voice
 import pydeps
 
 PREREQUISITES = Path(__file__).resolve().parent.parent / "prerequisites.json"
@@ -100,12 +108,63 @@ def model_row(data, model_dir=None):
     )
 
 
+DEPRECATIONS = "https://developers.openai.com/api/docs/deprecations"
+
+
+def openai_model_row(model, key, fetch=urllib.request.urlopen, today=None):
+    """The configured openai model as OpenAI's retrieve-model endpoint reports it: served, retired, or due to shut down."""
+    if not key:
+        return (
+            "INFO",
+            "openai-model",
+            f"{model} not checked: OPENAI_API_KEY is not set",
+        )
+    req = urllib.request.Request(
+        f"https://{openai_voice.OPENAI_HOST}/v1/models/{urllib.parse.quote(model)}",
+        headers={"Authorization": f"Bearer {key}"},
+    )
+    try:
+        with fetch(req, timeout=20) as r:
+            shutdown = json.loads(r.read()).get("shutdown_date")
+    except urllib.error.HTTPError as e:
+        e.close()
+        if e.code == 404:
+            return (
+                "FAIL",
+                "openai-model",
+                f"OpenAI no longer serves {model}; set openai_model to a current model ({DEPRECATIONS})",
+            )
+        return "WARN", "openai-model", f"{model} not checked: HTTP {e.code}"
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return "WARN", "openai-model", f"{model} not checked: {type(e).__name__}"
+    if not shutdown:
+        return "PASS", "openai-model", f"{model} is served, with no shutdown date"
+    if shutdown <= (today or datetime.date.today().isoformat()):
+        return (
+            "FAIL",
+            "openai-model",
+            f"{model} shut down on {shutdown}; set openai_model to a current model ({DEPRECATIONS})",
+        )
+    return (
+        "WARN",
+        "openai-model",
+        f"{model} shuts down on {shutdown}; move openai_model to its replacement before then ({DEPRECATIONS})",
+    )
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data-dir")
     ap.add_argument("--model-dir")
+    ap.add_argument("--openai-model", default="")
     a = ap.parse_args(argv)
     rows = declared_rows()
+    rows.append(
+        openai_model_row(
+            narrate.option(a.openai_model, narrate.OPENAI_MODEL),
+            os.environ.get("OPENAI_API_KEY", "").strip(),
+        )
+    )
     try:
         data = pydeps.data_dir(a.data_dir)
         rows += [package_row(data), model_row(data, a.model_dir)]
@@ -115,8 +174,10 @@ def main(argv=None):
         print(f"{status}  {name}: {detail}")
     failed = sum(s == "FAIL" for s, _, _ in rows)
     info = sum(s == "INFO" for s, _, _ in rows)
+    warn = sum(s == "WARN" for s, _, _ in rows)
     print(
-        f"{len(rows) - failed - info} passed, {failed} failed"
+        f"{len(rows) - failed - info - warn} passed, {failed} failed"
+        + (f", {warn} to act on before it fails" if warn else "")
         + (f", {info} optional not set" if info else "")
     )
     return 1 if failed else 0

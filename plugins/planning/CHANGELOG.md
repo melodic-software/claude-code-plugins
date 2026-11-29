@@ -3,6 +3,18 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.0] - 2026-11-29
+
+### Added
+
+- The shared chat surface resolver, `lib/chat-surface.sh`, which prints `terminal`, `desktop`, `web` or `mobile` for the session (override with the `CHAT_SURFACE` environment variable), and the shared phone formatting rules in `reference/chat-surface/mobile.md`.
+
+## [7.1.7] - 2026-11-29
+
+### Fixed
+
+- `/planning:interview` names the org standards and guidance reads in its always-loaded survey step, so an engineering session runs them before round 1; the earlier wording sat only in a file read after the survey.
+
 ## [7.1.6] - 2026-11-29
 
 ### Changed

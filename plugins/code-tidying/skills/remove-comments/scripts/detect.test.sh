@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-tidying/skills/remove-comments/actions/audit.md plugins/code-tidying/scripts/generated-marker.ere plugins/code-tidying/scripts/code-extensions.txt plugins/code-tidying/scripts/code-shebang.ere
+# test-scope: plugins/code-tidying/skills/remove-comments/actions/audit.md plugins/code-tidying/scripts/generated-marker.ere plugins/code-tidying/scripts/code-extensions.txt plugins/code-tidying/scripts/code-shebang.ere plugins/code-tidying/scripts/comment-census.py
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -608,7 +608,8 @@ expect_shape "the old after replaces the old still counts" "replaces the old tok
 expect_no_shape "identifier is not a comment" 'the_old_shared = 1' history-narration-weak
 
 wrap_fixture() {
-  local f="$TEST_TMPDIR/wrap-$1.py"
+  local ext="${2:-py}"
+  local f="$TEST_TMPDIR/wrap-$1.$ext"
   cat >"$f"
   printf '%s' "$f"
 }
@@ -639,7 +640,7 @@ assert_contains "wrapped tier-1 cue is found" "$wrap_out" "Finding shape: conver
 assert_contains "wrapped tier-1 cue sits on the first line" "$wrap_out" "Finding line: 1"
 
 wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture slashes <<'EOF'
+  wrap_fixture slashes js <<'EOF'
 // used
 // to be a list
 EOF
@@ -647,7 +648,7 @@ EOF
 assert_contains "wrapped cue over // comments" "$wrap_out" "Finding shape: history-narration"
 
 wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture block <<'EOF'
+  wrap_fixture block js <<'EOF'
 /*
  * the old
  * shared group is gone
@@ -886,17 +887,17 @@ for ((i = 1; i <= 300; i++)); do printf '# counter %s\nx%s = %s\n' "$i" "$i" "$i
 git -C "$REPOCOST" add -A
 git -C "$REPOCOST" -c user.email=t@example.com -c user.name=t commit -qm base
 printf '%s\n' '# used to buffer writes' >>"$REPOCOST/big.py"
-detect_calls() { grep -cE '^\++ cr_detect_shapes_text( |$)' "$1" || true; }
+detect_calls() { sed -n 's/^detect-comments: shape_calls=\([0-9]*\)$/\1/p' "$1" | head -n 1; }
 
-cost_out="$(cd "$REPOCOST" && PS4='+ ' bash -x "$DETECT" --added-since HEAD 2>"$TEST_TMPDIR/cost-added.trace")"
+cost_out="$(cd "$REPOCOST" && DETECT_TRACE_CALLS=1 bash "$DETECT" --added-since HEAD 2>"$TEST_TMPDIR/cost-added.trace")"
 assert_contains "--added-since finds the one added line of a large file" "$cost_out" "Finding line: 601"
 cost_added="$(detect_calls "$TEST_TMPDIR/cost-added.trace")"
-(cd "$REPOCOST" && PS4='+ ' bash -x "$DETECT" big.py >/dev/null 2>"$TEST_TMPDIR/cost-whole.trace")
+(cd "$REPOCOST" && DETECT_TRACE_CALLS=1 bash "$DETECT" big.py >/dev/null 2>"$TEST_TMPDIR/cost-whole.trace")
 cost_whole="$(detect_calls "$TEST_TMPDIR/cost-whole.trace")"
-if [[ "$cost_whole" =~ ^[0-9]+$ ]] && ((cost_whole >= 601)); then
-  pass "the trace counts a detection call per line of a whole-file audit"
+if [[ "$cost_whole" =~ ^[0-9]+$ ]] && ((cost_whole == 301)); then
+  pass "the trace counts a detection call per comment line of a whole-file audit"
 else
-  fail "the trace counts a detection call per line of a whole-file audit" "at least 601" "$cost_whole"
+  fail "the trace counts a detection call per comment line of a whole-file audit" "exact 301" "$cost_whole"
 fi
 if [[ "$cost_added" =~ ^[0-9]+$ ]] && ((cost_added <= 10)); then
   pass "--added-since detection calls track the added lines, not the file length"
@@ -913,14 +914,14 @@ printf '<p>x</p>\n' >"$shared/page.html"
 printf 'x\n' >"$shared/legacy.kt"
 printf 'x\n' >"$shared/legacy.cc"
 printf 'x\n' >"$shared/notes.txt"
-kept="$(
-  # shellcheck source=lib/comment-shapes.sh
-  source "$SCRIPT_DIR/lib/comment-shapes.sh"
-  for f in tool old UPPER.CSS page.html legacy.kt legacy.cc notes.txt; do cr_is_code_file "$shared/$f" && printf '%s ' "$f"; done
-)"
-assert_contains "cr_is_code_file reads the shared extension list and shebang admission" "$kept" "tool UPPER.CSS page.html legacy.kt legacy.cc "
-assert_not_contains "cr_is_code_file admits no perl script" "$kept" "old"
-assert_not_contains "cr_is_code_file admits no unlisted extension" "$kept" "notes.txt"
+shared_out="$(bash "$DETECT" "$shared")"
+assert_contains "detect.sh admits extensionless bash shebang" "$shared_out" "Summary file: $shared/tool"
+assert_contains "detect.sh admits uppercase CSS extension" "$shared_out" "Summary file: $shared/UPPER.CSS"
+assert_contains "detect.sh admits HTML extension" "$shared_out" "Summary file: $shared/page.html"
+assert_contains "detect.sh admits Kotlin and C++ extensions" "$shared_out" "Summary file: $shared/legacy.kt"
+assert_contains "detect.sh admits legacy.cc extension" "$shared_out" "Summary file: $shared/legacy.cc"
+assert_not_contains "detect.sh admits no perl script" "$shared_out" "Summary file: $shared/old"
+assert_not_contains "detect.sh admits no unlisted extension" "$shared_out" "Summary file: $shared/notes.txt"
 
 gitdir="$TEST_TMPDIR/gitdir"
 mkdir -p "$gitdir/.git/hooks" "$gitdir/src/.git"
@@ -931,14 +932,79 @@ gitdir_out="$(bash "$DETECT" "$gitdir")"
 assert_contains "a directory target audits its own code files" "$gitdir_out" "Summary file: $gitdir/src/run.sh"
 assert_not_contains "a directory target never reads a file under a .git segment" "$gitdir_out" "/.git/"
 gitfile_out="$(bash "$DETECT" "$gitdir/.git/hooks/pre-commit")"
+
 assert_not_contains "a file target under a .git segment is not audited" "$gitfile_out" "Summary file:"
-html="$(
-  # shellcheck source=lib/comment-shapes.sh
-  source "$SCRIPT_DIR/lib/comment-shapes.sh"
-  cr_comment_text '<p>x</p> <!-- a note -->'
-  printf '%s' "$REPLY"
-)"
-assert_contains "cr_comment_text reads an HTML comment's text" "[$html]" "[ a note ]"
+COMPACT_PR="$TEST_TMPDIR/compact-pr.js"
+cat >"$COMPACT_PR" <<'EOF'
+// see PR123
+const a = 1;
+// fixed in MR7
+const b = 2;
+EOF
+compact_pr_out="$(bash "$DETECT" "$COMPACT_PR")"
+assert_contains "compact PR123/MR7 ticket references pass cue pre-filter" "$compact_pr_out" "Summary total: files=1 T1=0 T2=2 T3=0"
+
+add_dot_out="$(cd "$REPOADD" && bash "$DETECT" --added-since HEAD .)"
+assert_contains "--added-since with dot target normalizes path and finds added line" "$add_dot_out" "Summary total: files=1 T1=0 T2=1 T3=0"
+add_rel_dot_out="$(cd "$REPOADD" && bash "$DETECT" --added-since HEAD ./old.py)"
+assert_contains "--added-since with ./file target normalizes path and finds added line" "$add_rel_dot_out" "Summary total: files=1 T1=0 T2=1 T3=0"
+
+if command -v python3 >/dev/null 2>&1 && python3 -c '' >/dev/null 2>&1; then
+  PY=python3
+else
+  PY=python
+fi
+
+json_out="$(bash "$DETECT" --json "$ALL_SHAPES")"
+json_ok="$("$PY" -c '
+import json, sys
+d = json.loads(sys.argv[1])
+assert set(d.keys()) >= {"findings", "files", "totals", "notes"}
+assert d["totals"]["files"] == 1
+assert d["totals"]["t1"] == 3 and d["totals"]["t2"] == 1
+assert len(d["findings"]) == 4
+for f in d["findings"]:
+    assert set(f.keys()) == {"file", "tier", "shape", "line", "excerpt"}
+print("ok")
+' "$json_out" 2>&1)"
+assert_eq "--json emits valid structured schema" "ok" "$json_ok"
+
+empty_json="$(bash "$DETECT" --json "$MD_FIXTURE")"
+empty_json_ok="$("$PY" -c '
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["totals"] == {"files": 0, "t1": 0, "t2": 0, "t3": 0}
+assert d["findings"] == [] and d["files"] == [] and d["notes"]
+print("ok")
+' "$empty_json" 2>&1)"
+assert_eq "--json with zero code targets emits valid empty object" "ok" "$empty_json_ok"
+
+repo_flag_out="$(cd "$TEST_TMPDIR" && bash "$DETECT" --repo "$REPO9" --json)"
+repo_flag_ok="$("$PY" -c '
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["totals"]["files"] == 1
+assert d["files"][0]["file"] == "my helper.py"
+assert d["totals"]["t1"] == 3
+print("ok")
+' "$repo_flag_out" 2>&1)"
+assert_eq "--repo discovers targets inside the target repository from another cwd" "ok" "$repo_flag_ok"
+
+bad_repo_rc=0
+bash "$DETECT" --repo "$TEST_TMPDIR/no-such-dir" >/dev/null 2>&1 || bad_repo_rc=$?
+assert_exit "--repo with a non-directory exits 2" 2 "$bad_repo_rc"
+missing_repo_rc=0
+timeout 10 bash "$DETECT" --repo >/dev/null 2>&1 || missing_repo_rc=$?
+assert_exit "--repo with missing value exits 2" 2 "$missing_repo_rc"
+
+DETECT_PY="$SCRIPT_DIR/detect-comments.py"
+DIR_TARGET_FS="$TEST_TMPDIR/dir-target"
+if command -v cygpath >/dev/null 2>&1; then
+  DETECT_PY="$(cygpath -m "$DETECT_PY")"
+  DIR_TARGET_FS="$(cygpath -m "$DIR_TARGET_FS")"
+fi
+paired_out="$(printf '/virtual/posix-dir\0%s\0' "$DIR_TARGET_FS" | "$PY" "$DETECT_PY" --paired-targets)"
+assert_contains "--paired-targets preserves POSIX display paths while reading filesystem paths" "$paired_out" "Summary file: /virtual/posix-dir/nested/inner.py | T1=3 T2=1 T3=0"
 
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed, %d host skip(s).\n' "$CASE_NUM" "$SKIPPED"
