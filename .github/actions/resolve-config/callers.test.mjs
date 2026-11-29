@@ -234,7 +234,7 @@ test("pr-dispatch-feedback.yml: each job's sparse checkout holds what its steps 
   }
 });
 
-function assertKillSwitchJob(gate, { starts = false, defers = false } = {}) {
+function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = {}) {
   assert.deepEqual(gate.permissions, { contents: "read" });
   const checkout = gate.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
   assertMainTip(gate.steps, checkout);
@@ -248,6 +248,7 @@ function assertKillSwitchJob(gate, { starts = false, defers = false } = {}) {
     "repo-value": "${{ vars.CLAUDE_LANES_REPO_DISABLED }}",
     ...(starts && { budget: "true" }),
     ...(defers && { defer: "true", "defer-job": "review", "resolved-config": "${{ runner.temp }}/defer-config.json" }),
+    ...(notice && { "stop-notice": notice }),
   });
 }
 
@@ -301,7 +302,7 @@ test("intake-triage.yml: intake runs triage-issue in the read runner's verdict m
   assert.deepEqual(intake.needs, ["check-born-triaged", "check-kill-switch"]);
   assert.deepEqual(dispatcher.needs, ["check-born-triaged", "check-kill-switch"]);
   const killSwitch = jobs["check-kill-switch"];
-  assertKillSwitchJob(killSwitch, { starts: true });
+  assertKillSwitchJob(killSwitch, { starts: true, notice: "{why} this triage and the needs-triage label (reason: {reason}, cause {cause})" });
   const killRuns = (event, action, ref = "refs/heads/main") =>
     evaluate(killSwitch.if, { "github.event_name": event, "github.event.action": action, "github.ref": ref });
   assert.equal(killRuns("issues", "opened"), true);
