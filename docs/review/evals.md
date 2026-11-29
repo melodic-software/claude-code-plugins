@@ -209,6 +209,12 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   than that floor (Q37). The floor is reported, not gating; a reviewer weighs it (Q49).
 - A grader that fails in every base run cannot show a loss. Fix it before its "no loss" counts
   (Q25).
+- In a compare run, a grader that either arm's `results.json` reports as `cannot pass with the
+  granted tools` is VOID: the verdict leaves it out of the lost-grader check, the mean-score drop
+  and the count of graders that cannot show a loss, and lists it by case and grader name, since it
+  scores calls to a tool the arm lacks. A case
+  whose every grader is VOID makes the compare VOID, which decides nothing
+  ([`compare-verdict.mjs`](../../.github/scripts/plugin-eval/compare-verdict.mjs)).
 - A suite case passes only when its unscored with-arm graders (`arm: with-only`, a Skill call)
   also pass at the threshold: the score leaves them out to keep `Δ` comparable, so a score alone
   can pass a run that skipped the skill's own action (`summarize.mjs`).

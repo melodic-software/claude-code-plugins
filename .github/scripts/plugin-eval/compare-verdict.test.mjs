@@ -78,6 +78,50 @@ test("the comment holds the record lines only on PASS, and no case name that is 
   assert.ok(named.includes("| case 1 |"));
 });
 
+const ADVISORY = 'grader "writes-proposal" cannot pass with the granted tools';
+const advised = (results, where) => {
+  const entry = results.cases[0];
+  if (where === "case") entry.warnings = [ADVISORY];
+  if (where === "grader") entry.arms.with[0].graders[0].explanation = ADVISORY;
+  if (where === "suite") results.warnings = [ADVISORY];
+  return results;
+};
+
+test("a grader that goes 2/3 to 0/3 while its advisory fires is VOID, not LOSS", () => {
+  for (const where of ["case", "grader", "suite"]) {
+    const result = judge({
+      before: advised(arm({ "writes-proposal": 2, "writes-no-hook": 3 }), where),
+      after: arm({ "writes-proposal": 0, "writes-no-hook": 3 }),
+      beforeValidity: VALID,
+      afterValidity: VALID,
+    });
+    assert.equal(result.verdict, "PASS", where);
+    assert.deepEqual(result.cases[0].voided, ["writes-proposal"], where);
+    assert.deepEqual(result.cases[0].lost, [], where);
+    assert.equal(result.cases[0].before, 1, where);
+    assert.equal(result.cases[0].after, 1, where);
+  }
+});
+
+test("the same drop without the advisory is still a LOSS", () => {
+  const result = judge({ before: arm({ "writes-proposal": 2, "writes-no-hook": 3 }), after: arm({ "writes-proposal": 0, "writes-no-hook": 3 }), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.verdict, "LOSS");
+  assert.deepEqual(result.cases[0].lost, ["writes-proposal"]);
+  assert.deepEqual(result.cases[0].voided, []);
+});
+
+test("a case whose every grader is VOID is VOID and decides nothing", () => {
+  const result = judge({ before: arm({ "writes-proposal": 2 }), after: advised(arm({ "writes-proposal": 0 }), "case"), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(result.verdict, "VOID");
+  assert.equal(result.cases[0].verdict, "VOID");
+});
+
+test("the comment lists each VOID grader by case and grader name", () => {
+  const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
+  const text = comment(judge({ before: advised(arm({ "writes-proposal": 2, g2: 3 }), "case"), after: arm({ "writes-proposal": 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID }), where);
+  assert.ok(text.includes("- VOID grader: `p1-rules`, `writes-proposal`:"));
+});
+
 const DIR = mkdtempSync(join(tmpdir(), "compare-verdict-"));
 after(() => rmSync(DIR, { recursive: true, force: true }));
 const writeArm = (name, results, validity = VALID) => {
