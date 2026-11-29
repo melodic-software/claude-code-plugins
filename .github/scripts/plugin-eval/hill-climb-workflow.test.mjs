@@ -101,6 +101,33 @@ test("pass a, a2 and b run the one pass workflow, and only pass b gets the scann
   assert.match(step(leg, "Apply the edit"), /\[ "\$\{sum%% \*\}" != "\$WANT" \]/);
 });
 
+test("only a compare pass drops cases that need an ungranted tool, so a hill-climb pass stages the cases its gate counted", async () => {
+  const { evaluate } = await import("../lib/gate-expression.mjs");
+  const stage = step(leg, "Stage the suite");
+  const expr = /\n {10}COMPARE: (\$\{\{ inputs\.lane == 'eval-compare' \}\})\n/.exec(stage)?.[1];
+  assert.ok(expr, "COMPARE is set from the lane");
+  assert.equal(evaluate(expr, { "inputs.lane": "eval-compare" }), true);
+  assert.equal(evaluate(expr, { "inputs.lane": "eval-hill-climb-pass" }), false);
+  const script = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(stage)[1].replace(/^ {10}/gm, "");
+  const work = mkdtempSync(join(tmpdir(), "stage-pass-"));
+  try {
+    const stub = (path, text) => {
+      const full = join(work, path);
+      spawnSync("mkdir", ["-p", full.slice(0, full.lastIndexOf("/"))]);
+      writeFileSync(full, text);
+    };
+    stub(".base/.github/scripts/plugin-eval/deterministic-suite.mjs", "console.log(JSON.stringify({ kept: process.argv.slice(2) }));\n");
+    stub(".base/plugins/evals/skills/validate/scripts/validate-cases.py", "");
+    for (const [compare, readOnly] of [["true", true], ["false", false]]) {
+      const out = spawnSync("bash", ["-e", "-c", script], { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH, DIR: "plugin", CASE: "", CASES: "", COMPARE: compare } });
+      assert.equal(out.status, 0, out.stderr);
+      assert.equal(JSON.parse(out.stdout).kept.includes("--read-only"), readOnly, `COMPARE=${compare}`);
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("every pass runs 3 runs per case per arm under --max-cost-usd 5, with no tool beyond the read-only set", () => {
   const run = step(leg, "Run the pass");
   assert.equal(run.match(/^\s+claude plugin eval /gm).length, 1);

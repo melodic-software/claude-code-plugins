@@ -44,11 +44,11 @@ function fixture(change, mainAfter = {}) {
   return { repo, base, head, main };
 }
 
-function run({ repo, main, head }) {
+function run({ repo, main, head }, selection = {}) {
   const out = join(repo, "..", `${repo.split("/").at(-1)}-out`);
   const output = join(ROOT, `${repo.split("/").at(-1)}-gh-output`);
   writeFileSync(output, "");
-  const result = spawnSync("bash", [SCRIPT], { encoding: "utf8", env: { ...process.env, REPO: repo, MAIN_SHA: main, HEAD_SHA: head, PLUGIN: "p", OUT: out, GITHUB_OUTPUT: output } });
+  const result = spawnSync("bash", [SCRIPT], { encoding: "utf8", env: { ...process.env, REPO: repo, MAIN_SHA: main, HEAD_SHA: head, PLUGIN: "p", OUT: out, GITHUB_OUTPUT: output, ...selection } });
   const values = Object.fromEntries(readFileSync(output, "utf8").split("\n").filter(Boolean).map((line) => line.split("=")));
   const patch = (side) => readFileSync(join(out, side, "edit.patch"), "utf8");
   return { status: result.status, stdout: result.stdout + result.stderr, values, patch, out };
@@ -156,5 +156,42 @@ test("a context/ file that is not markdown, plugin.json or probes/ builds nothin
     const r = run(fixture({ ...skill, [path]: "{}\n" }));
     assert.equal(r.status, 3, path);
     assert.match(r.stdout, new RegExp(`would not carry ${path.replaceAll(".", "\\.")}`));
+  }
+});
+
+const BASH_CASE = {
+  "plugins/p/evals/needs-bash/case.yaml": 'schema_version: "1.1"\nname: needs-bash\ngraders:\n  - name: ran\n    type: tool_used\n    tool: Bash\n',
+};
+const NEW_RULE = { [SKILL]: "---\nname: s\ndescription: d\n---\nNew rule.\n" };
+
+const JUDGED_CASE = {
+  "plugins/p/evals/judged/case.yaml": 'schema_version: "1.1"\nname: judged\ngraders:\n  - name: clear\n    type: llm\n    criteria: x\n',
+};
+
+test("a suite whose every deterministic case needs a tool compare mode does not grant is refused (exit 4) whatever the selection", () => {
+  const onlyBash = { ...NEW_RULE, [CASE]: 'schema_version: "1.1"\nname: c1\ngraders:\n  - name: ran\n    type: tool_used\n    tool: Bash\n', ...JUDGED_CASE };
+  for (const selection of [{ CASES: "c1" }, { CASE: "c*" }, {}]) {
+    const r = run(fixture(onlyBash), selection);
+    assert.equal(r.status, 4, `${JSON.stringify(selection)}: ${r.stdout}`);
+    assert.deepEqual(r.values, { refused: "tool-not-granted" }, "the refusal writes only its marker, no patch sum");
+    assert.match(r.stdout, /::error::every deterministic case in plugins\/p has a tool_used grader that needs a tool compare mode does not grant \(Bash\)/);
+  }
+});
+
+test("a selection whose every case needs such a tool, in a suite with a case it can measure, is refused as selection-only (exit 5)", () => {
+  for (const selection of [{ CASES: "needs-bash" }, { CASE: "needs-bash" }]) {
+    const r = run(fixture({ ...NEW_RULE, ...BASH_CASE }), selection);
+    assert.equal(r.status, 5, `${JSON.stringify(selection)}: ${r.stdout}`);
+    assert.deepEqual(r.values, { refused: "selection-not-granted" }, "the refusal writes only its marker, no patch sum");
+    assert.match(r.stdout, /needs-bash dropped: a tool_used grader needs Bash/);
+    assert.match(r.stdout, /::error::every selected case has a tool_used grader that needs a tool compare mode does not grant \(Bash\), while the suite has cases it can measure/);
+  }
+});
+
+test("a selection that keeps one measurable case, mixes in a case dropped for a judge, or is a glob over a measurable suite, builds both patches", () => {
+  for (const selection of [{ CASES: "needs-bash c1" }, { CASES: "needs-bash judged" }, { CASE: "needs-*" }, {}]) {
+    const r = run(fixture({ ...NEW_RULE, ...BASH_CASE, ...JUDGED_CASE }), selection);
+    assert.equal(r.status, 0, `${JSON.stringify(selection)}: ${r.stdout}`);
+    assert.match(r.values["after-sha256"], /^[0-9a-f]{64}$/, JSON.stringify(selection));
   }
 });
