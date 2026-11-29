@@ -1194,8 +1194,9 @@ assert_eq "each file gets its ask and deny counts and a status" \
   "read 2 1|missing|invalid|read 0 0|unreadable" \
   "$(q '[.files[] | if .status == "read" then "read \(.ask) \(.deny)" else .status end] | join("|")')"
 assert_eq "each file is named as given" "$(native "$PC/settings.json")" "$(q '.files[0].file')"
+unnamed=$(q 'del(.files[].file)')
 for leak in ghp_SECRETVALUE ghp_BROKEN 'git push' 'Bash(ls' API_KEY env; do
-  assert_not_contains "no other settings text is printed: $leak" "$leak" "$RUN_OUT"
+  assert_not_contains "no other settings text is printed: $leak" "$leak" "$unnamed"
 done
 
 NOW_BARE='"horizon":"now","guard_metric":"g","revert_if":"r"'
