@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -618,7 +618,7 @@ export function readAffected({ number, base, head, root = fileURLToPath(new URL(
   if (!/^[0-9a-f]{40}$/.test(String(base)) || !/^[0-9a-f]{40}$/.test(String(head))) {
     return null;
   }
-  const env = { PATH: process.env.PATH, HOME: process.env.HOME ?? tmpdir() };
+  const env = { PATH: process.env.PATH, HOME: process.env.HOME ?? tmpdir(), GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" };
   let step = "fetch";
   const run = (command, args) => execFileSync(command, args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
   const ref = `refs/eval-split/${number}`;

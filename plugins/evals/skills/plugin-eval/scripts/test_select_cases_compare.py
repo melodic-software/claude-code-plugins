@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py .github/scripts/plugin-eval/select-plugins.mjs
+# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py .github/scripts/plugin-eval/select-plugins.mjs .github/scripts/pr-merge/release-eval-hold.mjs
 """Tests for the compare-refused line of select-cases.py.
 
 Copies the repository's own select-plugins.mjs into a throwaway fixture
@@ -30,6 +30,13 @@ SELECT_PLUGINS = (
     / "scripts"
     / "plugin-eval"
     / "select-plugins.mjs"
+)
+RELEASE_EVAL_HOLD = (
+    Path(__file__).resolve().parents[5]
+    / ".github"
+    / "scripts"
+    / "pr-merge"
+    / "release-eval-hold.mjs"
 )
 
 
@@ -105,6 +112,54 @@ class CompareRefusedTest(unittest.TestCase):
         _run_select(self.repo, as_json=True)
         self.assertTrue(marker.exists(), "control: without the flag the script runs")
         marker.unlink()
+
+    def test_split_coverage_reads_the_real_json(self):
+        self._edit_skill_body()
+        _commit_all(self.repo, "skill edit")
+        res = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "base",
+                "--json",
+                "--no-compare-refusals",
+                "--repo",
+                str(self.repo),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(0, res.returncode, res.stderr)
+        affected = json.loads(res.stdout)
+        cases = affected["plugins/alpha"]["cases"]
+        self.assertTrue(cases, "the fixture edit selects cases")
+
+        def coverage(graded):
+            script = (
+                "import { splitCoverage } from %s;\n"
+                "const [affected, graded] = JSON.parse(process.argv[1]);\n"
+                "console.log(JSON.stringify(splitCoverage({ affected, plugins: ['alpha'], "
+                "passRuns: [{ plugin: 'alpha', cases: graded }] })));\n"
+            ) % json.dumps(RELEASE_EVAL_HOLD.as_uri())
+            out = subprocess.run(
+                [
+                    "node",
+                    "--input-type=module",
+                    "-e",
+                    script,
+                    json.dumps([affected, graded]),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(0, out.returncode, out.stderr)
+            return json.loads(out.stdout)
+
+        self.assertEqual({"covered": True, "missing": []}, coverage(cases))
+        self.assertEqual(
+            {"covered": False, "missing": ["alpha/" + cases[-1]]},
+            coverage(cases[:-1]),
+        )
 
     def test_readme_and_reference_beside_skill_change_are_not_refused(self):
         self._edit_skill_body()

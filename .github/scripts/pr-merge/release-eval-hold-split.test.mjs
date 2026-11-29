@@ -292,6 +292,28 @@ test("readAffected runs select-cases with --no-compare-refusals over a head with
   });
 });
 
+test("readAffected checks the head out with no global or system git config, so a head cannot name an ambient filter driver", () => {
+  withSplitRepo(
+    (origin) => {
+      editSkill(origin);
+      writeFileSync(join(origin, ".gitattributes"), "* filter=mark\n");
+    },
+    ({ base, head, root, ran, tmp }) => {
+      const marker = join(tmp, "filter-ran");
+      writeFileSync(join(tmp, ".gitconfig"), `[filter "mark"]\n\tsmudge = touch ${marker}; cat\n`);
+      const home = process.env.HOME;
+      process.env.HOME = tmp;
+      try {
+        assert.deepEqual(readAffected({ number: 7, base, head, root }), {});
+      } finally {
+        process.env.HOME = home;
+      }
+      assert.ok(existsSync(ran), "select-cases ran");
+      assert.ok(!existsSync(marker), "the filter driver in $HOME/.gitconfig never ran");
+    },
+  );
+});
+
 test("a select-cases failure logs its step and exit, never the child's output", async () => {
   const secret = `ghs_${"x".repeat(36)}`;
   const failing = () => `import sys\nprint(${JSON.stringify(`stdout ${secret}`)})\nsys.stderr.write(${JSON.stringify(`GH_TOKEN=${secret}\n`)})\nsys.exit(3)\n`;
