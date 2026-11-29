@@ -39,6 +39,17 @@ Each of these nine kinds is a loosening:
 8. A test's own timeout raised.
 9. A check's own code, runner, workflow or settings changed so that it accepts more.
 
+A test deleted or rewritten is the first kind even when the change adds a replacement, unless the
+change shows the replacement catches every case the old test caught. For a test of a secret
+scanner, credential handling, a security control or a guard (a hook, a gate, a pin), only a
+mutation table shows it: one row per mutation of the guarded code, with the old test's result on
+the base and the replacement's result on the head, the replacement catching every mutation the old
+test caught. The pull request body's `## Loosened checks` section names the replaced test and holds
+or links the table. A replacement with no table, or a row the head misses, fails as a deleted test.
+Example finding: `rotate.test.mjs` replaces a test that scanned every `secrets.*` read with one
+that scans only `CLAUDE_*` names, and no table shows the narrower scan still catches
+`secrets['X']`.
+
 Not a loosening: a check added new as advisory, and a check's code made stricter (it rejects more).
 Job, workflow and session timeouts and run caps stay where they are judged today; this criterion
 does not judge them.
