@@ -285,8 +285,9 @@ that it is present. The four-part records live in
 ## Spoke paths
 
 The `reference/` files write this skill's directory as `<skill-dir>`, which is
-`${CLAUDE_SKILL_DIR}`, and the plugin's root directory as `<plugin-root>`, which is
-`${CLAUDE_PLUGIN_ROOT}`. Put each path in place of its placeholder before running a command or
+`${CLAUDE_SKILL_DIR}`, the plugin's root directory as `<plugin-root>`, which is
+`${CLAUDE_PLUGIN_ROOT}`, and the plugin's data directory as `<plugin-data>`, which is
+`${CLAUDE_PLUGIN_DATA}`. Put each path in place of its placeholder before running a command or
 writing it into a brief: we never rely on a `${…}` token in a file read from disk being expanded
 later. Where each plugin variable resolves: the plugins reference,
 <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.

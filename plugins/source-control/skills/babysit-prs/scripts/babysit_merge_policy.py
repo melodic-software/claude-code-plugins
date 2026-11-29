@@ -1839,6 +1839,9 @@ CANARY_RUNS = (
     "?head_sha={}&event=push&status=success&per_page=100"
 )
 RECORD_PULL = re.compile(r"^- Pull request: (?:https://\S+/pull/|#)([1-9][0-9]*)$")
+RECORD_CULPRIT = re.compile(r"`([0-9a-f]{40})`")
+ACK_PATH = "scripts/silent-revert-acknowledged.txt"
+ACK_ROW = re.compile(r"[ \t]*([0-9a-f]{40})(?:[ \t]|$)")
 PIN_LINE = re.compile(
     r"^<!-- babysit-merge-pin sha=([0-9a-f]{40})(?: rung=(C2|C3))? -->$"
 )
@@ -2421,6 +2424,33 @@ def _canary_green_at(owner: str, name: str, sha: str) -> bool:
     )
 
 
+def _acknowledged(owner: str, name: str, ref: str) -> set[str]:
+    """The commits `ACK_PATH` at `ref` clears as `scripts/check-silent-revert.sh`'s
+    `ack_reason` reads it: each row's first field, a full SHA. A file absent
+    at `ref` clears none; a failed read raises."""
+    text = _raw_at(owner, name, ACK_PATH, ref) or ""
+    return {m[1] for line in text.split("\n") if (m := ACK_ROW.match(line))}
+
+
+def _acknowledged_since(
+    green: _GreenMain, culprits: set[str], created: datetime
+) -> str | None:
+    """main's tip when its `ACK_PATH` clears every culprit and main's newest
+    commit before `created` cleared none, so each row reached main at or
+    after the record; else None. A failed read raises."""
+    owner, name, tip = green.owner, green.name, green.main_tip()
+    if not culprits <= _acknowledged(owner, name, tip):
+        return None
+    until = _stamp(created - timedelta(seconds=1))
+    commits = json_array(
+        green._read(f"repos/{owner}/{name}/commits?sha={tip}&until={until}&per_page=1")
+    )
+    before = str(json_object(commits[0]).get("sha") or "") if commits else ""
+    if not SHA_RE.fullmatch(before):
+        raise PolicyReadError(f"main before {until} names no commit")
+    return None if culprits & _acknowledged(owner, name, before) else tip
+
+
 def _filer_bodies(comments: dict[str, Any], identity: str | None) -> list[str]:
     """The bodies of a filer's (`github-actions[bot]` or the agent identity)
     unedited comments among the record's first 100, oldest first; none when
@@ -2466,9 +2496,11 @@ def _lift(
     in its path's file at main's tip (`_content_present`), or at the commit a
     filer's unedited `lift-evidence` comment names when that commit is on
     main at or after the record's SHA, so a later edit does not re-demote a
-    record the lane closed; a read-back record,
-    once the pull request its body names, merged at the record's SHA, reads
-    back (`_read_back_holds`). The record's creation is the clear time.
+    record the lane closed; a canary record whose body's pull request line
+    names culprit commits, once main's `ACK_PATH` clears each in a row that
+    reached main at or after the record (`_acknowledged_since`); a read-back
+    record, once the pull request its body names, merged at the record's SHA,
+    reads back (`_read_back_holds`). The record's creation is the clear time.
     (2) A pull request that references the record merges into main after it
     was filed, in this repository, at a merge commit on main's history, the
     reference made no later than the merge by a person with write access or
@@ -2482,14 +2514,25 @@ def _lift(
 
     None for any other record, one a non-human edited (its SHA, pull request
     and block come from its body), a canary record with no lift block in its
-    body or a filer's unedited comment, or no such evidence; a failed read, or
-    more than 100 references, raises."""
+    body or a filer's unedited comment and no acknowledged culprit, or no such
+    evidence; a failed read, or more than 100 references, raises."""
     body = str(issue.get("body") or "").lstrip()
     marker = liftable_record(body.split("\n", 1)[0].rstrip())
     if marker is None or _edits_refusal(issue, human):
         return None
     sha, signal = marker
     owner, name = green.owner, green.name
+    created = _time(issue.get("createdAt"))
+    culprits = {
+        c
+        for line in body.split("\n")
+        if line.startswith("- Pull request: ")
+        for c in RECORD_CULPRIT.findall(line)
+    }
+    if signal == "canary" and culprits:
+        tip = _acknowledged_since(green, culprits, created)
+        if tip:
+            return Lift(created, f"{ACK_PATH} acknowledges its culprit at {tip}")
     number = None
     if signal == "read-back":
         number = next(
@@ -2510,7 +2553,6 @@ def _lift(
             p=number,
         ).get("repository")
     )
-    created = _time(issue.get("createdAt"))
     record = json_object(data.get("issue"))
     notes = _filer_bodies(json_object(record.get("comments")), identity)
     block = None

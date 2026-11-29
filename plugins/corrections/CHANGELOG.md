@@ -3,6 +3,12 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.15] - 2026-11-29
+
+### Fixed
+
+- `/corrections:codify` proposals for a custom rule now name its test harness in one fixed line, `Harness: <API> in <source> (valid: <n>, invalid: <m>)`, by the test class or function the harness provides rather than the command that runs it.
+
 ## [1.11.14] - 2026-11-29
 
 ### Fixed
