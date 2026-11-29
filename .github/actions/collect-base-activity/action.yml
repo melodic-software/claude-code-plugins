@@ -242,9 +242,6 @@ runs:
                 'unset GH_TOKEN GITHUB_TOKEN' \
                 'export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=2' \
                 'export GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null'
-              if [ "$edits" = patch ] && [ -n "${ISSUE_NUMBER:-}" ]; then
-                echo 'export CHECK_AFFECTED_SCRIPT_EXEC_BIT=1'
-              fi
               printf 'CHECK_DATA_ROOT=%q exec %q%s\n' "$WORKSPACE" "$at/$script" "$flags"
             } >"$dir/$wrapper"
             chmod +x "$dir/$wrapper"

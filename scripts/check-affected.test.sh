@@ -584,15 +584,6 @@ check "a failed npm ci fails the run and runs no suites" \
 rm -rf "$repo/.github/standards" "$repo/package-lock.json" "$repo/node_modules" "$tmp/npmbin"
 cp "$tmp/setup-env.stub" "$repo/scripts/setup-env.sh"
 
-printf '#!/usr/bin/env bash\necho hi\n' >"$repo/tool"
-git_test_config "$repo" add tool
-git_test_config "$repo" commit -q -m tool
-run -- --base base
-check "a changed #! file without the exec bit fails exec-bit" \
-  '[[ $RC == 1 && $ERR == *"FAIL exec-bit"* && $ERR == *"update-index --chmod=+x tool"* ]]'
-git_test_config "$repo" update-index --chmod=+x tool
-git_test_config "$repo" commit -q -m chmod
-
 printf 'edit\n' >>"$repo/notes.txt"
 run STUB_CHECK_SHELL_PORTABILITY=1 -- --base base
 check "uncommitted edits to a changed file skip every check, not just the file linters" \
@@ -854,19 +845,12 @@ git_test_config "$repo" update-ref -d refs/remotes/origin/main
 before="$(state)"
 printf '#!/usr/bin/env bash\necho hi\n' >"$repo/new-tool"
 run -- --uncommitted
-check "--uncommitted checks an untracked #! file's mode on disk" \
-  '[[ $RC == 1 && $ERR == *"FAIL exec-bit"* && $ERR == *"new-tool starts with #!"* ]]'
+check "--uncommitted checks an untracked file in the work tree" \
+  '[[ $RC == 0 && $OUT == *"over 1 changed files"* ]]'
 check "--uncommitted with no origin/main says it checks only the uncommitted change" \
   '[[ $ERR == *"origin/main has no merge-base with HEAD here, so only the uncommitted change is checked, against HEAD"* ]]'
 run CHECK_DATA_ROOT="$repo" -- --uncommitted
 check "--uncommitted under the lane's CHECK_DATA_ROOT still checks the work tree" \
-  '[[ $RC == 1 && $ERR == *"new-tool starts with #!"* ]]'
-run CHECK_AFFECTED_SCRIPT_EXEC_BIT=1 -- --uncommitted
-check "--uncommitted with CHECK_AFFECTED_SCRIPT_EXEC_BIT judges a new #! file as executable, as apply-patch commits it" \
-  '[[ $RC == 0 && $OUT == *"over 1 changed files"* && ! -x $repo/new-tool ]]'
-chmod +x "$repo/new-tool"
-run -- --uncommitted
-check "--uncommitted passes once the file is executable on disk" \
   '[[ $RC == 0 && $OUT == *"over 1 changed files"* ]]'
 run STUB_STATUS_LOG="$tmp/status.log" -- --uncommitted --tests
 check "--uncommitted --tests runs the suites over the uncommitted change" \
@@ -884,21 +868,20 @@ check "--uncommitted validates a plugin that only untracked files touch" \
   '[[ $RC == 1 && $ERR == *"FAIL validate-plugins"* && $ERR == *"validate-plugins ran: --only demo"* ]]'
 rm -rf "$repo/plugins/demo" "$repo/scripts/validate-plugins.sh"
 if bwrap --bind / / --dev /dev true 2>/dev/null; then
-  chmod -x "$repo/new-tool"
   : >"$repo/.bash_profile"
   RC=0
   OUT="$(cd "$repo" && bwrap --bind / / --dev /dev --ro-bind /dev/null "$repo/.bash_profile" --ro-bind /dev/null "$repo/notes.txt" \
     bash scripts/check-affected.sh --uncommitted 2>"$tmp/err")" || RC=$?
   ERR="$(cat "$tmp/err")"
   check "--uncommitted skips untracked and tracked device nodes and still checks the regular file beside it" \
-    '[[ $RC == 1 && $ERR == *"new-tool starts with #!"* && $ERR != *"can only add regular files"* ]]'
+    '[[ $RC == 0 && $OUT == *"over 1 changed files"* && $ERR != *"can only add regular files"* ]]'
   rm -f "$repo/.bash_profile"
   RC=0
   OUT="$(cd "$repo" && bwrap --bind / / --dev /dev --ro-bind "$repo/.git" "$repo/.git" \
     bash scripts/check-affected.sh --uncommitted --base base 2>"$tmp/err")" || RC=$?
   ERR="$(cat "$tmp/err")"
   check "--uncommitted runs the checks with a read-only .git" \
-    '[[ $RC == 1 && $ERR == *"new-tool starts with #!"* && $ERR != *"Read-only file system"* ]]'
+    '[[ $RC == 0 && $OUT == *"passed"* && $ERR != *"Read-only file system"* ]]'
 else
   ok "SKIP device-node and read-only .git cases (bwrap cannot start here)"
 fi

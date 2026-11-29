@@ -12,7 +12,6 @@
 markdown run markdown
 typos run typos
 machine-specific-paths run machine-specific-paths
-exec-bit run exec-bit
 shellcheck run shellcheck
 shell-portability-lint run shell-portability
 stale-base-overlap run stale-base-overlap
@@ -40,6 +39,7 @@ org-repo-tokens run org-repo-tokens
 actionlint ci-only ci-workflows composite
 dependabot-schema ci-only ci-workflows composite: check-jsonschema
 editorconfig ci-only ci-workflows composite
+exec-bit ci-only ci-workflows composite, also its pre-commit job through the ci-workflows lefthook remote
 eol-renormalize ci-only ci-workflows composite
 evals-schema ci-only ci-workflows composite: check-jsonschema
 gitleaks ci-only ci-workflows composite
