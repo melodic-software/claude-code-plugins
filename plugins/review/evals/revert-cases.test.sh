@@ -303,8 +303,10 @@ importers_dir="$(cd "$REPO" && bash "$CASES" build "$I" "$U" add-b)"
 expect "$?" "build exits 0 for a change other files import"
 history="$(cat "$importers_dir/fixtures/history.tsv")"
 blob="$(g rev-parse "$I:callers/from.mjs")"
-expect "$(has "base${T}$(g rev-parse "$I^")${T}callers/from.mjs${T}${blob}${T}100644"$'\n'"head${T}${I}${T}callers/from.mjs${T}${blob}${T}100644" "$history")" \
-  "build stages an unchanged importer as a base and a head row with the same blob"
+expect "$(has "base${T}$(g rev-parse "$I^")${T}callers/from.mjs${T}${blob}${T}100644" "$history")" \
+  "build stages an unchanged importer as a base row"
+expect "$(has "head${T}${I}${T}callers/from.mjs${T}${blob}${T}100644" "$history")" \
+  "build stages the importer's head row with the same blob"
 for path in callers/dynamic.mjs callers/require.cjs callers/run.sh pkg/use.py lib/env.sh pkg/mod.py; do
   expect "$(has "head${T}${I}${T}${path}${T}" "$history")" "build stages $path"
 done

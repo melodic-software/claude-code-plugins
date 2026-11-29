@@ -523,7 +523,7 @@ importers() {
   while IFS= read -r line; do
     path="${line#"$at":}"
     if listed "$path" "$@"; then continue; fi
-    if imports "$at" "$path" | grep -qxF -f <(printf '%s\n' "${keys[@]}"); then found+=("$path"); fi
+    if grep -qxF -f <(printf '%s\n' "${keys[@]}") < <(imports "$at" "$path"); then found+=("$path"); fi
   done < <(git grep -l -F "${needles[@]}" "$at" -- "${CODE_GLOBS[@]}")
   [[ ${#found[@]} -gt 0 ]] || return 0
   printf '%s\n' "${found[@]}" | grep -vE "$TEST_FILE" || printf '%s\n' "${found[@]}"
