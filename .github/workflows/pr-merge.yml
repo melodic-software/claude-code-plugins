@@ -1975,7 +1975,7 @@ jobs:
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-          defer: ${{ inputs.pr && 'true' || 'false' }}
+          defer: ${{ inputs.pr && inputs.verdict != 'fail' && 'true' || 'false' }}
           defer-job: pr-merge
           resolved-config: ${{ runner.temp }}/defer-config.json
           lane: pr-merge
@@ -2057,7 +2057,7 @@ jobs:
 
       - name: Check whether a full run covers the newest lane merge
         id: precheck
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail'
         continue-on-error: true
         timeout-minutes: 1
         env:
@@ -2082,7 +2082,7 @@ jobs:
           fi
 
       - name: Read the post-merge report the last sweep kept
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && steps.precheck.outputs.uncovered != 'true'
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail' && steps.precheck.outputs.uncovered != 'true'
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -2096,7 +2096,7 @@ jobs:
 
       - name: Check whether the last sweep's report predates a code change
         id: code
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && steps.precheck.outputs.uncovered != 'true'
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail' && steps.precheck.outputs.uncovered != 'true'
         continue-on-error: true
         run: |
           last=$RUNNER_TEMP/post-merge
@@ -2111,7 +2111,7 @@ jobs:
       - name: Read the verdict reads the last run kept
         if: >-
           steps.lane-token.outputs.token != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true'
+          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true' && inputs.verdict != 'fail'
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -2126,7 +2126,7 @@ jobs:
       - name: Start the run cache from them
         if: >-
           steps.lane-token.outputs.token != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true'
+          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true' && inputs.verdict != 'fail'
         continue-on-error: true
         env:
           CARRY_FROM: ${{ runner.temp }}/pr-merge-carried.json
@@ -2148,7 +2148,7 @@ jobs:
       - name: Read the lane records the last run kept
         if: >-
           steps.lane-token.outputs.token != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true'
+          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true' && inputs.verdict != 'fail'
         continue-on-error: true
         timeout-minutes: 2
         env:
