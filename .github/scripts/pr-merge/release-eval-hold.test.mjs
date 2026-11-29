@@ -747,6 +747,20 @@ test("main lists the compare runs, reads the newest one naming the pull request 
   assert.ok(lines.includes(`release-eval-hold: #7 released head=${HEAD} cannot-start=compare-refused run=https://github.com/${REPO}/actions/runs/${CANNOT_RUN_ID}`));
 });
 
+test("main releases on a compare run that recorded a stopped evals key, and its comment carries the marker the merging session lists", async () => {
+  const { github, calls } = fakeGitHub({ 7: { pull: pull(), comments: [holdComment()] } }, { listed: [listedRun()], jobs: { [CANNOT_RUN_ID]: cannotStartJobs("compare-key-stopped") } });
+  const { code } = await quietMain(github);
+  assert.equal(code, 0);
+  const writes = calls.filter(isWrite);
+  assert.deepEqual(
+    writes.map((call) => `${call.method} ${call.path}`),
+    [`POST /repos/${REPO}/issues/7/comments`, `DELETE /repos/${REPO}/issues/7/labels/${LABEL}`],
+  );
+  const marker = [...ownLines(writes[0].body.body)][0];
+  assert.equal(marker, `<!-- eval-hold-released head=${HEAD} cannot-start=compare-key-stopped run=${CANNOT_RUN_ID} -->`);
+  assert.ok(marker.includes("cannot-start=compare-"), "docs/review/evals.md lists the merged PRs that owe their run by this text");
+});
+
 test("main does not comment twice for a cannot-start release it already explained", async () => {
   const explained = comment(cannotStartMarker(HEAD, cannotStart()), { user: APP, at: "2026-11-06T10:40:00Z", app: { id: 1, slug: "lanes" } });
   const { github, calls } = fakeGitHub({ 7: { pull: pull(), comments: [holdComment(), explained] } }, { listed: [listedRun()], jobs: { [CANNOT_RUN_ID]: cannotStartJobs() } });
