@@ -396,7 +396,7 @@ async page => {
     const ev = await events(), last = ev[ev.length - 1] || {};
     ok("Ctrl+Enter in the note saves the armed choice once, with the note", ev.length === n0 + 1 && last.id === "Q10" && last.text === "Fine by me.", JSON.stringify({n0, n: ev.length, last}));
     await page.click("#qhead"); await page.keyboard.press("m"); await page.waitForSelector("#rv-comment-text");
-    const panelHint = await page.$eval("#rv-comment-text", t => t.closest(".rv-comment").nextElementSibling.querySelector(".kbd").textContent);
+    const panelHint = await page.evaluate(() => document.getElementById("rv-comment-text").closest(".rv-comment").nextElementSibling.querySelector(".kbd").textContent);
     const nc0 = await page.$$eval(".nthread .nmsg", els => els.length);
     await page.click("#rv-comment-text"); await page.keyboard.type("A note from the composer check."); const m0 = (await events()).length;
     await page.keyboard.press("Control+Enter"); await until(n => document.querySelectorAll(".nthread .nmsg").length > n && /Sent\./.test(document.getElementById("noteToast")?.textContent || ""), nc0, 10000);
