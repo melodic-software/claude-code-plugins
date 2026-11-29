@@ -2457,7 +2457,7 @@ HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
 # shellcheck disable=SC2030,SC2031  # pipefail belongs to this subshell
 hook::_bps_shfmt_to() {
-  local __hu_bs_out __hu_bs_st __hu_bs_i
+  local __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_ms=unknown
   HOOK_BPS_FAIL=""
   if ((HOOK_BPS_MEMO)); then
     for ((__hu_bs_i = 0; __hu_bs_i < ${#HOOK_BPS_MEMO_KEY[@]}; __hu_bs_i++)); do
@@ -2476,6 +2476,7 @@ hook::_bps_shfmt_to() {
     HOOK_BPS_FAIL="jq is not on PATH"
     return 1
   }
+  __hu_bs_t0=${EPOCHREALTIME:-}
   __hu_bs_out=$(
     set -o pipefail
     {
@@ -2487,21 +2488,30 @@ hook::_bps_shfmt_to() {
       } 2>/dev/null | {
         read -r __hu_bs_p
         read -r -t "${HOOK_BPS_TIMEOUT:-5}" __hu_bs_rc && exit "$__hu_bs_rc"
+        __hu_bs_rr=$?
         kill "$__hu_bs_p" 2>/dev/null
-        exit 142
+        ((__hu_bs_rr > 128)) && exit 142
+        exit 254
       }
     } 3>&1 | jq -j "$HOOK_BPS_JQ" 2>/dev/null
   ) || {
     __hu_bs_st=$?
-    if ((__hu_bs_st > 128)); then
-      HOOK_BPS_FAIL="shfmt ran past ${HOOK_BPS_TIMEOUT:-5} s"
+    if [[ -n "$__hu_bs_t0" && -n "${EPOCHREALTIME:-}" ]]; then
+      __hu_bs_ms=$(((10#${EPOCHREALTIME//[!0-9]/} - 10#${__hu_bs_t0//[!0-9]/}) / 1000))
+    fi
+    if ((__hu_bs_st == 142)); then
+      HOOK_BPS_FAIL="shfmt ran past ${HOOK_BPS_TIMEOUT:-5} s (status 142 after $__hu_bs_ms ms)"
+    elif ((__hu_bs_st == 254)); then
+      HOOK_BPS_FAIL="shfmt's exit status never reached its reader, which hit end of input after $__hu_bs_ms ms, inside the ${HOOK_BPS_TIMEOUT:-5} s bound (status 254)"
+    elif ((__hu_bs_st > 128)); then
+      HOOK_BPS_FAIL="shfmt or jq ended on signal $((__hu_bs_st - 128)) after $__hu_bs_ms ms, not on the ${HOOK_BPS_TIMEOUT:-5} s bound (status $__hu_bs_st)"
     else
       __hu_bs_out=$(printf '%s' "$2" | shfmt -ln bash 2>&1 >/dev/null)
       __hu_bs_out=${__hu_bs_out%%$'\n'*}
       if [[ -n "$__hu_bs_out" ]]; then
         HOOK_BPS_FAIL="shfmt rejects it as bash: $__hu_bs_out"
       else
-        HOOK_BPS_FAIL="shfmt or jq failed (status $__hu_bs_st)"
+        HOOK_BPS_FAIL="shfmt or jq failed (status $__hu_bs_st after $__hu_bs_ms ms)"
       fi
     fi
     return 1
