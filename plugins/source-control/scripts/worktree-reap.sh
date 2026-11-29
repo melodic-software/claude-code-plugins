@@ -38,10 +38,15 @@ verdict (remove, keep or review), reason and outcome, and one closing
 {"type":"run"} line. Run and reviews/ files older than 14 days are deleted at
 start. The closing summary is the report for the run's own file.
 
-Platforms: Linux, WSL included. Under Windows bash (uname -s MINGW*, MSYS* or
-CYGWIN*) /proc lists only that bash's own processes, so a native Windows
-process holding a worktree is invisible: a reap or --dry-run there refuses with
-exit 3; --report still runs. Without GNU realpath -e, find -printf or timeout
+Platforms: Linux, WSL included, and Windows bash (uname -s MINGW*, MSYS* or
+CYGWIN*). Windows bash's /proc lists only its own processes, so there the reap
+also reads every native process's executable path and command line through
+PowerShell's Win32_Process and keeps a worktree either one names. When that
+query reads no process, a reap or --dry-run refuses with exit 3; --report still
+runs. Before each removal it renames the worktree with git worktree move, which
+Windows refuses while any process has its current directory or an open file
+inside it, and keeps the worktree when the rename fails; --dry-run skips that
+rename. Without GNU realpath -e, find -printf or timeout
 the script falls back to cd -P, readlink and a shell watchdog; without flock,
 --log takes its lock through perl, and with neither it refuses (exit 2).
 
@@ -49,7 +54,7 @@ Exit status:
   0  finished with no failed removal, or another run holds the log lock
   1  a removal failed, or --report found no finished run file
   2  bad arguments, a missing helper script, or no flock or perl for --log
-  3  refused on Windows bash, which cannot see native Windows processes
+  3  refused on Windows bash because the Windows process query read no process
 
 Environment seams:
   WORKTREE_REAP_SCRIPTS        Override the source-control scripts directory.
@@ -89,6 +94,7 @@ except Exception:
     pass
 ' "$settings" 2>/dev/null)" || val=""
     fi
+    val="${val%$'\r'}"
     if [[ "$val" =~ ^[1-9][0-9]*$ ]]; then
       printf '%s' "$val"
       return 0
@@ -264,12 +270,9 @@ if $report_only; then
   exit
 fi
 
+on_windows=false
 case "$(uname -s 2>/dev/null || true)" in
-  MINGW* | MSYS* | CYGWIN*)
-    printf '%s: refusing to run under Windows bash (%s): it cannot see native Windows processes, so a worktree in use could be removed\n' \
-      "$PROG" "$(uname -s)" >&2
-    exit 3
-    ;;
+  MINGW* | MSYS* | CYGWIN*) on_windows=true ;;
   *) ;;
 esac
 
@@ -286,10 +289,10 @@ fetch_timeout="${WORKTREE_REAP_FETCH_TIMEOUT:-180}"
 }
 
 fallbacks=()
-if realpath -e / >/dev/null 2>&1; then
+if ! $on_windows && realpath -e / >/dev/null 2>&1; then
   canon_dir() { realpath -e -- "$1" 2>/dev/null; }
 else
-  fallbacks+=("realpath -e: cd -P")
+  $on_windows || fallbacks+=("realpath -e: cd -P")
   canon_dir() { [[ -d "$1" ]] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
 fi
 if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then
@@ -328,6 +331,30 @@ with_timeout() {
   kill -- "-$dog" 2>/dev/null
   wait "$dog" 2>/dev/null
   return "$rc"
+}
+
+# shellcheck disable=SC2016 # PowerShell variables, not shell expansions
+WIN_PROCESS_QUERY='[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | ForEach-Object { $_.ExecutablePath; $_.CommandLine }'
+win_processes=""
+if $on_windows; then
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    [[ -n "$line" ]] || continue
+    line="${line,,}"
+    win_processes+="${line//\//\\}"$'\n'
+  done < <(with_timeout 120 powershell.exe -NoProfile -NonInteractive -Command "$WIN_PROCESS_QUERY" 2>/dev/null)
+  if [[ -z "$win_processes" ]]; then
+    printf '%s: refusing to run under Windows bash (%s): the Windows process query read no process, so it cannot see native Windows processes and a worktree in use could be removed\n' \
+      "$PROG" "$(uname -s)" >&2
+    exit 3
+  fi
+fi
+win_holds() {
+  local w
+  w="$(cygpath -m -l -- "$1" 2>/dev/null)" || return 0
+  w="${w,,}"
+  w="${w//\//\\}"
+  [[ "$win_processes" == *"$w"[\\\"\'\ $'\n']* ]]
 }
 
 if $use_log; then
@@ -465,6 +492,7 @@ for entries in (d.get("plugins") or {}).values():
     fi
   }
   while IFS= read -r p; do
+    p="${p%$'\r'}"
     [[ -n "$p" ]] || continue
     p_canon="$(canon_dir "$p")" || p_canon="$p"
     plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
@@ -687,6 +715,14 @@ lw_err="$(mktemp)"
 lw_stats="$(mktemp)"
 trap 'rm -f "$lw_err" "$lw_stats"' EXIT
 branch_ok() { [[ "$1" =~ ^[A-Za-z0-9._/-]+$ && "$1" != -* && "$1" != *..* ]]; }
+relock() {
+  [[ "${cand_locked[$1]:-no}" == yes ]] || return 0
+  if [[ -n "${cand_reason[$1]}" ]]; then
+    git -C "$repo" worktree lock --reason "${cand_reason[$1]}" "$1" || true
+  else
+    git -C "$repo" worktree lock "$1" || true
+  fi
+}
 
 declare -A PHASE_US=([fetch]=0 [landed-work]=0 [carried]=0 [stale]=0 [remove]=0)
 phase_add() {
@@ -739,6 +775,7 @@ for repo in "${repo_list[@]}"; do
     branch="${branch#refs/heads/}"
     raw="$path"
     if [[ ! -d "$path" ]] || ! path="$(canon_dir "$path")"; then
+      parent="$(canon_dir "${raw%/*}")" && raw="$parent/${raw##*/}"
       path_under_any_root "$raw" || continue
       set_fact "$raw" worktree-reap missing yes
       keep_row "$raw" "$repo" "$branch" "$head"
@@ -773,7 +810,7 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
     set_fact "$path" worktree-reap age_ok "$age_ok"
-    if [[ -n "${held[$path]+x}" ]]; then
+    if [[ -n "${held[$path]+x}" ]] || { $on_windows && win_holds "$path"; }; then
       set_fact "$path" worktree-reap held yes
     else
       set_fact "$path" worktree-reap held no
@@ -972,14 +1009,20 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
 
-    if ! git -C "$repo" worktree remove "$path"; then
-      if [[ "${cand_locked[$path]:-no}" == "yes" ]]; then
-        if [[ -n "${cand_reason[$path]}" ]]; then
-          git -C "$repo" worktree lock --reason "${cand_reason[$path]}" "$path" || true
-        else
-          git -C "$repo" worktree lock "$path" || true
-        fi
+    gone_path="$path"
+    if $on_windows; then
+      gone_path="$path.reap-$$"
+      if ! git -C "$repo" worktree move "$path" "$gone_path" 2>/dev/null; then
+        relock "$path"
+        DETAIL["$path"]='a process holds a path in it (the rename was refused)'
+        emit_record "$path" "$repo" "$branch" "$head" remove rename-refused kept
+        continue
       fi
+    fi
+
+    if ! git -C "$repo" worktree remove "$gone_path"; then
+      [[ "$gone_path" == "$path" ]] || git -C "$repo" worktree move "$gone_path" "$path" || true
+      relock "$path"
       printf '  FAILED to remove %s; left in place\n' "$path"
       failed=$((failed + 1))
       emit_record "$path" "$repo" "$branch" "$head" remove landed remove-failed
@@ -987,8 +1030,8 @@ for repo in "${repo_list[@]}"; do
     fi
 
     outcome=removed
-    if [[ -e "$path" ]]; then
-      printf '  HUSK REMAINS %s (unregistered; a process may hold it)\n' "$path"
+    if [[ -e "$gone_path" ]]; then
+      printf '  HUSK REMAINS %s (unregistered; a process may hold it)\n' "$gone_path"
       failed=$((failed + 1))
       outcome=husk
     fi

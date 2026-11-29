@@ -10,13 +10,11 @@ CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
+is_windows=false
 case "$(uname -s 2>/dev/null || true)" in
   MINGW* | MSYS* | CYGWIN*)
-    WIN_ERR="$(bash "$REAP" --dry-run --no-log 2>&1 >/dev/null)"
-    assert_exit "Windows bash: a dry run refuses with exit 3" 3 "$?"
-    assert_contains "Windows bash: the refusal names why on stderr" "$WIN_ERR" "cannot see native Windows processes"
-    [[ $FAILED -eq 0 ]] || exit 1
-    skip_suite "the reap refuses under Windows bash, so its reap cases cannot run here"
+    is_windows=true
+    export MSYS="winsymlinks:nativestrict${MSYS:+ $MSYS}"
     ;;
   *) ;;
 esac
@@ -34,10 +32,17 @@ NOW_TS=$((OLD_TS + 72 * 3600))
 
 latest_run() { find "$RUNS" -maxdepth 1 -type f -name '*.jsonl' 2>/dev/null | sort | tail -n 1; }
 row() {
-  jq -rs --arg p "$2" '.[] | select(.type == "worktree" and (.path | endswith($p)))
+  jq -rs --arg p "${2#/}" '.[] | select(.type == "worktree" and (.path | endswith("/" + $p)))
     | "\(.verdict) \(.reason) \(.outcome)"' "$1"
 }
 wt_lines() { jq -s '[.[] | select(.type == "worktree")] | length' "$1"; }
+lock_fd8() {
+  if command -v flock >/dev/null 2>&1; then
+    flock -n 8
+  else
+    perl -MFcntl=:flock -e 'open(my $fh, ">&=", 8) or exit 2; flock($fh, LOCK_EX | LOCK_NB) or exit 1'
+  fi
+}
 
 assert_dir_exists() {
   local label="$1" path="$2"
@@ -196,7 +201,7 @@ OUT="$(
 )"
 assert_exit "dry-run exits 0" 0 "$?"
 RUN_DRY="$(latest_run)"
-assert_contains "dry-run discovers root1 and includeIf root2" "$OUT" "$ROOT2"
+assert_contains "dry-run discovers root1 and includeIf root2" "$OUT" "$(physical_dir "$ROOT2")"
 assert_contains "dry-run proposes --no-track FF worktree 1" "$OUT" "would remove $WT1_PHYS"
 assert_contains "dry-run counts BOTH project and local plugin records (2)" "$OUT" "leaves 2 project/local-scope plugin record(s)"
 assert_contains "dry-run proposes worktree under includeIf root2" "$OUT" "would remove $(physical_dir "$ROOT2/wt-chez")"
@@ -350,7 +355,7 @@ LOCK_LOG="$TEST_TMPDIR/reap-lock.log"
 OUT_FLOCK="$(
   (
     exec 8>"$LOCK_LOG.lock"
-    flock -n 8
+    lock_fd8
     CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
       bash "$REAP" --root "$ROOT_PROC" --log "$LOCK_LOG" --no-pr-proof 2>&1
   )
@@ -486,14 +491,18 @@ RUN_ODD="$(WORKTREE_REAP_SCRIPTS="$ODD_SCRIPTS" run_reap --root "$ROOT_OK" --dry
 assert_eq "record: carried diff exit 1 with an unlisted status is keep carried-unreadable" \
   "keep carried-unreadable kept" "$(row "$RUN_ODD" /wt-ok)"
 
-ROOT_Q="$TEST_TMPDIR/root-q"
-mkdir -p "$ROOT_Q"
-QNAME='wt-q"b\s' # portability-ok: a literal directory name, not a regex
-git -C "$REPO_ST" worktree add -q --no-track -b feat/q "$ROOT_Q/$QNAME" origin/main >/dev/null 2>&1
-touch -d "@$OLD_TS" "$ROOT_Q/$QNAME/.git"
-RUN_Q="$(run_reap --root "$ROOT_Q" --dry-run)"
-assert_eq "record: a path holding a quote and a backslash round-trips" "$ROOT_Q/$QNAME" \
-  "$(jq -rs '.[] | select(.type == "worktree") | .path' "$RUN_Q" | sed "s|^$(physical_dir "$ROOT_Q")|$ROOT_Q|")"
+if $is_windows; then
+  skip_case "record: a path holding a quote and a backslash: Windows file names cannot hold either"
+else
+  ROOT_Q="$TEST_TMPDIR/root-q"
+  mkdir -p "$ROOT_Q"
+  QNAME='wt-q"b\s' # portability-ok: a literal directory name, not a regex
+  git -C "$REPO_ST" worktree add -q --no-track -b feat/q "$ROOT_Q/$QNAME" origin/main >/dev/null 2>&1
+  touch -d "@$OLD_TS" "$ROOT_Q/$QNAME/.git"
+  RUN_Q="$(run_reap --root "$ROOT_Q" --dry-run)"
+  assert_eq "record: a path holding a quote and a backslash round-trips" "$ROOT_Q/$QNAME" \
+    "$(jq -rs '.[] | select(.type == "worktree") | .path' "$RUN_Q" | sed "s|^$(physical_dir "$ROOT_Q")|$ROOT_Q|")"
+fi
 
 all_parse=yes
 for f in "$RUNS"/*.jsonl; do
@@ -561,15 +570,22 @@ reap_env() {
 
 ROOT_WIN="$TEST_TMPDIR/root-win"
 landed_root root-win >/dev/null
+win_shim() {
+  local dir="$TEST_TMPDIR/win-shim-$1"
+  mkdir -p "$dir"
+  printf '#!/usr/bin/env bash\necho %s\n' "$1" >"$dir/uname"
+  printf '#!/usr/bin/env bash\nprintf %%s %q\n' "$2" >"$dir/powershell.exe"
+  # shellcheck disable=SC2016 # the shim's own expansion
+  $is_windows || printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${@: -1}"\n' >"$dir/cygpath"
+  chmod +x "$dir"/*
+  printf '%s' "$dir"
+}
 for os in MINGW64_NT-10.0-26100 MSYS_NT-10.0-26100 CYGWIN_NT-10.0-26100; do
-  shim="$TEST_TMPDIR/uname-$os"
-  mkdir -p "$shim"
-  printf '#!/usr/bin/env bash\necho %s\n' "$os" >"$shim/uname"
-  chmod +x "$shim/uname"
+  shim="$(win_shim "$os" '')"
   BEFORE_WIN="$(latest_run)"
   WIN_ERR="$(reap_env env PATH="$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
     bash "$REAP" --root "$ROOT_WIN" --log "$TEST_TMPDIR/win-$os.log" --no-pr-proof 2>&1 >/dev/null)"
-  assert_exit "Windows bash ($os): a reap refuses with exit 3" 3 "$?"
+  assert_exit "Windows bash ($os): a reap whose process query reads no process refuses with exit 3" 3 "$?"
   assert_contains "Windows bash ($os): the refusal names why on stderr" "$WIN_ERR" "cannot see native Windows processes"
   assert_eq "Windows bash ($os): the refusal writes no run file" "$BEFORE_WIN" "$(latest_run)"
   assert_file_absent "Windows bash ($os): the refusal opens no log" "$TEST_TMPDIR/win-$os.log"
@@ -577,11 +593,124 @@ done
 assert_dir_exists "Windows bash: the refused reap leaves the landed worktree" "$ROOT_WIN/wt"
 reap_env env PATH="$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
   bash "$REAP" --root "$ROOT_WIN" --dry-run --no-log >/dev/null 2>&1
-assert_exit "Windows bash: a dry run refuses with exit 3" 3 "$?"
+assert_exit "Windows bash: a dry run whose process query reads no process refuses with exit 3" 3 "$?"
 WIN_REPORT="$(reap_env env PATH="$shim:$PATH" bash "$REAP" --report "$RUN_DRY" 2>&1)"
 assert_contains "Windows bash: --report still prints a run's report" "$WIN_REPORT" "would remove 4 worktrees"
-reap_env env WORKTREE_REAP_PROC_ROOT="$PROC_OK" bash "$REAP" --root "$ROOT_WIN" --no-log --no-pr-proof >/dev/null 2>&1
-assert_dir_absent "control: the same reap off Windows removes the landed worktree" "$ROOT_WIN/wt"
+
+WIN_CAPTURE=$'C:\\WINDOWS\\system32\\sihost.exe\r\nsihost.exe\r\n'
+shim="$(win_shim MINGW64_NT-10.0-26100 "$WIN_CAPTURE")"
+RUN_WIN_DRY="$(
+  reap_env env PATH="$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+    bash "$REAP" --root "$ROOT_WIN" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
+  latest_run
+)"
+assert_eq "Windows bash: with readable processes that name no worktree, a dry run proposes the landed worktree" \
+  "remove landed would-remove" "$(row "$RUN_WIN_DRY" /root-win/wt)"
+assert_dir_exists "Windows bash: the dry run renames nothing" "$ROOT_WIN/wt"
+
+REPO_WIN_LOCK="$(landed_root root-win-lock)"
+WIN_LOCK_REASON="$(make_lock_reason "win-stale")"
+git -C "$REPO_WIN_LOCK" worktree lock --reason "$WIN_LOCK_REASON" "$TEST_TMPDIR/root-win-lock/wt"
+NO_MOVE_BIN="$TEST_TMPDIR/no-move-bin"
+mkdir -p "$NO_MOVE_BIN"
+cat >"$NO_MOVE_BIN/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in
+*" worktree move "*)
+  echo "fatal: failed to move: Permission denied" >&2
+  exit 128
+  ;;
+*) exec "$REAL_GIT" "\$@" ;;
+esac
+EOF
+chmod +x "$NO_MOVE_BIN/git"
+RUN_WIN_REFUSED="$(
+  reap_env env PATH="$NO_MOVE_BIN:$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+    bash "$REAP" --root "$TEST_TMPDIR/root-win-lock" --no-log --no-pr-proof >/dev/null 2>&1
+  latest_run
+)"
+assert_eq "Windows bash: a refused rename keeps the worktree" "remove rename-refused kept" \
+  "$(row "$RUN_WIN_REFUSED" /root-win-lock/wt)"
+assert_dir_exists "Windows bash: the worktree whose rename was refused stays on disk" "$TEST_TMPDIR/root-win-lock/wt"
+assert_contains "Windows bash: a refused rename restores the stale lock it lifted" \
+  "$(git -C "$REPO_WIN_LOCK" worktree list --porcelain | awk -v RS= '/root-win-lock/')" "$WIN_LOCK_REASON"
+
+reap_env env PATH="$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+  bash "$REAP" --root "$ROOT_WIN" --no-log --no-pr-proof >/dev/null 2>&1
+assert_exit "Windows bash: a reap with readable processes exits 0" 0 "$?"
+assert_eq "Windows bash: the reap removes the landed worktree through its rename" "remove landed removed" \
+  "$(row "$(latest_run)" /root-win/wt)"
+assert_eq "Windows bash: the reap leaves neither the worktree nor its renamed copy" "" \
+  "$(find "$ROOT_WIN" -mindepth 1 -maxdepth 1 -print)"
+
+start_holder() {
+  local ps="$TEST_TMPDIR/holder-$1.ps1" ready="$TEST_TMPDIR/holder-$1.ready" i
+  printf '%s\n' "\$ErrorActionPreference = 'Stop'" "$2" \
+    "New-Item -ItemType File -Path '$(cygpath -w "$ready")' | Out-Null" \
+    "\$end = (Get-Date).AddSeconds(120)" \
+    "while (-not (Test-Path '$(cygpath -w "$TEST_TMPDIR/holder-$1.stop")') -and (Get-Date) -lt \$end) { Start-Sleep -Milliseconds 200 }" \
+    >"$ps"
+  powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$ps")" "${@:3}" &
+  HOLDER_PID=$!
+  for ((i = 0; i < 300; i++)); do
+    [[ -e "$ready" ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+stop_holder() {
+  touch "$TEST_TMPDIR/holder-$1.stop"
+  wait "$HOLDER_PID"
+}
+win_held_case() {
+  local name="$1" what="$2" lines="$3" root="$TEST_TMPDIR/root-$1" run
+  landed_root "root-$name" >/dev/null
+  mkdir -p "$root/wt/sub"
+  HOLD_WT="$(cygpath -w -l "$root/wt")" start_holder "$name" "$lines"
+  assert_exit "native Windows ($what): the holder process takes its hold" 0 "$?"
+  run="$(
+    reap_env bash "$REAP" --root "$root" --no-log --no-pr-proof >/dev/null 2>&1
+    latest_run
+  )"
+  assert_eq "native Windows ($what): the reap keeps the worktree" kept \
+    "$(jq -rs '[.[] | select(.type == "worktree")] | .[0].outcome' "$run")"
+  run="$(
+    reap_env env WORKTREE_REAP_PROC_ROOT="$PROC_OK" bash "$REAP" --root "$root" --no-log --no-pr-proof >/dev/null 2>&1
+    latest_run
+  )"
+  stop_holder "$name"
+  assert_eq "native Windows ($what): with /proc showing nothing, the reap keeps the worktree because Windows refuses its rename" \
+    "remove rename-refused kept" "$(row "$run" "/root-$name/wt")"
+  assert_dir_exists "native Windows ($what): the held worktree stays on disk" "$root/wt"
+}
+if $is_windows; then
+  # The holders read the worktree path from the environment, so their command lines do not name it.
+  # shellcheck disable=SC2016 # PowerShell variables, not shell expansions
+  win_held_case win-cwd "current directory at the worktree root" '[IO.Directory]::SetCurrentDirectory($env:HOLD_WT)'
+  # shellcheck disable=SC2016
+  win_held_case win-cwd-sub "current directory in a subdirectory" \
+    '[IO.Directory]::SetCurrentDirectory((Join-Path $env:HOLD_WT "sub"))'
+  # shellcheck disable=SC2016
+  win_held_case win-handle "an open file handle" \
+    '$held = [IO.File]::Open((Join-Path $env:HOLD_WT "README.md"), "Open", "Read", "ReadWrite")'
+
+  landed_root root-win-cmdline >/dev/null
+  ROOT_CMDLINE="$TEST_TMPDIR/root-win-cmdline"
+  start_holder win-cmdline '' "$(cygpath -w -l "$ROOT_CMDLINE/wt")"
+  assert_exit "native Windows (command line): the holder process starts" 0 "$?"
+  RUN_CMDLINE="$(
+    reap_env bash "$REAP" --root "$ROOT_CMDLINE" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
+    latest_run
+  )"
+  stop_holder win-cmdline
+  assert_eq "native Windows (command line): Win32_Process shows a process naming the worktree, so a dry run keeps it" \
+    "keep process-holds kept" "$(row "$RUN_CMDLINE" /root-win-cmdline/wt)"
+
+  landed_root root-win-free >/dev/null
+  reap_env bash "$REAP" --root "$TEST_TMPDIR/root-win-free" --no-log --no-pr-proof >/dev/null 2>&1
+  assert_eq "native Windows: a landed worktree no process holds is removed" "remove landed removed" \
+    "$(row "$(latest_run)" /root-win-free/wt)"
+fi
 assert_contains "--help keeps 'Windows bash', which the provisioning Windows runner checks before it runs the reap" "$(bash "$REAP" --help 2>&1)" "Windows bash"
 
 path_without() {
@@ -596,6 +725,8 @@ path_without() {
     files=()
     for f in "$d"/*; do
       n="${f##*/}"
+      n="${n,,}"
+      n="${n%.exe}"
       [[ -f "$f" && -x "$f" && -z "${skip[$n]+x}" && -z "${have[$n]+x}" ]] || continue
       have[$n]=1
       files+=("$f")
@@ -603,8 +734,10 @@ path_without() {
     ((${#files[@]})) && ln -s "${files[@]}" "$farm/"
   done
 }
+PS_PATH=""
+$is_windows && PS_PATH=":$(dirname "$(command -v powershell.exe)")"
 FARM="$TEST_TMPDIR/path-no-gnu"
-path_without "$FARM" realpath timeout gtimeout flock
+path_without "$FARM" realpath timeout gtimeout flock powershell
 NO_PRINTF="$TEST_TMPDIR/find-no-printf"
 mkdir -p "$NO_PRINTF"
 cat >"$NO_PRINTF/find" <<EOF
@@ -613,7 +746,7 @@ for a in "\$@"; do [[ "\$a" == -printf ]] && { echo "find: -printf: unknown prim
 exec "$(command -v find)" "\$@"
 EOF
 chmod +x "$NO_PRINTF/find"
-NO_GNU_PATH="$NO_PRINTF:$FARM"
+NO_GNU_PATH="$NO_PRINTF:$FARM$PS_PATH"
 
 landed_root root-nognu >/dev/null
 ROOT_NOGNU="$TEST_TMPDIR/root-nognu"
@@ -621,8 +754,9 @@ NOGNU_LOG="$TEST_TMPDIR/nognu.log"
 OUT_NOGNU="$(reap_env env PATH="$NO_GNU_PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
   bash "$REAP" --root "$ROOT_NOGNU" --log "$NOGNU_LOG" --no-pr-proof 2>&1)"
 assert_exit "no GNU tools: a reap through every fallback exits 0" 0 "$?"
-assert_contains "no GNU tools: the run names each fallback it took" "$OUT_NOGNU" \
-  "tool fallbacks: realpath -e: cd -P,find -printf: readlink,timeout: shell watchdog,flock: perl"
+NOGNU_FALLBACKS="find -printf: readlink,timeout: shell watchdog,flock: perl"
+$is_windows || NOGNU_FALLBACKS="realpath -e: cd -P,$NOGNU_FALLBACKS"
+assert_contains "no GNU tools: the run names each fallback it took" "$OUT_NOGNU" "tool fallbacks: $NOGNU_FALLBACKS"
 assert_contains "no GNU tools: the cd -P fallback resolves the root" "$OUT_NOGNU" "roots $(physical_dir "$ROOT_NOGNU")"
 assert_dir_absent "no GNU tools: the readlink scan sees /proc entries, so the landed worktree is removed" "$ROOT_NOGNU/wt"
 
@@ -639,7 +773,7 @@ assert_dir_exists "no GNU tools: the held worktree stays on disk" "$ROOT_NOGNU_H
 OUT_NOGNU_LOCK="$(
   (
     exec 8>"$NOGNU_LOG.lock"
-    flock -n 8
+    lock_fd8
     reap_env env PATH="$NO_GNU_PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
       bash "$REAP" --root "$ROOT_NOGNU_HELD" --log "$NOGNU_LOG" --no-pr-proof 2>&1
   )
@@ -648,12 +782,12 @@ assert_exit "no flock: perl's lock sees a held log lock and exits 0" 0 "$?"
 assert_contains "no flock: perl's lock reports the other run" "$OUT_NOGNU_LOCK" "another reap run holds"
 
 FARM_NOPERL="$TEST_TMPDIR/path-no-flock-perl"
-path_without "$FARM_NOPERL" flock perl
-NOPERL_ERR="$(reap_env env PATH="$FARM_NOPERL" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+path_without "$FARM_NOPERL" flock perl powershell
+NOPERL_ERR="$(reap_env env PATH="$FARM_NOPERL$PS_PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
   bash "$REAP" --root "$ROOT_NOGNU_HELD" --log "$TEST_TMPDIR/noperl.log" --no-pr-proof 2>&1 >/dev/null)"
 assert_exit "no flock or perl: --log refuses with exit 2" 2 "$?"
 assert_contains "no flock or perl: the refusal names --no-log" "$NOPERL_ERR" "pass --no-log"
-reap_env env PATH="$FARM_NOPERL" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+reap_env env PATH="$FARM_NOPERL$PS_PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
   bash "$REAP" --root "$ROOT_NOGNU_HELD" --no-log --dry-run --no-pr-proof >/dev/null 2>&1
 assert_exit "no flock or perl: --no-log still runs" 0 "$?"
 

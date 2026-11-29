@@ -142,27 +142,21 @@ load_manifest() {
 }
 
 manifest_rows() {
-  local wt_top="$1" wt_list="$2" manifest="$3" rel out i
+  local wt_top="$1" wt_list="$2" manifest="$3" rel i
   local -A carried_oid=()
-  local -a dirty=() oids=()
+  local -a present=() oids=()
   load_manifest "$manifest" "$wt_top" || die "diff: unreadable manifest: $manifest" 3
-  out="$(mktemp)" || die "diff: cannot create temp file" 3
-  if ! manifest_git "$manifest" "$wt_top" diff-files -z --name-only --diff-filter=MT >"$out" 2>/dev/null; then
-    rm -f "$out"
-    die "diff: git diff-files failed against $manifest" 3
-  fi
-  while IFS= read -r -d '' rel; do
+  for rel in "${!carried_oid[@]}"; do
     [[ "$rel" != *$'\t'* && "$rel" != *$'\n'* ]] || die "diff: carried file path holds a tab or newline: $rel" 3
-    [[ -f "$wt_top/$rel" ]] && dirty+=("$rel")
-  done <"$out"
-  rm -f "$out"
-  if ((${#dirty[@]} > 0)); then
-    mapfile -t oids < <(printf '%s\n' "${dirty[@]}" | git -C "$wt_top" hash-object --stdin-paths 2>/dev/null)
-    ((${#oids[@]} == ${#dirty[@]})) || die "diff: failed hashing carried files in $wt_top" 3
-    for i in "${!dirty[@]}"; do
-      [[ "${oids[$i]}" == "${carried_oid[${dirty[$i]}]:-}" ]] && continue
+    [[ -f "$wt_top/$rel" ]] && present+=("$rel")
+  done
+  if ((${#present[@]} > 0)); then
+    mapfile -t oids < <(printf '%s\n' "${present[@]}" | git -C "$wt_top" hash-object --stdin-paths 2>/dev/null)
+    ((${#oids[@]} == ${#present[@]})) || die "diff: failed hashing carried files in $wt_top" 3
+    for i in "${!present[@]}"; do
+      [[ "${oids[$i]}" == "${carried_oid[${present[$i]}]:-}" ]] && continue
       diff_status+=("MODIFIED")
-      diff_rel+=("${dirty[$i]}")
+      diff_rel+=("${present[$i]}")
     done
   fi
   while IFS= read -r -d '' rel; do
@@ -578,7 +572,10 @@ do_sync_back() {
     printf 'removed\t%s\t%s\n' "$rel" "$main_root/$rel"
   done
   if [[ -n "$manifest" ]]; then
-    { ((${#to_copy[@]} == 0)) || manifest_git "$manifest" "$wt_top" update-index --add --info-only -- "${to_copy[@]}"; } &&
+    { ((${#to_copy[@]} == 0)) || {
+      manifest_git "$manifest" "$wt_top" update-index --force-remove -- "${to_copy[@]}" &&
+        manifest_git "$manifest" "$wt_top" update-index --add --info-only -- "${to_copy[@]}"
+    }; } &&
       { ((${#to_remove[@]} == 0)) || manifest_git "$manifest" "$wt_top" update-index --force-remove -- "${to_remove[@]}"; } ||
       printf '%s: warning: could not update %s; synced files still read MODIFIED\n' "$PROG" "$manifest" >&2
   fi

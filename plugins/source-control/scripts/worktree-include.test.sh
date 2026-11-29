@@ -309,11 +309,7 @@ sleep 1
 printf 'same-size-b\n' >"$WT_CI/keys.env"
 touch -r "$TEST_TMPDIR/keys.ref" "$WT_CI/keys.env"
 run_inc diff "$WT_CI" --main-root "$REPO_CI" --worktree-only
-if $is_windows; then
-  skip_case "carried-index: under Git for Windows the index stat check misses a same-size edit with a preserved mtime, which reads clean"
-else
-  assert_contains "carried-index: same-size edit with a preserved mtime is MODIFIED" "$OUT" $'MODIFIED\tkeys.env\t'
-fi
+assert_contains "carried-index: same-size edit with a preserved mtime is MODIFIED" "$OUT" $'MODIFIED\tkeys.env\t'
 
 run_inc sync-back "$WT_CI" --main-root "$REPO_CI" --copy notes.env
 assert_exit "carried-index: sync-back refuses when main's file changed since the copy" 2 "$?"
@@ -323,6 +319,22 @@ run_inc sync-back "$WT_CI" --main-root "$REPO_CI" --copy keys.env
 assert_exit "carried manifest: sync-back copies a file main left unchanged" 0 "$?"
 run_inc diff "$WT_CI" --main-root "$REPO_CI" --worktree-only
 assert_not_contains "carried manifest: a synced-back file no longer reads MODIFIED" "$OUT" $'\tkeys.env\t'
+
+MINIMAL_STAT=(env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.checkStat GIT_CONFIG_VALUE_0=minimal
+  GIT_CONFIG_KEY_1=core.trustCtime GIT_CONFIG_VALUE_1=false)
+touch -d '@1700000000' "$REPO_CI/keys.env"
+WT_CI_MIN="$TEST_TMPDIR/wt-ci-minimal"
+git -C "$REPO_CI" worktree add -q -b feat/ci-minimal "$WT_CI_MIN" main >/dev/null 2>&1
+run_inc copy --from "$REPO_CI" --to "$WT_CI_MIN"
+printf 'same-size-c\n' >"$WT_CI_MIN/keys.env"
+touch -d '@1700000000' "$WT_CI_MIN/keys.env"
+OUT_MINIMAL="$("${MINIMAL_STAT[@]}" bash "$INCLUDE" diff "$WT_CI_MIN" --main-root "$REPO_CI" --worktree-only 2>/dev/null)"
+assert_contains "carried-index (size-and-mtime stat check): a same-size edit with a preserved mtime is MODIFIED" \
+  "$OUT_MINIMAL" $'MODIFIED\tkeys.env\t'
+"${MINIMAL_STAT[@]}" bash "$INCLUDE" sync-back "$WT_CI_MIN" --main-root "$REPO_CI" --copy keys.env >/dev/null 2>&1
+assert_exit "carried-index (size-and-mtime stat check): sync-back copies that file" 0 "$?"
+"${MINIMAL_STAT[@]}" bash "$INCLUDE" diff "$WT_CI_MIN" --main-root "$REPO_CI" --worktree-only >/dev/null 2>&1
+assert_exit "carried-index (size-and-mtime stat check): after sync-back the worktree reads clean" 0 "$?"
 
 printf 'fresh\n' >"$WT_CI/fresh.env"
 run_inc diff "$WT_CI" --main-root "$REPO_CI" --worktree-only
