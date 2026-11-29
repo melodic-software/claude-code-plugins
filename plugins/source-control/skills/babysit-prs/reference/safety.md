@@ -1163,7 +1163,9 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    source binds its review lanes only on `pr-review-main.yml`'s verdict from main
    (`babysit_review_evidence._main_bound`); a designed stop that review recorded on the head
    (`verdict=none reason=<reason>`) binds nothing and names the unbound reason
-   `main-review-stop:<reason>`.
+   `main-review-stop:<reason>`; while that review may still come for the head
+   (`babysit_review_evidence.main_review_pending`) the reason is `main-review-pending` and the
+   security lane carries no CRITICAL count, so the hold waits rather than escalating.
    Which changes count as which is in that docstring.
 
 Check-only (no `--merge`) writes nothing and reports the whole decision under `unattended`. With
