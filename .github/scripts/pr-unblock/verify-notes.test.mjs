@@ -18,7 +18,7 @@ const FILES = ["plugins/x/a.py", "plugins/x/b.md"];
 const verdictText = (extra = {}) =>
   JSON.stringify({ verdict: "fail", pr: 42, head_sha: HEAD, summary: "Spec item 2 is unmet.", notes: ["`plugins/x/a.py:12` returns early.", "No test covers it."], ...extra });
 
-function fakeApi({ pull = {}, reviewComments = [], threads = [], issueComments = [], labels = [] } = {}) {
+function fakeApi({ pull = {}, reviewComments = [], threads = [], issueComments = [], labels = [], queued = false } = {}) {
   const created = [];
   const writes = [];
   return {
@@ -35,8 +35,8 @@ function fakeApi({ pull = {}, reviewComments = [], threads = [], issueComments =
     listLabels: async () => labels.map((name) => ({ name })),
     addLabels: async (pr, names) => writes.push({ op: "label", pr, names }),
     removeLabel: async (pr, name) => writes.push({ op: "unlabel", pr, name }),
-    readQueueEntry: async () => assert.fail("pr-merge's FAIL wake dequeues; verify-notes reads no queue entry"),
-    dequeuePull: async () => assert.fail("pr-merge's FAIL wake dequeues; verify-notes sends no dequeue"),
+    readQueueEntry: async () => ({ id: "PR_node42", queued }),
+    dequeuePull: async (id) => writes.push({ op: "dequeue", id }),
   };
 }
 
@@ -199,15 +199,15 @@ test("the security comment posts once per head, under a label already on for ano
   assert.deepEqual(await run({ issueComments: [credentialComment(`A quote.\n${CREDENTIAL_HOLD} \`${HEAD}\``)] }), ["comment"], "the marker off the first line");
 });
 
-test("a withheld hold at any head writes the label and the comment, and leaves the merge queue to pr-merge", async () => {
-  const api = fakeApi({ pull: { head: { sha: OLD_HEAD } } });
+test("a hold leaves the merge queue at any head, after the label", async () => {
+  const api = fakeApi({ pull: { head: { sha: OLD_HEAD } }, queued: true });
   await postNotes({ api, verdict: WITHHELD, appId: APP, log: () => {} });
-  assert.deepEqual(ops(api), ["label", "comment"]);
+  assert.deepEqual(ops(api), ["label", "comment", "dequeue"]);
 });
 
 test("a closed or merged pull request gets the label and the comment, and no queue step", async () => {
   for (const pull of [{ state: "closed" }, { state: "closed", merged: true }]) {
-    const api = fakeApi({ pull });
+    const api = { ...fakeApi({ pull, queued: true }), readQueueEntry: async () => assert.fail("a closed pull request has no queue entry") };
     assert.equal(await postNotes({ api, verdict: WITHHELD, appId: APP, humanGatedLabel: () => "held-for-person", log: () => {} }), false);
     assert.deepEqual(ops(api), ["label", "comment"]);
     assert.deepEqual(api.writes[0].names, ["held-for-person"]);
@@ -222,10 +222,11 @@ test("a failed hold step leaves the other steps, the fail comment and the notes 
     },
   });
   for (const [method, left] of [
-    ["addLabels", ["comment"]],
-    ["createIssueComment", ["label"]],
+    ["addLabels", ["comment", "dequeue"]],
+    ["createIssueComment", ["label", "dequeue"]],
+    ["dequeuePull", ["label", "comment"]],
   ]) {
-    const api = fakeApi();
+    const api = fakeApi({ queued: true });
     await assert.rejects(postNotes({ api: refused(api, method), verdict: WITHHELD, appId: APP, log: () => {} }), new RegExp(`${method} refused`));
     assert.deepEqual(ops(api), left, method);
     assert.equal(api.created.length, 1, `${method} leaves the notes`);
@@ -361,7 +362,7 @@ test("a fail on a PR a person opened posts one PR comment and the pr-verify-fail
 
 test("a fail on a person's PR writes the comment and the label and leaves the merge queue to pr-merge's FAIL wake", async () => {
   const verdict = readVerdict(NAME, verdictText());
-  const api = fakeApi({ pull: { user: { id: PERSON } } });
+  const api = { ...fakeApi({ pull: { user: { id: PERSON } }, queued: true }), readQueueEntry: async () => assert.fail("pr-merge's FAIL wake dequeues a person's PR") };
   await postNotes({ api, verdict, appId: APP, log: () => {} });
   assert.deepEqual(ops(api), ["comment", "label"]);
 });

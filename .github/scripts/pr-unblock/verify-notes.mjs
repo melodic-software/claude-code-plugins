@@ -105,6 +105,20 @@ async function everyStep(log, steps) {
   }
 }
 
+async function leaveQueue({ api, pr, log }) {
+  const entry = await api.readQueueEntry(pr);
+  if (!entry.queued) {
+    return;
+  }
+  try {
+    await api.dequeuePull(entry.id);
+  } catch (error) {
+    log(`::error::#${pr}: could not dequeue it (${error.message}); its queued merge was not stopped`);
+    throw error;
+  }
+  log(`#${pr}: dequeued from the merge queue`);
+}
+
 async function holdForCredential({ api, pull, verdict: { pr, head }, humanGatedLabel, log }) {
   await everyStep(log, [
     async () => {
@@ -122,6 +136,11 @@ async function holdForCredential({ api, pull, verdict: { pr, head }, humanGatedL
           pr,
           [...reason, "", `${said}: its text was shaped like a credential, or its step stopped on the credential scan. Check this pull request's commits for a credential and rotate any that is real; removing it from the head does not. A person removing the human-gated label lifts this hold.`].join("\n"),
         );
+      }
+    },
+    async () => {
+      if (pull.state === "open") {
+        await leaveQueue({ api, pr, log });
       }
     },
   ]);

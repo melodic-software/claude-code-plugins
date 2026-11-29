@@ -364,13 +364,14 @@ again. A PR a person opened gets no
 review comment: GitHub lets only a PR's author or a writer resolve a thread, the lanes App is
 neither, and every conversation must be resolved to merge. It gets one PR comment instead, starting
 with the same marker and edited in place on a later fail, and the `pr-verify-failed` label, which
-`ci-status` holds in the merge queue. No round starts there. `post-verify-notes` dequeues no pull
-request: a fail's wake (below) has pr-merge dequeue it with the lane token, since `GITHUB_TOKEN`
+`ci-status` holds in the merge queue. No round starts there. A person's or the lanes App's fail is
+dequeued by its wake (below): pr-merge dequeues it with the lane token, since `GITHUB_TOKEN`
 cannot (`Resource not accessible by integration`). A withheld fail (a verdict whose text
 is shaped like a credential, or whose step stopped on the credential scan, which `write-verdict.mjs`
 alone records as `withheld: true`) also holds for a person, and no fix round works past it, since a later clean commit rotates nothing: at
 whatever head the PR has moved to, and in any state, so a closed PR that reopens stays held, it takes
-the human-gated label and, once per head, a comment with a `security` stop reason. That
+the human-gated label and, once per head, a comment with a `security` stop reason, and an open PR
+leaves the merge queue (`post-verify-notes` dequeues it at any head). That
 comment keeps the label through every clear path (`clear-escalations`, `enable-auto-merge`'s lift,
 `ci-status`'s cost-hold clear) until a person removes the label. A failure in the hold still posts
 the notes, then fails the job. A note that starts with a path the PR changes goes on
@@ -2455,7 +2456,8 @@ job, right after its lane token, runs `dequeue-failed.mjs`: it reads the queue e
 `GITHUB_TOKEN` and, only while the pull request is queued at that head, dequeues it with the lane
 token through `leaveQueueOnHold`, which writes the `hold-label-dequeue` outcome line. The run keeps
 no post-merge report, so its arm step skips and it never arms; its `pr-merge-wake` outcome is
-`pr-verify failed: <outcome>`. A withheld fail is a `fail` and takes the same path.
+`pr-verify failed: <outcome>`. A withheld fail takes the same path, and its credential hold also
+dequeues it at any head.
 
 Each verifier read is a full read. The arm step's skip records (`merge.skip-unchanged`) cross runs
 only as the `pr-merge-verify-answers` artifact of a scheduled or hand-started run on main
