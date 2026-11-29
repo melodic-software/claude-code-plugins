@@ -165,7 +165,10 @@ done <failures.txt
 ((n == 0)) && echo 'ok 1 - all'
 ((n == 0))
 EOF
-printf 'echo boom; exit "$(cat code.txt)"\n' >"$RR/exit.sh"
+cat >"$RR/exit.sh" <<'EOF'
+echo boom
+exit "$(cat code.txt)"
+EOF
 cat >"$RR/formats.sh" <<'EOF'
 cat <<'OUT'
 FAILED tests/test_x.py::test_y - AssertionError: boom

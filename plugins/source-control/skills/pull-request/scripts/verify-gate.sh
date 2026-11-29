@@ -151,11 +151,7 @@ if [[ "$CMD" == run ]]; then
   unset CHECK_DATA_ROOT
   work=$(mktemp -d) || die 2 "cannot make a temp directory"
   base_tree="$work/base"
-  cleanup() {
-    [[ ! -d "$base_tree" ]] || git -C "$tree" worktree remove --force "$base_tree" >/dev/null 2>&1 || git -C "$tree" worktree prune >/dev/null 2>&1
-    rm -rf "$work"
-  }
-  trap cleanup EXIT
+  trap '[[ ! -d "$base_tree" ]] || git -C "$tree" worktree remove --force "$base_tree" >/dev/null 2>&1 || git -C "$tree" worktree prune >/dev/null 2>&1; rm -rf "$work"' EXIT
   (cd "$tree" && "$@") 2>&1 | tee "$work/head.log"
   head_rc=${PIPESTATUS[0]}
   if ((head_rc == 0)); then
