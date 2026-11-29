@@ -198,6 +198,16 @@ class SharedCallers(unittest.TestCase):
         self.assertEqual(result["callers"], [])
         self.assertEqual(kinds(result), ["no-caller"])
 
+    def test_a_local_reusable_workflow_call_is_a_caller(self) -> None:
+        for uses in (
+            "./.github/workflows/pr-run-checks.yml",
+            "'./.github/workflows/pr-run-checks-go.yml'",
+        ):
+            with self.subTest(uses=uses):
+                text = f"jobs:\n  checks:\n    uses: {uses}\n"
+                result = scan({".github/workflows/ci.yml": text})
+                self.assertEqual([c["form"] for c in result["callers"]], ["reusable"])
+
     def test_an_opt_out_placed_before_uses_is_no_caller(self) -> None:
         text = (
             "jobs:\n"

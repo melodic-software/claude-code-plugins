@@ -97,7 +97,7 @@ REUSABLE = ("pr-run-checks.yml", "pr-run-checks-go.yml")
 REUSABLE_CALL = re.compile(
     r"^(\s*)(?:-\s*)?uses:\s*[\"']?\S*/\.github/workflows/(?:"
     + "|".join(re.escape(name) for name in REUSABLE)
-    + r")@"
+    + r")(?:@|[\"'\s]|$)"
 )
 TURNED_OFF = re.compile(r"^\s*comment-lint:\s*[\"']?false[\"']?\s*(?:#.*)?$")
 RECIPE = re.compile(r"(?<![\w-])(?:check-)?comment-lint\.sh\b")
