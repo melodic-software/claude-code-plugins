@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from "node:util";
 const SKIP_DIRS = new Set(["results", "mocks", "graders", "node_modules", "__pycache__"]);
 const PAID = /\btype["']?\s*:\s*["']?(?:llm|baseline)\b/i;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const USAGE = "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--keep-judged]";
+const USAGE = "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--keep-judged] [--read-only]";
 const VALIDATOR = fileURLToPath(new URL("../../../plugins/evals/skills/validate/scripts/validate-cases.py", import.meta.url));
 const PARSE = `
 import importlib.util, json, sys
@@ -17,6 +17,34 @@ spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 print(json.dumps([module.parse_yaml(text) for text in json.load(sys.stdin)]))
+`;
+const UNGRANTED = `
+import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+def needs(case_dir):
+    path = os.path.join(case_dir, "case.yaml")
+    data = None
+    if os.path.isfile(path):
+        text = module.read_text(path).lstrip()
+        try:
+            data = module.parse_yaml(text[3:] if text.startswith("---") else text)
+        except module.ParseError:
+            return []
+    tools = set()
+    for _, options, _ in module.collect_graders(case_dir, case_dir, data if isinstance(data, dict) else None, []):
+        tool = options.get("tool") if isinstance(options, dict) and options.get("type") == "tool_used" else None
+        # A mocked MCP tool needs no grant.
+        if not isinstance(tool, str) or tool in module.READ_ONLY_TOOLS or tool.startswith("mcp__"):
+            continue
+        try:
+            if not module.grade_tool_used(options, [])[0]:
+                tools.add(tool)
+        except module.Unmirrored:
+            pass
+    return sorted(tools)
+print(json.dumps([needs(case_dir) for case_dir in json.load(sys.stdin)]))
 `;
 
 export function evalDirOf(pluginDir) {
@@ -50,13 +78,18 @@ export function findCases(evalDir) {
   return cases;
 }
 
-function parseYaml(texts) {
-  const run = spawnSync("python3", ["-I", "-c", PARSE, VALIDATOR], { input: JSON.stringify(texts), encoding: "utf8" });
+function runValidator(program, input) {
+  const run = spawnSync("python3", ["-I", "-c", program, VALIDATOR], { input: JSON.stringify(input), encoding: "utf8" });
   if (run.error || run.status !== 0) {
     throw new Error(run.error?.message ?? (run.stderr.trim().split("\n").at(-1) || `python3 exit ${run.status}`));
   }
   return JSON.parse(run.stdout);
 }
+
+const parseYaml = (texts) => runValidator(PARSE, texts);
+
+/** Per case dir, the tools outside the read-only set that a tool_used grader fails without. */
+export const ungrantedTools = (caseDirs) => (caseDirs.length ? runValidator(UNGRANTED, caseDirs) : []);
 
 export function graderItems(lines) {
   const header = lines.findIndex((line) => /^graders[ \t]*:[ \t]*(?:#.*)?\r?$/.test(line));
@@ -167,6 +200,7 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   const options = typeof warnOrOptions === "function" ? { warn: warnOrOptions } : warnOrOptions;
   const warn = options.warn ?? ((line) => console.error(line));
   const keepJudged = Boolean(options.keepJudged);
+  const readOnly = Boolean(options.readOnly);
   const selected = parseCaseList(options.cases);
   const name = evalDirOf(pluginDir);
   const evalDir = join(pluginDir, name);
@@ -195,9 +229,17 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   const kept = [];
   const dropped = [];
   const stripped = {};
+  const ungranted = {};
   const plans = new Map();
-  for (const caseDir of chosenCases) {
+  const needs = readOnly ? ungrantedTools(chosenCases) : [];
+  for (const [index, caseDir] of chosenCases.entries()) {
     const path = relative(evalDir, caseDir).split(sep).join("/");
+    if (needs[index]?.length) {
+      warn(`deterministic-suite: ${path} dropped: a tool_used grader needs ${needs[index].join(", ")}, which a run with no --allow-tools grant never offers, so the grader cannot pass`);
+      ungranted[path] = needs[index];
+      dropped.push(path);
+      continue;
+    }
     if (keepJudged) {
       kept.push(path);
       continue;
@@ -234,6 +276,9 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
     }
   }
   const result = { evalDir: name, kept, dropped, stripped };
+  if (readOnly) {
+    result.ungranted = ungranted;
+  }
   if (selected !== null) {
     result.selected = selected;
   }
@@ -244,6 +289,7 @@ export function main(argv = process.argv.slice(2)) {
   const positional = [];
   let cases = null;
   let keepJudged = false;
+  let readOnly = false;
   let seenCases = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -256,6 +302,8 @@ export function main(argv = process.argv.slice(2)) {
       cases = argv[++i];
     } else if (arg === "--keep-judged") {
       keepJudged = true;
+    } else if (arg === "--read-only") {
+      readOnly = true;
     } else if (arg.startsWith("-")) {
       console.error(USAGE);
       return 2;
@@ -279,7 +327,7 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   try {
-    console.log(JSON.stringify(deterministicSuite(pluginDir, outName, { cases, keepJudged })));
+    console.log(JSON.stringify(deterministicSuite(pluginDir, outName, { cases, keepJudged, readOnly })));
   } catch (error) {
     console.error(`deterministic-suite: ${error.message}`);
     return 2;

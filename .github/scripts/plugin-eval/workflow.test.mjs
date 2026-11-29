@@ -139,7 +139,7 @@ test("compare mode reads the pull request's commits only as git objects for the 
   assert.doesNotMatch(compare, /working-directory|\.\/\.head|\.head\//);
   const uses = armsScript.match(/[^\n]*\$REPO[^\n]*/g);
   for (const line of uses) {
-    assert.match(line, /git -C "\$REPO" (?:merge-base|diff|ls-tree|read-tree|update-index|write-tree|rev-parse)(?: |$)|--repo "\$REPO"/, line);
+    assert.match(line, /git -C "\$REPO" (?:merge-base|diff|ls-tree|cat-file blob|read-tree|update-index|write-tree|rev-parse)(?: |$)|--repo "\$REPO"/, line);
   }
   assert.doesNotMatch(armsScript, /\b(?:source|\.)\s+"?\$REPO|bash "?\$REPO|node "?\$REPO|checkout|worktree|apply/);
 });
@@ -249,6 +249,9 @@ test("a compare run records that compare mode refuses the pull request, after it
       ["exit 0", 0, ""],
       ['echo refused=true >>"$GITHUB_OUTPUT"; exit 3', 0, "refused=true\ncannot-start=compare-refused\n"],
       ["exit 3", 3, ""],
+      ['echo refused=tool-not-granted >>"$GITHUB_OUTPUT"; exit 4', 0, "refused=tool-not-granted\ncannot-start=compare-tool-not-granted\n"],
+      ['echo refused=true >>"$GITHUB_OUTPUT"; exit 4', 4, "refused=true\n"],
+      ["exit 4", 4, ""],
       ["exit 1", 1, ""],
       ["exit 2", 2, ""],
     ]) {
@@ -267,9 +270,10 @@ test("a compare run records that compare mode refuses the pull request, after it
     });
     assert.equal(evaluate(jobIf(name), ctx("")), true, name);
     assert.equal(evaluate(jobIf(name), ctx("compare-refused")), false, name);
+    assert.equal(evaluate(jobIf(name), ctx("compare-tool-not-granted")), false, name);
   }
   const { CANNOT_START_JOB, CANNOT_START_CAUSES } = await import("../pr-merge/release-eval-hold.mjs");
-  assert.deepEqual(CANNOT_START_CAUSES, ["compare-refused"]);
+  assert.deepEqual(CANNOT_START_CAUSES, ["compare-refused", "compare-tool-not-granted"]);
   assert.match(job("compare-cannot-start"), new RegExp(`^ {2}compare-cannot-start:\\n {4}name: "${CANNOT_START_JOB}: \\$\\{\\{ needs\\.compare-prepare\\.outputs\\.cannot-start \\}\\}"\\n {4}needs: compare-prepare\\n`));
   assert.match(job("compare-cannot-start"), /\n {4}permissions: \{\}\n/);
   for (const cause of [...CANNOT_START_CAUSES, "evals-disabled", "", "other"]) {

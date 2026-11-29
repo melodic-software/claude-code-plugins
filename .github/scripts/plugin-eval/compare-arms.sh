@@ -5,6 +5,8 @@
 #   3  refused: a plugin path the arms do not carry, a path select-plugins.mjs
 #      refuses, or arms that do not differ; the workflow records it as the
 #      run's compare-refused cause
+#   4  every selected case needs a tool compare mode does not grant; the
+#      workflow records it as the run's compare-tool-not-granted cause
 # shellcheck disable=SC2154 # the step env sets REPO, MAIN_SHA, HEAD_SHA, PLUGIN and OUT, and the runner GITHUB_OUTPUT
 set -euo pipefail
 [[ $MAIN_SHA =~ ^[0-9a-f]{40}$ && $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || {
@@ -69,6 +71,27 @@ before=$(arm_tree "$merge_base")
 after=$(arm_tree "$HEAD_SHA")
 if [[ $before == "$after" ]]; then
   refuse "the pull request changes no skill, agent, context, reference or README text, so the two arms would run the same plugin"
+fi
+selection=()
+if [[ -n ${CASES:-} ]]; then
+  selection=(--cases "$CASES")
+elif [[ -n ${CASE:-} && $CASE != *[*?[]* ]]; then
+  selection=(--cases "$CASE")
+fi
+suite=$(mktemp -d)
+trap 'rm -f "$index"; rm -rf "${suite:?}"' EXIT
+while IFS= read -r -d '' entry; do
+  read -r mode type blob <<<"${entry%%$'\t'*}"
+  path=${entry#*$'\t'}
+  [[ $type == blob && $mode == 100* && /$path/ != */../* ]] || continue
+  mkdir -p "$suite/${path%/*}"
+  git -C "$REPO" cat-file blob "$blob" >"$suite/$path"
+done < <(git -C "$REPO" ls-tree -r -z "$after" -- "plugins/$PLUGIN")
+split=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable "${selection[@]}" --read-only)
+if [[ $(jq '.kept | length' <<<"$split") -eq 0 && $(jq '.ungranted | length' <<<"$split") -gt 0 ]]; then
+  echo "::error::every selected case has a tool_used grader that needs a tool compare mode does not grant ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$split")), so no arm could measure it"
+  echo "refused=tool-not-granted" >>"$GITHUB_OUTPUT"
+  exit 4
 fi
 main_tree=$(git -C "$REPO" rev-parse "$MAIN_SHA^{tree}")
 {

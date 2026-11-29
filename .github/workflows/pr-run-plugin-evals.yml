@@ -535,12 +535,19 @@ jobs:
           HEAD_SHA: ${{ inputs.head-sha }}
           PLUGIN: ${{ steps.inputs.outputs.plugin }}
           OUT: ${{ runner.temp }}/arms
+          CASE: ${{ inputs.case }}
+          CASES: ${{ inputs.cases }}
         run: |
           status=0
           bash .base/.github/scripts/plugin-eval/compare-arms.sh || status=$?
           if [ "$status" = 3 ] && grep -qx 'refused=true' "$GITHUB_OUTPUT"; then
             echo "::notice::cannot-start=compare-refused: compare mode refuses this pull request, so no arm runs"
             echo "cannot-start=compare-refused" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$status" = 4 ] && grep -qx 'refused=tool-not-granted' "$GITHUB_OUTPUT"; then
+            echo "::notice::cannot-start=compare-tool-not-granted: every selected case needs a tool compare mode does not grant, so no arm runs"
+            echo "cannot-start=compare-tool-not-granted" >>"$GITHUB_OUTPUT"
             exit 0
           fi
           exit "$status"
@@ -660,7 +667,8 @@ jobs:
     needs: compare-prepare
     if: >-
       needs.compare-prepare.result == 'success'
-      && needs.compare-prepare.outputs.cannot-start == 'compare-refused'
+      && (needs.compare-prepare.outputs.cannot-start == 'compare-refused'
+      || needs.compare-prepare.outputs.cannot-start == 'compare-tool-not-granted')
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
