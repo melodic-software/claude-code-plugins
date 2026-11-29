@@ -17,6 +17,7 @@ description: >
   checked at the reset. Defer reads no start-gate floor, never waits, and
   never defers a re-run attempt. Every stop is proceed=false reason=kill-switch,
   with cause switch, budget or defer.
+  On a stop, a non-empty stop-notice is written as the lane's notice.
   Always exits 0: the model step's `if:` reads the output, so a missing
   output also keeps the lane stopped.
 
@@ -91,6 +92,15 @@ inputs:
       The job's timeout must hold the wait.
     required: false
     default: ""
+  stop-notice:
+    description: >
+      The notice a stop writes, as `::notice::` and one line: `{why}` becomes
+      "the GITHUB_TOKEN budget is low until <reset> (epoch seconds), which
+      stops" on a budget stop and "the lanes kill switch stops" otherwise,
+      and `{reason}` and `{cause}` the outputs of the same names. Empty (the
+      default) writes none.
+    required: false
+    default: ""
   token:
     description: >
       The token whose GET /rate_limit answer is the budget reading. Defaults
@@ -130,4 +140,5 @@ runs:
         RUN_ATTEMPT: ${{ github.run_attempt }}
         WAIT_SECONDS: ${{ inputs.wait-seconds }}
         BUDGET_TOKEN: ${{ inputs.token }}
+        STOP_NOTICE: ${{ inputs.stop-notice }}
       run: node "$GITHUB_ACTION_PATH/check-kill-switch.mjs"

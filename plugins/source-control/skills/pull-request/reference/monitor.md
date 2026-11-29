@@ -46,7 +46,7 @@ On each channel event, Monitor notification, or poll iteration, complete every a
 - [ ] **A. Terminal state:** read the PR's state. MERGED/CLOSED → self-terminate
 - [ ] **B. CI checks:** read the PR's checks. Classify every non-pending check (pass/fail/skipped). Read logs for any failure per §3.1 fetch chain
 - [ ] **B2. Review-lane productivity:** a green AI-review lane is not evidence that a review happened. Take the lane roster from step B's checks roster, never from the authors who posted: a lane that posted nothing is missing from every author-derived roster by construction, so such a roster applies this step to an empty set. For each lane, confirm it produced something readable **for the current round**, scoped per surface the way [readiness.md](readiness.md) Gate 5 scopes its wait: the commit each inline review comment and each review was written against, and the creation time against the push time on issue-level comments, which carry no commit field at all and are where AI-review summaries land (field names: provider reference "Review surfaces"). An artifact from an earlier HEAD cannot satisfy this. An artifact from an earlier rerun of the current head is indistinguishable by commit field alone, since it carries the same SHA, so bound that case by timestamp against the run's start. **A push needs a fresh round only when it changed reviewed content**, and any conflict resolution counts as changing it. A push that only merged the default branch needs none when `git show --remerge-diff <merge>` prints nothing at all. Nothing is excluded from the test: a resolved CHANGELOG, `.changes/` fragment or version line fails it like any other path. The remerge-diff shows what the merge itself changed, conflict resolutions included, so a clean merge shows nothing; a diff against either parent shows the other side's whole change and never passes. An empty remerge-diff does not detect semantic interaction between the branch's change and what the base brought in; it only shows that the merge added nothing of its own. When the test passes, the latest productive review on the pre-merge head satisfies this step. When it prints anything, or git cannot compute it, this step applies unchanged. A lane that concluded success having produced nothing for this round reviewed nothing, whether it never started, could not load the skill it was told to invoke, or stopped early inside its own session. Classify it ABSENT, never PASS, and stand a local review in its place over the same diff: `/review:fanout` for breadth, or the bundled `/code-review` against an explicit target for a correctness lane, whichever resolves in this session. A lane whose posted body admits it fell back to a manual pass is the same verdict. Name every absent lane and its substitute on the F report's `Review lanes:` line <!-- contract-restatement: B2-lane-productivity -->
-- [ ] **B3. pr-verify verdict:** take it from the watch's `PR-VERIFY` line for the current head, or read it once with `bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --verdict` (§3.0.1 contract). On `fail`, the notes are the review threads that open with `<!-- pr-verify:fail-note -->`: they are findings for step D. `none` while the repository runs pr-verify is a wait, which `scripts/merge-readiness.sh` bounds; `off` means the repository runs no pr-verify and this step is done
+- [ ] **B3. pr-verify verdict:** take it from the watch's `PR-VERIFY` line for the current head, or read it once with `bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --cache-dir "<plugin-data>/state/monitor-poll" --verdict` (§3.0.1 contract). On `fail`, the notes are the review threads that open with `<!-- pr-verify:fail-note -->`: they are findings for step D. `none` while the repository runs pr-verify is a wait, which `scripts/merge-readiness.sh` bounds; `off` means the repository runs no pr-verify and this step is done
 - [ ] **C. Fetch all comments from all sources:** read every update on the PR regardless of author or format, every page of each surface (provider reference "Review surfaces"):
   - [ ] C1. Review-thread (inline) comments
   - [ ] C2. Issue-level comments (includes AI-review summaries, user replies, bot task-completion posts)
@@ -135,7 +135,7 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
    Monitor(
      description: "PR #<N> CI + comments",
      timeout_ms: 1800000,
-     command: bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>"
+     command: bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --cache-dir "<plugin-data>/state/monitor-poll"
    )
    ```
 
@@ -166,9 +166,13 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
    The poll script is the bundled `<skill-dir>/scripts/monitor-poll.sh`, the REST poll the provider
    reference describes ([GitHub](../../../reference/providers/github/pull-request/monitor.md#poll-checks-over-rest)).
    The `command` runs it by path, with no script body inline:
-   `bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>"`, `<skill-dir>` and
-   `<checkout>` put in place; `<skill-dir>` is the pull-request skill's directory even when another
-   skill, such as babysit-prs, arms the watch. Its reads are conditional requests (**Pointer**: for what
+   `bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --cache-dir "<plugin-data>/state/monitor-poll"`,
+   `<skill-dir>`, `<checkout>` and `<plugin-data>` put in place; `<skill-dir>` is the pull-request
+   skill's directory even when another skill, such as babysit-prs, arms the watch, and
+   `<plugin-data>` is this plugin's data directory, `${CLAUDE_PLUGIN_DATA}` as the SKILL.md that
+   loaded this file resolves it. `--cache-dir` keeps each read's ETag on disk, so a re-armed watch
+   and its snapshot run start with conditional requests instead of paying full reads again. Its
+   reads are conditional requests (**Pointer**: for what
    one counts against the REST limit, fetch [Use conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests) live); add `--interval <seconds>` above its default 90
    only when the [API budget](../../../reference/providers/github/README.md#api-budget) arithmetic says so. It resolves
    `OWNER` and `REPO` itself from `<checkout>` and exits 1 when that read refuses; on a triangular

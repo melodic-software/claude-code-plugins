@@ -188,7 +188,7 @@
             "hold_labels": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
-              "description": "Labels that keep an item off the autonomous frontier. Absent or empty: the owner-decision role label, needs-reporter-info, needs-spec."
+              "description": "Labels that keep an item off the autonomous frontier on labels storage; on Work status field storage they hold nothing. Absent or empty: the owner-decision role label, needs-reporter-info, needs-spec."
             },
             "hold_states": {
               "type": "array",
@@ -198,7 +198,7 @@
             "hold_state_labels": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
-              "description": "Labels of the hold states: an item carrying one has its hold decided by its labels, so its Work status adds none. Absent or empty: needs-human, the owner-decision role label, needs-reporter-info, needs-spec."
+              "description": "Labels of the hold states, which hold an item on labels storage only; on Work status field storage the field alone holds it. Absent or empty: needs-human, the owner-decision role label, needs-reporter-info, needs-spec."
             },
             "wayfind_label_prefix": { "type": "string", "description": "The label prefix that marks /planning:wayfind map items, which no frontier lists. Absent or empty: wayfind:." },
             "github": { "type": "object" },

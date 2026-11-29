@@ -894,22 +894,6 @@ jobs:
               **/agents/**
               **/SKILL.md
               plugins/**
-      - name: Plan the test lanes
-        id: plan
-        if: github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
-        env:
-          DIFF_BASE: ${{ steps.base.outputs.ref }}
-        run: |
-          if ! scripts/plan-test-lanes.sh ${DIFF_BASE:+--base "$DIFF_BASE"} >"$RUNNER_TEMP/plan.txt"; then
-            echo "::error::scripts/plan-test-lanes.sh failed; no test lane can run without its plan."
-            exit 1
-          fi
-          cat "$RUNNER_TEMP/plan.txt" >>"$GITHUB_OUTPUT"
-          unmapped=$(sed -n 's/^unmapped=//p' "$RUNNER_TEMP/plan.txt")
-          if [ "${unmapped:-0}" != 0 ]; then
-            echo "::warning::$unmapped changed file(s) map to no suite; the plan runs the whole corpus of each one's language."
-            printf 'affected-tests fallback: %s unmapped file(s)\n' "$unmapped" >>"$GITHUB_STEP_SUMMARY"
-          fi
       - name: Set up Python for the comment-only check
         if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
         uses: actions/setup-python@v7
@@ -922,18 +906,23 @@ jobs:
           awk '/^tree-sitter(-python|-bash|-javascript)?==/ { f = 1 } f { print } f && !/\\$/ { f = 0 }' \
             .github/requirements-ci.txt >"$RUNNER_TEMP/tree-sitter.txt"
           python -m pip install --only-binary=:all: --require-hashes --requirement "$RUNNER_TEMP/tree-sitter.txt" ||
-            echo "::warning::tree-sitter did not install; every changed suite stays listed for test-selection."
+            echo "::warning::tree-sitter did not install; every changed suite stays listed for the selection trace."
       - name: List the suites the change adds or changes
         id: suites
         if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
         env:
           DIFF_BASE: ${{ steps.base.outputs.ref }}
+          DOCS_ONLY: ${{ steps.detect.outputs.docs_only }}
         run: |
           if ! scripts/selection-audit.sh changed --base "$DIFF_BASE" >"$RUNNER_TEMP/changed-suites.txt"; then
-            echo "::error::scripts/selection-audit.sh changed failed; test-selection cannot know what to trace."
+            echo "::error::scripts/selection-audit.sh changed failed; Test Bash cannot know what to trace."
             exit 1
           fi
           cat "$RUNNER_TEMP/changed-suites.txt"
+          if [ -s "$RUNNER_TEMP/changed-suites.txt" ] && [ "$DOCS_ONLY" = true ]; then
+            echo "::error::a docs-only diff changes suites, and the selection trace runs on Test Bash legs, which a docs-only diff skips."
+            exit 1
+          fi
           if [ -s "$RUNNER_TEMP/changed-suites.txt" ]; then echo "any=true"; else echo "any=false"; fi >>"$GITHUB_OUTPUT"
           echo "list=$(jq -Rnc '[inputs]' <"$RUNNER_TEMP/changed-suites.txt")" >>"$GITHUB_OUTPUT"
       - name: Shard the listed suites
@@ -948,6 +937,25 @@ jobs:
           shards=$(((count + PER_SHARD - 1) / PER_SHARD))
           ((shards <= MAX_SHARDS)) || shards=$MAX_SHARDS
           echo "list=$(jq -nc --argjson n "$shards" '[range($n)]')" >>"$GITHUB_OUTPUT"
+      - name: Plan the test lanes
+        id: plan
+        if: github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
+        env:
+          DIFF_BASE: ${{ steps.base.outputs.ref }}
+          SHARDS: ${{ steps.shards.outputs.list }}
+        run: |
+          # Test Bash leg k also traces selection shard k, so each shard needs a leg.
+          trace_legs=$(jq length <<<"${SHARDS:-[]}")
+          if ! scripts/plan-test-lanes.sh ${DIFF_BASE:+--base "$DIFF_BASE"} --trace-legs "$trace_legs" >"$RUNNER_TEMP/plan.txt"; then
+            echo "::error::scripts/plan-test-lanes.sh failed; no test lane can run without its plan."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/plan.txt" >>"$GITHUB_OUTPUT"
+          unmapped=$(sed -n 's/^unmapped=//p' "$RUNNER_TEMP/plan.txt")
+          if [ "${unmapped:-0}" != 0 ]; then
+            echo "::warning::$unmapped changed file(s) map to no suite; the plan runs the whole corpus of each one's language."
+            printf 'affected-tests fallback: %s unmapped file(s)\n' "$unmapped" >>"$GITHUB_STEP_SUMMARY"
+          fi
       - name: Log what a narrower merge-group run would skip
         id: mq_scope
         if: github.event_name == 'merge_group'
@@ -1011,17 +1019,6 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}
-
-      - name: Run zizmor
-        id: zizmor
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh zizmor {0}
-        run: scripts/run-zizmor.sh
 
       - name: Check every inlined rate-limit floor matches its reader contract
         id: loop_lane_floor_drift
@@ -1488,7 +1485,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
           CHECK_RESULTS: |
-            zizmor=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.zizmor.outcome }}
             loop-lane-floor-drift=${{ steps.loop_lane_floor_drift.outcome }}
             org-repo-tokens=${{ steps.org_repo_tokens.outcome }}
             conformance-registry=${{ steps.conformance_registry.outcome }}
@@ -1541,6 +1537,18 @@ jobs:
         uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
+
+  pr-audit-workflows:
+    name: PR Audit Workflows
+    needs: [select-tests]
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
+    permissions:
+      contents: read
+    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
+    with:
+      runner: ubuntu-24.04
+      paths: .
+      fail-on-severity: low
 
   lint-repo-tree:
     name: Lint Repo Tree
@@ -1729,35 +1737,7 @@ jobs:
         env:
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         run: |
-          files=''
-          if [ -n "$DIFF_BASE" ]; then
-            files=$(git diff --name-only "$DIFF_BASE...HEAD")
-            whole='^\.shellcheckrc$|^\.github/workflows/pr-require-checks\.yml$|^"| '
-            sourced='(^|/)lib/.*\.(sh|bash)$|-(harness|helpers)\.sh$'
-            extra=''
-            while IFS= read -r path; do
-              if [[ $path =~ $whole ]]; then
-                files=''
-                break
-              fi
-              [[ $path =~ $sourced ]] || continue
-              if [[ $path != plugins/*/* ]]; then
-                files=''
-                break
-              fi
-              plugin=${path#plugins/}
-              plugin=${plugin%%/*}
-              extra+="$(git ls-files -- "plugins/$plugin/*.sh" "plugins/$plugin/*.bash")"$'\n'
-              rc=0
-              names=$(git grep -l -w -F -e "${path##*/}" -- '*.sh' '*.bash') || rc=$?
-              if [ "$rc" -gt 1 ]; then
-                files=''
-                break
-              fi
-              extra+="$names"$'\n'
-            done <<<"$files"
-            [ -z "$files" ] || files=$(printf '%s\n%s' "$files" "$extra" | sort -u)
-          fi
+          files=$(scripts/select-shell-lint-files.sh "$DIFF_BASE") || files=''
           {
             printf 'files<<SHELL_FILES\n%s\nSHELL_FILES\n' "$files"
           } >>"$GITHUB_OUTPUT"
@@ -1825,6 +1805,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Guard managed files
+        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
+      - name: Return the tree to the checked-out commit
+        run: |
+          rm -rf .managed-files-guard-standards
+          git checkout --quiet --force --detach "$GITHUB_SHA"
+          left=$(git status --porcelain --untracked-files=all)
+          [ -z "$left" ] || { echo "::error::the managed-files guard left changes in the tree: $left"; exit 1; }
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -2619,7 +2607,7 @@ jobs:
     needs: [select-tests]
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -2629,6 +2617,8 @@ jobs:
       PLAN: ${{ needs.select-tests.outputs.bash_plan }}
       LEG_PLAN: ${{ needs.select-tests.outputs.bash_needs }}
       BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
+      SUITES: ${{ needs.select-tests.outputs.selection_suites }}
+      TRACE_SHARDS: ${{ needs.select-tests.outputs.selection_shards }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -2826,7 +2816,72 @@ jobs:
         with:
           path: ~/.cache/ci-tools
           key: ${{ steps.tools_cache.outputs.cache-primary-key }}
+      - name: Make sure strace is present
+        id: strace
+        if: needs.select-tests.outputs.run_selection == 'true'
+        timeout-minutes: 3
+        run: |
+          shards=$(jq length <<<"${TRACE_SHARDS:-[]}")
+          ((shards > 0)) || { echo "::error::select-tests lists suites to trace but gave no trace shard."; exit 1; }
+          if ((LEG < shards)); then
+            command -v strace >/dev/null || sudo apt-get install -y --no-install-recommends strace ||
+              { echo "::error::strace is missing and could not be installed; the selection trace cannot run."; exit 1; }
+            strace -V | head -n1
+          else
+            echo "Leg $LEG is past the $shards trace shard(s), so it traces none."
+          fi
+          echo "shards=$shards" >>"$GITHUB_OUTPUT"
+      - name: Trace the changed suites
+        id: trace
+        if: needs.select-tests.outputs.run_selection == 'true'
+        timeout-minutes: 15
+        env:
+          SHARDS: ${{ steps.strace.outputs.shards }}
+        run: |
+          rc=0
+          if ((LEG < SHARDS)); then
+            mapfile -t suites < <(jq -r '.[]' <<<"$SUITES")
+            if [ "${#suites[@]}" -eq 0 ]; then
+              echo "::error::select-tests gave this job no suites; it runs only to trace some."
+              exit 1
+            fi
+            scripts/selection-audit.sh trace --strict --shard "$LEG/$SHARDS" --jobs 3 --budget 720 \
+              --out "$RUNNER_TEMP/selection-audit" "${suites[@]}" || rc=$?
+            case "$rc" in
+            0) ;;
+            1)
+              awk -F'\t' '
+                !($1 in reads) { order[++n] = $1 }
+                { reads[$1] = reads[$1] (count[$1]++ ? ", " : "") $2 " (" $3 ")" }
+                END {
+                  for (i = 1; i <= n; i++) {
+                    s = order[i]
+                    printf "::error file=%s,title=Undeclared suite reads::%s reads %d file(s) whose change does not select it: %s. Declare each in a test-scope line of the suite (rule R8, docs/ci-runner-routing.md#selection-rules).\n", s, s, count[s], reads[s]
+                  }
+                }' "$RUNNER_TEMP/selection-audit/gaps.tsv"
+              awk -F'\t' '$2 == "not-traced" { printf "::error file=%s,title=Suite not traced::%s was not traced inside the budget, so it is not checked.\n", $1, $1 }' \
+                "$RUNNER_TEMP/selection-audit/suites.tsv"
+              grep -q $'\tnot checked' "$RUNNER_TEMP/selection-audit/verdicts.tsv" &&
+                echo "::error::some files the suites read were not checked against the selector; see the job summary."
+              ;;
+            *) echo "::error::scripts/selection-audit.sh could not run the trace (exit $rc); see the log above." ;;
+            esac
+          else
+            echo "Leg $LEG is past the $SHARDS trace shard(s), so it traces none."
+          fi
+          exit "$rc"
+      - name: Upload the trace report
+        if: ${{ failure() && steps.trace.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: selection-trace-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/selection-audit/*.md
+            ${{ runner.temp }}/selection-audit/*.tsv
+            ${{ runner.temp }}/selection-audit/logs/
+          retention-days: 7
       - name: Run this leg's shell suites
+        if: ${{ !cancelled() && (success() || steps.trace.outcome == 'failure') }}
         env:
           ANIMATION_REQUIRE_DEPS: '1'
           SPEECH_REQUIRE_DEPS: '1'
@@ -2839,13 +2894,24 @@ jobs:
           GUARDRAILS_REQUIRE_LEFTHOOK: '1'
           LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
           PLUGIN_TEST_ADVISORY: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
+          TRACED: ${{ steps.trace.outcome != 'skipped' && steps.strace.outputs.shards || '0' }}
         run: |
           jq -r --arg leg "$LEG" '.[$leg] // [] | .[]' <<<"$PLAN" >"$RUNNER_TEMP/leg-suites.txt"
           if [ ! -s "$RUNNER_TEMP/leg-suites.txt" ]; then
-            echo "::error::the plan gives leg $LEG no suites; a leg exists only to run some."
+            if ((LEG < TRACED)); then
+              echo "Leg $LEG exists to trace shard $LEG; the plan gives it no suites."
+              exit 0
+            fi
+            echo "::error::the plan gives leg $LEG no suites and no trace shard; a leg exists only to run or trace some."
             exit 1
           fi
           scripts/run-plugin-tests.sh --jobs 3 --suites-from "$RUNNER_TEMP/leg-suites.txt"
+      - name: Log the API budget at the end
+        if: always()
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
 
   test-python:
     name: Test Python
@@ -3166,133 +3232,6 @@ jobs:
           path: /tmp/ci-workflows-at-pin
           key: ${{ steps.pin_cache.outputs.cache-primary-key }}
 
-  test-selection:
-    name: Test Selection
-    needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 19
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}
-    env:
-      SUITES: ${{ needs.select-tests.outputs.selection_suites }}
-      SHARD: ${{ strategy.job-index }}
-      SHARDS: ${{ strategy.job-total }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Fetch base
-        uses: $/.github/actions/download-full-history
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
-      - name: Restore the npm cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Restore the pip cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
-      - name: Install and verify ShellCheck toolchain
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-        with:
-          files: scripts/aggregate-hygiene-results.sh
-          rcfile: .shellcheckrc
-      - name: Install pinned shfmt
-        uses: $/.github/actions/setup-pinned-shfmt
-      - name: Install the base test toolchains
-        timeout-minutes: 5
-        run: |
-          npm ci
-          npm ci --prefix scripts/ci-deps
-          python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt
-          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Make sure strace is present
-        timeout-minutes: 3
-        run: |
-          command -v strace >/dev/null || sudo apt-get install -y --no-install-recommends strace ||
-            { echo "::error::strace is missing and could not be installed; the selection trace cannot run."; exit 1; }
-          strace -V | head -n1
-      - name: Trace the changed suites
-        run: |
-          mapfile -t suites < <(jq -r '.[]' <<<"$SUITES")
-          if [ "${#suites[@]}" -eq 0 ]; then
-            echo "::error::select-tests gave this job no suites; it runs only to trace some."
-            exit 1
-          fi
-          rc=0
-          scripts/selection-audit.sh trace --strict --shard "$SHARD/$SHARDS" --jobs 3 --budget 720 \
-            --out "$RUNNER_TEMP/selection-audit" "${suites[@]}" || rc=$?
-          case "$rc" in
-          0) ;;
-          1)
-            awk -F'\t' '
-              !($1 in reads) { order[++n] = $1 }
-              { reads[$1] = reads[$1] (count[$1]++ ? ", " : "") $2 " (" $3 ")" }
-              END {
-                for (i = 1; i <= n; i++) {
-                  s = order[i]
-                  printf "::error file=%s,title=Undeclared suite reads::%s reads %d file(s) whose change does not select it: %s. Declare each in a test-scope line of the suite (rule R8, docs/ci-runner-routing.md#selection-rules).\n", s, s, count[s], reads[s]
-                }
-              }' "$RUNNER_TEMP/selection-audit/gaps.tsv"
-            awk -F'\t' '$2 == "not-traced" { printf "::error file=%s,title=Suite not traced::%s was not traced inside the budget, so it is not checked.\n", $1, $1 }' \
-              "$RUNNER_TEMP/selection-audit/suites.tsv"
-            grep -q $'\tnot checked' "$RUNNER_TEMP/selection-audit/verdicts.tsv" &&
-              echo "::error::some files the suites read were not checked against the selector; see the job summary."
-            ;;
-          *) echo "::error::scripts/selection-audit.sh could not run the trace (exit $rc); see the log above." ;;
-          esac
-          exit "$rc"
-      - name: Upload the trace report
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: selection-trace-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
-          path: |
-            ${{ runner.temp }}/selection-audit/*.md
-            ${{ runner.temp }}/selection-audit/*.tsv
-            ${{ runner.temp }}/selection-audit/logs/
-          retention-days: 7
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
-
-  check-managed-files:
-    name: Check Managed Files
-    needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 16
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Guard managed files
-        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
-
   check-tests:
     name: Check Tests
     needs: [select-tests]
@@ -3383,6 +3322,7 @@ jobs:
       - mark-lanes
       - select-tests
       - lint-repo
+      - pr-audit-workflows
       - lint-repo-tree
       - lint-shell
       - check-plugins
@@ -3391,8 +3331,6 @@ jobs:
       - test-bash
       - test-python
       - test-node
-      - test-selection
-      - check-managed-files
       - check-tests
       - prove-formatting
     if: ${{ !cancelled() }}
@@ -5937,9 +5875,11 @@ jobs:
             | del(.["prove-formatting"])
             | to_entries
             | map(.key as $lane | .value.result as $r
-                | if $r == "skipped" and $s.result == "success"
-                    and ($lane | test("^(test-[a-z]+|lint-shell|check-tests)$"))
-                    and ($s.outputs["run_" + ($lane | sub("^(test|lint)-"; "") | gsub("-"; "_"))] == "false")
+                | (if $lane == "pr-audit-workflows" then "workflows"
+                    elif ($lane | test("^(test-[a-z]+|lint-shell|check-tests)$")) then $lane | sub("^(test|lint)-"; "") | gsub("-"; "_")
+                    else null end) as $row
+                | if $r == "skipped" and $s.result == "success" and $row != null
+                    and $s.outputs["run_" + $row] == "false"
                   then "success" else $r end)
             | join(" ")' <<<"$LANES")
           if [ -z "$results" ]; then
@@ -6013,7 +5953,7 @@ jobs:
           held_paths() {
             # The trust-gate paths, as bash patterns (`*` crosses `/`).
             # BEGIN hold-floor hold_patterns: generated by scripts/sync-hold-floor.py
-            hold_patterns=('CODEOWNERS' '*/CODEOWNERS' 'docs/conventions/pr-pipeline.yaml' '.gitmodules' '*/.gitmodules' 'plugins/source-control/skills/babysit-prs/scripts/diff_risk.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_check_inputs.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_checks.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_classify.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_dependabot.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_feedback.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_gh.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_lane_binding.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge_settings.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_repo_config.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_review_evidence.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_review_trigger.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_state.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_tracker_binding.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_util.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py' '.claude/*' '*/.claude/*' 'docs/conventions/source-control.yaml' '.claude-lane/*' '*/.claude-lane/*' '.mcp.json' '*/.mcp.json' 'CLAUDE.md' '*/CLAUDE.md' 'CLAUDE.local.md' '*/CLAUDE.local.md' 'AGENTS.md' '*/AGENTS.md' 'REVIEW.md' '.github/actions/check-trusted-trigger/*' '.github/scripts/lib/github-client.mjs' '.github/scripts/lib/trusted-actors.mjs' '.github/actions/resolve-config/*' '.github/actions/check-kill-switch/*' '.github/actions/request-lane-token/*' '.github/actions/setup-maintenance-write/*' '.github/source-control-settings.json' '.github/verify-legacy-fails.json' '.github/actions/log-api-budget/rate-guard.mjs' '.github/actions/log-api-budget/api-budget.bash' '.github/actions/log-api-budget/rate-limits.json' '.github/scripts/pr-merge/merge-holds.mjs' '.github/scripts/pr-merge/enable-auto-merge.mjs' '.github/scripts/lib/lane-vocabulary.mjs' '.github/scripts/pr-merge/superseded.mjs' '.github/scripts/pr-merge/clear-escalations.mjs' '.github/scripts/pr-merge/verifier.mjs' '.github/scripts/pr-merge/release-eval-hold.mjs' '.github/scripts/pr-merge/carry-run-cache.mjs' '.github/scripts/pr-merge/gate-check.mjs' '.github/scripts/pr-merge/head-ref-map.mjs' '.github/scripts/pr-merge/lane-records.mjs' '.github/scripts/pr-merge/last-report.mjs' '.github/scripts/pr-merge/rate-stop.bash' '.github/scripts/pr-merge/retry-call.bash' '.github/scripts/pr-merge/refire-refused.mjs' '.github/scripts/pr-merge/rotation.mjs' '.github/scripts/pr-merge/sweep-summary.mjs' '.github/scripts/pr-merge/who.mjs' '.github/scripts/pr-merge/post-unarmed-status.mjs' '.github/scripts/pr-merge/cancel-orphaned-runs.mjs' '.github/scripts/pr-merge/verify-answers.mjs' '.github/scripts/lib/run-title.mjs' '.github/scripts/lib/lane-branch.mjs' '.github/scripts/lib/lane-registry.mjs' '.github/lane-registry.json' '.github/scripts/pr-merge/merge-risk-line.mjs' '.github/scripts/pr-merge-risk/input.mjs' '.github/scripts/pr-merge-risk/write-rating.mjs' '.github/actions/report-check-run/posting-run.mjs' '.github/scripts/pr-dispatch-feedback/rerun-ci-status.sh' '.github/scripts/post-merge-demotion-alert/file-demotion-issue.sh' 'scripts/sync-hold-floor.py' '.github/scripts/pr-unblock/address-feedback.mjs' '.github/scripts/pr-unblock/escalation-routes.mjs' '.github/scripts/pr-unblock/escalation-routes.json' '.github/scripts/pr-unblock/gate-source.mjs' '.github/scripts/pr-unblock/thread-scope.mjs' '.github/scripts/lib/retry-fetch.mjs' '.github/scripts/work-resolve-issue/report-outcome.mjs' '.github/scripts/work-resolve-issue/limits.mjs' '.github/scripts/lib/lane-hold-marker.mjs' '.github/scripts/pr-unblock/report-escalation.sh' '.github/scripts/pr-unblock/adjudicate-feedback.mjs' '.github/scripts/pr-unblock/publish-feedback.mjs' '.github/scripts/pr-unblock/resolve-threads.mjs' '.github/scripts/pr-unblock/request-budget.mjs' '.github/scripts/pr-verify/resolve-pr.mjs' '.github/scripts/pr-verify/spec-source.mjs' '.github/scripts/pr-verify/write-verdict.mjs' '.github/scripts/intake-triage/admit.mjs' '.github/scripts/intake-triage/size-split.mjs' '.github/scripts/intake-triage/issue-spec.mjs' '.github/actions/select-trusted-text/select-trusted-text.mjs' 'lib/publish-gate.mjs' '.github/recurring-schedule.json' 'docs/upstream/*' 'scripts/upstream-drift-vendored-report.sh' '.github/scripts/recurring-schedule/file-due.mjs' '.github/scripts/maintenance-monitor-signals/issues.mjs' '.github/scripts/maintenance-scan-architecture/file-findings.mjs' '.github/scripts/maintenance-scan-architecture/model-tools.json' '.github/scripts/maintenance-scan-architecture/gate.mjs' '.github/scripts/maintenance-scan-architecture/lane.mjs' '.github/scripts/maintenance-scan-architecture/prepare-working-tree.sh' '.github/scripts/maintenance-scan-architecture/prompt.md' 'plugins/improvement/lib/state-key.sh' 'plugins/improvement/scripts/filing-plan.mjs' 'plugins/architecture/lib/resolve-convention-home.sh' 'plugins/architecture/lib/read-verification.sh' 'plugins/architecture/lib/default-branch-file.sh' 'plugins/architecture/lib/config-root.sh' 'plugins/architecture/lib/config-cascade.mjs' 'plugins/architecture/lib/yaml-subset.mjs' 'plugins/architecture/skills/improve/scripts/improve-settings.mjs' '.github/scripts/lib/github-rest.mjs' 'plugins/work-items/scripts/charge-words.json' '.github/scripts/pr-unblock/dependency-classify.mjs' '.github/scripts/apply-patch/apply-patch.mjs' '.github/scripts/apply-patch/predicates.mjs' '.github/scripts/apply-patch/protected-paths.mjs' '.github/scripts/apply-patch/cdn-paths.mjs' 'lib/cdn-pins/pins.json' 'lib/cdn-pins/sync.mjs' '.github/scripts/lib/run-main.mjs' '.github/scripts/pr-unblock/fix-ci-context.mjs' '.github/scripts/pr-unblock/feedback-dispatch.mjs' '.github/scripts/pr-unblock/verify-notes.mjs' '.github/scripts/pr-unblock/earlier-fail-notes.mjs' '.github/scripts/pr-unblock/limit-stop.mjs' '.github/scripts/lib/lane-outcome.mjs' '.github/scripts/lib/lane-binding.mjs' '.github/scripts/pr-unblock/lane-record-cache.mjs' '.github/scripts/pr-unblock/dispatch-record.mjs' '.github/scripts/pr-unblock/verify-cap.mjs' '.github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs' '.github/scripts/work-resolve-issue/stop-routes.json' '.github/scripts/work-resolve-issue/stop-routes.mjs' '.github/scripts/work-resolve-issue/known-names.json' '.github/scripts/lib/stop-reason.mjs' '.github/scripts/lib/admission-comment.mjs' '.github/scripts/lib/admission-record.mjs' '.github/scripts/lib/done-evidence.mjs' '.github/scripts/pr-review-main/*' '.github/scripts/diff-chunking/*' 'docs/conventions/instruction-exception-register/*' 'docs/conventions/untrusted-content/*' 'docs/standards/*' 'docs/review/*' 'docs/conventions/work-items.md' '.github/scripts/intake-triage/refine-schema.json' '.github/scripts/plugin-eval/policy-probe-prompt.txt' '.github/scripts/pr-unblock/test-scope.mjs' '.github/scripts/pr-unblock/declare-test-scope.mjs' 'plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py' '.github/workflows/intake-reenter.yml' '.github/workflows/intake-triage.yml' '.github/workflows/maintenance-audit-lane-runs.yml' '.github/workflows/maintenance-measure-skill-edit-pass.yml' '.github/workflows/maintenance-measure-skill-edit.yml' '.github/workflows/maintenance-reconcile-lost-runs.yml' '.github/workflows/maintenance-scan-architecture-find.yml' '.github/workflows/maintenance-scan-architecture.yml' '.github/workflows/maintenance-tidy-code-upkeep.yml' '.github/workflows/post-merge-file-demotion-issues.yml' '.github/workflows/post-merge-test-mutation.yml' '.github/workflows/pr-dispatch-feedback.yml' '.github/workflows/pr-merge.yml' '.github/workflows/pr-rate-merge-risk-leg.yml' '.github/workflows/pr-rate-merge-risk.yml' '.github/workflows/pr-refine.yml' '.github/workflows/pr-require-checks.yml' '.github/workflows/pr-review-approved.yml' '.github/workflows/pr-review-comment-relay.yml' '.github/workflows/pr-review-hosted.yml' '.github/workflows/pr-review-main-leg.yml' '.github/workflows/pr-review-main.yml' '.github/workflows/pr-review-security-hosted.yml' '.github/workflows/pr-run-activity-read.yml' '.github/workflows/pr-run-activity-write.yml' '.github/workflows/pr-run-plugin-evals-leg.yml' '.github/workflows/pr-run-plugin-evals.yml' '.github/workflows/pr-unblock-dispatch.yml' '.github/workflows/pr-unblock-handoff.yml' '.github/workflows/pr-unblock.yml' '.github/workflows/pr-verify.yml' '.github/workflows/release-generate-dependabot-changelog-fragments.yml' '.github/workflows/release-publish-plugins.yml' '.github/workflows/upstream-apply-changelog.yml' '.github/workflows/work-resolve-issue.yml' '.github/workflows/work-unblock.yml')
+            hold_patterns=('CODEOWNERS' '*/CODEOWNERS' 'docs/conventions/pr-pipeline.yaml' '.gitmodules' '*/.gitmodules' 'plugins/source-control/skills/babysit-prs/scripts/diff_risk.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_check_inputs.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_checks.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_classify.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_dependabot.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_feedback.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_gh.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_lane_binding.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_merge_settings.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_repo_config.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_review_evidence.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_review_trigger.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_state.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_tracker_binding.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_util.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py' 'plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py' '.claude/*' '*/.claude/*' 'docs/conventions/source-control.yaml' '.claude-lane/*' '*/.claude-lane/*' '.mcp.json' '*/.mcp.json' 'CLAUDE.md' '*/CLAUDE.md' 'CLAUDE.local.md' '*/CLAUDE.local.md' 'AGENTS.md' '*/AGENTS.md' 'REVIEW.md' '.github/actions/check-trusted-trigger/*' '.github/scripts/lib/github-client.mjs' '.github/scripts/lib/trusted-actors.mjs' '.github/actions/resolve-config/*' '.github/actions/check-kill-switch/*' '.github/actions/request-lane-token/*' '.github/actions/setup-maintenance-write/*' '.github/actions/setup-maintenance-scan/*' '.github/source-control-settings.json' '.github/verify-legacy-fails.json' '.github/actions/log-api-budget/rate-guard.mjs' '.github/actions/log-api-budget/api-budget.bash' '.github/actions/log-api-budget/rate-limits.json' '.github/scripts/pr-merge/merge-holds.mjs' '.github/scripts/pr-merge/enable-auto-merge.mjs' '.github/scripts/lib/lane-vocabulary.mjs' '.github/scripts/pr-merge/superseded.mjs' '.github/scripts/pr-merge/clear-escalations.mjs' '.github/scripts/pr-merge/verifier.mjs' '.github/scripts/pr-merge/release-eval-hold.mjs' '.github/scripts/pr-merge/carry-run-cache.mjs' '.github/scripts/pr-merge/gate-check.mjs' '.github/scripts/pr-merge/head-ref-map.mjs' '.github/scripts/pr-merge/lane-records.mjs' '.github/scripts/pr-merge/last-report.mjs' '.github/scripts/pr-merge/rate-stop.bash' '.github/scripts/pr-merge/retry-call.bash' '.github/scripts/pr-merge/refire-refused.mjs' '.github/scripts/pr-merge/rotation.mjs' '.github/scripts/pr-merge/sweep-summary.mjs' '.github/scripts/pr-merge/who.mjs' '.github/scripts/pr-merge/post-unarmed-status.mjs' '.github/scripts/pr-merge/cancel-orphaned-runs.mjs' '.github/scripts/pr-merge/verify-answers.mjs' '.github/scripts/lib/run-title.mjs' '.github/scripts/lib/lane-branch.mjs' '.github/scripts/lib/lane-registry.mjs' '.github/lane-registry.json' '.github/scripts/pr-merge/merge-risk-line.mjs' '.github/scripts/pr-merge-risk/input.mjs' '.github/scripts/pr-merge-risk/write-rating.mjs' '.github/actions/report-check-run/posting-run.mjs' '.github/scripts/pr-dispatch-feedback/rerun-ci-status.sh' '.github/scripts/post-merge-demotion-alert/file-demotion-issue.sh' 'scripts/sync-hold-floor.py' '.github/scripts/pr-unblock/address-feedback.mjs' '.github/scripts/pr-unblock/escalation-routes.mjs' '.github/scripts/pr-unblock/escalation-routes.json' '.github/scripts/pr-unblock/gate-source.mjs' '.github/scripts/pr-unblock/thread-scope.mjs' '.github/scripts/lib/retry-fetch.mjs' '.github/scripts/work-resolve-issue/report-outcome.mjs' '.github/scripts/work-resolve-issue/limits.mjs' '.github/scripts/lib/lane-hold-marker.mjs' '.github/scripts/pr-unblock/report-escalation.sh' '.github/scripts/pr-unblock/adjudicate-feedback.mjs' '.github/scripts/pr-unblock/publish-feedback.mjs' '.github/scripts/pr-unblock/resolve-threads.mjs' '.github/scripts/pr-unblock/request-budget.mjs' '.github/scripts/pr-verify/resolve-pr.mjs' '.github/scripts/pr-verify/spec-source.mjs' '.github/scripts/pr-verify/write-verdict.mjs' '.github/scripts/intake-triage/admit.mjs' '.github/scripts/intake-triage/size-split.mjs' '.github/scripts/intake-triage/issue-spec.mjs' '.github/actions/select-trusted-text/select-trusted-text.mjs' 'lib/publish-gate.mjs' '.github/recurring-schedule.json' 'docs/upstream/*' 'scripts/upstream-drift-vendored-report.sh' '.github/scripts/recurring-schedule/file-due.mjs' '.github/scripts/maintenance-monitor-signals/issues.mjs' '.github/scripts/maintenance-scan-architecture/file-findings.mjs' '.github/scripts/maintenance-scan-architecture/model-tools.json' '.github/scripts/maintenance-scan-architecture/gate.mjs' '.github/scripts/maintenance-scan-architecture/lane.mjs' '.github/scripts/maintenance-scan-architecture/prepare-working-tree.sh' '.github/scripts/maintenance-scan-architecture/prompt.md' 'plugins/improvement/lib/state-key.sh' 'plugins/improvement/scripts/filing-plan.mjs' 'plugins/architecture/lib/resolve-convention-home.sh' 'plugins/architecture/lib/read-verification.sh' 'plugins/architecture/lib/default-branch-file.sh' 'plugins/architecture/lib/config-root.sh' 'plugins/architecture/lib/config-cascade.mjs' 'plugins/architecture/lib/yaml-subset.mjs' 'plugins/architecture/skills/improve/scripts/improve-settings.mjs' '.github/scripts/lib/github-rest.mjs' 'plugins/work-items/scripts/charge-words.json' '.github/scripts/pr-unblock/dependency-classify.mjs' '.github/scripts/apply-patch/apply-patch.mjs' '.github/scripts/apply-patch/predicates.mjs' '.github/scripts/apply-patch/protected-paths.mjs' '.github/scripts/apply-patch/cdn-paths.mjs' 'lib/cdn-pins/pins.json' 'lib/cdn-pins/sync.mjs' '.github/scripts/lib/run-main.mjs' '.github/scripts/pr-unblock/fix-ci-context.mjs' '.github/scripts/pr-unblock/feedback-dispatch.mjs' '.github/scripts/pr-unblock/verify-notes.mjs' '.github/scripts/pr-unblock/earlier-fail-notes.mjs' '.github/scripts/pr-unblock/limit-stop.mjs' '.github/scripts/lib/lane-outcome.mjs' '.github/scripts/lib/lane-binding.mjs' '.github/scripts/pr-unblock/lane-record-cache.mjs' '.github/scripts/pr-unblock/dispatch-record.mjs' '.github/scripts/pr-unblock/verify-cap.mjs' '.github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs' '.github/scripts/work-resolve-issue/stop-routes.json' '.github/scripts/work-resolve-issue/stop-routes.mjs' '.github/scripts/work-resolve-issue/known-names.json' '.github/scripts/lib/stop-reason.mjs' '.github/scripts/lib/admission-comment.mjs' '.github/scripts/lib/admission-record.mjs' '.github/scripts/lib/done-evidence.mjs' '.github/scripts/pr-review-main/*' '.github/scripts/diff-chunking/*' 'docs/conventions/instruction-exception-register/*' 'docs/conventions/untrusted-content/*' 'docs/standards/*' 'docs/review/*' 'docs/conventions/work-items.md' '.github/scripts/intake-triage/refine-schema.json' '.github/scripts/plugin-eval/policy-probe-prompt.txt' '.github/scripts/pr-unblock/test-scope.mjs' '.github/scripts/pr-unblock/declare-test-scope.mjs' 'plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py' '.github/workflows/intake-reenter.yml' '.github/workflows/intake-triage.yml' '.github/workflows/maintenance-audit-lane-runs.yml' '.github/workflows/maintenance-measure-skill-edit-pass.yml' '.github/workflows/maintenance-measure-skill-edit.yml' '.github/workflows/maintenance-reconcile-lost-runs.yml' '.github/workflows/maintenance-scan-architecture-find.yml' '.github/workflows/maintenance-scan-architecture.yml' '.github/workflows/maintenance-tidy-code-upkeep.yml' '.github/workflows/post-merge-file-demotion-issues.yml' '.github/workflows/post-merge-test-mutation-leg.yml' '.github/workflows/post-merge-test-mutation.yml' '.github/workflows/pr-dispatch-feedback.yml' '.github/workflows/pr-merge.yml' '.github/workflows/pr-rate-merge-risk-leg.yml' '.github/workflows/pr-rate-merge-risk.yml' '.github/workflows/pr-refine.yml' '.github/workflows/pr-require-checks.yml' '.github/workflows/pr-review-approved.yml' '.github/workflows/pr-review-comment-relay.yml' '.github/workflows/pr-review-hosted.yml' '.github/workflows/pr-review-main-leg.yml' '.github/workflows/pr-review-main.yml' '.github/workflows/pr-review-security-hosted.yml' '.github/workflows/pr-run-activity-read.yml' '.github/workflows/pr-run-activity-write.yml' '.github/workflows/pr-run-plugin-evals-leg.yml' '.github/workflows/pr-run-plugin-evals.yml' '.github/workflows/pr-unblock-dispatch.yml' '.github/workflows/pr-unblock-handoff.yml' '.github/workflows/pr-unblock.yml' '.github/workflows/pr-verify.yml' '.github/workflows/release-generate-dependabot-changelog-fragments.yml' '.github/workflows/release-publish-plugins.yml' '.github/workflows/upstream-apply-changelog.yml' '.github/workflows/work-resolve-issue.yml' '.github/workflows/work-unblock.yml')
             # merge.diff-check.path-holds is false: only Dependabot stays held.
             [ "$AUTHOR_ID" = 49699333 ] || hold_patterns=()
             # END hold-floor hold_patterns

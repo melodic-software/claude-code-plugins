@@ -858,12 +858,7 @@ jobs:
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Report the kill switch
-        if: steps.kill.outputs.proceed != 'true'
-        env:
-          REASON: ${{ steps.kill.outputs.reason }}
-        run: echo "::notice::the lanes kill switch stops this run (reason ${REASON:-unreadable}); nothing checked or merged"
+          stop-notice: "the lanes kill switch stops this run (reason {reason}); nothing checked or merged"
 
       - name: Check who started the run
         id: who
@@ -2008,6 +2003,7 @@ jobs:
           superseded-ok: true
           kill-switch-ok: true
           rate-limit-hold-ok: true
+          pr-not-open-ok: true
 
       - name: Check whether a full run covers the newest lane merge
         id: precheck

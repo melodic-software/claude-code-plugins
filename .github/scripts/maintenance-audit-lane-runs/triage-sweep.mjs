@@ -49,7 +49,7 @@ export function selectCandidates({ issues, now, authorIds, statusLabels = new Ma
   const untriagedOrReady = (i) => {
     if (statusLabels.held?.has(i.number)) return false;
     if (routingLabel((i.labels ?? []).map((l) => l.name ?? ""), routing)) return false;
-    const labels = names(i, statusLabels.get(i.number));
+    const labels = names(i, statusLabels.get(i.number) ?? statusLabels.unlisted?.((i.labels ?? []).map((l) => String(l.name ?? ""))));
     return !labels.some((n) => TRIAGED.test(n)) || bornReady(i, labels);
   };
   return issues
@@ -402,10 +402,9 @@ export async function runSweep({ call, remaining = () => Infinity, repo, serverU
 export async function statusListing({ github, repository, config, trustedActors, issuesByStatus }) {
   if (!config) return new Map();
   const listed = await issuesByStatus(github, repository, config.order, { config, trustedActors });
-  const agentReady = new Set((config.labels["agent-ready"] ?? []).map((name) => name.toLowerCase()));
-  const byField = (i) => ((i.state ?? null) === null ? i.labels.filter((name) => !agentReady.has(name.toLowerCase())) : labelsByField(i.state, i.labels, config));
-  const map = new Map(listed.map((i) => [i.number, byField(i)]));
+  const map = new Map(listed.map((i) => [i.number, labelsByField(i.state ?? null, i.labels, config)]));
   map.held = new Set((listed.held ?? []).map((i) => i.number));
+  map.unlisted = (labels) => labelsByField(null, labels, config);
   return map;
 }
 

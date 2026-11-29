@@ -105,7 +105,8 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
       trustedActors ??= loadTrustedActors(env);
       const { state, setter } = await fieldStatusSetter({ github, repository, number, config, trustedActors });
       const person = (trustedActors?.actors ?? []).some((actor) => actor?.kind === "human" && actor?.id === setter);
-      return { state, personHold: person && HOLD_STATES.includes(state) };
+      const held = HOLD_STATES.includes(state);
+      return { state, held, personHold: person && held };
     } catch (error) {
       throw new StatusWriteError(`#${number}'s Work status field could not be read: ${error?.message ?? error}`, { cause: error });
     }
@@ -113,10 +114,8 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
   const clearStatusLabels = async (number) => {
     const path = `/repos/${repository}/issues/${number}/labels`;
     let names;
-    let holds;
     try {
       const { paginate } = await import("../../scripts/lib/github-client.mjs");
-      ({ HOLD_STATES: holds } = await import("./read-status.mjs"));
       names = (await paginate(github, path)).map((label) => String(label?.name ?? label));
     } catch (error) {
       throw new StatusWriteError(`#${number}'s labels could not be read before its agent-ready write: ${error?.message ?? error}`, { cause: error });
@@ -126,9 +125,6 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
     const stale = [];
     for (const name of names) {
       const one = stateOf(name);
-      if (one !== undefined && holds.includes(one)) {
-        return { outcome: "held", state: one };
-      }
       if (one !== undefined && one !== AGENT_READY) {
         stale.push(name);
       }
@@ -172,10 +168,11 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
     if (failure) {
       throw failure;
     }
-    const fresh = keepHold || Array.isArray(from);
+    const guarded = keepHold || (state === AGENT_READY && config);
+    const fresh = guarded || Array.isArray(from);
     if (fresh) {
       const now = await readField(number);
-      if (keepHold && now.personHold && now.state !== releases) {
+      if (guarded && (state === AGENT_READY ? now.held : now.personHold) && now.state !== releases) {
         return { outcome: "held", state: now.state };
       }
       if (now.state === state) {
@@ -187,11 +184,7 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
     }
     let removed = [];
     if (state === AGENT_READY && config) {
-      const cleared = await clearStatusLabels(number);
-      if (cleared.outcome === "held") {
-        return cleared;
-      }
-      ({ removed } = cleared);
+      ({ removed } = await clearStatusLabels(number));
     }
     const current = fresh ? null : (wrote.get(number) ?? fields?.[String(config?.["field-id"])]?.option);
     let result;
@@ -219,16 +212,13 @@ export async function statusWriter({ env, github, repository, sleep = (ms) => ne
       throw failure;
     }
     const now = await readField(number);
-    if (now.personHold) {
+    if (now.held) {
       return { outcome: "held", state: now.state };
     }
     if (Array.isArray(from) && !from.includes(now.state ?? null)) {
       return { outcome: "moved", state: now.state };
     }
-    const cleared = await clearStatusLabels(number);
-    if (cleared.outcome === "held") {
-      return cleared;
-    }
+    await clearStatusLabels(number);
     try {
       await github("DELETE", `/repos/${repository}/issues/${number}/issue-field-values/${config["field-id"]}`, undefined, FIELD_API);
       await sleep(RESTART_GAP_MS);

@@ -2247,9 +2247,12 @@ jobs:
       && (needs.check-intent.outputs.verdict != ''
       || needs.check-intent-subscription.outputs.verdict != ''
       || needs.check-intent-fallback.outputs.verdict != ''
-      || needs.check-intent.outputs.resolve-reason != ''
-      || needs.check-intent-subscription.outputs.resolve-reason != ''
-      || needs.check-intent-fallback.outputs.resolve-reason != '')
+      || needs.check-intent.outputs.resolve-reason == 'native-baseline'
+      || needs.check-intent-subscription.outputs.resolve-reason == 'native-baseline'
+      || needs.check-intent-fallback.outputs.resolve-reason == 'native-baseline'
+      || needs.check-intent.outputs.resolve-reason == 'already-judged'
+      || needs.check-intent-subscription.outputs.resolve-reason == 'already-judged'
+      || needs.check-intent-fallback.outputs.resolve-reason == 'already-judged')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

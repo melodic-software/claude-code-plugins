@@ -45,7 +45,7 @@ gh pr view <pr_number> -R <owner>/<repo> --json state -q '.state'
 The Monitor watch's `command` is the bundled poll script, run by path; no script body goes inline:
 
 ```bash
-bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>"
+bash "<skill-dir>/scripts/monitor-poll.sh" --pr <N> --checkout "<checkout>" --cache-dir "<plugin-data>/state/monitor-poll"
 ```
 
 The script resolves `OWNER` and `REPO` from `--checkout` as
@@ -56,7 +56,11 @@ its last answer, a `304 Not Modified` replays the cached body, and GitHub does n
 authorized 304 against the primary rate limit
 ([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)),
 so a poll where nothing changed costs nothing. The comment reads keep `since` at the watch's start,
-because a changed query string gets a new ETag. When watching (neither `--snapshot` nor `--verdict`,
+because a changed query string gets a new ETag. With `--cache-dir`, each ETag and the body it
+replays are written together, by a rename, to one file per repository, PR and endpoint, and `since`
+stays at the first watch's start, so a restarted watch, `--snapshot` or `--verdict` run sends
+conditional requests from its first poll. An entry that fails its checksum is read in full. A PR's
+files are deleted once the watch sees it merged or closed, and any file older than 7 days at start. When watching (neither `--snapshot` nor `--verdict`,
 and unless `--no-events` or `MONITOR_POLL_EVENTS=0` is set), the script attaches one background
 `gh event listen` stream before the initial poll, wakes immediately on PR events (coalescing bursts
 into one conditional poll pass and running the review-thread read immediately on a submitted review),

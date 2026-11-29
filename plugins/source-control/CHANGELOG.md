@@ -3,6 +3,30 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.5.2] - 2026-11-29
+
+### Fixed
+
+- `ready` no longer holds a pull request in draft for a verify failure that predates it. `verify-gate.sh run --head <sha> [--base <commit-ish>] [--dir <tree>] -- <command>` runs the gate's command in the PR worktree and records the result itself. With `--base`, a failure is run again in a throwaway worktree at the merge-base, and records `base-fail` only when both runs exit with the same status and fail the same tests: the same sorted list of failing test names, duplicates included, from the output forms the gate reads (TAP, pytest, go, Pester, dotnet, spec reporters, `FAIL: [n] name`, `FAIL <name> (exit N)` compared with its exit; a nameless TAP failure counts as `<unnamed>`). An exit of 128 and above records `fail`. When neither run names a test, the logs must match after normalizing tree paths, shas, `<n>ms`/`<n>s` durations and color codes, and an exit of 2, 126 or 127, or a head log with nothing in it, records `fail`. `check` lets `base-fail` through and prints one line naming the base commit, the failing tests and each test's head and base detail. Without `scripts/check-affected.sh`, `ready` runs the §1.5 commands as named steps that all run and print `FAIL <step> (exit N)`; with it, the gate takes no `--base`, since that script checks only the diff. Anything else records `fail`, and `base-fail` cannot be recorded by hand.
+
+## [17.5.1] - 2026-11-29
+
+### Fixed
+
+- A `SOURCE_CONTROL_GH` that names a missing or non-executable command no longer breaks the scripts that source `lib/gh.sh`: they warn once on stderr and run the `gh` on PATH.
+
+## [17.5.0] - 2026-11-29
+
+### Changed
+
+- babysit-prs' merge policy reads a lane pull request's linked-issue hold from the issue's Work status field when the repository maps `models.issue-status`: a hold label that model maps, such as `needs-human` on the issue, no longer holds the pull request, while labels outside the model, such as `attended`, still do.
+
+## [17.4.0] - 2026-11-29
+
+### Added
+
+- `SOURCE_CONTROL_GH` names the gh command that the PR watch (`monitor-poll.sh`), `check-ready-holds.sh`, `pr-worktree.sh` and `branch-update-signals.sh` run (default `gh`), so a machine can route their reads through a wrapper that logs calls or honors a rate-limit cool-down.
+
 ## [17.3.0] - 2026-11-29
 
 ### Added

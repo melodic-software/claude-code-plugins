@@ -127,10 +127,13 @@ that call no model, so they cost no tokens:
 - *Cache miss*: cache tokens a turn wrote beyond the context growth the next `session.measure`
   reports count as rewritten; past `observer_cache_miss_tokens`, the cause is compaction, idle
   past the cache lifetime (5 minutes, or 60 once a 1-hour cache write is seen; the larger of the
-  gap before the turn and the longest gap between two of its steps), a model switch, or else a
-  prefix change. An account switch is not detected and counts as a prefix change. Compaction and
-  idle misses are recorded, not shown; the first turn of a session, or after `/clear` or a resume,
-  never counts, and each cause is shown once a session.
+  gap before the turn and the longest gap between two of its steps), an account switch, a model
+  switch, or else a prefix change. An account switch is a change in the organization the
+  transcript's latest `credential_org` entry names: at each turn's end the observer reads only the
+  transcript's new lines and compares the id in memory, never recording it; an unreadable
+  transcript leaves the cause a prefix change. Compaction, idle and account-switch misses are
+  recorded, not shown; the first turn of a session, or after `/clear` or a resume, never counts,
+  and each cause is shown once a session.
 - *Slow tool*: `tool.run` times each call; a tool (a Bash command by its first two words) that runs
   past `observer_tool_slow_seconds` `observer_tool_repeat` times is reported once.
 - *Loop*: a tool (keyed the same way) whose call fails `observer_loop_repeat` times in a row with
@@ -153,6 +156,25 @@ rows as a live check's, with a `harness` field naming the check. Each names its 
 this session) or a dedicated session, with a ready `cd '<repo>' && claude -n <name> "<prompt>"`
 command (`Set-Location` on Windows), `<repo>` being the git top level of the project directory. A dedicated-session finding is never auto-sent. `/observer`
 counts harness findings beside the live checks.
+
+**Collision check.** With `observer_collision_check` on (off by default; needs `observer_enabled`),
+each interactive session registers under its own `$.store` key, `peer:<session id>`, holding
+`{ sessionId, root, cwd, updatedAt, files, branches, prs, issues }`. Every session on the machine
+that runs the plugin shares one store, and one key per session means no session rewrites another's
+record. On a main-thread `tool.call` it adds the absolute path a `Write`, `Edit` or `NotebookEdit`
+names, the branch a `git push` names, and the number a `gh pr` or `gh issue` write names. A
+branch is qualified by the repository, and a number by the repository its URL or `-R` names, else
+this one. The repository is the lower-cased `owner/repo` of the main checkout's `origin`, read once
+at session start (the checkout path when `origin` is not on GitHub), so `-R o/r`, a URL and a bare
+number name one item the same way. Each list keeps its newest 100 entries so the store stays under
+its 4 MiB cap. While live checks are on and not paused, it then reads the other `peer:*` keys and
+reports, once per peer and item in this session, an item a live peer also holds. The finding
+names the peer's session id and working directory and the shared item, and offers to message it
+with `SendMessage` or `$.session.send({ to: { sessionId }, text })`; nothing is sent on its own.
+A record not refreshed for 12 hours (a crashed session) is ignored and deleted; a session deletes
+its own record at `session.end`. The pure module `hooks/observer-peers.ts` holds the logic; it calls
+no model and runs no process. It sees only peers that load session-flow with the option on, and
+headless runs never register.
 
 **Backoff.** A finding the person types past `observer_clear_after_prompts` (default 2) times without
 answering clears. Past `observer_ignored_free` (default 2) such findings in a row, the next 1, 2, 4,
@@ -348,6 +370,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_defer_kinds` | `""` | Categories auto-send holds to the turn's end; the repository's `observer.defer_kinds` wins. |
 | `observer_codify_threshold` | `3` | Rule findings across sessions before a codify finding; `0` is off; the repository's `observer.codify_threshold` wins. |
 | `observer_harness_check` | `false` | Run the scripted harness checks (see "Harness checks"); they call no model. |
+| `observer_collision_check` | `false` | Report a file, branch, pull request or issue another live session also touched (see "Collision check"); calls no model and runs one `git remote get-url` at session start. |
 | `observer_hook_log_dir` | `.observability/claude` | Folder of session-telemetry's per-session hook log, absolute or relative to the project. |
 | `observer_hook_p95_ms` | `1000` | Hook p95 latency budget in milliseconds. |
 | `observer_hook_min_runs` | `5` | Runs a hook needs before its p95 is judged. |

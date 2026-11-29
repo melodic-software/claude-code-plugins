@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the ready flip's hold check; every read is a gh call.
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -51,7 +53,7 @@ while (($# > 0)); do
 done
 [[ "$PR" =~ ^[0-9]+$ ]] || die 1 "a pull request number is required (use --help)"
 
-command -v gh >/dev/null 2>&1 || die 5 "gh not found on PATH"
+type -P "${SOURCE_CONTROL_GH:-gh}" >/dev/null 2>&1 || die 5 "${SOURCE_CONTROL_GH:-gh} not found on PATH"
 command -v jq >/dev/null 2>&1 || die 5 "jq not found on PATH"
 
 repo_args=()

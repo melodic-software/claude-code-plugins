@@ -1,5 +1,31 @@
 # Changelog for the PR pipeline convention
 
+## [14.6.2] - 2026-11-29
+
+### Removed
+
+- The advisory `pr-check-managed-files-hosted.yml` copy of the managed-files guard is gone; the guard runs only in the required `check-plugins` job.
+
+## [14.6.1] - 2026-11-29
+
+### Fixed
+
+- `rate-guard.mjs` `classify` is the one reader of whether a GitHub answer is a rate-limit refusal. The new `limitWaitMs` turns its verdict into a wait (Retry-After exactly, the time to `x-ratelimit-reset`, or the fallback), and `classify`'s `secondaryOn429` option reads a 429 whose window is not spent as a secondary limit. `retry-fetch.mjs` (apply-patch, pr-unblock, work-resolve-issue) drops its own 403/429 rules, `SECONDARY_WAIT_MS` and secondary-limit regex for `limitWaitMs`, so it now waits the minute on an abuse-detection 403 and, when Retry-After and a spent window disagree, waits for the later reset rather than resending into the spent window. `reconcile.mjs` and `enable-auto-merge.mjs` read the refusal from `classify` in place of their inline header tests.
+
+## [14.6.0] - 2026-11-29
+
+### Changed
+
+- Every lane reads an issue's status from the Work status field alone. A status label, a hold label included, no longer places or holds an issue: the readers drop every label `models.issue-status` maps and add only the field's state, and an issue with no trusted Work status lists as `needs-triage`, the floor. `sync-status` now writes a hold label a listed human adds to the field, post-triage writes the triage verdict's hold or escalation to the field, and intake re-entry starts on a comment or a Work status field change only. check-wip-cap and label-unblocked no longer list issues by the `agent-ready` or `admission-deferred` label.
+
+- The managed-files guard runs in the required `check-plugins` job right after its checkout, before any repository code; the `check-managed-files` job is gone.
+
+## [14.5.1] - 2026-11-29
+
+### Changed
+
+- pr-verify's `report-status` job runs only for a verdict or a `native-baseline` or `already-judged` resolver reason, the cases its script posts for. Every other skip (such as `not-a-passing-run`, `draft` or `no-single-pr`) now skips the job without a runner instead of starting one to post nothing.
+
 ## [14.5.0] - 2026-11-29
 
 ### Added

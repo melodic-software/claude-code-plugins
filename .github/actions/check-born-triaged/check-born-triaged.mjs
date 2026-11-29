@@ -110,13 +110,7 @@ export async function run({ fetchIssue, list, lanesAppId, statusOf, routing = RO
     }
     result = checkBornTriaged({ issue, list, lanesAppId });
     if (statusOf && (result.reason === "born-triaged" || result.reason === "no-status")) {
-      const number = Number(issue.number);
-      const names = await statusOf(number, labelNames(issue));
-      const labelOnly = names.includes(AGENT_READY) && (await statusOf.unset?.(number));
-      result = checkBornTriaged({ issue, list, lanesAppId, names: labelOnly ? names.filter((name) => name !== AGENT_READY) : names });
-      if (labelOnly && result.reason === "no-status") {
-        result = triage("label-only");
-      }
+      result = checkBornTriaged({ issue, list, lanesAppId, names: await statusOf(Number(issue.number), labelNames(issue)) });
     }
     if (!PENDING.has(result.reason)) {
       return result;

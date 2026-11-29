@@ -158,6 +158,41 @@ expect_both 'eval rm -rf \ blocks (dangling backslash through eval)' 2 --command
 expect_both 'eval "rm -rf" \ blocks' 2 --command 'eval "rm -rf" \'
 expect_both 'eval rm -rf "\\" blocks' 2 --command 'eval rm -rf "\\"'
 expect_both "eval 'rm -rf \\' blocks" 2 --command "eval 'rm -rf \\'"
+expect_both 'eval of a cat here-doc substitution blocks' 2 --command $'eval "$(cat <<\'EOF\'\nrm -rf /\nEOF\n)"'
+expect_both 'eval of an echo substitution blocks' 2 --command "eval \"\$(echo 'rm -rf /')\""
+expect_both 'eval of a backticked echo blocks' 2 --command "eval \"\`echo 'rm -rf /'\`\""
+expect_both 'eval of a printf substitution blocks' 2 --command "eval \"\$(printf 'rm -rf /')\""
+expect_both 'eval of a substitution word joined with operands blocks' 2 --command "eval \"\$(echo rm)\" -rf /"
+expect_both 'eval of a substitution reading a file blocks' 2 --command 'eval "$(cat rm-steps.sh)"'
+expect_both 'eval of a piped substitution blocks' 2 --command "eval \"\$(echo 'rm -rf ./build' | tr b c)\""
+expect_both 'eval of a substitution printing a variable blocks' 2 --command 'eval "$(printf "%s" "$RM_CMD")"'
+expect_both 'eval of an unquoted here-doc that expands blocks' 2 --command $'eval "$(cat <<EOF\n$RM_CMD\nEOF\n)"'
+expect_both 'eval of a here-doc whose trailing newline ends the delete blocks' 2 --command $'eval "$(cat <<\'EOF\'\nrm -rf\nEOF\n)" ~'
+expect_both 'eval of a printf whose trailing newline ends the delete blocks' 2 --command $'eval "$(printf \'rm -rf\\n\')" ~'
+expect_both 'eval of a cat here-doc after a redirect-only here-doc blocks' 2 --command $'eval "$(<<\'A\'\necho hi\nA\ncat <<\'B\'\nrm -rf /\nB\n)"'
+expect_both 'eval of an echo with a brace expansion blocks' 2 --command 'eval "$(echo x{\;,}rm -rf /\*)"'
+guard_invoke --command 'eval "$(cat rm-steps.sh)"'
+assert_exit 'eval of an unreadable substitution exits 2' 2 "$GUARD_RC"
+assert_contains 'the refusal names eval of a substitution' "$GUARD_ERR" 'eval runs the output of a command substitution'
+expect_both 'eval of an echo substitution of a harmless command allowed (no delete keyword)' 0 --command "eval \"\$(echo 'ls /tmp')\""
+expect_both 'eval of an echo substitution of an ordinary delete blocks' 2 --command "eval \"\$(echo 'rm -rf ./build')\""
+expect_both 'eval of a cat here-doc of an ordinary delete blocks' 2 --command $'eval "$(cat <<\'EOF\'\nrm -rf ./build\nEOF\n)"'
+expect_both 'eval of a substitution inside a longer word blocks' 2 --command 'eval "$(echo rm) -rf /"'
+expect_both 'eval beside an arithmetic expansion blocks' 2 --command 'eval "rm -rf ./build$((1))"'
+expect_both 'eval of a $(( ) ) command substitution blocks' 2 --command "eval \"\$((echo 'rm -rf /') )\""
+expect_both 'eval of a $(( ) ) here-doc substitution blocks' 2 --command $'eval "$((cat <<\'EOF\'\nrm -rf /\nEOF\n) )"'
+expect_both 'eval of a single-quoted echo substitution blocks' 2 --command "eval '\$(echo rm -rf /)'"
+expect_both 'eval of a single-quoted echo substitution of an ordinary delete blocks' 2 --command "eval '\$(echo rm -rf ./build)'"
+# portability-ok: echo -e is the guarded command text under test, not run by this script
+expect_both 'eval of a single-quoted echo -e whose escape splits the delete blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(echo -e \"rm -rf \\n/etc\")'"
+# portability-ok: echo -e is the guarded command text under test, not run by this script
+expect_both 'eval of a single-quoted echo -e of escaped quotes blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(echo -e \\\"rm -rf \\\\n/etc\\\")'"
+expect_both 'eval of a single-quoted printf whose newline splits the delete blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(printf \"rm -rf\\n/etc\")'"
+expect_both 'eval of a single-quoted echo whose # is a field, not a comment, blocks' 2 --command "eval '\$(echo rm -rf \"#\" /c)'"
+expect_both 'eval of a single-quoted echo whose quoted blank splits an operand blocks' 2 "${RDT_CWD[@]}" --command "eval '\$(echo rm -rf \\\"a /opt/x b\\\")'"
+guard_invoke --command "eval '\$(cat rm-steps.sh)'"
+assert_exit 'eval of a single-quoted unreadable substitution exits 2' 2 "$GUARD_RC"
+assert_contains 'the single-quoted refusal names eval of a substitution' "$GUARD_ERR" 'eval runs the output of a command substitution'
 
 expect_both 'bash -c rm -rf / blocks' 2 --command 'bash -c "rm -rf /"'
 expect_both 'sh -c rm -rf / blocks' 2 --command "sh -c 'rm -rf /'"
@@ -638,6 +673,7 @@ expect_both 'unset suffixed: a name set in a bash -c program allowed' 0 "${RDT_C
 expect_both 'bare variable: "${X:?}/*" allowed' 0 --command 'rm -rf "${X:?}/*"'
 expect_both 'bare variable: "${X:?}/*" allowed with a cwd' 0 "${RDT_CWD[@]}" --command 'rm -rf "${X:?}/*"'
 expect_both 'bare variable: "$X/build" allowed with a cwd' 0 "${RDT_CWD[@]}" --command 'rm -rf "$X/build"'
+# portability-ok: mktemp -d is the guarded command text under test, not run by this script
 expect_both 'partial expansion: mktemp value allowed' 0 "${RDT_CWD[@]}" --command 'd="$(mktemp -d)" && touch "$d/a" && rm -rf "${d:?}/a"'
 expect_both 'partial expansion: loop variable allowed' 0 "${RDT_CWD[@]}" --command 'for d in a b; do rm -rf "/tmp/rdt-pin/$d"; done'
 expect_both 'partial expansion: value set after another command allowed' 0 "${RDT_CWD[@]}" --command 'mkdir -p out && S=/tmp/rdt-pin; rm -rf "$S/x"'

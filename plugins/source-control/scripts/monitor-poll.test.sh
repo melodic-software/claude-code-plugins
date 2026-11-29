@@ -28,7 +28,7 @@ mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
 cp -p "$SRC" "$SCRIPT_DIR/../skills/pull-request/scripts/target-repo.sh" \
   "$SCRIPT_DIR/../skills/pull-request/scripts/pr-verify-run.jq" "$PLUGIN/skills/pull-request/scripts/"
 export MP_FIXTURES="$SCRIPT_DIR/fixtures/monitor-poll"
-cp -p "$SCRIPT_DIR/../lib/github-remote.sh" "$PLUGIN/lib/"
+cp -p "$SCRIPT_DIR/../lib/github-remote.sh" "$SCRIPT_DIR/../lib/gh.sh" "$PLUGIN/lib/"
 POLL="$PLUGIN/skills/pull-request/scripts/monitor-poll.sh"
 
 cat >"$BIN/gh" <<'STUB'
@@ -508,6 +508,19 @@ assert_contains "--verdict: says the base branch runs no pr-verify" "$(run_poll 
 assert_eq "poll script runs no rm" "" "$(grep -nE '(^|[^[:alnum:]_-])rm([^[:alnum:]_-]|$)' "$SRC")"
 assert_eq "poll script makes no temp file" "" "$(grep -n 'mktemp' "$SRC")"
 
+SEAM="$TEST_TMPDIR/seam"
+mkdir -p "$SEAM/path" "$SEAM/fx"
+cp -p "$BIN/gh" "$SEAM/gh-on-seam"
+printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM/path/gh"
+chmod +x "$SEAM/path/gh"
+runs_json a >"$SEAM/fx/checks.1"
+echo 9 >"$SEAM/fx/merged_at"
+(cd "$TEST_TMPDIR" && FX="$SEAM/fx" TMPDIR="$POLL_TMP" PATH="$SEAM/path:$PATH" SOURCE_CONTROL_GH="$SEAM/gh-on-seam" \
+  timeout 60 bash "$POLL" --pr 7 --repo owner/repo --snapshot "$SEAM/snap" >/dev/null 2>&1)
+assert_exit "SOURCE_CONTROL_GH: the snapshot is read while the gh on PATH fails" 0 "$?"
+assert_contains "SOURCE_CONTROL_GH: the named gh answered the PR read" "$(cat "$SEAM/fx/calls" 2>/dev/null)" "repos/owner/repo/pulls/7"
+assert_contains "SOURCE_CONTROL_GH: the snapshot holds the named gh's check" "$(cat "$SEAM/snap" 2>/dev/null)" "a: pass"
+
 FX5="$TEST_TMPDIR/fx5"
 mkdir -p "$FX5"
 runs_json a >"$FX5/checks.1"
@@ -531,6 +544,68 @@ assert_eq "stopped watch: it exits within 5s of TERM" "gone" "$(kill -0 "$pid5" 
 kill -0 "$pid5" 2>/dev/null && kill -KILL "$pid5" 2>/dev/null
 wait "$pid5" 2>/dev/null
 
+CACHE="$TEST_TMPDIR/etag-cache"
+PR_CACHE="$CACHE/owner+repo+7"
+FXC="$TEST_TMPDIR/fx-cache"
+mkdir -p "$FXC"
+for n in 1 2 3 4 5; do runs_json a >"$FXC/checks.$n"; done
+echo 9 >"$FXC/merged_at"
+mkdir -p "$CACHE/other+repo+3"
+touch "$CACHE/other+repo+3/pulls_3"
+touch -t 202001010000 "$CACHE/other+repo+3/pulls_old"
+run_poll "$FXC" --snapshot "$TEST_TMPDIR/snap-c1" --cache-dir "$CACHE" >/dev/null
+assert_contains "cache, cold start: the PR read is answered in full" "$(awk '$1 == 1 { print $2, $3 }' "$FXC/calls")" "200 repos/owner/repo/pulls/7"
+assert_eq "cache, prune at start: a file older than 7 days is deleted" "absent" \
+  "$([[ -e "$CACHE/other+repo+3/pulls_old" ]] && echo present || echo absent)"
+assert_eq "cache, prune at start: a recent file of another PR is kept" "present" \
+  "$([[ -e "$CACHE/other+repo+3/pulls_3" ]] && echo present || echo absent)"
+run_poll "$FXC" --snapshot "$TEST_TMPDIR/snap-c2" --cache-dir "$CACHE" >/dev/null
+assert_eq "cache, restart: no read of the second process is answered in full" "" "$(awk '$1 == 2 && $2 != 304' "$FXC/calls")"
+assert_contains "cache, restart: the PR read is answered 304" "$(awk '$1 == 2 { print $2, $3 }' "$FXC/calls")" "304 repos/owner/repo/pulls/7"
+assert_eq "cache, restart: the snapshot replayed from the cache matches the one read in full" \
+  "$(cat "$TEST_TMPDIR/snap-c1")" "$(cat "$TEST_TMPDIR/snap-c2" 2>/dev/null)"
+
+printf 'tampered' >>"$PR_CACHE/pulls_7"
+head -n 2 "$PR_CACHE/commits_sha1_check-runs_per_page_100" >"$TEST_TMPDIR/truncated"
+mv "$TEST_TMPDIR/truncated" "$PR_CACHE/commits_sha1_check-runs_per_page_100"
+err_c=$( (cd "$TEST_TMPDIR" && FX="$FXC" TMPDIR="$POLL_TMP" PATH="$BIN:$PATH" timeout 60 bash "$POLL" --pr 7 --interval 0 \
+  --checkout "$CHECKOUT" --snapshot "$TEST_TMPDIR/snap-c3" --cache-dir "$CACHE" 2>&1 >/dev/null))
+assert_contains "cache, corrupt body: the PR read falls back to a full answer" "$(awk '$1 == 3 { print $2, $3 }' "$FXC/calls")" "200 repos/owner/repo/pulls/7"
+assert_contains "cache, truncated file: the checks read falls back to a full answer" "$(awk '$1 == 3 { print $2, $3 }' "$FXC/calls")" \
+  "200 repos/owner/repo/commits/sha1/check-runs?per_page=100"
+assert_contains "cache, corrupt entry: stderr names the file read unconditionally" "$err_c" "$PR_CACHE/pulls_7"
+assert_eq "cache, corrupt entry: the snapshot still matches the one read in full" \
+  "$(cat "$TEST_TMPDIR/snap-c1")" "$(cat "$TEST_TMPDIR/snap-c3" 2>/dev/null)"
+run_poll "$FXC" --snapshot "$TEST_TMPDIR/snap-c4" --cache-dir "$CACHE" >/dev/null
+assert_eq "cache, after a fallback: the rewritten entries answer 304 again" "" "$(awk '$1 == 4 && $2 != 304' "$FXC/calls")"
+
+echo 5 >"$FXC/merged_at"
+assert_eq "cache, before the merge: the PR's cache directory exists" "present" "$([[ -d "$PR_CACHE" ]] && echo present || echo absent)"
+outc=$(run_poll "$FXC" --cache-dir "$CACHE")
+assert_contains "cache, merged PR: the watch completes" "$outc" "PR #7 MERGED — watch complete"
+assert_eq "cache, merged PR: its cache directory is deleted" "absent" "$([[ -e "$PR_CACHE" ]] && echo present || echo absent)"
+assert_eq "cache, merged PR: another PR's cache is kept" "present" \
+  "$([[ -e "$CACHE/other+repo+3/pulls_3" ]] && echo present || echo absent)"
+
+FXR="$TEST_TMPDIR/fx-cache-comments"
+mkdir -p "$FXR"
+for n in 1 2 3 4 5 6; do runs_json a >"$FXR/checks.$n"; done
+touch "$FXR/paged"
+echo 2 >"$FXR/comment_at"
+echo 3 >"$FXR/comment2_at"
+echo 6 >"$FXR/merged_at"
+outr1=$(run_poll "$FXR" --once --cache-dir "$CACHE")
+assert_eq "cache, comments, run 1: the comment that lands is printed once" "1" "$(grep -c '^COMMENT bot: hello$' <<<"$outr1")"
+sleep 1
+outr2=$(run_poll "$FXR" --cache-dir "$CACHE")
+assert_eq "cache, comments, run 2: on its first poll, the unchanged page holding run 1's comment is answered 304" "304" \
+  "$(awk '$1 == 3 && $3 ~ /issues\/7\/comments/ && $3 !~ /page=2/ { print $2 }' "$FXR/calls")"
+assert_eq "cache, comments, run 2: on its first poll, the unchanged inline-comment read is answered 304" "304" \
+  "$(awk '$1 == 3 && $3 ~ /pulls\/7\/comments/ { print $2 }' "$FXR/calls")"
+assert_eq "cache, comments, run 2: a comment landing on its first poll is printed once" "1" \
+  "$(grep -c '^COMMENT bot: page two$' <<<"$outr2")"
+assert_not_contains "cache, comments, run 2: run 1's comment, replayed from the cache, is not printed again" "$outr2" "COMMENT bot: hello"
+
 SKILL_DOC="$SCRIPT_DIR/../skills/pull-request/reference/monitor.md"
 PROVIDER_DOC="$SCRIPT_DIR/../reference/providers/github/pull-request/monitor.md"
 skill_cmd=$(sed -n 's/^[[:space:]]*command: //p' "$SKILL_DOC")
@@ -549,6 +624,7 @@ for doc in skill provider; do
   cmd=${cmd//<skill-dir>/$PLUGIN/skills/pull-request}
   cmd=${cmd//<checkout>/$CHECKOUT}
   cmd=${cmd//<N>/7}
+  cmd=${cmd//<plugin-data>/$TEST_TMPDIR/plugin-data-$doc}
   read -ra argv <<<"${cmd//\"/}"
   FXD="$TEST_TMPDIR/fx-doc-$doc"
   mkdir -p "$FXD"
@@ -559,6 +635,8 @@ for doc in skill provider; do
     timeout 60 "${argv[@]}" --interval 0 2>/dev/null)"
   assert_eq "$doc doc: the documented watch emits b once" "1" "$(grep -c '^b: pass$' <<<"$outd")"
   assert_contains "$doc doc: the documented watch completes" "$outd" "PR #7 MERGED — watch complete"
+  assert_eq "$doc doc: the documented watch keeps its ETag cache under the plugin data directory" "present" \
+    "$([[ -d "$TEST_TMPDIR/plugin-data-$doc/state/monitor-poll" ]] && echo present || echo absent)"
 done
 
 assert_eq "poll script leaves no temp file behind" "" "$(find "$POLL_TMP" -mindepth 1)"

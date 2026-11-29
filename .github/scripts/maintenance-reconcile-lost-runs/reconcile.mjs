@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { writeOutputs } from "../../actions/check-kill-switch/check-kill-switch.mjs";
 import { deferResets } from "../../actions/check-kill-switch/stop-record.mjs";
 import { createGitHub, paginate } from "../lib/github-client.mjs";
+import { classify as classifyAnswer, SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { listChangedAt } from "../lib/trusted-actors.mjs";
 import { callers, jobNames, laneJob } from "../lib/lane-registry.mjs";
 import { annotationsPath, firstAttemptJobsPath, graphqlCall, isObject, jobsKey, serveFirstAttemptJobs, slimJob } from "../lib/run-jobs.mjs";
@@ -54,7 +55,6 @@ export const GATED_REVIEWS = new Set(REVIEW_SWITCHES.keys());
 export const CI_WORKFLOWS = new Set([
   ".github/workflows/pr-require-checks.yml",
   ".github/workflows/pr-test-platforms.yml",
-  ".github/workflows/pr-check-managed-files-hosted.yml",
   ...GATED_REVIEWS,
 ]);
 export const GATE_JOBS = new Set([...GATED_REVIEWS].flatMap((path) => jobNames(path.slice(".github/workflows/".length), "check-kill-switch")));
@@ -159,7 +159,8 @@ const carriedPassesEntry = (e) =>
   e.runs.every((r) => Number.isSafeInteger(r?.id) && r.id > 0 && isTime(r.started_at));
 
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
-export const waitingReview = (e) => positiveId(e?.checksRunId) && positiveId(e.reviewRunId) && positiveId(e.pr) && SHA.test(e.head ?? "") && GATED_REVIEWS.has(e.path);
+export const waitingReview = (e) =>
+  positiveId(e?.checksRunId) && positiveId(e.reviewRunId) && positiveId(e.pr) && SHA.test(e.head ?? "") && GATED_REVIEWS.has(e.path) && (e.deferred === undefined || e.deferred === true);
 
 export function parseSettled(text, repo) {
   const data = JSON.parse(text);
@@ -792,6 +793,8 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
   const keepJobs = new Map();
   const keepPasses = [];
   const waiting = [];
+  const overflow = [];
+  const checksOf = new Map();
   const prefetchedReads = new Map();
   const batches = { failed: false };
   const send = call;
@@ -959,7 +962,13 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
         }
         set.push({ kind: "infra", pr: pull.number, id: r.id, path: r.path, conclusion: "failure (infra only)", attempt: r.run_attempt, head: pull.head.sha });
       }
-      const headReviews = () => stoppedReviews({ call, repo, own, pull, env, now, readJobs, say, waitReset, gateHold });
+      const headReviews = async () => {
+        const found = await stoppedReviews({ call, repo, own, pull, env, now, readJobs, say, waitReset, gateHold });
+        if (positiveId(checks?.id)) {
+          found.forEach((item) => checksOf.set(item.id, checks.id));
+        }
+        return found;
+      };
       if (set.length === 0 && isRedChecks(checks)) {
         const status = onlyAggregateFailed(tested.find((t) => t?.run?.id === checks.id)?.jobs ?? (await readJobs(checks)));
         const notes = status && (status.annotations ?? (await call("GET", annotationsPath(repo, status.id))));
@@ -1363,6 +1372,11 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     if (band.length > deferRoom) {
       deferred += 1;
       say(`${what}: its deferred ${band.some(isReview) ? "reviews wait" : "run waits"}, only ${deferRoom} of ${DEFER_MAX} recovery places left this pass`);
+      overflow.push(
+        ...band
+          .filter((item) => isReview(item) && checksOf.has(item.id))
+          .map((item) => ({ checksRunId: checksOf.get(item.id), reviewRunId: item.id, pr: item.pr, head: item.head, path: item.path, deferred: true })),
+      );
     } else {
       items.push(...band);
       deferRoom -= band.length;
@@ -1415,7 +1429,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     heldSince,
     jobs: [...keepJobs.values()],
     passes: [...new Map(keepPasses.map((e) => [passesKey(e.pr, e.head), e])).values()],
-    waiting: waiting.filter((w) => !selected.has(w.reviewRunId)),
+    waiting: [...waiting.filter((w) => !selected.has(w.reviewRunId)), ...overflow],
   };
 }
 
@@ -1530,9 +1544,7 @@ export async function main({ env = process.env, github, fetchStatus: readStatus 
       try {
         return await github(...args);
       } catch (error) {
-        const limited =
-          error?.status === 429 ||
-          (error?.status === 403 && (last?.headers?.get("x-ratelimit-remaining") === "0" || last?.headers?.has("retry-after")));
+        const limited = SIGNALS.statuses.includes(error?.status) && classifyAnswer({ url: last?.url, status: error.status, headers: last?.headers, body: null }).latched;
         throw limited ? new RateLimited(`rate limited at ${args[0]} ${args[1]}`) : error;
       }
     };

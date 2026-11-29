@@ -84,6 +84,7 @@ and a read lane's broker check, while one exists.
 | `defer-job` | empty | With `defer`, the job's horizon key suffix: `defer-run-minutes-<defer-job>`, else `defer-run-minutes` |
 | `resolved-config` | empty | With `defer`, a JSON file whose `limits.api` overrides `rate-limits.json` |
 | `wait-seconds` | empty | With `budget`, a budget stop whose reset is within this many seconds waits for it and reads once more |
+| `stop-notice` | empty | The `::notice::` line a stop writes; `{why}`, `{reason}` and `{cause}` are filled from the stop |
 | `token` | `${{ github.token }}` | The token whose GET /rate_limit answer is the budget reading |
 
 Set `budget: "true"` only on a gate that starts new work: the read runner's `check-broker` on the
@@ -121,8 +122,12 @@ and fails on one it does not know.
 | `cause` | `ok`, `switch` (a switch stops), `budget` or `defer` |
 | `reset` | on a budget or defer stop, the epoch second the reading's window resets; otherwise empty |
 
-The step always exits 0. A stopped lane is an expected outcome, not a failure. A step that
-reports the stop prints `cause` beside `reason`, so a budget stop is not read as a switch.
+The step always exits 0. A stopped lane is an expected outcome, not a failure. A lane reports its
+stop through `stop-notice` rather than a step of its own. `{why}` reads "the GITHUB_TOKEN budget is
+low until <reset> (epoch seconds), which stops" on a budget stop and "the lanes kill switch stops"
+otherwise, so a budget stop is not read as a switch. A lane keeps its own report step only where
+that step does more than print: pr-verify's fails the job at `Report the kill switch`, the step
+the lost-run reconciler keys its re-run on, and the review lanes' steps also read their own switch.
 
 Every stop also logs one stop record, a notice whose title is `stop-record` and whose message is
 JSON: `{"pool":"core","cause":"defer","reset":1800000000}` for a budget or defer stop,

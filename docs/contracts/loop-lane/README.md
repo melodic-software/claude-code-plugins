@@ -579,7 +579,10 @@ real-time deadline. A hold that lands after the merge is not a hold.
   record at the head, the same step also removes it when, for every plugin whose skill, agent or
   context text the PR changes (or, when it changes none, every plugin it changes), the newest compare run naming this PR, its head and that plugin as
   its target reads back the same way but ran its `Compare Cannot Start: <cause>` job to success
-  instead, the run's own record that compare mode refused the PR (`compare-refused`);
+  instead, the run's own record that compare mode refused the PR (`compare-refused`) or that every
+  deterministic case in the plugin's whole suite needs a tool compare mode does not grant
+  (`compare-tool-not-granted`; a run whose selected cases alone need one records
+  `compare-selection-not-granted`, which releases nothing);
   its comment carries `<!-- eval-hold-released head=<sha> cannot-start=<cause> run=<run ids> -->`,
   and the PR merges first and owes the default-branch run in
   [evals.md](../../review/evals.md#where-and-on-what). A missing record alone releases nothing.
@@ -899,8 +902,8 @@ additionally requires the frontier-tier subagent to be a **fresh context sharing
 history with whatever produced or previously reviewed the PR**: not a continuation of the PR-authoring
 session, and not the same subagent instance that already replied on the thread being resolved. A
 same-context or self-continuation dispatch does not satisfy this requirement even at the frontier
-tier. The point of the tier is capability, while the point of this rule is that the resolution is a
-genuinely independent second opinion, not the original author or reviewer re-affirming itself.
+tier. The point of the tier is capability, while the point of this rule is that the resolution is an
+independent second opinion, not the original author or reviewer re-affirming itself.
 
 **Where independence stops is a decision, not an omission.** The fresh-context requirement above is
 the *only* one this contract imposes, and there is deliberately **no** routine per-cycle independent

@@ -267,9 +267,10 @@ RUNS_BEFORE=$(gh run list --commit "$HEAD_SHA" --event pull_request -L 100 \
 
 The two head tests exit 1 when the PR's head on GitHub is not `HEAD_SHA`: the wait never saw it
 match, or it moved since. Report the head GitHub returned and leave the PR a draft.
-`verify-gate.sh check` exits 0 only when the record that ends 2.5.3 holds `pass`, or `skipped`,
-when `--skip` removed `verify` or `pre_ready` disabled it, for exactly `HEAD_SHA`; exit 3 is a
-recorded failure and exit 2 a missing or unreadable result.
+`verify-gate.sh check` exits 0 only when the record that ends 2.5.3 holds `pass`, `base-fail`
+(the same failures on the base, printed as one line for the report), or `skipped`, when `--skip`
+removed `verify` or `pre_ready` disabled it, for exactly `HEAD_SHA`; exit 3 is a recorded failure
+and exit 2 a missing or unreadable result.
 The `&&` keeps the refusal and the flip in one command, so a refused check cannot be followed by
 the flip. `gh pr ready` takes no expected head, so a push landing between the last head read and
 the flip is not caught. The `&&` does not cover the cloud-session routes below: before either, run

@@ -97,7 +97,7 @@ let root;
 let base;
 let resolved;
 
-const PATCH_RULE_FILES = [".github/scripts/apply-patch", ".github/scripts/pr-merge/merge-holds.mjs", ".github/scripts/pr-unblock/dependency-classify.mjs", ".github/scripts/pr-unblock/thread-scope.mjs", ".github/scripts/pr-unblock/test-scope.mjs", ".github/scripts/pr-unblock/escalation-routes.mjs", ".github/scripts/pr-unblock/escalation-routes.json", ".github/scripts/lib/retry-fetch.mjs", ".github/scripts/lib/run-main.mjs", ".github/scripts/lib/lane-branch.mjs", ".github/actions/resolve-config/patch-rules.json"];
+const PATCH_RULE_FILES = [".github/scripts/apply-patch", ".github/scripts/pr-merge/merge-holds.mjs", ".github/scripts/pr-unblock/dependency-classify.mjs", ".github/scripts/pr-unblock/thread-scope.mjs", ".github/scripts/pr-unblock/test-scope.mjs", ".github/scripts/pr-unblock/escalation-routes.mjs", ".github/scripts/pr-unblock/escalation-routes.json", ".github/scripts/lib/retry-fetch.mjs", ".github/actions/log-api-budget/rate-guard.mjs", ".github/scripts/lib/run-main.mjs", ".github/scripts/lib/lane-branch.mjs", ".github/actions/resolve-config/patch-rules.json"];
 function copyPatchRules(dir) {
   for (const file of PATCH_RULE_FILES) cpSync(path.join(REPO_ROOT, file), path.join(dir, file), { recursive: true });
 }

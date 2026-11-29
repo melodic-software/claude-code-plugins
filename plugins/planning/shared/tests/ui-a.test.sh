@@ -8,4 +8,5 @@
 # test-scope: plugins/planning/shared/cfdns.py plugins/planning/shared/detached.py plugins/planning/shared/liveserve.py
 # test-scope: plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
 # test-scope: plugins/planning/shared/tests/fixtures/fake-cloudflared.sh plugins/planning/shared/tests/fixtures/live_stub_server.py
+# test-scope: plugins/planning/lib/branding_helper.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/reference/html-tokens.css
 exec bash "$(dirname "${BASH_SOURCE[0]}")/ui-run.sh" a

@@ -354,6 +354,7 @@ jobs:
           DIR: .base/plugins/${{ inputs.plugin }}
           CASE: ${{ inputs.case }}
           CASES: ${{ inputs.cases }}
+          COMPARE: ${{ inputs.lane == 'eval-compare' }}
         run: |
           read -ra cases <<<"$CASES"
           if [ -n "$CASE" ] && [ "${#cases[@]}" -gt 0 ]; then
@@ -365,6 +366,9 @@ jobs:
           stage_args=()
           if [ "${#cases[@]}" -gt 0 ]; then
             stage_args=(--cases "$CASES")
+          fi
+          if [ "$COMPARE" = true ]; then
+            stage_args+=(--read-only)
           fi
           split=$(node .base/.github/scripts/plugin-eval/deterministic-suite.mjs "$DIR" evals-deterministic "${stage_args[@]}")
           echo "$split"

@@ -25,6 +25,7 @@ Plan the pr-require-checks.yml test lanes and pr-test-platforms.yml jobs from th
   scripts/plan-test-lanes.sh                 the whole tree
   scripts/plan-test-lanes.sh --base <ref>    the change since the merge base with <ref>
   scripts/plan-test-lanes.sh -- <path>...    the change made of these paths
+  --trace-legs <n>                           give the bash lane at least n legs, one per selection-trace shard
 
 Prints key=value lines for $GITHUB_OUTPUT on stdout and a summary on stderr.
 Exit: 0 planned; 2 usage, a failed selector or listing, or a selected suite no lane runs.
@@ -38,12 +39,18 @@ die() {
 
 base=""
 given=0
+trace_legs=0
 declare -a changed=()
 while (($# > 0)); do
   case "$1" in
   --base)
     [[ $# -ge 2 && -n "$2" ]] || usage
     base="$2"
+    shift 2
+    ;;
+  --trace-legs)
+    [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || usage
+    trace_legs=$((10#$2))
     shift 2
     ;;
   --)
@@ -168,7 +175,7 @@ declare -A OUTSIDE_TRIGGERS=(
   [.github/scripts/upstream-apply-changelog]=".github/workflows/upstream-apply-changelog.yml .github/scripts/lib/"
   [.github/scripts/pr-review-main]=".github/workflows/pr-review-main.yml .github/workflows/pr-review-main-leg.yml .github/scripts/lib/"
   [.github/scripts/pr-merge-risk]=".github/workflows/pr-rate-merge-risk.yml .github/workflows/pr-rate-merge-risk-leg.yml .github/scripts/lib/"
-  [.github/scripts/post-merge-test-mutation]=".github/workflows/post-merge-test-mutation.yml .github/scripts/lib/"
+  [.github/scripts/post-merge-test-mutation]=".github/workflows/post-merge-test-mutation.yml .github/workflows/post-merge-test-mutation-leg.yml .github/scripts/lib/"
   [.github/scripts/plugin-eval]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/maintenance-measure-skill-edit-pass.yml .github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
   [.github/scripts/maintenance-audit-lane-runs]=".github/workflows/maintenance-audit-lane-runs.yml .github/scripts/lib/"
   [.github/scripts/maintenance-measure-skill-edit]=".github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
@@ -285,7 +292,7 @@ while read -r pkg owner trigger; do
 done <<<"$packages"
 
 pack() {
-  local lane="$1" budget="$2" cap="$3" force="$4" workers="$5" list="$6" serial="${7:-/dev/null}"
+  local lane="$1" budget="$2" cap="$3" force="$4" workers="$5" list="$6" serial="${7:-/dev/null}" least="${8:-0}"
   local runner
   case "$lane" in
     python) runner='(^|/)test_[^/]*[.]py$' ;;
@@ -307,7 +314,7 @@ pack() {
     }' \
     "$SECONDS_LIST" "$serial" "$list" |
     LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2,2 |
-    awk -F '\t' -v lane="$lane" -v budget="$budget" -v cap="$cap" -v force="$force" -v workers="$workers" -v coinstall="$coinstall" '
+    awk -F '\t' -v lane="$lane" -v budget="$budget" -v cap="$cap" -v force="$force" -v workers="$workers" -v coinstall="$coinstall" -v least="$least" '
       function est(l) { return load[l] + top[l] * (workers - 1) / workers }
       function need(p,   s) {
         s = ""
@@ -368,20 +375,25 @@ pack() {
       }
       END {
         if (bad) exit 2
-        if (n == 0) {
+        if (n == 0 && least < 1) {
           printf "%s=false\n%s_legs=[0]\n%s_plan={}\n%s_needs={}\n", lane, lane, lane, lane
           printf "%s: nothing selected\n", lane > "/dev/stderr"
           exit 0
         }
         nt = split("animation inventory duckdb visualcheck browser lefthook demovideo mediarender", toolchain, " ")
-        legs = int((total + budget - 1) / budget)
-        if (force || legs > cap) legs = cap
-        if (legs > n) legs = n
-        if (legs < 1) legs = 1
-        # The budget sets a critical path; the fewest legs that keep it are the plan.
-        assign(legs); limit = critical(legs)
-        for (l = 1; l < legs; l++) if (critical(assign(l)) <= limit) { legs = l; break }
-        assign(legs)
+        legs = 0
+        if (n) {
+          legs = int((total + budget - 1) / budget)
+          if (force || legs > cap) legs = cap
+          if (legs > n) legs = n
+          if (legs < 1) legs = 1
+          # The budget sets a critical path; the fewest legs that keep it are the plan.
+          assign(legs); limit = critical(legs)
+          for (l = 1; l < legs; l++) if (critical(assign(l)) <= limit) { legs = l; break }
+          assign(legs)
+        }
+        # Legs past the planned ones run no suite: they exist for --trace-legs.
+        if (legs < least) legs = least
         legsj = ""; planj = ""; needsj = ""; loads = ""
         for (l = 0; l < legs; l++) {
           s = ""
@@ -390,14 +402,14 @@ pack() {
           legsj = legsj (l ? "," : "") l
           planj = planj (l ? "," : "") "\"" l "\":[" items[l] "]"
           needsj = needsj (l ? "," : "") "\"" l "\":\"" s "\""
-          loads = loads (l ? " " : "") load[l] "s/" cnt[l]
+          loads = loads (l ? " " : "") (load[l] + 0) "s/" (cnt[l] + 0)
         }
         printf "%s=true\n%s_legs=[%s]\n%s_plan={%s}\n%s_needs={%s}\n", lane, lane, legsj, lane, planj, lane, needsj
         printf "%s: %d suite(s), %d suite-seconds, %d leg(s): %s\n", lane, n, total, legs, loads > "/dev/stderr"
       }' || die "planning the $lane legs failed"
 }
 
-pack bash 120 12 "$whole" 3 "$WORK/bash" scripts/run-plugin-tests-serial.txt
+pack bash 120 12 "$whole" 3 "$WORK/bash" scripts/run-plugin-tests-serial.txt "$trace_legs"
 pack python 180 9 0 1 "$WORK/python"
 tr ' ' '\n' <<<"$node_packages" | grep . >"$WORK/node"
 pack node 140 8 0 1 "$WORK/node"

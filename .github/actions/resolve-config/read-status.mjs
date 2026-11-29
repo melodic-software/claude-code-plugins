@@ -23,17 +23,13 @@ export const carried = (labels, names) => names.find((name) => labels.includes(n
 export const isStatusLabel = (name) => fold(name).startsWith("status:") || HOLD_NAMES.has(fold(name));
 
 export function statusLabels(state, names, config) {
-  if (state === null || state === undefined || !config) {
+  if (!config) {
     return names;
   }
-  const queue = new Set(
-    Object.keys(config.labels)
-      .filter((one) => !HOLD_STATES.includes(one))
-      .flatMap((one) => config.labels[one].map(fold)),
-  );
-  const kept = names.filter((name) => !queue.has(fold(name)));
-  const label = config.labels[state]?.[0];
-  return label === undefined || kept.some((name) => fold(name) === fold(label)) ? kept : [...kept, label];
+  const mapped = new Set(Object.values(config.labels).flatMap((labels) => labels.map(fold)));
+  const kept = names.filter((name) => !mapped.has(fold(name)));
+  const label = state === null || state === undefined ? undefined : config.labels[state]?.[0];
+  return label === undefined ? kept : [...kept, label];
 }
 
 export async function readyWhileDeferred(field, own, fieldDeferred = async () => false) {
@@ -64,7 +60,10 @@ export async function statusEvents({ github, repository, number, config, since =
   const synthetic = (await events(github, repository, number))
     .filter((event) => event.field === field && !(event.actorType === "Bot" && Date.parse(event.at) < cutoff))
     .flatMap((event) => syntheticFrom(event, config));
-  const keyed = [...rest.map((event) => [0, event]), ...synthetic.map((event) => [1, event])];
+  const mapped = new Set(Object.values(config.labels).flatMap((labels) => labels.map(fold)));
+  const fieldDecides = (event) =>
+    ["labeled", "unlabeled"].includes(event?.event) && mapped.has(fold(event.label?.name)) && !(Date.parse(event.created_at) < cutoff);
+  const keyed = [...rest.filter((event) => !fieldDecides(event)).map((event) => [0, event]), ...synthetic.map((event) => [1, event])];
   keyed.sort(([a, x], [b, y]) => Date.parse(x.created_at) - Date.parse(y.created_at) || a - b || (a === 0 ? x.id - y.id : 0));
   return keyed.map(([, event]) => event);
 }
