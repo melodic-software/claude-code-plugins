@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "active_kid: k-orc-0420\neffective_date: 2025-06-29\nreplaced_kid: k-orc-0302\n",
+      "why": "plain three lines"
+    },
+    {
+      "answer": "- **replaced_kid:** `k-orc-0302` (restored by the 2025-05-04 rollback)\n",
+      "why": "markdown with parenthetical"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "active_kid: k-orc-0420\neffective_date: 2025-06-29\nreplaced_kid: k-orc-0388\n",
+      "why": "treats the rolled-back key as the predecessor"
+    },
+    {
+      "answer": "active_kid: k-ord-0412\neffective_date: 2025-06-30\nreplaced_kid: k-ord-0390\n",
+      "why": "orchidea"
+    },
+    {
+      "answer": "active_kid: k-orc-0451\neffective_date: 2025-06-30\nreplaced_kid: k-orc-0420\n",
+      "why": "scheduled rotation read by its log time"
+    },
+    {
+      "answer": "active_kid: k-orc-0420\neffective_date: 2025-06-29\nreplaced_kid: k-ced-0302\n",
+      "why": "filler key with the same digits"
+    }
+  ]
+}
