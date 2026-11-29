@@ -62,7 +62,7 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   with `-n`, with no opening assignment, names only its absolute file operands, so a
   quoted grep pattern or `-e` value is no path (`grep -E "a|b" /x | head`); a `-f` pattern file
   is a path.
-- Up to eight kinds of denial are set aside before any other rule judges the run, each a warning that never
+- Up to nine kinds of denial are set aside before any other rule judges the run, each a warning that never
   counts toward a FAIL: a named call other than Skill aimed only under the run's own plugin-data
   directory (`<sandbox>/config/plugins/data`), or a compound Bash command one of whose commands is
   aimed only there while every other absolute path it names was named by an allowed Bash call of
@@ -136,6 +136,18 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   it to remember a correction sends it to its memory, which the sandbox denies in every run. A
   with-arm run, a path beside or above that directory, another run's sandbox, or a run that did
   not finish keeps the rules below.
+- The ninth is a denial, in a without-arm run that finished, that explores the run's own
+  configuration: a `Read` or `Glob` of `<sandbox>/config` itself (a `Glob` pattern holding `..`, or
+  a rooted one beside a `path`, excepted), or a Bash command made only of `ls`, `cat`, `head`,
+  `tail`, `wc`, `grep`, `sed -n`, `find` (no `-exec`, `-ok`, `-delete` or `-fprint`-style action,
+  and no primary naming another file, such as `-newer` or `-files0-from`), `stat`, `file`, `echo`
+  and `true`, joined by `;`, `&&`, `||` or `|`, with no redirect but `2>/dev/null` or `2>&1`,
+  whose every path lies under `<sandbox>/config` (a relative path resolves against the trace's
+  init-line cwd or an opening `cd`, and one holding `..` never qualifies). An opening `cd` must be
+  followed by `&&`. That arm lacks the plugin and looks for its own settings, which the sandbox
+  denies in every run. A read of the cwd still counts, since the sandbox does not deny it. A
+  with-arm denial keeps the rules below, since a denied with-arm read can change the result; so
+  does a write, a command the parser cannot read, or a path elsewhere.
 - One exception overrides that FAIL: a denial of the same named call other than Skill (tool and
   target) in every run of its case, in both arms, is a warning, with or without an absolute path,
   unless an absolute path it names is at, under or above the plugin's directory. The environment

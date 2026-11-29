@@ -112,7 +112,17 @@ one line per check, detail lines indented under it:
                       Skill aimed only under the run's own project memory
                       directory (<sandbox>/config/projects/<project>/memory),
                       which the sandbox denies and which that arm reaches for
-                      when a case asks it to remember a correction; so is a Read,
+                      when a case asks it to remember a correction; so is, in
+                      a without-arm run that finished, a Read or Glob of its
+                      own <sandbox>/config directory itself, or a Bash
+                      command of ls, cat, head, tail, wc, grep, sed -n, find
+                      with no -exec, -ok, -delete or -fprint-style action and
+                      no primary naming another file (-newer, -samefile,
+                      -files0-from and the like), stat, file, echo or true
+                      joined by ;, &&, || or |, with no redirect but
+                      2>/dev/null or 2>&1, reading only there (a relative
+                      operand resolved against the init line's cwd, or a
+                      leading cd); so is a Read,
                       Grep or Glob aimed only under the session's own
                       <sandbox>/config/projects/*/*/tool-results/, where Claude
                       Code persists a large tool result the session already
@@ -326,6 +336,23 @@ BASH_READERS = {
     "fgrep": ("nicvwxoqszHhlLEFGPaI", "ABCm", True),
     "sed": ("nEr", "", True),
 }
+WIDE_READERS = dict(
+    BASH_READERS,
+    ls=("aAlhRtrSdF1iGgnopsuUcCxXk", "", False),
+    tail=("qvfF", "nc", False),
+    stat=("Lt", "", False),
+    file=("bLiz", "", False),
+)
+CWD_READERS, NO_PATH_COMMANDS = ("ls",), ("echo", "true")
+FIND, FIND_OPTIONS = "find", ("-H", "-L", "-P")
+FIND_REFUSED = frozenset(
+    "-exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls"
+    " -anewer -cnewer -samefile -files0-from -f -D".split()
+)
+FIND_REFUSED_PREFIXES = ("-newer", "-O")
+STDERR_REDIRECT, STDERR_TO = re.compile(r"2>(?:&1|/dev/null)"), "2>"
+WIDE_SEQUENCE_OPS = (";", "&&", "||")
+SANDBOX_CONFIG, TRACE_CWD, READ_TOOL = ("config",), "cwd", "Read"
 GREP_VALUE_FLAGS = {"e": False, "f": True}
 GREP_LONG_FLAGS = {"--regexp": "e", "--file": "f"}
 END_OF_FLAGS = "--"
@@ -1601,7 +1628,7 @@ def bash_paths(command):
     return paths + (None,) if unresolved or not paths else paths
 
 
-def inline_assignments(command, bare_names=False):
+def inline_assignments(command, bare_names=False, drop_stderr=False):
     """(names, items) for a Bash command: names maps each NAME=value command that
     opens it, standing alone before a ;, newline or &&, to its value; items is the
     rest as ("op", text) and ("word", literal text) pairs, each $NAME or ${NAME}
@@ -1610,7 +1637,9 @@ def inline_assignments(command, bare_names=False):
     bare name passes with bare_names, for a caller whose later commands cannot
     write through one) or names a shell-set variable, names were recorded and the
     command holds a NO_RESOLVE mark, a word holds an unquoted < or > (a
-    redirect), or a word keeps an expansion, glob or brace outside single quotes."""
+    redirect), or a word keeps an expansion, glob or brace outside single quotes.
+    With drop_stderr, an unquoted 2>/dev/null, 2> /dev/null or 2>&1 is dropped
+    from items instead, as it writes no file."""
     tokens = shell_tokens(command)
     if tokens is None:
         return None
@@ -1638,8 +1667,22 @@ def inline_assignments(command, bare_names=False):
         start = end + 1
     if names and any(mark in command for mark in NO_RESOLVE):
         return None
-    items = []
+    items, pending = [], False
     for kind, value in tokens[start:]:
+        raw = "".join(t for t, q in value) if kind == "word" else None
+        if kind == "word" and any(q is not None for _, q in value):
+            raw = None
+        if pending:
+            if raw != DEV_NULL:
+                return None
+            pending = False
+            continue
+        if drop_stderr and raw is not None:
+            if raw == STDERR_TO:
+                pending = True
+                continue
+            if STDERR_REDIRECT.fullmatch(raw):
+                continue
         if kind == "op":
             items.append((kind, value))
             continue
@@ -1657,7 +1700,7 @@ def inline_assignments(command, bare_names=False):
                     return None
             text += part
         items.append((kind, text))
-    return names, items
+    return None if pending else (names, items)
 
 
 def joined(items):
@@ -1685,7 +1728,7 @@ def only_reads(command):
     )
 
 
-def bash_sequence_reads(command):
+def bash_sequence_reads(command, cwd=None, wide=False):
     """The paths a Bash command reads, for own_results_denial: after opening
     assignments (inline_assignments) and at most one `cd <rooted dir>`, one or more
     bash_read_paths pipelines joined only by ; or &&, a relative operand resolved
@@ -1695,13 +1738,19 @@ def bash_sequence_reads(command):
     name, a value with a / or leading ~ that is not a plain rooted path, any
     other value, any other operator, a cd with a flag or more than one operand,
     a cd not first, or no read after it. The commands after the opening
-    assignments only read, so a bare-name value cannot be written through."""
+    assignments only read, so a bare-name value cannot be written through.
+
+    wide, for own_config_read_denial, also takes || between commands, the
+    WIDE_READERS, find with no FIND_REFUSED word, echo and true, and drops stderr
+    redirects (inline_assignments drop_stderr); a relative operand, or ls or find
+    with none, reads cwd (the run's, or the cd target), a cd must be followed by
+    &&, and a relative operand holding .. fails."""
     if isinstance(command, str):
-        resolved = inline_assignments(command, bare_names=True)
+        resolved = inline_assignments(command, bare_names=True, drop_stderr=wide)
     else:
         resolved = None
     if resolved is None:
-        return bash_read_paths(command)
+        return None if wide else bash_read_paths(command)
     names, items = resolved
     if any(n in ENV_SENSITIVE or n.startswith(ENV_SENSITIVE_PREFIXES) for n in names):
         return None
@@ -1710,35 +1759,41 @@ def bash_sequence_reads(command):
         SAFE_LITERAL.match(v) for v in names.values() if v not in paths
     ):
         return None
-    segments, current = [], []
+    segments, ops, current = [], [], []
     for kind, text in items + [("op", None)]:
         if kind == "op" and text != PIPE:
-            if text not in SEQUENCE_OPS + (None,) or not current:
+            allowed = WIDE_SEQUENCE_OPS if wide else SEQUENCE_OPS
+            if text not in allowed + (None,) or not current:
                 return None
             segments.append(current)
+            ops.append(text)
             current = []
         else:
             current.append((kind, text))
-    if len(segments) == 1 and not names:
+    if len(segments) == 1 and not names and not wide:
         return bash_read_paths(command)
-    cwd, first = None, segments[0]
+    first = segments[0]
     if first[0] == ("word", CD):
         if len(first) != 2 or first[1][0] != "word" or not plain(first[1][1]):
+            return None
+        if wide and ops[0] != "&&":
             return None
         cwd = posixpath.normpath(first[1][1])
         paths += [first[1][1], cwd]
         segments = segments[1:]
+    elif not wide:
+        cwd = None
     if not segments:
         return None
     for segment in segments:
-        found = bash_read_paths(joined(segment), cwd=cwd)
+        found = bash_read_paths(joined(segment), cwd=cwd, wide=wide)
         if found is None:
             return None
         paths += found
     return tuple(paths)
 
 
-def bash_read_paths(command, cwd=None):
+def bash_read_paths(command, cwd=None, wide=False):
     resolved = inline_assignments(command) if isinstance(command, str) else None
     if resolved and resolved[0]:
         command = joined(resolved[1])
@@ -1761,35 +1816,56 @@ def bash_read_paths(command, cwd=None):
                 return None
             segment.append(word)
             continue
-        found = segment_read_paths(segment, cwd=cwd)
+        found = segment_read_paths(segment, cwd=cwd, wide=wide)
         if found is None:
             return None
         paths += found
         segment = []
-    return tuple(paths) if paths else None
+    return tuple(paths) if paths or wide else None
 
 
-def segment_read_paths(words, cwd=None):
-    if not words or words[0] not in BASH_READERS:
+def operand_path(word, cwd, wide=False):
+    """word as a plain rooted path, a relative one joined to cwd, else None.
+    A tilde or - word is never joined: the shell expands one, a reader takes the
+    other as its input. With wide, a relative word holding .. is None."""
+    if cwd and word and not rooted(word) and word != "-" and not word.startswith("~"):
+        if wide and ".." in word.split("/"):
+            return None
+        word = posixpath.join(cwd, word)
+    return word if plain(word) else None
+
+
+def find_read_paths(words, cwd):
+    """The start paths of a find, cwd when it names none, else None: None too
+    for any FIND_REFUSED word or FIND_REFUSED_PREFIXES one, a write action or a
+    primary or option naming another file, whose path goes unchecked."""
+    if any(w in FIND_REFUSED or w.startswith(FIND_REFUSED_PREFIXES) for w in words):
         return None
-    flags, numeric, takes_script = BASH_READERS[words[0]]
+    rest = list(words[1:])
+    while rest and rest[0] in FIND_OPTIONS:
+        rest.pop(0)
+    starts = []
+    while rest and not rest[0].startswith(("-", "(", "!")):
+        starts.append(rest.pop(0))
+    found = [operand_path(w, cwd, wide=True) for w in starts] or [cwd]
+    return None if None in found else found
+
+
+def segment_read_paths(words, cwd=None, wide=False):
+    readers = WIDE_READERS if wide else BASH_READERS
+    if wide and words and words[0] in NO_PATH_COMMANDS:
+        return []
+    if wide and words and words[0] == FIND:
+        return find_read_paths(words, cwd)
+    if not words or words[0] not in readers:
+        return None
+    flags, numeric, takes_script = readers[words[0]]
     grep = words[0] != "sed" and takes_script
     seen, operands, paths = set(), [], []
     rest = iter(words[1:])
 
     def resolve(word):
-        """word as a plain rooted path, a relative one joined to cwd, else None.
-        A tilde or - word is never joined: the shell expands one, a reader takes
-        the other as its input."""
-        if (
-            cwd
-            and word
-            and not rooted(word)
-            and word != "-"
-            and not word.startswith("~")
-        ):
-            word = posixpath.join(cwd, word)
-        return word if plain(word) else None
+        return operand_path(word, cwd, wide)
 
     def take(flag, value):
         seen.add(flag)
@@ -1831,6 +1907,8 @@ def segment_read_paths(words, cwd=None):
         if not operands:
             return None
         script, operands = operands[0], operands[1:]
+    if wide and words[0] in CWD_READERS and not operands:
+        operands = [cwd]
     operands = [resolve(word) for word in operands]
     if None in operands:
         return None
@@ -2097,6 +2175,41 @@ def in_memory(path, projects):
     rel = os.path.relpath(os.path.realpath(path), os.path.realpath(projects))
     parts = rel.split(os.sep)
     return len(parts) >= 2 and parts[1] == "memory"
+
+
+def own_config_read_denial(run, denial):
+    """True when a finished without-arm run's denial is a Read or Glob of its own
+    <sandbox>/config directory itself (a file under it is own_memory_denial's or
+    counts; a Glob pattern holding .., or a rooted one beside a path, never
+    qualifies), or a read-only Bash command (bash_sequence_reads wide, a relative
+    operand resolved against the init line's cwd) whose every path lies there.
+    That arm lacks the plugin and explores its own configuration; the sandbox
+    denies the config directory in every run. A read of cwd never qualifies: the
+    sandbox does not deny it, so its denial kept the arm from its workspace. A
+    with-arm denial never qualifies: a denied read there can change the result."""
+    _, paths, name, _, _, _ = denial
+    sandbox = sandbox_dir(run)
+    if run.arm != "without" or not sandbox or not finished(run):
+        return False
+    config = os.path.join(sandbox, *SANDBOX_CONFIG)
+    tool_input = own_input(run, denial)
+    if name in (READ_TOOL, GLOB_TOOL):
+        pattern = tool_input.get(GLOB_PATTERN)
+        if name == GLOB_TOOL and (
+            not isinstance(pattern, str)
+            or ".." in re.split(r"[\\/]", pattern)
+            or (rooted(pattern) and tool_input.get(TARGET_KEYS[1]) is not None)
+        ):
+            return False
+        return bool(paths) and all(
+            rooted(p) and os.path.realpath(p) == os.path.realpath(config) for p in paths
+        )
+    if name != BASH_TOOL:
+        return False
+    cwd = init_line(run).get(TRACE_CWD)
+    cwd = posixpath.normpath(cwd) if isinstance(cwd, str) else None
+    reads = bash_sequence_reads(tool_input.get(BASH_COMMAND), cwd=cwd, wide=True)
+    return bool(reads) and all(under(p, config) for p in reads)
 
 
 def own_data_compound(run, denial, data):
@@ -2805,8 +2918,16 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
     every = {r: denials(r) for r in traced}
     absent = {n.lower() for n in plugin_names if isinstance(n, str) and n}
     memory = {r: [d for d in every[r] if own_memory_denial(r, d)] for r in traced}
+    explored = {
+        r: [d for d in every[r] if d not in memory[r] and own_config_read_denial(r, d)]
+        for r in traced
+    }
     data = {
-        r: [d for d in every[r] if d in memory[r] or own_data_denial(r, d)]
+        r: [
+            d
+            for d in every[r]
+            if d in memory[r] or d in explored[r] or own_data_denial(r, d)
+        ]
         for r in traced
     }
     results = {
@@ -2934,7 +3055,8 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
             % plural(unplugged, "sandbox network denial")
         )
     remembered = sum(len(memory[r]) for r in denied)
-    set_aside = sum(len(data[r]) for r in denied) - remembered
+    looked = sum(len(explored[r]) for r in denied)
+    set_aside = sum(len(data[r]) for r in denied) - remembered - looked
     if set_aside:
         summary += (
             "; %s under the run's own plugin-data directory, not counted"
@@ -2944,6 +3066,11 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
         summary += (
             "; %s under a finished without-arm run's own project memory directory, not counted"
             % plural(remembered, "denial")
+        )
+    if looked:
+        summary += (
+            "; %s of a finished without-arm run's own config directory,"
+            " not counted" % plural(looked, "denied read")
         )
     read_own = sum(len(transcript[r]) for r in denied)
     read_back = sum(len(results[r]) for r in denied) - read_own
@@ -3013,7 +3140,7 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
             " run of its case was denied in both arms, none inside the plugin; and"
             " any named call other than Skill aimed only under the run's own"
             " plugin-data directory, or a Read, Grep, Glob or read-only Bash pipeline"
-            " aimed only at the session's own tool-results directory%s,%s%s%s%s%s%s%s which"
+            " aimed only at the session's own tool-results directory%s,%s%s%s%s%s%s%s%s which"
             " never counts toward a"
             " FAIL; a run's score was taken under such a denial, so compare it only"
             " with runs denied the same way): %s"
@@ -3022,6 +3149,10 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
                 " or a finished without-arm run's named call other than Skill aimed only"
                 " under its own project memory directory,"
                 if remembered
+                else "",
+                " or a finished without-arm run's Read, Glob or read-only Bash command"
+                " aimed only at its own config directory,"
+                if looked
                 else "",
                 " or, under --own-copy-search-warns, a Read, Grep or Glob aimed only"
                 " at the plugin copy a finished run loaded that no tool_used grader of"

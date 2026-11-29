@@ -2114,3 +2114,17 @@ test("the verify-state entry prints verifyState over the combined status on stdi
     assert.equal(run.stdout, "", label);
   }
 });
+
+test("labelHolds holds a hold label whatever its case, as the arm and the guard do", () => {
+  const tracker = { config: { role_labels: { "human-gated": "needs-human" } } };
+  const caps = (name) => name.replace(/(^|[ -])[a-z]/g, (letter) => letter.toUpperCase());
+  for (const name of [...holdsModule.MERGE_HOLD_LABELS, "needs-human"]) {
+    for (const label of [name.toUpperCase(), caps(name), { name: caps(name) }]) {
+      const reasons = holdsModule.labelHolds([label], tracker, 7);
+      assert.equal(reasons.length, 1, `${JSON.stringify(label)} holds`);
+      assert.ok(reasons[0].startsWith(`#7 carries `) && reasons[0].includes(`'${name}'`), reasons[0]);
+    }
+  }
+  assert.deepEqual(holdsModule.labelHolds(["Do-Not-Merge-Later", { name: null }, {}], tracker, 7), []);
+  assert.deepEqual(holdsModule.heldLabels([{ name: "PR-Verify-Failed" }, "DO-NOT-MERGE"], holdsModule.MERGE_HOLD_LABELS), ["do-not-merge", "pr-verify-failed"]);
+});

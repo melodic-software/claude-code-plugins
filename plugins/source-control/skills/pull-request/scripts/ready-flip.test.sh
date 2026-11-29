@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/source-control/skills/pull-request/scripts/pr-worktree.sh
+# test-scope: plugins/source-control/skills/pull-request/scripts/ready-wait.sh
 
 set -uo pipefail
 
@@ -27,15 +28,27 @@ FLOW="$TEST_TMPDIR/flow.sh"
   block "## Wait for the push's CI run"
   echo 'echo "WAITED=${FOUND:-skipped} HEAD_SHA=$HEAD_SHA"'
   block "## Flip to ready"
-  echo 'echo "FLIP_EXIT=$?"'
+  echo 'echo "FLIP_EXIT=$FLIP"'
   block "## Confirm a ready run" 1
   block "## Confirm a ready run" 2
   echo 'echo "CONFIRM=$?"'
 } >"$FLOW"
-if ! grep -q 'verify-gate.sh" check --head' "$FLOW" || ! grep -q '^ready_run_seen$' "$FLOW"; then
+if ! grep -q 'verify-gate.sh" check --head' "$FLOW" || ! grep -q ' != 0 \] && ready_run_seen$' "$FLOW"; then
   echo "FAIL: the wait, flip and confirmation blocks were not found in $REF" >&2
   exit 1
 fi
+
+inline_wait() {
+  grep -Eq '(^|[^[:alnum:]_])(sleep|for|while|until)([^[:alnum:]_]|$)' <<<"$1" && echo yes || echo no
+}
+REFRESH=$(block "## Refresh the base with a merge")
+assert_contains "the base refresh block waits through ready-wait.sh" "$REFRESH" "ready-wait.sh\" head-left"
+assert_contains "the push's CI run wait goes through ready-wait.sh" "$(cat "$FLOW")" "ready-wait.sh\" push-runs"
+assert_eq "the wait, flip and confirm blocks hold no inline sleep or loop" no "$(inline_wait "$(cat "$FLOW")")"
+assert_eq "the base refresh block holds no inline sleep or loop" no "$(inline_wait "$REFRESH")"
+assert_eq "an inline PR poll loop is seen as an inline wait" yes \
+  "$(inline_wait "for _ in \$(seq 12); do gh pr view 5 --json headRefOid; sleep 5; done")"
+
 REPORT="$TEST_TMPDIR/report.sh"
 block "## 2.5.7 Report" 1 "$REPORT_REF" >"$REPORT"
 if ! grep -q 'confirm-verdict.sh" show --head' "$REPORT"; then
@@ -78,6 +91,7 @@ case "$1 $2" in
   done
   echo "$commit" >>"$STUB_STATE/runs"
   if [[ "$args" == *index* ]]; then
+    echo "$commit" >>"$STUB_STATE/confirm-polls"
     [[ "$commit" == "$STUB_PUSHED" && -e "$STUB_STATE/flipped" ]] && echo 1 || echo 0
   elif [[ "$commit" == "$STUB_PUSHED" ]]; then
     [[ "$args" == *length* ]] && echo 2 || echo '[11,12]'
@@ -123,6 +137,9 @@ out=$(run_flow "$BEFORE" "$BEFORE")
 assert_contains "no verify record for the pushed commit: the guard refuses" "$out" "FLIP_EXIT=2"
 [[ -e "$STATE/flipped" ]] && flipped=yes || flipped=no
 assert_eq "no verify record for the pushed commit: the PR is not flipped" "no" "$flipped"
+assert_contains "no verify record for the pushed commit: the confirmation returns 1" "$out" "CONFIRM=1"
+[[ -e "$STATE/confirm-polls" ]] && polled=yes || polled=no
+assert_eq "no verify record for the pushed commit: the refused flip polls for no ready run" "no" "$polled"
 
 new_state "$BEFORE"
 out=$(run_flow "$BEFORE" "$BEFORE")
@@ -209,6 +226,8 @@ out=$(run_flow "$PEER" "$BEFORE" "$PEER")
 assert_contains "the forge's head is a peer commit: the guard refuses" "$out" "FLIP_EXIT=1"
 [[ -e "$STATE/flipped" ]] && flipped=yes || flipped=no
 assert_eq "the forge's head is a peer commit: the PR is not flipped" "no" "$flipped"
+[[ -e "$STATE/confirm-polls" ]] && polled=yes || polled=no
+assert_eq "the forge's head is a peer commit: the refused flip polls for no ready run" "no" "$polled"
 
 git -C "$REPO" worktree add -q -b other "$TEST_TMPDIR/other" "$BEFORE"
 new_state "$PUSHED"

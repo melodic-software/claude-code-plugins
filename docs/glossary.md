@@ -222,6 +222,21 @@ irreversible act, a person's consent, a secret, an unmade design choice, a secur
 
 Shown to users as: configurable per binding (default `needs-human`)
 
+**triage**
+
+The intake verdict on a work item: whether its claims hold, whether it is specified enough to build,
+and who may build it ([`/work-items:triage`](../plugins/work-items/skills/triage/SKILL.md)). The
+`intake-triage` lane, the `triage-sweep` job and the `needs-triage` status carry this sense.
+
+Avoid: mutant triage, survivor triage (use **classify survivors**)
+
+**classify survivors**
+
+Sorting each mutant that survived a mutation run as productive, equivalent or arid, in a context
+that did not produce it (`/mutation-testing:audit --phase classify`).
+
+Avoid: triage (for surviving mutants)
+
 **approve**
 
 The step that decides a work item will be built, in two pieces: the triage verdict, a judgment of
@@ -239,6 +254,14 @@ separate sense.
 Distinct from the **queue**: the `agent-ready` issues admission let in, waiting for a build run.
 
 Avoid: approval, commitment point
+
+**`status: confirmed`**
+
+A work-item status with two meanings today, kept apart by context until the park states are
+decided on [#19771](https://github.com/melodic-software/claude-code-plugins/issues/19771):
+**verified** in **triage** (the claim held up,
+[`triage`](../plugins/work-items/skills/triage/SKILL.md)), and parked by **admission** for a
+refusal that is not a hold ([`admit.mjs`](../.github/scripts/intake-triage/admit.mjs)).
 
 **work class**
 

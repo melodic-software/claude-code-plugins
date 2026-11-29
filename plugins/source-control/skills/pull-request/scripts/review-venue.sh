@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the review-venue read; every read is a gh call.
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -59,7 +61,7 @@ while (($# > 0)); do
   esac
 done
 
-command -v gh >/dev/null 2>&1 || die 5 "gh not found on PATH"
+gh_require 5
 command -v jq >/dev/null 2>&1 || die 5 "jq not found on PATH"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

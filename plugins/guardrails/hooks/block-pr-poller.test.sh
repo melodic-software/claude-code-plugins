@@ -61,6 +61,35 @@ deny_monitor "loop inside bash -c" "bash -c 'while true; do gh pr checks 7; slee
 
 allow_monitor "the monitor skill's poll script" 'bash "/plugins/source-control/skills/pull-request/scripts/monitor-poll.sh" --pr 7 --checkout "/repo"'
 allow_bg "the monitor skill's poll script" 'bash "/plugins/source-control/skills/pull-request/scripts/monitor-poll.sh" --pr 7 --repo o/r --interval 60'
+READY_WAIT='PR_TREE=$(bash "/plugins/source-control/skills/pull-request/scripts/pr-worktree.sh" --pr "$PR_NUMBER" --dir "/repo") || exit 1
+HEAD_SHA=$(git -C "$PR_TREE" rev-parse HEAD) || exit 1
+HEAD_MATCH=0
+bash "/plugins/source-control/skills/pull-request/scripts/ready-wait.sh" head --pr "$PR_NUMBER" --sha "$HEAD_SHA" && HEAD_MATCH=1
+if [ "$HEAD_SHA" != "$HEAD_BEFORE" ]; then
+  FOUND=0
+  bash "/plugins/source-control/skills/pull-request/scripts/ready-wait.sh" push-runs --sha "$HEAD_SHA" && FOUND=1
+fi
+printf '\''%s\n'\'' "PR_TREE=$PR_TREE" "HEAD_SHA=$HEAD_SHA" "HEAD_MATCH=$HEAD_MATCH" "FOUND=${FOUND:-skipped}"'
+READY_FLIP='RUNS_BEFORE=$(gh run list --commit "$HEAD_SHA" --event pull_request -L 100 --json databaseId -q '\''map(.databaseId)'\'') || RUNS_BEFORE='\''[]'\''
+[ "$HEAD_MATCH" = 1 ] &&
+  [ "$(gh pr view "$PR_NUMBER" --json headRefOid -q '\''.headRefOid'\'')" = "$HEAD_SHA" ] &&
+  bash "/plugins/source-control/skills/pull-request/scripts/verify-gate.sh" check --head "$HEAD_SHA" --dir "$PR_TREE" &&
+  gh pr ready "$PR_NUMBER" -R "$REPO"
+FLIP=$?
+echo "FLIP=$FLIP"
+ready_run_seen() {
+  bash "/plugins/source-control/skills/pull-request/scripts/ready-wait.sh" ready-run --sha "$HEAD_SHA" --before "$RUNS_BEFORE"
+}
+[ "$FLIP" = 0 ] && [ "${FOUND:-skipped}" != 0 ] && ready_run_seen'
+READY_LEFT='bash "/plugins/source-control/skills/pull-request/scripts/ready-wait.sh" head-left --pr 7 --sha "$DECISION_HEAD"'
+allow_ready() {
+  allow_monitor "pull-request ready's $1 command" "$2"
+  allow_bg "pull-request ready's $1 command" "$2"
+}
+allow_ready READY_WAIT "$READY_WAIT"
+allow_ready READY_FLIP "$READY_FLIP"
+allow_ready READY_LEFT "$READY_LEFT"
+
 allow_monitor "gh event listen" 'gh event listen --resource https://github.com/o/r/pull/7 --follow --event com.github.pull_request.review.submitted.v1'
 allow_monitor "event loop with no sleep" 'while gh event listen --resource https://github.com/o/r/pull/7; do gh pr checks 7; done'
 allow_monitor "loop with no gh call" 'while true; do tail -n 1 build.log; sleep 5; done'

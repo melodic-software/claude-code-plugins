@@ -76,9 +76,9 @@ different mutants.
 After restoration is verified, write `<after>` (same sha, same rows, new states) and run the
 `compare-records.sh <before> <after>` command that SKILL.md "Record and replay" gives. It prints `newly-surviving <path>:<line_start> <operator>` per mutant detected before and not
 after, then `K0 <n> K1 <n>`, and exits 0 (no loss), 1 (a loss) or 2 (it could not compare: stop and
-report). Each newly surviving mutant goes to Phase 4 triage with the rest of the survivors; its
+report). Each newly surviving mutant goes to Phase 4 survivor classification with the rest of the survivors; its
 brief says the mutant was detected in the recording run and by which tests, which is direct
-evidence against an equivalence call. A newly surviving mutant that triage calls equivalent or arid,
+evidence against an equivalence call. A newly surviving mutant that Phase 4 classifies as equivalent or arid,
 with the evidence Phase 4 requires, does not block.
 
 The report adds, under the scope lines:
