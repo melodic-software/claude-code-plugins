@@ -26,7 +26,10 @@ import babysit_review_evidence as ev
 import diff_risk as risk
 
 FLOOR_ROWS = policy.floor_paths_in(
-    (pathlib.Path(__file__).resolve().parents[6] / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
+    (
+        pathlib.Path(__file__).resolve().parents[6]
+        / "docs/conventions/pr-pipeline.yaml"
+    ).read_text(encoding="utf-8")
 )
 FLOOR = risk.floor_for(FLOOR_ROWS)
 
@@ -1109,6 +1112,48 @@ def main_review(
     }
 
 
+MAIN_REVIEW_RUNS = json.loads((FIXTURES / "main_review_runs.json").read_text())[
+    "workflow_runs"
+]
+REQUIRE_CHECKS_RUNS = json.loads((FIXTURES / "require_checks_runs.json").read_text())[
+    "workflow_runs"
+]
+
+
+def main_run(
+    status: str, *, pr: int = PR, head: str = S, **fields: Any
+) -> dict[str, Any]:
+    """A captured pr-review-main run (`main_review_runs.json`). Those runs
+    predate the workflow's run-name, so its title is set to the
+    `main_review_title` the run-name now renders."""
+    return {
+        **MAIN_REVIEW_RUNS[1],
+        "id": next(_ids),
+        "status": status,
+        "conclusion": MAIN_REVIEW_RUNS[1]["conclusion"]
+        if status == "completed"
+        else None,
+        "display_title": ev.main_review_title(pr, head),
+        **fields,
+    }
+
+
+def require_run(status: str, created_at: str, **fields: Any) -> dict[str, Any]:
+    """A captured PR Require Checks run (`require_checks_runs.json`), moved
+    to the test's head."""
+    return {
+        **REQUIRE_CHECKS_RUNS[0],
+        "id": next(_ids),
+        "head_sha": S,
+        "status": status,
+        "conclusion": REQUIRE_CHECKS_RUNS[0]["conclusion"]
+        if status == "completed"
+        else None,
+        "created_at": created_at,
+        **fields,
+    }
+
+
 class MainRunReviewTests(Base):
     """A pull request that changes a lane source binds a lane only on a review
     that ran from main's copy of pr-review-main.yml (owner direction
@@ -1201,6 +1246,131 @@ class MainRunReviewTests(Base):
             [r.code for r in risk.person_reasons(scored.reasons)],
             ["security-finding"],
         )
+
+    def pending_bind(
+        self, review_runs: Any = (), require_runs: Any = ()
+    ) -> tuple[dict[str, Any], list[str]]:
+        context = dict(
+            CONTEXT,
+            carried_critical={"claude-review": 0, "claude-security-review": 2},
+            head_records={lane: [] for lane in LANES},
+            review_runs=list(review_runs),
+            require_runs=list(require_runs),
+        )
+        result = self.main_bind(None, context=context)
+        scored = risk.score(
+            risk.RiskInput(
+                files=(),
+                files_complete=True,
+                max_changed_lines=None,
+                high_paths=(),
+                lanes=tuple(result.values()),
+            )
+        )
+        self.assertTrue(risk.holds(scored))
+        return result, [r.code for r in risk.person_reasons(risk.holding(scored))]
+
+    def assertWaits(self, result: dict[str, Any], person: list[str]) -> None:
+        for lane in LANES:
+            self.assertUnbound(result[lane], ev.MAIN_REVIEW_PENDING)
+        self.assertIsNone(result["claude-security-review"].blocking_findings)
+        self.assertEqual(person, [])
+
+    def assertEscalates(self, result: dict[str, Any], person: list[str]) -> None:
+        for lane in LANES:
+            self.assertUnbound(result[lane], "lane-source-changed")
+        self.assertEqual(result["claude-security-review"].blocking_findings, 2)
+        self.assertEqual(person, ["security-finding"])
+
+    def test_a_main_review_still_running_on_the_head_waits_for_it(self) -> None:
+        for status in ("queued", "in_progress", "pending", "waiting"):
+            with self.subTest(status=status):
+                self.assertWaits(*self.pending_bind([main_run(status)]))
+
+    def test_once_the_heads_main_review_completes_unbound_it_goes_to_a_person(
+        self,
+    ) -> None:
+        self.assertEscalates(*self.pending_bind([main_run("completed")]))
+        self.assertEscalates(*self.pending_bind())
+
+    def test_a_running_main_review_of_another_pull_request_or_head_does_not_wait(
+        self,
+    ) -> None:
+        for label, run in {
+            "another pull request": main_run("in_progress", pr=PR + 1),
+            "another head": main_run("in_progress", head="ab" * 20),
+            "another workflow": main_run("in_progress", path=".github/workflows/x.yml"),
+            "another branch": main_run("in_progress", head_branch="feature"),
+            "another event": main_run("in_progress", event="pull_request"),
+            "no title": main_run("in_progress", display_title=None),
+        }.items():
+            with self.subTest(label):
+                self.assertEscalates(*self.pending_bind([run]))
+
+    def test_the_heads_newest_require_checks_run_still_going_waits(self) -> None:
+        older = require_run("completed", "2026-11-29T16:21:34Z")
+        newer = require_run("in_progress", "2026-11-29T16:48:00Z")
+        self.assertWaits(*self.pending_bind(require_runs=[older, newer]))
+        done = require_run("completed", "2026-11-29T16:48:00Z")
+        stale = require_run("in_progress", "2026-11-29T16:21:34Z")
+        self.assertEscalates(*self.pending_bind(require_runs=[stale, done]))
+        other = require_run("in_progress", "2026-11-29T16:48:00Z", head_sha="ab" * 20)
+        self.assertEscalates(*self.pending_bind(require_runs=[other]))
+
+    def test_the_captured_listings_as_github_returned_them(self) -> None:
+        recorded = json.loads((FIXTURES / "require_checks_runs.json").read_text())
+        head, pr = recorded["head_sha"], recorded["pr"]
+        context = dict(CONTEXT, pr=pr, review_runs=MAIN_REVIEW_RUNS)
+        self.assertFalse(
+            ev.main_review_pending(
+                head, {**context, "require_runs": REQUIRE_CHECKS_RUNS}
+            )
+        )
+        other_workflow_going = [
+            *REQUIRE_CHECKS_RUNS[:2],
+            {**REQUIRE_CHECKS_RUNS[2], "status": "in_progress", "conclusion": None},
+        ]
+        self.assertFalse(
+            ev.main_review_pending(
+                head, {**context, "require_runs": other_workflow_going}
+            )
+        )
+        newest_going = [
+            {**REQUIRE_CHECKS_RUNS[0], "status": "in_progress", "conclusion": None},
+            *REQUIRE_CHECKS_RUNS[1:],
+        ]
+        self.assertTrue(
+            ev.main_review_pending(head, {**context, "require_runs": newest_going})
+        )
+        untitled_going = [{**MAIN_REVIEW_RUNS[0], "status": "in_progress"}]
+        self.assertFalse(
+            ev.main_review_pending(head, {**context, "review_runs": untitled_going})
+        )
+
+    def test_unread_listings_wait_for_nothing(self) -> None:
+        context = dict(
+            CONTEXT,
+            carried_critical={"claude-review": 0, "claude-security-review": 2},
+            head_records={lane: [] for lane in LANES},
+            review_runs=None,
+            require_runs=7,
+        )
+        result = self.main_bind(None, context=context)
+        for lane in LANES:
+            self.assertUnbound(result[lane], "lane-source-changed")
+
+    def test_the_workflow_run_name_renders_as_main_review_title(self) -> None:
+        text = (
+            pathlib.Path(__file__).resolve().parents[6] / ev.MAIN_REVIEW_WORKFLOW
+        ).read_text(encoding="utf-8")
+        line = re.search(r"^run-name: (.+)$", text, re.MULTILINE)[1]  # type: ignore[index]
+        rendered = json.loads(
+            line.replace(
+                "${{ github.event.workflow_run.pull_requests[0].number || 'none' }}",
+                str(PR),
+            ).replace("${{ github.event.workflow_run.head_sha }}", S)
+        )
+        self.assertEqual(rendered, ev.main_review_title(PR, S))
 
     def test_a_verdict_on_the_head_binds_over_a_stop_beside_it(self) -> None:
         reviews = [main_review(lane, findings=1, critical=0) for lane in LANES]
@@ -1532,7 +1702,11 @@ class MainRunReviewTests(Base):
     def test_a_main_run_review_from_before_the_retarget_binds_nothing(
         self,
     ) -> None:
-        for created in ({}, {"created_at": RETARGET}, {"created_at": "2026-01-01T00:00:00Z"}):
+        for created in (
+            {},
+            {"created_at": RETARGET},
+            {"created_at": "2026-01-01T00:00:00Z"},
+        ):
             with self.subTest(created=created):
                 result = self.retarget_bind(
                     [main_review(lane, **created) for lane in LANES]
@@ -1612,7 +1786,9 @@ class RunSelectionTests(Base):
         self.assertEqual([r.bound for r in result.values()], [True, True])
 
     def test_result_has_one_entry_per_lane_in_order(self) -> None:
-        result = ev.bind(S, [], [], [], is_human=is_human, changed_paths=(), floor=risk.floor_for())
+        result = ev.bind(
+            S, [], [], [], is_human=is_human, changed_paths=(), floor=risk.floor_for()
+        )
         self.assertEqual([item.lane for item in result], list(LANES))
 
     def test_no_run_on_the_pinned_head(self) -> None:
@@ -1711,7 +1887,9 @@ class AttemptRuleTests(Base):
         self.assertTrue(result["claude-review"].bound)
 
     def test_the_legacy_class_token_alone_does_not_bind(self) -> None:
-        legacy = dict(RATE_LIMIT_RECORD, message="pr-review exited with: failure class=rate-limit")
+        legacy = dict(
+            RATE_LIMIT_RECORD, message="pr-review exited with: failure class=rate-limit"
+        )
         first = attempt("claude-review", S, 1, [legacy], "failure")
         result = self.bind([self.lane_run(first, self.ok(2))])
         self.assertUnbound(result["claude-review"], "rerun-not-allowed")
@@ -2504,7 +2682,9 @@ class KillSwitchRerunTests(Base):
 
 
 # Recorded from https://github.com/melodic-software/claude-code-plugins/actions/runs/44114943906 (check run 134151640257).
-LEG_HOLD = "the compare read of the merge base failed; this leg holds and runs no review."
+LEG_HOLD = (
+    "the compare read of the merge base failed; this leg holds and runs no review."
+)
 LEG_REFUSALS = (
     "The compare call failed: HTTP/2.0 403 Forbidden X-Ratelimit-Remaining: 0"
     " X-Ratelimit-Reset: 1794930108",
@@ -2557,15 +2737,22 @@ class RateHeldRerunTests(Base):
     def test_second_attempt_after_a_rate_limit_hold_binds(self) -> None:
         for lane in LANES:
             with self.subTest(lane=lane):
-                result = self.bind([self.lane_run(lane, rate_held(lane), self.ok(lane))])
+                result = self.bind(
+                    [self.lane_run(lane, rate_held(lane), self.ok(lane))]
+                )
                 self.assertTrue(result[lane].bound)
                 self.assertEqual(result[lane].open_findings, 0)
 
     def test_second_attempt_after_a_review_does_not_bind(self) -> None:
         reviewed = attempt(
-            "claude-review", S, 1, [record("claude-review", S, "findings=0 inline=0 scope=whole")]
+            "claude-review",
+            S,
+            1,
+            [record("claude-review", S, "findings=0 inline=0 scope=whole")],
         )
-        result = self.bind([self.lane_run("claude-review", reviewed, self.ok("claude-review"))])
+        result = self.bind(
+            [self.lane_run("claude-review", reviewed, self.ok("claude-review"))]
+        )
         self.assertUnbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_hold_with_no_rate_limit_refusal_or_with_a_record_does_not_bind(
@@ -2637,13 +2824,17 @@ class SupersededRunTests(Base):
             for names in (JOBS, RENAMED_JOBS):
                 caller = names[lane].split(" / ", 1)[0]
                 with self.subTest(lane=lane, caller=caller):
-                    stopped = run(lane, S0, attempts=[superseded(lane, S0, caller=caller)])
+                    stopped = run(
+                        lane, S0, attempts=[superseded(lane, S0, caller=caller)]
+                    )
                     result = self.bind([stopped, whole(lane, S)])
                     self.assertIsNone(result[lane].unbound_reason)
                     self.assertTrue(result[lane].bound)
                     self.assertEqual(result[lane].open_findings, 0)
 
-    def test_an_earlier_run_with_no_lane_job_and_no_skipped_caller_unbinds(self) -> None:
+    def test_an_earlier_run_with_no_lane_job_and_no_skipped_caller_unbinds(
+        self,
+    ) -> None:
         for lane, other in zip(LANES, reversed(LANES), strict=True):
             own = JOBS[lane].split(" / ", 1)[0]
             for name, conclusion, run_conclusion in (
@@ -2657,7 +2848,9 @@ class SupersededRunTests(Base):
                 with self.subTest(
                     lane=lane, caller=name, conclusion=conclusion, run=run_conclusion
                 ):
-                    first = superseded(lane, S0, caller=name, caller_conclusion=conclusion)
+                    first = superseded(
+                        lane, S0, caller=name, caller_conclusion=conclusion
+                    )
                     first["conclusion"] = run_conclusion
                     stopped = run(lane, S0, attempts=[first])
                     result = self.bind([stopped, whole(lane, S)])
@@ -2669,7 +2862,12 @@ class SupersededRunTests(Base):
                 result = self.bind(
                     [
                         whole(lane, S0),
-                        run(lane, S, attempts=[superseded(lane)], created="2026-01-02T00:00:00Z"),
+                        run(
+                            lane,
+                            S,
+                            attempts=[superseded(lane)],
+                            created="2026-01-02T00:00:00Z",
+                        ),
                     ]
                 )
                 self.assertUnbound(result[lane], "no-lane-job")
@@ -2788,7 +2986,9 @@ class UpstreamDegradedRerunTests(Base):
         self.assertUnbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_kill_switch_failure_on_an_earlier_head_does_not_unbind(self) -> None:
-        setup = "Can't find 'action.yml' under '.base/.github/actions/setup-pinned-node'"
+        setup = (
+            "Can't find 'action.yml' under '.base/.github/actions/setup-pinned-node'"
+        )
         for lane in LANES:
             with self.subTest(lane=lane):
                 failed = upstream_stopped(lane, S0, message=setup)
@@ -3470,7 +3670,6 @@ class CoveringReviewTests(Base):
     def agent_resolved(self) -> list[dict[str, Any]]:
         return [thread(resolved=True, resolved_by=self.PUSHER)]
 
-
     def test_summary_findings_of_a_superseded_whole_review_drop(self) -> None:
         runs = self.two_reviews(
             "findings=3 inline=0 scope=whole", "findings=0 inline=0 scope=whole"
@@ -3703,7 +3902,6 @@ class CoveringReviewTests(Base):
         )
         self.assertEqual(self.bind(runs)["claude-review"].open_findings, 1)
 
-
     def test_agent_resolved_thread_closes_when_the_covering_review_is_clean(
         self,
     ) -> None:
@@ -3809,7 +4007,6 @@ class CoveringReviewTests(Base):
         ]
         result = self.bind(runs, threads=threads)
         self.assertEqual(result["claude-review"].open_findings, 1)
-
 
     def test_human_resolved_thread_stays_closed(self) -> None:
         runs = self.two_reviews(
@@ -4019,7 +4216,14 @@ class FailClosedTests(Base):
     def test_garbage_input_never_raises(self) -> None:
         for runs in (None, [None], [{"attempts": "x"}], "runs", [{"id": 1}]):
             result = ev.bind(
-                S, runs, [None], [None], is_human=is_human, changed_paths=(), floor=risk.floor_for())  # type: ignore[arg-type]
+                S,
+                runs,
+                [None],
+                [None],
+                is_human=is_human,
+                changed_paths=(),
+                floor=risk.floor_for(),
+            )  # type: ignore[arg-type]
             self.assertEqual(len(result), 2)
             for item in result:
                 self.assertFalse(item.bound)

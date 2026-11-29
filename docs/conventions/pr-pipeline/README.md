@@ -1794,7 +1794,12 @@ the rules that only tighten in
   over a comment because the checks API has no delete: a pull_request workflow's token can delete
   an artifact or a comment, not a check run, and a forged one can only add a hold. A count that
   cannot be read leaves the lane unbound. With no such verdict the lanes stay unbound (`lane-source-changed`), a lane's reason, and a
-  floor `enforcement` path beside it waits for that review. Each lane runs one leg on the reviews
+  floor `enforcement` path beside it waits for that review. While that review may still come
+  (the head's newest PR Require Checks run has not completed, or a pr-review-main run whose
+  `run-name`, `PR Review Main #<pr> <head>`, names this pull request and head has not), the lanes
+  are unbound as `main-review-pending` and the security lane holds no CRITICAL count, so the
+  merge waits for the review instead of escalating on an earlier head's count; once the run
+  completes without binding, the rules above apply again. Each lane runs one leg on the reviews
   role's credentials in the review lanes' order: the API key (`REVIEWS_CLAUDE_API_KEY`); then,
   for a lane whose key leg handed off (a credit stop, a 401 or 402) or whose key is empty, the
   subscription token (`REVIEWS_CLAUDE_CODE_OAUTH_TOKEN`) in the `review-subscription` job; then,
@@ -2153,7 +2158,8 @@ naming the score, the reasons and the head. While `merge.report-only` is false, 
 lane identity's reasons comment from an earlier run unchanged (same score, reasons and head) for at
 least `merge.risk-escalation-minutes` (default 60, timed from the comment's last change; 0 is no
 minimum) escalates the refusal when a holding reason is one only a person clears
-(`diff_risk.person_reasons`: a CRITICAL security finding, bound or not, a
+(`diff_risk.person_reasons`: a CRITICAL security finding, bound or not unless the head's
+main-run review is still pending (`main-review-pending`), a
 trusted-actor widening, a cost hold, or a listing past the files API's cap; [when work stops for the owner](../../contracts/loop-lane/README.md#when-work-stops-for-the-owner));
 any other reason, such as review evidence not bound to the head, keeps its comment and is judged
 again each run. An escalation
