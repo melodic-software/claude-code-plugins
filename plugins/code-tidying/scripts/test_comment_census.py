@@ -551,8 +551,8 @@ class SharedExtensionList(unittest.TestCase):
             + "\nc "
             + " " * 12
             + " d "
-            + " " * 10
-            + "e\nf "
+            + " " * 9
+            + "_e\nf "
             + " " * 7
         )
         self.assertEqual(census.blank_actions(text), want)

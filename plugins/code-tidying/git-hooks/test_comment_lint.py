@@ -1040,6 +1040,10 @@ class AddedTypes(unittest.TestCase):
                 "{{ if .a\n  # not a shell comment\n}}\nx=1 # a note\n",
                 [4],
             ),
+            ("x.sh.tmpl", 'value={{ "abc" }}#suffix\n', []),
+            ("a.rs", "#![forbid(unsafe_code)] // a note\nfn main() {}\n", [1]),
+            ("x.sh.tmpl", "x=1\n{{ if .a }}# a note\n{{ end }}\n", [2]),
+            ("x.sh.tmpl", "x=1 {{- /* c */}}# a note\n", [1]),
         ]
         for path, text, want in cases:
             with self.subTest(path=path, text=text):
@@ -1061,6 +1065,23 @@ class AddedTypes(unittest.TestCase):
                 [6],
             ),
             ("run_x.sh.tmpl", "{{ if .a }}{{ else }}#!/bin/sh\nx=1\n{{ end }}\n", []),
+            (
+                "executable_x.tmpl",
+                '{{ if eq .chezmoi.os "linux" -}}\n#!/bin/bash\necho l\n{{ end -}}\n'
+                '{{ if eq .chezmoi.os "darwin" -}}\n#!/bin/zsh\necho d # a note\n{{ end -}}\n',
+                [7],
+            ),
+            (
+                "run_x.sh.tmpl",
+                "{{ if .a -}}\n#!/bin/sh\n{{ end -}}\nx=1\n{{ if .b -}}\n#! not first\n{{ end -}}\n",
+                [6],
+            ),
+            (
+                "run_x.sh.tmpl",
+                '{{- if .a -}}\n{{- if not .b }}{{ fail "no b" }}{{ end -}}\n'
+                "#!/usr/bin/env bash\nx=1\n{{- end }}\n",
+                [],
+            ),
             (
                 "run_x.sh.tmpl",
                 "{{ if .a -}}\n#!/bin/bash\n\n# Exits:\n#   0 ok\nx=1\n",

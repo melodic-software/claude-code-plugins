@@ -277,6 +277,9 @@ ACTION_PART = re.compile(
     r'"(?:\\.|[^"\\])*"|`[^`]*`|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|\}\}', re.DOTALL
 )
 BLOCK_ACTION = re.compile(r"\{\{-?\s*(else|end|if|with|range|block|define)\b")
+SILENT_ACTION = re.compile(
+    r"\{\{-?\s*(?:(?:else|end|if|with|range|block|define|break|continue)\b|/\*|\$\w*\s*:?=)"
+)
 
 
 def template_target(base: str) -> str:
@@ -301,10 +304,20 @@ def blank_actions(text: str) -> str:
     """<text> with each {{ }} template action (https://pkg.go.dev/text/template#hdr-Actions),
     delimiters included, turned to spaces and its newlines kept, so every other character
     keeps its line and column. A string or comment in an action may hold }}; an action left
-    open runs to the end of the text."""
+    open runs to the end of the text. An action that renders a value (not SILENT_ACTION) and
+    ends against a non-space character other than the next action ends in _ instead, so the
+    value stays joined to that character: value={{ .v }}#x renders no comment."""
     out, at = [], 0
     for start, end in _action_spans(text):
-        out += [text[at:start], re.sub(r"[^\n]", " ", text[start:end])]
+        blank = re.sub(r"[^\n]", " ", text[start:end])
+        if (
+            text[end : end + 1].strip()
+            and not text.startswith("{{", end)
+            and not SILENT_ACTION.match(text, start)
+            and blank.endswith(" ")
+        ):
+            blank = blank[:-1] + "_"
+        out += [text[at:start], blank]
         at = end
     return "".join(out) + text[at:]
 
@@ -326,28 +339,34 @@ def _action_spans(text: str):
 def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
     """(offset, text) of each #! line a render can emit first, the only place a shebang
     counts: line 1, or in a template (actions blanked) its first non-blank line and the first
-    one after each {{ else }} of a block whose opening action nothing rendered precedes,
-    since trimmed actions drop the blank lines before it. blocks holds, per open block,
-    whether it can render first and where its current branch starts."""
+    one in each branch (after a block's opening action or an {{ else }}) that can open the
+    render, since trimmed actions drop the blank lines before it. A branch can open the
+    render when its block opens in one that can, before any text outside a nested block
+    rendered there; a nested block may render nothing, so it never counts as rendered.
+    blocks holds, per open block, [can open the render, has rendered in this branch]."""
     starts = [0]
     if template:
         blanked = blank_actions(text)
-        blocks = [(True, 0)]
+        blocks, at = [[True, False]], 0
         for start, end in _action_spans(text):
+            if blanked[at:start].strip():
+                blocks[-1][1] = True
+            at = end
             keyword = BLOCK_ACTION.match(text, start)
             keyword = keyword and keyword.group(1)
             if keyword in ("else", "end") and len(blocks) == 1:
                 continue
             if keyword == "else":
-                first, _ = blocks[-1]
-                blocks[-1] = (first, end)
-                if first:
-                    starts.append(end)
+                blocks[-1][1] = False
             elif keyword == "end":
                 blocks.pop()
+                continue
             elif keyword:
-                first, branch = blocks[-1]
-                blocks.append((first and not blanked[branch:start].strip(), end))
+                blocks.append([blocks[-1][0] and not blocks[-1][1], False])
+            else:
+                continue
+            if blocks[-1][0]:
+                starts.append(end)
         text = blanked
         starts = dict.fromkeys(
             at + len(text[at:]) - len(text[at:].lstrip()) for at in starts

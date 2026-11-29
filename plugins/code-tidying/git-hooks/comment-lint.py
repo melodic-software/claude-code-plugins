@@ -40,7 +40,7 @@ more than one diff, or whose hunks do not fit its text, pairs no line.
 
 With <keep-opening> (NUL-separated paths), each of those paths' opening comment block is not
 judged: the comment lines with no code after an optional shebang (comment-census.py's
-shebang_lines: line 1, or each line a template's leading branches render first) and any blank
+shebang_lines: line 1, or each line a template branch can render first) and any blank
 or set - lines, up to the first other line.
 
 A path the comment reader fails on is named on stderr and not judged; the others still are.
@@ -639,7 +639,7 @@ def findings(
     lines = _layout(tokens, len(source))
     shebangs = [n for n in _shebangs(text, template) if n < len(lines)]
     for n in shebangs:
-        lines[n].shebang = True
+        lines[n].shebang = lines[n].comment.startswith("#!")
     bodies = [n + 1 for n in shebangs] or [1]
     run_of = _runs(lines)
     block_of = _paragraphs(lines, run_of)

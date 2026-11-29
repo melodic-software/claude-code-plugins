@@ -43,8 +43,8 @@ matching a generated-marker.ere line (sync-managed, @generated, or a whole-file
 the file's name or shebang (.jsonc read as JSON, .psd1 as PowerShell, .csproj, .props
 and .targets as XML; a .tmpl file as the file it renders to, chezmoi source prefixes
 mapped, with its {{ }} actions blanked and its first non-blank line, and the first
-line after each {{ else }} of a block opening before anything rendered, read as a
-first line, when the rule above admits that file), or POSIX and
+line of each block branch that can open the render, read as a first line, when the
+rule above admits that file), or POSIX and
 Bash token rules for a shell script. Findings print as
 <path>:<line>: <message> on stderr; block exits 1, report exits 0. A file the comment
 reader fails on is named on stderr while the other files are still judged, and blocks
