@@ -17,18 +17,18 @@ EOF
 cd "$(dirname "${BASH_SOURCE[0]}")/../extraction"
 
 case "${1:-all}" in
--h | --help) usage ;;
-install) npm ci ;;
-build) npm run build ;;
-test) npm test ;;
-all)
-  npm ci
-  npm run build
-  npm test
-  ;;
-*)
-  echo "run-tests.sh: unknown subcommand '$1'" >&2
-  usage >&2
-  exit 2
-  ;;
+  -h | --help) usage ;;
+  install) npm ci ;;
+  build) npm run build ;;
+  test) npm test ;;
+  all)
+    npm ci
+    npm run build
+    npm test
+    ;;
+  *)
+    echo "run-tests.sh: unknown subcommand '$1'" >&2
+    usage >&2
+    exit 2
+    ;;
 esac

@@ -14,8 +14,8 @@ FAILED=0
 
 is_windows=false
 case "$(uname -s 2>/dev/null || true)" in
-MINGW* | MSYS* | CYGWIN*) is_windows=true ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*) is_windows=true ;;
+  *) ;;
 esac
 
 rc=0

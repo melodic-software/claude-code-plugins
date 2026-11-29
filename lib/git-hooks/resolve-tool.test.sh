@@ -44,8 +44,8 @@ rt_adapter() {
   RT_ADAPTER=demofmt RT_TOOL=stubfmt RT_BIN=stubfmt RT_DIR="$3" RT_INSTALL="install stubfmt"
   RT_DETAIL="config demo.cfg"
   case "$1" in
-  format) RT_SCRIPT='stubfmt --adapter "$@"' ;;
-  *) RT_SCRIPT='stubfmt --adapter-lint "$@"' ;;
+    format) RT_SCRIPT='stubfmt --adapter "$@"' ;;
+    *) RT_SCRIPT='stubfmt --adapter-lint "$@"' ;;
   esac
 }
 # shellcheck disable=SC2329  # called by name from the resolver
@@ -138,7 +138,10 @@ RT_SCRIPT='stublint --crash "$@"' RT_DIR="$WORK/rl"
 out="$(cd "$WORK/rl" && rt_lint sub/a.dm 2>&1)"
 expect "a non-zero exit with no parsed finding fails closed and shows the output" "3|tool crashed" "$?|$(tail -1 <<<"$out")"
 RT_SCRIPT='stublint --clean "$@"'
-expect "a clean exit passes with no finding" "|0" "$(cd "$WORK/rl" && rt_lint sub/a.dm 2>&1; printf '|%s' "$?")"
+expect "a clean exit passes with no finding" "|0" "$(
+  cd "$WORK/rl" && rt_lint sub/a.dm 2>&1
+  printf '|%s' "$?"
+)"
 
 std_case() {
   RT__STD_FOR=""

@@ -34,8 +34,8 @@ assert_eq "unexpected argument → exit 2" "2" "$?"
 out="$(bash "$S" 2>/dev/null)"
 assert_eq "capabilities exit 0 with no binding configured" "0" "$?"
 case "$out" in
-*$'\r'*) fail "stdout is CR-free" "no CR" "CR present" ;;
-*) pass "stdout is CR-free" ;;
+  *$'\r'*) fail "stdout is CR-free" "no CR" "CR present" ;;
+  *) pass "stdout is CR-free" ;;
 esac
 
 assert_eq "manifest is valid JSON" "0" "$(

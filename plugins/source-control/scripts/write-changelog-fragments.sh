@@ -10,17 +10,17 @@ usage() {
 base="" level=""
 while (($#)); do
   case "$1" in
-  --base)
-    (($# >= 2)) || usage
-    base="$2"
-    shift 2
-    ;;
-  --level)
-    (($# >= 2)) && [[ "$2" =~ ^(major|minor|patch|none)$ ]] || usage
-    level="$2"
-    shift 2
-    ;;
-  *) usage ;;
+    --base)
+      (($# >= 2)) || usage
+      base="$2"
+      shift 2
+      ;;
+    --level)
+      (($# >= 2)) && [[ "$2" =~ ^(major|minor|patch|none)$ ]] || usage
+      level="$2"
+      shift 2
+      ;;
+    *) usage ;;
   esac
 done
 
@@ -58,15 +58,15 @@ declare -A seen=()
 plugins=()
 while IFS= read -r path; do
   case "$path" in
-  plugins/*/*)
-    name="${path#plugins/}" name="${name%%/*}"
-    [[ -f "plugins/$name/.claude-plugin/plugin.json" ]] || continue
-    ;;
-  docs/contracts/*/* | docs/conventions/*/*)
-    name="${path#docs/*/}" name="${name%%/*}" home="${path%%/"$name"/*}"
-    [[ ! -f "plugins/$name/.claude-plugin/plugin.json" && -f "$home/$name/CHANGELOG.md" ]] || continue
-    ;;
-  *) continue ;;
+    plugins/*/*)
+      name="${path#plugins/}" name="${name%%/*}"
+      [[ -f "plugins/$name/.claude-plugin/plugin.json" ]] || continue
+      ;;
+    docs/contracts/*/* | docs/conventions/*/*)
+      name="${path#docs/*/}" name="${name%%/*}" home="${path%%/"$name"/*}"
+      [[ ! -f "plugins/$name/.claude-plugin/plugin.json" && -f "$home/$name/CHANGELOG.md" ]] || continue
+      ;;
+    *) continue ;;
   esac
   [[ -n "${listed[$name]:-}" && -z "${seen[$name]:-}" ]] || continue
   seen["$name"]=1
@@ -85,10 +85,10 @@ if [[ "$subject" =~ $cc ]]; then
     level=major derived_breaking=1
   elif [[ -z "$level" ]]; then
     case "$type" in
-    feat) level="minor" ;;
-    fix | perf) level="patch" ;;
-    build | chore | ci | docs | refactor | style | test) level="none" ;;
-    *) ;;
+      feat) level="minor" ;;
+      fix | perf) level="patch" ;;
+      build | chore | ci | docs | refactor | style | test) level="none" ;;
+      *) ;;
     esac
   fi
 fi
@@ -101,9 +101,9 @@ fi
   exit 2
 }
 case "$type" in
-feat) section=Added ;;
-fix) section=Fixed ;;
-*) section=Changed ;;
+  feat) section=Added ;;
+  fix) section=Fixed ;;
+  *) section=Changed ;;
 esac
 
 body="$(awk '

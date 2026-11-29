@@ -25,16 +25,16 @@ DRY=0
 REPORT=""
 while (($# > 0)); do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --dry-run) DRY=1 ;;
-  -*) usage_error ;;
-  *)
-    [[ -z "$REPORT" ]] || usage_error
-    REPORT="$1"
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --dry-run) DRY=1 ;;
+    -*) usage_error ;;
+    *)
+      [[ -z "$REPORT" ]] || usage_error
+      REPORT="$1"
+      ;;
   esac
   shift
 done
@@ -100,18 +100,18 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     flush_counts
     find_repo "$repo"
     case "$page_status" in
-    drift)
-      STATE[repo_index]=drift
-      if [[ "$pin" == unknown ]]; then
-        DETAIL[repo_index]+=$'\n'"### $(span "$(skill_name "$page" "$repo")")"$'\n\n'"Run $(span "$page"); restore or re-vendor what it names; its output is in the run's job summary."$'\n\n'
-      else
-        PINNED[repo_index]=1
-        counting=1
-        DETAIL[repo_index]+=$'\n'"### $(span "$page")"$'\n\n'"Pin $(span "$pin"), upstream head $(span "$head")."$'\n\n'
-      fi
-      ;;
-    clean) [[ "${STATE[repo_index]}" == drift ]] || STATE[repo_index]=clean ;;
-    *) UNTRACKED[repo_index]=1 ;;
+      drift)
+        STATE[repo_index]=drift
+        if [[ "$pin" == unknown ]]; then
+          DETAIL[repo_index]+=$'\n'"### $(span "$(skill_name "$page" "$repo")")"$'\n\n'"Run $(span "$page"); restore or re-vendor what it names; its output is in the run's job summary."$'\n\n'
+        else
+          PINNED[repo_index]=1
+          counting=1
+          DETAIL[repo_index]+=$'\n'"### $(span "$page")"$'\n\n'"Pin $(span "$pin"), upstream head $(span "$head")."$'\n\n'
+        fi
+        ;;
+      clean) [[ "${STATE[repo_index]}" == drift ]] || STATE[repo_index]=clean ;;
+      *) UNTRACKED[repo_index]=1 ;;
     esac
   elif ((repo_index >= 0)) && [[ "$line" =~ $re_row ]]; then
     [[ "${BASH_REMATCH[2]}" != unchanged ]] && changed=$((changed + 1))
@@ -196,7 +196,7 @@ for i in "${!REPOS[@]}"; do
       elif [[ "$reason" != not_planned && "$reason" != duplicate ]]; then
         action=reopen
       fi
-    elif [[ "$issue_state" == open ]] && ((!UNTRACKED[i])); then
+    elif [[ "$issue_state" == open ]] && ((! UNTRACKED[i])); then
       action=close
     fi
   fi
@@ -204,32 +204,32 @@ for i in "${!REPOS[@]}"; do
   ((DRY)) && continue
   body_file="$TMPDIR_RUN/body-$i.md"
   case "$action" in
-  create)
-    write_body "$i" "$body_file"
-    if url="$(gh issue create --title "$title" --body-file "$body_file")"; then
-      [[ "$url" =~ /issues/([0-9]+)$ ]] && ! gh api -X PATCH "repos/{owner}/{repo}/issues/${BASH_REMATCH[1]}" -f type=Task >/dev/null &&
-        printf '%s: could not set the Issue Type on %s\n' "$SELF" "$url" >&2
-    else
-      fail "issue create failed for $repo"
-    fi
-    ;;
-  edit)
-    write_body "$i" "$body_file"
-    gh issue edit "$num" --body-file "$body_file" >/dev/null || fail "issue edit failed for $repo"
-    ;;
-  reopen)
-    write_body "$i" "$body_file"
-    if ! gh issue reopen "$num" >/dev/null; then
-      fail "issue reopen failed for $repo"
-    elif ! gh issue edit "$num" --body-file "$body_file" --remove-label needs-human >/dev/null; then
-      fail "issue edit failed for $repo"
-    fi
-    ;;
-  close)
-    gh issue close "$num" --comment "Upstream $(span "$repo") is clean as of $RUN_DATE ($RUN_URL)." >/dev/null ||
-      fail "issue close failed for $repo"
-    ;;
-  *) ;;
+    create)
+      write_body "$i" "$body_file"
+      if url="$(gh issue create --title "$title" --body-file "$body_file")"; then
+        [[ "$url" =~ /issues/([0-9]+)$ ]] && ! gh api -X PATCH "repos/{owner}/{repo}/issues/${BASH_REMATCH[1]}" -f type=Task >/dev/null &&
+          printf '%s: could not set the Issue Type on %s\n' "$SELF" "$url" >&2
+      else
+        fail "issue create failed for $repo"
+      fi
+      ;;
+    edit)
+      write_body "$i" "$body_file"
+      gh issue edit "$num" --body-file "$body_file" >/dev/null || fail "issue edit failed for $repo"
+      ;;
+    reopen)
+      write_body "$i" "$body_file"
+      if ! gh issue reopen "$num" >/dev/null; then
+        fail "issue reopen failed for $repo"
+      elif ! gh issue edit "$num" --body-file "$body_file" --remove-label needs-human >/dev/null; then
+        fail "issue edit failed for $repo"
+      fi
+      ;;
+    close)
+      gh issue close "$num" --comment "Upstream $(span "$repo") is clean as of $RUN_DATE ($RUN_URL)." >/dev/null ||
+        fail "issue close failed for $repo"
+      ;;
+    *) ;;
   esac
 done
 

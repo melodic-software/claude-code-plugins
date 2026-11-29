@@ -34,19 +34,19 @@ die() {
 
 while (($# > 0)); do
   case "$1" in
-  -h | --help) usage ;;
-  --failed) FAILED_ONLY=1 ;;
-  --dir)
-    (($# >= 2)) && [[ -n "$2" && -z "$CHECKOUT" ]] || die 1 "--dir needs one value and is given once"
-    CHECKOUT="$2"
-    shift
-    ;;
-  --) break ;;
-  -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
-  *)
-    [[ -z "$PR_NUMBER" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
-    PR_NUMBER="$1"
-    ;;
+    -h | --help) usage ;;
+    --failed) FAILED_ONLY=1 ;;
+    --dir)
+      (($# >= 2)) && [[ -n "$2" && -z "$CHECKOUT" ]] || die 1 "--dir needs one value and is given once"
+      CHECKOUT="$2"
+      shift
+      ;;
+    --) break ;;
+    -*) die 1 "unknown flag $(printf '%q' "$1") (use --help)" ;;
+    *)
+      [[ -z "$PR_NUMBER" ]] || die 1 "unexpected argument $(printf '%q' "$1")"
+      PR_NUMBER="$1"
+      ;;
   esac
   shift
 done

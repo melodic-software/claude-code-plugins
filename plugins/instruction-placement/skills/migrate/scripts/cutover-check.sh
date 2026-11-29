@@ -78,62 +78,62 @@ need_arg() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --repo)
-    need_arg "$1" $#
-    REPOS+=("$2")
-    shift 2
-    ;;
-  --bundle)
-    need_arg "$1" $#
-    BUNDLE="$2"
-    shift 2
-    ;;
-  --env-vars-file)
-    need_arg "$1" $#
-    ENV_VARS_FILE="$2"
-    shift 2
-    ;;
-  --sources)
-    need_arg "$1" $#
-    SOURCES_MD="$2"
-    shift 2
-    ;;
-  --claude-bin)
-    need_arg "$1" $#
-    CLAUDE_BIN="$2"
-    shift 2
-    ;;
-  --canary-home-root)
-    need_arg "$1" $#
-    CANARY_HOME_ROOT="$2"
-    shift 2
-    ;;
-  --canary-alt-root)
-    need_arg "$1" $#
-    CANARY_ALT_ROOT="$2"
-    shift 2
-    ;;
-  --action-fetch)
-    need_arg "$1" $#
-    ACTION_FETCH="$2"
-    shift 2
-    ;;
-  --skip-canary)
-    SKIP_CANARY=1
-    shift
-    ;;
-  --skip-write-probe)
-    SKIP_WRITE_PROBE=1
-    shift
-    ;;
-  *)
-    echo "cutover-check: unknown argument: $1" >&2
-    exit 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      need_arg "$1" $#
+      REPOS+=("$2")
+      shift 2
+      ;;
+    --bundle)
+      need_arg "$1" $#
+      BUNDLE="$2"
+      shift 2
+      ;;
+    --env-vars-file)
+      need_arg "$1" $#
+      ENV_VARS_FILE="$2"
+      shift 2
+      ;;
+    --sources)
+      need_arg "$1" $#
+      SOURCES_MD="$2"
+      shift 2
+      ;;
+    --claude-bin)
+      need_arg "$1" $#
+      CLAUDE_BIN="$2"
+      shift 2
+      ;;
+    --canary-home-root)
+      need_arg "$1" $#
+      CANARY_HOME_ROOT="$2"
+      shift 2
+      ;;
+    --canary-alt-root)
+      need_arg "$1" $#
+      CANARY_ALT_ROOT="$2"
+      shift 2
+      ;;
+    --action-fetch)
+      need_arg "$1" $#
+      ACTION_FETCH="$2"
+      shift 2
+      ;;
+    --skip-canary)
+      SKIP_CANARY=1
+      shift
+      ;;
+    --skip-write-probe)
+      SKIP_WRITE_PROBE=1
+      shift
+      ;;
+    *)
+      echo "cutover-check: unknown argument: $1" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -212,8 +212,8 @@ clean_canary_dirs() {
   local d
   for d in ${CANARY_DIRS[@]+"${CANARY_DIRS[@]}"}; do
     case "$d" in
-    */cutover-canary.??????) rm -rf "$d" ;;
-    *) ;;
+      */cutover-canary.??????) rm -rf "$d" ;;
+      *) ;;
     esac
   done
   CANARY_DIRS=()
@@ -261,16 +261,16 @@ condition_1() {
       [[ -n "$val" ]] || continue
       note "bundle $bundle offset $off: \"$FLAG_NAME\",$id with isOnByDefault:()=>$id, var $id=$val"
       case "$val" in
-      '!0') case "$seen" in *true*) ;; *) seen="${seen}true " ;; esac ;;
-      '!1') case "$seen" in *false*) ;; *) seen="${seen}false " ;; esac ;;
-      *) ;;
+        '!0') case "$seen" in *true*) ;; *) seen="${seen}true " ;; esac ;;
+        '!1') case "$seen" in *false*) ;; *) seen="${seen}false " ;; esac ;;
+        *) ;;
       esac
     done < <(grep -abo "$FLAG_NAME" "$bundle" 2>/dev/null)
     case "$seen" in
-    "") note "bundle: no window ties '$FLAG_NAME' to a resolvable code default" ;;
-    "true ") verdict="default-true" ;;
-    "false ") verdict="default-false" ;;
-    *) note "bundle: occurrences disagree on the default ($seen)" ;;
+      "") note "bundle: no window ties '$FLAG_NAME' to a resolvable code default" ;;
+      "true ") verdict="default-true" ;;
+      "false ") verdict="default-false" ;;
+      *) note "bundle: occurrences disagree on the default ($seen)" ;;
     esac
   fi
 
@@ -292,8 +292,8 @@ condition_1() {
     body="$(awk -v h="$ENV_VARS_HEADING" '$0 == h { f = 1; next } f && /^## / { exit } f' "$ev" | tr -d '\r')"
     [[ -n "$body" ]] && heading_found=1
     case "$body" in
-    *AGENTS.md*) bullet_found=1 ;;
-    *) ;;
+      *AGENTS.md*) bullet_found=1 ;;
+      *) ;;
     esac
     note "env-vars: heading $([[ $heading_found -eq 1 ]] && echo found || echo absent), AGENTS.md bullet $([[ $bullet_found -eq 1 ]] && echo present || echo absent) ($ev)"
   else
@@ -459,18 +459,18 @@ canary_leg() {
     return 2
   fi
   case "$reply" in
-  *"$line"*)
-    note "$label ($root): the canary line came back"
-    return 0
-    ;;
-  *NONE*)
-    note "$label ($root): clean NONE, the lone AGENTS.md did not load"
-    return 1
-    ;;
-  *)
-    note "$label ($root): neither the line nor NONE came back"
-    return 2
-    ;;
+    *"$line"*)
+      note "$label ($root): the canary line came back"
+      return 0
+      ;;
+    *NONE*)
+      note "$label ($root): clean NONE, the lone AGENTS.md did not load"
+      return 1
+      ;;
+    *)
+      note "$label ($root): neither the line nor NONE came back"
+      return 2
+      ;;
   esac
 }
 
@@ -524,18 +524,18 @@ write_probe_leg() {
     return 2
   fi
   case "$reply" in
-  *"$sub_line"*)
-    note "the nested line came back after a Write-only turn"
-    return 0
-    ;;
-  *"$root_line"*)
-    note "the root line came back and the nested line did not"
-    return 1
-    ;;
-  *)
-    note "neither line came back; a session that loaded nothing measures no trigger"
-    return 2
-    ;;
+    *"$sub_line"*)
+      note "the nested line came back after a Write-only turn"
+      return 0
+      ;;
+    *"$root_line"*)
+      note "the root line came back and the nested line did not"
+      return 1
+      ;;
+    *)
+      note "neither line came back; a session that loaded nothing measures no trigger"
+      return 2
+      ;;
   esac
 }
 
@@ -552,15 +552,15 @@ write_probe() {
   local rc=0
   write_probe_leg "$CANARY_HOME_ROOT" || rc=$?
   case "$rc" in
-  0)
-    printf '  [LOADS]   %s\n' "a sub/ AGENTS.md with no shim loaded on Write"
-    WRITE_PROBE_RESULT="LOADS"
-    ;;
-  1)
-    printf '  [NO-LOAD] %s\n' "a sub/ AGENTS.md with no shim did not load on Write; a nested shim carries that load"
-    WRITE_PROBE_RESULT="NO-LOAD"
-    ;;
-  *) unreach "the probe could not measure; that is not a load" ;;
+    0)
+      printf '  [LOADS]   %s\n' "a sub/ AGENTS.md with no shim loaded on Write"
+      WRITE_PROBE_RESULT="LOADS"
+      ;;
+    1)
+      printf '  [NO-LOAD] %s\n' "a sub/ AGENTS.md with no shim did not load on Write; a nested shim carries that load"
+      WRITE_PROBE_RESULT="NO-LOAD"
+      ;;
+    *) unreach "the probe could not measure; that is not a load" ;;
   esac
   return 0
 }

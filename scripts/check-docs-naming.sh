@@ -7,11 +7,11 @@ SCRIPT_DIR="$(cd "${SCRIPT_SRC%/*}" && pwd)" || exit 2
 cd "$SCRIPT_DIR/.." || exit 2
 
 case "${1:-}" in
-'' | --check) ;;
-*)
-  printf 'usage: %s [--check]\n' "${0##*/}" >&2
-  exit 2
-  ;;
+  '' | --check) ;;
+  *)
+    printf 'usage: %s [--check]\n' "${0##*/}" >&2
+    exit 2
+    ;;
 esac
 
 if ! command -v git >/dev/null 2>&1; then
@@ -52,13 +52,13 @@ for path in ${paths+"${paths[@]}"}; do
   base="${path##*/}"
   if [[ "$path" == docs/* ]]; then
     case "${base##*.}" in
-    py | sh | mjs | js | ps1) continue ;;
-    *) ;;
+      py | sh | mjs | js | ps1) continue ;;
+      *) ;;
     esac
   else
     case "/$path" in
-    */fixtures/* | */evals/* | */vendor/*) continue ;;
-    *) ;;
+      */fixtures/* | */evals/* | */vendor/*) continue ;;
+      *) ;;
     esac
   fi
   [[ "$EXEMPT_NAMES" == *" $base "* ]] && continue

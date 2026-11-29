@@ -14,12 +14,12 @@ shift
 LEASE_COMMENT_ID=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --lease-comment-id)
-    [[ $# -ge 2 ]] || wit_usage_error "--lease-comment-id needs a value"
-    LEASE_COMMENT_ID="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unexpected argument: $1" ;;
+    --lease-comment-id)
+      [[ $# -ge 2 ]] || wit_usage_error "--lease-comment-id needs a value"
+      LEASE_COMMENT_ID="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unexpected argument: $1" ;;
   esac
 done
 wit_require_linear_id "$ID" || wit_usage_error "not a linear item id: $ID"

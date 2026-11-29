@@ -21,12 +21,12 @@ ip_realpath() {
     target="$(readlink "$dir/$base" 2>/dev/null)" || break
     [[ -n "$target" ]] || break
     case "$target" in
-    /*)
-      dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd -P)" || break
-      ;;
-    *)
-      dir="$(cd -P "$dir/$(dirname "$target")" 2>/dev/null && pwd -P)" || break
-      ;;
+      /*)
+        dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd -P)" || break
+        ;;
+      *)
+        dir="$(cd -P "$dir/$(dirname "$target")" 2>/dev/null && pwd -P)" || break
+        ;;
     esac
     base="$(basename "$target")"
     hops=$((hops + 1))
@@ -254,7 +254,6 @@ ip_entry_points_on_path() {
   done
 }
 
-
 # Claude Code's import parsing skips code spans and fenced code blocks.
 # https://code.claude.com/docs/en/memory
 _ip_imports_of() {
@@ -281,9 +280,9 @@ _ip_imports_of() {
     }
   ' "$file" 2>/dev/null | while IFS= read -r target; do
     case "$target" in
-    /*) printf '%s\n' "$target" ;;
-    "~"/*) printf '%s\n' "${HOME}/${target#\~/}" ;;
-    *) printf '%s\n' "$dir/$target" ;;
+      /*) printf '%s\n' "$target" ;;
+      "~"/*) printf '%s\n' "${HOME}/${target#\~/}" ;;
+      *) printf '%s\n' "$dir/$target" ;;
     esac
   done
 }
@@ -318,8 +317,8 @@ ip_index_target_loaded() {
 
   local abs_target
   case "$target" in
-  /*) abs_target="$(ip_realpath "$target")" ;;
-  *) abs_target="$(ip_realpath "$root/$target")" ;;
+    /*) abs_target="$(ip_realpath "$target")" ;;
+    *) abs_target="$(ip_realpath "$root/$target")" ;;
   esac
   if [[ ! -f "$abs_target" ]]; then
     printf 'UNREACHABLE\t%s does not exist\n' "$target"
@@ -327,11 +326,11 @@ ip_index_target_loaded() {
   fi
 
   case "$target" in
-  CLAUDE.md | CLAUDE.local.md | .claude/CLAUDE.md)
-    printf 'LOADED\t%s is a root memory file, loaded at session start\n' "$target"
-    return 0
-    ;;
-  *) ;;
+    CLAUDE.md | CLAUDE.local.md | .claude/CLAUDE.md)
+      printf 'LOADED\t%s is a root memory file, loaded at session start\n' "$target"
+      return 0
+      ;;
+    *) ;;
   esac
 
   local target_dir="."

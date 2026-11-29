@@ -414,7 +414,6 @@ rc=0
 PERMISSION_HYGIENE_FIXTURE_DIR="$TEST_TMPDIR/does-not-exist" bash "$SCRIPT" --count >/dev/null 2>&1 || rc=$?
 assert_exit "--count refuses a nonexistent root too" 2 "$rc"
 
-
 D10A="$TEST_TMPDIR/empty-root"
 mkdir -p "$D10A"
 OUT=$(run "$D10A")

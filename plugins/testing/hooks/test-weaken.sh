@@ -29,16 +29,16 @@ if [[ -n "$call" ]] && ! (set -o noclobber && : >"$DATA/marks/weaken-$call") 2>/
 work="$(mktemp -d)" || exit 0
 trap 'rm -rf "$work"' EXIT
 case "$tool" in
-Edit)
-  printf '%s' "${HOOK_JQ_FIELDS[2]}" >"$work/old"
-  printf '%s' "${HOOK_JQ_FIELDS[3]}" >"$work/new"
-  old="$work/old"
-  ;;
-Write)
-  printf '%s' "${HOOK_JQ_FIELDS[4]}" >"$work/new"
-  old="$FILE"
-  ;;
-*) hook::finish skipped findings array '[]' ;;
+  Edit)
+    printf '%s' "${HOOK_JQ_FIELDS[2]}" >"$work/old"
+    printf '%s' "${HOOK_JQ_FIELDS[3]}" >"$work/new"
+    old="$work/old"
+    ;;
+  Write)
+    printf '%s' "${HOOK_JQ_FIELDS[4]}" >"$work/new"
+    old="$FILE"
+    ;;
+  *) hook::finish skipped findings array '[]' ;;
 esac
 
 SCANNER="${TEST_WEAKEN_SCANNER:-$HOOK_DIR/../skills/audit/scripts/cant-fail-scan.sh}"

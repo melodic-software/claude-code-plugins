@@ -32,8 +32,8 @@ assert_classify() {
   local out
   out="$(bash "$SCAN" "$3" 2>/dev/null)" || true
   case "$out" in
-  *"$2"*) ok "$1" ;;
-  *) fail "$1 (got: $out)" ;;
+    *"$2"*) ok "$1" ;;
+    *) fail "$1 (got: $out)" ;;
   esac
 }
 
@@ -43,20 +43,20 @@ assert_classify "lean fixture classifies SKIP" '| SKIP |' "$FIX/audit-fixture-di
 
 out_keep="$(bash "$SCAN" "$FIX/audit-fixture-dir/verbose.md" 2>/dev/null)" || true
 case "$out_keep" in
-*'| COMPRESS |'*articles\ kept*) ok "the default reason keeps articles" ;;
-*) fail "the default reason should say articles are kept (got: $out_keep)" ;;
+  *'| COMPRESS |'*articles\ kept*) ok "the default reason keeps articles" ;;
+  *) fail "the default reason should say articles are kept (got: $out_keep)" ;;
 esac
 case "$out_keep" in
-*hedging/articles*) fail "the default reason must not promise article cuts (got: $out_keep)" ;;
-*) ok "the default reason promises no article cuts" ;;
+  *hedging/articles*) fail "the default reason must not promise article cuts (got: $out_keep)" ;;
+  *) ok "the default reason promises no article cuts" ;;
 esac
 assert_classify_args() {
   local label="$1" want="$2" out
   shift 2
   out="$(bash "$SCAN" "$@" 2>/dev/null)" || true
   case "$out" in
-  *"$want"*) ok "$label" ;;
-  *) fail "$label (got: $out)" ;;
+    *"$want"*) ok "$label" ;;
+    *) fail "$label (got: $out)" ;;
   esac
 }
 assert_classify_args "--articles cut names article cuts" 'filler/hedging/articles' --articles cut "$FIX/audit-fixture-dir/verbose.md"
@@ -73,8 +73,8 @@ out4="$(
   bash "$SCAN" .claude/rules/example.md 2>/dev/null
 )" || true
 case "$out4" in
-*'author-time-disciplined path (signal 1)'*) ok "repo-relative .claude/rules classifies as signal 1" ;;
-*) fail "repo-relative .claude/rules should be signal 1 (got: $out4)" ;;
+  *'author-time-disciplined path (signal 1)'*) ok "repo-relative .claude/rules classifies as signal 1" ;;
+  *) fail "repo-relative .claude/rules should be signal 1 (got: $out4)" ;;
 esac
 
 OCC="$SCRATCH/occ"
@@ -83,8 +83,8 @@ write_padded_md "$OCC/occ.md" \
   'see docs/a.md and docs/b.md and docs/c.md and docs/d.md and docs/e.md. just really basically ' 480
 out_occ="$(bash "$SCAN" "$OCC/occ.md" 2>/dev/null)" || true
 case "$out_occ" in
-*'| UNCERTAIN |'*'cross-ref density'*) ok "one-line path refs classify UNCERTAIN by occurrence density" ;;
-*) fail "one-line path refs should classify UNCERTAIN (got: $out_occ)" ;;
+  *'| UNCERTAIN |'*'cross-ref density'*) ok "one-line path refs classify UNCERTAIN by occurrence density" ;;
+  *) fail "one-line path refs should classify UNCERTAIN (got: $out_occ)" ;;
 esac
 
 AT="$SCRATCH/at"
@@ -92,8 +92,8 @@ mkdir -p "$AT"
 write_padded_md "$AT/at.md" 'see @docs/a.md on one line. just really ' 200
 out_at="$(bash "$SCAN" "$AT/at.md" 2>/dev/null)" || true
 case "$out_at" in
-*'| COMPRESS |'*) ok "@-prefixed path ref counts as one occurrence (COMPRESS)" ;;
-*) fail "@-prefixed path ref should classify COMPRESS, not double-count (got: $out_at)" ;;
+  *'| COMPRESS |'*) ok "@-prefixed path ref counts as one occurrence (COMPRESS)" ;;
+  *) fail "@-prefixed path ref should classify COMPRESS, not double-count (got: $out_at)" ;;
 esac
 
 if [[ $FAIL -ne 0 ]]; then

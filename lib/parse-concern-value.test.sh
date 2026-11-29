@@ -27,8 +27,8 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3" ;;
   esac
 }
 
@@ -145,7 +145,11 @@ assert_eq 'a root key after such a sequence is still a root key' "1" \
 assert_eq 'stdin form equals the file form' "$(bash "$SCRIPT" "$EX" merge.rung)" \
   "$(bash "$SCRIPT" - merge.rung <"$EX")"
 
-esc() { printf '%b' "$1" >"$TEST_TMPDIR/esc.yaml"; shift; bash "$SCRIPT" --strict "$TEST_TMPDIR/esc.yaml" "$@" 2>&1; }
+esc() {
+  printf '%b' "$1" >"$TEST_TMPDIR/esc.yaml"
+  shift
+  bash "$SCRIPT" --strict "$TEST_TMPDIR/esc.yaml" "$@" 2>&1
+}
 assert_eq "a doubled single quote is one quote" "it's" "$(esc "a: 'it''s'\nb: 2\n" a)"
 assert_eq "a sibling of an escaped value still reads" "2" "$(esc "a: 'it''s'\nb: 2\n" b FB)"
 assert_eq 'a backslash-escaped double quote' 'x "y"' "$(esc 'a: "x \\"y\\""\n' a)"

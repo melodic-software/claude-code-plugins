@@ -20,16 +20,16 @@ assert_eq "valid nested path resolves under project" "$PROJECT/telemetry/skills"
 
 for case_name in posix_absolute windows_drive windows_drive_relative unc traversal backslash_traversal; do
   case "$case_name" in
-  posix_absolute) value="/tmp/skills" ;;
-  windows_drive) value='C:\\temp\\skills' ;; # portability-ok: Windows drive path fixture
-  windows_drive_relative) value='C:skills' ;;
-  unc) value='\\\\server\\share\\skills' ;; # portability-ok: UNC share path fixture
-  traversal) value='../outside' ;;
-  backslash_traversal) value='..\\outside' ;;
-  *)
-    bad "unknown path test case: $case_name"
-    continue
-    ;;
+    posix_absolute) value="/tmp/skills" ;;
+    windows_drive) value='C:\\temp\\skills' ;; # portability-ok: Windows drive path fixture
+    windows_drive_relative) value='C:skills' ;;
+    unc) value='\\\\server\\share\\skills' ;; # portability-ok: UNC share path fixture
+    traversal) value='../outside' ;;
+    backslash_traversal) value='..\\outside' ;;
+    *)
+      bad "unknown path test case: $case_name"
+      continue
+      ;;
   esac
   if harness_ops::resolve_project_relative_dir "$PROJECT" "$value" >/dev/null; then
     bad "$case_name path rejected"
@@ -92,9 +92,9 @@ DATA_DIR="$TEST_TMPDIR/plugin-data"
 mkdir -p "$DATA_DIR"
 slug=$(harness_ops::repo_slug "$PROJECT")
 case "$slug" in
-*[!A-Za-z0-9._-]*) bad "repo_slug emits only safe bytes" ;;
-'') bad "repo_slug non-empty" ;;
-*) ok "repo_slug emits only safe bytes" ;;
+  *[!A-Za-z0-9._-]*) bad "repo_slug emits only safe bytes" ;;
+  '') bad "repo_slug non-empty" ;;
+  *) ok "repo_slug emits only safe bytes" ;;
 esac
 mkdir -p "$TEST_TMPDIR/a-b" "$TEST_TMPDIR/a/b"
 if [[ "$(harness_ops::repo_slug "$TEST_TMPDIR/a-b")" != "$(harness_ops::repo_slug "$TEST_TMPDIR/a/b")" ]]; then

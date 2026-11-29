@@ -10,7 +10,7 @@ SKILLS=(audit-noise audit-progressive-disclosure)
 
 expected_granted() {
   case "$1" in
-  *) echo "" ;;
+    *) echo "" ;;
   esac
 }
 

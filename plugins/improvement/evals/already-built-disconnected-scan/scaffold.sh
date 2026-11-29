@@ -13,7 +13,7 @@ for f in README.md config/flags.json db/schema.sql src/admin/routes.js src/db.js
 done
 
 mkdir -p evals/fixtures/disconnected-admin-export/docs
-cat > evals/fixtures/disconnected-admin-export/docs/bulk-export-plan.md <<'EOF'
+cat >evals/fixtures/disconnected-admin-export/docs/bulk-export-plan.md <<'EOF'
 # Plan: admin bulk export
 
 Status: approved, starts next sprint.

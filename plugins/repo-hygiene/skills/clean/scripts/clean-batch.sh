@@ -107,8 +107,8 @@ plugin_data_dir() {
   if [[ -n "$DATA_DIR_ARG" ]]; then
     # shellcheck disable=SC2016 # the literal, unexpanded token is what is matched
     case "$DATA_DIR_ARG" in
-    *'${'* | *'<plugin-data>'*) fail_usage "--data-dir got an unsubstituted placeholder: $DATA_DIR_ARG" ;;
-    *) ;;
+      *'${'* | *'<plugin-data>'*) fail_usage "--data-dir got an unsubstituted placeholder: $DATA_DIR_ARG" ;;
+      *) ;;
     esac
     printf '%s\n' "$DATA_DIR_ARG"
     return 0
@@ -133,78 +133,78 @@ FLEET=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --tier)
-    [[ $# -ge 2 ]] || fail_usage "--tier requires scan|caches|build|git|all"
-    TIER="$2"
-    shift
-    ;;
-  --dry-run) DRY_RUN=1 ;;
-  --apply)
-    DRY_RUN=0
-    APPLY_GIVEN=1
-    ;;
-  --batch-plan)
-    [[ $# -ge 2 ]] || fail_usage "--batch-plan requires a file"
-    BATCH_PLAN_ARG="$2"
-    shift
-    ;;
-  --data-dir)
-    [[ $# -ge 2 ]] || fail_usage "--data-dir requires a directory"
-    DATA_DIR_ARG="$2"
-    shift
-    ;;
-  --list-paths-max)
-    [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || fail_usage "--list-paths-max requires a non-negative integer"
-    LIST_MAX=$((10#$2))
-    shift
-    ;;
-  --repo)
-    [[ $# -ge 2 && "$2" != -* ]] || fail_usage "--repo requires a directory"
-    shift
-    while [[ $# -gt 0 && "$1" != -* ]]; do
-      REPO_INPUTS+=("$1")
+    --tier)
+      [[ $# -ge 2 ]] || fail_usage "--tier requires scan|caches|build|git|all"
+      TIER="$2"
       shift
-    done
-    continue
-    ;;
-  --repos-from)
-    [[ $# -ge 2 ]] || fail_usage "--repos-from requires a file or -"
-    batch_read_lines_into REPO_INPUTS "$2" || fail_usage "file not found: $2"
-    shift
-    ;;
-  --fleet)
-    FLEET=1
-    batch_discover_fleet REPO_INPUTS
-    ;;
-  --owner)
-    [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || fail_usage "--owner requires an owner"
-    FLEET=1
-    batch_discover_owner REPO_INPUTS "$2"
-    shift
-    ;;
-  --skip)
-    [[ $# -ge 2 ]] || fail_usage "--skip requires an entry"
-    BATCH_SKIP_INPUTS+=("$2")
-    shift
-    ;;
-  --skip-from)
-    [[ $# -ge 2 ]] || fail_usage "--skip-from requires a file"
-    batch_read_lines_into BATCH_SKIP_INPUTS "$2" || fail_usage "file not found: $2"
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *) fail_usage "unknown arg '$1'" ;;
+      ;;
+    --dry-run) DRY_RUN=1 ;;
+    --apply)
+      DRY_RUN=0
+      APPLY_GIVEN=1
+      ;;
+    --batch-plan)
+      [[ $# -ge 2 ]] || fail_usage "--batch-plan requires a file"
+      BATCH_PLAN_ARG="$2"
+      shift
+      ;;
+    --data-dir)
+      [[ $# -ge 2 ]] || fail_usage "--data-dir requires a directory"
+      DATA_DIR_ARG="$2"
+      shift
+      ;;
+    --list-paths-max)
+      [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || fail_usage "--list-paths-max requires a non-negative integer"
+      LIST_MAX=$((10#$2))
+      shift
+      ;;
+    --repo)
+      [[ $# -ge 2 && "$2" != -* ]] || fail_usage "--repo requires a directory"
+      shift
+      while [[ $# -gt 0 && "$1" != -* ]]; do
+        REPO_INPUTS+=("$1")
+        shift
+      done
+      continue
+      ;;
+    --repos-from)
+      [[ $# -ge 2 ]] || fail_usage "--repos-from requires a file or -"
+      batch_read_lines_into REPO_INPUTS "$2" || fail_usage "file not found: $2"
+      shift
+      ;;
+    --fleet)
+      FLEET=1
+      batch_discover_fleet REPO_INPUTS
+      ;;
+    --owner)
+      [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || fail_usage "--owner requires an owner"
+      FLEET=1
+      batch_discover_owner REPO_INPUTS "$2"
+      shift
+      ;;
+    --skip)
+      [[ $# -ge 2 ]] || fail_usage "--skip requires an entry"
+      BATCH_SKIP_INPUTS+=("$2")
+      shift
+      ;;
+    --skip-from)
+      [[ $# -ge 2 ]] || fail_usage "--skip-from requires a file"
+      batch_read_lines_into BATCH_SKIP_INPUTS "$2" || fail_usage "file not found: $2"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) fail_usage "unknown arg '$1'" ;;
   esac
   shift
 done
 
 case "$TIER" in
-scan | caches | build | git | all) ;;
-"") fail_usage "no tier (use --tier scan|caches|build|git|all)" ;;
-*) fail_usage "unknown tier '$TIER' (use scan|caches|build|git|all)" ;;
+  scan | caches | build | git | all) ;;
+  "") fail_usage "no tier (use --tier scan|caches|build|git|all)" ;;
+  *) fail_usage "unknown tier '$TIER' (use scan|caches|build|git|all)" ;;
 esac
 
 if [[ "$TIER" == scan ]]; then
@@ -232,9 +232,9 @@ manifest_child_token() { [[ "$TIER" == caches ]] && printf 'caches' || printf 'b
 
 tier_repo_token() {
   case "$TIER" in
-  caches) printf 'caches' ;;
-  build | all) printf 'build' ;;
-  *) printf '' ;;
+    caches) printf 'caches' ;;
+    build | all) printf 'build' ;;
+    *) printf '' ;;
   esac
 }
 
@@ -305,18 +305,18 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
   while IFS=$'\t' read -r kind a b c; do
     [[ -n "$kind" ]] || continue
     case "$kind" in
-    REPO)
-      [[ "$b" == caches || "$b" == build ]] || continue
-      if [[ "$b" != "$(tier_repo_token)" ]]; then
-        fail_usage "plan record does not match --tier $TIER: a '$b' REPO record is not authorized (plan built for a different tier?). Re-run --dry-run --tier $TIER."
-      fi
-      plan_repo_record_wellformed "$a" "$b" "$c" && PLAN_HAS_REPO=1
-      ;;
-    GITDIR)
-      tier_has_git || fail_usage "plan record does not match --tier $TIER: a GITDIR record requires --tier git or all (plan built for a different tier?). Re-run --dry-run --tier $TIER."
-      plan_gitdir_record_wellformed "$a" && PLAN_HAS_GITDIR=1
-      ;;
-    *) ;;
+      REPO)
+        [[ "$b" == caches || "$b" == build ]] || continue
+        if [[ "$b" != "$(tier_repo_token)" ]]; then
+          fail_usage "plan record does not match --tier $TIER: a '$b' REPO record is not authorized (plan built for a different tier?). Re-run --dry-run --tier $TIER."
+        fi
+        plan_repo_record_wellformed "$a" "$b" "$c" && PLAN_HAS_REPO=1
+        ;;
+      GITDIR)
+        tier_has_git || fail_usage "plan record does not match --tier $TIER: a GITDIR record requires --tier git or all (plan built for a different tier?). Re-run --dry-run --tier $TIER."
+        plan_gitdir_record_wellformed "$a" && PLAN_HAS_GITDIR=1
+        ;;
+      *) ;;
     esac
   done <"$BATCH_PLAN_ARG"
 
@@ -342,56 +342,56 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
     APPLY_INDEX=$((APPLY_INDEX + 1))
     printf 'Progress: apply %s %s\n' "$APPLY_INDEX" "${a:-<empty>}" >&2
     case "$kind" in
-    REPO)
-      if ! plan_repo_record_wellformed "$a" "$b" "$c" || [[ ! -f "$c" ]]; then
-        batch_emit "${a:-<empty>}" failed "malformed plan record (tier='$b' manifest='$c')"
-        FAILED=$((FAILED + 1))
-        continue
-      fi
-      if [[ ! -d "$a" ]]; then
-        batch_emit "$a" skipped "vanished after dry-run (gone from fleet)"
-        continue
-      fi
-      select_manifest_child "$b"
-      out="$(cd "$a" && bash "$child" --apply --manifest "$c" "${extra[@]}" 2>&1)"
-      rc=$?
-      r="$(summary_line "$out")"
-      removed="$(summary_field removed "$r")"
-      failed="$(summary_field failed "$r")"
-      bytes="$(summary_field bytes "$r")"
-      if [[ "$failed" -eq 0 && "$rc" -ne 0 ]]; then failed=1; fi
-      REMOVED=$((REMOVED + removed))
-      FAILED=$((FAILED + failed))
-      BYTES=$((BYTES + bytes))
-      if [[ "$failed" -gt 0 ]]; then
-        batch_emit "$a" failed "removed=$removed failed=$failed (child output on stderr)"
-        printf '%s\n' "$out" >&2
-      else
-        batch_emit "$a" cleaned "removed=$removed bytes=$bytes"
-      fi
-      ;;
-    GITDIR)
-      if ! plan_gitdir_record_wellformed "$a"; then
-        batch_emit "<empty>" failed "malformed plan record (GITDIR names no representative worktree)"
-        FAILED=$((FAILED + 1))
-        continue
-      fi
-      GITDIRS=$((GITDIRS + 1))
-      if [[ ! -d "$a" ]]; then
-        batch_emit "$a" skipped "vanished after dry-run (gone from fleet)"
-        continue
-      fi
-      out="$(cd "$a" && bash "$GIT_CHILD" --apply 2>&1)"
-      rc=$?
-      if [[ "$rc" -ne 0 ]]; then
-        batch_emit "$a" failed "git prune failed (child output on stderr)"
-        printf '%s\n' "$out" >&2
-        FAILED=$((FAILED + 1))
-      else
-        batch_emit "$a" pruned "shared object store pruned once"
-      fi
-      ;;
-    *) ;;
+      REPO)
+        if ! plan_repo_record_wellformed "$a" "$b" "$c" || [[ ! -f "$c" ]]; then
+          batch_emit "${a:-<empty>}" failed "malformed plan record (tier='$b' manifest='$c')"
+          FAILED=$((FAILED + 1))
+          continue
+        fi
+        if [[ ! -d "$a" ]]; then
+          batch_emit "$a" skipped "vanished after dry-run (gone from fleet)"
+          continue
+        fi
+        select_manifest_child "$b"
+        out="$(cd "$a" && bash "$child" --apply --manifest "$c" "${extra[@]}" 2>&1)"
+        rc=$?
+        r="$(summary_line "$out")"
+        removed="$(summary_field removed "$r")"
+        failed="$(summary_field failed "$r")"
+        bytes="$(summary_field bytes "$r")"
+        if [[ "$failed" -eq 0 && "$rc" -ne 0 ]]; then failed=1; fi
+        REMOVED=$((REMOVED + removed))
+        FAILED=$((FAILED + failed))
+        BYTES=$((BYTES + bytes))
+        if [[ "$failed" -gt 0 ]]; then
+          batch_emit "$a" failed "removed=$removed failed=$failed (child output on stderr)"
+          printf '%s\n' "$out" >&2
+        else
+          batch_emit "$a" cleaned "removed=$removed bytes=$bytes"
+        fi
+        ;;
+      GITDIR)
+        if ! plan_gitdir_record_wellformed "$a"; then
+          batch_emit "<empty>" failed "malformed plan record (GITDIR names no representative worktree)"
+          FAILED=$((FAILED + 1))
+          continue
+        fi
+        GITDIRS=$((GITDIRS + 1))
+        if [[ ! -d "$a" ]]; then
+          batch_emit "$a" skipped "vanished after dry-run (gone from fleet)"
+          continue
+        fi
+        out="$(cd "$a" && bash "$GIT_CHILD" --apply 2>&1)"
+        rc=$?
+        if [[ "$rc" -ne 0 ]]; then
+          batch_emit "$a" failed "git prune failed (child output on stderr)"
+          printf '%s\n' "$out" >&2
+          FAILED=$((FAILED + 1))
+        else
+          batch_emit "$a" pruned "shared object store pruned once"
+        fi
+        ;;
+      *) ;;
     esac
   done <"$BATCH_PLAN_ARG"
 
@@ -474,12 +474,12 @@ git_plan_measure() {
   local k v wt auto limit n=0 kib=0 loose=0 packs=0 garbage=0 kib_loose=0 kib_garbage=0
   while IFS=': ' read -r k v; do
     case "$k" in
-    count) loose=$v ;;
-    packs) packs=$v ;;
-    garbage) garbage=$v ;;
-    size) kib_loose=$v ;;
-    size-garbage) kib_garbage=$v ;;
-    *) ;;
+      count) loose=$v ;;
+      packs) packs=$v ;;
+      garbage) garbage=$v ;;
+      size) kib_loose=$v ;;
+      size-garbage) kib_garbage=$v ;;
+      *) ;;
     esac
   done < <(git -C "$1" count-objects -v 2>/dev/null)
   auto="$(git -C "$1" config --type=int --get gc.auto 2>/dev/null)" || auto=6700

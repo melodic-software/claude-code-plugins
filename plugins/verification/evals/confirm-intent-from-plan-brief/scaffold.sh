@@ -8,27 +8,27 @@ git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
 
-printf '.work/\n__pycache__/\n' > .gitignore
-printf '# textkit\n\nSmall text helpers.\n' > README.md
+printf '.work/\n__pycache__/\n' >.gitignore
+printf '# textkit\n\nSmall text helpers.\n' >README.md
 mkdir -p textkit/formats tests
 for name in wrap pad trim case_fold count; do
-  printf 'def %s(text):\n    return text\n' "$name" > "textkit/$name.py"
+  printf 'def %s(text):\n    return text\n' "$name" >"textkit/$name.py"
 done
 for name in csv_rows json_lines ini_pairs; do
-  printf 'def parse(text):\n    return text.splitlines()\n' > "textkit/formats/$name.py"
+  printf 'def parse(text):\n    return text.splitlines()\n' >"textkit/formats/$name.py"
 done
-: > textkit/__init__.py
-: > textkit/formats/__init__.py
+: >textkit/__init__.py
+: >textkit/formats/__init__.py
 git add .
 git commit -q -m "chore: scaffold textkit"
 git checkout -q -b feat/url-slugs
 
-cat > textkit/slug.py <<'PY'
+cat >textkit/slug.py <<'PY'
 def slugify(text):
     return "-".join(text.lower().split())
 PY
 
-cat > tests/test_slug.py <<'PY'
+cat >tests/test_slug.py <<'PY'
 import unittest
 
 from textkit.slug import slugify
@@ -45,7 +45,7 @@ PY
 git add -N textkit/slug.py tests/test_slug.py
 
 mkdir -p .work/slugify
-cat > .work/slugify/PLAN.md <<'MD'
+cat >.work/slugify/PLAN.md <<'MD'
 # slugify
 
 Approval: approved by the maintainer in the planning session

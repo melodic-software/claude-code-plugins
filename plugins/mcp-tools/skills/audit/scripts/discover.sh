@@ -31,11 +31,11 @@ derive_server() {
   set -- $rel
   for seg in "$@"; do
     case "$seg" in
-    node | python | dotnet | src)
-      out="$prev"
-      break
-      ;;
-    *) ;;
+      node | python | dotnet | src)
+        out="$prev"
+        break
+        ;;
+      *) ;;
     esac
     prev="$seg"
   done
@@ -56,22 +56,22 @@ report_not_a_directory() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --path)
-    if [[ $# -lt 2 ]]; then
-      echo "discover.sh: --path requires a value" >&2
+    --path)
+      if [[ $# -lt 2 ]]; then
+        echo "discover.sh: --path requires a value" >&2
+        exit 2
+      fi
+      SCAN_PATH="$2"
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "discover.sh: unknown arg '$1'" >&2
       exit 2
-    fi
-    SCAN_PATH="$2"
-    shift 2
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "discover.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 
@@ -123,8 +123,8 @@ add_record() {
   printf -v record 'Server: %s\nRuntime: %s\nTool file: %s\nTool: %s\nTool line: %s\n---\n' "$@"
   records+="$record"
   case " $servers_seen " in
-  *" $1 "*) ;;
-  *) servers_seen+="$1 " ;;
+    *" $1 "*) ;;
+    *) servers_seen+="$1 " ;;
   esac
 }
 

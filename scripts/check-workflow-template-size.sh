@@ -31,15 +31,15 @@ EOF
 }
 
 case "${1:-}" in
-'' | --check) ;;
--h | --help)
-  usage
-  exit 0
-  ;;
-*)
-  usage >&2
-  exit 2
-  ;;
+  '' | --check) ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
 esac
 
 if ! command -v node >/dev/null 2>&1; then

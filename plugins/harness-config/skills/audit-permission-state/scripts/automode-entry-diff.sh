@@ -32,16 +32,16 @@ diff_only=0
 oracle=0
 for arg in "$@"; do
   case "$arg" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --diff-only) diff_only=1 ;;
-  --oracle) oracle=1 ;;
-  *)
-    echo "ERROR: unknown argument '$arg'" >&2
-    exit 2
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --diff-only) diff_only=1 ;;
+    --oracle) oracle=1 ;;
+    *)
+      echo "ERROR: unknown argument '$arg'" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -82,17 +82,17 @@ while IFS= read -r rec; do
   set -- $rec
   [[ $# -ge 3 ]] || continue
   case "$1" in
-  rule | effective | inert | carveout | conf | entry-diff | CAVEAT: | NOTE: | MANAGED-NOTE: | LINT-NOTE: | DIFF-NOTE:) continue ;;
-  *) ;;
+    rule | effective | inert | carveout | conf | entry-diff | CAVEAT: | NOTE: | MANAGED-NOTE: | LINT-NOTE: | DIFF-NOTE:) continue ;;
+    *) ;;
   esac
   case "$3" in
-  skipped | unreadable | invalid-json)
-    case ",$unread_scopes," in
-    *",$1,"*) ;;
-    *) unread_scopes="${unread_scopes:+$unread_scopes,}$1" ;;
-    esac
-    ;;
-  *) ;;
+    skipped | unreadable | invalid-json)
+      case ",$unread_scopes," in
+        *",$1,"*) ;;
+        *) unread_scopes="${unread_scopes:+$unread_scopes,}$1" ;;
+      esac
+      ;;
+    *) ;;
   esac
 done <<<"$records"
 
@@ -102,17 +102,17 @@ cas_ignored=""
 while read -r rec scope _surface key value _; do
   [[ "$rec" == "conf" && "$key" == "classifyAllShell" ]] || continue
   case "$scope" in
-  managed)
-    cas_value="$value"
-    cas_scope="managed"
-    ;;
-  user)
-    if [[ "$cas_scope" != "managed" ]]; then
+    managed)
       cas_value="$value"
-      cas_scope="user"
-    fi
-    ;;
-  *) cas_ignored="${cas_ignored:+$cas_ignored, }$scope" ;;
+      cas_scope="managed"
+      ;;
+    user)
+      if [[ "$cas_scope" != "managed" ]]; then
+        cas_value="$value"
+        cas_scope="user"
+      fi
+      ;;
+    *) cas_ignored="${cas_ignored:+$cas_ignored, }$scope" ;;
   esac
 done <<<"$records"
 
@@ -129,7 +129,6 @@ echo "DIFF-NOTE: inline --settings and Agent SDK JSON are a third scope the clas
 if [[ -n "$cas_ignored" ]]; then
   echo "DIFF-NOTE: autoMode.classifyAllShell also appears in scope(s) the classifier does not read ($cas_ignored) — the classifier reads autoMode from user settings, managed settings, and inline --settings/SDK JSON only. Those entries have no effect and are not part of this diff."
 fi
-
 
 rule_matches() { grep -qE "$2" <<<"$1"; }
 
@@ -191,7 +190,6 @@ fi
 echo "entry-diff summary allow_before=$n_before dropped=$n_dropped suspended=$n_suspended kept=$n_kept status=$([[ -n "$unread_scopes" ]] && echo incomplete || echo read)"
 
 [[ "$oracle" == 1 ]] || exit 0
-
 
 capture="${ENTRY_DIFF_ORACLE_CAPTURE:-}"
 if [[ -z "$capture" ]]; then

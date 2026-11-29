@@ -40,33 +40,33 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --dry-run) DRY_RUN=1 ;;
-  --apply) DRY_RUN=0 ;;
-  --allow-unpushed) ALLOW_UNPUSHED=1 ;;
-  --include-secrets) INCLUDE_SECRETS=1 ;;
-  --root)
-    shift
-    [[ $# -gt 0 ]] || {
-      echo "remove-path.sh: --root needs a value" >&2
+    --dry-run) DRY_RUN=1 ;;
+    --apply) DRY_RUN=0 ;;
+    --allow-unpushed) ALLOW_UNPUSHED=1 ;;
+    --include-secrets) INCLUDE_SECRETS=1 ;;
+    --root)
+      shift
+      [[ $# -gt 0 ]] || {
+        echo "remove-path.sh: --root needs a value" >&2
+        exit 2
+      }
+      ROOT_OVERRIDE="$1"
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "remove-path.sh: unknown arg '$1'" >&2
       exit 2
-    }
-    ROOT_OVERRIDE="$1"
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  -*)
-    echo "remove-path.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
-  *)
-    [[ -z "$TARGET" ]] || {
-      echo "remove-path.sh: multiple targets given" >&2
-      exit 2
-    }
-    TARGET="$1"
-    ;;
+      ;;
+    *)
+      [[ -z "$TARGET" ]] || {
+        echo "remove-path.sh: multiple targets given" >&2
+        exit 2
+      }
+      TARGET="$1"
+      ;;
   esac
   shift
 done

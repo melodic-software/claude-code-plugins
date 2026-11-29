@@ -15,9 +15,9 @@ JF_LINT_FLAGS='lint --reporter=concise --error-on-warnings --max-diagnostics=non
 
 rt_wants() {
   case "$1" in
-  .githooks/*) return 1 ;;
-  *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.json | *.jsonc) return 0 ;;
-  *) return 1 ;;
+    .githooks/*) return 1 ;;
+    *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.json | *.jsonc) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -86,12 +86,12 @@ rt_adapter() {
   RT_CONFIGS="biome.json biome.jsonc"
   # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
   case "$1" in
-  format)
-    RT_SCRIPT='unset BIOME_CONFIG_PATH; exec "$RT_BIN" check --write --linter-enabled=false --no-errors-on-unmatched -- "$@"'
-    ;;
-  *)
-    RT_SCRIPT='unset BIOME_CONFIG_PATH; o="$("$RT_BIN" '"$JF_LINT_FLAGS"' -- "$@" 2>&1)"; s=$?; printf "%s\n" "$o" | sed -e '"'$JF_CONCISE'"'; exit "$s"'
-    ;;
+    format)
+      RT_SCRIPT='unset BIOME_CONFIG_PATH; exec "$RT_BIN" check --write --linter-enabled=false --no-errors-on-unmatched -- "$@"'
+      ;;
+    *)
+      RT_SCRIPT='unset BIOME_CONFIG_PATH; o="$("$RT_BIN" '"$JF_LINT_FLAGS"' -- "$@" 2>&1)"; s=$?; printf "%s\n" "$o" | sed -e '"'$JF_CONCISE'"'; exit "$s"'
+      ;;
   esac
 }
 

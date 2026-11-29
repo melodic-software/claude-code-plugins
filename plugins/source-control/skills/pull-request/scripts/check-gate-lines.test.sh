@@ -46,7 +46,10 @@ propose() {
   done <"$CURRENT"
 }
 
-run() { out=$(bash "$SCRIPT" "$CURRENT" "$PROPOSED" 2>&1); code=$?; }
+run() {
+  out=$(bash "$SCRIPT" "$CURRENT" "$PROPOSED" 2>&1)
+  code=$?
+}
 
 propose "- Parses dates with the standard library." "- Parses dates and times with the standard library."
 run

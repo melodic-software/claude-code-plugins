@@ -114,15 +114,15 @@ wf() {
     runs+=("$(jq -nc --arg s "$st" --arg c "$co" --arg t "$(ago "$h")" --arg e "${ev:-pull_request}" --argjson i "$rid" \
       '{id: $i, event: $e, status: $s, conclusion: (if $c == "" then null else $c end), created_at: $t}')")
     case "$co" in
-    startup_failure) echo '{"jobs": []}' >"$TEST_TMPDIR/jobs-$rid.json" ;;
-    failure | timed_out)
-      jq -nc --argjson j "$((rid * 10))" --arg c "$co" \
-        '{jobs: [{id: 1, conclusion: "success"}, {id: $j, conclusion: $c}]}' >"$TEST_TMPDIR/jobs-$rid.json"
-      jq -nc --arg c "${cl:-other}" '[
+      startup_failure) echo '{"jobs": []}' >"$TEST_TMPDIR/jobs-$rid.json" ;;
+      failure | timed_out)
+        jq -nc --argjson j "$((rid * 10))" --arg c "$co" \
+          '{jobs: [{id: 1, conclusion: "success"}, {id: $j, conclusion: $c}]}' >"$TEST_TMPDIR/jobs-$rid.json"
+        jq -nc --arg c "${cl:-other}" '[
         {annotation_level: "failure", message: "Process completed with exit code 1."},
         {annotation_level: "failure", message: "failure-class=\($c): why"}]' >"$TEST_TMPDIR/ann-$((rid * 10)).json"
-      ;;
-    *) ;;
+        ;;
+      *) ;;
     esac
   done
   jq -sc '{total_count: length, workflow_runs: .}' <<<"$(printf '%s\n' "${runs[@]}")" >"$TEST_TMPDIR/wf-$id.json"

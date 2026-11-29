@@ -36,22 +36,22 @@ new_repo() {
   git -C "$r" init -q 2>/dev/null
   printf "linkage_gate_uses_pattern: '%s'\n" "$FIXTURE_RE" >"$r/docs/conventions/source-control.yaml"
   case "$gated" in
-  yml | yaml)
-    mkdir -p "$r/.github/workflows"
-    printf 'jobs:\n  ci-status:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-contract@5e18f3d6cebd6fa5e66b0941ee0f7ed6ba288d6c # v0.58.0\n' \
-      >"$r/.github/workflows/ci.$gated"
-    ;;
-  composite)
-    mkdir -p "$r/.github/workflows"
-    printf 'jobs:\n  ci-status:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@9c5bedfbfdbdfe733b9ce4cd7ca80c1574bd4cb8 # v0.76.3\n' \
-      >"$r/.github/workflows/pr-require-checks.yml"
-    ;;
-  nostep)
-    mkdir -p "$r/.github/workflows"
-    printf 'jobs:\n  ci-status:\n    steps:\n      - uses: actions/checkout@v5\n' \
-      >"$r/.github/workflows/ci.yml"
-    ;;
-  *) ;;
+    yml | yaml)
+      mkdir -p "$r/.github/workflows"
+      printf 'jobs:\n  ci-status:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-contract@5e18f3d6cebd6fa5e66b0941ee0f7ed6ba288d6c # v0.58.0\n' \
+        >"$r/.github/workflows/ci.$gated"
+      ;;
+    composite)
+      mkdir -p "$r/.github/workflows"
+      printf 'jobs:\n  ci-status:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@9c5bedfbfdbdfe733b9ce4cd7ca80c1574bd4cb8 # v0.76.3\n' \
+        >"$r/.github/workflows/pr-require-checks.yml"
+      ;;
+    nostep)
+      mkdir -p "$r/.github/workflows"
+      printf 'jobs:\n  ci-status:\n    steps:\n      - uses: actions/checkout@v5\n' \
+        >"$r/.github/workflows/ci.yml"
+      ;;
+    *) ;;
   esac
 }
 
@@ -683,11 +683,11 @@ old_negation_trigger_to() {
     lower="${words[i],,}"
     [[ "$lower" == not ]] && ((i + 1 < n)) && [[ "${words[i + 1],,}" == only ]] && continue
     case "$lower" in
-    not | never | no | without | deliberately | intentionally | *"n't")
-      printf -v "$__plv_dest" '%s' "${words[i]}"
-      return 0
-      ;;
-    *) ;;
+      not | never | no | without | deliberately | intentionally | *"n't")
+        printf -v "$__plv_dest" '%s' "${words[i]}"
+        return 0
+        ;;
+      *) ;;
     esac
   done
 }

@@ -33,8 +33,14 @@ mklink() {
 }
 
 classify_as() { (HOME="$1" config_root_classify "$2"); }
-same() { config_root_paths_same "$2" "$3"; assert_exit "$1" 0 "$?"; }
-differ() { config_root_paths_same "$2" "$3"; assert_exit "$1" 1 "$?"; }
+same() {
+  config_root_paths_same "$2" "$3"
+  assert_exit "$1" 0 "$?"
+}
+differ() {
+  config_root_paths_same "$2" "$3"
+  assert_exit "$1" 1 "$?"
+}
 
 assert_eq "repo root is a repo" repo "$(classify_as "$HOME_DIR" "$REPO")"
 assert_eq "a nested directory of a repo is a repo" repo "$(classify_as "$HOME_DIR" "$REPO/sub/dir")"

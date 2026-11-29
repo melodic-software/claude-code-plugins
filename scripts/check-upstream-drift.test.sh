@@ -219,10 +219,10 @@ want_out_line "path with space, = and |" "page repo=acme/widgets pin=aaaaaaaaaaa
 
 for ctl in tab cr newline; do
   case "$ctl" in
-  tab) setup "${PIN_TREE[@]}" "$B4 skills/alpha/a"$'\t'"b.md" ;;
-  cr) setup "${PIN_TREE[@]}" "$B4 skills/alpha/a"$'\r'"b.md" ;;
-  newline) setup "${PIN_TREE[@]}" "$B4 skills/alpha/evil" "name.md" ;;
-  *) fail "no fixture for $ctl" ;;
+    tab) setup "${PIN_TREE[@]}" "$B4 skills/alpha/a"$'\t'"b.md" ;;
+    cr) setup "${PIN_TREE[@]}" "$B4 skills/alpha/a"$'\r'"b.md" ;;
+    newline) setup "${PIN_TREE[@]}" "$B4 skills/alpha/evil" "name.md" ;;
+    *) fail "no fixture for $ctl" ;;
   esac
   run --report
   want_rc "path with $ctl" 2

@@ -247,16 +247,16 @@ ps::_is_comparison_operand_context() {
     if [[ "$p" =~ ^(.*[^[:space:]])[[:space:]]*$ ]]; then p="${BASH_REMATCH[1]}"; else p=""; fi
     [[ "$p" =~ (^|[^[:alnum:]_-])-[ci]?(eq|ne|in|notin|contains|notcontains|like|notlike|match|notmatch|lt|le|gt|ge)$ ]] && return 0
     case "$p" in
-    *'(')
-      p="${p%?}"
-      if [[ "$p" =~ ^(.*[^[:space:]])[[:space:]]*$ ]]; then p="${BASH_REMATCH[1]}"; else p=""; fi
-      [[ "$p" == *'@' ]] && p="${p%?}"
-      ;;
-    *',')
-      p="${p%?}"
-      if [[ "$p" =~ ^(.*[,()[:space:]])[^,()[:space:]]*$ ]]; then p="${BASH_REMATCH[1]}"; else p=""; fi
-      ;;
-    *) return 1 ;;
+      *'(')
+        p="${p%?}"
+        if [[ "$p" =~ ^(.*[^[:space:]])[[:space:]]*$ ]]; then p="${BASH_REMATCH[1]}"; else p=""; fi
+        [[ "$p" == *'@' ]] && p="${p%?}"
+        ;;
+      *',')
+        p="${p%?}"
+        if [[ "$p" =~ ^(.*[,()[:space:]])[^,()[:space:]]*$ ]]; then p="${BASH_REMATCH[1]}"; else p=""; fi
+        ;;
+      *) return 1 ;;
     esac
   done
   return 1
@@ -268,20 +268,20 @@ ps::_blank_comparison_operand_literals_to() {
 
 ps::_is_readonly_cmdlet() {
   case "$1" in
-  gps | ps | gcim | gwmi | gci | ls | dir | gi | gc | cat | type | gsv | gcm | gmo | gv | gl | pwd) return 0 ;;
-  where-object | where | '?') return 0 ;;
-  select-object | select) return 0 ;;
-  foreach-object | foreach | '%') return 0 ;;
-  sort-object | sort | measure-object | measure | group-object | group) return 0 ;; # portability-ok: cmdlet names in a case pattern, not a sort -V invocation
-  format-table | ft | format-list | fl | format-wide | fw) return 0 ;;
-  out-string | out-host | oh | out-null) return 0 ;;
-  write-output | write | echo | write-host) return 0 ;;
-  select-string | sls) return 0 ;;
-  test-path | resolve-path | rvpa | split-path | join-path) return 0 ;;
-  compare-object | compare | diff) return 0 ;;
-  convertto-json | convertfrom-json | convertto-csv) return 0 ;;
-  if | else | elseif | in | return) return 0 ;;
-  *) ;;
+    gps | ps | gcim | gwmi | gci | ls | dir | gi | gc | cat | type | gsv | gcm | gmo | gv | gl | pwd) return 0 ;;
+    where-object | where | '?') return 0 ;;
+    select-object | select) return 0 ;;
+    foreach-object | foreach | '%') return 0 ;;
+    sort-object | sort | measure-object | measure | group-object | group) return 0 ;; # portability-ok: cmdlet names in a case pattern, not a sort -V invocation
+    format-table | ft | format-list | fl | format-wide | fw) return 0 ;;
+    out-string | out-host | oh | out-null) return 0 ;;
+    write-output | write | echo | write-host) return 0 ;;
+    select-string | sls) return 0 ;;
+    test-path | resolve-path | rvpa | split-path | join-path) return 0 ;;
+    compare-object | compare | diff) return 0 ;;
+    convertto-json | convertfrom-json | convertto-csv) return 0 ;;
+    if | else | elseif | in | return) return 0 ;;
+    *) ;;
   esac
   [[ "$1" =~ ^get-[a-z0-9]+$ ]]
 }
@@ -292,8 +292,8 @@ ps::_is_readonly_cmdlet_pipeline() {
   ((PS_QUOTED_SPAN_SAW_EXPANDABLE)) && return 1
   lc="${lc,,}"
   case "$lc" in
-  *'`'* | *'<#'* | *'--%'* | *'::'* | *'['* | *'&'*) return 1 ;;
-  *) ;;
+    *'`'* | *'<#'* | *'--%'* | *'::'* | *'['* | *'&'*) return 1 ;;
+    *) ;;
   esac
   [[ "$lc" =~ \.[a-z0-9_]*\( ]] && return 1
   ((${#lc} > 4096)) && return 1
@@ -302,29 +302,29 @@ ps::_is_readonly_cmdlet_pipeline() {
   for ((i = 0; i < n; i++)); do
     ch="${lc:i:1}"
     case "$ch" in
-    '|' | ';' | '{' | '}' | '(' | '=' | $'\n' | ' ' | $'\t' | $'\r' | ',' | '@' | ')' | '>' | '<' | '+' | '*') ;;
-    *)
-      tok+="$ch"
-      continue
-      ;;
+      '|' | ';' | '{' | '}' | '(' | '=' | $'\n' | ' ' | $'\t' | $'\r' | ',' | '@' | ')' | '>' | '<' | '+' | '*') ;;
+      *)
+        tok+="$ch"
+        continue
+        ;;
     esac
     if [[ -n "$tok" ]]; then
       case "$tok" in
-      '$'* | -* | '_q_') ;;
-      *)
-        if [[ "$tok" =~ ^[0-9]+$ ]]; then
-          :
-        elif ((cmdpos)); then
-          ps::_is_readonly_cmdlet "$tok" || return 1
-        fi
-        ;;
+        '$'* | -* | '_q_') ;;
+        *)
+          if [[ "$tok" =~ ^[0-9]+$ ]]; then
+            :
+          elif ((cmdpos)); then
+            ps::_is_readonly_cmdlet "$tok" || return 1
+          fi
+          ;;
       esac
       tok=""
       cmdpos=0
     fi
     case "$ch" in
-    '|' | ';' | '{' | '}' | '(' | '=' | $'\n') cmdpos=1 ;;
-    *) ;;
+      '|' | ';' | '{' | '}' | '(' | '=' | $'\n') cmdpos=1 ;;
+      *) ;;
     esac
   done
   return 0
@@ -341,18 +341,18 @@ ps::fold_escaped_brace_closers_to() {
     __fb_ch="${__fb_s:__fb_i:1}"
     if [[ "$__fb_ch" == '`' ]] && ((__fb_i + 1 < __fb_n)); then
       case "${__fb_s:__fb_i+1:1}" in
-      '}')
-        __fb_out+='_'
-        __fb_i=$((__fb_i + 1))
-        continue
-        ;;
-      '`')
-        __fb_out+='``'
-        __fb_i=$((__fb_i + 1))
-        continue
-        ;;
-      *)
-        ;;
+        '}')
+          __fb_out+='_'
+          __fb_i=$((__fb_i + 1))
+          continue
+          ;;
+        '`')
+          __fb_out+='``'
+          __fb_i=$((__fb_i + 1))
+          continue
+          ;;
+        *)
+          ;;
       esac
     fi
     __fb_out+="$__fb_ch"
@@ -365,11 +365,11 @@ ps::has_special_constructs() {
   # The single-quoted needles are literal glob patterns, not expansions.
   # shellcheck disable=SC2016
   case "$scan" in
-  *'`'*) return 0 ;;
-  *'--%'*) return 0 ;;
-  *'('* | *')'*) return 0 ;;
-  *'{'* | *'}'*) return 0 ;;
-  *) return 1 ;;
+    *'`'*) return 0 ;;
+    *'--%'*) return 0 ;;
+    *'('* | *')'*) return 0 ;;
+    *'{'* | *'}'*) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -399,8 +399,8 @@ ps::computed_call_var_resolves_to_literal() {
   local re_commonvar='[[:space:]]-(outvariable|ov|pipelinevariable|pv|errorvariable|ev|warningvariable|wv|informationvariable|iv)([[:space:]]|:|$)'
   [[ "$v" =~ ^[a-z_][a-z0-9_]*$ ]] || return 1
   case "$v" in
-  _ | psitem | args | input | this | matches | foreach | switch | sender | event | eventargs | eventsubscriber | lastexitcode | error | myinvocation | psboundparameters | pscmdlet) return 1 ;;
-  *) ;;
+    _ | psitem | args | input | this | matches | foreach | switch | sender | event | eventargs | eventsubscriber | lastexitcode | error | myinvocation | psboundparameters | pscmdlet) return 1 ;;
+    *) ;;
   esac
   [[ "$s" == *'`'* ]] && return 1
   [[ "$s" =~ $re_byname || "$s" =~ $re_commonvar ]] && return 1
@@ -426,16 +426,16 @@ ps::computed_call_var_resolves_to_literal() {
         for ((i = 0; i < ${#blanked}; i++)); do
           ch="${blanked:i:1}"
           case "$ch" in
-          '{' | '(') depth=$((depth + 1)) ;;
-          '}' | ')') depth=$((depth - 1)) ;;
-          *) ;;
+            '{' | '(') depth=$((depth + 1)) ;;
+            '}' | ')') depth=$((depth - 1)) ;;
+            *) ;;
           esac
           ((depth < 0)) && return 1
         done
         ((depth == 0)) || return 1
         have=1
       fi
-    elif ((!have)) || [[ ! "$head" =~ $re_call ]]; then
+    elif ((! have)) || [[ ! "$head" =~ $re_call ]]; then
       return 1
     fi
     head+="\$$v"
@@ -443,8 +443,8 @@ ps::computed_call_var_resolves_to_literal() {
   ((have)) || return 1
   base="${lit##*[/\\:]}"
   case "$base" in
-  *.exe | *.cmd | *.bat | *.ps1) base="${base%.*}" ;;
-  *) ;;
+    *.exe | *.cmd | *.bat | *.ps1) base="${base%.*}" ;;
+    *) ;;
   esac
   [[ "$base" == *[\*\?\[[:space:]]* || "$base" == sc ]] && return 1
   ! ps::quoted_call_names_writer "& '$base'"
@@ -455,18 +455,18 @@ ps::call_site_operand_region_to() {
   for ((__cs_i = 0; __cs_i < ${#__cs_s}; __cs_i++)); do
     __cs_ch="${__cs_s:__cs_i:1}"
     case "$__cs_ch" in
-    '{' | '(')
-      __cs_depth=$((__cs_depth + 1))
-      ;;
-    '}' | ')')
-      ((__cs_depth == 0)) && break
-      __cs_depth=$((__cs_depth - 1))
-      ;;
-    ';' | '|' | '&')
-      ((__cs_depth == 0)) && break
-      ;;
-    *)
-      ;;
+      '{' | '(')
+        __cs_depth=$((__cs_depth + 1))
+        ;;
+      '}' | ')')
+        ((__cs_depth == 0)) && break
+        __cs_depth=$((__cs_depth - 1))
+        ;;
+      ';' | '|' | '&')
+        ((__cs_depth == 0)) && break
+        ;;
+      *)
+        ;;
     esac
     __cs_out+="$__cs_ch"
   done
@@ -478,18 +478,18 @@ ps::blank_bracket_interiors_to() {
   for ((__bb_i = 0; __bb_i < ${#__bb_s}; __bb_i++)); do
     __bb_ch="${__bb_s:__bb_i:1}"
     case "$__bb_ch" in
-    '{' | '(')
-      __bb_out+="$__bb_ch"
-      __bb_depth=$((__bb_depth + 1))
-      continue
-      ;;
-    '}' | ')')
-      ((__bb_depth > 0)) && __bb_depth=$((__bb_depth - 1))
-      __bb_out+="$__bb_ch"
-      continue
-      ;;
-    *)
-      ;;
+      '{' | '(')
+        __bb_out+="$__bb_ch"
+        __bb_depth=$((__bb_depth + 1))
+        continue
+        ;;
+      '}' | ')')
+        ((__bb_depth > 0)) && __bb_depth=$((__bb_depth - 1))
+        __bb_out+="$__bb_ch"
+        continue
+        ;;
+      *)
+        ;;
     esac
     if ((__bb_depth > 0)); then __bb_out+=" "; else __bb_out+="$__bb_ch"; fi
   done
@@ -625,25 +625,25 @@ ps::_operands_plain_to() {
       continue
     fi
     case "$__op_a" in
-    ')') break ;;
-    -*)
-      __op_name="${__op_a#-}"
-      __op_val=""
-      if [[ "$__op_name" == *:* ]]; then
-        __op_val="${__op_name#*:}"
-        __op_name="${__op_name%%:*}"
-      fi
-      if [[ "$__op_name" == va* ]]; then
-        [[ -n "$__op_val" ]] || __op_skip=1
-      elif [[ -n "$__op_val" ]]; then
-        ps::_is_plain_word "$__op_val" || __op_rc=1
+      ')') break ;;
+      -*)
+        __op_name="${__op_a#-}"
+        __op_val=""
+        if [[ "$__op_name" == *:* ]]; then
+          __op_val="${__op_name#*:}"
+          __op_name="${__op_name%%:*}"
+        fi
+        if [[ "$__op_name" == va* ]]; then
+          [[ -n "$__op_val" ]] || __op_skip=1
+        elif [[ -n "$__op_val" ]]; then
+          ps::_is_plain_word "$__op_val" || __op_rc=1
+          __op_lit=$((__op_lit + 1))
+        fi
+        ;;
+      *)
+        ps::_is_plain_word "$__op_a" || __op_rc=1
         __op_lit=$((__op_lit + 1))
-      fi
-      ;;
-    *)
-      ps::_is_plain_word "$__op_a" || __op_rc=1
-      __op_lit=$((__op_lit + 1))
-      ;;
+        ;;
     esac
   done
   printf -v "$__op_out" '%s' "$__op_lit"
@@ -683,13 +683,13 @@ ps::has_unprovable_env_write() {
       for ((j = k; j < n; j++)); do
         # shellcheck disable=SC2016  # literal PowerShell `$env:` text
         case "${t[j]}" in
-        *'$env:'*) env_lhs=1 ;;
-        '$'* | '['* | ',' | '(' | ')') ;;
-        '=' | in)
-          ((env_lhs)) && return 0
-          break
-          ;;
-        *) break ;;
+          *'$env:'*) env_lhs=1 ;;
+          '$'* | '['* | ',' | '(' | ')') ;;
+          '=' | in)
+            ((env_lhs)) && return 0
+            break
+            ;;
+          *) break ;;
         esac
       done
     fi
@@ -698,15 +698,15 @@ ps::has_unprovable_env_write() {
     [[ "$head" =~ ^[a-z0-9_.]+\\([a-z-]+)$ ]] && head="${BASH_REMATCH[1]}"
     a="${t[k + 1]-;}"
     case "$head" in
-    function | filter | set-alias | sal | new-alias | nal | add-type | new-psdrive | ndr | mount | invoke-command | icm) return 0 ;;
-    env | env.exe | */env | */env.exe | *\\env | *\\env.exe) return 0 ;;
-    set-location | sl | cd | chdir | push-location | pushd) ps::_operands_plain_to nlit "${t[@]:k+1}" && ((nlit)) || dyn_cd=1 ;;
-    foreach-object | foreach | '%') [[ "$a" == ';' || "$a" == '(' || ("$a" == -* && "$a" != -m*) ]] || return 0 ;;
-    set-item | si | new-item | ni | mkdir | md | set-content | sc | add-content | ac | copy-item | cpi | copy | cp | move-item | mi | move | mv | rename-item | rni | ren | set-itemproperty | sp | new-itemproperty | copy-itemproperty | cpp | move-itemproperty | mp | rename-itemproperty | rnp)
-      write_head=1
-      ps::_operands_plain_to nlit "${t[@]:k+1}" && ((nlit)) || return 0
-      ;;
-    *) ;;
+      function | filter | set-alias | sal | new-alias | nal | add-type | new-psdrive | ndr | mount | invoke-command | icm) return 0 ;;
+      env | env.exe | */env | */env.exe | *\\env | *\\env.exe) return 0 ;;
+      set-location | sl | cd | chdir | push-location | pushd) ps::_operands_plain_to nlit "${t[@]:k+1}" && ((nlit)) || dyn_cd=1 ;;
+      foreach-object | foreach | '%') [[ "$a" == ';' || "$a" == '(' || ("$a" == -* && "$a" != -m*) ]] || return 0 ;;
+      set-item | si | new-item | ni | mkdir | md | set-content | sc | add-content | ac | copy-item | cpi | copy | cp | move-item | mi | move | mv | rename-item | rni | ren | set-itemproperty | sp | new-itemproperty | copy-itemproperty | cpp | move-itemproperty | mp | rename-itemproperty | rnp)
+        write_head=1
+        ps::_operands_plain_to nlit "${t[@]:k+1}" && ((nlit)) || return 0
+        ;;
+      *) ;;
     esac
   done
   ((write_head && dyn_cd))
@@ -731,16 +731,16 @@ ps::git_command_is_interrogation_only() {
   for ((i = 0; i < ${#opaque}; i++)); do
     ch="${opaque:i:1}"
     case "$ch" in
-    [[:space:]] | '=')
-      [[ -n "$tok" ]] && toks+=("$tok")
-      tok=""
-      ;;
-    ';' | '|' | '&' | '{' | '}' | '(' | ')' | ',')
-      [[ -n "$tok" ]] && toks+=("$tok")
-      tok=""
-      toks+=(';')
-      ;;
-    *) tok+="$ch" ;;
+      [[:space:]] | '=')
+        [[ -n "$tok" ]] && toks+=("$tok")
+        tok=""
+        ;;
+      ';' | '|' | '&' | '{' | '}' | '(' | ')' | ',')
+        [[ -n "$tok" ]] && toks+=("$tok")
+        tok=""
+        toks+=(';')
+        ;;
+      *) tok+="$ch" ;;
     esac
   done
   [[ -n "$tok" ]] && toks+=("$tok")
@@ -750,32 +750,32 @@ ps::git_command_is_interrogation_only() {
     j=$((k + 1))
     while ((j < ${#toks[@]})); do
       case "${toks[j]}" in
-      -C)
-        [[ "${toks[j + 1]-;}" != ';' ]] || return 1
-        j=$((j + 2))
-        ;;
-      --no-pager | -P | --no-optional-locks | --literal-pathspecs) j=$((j + 1)) ;;
-      *) break ;;
+        -C)
+          [[ "${toks[j + 1]-;}" != ';' ]] || return 1
+          j=$((j + 2))
+          ;;
+        --no-pager | -P | --no-optional-locks | --literal-pathspecs) j=$((j + 1)) ;;
+        *) break ;;
       esac
     done
     sub="${toks[j]-}"
     next="${toks[j + 1]-;}"
     case "$sub" in
-    status | log | show | diff | rev-parse | ls-files | ls-tree | cat-file | describe | blame | shortlog | for-each-ref | show-ref | merge-base | rev-list | name-rev | count-objects | version | cherry | range-diff | check-ignore | check-attr) ;;
-    remote)
-      case "$next" in
-      ';' | show | get-url) ;;
-      -v | --verbose) [[ "${toks[j + 2]-;}" == ';' ]] || return 1 ;;
+      status | log | show | diff | rev-parse | ls-files | ls-tree | cat-file | describe | blame | shortlog | for-each-ref | show-ref | merge-base | rev-list | name-rev | count-objects | version | cherry | range-diff | check-ignore | check-attr) ;;
+      remote)
+        case "$next" in
+          ';' | show | get-url) ;;
+          -v | --verbose) [[ "${toks[j + 2]-;}" == ';' ]] || return 1 ;;
+          *) return 1 ;;
+        esac
+        ;;
+      stash)
+        case "$next" in
+          list | show) ;;
+          *) return 1 ;;
+        esac
+        ;;
       *) return 1 ;;
-      esac
-      ;;
-    stash)
-      case "$next" in
-      list | show) ;;
-      *) return 1 ;;
-      esac
-      ;;
-    *) return 1 ;;
     esac
   done
   ((n_git == n_probe))
@@ -860,19 +860,19 @@ ps::classify_git_command() {
 ps::blank_sink_opaque_regions() {
   local cmd="$1" trigger="$2"
   case "$trigger" in
-  dynamic-invocation) ps::_blank_cmd_statements "$cmd" "dynamic" ;;
-  launcher) ps::_blank_cmd_statements "$cmd" "launcher" ;;
-  special-construct) ps::_blank_special_construct_regions "$cmd" ;;
-  herestring-unbalanced) ps::_blank_unbalanced_herestring_tail "$cmd" ;;
-  herestring-subexpr)
-    ps::blank_herestrings "$cmd"
-    # shellcheck disable=SC2034
-    PS_SAFE_COMMAND="$PS_BLANKED"
-    ;;
-  *)
-    # shellcheck disable=SC2034
-    PS_SAFE_COMMAND=""
-    ;;
+    dynamic-invocation) ps::_blank_cmd_statements "$cmd" "dynamic" ;;
+    launcher) ps::_blank_cmd_statements "$cmd" "launcher" ;;
+    special-construct) ps::_blank_special_construct_regions "$cmd" ;;
+    herestring-unbalanced) ps::_blank_unbalanced_herestring_tail "$cmd" ;;
+    herestring-subexpr)
+      ps::blank_herestrings "$cmd"
+      # shellcheck disable=SC2034
+      PS_SAFE_COMMAND="$PS_BLANKED"
+      ;;
+    *)
+      # shellcheck disable=SC2034
+      PS_SAFE_COMMAND=""
+      ;;
   esac
 }
 
@@ -935,9 +935,9 @@ ps::_skip_statement_tail_to() {
       fi
     fi
     case "$__st_c" in
-    '{' | '(') __st_depth=$((__st_depth + 1)) ;;
-    '}' | ')') ((__st_depth > 0)) && __st_depth=$((__st_depth - 1)) ;;
-    *) ;;
+      '{' | '(') __st_depth=$((__st_depth + 1)) ;;
+      '}' | ')') ((__st_depth > 0)) && __st_depth=$((__st_depth - 1)) ;;
+      *) ;;
     esac
     __st_i=$((__st_i + 1))
   done
@@ -949,51 +949,51 @@ ps::_bash_ready_to() {
   while ((__br_i < __br_n)); do
     __br_c="${__br_cmd:__br_i:1}"
     case "$__br_c" in
-    "'" | '"')
-      if [[ "$__br_c" == "'" ]]; then
-        ps::_skip_single_quote_to __br_end "$__br_cmd" "$__br_i"
-      else
-        ps::_skip_double_quote_to __br_end "$__br_cmd" "$__br_i"
-      fi
-      __br_out+="${__br_cmd:__br_i:__br_end-__br_i}"
-      __br_i=$__br_end
-      __br_word=1
-      continue
-      ;;
-    '#')
-      if [[ "${__br_out: -1}" == '' || "${__br_out: -1}" == [[:space:]\;\|\&] ]]; then
-        __br_end="${__br_cmd:__br_i}"
-        __br_end="${__br_end%%$'\n'*}"
-        __br_out+="$__br_end"
-        __br_i=$((__br_i + ${#__br_end}))
+      "'" | '"')
+        if [[ "$__br_c" == "'" ]]; then
+          ps::_skip_single_quote_to __br_end "$__br_cmd" "$__br_i"
+        else
+          ps::_skip_double_quote_to __br_end "$__br_cmd" "$__br_i"
+        fi
+        __br_out+="${__br_cmd:__br_i:__br_end-__br_i}"
+        __br_i=$__br_end
+        __br_word=1
         continue
-      fi
-      __br_word=1
-      ;;
-    ';' | $'\n')
-      if [[ "$__br_c" == ';' ]] && ((!__br_word)); then
-        __br_out+=' '
-        __br_i=$((__br_i + 1))
-        continue
-      fi
-      __br_word=0
-      ;;
-    '&' | '|')
-      if [[ "${__br_cmd:__br_i+1:1}" == "$__br_c" ]]; then
-        __br_out+="$__br_c$__br_c"
-        __br_i=$((__br_i + 2))
+        ;;
+      '#')
+        if [[ "${__br_out: -1}" == '' || "${__br_out: -1}" == [[:space:]\;\|\&] ]]; then
+          __br_end="${__br_cmd:__br_i}"
+          __br_end="${__br_end%%$'\n'*}"
+          __br_out+="$__br_end"
+          __br_i=$((__br_i + ${#__br_end}))
+          continue
+        fi
+        __br_word=1
+        ;;
+      ';' | $'\n')
+        if [[ "$__br_c" == ';' ]] && ((! __br_word)); then
+          __br_out+=' '
+          __br_i=$((__br_i + 1))
+          continue
+        fi
         __br_word=0
-        continue
-      fi
-      if [[ "$__br_c" == '&' ]] && ((!__br_word)); then
-        __br_out+=' '
-        __br_i=$((__br_i + 1))
-        continue
-      fi
-      __br_word=0
-      ;;
-    [[:space:]]) ;;
-    *) __br_word=1 ;;
+        ;;
+      '&' | '|')
+        if [[ "${__br_cmd:__br_i+1:1}" == "$__br_c" ]]; then
+          __br_out+="$__br_c$__br_c"
+          __br_i=$((__br_i + 2))
+          __br_word=0
+          continue
+        fi
+        if [[ "$__br_c" == '&' ]] && ((! __br_word)); then
+          __br_out+=' '
+          __br_i=$((__br_i + 1))
+          continue
+        fi
+        __br_word=0
+        ;;
+      [[:space:]]) ;;
+      *) __br_word=1 ;;
     esac
     __br_out+="$__br_c"
     __br_i=$((__br_i + 1))
@@ -1020,23 +1020,23 @@ ps::_blank_cmd_statements() {
       lc="${cmd:i}"
       lc="${lc,,}"
       case "$kind" in
-      dynamic)
-        if [[ "$lc" =~ ^(iex|invoke-expression)([^a-z0-9_-]|$) ]]; then
-          if [[ "$lc" == iex* ]]; then blank_from=$((i + 3)); else blank_from=$((i + 18)); fi
-        elif [[ "$c" == '&' || "$c" == '.' ]]; then
-          j=$((i + 1))
-          while ((j < n)) && [[ "${cmd:j:1}" == [[:space:]] ]]; do j=$((j + 1)); done
-          if ((j < n)) && [[ "${cmd:j:1}" == "'" || "${cmd:j:1}" == '"' ]]; then
+        dynamic)
+          if [[ "$lc" =~ ^(iex|invoke-expression)([^a-z0-9_-]|$) ]]; then
+            if [[ "$lc" == iex* ]]; then blank_from=$((i + 3)); else blank_from=$((i + 18)); fi
+          elif [[ "$c" == '&' || "$c" == '.' ]]; then
+            j=$((i + 1))
+            while ((j < n)) && [[ "${cmd:j:1}" == [[:space:]] ]]; do j=$((j + 1)); done
+            if ((j < n)) && [[ "${cmd:j:1}" == "'" || "${cmd:j:1}" == '"' ]]; then
+              blank_from=$i
+            fi
+          fi
+          ;;
+        launcher)
+          if [[ "$lc" =~ ^(start-process|saps|start|pwsh|powershell|cmd|wsl)(\.exe)?([^a-z0-9_-]|$) ]]; then
             blank_from=$i
           fi
-        fi
-        ;;
-      launcher)
-        if [[ "$lc" =~ ^(start-process|saps|start|pwsh|powershell|cmd|wsl)(\.exe)?([^a-z0-9_-]|$) ]]; then
-          blank_from=$i
-        fi
-        ;;
-      *) ;;
+          ;;
+        *) ;;
       esac
     fi
     if ((blank_from >= 0)); then
@@ -1148,44 +1148,44 @@ ps::_blank_unbalanced_herestring_tail() {
 ps::print_sink_trigger_line() {
   local closer
   case "$PS_SINK_TRIGGER" in
-  herestring-unbalanced)
-    case "$PS_HERESTRING_QUOTE" in
-    "'") closer="the '@ terminator" ;;
-    '"') closer="the \"@ terminator" ;;
-    *) closer="the terminator matching the opener (@' closes with '@, @\" closes with \"@)" ;;
-    esac
-    echo "Trigger: an unbalanced here-string. Close it: $closer must start at column 0." >&2
-    ;;
-  special-construct)
-    echo "Trigger: a construct the guard cannot tokenize (backtick, '--%', subexpression, or {}/() grouping). Rewrite it as flat statements (unroll the loop or grouping, one command per line), or use the Bash tool." >&2
-    ;;
-  dynamic-invocation)
-    echo "Trigger: a dynamic invocation (iex/Invoke-Expression, or a call '&' / dot-source '.' with a quoted-string target, a constant one included). Drop the iex/'&'/'.' and write the program as a plain command word, or use the Bash tool." >&2
-    ;;
-  launcher)
-    echo "Trigger: a process launcher or nested shell (Start-Process/saps/start, pwsh, powershell, cmd). Run the launched command directly ('git status', not \"pwsh -Command 'git status'\"; for a repo script, 'Set-Location <dir>; & ./<script>.ps1'), or use the Bash tool." >&2
-    ;;
-  herestring-subexpr)
-    echo "Trigger: an expandable here-string (@\" … \"@) containing '\$( … )'. Use a verbatim here-string (@' … '@) or compute the value into a variable first, or use the Bash tool." >&2
-    ;;
-  herestring-comment-char)
-    echo "Trigger: a here-string opener (@' or @\") on a line that also contains a '#'. Drop the comment or move the opener to a line of its own, or use the Bash tool." >&2
-    ;;
-  herestring-opener-untrusted)
-    echo "Trigger: a here-string opener (@' or @\") on a line that also contains a quote, backslash, or backtick. Move the opener to a line of its own, or use the Bash tool." >&2
-    ;;
-  herestring-comment-span)
-    echo "Trigger: a here-string opener (@' or @\") after a '<#' block-comment opener. Close the block comment before the here-string, or use the Bash tool." >&2
-    ;;
-  herestring-orphan-closer)
-    echo "Trigger: a here-string closer ('@ or \"@) at column zero with no confirmed opener. Write a balanced here-string, or use the Bash tool." >&2
-    ;;
-  bare-cr)
-    echo "Trigger: a carriage return that is not part of a CRLF pair. Use LF or CRLF line endings, or use the Bash tool." >&2
-    ;;
-  *)
-    echo "Rewrite the command in PowerShell without the unparsable construct, or run it via the Bash tool." >&2
-    ;;
+    herestring-unbalanced)
+      case "$PS_HERESTRING_QUOTE" in
+        "'") closer="the '@ terminator" ;;
+        '"') closer="the \"@ terminator" ;;
+        *) closer="the terminator matching the opener (@' closes with '@, @\" closes with \"@)" ;;
+      esac
+      echo "Trigger: an unbalanced here-string. Close it: $closer must start at column 0." >&2
+      ;;
+    special-construct)
+      echo "Trigger: a construct the guard cannot tokenize (backtick, '--%', subexpression, or {}/() grouping). Rewrite it as flat statements (unroll the loop or grouping, one command per line), or use the Bash tool." >&2
+      ;;
+    dynamic-invocation)
+      echo "Trigger: a dynamic invocation (iex/Invoke-Expression, or a call '&' / dot-source '.' with a quoted-string target, a constant one included). Drop the iex/'&'/'.' and write the program as a plain command word, or use the Bash tool." >&2
+      ;;
+    launcher)
+      echo "Trigger: a process launcher or nested shell (Start-Process/saps/start, pwsh, powershell, cmd). Run the launched command directly ('git status', not \"pwsh -Command 'git status'\"; for a repo script, 'Set-Location <dir>; & ./<script>.ps1'), or use the Bash tool." >&2
+      ;;
+    herestring-subexpr)
+      echo "Trigger: an expandable here-string (@\" … \"@) containing '\$( … )'. Use a verbatim here-string (@' … '@) or compute the value into a variable first, or use the Bash tool." >&2
+      ;;
+    herestring-comment-char)
+      echo "Trigger: a here-string opener (@' or @\") on a line that also contains a '#'. Drop the comment or move the opener to a line of its own, or use the Bash tool." >&2
+      ;;
+    herestring-opener-untrusted)
+      echo "Trigger: a here-string opener (@' or @\") on a line that also contains a quote, backslash, or backtick. Move the opener to a line of its own, or use the Bash tool." >&2
+      ;;
+    herestring-comment-span)
+      echo "Trigger: a here-string opener (@' or @\") after a '<#' block-comment opener. Close the block comment before the here-string, or use the Bash tool." >&2
+      ;;
+    herestring-orphan-closer)
+      echo "Trigger: a here-string closer ('@ or \"@) at column zero with no confirmed opener. Write a balanced here-string, or use the Bash tool." >&2
+      ;;
+    bare-cr)
+      echo "Trigger: a carriage return that is not part of a CRLF pair. Use LF or CRLF line endings, or use the Bash tool." >&2
+      ;;
+    *)
+      echo "Rewrite the command in PowerShell without the unparsable construct, or run it via the Bash tool." >&2
+      ;;
   esac
 }
 
@@ -1206,11 +1206,11 @@ ps::print_unparsable_block_message() {
 
 ps::print_sink_token_line() {
   case "$PS_SINK_TRIGGER" in
-  herestring-comment-char | herestring-opener-untrusted | herestring-comment-span | herestring-orphan-closer | bare-cr)
-    echo "No allow token exists for this shape; rewrite it." >&2
-    return
-    ;;
-  *) ;;
+    herestring-comment-char | herestring-opener-untrusted | herestring-comment-span | herestring-orphan-closer | bare-cr)
+      echo "No allow token exists for this shape; rewrite it." >&2
+      return
+      ;;
+    *) ;;
   esac
   echo "False positive: the user adds ps-unparsable-${PS_SINK_TRIGGER:-<trigger>} to block_dangerous_git_allow; it clears $1 too." >&2
 }
@@ -1312,12 +1312,12 @@ ps::write_bypass() {
     head="${head##*\\}"
     [[ "$seg" == '>'* ]] && return 0
     case "$head" in
-    echo | write | write-output | write-host | write-error | write-warning | \
-      write-verbose | write-debug | write-information | \
-      "${PS_HERESTRING_PLACEHOLDER,,}") return 0 ;;
-    '$'*) return 0 ;;
-    '['*) return 0 ;;
-    *) ;;
+      echo | write | write-output | write-host | write-error | write-warning | \
+        write-verbose | write-debug | write-information | \
+        "${PS_HERESTRING_PLACEHOLDER,,}") return 0 ;;
+      '$'*) return 0 ;;
+      '['*) return 0 ;;
+      *) ;;
     esac
     [[ "$head" =~ ^[0-9]+([.][0-9]+)?$ ]] && return 0
   done

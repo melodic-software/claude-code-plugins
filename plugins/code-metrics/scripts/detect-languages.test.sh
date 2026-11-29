@@ -50,8 +50,8 @@ rc=$?
 assert_eq "an uncompilable glob exits 2 rather than measuring nothing" "2:" "$rc:$out"
 err="$(bash "$SCRIPT" --globs 'python=[z-a]' a.py 2>&1 >/dev/null)"
 case "$err" in
-*"[z-a]"*) pass "the message names the glob that could not be used" ;;
-*) fail "the message names the glob that could not be used" "mentions [z-a]" "$err" ;;
+  *"[z-a]"*) pass "the message names the glob that could not be used" ;;
+  *) fail "the message names the glob that could not be used" "mentions [z-a]" "$err" ;;
 esac
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"

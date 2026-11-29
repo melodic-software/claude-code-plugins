@@ -18,20 +18,20 @@ BLOCKED_BY=""
 REPO=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --title | --body | --labels | --type | --parent | --blocked-by | --repo)
-    [[ $# -ge 2 ]] || wit_usage_error "$1 needs a value"
-    case "$1" in
-    --title) TITLE="$2" ;;
-    --body) BODY="$2" ;;
-    --labels) LABELS="$2" ;;
-    --type) TYPE="$2" ;;
-    --parent) PARENT="$2" ;;
-    --blocked-by) BLOCKED_BY="$2" ;;
-    *) REPO="$2" ;;
-    esac
-    shift 2
-    ;;
-  *) wit_usage_error "unexpected argument: $1" ;;
+    --title | --body | --labels | --type | --parent | --blocked-by | --repo)
+      [[ $# -ge 2 ]] || wit_usage_error "$1 needs a value"
+      case "$1" in
+        --title) TITLE="$2" ;;
+        --body) BODY="$2" ;;
+        --labels) LABELS="$2" ;;
+        --type) TYPE="$2" ;;
+        --parent) PARENT="$2" ;;
+        --blocked-by) BLOCKED_BY="$2" ;;
+        *) REPO="$2" ;;
+      esac
+      shift 2
+      ;;
+    *) wit_usage_error "unexpected argument: $1" ;;
   esac
 done
 [[ -n "$TITLE" ]] || wit_usage_error "--title is required"

@@ -24,17 +24,40 @@ unrouted="no"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h) usage; exit 0 ;;
-  --record) [[ $# -ge 2 ]] || die "--record needs a path" 2; record="$2"; shift 2 ;;
-  --record=*) record="${1#--record=}"; shift ;;
-  --out) [[ $# -ge 2 ]] || die "--out needs a directory" 2; outdir="$2"; shift 2 ;;
-  --out=*) outdir="${1#--out=}"; shift ;;
-  --unrouted-only) unrouted="yes"; shift ;;
-  *) die "unknown argument: $1" 2 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a directory" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    --unrouted-only)
+      unrouted="yes"
+      shift
+      ;;
+    *) die "unknown argument: $1" 2 ;;
   esac
 done
 
-[[ -n "$record" && -n "$outdir" ]] || { usage >&2; exit 2; }
+[[ -n "$record" && -n "$outdir" ]] || {
+  usage >&2
+  exit 2
+}
 [[ -r "$record" ]] || die "cannot read record: $record" 1
 [[ -d "$outdir" ]] || die "not a directory: $outdir" 1
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" || die "not a schema_version 1 record: $record" 1

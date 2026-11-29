@@ -9,7 +9,7 @@ SKILLS=(audit apply sync setup)
 
 expected_granted() {
   case "$1" in
-  *) echo "" ;;
+    *) echo "" ;;
   esac
 }
 

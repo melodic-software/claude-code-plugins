@@ -79,50 +79,50 @@ keep_list=""
 list_key=""
 lint=""
 case "${1:-}" in
--h | --help)
-  help
-  exit 0
-  ;;
---lint)
-  lint=1
-  shift
-  ;;
---keep-list)
-  (($# == 2)) && [[ -n "$2" ]] || usage
-  keep_list="$2"
-  set --
-  ;;
---list)
-  (($# == 2 || $# == 3)) && [[ "$LIST_KEYS" == *" $2 "* ]] || usage
-  list_key="$2"
-  shift 2
-  ;;
---files)
-  (($# == 1)) || usage
-  printf '%s\n' "$ORG_FILE" "$POLICY_FILE" "$TEAM_FILE" "$POLICY_PERSONAL_FILE" "$PERSONAL_FILE"
-  exit 0
-  ;;
-*) ;;
+  -h | --help)
+    help
+    exit 0
+    ;;
+  --lint)
+    lint=1
+    shift
+    ;;
+  --keep-list)
+    (($# == 2)) && [[ -n "$2" ]] || usage
+    keep_list="$2"
+    set --
+    ;;
+  --list)
+    (($# == 2 || $# == 3)) && [[ "$LIST_KEYS" == *" $2 "* ]] || usage
+    list_key="$2"
+    shift 2
+    ;;
+  --files)
+    (($# == 1)) || usage
+    printf '%s\n' "$ORG_FILE" "$POLICY_FILE" "$TEAM_FILE" "$POLICY_PERSONAL_FILE" "$PERSONAL_FILE"
+    exit 0
+    ;;
+  *) ;;
 esac
 (($# > 1)) || [[ "${1:-}" == -* ]] && usage
 dir="${1:-.}"
 
 valid() {
   case "$1:$2" in
-  comment_posture:auto | comment_posture:none | comment_posture:necessary | comment_posture:explanatory) return 0 ;;
-  comment_posture:strict | comment_posture:balanced | comment_posture:conservative | comment_posture:aggressive) return 0 ;;
-  comment_edit_scope:diff | comment_edit_scope:files) return 0 ;;
-  comment_lint:off | comment_lint:report | comment_lint:block) return 0 ;;
-  encode_constraints_unattended:true | encode_constraints_unattended:false) return 0 ;;
-  apply_local_renames:true | apply_local_renames:false) return 0 ;;
-  class_c_max_lines:*) [[ "$2" =~ ^[0-9]+$ ]] && (($2 >= 1 && $2 <= 40)) ;;
-  comment_keep_list:default) return 0 ;;
-  comment_keep_list:/* | comment_keep_list:..) return 1 ;;
-  comment_keep_list:../* | comment_keep_list:*/.. | comment_keep_list:*/../*) return 1 ;;
-  comment_keep_list:*) [[ -f "$root/$2" && ! -L "$root/$2" ]] && inside_root "$root/$2" ;;
-  comment_adr_dir:/* | comment_adr_dir:.. | comment_adr_dir:../* | comment_adr_dir:*/.. | comment_adr_dir:*/../*) return 1 ;;
-  comment_adr_dir:*) [[ ! -e "$root/$2" ]] || inside_root "$root/$2/." ;;
-  *) return 1 ;;
+    comment_posture:auto | comment_posture:none | comment_posture:necessary | comment_posture:explanatory) return 0 ;;
+    comment_posture:strict | comment_posture:balanced | comment_posture:conservative | comment_posture:aggressive) return 0 ;;
+    comment_edit_scope:diff | comment_edit_scope:files) return 0 ;;
+    comment_lint:off | comment_lint:report | comment_lint:block) return 0 ;;
+    encode_constraints_unattended:true | encode_constraints_unattended:false) return 0 ;;
+    apply_local_renames:true | apply_local_renames:false) return 0 ;;
+    class_c_max_lines:*) [[ "$2" =~ ^[0-9]+$ ]] && (($2 >= 1 && $2 <= 40)) ;;
+    comment_keep_list:default) return 0 ;;
+    comment_keep_list:/* | comment_keep_list:..) return 1 ;;
+    comment_keep_list:../* | comment_keep_list:*/.. | comment_keep_list:*/../*) return 1 ;;
+    comment_keep_list:*) [[ -f "$root/$2" && ! -L "$root/$2" ]] && inside_root "$root/$2" ;;
+    comment_adr_dir:/* | comment_adr_dir:.. | comment_adr_dir:../* | comment_adr_dir:*/.. | comment_adr_dir:*/../*) return 1 ;;
+    comment_adr_dir:*) [[ ! -e "$root/$2" ]] || inside_root "$root/$2/." ;;
+    *) return 1 ;;
   esac
 }
 
@@ -163,10 +163,10 @@ fi
 
 conventions="$("$BASH" "$LIB/resolve-convention-home.sh" --root "$root" 2>/dev/null)"
 case $? in
-0) ;;
-1 | 4) conventions=docs/conventions ;;
-3) unset_all "the convention-home pointer is broken" ;;
-*) unset_all "the convention home does not apply" ;;
+  0) ;;
+  1 | 4) conventions=docs/conventions ;;
+  3) unset_all "the convention-home pointer is broken" ;;
+  *) unset_all "the convention home does not apply" ;;
 esac
 TEAM="$conventions/$TEAM_FILE"
 PERSONAL="$conventions/$PERSONAL_FILE"
@@ -242,12 +242,12 @@ list_items() {
   for file in "$ORG" "$layer"; do
     load "$file"
     case "${FILE_STATE[slot]}" in
-    absent) continue ;;
-    unparsed)
-      printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$1" >&2
-      continue
-      ;;
-    *) ;;
+      absent) continue ;;
+      unparsed)
+        printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$1" >&2
+        continue
+        ;;
+      *) ;;
     esac
     values=()
     while IFS= read -r rec; do
@@ -317,9 +317,9 @@ read_layer() {
 
 rank() {
   case "$1" in
-  off | explanatory | strict | balanced | conservative) return 0 ;;
-  report | auto | necessary | aggressive) return 1 ;;
-  *) return 2 ;;
+    off | explanatory | strict | balanced | conservative) return 0 ;;
+    report | auto | necessary | aggressive) return 1 ;;
+    *) return 2 ;;
   esac
 }
 

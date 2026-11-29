@@ -7,7 +7,10 @@ source "$SCRIPT_DIR/legacy-frontier-tier-signal.sh"
 
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }
-fail() { FAILED=$((FAILED + 1)); printf 'FAIL: %s\n' "$1" >&2; }
+fail() {
+  FAILED=$((FAILED + 1))
+  printf 'FAIL: %s\n' "$1" >&2
+}
 
 assert_match() {
   local name="$1" body="$2"

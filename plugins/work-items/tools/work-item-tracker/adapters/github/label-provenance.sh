@@ -12,12 +12,12 @@ shift
 labels=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --label)
-    [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a non-empty value"
-    labels+=("$2")
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --label)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--label needs a non-empty value"
+      labels+=("$2")
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 [[ ${#labels[@]} -gt 0 ]] || wit_usage_error "at least one --label is required"
@@ -77,9 +77,9 @@ for label in "${labels[@]}"; do
   permission="$(jq -r '.permission // ""' <<<"$READ_OUT" 2>/dev/null)"
   role="$(jq -r '.role_name // ""' <<<"$READ_OUT" 2>/dev/null)"
   case "$permission" in
-  admin | write) entry "$label" "$actor" "$permission" "$role" true "" "$at" ;;
-  "") entry "$label" "$actor" "" "$role" false "permission read returned no permission" "$at" ;;
-  *) entry "$label" "$actor" "$permission" "$role" false "labeler permission is below write" "$at" ;;
+    admin | write) entry "$label" "$actor" "$permission" "$role" true "" "$at" ;;
+    "") entry "$label" "$actor" "" "$role" false "permission read returned no permission" "$at" ;;
+    *) entry "$label" "$actor" "$permission" "$role" false "labeler permission is below write" "$at" ;;
   esac
 done
 

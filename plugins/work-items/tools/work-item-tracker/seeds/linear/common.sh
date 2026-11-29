@@ -220,31 +220,31 @@ wit_linear_http() {
 wit_linear_require_ok() {
   local ctx="$1" code="$WIT_LINEAR_STATUS"
   case "$code" in
-  2*) return 0 ;;
-  401 | 403)
-    printf 'linear: %s — authentication/authorization failed (HTTP %s)\n' "$ctx" "$code" >&2
-    exit "$EX_AUTH"
-    ;;
-  404)
-    printf 'linear: %s — not found (HTTP 404)\n' "$ctx" >&2
-    exit "$EX_NOT_FOUND"
-    ;;
-  409 | 412 | 422)
-    printf 'linear: %s — conflict/precondition (HTTP %s)\n' "$ctx" "$code" >&2
-    exit "$EX_CONFLICT"
-    ;;
-  429)
-    printf 'linear: %s — rate limited (HTTP 429); retry later\n' "$ctx" >&2
-    exit "$EX_UNAVAILABLE"
-    ;;
-  5*)
-    printf 'linear: %s — server error (HTTP %s)\n' "$ctx" "$code" >&2
-    exit "$EX_UNAVAILABLE"
-    ;;
-  *)
-    printf 'linear: %s — unexpected response (HTTP %s): %s\n' "$ctx" "$code" "$WIT_LINEAR_BODY" >&2
-    exit "$EX_INTERNAL"
-    ;;
+    2*) return 0 ;;
+    401 | 403)
+      printf 'linear: %s — authentication/authorization failed (HTTP %s)\n' "$ctx" "$code" >&2
+      exit "$EX_AUTH"
+      ;;
+    404)
+      printf 'linear: %s — not found (HTTP 404)\n' "$ctx" >&2
+      exit "$EX_NOT_FOUND"
+      ;;
+    409 | 412 | 422)
+      printf 'linear: %s — conflict/precondition (HTTP %s)\n' "$ctx" "$code" >&2
+      exit "$EX_CONFLICT"
+      ;;
+    429)
+      printf 'linear: %s — rate limited (HTTP 429); retry later\n' "$ctx" >&2
+      exit "$EX_UNAVAILABLE"
+      ;;
+    5*)
+      printf 'linear: %s — server error (HTTP %s)\n' "$ctx" "$code" >&2
+      exit "$EX_UNAVAILABLE"
+      ;;
+    *)
+      printf 'linear: %s — unexpected response (HTTP %s): %s\n' "$ctx" "$code" "$WIT_LINEAR_BODY" >&2
+      exit "$EX_INTERNAL"
+      ;;
   esac
 }
 
@@ -283,10 +283,10 @@ wit_linear_gql() {
     first_code="$(jq -r '.[0].extensions.type // .[0].extensions.code // ""' <<<"$errors")"
     printf 'linear: %s — %s\n' "$ctx" "$first_msg" >&2
     case "$(printf '%s' "$first_code" | tr '[:upper:]' '[:lower:]')" in
-    *authentication* | *forbidden* | *unauthorized*) exit "$EX_AUTH" ;;
-    *notfound* | *not_found*) exit "$EX_NOT_FOUND" ;;
-    *ratelimit* | *unavailable*) exit "$EX_UNAVAILABLE" ;;
-    *) exit "$EX_INTERNAL" ;;
+      *authentication* | *forbidden* | *unauthorized*) exit "$EX_AUTH" ;;
+      *notfound* | *not_found*) exit "$EX_NOT_FOUND" ;;
+      *ratelimit* | *unavailable*) exit "$EX_UNAVAILABLE" ;;
+      *) exit "$EX_INTERNAL" ;;
     esac
   fi
 

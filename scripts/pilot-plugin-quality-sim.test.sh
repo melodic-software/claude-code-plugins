@@ -22,8 +22,8 @@ assert_eq() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) bad "$1" "expected to contain: $3 -- got: $2" ;;
+    *"$3"*) pass "$1" ;;
+    *) bad "$1" "expected to contain: $3 -- got: $2" ;;
   esac
 }
 assert_exit() {

@@ -15,40 +15,40 @@ has_body_file=0 has_body=0 has_url=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --body-file)
-    [[ $# -ge 2 ]] || wit_usage_error "--body-file needs a value"
-    body_file="$2"
-    has_body_file=1
-    shift 2
-    ;;
-  --body)
-    [[ $# -ge 2 ]] || wit_usage_error "--body needs a value"
-    body="$2"
-    has_body=1
-    shift 2
-    ;;
-  --url)
-    [[ $# -ge 2 ]] || wit_usage_error "--url needs a value"
-    url="$2"
-    has_url=1
-    shift 2
-    ;;
-  --name)
-    [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--name needs a non-empty value"
-    name="$2"
-    shift 2
-    ;;
-  --type)
-    [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
-    art_type="$2"
-    shift 2
-    ;;
-  --artifact)
-    [[ $# -ge 2 ]] || wit_usage_error "--artifact needs a value"
-    explicit_num="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --body-file)
+      [[ $# -ge 2 ]] || wit_usage_error "--body-file needs a value"
+      body_file="$2"
+      has_body_file=1
+      shift 2
+      ;;
+    --body)
+      [[ $# -ge 2 ]] || wit_usage_error "--body needs a value"
+      body="$2"
+      has_body=1
+      shift 2
+      ;;
+    --url)
+      [[ $# -ge 2 ]] || wit_usage_error "--url needs a value"
+      url="$2"
+      has_url=1
+      shift 2
+      ;;
+    --name)
+      [[ $# -ge 2 && -n "$2" ]] || wit_usage_error "--name needs a non-empty value"
+      name="$2"
+      shift 2
+      ;;
+    --type)
+      [[ $# -ge 2 ]] || wit_usage_error "--type needs a value"
+      art_type="$2"
+      shift 2
+      ;;
+    --artifact)
+      [[ $# -ge 2 ]] || wit_usage_error "--artifact needs a value"
+      explicit_num="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 
@@ -72,8 +72,8 @@ if ((has_url)); then
 fi
 if [[ -n "$art_type" ]]; then
   case "$art_type" in
-  generic | plan | embedded_html) ;;
-  *) wit_usage_error "--type must be one of: generic, plan, embedded_html" ;;
+    generic | plan | embedded_html) ;;
+    *) wit_usage_error "--type must be one of: generic, plan, embedded_html" ;;
   esac
 fi
 if [[ -n "$explicit_num" && ! "$explicit_num" =~ ^[1-9][0-9]*$ ]]; then

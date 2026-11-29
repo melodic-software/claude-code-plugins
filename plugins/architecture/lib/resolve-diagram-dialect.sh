@@ -21,28 +21,28 @@ kind=""
 formats=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --kind)
-    [[ $# -ge 2 ]] || die "--kind needs data or system"
-    kind="$2"
-    shift 2
-    ;;
-  --formats)
-    [[ $# -ge 2 ]] || die "--formats needs a path"
-    formats="$2"
-    shift 2
-    ;;
-  *) die "unknown argument: $1" ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --kind)
+      [[ $# -ge 2 ]] || die "--kind needs data or system"
+      kind="$2"
+      shift 2
+      ;;
+    --formats)
+      [[ $# -ge 2 ]] || die "--formats needs a path"
+      formats="$2"
+      shift 2
+      ;;
+    *) die "unknown argument: $1" ;;
   esac
 done
 
 case "$kind" in
-data) fallback="mermaid" allowed=" mermaid dbml " ;;
-system) fallback="none" allowed=" likec4 c4-plantuml " ;;
-*) die "--kind must be data or system" ;;
+  data) fallback="mermaid" allowed=" mermaid dbml " ;;
+  system) fallback="none" allowed=" likec4 c4-plantuml " ;;
+  *) die "--kind must be data or system" ;;
 esac
 
 fall_back() {
