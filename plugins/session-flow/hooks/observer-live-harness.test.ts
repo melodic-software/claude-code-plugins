@@ -1,0 +1,141 @@
+import { expect } from 'claude-code/testing'
+
+import { BAND, DATA, FINDING, PROJECT, SID, type World, answer, complete, ledgerFiles, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.ts'
+
+const HARNESS = { options: { observer_harness_check: true, observer_step_check: false } }
+const HOOK_LOG = `${PROJECT}/.observability/claude/sessions/${SID}.jsonl`
+const measure = ($: any, tokens: number, percent = 10, rateLimits: object[] = []) => $.session.measure({ context: { tokens, window: 1_000_000, percent }, rateLimits, changed: ['context'] }).then(settle)
+
+test('harness checks read the hook log at turn end and context from session.measure, call no model, and reach the ledger and band with a command in the repository root', HARNESS, async ($, on) => {
+  const w = world(on)
+  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  on('session.info', () => ({ value: { platform: 'wsl' } }))
+  w.toplevel = '/repo'
+  w.files[HOOK_LOG] = [100, 200, 300, 9000, 9400].map(ms => JSON.stringify({ source: 'envelope', hook: 'merge-guard', duration_ms: ms })).join('\n')
+  await start($)
+  await turn($, 't1')
+  await complete($, 't1')
+  expect(w.forks).toEqual([])
+  expect(live(w)).toContainEqual(expect.objectContaining({ harness: 'hook-latency' }))
+  const ledger = ledgerFiles(w).find(f => f.endsWith('.md'))!
+  expect(w.files[ledger]).toContain('(harness)')
+  expect(w.files[ledger]).toContain("Fix: profile and speed up the hook in a dedicated session: cd '/repo' && claude -n hook-merge-guard")
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /observer · harness \(hook-latency\) · Hook merge-guard is slow/ })).toBeDefined()
+  await ui.unmount()
+  await measure($, 600_000, 60)
+  expect(live(w)).toContainEqual(expect.objectContaining({ harness: 'context' }))
+  expect(w.forks).toEqual([])
+})
+
+test('with harness checks off no harness hook reads the log or records a row', async ($, on) => {
+  const w = world(on)
+  w.files[HOOK_LOG] = [9000, 9000, 9000, 9000, 9000].map(ms => JSON.stringify({ source: 'envelope', hook: 'slow', duration_ms: ms })).join('\n')
+  await start($)
+  await turn($, 't1')
+  await complete($, 't1')
+  expect(live(w).some(r => 'harness' in r)).toBe(false)
+})
+
+test('a rule found across sessions past the threshold suggests one codify session, at no model cost', { options: { observer_harness_check: true } }, async ($, on) => {
+  const w = world(on)
+  const rule = 'R6 merge only after the verdict (handoff Current rules)'
+  w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule })}\n`
+  w.files[`${DATA}/session-flow-observer/live-b.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule: `${rule}.` })}\n`
+  w.replies.push(answer(FINDING), answer(FINDING.replace('Merged without reading', 'Merged again without reading')))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  const forks = w.forks.length
+  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  expect(w.files[ledger]).toContain('A rule was broken in 3 observer findings across 3 sessions')
+  expect(w.files[ledger]).toContain('claude -n codify-r6-merge-only-after-the-verdict-h "/corrections:codify R6 merge only after the verdict (handoff Current rules)"')
+  expect(w.store.codified).toEqual([rule])
+  expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ rule })
+  expect(w.forks.length).toBe(forks)
+  await steps($, 't1', 12)
+  expect((w.files[ledger]?.match(/A rule was broken/g) ?? []).length).toBe(1)
+})
+
+test('after /clear the codify count reads the ended session as another session', { options: { observer_harness_check: true } }, async ($, on) => {
+  const w = world(on)
+  const rule = 'R6 merge only after the verdict (handoff Current rules)'
+  w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule })}\n`
+  await start($)
+  await turn($, 't1')
+  w.replies.push(answer(FINDING))
+  await steps($, 't1', 6)
+  w.sid = 'sess-2'
+  await turn($, 't2')
+  w.replies.push(answer(FINDING.replace('Merged without reading', 'Merged again without reading')))
+  await steps($, 't2', 6)
+  const ledgers = ledgerFiles(w).map(f => w.files[f] ?? '').join('\n')
+  expect(ledgers).toContain('A rule was broken in 3 observer findings across 3 sessions')
+})
+
+test('after /clear the first turn of the new session is not scored as a cache miss, and later harness rows go to the new session\'s file', HARNESS, async ($, on) => {
+  const w = world(on)
+  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  await start($)
+  for (const [sid, turnId, cacheWritten, tokens] of [[SID, 't1', 20_000, 100_000], ['sess-2', 't2', 160_000, 110_000], ['sess-2', 't3', 160_000, 120_000]] as const) {
+    w.sid = sid
+    await turn($, turnId)
+    await complete($, turnId, { usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1000, cache_creation_input_tokens: cacheWritten } })
+    await measure($, tokens)
+  }
+  expect(live(w).some(r => r.harness === 'cache-miss')).toBe(false)
+  expect(live(w, 'sess-2').filter(r => r.harness === 'cache-miss')).toEqual([expect.objectContaining({ cause: 'prefix-change', rewritten: 150_000 })])
+})
+
+const TRANSCRIPT = '/transcripts/sess-1.jsonl'
+const org = (id: string) => `${JSON.stringify({ type: 'attachment', attachment: { type: 'credential_org', organizationUuid: id } })}\n`
+const twoTurns = async ($: any, between: () => void = () => {}) => {
+  for (const [turnId, cacheWritten, tokens] of [['t1', 20_000, 100_000], ['t2', 160_000, 110_000]] as const) {
+    if (turnId === 't2') between()
+    await turn($, turnId)
+    await complete($, turnId, { usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1000, cache_creation_input_tokens: cacheWritten } })
+    await measure($, tokens)
+  }
+}
+
+test('a rewrite after the transcript names another organization is recorded as an account switch, shown nowhere, and reads only the new tail', HARNESS, async ($, on) => {
+  const w = world(on)
+  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  on('session.info', () => ({ value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }))
+  w.files[TRANSCRIPT] = `{"type":"user"}\n${org('org-a-uuid')}`
+  await start($)
+  await twoTurns($, () => (w.files[TRANSCRIPT] += `${org('org-b-uuid')}{"type":"partial`))
+  expect(live(w).filter(r => r.harness === 'cache-miss')).toEqual([expect.objectContaining({ cause: 'account-switch', rewritten: 150_000 })])
+  expect(live(w).find(r => r.harness === 'cache-miss')).not.toHaveProperty('finding')
+  expect(ledgerFiles(w)).toEqual([])
+  expect(w.offsets).toEqual([0, `{"type":"user"}\n${org('org-a-uuid')}`.length])
+  expect(Object.values(w.files).join('\n').replace(w.files[TRANSCRIPT]!, '')).not.toContain('org-')
+})
+
+for (const [name, info, setup] of [
+  ['a denied session.info', { deny: 'privacy' }, () => {}],
+  ['a missing transcript', { value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }, () => {}],
+  ['a transcript read error', { value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }, (w: World) => ((w.files[TRANSCRIPT] = org('org-a-uuid')), (w.readError = TRANSCRIPT))],
+] as const) {
+  test(`with ${name} the account signal is unknown: the observer keeps working and the rewrite stays a prefix change`, HARNESS, async ($, on) => {
+    const w = world(on)
+    on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+    on('session.info', () => info)
+    setup(w)
+    await start($)
+    await twoTurns($)
+    expect(live(w).filter(r => r.harness === 'cache-miss')).toEqual([expect.objectContaining({ cause: 'prefix-change', finding: true })])
+  })
+}
+
+test('a resumed session does not show its context crossing or rate-limit window again', HARNESS, async ($, on) => {
+  const w = world(on)
+  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  const window = (resetsAt: string) => [{ kind: 'five_hour', percentUsed: 85, resetsAt }]
+  await start($)
+  await measure($, 600_000, 60, window('r1'))
+  await start($)
+  await measure($, 610_000, 61, window('r1'))
+  await measure($, 800_000, 80, window('r2'))
+  expect(live(w).filter(r => r.harness === 'context' || r.harness === 'rate-limit').map(r => r.subject)).toEqual(['600000 tokens, 60% of the window', 'five_hour: 85% used, resets r1', '800000 tokens, 80% of the window', 'five_hour: 85% used, resets r2'])
+})
