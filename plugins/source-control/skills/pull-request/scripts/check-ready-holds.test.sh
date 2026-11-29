@@ -61,6 +61,17 @@ assert_exit "an unheld pull request with an open linked issue exits 0" 0 "$?"
 assert_silent "an unheld pull request prints nothing" "$out"
 assert_contains "the issue state is read over REST" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/issues/10 --jq .state"
 
+SEAM_PATH="$TEST_TMPDIR/seam-path"
+mkdir -p "$SEAM_PATH"
+printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM_PATH/gh"
+chmod +x "$SEAM_PATH/gh"
+: >"$TEST_TMPDIR/calls"
+out=$(SOURCE_CONTROL_GH="$STUB_DIR/gh" PATH="$SEAM_PATH:$PATH" bash "$SCRIPT" 7)
+assert_exit "SOURCE_CONTROL_GH: the holds are read while the gh on PATH fails" 0 "$?"
+assert_contains "SOURCE_CONTROL_GH: the named gh read the issue state" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/issues/10 --jq .state"
+out=$(SOURCE_CONTROL_GH="$TEST_TMPDIR/no-such-gh" bash "$SCRIPT" 7 2>&1)
+assert_exit "SOURCE_CONTROL_GH naming no command: prerequisite missing" 5 "$?"
+
 REAL_JQ=$(command -v jq)
 CRLF_DIR="$TEST_TMPDIR/crlf"
 mkdir -p "$CRLF_DIR"
