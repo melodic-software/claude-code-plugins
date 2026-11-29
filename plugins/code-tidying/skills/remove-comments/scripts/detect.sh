@@ -2,8 +2,6 @@
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib/comment-shapes.sh
-source "$SCRIPT_DIR/lib/comment-shapes.sh"
 
 INVOCATION_CWD="$PWD"
 
@@ -17,22 +15,31 @@ cr_anchor_path() {
 PATHS_FILE=""
 EXCLUDE_FILE=""
 ADDED_SINCE=""
+REPO_DIR=""
+AS_JSON=0
 TARGETS=()
 
 usage() {
   cat <<'EOF'
-detect.sh — emit comment-residue findings for /code-tidying:remove-comments audit.
+detect.sh -- emit comment-residue findings for /code-tidying:remove-comments audit.
 
 Usage:
-  detect.sh <file>...
-  detect.sh --paths-file <file>
-  detect.sh [--exclude-from <file>] [<file>...]
-  detect.sh --added-since <base> [<file>...]
+  detect.sh [--repo <dir>] [--json] <file>...
+  detect.sh [--repo <dir>] [--json] --paths-file <file>
+  detect.sh [--repo <dir>] [--json] [--exclude-from <file>] [<file>...]
+  detect.sh [--repo <dir>] [--json] --added-since <base> [<file>...]
   detect.sh --help
 
 Audits code files only (markdown is /audit-noise's territory and is skipped).
 When no paths are given, audits the uncommitted code files of the repository
 it runs in (from git status).
+
+--repo <dir> runs git and target discovery inside <dir> (exits 2 if <dir> is
+not a directory). Relative paths resolve against the original working directory
+(or <dir> when absent there).
+
+--json emits one JSON object containing findings, per-file counts, totals, and
+notes instead of the default text format.
 
 --exclude-from <file> skips targets matching a root-relative glob, one per line
 (blank lines and lines starting with '#' are ignored) and reports how many.
@@ -43,15 +50,15 @@ files that gained lines; with paths, only those of them that gained lines.
 
 A file whose first 10 lines hold a comment or docstring line matching a line of the plugin's
 scripts/generated-marker.ere (sync-managed, @generated, or a whole-file "do not edit"
-notice) gets a
-"Note: upstream" line before its summary. Exit: 0 on audit, 2 on unknown
-arguments, a missing --exclude-from file, or a base added-lines.sh refuses.
+notice) gets a "Note: upstream" line before its summary. Exit: 0 on audit, 2 on
+unknown arguments, a missing --exclude-from file, a non-directory --repo, or a
+base added-lines.sh refuses.
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --paths-file | --exclude-from | --added-since)
+    --paths-file | --exclude-from | --added-since | --repo)
       if [[ $# -lt 2 ]]; then
         echo "detect.sh: $1 requires a value" >&2
         exit 2
@@ -59,9 +66,14 @@ while [[ $# -gt 0 ]]; do
       case "$1" in
         --paths-file) PATHS_FILE="$2" ;;
         --exclude-from) EXCLUDE_FILE="$2" ;;
-        *) ADDED_SINCE="$2" ;;
+        --added-since) ADDED_SINCE="$2" ;;
+        *) REPO_DIR="$2" ;;
       esac
       shift 2
+      ;;
+    --json)
+      AS_JSON=1
+      shift
       ;;
     -h | --help)
       usage
@@ -83,16 +95,38 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ ${#TARGETS[@]} -gt 0 ]]; then
-  for i in "${!TARGETS[@]}"; do TARGETS[i]="$(cr_anchor_path "${TARGETS[i]}")"; done
+if [[ -n "$REPO_DIR" ]]; then
+  REPO_DIR="$(cr_anchor_path "$REPO_DIR")"
+  if [[ ! -d "$REPO_DIR" ]]; then
+    echo "detect.sh: --repo is not a directory: $REPO_DIR" >&2
+    exit 2
+  fi
 fi
-[[ -n "$PATHS_FILE" ]] && PATHS_FILE="$(cr_anchor_path "$PATHS_FILE")"
+
+cr_resolve_arg_path() {
+  local raw="$1" anchored
+  anchored="$(cr_anchor_path "$raw")"
+  if [[ -n "$REPO_DIR" && ! -e "$anchored" && -e "$REPO_DIR/$raw" ]]; then
+    printf '%s/%s' "$REPO_DIR" "$raw"
+  else
+    printf '%s' "$anchored"
+  fi
+}
+
+if [[ ${#TARGETS[@]} -gt 0 ]]; then
+  for i in "${!TARGETS[@]}"; do TARGETS[i]="$(cr_resolve_arg_path "${TARGETS[i]}")"; done
+fi
+[[ -n "$PATHS_FILE" ]] && PATHS_FILE="$(cr_resolve_arg_path "$PATHS_FILE")"
 if [[ -n "$EXCLUDE_FILE" ]]; then
-  EXCLUDE_FILE="$(cr_anchor_path "$EXCLUDE_FILE")"
+  EXCLUDE_FILE="$(cr_resolve_arg_path "$EXCLUDE_FILE")"
   if [[ ! -f "$EXCLUDE_FILE" ]]; then
     echo "detect.sh: --exclude-from file not found: $EXCLUDE_FILE" >&2
     exit 2
   fi
+fi
+
+if [[ -n "$REPO_DIR" ]]; then
+  cd "$REPO_DIR" || exit 2
 fi
 
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
@@ -100,13 +134,14 @@ if [[ -n "$repo_root" ]]; then
   cd "$repo_root" 2>/dev/null || true
 fi
 
-declare -A ADDED_LINES=() ADDED_FILES=()
+added_rows=""
 if [[ -n "$ADDED_SINCE" ]]; then
   if [[ -z "$repo_root" ]]; then
     echo "detect.sh: --added-since needs a git repository" >&2
     exit 2
   fi
   added_rows="$("$SCRIPT_DIR/added-lines.sh" "$ADDED_SINCE")" || exit 2
+  declare -A ADDED_FILES=()
   while IFS=$'\t' read -r a_start a_count a_path; do
     [[ -z "$a_path" ]] && continue
     if [[ ! "$a_start" =~ ^[0-9]+$ || ! "$a_count" =~ ^[0-9]+$ ]]; then
@@ -114,35 +149,18 @@ if [[ -n "$ADDED_SINCE" ]]; then
       exit 2
     fi
     ADDED_FILES["$a_path"]=1
-    for ((a_line = a_start; a_line < a_start + a_count; a_line++)); do
-      ADDED_LINES["$a_path"$'\t'"$a_line"]=1
-    done
   done <<<"$added_rows"
   if [[ ${#TARGETS[@]} -eq 0 && -z "$PATHS_FILE" ]]; then
     for a_path in "${!ADDED_FILES[@]}"; do TARGETS+=("$a_path"); done
   fi
 fi
 
-cr_repo_rel() {
-  local file="$1" prefix
-  case "$file" in
-    /* | ?:[\\/]*)
-      if prefix="$(cd "$(dirname "$file")" 2>/dev/null && git rev-parse --show-prefix 2>/dev/null)"; then
-        printf '%s%s' "${prefix//$'\r'/}" "$(basename "$file")"
-      else
-        printf '%s' "${file#"$repo_root"/}"
-      fi
-      ;;
-    *) printf '%s' "${file#./}" ;;
-  esac
-}
-
 if [[ ${#TARGETS[@]} -eq 0 ]]; then
   if [[ -n "$PATHS_FILE" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
       line="${line//$'\r'/}"
       [[ -z "$line" ]] && continue
-      TARGETS+=("$(cr_anchor_path "$line")")
+      TARGETS+=("$(cr_resolve_arg_path "$line")")
     done <"$PATHS_FILE"
   elif [[ -n "$repo_root" && -z "$ADDED_SINCE" ]]; then
     while IFS= read -r -d '' record; do
@@ -157,163 +175,59 @@ if [[ ${#TARGETS[@]} -eq 0 ]]; then
   fi
 fi
 
-EXCLUDE_GLOBS=()
+HAVE_CYGPATH=0
+command -v cygpath >/dev/null 2>&1 && HAVE_CYGPATH=1
+
+cr_to_fs_path() {
+  if [[ -z "$1" ]]; then
+    return 0
+  fi
+  if [[ "$HAVE_CYGPATH" -eq 1 ]]; then
+    cygpath -m "$1" 2>/dev/null || printf '%s' "$1"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+cr_python() {
+  if command -v python3 >/dev/null 2>&1 && python3 -c '' >/dev/null 2>&1; then
+    printf '%s' python3
+  elif command -v python >/dev/null 2>&1 && python -c '' >/dev/null 2>&1; then
+    printf '%s' python
+  else
+    echo "detect.sh: python3 or python is required" >&2
+    return 2
+  fi
+}
+
+PY="$(cr_python)" || exit 2
+
+py_args=(
+  "$(cr_to_fs_path "$SCRIPT_DIR/detect-comments.py")"
+  --paired-targets
+  --repo-root "$repo_root"
+  --repo-root-fs "$(cr_to_fs_path "$repo_root")"
+  --invocation-cwd "$INVOCATION_CWD"
+  --invocation-cwd-fs "$(cr_to_fs_path "$INVOCATION_CWD")"
+)
+if [[ "$AS_JSON" -eq 1 ]]; then
+  py_args+=(--json)
+fi
 if [[ -n "$EXCLUDE_FILE" ]]; then
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line//$'\r'/}"
-    [[ -z "$line" || "$line" == '#'* ]] && continue
-    EXCLUDE_GLOBS+=("$line")
-  done <"$EXCLUDE_FILE"
+  py_args+=(--exclude-from "$(cr_to_fs_path "$EXCLUDE_FILE")")
 fi
-excluded=0
-
-cr_is_excluded() {
-  local rel="$1" glob
-  rel="${rel#"$repo_root"/}"
-  rel="${rel#"$INVOCATION_CWD"/}"
-  rel="${rel#./}"
-  for glob in ${EXCLUDE_GLOBS[@]+"${EXCLUDE_GLOBS[@]}"}; do
-    # shellcheck disable=SC2053
-    [[ "$rel" == $glob ]] && return 0
-  done
-  return 1
-}
-
-cr_excluded_note() {
-  [[ -n "$EXCLUDE_FILE" ]] && printf 'Note: excluded %s file(s) by --exclude-from\n' "$excluded"
-  return 0
-}
-
-cr_keep_target() {
-  [[ "/$1/" == */.git/* ]] && return 0
-  cr_is_code_file "$1" || return 0
-  if cr_is_excluded "$1"; then excluded=$((excluded + 1)); else EXPANDED+=("$1"); fi
-}
-
-EXPANDED=()
-for target in ${TARGETS[@]+"${TARGETS[@]}"}; do
-  if [[ -d "$target" ]]; then
-    while IFS= read -r f; do cr_keep_target "$f"; done < <(find "$target" -name .git -prune -o -type f -print 2>/dev/null)
-  else
-    cr_keep_target "$target"
-  fi
-done
-
-if [[ -n "$ADDED_SINCE" && ${#EXPANDED[@]} -gt 0 ]]; then
-  IN_SCOPE=()
-  for target in "${EXPANDED[@]}"; do
-    [[ -n "${ADDED_FILES["$(cr_repo_rel "$target")"]:-}" ]] && IN_SCOPE+=("$target")
-  done
-  EXPANDED=(${IN_SCOPE[@]+"${IN_SCOPE[@]}"})
+if [[ -n "$ADDED_SINCE" ]]; then
+  py_args+=(--has-added-rows --empty-note "no code file gained lines since the base")
+else
+  py_args+=(--empty-note "no code targets — pass code file paths or edit some tracked code files")
 fi
 
-if [[ ${#EXPANDED[@]} -eq 0 ]]; then
-  echo "Summary total: files=0 T1=0 T2=0 T3=0"
+{
   if [[ -n "$ADDED_SINCE" ]]; then
-    echo "Note: no code file gained lines since the base"
-  else
-    echo "Note: no code targets — pass code file paths or edit some tracked code files"
+    printf '%s\0' "$added_rows"
   fi
-  cr_excluded_note
-  exit 0
-fi
-
-mapfile -t SORTED < <(printf '%s\n' "${EXPANDED[@]}" | LC_ALL=C sort -u)
-
-total_t1=0 total_t2=0 total_t3=0 files_audited=0
-
-emit_finding() {
-  local file="$1" shape="$2" line_num="$3" excerpt="$4" tier
-  tier="$(cr_shape_tier "$shape")"
-  printf 'File: %s\nFinding tier: %s\nFinding shape: %s\nFinding line: %s\nFinding excerpt: %s\n---\n' \
-    "$file" "$tier" "$shape" "$line_num" "$excerpt"
-  case "$tier" in
-    1) t1=$((t1 + 1)) total_t1=$((total_t1 + 1)) ;;
-    2) t2=$((t2 + 1)) total_t2=$((total_t2 + 1)) ;;
-    *) t3=$((t3 + 1)) total_t3=$((total_t3 + 1)) ;;
-  esac
-}
-
-in_scope() {
-  [[ -z "$ADDED_SINCE" ]] && return 0
-  local l
-  for l in "$@"; do
-    [[ -n "${ADDED_LINES["$rel"$'\t'"$l"]:-}" ]] && return 0
+  for target in ${TARGETS[@]+"${TARGETS[@]}"}; do
+    printf '%s\0%s\0' "$target" "$(cr_to_fs_path "$target")"
   done
-  return 1
-}
-
-audit_file() {
-  local file="$1"
-  [[ -f "$file" ]] || return 0
-  files_audited=$((files_audited + 1))
-
-  local t1=0 t2=0 t3=0
-  local prev_line="" line_num=0 shapes shape excerpt
-  local prev_ct="" prev_shapes="" ct joined joined_shapes
-
-  local -A license_block=() justified_run=()
-  local n
-  while IFS= read -r n; do [[ -n "$n" ]] && license_block["$n"]=1; done < <(cr_license_block_lines "$file")
-  while IFS= read -r n; do [[ -n "$n" ]] && justified_run["$n"]=1; done < <(cr_justified_run_lines "$file")
-
-  local rel=""
-  [[ -n "$ADDED_SINCE" ]] && rel="$(cr_repo_rel "$file")"
-
-  # shellcheck disable=SC2094 # emit_finding only prints the file name; it never writes the file
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line_num=$((line_num + 1))
-    if ! in_scope $((line_num - 1)) "$line_num" $((line_num + 1)) || cr_line_skipped "$prev_line" "$line"; then
-      prev_line="$line"
-      prev_ct=""
-      continue
-    fi
-    cr_detect_shapes "$line" "${license_block[$line_num]:-0}" "${justified_run[$line_num]:-0}"
-    shapes="$REPLY"
-
-    ct=""
-    if cr_is_comment_line "$line"; then
-      cr_comment_text "$line"
-      ct="$REPLY"
-      ct="${ct#"${ct%%[![:space:]]*}"}"
-      ct="${ct%"${ct##*[![:space:]]}"}"
-    fi
-    if [[ -n "$ct" && -n "$prev_ct" ]] && in_scope $((line_num - 1)) "$line_num"; then
-      cr_detect_shapes_text "$prev_ct $ct" "${license_block[$line_num]:-0}" "${justified_run[$line_num]:-0}"
-      joined_shapes="$REPLY"
-      [[ -n "$joined_shapes" ]] && joined="$(cr_trim_excerpt "$prev_ct $ct")"
-      while IFS= read -r shape; do
-        [[ -z "$shape" ]] && continue
-        case $'\n'"$shapes"$'\n'"$prev_shapes"$'\n' in
-          *$'\n'"$shape"$'\n'*) continue ;;
-          *) ;;
-        esac
-        emit_finding "$file" "$shape" $((line_num - 1)) "$joined"
-      done <<<"$joined_shapes"
-    fi
-
-    if [[ -n "$shapes" ]] && in_scope "$line_num"; then
-      excerpt="$(cr_trim_excerpt "$line")"
-      while IFS= read -r shape; do
-        [[ -z "$shape" ]] && continue
-        emit_finding "$file" "$shape" "$line_num" "$excerpt"
-      done <<<"$shapes"
-    fi
-    prev_line="$line"
-    prev_ct="$ct"
-    prev_shapes="$shapes"
-  done <"$file"
-
-  if ((t1 + t2 + t3 > 0)) && grep -qiE -f "$SCRIPT_DIR/../../../scripts/generated-marker.ere" < <(head -n 10 "$file"); then
-    printf 'Note: upstream (sync-managed or generated file) %s\n' "$file"
-  fi
-  printf 'Summary file: %s | T1=%s T2=%s T3=%s\n' "$file" "$t1" "$t2" "$t3"
-}
-
-for file in "${SORTED[@]}"; do
-  audit_file "$file"
-done
-
-cr_excluded_note
-printf 'Summary total: files=%s T1=%s T2=%s T3=%s\n' "$files_audited" "$total_t1" "$total_t2" "$total_t3"
-exit 0
+} | PYTHONUTF8=1 "$PY" "${py_args[@]}"
+exit $?
