@@ -84,6 +84,7 @@ test("with --runs 1, a gated run with no record is passed over and the next run 
 test("a run count at the runs API's 2500 cap is shown as a floor", () => {
   assert.equal(workCell({ runs_in_window: 2500, run_minutes: 1, runs_read: 0 }), "2500+ runs, median 1 min per run; no lane-outcome record (Actions runs API)");
   assert.equal(workCell({ runs_in_window: 2499, run_minutes: 1, runs_read: 0 }), "2499 runs, median 1 min per run; no lane-outcome record (Actions runs API)");
+  assert.equal(workCell({ lane: true, runs_in_window: 9, run_minutes: 1, runs_read: 0 }), "9 runs, median 1 min per run; no lane-outcome record in the runs read (rerun `work` with a larger `--runs`)", "a lane workflow whose runs read held no record says so, not that it writes none");
 });
 
 test("work stops at the call budget and keeps the workflows it finished", () => {

@@ -70,7 +70,7 @@ const kilo = (n) => (n >= 1000 ? `${round(n / 1000)}k` : String(n));
 export function workCell(task) {
   if (task.runs_in_window === 0) return "no runs in window";
   const timing = `${task.runs_in_window >= COUNT_CAP ? `${COUNT_CAP}+` : task.runs_in_window} runs, median ${task.run_minutes} min per run`;
-  if (!task.runs_read) return `${timing}; no lane-outcome record (Actions runs API)`;
+  if (!task.runs_read) return `${timing}; ${task.lane ? "no lane-outcome record in the runs read (rerun `work` with a larger `--runs`)" : "no lane-outcome record (Actions runs API)"}`;
   const m = task.median;
   const parts = [m.turns !== null && `${m.turns} turns`, m.duration_min !== null && `${m.duration_min} min in the model`, m.cost_usd !== null && `$${m.cost_usd}`, m.tokens !== null && `${kilo(m.tokens)} tokens`, m.github_calls !== null && `${m.github_calls} GitHub calls`].filter(Boolean);
   return `${timing}; per run, median of ${task.runs_read} read: ${parts.join(", ")}${task.models.length ? `; ${task.models.join(", ")}` : ""}`;
@@ -125,9 +125,9 @@ export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = 
       const listing = orNull(() => api(`repos/${repo}/actions/workflows/${workflow}/runs?status=completed&created=${since}..${until}&per_page=${PER_PAGE}&page=1`));
       if (!listing) continue;
       const runs = listing.workflow_runs ?? [];
-      const base = { key: workflow, workflow, activity: null, runs_in_window: listing.total_count ?? runs.length, run_minutes: round(median(runs.map(runMinutes)), 1), runs_read: 0 };
+      const base = { key: workflow, workflow, activity: null, lane: LANE_WORKFLOWS.includes(workflow), runs_in_window: listing.total_count ?? runs.length, run_minutes: round(median(runs.map(runMinutes)), 1), runs_read: 0 };
       const perKey = new Map();
-      const candidates = LANE_WORKFLOWS.includes(workflow) ? runs.filter((r) => r.head_repository?.id === r.repository?.id).slice(0, runsRead * TRIES_PER_RUN) : [];
+      const candidates = base.lane ? runs.filter((r) => r.head_repository?.id === r.repository?.id).slice(0, runsRead * TRIES_PER_RUN) : [];
       let withRecords = 0;
       for (const run of candidates) {
         if (withRecords >= runsRead) break;
