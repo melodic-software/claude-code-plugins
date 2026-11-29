@@ -17,9 +17,6 @@ comment_lint_allow:
   # generator: sync-hold-floor.py writes and finds these regions:
   # https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
   - '^(#|//)[[:space:]]*(BEGIN|END) hold-floor[[:space:]]'
-  # reader: the page-chrome tests compare the rules between these markers:
-  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/shared/tests/test_page_chrome.py
-  - '^/\*[[:space:]]*rv-chrome:(begin|end)[[:space:]]*\*/$'
   # reader: the /testing:audit cant-fail scan reads the exemption:
   # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/scripts/cant-fail-scan.awk
   - '^(#|//)[[:space:]]*cant-fail-ok:[[:space:]]*[^[:space:]]'
