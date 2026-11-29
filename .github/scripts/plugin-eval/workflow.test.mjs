@@ -113,8 +113,8 @@ test("a pull request run redacts its summary and uploads no results", () => {
 test("each suite leg takes its cost ceiling from the checked max-cost-usd input, default 5, at most 12", () => {
   assert.equal(legText.match(/--max-cost-usd "\$MAX_COST"/g).length, 2, "the pass step and the suite step");
   assert.doesNotMatch(legText, /--max-cost-usd \d/);
-  assert.equal(text.match(/max-cost-usd: \$\{\{ fromJSON\(inputs\.max-cost-usd \|\| 5\) \}\}/g)?.length, 2, "the leg's number input");
-  assert.equal(text.match(/runs: \$\{\{ fromJSON\(inputs\.runs \|\| 1\) \}\}/g)?.length, 2, "the leg's number input");
+  assert.equal(text.match(/max-cost-usd: \$\{\{ inputs\.max-cost-usd \|\| 5 \}\}/g)?.length, 2, "the leg's number input");
+  assert.equal(text.match(/runs: \$\{\{ inputs\.runs \|\| 1 \}\}/g)?.length, 2, "the leg's number input");
   assert.match(step("Run the plugin eval"), /MAX_COST: \$\{\{ inputs\.max-cost-usd \|\| 5 \}\}/);
   const guards = legText.match(/if ! \[\[ \$MAX_COST .*?\n\s+fi\n/gs);
   assert.equal(guards.length, 2);
