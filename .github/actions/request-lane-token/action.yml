@@ -9,8 +9,10 @@ description: >
   and repository equal what this job resolved; with `pr-workflow-change-ok` a
   `workflow-modified` refusal of a workflow file the PR changes skips instead
   of failing, with `kill-switch-ok` a `kill-switch` refusal skips with a
-  notice, and with `rate-limit-hold-ok` a rate limit past the retry budget
-  holds with a notice. In `check` mode it asks the
+  notice, with `pr-not-open-ok` a `pr-not-eligible` refusal of a pull
+  request no longer open skips with a notice, and with `rate-limit-hold-ok`
+  a rate limit past the retry budget holds with a notice. In `check` mode it
+  asks the
   broker's check endpoint, which mints nothing, whether a read lane may run,
   and fails red on anything but an allow, or, with `kill-switch-ok`, a
   `kill-switch` refusal, which skips with a notice. Contract:
@@ -139,6 +141,17 @@ inputs:
       unset. Default `false`.
     required: false
     default: "false"
+  pr-not-open-ok:
+    description: >-
+      `true` ends the step green, with a notice, no token and the
+      `skip-reason` output `pr-not-open`, when the broker answers 403
+      `pr-not-eligible` with the detail `pull request <pr-number> is not
+      open`, exactly: the pull request merged or closed while this run
+      waited, a lost race. The same token-output and `skip-reason` rules as
+      `kill-switch-ok` bind the caller. Any other `pr-not-eligible` detail,
+      or no `pr-number`, still fails red. Default `false`.
+    required: false
+    default: "false"
   pr-workflow-change-ok:
     description: >-
       `true` ends the step green, with no token and the `skip-reason` output
@@ -182,7 +195,8 @@ outputs:
     description: >-
       `workflow-modified` when `pr-workflow-change-ok` skipped the activity,
       `kill-switch` when `kill-switch-ok` did, `rate-limited` when
-      `rate-limit-hold-ok` did; empty otherwise.
+      `rate-limit-hold-ok` did, `pr-not-open` when `pr-not-open-ok` did;
+      empty otherwise.
     value: ${{ steps.request.outputs.skip-reason }}
   allowed:
     description: "`true` when a `check` mode request got the broker's allow; unset otherwise."
@@ -217,6 +231,7 @@ runs:
         SUPERSEDED_OK: ${{ inputs.superseded-ok }}
         KILL_SWITCH_OK: ${{ inputs.kill-switch-ok }}
         RATE_LIMIT_HOLD_OK: ${{ inputs.rate-limit-hold-ok }}
+        PR_NOT_OPEN_OK: ${{ inputs.pr-not-open-ok }}
         PR_WORKFLOW_CHANGE_OK: ${{ inputs.pr-workflow-change-ok }}
         HEAD_SHA: ${{ inputs.head-sha }}
         DEFAULT_BRANCH: ${{ inputs.default-branch }}
@@ -247,6 +262,8 @@ runs:
         [[ $KILL_SWITCH_OK == true || $KILL_SWITCH_OK == false ]] || fail "kill-switch-ok must be true or false"
         RATE_LIMIT_HOLD_OK=${RATE_LIMIT_HOLD_OK:-false}
         [[ $RATE_LIMIT_HOLD_OK == true || $RATE_LIMIT_HOLD_OK == false ]] || fail "rate-limit-hold-ok must be true or false"
+        PR_NOT_OPEN_OK=${PR_NOT_OPEN_OK:-false}
+        [[ $PR_NOT_OPEN_OK == true || $PR_NOT_OPEN_OK == false ]] || fail "pr-not-open-ok must be true or false"
         PR_WORKFLOW_CHANGE_OK=${PR_WORKFLOW_CHANGE_OK:-false}
         [[ $PR_WORKFLOW_CHANGE_OK == true || $PR_WORKFLOW_CHANGE_OK == false ]] ||
           fail "pr-workflow-change-ok must be true or false"
@@ -492,6 +509,14 @@ runs:
             msg="lane-token-held: the broker answered 503 github-rate-limited after its retries${rate_limit}; this run takes no token and skips the rest, and the next run asks again"
             echo "::notice title=Lane token hold::$msg"
             skip "$msg" rate-limited
+          fi
+          # The pull request merged or closed while this run waited: a lost
+          # race. Only the broker's exact text for this run's PR skips.
+          if [[ $PR_NOT_OPEN_OK == true && $status == 403 && $reason == pr-not-eligible && -n ${PR_NUMBER:-} &&
+            $(detail_of) == "pull request $PR_NUMBER is not open" ]]; then
+            msg="lane-token-pr-closed: the broker refused the token because pull request $PR_NUMBER is not open, so it merged or closed while this run waited; this run takes no token and skips the rest"
+            echo "::notice::$msg"
+            skip "$msg" pr-not-open
           fi
           # The refusal does not say whether the PR or the default branch
           # changed the file, so the skip needs GitHub's own three-dot compare
