@@ -272,6 +272,61 @@ expect "$(($(has "Part of #6476" "$context") == 0))" "refresh leaves out a body 
 expect "$(has "#6604${T}2026-10-01T00:00:00Z${T}body left out, edited after the merge with no earlier revision${T}" \
   "$(cat "$case_dir/fixtures/issue-revisions.tsv")")" "refresh records the body it left out"
 
+mkdir -p "$REPO/lib" "$REPO/pkg" "$REPO/callers" "$REPO/tests" "$REPO/z"
+printf 'export const a = 1;\n' >"$REPO/lib/core.mjs"
+printf 'x=1\n' >"$REPO/lib/env.sh"
+printf 'A = 1\n' >"$REPO/pkg/mod.py"
+printf 'export const s = 1;\n' >"$REPO/lib/solo.mjs"
+printf 'import { a } from "../lib/core.mjs";\n' >"$REPO/callers/from.mjs"
+printf 'const m = await import(new URL("../lib/core.mjs", import.meta.url).href);\n' >"$REPO/callers/dynamic.mjs"
+printf "const c = require('../lib/core');\n" >"$REPO/callers/require.cjs"
+printf '. ../lib/env.sh\n' >"$REPO/callers/run.sh"
+printf 'from .mod import A\n' >"$REPO/pkg/use.py"
+printf '// lib/core.mjs is read by from.mjs\nimport x from "./core.mjs";\n' >"$REPO/callers/mentions.mjs"
+printf 'import { a } from "./from.mjs";\n' >"$REPO/callers/second.mjs"
+printf 'import { a } from "../lib/core.mjs";\n' >"$REPO/callers/core-users.test.mjs"
+printf 'import { s } from "../lib/solo.mjs";\n' >"$REPO/tests/solo.test.mjs"
+for n in $(seq -w 1 20); do printf 'import { a } from "../lib/core.mjs";\n' >"$REPO/z/$n.mjs"; done
+g add -A
+g commit -q -m "chore: seed the importers (#18)"
+printf 'export const a = 1;\nexport const b = 2;\n' >"$REPO/lib/core.mjs"
+printf 'x=1\ny=2\n' >"$REPO/lib/env.sh"
+printf 'A = 1\nB = 2\n' >"$REPO/pkg/mod.py"
+g add -A
+g commit -q -m "feat: add b (#19)"
+I="$(g rev-parse HEAD)"
+U="$(commit lib/core.mjs 'export const a = 1;\n' "revert: feat: add b (#20)")"
+S="$(commit lib/solo.mjs 'export const s = 1;\nexport const t = 2;\n' "feat: add t (#21)")"
+W="$(commit lib/solo.mjs 'export const s = 1;\n' "revert: feat: add t (#22)")"
+
+importers_dir="$(cd "$REPO" && bash "$CASES" build "$I" "$U" add-b)"
+expect "$?" "build exits 0 for a change other files import"
+history="$(cat "$importers_dir/fixtures/history.tsv")"
+blob="$(g rev-parse "$I:callers/from.mjs")"
+expect "$(has "base${T}$(g rev-parse "$I^")${T}callers/from.mjs${T}${blob}${T}100644"$'\n'"head${T}${I}${T}callers/from.mjs${T}${blob}${T}100644" "$history")" \
+  "build stages an unchanged importer as a base and a head row with the same blob"
+for path in callers/dynamic.mjs callers/require.cjs callers/run.sh pkg/use.py lib/env.sh pkg/mod.py; do
+  expect "$(has "head${T}${I}${T}${path}${T}" "$history")" "build stages $path"
+done
+for path in callers/mentions.mjs callers/second.mjs callers/core-users.test.mjs z/16.mjs; do
+  expect "$(($(has "${T}${path}${T}" "$history") == 0))" "build leaves out $path"
+done
+expect "$(same "$(grep -c "^head${T}${I}${T}z/" <<<"$history")" 15)" \
+  "build stages importers in path order up to the cap of 20"
+expect "$(has "; 5 more files that import them are left out." "$(cat "$importers_dir/fixtures/pr-context.md.txt")")" \
+  "pr-context.md.txt counts the importers the cap left out"
+sed 's/^# confirmed-by: pending.*/# confirmed-by: verifier-agent/' "$importers_dir/case.yaml" >"$WORK/case.yaml"
+mv "$WORK/case.yaml" "$importers_dir/case.yaml"
+mkdir -p "$WORK/ws-importers"
+(cd "$WORK/ws-importers" && bash "$importers_dir/scaffold.sh")
+expect "$(same "$(git -C "$WORK/ws-importers" show main:callers/from.mjs)$(git -C "$WORK/ws-importers" show change:callers/from.mjs)" \
+  "$(g show "$I:callers/from.mjs")$(g show "$I:callers/from.mjs")")" "scaffold puts an importer on main and on change"
+expect "$(($(has "callers/from.mjs" "$(cat "$WORK/ws-importers/.claude-lane/pr.diff")") == 0))" \
+  "an importer stays out of the pull request's diff"
+solo_dir="$(cd "$REPO" && bash "$CASES" build "$S" "$W" add-t)"
+expect "$(has "head${T}${S}${T}tests/solo.test.mjs${T}" "$(cat "$solo_dir/fixtures/history.tsv")")" \
+  "build stages an importing test file when no other file imports the change"
+
 printf '#!/usr/bin/env bash\nexit 1\n' >"$WORK/gh-fail"
 chmod +x "$WORK/gh-fail"
 (cd "$REPO" && GH="$WORK/gh-fail" bash "$CASES" build "$F" "$G" tweak-y) 2>/dev/null
