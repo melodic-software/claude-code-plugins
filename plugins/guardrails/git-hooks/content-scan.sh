@@ -2,8 +2,12 @@
 
 secret_lib="$here/secret-patterns.sh"
 [[ -f "$secret_lib" ]] || secret_lib="$here/../lib/secret-detection/secret-patterns.sh"
+hook_utils="$here/hook-utils.sh"
+[[ -f "$hook_utils" ]] || hook_utils="$here/../hooks/hook-utils.sh"
 path_lib="$here/hardcoded-path-patterns.sh"
 [[ -f "$path_lib" ]] || path_lib="$here/../lib/path-detection/hardcoded-path-patterns.sh"
+# shellcheck source=../hooks/hook-utils.sh
+. "$hook_utils" || return 1
 # shellcheck source=../lib/secret-detection/secret-patterns.sh
 . "$secret_lib" || return 1
 # shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
@@ -85,11 +89,38 @@ content_scan_init() {
 
 load_blobs() {
   b_packed=() b_spaced=() b_bin=()
-  if [[ "$CHECKS_MODE" == worktree ]]; then
+  if ! hook::read_supports_nchars; then
+    load_blobs_one_by_one
+  elif [[ "$CHECKS_MODE" == worktree ]]; then
     load_worktree_blobs
   else
     load_staged_blobs
   fi
+}
+
+load_blobs_one_by_one() {
+  local i
+  for ((i = 0; i < ${#paths[@]}; i++)); do
+    if [[ "$CHECKS_MODE" == worktree ]]; then
+      load_blob_from "$i" cat -- "${paths[i]}"
+    else
+      load_blob_from "$i" git cat-file blob "${keeps[i]}"
+    fi
+  done
+}
+
+load_blob_from() {
+  local LC_ALL=C i=$1 pos
+  shift
+  b_packed[i]=$("$@" 2>/dev/null | tr -d '\0' && printf x) && [[ "${b_packed[i]}" == *x ]] || scan_failed "${paths[i]}"
+  b_packed[i]=${b_packed[i]%x}
+  b_spaced[i]=${b_packed[i]} b_bin[i]=0
+  ((${#b_packed[i]} == psizes[i])) && return 0
+  b_spaced[i]=$("$@" 2>/dev/null | tr '\0' ' ' && printf x) && [[ "${b_spaced[i]}" == *x ]] || scan_failed "${paths[i]}"
+  b_spaced[i]=${b_spaced[i]%x}
+  read -r pos _ < <(cmp -l -- <("$@" 2>/dev/null) <("$@" 2>/dev/null | tr '\0' ' ') 2>/dev/null)
+  [[ "$pos" =~ ^[0-9]+$ ]] || scan_failed "${paths[i]}"
+  ((pos > BINARY_WINDOW)) || b_bin[i]=1
 }
 
 load_worktree_blobs() {
@@ -97,7 +128,7 @@ load_worktree_blobs() {
   for ((i = 0; i < ${#paths[@]}; i++)); do
     IFS= read -r -N "$((MAX_BYTES + 1))" "b_packed[i]" <"${paths[i]}" || [[ -r "${paths[i]}" ]] || scan_failed "${paths[i]}"
     b_spaced[i]="${b_packed[i]}" b_bin[i]=0
-    ((${#b_packed[i]} == wsizes[i])) && continue
+    ((${#b_packed[i]} == psizes[i])) && continue
     IFS= read -r -N "$((MAX_BYTES + 1))" "b_spaced[i]" < <(tr '\0' ' ' <"${paths[i]}")
     IFS= read -r -d '' -n "$BINARY_WINDOW" hdr <"${paths[i]}" && ((${#hdr} < BINARY_WINDOW)) && b_bin[i]=1
   done
@@ -155,6 +186,15 @@ read_packed_blobs() {
 
 blob_stream() {
   git cat-file --batch='%(objectsize)' <"$CHECKS_TMP/blobs.ids" 2>/dev/null
+}
+
+read_file() {
+  local LC_ALL=C
+  if hook::read_supports_nchars; then
+    IFS= read -r -N "$((MAX_BYTES + 2))" "$1" <"$2"
+  else
+    IFS= read -r -d '' "$1" <"$2"
+  fi
 }
 
 byte_count() {
@@ -257,7 +297,7 @@ content_scan() {
   local result=$1 i f s sink text meta rest p
   paths=()
   keeps=()
-  wsizes=()
+  psizes=()
   rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul"
   mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" || scan_failed .
   if [[ "$CHECKS_MODE" == worktree ]]; then
@@ -266,7 +306,7 @@ content_scan() {
       s="$(wc -c <"$f" | tr -d ' ')"
       ((s <= MAX_BYTES)) || continue
       paths+=("$f")
-      wsizes+=("$s")
+      psizes+=("$s")
     done < <(checks_files --include-exact-renames)
   else
     local -a staged=() blobs=() sizes=() retyped=()
@@ -303,6 +343,7 @@ content_scan() {
       ((s <= MAX_BYTES)) || continue
       paths+=("${staged[i]}")
       keeps+=("${blobs[i]}")
+      psizes+=("$s")
     done
   fi
 
@@ -343,7 +384,7 @@ content_scan() {
       sink="$whole"
     else
       text=""
-      [[ ! -e "$CHECKS_TMP/scan/$i" ]] || LC_ALL=C IFS= read -r -N "$((MAX_BYTES + 2))" text <"$CHECKS_TMP/scan/$i"
+      [[ ! -e "$CHECKS_TMP/scan/$i" ]] || read_file text "$CHECKS_TMP/scan/$i"
     fi
     [[ "$text" == *[![:space:]]* ]] || continue
     names[scanned]="$f"

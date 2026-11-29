@@ -150,6 +150,42 @@ notes.md:4: secret or credential pattern: GitHub PAT
 tail.md:1: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
 
+printf '%s\n' ". '$PLUGIN/hooks/hook-utils.sh'" \
+  "hook::read_supports_nchars() { : >'$WORK/one-by-one'; return 1; }" >"$WORK/no-nchars.sh"
+check_no_nchars() { BASH_ENV="$WORK/no-nchars.sh" check "$@"; }
+expect "without read -N, files are read one by one with the same findings" "1|a.bin:1: secret or credential pattern: GitHub PAT
+late.dat:2: secret or credential pattern: GitHub PAT
+notes.md:4: secret or credential pattern: GitHub PAT
+tail.md:1: machine-specific path (Linux user path detected)
+$HINT yes" "$(check_no_nchars "$REPO") $([[ -e "$WORK/one-by-one" ]] && echo yes)"
+git -C "$REPO" commit -q -m batch --no-verify
+printf 'see %s\n' "$FAKE_LINUX" >>"$REPO/notes.md"
+expect "--worktree without read -N reports the same findings" "1|notes.md:5: machine-specific path (Linux user path detected)
+$HINT" "$(check_no_nchars "$REPO" --worktree)"
+
+edge_file() {
+  {
+    printf 'token=%s\n' "$FAKE_GHP"
+    printf 'x%.0s' {1..9000}
+  } | head -c "$1"
+  printf '\0\nkept\n'
+}
+for edge in "7999 binary" "8000 text"; do
+  new_repo
+  edge_file "${edge% *}" >"$REPO/edge.dat"
+  git -C "$REPO" add edge.dat
+  git -C "$REPO" commit -q -m edge --no-verify
+  printf 'added\n' >>"$REPO/edge.dat"
+  want="0|"
+  [[ "$edge" == *binary ]] && want="1|edge.dat:1: secret or credential pattern: GitHub PAT
+$HINT"
+  expect "--worktree: a NUL at byte ${edge% *} reads as ${edge#* }" "$want" "$(check "$REPO" --worktree)"
+  expect "--worktree without read -N: a NUL at byte ${edge% *} reads as ${edge#* }" "$want" "$(check_no_nchars "$REPO" --worktree)"
+  git -C "$REPO" add edge.dat
+  expect "a staged NUL at byte ${edge% *} reads as ${edge#* }" "$want" "$(check "$REPO")"
+  expect "without read -N: a staged NUL at byte ${edge% *} reads as ${edge#* }" "$want" "$(check_no_nchars "$REPO")"
+done
+
 new_repo
 if printf 'token=%s\n' "$FAKE_GHP" 2>/dev/null >"$REPO/a\"b.txt"; then
   git -C "$REPO" add -- "a\"b.txt"
