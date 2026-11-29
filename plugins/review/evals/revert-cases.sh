@@ -289,8 +289,20 @@ materialize() {
   fi
   for name in "${names[@]}"; do
     [[ "$name" =~ ^revert-[0-9]+-[a-z0-9]+(-[a-z0-9]+)*$ ]] || die "not a revert case: $name"
-    materialize_case "$name"
+    [[ -f "$EVALS/$name/fixtures/history.tsv" ]] || die "$name has no fixtures/history.tsv"
   done
+  prefetch "${names[@]}"
+  for name in "${names[@]}"; do materialize_case "$name"; done
+}
+
+prefetch() {
+  local remote
+  local -a blobs
+  remote="$(git config --get extensions.partialClone)" || return 0
+  mapfile -t blobs < <(for name in "$@"; do cut -f4 "$EVALS/$name/fixtures/history.tsv"; done | sort -u)
+  [[ ${#blobs[@]} -gt 0 ]] || return 0
+  git -c fetch.negotiationAlgorithm=noop fetch -q --no-tags --no-write-fetch-head --filter=blob:none "$remote" "${blobs[@]}" ||
+    die "could not fetch the cases' blobs from $remote"
 }
 
 rule_applies() {
