@@ -221,6 +221,8 @@ jobs:
         with:
           ref: ${{ inputs.base-sha }}
           path: .base
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - name: Download standards
@@ -404,6 +406,7 @@ jobs:
           ROOT: ${{ inputs.event-name == 'workflow_run' && '.head' || '.base' }}
           DETERMINISTIC: ${{ inputs.event-name == 'workflow_run' || inputs.deterministic-only }}
           CASES: ${{ inputs.cases }}
+          RUN_STAGE_HOOKS: ${{ inputs.event-name != 'workflow_run' }}
         run: bash .base/.github/scripts/plugin-eval/stage-suites.sh
 
       - name: Create the tool directories
