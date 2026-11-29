@@ -69,7 +69,7 @@ apply the ladder's fallback: strengthen the existing rule, never add a second li
 rung above holds it" as a problem.
 
 Check that no existing check already catches the mistake: read the repository's own check commands
-(its lint, type-check and test scripts) and its CI workflows first. An existing check that should
+(its lint, type-check and test scripts), its pre-commit hook configuration and its CI workflows first. An existing check that should
 have caught the mistake but is not wired in, is skipped or is broken is the fix: propose wiring or
 repairing it before any new check. A recurring mistake that meets the criterion with no check is
 reported as a "no guardrail" finding, naming the "Guardrail criterion" section. A part a check
@@ -137,7 +137,8 @@ In `SKILL.md`, section 6 (Consent and write): every action that proposes follows
 When section 6 writes a proposal file, write it before this report. Problems first: a mistake
 that meets the ladder's "Guardrail criterion" with no check in the repository yet, stated in those
 words as a "no guardrail" finding naming that section; a repository that runs no lint, type or
-test command in a pre-commit hook or in CI, its own finding; an unproven check; a count below threshold;
+test command in a pre-commit hook or in CI, a separate finding listed after the "no guardrail" one,
+never in its place; an unproven check; a count below threshold;
 no old ref, plant or fixture; "no rung above holds it", in those words. Then the count; a run section 1 stopped ends there.
 Otherwise the classification, the
 rung for each part by its id, each rung considered and rejected with its `## Next` route (an

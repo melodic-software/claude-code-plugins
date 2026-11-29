@@ -21,7 +21,7 @@ What some sections take:
 # Codify proposal: <one-line description>
 
 ## Problems
-<a "no guardrail" finding, an unproven check, "no rung above holds it", or none>
+<a "no guardrail" finding, then a repository that runs no lint, type or test command in a pre-commit hook or in CI, an unproven check, "no rung above holds it", or none>
 
 ## Description
 <the described mistake, as data>
