@@ -258,7 +258,7 @@ fi
 unset p f files line u held heldf bad
 
 settle() {
-  local rc=$1 ef=$2 sl set='' secs='' d p ps f line
+  local rc=$1 ef=$2 sl set='' secs='' d p ps f t line
   ((rc == 0)) && ef=''
   [[ -n $status || -z $ef ]] || status=$(grep -oE 'HTTP [0-9]{3}' "$ef" | tail -1 | cut -c6-)
   [[ -n $status || -n $ef ]] || return 0
@@ -282,7 +282,10 @@ settle() {
   for p in $ps legacy; do
     f=$st/cooldown-$p$sfx
     [[ $p == legacy ]] && f=$st/cooldown$sfx line+=" ${pool/\*/all}"
-    [[ -L $f ]] && f=$(readlink -f -- "$f" 2>/dev/null || printf '%s' "$f")
+    if [[ -L $f ]] && t=$(readlink "$f"); then
+      [[ $t == /* ]] || t=${f%/*}/$t
+      f=$t
+    fi
     { read -r d _ <"$f"; } 2>/dev/null && d=${d%$'\r'} && [[ $d =~ ^[0-9]{1,12}$ ]] && ((10#$d >= until)) && continue
     printf '%s\n' "$line" >"$f.tmp$$" && mv -f "$f.tmp$$" "$f"
   done
