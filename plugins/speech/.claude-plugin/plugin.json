@@ -38,8 +38,8 @@
     "openai_model": {
       "type": "string",
       "title": "OpenAI model",
-      "description": "Model id the paid openai backend of a backend chain voices with. The value is used as written and never upgraded to a newer model.",
-      "default": "gpt-4o-mini-tts"
+      "description": "Model id the paid openai backend of a backend chain voices with. A Realtime model such as the default opens a Realtime session; tts-1 or gpt-4o-mini-tts posts the speech endpoint until its shutdown. Used as written, never upgraded.",
+      "default": "gpt-realtime-2.1-mini"
     },
     "openai_voice": {
       "type": "string",

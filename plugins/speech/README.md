@@ -42,6 +42,14 @@ them voice the whole script: `edge-tts` (Microsoft's free read-aloud endpoint, t
 any of the online ones the script passes a secret and machine-data scan; a hit stops the run with
 nothing sent. Retries, the timeout, exit codes and `voice.json` are in `narrate.py`'s docstring.
 
+The `openai` backend voices with `gpt-realtime-2.1-mini` by default, through one
+[Realtime API](https://developers.openai.com/api/docs/guides/realtime) WebSocket session per call
+(the `aiohttp` package from `requirements.txt`), and fails the call unless the transcript of its
+audio holds the script's words exactly. The `openai_model`, `openai_voice` and `openai_instructions`
+options set the model, voice and tone; a `tts-1*` or `gpt-4o-mini-tts*` model still posts
+`/v1/audio/speech` until those models shut down on 2027-01-06
+([deprecations](https://developers.openai.com/api/docs/deprecations)).
+
 ## The elevenlabs backend (optional, third-party)
 
 `scripts/elevenlabs.py` sends the script text to the [ElevenLabs](https://elevenlabs.io) REST API at
@@ -153,7 +161,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `install_python_deps_enabled` | boolean | `false` | Install speech Python packages (numpy, onnxruntime) into the plugin data directory at session start. Off by default; running /speech:narrate without them prints the one-line install command. |
 | `elevenlabs_model` | string | `"eleven_v4"` | Model id the elevenlabs backend uses when a run names none, one of the ids in the MODELS table of scripts/elevenlabs.py. The default matches the script's own default. |
-| `openai_model` | string | `"gpt-4o-mini-tts"` | Model id the paid openai backend of a backend chain voices with. The value is used as written and never upgraded to a newer model. |
+| `openai_model` | string | `"gpt-realtime-2.1-mini"` | Model id the paid openai backend of a backend chain voices with. A Realtime model such as the default opens a Realtime session; tts-1 or gpt-4o-mini-tts posts the speech endpoint until its shutdown. Used as written, never upgraded. |
 | `openai_voice` | string | `"marin"` | Voice the openai backend uses when a run names none with --voice openai:NAME, such as marin or cedar. |
 | `openai_instructions` | string | *(none)* | Tone, pacing and intonation the openai backend asks the model for, such as: Calm and unhurried, with short pauses between sentences. Unset sends none. |
 | `model_dir` | directory | *(none)* | Folder that holds the downloaded Kokoro model set (a kokoro-<revision> subfolder per pin), for a larger disk or one cache shared across worktrees and plugins. Unset keeps it under the plugin data directory's models folder. |
