@@ -11,14 +11,12 @@ commit_as() {
   (cd "$1" && git add -A && git -c user.name="$2" -c user.email="bot@example.com" commit -q -m "$3")
 }
 
-
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_eq "--help exits 0" 0 "$rc"
 rc=0
 bash "$SCRIPT" >/dev/null 2>&1 || rc=$?
 assert_eq "no path exits 2" 2 "$rc"
-
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
@@ -33,7 +31,6 @@ OUT=$(cd "$REPO" && bash "$SCRIPT" managed-unnamed.md)
 assert_eq "header signal without a source line reports unknown upstream" $'synced\theader\tunknown' "$OUT"
 OUT=$(cd "$REPO" && bash "$SCRIPT" local.md)
 assert_eq "a hand-authored file is local" $'local\tnone\tunknown' "$OUT"
-
 
 printf 'synced body\n' >"$REPO/by-subject.md"
 commit_as "$REPO" "test" "chore: sync standards components (#1)"
@@ -50,7 +47,6 @@ commit_as "$REPO" "test" "fix: hand edit"
 OUT=$(cd "$REPO" && bash "$SCRIPT" by-subject.md)
 assert_eq "the last commit decides: a hand edit after a sync is local" $'local\tnone\tunknown' "$OUT"
 
-
 rc=0
 (cd "$REPO" && bash "$SCRIPT" --synced managed.yml) || rc=$?
 assert_eq "--synced exits 0 for a synced file" 0 "$rc"
@@ -62,7 +58,6 @@ OUT=$(cd "$REPO" && bash "$SCRIPT" untracked.md)
 assert_eq "an untracked file is local" $'local\tnone\tunknown' "$OUT"
 OUT=$(cd "$REPO" && bash "$SCRIPT" absent.md)
 assert_eq "a missing file is local" $'local\tnone\tunknown' "$OUT"
-
 
 NOREPO="$TEST_TMPDIR/norepo"
 mkdir -p "$NOREPO"

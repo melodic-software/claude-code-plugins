@@ -29,14 +29,14 @@ assert_equal() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "contains: $3" "$2" ;;
   esac
 }
 assert_absent() {
   case "$2" in
-  *"$3"*) fail "$1" "absent: $3" "present" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "absent: $3" "present" ;;
+    *) pass "$1" ;;
   esac
 }
 
@@ -99,7 +99,6 @@ out=$(cd "$NOREPO" && GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$SCRIPT" 2>&1
 rc=$?
 assert_exit "outside a repo exits 1" 1 "$rc"
 
-
 UNION="$TEST_TMPDIR/union"
 make_repo "$UNION"
 for ext in cs ts tsx js jsx py sh ps1 go rs java rb lua sql c h cpp hpp yaml yml toml mts cts mjs cjs pyi bash psm1 awk css scss html htm xml jsonc psd1 kt cc; do
@@ -126,7 +125,6 @@ assert_contains "a .editorconfig is listed" "$lines" $'\n'".editorconfig"$'\n'
 assert_absent "a perl script is excluded" "$lines" $'\n'"old"$'\n'
 assert_contains "an extensionless dash script is listed" "$lines" $'\n'"dsh"$'\n'
 assert_equal "41 code files listed" 41 "$(printf '%s\n' "$out" | grep -c .)"
-
 
 LONE="$TEST_TMPDIR/lone"
 mkdir -p "$LONE"

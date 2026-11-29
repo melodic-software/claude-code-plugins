@@ -101,11 +101,13 @@ new_state() {
 
 STUB_BRANCH=$(git -C "$REPO" branch --show-current)
 run_flow() {
-  (unset GH_REPO
+  (
+    unset GH_REPO
     [[ -z "${FLOW_GH_REPO-acme/tool}" ]] || export GH_REPO="${FLOW_GH_REPO-acme/tool}"
     cd "${FLOW_CWD:-$REPO}" && PATH="$STUB_DIR:$PATH" FLOW_CHECKOUT="${FLOW_CHECKOUT:-.}" STUB_STATE="$STATE" STUB_STALE="$1" STUB_PUSHED="$PUSHED" \
-    STUB_FORGE="${3:-$PUSHED}" STUB_BRANCH="$STUB_BRANCH" STUB_OID="${STUB_OID:-$BEFORE}" \
-    READY_VERIFY_DIR="$STATE/verify" PR_NUMBER=5 REPO=acme/tool HEAD_BEFORE="$2" timeout 30 bash "$FLOW" 2>&1)
+      STUB_FORGE="${3:-$PUSHED}" STUB_BRANCH="$STUB_BRANCH" STUB_OID="${STUB_OID:-$BEFORE}" \
+      READY_VERIFY_DIR="$STATE/verify" PR_NUMBER=5 REPO=acme/tool HEAD_BEFORE="$2" timeout 30 bash "$FLOW" 2>&1
+  )
 }
 
 new_state "$PUSHED"

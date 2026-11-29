@@ -104,7 +104,10 @@ ensure_convention_patterns() {
     done
     { conv_errf=$(mktemp); } 2>/dev/null || conv_errf=/dev/null
     for conv_key in subject_pattern pr_title_pattern; do
-      { conv_val=$(bash "$RESOLVER" "$REPO_ROOT" "$conv_key"); conv_rc=$?; } 2>"$conv_errf"
+      {
+        conv_val=$(bash "$RESOLVER" "$REPO_ROOT" "$conv_key")
+        conv_rc=$?
+      } 2>"$conv_errf"
       conv_diag=""
       if ((conv_rc != 0)); then
         conv_val=""
@@ -119,14 +122,14 @@ ensure_convention_patterns() {
         fi
       fi
       case "$conv_key" in
-      subject_pattern)
-        SUBJECT_ERE="$conv_val"
-        SUBJECT_DIAG="$conv_diag"
-        ;;
-      *)
-        TITLE_ERE="$conv_val"
-        TITLE_DIAG="$conv_diag"
-        ;;
+        subject_pattern)
+          SUBJECT_ERE="$conv_val"
+          SUBJECT_DIAG="$conv_diag"
+          ;;
+        *)
+          TITLE_ERE="$conv_val"
+          TITLE_DIAG="$conv_diag"
+          ;;
       esac
     done
     [[ "$conv_errf" == /dev/null ]] || rm -f "$conv_errf" 2>/dev/null
@@ -280,12 +283,12 @@ check_segment() {
       continue
     fi
     case "${gt##*/}" in
-    env | command)
-      ((gs++))
-      while ((gs < gn)) && [[ "${gw[gs]}" == -* || ("${gw[gs]}" == *=* && "${gw[gs]}" != -*) ]]; do ((gs++)); done
-      continue
-      ;;
-    *) break ;;
+      env | command)
+        ((gs++))
+        while ((gs < gn)) && [[ "${gw[gs]}" == -* || ("${gw[gs]}" == *=* && "${gw[gs]}" != -*) ]]; do ((gs++)); done
+        continue
+        ;;
+      *) break ;;
     esac
   done
   if [[ "${gw[gs]:-}" == "gh" && "${gw[gs + 1]:-}" == "pr" && "${gw[gs + 2]:-}" == "create" ]]; then
@@ -294,13 +297,13 @@ check_segment() {
       local t="" ti
       for ((ti = gs + 3; ti < gn; ti++)); do
         case "${gw[ti]}" in
-        --title | -t)
-          ((ti + 1 < gn)) && t="${gw[ti + 1]}"
-          ;;
-        --title=*)
-          t="${gw[ti]#--title=}"
-          ;;
-        *) ;;
+          --title | -t)
+            ((ti + 1 < gn)) && t="${gw[ti + 1]}"
+            ;;
+          --title=*)
+            t="${gw[ti]#--title=}"
+            ;;
+          *) ;;
         esac
       done
       if [[ -n "$t" && -n "$TITLE_DIAG" ]]; then
@@ -362,17 +365,17 @@ check_segment() {
     next=""
     ((k + 1 < nseg)) && next="${w[k + 1]}"
     case "$word" in
-    --) break ;;
-    -F | --file)
-      if [[ "$next" == "-" ]]; then stdin_form=1; else exempt=1; fi
-      ((k++))
-      ;;
-    -F- | --file=-) stdin_form=1 ;;
-    --file=* | -F*) exempt=1 ;;
-    --amend | --fixup | --squash | -C | -c | --reuse-message | --reedit-message) exempt=1 ;;
-    --fixup=* | --squash=* | --reuse-message=* | --reedit-message=*) exempt=1 ;;
-    -C* | -c*) exempt=1 ;;
-    *) ;;
+      --) break ;;
+      -F | --file)
+        if [[ "$next" == "-" ]]; then stdin_form=1; else exempt=1; fi
+        ((k++))
+        ;;
+      -F- | --file=-) stdin_form=1 ;;
+      --file=* | -F*) exempt=1 ;;
+      --amend | --fixup | --squash | -C | -c | --reuse-message | --reedit-message) exempt=1 ;;
+      --fixup=* | --squash=* | --reuse-message=* | --reedit-message=*) exempt=1 ;;
+      -C* | -c*) exempt=1 ;;
+      *) ;;
     esac
   done
 

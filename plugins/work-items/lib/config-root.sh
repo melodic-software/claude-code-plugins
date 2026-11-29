@@ -22,8 +22,10 @@ config_root_paths_same() {
     bl=$(config_root_lower "${b##*/}")
     [[ -n "$ad" && -n "$bd" && "$(config_root_lower "$ad")" == "$(config_root_lower "$bd")" && "$al" == "$bl" ]] && return 0
   fi
-  a="${a//\\//}"; a=$(config_root_lower "${a%/}")
-  b="${b//\\//}"; b=$(config_root_lower "${b%/}")
+  a="${a//\\//}"
+  a=$(config_root_lower "${a%/}")
+  b="${b//\\//}"
+  b=$(config_root_lower "${b%/}")
   [[ "$a" == "$b" ]]
 }
 
@@ -39,8 +41,10 @@ config_root_is_home_or_ancestor() {
   config_root_paths_same "$root" "$home" && return 0
   rp=$(cd "$root" 2>/dev/null && pwd -P) || rp="$root"
   hp=$(cd "$home" 2>/dev/null && pwd -P) || hp="$home"
-  rp="${rp//\\//}"; rp=$(config_root_lower "${rp%/}")
-  hp="${hp//\\//}"; hp=$(config_root_lower "${hp%/}")
+  rp="${rp//\\//}"
+  rp=$(config_root_lower "${rp%/}")
+  hp="${hp//\\//}"
+  hp=$(config_root_lower "${hp%/}")
   [[ "$hp" == "$rp"/* ]]
 }
 

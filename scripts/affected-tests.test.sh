@@ -113,9 +113,9 @@ unset big
 
 piped_q="$(grep -nE '^[^#]*\|[[:space:]]*grep[^|]*-[a-zA-Z]*q' "$SELF_DIR/affected-tests.test.sh")"
 case $? in
-0) fail "non-comment lines pipe into grep -q, a SIGPIPE race under pipefail: $piped_q" ;;
-1) ok "no non-comment line in this suite pipes into grep -q" ;;
-*) fail "the piped grep -q guard could not read $SELF_DIR/affected-tests.test.sh" ;;
+  0) fail "non-comment lines pipe into grep -q, a SIGPIPE race under pipefail: $piped_q" ;;
+  1) ok "no non-comment line in this suite pipes into grep -q" ;;
+  *) fail "the piped grep -q guard could not read $SELF_DIR/affected-tests.test.sh" ;;
 esac
 
 mk_repo repo

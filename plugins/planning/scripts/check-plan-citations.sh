@@ -40,28 +40,28 @@ rev="HEAD"
 repo="."
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --commit)
-    [[ $# -ge 2 && -n "$2" ]] || die "--commit needs a value"
-    rev="$2"
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 && -n "$2" ]] || die "--repo needs a value"
-    repo="$2"
-    shift 2
-    ;;
-  -*)
-    die "unknown option: $1"
-    ;;
-  *)
-    [[ -z "$plan" ]] || die "exactly one PLAN.md path is expected"
-    plan="$1"
-    shift
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --commit)
+      [[ $# -ge 2 && -n "$2" ]] || die "--commit needs a value"
+      rev="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 && -n "$2" ]] || die "--repo needs a value"
+      repo="$2"
+      shift 2
+      ;;
+    -*)
+      die "unknown option: $1"
+      ;;
+    *)
+      [[ -z "$plan" ]] || die "exactly one PLAN.md path is expected"
+      plan="$1"
+      shift
+      ;;
   esac
 done
 
@@ -150,9 +150,9 @@ citations="$(
   ' "$plan"
 )"
 case $? in
-0) ;;
-4) die "unterminated fenced block in: $plan (every citation after it is hidden; close the fence)" ;;
-*) die "could not parse: $plan" ;;
+  0) ;;
+  4) die "unterminated fenced block in: $plan (every citation after it is hidden; close the fence)" ;;
+  *) die "could not parse: $plan" ;;
 esac
 
 paths=""
@@ -211,9 +211,9 @@ while IFS=$'\037' read -r tag at form path symbol line label; do
   elif [[ -n "$symbol" ]]; then
     git -C "$repo" grep -q -w -F -e "$symbol" "$commit" -- ":(top,literal)$path" >/dev/null 2>&1
     case $? in
-    0) ;;
-    1) reason="shape-missing-symbol" ;;
-    *) die "could not search $path at $commit" ;;
+      0) ;;
+      1) reason="shape-missing-symbol" ;;
+      *) die "could not search $path at $commit" ;;
     esac
   fi
   if [[ -z "$reason" && -n "$line" ]]; then
@@ -224,7 +224,7 @@ while IFS=$'\037' read -r tag at form path symbol line label; do
     text="${read_out#* }"
     if [[ ! "$line" =~ ^[1-9][0-9]*$ ]]; then
       reason="shape-malformed"
-    elif (( 10#$line > count )); then
+    elif ((10#$line > count)); then
       reason="shape-past-end last-line=$count"
     elif ! grep -q -w -F -e "$symbol" <<<"$text"; then
       status="warn"

@@ -21,28 +21,28 @@ TARGETS=()
 ARTICLES=keep
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --articles)
-    case "${2:-}" in
-    keep | cut) ARTICLES="$2" ;;
-    *)
-      echo "audit-scan.sh: --articles takes keep or cut" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --articles)
+      case "${2:-}" in
+        keep | cut) ARTICLES="$2" ;;
+        *)
+          echo "audit-scan.sh: --articles takes keep or cut" >&2
+          exit 2
+          ;;
+      esac
+      shift 2
+      ;;
+    -*)
+      echo "audit-scan.sh: unknown arg '$1'" >&2
       exit 2
       ;;
-    esac
-    shift 2
-    ;;
-  -*)
-    echo "audit-scan.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
-  *)
-    TARGETS+=("$1")
-    shift
-    ;;
+    *)
+      TARGETS+=("$1")
+      shift
+      ;;
   esac
 done
 
@@ -125,10 +125,10 @@ for f in "${SORTED[@]}"; do
   row="$(classify_file "$f")"
   printf '%s\n' "$row"
   case "$row" in
-  *'| SKIP |'*) skips=$((skips + 1)) ;;
-  *'| COMPRESS |'*) compress=$((compress + 1)) ;;
-  *'| UNCERTAIN |'*) uncertain=$((uncertain + 1)) ;;
-  *) ;;
+    *'| SKIP |'*) skips=$((skips + 1)) ;;
+    *'| COMPRESS |'*) compress=$((compress + 1)) ;;
+    *'| UNCERTAIN |'*) uncertain=$((uncertain + 1)) ;;
+    *) ;;
   esac
 done
 printf '\nTotal: %s skips, %s compress-recommended, %s uncertain\n' "$skips" "$compress" "$uncertain"

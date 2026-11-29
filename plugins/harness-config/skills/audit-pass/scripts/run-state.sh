@@ -56,8 +56,8 @@ validate_run_id() {
     die "--run-id must be a plain path segment matching [A-Za-z0-9][A-Za-z0-9_.-]*: $id"
   fi
   case "$id" in
-  *..*) die "--run-id must not contain '..': $id" ;;
-  *) : ;;
+    *..*) die "--run-id must not contain '..': $id" ;;
+    *) : ;;
   esac
 }
 
@@ -83,8 +83,8 @@ physical_existing_prefix() {
 require_absolute_path() {
   local name="$1" value="$2"
   case "$value" in
-  /* | ?:[\\/]*) : ;;
-  *) die "$name must be an absolute path: $value" ;;
+    /* | ?:[\\/]*) : ;;
+    *) die "$name must be an absolute path: $value" ;;
   esac
 }
 
@@ -134,15 +134,15 @@ record_is_json_object() {
       continue
     fi
     case "$ch" in
-    '"') in_str=1 ;;
-    '{' | '[') depth=$((depth + 1)) ;;
-    '}' | ']')
-      depth=$((depth - 1))
-      if [[ "$depth" -lt 0 ]]; then
-        return 1
-      fi
-      ;;
-    *) : ;;
+      '"') in_str=1 ;;
+      '{' | '[') depth=$((depth + 1)) ;;
+      '}' | ']')
+        depth=$((depth - 1))
+        if [[ "$depth" -lt 0 ]]; then
+          return 1
+        fi
+        ;;
+      *) : ;;
     esac
   done
   if [[ "$in_str" -eq 1 ]] || [[ "$depth" -ne 0 ]]; then
@@ -152,9 +152,9 @@ record_is_json_object() {
   local rest="${s:1}"
   rest="${rest#"${rest%%[![:space:]]*}"}"
   case "$rest" in
-  '"'*) return 0 ;;
-  '}') return 0 ;;
-  *) return 1 ;;
+    '"'*) return 0 ;;
+    '}') return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -162,8 +162,8 @@ lease_field() {
   local file="$1" key="$2" line
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in
-    "$key="*) printf '%s\n' "${line#"$key="}" ;;
-    *) : ;;
+      "$key="*) printf '%s\n' "${line#"$key="}" ;;
+      *) : ;;
     esac
   done <"$file"
 }
@@ -205,12 +205,12 @@ parse_run_dir_arg() {
   RUN_DIR=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --run-dir)
-      [[ $# -ge 2 ]] || die "--run-dir needs a path"
-      RUN_DIR="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to $context: $1" ;;
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        RUN_DIR="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to $context: $1" ;;
     esac
   done
 }
@@ -229,22 +229,22 @@ cmd_paths() {
   local plugin_data="" run_id="" root=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --plugin-data)
-      [[ $# -ge 2 ]] || die "--plugin-data needs a path"
-      plugin_data="$2"
-      shift 2
-      ;;
-    --run-id)
-      [[ $# -ge 2 ]] || die "--run-id needs a value"
-      run_id="$2"
-      shift 2
-      ;;
-    --root)
-      [[ $# -ge 2 ]] || die "--root needs a path"
-      root="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to paths: $1" ;;
+      --plugin-data)
+        [[ $# -ge 2 ]] || die "--plugin-data needs a path"
+        plugin_data="$2"
+        shift 2
+        ;;
+      --run-id)
+        [[ $# -ge 2 ]] || die "--run-id needs a value"
+        run_id="$2"
+        shift 2
+        ;;
+      --root)
+        [[ $# -ge 2 ]] || die "--root needs a path"
+        root="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to paths: $1" ;;
     esac
   done
 
@@ -273,37 +273,37 @@ cmd_lease_acquire() {
   local skew_grace="$DEFAULT_SKEW_GRACE_S" epoch=1 plugin_data=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --run-dir)
-      [[ $# -ge 2 ]] || die "--run-dir needs a path"
-      run_dir="$2"
-      shift 2
-      ;;
-    --plugin-data)
-      [[ $# -ge 2 ]] || die "--plugin-data needs a path"
-      plugin_data="$2"
-      shift 2
-      ;;
-    --run-id)
-      [[ $# -ge 2 ]] || die "--run-id needs a value"
-      run_id="$2"
-      shift 2
-      ;;
-    --stale-after)
-      [[ $# -ge 2 ]] || die "--stale-after needs seconds"
-      stale_after="$2"
-      shift 2
-      ;;
-    --skew-grace)
-      [[ $# -ge 2 ]] || die "--skew-grace needs seconds"
-      skew_grace="$2"
-      shift 2
-      ;;
-    --epoch)
-      [[ $# -ge 2 ]] || die "--epoch needs an integer"
-      epoch="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to lease acquire: $1" ;;
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        run_dir="$2"
+        shift 2
+        ;;
+      --plugin-data)
+        [[ $# -ge 2 ]] || die "--plugin-data needs a path"
+        plugin_data="$2"
+        shift 2
+        ;;
+      --run-id)
+        [[ $# -ge 2 ]] || die "--run-id needs a value"
+        run_id="$2"
+        shift 2
+        ;;
+      --stale-after)
+        [[ $# -ge 2 ]] || die "--stale-after needs seconds"
+        stale_after="$2"
+        shift 2
+        ;;
+      --skew-grace)
+        [[ $# -ge 2 ]] || die "--skew-grace needs seconds"
+        skew_grace="$2"
+        shift 2
+        ;;
+      --epoch)
+        [[ $# -ge 2 ]] || die "--epoch needs an integer"
+        epoch="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to lease acquire: $1" ;;
     esac
   done
 
@@ -322,12 +322,12 @@ cmd_lease_acquire() {
   require_absolute_path "--plugin-data" "$plugin_data"
   require_absolute_path "--run-dir" "$run_dir"
   case "$run_dir" in
-  *..*) die "--run-dir must not contain '..': $run_dir" ;;
-  *) : ;;
+    *..*) die "--run-dir must not contain '..': $run_dir" ;;
+    *) : ;;
   esac
   case "$run_dir" in
-  "$plugin_data"/runs/*) : ;;
-  *) die "--run-dir is not under \$plugin-data/runs/ — refusing to write outside the plugin's own tree: $run_dir" ;;
+    "$plugin_data"/runs/*) : ;;
+    *) die "--run-dir is not under \$plugin-data/runs/ — refusing to write outside the plugin's own tree: $run_dir" ;;
   esac
 
   mkdir -p "$plugin_data" || die "cannot create the plugin data directory: $plugin_data"
@@ -338,8 +338,8 @@ cmd_lease_acquire() {
   real_prefix=$(physical_existing_prefix "$run_dir") ||
     die "--run-dir cannot be resolved: $run_dir"
   case "$real_prefix" in
-  "$real_plugin_data" | "$real_plugin_data"/*) : ;;
-  *) die "--run-dir resolves outside the plugin's own tree (symlinked component): $run_dir -> $real_prefix" ;;
+    "$real_plugin_data" | "$real_plugin_data"/*) : ;;
+    *) die "--run-dir resolves outside the plugin's own tree (symlinked component): $run_dir -> $real_prefix" ;;
   esac
 
   mkdir -p "$run_dir" || die "cannot create run directory: $run_dir"
@@ -441,22 +441,22 @@ cmd_partial_append() {
   local run_dir="" record="" held_epoch=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --run-dir)
-      [[ $# -ge 2 ]] || die "--run-dir needs a path"
-      run_dir="$2"
-      shift 2
-      ;;
-    --record)
-      [[ $# -ge 2 ]] || die "--record needs a JSON line"
-      record="$2"
-      shift 2
-      ;;
-    --epoch)
-      [[ $# -ge 2 ]] || die "--epoch needs an integer"
-      held_epoch="$2"
-      shift 2
-      ;;
-    *) die "unknown argument to partial append: $1" ;;
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        run_dir="$2"
+        shift 2
+        ;;
+      --record)
+        [[ $# -ge 2 ]] || die "--record needs a JSON line"
+        record="$2"
+        shift 2
+        ;;
+      --epoch)
+        [[ $# -ge 2 ]] || die "--epoch needs an integer"
+        held_epoch="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to partial append: $1" ;;
     esac
   done
   require_run_dir "$run_dir"
@@ -469,8 +469,8 @@ cmd_partial_append() {
     die "--record must not be empty"
   fi
   case "$record" in
-  *$'\n'*) die "--record must be a single line" ;;
-  *) : ;;
+    *$'\n'*) die "--record must be a single line" ;;
+    *) : ;;
   esac
   if ! record_is_json_object "$record"; then
     die "--record must be a well-formed single-line JSON object: $record"
@@ -510,11 +510,11 @@ dispatch_lease() {
   local action="$1"
   shift
   case "$action" in
-  acquire) cmd_lease_acquire "$@" ;;
-  heartbeat) cmd_lease_heartbeat "$@" ;;
-  release) cmd_lease_release "$@" ;;
-  classify) cmd_lease_classify "$@" ;;
-  *) die "unknown lease action: $action" ;;
+    acquire) cmd_lease_acquire "$@" ;;
+    heartbeat) cmd_lease_heartbeat "$@" ;;
+    release) cmd_lease_release "$@" ;;
+    classify) cmd_lease_classify "$@" ;;
+    *) die "unknown lease action: $action" ;;
   esac
 }
 
@@ -526,8 +526,8 @@ dispatch_partial() {
   local action="$1"
   shift
   case "$action" in
-  append) cmd_partial_append "$@" ;;
-  *) die "unknown partial action: $action" ;;
+    append) cmd_partial_append "$@" ;;
+    *) die "unknown partial action: $action" ;;
   esac
 }
 
@@ -539,18 +539,18 @@ main() {
   local command="$1"
   shift
   case "$command" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  paths) cmd_paths "$@" ;;
-  lease) dispatch_lease "$@" ;;
-  partial) dispatch_partial "$@" ;;
-  *)
-    printf '%s: unknown command: %s\n' "$PROG" "$command" >&2
-    usage >&2
-    exit 2
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    paths) cmd_paths "$@" ;;
+    lease) dispatch_lease "$@" ;;
+    partial) dispatch_partial "$@" ;;
+    *)
+      printf '%s: unknown command: %s\n' "$PROG" "$command" >&2
+      usage >&2
+      exit 2
+      ;;
   esac
 }
 

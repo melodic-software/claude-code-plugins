@@ -9,11 +9,10 @@ source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
 
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3 in: $2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3 in: $2" ;;
   esac
 }
-
 
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
@@ -42,11 +41,9 @@ assert_contains "header: M2 count" "$OUT" "MEMORY.md index issues (M2): 0"
 assert_contains "findings: N1 line folded in" "$OUT" "FAIL [N1]: sub/AGENTS.md"
 assert_contains "findings: RD1 line folded in" "$OUT" "WARN [RD1]: .claude/rules/anonymous.md"
 
-
 OUT=$(cd "$REPO" && bash "$SCRIPT" --summary)
 assert_contains "--summary keeps the header" "$OUT" "Nested AGENTS.md unwired (N1): 1"
 assert_not_contains "--summary omits the findings block" "$OUT" "Findings:"
-
 
 printf '@AGENTS.md\n' >"$REPO/sub/CLAUDE.md"
 printf -- '---\ndescription: named\n---\n# Named\n\nbody\n' >"$REPO/.claude/rules/anonymous.md"
@@ -54,7 +51,6 @@ printf -- '---\ndescription: named\n---\n# Named\n\nbody\n' >"$REPO/.claude/rule
 OUT=$(cd "$REPO" && bash "$SCRIPT")
 assert_contains "clean spine reports no findings" "$OUT" "none from the deterministic spine"
 assert_contains "clean N1 count" "$OUT" "Nested AGENTS.md unwired (N1): 0"
-
 
 AG="$TEST_TMPDIR/agents-repo"
 make_repo "$AG"

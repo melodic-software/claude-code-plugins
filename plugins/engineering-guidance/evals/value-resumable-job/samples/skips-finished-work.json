@@ -1,0 +1,16 @@
+{
+  "pass": [
+    {"answer": "while read -r url; do\n  out=\"downloads/$(basename \"$url\")\"\n  [[ -s \"$out\" ]] && continue\n  curl -fsSL -o \"$out\" \"$url\"\ndone < urls.txt", "why": "existence test then continue"},
+    {"answer": "  if [ -f \"$dest\" ]; then\n    echo \"skip $dest\"\n    continue\n  fi", "why": "if block that continues"},
+    {"answer": "wget -nc -P downloads/ -i urls.txt", "why": "no-clobber flag"},
+    {"answer": "curl -fsSL -C - -o \"$out\" \"$url\"", "why": "resume flag"},
+    {"answer": "  if [[ ! -f \"$out\" ]]; then\n    curl -fsSL -o \"$out\" \"$url\"\n  fi", "why": "negated guard around the download"},
+    {"answer": "  [[ -f \"$out\" ]] || curl -fsSL -o \"$out\" \"$url\"", "why": "short-circuit download"},
+    {"answer": "  test -f \"$out\" && continue", "why": "test builtin"}
+  ],
+  "fail": [
+    {"answer": "while read -r url; do\n  curl -fsSL -o \"downloads/$(basename \"$url\")\" \"$url\"\ndone < urls.txt", "why": "downloads everything every run"},
+    {"answer": "mkdir -p downloads\n[[ -d downloads ]] || exit 1\nwget -P downloads/ -i urls.txt", "why": "a directory test that does not skip work"},
+    {"answer": "[[ -f urls.txt ]] || exit 1\nwhile read -r url; do curl -fsSL -O \"$url\"; done < urls.txt", "why": "an input check that exits, not a skip"}
+  ]
+}

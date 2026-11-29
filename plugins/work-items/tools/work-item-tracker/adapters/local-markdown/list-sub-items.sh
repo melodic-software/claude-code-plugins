@@ -12,17 +12,17 @@ shift
 state="all"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --state)
-    [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
-    state="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --state)
+      [[ $# -ge 2 ]] || wit_usage_error "--state needs a value"
+      state="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 case "$state" in
-open | closed | all) ;;
-*) wit_usage_error "--state must be open|closed|all (got: $state)" ;;
+  open | closed | all) ;;
+  *) wit_usage_error "--state must be open|closed|all (got: $state)" ;;
 esac
 wit_require_local_id "$id" || wit_usage_error "malformed or non-local-markdown id: $id (expected local-markdown:<owner>/<repo>#<number>)"
 

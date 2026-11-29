@@ -32,9 +32,9 @@ for path in "${fragments[@]}"; do
   rest="${path#.changes/}"
   changelog_fragments::validate "$path"
   case $? in
-  0) ;;
-  1) skipped["${rest%%/*}"]=1 ;;
-  *) exit 2 ;;
+    0) ;;
+    1) skipped["${rest%%/*}"]=1 ;;
+    *) exit 2 ;;
   esac
 done
 if ((${#skipped[@]} > 0)); then
@@ -104,9 +104,9 @@ for name in "${plugins[@]}"; do
   fi
   major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}" patch="${BASH_REMATCH[3]}"
   case "${plugin_bump[$name]}" in
-  major) new="$((major + 1)).0.0" ;;
-  minor) new="$major.$((minor + 1)).0" ;;
-  *) new="$major.$minor.$((patch + 1))" ;;
+    major) new="$((major + 1)).0.0" ;;
+    minor) new="$major.$((minor + 1)).0" ;;
+    *) new="$major.$minor.$((patch + 1))" ;;
   esac
   if [[ -n "$manifest" && "$(grep -cE "^[[:space:]]*\"version\"[[:space:]]*:[[:space:]]*\"${version//./\\.}\"" "$manifest")" != 1 ]]; then
     echo "$self: $manifest does not carry exactly one \"version\": \"$version\" line to rewrite." >&2

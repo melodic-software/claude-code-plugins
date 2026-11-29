@@ -72,37 +72,37 @@ APP_SLUG=""
 DRY_RUN=0
 set_opt() {
   case "$1" in
-  --issue) ISSUE="$2" ;;
-  --marker) MARKER="$2" ;;
-  --body-file) BODY_FILE="$2" ;;
-  --body-dir) BODY_DIR="$2" ;;
-  --repo) REPO="$2" ;;
-  *) APP_SLUG="$2" ;;
+    --issue) ISSUE="$2" ;;
+    --marker) MARKER="$2" ;;
+    --body-file) BODY_FILE="$2" ;;
+    --body-dir) BODY_DIR="$2" ;;
+    --repo) REPO="$2" ;;
+    *) APP_SLUG="$2" ;;
   esac
 }
 while (($#)); do
   case "$1" in
-  --issue | --marker | --body-file | --body-dir | --repo | --app-slug)
-    require_value "$@"
-    set_opt "$1" "$2"
-    shift 2
-    ;;
-  --issue=* | --marker=* | --body-file=* | --body-dir=* | --repo=* | --app-slug=*)
-    set_opt "${1%%=*}" "${1#*=}"
-    shift
-    ;;
-  --dry-run)
-    DRY_RUN=1
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    err "unknown argument: $1 (see --help)"
-    exit 3
-    ;;
+    --issue | --marker | --body-file | --body-dir | --repo | --app-slug)
+      require_value "$@"
+      set_opt "$1" "$2"
+      shift 2
+      ;;
+    --issue=* | --marker=* | --body-file=* | --body-dir=* | --repo=* | --app-slug=*)
+      set_opt "${1%%=*}" "${1#*=}"
+      shift
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      err "unknown argument: $1 (see --help)"
+      exit 3
+      ;;
   esac
 done
 
@@ -315,10 +315,10 @@ if ((verify_read == 0)); then
   [[ -n "$verify_err" ]] && verify_err_text="$(tr -d '\r' <"$verify_err" | tr '\n' ' ')"
   verify_err_text="${verify_err_text:0:500}"
   case "$verify_err_text" in
-  *"HTTP 404"*)
-    verify_verdict="comment $new_id is NOT RETRIEVABLE (404) — it was deleted, its issue was, or this token can no longer read it; do not read this as 'probably intact'"
-    ;;
-  *) verify_verdict="$unconfirmed" ;;
+    *"HTTP 404"*)
+      verify_verdict="comment $new_id is NOT RETRIEVABLE (404) — it was deleted, its issue was, or this token can no longer read it; do not read this as 'probably intact'"
+      ;;
+    *) verify_verdict="$unconfirmed" ;;
   esac
   verify_fail "could not re-read comment $new_id after 2 attempts (gh api GET): ${verify_err_text:-no error text captured}" "$verify_verdict"
 fi

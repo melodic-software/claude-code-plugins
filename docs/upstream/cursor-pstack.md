@@ -148,7 +148,7 @@ at origin/main `b000bb5ce7` (#12155) found 25 placed and 9 deferred; #12716 then
 4f in `/corrections:codify`:
 
 - 4c: `plugins/corrections/skills/codify/actions/note.md`, Consent section.
-- 4e: `plugins/corrections/skills/codify/SKILL.md`, section 3 (Place the lesson by scope).
+- 4e: `plugins/corrections/skills/codify/actions/codify.md`, section 3 (Place the lesson by scope).
 - 4f: `plugins/corrections/skills/codify/actions/note.md`, opening paragraph.
 
 The `deferred:` list:

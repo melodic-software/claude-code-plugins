@@ -207,24 +207,24 @@ unpack_artifact() {
   lead="$(head -c 2 "$1" | od -An -tx1 | tr -d ' \n')"
   raw="$1.raw"
   case "$lead" in
-  504b)
-    unpack "$@"
-    return
-    ;;
-  '')
-    API_ERR="artifact download is empty"
-    rm -f "$1"
-    return 1
-    ;;
-  1f8b)
-    gzip -dc <"$1" 2>/dev/null | head -c $((UNPACK_MAX + 1)) >"$raw"
-    rc="${PIPESTATUS[0]}"
-    rm -f "$1"
-    ;;
-  *)
-    mv "$1" "$raw"
-    rc=0
-    ;;
+    504b)
+      unpack "$@"
+      return
+      ;;
+    '')
+      API_ERR="artifact download is empty"
+      rm -f "$1"
+      return 1
+      ;;
+    1f8b)
+      gzip -dc <"$1" 2>/dev/null | head -c $((UNPACK_MAX + 1)) >"$raw"
+      rc="${PIPESTATUS[0]}"
+      rm -f "$1"
+      ;;
+    *)
+      mv "$1" "$raw"
+      rc=0
+      ;;
   esac
   size="$(wc -c <"$raw" | tr -d ' ')"
   if ((size > UNPACK_MAX)); then

@@ -13,20 +13,20 @@ die() {
 prs="" pr_one="" repo=""
 while (($#)); do
   case "$1" in
-  --help | -h)
-    printf '%s\n' "$usage_text"
-    exit 0
-    ;;
-  --prs | --pr | --repo)
-    (($# >= 2)) || die "$1 needs a value; $usage_text"
-    case "$1" in
-    --prs) prs="$2" ;;
-    --pr) pr_one="$2" ;;
-    *) repo="$2" ;;
-    esac
-    shift 2
-    ;;
-  *) die "unknown argument: $1; $usage_text" ;;
+    --help | -h)
+      printf '%s\n' "$usage_text"
+      exit 0
+      ;;
+    --prs | --pr | --repo)
+      (($# >= 2)) || die "$1 needs a value; $usage_text"
+      case "$1" in
+        --prs) prs="$2" ;;
+        --pr) pr_one="$2" ;;
+        *) repo="$2" ;;
+      esac
+      shift 2
+      ;;
+    *) die "unknown argument: $1; $usage_text" ;;
   esac
 done
 if [[ -n "$pr_one" ]]; then

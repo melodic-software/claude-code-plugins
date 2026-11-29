@@ -20,12 +20,12 @@ PARSE_YAML="$(dirname "$DETECT")/../../../lib/parse-concern-value.sh"
 
 MODE=check
 case "${1-}" in
-"" | --check) ;;
---list) MODE=list ;;
-*)
-  echo "usage: check-purged-em-dashes.sh [--check|--list]" >&2
-  exit 2
-  ;;
+  "" | --check) ;;
+  --list) MODE=list ;;
+  *)
+    echo "usage: check-purged-em-dashes.sh [--check|--list]" >&2
+    exit 2
+    ;;
 esac
 
 if ! command -v jq >/dev/null 2>&1; then

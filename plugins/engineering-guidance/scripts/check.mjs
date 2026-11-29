@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const USAGE = `usage: check.mjs [<guidance dir>]
 Checks a guidance dir: the standards reader reads its README.md index from a copy,
 then check runs its own rules over the rows the reader keeps and the topic files.
-With no argument, the dir is guidance_dir in ./docs/conventions/standards.yaml.
+With no argument, the dir is guidance_dir in docs/conventions/standards.yaml at the git top level.
 Findings go to stdout, one per line: <file>:<line>: <rule>: <message>.
 Exit codes: 0 clean, 1 findings, 2 usage, unreadable input or a reader run failure.`;
 const READER = join(dirname(fileURLToPath(import.meta.url)), "org-standards.sh");
@@ -172,13 +172,16 @@ function positionInTwoFiles({ positions }) {
 
 const RULES = [idShape, duplicateId, fileListedTwice, missingFile, fileUnlisted, frontmatter, tooLong, positionInTwoFiles];
 
-export function check(dir) {
+export function check(dir, reader = runReader) {
   if (!existsSync(join(dir, INDEX))) throw new UsageError(`no guidance index: ${join(dir, INDEX)} does not exist`);
-  const { notes, keptRows, exitCode } = runReader(dir);
+  const { notes, keptRows, exitCode } = reader(dir);
   if (exitCode !== 0 && exitCode !== NO_USABLE_INDEX) {
     throw new UsageError(`the standards reader failed (exit ${exitCode}):${notes.map((n) => `\n${n.message}`).join("")}`);
   }
   const readerFindings = notes.map((n) => ({ file: INDEX, line: n.line, rule: "reader", message: n.message }));
+  if (exitCode === NO_USABLE_INDEX && !readerFindings.length) {
+    readerFindings.push({ file: INDEX, line: 1, rule: "reader", message: "the standards reader found no usable index and gave no reason" });
+  }
   const topics = readTopics(dir);
   const model = { dir, rows: sourceLines(dir, keptRows, notes), topics, positions: readPositions(topics) };
   if (exitCode === NO_USABLE_INDEX) return { model, findings: readerFindings };
@@ -186,10 +189,12 @@ export function check(dir) {
 }
 
 function guidanceDirFromConventions(cwd) {
-  const file = join(cwd, "docs", "conventions", "standards.yaml");
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
+  const root = top.status === 0 ? top.stdout.trim() : cwd;
+  const file = join(root, "docs", "conventions", "standards.yaml");
   const m = existsSync(file) && /^guidance_dir:\s*["']?([^"'#\s]+)["']?\s*(#.*)?$/m.exec(readFileSync(file, "utf8"));
   if (!m) throw new UsageError(`no guidance dir given and no guidance_dir in ${file}\n${USAGE}`);
-  return isAbsolute(m[1]) ? m[1] : join(cwd, m[1]);
+  return isAbsolute(m[1]) ? m[1] : join(root, m[1]);
 }
 
 export function main(argv, io = { out: console.log, err: console.error }, cwd = process.cwd()) {

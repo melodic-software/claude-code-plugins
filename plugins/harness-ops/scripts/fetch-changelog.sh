@@ -10,26 +10,26 @@ DOCS_HEADING="# Claude Code changelog"
 first_heading() { grep -m1 -E '^# ' "$1" 2>/dev/null | tr -d '\r'; }
 
 case "${1:-}" in
---check)
-  [[ $# -eq 2 && -r "$2" ]] || {
-    echo "usage: fetch-changelog.sh --check <file>" >&2
+  --check)
+    [[ $# -eq 2 && -r "$2" ]] || {
+      echo "usage: fetch-changelog.sh --check <file>" >&2
+      exit 3
+    }
+    h="$(first_heading "$2")"
+    [[ "$h" == "$REPO_HEADING" || "$h" == "$DOCS_HEADING" ]]
+    exit
+    ;;
+  --out)
+    [[ $# -eq 2 && -n "$2" ]] || {
+      echo "usage: fetch-changelog.sh --out <dir>" >&2
+      exit 3
+    }
+    out="$2"
+    ;;
+  *)
+    echo "usage: fetch-changelog.sh --out <dir> | --check <file>" >&2
     exit 3
-  }
-  h="$(first_heading "$2")"
-  [[ "$h" == "$REPO_HEADING" || "$h" == "$DOCS_HEADING" ]]
-  exit
-  ;;
---out)
-  [[ $# -eq 2 && -n "$2" ]] || {
-    echo "usage: fetch-changelog.sh --out <dir>" >&2
-    exit 3
-  }
-  out="$2"
-  ;;
-*)
-  echo "usage: fetch-changelog.sh --out <dir> | --check <file>" >&2
-  exit 3
-  ;;
+    ;;
 esac
 
 command -v jq >/dev/null 2>&1 || {

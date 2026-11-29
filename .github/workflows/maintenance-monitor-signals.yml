@@ -79,9 +79,10 @@ jobs:
           CALL_BUDGET: "250"
           WINDOW_MINUTES: "65"
           JOBS_CARRY_PATH: ${{ runner.temp }}/monitor-jobs/jobs.json
+          STATE_LINES_PATH: ${{ runner.temp }}/monitor-state/state-lines.jsonl
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: |
-          mkdir -p "$RUNNER_TEMP/monitor-jobs"
+          mkdir -p "$RUNNER_TEMP/monitor-jobs" "$RUNNER_TEMP/monitor-state"
           AGENT_IDENTITY=$(yq '.merge."agent-identity" // ""' .base/docs/conventions/pr-pipeline.yaml)
           export AGENT_IDENTITY
           node .base/.github/scripts/maintenance-monitor-signals/monitor.mjs
@@ -106,6 +107,27 @@ jobs:
           path: ${{ runner.temp }}/monitor-jobs/jobs.json
           if-no-files-found: ignore
           retention-days: 1
+
+      - name: Scan the state lines for credentials
+        id: scan-state
+        if: >-
+          ${{ !cancelled() && steps.kill.outputs.proceed == 'true' }}
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/monitor-state/state-lines.jsonl
+
+      - name: Publish the signal state lines
+        if: >-
+          (!cancelled() && steps.kill.outputs.proceed == 'true') && steps.scan-state.outputs.clean == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: monitor-signals-state
+          path: ${{ runner.temp }}/monitor-state/state-lines.jsonl
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Log the API budget at the end
         if: always()

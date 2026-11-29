@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
+import { tempDir } from "../../../lib/test-tmp.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
-import { collect, jobsCarryFile, JOBS_VERSION, KILL_SWITCH, LIMITS, listFiled, parseEpisodeCarry, parseHeldCarry, parseJobsCarry, PUBLISH_LANE_LEVEL_JOB, QUEUE_HOLD_STEPS, VARIABLE_STEPS } from "./collect.mjs";
+import { collect, jobsCarryFile, JOBS_VERSION, scheduledWorkflows, KILL_SWITCH, LIMITS, listFiled, parseEpisodeCarry, parseHeldCarry, parseJobsCarry, PUBLISH_LANE_LEVEL_JOB, QUEUE_HOLD_STEPS, VARIABLE_STEPS } from "./collect.mjs";
 import { partlyReadSignals, planIssues, SIGNALS, unreadSignals } from "./issues.mjs";
 import { ceilingFindings, detect, laneVariableFindings } from "./signals.mjs";
 
@@ -181,6 +183,14 @@ const enqueued = (createdAt, login = "kyle-sexton") => ({ __typename: "AddedToMe
 const removed = (createdAt, reason = "failed_checks", login = "github-merge-queue") => ({ __typename: "RemovedFromMergeQueueEvent", createdAt, reason, actor: { login } });
 const labeled = (createdAt, name) => ({ __typename: "LabeledEvent", createdAt, label: { name } });
 
+const SCHEDULED = 'name: x\non:\n  schedule:\n    - cron: "41 7 * * *"\njobs: {}\n';
+function workflowsFixture(files) {
+  const dir = tempDir("monitor-workflows-");
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  return dir;
+}
+const twoAudits = workflowsFixture({ "maintenance-audit-test-selection.yml": SCHEDULED, "maintenance-file-upstream-drift-issues.yml": SCHEDULED });
+
 const routes = () => [
   ...stallRoutes(),
   [/workflows\/pr-merge\.yml\/runs/, { workflow_runs: [run(10)] }],
@@ -233,6 +243,7 @@ const routes = () => [
   ]],
   [/maintenance-audit-test-selection\.yml\/runs/, { workflow_runs: [run(60, { conclusion: "failure", created_at: "2026-10-19T10:43:00Z" })] }],
   [/runs\/60\/jobs/, { jobs: [{ id: 600, name: "audit-test-selection", conclusion: "failure" }] }],
+  [/check-runs\/600\/annotations/, [{ annotation_level: "failure", message: "2 suites selected wrongly" }, { annotation_level: "notice", message: "read 40 runs" }]],
   [/maintenance-file-upstream-drift-issues\.yml\/runs/, { workflow_runs: [] }],
   [
     /\/issues\/comments\?since=/,
@@ -265,6 +276,7 @@ const input = (api, extra = {}) => ({
   windowStart,
   agentIdentity: "melodic-automation-lanes[bot]",
   ownRate: { used: 100, limit: 1000, remaining: 900 },
+  workflowsDir: twoAudits,
   ...extra,
 });
 
@@ -298,8 +310,8 @@ test("collect reads every source into the signals' data shape", async () => {
   ]);
   assert.deepEqual(data.laneMerges, { lastMergedAt: "2026-10-19T13:00:00Z" });
   assert.deepEqual(
-    data.audits.map((a) => [a.workflow, a.run.failedJobs]),
-    [["maintenance-audit-test-selection", ["audit-test-selection"]]],
+    data.audits.map((a) => [a.workflow, a.run.failedJobs, a.run.failures]),
+    [["maintenance-audit-test-selection", ["audit-test-selection"], ["audit-test-selection: 2 suites selected wrongly"]]],
   );
   assert.deepEqual(
     data.status.incidents.map((i) => [i.id, i.components]),
@@ -318,6 +330,58 @@ test("collect reads every source into the signals' data shape", async () => {
       [901, "limited", 7677],
       [902, "done", 7677],
     ],
+  );
+});
+
+const SCAN_RUN = JSON.parse(readFileSync(new URL("./fixtures/scan-architecture-run-46122482068.json", import.meta.url), "utf8"));
+const SCAN_RUN_ID = SCAN_RUN.runs.workflow_runs[0].id;
+const FILE_FINDINGS_JOB = SCAN_RUN.jobs.jobs.find((j) => j.name === "File Findings").id;
+const scheduledRuns = (failing) => (path) => {
+  const file = /actions\/workflows\/([^/]+)\/runs\?event=schedule&status=completed/.exec(path)[1];
+  return file === failing ? SCAN_RUN.runs : { total_count: 0, workflow_runs: [] };
+};
+const scanRoutes = (failing) => [
+  [/actions\/workflows\/[^/]+\/runs\?event=schedule&status=completed/, scheduledRuns(failing)],
+  [new RegExp(`runs/${SCAN_RUN_ID}/jobs`), SCAN_RUN.jobs],
+  [new RegExp(`check-runs/${FILE_FINDINGS_JOB}/annotations`), SCAN_RUN.annotations],
+];
+
+test("signal 6: a failed scheduled run of the architecture scan, a lane no list named, files a finding read from the repository's workflows", async () => {
+  const api = fakeApi([...scanRoutes("maintenance-scan-architecture.yml"), ...routes()]);
+  const data = await collect(input(api, { workflowsDir: undefined }));
+  assert.ok(
+    api.calls.some((p) => p.startsWith("/repos/o/r/actions/workflows/maintenance-scan-architecture.yml/runs?event=schedule&status=completed")),
+    "the scan's scheduled runs are read",
+  );
+  assert.ok(!api.calls.some((p) => p.includes("workflows/pr-require-checks.yml/runs?event=schedule")), "signal 1 owns pr-require-checks");
+  const found = detect(data).filter((f) => f.signal === "6 report-only audit");
+  assert.deepEqual(
+    found.map((f) => [f.key, f.facts]),
+    [
+      [
+        "audit:maintenance-scan-architecture",
+        [
+          "failed job: File Findings",
+          "failure: File Findings: Process completed with exit code 1.",
+          "failure: File Findings: lane-token-denied: the broker answered 403 with reason event-not-allowed: schedule is allowed only for a pr-merge.yml or work-unblock.yml or upstream-apply-changelog.yml or maintenance-tidy-code-upkeep.yml mint",
+        ],
+      ],
+    ],
+  );
+});
+
+test("signal 6: a new scheduled workflow file is read with no list edited, and an unscheduled one is not", async () => {
+  const dir = workflowsFixture({
+    "maintenance-new-lane.yaml": SCHEDULED,
+    "maintenance-audit-test-selection.yml": SCHEDULED,
+    "pr-review-main.yml": "name: y\non:\n  pull_request:\njobs: {}\n",
+  });
+  assert.deepEqual(scheduledWorkflows(dir), ["maintenance-audit-test-selection.yml", "maintenance-new-lane.yaml"]);
+  const api = fakeApi([...scanRoutes("maintenance-new-lane.yaml"), ...routes()]);
+  const data = await collect(input(api, { workflowsDir: dir }));
+  assert.deepEqual(
+    data.audits.map((a) => [a.workflow, a.run.conclusion]),
+    [["maintenance-new-lane", "failure"]],
   );
 });
 

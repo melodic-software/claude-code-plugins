@@ -151,8 +151,8 @@ report_hits() {
 hooks=()
 for hook in plugins/*/hooks/*.sh; do
   case "${hook##*/}" in
-  hook-utils.sh | *.test.sh) continue ;;
-  *) ;;
+    hook-utils.sh | *.test.sh) continue ;;
+    *) ;;
   esac
   [[ -f "$hook" ]] || continue
   hooks+=("$hook")

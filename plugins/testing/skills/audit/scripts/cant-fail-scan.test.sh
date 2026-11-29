@@ -19,14 +19,14 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected output to contain: $3" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected output to contain: $3" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "expected output NOT to contain: $3" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "expected output NOT to contain: $3" ;;
+    *) pass "$1" ;;
   esac
 }
 assert_matches() {
@@ -1461,11 +1461,11 @@ for rel in "${corpus_files[@]}"; do
   mapfile -t headers < <(sed -n "${CORPUS_HEADERS[@]}" "$CORPUS/$rel")
   for h in ${headers[@]+"${headers[@]}"}; do
     case "$h" in
-    R*) reads+="${reads:+$'\n'}${h#R}" ;;
-    A*) claim+="${claim:+$'\n'}${h#A}" ;;
-    E*) expects+=("${h#E}") ;;
-    X) exempt=1 ;;
-    *) ;;
+      R*) reads+="${reads:+$'\n'}${h#R}" ;;
+      A*) claim+="${claim:+$'\n'}${h#A}" ;;
+      E*) expects+=("${h#E}") ;;
+      X) exempt=1 ;;
+      *) ;;
     esac
   done
   if [[ -n "$reads" ]]; then
@@ -1966,7 +1966,10 @@ cfg_scan() {
   rc=0
   out="$(env -u CLAUDE_PROJECT_DIR HOME="$CFG_HOME" CANT_FAIL_SCAN_ROOT="$CFG" bash "$SCAN" "$@" 2>&1)" || rc=$?
 }
-cfg_set() { mkdir -p "$CFG/docs/conventions"; printf '%s\n' "$@" >"$CFG/docs/conventions/testing.yaml"; }
+cfg_set() {
+  mkdir -p "$CFG/docs/conventions"
+  printf '%s\n' "$@" >"$CFG/docs/conventions/testing.yaml"
+}
 
 cfg_scan
 assert_finding_count "no config: the zero-assertion, weak-oracle and Go findings" 3

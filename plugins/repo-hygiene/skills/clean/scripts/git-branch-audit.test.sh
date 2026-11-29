@@ -619,18 +619,18 @@ git -C "$LP" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 for b in rebased squashed partial empty open; do
   git -C "$LP" checkout -q -b "feat/$b" main
   case "$b" in
-  rebased) lp_commit r1 "rebased one" ;;
-  squashed)
-    lp_commit s1 "squashed one"
-    lp_commit s2 "squashed two"
-    ;;
-  partial)
-    lp_commit p1 "partial one"
-    lp_commit p2 "partial two"
-    ;;
-  empty) git -C "$LP" commit -q --allow-empty -m "empty marker" ;;
-  open) lp_commit o1 "open one" ;;
-  *) ;;
+    rebased) lp_commit r1 "rebased one" ;;
+    squashed)
+      lp_commit s1 "squashed one"
+      lp_commit s2 "squashed two"
+      ;;
+    partial)
+      lp_commit p1 "partial one"
+      lp_commit p2 "partial two"
+      ;;
+    empty) git -C "$LP" commit -q --allow-empty -m "empty marker" ;;
+    open) lp_commit o1 "open one" ;;
+    *) ;;
   esac
   git -C "$LP" checkout -q main
 done
@@ -1202,21 +1202,21 @@ build_audit_fixture() {
     ((k % 8 == 0)) && j="rd$((RND % 16))"
     fx_ref "refs/heads/dag/b$k" "$j"
     case $((k % 8)) in
-    0)
-      fx_ref "refs/remotes/origin/dag/b$k" "$j"
-      fx_track "dag/b$k"
-      ;;
-    1)
-      fx_rnd
-      fx_ref "refs/remotes/origin/dag/b$k" "rd$((RND % 16))"
-      fx_track "dag/b$k"
-      ;;
-    2 | 7) fx_track "dag/b$k" ;;
-    6)
-      fx_rnd
-      fx_ref "refs/tags/dag-$k" "rd$((RND % 16))"
-      ;;
-    *) ;;
+      0)
+        fx_ref "refs/remotes/origin/dag/b$k" "$j"
+        fx_track "dag/b$k"
+        ;;
+      1)
+        fx_rnd
+        fx_ref "refs/remotes/origin/dag/b$k" "rd$((RND % 16))"
+        fx_track "dag/b$k"
+        ;;
+      2 | 7) fx_track "dag/b$k" ;;
+      6)
+        fx_rnd
+        fx_ref "refs/tags/dag-$k" "rd$((RND % 16))"
+        ;;
+      *) ;;
     esac
   done
   fx_commit nc.tip $((FX_NOW - 90)) main6

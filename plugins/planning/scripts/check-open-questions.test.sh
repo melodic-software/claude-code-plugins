@@ -121,7 +121,7 @@ EOF
 )"
 expect_exit "a register row under Reopened answers is still outside the register -> 2" 2 --ledger "$reopened_row"
 if [[ "$(stderr_of --ledger "$reopened_row")" == *"line 14: question row outside the register section"* &&
-  "$(stderr_of --ledger "$reopened_row")" != *"line 13:"* ]]; then
+"$(stderr_of --ledger "$reopened_row")" != *"line 13:"* ]]; then
   pass "only the entry-shaped line under Reopened answers is skipped"
 else
   fail "only the entry-shaped line under Reopened answers is skipped (stderr: '$(stderr_of --ledger "$reopened_row")')"

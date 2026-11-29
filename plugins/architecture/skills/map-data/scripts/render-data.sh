@@ -28,37 +28,37 @@ columns=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --record)
-    [[ $# -ge 2 ]] || die "--record needs a path" 2
-    record="$2"
-    shift 2
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    out="$2"
-    shift 2
-    ;;
-  --dialect)
-    [[ $# -ge 2 ]] || die "--dialect needs a value" 2
-    dialect="$2"
-    shift 2
-    ;;
-  --scope)
-    [[ $# -ge 2 ]] || die "--scope needs a value" 2
-    scope="$2"
-    shift 2
-    ;;
-  --include-columns)
-    columns=1
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out="$2"
+      shift 2
+      ;;
+    --dialect)
+      [[ $# -ge 2 ]] || die "--dialect needs a value" 2
+      dialect="$2"
+      shift 2
+      ;;
+    --scope)
+      [[ $# -ge 2 ]] || die "--scope needs a value" 2
+      scope="$2"
+      shift 2
+      ;;
+    --include-columns)
+      columns=1
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 

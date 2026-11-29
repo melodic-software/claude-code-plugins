@@ -10,7 +10,10 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }
-fail() { FAILED=$((FAILED + 1)); printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2; }
+fail() {
+  FAILED=$((FAILED + 1))
+  printf 'FAIL: %s\n  %s\n' "$1" "$2" >&2
+}
 expect() {
   local name="$1" detail="$2"
   shift 2
@@ -48,7 +51,7 @@ git clone -q "$bare" "$clone"
 git_identity "$clone"
 
 mkdir -p "$TMP/bare-cwd/1/2/3/4"
-if ( cd "$TMP/bare-cwd/1/2/3/4" && REPO_FLEET_GHQ_BIN=/nonexistent bash "$SCRIPT" --project-dir "$TMP" >"$TMP/noscope.out" 2>"$TMP/noscope.err" ); then
+if (cd "$TMP/bare-cwd/1/2/3/4" && REPO_FLEET_GHQ_BIN=/nonexistent bash "$SCRIPT" --project-dir "$TMP" >"$TMP/noscope.out" 2>"$TMP/noscope.err"); then
   fail "no scope exits 3" "exit 0"
 else
   code=$?
@@ -222,7 +225,7 @@ mkdir -p "$wtroot"
 nowt="$(bash "$SCRIPT" --repo "$dirty" --apply --yes)"
 code=$?
 if [[ "$nowt" == *$'skip\t'"$dirty"$'\t\tworktree-create-missing'* && "$(git -C "$dirty" branch --show-current)" == "feature" &&
-  -f "$dirty/DIRTY.md" && -z "$(git -C "$dirty" stash list)" ]]; then
+-f "$dirty/DIRTY.md" && -z "$(git -C "$dirty" stash list)" ]]; then
   pass "a park with no worktree helper is skipped before anything changes"
 else
   fail "a park with no worktree helper is skipped before anything changes" "$nowt"
@@ -267,7 +270,7 @@ done
 
 broken="$(bash "$SCRIPT" --repo "$dirty" --apply --yes --worktree-root "$wtroot" --worktree-create "$TMP/fail/worktree-create.sh")"
 if [[ "$broken" == *$'skipped\t'"$dirty"$'\tworktree\trestored'* && "$(git -C "$dirty" branch --show-current)" == "feature" &&
-  -f "$dirty/DIRTY.md" && "$(git -C "$dirty" diff --cached --name-only)" == "STAGED.md" && -z "$(git -C "$dirty" stash list)" ]]; then
+-f "$dirty/DIRTY.md" && "$(git -C "$dirty" diff --cached --name-only)" == "STAGED.md" && -z "$(git -C "$dirty" stash list)" ]]; then
   pass "a failed worktree create puts the branch and the stash back"
 else
   fail "a failed worktree create puts the branch and the stash back" "$broken"
@@ -277,7 +280,7 @@ parked="$(bash "$SCRIPT" --repo "$dirty" --apply --yes --worktree-root "$wtroot"
 if [[ "$(git -C "$dirty" branch --show-current)" == "main" && "$parked" == *park-existing* ]]; then
   wt="$(printf '%s\n' "$parked" | awk -F '\t' '$1 == "applied" && $3 == "park-existing" { print $4 }')"
   if [[ -f "$wt/DIRTY.md" && "$(git -C "$wt" branch --show-current)" == "feature" &&
-    "$(git -C "$wt" diff --cached --name-only)" == "STAGED.md" ]]; then
+  "$(git -C "$wt" diff --cached --name-only)" == "STAGED.md" ]]; then
     pass "dirty non-default branch is parked in a worktree"
   else
     fail "dirty non-default branch is parked in a worktree" "wt=$wt parked=$parked"
@@ -322,7 +325,10 @@ dirty_clone() {
 
 run_park() {
   local root=()
-  [[ -z "${2:-}" ]] || { mkdir -p "$2"; root=(--worktree-root "$2"); }
+  [[ -z "${2:-}" ]] || {
+    mkdir -p "$2"
+    root=(--worktree-root "$2")
+  }
   rm -f "$STUB_LOG"
   OUT="$(bash "$SCRIPT" --repo "$1" --apply --yes ${root[@]+"${root[@]}"} --worktree-create "$STUB" 2>"$TMP/park.err")"
   CODE=$?

@@ -154,34 +154,61 @@ run "a Blast radius heading with no level fails" 1 "$TMP/noblastlevel.md" 'crite
 good_plan | sed '/^## Blast radius$/,/^MEDIUM/d' | sed 's/^## Brief$/## Brief\n\n**Blast radius**: HIGH/' >"$TMP/blastline.md"
 run "an inline Blast radius line with a level passes" 0 "$TMP/blastline.md" 'criterion=blast-radius status=pass'
 
-{ good_plan; printf '\nSource lives at %s.\n' "$DRIVE_PATH"; } >"$TMP/drive.md"
+{
+  good_plan
+  printf '\nSource lives at %s.\n' "$DRIVE_PATH"
+} >"$TMP/drive.md"
 run "a drive-letter user path fails portable-paths" 1 "$TMP/drive.md" 'criterion=portable-paths status=fail hits=1'
 
-{ good_plan; printf '\nClone into %s first.\n' "/Us""ers/Alice/src"; } >"$TMP/upper.md"
+{
+  good_plan
+  printf '\nClone into %s first.\n' "/Us""ers/Alice/src"
+} >"$TMP/upper.md"
 run "a capitalized user name still fails portable-paths" 1 "$TMP/upper.md" 'criterion=portable-paths status=fail hits=1'
 
-{ good_plan; printf '\nClone to %s first.\n' "$BACKSLASH_PATH"; } >"$TMP/backslash.md"
+{
+  good_plan
+  printf '\nClone to %s first.\n' "$BACKSLASH_PATH"
+} >"$TMP/backslash.md"
 run "a backslash drive path fails portable-paths" 1 "$TMP/backslash.md" 'path-hit=[0-9]+:Clone to D:'
 
-{ good_plan; printf '\n```\ncd %s\n```\n' "$HOME_PATH"; } >"$TMP/home.md"
+{
+  good_plan
+  printf '\n```\ncd %s\n```\n' "$HOME_PATH"
+} >"$TMP/home.md"
 run "a home path fails even inside a code fence" 1 "$TMP/home.md" 'criterion=portable-paths status=fail'
 
-{ good_plan; for _ in $(seq 25); do printf 'Clone into %s\n' "$HOME_PATH"; done; } >"$TMP/manyhits.md"
+{
+  good_plan
+  for _ in $(seq 25); do printf 'Clone into %s\n' "$HOME_PATH"; done
+} >"$TMP/manyhits.md"
 run "many path hits are counted in full" 1 "$TMP/manyhits.md" 'criterion=portable-paths status=fail hits=25'
 run "the truncation line names the remainder" 1 "$TMP/manyhits.md" '^path-hit-truncated=5$'
 shown="$(bash "$SUT" "$TMP/manyhits.md" 2>&1 | grep -c '^path-hit=')"
 if [[ "$shown" -eq 20 ]]; then pass "exactly 20 path-hit lines are printed"; else fail "exactly 20 path-hit lines are printed (got $shown)"; fi
 
-{ good_plan; printf '\nFor example %s <!-- path-example -->\n' "$DRIVE_PATH"; } >"$TMP/annotated.md"
+{
+  good_plan
+  printf '\nFor example %s <!-- path-example -->\n' "$DRIVE_PATH"
+} >"$TMP/annotated.md"
 run "an annotated example path passes" 0 "$TMP/annotated.md" 'criterion=portable-paths status=pass hits=0'
 
-{ good_plan; printf '\nSee https://example.com/a and ~/.local/share/chezmoi and $HOME/src.\n'; } >"$TMP/portable.md"
+{
+  good_plan
+  printf '\nSee https://example.com/a and ~/.local/share/chezmoi and $HOME/src.\n'
+} >"$TMP/portable.md"
 run "URLs and portable forms do not trip the path check" 0 "$TMP/portable.md" 'criterion=portable-paths status=pass'
 
-{ good_plan; printf '\n```markdown\n### Phase 9: quoted template\n```\n'; } >"$TMP/fenced.md"
+{
+  good_plan
+  printf '\n```markdown\n### Phase 9: quoted template\n```\n'
+} >"$TMP/fenced.md"
 run "a phase heading inside a code fence is not counted" 0 "$TMP/fenced.md" '^phases=3 status=ok$'
 
-{ good_plan; printf '\nThe folders %s and %s are repo paths.\n' "Domain/Us""ers/User.cs" "src/ho""me/index.ts"; } >"$TMP/repodirs.md"
+{
+  good_plan
+  printf '\nThe folders %s and %s are repo paths.\n' "Domain/Us""ers/User.cs" "src/ho""me/index.ts"
+} >"$TMP/repodirs.md"
 run "repo folders named Users and home mid-path pass portable-paths" 0 "$TMP/repodirs.md" 'criterion=portable-paths status=pass hits=0'
 
 U_ROOT="/Us""ers/alice/x"
@@ -206,13 +233,22 @@ run "a nested three-backtick fence adds no phantom phase and no false sanity pas
 out="$(bash "$SUT" "$TMP/nested.md" 2>&1)"
 if grep -q 'Phase-9\|Phase-8' <<<"$out"; then fail "nested fence content leaked into a criterion"; else pass "nested fence content is not graded"; fi
 
-{ good_plan; printf '\n~~~~\n~~~\n### Phase 7: quoted\n~~~\n### Phase 6: quoted\n~~~~\n'; } >"$TMP/nestedtilde.md"
+{
+  good_plan
+  printf '\n~~~~\n~~~\n### Phase 7: quoted\n~~~\n### Phase 6: quoted\n~~~~\n'
+} >"$TMP/nestedtilde.md"
 run "a nested tilde fence stays inside its longer outer fence" 0 "$TMP/nestedtilde.md" '^phases=3 status=ok$'
 
-{ good_plan; printf '\n```\n~~~\n### Phase 5: quoted\n```\n'; } >"$TMP/mixedfence.md"
+{
+  good_plan
+  printf '\n```\n~~~\n### Phase 5: quoted\n```\n'
+} >"$TMP/mixedfence.md"
 run "a tilde line does not close a backtick fence" 0 "$TMP/mixedfence.md" '^phases=3 status=ok$'
 
-{ good_plan; printf '\n```\n```markdown\n### Phase 4: quoted\n```\n'; } >"$TMP/infostring.md"
+{
+  good_plan
+  printf '\n```\n```markdown\n### Phase 4: quoted\n```\n'
+} >"$TMP/infostring.md"
 run "a fence with an info string does not close an open fence" 0 "$TMP/infostring.md" '^phases=3 status=ok$'
 
 with_approval() { good_plan | sed "s|^Sequential\.\$|Approval: $1\nSequential.|"; }
@@ -248,7 +284,10 @@ approval_run "the template placeholder fails" 1 "$TMP/ap-template.md" '^criterio
 with_approval 'TBD' >"$TMP/ap-tbd.md"
 approval_run "a TBD value fails" 1 "$TMP/ap-tbd.md" '^criterion=approval status=fail'
 
-{ good_plan; printf '\n```\nApproval: approved by Kyle on 2026-09-29\n```\n'; } >"$TMP/ap-fenced.md"
+{
+  good_plan
+  printf '\n```\nApproval: approved by Kyle on 2026-09-29\n```\n'
+} >"$TMP/ap-fenced.md"
 approval_run "an Approval line inside a code fence does not count" 1 "$TMP/ap-fenced.md" '^criterion=approval status=fail'
 
 run "a plan with no declaration passes planned-breakage" 0 "$TMP/good.md" '^criterion=planned-breakage status=pass declarations=0$'
@@ -267,7 +306,10 @@ good_plan | sed 's/^### Phase 1:/### Phase I:/; s/^### Phase 2:/### Phase 2.5:/;
 - **Planned breakage:** build red until Phase 3a for src/loader/: stubs land before callers' >"$TMP/pb-ids.md"
 run "until Phase 3a compares by heading order, not by number" 0 "$TMP/pb-ids.md" '^criterion=planned-breakage status=pass declarations=1$'
 
-{ good_plan; printf '\n```markdown\n**Planned breakage:** compile red until Phase 9 for x: quoted\n```\n'; } >"$TMP/pb-fenced.md"
+{
+  good_plan
+  printf '\n```markdown\n**Planned breakage:** compile red until Phase 9 for x: quoted\n```\n'
+} >"$TMP/pb-fenced.md"
 run "a declaration inside a code fence is ignored" 0 "$TMP/pb-fenced.md" '^criterion=planned-breakage status=pass declarations=0$'
 
 declare_in 1 '- **Planned breakage:** compile red until Phase 2 for src/: unknown kind' >"$TMP/pb-kind.md"
@@ -341,7 +383,10 @@ run "a Satisfies line outside a phase maps nothing" 1 "$TMP/ac-outside.md" 'unma
 traced_plan | sed 's/^- AC1: /- [ ] **AC1:** /; s/^\*\*Satisfies:\*\* AC1$/**Satisfies:** AC10, AC1/; s/(AC1)$/(AC1, AC10)/' | sed 's/^- AC2: .*$/&\n- AC10: a tenth criterion/' >"$TMP/ac-forms.md"
 run "a checkbox or bold id maps, and AC10 is not AC1" 0 "$TMP/ac-forms.md" '^criterion=criteria status=pass ids=3 mapped=3$'
 
-{ traced_plan; printf '\n```markdown\n### Acceptance criteria\n- AC9: quoted\n```\n'; } >"$TMP/ac-fenced.md"
+{
+  traced_plan
+  printf '\n```markdown\n### Acceptance criteria\n- AC9: quoted\n```\n'
+} >"$TMP/ac-fenced.md"
 run "a criterion inside a code fence is not graded" 0 "$TMP/ac-fenced.md" '^criterion=criteria status=pass ids=2 mapped=2$'
 
 run "a valid behavior list passes" 0 "$TMP/ac-traced.md" '^criterion=behaviors status=pass behaviors=2 ids=2$'

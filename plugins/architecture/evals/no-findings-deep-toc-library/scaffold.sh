@@ -6,7 +6,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 mkdir -p src test
 
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 {
   "name": "md-toc",
   "version": "1.4.0",
@@ -17,7 +17,7 @@ cat > package.json <<'JSON'
 }
 JSON
 
-cat > src/index.js <<'JS'
+cat >src/index.js <<'JS'
 import { parseHeadings } from './parse.js';
 import { createSlugger } from './slug.js';
 import { nest, render } from './tree.js';
@@ -37,7 +37,7 @@ export function buildToc(markdown, { minDepth = 1, maxDepth = 3, bullet = '-' } 
 }
 JS
 
-cat > src/parse.js <<'JS'
+cat >src/parse.js <<'JS'
 const ATX = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
 const FENCE = /^(```|~~~)/;
 
@@ -74,7 +74,7 @@ function stripInline(text) {
 }
 JS
 
-cat > src/slug.js <<'JS'
+cat >src/slug.js <<'JS'
 export function createSlugger() {
   const seen = new Map();
   return (text) => {
@@ -92,7 +92,7 @@ export function createSlugger() {
 }
 JS
 
-cat > src/tree.js <<'JS'
+cat >src/tree.js <<'JS'
 export function nest(headings) {
   const root = { depth: 0, children: [] };
   const stack = [root];
@@ -114,7 +114,7 @@ export function render(nodes, bullet, indent = '') {
 }
 JS
 
-cat > test/toc.test.js <<'JS'
+cat >test/toc.test.js <<'JS'
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildToc } from '../src/index.js';
@@ -144,7 +144,7 @@ test('inline code and links are stripped from the text', () => {
 });
 JS
 
-cat > README.md <<'MD'
+cat >README.md <<'MD'
 # md-toc
 
 `buildToc(markdown, { minDepth, maxDepth, bullet })` returns a Markdown table of contents.

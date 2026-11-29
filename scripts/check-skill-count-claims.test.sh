@@ -260,7 +260,7 @@ fixture_tree::build CLEAN --sut "$SUT_SRC" --plugins
 mkdir -p "$CLEAN/plugins/solo/skills/only"
 printf -- '---\nname: only\n---\n' >"$CLEAN/plugins/solo/skills/only/SKILL.md"
 printf 'No counts here.\n' >"$CLEAN/plugins/solo/README.md"
-out="$( (cd "$CLEAN" && bash "$CLEAN/scripts/check-skill-count-claims.sh" 2>&1))"
+out="$( (cd "$CLEAN" && bash "$CLEAN/scripts/check-skill-count-claims.sh" 2>&1) )"
 if grep -q 'No skill-count claims found' <<<"$out"; then
   ok "a tree with no claims says so"
 else

@@ -18,23 +18,23 @@ EOF
 NOTES=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --notes)
-    if [[ $# -lt 2 ]]; then
-      echo "ERROR: --notes needs a file" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --notes)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --notes needs a file" >&2
+        exit 2
+      fi
+      NOTES="$2"
+      shift 2
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
       exit 2
-    fi
-    NOTES="$2"
-    shift 2
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 

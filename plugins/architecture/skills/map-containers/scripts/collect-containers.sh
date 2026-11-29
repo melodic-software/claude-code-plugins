@@ -68,14 +68,14 @@ normalize_inside() {
   segs=($raw)
   for seg in "${segs[@]}"; do
     case "$seg" in
-    '' | '.') continue ;;
-    '..')
-      if [[ ${#out[@]} -eq 0 ]]; then
-        return 1
-      fi
-      unset 'out[${#out[@]}-1]'
-      ;;
-    *) out+=("$seg") ;;
+      '' | '.') continue ;;
+      '..')
+        if [[ ${#out[@]} -eq 0 ]]; then
+          return 1
+        fi
+        unset 'out[${#out[@]}-1]'
+        ;;
+      *) out+=("$seg") ;;
     esac
   done
   joined="${out[*]-}"
@@ -91,18 +91,56 @@ generated_on=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h) usage; exit 0 ;;
-  --repo) [[ $# -ge 2 ]] || die "--repo needs a path" 2; repo="$2"; shift 2 ;;
-  --repo=*) repo="${1#--repo=}"; shift ;;
-  --out) [[ $# -ge 2 ]] || die "--out needs a path" 2; out_file="$2"; shift 2 ;;
-  --out=*) out_file="${1#--out=}"; shift ;;
-  --focal) [[ $# -ge 2 ]] || die "--focal needs a name" 2; focal="$2"; shift 2 ;;
-  --focal=*) focal="${1#--focal=}"; shift ;;
-  --graph) [[ $# -ge 2 ]] || die "--graph needs a path" 2; graph_file="$2"; shift 2 ;;
-  --graph=*) graph_file="${1#--graph=}"; shift ;;
-  --generated-on) [[ $# -ge 2 ]] || die "--generated-on needs a date" 2; generated_on="$2"; shift 2 ;;
-  --generated-on=*) generated_on="${1#--generated-on=}"; shift ;;
-  *) die "unknown argument: $1" 2 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --repo=*)
+      repo="${1#--repo=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --out=*)
+      out_file="${1#--out=}"
+      shift
+      ;;
+    --focal)
+      [[ $# -ge 2 ]] || die "--focal needs a name" 2
+      focal="$2"
+      shift 2
+      ;;
+    --focal=*)
+      focal="${1#--focal=}"
+      shift
+      ;;
+    --graph)
+      [[ $# -ge 2 ]] || die "--graph needs a path" 2
+      graph_file="$2"
+      shift 2
+      ;;
+    --graph=*)
+      graph_file="${1#--graph=}"
+      shift
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --generated-on=*)
+      generated_on="${1#--generated-on=}"
+      shift
+      ;;
+    *) die "unknown argument: $1" 2 ;;
   esac
 done
 
@@ -167,9 +205,9 @@ sdk_is() {
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -n "$rel" ]] || continue
   case "$rel" in
-  */obj/* | */bin/*) continue ;;
-  *.csproj | *.fsproj | *.vbproj) ;;
-  *) continue ;;
+    */obj/* | */bin/*) continue ;;
+    *.csproj | *.fsproj | *.vbproj) ;;
+    *) continue ;;
   esac
   printf '%s\n' "$rel" >>"$all_proj"
 done <"$files_list"
@@ -241,8 +279,8 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   if [[ "$candidate" -eq 1 ]]; then
     while IFS= read -r src || [[ -n "$src" ]]; do
       case "$src" in
-      *.cs | *.fs | *.vb) ;;
-      *) continue ;;
+        *.cs | *.fs | *.vb) ;;
+        *) continue ;;
       esac
       if [[ -n "$dir" ]]; then
         [[ "$src" == "$dir"/* ]] || continue
@@ -276,11 +314,11 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   fi
   [[ -n "$kind" ]] || continue
   case "$kind" in
-  web | api) tech_base="ASP.NET Core" ;;
-  worker) tech_base=".NET Worker" ;;
-  function) tech_base="Azure Functions" ;;
-  cli) tech_base=".NET" ;;
-  *) tech_base="unknown" ;;
+    web | api) tech_base="ASP.NET Core" ;;
+    worker) tech_base=".NET Worker" ;;
+    function) tech_base="Azure Functions" ;;
+    cli) tech_base=".NET" ;;
+    *) tech_base="unknown" ;;
   esac
   if [[ -n "$tfm" && "$tech_base" != "unknown" ]]; then
     technology="$tech_base ($tfm)"
@@ -333,8 +371,8 @@ else
     while IFS=$'\t' read -r ref_kind include decl; do
       [[ "$ref_kind" == "project" && -n "$include" ]] || continue
       case "$include" in
-      *'*'* | *'?'* | /* | [A-Za-z]:*) continue ;;
-      *) ;;
+        *'*'* | *'?'* | /* | [A-Za-z]:*) continue ;;
+        *) ;;
       esac
       if [[ -n "$dir" ]]; then
         joined="$dir/${include//\\//}"
@@ -376,8 +414,8 @@ done <"$queue"
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   base="$(basename "$rel")"
   case "$base" in
-  Dockerfile | *.Dockerfile) ;;
-  *) continue ;;
+    Dockerfile | *.Dockerfile) ;;
+    *) continue ;;
   esac
   abs="$root/$rel"
   [[ -f "$abs" && ! -L "$abs" ]] || continue
@@ -430,8 +468,8 @@ done <"$files_list"
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   base="$(basename "$rel")"
   case "$base" in
-  docker-compose.yml | docker-compose.yaml | compose.yml | compose.yaml) ;;
-  *) continue ;;
+    docker-compose.yml | docker-compose.yaml | compose.yml | compose.yaml) ;;
+    *) continue ;;
   esac
   abs="$root/$rel"
   [[ -f "$abs" && ! -L "$abs" ]] || continue
@@ -522,11 +560,11 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     leaf="${leaf%%:*}"
     leaf="${leaf##*/}"
     case "$leaf" in
-    postgres | mysql | mariadb | mssql | mongo | mongodb) store_kind="sql" ;;
-    redis) store_kind="cache" ;;
-    elasticsearch | opensearch) store_kind="search" ;;
-    rabbitmq | nats | kafka) store_kind="broker" ;;
-    *) store_kind="" ;;
+      postgres | mysql | mariadb | mssql | mongo | mongodb) store_kind="sql" ;;
+      redis) store_kind="cache" ;;
+      elasticsearch | opensearch) store_kind="search" ;;
+      rabbitmq | nats | kafka) store_kind="broker" ;;
+      *) store_kind="" ;;
     esac
     if [[ -n "$store_kind" ]]; then
       printf '%s\t%s\t%s\t%s\t%s\t%s\n' "store:image:$rel:$svc" "$svc" "store" "${image:-unknown}" "$store_kind" "$rel: image ${image:-unknown}" >>"$extras"
@@ -545,10 +583,10 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   base="$(basename "$rel")"
   is_family_record "$base" && continue
   case "$base" in
-  package.json | package-lock.json | npm-shrinkwrap.json)
-    continue
-    ;;
-  *) ;;
+    package.json | package-lock.json | npm-shrinkwrap.json)
+      continue
+      ;;
+    *) ;;
   esac
   bytes="$(wc -c <"$abs" | tr -d ' ')"
   [[ "$bytes" -le 524288 ]] || continue
@@ -623,34 +661,34 @@ bind_deployable() {
 store_technology() {
   local kind="$1" host="$2" scheme="$3"
   case "$kind" in
-  sql)
-    case "$host" in
-    *.database.windows.net) printf 'Azure SQL' ;;
-    *) printf '%s' "${scheme:-unknown}" ;;
-    esac
-    ;;
-  broker)
-    case "$host" in
-    *.servicebus.windows.net) printf 'Azure Service Bus' ;;
-    *) printf 'message broker' ;;
-    esac
-    ;;
-  cache)
-    case "$host" in
-    *redis*) printf 'Redis' ;;
-    *) printf 'cache' ;;
-    esac
-    ;;
-  storage) printf 'Azure Blob Storage' ;;
-  search)
-    case "$host" in
-    *.search.windows.net) printf 'Azure AI Search' ;;
-    *.es.amazonaws.com | *.aoss.amazonaws.com) printf 'OpenSearch' ;;
-    *.elastic-cloud.com | *.found.io) printf 'Elasticsearch' ;;
+    sql)
+      case "$host" in
+        *.database.windows.net) printf 'Azure SQL' ;;
+        *) printf '%s' "${scheme:-unknown}" ;;
+      esac
+      ;;
+    broker)
+      case "$host" in
+        *.servicebus.windows.net) printf 'Azure Service Bus' ;;
+        *) printf 'message broker' ;;
+      esac
+      ;;
+    cache)
+      case "$host" in
+        *redis*) printf 'Redis' ;;
+        *) printf 'cache' ;;
+      esac
+      ;;
+    storage) printf 'Azure Blob Storage' ;;
+    search)
+      case "$host" in
+        *.search.windows.net) printf 'Azure AI Search' ;;
+        *.es.amazonaws.com | *.aoss.amazonaws.com) printf 'OpenSearch' ;;
+        *.elastic-cloud.com | *.found.io) printf 'Elasticsearch' ;;
+        *) printf 'unknown' ;;
+      esac
+      ;;
     *) printf 'unknown' ;;
-    esac
-    ;;
-  *) printf 'unknown' ;;
   esac
 }
 
@@ -726,7 +764,7 @@ if [[ -s "$endpoints" ]]; then
           for (i = 1; i <= n; i++) if (p[i] == (port == "" ? (scheme == "https" ? 443 : 80) : port)) ok = 1
           if (ok) printf "%s\t%s\n", $2, $4
         }' "$svcmap"
-      if [[ ( "$host" == localhost || "$host" == 127.0.0.1 ) && -s "$listen.map" ]]; then
+      if [[ ("$host" == localhost || "$host" == 127.0.0.1) && -s "$listen.map" ]]; then
         awk -F'\t' -v port="$port" 'port != "" && $2 == port { printf "%s\t%s\n", $1, $3 }' "$listen.map"
       fi
     )"

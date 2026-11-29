@@ -1,3 +1,8 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { parseOutcomeMarker } from "../work-resolve-issue/report-outcome.mjs";
 import { escalationActivity, escalationRoute, STOP_RESOLVED } from "../pr-unblock/escalation-routes.mjs";
 import { HOLD_LANES, holdJob, parseBudget, parseHold, POST_MERGE_UNREADABLE_SWEEPS, STALLED_HOURS, SWEEP_MAX_AGE_MINUTES } from "./signals.mjs";
@@ -49,7 +54,19 @@ const restComment = (node) => ({
   html_url: node.url,
 });
 const attempted = (run) => !(run.conclusion === "neutral" && String(run.output?.title ?? "").startsWith("Skipped:"));
-export const AUDIT_WORKFLOWS = ["maintenance-audit-test-selection", "maintenance-file-upstream-drift-issues"];
+const WORKFLOWS_DIR = fileURLToPath(new URL("../../workflows/", import.meta.url));
+const MAIN_CHECKS_WORKFLOW = "pr-require-checks";
+
+export function scheduledWorkflows(dir = WORKFLOWS_DIR) {
+  const { parse } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
+  return readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .filter((name) => {
+      const schedule = parse(readFileSync(join(dir, name), "utf8"))?.on?.schedule;
+      return Array.isArray(schedule) && schedule.length > 0;
+    })
+    .sort();
+}
 const SKIP_FAILED_EVENTS = new Set(["pull_request", "merge_group"]);
 const SKIP_FAILED_PATHS = new Set([".github/workflows/pr-require-checks.yml", ".github/workflows/pr-test-platforms.yml"]);
 const QUEUE_BRANCH = /^gh-readonly-queue\/[^/]+\/pr-(\d+)-[0-9a-f]+$/;
@@ -144,7 +161,7 @@ export function parseHeldCarry(text, repo) {
   return { runs: held.runs, from: held.from, through: held.through, scanned };
 }
 
-export async function collect({ get, graphql, getStatus, readArtifact, repo, now, windowStart, agentIdentity, ownRate = null, carriedJobs = new Map(), holds = null }) {
+export async function collect({ get, graphql, getStatus, readArtifact, repo, now, windowStart, agentIdentity, ownRate = null, carriedJobs = new Map(), holds = null, workflowsDir = WORKFLOWS_DIR }) {
   const gaps = [];
   const jobsMemo = new Map();
   const annotationsMemo = new Map();
@@ -355,7 +372,7 @@ export async function collect({ get, graphql, getStatus, readArtifact, repo, now
 
   await source("main full run", async () => {
     const runs = (
-      await get(`/repos/${repo}/actions/workflows/pr-require-checks.yml/runs?branch=main&status=completed&created=<=${iso(now)}&per_page=20`)
+      await get(`/repos/${repo}/actions/workflows/${MAIN_CHECKS_WORKFLOW}.yml/runs?branch=main&status=completed&created=<=${iso(now)}&per_page=20`)
     ).workflow_runs;
     const run = runs.find(
       (r) => ["workflow_dispatch", "schedule"].includes(r.event) && !["cancelled", "skipped"].includes(r.conclusion),
@@ -751,15 +768,21 @@ export async function collect({ get, graphql, getStatus, readArtifact, repo, now
 
   await source("audits", async () => {
     data.audits = [];
-    for (const workflow of AUDIT_WORKFLOWS) {
+    for (const file of scheduledWorkflows(workflowsDir)) {
+      const workflow = file.replace(/\.ya?ml$/, "");
+      if (workflow === MAIN_CHECKS_WORKFLOW) continue;
       const [run] = (
-        await get(`/repos/${repo}/actions/workflows/${workflow}.yml/runs?event=schedule&status=completed&created=<=${iso(now)}&per_page=1`)
+        await get(`/repos/${repo}/actions/workflows/${file}/runs?event=schedule&status=completed&created=<=${iso(now)}&per_page=1`)
       ).workflow_runs;
       if (!run) continue;
-      const failed = run.conclusion === "failure" ? failedJobs(await jobsOf(run)).map((j) => j.name) : [];
+      const jobs = ["failure", "timed_out"].includes(run.conclusion) ? failedJobs(await jobsOf(run)) : [];
+      const failures = [];
+      for (const job of jobs.slice(0, LIMITS.failedJobsPerRun)) {
+        for (const a of await annotationsOf(job.id)) if (a.annotation_level === "failure") failures.push(`${job.name}: ${a.message}`);
+      }
       data.audits.push({
         workflow,
-        run: { id: run.id, url: run.html_url, conclusion: run.conclusion, createdAt: run.created_at, failedJobs: failed },
+        run: { id: run.id, url: run.html_url, conclusion: run.conclusion, createdAt: run.created_at, failedJobs: jobs.map((j) => j.name), failures },
       });
     }
   });

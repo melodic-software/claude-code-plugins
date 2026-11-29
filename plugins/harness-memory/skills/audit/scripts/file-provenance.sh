@@ -23,16 +23,16 @@ quiet=0
 target=""
 while (($# > 0)); do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --synced) quiet=1 ;;
-  -*)
-    usage >&2
-    exit 2
-    ;;
-  *) target="$1" ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --synced) quiet=1 ;;
+    -*)
+      usage >&2
+      exit 2
+      ;;
+    *) target="$1" ;;
   esac
   shift
 done

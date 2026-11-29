@@ -181,8 +181,8 @@ mkdir -p "$TREND_DIR"
 out="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --all "$CLUSTER" --registry "$CLUSTER_REGISTRY")"
 assert_eq "the first persisted run exits 0" 0 "$?"
 case "$out" in
-*"Clone trend"*) fail "with no earlier document no trend line is printed" "no Clone trend line" "$out" ;;
-*) pass "with no earlier document no trend line is printed" ;;
+  *"Clone trend"*) fail "with no earlier document no trend line is printed" "no Clone trend line" "$out" ;;
+  *) pass "with no earlier document no trend line is printed" ;;
 esac
 json="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all "$CLUSTER")"
 assert_eq "the JSON run after one persisted document exits 0" 0 "$?"
@@ -223,8 +223,8 @@ out="$(trend_run "$dir")"
 assert_contains "a multi-line generated_at is passed over for the older report" "$out" \
   "Clone trend: 1 clone class(es) now, 3 in the previous run (2026-10-01T08:00:00Z)"
 case "$out" in
-*"Forged line"*) fail "a forged generated_at never reaches the report" "no Forged line" "$out" ;;
-*) pass "a forged generated_at never reaches the report" ;;
+  *"Forged line"*) fail "a forged generated_at never reaches the report" "no Forged line" "$out" ;;
+  *) pass "a forged generated_at never reaches the report" ;;
 esac
 
 dir="$(trend_dir negative)"
@@ -277,8 +277,8 @@ out="$(trend_run "$dir")"
 assert_contains "a count above the cap is passed over for the older report" "$out" \
   "Clone trend: 1 clone class(es) now, 3 in the previous run"
 case "$out" in
-*1000000000001*) fail "a count above the cap never reaches the report" "no 1000000000001" "$out" ;;
-*) pass "a count above the cap never reaches the report" ;;
+  *1000000000001*) fail "a count above the cap never reaches the report" "no 1000000000001" "$out" ;;
+  *) pass "a count above the cap never reaches the report" ;;
 esac
 
 dir="$(trend_dir grown)"

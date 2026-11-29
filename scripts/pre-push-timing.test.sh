@@ -106,11 +106,11 @@ else
 fi
 
 case "$(uname -s 2>/dev/null)" in
-MINGW* | MSYS* | CYGWIN*)
-  test_harness::report
-  exit
-  ;;
-*) ;;
+  MINGW* | MSYS* | CYGWIN*)
+    test_harness::report
+    exit
+    ;;
+  *) ;;
 esac
 
 slow="$(mktemp "$f/.git/slow.XXXXXX")"

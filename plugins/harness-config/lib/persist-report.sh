@@ -60,34 +60,34 @@ REPORT=""
 ROOT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --plugin-data)
-    require_opt_value "$PROG" "$@"
-    PLUGIN_DATA="$2"
-    shift 2
-    ;;
-  --component)
-    require_opt_value "$PROG" "$@"
-    COMPONENT="$2"
-    shift 2
-    ;;
-  --report)
-    require_opt_value "$PROG" "$@"
-    REPORT="$2"
-    shift 2
-    ;;
-  --root)
-    require_opt_value "$PROG" "$@"
-    ROOT="$2"
-    shift 2
-    ;;
-  *)
-    usage >&2
-    die "unknown argument: $1"
-    ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --plugin-data)
+      require_opt_value "$PROG" "$@"
+      PLUGIN_DATA="$2"
+      shift 2
+      ;;
+    --component)
+      require_opt_value "$PROG" "$@"
+      COMPONENT="$2"
+      shift 2
+      ;;
+    --report)
+      require_opt_value "$PROG" "$@"
+      REPORT="$2"
+      shift 2
+      ;;
+    --root)
+      require_opt_value "$PROG" "$@"
+      ROOT="$2"
+      shift 2
+      ;;
+    *)
+      usage >&2
+      die "unknown argument: $1"
+      ;;
   esac
 done
 
@@ -95,12 +95,12 @@ if [[ -z "$PLUGIN_DATA" ]]; then
   die "--plugin-data is required: \${CLAUDE_PLUGIN_DATA} is not exported to the Bash tool, so pass the path substituted into the skill text"
 fi
 case "$PLUGIN_DATA" in
-/* | ?:[\\/]*) : ;;
-*) die "--plugin-data must be an absolute path: $PLUGIN_DATA" ;;
+  /* | ?:[\\/]*) : ;;
+  *) die "--plugin-data must be an absolute path: $PLUGIN_DATA" ;;
 esac
 case "$PLUGIN_DATA" in
-*[/\\].. | *[/\\]..[/\\]*) die "--plugin-data must not contain a '..' path component: $PLUGIN_DATA" ;;
-*) : ;;
+  *[/\\].. | *[/\\]..[/\\]*) die "--plugin-data must not contain a '..' path component: $PLUGIN_DATA" ;;
+  *) : ;;
 esac
 
 if [[ -z "$COMPONENT" ]]; then
@@ -110,8 +110,8 @@ if [[ ! "$COMPONENT" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
   die "--component must be a plain path segment matching [A-Za-z0-9][A-Za-z0-9_.-]*: $COMPONENT"
 fi
 case "$COMPONENT" in
-*..*) die "--component must not contain '..': $COMPONENT" ;;
-*) : ;;
+  *..*) die "--component must not contain '..': $COMPONENT" ;;
+  *) : ;;
 esac
 
 if [[ -z "$REPORT" ]]; then

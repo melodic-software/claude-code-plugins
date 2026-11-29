@@ -19,16 +19,16 @@ fail() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3
   actual: $2" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "unexpected substring: $3
+    *"$3"*) fail "$1" "unexpected substring: $3
   actual: $2" ;;
-  *) pass "$1" ;;
+    *) pass "$1" ;;
   esac
 }
 assert_equals() {

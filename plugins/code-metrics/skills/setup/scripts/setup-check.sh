@@ -31,38 +31,38 @@ HOME_DIR="${CODE_METRICS_HOME:-${HOME:-/}}"
 USER_OPTION="${CODE_METRICS_USER_FILE:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --repo-root)
-    [[ $# -ge 2 ]] || {
-      echo "setup-check.sh: --repo-root needs a value" >&2
+    --repo-root)
+      [[ $# -ge 2 ]] || {
+        echo "setup-check.sh: --repo-root needs a value" >&2
+        exit 2
+      }
+      REPO_ROOT="$2"
+      shift 2
+      ;;
+    --home)
+      [[ $# -ge 2 ]] || {
+        echo "setup-check.sh: --home needs a value" >&2
+        exit 2
+      }
+      HOME_DIR="$2"
+      shift 2
+      ;;
+    --user-file)
+      [[ $# -ge 2 ]] || {
+        echo "setup-check.sh: --user-file needs a value" >&2
+        exit 2
+      }
+      USER_OPTION="$2"
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "setup-check.sh: unknown argument $1" >&2
       exit 2
-    }
-    REPO_ROOT="$2"
-    shift 2
-    ;;
-  --home)
-    [[ $# -ge 2 ]] || {
-      echo "setup-check.sh: --home needs a value" >&2
-      exit 2
-    }
-    HOME_DIR="$2"
-    shift 2
-    ;;
-  --user-file)
-    [[ $# -ge 2 ]] || {
-      echo "setup-check.sh: --user-file needs a value" >&2
-      exit 2
-    }
-    USER_OPTION="$2"
-    shift 2
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "setup-check.sh: unknown argument $1" >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 if [[ -z "$REPO_ROOT" ]]; then
@@ -98,8 +98,8 @@ check_layer() {
     return
   fi
   case "$tracked" in
-  yes | no) ;;
-  *) return 0 ;;
+    yes | no) ;;
+    *) return 0 ;;
   esac
   git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
   local rel ignore
@@ -201,18 +201,18 @@ for i in "${!ecos[@]}"; do
     continue
   fi
   case "${statuses[$i]:-unknown}" in
-  invalid)
-    row WARN "ecosystem ${eco##*/}" "parses, but its file name gives language id $language, which is not lowercase kebab-case, so no language can read it; rename the file to a lowercase kebab-case language id to use it"
-    ;;
-  listed)
-    row PASS "ecosystem ${eco##*/}" "parses; its globs and enabled key are honored for language detection"
-    ;;
-  unlisted)
-    row WARN "ecosystem ${eco##*/}" "parses, but no layer lists language $language under languages, so it is not used for language detection; add a languages.$language entry to a layer to use it"
-    ;;
-  *)
-    row WARN "ecosystem ${eco##*/}" "parses; whether language $language reads it is unknown because the configuration did not resolve (see the config row)"
-    ;;
+    invalid)
+      row WARN "ecosystem ${eco##*/}" "parses, but its file name gives language id $language, which is not lowercase kebab-case, so no language can read it; rename the file to a lowercase kebab-case language id to use it"
+      ;;
+    listed)
+      row PASS "ecosystem ${eco##*/}" "parses; its globs and enabled key are honored for language detection"
+      ;;
+    unlisted)
+      row WARN "ecosystem ${eco##*/}" "parses, but no layer lists language $language under languages, so it is not used for language detection; add a languages.$language entry to a layer to use it"
+      ;;
+    *)
+      row WARN "ecosystem ${eco##*/}" "parses; whether language $language reads it is unknown because the configuration did not resolve (see the config row)"
+      ;;
   esac
 done
 
@@ -244,13 +244,13 @@ fixture_files() {
     return 0
   fi
   case "$1" in
-  typescript) echo cm-sample.ts ;;
-  python) echo cm_sample.py ;;
-  bash) echo cm-sample.sh ;;
-  go) echo cm-sample.go ;;
-  dotnet) echo CmSample.cs ;;
-  other) echo cm-notes.md ;;
-  *) ;;
+    typescript) echo cm-sample.ts ;;
+    python) echo cm_sample.py ;;
+    bash) echo cm-sample.sh ;;
+    go) echo cm-sample.go ;;
+    dotnet) echo CmSample.cs ;;
+    other) echo cm-notes.md ;;
+    *) ;;
   esac
 }
 

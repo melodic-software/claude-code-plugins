@@ -36,12 +36,12 @@ for file in plugins/*/hooks/hooks.json; do
     continue
   fi
   case "$verdict" in
-  ok) ;;
-  missing) flag "$file" "no top-level \"description\"; add a one-sentence label for what this plugin's hooks do and on which events" ;;
-  notstring) flag "$file" "top-level \"description\" is not a string" ;;
-  blank) flag "$file" "top-level \"description\" is blank" ;;
-  multiline) flag "$file" "top-level \"description\" spans more than one line; keep it to one sentence" ;;
-  *) flag "$file" "unexpected verdict \"$verdict\"" ;;
+    ok) ;;
+    missing) flag "$file" "no top-level \"description\"; add a one-sentence label for what this plugin's hooks do and on which events" ;;
+    notstring) flag "$file" "top-level \"description\" is not a string" ;;
+    blank) flag "$file" "top-level \"description\" is blank" ;;
+    multiline) flag "$file" "top-level \"description\" spans more than one line; keep it to one sentence" ;;
+    *) flag "$file" "unexpected verdict \"$verdict\"" ;;
   esac
 done
 

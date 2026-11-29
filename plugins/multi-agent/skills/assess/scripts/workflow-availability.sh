@@ -5,18 +5,18 @@ ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
 USER_HOME_DIR="${HOME:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --root | --home)
-    [[ $# -gt 1 ]] || {
-      echo "workflow-availability: $1 needs a directory" >&2
+    --root | --home)
+      [[ $# -gt 1 ]] || {
+        echo "workflow-availability: $1 needs a directory" >&2
+        exit 2
+      }
+      [[ "$1" == --root ]] && ROOT="$2" || USER_HOME_DIR="$2"
+      shift
+      ;;
+    *)
+      echo "workflow-availability: unknown argument '$1'" >&2
       exit 2
-    }
-    [[ "$1" == --root ]] && ROOT="$2" || USER_HOME_DIR="$2"
-    shift
-    ;;
-  *)
-    echo "workflow-availability: unknown argument '$1'" >&2
-    exit 2
-    ;;
+      ;;
   esac
   shift
 done

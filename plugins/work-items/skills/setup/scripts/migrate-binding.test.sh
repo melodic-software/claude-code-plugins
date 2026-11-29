@@ -27,8 +27,8 @@ assert_eq() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: $3, actual: $2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: $3, actual: $2" ;;
   esac
 }
 assert_same_file() {

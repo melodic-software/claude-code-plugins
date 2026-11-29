@@ -35,26 +35,26 @@ BASE_REF=""
 HARVEST=0
 while (($#)); do
   case "$1" in
-  --corpus)
-    [[ -n "${2-}" ]] || usage
-    CORPUS=$2
-    shift 2
-    ;;
-  --jobs)
-    [[ "${2-}" =~ ^[1-9][0-9]*$ ]] || usage
-    JOBS=$2
-    shift 2
-    ;;
-  --harvest)
-    HARVEST=1
-    shift
-    ;;
-  -*) usage ;;
-  *)
-    [[ -z "$BASE_REF" ]] || usage
-    BASE_REF=$1
-    shift
-    ;;
+    --corpus)
+      [[ -n "${2-}" ]] || usage
+      CORPUS=$2
+      shift 2
+      ;;
+    --jobs)
+      [[ "${2-}" =~ ^[1-9][0-9]*$ ]] || usage
+      JOBS=$2
+      shift 2
+      ;;
+    --harvest)
+      HARVEST=1
+      shift
+      ;;
+    -*) usage ;;
+    *)
+      [[ -z "$BASE_REF" ]] || usage
+      BASE_REF=$1
+      shift
+      ;;
   esac
 done
 if ((HARVEST)); then
@@ -74,8 +74,8 @@ TOKENS=(dynamic-invocation launcher special-construct herestring-unbalanced here
 
 while IFS= read -r _v; do
   case "$_v" in
-  CLAUDE_PLUGIN_OPTION_* | HOOK_TELEMETRY_SINK | CLAUDE_PLUGIN_ROOT | CLAUDE_PROJECT_DIR) unset "$_v" ;;
-  *) ;;
+    CLAUDE_PLUGIN_OPTION_* | HOOK_TELEMETRY_SINK | CLAUDE_PLUGIN_ROOT | CLAUDE_PROJECT_DIR) unset "$_v" ;;
+    *) ;;
   esac
 done < <(compgen -e)
 

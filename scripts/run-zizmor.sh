@@ -7,7 +7,10 @@ candidates=(.github/zizmor.yml .github/zizmor.yaml zizmor.yml zizmor.yaml)
 config=$(mktemp) || exit 2
 found=
 if [[ -n "${BASE_SHA:-}" ]]; then
-  git cat-file -e "$BASE_SHA^{commit}" || { echo "::error::The base commit $BASE_SHA is not in the checkout."; exit 2; }
+  git cat-file -e "$BASE_SHA^{commit}" || {
+    echo "::error::The base commit $BASE_SHA is not in the checkout."
+    exit 2
+  }
   for candidate in "${candidates[@]}"; do
     if git cat-file -e "$BASE_SHA:$candidate" 2>/dev/null; then
       git show "$BASE_SHA:$candidate" >"$config" || exit 2
@@ -17,18 +20,31 @@ if [[ -n "${BASE_SHA:-}" ]]; then
   done
 else
   for candidate in "${candidates[@]}"; do
-    [[ -f "$candidate" ]] && { config=; found=$candidate; break; }
+    [[ -f "$candidate" ]] && {
+      config=
+      found=$candidate
+      break
+    }
   done
 fi
 if [[ -z "$found" && -n "${STANDARDS_DIR:-}" ]]; then
-  cp "$STANDARDS_DIR/.github/zizmor.yml" "$config" || { echo "::error::.github/zizmor.yml could not be read from the standards checkout $STANDARDS_DIR."; exit 2; }
+  cp "$STANDARDS_DIR/.github/zizmor.yml" "$config" || {
+    echo "::error::.github/zizmor.yml could not be read from the standards checkout $STANDARDS_DIR."
+    exit 2
+  }
   found=".github/zizmor.yml from the melodic-software/standards checkout"
 elif [[ -z "$found" ]]; then
   parser="${BASH_SOURCE[0]%/*}/../lib/parse-concern-value.sh"
   settings=docs/conventions/source-control.yaml
   standards=$(bash "$parser" ${BASE_SHA:+--ref "$BASE_SHA"} "$settings" standards_repository)
-  [[ "$standards" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::No standards checkout (STANDARDS_DIR) and no standards_repository in $settings${BASE_SHA:+ at $BASE_SHA}."; exit 2; }
-  gh api -H 'Accept: application/vnd.github.raw' "repos/$standards/contents/.github/zizmor.yml" >"$config" || { echo "::error::$standards .github/zizmor.yml could not be read."; exit 2; }
+  [[ "$standards" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+    echo "::error::No standards checkout (STANDARDS_DIR) and no standards_repository in $settings${BASE_SHA:+ at $BASE_SHA}."
+    exit 2
+  }
+  gh api -H 'Accept: application/vnd.github.raw' "repos/$standards/contents/.github/zizmor.yml" >"$config" || {
+    echo "::error::$standards .github/zizmor.yml could not be read."
+    exit 2
+  }
   found=".github/zizmor.yml from $standards"
 fi
 echo "zizmor config: $found"

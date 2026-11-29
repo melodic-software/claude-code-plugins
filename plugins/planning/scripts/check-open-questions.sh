@@ -397,9 +397,9 @@ die_ungradeable() {
 headings_or_die() {
   matches="$(heading_matches "$1" "$2")"
   case $? in
-  0) ;;
-  4) die_ungradeable "unterminated fenced block in: $2 (every heading after it is hidden; close the fence)" ;;
-  *) die_ungradeable "could not read the headings of: $2" ;;
+    0) ;;
+    4) die_ungradeable "unterminated fenced block in: $2 (every heading after it is hidden; close the fence)" ;;
+    *) die_ungradeable "could not read the headings of: $2" ;;
   esac
 }
 
@@ -409,45 +409,45 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/check-sweep.sh" ||
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --ledger)
-    ledger="${2-}"
-    shift 2 || die_ungradeable "--ledger needs a value"
-    ;;
-  --ledger=*)
-    ledger="${1#*=}"
-    shift
-    ;;
-  --brief)
-    brief="${2-}"
-    brief_named=1
-    shift 2 || die_ungradeable "--brief needs a value"
-    ;;
-  --brief=*)
-    brief="${1#*=}"
-    brief_named=1
-    shift
-    ;;
-  --procedure)
-    procedure_on=1
-    shift
-    ;;
-  --surface)
-    surface="${2-}"
-    surface_named=1
-    shift 2 || die_ungradeable "--surface needs a value"
-    ;;
-  --surface=*)
-    surface="${1#*=}"
-    surface_named=1
-    shift
-    ;;
-  *)
-    die_ungradeable "unknown argument: $1"
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --ledger)
+      ledger="${2-}"
+      shift 2 || die_ungradeable "--ledger needs a value"
+      ;;
+    --ledger=*)
+      ledger="${1#*=}"
+      shift
+      ;;
+    --brief)
+      brief="${2-}"
+      brief_named=1
+      shift 2 || die_ungradeable "--brief needs a value"
+      ;;
+    --brief=*)
+      brief="${1#*=}"
+      brief_named=1
+      shift
+      ;;
+    --procedure)
+      procedure_on=1
+      shift
+      ;;
+    --surface)
+      surface="${2-}"
+      surface_named=1
+      shift 2 || die_ungradeable "--surface needs a value"
+      ;;
+    --surface=*)
+      surface="${1#*=}"
+      surface_named=1
+      shift
+      ;;
+    *)
+      die_ungradeable "unknown argument: $1"
+      ;;
   esac
 done
 
@@ -519,12 +519,12 @@ row_error() { row_errors="${row_errors}line $lineno: $1"$'\n'; }
 track_id() {
   dup=0
   case "$seen_ids" in
-  *" Q$1 "*)
-    row_error "duplicate question id: Q$1"
-    dup=1
-    return
-    ;;
-  *) ;;
+    *" Q$1 "*)
+      row_error "duplicate question id: Q$1"
+      dup=1
+      return
+      ;;
+    *) ;;
   esac
   seen_ids="${seen_ids}Q$1 "
   ids_in_order="$ids_in_order$1 "
@@ -613,32 +613,32 @@ while IFS= read -r line; do
 
   shopt -s nocasematch
   case "$status_field" in
-  open | discussing) open_count=$((open_count + 1)) ;;
-  answered)
-    answered=$((answered + 1))
-    answered_ids="$answered_ids$id "
-    ;;
-  deferred)
-    deferred=$((deferred + 1))
-    deferred_ids="$deferred_ids$id "
-    ;;
-  withdrawn) withdrawn=$((withdrawn + 1)) ;;
-  superseded-by-plan) superseded=$((superseded + 1)) ;;
-  blocked)
-    blocked=$((blocked + 1))
-    deferred_ids="$deferred_ids$id "
-    ;;
-  *)
-    row_error "unknown status '$status_field' in row: $line"
-    shopt -u nocasematch
-    continue
-    ;;
+    open | discussing) open_count=$((open_count + 1)) ;;
+    answered)
+      answered=$((answered + 1))
+      answered_ids="$answered_ids$id "
+      ;;
+    deferred)
+      deferred=$((deferred + 1))
+      deferred_ids="$deferred_ids$id "
+      ;;
+    withdrawn) withdrawn=$((withdrawn + 1)) ;;
+    superseded-by-plan) superseded=$((superseded + 1)) ;;
+    blocked)
+      blocked=$((blocked + 1))
+      deferred_ids="$deferred_ids$id "
+      ;;
+    *)
+      row_error "unknown status '$status_field' in row: $line"
+      shopt -u nocasematch
+      continue
+      ;;
   esac
   case "$status_field" in
-  answered | deferred | withdrawn | blocked)
-    [[ -n "$resolution" ]] || proc_problem "$id: $status_field row has an empty resolution"
-    ;;
-  *) ;;
+    answered | deferred | withdrawn | blocked)
+      [[ -n "$resolution" ]] || proc_problem "$id: $status_field row has an empty resolution"
+      ;;
+    *) ;;
   esac
   shopt -u nocasematch
   registered=$((registered + 1))
@@ -760,10 +760,10 @@ if [[ "$brief_named" -eq 1 ]]; then
     criteria=""
     while IFS=$'\t' read -r tag text; do
       case "$tag" in
-      title) [[ -n "$page_title" ]] || page_title="$text" ;;
-      goal) goal="${goal:+$goal }$text" ;;
-      criteria) criteria="$criteria$text"$'\n' ;;
-      *) ;;
+        title) [[ -n "$page_title" ]] || page_title="$text" ;;
+        goal) goal="${goal:+$goal }$text" ;;
+        criteria) criteria="$criteria$text"$'\n' ;;
+        *) ;;
       esac
     done <<<"$(brief_fields "$brief_lo" "$brief_hi" "$brief")"
     if [[ -n "$page_title" && "$goal" == "$page_title" ]]; then
@@ -786,8 +786,8 @@ if [[ "$procedure_on" -eq 1 ]]; then
   fi
   for ((round_num = 1; round_num <= round_limit; round_num++)); do
     case "$rounds_seen" in
-    *" $round_num "*) ;;
-    *) proc_problem "round $round_num has no register row (rounds must run contiguously from 1; highest is $max_round)" ;;
+      *" $round_num "*) ;;
+      *) proc_problem "round $round_num has no register row (rounds must run contiguously from 1; highest is $max_round)" ;;
     esac
   done
 
@@ -807,10 +807,10 @@ if [[ "$procedure_on" -eq 1 ]]; then
     finish_line="$(section_lines 'goal' "$brief_lo" "$brief_hi" "$brief" | tr '[:upper:]' '[:lower:]' | sed -e 's/\*\*//g' -e 's/__//g' | sed -n 's/^[-*+] finish line:[[:space:]]*//p' | head -n 1)"
     finish_check="$(printf '%s' "$finish_line" | tr -d '`' | tr '[:upper:]' '[:lower:]')"
     case "$finish_check" in
-    '' | 'not settled yet' | 'not settled yet.')
-      proc_problem "Brief's Goal has no settled '- Finish line:' line (<merged | released | in use> — checked by <who> via <observable check>)"
-      ;;
-    *) ;;
+      '' | 'not settled yet' | 'not settled yet.')
+        proc_problem "Brief's Goal has no settled '- Finish line:' line (<merged | released | in use> — checked by <who> via <observable check>)"
+        ;;
+      *) ;;
     esac
 
     check_records

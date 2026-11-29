@@ -95,8 +95,8 @@ out="$("$SCRIPT" restore "$repo" "$base" notes.md 2>&1)"
 rc=$?
 assert_equals "shim: a name off the list exits 2" "$rc" "2"
 case "$out" in
-*notes.md*) pass "shim: the message names the rejected argument" ;;
-*) fail "shim: the message names the rejected argument" "got [$out]" ;;
+  *notes.md*) pass "shim: the message names the rejected argument" ;;
+  *) fail "shim: the message names the rejected argument" "got [$out]" ;;
 esac
 
 out="$("$SCRIPT" restore "$repo" "$base" AGENTS.md 2>&1)"
@@ -120,8 +120,8 @@ assert_equals "collide: a directory on the target exits 2" "$rc" "2"
 assert_file_is "collide: the directory's contents survive" \
   "$repo/CLAUDE.md/inner.txt" "keep me"
 case "$out" in
-*occupied*) pass "collide: the refusal names the reason it resolved" ;;
-*) fail "collide: the refusal names the reason it resolved" "got [$out]" ;;
+  *occupied*) pass "collide: the refusal names the reason it resolved" ;;
+  *) fail "collide: the refusal names the reason it resolved" "got [$out]" ;;
 esac
 rm -rf "$repo/CLAUDE.md"
 
@@ -133,16 +133,16 @@ assert_equals "collide: a non-directory ancestor exits 2" "$rc" "2"
 assert_file_is "collide: the blocking ancestor survives" \
   "$repo/.claude" "a file where the directory goes"
 case "$out" in
-*blocked-ancestor*) pass "collide: an ancestor block is named as such, not as 'present'" ;;
-*) fail "collide: an ancestor block is named as such, not as 'present'" "got [$out]" ;;
+  *blocked-ancestor*) pass "collide: an ancestor block is named as such, not as 'present'" ;;
+  *) fail "collide: an ancestor block is named as such, not as 'present'" "got [$out]" ;;
 esac
 
 out="$("$SCRIPT" restore "$repo" "$base" --all 2>&1)"
 assert_file_is "collide: --all leaves the blocking ancestor alone" \
   "$repo/.claude" "a file where the directory goes"
 case "$out" in
-*"blocked by another object"*) pass "collide: --all reports what it stepped over" ;;
-*) fail "collide: --all reports what it stepped over" "got [$out]" ;;
+  *"blocked by another object"*) pass "collide: --all reports what it stepped over" ;;
+  *) fail "collide: --all reports what it stepped over" "got [$out]" ;;
 esac
 rm -f "$repo/.claude"
 
@@ -163,8 +163,8 @@ assert_file_is "abort: the earlier name is still restored" "$repo/CLAUDE.md" "or
 assert_file_is "abort: the obstructing directory survives" \
   "$repo/AGENTS.md/inner.txt" "not an instruction file"
 case "$out" in
-*fatal:*) fail "abort: no raw git fatal reaches the operator" "got [$out]" ;;
-*) pass "abort: no raw git fatal reaches the operator" ;;
+  *fatal:*) fail "abort: no raw git fatal reaches the operator" "got [$out]" ;;
+  *) pass "abort: no raw git fatal reaches the operator" ;;
 esac
 assert_equals "abort: the index entry is dropped even though the object stays" \
   "$(git -C "$repo" ls-files AGENTS.md)" ""
@@ -176,8 +176,8 @@ if ln -s target.md "$symlink_repo/AGENTS.md" 2>/dev/null && [[ -L "$symlink_repo
   assert_equals "symlink: --all leaves a symlink at a name alone" \
     "$(readlink "$symlink_repo/AGENTS.md")" "target.md"
   case "$out" in
-  *"blocked by another object"*) pass "symlink: --all reports the link it stepped over" ;;
-  *) fail "symlink: --all reports the link it stepped over" "got [$out]" ;;
+    *"blocked by another object"*) pass "symlink: --all reports the link it stepped over" ;;
+    *) fail "symlink: --all reports the link it stepped over" "got [$out]" ;;
   esac
   assert_file_is "symlink: the link's target is untouched" \
     "$symlink_repo/target.md" "link target"
@@ -217,14 +217,14 @@ out="$("$SCRIPT" restore "$repo" "$base" CLAUDE.md 2>&1)"
 rc=$?
 assert_equals "staged-only: a named restore over staged-only content exits 2" "$rc" "2"
 case "$out" in
-*staged-in-index*) pass "staged-only: the refusal names the index as the occupant" ;;
-*) fail "staged-only: the refusal names the index as the occupant" "got [$out]" ;;
+  *staged-in-index*) pass "staged-only: the refusal names the index as the occupant" ;;
+  *) fail "staged-only: the refusal names the index as the occupant" "got [$out]" ;;
 esac
 assert_equals "staged-only: the staged blob is still the one in the index" \
   "$(git -C "$repo" show :CLAUDE.md)" "staged work nobody committed"
 case "$out" in
-*"git rm --cached"*) pass "staged-only: the refusal names a command, not just a state" ;;
-*) fail "staged-only: the refusal names a command, not just a state" "got [$out]" ;;
+  *"git rm --cached"*) pass "staged-only: the refusal names a command, not just a state" ;;
+  *) fail "staged-only: the refusal names a command, not just a state" "got [$out]" ;;
 esac
 
 repo="$(make_repo nosource 'CLAUDE.md=@AGENTS.md' 'AGENTS.md=root instructions')"
@@ -235,8 +235,8 @@ out="$("$SCRIPT" restore "$repo" "$base" .claude/AGENTS.md 2>&1)"
 rc=$?
 assert_equals "nosource: a name absent from the ref exits 2" "$rc" "2"
 case "$out" in
-*.claude/AGENTS.md*) pass "nosource: the message names the file it cannot source" ;;
-*) fail "nosource: the message names the file it cannot source" "got [$out]" ;;
+  *.claude/AGENTS.md*) pass "nosource: the message names the file it cannot source" ;;
+  *) fail "nosource: the message names the file it cannot source" "got [$out]" ;;
 esac
 assert_absent "nosource: nothing was restored" "$repo/AGENTS.md"
 out="$("$SCRIPT" restore "$repo" no-such-ref AGENTS.md 2>&1)"
@@ -257,8 +257,8 @@ git -C "$repo" add .claude/CLAUDE.md
 git -C "$repo" commit --quiet -m "experiment added an instruction file"
 out="$("$SCRIPT" restore "$repo" "$base" --all)"
 case "$out" in
-*"removed .claude/CLAUDE.md"*) pass "abandon: a tracked addition is removed" ;;
-*) fail "abandon: a tracked addition is removed" "got [$out]" ;;
+  *"removed .claude/CLAUDE.md"*) pass "abandon: a tracked addition is removed" ;;
+  *) fail "abandon: a tracked addition is removed" "got [$out]" ;;
 esac
 assert_absent "abandon: the tracked addition is off disk" "$repo/.claude/CLAUDE.md"
 assert_equals "abandon: and out of the index" \
@@ -271,8 +271,8 @@ assert_equals "abandon: an undecidable untracked file does not fail the run" "$r
 assert_file_is "abandon: a pre-existing untracked file is NOT deleted" \
   "$repo/CLAUDE.local.md" "predates the experiment, never tracked"
 case "$out" in
-*"left in place, untracked"*CLAUDE.local.md*) pass "abandon: it is named for the operator" ;;
-*) fail "abandon: it is named for the operator" "got [$out]" ;;
+  *"left in place, untracked"*CLAUDE.local.md*) pass "abandon: it is named for the operator" ;;
+  *) fail "abandon: it is named for the operator" "got [$out]" ;;
 esac
 rm -f "$repo/CLAUDE.local.md"
 
@@ -291,8 +291,8 @@ out="$("$SCRIPT" strip "$repo" .claude/CLAUDE.md 2>&1)"
 rc=$?
 assert_equals "stale: an approved name that is absent exits 2" "$rc" "2"
 case "$out" in
-*".claude/CLAUDE.md"*) pass "stale: the message names the absent file" ;;
-*) fail "stale: the message names the absent file" "got [$out]" ;;
+  *".claude/CLAUDE.md"*) pass "stale: the message names the absent file" ;;
+  *) fail "stale: the message names the absent file" "got [$out]" ;;
 esac
 assert_file_is "stale: and strips nothing" "$repo/AGENTS.md" "team conventions"
 
@@ -317,8 +317,8 @@ git -C "$repo" add AGENTS.md
 rm -f "$repo/AGENTS.md"
 out="$("$SCRIPT" restore "$repo" "$base" --all)"
 case "$out" in
-*"removed AGENTS.md"*) pass "index-only: --all reports removing the staged addition" ;;
-*) fail "index-only: --all reports removing the staged addition" "got [$out]" ;;
+  *"removed AGENTS.md"*) pass "index-only: --all reports removing the staged addition" ;;
+  *) fail "index-only: --all reports removing the staged addition" "got [$out]" ;;
 esac
 assert_equals "index-only: the staged addition leaves the index" \
   "$(git -C "$repo" ls-files AGENTS.md)" ""
@@ -357,14 +357,14 @@ out="$("$SCRIPT" strip "$repo" --all 2>&1)"
 rc=$?
 assert_equals "untracked: strip exits 2" "$rc" "2"
 case "$out" in
-*CLAUDE.local.md*) pass "untracked: the message names the untracked file" ;;
-*) fail "untracked: the message names the untracked file" "got [$out]" ;;
+  *CLAUDE.local.md*) pass "untracked: the message names the untracked file" ;;
+  *) fail "untracked: the message names the untracked file" "got [$out]" ;;
 esac
 assert_file_is "untracked: AGENTS.md is untouched" "$repo/AGENTS.md" "root instructions"
 assert_file_is "untracked: CLAUDE.md is untouched" "$repo/CLAUDE.md" "@AGENTS.md"
 case "$out" in
-*manifest*) pass "untracked: the message routes it to the manifest path" ;;
-*) fail "untracked: the message routes it to the manifest path" "got [$out]" ;;
+  *manifest*) pass "untracked: the message routes it to the manifest path" ;;
+  *) fail "untracked: the message routes it to the manifest path" "got [$out]" ;;
 esac
 out="$("$SCRIPT" strip "$repo" CLAUDE.md AGENTS.md)"
 assert_equals "untracked: the tracked files still strip when not named with it" \
@@ -382,8 +382,8 @@ assert_equals "assume-unchanged: strip exits 2 rather than destroying the edit" 
 assert_file_is "assume-unchanged: the local edit survives" \
   "$repo/CLAUDE.md" "edited after the bit was set"
 case "$out" in
-*assume-unchanged*) pass "assume-unchanged: the message names the bit and how to clear it" ;;
-*) fail "assume-unchanged: the message names the bit and how to clear it" "got [$out]" ;;
+  *assume-unchanged*) pass "assume-unchanged: the message names the bit and how to clear it" ;;
+  *) fail "assume-unchanged: the message names the bit and how to clear it" "got [$out]" ;;
 esac
 assert_file_is "assume-unchanged: the file beside it is untouched too" \
   "$repo/AGENTS.md" "other"
@@ -392,8 +392,8 @@ out="$("$SCRIPT" strip "$repo" --all 2>&1)"
 rc=$?
 assert_equals "assume-unchanged: with the bit cleared it is a plain modified refusal" "$rc" "2"
 case "$out" in
-*modified*) pass "assume-unchanged: and the reason changes to modified" ;;
-*) fail "assume-unchanged: and the reason changes to modified" "got [$out]" ;;
+  *modified*) pass "assume-unchanged: and the reason changes to modified" ;;
+  *) fail "assume-unchanged: and the reason changes to modified" "got [$out]" ;;
 esac
 
 repo="$(make_repo dirty 'CLAUDE.md=@AGENTS.md' 'AGENTS.md=root instructions')"
@@ -402,8 +402,8 @@ out="$("$SCRIPT" strip "$repo" --all 2>&1)"
 rc=$?
 assert_equals "dirty: strip exits 2" "$rc" "2"
 case "$out" in
-*AGENTS.md*) pass "dirty: the message names the modified file" ;;
-*) fail "dirty: the message names the modified file" "got [$out]" ;;
+  *AGENTS.md*) pass "dirty: the message names the modified file" ;;
+  *) fail "dirty: the message names the modified file" "got [$out]" ;;
 esac
 assert_file_is "dirty: the earlier CLAUDE.md is NOT removed" "$repo/CLAUDE.md" "@AGENTS.md"
 assert_file_is "dirty: the modified file is left as it was" "$repo/AGENTS.md" "edited in place"

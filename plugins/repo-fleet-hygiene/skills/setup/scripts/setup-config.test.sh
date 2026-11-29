@@ -83,8 +83,8 @@ rm -f "$CONF"
 out="$(run --skip only --extend-skip more)"
 usage_text="$(bash "$SCRIPT" 2>&1)"
 if [[ "$(git config --file "$CONF" --get-all fleet.skip)" == "only" &&
-  "$(git config --file "$CONF" --get-all fleet.skipAppend)" == "more" &&
-  "$out" == *REPLACES* && "$usage_text" == *REPLACES* ]]; then
+"$(git config --file "$CONF" --get-all fleet.skipAppend)" == "more" &&
+"$out" == *REPLACES* && "$usage_text" == *REPLACES* ]]; then
   pass "--skip writes fleet.skip, --extend-skip writes fleet.skipAppend, replace semantics stated"
 else
   fail "--skip vs --extend-skip keys" "$out"
@@ -95,7 +95,7 @@ git -C "$TMP" init -q -b main "$TMP/proj/repo1"
 run --root "$TMP/proj/fleet" --repo "$TMP/proj/repo1" >/dev/null
 run --root "$TMP/proj/fleet" --repo "$TMP/proj/repo1" >/dev/null
 if [[ "$(git config --file "$CONF" --get-all fleet.root | wc -l)" -eq 1 &&
-  "$(git config --file "$CONF" --get-all fleet.repo | wc -l)" -eq 1 ]]; then
+"$(git config --file "$CONF" --get-all fleet.repo | wc -l)" -eq 1 ]]; then
   pass "root and repo entries are written once"
 else
   fail "root and repo entries are written once" "$(cat "$CONF")"

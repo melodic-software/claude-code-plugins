@@ -10,13 +10,13 @@ MODE="confirm"
 DRY_RUN=0
 for arg in "$@"; do
   case "${arg}" in
-  --soft) MODE="soft" ;;
-  --full) MODE="full" ;;
-  --dry-run) DRY_RUN=1 ;;
-  *)
-    echo "Unknown arg: ${arg}"
-    exit 1
-    ;;
+    --soft) MODE="soft" ;;
+    --full) MODE="full" ;;
+    --dry-run) DRY_RUN=1 ;;
+    *)
+      echo "Unknown arg: ${arg}"
+      exit 1
+      ;;
   esac
 done
 
@@ -32,9 +32,9 @@ DEDRM_JSON="${CALIBRE_PLUGINS_DIR}/dedrm.json"
 ask_yn() {
   local prompt="$1"
   case "${MODE}:${prompt}" in
-  soft:*"firewall"* | soft:*"ICACLS"* | soft:*"Kindle for PC uninstall"* | soft:*"Calibre plugin"*) return 1 ;;
-  full:*"Calibre Library"*) return 1 ;;
-  *) ;;
+    soft:*"firewall"* | soft:*"ICACLS"* | soft:*"Kindle for PC uninstall"* | soft:*"Calibre plugin"*) return 1 ;;
+    full:*"Calibre Library"*) return 1 ;;
+    *) ;;
   esac
   echo
   read -r -p "${prompt} [y/N]: " ans

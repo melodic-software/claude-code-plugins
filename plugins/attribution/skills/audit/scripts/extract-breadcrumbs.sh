@@ -35,35 +35,35 @@ require_no_mode() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --dir)
-    require_no_mode
-    require_opt_value "extract-breadcrumbs.sh" "$@"
-    MODE="dir"
-    DIR="$2"
-    shift 2
-    ;;
-  --files)
-    require_no_mode
-    MODE="files"
-    shift
-    while [[ $# -gt 0 && "$1" != -* ]]; do
-      FILES+=("$1")
+    --dir)
+      require_no_mode
+      require_opt_value "extract-breadcrumbs.sh" "$@"
+      MODE="dir"
+      DIR="$2"
+      shift 2
+      ;;
+    --files)
+      require_no_mode
+      MODE="files"
       shift
-    done
-    if [[ "${#FILES[@]}" -eq 0 ]]; then
-      echo "extract-breadcrumbs.sh: --files requires at least one path" >&2
+      while [[ $# -gt 0 && "$1" != -* ]]; do
+        FILES+=("$1")
+        shift
+      done
+      if [[ "${#FILES[@]}" -eq 0 ]]; then
+        echo "extract-breadcrumbs.sh: --files requires at least one path" >&2
+        exit 2
+      fi
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "extract-breadcrumbs.sh: unknown argument: $1" >&2
+      usage >&2
       exit 2
-    fi
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "extract-breadcrumbs.sh: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 

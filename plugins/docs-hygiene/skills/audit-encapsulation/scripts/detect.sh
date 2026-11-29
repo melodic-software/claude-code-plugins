@@ -12,18 +12,18 @@ while [[ $# -gt 0 ]]; do
   arg="$1"
   shift
   case "$arg" in
-  --include-skills) INCLUDE_SKILLS=1 ;;
-  --apply-filters) APPLY_FILTERS=1 ;;
-  --allowlist)
-    if [[ $# -eq 0 ]]; then
-      echo "audit-encapsulation/detect: --allowlist needs a file" >&2
-      exit 2
-    fi
-    ALLOWLIST_FILE="$1"
-    shift
-    ;;
-  --help | -h)
-    cat <<'USAGE'
+    --include-skills) INCLUDE_SKILLS=1 ;;
+    --apply-filters) APPLY_FILTERS=1 ;;
+    --allowlist)
+      if [[ $# -eq 0 ]]; then
+        echo "audit-encapsulation/detect: --allowlist needs a file" >&2
+        exit 2
+      fi
+      ALLOWLIST_FILE="$1"
+      shift
+      ;;
+    --help | -h)
+      cat <<'USAGE'
 Usage: audit-encapsulation detect [--include-skills] [--apply-filters] [--allowlist <file>]
 
 Enumerate candidate citations into private skill internals.
@@ -51,12 +51,12 @@ marketplace, <plugin>@<marketplace-id> outside an install recipe line is flagged
   --allowlist <file>  Rows of `path<TAB>reason` (path or dir/ prefix) the scan skips;
                       default docs/conventions/audit-encapsulation-allowlist.tsv
 USAGE
-    exit 0
-    ;;
-  *)
-    echo "audit-encapsulation/detect: unknown arg '$arg'" >&2
-    exit 2
-    ;;
+      exit 0
+      ;;
+    *)
+      echo "audit-encapsulation/detect: unknown arg '$arg'" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -126,12 +126,12 @@ lex_resolve() {
   local -a out=()
   while IFS= read -r seg; do
     case "$seg" in
-    '' | '.') continue ;;
-    '..')
-      ((${#out[@]})) || return 1
-      out=("${out[@]:0:${#out[@]}-1}")
-      ;;
-    *) out+=("$seg") ;;
+      '' | '.') continue ;;
+      '..')
+        ((${#out[@]})) || return 1
+        out=("${out[@]:0:${#out[@]}-1}")
+        ;;
+      *) out+=("$seg") ;;
     esac
   done < <(printf '%s\n' "${raw//\//$'\n'}")
   local joined="" part

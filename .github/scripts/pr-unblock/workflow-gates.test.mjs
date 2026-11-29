@@ -1,3 +1,5 @@
+// test-scope: .github/actions/select-pr-unblock-activity/action.yml
+// test-scope: .github/scripts/pr-unblock/fixtures/artifacts-46196013228-none.json .github/scripts/pr-unblock/fixtures/artifacts-46196579344-fail.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +21,31 @@ process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const read = (file) => readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
+const readAction = (name) => readFileSync(new URL(`../../actions/${name}/action.yml`, import.meta.url), "utf8");
+
+function actionOutput(name, key) {
+  const lines = readAction(name).split("\n");
+  const at = lines.findIndex((line) => line === `  ${key}:`);
+  assert.notEqual(at, -1, `${name}: missing output ${key}`);
+  const valLine = lines.findIndex((line, i) => i > at && /^ {4}value: /.test(line));
+  assert.notEqual(valLine, -1, `${name}: output ${key} has no value`);
+  const first = lines[valLine].slice("    value: ".length);
+  if (first !== ">-") return first;
+  const folded = [];
+  for (const line of lines.slice(valLine + 1)) {
+    if (!line.startsWith("      ")) break;
+    folded.push(line.trim());
+  }
+  return folded.join(" ");
+}
+
+function actionStepBlock(name, stepName) {
+  const lines = readAction(name).split("\n");
+  const start = lines.findIndex((line) => line === `    - name: ${stepName}`);
+  assert.notEqual(start, -1, `${name}: missing step ${stepName}`);
+  const end = lines.findIndex((line, i) => i > start && /^ {4}- /.test(line));
+  return lines.slice(start, end === -1 ? undefined : end);
+}
 
 function jobIf(file, job) {
   const block = workflowText(read(file)).job(job);
@@ -43,6 +70,9 @@ const evaluate = (expression, context) =>
     assert.ok(Object.hasOwn(context, path), `an unresolved context reference ${path} in ${expression}`);
     return context[path];
   });
+
+const evaluateSelectAction = (expression, context) =>
+  evaluateIn(expression, (path) => (Object.hasOwn(context, path) ? context[path] : path.startsWith("steps.") ? "" : assert.fail(`an unresolved context reference ${path} in ${expression}`)));
 
 const LANE_BRANCH = "work-resolve-issue/issue-12-345-1";
 const LANES_APP_ID = "2";
@@ -502,40 +532,34 @@ test("pr-unblock.yml: resolve-feedback-threads starts no job on a PR no listed p
 });
 
 test("pr-unblock.yml: a pass-only select uploads its context but never proceeds to a model", () => {
-  const block = jobBlock(UNBLOCK, "address-feedback-select");
-  const output = (key) => {
-    const at = block.findIndex((line) => line.startsWith(`      ${key}: `));
-    const first = block[at].slice(`      ${key}: `.length);
-    if (first !== ">-") return first;
-    const folded = [];
-    for (const line of block.slice(at + 1)) {
-      if (!line.startsWith("        ")) break;
-      folded.push(line.trim());
-    }
-    return folded.join(" ");
-  };
+  const caller = jobBlock(UNBLOCK, "address-feedback-select").join("\n");
+  assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m);
+  assert.match(caller, /^ {6}activity: address-feedback$/m);
   const outputs = (upload, select) =>
     Object.fromEntries(
       ["proceed", "resolve-only"].map((key) => [
         key,
-        evaluate(output(key), {
-          "steps.upload.outcome": upload,
+        evaluateSelectAction(actionOutput("select-pr-unblock-activity", key), {
+          "inputs.activity": "address-feedback",
+          "steps.current.outputs.stale": "",
+          "steps.upload-feedback.outcome": upload,
           "steps.slot.outputs.applies": "true",
-          "steps.select.outputs.proceed": select.proceed ?? "",
-          "steps.select.outputs.resolve-only": select.resolveOnly ?? "",
+          "steps.select-feedback.outputs.proceed": select.proceed ?? "",
+          "steps.select-feedback.outputs.resolve-only": select.resolveOnly ?? "",
         }),
       ]),
     );
   assert.deepEqual(outputs("success", { proceed: "true" }), { proceed: "true", "resolve-only": "" });
   assert.deepEqual(outputs("success", { resolveOnly: "true" }), { proceed: "", "resolve-only": "true" });
   assert.deepEqual(outputs("skipped", {}), { proceed: "", "resolve-only": "" });
-  const scan = block.findIndex((line) => line === "        id: scan-upload");
-  assert.equal(ifAt(block, scan + 1, 8), "steps.select.outputs.proceed == 'true' || steps.select.outputs.resolve-only == 'true'");
-  const upload = block.findIndex((line) => line === "        id: upload");
+  const lines = readAction("select-pr-unblock-activity").split("\n");
+  const scan = lines.findIndex((line) => line === "      id: scan-feedback");
+  assert.equal(ifAt(lines, scan + 1, 6), "inputs.activity == 'address-feedback' && (steps.select-feedback.outputs.proceed == 'true' || steps.select-feedback.outputs.resolve-only == 'true')");
+  const upload = lines.findIndex((line) => line === "      id: upload-feedback");
   assert.ok(scan > 0 && scan < upload);
   assert.equal(
-    ifAt(block, upload + 1, 8),
-    "(steps.select.outputs.proceed == 'true' || steps.select.outputs.resolve-only == 'true') && steps.scan-upload.outputs.clean == 'true'",
+    ifAt(lines, upload + 1, 6),
+    "(inputs.activity == 'address-feedback' && (steps.select-feedback.outputs.proceed == 'true' || steps.select-feedback.outputs.resolve-only == 'true')) && steps.scan-feedback.outputs.clean == 'true'",
   );
 });
 
@@ -919,9 +943,19 @@ function jobOutput(file, job, name) {
 
 test("pr-unblock.yml: fix-ci-context hands a stale head to apply-base-merge only on a clean merge, else to the fixer as before", () => {
   const TIP = "b".repeat(40);
+  const caller = jobBlock(UNBLOCK, "fix-ci-context").join("\n");
+  assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m);
+  assert.match(caller, /^ {6}activity: fix-ci$/m);
   const outputs = (stale, state, proceed = "false", skip = "") => {
-    const context = { "steps.context.outputs.stale-base-sha": stale, "steps.prepare.outputs.merge-state": state, "steps.context.outputs.proceed": proceed, "steps.context.outputs.skip-reason": skip };
-    return Object.fromEntries(["proceed", "base-merge", "skip-reason"].map((name) => [name, evaluate(jobOutput(UNBLOCK, "fix-ci-context", name), context)]));
+    const context = {
+      "inputs.activity": "fix-ci",
+      "steps.current.outputs.stale": "",
+      "steps.context.outputs.stale-base-sha": stale,
+      "steps.ci-prepare.outputs.merge-state": state,
+      "steps.context.outputs.proceed": proceed,
+      "steps.context.outputs.skip-reason": skip,
+    };
+    return Object.fromEntries(["proceed", "base-merge", "skip-reason"].map((name) => [name, evaluateSelectAction(actionOutput("select-pr-unblock-activity", name), context)]));
   };
   assert.deepEqual(outputs(TIP, "clean"), { proceed: "false", "base-merge": true, "skip-reason": "no-model-turn" }, "a clean merge: no model turn");
   for (const state of ["conflicted", "escalate", ""]) {
@@ -930,13 +964,18 @@ test("pr-unblock.yml: fix-ci-context hands a stale head to apply-base-merge only
   for (const [proceed, skip] of [["true", ""], ["false", "not-applicable"], ["false", "lane-stopped"], ["", ""]]) {
     assert.deepEqual(outputs("", "", proceed, skip), { proceed, "base-merge": false, "skip-reason": skip }, `no stale base: ${proceed}/${skip} as before`);
   }
-  assert.equal(jobOutput(UNBLOCK, "fix-ci-context", "base-sha"), "${{ steps.context.outputs.stale-base-sha }}");
+  const pack = actionStepBlock("select-pr-unblock-activity", "Pack activity-specific outputs").join("\n");
+  const baseShaLine = /^ {8}BASE_SHA: (.+)$/m.exec(pack)?.[1] ?? "";
+  assert.equal(evaluate(baseShaLine, { "inputs.activity": "fix-ci", "steps.context.outputs.stale-base-sha": TIP, "steps.base-sha.outputs.sha": "" }), TIP);
+  const uploadStep = actionStepBlock("select-pr-unblock-activity", "Upload the context");
+  const uploadIf = ifAt(uploadStep, uploadStep.findIndex((line) => /^ {6}if: /.test(line)), 6);
   const upload = (stale, state, proceed) =>
-    evaluate(stepIf(UNBLOCK, "Upload the context"), {
+    evaluate(uploadIf, {
+      "inputs.activity": "fix-ci",
       "steps.context.outputs.stale-base-sha": stale,
-      "steps.prepare.outputs.merge-state": state,
+      "steps.ci-prepare.outputs.merge-state": state,
       "steps.context.outputs.proceed": proceed,
-      "steps.scan-upload.outputs.clean": "true",
+      "steps.scan-ci.outputs.clean": "true",
     });
   assert.equal(upload("", "", "true"), true);
   assert.equal(upload("", "", "false"), false);
@@ -1035,26 +1074,36 @@ test("pr-unblock.yml: a dispatcher on an older copy of its file reads no PR in a
   assert.deepEqual(dependency.needs, ["check-dispatcher-current"]);
   assert.match(dependency.gate, /needs\.check-dispatcher-current\.outputs\.stale != 'true'/);
   for (const job of ACTIVITY_FIRST_JOBS) {
-    const steps = wf.steps(job);
-    const names = steps.map((s) => s.name);
-    const compare = names.indexOf("Compare the dispatcher file with the tip's");
-    const kill = names.indexOf("Check the kill switch");
-    assert.ok(compare !== -1 && kill > compare, `${job}: the compare runs before the kill switch`);
-    assert.match(steps[compare].text, /^ {8}run: bash \.base\/\.github\/scripts\/pr-unblock\/dispatcher-current\.sh$/m, job);
-    const compareIf = ifOf(steps[compare].text, 8);
-    assert.equal(evaluate(compareIf, { "inputs.dispatcher-run-id": "" }), false, `${job}: a hand dispatch skips the compare`);
-    assert.equal(evaluate(compareIf, { "inputs.dispatcher-run-id": "123" }), true, `${job}: a dispatched run compares`);
-    const killIf = ifOf(steps[kill].text, 8);
-    assert.equal(evaluate(killIf, { "steps.current.outputs.stale": "true" }), false, `${job}: a stale dispatcher stops at the kill switch`);
-    assert.equal(evaluate(killIf, { "steps.current.outputs.stale": "" }), true, `${job}: a current or skipped compare reads the kill switch`);
-    for (const later of steps.slice(kill + 1).filter((s) => s.name !== "Log the API budget at the end")) {
-      const gate = ifOf(later.text, 8);
-      assert.match(gate, /steps\./, `${job}: ${later.name} runs only on an earlier step's output`);
-      assert.doesNotMatch(gate, /always\(\)|cancelled\(\)/, `${job}: ${later.name} does not run past a stopped step`);
-    }
+    assert.match(wf.job(job), /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m, `${job} calls pr-unblock-select.yml`);
+    assert.doesNotMatch(wf.job(job), /^ {6}check-dispatcher: false$/m, `${job} keeps dispatcher verification enabled`);
     assert.doesNotMatch(wf.job(job), /check-dispatcher-current/, `${job} reads no separate dispatcher job`);
     assert.match(wf.job(job), /^ {4}permissions:\n(?: {6}[a-z-]+: read\n)*? {6}actions: read\n/m, `${job} holds the actions: read the compare's run read needs`);
   }
+  const selectWf = workflowText(read("pr-unblock-select.yml"));
+  const selectSteps = selectWf.steps("select");
+  const killIdx = selectSteps.findIndex((s) => s.name === "Check the kill switch");
+  const runIdx = selectSteps.findIndex((s) => s.name === "Run activity selection");
+  assert.ok(killIdx !== -1 && runIdx > killIdx, "pr-unblock-select.yml checks the kill switch before running selection");
+  assert.equal(ifOf(selectSteps[runIdx].text, 8), "steps.kill.outputs.proceed == 'true'");
+  const actionText = readAction("select-pr-unblock-activity");
+  const actionSteps = actionText.split("\n    - name: ").slice(1).map((part) => ({
+    name: part.split("\n", 1)[0],
+    text: `    - name: ${part}`,
+  }));
+  const compare = actionSteps.findIndex((s) => s.name === "Compare the dispatcher file with the tip's");
+  assert.equal(compare, 0, "pr-unblock-select action compares the dispatcher file first, before any PR read");
+  assert.match(actionSteps[compare].text, /^ {6}run: bash \.base\/\.github\/scripts\/pr-unblock\/dispatcher-current\.sh$/m);
+  const compareIf = ifOf(actionSteps[compare].text, 6);
+  assert.equal(evaluate(compareIf, { "inputs.check-dispatcher": "true", "inputs.dispatcher-run-id": "" }), false, "a hand dispatch skips the compare");
+  assert.equal(evaluate(compareIf, { "inputs.check-dispatcher": "true", "inputs.dispatcher-run-id": "123" }), true, "a dispatched run compares");
+  assert.equal(evaluate(compareIf, { "inputs.check-dispatcher": "false", "inputs.dispatcher-run-id": "123" }), false, "review-dependency skips the in-job compare");
+  for (const later of actionSteps.slice(1).filter((s) => s.name !== "Pack activity-specific outputs")) {
+    const gate = ifOf(later.text, 6);
+    assert.match(gate, /steps\./, `pr-unblock-select action: ${later.name} runs only on an earlier step's output`);
+    assert.doesNotMatch(gate, /always\(\)|cancelled\(\)/, `pr-unblock-select action: ${later.name} does not run past a stopped step`);
+  }
+  assert.equal(evaluate(ifOf(actionSteps.find((s) => s.name === "Read the PR head").text, 6), { "steps.current.outputs.stale": "true", "inputs.activity": "resolve-conflicts" }), false, "a stale dispatcher skips the PR head read");
+  assert.equal(evaluate(ifOf(actionSteps.find((s) => s.name === "Write the failing checks' context").text, 6), { "steps.current.outputs.stale": "true", "inputs.activity": "fix-ci" }), false, "a stale dispatcher skips fix-ci context");
 });
 
 test("pr-refine.yml: a dispatcher on an older copy of its file starts no plan step and no later job", () => {
@@ -1201,14 +1250,23 @@ test("every read-runner lane starts its fallback call only on its handoff jobs' 
     assert.match(subBlock, new RegExp(`\\n {6}fallback-ready: \\$\\{\\{ needs\\.${handoff}\\.outputs\\.fallback-ready \\}\\}\\n`), sub);
     assert.doesNotMatch(subBlock, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN/, sub);
     const handoffBlock = jobBlock(file, handoff).join("\n");
-    assert.match(handoffBlock, /\n {10}PRESENT: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' \}\}\n/, handoff);
-    assert.doesNotMatch(handoffBlock.replace("secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != ''", ""), /secrets\./, `${handoff} reads only whether the token is set`);
+    if (file === UNBLOCK) {
+      assert.match(handoffBlock, /\n {4}uses: \.\/\.github\/workflows\/pr-unblock-handoff\.yml\b/, handoff);
+      assert.match(handoffBlock, /\n {6}fallback-claude-code-oauth-token: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/, handoff);
+      assert.doesNotMatch(handoffBlock.replace("secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN", ""), /secrets\./, `${handoff} passes only the fallback token`);
+      const reusable = jobBlock("pr-unblock-handoff.yml", "handoff").join("\n");
+      assert.match(reusable, /\n {10}PRESENT: \$\{\{ secrets\.fallback-claude-code-oauth-token != '' \}\}\n/, handoff);
+      assert.doesNotMatch(reusable.replace("secrets.fallback-claude-code-oauth-token != ''", ""), /secrets\./, `pr-unblock-handoff.yml reads only whether the token is set`);
+    } else {
+      assert.match(handoffBlock, /\n {10}PRESENT: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' \}\}\n/, handoff);
+      assert.doesNotMatch(handoffBlock.replace("secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != ''", ""), /secrets\./, `${handoff} reads only whether the token is set`);
+    }
   }
 });
 
 test("pr-dispatch-feedback.yml: post-verify-notes reads the names write-verdict.mjs NAME allows, pass names included", () => {
-  const step = jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n").split("\n      - name: ").find((text) => text.startsWith("Download the verdict"));
-  assert.ok(step, "the download step");
+  const step = jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n").split("\n      - name: ").find((text) => text.startsWith("List the verdict"));
+  assert.ok(step, "the listing step");
   const listFilter = /listed=\$\(jq -r '([^']+)' <<<"\$listing"\)/.exec(step)?.[1];
   const nameFilter = /names=\$\(jq -Rr '([^']+)' <<<"\$listed"\)/.exec(step)?.[1];
   assert.ok(listFilter && nameFilter, "the step's two filters");
@@ -1272,14 +1330,76 @@ function stepScript(step) {
     .join("\n");
 }
 
-test("post-verify-notes fails at the kill switch only for a pr-verify run that succeeded", () => {
-  const step = stepBlock("pr-dispatch-feedback.yml", "post-verify-notes", "Stop on the kill switch");
-  const gate = ifAt(step, step.findIndex((line) => /^ {8}if: /.test(line)), 8);
-  const fails = (proceed, conclusion) => evaluate(gate, { "steps.kill.outputs.proceed": proceed, "github.event.workflow_run.conclusion": conclusion });
-  assert.equal(fails("false", "success"), true);
-  assert.equal(fails("", "success"), true, "an unreadable switch stops it too");
-  assert.equal(fails("false", "failure"), false, "a pr-verify run its own kill switch stopped");
-  assert.equal(fails("true", "success"), false);
+const VERIFY_RUN = { none: "46196013228", fail: "46196579344" };
+
+function verifyNotesSteps() {
+  return jobBlock("pr-dispatch-feedback.yml", "post-verify-notes").join("\n").split("\n      - name: ").slice(1).map((text) => {
+    const lines = `      - name: ${text}`.split("\n");
+    const at = lines.findIndex((line) => /^ {8}if: /.test(line));
+    return { name: lines[0].slice("      - name: ".length), lines, gate: at === -1 ? "" : ifAt(lines, at, 8).replace(/\s+# zizmor: .*$/, "") };
+  });
+}
+
+function listVerdict(run) {
+  const step = verifyNotesSteps().find(({ name }) => name === "List the verdict");
+  assert.ok(step, "post-verify-notes has a listing step");
+  const dir = mkdtempSync(join(tmpdir(), "list-verdict-"));
+  try {
+    const fixture = new URL(`./fixtures/artifacts-${VERIFY_RUN[run]}-${run}.json`, import.meta.url).pathname;
+    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\nexec cat ${JSON.stringify(fixture)}\n`, { mode: 0o755 });
+    const output = join(dir, "output");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-e", "-c", stepScript(step.lines)], {
+      cwd: dir,
+      env: { PATH: `${dir}:${process.env.PATH}`, RUN_ID: VERIFY_RUN[run], GITHUB_REPOSITORY: "melodic-software/claude-code-plugins", GITHUB_OUTPUT: output },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return { stdout: result.stdout, outputs: Object.fromEntries([...readFileSync(output, "utf8").matchAll(/^([a-z-]+)=(.*)$/gm)].map((m) => [m[1], m[2]])) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("post-verify-notes stops after the checkout and its counted listing read on a pr-verify run that uploaded no verdict", () => {
+  const { stdout, outputs } = listVerdict("none");
+  assert.deepEqual(outputs, {}, "a run with no artifacts names no verdict");
+  assert.match(stdout, /^::notice::run 46196013228 uploaded no verdict; nothing to post$/m);
+  const steps = verifyNotesSteps();
+  const at = steps.findIndex(({ name }) => name === "List the verdict");
+  assert.deepEqual(steps.slice(0, at).map(({ name }) => name), ["Resolve main's tip", "Check out the default branch tip"], "only the checkout that holds the counted client comes first");
+  const context = {
+    "steps.list.outputs.name": "",
+    "steps.kill.outputs.proceed": "",
+    "steps.verdict.outputs.name": "",
+    "steps.post.outputs.head-sha": "",
+    "steps.post.outputs.pass-head-sha": "",
+    "steps.deferred.outputs.name": "",
+    "steps.scan-upload.outputs.clean": "",
+    "github.event.workflow_run.conclusion": "success",
+    "github.run_attempt": "2",
+    "github.triggering_actor": "github-actions[bot]",
+  };
+  const ran = steps.slice(at + 1).filter(({ gate }) => gate === "" || evaluate(gate, context));
+  assert.deepEqual(ran.map(({ name }) => name), ["Log the API budget at the end"], "standards, Node, the kill switch and its stop on a successful run all skip; the budget log still runs");
+});
+
+test("post-verify-notes lists a FAIL a pr-verify run uploaded and downloads it by the listed id behind the kill switch", () => {
+  const { outputs } = listVerdict("fail");
+  assert.deepEqual(outputs, { name: "pr-verify-19861-69137e25841db0da5bdfe239fafe59d4f9de5866-fail-i19782", id: "15284181448" }, "the FAIL verdict, not its index artifacts");
+  const steps = Object.fromEntries(verifyNotesSteps().map(({ name, gate }) => [name, gate]));
+  const listed = { "steps.list.outputs.name": outputs.name };
+  for (const name of ["Download standards", "Set up Node", "Check the kill switch"]) {
+    assert.equal(evaluate(steps[name], listed), true, name);
+  }
+  const stops = (proceed, conclusion, name = outputs.name) => evaluate(steps["Stop on the kill switch"], { "steps.list.outputs.name": name, "steps.kill.outputs.proceed": proceed, "github.event.workflow_run.conclusion": conclusion });
+  assert.equal(stops("false", "success"), true, "the switch fails the run so the reconciler re-runs it");
+  assert.equal(stops("", "success"), true, "an unreadable switch stops it too");
+  assert.equal(stops("false", "failure"), false, "a pr-verify run its own kill switch stopped");
+  assert.equal(stops("true", "success"), false);
+  assert.equal(stops("", "success", ""), false, "a run with no verdict has nothing for the reconciler to apply");
+  assert.equal(evaluate(steps["Download the verdict"], { "steps.kill.outputs.proceed": "true" }), true);
+  assert.equal(evaluate(steps["Download the verdict"], { "steps.kill.outputs.proceed": "false" }), false);
 });
 
 test("post-verify-notes names a deferred verdict exactly as recoverDeferred reads it", () => {
@@ -1345,7 +1465,7 @@ for (const [job, written] of [
 });
 
 test("pr-unblock.yml: address-feedback-select hands the head step's PR read to the select step", () => {
-  const file = (step) => /^ {10}PULL_FILE: (.+)$/m.exec(stepBlock(UNBLOCK, "address-feedback-select", step).join("\n"))?.[1];
+  const file = (step) => /^ {8}PULL_FILE: (.+)$/m.exec(actionStepBlock("select-pr-unblock-activity", step).join("\n"))?.[1];
   assert.match(file("Read the PR head") ?? "", /^\$\{\{ runner\.temp \}\}\/pr-head\.json$/);
   assert.equal(file("Select the review threads"), file("Read the PR head"));
   assert.match(HEAD_SCRIPT, /^  printf '%s\\n' "\$pr_fields" >"\$PULL_FILE"$/m);
@@ -1355,9 +1475,13 @@ const HEAD_SCRIPT = readFileSync(new URL("./check-pr-head.sh", import.meta.url),
 
 function headRun(job) {
   const activity = job.replace(/-select$/, "");
-  const run = `bash .base/.github/scripts/pr-unblock/check-pr-head.sh ${activity}`;
-  assert.ok(stepBlock(UNBLOCK, job, "Read the PR head").includes(`        run: ${run}`), `${job} reads its head with check-pr-head.sh ${activity}`);
-  return run;
+  const caller = jobBlock(UNBLOCK, job).join("\n");
+  assert.match(caller, /^ {4}uses: \.\/\.github\/workflows\/pr-unblock-select\.yml\b/m, `${job} calls pr-unblock-select.yml`);
+  assert.match(caller, new RegExp(`^ {6}activity: ${activity}$`, "m"), `${job} passes activity ${activity}`);
+  const headStep = actionStepBlock("select-pr-unblock-activity", "Read the PR head");
+  assert.ok(headStep.includes('      run: bash .base/.github/scripts/pr-unblock/check-pr-head.sh "$ACTIVITY"'), `pr-unblock-select reads its head with check-pr-head.sh "$ACTIVITY"`);
+  assert.ok(headStep.includes("        ACTIVITY: ${{ inputs.activity }}"), "pr-unblock-select passes inputs.activity as ACTIVITY");
+  return `bash .base/.github/scripts/pr-unblock/check-pr-head.sh ${activity}`;
 }
 
 function placeReader(dir) {

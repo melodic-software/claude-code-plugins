@@ -233,8 +233,8 @@ for scope in repo user data-dir; do
     fail "writer wrote the $scope-scope store where the resolver says" "no store at $expected"
   fi
   case "$scope" in
-  data-dir) resolved="$(run_reader --scope "$scope" --dir "$rel_dir" --data-root "$DATA_ROOT" --print-store)" ;;
-  *) resolved="$(run_reader --scope "$scope" --dir "$rel_dir" --print-store)" ;;
+    data-dir) resolved="$(run_reader --scope "$scope" --dir "$rel_dir" --data-root "$DATA_ROOT" --print-store)" ;;
+    *) resolved="$(run_reader --scope "$scope" --dir "$rel_dir" --print-store)" ;;
   esac
   if [[ "$resolved" == "$expected" ]]; then
     pass "reader resolves the $scope-scope store through the shared resolver"
@@ -242,8 +242,8 @@ for scope in repo user data-dir; do
     fail "reader resolves the $scope-scope store through the shared resolver" "expected $expected, got $resolved"
   fi
   case "$scope" in
-  data-dir) jout="$(run_reader --scope "$scope" --dir "$rel_dir" --data-root "$DATA_ROOT" --pair tdd:principles,x --json)" ;;
-  *) jout="$(run_reader --scope "$scope" --dir "$rel_dir" --pair tdd:principles,x --json)" ;;
+    data-dir) jout="$(run_reader --scope "$scope" --dir "$rel_dir" --data-root "$DATA_ROOT" --pair tdd:principles,x --json)" ;;
+    *) jout="$(run_reader --scope "$scope" --dir "$rel_dir" --pair tdd:principles,x --json)" ;;
   esac
   assert_contains "reader reads the row the writer put in the $scope-scope store" "$jout" '"events_read":1'
 done

@@ -52,11 +52,11 @@ fi
 is_scannable() {
   local f="$1"
   case "$f" in
-  */vendor/* | */evals/*) return 1 ;;
-  *.sh) ;;
-  plugins/*/skills/*.md) ;;
-  plugins/*/reference/*.md) ;;
-  *) return 1 ;;
+    */vendor/* | */evals/*) return 1 ;;
+    *.sh) ;;
+    plugins/*/skills/*.md) ;;
+    plugins/*/reference/*.md) ;;
+    *) return 1 ;;
   esac
   local rel copy
   if [[ "$f" == plugins/*/* ]]; then
@@ -89,35 +89,35 @@ if ! gate_entry::classify "$@"; then
 fi
 
 case "$GE_MODE" in
-all)
-  apply_baseline=1
-  while IFS= read -r f; do
-    is_scannable "$f" && files+=("$f")
-  done < <(
-    {
-      find . -type f -name '*.sh' -not -path '*/node_modules/*' -not -path '*/.git/*'
-      find plugins -type f \( -path 'plugins/*/skills/*' -o -path 'plugins/*/reference/*' \) -name '*.md' -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null
-    } | sed 's|^\./||' | sort -u
-  )
-  ;;
-paths)
-  files=("${GE_PATHS[@]}")
-  ;;
-base)
-  apply_baseline=1
-  base="$GE_REF"
-  changed=()
-  gate_entry::collect_changed changed "$base" -- '*.sh' 'plugins/'
-  for f in ${changed[@]+"${changed[@]}"}; do
-    is_scannable "$f" || continue
-    [[ -f "$f" ]] || continue
-    files+=("$f")
-  done
-  ;;
-*)
-  printf 'Error: unrecognized gate mode: %s\n' "$GE_MODE" >&2
-  gate_entry::finish 2
-  ;;
+  all)
+    apply_baseline=1
+    while IFS= read -r f; do
+      is_scannable "$f" && files+=("$f")
+    done < <(
+      {
+        find . -type f -name '*.sh' -not -path '*/node_modules/*' -not -path '*/.git/*'
+        find plugins -type f \( -path 'plugins/*/skills/*' -o -path 'plugins/*/reference/*' \) -name '*.md' -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null
+      } | sed 's|^\./||' | sort -u
+    )
+    ;;
+  paths)
+    files=("${GE_PATHS[@]}")
+    ;;
+  base)
+    apply_baseline=1
+    base="$GE_REF"
+    changed=()
+    gate_entry::collect_changed changed "$base" -- '*.sh' 'plugins/'
+    for f in ${changed[@]+"${changed[@]}"}; do
+      is_scannable "$f" || continue
+      [[ -f "$f" ]] || continue
+      files+=("$f")
+    done
+    ;;
+  *)
+    printf 'Error: unrecognized gate mode: %s\n' "$GE_MODE" >&2
+    gate_entry::finish 2
+    ;;
 esac
 
 if ((${#files[@]} == 0)); then
@@ -156,8 +156,8 @@ for file in "${files[@]}"; do
       echo "PORTABILITY: ${file}:${v}" >&2
       violations=$((violations + 1))
       case "$v" in
-      *"!subst-replacement-ampersand"*) amp_violation=1 ;;
-      *) ;;
+        *"!subst-replacement-ampersand"*) amp_violation=1 ;;
+        *) ;;
       esac
     done <<<"$out"
   fi

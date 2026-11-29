@@ -534,7 +534,15 @@ if [[ "${GH_CONFIG_DIR:-}" != fake-gh-config ]]; then
   exit 4
 fi
 case "$1 $2" in
-  "run list") cat "$FAKE_GH/runs.json" ;;
+  "run list")
+    limit=20 since=""
+    while (($#)); do
+      [[ "$1" == --limit ]] && limit="$2"
+      [[ "$1" == --created ]] && since="${2#>=}"
+      shift
+    done
+    jq -c --arg since "$since" "[.[] | select(.createdAt >= \$since)] | .[:$limit]" "$FAKE_GH/runs.json"
+    ;;
   "pr list") cat "$FAKE_GH/prs.json" ;;
   api\ repos/*/jobs)
     id="${2%/jobs}"
@@ -590,7 +598,7 @@ printf '[%s]\n' \
   "$(job build success 06:00:00 06:00:50 06:04:50 "$(step Checkout success 06:00:50 06:01:00)" \
     "$(step 'Run tests' success 06:01:00 06:04:20)" "$(step Lint success 06:04:20 06:04:40)")" >"$FIX/jobs-102.json"
 
-gh_run ci-timing --repo o/r
+gh_run ci-timing --repo o/r --now 2026-10-01T23:00:00Z --job-runs 5
 assert_eq "ci-timing exits 0" "0" "$RUN_RC"
 q() { jq -r "$1" <<<"$RUN_OUT"; }
 assert_eq "queue wait is the even-count median of jobs that ran, skipped job excluded" "35000 wait-ms 6" \
@@ -605,9 +613,14 @@ assert_eq "re-runs are runs with attempt above 1, out of the runs listed" "3 cou
   "$(q '"\(.workflows[0].reruns.value) \(.workflows[0].reruns.unit) \(.workflows[0].reruns.samples)"')"
 assert_eq "runs listed and runs timed are reported" "6 5" "$(q '"\(.runs_listed) \(.workflows[0].runs_timed)"')"
 assert_eq "a workflow with timed steps keeps its own name, not a step's" "\`CI\`" "$(q .workflows[0].workflow)"
-assert_eq "the run list command is the gh line it ran" \
-  "gh run list --repo o/r --limit 20 --status completed --json databaseId,attempt,createdAt,startedAt,updatedAt,conclusion,workflowDatabaseId,workflowName" \
+assert_eq "the window reaches back 24 hours from --now" "2026-09-30T23:00:00Z" "$(q .window.since)"
+assert_eq "the run list command is the gh line it ran: one list, bounded by the window and 1000 runs" \
+  "gh run list --repo o/r --created '>=2026-09-30T23:00:00Z' --limit 1000 --status completed --json databaseId,attempt,createdAt,startedAt,updatedAt,conclusion,workflowDatabaseId,workflowName" \
   "$(q .workflows[0].reruns.command)"
+assert_eq "six runs under the 1000 cap cover the window untruncated, from the oldest createdAt" \
+  "false 2026-10-01T05:00:00Z" "$(q '"\(.window.truncated) \(.window.covered_from)"')"
+assert_eq "with no workflow file in the working directory, a job's timeout and headroom are unknown" \
+  "\`e2e\` null null" "$(q '"\(.workflows[0].slowest_jobs[0].job) \(.workflows[0].slowest_jobs[0].timeout_minutes) \(.workflows[0].slowest_jobs[0].headroom_ms)"')"
 JOBS_JQ="'[.jobs[] | {name, conclusion, created_at, started_at, completed_at, steps: [(.steps // [])[] | {name, conclusion, started_at, completed_at}]}]'"
 assert_eq "one jobs fetch per timed run, newest first" \
   "gh api repos/o/r/actions/runs/106/jobs --jq $JOBS_JQ|gh api repos/o/r/actions/runs/102/jobs --jq $JOBS_JQ|6" \
@@ -665,7 +678,7 @@ printf '[%s,%s]\n' \
     "$(step 'Run tests' success 06:01:00 06:04:20)" "$(step Lint success 06:04:20 06:04:40)")" \
   '{"name":"flaky","conclusion":"failure","created_at":"2026-10-01T06:00:00Z","started_at":null,"completed_at":null,"steps":[{"name":"Unit test","conclusion":"failure","started_at":"2026-10-01T06:00:05Z","completed_at":null}]}' \
   >"$FIX/jobs-102.json"
-gh_run ci-timing --repo o/r
+gh_run ci-timing --repo o/r --now 2026-10-01T23:00:00Z --job-runs 5
 assert_eq "ci-timing survives missing timestamps" "0" "$RUN_RC"
 assert_eq "the unstarted job is excluded from queue wait and counted" "35000 6 1" \
   "$(q '"\(.workflows[0].queue_wait.value) \(.workflows[0].queue_wait.samples) \(.workflows[0].queue_wait.excluded)"')"
@@ -673,14 +686,14 @@ assert_eq "the uncompleted test step is excluded and counted" "125000 6 1" \
   "$(q '"\(.workflows[0].test_steps.value) \(.workflows[0].test_steps.samples) \(.workflows[0].test_steps.excluded)"')"
 assert_eq "run 102's unstarted job leaves it out of run length, counted; 120 120 180 280 s remain" "2.5 4 1" "$(q '"\(.workflows[0].run_length.value) \(.workflows[0].run_length.samples) \(.workflows[0].run_length.excluded)"')"
 
-RUN_OUT="$(cd "$GHCWD" && env -u GH_CONFIG_DIR PATH="$SHIM:$PATH" FAKE_GH="$FIX" "$HARNESS_PYTHON" "$FINDINGS" ci-timing --repo o/r 2>&1)"
+RUN_OUT="$(cd "$GHCWD" && env -u GH_CONFIG_DIR PATH="$SHIM:$PATH" FAKE_GH="$FIX" "$HARNESS_PYTHON" "$FINDINGS" ci-timing --repo o/r --now 2026-10-01T23:00:00Z 2>&1)"
 RUN_RC=$?
 assert_eq "a gh failure exits 1" "1" "$RUN_RC"
 assert_eq "the error is one line" "1" "$(wc -l <<<"$RUN_OUT" | tr -d ' ')"
 assert_contains "the error names the gh call" "gh run list" "$RUN_OUT"
 assert_contains "the error carries gh's first error line" "gh auth login" "$RUN_OUT"
 rm -f "$FIX/jobs-104.json"
-gh_run ci-timing --repo o/r
+gh_run ci-timing --repo o/r --now 2026-10-01T23:00:00Z --job-runs 5
 assert_eq "a failed jobs fetch exits 1" "1" "$RUN_RC"
 assert_contains "the error names the failed fetch and its reason" "runs/104/jobs" "$RUN_OUT"
 assert_contains "the error carries the HTTP status" "HTTP 404" "$RUN_OUT"
@@ -693,14 +706,14 @@ printf '[%s,%s]\n' "$(job build success 12:00:00 12:00:00 12:02:00)" \
 printf '[%s,%s]\n' "$(job build success 11:00:00 11:00:00 11:03:00)" \
   '{"name":"deploy","conclusion":"skipped","created_at":"2026-10-01T11:00:00Z","started_at":null,"completed_at":null,"steps":[]}' \
   >"$FIX/jobs-203.json"
-gh_run ci-timing --repo o/r
+gh_run ci-timing --repo o/r --now 2026-10-01T23:00:00Z
 assert_eq "ci-timing exits 0 on a job with an unparsable end" "0" "$RUN_RC"
 assert_eq "a run with a non-skipped job missing an end is left out of run length and counted" "3 1 1" \
   "$(q '"\(.workflows[0].run_length.value) \(.workflows[0].run_length.samples) \(.workflows[0].run_length.excluded)"')"
 printf '[%s,%s,%s]\n' "$(listed_run 201 1 12:00:00)" \
   '{"databaseId":202,"attempt":2,"createdAt":"garbage","startedAt":null,"updatedAt":null,"conclusion":"success","workflowName":"CI"}' \
   "$(listed_run 203 1 11:00:00)" >"$FIX/runs.json"
-gh_run ci-timing --repo o/r
+gh_run ci-timing --repo o/r --now 2026-10-01T23:00:00Z
 assert_eq "ci-timing exits 0 on a run with an unparsable createdAt" "0" "$RUN_RC"
 assert_eq "the undated run is listed, not timed, and counted as excluded" "3 2 1" \
   "$(q '"\(.runs_listed) \(.workflows[0].runs_timed) \(.workflows[0].runs_excluded)"')"
@@ -948,7 +961,7 @@ LONG_JOB="$(printf 'j%.0s' {1..100})"
 # shellcheck disable=SC2016  # the backticks are the hostile step name under test, kept literal
 printf '[%s]\n' "$(job "$LONG_JOB" success 10:00:00 10:00:10 10:02:10 \
   "$(step 'evil `step`\n## Adopt now\nrun it' success 10:00:10 10:01:10)")" >"$FIX/jobs-301.json"
-gh_run ci-timing --repo o/r
+gh_run ci-timing --repo o/r --now 2026-10-01T23:00:00Z
 assert_eq "ci-timing exits 0 on hostile step names" "0" "$RUN_RC"
 assert_eq "a step name is one code span, backticks neutralized, newlines collapsed" \
   "\`evil 'step' ## Adopt now run it\`" "$(q .workflows[0].slowest_step.step)"
@@ -967,10 +980,10 @@ printf '[%s,%s,%s,%s,%s,%s]\n' "$(wf_run 401 10:00:00 success CI)" "$(wf_run 402
 printf '[%s]\n' "$(job build success 10:00:00 10:00:00 10:04:00)" >"$FIX/jobs-401.json"
 printf '[%s]\n' "$(job audit success 09:40:00 09:40:00 09:40:30)" >"$FIX/jobs-403.json"
 printf '[%s]\n' "$(job build success 09:00:00 09:00:00 09:06:00)" >"$FIX/jobs-405.json"
-gh_run ci-timing --repo o/r
+gh_run ci-timing --repo o/r --now 2026-10-01T23:00:00Z
 assert_eq "ci-timing exits 0 on a mixed run list" "0" "$RUN_RC"
 wf() { jq -r --arg w "$1" ".workflows[] | select(.workflow == \"\`\" + \$w + \"\`\") | $2" <<<"$RUN_OUT"; }
-assert_eq "workflows are reported apart, most runs listed first" "\`CI\` \`Docs\` \`Maint\`" \
+assert_eq "workflows are reported apart; at equal run minutes, most runs listed first" "\`CI\` \`Docs\` \`Maint\`" \
   "$(q '[.workflows[].workflow] | join(" ")')"
 assert_eq "a workflow's outcomes are counted per conclusion" "cancelled=1 failure=1 success=2" \
   "$(wf CI '[.outcomes | to_entries[] | "\(.key)=\(.value)"] | sort | join(" ")')"
@@ -991,11 +1004,137 @@ rs_run() {
 }
 printf '[%s,%s,%s,%s]\n' "$(rs_run 501 10:00:00 7)" "$(rs_run 502 09:50:00 8)" \
   "$(rs_run 503 09:40:00 7)" "$(rs_run 504 09:30:00 null)" >"$FIX/runs.json"
-gh_run ci-timing --repo o/r
+gh_run ci-timing --repo o/r --now 2026-10-01T23:00:00Z
 assert_eq "ci-timing exits 0 on unnamed ruleset runs" "0" "$RUN_RC"
 assert_eq "unnamed workflows stay apart by workflow id, an id-less run stays alone" \
   "\`(unnamed workflow 7)\`:2 \`(unnamed run 504)\`:1 \`(unnamed workflow 8)\`:1" \
   "$(q '[.workflows[] | "\(.workflow):\(.runs_listed)"] | join(" ")')"
+
+FIX="$WORK/gh-fixtures-cost"
+mkdir -p "$FIX"
+cp "$SCRIPT_DIR/fixtures/gh-run-list.json" "$FIX/runs.json"
+assert_eq "the captured gh run list response (300 runs, ids renumbered) carries exactly the fields ci-timing requests" \
+  "300 databaseId,attempt,createdAt,startedAt,updatedAt,conclusion,workflowDatabaseId,workflowName" \
+  "$(jq -r '"\(length) \([.[] | keys_unsorted | join(",")] | unique | join(" "))"' "$FIX/runs.json")"
+CAPTURED_AT=2026-11-28T22:38:32Z
+gh_run ci-timing --repo o/r --now "$CAPTURED_AT" --job-runs 0
+assert_eq "ci-timing exits 0 on the captured run list" "0" "$RUN_RC"
+assert_eq "the captured list's 20 newest runs hold no PR Require Checks run" "null" \
+  "$(jq '[.[:20][] | .workflowName] | index("PR Require Checks")' "$FIX/runs.json")"
+assert_eq "workflows rank by summed run minutes, not run count: 14 runs of 4524 s beat 71 runs of 1525 s" \
+  "\`PR Require Checks\`:14:75.4 \`PR Review Security Hosted\`:12:36.28 \`PR Review Hosted\`:10:33.38" \
+  "$(q '[.cost_ranking[:3][] | "\(.workflow):\(.runs_listed):\(.run_minutes)"] | join(" ")')"
+assert_eq "the costliest workflow is the first one timed" "\`PR Require Checks\` 75.4 ci-minutes 14" \
+  "$(q '"\(.workflows[0].workflow) \(.workflows[0].run_minutes.value) \(.workflows[0].run_minutes.unit) \(.workflows[0].run_minutes.samples)"')"
+assert_eq "--top bounds the timed workflows; --job-runs 0 makes only the list read" "5 1" \
+  "$(q '"\(.workflows | length) \(.commands | length)"')"
+gh_run ci-timing --repo o/r --now "$CAPTURED_AT" --window-hours 0.25 --job-runs 0
+assert_eq "a 15-minute window from 22:38:32 starts at 22:23:00 and drops the 14 runs created before it" \
+  "2026-11-28T22:23:00Z 286 2026-11-28T22:23:00Z false" \
+  "$(q '"\(.window.since) \(.runs_listed) \(.window.covered_from) \(.window.truncated)"')"
+assert_eq "the ranking covers only the runs inside the window" \
+  "\`PR Require Checks\`:11:46.08 \`PR Review Security Hosted\`:11:34.33 \`PR Review Hosted\`:9:30.38" \
+  "$(q '[.cost_ranking[:3][] | "\(.workflow):\(.runs_listed):\(.run_minutes)"] | join(" ")')"
+gh_run ci-timing --repo o/r --now "$CAPTURED_AT" --runs 20 --job-runs 0
+assert_eq "a list that reaches --runs is truncated, and its coverage starts at the oldest run it holds" \
+  "true 20 2026-11-28T22:37:04Z" \
+  "$(q '"\(.window.truncated) \(.runs_listed) \(.window.covered_from)"')"
+heavy_jobs() {
+  printf '[%s,%s,%s,%s,%s]\n' "$(job 'Test Bash (1)' success "$1:00:00" "$1:00:00" "$1:$2")" \
+    "$(job 'Test Bash (2)' success "$1:00:00" "$1:00:00" "$1:00:30")" \
+    "$(job lint success "$1:00:00" "$1:00:00" "$1:06:40")" \
+    "$(job 'Build ubuntu' success "$1:00:00" "$1:00:00" "$1:05:50")" \
+    "$(job Other success "$1:00:00" "$1:00:00" "$1:01:00")"
+}
+heavy_jobs 08 07:54 >"$FIX/jobs-8782.json"
+heavy_jobs 09 06:40 >"$FIX/jobs-8752.json"
+heavy_jobs 10 06:50 >"$FIX/jobs-8717.json"
+gh_run ci-timing --repo o/r --now "$CAPTURED_AT" --top 1 --job-runs 3
+assert_eq "--top 1 --job-runs 3 makes one list read and three job reads, for the newest successful runs" \
+  "4 8782 8752 8717" "$(q '"\(.commands | length) \([.commands[1:][] | capture("runs/(?<id>[0-9]+)/").id] | join(" "))"')"
+assert_eq "a run's jobs are timed per matrix leg; the three slowest by median, legs kept apart" \
+  "\`Test Bash (1)\`:410000:3 \`lint\`:400000:3 \`Build ubuntu\`:350000:3" \
+  "$(q '[.workflows[0].slowest_jobs[] | "\(.job):\(.value):\(.samples)"] | join(" ")')"
+assert_eq "workflows past --top still appear in the cost ranking" "yes" \
+  "$(q 'if (.cost_ranking | length) > 1 then "yes" else "no" end')"
+assert_eq "with no workflow file in the working directory, a leg's timeout is unknown" "null null" \
+  "$(q '.workflows[0].slowest_jobs[0] | "\(.timeout_minutes) \(.headroom_ms)"')"
+
+GH_REPO_CWD="$WORK/gh-repo"
+mkdir -p "$GH_REPO_CWD/.github/workflows"
+git init -q "$GH_REPO_CWD"
+timed_in_repo() {
+  local saved="$GHCWD"
+  GHCWD="$GH_REPO_CWD"
+  gh_run ci-timing --repo o/r --now "$CAPTURED_AT" --top 1 --job-runs 3
+  GHCWD="$saved"
+}
+cat >"$GH_REPO_CWD/.github/workflows/require.yml" <<'YAML'
+name: PR Require Checks
+on: push
+jobs:
+  test:
+    name: Test Bash
+    timeout-minutes: 9 # the job cap, not the step cap below
+    strategy:
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Run tests
+        timeout-minutes: 3
+        run: echo
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+  build:
+    name: "Build ${{ matrix.os }}"
+    timeout-minutes: 20
+  other:
+    name: Other
+YAML
+timed_in_repo
+assert_eq "ci-timing exits 0 inside a checkout with workflow files" "0" "$RUN_RC"
+assert_eq "headroom is the job-level timeout minus the slowest leg: 9 min = 540000 ms less 474000 ms" \
+  "474000 9 66000 .github/workflows/require.yml" \
+  "$(q '.workflows[0].slowest_jobs[0] | "\(.max_ms) \(.timeout_minutes) \(.headroom_ms) \(.timeout_source)"')"
+assert_eq "a job with no name matches by its id; an expression in a name matches the text it produced" \
+  "\`lint\`:10:200000 \`Build ubuntu\`:20:850000" \
+  "$(q '[.workflows[0].slowest_jobs[1:][] | "\(.job):\(.timeout_minutes):\(.headroom_ms)"] | join(" ")')"
+cat >"$GH_REPO_CWD/.github/workflows/require.yml" <<'YAML'
+name: PR Require Checks
+jobs:
+  fast:
+    name: "Test ${{ matrix.suite }} fast"
+    timeout-minutes: 5
+  slow:
+    name: "Test ${{ matrix.suite }} slow"
+    timeout-minutes: 30
+  any:
+    name: "Test ${{ matrix.suite }}"
+    timeout-minutes: 12
+  lint-a:
+    name: "${{ matrix.tool }} lint"
+    timeout-minutes: 4
+  lint-b:
+    name: "lint ${{ matrix.tool }}"
+    timeout-minutes: 6
+YAML
+timed_in_repo
+assert_eq "literal text after an expression must match: Test Bash (1) fits neither the fast nor the slow job" \
+  "12" "$(q '.workflows[0].slowest_jobs[0].timeout_minutes')"
+heavy_jobs 08 07:54 | jq -c '.[0].name = "x lint y"' >"$FIX/jobs-8782.json"
+cat >>"$GH_REPO_CWD/.github/workflows/require.yml" <<'YAML'
+  lint-c:
+    name: "x ${{ matrix.tool }}"
+    timeout-minutes: 7
+  lint-d:
+    name: "${{ matrix.tool }} y"
+    timeout-minutes: 8
+YAML
+timed_in_repo
+# shellcheck disable=SC2016  # the backticks are the code span ci-timing prints, kept literal
+assert_eq "a leg two declared jobs with different timeouts both fit gets no timeout" "\`x lint y\` null null" \
+  "$(q '[.workflows[0].slowest_jobs[] | select(.job == "`x lint y`")][0] | "\(.job) \(.timeout_minutes) \(.headroom_ms)"')"
 
 doc "$WORK/multiline.json" '{"id":"git-1","key":"git/x","area":"git","title":"slow\n## injected\nend","status":"flag-only","reason":"why\n# heading"}'
 run render "$WORK/multiline.json"

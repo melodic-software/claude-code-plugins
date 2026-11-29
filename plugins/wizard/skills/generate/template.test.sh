@@ -31,14 +31,14 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "contains: $3" "$2" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "contains: $3" "$2" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "absent: $3" "present in: $2" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "absent: $3" "present in: $2" ;;
+    *) pass "$1" ;;
   esac
 }
 skip_case() {
@@ -850,7 +850,8 @@ assert_contains "... and prints its prompt" "$out" "Paste the secret:"
 assert_not_contains "... and prints its own newline so the next output is not glued on" \
   "$out" "Paste the secret: len="
 
-LINE_MAX="$(case_run "$TTY_EOF" <<'BODY'
+LINE_MAX="$(
+  case_run "$TTY_EOF" <<'BODY'
 printf "%s" "$_WIZARD_LINE_MAX"
 BODY
 )"
@@ -1119,8 +1120,8 @@ assert_contains "stage prints its title" "$out" "First thing"
 assert_contains "say/step/note/warn all reach the human" "$out" "an instruction"
 assert_contains "... including the caution" "$out" "a caution"
 case "$out" in
-*$'\033'*) fail "no ANSI escapes when stdout is not a terminal" "no ESC bytes" "escapes present" ;;
-*) pass "no ANSI escapes when stdout is not a terminal" ;;
+  *$'\033'*) fail "no ANSI escapes when stdout is not a terminal" "no ESC bytes" "escapes present" ;;
+  *) pass "no ANSI escapes when stdout is not a terminal" ;;
 esac
 
 out="$(
@@ -1249,8 +1250,8 @@ for spec in "fatal|fatal boom|1" "int|kill -INT \$\$|130" "term|kill -TERM \$\$|
   assert_exit "on_exit: the wizard exits $want on '$name'" "$want" "$rc"
   assert_contains "... running the handler with that status" "$out" "handler:first status=$want"
   case "$out" in
-  *"handler:second"*"handler:first"*) pass "... in reverse order of registration" ;;
-  *) fail "... in reverse order of registration" "second before first" "$out" ;;
+    *"handler:second"*"handler:first"*) pass "... in reverse order of registration" ;;
+    *) fail "... in reverse order of registration" "second before first" "$out" ;;
   esac
   if [[ -e "$leak" ]]; then
     fail "... and the write_env temp file is still removed" "removed" "still present"
@@ -1330,7 +1331,10 @@ edit_case() {
       after && mode == "unwrapped" && (/^}$/ || /^run_wizard "\$@"$/) { next }
       { print }' >"$script"
   pad=$(($(head -n2 "$EDIT_BODY" | wc -c) - 2))
-  { printf '#%*s\n' "$pad" '' | tr ' ' x; cat "$script"; } >"$script.edited"
+  {
+    printf '#%*s\n' "$pad" '' | tr ' ' x
+    cat "$script"
+  } >"$script.edited"
   case_exec "$script" "$TTY_EOF"
 }
 assert_eq "layout pin: the shipped template's last line is the run_wizard call (exit stays inside it)" \

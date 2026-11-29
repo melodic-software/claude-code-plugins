@@ -28,16 +28,16 @@ EOF
 map=""
 while (($#)); do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --session-map)
-    (($# >= 2)) || die "--session-map needs a file"
-    map="$2"
-    shift 2
-    ;;
-  *) die "unknown argument: $1 (see --help)" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --session-map)
+      (($# >= 2)) || die "--session-map needs a file"
+      map="$2"
+      shift 2
+      ;;
+    *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
 

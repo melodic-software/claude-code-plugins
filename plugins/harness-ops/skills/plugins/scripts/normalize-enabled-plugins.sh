@@ -32,28 +32,28 @@ source "$opt_value_dir/../../../lib/opt-value.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --file)
-    require_opt_value normalize-enabled-plugins.sh "$@"
-    FILE="$2"
-    shift 2
-    ;;
-  --check)
-    CHECK=1
-    shift
-    ;;
-  --report-project)
-    require_opt_value normalize-enabled-plugins.sh "$@"
-    REPORT_PROJECT="$2"
-    shift 2
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "normalize-enabled-plugins.sh: unknown argument: $1 (see --help)" >&2
-    exit 2
-    ;;
+    --file)
+      require_opt_value normalize-enabled-plugins.sh "$@"
+      FILE="$2"
+      shift 2
+      ;;
+    --check)
+      CHECK=1
+      shift
+      ;;
+    --report-project)
+      require_opt_value normalize-enabled-plugins.sh "$@"
+      REPORT_PROJECT="$2"
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "normalize-enabled-plugins.sh: unknown argument: $1 (see --help)" >&2
+      exit 2
+      ;;
   esac
 done
 

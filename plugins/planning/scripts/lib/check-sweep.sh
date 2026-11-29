@@ -65,12 +65,12 @@ check_sweep() {
         sweep_no="${BASH_REMATCH[1]}"
         qnum="${BASH_REMATCH[3]}"
         case "$seen_ids" in
-        *" Q$qnum "*) ;;
-        *) proc_problem "line $lno: sweep $sweep_no's high-water line names Q$qnum, which has no register row" ;;
+          *" Q$qnum "*) ;;
+          *) proc_problem "line $lno: sweep $sweep_no's high-water line names Q$qnum, which has no register row" ;;
         esac
         case "$sweep_marks" in
-        *$'\n'"$sweep_no "*) proc_problem "line $lno: duplicate high-water line for sweep $sweep_no" ;;
-        *) sweep_marks="$sweep_marks$sweep_no $qnum"$'\n' ;;
+          *$'\n'"$sweep_no "*) proc_problem "line $lno: duplicate high-water line for sweep $sweep_no" ;;
+          *) sweep_marks="$sweep_marks$sweep_no $qnum"$'\n' ;;
         esac
         continue
       fi
@@ -85,11 +85,11 @@ check_sweep() {
       sweep_no="${BASH_REMATCH[2]}"
       key="sweep $sweep_no S${BASH_REMATCH[1]}"
       case "$sweep_keys" in
-      *$'\n'"$key"$'\n'*)
-        proc_problem "line $lno: duplicate sweep row: $key"
-        continue
-        ;;
-      *) ;;
+        *$'\n'"$key"$'\n'*)
+          proc_problem "line $lno: duplicate sweep row: $key"
+          continue
+          ;;
+        *) ;;
       esac
       sweep_keys="$sweep_keys$key"$'\n'
       row="${row#*|}"
@@ -106,12 +106,12 @@ check_sweep() {
 
       shopt -s nocasematch
       case "$category" in
-      undecided | hidden-default | contradiction | inherited | hedged | coined-term | unstated-value) ;;
-      *) proc_problem "line $lno: $key has unknown category '$category'" ;;
+        undecided | hidden-default | contradiction | inherited | hedged | coined-term | unstated-value) ;;
+        *) proc_problem "line $lno: $key has unknown category '$category'" ;;
       esac
       case "$class" in
-      decision | fact | tenant | person) ;;
-      *) proc_problem "line $lno: $key has unknown class '$class'" ;;
+        decision | fact | tenant | person) ;;
+        *) proc_problem "line $lno: $key has unknown class '$class'" ;;
       esac
       hedged=0
       [[ "$category" != hedged ]] || hedged=1
@@ -125,8 +125,8 @@ check_sweep() {
         qnum="${BASH_REMATCH[1]}"
         qid="Q$qnum"
         case "$seen_ids" in
-        *" $qid "*) ;;
-        *) proc_problem "line $lno: $key names $qid, which has no register row" ;;
+          *" $qid "*) ;;
+          *) proc_problem "line $lno: $key names $qid, which has no register row" ;;
         esac
         if [[ "$hedged" -eq 0 ]]; then
           if [[ "$src" =~ (^|[^A-Za-z0-9])[Qq]$qnum([^0-9]|$) ]]; then

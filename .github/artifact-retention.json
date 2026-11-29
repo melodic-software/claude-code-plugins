@@ -91,21 +91,21 @@
       ],
       "reason": "It is read only when the head arms, which follows its pass within the hour or two a lane pull request waits for its checks and verdict; a week covers a head that waits on a hold, and an expired one only records the line unrated (owner decision Q57: the line is report-only). The squash commit, not the artifact, is the record #13656 joins against.",
       "scan": "upload",
-      "computed-by": ".github/workflows/pr-rate-merge-risk.yml"
+      "computed-by": ".github/workflows/pr-rate-merge-risk-leg.yml"
     },
     "key-credit-stop-PR_VERIFY_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-rate-merge-risk.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
+        ".github/workflows/pr-rate-merge-risk-leg.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
         ".github/workflows/pr-verify.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says PR_VERIFY_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-rate-merge-risk.yml, .github/workflows/pr-verify.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says PR_VERIFY_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-rate-merge-risk-leg.yml, .github/workflows/pr-verify.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
     "key-credit-probing-PR_VERIFY_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-rate-merge-risk.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads, once the credit-stop marker is past its window, the newest probing marker of this exact name created after that stop and skips while it is inside probe-minutes (15 unset)",
+        ".github/workflows/pr-rate-merge-risk-leg.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads, once the credit-stop marker is past its window, the newest probing marker of this exact name created after that stop and skips while it is inside probe-minutes (15 unset)",
         ".github/workflows/pr-verify.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads, once the credit-stop marker is past its window, the newest probing marker of this exact name created after that stop and skips while it is inside probe-minutes (15 unset)"
       ],
       "reason": "The probe only says one run is trying PR_VERIFY_CLAUDE_API_KEY after a credit stop's window (written by .github/workflows/pr-verify.yml); the gate counts it for probe-minutes, at most 1440, so a day covers it and an expired probe runs the key.",
@@ -590,6 +590,14 @@
         ".github/scripts/maintenance-monitor-signals/monitor.mjs readJobsCarry, from the newest trusted run"
       ],
       "reason": "Read by the next hourly run; 1 day is the minimum.",
+      "scan": "upload"
+    },
+    "monitor-signals-state": {
+      "retention-days": 3,
+      "readers": [
+        "plugins/work-items/skills/morning-brief/SKILL.md Monitors section (#19803) reads the newest run's state lines"
+      ],
+      "reason": "One JSON line per signal that is on ({signal, state}); 3 days lets a brief read after a weekend gap reach the last run.",
       "scan": "upload"
     },
     "pr-feedback-dispatched-*": {

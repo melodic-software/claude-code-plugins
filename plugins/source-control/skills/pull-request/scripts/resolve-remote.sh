@@ -4,19 +4,19 @@ set -uo pipefail
 PUSH=0 CHECKOUT=""
 while (($# > 0)); do
   case "$1" in
-  --push)
-    PUSH=1
-    shift
-    ;;
-  --dir)
-    if (($# < 2)) || [[ -z "$2" || -n "$CHECKOUT" ]]; then
-      echo "error: --dir needs one value and is given once" >&2
-      exit 1
-    fi
-    CHECKOUT="$2"
-    shift 2
-    ;;
-  *) break ;;
+    --push)
+      PUSH=1
+      shift
+      ;;
+    --dir)
+      if (($# < 2)) || [[ -z "$2" || -n "$CHECKOUT" ]]; then
+        echo "error: --dir needs one value and is given once" >&2
+        exit 1
+      fi
+      CHECKOUT="$2"
+      shift 2
+      ;;
+    *) break ;;
   esac
 done
 CHECKOUT="${CHECKOUT:-.}"

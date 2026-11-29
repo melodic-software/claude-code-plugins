@@ -193,7 +193,10 @@ g -C "$TEST_TMPDIR/git/stranger/guide.git" update-ref -d refs/heads/fork
 g -C "$GUIDE_WORK" checkout -q main
 g init -q "$TEST_TMPDIR/fork-probe"
 assert_eq "the fixture remote still serves the fork-only commit by SHA" "0" \
-  "$(g -C "$TEST_TMPDIR/fork-probe" fetch -q --depth=1 "file://$TEST_TMPDIR/git/stranger/guide.git" "$FORK" >/dev/null 2>&1; echo $?)"
+  "$(
+    g -C "$TEST_TMPDIR/fork-probe" fetch -q --depth=1 "file://$TEST_TMPDIR/git/stranger/guide.git" "$FORK" >/dev/null 2>&1
+    echo $?
+  )"
 user_index "standards_repositories:
   - repo: stranger/guide
     ref: $FORK

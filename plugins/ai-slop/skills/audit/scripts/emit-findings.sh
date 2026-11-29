@@ -26,11 +26,29 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --from) require_opt_value "$ME" "$@"; FROM_FILES+=("$2"); shift 2 ;;
-  --out) require_opt_value "$ME" "$@"; OUT="$2"; shift 2 ;;
-  --branch) require_opt_value "$ME" "$@"; BRANCH="$2"; shift 2 ;;
-  --help | -h) usage; exit 0 ;;
-  *) echo "$ME: unknown argument: $1" >&2; exit 2 ;;
+    --from)
+      require_opt_value "$ME" "$@"
+      FROM_FILES+=("$2")
+      shift 2
+      ;;
+    --out)
+      require_opt_value "$ME" "$@"
+      OUT="$2"
+      shift 2
+      ;;
+    --branch)
+      require_opt_value "$ME" "$@"
+      BRANCH="$2"
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "$ME: unknown argument: $1" >&2
+      exit 2
+      ;;
   esac
 done
 

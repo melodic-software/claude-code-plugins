@@ -59,23 +59,23 @@ fi
 rows_ok=1
 while read -r gate kind rest; do
   case "$kind" in
-  run)
-    check="${rest%% *}"
-    if ! grep -q "^ *run_check $check " "$RUNNER"; then
-      bad "row $gate names a check the runner has" "check-affected.sh has no run_check $check"
+    run)
+      check="${rest%% *}"
+      if ! grep -q "^ *run_check $check " "$RUNNER"; then
+        bad "row $gate names a check the runner has" "check-affected.sh has no run_check $check"
+        rows_ok=0
+      fi
+      ;;
+    ci-only)
+      if [[ -z "$rest" ]]; then
+        bad "row $gate gives a reason it is CI only" "no reason after ci-only"
+        rows_ok=0
+      fi
+      ;;
+    *)
+      bad "row $gate is run or ci-only" "kind is '$kind'"
       rows_ok=0
-    fi
-    ;;
-  ci-only)
-    if [[ -z "$rest" ]]; then
-      bad "row $gate gives a reason it is CI only" "no reason after ci-only"
-      rows_ok=0
-    fi
-    ;;
-  *)
-    bad "row $gate is run or ci-only" "kind is '$kind'"
-    rows_ok=0
-    ;;
+      ;;
   esac
 done < <(grep -v '^[[:space:]]*\(#\|$\)' "$GATES")
 ((rows_ok)) && ok "every row is a runner check or a CI-only gate with a reason"

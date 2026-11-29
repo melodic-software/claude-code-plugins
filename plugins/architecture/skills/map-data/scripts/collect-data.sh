@@ -39,32 +39,32 @@ live=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || die "--repo needs a path" 2
-    repo="$2"
-    shift 2
-    ;;
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    out_file="$2"
-    shift 2
-    ;;
-  --generated-on)
-    [[ $# -ge 2 ]] || die "--generated-on needs a value" 2
-    generated_on="$2"
-    shift 2
-    ;;
-  --live)
-    live=1
-    shift
-    ;;
-  *)
-    die "unknown argument: $1" 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a value" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --live)
+      live=1
+      shift
+      ;;
+    *)
+      die "unknown argument: $1" 2
+      ;;
   esac
 done
 
@@ -203,31 +203,31 @@ unshipped=""
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -n "$rel" ]] || continue
   case "$rel" in
-  data-model.json | data-model.md | data-model.dbml | */data-model.json | */data-model.md | */data-model.dbml)
-    continue
-    ;;
-  *) ;;
+    data-model.json | data-model.md | data-model.dbml | */data-model.json | */data-model.md | */data-model.dbml)
+      continue
+      ;;
+    *) ;;
   esac
   [[ -f "$repo/$rel" && ! -L "$repo/$rel" ]] || continue
   case "$rel" in
-  *.prisma)
-    printf '%s\n' "$rel" >>"$TMP/prisma.txt"
-    ;;
-  *.sql)
-    case "$rel" in
-    migrations/* | Migrations/* | */migrations/* | */Migrations/*)
-      printf '%s\n' "$rel" >>"$TMP/sql.txt"
+    *.prisma)
+      printf '%s\n' "$rel" >>"$TMP/prisma.txt"
+      ;;
+    *.sql)
+      case "$rel" in
+        migrations/* | Migrations/* | */migrations/* | */Migrations/*)
+          printf '%s\n' "$rel" >>"$TMP/sql.txt"
+          ;;
+        *) ;;
+      esac
+      ;;
+    *.cs)
+      printf '%s\n' "$rel" >>"$TMP/cs.txt"
+      ;;
+    *.py)
+      printf '%s\n' "$rel" >>"$TMP/py.txt"
       ;;
     *) ;;
-    esac
-    ;;
-  *.cs)
-    printf '%s\n' "$rel" >>"$TMP/cs.txt"
-    ;;
-  *.py)
-    printf '%s\n' "$rel" >>"$TMP/py.txt"
-    ;;
-  *) ;;
   esac
 done < <(git -C "$repo" ls-files)
 
@@ -490,7 +490,6 @@ if [[ -s "$TMP/prisma.txt" ]]; then
     fi
   done <"$TMP/prisma.txt"
 fi
-
 
 SQL_ENTS="$TMP/sql-entities.tsv"
 SQL_ATTRS="$TMP/sql-attributes.tsv"
@@ -981,9 +980,9 @@ ef_optional() {
   ef_load_decls
   ty="$(ef_decl_type "$1" "$2" "$3")"
   case "$ty" in
-  *"?" | "Nullable<"* | "System.Nullable<"*) EF_OPT=yes ;;
-  int | uint | long | ulong | short | ushort | byte | sbyte | Guid | System.Guid | DateTime | DateTimeOffset) EF_OPT=no ;;
-  *) return 1 ;;
+    *"?" | "Nullable<"* | "System.Nullable<"*) EF_OPT=yes ;;
+    int | uint | long | ulong | short | ushort | byte | sbyte | Guid | System.Guid | DateTime | DateTimeOffset) EF_OPT=no ;;
+    *) return 1 ;;
   esac
 }
 
@@ -1035,7 +1034,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
       re='(^|[^A-Za-z0-9_.])'"$cfg_builder"'[[:space:]]*\.[[:space:]]*$'
       [[ "$root" =~ $re ]] && configured="$cfg_entity"
     fi
-    [[ "$part" =~ HasOne\<([A-Za-z_][A-Za-z0-9_]*)\> ]] && one="${BASH_REMATCH[1]}" # portability-ok: C# generic type argument, not a GNU \< \> word boundary
+    [[ "$part" =~ HasOne\<([A-Za-z_][A-Za-z0-9_]*)\> ]] && one="${BASH_REMATCH[1]}"   # portability-ok: C# generic type argument, not a GNU \< \> word boundary
     [[ "$part" =~ HasMany\<([A-Za-z_][A-Za-z0-9_]*)\> ]] && many="${BASH_REMATCH[1]}" # portability-ok: C# generic type argument, not a GNU \< \> word boundary
     [[ "$part" =~ HasForeignKey\(\"([A-Za-z_][A-Za-z0-9_]*)\"\) ]] && fk="${BASH_REMATCH[1]}"
     if [[ -z "$fk" ]] && ef_lambda_member HasForeignKey "$part"; then fk="$EF_MEMBER"; fi
@@ -1099,10 +1098,10 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
       break
     fi
     case "$kind/$optional" in
-    one-to-one/yes) token='|o--o|' ;;
-    one-to-one/*) token='||--o|' ;;
-    */yes) token='|o--o{' ;;
-    *) token='||--o{' ;;
+      one-to-one/yes) token='|o--o|' ;;
+      one-to-one/*) token='||--o|' ;;
+      */yes) token='|o--o{' ;;
+      *) token='||--o{' ;;
     esac
     from="$(entity_id "$module" "$fk_entity")"
     to="$(entity_id "$module" "$pk_entity")"
@@ -1213,7 +1212,6 @@ if [[ -s "$RELS" && -s "$ATTRS" ]]; then
   mark_fk
 fi
 
-
 AWK_FIELD='
   function field(line, key,    re, s, i) {
     re = "\"" key "\":\""
@@ -1227,7 +1225,7 @@ AWK_FIELD='
 
 shipped_tools="$(grep -c '"shipped":"yes"' "$MECH" || true)"
 if [[ $((${shipped_tools:-0} - not_compared)) -ge 2 ]]; then
-awk -v winner="$winner_tool" -v mismatches="$MISMATCHES" "$AWK_FIELD"'
+  awk -v winner="$winner_tool" -v mismatches="$MISMATCHES" "$AWK_FIELD"'
   function jesc(s) {
     gsub(/\\/, "\\\\", s)
     gsub(/"/, "\\\"", s)
@@ -1296,10 +1294,10 @@ if grep -F -q '"cardinality":"unknown"' "$RELS"; then
 fi
 
 case "$winner_tool" in
-prisma) ext=".prisma" ;;
-sql-migration) ext=".sql" ;;
-ef-fluent) ext=".cs" ;;
-*) ext="" ;;
+  prisma) ext=".prisma" ;;
+  sql-migration) ext=".sql" ;;
+  ef-fluent) ext=".cs" ;;
+  *) ext="" ;;
 esac
 keep_rows "$ENTS" evidence "$ext" 1
 keep_rows "$ATTRS" evidence "$ext" 1

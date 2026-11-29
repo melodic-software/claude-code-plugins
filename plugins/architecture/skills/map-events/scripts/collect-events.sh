@@ -34,14 +34,38 @@ generated_on=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h) usage; exit 0 ;;
-  --repo) [[ $# -ge 2 ]] || die "--repo needs a path" 2; repo="$2"; shift 2 ;;
-  --repo=*) repo="${1#--repo=}"; shift ;;
-  --out) [[ $# -ge 2 ]] || die "--out needs a path" 2; out_file="$2"; shift 2 ;;
-  --out=*) out_file="${1#--out=}"; shift ;;
-  --generated-on) [[ $# -ge 2 ]] || die "--generated-on needs a date" 2; generated_on="$2"; shift 2 ;;
-  --generated-on=*) generated_on="${1#--generated-on=}"; shift ;;
-  *) die "unknown argument: $1" 2 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --repo=*)
+      repo="${1#--repo=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --out=*)
+      out_file="${1#--out=}"
+      shift
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --generated-on=*)
+      generated_on="${1#--generated-on=}"
+      shift
+      ;;
+    *) die "unknown argument: $1" 2 ;;
   esac
 done
 
@@ -68,9 +92,9 @@ trap 'rm -f "$raw" "$types" "$edges_tsv" "$msg_body" "$edge_body" "$find_body"' 
 
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   case "$rel" in
-  *$'\t'*) continue ;;
-  *.cs) ;;
-  *) continue ;;
+    *$'\t'*) continue ;;
+    *.cs) ;;
+    *) continue ;;
   esac
   [[ -f "$root/$rel" && ! -L "$root/$rel" ]] || continue
   awk -v rel="$rel" '

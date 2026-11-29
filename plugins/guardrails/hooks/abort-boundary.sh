@@ -75,11 +75,11 @@ guard::abort_boundary() {
   _GAB_NAME="$1"
   _GAB_EVENT="$2"
   case "$3" in
-  open | closed) _GAB_POSTURE="$3" ;;
-  *)
-    printf 'guardrails %s: abort boundary posture %q is not open or closed; using open\n' "$1" "$3" >&2
-    _GAB_POSTURE="open"
-    ;;
+    open | closed) _GAB_POSTURE="$3" ;;
+    *)
+      printf 'guardrails %s: abort boundary posture %q is not open or closed; using open\n' "$1" "$3" >&2
+      _GAB_POSTURE="open"
+      ;;
   esac
   shift 3
   _GAB_CHOSEN=" $* "
