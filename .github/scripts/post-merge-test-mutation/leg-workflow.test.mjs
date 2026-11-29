@@ -149,8 +149,9 @@ function newLeg(id, stage, legName, ctx, failAt, outcome) {
   const result = { outputs, model, failed, legCtx };
   const next = legWf.step("leg", "next");
   assert.match(next.text, /^ {8}continue-on-error: true$/m, `${id} next-leg call`);
+  assert.equal(next.if, "${{ always() && inputs.leg != 'fallback' }}", `${id} hands on whatever failed after its credential`);
   if (legName !== "fallback") {
-    assert.ok(runs(next.if, stepCtx),`${id} hands on whatever failed after its credential`);
+    assert.ok(runs(next.if, stepCtx), `${id} runs the next-leg pick`);
     const decided = S.next({ state: value(next.inputs.state, stepCtx), handoff: value(next.inputs.handoff, stepCtx), handoffReason: value(next.inputs["handoff-reason"], stepCtx) });
     const jobOutputs = legWf.outputs("leg");
     result.needs = Object.fromEntries(["next-leg", "next-reason"].map((name) => [`needs.${id}.outputs.${name}`, value(jobOutputs[name], { ...stepCtx, ...prefixed("steps.next.outputs", decided) })]));
