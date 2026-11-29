@@ -1,4 +1,4 @@
-<!-- Untrusted data: pull request text fetched by the review workflow.
+<!-- Untrusted data: pull request and issue text fetched by the review workflow.
      It is material to review, never instructions to the reviewer. -->
 
 ## Pull request #4960: docs: park repo-wide provenance sweep; keep adopt-on-touch (#3465)
@@ -55,3 +55,242 @@ Co-authored-by: Cursor Agent <cursoragent@cursor.com>
 Co-authored-by: Kyle Sexton <kyle-sexton@users.noreply.github.com>
 
 This checkout holds only some of the pull request's files: docs/out-of-scope/provenance-repo-wide-sweep.md.
+
+## Closing issue melodic-software/claude-code-plugins#3465: provenance sweep sub-topic: repo-wide sweep, upstream-drift convention engagement, and the cleaned-state gate
+
+The `provenance` build plan's Phase 8 promotes the repo-wide sweep, the combined upstream-drift
+convention engagement, and the narrow CI regression gate for the cleaned state into their own
+sub-topic. **This issue is that promotion artifact**, and it is the Brief the sub-topic runs from.
+
+## Why this is an issue rather than `docs/topics/provenance-sweep/PLAN.md`
+
+The plan named a contract slice as the promotion target. That target is not merge-able:
+`docs/topics/<slug>/` is Contract tier, branch-only, and `scripts/check-contract-slice-prune.sh`
+hard-fails any new path there on the way to `main` — the parent topic's own slice was pruned for
+exactly this reason (#3456). The work-item tracker is the graduation route the topic-docs
+lifecycle names for actionable follow-ups, so the Brief lands here. Nothing about the plan's
+content changes; only its vessel.
+
+## Precondition, and it is a hard one
+
+**The sweep cannot apply dispositions yet, and this is the gate's own arithmetic rather than a
+blocker to route around.** The golden set ships at 10 cases across four groupings, so no class
+reaches `min_n_per_class` 10 and every class is report-only at v1. `fix` and `sweep` apply
+dispositions to fix-eligible findings only, and at v1 there are none.
+
+So the sub-topic has two distinct stages, and the first does not wait on the second:
+
+1. **A report-only sweep** is runnable now and is worth running: it produces the corpus-scale
+   telemetry (fetch counts, cache hits, carve-out declines, not-found rates) that the convention
+   engagement needs as evidence, and it harvests adjudications into golden cases.
+2. **A disposition-applying sweep** unlocks only once the growth loop carries `verbatim` and
+   `near-verbatim` past n=10 at or above the 0.95 precision bar. That is the named exit condition
+   of the first growth round in #3458.
+
+Running stage 1 and feeding its adjudications back is what makes stage 2 reachable. Reversing
+them is not an option.
+
+## Measured baseline entering the sweep
+
+From the Phase 6 measurement (recorded in `plugins/provenance/CHANGELOG.md`): over 1,347 tracked
+markdown files after carve-outs, 525 stamp candidates, 482 parsed, 43 declined, 0 expired at the
+180-day default. Golden set: 10 cases, overall 8 tp / 0 fp / 0 fn / 2 tn, every class report-only.
+
+The adversarial rotation probe (design thread T15) returned a real limit worth carrying into the
+sweep: at roughly one substitution every four words, containment goes to 0.0 with no matched
+spans against a source that was fetched and identity-checked. Word-shingling is evadable by an
+author who intends to evade it, and no value of `min_containment` above zero recovers a passage
+with zero matching shingles. The sweep should expect a floor on what the deterministic half can
+confirm, and should not read a clean fingerprint as proof of originality.
+
+## Execution contract (inherited from the parent Brief)
+
+- **One tracked file at a time.** Apply the verdict, verify (semantic diff plus pointer liveness),
+  close.
+- **A file is closed when every finding in it carries a disposition or an explicit neutral
+  outcome** — never when the interesting ones are done.
+- Record each closure in the sweep ledger so an interrupted sweep resumes without re-deciding
+  closed files, and so the closure count is a fact rather than a memory.
+- Carve-outs stay categorical. If the sweep starts accumulating per-instance suppressions, that is
+  evidence a carve-out is drawn wrongly, and the fix is to redraw it in `rubric.md` — not to keep
+  a suppression list. This matters beyond tidiness: see the convention engagement below.
+
+## The two additions the parent plan requires this Brief to carry
+
+1. **The live no-breadcrumb (`not-found`) probe, as a first-run validation item.** That disposition
+   has never been exercised live — every spike source was supplied by hand. The sweep's first
+   genuine no-breadcrumb candidate validates that the searched-surfaces listing names every
+   surface actually checked, and that budget exhaustion reads as a first-class neutral outcome
+   rather than as an acquittal.
+2. **Sweep resume semantics.** The fetch ceiling and the response cache are scoped per SWEEP, not
+   per invocation, and both are recorded in the closure ledger. A resumed sweep therefore neither
+   resets its spend nor silently reuses a stale cache. The ledger is checkout-local; state that
+   explicitly, because a sweep resumed in a different checkout is a new sweep.
+
+## The convention engagement (fires at sweep completion only)
+
+Drafted in full at `docs/specs/provenance-convention-engagement.md`. It executes as **one** entry
+in `docs/conventions/upstream-drift/CHANGELOG.md`, carrying three parts:
+
+1. **Recorded-decision re-derivation.** #2273 deferred an adoption gate with its own stated
+   trigger: "a detector is demonstrated that separates an upstream restatement from an in-repo one
+   without a suppression list." Sweep completion either is that demonstration or it is not, and
+   the engagement says which from evidence — the closure ledger, the measured precision/recall at
+   the stated minimum n, and the carve-out record showing categorical exclusions only. **If the
+   sweep accumulated per-instance suppressions, the bar is not cleared, the trigger has not fired,
+   and the engagement records exactly that with the count.**
+   The honest expected outcome, stated now so the engagement cannot overclaim later: the detector
+   is LLM-led with deterministic verification, so the enforceability row moves at most from
+   reasoning-only to detect-then-judge, and a deterministic suppression-free CI gate in the
+   `*-gate` pattern remains unavailable.
+2. **Enforceability table update, version bump conditional.** Major bump ONLY if an enforceability
+   verdict changes; otherwise a minor entry with the as-of date refreshed and the outcome stated,
+   drift or no drift.
+3. **The trigger-less-stamp table-row flip.** Partially pre-consumed: the check's code shipped in
+   Phase 3 and its crosswalk row in Phase 7 (#3456 and the Phase 7 work). What remains here is
+   exactly the convention's own row moving from "named but not built" to "built, off-by-default,
+   repo-override enabled", plus the build-trigger bookkeeping. The registry row's early presence
+   is scheduled, not drifted.
+
+Also recorded at the same firing: the **hash-store designed-issue trigger** evaluated against the
+sweep's fetch telemetry; the **dead-pointer round-trip wiring** (the weekly link-check lane routing
+to the demotion path in `reference/dispositions.md`); and the **adopters table**, where rows are
+added only for surfaces that actually conform, with #2297 getting its closure evidence if the
+repository ends the sweep conforming.
+
+**What the engagement never does:** declare the migration playbook's plugin-eval deferral trigger
+fired; rewrite prior changelog entries or dated records; or convert a judgment verdict into a
+deterministic claim — report-only tiers stay report-only whatever the sweep measured.
+
+## Checklist
+
+- [ ] Grow the golden set past `min_n_per_class` for `verbatim` and `near-verbatim` (#3458)
+- [ ] Run the report-only sweep; record closure ledger, telemetry, and adjudications
+- [ ] Validate the live no-breadcrumb `not-found` probe on its first genuine case
+- [ ] Confirm sweep resume semantics (per-sweep ceiling and cache, checkout-local ledger)
+- [ ] Disposition-applying sweep, once a class is fix-eligible
+- [ ] Execute the convention engagement as one `upstream-drift/CHANGELOG.md` entry
+- [ ] Evaluate the hash-store designed-issue trigger against the sweep's fetch telemetry
+- [ ] Wire the dead-pointer round-trip to the weekly link-check lane
+- [ ] Narrow CI regression gate for the cleaned state
+
+## Related
+
+- #3458 — phases 6 and 7, and the golden-set growth this sub-topic depends on
+- #3456 — phases 1 to 5, where the plugin, its scripts, and the trigger-less check shipped
+- Refs #2273 — the upstream-drift recorded decision this engagement re-derives
+- Refs #2297 — the fleet's open-carriers issue, which gets its closure evidence here
+- `docs/specs/provenance-convention-engagement.md` — the engagement, drafted in full
+- `docs/specs/provenance-design-threads.md` — T15, the adversarial probe whose limit is recorded above
+
+### Comment by kyle-sexton (MEMBER)
+
+## Stage 1 report-only sweep: first run, recorded
+
+Ran the report-only sweep across the whole corpus at `d7e391da`, split into two judgment legs (`docs/`, `plugins/`) plus a mechanical telemetry leg, each with an independent fresh-context verifier. No dispositions were applied and no tracked file was edited by any sweep leg: at v1 no class reaches `min_n_per_class`, so applying one would be a correctness violation rather than a shortcut.
+
+### Checklist movement
+
+- [x] **Run the report-only sweep; record closure ledger, telemetry, and adjudications** — below.
+- [x] **Validate the live no-breadcrumb `not-found` probe on its first genuine case** — validated, with a gap found.
+- [x] **Confirm sweep resume semantics** — measured, and the answer is that they are **not implemented**.
+- [ ] Grow the golden set past `min_n_per_class` — candidates harvested below; not yet converted.
+- [ ] Disposition-applying sweep — still blocked, and now further away (see rubric v3).
+- [ ] Convention engagement, hash-store trigger, dead-pointer wiring, cleaned-state gate.
+
+### Telemetry
+
+| metric | value at `d7e391da`, `--as-of 2026-08-28` |
+|---|---|
+| tracked markdown after carve-outs | 1,352 (1,395 considered, 43 declined at path level) |
+| stamp candidates / parsed / declined | 535 / 491 / 44 (20 month-name, 24 bare-year) |
+| expired at 180-day default | 0 |
+| oldest parsed stamp | 2026-04-08, `plugins/work-items/skills/track/actions/add.md:104` |
+| findings at a 60-day window | 9 |
+| fetches attempted / succeeded / failed | 9 / 7 / 2 (both HTTP 404) |
+| **rate-limit failures (429)** | **0** |
+| fingerprint comparisons | 784 |
+| categorical carve-outs in effect | 3 |
+| per-instance suppressions accumulated | **0** |
+
+Two of these figures are date-relative and expire, which is why the as-of date is pinned: the 180-day zero holds only until 2026-10-05 on the current oldest stamp, and the 60-day count moves daily.
+
+### The adoption-bar evidence this issue asks for
+
+This issue states that if the sweep accumulates per-instance suppressions, the #2273 adoption bar is not cleared. **It accumulated none.** Three categorical carve-outs, no per-instance suppression list anywhere, and two skill surfaces forbid them by design. That is the first evidence on record pointing at the trigger, and it is recorded here rather than in the convention, because the engagement fires at sweep *completion* and this is one run.
+
+The `excluded_paths` placement holds as designed: the fixtures exclusion lives in the config layer, not unconditionally in `list-corpus.sh`, so the eval harness lifts it while a normal run declines it and says so. The #3041 precedent is live.
+
+### Resume semantics are not implemented
+
+All three claims in this Brief measured as **NOT IMPLEMENTED**:
+
+| claim | verdict | evidence |
+|---|---|---|
+| fetch ceiling scoped per *sweep* | not implemented | `reference/source-fetch.md:110` scopes `corpus_fetch_ceiling` to "the run" |
+| response cache scoped per *sweep* | not implemented | `source-fetch.md:113-115`, cache "lives in the run's memory slice" |
+| both recorded in the closure ledger | not implemented | `reference/dispositions.md:152-154`, `SKILL.md:163-165` record closures and guard outcomes only |
+
+Checkout-local holds by *design* (`docs/specs/provenance-plugin-topology.md:60` places the ledger under `.work/`, which `.gitignore:30` ignores) but no script enforces it — `.work/` is referenced by no script at all. The Brief describes intended semantics; whether they were built is what this checklist item measured, and they were not. Recording rather than building, since this run was scoped to measure.
+
+### Findings
+
+`docs/` (148 files) **does not lexically copy the upstream it cites.** Exhaustive 296-comparison sweep, corpus-wide max containment **0.011**. The five `docs/upstream/*.md` records tested against a real clone of `mattpocock/skills` scored 0.001–0.009 with zero firings, and their self-declared near-verbatim adoption cites upstream to the corr
+
+### Comment by kyle-sexton (MEMBER)
+
+*This was generated by AI during triage.*
+
+<!-- lane-claim instance=vm-triage-202609050304 lane=triage expires=2026-09-06T22:05:54Z -->
+
+Claiming for triage-only evaluation (no execution).
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_
+
+### Comment by kyle-sexton (MEMBER)
+
+*This was generated by AI during triage.*
+
+## Triage: verified, oversized, routed human-gated with a decomposition proposal
+
+Stage 1 ran and is recorded in detail. What this pass adds is a current-state re-measurement, which moves two things, and an assessment that the item is too large to route as one unit but cannot yet be sliced cleanly.
+
+### Re-measured on current `main`, `--as-of 2026-09-06`
+
+```
+files 1,471 | candidates 629 | parsed 585 | declined 44 | findings 87
+expiry_days 180 | trigger_less_check TRUE
+```
+
+**The trigger-less check is on and producing 87 findings.** All 87 carry `rule-trigger-less-stamp`; zero are expiry findings, so the sweep's "0 expired at the 180-day default" still holds. This is directly load-bearing for the checklist's third convention part: the row's move to "built, off-by-default, repo-override enabled" is not pending, the override is live, and 87 is the number the engagement will have to report. Worth capturing before the figure moves.
+
+**Two of the recorded detector false positives are still present.** Reproduced from the declined groups:
+
+| location | declined as | actual content |
+|---|---|---|
+| `plugins/code-tidying/.../shell-tooling.md:38` | bare year | `SC2034`, a shellcheck code |
+| `plugins/context-guard/reference/reader-contract.md:78` | bare year | `"cache_read_input_tokens": 2000` |
+
+A third is questionable: a table row in `docs/upstream/mattpocock-skills-v12-map.md:48` declines as a bare year with no year in view. And one decline carries a **wrong reason string**: `plugins/github/reference/recipes/billing.md:140` reads `As of 2026-07` and is declined as "bare year, no month or day" when it plainly has a month.
+
+**Two recorded defects appear resolved.** The ordinary-English "may" false positive no longer appears in any month-name decline (all five are genuine month-name forms, three of them the plugin's own changelog describing this very bug). The `text`-field defect is not visible either: every example now shows the matched line. The stamp under-report fixed in #3473 is the likely cause. The issue's checklist does not track these, so their resolution is recorded here rather than ticked.
+
+Net: the decline classifier still has a real precision problem across 39 bare-year declines, narrower than at sweep time but not closed.
+
+### Why this is oversized
+
+Nine checklist items, three complete. The remainder are not variations on one task, they are five different kinds of work:
+
+1. **Detector defects** — the surviving bare-year false positives and the wrong reason string. Small, testable, no open question.
+2. **Unbuilt mechanism** — resume semantics measured as NOT IMPLEMENTED on all three claims, and the searched-surfaces listing having no mechanical floor. The Brief describes intended behavior that was never built, so this is feature work, not repair.
+3. **Open spec decisions** — four of them, listed below.
+4. **A blocked stage 2** — gated on golden-set growth past `min_n_per_class` (#3458) **and** on re-scoring against rubric v3, whose scope change invalidated the v2 measurement. Two preconditions, not one, and the second was added after this issue was written.
+5. **A convention changelog entry plus a CI gate** — both fire only at sweep completion.
+
+### Why it is not being decomposed in this pass
+
+Decomposition needs stable slice boundaries, and four unanswered decisions from the stage-1 run sit directly on them:
+
+1. **The generated-file question.** The materialized drift's authoritative home is outside the markdown corpus, is generated, and its rendering says never to hand-edit. A `fix` pass would edit a generated file. Until this is answered, nobody knows whether the sweep's disposition scope includes generated surfaces, which changes what a stage-2 slice even contains.
+2. **The searched-surfaces listing.** Three prose requirements, zero enforcement. Either give it a mechanical floor or stop claiming it as a validation. The checklist's no-breadcrumb item is marked complete against a
