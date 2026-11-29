@@ -37,18 +37,14 @@ skip() {
   exit 0
 }
 
-DIR="" BASE="" BRANCH="" REPO=""
+DIR="" BASE="" BRANCH="" REPO="" name=""
 while (($#)); do
   case "$1" in
     -h | --help) usage ;;
     --dir | --base | --branch | --repo)
       [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value"
-      case "$1" in
-        --dir) DIR="$2" ;;
-        --base) BASE="$2" ;;
-        --branch) BRANCH="$2" ;;
-        --repo) REPO="$2" ;;
-      esac
+      name=${1#--}
+      printf -v "${name^^}" '%s' "$2"
       shift 2
       ;;
     *) die "unexpected argument '$1'" ;;
