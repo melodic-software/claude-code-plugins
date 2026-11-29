@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
@@ -66,6 +67,25 @@ for (const [kind, lane] of Object.entries(KINDS)) {
     assert.deepEqual([on.outputs.proceed, on.outputs.cause, on.outputs.enabled], ["true", "ok", "true"]);
   });
 }
+
+test("the gate run as its action runs it, with a lane, reads the block and exits 0", () => {
+  const dir = tempDir("lane-gate-cli-");
+  try {
+    const doc = structuredClone(CONFIG);
+    doc.lanes["pr-review-hosted"].enabled = false;
+    mkdirSync(path.join(dir, "docs/conventions/pr-pipeline"), { recursive: true });
+    writeFileSync(path.join(dir, "docs/conventions/pr-pipeline.yaml"), stringify(doc));
+    writeFileSync(path.join(dir, "docs/conventions/pr-pipeline/pr-pipeline.schema.json"), SCHEMA);
+    const output = path.join(dir, "output");
+    writeFileSync(output, "");
+    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...OFF, LANE: "pr-review-hosted", BASE_PATH: dir, STANDARDS_DIR: STANDARDS_FIXTURE };
+    const result = spawnSync(process.execPath, [fileURLToPath(new URL("./check-kill-switch.mjs", import.meta.url))], { env, encoding: "utf8", timeout: 30_000 });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual([readOutputs(readFileSync(output, "utf8")).cause, result.stdout.includes("cause=lane-off")], ["lane-off", true]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("a switch that stops the lane stops it whatever the block says, and the block is never read", async () => {
   for (const env of [{ KILL_SWITCH_VALUE: "true" }, { REPO_KILL_SWITCH_VALUE: "" }]) {
@@ -153,6 +173,39 @@ test("the read runner's first gate reads the caller's lane block, after installi
 test("the scheduled scan's gate reads its own lane block", () => {
   const kill = killStep(workflow("maintenance-scan-architecture.yml").jobs.gate);
   assert.equal(kill.with.lane, KINDS.scheduled);
+});
+
+const LANE_VARIABLES = { "pr-review-hosted.yml": "CLAUDE_REVIEW_DISABLED", "pr-review-security-hosted.yml": "CLAUDE_SECURITY_REVIEW_DISABLED" };
+
+test("a hosted review lane stops when either its repository variable or its lanes block turns it off", () => {
+  for (const [file, variable] of Object.entries(LANE_VARIABLES)) {
+    const job = workflow(file).jobs["check-kill-switch"];
+    assert.equal(killStep(job).with.lane, file.replace(/\.yml$/, ""), file);
+    assert.match(job.outputs.proceed, new RegExp(`^\\$\\{\\{ steps\\.kill\\.outputs\\.proceed == 'true' && .*vars\\.${variable} != 'true' && 'true' \\|\\| 'false' \\}\\}$`), `${file}: both must let the lane through`);
+  }
+});
+
+const LANE_PATHS = [".github/actions/resolve-config/", ".github/scripts/lib/github-client.mjs", "docs/conventions/pr-pipeline.yaml", "docs/conventions/pr-pipeline/pr-pipeline.schema.json"];
+
+test("every job whose gate reads a lane block installs resolve-config's packages and downloads standards first, and checks out what it reads", () => {
+  let gates = 0;
+  for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
+    for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
+      const steps = job.steps ?? [];
+      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? "") && step.with?.lane);
+      if (at === -1) continue;
+      gates += 1;
+      const before = steps.slice(0, at);
+      assert.ok(before.some((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? "")), `${file} ${id} installs resolve-config's packages`);
+      const standards = before.find((step) => /download-standards@/.test(step.uses ?? ""));
+      assert.ok(standards && steps[at].with["standards-path"] === `\${{ steps.${standards.id}.outputs.path }}`, `${file} ${id} passes its standards checkout`);
+      const sparse = before.find((step) => /actions\/checkout@/.test(step.uses ?? ""))?.with?.["sparse-checkout"];
+      if (sparse === undefined) continue;
+      const entries = sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
+      for (const needed of LANE_PATHS) assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
+    }
+  }
+  assert.equal(gates, 4, "the read runner's check-broker, the scan's gate and the two hosted review gates");
 });
 
 test("the shipped lanes keep today's behavior: every block is on, and only the scan carries a cap, its old default of 5", () => {

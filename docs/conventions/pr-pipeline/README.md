@@ -215,8 +215,9 @@ false` or the section cannot be read, `at-cap` when the open issues carrying `op
 `done-job` and fewer than `every-days` (default 1) calendar days passed since the newest completed
 main run whose `done-job` job succeeded (read back through the newest 400 runs). `enabled: false`
 also turns every slot of the lane off. The read runner's `check-broker` gate passes its caller's
-lane (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`); other lanes' gates read no
-section yet. `maintenance-scan-architecture` is on, with `max-open: 5` counting `source:
+lane (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), and the
+`pr-review-hosted` and `pr-review-security-hosted` gates pass theirs beside their variables; other
+lanes' gates read no section yet. `maintenance-scan-architecture` is on, with `max-open: 5` counting `source:
 architecture-improve`. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
 check-kill-switch, which makes the `lane-off`, `at-cap` and `not-due` stops; its own step
 (`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the gate's outputs, never the API,

@@ -168,7 +168,7 @@ for (const [file, job, lane, laneSwitch] of [
   test(`${file}: the review runs only when the check-kill-switch job says proceed`, () => {
     const review = jobs[job];
     const gate = jobs["check-kill-switch"];
-    assertKillSwitchJob(gate, { defers: true });
+    assertKillSwitchJob(gate, { defers: true, lane: file.replace(/\.yml$/, "") });
     for (const proceed of ["true", "false", ""]) {
       const context = {
         "github.event.pull_request.draft": false,
@@ -234,7 +234,7 @@ test("pr-dispatch-feedback.yml: each job's sparse checkout holds what its steps 
   }
 });
 
-function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = {}) {
+function assertKillSwitchJob(gate, { starts = false, defers = false, notice, lane = "" } = {}) {
   assert.deepEqual(gate.permissions, { contents: "read" });
   const checkout = gate.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
   assertMainTip(gate.steps, checkout);
@@ -249,6 +249,7 @@ function assertKillSwitchJob(gate, { starts = false, defers = false, notice } = 
     ...(starts && { budget: "true" }),
     ...(defers && { defer: "true", "defer-job": "review", "resolved-config": "${{ runner.temp }}/defer-config.json" }),
     ...(notice && { "stop-notice": notice }),
+    ...(lane && { lane, "standards-path": "${{ steps.standards.outputs.path }}" }),
   });
 }
 

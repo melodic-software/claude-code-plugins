@@ -88,8 +88,11 @@ can stop a lane but never start one a switch, or a per-lane variable such as
 the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-open`, `open` and
 `last-run` for a later step, such as the architecture scan's own `no-merges` check. Each lane stop
 logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are the read runner's
-`check-broker` (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`) and
-`maintenance-scan-architecture`'s gate; [`lane-gate.test.mjs`](lane-gate.test.mjs) checks a
+`check-broker` (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), the
+`pr-review-hosted` and `pr-review-security-hosted` gates (beside their `CLAUDE_REVIEW_DISABLED` and
+`CLAUDE_SECURITY_REVIEW_DISABLED` checks, so either one stops the review) and
+`maintenance-scan-architecture`'s gate; a sparse job lists `.github/actions/resolve-config/`,
+`.github/scripts/lib/github-client.mjs`, `docs/conventions/pr-pipeline.yaml` and the schema; [`lane-gate.test.mjs`](lane-gate.test.mjs) checks a
 pull-request, a scheduled and an issue lane.
 
 The repository switch has its own name because a repository variable named

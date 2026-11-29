@@ -226,5 +226,8 @@ export async function main(
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  await main();
+  main().catch((error) => {
+    console.log(`::error title=check-kill-switch::${clean(error?.message ?? error)}`);
+    process.exitCode = 1;
+  });
 }
