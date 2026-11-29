@@ -157,7 +157,8 @@ diff-scoped step diffs against it:
 
 - **Pull request:** the base branch. The contract suites are the affected
   selection (`scripts/affected-tests.sh`), and ShellCheck lints the changed
-  shell files.
+  shell files plus every shell file that names a changed library, directly or
+  through another (`scripts/select-shell-lint-files.sh`).
 - **Merge group:** the queue's base commit
   (`github.event.merge_group.base_sha`), so the lanes run what the group's own
   diff selects, as on its pull request. A release group is scoped the same way;
