@@ -211,3 +211,9 @@ This replaces the 2026-11-24 addendum "a changelog-fragment entry in pre-push":
   (`changelog_fragments_check` and `changelog_fragments_required` in
   `.github/workflows/pr-require-checks.yml`) run `check-changelog-fragments.sh --check` and
   `--check-required` against the base.
+- **The comment lint stays at `pre-commit`.** An earlier comment on #19863 proposed moving it to the
+  pre-PR check; a trace then showed its cost was the settings read (24 of 25.2 s), not the lint, and
+  the single-pass read brings it to 0.95 s p50, inside the 3 s commit budget, so the rubric keeps it
+  at `pre-commit` (check-placement README, "Which git hook, by measured duration"). This follows
+  the owner's stated rule (2026-11-28, in session): "If we can't get them under the
+  budget... then they go to CI/CD right?"
