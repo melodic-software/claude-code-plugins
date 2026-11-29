@@ -2331,7 +2331,7 @@ const evalLegReadsFallback = (job) => {
   const readers = (job.steps ?? []).filter((step) => claudeReads(withoutPresenceChecks(step)).includes(FALLBACK_SECRET));
   return readers.length > 0 && readers.every((step) => isEvalLegStep(step, job) && step.env?.CLAUDE_CODE_OAUTH_TOKEN === FALLBACK_VALUE);
 };
-const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml"]);
+const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml"]);
 const readsFallback = (job) =>
   (FALLBACK_REUSABLE.test(String(job.uses ?? "")) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
@@ -10030,31 +10030,46 @@ test("the mutant-job check names each way a credential could reach mutated code"
 for (const stage of ["generate", "triage"]) {
   test(`post-merge-test-mutation.yml: the ${stage} chain runs key, subscription and fallback legs, each with one credential`, () => {
     const { jobs } = workflow("post-merge-test-mutation.yml");
+    const leg = workflow("post-merge-test-mutation-leg.yml").jobs.leg;
     const ids = [stage, `${stage}-subscription`, `${stage}-fallback`];
-    const run = (id) => jobs[id].steps.find((s) => s.id === "run");
-    assert.equal(run(ids[0]).with["api-key"], "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}");
-    assert.equal(run(ids[1]).with["subscription-token"], "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}");
-    assert.equal(run(ids[1]).with["fallback-ready"], "${{ steps.credential.outputs.fallback-ready }}");
-    assert.equal(run(ids[2]).with["fallback-token"], "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}");
+    const legStep = (id) => leg.steps.find((s) => s.id === id);
+    const run = legStep("run");
+    assert.equal(run.with["api-key"], "${{ inputs.leg == 'key' && secrets.credential || '' }}");
+    assert.equal(run.with["subscription-token"], "${{ inputs.leg == 'subscription' && secrets.credential || '' }}");
+    assert.equal(run.with["fallback-ready"], "${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}");
+    assert.equal(run.with["fallback-token"], "${{ inputs.leg == 'fallback' && secrets.credential || '' }}");
+    assert.doesNotMatch(run.with.tools, /^\s*(?:Edit|Write)\s*$/m, "the leg edits nothing");
+    assert.deepEqual(leg.permissions, { contents: "read" }, "the leg holds no write grant");
+    assert.deepEqual(
+      ids.map((id) => jobs[id].secrets),
+      ["AUTOMATIONS_CLAUDE_API_KEY", "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"].map((name) => ({ credential: `\${{ secrets.${name} }}` })),
+      "each leg is passed its own credential and no other",
+    );
     for (const id of ids) {
+      assert.equal(jobs[id].uses, "./.github/workflows/post-merge-test-mutation-leg.yml", id);
+      assert.equal(jobs[id].with.phase, stage, id);
       assert.deepEqual(jobs[id].permissions, { contents: "read" }, `${id} holds no write grant`);
       assert.ok(ifTerms(jobs[id].if).includes(SAME_REPO), `${id} keeps the same-repo gate`);
-      assert.doesNotMatch(run(id).with.tools, /^\s*(?:Edit|Write)\s*$/m, `${id} edits nothing`);
     }
     assert.ok(ifTerms(jobs[ids[1]].if).includes(`(needs.${ids[0]}.outputs.next-leg == 'subscription' || needs.check-key-credit.outputs.${stage}-next-leg == 'subscription')`));
     assert.equal(ifTerms(jobs[ids[2]].if).at(-1), `needs.${ids[1]}.outputs.next-leg == 'fallback'`);
-    const credential = (id) => jobs[id].steps.find((s) => s.id === "credential");
     assert.deepEqual(
-      ids.map((id) => credential(id).with.leg),
+      ids.map((id) => jobs[id].with.leg),
       ["key", "subscription", "fallback"],
     );
-    assert.equal(credential(ids[0]).with.selected, `\${{ needs.check-key-credit.outputs.${stage}-next-leg }}`);
-    const marker = jobs[ids[0]].steps.find((s) => s.id === "credit-marker-upload");
+    for (const name of ["key", "subscription", "fallback"]) {
+      assert.equal(legStep(`credential-${name}`).with.leg, name);
+      assert.equal(legStep(`credential-${name}`).if, `inputs.leg == '${name}'`);
+    }
+    assert.equal(jobs[ids[0]].with.selected, `\${{ needs.check-key-credit.outputs.${stage}-next-leg }}`);
+    assert.equal(legStep("credential-key").with.selected, "${{ inputs.selected }}");
+    const marker = legStep("credit-marker-upload");
     assert.equal(marker.with.name, "key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY");
     assert.equal(marker.with.overwrite, true);
+    assert.match(legStep("credit-marker").if, /inputs\.leg == 'key'/);
     const start = jobs["check-key-credit"].steps.find((s) => s.id === `credit-${stage}`);
     assert.equal(start.with.leg, "start");
-    assert.equal(start.with.role, credential(ids[0]).with.role);
+    assert.equal(start.with.role, legStep("credential-key").with.role);
     assert.equal(start.with["key-job"], stage);
   });
 }
@@ -10250,7 +10265,7 @@ test("every key leg passes the org's API-key switch as key-off, and no other leg
   const files = workflowFiles();
   assert.deepEqual(keyOffProblems(files, workflow), []);
   const legs = files.flatMap((file) => Object.values(workflow(file).jobs ?? {}).flatMap((job) => (job?.steps ?? []).filter((s) => String(s?.uses ?? "").startsWith(SELECT_ACTION) && s.with?.leg === "key")));
-  assert.ok(legs.length >= 15, `found ${legs.length} key legs`);
+  assert.ok(legs.length >= 14, `found ${legs.length} key legs`);
 });
 
 test("the key-off check names a missing switch, a literal, and a switch on another leg", () => {
