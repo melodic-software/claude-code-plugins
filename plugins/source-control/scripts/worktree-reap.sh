@@ -448,31 +448,10 @@ done < <(holders_proc_targets_z "$proc_root" "$find_printf")
 
 declare -A plugin_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
-if [[ -f "$installed_plugins" && -r "$installed_plugins" ]]; then
-  read_plugin_paths() {
-    if command -v jq >/dev/null 2>&1; then
-      jq -r '.plugins // {} | .[]? | .[]?
-        | select((.scope == "project" or .scope == "local")
-          and (.projectPath | type == "string") and (.projectPath | length > 0))
-        | .projectPath' "$installed_plugins" 2>/dev/null || true
-    elif command -v python3 >/dev/null 2>&1; then
-      python3 -I -c '
-import json, sys
-d = json.load(open(sys.argv[1]))
-for entries in (d.get("plugins") or {}).values():
-    for e in entries:
-        if e.get("scope") in ("project", "local") and e.get("projectPath"):
-            print(e["projectPath"])
-' "$installed_plugins" 2>/dev/null || true
-    fi
-  }
-  while IFS= read -r p; do
-    p="${p%$'\r'}"
-    [[ -n "$p" ]] || continue
-    p_canon="$(canon_dir "$p")" || p_canon="$p"
-    plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
-  done < <(read_plugin_paths)
-fi
+while IFS= read -r p; do
+  p_canon="$(canon_dir "$p")" || p_canon="$p"
+  plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
+done < <(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "$installed_plugins")
 
 declare -A repos=()
 for r in "${roots[@]}"; do
@@ -1029,36 +1008,12 @@ for repo in "${repo_list[@]}"; do
   unset cand_branch cand_locked cand_reason cand_head stale_note
 done
 
-stale_records=()
-if [[ -f "$installed_plugins" && -r "$installed_plugins" ]] && command -v jq >/dev/null 2>&1; then
-  record_roots=()
-  for r in "${roots[@]}"; do [[ -d "$r" ]] && record_roots+=("$r"); done
-  for repo in "${repo_list[@]}"; do [[ -d "$repo/.claude/worktrees" ]] && record_roots+=("$repo/.claude/worktrees"); done
-  while IFS=$'\t' read -r p eligible; do
-    p="${p%$'\r'}"
-    [[ -n "$p" && ! -e "$p" && ! -L "$p" ]] || continue
-    under=false
-    for r in "${record_roots[@]}"; do [[ "$p" == "$r"/* ]] && under=true && break; done
-    $under || continue
-    if [[ "${eligible%$'\r'}" == true ]]; then
-      stale_records+=("$p")
-    else
-      printf '  stale plugin records kept for %s: a local-scope record or a plugin not installed at user scope\n' "$p"
-    fi
-  done < <(jq -r '(.plugins // {}) as $p
-    | [$p | to_entries[] | select(any(.value[]; .scope == "user")) | .key] as $user
-    | [$p | to_entries[] | .key as $id | .value[]
-        | select((.scope == "project" or .scope == "local") and (.projectPath | type == "string"))
-        | {path: .projectPath, ok: (.scope == "project" and ($user | index($id)) != null)}]
-    | group_by(.path)[] | [.[0].path, (all(.[]; .ok) | tostring)] | @tsv' "$installed_plugins" 2>/dev/null)
-fi
-if ((${#stale_records[@]})); then
-  if $dry_run; then
-    printf '  would reap stale plugin records for %s path(s)\n' "${#stale_records[@]}"
-  elif ! bash "$scripts/reap-orphaned-plugin-records.sh" "${stale_records[@]}" | sed 's/^/  /'; then
-    failed=$((failed + 1))
-  fi
-fi
+record_roots=("${roots[@]}")
+for repo in "${repo_list[@]}"; do record_roots+=("$repo/.claude/worktrees"); done
+stale_args=(--installed "$installed_plugins")
+$dry_run && stale_args+=(--dry-run)
+bash "$scripts/reap-stale-plugin-records.sh" "${stale_args[@]}" "${record_roots[@]}" | sed 's/^/  /' ||
+  failed=$((failed + 1))
 
 stale_work=""
 for repo in "${repo_list[@]}"; do
