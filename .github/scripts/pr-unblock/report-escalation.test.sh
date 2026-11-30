@@ -117,6 +117,9 @@ case "$method $endpoint" in
 "GET repos/o/r/commits/"*"/check-runs?check_name=pr-unblock%20%2F%20address-feedback&per_page=100")
   cat "$STUB/rounds.json" 2>/dev/null || echo '{"check_runs":[]}'
   ;;
+"GET repos/o/r/commits/"*"/check-runs?check_name=pr-unblock-address-feedback%20%2F%20address-feedback&per_page=100")
+  cat "$STUB/rounds-new.json" 2>/dev/null || echo '{"check_runs":[]}'
+  ;;
 *) echo "stub gh: unexpected $method $endpoint" >&2; exit 1 ;;
 esac
 EOF
@@ -466,6 +469,7 @@ publish_case() {
     "${REPLY_JOB:-Publish Feedback / Run}" "${2:-failure}" "${3:-failure}" >"$STUB/jobs.json"
   if [[ $1 == - ]]; then echo '[]'; else jq -n --arg m "$1" '[{annotation_level:"failure",message:$m}]'; fi >"$STUB/annotations-9001.json"
   [[ -z ${ROUNDS:-} ]] || printf '%s' "$ROUNDS" >"$STUB/rounds.json"
+  [[ -z ${NEW_ROUNDS:-} ]] || printf '%s' "$NEW_ROUNDS" >"$STUB/rounds-new.json"
   GITHUB_RUN_ID=777 MODE=status run feedback-publish-failed
 }
 MODIFIED='lane-token-denied: the broker answered 403 with reason workflow-modified: .github/workflows/pr-unblock.yml differs from refs/heads/main'
@@ -481,6 +485,11 @@ ROUND='{"name":"pr-unblock / address-feedback","app":{"id":15368}}'
 ROUNDS="{\"check_runs\":[$ROUND,$ROUND,$ROUND]}" publish_case "$MODIFIED"
 check "publish-failed, workflow-modified at the sweep cap: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
 check "publish-failed, at the sweep cap: no status-withheld output" "" "$(cat "$STUB/github_output")"
+NEW_ROUND='{"name":"pr-unblock-address-feedback / address-feedback","app":{"id":15368}}'
+ROUNDS="{\"check_runs\":[$ROUND,$ROUND]}" NEW_ROUNDS="{\"check_runs\":[$NEW_ROUND]}" publish_case "$MODIFIED"
+check "publish-failed, workflow-modified at the sweep cap across both check names: posts the failing status" "POST repos/o/r/statuses/$HEAD_A" "$(grep '^POST' "$STUB/requests")"
+ROUNDS="{\"check_runs\":[$ROUND]}" NEW_ROUNDS="{\"check_runs\":[$NEW_ROUND]}" publish_case "$MODIFIED"
+check "publish-failed, workflow-modified under the cap across both check names: no status" 0 "$(grep -c statuses "$STUB/requests" || true)"
 ROUNDS="{\"check_runs\":[$ROUND,$ROUND,{\"name\":\"pr-unblock / address-feedback\",\"app\":{\"id\":1}},{\"name\":\"other\",\"app\":{\"id\":15368}}]}" publish_case "$MODIFIED"
 check "publish-failed, workflow-modified under the cap: no status" 0 "$(grep -c statuses "$STUB/requests" || true)"
 check "publish-failed, workflow-modified under the cap: the status-withheld output" status-withheld=true "$(cat "$STUB/github_output")"

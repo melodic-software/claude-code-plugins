@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ACTIONS_BOT_ID, FEEDBACK_HOLDS } from "../lib/lane-vocabulary.mjs";
 import { runAsScript } from "../lib/run-main.mjs";
 import { bindingOf, FOOTER as LANE_FOOTER, laneChecker, laneFooter, withoutBinding, withoutLaneFooters } from "../lib/lane-binding.mjs";
-import { commentItems, FAILING, gateSource, laneHold, latestRuns, listLabelEvents, prHold, ROUND_MARKER } from "./gate-source.mjs";
+import { commentItems, FAILING, gateSource, laneHold, latestRuns, listLabelEvents, prHold, ROUND_MARKER, unblockCheckNames } from "./gate-source.mjs";
 import { retryFetch } from "../lib/retry-fetch.mjs";
 import { loadTrustedList, readRawTrustedActors, trustedListPath } from "../lib/trusted-actors.mjs";
 import { DIFF, refsIssue, trackerBindingText, wholeCompare } from "../pr-merge/merge-holds.mjs";
@@ -300,10 +300,11 @@ export function countRounds(issueComments, appId) {
   return issueComments.filter((comment) => isRoundMarker(comment, appId)).length;
 }
 
-export const MODEL_CHECK = "pr-unblock / address-feedback";
-export const REPLY_CHECK = "pr-unblock / publish-feedback";
+export const MODEL_CHECKS = unblockCheckNames("address-feedback", "address-feedback");
+export const REPLY_CHECKS = unblockCheckNames("address-feedback", "publish-feedback");
 const isModelRun = (run, conclusions) =>
-  run.name === MODEL_CHECK && run.app?.slug === "github-actions" && conclusions.includes(run.conclusion);
+  MODEL_CHECKS.includes(run.name) && run.app?.slug === "github-actions" && conclusions.includes(run.conclusion);
+const replyRung = async (api, headSha) => retryRung((await Promise.all(REPLY_CHECKS.map((name) => api.listCheckRuns(headSha, name)))).flat());
 export function countCheckRounds(checkRunsByCommit) {
   return checkRunsByCommit.filter((runs) => runs.some((run) => isModelRun(run, ["success", "failure"]))).length;
 }
@@ -780,7 +781,11 @@ export function sessionQueued({ labels = [], issueComments, headSha, isLanesApp 
 const touchesProtected = (files) => files.length >= FILES_CAP || files.some((file) => isProtectedPath(file.filename) || isProtectedPath(file.previous_filename ?? ""));
 
 async function roundsSoFar(api, pr, issueComments, appId) {
-  const checkRuns = await api.listModelRounds(pr, MODEL_CHECK);
+  const bySha = new Map();
+  for (const { sha, runs } of (await Promise.all(MODEL_CHECKS.map((name) => api.listModelRounds(pr, name)))).flat()) {
+    bySha.set(sha, [...(bySha.get(sha) ?? []), ...runs]);
+  }
+  const checkRuns = [...bySha.values()];
   return { rounds: Math.max(countRounds(issueComments, appId), countCheckRounds(checkRuns)), checkRuns };
 }
 
@@ -803,7 +808,7 @@ async function earlierFailRound({ api, pr, headSha, repository, appId, files, is
   log(`earlier-fail: ${notes.length} note item(s) from pr-verify's FAIL at ${earlierFailHeads.join(", ")}`);
   return {
     decision: "proceed",
-    modelRung: retryRung(await api.listCheckRuns(headSha, REPLY_CHECK)),
+    modelRung: await replyRung(api, headSha),
     rounds,
     maxRounds: bound,
     humanGate: labeled ? "lane-escalation" : "",
@@ -942,7 +947,7 @@ export async function select({
     if (asked.length > 0) {
       return {
         decision: "proceed",
-        modelRung: retryRung(await api.listCheckRuns(headSha, REPLY_CHECK)),
+        modelRung: await replyRung(api, headSha),
         humanGate: labeled ? "lane-escalation" : "",
         threads: kept,
         file: { version: 1, repository, pr, head_sha: headSha, pr_paths: prPathsOf(files), copy_paths: copyPathsFor(files), threads: kept, pr_comments: asked },
@@ -1005,7 +1010,7 @@ export async function select({
   }
   return {
     decision: "proceed",
-    modelRung: retryRung(await api.listCheckRuns(headSha, REPLY_CHECK)),
+    modelRung: await replyRung(api, headSha),
     rounds,
     maxRounds: bound,
     humanGate: labeled ? (gated ? "fix-request" : "lane-escalation") : "",
@@ -1405,7 +1410,7 @@ export function createGitHubApi({ token, repository, apiUrl, graphqlUrl, fetch: 
   const eachCommit = async (shas, check) => {
     const runs = [];
     for (const sha of shas) {
-      runs.push(await checkRunsNamed(sha, check));
+      runs.push({ sha, runs: await checkRunsNamed(sha, check) });
     }
     return runs;
   };
@@ -1442,17 +1447,19 @@ export function createGitHubApi({ token, repository, apiUrl, graphqlUrl, fetch: 
       const runs = [];
       for (const { commit } of commits.nodes) {
         const suites = commit.checkSuites;
-        runs.push(
-          suites.pageInfo.hasNextPage || suites.nodes.some((suite) => suite.checkRuns.pageInfo.hasNextPage)
-            ? await checkRunsNamed(commit.oid, check)
-            : [...new Map(suites.nodes.flatMap((suite) => suite.checkRuns.nodes).map((run) => [run.databaseId, run])).values()].map((run) => ({
-                id: run.databaseId,
-                name: run.name,
-                app: { slug: "github-actions" },
-                conclusion: String(run.conclusion ?? "").toLowerCase() || null,
-                completed_at: run.completedAt,
-              })),
-        );
+        runs.push({
+          sha: commit.oid,
+          runs:
+            suites.pageInfo.hasNextPage || suites.nodes.some((suite) => suite.checkRuns.pageInfo.hasNextPage)
+              ? await checkRunsNamed(commit.oid, check)
+              : [...new Map(suites.nodes.flatMap((suite) => suite.checkRuns.nodes).map((run) => [run.databaseId, run])).values()].map((run) => ({
+                  id: run.databaseId,
+                  name: run.name,
+                  app: { slug: "github-actions" },
+                  conclusion: String(run.conclusion ?? "").toLowerCase() || null,
+                  completed_at: run.completedAt,
+                })),
+        });
       }
       return runs;
     },

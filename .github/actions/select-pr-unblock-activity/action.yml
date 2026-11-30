@@ -5,6 +5,10 @@ description: >
   kill-switch check.
 
 inputs:
+  lane:
+    description: Lane id the resolved config is read for.
+    required: false
+    default: pr-unblock
   activity:
     description: pr-unblock activity name (resolve-conflicts, sync-shared-copies, fix-test-scope, address-feedback, review-dependency, fix-ci).
     required: true
@@ -189,7 +193,7 @@ runs:
         || (inputs.activity == 'sync-shared-copies' || inputs.activity == 'fix-test-scope') && steps.head.outputs.applicable == 'true')
       uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       with:
-        lane: pr-unblock
+        lane: ${{ inputs.lane }}
         activity: ${{ inputs.activity }}
         base-path: .base
         output-path: ${{ runner.temp }}/resolved-config.json
@@ -616,7 +620,7 @@ runs:
       continue-on-error: true
       uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       with:
-        lane: pr-unblock
+        lane: ${{ inputs.lane }}
         activity: fix-ci
         base-path: .base
         output-path: ${{ runner.temp }}/resolved-config.json

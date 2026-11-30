@@ -1172,7 +1172,7 @@ test("pr-unblock.yml: fix-ci is reported neutral when fix-ci-context skips, and 
     },
   };
   const options = { ...CI_FIX_DEFAULTS, appSenderId, restarts: 1 };
-  assert.equal(skipReason(node, options), "head's pr-unblock / fix-ci found no failing check on this base");
+  assert.equal(skipReason(node, options), "head's pr-unblock-fix-ci / fix-ci found no failing check on this base");
   assert.equal(skipReason(node, { ...options, baseAt: Date.parse("2026-10-22T11:00:00Z") }), "");
 });
 
@@ -6082,7 +6082,7 @@ test("report job: fix-ci-dispatch reads the neutral not-assessed post as the hea
   });
   const options = { ...CI_FIX_DEFAULTS, appSenderId: 7, restarts: 1 };
   const neutral = { name: "pr-unblock / fix-ci", status: "COMPLETED", conclusion: "NEUTRAL", title: "Skipped: not-assessed" };
-  assert.equal(skipReason(node([neutral]), options), "head already has a pr-unblock / fix-ci check run", "not re-dispatched on that head");
+  assert.equal(skipReason(node([neutral]), options), "head already has a pr-unblock-fix-ci / fix-ci check run", "not re-dispatched on that head");
   assert.equal(skipReason(node([]), options), "", "after the kill switch, nothing posted: dispatchable again once it is off");
 });
 
@@ -6485,9 +6485,12 @@ test("pr-unblock.yml: the select job runs only base code with a read-only token 
   }
   assert.doesNotMatch(JSON.stringify(selectAction), /secrets\./);
   const slot = selectAction.runs.steps.find((s) => s.id === "slot");
+  const passedLane = evaluate(selectJob.steps.find((s) => s.id === "select").with.lane, {
+    "inputs.lane": select.with.lane ?? selectWf.on.workflow_call.inputs.lane.default,
+  });
   assert.deepEqual(
     [
-      slot.with.lane,
+      evaluate(slot.with.lane, { "inputs.lane": passedLane }),
       evaluate(slot.with.activity, { "inputs.activity": "address-feedback" }),
       evaluate(slot.with["prepare-supported"], { "inputs.activity": "address-feedback" }),
       evaluate(slot.with["applied-by-supported"], { "inputs.activity": "address-feedback" }),
@@ -7796,7 +7799,7 @@ test("pr-unblock.yml: a fix-ci round with no posted check posts fix-ci failure o
   const options = { ...CI_FIX_DEFAULTS, appSenderId: 7, restarts: 1 };
   assert.equal(skipReason(node(0), options), "", "the first dispatch");
   assert.equal(skipReason(node(1), options), "", "one restart");
-  assert.equal(skipReason(node(2), options), "head's pr-unblock / fix-ci failed 2 time(s) on this base, past 1 restart(s)");
+  assert.equal(skipReason(node(2), options), "head's pr-unblock-fix-ci / fix-ci failed 2 time(s) on this base, past 1 restart(s)");
 });
 
 test("pr-run-activity-read.yml: a collector refusal sets state refused, which the scan job hands on as collect-refused", async (t) => {
