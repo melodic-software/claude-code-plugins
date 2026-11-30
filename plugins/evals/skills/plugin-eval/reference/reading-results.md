@@ -178,7 +178,10 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   read-only file system at a relative path or under the run's sandbox, in any case: the run's
   workspace or `TMPDIR` was not writable, so the score measures the sandbox, not the skill. A
   read-only path elsewhere is the sandbox working as designed and does not fail the check, nor
-  does a relative one in a failed call that only reads absolute paths through those readers,
+  does a relative path the sandbox write-protects
+  ([Protected paths](https://code.claude.com/docs/en/sandboxing#protected-paths)), such as
+  `.claude/agents` when a `git clean` tries to remove it, nor does a relative one in a failed
+  call that only reads absolute paths through those readers,
   joined by `;`, `&&`, `||` or newlines, such as a grep of a saved tool result: it prints the text
   it read. A path under the run's sandbox fails the run whatever the call ran.
 - `plugins loaded` fails a with-arm run whose trace init line has a `plugin_errors` entry for a
@@ -235,7 +238,8 @@ a call.
   written. A call one of these reads keeps the gate's verdict, since the denial may have decided
   that grader's result.
 - **What the record lists**: for each counted call, the run, its arm, the tool, its target as the
-  gate's denial line prints it (redacted), and that no grader of its case reads it. Report beside
+  gate's denial line prints it (redacted), and that no grader of its case reads it. The verdict
+  line, all CI keeps, names each call's arm (`with-arm Glob ...`). Report beside
   the score how many runs carried a counted denial.
 - **Why**: a denial no grader reads is not scored as a failure itself, while leaving its run out
   keeps only the runs that happened not to make the refused call, such as a self-check or a read

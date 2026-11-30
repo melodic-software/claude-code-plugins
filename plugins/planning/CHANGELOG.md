@@ -3,6 +3,47 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.3.6] - 2026-11-30
+
+### Changed
+
+- `scripts/org-standards.sh` resolves a checkout's physical path once per run and checks each index row against it without forking `realpath`, unless the row's path passes through a symbolic link. It also skips the per-row `awk` escape for plain ASCII text, so `guidance --cached` and `index --cached` no longer run `realpath` or `awk` for each row. A row that is, or passes through, a link out of its checkout is still dropped.
+
+## [7.3.5] - 2026-11-29
+
+### Fixed
+
+- `/planning:interview` fetches the org standards and guidance indexes as the skill loads when its cache has no copy, so the survey reads them without a separate fetch step it could skip.
+
+## [7.3.4] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+- Lint and editorconfig exclusions under this plugin carry a linked reason, and too-broad ones are narrowed to the files that need them.
+
+### Fixed
+
+- `/planning:interview` reads the printed standards and guidance indexes before recommending the quick-change skip, and that recommendation cites the matching rows for the choices it makes.
+
+- Editing a proposed question no longer appends your wording to the old one when the page refreshes while the edit box is open.
+
+## [7.3.3] - 2026-11-29
+
+### Fixed
+
+- The `interview-round-header-lines` eval's `no-old-header-lines` grader no longer fails a withheld question's `Withheld:` line, which the skill prescribes: the retired header words now need a non-letter before them, so `Held:` still fails and `Withheld:` passes.
+- The `interview-tiny-diff-not-cheap-to-retry` eval's `asks-question-round` grader accepts the skill's titled question form, `Q<N> (<topic>):`.
+- The `interview-handoff-small-contract-is-plan` eval's `names-implementation` grader accepts "make the change directly" and "implement straight", the wording `context/handoff.md` uses for a contract that is the plan.
+
+## [7.3.2] - 2026-11-29
+
+### Fixed
+
+- `/planning:interview` reads the org standards and guidance indexes as the skill loads (`## Pre-computed context`), from the reader's cache only, so loading never waits on the network; its survey reads both printed indexes first in every session, and runs the full reader call when the cache has no fresh copy. The reads no longer wait on the engineering classification that comes after the survey. The skill pre-approves just those reader commands in `allowed-tools`, so loading it never stops on a permission prompt.
+- `scripts/org-standards.sh dir|index|guidance --cached` prints the cached org checkout while it is within the refresh TTL and never fetches; with no cached copy, or one past the TTL, it exits 4 and says to run without `--cached`.
+- `/planning:plan` and `/planning:setup` compare an index's `standards-contract` version on major.minor only (standards contract 2.0.1), so an index whose version differs only in the patch is no longer reported as needing migration.
+
 ## [7.3.1] - 2026-11-29
 
 ### Changed

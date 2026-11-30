@@ -174,5 +174,11 @@ printf 'nested:\n  standards_repository: acme/standards\n' >"$SR/docs/convention
 expect "only a top-level standards_repository opts in" "none|" "$(std_case "$SR" _typos.toml)"
 git config --global --unset ghq.root
 
+printf 'demo_key_long: no\ndemo.key: no\ndemo_key: "yes" # set by the team\n' >"$SR/docs/conventions/demo.yaml"
+expect "rt_convention_value reads the exact top-level key, unquoted and without its comment" "yes" "$(rt_convention_value "$SR" demo.yaml demo_key)"
+printf 'demo_key: # unset\n' >"$SR/docs/conventions/demo.yaml"
+expect "rt_convention_value: a key holding only a comment is empty" "" "$(rt_convention_value "$SR" demo.yaml demo_key)"
+expect "rt_convention_value: a missing file is empty" "" "$(rt_convention_value "$SR" absent.yaml demo_key)"
+
 echo "resolve-tool: $PASS passed, $FAIL failed"
 ((FAIL == 0))

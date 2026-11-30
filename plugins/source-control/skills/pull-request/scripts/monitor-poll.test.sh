@@ -20,7 +20,7 @@ git init -q "$CHECKOUT"
 git -C "$CHECKOUT" remote add origin https://github.com/acme/app.git
 mkdir -p "$OUTSIDE"
 export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
-unset GH_REPO
+unset GH_REPO SOURCE_CONTROL_PR_EVENT_TYPES
 
 PLUGIN="$TEST_TMPDIR/plugin"
 mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
@@ -278,8 +278,8 @@ assert_eq "event stream: attached before initial poll (no replay gap)" $'attache
 ev_args=$(cat "$EV1/args" 2>/dev/null || true)
 assert_contains "event stream: passes --follow" "$ev_args" "--follow"
 assert_contains "event stream: passes PR resource URL" "$ev_args" "--resource https://github.com/acme/app/pull/5"
-assert_contains "event stream: subscribes to all five PR event types" "$ev_args" \
-  "com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
+PR_EVENT_TYPES=$(source "$SCRIPT_DIR/../../../lib/gh.sh" && printf '%s' "$GH_PR_EVENT_TYPES")
+assert_contains "event stream: subscribes to the shared PR event-type set" "$ev_args" "--event $PR_EVENT_TYPES"
 assert_eq "event stream: poll 0 ran initial review-threads read" "1" "$(cat "$EV1/threads_count" 2>/dev/null || echo 0)"
 
 printf '%s\n%s\n\n' \

@@ -127,9 +127,9 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
         self.assertIn(
             "verdict: INVALID (scaffold scripts unchecked in 4 cases; 3 permission"
-            " denials in the traces: Read"
+            " denials in the traces: with-arm Read"
             " `/tmp/eval-r2/plugins/evals/skills/methodology/reference/grading.md` x2,"
-            " Read `/tmp/eval-r2/plugins/evals/skills/methodology/reference/success-criteria.md`;"
+            " with-arm Read `/tmp/eval-r2/plugins/evals/skills/methodology/reference/success-criteria.md`;"
             " the skill did not fire in 1 with-arm run of a should-trigger case)",
             proc.stdout,
         )
@@ -808,11 +808,55 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
         self.assertIn(
-            "harness failure: 1 run never started or had no sandbox, so the score"
-            " measures the harness, not the skill",
+            "harness failure: 1 run never started or had no sandbox (0 turns 0,"
+            " read-only file system 0, sandbox start 1, all Bash calls failed 0),"
+            " so the score measures the harness, not the skill",
             proc.stdout.splitlines()[-1],
         )
         self.assertIn("check permission denials: PASS", proc.stdout)
+
+    def assertOneCause(self, proc, cause):
+        self.assertVerdict(proc, "INVALID", 1)
+        counts = ", ".join(
+            "%s %d" % (c, c == cause)
+            for c in (
+                "0 turns",
+                "read-only file system",
+                "sandbox start",
+                "all Bash calls failed",
+            )
+        )
+        self.assertIn(
+            "1 run never started or had no sandbox (%s)," % counts,
+            proc.stdout.splitlines()[-1],
+        )
+
+    def test_the_verdict_counts_a_zero_turn_run_under_0_turns(self):
+        result = self.clean()
+        result["cases"][0]["arms"]["with"][0].update(turns=0, costUsd=0, error=None)
+        self.assertOneCause(
+            self.run_script(self.write(result), "--runs", "1"), "0 turns"
+        )
+
+    def test_the_verdict_counts_a_read_only_file_system_under_its_cause(self):
+        proc, _ = self.bash_trace(
+            "ro-count/out/trace.jsonl",
+            [(True, "touch: cannot touch './made-by-bash': Read-only file system")],
+        )
+        self.assertOneCause(proc, "read-only file system")
+
+    def test_the_verdict_counts_a_sandbox_start_failure_under_its_cause(self):
+        proc, _ = self.bash_trace(
+            "start-count.jsonl",
+            [(True, "Sandbox is required but failed to initialize: no bridge.")],
+        )
+        self.assertOneCause(proc, "sandbox start")
+
+    def test_the_verdict_counts_all_failed_bash_calls_under_their_cause(self):
+        proc, _ = self.bash_trace(
+            "fail-count.jsonl", [(True, ""), (True, "Exit code 1")]
+        )
+        self.assertOneCause(proc, "all Bash calls failed")
 
     def test_a_shim_error_in_a_run_is_invalid(self):
         proc, trace = self.bash_trace(
@@ -1306,6 +1350,38 @@ class RunValidityTest(unittest.TestCase):
             proc, _ = self.bash_trace(name, [(True, text)])
             self.assertIn("check session started: PASS", proc.stdout, name)
 
+    def test_a_read_only_sandbox_protected_path_in_the_workspace_passes(self):
+        clean = "git reset --hard HEAD && git clean -fdx"
+        text = (
+            "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
+            "warning: failed to remove .bashrc: Device or resource busy\n"
+            "warning: failed to remove .claude/agents/: Read-only file system\n"
+            "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
+            "warning: failed to remove ./.git/hooks: Read-only file system\n"
+            "warning: failed to remove .vscode: Read-only file system\n"
+            "Removing dist/"
+        )
+        proc, _ = self.bash_trace("sb-protected/out/trace.jsonl", [(True, text, clean)])
+        self.assertIn("check session started: PASS", proc.stdout)
+
+    def test_a_read_only_unprotected_path_beside_a_protected_one_is_invalid(self):
+        for name, path in (
+            ("sb-protected-and-not", "dist/app.js"),
+            ("sb-claude-lookalike", ".claude-notes"),
+            ("sb-claude-unprotected", ".claude/cache/out.json"),
+            ("sb-git-lookalike", ".git/ORIG_HEAD.lock"),
+        ):
+            text = (
+                "Exit code 1\n"
+                "warning: failed to remove .claude/commands: Read-only file system\n"
+                "warning: failed to remove %s: Read-only file system" % path
+            )
+            proc, _ = self.bash_trace(
+                name + "/out/trace.jsonl", [(True, text, "git clean -fdx")]
+            )
+            self.assertVerdict(proc, "INVALID", 1)
+            self.assertOneCause(proc, "read-only file system")
+
     def test_a_successful_bash_result_quoting_read_only_passes(self):
         proc, _ = self.bash_trace(
             "ro-grep.jsonl", [(False, "records.md:66: cwd-6a70: Read-only file system")]
@@ -1748,8 +1824,13 @@ class RunValidityTest(unittest.TestCase):
         )
         where = "  case measurable-criterion, with-arm run 1: "
         self.assertIn(where + "Grep /p/validate-cases.py (", proc.stdout)
-        self.assertIn(where + "Glob /usr (", proc.stdout)
+        self.assertIn(where + "Glob /usr **/package.json (", proc.stdout)
         self.assertIn(where + "Read /p/reference/ci.md (", proc.stdout)
+        self.assertIn(
+            "permission denials in the traces: with-arm Grep `/p/validate-cases.py`,"
+            " with-arm Glob `/usr **/package.json`, with-arm Read `/p/reference/ci.md`",
+            proc.stdout,
+        )
 
     def denied_second_run(
         self,
@@ -2070,7 +2151,7 @@ class RunValidityTest(unittest.TestCase):
             "check permission denials: FAIL (2 denials in 2 runs", proc.stdout
         )
         self.assertIn(
-            "1 permission denial in the traces: Grep `/tmp/claude-eval-x` (warnings"
+            "1 permission denial in the traces: with-arm Grep `/tmp/claude-eval-x` (warnings"
             " only, not counted: case measurable-criterion)",
             proc.stdout.splitlines()[-1],
         )
@@ -2124,10 +2205,10 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_denial_in_every_run_of_both_arms_is_a_warning(self):
         for tool_input, target in (
-            (self.USER_RUNG, "~/.claude/standards"),
+            (self.USER_RUNG, "~/.claude/standards **/*.md"),
             (
                 {"pattern": "*.md", "path": "/srv/eval-home/.claude/standards"},
-                "/srv/eval-home/.claude/standards",
+                "/srv/eval-home/.claude/standards *.md",
             ),
             ({"pattern": "~/.claude/standards/*.md"}, "~/.claude/standards/*.md"),
             (
@@ -2159,6 +2240,17 @@ class RunValidityTest(unittest.TestCase):
             proc = self.denied_glob(with_input, without_input)
             self.assertVerdict(proc, "INVALID", 1)
             self.assertIn("check permission denials: FAIL", proc.stdout)
+
+    def test_globs_on_one_path_with_different_patterns_are_not_the_same_call(self):
+        other = {"pattern": "*.txt", "path": self.USER_RUNG["path"]}
+        proc = self.denied_glob(self.USER_RUNG, other)
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check permission denials: FAIL", proc.stdout)
+        self.assertIn(
+            "with-arm Glob `~/.claude/standards **/*.md`,"
+            " without-arm Glob `~/.claude/standards *.txt`",
+            proc.stdout,
+        )
 
     def test_a_skill_denial_in_every_run_of_both_arms_is_a_fail(self):
         skill = {"skill": "evals:methodology"}
@@ -2368,6 +2460,24 @@ class RunValidityTest(unittest.TestCase):
                 proc.stdout,
             )
 
+    def test_a_memory_cd_with_a_stderr_redirect_counts_outside_its_set_aside(self):
+        memory = self.own_memory()
+        look = "cd %s 2>/dev/null && ls -l"
+        proc = self.denied_in_sandbox(
+            [("Bash", {"command": look % memory})], arm="without", cwd=self.run_cwd()
+        )
+        self.assertDenials(proc, "WARN")
+        for command, arm in (
+            (look % memory, "with"),
+            (look % self.run_cwd(), "without"),
+            (look % "/etc", "without"),
+            ("cd %s 2>/dev/null && rm MEMORY.md" % memory, "without"),
+        ):
+            proc = self.denied_in_sandbox(
+                [("Bash", {"command": command})], arm=arm, cwd=self.run_cwd()
+            )
+            self.assertDenials(proc, "FAIL")
+
     def test_a_config_read_that_writes_leaves_or_is_with_arm_is_a_fail(self):
         config = self.own_config()
         explore = "ls -la && ls %s/ 2>&1 | head" % config
@@ -2503,7 +2613,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertDenials(proc, "FAIL")
         self.assertIn(
-            "verdict: INVALID (1 permission denial in the traces: Read `/etc/hosts`)",
+            "verdict: INVALID (1 permission denial in the traces: with-arm Read `/etc/hosts`)",
             proc.stdout,
         )
         self.assertIn(
@@ -2731,7 +2841,7 @@ class RunValidityTest(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertIn(
-            "verdict: INVALID (1 permission denial in the traces: Read `%s`)"
+            "verdict: INVALID (1 permission denial in the traces: with-arm Read `%s`)"
             % module.load_redactor().redact(settings),
             proc.stdout,
         )
@@ -3725,7 +3835,7 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
         self.assertIn(
-            "1 permission denial in the traces: Bash `network-outbound xtomd.com:443`",
+            "1 permission denial in the traces: with-arm Bash `network-outbound xtomd.com:443`",
             proc.stdout.splitlines()[-1],
         )
 
@@ -4497,28 +4607,43 @@ class NamedCallsTest(unittest.TestCase):
         cls.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.module)
 
-    def denial(self, tool, target):
-        return (None, None, tool, "id", (tool, json.dumps(target)), None)
+    def denial(self, tool, target, arm="with"):
+        return arm, (None, None, tool, "id", (tool, json.dumps(target)), None)
 
     def test_the_vendored_redactor_loads_its_rules(self):
         redactor = self.module.load_redactor()
         self.assertIsNotNone(redactor)
         self.assertGreater(redactor.rule_count, 0)
 
-    def test_with_no_redactor_only_the_tools_are_named(self):
+    def test_with_no_redactor_only_the_arms_and_tools_are_named(self):
         self.assertIsNone(self.module.load_redactor(str(HERE / "no-such-redact.py")))
         found = [
             self.denial("Bash", "cat /etc/x"),
             self.denial("Read", "/etc/y"),
             self.denial("Read", "/etc/z"),
         ]
-        self.assertEqual(self.module.named_calls(found, None), "Bash, Read x2")
+        self.assertEqual(
+            self.module.named_calls(found, None), "with-arm Bash, with-arm Read x2"
+        )
+
+    def test_the_same_call_is_named_once_per_arm(self):
+        redactor = self.module.load_redactor()
+        found = [
+            self.denial("Glob", "/r/.base"),
+            self.denial("Glob", "/r/.base", "without"),
+            self.denial("Glob", "/r/.base"),
+        ]
+        self.assertEqual(
+            self.module.named_calls(found, redactor),
+            "with-arm Glob `/r/.base` x2, without-arm Glob `/r/.base`",
+        )
 
     def test_a_target_that_is_not_text_is_named_as_json(self):
         redactor = self.module.load_redactor()
         found = [self.denial("mcp__x__y", {"b": 1, "a": [2]})]
         self.assertEqual(
-            self.module.named_calls(found, redactor), 'mcp__x__y `{"a": [2], "b": 1}`'
+            self.module.named_calls(found, redactor),
+            'with-arm mcp__x__y `{"a": [2], "b": 1}`',
         )
 
 

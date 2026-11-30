@@ -1,16 +1,36 @@
+# GENERATED from lib/gh.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-if [[ -n "${SOURCE_CONTROL_GH:-}" ]] && ! type -P "$SOURCE_CONTROL_GH" >/dev/null 2>&1; then
-  printf 'source-control: SOURCE_CONTROL_GH=%s is not an executable command; using gh\n' "$SOURCE_CONTROL_GH" >&2
-  SOURCE_CONTROL_GH=gh
+_gh_seam_reads=''
+_gh_seam_cmd="${SOURCE_CONTROL_GH:-gh}"
+if [[ "$_gh_seam_cmd" == reads ]]; then
+  _gh_seam_cmd=gh
+  _gh_seam_reads="${BASH_SOURCE[0]%/*}"
+  [[ "$_gh_seam_reads" == "${BASH_SOURCE[0]}" ]] && _gh_seam_reads=.
+  _gh_seam_reads="$(cd "$_gh_seam_reads" 2>/dev/null && pwd)/gh-reads.sh"
+  [[ -r "$_gh_seam_reads" ]] || _gh_seam_reads=''
 fi
-if [[ "${SOURCE_CONTROL_GH:-}" == */* && "$SOURCE_CONTROL_GH" != /* ]]; then
-  SOURCE_CONTROL_GH="$PWD/$SOURCE_CONTROL_GH"
+if [[ "$_gh_seam_cmd" != gh ]] && ! type -P "$_gh_seam_cmd" >/dev/null 2>&1; then
+  printf 'gh-reads: SOURCE_CONTROL_GH=%s is not an executable command; using gh\n' "$_gh_seam_cmd" >&2
+  _gh_seam_cmd=gh
 fi
-gh() { command "${SOURCE_CONTROL_GH:-gh}" "$@"; }
-gh_present() { type -P "${SOURCE_CONTROL_GH:-gh}" >/dev/null 2>&1; }
+if [[ "$_gh_seam_cmd" == */* && "$_gh_seam_cmd" != /* ]]; then
+  _gh_seam_cmd="$PWD/$_gh_seam_cmd"
+fi
+# One set for every PR event stream: reference/providers/github/pull-request/monitor.md
+# shellcheck disable=SC2034 # read by the scripts that source this file
+GH_PR_EVENT_TYPES="${SOURCE_CONTROL_PR_EVENT_TYPES:-com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1}"
+gh() {
+  if [[ -n "$_gh_seam_reads" ]]; then
+    GHX_TAG="${GHX_TAG:-${0##*/}}" "$BASH" "$_gh_seam_reads" "$@"
+    return
+  fi
+  command "$_gh_seam_cmd" "$@"
+}
+gh_present() { type -P "$_gh_seam_cmd" >/dev/null 2>&1; }
 gh_require() {
   gh_present && return 0
   local name="${0##*/}"
-  printf '%s: %s not found on PATH\n' "${name%.sh}" "${SOURCE_CONTROL_GH:-gh}" >&2
+  printf '%s: %s not found on PATH\n' "${name%.sh}" "$_gh_seam_cmd" >&2
   exit "${1:-5}"
 }

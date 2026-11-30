@@ -3,6 +3,34 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.7.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper logs each call to `gh-calls.v1.log` (a `#gh-calls v1` header, then time, caller, kind, path, status, cache, resource, remaining, reset, used, ms, host and token key), keeps `gh-calls.log` in the hub's ten-column order, answers `gh-reads.sh --budget [resource] [--host H]` from the log with no request, and records the newest installed copy's path in `gh-reads.path`.
+
+## [11.6.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper follows the shared rate-limit rule in `rate-guard.vectors.json`: a primary limit holds only its own pool (core, graphql, search, code_search), a secondary limit or Retry-After holds every pool, a repeated secondary limit doubles its last hold, a GraphQL refusal in a 200 body counts, a 5xx with Retry-After holds as a server error, and a hold file that does not parse stops reads (exit 75) until it is an hour old. Holds now live in one `cooldown-<pool>` file per pool; each hold is also written to the single `cooldown` file older copies read, and a hold an older copy writes there still holds. New `--gate` and `--record` flags let another gh-compatible CLI apply the same holds (ADR 0143).
+
+## [11.5.0] - 2026-11-29
+
+### Changed
+
+- `/harness-ops:known-issues check-all` reads GitHub through the shared gh seam (`lib/gh.sh`): with `SOURCE_CONTROL_GH=reads` each lookup is logged, conditional and held by the machine-wide rate-limit cool-down, and a held lookup (exit 75) stops the run with every remaining row marked `RATE_LIMITED`, as a rate-limit answer already did. Unset, it runs plain `gh` as before.
+
+## [11.4.10] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+### Fixed
+
+- **`known-issues`: `check-all.sh` stops at the first rate-limit answer.** It used to log `FETCH_FAILED` and send one more `gh issue view` for every remaining row while the login was limited. Now the first lookup whose `gh` error names a rate limit stops the run's GitHub requests. That row and every later one is written as `RATE_LIMITED`, and the script exits 3. `--help` and the `check-all` action doc describe the new row and exit code. A failure that is not a rate limit still writes `FETCH_FAILED` and moves on to the next row.
+
 ## [11.4.9] - 2026-11-29
 
 ### Fixed

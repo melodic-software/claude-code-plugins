@@ -275,6 +275,8 @@ This keeps context cost to ~50 tokens per iteration instead of a full report.
 
 ## 3.0.6 Multi-PR scan (after readiness-pass, merge, or close)
 
+When monitoring ends because the PR merged or closed, whoever merged it, first delete its event subscriptions, one literal delete command each ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-a-merged-or-closed-pr)); after [merge.md](merge.md) 4.5 already deleted them, the list prints no IDs.
+
 When current-PR monitoring ends (readiness gates pass, PR merged, or PR closed), scan for other open PRs needing attention before going idle: list the open PRs with number, head branch, title and `statusCheckRollup` ([GitHub](../../../reference/providers/github/pull-request/monitor.md#list-other-open-prs)).
 
 For each open PR found, report a one-line status:

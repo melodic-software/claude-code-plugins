@@ -3,6 +3,51 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.12.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper logs each call to `gh-calls.v1.log` (a `#gh-calls v1` header, then time, caller, kind, path, status, cache, resource, remaining, reset, used, ms, host and token key), keeps `gh-calls.log` in the hub's ten-column order, answers `gh-reads.sh --budget [resource] [--host H]` from the log with no request, and records the newest installed copy's path in `gh-reads.path`.
+
+## [17.11.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper follows the shared rate-limit rule in `rate-guard.vectors.json`: a primary limit holds only its own pool (core, graphql, search, code_search), a secondary limit or Retry-After holds every pool, a repeated secondary limit doubles its last hold, a GraphQL refusal in a 200 body counts, a 5xx with Retry-After holds as a server error, and a hold file that does not parse stops reads (exit 75) until it is an hour old. Holds now live in one `cooldown-<pool>` file per pool; each hold is also written to the single `cooldown` file older copies read, and a hold an older copy writes there still holds. New `--gate` and `--record` flags let another gh-compatible CLI apply the same holds (ADR 0143).
+
+## [17.10.1] - 2026-11-29
+
+### Changed
+
+- The gh read seam (`lib/gh.sh`) and the read wrapper (`lib/gh-reads.sh`) are now generated from the repository's root `lib/`, so other plugins share one copy. Their stderr messages start `gh-reads:` instead of `source-control:`, and the cool-down message reads "rate limit cool-down" so callers that look for `rate limit` match it. `SOURCE_CONTROL_GH` and the state folder are unchanged.
+
+## [17.10.0] - 2026-11-29
+
+### Added
+
+- `/source-control:pull-request create` lists the open pull requests that change a file the branch changes before its first push (`create --pushed` before the PR opens), with one forge read through the new `open-pr-overlap.sh`. When one already makes the same change, create opens no second pull request and reports it; a different change to the same files is named in the body's related section. A failed read is reported and never blocks the push.
+
+## [17.9.0] - 2026-11-29
+
+### Added
+
+- `SOURCE_CONTROL_GH=reads` sends the plugin's GitHub reads through `lib/gh-reads.sh` on any bash host: each read gets a line in `${XDG_STATE_HOME:-~/.local/state}/source-control/gh-calls.log`, a repeated REST GET goes out with `If-None-Match` and replays its stored answer on a 304, and a rate-limited answer starts a cool-down during which reads exit 75 without calling GitHub. Writes, and every call on a bash older than 4 or with no writable state folder, still run plain `gh`. It is off by default: unset or `gh` runs plain gh, and any other `SOURCE_CONTROL_GH` command still overrides.
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+- The babysit-prs hold-path closure test no longer reads a git `:(exclude)` pathspec in a workflow as a script that workflow runs.
+
+- `source-control-babysit-resolve-thread --independent-resolver` now resolves threads on a pull request a self login opened. The mode's independence comes from its dispatch, not from who opened the PR, and where one shared login opens every PR the refusal blocked every grounded deferral. Every other guard of the mode still holds (bot-opened thread, the severity line, one pinned thread, one finding per thread, evidence checked against the world), and `--autonomous` keeps its own-PR refusal.
+
+### Fixed
+
+- `/source-control:pull-request ready`'s bounded waits (`ready-wait.sh`) read through the `SOURCE_CONTROL_GH` seam, so a machine's `gh` wrapper logs and paces them like the plugin's other reads; a new test fails when any source-control shell script calls `gh` without sourcing `lib/gh.sh`.
+
+- **`pull-request` keeps one event subscription per pull request and deletes it after merge or close.** Every `gh event listen` on a pull request passes one event-type set, `GH_PR_EVENT_TYPES` in `lib/gh.sh` (replaceable through `SOURCE_CONTROL_PR_EVENT_TYPES`), so `gh` reuses one subscription instead of opening one per set. The merge phase (4.5) and a monitor that ends on a merged or closed pull request delete that pull request's subscriptions, one literal `gh event subscription delete <id>` each, and the GitHub provider's API budget says to do the same for merged or closed pull requests on `Subscription limit exceeded`.
+
+- babysit-prs: a lane-source pull request whose main-run review for the current head is still pending (the head's PR Require Checks run or a pr-review-main run titled for it has not completed) is unbound as `main-review-pending` with no carried CRITICAL count, so the merge gate waits for that review instead of escalating to a person on an earlier head's count.
+
 ## [17.8.3] - 2026-11-29
 
 ### Fixed

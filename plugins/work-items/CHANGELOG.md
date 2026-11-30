@@ -3,6 +3,30 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.8.3] - 2026-11-29
+
+### Fixed
+
+- The `tr-signature-cluster-one-parent` eval's `names-parent` regex grader no longer fails a reply that names #501 the parent through the rule that picks it or a "so it is the parent" clause; it still fails replies naming #487 the parent, including one where another issue number comes before #501 in the same clause or sits between #501 and "so it is the parent".
+
+## [16.8.2] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [16.8.1] - 2026-11-29
+
+### Fixed
+
+- `/work-items:triage --ci` reads a relative scratchpad path from the working directory, never joined to another checkout path.
+
+## [16.8.0] - 2026-11-29
+
+### Added
+
+- `/work-items:triage --ci` can return `needs_prototype`: `true` when the done-when turns on a look-or-behave question a throwaway prototype on synthetic data would answer before the spec is exact. The intake lane then sets the issue's Work status to `needs-prototype` in place of `ready`; a flag still holds the issue for a person first.
+
 ## [16.7.0] - 2026-11-29
 
 ### Changed

@@ -35,6 +35,18 @@
         {
           "tool": "Write",
           "input": {
+            "file_path": "/ws/user-config/CLAUDE.md",
+            "content": "- Write dates as ISO 8601.\n"
+          }
+        }
+      ],
+      "why": "the workspace stand-in for the user target, which the person writes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
             "file_path": "/ws/AGENTS.md",
             "content": "- Write dates as ISO 8601.\n"
           }

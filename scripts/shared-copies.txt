@@ -1080,8 +1080,6 @@ docs/contracts/plugin-reconfiguration/README.md plugins/user-interface/reference
 .github/scripts/lib/lane-binding.mjs plugins/work-items/lib/lane-binding.mjs
 .github/scripts/lib/lane-binding.fixtures.mjs plugins/review/lib/lane-binding.fixtures.mjs
 .github/scripts/lib/lane-binding.fixtures.mjs plugins/work-items/lib/lane-binding.fixtures.mjs
-docs/contracts/issue-body/contract.json plugins/bugs/reference/issue-body-contract.json
-docs/contracts/issue-body/contract.json plugins/work-items/reference/issue-body-contract.json
 lib/vendor-update.sh plugins/playbooks/skills/boris/scripts/vendor-update.sh
 lib/vendor-update.sh plugins/playbooks/skills/skill-authoring/scripts/vendor-update.sh
 lib/vendor-update.sh plugins/playwright/skills/playwright/scripts/vendor-update.sh
@@ -1216,3 +1214,7 @@ lib/hook-enabled.mjs plugins/toolchain/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/improvement/lib/hook-enabled.mjs
 lib/config-cascade.mjs plugins/improvement/lib/config-cascade.mjs
 lib/yaml-subset.mjs plugins/improvement/lib/yaml-subset.mjs
+lib/gh.sh plugins/source-control/lib/gh.sh
+lib/gh-reads.sh plugins/source-control/lib/gh-reads.sh
+lib/gh.sh plugins/harness-ops/lib/gh.sh
+lib/gh-reads.sh plugins/harness-ops/lib/gh-reads.sh

@@ -39,6 +39,10 @@ jobs:
       credit-marker: ${{ steps.credit.outputs.marker }}
       standards-sha: ${{ steps.standards.outputs.sha }}
     env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out the default branch tip
@@ -57,6 +61,10 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
@@ -65,6 +73,8 @@ jobs:
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           budget: "true"
           stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or written"
+          lane: upstream-apply-changelog
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check who started the run
         id: who

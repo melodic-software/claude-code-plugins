@@ -449,6 +449,7 @@ runs:
         VERIFY_PASS_HEAD: ${{ fromJSON(inputs.verify-heads || '{}').pass || '' }}
         VERIFY_SUPERSEDED_HEAD: ${{ fromJSON(inputs.verify-heads || '{}').superseded || '' }}
         VERIFY_EARLIER_FAIL_HEADS: ${{ fromJSON(inputs.verify-heads || '{}').earlierFail || '' }}
+        CLEARED_HEAD: ${{ fromJSON(inputs.verify-heads || '{}').cleared || '' }}
         DISPATCHER_RUN_ID: ${{ inputs.dispatcher-run-id }}
         STANDARDS_DIR: ${{ steps.standards.outputs.path }}
       run: bash .base/.github/scripts/pr-unblock/address-feedback-select.sh

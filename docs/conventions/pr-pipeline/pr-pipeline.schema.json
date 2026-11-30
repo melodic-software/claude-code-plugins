@@ -444,6 +444,25 @@
           "items": { "type": "integer", "minimum": 1 },
           "default": [],
           "description": "Account ids, as GitHub records them for a comment's author, of review bots besides claude[bot] and the review lanes. A thread one of them opened is worked exactly as the reviewer bot's, and its later comments count as the reviewer bot's; a login is never matched."
+        },
+        "lane-cleared": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Whether resolve-feedback-threads resolves a review lane's thread that the same lane's summary at the current head names on a `cleared: <thread root link>` line. Contract: README.md, Review threads.",
+          "properties": {
+            "resolve": {
+              "type": "boolean",
+              "default": true,
+              "description": "false restores the stricter rule: a cleared line resolves nothing, and a CRITICAL or person-joined thread stays for the person."
+            },
+            "never-clear": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z -]{0,40}$" },
+              "default": ["token", "secret", "credential", "password", "private key", "signing key", "api key", "ssh key", "account", "billing", "cost", "spend"],
+              "description": "Terms that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively after any non-alphanumeric character (so GITHUB_TOKEN matches token), a space in a term matching a space, underscore or hyphen: a token or secret leak, an account compromise, billing or cost. An empty list lets every reason clear."
+            }
+          }
         }
       }
     },
@@ -1056,14 +1075,34 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["stage"],
+      "dependentRequired": { "max-open": ["open-label"] },
       "properties": {
         "stage": { "$ref": "#/$defs/stage" },
-        "enabled": { "type": "boolean", "default": true },
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "false stops the lane: check-kill-switch's lane gate stops it before its model with cause lane-off, and every slot is off. It cannot turn on a lane a kill-switch variable turned off (README.md, Lanes)."
+        },
         "every-days": {
           "type": "integer",
           "minimum": 1,
           "default": 1,
-          "description": "Days a scheduled lane waits before it runs again, counted from its last run whose Scan job succeeded, read by the lane's gate script; a lane with no cadence gate ignores it (README.md, Lanes)."
+          "description": "Days a scheduled lane waits before it runs again, counted from its last main run whose done-job (check-kill-switch's input) succeeded; the lane gate stops it not-due inside that window. A gate that names no done-job ignores it (README.md, Lanes)."
+        },
+        "max-open": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Open items (open-kind) carrying open-label at which the lane gate stops the lane with cause at-cap; 0 stops it before any read. Unset: no cap (README.md, Lanes)."
+        },
+        "open-label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The label whose open items max-open counts."
+        },
+        "open-kind": {
+          "enum": ["issues", "all"],
+          "default": "issues",
+          "description": "What max-open counts: open issues only, or all open issues and pull requests carrying open-label."
         },
         "slots": { "type": "array", "items": { "$ref": "#/$defs/slot" } }
       }

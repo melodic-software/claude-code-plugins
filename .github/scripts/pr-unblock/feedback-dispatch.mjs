@@ -10,13 +10,14 @@ import { ACTIONS_BOT_ID, FEEDBACK_HOLDS } from "../lib/lane-vocabulary.mjs";
 import { isPrUnblockTitle } from "../lib/run-title.mjs";
 import { LOOKBACK_HOURS, LOST } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
 import { tokenRefusal } from "../pr-merge/refire-refused.mjs";
-import { answeredIds, anyListed, askedComments, fixRequesters, humanGatedLabelFrom, isFixRequest, laneReader, MARKER_AUTHOR_ID, NO_ADOPTION, onReviewedHead, ownerAdoption, ownerAuthored, readTriggers, REQUEST_HISTORY_QUERY, requestHistoryOf, requestSkip, requestSkipLine, restMentions, reviewedHeads, reviewerIdsFrom, threadAuthors, trustedHumansFrom, VERIFY_NOTE_MARKER, withLaneBinding } from "./address-feedback.mjs";
+import { answeredIds, anyListed, askedComments, fixRequesters, humanGatedLabelFrom, isFixRequest, laneReader, MARKER_AUTHOR_ID, NO_ADOPTION, onReviewedHead, ownerAdoption, ownerAuthored, ownerPull, readTriggers, REQUEST_HISTORY_QUERY, requestHistoryOf, requestSkip, requestSkipLine, restMentions, reviewedHeads, reviewerIdsFrom, threadAuthors, trustedHumansFrom, VERIFY_NOTE_MARKER, withLaneBinding } from "./address-feedback.mjs";
 
 export { NO_ADOPTION, ownerAdoption, ownerAuthored };
 import { commentItems, gateSource, listLabelEvents, prHold, reviewReader } from "./gate-source.mjs";
 import { emptyRecord, isHandled, markHandled, readRecord, RUN_ID, startOf, writeRecord } from "./dispatch-record.mjs";
-import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles } from "./limit-stop.mjs";
+import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles, staleStopHold, SWEEP_HEAD_CAP } from "./limit-stop.mjs";
 import { laneRecordStore } from "./lane-record-cache.mjs";
+import { clearable, clearedRoots, laneClearedFrom } from "./resolve-threads.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
 import { FAIL as VERIFY_FAIL, final as capFinal, deadlineWarning, verifyReader } from "./verify-cap.mjs";
 
@@ -56,7 +57,7 @@ export async function ownerSkip({ api, pull, adoption, now }) {
 }
 
 export const SWEEP_WORKFLOW = ".github/workflows/pr-unblock-dispatch.yml";
-export const SWEEP_HEAD_CAP = 3;
+export { SWEEP_HEAD_CAP };
 
 const newestStarted = (runs) => runs.reduce((a, b) => (startOf(b) > startOf(a) ? b : a), runs[0]);
 const isoSeconds = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -512,6 +513,66 @@ export async function dispatchFeedback({
   return defer ? { number, send } : send();
 }
 
+export async function dispatchCleared({ api, repository, runId, upstream, appSenderId, trustedHumans = new Set(), reviewerIds = [], resolveSlot, log, settings = DEFAULTS }) {
+  const head = upstream?.head_sha;
+  if (
+    !settings.reviewWorkflows.includes(upstream?.path) ||
+    upstream.event !== "pull_request" ||
+    upstream.status !== "completed" ||
+    upstream.repository?.full_name !== repository ||
+    upstream.head_repository?.full_name !== repository ||
+    !SHA.test(head ?? "") ||
+    !trustedReviewRun(upstream, { appSenderId, trustedHumans })
+  ) {
+    return null;
+  }
+  const pulls = (await api.pullsForCommit(head)).filter(
+    (pull) => pull.state === "open" && pull.head?.sha === head && pull.head?.repo?.full_name === repository && pull.base?.ref === settings.base,
+  );
+  if (pulls.length !== 1 || pulls[0].draft !== false || !ownerPull(pulls[0], trustedHumans) || heldLabels(pulls[0], settings).length > 0) {
+    return null;
+  }
+  const { number } = pulls[0];
+  const roots = clearedRoots({ comments: await api.listIssueComments(number), head, repository, pr: number });
+  if (roots.size === 0) {
+    return null;
+  }
+  const resolved = await resolveSlot({ number, head });
+  const laneCleared = laneClearedFrom(JSON.stringify(resolved?.["review-threads"]?.["lane-cleared"] ?? {}));
+  const judged = { cleared: roots, trustedHumans, appId: appSenderId, reviewerId: settings.reviewerId, reviewerIds, laneCleared };
+  const open = laneCleared.resolve ? (await api.listReviewThreads(number)).filter((thread) => clearable({ thread, ...judged })) : [];
+  if (open.length === 0) {
+    log(`skip: #${number}: no open thread its lane cleared at head ${head} would resolve`);
+    return null;
+  }
+  let runs;
+  try {
+    runs = await api.listWorkflowRuns(settings.workflow);
+  } catch (error) {
+    if (!error.rateLimited) {
+      throw error;
+    }
+    log(`::warning::${settings.workflow} run listing is rate limited (${error.message}); #${number}'s cleared threads wait for the next review run`);
+    return null;
+  }
+  const active = runs.find((run) => run.status !== "completed" && isPrUnblockTitle(run.display_title, settings.activity, number));
+  if (active) {
+    log(`skip: #${number}: ${settings.workflow} run ${active.id} for ${settings.activity} is not done yet; it resolves the cleared threads`);
+    return null;
+  }
+  const { workflowRunId } = await api.dispatchWorkflow({
+    workflow: settings.workflow,
+    ref: `refs/heads/${settings.base}`,
+    inputs: { "pr-number": String(number), activity: settings.activity, "dispatcher-run-id": String(runId), "cleared-head": head },
+  });
+  const id = String(workflowRunId);
+  if (!RUN_ID.test(id)) {
+    throw new Error(`#${number}: dispatch returned no valid workflow_run_id`);
+  }
+  log(`dispatched #${number} head ${head} to resolve ${open.length} cleared thread(s), upstream run ${upstream.id} workflow_run_id=${id}`);
+  return { number, workflowRunId: id };
+}
+
 export const EARLIER_FAIL_READS = 3;
 export const EARLIER_FAIL_WINDOW_MS = 2 * 60 * 60_000;
 
@@ -696,9 +757,13 @@ async function sweepStale({ api, pull, repository, appSenderId, log, settings, r
   if ((await api.listReviewThreads(number)).some((thread) => thread.isResolved === false)) {
     return null;
   }
-  const since = await runSince({ api, settings }, number, Date.parse(status.created_at ?? ""));
-  if (since) {
-    log(`skip: #${number}: ${settings.workflow} run ${since.id} for ${settings.activity} started after the stop on head ${head}`);
+  const hold = staleStopHold(await api.listWorkflowRuns(settings.workflow), { activity: settings.activity, number, stoppedAt: Date.parse(status.created_at ?? "") });
+  if (hold?.pending) {
+    log(`skip: #${number}: ${settings.workflow} run ${hold.pending.id} for ${settings.activity} started after the stop on head ${head} and is not done yet`);
+    return null;
+  }
+  if (hold) {
+    log(`skip: #${number}: ${hold.finished} ${settings.workflow} runs for ${settings.activity} finished since the stop on head ${head} and left it, the sweep's cap`);
     return null;
   }
   const resolved = await rest.resolveSlot({ number, head });
@@ -1380,7 +1445,15 @@ async function dispatchTick(env, { api, actions, github, resolveSlot, verifyCapp
       upstream = sibling;
     }
   }
-  const dispatched = await dispatchFeedback({ ...common, record, upstream, notesSince, requestSince, passOnly }).finally(summary);
+  let dispatched;
+  try {
+    dispatched = await dispatchFeedback({ ...common, record, upstream, notesSince, requestSince, passOnly });
+    if (dispatched === null && !passOnly && notesSince === null && requestSince === null) {
+      dispatched = await dispatchCleared({ ...common, upstream });
+    }
+  } finally {
+    summary();
+  }
   if (dispatched !== null) {
     appendFileSync(env.GITHUB_OUTPUT, `run-id=${dispatched.workflowRunId}\nupstream-run-id=${upstream.id}\n`);
   }

@@ -1,5 +1,37 @@
 # Changelog: evals
 
+## [0.30.15] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` names a denied Glob call's pattern beside its path (`` with-arm Glob `<path> <pattern>` ``), so the verdict line CI keeps says what the call was looking for, and the same-call-in-both-arms warning now compares the whole Glob call rather than its path alone.
+
+## [0.30.14] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` names each counted permission denial's arm on the verdict line (`with-arm Glob ...`), so a CI run, which keeps only that line, records which arm made the refused call, as the counted-denials record asks.
+
+## [0.30.13] - 2026-11-29
+
+### Fixed
+
+- `validate-cases.py` fails a regex grader whose `match` is not `contains`, `not_contains` or `count:N`, such as `match: false`, which `claude plugin eval` refuses to load; it was silent, or only a sample-check warning.
+- `validate-cases.py` reads literal (`|`) and folded (`>`) block scalars, with chomping and indentation indicators, instead of failing every file that uses one; the eval loader parses them as YAML.
+- `validate-cases.py` no longer fails a `plugins` entry naming a second plugin outside the eval directory, such as a sibling plugin under the containment root; only an entry inside the eval directory, or covering the case, must sit in a subdirectory of the case.
+
+## [0.30.12] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` no longer fails `session started` for a read-only refusal on a workspace path the shell sandbox write-protects by design, such as `.claude/agents` when a `git clean` tries to remove it; a read-only path outside that list still fails the run.
+
+## [0.30.11] - 2026-11-29
+
+### Changed
+
+- `run-validity.py` names on the `verdict: INVALID` line how many runs that never started or had no sandbox each cause accounts for (0 turns, read-only file system, sandbox start, all Bash calls failed), counting each run under one cause, so a CI log shows which cause voided a dispatch without its traces.
+
 ## [0.30.10] - 2026-11-29
 
 ### Fixed

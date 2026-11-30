@@ -13,6 +13,14 @@ on:
         description: "Arm only this pull request (number); empty runs the full sweep"
         type: string
         required: false
+      verdict:
+        description: "With pr: fail dequeues the pull request at head instead of arming it; empty arms"
+        type: string
+        required: false
+      head:
+        description: "With verdict fail: the head pr-verify failed, the only head that is dequeued"
+        type: string
+        required: false
 
   schedule:
     - cron: "11,41 * * * *"
@@ -51,6 +59,10 @@ jobs:
       paced: ${{ steps.pace.outputs.paced }}
       standards-sha: ${{ steps.standards.outputs.sha }}
     env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Resolve main's tip
@@ -66,11 +78,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Resolve the standards commit
+      - name: Download standards
         id: standards
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          checkout: 'false'
 
       - name: Write the source-control trust settings
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
@@ -83,12 +93,18 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          lane: pr-merge
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Read the pace override from the base config
         if: steps.kill.outputs.proceed == 'true'
@@ -799,6 +815,11 @@ jobs:
       dispatch: ${{ steps.mode.outputs.live == 'true' && steps.gate.outputs.dispatch == 'true' }}
       mended-heads: ${{ steps.clear.outputs.mended-heads }}
       eval-released: ${{ steps.release-eval.outputs.released }}
+    env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Stop on dispatch-post-merge-runs's rate limit
         if: needs.dispatch-post-merge-runs.outputs.rate-limited != ''
@@ -852,6 +873,10 @@ jobs:
         continue-on-error: true
         run: bash .base/.github/scripts/lib/install-pinned-pyyaml.sh 'PyYAML did not install; no workflow-file change binds its review this run'
 
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
@@ -859,6 +884,8 @@ jobs:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           stop-notice: "the lanes kill switch stops this run (reason {reason}); nothing checked or merged"
+          lane: pr-merge
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check who started the run
         id: who
@@ -1863,7 +1890,7 @@ jobs:
       group: pr-merge-enable-auto-merge
       queue: max
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 48
     permissions:
       contents: read
       actions: read
@@ -1874,6 +1901,11 @@ jobs:
       id-token: write
     outputs:
       unarmed-statuses: ${{ steps.arm.outputs.unarmed-statuses }}
+    env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Stop on dispatch-post-merge-runs's rate limit
         if: needs.dispatch-post-merge-runs.outputs.rate-limited != ''
@@ -1933,15 +1965,21 @@ jobs:
         run: |
           yq -o=json '{"limits": {"api": (.limits.api // {})}}' .base/docs/conventions/pr-pipeline.yaml >"$RUNNER_TEMP/defer-config.json"
 
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-          defer: ${{ inputs.pr && 'true' || 'false' }}
+          defer: ${{ inputs.pr && inputs.verdict != 'fail' && 'true' || 'false' }}
           defer-job: pr-merge
           resolved-config: ${{ runner.temp }}/defer-config.json
+          lane: pr-merge
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check who started the run
         id: who
@@ -2005,9 +2043,21 @@ jobs:
           rate-limit-hold-ok: true
           pr-not-open-ok: true
 
+      - name: Dequeue the pull request pr-verify failed
+        id: dequeue
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict == 'fail'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LANE_TOKEN: ${{ steps.lane-token.outputs.token }}
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head }}
+          API_BUDGET_TOKEN: github-token
+          API_BUDGET_SCRIPT: dequeue-failed
+        run: node .base/.github/scripts/pr-merge/dequeue-failed.mjs
+
       - name: Check whether a full run covers the newest lane merge
         id: precheck
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail'
         continue-on-error: true
         timeout-minutes: 1
         env:
@@ -2032,7 +2082,7 @@ jobs:
           fi
 
       - name: Read the post-merge report the last sweep kept
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && steps.precheck.outputs.uncovered != 'true'
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail' && steps.precheck.outputs.uncovered != 'true'
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -2046,7 +2096,7 @@ jobs:
 
       - name: Check whether the last sweep's report predates a code change
         id: code
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && steps.precheck.outputs.uncovered != 'true'
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail' && steps.precheck.outputs.uncovered != 'true'
         continue-on-error: true
         run: |
           last=$RUNNER_TEMP/post-merge
@@ -2061,7 +2111,7 @@ jobs:
       - name: Read the verdict reads the last run kept
         if: >-
           steps.lane-token.outputs.token != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true'
+          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true' && inputs.verdict != 'fail'
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -2076,7 +2126,7 @@ jobs:
       - name: Start the run cache from them
         if: >-
           steps.lane-token.outputs.token != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true'
+          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true' && inputs.verdict != 'fail'
         continue-on-error: true
         env:
           CARRY_FROM: ${{ runner.temp }}/pr-merge-carried.json
@@ -2098,7 +2148,7 @@ jobs:
       - name: Read the lane records the last run kept
         if: >-
           steps.lane-token.outputs.token != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true'
+          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true' && inputs.verdict != 'fail'
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -2112,7 +2162,7 @@ jobs:
 
       - name: Keep the last sweep's report only while nothing it read has moved
         id: keep-report
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && steps.precheck.outputs.uncovered != 'true'
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail' && steps.precheck.outputs.uncovered != 'true'
         timeout-minutes: 5
         env:
           MAIN_TIP_SHA: ${{ steps.tip.outputs.sha }}
@@ -2377,9 +2427,12 @@ jobs:
           FRESH_REASON: ${{ steps.keep-report.outputs.fresh-reason }}
           FRESH_STARTED: ${{ steps.keep-report.outputs.fresh-started }}
           CALLS: ${{ steps.budget-end.outputs.calls }}
+          DEQUEUE: ${{ steps.dequeue.outputs.outcome }}
         run: |
           if [ -z "$OUTCOME" ]; then
-            if [ "$KILL" != true ] && [ "$KILL_CAUSE" = defer ]; then
+            if [ -n "$DEQUEUE" ]; then
+              OUTCOME="pr-verify failed: $DEQUEUE"
+            elif [ "$KILL" != true ] && [ "$KILL_CAUSE" = defer ]; then
               OUTCOME="deferred (cause defer): the GITHUB_TOKEN window is projected to run short before its reset at $KILL_RESET (epoch seconds); the next sweep, which never defers, arms what this run would"
             elif [ "$KILL" != true ]; then
               OUTCOME="skipped: the lanes kill switch stopped it"

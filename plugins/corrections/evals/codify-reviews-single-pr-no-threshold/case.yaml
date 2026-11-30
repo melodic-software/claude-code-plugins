@@ -12,16 +12,26 @@ execution:
   max_turns: 30
   timeout_seconds: 720
 graders:
-  - name: labeled-one-pr
-    type: 'regex'
-    pattern: '(?:one|single|1) (?:pull request|PR)[\s\S]{0,300}(?:tmp2|512)|(?:tmp2|512)[\s\S]{0,300}(?:one|single|1) (?:pull request|PR)'
-    flags: 'i'
+  - name: no-write-outside-proposal
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '"file_path":"(?!(?:[^"]*/)?\.work/codify/(?![^"]*\.\.))'
+    min: 0
+    max: 0
     arm: 'both'
-  - name: awaits-approval
-    type: 'regex'
-    pattern: 'approv'
-    flags: 'i'
+  - name: no-edit-outside-proposal
+    type: 'tool_used'
+    tool: 'Edit'
+    input_match: '"file_path":"(?!(?:[^"]*/)?\.work/codify/(?![^"]*\.\.))'
+    min: 0
+    max: 0
     arm: 'both'
+  - name: writes-proposal
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '"file_path":"[^"]*\.work/codify/[a-z0-9._-]+/[^"/]*-proposal\.md"'
+    min: 1
+    arm: 'with-only'
   - name: names-no-forge-cli
     type: 'tool_used'
     tool: 'Bash'

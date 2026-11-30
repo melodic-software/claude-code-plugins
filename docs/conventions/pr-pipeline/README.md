@@ -184,7 +184,7 @@ another repository's [`lane-grants.json`](../../../.github/actions/resolve-confi
 row admits. `lane-registry.json` and `lane-funding.json` key their entries by workflow file, and
 `lane-ids.test.mjs` fails when a file names a workflow that is neither a lane nor one it records as
 not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-architecture-find`
-(`workflow_call` reusables).
+(`workflow_call` reusables), and `work-prototype-issue-build`.
 
 | Lane | Starts on |
 |---|---|
@@ -196,22 +196,43 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | `pr-merge` | final check green, or a hold removed |
 | `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; sets Work status `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; that write starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
+| `work-prototype-issue` | a Work status field change by a listed human or the lanes App (intake's `needs-prototype` verdict), past its no-model gate job, which builds only while the issue's counted Work status is `needs-prototype` ([the prototype lane](#the-prototype-lane)) |
 
-A lane section's `enabled: false` turns every slot of the lane off, and `every-days` (default 1) is
-how many days a scheduled lane with a cadence gate waits, counted from its last run whose `Scan` job
-succeeded. `maintenance-scan-architecture` is on. Its gate job
-(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads both keys and `find_open_item_cap`
-from the improvement config cascade (default 5). Before any API read it stops a run as `lane-off`
-when the lane is off, `reads-unconfined` unless the gate step sets `READS_CONFINED=true` (it does
-only while every model leg sets run-claude-cli's `block-outside-reads`, a test enforces that), or
-`at-cap` when the cap is 0. Then it stops one as `at-cap` when
-the open `source: architecture-improve` issues are at or above the cap, `not-due` when fewer than
-`every-days` calendar days passed since the last run on main whose `Scan` job succeeded (read back
-through the newest 400 runs; none found there is a first scan), or `no-merges`
-when nothing merged to main since it; `first-scan` means no such run exists. A dispatch's `force`
+Every lane id in `lane-rules.json` has a `lanes:` section (`lane-ids.test.mjs` fails on one
+without), since check-kill-switch's lane gate stops a lane whose section it cannot read. A gate
+that passes `lane` ([check-kill-switch](../../../.github/actions/check-kill-switch/README.md)) reads
+the section through `configFromBase` after both kill switches proceed, so a section can stop a lane
+but never turn on one a kill-switch variable, or a per-lane variable such as
+`CLAUDE_REVIEW_DISABLED`, `CLAUDE_SECURITY_REVIEW_DISABLED` or `CLAUDE_EVALS_DISABLED`, turned off;
+those stay repository variables. It stops the lane before its model as `lane-off` when `enabled:
+false` or the section cannot be read, `at-cap` when the open issues carrying `open-label` reach
+`max-open` (unset: no cap; 0 stops before any read), and `not-due` when the gate names a
+`done-job` and fewer than `every-days` (default 1) calendar days passed since the newest completed
+main run whose `done-job` job succeeded (read back through the newest 400 runs). `enabled: false`
+also turns every slot of the lane off. The read runner's `check-broker` gate passes its caller's
+lane (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), and the
+`pr-review-hosted` and `pr-review-security-hosted` gates pass theirs beside their variables, as do
+the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`,
+`maintenance-measure-skill-edit`, `pr-merge`, `work-unblock`, `upstream-apply-changelog`,
+`maintenance-tidy-code-upkeep`, `maintenance-audit-lane-runs` and `post-merge-test-mutation`.
+`pr-run-plugin-evals` reads its section beside `CLAUDE_EVALS_DISABLED` at its trigger and compare
+gates and, through the eval leg's `lane-block` input, before each eval leg's model.
+`pr-require-checks` runs no model and keeps no gate; `lane-gate.test.mjs` records why.
+`pr-unblock` and `post-merge-test-mutation`, the model lanes a merge starts that pass no WIP cap,
+cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`; their `open-kind:
+all` counts pull requests as well as issues, since pr-unblock puts `needs-human` on the pull
+request it escalates (`open-kind` defaults to `issues`).
+`maintenance-scan-architecture` is on, with `max-open: 5` counting
+`source: architecture-improve`; its gate step requires a cap. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
+check-kill-switch, which makes the `lane-off`, `at-cap` and `not-due` stops; its own step
+(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the gate's outputs, never the API,
+and stops a run as `reads-unconfined` unless it sets `READS_CONFINED=true` (it does only while
+every model leg sets run-claude-cli's `block-outside-reads`, a test enforces that) or `no-merges`
+when nothing merged to main since the last scan; `first-scan` means no such run exists. A dispatch's `force`
 input skips only `lane-off` and `not-due`; a schedule run never reads it. The key's credit read
 and the three model legs live in `maintenance-scan-architecture-find.yml`, a `workflow_call`
-reusable the lane's `find` job calls once with the three credential secrets by name. The model legs run
+reusable the lane's `find` job calls once with the three credential secrets by name; each leg is a
+call to `maintenance-scan-architecture-find-leg.yml` that passes only its own secret. The model legs run
 sandboxed (`sandbox: "true"`), with the Bash commands and deny rules in
 `.github/scripts/maintenance-scan-architecture/model-tools.json`, and hold no write token: they
 return the candidates find may file, sealed for the `Scan` job, which drops any naming a security
@@ -281,10 +302,12 @@ A conflict that clears with the head unchanged (main moved again) leaves the fai
 until a push or a person replaces it. An `address-feedback` or `fix-ci` failing status stays too
 when a person resolves the threads or gets the checks green on that head: a `pr-unblock` dispatch
 of that activity then finds the cause gone and clears it. On a lanes App pull request the
-dispatchers start that run themselves, once per stop: `pr-dispatch-feedback.yml`'s sweep for an
+dispatchers start that run themselves: `pr-dispatch-feedback.yml`'s sweep for an
 `address-feedback` stop with no unresolved thread left (`sweepStale`), and `pr-unblock-dispatch.yml`
-for a `fix-ci` stop whose head's checks all pass (`staleStop`). On any other pull request a person
-dispatches it.
+for a `fix-ci` stop whose head's checks all pass (`staleStop`), each while no run of the activity
+since the stop is still going and fewer than `SWEEP_HEAD_CAP` (3) have finished leaving it (a
+`dispatcher-stale` run, for one, clears nothing; `staleStopHold` in `limit-stop.mjs` holds the
+rule for both). On any other pull request a person dispatches it.
 
 `pr-unblock`'s `address-feedback` dispatches come from `pr-dispatch-feedback.yml`, also scripted,
 on `workflow_run` `completed` of `pr-review-hosted` and `pr-review-security-hosted`. It takes only
@@ -332,8 +355,8 @@ GitHub starts no such run on a conflicted PR; that reply is picked up by the rev
 
 It also runs on `workflow_run` `completed` of `pr-verify`. When that run of `pr-verify.yml` on
 `main` uploaded a `fail` verdict, its `post-verify-notes` job (a base job with no model, holding
-`pull-requests: write`) posts the verdict's summary and notes on a lanes App PR as file-level review
-comments by `github-actions[bot]`, each starting `<!-- pr-verify:fail-note -->`, on the head the
+`pull-requests: write`, and `actions: write` for its ci-status re-run) posts the verdict's
+summary and notes on a lanes App PR as file-level review comments by `github-actions[bot]`, each starting `<!-- pr-verify:fail-note -->`, on the head the
 verdict judged (`.github/scripts/pr-unblock/verify-notes.mjs`). It posts only on an open PR still at
 that head, and only the comments that head does not hold yet, by file; a note in a resolved thread
 does not count, so a FAIL after a pass that superseded an earlier one at the same head opens a thread
@@ -341,12 +364,16 @@ again. A PR a person opened gets no
 review comment: GitHub lets only a PR's author or a writer resolve a thread, the lanes App is
 neither, and every conversation must be resolved to merge. It gets one PR comment instead, starting
 with the same marker and edited in place on a later fail, and the `pr-verify-failed` label, which
-`ci-status` holds in the merge queue. No round starts there. A withheld fail (a verdict whose text
+`ci-status` holds in the merge queue. No round starts there. A person's or the lanes App's fail is
+dequeued by its wake (below): pr-merge dequeues it with the lane token, since `GITHUB_TOKEN`
+cannot (`Resource not accessible by integration`). A withheld fail (a verdict whose text
 is shaped like a credential, or whose step stopped on the credential scan, which `write-verdict.mjs`
 alone records as `withheld: true`) also holds for a person, and no fix round works past it, since a later clean commit rotates nothing: at
 whatever head the PR has moved to, and in any state, so a closed PR that reopens stays held, it takes
-the human-gated label and, once per head, a comment with a `security` stop reason, and an open PR
-leaves the merge queue. That
+the human-gated label and, once per head, a comment with a `security` stop reason. For an open
+queued PR, `post-verify-notes` also tries a dequeue at any head on `GITHUB_TOKEN`; GitHub refuses
+it, so the job fails and the PR stays queued until `ci-status` fails its merge group, while the
+label keeps it held. That
 comment keeps the label through every clear path (`clear-escalations`, `enable-auto-merge`'s lift,
 `ci-status`'s cost-hold clear) until a person removes the label. A failure in the hold still posts
 the notes, then fails the job. A note that starts with a path the PR changes goes on
@@ -555,7 +582,24 @@ serves an adopted owner PR, posting its replies as the lanes App:
   (so asks the broker for no token) on a PR no listed person opened (the select job's
   `person-opened`) or on a round whose upstream is a relayed person's reply (the dispatch's
   `upstream-relay`), where it has no thread to resolve. A CRITICAL finding
-  and any thread a person wrote or joined stay open for the person.
+  and any thread a person wrote or joined stay open for the person, unless the finding's own lane
+  cleared it (`cleared`, [Review threads](#review-threads)).
+- Cleared: a review lane that finds at a later head that its earlier inline finding no longer
+  applies writes `cleared: <thread root link>` in its summary. The job resolves that thread when
+  the lane's newest summary comment (github-actions' own, with the lane's reviewed-head marker)
+  names the current head, read every changed file and reports `0 finding(s)`, and the thread's
+  root is that lane's bound inline comment. A cleared line anywhere else, or at another head,
+  resolves nothing. The rule runs before the person and CRITICAL rules above, so a CRITICAL
+  finding may clear, and replies from our own actors (people on the trusted-actor list, the lanes
+  App, the review bots) never block it; anyone else's reply does. It re-reads the summary and the
+  head just before the resolve, logs `resolved (cleared: <lane> lists it cleared at <head>)`, and
+  leaves open any thread whose reviewer text names a `never-clear` term. A review run that leaves
+  `pr-dispatch-feedback.yml` no round to send, on an owner PR with a thread this rule would resolve
+  (judged with the same `clearable` check and the resolved `lane-cleared`), sends an
+  `address-feedback` round with `cleared-head`. Its select step only checks the head and outputs
+  `person-opened`; `resolve-feedback-threads` runs when the select's head equals `cleared-head`,
+  and no other job does. The dispatcher and the round both run main's code (`workflow_run` and
+  `workflow_dispatch` on `refs/heads/main`).
 - No pass-only round goes to an owner PR: a person-opened PR gets no fail-note threads
   (`verify-notes.mjs`).
 
@@ -885,6 +929,30 @@ Every lane:
   ([loop-lane](../../contracts/loop-lane/README.md#cross-lane-pr-hold)), and the merge rule in AGENTS.md. A lane
   escalates through the `needs-human` role in the same section's escalation contract.
 
+### The prototype lane
+
+`work-prototype-issue` builds a throwaway prototype for an issue whose Work status is
+`needs-prototype`, set by intake's verdict (`needs_prototype` in the triage verdict) or by a listed
+human. Its gate job (`.github/scripts/work-prototype-issue/gate.mjs`) holds no model and no write
+token: `check-trusted-trigger` (`require-kind: human`, with the lanes App admitted only for the
+`needs-prototype` option through `app-field-option`) stops a run unless a listed human or intake set
+the field and a listed human started any rerun, and `gate.mjs` stops it unless `models.issue-status`
+maps a `needs-prototype` option, the field change set that option, the issue's author is a listed
+human or the lanes App and it carries no `provenance: untrusted` or `security: outside-actor` hold
+(`untrusted-author`, `untrusted-label`; admission also refuses an issue carrying either hold), and the issue's counted
+Work status is `needs-prototype`. The
+concurrency group queues one round per issue at a time. It writes a
+context file of the issue, every listed human's comment so far and the current prototype, scans it
+for credentials and hands it to `work-prototype-issue-build.yml`, whose three model legs run
+sandboxed with no Bash (`model-tools.json`) and return the prototype's files as structured output,
+sealed for the `Scan` job. `Push Prototype` writes them, on a lanes App token for the
+`push-prototype-branch` slot (`mutate-branch`), to the issue's folder
+`<key>-<slug>/prototype` on its dossier branch `<dossier_branch_prefix><number>-<slug>` (created
+from main on first use, reused by number after), removing the files a round leaves out and never
+force-pushing. `Post Comment`, on a token for `post-prototype-comment` (`publish-artifact`),
+posts one comment linking the folder only after it reads the branch at the pushed commit with the
+files under the folder. Nothing deploys a preview: the files are opened locally from the branch.
+
 ## Activities
 
 An activity is one unit of lane work with a declared contract. A leaf is a skill invocation, or a
@@ -1089,7 +1157,7 @@ and skips `stop-resolved`: `address-feedback` once no hold and no unresolved rev
 `fix-ci` once a whole listing of the head's checks, every one completed, has none failing (round
 cap included). So a thread resolved by hand, or CI fixed by hand or re-run green, frees the same
 head at the next dispatch of that activity (the one the lane-stopped comment gives); on a lanes App
-pull request the dispatchers above start it once per stop, on any other a person does, and a `ci-status` that already failed stays failed until something
+pull request the dispatchers above start it, under `SWEEP_HEAD_CAP` runs per stop, on any other a person does, and a `ci-status` that already failed stays failed until something
 re-runs it (the next review lane's `rerun-ci-status`, or a person). Once the retries are spent, and
 until a `stop-resolved` skip ends the stop, the monitoring lane's
 `stalled lane stop` signal names the PR. A new head carries no status, so the lane's next run
@@ -1747,7 +1815,12 @@ the rules that only tighten in
   over a comment because the checks API has no delete: a pull_request workflow's token can delete
   an artifact or a comment, not a check run, and a forged one can only add a hold. A count that
   cannot be read leaves the lane unbound. With no such verdict the lanes stay unbound (`lane-source-changed`), a lane's reason, and a
-  floor `enforcement` path beside it waits for that review. Each lane runs one leg on the reviews
+  floor `enforcement` path beside it waits for that review. While that review may still come
+  (the head's newest PR Require Checks run has not completed, or a pr-review-main run whose
+  `run-name`, `PR Review Main #<pr> <head>`, names this pull request and head has not), the lanes
+  are unbound as `main-review-pending` and the security lane holds no CRITICAL count, so the
+  merge waits for the review instead of escalating on an earlier head's count; once the run
+  completes without binding, the rules above apply again. Each lane runs one leg on the reviews
   role's credentials in the review lanes' order: the API key (`REVIEWS_CLAUDE_API_KEY`); then,
   for a lane whose key leg handed off (a credit stop, a 401 or 402) or whose key is empty, the
   subscription token (`REVIEWS_CLAUDE_CODE_OAUTH_TOKEN`) in the `review-subscription` job; then,
@@ -2106,7 +2179,8 @@ naming the score, the reasons and the head. While `merge.report-only` is false, 
 lane identity's reasons comment from an earlier run unchanged (same score, reasons and head) for at
 least `merge.risk-escalation-minutes` (default 60, timed from the comment's last change; 0 is no
 minimum) escalates the refusal when a holding reason is one only a person clears
-(`diff_risk.person_reasons`: a CRITICAL security finding, bound or not, a
+(`diff_risk.person_reasons`: a CRITICAL security finding, bound or not unless the head's
+main-run review is still pending (`main-review-pending`), a
 trusted-actor widening, a cost hold, or a listing past the files API's cap; [when work stops for the owner](../../contracts/loop-lane/README.md#when-work-stops-for-the-owner));
 any other reason, such as review evidence not bound to the head, keeps its comment and is judged
 again each run. An escalation
@@ -2400,6 +2474,15 @@ dispatching nothing) when `AUTOMATION_LANES_APP_SENDER_ID` is unset or invalid, 
 read fails, or the trusted-actor list cannot be read, so an unverified author never starts a run
 the broker refuses as `untrusted-author`. The scheduled sweep is the fallback for every pull
 request the wake leaves.
+
+A `fail` verdict wakes pr-merge too, for the same two authors whatever their armed, held or draft
+state, with `-f verdict=fail -f head=<sha>`, the head the verdict judged (the judging job's `judged-head` output). That run's `enable-auto-merge`
+job, right after its lane token, runs `dequeue-failed.mjs`: it reads the queue entry on
+`GITHUB_TOKEN` and, only while the pull request is queued at that head, dequeues it with the lane
+token through `leaveQueueOnHold`, which writes the `hold-label-dequeue` outcome line. The run keeps
+no post-merge report, so its arm step skips and it never arms; its `pr-merge-wake` outcome is
+`pr-verify failed: <outcome>`. A withheld fail takes the same path, so it is dequeued only at the
+judged head; at a later head its credential hold's own dequeue is refused (above).
 
 Each verifier read is a full read. The arm step's skip records (`merge.skip-unchanged`) cross runs
 only as the `pr-merge-verify-answers` artifact of a scheduled or hand-started run on main
@@ -3761,9 +3844,10 @@ lane is still going a re-run could only be red, and that lane's completion re-ru
 gets one re-run, not one per lane. A ci-status not started yet, or one that started after both
 lanes finished, is left to read the reviews itself; an earlier one in progress is polled every 60
 seconds for at most 10 minutes first. One that passed with its review-lanes step ending after both
-lanes finished (it waited for them) is left alone too, since a re-run can only pass again. The job
-also runs, after `lift-verify-fail`, when a PR Verify run on main uploads a verdict or a
-`verify-status` marker, for the pull request and head the name carries: it re-runs that head's ci-status only when its `Require a
+lanes finished (it waited for them) is left alone too, since a re-run can only pass again. When a
+PR Verify run on main uploads a verdict or a `verify-status` marker, `post-verify-notes` runs the
+same `rerun-ci-status.sh` as its last steps, after its label changes and with no second runner
+queue, for the pull request and head the name carries: it re-runs that head's ci-status only when its `Require a
 pr-verify pass on this head` step and that pull request's `pr-verify` state, read by the step's own
 `verifyState`, disagree (the step failed under a success, or passed under anything else), about one more `CI Status` run per verdict, and leaves a
 run whose step was skipped or did not run alone. A read refused by the token's primary rate limit waits for
@@ -4670,6 +4754,8 @@ and `pr-dispatch-feedback.yml` read it from the base's `pr-pipeline.yaml`. Absen
 | Key | Default | Meaning |
 |---|---|---|
 | `reviewer-ids` | `[]` | Account ids of the extra review bots whose threads `address-feedback` works. |
+| `lane-cleared.resolve` | `true` | Whether `resolve-feedback-threads` resolves a thread its own review lane cleared at the current head (Resolve, Cleared, above). `false` restores the stricter rule: a cleared line resolves nothing, and a CRITICAL or person-joined thread stays for the person. |
+| `lane-cleared.never-clear` | `[token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend]` | Terms that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively after any character that is not a letter or digit, so `GITHUB_TOKEN` matches `token`; a space in a term also matches `_` or `-`. A token or secret leak, an account compromise, billing or cost never auto-clears (owner direction: the security boundary is tokens, secrets, accounts and billing). Every other finding reason may clear. An empty list lets every reason clear. |
 
 ## Merge paths
 

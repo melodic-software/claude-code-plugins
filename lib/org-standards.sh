@@ -33,12 +33,20 @@ function esc(s, tab,    out) {
   }
   return out s
 }'
-printable() { ESCAPE_IN=$1 awk "$ESCAPE"' BEGIN { printf "%s", esc(ENVIRON["ESCAPE_IN"], 0) }'; }
-as_is() { [[ "$(printable "$1")" == "$1" ]]; }
+PLAIN_RE='^[ -~]*$'
+printable() {
+  if [[ "$1" =~ $PLAIN_RE ]]; then
+    printf '%s' "$1"
+    return 0
+  fi
+  ESCAPE_IN=$1 awk "$ESCAPE"' BEGIN { printf "%s", esc(ENVIRON["ESCAPE_IN"], 0) }'
+}
+as_is() { [[ "$1" =~ $PLAIN_RE || "$(printable "$1")" == "$1" ]]; }
 
 cmd=${1:-}
 shift || true
 root=""
+cached=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --root)
@@ -46,10 +54,15 @@ while [[ $# -gt 0 ]]; do
       root=$2
       shift 2
       ;;
+    --cached)
+      cached=1
+      shift
+      ;;
     *) die "unknown argument: $1" ;;
   esac
 done
-case "$cmd" in dir | index | guidance | review | citations | subscriptions) ;; *) die "usage: org-standards.sh dir|index|guidance|review|citations|subscriptions [--root DIR]" ;; esac
+case "$cmd" in dir | index | guidance | review | citations | subscriptions) ;; *) die "usage: org-standards.sh dir|index|guidance|review|citations|subscriptions [--root DIR] [--cached]" ;; esac
+[[ -z "$cached" ]] || case "$cmd" in dir | index | guidance) ;; *) die "--cached applies only to dir, index and guidance" ;; esac
 if [[ -z "$root" ]]; then
   root=$(GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null command git "${GIT_ISOLATE[@]}" rev-parse --show-toplevel 2>/dev/null || pwd)
 fi
@@ -171,6 +184,10 @@ org_dir() {
       printf '%s\n' "$cache"
       return 0
     fi
+    if [[ -n "$cached" ]]; then
+      note "the cached copy of $repo is older than ${ttl}s; run without --cached to fetch it"
+      return 4
+    fi
     if net_git -C "$cache" fetch --quiet --depth=1 origin main &&
       checkout_git "$cache" -c core.symlinks=false checkout --quiet --force --detach FETCH_HEAD 2>/dev/null; then
       printf '%s\n' "$now" >"$stamp"
@@ -179,6 +196,10 @@ org_dir() {
     fi
     printf '%s\n' "$cache"
     return 0
+  fi
+  if [[ -n "$cached" ]]; then
+    note "no cached copy of $repo; run without --cached to fetch it"
+    return 4
   fi
   mkdir -p "$(dirname "$cache")"
   local tmp
@@ -212,30 +233,52 @@ phys() {
   fi
 }
 
+KEPT_BASE="" BASE_PHYS=""
+phys_base() {
+  [[ -n "$BASE_PHYS" && "$1" == "$KEPT_BASE" ]] && return 0
+  BASE_PHYS=$(phys "$1") || { BASE_PHYS=""; return 1; }
+  KEPT_BASE=$1
+}
+
+walk_unlinked() {
+  local p=$1 out=${BASE_PHYS%/} seg segs
+  [[ "$2" != *$'\n'* ]] || return 1
+  IFS=/ read -ra segs <<<"${2#"$1"}"
+  for seg in ${segs[@]+"${segs[@]}"}; do
+    case "$seg" in "" | .) continue ;; ..) return 1 ;; *) ;; esac
+    p+=/$seg
+    [[ ! -L "$p" ]] || return 1
+    out+=/$seg
+  done
+  RESOLVED=${out:-/}
+}
+
+resolve() {
+  phys_base "$1" || return 1
+  if [[ -e "$2" && ("$2" == "$1" || "$2" == "$1"/*) ]] && walk_unlinked "$1" "$2"; then
+    return 0
+  fi
+  RESOLVED=$(phys "$2")
+}
+
 inside() {
-  local base path
-  base=$(phys "$1") && path=$(phys "$2") || return 1
-  [[ "$path" == "$base" || "$path" == "$base"/* ]]
+  resolve "$1" "$2" || return 1
+  [[ "$RESOLVED" == "$BASE_PHYS" || "$RESOLVED" == "$BASE_PHYS"/* ]]
 }
 
 trim() {
-  local s=$1
-  s=${s#"${s%%[![:space:]]*}"}
-  printf '%s' "${s%"${s##*[![:space:]]}"}"
+  trimmed=${1#"${1%%[![:space:]]*}"}
+  trimmed=${trimmed%"${trimmed##*[![:space:]]}"}
 }
 
 path_problem() {
-  local seg segs
-  [[ "$(trim "$1")" != /* ]] || {
-    printf 'is absolute'
-    return 0
-  }
+  local seg segs trimmed
+  trim "$1"
+  [[ "$trimmed" != /* ]] || { printf 'is absolute'; return 0; }
   IFS=/ read -ra segs <<<"$1"
   for seg in ${segs[@]+"${segs[@]}"}; do
-    [[ "$(trim "$seg")" != .. ]] || {
-      printf "has a '..' segment"
-      return 0
-    }
+    trim "$seg"
+    [[ "$trimmed" != .. ]] || { printf "has a '..' segment"; return 0; }
   done
   [[ "$1" =~ ^[A-Za-z0-9._@+/\ -]*$ ]] && return 1
   printf 'is not a relative forward-slash path'
@@ -332,10 +375,13 @@ locate() {
     printf 'resolves outside its checkout'
     return 1
   }
-  [[ ! -e "$cand" ]] || cand=$(phys "$cand") || {
-    printf 'resolves outside its checkout'
-    return 1
-  }
+  if [[ -e "$cand" ]]; then
+    resolve "$root" "$cand" || {
+      printf 'resolves outside its checkout'
+      return 1
+    }
+    cand=$RESOLVED
+  fi
   if [[ "$cand" =~ $BAD_CELL ]] || ! as_is "$cand"; then
     printf 'resolves to a path a table cell cannot hold'
     return 1
@@ -354,6 +400,7 @@ confine() {
   fi
   text=$(printf -- '---\nstandards-contract: %s\n%s---\n\n| Surface | Applies when | File |\n|---|---|---|' "$version" "$marker")
   sdir=$(dirname "$index")
+  phys_base "$root" || true
   while IFS="$US" read -r line kind id when f; do
     case "$kind" in
       head) ;;

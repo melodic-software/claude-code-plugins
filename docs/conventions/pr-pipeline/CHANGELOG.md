@@ -1,5 +1,66 @@
 # Changelog for the PR pipeline convention
 
+## [14.11.2] - 2026-11-29
+
+### Fixed
+
+- A pr-verify FAIL now takes the pull request out of the merge queue. `pr-verify.yml`'s `wake-pr-merge` job also fires on a `fail` verdict, for a lanes App pull request or a trusted person's, armed, held or a draft, and dispatches `pr-merge.yml` with `-f pr=<n> -f verdict=fail -f head=<sha>`, the head the verdict judged (each judging job's new `judged-head` output). That run's `enable-auto-merge` job dequeues the pull request with the lane token (`dequeue-failed.mjs`, through `leaveQueueOnHold`, reading the queue entry on `GITHUB_TOKEN`) only while it is queued at that head, writes the `hold-label-dequeue` outcome line, and skips the post-merge report and arm steps, so it never arms. `post-verify-notes` no longer tries to dequeue: its `GITHUB_TOKEN` dequeue failed on every queued pull request with `Resource not accessible by integration`. The label, fail comment and notes are unchanged.
+
+## [14.11.1] - 2026-11-29
+
+### Changed
+
+- After a PR Verify verdict or `verify-status` marker, `pr-dispatch-feedback.yml`'s `post-verify-notes` re-runs ci-status as its last steps, after its label changes, running the same `rerun-ci-status.sh`, so the re-run no longer waits for a second runner. The job holds `actions: write` for the re-run and a 25-minute limit. `rerun-ci-status` keeps the review and approval triggers and no longer needs `post-verify-notes`, whose `verdict-pr` and `verdict-head` outputs are gone.
+
+### Fixed
+
+- `pr-unblock-dispatch.yml`'s `fix-ci` stale-stop pass no longer leaves a `fix-ci` failing status for good once one run of the activity started after it. It now follows the `address-feedback` sweep's rule, shared as `staleStopHold`: the head is skipped only while a run since the stop is still going, or once `SWEEP_HEAD_CAP` (3) have finished since it and left it.
+- The lane-stopped comment `report-escalation.sh` posts on a fail route now follows the lane output format: a `### pr-unblock / <activity>` heading, a `Stopped:` verdict line, the reason, head and status bullets, and the retry text and dispatch command in one collapsed block. The marker line and the `- Reason:` and `- Head:` lines its readers match are unchanged.
+
+- pr-review-main runs are titled `PR Review Main #<pr> <head>`, and pr-merge waits for a pending main-run review of the head (`main-review-pending`) instead of escalating its earlier-head CRITICAL count to a person.
+
+## [14.11.0] - 2026-11-29
+
+### Added
+
+- The `work-prototype-issue` lane builds or updates a throwaway prototype on synthetic data when a listed human or intake (the lanes App) sets an issue's Work status to `needs-prototype`. Its no-model gate runs `check-trusted-trigger` with `require-kind: human` and stops a run unless the counted Work status is `needs-prototype` and the issue was written by a listed human or the lanes App with no untrusted-provenance hold, and one round runs per issue at a time, each queued. The model legs (`work-prototype-issue-build.yml`) run sandboxed with no Bash and hold no write token; `Push Prototype` writes the files to the issue's folder on its dossier branch without force, and `Post Comment` links them only after the branch holds them. Nothing deploys a preview.
+
+### Fixed
+
+- `pr-dispatch-feedback.yml`'s stale-stop sweep (`sweepStale`) no longer leaves an `address-feedback` failing status for good once one run of the activity started after it. A run that finished without clearing the stop, such as a `dispatcher-stale` run that ran no model, no longer counts: the sweep skips the head only while a run since the stop is still going, or once `SWEEP_HEAD_CAP` (3) have finished since it and left it. A `feedback-already-addressed` stop written by a round selected before pr-verify passed the head is now cleared by the next sweep, as its route says.
+
+## [14.10.0] - 2026-11-29
+
+### Added
+
+- check-kill-switch takes a `lane` input: after both kill switches proceed it reads the lane's `lanes.<id>` block through resolve-config and stops the lane before its model as `lane-off` (`enabled: false`, or a block it cannot read), `at-cap` (the open issues carrying the new `open-label` reach the new `max-open`; unset is no cap) or `not-due` (inside `every-days` of the last main run whose `done-job` succeeded). A block can stop a lane but never start one a kill-switch or per-lane variable turned off; `CLAUDE_REVIEW_DISABLED`, `CLAUDE_SECURITY_REVIEW_DISABLED` and `CLAUDE_EVALS_DISABLED` stay repository variables. The read runner's first gate (`pr-refine`, `pr-unblock`, `intake-triage`, `work-resolve-issue`), the `pr-review-hosted` and `pr-review-security-hosted` gates, the first gates of `pr-review-main`, `pr-verify`, `pr-rate-merge-risk`, `maintenance-measure-skill-edit`, `pr-merge`, `work-unblock`, `upstream-apply-changelog`, `maintenance-tidy-code-upkeep`, `maintenance-audit-lane-runs`, `post-merge-test-mutation` and `pr-run-plugin-evals` (beside `CLAUDE_EVALS_DISABLED`, through the eval leg's new `lane-block` input), and `maintenance-scan-architecture`'s gate pass it. `pr-require-checks` runs no model and keeps no gate.
+- `pr-unblock` and `post-merge-test-mutation`, the two model lanes a merge starts with no WIP cap, cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`. Their new `open-kind: all` counts pull requests as well as issues, since pr-unblock labels the pull request it escalates; `open-kind` defaults to `issues`.
+- Every lane id in `lane-rules.json` has a `lanes:` section, and `lane-ids.test.mjs` fails on one without.
+
+### Changed
+
+- `maintenance-scan-architecture` takes its `lane-off`, `at-cap` and `not-due` stops from the shared gate; its own step keeps `reads-unconfined` and `no-merges`. Its open-items cap moves from `find_open_item_cap` (default 5) to `lanes.maintenance-scan-architecture.max-open: 5`, which `File Findings` also files under.
+
+### Fixed
+
+- pr-verify counts only the runner's timestamped error lines when it reads a failed CI Status log. Each step's env block echoes the pull request body without timestamps on its continuation lines, so a body line starting with the runner's error marker counted as an error, the held-run check failed, and the head was skipped as `not-a-passing-run` and never judged.
+
+## [14.9.0] - 2026-11-29
+
+### Added
+
+- Intake's triage verdict can send an issue to `needs-prototype` in place of `ready`: `apply-verdict.mjs` writes that Work status, posts a verdict comment saying so, and runs no admission. A flag still holds the issue at `needs-owner-decision` first. While `models.issue-status` maps no `needs-prototype` option, the verdict applies as `ready` and the run warns why. The triage sweep counts `needs-prototype` as triaged.
+
+### Fixed
+
+- `merge-holds.mjs verify-state <pr> <combined-status-file>` and the ci-status read helper's `verify_hold <number> <head> <status-file>` read the head's combined status from a file, not stdin. pr-verify's report-status and lift-verify-fail had piped the api-budget-wrapped `gh api` read into `verify-state`. On the runner its `readFileSync(0)` met a non-blocking stdin pipe before the buffered response arrived and failed with `EAGAIN`, so every already-judged re-post failed. report-status, lift-verify-fail, rerun-ci-status and CI Status's pr-verify step now write the status to a file first, as `lifters` reads its reviews.
+
+## [14.8.2] - 2026-11-29
+
+### Changed
+
+- The architecture scan's three model legs are now calls to `maintenance-scan-architecture-find-leg.yml`, each passing only its own secret; their checks are named `Find / <leg> / Scan Leg`.
+
 ## [14.8.1] - 2026-11-29
 
 ### Fixed

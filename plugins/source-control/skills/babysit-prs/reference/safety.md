@@ -609,8 +609,10 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
   `--autonomous` guard still holds (bot opener, `isOutdated`, the severity line that keeps a
   CRITICAL or security thread with a person, one pinned thread). A comment by a self login in the
   thread refuses it too: on an own PR that login is the person who opened the PR. Any other thread
-  reports `skipped-own-pr-not-lane-answered`. The flag is refused outside `--autonomous`, and
-  `--independent-resolver` keeps the own-PR refusal. No permission is added: the resolve runs under
+  reports `skipped-own-pr-not-lane-answered`. The flag is refused outside `--autonomous`.
+  `--independent-resolver` has no own-PR refusal: its independence is a property of the dispatch,
+  not of who opened the PR, and where one shared login opens every PR the refusal blocks every
+  grounded deferral. Every other guard of the mode still holds. No permission is added: the resolve runs under
   the PR author's own login ([GitHub](../../../reference/providers/github/babysit-prs/safety.md#resolve-identity-on-a-person-opened-pr)).
 - **`--independent-resolver` is a third mode, not a widening of `--autonomous`.** `--autonomous`
   admits only `isOutdated` threads, and `isOutdated` means the referenced code moved, so on a
@@ -1163,7 +1165,9 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    source binds its review lanes only on `pr-review-main.yml`'s verdict from main
    (`babysit_review_evidence._main_bound`); a designed stop that review recorded on the head
    (`verdict=none reason=<reason>`) binds nothing and names the unbound reason
-   `main-review-stop:<reason>`.
+   `main-review-stop:<reason>`; while that review may still come for the head
+   (`babysit_review_evidence.main_review_pending`) the reason is `main-review-pending` and the
+   security lane carries no CRITICAL count, so the hold waits rather than escalating.
    Which changes count as which is in that docstring.
 
 Check-only (no `--merge`) writes nothing and reports the whole decision under `unattended`. With

@@ -3,6 +3,12 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.11] - 2026-11-29
+
+### Changed
+
+- Lint exclusions under this plugin carry a linked reason, or are removed where they suppress nothing.
+
 ## [1.1.10] - 2026-11-29
 
 ### Changed

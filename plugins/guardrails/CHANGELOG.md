@@ -3,6 +3,20 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.5] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+- `block-pr-poller`'s reason now says `/source-control:pull-request monitor` waits on one fixed event set and, without that skill, to pass the same `--event` list on every `gh event listen` wait, since each different event set opens another subscription and each account has a limited number.
+
+## [5.6.4] - 2026-11-29
+
+### Changed
+
+- The `pre-commit-content` and `pre-push-content` scans read every staged or pushed file with one `git cat-file --batch` and filter the added lines in one `awk` run. A scan used to start `git` and `awk` once per file. The number of processes a scan starts no longer grows with the number of files, and its findings are the same. On bash older than 4.1, such as the bash 3.2 macOS ships, the scan reads each file on its own and reports the same findings.
+
 ## [5.6.3] - 2026-11-29
 
 ### Changed

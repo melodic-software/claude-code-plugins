@@ -916,12 +916,12 @@ evals/fixtures/scaffold-guard.sh
 # plugins/bugs/evals/fixtures/repo-scaffold-guard.sh.
 evals/fixtures/repo-scaffold-guard.sh
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# docs/contracts/issue-body/contract.json, synced from melodic-software/standards.
+# Dedicated check: the managed-files guard. The standards sync writes every copy from
+# components/issue-body-contract/contract.json in melodic-software/standards.
 reference/issue-body-contract.json
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the synced canonical contract and the copies.
+# Dedicated check: the managed-files guard. Cluster line for the duplication audit: the
+# synced repository copy and the synced plugin copies.
 docs/contracts/issue-body/contract.json -> plugins/*/reference/issue-body-contract.json
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. The scan floor,
@@ -1049,3 +1049,19 @@ lib/chat-surface.env
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/chat-surface/mobile.md, the general phone rules.
 reference/chat-surface/mobile.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/gh.sh, the gh read seam.
+lib/gh.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
+# duplication audit: the root canonical and the copies.
+lib/gh.sh -> plugins/*/lib/gh.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/gh-reads.sh, the guarded gh read wrapper.
+lib/gh-reads.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
+# duplication audit: the root canonical and the copies.
+lib/gh-reads.sh -> plugins/*/lib/gh-reads.sh

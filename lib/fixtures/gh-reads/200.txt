@@ -1,0 +1,16 @@
+HTTP/2.0 200 OK
+Cache-Control: private, max-age=60, s-maxage=60
+Content-Length: 2
+Content-Type: application/json; charset=utf-8
+Date: Sun, 29 Nov 2026 17:31:10 GMT
+Etag: "5dfee4eed6239018443890216b3bc9752b7a3728d0a16119a629a5875e3fb291"
+Last-Modified: Sun, 29 Nov 2026 12:25:23 GMT
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 3278
+X-Ratelimit-Reset: 1795975242
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 1722
+
+{}

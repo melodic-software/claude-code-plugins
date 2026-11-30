@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154,SC2292 # the step's body verbatim; the step env sets LIST, ROOT, DETERMINISTIC and CASES, and the runner GITHUB_OUTPUT
+# shellcheck disable=SC2154,SC2292 # the step's body verbatim; the step env sets LIST, ROOT, DETERMINISTIC, CASES and RUN_STAGE_HOOKS, and the runner GITHUB_OUTPUT
 set -e
 staged=""
 while IFS= read -r plugin; do
@@ -14,6 +14,13 @@ while IFS= read -r plugin; do
   if ! python3 .base/plugins/evals/skills/validate/scripts/validate-cases.py "$dir/$eval_dir"; then
     echo "::error::$plugin/$eval_dir does not pass validate-cases.py, so no eval runs"
     exit 1
+  fi
+  if [ "${RUN_STAGE_HOOKS:-}" = true ] && [ -f "$dir/$eval_dir/stage.sh" ]; then
+    echo "== stage $plugin/$eval_dir"
+    if ! bash "$dir/$eval_dir/stage.sh"; then
+      echo "::error::$plugin/$eval_dir/stage.sh failed, so no eval runs"
+      exit 1
+    fi
   fi
   if [ "$DETERMINISTIC" = true ]; then
     args=()

@@ -222,12 +222,14 @@ one line per check, detail lines indented under it:
 
 The last line is `verdict: VALID` or `verdict: INVALID` with its reasons. A
 FAIL, or a check that could not run (UNCHECKED), makes the run INVALID; a WARN
-does not. A permission-denials FAIL names the calls it counted, each its tool
-and its target (a path, a command or the denied hosts), on one line: the target
+does not. A permission-denials FAIL names the calls it counted, each its arm,
+its tool and its target (a path, a command or the denied hosts; a Glob with a
+path names its path and pattern), on one line
+(with-arm Glob `<path> <pattern>`): the target
 redacted by the plugin's vendored gitleaks redactor (scripts/redact.py), its
 whitespace collapsed and cut to TARGET_CHARS, a call repeated across runs named
-once with its count, at most DENIED_SHOWN of them; with no redactor loaded, or
-one failing closed, it names the tools only. The line before it counts the runs that ran Bash, decides nothing,
+once per arm with its count, at most DENIED_SHOWN of them; with no redactor loaded, or
+one failing closed, it names each arm and tool only. The line before it counts the runs that ran Bash, decides nothing,
 and names no case, command or trace text, so it may be published:
 `bash ran: with <a> of <b>, without <c> of <d>[, unknown <n>][, absent tool <m>]`.
 A run ran Bash when a Bash call got a tool_result that is neither a permission
@@ -413,7 +415,23 @@ READ_ONLY_TARGET = re.compile(
     r"|read-only file system,\s*\w+\s+%s" % (_QUOTED, _QUOTED, _QUOTED),
     re.IGNORECASE,
 )
+SANDBOX_PROTECTED = tuple(
+    tuple(p.split("/"))
+    for p in (
+        ".claude/settings.json .claude/settings.local.json .claude/skills"
+        " .claude/agents .claude/commands .claude/hooks .claude/workflows"
+        " .claude/scheduled_tasks.json .claude/.cc-writes .mcp.json .bashrc"
+        " .bash_profile .profile .zshrc .zprofile .gitconfig .vscode .idea"
+        " .git/hooks .git/config"
+    ).split()
+)
 MIN_BASH_CALLS = 2
+STARTED_CAUSES = ZERO_TURNS, READ_ONLY_FS, SANDBOX_START, ALL_BASH_FAILED = (
+    "0 turns",
+    "read-only file system",
+    "sandbox start",
+    "all Bash calls failed",
+)
 EXIT_LINE = re.compile(r"\AExit code -?\d+\s*")
 TARGET_KEYS = ("file_path", "path")
 BASH_TOOL, BASH_COMMAND = "Bash", "command"
@@ -924,16 +942,30 @@ def in_run_sandbox(path, sandbox):
     return not rooted(path) or (sandbox is not None and under(path, sandbox))
 
 
+def sandbox_protected(path):
+    """True when a relative path, so one in the workspace, is one
+    SANDBOX_PROTECTED names or lies inside one: the shell sandbox write-protects
+    those by design (https://code.claude.com/docs/en/sandboxing#protected-paths;
+    .claude/.cc-writes per https://github.com/anthropics/claude-code/issues/79945),
+    so a read-only refusal there is the sandbox working."""
+    if rooted(path):
+        return False
+    parts = tuple(posixpath.normpath(path.replace(os.sep, "/")).split("/"))
+    return any(parts[: len(p)] == p for p in SANDBOX_PROTECTED)
+
+
 def shell_failure(run):
-    """Why the run had no working shell, or None: a failed Bash result reporting
-    a read-only file system in the run's workspace or TMPDIR, or the sandbox not
-    starting, or every one of at least MIN_BASH_CALLS Bash calls failing with no
-    output. A failed call that printed output ran, so the shell worked. A denied
+    """Why the run had no working shell, as (cause, reason), or None: a failed
+    Bash result reporting a read-only file system in the run's workspace or
+    TMPDIR, or the sandbox not starting, or every one of at least MIN_BASH_CALLS
+    Bash calls failing with no output. A failed call that printed output ran, so the shell worked. A denied
     call never reached the shell, so it counts toward none; check_denials judges
     it. A relative read-only path in a call that only reads (only_reads), such
     as a grep of a saved tool result, is text it read; a path under the run's
     sandbox, fresh per run, is always this run's, as when Bash cannot write its
-    cwd file to TMPDIR whatever the command."""
+    cwd file to TMPDIR whatever the command. A relative protected path
+    (sandbox_protected) is read-only in a writable workspace, so it counts
+    toward none."""
     sandbox = sandbox_dir(run)
     bash_ids, failed_ids, commands = set(), set(), {}
     for line in run.trace or []:
@@ -954,19 +986,22 @@ def shell_failure(run):
                     continue
                 reads = only_reads(commands.get(block.get(RESULT_USE_ID)))
                 if any(
-                    in_run_sandbox(p, sandbox) and (rooted(p) or not reads)
+                    in_run_sandbox(p, sandbox)
+                    and (rooted(p) or not reads)
+                    and not sandbox_protected(p)
                     for p in read_only_targets(block.get(CONTENT))
                 ):
                     return (
+                        READ_ONLY_FS,
                         "a Bash call hit a read-only file system in the run's"
-                        " workspace or TMPDIR"
+                        " workspace or TMPDIR",
                     )
                 if sandbox_failed(block):
-                    return "the shell sandbox failed to start"
+                    return SANDBOX_START, "the shell sandbox failed to start"
                 if not has_output(block.get(CONTENT)):
                     failed_ids.add(block.get(RESULT_USE_ID))
     if len(bash_ids) >= MIN_BASH_CALLS and failed_ids == bash_ids:
-        return "all %d Bash calls failed" % len(bash_ids)
+        return ALL_BASH_FAILED, "all %d Bash calls failed" % len(bash_ids)
     return None
 
 
@@ -1159,8 +1194,9 @@ def check_started(runs):
     sandbox failing to start, scored a session that never ran or had no shell.
     A 0-turn run whose trace holds assistant messages ran in a forked session
     (a slash-invoked `context: fork` skill), which the turn count leaves out.
-    A run whose skill failed to load is check_loaded's."""
-    details, failed, forked = [], set(), []
+    A run whose skill failed to load is check_loaded's. The verdict reason
+    counts each flagged run under one STARTED_CAUSES label, 0 turns first."""
+    details, causes, forked = [], {}, []
     for r in runs:
         if (
             not load_failure(r)
@@ -1178,19 +1214,22 @@ def check_started(runs):
                 )
             else:
                 details.append("%s: 0 turns and no run error" % r.where)
-                failed.add(r)
-        reason = shell_failure(r)
-        if reason:
-            details.append("%s: %s (%s)" % (r.where, reason, r.trace_path))
-            failed.add(r)
+                causes[r] = ZERO_TURNS
+        shell = shell_failure(r)
+        if shell:
+            details.append("%s: %s (%s)" % (r.where, shell[1], r.trace_path))
+            causes.setdefault(r, shell[0])
     if details:
-        count = plural(len(failed), "run")
+        count = plural(len(causes), "run")
+        tally = ", ".join(
+            "%s %d" % (c, list(causes.values()).count(c)) for c in STARTED_CAUSES
+        )
         return (
             FAIL,
             "%s never started or had no sandbox" % count,
             details + forked,
-            "harness failure: %s never started or had no sandbox, so the score"
-            " measures the harness, not the skill" % count,
+            "harness failure: %s never started or had no sandbox (%s), so the score"
+            " measures the harness, not the skill" % (count, tally),
         )
     summary = "every run took a turn and no trace shows a sandbox failure"
     if forked:
@@ -1953,6 +1992,9 @@ def denials(run):
         name, tool_input = call or calls.get(use_id, (None, {}))
         path = next((tool_input[k] for k in TARGET_KEYS if k in tool_input), None)
         target = path if path is not None else next(iter(tool_input.values()), "")
+        pattern = tool_input.get(GLOB_PATTERN)
+        if name == GLOB_TOOL and isinstance(path, str) and isinstance(pattern, str):
+            target = "%s %s" % (path, pattern)
         if name == BASH_TOOL:
             paths = bash_paths(tool_input.get(BASH_COMMAND))
         elif path is None and name == GLOB_TOOL:
@@ -2876,7 +2918,7 @@ def load_redactor(path=REDACT_PY):
 
 def named_calls(found, redactor):
     counts = {}
-    for d in found:
+    for arm, d in found:
         name, target = d[4]
         if name == "network-outbound":
             name, target = BASH_TOOL, "network-outbound " + ", ".join(target)
@@ -2885,7 +2927,9 @@ def named_calls(found, redactor):
             if not isinstance(target, str):
                 target = json.dumps(target, sort_keys=True)
         text = shown_text(target, redactor)
-        call = "%s `%s`" % (name or "tool", text) if text else name or "tool"
+        call = "%s-arm %s" % (arm, name or "tool")
+        if text:
+            call += " `%s`" % text
         counts[call] = counts.get(call, 0) + 1
     shown = [c if n == 1 else "%s x%d" % (c, n) for c, n in counts.items()]
     if len(shown) > DENIED_SHOWN:
@@ -3190,7 +3234,9 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
     if failed:
         reason = "%s in the traces: %s" % (
             plural(sum(len(found[r]) for r in failed), "permission denial"),
-            named_calls([d for r in failed for d in found[r]], load_redactor()),
+            named_calls(
+                [(r.arm, d) for r in failed for d in found[r]], load_redactor()
+            ),
         )
         if warned:
             reason += " (warnings only, not counted: case %s)" % ", ".join(warned_cases)

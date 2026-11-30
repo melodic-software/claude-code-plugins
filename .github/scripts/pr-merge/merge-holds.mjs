@@ -269,6 +269,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/actions/log-api-budget/rate-limits.json", "gate"],
   [".github/scripts/pr-merge/merge-holds.mjs", "trust"],
   [".github/scripts/pr-merge/enable-auto-merge.mjs", "trust"],
+  [".github/scripts/pr-merge/dequeue-failed.mjs", "trust"],
   [".github/scripts/lib/lane-vocabulary.mjs", "trust"],
   [".github/scripts/pr-merge/superseded.mjs", "trust"],
   [".github/scripts/pr-merge/clear-escalations.mjs", "trust"],
@@ -332,6 +333,13 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/maintenance-scan-architecture/lane.mjs", "enforcement"],
   [".github/scripts/maintenance-scan-architecture/prepare-working-tree.sh", "enforcement"],
   [".github/scripts/maintenance-scan-architecture/prompt.md", "enforcement"],
+  [".github/scripts/work-prototype-issue/gate.mjs", "enforcement"],
+  [".github/scripts/work-prototype-issue/lane.mjs", "enforcement"],
+  [".github/scripts/work-prototype-issue/model-tools.json", "enforcement"],
+  [".github/scripts/work-prototype-issue/prepare-working-tree.sh", "enforcement"],
+  [".github/scripts/work-prototype-issue/prompt.md", "enforcement"],
+  [".github/scripts/work-prototype-issue/prototype.schema.json", "enforcement"],
+  [".github/scripts/work-prototype-issue/publish.mjs", "enforcement"],
   ["plugins/improvement/lib/state-key.sh", "enforcement"],
   ["plugins/improvement/scripts/filing-plan.mjs", "enforcement"],
   ["plugins/architecture/lib/resolve-convention-home.sh", "enforcement"],
@@ -388,6 +396,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/maintenance-measure-skill-edit-pass.yml", "gate"],
   [".github/workflows/maintenance-measure-skill-edit.yml", "gate"],
   [".github/workflows/maintenance-reconcile-lost-runs.yml", "gate"],
+  [".github/workflows/maintenance-scan-architecture-find-leg.yml", "gate"],
   [".github/workflows/maintenance-scan-architecture-find.yml", "gate"],
   [".github/workflows/maintenance-scan-architecture.yml", "gate"],
   [".github/workflows/maintenance-tidy-code-upkeep.yml", "gate"],
@@ -417,6 +426,8 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/release-generate-dependabot-changelog-fragments.yml", "gate"],
   [".github/workflows/release-publish-plugins.yml", "gate"],
   [".github/workflows/upstream-apply-changelog.yml", "gate"],
+  [".github/workflows/work-prototype-issue-build.yml", "gate"],
+  [".github/workflows/work-prototype-issue.yml", "gate"],
   [".github/workflows/work-resolve-issue.yml", "gate"],
   [".github/workflows/work-unblock.yml", "gate"],
   // END hold-floor HOLD_PATH_CLASSES
@@ -1378,12 +1389,12 @@ export function liftersCli([reviewsFile, actorsFile, head] = []) {
   }
 }
 
-export function verifyStateCli([number] = [], input = 0) {
+export function verifyStateCli([number, statusFile] = []) {
   try {
-    if (!/^[1-9][0-9]{0,9}$/.test(String(number))) {
-      throw new Error("usage: merge-holds.mjs verify-state <pull-request-number>, with the head's combined status JSON on stdin");
+    if (!/^[1-9][0-9]{0,9}$/.test(String(number)) || !statusFile) {
+      throw new Error("usage: merge-holds.mjs verify-state <pull-request-number> <combined-status-file>");
     }
-    console.log(verifyState(JSON.parse(readFileSync(input, "utf8")), number));
+    console.log(verifyState(JSON.parse(readFileSync(statusFile, "utf8")), number));
     return 0;
   } catch (error) {
     console.error(`merge-holds verify-state: ${String(error?.message ?? error)}`);

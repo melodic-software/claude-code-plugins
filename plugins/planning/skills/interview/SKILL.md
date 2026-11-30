@@ -3,6 +3,7 @@ description: "First step for build request/idea naming no problem, users or scop
 argument-hint: "[lock|scope|restate|share|document|product|lightning] [topic]"
 user-invocable: true
 disable-model-invocation: false
+allowed-tools: ['Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index --cached)', 'Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance --cached)', 'Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index)', 'Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance)']
 metadata:
   workflow-stage: interview
   summary: Interview in rounds of ready questions until the task contract is locked
@@ -21,6 +22,11 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 - Current branch, `git branch --show-current`
 - Recent commits, `git log --oneline -5`
 - Working tree status (empty = clean), `git status --porcelain | head -10`
+
+## Pre-computed context
+
+- Organization standards index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index --cached || bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index || echo "not read (exit $?)"`
+- Organization guidance index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance --cached || bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance || echo "not read (exit $?)"`
 
 ## Variables
 
@@ -303,9 +309,7 @@ Five steps. Step 1 (Survey) runs every action. Step 1.5 (Auto-detect) runs on `a
 
 ### Step 1. Survey before you ask
 
-Spend the first turn grounding yourself. Read the project's `CLAUDE.md` / `AGENTS.md` if not already in context, Glob/Grep keywords, scan `git log --oneline -20`, climb to the nearest domain-vocabulary file, list relevant project rules, check the topic's memory slice `<memory_dir>/<topic-slug>/` (default `.work/`) for a prior PLAN.md / PRD / design artifacts and for exploration / research artifacts. Read the team's probe topics, the `## Probe topics` section of `<home>/planning.md` ([`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Probe topics"): each topic the task touches gets a question in the rounds unless the survey already answers it; at the prototype bar, a topic outside the scoping questions is named as deferred instead.
-
-Survey output: one paragraph "Here is what I see in the repo."
+Spend the first turn grounding yourself. First, in every session, Read the two index files `## Pre-computed context` printed, read the rows of each whose `Applies when` matches the task, and name every file read in the survey paragraph: the domain is classified only after the survey, so a read that waits for that classification gets skipped. Those lines read the reader's cache and fetch only on a miss; a line showing `exit 3`, `4` or `5` means that index is absent: say so and go on. Where both show no command output (shell execution turned off for skills, [inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)), run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index` and `... guidance`, each as its own Bash call, and Read each printed path. Then read the project's `CLAUDE.md` / `AGENTS.md` if not already in context, Glob/Grep keywords, scan `git log --oneline -20`, climb to the nearest domain-vocabulary file, list relevant project rules, check the topic's memory slice `<memory_dir>/<topic-slug>/` (default `.work/`) for a prior PLAN.md / PRD / design artifacts and for exploration / research artifacts. Read the team's probe topics, the `## Probe topics` section of `<home>/planning.md` ([`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Probe topics"): each topic the task touches gets a question in the rounds unless the survey already answers it; at the prototype bar, a topic outside the scoping questions is named as deferred instead. Survey output: one paragraph "Here is what I see in the repo."
 
 **Classify the domain** from what the survey shows. *engineering* (a build or behavior-change task, or a technical subject that yields a build artifact) or *general* (a decision or idea with no build surface). The deciding signal is the **task/build surface itself**, not the working directory: a general decision raised from inside a code repo is still general, and the engineering machinery must never engage on cwd alone. Repo/cwd is context that breaks the tie only when the task surface is genuinely indeterminate. Then lean engineering inside a code repo, else general. This is inferred, never asked; honor any explicit user override. The domain governs which machinery engages and what the session produces (see Purpose "Domain-routed"); it is orthogonal to the `auto`/`lock` action.
 
@@ -463,7 +467,7 @@ Failure patterns from real sessions: `context/gotchas.md`.
 - **Does not plan implementation**. The Brief says *what* and *what we are assuming*; `/planning:plan` says *how*. Resist drafting an approach mid-interview
 - **Does not write code or run tests**, beyond the read-only run "Run it to settle it" allows. Discovery skill. In an engineering session it DOES write domain docs outside the topic's slices when the project keeps them: domain-vocabulary updates (inline, between questions) and ADRs (written through `/architecture:adr` (if enabled), else recorded as an ADR candidate in the register row) are first-class interview outputs alongside the Brief (a general session writes none)
 - **Does not adversarially attack the user's idea**, except in the `product` action, where the user asked for the idea to be tested ([`context/product.md`](context/product.md)). That is `/planning:devils-advocate`. Domain scenario exploration (probing concept boundaries through invented edge cases) discovers domain semantics. It is not plan-attacking. If you find yourself wanting to push back on the goal itself, surface once, capture response, continue
-- **Does not gate a quick change**. A change whose diff is quick to review and cheap to retry skips `/planning:interview`: build it, review the diff, and align on it there (the quick-change on-ramp of `/session-flow:workflow` (if enabled)). Behavior change alone does not force the interview. Work that fails either test, or whose diff turns out not to be quick to review, is **interview-first**, and auto-detect keeps that cheap (synthesize-on-clear, relentless-Q&A-on-fuzzy)
+- **Does not gate a quick change**. A change whose diff is quick to review and cheap to retry skips `/planning:interview`, after Step 1's index read: build it, review the diff, and align on it there (the quick-change on-ramp of `/session-flow:workflow` (if enabled)). Behavior change alone does not force the interview. Work that fails either test, or whose diff turns out not to be quick to review, is **interview-first**, and auto-detect keeps that cheap (synthesize-on-clear, relentless-Q&A-on-fuzzy)
 - **Does not fudge gaps in `lock` mode**. If a true unknown surfaces during synthesis, STOP and surface it. Fall back to `auto` instead of guessing
 - **Does not export Gherkin**. Named as a deferred extension point so its absence reads as a decision rather than an oversight: nothing here emits `.feature` files or `Given`/`When`/`Then` scenarios, and the EARS tags are a bracketed prefix vocabulary on a plain bullet, not a step grammar. A Gherkin export is a separate slice against a separate contract, and none of it is built here
 
