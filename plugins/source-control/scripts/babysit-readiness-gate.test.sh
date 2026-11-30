@@ -653,6 +653,9 @@ assert_contains "identity-lookup failure carries its own reason" "$ident_out" \
 assert_not_contains "identity-lookup failure is not reported as bad-args" "$ident_out" \
   "reason=bad-args"
 assert_exit "identity-lookup failure keeps exit 3" 3 "$ident_rc"
+ident_out=$(PATH="$NOAUTH_BIN:$PATH" bash "$GATE" 654 --comments-json "$F" --extra-self lane-bot 2>/dev/null)
+assert_contains "identity-lookup failure with --extra-self is still unproven, not judged without the own login" \
+  "$ident_out" "READINESS_UNPROVEN reason=identity-unresolved pr=654"
 
 F=$(mkjson unp-ok '[
   {author:"claude[bot]", body:"### 1. [CRITICAL] a"},

@@ -12,7 +12,10 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=hook-test-helpers.sh
 source "$SCRIPT_DIR/hook-test-helpers.sh"
 unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
+for v in $(compgen -e GHX_); do unset "$v"; done
 export SOURCE_CONTROL_GH=reads
+export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/project"
+mkdir -p "$CLAUDE_PROJECT_DIR"
 
 export FIXTURES="$SCRIPT_DIR/fixtures/gh-reads"
 ETAG='"5dfee4eed6239018443890216b3bc9752b7a3728d0a16119a629a5875e3fb291"'
@@ -628,5 +631,100 @@ if dash_bin=$(type -P dash); then
 else
   echo "skip: fallback, a shell older than bash 4 (dash is not installed)"
 fi
+
+PROJ="$TEST_TMPDIR/cfg-project"
+CONV="$PROJ/docs/conventions"
+mkdir -p "$CONV"
+git -C "$PROJ" init -q
+cfg() { SOURCE_CONTROL_GH='' XDG_STATE_HOME="$STATE_HOME" CLAUDE_PROJECT_DIR="$PROJ" "$BASH" "$READS" --config "$@"; }
+cfg_reset() {
+  rm -rf "${STATE_HOME:?}" "${CONV:?}"/github-access.*
+}
+
+cfg_reset
+printf 'page_cap: 7\nbin: /opt/gh-next/gh\nstate_dir: /tmp/team-state\n' >"$CONV/github-access.yaml"
+out=$(cfg page_cap bin 2>"$TEST_TMPDIR/err")
+err=$(cat "$TEST_TMPDIR/err")
+assert_eq "config-team-layer: the team file sets page_cap and bin" \
+  "page_cap	7	team	$CONV/github-access.yaml
+bin	/opt/gh-next/gh	team	$CONV/github-access.yaml" "$out"
+assert_eq "config-team-layer: state_dir is per machine, so the team file cannot set it" \
+  "$STATE_HOME/source-control	default" "$(cfg state_dir 2>/dev/null | cut -f2,3)"
+assert_contains "config-team-layer: the ignored team key is named" "$err" "state_dir is set per machine"
+
+cfg_reset
+printf 'page_cap: 7\ncooldown_default_s: 120\n' >"$CONV/github-access.yaml"
+printf 'page_cap: 9\nread_wrapper: reads\n' >"$CONV/github-access.local.yaml"
+assert_eq "config-personal-wins: personal over team, key by key" \
+  "page_cap 9 personal
+cooldown_default_s 120 team
+read_wrapper reads personal" "$(cfg page_cap cooldown_default_s read_wrapper | cut -f1-3 | tr '\t' ' ')"
+assert_eq "config-personal-wins: the environment beats both" "page_cap 3 env GHX_PAGE_CAP" \
+  "$(GHX_PAGE_CAP=3 cfg page_cap | tr '\t' ' ')"
+
+cfg_reset
+printf 'page_cap: 7\n' >"$CONV/github-access.yaml"
+printf 'page_cap: lots\n' >"$CONV/github-access.local.yaml"
+err=$(cfg page_cap 2>&1 >/dev/null)
+assert_eq "config-invalid-dropped: an invalid personal value drops to the default, never the team value" \
+  "page_cap 100 default" "$(cfg page_cap 2>/dev/null | cut -f1-3 | tr '\t' ' ')"
+assert_contains "config-invalid-dropped: the file, key and value are named" "$err" \
+  "$CONV/github-access.local.yaml: page_cap: lots is not valid"
+err=$(GHX_COOLDOWN_CAP_S=-1 cfg cooldown_cap_s 2>&1 >/dev/null)
+assert_contains "config-invalid-dropped: an invalid environment value is named too" "$err" "GHX_COOLDOWN_CAP_S=-1 is not a valid cooldown_cap_s"
+
+cfg_reset
+printf 'cooldown_file: %s\n' "$TEST_TMPDIR/hub-stop" >"$CONV/github-access.local.yaml"
+out=$(cfg)
+assert_eq "config-provenance: every key is listed" 12 "$(wc -l <<<"$out" | tr -d ' ')"
+assert_eq "config-provenance: each line names its layer" \
+  "cooldown_file personal $CONV/github-access.local.yaml|cooldown_search_s default " \
+  "$(awk -F'\t' '$1 == "cooldown_file" || $1 == "cooldown_search_s" {printf "%s%s %s %s", s, $1, $3, $4; s = "|"}' <<<"$out")"
+assert_exit "config-provenance: an unknown key is a usage error" 2 "$(
+  cfg no_such_key >/dev/null 2>&1
+  echo $?
+)"
+
+cfg_reset
+printf 'page_cap: 7\n' >"$CONV/github-access.yaml"
+cfg page_cap >/dev/null
+printf 'page_cap: 8\n' >"$CONV/github-access.yaml"
+touch -d '1 hour ago' "$CONV/github-access.yaml"
+assert_eq "config-cached: an unchanged mtime answers from the cache" 7 "$(cfg page_cap | cut -f2)"
+touch -d "@$(($(date +%s) + 60))" "$CONV/github-access.yaml"
+assert_eq "config-cached: a newer layer file is read again" 8 "$(cfg page_cap | cut -f2)"
+printf 'page_cap: 9\n' >"$CONV/github-access.local.yaml"
+touch -d '1 hour ago' "$CONV/github-access.local.yaml"
+assert_eq "config-cached: a layer file that appears is read, whatever its mtime" 9 "$(cfg page_cap | cut -f2)"
+
+HUB_CAPTURED_LINE='1795951520 token-headroom'
+HUB="$TEST_TMPDIR/owner-token-stop"
+hubq() { XDG_STATE_HOME="$STATE_HOME" GHX_COOLDOWN_FILE="$HUB" PATH="$STUB_PATH" "$BASH" "$PROBE" "$SEAM" "$@"; }
+
+fresh
+now=$(date -u +%s)
+printf '%s\n' "$HUB_CAPTURED_LINE" >"$HUB"
+hubq api repos/acme/app/pulls/7 >/dev/null 2>"$TEST_TMPDIR/err"
+assert_eq "hub-line-holds: the captured hub line parses as an epoch, not a malformed file" 0 "$(grep -c 'does not read' "$TEST_TMPDIR/err")"
+printf '%s %s\n' $((now + 300)) "${HUB_CAPTURED_LINE#* }" >"$HUB"
+: >"$STUB/calls"
+hubq api repos/acme/app/pulls/7 >/dev/null 2>"$TEST_TMPDIR/err"
+assert_exit "hub-line-holds: the hub's line format with a later epoch holds every pool" 75 "$?"
+assert_eq "hub-line-holds: no call while held" "" "$(cat "$STUB/calls")"
+
+fresh
+rm -f "$HUB"
+printf ratelimit >"$STUB/mode"
+RESET=$((now + 500)) hubq api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "hub-line-no-pool: a hold writes '<epoch> <tag>' with no pool name in field 2" \
+  "$((now + 500)) probe.sh" "$(cat "$HUB")"
+assert_file_absent "hub-line-no-pool: no per-pool file beside the hub file" "$ST/cooldown-core"
+
+fresh
+printf '%s token-headroom\n' $((now + 3000)) >"$HUB"
+printf 'HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: %s\r\nX-Ratelimit-Resource: core\r\n\r\n' $((now + 500)) >"$TEST_TMPDIR/rl-headers"
+XDG_STATE_HOME="$STATE_HOME" GHX_COOLDOWN_FILE="$HUB" "$BASH" "$READS" --record 1 /dev/null "$TEST_TMPDIR/rl-headers" -- api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "hub-line-keeps-later: a write never shortens a later epoch already there" \
+  "$((now + 3000)) token-headroom" "$(cat "$HUB")"
 
 [[ $FAIL -eq 0 ]] || exit 1
