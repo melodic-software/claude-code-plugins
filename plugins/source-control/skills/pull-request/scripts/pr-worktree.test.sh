@@ -97,7 +97,7 @@ for missing in "$TEST_TMPDIR/no-such-gh" "$TEST_TMPDIR/gh-not-executable"; do
   assert_exit "SOURCE_CONTROL_GH=${missing##*/}: falls back to the gh on PATH" 0 "$?"
   assert_eq "SOURCE_CONTROL_GH=${missing##*/}: the path is the PR's worktree" "$PR_WT_REAL" "$(physical_dir "$out")"
   assert_eq "SOURCE_CONTROL_GH=${missing##*/}: one warning names the setting" \
-    "source-control: SOURCE_CONTROL_GH=$missing is not an executable command; using gh" "$(cat "$TEST_TMPDIR/seam-err")"
+    "gh-reads: SOURCE_CONTROL_GH=$missing is not an executable command; using gh" "$(cat "$TEST_TMPDIR/seam-err")"
 done
 
 bash "$SCRIPT" --pr abc >/dev/null 2>&1

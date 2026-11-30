@@ -13,11 +13,11 @@ FIND_SCRIPT=.github/scripts/pr-dispatch-feedback/rerun-ci-status.sh
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
+job="$(awk '/^  rerun-ci-status:$/ { on = 1; next } on && /^  [a-z]/ { exit } on { print }' "$WORKFLOW")"
 step_of() {
   awk -v name="      - name: $1" '$0 == name { on = 1; print; next }
     on && /^      - / { exit }
-    on && /^  [a-z]/ { exit }
-    on { print }' "$WORKFLOW"
+    on { print }' <<<"$job"
 }
 body_of() {
   awk '/^        run: \|$/ { on = 1; next }
@@ -42,8 +42,8 @@ else
   fail "the find step does not run .base/$FIND_SCRIPT"
 fi
 # shellcheck disable=SC2016 # the ${{ }} text is workflow source, not shell
-for env in 'HEAD_SHA: ${{ needs.post-verify-notes.outputs.verdict-head || github.event.workflow_run.head_sha }}' \
-  'PR_NUMBER: ${{ needs.post-verify-notes.outputs.verdict-pr || github.event.workflow_run.pull_requests[0].number }}' \
+for env in 'HEAD_SHA: ${{ github.event.workflow_run.head_sha }}' \
+  'PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}' \
   'LANE_PATH: ${{ github.event.workflow_run.path }}' 'LANE_DONE_AT: ${{ github.event.workflow_run.updated_at }}' "POLL_LIMIT_SECONDS: '600'" "RATE_WAIT_SECONDS: '720'" \
   'REVIEW_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}' 'REVIEW_RERUNNER_ID: ${{ github.event.workflow_run.triggering_actor.id }}' \
   'TRUSTED_ACTORS: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json' \
@@ -53,7 +53,6 @@ for env in 'HEAD_SHA: ${{ needs.post-verify-notes.outputs.verdict-head || github
   'LANES_PROCEED: ${{ steps.kill.outputs.proceed }}' 'APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}'; do
   if [[ "$step" == *"$env"* ]]; then ok "step env carries $env"; else fail "step env lacks $env"; fi
 done
-job="$(awk '/^  rerun-ci-status:$/ { on = 1; next } on && /^  [a-z]/ { exit } on { print }' "$WORKFLOW")"
 if [[ "$job" == *$'    permissions:\n      contents: read\n      actions: write\n      pull-requests: read\n'*$'\n    steps:'* ]]; then
   ok "the job holds contents: read, actions: write and pull-requests: read only"
 else
@@ -64,15 +63,15 @@ raw_if="$(awk '/^    if: >-$/ { on = 1; next } on && /^    [a-z]/ { exit } on { 
 opened=${raw_if#'${{ !cancelled()'}
 admit_if=${opened%'}} '}
 if [[ "$opened" == "$raw_if" || "$admit_if" == "$opened" ]] ||
-  grep -qvE '^([[:space:]]|github\.[a-z_.]+|needs\.post-verify-notes\.outputs\.verdict-head|==|!=|&&|\|\||[()]|'"'"'[^'"'"']*'"'"')*$' <<<"$admit_if"; then
+  grep -qvE '^([[:space:]]|github\.[a-z_.]+|==|!=|&&|\|\||[()]|'"'"'[^'"'"']*'"'"')*$' <<<"$admit_if"; then
   fail "the job's if: does not open with \${{ !cancelled() and close with }}, or uses more than contexts, ==, !=, && and ||: '$admit_if'"
 else
   admits() {
     local got
-    got="$(ADMIT_IF="${admit_if//needs.post-verify-notes.outputs.verdict-head/verdictHead}" RUN="$3" REF="${4:-refs/heads/main}" VERDICT_HEAD="${5:-}" node -e '
+    got="$(ADMIT_IF="$admit_if" RUN="$3" REF="${4:-refs/heads/main}" node -e '
       const run = JSON.parse(process.env.RUN);
       const github = { ref: process.env.REF, repository: "o/r", event: { workflow_run: run } };
-      process.stdout.write(new Function("github", "verdictHead", "return (true " + process.env.ADMIT_IF + ")")(github, process.env.VERDICT_HEAD) ? "1" : "0");')"
+      process.stdout.write(new Function("github", "return (true " + process.env.ADMIT_IF + ")")(github) ? "1" : "0");')"
     if [[ "$got" == "$1" ]]; then ok "if: $2"; else fail "if: $2 (got $got, want $1)"; fi
   }
   review_run() {
@@ -101,13 +100,8 @@ else
     "$(review_run pr-review-security-hosted.yml success 2 'github-actions[bot]')"
   admits 0 "a skipped review (a draft) is not admitted" "$(review_run pr-review-hosted.yml skipped)"
   admits 0 "a review on a fork head is not admitted" "$(review_run pr-review-hosted.yml success 1 kyle fork/r)"
-  admits 0 "a pr-verify completion on pull_request is not admitted" "$(review_run pr-verify.yml)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
-  verify_run() { review_run pr-verify.yml "${1:-success}" 1 'github-actions[bot]' o/r workflow_run o/r "${2:-main}"; }
-  admits 1 "a PR Verify run that uploaded a verdict is admitted" "$(verify_run)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
-  admits 1 "a PR Verify run that failed after uploading a verdict is admitted" "$(verify_run failure)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
-  admits 0 "a PR Verify run that uploaded no verdict is not admitted" "$(verify_run)"
-  admits 0 "a PR Verify run off main is not admitted" "$(verify_run success feat/x)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
-  admits 0 "a skipped PR Verify run is not admitted" "$(verify_run skipped)" refs/heads/main 0123456789abcdef0123456789abcdef01234567
+  admits 0 "a pr-verify completion on pull_request is not admitted" "$(review_run pr-verify.yml)"
+  admits 0 "a PR Verify run is left to post-verify-notes' re-run steps" "$(review_run pr-verify.yml success 1 'github-actions[bot]' o/r workflow_run o/r main)"
 fi
 kill_step="$(awk '$0 == "      - name: Check the kill switch" { on = 1; print; next } on && /^      - / { exit } on { print }' <<<"$job")"
 # shellcheck disable=SC2016 # the ${{ }} text is workflow source, not shell

@@ -20,7 +20,7 @@ patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 mkdir -p "$repo/${patterns_lib%/*}"
 cp "$SELF_DIR/../$patterns_lib" "$repo/$patterns_lib"
 for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
+  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
   check-comment-hygiene setup-env; do
   var="STUB_$(printf '%s' "$s" | tr 'a-z-' 'A-Z_')"
   printf '#!/usr/bin/env bash\necho "%s ran: $*" >&2\nexit "${%s:-0}"\n' "$s" "$var" >"$repo/scripts/$s.sh"
@@ -295,6 +295,26 @@ check "a changed registry runs cross-plugin-source-drift" \
   '[[ $RC == 1 && $ERR == *"FAIL cross-plugin-source-drift"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_drift"
 
+run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
+check "a diff with no plugin file or org-repo-tokens input skips org-repo-tokens" \
+  '[[ $RC == 0 && $ERR == *"SKIP org-repo-tokens (no plugin file, org-repo-tokens script or allow file changed)"* && $ERR != *"check-org-repo-tokens ran"* ]]'
+check "org-repo-tokens is not named CI only" '[[ $ERR != *"CI only: org-repo-tokens "* ]]'
+mkdir -p "$repo/plugins/alpha/reference"
+printf 'shared\n' >"$repo/plugins/alpha/reference/shared.txt"
+git_test_config "$repo" add -A
+git_test_config "$repo" commit -q -m plugin-file
+run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
+check "a changed plugin file runs org-repo-tokens, and its finding fails the check" \
+  '[[ $RC == 1 && $ERR == *"check-org-repo-tokens ran: --check"* && $ERR == *"FAIL org-repo-tokens"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_drift"
+printf '# fixture\n' >"$repo/scripts/org-repo-tokens-allow.tsv"
+git_test_config "$repo" add -A
+git_test_config "$repo" commit -q -m allow-file
+run STUB_CHECK_ORG_REPO_TOKENS=1 -- --base base
+check "a changed allow file runs org-repo-tokens" \
+  '[[ $RC == 1 && $ERR == *"FAIL org-repo-tokens"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_drift"
+
 pre_paths="$(git_test_config "$repo" rev-parse HEAD)"
 printf '{"root": "/%s/alice/project"}\n' home >"$repo/settings.json"
 git_test_config "$repo" add settings.json
@@ -564,15 +584,6 @@ check "a failed npm ci fails the run and runs no suites" \
 rm -rf "$repo/.github/standards" "$repo/package-lock.json" "$repo/node_modules" "$tmp/npmbin"
 cp "$tmp/setup-env.stub" "$repo/scripts/setup-env.sh"
 
-printf '#!/usr/bin/env bash\necho hi\n' >"$repo/tool"
-git_test_config "$repo" add tool
-git_test_config "$repo" commit -q -m tool
-run -- --base base
-check "a changed #! file without the exec bit fails exec-bit" \
-  '[[ $RC == 1 && $ERR == *"FAIL exec-bit"* && $ERR == *"update-index --chmod=+x tool"* ]]'
-git_test_config "$repo" update-index --chmod=+x tool
-git_test_config "$repo" commit -q -m chmod
-
 printf 'edit\n' >>"$repo/notes.txt"
 run STUB_CHECK_SHELL_PORTABILITY=1 -- --base base
 check "uncommitted edits to a changed file skip every check, not just the file linters" \
@@ -629,7 +640,7 @@ mkdir -p "$tools/scripts/lib"
 cp "$SELF_DIR/check-affected.sh" "$tools/scripts/"
 cp "$SELF_DIR/lib/markdownlint-config-data.mjs" "$tools/scripts/lib/"
 for s in check-shell-portability check-changelog-fragments check-stale-base-overlap affected-tests \
-  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
+  check-spoke-plugin-root check-as-of-recheck check-cost-figures check-cross-plugin-source-drift check-org-repo-tokens check-plugin-imports check-token-literals check-changelog-parity check-changed-skills \
   check-comment-hygiene; do
   printf '#!/usr/bin/env bash\necho "copy of %s read $CHECK_DATA_ROOT" >&2\nexit "${COPY_STUB_RC:-1}"\n' "$s" >"$tools/scripts/$s.sh"
 done
@@ -668,6 +679,8 @@ RC=0
 ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
 check "a copy run elsewhere points cross-plugin-source-drift at the checked tree" \
   '[[ $RC == 1 && $ERR == *"copy of check-cross-plugin-source-drift read $repo"* && $ERR != *"check-cross-plugin-source-drift ran"* ]]'
+check "a copy run elsewhere points org-repo-tokens at the checked tree" \
+  '[[ $ERR == *"copy of check-org-repo-tokens read $repo"* && $ERR != *"check-org-repo-tokens ran"* ]]'
 git_test_config "$repo" reset -q --hard HEAD~1
 
 pre_docs="$(git_test_config "$repo" rev-parse HEAD)"
@@ -832,19 +845,12 @@ git_test_config "$repo" update-ref -d refs/remotes/origin/main
 before="$(state)"
 printf '#!/usr/bin/env bash\necho hi\n' >"$repo/new-tool"
 run -- --uncommitted
-check "--uncommitted checks an untracked #! file's mode on disk" \
-  '[[ $RC == 1 && $ERR == *"FAIL exec-bit"* && $ERR == *"new-tool starts with #!"* ]]'
+check "--uncommitted checks an untracked file in the work tree" \
+  '[[ $RC == 0 && $OUT == *"over 1 changed files"* ]]'
 check "--uncommitted with no origin/main says it checks only the uncommitted change" \
   '[[ $ERR == *"origin/main has no merge-base with HEAD here, so only the uncommitted change is checked, against HEAD"* ]]'
 run CHECK_DATA_ROOT="$repo" -- --uncommitted
 check "--uncommitted under the lane's CHECK_DATA_ROOT still checks the work tree" \
-  '[[ $RC == 1 && $ERR == *"new-tool starts with #!"* ]]'
-run CHECK_AFFECTED_SCRIPT_EXEC_BIT=1 -- --uncommitted
-check "--uncommitted with CHECK_AFFECTED_SCRIPT_EXEC_BIT judges a new #! file as executable, as apply-patch commits it" \
-  '[[ $RC == 0 && $OUT == *"over 1 changed files"* && ! -x $repo/new-tool ]]'
-chmod +x "$repo/new-tool"
-run -- --uncommitted
-check "--uncommitted passes once the file is executable on disk" \
   '[[ $RC == 0 && $OUT == *"over 1 changed files"* ]]'
 run STUB_STATUS_LOG="$tmp/status.log" -- --uncommitted --tests
 check "--uncommitted --tests runs the suites over the uncommitted change" \
@@ -862,21 +868,20 @@ check "--uncommitted validates a plugin that only untracked files touch" \
   '[[ $RC == 1 && $ERR == *"FAIL validate-plugins"* && $ERR == *"validate-plugins ran: --only demo"* ]]'
 rm -rf "$repo/plugins/demo" "$repo/scripts/validate-plugins.sh"
 if bwrap --bind / / --dev /dev true 2>/dev/null; then
-  chmod -x "$repo/new-tool"
   : >"$repo/.bash_profile"
   RC=0
   OUT="$(cd "$repo" && bwrap --bind / / --dev /dev --ro-bind /dev/null "$repo/.bash_profile" --ro-bind /dev/null "$repo/notes.txt" \
     bash scripts/check-affected.sh --uncommitted 2>"$tmp/err")" || RC=$?
   ERR="$(cat "$tmp/err")"
   check "--uncommitted skips untracked and tracked device nodes and still checks the regular file beside it" \
-    '[[ $RC == 1 && $ERR == *"new-tool starts with #!"* && $ERR != *"can only add regular files"* ]]'
+    '[[ $RC == 0 && $OUT == *"over 1 changed files"* && $ERR != *"can only add regular files"* ]]'
   rm -f "$repo/.bash_profile"
   RC=0
   OUT="$(cd "$repo" && bwrap --bind / / --dev /dev --ro-bind "$repo/.git" "$repo/.git" \
     bash scripts/check-affected.sh --uncommitted --base base 2>"$tmp/err")" || RC=$?
   ERR="$(cat "$tmp/err")"
   check "--uncommitted runs the checks with a read-only .git" \
-    '[[ $RC == 1 && $ERR == *"new-tool starts with #!"* && $ERR != *"Read-only file system"* ]]'
+    '[[ $RC == 0 && $OUT == *"passed"* && $ERR != *"Read-only file system"* ]]'
 else
   ok "SKIP device-node and read-only .git cases (bwrap cannot start here)"
 fi

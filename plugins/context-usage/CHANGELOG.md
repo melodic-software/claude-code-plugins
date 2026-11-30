@@ -2047,7 +2047,7 @@ No plugin change in this release.
   (737 → 552 characters, or 973 → 733 with the dumb-zone addendum appended, same measurement):
   all four semantics survive verbatim where the contract test pins them, namely
   measurement-not-instruction, "Do not volunteer", "operator's call", and the dumb-zone
-  durable-notes rider, and the "crossed from the <previous>" phrasing stays for the
+  durable-notes rider, and the "crossed from the `<previous>`" phrasing stays for the
   partial-write recovery assertion. The evidence-degraded label shortens to
   "dumb (evidence-degraded: this session was compacted)". No behavior change; the two-channel
   contract (menu to operator only, counter-steer to model only) is untouched and the full test

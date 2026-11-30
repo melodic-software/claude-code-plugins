@@ -618,10 +618,7 @@
         ".github/scripts/pr-unblock/feedback-dispatch.mjs recoverDeferred reads it by exact name (DEFERRED_RECORD) and sends the deferred verdict's round"
       ],
       "reason": "Read by the next half-hourly tick; 1 day is the minimum.",
-      "scan": "upload",
-      "uploads": [
-        ".github/workflows/pr-dispatch-feedback.yml#post-verify-notes"
-      ]
+      "scan": "upload"
     },
     "pr-feedback-deferral": {
       "retention-days": 2,
@@ -634,7 +631,7 @@
     "verify-status-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-dispatch-feedback.yml post-verify-notes reads its name in the PR Verify run's listing, for rerun-ci-status's head"
+        ".github/workflows/pr-dispatch-feedback.yml post-verify-notes reads its name in the PR Verify run's listing, for the head its ci-status re-run steps take"
       ],
       "reason": "Read by the pr-dispatch-feedback run that PR Verify's completion starts; 1 day is the minimum. It holds the head SHA, written by the step itself, no model text.",
       "scan": "none",
@@ -650,6 +647,7 @@
       "reason": "Read by the re-run it records; 1 day is the minimum.",
       "scan": "upload",
       "uploads": [
+        ".github/workflows/pr-dispatch-feedback.yml#post-verify-notes",
         ".github/workflows/pr-dispatch-feedback.yml#rerun-ci-status"
       ]
     },
@@ -808,6 +806,22 @@
         ".github/workflows/maintenance-scan-architecture.yml file-findings downloads it by id, same run"
       ],
       "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after the findings' shape check and their credential scan are clean.",
+      "scan": "plaintext"
+    },
+    "work-prototype-issue-context-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/work-prototype-issue-build.yml each build leg downloads it by id, same run"
+      ],
+      "reason": "Read by its own run; 1 day is the minimum. The gate job uploads it only after its credential scan is clean.",
+      "scan": "plaintext"
+    },
+    "work-prototype-issue-prototype-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/work-prototype-issue.yml push-prototype and post-comment download it by id, same run"
+      ],
+      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after the prototype's shape check and its credential scan are clean.",
       "scan": "plaintext"
     },
     "maintenance-tidy-code-upkeep-plan-*": {

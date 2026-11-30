@@ -8,6 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/check-all.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
+unset SOURCE_CONTROL_GH GH_TOKEN GITHUB_TOKEN GH_HOST
+export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
 # shellcheck source=../../../lib/test-helpers.sh
 source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
@@ -27,7 +29,29 @@ make_case() {
     fail)
       cat >"$case_dir/path-stub/gh" <<'STUB'
 #!/usr/bin/env bash
+echo call >>"$(dirname "$0")/../gh-calls"
 exit 1
+STUB
+      ;;
+    ratelimit)
+      cat >"$case_dir/path-stub/gh" <<'STUB'
+#!/usr/bin/env bash
+echo call >>"$(dirname "$0")/../gh-calls"
+echo 'API rate limit exceeded for user ID 1.' >&2
+exit 1
+STUB
+      ;;
+    ratelimit-second)
+      cat >"$case_dir/path-stub/gh" <<'STUB'
+#!/usr/bin/env bash
+calls="$(dirname "$0")/../gh-calls"
+if [[ -f "$calls" ]]; then
+  echo call >>"$calls"
+  echo 'You have exceeded a secondary Rate Limit.' >&2
+  exit 1
+fi
+echo call >>"$calls"
+echo '{"state":"CLOSED","stateReason":"completed","closedAt":"2026-01-01T00:00:00Z"}'
 STUB
       ;;
     closed)
@@ -39,6 +63,7 @@ STUB
     open)
       cat >"$case_dir/path-stub/gh" <<'STUB'
 #!/usr/bin/env bash
+echo call >>"$(dirname "$0")/../gh-calls"
 echo '{"state":"OPEN","stateReason":"","closedAt":""}'
 STUB
       ;;
@@ -60,6 +85,49 @@ OUT_FILE="$CASE_A/check-all-output/check-all-results.tsv"
 assert_file_exists "results.tsv written" "$OUT_FILE"
 RESULTS=$(cat "$OUT_FILE")
 assert_contains "FETCH_FAILED transition recorded" "$RESULTS" "FETCH_FAILED"
+
+CASE_RL="$TEST_TMPDIR/case-rl"
+make_case "$CASE_RL" $'1\texample-org/example-repo\topen\n2\texample-org/example-repo\topen\n3\texample-org/example-repo\tclosed\n' ratelimit
+run_case "$CASE_RL"
+RC=$?
+assert_exit "stops-on-limit: rate limit → exit 3" 3 "$RC"
+assert_eq "stops-on-limit: gh is called once for three rows" 1 "$(grep -c '' "$CASE_RL/gh-calls")"
+RL_FILE="$CASE_RL/check-all-output/check-all-results.tsv"
+assert_eq "stops-on-limit: every row is RATE_LIMITED" 3 "$(grep -c $'\tRATE_LIMITED$' "$RL_FILE")"
+assert_eq "rate limit → rows keep seven columns" "7" "$(tail -n +2 "$RL_FILE" | awk -F'\t' '{print NF}' | sort -u)"
+assert_not_contains "rate limit → no FETCH_FAILED row" "$(cat "$RL_FILE")" "FETCH_FAILED"
+assert_contains "rate limit → log notes the stop" "$(cat "$CASE_RL/check-all-output/check-all.log")" "STOPPED: rate limited at row 1 of 3"
+
+CASE_FF="$TEST_TMPDIR/case-ff"
+make_case "$CASE_FF" $'1\texample-org/example-repo\topen\n2\texample-org/example-repo\topen\n' fail
+run_case "$CASE_FF"
+RC=$?
+assert_exit "non-rate-limit failures → exit 0" 0 "$RC"
+assert_eq "non-rate-limit failure → gh is called for every row" 2 "$(grep -c '' "$CASE_FF/gh-calls")"
+assert_eq "non-rate-limit failure → loop continues to the next row" 2 "$(grep -c $'\tFETCH_FAILED$' "$CASE_FF/check-all-output/check-all-results.tsv")"
+
+CASE_RL2="$TEST_TMPDIR/case-rl2"
+make_case "$CASE_RL2" $'1\texample-org/example-repo\topen\n2\texample-org/example-repo\topen\n3\texample-org/example-repo\topen\n' ratelimit-second
+run_case "$CASE_RL2"
+RC=$?
+assert_exit "rate limit on row 2 → exit 3" 3 "$RC"
+assert_eq "rate limit on row 2 → gh is called twice" 2 "$(grep -c '' "$CASE_RL2/gh-calls")"
+RL2_FILE="$CASE_RL2/check-all-output/check-all-results.tsv"
+assert_contains "rate limit on row 2 → row 1 keeps its real state" "$(sed -n 2p "$RL2_FILE")" "OPEN->CLOSED"
+assert_eq "rate limit on row 2 → rows 2 and 3 are RATE_LIMITED" 2 "$(grep -c $'\tRATE_LIMITED$' "$RL2_FILE")"
+assert_contains "rate limit on row 2 → log names the row" "$(cat "$CASE_RL2/check-all-output/check-all.log")" "STOPPED: rate limited at row 2 of 3"
+
+CASE_HOLD="$TEST_TMPDIR/case-hold"
+make_case "$CASE_HOLD" $'1\texample-org/example-repo\topen\n2\texample-org/example-repo\topen\n3\texample-org/example-repo\topen\n' open
+mkdir -p "$CASE_HOLD/state/source-control"
+printf '%s test\n' "$(($(date -u +%s) + 600))" >"$CASE_HOLD/state/source-control/cooldown"
+(cd "$CASE_HOLD" && SOURCE_CONTROL_GH=reads XDG_STATE_HOME="$CASE_HOLD/state" CHECK_ALL_OUTPUT_DIR="$CASE_HOLD/check-all-output" \
+  PATH="$CASE_HOLD/path-stub:$PATH" bash "$SCRIPT") >/dev/null 2>&1
+RC=$?
+assert_exit "honors-hold: a held cool-down → exit 3" 3 "$RC"
+assert_eq "honors-hold: gh is called zero times" "absent" "$([[ -e "$CASE_HOLD/gh-calls" ]] && echo present || echo absent)"
+assert_eq "honors-hold: every row is RATE_LIMITED" 3 "$(grep -c $'\tRATE_LIMITED$' "$CASE_HOLD/check-all-output/check-all-results.tsv")"
+assert_contains "honors-hold: the seam's hold message reaches the log" "$(cat "$CASE_HOLD/check-all-output/check-all.log")" "gh-reads: GitHub rate limit cool-down"
 
 CASE_B="$TEST_TMPDIR/case-b"
 make_case "$CASE_B" $'42\texample-org/example-repo\topen\n' closed
@@ -192,7 +260,10 @@ RC=$?
 assert_exit "an unknown argument exits 2" 2 "$RC"
 UNKNOWN_ERR=$(bash "$SCRIPT" --not-a-flag 2>&1 >/dev/null)
 assert_contains "an unknown argument names --help" "$UNKNOWN_ERR" "(see --help)"
-assert_contains "--help lists the exit codes" "$(bash "$SCRIPT" --help)" "Exit  : 0"
+HELP_TEXT=$(bash "$SCRIPT" --help)
+assert_contains "--help lists the exit codes" "$HELP_TEXT" "Exit  : 0"
+assert_contains "--help lists the rate-limit exit" "$HELP_TEXT" "3  stopped early on a rate limit"
+assert_contains "--help describes the RATE_LIMITED row" "$HELP_TEXT" "RATE_LIMITED row"
 
 NOGH_BIN="$TEST_TMPDIR/nogh-bin"
 mkdir -p "$NOGH_BIN"

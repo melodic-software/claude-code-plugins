@@ -71,7 +71,7 @@ Each entry gives:
   `gh repo view --json nameWithOwner --jq .nameWithOwner` once, with `GH_CONFIG_DIR` as the rule
   above sets it. It prints `OWNER/REPO` for `ci-timing --repo` below. On failure all four areas
   are `not-checked` for their GitHub numbers (`pr-review` still makes its delivery call),
-  `auth-gap`, reason "gh repo view failed: <its first error line>; run
+  `auth-gap`, reason "gh repo view failed: `<its first error line>`; run
   `gh auth status`, and `gh auth login` if it shows no login for this host; this run used
   GH_CONFIG_DIR=<the value used, or unset>, so set the right one in the session that starts the
   run and rerun /performance:go-faster".
@@ -86,12 +86,12 @@ Each entry gives:
   "none of the <runs_listed> completed runs read succeeded; this area times successful runs
   only". Otherwise count the excluded items: the number's
   `excluded`, plus its workflow's `runs_excluded` for a `ci-timing` number. Above 0: reason "every timed sample was excluded
-  (<that count> excluded): their timestamps were missing or unparsable; this area times only items
+  (`<that count>` excluded): their timestamps were missing or unparsable; this area times only items
   whose GitHub timestamps parse". Zero: reason "the runs
   or pull requests read had no job, step or review to time". Never run
   `gh run list`, `gh api` or `gh pr list` yourself, and never save gh output to a file. Exit 1
-  makes every area fed by that call `not-checked`, `auth-gap`, reason "<the error line it
-  printed>; run `gh auth status`, and `gh auth login` if it shows no login for this host, then
+  makes every area fed by that call `not-checked`, `auth-gap`, reason "`<the error line it
+  printed>`; run `gh auth status`, and `gh auth login` if it shows no login for this host, then
   rerun /performance:go-faster".
 - **History is not contended.** CI, review and job timestamps were recorded before this sweep, so
   findings built from them are tier E2 (aggregate) in both modes. Only timings the sweeper takes
@@ -245,10 +245,10 @@ them live when a command's output, or the files you find, do not match the entry
   `not-checked` finding, `no-data`, reason "no duration recorded for <the untimed hooks,
   comma-separated>; assumed background (async/asyncRewake), not confirmed against the hooks
   configuration". Each entry in `hooks` whose `p50_ms` is null ran once: add one `not-checked`
-  finding, `no-data`, reason "timed once, no median: <hook> (<max_ms> ms), comma-separated".
+  finding, `no-data`, reason "timed once, no median: `<hook>` (<max_ms> ms), comma-separated".
 - **Not checked**: no rows, or it cannot evaluate, and the fallback measured nothing: `no-data`,
-  reason "no hook latency rows; /harness-ops:observability says it needs <the telemetry it
-  names>, and <no Stop hook in this session's transcript was timed twice, or, when `TRANSCRIPT`
+  reason "no hook latency rows; /harness-ops:observability says it needs `<the telemetry it
+  names>`, and <no Stop hook in this session's transcript was timed twice, or, when `TRANSCRIPT`
   is `none`, no session transcript was available for the Stop-hook fallback>; set up that
   telemetry and rerun /performance:go-faster". Not in the listing, or the call fails, and the
   fallback measured nothing: `owner-unavailable`, with the owner-call table's reason. With
@@ -276,11 +276,11 @@ them live when a command's output, or the files you find, do not match the entry
   unread.
 - **Owner**: none.
 - **Record**: one `flag-only` finding per scope that has ask or deny rules: title
-  "<n> ask and <m> deny rules in <scope>", reason "a permission rule that asks or denies is a
+  "`<n>` ask and `<m>` deny rules in `<scope>`", reason "a permission rule that asks or denies is a
   safety guard; loosening it is yours to decide; prompt counts need OpenTelemetry tool_decision
   events, which this version does not read".
 - **Not checked**: no ask or deny rule in any scope read: `no-data`, reason "no ask or deny rule
-  in <scopes read>; prompt timing needs OpenTelemetry tool_decision events, which this version
+  in `<scopes read>`; prompt timing needs OpenTelemetry tool_decision events, which this version
   does not read" plus the unread scopes. The settings page fetch is unread: `no-data`, reason "the
   settings page could not be read in this run, so the settings file paths are unknown; rerun
   /performance:go-faster where code.claude.com is reachable".
@@ -347,10 +347,10 @@ them live when a command's output, or the files you find, do not match the entry
   `/harness-ops:audit-performance`, horizon `later`, route `performance-chain`.
 - **Not checked**: not a Git Bash host: `no-data`, reason "not a Git Bash on Windows host; this
   area applies only on Windows under Git Bash". ab.sh
-  exits 2: `no-data`, reason "spawn timing refused: <its first stderr line>; fix what that line
+  exits 2: `no-data`, reason "spawn timing refused: `<its first stderr line>`; fix what that line
   names and rerun /performance:go-faster". ab.sh exits 1: `no-data`, reason "spawn timing failed:
-  <its first stderr line>; an arm lost or gained sample rows, so the run cannot be compared".
-  ab.sh prints an OUTLIER line: `no-data`, reason "spawn timing unstable: <the OUTLIER line>;
+  `<its first stderr line>`; an arm lost or gained sample rows, so the run cannot be compared".
+  ab.sh prints an OUTLIER line: `no-data`, reason "spawn timing unstable: `<the OUTLIER line>`;
   rerun /performance:go-faster --unattended while the machine is idle".
 - **Guard**: none.
 - **Catalog**: [catalog/windows-machine.md](catalog/windows-machine.md) rows with area
@@ -472,7 +472,7 @@ them live when a command's output, or the files you find, do not match the entry
   `origin/HEAD` names no default branch: `no-data`, reason "origin/HEAD names no default branch
   in this clone; run `git remote set-head origin --auto`, then rerun /performance:go-faster".
   The skill stops on its deploy signal: `no-data`, reason "/work-items:measure-delivery stopped
-  on deploy signal <the value it named>; the delivery numbers apply only where
+  on deploy signal `<the value it named>`; the delivery numbers apply only where
   `delivery_deploy_signal` is `merge-to-default-branch`". Its git read fails, or you stop
   following its procedure for any other reason: `no-data`, reason "/work-items:measure-delivery
   returned no totals: <its stderr line, or the step you stopped at>; run
@@ -537,7 +537,7 @@ them live when a command's output, or the files you find, do not match the entry
 - **Not checked**: `TRANSCRIPT` `none` and `SESSION` `unknown`: `no-data`, reason "no transcript
   found for session unknown: the session id did not expand; this area reads only the live
   session's transcript". `TRANSCRIPT` `none` otherwise: `no-data`, reason "no transcript found
-  for session <SESSION>: its transcript file is missing; this area reads only the live session's
+  for session `<SESSION>`: its transcript file is missing; this area reads only the live session's
   transcript". Else `EVIDENCE` false: `no-data`, reason "no session evidence yet; rerun
   /performance:go-faster after this session has done some work".
 - **Guard**: none beyond the rules above.
@@ -595,10 +595,10 @@ them live when a command's output, or the files you find, do not match the entry
 - **Not checked**: `TRANSCRIPT` `none` and `SESSION` `unknown`: `no-data`, reason "no transcript
   found for session unknown: the session id did not expand; this area reads only the live
   session's transcript". `TRANSCRIPT` `none` otherwise: `no-data`, reason "no transcript found
-  for session <SESSION>: its transcript file is missing; this area reads only the live session's
+  for session `<SESSION>`: its transcript file is missing; this area reads only the live session's
   transcript". Else `EVIDENCE` false: `no-data`, reason "no session evidence yet; rerun
   /performance:go-faster after this session has done some work". Counts, and a row whose fetch failed: `no-data`, reason
-  "fetch of <pointer> failed; rerun /performance:go-faster when that host is reachable from this session". Counts but no row whose
+  "fetch of `<pointer>` failed; rerun /performance:go-faster when that host is reachable from this session". Counts but no row whose
   cause these counts size: `no-data`, reason "no catalog row covers this cause".
 - **Guard**: none.
 - **Catalog**: [catalog/harness.md](catalog/harness.md) and
@@ -628,7 +628,7 @@ them live when a command's output, or the files you find, do not match the entry
 - **Not checked**: `TRANSCRIPT` `none` and `SESSION` `unknown`: `no-data`, reason "no transcript
   found for session unknown: the session id did not expand; this area reads only the live
   session's transcript". `TRANSCRIPT` `none` otherwise: `no-data`, reason "no transcript found
-  for session <SESSION>: its transcript file is missing; this area reads only the live session's
+  for session `<SESSION>`: its transcript file is missing; this area reads only the live session's
   transcript". Else `EVIDENCE` false: `no-data`, reason "no session evidence yet; rerun
   /performance:go-faster after this session has done some work". No subagent calls and no
   `workflows` block: `no-data`, reason "this session made no subagent calls and started no
@@ -650,7 +650,7 @@ them live when a command's output, or the files you find, do not match the entry
 - **Not checked**: `TRANSCRIPT` `none` and `SESSION` `unknown`: `no-data`, reason "no transcript
   found for session unknown: the session id did not expand; this area reads only the live
   session's transcript". `TRANSCRIPT` `none` otherwise: `no-data`, reason "no transcript found
-  for session <SESSION>: its transcript file is missing; this area reads only the live session's
+  for session `<SESSION>`: its transcript file is missing; this area reads only the live session's
   transcript". Else `EVIDENCE` false: `no-data`, reason "no session evidence yet; rerun
   /performance:go-faster after this session has done some work".
 - **Guard**: a lower model or effort is `flag-only` (`effect: lower-model` or `lower-effort`).

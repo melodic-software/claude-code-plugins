@@ -395,19 +395,18 @@ def _census():
 
 
 def comment_line_numbers(path: str) -> set[int]:
-    try:
-        from pygments.lexers import get_lexer_for_filename
-    except ImportError:
+    import importlib.util
+
+    if importlib.util.find_spec("pygments") is None:
         return set()
     try:
         census = _census()
     except Exception:  # noqa: BLE001 - census import failed; no comment lines to report
         return set()
-    try:
-        lexer = get_lexer_for_filename(path, stripnl=False)
-    except Exception:  # noqa: BLE001 - unknown extension means no comment lines to report
-        return set()
     src = Path(path).read_text(encoding="utf-8", errors="replace")
+    lexer = census.lexer_for(path, src)
+    if lexer is None:
+        return set()
     line, out = 1, set()
     try:
         stream = census.tokens(src, lexer)

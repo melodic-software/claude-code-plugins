@@ -47,7 +47,7 @@ Two failure modes, two pins:
 
 - A long unbroken token (a URL, a hash, a compound German noun) will escape its container unless
   `overflow-wrap: break-word` grants permission to split it.
-- A short label that wraps mid-phrase (a badge reading "In<br>progress") looks broken.
+- A short label that wraps mid-phrase (a badge reading `In<br>progress`) looks broken.
   `white-space: nowrap` forbids the wrap; combine with truncation if space is genuinely tight.
 
 For justified or very narrow columns, `hyphens: auto` lets the browser break words at

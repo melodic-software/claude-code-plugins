@@ -8,7 +8,7 @@ metadata:
   summary: Sweep stale references after renames, including forms grep misses
 ---
 
-**Arguments.** `[audit|preview|blocklist] [<old> [to <new>]] [--container|--identifier…] [--repo <repo> ...]`. Full form: [audit [blast|half-rename|orphans]|preview|blocklist] [<old> [to <new>]] [--include-historical|--include-memory|--include-plan-docs|--include-bare-token|--container|--identifier] [--repo <repo> ...|--repos-from <file|->|--owner <owner>|--fleet] [--skip <entry> ...] (e.g., /rename-references audit, /rename-references audit blast /verify to /verify-changes, /rename-references audit half-rename /a to /b, /rename-references audit orphans /a to /b, /rename-references blocklist)
+**Arguments.** `[audit|preview|blocklist] [<old> [to <new>]] [--container|--identifier…] [--repo <repo> ...]`. Full form: `[audit [blast|half-rename|orphans]|preview|blocklist] [<old> [to <new>]] [--include-historical|--include-memory|--include-plan-docs|--include-bare-token|--container|--identifier] [--repo <repo> ...|--repos-from <file|->|--owner <owner>|--fleet] [--skip <entry> ...]` (e.g., /rename-references audit, /rename-references audit blast /verify to /verify-changes, /rename-references audit half-rename /a to /b, /rename-references audit orphans /a to /b, /rename-references blocklist)
 
 ## Repository context. Gather first
 

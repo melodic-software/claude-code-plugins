@@ -37,3 +37,7 @@ jsonc
 psd1
 kt
 cc
+csproj
+props
+targets
+tmpl

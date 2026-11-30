@@ -41,7 +41,7 @@ const splitHold = (user = PERSON) => comment(`Split across dispatches.\n${holdLi
 const passRun = (id, overrides = {}) =>
   listedRun({ id, html_url: `https://github.com/${REPO}/actions/runs/${id}`, display_title: `eval-compare pr=7 head=${HEAD} target=plugins/alpha`, ...overrides });
 const VALID = "verdict: VALID\n";
-const arm = (names) => ({ cases: names.map((name) => ({ name, arms: { with: [{ score: 1, costUsd: 0, graders: [{ name: "g", passed: true }] }] } })) });
+const arm = (names) => ({ cases: names.map((name) => ({ name, arms: { with: Array.from({ length: 3 }, () => ({ score: 1, costUsd: 0, graders: [{ name: "g", passed: true }] })) } })) });
 const producedRecord = (id, names, head = HEAD) =>
   compareComment(judge({ before: arm(names), after: arm(names), beforeValidity: VALID, afterValidity: VALID }), { base: OLD, head, runId: String(id), runUrl: `https://github.com/${REPO}/actions/runs/${id}` });
 const asWorkflow = (body) => comment(body, { user: WORKFLOW, app: { id: 15368, slug: "github-actions" } });

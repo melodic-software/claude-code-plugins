@@ -228,9 +228,13 @@ cp "$CAP/pr-verify-fail-run-artifacts.json" "$FIX/run_artifacts_$fail_run.json"
 jq '.repository.full_name = "acme/widgets" | .head_repository.full_name = "acme/widgets"' "$CAP/pr-verify-fail-run.json" >"$FIX/run_$fail_run.json"
 jq -n --argjson id "$STD_HUMAN" --arg login "$STD_HUMAN_LOGIN" --arg c "$real_sha" \
   '[{user: {login: $login, id: $id, type: "User"}, state: "APPROVED", commit_id: $c, submitted_at: "2026-11-28T11:00:00Z"}]' >"$FIX/reviews.json"
-run "pr-verify: lane author FAIL with standards fetches trusted actors on demand and lifts on human approval" 'gh pr merge 42 --auto' 0
+run "pr-verify: lane author FAIL with standards, merge.verify-approval-lift absent, holds despite a human approval" 'gh pr merge 42 --auto' 2
 assert_contains "lane author FAIL + standards -> reads trusted-actors at commit" "$(calls)" "trusted-actors.json?ref=$STD_SHA"
-assert_contains "lane author FAIL + human approval -> notice names approver" "$OUT" "$STD_HUMAN_LOGIN approved this head from the trusted-actor list"
+assert_contains "lane author FAIL + human approval, lift off -> says it lifts nothing" "$ERR" "$STD_HUMAN_LOGIN approved this head from the trusted-actor list, which lifts nothing while merge.verify-approval-lift is off."
+jq '.data.repository.c.text = "merge:\n  verify-authors: lane-or-owner\n  agent-identity: lane-bot\n  verify-approval-lift: true\n"' "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
+run "pr-verify: lane author FAIL with standards fetches trusted actors on demand and, with merge.verify-approval-lift true, lifts on human approval" 'gh pr merge 42 --auto' 0
+assert_contains "lane author FAIL + standards, lift on -> reads trusted-actors at commit" "$(calls)" "trusted-actors.json?ref=$STD_SHA"
+assert_contains "lane author FAIL + human approval, lift on -> notice names approver" "$OUT" "$STD_HUMAN_LOGIN approved this head from the trusted-actor list"
 
 for c in 'gh pr edit 42 --remove-label pr-verify-failed' 'gh pr edit 42 --remove-label bug,PR-Verify-Failed' \
   'gh pr edit 42 --remove-label=pr-verify-failed' 'gh issue edit 42 -R acme/widgets --remove-label pr-verify-failed' \

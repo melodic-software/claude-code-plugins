@@ -13,6 +13,14 @@ on:
         description: "Arm only this pull request (number); empty runs the full sweep"
         type: string
         required: false
+      verdict:
+        description: "With pr: fail dequeues the pull request at head instead of arming it; empty arms"
+        type: string
+        required: false
+      head:
+        description: "With verdict fail: the head pr-verify failed, the only head that is dequeued"
+        type: string
+        required: false
 
   schedule:
     - cron: "11,41 * * * *"
@@ -1969,7 +1977,7 @@ jobs:
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-          defer: ${{ inputs.pr && 'true' || 'false' }}
+          defer: ${{ inputs.pr && inputs.verdict != 'fail' && 'true' || 'false' }}
           defer-job: pr-merge
           resolved-config: ${{ runner.temp }}/defer-config.json
           lane: pr-merge
@@ -2037,9 +2045,21 @@ jobs:
           rate-limit-hold-ok: true
           pr-not-open-ok: true
 
+      - name: Dequeue the pull request pr-verify failed
+        id: dequeue
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict == 'fail'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LANE_TOKEN: ${{ steps.lane-token.outputs.token }}
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head }}
+          API_BUDGET_TOKEN: github-token
+          API_BUDGET_SCRIPT: dequeue-failed
+        run: node .base/.github/scripts/pr-merge/dequeue-failed.mjs
+
       - name: Check whether a full run covers the newest lane merge
         id: precheck
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail'
         continue-on-error: true
         timeout-minutes: 1
         env:
@@ -2064,7 +2084,7 @@ jobs:
           fi
 
       - name: Read the post-merge report the last sweep kept
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && steps.precheck.outputs.uncovered != 'true'
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail' && steps.precheck.outputs.uncovered != 'true'
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -2078,7 +2098,7 @@ jobs:
 
       - name: Check whether the last sweep's report predates a code change
         id: code
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && steps.precheck.outputs.uncovered != 'true'
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail' && steps.precheck.outputs.uncovered != 'true'
         continue-on-error: true
         run: |
           last=$RUNNER_TEMP/post-merge
@@ -2093,7 +2113,7 @@ jobs:
       - name: Read the verdict reads the last run kept
         if: >-
           steps.lane-token.outputs.token != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true'
+          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true' && inputs.verdict != 'fail'
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -2108,7 +2128,7 @@ jobs:
       - name: Start the run cache from them
         if: >-
           steps.lane-token.outputs.token != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true'
+          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true' && inputs.verdict != 'fail'
         continue-on-error: true
         env:
           CARRY_FROM: ${{ runner.temp }}/pr-merge-carried.json
@@ -2130,7 +2150,7 @@ jobs:
       - name: Read the lane records the last run kept
         if: >-
           steps.lane-token.outputs.token != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true'
+          && steps.code.outputs.changed != 'true' && steps.precheck.outputs.uncovered != 'true' && inputs.verdict != 'fail'
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -2144,7 +2164,7 @@ jobs:
 
       - name: Keep the last sweep's report only while nothing it read has moved
         id: keep-report
-        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && steps.precheck.outputs.uncovered != 'true'
+        if: steps.lane-token.outputs.token != '' && github.event_name == 'workflow_dispatch' && inputs.pr && inputs.verdict != 'fail' && steps.precheck.outputs.uncovered != 'true'
         timeout-minutes: 5
         env:
           MAIN_TIP_SHA: ${{ steps.tip.outputs.sha }}
@@ -2409,9 +2429,12 @@ jobs:
           FRESH_REASON: ${{ steps.keep-report.outputs.fresh-reason }}
           FRESH_STARTED: ${{ steps.keep-report.outputs.fresh-started }}
           CALLS: ${{ steps.budget-end.outputs.calls }}
+          DEQUEUE: ${{ steps.dequeue.outputs.outcome }}
         run: |
           if [ -z "$OUTCOME" ]; then
-            if [ "$KILL" != true ] && [ "$KILL_CAUSE" = defer ]; then
+            if [ -n "$DEQUEUE" ]; then
+              OUTCOME="pr-verify failed: $DEQUEUE"
+            elif [ "$KILL" != true ] && [ "$KILL_CAUSE" = defer ]; then
               OUTCOME="deferred (cause defer): the GITHUB_TOKEN window is projected to run short before its reset at $KILL_RESET (epoch seconds); the next sweep, which never defers, arms what this run would"
             elif [ "$KILL" != true ]; then
               OUTCOME="skipped: the lanes kill switch stopped it"

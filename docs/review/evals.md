@@ -141,9 +141,9 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   decision); a skill rename, since compare mode refuses its
   manifest and probe edits and a renamed skill has no comparable base arm (owner decision);
   and one whose compare run cannot start, because the org API key is off or compare mode refuses
-  the PR, where a FAIL of the run that follows reverts it (owner decision).
+  the PR, where the run that follows decides it as "The session that merged the PR" below says (owner decision).
   Any other cut keeps its compare run before merge. One suite run
-  on the default branch, scoped to the affected cases, follows; a rename's run uses `runs: 3`.
+  on the default branch, scoped to the affected cases, follows at `runs: 5`.
   For a judged case, the dispatching session posts the
   record by hand under [Graders](#graders).
 - Only the compare run's own record that it cannot start counts. A run that passes its
@@ -171,8 +171,19 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   plugin, an older run at that head since the label that failed its `Compare Verdict` (a LOSS or
   VOID), is still going, or was re-run
   ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
-- The session that merged the PR dispatches that run, states its cost first and watches it; it
-  fixes or reverts a failing case. With no live session, the next session that takes up the PR's
+- The session that merged the PR dispatches that run, states its cost first and watches it, then
+  comments each case's with and without scores and the run link on the PR. That comment is the
+  case's before-score for the next PR only when the PR stays merged; a reverted PR's comment says
+  it was reverted, and the before-score stays the one from before it. A FAIL is a loss, and reverts the PR, when it scores at or below its no-plugin baseline arm or
+  below the case's before-score by at least the loss floor under [Reading a result](#reading-a-result)
+  (0.40 when both sides ran 5 times, 0.67 against a compare record's 3-run before arm). The before-score is the newest score for that case at or before
+  the merge's parent: a compare record's before arm, or a suite run whose score the issue or PR it
+  governs quotes with its run link, taken with the same graders. A case the PR adds or whose
+  graders it changes has no comparable before-score and is judged against the no-plugin arm alone;
+  any other case with no before-score counts a FAIL as a loss. Any other FAIL is a gain that
+  misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
+  would throw the gain away (owner standing direction; Basis:
+  [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67). With no live session, the next session that takes up the PR's
   follow-up does (Q57). The merged PRs that owe their run are those whose comments contain the
   text `cannot-start=compare-`; read comment bodies for it, since GitHub search splits the
   marker into words and matches far more.
@@ -210,10 +221,23 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
 
 ## Reading a result
 
-- State the smallest change the run could detect beside its verdict: "no loss" means no loss larger
-  than that floor (Q37). The floor is reported, not gating; a reviewer weighs it (Q49).
-- A grader that fails in every base run cannot show a loss. Fix it before its "no loss" counts
-  (Q25).
+- The loss floor is two runs' worth of a score: 2 divided by the run count, the arm with fewer runs
+  setting it when the counts differ, so one unlucky run is never a loss. It gates both the compare
+  verdict, on a case's mean score and on each grader's pass rate, and the post-merge revert
+  (`lossFloor` in [`compare-verdict.mjs`](../../.github/scripts/plugin-eval/compare-verdict.mjs)).
+  State it beside the verdict: "no loss" means no loss as large as that floor (Q37). A compare
+  whose smaller arm ran a case fewer than 3 times is VOID: that floor allows no loss at 1 run and only
+  a full collapse at 2.
+- A grader whose base pass rate is under the loss floor (one that fails in every base run, or
+  passes 1 of 3) cannot show a loss. Fix it before its "no loss" counts (Q25).
+- In a compare run, a grader that either arm's `results.json` reports as `cannot pass with the
+  granted tools` in that case's `advisories` list, which the eval CLI writes, is VOID: the verdict
+  leaves it out of the lost-grader check, the mean-score drop and the count of graders that cannot
+  show a loss, and lists it by case and grader name, since it scores calls to a tool the arm lacks.
+  The same sentence in a grader explanation, a reply or any other text the arm's model writes voids
+  nothing, so the head arm cannot silence its own loss. A case whose every grader is VOID makes the
+  compare VOID, which decides nothing
+  ([`compare-verdict.mjs`](../../.github/scripts/plugin-eval/compare-verdict.mjs)).
 - A suite case passes only when its unscored with-arm graders (`arm: with-only`, a Skill call)
   also pass at the threshold: the score leaves them out to keep `Δ` comparable, so a score alone
   can pass a run that skipped the skill's own action (`summarize.mjs`).

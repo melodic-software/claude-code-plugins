@@ -362,7 +362,7 @@ function demotionRecords(gh, owner, name, filers, since) {
   return out;
 }
 
-export function collect({ repo, since, through, laneLogins, gateChecks, aiReviewers = [], missedBlockingLabel = MISSED_BLOCKING_LABEL, gh = realGh, prior = null, priorGeneratedAt = null, now = new Date() }) {
+export function collect({ repo, since, through, laneLogins, gateChecks, aiReviewers = [], missedBlockingLabel = MISSED_BLOCKING_LABEL, gh = realGh, prior = null, priorGeneratedAt = null, now = new Date(), pinHold = true }) {
   const gate = new Set(gateChecks ?? []);
   if (gate.size === 0) throw new PublishError("at least one --gate-check naming the post-merge gate is required");
   const sinceMs = instant(since, "--since");
@@ -532,7 +532,7 @@ export function collect({ repo, since, through, laneLogins, gateChecks, aiReview
 
   for (const r of tracked) {
     const wf = judgeWorkflows(r);
-    const pin = r.byIdentity && !r.native ? readBack(r) : {};
+    const pin = pinHold && r.byIdentity && !r.native ? readBack(r) : {};
     if (pin.failure) wf.failures.push(pin.failure);
     if (pin.pending) wf.unsettled = true;
     const addFailures = (found) => {
@@ -806,6 +806,14 @@ function publishedGeneratedAt(outDir) {
   }
 }
 
+const POLICY_DIR = fileURLToPath(new URL("../../babysit-prs/scripts/", import.meta.url));
+const PIN_HOLDS = "import sys; sys.path.insert(0, sys.argv[1]); import babysit_merge_policy as p; print(str(p.pin_holds(sys.argv[2])).lower())";
+
+export function pinHoldOf(repo, run = spawnSync) {
+  const read = run("python3", ["-c", PIN_HOLDS, POLICY_DIR, repo], { encoding: "utf8" });
+  return read.status === 0 && read.stdout.trim() === "false" ? "false" : "true";
+}
+
 function main() {
   let values;
   try {
@@ -818,12 +826,14 @@ function main() {
         "gate-check": { type: "string", multiple: true },
         "ai-reviewer": { type: "string", multiple: true },
         "missed-blocking-label": { type: "string", default: MISSED_BLOCKING_LABEL },
+        "pin-hold": { type: "string" },
         out: { type: "string" },
       },
     }));
     if (!/^[\w.-]+\/[\w.-]+$/.test(values.repo ?? "") || !values.since || !values["lane-login"]?.length || !values["gate-check"]?.length) {
       throw new PublishError("--repo <owner/name>, --since <ISO>, at least one --lane-login and at least one --gate-check are required");
     }
+    if (![undefined, "true", "false"].includes(values["pin-hold"])) throw new PublishError("--pin-hold is true or false");
   } catch (error) {
     process.stderr.write(`usage: ${error.message}\n`);
     process.exit(2);
@@ -841,6 +851,7 @@ function main() {
       gateChecks: values["gate-check"],
       aiReviewers: values["ai-reviewer"] ?? [],
       missedBlockingLabel: values["missed-blocking-label"],
+      pinHold: (values["pin-hold"] ?? pinHoldOf(values.repo)) === "true",
     });
     if (values.out) publish(values.out, result.events, result.through, now);
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);

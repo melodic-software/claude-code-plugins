@@ -1,5 +1,72 @@
 # Changelog for the PR pipeline convention
 
+## [14.15.1] - 2026-11-30
+
+### Changed
+
+- Every pr-unblock workflow dispatch goes through `sendDispatch` in `dispatch-record.mjs`, which owns the ref, the run-id check, the dispatch log line and the connection-lost retry. A dispatch whose connection broke (`ECONNRESET` or `UND_ERR_SOCKET`) before any answer is sent once more, unless the caller lists a run it already started; before, only the address-feedback round retried. The cleared-thread and stop-clear address-feedback dispatches now check for an unfinished run of that activity on the pull request first. The `fix-marker` dispatch in `refine-event-dispatch.mjs` uses it in place of its own copy. Their `dispatched` log lines now put the upstream run after the `workflow_run_id`.
+
+## [14.15.0] - 2026-11-30
+
+### Added
+
+- merge standards-sync pull requests on ci-status alone
+
+## [14.14.0] - 2026-11-30
+
+### Added
+
+- `lanes.<id>.scans` lists a lane's scan entries, each a source `label`, a `max-open` cap and a one-line `select` rule. `maintenance-scan-architecture` reads it: its one `/improvement:find` run now files `source: improvement-find` candidates from every scan dimension beside the verified `Strong` architecture candidates under `source: architecture-improve`, each entry capped at 5. Its gate counts each entry's open issues and stops `at-cap` only when no entry has room, the prompt offers only the entries with room, and each returned item names its entry's label. `File Findings` caps, dedupes and checks the label per entry, so a missing label stops only its own entry; the security-term drop and the trusted-shape drop still apply to every item. The lane block no longer sets a lane-level `max-open` or `open-label`.
+
+## [14.13.1] - 2026-11-30
+
+### Changed
+
+- `merge.pin-hold` and `merge.verify-approval-lift`, both off by default: ci-status and the merge queue's early check hold no pull request on the lanes App pin, and a trusted approval of the head lifts no pr-verify hold or FAIL, until the switch is true. ci-status logs each hold or lift a switch turned off.
+- `merge.diff-check.path-holds` absent, unreadable or any value but true is off everywhere merge-holds.mjs reads it, an unreadable hold-path or file list included. enable-auto-merge still refuses to arm a pull request whose file list did not read, since the cost hold reads that list.
+
+## [14.13.0] - 2026-11-30
+
+### Changed
+
+- `merge.earlier-fail-supersede` (`latest-pass` by default, or `same-change-carries`) decides whether a newer pr-verify pass at the head clears FAILs at earlier heads of the same change. Under `latest-pass`, pr-verify's newest verdict governs, and ci-status's log carries a `babysit-verify-supersede` line for each clear. `same-change-carries` keeps the earlier carry-forward. The schema, the README's "Verifier verdict" item and the default config carry the key.
+
+## [14.12.0] - 2026-11-30
+
+### Added
+
+- `resolve-threads.mjs` resolves a review lane's thread with a new `cleared` verdict. The lane's newest summary comment at the current head must name the thread's root on a `cleared: <thread root link>` line, read every changed file and report `0 finding(s)`. That holds even for a CRITICAL thread and for a thread our own actors replied in (people on the trusted-actor list, the lanes App, the review bots). A thread whose reviewer text names a `review-threads.lane-cleared.never-clear` term (by default: token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend; `GITHUB_TOKEN` matches `token`) stays open. `review-threads.lane-cleared.resolve: false` restores the old rule. Each cleared resolve is logged with the lane and head.
+- `pr-dispatch-feedback.yml` sends an `address-feedback` round with the new `cleared-head` input when a review run leaves no round to send and an owner PR still has a thread its lane cleared at the head. The round runs only `resolve-feedback-threads`, and only for a thread that rule would resolve; `resolve: false` sends none.
+
+## [14.11.2] - 2026-11-29
+
+### Fixed
+
+- A pr-verify FAIL now takes the pull request out of the merge queue. `pr-verify.yml`'s `wake-pr-merge` job also fires on a `fail` verdict, for a lanes App pull request or a trusted person's, armed, held or a draft, and dispatches `pr-merge.yml` with `-f pr=<n> -f verdict=fail -f head=<sha>`, the head the verdict judged (each judging job's new `judged-head` output). That run's `enable-auto-merge` job dequeues the pull request with the lane token (`dequeue-failed.mjs`, through `leaveQueueOnHold`, reading the queue entry on `GITHUB_TOKEN`) only while it is queued at that head, writes the `hold-label-dequeue` outcome line, and skips the post-merge report and arm steps, so it never arms. `post-verify-notes` no longer tries to dequeue: its `GITHUB_TOKEN` dequeue failed on every queued pull request with `Resource not accessible by integration`. The label, fail comment and notes are unchanged.
+
+## [14.11.1] - 2026-11-29
+
+### Changed
+
+- After a PR Verify verdict or `verify-status` marker, `pr-dispatch-feedback.yml`'s `post-verify-notes` re-runs ci-status as its last steps, after its label changes, running the same `rerun-ci-status.sh`, so the re-run no longer waits for a second runner. The job holds `actions: write` for the re-run and a 25-minute limit. `rerun-ci-status` keeps the review and approval triggers and no longer needs `post-verify-notes`, whose `verdict-pr` and `verdict-head` outputs are gone.
+
+### Fixed
+
+- `pr-unblock-dispatch.yml`'s `fix-ci` stale-stop pass no longer leaves a `fix-ci` failing status for good once one run of the activity started after it. It now follows the `address-feedback` sweep's rule, shared as `staleStopHold`: the head is skipped only while a run since the stop is still going, or once `SWEEP_HEAD_CAP` (3) have finished since it and left it.
+- The lane-stopped comment `report-escalation.sh` posts on a fail route now follows the lane output format: a `### pr-unblock / <activity>` heading, a `Stopped:` verdict line, the reason, head and status bullets, and the retry text and dispatch command in one collapsed block. The marker line and the `- Reason:` and `- Head:` lines its readers match are unchanged.
+
+- pr-review-main runs are titled `PR Review Main #<pr> <head>`, and pr-merge waits for a pending main-run review of the head (`main-review-pending`) instead of escalating its earlier-head CRITICAL count to a person.
+
+## [14.11.0] - 2026-11-29
+
+### Added
+
+- The `work-prototype-issue` lane builds or updates a throwaway prototype on synthetic data when a listed human or intake (the lanes App) sets an issue's Work status to `needs-prototype`. Its no-model gate runs `check-trusted-trigger` with `require-kind: human` and stops a run unless the counted Work status is `needs-prototype` and the issue was written by a listed human or the lanes App with no untrusted-provenance hold, and one round runs per issue at a time, each queued. The model legs (`work-prototype-issue-build.yml`) run sandboxed with no Bash and hold no write token; `Push Prototype` writes the files to the issue's folder on its dossier branch without force, and `Post Comment` links them only after the branch holds them. Nothing deploys a preview.
+
+### Fixed
+
+- `pr-dispatch-feedback.yml`'s stale-stop sweep (`sweepStale`) no longer leaves an `address-feedback` failing status for good once one run of the activity started after it. A run that finished without clearing the stop, such as a `dispatcher-stale` run that ran no model, no longer counts: the sweep skips the head only while a run since the stop is still going, or once `SWEEP_HEAD_CAP` (3) have finished since it and left it. A `feedback-already-addressed` stop written by a round selected before pr-verify passed the head is now cleared by the next sweep, as its route says.
+
 ## [14.10.0] - 2026-11-29
 
 ### Added
@@ -5004,7 +5071,7 @@
 
 ### Fixed
 
-- ci-status fails a ready pull request whose review lane the kill switch stopped (`CLAUDE_LANES_DISABLED`, `CLAUDE_LANES_REPO_DISABLED`, or a lane's own `CLAUDE_REVIEW_DISABLED` or `CLAUDE_SECURITY_REVIEW_DISABLED`), naming the lane: "did not run on <head> (<run>): a kill switch was on when it started. Once it is off, re-run all jobs of <run>; ci-status re-runs when it finishes." Before, a stopped lane passed, so a head pushed while the switch was on could merge with no review. The kill switch pauses review and never waives it; the admin bypass stays the break-glass.
+- ci-status fails a ready pull request whose review lane the kill switch stopped (`CLAUDE_LANES_DISABLED`, `CLAUDE_LANES_REPO_DISABLED`, or a lane's own `CLAUDE_REVIEW_DISABLED` or `CLAUDE_SECURITY_REVIEW_DISABLED`), naming the lane: "did not run on `<head>` (`<run>`): a kill switch was on when it started. Once it is off, re-run all jobs of `<run>`; ci-status re-runs when it finishes." Before, a stopped lane passed, so a head pushed while the switch was on could merge with no review. The kill switch pauses review and never waives it; the admin bypass stays the break-glass.
 - ci-status reads only review runs from this repository's head. A fork's run on the same commit, even the newest, no longer decides a lane, and a pull request whose head is a fork fails as a fork before any run is read.
 
 ## [5.4.0] - 2026-10-24
@@ -6362,7 +6429,7 @@
   verified commit, and `issue.json` gains `resume`; a resumed run that reports `done` with no commit
   of its own opens no PR: the runner checks only the run's own branch, so it goes to a person naming
   the resumed branch. A run that exits non-zero on a funding stop
-  (`api_error_status` 400 with "regain access on <date>", or 401) leaves a `funding` marker, keeps
+  (`api_error_status` 400 with "regain access on `<date>`", or 401) leaves a `funding` marker, keeps
   `agent-ready`, counts toward `limits.limit-stops-per-issue` (not `turn-cap-restarts`), and work-unblock restarts it after
   the date; `lane.json` gains `failed`, `api-error-status` and `error-text`
   ([README, Models](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#models); [pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).

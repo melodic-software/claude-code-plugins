@@ -55,7 +55,7 @@ Give every item exactly one verdict, with the file and line that support it:
   team CLI, a `.claude/commands` file whose job belongs in a skill).
 - **consolidate**: two or more items do the same job; name the one to keep and every caller to
   repoint.
-- **retire**: dead or unused. Evidence: "callers searched: <list>, none found", or something
+- **retire**: dead or unused. Evidence: "callers searched: `<list>`, none found", or something
   broken (an import or file that does not exist). An unused script that still works is retired.
 
 What earns a verdict:
@@ -93,7 +93,7 @@ is not, do the part this skill can, say the plugin is not enabled and print
 ## Next
 
 - A consolidate or migrate verdict that builds or extends a CLI: /developer-experience:build-cli.
-- A retire verdict to justify first: /overengineering:justify <artifact>.
+- A retire verdict to justify first: /overengineering:justify `<artifact>`.
 
 ## Related
 

@@ -1,0 +1,15 @@
+HTTP/2.0 200 OK
+Cache-Control: private, max-age=60, s-maxage=60
+Content-Type: application/json; charset=utf-8
+Date: Mon, 30 Nov 2026 01:51:53 GMT
+Etag: W/"626de9432eb05917cc80491657bd2349089b1d0aee5f9ff172410ba9ccd14193"
+Link: <https://api.github.com/repositories/1296269/branches?per_page=2&page=2>; rel="next", <https://api.github.com/repositories/1296269/branches?per_page=2&page=2>; rel="last"
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 3772
+X-Ratelimit-Reset: 1796004108
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 1228
+
+[{"name":"master","commit":{"sha":"7fd1a60b01f91b314f59955a4e4d4e80d8edf11d","url":"https://api.github.com/repos/octocat/Hello-World/commits/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d"},"protected":false},{"name":"octocat-patch-1","commit":{"sha":"b1b3f9723831141a31a1a7252a213e216ea76e56","url":"https://api.github.com/repos/octocat/Hello-World/commits/b1b3f9723831141a31a1a7252a213e216ea76e56"},"protected":false}]

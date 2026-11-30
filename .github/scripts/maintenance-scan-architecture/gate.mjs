@@ -4,15 +4,18 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { LANE, SOURCE_LABEL } from "./lane.mjs";
+import { countOpen } from "../../actions/check-kill-switch/lane-gate.mjs";
+import { budgetedClient } from "../lib/github-rest.mjs";
+import { LANE, readScans, scansOf } from "./lane.mjs";
 
 export const WORKFLOW = `${LANE}.yml`;
 export const SCAN_DONE_JOB = "Scan";
 const PROMPT_TEMPLATE = fileURLToPath(new URL("./prompt.md", import.meta.url));
 
-export function decide({ readsConfined, lastScan, merges }) {
+export function decide({ readsConfined, lastScan, merges, rooms = [] }) {
   if (!readsConfined) return "reads-unconfined";
   if (lastScan !== null && merges === 0) return "no-merges";
+  if (!rooms.some((room) => room > 0)) return "at-cap";
   return lastScan === null ? "first-scan" : "due";
 }
 
@@ -29,7 +32,7 @@ export function mergesSince(root, scan) {
 const REASONS = {
   "lane-off": `the lane is off (lanes.${LANE}.enabled in docs/conventions/pr-pipeline.yaml)`,
   "reads-unconfined": "READS_CONFINED is not true, which the gate step sets only while every model leg blocks reads outside the checkout (run-claude-cli block-outside-reads), so no leg starts",
-  "at-cap": `the open \`${SOURCE_LABEL}\` issues are at or above lanes.${LANE}.max-open`,
+  "at-cap": `every scan entry's open issues are at or above its max-open (lanes.${LANE}.scans)`,
   "not-due": `fewer days than lanes.${LANE}.every-days passed since the last scan`,
   "no-merges": "nothing merged to main since the last scan",
   "first-scan": "no earlier scan was found",
@@ -49,22 +52,47 @@ function lastScanOf(value) {
   return scan;
 }
 
-export function gate({ root, env }) {
-  if (!env.MAX_OPEN) throw new Error(`lanes.${LANE}.max-open is unset; this lane files under a cap, so it never scans without one`);
-  const cap = count("MAX_OPEN", env.MAX_OPEN);
-  const open = count("OPEN", env.OPEN);
+export async function readScanConfig({ basePath, standardsDir }) {
+  const { configFromBase } = await import("../../actions/resolve-config/resolve-config.mjs");
+  return scansOf(configFromBase({ BASE_PATH: basePath, STANDARDS_DIR: standardsDir }).lanes?.[LANE]);
+}
+
+export async function countScans({ scans, call, repository, log = console.log }) {
+  const counted = [];
+  for (const scan of scans) {
+    if (scan.cap === 0) {
+      counted.push({ ...scan, open: null, room: 0 });
+      continue;
+    }
+    try {
+      const open = await countOpen(call, repository, scan.label, scan.cap);
+      counted.push({ ...scan, open, room: Math.max(0, scan.cap - open) });
+    } catch (error) {
+      log(`::warning::the open \`${scan.label}\` issues were not counted (${String(error?.message ?? error).split("\n")[0]}); that entry files nothing this run`);
+      counted.push({ ...scan, open: null, room: 0 });
+    }
+  }
+  return counted;
+}
+
+export async function gate({ root, env, scans, call, log }) {
   const lastScan = lastScanOf(env.LAST_RUN);
   const settings = { enabled: env.LANE_ENABLED === "true", everyDays: count("EVERY_DAYS", env.EVERY_DAYS), force: env.EVENT_NAME === "workflow_dispatch" && env.FORCE === "true" };
   const readsConfined = env.READS_CONFINED === "true";
   const merges = readsConfined && lastScan !== null ? mergesSince(root, lastScan) : null;
-  const reason = decide({ readsConfined, lastScan, merges });
+  const unread = scans.map((scan) => ({ ...scan, open: null, room: 0 }));
+  const counts = readsConfined && !(lastScan !== null && merges === 0) ? await countScans({ scans, call, repository: env.REPOSITORY, log }) : unread;
+  const reason = decide({ readsConfined, lastScan, merges, rooms: counts.map((scan) => scan.room) });
   const run = reason === "first-scan" || reason === "due";
-  return { run, reason, room: run ? cap - open : 0, ...settings, open, cap, lastScan, merges };
+  return { run, reason, scans: run ? counts : counts.map((scan) => ({ ...scan, room: 0 })), ...settings, lastScan, merges };
 }
 
-export function promptText(room) {
-  if (!Number.isSafeInteger(room) || room < 1) throw new Error(`room ${JSON.stringify(room)} is not a positive integer`);
-  return readFileSync(PROMPT_TEMPLATE, "utf8").replaceAll("ROOM", String(room)).replaceAll("SOURCE_LABEL", SOURCE_LABEL);
+export function promptText(scans) {
+  const open = readScans(JSON.stringify(scans)).filter((scan) => scan.room > 0);
+  if (open.length === 0) throw new Error("no scan entry has room, so there is nothing to prompt for");
+  const entries = open.map((scan) => `  - \`${scan.label}\`: at most ${scan.room} item(s); ${scan.select}.`).join("\n");
+  const runCap = open.reduce((sum, scan) => sum + scan.room, 0);
+  return readFileSync(PROMPT_TEMPLATE, "utf8").replace("SCAN_ENTRIES", () => entries).replace("RUN_CAP", String(runCap));
 }
 
 const MODEL_TOOLS = fileURLToPath(new URL("./model-tools.json", import.meta.url));
@@ -98,24 +126,27 @@ export function stagedGrants(stage, plugins = readdirSync(join(stage, "plugins")
 
 const multiline = (name, lines) => `${name}<<TOOLS_EOF\n${lines.join("\n")}\nTOOLS_EOF\n`;
 
+const openOf = (scans) => scans.map((scan) => `\`${scan.label}\` ${scan.open ?? "not read"} of ${scan.cap}`).join(", ");
+
 export function statusLine(result) {
   const merges = result.merges ?? "n/a";
-  const open = result.open ?? "n/a";
   const forced = result.force ? ", forced" : "";
-  return `${result.run ? "scan" : "stop"} ${result.reason}: ${explain(result.reason)} (open ${open} of cap ${result.cap} from lanes.${LANE}.max-open, every ${result.everyDays} day(s), merges since the last scan ${merges}${forced})`;
+  return `${result.run ? "scan" : "stop"} ${result.reason}: ${explain(result.reason)} (open issues ${openOf(result.scans)} from lanes.${LANE}.scans, every ${result.everyDays} day(s), merges since the last scan ${merges}${forced})`;
 }
 
 export function gateSummary(result) {
   const verdict = result.run ? `Started a scan (${result.reason}): ${explain(result.reason)}.` : `Stopped (${result.reason}): ${explain(result.reason)}.`;
   const bullets = [
-    `open \`${SOURCE_LABEL}\` issues: ${result.open ?? "not read"} of cap ${result.cap} (lanes.${LANE}.max-open)`,
+    `open issues per scan entry: ${openOf(result.scans)} (lanes.${LANE}.scans max-open)`,
     `cadence: every ${result.everyDays} day(s); merges since the last scan: ${result.merges ?? "not read"}`,
     ...(result.force ? ["forced by the dispatch input, which skips only the lane-off and not-due stops"] : []),
   ];
   return `### ${LANE} / gate\n\n${verdict}\n\n${bullets.map((bullet) => `- ${bullet}`).join("\n")}\n`;
 }
 
-export async function main(argv, env) {
+const scansOutput = (scans) => JSON.stringify(scans.map(({ label, cap, room, select }) => ({ label, cap, room, select })));
+
+export async function main(argv, env, { call = budgetedClient(env, { budget: Number(env.CALL_BUDGET ?? 20) }) } = {}) {
   const [command] = argv;
   if (command === "prompt") {
     const grants = stagedGrants(env.STAGE);
@@ -123,7 +154,7 @@ export async function main(argv, env) {
       for (const grant of grants) console.log(`::error::${grant} widens what the unattended scan may run; the stage refuses it`);
       return 1;
     }
-    writeFileSync(env.PROMPT_FILE, promptText(Number(env.ROOM)));
+    writeFileSync(env.PROMPT_FILE, promptText(readScans(env.SCANS)));
     const { allowed, disallowed } = modelTools(env.GITHUB_WORKSPACE);
     appendFileSync(env.GITHUB_OUTPUT, multiline("allowed-tools", allowed) + multiline("disallowed-tools", disallowed));
     return 0;
@@ -132,14 +163,15 @@ export async function main(argv, env) {
     console.error("usage: gate.mjs gate | prompt");
     return 2;
   }
-  const result = gate({ root: env.BASE_DIR, env });
+  const scans = await readScanConfig({ basePath: env.BASE_DIR, standardsDir: env.STANDARDS_DIR });
+  const result = await gate({ root: env.BASE_DIR, env, scans, call });
   const line = statusLine(result);
   console.log(`::group::gate result: ${result.run ? "scan" : `stop ${result.reason}`}`);
   console.log(JSON.stringify(result, null, 2));
   console.log("::endgroup::");
   console.log(`::notice::${line}`);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, gateSummary(result));
-  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `run=${result.run}\nreason=${result.reason}\nroom=${result.room}\ncap=${result.cap}\nenabled=${result.enabled}\n`);
+  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `run=${result.run}\nreason=${result.reason}\nscans=${scansOutput(result.scans)}\nenabled=${result.enabled}\n`);
   return 0;
 }
 

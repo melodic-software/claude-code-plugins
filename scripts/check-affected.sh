@@ -108,12 +108,6 @@ if ((uncommitted)); then
   done < <(git ls-files -z --modified --others --exclude-standard)
   if ((${#paths[@]})); then
     printf '%s\0' "${paths[@]}" | git add -A --pathspec-from-file=- --pathspec-file-nul || exit 2
-    if [[ ${CHECK_AFFECTED_SCRIPT_EXEC_BIT:-} == 1 ]]; then
-      for f in "${paths[@]}"; do
-        [[ -f "$f" && ! -L "$f" ]] || continue
-        if [[ "$f" == *.sh || "$(head -c 2 -- "$f")" == '#!' ]]; then git update-index --chmod=+x -- "$f" || exit 2; fi
-      done
-    fi
   fi
   tree="$(git write-tree)" || exit 2
   if [[ "$tree" == "$(git rev-parse "HEAD^{tree}")" ]]; then
@@ -235,9 +229,10 @@ if ((${#changed[@]})) && ! git diff --quiet HEAD -- "${changed[@]}"; then
   exit 0
 fi
 
-declare -a md=() sh=() py=() shebang=() plugins=()
+declare -a md=() sh=() py=() plugins=()
 skill_touched=0
 drift_touched=0
+org_tokens_touched=0
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
     *.md) md+=("$f") ;;
@@ -245,7 +240,6 @@ for f in ${changed[@]+"${changed[@]}"}; do
     *.py) py+=("$f") ;;
     *) ;;
   esac
-  [[ -f "$f" && "$(head -c 2 "$f")" == '#!' ]] && shebang+=("$f")
 done
 while IFS= read -r f; do
   case "$f" in
@@ -255,8 +249,10 @@ while IFS= read -r f; do
       [[ -d "plugins/$p" && " ${plugins[*]-} " != *" $p "* ]] && plugins+=("$p")
       [[ "$f" == plugins/*/skills/* ]] && skill_touched=1
       drift_touched=1
+      org_tokens_touched=1
       ;;
     scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh) drift_touched=1 ;;
+    scripts/org-repo-tokens-allow.tsv | scripts/check-org-repo-tokens.sh) org_tokens_touched=1 ;;
     *) ;;
   esac
 done <<<"$all_raw"
@@ -325,18 +321,6 @@ fi
 
 run_check shell-portability "scripts/check-shell-portability.sh $merge_base" \
   "$tools/scripts/check-shell-portability.sh" "$merge_base"
-
-exec_bit() {
-  local f mode bad=0
-  for f in ${shebang[@]+"${shebang[@]}"}; do
-    mode="$(git ls-files -s -- "$f" | cut -d' ' -f1)"
-    [[ -z "$mode" || "$mode" == 100755 ]] && continue
-    echo "$f starts with #! but is $mode in the index; run: git update-index --chmod=+x $f"
-    bad=1
-  done
-  return "$bad"
-}
-run_check exec-bit "git ls-files -s -- <file> for each changed #! file" exec_bit
 
 frag() {
   "$tools/scripts/check-changelog-fragments.sh" --check &&
@@ -630,6 +614,13 @@ if ((drift_touched)); then
     "$tools/scripts/check-cross-plugin-source-drift.sh" --check
 else
   skip cross-plugin-source-drift "no plugin file, drift script or registry changed"
+fi
+
+if ((org_tokens_touched)); then
+  run_check org-repo-tokens "scripts/check-org-repo-tokens.sh --check" \
+    "$tools/scripts/check-org-repo-tokens.sh" --check
+else
+  skip org-repo-tokens "no plugin file, org-repo-tokens script or allow file changed"
 fi
 
 run_check plugin-imports "scripts/check-plugin-imports.sh" \

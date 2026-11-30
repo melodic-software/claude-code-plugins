@@ -369,6 +369,18 @@ activities:
     effect: mutate-tracker
     gating: advisory
     reads-untrusted: true
+  push-prototype-branch:
+    script: .github/scripts/work-prototype-issue/publish.mjs
+    args: push
+    effect: mutate-branch
+    gating: advisory
+    reads-untrusted: true
+  post-prototype-comment:
+    script: .github/scripts/work-prototype-issue/publish.mjs
+    args: comment
+    effect: publish-artifact
+    gating: advisory
+    reads-untrusted: true
 
 lanes:
   work-resolve-issue:
@@ -466,8 +478,13 @@ lanes:
     stage: maintenance
     enabled: true
     every-days: 1
-    max-open: 5
-    open-label: "source: architecture-improve"
+    scans:
+      - label: "source: architecture-improve"
+        max-open: 5
+        select: 'the candidates find''s "Architecture candidates" step marks may be filed, `recommendation: Strong` with `signal-verified: true` under a `standard` or `strict` verification level'
+      - label: "source: improvement-find"
+        max-open: 5
+        select: "every other candidate, from any scan dimension, that find's unattended filing flow would file under `source: improvement-find`"
     slots:
       - activity: file-architecture-findings
   maintenance-audit-lane-runs:
@@ -497,6 +514,12 @@ lanes:
     stage: verify
   pr-verify:
     stage: verify
+  work-prototype-issue:
+    stage: build
+    slots:
+      - activity: push-prototype-branch
+      - activity: post-prototype-comment
+        needs: [push-prototype-branch]
 
 models:
   profiles:
@@ -714,6 +737,9 @@ adoption:
 
 review-threads:
   reviewer-ids: [199175422, 62310815]
+  lane-cleared:
+    resolve: true
+    never-clear: [token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend]
 
 attended:
   classes:
@@ -777,11 +803,15 @@ merge:
   agent-identity: melodic-automation-lanes[bot]
   trust-path-hold-apps:
     - trust-path-hold-off[bot]
+  untrusted-removal-bot-hold: true
   report-only: false
   full-run-cap-bypass: true
   eval-split-release: true
   lane-prs: native
   baseline-file: docs/upstream/claude-code-native-surfaces.min.json
+  synced-copy:
+    apps: [300666570]
+    branch: chore/standards-sync
   refire-skip-branches: [release/plugins]
   require-verifier-verdict: true
   max-in-flight: 11
@@ -805,9 +835,12 @@ merge:
     max-minutes: 0
     max-skips: 3
   max-verify-fails: 3
+  earlier-fail-supersede: latest-pass
   verify-cap-attempts: 1
   quarantine-days: 7
   verify-authors: lane-or-owner
+  pin-hold: false
+  verify-approval-lift: false
   dependabot:
     mode: enforce
     majors: review
@@ -858,6 +891,8 @@ merge:
       - glob: ".github/scripts/pr-merge/merge-holds.mjs"
         class: trust
       - glob: ".github/scripts/pr-merge/enable-auto-merge.mjs"
+        class: trust
+      - glob: ".github/scripts/pr-merge/dequeue-failed.mjs"
         class: trust
       - glob: ".github/scripts/lib/lane-vocabulary.mjs"
         class: trust
@@ -984,6 +1019,20 @@ merge:
       - glob: ".github/scripts/maintenance-scan-architecture/prepare-working-tree.sh"
         class: enforcement
       - glob: ".github/scripts/maintenance-scan-architecture/prompt.md"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/gate.mjs"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/lane.mjs"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/model-tools.json"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/prepare-working-tree.sh"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/prompt.md"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/prototype.schema.json"
+        class: enforcement
+      - glob: ".github/scripts/work-prototype-issue/publish.mjs"
         class: enforcement
       - glob: "plugins/improvement/lib/state-key.sh"
         class: enforcement
@@ -1169,6 +1218,10 @@ merge:
       - glob: ".github/workflows/release-publish-plugins.yml"
         class: gate
       - glob: ".github/workflows/upstream-apply-changelog.yml"
+        class: gate
+      - glob: ".github/workflows/work-prototype-issue-build.yml"
+        class: gate
+      - glob: ".github/workflows/work-prototype-issue.yml"
         class: gate
       - glob: ".github/workflows/work-resolve-issue.yml"
         class: gate

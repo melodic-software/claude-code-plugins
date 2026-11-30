@@ -5,7 +5,7 @@ ORG=melodic-software
 OWN_REPO=claude-code-plugins
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
-ROOT="${ORG_REPO_TOKENS_ROOT:-$SCRIPT_DIR/..}"
+ROOT="${ORG_REPO_TOKENS_ROOT:-${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}}"
 case "${1-}" in
   "" | --check) ;;
   *)

@@ -65,7 +65,11 @@ and unless `--no-events` or `MONITOR_POLL_EVENTS=0` is set), the script attaches
 `gh event listen` stream before the initial poll, wakes immediately on PR events (coalescing bursts
 into one conditional poll pass and running the review-thread read immediately on a submitted review),
 and runs a safety poll every `--safety-interval` seconds (default 600, clamped up to `--interval`
-when larger) for conversation-tab comments and commit statuses. When `gh event` is absent, returns
+when larger) for conversation-tab comments and commit statuses. The stream passes the event types
+`GH_PR_EVENT_TYPES` in [`lib/gh.sh`](../../../../lib/gh.sh) defines, the one set for every
+`gh event listen` on a pull request: `gh` reuses a subscription only for the same resource and
+event types (`gh event listen --help`), so a second set opens a second subscription on the PR and
+counts against the account's subscription limit. `SOURCE_CONTROL_PR_EVENT_TYPES` replaces the set. When `gh event` is absent, returns
 an error, fails to attach, or exits mid-watch, the script falls back silently to `--interval`
 (default 90) polling; raise `--interval <seconds>` only when the
 [API budget](../README.md#api-budget) arithmetic says so. `--once` exits 0 after the first poll that emits

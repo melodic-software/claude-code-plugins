@@ -238,7 +238,8 @@ a call.
   written. A call one of these reads keeps the gate's verdict, since the denial may have decided
   that grader's result.
 - **What the record lists**: for each counted call, the run, its arm, the tool, its target as the
-  gate's denial line prints it (redacted), and that no grader of its case reads it. Report beside
+  gate's denial line prints it (redacted), and that no grader of its case reads it. The verdict
+  line, all CI keeps, names each call's arm (`with-arm Glob ...`). Report beside
   the score how many runs carried a counted denial.
 - **Why**: a denial no grader reads is not scored as a failure itself, while leaving its run out
   keeps only the runs that happened not to make the refused call, such as a self-check or a read

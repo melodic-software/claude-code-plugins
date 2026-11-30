@@ -3,6 +3,12 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.5] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
 ## [3.2.4] - 2026-11-29
 
 ### Changed
@@ -1408,7 +1414,7 @@ Two consumer-visible default changes (lesson format, topic-workspace location). 
   userConfig (`off`, `on-request`, `always`, `above-threshold`) tunes how
   often a quiz is offered, never whether the merge is blocked. A
   `recall <query>` action answers "what did we do
-  on <ticket>" from a retained report library first, git/tracker
+  on `<ticket>`" from a retained report library first, git/tracker
   archaeology second. Reports are keyed on repo identity and stored under
   `${CLAUDE_PLUGIN_DATA}` (or the new `report_library_dir` userConfig),
   never in the consuming repo's tree.

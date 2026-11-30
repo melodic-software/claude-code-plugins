@@ -984,7 +984,9 @@ export function decide(pull, { bot, humanGated, holdPaths = null, pathHolds = tr
   if (stopped !== null && !unconverged) {
     return { action: armed ? "disarm" : "none", reason: unblockHold(detail.unblockStops, stoodOpen(detail, bot, pull.headRefOid)), clears: "lane" };
   }
-  const pathHeld = pathHoldKind(detail.files, holdPaths, pathHolds);
+  const pathHeld = pathHolds === false && !Array.isArray(detail.files)
+    ? { kind: "unread", reason: "its changed files could not all be read" }
+    : pathHoldKind(detail.files, holdPaths, pathHolds);
   if (pathHeld !== null && pathHeld.kind !== "hold-path") {
     return { action: armed ? "disarm" : "none", reason: pathHeld.reason, clears: "lane" };
   }

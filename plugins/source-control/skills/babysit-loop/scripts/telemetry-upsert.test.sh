@@ -10,6 +10,7 @@ type -P jq >/dev/null 2>&1 || {
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+export SOURCE_CONTROL_GH=gh
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'STUB'
 #!/usr/bin/env bash

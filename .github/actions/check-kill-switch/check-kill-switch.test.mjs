@@ -588,6 +588,8 @@ const GATES = {
   "maintenance-reconcile-lost-runs.yml": { reconcile: "start" },
   "maintenance-scan-architecture.yml": { gate: "start", "file-findings": "switch" },
   "maintenance-scan-architecture-find-leg.yml": { leg: "switch" },
+  "work-prototype-issue.yml": { gate: "start", "push-prototype": "switch", "post-comment": "switch" },
+  "work-prototype-issue-build.yml": { "build-prototype": "switch", "build-prototype-subscription": "switch", "build-prototype-fallback": "switch" },
   "maintenance-tidy-code-upkeep.yml": { "select-areas": "start", "sweep-areas": "switch", "sweep-areas-subscription": "switch", "sweep-areas-fallback": "switch", "push-branches": "switch", publish: "switch" },
   "post-merge-file-demotion-issues.yml": { "report-red-main": "switch" },
   "post-merge-test-mutation.yml": { "check-range": "start" },
@@ -626,7 +628,7 @@ const GATES = {
 };
 
 const DEFER_INPUTS = {
-  "pr-merge.yml": /^ {10}defer: \$\{\{ inputs\.pr && 'true' \|\| 'false' \}\}$/m,
+  "pr-merge.yml": /^ {10}defer: \$\{\{ inputs\.pr && inputs\.verdict != 'fail' && 'true' \|\| 'false' \}\}$/m,
   "pr-review-hosted.yml": /^ {10}defer: "true"$/m,
   "pr-review-security-hosted.yml": /^ {10}defer: "true"$/m,
   "pr-verify.yml": /^ {10}defer: "true"$/m,

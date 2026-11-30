@@ -222,12 +222,14 @@ one line per check, detail lines indented under it:
 
 The last line is `verdict: VALID` or `verdict: INVALID` with its reasons. A
 FAIL, or a check that could not run (UNCHECKED), makes the run INVALID; a WARN
-does not. A permission-denials FAIL names the calls it counted, each its tool
-and its target (a path, a command or the denied hosts), on one line: the target
+does not. A permission-denials FAIL names the calls it counted, each its arm,
+its tool and its target (a path, a command or the denied hosts; a Glob with a
+path names its path and pattern), on one line
+(with-arm Glob `<path> <pattern>`): the target
 redacted by the plugin's vendored gitleaks redactor (scripts/redact.py), its
 whitespace collapsed and cut to TARGET_CHARS, a call repeated across runs named
-once with its count, at most DENIED_SHOWN of them; with no redactor loaded, or
-one failing closed, it names the tools only. The line before it counts the runs that ran Bash, decides nothing,
+once per arm with its count, at most DENIED_SHOWN of them; with no redactor loaded, or
+one failing closed, it names each arm and tool only. The line before it counts the runs that ran Bash, decides nothing,
 and names no case, command or trace text, so it may be published:
 `bash ran: with <a> of <b>, without <c> of <d>[, unknown <n>][, absent tool <m>]`.
 A run ran Bash when a Bash call got a tool_result that is neither a permission
@@ -1990,6 +1992,9 @@ def denials(run):
         name, tool_input = call or calls.get(use_id, (None, {}))
         path = next((tool_input[k] for k in TARGET_KEYS if k in tool_input), None)
         target = path if path is not None else next(iter(tool_input.values()), "")
+        pattern = tool_input.get(GLOB_PATTERN)
+        if name == GLOB_TOOL and isinstance(path, str) and isinstance(pattern, str):
+            target = "%s %s" % (path, pattern)
         if name == BASH_TOOL:
             paths = bash_paths(tool_input.get(BASH_COMMAND))
         elif path is None and name == GLOB_TOOL:
@@ -2913,7 +2918,7 @@ def load_redactor(path=REDACT_PY):
 
 def named_calls(found, redactor):
     counts = {}
-    for d in found:
+    for arm, d in found:
         name, target = d[4]
         if name == "network-outbound":
             name, target = BASH_TOOL, "network-outbound " + ", ".join(target)
@@ -2922,7 +2927,9 @@ def named_calls(found, redactor):
             if not isinstance(target, str):
                 target = json.dumps(target, sort_keys=True)
         text = shown_text(target, redactor)
-        call = "%s `%s`" % (name or "tool", text) if text else name or "tool"
+        call = "%s-arm %s" % (arm, name or "tool")
+        if text:
+            call += " `%s`" % text
         counts[call] = counts.get(call, 0) + 1
     shown = [c if n == 1 else "%s x%d" % (c, n) for c, n in counts.items()]
     if len(shown) > DENIED_SHOWN:
@@ -3227,7 +3234,9 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
     if failed:
         reason = "%s in the traces: %s" % (
             plural(sum(len(found[r]) for r in failed), "permission denial"),
-            named_calls([d for r in failed for d in found[r]], load_redactor()),
+            named_calls(
+                [(r.arm, d) for r in failed for d in found[r]], load_redactor()
+            ),
         )
         if warned:
             reason += " (warnings only, not counted: case %s)" % ", ".join(warned_cases)

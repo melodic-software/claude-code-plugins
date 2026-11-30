@@ -332,51 +332,40 @@ seeds a fixture writes that name and reads nothing.
 
 A same-repo `edited` (without `changes.base`), `labeled`, or `unlabeled` event
 runs `ci` as contract-only: every lane job is gated off and `ci-status` reads
-the `ci-lanes` commit status on the head SHA, with no carry-forward wait
-(`yield-wait-seconds: '600'` on the `report-ci-status` composite, which fixes
-`yield-to-full-run: 'true'` and `carry-forward-wait-seconds: '0'`). It
-passes only when the newest status the Actions bot wrote is `success`.
+the `ci-lanes` commit status on the head SHA, with no wait: the
+`report-ci-status` composite fixes `yield-to-full-run: 'true'` and
+`carry-forward-wait-seconds: '0'`, and the workflow leaves `yield-wait-seconds`
+at its `0` default. It passes only when the newest status the Actions bot wrote
+is `success`.
 
-A contract-only run waits only on a full run in flight on its SHA:
+A contract-only run yields to a full run in flight on its SHA:
 
 1. The composite lists this workflow's in-flight runs on the SHA first. A
    sibling whose only non-skipped job is `ci-status` (contract-only) does not
    count, and neither does the attempt of the full run that already wrote
    `ci-lanes=success`.
-2. A full run in flight supersedes the contract-only run, which holds with its
-   `ci-status` check run in progress: no conclusion, so no red. A job that runs
-   always ends in a conclusion, and `neutral` and `skipped` pass a required
-   check, so holding is the one way not to fail without passing. An older green
-   `ci-status` on the SHA does not stand alone meanwhile, as it would if this
-   run posted nothing: while the newer run is in progress the check is not
-   satisfied. GitHub's docs do not state that rule;
+2. A full run in flight supersedes the contract-only run, which fails at once
+   with `superseded by full run <url>`. The merge state is `BLOCKED` while that
+   red is the newest `ci-status`, as it is while a newer run is in progress; the
+   full run's own `ci-status` check run is newer once it starts and decides the
+   gate. GitHub's docs do not state that rule;
    [the probe record](#contract-only-ci-status-probe-record) measured it.
-3. When the full run completes or records a verdict, the contract-only run lists
-   and reads again. It passes only on a `success` created at or after that
-   run's start, and is red on anything else: a full run cancelled during the
-   hold leaves an older `success` that must not pass. The full run does not wait
-   for it: a holding run reads the `success` itself.
-4. At the 600 s ceiling, reached only when a label flips early in a run that
-   long, the run fails with `superseded by full run <url>`. The full run's
-   own `ci-status` check run is newer and decides the gate, and after recording
-   `success` it re-runs that red run (`rerun-contract-only-siblings`,
-   `actions: write`). The re-run keeps its event, reads `success` and replaces
-   the red check run within seconds.
+3. After recording `success`, the full run waits up to `rerun-wait-seconds`
+   (90 s) for any contract-only sibling still in flight, then re-runs the red
+   ones (`rerun-contract-only-siblings`, `actions: write`). The re-run keeps its
+   event, reads `success` and replaces the red check run within seconds.
 
-An earlier failed step (an invalid title, a `do-not-merge` label) and a draft do
-not hold, because such a run cannot pass: that red lands at once and is the
-intended answer. `Require both review lanes on this head` runs after the
-aggregate for this reason: before it, a review still running failed the job in
-the window a yield happens, and the run never reached the hold. On `merge_group` nothing is contract-only, so the queue never
-holds.
+A contract-only run does not hold, in progress, for the full run: a full run
+takes 21 to 39 minutes, so a held run still ended red at any ceiling that fits
+its job and only kept a runner busy. On `merge_group` nothing is contract-only.
 
 **Operator remedy.** When a contract-only `ci-status` is still red after the
 full run finished:
 
 - If `ci-lanes` on that SHA is `success` and the pull-request contract passes
   (valid title, no `do-not-merge` label), re-run the red contract-only `ci`
-  run. This covers a contract-only run that was still in progress when the full
-  run listed its siblings. The composite logs
+  run. This covers a contract-only run still in flight when the full run's
+  `rerun-wait-seconds` ran out. The composite logs
   `Carried forward: ci-lanes is success`, passes, and the re-run replaces the
   red check run. Pushing a new commit is not needed.
 - If the title is invalid or `do-not-merge` is applied, the contract check

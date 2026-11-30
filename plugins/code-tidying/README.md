@@ -228,7 +228,19 @@ is `necessary`. Under `explanatory` (and `strict`, `balanced`, `conservative`) t
 run.
 
 A comment is a comment token of the pygments lexer for the file's name in any letter case (`.jsonc`
-read as JSON, `.psd1` as PowerShell), or for an extensionless script, its shebang. The lint judges
+read as JSON, `.psd1` as PowerShell, `.csproj`, `.props` and `.targets` as XML), or for an
+extensionless script, its shebang. A `.tmpl` file is read as the file it renders to: the suffix
+dropped and the [chezmoi source prefixes](https://www.chezmoi.io/reference/source-state-attributes/)
+mapped (`dot_` to a leading dot; `create_`, `encrypted_`, `private_`, `executable_`, `readonly_`,
+`empty_`, `modify_`, `symlink_`, `run_`, `once_`, `onchange_`, `before_` and `after_` dropped;
+`literal_` dropped and the mapping stopped), with each `{{ }}` action blanked to spaces so lines
+and columns hold; an action that renders a value next to a character ends in `_`, so
+`value={{ .v }}#x` holds no comment. A shebang counts on its first non-blank line and on the first
+line of each block branch (`{{ if }}`, `{{ else }}` and the like) that can open the render, meaning
+no text outside a nested block rendered before it; the opening-header rules apply after each such
+shebang. A `modify_` template is a script, read by its shebang alone, and a `symlink_`
+template holds a link target, so it gets no verdict. Any other template gets a verdict only when that file is one the lint judges (the rule below):
+`README.md.tmpl`, `config.json.tmpl` and `dot_zshrc.tmpl` get none, as their targets get none. The lint judges
 files whose extension `scripts/code-extensions.txt` lists and extensionless files whose first line
 matches `scripts/code-shebang.ere` (an sh, bash, dash, zsh, node or python3 shebang), skips a file
 whose first 10 lines hold a line matching `scripts/generated-marker.ere`, and judges only the lines
@@ -242,7 +254,7 @@ end of the line, before punctuation or `this file`, `this copy`, `by hand`, `man
 below` is judged. Under
 `necessary` these pass:
 
-1. A shebang on line 1, an encoding cookie on line 1 or 2.
+1. A shebang on line 1 (a template's first rendered line), an encoding cookie on line 1 or 2.
 2. A tool directive: lint, type-checker, coverage and scanner pragmas, editor modelines, region
    markers.
 3. A comment run with a license or copyright cue.

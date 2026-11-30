@@ -127,9 +127,9 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
         self.assertIn(
             "verdict: INVALID (scaffold scripts unchecked in 4 cases; 3 permission"
-            " denials in the traces: Read"
+            " denials in the traces: with-arm Read"
             " `/tmp/eval-r2/plugins/evals/skills/methodology/reference/grading.md` x2,"
-            " Read `/tmp/eval-r2/plugins/evals/skills/methodology/reference/success-criteria.md`;"
+            " with-arm Read `/tmp/eval-r2/plugins/evals/skills/methodology/reference/success-criteria.md`;"
             " the skill did not fire in 1 with-arm run of a should-trigger case)",
             proc.stdout,
         )
@@ -1824,8 +1824,13 @@ class RunValidityTest(unittest.TestCase):
         )
         where = "  case measurable-criterion, with-arm run 1: "
         self.assertIn(where + "Grep /p/validate-cases.py (", proc.stdout)
-        self.assertIn(where + "Glob /usr (", proc.stdout)
+        self.assertIn(where + "Glob /usr **/package.json (", proc.stdout)
         self.assertIn(where + "Read /p/reference/ci.md (", proc.stdout)
+        self.assertIn(
+            "permission denials in the traces: with-arm Grep `/p/validate-cases.py`,"
+            " with-arm Glob `/usr **/package.json`, with-arm Read `/p/reference/ci.md`",
+            proc.stdout,
+        )
 
     def denied_second_run(
         self,
@@ -2146,7 +2151,7 @@ class RunValidityTest(unittest.TestCase):
             "check permission denials: FAIL (2 denials in 2 runs", proc.stdout
         )
         self.assertIn(
-            "1 permission denial in the traces: Grep `/tmp/claude-eval-x` (warnings"
+            "1 permission denial in the traces: with-arm Grep `/tmp/claude-eval-x` (warnings"
             " only, not counted: case measurable-criterion)",
             proc.stdout.splitlines()[-1],
         )
@@ -2200,10 +2205,10 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_denial_in_every_run_of_both_arms_is_a_warning(self):
         for tool_input, target in (
-            (self.USER_RUNG, "~/.claude/standards"),
+            (self.USER_RUNG, "~/.claude/standards **/*.md"),
             (
                 {"pattern": "*.md", "path": "/srv/eval-home/.claude/standards"},
-                "/srv/eval-home/.claude/standards",
+                "/srv/eval-home/.claude/standards *.md",
             ),
             ({"pattern": "~/.claude/standards/*.md"}, "~/.claude/standards/*.md"),
             (
@@ -2235,6 +2240,17 @@ class RunValidityTest(unittest.TestCase):
             proc = self.denied_glob(with_input, without_input)
             self.assertVerdict(proc, "INVALID", 1)
             self.assertIn("check permission denials: FAIL", proc.stdout)
+
+    def test_globs_on_one_path_with_different_patterns_are_not_the_same_call(self):
+        other = {"pattern": "*.txt", "path": self.USER_RUNG["path"]}
+        proc = self.denied_glob(self.USER_RUNG, other)
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check permission denials: FAIL", proc.stdout)
+        self.assertIn(
+            "with-arm Glob `~/.claude/standards **/*.md`,"
+            " without-arm Glob `~/.claude/standards *.txt`",
+            proc.stdout,
+        )
 
     def test_a_skill_denial_in_every_run_of_both_arms_is_a_fail(self):
         skill = {"skill": "evals:methodology"}
@@ -2597,7 +2613,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertDenials(proc, "FAIL")
         self.assertIn(
-            "verdict: INVALID (1 permission denial in the traces: Read `/etc/hosts`)",
+            "verdict: INVALID (1 permission denial in the traces: with-arm Read `/etc/hosts`)",
             proc.stdout,
         )
         self.assertIn(
@@ -2825,7 +2841,7 @@ class RunValidityTest(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertIn(
-            "verdict: INVALID (1 permission denial in the traces: Read `%s`)"
+            "verdict: INVALID (1 permission denial in the traces: with-arm Read `%s`)"
             % module.load_redactor().redact(settings),
             proc.stdout,
         )
@@ -3819,7 +3835,7 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
         self.assertIn(
-            "1 permission denial in the traces: Bash `network-outbound xtomd.com:443`",
+            "1 permission denial in the traces: with-arm Bash `network-outbound xtomd.com:443`",
             proc.stdout.splitlines()[-1],
         )
 
@@ -4591,28 +4607,43 @@ class NamedCallsTest(unittest.TestCase):
         cls.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.module)
 
-    def denial(self, tool, target):
-        return (None, None, tool, "id", (tool, json.dumps(target)), None)
+    def denial(self, tool, target, arm="with"):
+        return arm, (None, None, tool, "id", (tool, json.dumps(target)), None)
 
     def test_the_vendored_redactor_loads_its_rules(self):
         redactor = self.module.load_redactor()
         self.assertIsNotNone(redactor)
         self.assertGreater(redactor.rule_count, 0)
 
-    def test_with_no_redactor_only_the_tools_are_named(self):
+    def test_with_no_redactor_only_the_arms_and_tools_are_named(self):
         self.assertIsNone(self.module.load_redactor(str(HERE / "no-such-redact.py")))
         found = [
             self.denial("Bash", "cat /etc/x"),
             self.denial("Read", "/etc/y"),
             self.denial("Read", "/etc/z"),
         ]
-        self.assertEqual(self.module.named_calls(found, None), "Bash, Read x2")
+        self.assertEqual(
+            self.module.named_calls(found, None), "with-arm Bash, with-arm Read x2"
+        )
+
+    def test_the_same_call_is_named_once_per_arm(self):
+        redactor = self.module.load_redactor()
+        found = [
+            self.denial("Glob", "/r/.base"),
+            self.denial("Glob", "/r/.base", "without"),
+            self.denial("Glob", "/r/.base"),
+        ]
+        self.assertEqual(
+            self.module.named_calls(found, redactor),
+            "with-arm Glob `/r/.base` x2, without-arm Glob `/r/.base`",
+        )
 
     def test_a_target_that_is_not_text_is_named_as_json(self):
         redactor = self.module.load_redactor()
         found = [self.denial("mcp__x__y", {"b": 1, "a": [2]})]
         self.assertEqual(
-            self.module.named_calls(found, redactor), 'mcp__x__y `{"a": [2], "b": 1}`'
+            self.module.named_calls(found, redactor),
+            'with-arm mcp__x__y `{"a": [2], "b": 1}`',
         )
 
 

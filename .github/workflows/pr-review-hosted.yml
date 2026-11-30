@@ -191,6 +191,7 @@ jobs:
         .github/actions/log-api-budget/rate-limits.json
         .github/scripts/pr-merge/merge-holds.mjs
         .github/scripts/pr-merge/enable-auto-merge.mjs
+        .github/scripts/pr-merge/dequeue-failed.mjs
         .github/scripts/lib/lane-vocabulary.mjs
         .github/scripts/pr-merge/superseded.mjs
         .github/scripts/pr-merge/clear-escalations.mjs
@@ -254,6 +255,13 @@ jobs:
         .github/scripts/maintenance-scan-architecture/lane.mjs
         .github/scripts/maintenance-scan-architecture/prepare-working-tree.sh
         .github/scripts/maintenance-scan-architecture/prompt.md
+        .github/scripts/work-prototype-issue/gate.mjs
+        .github/scripts/work-prototype-issue/lane.mjs
+        .github/scripts/work-prototype-issue/model-tools.json
+        .github/scripts/work-prototype-issue/prepare-working-tree.sh
+        .github/scripts/work-prototype-issue/prompt.md
+        .github/scripts/work-prototype-issue/prototype.schema.json
+        .github/scripts/work-prototype-issue/publish.mjs
         plugins/improvement/lib/state-key.sh
         plugins/improvement/scripts/filing-plan.mjs
         plugins/architecture/lib/resolve-convention-home.sh
@@ -340,6 +348,8 @@ jobs:
         .github/workflows/release-generate-dependabot-changelog-fragments.yml
         .github/workflows/release-publish-plugins.yml
         .github/workflows/upstream-apply-changelog.yml
+        .github/workflows/work-prototype-issue-build.yml
+        .github/workflows/work-prototype-issue.yml
         .github/workflows/work-resolve-issue.yml
         .github/workflows/work-unblock.yml
         plugins/review/skills/security-review/**

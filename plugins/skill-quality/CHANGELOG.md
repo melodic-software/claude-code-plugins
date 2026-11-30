@@ -3,6 +3,16 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.4] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+
+### Fixed
+
+- `check-skill.sh` vendor byte-identity check (check 8) no longer fails a change to a dotfile under `vendor/`, such as its `.markdownlint-cli2.jsonc`: dotfiles are local tool config, already outside the content the upstream-sha hash covers.
+
 ## [1.4.3] - 2026-11-29
 
 ### Changed
@@ -2093,7 +2103,7 @@ All notable changes to the `skill-quality` plugin are documented here. Format fo
 - **Check 3 (trigger-keyword preservation), move exception.** A quoted trigger phrase
   dropped from a skill's listing text but present verbatim in a SIBLING skill's
   `description`/`when_to_use` under the same skills root now WARNs ("moved to sibling
-  skill '<name>'") instead of failing, provided the sibling did NOT already carry the
+  skill '`<name>`'") instead of failing, provided the sibling did NOT already carry the
   phrase at the base ref (a phrase it carried all along is coincidental overlap, not a
   move, and still FAILs). Rationale: the check exists to catch listing coverage loss.
   A deliberate trigger partition (a phrase relocating to a new sibling skill in the

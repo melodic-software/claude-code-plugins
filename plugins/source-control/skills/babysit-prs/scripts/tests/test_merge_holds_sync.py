@@ -708,6 +708,57 @@ class TheNativeBaselineIsTheGates(unittest.TestCase):
         self.assertEqual(answers.count(True), 1)
 
 
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class TheSyncedCopyIsTheGates(unittest.TestCase):
+    """pr-verify and ci-status (`syncedCopy`) and the pr-merge lane
+    (`synced_copy`) exempt the same pull requests: a listed Bot's, from the
+    configured branch in the base repository, and none when the key is unset."""
+
+    def test_both_take_the_same_pull_requests(self) -> None:
+        repo = {"full_name": "o/r"}
+        sync = {
+            "user": {"login": "melodic-standards-sync[bot]", "id": 7, "type": "Bot"},
+            "head": {"ref": "chore/standards-sync", "repo": repo},
+            "base": {"repo": repo},
+        }
+        listed = {"apps": [7], "branch": "chore/standards-sync"}
+        cases = [
+            (sync, listed),
+            (sync, {}),
+            (sync, {"apps": [7]}),
+            (sync, {"apps": [7], "branch": ""}),
+            (sync, {"apps": [8], "branch": "chore/standards-sync"}),
+            ({**sync, "user": {**sync["user"], "type": "User"}}, listed),
+            ({**sync, "head": {**sync["head"], "ref": "chore/other"}}, listed),
+            (
+                {**sync, "head": {**sync["head"], "repo": {"full_name": "fork/r"}}},
+                listed,
+            ),
+            ({**sync, "head": {"ref": "chore/standards-sync"}}, listed),
+            ({**sync, "head": {"ref": "chore/standards-sync", "repo": None}}, listed),
+        ]
+        script = (
+            f"const {{ syncedCopy }} = await import({json.dumps(MODULE.as_uri())});"
+            "const cases = JSON.parse(process.argv[1]);"
+            "console.log(JSON.stringify(cases.map(([pull, config]) => syncedCopy(pull, config))));"
+        )
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", script, json.dumps(cases)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        answers = json.loads(proc.stdout)
+        py = [
+            policy.synced_copy(
+                pull, tuple(config.get("apps") or ()), config.get("branch") or None
+            )
+            for pull, config in cases
+        ]
+        self.assertEqual(answers, py)
+        self.assertEqual(answers.count(True), 1)
+
+
 NODE_LIFTERS = """
 import { fromRest, pathLifters } from %s;
 const [cases, humans, head] = JSON.parse(process.argv[1]);
@@ -1839,6 +1890,7 @@ USES = re.compile(r"uses:\s*\./(?:\.base/)?(\.github/actions/[A-Za-z0-9_.-]+)")
 RUNS = re.compile(
     r"(?<![\w./-])(?:\./)?(?:\.base/)?((?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)+[A-Za-z0-9_.-]+\.(?:mjs|js|sh|bash|py))"
 )
+PATHSPEC_MAGIC = re.compile(r":\([a-z,]+\)\S+")
 
 
 def tracked() -> set[str]:
@@ -1866,7 +1918,7 @@ def loaded_closure() -> list[str]:
                     files.add(name)
                     if f.suffix == ".mjs":
                         entries.add(name)
-        for script in RUNS.findall(text):
+        for script in RUNS.findall(PATHSPEC_MAGIC.sub("", text)):
             if script in in_git:
                 files.add(script)
                 if script.endswith(".mjs"):

@@ -3,6 +3,52 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.8.1] - 2026-11-30
+
+### Fixed
+
+- `audit-native-overlap generate` puts bare placeholders such as `<path>` in evidence, reasons and triggers into code spans, so `docs/native-surfaces.md` shows them instead of reading them as raw HTML; the options table escapes `$`.
+
+## [11.8.0] - 2026-11-30
+
+### Added
+
+- Guarded pagination: `gh api --paginate [--slurp]` reads go one page at a time, along `Link` (REST) or `endCursor` (GraphQL), each page with its own conditional request and a cool-down check before it, and print gh's own output shape. More pages than `GHX_PAGE_CAP` (default 100) fail with nothing printed rather than part of the answer. With `--jq`, `--template` or `--silent`, gh's own `--paginate` runs behind the cool-down check and is recorded.
+
+## [11.7.1] - 2026-11-30
+
+### Fixed
+
+- The v0 `gh-calls.log` dual-write puts used, reset and elapsed ms in columns 7 to 9, the order the hub's `limits-export.py` reads by position, instead of remaining, reset and used.
+
+## [11.7.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper logs each call to `gh-calls.v1.log` (a `#gh-calls v1` header, then time, caller, kind, path, status, cache, resource, remaining, reset, used, ms, host and token key), keeps `gh-calls.log` in the hub's ten-column order, answers `gh-reads.sh --budget [resource] [--host H]` from the log with no request, and records the newest installed copy's path in `gh-reads.path`.
+
+## [11.6.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper follows the shared rate-limit rule in `rate-guard.vectors.json`: a primary limit holds only its own pool (core, graphql, search, code_search), a secondary limit or Retry-After holds every pool, a repeated secondary limit doubles its last hold, a GraphQL refusal in a 200 body counts, a 5xx with Retry-After holds as a server error, and a hold file that does not parse stops reads (exit 75) until it is an hour old. Holds now live in one `cooldown-<pool>` file per pool; each hold is also written to the single `cooldown` file older copies read, and a hold an older copy writes there still holds. New `--gate` and `--record` flags let another gh-compatible CLI apply the same holds (ADR 0143).
+
+## [11.5.0] - 2026-11-29
+
+### Changed
+
+- `/harness-ops:known-issues check-all` reads GitHub through the shared gh seam (`lib/gh.sh`): with `SOURCE_CONTROL_GH=reads` each lookup is logged, conditional and held by the machine-wide rate-limit cool-down, and a held lookup (exit 75) stops the run with every remaining row marked `RATE_LIMITED`, as a rate-limit answer already did. Unset, it runs plain `gh` as before.
+
+## [11.4.10] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+### Fixed
+
+- **`known-issues`: `check-all.sh` stops at the first rate-limit answer.** It used to log `FETCH_FAILED` and send one more `gh issue view` for every remaining row while the login was limited. Now the first lookup whose `gh` error names a rate limit stops the run's GitHub requests. That row and every later one is written as `RATE_LIMITED`, and the script exits 3. `--help` and the `check-all` action doc describe the new row and exit code. A failure that is not a rate limit still writes `FETCH_FAILED` and moves on to the next row.
+
 ## [11.4.9] - 2026-11-29
 
 ### Fixed
@@ -2226,7 +2272,7 @@ Internal simplification, no behavior change.
 - `lane-launcher.sh` takes `LANES_PLUGIN_TEST_TIMEOUT_S`, a bound for `claude plugin test` alone, so the hung-plugin-test case no longer races the `claude --version` probe on a slow runner. The production bound stays 20 s.
 
 - `/harness-ops:plugins` sync no longer drops an install that moved during the run just because the CLI said it was already current. For each such id the script compares the post-run snapshot with the pre-mutation one: a different version is reported as `Moved during this run:` (a backward one also under `Downgraded:`), feeds the self-update note and the monitor reload advisory, and is split out of the divergence attribution as "moved during this run, cause unattributed". A version that cannot be read stays a no-op and shows as `Not verified:`. The digest gains `moved_during_run[]` and `noop_unverified`.
-- The self-update note reads "<plugin> moved during this run", since this plugin's install can move through a concurrent update as well as the sweep.
+- The self-update note reads "`<plugin>` moved during this run", since this plugin's install can move through a concurrent update as well as the sweep.
 - The sync spec's Concurrency section no longer calls a concurrent move indistinguishable from a no-op, and the skill's report contract and sync-context load rule account for the new row.
 
 - `/harness-ops:plugins` no longer states a marketplace clone depth or the `11 of 74` unverifiable example. The cache-content check and its context records now say the clone is shallow and re-cloned on update, that only installs recorded at a commit inside the clone can be compared, and that most installs read unverifiable after a refresh.

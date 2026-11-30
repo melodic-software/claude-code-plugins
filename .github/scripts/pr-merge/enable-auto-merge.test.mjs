@@ -808,6 +808,10 @@ test("a changed-files list that is unread or capped never reads as an empty diff
   const options = { bot: LANES.login, humanGated: "needs-human", holdPaths: [] };
   assert.equal(decide(pull(1), options, { ...detail(), files: null, filesCapped: false, verify: PASSED }).reason, "its changed files could not all be read");
   assert.equal(decide(pull(1), options, { ...detail(), files: [], filesCapped: true, verify: PASSED }).reason, FILES_CAPPED_REASON);
+  const off = { ...options, pathHolds: false };
+  assert.deepEqual(decide(pull(1), off, { ...detail(), files: null, filesCapped: false, verify: PASSED }),
+    { action: "none", reason: "its changed files could not all be read", clears: "lane" }, "with path holds off an unread list still holds, since the cost hold reads it");
+  assert.deepEqual(decide(pull(1, { autoMergeRequest: { enabledAt: NOW } }), off, { ...detail(), files: null, filesCapped: false, verify: PASSED }).action, "disarm");
 });
 
 test("a refusal a lane clears gets a failing pr-merge/unarmed status once it has stood merge.risk-escalation-minutes at the head, and an arm or a person's refusal a passing one", async () => {
@@ -1986,7 +1990,7 @@ test("merge-holds.mjs holds a changed or renamed-from hold path from the command
     writeFileSync(join(dir, "files"), files.map((row) => JSON.stringify(row)).join("\n"));
     writeFileSync(join(dir, "denied"), JSON.stringify(denied));
     const args = [...["7", "body", "discussion", "files", "denied", "actors"].map((name, index) => (index ? join(dir, name) : name)), head];
-    return spawnSync(process.execPath, [fileURLToPath(new URL("./merge-holds.mjs", import.meta.url)), ...args], { encoding: "utf8" });
+    return spawnSync(process.execPath, [fileURLToPath(new URL("./merge-holds.mjs", import.meta.url)), ...args], { encoding: "utf8", env: { ...process.env, PATH_HOLDS: "true" } });
   };
   assert.equal(cli([["docs/a.md"]], ["docs/held.md"]).status, 0);
   assert.match(cli([[".github/actions/resolve-config/.x.mjs"]], []).stdout, /it changes \.github\/actions\/resolve-config\/\.x\.mjs, a hold path/);
@@ -3521,7 +3525,7 @@ test("with path holds off, a standing hold-path refusal comes off with no approv
   assert.ok(!cost.notes.some(({ method }) => method === "DELETE"));
 });
 
-test("merge-holds.mjs holds no hold path from the command line with PATH_HOLDS false, and still holds a cost path but no body hold", () => {
+test("merge-holds.mjs holds no hold path from the command line with PATH_HOLDS absent or false, and still holds a cost path but no body hold", () => {
   const dir = tempDir("merge-holds-");
   const head = "0123456789abcdef0123456789abcdef01234567";
   const cli = (files, pathHolds, body = "Closes #1") => {
@@ -3536,15 +3540,15 @@ test("merge-holds.mjs holds no hold path from the command line with PATH_HOLDS f
     return spawnSync(process.execPath, [fileURLToPath(new URL("./merge-holds.mjs", import.meta.url)), ...args], { encoding: "utf8", env });
   };
   const gate = [".github/scripts/pr-merge/clear-escalations.mjs"];
-  const off = cli([gate], "false");
-  assert.equal(off.status, 0, off.stdout);
-  assert.ok(off.stdout.split("\n").includes("#7: no member veto and no hold path."), off.stdout);
-  assert.ok(off.stdout.includes("#7: path holds are off (merge.diff-check.path-holds), so nothing holds it for this: it changes .github/scripts/pr-merge/clear-escalations.mjs, a hold path."), off.stdout);
-  for (const on of [undefined, "true"]) {
-    const held = cli([gate], on);
-    assert.equal(held.status, 1, `PATH_HOLDS ${on}`);
-    assert.match(held.stdout, /it changes \.github\/scripts\/pr-merge\/clear-escalations\.mjs, a hold path/);
+  for (const value of [undefined, "false"]) {
+    const off = cli([gate], value);
+    assert.equal(off.status, 0, off.stdout);
+    assert.ok(off.stdout.split("\n").includes("#7: no member veto and no hold path."), off.stdout);
+    assert.ok(off.stdout.includes("#7: path holds are off (merge.diff-check.path-holds), so nothing holds it for this: it changes .github/scripts/pr-merge/clear-escalations.mjs, a hold path."), off.stdout);
   }
+  const held = cli([gate], "true");
+  assert.equal(held.status, 1, held.stdout);
+  assert.match(held.stdout, /it changes \.github\/scripts\/pr-merge\/clear-escalations\.mjs, a hold path/);
   assert.equal(cli([["infra/main.tf"]], "false").status, 1);
   assert.equal(cli([gate], "false", "Closes #1\n\nHold: wait for the owner").status, 0);
 });

@@ -59,7 +59,7 @@ the last sweep's answers changed no row, there is nothing to sweep and Step 3 st
   choice, not a name the user never saw defined. Its class is `decision`.
 - **Unstated values:** a reference to an existing value (an email address, account,
   subscription, region, secret name, repository) whose literal value appears nowhere in the
-  ledger, as in "alerts to the existing budget's address". Word it "Q<N> relies on <value> but
+  ledger, as in "alerts to the existing budget's address". Word it "`Q<N>` relies on `<value>` but
   never states it". An accepted answer does not settle it: the user accepted a value they never
   saw. Its class is `decision`.
 

@@ -2325,7 +2325,7 @@ const FALLBACK_SECRET = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/(?:intake-triage|pr-review-cli)\.yml@main$/;
 const EVAL_PASS_REUSABLE = "./.github/workflows/maintenance-measure-skill-edit-pass.yml";
 const EVAL_LEG_REUSABLE = "./.github/workflows/pr-run-plugin-evals-leg.yml";
-const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml"]);
+const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml", "./.github/workflows/work-prototype-issue-build.yml"]);
 const FALLBACK_VALUE = `\${{ secrets.${FALLBACK_SECRET} }}`;
 const EVAL_RUN = /^\s*claude plugin eval /m;
 const isEvalLegStep = (step, job) =>
@@ -5559,8 +5559,8 @@ test("scan job: every run job output set after head code must be in its closed s
   }
 });
 
-const CARRIER_HOLDERS = ["upstream-apply-changelog.yml", "maintenance-tidy-code-upkeep.yml", "maintenance-scan-architecture.yml"];
-const CARRIER_SELECT = { "upstream-apply-changelog.yml": "select-release", "maintenance-tidy-code-upkeep.yml": "select-areas", "maintenance-scan-architecture.yml": "gate" };
+const CARRIER_HOLDERS = ["upstream-apply-changelog.yml", "maintenance-tidy-code-upkeep.yml", "maintenance-scan-architecture.yml", "work-prototype-issue.yml"];
+const CARRIER_SELECT = { "upstream-apply-changelog.yml": "select-release", "maintenance-tidy-code-upkeep.yml": "select-areas", "maintenance-scan-architecture.yml": "gate", "work-prototype-issue.yml": "gate" };
 
 test("pr-run-activity-read.yml: the scan-carrier key is passed by name by each read-runner caller, read by the scan job's decode step alone, and its environment is on that job alone", () => {
   const files = workflowFiles();
@@ -6468,17 +6468,20 @@ test("pr-unblock.yml: the select job runs only base code with a read-only token 
   const selectAction = action("select-pr-unblock-activity");
   const feedbackEnv = selectAction.runs.steps.find((s) => s.id === "select-feedback").env;
   for (const sample of [
-    { pass: "1".repeat(40), superseded: "2".repeat(40), earlierFail: `${"3".repeat(40)},${"4".repeat(40)}` },
-    { pass: "", superseded: "", earlierFail: "" },
+    { pass: "1".repeat(40), superseded: "2".repeat(40), earlierFail: `${"3".repeat(40)},${"4".repeat(40)}`, cleared: "" },
+    { pass: "", superseded: "", earlierFail: "", cleared: "5".repeat(40) },
+    { pass: "", superseded: "", earlierFail: "", cleared: "" },
   ]) {
     const packed = evaluate(select.with["verify-heads"], {
       "inputs.verify-pass-head": sample.pass,
       "inputs.verify-superseded-head": sample.superseded,
       "inputs.verify-earlier-fail-heads": sample.earlierFail,
+      "inputs.cleared-head": sample.cleared,
     });
     assert.equal(evaluate(feedbackEnv.VERIFY_PASS_HEAD, { "inputs.verify-heads": packed }), sample.pass);
     assert.equal(evaluate(feedbackEnv.VERIFY_SUPERSEDED_HEAD, { "inputs.verify-heads": packed }), sample.superseded);
     assert.equal(evaluate(feedbackEnv.VERIFY_EARLIER_FAIL_HEADS, { "inputs.verify-heads": packed }), sample.earlierFail);
+    assert.equal(evaluate(feedbackEnv.CLEARED_HEAD, { "inputs.verify-heads": packed }), sample.cleared);
   }
   assert.doesNotMatch(JSON.stringify(selectAction), /secrets\./);
   const slot = selectAction.runs.steps.find((s) => s.id === "slot");
@@ -8666,6 +8669,8 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
     "maintenance-measure-skill-edit.yml:push-branch",
     "maintenance-measure-skill-edit.yml:publish",
     "maintenance-scan-architecture.yml:file-findings",
+    "work-prototype-issue.yml:push-prototype",
+    "work-prototype-issue.yml:post-comment",
   ].sort());
 });
 
@@ -9351,11 +9356,13 @@ test("pr-unblock.yml: resolve-feedback-threads is its own base-only script job a
   assert.deepEqual([job.needs].flat(), ["address-feedback-select", "apply-feedback-patch", "publish-feedback"]);
   const crossed = [...JSON.stringify(job.with).matchAll(/needs\.([\w-]+)\.outputs\.([\w-]+)/g)].map((m) => `${m[1]}.${m[2]}`);
   assert.deepEqual(crossed.sort(), ["address-feedback-select.head-sha", "apply-feedback-patch.pushed-commit"]);
-  const runs = (result, skip) =>
-    evaluate(job.if.replace("!cancelled() && ", ""), {
+  const runs = (result, skip, cleared = "") =>
+    evaluate(job.if.replace("!cancelled()", "true"), {
       "needs.publish-feedback.result": result,
       "needs.publish-feedback.outputs.skip-reason": skip,
       "needs.address-feedback-select.outputs.person-opened": "true",
+      "needs.address-feedback-select.outputs.head-sha": "a".repeat(40),
+      "inputs.cleared-head": cleared,
       "inputs.upstream-relay": "",
     });
   for (const skip of ["", "lane-stopped", "awaiting-human", "finding-stands", "no-model-turn"]) {
@@ -9365,6 +9372,7 @@ test("pr-unblock.yml: resolve-feedback-threads is its own base-only script job a
   for (const skip of ["kill-switch", "superseded-sha", "not-applicable", "pass-only", "disabled-by-config"]) {
     assert.equal(runs("success", skip), false, `not on skip ${skip}`);
   }
+  assert.equal(runs("skipped", "", "a".repeat(40)), true, "a cleared-only round at the head runs it with publish-feedback skipped");
 
   const config = parse(read("../../../docs/conventions/pr-pipeline.yaml"));
   const leaf = config.activities["resolve-feedback-threads"];

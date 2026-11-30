@@ -8,7 +8,7 @@ metadata:
   summary: Full PR lifecycle. Prep, create, monitor CI, address reviews, merge
 ---
 
-**Arguments.** `[prep|create|ready|monitor|comments|ci|merge|reassess|evidence|status|full|…] [--unattended] [args]`. Full set: the Arguments table below. e.g., /pull-request prep, /pull-request create, /pull-request ready, /pull-request monitor, /pull-request comments, /pull-request merge, /pull-request evidence <pr> --evidence <file>, /pull-request media <pr> --manifest <file>, /pull-request status, /pull-request full, /pull-request fetch-logs <pr|run>, /pull-request view <pr> --diff, /pull-request list --head <branch>, /pull-request review-venue
+**Arguments.** `[prep|create|ready|monitor|comments|ci|merge|reassess|evidence|status|full|…] [--unattended] [args]`. Full set: the Arguments table below. e.g., /pull-request prep, /pull-request create, /pull-request ready, /pull-request monitor, /pull-request comments, /pull-request merge, /pull-request evidence `<pr>` --evidence `<file>`, /pull-request media `<pr>` --manifest `<file>`, /pull-request status, /pull-request full, /pull-request fetch-logs <pr|run>, /pull-request view `<pr>` --diff, /pull-request list --head `<branch>`, /pull-request review-venue
 
 ## Repository context. Gather first
 
@@ -296,7 +296,7 @@ later. Where each plugin variable resolves: the plugins reference,
 
 - PR merged, optional review of how the session went: /session-flow:retro.
 - `reassess` returned `rework`: /implementation:implement.
-- A reviewer walkthrough still to build for the `media` action: /review:reviewer-media <pr>.
+- A reviewer walkthrough still to build for the `media` action: /review:reviewer-media `<pr>`.
 
 ## Related
 

@@ -92,6 +92,52 @@ LANE_SOURCE_NAMES = (
 MAIN_REVIEW_WORKFLOW = ".github/workflows/pr-review-main.yml"
 MAIN_REVIEW_PREFIX = "pr-review-main"
 MAIN_REVIEW_SCHEMA = 1
+MAIN_REVIEW_TITLE = "PR Review Main"
+MAIN_REVIEW_PENDING = "main-review-pending"
+REQUIRE_CHECKS_WORKFLOW = ".github/workflows/pr-require-checks.yml"
+
+
+def main_review_title(pr: int, head: str) -> str:
+    """The `run-name` pr-review-main.yml renders for the pull request and
+    head its upstream run names, the shape pr-rate-merge-risk.yml uses."""
+    return f"{MAIN_REVIEW_TITLE} #{pr} {head}"
+
+
+def main_review_pending(head: str, context: Mapping[str, Any] | None) -> bool:
+    """Whether a main-run review of `head` may still come: the head's newest
+    `REQUIRE_CHECKS_WORKFLOW` pull_request run (`context["require_runs"]`),
+    whose completion starts that review, has not completed, or a
+    `MAIN_REVIEW_WORKFLOW` run from the default branch titled
+    `main_review_title` for this pull request and head
+    (`context["review_runs"]`) has not. A listing that did not read is
+    nothing pending."""
+    if not isinstance(context, Mapping):
+        return False
+    pr, branch = context.get("pr"), context.get("branch")
+    listed = {
+        key: runs if isinstance(runs := context.get(key), list | tuple) else ()
+        for key in ("require_runs", "review_runs")
+    }
+    require = [
+        run
+        for run in listed["require_runs"]
+        if isinstance(run, Mapping)
+        and run.get("path") == REQUIRE_CHECKS_WORKFLOW
+        and run.get("event") == "pull_request"
+        and run.get("head_sha") == head
+        and isinstance(run.get("id"), int)
+    ]
+    if require and max(require, key=_run_order).get("status") != "completed":
+        return True
+    return _count(pr) and any(
+        isinstance(run, Mapping)
+        and run.get("path") == MAIN_REVIEW_WORKFLOW
+        and run.get("event") == "workflow_run"
+        and run.get("head_branch") == branch
+        and run.get("display_title") == main_review_title(pr, head)
+        and run.get("status") != "completed"
+        for run in listed["review_runs"]
+    )
 
 
 def main_review_check(lane: str) -> str:
@@ -438,7 +484,11 @@ def _main_lane(
     bound when a counted main-run review created after `after` names the
     pinned head (`_main_bound`) and the recorded counts were read, else unbound as
     `lane-source-changed`, or as `main-review-stop:<reason>` when no verdict
-    binds and the report-review-counts job posted a designed stop on the head. Bound, the security lane's blocking count is the
+    binds and the report-review-counts job posted a designed stop on the head,
+    or as `MAIN_REVIEW_PENDING`, holding no blocking count, when no verdict
+    binds and the head's review may still come (`main_review_pending`): the
+    merge waits for that review rather than going to a person on an earlier
+    head's count. Bound, the security lane's blocking count is the
     most of the main-run reviews' CRITICAL findings at this tree and any its
     pull_request review left open (`_carried_blocking`): a CRITICAL an
     earlier head's main-run review recorded clears once this head's own
@@ -454,6 +504,8 @@ def _main_lane(
     reason = "lane-source-changed"
     if found is None and (stop := _head_stop(lane, context)):
         reason = f"main-review-stop:{stop}"
+    elif found is None and main_review_pending(head, context):
+        return LaneEvidence(lane, False, MAIN_REVIEW_PENDING, None, False, None)
     if lane != SEVERITY_LANE:
         if found is None or recorded is None:
             return _unbound(lane, reason, head, *carried)

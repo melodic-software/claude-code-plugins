@@ -191,6 +191,7 @@ from babysit_gh import (
     gh_json_graphql,
     collect_lane_runs,
     collect_main_review_counts,
+    collect_main_review_pending,
     main_review_critical,
     main_review_stop,
     collect_main_reviews,
@@ -3085,6 +3086,13 @@ def _main_reviews(
             )
             for lane in checks
         },
+        **collect_main_review_pending(
+            repo,
+            head_sha,
+            review_evidence.MAIN_REVIEW_WORKFLOW,
+            review_evidence.REQUIRE_CHECKS_WORKFLOW,
+            read_env,
+        ),
     }
 
 
@@ -3336,6 +3344,14 @@ def score_unattended(
         details["risk"] = {"score": None, "reason": "not-scored:dependabot"}
         return replace(policy, details=details)
     config = inputs["config"]
+    if config is not None and merge_policy.synced_copy(
+        pr, config.synced_copy_apps, config.synced_copy_branch
+    ):
+        details["risk"] = {"score": None, "reason": "not-scored:synced-copy"}
+        details["verify"] = {
+            "detail": verify_evidence.synced_copy_detail(str(config.synced_copy_branch))
+        }
+        return replace(policy, details=details)
     reader: verify_evidence.Reader | None = None
     if (
         inputs.get("authority") == merge_policy.PR_MERGE
@@ -3345,8 +3361,11 @@ def score_unattended(
             repo,
             str(inputs["branch"]),
             max_fails=config.max_verify_fails,
+            earlier_fail_supersede=config.earlier_fail_supersede,
             agent_identity=config.agent_identity,
             baseline_file=config.baseline_file,
+            synced_copy_apps=config.synced_copy_apps,
+            synced_copy_branch=config.synced_copy_branch,
         )
         verdict = reader.evidence(number, str(details["headSha"]), pr, provisional=True)
         details["verify"] = verdict.report()
@@ -3811,6 +3830,7 @@ def close_capped(
         repo,
         branch,
         max_fails=config.max_verify_fails,
+        earlier_fail_supersede=config.earlier_fail_supersede,
         agent_identity=identity,
     )
     return verify_evidence.capped_close(
@@ -4499,8 +4519,11 @@ def unattended_writes(
                     repo,
                     branch,
                     max_fails=config.max_verify_fails,
+                    earlier_fail_supersede=config.earlier_fail_supersede,
                     agent_identity=config.agent_identity,
                     baseline_file=config.baseline_file,
+                    synced_copy_apps=config.synced_copy_apps,
+                    synced_copy_branch=config.synced_copy_branch,
                 )
                 if inputs.get("authority") == merge_policy.PR_MERGE
                 and config is not None

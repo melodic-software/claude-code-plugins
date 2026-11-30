@@ -97,7 +97,7 @@ otherwise the interview goes on from SKILL.md Step 2 with the next round's ready
   slice's self-ignore keeps it out of git history: never write it to the working directory or a
   tracked path.
 - **Optional lifecycle tracking.** When the project binds a work-item tracker (a
-  `/work-items:track`-style seam), offer, never file on your own, an "awaiting answer from <role>"
+  `/work-items:track`-style seam), offer, never file on your own, an "awaiting answer from `<role>`"
   item carrying the document's title and topic only, never the recipient's name or the document
   body. With no tracker bound, the document and its path are the whole deliverable.
 
