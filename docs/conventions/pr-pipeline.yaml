@@ -826,6 +826,7 @@ merge:
     max-minutes: 0
     max-skips: 3
   max-verify-fails: 3
+  earlier-fail-supersede: latest-pass
   verify-cap-attempts: 1
   quarantine-days: 7
   verify-authors: lane-or-owner

@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.0] - 2026-11-30
+
+### Added
+
+- `code-review`, `security-review`: a review that reports 0 findings writes one `cleared: <thread root link>` summary line for each earlier inline finding it re-checked and found no longer applies, so the pr-unblock resolver can resolve that thread.
+
 ## [13.0.11] - 2026-11-30
 
 ### Changed
