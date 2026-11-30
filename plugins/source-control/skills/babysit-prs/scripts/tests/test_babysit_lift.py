@@ -438,6 +438,21 @@ class CloseLifted(unittest.TestCase):
             self.assertEqual(lift.close_lifted(REPO, IDENTITY), 0)
         self.assertEqual([(w[w.index("-X") + 1]) for w in gh.writes], ["POST"])
 
+    def test_the_read_back_lift_follows_the_pin_hold(self) -> None:
+        for held in (True, False):
+            with self.subTest(pin_hold=held):
+                seen: list[bool] = []
+
+                def lifted(record: Any, human: Any, green: Any, identity: Any) -> None:
+                    seen.append(green.holds_pins())
+
+                with (
+                    mock.patch.object(policy, "pin_holds", return_value=held),
+                    mock.patch.object(policy, "_lift", lifted),
+                ):
+                    self.run_close(Gh({9: REVERT}, []))
+                self.assertEqual(seen, [held])
+
     def test_a_record_that_has_not_lifted_stays_open(self) -> None:
         gh = Gh({9: REVERT}, [])
         self.assertEqual((self.run_close(gh), gh.writes), (0, []))
