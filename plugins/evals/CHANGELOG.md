@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.30.15] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` names a denied Glob call's pattern beside its path (`` with-arm Glob `<path> <pattern>` ``), so the verdict line CI keeps says what the call was looking for, and the same-call-in-both-arms warning now compares the whole Glob call rather than its path alone.
+
 ## [0.30.14] - 2026-11-29
 
 ### Fixed

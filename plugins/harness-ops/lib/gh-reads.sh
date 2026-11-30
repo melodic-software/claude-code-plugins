@@ -3,58 +3,191 @@
 # edit the canonical source, then rerun the script.
 # A 304 replay costs no rate limit:
 # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
+# The cool-down file contract is docs/adr/0143-share-one-cool-down-rule-and-file-contract-for-agent-side-github-reads.md.
 # shellcheck disable=SC2292 # [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
-[ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || exec gh "$@"
+[ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec gh "$@" ;; esac }
 set -u
+
+reads_version=3
+default_s=900 search_s=61 cap_s=3600 max_reset=999999999999
+all_pools='core graphql search code_search'
 
 fieldq() { [[ $1 == query=* ]] && q=${1#query=} && [[ $q == @* && -r ${q#@} ]] && q=$(head -c 400 -- "${q#@}"); }
 inputq() { [[ -r $1 && $(head -c 400 -- "$1") =~ \"query\"[[:space:]]*:[[:space:]]*\"(.*) ]] && q=${BASH_REMATCH[1]}; }
 
-kind=other ep="${1:-} ${2:-}" method=GET xm='' fields=0 paginate=0 inc=0 read=0 pos=() skip='' q=''
-if [[ ${1:-} == api ]]; then
-  for w in "${@:2}"; do
-    if [[ -n $skip ]]; then
-      case $skip in
-        -X) xm=${w^^} ;;
-        -f) fieldq "$w" ;;
-        -i) inputq "$w" ;;
-        *) ;;
+urlpool() {
+  if [[ $1 =~ (^|/)graphql(\?|$) ]]; then
+    up=graphql
+  elif [[ $1 =~ (^|/)search/code([/?]|$) ]]; then
+    up=code_search
+  elif [[ $1 =~ (^|/)search/ ]]; then
+    up=search
+  else up=core; fi
+}
+
+classify() {
+  local xm='' fields=0 skip='' w pos=()
+  kind=other ep="${1:-} ${2:-}" url='' read=0 paginate=0 inc=0 q='' pools='core graphql'
+  if [[ ${1:-} == api ]]; then
+    for w in "${@:2}"; do
+      if [[ -n $skip ]]; then
+        case $skip in
+          -X) xm=${w^^} ;;
+          -f) fieldq "$w" ;;
+          -i) inputq "$w" ;;
+          *) ;;
+        esac
+        skip=''
+        continue
+      fi
+      case $w in
+        -X | --method) skip=-X ;;
+        -f | --raw-field | -F | --field) skip=-f fields=1 ;;
+        --input) skip=-i fields=1 ;;
+        -H | --header | -q | --jq | -t | --template | --cache | -p | --preview | --hostname) skip=x ;;
+        --method=*) xm=${w#--method=} xm=${xm^^} ;;
+        -X?*) xm=${w#-X} xm=${xm^^} ;;
+        --raw-field=* | --field=*) fields=1 && fieldq "${w#*=}" ;;
+        -f?* | -F?*) fields=1 && fieldq "${w:2}" ;;
+        --input=*) fields=1 && inputq "${w#--input=}" ;;
+        --paginate) paginate=1 ;;
+        -i | --include) inc=1 ;;
+        -*) ;;
+        *) pos+=("$w") ;;
       esac
-      skip=''
-      continue
+    done
+    ep=${pos[0]:-?} url=${pos[0]:-}
+    urlpool "$url"
+    pools=$up
+    [[ -z $xm ]] && ((fields)) && xm=POST
+    if [[ $ep == graphql ]]; then
+      kind=graphql
+      [[ $q =~ ^[[:space:]]*(query([^A-Za-z0-9_]|$)|\{) ]] && read=1
+      [[ $q =~ query[[:space:]]+([A-Za-z_][A-Za-z0-9_]*) ]] && ep="graphql:${BASH_REMATCH[1]}"
+    else
+      kind=rest
+      [[ ${xm:-GET} == GET ]] && read=1
     fi
-    case $w in
-      -X | --method) skip=-X ;;
-      -f | --raw-field | -F | --field) skip=-f fields=1 ;;
-      --input) skip=-i fields=1 ;;
-      -H | --header | -q | --jq | -t | --template | --cache | -p | --preview | --hostname) skip=x ;;
-      --method=*) xm=${w#--method=} xm=${xm^^} ;;
-      -X?*) xm=${w#-X} xm=${xm^^} ;;
-      --raw-field=* | --field=*) fields=1 && fieldq "${w#*=}" ;;
-      -f?* | -F?*) fields=1 && fieldq "${w:2}" ;;
-      --input=*) fields=1 && inputq "${w#--input=}" ;;
-      --paginate) paginate=1 ;;
-      -i | --include) inc=1 ;;
-      -*) ;;
-      *) pos+=("$w") ;;
-    esac
-  done
-  ep=${pos[0]:-?}
-  method=${xm:-GET}
-  [[ -z $xm ]] && ((fields)) && method=POST
-  if [[ $ep == graphql ]]; then
-    kind=graphql
-    [[ $q =~ ^[[:space:]]*(query([^A-Za-z0-9_]|$)|\{) ]] && read=1
-    [[ $q =~ query[[:space:]]+([A-Za-z_][A-Za-z0-9_]*) ]] && ep="graphql:${BASH_REMATCH[1]}"
   else
-    kind=rest
-    [[ $method == GET ]] && read=1
+    case "${1:-} ${2:-}" in search\ * | *\ view | *\ list | *\ status | *\ checks | *\ diff) read=1 ;; *) ;; esac
+    case "${1:-}" in pr | issue | search | project | label | repo) kind=graphql url=graphql ;; run | workflow | release | variable | secret | cache) kind=rest ;; *) ;; esac
+    if [[ ${1:-} == search ]]; then
+      url=search/${2:-}
+      urlpool "$url"
+      pools=$up
+    fi
   fi
-else
-  case "${1:-} ${2:-}" in search\ * | *\ view | *\ list | *\ status | *\ checks | *\ diff) read=1 ;; *) ;; esac
-  case "${1:-}" in pr | issue | search | project | label | repo) kind=graphql ;; run | workflow | release | variable | secret | cache) kind=rest ;; *) ;; esac
-fi
-((read)) || exec gh "$@"
+}
+
+hdrs() {
+  IFS=$'\t' read -r status newtag res used reset ra remaining limit < <(tr -d '\r' | awk '
+    NR==1 {st=$2}
+    tolower($1)=="etag:" {sub(/^[^:]*: */, ""); et=$0}
+    tolower($1)=="x-ratelimit-resource:" {rs=$2}
+    tolower($1)=="x-ratelimit-used:" {us=$2}
+    tolower($1)=="x-ratelimit-reset:" {rt=$2}
+    tolower($1)=="retry-after:" {ra=$2}
+    tolower($1)=="x-ratelimit-remaining:" {rm=$2}
+    tolower($1)=="x-ratelimit-limit:" {lm=$2}
+    END {printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d(st), d(et), d(rs), d(us), d(rt), d(ra), d(rm), d(lm)}
+    function d(v) {return v == "" ? "-" : v}')
+  [[ $status =~ ^[0-9]{3}$ ]] || status=''
+  [[ $newtag =~ ^(W/)?\"[!#-~]+\"$ ]] || newtag=''
+  [[ $res =~ ^[a-z_]+$ ]] || res=''
+  [[ $used =~ ^[0-9]+$ ]] || used=''
+  local v
+  for v in reset ra remaining limit; do
+    if [[ ${!v} =~ ^[0-9]{1,12}$ ]]; then printf -v "$v" '%d' "$((10#${!v}))"; else printf -v "$v" ''; fi
+  done
+}
+
+# shellcheck disable=SC2016 # a jq program, expanded by jq
+jqprog='def t: if type == "string" then . elif . == null then "" else tostring end;
+def lim(r): any(.[]; t | test(r; "i"));
+(if type == "object" then . else {} end) as $b
+| [($b.errors | if type == "array" then .[] else empty end) | objects] as $e
+| ([$b.message] + (if $g == 1 then [$e[].message] else [] end)) as $m
+| [($m | lim("rate limit|abuse detection")), ($m | lim("secondary rate limit|abuse detection")),
+   any($e[]; .type == "RATE_LIMITED"), ([$b.message, $e[].message] | lim("rate limit|abuse detection"))]
+| map(if . then 1 else 0 end) | join(" ")'
+
+words() {
+  local w
+  w=$(grep -oiE 'secondary rate limit|rate limit|abuse detection|RATE_LIMITED' "$1" | tr '\n' ' ')
+  [[ ${w,,} =~ rate\ limit|abuse ]] && msg=1 any=1
+  [[ ${w,,} =~ secondary|abuse ]] && sec=1
+  [[ $w == *RATE_LIMITED* ]] && gql=1 any=1
+  return 0
+}
+
+decide() {
+  local url=$1 bf=$2 ef=$3 now=$4 fb=$5 pfb=$6 sfb=${7:-} gq=0 sig=0 msg=0 gql=0 any=0 too=0 f t=-1 tp=-1 ts='' w
+  latched=0 low=0 sec=0 server=0 pool='' until='' src=''
+  [[ $url =~ (^|/)graphql(\?|$) ]] && gq=1
+  [[ -z $status || $status == 403 || $status == 429 ]] || ((gq)) && sig=1
+  [[ $status == 429 ]] && too=1
+  if [[ -s $bf ]] && grep -qiE 'rate limit|abuse detection|RATE_LIMITED' "$bf"; then
+    f=$(jq -r --argjson g "$gq" "$jqprog" "$bf" 2>/dev/null) && [[ $f =~ ^[01]\ [01]\ [01]\ [01]$ ]] &&
+      read -r msg sec gql any <<<"$f"
+  fi
+  [[ -n $ef && -s $ef ]] && words "$ef"
+  ((sig)) || msg=0 sec=0
+  # shellcheck disable=SC2034 # low is the vectors' headroom flag; gh-reads.test.sh reads it
+  [[ -n $limit && -n $remaining ]] && ((limit > 0 && remaining * 10 < limit)) && low=1
+  [[ $remaining == 0 || -n $ra ]] || ((msg || gql || too)) || return 0
+  latched=1
+  if [[ -n $ra ]] || ((sec)) || { ((msg || too)) && [[ $remaining != 0 ]]; }; then
+    pool='*'
+  elif [[ -n $res ]]; then
+    pool=$res
+  else urlpool "$url" && pool=$up; fi
+  [[ -n $ra ]] && t=$((now + ra)) tp=1 ts=retry-after
+  [[ $remaining == 0 && -n $reset ]] && ((tp < 0 || reset > t)) && t=$reset tp=0 ts=x-ratelimit-reset
+  if ((tp >= 0 && t > now)); then
+    until=$t src=$ts
+  else
+    if [[ -n $sfb && ($pool == search || $pool == code_search) ]]; then
+      w=$sfb
+    elif ((tp >= 0 || sec)); then
+      w=$fb
+    else w=$pfb; fi
+    until=$((now + w)) src=fallback
+  fi
+  ((until > max_reset)) && until=$max_reset
+  [[ $status == 5[0-9][0-9] && -n $ra && $remaining != 0 ]] && ((! any && ! gql)) && server=1
+  return 0
+}
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
+
+mode=run
+case ${1:-} in
+  --gate)
+    [[ ${2:-} == -- ]] || { echo 'usage: gh-reads.sh --gate -- <gh argv>' >&2 && exit 2; }
+    mode=gate
+    shift 2
+    ;;
+  --record)
+    in_rc=${2:-} in_err=${3:-} in_h='' in_b=''
+    shift 3 2>/dev/null || set --
+    [[ ${1:-} != -- && $# -gt 0 ]] && in_h=$1 && shift
+    [[ ${1:-} != -- && $# -gt 0 ]] && in_b=$1 && shift
+    [[ $in_rc =~ ^[0-9]{1,3}$ && ${1:-} == -- ]] ||
+      { echo 'usage: gh-reads.sh --record RC ERRFILE [HEADERSFILE] [BODYFILE] -- <gh argv>' >&2 && exit 2; }
+    mode=record
+    shift
+    ;;
+  --budget)
+    mode=budget b_res=core
+    shift
+    [[ -n ${1:-} && $1 != --host ]] && b_res=$1 && shift
+    [[ ${1:-} == --host && -n ${2:-} ]] && GH_HOST=$2 && shift 2
+    [[ $# == 0 && $b_res =~ ^[a-z_]+$ ]] || { echo 'usage: gh-reads.sh --budget [resource] [--host H]' >&2 && exit 2; }
+    ;;
+  *) ;;
+esac
+classify "$@"
+[[ $mode == run ]] && ! ((read)) && exec gh "$@"
+[[ $mode == budget ]] && read=1
 umask 077
 
 host=${GH_HOST:-github.com} hv=''
@@ -76,11 +209,16 @@ host=${host,,}
 host=${host//[^a-z0-9.-]/_}
 unset hv w
 
+bail() {
+  [[ $mode == run ]] && exec gh "$@"
+  [[ $mode == budget ]] && printf '%s remaining=unknown (no writable state folder)\n' "$b_res"
+  exit 0
+}
 st=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}
-[[ -n $st ]] || exec gh "$@"
+[[ -n $st ]] || bail "$@"
 st=$st/source-control
-mkdir -p "$st" 2>/dev/null && [[ -w $st ]] || exec gh "$@"
-log=$st/gh-calls.log cache=$st/gh-etag
+mkdir -p "$st" 2>/dev/null && [[ -w $st ]] || bail "$@"
+log=$st/gh-calls.log v1=$st/gh-calls.v1.log cache=$st/gh-etag
 tag=${GHX_TAG:-untagged}
 tag=${tag//[[:space:]]/_}
 if command -v sha1sum >/dev/null 2>&1; then
@@ -88,23 +226,120 @@ if command -v sha1sum >/dev/null 2>&1; then
 elif command -v shasum >/dev/null 2>&1; then
   key() { shasum -a 1 | cut -c1-40; }
 else key() { return 1; }; fi
-stop=$st/cooldown
-[[ $host == github.com ]] || stop+=-$host
-tok="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-[[ -n $tok ]] && { k=$(printf '%s' "$tok" | key) && stop+=-${k:0:12} || stop+=-env; }
+sfx='' tk=-
+[[ $host == github.com ]] || sfx+=-$host
+case $host in
+  github.com | *.ghe.com | github.localhost) tok="${GH_TOKEN:-${GITHUB_TOKEN:-}}" ;;
+  *) tok="${GH_ENTERPRISE_TOKEN:-${GITHUB_ENTERPRISE_TOKEN:-}}" ;;
+esac
+if [[ -n $tok ]]; then
+  if k=$(printf '%s' "$tok" | key); then tk=${k:0:12}; else tk='env'; fi
+  sfx+=-$tk
+fi
 unset tok k
 
+if [[ $mode == budget ]]; then
+  now=$(date -u +%s)
+  awk -F'\t' -v h="$host" -v t="$tk" -v r="$b_res" -v now="$now" '
+    $1 !~ /^#/ && $12 == h && $13 == t && $7 == r && $8 ~ /^[0-9]+$/ {rem = $8; rst = $9; at = $1}
+    END {
+      if (rem == "") printf "%s remaining=unknown (no logged answer for %s %s)\n", r, h, t
+      else if (rst ~ /^[0-9]+$/ && rst + 0 <= now + 0) printf "%s remaining=unknown (window reset at %s; last %s at %s)\n", r, rst, rem, at
+      else printf "%s remaining=%s reset=%s at=%s\n", r, rem, rst, at
+    }' "$v1" 2>/dev/null || printf '%s remaining=unknown (no call log)\n' "$b_res"
+  exit 0
+fi
+
 logline() {
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$tag" "$kind" "${ep//[[:space:]]/ }" \
-    "$1" "$2" "${3:--}" "${4:--}" "${5:--}" "$6" >>"$log"
+  local -a f
+  local t e=${ep//[[:space:]]/ } i
+  t=$(date -u +%FT%TZ)
+  f=("$t" "$tag" "$kind" "$e" "$1" "$2" "${3:--}" "${4:--}" "${5:--}" "${6:--}")
+  [[ -s $v1 ]] || printf '#gh-calls v1\n' >>"$v1"
+  i=$(printf '%s\t' "${f[@]}" "$7" "$host")
+  printf '%s%s\n' "$i" "$tk" >>"$v1"
+  i=$(printf '%s\t' "${f[@]}")
+  printf '%s\n' "${i%$'\t'}" >>"$log"
 }
 
 now=$(date -u +%s)
-if { read -r until _ <"$stop"; } 2>/dev/null && [[ $until =~ ^[0-9]+$ ]] && ((until > now)); then
-  logline cooldown-skip - - - - 0
-  printf 'gh-reads: GitHub rate limit cool-down for %ss more (until epoch %s, %s); not called\n' \
-    "$((until - now))" "$until" "$stop" >&2
+held=0 heldf='' bad='' files=()
+for p in $pools; do files+=("$st/cooldown-$p$sfx"); done
+files+=("$st/cooldown$sfx")
+[[ $mode == record ]] && files=()
+for f in "${files[@]}"; do
+  [[ -e $f || -L $f ]] || continue
+  line=''
+  [[ -f $f && -r $f ]] && { IFS= read -r line <"$f" || :; }
+  line=${line%$'\r'}
+  if [[ $line =~ ^([0-9]{1,12})(\ .*)?$ ]]; then
+    u=$((10#${BASH_REMATCH[1]}))
+    [[ $f == "$st/cooldown$sfx" && $line == *\ *\ * ]] && continue
+    ((u > held)) && held=$u heldf=$f
+  elif [[ -z $(find "$f" -maxdepth 0 -mmin +$((cap_s / 60)) 2>/dev/null) ]]; then
+    bad=$f
+  fi
+done
+if [[ -n $bad ]] || ((held > now)); then
+  logline cooldown-skip - - - - - 0
+  if [[ -n $bad ]]; then
+    printf 'gh-reads: GitHub rate limit cool-down file %s does not read as "<epoch> <tag>"; not called until it is fixed, removed or %ss old\n' "$bad" "$cap_s" >&2
+  else
+    printf 'gh-reads: GitHub rate limit cool-down for %ss more (until epoch %s, %s); not called\n' "$((held - now))" "$held" "$heldf" >&2
+  fi
   exit 75
+fi
+[[ $mode == gate ]] && exit 0
+unset p f files line u held heldf bad
+
+settle() {
+  local rc=$1 ef=$2 sl set='' secs='' d p ps f t line
+  ((rc == 0)) && ef=''
+  [[ -n $status || -z $ef ]] || status=$(grep -oE 'HTTP [0-9]{3}' "$ef" | tail -1 | cut -c6-)
+  [[ -n $status || -n $ef ]] || return 0
+  decide "$url" "$b" "$ef" "$now" "$default_s" "$default_s" "$search_s"
+  ((latched)) || return 0
+  if ((sec)); then
+    sl=$st/secondary-last$sfx
+    { read -r set secs _ <"$sl"; } 2>/dev/null
+    [[ $set =~ ^[0-9]{1,12}$ && $secs =~ ^[0-9]{1,6}$ ]] && set=$((10#$set)) secs=$((10#$secs)) || set=''
+    if [[ -z $set ]] || ((now >= set + secs)); then
+      [[ -n $set ]] && ((now - set - secs <= 3600 && now + 2 * secs > until)) && until=$((now + 2 * secs))
+      (((until - now) > cap_s)) && until=$((now + cap_s))
+      printf '%s %s\n' "$now" "$((until - now))" >"$sl.tmp$$" && mv -f "$sl.tmp$$" "$sl"
+    fi
+  fi
+  (((until - now) > cap_s)) && until=$((now + cap_s))
+  line="$until $tag"
+  ((server)) && line+=_server-error
+  ps=$pool
+  [[ $pool == '*' ]] && ps=$all_pools
+  for p in $ps legacy; do
+    f=$st/cooldown-$p$sfx
+    [[ $p == legacy ]] && f=$st/cooldown$sfx line+=" ${pool/\*/all}"
+    if [[ -L $f ]] && t=$(readlink "$f"); then
+      [[ $t == /* ]] || t=${f%/*}/$t
+      f=$t
+    fi
+    { read -r d _ <"$f"; } 2>/dev/null && d=${d%$'\r'} && [[ $d =~ ^[0-9]{1,12}$ ]] && ((10#$d >= until)) && continue
+    printf '%s\n' "$line" >"$f.tmp$$" && mv -f "$f.tmp$$" "$f"
+  done
+  printf 'gh-reads: GitHub %s pause %ss for a %s (%s pool%s, until epoch %s from %s)\n' \
+    "$([[ $mode == record ]] && echo calls || echo reads)" "$((until - now))" \
+    "$( ((server)) && echo "server error with a Retry-After" || echo "rate limit")" \
+    "$([[ $pool == '*' ]] && echo every || echo "$pool")" "$([[ $pool == '*' ]] && echo s)" "$until" "$src" >&2
+}
+
+if [[ $mode == record ]]; then
+  status='' newtag='' res='' used='' reset='' ra='' remaining='' limit='' b=${in_b:-} latched=0 server=0
+  [[ -n $in_h && -r $in_h ]] && hdrs <"$in_h"
+  ef=''
+  [[ -n $in_err && -r $in_err ]] && ef=$in_err
+  settle "$in_rc" "$ef"
+  s=${status:-$( ((in_rc == 0)) && echo ok || echo "rc$in_rc")}
+  ((latched && in_rc != 0)) && s+=$( ((server)) && echo -server-error || echo -ratelimited)
+  logline "$s" - "$res" "$remaining" "$reset" "$used" -
+  exit 0
 fi
 
 if [[ -z $(find "$st/.upkeep" -mmin -60 2>/dev/null) ]]; then
@@ -119,6 +354,17 @@ if [[ -z $(find "$st/.upkeep" -mmin -60 2>/dev/null) ]]; then
     fi
   fi
   [[ -f $log ]] && (($(wc -l <"$log") > 20000)) && tail -n 10000 "$log" >"$log.tmp$$" && mv "$log.tmp$$" "$log"
+  [[ -f $v1 ]] && (($(wc -l <"$v1") > 20000)) && { printf '#gh-calls v1\n' && tail -n 10000 "$v1"; } >"$v1.tmp$$" && mv "$v1.tmp$$" "$v1"
+  self=${BASH_SOURCE[0]%/*}
+  [[ $self == "${BASH_SOURCE[0]}" ]] && self=.
+  self=$(cd "$self" 2>/dev/null && pwd)/${BASH_SOURCE[0]##*/}
+  rec=''
+  { IFS= read -r rec <"$st/gh-reads.path"; } 2>/dev/null
+  rv=$(grep -m1 -oE '^reads_version=[0-9]+' "$rec" 2>/dev/null)
+  rv=${rv#reads_version=}
+  if [[ $rec != "$self" ]] && ((${rv:-0} < reads_version)); then
+    printf '%s\n' "$self" >"$st/gh-reads.path.tmp$$" && mv -f "$st/gh-reads.path.tmp$$" "$st/gh-reads.path"
+  fi
 fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-reads.XXXXXX") || exec gh "$@"
@@ -141,25 +387,13 @@ gh "${args[@]}" >"$tmp/o" 2>"$tmp/e"
 rc=$?
 ms=-
 [[ -n $t0 ]] && ms=$(((${EPOCHREALTIME/[.,]/} - ${t0/[.,]/}) / 1000))
-status='' res='' used='' reset='' ra='' newtag='' hit=-
+status='' newtag='' res='' used='' reset='' ra='' remaining='' limit='' hit=- b=''
 n=''
 ((parse)) && n=$(awk '/^\r?$/ {print NR; exit}' "$tmp/o")
 if [[ -n $n ]]; then
-  IFS=$'\t' read -r status newtag res used reset ra < <(head -n "$n" "$tmp/o" | tr -d '\r' | awk '
-    NR==1 {st=$2}
-    tolower($1)=="etag:" {sub(/^[^:]*: */, ""); et=$0}
-    tolower($1)=="x-ratelimit-resource:" {rs=$2}
-    tolower($1)=="x-ratelimit-used:" {us=$2}
-    tolower($1)=="x-ratelimit-reset:" {rt=$2}
-    tolower($1)=="retry-after:" {ra=$2}
-    END {printf "%s\t%s\t%s\t%s\t%s\t%s\n", st, (et == "" ? "-" : et), (rs == "" ? "-" : rs), (us == "" ? "-" : us), (rt == "" ? "-" : rt), (ra == "" ? "-" : ra)}')
-  [[ $status =~ ^[0-9]{3}$ ]] || status=''
-  [[ $newtag =~ ^(W/)?\"[!#-~]+\"$ ]] || newtag=''
-  [[ $res =~ ^[a-z_]+$ ]] || res=''
-  [[ $used =~ ^[0-9]+$ ]] || used=''
-  [[ $reset =~ ^[0-9]{1,12}$ ]] || reset=''
-  [[ $ra =~ ^0*([0-9]{1,6})$ ]] && ra=$((10#${BASH_REMATCH[1]})) || ra=''
+  hdrs < <(head -n "$n" "$tmp/o")
   tail -n +"$((n + 1))" "$tmp/o" >"$tmp/b"
+  b=$tmp/b
   if [[ $status == 304 && -s $tmp/c ]]; then
     tail -n +2 "$tmp/c" >"$tmp/b"
     rc=0 hit=hit
@@ -173,27 +407,11 @@ else
   cat "$tmp/o"
 fi
 cat "$tmp/e" >&2
+latched=0 server=0
+settle "$rc" "$tmp/e"
 if [[ -z $status ]]; then
-  if ((rc == 0)); then status=ok; else
-    status=$(grep -oE 'HTTP [0-9]{3}' "$tmp/e" | tail -1 | cut -c6-)
-    status=${status:-rc$rc}
-  fi
+  if ((rc == 0)); then status=ok; else status=rc$rc; fi
 fi
-
-if ((rc != 0)); then
-  s=0
-  if grep -qiE 'rate limit|RATE_LIMITED|abuse detection|HTTP 429' "$tmp/e"; then
-    status+=-ratelimited s=900
-    grep -qiE 'secondary rate limit|abuse detection' "$tmp/e" || { [[ -n $reset ]] && ((reset > now)) && s=$((reset - now + 1)); }
-  fi
-  [[ -n $ra ]] && ((ra > 0)) && s=$ra
-  ((s > 3600)) && s=3600
-  if ((s > 0)); then
-    u=$((now + s))
-    { read -r cur _ <"$stop"; } 2>/dev/null && [[ $cur =~ ^[0-9]+$ ]] && ((cur > u)) && u=$cur
-    printf '%s %s\n' "$u" "$tag" >"$stop.tmp$$" && mv "$stop.tmp$$" "$stop" &&
-      printf 'gh-reads: GitHub reads pause for %ss (cool-down until epoch %s, %s)\n' "$((u - now))" "$u" "$stop" >&2
-  fi
-fi
-logline "$status" "$hit" "$res" "$used" "$reset" "$ms"
+((latched && rc != 0)) && status+=$( ((server)) && echo -server-error || echo -ratelimited)
+logline "$status" "$hit" "$res" "$remaining" "$reset" "$used" "$ms"
 exit "$rc"

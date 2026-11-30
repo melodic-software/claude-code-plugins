@@ -223,8 +223,9 @@ one line per check, detail lines indented under it:
 The last line is `verdict: VALID` or `verdict: INVALID` with its reasons. A
 FAIL, or a check that could not run (UNCHECKED), makes the run INVALID; a WARN
 does not. A permission-denials FAIL names the calls it counted, each its arm,
-its tool and its target (a path, a command or the denied hosts), on one line
-(with-arm Glob `<path>`): the target
+its tool and its target (a path, a command or the denied hosts; a Glob with a
+path names its path and pattern), on one line
+(with-arm Glob `<path> <pattern>`): the target
 redacted by the plugin's vendored gitleaks redactor (scripts/redact.py), its
 whitespace collapsed and cut to TARGET_CHARS, a call repeated across runs named
 once per arm with its count, at most DENIED_SHOWN of them; with no redactor loaded, or
@@ -1991,6 +1992,9 @@ def denials(run):
         name, tool_input = call or calls.get(use_id, (None, {}))
         path = next((tool_input[k] for k in TARGET_KEYS if k in tool_input), None)
         target = path if path is not None else next(iter(tool_input.values()), "")
+        pattern = tool_input.get(GLOB_PATTERN)
+        if name == GLOB_TOOL and isinstance(path, str) and isinstance(pattern, str):
+            target = "%s %s" % (path, pattern)
         if name == BASH_TOOL:
             paths = bash_paths(tool_input.get(BASH_COMMAND))
         elif path is None and name == GLOB_TOOL:

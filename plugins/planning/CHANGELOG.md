@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.3.5] - 2026-11-29
+
+### Fixed
+
+- `/planning:interview` fetches the org standards and guidance indexes as the skill loads when its cache has no copy, so the survey reads them without a separate fetch step it could skip.
+
 ## [7.3.4] - 2026-11-29
 
 ### Changed
