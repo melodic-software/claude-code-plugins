@@ -935,7 +935,7 @@ test("stalled stops: more open PRs than the read covers is a gap naming the true
   assert.ok(!api.calls.some((p) => /\/pulls\?state=open|\/issues\/\d+\/comments/.test(p)));
 });
 
-test("stalled stops: the worst case spends at most 1 + 2 + 40 calls", async () => {
+test("stalled stops: the worst case spends at most 1 + 2 calls plus one read per check name for each of 20 stops", async () => {
   const many = Array.from({ length: 145 }, (_, i) => idle(9000 + i, 1 + (i % 17)));
   const chatter = Array.from({ length: 350 }, (_, i) => ({ id: i, body: "chatter", user: { login: "someone" }, created_at: "2026-10-17T00:00:00Z" }));
   const api = fakeApi([
@@ -946,8 +946,8 @@ test("stalled stops: the worst case spends at most 1 + 2 + 40 calls", async () =
   ]);
   const data = await collect(input(api));
   const checkNameReads = api.calls.filter((p) => /check-runs\?check_name/.test(p)).length;
-  const spent = stalledQueries(api).length + api.calls.filter((p) => /\/pulls\?state=open|\/issues\/\d+\/comments/.test(p)).length + checkNameReads;
-  assert.ok(spent <= 1 + 2 + 40, `${spent} calls`);
+  const spent = stalledQueries(api).length + api.calls.filter((p) => /\/pulls\?state=open|\/issues\/\d+\/comments/.test(p)).length;
+  assert.ok(spent <= 1 + 2, `${spent} calls besides the check-name reads`);
   assert.equal(checkNameReads, 2 * 20, "each judged stop reads the new and the old check name");
   assert.equal(data.stalledStops.length, 20);
 });

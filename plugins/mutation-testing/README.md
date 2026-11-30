@@ -92,7 +92,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `operators` | string | *(none)* | Your operator set for every repository: default (the tool's own defaults) or narrow (statement-block removal plus relational-operator replacement, for a cheaper run). A repository's mutation-testing config overrides it. Unset by default. |
-| `max_mutants` | number<br>*min 1* | *(none)* | Your cap on how many mutants one audit run generates, in every repository. A repository's mutation-testing config overrides it, and the audit's --max flag overrides both. Unset by default, so the effort cap applies. |
+| `max_mutants` | number, *min 1* | *(none)* | Your cap on how many mutants one audit run generates, in every repository. A repository's mutation-testing config overrides it, and the audit's --max flag overrides both. Unset by default, so the effort cap applies. |
 
 ### How to set these
 

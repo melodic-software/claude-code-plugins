@@ -241,7 +241,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `breadth_max` | number<br>*min 0, max 100* | `75` | Percent of tracked files above which a rule's paths: glob is reported over-broad. Default 75. Advisory only, never fails the check gate. Raise it in a repository where one extension legitimately covers most files. |
+| `breadth_max` | number, *min 0, max 100* | `75` | Percent of tracked files above which a rule's paths: glob is reported over-broad. Default 75. Advisory only, never fails the check gate. Raise it in a repository where one extension legitimately covers most files. |
 | `index_max_rows` | number | `40` | Surfaces listed individually in the generated index before the remainder is grouped by directory with a count. Default 40. The index is always-loaded, so this bounds its own cost. |
 
 ### How to set these

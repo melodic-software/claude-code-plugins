@@ -133,7 +133,7 @@ def render(plugin: str, marketplace: str, options: dict) -> str:
         if spec.get("required"):
             bounds.insert(0, "required")
         if bounds:
-            typ = f"{typ}<br>*{', '.join(bounds)}*"
+            typ = f"{typ}, *{', '.join(bounds)}*"
         default = spec.get("default", "")
         default = (
             "*(none)*"

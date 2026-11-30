@@ -3,6 +3,24 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.9.2] - 2026-11-30
+
+### Changed
+
+- Shared `gh-reads.sh` synced where this plugin carries it ([#20261](https://github.com/melodic-software/claude-code-plugins/pull/20261)): internal names say cool-down instead of hold; no behavior change. A correction to the previous entry: `page_cap` takes at most six digits in every layer, environment included, not only in settings files.
+
+## [11.9.1] - 2026-11-30
+
+### Fixed
+
+- The shared GitHub read module's settings files may only lengthen its cool-downs and keep `page_cap` to six digits, and a `log_keep_lines` larger than `log_max_lines` no longer leaves the call log untrimmed.
+
+## [11.9.0] - 2026-11-30
+
+### Added
+
+- The shared GitHub read module carried in `lib/` takes its settings from the `github-access` concern (team, personal and `GHX_<KEY>` layers over the plugin defaults), lists them with `gh-reads.sh --config`, and can point every pool's cool-down at one file through `cooldown_file`.
+
 ## [11.8.2] - 2026-11-30
 
 ### Fixed

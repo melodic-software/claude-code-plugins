@@ -152,7 +152,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `max_cost_usd` | number<br>*min 0* | `5` | Ceiling /evals:plugin-eval passes to the CLI as --max-cost-usd. Raise it for a suite whose estimate exceeds it. What the flag bounds: <https://code.claude.com/docs/en/plugin-evals#command-options> |
+| `max_cost_usd` | number, *min 0* | `5` | Ceiling /evals:plugin-eval passes to the CLI as --max-cost-usd. Raise it for a suite whose estimate exceeds it. What the flag bounds: <https://code.claude.com/docs/en/plugin-evals#command-options> |
 | `unlimited_cost` | boolean | `false` | Drop --max-cost-usd from the invocation so a suite always runs to completion. The estimate is still printed before the run; only the ceiling goes away. |
 | `split_policy` | string | `"train-test"` | How eval cases split when a skill or prompt is tuned against them. train-test (the default) splits train and test as the bundled hillclimb guide does; reporting-only also holds back a split that no keep-or-revert decision or final pick reads, used only to report the result. |
 | `interval_method` | string | `"normal"` | Interval the noise report puts on the count of cases that pass the threshold. normal (the default) uses the normal approximation; wilson uses the Wilson score interval; jeffreys uses the Jeffreys interval. Score intervals and the with-versus-without difference always use normal. |
