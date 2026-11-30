@@ -469,12 +469,18 @@ export const HOLD_SWITCHES = Object.freeze({
   "merge.diff-check.high-path-floor": false,
 });
 
-/** A hold switch is on only when it reads true and off only when it reads false. */
+const YAML_TRUE = new Set(["true", "True", "TRUE"]);
+const YAML_FALSE = new Set(["false", "False", "FALSE"]);
+/**
+ * A hold switch is on only when it reads true and off only when it reads false,
+ * as a boolean or as YAML's core spellings in a string. Quoted or not, the
+ * babysit and merge-guard readers see the same unquoted text.
+ */
 export const switchOn = (value, fallback = false) => {
-  if (value === true || value === "true") {
+  if (value === true || YAML_TRUE.has(value)) {
     return true;
   }
-  return value === false || value === "false" ? false : fallback;
+  return value === false || YAML_FALSE.has(value) ? false : fallback;
 };
 
 /** Each HOLD_SWITCHES key's decided boolean in a parsed pr-pipeline.yaml. */

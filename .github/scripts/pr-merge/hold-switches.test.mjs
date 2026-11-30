@@ -2,7 +2,7 @@
 // test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -19,18 +19,33 @@ const CASES = {
   true: "true",
   "YAML True": "True",
   'quoted "true"': '"true"',
+  'quoted "True"': '"True"',
+  'quoted "TRUE"': '"TRUE"',
   false: "false",
+  'quoted "False"': '"False"',
+  'quoted "FALSE"': '"FALSE"',
   absent: null,
   "a non-boolean string": "maybe",
+  'quoted "tRuE"': '"tRuE"',
   "an unreadable file": UNREADABLE,
 };
-const on = { true: true, "YAML True": true, 'quoted "true"': true, false: false };
+const on = {
+  true: true,
+  "YAML True": true,
+  'quoted "true"': true,
+  'quoted "True"': true,
+  'quoted "TRUE"': true,
+  false: false,
+  'quoted "False"': false,
+  'quoted "FALSE"': false,
+};
+const fallback = (value) => ({ absent: value, "a non-boolean string": value, 'quoted "tRuE"': value, "an unreadable file": value });
 const EXPECTED = {
-  "merge.untrusted-removal-bot-hold": { ...on, absent: true, "a non-boolean string": true, "an unreadable file": true },
-  "merge.pin-hold": { ...on, absent: false, "a non-boolean string": false, "an unreadable file": false },
-  "merge.verify-approval-lift": { ...on, absent: false, "a non-boolean string": false, "an unreadable file": false },
-  "merge.diff-check.path-holds": { ...on, absent: false, "a non-boolean string": false, "an unreadable file": false },
-  "merge.diff-check.high-path-floor": { ...on, absent: false, "a non-boolean string": false, "an unreadable file": false },
+  "merge.untrusted-removal-bot-hold": { ...on, ...fallback(true) },
+  "merge.pin-hold": { ...on, ...fallback(false) },
+  "merge.verify-approval-lift": { ...on, ...fallback(false) },
+  "merge.diff-check.path-holds": { ...on, ...fallback(false) },
+  "merge.diff-check.high-path-floor": { ...on, ...fallback(false) },
 };
 
 function configText(key, value) {
@@ -97,8 +112,8 @@ test("every gate reads each hold switch the same way for true, false, absent, a 
     Object.entries(byCase).map(([name, expected]) => ({ key, name, expected, text: configText(key, CASES[name]) })),
   );
   const python = pythonAnswers(rows.map(({ text }) => text));
-  for (const [key, fallback] of Object.entries(python.table)) {
-    assert.equal(fallback, HOLD_SWITCHES[key], `babysit_merge_policy.py HOLD_SWITCHES ${key} matches merge-holds.mjs`);
+  for (const [key, value] of Object.entries(python.table)) {
+    assert.equal(value, HOLD_SWITCHES[key], `babysit_merge_policy.py HOLD_SWITCHES ${key} matches merge-holds.mjs`);
   }
   rows.forEach(({ key, name, expected, text }, index) => {
     const label = `${key} ${name}`;
@@ -111,4 +126,23 @@ test("every gate reads each hold switch the same way for true, false, absent, a 
     }
   });
   assert.equal(python.pinHoldsUnread, EXPECTED["merge.pin-hold"]["an unreadable file"], "babysit_merge_policy.py pin_holds with the default branch's config unreadable");
+});
+
+test("pr-require-checks.yml reads hold switches only through merge-holds.mjs switches, by keys HOLD_SWITCHES has", () => {
+  const lines = readFileSync(join(ROOT, ".github/workflows/pr-require-checks.yml"), "utf8").split("\n");
+  const leaves = Object.keys(HOLD_SWITCHES).map((key) => key.split(".").at(-1));
+  const yqReads = lines.flatMap((line, index) =>
+    /\byq\b/.test(line) && !line.trimStart().startsWith("#") && leaves.some((leaf) => line.includes(leaf)) ? [`${index + 1}: ${line.trim()}`] : [],
+  );
+  assert.deepEqual(yqReads, [], "no yq expression reads a merge.* hold switch");
+  const lookups = lines.flatMap((line, index) => [...line.matchAll(/\."(merge\.[^"]+)"/g)].map(([, key]) => ({ key, at: index + 1 })));
+  for (const { key, at } of lookups) {
+    assert.ok(key in HOLD_SWITCHES, `line ${at} looks up ${key}, which HOLD_SWITCHES does not have`);
+  }
+  assert.deepEqual(
+    [...new Set(lookups.map(({ key }) => key))].sort(),
+    ["merge.diff-check.path-holds", "merge.pin-hold", "merge.untrusted-removal-bot-hold", "merge.verify-approval-lift"],
+    "the queue rules, the bot-hold step and the lanes hold step each take their switches from switches",
+  );
+  assert.equal(lookups.filter(({ key }) => key === "merge.pin-hold").length, 2, "merge.pin-hold is looked up in the queue rules and the lanes hold step");
 });
