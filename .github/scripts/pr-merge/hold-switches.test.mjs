@@ -1,5 +1,5 @@
 // test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh
-// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml
+// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml plugins/source-control/.claude-plugin/plugin.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
