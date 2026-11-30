@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/capabilities.json plugins/work-items/tools/work-item-tracker/adapters/github/release.sh
-# test-scope: .github/workflows/pr-run-activity-read.yml .github/actions/request-lane-token/action.yml scripts/ci-deps/package.json plugins/work-items/tools/work-item-tracker/adapters/github/claim.sh plugins/work-items/tools/work-item-tracker/work-item-tracker.sh docs/conventions/work-items.yaml .github/workflows/work-resolve-issue.yml .github/workflows/pr-run-activity-write.yml
+# test-scope: .github/workflows/pr-run-activity-read.yml .github/actions/request-lane-token/action.yml scripts/ci-deps/package.json plugins/work-items/tools/work-item-tracker/adapters/github/claim.sh plugins/work-items/tools/work-item-tracker/work-item-tracker.sh docs/conventions/work-items.yaml .github/workflows/work-resolve-issue.yml .github/workflows/pr-run-activity-write.yml .github/scripts/pr-run-activity-read/claim-lease.sh
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -76,11 +76,12 @@ CHECK_ONLY="check mode takes no effect, grant, PR number, release, or dispatcher
 url_case "check mode refuses a dispatcher run id" "https://h.example/api/token" "$CHECK_ONLY" 123
 url_case "check mode refuses a release" "https://h.example/api/token" "$CHECK_ONLY" "" 2.1.312
 
-LEASE_STEP="$WORK/lease.sh"
+LEASE_STEP="$ROOT/.github/scripts/pr-run-activity-read/claim-lease.sh"
 GO_STEP="$WORK/go.sh"
-lift "$ROOT/.github/workflows/pr-run-activity-read.yml" \
-  'd.jobs["check-broker"].steps.find((s) => s.name === "Claim the issue with a lane lease")?.run' "$LEASE_STEP" ||
-  fail "check-broker has no 'Claim the issue with a lane lease' step"
+{ lift "$ROOT/.github/workflows/pr-run-activity-read.yml" \
+  'd.jobs["check-broker"].steps.find((s) => s.name === "Claim the issue with a lane lease")?.run' "$WORK/lease-run.sh" &&
+  grep -qx 'bash .base/.github/scripts/pr-run-activity-read/claim-lease.sh' "$WORK/lease-run.sh"; } ||
+  fail "check-broker's 'Claim the issue with a lane lease' step does not run claim-lease.sh"
 lift "$ROOT/.github/workflows/pr-run-activity-read.yml" \
   'd.jobs.run.steps.find((s) => s.id === "go")?.run' "$GO_STEP" ||
   fail "the run job has no go step"
