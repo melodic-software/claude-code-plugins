@@ -123,7 +123,7 @@ the store row.
 
 File through `/work-items:track`, invoked with the Skill tool, when the `work-items` plugin is
 enabled and a tracker binding resolves; never call a provider CLI directly. Otherwise print
-"filing skipped: <reason>; report-only" and stop at the report.
+"filing skipped: `<reason>`; report-only" and stop at the report.
 
 1. **Dedupe by key.** For each item, invoke `/work-items:track search` with the quoted key. A hit
    counts only when its body has a line that, trimmed, is exactly `Drift key: <key>`; a key that

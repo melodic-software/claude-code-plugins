@@ -3,6 +3,12 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.22.18] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
 ## [0.22.17] - 2026-11-29
 
 ### Changed
@@ -1812,7 +1818,7 @@ All notable changes to the `repo-hygiene` plugin are documented here. Format fol
   work no longer goes unseen. Such branches form their own REVIEW class ranked
   above generic stale/orphaned, so the unpushed-commit count is the headline. A
   branch whose upstream is `gone` but that still carries commits not on
-  origin/<default> is held in REVIEW too, rather than offered as a LIKELY-SAFE
+  `origin/<default>` is held in REVIEW too, rather than offered as a LIKELY-SAFE
   deletion candidate that would lose those commits. (#998)
 - **The resolver echoes trailing free text as a `Note:` line.** When a leading
   action token is followed by a question or a live-session constraint (e.g.

@@ -127,7 +127,7 @@ with no `*` (how such a rule matches:
 - **Quote the deciding sentence** of each record the finding's `Mechanics` field names, from the
   record's `quote` column, with this run's result beside it.
 - **Label what was not read.** A finding that relies on an `unverified` or a drifted record is
-  presented labeled "unverified as of <date>": the date the `unverified` line printed, or for a
+  presented labeled "unverified as of `<date>`": the date the `unverified` line printed, or for a
   drifted record its `as_of` in the list. For an `unverified` record the operator still decides.
 - **A finding with no `Mechanics` field** came from an audit that predates the check. Say so when it
   is presented and offer a re-audit. Leave its records unnamed: naming them here would re-judge it.

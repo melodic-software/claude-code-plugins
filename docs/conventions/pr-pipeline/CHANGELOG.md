@@ -1,5 +1,27 @@
 # Changelog for the PR pipeline convention
 
+## [14.16.0] - 2026-11-30
+
+### Changed
+
+- ci-status's merge-queue check for a queued pull request the lanes App did not open holds on the lanes App pin only with `merge.pin-hold: true`, and a trusted approval of the head lifts its pr-verify FAIL hold only with `merge.verify-approval-lift: true`; absent or false, it logs the pin that would have held and the approval that would have lifted.
+- `merge.untrusted-removal-bot-hold`, on unless set false (this repository sets true): false would let a label naming untrusted work, removed from a linked issue by a bot or by a listed person through an App, stop holding a bot-authored pull request in the merge queue. A removal whose actor does not read now always holds. A removal by a person off the trusted-actor list, or by an actor that does not read, still holds, and ci-status logs each bot or App removal that would have held.
+- With `merge.diff-check.path-holds` false, the formatter-only proof needs no trusted approval for a trust-gate path, and a 3000-file list no longer reads the agent App list, commits or push history; true restores both.
+
+- The compare verdict's loss floor is now the post-merge revert's: two runs' worth of a score, 2 divided by the run count, set by the arm with fewer runs when the counts differ (`lossFloor` in `compare-verdict.mjs`). It gates a case's mean-score drop and each grader's pass-rate drop, replacing the fixed 0.15 mean drop and the two-fewer-passing-runs grader drop, so at `runs: 3` a one-run drop (1/3 to 0/3) passes and a two-run drop is a LOSS. The count of graders that cannot show a loss now holds every grader whose before pass rate is under the floor (1/3 at `runs: 3`), not only those at 0. `docs/review/evals.md` states the floor once under "Reading a result" and no longer calls it reported, not gating.
+- A compare whose smaller arm ran a case fewer than 3 times is now VOID, not PASS: at 1 run the floor allows no loss and at 2 runs only a full collapse, so such a run cannot release the eval merge hold.
+- The compare run's pull request comment now follows the lane output format: the `<!-- pr-run-plugin-evals:compare -->` writer marker, a `pr-run-plugin-evals / compare` heading, a verb-first verdict line (`Passed:`, `Failed:` or `Voided:` with the reasons), at most five bullets, and the case table, loss rule and VOID graders in one collapsed `<details>` block. The eval-pair record lines are unchanged and still posted only on a PASS.
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the convention's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [14.15.1] - 2026-11-30
+
+### Changed
+
+- Every pr-unblock workflow dispatch goes through `sendDispatch` in `dispatch-record.mjs`, which owns the ref, the run-id check, the dispatch log line and the connection-lost retry. A dispatch whose connection broke (`ECONNRESET` or `UND_ERR_SOCKET`) before any answer is sent once more, unless the caller lists a run it already started; before, only the address-feedback round retried. The cleared-thread and stop-clear address-feedback dispatches now check for an unfinished run of that activity on the pull request first. The `fix-marker` dispatch in `refine-event-dispatch.mjs` uses it in place of its own copy. Their `dispatched` log lines now put the upstream run after the `workflow_run_id`.
+
 ## [14.15.0] - 2026-11-30
 
 ### Added
@@ -5065,7 +5087,7 @@
 
 ### Fixed
 
-- ci-status fails a ready pull request whose review lane the kill switch stopped (`CLAUDE_LANES_DISABLED`, `CLAUDE_LANES_REPO_DISABLED`, or a lane's own `CLAUDE_REVIEW_DISABLED` or `CLAUDE_SECURITY_REVIEW_DISABLED`), naming the lane: "did not run on <head> (<run>): a kill switch was on when it started. Once it is off, re-run all jobs of <run>; ci-status re-runs when it finishes." Before, a stopped lane passed, so a head pushed while the switch was on could merge with no review. The kill switch pauses review and never waives it; the admin bypass stays the break-glass.
+- ci-status fails a ready pull request whose review lane the kill switch stopped (`CLAUDE_LANES_DISABLED`, `CLAUDE_LANES_REPO_DISABLED`, or a lane's own `CLAUDE_REVIEW_DISABLED` or `CLAUDE_SECURITY_REVIEW_DISABLED`), naming the lane: "did not run on `<head>` (`<run>`): a kill switch was on when it started. Once it is off, re-run all jobs of `<run>`; ci-status re-runs when it finishes." Before, a stopped lane passed, so a head pushed while the switch was on could merge with no review. The kill switch pauses review and never waives it; the admin bypass stays the break-glass.
 - ci-status reads only review runs from this repository's head. A fork's run on the same commit, even the newest, no longer decides a lane, and a pull request whose head is a fork fails as a fork before any run is read.
 
 ## [5.4.0] - 2026-10-24
@@ -6423,7 +6445,7 @@
   verified commit, and `issue.json` gains `resume`; a resumed run that reports `done` with no commit
   of its own opens no PR: the runner checks only the run's own branch, so it goes to a person naming
   the resumed branch. A run that exits non-zero on a funding stop
-  (`api_error_status` 400 with "regain access on <date>", or 401) leaves a `funding` marker, keeps
+  (`api_error_status` 400 with "regain access on `<date>`", or 401) leaves a `funding` marker, keeps
   `agent-ready`, counts toward `limits.limit-stops-per-issue` (not `turn-cap-restarts`), and work-unblock restarts it after
   the date; `lane.json` gains `failed`, `api-error-status` and `error-text`
   ([README, Models](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#models); [pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).

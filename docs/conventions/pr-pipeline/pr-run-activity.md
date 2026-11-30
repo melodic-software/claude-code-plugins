@@ -2534,13 +2534,13 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   A run that wrote no readable outcome file and whose lane record has class `max-turns`, or
   run-claude-cli's leg timeout (class `timeout`, which says "its time ran out" in place of the cap
   and has no `cap=`), is a turn-cap stop: the comment's outcome marker is `<!-- work-resolve-issue outcome=turn-cap cap=<n> run=<run id> -->`
-  and says "turn cap <n> reached" and names the branch. While the turn-cap markers since a person
+  and says "turn cap `<n>` reached" and names the branch. While the turn-cap markers since a person
   listed human last added `agent-ready` are fewer than `limits.turn-cap-restarts`, it keeps `agent-ready` and
   adds no label, and the work-unblock sweep restarts the issue as it does after a limit stop;
   otherwise it takes the `turn-cap-spent` row's route. `lane.json` carries the run's `max-turns` for the cap,
   and the `pipeline/resolve-issue` status reads "Stopped at the turn cap.". A run that exited
   non-zero, wrote no readable outcome file, and whose result carries `api_error_status` 400 with
-  "regain access on <date>" (a spend limit or no credit) or 401 (a disabled key) is a funding
+  "regain access on `<date>`" (a spend limit or no credit) or 401 (a disabled key) is a funding
   stop, whatever its class or turn cap (`lane.json` carries `failed`, `api-error-status` and
   `error-text`, read by the `Read the run's API error` step from the execution file's result
   fields): the comment opens with `<!-- work-resolve-issue outcome=funding resets=<date> run=<run id> -->`

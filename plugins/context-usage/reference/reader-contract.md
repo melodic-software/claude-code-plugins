@@ -655,7 +655,7 @@ an absent or invalid one means its default, so a file without them keeps working
 - `actions.<zone>`: `action` is `none`, `save-state` or `handoff`; `block` reads as `none` with its text dropped, and any other value is ignored. Optional `text`
   replaces the default wording, which names the action. The
   action's sentence appears at that zone's crossing and
-  restatement, never on an approach line, labeled "operator setting for the <zone> zone".
+  restatement, never on an approach line, labeled "operator setting for the `<zone>` zone".
   Default: `none` everywhere.
 - `thresholds`: extra boundaries at a percentage that is not a zone edge (`at_percent`, 0 to
   100), each with an `action` and optional `text`; each fires once per cycle like a zone

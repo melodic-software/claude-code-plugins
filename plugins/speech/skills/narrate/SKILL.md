@@ -81,7 +81,7 @@ so it never goes on the command line: write the text between the markers below t
 file with the Write tool, unchanged, and pass that file. A `--voice openai:<name>` the caller passes
 wins over `openai_voice`.
 
-<instructions>${user_config.openai_instructions}</instructions>
+`<instructions>${user_config.openai_instructions}</instructions>`
 
 The backends, their default voices, the retries, the timeout and the scan are in `narrate.py`'s
 docstring. Besides `narration.wav` and `words.json` the run writes `voice.json`: the backend,

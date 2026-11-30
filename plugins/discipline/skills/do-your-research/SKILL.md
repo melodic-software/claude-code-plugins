@@ -163,7 +163,7 @@ comment-hygiene tool fits those.
 
 ## Next
 
-/discovery:research <question>
+/discovery:research `<question>`
 
 When a claim needs a new multi-source research pass rather than a check of
 what the session already said.

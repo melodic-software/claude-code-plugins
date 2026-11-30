@@ -6,7 +6,7 @@ disable-model-invocation: false
 shell: bash
 ---
 
-**Arguments.** `[extract|analyze|status|resume|continue] [url|slug]`. e.g., /knowledge:course-digest <url>, /knowledge:course-digest extract <url>, /knowledge:course-digest resume <slug>, /knowledge:course-digest status
+**Arguments.** `[extract|analyze|status|resume|continue] [url|slug]`. e.g., /knowledge:course-digest `<url>`, /knowledge:course-digest extract `<url>`, /knowledge:course-digest resume `<slug>`, /knowledge:course-digest status
 
 ## Pre-computed context
 

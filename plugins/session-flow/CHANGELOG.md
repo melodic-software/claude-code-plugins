@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.17.4] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
 ## [10.17.3] - 2026-11-30
 
 ### Fixed
@@ -753,7 +759,7 @@
   deliver now removes the session's away state and then away/ itself
   when it is empty, so the away hooks' shell gate exits before Python
   again in later sessions. A report kept inside the state dir moves to
-  <plugin data>/away-reports/ first, and deliver prints where it lasts.
+  `<plugin data>/away-reports/` first, and deliver prints where it lasts.
 
 ## [9.11.1] - 2026-11-19
 

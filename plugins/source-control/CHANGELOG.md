@@ -3,6 +3,22 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.15.3] - 2026-11-30
+
+### Fixed
+
+- A bare placeholder in the skill text sits in a code span (or, for an anchor, became a heading with the same slug), so it shows when the file renders instead of being read as raw HTML.
+
+## [17.15.2] - 2026-11-30
+
+### Changed
+
+- The pin read-back follows `merge.pin-hold` in `docs/conventions/pr-pipeline.yaml`, read once at the default branch head by `babysit_merge_policy.pin_holds`: absent or false, `babysit_postmerge.py` fails and waits on no merge's lane pin, a read-back demotion record lifts once its pull request merged, and the promotion-evidence publisher counts no pin read-back failure (its `--pin-hold true|false` overrides the read). True, another value or an unreadable config restores each.
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
 ## [17.15.1] - 2026-11-30
 
 ### Fixed

@@ -156,7 +156,7 @@ anywhere but the three sources `provision -Runtime` tries.
 
 ## Next
 
-/gaming:dlss5 assess <game-dir>
+/gaming:dlss5 assess `<game-dir>`
 
 ## Gotchas
 

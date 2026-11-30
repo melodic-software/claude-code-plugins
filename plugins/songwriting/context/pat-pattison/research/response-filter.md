@@ -74,7 +74,7 @@ must be fast or the AI will skip it under load.
 ## §1 Rhyme suggestion filter
 
 **Triggers:** writer asks for "rhymes for X", "near rhymes", "family rhymes",
-"alternatives to <rhyme word>", "what else rhymes with this", or AI is about
+"alternatives to `<rhyme word>`", "what else rhymes with this", or AI is about
 to propose a rhyme partner anywhere in output.
 
 **Reference:** [rhyme-generation.md](rhyme-generation.md),

@@ -535,7 +535,11 @@ class CheckCase(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def check(
-        self, *, now: datetime | None = None, pinned: str | None = HEAD_SHA
+        self,
+        *,
+        now: datetime | None = None,
+        pinned: str | None = HEAD_SHA,
+        pin_hold: bool = True,
     ) -> pm.PostMergeVerdict:
         return pm.check(
             REPO,
@@ -544,6 +548,7 @@ class CheckCase(unittest.TestCase):
             merged_since=SINCE,
             now=now or datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
             pinned_sha=lambda merge: pinned,
+            pin_hold=pin_hold,
         )
 
     def all_green(self) -> None:
@@ -835,6 +840,24 @@ class Verification(CheckCase):
         verdict = self.check(pinned=OTHER_SHA)
         self.assertEqual([f.signal for f in verdict.failures], ["read-back"])
         self.assertFalse(verdict.ok)
+
+    def test_with_pin_holds_off_a_mismatched_pin_fails_nothing(self) -> None:
+        self.gh.merged = [identity_merge()]
+        self.all_green()
+        verdict = self.check(pinned=OTHER_SHA, pin_hold=False)
+        self.assertEqual(verdict.failures, ())
+        self.assertTrue(verdict.merges[0].verified)
+        self.assertEqual(verdict.pins, {})
+
+    def test_with_pin_holds_off_a_missing_pin_past_the_deadline_fails_nothing(
+        self,
+    ) -> None:
+        self.gh.merged = [identity_merge()]
+        self.all_green()
+        verdict = self.check(
+            pinned=None, pin_hold=False, now=datetime(2026, 10, 20, tzinfo=UTC)
+        )
+        self.assertEqual(verdict.failures, ())
 
     def test_dispatch_run_by_another_actor_does_not_verify(self) -> None:
         self.gh.add_runs(

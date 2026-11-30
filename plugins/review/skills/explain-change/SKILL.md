@@ -96,7 +96,7 @@ When `medium` is `hosted`, the page goes to the operator's shared page host thro
 
 The script reads the repository, host and pull request number from the pull request `url` in `facts.json`, and publishes nothing when the file has none. It asks a host other than `github.com` only when this machine is already logged in to that host, and otherwise sends the page private. The script looks up the repository's visibility itself, and gates the built page, whichever layer chose `hosted`: a credential-shaped line refuses the upload, and a repository that is not `PUBLIC` (a failed lookup included), or a machine path or hostname in the page, sends it to the private host. It then runs `pages-publish`, keeps the page's id in a sidecar under the plugin data dir so a rebuild replaces the same page, and deletes the old copy when the page moved between hosts. Never run `pages-publish` yourself for this page.
 
-- Exit 0: say "published to the <visibility> page host", give `url`, and report `old_copy` when present.
+- Exit 0: say "published to the `<visibility>` page host", give `url`, and report `old_copy` when present.
 - Exit 4: say "refused: credential-shaped content", give the path and the `reason`, and keep the file. No layer overrides this.
 - Any other exit, `pages-publish` missing included: keep the page as a file and give the path and the `reason`.
 
@@ -149,7 +149,7 @@ Both can put a page about one pull request on claude.ai, so the two get confused
 ## Next
 
 - The change still needs its review pass: /review:quality-gate pr.
-- Its reviewers should get a walkthrough video: /review:reviewer-media <pr>.
+- Its reviewers should get a walkthrough video: /review:reviewer-media `<pr>`.
 
 ## Related
 

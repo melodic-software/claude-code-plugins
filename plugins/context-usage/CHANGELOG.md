@@ -5,6 +5,12 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.1.13] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
 ## [6.1.12] - 2026-11-29
 
 ### Changed
@@ -2047,7 +2053,7 @@ No plugin change in this release.
   (737 → 552 characters, or 973 → 733 with the dumb-zone addendum appended, same measurement):
   all four semantics survive verbatim where the contract test pins them, namely
   measurement-not-instruction, "Do not volunteer", "operator's call", and the dumb-zone
-  durable-notes rider, and the "crossed from the <previous>" phrasing stays for the
+  durable-notes rider, and the "crossed from the `<previous>`" phrasing stays for the
   partial-write recovery assertion. The evidence-degraded label shortens to
   "dumb (evidence-degraded: this session was compacted)". No behavior change; the two-channel
   contract (menu to operator only, counter-steer to model only) is untouched and the full test

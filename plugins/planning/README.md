@@ -129,7 +129,7 @@ a `**Planned breakage:**` line. A repository sets it for everyone with `scaffold
 
 **`use_emoji_question_markers`.** The anchors are on by default. On the page surface they sit on
 the question title and the Recommendation heading; the terminal line they lead is
-`My recommendation:`. Q<N> numbering stays the functional handle, and persisted artifacts (ledger,
+`My recommendation:`. `Q<N>` numbering stays the functional handle, and persisted artifacts (ledger,
 register, Brief) never carry the emoji. A user instruction against emoji wins over this option, and
 the page is then started with `--emoji-markers false` so it matches the terminal.
 

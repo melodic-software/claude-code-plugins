@@ -109,7 +109,7 @@ and that one line. Do not start a removal run and do not propose exact paths for
 
 ## Next
 
-/disk-hygiene:clean <target-directory>
+/disk-hygiene:clean `<target-directory>`
 
 Run when the findings warrant removal and the user wants it; it takes the same target, not this snapshot.
 

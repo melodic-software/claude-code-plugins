@@ -4,7 +4,7 @@ The evidence spine behind every routing decision this plugin makes. Read it befo
 candidate whose destination turns on *when* content loads, *whether it survives compaction*, or
 *whether a subagent can see it*.
 
-**Citation posture.** A claim marked *(doc MS-<n>)* is one this plugin relies on an official
+**Citation posture.** A claim marked *(doc `MS-<n>`)* is one this plugin relies on an official
 Anthropic page for, and `MS-<n>` names its pointer record: the row in
 [`mechanics-sources.tsv`](mechanics-sources.tsv) holding the section URL, the sentence quoted from
 it that decides the claim, and the date it was read, with the recheck trigger under
@@ -44,7 +44,7 @@ whether a move is safe.
 | Bare nested `AGENTS.md` (no shim), nothing on its path | On read of a file in that subtree, where AGENTS.md support is available *(doc MS-19, MS-20, MS-21, measured 2.1.278)*; the changelog (2.1.290) and the memory page differ on any other trigger *(source conflict, record below)* | Reloads when the subtree is touched again *(inferred from MS-7)* | Yes, on a matching read inside the subagent itself *(measured 2.1.278)* |
 | Skill body | On invocation, then stays for the session *(doc MS-11)* | Invoked body re-injected within a per-skill and a total cap, oldest dropped first *(doc MS-10)*; the skill listing is rebuilt and re-injected on 2.1.304 and later *(doc MS-30)* | An invoked body is not inherited *(doc MS-15)*; one named in the agent's `skills` field is preloaded in full *(doc MS-31)*; any other is discovered and invoked through the Skill tool *(doc MS-32)* |
 
-Each *(doc MS-<n>)* cell is a pointer, not a copy. When a routing decision turns on one, read the
+Each *(doc `MS-<n>`)* cell is a pointer, not a copy. When a routing decision turns on one, read the
 record's quoted sentence at its URL; a page that no longer carries that sentence leaves the cell
 unverified until the record and the cell are refreshed together.
 

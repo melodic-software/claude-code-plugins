@@ -3,6 +3,12 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.5] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
 ## [1.4.4] - 2026-11-29
 
 ### Changed
@@ -2103,7 +2109,7 @@ All notable changes to the `skill-quality` plugin are documented here. Format fo
 - **Check 3 (trigger-keyword preservation), move exception.** A quoted trigger phrase
   dropped from a skill's listing text but present verbatim in a SIBLING skill's
   `description`/`when_to_use` under the same skills root now WARNs ("moved to sibling
-  skill '<name>'") instead of failing, provided the sibling did NOT already carry the
+  skill '`<name>`'") instead of failing, provided the sibling did NOT already carry the
   phrase at the base ref (a phrase it carried all along is coincidental overlap, not a
   move, and still FAILs). Rationale: the check exists to catch listing coverage loss.
   A deliberate trigger partition (a phrase relocating to a new sibling skill in the

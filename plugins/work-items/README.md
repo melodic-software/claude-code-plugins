@@ -208,7 +208,7 @@ posts. A lane that passes `--config-ref <ref>` to triage has the
 file read as committed at that ref, so a branch under triage cannot change the
 bar it is judged by. The repro count is how many independent reproductions a
 bug needs before triage marks it `status: confirmed`. With a window above 0,
-triage posts an "Objection window until <UTC>" comment beside the brief of each
+triage posts an "Objection window until `<UTC>`" comment beside the brief of each
 item it makes autonomous-eligible; the work-loop lane skips the item until the
 window ends and escalates it if a person replies inside the window.
 

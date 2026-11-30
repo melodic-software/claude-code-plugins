@@ -25,7 +25,7 @@ reading") and confirmed it in round 14 (Q53).
    `standard`** (Q15, Q16). It is a planning plugin `userConfig` key
    (`plugins/planning/.claude-plugin/plugin.json`), documented in
    `plugins/planning/reference/config.md` beside `question_pacing`, and resolves through the same
-   layers. A request in the session overrides it: "more Q<N>" prints one question in full, and
+   layers. A request in the session overrides it: "more `Q<N>`" prints one question in full, and
    "full round" prints the round in full.
 2. **The round file is always full.** `round-<N>.md` holds the whole block, `Origin:`, `Basis:`,
    `Checked against:` and the `Source:` quote included. `round.sh show --level <level>` prints the
