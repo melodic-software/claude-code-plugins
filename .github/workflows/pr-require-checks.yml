@@ -5559,6 +5559,7 @@ jobs:
           }
           if ! switches=$(node "$RUNNER_TEMP/merge-holds.mjs" switches "$RUNNER_TEMP/pr-pipeline.json" 2>/dev/null) ||
             ! jq -e 'type == "object"' <<<"$switches" >/dev/null 2>&1; then
+            echo "::warning::the hold config's merge-holds.mjs switches did not decide the hold switches, so merge.diff-check.path-holds, merge.pin-hold and merge.verify-approval-lift read off."
             switches='{}'
           fi
           PATH_HOLDS=$(jq -r '."merge.diff-check.path-holds" == true' <<<"$switches")
