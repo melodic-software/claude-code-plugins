@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.15.0] - 2026-11-30
+
+### Added
+
+- merge standards-sync pull requests on ci-status alone
+
 ## [17.14.0] - 2026-11-30
 
 ### Added
