@@ -410,14 +410,7 @@ CRITICAL candidate, a trust-control widening and a `manifest <field>: flag` line
 manifest summary line then reads `manifest <field>: already posted, <link>`. Post the rest at the
 severity the bar gives it: a different problem on the same lines, a match marked `yes`, and a
 match on an entry with no line anchor (a summary finding is restated each round, with no link to
-the summary comment this review replaces).
-
-**Cleared findings.** In a review that reports 0 findings, give each prior-findings entry from an
-inline review thread that this review re-checked at the head and found no longer applies one
-summary line, `cleared: <entry link>`, with the link exactly as the file gives it, at any severity.
-Write none for an entry this review did not re-check. The pr-unblock resolver resolves the thread
-a line names (`.github/scripts/pr-unblock/resolve-threads.mjs`) unless its finding's reason is one
-it never clears.
+the summary comment this review replaces). **Cleared findings:** a review that reports 0 findings gives each inline-thread entry it re-checked at the head and found no longer applies, at any severity, one summary line `cleared: <entry link>`, the link exactly as the file gives it, and writes none for an entry it did not re-check; the pr-unblock resolver (`.github/scripts/pr-unblock/resolve-threads.mjs`) resolves the thread a line names unless the finding's reason is one it never clears.
 
 **After the first review.** When the prior-findings file says `blocking only: yes`, this lane
 already reviewed an earlier head of the pull request: post only CRITICAL and IMPORTANT findings, a
