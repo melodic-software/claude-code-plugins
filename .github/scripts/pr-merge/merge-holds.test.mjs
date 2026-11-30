@@ -1,3 +1,4 @@
+// test-scope: docs/conventions/work-items.yaml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

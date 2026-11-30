@@ -808,6 +808,10 @@ test("a changed-files list that is unread or capped never reads as an empty diff
   const options = { bot: LANES.login, humanGated: "needs-human", holdPaths: [] };
   assert.equal(decide(pull(1), options, { ...detail(), files: null, filesCapped: false, verify: PASSED }).reason, "its changed files could not all be read");
   assert.equal(decide(pull(1), options, { ...detail(), files: [], filesCapped: true, verify: PASSED }).reason, FILES_CAPPED_REASON);
+  const off = { ...options, pathHolds: false };
+  assert.deepEqual(decide(pull(1), off, { ...detail(), files: null, filesCapped: false, verify: PASSED }),
+    { action: "none", reason: "its changed files could not all be read", clears: "lane" }, "with path holds off an unread list still holds, since the cost hold reads it");
+  assert.deepEqual(decide(pull(1, { autoMergeRequest: { enabledAt: NOW } }), off, { ...detail(), files: null, filesCapped: false, verify: PASSED }).action, "disarm");
 });
 
 test("a refusal a lane clears gets a failing pr-merge/unarmed status once it has stood merge.risk-escalation-minutes at the head, and an arm or a person's refusal a passing one", async () => {
