@@ -1,5 +1,7 @@
 {
-  // reader: render.test.sh asserts the fixture's raw `<lane>` is escaped in the rendered page:
-  // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/playbooks/skills/repo-sweep/scripts/render.test.sh#L70
-  "ignores": ["**"]
+  "config": {
+    // reader: render.test.sh asserts the fixture's raw `<lane>` is escaped in the rendered page:
+    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/playbooks/skills/repo-sweep/scripts/render.test.sh#L70
+    "MD033": false
+  }
 }

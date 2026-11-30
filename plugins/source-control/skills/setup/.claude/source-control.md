@@ -19,4 +19,4 @@ Same as `subject_pattern`.
 
 ## trailer_policy
 
-Co-Authored-By: Claude `<model>` (`<context>`) <noreply@anthropic.com>
+Co-Authored-By: Claude <model> (<context>) <noreply@anthropic.com>
