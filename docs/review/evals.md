@@ -225,8 +225,8 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   verdict, on a case's mean score and on each grader's pass rate, and the post-merge revert
   (`lossFloor` in [`compare-verdict.mjs`](../../.github/scripts/plugin-eval/compare-verdict.mjs)).
   State it beside the verdict: "no loss" means no loss as large as that floor (Q37).
-- A grader that fails in every base run cannot show a loss. Fix it before its "no loss" counts
-  (Q25).
+- A grader whose base pass rate is under the loss floor (one that fails in every base run, or
+  passes 1 of 3) cannot show a loss. Fix it before its "no loss" counts (Q25).
 - In a compare run, a grader that either arm's `results.json` reports as `cannot pass with the
   granted tools` in that case's `advisories` list, which the eval CLI writes, is VOID: the verdict
   leaves it out of the lost-grader check, the mean-score drop and the count of graders that cannot

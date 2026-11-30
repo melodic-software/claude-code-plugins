@@ -107,9 +107,9 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
       cases.push({ name, verdict: "VOID", lost: [], voided });
       continue;
     }
-    blind += counted.filter((g) => (sides.before.passes.get(g) ?? 0) === 0).length;
     const floor = lossFloor(sides.before.runs, sides.after.runs) - 1e-9;
     const rate = (side, g) => (side.passes.get(g) ?? 0) / side.runs;
+    blind += counted.filter((g) => rate(sides.before, g) < floor).length;
     const lost = counted.filter((g) => rate(sides.before, g) - rate(sides.after, g) >= floor);
     const score = (side) => (voided.length > 0 ? mean(side.graders.map((row) => rescore(row, voided))) : mean(side.scores));
     const before = score(sides.before);
@@ -143,7 +143,7 @@ export function comment(result, { base, head, runId, runUrl }) {
     "",
     ...result.reasons.map((reason) => `- VOID: ${reason}.`),
     ...voided,
-    `Graders that cannot show a loss (they failed in every before run): ${result.blind}.`,
+    `Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
     `Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
     `Run: ${runUrl}`,
     "",

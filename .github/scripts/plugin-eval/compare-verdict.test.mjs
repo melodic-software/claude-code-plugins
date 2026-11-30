@@ -97,6 +97,11 @@ test("graders that failed in every before run are counted as unable to show a lo
   assert.equal(judge({ before: arm({ g1: 0, g2: 3 }), after: arm({ g1: 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID }).blind, 1);
 });
 
+test("a grader whose before pass rate is under the loss floor is counted as unable to show a loss", () => {
+  const blind = (passing) => judge({ before: arm(passing), after: arm(passing), beforeValidity: VALID, afterValidity: VALID }).blind;
+  assert.equal(blind({ g1: 1, g2: 2, g3: 3 }), 1, "at runs: 3 only 1/3 is under 2/3; 2/3 can still fall to 0/3");
+});
+
 test("the comment holds the record lines only on PASS, and no case name that is not a plain name", () => {
   const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
   const pass = comment(judge({ before: arm({ g1: 3 }), after: arm({ g1: 3 }), beforeValidity: VALID, afterValidity: VALID }), where);
