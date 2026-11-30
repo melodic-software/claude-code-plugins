@@ -448,31 +448,10 @@ done < <(holders_proc_targets_z "$proc_root" "$find_printf")
 
 declare -A plugin_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
-if [[ -f "$installed_plugins" && -r "$installed_plugins" ]]; then
-  read_plugin_paths() {
-    if command -v jq >/dev/null 2>&1; then
-      jq -r '.plugins // {} | .[]? | .[]?
-        | select((.scope == "project" or .scope == "local")
-          and (.projectPath | type == "string") and (.projectPath | length > 0))
-        | .projectPath' "$installed_plugins" 2>/dev/null || true
-    elif command -v python3 >/dev/null 2>&1; then
-      python3 -I -c '
-import json, sys
-d = json.load(open(sys.argv[1]))
-for entries in (d.get("plugins") or {}).values():
-    for e in entries:
-        if e.get("scope") in ("project", "local") and e.get("projectPath"):
-            print(e["projectPath"])
-' "$installed_plugins" 2>/dev/null || true
-    fi
-  }
-  while IFS= read -r p; do
-    p="${p%$'\r'}"
-    [[ -n "$p" ]] || continue
-    p_canon="$(canon_dir "$p")" || p_canon="$p"
-    plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
-  done < <(read_plugin_paths)
-fi
+while IFS= read -r p; do
+  p_canon="$(canon_dir "$p")" || p_canon="$p"
+  plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
+done < <(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "$installed_plugins")
 
 declare -A repos=()
 for r in "${roots[@]}"; do
@@ -977,6 +956,14 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
 
+    if ((records)) &&
+      ! reap_out="$(bash "$scripts/reap-project-plugin-records.sh" --worktree-path "$path" 2>&1)"; then
+      relock "$path"
+      DETAIL["$path"]="its plugin records could not be reaped: $(printf '%s' "$reap_out" | tail -n 1)"
+      emit_record "$path" "$repo" "$branch" "$head" remove reap-failed kept
+      continue
+    fi
+
     gone_path="$path"
     if $on_windows; then
       gone_path="$path.reap-$$"
@@ -1010,7 +997,7 @@ for repo in "${repo_list[@]}"; do
         printf '  kept branch %s: git refused to delete it\n' "$branch"
     fi
     printf '  removed %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
-    ((records)) && printf '    left %s project/local-scope plugin record(s); reap with reap-orphaned-plugin-records.sh\n' "$records"
+    ((records)) && printf '    reaped its %s project/local-scope plugin record(s)\n' "$records"
     removed=$((removed + 1))
     removed_kib=$((removed_kib + kib))
     emit_record "$path" "$repo" "$branch" "$head" remove landed "$outcome"
@@ -1020,6 +1007,13 @@ for repo in "${repo_list[@]}"; do
   $dry_run || git -C "$repo" worktree prune
   unset cand_branch cand_locked cand_reason cand_head stale_note
 done
+
+record_roots=("${roots[@]}")
+for repo in "${repo_list[@]}"; do record_roots+=("$repo/.claude/worktrees"); done
+stale_args=(--installed "$installed_plugins")
+$dry_run && stale_args+=(--dry-run)
+bash "$scripts/reap-stale-plugin-records.sh" "${stale_args[@]}" "${record_roots[@]}" | sed 's/^/  /' ||
+  failed=$((failed + 1))
 
 stale_work=""
 for repo in "${repo_list[@]}"; do

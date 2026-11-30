@@ -234,8 +234,9 @@ applicable. Read it precisely:
 
 `sync` reports these rows in a section of their own, outside the actionable Divergences count,
 because `converge`'s `(cd "<projectPath>" && …)` form cannot execute against an absent path. Naming
-the condition is this skill's whole role here; reaping the record is not something it can or should
-do.
+the condition is this skill's role here; the reap belongs to `/source-control:worktree audit` (if
+enabled), which recreates the folder and uninstalls from inside it after the person confirms the
+path.
 
 ### A projectPath that is a user home directory
 
