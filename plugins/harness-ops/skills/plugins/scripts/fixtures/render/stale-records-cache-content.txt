@@ -20,8 +20,8 @@ Left as they are (2)
     <case>/  3 record(s) across 2 path(s)
     full per-path list: <run_dir>/stale-project-records.market1.json
     2 project-scope record(s)
-      remedy: /source-control:worktree audit (if installed) classifies those left by worktrees removed under the source-control worktree root, and gives the gated reap
-    1 local-scope record(s), which nothing reaps yet
+    1 local-scope record(s)
+      remedy: /source-control:worktree audit (if enabled) offers a gated reap for each path whose folder is gone
   cache content:          1 user-scope install(s) whose cache files disagree with their recorded gitCommitSha
     - alpha@market1 0.1.0: 4 file(s) differ
     3 user-scope install(s) checked
