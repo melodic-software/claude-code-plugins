@@ -1,0 +1,9 @@
+{
+  "config": {
+    "MD033": {
+      // reader: body-with-reviewer-media.md is a GitHub PR body sample whose <details> section media.test.sh rewrites:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/scripts/media.test.sh
+      "allowed_elements": ["details", "summary"]
+    }
+  }
+}
