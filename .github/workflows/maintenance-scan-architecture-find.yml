@@ -49,9 +49,10 @@ jobs:
   check-key-credit:
     name: Check Key Credit
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
+      contents: read
     outputs:
       next-leg: ${{ steps.credit.outputs.next-leg }}
       next-reason: ${{ steps.credit.outputs.next-reason }}
@@ -81,6 +82,58 @@ jobs:
           credential: AUTOMATIONS_CLAUDE_API_KEY
           known-failure-class: credit-stop
           handoff: "true"
+
+      - name: Check out the default branch tip
+        id: base
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.base-sha }}
+          path: .base
+          persist-credentials: false
+          set-safe-directory: false
+          sparse-checkout: |
+            .github/actions/log-api-budget
+            .github/scripts/lib
+            .github/scripts/maintenance-scan-architecture
+
+      - name: Set up Node
+        id: node
+        if: steps.base.outcome == 'success'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Read the CI health for the scan
+        id: ci-health
+        if: steps.node.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          API_BUDGET_TOKEN: github-token
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: node .base/.github/scripts/maintenance-scan-architecture/ci-health.mjs "$RUNNER_TEMP/ci-health/ci-health.json"
+
+      - name: Upload the CI health
+        if: steps.ci-health.outputs.written == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: maintenance-scan-architecture-ci-health
+          path: ${{ runner.temp }}/ci-health/ci-health.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Log the API budget at the end
+        if: always() && steps.base.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
 
   find-candidates:
     name: Find Candidates

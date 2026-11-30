@@ -3,6 +3,13 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.15.4] - 2026-11-30
+
+### Fixed
+
+- The babysit merge gate, its prefilter, its whole-review toggle and the pr-merge lane's adoption hold on the tracker binding's `config.merge_hold_labels` as on the built-in hold labels. A binding that does not read holds the merge.
+- The pull-request skill's merge readiness check (`merge-readiness.sh`) holds on those labels too.
+
 ## [17.15.3] - 2026-11-30
 
 ### Fixed

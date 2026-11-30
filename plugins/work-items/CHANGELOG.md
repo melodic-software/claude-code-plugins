@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.9.4] - 2026-11-30
+
+### Fixed
+
+- `config.merge_hold_labels` holds in every merge gate: the arm, the babysit gate and the local merge guard now read it too.
+
 ## [16.9.3] - 2026-11-30
 
 ### Fixed

@@ -808,6 +808,14 @@
       "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after the findings' shape check and their credential scan are clean.",
       "scan": "plaintext"
     },
+    "maintenance-scan-architecture-ci-health": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/maintenance-scan-architecture-find-leg.yml each scan leg downloads it by name into .work, same run"
+      ],
+      "reason": "Read by its own run; 1 day is the minimum. It holds only workflow names, paths, run counts, timestamps and ratios from the Actions API, never model text, so it is not scanned.",
+      "scan": "none"
+    },
     "work-prototype-issue-context-*": {
       "retention-days": 1,
       "readers": [

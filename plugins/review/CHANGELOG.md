@@ -3,6 +3,19 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.3] - 2026-11-30
+
+### Fixed
+
+- **`code-review` cites a finding's line from the file, not the diff.** The line numbers a Read of the diff file shows are diff positions, and the lane now says so where it asks for the head file's line. The `lane-verifier` subagent's hunter and verifier briefs say the same, so a fanned-out run cites head lines too.
+- **`code-review` weighs what a bulk call costs the server.** A field, flag or limit added to a call that fetches many items is weighed at the call's limit against the job's time budget and the service's timeout. The `lane-verifier` hunter brief carries the same cue.
+
+## [13.1.2] - 2026-11-30
+
+### Fixed
+
+- `/review:code-review` reports a finding that breaks no stated criterion only when its failing input fails on the pull request head as it stands. A risk that would show only after some later change, such as code drifting from a convention no rule states, is not posted as a finding; the convention goes only on its `Uncovered rule:` line.
+
 ## [13.1.1] - 2026-11-30
 
 ### Fixed
