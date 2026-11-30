@@ -20,11 +20,19 @@ reads one. The owner's words, verbatim with date and source, are in
   [When work stops for the owner](../contracts/loop-lane/README.md#when-work-stops-for-the-owner),
   "Trust holds".
 - Takeover set: a hold or hold path on these paths is never a friction hold. They guard a token, a
-  secret, the lane trigger or the kill switch:
+  secret, the lane trigger, the kill switch, who is trusted, or what untrusted text reaches a
+  credentialed lane:
   [`check-trusted-trigger`](../../.github/actions/check-trusted-trigger/),
   [`check-kill-switch`](../../.github/actions/check-kill-switch/),
-  [`request-lane-token`](../../.github/actions/request-lane-token/) and
-  [`resolve-config`](../../.github/actions/resolve-config/) under `.github/actions/`; the
+  [`request-lane-token`](../../.github/actions/request-lane-token/),
+  [`resolve-config`](../../.github/actions/resolve-config/),
+  [`check-trusted-base`](../../.github/actions/check-trusted-base/),
+  [`check-signed-commits`](../../.github/actions/check-signed-commits/),
+  [`select-trusted-text`](../../.github/actions/select-trusted-text/),
+  [`open-lane-output`](../../.github/actions/open-lane-output/),
+  [`seal-lane-output`](../../.github/actions/seal-lane-output/) and
+  [`setup-runner-isolation`](../../.github/actions/setup-runner-isolation/) under
+  `.github/actions/`; the
   trusted-actor list's reader [`trusted-actors.mjs`](../../.github/scripts/lib/trusted-actors.mjs)
   and any copy of the list under `.github/standards/trusted-actors/`; `CODEOWNERS`; and
   `.gitmodules` and any submodule (gitlink) entry, since a submodule brings outside code into the
