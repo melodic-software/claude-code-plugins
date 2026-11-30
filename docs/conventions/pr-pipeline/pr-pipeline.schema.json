@@ -1104,6 +1104,21 @@
           "default": "issues",
           "description": "What max-open counts: open issues only, or all open issues and pull requests carrying open-label."
         },
+        "scans": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The scan entries of a lane whose one model run files under several source labels (maintenance-scan-architecture): its own gate counts each entry's open issues against its max-open, stops at-cap only when every entry is full, and passes each entry's room and selection rule into the prompt; the filer files each item under its entry's label and cap. Labels are unique (README.md, Lanes).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "max-open", "select"],
+            "properties": {
+              "label": { "type": "string", "pattern": "^source: [^\\s,][^,]*$", "description": "The source label the entry's items file under; the lane never creates it." },
+              "max-open": { "type": "integer", "minimum": 0, "description": "Open issues carrying label at which the entry files nothing; 0 turns the entry off before any read." },
+              "select": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "The one-line rule naming which candidates the entry takes, written into the prompt." }
+            }
+          }
+        },
         "slots": { "type": "array", "items": { "$ref": "#/$defs/slot" } }
       }
     },

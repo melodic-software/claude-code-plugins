@@ -112,7 +112,7 @@ test("inside every-days of the last done run the lane stops not-due; a dispatch'
   assert.equal((await runLane(lane, { block: { "every-days": 3 }, fake: forge({ runs }), env: dispatch })).outputs.proceed, "true");
   assert.equal((await runLane(lane, { block: { enabled: false }, fake: forge({ runs }), env: dispatch })).outputs.proceed, "true");
   assert.equal((await runLane(lane, { block: { enabled: false }, env: { ...dispatch, EVENT_NAME: "schedule" } })).outputs.cause, "lane-off", "a schedule run never reads force");
-  assert.equal((await runLane(lane, { fake: forge({ open: 5 }), env: dispatch })).outputs.cause, "at-cap");
+  assert.equal((await runLane(lane, { block: { "max-open": 5, "open-label": "source: x" }, fake: forge({ open: 5 }), env: dispatch })).outputs.cause, "at-cap");
   assert.equal((await runLane(lane, { block: { "every-days": 2 }, fake: forge({ runs }), env: { DONE_JOB: "Scan" } })).outputs.proceed, "true");
 });
 
@@ -260,7 +260,7 @@ test("every lane with a workflow here has a gate that reads its block, or a reco
   }
 });
 
-test("the shipped lanes: every block is on; the scan keeps its old cap of 5, and the two merge-started model lanes cap at wip.held-cap", () => {
+test("the shipped lanes: every block is on, and the two merge-started model lanes cap at wip.held-cap; the scan caps per scan entry in its own gate", () => {
   const capped = {};
   for (const lane of Object.keys(CONFIG.lanes)) {
     const settings = laneSettings(CONFIG, lane);
@@ -268,7 +268,7 @@ test("the shipped lanes: every block is on; the scan keeps its old cap of 5, and
     if (settings.maxOpen !== null) capped[lane] = [settings.maxOpen, settings.openLabel, settings.openKind];
   }
   const held = [CONFIG.wip["held-cap"], "needs-human", "all"];
-  assert.deepEqual(capped, { "maintenance-scan-architecture": [5, "source: architecture-improve", "issues"], "pr-unblock": held, "post-merge-test-mutation": held });
+  assert.deepEqual(capped, { "pr-unblock": held, "post-merge-test-mutation": held });
 });
 
 for (const lane of ["pr-unblock", "post-merge-test-mutation"]) {

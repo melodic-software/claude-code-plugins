@@ -10,15 +10,23 @@ import { fileURLToPath } from "node:url";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { fileFindings, ISSUE_TYPE, main, readItems, summary, trustedShape, withoutSecurityDefects, withoutTrustedShapes } from "./file-findings.mjs";
 import { forge, ISSUE } from "./forge.fixtures.mjs";
-import { SOURCE_LABEL } from "./lane.mjs";
 
-const item = (n) => ({ title: `Deepen module ${n}`, body: `Evidence: \`src/m${n}.mjs:1\`.\n\n## Done when\n\n- [ ] One seam.` });
+const ARCHITECTURE = "source: architecture-improve";
+const IMPROVEMENT = "source: improvement-find";
+const SOURCE_LABEL = ARCHITECTURE;
+const item = (n, label = ARCHITECTURE) => ({ title: `Deepen module ${n}`, body: `Evidence: \`src/m${n}.mjs:1\`.\n\n## Done when\n\n- [ ] One seam.`, label });
+const finding = (n) => ({ title: `Cache the slow step ${n}`, body: `Evidence: \`.github/workflows/ci.yml:${n}\`.\n\n## Done when\n\n- [ ] Faster.`, label: IMPROVEMENT });
+const scansOf = (cap = 5, improvementCap = 5) => [
+  { label: ARCHITECTURE, cap, room: cap, select: "verified Strong architecture candidates" },
+  { label: IMPROVEMENT, cap: improvementCap, room: improvementCap, select: "every other candidate" },
+];
+const SCANS = scansOf();
 const doc = (items) => JSON.stringify({ items });
 
 test("check reads the opened findings, which open-lane-output writes read-only, and writes the kept items to CHECKED_FILE", async () => {
   const dir = tempDir("scan-architecture-check-");
   const opened = join(dir, "scan-in", "findings.json");
-  const source = doc([item(1), { title: "t", body: "<!-- monitor-signal key=1 -->" }]);
+  const source = doc([item(1), { title: "t", body: "<!-- monitor-signal key=1 -->", label: IMPROVEMENT }]);
   mkdirSync(join(dir, "scan-in"), { mode: 0o700 });
   writeFileSync(opened, source, { mode: 0o444 });
   const checked = join(dir, "scan-checked", "findings.json");
@@ -29,37 +37,73 @@ test("check reads the opened findings, which open-lane-output writes read-only, 
   await assert.rejects(() => main("check", { FINDINGS_FILE: opened }), /CHECKED_FILE/);
 });
 
-test("every filing carries exactly one label, source: architecture-improve, and the Task type, and takes the number the create response names", async () => {
+test("every filing carries exactly one label, its scan entry's, and the Task type, and takes the number the create response names", async () => {
   const { call, posts } = forge();
-  const result = await fileFindings({ items: [item(1), item(2)], cap: 5, call, repository: "o/r" });
-  assert.deepEqual(result.filed.map((issue) => issue.number), [ISSUE.number + 1, ISSUE.number + 2]);
-  assert.equal(posts.length, 2);
-  for (const post of posts) {
-    assert.deepEqual(post.labels, ["source: architecture-improve"]);
-    assert.equal(post.type, ISSUE_TYPE);
-  }
-  assert.equal(posts[0].title, "Deepen module 1");
+  const result = await fileFindings({ items: [item(1), finding(1), item(2)], scans: SCANS, call, repository: "o/r" });
+  assert.deepEqual(result.filed.map((issue) => [issue.number, issue.label]), [[ISSUE.number + 1, ARCHITECTURE], [ISSUE.number + 2, ARCHITECTURE], [ISSUE.number + 3, IMPROVEMENT]]);
+  assert.deepEqual(posts.map((post) => [post.title, post.labels, post.type]), [
+    ["Deepen module 1", [ARCHITECTURE], ISSUE_TYPE],
+    ["Deepen module 2", [ARCHITECTURE], ISSUE_TYPE],
+    ["Cache the slow step 1", [IMPROVEMENT], ISSUE_TYPE],
+  ]);
+});
+
+test("an item under a label no scan entry names is skipped and never filed", async () => {
+  const { call, posts, calls } = forge();
+  const result = await fileFindings({ items: [{ ...item(1), label: "source: elsewhere" }], scans: SCANS, call, repository: "o/r" });
+  assert.deepEqual([posts, calls, result.skipped.map((entry) => entry.why)], [[], [], ["label `source: elsewhere` is no scan entry in lanes.maintenance-scan-architecture.scans"]]);
 });
 
 test("filing stops at the room left under the cap, counted again at filing time past the page's pull requests", async () => {
   const { call, posts } = forge({ open: 4 });
-  const result = await fileFindings({ items: [item(1), item(2), item(3)], cap: 5, call, repository: "o/r" });
+  const result = await fileFindings({ items: [item(1), item(2), item(3)], scans: SCANS, call, repository: "o/r" });
   assert.equal(posts.length, 1);
   assert.equal(result.skipped.length, 2);
   assert.match(result.skipped[0].why, /reached the cap of 5/);
 });
 
+test("each entry stops at its own cap: a full architecture entry still lets the improvement entry file", async () => {
+  const { call, posts } = forge({ open: 4 });
+  const result = await fileFindings({ items: [item(1), item(2), finding(1), finding(2)], scans: scansOf(4, 6), call, repository: "o/r" });
+  assert.deepEqual(posts.map((post) => post.title), ["Cache the slow step 1", "Cache the slow step 2"], "four open fill the cap of 4 and leave two under the cap of 6");
+  assert.deepEqual(result.skipped.map((entry) => entry.why), ["the open `source: architecture-improve` items reached the cap of 4", "the open `source: architecture-improve` items reached the cap of 4"]);
+});
+
 test("an item whose title an issue with the label already holds is skipped, whatever its case or spacing", async () => {
   const { call, posts } = forge({ filed: ["deepen  MODULE 1"] });
-  const result = await fileFindings({ items: [item(1), item(2)], cap: 5, call, repository: "o/r" });
+  const result = await fileFindings({ items: [item(1), item(2)], scans: SCANS, call, repository: "o/r" });
   assert.deepEqual(posts.map((post) => post.title), ["Deepen module 2"]);
   assert.match(result.skipped[0].why, /already carries/);
 });
 
-test("a missing label files nothing, since the lane never creates one", async () => {
+test("a missing label files nothing under it, since the lane never creates one, and the other entry still files", async () => {
   const { call, posts } = forge({ label: false });
-  await assert.rejects(fileFindings({ items: [item(1)], cap: 5, call, repository: "o/r" }), /never creates a label/);
-  assert.equal(posts.length, 0);
+  const result = await fileFindings({ items: [item(1)], scans: SCANS, call, repository: "o/r" });
+  assert.deepEqual([posts.length, result.missing], [0, [ARCHITECTURE]]);
+  const one = forge();
+  const partial = async (method, path, body) => (path.includes(`/labels/${encodeURIComponent(ARCHITECTURE)}`) ? null : one.call(method, path, body));
+  const mixed = await fileFindings({ items: [item(1), finding(1)], scans: SCANS, call: partial, repository: "o/r" });
+  assert.deepEqual([one.posts.map((post) => post.labels[0]), mixed.missing], [[IMPROVEMENT], [ARCHITECTURE]]);
+  assert.match(mixed.skipped[0].why, /does not exist and is never created/);
+});
+
+test("file goes red naming a missing label after filing every other entry's items", async () => {
+  const dir = tempDir("scan-architecture-file-");
+  const findings = join(dir, "findings.json");
+  writeFileSync(findings, doc([item(1), finding(1)]));
+  const one = forge();
+  const call = async (method, path, body) => (path.includes(`/labels/${encodeURIComponent(ARCHITECTURE)}`) ? null : one.call(method, path, body));
+  const log = console.log;
+  const lines = [];
+  console.log = (line) => lines.push(line);
+  try {
+    await assert.rejects(main("file", { FINDINGS_FILE: findings, SCANS: JSON.stringify(SCANS), REPOSITORY: "o/r" }, { call }), /label source: architecture-improve does not exist/);
+  } finally {
+    console.log = log;
+  }
+  assert.deepEqual(one.posts.map((post) => post.title), ["Cache the slow step 1"]);
+  assert.ok(lines.includes("::notice::the scan filed 1 of 1 item(s) under source: improvement-find (cap 5 from lanes.maintenance-scan-architecture.scans)"), lines.join("\n"));
+  await assert.rejects(main("file", { FINDINGS_FILE: findings, SCANS: "", REPOSITORY: "o/r" }, { call }), /SCANS/);
 });
 
 const FILING_PLAN = fileURLToPath(new URL("../../../plugins/improvement/scripts/filing-plan.mjs", import.meta.url));
@@ -68,7 +112,7 @@ test("the lane and /improvement:find's filing-plan command make the same filing 
   for (const scenario of [{}, { open: 4 }, { open: 5 }, { filed: ["deepen  MODULE 2"] }, { open: 3, filed: ["Deepen module 1"] }]) {
     const lane = forge(scenario);
     const items = [item(1), item(2), item(3), item(1)];
-    const result = await fileFindings({ items, cap: 5, call: lane.call, repository: "o/r" });
+    const result = await fileFindings({ items, scans: SCANS, call: lane.call, repository: "o/r" });
     const read = forge(scenario);
     const open = (await read.call("GET", "/repos/o/r/issues?state=open&per_page=100")).filter((entry) => !entry.pull_request).length;
     const existingTitles = (await read.call("GET", "/repos/o/r/issues?state=all&per_page=100")).map((entry) => entry.title);
@@ -83,7 +127,7 @@ test("the lane and /improvement:find's filing-plan command make the same filing 
 test("with the label missing, the lane and the filing-plan command both file nothing from the same label-missing stop", async () => {
   const lane = forge({ label: false });
   const items = [item(1), item(2)];
-  await assert.rejects(fileFindings({ items, cap: 5, call: lane.call, repository: "o/r" }), /never creates a label/);
+  assert.deepEqual((await fileFindings({ items, scans: SCANS, call: lane.call, repository: "o/r" })).missing, [SOURCE_LABEL]);
   assert.equal(lane.posts.length, 0);
   const request = { label: SOURCE_LABEL, labelExists: false, team: 5, open: 0, existingTitles: [], candidates: items.map((entry) => entry.title) };
   const find = JSON.parse(execFileSync(process.execPath, [FILING_PLAN], { input: JSON.stringify(request), encoding: "utf8" }));
@@ -93,21 +137,23 @@ test("with the label missing, the lane and the filing-plan command both file not
 
 test("no items reads nothing and files nothing", async () => {
   const { call, calls } = forge();
-  assert.deepEqual((await fileFindings({ items: [], cap: 5, call, repository: "o/r" })).filed, []);
+  assert.deepEqual((await fileFindings({ items: [], scans: SCANS, call, repository: "o/r" })).filed, []);
   assert.deepEqual(calls, []);
 });
 
 test("readItems accepts the schema's shape and refuses anything else", () => {
   assert.deepEqual(readItems(doc([item(1)])), [item(1)]);
-  assert.deepEqual(readItems(doc([{ title: "  Spaced  ", body: "b" }]))[0].title, "Spaced");
+  assert.deepEqual(readItems(doc([{ title: "  Spaced  ", body: "b", label: IMPROVEMENT }]))[0].title, "Spaced");
   for (const [name, text] of [
     ["no list", JSON.stringify({})],
     ["over ten", doc(Array.from({ length: 11 }, (_, i) => item(i)))],
     ["an extra key", doc([{ ...item(1), labels: ["agent-ready"] }])],
-    ["a two-line title", doc([{ title: "a\nb", body: "b" }])],
-    ["a long title", doc([{ title: "t".repeat(121), body: "b" }])],
-    ["an empty body", doc([{ title: "t", body: " " }])],
-    ["a long body", doc([{ title: "t", body: "b".repeat(6001) }])],
+    ["no label", doc([{ title: "t", body: "b" }])],
+    ["a two-line label", doc([{ ...item(1), label: "source: a\nb" }])],
+    ["a two-line title", doc([{ ...item(1), title: "a\nb" }])],
+    ["a long title", doc([{ ...item(1), title: "t".repeat(121) }])],
+    ["an empty body", doc([{ ...item(1), body: " " }])],
+    ["a long body", doc([{ ...item(1), body: "b".repeat(6001) }])],
   ]) {
     assert.throws(() => readItems(text), Error, name);
   }
@@ -137,9 +183,9 @@ test("an item that names a security defect in its title or body is dropped, and 
     { title: "t", body: "Unsanitized input reaches the shell" },
     { title: "t", body: "A TOCTOU race on the lock file" },
   ];
-  const { kept, dropped } = withoutSecurityDefects([item(1), ...named, item(2)]);
-  assert.deepEqual(kept, [item(1), item(2)]);
-  assert.equal(dropped, named.length);
+  const { kept, dropped } = withoutSecurityDefects([item(1), ...named, finding(2), ...named.map((entry) => ({ ...entry, label: IMPROVEMENT })), item(2)]);
+  assert.deepEqual(kept, [item(1), finding(2), item(2)], "the drop holds under every scan entry's label");
+  assert.equal(dropped, 2 * named.length);
   assert.deepEqual(withoutSecurityDefects([{ title: "Secure the seam", body: "No defect named here; the author module stays shallow." }]).dropped, 0);
   const cited = [
     { title: "Deepen the leg generator", body: "Evidence: `scripts/credential-legs/maintenance-scan-architecture.mjs:1`" },
@@ -155,16 +201,16 @@ test("an item shaped like an issue another script trusts is dropped: an Upstream
     { title: "t", body: "b\n<!-- recurring-schedule id=x -->" },
     { title: "t", body: "<!-- monitor-signal key=1 -->" },
   ];
-  const { kept, dropped } = withoutTrustedShapes([item(1), ...shaped]);
-  assert.deepEqual([kept, dropped], [[item(1)], 3]);
+  const { kept, dropped } = withoutTrustedShapes([item(1), ...shaped, finding(1), ...shaped.map((entry) => ({ ...entry, label: IMPROVEMENT }))]);
+  assert.deepEqual([kept, dropped], [[item(1), finding(1)], 6], "the drop holds under every scan entry's label");
   assert.equal(trustedShape({ title: "Upstream drift notes for the seam", body: "b" }), false, "only the exact drift title form drops");
 });
 
 test("the summary heads as lane / activity, says the verdict, shows at most five bullets and puts the full list in details", () => {
-  const few = summary({ filed: [{ number: 7, title: "x" }], skipped: [{ title: "y", why: "a reason" }] });
-  assert.match(few, /^### maintenance-scan-architecture \/ file-findings\n\nFiled: 1 issue\(s\), skipped 1\.\n\n- filed #7\n- skipped one item: a reason\n/);
+  const few = summary({ filed: [{ number: 7, title: "x", label: IMPROVEMENT }], skipped: [{ title: "y", why: "a reason" }] });
+  assert.match(few, /^### maintenance-scan-architecture \/ file-findings\n\nFiled: 1 issue\(s\), skipped 1\.\n\n- filed #7 under `source: improvement-find`\n- skipped one item: a reason\n/);
   assert.doesNotMatch(few, /<details>/);
-  const many = summary({ filed: Array.from({ length: 7 }, (_, i) => ({ number: i + 1, title: "x" })), skipped: [] });
+  const many = summary({ filed: Array.from({ length: 7 }, (_, i) => ({ number: i + 1, title: "x", label: ARCHITECTURE })), skipped: [] });
   const visible = many.split("<details>")[0];
   assert.equal(visible.match(/^- /gm).length, 5);
   assert.equal(many.split("<details>")[1].match(/^- filed #/gm).length, 7);
