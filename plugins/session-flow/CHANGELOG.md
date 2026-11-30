@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.17.5] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
 ## [10.17.4] - 2026-11-30
 
 ### Fixed
