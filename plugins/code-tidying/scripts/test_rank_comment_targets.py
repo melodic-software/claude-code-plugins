@@ -401,6 +401,23 @@ class CommentLineNumbers(unittest.TestCase):
         self.assertNotIn(1, lines)
         self.assertNotIn(3, lines)
 
+    @unittest.skipUnless(pygments_present(), "pygments not installed")
+    def test_files_are_read_by_the_census_lexer_choice(self):
+        mod = load_script()
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        cases = {
+            "dot_x.sh.tmpl": (
+                "{{ if .a }}\n#if not cheetah\n{{ end }}\nx=1 # a\n",
+                {2, 4},
+            ),
+            "a.csproj": ("<Project>\n<!-- a -->\n</Project>\n", {2}),
+        }
+        for name, (text, want) in cases.items():
+            with self.subTest(name=name):
+                (tmp / name).write_text(text, encoding="utf-8")
+                self.assertEqual(mod.comment_line_numbers(str(tmp / name)), want)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

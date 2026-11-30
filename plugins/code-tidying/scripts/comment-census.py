@@ -199,15 +199,33 @@ def tokens(text: str, lexer) -> list:
     pygments' BashLexer ends a here-document at the first place its delimiter
     appears, inside a word included, misses a quoted delimiter (<<"EOF"), and
     takes a '#' inside a word for a comment; each mistake can flip its quote
-    state for the rest of the file. Shell files are read by _ShellComments.
+    state for the rest of the file. Shell files are read by _ShellComments. A template is
+    read with its actions blanked, each of its shebang_lines a Comment.Hashbang token and the
+    text between them lexed apart.
     """
+    if not lexer.options.get("template"):
+        return _lexed(text, lexer)
+    from pygments.token import Comment
+
+    out, at, blank = [], 0, blank_actions(text)
+    for start, line in shebang_lines(text, True):
+        out += _lexed(blank[at:start], lexer, ensurenl=False)
+        out.append((Comment.Hashbang, line))
+        at = start + len(line)
+    return out + _lexed(blank[at:], lexer)
+
+
+def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
     if lexer.name == "Bash":
         return _ShellComments(text).tokens()
     from pygments import lex
     from pygments.lexers.javascript import JavascriptLexer
 
-    if isinstance(lexer, JavascriptLexer):
-        lexer = _regex_after_arrow(type(lexer))(**lexer.options)
+    if isinstance(lexer, JavascriptLexer) or not ensurenl:
+        base = type(lexer)
+        if isinstance(lexer, JavascriptLexer):
+            base = _regex_after_arrow(base)
+        lexer = base(**{**lexer.options, "ensurenl": ensurenl})
     return list(lex(text, lexer))
 
 
@@ -234,26 +252,171 @@ NAME_LEXERS = {
     ".cts": "typescript",
     ".jsonc": "json",
     ".psd1": "powershell",
+    ".csproj": "xml",
+    ".props": "xml",
+    ".targets": "xml",
 }
+
+TEMPLATE_SUFFIX = ".tmpl"
+CHEZMOI_DROPPED_PREFIXES = (
+    "create_",
+    "encrypted_",
+    "private_",
+    "executable_",
+    "readonly_",
+    "empty_",
+    "modify_",
+    "symlink_",
+    "run_",
+    "once_",
+    "onchange_",
+    "before_",
+    "after_",
+)
+ACTION_PART = re.compile(
+    r'"(?:\\.|[^"\\])*"|`[^`]*`|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|\}\}', re.DOTALL
+)
+BLOCK_ACTION = re.compile(r"\{\{-?\s*(else|end|if|with|range|block|define)\b")
+SILENT_ACTION = re.compile(
+    r"\{\{-?\s*(?:(?:else|end|if|with|range|block|define|break|continue)\b|/\*|\$\w*\s*:?=)"
+)
+
+
+def template_target(base: str) -> str:
+    """The name a template file <base> renders to (chezmoi_source)."""
+    return chezmoi_source(base)[1]
+
+
+def chezmoi_source(base: str) -> tuple[set[str], str]:
+    """The chezmoi source prefixes (https://www.chezmoi.io/reference/source-state-attributes/)
+    of template file <base> and the name it renders to: its .tmpl suffix dropped, dot_ mapped
+    to a leading dot, literal_ dropped with the mapping stopped, the others dropped."""
+    name, prefixes = base[: -len(TEMPLATE_SUFFIX)], set()
+    while name.startswith(CHEZMOI_DROPPED_PREFIXES):
+        prefix, name = name.split("_", 1)
+        prefixes.add(prefix + "_")
+    if name.startswith("literal_"):
+        return prefixes, name[len("literal_") :]
+    return prefixes, "." + name[len("dot_") :] if name.startswith("dot_") else name
+
+
+def blank_actions(text: str) -> str:
+    """<text> with each {{ }} template action (https://pkg.go.dev/text/template#hdr-Actions),
+    delimiters included, turned to spaces and its newlines kept, so every other character
+    keeps its line and column. A string or comment in an action may hold }}; an action left
+    open runs to the end of the text. An action that renders a value (not SILENT_ACTION) and
+    ends against a non-space character other than the next action ends in _ instead, so the
+    value stays joined to that character: value={{ .v }}#x renders no comment."""
+    out, at = [], 0
+    for start, end in _action_spans(text):
+        blank = re.sub(r"[^\n]", " ", text[start:end])
+        if (
+            text[end : end + 1].strip()
+            and not text.startswith("{{", end)
+            and not SILENT_ACTION.match(text, start)
+            and blank.endswith(" ")
+        ):
+            blank = blank[:-1] + "_"
+        out += [text[at:start], blank]
+        at = end
+    return "".join(out) + text[at:]
+
+
+def _action_spans(text: str):
+    at = 0
+    while (start := text.find("{{", at)) >= 0:
+        at = next(
+            (
+                m.end()
+                for m in ACTION_PART.finditer(text, start + 2)
+                if m.group() == "}}"
+            ),
+            len(text),
+        )
+        yield start, at
+
+
+def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
+    """(offset, text) of each #! line a render can emit first, the only place a shebang
+    counts: line 1, or in a template (actions blanked) its first non-blank line and the first
+    one in each branch (after a block's opening action or an {{ else }}) that can open the
+    render, since trimmed actions drop the blank lines before it. A branch can open the
+    render when its block opens in one that can, before any text outside a nested block
+    rendered there; a nested block may render nothing, so it never counts as rendered.
+    blocks holds, per open block, [can open the render, has rendered in this branch]."""
+    starts = [0]
+    if template:
+        blanked = blank_actions(text)
+        blocks, at = [[True, False]], 0
+        for start, end in _action_spans(text):
+            if blanked[at:start].strip():
+                blocks[-1][1] = True
+            at = end
+            keyword = BLOCK_ACTION.match(text, start)
+            keyword = keyword and keyword.group(1)
+            if keyword in ("else", "end") and len(blocks) == 1:
+                continue
+            if keyword == "else":
+                blocks[-1][1] = False
+            elif keyword == "end":
+                blocks.pop()
+                continue
+            elif keyword:
+                blocks.append([blocks[-1][0] and not blocks[-1][1], False])
+            else:
+                continue
+            if blocks[-1][0]:
+                starts.append(end)
+        text = blanked
+        starts = dict.fromkeys(
+            at + len(text[at:]) - len(text[at:].lstrip()) for at in starts
+        )
+    found: list[tuple[int, str]] = []
+    for at in sorted(starts):
+        if text.startswith("#!", at) and (
+            not found or at > found[-1][0] + len(found[-1][1])
+        ):
+            found.append((at, text[at:].split("\n", 1)[0].rstrip("\r")))
+    return found
 
 
 def lexer_for(name: str, text: str):
     """The pygments lexer for a file: by its name, then its name in lower case, then the
     lexer NAME_LEXERS names for its suffix, then, for a name with no dot, its shebang
-    (shebang_lexer); None when none applies."""
+    (shebang_lexer); None when none applies. A .tmpl file is read as the file it renders
+    to (template_target), with its actions blanked (blank_actions), when that file is one
+    the lint judges by the selectors' rule: its extension is in code-extensions.txt (.tmpl
+    aside), or it has no dot and its first shebang_lines entry is a code-shebang.ere line;
+    otherwise None. A modify_ template is a script, read by its shebang alone; a symlink_
+    template holds a link target and gets None."""
     from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
     from pygments.util import ClassNotFound
 
+    base = name.replace("\\", "/").rsplit("/", 1)[-1]
+    template = base.lower().endswith(TEMPLATE_SUFFIX)
+    options = {"stripnl": False, "template": template}
+    prefixes: set[str] = set()
+    if template:
+        prefixes, base = chezmoi_source(base)
+        name = base
+    if "symlink_" in prefixes:
+        return None
+    first_line = next(iter(shebang_lines(text, template)), (0, ""))[1]
+    if "modify_" in prefixes:
+        script = shebang_lexer(first_line)
+        return None if script is None else get_lexer_by_name(script, **options)
+    if template and _suffix(base) not in code_extensions() - {TEMPLATE_SUFFIX}:
+        if "." in base or shebang_lexer(first_line) is None:
+            return None
     for candidate in dict.fromkeys((name, name.lower())):
         try:
-            return get_lexer_for_filename(candidate, stripnl=False)
+            return get_lexer_for_filename(candidate, **options)
         except ClassNotFound:
             pass
-    base = name.replace("\\", "/").rsplit("/", 1)[-1]
     fallback = NAME_LEXERS.get(_suffix(base))
     if fallback is None and "." not in base:
-        fallback = shebang_lexer(text.split("\n", 1)[0])
-    return None if fallback is None else get_lexer_by_name(fallback, stripnl=False)
+        fallback = shebang_lexer(first_line)
+    return None if fallback is None else get_lexer_by_name(fallback, **options)
 
 
 class _ShellComments:

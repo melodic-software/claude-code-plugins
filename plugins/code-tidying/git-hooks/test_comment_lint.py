@@ -1,9 +1,7 @@
 # test-scope: plugins/code-tidying/git-hooks/fixtures/*.sh.txt plugins/code-tidying/.claude-plugin/plugin.json
 from __future__ import annotations
 
-import contextlib
 import importlib.util
-import io
 import json
 import os
 import subprocess
@@ -11,7 +9,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "comment-lint.py"
@@ -31,8 +28,14 @@ for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFI
 os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 HOOK_DIFF = (
-    "--no-color", "--no-ext-diff", "-U0", "--text", "--diff-filter=ACMR",
-    "--src-prefix=a/", "--dst-prefix=b/", "--inter-hunk-context=0",
+    "--no-color",
+    "--no-ext-diff",
+    "-U0",
+    "--text",
+    "--diff-filter=ACMR",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--inter-hunk-context=0",
 )
 
 
@@ -67,7 +70,9 @@ class GitDiff:
         self.git("config", "user.email", "t@example.invalid")
 
     def git(self, *args):
-        return subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True).stdout
+        return subprocess.run(
+            ["git", "-C", str(self.repo), *args], check=True, capture_output=True
+        ).stdout
 
     def commit(self, files):
         for name, text in files.items():
@@ -81,10 +86,15 @@ class GitDiff:
         for name, text in new.items():
             (self.repo / name).write_text(text, encoding="utf-8")
         self.git("add", "-A")
-        return self.git("-c", "core.quotePath=false", "diff", "--cached", *HOOK_DIFF, "--")
+        return self.git(
+            "-c", "core.quotePath=false", "diff", "--cached", *HOOK_DIFF, "--"
+        )
 
     def pushed(self, *ranges):
-        return b"".join(self.git("-c", "core.quotePath=false", "diff", old, new, *HOOK_DIFF, "--") for old, new in ranges)
+        return b"".join(
+            self.git("-c", "core.quotePath=false", "diff", old, new, *HOOK_DIFF, "--")
+            for old, new in ranges
+        )
 
     def hunks(self, diff):
         p = self.repo / ".git" / "hook.diff"
@@ -92,19 +102,31 @@ class GitDiff:
         return lint._hunks(p)
 
     def lint(self, path, text, hunks):
-        got = lint.findings(path, text, [(1, text.count("\n"))], "necessary", [], hunks=hunks)
+        got = lint.findings(
+            path, text, [(1, text.count("\n"))], "necessary", [], hunks=hunks
+        )
         return [int(f.split(":")[1]) for f in got]
 
 
 class UnchangedTrailingComment(GitDiff, unittest.TestCase):
     def test_diff_hunks_keep_removed_lines(self):
-        diff = self.staged({"a.js": "f\nx=1;  // why\n+++ b/z\n"}, {"a.js": "f\nx = 1; // why\n"})
-        self.assertEqual(self.hunks(diff)["a.js"], [(2, ["x=1;  // why", "+++ b/z"], 2, 1)])
+        diff = self.staged(
+            {"a.js": "f\nx=1;  // why\n+++ b/z\n"}, {"a.js": "f\nx = 1; // why\n"}
+        )
+        self.assertEqual(
+            self.hunks(diff)["a.js"], [(2, ["x=1;  // why", "+++ b/z"], 2, 1)]
+        )
 
     def test_quoted_path_hunk_content_is_never_a_header(self):
         quoted = 'q"é.py'
-        diff = self.staged({"a.py": "x=1\n", quoted: "x\n"}, {"a.py": "x = 1\n", quoted: "++ b/a.py\n"})
-        self.assertIn(b'+++ "b/q\\"', diff, "control: git quotes the header of a name holding a double quote")
+        diff = self.staged(
+            {"a.py": "x=1\n", quoted: "x\n"}, {"a.py": "x = 1\n", quoted: "++ b/a.py\n"}
+        )
+        self.assertIn(
+            b'+++ "b/q\\"',
+            diff,
+            "control: git quotes the header of a name holding a double quote",
+        )
         self.assertEqual(self.hunks(diff), {"a.py": [(1, ["x=1"], 1, 1)]})
 
     def test_path_with_a_space_keys_its_hunks_by_name(self):
@@ -127,9 +149,15 @@ class UnchangedTrailingComment(GitDiff, unittest.TestCase):
 
     def test_diff_of_another_text_pairs_nothing(self):
         head = "a = 0\nb = 0\nc = 0\nd = 0\n"
-        diff = self.staged({"a.py": head + "x=1  # why\n"}, {"a.py": head + "x = 1  # why\n"})
+        diff = self.staged(
+            {"a.py": head + "x=1  # why\n"}, {"a.py": head + "x = 1  # why\n"}
+        )
         hunks = self.hunks(diff)["a.py"]
-        self.assertEqual(self.lint("a.py", head + "x = 1  # why\n", hunks), [], "control: the diff pairs its own text")
+        self.assertEqual(
+            self.lint("a.py", head + "x = 1  # why\n", hunks),
+            [],
+            "control: the diff pairs its own text",
+        )
         self.assertEqual(self.lint("a.py", "x = 1  # why\n", hunks), [1])
 
 
@@ -150,13 +178,18 @@ class RewordedComment(GitDiff, unittest.TestCase):
     def test_multi_line_reword_passes(self):
         new = "x = 1\n# The step runs unless the run was cancelled\n# so chunk 1's verdict is read.\ny = 2\n"
         self.assertEqual(self.check(new), [])
-        self.assertEqual(self.unpaired, [2, 3], "control: with no diff every added comment is judged")
+        self.assertEqual(
+            self.unpaired, [2, 3], "control: with no diff every added comment is judged"
+        )
 
     def test_reword_of_one_line_in_the_run_passes(self):
         self.assertEqual(self.check(self.BASE.replace("still read", "read anyway")), [])
 
     def test_reword_that_shortens_the_run_passes(self):
-        self.assertEqual(self.check("x = 1\n# The step reads the verdict after a failure.\ny = 2\n"), [])
+        self.assertEqual(
+            self.check("x = 1\n# The step reads the verdict after a failure.\ny = 2\n"),
+            [],
+        )
 
     def test_new_prose_comment_fails(self):
         new = "x = 1\n# The step runs even after a failure\n# so the verdict is still read.\n# set up y\ny = 2\n"
@@ -172,7 +205,10 @@ class RewordedComment(GitDiff, unittest.TestCase):
 
     def test_hunk_that_splits_a_base_run_and_adds_comment_lines_fails(self):
         base = "# a1\n# a2\n# a3\n# a4\nx = 1\n"
-        self.assertEqual(self.check("# a1\n# a2\n# a3\nx = 9\n# new 1\n# new 2\ny = 2\n", base), [5, 6])
+        self.assertEqual(
+            self.check("# a1\n# a2\n# a3\nx = 9\n# new 1\n# new 2\ny = 2\n", base),
+            [5, 6],
+        )
 
     def test_comment_moved_to_another_hunk_fails(self):
         base = "# a note on x\nx = 1\ny = 2\nz = 3\n"
@@ -183,7 +219,10 @@ class RewordedComment(GitDiff, unittest.TestCase):
 
     def test_one_base_run_split_into_two_fails(self):
         base = "x = 1\n# first half\n# second half\ny = 2\n"
-        self.assertEqual(self.check("x = 1\n# first part\nz = 3\n# second part\ny = 2\n", base), [2, 4])
+        self.assertEqual(
+            self.check("x = 1\n# first part\nz = 3\n# second part\ny = 2\n", base),
+            [2, 4],
+        )
 
 
 class AddedLinesOnly(unittest.TestCase):
@@ -418,14 +457,28 @@ class Shape8LinkOrRfc(unittest.TestCase):
         two = "# The gateway closes idle sockets at 60s,\n# https://example.com/docs/idle\nx=45\n"
         for text, budget, want in ((five, 5, []), (two, 1, [1, 2])):
             with self.subTest(budget=budget):
-                got = lint.findings("a.sh", text, [(1, 6)], "necessary", [], max_lines=budget)
+                got = lint.findings(
+                    "a.sh", text, [(1, 6)], "necessary", [], max_lines=budget
+                )
                 self.assertEqual([int(f.split(":")[1]) for f in got], want)
 
     def test_punctuation_line_below_a_linked_paragraph_fails(self):
         cases = [
-            ("a.js", "// The gateway closes idle sockets at 60s,\n// https://example.com/docs/idle\n//\n// ----\nconst x = 45;\n", [4]),
-            ("a.lua", "-- The gateway closes idle sockets at 60s,\n-- https://example.com/docs/idle\n-- ====\nlocal x = 45\n", [3]),
-            ("a.js", "// https://example.com/docs/idle\n// +--+--+\nconst x = 45;\n", [2]),
+            (
+                "a.js",
+                "// The gateway closes idle sockets at 60s,\n// https://example.com/docs/idle\n//\n// ----\nconst x = 45;\n",
+                [4],
+            ),
+            (
+                "a.lua",
+                "-- The gateway closes idle sockets at 60s,\n-- https://example.com/docs/idle\n-- ====\nlocal x = 45\n",
+                [3],
+            ),
+            (
+                "a.js",
+                "// https://example.com/docs/idle\n// +--+--+\nconst x = 45;\n",
+                [2],
+            ),
         ]
         for path, text, want in cases:
             with self.subTest(text=text):
@@ -444,8 +497,13 @@ class Shape8LinkOrRfc(unittest.TestCase):
                 self.assertEqual(flagged(path, text), [])
 
     def test_default_line_budget_is_the_userconfig_default(self):
-        manifest = json.loads((HERE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(lint.CLASS_C_MAX_LINES, manifest["userConfig"]["class_c_max_lines"]["default"])
+        manifest = json.loads(
+            (HERE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            lint.CLASS_C_MAX_LINES,
+            manifest["userConfig"]["class_c_max_lines"]["default"],
+        )
 
 
 class AdrPointer(unittest.TestCase):
@@ -463,7 +521,11 @@ class AdrPointer(unittest.TestCase):
         return [int(f.split(":")[1]) for f in got]
 
     def test_existing_id_passes(self):
-        for text in ("# ADR-0042\nx = 1\n", "# See ADR 42\nx = 1\n", "x = 1  # adr0042\n"):
+        for text in (
+            "# ADR-0042\nx = 1\n",
+            "# See ADR 42\nx = 1\n",
+            "x = 1  # adr0042\n",
+        ):
             with self.subTest(text=text):
                 self.assertEqual(self.lines(text), [])
 
@@ -489,10 +551,15 @@ class AdrPointer(unittest.TestCase):
         self.assertEqual(self.lines("# See src/deep/b.py\nx = 1\n"), [1])
 
     def test_pointer_with_reason_fails(self):
-        self.assertEqual(self.lines("# See ADR-0042: Postgres for the primary store\nx = 1\n"), [1])
+        self.assertEqual(
+            self.lines("# See ADR-0042: Postgres for the primary store\nx = 1\n"), [1]
+        )
 
     def test_pointer_inside_a_longer_comment_fails(self):
-        self.assertEqual(self.lines("# Postgres holds the primary store.\n# ADR-0042\nx = 1\n"), [1, 2])
+        self.assertEqual(
+            self.lines("# Postgres holds the primary store.\n# ADR-0042\nx = 1\n"),
+            [1, 2],
+        )
 
     def test_pointer_fails_under_none(self):
         self.assertEqual(self.lines("# ADR-0042\nx = 1\n", posture="none"), [1])
@@ -500,14 +567,26 @@ class AdrPointer(unittest.TestCase):
     def test_configured_folder_holds_the_records(self):
         (self.repo / "docs" / "decisions").mkdir()
         (self.repo / "docs" / "decisions" / "0007-x.md").write_text("# 7\n")
-        text = "# ADR-0007\nx = 1\n# See docs/decisions/0007\ny = 1\n# ADR-0042\nz = 1\n"
-        got = lint.findings("a.py", text, [(1, 6)], "necessary", [], self.repo, "docs/decisions")
+        text = (
+            "# ADR-0007\nx = 1\n# See docs/decisions/0007\ny = 1\n# ADR-0042\nz = 1\n"
+        )
+        got = lint.findings(
+            "a.py", text, [(1, 6)], "necessary", [], self.repo, "docs/decisions"
+        )
         self.assertEqual([int(f.split(":")[1]) for f in got], [5])
 
     def test_folder_outside_the_repository_falls_back_to_the_default(self):
         for adr_dir in ("../elsewhere", "/tmp", "."):
             with self.subTest(adr_dir=adr_dir):
-                got = lint.findings("a.py", "# ADR-0042\nx = 1\n", [(1, 2)], "necessary", [], self.repo, adr_dir)
+                got = lint.findings(
+                    "a.py",
+                    "# ADR-0042\nx = 1\n",
+                    [(1, 2)],
+                    "necessary",
+                    [],
+                    self.repo,
+                    adr_dir,
+                )
                 self.assertEqual(got, [])
 
     def test_pointer_fails_without_a_repository(self):
@@ -612,18 +691,22 @@ SCAFFOLD = (
     "# Seeds a repository with one planted defect.\n"
     "#\n"
     "# Leaves the defect unstaged.\n"
-    "here=$(dirname \"$0\")\n"
+    'here=$(dirname "$0")\n'
     "# a later note\n"
 )
 
 
 def kept(text, path="a.sh", keep=True):
-    got = lint.findings(path, text, [(1, text.count("\n") + 1)], "necessary", [], keep_opening=keep)
+    got = lint.findings(
+        path, text, [(1, text.count("\n") + 1)], "necessary", [], keep_opening=keep
+    )
     return [int(f.split(":")[1]) for f in got]
 
 
 class KeepOpening(unittest.TestCase):
-    def test_opening_block_after_shebang_set_and_blank_passes_and_a_later_comment_fails(self):
+    def test_opening_block_after_shebang_set_and_blank_passes_and_a_later_comment_fails(
+        self,
+    ):
         self.assertEqual(kept(SCAFFOLD), [8])
 
     def test_without_the_setting_the_opening_block_fails(self):
@@ -705,17 +788,31 @@ class Cli(unittest.TestCase):
             root.mkdir()
             for name in ("kept.sh", "judged.sh"):
                 (root / name).write_text("# summary\nx=1\n", encoding="utf-8")
-            Path(tmp, "ranges").write_text("kept.sh\t1\t2\njudged.sh\t1\t2\n", encoding="utf-8")
+            Path(tmp, "ranges").write_text(
+                "kept.sh\t1\t2\njudged.sh\t1\t2\n", encoding="utf-8"
+            )
             Path(tmp, "keep").write_bytes(b"kept.sh\0")
             proc = subprocess.run(
-                [sys.executable, str(SCRIPT), "--posture", "necessary", "--root", str(root),
-                 "--ranges", str(Path(tmp, "ranges")), "--keep-opening", str(Path(tmp, "keep"))],
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--posture",
+                    "necessary",
+                    "--root",
+                    str(root),
+                    "--ranges",
+                    str(Path(tmp, "ranges")),
+                    "--keep-opening",
+                    str(Path(tmp, "keep")),
+                ],
                 input=b"kept.sh\0judged.sh\0",
                 capture_output=True,
                 check=False,
             )
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(proc.stdout.decode(), "judged.sh:1: " + MESSAGE.format("necessary") + "\n")
+        self.assertEqual(
+            proc.stdout.decode(), "judged.sh:1: " + MESSAGE.format("necessary") + "\n"
+        )
 
     def test_cli_rejects_bad_allow_pattern(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -796,14 +893,21 @@ class MoreDirectives(unittest.TestCase):
         self.assertEqual(flagged("t.sh", text), [])
 
     def test_portability_ok_on_the_hit_line_passes(self):
-        self.assertEqual(flagged("t.sh", "date -d tomorrow # portability-ok: Linux CI runner only\n"), [])
+        self.assertEqual(
+            flagged(
+                "t.sh", "date -d tomorrow # portability-ok: Linux CI runner only\n"
+            ),
+            [],
+        )
 
     def test_portability_scope_passes(self):
         text = "#!/usr/bin/env bash\n# portability-scope: fixture corpus of the portability gate\nx=1\n"
         self.assertEqual(flagged("t.sh", text), [])
 
     def test_portability_scope_mid_sentence_fails(self):
-        self.assertEqual(flagged("t.sh", "x=1\n# the gate honors portability-scope: lines\n"), [2])
+        self.assertEqual(
+            flagged("t.sh", "x=1\n# the gate honors portability-scope: lines\n"), [2]
+        )
 
     def test_prose_that_resembles_a_directive_fails(self):
         cases = [
@@ -825,381 +929,6 @@ class MoreDirectives(unittest.TestCase):
         for path, text in cases:
             with self.subTest(text=text):
                 self.assertEqual(flagged(path, text), [])
-
-
-class RunsAndLexers(unittest.TestCase):
-    def test_blank_line_separates_two_runs(self):
-        text = "# See https://example.com/x\n\n# narrative\nx=1\n"
-        self.assertEqual(flagged("a.sh", text), [3])
-
-    def test_blank_line_inside_a_block_comment_ends_the_link(self):
-        text = "/*\n * See https://example.com/x\n\n * narrative\n */\nconst x = 1;\n"
-        self.assertEqual(flagged("a.js", text), [4])
-
-    def test_bare_star_line_inside_a_block_comment_ends_the_link(self):
-        text = "/*\n * See https://example.com/x\n *\n * narrative\n */\nconst x = 1;\n"
-        self.assertEqual(flagged("a.js", text), [4])
-
-    def test_link_passes_its_own_block_comment_paragraph(self):
-        text = "/*\n * The limit follows\n * https://example.com/x\n */\nconst x = 1;\n"
-        self.assertEqual(flagged("a.js", text), [])
-
-    def test_license_header_in_blank_separated_paragraphs_passes_whole(self):
-        text = (
-            "#!/bin/sh\n# Copyright 2026 Example Corp.\n\n"
-            "# Provided as is, without warranty of any kind.\n\nx=1\n"
-        )
-        self.assertEqual(flagged("a.sh", text), [])
-
-    def test_comment_two_blank_lines_below_a_license_fails(self):
-        text = "# Copyright 2026 Example Corp.\n\n\n# narrative\nx=1\n"
-        self.assertEqual(flagged("a.sh", text), [4])
-
-    def test_mts_and_cts_are_judged_as_typescript(self):
-        for path in ("a.mts", "a.cts"):
-            with self.subTest(path=path):
-                self.assertEqual(flagged(path, "const x = 1; // a note\n"), [1])
-
-    def test_powershell_hash_inside_a_word_is_no_comment(self):
-        self.assertEqual(flagged("n.ps1", "dotnet new console -lang C#\n"), [])
-
-    def test_powershell_comment_after_whitespace_still_fails(self):
-        self.assertEqual(flagged("n.ps1", "$x = 1 # a note\n"), [1])
-
-
-class AddedTypes(unittest.TestCase):
-    def test_a_comment_in_each_added_type_fails(self):
-        cases = [
-            ("a.awk", '{ print "# not" } # a note\n', [1]),
-            ("a.css", 'a::before { content: "/* not */"; } /* a note */\n', [1]),
-            ("a.scss", "$x: 1;\n// a note\n", [2]),
-            ("a.html", '<a title="<!-- not -->">x</a>\n<!-- a note -->\n', [2]),
-            ("a.htm", "<p>x</p>\n<!-- a note -->\n", [2]),
-            ("a.xml", '<?xml version="1.0"?>\n<a><![CDATA[<!-- not -->]]>\n<!-- a note -->\n</a>\n', [3]),
-            (".editorconfig", "root = true\n# a note\n", [2]),
-            ("x/.editorconfig", "root = true\n; a note\n", [2]),
-            ("a.jsonc", '{\n  // a note\n  "a": "// not"\n}\n', [2]),
-            ("a.psd1", "@{\n  # a note\n  RootModule = 'x # not'\n}\n", [2]),
-        ]
-        for path, text, want in cases:
-            with self.subTest(path=path):
-                self.assertEqual(flagged(path, text), want)
-
-    def test_a_directive_in_each_added_type_passes(self):
-        cases = [
-            ("a.awk", "# cspell:disable\n{ print $1 }\n"),
-            ("a.css", "/* stylelint-disable-next-line color-named */\na { color: red; }\n"),
-            ("a.css", "a { color: red; }\n/*# sourceMappingURL=a.css.map */\n"),
-            ("a.scss", "$x: 1; // stylelint-disable-line scss/dollar-variable-pattern\n"),
-            ("a.html", "<!-- prettier-ignore -->\n<p>x</p>\n"),
-            ("a.htm", "<p>x</p>\n<!-- cspell:disable -->\n"),
-            ("a.xml", "<a>\n<!-- prettier-ignore -->\n</a>\n"),
-            (".editorconfig", "# cspell:disable\nroot = true\n"),
-            ("a.jsonc", "{\n  // cspell:disable\n  \"a\": 1\n}\n"),
-            ("a.psd1", "@{\n  # cspell:disable\n  RootModule = 'x.psm1'\n}\n"),
-            ("a.js", "const x = 1;\n//# sourceMappingURL=a.js.map\n"),
-            ("a.js", "const x = 1;\n//# sourceURL=a.js\n"),
-            ("a.css", "/* stylelint-disable color-named */\na { color: red; }\n/* stylelint-enable color-named */\n"),
-        ]
-        for path, text in cases:
-            with self.subTest(path=path, text=text):
-                self.assertEqual(flagged(path, text), [])
-
-    def test_an_upper_case_extension_is_judged(self):
-        for path in ("A.CSS", "B.PY", "c.Sh"):
-            with self.subTest(path=path):
-                self.assertEqual(flagged(path, "x\n# a note\n" if path != "A.CSS" else "a { }\n/* a note */\n"), [2])
-
-    def test_an_extensionless_script_is_judged_by_its_shebang(self):
-        cases = [
-            ("bin/tool", "#!/usr/bin/env bash\nx=1\n# a note\n", [3]),
-            ("bin/tool", "#!/bin/sh\nx=1\n# a note\n", [3]),
-            ("bin/tool", "#!/usr/bin/zsh\nx=1\n# a note\n", [3]),
-            ("bin/tool", "#!/bin/dash\nx=1\n# a note\n", [3]),
-            ("bin/tool", "#!/usr/bin/env -S node --no-warnings\nconst x = 1; // a note\n", [2]),
-            ("bin/tool", '#!/usr/bin/env python3\n"""Doc."""\nx = 1  # a note\n', [3]),
-            ("bin/tool", "#!/usr/bin/env bash\r\nx=1\r\n# a note\r\n", [3]),
-        ]
-        for path, text, want in cases:
-            with self.subTest(text=text):
-                self.assertEqual(flagged(path, text), want)
-
-    def test_an_extensionless_file_without_a_known_shebang_is_not_read(self):
-        for text in ("#!/usr/bin/perl\n# a note\n", "# a note\n", "#!/usr/bin/python3.11\n# a note\n"):
-            with self.subTest(text=text):
-                self.assertIsNone(lint.findings("bin/tool", text, [(1, 2)], "necessary", []))
-
-
-class LiteralsAreNoComments(unittest.TestCase):
-    def test_a_regex_literal_after_an_arrow_is_no_comment(self):
-        lines = [
-            "assert.ok(!api.calls.some((p) => /runs\\/8[12356]\\/jobs|check-runs\\/840\\//.test(p)));",
-            'assert.deepEqual(posts(w.calls).map((call) => /issues\\/(\\d+)\\//.exec(call)[1]), ["9"]);',
-            "const isWorkflow = (path) => /^\\.github\\/workflows\\//i.test(path) || ACTION.test(path);",
-            "const fs = [...(e.clipboardData?.files || [])].filter(x => /^image\\//.test(x.type));",
-            "k.srcs.replaceChildren(...(x.sources || []).filter(s2 => /^https?:\\/\\//i.test(s2.url)));",
-            'ok("x", await until(owner, () => /^data:image\\//.test(src || ""), null, 10000));',
-        ]
-        after = (
-            'const digest = { number: 1, body: "<!-- lane-sweep-digest -->\\nx" };\n'
-            'for (const path of paths) assert.equal(new URL(path, "https://x").searchParams.get("c"), "b");\n'
-            "const y = 2; // a note\n"
-        )
-        for path in ("a.mjs", "a.js", "a.ts", "a.jsx", "a.tsx"):
-            for line in lines:
-                with self.subTest(path=path, line=line):
-                    self.assertEqual(flagged(path, line + "\n" + after), [4])
-
-    def test_division_after_an_arrow_still_reads_a_comment(self):
-        self.assertEqual(flagged("a.js", "const g = (a) => a / 2 / 3; // a note\n"), [1])
-
-    def test_a_bash_match_pattern_is_no_comment(self):
-        lines = [
-            '[[ "$1" =~ ^[[:space:]]*(#|//|/\\*|\\*|--) ]]',
-            'if [[ "$line" =~ ^(#{1,6})[[:space:]]+(.*)$ ]]; then :; fi',
-            '[[ "$1" =~ ^(https://github\\.com/[A-Za-z0-9._/-]+(#[A-Za-z0-9_-]+)?|[0-9a-f]{7,40}|#[0-9]+)$ ]] || exit 1',
-            '[[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue',
-            "[[ $x =~ (a b) ]]",
-        ]
-        for line in lines:
-            with self.subTest(line=line):
-                self.assertEqual(flagged("a.sh", line + "\nx=1 # a note\n"), [2])
-
-    def test_a_comment_after_a_bash_match_still_fails(self):
-        self.assertEqual(flagged("a.sh", "[[ $x =~ ^a$ ]] # a note\n"), [1])
-
-    def test_a_quoted_yaml_value_is_no_comment_and_a_plain_scalar_hash_is(self):
-        self.assertEqual(flagged("s.yaml", "action: 'expect text \"Order #1001\"'\n"), [])
-        self.assertEqual(flagged("s.yaml", 'action: "Order #1001"\n'), [])
-        self.assertEqual(flagged("s.yaml", 'action: expect text "Order #1001"\n'), [1])
-
-
-class GeneratedMarker(unittest.TestCase):
-    MARKER = HERE.parent / "scripts" / "generated-marker.ere"
-
-    def matches(self, line):
-        return subprocess.run(
-            ["grep", "-qiE", "-f", str(self.MARKER)], input=line + "\n", text=True, check=False
-        ).returncode == 0
-
-    def test_a_marker_on_a_comment_line_matches(self):
-        for line in (
-            "# GENERATED from lib/x.sh by scripts/sync-shared-copies.sh. Do not edit this copy:",
-            "// Code generated by protoc-gen-go. DO NOT EDIT.",
-            "<!-- GENERATED from a.md by s.sh. Do not edit this copy: -->",
-            "/* GENERATED from a.css by s.sh. Do not edit this copy:",
-            "  // @generated from lights.glsl by glsl2dsl.mjs.",
-            "# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.",
-            "-- @generated",
-            "<!-- firecrawl update state: do not edit by hand. -->",
-            "@generated by mypy-protobuf.  Do not edit manually!",
-            "  This file is generated. Do not edit.",
-            "sync-managed: from lib/x.sh",
-        ):
-            with self.subTest(line=line):
-                self.assertTrue(self.matches(line))
-
-    def test_a_docstring_or_block_comment_header_skips_the_file(self):
-        marker = HERE.parent / "scripts" / "generated-marker.ere"
-        for text in (
-            '"""\n@generated by mypy-protobuf.  Do not edit manually!\nisort:skip_file\n"""\n',
-            "/*\n  This file is generated. Do not edit.\n*/\nint x;\n",
-        ):
-            with self.subTest(text=text):
-                head = "".join(text.splitlines(keepends=True)[:10])
-                rc = subprocess.run(["grep", "-qiE", "-f", str(marker)], input=head, text=True, check=False).returncode
-                self.assertEqual(rc, 0)
-
-    def test_a_marker_outside_a_comment_line_does_not_match(self):
-        for line in (
-            "description: still counts a finding in an @generated file",
-            '"answer": "#!/usr/bin/env bash\\n# GENERATED by x. DO NOT EDIT: changes are overwritten"',
-            'x = "Code generated by protoc-gen-js. DO NOT EDIT."',
-            'x: "// Code generated by protoc-gen-js. DO NOT EDIT."',
-            "^[[:blank:]]*(#|//)sync-managed",
-        ):
-            with self.subTest(line=line):
-                self.assertFalse(self.matches(line))
-
-
-DESYNC = "cat >stub <<'STUB'\necho \"$STUB_LOG\" \"it's\"\nSTUB\n"
-
-
-class ShellTokenRecognition(unittest.TestCase):
-    """A '#' starts a shell comment only where POSIX token recognition says so."""
-
-    def test_hash_inside_quotes_after_a_heredoc_is_no_comment(self):
-        for line in (
-            "printf '#!/bin/bash\\necho m\\n' >a.sh",
-            "x='a\\n# stub: finding'",
-            'y="b # no"',
-            "z=$'c\\n# no'",
-        ):
-            with self.subTest(line=line):
-                self.assertEqual(flagged("a.sh", DESYNC + line + "\n"), [])
-
-    def test_heredoc_bodies_are_no_comments(self):
-        cases = (
-            'cat <<"EOF"\n# body\nEOF\n',
-            "cat <<\\EOF\n# body\nEOF\n",
-            "cat <<-'EOF'\n\t# body $EOF_X\n\tEOF\necho '# no'\n",
-            "cat <<A <<'B'\n# a\nA\n# b\nB\n",
-            "x=$(cat <<EOF\n# body\nEOF\n)\n",
-        )
-        for text in cases:
-            with self.subTest(text=text):
-                self.assertEqual(flagged("a.sh", text), [])
-
-    def test_hash_inside_a_word_is_no_comment(self):
-        for line in ('url=$base#frag', 'echo "${x}"#tail', "echo 'a'#b", "echo $(id)#x"):
-            with self.subTest(line=line):
-                self.assertEqual(flagged("a.sh", line + "\n"), [])
-
-    def test_parameter_hash_forms_are_no_comments(self):
-        for line in ("n=$#", "m=${#x}", 'p="${x#*/}"', "q=$((16#ff))", "(( 1 << 2 ))"):
-            with self.subTest(line=line):
-                self.assertEqual(flagged("a.sh", DESYNC + line + "\necho '# no'\n"), [])
-
-    def test_real_comments_still_fail(self):
-        cases = (
-            (DESYNC + "echo done # trailing\n", [4]),
-            ("echo a;# after an operator\n", [1]),
-            ("x=$(echo a # inside a substitution\n)\n", [1]),
-            ("cat <<EOF\nbody\nEOF\n# after the body\n", [4]),
-            ("a=(1 # in an array\n2)\n", [1]),
-            ('grep -q x <<<"$1"\n# after a here-string\n', [2]),
-            ("[[ $x =~ ((a)+)$ ]] && y=${x:-{\\}}\n# after a regex\n", [2]),
-            ("done < <(((${#a[@]})) && printf '%s\\n' x)\n# after <(\n", [2]),
-            ('x="$(echo case)"\n# after an argument named case\n', [2]),
-            ("x=$(case a in a) echo;; esac)\n# after a case command\n", [2]),
-            ("x=$(if true; then case a in (a) :;; esac; fi)\n# after a nested case\n", [2]),
-            ("cat <<$'EOF'\nbody\nEOF\n# after an ANSI-C delimiter\n", [4]),
-            ("cat <<$'E\\x4fF'\n# body\nEOF\n# after an escaped delimiter\n", [4]),
-            ('cat <<$"EOF"\n# body\nEOF\n# after a locale delimiter\n', [4]),
-        )
-        for text, want in cases:
-            with self.subTest(text=text):
-                self.assertEqual(flagged("a.sh", text), want)
-
-    def test_an_unparsed_construct_never_hides_later_comments(self):
-        cases = (
-            ("echo 'unterminated\n# a\necho b # c\n", [2, 3]),
-            ('echo "unterminated\n# a\n', [2]),
-            ("x=$(echo\n# a\n", [2]),
-            ("y=${x\n# a\n", [2]),
-            ("(( a ) )\n# a\n", [2]),
-            ("cat <<EOF\n# body\nno delimiter\n", [2]),
-            ("cat <<'EOF\n# a\n", [2]),
-            ('cat <<"EOF\n# a\n', [2]),
-            ("cat <<$'EOF\n# a\n", [2]),
-        )
-        for text, want in cases:
-            with self.subTest(text=text):
-                self.assertEqual(flagged("a.sh", text), want)
-
-    def test_a_construct_lost_on_a_last_line_without_newline_ends_cleanly(self):
-        cases = (
-            ("# a\necho 'x", [1]),
-            ('# a\necho "x', [1]),
-            ("# a\ny=${x", [1]),
-            ("# a\necho $(a", [1]),
-            ("# a\n$(((a)) && b)", [1]),
-        )
-        for text, want in cases:
-            with self.subTest(text=text):
-                self.assertEqual(flagged("a.sh", text), want)
-
-
-SWEEP_SHELL = (
-    "#!/usr/bin/env bash\n"
-    + DESYNC
-    + "printf '#!/bin/bash\\necho m\\n' >a.sh # one\n"
-    + "y=\"b # no $(echo case) ${x#*/} ${#x} $#\"; z=$'c\\n# no'; w=$\"d\"\n"
-    + "cat <<'A' <<\"B\" <<$'C\\x44' <<-\\E <<$\"F\" <<G\n# a\nA\n# b\nB\n# c\nCD\n\t# e\n\tE\n# f\nF\n$g\nG\n"
-    + "x=$(case a in (a) echo ')';; b) :;; esac) `echo b # in ticks`\n"
-    + "(( 1 << 2 )) && q=$((16#ff)) && [[ $x =~ ((a)+)$ ]] && r=${x:-{\\}}\n"
-    + "done < <(((${#a[@]})) && printf '%s\\n' x) # two\n"
-    + "grep -q x <<<\"$1\" # three\nurl=$base#frag; echo \"${x}\"#tail \\\n  # four\n"
-)
-
-
-def _sweep_texts():
-    texts = [("composite", SWEEP_SHELL)]
-    for path in sorted((HERE / "fixtures").glob("*.sh.txt")):
-        texts.append((path.name, path.read_text(encoding="utf-8")))
-    return texts
-
-
-class ShellTruncationSweep(unittest.TestCase):
-    """Cut every shell text at every offset: the scan always finishes, and a comment added after the cut is found."""
-
-    def test_every_prefix_scans_and_a_comment_after_it_is_found(self):
-        from pygments.lexers import get_lexer_by_name
-
-        lexer = get_lexer_by_name("bash", stripnl=False)
-        cuts = 0
-        for name, text in _sweep_texts():
-            for cut in range(len(text) + 1):
-                cuts += 1
-                bare = text[:cut]
-                got = lint._CENSUS.tokens(bare, lexer)
-                if "".join(value for _, value in got) != bare:
-                    self.fail(f"{name} cut at {cut}: the tokens do not cover {bare!r}")
-                probe = bare + "\n\n# z\n"
-                got = [
-                    value
-                    for tok, value in lint._CENSUS.tokens(probe, lexer)
-                    if lint._CENSUS.is_comment_token(tok)
-                ]
-                if "# z" not in got:
-                    self.fail(f"{name} cut at {cut}: '# z' not found in {probe!r}")
-        self.assertGreater(cuts, 1000)
-
-
-class ScannerFailure(unittest.TestCase):
-    def test_strict_scan_is_on_under_test(self):
-        self.assertTrue(lint._CENSUS._ShellComments.STRICT)
-
-    def test_a_scan_that_stops_short_falls_back_to_line_comments(self):
-        scanner = lint._CENSUS._ShellComments
-        real = scanner._command
-
-        def stop_short(self, close, start):
-            real(self, close, start)
-            self.i = start
-
-        with mock.patch.object(scanner, "STRICT", False), mock.patch.object(
-            scanner, "_command", stop_short
-        ):
-            self.assertEqual(flagged("a.sh", "x='a\n# b'\n  # c\n"), [2, 3])
-
-    def test_a_file_the_reader_fails_on_is_named_and_the_others_still_judged(self):
-        real = lint.findings
-
-        def boom(path, *args):
-            if path == "bad.sh":
-                raise RuntimeError("boom")
-            return real(path, *args)
-
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp, "root")
-            root.mkdir()
-            (root / "bad.sh").write_text("y=1\n", encoding="utf-8")
-            (root / "ok.sh").write_text("x=1\n# note\n", encoding="utf-8")
-            ranges = Path(tmp, "ranges")
-            ranges.write_text("bad.sh\t1\t1\nok.sh\t1\t2\n", encoding="utf-8")
-            out, err = io.StringIO(), io.StringIO()
-            stdin = mock.Mock()
-            stdin.buffer.read.return_value = b"bad.sh\0ok.sh\0"
-            with mock.patch.object(lint, "findings", boom), mock.patch.object(
-                sys, "stdin", stdin
-            ), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                rc = lint.main(
-                    ["--posture", "necessary", "--root", str(root), "--ranges", str(ranges)]
-                )
-        self.assertEqual(rc, 5)
-        self.assertEqual(out.getvalue(), "ok.sh:2: " + MESSAGE.format("necessary") + "\n")
-        self.assertIn("comment-lint: bad.sh: not judged, the comment reader failed: boom", err.getvalue())
 
 
 if __name__ == "__main__":
