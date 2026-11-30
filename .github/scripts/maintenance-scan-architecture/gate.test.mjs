@@ -419,6 +419,12 @@ test("the prompt lists each scan entry with room by its label, room and selectio
   assert.throws(() => promptText([{ ...SCANS[0], room: 6 }]), /cap and room/);
 });
 
+test("the prompt sets find's run cap to the sum of the offered rooms, so one entry never uses another's room", () => {
+  assert.match(promptText(SCANS), /`find_run_item_cap` is 3, the sum/);
+  assert.match(promptText([SCANS[0], { ...SCANS[1], room: 5 }]), /`find_run_item_cap` is 8, the sum/);
+  assert.ok(!promptText(SCANS).includes("RUN_CAP"));
+});
+
 test("the prompt carries the untrusted-content spine as the contract writes it, names where a finding goes, and fixes the authority", () => {
   const contract = readFileSync(join(REPO_ROOT, "docs/contracts/untrusted-content/README.md"), "utf8");
   const block = /```text\n(<SURFACE>[\s\S]*?<SITE TAIL>)\n```/.exec(contract)[1].replace(/\s+/g, " ");
