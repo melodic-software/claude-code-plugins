@@ -297,7 +297,7 @@ pv_pass() {
   jq --arg n "$REAL_PASS" --argjson id "$1" '.artifacts += [.artifacts[0] | .name = $n | .workflow_run.id = $id] | .total_count += 1' \
     "$FIX/artifacts.json" >"$FIX/artifacts.next" && mv "$FIX/artifacts.next" "$FIX/artifacts.json"
 }
-VERIFY_FAIL_FIX="push a new head or get an approving review from a trusted actor, then re-queue."
+VERIFY_FAIL_FIX="push a new head, then re-queue."
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 check "$REAL_REPO" "$REAL_PR"
@@ -340,7 +340,7 @@ held_notes "$(merge_holds verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
 check "$REAL_REPO" "$REAL_PR"
 assert_eq "CI Status held on a pr-verify failure with a FAIL at the head -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
 pv_trusted_review() {
-  printf '{"data":{"repository":{"w":{"oid":"f00"},"c":{"text":"merge:\\n  verify-authors: any\\n"},"t":{"text":"{\\"actors\\":[{\\"id\\":5,\\"kind\\":\\"human\\"},{\\"id\\":6,\\"kind\\":\\"bot\\"}]}"}}}}\n' >"$FIX/graphql_scope.json"
+  printf '{"data":{"repository":{"w":{"oid":"f00"},"c":{"text":"merge:\\n  verify-authors: any\\n%s"},"t":{"text":"{\\"actors\\":[{\\"id\\":5,\\"kind\\":\\"human\\"},{\\"id\\":6,\\"kind\\":\\"bot\\"}]}"}}}}\n' "${PV_LIFT-  verify-approval-lift: true\\n}" >"$FIX/graphql_scope.json"
   jq -n --arg s "$1" --argjson id "${2:-5}" --arg c "${3:-$REAL_SHA}" \
     '[{user: {login: "amy", id: $id, type: "User"}, state: $s, commit_id: $c, submitted_at: "2026-11-28T11:00:00Z"}]' >"$FIX/reviews.json"
 }
@@ -350,6 +350,14 @@ pv_trusted_review APPROVED
 check "$REAL_REPO" "$REAL_PR"
 assert_exit "a FAIL at the head, approved at the head by a trusted person -> READY, as the merge queue lifts it" 0 "$RC"
 assert_contains "approval lift -> a notice names who approved" "$OUT" "NOTICE: pr-verify failed $REAL_SHA; amy approved this head"
+for lift in "" "  verify-approval-lift: false\\n"; do
+  pv_real 2026-01-01T00:00:00Z
+  pv_fail
+  PV_LIFT="$lift" pv_trusted_review APPROVED
+  check "$REAL_REPO" "$REAL_PR"
+  assert_eq "a FAIL at the head, approved by a trusted person, merge.verify-approval-lift '${lift}' -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+  assert_contains "the approval lifts nothing while the switch is off -> says so" "$OUT" "amy approved this head from the trusted-actor list, which lifts nothing while merge.verify-approval-lift is off."
+done
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_trusted_review APPROVED 9
