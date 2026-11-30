@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.8.0] - 2026-11-30
+
+### Added
+
+- Guarded pagination: `gh api --paginate [--slurp]` reads go one page at a time, along `Link` (REST) or `endCursor` (GraphQL), each page with its own conditional request and a cool-down check before it, and print gh's own output shape. More pages than `GHX_PAGE_CAP` (default 100) fail with nothing printed rather than part of the answer. With `--jq`, `--template` or `--silent`, gh's own `--paginate` runs behind the cool-down check and is recorded.
+
 ## [11.7.1] - 2026-11-30
 
 ### Fixed
