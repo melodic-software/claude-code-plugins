@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { comment, judge, lossFloor, main, recordLines } from "./compare-verdict.mjs";
+import { MARKER, comment, judge, lossFloor, main, recordLines } from "./compare-verdict.mjs";
 
 const BASE = "a".repeat(40);
 const HEAD = "b".repeat(40);
@@ -112,6 +112,34 @@ test("the comment holds the record lines only on PASS, and no case name that is 
   const named = comment(judge({ before: arm({ g1: 3 }, { name: crafted }), after: arm({ g1: 3 }, { name: crafted }), beforeValidity: VALID, afterValidity: VALID }), where);
   assert.ok(!named.includes("c".repeat(40)));
   assert.ok(named.includes("| case 1 |"));
+});
+
+test("the comment follows the lane output format, with the case table collapsed", () => {
+  const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
+  const many = (passing) => ({ cases: Array.from({ length: 40 }, (_, i) => arm(passing, { name: `case-${i}` }).cases[0]) });
+  const ok = arm({ g1: 3 });
+  const results = {
+    PASS: judge({ before: many({ g1: 3 }), after: many({ g1: 3 }), beforeValidity: VALID, afterValidity: VALID }),
+    LOSS: judge({ before: many({ g1: 3 }), after: many({ g1: 0 }), beforeValidity: VALID, afterValidity: VALID }),
+    VOID: judge({ before: ok, after: arm({ g1: 3 }, { name: "other" }), beforeValidity: "verdict: INVALID (x)", afterValidity: VALID }),
+  };
+  const verbs = { PASS: /^Passed: /, LOSS: /^Failed: 40 of 40 /, VOID: /^Voided: the before arm did not read VALID; a case ran on one arm only\.$/ };
+  for (const [verdict, result] of Object.entries(results)) {
+    assert.equal(result.verdict, verdict);
+    const lines = comment(result, where).split("\n");
+    assert.equal(lines[0], MARKER, verdict);
+    assert.equal(lines[1], "### pr-run-plugin-evals / compare", verdict);
+    assert.match(lines[3], verbs[verdict], verdict);
+    const open = lines.indexOf("<details><summary>Cases</summary>");
+    assert.ok(open > 0 && lines.lastIndexOf("</details>") > open, verdict);
+    assert.deepEqual(lines.slice(open + 1).filter((line) => line === "<details><summary>Cases</summary>"), [], verdict);
+    assert.ok(lines.slice(open).includes("| Case | Before mean | After mean | Verdict |"), verdict);
+    const visible = lines.slice(0, open).filter((line) => line !== "" && !/^<!--.*-->$/.test(line));
+    assert.ok(visible.filter((line) => line.startsWith("- ")).length <= 5, verdict);
+    assert.ok(visible.length <= 15, verdict);
+    assert.ok(visible.join("\n").length <= 1500, verdict);
+    assert.equal(lines.filter((line) => /^(Passed|Failed|Voided): /.test(line)).length, 1, verdict);
+  }
 });
 
 const ADVISORY = 'grader "writes-proposal" cannot pass with the granted tools';

@@ -121,7 +121,23 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
   return { verdict, reasons, cases, blind, cost };
 }
 
-/** The comment for `result`: the record lines only on PASS. */
+/** The HTML marker naming this comment's writer, its first line. */
+export const MARKER = "<!-- pr-run-plugin-evals:compare -->";
+
+/** The verdict line: the result in plain words, a verb first. */
+const verdictLine = (result) => {
+  const count = (verdict) => result.cases.filter((c) => c.verdict === verdict).length;
+  if (result.verdict === "VOID") return `Voided: ${[...new Set(result.reasons)].join("; ")}.`;
+  if (result.verdict === "LOSS") return `Failed: ${count("LOSS")} of ${result.cases.length} case(s) lose two runs' worth of mean score or grader pass rate.`;
+  return `Passed: none of ${result.cases.length} case(s) loses two runs' worth of mean score or grader pass rate.`;
+};
+
+/**
+ * The comment for `result`, in the lane output format
+ * (docs/contracts/loop-lane/lane-output-format.md): the writer marker, the
+ * `<lane> / <activity>` heading, the verdict line, at most five bullets, the
+ * record lines only on PASS, then the case details collapsed.
+ */
 export function comment(result, { base, head, runId, runUrl }) {
   const label = (name, i) => (CASE_NAME.test(name) ? `\`${name}\`` : `case ${i + 1}`);
   const rows = result.cases.map((c, i) =>
@@ -132,23 +148,30 @@ export function comment(result, { base, head, runId, runUrl }) {
   const voided = result.cases.flatMap((c, i) =>
     (c.voided ?? []).map((g, j) => `- VOID grader: ${label(c.name, i)}, ${CASE_NAME.test(g) ? `\`${g}\`` : `grader ${j + 1}`}: an arm reports it cannot pass with the granted tools, so the verdict leaves it out.`),
   );
+  const voidedCount = result.cases.reduce((sum, c) => sum + (c.voided?.length ?? 0), 0);
   return [
-    `## Compare eval: ${result.verdict}`,
+    MARKER,
+    "### pr-run-plugin-evals / compare",
     "",
-    `The same cases ran on the pull request's merge base \`${base}\` (before) and its head \`${head}\` (after), each as plugin text on the default branch's harness. Loss: a case's mean score, or a grader's pass rate, falls by two runs' worth or more (2 divided by the run count, the smaller arm's when they differ), so one unlucky run is never a loss. A grader either arm reports cannot pass with the granted tools is VOID: both checks leave it out.`,
+    verdictLine(result),
+    "",
+    `- Before: merge base \`${base}\`; after: head \`${head}\`; each ran as plugin text on the default branch's harness.`,
+    `- Graders voided (an arm reports they cannot pass with the granted tools): ${voidedCount}.`,
+    `- Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
+    `- Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
+    `- Run: ${runUrl}`,
+    ...(result.verdict === "PASS" ? ["", ...recordLines(head, runId)] : []),
+    "",
+    "<details><summary>Cases</summary>",
+    "",
+    "Loss: a case's mean score, or a grader's pass rate, falls by two runs' worth or more (2 divided by the run count, the smaller arm's when they differ), so one unlucky run is never a loss. A grader either arm reports cannot pass with the granted tools is VOID: both checks leave it out.",
     "",
     "| Case | Before mean | After mean | Verdict |",
     "|---|---|---|---|",
     ...rows,
+    ...(voided.length > 0 ? ["", ...voided] : []),
     "",
-    ...result.reasons.map((reason) => `- VOID: ${reason}.`),
-    ...voided,
-    `Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
-    `Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
-    `Run: ${runUrl}`,
-    "",
-    "Posted by pr-run-plugin-evals.yml compare mode.",
-    ...(result.verdict === "PASS" ? recordLines(head, runId) : []),
+    "</details>",
     "",
   ].join("\n");
 }
