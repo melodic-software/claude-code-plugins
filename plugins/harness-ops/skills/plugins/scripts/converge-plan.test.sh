@@ -109,6 +109,27 @@ assert_eq "worktree: class" "worktree" "$(field epsilon@mk .class)"
 assert_eq "worktree: only uninstall is offered" "uninstall" "$(field epsilon@mk .strategy)"
 assert_eq "worktree: command" \
   "(cd '$P_WT' && dirty=\$(git status --porcelain -- .claude/settings.json) && claude plugin uninstall epsilon@mk -s project --keep-data && { [ -n \"\$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; })" "$(field epsilon@mk .command)"
+run_uninstall_in() {
+  local repo="$1" bin="$TEST_TMPDIR/uninstall-bin"
+  mkdir -p "$bin"
+  printf '#!/usr/bin/env bash\nprintf %s >.claude/settings.json\n' "'{\"enabledPlugins\":{}}'" >"$bin/claude"
+  chmod +x "$bin/claude"
+  PATH="$bin:$PATH" bash -c "$(field epsilon@mk .command | sed "s#$P_WT#$repo#")"
+}
+for state in clean dirty; do
+  repo="$TEST_TMPDIR/settings-$state"
+  mkdir -p "$repo/.claude"
+  git -C "$repo" init -q
+  printf '{"enabledPlugins":{"epsilon@mk":true}}\n' >"$repo/.claude/settings.json"
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@t.invalid commit -q -m seed
+  [[ "$state" == dirty ]] && printf '{"mine":1}\n' >"$repo/.claude/settings.json"
+  run_uninstall_in "$repo"
+done
+assert_eq "worktree command: a clean tracked settings file is restored" \
+  '{"enabledPlugins":{"epsilon@mk":true}}' "$(cat "$TEST_TMPDIR/settings-clean/.claude/settings.json")"
+assert_eq "worktree command: a settings file with uncommitted edits is not reset to HEAD" \
+  '{"enabledPlugins":{}}' "$(cat "$TEST_TMPDIR/settings-dirty/.claude/settings.json")"
 assert_eq "blocked-catalog: class" "blocked-catalog" "$(field zeta@mk .class)"
 assert_eq "blocked-catalog: no command" "null" "$(field zeta@mk .command)"
 assert_eq "worktree behind a project pin: strategy none" "none" "$(field theta@mk .strategy)"

@@ -40,7 +40,11 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --installed)
-      installed="${2:-}"
+      [[ $# -ge 2 && -n "$2" ]] || {
+        printf '%s: --installed needs a file\n' "$PROG" >&2
+        exit 2
+      }
+      installed="$2"
       shift 2
       ;;
     -*)
