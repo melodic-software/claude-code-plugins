@@ -1118,18 +1118,24 @@ test("wake-pr-merge runs after every verdict job, only on an uploaded pass or fa
   for (const output of ["pr", "verdict", "answer"]) {
     assert.match(job, new RegExp(`\\n {10}${output.toUpperCase()}: \\$\\{\\{ steps\\.pull\\.outputs\\.${output} \\}\\}\\n`), output);
   }
-  assert.doesNotMatch(readScript(), /\$\{\{/);
-  assert.match(readScript(), /^\{ \. \.base\/\.github\/actions\/log-api-budget\/api-budget\.bash 2>\/dev\/null && api_budget_wrap_gh github-token; \} \|\| true$/m);
-  assert.match(job, /\n {10}ref: \$\{\{ steps\.tip\.outputs\.sha \}\}\n {10}path: \.base\n {10}persist-credentials: false\n {10}sparse-checkout: \|\n {12}\/\.github\/actions\/log-api-budget\/\n {10}sparse-checkout-cone-mode: false\n/);
+  assert.match(job, /\n {10}ref: \$\{\{ steps\.tip\.outputs\.sha \}\}\n {10}path: \.base\n {10}persist-credentials: false\n {10}sparse-checkout: \|\n {12}\/\.github\/actions\/log-api-budget\/\n {12}\/\.github\/scripts\/pr-merge\/wake-pr-merge\.bash\n {10}sparse-checkout-cone-mode: false\n/);
   assert.match(job, /^ {4}env:\n {6}API_BUDGET_TOKEN: github-token$/m);
-  const script = wakeScript();
-  assert.doesNotMatch(script, /\$\{\{/);
-  assert.match(script, /^\{ \. \.base\/\.github\/actions\/log-api-budget\/api-budget\.bash 2>\/dev\/null && api_budget_wrap_gh github-token; \} \|\| true$/m);
+  for (const script of [readScript(), wakeScript()]) {
+    assert.doesNotMatch(script, /\$\{\{/);
+    assert.match(script, /^\{ \. \.base\/\.github\/actions\/log-api-budget\/api-budget\.bash 2>\/dev\/null && api_budget_wrap_gh github-token; \} \|\| true\n\. \.base\/\.github\/scripts\/pr-merge\/wake-pr-merge\.bash$/m);
+  }
   const log = /- name: Log the API budget\n([\s\S]*)$/.exec(job)?.[1];
   assert.match(log, /^ {8}if: always\(\)$/m);
   assert.match(log, /^ {10}tokens: github-token$/m);
   assert.match(job, /^ {8}continue-on-error: true$/m);
   assert.match(job, /^ {4}timeout-minutes: 5\n {4}continue-on-error: true\n {4}permissions:$/m);
+});
+
+test("wake-pr-merge leaves the read and the wake decision to wake-pr-merge.bash", () => {
+  assert.match(readScript(), /^elif answer=\$\(wake_pr_read "\$pr"\) && read -r _ type _ <<<"\$answer"; then$/m);
+  assert.match(wakeScript(), /^wake_pr_merge "\$PR" "\$\{ANSWER:-\}" "\$\{VERDICT:-\}" "\$\{JUDGED_HEAD:-\}" \|\| :$/m);
+  assert.match(jobText(WAKE), /\n {10}WAKE_TITLE: pr-verify wake\n {10}WAKE_JOB: wake-pr-merge\n/);
+  assert.doesNotMatch(jobText(WAKE), /--jq|\.actors\[\]|gh workflow run/);
 });
 
 const stepScript = (name) =>
@@ -1139,193 +1145,78 @@ const wakeScript = () => stepScript("Wake pr-merge for this pull request");
 
 const wake = (env) => {
   const dir = tempDir("wake-pr-merge-");
-  const bin = path.join(dir, "bin");
-  mkdirSync(bin);
-  const args = path.join(dir, "args");
-  writeFileSync(args, "");
+  const calls = path.join(dir, "calls");
+  writeFileSync(calls, "");
   const output = path.join(dir, "output");
   writeFileSync(output, "");
-  const trusted = path.join(dir, "trusted-actors.json");
-  writeFileSync(trusted, JSON.stringify({ version: 1, actors: [{ id: 5, login: "owner", kind: "human" }, { id: 6, login: "helper[bot]", kind: "bot" }] }));
+  mkdirSync(path.join(dir, ".base/.github/scripts/pr-merge"), { recursive: true });
   writeFileSync(
-    path.join(bin, "gh"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >>'${args}'\nif [ "$1" = api ]; then [ -z "$GH_ERROR_BODY" ] || { printf '%s' "$GH_ERROR_BODY"; exit 1; }; [ -n "$GH_AUTHOR" ] || exit 1; echo "$GH_AUTHOR"; fi\n`,
-    { mode: 0o755 },
+    path.join(dir, ".base/.github/scripts/pr-merge/wake-pr-merge.bash"),
+    [
+      `wake_pr_read() { printf 'read %s\\n' "$1" >>'${calls}'; [ -z "\${GH_ERROR_BODY:-}" ] || { printf '%s' "$GH_ERROR_BODY"; return 1; }; [ -n "\${GH_AUTHOR:-}" ] || return 1; echo "$GH_AUTHOR"; }`,
+      `wake_pr_merge() { printf 'wake %s|%s|%s|%s\\n' "$@" >>'${calls}'; }`,
+      "",
+    ].join("\n"),
   );
-  const { TRUSTED_ACTORS_PATH = trusted, ...rest } = env;
-  const base = { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: REPO, GH_TOKEN: "t" };
-  const read = spawnSync("bash", ["--noprofile", "--norc", "-c", readScript()], { cwd: dir, env: { ...base, GITHUB_OUTPUT: output, ...rest }, encoding: "utf8" });
+  const base = { PATH: process.env.PATH, GITHUB_REPOSITORY: REPO, GH_TOKEN: "t" };
+  const read = spawnSync("bash", ["--noprofile", "--norc", "-c", readScript()], { cwd: dir, env: { ...base, GITHUB_OUTPUT: output, ...env }, encoding: "utf8" });
   const outputs = Object.fromEntries(
     readFileSync(output, "utf8")
       .split("\n")
       .filter(Boolean)
       .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
   );
-  const downloaded = outputs.type === "User";
   const run = spawnSync("bash", ["--noprofile", "--norc", "-c", wakeScript()], {
     cwd: dir,
-    env: {
-      ...base,
-      LANES_APP_ID: rest.LANES_APP_ID ?? "",
-      TRUSTED_ACTORS_PATH: downloaded ? TRUSTED_ACTORS_PATH : "/components/trusted-actors/trusted-actors.json",
-      PR: outputs.pr ?? "",
-      VERDICT: outputs.verdict ?? "",
-      JUDGED_HEAD: outputs.head ?? "",
-      ANSWER: outputs.answer ?? "",
-    },
+    env: { ...base, PR: outputs.pr ?? "", VERDICT: outputs.verdict ?? "", JUDGED_HEAD: outputs.head ?? "", ANSWER: outputs.answer ?? "" },
     encoding: "utf8",
   });
-  return { status: run.status, readStatus: read.status, stdout: read.stdout + run.stdout, outputs, downloaded, gh: readFileSync(args, "utf8").split("\n").filter(Boolean) };
+  return { status: run.status, readStatus: read.status, stdout: read.stdout + run.stdout, outputs, calls: readFileSync(calls, "utf8").split("\n").filter(Boolean) };
 };
 
-const WAKE_READ = `api repos/${REPO}/pulls/41 --jq "\\(.user.id) \\(.user.type) \\(.auto_merge != null) \\([.labels[].name] | index("do-not-merge") != null) \\(.draft)"`;
-const WAKE_DISPATCH = `workflow run pr-merge.yml -R ${REPO} --ref main -f pr=41`;
-const WAKE_PASS = { KEY_PR: "41", KEY_VERDICT: "pass", LANES_APP_ID: "7" };
+const BOT = "7 Bot false false false";
+const FAILED_HEAD = "b".repeat(40);
 
-test("wake-pr-merge dispatches pr-merge on main for the passing job's pull request", () => {
-  for (const [env, pr] of [
-    [{ KEY_PR: "41", KEY_VERDICT: "pass", LANES_APP_ID: "7", GH_AUTHOR: "7 Bot false false false" }, "41"],
-    [{ KEY_PR: "41", KEY_VERDICT: "", SUB_PR: "42", SUB_VERDICT: "pass-notes", LANES_APP_ID: "7", GH_AUTHOR: "7 Bot false false false" }, "42"],
-    [{ KEY_PR: "41", SUB_PR: "41", FB_PR: "43", FB_VERDICT: "pass", LANES_APP_ID: "7", GH_AUTHOR: "7 Bot false false false" }, "43"],
+test("wake-pr-merge wakes the first judging job's pull request with its verdict and the head it judged", () => {
+  for (const [env, pr, verdict, head] of [
+    [{ KEY_PR: "41", KEY_VERDICT: "pass" }, "41", "pass", ""],
+    [{ KEY_PR: "41", KEY_VERDICT: "", SUB_PR: "42", SUB_VERDICT: "pass-notes" }, "42", "pass-notes", ""],
+    [{ KEY_PR: "41", SUB_PR: "41", FB_PR: "43", FB_VERDICT: "pass" }, "43", "pass", ""],
+    [{ KEY_PR: "41", KEY_VERDICT: "fail", KEY_HEAD: FAILED_HEAD }, "41", "fail", FAILED_HEAD],
+    [{ KEY_PR: "41", KEY_VERDICT: "", KEY_HEAD: "c".repeat(40), SUB_PR: "41", SUB_VERDICT: "fail", SUB_HEAD: FAILED_HEAD }, "41", "fail", FAILED_HEAD],
   ]) {
-    const run = wake(env);
-    assert.equal(run.status, 0);
-    assert.deepEqual(run.gh, [
-      WAKE_READ.replace("/pulls/41 ", `/pulls/${pr} `),
-      `workflow run pr-merge.yml -R ${REPO} --ref main -f pr=${pr}`,
-    ]);
-    assert.match(run.stdout, new RegExp(`::notice title=pr-verify wake::pr=${pr} `));
-  }
-});
-
-test("wake-pr-merge dispatches nothing on no verdict or a pull request number it cannot read", () => {
-  for (const env of [{ KEY_PR: "", KEY_VERDICT: "fail" }, { KEY_PR: "41" }, { KEY_PR: "", KEY_VERDICT: "pass" }, { KEY_PR: "41; x", KEY_VERDICT: "pass" }, { KEY_PR: "041", KEY_VERDICT: "pass" }]) {
-    const run = wake(env);
+    const run = wake({ ...env, LANES_APP_ID: "7", GH_AUTHOR: BOT });
     assert.equal(run.status, 0, JSON.stringify(env));
-    assert.deepEqual(run.gh, [], JSON.stringify(env));
+    assert.deepEqual(run.calls, [`read ${pr}`, `wake ${pr}|${BOT}|${verdict}|${head}`], JSON.stringify(env));
   }
 });
 
-test("the wake reads its pull request once, and downloads the trusted-actor list only for a User's", () => {
-  const user = wake({ ...WAKE_PASS, GH_AUTHOR: "5 User false false false" });
+test("wake-pr-merge wakes nothing on no verdict or a pull request number it cannot read", () => {
+  for (const env of [{ KEY_PR: "", KEY_VERDICT: "fail" }, { KEY_PR: "41" }, { KEY_PR: "", KEY_VERDICT: "pass" }, { KEY_PR: "41; x", KEY_VERDICT: "pass" }, { KEY_PR: "041", KEY_VERDICT: "pass" }]) {
+    const run = wake({ ...env, LANES_APP_ID: "7", GH_AUTHOR: BOT });
+    assert.equal(run.status, 0, JSON.stringify(env));
+    assert.deepEqual(run.calls, [], JSON.stringify(env));
+    assert.match(run.stdout, /::warning::wake-pr-merge: the judging job named no pull request number; nothing woken/, JSON.stringify(env));
+  }
+});
+
+test("the wake reads its pull request once, downloads the trusted-actor list only for a User's, and hands an unread one over empty", () => {
+  const pass = { KEY_PR: "41", KEY_VERDICT: "pass", LANES_APP_ID: "7" };
+  const user = wake({ ...pass, GH_AUTHOR: "5 User false false false" });
   assert.equal(user.readStatus, 0);
   assert.deepEqual(user.outputs, { pr: "41", verdict: "pass", head: "", answer: "5 User false false false", type: "User" });
-  assert.equal(user.downloaded, true);
-  for (const [why, env, type] of [
-    ["a Bot's", { ...WAKE_PASS, GH_AUTHOR: "7 Bot false false false" }, "Bot"],
-    ["a failed read", { ...WAKE_PASS, GH_ERROR_BODY: "502 Bad Gateway" }, undefined],
-    ["no lanes App id", { ...WAKE_PASS, LANES_APP_ID: "", GH_AUTHOR: "5 User false false false" }, undefined],
+  for (const [why, env, type, calls] of [
+    ["a Bot's", { ...pass, GH_AUTHOR: BOT }, "Bot", ["read 41", `wake 41|${BOT}|pass|`]],
+    ["a failed read", { ...pass, GH_ERROR_BODY: "502 Bad Gateway" }, undefined, ["read 41", "wake 41||pass|"]],
+    ["an empty read", pass, undefined, ["read 41", "wake 41||pass|"]],
+    ["no lanes App id", { ...pass, LANES_APP_ID: "", GH_AUTHOR: "5 User false false false" }, undefined, ["wake 41||pass|"]],
   ]) {
     const run = wake(env);
     assert.equal(run.readStatus, 0, why);
     assert.equal(run.outputs.type, type, why);
-    assert.equal(run.downloaded, false, why);
+    assert.deepEqual(run.calls, calls, why);
   }
-  const failed = wake({ ...WAKE_PASS, GH_ERROR_BODY: "502 Bad Gateway" });
-  assert.deepEqual(failed.gh, [WAKE_READ], "a failed read fails closed with no download or dispatch");
-  assert.match(failed.stdout, /::warning::wake-pr-merge: pr=41 verdict=pass pull request could not be read; nothing woken/);
-});
-
-test("wake-pr-merge wakes a lanes App or trusted person pull request, unarmed and unheld, and fails closed otherwise", () => {
-  for (const author of ["7 Bot false false false", "5 User false false false"]) {
-    assert.deepEqual(wake({ ...WAKE_PASS, GH_AUTHOR: author }).gh, [WAKE_READ, WAKE_DISPATCH], author);
-  }
-  for (const author of ["9 User false false false", "7 User false false false", "6 User false false false", "8 Bot false false false", "6 Bot false false false", "5 Bot false false false"]) {
-    const run = wake({ ...WAKE_PASS, GH_AUTHOR: author });
-    assert.equal(run.status, 0, author);
-    assert.deepEqual(run.gh, [WAKE_READ], author);
-    assert.match(run.stdout, /::notice title=pr-verify wake::pr=41 verdict=pass not a lanes App or trusted person pull request; nothing woken/, author);
-  }
-  for (const [why, env] of [
-    ["empty API output", WAKE_PASS],
-    ["HTML error body", { ...WAKE_PASS, GH_ERROR_BODY: "<html>\n<body>502 Bad Gateway</body>\n</html>\n" }],
-  ]) {
-    const run = wake(env);
-    assert.equal(run.status, 0, why);
-    assert.deepEqual(run.gh, [WAKE_READ], why);
-    assert.match(run.stdout, /::warning::wake-pr-merge: pr=41 verdict=pass pull request could not be read; nothing woken/, why);
-  }
-  for (const id of ["", "x"]) {
-    const run = wake({ ...WAKE_PASS, LANES_APP_ID: id, GH_AUTHOR: "9 User false false false" });
-    assert.equal(run.status, 0, id);
-    assert.deepEqual(run.gh, [], id);
-    assert.match(run.stdout, /::warning::wake-pr-merge: pr=41 verdict=pass AUTOMATION_LANES_APP_SENDER_ID is unset or invalid; nothing woken/, id);
-  }
-});
-
-test("wake-pr-merge fails closed on a User's pass when the trusted-actor list does not read, and still refuses another Bot", () => {
-  for (const listPath of ["/nonexistent/trusted-actors.json", "/components/trusted-actors/trusted-actors.json"]) {
-    const user = wake({ ...WAKE_PASS, TRUSTED_ACTORS_PATH: listPath, GH_AUTHOR: "9 User false false false" });
-    assert.equal(user.status, 0, listPath);
-    assert.deepEqual(user.gh, [WAKE_READ], listPath);
-    assert.match(user.stdout, /::warning::wake-pr-merge: pr=41 verdict=pass trusted-actor list could not be read; nothing woken/, listPath);
-    const bot = wake({ ...WAKE_PASS, TRUSTED_ACTORS_PATH: listPath, GH_AUTHOR: "8 Bot false false false" });
-    assert.equal(bot.status, 0, listPath);
-    assert.deepEqual(bot.gh, [WAKE_READ], listPath);
-    assert.match(bot.stdout, /::notice title=pr-verify wake::pr=41 verdict=pass not a lanes App or trusted person pull request; nothing woken/, listPath);
-  }
-});
-
-test("wake-pr-merge leaves a trusted person's draft to the sweep, and a lanes App draft still wakes", () => {
-  for (const [answer, why] of [
-    ["5 User false false true", "a draft"],
-  ]) {
-    const run = wake({ ...WAKE_PASS, GH_AUTHOR: answer });
-    assert.equal(run.status, 0, answer);
-    assert.deepEqual(run.gh, [WAKE_READ], answer);
-    assert.match(run.stdout, new RegExp(`::notice title=pr-verify wake::pr=41 verdict=pass ${why}; nothing woken`), answer);
-  }
-  assert.deepEqual(wake({ ...WAKE_PASS, GH_AUTHOR: "7 Bot false false true" }).gh, [WAKE_READ, WAKE_DISPATCH]);
-});
-
-test("wake-pr-merge wakes no lanes App or trusted person pull request already armed or held by do-not-merge", () => {
-  for (const [answer, why] of [
-    ["7 Bot true false", "already armed"],
-    ["7 Bot true true", "already armed"],
-    ["7 Bot false true", "held \\(do-not-merge\\)"],
-    ["5 User true false false", "already armed"],
-    ["5 User false true false", "held \\(do-not-merge\\)"],
-  ]) {
-    const run = wake({ ...WAKE_PASS, KEY_VERDICT: "pass-notes", GH_AUTHOR: answer });
-    assert.equal(run.status, 0, answer);
-    assert.deepEqual(run.gh, [WAKE_READ], answer);
-    assert.match(run.stdout, new RegExp(`::notice title=pr-verify wake::pr=41 verdict=pass-notes ${why}; nothing woken`), answer);
-  }
-});
-
-const FAILED_HEAD = "b".repeat(40);
-const WAKE_FAIL = { KEY_PR: "41", KEY_VERDICT: "fail", KEY_HEAD: FAILED_HEAD, LANES_APP_ID: "7" };
-const WAKE_DEQUEUE = `workflow run pr-merge.yml -R ${REPO} --ref main -f pr=41 -f verdict=fail -f head=${FAILED_HEAD}`;
-
-test("a fail wakes pr-merge to dequeue a lanes App or trusted person pull request at its head, armed, held or a draft", () => {
-  for (const answer of ["7 Bot false false false", "7 Bot true false false", "7 Bot true true true", "5 User false false false", "5 User true false false", "5 User false true true"]) {
-    const run = wake({ ...WAKE_FAIL, GH_AUTHOR: answer });
-    assert.equal(run.status, 0, answer);
-    assert.deepEqual(run.gh, [WAKE_READ, WAKE_DEQUEUE], answer);
-    assert.match(run.stdout, /::notice title=pr-verify wake::pr=41 verdict=fail pr-merge dispatched to dequeue it/, answer);
-  }
-  const sub = wake({ KEY_PR: "41", KEY_VERDICT: "", KEY_HEAD: "c".repeat(40), SUB_PR: "41", SUB_VERDICT: "fail", SUB_HEAD: FAILED_HEAD, LANES_APP_ID: "7", GH_AUTHOR: "7 Bot false false false" });
-  assert.deepEqual(sub.gh, [WAKE_READ, WAKE_DEQUEUE], "a later leg's fail names the pull request and the head it judged");
-});
-
-test("a fail wake names the head the verdict judged, never the pull request's live head", () => {
-  const run = wake({ ...WAKE_FAIL, GH_AUTHOR: "7 Bot true false false" });
-  assert.equal(run.outputs.head, FAILED_HEAD);
-  assert.deepEqual(run.gh, [WAKE_READ, WAKE_DEQUEUE]);
-  assert.doesNotMatch(WAKE_READ, /head\.sha/, "the pull request read takes no head");
-});
-
-test("a fail wakes no pull request whose author the broker would refuse, or whose judging job named no judged head", () => {
-  for (const author of ["9 User false false false", "8 Bot false false false"]) {
-    const run = wake({ ...WAKE_FAIL, GH_AUTHOR: author });
-    assert.deepEqual(run.gh, [WAKE_READ], author);
-    assert.match(run.stdout, /::notice title=pr-verify wake::pr=41 verdict=fail not a lanes App or trusted person pull request; nothing woken/, author);
-  }
-  for (const head of ["", "null", "b".repeat(39), "B".repeat(40)]) {
-    const run = wake({ ...WAKE_FAIL, KEY_HEAD: head, GH_AUTHOR: "7 Bot true false false" });
-    assert.deepEqual(run.gh, [WAKE_READ], head);
-    assert.match(run.stdout, /::warning::wake-pr-merge: pr=41 verdict=fail the judging job named no judged head; nothing woken/, head);
-  }
+  assert.match(wake({ ...pass, GH_ERROR_BODY: "502 Bad Gateway" }).stdout, /::warning::wake-pr-merge: could not read pull request #41; nothing will be woken/);
 });
 
 const jobIds = (source) => [.../\njobs:\n([\s\S]*)$/.exec(source)[1].matchAll(/^ {2}([a-z][a-z0-9-]*):$/gm)].map((m) => m[1]);
