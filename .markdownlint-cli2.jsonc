@@ -1,40 +1,72 @@
 {
-  // outside-limit: markdownlint-cli2 scopes a rule to one file only by an inline comment, so each file below whose
-  // text is read verbatim is ignored whole; https://github.com/DavidAnson/markdownlint-cli2#markdownlint-cli2jsonc
-  "ignores": [
-    // outside-limit: this repository-root `ignores` replaces the standards base list, so its entries repeat here:
-    // https://github.com/melodic-software/standards/blob/main/.markdownlint-cli2.jsonc
-    "**/node_modules/**",
-    "**/.venv/**",
-    "**/bin/**",
-    "**/obj/**",
-    // reader: an @AGENTS.md shim must be exactly that one line, so it can hold neither a title nor a disable comment:
-    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/instruction-placement/skills/migrate/SKILL.md#L56
-    "CLAUDE.md",
-    "docs/adr/CLAUDE.md",
-    "plugins/attribution/skills/audit/CLAUDE.md",
-    "plugins/autonomy/CLAUDE.md",
-    "plugins/machine-health/skills/audit/CLAUDE.md",
-    "plugins/playbooks/reference/model-adaptation/CLAUDE.md",
-    // false-positive: render-prompt.mjs appends this note inside the verifier prompt, below that prompt's title:
-    // https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-verify/render-prompt.mjs#L43
-    ".github/scripts/pr-verify/chunk-note.md",
-    // false-positive: sync-gather-block.py renders this block inside each skill body, below the skill's title:
-    // https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-gather-block.py
-    "docs/conventions/gather-block/block.md",
-    // false-positive: map-landscape appends this file verbatim to landscape.md, below that file's title:
-    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/architecture/skills/map-landscape/SKILL.md#L161
-    "docs/architecture/landscape-notes.md",
-    // false-positive: the template for one numbered menu item, written once per item under the synthesis document's title:
-    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/knowledge/skills/video-digest/context/watch-pipeline.md#L324
-    "plugins/knowledge/skills/video-digest/templates/synthesis-item.md",
-    // reader: the evidence comment is found by the marker on its first line, and the posted comment is a PR comment, not a document:
-    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/reference/evidence.md#L213
-    "plugins/source-control/skills/pull-request/templates/evidence-comment.md"
-  ],
-  "config": {
-    // false-positive: a changelog fragment (front matter `bump:`) is a section the release merges under its `## [version]` heading:
-    // https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/release-plugins.sh#L156-L188
-    "MD041": { "front_matter_title": "^\\s*\"?(title|bump)\"?\\s*[:=]" }
-  }
+  "overrides": [
+    {
+      // reader: eval cases hold the user messages, fixtures and rubrics the agent or judge under test reads verbatim,
+      // and a title line changes the case: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/review/evals.md#when-a-run-is-required
+      "filter": ["plugins/*/evals/**", "plugins/*/skills/*/evals/**"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    },
+    {
+      // reader: each probe prompt is the message sent to a live session, and a title line changes the stimulus whose
+      // outcome records.md compares across versions: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-ops/skills/behavior-probes/SKILL.md
+      "filter": ["plugins/harness-ops/skills/behavior-probes/cases/**"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    },
+    {
+      // reader: an @AGENTS.md shim must be exactly that one line:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/instruction-placement/skills/migrate/SKILL.md#L56
+      "filter": [
+        "CLAUDE.md",
+        "docs/adr/CLAUDE.md",
+        "plugins/attribution/skills/audit/CLAUDE.md",
+        "plugins/autonomy/CLAUDE.md",
+        "plugins/machine-health/skills/audit/CLAUDE.md",
+        "plugins/playbooks/reference/model-adaptation/CLAUDE.md"
+      ],
+      "config": { "MD041": false },
+      "combine": "merge"
+    },
+    {
+      // false-positive: a changelog fragment is a section the release merges under its `## [version]` heading:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/release-plugins.sh#L156-L188
+      "filter": [".changes/**"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    },
+    {
+      // false-positive: each file is rendered below another document's title (prompt, skill body, landscape.md, menu):
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-gather-block.py
+      "filter": [
+        ".github/scripts/pr-verify/chunk-note.md",
+        "docs/conventions/gather-block/block.md",
+        "docs/architecture/landscape-notes.md",
+        "plugins/knowledge/skills/video-digest/templates/synthesis-item.md"
+      ],
+      "config": { "MD041": false },
+      "combine": "merge"
+    },
+    {
+      // reader: the evidence comment is found by the marker on its first line:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/reference/evidence.md#L213
+      "filter": ["plugins/source-control/skills/pull-request/templates/evidence-comment.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    },
+    {
+      // reader: the test parses this copy of a section of the upstream hooks page, which opens with prose:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/gen-hook-event-registry.test.sh
+      "filter": ["scripts/fixtures/hooks-lifecycle-table.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    },
+    {
+      // reader: the test runs this sample eval suite, whose files copy real eval cases, which open with no title:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/evals/skills/plugin-eval/scripts/calibrate-judge.test.sh
+      "filter": ["plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/**"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    }
+  ]
 }

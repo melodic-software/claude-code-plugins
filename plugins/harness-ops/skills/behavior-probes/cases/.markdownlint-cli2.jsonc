@@ -1,7 +1,0 @@
-{
-  "config": {
-    // reader: each probe prompt is the message sent to a live session, and a title line changes the stimulus whose outcome records.md compares across versions:
-    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-ops/skills/behavior-probes/SKILL.md
-    "MD041": false
-  }
-}
