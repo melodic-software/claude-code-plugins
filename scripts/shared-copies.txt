@@ -1220,3 +1220,5 @@ lib/gh.sh plugins/source-control/lib/gh.sh
 lib/gh-reads.sh plugins/source-control/lib/gh-reads.sh
 lib/gh.sh plugins/harness-ops/lib/gh.sh
 lib/gh-reads.sh plugins/harness-ops/lib/gh-reads.sh
+lib/gh-reads.sh plugins/work-items/lib/gh-reads.sh
+lib/gh-run.mjs plugins/work-items/lib/gh-run.mjs
