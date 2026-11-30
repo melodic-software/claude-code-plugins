@@ -1085,7 +1085,7 @@ per-session random `writer_nonce`, an ISO-8601 UTC `heartbeat_at` rewritten ever
   loop cleanly.
 
 `paused_until` is not the rate-limit latch and does not replace it: the latch says *do not claim
-work*, `paused_until` says *do not read my silence as death*. A lane entering a rate-limit pause
+work*, `paused_until` says *no heartbeat is expected before this time, so do not treat the stale block as a dead lane*. A lane entering a rate-limit pause
 writes it before pausing, so a paused lane is never adopted as a dead one. Detection runs before any
 write, so an id collision degrades to a stopped lane rather than silently clobbered durable state.
 
@@ -1556,8 +1556,8 @@ resolves `true`; the operator's own words need none.
 stops selecting the item from its next cycle-start snapshot. The comment carries no machine marker,
 which is what marks the item operator-parked rather than lane-escalated (§2). To return the item,
 remove the label, and when its Work status is a hold state (`needs-human`, `needs-owner-decision`,
-`needs-reporter-info`, `needs-spec`) set the field off it too: with no hold label left, that state
-still keeps the item off the frontier. Any assignee also keeps an item off the frontier, and an
+`needs-reporter-info`, `needs-spec`) set the field off it too, because with no hold label left that
+state still keeps the item off the frontier. Any assignee also keeps an item off the frontier, and an
 assignee with no lease comment is never reclaimed, but session-start reclaim unassigns the holder
 of an expired lane lease, which is you when the lanes share your GitHub login. Prefer the label,
 and never write a lease marker by hand: the tracker
