@@ -18,6 +18,9 @@ export const SPLIT_MARKER_FIELD = "split";
 export const SPLIT_RELEASE_ENV = "EVAL_SPLIT_RELEASE";
 export const SELECT_CASES = "plugins/evals/skills/plugin-eval/scripts/select-cases.py";
 export const SYMLINK_REASON = "split-head-has-symlink";
+const SYMLINK_MODE = "120000";
+const MODE_ONLY = "--format=%(objectmode)";
+const CHILD_OUTPUT_BYTES = 64 * 1024 * 1024;
 export const LOGGED_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const RECORD = /^<!-- eval-pair verdict=no-loss validity=VALID head=([0-9a-f]{40}) -->$/;
 const RUN = /^<!-- eval-pair-run id=([1-9][0-9]{0,19}) -->$/;
@@ -620,7 +623,7 @@ export function readAffected({ number, base, head, root = fileURLToPath(new URL(
   }
   const env = { PATH: process.env.PATH, HOME: process.env.HOME ?? tmpdir(), GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" };
   let step = "fetch";
-  const run = (command, args) => execFileSync(command, args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
+  const run = (command, args) => execFileSync(command, args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000, maxBuffer: CHILD_OUTPUT_BYTES });
   const ref = `refs/eval-split/${number}`;
   const dir = mkdtempSync(join(tmpdir(), "eval-split-"));
   try {
@@ -630,8 +633,8 @@ export function readAffected({ number, base, head, root = fileURLToPath(new URL(
       return null;
     }
     step = "tree";
-    const entries = [run("git", ["-C", root, "ls-tree", "-z", head]), run("git", ["-C", root, "ls-tree", "-r", "-z", head, "--", "plugins"])].join("\0").split("\0");
-    if (entries.some((entry) => entry.startsWith("120000 "))) {
+    const modes = [run("git", ["-C", root, "ls-tree", "-z", MODE_ONLY, head]), run("git", ["-C", root, "ls-tree", "-r", "-z", MODE_ONLY, head, "--", "plugins"])].join("\0").split("\0");
+    if (modes.includes(SYMLINK_MODE)) {
       return SYMLINK_REASON;
     }
     step = "checkout";

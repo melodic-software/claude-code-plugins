@@ -292,6 +292,19 @@ test("readAffected runs select-cases with --no-compare-refusals over a head with
   });
 });
 
+test("readAffected reads a head whose plugins/ listing passes execFileSync's 1 MiB default maxBuffer", () => {
+  const bulk = (origin) => {
+    editSkill(origin);
+    mkdirSync(join(origin, "plugins/alpha/bulk"));
+    for (let i = 0; i < 5000; i += 1) writeFileSync(join(origin, `plugins/alpha/bulk/${String(i).padStart(5, "0")}${"n".repeat(180)}.md`), "");
+  };
+  withSplitRepo(bulk, ({ base, head, root }) => {
+    const listing = execFileSync("git", ["-C", root, "ls-tree", "-r", "-z", head, "--", "plugins"], { maxBuffer: 1 << 30 });
+    assert.ok(listing.length > 1024 * 1024, `the default-format listing is ${listing.length} bytes`);
+    assert.deepEqual(readAffected({ number: 7, base, head, root }), {});
+  });
+});
+
 test("readAffected checks the head out with no global or system git config, so a head cannot name an ambient filter driver", () => {
   withSplitRepo(
     (origin) => {
