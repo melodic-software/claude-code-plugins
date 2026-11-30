@@ -2,4 +2,4 @@
 bump: none
 ---
 
-No release: worktree-reap.test.sh clears the gh seam variables so its stub gh is called; test-only change.
+No release: the shared test helper clears `GHX_READ_WRAPPER`, so every source-control bash suite calls its stub gh instead of a host read wrapper; test-only change.

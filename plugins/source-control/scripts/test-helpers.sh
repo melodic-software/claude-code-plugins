@@ -10,6 +10,7 @@ _REAL_WORKTREE_ROOT="$(git config --global --includes --type=path --get worktree
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT
 export SOURCE_CONTROL_GH=gh
+unset GHX_READ_WRAPPER
 
 : "${FAILED:=0}"
 : "${CASE_NUM:=0}"
