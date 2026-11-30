@@ -197,28 +197,33 @@ declare -A cv cl cs cfd=([read_wrapper]=gh [bin]=gh [state_dir]=${st:+$st/source
   [log_keep_lines]=10000 [etag_max_age_min]=1440 [etag_max_mib]=128)
 cfg_ok() {
   case $1 in
-    read_wrapper | bin) [[ -n $2 && $2 != *[$'\t\n']* ]] ;;
+    read_wrapper) [[ -n $2 && $2 != *[$'\t\n']* ]] ;;
+    bin) [[ -n $2 && $2 != *[$'\t\n']* ]] && type -P "$2" >/dev/null ;;
     state_dir) [[ $2 == /* ]] ;;
     cooldown_file) [[ -z $2 || $2 == /* ]] ;;
     *) [[ $2 =~ ^[1-9][0-9]{0,8}$ ]] ;;
   esac
 }
 cfg_set() { cv[$1]=$2 cl[$1]=$3 cs[$1]=$4; }
+cfg_warn() {
+  printf 'gh-reads: %s\n' "$1" >&2
+  cw+="!$1"$'\n'
+}
 cfg_file() {
   local recs k v
   [[ -f $2 && -n $awkp ]] || return 0
   if ! recs=$(LC_ALL=C awk -v STRICT=1 -f "$awkp" <"$2" 2>/dev/null); then
-    printf 'gh-reads: %s does not parse as YAML; its settings are ignored\n' "$2" >&2
+    cfg_warn "$2 does not parse as YAML; its settings are ignored"
     return 0
   fi
   while IFS=$'\t' read -r k v; do
     [[ -n $v && " $cfg_keys " == *" $k "* ]] || continue
-    if [[ $1 == team && ($k == state_dir || $k == cooldown_file) ]]; then
-      printf 'gh-reads: %s: %s is set per machine (personal layer or GHX_%s), never by the team file; ignored\n' "$2" "$k" "${k^^}" >&2
+    if [[ $1 == team && " read_wrapper bin state_dir cooldown_file " == *" $k "* ]]; then
+      cfg_warn "$2: $k is set per machine (personal layer or GHX_${k^^}), never by the team file; ignored"
     elif cfg_ok "$k" "$v"; then
       cfg_set "$k" "$v" "$1" "$2"
     else
-      printf 'gh-reads: %s: %s: %s is not valid; using the default\n' "$2" "$k" "$v" >&2
+      cfg_warn "$2: $k: $v is not valid; using the default"
       cfg_set "$k" "${cfd[$k]}" default ''
     fi
   done <<<"$recs"
@@ -237,6 +242,7 @@ cfg_bits() {
 }
 cfg_load() {
   local root c='' sig bits home k v l s
+  cw=''
   for k in $cfg_keys; do cfg_set "$k" "${cfd[$k]}" default ''; done
   awkp=${self%/*}/yaml-subset.awk
   [[ -r $awkp ]] || awkp=''
@@ -246,12 +252,14 @@ cfg_load() {
     [[ -n $s ]] && k=$(printf '%s' "$root" | key) && c=$s/gh-reads.config/$k
     if [[ -n $c && -f $c && ! $self -nt $c ]] && { read -r sig bits home <"$c"; } 2>/dev/null &&
       [[ $sig == "#v$reads_version" ]] && cfg_bits "$root" "$home" "$c" && [[ $cb == "$bits" ]]; then
-      while IFS=$'\x1f' read -r k v l s; do cfg_set "$k" "$v" "$l" "$s"; done < <(tail -n +2 "$c")
+      while IFS=$'\x1f' read -r k v l s; do
+        if [[ $k == '!'* ]]; then printf 'gh-reads: %s\n' "${k#!}" >&2; else cfg_set "$k" "$v" "$l" "$s"; fi
+      done < <(tail -n +2 "$c")
     else
       home=docs/conventions
       if [[ -r ${self%/*}/resolve-convention-home.sh ]]; then
         s=$("$BASH" "${self%/*}/resolve-convention-home.sh" --root "$root" 2>/dev/null)
-        case $? in 0) home=$s ;; 5) home=- ;; *) ;; esac
+        case $? in 0) home=$s ;; 4 | 5) home=- ;; *) ;; esac
       fi
       if [[ $home != - ]]; then
         cfg_file team "$root/$home/github-access.yaml"
@@ -260,6 +268,7 @@ cfg_load() {
       if [[ -n $c ]] && cfg_bits "$root" "$home" '' && mkdir -p "${c%/*}" 2>/dev/null; then
         {
           printf '#v%s %s %s\n' "$reads_version" "$cb" "$home"
+          printf '%s' "$cw"
           for k in $cfg_keys; do printf '%s\x1f%s\x1f%s\x1f%s\n' "$k" "${cv[$k]}" "${cl[$k]}" "${cs[$k]}"; done
         } >"$c.tmp$$" && mv -f "$c.tmp$$" "$c"
       fi
@@ -361,6 +370,7 @@ if [[ -n $tok ]]; then
   sfx+=-$tk
 fi
 unset tok k
+[[ -z $sfx ]] || cdf=''
 
 if [[ $mode == budget ]]; then
   now=$(date -u +%s)

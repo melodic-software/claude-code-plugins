@@ -642,15 +642,27 @@ cfg_reset() {
 }
 
 cfg_reset
-printf 'page_cap: 7\nbin: /opt/gh-next/gh\nstate_dir: /tmp/team-state\n' >"$CONV/github-access.yaml"
-out=$(cfg page_cap bin 2>"$TEST_TMPDIR/err")
+printf 'page_cap: 7\nbin: %s\nread_wrapper: ./x.sh\nstate_dir: /tmp/team-state\n' "$BASH" >"$CONV/github-access.yaml"
+out=$(cfg page_cap 2>"$TEST_TMPDIR/err")
 err=$(cat "$TEST_TMPDIR/err")
-assert_eq "config-team-layer: the team file sets page_cap and bin" \
-  "page_cap	7	team	$CONV/github-access.yaml
-bin	/opt/gh-next/gh	team	$CONV/github-access.yaml" "$out"
-assert_eq "config-team-layer: state_dir is per machine, so the team file cannot set it" \
-  "$STATE_HOME/source-control	default" "$(cfg state_dir 2>/dev/null | cut -f2,3)"
-assert_contains "config-team-layer: the ignored team key is named" "$err" "state_dir is set per machine"
+assert_eq "config-team-layer: the team file sets page_cap" "page_cap	7	team	$CONV/github-access.yaml" "$out"
+assert_eq "config-team-layer: a committed file never picks an executable or the state folder" \
+  "gh default|gh default|$STATE_HOME/source-control default" \
+  "$(cfg bin read_wrapper state_dir 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
+assert_contains "config-team-layer: each ignored team key is named" "$err" "bin is set per machine"
+assert_contains "config-team-layer: each ignored team key is named (state_dir)" "$err" "state_dir is set per machine"
+assert_contains "config-cached: a cached run names the ignored key again" "$(cfg page_cap 2>&1 >/dev/null)" "read_wrapper is set per machine"
+
+cfg_reset
+printf 'bin: /no/such/gh\n' >"$CONV/github-access.local.yaml"
+assert_eq "config-invalid-dropped: a bin that cannot run drops to gh" "gh default" "$(cfg bin 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
+
+cfg_reset
+printf 'page_cap: 7\n' >"$CONV/github-access.yaml"
+printf '# x\n\n<!-- BEGIN GENERATED: convention-home -->\ndeclined\n<!-- END GENERATED: convention-home -->\n' >"$PROJ/AGENTS.md"
+assert_eq "config-declined: a repository that declined a convention home reads no layer file" "100 default" \
+  "$(cfg page_cap 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
+rm -f "$PROJ/AGENTS.md"
 
 cfg_reset
 printf 'page_cap: 7\ncooldown_default_s: 120\n' >"$CONV/github-access.yaml"
@@ -719,6 +731,11 @@ RESET=$((now + 500)) hubq api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_eq "hub-line-no-pool: a hold writes '<epoch> <tag>' with no pool name in field 2" \
   "$((now + 500)) probe.sh" "$(cat "$HUB")"
 assert_file_absent "hub-line-no-pool: no per-pool file beside the hub file" "$ST/cooldown-core"
+
+fresh
+printf '%s token-headroom\n' $((now + 300)) >"$HUB"
+GH_TOKEN=lane-token hubq api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_exit "hub-line-own-token: a call under another token is not held by the hub file" 0 "$?"
 
 fresh
 printf '%s token-headroom\n' $((now + 3000)) >"$HUB"
