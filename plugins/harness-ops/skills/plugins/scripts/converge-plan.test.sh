@@ -108,7 +108,7 @@ assert_eq "blocked-home: no command" "null" "$(field delta@mk .command)"
 assert_eq "worktree: class" "worktree" "$(field epsilon@mk .class)"
 assert_eq "worktree: only uninstall is offered" "uninstall" "$(field epsilon@mk .strategy)"
 assert_eq "worktree: command" \
-  "(cd '$P_WT' && claude plugin uninstall epsilon@mk -s project --keep-data && (git ls-files --error-unmatch .claude/settings.json >/dev/null 2>&1 && git restore --source=HEAD -- .claude/settings.json || true))" "$(field epsilon@mk .command)"
+  "(cd '$P_WT' && dirty=\$(git status --porcelain -- .claude/settings.json) && claude plugin uninstall epsilon@mk -s project --keep-data && { [ -n \"\$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; })" "$(field epsilon@mk .command)"
 assert_eq "blocked-catalog: class" "blocked-catalog" "$(field zeta@mk .class)"
 assert_eq "blocked-catalog: no command" "null" "$(field zeta@mk .command)"
 assert_eq "worktree behind a project pin: strategy none" "none" "$(field theta@mk .strategy)"

@@ -188,9 +188,11 @@ PLAN_PROGRAM="$ROWS_PROGRAM"'
     | ($r.scope == "user" or ($r.projectPath | type) != "string") as $bare
     | (if $bare then "" else "(cd " + ($r.projectPath | shq) + " && " end) as $pre
     | (if $bare then "" else ")" end) as $post
-    | (if $r.worktree and $r.scope == "project" then " && (git ls-files --error-unmatch .claude/settings.json >/dev/null 2>&1 && git restore --source=HEAD -- .claude/settings.json || true)" else "" end) as $restore
+    | ($r.worktree and $r.scope == "project") as $restore
     | def cmd($s):
-        if $s == "uninstall" then $pre + "claude plugin uninstall " + $r.id + " -s " + $r.scope + " --keep-data" + $restore + $post
+        if $s == "uninstall" then $pre + (if $restore then "dirty=$(git status --porcelain -- .claude/settings.json) && " else "" end)
+          + "claude plugin uninstall " + $r.id + " -s " + $r.scope + " --keep-data"
+          + (if $restore then " && { [ -n \"$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; }" else "" end) + $post
         elif $s == "update" then $pre + "claude plugin update " + $r.id + " -s " + $r.scope + $post
         else null end;
       cmd($strategy) as $cmd

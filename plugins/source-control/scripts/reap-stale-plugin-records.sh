@@ -81,12 +81,21 @@ fi
 ((${#roots[@]})) || exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 
+unix_path() {
+  if [[ "$1" == [A-Za-z]:[/\\]* ]] && command -v cygpath >/dev/null 2>&1; then
+    cygpath -u -- "$1"
+  else
+    printf '%s' "$1"
+  fi
+}
+
 eligible=()
 while IFS=$'\t' read -r p ok; do
   p="${p%$'\r'}"
   [[ -n "$p" && ! -e "$p" && ! -L "$p" ]] || continue
+  p_unix="$(unix_path "$p")"
   under=false
-  for r in "${roots[@]}"; do [[ "$p" == "$r"/* ]] && under=true && break; done
+  for r in "${roots[@]}"; do [[ "$p_unix" == "$r"/* ]] && under=true && break; done
   $under || continue
   if [[ "${ok%$'\r'}" == true ]]; then
     eligible+=("$p")
@@ -98,11 +107,15 @@ done < <(jq -r '(.plugins // {}) as $p
   | [$p | to_entries[] | .key as $id | .value[]
       | select((.scope == "project" or .scope == "local") and (.projectPath | type == "string"))
       | {path: .projectPath, ok: (.scope == "project" and ($user | index($id)) != null)}]
-  | group_by(.path)[] | [.[0].path, (all(.[]; .ok) | tostring)] | @tsv' "$installed" 2>/dev/null)
+  | group_by(.path)[] | "\(.[0].path)\t\(all(.[]; .ok))"' "$installed" 2>/dev/null)
 
 ((${#eligible[@]})) || exit 0
 if $dry_run; then
   printf 'would reap stale plugin records for %s path(s)\n' "${#eligible[@]}"
   exit 0
 fi
-bash "$SCRIPT_DIR/reap-orphaned-plugin-records.sh" "${eligible[@]}"
+rc=0
+for p in "${eligible[@]}"; do
+  bash "$SCRIPT_DIR/reap-orphaned-plugin-records.sh" --remove-on-failure "$p" || rc=1
+done
+exit "$rc"

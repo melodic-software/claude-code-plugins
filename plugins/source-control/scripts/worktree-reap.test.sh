@@ -287,7 +287,7 @@ assert_dir_exists "live reap kept reasonless-locked worktree" "$ROOT1/wt-reasonl
 assert_contains "live reap reports 4 removed worktrees" "$OUT_LIVE" "removed 4 worktrees"
 assert_contains "live reap reaps the 2 project/local plugin records" "$OUT_LIVE" "reaped its 2 project/local-scope plugin record(s)"
 assert_contains "the records are reaped before the worktree goes" "$(cat "$REAP_LOG")" "reap-project-plugin-records.sh --worktree-path $WT1_PHYS"
-assert_contains "a stale record the next session start recreates is reaped" "$(cat "$REAP_LOG")" "reap-orphaned-plugin-records.sh $ROOT1_PHYS/gone-eligible"
+assert_contains "a stale record the next session start recreates is reaped" "$(cat "$REAP_LOG")" "reap-orphaned-plugin-records.sh --remove-on-failure $ROOT1_PHYS/gone-eligible"
 assert_not_contains "a plugin not held at user scope is not reaped" "$(cat "$REAP_LOG")" "gone-unheld"
 assert_contains "a plugin not held at user scope is reported" "$OUT_LIVE" "stale plugin records kept for $ROOT1_PHYS/gone-unheld"
 assert_not_contains "a path under no worktree root is left alone" "$(cat "$REAP_LOG")" "no-root"

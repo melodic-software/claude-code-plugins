@@ -138,6 +138,18 @@ assert_contains "the reap ran from inside the recreated path" "$(cat "$LOG")" "i
 assert_eq "the created parents are removed afterwards" "no" "$([[ -e "$ROOT_NATIVE/gone-a" ]] && echo yes || echo no)"
 assert_eq "the existing ancestor is kept" "yes" "$([[ -d "$ROOT_NATIVE" ]] && echo yes || echo no)"
 
+H="$ROOT_NATIVE/gone-h/child"
+seed_state "$(jq -n --arg h "$H" '[{id:"bad@m",scope:"project",projectPath:$h}]')"
+reset_log
+OUT="$(cd "$TEST_TMPDIR" && PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" STUB_CALL_LOG="$LOG" \
+  STUB_FAIL_ID="bad@m" bash "$REMEDY" --remove-on-failure "$H" 2>&1)"
+RC=$?
+assert_exit "--remove-on-failure: a failed reap exits 1" 1 "$RC"
+assert_contains "--remove-on-failure: the failure says what was removed" "$OUT" "folders this run created are removed"
+assert_eq "--remove-on-failure: the recreated path and its parents are gone" "no" \
+  "$([[ -e "$ROOT_NATIVE/gone-h" ]] && echo yes || echo no)"
+assert_eq "--remove-on-failure: the record stays for the next run" "1" "$(jq 'length' "$STATE")"
+
 F="$ROOT_NATIVE/dead-f"
 seed_state "$(jq -n --arg f "$F" '[{id:"p@m",scope:"project",projectPath:$f}]')"
 reset_log
