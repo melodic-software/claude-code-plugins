@@ -12698,10 +12698,6 @@ class OwnReleaseEligibility(unittest.TestCase):
                     self.assertIn(f"publisher:{name}", result.dependabot.reasons)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class MergeHoldLabels(unittest.TestCase):
     """The binding adds labels to the built-in ones and removes none, as
     merge-holds.mjs `mergeHoldLabels` joins them (test_merge_holds_sync
@@ -12737,3 +12733,7 @@ class MergeHoldLabels(unittest.TestCase):
             ),
             (),
         )
+
+
+if __name__ == "__main__":
+    unittest.main()

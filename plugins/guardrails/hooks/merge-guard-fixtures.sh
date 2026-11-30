@@ -101,11 +101,11 @@ esac
 page="$(sed -n 's/.*[?&]page=\([0-9]*\).*/\1/p' <<<"$endpoint")"
 [[ -n "$page" && -f "$fix/${f%.json}_page$page.json" ]] && f="${f%.json}_page$page.json"
 if [[ ! -f "$fix/$f" ]]; then
-  ((include)) && printf 'HTTP/2.0 404 Not Found\r\n\r\n{"message":"Not Found"}'
+  ((include)) && cat "${0%/*}/contents-include-404.txt"
   echo "gh: Not Found (HTTP 404)" >&2
   exit 1
 fi
-((include)) && printf 'HTTP/2.0 200 OK\r\nContent-Type: text/plain\r\n\r\n'
+((include)) && cat "${0%/*}/contents-include-200-headers.txt"
 if [[ -n "$filter" ]]; then
   jq -r "$filter" "$fix/$f" || exit 1
 else
@@ -113,6 +113,8 @@ else
 fi
 FAKE
 chmod +x "$BIN/gh"
+# Captured gh api --include output, token scope headers dropped: https://cli.github.com/manual/gh_api
+cp "$HOOK_DIR/fixtures/contents-include-200-headers.txt" "$HOOK_DIR/fixtures/contents-include-404.txt" "$BIN/"
 
 scenario() {
   rm -rf "$FIX"
