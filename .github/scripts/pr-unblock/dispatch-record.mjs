@@ -1,23 +1,51 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { errorLabel as errorKind } from "../lib/github-client.mjs";
+
 const SHA = /^[0-9a-f]{40}$/;
 export const RUN_ID = /^[1-9][0-9]{0,14}$/;
 export const startOf = (run) => Date.parse(run.started_at ?? "");
 
-export async function sendDispatch(api, log, { workflow, base, node, inputs, label = "", errorLabel = "", note = () => "" }) {
-  try {
-    const { workflowRunId } = await api.dispatchWorkflow({ workflow, ref: `refs/heads/${base}`, inputs });
-    const id = String(workflowRunId);
-    if (!RUN_ID.test(id)) {
-      log(`::error::#${node.number}: ${errorLabel}dispatch returned no valid workflow_run_id`);
-      return null;
+const LOST_CONNECTION = new Set(["ECONNRESET", "UND_ERR_SOCKET"]);
+const connectionLost = (error) => error?.name === "TypeError" && error.message === "fetch failed" && LOST_CONNECTION.has(error.cause?.code);
+
+export async function sendDispatch(
+  api,
+  log,
+  { workflow, base, node, inputs, label = "", errorLabel = "", note = () => "", findStarted = async () => undefined, throws = false },
+) {
+  const request = { workflow, ref: `refs/heads/${base}`, inputs };
+  const runIdOf = async () => {
+    try {
+      return (await api.dispatchWorkflow(request)).workflowRunId;
+    } catch (error) {
+      if (!connectionLost(error)) {
+        throw error;
+      }
+      const started = await findStarted();
+      log(`::warning::#${node.number}: the ${workflow} dispatch got no answer (${errorKind(error)}); ${started ? `run ${started.id} for it is listed, so it is not sent again` : "sending it once more"}`);
+      return started ? started.id : (await api.dispatchWorkflow(request)).workflowRunId;
     }
-    log(`dispatched ${label}#${node.number} head ${node.headRefOid} workflow_run_id=${id}${note()}`);
-    return id;
+  };
+  let id;
+  try {
+    id = String(await runIdOf());
   } catch (error) {
+    if (throws) {
+      throw error;
+    }
     log(`::error::#${node.number}: ${errorLabel}dispatch failed: ${error.message}`);
     return null;
   }
+  if (!RUN_ID.test(id)) {
+    if (throws) {
+      throw new Error(`#${node.number}: ${errorLabel}dispatch returned no valid workflow_run_id`);
+    }
+    log(`::error::#${node.number}: ${errorLabel}dispatch returned no valid workflow_run_id`);
+    return null;
+  }
+  log(`dispatched ${label}#${node.number}${node.headRefOid ? ` head ${node.headRefOid}` : ""} workflow_run_id=${id}${note()}`);
+  return id;
 }
 export const RECORD_VERSION = 8;
 const MAX_DOCS_RUNS = 20;
