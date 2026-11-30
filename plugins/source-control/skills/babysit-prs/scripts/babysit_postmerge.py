@@ -2025,7 +2025,7 @@ class _Context:
             items = flatten_paginated_items(
                 json.loads(proc.stdout or "[]"), f"job {job_id} annotations"
             )
-        except ValueError as exc:
+        except (RuntimeError, ValueError) as exc:
             raise PostMergeReadError(f"job {job_id} annotations: {exc}") from exc
         return frozenset(
             str(a.get("title")).strip()

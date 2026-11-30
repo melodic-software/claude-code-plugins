@@ -24,8 +24,16 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_gh as gh
 
 READ = ["api", "repos/acme/widgets/pulls/7"]
-OK = "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n{}"
 SEAM = pathlib.Path(__file__).resolve().parents[4] / "lib" / "gh-reads.sh"
+_HEAD, _BODY = (
+    (pathlib.Path(__file__).resolve().parents[6] / "lib/fixtures/gh-reads/200.txt")
+    .read_text(encoding="utf-8")
+    .split("\n\n", 1)
+)
+_STATUS, *_HEADERS = _HEAD.split("\n")
+OK = (
+    f"{_STATUS}\n" + "".join(f"{h}\r\n" for h in _HEADERS) + "\r\n" + _BODY.rstrip("\n")
+)
 
 
 class SeamCase(unittest.TestCase):

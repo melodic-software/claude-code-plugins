@@ -4198,7 +4198,8 @@ def _attempt_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None
 
 def _entry_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None:
     """Each failed job of a failed merge_group run attempt, with its failure
-    lines (`_failure_line`; None when a full page may hide more), or None
+    lines (`_failure_line`, read from every annotation page; None only in an
+    older run-cache entry), or None
     when the jobs cannot be listed whole. The gate's alias mirrors the gate,
     so its lines are not read. A completed attempt cannot change, so its
     answer is kept for the run."""
