@@ -3,6 +3,18 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.7.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper logs each call to `gh-calls.v1.log` (a `#gh-calls v1` header, then time, caller, kind, path, status, cache, resource, remaining, reset, used, ms, host and token key), keeps `gh-calls.log` in the hub's ten-column order, answers `gh-reads.sh --budget [resource] [--host H]` from the log with no request, and records the newest installed copy's path in `gh-reads.path`.
+
+## [11.6.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper follows the shared rate-limit rule in `rate-guard.vectors.json`: a primary limit holds only its own pool (core, graphql, search, code_search), a secondary limit or Retry-After holds every pool, a repeated secondary limit doubles its last hold, a GraphQL refusal in a 200 body counts, a 5xx with Retry-After holds as a server error, and a hold file that does not parse stops reads (exit 75) until it is an hour old. Holds now live in one `cooldown-<pool>` file per pool; each hold is also written to the single `cooldown` file older copies read, and a hold an older copy writes there still holds. New `--gate` and `--record` flags let another gh-compatible CLI apply the same holds (ADR 0143).
+
 ## [11.5.0] - 2026-11-29
 
 ### Changed

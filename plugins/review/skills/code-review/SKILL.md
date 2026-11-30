@@ -348,6 +348,12 @@ on the same lines, a match marked `yes`, and a match on an entry with no line
 anchor (a summary finding is restated each round, with no link to the summary comment this review
 replaces).
 
+**Cleared findings.** In a review that reports 0 findings, give each prior-findings entry from an
+inline review thread that this review re-checked at the head and found no longer applies one
+summary line, `cleared: <entry link>`, at any severity, with the link exactly as the file gives
+it. Write none for an entry this review did not re-check. The line is for the pr-unblock resolver
+(`.github/scripts/pr-unblock/resolve-threads.mjs`) to act on.
+
 **After the first review.** When the prior-findings file says `blocking only:
 yes`, this lane already reviewed an earlier head of the pull request: post only
 blocking findings and `manifest <field>: flag` lines; drop advisory findings,

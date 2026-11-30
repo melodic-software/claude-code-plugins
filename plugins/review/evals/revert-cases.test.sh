@@ -329,6 +329,50 @@ solo_dir="$(cd "$REPO" && bash "$CASES" build "$S" "$W" add-t)"
 expect "$(has "head${T}${S}${T}tests/solo.test.mjs${T}" "$(cat "$solo_dir/fixtures/history.tsv")")" \
   "build stages an importing test file when no other file imports the change"
 
+mkdir -p "$REPO/app" "$REPO/z2"
+printf 'export const d = 1;\n' >"$REPO/lib/dep.mjs"
+printf 'import { d } from "./dep.mjs";\nexport const h = d;\n' >"$REPO/lib/helper.mjs"
+printf 'export const o = 1;\n' >"$REPO/lib/old.mjs"
+printf 'module.exports = 1;\n' >"$REPO/lib/noext.cjs"
+printf 'export const t = 1;\n' >"$REPO/tests/helper.mjs"
+for n in $(seq -w 1 20); do printf 'export const v = 1;\n' >"$REPO/z2/$n.mjs"; done
+printf 'import { o } from "../lib/old.mjs";\n' >"$REPO/app/main.mjs"
+g add -A
+g commit -q -m "chore: seed the imported files (#22)"
+{
+  printf 'import { h } from "../lib/helper.mjs";\nimport { d } from "../lib/dep.mjs";\n'
+  printf "const n = require('../lib/noext');\nimport { t } from \"../tests/helper.mjs\";\n"
+  for n in $(seq -w 1 20); do printf 'import { v } from "../z2/%s.mjs";\n' "$n"; done
+} >"$REPO/app/main.mjs"
+printf 'export const d = 2;\n' >"$REPO/lib/dep.mjs"
+g add -A
+g commit -q -m "feat: import helpers (#23)"
+K="$(g rev-parse HEAD)"
+L="$(commit app/main.mjs 'import { o } from "../lib/old.mjs";\n' "revert: feat: import helpers (#24)")"
+imports_dir="$(cd "$REPO" && bash "$CASES" build "$K" "$L" import-helpers)"
+expect "$?" "build exits 0 for a change that imports other files"
+history="$(cat "$imports_dir/fixtures/history.tsv")"
+context="$(cat "$imports_dir/fixtures/pr-context.md.txt")"
+blob="$(g rev-parse "$K:lib/noext.cjs")"
+expect "$(has "base${T}$(g rev-parse "$K^")${T}lib/noext.cjs${T}${blob}${T}100644" "$history")" \
+  "build stages an unchanged file a changed file imports as a base row"
+expect "$(has "head${T}${K}${T}lib/noext.cjs${T}${blob}${T}100644" "$history")" \
+  "build stages the imported file's head row with the same blob"
+expect "$(has "head${T}${K}${T}lib/old.mjs${T}" "$history")" \
+  "build stages a file the changed file imported only before the change"
+expect "$(same "$(grep -c "^head${T}${K}${T}lib/dep.mjs${T}" <<<"$history")" 1)" \
+  "build stages a changed file the change imports once"
+expect "$(same "$(grep -c "^head${T}${K}${T}lib/helper.mjs${T}" <<<"$history")" 1)" \
+  "build stages a file that both imports the change and is imported by it once"
+expect "$(($(has "${T}tests/helper.mjs${T}" "$history") == 0))" \
+  "build leaves out an imported test file when other imported files are found"
+expect "$(same "$(grep -c "^head${T}${K}${T}z2/" <<<"$history")" 18)" \
+  "build stages imported files in path order up to the cap of 20"
+expect "$(has "; unchanged files they import, lib/noext.cjs lib/old.mjs z2/01.mjs" "$context")" \
+  "pr-context.md.txt names the imported files staged"
+expect "$(has "; 2 more files they import are left out." "$context")" \
+  "pr-context.md.txt counts the imported files the cap left out"
+
 printf '#!/usr/bin/env bash\nexit 1\n' >"$WORK/gh-fail"
 chmod +x "$WORK/gh-fail"
 (cd "$REPO" && GH="$WORK/gh-fail" bash "$CASES" build "$F" "$G" tweak-y) 2>/dev/null
