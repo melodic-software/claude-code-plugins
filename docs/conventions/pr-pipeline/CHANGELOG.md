@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [14.15.0] - 2026-11-30
+
+### Added
+
+- merge standards-sync pull requests on ci-status alone
+
 ## [14.14.0] - 2026-11-30
 
 ### Added
