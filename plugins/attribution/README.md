@@ -156,13 +156,13 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `budgets_searches_per_candidate` | number<br>*min 0* | *(none)* | Web searches the audit may run for one candidate. Empty: 3. A repository's attribution.yaml or attribution.local.yaml overrides it. |
-| `budgets_fetches_per_candidate` | number<br>*min 0* | *(none)* | Page fetches the audit may run for one candidate. Empty: 5. A repository's attribution.yaml or attribution.local.yaml overrides it. |
-| `budgets_corpus_fetch_ceiling` | number<br>*min 0* | *(none)* | Page fetches allowed across one whole audit or sweep. Empty: 200. A repository's attribution.yaml or attribution.local.yaml overrides it. |
-| `judge_samples` | number<br>*min 1* | *(none)* | Blind judges per candidate. Empty: 3; a value below 3 is raised to 3 for any finding that could become fix-eligible. A repository's attribution.yaml or attribution.local.yaml overrides it. |
-| `accuracy_nomination_passes` | number<br>*min 1* | *(none)* | Nomination dispatches per run. Empty: 2. A repository's attribution.yaml or attribution.local.yaml overrides it. |
+| `budgets_searches_per_candidate` | number, *min 0* | *(none)* | Web searches the audit may run for one candidate. Empty: 3. A repository's attribution.yaml or attribution.local.yaml overrides it. |
+| `budgets_fetches_per_candidate` | number, *min 0* | *(none)* | Page fetches the audit may run for one candidate. Empty: 5. A repository's attribution.yaml or attribution.local.yaml overrides it. |
+| `budgets_corpus_fetch_ceiling` | number, *min 0* | *(none)* | Page fetches allowed across one whole audit or sweep. Empty: 200. A repository's attribution.yaml or attribution.local.yaml overrides it. |
+| `judge_samples` | number, *min 1* | *(none)* | Blind judges per candidate. Empty: 3; a value below 3 is raised to 3 for any finding that could become fix-eligible. A repository's attribution.yaml or attribution.local.yaml overrides it. |
+| `accuracy_nomination_passes` | number, *min 1* | *(none)* | Nomination dispatches per run. Empty: 2. A repository's attribution.yaml or attribution.local.yaml overrides it. |
 | `accuracy_judge_lens_diversity` | boolean | *(none)* | Give each judge a different lens. Empty: true. A repository's attribution.yaml or attribution.local.yaml overrides it. |
-| `accuracy_review_agents` | number<br>*min 0* | *(none)* | Adversarial reviewers per copy-rubric STANDS verdict, 0 for none. Empty: 1. A repository's attribution.yaml or attribution.local.yaml overrides it. |
+| `accuracy_review_agents` | number, *min 0* | *(none)* | Adversarial reviewers per copy-rubric STANDS verdict, 0 for none. Empty: 1. A repository's attribution.yaml or attribution.local.yaml overrides it. |
 | `accuracy_deep_research_on_exhaustion` | boolean | *(none)* | Let a budget-exhausted candidate escalate to /discovery:research when that plugin is installed. Empty: false. A repository's attribution.yaml or attribution.local.yaml overrides it. |
 
 ### How to set these

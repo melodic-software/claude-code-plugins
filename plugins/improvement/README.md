@@ -169,10 +169,10 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `churn_window` | string | *(none)* | Your git log --since window for the hotspot recipe, such as 90 days ago. A repository's docs/conventions/improvement.yaml overrides it. Unset: 90 days ago. |
 | `churn_exclude` | string (multiple) | *(none)* | Extra ERE patterns, one per entry, left out of churn counting in every repository. Unioned with the repository's own patterns. |
 | `churn_exclude_defaults` | boolean | *(none)* | false drops the lockfiles, generated output, snapshots and vendored trees resolved from each repository, leaving only declared patterns. Unset: true. |
-| `find_open_item_cap` | number<br>*min 0* | *(none)* | Lowers the cap on open items per source label that unattended /improvement:find files under. Applies only when below the repository's cap. 0 stops unattended filing. |
-| `find_run_item_cap` | number<br>*min 1* | *(none)* | Where the adaptive per-run filing cap starts. Unset: 3. |
-| `find_run_item_cap_floor` | number<br>*min 1* | *(none)* | Lowest value the per-run filing cap adapts to. Unset: 1. |
-| `find_run_item_cap_ceiling` | number<br>*min 1* | *(none)* | Highest value the per-run filing cap adapts to. Unset: 5. |
+| `find_open_item_cap` | number, *min 0* | *(none)* | Lowers the cap on open items per source label that unattended /improvement:find files under. Applies only when below the repository's cap. 0 stops unattended filing. |
+| `find_run_item_cap` | number, *min 1* | *(none)* | Where the adaptive per-run filing cap starts. Unset: 3. |
+| `find_run_item_cap_floor` | number, *min 1* | *(none)* | Lowest value the per-run filing cap adapts to. Unset: 1. |
+| `find_run_item_cap_ceiling` | number, *min 1* | *(none)* | Highest value the per-run filing cap adapts to. Unset: 5. |
 | `find_size_band` | string | *(none)* | Candidate sizes an unattended run ranks: all, small, medium or large. Unset: all. |
 | `find_scope` | string | *(none)* | What an unattended run scans: repo, or a target /improvement:find accepts. Unset: repo. |
 | `find_suppress_dismissed` | boolean | *(none)* | Whether an unattended run leaves out candidates an operator dismissed before. Unset: true. |
