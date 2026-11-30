@@ -219,8 +219,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `map_report_order` | string | `"new,pre-existing,gone"` | The order of the NEW, PRE-EXISTING and GONE groups in a /testing:run-e2e map pass report: the three, lowercase, joined by commas. Default new,pre-existing,gone. testing.yaml wins. |
 | `file_findings` | string | `"none"` | Whether a /testing:run-e2e map pass hands findings to /bugs:write: none (default) hands none; new hands each NEW finding at or above file_findings_floor. It never closes a GONE one. testing.yaml wins. |
 | `file_findings_floor` | string | `"high"` | The lowest severity a NEW finding needs to be handed to /bugs:write under file_findings: new: critical, high (default), medium or low. testing.yaml wins. |
-| `pixel_tolerance` | number<br>*min 0* | `0` | Differing pixels per image /testing:check-visual-parity accepts. It can only lower the repository's pixel_tolerance in docs/conventions/testing.yaml, never raise it. 0 by default. |
-| `stdin_read_timeout` | number<br>*min 1* | `2` | Idle bound on reading the hook payload from stdin: how long the pipe may go silent before the hook gives up and fails open |
+| `pixel_tolerance` | number, *min 0* | `0` | Differing pixels per image /testing:check-visual-parity accepts. It can only lower the repository's pixel_tolerance in docs/conventions/testing.yaml, never raise it. 0 by default. |
+| `stdin_read_timeout` | number, *min 1* | `2` | Idle bound on reading the hook payload from stdin: how long the pipe may go silent before the hook gives up and fails open |
 
 ### How to set these
 
