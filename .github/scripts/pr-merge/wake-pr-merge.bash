@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
+
 wake_pr_read() {
   gh api "repos/${GITHUB_REPOSITORY:-}/pulls/$1" \
     --jq '"\(.user.id) \(.user.type) \(.auto_merge != null) \([.labels[].name] | index("do-not-merge") != null) \(.draft)"'
