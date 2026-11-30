@@ -36,8 +36,7 @@ jobs:
       run: ${{ steps.gate.outputs.run }}
       reason: ${{ steps.gate.outputs.reason }}
       enabled: ${{ steps.gate.outputs.enabled }}
-      room: ${{ steps.gate.outputs.room }}
-      cap: ${{ steps.gate.outputs.cap }}
+      scans: ${{ steps.gate.outputs.scans }}
       base-sha: ${{ github.sha }}
       standards-sha: ${{ steps.standards.outputs.sha }}
     env:
@@ -104,9 +103,10 @@ jobs:
           READS_CONFINED: "true"
           LANE_ENABLED: ${{ steps.kill.outputs.enabled }}
           EVERY_DAYS: ${{ steps.kill.outputs.every-days }}
-          MAX_OPEN: ${{ steps.kill.outputs.max-open }}
-          OPEN: ${{ steps.kill.outputs.open }}
           LAST_RUN: ${{ steps.kill.outputs.last-run }}
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: node .base/.github/scripts/maintenance-scan-architecture/gate.mjs gate
 
       - name: Log the API budget at the end
@@ -128,7 +128,7 @@ jobs:
     with:
       base-sha: ${{ needs.gate.outputs.base-sha }}
       standards-sha: ${{ needs.gate.outputs.standards-sha }}
-      room: ${{ needs.gate.outputs.room }}
+      scans: ${{ needs.gate.outputs.scans }}
     secrets:
       AUTOMATIONS_CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -258,7 +258,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           BASE_DIR: ${{ github.workspace }}/.base
           FINDINGS_FILE: ${{ runner.temp }}/findings/findings.json
-          MAX_OPEN: ${{ needs.gate.outputs.cap }}
+          SCANS: ${{ needs.gate.outputs.scans }}
         run: node .base/.github/scripts/maintenance-scan-architecture/file-findings.mjs file
 
       - name: Revoke the lane token

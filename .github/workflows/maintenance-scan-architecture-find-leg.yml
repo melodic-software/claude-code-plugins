@@ -19,8 +19,8 @@ on:
         description: The standards commit the gate downloaded.
         required: true
         type: string
-      room:
-        description: The room under the open-item cap, from the gate.
+      scans:
+        description: The gate's scan entries as JSON, each with its label, cap, room and selection rule.
         required: true
         type: string
       marker:
@@ -166,7 +166,7 @@ jobs:
         if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/scan-stage
-          ROOM: ${{ inputs.room }}
+          SCANS: ${{ inputs.scans }}
           PROMPT_FILE: ${{ runner.temp }}/scan-prompt.md
           SCHEMA_FILE: ${{ runner.temp }}/scan-schema.json
         run: |
@@ -219,7 +219,7 @@ jobs:
           lane: maintenance-scan-architecture
           role: automations
           prompt-file: ${{ runner.temp }}/scan-prompt.md
-          preamble: You run unattended as the architecture-scan CI lane, and no one can answer a question.
+          preamble: You run unattended as the maintenance-scan CI lane, and no one can answer a question.
           api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}
