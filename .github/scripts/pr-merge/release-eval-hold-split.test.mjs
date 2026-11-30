@@ -181,6 +181,14 @@ test("an unreadable select-cases result keeps the split hold", async () => {
   assert.equal(readAffected({ number: 7, base: "main", head: HEAD }), null, "a base that is not a SHA reads nothing");
 });
 
+test("an affected set naming no case keeps the split hold: a split hold exists because the set had cases", async () => {
+  for (const affected of [{}, { "plugins/alpha": { cases: [] } }, { "plugins/alpha": {} }]) {
+    const { writes, lines } = await splitMain({ affected });
+    assert.deepEqual(writes, [], JSON.stringify(affected));
+    assert.ok(lines.includes("release-eval-hold: #7 kept: split-coverage-empty"), JSON.stringify(affected));
+  }
+});
+
 test("an unlisted label or split-line author keeps the split hold", async () => {
   const stranger = await splitMain({ timeline: [labeledBy(STRANGER)] });
   assert.deepEqual(stranger.writes, []);
@@ -293,6 +301,15 @@ test("readAffected runs select-cases with --no-compare-refusals over a head with
     assert.equal(args[0], base);
     assert.ok(args.includes("--no-compare-refusals"), "the flag that keeps select-cases from running the head's select-plugins.mjs");
   });
+});
+
+const TREE_STUB = () =>
+  `import json, os, sys\nskill = os.path.join(sys.argv[sys.argv.index("--repo") + 1], "plugins/alpha/skills/x/SKILL.md")\nprint(json.dumps({"plugins/alpha": {"cases": [open(skill).read().strip()]}} if os.path.isfile(skill) else {}))\n`;
+
+test("readAffected hands select-cases a checkout whose plugins/ holds the head's files", () => {
+  withSplitRepo(editSkill, ({ base, head, root }) => {
+    assert.deepEqual(readAffected({ number: 7, base, head, root }), { "plugins/alpha": { cases: ["after"] } });
+  }, TREE_STUB);
 });
 
 test("readAffected reads a head whose plugins/ listing passes execFileSync's 1 MiB default maxBuffer", () => {

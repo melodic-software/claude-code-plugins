@@ -326,6 +326,9 @@ export function decide({ pull, comments, events, humans, vouched = new Map(), ca
     if (affected === null || affected === SYMLINK_REASON) {
       return keep(affected ?? "split-coverage-unreadable");
     }
+    if (!Object.values(affected).some((entry) => Array.isArray(entry?.cases) && entry.cases.length > 0)) {
+      return keep("split-coverage-empty");
+    }
     const { covered, missing } = splitCoverage({ affected, plugins: split.plugins, passRuns: split.runs });
     return covered ? { release: true, split, head } : { ...keep("split-coverage-missing"), missing };
   }
