@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.9.3] - 2026-11-30
+
+### Changed
+
+- Shared `gh-reads.sh` synced where this plugin carries it: `gh api -i` reads are answered from its conditional-request cache too, with the 304's current rate-limit headers; no other change to this plugin.
+
 ## [11.9.2] - 2026-11-30
 
 ### Changed

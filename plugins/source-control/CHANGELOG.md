@@ -3,6 +3,14 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.17.0] - 2026-11-30
+
+### Changed
+
+- Agent-side babysit reads go through the shared GitHub read module when `GHX_READ_WRAPPER` (or `SOURCE_CONTROL_GH`) is `reads`, as the shell scripts' reads do: they share its cool-down, conditional requests and call log, and its cool-down stops babysit as a rate limit. CI runs are unchanged.
+- babysit reads every page of a check run's annotations; the verdict diagnostics no longer report lines as unknown past 100 annotations.
+- The shared read module answers `gh api -i` reads from its conditional-request cache too, with the 304's current rate-limit headers.
+
 ## [17.16.3] - 2026-11-30
 
 ### Changed
