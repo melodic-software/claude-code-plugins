@@ -39,7 +39,7 @@ import {
   pathLifters,
   PIN_RE,
   UNPIN_RE,
-  readPathHolds,
+  readHoldSwitches,
   readStatuses,
   trackerBindingText,
   unblockStops,
@@ -1205,7 +1205,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
     const humanGated = humanGatedLabelFrom(trackerConfig);
     const holds = holdLabelsFrom(trackerConfig);
     const holdPaths = readHoldPaths(env.RESOLVED_CONFIG ?? "");
-    const pathHolds = readPathHolds(env.RESOLVED_CONFIG ?? "");
+    const pathHolds = readHoldSwitches(env.RESOLVED_CONFIG ?? "")["merge.diff-check.path-holds"];
     let answer = null;
     const onResponse = (response) => {
       answer = { limited: classify({ url: response.url, status: response.status, headers: response.headers, body: null }).latched, text: response.clone().text().catch(() => "") };

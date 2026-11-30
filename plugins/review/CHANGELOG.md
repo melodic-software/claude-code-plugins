@@ -3,6 +3,19 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.2] - 2026-11-30
+
+### Fixed
+
+- `/review:code-review` judges each closing-issue criterion by the outcome it exists to secure, and counts it met only on evidence the reviewer read or ran. An author's claim, or a measurement that could not have shown the failure (scores at ceiling, no control, a case left unmeasured, or a defect in what it counts that the PR discloses), leaves the criterion unmet. A result the PR body claims gets the same test.
+- `/review:code-review` looks for code, tests and files only inside the checkout under review and reports a file it lacks as unread, instead of searching above the checkout or around its own install directory.
+
+## [13.2.1] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
 ## [13.2.0] - 2026-11-30
 
 ### Added
