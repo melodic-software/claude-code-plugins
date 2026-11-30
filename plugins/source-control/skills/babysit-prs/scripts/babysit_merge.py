@@ -3353,6 +3353,7 @@ def score_unattended(
             repo,
             str(inputs["branch"]),
             max_fails=config.max_verify_fails,
+            earlier_fail_supersede=config.earlier_fail_supersede,
             agent_identity=config.agent_identity,
             baseline_file=config.baseline_file,
         )
@@ -3819,6 +3820,7 @@ def close_capped(
         repo,
         branch,
         max_fails=config.max_verify_fails,
+        earlier_fail_supersede=config.earlier_fail_supersede,
         agent_identity=identity,
     )
     return verify_evidence.capped_close(
@@ -4507,6 +4509,7 @@ def unattended_writes(
                     repo,
                     branch,
                     max_fails=config.max_verify_fails,
+                    earlier_fail_supersede=config.earlier_fail_supersede,
                     agent_identity=config.agent_identity,
                     baseline_file=config.baseline_file,
                 )

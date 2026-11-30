@@ -792,6 +792,9 @@ CONFIRM_WAIT_MINUTES = 55
 MAX_CONFIRM_WAIT_MINUTES = 60
 MAX_VERIFY_FAILS = 3
 VERIFY_CAP_ATTEMPTS = 1
+LATEST_PASS = "latest-pass"
+SAME_CHANGE_CARRIES = "same-change-carries"
+EARLIER_FAIL_SUPERSEDE_MODES = (LATEST_PASS, SAME_CHANGE_CARRIES)
 QUEUE_EJECTION_INFRA_CAUSES = (
     "rate-limit",
     "read-floor",
@@ -836,6 +839,7 @@ class PipelineConfig:
     risk_escalation_minutes: int = RISK_ESCALATION_MINUTES
     max_verify_fails: int = MAX_VERIFY_FAILS
     verify_cap_attempts: int = VERIFY_CAP_ATTEMPTS
+    earlier_fail_supersede: str = LATEST_PASS
     check_inputs: tuple[str, ...] = ()
     head_check_inputs: tuple[str, ...] = ()
     adoption_idle_hours: int | None = None
@@ -1038,6 +1042,7 @@ def read_config_at(
             ("merge.risk-escalation-minutes", False),
             ("merge.max-verify-fails", False),
             ("merge.verify-cap-attempts", False),
+            ("merge.earlier-fail-supersede", False),
             ("merge.check-inputs", True),
             ("adoption.idle-hours", False),
             ("adoption.spec-from-body-apps", True),
@@ -1176,6 +1181,16 @@ def read_config_at(
             f"merge.verify-cap-attempts {cap_attempts!r} is not a whole number"
         )
         cap_attempts = "0"
+    supersede = scalar("merge.earlier-fail-supersede")
+    if supersede is None:
+        named = _merge_names(text, "earlier-fail-supersede")
+        supersede = "" if named else LATEST_PASS
+    if supersede not in EARLIER_FAIL_SUPERSEDE_MODES:
+        notes.append(
+            f"merge.earlier-fail-supersede {supersede!r} is not "
+            f"{LATEST_PASS} or {SAME_CHANGE_CARRIES}; an earlier FAIL carries"
+        )
+        supersede = SAME_CHANGE_CARRIES
     idle_hours = bounded(
         "adoption.idle-hours",
         r"[1-9][0-9]{0,2}",
@@ -1235,6 +1250,7 @@ def read_config_at(
         verify_cap_attempts=int(cap_attempts)
         if cap_attempts is not None
         else VERIFY_CAP_ATTEMPTS,
+        earlier_fail_supersede=supersede,
         check_inputs=tuple(values["merge.check-inputs"]),
         adoption_idle_hours=int(idle_hours) if idle_hours else None,
         spec_from_body_apps=body_apps,
@@ -1314,6 +1330,10 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         ),
         max_verify_fails=min(base.max_verify_fails, main.max_verify_fails),
         verify_cap_attempts=min(base.verify_cap_attempts, main.verify_cap_attempts),
+        earlier_fail_supersede=SAME_CHANGE_CARRIES
+        if SAME_CHANGE_CARRIES
+        in (base.earlier_fail_supersede, main.earlier_fail_supersede)
+        else LATEST_PASS,
         head_check_inputs=tuple(
             p for p in main.check_inputs if p not in base.check_inputs
         ),
@@ -1407,6 +1427,7 @@ def _cached_config(value: Any) -> PipelineConfig | None:
             and count(c.risk_escalation_minutes, 0)
             and count(c.max_verify_fails, 1)
             and count(c.verify_cap_attempts, 0)
+            and c.earlier_fail_supersede in EARLIER_FAIL_SUPERSEDE_MODES
             and (
                 c.adoption_idle_hours is None
                 or count(c.adoption_idle_hours, 1)

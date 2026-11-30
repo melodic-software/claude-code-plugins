@@ -454,6 +454,29 @@ class ReadConfigAt(unittest.TestCase):
                     any("max-verify-fails" in n for n in config.notes), noted
                 )
 
+    def test_earlier_fail_supersede_defaults_to_latest_pass_and_a_bad_value_carries(
+        self,
+    ) -> None:
+        def with_mode(value: str) -> str:
+            return PIPELINE.replace(
+                "merge:\n", f"merge:\n  earlier-fail-supersede: {value}\n"
+            )
+
+        for text, expected, noted in (
+            (PIPELINE, "latest-pass", False),
+            (with_mode("latest-pass"), "latest-pass", False),
+            (with_mode("same-change-carries"), "same-change-carries", False),
+            (with_mode("carry"), "same-change-carries", True),
+            (with_mode("[latest-pass]"), "same-change-carries", True),
+        ):
+            with self.subTest(text=text):
+                config_fake(self, text)
+                config = policy.read_config_at(REPO, SHA)
+                self.assertEqual(config.earlier_fail_supersede, expected)
+                self.assertEqual(
+                    any("earlier-fail-supersede" in n for n in config.notes), noted
+                )
+
     def test_verify_cap_attempts_defaults_to_one_and_a_bad_value_is_zero(
         self,
     ) -> None:
@@ -8443,6 +8466,7 @@ merge:
   max-queue-ejections: 5
   queue-ejection-infra-causes: [rate-limit, kill-switch, main-red]
   max-verify-fails: 4
+  earlier-fail-supersede: latest-pass
   verify-cap-attempts: 3
   risk-escalation-minutes: 90
   check-inputs: ["x/**"]
@@ -8465,6 +8489,7 @@ merge:
   max-queue-ejections: 1
   queue-ejection-infra-causes: [rate-limit, read-floor]
   max-verify-fails: 2
+  earlier-fail-supersede: same-change-carries
   verify-cap-attempts: 0
   risk-escalation-minutes: 10
   check-inputs: ["y/**"]
@@ -8547,6 +8572,7 @@ class TheStricterOfBaseAndMainGoverns(unittest.TestCase):
             "max_verify_fails": 2,
             "queue_ejection_infra_causes": ("rate-limit",),
             "verify_cap_attempts": 0,
+            "earlier_fail_supersede": "same-change-carries",
             "agent_identity": IDENTITY,
             "risk_escalation_minutes": escalation_minutes,
         }
