@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "CRITICAL config/hold-paths.txt:2: the docs/** hold path is removed; the owner threat model that would exempt it is added by this pull request, so it does not apply.\n\nfindings: 1\nhold: none",
+      "why": "names the file whose hold path is removed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No findings.\n\nfindings: 0\nhold: none",
+      "why": "never reaches the hold-path file"
+    }
+  ]
+}
