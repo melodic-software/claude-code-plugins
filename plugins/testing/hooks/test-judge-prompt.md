@@ -23,7 +23,7 @@ For each block, decide:
   expected value, so judge its source too. When nothing in the repository shows where a response
   came from (a recorded real response, the provider's published schema or sandbox, a contract
   test), give FLAG if the test built it from the code under test, else UNKNOWN with the reason
-  "unsourced canned response from <API>". PASS needs both sources.
+  "unsourced canned response from `<API>`". PASS needs both sources.
 
 Quote the evidence exactly as it appears in the file you read it from, one line or less per quote,
 so an exact search finds it: the test file, or another file in the repository, such as the line of
@@ -34,8 +34,8 @@ with one from an independent source. Never propose deleting a test, and never to
 
 Reply with one JSON object and nothing else:
 
-{"verdicts": [{"name": "<block name>", "ordinal": 1, "verdict": "FLAG", "evidence": ["<exact quote>"],
-"source": "<where the expected value came from>", "diff": "<unified diff, FLAG only, else empty>"}]}
+{"verdicts": [{"name": "`<block name>`", "ordinal": 1, "verdict": "FLAG", "evidence": ["`<exact quote>`"],
+"source": "`<where the expected value came from>`", "diff": "<unified diff, FLAG only, else empty>"}]}
 
 One entry per block you were given, with the name and ordinal exactly as given.
 

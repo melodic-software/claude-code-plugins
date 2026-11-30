@@ -115,7 +115,7 @@ From the plugin author's published examples, verbatim shapes to adapt:
 - "Use the playground skill to help me balance the 'Inferno' hero's deck"
 
 Repo-native recipe for this marketplace: "Use the playground skill to review
-plugins/<name>/skills/<skill>/SKILL.md and give me inline suggestions I can approve,
+`plugins/<name>/skills/<skill>/SKILL.md` and give me inline suggestions I can approve,
 reject or comment" turns skill-file review into an interactive pass.
 
 ## Known limitations

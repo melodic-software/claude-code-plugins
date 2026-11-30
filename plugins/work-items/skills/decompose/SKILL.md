@@ -364,7 +364,7 @@ substituted. Basis: the plugins reference,
 ## Next
 
 - A vertical slice ready to build: /work-items:work.
-- At the keyboard, with a spec container published, to run its items: /work-items:ship run #<container-id>.
+- At the keyboard, with a spec container published, to run its items: /work-items:ship run #`<container-id>`.
 
 ## Re-decompose (rerouting)
 

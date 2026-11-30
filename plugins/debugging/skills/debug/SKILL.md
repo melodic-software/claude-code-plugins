@@ -439,7 +439,7 @@ four-part records live in [reference/native-debug.md](reference/native-debug.md)
 ## Related
 
 - Codify recurring defect check: /corrections:codify.
-- Record app-driving lessons in control skill: /app-control:map refresh "<lesson>", one per lesson.
+- Record app-driving lessons in control skill: /app-control:map refresh "`<lesson>`", one per lesson.
 - Already a failing test: /testing:fix-failing.
 
 ## When to escalate

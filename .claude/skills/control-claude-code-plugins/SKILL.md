@@ -58,7 +58,7 @@ The driving tool's `## Mask`.
 
 ## Next
 
-/app-control:drive claude-code-plugins <module>/<skill>
+/app-control:drive claude-code-plugins `<module>/<skill>`
 
 ## Gotchas
 

@@ -61,7 +61,7 @@ reviewer, which `/discipline:scrutinize-dont-coast` runs.
 **Range.** Show a nouns-to-verbs step: turn the thing asked for into what it
 must do ("a website" becomes "lets an old friend recognize me and write
 back"). Bring in at least one field beyond the request's own. Rewrite any "act
-as X" into "do what X does: <the work>". Add this line verbatim: "What tool
+as X" into "do what X does: `<the work>`". Add this line verbatim: "What tool
 from another field would change what's possible here?"
 
 ## 3. Proposals, never actions

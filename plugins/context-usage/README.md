@@ -79,7 +79,7 @@ context-usage: options: record decisions and pending items in a durable file, th
 The verdict alone pushed Claude toward handoffs and terse delegation
 ([#7118](https://github.com/melodic-software/claude-code-plugins/issues/7118)), so the line names the
 step that keeps state durable and leaves the rest to Claude and the user. A crossing or restatement inside the
-approach margin of the next zone adds ", nearing <zone>", and an approach line that would repeat
+approach margin of the next zone adds ", nearing `<zone>`", and an approach line that would repeat
 it is not sent. Lines due at
 one carrier: a crossing or restatement recorded before a pending restatement merges into it; a
 crossing recorded after it is the newer verdict and replaces it. `zone_line_data` adds figures (percent, tokens,

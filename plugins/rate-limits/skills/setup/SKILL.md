@@ -86,7 +86,7 @@ line.
    the rate-limit lines; it loads only where mods can. Decide this session's state from inside this
    session, never from a separate process: a `claude` you launch through Bash reads neither this
    session's flags nor its `--settings` overlay.
-   - Run `claude --version`. Older than 2.1.287 → FAIL "mods off: Claude Code <version> is older
+   - Run `claude --version`. Older than 2.1.287 → FAIL "mods off: Claude Code `<version>` is older
      than the 2.1.287 floor; older builds are unsupported". Remediation: update Claude Code.
    - **This session.** At `session.start` the module registers its pull tool, which Claude sees as
      `mcp__rate-limits__status`. Look for that name in your own tool list, counting a name
@@ -101,7 +101,7 @@ line.
      temporary directory and read its message against the table at the pointer below. It reports
      whether mods can load on this build under the settings a fresh process reads, and nothing
      about this session. Label the row "machine-level: mods can load on this build" or
-     "machine-level: mods off (<cause the table gives>)", never as this session's state. The row
+     "machine-level: mods off (`<cause the table gives>`)", never as this session's state. The row
      is INFO, or UNKNOWN when `claude plugin test` cannot run here.
    - Where mods are off, the guard runs reactive-only there: the StopFailure hook still records,
      and the file updates only from other sessions that run the module.

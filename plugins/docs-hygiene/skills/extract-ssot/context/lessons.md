@@ -27,7 +27,7 @@ This file is private surface. External consumers don't cite `lessons.md "Lesson 
 
 ## Lesson 1: Discriminating-phrase grep beats keyword density
 
-**Observation.** Survey heuristics that count "any mention of <keyword>" (e.g. `subagent`, `rate limit`, `worktree`) systematically over-count duplication. A keyword appearing in 21 files does not imply 21 reproductions of the same cluster: most are 1-line teaching mentions, not full reproductions.
+**Observation.** Survey heuristics that count "any mention of `<keyword>`" (e.g. `subagent`, `rate limit`, `worktree`) systematically over-count duplication. A keyword appearing in 21 files does not imply 21 reproductions of the same cluster: most are 1-line teaching mentions, not full reproductions.
 
 **Trigger.** Pre-extraction surveys that count via keyword density.
 

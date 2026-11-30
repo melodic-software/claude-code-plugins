@@ -145,7 +145,7 @@ error, which is the one failure mode this record's durability exists to prevent.
 **`Mechanics` is written by `audit` from the run's `quote-check.sh` result,** one entry per docs
 record the destination's surface-table row cites, under the same fields-may-be-added rule. Each
 entry carries the record id, its result and its stored quote; a record that was not read fresh
-carries "unverified as of <date>". `realign` re-checks exactly the records it names, and a finding
+carries "unverified as of `<date>`". `realign` re-checks exactly the records it names, and a finding
 with no `Mechanics` field at all came from an audit that predates the field.
 
 `Status` moves `pending` → `accepted` | `declined` | `applied` | `blocked`, and back along exactly

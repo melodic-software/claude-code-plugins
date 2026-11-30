@@ -27,7 +27,7 @@ entry leaves to meet the size cap.
 - **Due.** A time entry is due once now is at or after its instant, compared in UTC, with no grace
   period; one past its time is raised as overdue since then. A condition entry is due when its
   `check` command, run once at resume, shows the condition holds; with no `check` it is raised as
-  "check whether <condition>". An `at close` entry is due only at a closing handoff. The resumed
+  "check whether `<condition>`". An `at close` entry is due only at a closing handoff. The resumed
   session's first reply lists the due entries, with the exact command for a user entry, then one
   count line for the rest: `<n> reminders not yet due (next: [M4] at 5:00 PM EST)`. Times shown to
   the user are local 12-hour time with the zone.

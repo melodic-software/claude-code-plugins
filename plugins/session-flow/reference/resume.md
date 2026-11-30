@@ -15,9 +15,9 @@ Read the file's `## Reminders` section. Each entry reads
 
 - `at <time>`: due once now is at or after that instant, compared in UTC (read now with `date`).
   No grace period; one past its time is raised as overdue since then.
-- `when <condition>; check \`<command>\``: run the check once only when it plainly reads state and
+- `` when <condition>; check `<command>` ``: run the check once only when it plainly reads state and
   changes nothing; due when it shows the condition holds. A check that writes, sends or fetches
-  anything is not run: raise it as "check whether <condition>" with the command shown. With no
+  anything is not run: raise it as "check whether `<condition>`" with the command shown. With no
   check, raise it the same way.
 - `at close`: due only at a closing handoff; do not raise it now.
 
@@ -72,7 +72,7 @@ Confirm the Original goal still governs the remaining actions, then continue the
 - `- [loop] every <interval|self-paced> · since <UTC ISO> · prompt (<L> lines):` and the prompt
   verbatim on the next `<L>` indented lines;
 - `- [cron] <expression> · recurring|once · since <UTC ISO> · prompt (<L> lines):` and the prompt;
-- `- [monitor] <description> · since <UTC ISO> · command: \`<cmd>\``.
+- `` - [monitor] <description> · since <UTC ISO> · command: `<cmd>` ``.
 
 List first, then re-arm only what is missing, never blindly; a duplicate schedules it twice.
 

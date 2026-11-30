@@ -46,7 +46,7 @@ not be searched, such as a dynamic dispatch table or a reader in another reposit
 ## Ranking
 
 Group shapes that belong to one capability (an unused exporter, the flag that hides its route,
-the audit table that route writes) into one candidate: "wire up the existing <capability>". When
+the audit table that route writes) into one candidate: "wire up the existing `<capability>`". When
 another candidate, a plan or the prompt proposes building the same capability new, rank the
 wiring candidate ahead of it: the value is the same and the job is smaller. State that comparison
 in the value-to-effort rationale. This ordering holds between those two candidates only; the

@@ -82,7 +82,7 @@ All notable changes to the `engineering-concepts` plugin are documented here. Fo
 
 ### Fixed
 
-- `scripts/lookup.mjs` reports a `--user-config` file that does not exist as "user config file not found: <path>" instead of the bare system code `ENOENT`.
+- `scripts/lookup.mjs` reports a `--user-config` file that does not exist as "user config file not found: `<path>`" instead of the bare system code `ENOENT`.
 
 ## [0.2.1] - 2026-11-26
 

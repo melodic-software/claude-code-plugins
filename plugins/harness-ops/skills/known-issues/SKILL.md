@@ -9,7 +9,7 @@ metadata:
   summary: Look up and track known Claude product issues, health, and workarounds
 ---
 
-**Arguments.** `<status|search|check-all|scan|list|quality|create> [args]`. Full form: <action> [args]. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'
+**Arguments.** `<status|search|check-all|scan|list|quality|create> [args]`. Full form: `<action> [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'
 
 ## Pre-computed context
 

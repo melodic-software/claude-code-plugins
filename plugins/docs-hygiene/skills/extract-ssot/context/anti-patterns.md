@@ -185,7 +185,7 @@ accidental PROCEEDs at `bucket: N=2` with the remedy **`name-an-owner`**. Declar
 existing files canonical and make the other cite it. No third file is created; minting one would be
 the premature abstraction Rule of Three guards against.
 
-**Symptom.** A survey claims "N inline reproductions of <fact>" but Tier 0 grep shows 1 reproduction in the instruction file (top-tier canonical) + 1 in a rule file (aggregator) + N-2 single-concern call sites that need only a slice. Forcing single-citation extraction collapses two legitimate canonicals into one.
+**Symptom.** A survey claims "N inline reproductions of `<fact>`" but Tier 0 grep shows 1 reproduction in the instruction file (top-tier canonical) + 1 in a rule file (aggregator) + N-2 single-concern call sites that need only a slice. Forcing single-citation extraction collapses two legitimate canonicals into one.
 
 **Code/config analog.** The same fact lives in a public README (top-tier audience) and a developer-guide reference doc (deeper audience); collapsing the README to cite the dev-guide breaks the README's stand-alone value for the entry-point audience.
 
@@ -208,7 +208,7 @@ the premature abstraction Rule of Three guards against.
 
 1. The `verify` action Gate 3 detects primary-URL coverage; refuses with `REFUSE-primary-source-citation-gate`
 2. Internal SSOT is for repeated *internal-vocabulary* claims (where there is no primary source), not re-statements of facts the primary publisher owns
-3. If centralization is desired anyway, extract at most a 1-line "prescribed upstream: <URL>" statement, not the multi-form derivation
+3. If centralization is desired anyway, extract at most a 1-line "prescribed upstream: `<URL>`" statement, not the multi-form derivation
 4. **Recheck trigger:** if the primary URL goes 404, all sites need a fallback; that's the moment to revisit
 5. **Verbatim source.** `lessons.md` Lesson 6.
 

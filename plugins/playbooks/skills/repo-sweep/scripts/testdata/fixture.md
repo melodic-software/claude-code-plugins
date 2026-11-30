@@ -26,7 +26,7 @@
 ### tidy
 
 - skill: c:t
-- args: <lane>
+- args: `<lane>`
 - applies-when: user wants a lane
 - checked: false
 - issue: #1

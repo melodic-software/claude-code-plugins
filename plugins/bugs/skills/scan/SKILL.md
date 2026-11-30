@@ -381,7 +381,7 @@ an unattended run file every verified finding. Then, presence-gated on `work-ite
    labels**; if it is missing, say so and file without it. The filer does not self-triage.
 
 **Degrade:** if `work-items` is absent or no tracker binding resolves, do not improvise a filing
-path. Print "filing skipped: <reason>; report-only" and stop at the report.
+path. Print "filing skipped: `<reason>`; report-only" and stop at the report.
 
 **Done when** each verified finding is filed, matched to an existing item, or skipped with a printed
 reason.
