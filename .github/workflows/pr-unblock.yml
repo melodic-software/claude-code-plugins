@@ -16,32 +16,32 @@ on:
         options: [resolve-conflicts, address-feedback, review-dependency, fix-ci, sync-shared-copies, fix-test-scope]
         default: resolve-conflicts
       dispatcher-run-id:
-        description: The dispatcher run that sent this dispatch; empty for a human dispatch.
+        description: The dispatcher run that sent this; empty for a person's dispatch.
         required: false
         type: string
         default: ""
       verify-pass-head:
-        description: address-feedback from pr-dispatch-feedback.yml only; the head a pr-verify pass judged, for a pass-only round.
+        description: address-feedback from pr-dispatch-feedback.yml only; the head of a pass-only round.
         required: false
         type: string
         default: ""
       verify-superseded-head:
-        description: With verify-pass-head only; that head, when the merge gate's reader found the FAIL there superseded, so the round resolves its notes too.
+        description: With verify-pass-head only; that head, when the merge gate found its FAIL superseded.
         required: false
         type: string
         default: ""
       verify-earlier-fail-heads:
-        description: address-feedback from pr-dispatch-feedback.yml only, never with verify-pass-head; the FAILed heads behind the merge gate's verify:earlier-fail refusal, space-separated, whose verdict artifacts hold the notes a round with no thread works.
+        description: address-feedback from pr-dispatch-feedback.yml only; the space-separated FAILed heads behind a verify:earlier-fail refusal.
         required: false
         type: string
         default: ""
       upstream-relay:
-        description: address-feedback from pr-dispatch-feedback.yml only; true when its upstream is a review-comment relay (a person's reply), so resolve-feedback-threads, with no thread to resolve, starts no job. Setting it can only skip that job.
+        description: address-feedback from pr-dispatch-feedback.yml only; true for a review-comment relay, so resolve-feedback-threads starts no job.
         required: false
         type: string
         default: ""
       cleared-head:
-        description: address-feedback from pr-dispatch-feedback.yml only; the head whose review-lane summary clears an open thread, so the round runs only resolve-feedback-threads, which judges every thread itself.
+        description: A cleared-only round's head.
         required: false
         type: string
         default: ""
@@ -1706,7 +1706,7 @@ jobs:
       ${{ !cancelled()
       && needs.address-feedback-select.outputs.person-opened == 'true'
       && inputs.upstream-relay != 'true'
-      && (needs.address-feedback-select.outputs.cleared-only == 'true'
+      && (inputs.cleared-head != '' && needs.address-feedback-select.outputs.head-sha == inputs.cleared-head
       || needs.publish-feedback.result == 'success'
       && (needs.publish-feedback.outputs.skip-reason == ''
       || needs.publish-feedback.outputs.skip-reason == 'lane-stopped'

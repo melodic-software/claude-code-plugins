@@ -594,10 +594,12 @@ serves an adopted owner PR, posting its replies as the lanes App:
   App, the review bots) never block it; anyone else's reply does. It re-reads the summary and the
   head just before the resolve, logs `resolved (cleared: <lane> lists it cleared at <head>)`, and
   leaves open any thread whose reviewer text names a `never-clear` term. A review run that leaves
-  `pr-dispatch-feedback.yml` no round to send, on an owner PR with such a thread open, sends an
+  `pr-dispatch-feedback.yml` no round to send, on an owner PR with a thread this rule would resolve
+  (judged with the same `clearable` check and the resolved `lane-cleared`), sends an
   `address-feedback` round with `cleared-head`. Its select step only checks the head and outputs
-  `cleared-only`, and only `resolve-feedback-threads` runs. The dispatcher and the round both run
-  main's code (`workflow_run` and `workflow_dispatch` on `refs/heads/main`).
+  `person-opened`; `resolve-feedback-threads` runs when the select's head equals `cleared-head`,
+  and no other job does. The dispatcher and the round both run main's code (`workflow_run` and
+  `workflow_dispatch` on `refs/heads/main`).
 - No pass-only round goes to an owner PR: a person-opened PR gets no fail-note threads
   (`verify-notes.mjs`).
 
@@ -4753,7 +4755,7 @@ and `pr-dispatch-feedback.yml` read it from the base's `pr-pipeline.yaml`. Absen
 |---|---|---|
 | `reviewer-ids` | `[]` | Account ids of the extra review bots whose threads `address-feedback` works. |
 | `lane-cleared.resolve` | `true` | Whether `resolve-feedback-threads` resolves a thread its own review lane cleared at the current head (Resolve, Cleared, above). `false` restores the stricter rule: a cleared line resolves nothing, and a CRITICAL or person-joined thread stays for the person. |
-| `lane-cleared.never-clear` | `[token, secret, credential, password, account, billing, cost, spend]` | Words that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively at the start of a word. A token or secret leak, an account compromise, billing or cost never auto-clears (owner direction: the security boundary is tokens, secrets, accounts and billing). Every other finding reason may clear. |
+| `lane-cleared.never-clear` | `[token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend]` | Terms that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively after any character that is not a letter or digit, so `GITHUB_TOKEN` matches `token`; a space in a term also matches `_` or `-`. A token or secret leak, an account compromise, billing or cost never auto-clears (owner direction: the security boundary is tokens, secrets, accounts and billing). Every other finding reason may clear. An empty list lets every reason clear. |
 
 ## Merge paths
 

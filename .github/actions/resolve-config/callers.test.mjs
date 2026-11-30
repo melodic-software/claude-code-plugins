@@ -9361,7 +9361,8 @@ test("pr-unblock.yml: resolve-feedback-threads is its own base-only script job a
       "needs.publish-feedback.result": result,
       "needs.publish-feedback.outputs.skip-reason": skip,
       "needs.address-feedback-select.outputs.person-opened": "true",
-      "needs.address-feedback-select.outputs.cleared-only": cleared,
+      "needs.address-feedback-select.outputs.head-sha": "a".repeat(40),
+      "inputs.cleared-head": cleared,
       "inputs.upstream-relay": "",
     });
   for (const skip of ["", "lane-stopped", "awaiting-human", "finding-stands", "no-model-turn"]) {
@@ -9371,7 +9372,7 @@ test("pr-unblock.yml: resolve-feedback-threads is its own base-only script job a
   for (const skip of ["kill-switch", "superseded-sha", "not-applicable", "pass-only", "disabled-by-config"]) {
     assert.equal(runs("success", skip), false, `not on skip ${skip}`);
   }
-  assert.equal(runs("skipped", "", "true"), true, "a cleared-only round runs it with publish-feedback skipped");
+  assert.equal(runs("skipped", "", "a".repeat(40)), true, "a cleared-only round at the head runs it with publish-feedback skipped");
 
   const config = parse(read("../../../docs/conventions/pr-pipeline.yaml"));
   const leaf = config.activities["resolve-feedback-threads"];

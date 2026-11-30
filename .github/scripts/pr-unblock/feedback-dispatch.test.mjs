@@ -1,3 +1,4 @@
+// test-scope: .github/scripts/pr-unblock/fixtures/lane-summary-claude-review-20167.txt
 // test-scope: .github/actions/resolve-config/package.json
 // test-scope: .github/actions/check-kill-switch/fixtures/rate-limit-reset-near.json .github/actions/log-api-budget/rate-limits.json
 // test-scope: .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.schema.json .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json
@@ -3997,14 +3998,18 @@ test("main falls back from a captured bot-rerun review event to a broker-accepte
 });
 
 const OWNER_PULL = pull({ user: { id: KYLE.databaseId, type: "User" } });
+const CAPTURED_SUMMARY = readFileSync(new URL("./fixtures/lane-summary-claude-review-20167.txt", import.meta.url), "utf8");
 const clearedSummary = (lines, { sha = HEAD, findings = 0, user = ACTIONS_BOT } = {}) => ({
   user,
-  body: [`<!-- claude-lane-reviewed-head lane=claude-review sha=${sha} -->`, `**claude-review** reviewed \`${sha}\`: read 2 of 2 changed file(s); ${findings} finding(s), 0 as inline comments.`, "", ...lines].join("\n"),
+  body: `${CAPTURED_SUMMARY.replaceAll("4c64300892bed7a44cf1937195d89e0455d1cf14", sha).replace("0 finding(s), 0 as inline", `${findings} finding(s), 0 as inline`)}\n${lines.join("\n")}`,
 });
 const clearedLink = (id) => `cleared: https://github.com/${REPOSITORY}/pull/42#discussion_r${id}`;
-const rootThread = (id, isResolved = false) => ({ isResolved, comments: { nodes: [{ databaseId: id, author: ACTIONS_BOT_NODE }], pageInfo: { hasNextPage: false } } });
+const rootThread = (id, isResolved = false, body = "**Critical (blocking): Fail a change that loosens a check.**") => ({
+  isResolved,
+  comments: { nodes: [{ databaseId: id, author: ACTIONS_BOT_NODE, body: `${body}\n\n\`claude-lane: claude-review\``, lastEditedAt: null, editor: null }], pageInfo: { hasNextPage: false } },
+});
 const clearedDispatch = (api, overrides = {}) =>
-  dispatchCleared({ api, repository: REPOSITORY, runId: RUN_ID, upstream: api.upstream, appSenderId: APP_ID, trustedHumans: new Set([KYLE.databaseId]), log: () => {}, ...overrides });
+  dispatchCleared({ api, repository: REPOSITORY, runId: RUN_ID, upstream: api.upstream, appSenderId: APP_ID, trustedHumans: new Set([KYLE.databaseId]), resolveSlot: async () => ({ "review-threads": { "reviewer-ids": [] } }), log: () => {}, ...overrides });
 
 test("a review run whose lane clears an open thread on an owner PR sends a cleared-only round on main", async () => {
   const api = fakeApi({ pulls: OWNER_PULL, comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77)] });
@@ -4030,4 +4035,17 @@ test("no cleared-only round without an open thread the lane's own summary at the
   }
   const relay = fakeApi({ pulls: OWNER_PULL, comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77)], run: { path: ".github/workflows/pr-review-comment-relay.yml" } });
   assert.equal(await clearedDispatch(relay), null, "an upstream that is not a review run");
+});
+
+test("no cleared-only round for a thread the resolver would leave open, or with lane-cleared.resolve false", async () => {
+  const never = fakeApi({ pulls: OWNER_PULL, comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77, false, "**Critical: this echoes `GITHUB_TOKEN` into the log.**")] });
+  assert.equal(await clearedDispatch(never), null, "a never-clear reason");
+  const stranger = rootThread(77);
+  stranger.comments.nodes.push({ databaseId: 78, author: STRANGER, body: "+1", lastEditedAt: null, editor: null });
+  assert.equal(await clearedDispatch(fakeApi({ pulls: OWNER_PULL, comments: [clearedSummary([clearedLink(77)])], threads: [stranger] })), null, "a stranger's reply");
+  const strict = fakeApi({ pulls: OWNER_PULL, comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77)] });
+  assert.equal(await clearedDispatch(strict, { resolveSlot: async () => ({ "review-threads": { "lane-cleared": { resolve: false } } }) }), null, "resolve false");
+  for (const api of [never, strict]) {
+    assert.deepEqual(api.calls.dispatch, []);
+  }
 });

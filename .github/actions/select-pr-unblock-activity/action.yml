@@ -116,9 +116,6 @@ outputs:
   resolve-only:
     description: Whether address-feedback only resolves stale fail notes.
     value: ${{ steps.upload-feedback.outcome == 'success' && steps.select-feedback.outputs.resolve-only == 'true' && 'true' || '' }}
-  cleared-only:
-    description: Whether address-feedback only runs resolve-feedback-threads, for a thread a review lane cleared at the head.
-    value: ${{ steps.current.outputs.stale != 'true' && steps.select-feedback.outputs.cleared-only == 'true' && 'true' || '' }}
   person-opened:
     description: Whether a listed person opened the PR (address-feedback).
     value: ${{ steps.select-feedback.outputs.person-opened }}

@@ -459,8 +459,8 @@
               "type": "array",
               "uniqueItems": true,
               "items": { "type": "string", "pattern": "^[a-z][a-z -]{0,40}$" },
-              "default": ["token", "secret", "credential", "password", "account", "billing", "cost", "spend"],
-              "description": "Words that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively at a word start: a token or secret leak, an account compromise, billing or cost."
+              "default": ["token", "secret", "credential", "password", "private key", "signing key", "api key", "ssh key", "account", "billing", "cost", "spend"],
+              "description": "Terms that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively after any non-alphanumeric character (so GITHUB_TOKEN matches token), a space in a term matching a space, underscore or hyphen: a token or secret leak, an account compromise, billing or cost. An empty list lets every reason clear."
             }
           }
         }

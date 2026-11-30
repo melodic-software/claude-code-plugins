@@ -28,11 +28,11 @@ export const RESOLVES = Object.freeze(["answered", "outdated", "cleared"]);
 
 export const LANE_CLEARED_DEFAULT = Object.freeze({
   resolve: true,
-  "never-clear": Object.freeze(["token", "secret", "credential", "password", "account", "billing", "cost", "spend"]),
+  "never-clear": Object.freeze(["token", "secret", "credential", "password", "private key", "signing key", "api key", "ssh key", "account", "billing", "cost", "spend"]),
 });
 
 export function laneClearedFrom(json) {
-  const value = json ? JSON.parse(json) : {};
+  const value = (json ? JSON.parse(json) : null) ?? {};
   const never = value["never-clear"] ?? LANE_CLEARED_DEFAULT["never-clear"];
   if (typeof (value.resolve ?? true) !== "boolean" || !Array.isArray(never) || !never.every((term) => typeof term === "string" && /^[a-z][a-z -]{0,40}$/.test(term))) {
     throw new Error("review-threads.lane-cleared is malformed");
@@ -88,8 +88,9 @@ export function judgeThread({ thread, rows, review, security, reviewerId, review
   const clearedBy = cleared.get(rows[0].id);
   if (laneCleared.resolve && clearedBy !== undefined && isLaneComment(comments[0]) && laneOf(comments[0].body) === clearedBy) {
     const ours = (comment, i) => bot(comment, i) || (trustedHumans.has(comment.authorId) && (nodes[i].lastEditedAt == null || trustedHumans.has(nodes[i].editor?.databaseId)));
-    const never = new RegExp(`\\b(?:${laneCleared.neverClear.join("|")})`, "i");
-    if (comments.every(ours) && !comments.some((comment) => reviewer(comment) && never.test(comment.body))) {
+    const terms = laneCleared.neverClear.map((term) => term.replace(/[ -]/g, "[ _-]"));
+    const never = terms.length === 0 ? null : new RegExp(`(?<![a-z0-9])(?:${terms.join("|")})`, "i");
+    if (comments.every(ours) && !comments.some((comment) => reviewer(comment) && never?.test(comment.body))) {
       return "cleared";
     }
   }
@@ -113,6 +114,13 @@ export function judgeThread({ thread, rows, review, security, reviewerId, review
     return "left-open";
   }
   return thread.isOutdated === true ? "outdated" : "current";
+}
+
+export function clearable({ thread, ...options }) {
+  const nodes = thread.comments?.nodes ?? [];
+  const rows = nodes.map((node) => ({ id: node.databaseId, user: { id: node.author?.databaseId }, body: node.body ?? "" }));
+  const shaped = { isResolved: thread.isResolved, comments: { totalCount: nodes.length, nodes: nodes.map((node) => ({ lastEditedAt: node.lastEditedAt, editor: node.editor })) } };
+  return judgeThread({ thread: shaped, rows, ...options }) === "cleared";
 }
 
 const sameIds = (a, b) => a.length === b.length && a.every((id, i) => id === b[i]);

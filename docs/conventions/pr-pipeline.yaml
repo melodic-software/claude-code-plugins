@@ -734,7 +734,7 @@ review-threads:
   reviewer-ids: [199175422, 62310815]
   lane-cleared:
     resolve: true
-    never-clear: [token, secret, credential, password, account, billing, cost, spend]
+    never-clear: [token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend]
 
 attended:
   classes:

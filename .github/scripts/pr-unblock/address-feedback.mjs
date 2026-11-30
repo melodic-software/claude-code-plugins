@@ -1783,7 +1783,6 @@ export async function main(argv, env, { api, actions, plan, readSpec: specReader
       return 0;
     }
     const pull = pullFromFile(env.PULL_FILE, pr, env.HEAD_SHA);
-    output("cleared-only", "true");
     output("person-opened", String(pull !== undefined && ownerPull(pull, trustedHumansFrom(env.TRUSTED_ACTORS))));
     log(`cleared-only: head ${env.HEAD_SHA}; resolve-feedback-threads judges the threads`);
     return 0;

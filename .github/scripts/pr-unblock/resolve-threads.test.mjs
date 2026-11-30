@@ -1,10 +1,12 @@
+// test-scope: .github/scripts/pr-unblock/fixtures/lane-summary-claude-review-20167.txt
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { FINDING_STANDS, MARKER_AUTHOR_ID, securitySignals, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
 import { FINDING_ANSWERED } from "./adjudicate-feedback.mjs";
 import { renderReply } from "./publish-feedback.mjs";
-import { judgeThread, LANE_CLEARED_DEFAULT, laneClearedFrom, resolveThreads } from "./resolve-threads.mjs";
+import { clearedRoots, judgeThread, LANE_CLEARED_DEFAULT, laneClearedFrom, resolveThreads } from "./resolve-threads.mjs";
 
 const APP = 900;
 const CLAUDE = 41;
@@ -169,20 +171,22 @@ test("a comment edited between the reads is judged again: rated CRITICAL or edit
   assert.deepEqual((await run(own)).resolved, ["PRRT_e", "PRRT_kept"]);
 });
 
-const REPO = "o/r";
+const REPO = "o/r.x";
 const OLD = "b".repeat(40);
 const LOOSENED = `**Critical (blocking): Fail a change that loosens a check.**\n\nThe PR body has no Loosened checks section.${laneFooter("claude-review")}`;
 const OWNER_REPLY = "Intended loosening, decided by the owner in session.";
 const clearedLine = (id) => `cleared: https://github.com/${REPO}/pull/12#discussion_r${id}`;
+const CAPTURED = readFileSync(new URL("./fixtures/lane-summary-claude-review-20167.txt", import.meta.url), "utf8");
+const CAPTURED_HEAD = "4c64300892bed7a44cf1937195d89e0455d1cf14";
 const summary = ({ lane = "claude-review", sha = HEAD, findings = 0, lines = [], author = MARKER_AUTHOR_ID } = {}) => ({
   user: { id: author },
-  body: [
-    `<!-- claude-lane-reviewed-head lane=${lane} sha=${sha} -->`,
-    `<!-- claude-lane-reviewed-base ref=main merge-base=${OLD} caller=.github/workflows/pr-review-hosted.yml -->`,
-    `**${lane}** reviewed \`${sha}\`: read 2 of 2 changed file(s); ${findings} finding(s), 0 as inline comments.`,
-    "",
-    ...lines,
-  ].join("\n"),
+  body: `${CAPTURED.replaceAll(CAPTURED_HEAD, sha).replaceAll("claude-review", lane).replace("0 finding(s), 0 as inline", `${findings} finding(s), 0 as inline`)}\n${lines.join("\n")}`,
+});
+
+test("the captured lane summary is what clearedRoots reads: marker, full read and 0 findings", () => {
+  const roots = clearedRoots({ comments: [summary({ sha: CAPTURED_HEAD, lines: [clearedLine(4733684109)] })], head: CAPTURED_HEAD, repository: REPO, pr: 12 });
+  assert.deepEqual([...roots], [[4733684109, "claude-review"]]);
+  assert.equal(clearedRoots({ comments: [{ user: { id: MARKER_AUTHOR_ID }, body: CAPTURED }], head: CAPTURED_HEAD, repository: "melodic-software/claude-code-plugins", pr: 20167 }).size, 0, "its free-text cleared sentence clears nothing");
 });
 const loosened = (id = "PRRT_c", extra = [[OWNER, OWNER_REPLY]]) => make([[MARKER_AUTHOR_ID, LOOSENED], ...extra], { id });
 const runCleared = (api, laneCleared) => {
@@ -218,11 +222,27 @@ test("a free-text cleared sentence with no cleared line stays open", async () =>
 });
 
 test("a finding whose reviewer text names a never-clear term stays open though cleared", async () => {
-  for (const reason of ["This writes the token to the log.", "It leaks the API secret.", "An account takeover follows.", "It moves runs to a billing plan.", "It raises the cost of every run."]) {
+  const reasons = [
+    "This writes the token to the log.",
+    "`run:` echoes `GITHUB_TOKEN` into the step summary.",
+    "It leaks the API secret.",
+    "This logs the broker's signing key.",
+    "It prints APP_PRIVATE_KEY.",
+    "An account takeover follows.",
+    "It moves runs to a billing plan.",
+    "It raises the cost of every run.",
+  ];
+  for (const reason of reasons) {
     const made = make([[MARKER_AUTHOR_ID, `**Critical (blocking): ${reason}**${laneFooter("claude-review")}`]], { id: "PRRT_n" });
     const api = fakeApi({ made: [made], issueComments: [summary({ lines: [clearedLine(made.rows[0].id)] })] });
     assert.deepEqual((await runCleared(api)).resolved, [], reason);
   }
+});
+
+test("an empty never-clear list lets every reason clear", async () => {
+  const made = make([[MARKER_AUTHOR_ID, `**Critical (blocking): This writes the token to the log.**${laneFooter("claude-review")}`]], { id: "PRRT_e" });
+  const api = fakeApi({ made: [made], issueComments: [summary({ lines: [clearedLine(made.rows[0].id)] })] });
+  assert.deepEqual((await runCleared(api, laneClearedFrom('{"never-clear":[]}'))).resolved, ["PRRT_e"]);
 });
 
 test("a stale review stays open: the lane's newest summary names an older head", async () => {

@@ -1200,11 +1200,9 @@ jobs:
           REVIEW_ROUNDS=$(jq -r '.loop["review-rounds"]' "$RESOLVED")
           export REVIEW_ROUNDS
           # publish-feedback's listed review bots (review-threads.reviewer-ids).
-          REVIEWER_IDS=$(jq -r '.["review-threads"]["reviewer-ids"] // [] | .[]' "$RESOLVED")
-          export REVIEWER_IDS
-          # resolve-threads.mjs's cleared rule (review-threads.lane-cleared).
-          LANE_CLEARED=$(jq -c '.["review-threads"]["lane-cleared"] // {}' "$RESOLVED")
-          export LANE_CLEARED
+          # LANE_CLEARED: resolve-threads.mjs's review-threads.lane-cleared.
+          REVIEWER_IDS=$(jq -r '.["review-threads"]["reviewer-ids"] // [] | .[]' "$RESOLVED") LANE_CLEARED=$(jq -c '."review-threads"."lane-cleared"' "$RESOLVED")
+          export REVIEWER_IDS LANE_CLEARED
           unset GH_TOKEN GITHUB_TOKEN
           if [ -n "$LANE_TOKEN" ]; then
             export GH_TOKEN="$LANE_TOKEN"

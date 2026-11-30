@@ -17,7 +17,7 @@ import { commentItems, gateSource, listLabelEvents, prHold, reviewReader } from 
 import { emptyRecord, isHandled, markHandled, readRecord, RUN_ID, startOf, writeRecord } from "./dispatch-record.mjs";
 import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles, staleStopHold, SWEEP_HEAD_CAP } from "./limit-stop.mjs";
 import { laneRecordStore } from "./lane-record-cache.mjs";
-import { clearedRoots } from "./resolve-threads.mjs";
+import { clearable, clearedRoots, laneClearedFrom } from "./resolve-threads.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
 import { FAIL as VERIFY_FAIL, final as capFinal, deadlineWarning, verifyReader } from "./verify-cap.mjs";
 
@@ -513,7 +513,7 @@ export async function dispatchFeedback({
   return defer ? { number, send } : send();
 }
 
-export async function dispatchCleared({ api, repository, runId, upstream, appSenderId, trustedHumans = new Set(), log, settings = DEFAULTS }) {
+export async function dispatchCleared({ api, repository, runId, upstream, appSenderId, trustedHumans = new Set(), reviewerIds = [], resolveSlot, log, settings = DEFAULTS }) {
   const head = upstream?.head_sha;
   if (
     !settings.reviewWorkflows.includes(upstream?.path) ||
@@ -534,8 +534,15 @@ export async function dispatchCleared({ api, repository, runId, upstream, appSen
   }
   const { number } = pulls[0];
   const roots = clearedRoots({ comments: await api.listIssueComments(number), head, repository, pr: number });
-  const open = roots.size === 0 ? [] : (await api.listReviewThreads(number)).filter((thread) => thread.isResolved === false && roots.has(thread.comments?.nodes?.[0]?.databaseId));
+  if (roots.size === 0) {
+    return null;
+  }
+  const resolved = await resolveSlot({ number, head });
+  const laneCleared = laneClearedFrom(JSON.stringify(resolved?.["review-threads"]?.["lane-cleared"] ?? {}));
+  const judged = { cleared: roots, trustedHumans, appId: appSenderId, reviewerId: settings.reviewerId, reviewerIds, laneCleared };
+  const open = laneCleared.resolve ? (await api.listReviewThreads(number)).filter((thread) => clearable({ thread, ...judged })) : [];
   if (open.length === 0) {
+    log(`skip: #${number}: no open thread its lane cleared at head ${head} would resolve`);
     return null;
   }
   let runs;

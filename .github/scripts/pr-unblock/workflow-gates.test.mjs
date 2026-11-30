@@ -578,16 +578,19 @@ test("pr-unblock.yml: resolve-feedback-threads starts no job on a PR no listed p
       "needs.publish-feedback.result": "success",
       "needs.publish-feedback.outputs.skip-reason": "",
       "needs.address-feedback-select.outputs.person-opened": "true",
-      "needs.address-feedback-select.outputs.cleared-only": "",
+      "needs.address-feedback-select.outputs.head-sha": "a".repeat(40),
+      "inputs.cleared-head": "",
       "inputs.upstream-relay": "",
       ...overrides,
     });
   assert.equal(runs(), true, "a person's PR on a review-completion round");
-  const clearedOnly = { "needs.publish-feedback.result": "skipped", "needs.address-feedback-select.outputs.cleared-only": "true" };
-  assert.equal(runs(clearedOnly), true, "a cleared-only round, with publish-feedback skipped");
+  const clearedOnly = { "needs.publish-feedback.result": "skipped", "inputs.cleared-head": "a".repeat(40) };
+  assert.equal(runs(clearedOnly), true, "a cleared-only round at the head, with publish-feedback skipped");
+  assert.equal(runs({ ...clearedOnly, "inputs.cleared-head": "b".repeat(40) }), false, "a cleared-only round whose head moved");
   assert.equal(runs({ ...clearedOnly, "needs.address-feedback-select.outputs.person-opened": "false" }), false, "a cleared-only round on a lanes App PR");
   assert.equal(runs({ ...clearedOnly, "inputs.upstream-relay": "true" }), false, "a cleared-only round marked as a relay");
-  assert.equal(runs({ "needs.publish-feedback.result": "skipped" }), false, "no publish-feedback and no cleared-only");
+  assert.equal(runs({ "needs.publish-feedback.result": "skipped" }), false, "no publish-feedback and no cleared head");
+  assert.equal(runs({ "needs.publish-feedback.result": "skipped", "needs.address-feedback-select.outputs.head-sha": "" }), false, "an empty cleared head never matches an unread head");
   assert.equal(runs({ "needs.publish-feedback.outputs.skip-reason": "lane-stopped" }), true, "and on the reply script's own stop");
   assert.equal(runs({ "needs.address-feedback-select.outputs.person-opened": "false" }), false, "a lanes App PR");
   assert.equal(runs({ "needs.address-feedback-select.outputs.person-opened": "" }), false, "an unread author");

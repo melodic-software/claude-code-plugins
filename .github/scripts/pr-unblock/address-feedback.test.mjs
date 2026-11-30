@@ -1,4 +1,4 @@
-// test-scope: .github/actions/resolve-config/package.json
+// test-scope: .github/actions/resolve-config/package.json .github/scripts/pr-refine/plan-passes.mjs
 // test-scope: .github/scripts/pr-unblock/* docs/upstream/* .github/scripts/lib/conflict-record.mjs
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -2212,10 +2212,10 @@ test("main select with a cleared head writes no context and sends only resolve-f
   const untouched = { listThreads: async () => assert.fail("a cleared-only select reads no thread") };
   const out = (name) => (existsSync(join(dir, `${name}.out`)) ? readFileSync(join(dir, `${name}.out`), "utf8") : "");
   await main(["select"], env("cleared"), { plan: noPlan, api: untouched, log: () => {} });
-  assert.equal(out("cleared"), "cleared-only=true\nperson-opened=true\n");
+  assert.equal(out("cleared"), "person-opened=true\n");
   assert.equal(existsSync(join(dir, "cleared.json")), false);
   await main(["select"], env("lane", { PULL_FILE: "" }), { plan: noPlan, api: untouched, log: () => {} });
-  assert.equal(out("lane"), "cleared-only=true\nperson-opened=false\n");
+  assert.equal(out("lane"), "person-opened=false\n");
   await main(["select"], env("moved", { CLEARED_HEAD: "c".repeat(40) }), { plan: noPlan, api: untouched, log: () => {} });
   assert.equal(out("moved"), "");
   await assert.rejects(main(["select"], env("human", { DISPATCHER_RUN_ID: "" }), { plan: noPlan, api: untouched, log: () => {} }), /dispatcher/);
