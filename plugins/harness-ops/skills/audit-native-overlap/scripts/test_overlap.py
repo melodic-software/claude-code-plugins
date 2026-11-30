@@ -344,6 +344,30 @@ class GenerateTests(unittest.TestCase):
         self.assertIn(f"c — d{marker}", lines)
         self.assertIn("e", lines)
 
+    def test_placeholders_in_free_text_go_into_code_spans(self):
+        row = deep_copy(BASE_ROW)
+        row["evidence"] = [
+            "argument hint: [--request-id <uuid>] (--apply-file <path>)",
+            "argument hint: [open|<description>]",
+            "`<kept>` and <https://example.com> stay as written",
+            "native description: run <task> — then stop",
+        ]
+        row["reason"] = "Takes a <target>."
+        self.repo.write_store(make_store([row]))
+        self.repo.generate()
+        text = self.repo.view_path.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        marker = overlap.VERBATIM_MARKER
+        self.assertIn(
+            "  - argument hint: [--request-id `<uuid>`] (--apply-file `<path>`)", lines
+        )
+        self.assertIn("  - argument hint: [`open|<description>`]", lines)
+        self.assertIn("  - `<kept>` and <https://example.com> stay as written", lines)
+        self.assertIn(
+            f"  - native description: run `<task>` — then stop{marker}", lines
+        )
+        self.assertIn(": Takes a `<target>`.", text)
+
     def test_generate_is_idempotent(self):
         self.repo.generate()
         first = self.repo.view_path.read_text(encoding="utf-8")

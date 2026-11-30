@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.7] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
 ## [3.0.6] - 2026-11-29
 
 ### Changed
@@ -629,7 +635,7 @@ All notable changes to the `instruction-placement` plugin are documented here. F
 
 ### Added
 
-- **`audit`, `realign` and `migrate` run `scripts/quote-check.sh` first** ([#9698](https://github.com/melodic-software/claude-code-plugins/issues/9698)). Each skill grants the script by its exact path with no `*`, so the grant covers the bare command only. Each run lists every `drift` result at the top of its output, with the record's section and both wordings, and names the wording a dependent proposal rests on. Each proposal quotes the deciding sentence of every docs record it relies on, and one that relies on an `unverified` or drifted record is labeled "unverified as of <date>". `audit` writes those records into a new `Mechanics` field of each finding, described in `context/findings-artifact.md`. `realign` presents them at its per-item gate and applies no finding whose record drifted until a re-audit. The audit's read-only rule now names the docs cache the check refreshes.
+- **`audit`, `realign` and `migrate` run `scripts/quote-check.sh` first** ([#9698](https://github.com/melodic-software/claude-code-plugins/issues/9698)). Each skill grants the script by its exact path with no `*`, so the grant covers the bare command only. Each run lists every `drift` result at the top of its output, with the record's section and both wordings, and names the wording a dependent proposal rests on. Each proposal quotes the deciding sentence of every docs record it relies on, and one that relies on an `unverified` or drifted record is labeled "unverified as of `<date>`". `audit` writes those records into a new `Mechanics` field of each finding, described in `context/findings-artifact.md`. `realign` presents them at its per-item gate and applies no finding whose record drifted until a re-audit. The audit's read-only rule now names the docs cache the check refreshes.
 
 ### Changed
 

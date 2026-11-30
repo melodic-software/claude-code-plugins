@@ -25,14 +25,14 @@ confirmation still run. It changes how a round prints, never what is decided or 
 ## What a lightning round prints
 
 The round file stays the full block for every question ("Save the full block; print it at the
-detail level"), so "more Q<N>", the round check and `/planning:audit-answers` read it unchanged.
+detail level"), so "more `Q<N>`", the round check and `/planning:audit-answers` read it unchanged.
 The round you send is `round.sh show --level lightning --links "<citation_links>"`, pasted
 verbatim; `question_detail` does not apply. Each question prints as:
 
 - its title line; tag a major question in the topic, `(<topic>, major)`: the problem, intent,
   vision, goals, quality bar and every consequential question
   ([`../../../context/recommendation-basis.md`](../../../context/recommendation-basis.md));
-  the user re-tags with "Q<N> is major" or "not major";
+  the user re-tags with "`Q<N>` is major" or "not major";
 - the answer line: a few-word bold answer, its basis after a dash (the `Evidence:` line), then the
   alternatives' letters and short labels, `(or: a <label>, b <label>)`, lettered from (a) as in
   the full block;

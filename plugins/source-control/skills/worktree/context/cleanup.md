@@ -389,4 +389,4 @@ Report honestly, and never count a husk as removed:
   same disk during cleanup, so call the difference approximate; a husk that remains holds its
   space until the user removes it.
 
-Report: "Removed N worktrees (M fully deleted, K husks remaining, paths above); reaped R project-scope plugin install records; free space on <filesystem> went from X to Y (about Z freed). Run `/source-control:worktree status` to verify."
+Report: "Removed N worktrees (M fully deleted, K husks remaining, paths above); reaped R project-scope plugin install records; free space on `<filesystem>` went from X to Y (about Z freed). Run `/source-control:worktree status` to verify."

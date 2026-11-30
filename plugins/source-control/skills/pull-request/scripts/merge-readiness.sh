@@ -513,7 +513,7 @@ _mg_pv_pass_suffix() {
   MG_OUT="$found $max_at"
 }
 _mg_pv_fetch() {
-  local skip uid login default head conf="" base source std mode agent_match local_judged ta_text="" digest fail_at p_found p_at i need_std=0
+  local skip uid login default head conf="" base source std mode agent_match local_judged ta_text="" digest fail_at p_found p_at i need_std=0 lift
   read -r skip uid login default head <<<"$_mg_pv"
   local wf=$MG_PV_WF pp=$MG_PV_PP ta=$MG_PV_TA sc=$MG_PV_SC
   if _mg_pv_conf; then
@@ -553,12 +553,12 @@ _mg_pv_fetch() {
     | ((setting("agent-identity") | loginkey) as $lane | ($lane != "" and ($login | loginkey) == $lane)) as $am
     | [(.t | fromjson? // {}) | .actors[]? | .id | tostring] as $trusted
     | (if .w and ($mode == "any" or $am or ($mode == "lane-or-owner" and ($id | IN($trusted[])))) then "yes" else "no" end) as $lj
-    | "\(.w)\u001f\(top("trusted_actors_source"))\u001f\(top("standards_repository"))\u001f\($mode)\u001f\(if $am then "yes" else "no" end)\u001f\($lj)\u001f\(.t // "" | @json)"' <<<"$conf")" || {
+    | "\(.w)\u001f\(top("trusted_actors_source"))\u001f\(top("standards_repository"))\u001f\($mode)\u001f\(if $am then "yes" else "no" end)\u001f\($lj)\u001f\(if setting("verify-approval-lift") == "true" then "fail-lift" else "fail" end)\u001f\(.t // "" | @json)"' <<<"$conf")" || {
     MG_ERR="the pr-verify settings could not be judged"
     return 1
   }
   local w_ok ta_json
-  IFS=$'\x1f' read -r w_ok source std mode agent_match local_judged ta_json <<<"$MG_OUT"
+  IFS=$'\x1f' read -r w_ok source std mode agent_match local_judged lift ta_json <<<"$MG_OUT"
   if [[ "$w_ok" != true ]]; then
     MG_OUT="skip"
     return 0
@@ -643,7 +643,7 @@ _mg_pv_fetch() {
     elif [[ "$source" != standards && -n "$ta_json" ]]; then
       ta_text="$(jq -r . <<<"$ta_json" 2>/dev/null || true)"
     fi
-    MG_OUT="fail"$'\n'"$ta_text"
+    MG_OUT="$lift"$'\n'"$ta_text"
     return 0
   fi
   MG_OUT="none"
@@ -678,10 +678,11 @@ _mg_verify() {
       [[ "${1-}" != held ]] || _mg_verify_rerun_wait "pr-verify passed ${_mg_sha}"
       return 0
       ;;
-    fail)
-      # The merge queue's own lift for a FAIL:
+    fail | fail-lift)
+      # The merge queue's own lift for a FAIL, on only while merge.verify-approval-lift is true:
       # https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-merge/merge-holds.mjs
-      local approvers
+      local approvers unlifted="" how="push a new head"
+      [[ "$pv_status" == fail ]] || how="push a new head or get an approving review from a trusted actor"
       # shellcheck disable=SC2016
       approvers="$(jq -r --arg head "$_mg_sha" --arg t "$pv_ta" '
       [($t | fromjson? // {}) | .actors[]? | select(.kind == "human" and (.id | type) == "number") | .id] as $humans
@@ -689,13 +690,15 @@ _mg_verify() {
           and (.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))]
       | group_by(.user.id) | map(max_by(.submitted_at // "") | select(.state == "APPROVED") | .user.login) | sort | join(", ")' \
         <<<"${_mg_reviews:-[]}")" || approvers=""
-      if [[ -n "$approvers" ]]; then
+      if [[ -n "$approvers" && "$pv_status" == fail ]]; then
+        unlifted=" $approvers approved this head from the trusted-actor list, which lifts nothing while merge.verify-approval-lift is off."
+      elif [[ -n "$approvers" ]]; then
         [[ "${1-}" != held ]] || _mg_verify_rerun_wait "pr-verify failed ${_mg_sha}, and $approvers approved this head from the trusted-actor list, which lifts the FAIL"
         _mg_notices+=("pr-verify failed ${_mg_sha}; $approvers approved this head from the trusted-actor list, which lifts the FAIL as the merge queue does.")
         return 0
       fi
       _mg_refuse_merge verify-fail \
-        "BLOCKED: ${MG_REPO}#${MG_NUM} has a pr-verify FAIL at its head ${_mg_sha} and no PASS or PASS-NOTES judged after it, so this merge is refused (--auto and merge-queue requests included); push a new head or get an approving review from a trusted actor, then re-queue." \
+        "BLOCKED: ${MG_REPO}#${MG_NUM} has a pr-verify FAIL at its head ${_mg_sha} and no PASS or PASS-NOTES judged after it, so this merge is refused (--auto and merge-queue requests included); ${how}, then re-queue.${unlifted}" \
         "The merge queue removes a PR at a head pr-verify failed, and each removal rebuilds every entry behind it. A PR that leaves the queue unmerged is reported to the user, not re-enqueued."
       ;;
     none)
@@ -763,6 +766,30 @@ _mg_sup_annotation() {
       else empty end' <<<"$MG_OUT")" || return 1
 }
 
+# --include puts the status on stdout, so a 404 reads with no stderr file: https://cli.github.com/manual/gh_api
+_mg_binding_holds() {
+  local records
+  if ! _mg_api --include -H 'Accept: application/vnd.github.raw' "repos/$MG_REPO/contents/docs/conventions/work-items.yaml"; then
+    [[ "$MG_ERR" == *"HTTP 404"* || "${MG_OUT%%$'\n'*}" =~ ^HTTP/[0-9.]+\ 404 ]] && MG_OUT='[]' && return 0
+    return 1
+  fi
+  MG_OUT="${MG_OUT//$'\r'/}"
+  [[ "$MG_OUT" == HTTP/*$'\n\n'* ]] || {
+    MG_ERR="work-items.yaml came back without its headers"
+    return 1
+  }
+  records="$(LC_ALL=C awk -f "$_MG_DIR/yaml-subset.awk" <<<"${MG_OUT#*$'\n\n'}" 2>/dev/null)" || {
+    MG_ERR="work-items.yaml did not parse"
+    return 1
+  }
+  MG_OUT="$(jq -Rsc '[split("\n")[] | select(test("^tracker\\.config\\.merge_hold_labels\\.[0-9]+\t"))
+    | sub("^[^\t]*\t"; "") | gsub("^[[:space:]]+|[[:space:]]+$"; "") | select(. != "")]' <<<"$records")" ||
+    {
+      MG_ERR="its merge_hold_labels did not read"
+      return 1
+    }
+}
+
 merge_readiness::check() {
   _mg_notices=()
   # GitHub label names compare without case, and ci-status fails a merge group on each:
@@ -776,6 +803,8 @@ merge_readiness::check() {
     _mg_holdset="$(jq -c 'map(ascii_downcase)' "$_MG_DIR/merge-hold-labels.json" 2>/dev/null)" ||
       _mg_unchecked "the hold-label list $_MG_DIR/merge-hold-labels.json could not be read"
   fi
+  _mg_binding_holds || _mg_unchecked "the tracker binding's merge_hold_labels could not be read ($MG_ERR)"
+  _mg_holdset="$(jq -cn --argjson a "$_mg_holdset" --argjson b "$MG_OUT" '$a + $b')" || _mg_unchecked "the hold-label lists did not join"
 
   # shellcheck disable=SC2016
   _mg_api "repos/$MG_REPO/pulls/$MG_NUM" --jq "($_mg_holdset | map(ascii_downcase))"' as $h

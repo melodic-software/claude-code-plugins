@@ -116,4 +116,18 @@ printf '%s\n' '{ "description": "Fixture plugin.\n<!-- END GENERATED: catalog --
 assert_refused "generated content holding a marker line fails before writing" "$tree" \
   "generated content holding the marker line $GEN_END"
 
+mk_tree tree "$GEN_START" "$GEN_END"
+# shellcheck disable=SC2016  # the backticks are literal markdown
+printf '%s\n' '{ "description": "Writes a formal-<area> skill (see <https://example.com>), keeps `<raw>` and [<a>|<b>]." }' \
+  >"$tree/plugins/alpha/.claude-plugin/plugin.json"
+run_gen "$tree"
+# shellcheck disable=SC2016  # the backticks are literal markdown
+want='Writes a `formal-<area>` skill (see <https://example.com>), keeps `<raw>` and [`<a>|<b>`].'
+if [[ "$CODE" -eq 0 && "$(cat "$tree/docs/catalog.md")" == *"$want"* ]]; then
+  ok "a <name> placeholder in a description goes into a code span; autolinks and code spans stay"
+else
+  fail "placeholder code span (exit=$CODE, page: $(cat "$tree/docs/catalog.md"))"
+fi
+rm -rf "$tree"
+
 test_harness::report

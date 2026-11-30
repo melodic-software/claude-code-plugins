@@ -1034,7 +1034,7 @@ carries those errors into what the operator ratifies.
 >    have decided. The parking rule below the exclusions closes that window.
 > 3. Trigger sweep, **over populations 1 and 2 only**, plus decision
 >    comments on items closed in the last 90 days: any text naming a
->    recheck trigger ("after <date> if …", "when <capability> exists").
+>    recheck trigger ("after `<date>` if …", "when `<capability>` exists").
 >    Evaluate every trigger against today, live, never from memory. A
 >    fired trigger on an open item joins the queue; a fired trigger on a
 >    closed item reopens it or files a successor open item (never mutate a

@@ -235,7 +235,7 @@ finding:
 component + location, the claim vs observed behavior, evidence (packet reference or reproduction),
 a doc citation for any harness-behavior assertion, a severity suggestion, and a
 candidate remediation ordered cheapest-first. That doc citation carries the URL, the fetch date,
-the retrieval channel it came over (rung-1 `fetch-docs.sh` read (cached, validated <time>), adding
+the retrieval channel it came over (rung-1 `fetch-docs.sh` read (cached, validated `<time>`), adding
 `stale` and the age when set; or rung-2 `WebFetch`, naming the manifest's unread reason), and the
 fetched byte count or the line number the quoted span sat on.
 

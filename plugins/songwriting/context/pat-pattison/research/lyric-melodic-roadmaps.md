@@ -266,7 +266,7 @@ mechanics.
 Hypothetical chorus opening line where the writer says "the verse is
 fine but the chorus feels jerky":
 
-1. Speak: "<verb> <object> <connector> <verb> <object>". Natural pause
+1. Speak: "`<verb>` `<object>` `<connector>` `<verb>` `<object>`". Natural pause
    after the first object, then continuation, then pause.
 2. Sing the melody: phrase rests after beat 2 and beat 6.
 3. Overlay: the natural lyric pause lands on beat 4 (no melodic rest), and

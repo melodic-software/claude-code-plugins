@@ -782,14 +782,21 @@ class SettleConfigUnit(unittest.TestCase):
 _role_label = mock.patch.object(
     babysit_postmerge, "_role_label", return_value="needs-human"
 )
+_merge_hold_labels = mock.patch.object(
+    babysit_postmerge,
+    "_merge_hold_labels",
+    return_value=babysit_postmerge.policy.MERGE_HOLD_LABELS,
+)
 
 
 def setUpModule() -> None:
     _role_label.start()
+    _merge_hold_labels.start()
 
 
 def tearDownModule() -> None:
     _role_label.stop()
+    _merge_hold_labels.stop()
 
 
 if __name__ == "__main__":

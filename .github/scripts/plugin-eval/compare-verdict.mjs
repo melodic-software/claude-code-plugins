@@ -5,8 +5,13 @@ import process from "node:process";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 
-export const LOSS_DROP = 0.15;
-export const GRADER_DROP = 2;
+/**
+ * The loss floor `docs/review/evals.md` defines: two runs' worth of a score,
+ * 2 divided by the run count, so one unlucky run is never a loss. With unequal
+ * run counts the arm with fewer runs sets it.
+ */
+export const lossFloor = (beforeRuns, afterRuns) => 2 / Math.min(beforeRuns, afterRuns);
+const MIN_RUNS = 3;
 const SHA = /^[0-9a-f]{40}$/;
 const CASE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const ADVISORY = /grader ["'`]([^"'`\n]+)["'`] cannot pass with the granted tools/g;
@@ -34,6 +39,9 @@ const rescore = (graders, voided) => {
 };
 
 export const recordLines = (head, runId) => [`<!-- eval-pair verdict=no-loss validity=VALID head=${head} -->`, `<!-- eval-pair-run id=${runId} -->`];
+
+/** The record line naming the cases a PASS graded, the coverage release-eval-hold.mjs reads for a split hold. */
+export const gradedLine = (cases) => `<!-- eval-pair-cases names=${cases.filter((c) => c.verdict === "PASS" && CASE_NAME.test(c.name)).map((c) => c.name).join(" ")} -->`;
 
 const valid = (validity) => /^verdict: VALID(?: |$)/.test(String(validity ?? "").trimEnd().split("\n").at(-1) ?? "");
 
@@ -72,9 +80,8 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 /**
  * { verdict: "PASS" | "LOSS" | "VOID", reasons, cases: [{ name, before, after, verdict, lost, voided }], blind, cost }
- * by result.py's rules: a case loses when its mean score falls by LOSS_DROP or
- * more, or any grader passes in GRADER_DROP or more fewer after runs. Both
- * checks and the blind count leave out a voided grader.
+ * where a case loses when its mean score, or any grader's pass rate, falls by
+ * lossFloor or more. Both checks and the blind count leave out a voided grader.
  */
 export function judge({ before, after, beforeValidity, afterValidity }) {
   const reasons = [];
@@ -96,6 +103,11 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
       cases.push({ name, verdict: "VOID", lost: [] });
       continue;
     }
+    if (Math.min(sides.before.runs, sides.after.runs) < MIN_RUNS) {
+      reasons.push(`a case ran fewer than ${MIN_RUNS} times on an arm, too few for the loss floor to show a loss`);
+      cases.push({ name, verdict: "VOID", lost: [] });
+      continue;
+    }
     const graders = [...new Set([...sides.before.passes.keys(), ...sides.after.passes.keys()])];
     const voided = graders.filter((g) => sides.before.voided.has(g) || sides.after.voided.has(g)).sort();
     const counted = graders.filter((g) => !voided.includes(g));
@@ -104,46 +116,71 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
       cases.push({ name, verdict: "VOID", lost: [], voided });
       continue;
     }
-    blind += counted.filter((g) => (sides.before.passes.get(g) ?? 0) === 0).length;
-    const lost = counted.filter((g) => (sides.after.passes.get(g) ?? 0) <= (sides.before.passes.get(g) ?? 0) - GRADER_DROP);
+    const floor = lossFloor(sides.before.runs, sides.after.runs) - 1e-9;
+    const rate = (side, g) => (side.passes.get(g) ?? 0) / side.runs;
+    blind += counted.filter((g) => rate(sides.before, g) < floor).length;
+    const lost = counted.filter((g) => rate(sides.before, g) - rate(sides.after, g) >= floor);
     const score = (side) => (voided.length > 0 ? mean(side.graders.map((row) => rescore(row, voided))) : mean(side.scores));
     const before = score(sides.before);
     const after = score(sides.after);
-    const loss = before - after >= LOSS_DROP - 1e-9 || lost.length > 0;
+    const loss = before - after >= floor || lost.length > 0;
     cases.push({ name, before, after, runs: [sides.before.runs, sides.after.runs], verdict: loss ? "LOSS" : "PASS", lost, voided });
   }
   const verdict = reasons.length > 0 ? "VOID" : cases.some((c) => c.verdict === "LOSS") ? "LOSS" : "PASS";
   return { verdict, reasons, cases, blind, cost };
 }
 
-/** The comment for `result`: the record lines only on PASS. */
+/** The HTML marker naming this comment's writer, its first line. */
+export const MARKER = "<!-- pr-run-plugin-evals:compare -->";
+
+/** The verdict line: the result in plain words, a verb first. */
+const verdictLine = (result) => {
+  const count = (verdict) => result.cases.filter((c) => c.verdict === verdict).length;
+  if (result.verdict === "VOID") return `Voided: ${[...new Set(result.reasons)].join("; ")}.`;
+  if (result.verdict === "LOSS") return `Failed: ${count("LOSS")} of ${result.cases.length} case(s) lose two runs' worth of mean score or grader pass rate.`;
+  return `Passed: none of ${result.cases.length} case(s) loses two runs' worth of mean score or grader pass rate.`;
+};
+
+/**
+ * The comment for `result`, in the lane output format
+ * (docs/contracts/loop-lane/lane-output-format.md): the writer marker, the
+ * `<lane> / <activity>` heading, the verdict line, at most five bullets, the
+ * record lines only on PASS, then the case details collapsed.
+ */
 export function comment(result, { base, head, runId, runUrl }) {
   const label = (name, i) => (CASE_NAME.test(name) ? `\`${name}\`` : `case ${i + 1}`);
   const rows = result.cases.map((c, i) =>
     c.verdict === "VOID"
       ? `| ${label(c.name, i)} | - | - | VOID |`
-      : `| ${label(c.name, i)} | ${c.before.toFixed(3)} (${c.runs[0]} runs) | ${c.after.toFixed(3)} (${c.runs[1]} runs) | ${c.verdict}${c.lost.length ? `: ${c.lost.length} grader(s) pass ${GRADER_DROP} or more fewer after runs` : ""} |`,
+      : `| ${label(c.name, i)} | ${c.before.toFixed(3)} (${c.runs[0]} runs) | ${c.after.toFixed(3)} (${c.runs[1]} runs) | ${c.verdict}${c.lost.length ? `: ${c.lost.length} grader(s) lose two runs' worth of pass rate` : ""} |`,
   );
   const voided = result.cases.flatMap((c, i) =>
     (c.voided ?? []).map((g, j) => `- VOID grader: ${label(c.name, i)}, ${CASE_NAME.test(g) ? `\`${g}\`` : `grader ${j + 1}`}: an arm reports it cannot pass with the granted tools, so the verdict leaves it out.`),
   );
+  const voidedCount = result.cases.reduce((sum, c) => sum + (c.voided?.length ?? 0), 0);
   return [
-    `## Compare eval: ${result.verdict}`,
+    MARKER,
+    "### pr-run-plugin-evals / compare",
     "",
-    `The same cases ran on the pull request's merge base \`${base}\` (before) and its head \`${head}\` (after), each as plugin text on the default branch's harness. Loss: a case's mean score falls by ${LOSS_DROP} or more, or a grader passes in ${GRADER_DROP} or more fewer after runs. A grader either arm reports cannot pass with the granted tools is VOID: both checks leave it out.`,
+    verdictLine(result),
+    "",
+    `- Before: merge base \`${base}\`; after: head \`${head}\`; each ran as plugin text on the default branch's harness.`,
+    `- Graders voided (an arm reports they cannot pass with the granted tools): ${voidedCount}.`,
+    `- Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
+    `- Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
+    `- Run: ${runUrl}`,
+    ...(result.verdict === "PASS" ? ["", ...recordLines(head, runId), gradedLine(result.cases)] : []),
+    "",
+    "<details><summary>Cases</summary>",
+    "",
+    "Loss: a case's mean score, or a grader's pass rate, falls by two runs' worth or more (2 divided by the run count, the smaller arm's when they differ), so one unlucky run is never a loss. A grader either arm reports cannot pass with the granted tools is VOID: both checks leave it out.",
     "",
     "| Case | Before mean | After mean | Verdict |",
     "|---|---|---|---|",
     ...rows,
+    ...(voided.length > 0 ? ["", ...voided] : []),
     "",
-    ...result.reasons.map((reason) => `- VOID: ${reason}.`),
-    ...voided,
-    `Graders that cannot show a loss (they failed in every before run): ${result.blind}.`,
-    `Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
-    `Run: ${runUrl}`,
-    "",
-    "Posted by pr-run-plugin-evals.yml compare mode.",
-    ...(result.verdict === "PASS" ? recordLines(head, runId) : []),
+    "</details>",
     "",
   ].join("\n");
 }

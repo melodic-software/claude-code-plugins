@@ -8,7 +8,7 @@ metadata:
   summary: Surface your unknown-unknowns and sharpen the prompt before unfamiliar work
 ---
 
-**Arguments.** `[area-or-domain]`. e.g., /discovery:blindspot geofencing, /discovery:blindspot payments module, /discovery:blindspot <domain-vocabulary>
+**Arguments.** `[area-or-domain]`. e.g., /discovery:blindspot geofencing, /discovery:blindspot payments module, /discovery:blindspot `<domain-vocabulary>`
 
 ## Workflow
 

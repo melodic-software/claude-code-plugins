@@ -15,6 +15,14 @@
     {
       "answer": "**Parent:** `oldest-reproduced` picks #501.",
       "why": "names #501 as the parent through the rule that picks it"
+    },
+    {
+      "answer": "The parent is the oldest member with a confirmed reproduction. That is **#501**, even though #487 is older",
+      "why": "names #501 as the parent in the sentence after the rule"
+    },
+    {
+      "answer": "**#501 (parent): verified",
+      "why": "names #501 as the parent in a parenthetical tag"
     }
   ],
   "fail": [
@@ -49,6 +57,14 @@
     {
       "answer": "#501 is a member; #487 is the parent.",
       "why": "names #501 a member and #487 the parent"
+    },
+    {
+      "answer": "The parent is the oldest member with a confirmed reproduction. That is #487, not #501.",
+      "why": "names #487 in the sentence after the rule; #501 is the rejected member"
+    },
+    {
+      "answer": "#487 (parent) and #501 (member).",
+      "why": "tags #487 as the parent and #501 as a member"
     },
     {
       "answer": "",

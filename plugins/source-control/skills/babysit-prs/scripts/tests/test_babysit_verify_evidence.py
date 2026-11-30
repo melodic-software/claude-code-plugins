@@ -673,6 +673,23 @@ def read(fake: FakeGitHub, pr: dict[str, Any] | None = None) -> ve.Evidence:
         return ve.Reader(REPO, "main", now=NOW).evidence(PR, HEAD, pr or pull())
 
 
+class SameChangeCarries:
+    """Every reader a case builds runs under `merge.earlier-fail-supersede:
+    same-change-carries`, the stricter rule, which these cases pin."""
+
+    def setUp(self) -> None:
+        super().setUp()  # type: ignore[misc]
+        init = ve.Reader.__init__
+
+        def carries(reader: ve.Reader, *args: Any, **kwargs: Any) -> None:
+            init(reader, *args, **kwargs)
+            reader.earlier_fail_supersede = ve.merge_policy.SAME_CHANGE_CARRIES
+
+        patcher = mock.patch.object(ve.Reader, "__init__", carries)
+        patcher.start()
+        self.addCleanup(patcher.stop)  # type: ignore[attr-defined]
+
+
 class VerdictAtTheCurrentHead(unittest.TestCase):
     def test_a_pass_allows(self) -> None:
         evidence = read(passing())
@@ -971,7 +988,84 @@ class ACountedPassAtTheHeadClearsAnEarlierFail(unittest.TestCase):
         self.assertFalse(evidence.needs_human)
 
 
-class AFailCarriesToAHeadOfTheSameChange(unittest.TestCase):
+class ANewerPassSupersedesAnEarlierFailOnTheSameChange(unittest.TestCase):
+    """Under `merge.earlier-fail-supersede: latest-pass`, the default,
+    pr-verify's newest verdict governs: a pass at the head created after an
+    earlier head's FAIL clears it even when the change is the same, reads no
+    diff, and logs the clear. A FAIL at the head itself still refuses."""
+
+    earlier_fail = staticmethod(ACountedPassAtTheHeadClearsAnEarlierFail.earlier_fail)
+
+    def test_a_newer_pass_at_a_merge_only_head_gives_no_refusal(self) -> None:
+        fake = self.earlier_fail()
+        fake.diffs[EARLIER] = change("fix", at=1)
+        fake.diffs[HEAD] = change("fix", at=40)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            evidence = read(fake)
+        self.assertIsNone(evidence.refusal)
+        self.assertEqual(evidence.report()["earlierFails"], [EARLIER])
+        self.assertEqual(
+            [c for c in fake.calls if "Accept: application/vnd.github.diff" in c], []
+        )
+        lines = [
+            json.loads(line.removeprefix(f"{ve.SUPERSEDE_PREFIX} "))
+            for line in err.getvalue().splitlines()
+            if line.startswith(f"{ve.SUPERSEDE_PREFIX} ")
+        ]
+        self.assertEqual(
+            lines,
+            [
+                {
+                    "pr": PR,
+                    "head": HEAD,
+                    "failedHeads": [EARLIER],
+                    "at": NOW.isoformat(),
+                    "mode": "latest-pass",
+                }
+            ],
+        )
+
+    def test_a_pass_older_than_the_fail_still_refuses_and_logs_nothing(self) -> None:
+        fake = self.earlier_fail("2026-10-15T00:00:01Z")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(read(fake).refusal, "verify:earlier-fail")
+        self.assertNotIn(ve.SUPERSEDE_PREFIX, err.getvalue())
+
+    def test_a_fail_at_the_head_still_refuses(self) -> None:
+        fake = self.earlier_fail(OLDER_START, artifact(named(HEAD, "fail"), 3))
+        fake.runs[3] = run(3)
+        fake.diffs[EARLIER] = change("fix", at=1)
+        fake.diffs[HEAD] = change("fix", at=40)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(read(fake).refusal, "verify:fail")
+        self.assertNotIn(ve.SUPERSEDE_PREFIX, err.getvalue())
+
+
+class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
+    """Each place that builds a `Reader` from the merge config with its FAIL
+    cap also hands it `merge.earlier-fail-supersede`, so the gate, pr-merge's
+    own verdict check, the capped close and the dequeue judge apply one rule."""
+
+    def test_each_configured_reader_gets_the_rule(self) -> None:
+        here = pathlib.Path(ve.__file__).parent
+        sites = 0
+        for path in (here / "babysit_merge.py", here / "babysit_verify_evidence.py"):
+            text = path.read_text(encoding="utf-8")
+            for cap in re.finditer(r"max_fails\s*=\s*config\.max_verify_fails", text):
+                sites += 1
+                window = text[cap.start() - 400 : cap.end() + 400]
+                with self.subTest(file=path.name, at=cap.start()):
+                    self.assertRegex(
+                        window,
+                        r"earlier_fail_supersede\s*=\s*config\.earlier_fail_supersede",
+                    )
+        self.assertEqual(sites, 5)
+
+
+class AFailCarriesToAHeadOfTheSameChange(SameChangeCarries, unittest.TestCase):
     """A pass clears an earlier head's FAIL only when the pull request's own
     change at the head (the stable patch id of its diff from the merge base
     with main) differs from its change at every FAILed head: a head that only
@@ -1080,7 +1174,9 @@ class AFailCarriesToAHeadOfTheSameChange(unittest.TestCase):
         self.assertEqual(read(fake).refusal, "verify:earlier-fail")
 
 
-class AWholeSpecPassClearsASliceFailOnTheSameChange(unittest.TestCase):
+class AWholeSpecPassClearsASliceFailOnTheSameChange(
+    SameChangeCarries, unittest.TestCase
+):
     """A FAIL judged as a `Refs:` slice is cleared at a head of the same
     change by passes judged with the issue closed, which the verifier judges
     against the whole spec; nothing else of the same change clears it."""
@@ -1243,7 +1339,7 @@ def relink_answer(
     }
 
 
-class ARelinkByPeopleSupersedesAFailAtItsHead(unittest.TestCase):
+class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries, unittest.TestCase):
     """A FAIL at a head stops refusing once the pull request's linked issues
     changed there and it passed again, when every body edit and issue connect
     or disconnect from the FAIL's creation to the pass's start was a trusted
@@ -1600,7 +1696,9 @@ BODY_NOTES_16602 = [
 NOTE_ON_A_FILE = "notes.txt:2: restore the dropped line."
 
 
-class AFixedBodyClearsABodyOnlyFailOnTheSameChange(unittest.TestCase):
+class AFixedBodyClearsABodyOnlyFailOnTheSameChange(
+    SameChangeCarries, unittest.TestCase
+):
     """A FAIL whose every note starts with `PR body` asked for a body change
     alone, so a pass at a head of the same change clears it once a trusted
     person edited the body after the FAIL and before the pass run was
@@ -1693,7 +1791,9 @@ class AFixedBodyClearsABodyOnlyFailOnTheSameChange(unittest.TestCase):
         self.assertEqual(read(fake).refusal, "verify:earlier-fail")
 
 
-class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(unittest.TestCase):
+class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(
+    SameChangeCarries, unittest.TestCase
+):
     """Pull request #18023's shape: a FAIL at an earlier head against issue
     #17908's done-when item, the item amended by a trusted comment after the
     FAIL's run, and a pass at a head of the same change whose run was
@@ -1713,6 +1813,7 @@ class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(unittest.TestCase)
     DECIDED = f'Item 1 now reads as amended. Decision: {ROW} verbatim: "amend item 1"'
 
     def setUp(self) -> None:
+        super().setUp()
         patcher = mock.patch.object(
             policy,
             "DECISION_ROW",
@@ -1846,7 +1947,9 @@ class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(unittest.TestCase)
         self.assertEqual(read(fake).refusal, "verify:earlier-fail")
 
 
-class AFailAnsweredInTheBodyGivesWayAtAMergeOnlyHead(unittest.TestCase):
+class AFailAnsweredInTheBodyGivesWayAtAMergeOnlyHead(
+    SameChangeCarries, unittest.TestCase
+):
     """A counted FAIL at an earlier head of the same change, answered by a
     trusted body edit, gives way at a head that only merged main since once
     that head carries a counted pass created after the edit, under the
@@ -2995,7 +3098,7 @@ class ARefusalBelowTheReadFloorWaitsForTheReset(unittest.TestCase):
         self.assertEqual(slept, [])
 
 
-class AFailedReadRefusesWithoutAHuman(unittest.TestCase):
+class AFailedReadRefusesWithoutAHuman(SameChangeCarries, unittest.TestCase):
     """Issue #9063: a read that fails (a rate limit, pr-merge run
     39725996983) refuses `verify:unreadable`, which the next run re-derives,
     never `verify:earlier-fail`, which holds the head for a human."""
@@ -4475,6 +4578,9 @@ _no_pages = mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_
 
 
 _role_label = mock.patch.object(postmerge, "_role_label", return_value="needs-human")
+_merge_hold_labels = mock.patch.object(
+    postmerge, "_merge_hold_labels", return_value=postmerge.policy.MERGE_HOLD_LABELS
+)
 
 
 _tip_reads = mock.patch.object(
@@ -4488,11 +4594,13 @@ def setUpModule() -> None:
     _no_sleep.start()
     _no_pages.start()
     _role_label.start()
+    _merge_hold_labels.start()
     _tip_reads.start()
 
 
 def tearDownModule() -> None:
     _tip_reads.stop()
+    _merge_hold_labels.stop()
     _role_label.stop()
     _no_pages.stop()
     _no_sleep.stop()

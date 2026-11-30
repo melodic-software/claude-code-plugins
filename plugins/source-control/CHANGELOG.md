@@ -3,6 +3,75 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.15.4] - 2026-11-30
+
+### Fixed
+
+- The babysit merge gate, its prefilter, its whole-review toggle and the pr-merge lane's adoption hold on the tracker binding's `config.merge_hold_labels` as on the built-in hold labels. A binding that does not read holds the merge.
+- The pull-request skill's merge readiness check (`merge-readiness.sh`) holds on those labels too.
+
+## [17.15.3] - 2026-11-30
+
+### Fixed
+
+- A bare placeholder in the skill text sits in a code span (or, for an anchor, became a heading with the same slug), so it shows when the file renders instead of being read as raw HTML.
+
+## [17.15.2] - 2026-11-30
+
+### Changed
+
+- The pin read-back follows `merge.pin-hold` in `docs/conventions/pr-pipeline.yaml`, read once at the default branch head by `babysit_merge_policy.pin_holds`: absent or false, `babysit_postmerge.py` fails and waits on no merge's lane pin, a read-back demotion record lifts once its pull request merged, and the promotion-evidence publisher counts no pin read-back failure (its `--pin-hold true|false` overrides the read). True, another value or an unreadable config restores each.
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [17.15.1] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
+## [17.15.0] - 2026-11-30
+
+### Added
+
+- merge standards-sync pull requests on ci-status alone
+
+## [17.14.0] - 2026-11-30
+
+### Added
+
+- Guarded pagination: `gh api --paginate [--slurp]` reads go one page at a time, along `Link` (REST) or `endCursor` (GraphQL), each page with its own conditional request and a cool-down check before it, and print gh's own output shape. More pages than `GHX_PAGE_CAP` (default 100) fail with nothing printed rather than part of the answer. With `--jq`, `--template` or `--silent`, gh's own `--paginate` runs behind the cool-down check and is recorded.
+
+### Fixed
+
+- `review-venue.sh` reads every page of a failed job's annotations, so a skipped-validation annotation past the first 100 is no longer missed.
+
+## [17.13.2] - 2026-11-30
+
+### Changed
+
+- `pull-request merge`'s readiness check no longer lets a trusted person's approval of the head lift a pr-verify FAIL unless the repository's `docs/conventions/pr-pipeline.yaml` sets `merge.verify-approval-lift: true`. While it is off, the refusal names the approval that would have lifted the FAIL.
+
+## [17.13.1] - 2026-11-30
+
+### Fixed
+
+- The v0 `gh-calls.log` dual-write puts used, reset and elapsed ms in columns 7 to 9, the order the hub's `limits-export.py` reads by position, instead of remaining, reset and used.
+
+## [17.13.0] - 2026-11-30
+
+### Changed
+
+- The pr-merge gate's verdict reader (`babysit_verify_evidence.py`) now lets a newer pr-verify pass at the head clear FAILs at earlier heads of the same pull request even when the change is the same, such as a head that only merges the base: pr-verify's newest verdict governs. Each such clear writes one `babysit-verify-supersede` JSON line to stderr (pull request, head, failed heads, time, mode). The new `merge.earlier-fail-supersede` key in `docs/conventions/pr-pipeline.yaml` sets the rule: `latest-pass` (the default) or `same-change-carries`, which keeps the earlier rule that a FAIL carries to a later head with the same change. Either of the base's and the default branch's configs setting `same-change-carries`, or an invalid value, applies `same-change-carries`. A FAIL at the head itself still refuses.
+
+## [17.12.0] - 2026-11-30
+
+### Changed
+
+- With `SOURCE_CONTROL_GH=reads`, the gh read wrapper logs each call to `gh-calls.v1.log` (a `#gh-calls v1` header, then time, caller, kind, path, status, cache, resource, remaining, reset, used, ms, host and token key), keeps `gh-calls.log` in the hub's ten-column order, answers `gh-reads.sh --budget [resource] [--host H]` from the log with no request, and records the newest installed copy's path in `gh-reads.path`.
+
 ## [17.11.0] - 2026-11-30
 
 ### Changed

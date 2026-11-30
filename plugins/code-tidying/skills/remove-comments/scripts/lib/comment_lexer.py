@@ -62,7 +62,9 @@ _EXT_KIND: dict[str, str] = {
 _C_RE = re.compile(
     r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`'
 )
-_JS_REGEX_LITERAL = r"[(,=:\[!&|?;]\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/"
+_JS_REGEX_LITERAL = (
+    r"[(,=:\[!&|?;]\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/"
+)
 _JS_RE = re.compile(
     r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|'
     + _JS_REGEX_LITERAL
@@ -311,6 +313,7 @@ def extract_pygments_comments(
     from pygments.token import Comment
     from pygments.util import ClassNotFound
 
+    text = text.replace("\r\n", "\n")
     lexer = census.lexer_for(path, text)
     if lexer is None:
         return None

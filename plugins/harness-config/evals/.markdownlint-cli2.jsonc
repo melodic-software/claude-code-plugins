@@ -1,0 +1,15 @@
+{
+  "config": {
+    "MD033": {
+      "allowed_elements": [
+        "details",
+        "summary",
+        // reader: placeholder elements in eval prompts the agent under test reads verbatim; wrapping them changes the case:
+        // https://code.claude.com/docs/en/plugin-evals
+        "one",
+        "slug"
+      ],
+      "table_allowed_elements": ["br"]
+    }
+  }
+}

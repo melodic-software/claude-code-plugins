@@ -222,29 +222,42 @@ gates and, through the eval leg's `lane-block` input, before each eval leg's mod
 cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`; their `open-kind:
 all` counts pull requests as well as issues, since pr-unblock puts `needs-human` on the pull
 request it escalates (`open-kind` defaults to `issues`).
-`maintenance-scan-architecture` is on, with `max-open: 5` counting
-`source: architecture-improve`; its gate step requires a cap. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
-check-kill-switch, which makes the `lane-off`, `at-cap` and `not-due` stops; its own step
-(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the gate's outputs, never the API,
-and stops a run as `reads-unconfined` unless it sets `READS_CONFINED=true` (it does only while
-every model leg sets run-claude-cli's `block-outside-reads`, a test enforces that) or `no-merges`
-when nothing merged to main since the last scan; `first-scan` means no such run exists. A dispatch's `force`
-input skips only `lane-off` and `not-due`; a schedule run never reads it. The key's credit read
-and the three model legs live in `maintenance-scan-architecture-find.yml`, a `workflow_call`
-reusable the lane's `find` job calls once with the three credential secrets by name; each leg is a
-call to `maintenance-scan-architecture-find-leg.yml` that passes only its own secret. The model legs run
+`maintenance-scan-architecture` is on. It runs `/improvement:find` once and files under each entry
+of its `scans` list, each a source `label`, a `max-open` cap and a one-line `select` rule naming the
+candidates the entry takes: `source: architecture-improve` takes find's verified `Strong`
+architecture candidates, and `source: improvement-find` takes every other candidate find's
+unattended filing would file, from any scan dimension; each caps at 5, find's
+`find_open_item_cap` default. Adding or removing an entry is a config edit. Its gate job passes
+`lane`, `done-job: Scan` and the dispatch's `force` to check-kill-switch, which makes the
+`lane-off` and `not-due` stops; the block sets no lane-level `max-open`. Its own step
+(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the entries through
+`configFromBase`, fails without one, and stops a run as `reads-unconfined` unless it sets
+`READS_CONFINED=true` (it does only while every model leg sets run-claude-cli's
+`block-outside-reads`, a test enforces that) or `no-merges` when nothing merged to main since the
+last scan, before any API read of its own. It then counts each entry's open issues on the job's
+read-only `GITHUB_TOKEN` (an entry with `max-open: 0` is not read, and one whose count fails gets
+no room) and stops `at-cap` only when no entry has room; `first-scan` means no earlier scan exists.
+A dispatch's `force` input skips only `lane-off` and `not-due`; a schedule run never reads it. The
+gate's `scans` output carries each entry's label, cap, room and rule to the model legs, whose
+prompt offers only the entries with room, and to `File Findings`. The key's credit read and the
+three model legs live in `maintenance-scan-architecture-find.yml`, a `workflow_call` reusable the
+lane's `find` job calls once with the three credential secrets by name; each leg is a call to
+`maintenance-scan-architecture-find-leg.yml` that passes only its own secret. The model legs run
 sandboxed (`sandbox: "true"`), with the Bash commands and deny rules in
 `.github/scripts/maintenance-scan-architecture/model-tools.json`, and hold no write token: they
-return the candidates find may file, sealed for the `Scan` job, which drops any naming a security
-defect or shaped like an issue another script trusts (an `Upstream drift:` title, or an HTML
-comment marker in the body). `File Findings` runs only while the lane is on, so a forced run with
-the lane off files nothing. It files on a lanes App token the broker grants the lane's one slot,
-`file-architecture-findings` (`mutate-tracker`: `issues: write`), and revokes it whatever happens;
-its `GITHUB_TOKEN` holds only `contents: read` and `id-token: write`, and no model leg holds a lane
-token. Each issue carries exactly one `source: architecture-improve` label. As the lanes App's own
-filings, they start intake and admission takes them like any own-agent filing, up to
-`own-agents.source-cap` open at once; `own-agents.hold-sources` in `admission-rules.json` lists no
-source.
+return the candidates find may file, each tagged with its entry's label, sealed for the `Scan`
+job, which drops any naming a security defect or shaped like an issue another script trusts (an
+`Upstream drift:` title, or an HTML comment marker in the body), whatever its label. `File
+Findings` runs only while the lane is on, so a forced run with the lane off files nothing. It files
+on a lanes App token the broker grants the lane's one slot, `file-architecture-findings`
+(`mutate-tracker`: `issues: write`), and revokes it whatever happens; its `GITHUB_TOKEN` holds only
+`contents: read` and `id-token: write`, and no model leg holds a lane token. Per entry it counts
+the open issues again, skips a title an issue with the label already holds, and files up to the
+room left; an item under a label no entry names is skipped. A missing label files nothing under
+that entry, never creates the label, and fails the job after the other entries file. Each issue
+carries exactly one entry's label. As the lanes App's own filings, they start intake and admission
+takes them like any own-agent filing, up to `own-agents.source-cap` open at once;
+`own-agents.hold-sources` in `admission-rules.json` lists no source.
 
 `pr-unblock`'s dispatches come from `pr-unblock-dispatch.yml`, a scripted workflow with no model
 that runs on a push to `main`, half-hourly (five minutes after the lost-run reconciler's :04 and
@@ -582,7 +595,24 @@ serves an adopted owner PR, posting its replies as the lanes App:
   (so asks the broker for no token) on a PR no listed person opened (the select job's
   `person-opened`) or on a round whose upstream is a relayed person's reply (the dispatch's
   `upstream-relay`), where it has no thread to resolve. A CRITICAL finding
-  and any thread a person wrote or joined stay open for the person.
+  and any thread a person wrote or joined stay open for the person, unless the finding's own lane
+  cleared it (`cleared`, [Review threads](#review-threads)).
+- Cleared: a review lane that finds at a later head that its earlier inline finding no longer
+  applies writes `cleared: <thread root link>` in its summary. The job resolves that thread when
+  the lane's newest summary comment (github-actions' own, with the lane's reviewed-head marker)
+  names the current head, read every changed file and reports `0 finding(s)`, and the thread's
+  root is that lane's bound inline comment. A cleared line anywhere else, or at another head,
+  resolves nothing. The rule runs before the person and CRITICAL rules above, so a CRITICAL
+  finding may clear, and replies from our own actors (people on the trusted-actor list, the lanes
+  App, the review bots) never block it; anyone else's reply does. It re-reads the summary and the
+  head just before the resolve, logs `resolved (cleared: <lane> lists it cleared at <head>)`, and
+  leaves open any thread whose reviewer text names a `never-clear` term. A review run that leaves
+  `pr-dispatch-feedback.yml` no round to send, on an owner PR with a thread this rule would resolve
+  (judged with the same `clearable` check and the resolved `lane-cleared`), sends an
+  `address-feedback` round with `cleared-head`. Its select step only checks the head and outputs
+  `person-opened`; `resolve-feedback-threads` runs when the select's head equals `cleared-head`,
+  and no other job does. The dispatcher and the round both run main's code (`workflow_run` and
+  `workflow_dispatch` on `refs/heads/main`).
 - No pass-only round goes to an owner PR: a person-opened PR gets no fail-note threads
   (`verify-notes.mjs`).
 
@@ -2126,7 +2156,12 @@ except six:
   `path-holds` (true holds a pull request for a changed path alone: the path floor, `denied-paths`
   and `review-path:` in the gate, enable-auto-merge's and ci-status's hold paths; absent or false
   holds none and the gate report lists each skipped hold as `risk.pathHoldsSkipped`),
-  `max-changed-files` and `max-changed-lines` (absent is no cap). This repository sets
+  `max-changed-files` and `max-changed-lines` (absent is no cap). Absent, unreadable or any value
+  but true turns `path-holds` off everywhere merge-holds.mjs reads it, an unreadable hold-path or
+  file list included. Two `merge` switches beside them are off when absent: `pin-hold` (true holds a
+  pull request whose lanes App pin names another head) and `verify-approval-lift` (true lets a
+  trusted approval of the head lift a pr-verify hold or FAIL); ci-status logs each hold or lift a
+  switch turned off. This repository sets
   `high-path-floor: false` (owner direction 2026-10-24) and `path-holds: false` (owner decision
   Q15, 2026-10-29, until open issues and pull requests reach zero); the non-author verifier verdict, both AI review lanes, `ci-status` and the post-merge revert breaker gate the rest. It
   leaves the rest off (owner decision,
@@ -2663,7 +2698,9 @@ carrying a hold label` reads the queued pull request's linked issue when an auto
 pull request. The linked issue is its closing issues here, or with none, the one issue its plain
 `Refs:` lines name, by the base's `refsIssue`. The step fails when that issue carries a label
 containing `untrusted` in any ASCII case (as `babysit_merge_policy._untrusted` matches it), or had
-one removed by anyone other than a person on the base's trusted-actor list, or through an App. A
+one removed by a person off the base's trusted-actor list. A removal by a bot, or by anyone
+through an App, holds too unless the base's `merge.untrusted-removal-bot-hold` is false
+(this repository sets true); when it is false, the step logs it and holds nothing for it; a removal whose actor does not read always holds. A
 lanes App pull request that does not link exactly one issue here also fails, so dropping the link
 after arming does not skip the check, unless its files, read whole, are exactly the base's
 `merge.baseline-file` (`merge-holds.mjs` `baselineOnly`, owner decision Q152 (B)); another automation's pull
@@ -2687,6 +2724,19 @@ A removal by a non-human cannot be lifted on that issue: both readers check ever
 issue's timeline, and the timeline keeps it, so a trusted person re-adding and then removing the
 label still holds. The way out is a new issue a person files for the work, and a new pull request
 linking it.
+
+### Synced copies
+
+A pull request from an App `merge.synced-copy.apps` lists, opened from `merge.synced-copy.branch` in
+this repository, merges on `ci-status` alone. pr-verify does not judge it
+(`merge-holds.mjs` `syncedCopy`), `ci-status` requires no pr-verify pass and no review lane for it,
+and the pr-merge lane reads no verdict or risk score for it (`babysit_merge_policy.synced_copy`).
+The content was reviewed once, where it is written: the `melodic-standards-sync[bot]` App opens
+`chore/standards-sync` from `melodic-software/standards`, and the managed-files guard in the
+required Check Plugins job runs its sync mode on that pull request, failing it unless its files are
+exactly what the standards sync manifest produces at standards `main`. The pr-merge lane keeps an
+App only when the base and the default branch head both list it. Deleting the key restores every
+hold.
 
 ### Dependabot pull requests
 
@@ -3377,8 +3427,14 @@ head:
   `pass-notes` verdicts at the head whose runs were all created after every such `fail`'s run
   clear it, each `created_at` read fresh from GitHub (a missing one keeps the refusal; a
   re-attempt keeps its run's `created_at` and moves `run_started_at` later, so a re-run of an
-  earlier pass never clears a later `fail`), when the pull request's own change at the head
-  differs from its change at every `fail`ed head, and those passes decide as below. A change is
+  earlier pass never clears a later `fail`), and those passes decide as below. Under
+  `merge.earlier-fail-supersede: latest-pass` (the default) pr-verify's newest verdict governs,
+  whatever the change, and the reader writes one `babysit-verify-supersede` JSON line to stderr
+  for each such clear (pull request, head, `fail`ed heads, time, mode), which ci-status's log keeps.
+  `same-change-carries` (any other value, or either of the base's and the default branch's configs
+  setting it) keeps the stricter rule the rest of this item gives: the passes clear the `fail`
+  only when the pull request's own change at the head differs from its change at every `fail`ed
+  head. A change is
   a sha256 digest of the changed lines in the compare diff from its merge base with the branch:
   per file its path, a rename's old and new paths, mode lines, the binary-change line and the `-`
   and `+` lines with whitespace removed and the marker kept (blank ones and trailing carriage
@@ -3794,7 +3850,8 @@ them on every `pull_request` run, contract-only runs included:
   and an unreadable one, a commit list shorter than the PR, or a full page of pushes fails closed.
   A draft is exempt. Restoring the App hold takes three steps: list `melodic-agent[bot]` again, set
   `merge.diff-check.path-holds` true and run `scripts/sync-hold-floor.py`, because ci-status's inline hold runs only while `path-holds` is
-  true.
+  true, a 3000-file list included. The formatter-only proof stands in for both lanes on a trust-gate
+  path only with a trusted approval of the head while `path-holds` is true; false, it needs none.
 - **A stopped lane does not hold ci-status.** A `pr-unblock/*` failure status is read only by
   `enable-auto-merge.mjs`, which does not arm the head. A stop that needs a session puts
   `needs-session` on the PR, including the review round cap, an uncertain finding and a disputed
@@ -4737,6 +4794,8 @@ and `pr-dispatch-feedback.yml` read it from the base's `pr-pipeline.yaml`. Absen
 | Key | Default | Meaning |
 |---|---|---|
 | `reviewer-ids` | `[]` | Account ids of the extra review bots whose threads `address-feedback` works. |
+| `lane-cleared.resolve` | `true` | Whether `resolve-feedback-threads` resolves a thread its own review lane cleared at the current head (Resolve, Cleared, above). `false` restores the stricter rule: a cleared line resolves nothing, and a CRITICAL or person-joined thread stays for the person. |
+| `lane-cleared.never-clear` | `[token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend]` | Terms that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively after any character that is not a letter or digit, so `GITHUB_TOKEN` matches `token`; a space in a term also matches `_` or `-`. A token or secret leak, an account compromise, billing or cost never auto-clears (owner direction: the security boundary is tokens, secrets, accounts and billing). Every other finding reason may clear. An empty list lets every reason clear. |
 
 ## Merge paths
 

@@ -478,8 +478,13 @@ lanes:
     stage: maintenance
     enabled: true
     every-days: 1
-    max-open: 5
-    open-label: "source: architecture-improve"
+    scans:
+      - label: "source: architecture-improve"
+        max-open: 5
+        select: 'the candidates find''s "Architecture candidates" step marks may be filed, `recommendation: Strong` with `signal-verified: true` under a `standard` or `strict` verification level'
+      - label: "source: improvement-find"
+        max-open: 5
+        select: "every other candidate, from any scan dimension, that find's unattended filing flow would file under `source: improvement-find`"
     slots:
       - activity: file-architecture-findings
   maintenance-audit-lane-runs:
@@ -732,6 +737,9 @@ adoption:
 
 review-threads:
   reviewer-ids: [199175422, 62310815]
+  lane-cleared:
+    resolve: true
+    never-clear: [token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend]
 
 attended:
   classes:
@@ -795,10 +803,15 @@ merge:
   agent-identity: melodic-automation-lanes[bot]
   trust-path-hold-apps:
     - trust-path-hold-off[bot]
+  untrusted-removal-bot-hold: true
   report-only: false
   full-run-cap-bypass: true
+  eval-split-release: true
   lane-prs: native
   baseline-file: docs/upstream/claude-code-native-surfaces.min.json
+  synced-copy:
+    apps: [300666570]
+    branch: chore/standards-sync
   refire-skip-branches: [release/plugins]
   require-verifier-verdict: true
   max-in-flight: 11
@@ -822,9 +835,12 @@ merge:
     max-minutes: 0
     max-skips: 3
   max-verify-fails: 3
+  earlier-fail-supersede: latest-pass
   verify-cap-attempts: 1
   quarantine-days: 7
   verify-authors: lane-or-owner
+  pin-hold: false
+  verify-approval-lift: false
   dependabot:
     mode: enforce
     majors: review

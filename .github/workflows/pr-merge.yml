@@ -953,6 +953,7 @@ jobs:
             echo "gate-deferred-minutes=$(yq '.merge."gate-deferred-minutes" // ""' "$config")"
             echo "skip-max-minutes=$(yq '.merge."skip-unchanged"."max-minutes" // ""' "$config")"
             echo "skip-max-skips=$(yq '.merge."skip-unchanged"."max-skips" // ""' "$config")"
+            echo "eval-split-release=$(yq '.merge."eval-split-release"' "$config")"
           } >>"$GITHUB_OUTPUT"
 
       - name: Report a lane the config turns off
@@ -1015,6 +1016,7 @@ jobs:
           fi
           # The gate resolves the same label through babysit_postmerge._role_label.
           human_gated=needs-human
+          hold_args=()
           if [ -f .base/docs/conventions/work-items.yaml ]; then
             human_gated=$(yq -o=json -I=0 '.tracker' .base/docs/conventions/work-items.yaml |
               jq -er '[objects | .config | objects | .role_labels | objects
@@ -1023,6 +1025,15 @@ jobs:
               echo "::error::cannot read the human-gated role label from the base docs/conventions/work-items.yaml"
               exit 1
             }
+            # The binding's merge-hold labels; the gate reads them through babysit_merge.hold_labels.
+            labels=$(yq -o=json -I=0 '.tracker.config.merge_hold_labels // []' .base/docs/conventions/work-items.yaml |
+              jq -r '.[] | strings') || {
+              echo "::error::cannot read merge_hold_labels from the base docs/conventions/work-items.yaml"
+              exit 1
+            }
+            while IFS= read -r label; do
+              if [ -n "$label" ]; then hold_args+=("--hold-label=$label"); fi
+            done <<<"$labels"
           fi
           # A failed read, a rate stop past the budget, a 200 that fails the
           # completeness check, or a listing past the page cap leaves the
@@ -1134,7 +1145,7 @@ jobs:
               | {number, head: .headRefOid, updatedAt, labels: [.labels[].name], body}]
               | unique_by(.number)' "$RUNNER_TEMP/authored.json" |
             python3 .base/plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py \
-              --human-gated="$human_gated" >"$RUNNER_TEMP/prefilter.json"
+              --human-gated="$human_gated" "${hold_args[@]}" >"$RUNNER_TEMP/prefilter.json"
           jq -c .candidates "$RUNNER_TEMP/prefilter.json" >"$RUNNER_TEMP/candidates.json"
           jq -c .held "$RUNNER_TEMP/prefilter.json" >"$RUNNER_TEMP/held.json"
           jq -c '[.[] | select(.isDraft) | {number, id, head: .headRefOid, updatedAt,
@@ -1815,6 +1826,7 @@ jobs:
           KILL_SWITCH: ${{ steps.kill.outputs.proceed == 'true' && 'proceed' || '' }}
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          EVAL_SPLIT_RELEASE: ${{ steps.mode.outputs.eval-split-release }}
         run: node .base/.github/scripts/pr-merge/release-eval-hold.mjs
 
       - name: Mark this tick's work done

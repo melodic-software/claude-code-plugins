@@ -114,7 +114,7 @@ run, local-to-shared migration, which install command to run, and acting on drif
 - Consumer-facing audit skills stop recommending per-edit report-only hooks and flag existing ones
   with the rubric's placement.
 
-Recheck when a Claude Code release changes `PostToolBatch`, the "hook modified <file>" note, `if`
+Recheck when a Claude Code release changes `PostToolBatch`, the "hook modified `<file>`" note, `if`
 matching, or hook `ask` handling in auto mode.
 
 Recheck the rubric's rule 4 (report-only findings never reach the model per edit;

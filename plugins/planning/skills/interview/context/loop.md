@@ -152,7 +152,7 @@ When the action is `auto` (default), insert between Step 1 (Survey) and Step 2 (
 
 **Mixed (ask only the residue):** one or a few unknowns the Brief turns on amid otherwise-clear intent → ask them as one residue round, then synthesize the rest.
 
-When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, STOP and surface: *"Found gap: <X>. Want me to ask, or capture as assumption with recheck trigger?"* Never fudge.
+When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, STOP and surface: *"Found gap: `<X>`. Want me to ask, or capture as assumption with recheck trigger?"* Never fudge.
 
 **Problem first, in every action.** The restatement's first line is the problem, per [`problem-framing.md`](../../../context/problem-framing.md) "Restate and confirm". Under `lock`, restate it in one line and ask one confirmation question, registered at ask-time like any row, so the Step 3 and Step 4 gates run on the Brief. A goal phrased as a solution gets "Prescribed solution" there: work the problem back out, rate its evidence, and ask rethink-or-accept (under `lock`, in that same question); an unattended pre-confirmed item counts as accept, per "Pre-confirmed" there. Unattended: "Unattended path".
 

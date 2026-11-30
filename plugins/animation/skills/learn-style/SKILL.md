@@ -81,7 +81,7 @@ summary) measures any film, which is how to compare two films.
 
 ## Next
 
-/animation:produce <production dir>
+/animation:produce `<production dir>`
 
 It takes a style pack this skill wrote and makes the film: boards for approval, then shots,
 render, and review.

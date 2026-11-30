@@ -1,0 +1,34 @@
+<!-- claude-lane-reviewed-head lane=claude-review sha=4c64300892bed7a44cf1937195d89e0455d1cf14 -->
+<!-- claude-lane-reviewed-base ref=main merge-base=97991f0be19bcf6acf9e91ba1156efdd9d60c701 caller=.github/workflows/pr-review-hosted.yml -->
+**claude-review** reviewed `4c64300892bed7a44cf1937195d89e0455d1cf14`: read 2 of 2 changed file(s); 0 finding(s), 0 as inline comments.
+
+## Code review: #20167, incremental since `988543e` (blocking only)
+
+This lane already reviewed earlier heads of this PR, so this pass reports blocking findings only. I read every hunk of both files in `.claude-lane/incremental.diff`.
+
+**What this push changes.**
+- **`test_babysit_merge_unattended.py:1`.** The file's `test-scope:` line now also declares the two review-evidence fixtures `main_review_runs.json` and `require_checks_runs.json`. This is selection metadata only. No test logic changes.
+- **`test_babysit_verify_evidence.py:1055`.** `EveryVerdictReaderReadsTheSupersedeRule` no longer scans every `*.py` file in the scripts directory. It now reads only `babysit_merge.py` and `babysit_verify_evidence.py`, and it still pins 5 sites.
+  - I grepped the scripts directory at head. All 5 `max_fails=config.max_verify_fails` sites are in those two files (3 and 2), so the test still covers every reader that exists today.
+  - The tradeoff: a sixth reader added in another file would no longer trip this guard. The test is new in this PR, so measured against the base this is not a loosened check.
+  - The tradeoff is advisory, and this review is blocking only, so I am not raising it as a finding.
+
+**Earlier blocking finding is now cleared.** The Critical "Fail a change that loosens a check" finding ([r4733684109](https://github.com/melodic-software/claude-code-plugins/pull/20167#discussion_r4733684109), the `verify:earlier-fail` refusal at `babysit_verify_evidence.py:4398-4399`) said the PR body had no `## Loosened checks` section. The body now has one, and it meets the criterion's Verdict:
+- **It names the loosening.** Under `latest-pass`, the `verify:earlier-fail` refusal in `Reader.evidence` no longer carries an earlier-head FAIL forward to a later head with the same change.
+- **It says why.** The carry-forward overrode pr-verify's own newest verdict on the same change. The section quotes the owner's direction on holds against the pipeline's own actors.
+- **It says what still holds.** `verify:fail` at the head, a pass created before a later FAIL, and the `verify:repeated-fail` cap are all unchanged.
+- **It gives a restore path and a measure.** Setting `same-change-carries` in `pr-pipeline.yaml` brings the old rule back with a one-line edit. Each clear writes a `babysit-verify-supersede` line to stderr, so the rate can be counted before re-hardening.
+
+This refusal is an ordinary check (a verifier verdict), so the PR body's section can give the reason. The reason holds for the change in the diff: the newer pass comes from the same verifier at the head, and the strict mode stays one config edit away. The earlier push already wired the key into all five readers. The loosening passes, so that thread can be resolved.
+
+**No new blocking finding in this push.**
+
+**Not verified:** I ran no tests. The suite results in the PR body are the author's report.
+
+**Cost:** none to hold. This push adds no spend.
+
+**Closing issue:** none. The PR names no issue it closes.
+
+Loosened checks would be marked: fail (default); patterns: 0
+
+Verifier: not run (0 candidates).

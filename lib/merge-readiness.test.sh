@@ -38,6 +38,29 @@ pr_json '["Security: Outside-Actor"]'
 check acme/widgets 42
 assert_eq "outside-actor label in another case -> BLOCKED hold-label" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
 
+scenario none none green green
+pr_json '["On Hold"]'
+check acme/widgets 42
+assert_exit "a label no binding lists -> READY" 0 "$RC"
+printf 'tracker:\n  config:\n    merge_hold_labels:\n      - do-not-merge\n      - " on hold "\n' >"$FIX/contents_work-items.yaml"
+check acme/widgets 42
+assert_eq "a label the tracker binding lists -> BLOCKED hold-label" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+assert_contains "binding hold label -> named as GitHub shows it" "$OUT" "Hold labels: On Hold"
+run "a label the tracker binding lists -> the guardrails hook refuses the merge" 'gh pr merge 42' 2
+pr_json '["DO-NOT-MERGE"]'
+check acme/widgets 42
+assert_eq "a binding still holds the built-in labels" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+pr_json '[]'
+touch "$FIX/contents_binding_error"
+check acme/widgets 42
+assert_exit "an unreadable tracker binding -> UNCHECKED" 3 "$RC"
+assert_contains "unreadable binding -> says which" "$OUT" "merge_hold_labels could not be read"
+rm -f "$FIX/contents_binding_error"
+printf 'tracker:\n  config: [\n' >"$FIX/contents_work-items.yaml"
+check acme/widgets 42
+assert_exit "a binding outside the YAML subset -> UNCHECKED" 3 "$RC"
+rm -f "$FIX/contents_work-items.yaml"
+
 scenario none requested green green
 check acme/widgets 42
 assert_exit "a changes-requested review -> held" 1 "$RC"
@@ -70,7 +93,7 @@ SKILL_COPY="$CFG/plugins/cache/m/source-control/1.0.0/skills/pull-request/script
 mkdir -p "$SKILL_COPY"
 SC_SCRIPTS="$LIB_DIR/../plugins/source-control/skills/pull-request/scripts"
 cp "$SC_SCRIPTS/merge-readiness.sh" "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" \
-  "$SC_SCRIPTS/merge-hold-labels.json" "$SKILL_COPY/"
+  "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SKILL_COPY/"
 guardrails_setting() {
   jq -n --arg v "$1" '{pluginConfigs: {"guardrails@m": {options: {merge_guard_ignored_checks: $v}}}}' >"$CFG/settings.json"
 }
@@ -297,7 +320,7 @@ pv_pass() {
   jq --arg n "$REAL_PASS" --argjson id "$1" '.artifacts += [.artifacts[0] | .name = $n | .workflow_run.id = $id] | .total_count += 1' \
     "$FIX/artifacts.json" >"$FIX/artifacts.next" && mv "$FIX/artifacts.next" "$FIX/artifacts.json"
 }
-VERIFY_FAIL_FIX="push a new head or get an approving review from a trusted actor, then re-queue."
+VERIFY_FAIL_FIX="push a new head, then re-queue."
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 check "$REAL_REPO" "$REAL_PR"
@@ -340,7 +363,7 @@ held_notes "$(merge_holds verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
 check "$REAL_REPO" "$REAL_PR"
 assert_eq "CI Status held on a pr-verify failure with a FAIL at the head -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
 pv_trusted_review() {
-  printf '{"data":{"repository":{"w":{"oid":"f00"},"c":{"text":"merge:\\n  verify-authors: any\\n"},"t":{"text":"{\\"actors\\":[{\\"id\\":5,\\"kind\\":\\"human\\"},{\\"id\\":6,\\"kind\\":\\"bot\\"}]}"}}}}\n' >"$FIX/graphql_scope.json"
+  printf '{"data":{"repository":{"w":{"oid":"f00"},"c":{"text":"merge:\\n  verify-authors: any\\n%s"},"t":{"text":"{\\"actors\\":[{\\"id\\":5,\\"kind\\":\\"human\\"},{\\"id\\":6,\\"kind\\":\\"bot\\"}]}"}}}}\n' "${PV_LIFT-  verify-approval-lift: true\\n}" >"$FIX/graphql_scope.json"
   jq -n --arg s "$1" --argjson id "${2:-5}" --arg c "${3:-$REAL_SHA}" \
     '[{user: {login: "amy", id: $id, type: "User"}, state: $s, commit_id: $c, submitted_at: "2026-11-28T11:00:00Z"}]' >"$FIX/reviews.json"
 }
@@ -350,6 +373,14 @@ pv_trusted_review APPROVED
 check "$REAL_REPO" "$REAL_PR"
 assert_exit "a FAIL at the head, approved at the head by a trusted person -> READY, as the merge queue lifts it" 0 "$RC"
 assert_contains "approval lift -> a notice names who approved" "$OUT" "NOTICE: pr-verify failed $REAL_SHA; amy approved this head"
+for lift in "" "  verify-approval-lift: false\\n"; do
+  pv_real 2026-01-01T00:00:00Z
+  pv_fail
+  PV_LIFT="$lift" pv_trusted_review APPROVED
+  check "$REAL_REPO" "$REAL_PR"
+  assert_eq "a FAIL at the head, approved by a trusted person, merge.verify-approval-lift '${lift}' -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+  assert_contains "the approval lifts nothing while the switch is off -> says so" "$OUT" "amy approved this head from the trusted-actor list, which lifts nothing while merge.verify-approval-lift is off."
+done
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_trusted_review APPROVED 9
@@ -455,7 +486,7 @@ assert_eq "a checks run's jobs that do not read -> the FAIL counts" "BLOCKED ver
 
 PAGED="$TEST_TMPDIR/per-page-4"
 mkdir -p "$PAGED"
-cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$PAGED/"
+cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$PAGED/"
 sed 's/^MG_PER_PAGE=100$/MG_PER_PAGE=4/' "$CLI" >"$PAGED/merge-readiness.sh"
 assert_eq "the 4-per-page copy rewrote the page size" 1 "$(grep -c '^MG_PER_PAGE=4$' "$PAGED/merge-readiness.sh")"
 CLI_REAL="$CLI"

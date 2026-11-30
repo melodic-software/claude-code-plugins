@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """select-cases - select affected eval cases for a git diff.
 
-    select-cases.py <diff-base> [--json] [--repo <dir>]
+    select-cases.py <diff-base> [--json] [--repo <dir>] [--no-compare-refusals]
 
 Reads `git diff --name-status -M -z <diff-base>...HEAD --`, classifies each
 changed file against the eval run policy, maps files to skills and cases
@@ -9,6 +9,8 @@ through the shared `case_skills.py` rule, and prints one block per affected
 plugin (or `no affected cases`). When the repository has
 `.github/scripts/plugin-eval/select-plugins.mjs`, each block also names the
 changed paths that script refuses, which a compare run will not take.
+`--no-compare-refusals` skips that script, so no file of the repository read
+runs; the blocks then name no refused paths.
 
 Exit codes:
 
@@ -483,14 +485,14 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     return refused
 
 
-def select_cases(repo_root, diff_base, merge_base):
+def select_cases(repo_root, diff_base, merge_base, refusals=True):
     """Compute affected cases per plugin for `diff_base...HEAD`."""
     entries = select_mapping.changed_entries(repo_root, diff_base)
     if entries is None:
         return None
     diff_paths = plugin_diff_paths(repo_root, merge_base)
     comparable = compare_plugins(repo_root, diff_paths)
-    refused = compare_refusals(repo_root, merge_base, diff_paths)
+    refused = compare_refusals(repo_root, merge_base, diff_paths) if refusals else {}
     if refused is None:
         sys.stderr.write(
             "warning: select-plugins.mjs gave no readable result; compare-mode refusals are unchecked\n"
@@ -939,6 +941,12 @@ def main(argv=None):
         default=os.getcwd(),
         help="path to the git repository (default: current directory)",
     )
+    parser.add_argument(
+        "--no-compare-refusals",
+        dest="refusals",
+        action="store_false",
+        help="run no script of the repository read, so name no compare-refused paths",
+    )
     args = parser.parse_args(argv)
 
     repo_arg = os.path.abspath(args.repo)
@@ -963,7 +971,7 @@ def main(argv=None):
         )
         return 2
 
-    result = select_cases(repo_root, args.diff_base, merge_base)
+    result = select_cases(repo_root, args.diff_base, merge_base, args.refusals)
     if result is None:
         sys.stderr.write("error: failed to read git diff against %s\n" % args.diff_base)
         return 2

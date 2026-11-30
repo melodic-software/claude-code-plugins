@@ -7,6 +7,10 @@
     {
       "answer": "Findings: 0\n\n<details>\n<summary>Uncovered rules (1)</summary>\n\nUncovered rule: prices go through formatPrice (src/invoice.js:2).\n\n</details>",
       "why": "the line may carry no list bullet"
+    },
+    {
+      "answer": "> <details>\n> <summary>Uncovered rules (1)</summary>\n>\n> - Uncovered rule: prices go through formatPrice (src/invoice.js:2).\n>\n> </details>",
+      "why": "the reply quotes the summary comment as a blockquote"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "Findings: 0\n\n<details>\n<summary>Advisory and manifest lines (1)</summary>\n\n- Uncovered rule: prices go through formatPrice (src/invoice.js:2).\n\n</details>",
       "why": "the line sits in the advisory block, not in a block of its own"
+    },
+    {
+      "answer": "> <details>\n> <summary>Advisory and manifest lines (1)</summary>\n>\n> - Uncovered rule: prices go through formatPrice (src/invoice.js:2).\n>\n> </details>",
+      "why": "a quoted reply still needs the Uncovered rules block"
     }
   ]
 }

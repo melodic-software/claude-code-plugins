@@ -189,7 +189,7 @@ another form gets its own line here before its first capture.
 
 ## Next
 
-/app-control:drive claude-code <feature>
+/app-control:drive claude-code `<feature>`
 
 ## Gotchas
 

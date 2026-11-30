@@ -19,6 +19,9 @@ hand: change the table, then run this script. test_merge_holds_sync.py runs `--c
   (`**/X` is `X` and `*/X`; a trailing `/**` is `/*`). While pr-pipeline.yaml's
   `merge.diff-check.path-holds` is absent or false, a guard line after the list empties it for
   every author but Dependabot (owner decisions Q21 and Q24, 2026-10-29).
+- the built-in merge-hold labels, `lib/merge-hold-labels.json`, as merge-holds.mjs's and
+  babysit_merge_policy.py's `MERGE_HOLD_LABELS`: literals, since both files run alone
+  (ci-status, sparse checkouts). The guards' copies of the JSON are shared copies.
 - pr-require-checks.yml's `API_BUDGET_SH` blocks (`api-budget <job>`): api-budget.bash without its full-line
   comments, since ci-status and mark-lanes have no checkout to source it from.
 """
@@ -162,12 +165,45 @@ def api_budget_sh(indent: str) -> list[str]:
     ]
 
 
+HOLD_LABELS_JSON = "lib/merge-hold-labels.json"
+
+
+def merge_hold_labels() -> list[str]:
+    labels = json.loads((ROOT / HOLD_LABELS_JSON).read_text(encoding="utf-8"))
+    if (
+        not isinstance(labels, list)
+        or not all(isinstance(x, str) and x.strip() == x and x for x in labels)
+        or len({x.casefold() for x in labels}) != len(labels)
+    ):
+        raise SystemExit(
+            f"sync-hold-floor: {HOLD_LABELS_JSON} is not a list of distinct trimmed labels"
+        )
+    return labels
+
+
+def js_hold_labels(indent: str) -> list[str]:
+    listed = ", ".join(json.dumps(x) for x in merge_hold_labels())
+    return [f"{indent}export const MERGE_HOLD_LABELS = Object.freeze([{listed}]);"]
+
+
+def py_hold_labels(indent: str) -> list[str]:
+    return [
+        f"{indent}MERGE_HOLD_LABELS = (",
+        *(f"{indent}    {json.dumps(x)}," for x in merge_hold_labels()),
+        f"{indent})",
+    ]
+
+
 MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs"
 BLOCKS = {
     PIPELINE: {"hold-floor GATE_WORKFLOWS": gate_workflow_rows},
     MERGE_HOLDS: {
         "hold-floor COST_PATHS": cost_rows,
         "hold-floor HOLD_PATH_CLASSES": class_rows,
+        "merge-hold-labels MERGE_HOLD_LABELS": js_hold_labels,
+    },
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py": {
+        "merge-hold-labels MERGE_HOLD_LABELS": py_hold_labels
     },
     ".github/workflows/pr-review-hosted.yml": {"hold-floor hold-paths": hold_paths},
     ".github/workflows/pr-review-security-hosted.yml": {

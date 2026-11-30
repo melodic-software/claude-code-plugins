@@ -58,11 +58,16 @@ failed read, a list cut short or no such run keeps the FAIL.
   `verify:earlier-fail`. Counted PASS or PASS-NOTES verdicts at the
   head whose runs were all created after every such FAIL's run (each
   creation time read fresh from GitHub, which a re-attempt keeps; a missing
-  one keeps the refusal) clear it when the
+  one keeps the refusal) clear it, and those passes decide, as below: under
+  `merge.earlier-fail-supersede` `latest-pass` (the default), pr-verify's
+  newest verdict governs, whatever the change, and each such clear writes one
+  `babysit-verify-supersede` line to stderr (pull request, head, FAILed heads,
+  time, mode). The rest of this item is `same-change-carries`, which clears
+  only when the
   pull request's own change at the head differs from its change at every
   FAILed head (`change_digest`: a head that only merges the branch or adds
   an empty commit carries the FAIL forward, and a diff that holds no change
-  or answers 404 keeps the refusal), and those passes decide, as below. A
+  or answers 404 keeps the refusal). A
   FAILed head of the same change is cleared too when every counted FAIL at
   that head records `spec_kind` `refs` for this pull request and every
   counted pass at the head records `spec_kind` `closes` with exactly the
@@ -362,6 +367,7 @@ LEGACY_FAILS_VERSION = 1
 INDEX_RUNS_CAP = 120
 INDEX_NAMES_CAP = 100
 INDEX_READS_PREFIX = "babysit-index-reads"
+SUPERSEDE_PREFIX = "babysit-verify-supersede"
 EMPTY_ETAG_SUFFIX = ".empty-etag"
 EMPTY_ETAG_SEED_NAME = "babysit-empty-etag-seed"
 EMPTY_NAMED = {"total_count": 0, "artifacts": []}
@@ -1820,8 +1826,11 @@ class Reader:
         default_factory=lambda: os.environ.get(HEAD_REFS_ENV) or None
     )
     max_fails: int = merge_policy.MAX_VERIFY_FAILS
+    earlier_fail_supersede: str = merge_policy.LATEST_PASS
     agent_identity: str | None = None
     baseline_file: str | None = None
+    synced_copy_apps: tuple[int, ...] = ()
+    synced_copy_branch: str | None = None
     listing_max_age: timedelta | None = LISTING_MAX_AGE
     _any_age: bool = False
     _artifacts: list[dict[str, Any]] | None = None
@@ -4388,7 +4397,8 @@ class Reader:
                 refusal, detail = REPEATED_FAIL, capped(heads)
         elif fails and (
             not self._passes_follow(fails, passes)
-            or not self._change_differs(
+            or self.earlier_fail_supersede == merge_policy.SAME_CHANGE_CARRIES
+            and not self._change_differs(
                 head,
                 failed,
                 lambda sha: (
@@ -4422,6 +4432,21 @@ class Reader:
             detail = f"created {created.isoformat()}"
         else:
             refusal = MISSING
+        cleared = sorted(failed - {head})
+        if cleared and refusal not in (FAIL, REPEATED_FAIL, EARLIER_FAIL):
+            print(
+                f"{SUPERSEDE_PREFIX} "
+                + json.dumps(
+                    {
+                        "pr": number,
+                        "head": head,
+                        "failedHeads": cleared,
+                        "at": (self.now or datetime.now(UTC)).isoformat(),
+                        "mode": self.earlier_fail_supersede,
+                    }
+                ),
+                file=sys.stderr,
+            )
         return Evidence(
             refusal, head, tuple(verdicts), ignored, detail, head_superseded
         )
@@ -5258,8 +5283,12 @@ class Reader:
             pr = merge_policy.pull_request(self.repo, number)
         except merge_policy.PolicyReadError:
             return UNREADABLE
-        if dependency_bot(pr.get("user")) or _native_baseline(
-            self.repo, pr, self.agent_identity, self.baseline_file
+        if (
+            dependency_bot(pr.get("user"))
+            or _native_baseline(self.repo, pr, self.agent_identity, self.baseline_file)
+            or merge_policy.synced_copy(
+                pr, self.synced_copy_apps, self.synced_copy_branch
+            )
         ):
             return None
         head = str(json_object(pr.get("head")).get("sha"))
@@ -6150,6 +6179,7 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
             args.branch,
             now=now,
             max_fails=config.max_verify_fails,
+            earlier_fail_supersede=config.earlier_fail_supersede,
             agent_identity=config.agent_identity,
         )
         reader.listing_max_age = None
@@ -7073,6 +7103,14 @@ def baseline_detail(baseline_file: str) -> str:
     return f"changes only {baseline_file} (merge.baseline-file): no issue link or verdict is read"
 
 
+def synced_copy_detail(branch: str) -> str:
+    return (
+        f"a merge.synced-copy App's pull request from {branch}, which the "
+        "managed-files guard holds to the standards sync manifest: no verdict "
+        "or risk score is read"
+    )
+
+
 def _link_shape(refusal: str | None) -> bool:
     return refusal is not None and (
         merge_policy.no_issue_here(refusal) or refusal.startswith("linked-issues:")
@@ -7112,6 +7150,7 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
         refusal = Evidence(UNREADABLE, args.head, (), 0, f"config: {exc}")
         return refusal.report() | link
     reader.max_fails = config.max_verify_fails
+    reader.earlier_fail_supersede = config.earlier_fail_supersede
     reader.agent_identity = config.agent_identity
     if args.lane_reviews:
         try:
@@ -7130,10 +7169,18 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
             args.repo, json_object(pr), config.agent_identity, config.baseline_file
         )
     )
+    synced = merge_policy.synced_copy(
+        json_object(pr), config.synced_copy_apps, config.synced_copy_branch
+    )
     if native_baseline:
         link["ineligible"] = None
         evidence = Evidence(
             None, args.head, (), 0, baseline_detail(str(config.baseline_file))
+        )
+    elif synced:
+        link["ineligible"] = None
+        evidence = Evidence(
+            None, args.head, (), 0, synced_copy_detail(str(config.synced_copy_branch))
         )
     elif link.get("ineligible") is not None:
         refusal = Evidence(INELIGIBLE, args.head, (), 0, link["ineligible"])
@@ -7145,6 +7192,7 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
         and reader.saved
         and not args.shared_listing
         and not native_baseline
+        and not synced
     ):
         reader.refresh()
         evidence = reader.evidence(args.number, args.head, pr)
@@ -7154,6 +7202,8 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
         link["wholeReviewWanted"] = False
         if head != args.head:
             link["reviews"] = f"unreadable: the head is {head}, not {args.head}"
+        elif synced:
+            link["reviews"] = None
         else:
             rung = merge_policy.effective_rung(
                 config_rung=config.rung,

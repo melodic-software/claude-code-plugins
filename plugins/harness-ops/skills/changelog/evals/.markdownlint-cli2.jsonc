@@ -1,0 +1,14 @@
+{
+  "config": {
+    "MD033": {
+      "allowed_elements": [
+        "details",
+        "summary",
+        // reader: <Update> in eval fixtures that copy the upstream changelog the agent under test reads verbatim; editing them changes the case:
+        // https://code.claude.com/docs/en/plugin-evals
+        "Update"
+      ],
+      "table_allowed_elements": ["br"]
+    }
+  }
+}

@@ -3,6 +3,30 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.9] - 2026-11-30
+
+### Fixed
+
+- The merge guard holds on the tracker binding's `config.merge_hold_labels` (read from the default branch's `docs/conventions/work-items.yaml`) as on the built-in hold labels; a binding that does not read leaves the merge unchecked.
+
+## [5.6.8] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [5.6.7] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
+## [5.6.6] - 2026-11-30
+
+### Changed
+
+- The merge guard no longer lets a trusted person's approval of the head lift a pr-verify FAIL unless the repository's `docs/conventions/pr-pipeline.yaml` sets `merge.verify-approval-lift: true`. While it is off, the refusal names the approval that would have lifted the FAIL.
+
 ## [5.6.5] - 2026-11-29
 
 ### Changed
@@ -1756,7 +1780,7 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 ### Fixed
 
-- **`check-bash-file-changes` said nothing when it left a change unexamined.** It now reports each skip as `additionalContext` ("N changed files not examined: <reason>"), and adds it to the block reason when a finding blocks: files past the first 20 in path order or past the time budget, commits past the last 20 one command made, a `git status` that failed or listed more than 10000 paths (at the snapshot or the check), a new symbolic link, which is never followed, no snapshot recorded before the command, no bash to run the guards, and a `run_in_background` command, whose later writes are not checked. A run that skips nothing stays quiet ([#6709](https://github.com/melodic-software/claude-code-plugins/issues/6709)).
+- **`check-bash-file-changes` said nothing when it left a change unexamined.** It now reports each skip as `additionalContext` ("N changed files not examined: `<reason>`"), and adds it to the block reason when a finding blocks: files past the first 20 in path order or past the time budget, commits past the last 20 one command made, a `git status` that failed or listed more than 10000 paths (at the snapshot or the check), a new symbolic link, which is never followed, no snapshot recorded before the command, no bash to run the guards, and a `run_in_background` command, whose later writes are not checked. A run that skips nothing stays quiet ([#6709](https://github.com/melodic-software/claude-code-plugins/issues/6709)).
 
 ## [0.50.0] - 2026-10-10
 
@@ -2228,7 +2252,7 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 ### Changed
 
 - **`block-root-delete-target` records why three launcher lines stay refused** ([#4681](https://github.com/melodic-software/claude-code-plugins/issues/4681)). No verdict moves; the guard header and a pinned test table now carry the decision. Measured on util-linux 2.39.3 and GNU coreutils 9.4, and read against util-linux master:
-  - `chrt -r rm -rf /`, `chrt -f rm -rf /` and `chrt rm -rf /`: chrt rejects a non-digit word after a realtime policy before exec ("invalid priority argument" through 2.41, "policy <name> requires a priority argument" from 2.42). They stay refused because the same line under `-o`, `-b`, `-i`, `-d` or `-e` runs `rm` from 2.42, where the priority is optional.
+  - `chrt -r rm -rf /`, `chrt -f rm -rf /` and `chrt rm -rf /`: chrt rejects a non-digit word after a realtime policy before exec ("invalid priority argument" through 2.41, "policy `<name>` requires a priority argument" from 2.42). They stay refused because the same line under `-o`, `-b`, `-i`, `-d` or `-e` runs `rm` from 2.42, where the priority is optional.
   - `runuser -u bob rm -rf /` without `--`: runuser's permuting getopt reads `-rf` as its own option and exits 1. It stays refused because under an inherited `POSIXLY_CORRECT` options end at `rm` and the delete runs.
   - `chroot <dir> rm -rf /`: chroot's `/` is host `<dir>`, so the delete empties `<dir>` and every host directory bind-mounted inside it (a bind-mounted host file was deleted in the measurement). GNU rm's default `--preserve-root` stops only the bare `/` spelling, not `/*` or `--no-preserve-root`.
 
@@ -2253,8 +2277,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
   launched command itself (`git status`, not `pwsh -Command 'git status'`) and, for a repo
   script, `Set-Location <dir>; & ./<script>.ps1`, so a retry is one correction rather than a
   loop. A README scope note records the working shape for a repo script under PowerShell:
-  in-session on the PowerShell tool, and `pwsh -NoProfile -NonInteractive -WorkingDirectory
-  <dir> -Command "& ./<script>.ps1; exit $LASTEXITCODE"` where only Bash is available, with
+  in-session on the PowerShell tool, and `pwsh -NoProfile -NonInteractive
+  -WorkingDirectory <dir> -Command "& ./<script>.ps1; exit $LASTEXITCODE"` where only Bash is available, with
   why `pwsh -File` from another directory fails its relative `Import-Module`, and the declared
   gap that the Bash lane does not parse inside a `-Command` string (#4261).
 

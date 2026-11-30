@@ -3,6 +3,12 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.6] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
 ## [3.2.5] - 2026-11-29
 
 ### Changed
@@ -1414,7 +1420,7 @@ Two consumer-visible default changes (lesson format, topic-workspace location). 
   userConfig (`off`, `on-request`, `always`, `above-threshold`) tunes how
   often a quiz is offered, never whether the merge is blocked. A
   `recall <query>` action answers "what did we do
-  on <ticket>" from a retained report library first, git/tracker
+  on `<ticket>`" from a retained report library first, git/tracker
   archaeology second. Reports are keyed on repo identity and stored under
   `${CLAUDE_PLUGIN_DATA}` (or the new `report_library_dir` userConfig),
   never in the consuming repo's tree.

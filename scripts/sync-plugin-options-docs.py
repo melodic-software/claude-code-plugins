@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import sys
 
 BEGIN = "<!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->"
@@ -66,6 +67,52 @@ USER_CONFIG_DOCS = (
 PLUGIN_CONFIGS_DOCS = "https://code.claude.com/docs/en/settings-reference#pluginconfigs"
 
 
+CODE_SPAN = re.compile(r"(`[^`]*`)")
+# A `<name>` placeholder and the non-space text joined to it; an autolink such
+# as <https://example.com> and an HTML comment are left alone.
+_NAME = r"<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>)[^\s<>!][^<>]*>"
+PLACEHOLDER = re.compile(rf"(?:[^\s<]|{_NAME})*{_NAME}(?:[^\s<]|{_NAME})*")
+CLOSERS = {")": "(", "]": "["}
+OPENERS = {"(": ")", "[": "]"}
+
+
+def _code_span(match: re.Match[str]) -> str:
+    """Wrap one placeholder token in a code span, leaving trailing punctuation,
+    enclosing brackets and unbalanced brackets outside it."""
+    token, head, tail = match.group(0), "", ""
+    while True:
+        if token[-1] in ".,;:" or (
+            token[-1] in CLOSERS
+            and token.count(token[-1]) > token.count(CLOSERS[token[-1]])
+        ):
+            token, tail = token[:-1], token[-1] + tail
+        elif token[0] in OPENERS and (
+            token[-1] == OPENERS[token[0]]
+            or token.count(token[0]) > token.count(OPENERS[token[0]])
+        ):
+            if token[-1] == OPENERS[token[0]]:
+                token, tail = token[:-1], token[-1] + tail
+            token, head = token[1:], head + token[0]
+        else:
+            return f"{head}`{token}`{tail}"
+
+
+def escape_cell(text: str) -> str:
+    """Neutralize prose for one table cell: a `<name>` placeholder outside a code
+    span goes into one (bare, markdown reads it as an HTML tag), `|` is escaped
+    everywhere, and `[`, `]` and `$` (math) outside code spans."""
+    text = "".join(
+        part if i % 2 else PLACEHOLDER.sub(_code_span, part)
+        for i, part in enumerate(CODE_SPAN.split(text))
+    )
+    return "".join(
+        part
+        if i % 2
+        else part.replace("[", "\\[").replace("]", "\\]").replace("$", "\\$")
+        for i, part in enumerate(CODE_SPAN.split(text))
+    ).replace("|", "\\|")
+
+
 def render(plugin: str, marketplace: str, options: dict) -> str:
     lines = [
         BEGIN,
@@ -93,8 +140,9 @@ def render(plugin: str, marketplace: str, options: dict) -> str:
             if default == ""
             else "`" + json.dumps(default).replace("|", "\\|") + "`"
         )
-        desc = " ".join(str(spec.get("description", spec.get("title", ""))).split())
-        desc = desc.replace("|", "\\|").replace("[", "\\[").replace("]", "\\]")
+        desc = escape_cell(
+            " ".join(str(spec.get("description", spec.get("title", ""))).split())
+        )
         if spec.get("sensitive"):
             desc = f"**Sensitive.** {desc}"
         lines.append(f"| `{key}` | {typ} | {default} | {desc} |")

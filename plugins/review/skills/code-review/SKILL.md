@@ -279,13 +279,21 @@ a blocking finding, as an unmet criterion is.
 
 Report only findings a careful senior reviewer would block or flag. Each finding
 gives the file and line, why it is wrong, and how to show it fails (the input,
-caller, or command that produces the wrong result). A finding's `file:line`
+caller, or command that produces the wrong result). When a finding breaks no
+criterion this lane reads (a closing-issue criterion, the loosened-check
+criterion, a written rule), that input fails on the PR head as it stands: a
+risk that shows only after some later change (code drifting from a convention,
+a future edit to another file) is not a finding, and a convention no criterion
+states goes only on its `Uncovered rule:` line. A finding's `file:line`
 is the line in that file at the PR head, never a position in the diff file.
+The line numbers a Read of the diff file shows are diff positions.
 Read it from the file at head, or count it from the hunk header
 `@@ -a,b +c,d @@`: the line after the header is line `c`, and only context and
 `+` lines advance the count. A finding on a removed line cites the base file's
 line, counted from `a` over context and `-` lines. When a finding is one of several of the same
 class in the diff, name the class and each place it occurs, so the fix covers every instance.
+A field, flag or limit added to a call that fetches many items costs the server that work for
+each item: weigh it at the call's stated limit against the job's time budget and the service's timeout.
 Exclude:
 
 - Anything a linter, formatter, typechecker, or trivial static check catches
@@ -344,6 +352,12 @@ summary line then reads `manifest <field>: already posted, <link>`. Post the res
 on the same lines, a match marked `yes`, and a match on an entry with no line
 anchor (a summary finding is restated each round, with no link to the summary comment this review
 replaces).
+
+**Cleared findings.** In a review that reports 0 findings, give each prior-findings entry from an
+inline review thread that this review re-checked at the head and found no longer applies one
+summary line, `cleared: <entry link>`, at any severity, with the link exactly as the file gives
+it. Write none for an entry this review did not re-check. The line is for the pr-unblock resolver
+(`.github/scripts/pr-unblock/resolve-threads.mjs`) to act on.
 
 **After the first review.** When the prior-findings file says `blocking only:
 yes`, this lane already reviewed an earlier head of the pull request: post only

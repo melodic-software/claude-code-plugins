@@ -1,5 +1,76 @@
 # Changelog for the PR pipeline convention
 
+## [14.17.1] - 2026-11-30
+
+### Fixed
+
+- The arm (enable-auto-merge) holds on the tracker binding's `config.merge_hold_labels`, and pr-merge passes them to the babysit prefilter. `lib/merge-hold-labels.json` is the one hand-written list of built-in hold labels; `scripts/sync-hold-floor.py` writes it into merge-holds.mjs and babysit_merge_policy.py.
+
+## [14.17.0] - 2026-11-30
+
+### Added
+
+- pr-merge's eval-hold release lifts a hold that carries a `reason=eval-split` line once every compare run at the head since the label's newest add passed, none failed its `Compare Verdict`, is still going or was re-run, and the cases those runs' records name as graded cover the affected set `select-cases.py` names at that head, computed from the trusted checkout over a sparse `plugins/` checkout of the head with `select-cases.py --no-compare-refusals`, so no file of the head runs. A head whose root or `plugins/` tree holds a symlink keeps the hold as `split-head-has-symlink` before anything is checked out, and a failed read logs only its step and exit, never the child's output. A case a run dropped stays missing. Its comment carries `<!-- eval-hold-released head=<sha> split=<run ids> -->`. `merge.eval-split-release` (default `true`) turns it off.
+- A compare run's PASS record carries `<!-- eval-pair-cases names=<graded cases> -->`, the cases its verdict graded.
+
+### Changed
+
+- pr-merge's eval-hold release comments follow the lane output format: the `### pr-merge / release-eval-hold` heading, a `Released:` verdict line, at most two bullets, and the compare runs in a collapsed `<details>` block.
+
+## [14.16.0] - 2026-11-30
+
+### Changed
+
+- ci-status's merge-queue check for a queued pull request the lanes App did not open holds on the lanes App pin only with `merge.pin-hold: true`, and a trusted approval of the head lifts its pr-verify FAIL hold only with `merge.verify-approval-lift: true`; absent or false, it logs the pin that would have held and the approval that would have lifted.
+- `merge.untrusted-removal-bot-hold`, on unless set false (this repository sets true): false would let a label naming untrusted work, removed from a linked issue by a bot or by a listed person through an App, stop holding a bot-authored pull request in the merge queue. A removal whose actor does not read now always holds. A removal by a person off the trusted-actor list, or by an actor that does not read, still holds, and ci-status logs each bot or App removal that would have held.
+- With `merge.diff-check.path-holds` false, the formatter-only proof needs no trusted approval for a trust-gate path, and a 3000-file list no longer reads the agent App list, commits or push history; true restores both.
+
+- The compare verdict's loss floor is now the post-merge revert's: two runs' worth of a score, 2 divided by the run count, set by the arm with fewer runs when the counts differ (`lossFloor` in `compare-verdict.mjs`). It gates a case's mean-score drop and each grader's pass-rate drop, replacing the fixed 0.15 mean drop and the two-fewer-passing-runs grader drop, so at `runs: 3` a one-run drop (1/3 to 0/3) passes and a two-run drop is a LOSS. The count of graders that cannot show a loss now holds every grader whose before pass rate is under the floor (1/3 at `runs: 3`), not only those at 0. `docs/review/evals.md` states the floor once under "Reading a result" and no longer calls it reported, not gating.
+- A compare whose smaller arm ran a case fewer than 3 times is now VOID, not PASS: at 1 run the floor allows no loss and at 2 runs only a full collapse, so such a run cannot release the eval merge hold.
+- The compare run's pull request comment now follows the lane output format: the `<!-- pr-run-plugin-evals:compare -->` writer marker, a `pr-run-plugin-evals / compare` heading, a verb-first verdict line (`Passed:`, `Failed:` or `Voided:` with the reasons), at most five bullets, and the case table, loss rule and VOID graders in one collapsed `<details>` block. The eval-pair record lines are unchanged and still posted only on a PASS.
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the convention's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [14.15.1] - 2026-11-30
+
+### Changed
+
+- Every pr-unblock workflow dispatch goes through `sendDispatch` in `dispatch-record.mjs`, which owns the ref, the run-id check, the dispatch log line and the connection-lost retry. A dispatch whose connection broke (`ECONNRESET` or `UND_ERR_SOCKET`) before any answer is sent once more, unless the caller lists a run it already started; before, only the address-feedback round retried. The cleared-thread and stop-clear address-feedback dispatches now check for an unfinished run of that activity on the pull request first. The `fix-marker` dispatch in `refine-event-dispatch.mjs` uses it in place of its own copy. Their `dispatched` log lines now put the upstream run after the `workflow_run_id`.
+
+## [14.15.0] - 2026-11-30
+
+### Added
+
+- merge standards-sync pull requests on ci-status alone
+
+## [14.14.0] - 2026-11-30
+
+### Added
+
+- `lanes.<id>.scans` lists a lane's scan entries, each a source `label`, a `max-open` cap and a one-line `select` rule. `maintenance-scan-architecture` reads it: its one `/improvement:find` run now files `source: improvement-find` candidates from every scan dimension beside the verified `Strong` architecture candidates under `source: architecture-improve`, each entry capped at 5. Its gate counts each entry's open issues and stops `at-cap` only when no entry has room, the prompt offers only the entries with room, and each returned item names its entry's label. `File Findings` caps, dedupes and checks the label per entry, so a missing label stops only its own entry; the security-term drop and the trusted-shape drop still apply to every item. The lane block no longer sets a lane-level `max-open` or `open-label`.
+
+## [14.13.1] - 2026-11-30
+
+### Changed
+
+- `merge.pin-hold` and `merge.verify-approval-lift`, both off by default: ci-status and the merge queue's early check hold no pull request on the lanes App pin, and a trusted approval of the head lifts no pr-verify hold or FAIL, until the switch is true. ci-status logs each hold or lift a switch turned off.
+- `merge.diff-check.path-holds` absent, unreadable or any value but true is off everywhere merge-holds.mjs reads it, an unreadable hold-path or file list included. enable-auto-merge still refuses to arm a pull request whose file list did not read, since the cost hold reads that list.
+
+## [14.13.0] - 2026-11-30
+
+### Changed
+
+- `merge.earlier-fail-supersede` (`latest-pass` by default, or `same-change-carries`) decides whether a newer pr-verify pass at the head clears FAILs at earlier heads of the same change. Under `latest-pass`, pr-verify's newest verdict governs, and ci-status's log carries a `babysit-verify-supersede` line for each clear. `same-change-carries` keeps the earlier carry-forward. The schema, the README's "Verifier verdict" item and the default config carry the key.
+
+## [14.12.0] - 2026-11-30
+
+### Added
+
+- `resolve-threads.mjs` resolves a review lane's thread with a new `cleared` verdict. The lane's newest summary comment at the current head must name the thread's root on a `cleared: <thread root link>` line, read every changed file and report `0 finding(s)`. That holds even for a CRITICAL thread and for a thread our own actors replied in (people on the trusted-actor list, the lanes App, the review bots). A thread whose reviewer text names a `review-threads.lane-cleared.never-clear` term (by default: token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend; `GITHUB_TOKEN` matches `token`) stays open. `review-threads.lane-cleared.resolve: false` restores the old rule. Each cleared resolve is logged with the lane and head.
+- `pr-dispatch-feedback.yml` sends an `address-feedback` round with the new `cleared-head` input when a review run leaves no round to send and an owner PR still has a thread its lane cleared at the head. The round runs only `resolve-feedback-threads`, and only for a thread that rule would resolve; `resolve: false` sends none.
+
 ## [14.11.2] - 2026-11-29
 
 ### Fixed
@@ -5033,7 +5104,7 @@
 
 ### Fixed
 
-- ci-status fails a ready pull request whose review lane the kill switch stopped (`CLAUDE_LANES_DISABLED`, `CLAUDE_LANES_REPO_DISABLED`, or a lane's own `CLAUDE_REVIEW_DISABLED` or `CLAUDE_SECURITY_REVIEW_DISABLED`), naming the lane: "did not run on <head> (<run>): a kill switch was on when it started. Once it is off, re-run all jobs of <run>; ci-status re-runs when it finishes." Before, a stopped lane passed, so a head pushed while the switch was on could merge with no review. The kill switch pauses review and never waives it; the admin bypass stays the break-glass.
+- ci-status fails a ready pull request whose review lane the kill switch stopped (`CLAUDE_LANES_DISABLED`, `CLAUDE_LANES_REPO_DISABLED`, or a lane's own `CLAUDE_REVIEW_DISABLED` or `CLAUDE_SECURITY_REVIEW_DISABLED`), naming the lane: "did not run on `<head>` (`<run>`): a kill switch was on when it started. Once it is off, re-run all jobs of `<run>`; ci-status re-runs when it finishes." Before, a stopped lane passed, so a head pushed while the switch was on could merge with no review. The kill switch pauses review and never waives it; the admin bypass stays the break-glass.
 - ci-status reads only review runs from this repository's head. A fork's run on the same commit, even the newest, no longer decides a lane, and a pull request whose head is a fork fails as a fork before any run is read.
 
 ## [5.4.0] - 2026-10-24
@@ -6391,7 +6462,7 @@
   verified commit, and `issue.json` gains `resume`; a resumed run that reports `done` with no commit
   of its own opens no PR: the runner checks only the run's own branch, so it goes to a person naming
   the resumed branch. A run that exits non-zero on a funding stop
-  (`api_error_status` 400 with "regain access on <date>", or 401) leaves a `funding` marker, keeps
+  (`api_error_status` 400 with "regain access on `<date>`", or 401) leaves a `funding` marker, keeps
   `agent-ready`, counts toward `limits.limit-stops-per-issue` (not `turn-cap-restarts`), and work-unblock restarts it after
   the date; `lane.json` gains `failed`, `api-error-status` and `error-text`
   ([README, Models](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#models); [pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).

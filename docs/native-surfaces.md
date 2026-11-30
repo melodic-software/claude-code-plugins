@@ -39,7 +39,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `auto-mode-setup` present in the extraction as builtin-command
   - markers: hidden, gated, model-invocation-disabled
   - native description: Teach auto mode about your environment, plus optional rule tweaks
-  - argument hint: [--request-id <uuid>] (--wizard posture=… scope=… depth=… --propose | --expect-sha256 <64-hex> --apply-file <path>)
+  - argument hint: [--request-id `<uuid>`] (--wizard posture=… scope=… depth=… --propose | --expect-sha256 `<64-hex>` --apply-file `<path>`)
   - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local`)
   - detect: origin discovered, score 0.6585, invocable_by user-only, recommended integration suggest
   - docs cross-check (commands reference, 2026-09-29): documented
@@ -178,7 +178,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `export` → `session-flow:clean-stop`
 
-- **Verdict:** `complementary`: No component duplicates /export and none may invoke it: /export is a non-prompt command type the Skill tool never lists, and the command is confirmed unavailable headless. clean-stop, handoff (prompt-only path), and retro instead suggest that the user run it at session-end moments, because transcripts are retention-swept and the conversation otherwise has no durable artifact. The native surface does the exporting; the skills only name the moment and a destination convention (<memory_dir>/exports/). Verdict recorded per the user-approved export-session-flow Brief (PR #3355).
+- **Verdict:** `complementary`: No component duplicates /export and none may invoke it: /export is a non-prompt command type the Skill tool never lists, and the command is confirmed unavailable headless. clean-stop, handoff (prompt-only path), and retro instead suggest that the user run it at session-end moments, because transcripts are retention-swept and the conversation otherwise has no durable artifact. The native surface does the exporting; the skills only name the moment and a destination convention (`<memory_dir>/exports/`). Verdict recorded per the user-approved export-session-flow Brief (PR #3355).
 - **Integration:** `suggest`
 - **Native surface:** `export` (built-in command; markers: model-invocation-disabled)
 - **Our component:** `session-flow:clean-stop` (skill)
@@ -194,7 +194,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `export` → `session-flow:handoff`
 
-- **Verdict:** `complementary`: No component duplicates /export and none may invoke it: /export is a non-prompt command type the Skill tool never lists, and the command is confirmed unavailable headless. clean-stop, handoff (prompt-only path), and retro instead suggest that the user run it at session-end moments, because transcripts are retention-swept and the conversation otherwise has no durable artifact. The native surface does the exporting; the skills only name the moment and a destination convention (<memory_dir>/exports/). Verdict recorded per the user-approved export-session-flow Brief (PR #3355).
+- **Verdict:** `complementary`: No component duplicates /export and none may invoke it: /export is a non-prompt command type the Skill tool never lists, and the command is confirmed unavailable headless. clean-stop, handoff (prompt-only path), and retro instead suggest that the user run it at session-end moments, because transcripts are retention-swept and the conversation otherwise has no durable artifact. The native surface does the exporting; the skills only name the moment and a destination convention (`<memory_dir>/exports/`). Verdict recorded per the user-approved export-session-flow Brief (PR #3355).
 - **Integration:** `suggest`
 - **Native surface:** `export` (built-in command; markers: model-invocation-disabled)
 - **Our component:** `session-flow:handoff` (skill)
@@ -211,7 +211,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `export` → `session-flow:retro`
 
-- **Verdict:** `complementary`: No component duplicates /export and none may invoke it: /export is a non-prompt command type the Skill tool never lists, and the command is confirmed unavailable headless. clean-stop, handoff (prompt-only path), and retro instead suggest that the user run it at session-end moments, because transcripts are retention-swept and the conversation otherwise has no durable artifact. The native surface does the exporting; the skills only name the moment and a destination convention (<memory_dir>/exports/). Verdict recorded per the user-approved export-session-flow Brief (PR #3355).
+- **Verdict:** `complementary`: No component duplicates /export and none may invoke it: /export is a non-prompt command type the Skill tool never lists, and the command is confirmed unavailable headless. clean-stop, handoff (prompt-only path), and retro instead suggest that the user run it at session-end moments, because transcripts are retention-swept and the conversation otherwise has no durable artifact. The native surface does the exporting; the skills only name the moment and a destination convention (`<memory_dir>/exports/`). Verdict recorded per the user-approved export-session-flow Brief (PR #3355).
 - **Integration:** `suggest`
 - **Native surface:** `export` (built-in command; markers: model-invocation-disabled)
 - **Our component:** `session-flow:retro` (skill)
@@ -236,7 +236,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `fork` present in the extraction as builtin-command
   - markers: gated, model-invocation-disabled
   - native description: Spawn a background agent that inherits the full conversation
-  - argument hint: <directive>
+  - argument hint: `<directive>`
   - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local-jsx`)
   - detect: origin seeded, score 0.0611, invocable_by user-only, recommended integration suggest
   - docs cross-check (commands reference, 2026-09-29): documented
@@ -255,7 +255,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `goal` present in the extraction as builtin-command
   - markers: model-invocation-disabled
   - native description: Set a goal Claude checks before stopping
-  - argument hint: [<condition> | clear]
+  - argument hint: [`<condition>` | clear]
   - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local-jsx`)
   - detect: origin discovered, score 0.8063, invocable_by user-only, recommended integration suggest
   - docs cross-check (commands reference, 2026-09-29): documented
@@ -402,7 +402,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `plan` present in the extraction as builtin-command
   - markers: model-invocation-disabled
   - native description: Enable plan mode or view the current session plan
-  - argument hint: [open|<description>]
+  - argument hint: [`open|<description>`]
   - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local-jsx`)
   - detect: origin discovered, score 0.6733, invocable_by user-only, recommended integration suggest
   - docs cross-check (commands reference, 2026-09-29): documented
@@ -418,7 +418,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Native surface:** `plugin eval` (built-in command; markers: gated)
 - **Our component:** `evals:plugin-eval` (skill)
 - **Evidence:**
-  - `claude plugin eval --help` at 2.1.269 (read 2026-09-11): 'Run eval cases (<eval dir>/**/case.yaml or prompt.md + graders/*.md; the eval dir is evals/ unless --eval-dir or the manifest says otherwise) against a plugin and report scored results. Target is a path, a plugin name, or a plugin@marketplace id: installed and skills-dir plugins both resolve (and add a no-plugin baseline arm)'; `--ablation` defaults to with-without whenever a plugin resolves and reports the score delta, and under it graders marked with-only, including `tool_used: Skill`, are a plugin-fired indicator rather than part of the score
+  - `claude plugin eval --help` at 2.1.269 (read 2026-09-11): 'Run eval cases (`<eval dir>/**/case.yaml` or prompt.md + graders/*.md; the eval dir is evals/ unless --eval-dir or the manifest says otherwise) against a plugin and report scored results. Target is a path, a plugin name, or a plugin@marketplace id: installed and skills-dir plugins both resolve (and add a no-plugin baseline arm)'; `--ablation` defaults to with-without whenever a plugin resolves and reports the score delta, and under it graders marked with-only, including `tool_used: Skill`, are a plugin-fired indicator rather than part of the score
   - the same help text: `--max-cost-usd` is an optional hard ceiling checked before each run launches (exit 2 with partial results when hit; paid graders skipped on the breaching run while free graders still score it); `--trust-plugin` answers the first-run trust prompt for CI; `--threshold` defaults to 1.0; `--allow-tools` is the operator grant for Bash, Write, Edit, WebFetch, and mcp__*; `init` takes only --bare, --eval-dir, and -i
   - https://code.claude.com/docs/en/plugin-evals.md (the raw variant; read 2026-09-11) documents the same flag set, the case layout, the exit codes 0/1/2/130/143, and the aggregate-result.json fields; the raw page matched `--help` exactly where a summarizer over the rendered page had fabricated a flag table
   - gate basis: the command shipped in Claude Code 2.1.269 (anthropics/claude-code, 2026-09-11); below that floor the binary prints `plugin eval is currently in early access`, and a server-side switch prints `plugin eval is currently unavailable`, which no local setting restores
@@ -497,7 +497,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `subtask` present in the extraction as builtin-command
   - markers: gated, model-invocation-disabled
   - native description: Send a subagent off with your full context; its result comes back here
-  - argument hint: <task>
+  - argument hint: `<task>`
   - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local-jsx`)
   - detect: origin seeded, score 0.0771, invocable_by user-only, recommended integration suggest
   - docs cross-check (commands reference, 2026-09-29): documented
@@ -556,7 +556,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `batch` present in the extraction as bundled-skill
   - markers: model-invocation-disabled
   - native description: Research and plan a large-scale change, then execute it in parallel across 5–30 isolated worktree agents that each open a PR.
-  - argument hint: <instruction>
+  - argument hint: `<instruction>`
   - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled
   - detect: origin seeded, score 0.0782, invocable_by user-only, recommended integration suggest
   - docs cross-check (commands reference, 2026-09-29): documented
@@ -644,7 +644,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Evidence:**
   - `code-review` present in the extraction as bundled-skill
   - aliases: review
-  - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus broken CLAUDE.md rules and cleanups where the model's recipe covers them; see /simplify) at the effort level given first, before any target (…: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings <n> to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default.
+  - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus broken CLAUDE.md rules and cleanups where the model's recipe covers them; see /simplify) at the effort level given first, before any target (…: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings `<n>` to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default.
   - our description: CI code-review lane for a GitHub pull request. High-signal correctness and maintainability findings only, scoped out of security when a security lane exists
   - the review plugin already documents this overlap organically in plugins/review/skills/quality-gate/context/pr.md's Boundary section, naming the bundled command, the marketplace plugin, and the managed service as three distinct surfaces
   - `ship:review` alias added in Claude Code 2.1.332; direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
@@ -662,8 +662,8 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Evidence:**
   - `code-review` present in the extraction as bundled-skill
   - aliases: review
-  - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus broken CLAUDE.md rules and cleanups where the model's recipe covers them; see /simplify) at the effort level given first, before any target (…: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings <n> to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default.
-  - argument hint: […|ultra] [--fix] [--comment] [<pr#>|<branch>|<path>] [--max-findings <n>|all]
+  - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus broken CLAUDE.md rules and cleanups where the model's recipe covers them; see /simplify) at the effort level given first, before any target (…: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings `<n>` to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default.
+  - argument hint: […|ultra] [--fix] [--comment] [`<pr#>|<branch>|<path>`] [--max-findings `<n>|all`]
   - invocation mode (2026-11-22, Claude Code 2.1.330): model-invocable and user-invocable
   - detect (2026-11-22, Claude Code 2.1.330): not among the discovered candidates at the default threshold and top-k
   - docs cross-check (commands reference, 2026-11-22): documented
@@ -739,7 +739,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - catalog spoke plugins/visualization/skills/visualize/context/decision-matrix.md carries the canvas surface facts with their own verified-on line
   - string search of the installed binary v2.1.263 (2026-09-11): the canvas skill registers model-invocable and user-invocable (menu line 'Draft a design on a canvas Artifact, editable where saving is enabled (Claude Design preview)'; description 'Create a design canvas...'; argument hint '[what to design]'; no disableModelInvocation; enabled by a first-party-context check, a rollout flag that defaults on, and an Artifact tool whose schema carries capabilities); it is listed to the model with the canvas description in a first-party session on that build
   - string search of the same binary: a second bundled registration named design is a Claude Design hub (menu line 'Work with Claude Design (claude.ai/design): create, import, export, sync, login') with disableModelInvocation true, enabled only behind an allow_design_sync setting, a policy gate, and a feature flag; a local design consent|revoke command beside it; so the listed description is the presence check
-  - commands page (2026-09-11) carries a /design row labeled Skill describing the canvas (artboards on one canvas published as an artifact running a research preview of Claude Design's editor; requires artifacts availability and v2.1.234+); the artifacts page's 'Draft a design canvas' shows /design <brief>; the changelog names no design-family surface through v2.1.268
+  - commands page (2026-09-11) carries a /design row labeled Skill describing the canvas (artboards on one canvas published as an artifact running a research preview of Claude Design's editor; requires artifacts availability and v2.1.234+); the artifacts page's 'Draft a design canvas' shows /design `<brief>`; the changelog names no design-family surface through v2.1.268
   - prior: binary extraction v2.1.251 (2026-08-31) registered the canvas skill with a /design dispatch table and no model-invocation gate, and the rollout flag defaulted off at v2.1.234; the 2.1.263 registration matches except that the flag now defaults on
   - name collision (2026-09-11, Claude Code 2.1.263): the canvas registration (`registerDesignCanvasSkill`, model-invocable, no invocation-control field) is the surface this row describes; the claude.ai/design hub is a separate model-invocation-disabled registration this row does not describe; a `local` access command shares the name
 - **Observation:** extraction: extracted from binary v2.1.285 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; bundled_skills lane integrity ok), refreshing the v2.1.263 targeted string search (2026-09-29)
@@ -788,7 +788,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - markers: gated, model-invocation-disabled
   - aliases: checkup
   - native description: Health-check the user's Claude Code setup and fix issues: diagnose installation health - what the `claude doctor` terminal diagnostics cover - from local data (duplicate or leftover installs, PATH, unparsable settings files, broken or colliding agent definitions, skills whose frontmatter fails to parse); find unused skills, MCP servers, and plugins versus their context cost and disable dead weight; deduplicate local CLAUDE.md files against checked-in ones; trim checked-in CLAUDE.md files by cutting content a session could derive from the codebase (directory layouts, tech-stack lists, architecture overviews) while keeping gotchas, rationale, and non-standard conventions; migrate always-loaded CLAUDE.md guidance into lazy skills and nested CLAUDE.md files; flag slow hooks and context-heavy extensions; check the installed version is current; make auto mode the default permission mode; and pre-approve frequently denied read-only commands. Use when the user asks for a doctor run, checkup, audit, tune-up, or cleanup of their Claude Code setup or configuration.
-  - argument hint: [prompt-audit [<path>]]
+  - argument hint: [prompt-audit [`<path>`]]
   - invocation mode (2026-10-10, Claude Code 2.1.296): user-invocable only, model invocation disabled (`disableModelInvocation: true`, `aliases: ["checkup"]` read from the binary)
   - detect: human-added pair, not emitted at threshold 0.30 / top-k 3 (discovery score 0.0565)
   - docs cross-check (commands reference, 2026-09-29): documented
@@ -997,7 +997,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - native description: Clean up the changed code without changing behavior
   - our description already carries `Skip for single-file cleanup. Use /simplify instead`
   - seeded rationale: same cleanup job at batch scale across many files
-  - invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [<target>] argument so a wrap scopes it per file set
+  - invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [`<target>`] argument so a wrap scopes it per file set
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release gives the bundled `simplify` skill a time-window argument form, a repository mode, or ecosystem grouping (the multi-file half of this trigger fired by 2026-09-11: the skill accepts a path or PR reference target, so the remaining distinction is the sweep discipline, recorded in the skill's context/bundled-simplify.md) (verified 2026-09-11)
 - **Baked:** description phrase yes · Boundary section yes · Native step yes · suggest sentence no

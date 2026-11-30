@@ -119,11 +119,26 @@ LOOP_MERGE_RUNG = {
 UNTRUSTED_PROVENANCE_LABEL = "provenance: untrusted"
 
 OPT_IN_LABEL = "merge: agent-allowed"
+# BEGIN merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/merge-hold-labels.json
 MERGE_HOLD_LABELS = (
     "do-not-merge",
     "pr-verify-failed",
     "security: outside-actor",
 )
+# END merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
+
+
+def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
+    """`MERGE_HOLD_LABELS` joined to the tracker binding's
+    `config.merge_hold_labels` (`extra`), as merge-holds.mjs
+    `mergeHoldLabels` joins them: the binding adds labels, never removes one;
+    blank and non-string entries drop, and so does a built-in label in any
+    case."""
+    known = {label.casefold() for label in MERGE_HOLD_LABELS}
+    listed = (x.strip() for x in extra if isinstance(x, str) and x.strip())
+    return (*MERGE_HOLD_LABELS, *(x for x in listed if x.casefold() not in known))
+
+
 MAX_ADOPTION_IDLE_HOURS = 720
 TRUSTED_ACTORS_PATH = ".github/standards/trusted-actors/trusted-actors.json"
 STANDARDS_REPO_KEY = "standards_repository"
@@ -792,6 +807,9 @@ CONFIRM_WAIT_MINUTES = 55
 MAX_CONFIRM_WAIT_MINUTES = 60
 MAX_VERIFY_FAILS = 3
 VERIFY_CAP_ATTEMPTS = 1
+LATEST_PASS = "latest-pass"
+SAME_CHANGE_CARRIES = "same-change-carries"
+EARLIER_FAIL_SUPERSEDE_MODES = (LATEST_PASS, SAME_CHANGE_CARRIES)
 QUEUE_EJECTION_INFRA_CAUSES = (
     "rate-limit",
     "read-floor",
@@ -829,6 +847,7 @@ class PipelineConfig:
     high_path_floor: bool = False
     floor_paths: FloorRows = ()
     path_holds: bool = False
+    pin_hold: bool = False
     max_changed_files: int | None = None
     max_in_flight: int = 1
     max_queue_ejections: int = 2
@@ -836,6 +855,7 @@ class PipelineConfig:
     risk_escalation_minutes: int = RISK_ESCALATION_MINUTES
     max_verify_fails: int = MAX_VERIFY_FAILS
     verify_cap_attempts: int = VERIFY_CAP_ATTEMPTS
+    earlier_fail_supersede: str = LATEST_PASS
     check_inputs: tuple[str, ...] = ()
     head_check_inputs: tuple[str, ...] = ()
     adoption_idle_hours: int | None = None
@@ -847,6 +867,8 @@ class PipelineConfig:
     issue_holds: tuple[str, ...] = ()
     issue_status: IssueStatusConfig | None = None
     baseline_file: str | None = None
+    synced_copy_apps: tuple[int, ...] = ()
+    synced_copy_branch: str | None = None
 
 
 HOLD_STATES = (
@@ -1026,6 +1048,7 @@ def read_config_at(
             ("merge.diff-check.max-changed-files", False),
             ("merge.diff-check.high-path-floor", False),
             ("merge.diff-check.path-holds", False),
+            ("merge.pin-hold", False),
             ("merge.diff-check.c2-contradictions", False),
             ("merge.diff-check.denied-paths", True),
             ("merge.report-only", False),
@@ -1038,6 +1061,7 @@ def read_config_at(
             ("merge.risk-escalation-minutes", False),
             ("merge.max-verify-fails", False),
             ("merge.verify-cap-attempts", False),
+            ("merge.earlier-fail-supersede", False),
             ("merge.check-inputs", True),
             ("adoption.idle-hours", False),
             ("adoption.spec-from-body-apps", True),
@@ -1046,6 +1070,8 @@ def read_config_at(
             ("red-main.confirm-wait-minutes", False),
             ("merge.lane-prs", False),
             ("merge.baseline-file", False),
+            ("merge.synced-copy.apps", True),
+            ("merge.synced-copy.branch", False),
             (ISSUE_HOLDS_KEY, True),
         ],
     )
@@ -1087,6 +1113,7 @@ def read_config_at(
 
     high_path_floor = switch("merge.diff-check.high-path-floor")
     path_holds = switch("merge.diff-check.path-holds")
+    pin_hold = switch("merge.pin-hold")
     if scalar("merge.diff-check.c2-contradictions") not in (None, "false"):
         notes.append(
             "merge.diff-check.c2-contradictions is retired and has no effect:"
@@ -1176,6 +1203,16 @@ def read_config_at(
             f"merge.verify-cap-attempts {cap_attempts!r} is not a whole number"
         )
         cap_attempts = "0"
+    supersede = scalar("merge.earlier-fail-supersede")
+    if supersede is None:
+        named = _merge_names(text, "earlier-fail-supersede")
+        supersede = "" if named else LATEST_PASS
+    if supersede not in EARLIER_FAIL_SUPERSEDE_MODES:
+        notes.append(
+            f"merge.earlier-fail-supersede {supersede!r} is not "
+            f"{LATEST_PASS} or {SAME_CHANGE_CARRIES}; an earlier FAIL carries"
+        )
+        supersede = SAME_CHANGE_CARRIES
     idle_hours = bounded(
         "adoption.idle-hours",
         r"[1-9][0-9]{0,2}",
@@ -1188,6 +1225,9 @@ def read_config_at(
     )
     self_merging = app_ids(
         "adoption.self-merging-apps", "every App gets its reasons comment"
+    )
+    synced_apps = app_ids(
+        "merge.synced-copy.apps", "no App's pull request skips pr-verify"
     )
     quarantine_days = bounded(
         "merge.quarantine-days",
@@ -1224,6 +1264,7 @@ def read_config_at(
         high_path_floor=high_path_floor,
         floor_paths=floor_paths,
         path_holds=path_holds,
+        pin_hold=pin_hold,
         max_changed_files=int(files) if files else None,
         max_in_flight=int(in_flight_cap) if in_flight_cap else 1,
         max_queue_ejections=int(ejections) if ejections else 2,
@@ -1235,6 +1276,7 @@ def read_config_at(
         verify_cap_attempts=int(cap_attempts)
         if cap_attempts is not None
         else VERIFY_CAP_ATTEMPTS,
+        earlier_fail_supersede=supersede,
         check_inputs=tuple(values["merge.check-inputs"]),
         adoption_idle_hours=int(idle_hours) if idle_hours else None,
         spec_from_body_apps=body_apps,
@@ -1247,6 +1289,8 @@ def read_config_at(
         issue_holds=tuple(values[ISSUE_HOLDS_KEY]),
         issue_status=issue_status,
         baseline_file=scalar("merge.baseline-file") or None,
+        synced_copy_apps=synced_apps,
+        synced_copy_branch=scalar("merge.synced-copy.branch") or None,
     )
 
 
@@ -1263,12 +1307,25 @@ def _union(a: tuple[Any, ...], b: tuple[Any, ...]) -> tuple[Any, ...]:
     return a + tuple(x for x in b if x not in a)
 
 
+BASE_KEPT_FIELDS: dict[str, str] = {
+    "base_sha": "names the commit the base config was read at",
+    "agent_identity": "a mismatch raises or switches `authority` off instead",
+    "error": "a default branch head parse error raises before this merge",
+    "check_inputs": "main's additions go to `head_check_inputs` instead",
+    "risk_escalation_minutes": "timing only, so it tightens nothing",
+    "quarantine_days": "post-merge reads it per commit through `read_config_at`",
+    "confirm_wait_minutes": "read from the head's config or `read_config_at`",
+    "lane_prs": "post-merge reads it per commit through `read_config_at`",
+}
+
+
 def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfig:
     """The stricter of the config at the pull request's base and at the
     default branch head, per setting. GitHub never moves a base SHA as the
     default branch advances, so a tightening on main reaches open pull
     requests here, and a pull request still cannot drop its base's
-    declaration. The timing-only `risk_escalation_minutes` keeps the base's.
+    declaration. Each field in `BASE_KEPT_FIELDS` keeps the base's value
+    for the reason listed there; every other field is combined here.
     An identity set on one side only switches the lane off, as a different
     authority does; raises `StopReadError` when both are set and differ."""
     identities = {(c.agent_identity or "").strip().casefold() for c in (base, main)}
@@ -1305,6 +1362,7 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         high_path_floor=base.high_path_floor or main.high_path_floor,
         floor_paths=_union(base.floor_paths, main.floor_paths),
         path_holds=base.path_holds or main.path_holds,
+        pin_hold=base.pin_hold or main.pin_hold,
         max_changed_files=_cap(base.max_changed_files, main.max_changed_files),
         max_queue_ejections=min(base.max_queue_ejections, main.max_queue_ejections),
         queue_ejection_infra_causes=tuple(
@@ -1314,6 +1372,10 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         ),
         max_verify_fails=min(base.max_verify_fails, main.max_verify_fails),
         verify_cap_attempts=min(base.verify_cap_attempts, main.verify_cap_attempts),
+        earlier_fail_supersede=SAME_CHANGE_CARRIES
+        if SAME_CHANGE_CARRIES
+        in (base.earlier_fail_supersede, main.earlier_fail_supersede)
+        else LATEST_PASS,
         head_check_inputs=tuple(
             p for p in main.check_inputs if p not in base.check_inputs
         ),
@@ -1325,6 +1387,12 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         issue_status=main.issue_status or base.issue_status,
         baseline_file=base.baseline_file
         if base.baseline_file == main.baseline_file
+        else None,
+        synced_copy_apps=tuple(
+            a for a in base.synced_copy_apps if a in main.synced_copy_apps
+        ),
+        synced_copy_branch=base.synced_copy_branch
+        if base.synced_copy_branch == main.synced_copy_branch
         else None,
     )
 
@@ -1398,6 +1466,7 @@ def _cached_config(value: Any) -> PipelineConfig | None:
                     c.require_verifier_verdict,
                     c.high_path_floor,
                     c.path_holds,
+                    c.pin_hold,
                 )
             )
             and c.dependabot_mode in DEPENDABOT_MODES
@@ -1407,6 +1476,7 @@ def _cached_config(value: Any) -> PipelineConfig | None:
             and count(c.risk_escalation_minutes, 0)
             and count(c.max_verify_fails, 1)
             and count(c.verify_cap_attempts, 0)
+            and c.earlier_fail_supersede in EARLIER_FAIL_SUPERSEDE_MODES
             and (
                 c.adoption_idle_hours is None
                 or count(c.adoption_idle_hours, 1)
@@ -1512,6 +1582,17 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
     run_cache.put(DEFAULT_BRANCH_CONFIG_SECTION, repo, asdict(config))
     run_cache.put(MAX_IN_FLIGHT_SECTION, repo, config.max_in_flight)
     return config
+
+
+def pin_holds(repo: str) -> bool:
+    """`merge.pin-hold` at the default branch head, the one reader every pin
+    read-back follows (`babysit_postmerge.check`, `read_demotion`, the
+    promotion-evidence publisher's `pinHoldOf`): absent or false is off;
+    true, another value or an unreadable config holds on a lane pin."""
+    try:
+        return _default_branch_config(repo).pin_hold
+    except (PolicyReadError, StopReadError):
+        return True
 
 
 def with_default_branch(
@@ -1999,6 +2080,14 @@ class _GreenMain:
         self.carried: dict[str, str] = {}
         self.proven: dict[str, str] = {}
         self.first_listed: datetime | None = None
+        self.pin_hold: bool | Callable[[], bool] = partial(pin_holds, f"{owner}/{name}")
+
+    def holds_pins(self) -> bool:
+        """`merge.pin-hold` for the read-back records, read once when a
+        callable stands in for it."""
+        if callable(self.pin_hold):
+            self.pin_hold = self.pin_hold()
+        return self.pin_hold
 
     def _read(self, endpoint: str) -> Any:
         """One retry for no answer (a timeout included) or a 5xx, each read a
@@ -2295,10 +2384,15 @@ def _save_recoveries(repo: str, proven: Mapping[str, str]) -> None:
         print(f"demotion recoveries not written: {type(exc).__name__}", file=sys.stderr)
 
 
-def _read_back_holds(pull: dict[str, Any], identity: str | None) -> bool:
+def _read_back_holds(
+    pull: dict[str, Any], identity: str | None, pin_hold: bool = True
+) -> bool:
     """Whether a merged pull request's read-back holds: the agent identity's
     newest pin comment, among its first 100 comments, is unedited, was
-    posted no later than the merge, and names the head that merged."""
+    posted no later than the merge, and names the head that merged. With
+    `pin_hold` false (`merge.pin-hold` off) any merged pull request reads back."""
+    if not pin_hold:
+        return bool(pull.get("merged"))
     comments = json_object(pull.get("comments"))
     if (
         not identity
@@ -2569,7 +2663,7 @@ def _lift(
         number is not None
         and own.get("number") == number
         and json_object(own.get("mergeCommit")).get("oid") == sha
-        and _read_back_holds(own, identity)
+        and _read_back_holds(own, identity, green.holds_pins())
     ):
         return Lift(created, f"pull request #{number} reads back")
     if block:
@@ -2619,7 +2713,10 @@ def _lift(
                     and actor_key(node.get("actor")) == identity.strip().casefold()
                 )
             )
-            or (signal == "read-back" and not _read_back_holds(pull, identity))
+            or (
+                signal == "read-back"
+                and not _read_back_holds(pull, identity, green.holds_pins())
+            )
         ):
             continue
         merges.append((_time(pull.get("mergedAt")), oid, pull.get("number")))
@@ -3313,6 +3410,25 @@ def baseline_only(
         and _login_key(user.get("login")) == _login_key(agent_identity)
         and paths is not None
         and list(paths) == [baseline_file]
+    )
+
+
+def synced_copy(pr: Mapping[str, Any], apps: Sequence[int], branch: str | None) -> bool:
+    """Whether the REST pull request `pr` is `merge.synced-copy`'s: a Bot the
+    `apps` list names, from its `branch` in this repository, which the
+    managed-files guard holds to the standards sync manifest (merge-holds.mjs
+    syncedCopy, which test_merge_holds_sync.py keeps equal)."""
+    user = json_object(pr.get("user"))
+    head = json_object(pr.get("head"))
+    head_repo = json_object(head.get("repo")).get("full_name")
+    base_repo = json_object(json_object(pr.get("base")).get("repo")).get("full_name")
+    return bool(
+        user.get("type") == "Bot"
+        and user.get("id") in apps
+        and branch
+        and head.get("ref") == branch
+        and isinstance(head_repo, str)
+        and head_repo == base_repo
     )
 
 
@@ -5432,6 +5548,7 @@ def adoption_refusal(
     now: datetime,
     queued_at_head: Callable[[], bool] = lambda: False,
     toggled_at_head: Callable[[], bool] = lambda: False,
+    hold_labels: Sequence[str] | None = MERGE_HOLD_LABELS,
 ) -> str | None:
     """Why the pr-merge lane does not adopt this REST pull request, or None
     when it does (owner decisions Q22 and 2026-10-22): not a draft; opened by
@@ -5441,8 +5558,8 @@ def adoption_refusal(
     raw `updated_at`, which any commenter moves: #9136), and its head
     commit's committer date, `head_committed()`,
     read last, both at least `idle_hours` old, an unreadable one not idle;
-    and no hold: a `MERGE_HOLD_LABELS` label or the resolved `human_gated`
-    role label. Fresh activity is excused
+    and no hold: one of `hold_labels` (`merge_hold_labels`; None when the
+    tracker binding did not read) or the resolved `human_gated` role label. Fresh activity is excused
     while `queued_at_head()` (`lane_queued_at_head`) or `toggled_at_head()`
     (`lane_toggled_at_head`), read only then and in that order: the lane's
     own enqueue, with nobody else speaking after its pin, and its whole-review
@@ -5458,12 +5575,14 @@ def adoption_refusal(
         return "idle-hours-invalid"
     if not human_gated:
         return "human-gated-label-unresolved"
+    if hold_labels is None:
+        return "merge-hold-labels-unresolved"
     labels = {
         str(json_object(label).get("name") or "").casefold()
         for label in json_array(pr.get("labels"))
     }
     held = next(
-        (h for h in (*MERGE_HOLD_LABELS, human_gated) if h.casefold() in labels), None
+        (h for h in (*hold_labels, human_gated) if h.casefold() in labels), None
     )
     if held:
         return f"hold-label:{held}"
@@ -5697,6 +5816,7 @@ def lane_eligibility(
     now: datetime | None = None,
     queued_at_head: Callable[[], bool] = lambda: False,
     adoption_human_ids: Collection[int] = (),
+    hold_labels: Sequence[str] | None = MERGE_HOLD_LABELS,
     ejected_enqueue: Callable[[], Any] = lambda: None,
     toggled_at_head: Callable[[], bool] = lambda: False,
     issue_holds: Collection[str] = (),
@@ -5705,7 +5825,7 @@ def lane_eligibility(
     """Whether the pr-merge lane may consider a pull request: not a fork or a
     dependency manager's, opened by the agent identity or adopted
     (`adoption_refusal`, with `adoption_idle_hours`, `adoption_owner_ids`,
-    the resolved `human_gated` label, `queued_at_head` and
+    the resolved `human_gated` label, `hold_labels`, `queued_at_head` and
     `toggled_at_head`; None or empty
     adopts nothing; a refusal only for not being idle is excused by
     `requeued_by_person` over `ejected_enqueue()` and `adoption_human_ids`),
@@ -5751,6 +5871,7 @@ def lane_eligibility(
                 now=now or datetime.now(UTC),
                 queued_at_head=queued_at_head,
                 toggled_at_head=toggled_at_head,
+                hold_labels=hold_labels,
             )
             if not_adopted == AUTHOR_NOT_OWNER:
                 return Eligibility(False, "not-lane-authored")
@@ -6656,15 +6777,20 @@ def entry_hold(
     queued: bool = True,
     authority: str | None = None,
 ) -> str | None:
-    """Why a queued entry of the agent identity must leave the queue (D3): the
-    `do-not-merge` or human-gated label, a human blocking comment, or the opt-in
+    """Why a queued entry of the agent identity must leave the queue (D3): a
+    merge-hold label (`hold_labels`) or the human-gated label, a human
+    blocking comment, or the opt-in
     label removed since the enqueue or put back by a non-human. An unreadable
     entry is a hold. Not `queued` (a pull request never enqueued, as the
     gate's capped close reads it), no queue event is needed and the opt-in
     label is not compared; a failed read still holds. The pr-merge lane's
     `authority` reads no comment: its arm path holds on labels alone, and a
     wider read would dequeue what the next run arms again."""
-    from babysit_merge import human_gated_label, merge_hold_label  # noqa: PLC0415
+    from babysit_merge import (  # noqa: PLC0415
+        hold_labels,
+        human_gated_label,
+        merge_hold_label,
+    )
     from babysit_postmerge import PostMergeReadError  # noqa: PLC0415
 
     owner, name = _split_repo(repo)
@@ -6682,7 +6808,9 @@ def entry_hold(
         events = json_array(json_object(pr.get("timelineItems")).get("nodes"))
         if labels is None or (queued and not events):
             return "unreadable"
-        if held_by := merge_hold_label(labels, human_gated=human_gated_label(repo)):
+        if held_by := merge_hold_label(
+            labels, human_gated=human_gated_label(repo), holds=hold_labels(repo)
+        ):
             return held_by
         if authority != PR_MERGE and (
             blockers := _human_blockers(owner, name, number, identity)
@@ -7857,6 +7985,7 @@ def assess(
     human_gated: str | None = None,
     stop_when_closed: bool = False,
     runs_unchanged: Callable[[SharedPostMerge, str], bool] | None = None,
+    hold_labels: Sequence[str] | None = MERGE_HOLD_LABELS,
 ) -> UnattendedPolicy:
     """The policy readers for one pull request, in the wiring order.
 
@@ -7902,6 +8031,7 @@ def assess(
     bound to another candidate (`SHARED_BINDING_REFUSALS`); it must not raise.
     `human_gated`, the tracker's resolved human-gated role label, holds an
     adopted pull request in the lane (`adoption_refusal`); None adopts none.
+    `hold_labels` (`merge_hold_labels`) hold it too; None adopts none.
     `promotion(window_start)` reads the promotion evidence with the newest
     demotion record's creation as the window restart; without it nothing is
     promoted. With `stop_when_closed`, a pull request the REST record reads
@@ -8188,6 +8318,7 @@ def assess(
             adoption_owner_ids=trusted[0],
             spec_from_body_ids=(*trusted[1], *config.spec_from_body_apps),
             human_gated=human_gated,
+            hold_labels=hold_labels,
             queued_at_head=lambda: lane_queued_at_head(
                 repo, number, base_ref, inputs["identity"], pr_head
             ),

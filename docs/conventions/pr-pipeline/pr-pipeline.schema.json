@@ -444,6 +444,25 @@
           "items": { "type": "integer", "minimum": 1 },
           "default": [],
           "description": "Account ids, as GitHub records them for a comment's author, of review bots besides claude[bot] and the review lanes. A thread one of them opened is worked exactly as the reviewer bot's, and its later comments count as the reviewer bot's; a login is never matched."
+        },
+        "lane-cleared": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Whether resolve-feedback-threads resolves a review lane's thread that the same lane's summary at the current head names on a `cleared: <thread root link>` line. Contract: README.md, Review threads.",
+          "properties": {
+            "resolve": {
+              "type": "boolean",
+              "default": true,
+              "description": "false restores the stricter rule: a cleared line resolves nothing, and a CRITICAL or person-joined thread stays for the person."
+            },
+            "never-clear": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z -]{0,40}$" },
+              "default": ["token", "secret", "credential", "password", "private key", "signing key", "api key", "ssh key", "account", "billing", "cost", "spend"],
+              "description": "Terms that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively after any non-alphanumeric character (so GITHUB_TOKEN matches token), a space in a term matching a space, underscore or hyphen: a token or secret leak, an account compromise, billing or cost. An empty list lets every reason clear."
+            }
+          }
         }
       }
     },
@@ -1085,6 +1104,21 @@
           "default": "issues",
           "description": "What max-open counts: open issues only, or all open issues and pull requests carrying open-label."
         },
+        "scans": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The scan entries of a lane whose one model run files under several source labels (maintenance-scan-architecture): its own gate counts each entry's open issues against its max-open, stops at-cap only when every entry is full, and passes each entry's room and selection rule into the prompt; the filer files each item under its entry's label and cap. Labels are unique (README.md, Lanes).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "max-open", "select"],
+            "properties": {
+              "label": { "type": "string", "pattern": "^source: [^\\s,][^,]*$", "description": "The source label the entry's items file under; the lane never creates it." },
+              "max-open": { "type": "integer", "minimum": 0, "description": "Open issues carrying label at which the entry files nothing; 0 turns the entry off before any read." },
+              "select": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "The one-line rule naming which candidates the entry takes, written into the prompt." }
+            }
+          }
+        },
         "slots": { "type": "array", "items": { "$ref": "#/$defs/slot" } }
       }
     },
@@ -1370,6 +1404,11 @@
           "default": true,
           "description": "true: pr-merge's dispatch-post-merge-runs starts a full run of main inside its 30-minute cap when the post-merge report lists an unverified lane merge that no started full run covers, one run for the whole uncovered batch. false: the cap holds for every merge. Absent is true."
         },
+        "eval-split-release": {
+          "type": "boolean",
+          "default": true,
+          "description": "true: pr-merge's release step lifts an eval hold that carries a reason=eval-split line once every compare run at the head since the label passed and together they ran the affected cases select-cases.py names (docs/review/evals.md, Budget). false: such a hold stays until someone removes the label. Absent is true."
+        },
         "lane-prs": {
           "enum": ["native", "gate"],
           "default": "native",
@@ -1379,6 +1418,25 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9._/-]+$",
           "description": "The one repository path a pull request of the agent identity may change alone and merge with no linked issue and no pr-verify verdict; its risk score and every other hold still apply. The pr-merge lane's arm reader (babysit_merge_policy.baseline_only), pr-verify (resolve-pr.mjs) and ci-status (merge-holds.mjs baselineOnly) all read it; the arm reader keeps it only when the base and the default branch head name the same file. Absent: no pull request is taken so (README.md, Native auto-merge)."
+        },
+        "synced-copy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["apps", "branch"],
+          "properties": {
+            "apps": {
+              "type": "array",
+              "items": { "type": "integer", "minimum": 1 },
+              "uniqueItems": true,
+              "description": "The App (Bot) account ids whose sync pull requests skip pr-verify and the merge-risk hold."
+            },
+            "branch": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._/-]+$",
+              "description": "The head branch, in this repository, such a pull request comes from."
+            }
+          },
+          "description": "Pull requests of a listed App from its branch in this repository carry only files the standards sync writes: Check Plugins' managed-files guard runs its sync mode on them and fails one whose files differ from what the standards sync manifest produces, so their content was reviewed at the source. pr-verify does not judge them (resolve-pr.mjs, merge-holds.mjs syncedCopy), ci-status requires no pr-verify pass, and the pr-merge lane reads no verdict or risk score for them (babysit_merge_policy.synced_copy); ci-status and every other hold still apply. List only an App the guard verifies in sync mode. The arm reader keeps an App only when the base and the default branch head both list it. Absent: no pull request is taken so (README.md, Synced copies)."
         },
         "refire-skip-branches": {
           "type": "array",
@@ -1478,6 +1536,12 @@
           "default": 3,
           "description": "Counted pr-verify fail verdicts at this many distinct heads of one pull request refuse it `verify:repeated-fail` when one that is not superseded stands at its head; fail verdicts at other heads alone never do (owner decision Q245): the pr-merge lane closes a lanes App pull request for a fresh attempt at its issue, and address-feedback and fix-ci start no more rounds on it (README.md, Verifier verdict). Any other value is 1, so any fail standing at the head caps."
         },
+        "earlier-fail-supersede": {
+          "type": "string",
+          "enum": ["latest-pass", "same-change-carries"],
+          "default": "latest-pass",
+          "description": "How newer pr-verify passes at the head treat counted fail verdicts at earlier heads of the same pull request: `latest-pass` clears them, so pr-verify's newest verdict governs whatever the change, and each such clear is logged as a `babysit-verify-supersede` line; `same-change-carries` clears them only where the head's change differs from the failed head's, so a merge-only head keeps `verify:earlier-fail` (README.md, Verifier verdict). Either of the base's and main's configs setting `same-change-carries`, or any other value, applies `same-change-carries`."
+        },
         "verify-cap-attempts": {
           "type": "integer",
           "minimum": 0,
@@ -1501,6 +1565,16 @@
           "default": "lane",
           "description": "Whose pull requests pr-verify.yml judges. lane: only those the lanes App (agent-identity, a Bot account) opened; lane-or-owner: those and the owner account's (a User matched by account id), whose idle pull requests the pr-merge lane adopts; any: every author's. The resolver skips on any other value (README.md, Verifier verdict)."
         },
+        "pin-hold": {
+          "type": "boolean",
+          "default": false,
+          "description": "true holds a pull request in the merge queue and in ci-status when the lanes App's newest pin record names another head or was edited, until enable-auto-merge pins the head again or a trusted person approves it (merge-holds.mjs pinHold, queuedPinHold). Absent or false: no pin holds it, and ci-status logs each pin that would have held."
+        },
+        "verify-approval-lift": {
+          "type": "boolean",
+          "default": false,
+          "description": "true lets an approving review of the head by a person on the trusted-actor list lift ci-status's pr-verify holds on a lanes App pull request (no pass, a changed link, a reader FAIL) and the local merge guard's FAIL hold. Absent or false: a FAIL at the head holds until a new head, or a later pass on the same change, and ci-status and the guard log each approval that would have lifted one."
+        },
         "agent-identity": {
           "type": "string",
           "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\\[bot\\]$",
@@ -1515,6 +1589,11 @@
           "uniqueItems": true,
           "minItems": 1,
           "description": "[bot] logins of GitHub Apps whose touch puts a trust-gate path change in a person's hands. ci-status fails a same-repository pull request that changes a trust-gate path when one of them opened it, authored or committed one of its commits, or pushed to its head branch, as it fails an exempt author's (README.md, Both lanes review the head). It is read at the base commit. It needs at least one entry; a login no App holds turns the hold off."
+        },
+        "untrusted-removal-bot-hold": {
+          "type": "boolean",
+          "default": true,
+          "description": "true, absent, any other value or an unreadable config holds a bot-authored pull request in the merge queue's ci-status when a label naming untrusted work was ever removed from its linked issue by a bot, or by anyone through an App (untrusted-provenance-removed-by-non-human), as well as by a person off the trusted-actor list. false: only a person off the list, or an actor that does not read, holds it, and ci-status logs each bot or App removal that would have held. Read at the base commit."
         },
         "diff-check": {
           "type": "object",

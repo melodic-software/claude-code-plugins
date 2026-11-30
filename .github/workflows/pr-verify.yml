@@ -117,7 +117,9 @@ jobs:
           ISSUE_LANE_WEB_HOSTS=$(yq -o=json -I=0 '(.activities."resolve-issue"."web-access" | select(.enabled == true) | .domains) // []' .base/docs/conventions/pr-pipeline.yaml)
           # The one file a lanes App pull request may change alone with no verdict (resolve-pr.mjs baselineOnly).
           BASELINE_FILE=$(yq '.merge."baseline-file" // ""' .base/docs/conventions/pr-pipeline.yaml)
-          export VERIFY_AUTHORS LANE_IDENTITY SPEC_FROM_BODY_APPS ISSUE_LANE_WEB_HOSTS BASELINE_FILE
+          # The sync Apps whose pull requests pr-verify does not judge (merge-holds.mjs syncedCopy).
+          SYNCED_COPY=$(yq -o=json -I=0 '.merge."synced-copy" // {}' .base/docs/conventions/pr-pipeline.yaml)
+          export VERIFY_AUTHORS LANE_IDENTITY SPEC_FROM_BODY_APPS ISSUE_LANE_WEB_HOSTS BASELINE_FILE SYNCED_COPY
           node .base/.github/scripts/pr-verify/resolve-pr.mjs
 
       - name: Check the trigger
@@ -926,7 +928,9 @@ jobs:
           ISSUE_LANE_WEB_HOSTS=$(yq -o=json -I=0 '(.activities."resolve-issue"."web-access" | select(.enabled == true) | .domains) // []' .base/docs/conventions/pr-pipeline.yaml)
           # The one file a lanes App pull request may change alone with no verdict (resolve-pr.mjs baselineOnly).
           BASELINE_FILE=$(yq '.merge."baseline-file" // ""' .base/docs/conventions/pr-pipeline.yaml)
-          export VERIFY_AUTHORS LANE_IDENTITY SPEC_FROM_BODY_APPS ISSUE_LANE_WEB_HOSTS BASELINE_FILE
+          # The sync Apps whose pull requests pr-verify does not judge (merge-holds.mjs syncedCopy).
+          SYNCED_COPY=$(yq -o=json -I=0 '.merge."synced-copy" // {}' .base/docs/conventions/pr-pipeline.yaml)
+          export VERIFY_AUTHORS LANE_IDENTITY SPEC_FROM_BODY_APPS ISSUE_LANE_WEB_HOSTS BASELINE_FILE SYNCED_COPY
           node .base/.github/scripts/pr-verify/resolve-pr.mjs
 
       - name: Check the trigger
@@ -1599,7 +1603,9 @@ jobs:
           ISSUE_LANE_WEB_HOSTS=$(yq -o=json -I=0 '(.activities."resolve-issue"."web-access" | select(.enabled == true) | .domains) // []' .base/docs/conventions/pr-pipeline.yaml)
           # The one file a lanes App pull request may change alone with no verdict (resolve-pr.mjs baselineOnly).
           BASELINE_FILE=$(yq '.merge."baseline-file" // ""' .base/docs/conventions/pr-pipeline.yaml)
-          export VERIFY_AUTHORS LANE_IDENTITY SPEC_FROM_BODY_APPS ISSUE_LANE_WEB_HOSTS BASELINE_FILE
+          # The sync Apps whose pull requests pr-verify does not judge (merge-holds.mjs syncedCopy).
+          SYNCED_COPY=$(yq -o=json -I=0 '.merge."synced-copy" // {}' .base/docs/conventions/pr-pipeline.yaml)
+          export VERIFY_AUTHORS LANE_IDENTITY SPEC_FROM_BODY_APPS ISSUE_LANE_WEB_HOSTS BASELINE_FILE SYNCED_COPY
           node .base/.github/scripts/pr-verify/resolve-pr.mjs
 
       - name: Check the trigger

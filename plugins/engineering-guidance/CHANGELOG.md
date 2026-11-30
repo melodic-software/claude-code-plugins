@@ -3,6 +3,18 @@
 All notable changes to the `engineering-concepts` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.7] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [1.0.6] - 2026-11-30
+
+### Changed
+
+- `scripts/org-standards.sh` resolves a checkout's physical path once per run and checks each index row against it without forking `realpath`, unless the row's path passes through a symbolic link. It also skips the per-row `awk` escape for plain ASCII text, so `guidance --cached` and `index --cached` no longer run `realpath` or `awk` for each row. A row that is, or passes through, a link out of its checkout is still dropped.
+
 ## [1.0.5] - 2026-11-29
 
 ### Fixed
@@ -76,7 +88,7 @@ All notable changes to the `engineering-concepts` plugin are documented here. Fo
 
 ### Fixed
 
-- `scripts/lookup.mjs` reports a `--user-config` file that does not exist as "user config file not found: <path>" instead of the bare system code `ENOENT`.
+- `scripts/lookup.mjs` reports a `--user-config` file that does not exist as "user config file not found: `<path>`" instead of the bare system code `ENOENT`.
 
 ## [0.2.1] - 2026-11-26
 

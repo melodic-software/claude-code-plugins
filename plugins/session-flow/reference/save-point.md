@@ -703,7 +703,7 @@ For an [urgent handoff](#urgent-handoff), use its repair limit and failure banne
   (the setting off, or an older plugin); with the hook on, the procedure it injects,
   [`resume.md`](resume.md), says how. `validate` checks only the license clause, so an older
   file's shorter directive still passes. The
-  "then execute /<skill>" swap the prompt-only rule below allows is expressed on the full path by
+  "then execute `/<skill>`" swap the prompt-only rule below allows is expressed on the full path by
   the `Then:` line instead, so the directive never changes shape.
 - **`Handoff origin:` has one form:** `Handoff origin: <remote URL, userinfo stripped> <repo-relative path>`,
   two whitespace-separated slots, a slot that contains whitespace double-quoted. The script

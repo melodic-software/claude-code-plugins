@@ -454,6 +454,29 @@ class ReadConfigAt(unittest.TestCase):
                     any("max-verify-fails" in n for n in config.notes), noted
                 )
 
+    def test_earlier_fail_supersede_defaults_to_latest_pass_and_a_bad_value_carries(
+        self,
+    ) -> None:
+        def with_mode(value: str) -> str:
+            return PIPELINE.replace(
+                "merge:\n", f"merge:\n  earlier-fail-supersede: {value}\n"
+            )
+
+        for text, expected, noted in (
+            (PIPELINE, "latest-pass", False),
+            (with_mode("latest-pass"), "latest-pass", False),
+            (with_mode("same-change-carries"), "same-change-carries", False),
+            (with_mode("carry"), "same-change-carries", True),
+            (with_mode("[latest-pass]"), "same-change-carries", True),
+        ):
+            with self.subTest(text=text):
+                config_fake(self, text)
+                config = policy.read_config_at(REPO, SHA)
+                self.assertEqual(config.earlier_fail_supersede, expected)
+                self.assertEqual(
+                    any("earlier-fail-supersede" in n for n in config.notes), noted
+                )
+
     def test_verify_cap_attempts_defaults_to_one_and_a_bad_value_is_zero(
         self,
     ) -> None:
@@ -1807,6 +1830,11 @@ class RecordLift(unittest.TestCase):
     a referencing merge holding that content (or, when nothing was deleted, a
     green canary run there). Until then it holds."""
 
+    def setUp(self) -> None:
+        patcher = mock.patch.object(policy, "pin_holds", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def fake(self, body: str, lift: dict[str, Any], tip: str = FIX_MERGE) -> GhFake:
         gh = demotion_fake(self, body=body, state="OPEN", timelineItems={"nodes": []})
         gh.graphql["PolicyRecordLift"] = lift
@@ -1912,6 +1940,19 @@ class RecordLift(unittest.TestCase):
         own = merged_pull(5, [pin()], mergeCommit={"oid": "b" * 40})
         self.fake(READ_BACK_BODY, lift_answer(pull=own))
         self.lifted(read_demotion(), "2026-10-12T10:00:00Z")
+
+    def test_a_read_back_record_follows_the_pin_hold(self) -> None:
+        own = merged_pull(5, [pin("9" * 40)], mergeCommit={"oid": "b" * 40})
+        for held in (True, False):
+            with self.subTest(pin_hold=held):
+                self.fake(READ_BACK_BODY, lift_answer(pull=own))
+                with mock.patch.object(policy, "pin_holds", return_value=held) as read:
+                    result = read_demotion()
+                read.assert_called_once_with(REPO)
+                if held:
+                    self.assertTrue(result.active)
+                else:
+                    self.lifted(result, "2026-10-12T10:00:00Z")
 
     def test_a_read_back_record_lifts_on_a_rung_pin(self) -> None:
         for rung in ("C2", "C3"):
@@ -4057,6 +4098,23 @@ class EntryHold(unittest.TestCase):
         self.fake(labels={"totalCount": 1, "nodes": [{"name": "Needs-Human"}]})
         self.assertEqual(self.hold(), "needs-human")
 
+    def test_a_tracker_binding_hold_label(self) -> None:
+        self.fake(labels={"totalCount": 1, "nodes": [{"name": "On Hold"}]})
+        self.assertIsNone(self.hold())
+        holds = policy.merge_hold_labels(["on hold"])
+        with mock.patch.object(
+            babysit_postmerge, "_merge_hold_labels", return_value=holds
+        ):
+            self.assertEqual(self.hold(), "on hold")
+
+    def test_an_unreadable_tracker_binding_is_a_hold(self) -> None:
+        self.fake()
+        failed = babysit_postmerge.PostMergeReadError("tracker binding: 502")
+        with mock.patch.object(
+            babysit_postmerge, "_merge_hold_labels", side_effect=failed
+        ):
+            self.assertEqual(self.hold(), "unreadable: tracker binding: 502")
+
     def test_a_remapped_human_gated_label(self) -> None:
         self.fake(labels={"totalCount": 1, "nodes": [{"name": "Human-Review"}]})
         with mock.patch.object(
@@ -5770,6 +5828,44 @@ class LaneConfig(unittest.TestCase):
         self.assertIs(config.path_holds, True)
         self.assertEqual(len(config.notes), 1)
 
+    def pin_hold(self, line: str) -> Any:
+        config_fake(
+            self, LANE_PIPELINE.replace("  diff-check:", f"{line}  diff-check:")
+        )
+        return policy.read_config_at(REPO, SHA)
+
+    def test_the_pin_hold_is_off_only_when_absent_or_false(self) -> None:
+        for line, held, notes in (
+            ("", False, 0),
+            ("  pin-hold: false\n", False, 0),
+            ("  pin-hold: maybe\n", True, 1),
+            ("  pin-hold: true\n", True, 0),
+        ):
+            with self.subTest(line):
+                config = self.pin_hold(line)
+                self.assertIs(config.pin_hold, held)
+                self.assertEqual(len(config.notes), notes)
+
+    def test_either_side_setting_the_pin_hold_holds(self) -> None:
+        off = self.pin_hold("")
+        on = dataclasses.replace(off, pin_hold=True)
+        self.assertIs(policy.stricter_config(off, on).pin_hold, True)
+        self.assertIs(policy.stricter_config(on, off).pin_hold, True)
+        self.assertIs(policy.stricter_config(off, off).pin_hold, False)
+
+    def test_pin_holds_reads_the_default_branch_and_holds_when_unreadable(
+        self,
+    ) -> None:
+        off = self.pin_hold("")
+        with mock.patch.object(policy, "_default_branch_config", return_value=off):
+            self.assertIs(policy.pin_holds(REPO), False)
+        for error in (policy.PolicyReadError("x"), policy.StopReadError("y", "z")):
+            with (
+                self.subTest(type(error).__name__),
+                mock.patch.object(policy, "_default_branch_config", side_effect=error),
+            ):
+                self.assertIs(policy.pin_holds(REPO), True)
+
     def test_an_unreadable_switch_is_on_and_a_bad_cap_is_off(self) -> None:
         config = self.diff_check(["high-path-floor: maybe"])
         self.assertIs(config.high_path_floor, True)
@@ -6222,6 +6318,71 @@ class BaselineFile(unittest.TestCase):
                 self.assertEqual(policy.stricter_config(main, base).baseline_file, want)
 
 
+class SyncedCopy(unittest.TestCase):
+    """`merge.synced-copy` is read through the merge config reader, unset is
+    none, a non-id entry takes no App, and the stricter config keeps only the
+    Apps and the branch both sides name."""
+
+    BRANCH = "chore/standards-sync"
+
+    def config(self, apps: str) -> str:
+        return LANE_PIPELINE.replace(
+            "  diff-check:",
+            f"  synced-copy:\n    apps: {apps}\n    branch: {self.BRANCH}\n  diff-check:",
+        )
+
+    def test_the_configured_key_is_read(self) -> None:
+        config_fake(self, self.config("[300666570]"))
+        read = policy.read_config_at(REPO, SHA)
+        self.assertEqual(read.synced_copy_apps, (300666570,))
+        self.assertEqual(read.synced_copy_branch, self.BRANCH)
+
+    def test_unset_is_none(self) -> None:
+        config_fake(self, LANE_PIPELINE)
+        read = policy.read_config_at(REPO, SHA)
+        self.assertEqual(read.synced_copy_apps, ())
+        self.assertIsNone(read.synced_copy_branch)
+
+    def test_an_entry_that_is_no_id_takes_no_app(self) -> None:
+        config_fake(self, self.config("[300666570, sync-bot]"))
+        read = policy.read_config_at(REPO, SHA)
+        self.assertEqual(read.synced_copy_apps, ())
+        self.assertTrue(any("merge.synced-copy.apps" in note for note in read.notes))
+
+    def test_the_stricter_config_keeps_only_what_both_sides_name(self) -> None:
+        base = policy.PipelineConfig(
+            SHA,
+            "C2",
+            "pr-merge",
+            IDENTITY,
+            None,
+            (),
+            None,
+            synced_copy_apps=(7, 8),
+            synced_copy_branch=self.BRANCH,
+        )
+        for apps, branch, want_apps, want_branch in (
+            ((7, 8), self.BRANCH, (7, 8), self.BRANCH),
+            ((8,), self.BRANCH, (8,), self.BRANCH),
+            ((), self.BRANCH, (), self.BRANCH),
+            ((7, 8), None, (7, 8), None),
+            ((7, 8), "chore/other", (7, 8), None),
+        ):
+            with self.subTest(apps=apps, branch=branch):
+                main = dataclasses.replace(
+                    base,
+                    base_sha="b" * 40,
+                    synced_copy_apps=apps,
+                    synced_copy_branch=branch,
+                )
+                for merged in (
+                    policy.stricter_config(base, main),
+                    policy.stricter_config(main, base),
+                ):
+                    self.assertEqual(sorted(merged.synced_copy_apps), sorted(want_apps))
+                    self.assertEqual(merged.synced_copy_branch, want_branch)
+
+
 def refs_answer(*issues: dict[str, Any], pulls: tuple[int, ...] = ()) -> Any:
     """The PolicyRefsIssue answer: each issue node by number, a pull request
     for each number in `pulls`, and for any other number GitHub's NOT_FOUND
@@ -6603,6 +6764,15 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
     def test_the_pr_verify_failed_label_holds(self) -> None:
         pr = owner_pr(labels=[{"name": "pr-verify-failed"}])
         self.assertEqual(self.refusal(pr), "hold-label:pr-verify-failed")
+
+    def test_a_binding_hold_label_holds_and_an_unread_binding_adopts_none(
+        self,
+    ) -> None:
+        pr = owner_pr(labels=[{"name": "On Hold"}])
+        self.assertIsNone(self.refusal(pr))
+        holds = policy.merge_hold_labels(["on hold"])
+        self.assertEqual(self.refusal(pr, hold_labels=holds), "hold-label:on hold")
+        self.assertEqual(self.refusal(hold_labels=None), "merge-hold-labels-unresolved")
 
     def test_the_resolved_human_gated_label_holds(self) -> None:
         pr = owner_pr(labels=[{"name": "awaiting-owner"}])
@@ -8443,6 +8613,7 @@ merge:
   max-queue-ejections: 5
   queue-ejection-infra-causes: [rate-limit, kill-switch, main-red]
   max-verify-fails: 4
+  earlier-fail-supersede: latest-pass
   verify-cap-attempts: 3
   risk-escalation-minutes: 90
   check-inputs: ["x/**"]
@@ -8465,6 +8636,7 @@ merge:
   max-queue-ejections: 1
   queue-ejection-infra-causes: [rate-limit, read-floor]
   max-verify-fails: 2
+  earlier-fail-supersede: same-change-carries
   verify-cap-attempts: 0
   risk-escalation-minutes: 10
   check-inputs: ["y/**"]
@@ -8547,6 +8719,7 @@ class TheStricterOfBaseAndMainGoverns(unittest.TestCase):
             "max_verify_fails": 2,
             "queue_ejection_infra_causes": ("rate-limit",),
             "verify_cap_attempts": 0,
+            "earlier_fail_supersede": "same-change-carries",
             "agent_identity": IDENTITY,
             "risk_escalation_minutes": escalation_minutes,
         }
@@ -8739,6 +8912,18 @@ class TheStricterConfigEdges(unittest.TestCase):
             shared=False,
         )
         self.assertEqual(cap, 1)
+
+    def test_every_field_is_combined_or_declared_base_kept(self) -> None:
+        main = dataclasses.replace(self.BASE, base_sha=MAIN_SHA)
+        with mock.patch.object(policy, "replace", wraps=dataclasses.replace) as combine:
+            policy.stricter_config(self.BASE, main)
+        combined = set(combine.call_args.kwargs)
+        kept = set(policy.BASE_KEPT_FIELDS)
+        self.assertEqual(combined & kept, set())
+        self.assertEqual(
+            combined | kept,
+            {f.name for f in dataclasses.fields(policy.PipelineConfig)},
+        )
 
     def test_an_exclude_pathspec_on_main_never_removes_a_base_path(self) -> None:
         base = dataclasses.replace(self.BASE, check_inputs=("scripts/a.txt",))
@@ -11548,14 +11733,19 @@ class OneRunSharesItsCredentialReads(unittest.TestCase):
 _role_label = mock.patch.object(
     babysit_postmerge, "_role_label", return_value="needs-human"
 )
+_merge_hold_labels = mock.patch.object(
+    babysit_postmerge, "_merge_hold_labels", return_value=policy.MERGE_HOLD_LABELS
+)
 
 
 def setUpModule() -> None:
     _role_label.start()
+    _merge_hold_labels.start()
 
 
 def tearDownModule() -> None:
     _role_label.stop()
+    _merge_hold_labels.stop()
 
 
 class ConcernValuesAnswers(unittest.TestCase):
@@ -12574,6 +12764,43 @@ class OwnReleaseEligibility(unittest.TestCase):
                 for name in self.NAMES:
                     self.assertIn(f"major:{name}", result.dependabot.reasons)
                     self.assertIn(f"publisher:{name}", result.dependabot.reasons)
+
+
+class MergeHoldLabels(unittest.TestCase):
+    """The binding adds labels to the built-in ones and removes none, as
+    merge-holds.mjs `mergeHoldLabels` joins them (test_merge_holds_sync
+    runs both)."""
+
+    def test_the_join(self) -> None:
+        self.assertEqual(policy.merge_hold_labels(), policy.MERGE_HOLD_LABELS)
+        self.assertEqual(
+            policy.merge_hold_labels([" On Hold ", "DO-NOT-MERGE", "", 7]),
+            (*policy.MERGE_HOLD_LABELS, "On Hold"),
+        )
+
+    def test_the_binding_reader_takes_the_list_in_order(self) -> None:
+        text = (
+            "tracker:\n  config:\n    merge_hold_labels:\n"
+            "      - b\n      - a\n      - c\n      - d\n      - e\n"
+            "      - f\n      - g\n      - h\n      - i\n      - j\n      - k\n"
+        )
+        read = lambda path: text if path == policy.tracker_binding.YAML_PATH else None  # noqa: E731
+        self.assertEqual(
+            policy.tracker_binding.merge_hold_labels(read, policy.yaml_records),
+            tuple("bacdefghijk"),
+        )
+        self.assertEqual(
+            policy.tracker_binding.merge_hold_labels(
+                lambda _: None, policy.yaml_records
+            ),
+            (),
+        )
+        self.assertEqual(
+            policy.tracker_binding.merge_hold_labels(
+                lambda _: "tracker:\n  provider: github\n", policy.yaml_records
+            ),
+            (),
+        )
 
 
 if __name__ == "__main__":

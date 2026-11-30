@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.14] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
 ## [5.0.13] - 2026-11-29
 
 ### Changed

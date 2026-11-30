@@ -64,6 +64,19 @@ case $mode in
     echo 'gh: You have exceeded a secondary rate limit. (HTTP 403)' >&2
     exit 1
     ;;
+  pages)
+    [[ "$*" == *--paginate* ]] && { cat "$FIXTURES/paginate-rest-jq.out"; exit 0; }
+    [[ "$*" == *If-None-Match* ]] && { replay paginate-rest-304; echo 'gh: HTTP 304' >&2; exit 1; }
+    case "$*" in
+      *'repositories/1296269/branches?per_page=2&page=2'*) replay paginate-rest-p2 ;;
+      *Hello-World/branches*)
+        replay paginate-rest-p1
+        if [[ -n ${HOLD_AFTER_P1:-} ]]; then printf '%s other-caller\n' "$(($(date +%s) + 600))" >"$HOLD_AFTER_P1"; fi
+        ;;
+      *endCursor=Mg*) replay paginate-gql-p2 ;;
+      *) replay paginate-gql-p1 ;;
+    esac
+    ;;
   *)
     if [[ "$*" == *'If-None-Match: "5dfee4eed6239018443890216b3bc9752b7a3728d0a16119a629a5875e3fb291"'* ]]; then
       replay 304
@@ -101,8 +114,8 @@ out=$(probe api repos/acme/app/pulls/7 2>&1)
 assert_exit "reads: a REST read succeeds" 0 "$?"
 assert_eq "reads: the read goes out with -i" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
 assert_eq "reads: the caller gets the body without the headers" "$BODY" "$out"
-assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, remaining and reset" \
-  "probe.sh rest repos/acme/app/pulls/7 200 store core 3278 1795975242" \
+assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, used and reset" \
+  "probe.sh rest repos/acme/app/pulls/7 200 store core 1722 1795975242" \
   "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9}' "$LOG")"
 assert_eq "reads: the state folder and cache entry are this account's only" \
   "$ST $ST/gh-etag" "$(find "$ST" "$ST/gh-etag" -maxdepth 0 -perm 700 | tr '\n' ' ' | sed 's/ $//')"
@@ -460,9 +473,10 @@ assert_eq "log-columns: caller, kind, path, status, cache, resource, remaining, 
   "$(awk -F'\t' '!/^#/ {print $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13; exit}' "$V1")"
 if [[ $(v1_field 1 11) =~ ^[0-9]+$ ]]; then ok "log-columns: ms is a number"; else bad "log-columns: ms is a number: got '$(v1_field 1 11)'"; fi
 assert_eq "v0-dual-write: the v0 file keeps the hub's ten columns" 10 "$(awk -F'\t' '{print NF; exit}' "$LOG")"
-assert_eq "v0-dual-write: time, caller, kind, path, status, cache, resource, remaining, reset, used" \
-  "probe.sh rest repos/acme/app/pulls/7 200 store core 3278 1795975242 1722" \
-  "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9, $10; exit}' "$LOG")"
+assert_eq "v0-dual-write: time, caller, kind, path, status, cache, resource, used, reset (hub limits-export.py order)" \
+  "probe.sh rest repos/acme/app/pulls/7 200 store core 1722 1795975242" \
+  "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9; exit}' "$LOG")"
+if [[ $(awk -F'\t' '{print $10; exit}' "$LOG") =~ ^[0-9]+$ ]]; then ok "v0-dual-write: ms is a number"; else bad "v0-dual-write: ms is a number"; fi
 
 fresh
 mkdir -p "$ST"
@@ -526,6 +540,78 @@ assert_file_absent "upkeep: a cached answer unused for 24 h is removed" "$ST/gh-
 if [[ -e "$ST/gh-etag/recent" ]]; then ok "upkeep: a recent cached answer stays"; else bad "upkeep: a recent cached answer stays: missing $ST/gh-etag/recent"; fi
 assert_eq "upkeep: a log past 20000 lines keeps its newest 10000, then this call's line" 10001 "$(wc -l <"$LOG" | tr -d ' ')"
 assert_eq "upkeep: the kept lines are the newest" 10002 "$(head -1 "$LOG")"
+
+REST_URL='repos/octocat/Hello-World/branches?per_page=2'
+REST_P2='https://api.github.com/repositories/1296269/branches?per_page=2&page=2'
+# shellcheck disable=SC2016 # a GraphQL query; $endCursor is a GraphQL variable
+GQL_Q='query($endCursor:String){repository(owner:"octocat",name:"Hello-World"){refs(refPrefix:"refs/heads/",first:2,after:$endCursor){nodes{name} pageInfo{hasNextPage endCursor}}}}'
+pages() { fresh && echo pages >"$STUB/mode"; }
+
+pages
+out=$(probe api "$REST_URL" --paginate)
+assert_eq "paginate-link: page 2 follows the Link header, one guarded call per page" \
+  "$(printf 'api -i %s\napi -i %s' "$REST_URL" "$REST_P2")" "$(cat "$STUB/calls")"
+assert_eq "paginate-link: one log line per page" "200 store $REST_URL|200 store $REST_P2" \
+  "$(awk -F'\t' '!/^#/ {printf "%s%s %s %s", (n++ ? "|" : ""), $5, $6, $4}' "$ST/gh-calls.v1.log")"
+assert_eq "paginate-rest-shape: the output equals real gh's --paginate output" "$(cat "$FIXTURES/paginate-rest.out")" "$out"
+
+: >"$STUB/calls"
+out=$(probe api "$REST_URL" --paginate)
+assert_eq "per-page conditional GET: each page sends its own stored ETag" 2 "$(grep -c 'If-None-Match: W/' "$STUB/calls")"
+assert_eq "per-page conditional GET: two 304s replay both pages and their link" "$(cat "$FIXTURES/paginate-rest.out")" "$out"
+
+pages
+out=$(probe api "$REST_URL" --paginate --slurp)
+assert_eq "paginate-slurp-shape: REST --slurp equals real gh's output" "$(cat "$FIXTURES/paginate-rest-slurp.out")" "$out"
+pages
+out=$(probe api graphql --paginate --slurp -f "query=$GQL_Q")
+assert_eq "paginate-slurp-shape: GraphQL --slurp equals real gh's output" "$(cat "$FIXTURES/paginate-gql-slurp.out")" "$out"
+
+pages
+out=$(probe api graphql --paginate -f "query=$GQL_Q")
+assert_eq "paginate-cursor: page 2 sends the endCursor of page 1" \
+  "$(printf 'api -i graphql -f query=%s\napi -i graphql -f query=%s -f endCursor=Mg' "$GQL_Q" "$GQL_Q")" "$(cat "$STUB/calls")"
+assert_eq "paginate-graphql-shape: the output equals real gh's --paginate output" "$(cat "$FIXTURES/paginate-gql.out")" "$out"
+
+pages
+out=$(probe api graphql --paginate -f "query=$GQL_Q" -F endCursor=null)
+assert_eq "paginate-cursor: a caller's starting cursor goes on page 1 and is replaced on page 2" \
+  "$(printf 'api -i graphql -f query=%s -F endCursor=null\napi -i graphql -f query=%s -f endCursor=Mg' "$GQL_Q" "$GQL_Q")" "$(cat "$STUB/calls")"
+
+pages
+NOJQ="$TEST_TMPDIR/nojq"
+mkdir -p "$NOJQ"
+for f in /usr/bin/* /bin/*; do [[ ${f##*/} == jq || -e $NOJQ/${f##*/} ]] || ln -s "$f" "$NOJQ/"; done
+out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB/bin:$NOJQ" "$BASH" "$PROBE" "$SEAM" api graphql --paginate -f "query=$GQL_Q")
+assert_eq "paginate-cursor without jq: GraphQL keeps gh's own --paginate rather than stop after page 1" \
+  "api graphql --paginate -f query=$GQL_Q" "$(cat "$STUB/calls")"
+
+pages
+probe api repos/octocat/Hello-World/branches --paginate >/dev/null
+assert_eq "paginate-per-page: a REST read without per_page asks for 100, as gh's own pager does" \
+  "api -i repos/octocat/Hello-World/branches?per_page=100" "$(head -1 "$STUB/calls")"
+
+pages
+out=$(GHX_PAGE_CAP=1 probe api "$REST_URL" --paginate 2>"$TEST_TMPDIR/err")
+assert_exit "page-cap-fails: more pages than the cap fails" 1 "$?"
+assert_eq "page-cap-fails: nothing printed rather than part of the answer" "" "$out"
+assert_eq "page-cap-fails: the cap is named" 1 "$(grep -c 'page cap' "$TEST_TMPDIR/err")"
+assert_eq "page-cap-fails: no page past the cap is fetched" 1 "$(wc -l <"$STUB/calls" | tr -d ' ')"
+
+pages
+mkdir -p "$ST"
+out=$(HOLD_AFTER_P1="$ST/cooldown-core" probe api "$REST_URL" --paginate 2>"$TEST_TMPDIR/err")
+assert_exit "between-pages-cooldown: a hold set after page 1 stops page 2 with 75" 75 "$?"
+assert_eq "between-pages-cooldown: page 2 is not fetched" 1 "$(wc -l <"$STUB/calls" | tr -d ' ')"
+assert_eq "between-pages-cooldown: nothing printed" "" "$out"
+
+pages
+out=$(probe api "$REST_URL" --paginate --jq '.[].name')
+assert_eq "paginate-jq-passthrough: gh's own --paginate gets the arguments unchanged" \
+  "api $REST_URL --paginate --jq .[].name" "$(cat "$STUB/calls")"
+assert_eq "paginate-jq-passthrough: the output equals real gh's" "$(cat "$FIXTURES/paginate-rest-jq.out")" "$out"
+assert_eq "paginate-jq-passthrough: the call is recorded" "ok $REST_URL" \
+  "$(awk -F'\t' '!/^#/ {print $5, $4}' "$ST/gh-calls.v1.log")"
 
 fresh
 : >"$STATE_HOME"
