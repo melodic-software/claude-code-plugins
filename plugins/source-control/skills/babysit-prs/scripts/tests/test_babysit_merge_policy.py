@@ -49,6 +49,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_gh  # noqa: E402
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
 import babysit_postmerge  # noqa: E402
+from tests.node_gate import needs_node  # noqa: E402
 
 FLOOR_ROWS = policy.floor_paths_in(
     (
@@ -3688,7 +3689,7 @@ def _host_configures_promotion() -> bool:
     return False
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 @unittest.skipIf(_host_configures_promotion(), "host managed settings set the options")
 class RealResolver(unittest.TestCase):
     """`read_promotion` runs the real `resolve-promotion-evidence.mjs`, copied

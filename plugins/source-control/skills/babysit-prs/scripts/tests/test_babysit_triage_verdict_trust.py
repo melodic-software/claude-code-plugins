@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
 import unittest
@@ -46,6 +45,7 @@ from test_babysit_own_agent_spec_trust import (
     record_comment,
     ve,
 )
+from tests.node_gate import needs_node
 
 MOVED = (
     "The latest triage verdict holds nothing: admission moved the issue to "
@@ -184,7 +184,7 @@ class ATriageVerdictBriefsAFilingNoOneHolds(unittest.TestCase):
                 self.assertIs(brief(**kwargs), False)
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
+@needs_node
 class TheGateAndPrVerifyAgreeOnATriageVerdict(unittest.TestCase):
     def test_triage_briefed_matches_admit_triage_briefed(self) -> None:
         held = "The triage verdict left this issue at `needs-owner-decision`:"

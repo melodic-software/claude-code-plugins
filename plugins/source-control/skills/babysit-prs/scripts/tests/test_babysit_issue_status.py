@@ -22,7 +22,6 @@ import io
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 import unittest
@@ -73,6 +72,7 @@ from test_babysit_postmerge import (  # noqa: E402
     identity_merge,
 )
 from test_babysit_postmerge import REPO as PM_REPO  # noqa: E402
+from tests.node_gate import needs_node  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 LIVE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
@@ -290,10 +290,8 @@ class TheFieldReader(StatusCase):
                 )
                 self.assertEqual(got, case["want"])
 
+    @needs_node
     def test_the_javascript_reader_agrees_on_the_fixture(self) -> None:
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("node is not installed")
         config = live_config()
         by_state = {state: int(option) for option, state in config.options}
         cases = [
@@ -325,7 +323,7 @@ class TheFieldReader(StatusCase):
             "console.log(JSON.stringify(p.cases.map((f) => issueStatus(f, p.config, p.trusted))));"
         )
         proc = subprocess.run(
-            [node, "--input-type=module", "-e", script],
+            ["node", "--input-type=module", "-e", script],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
