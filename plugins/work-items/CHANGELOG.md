@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.9.1] - 2026-11-30
+
+### Fixed
+
+- The morning brief reads every page of a lane job's annotations, so lane-outcome lines past the first 100 are no longer dropped.
+
 ## [16.9.0] - 2026-11-30
 
 ### Added
