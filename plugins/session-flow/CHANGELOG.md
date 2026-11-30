@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.17.4] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
 ## [10.17.3] - 2026-11-30
 
 ### Fixed
