@@ -236,10 +236,7 @@ phys() {
 KEPT_BASE="" BASE_PHYS=""
 phys_base() {
   [[ -n "$BASE_PHYS" && "$1" == "$KEPT_BASE" ]] && return 0
-  BASE_PHYS=$(phys "$1") || {
-    BASE_PHYS=""
-    return 1
-  }
+  BASE_PHYS=$(phys "$1") || { BASE_PHYS=""; return 1; }
   KEPT_BASE=$1
 }
 
@@ -248,11 +245,7 @@ walk_unlinked() {
   [[ "$2" != *$'\n'* ]] || return 1
   IFS=/ read -ra segs <<<"${2#"$1"}"
   for seg in ${segs[@]+"${segs[@]}"}; do
-    case "$seg" in
-      "" | .) continue ;;
-      ..) return 1 ;;
-      *) ;;
-    esac
+    case "$seg" in "" | .) continue ;; ..) return 1 ;; *) ;; esac
     p+=/$seg
     [[ ! -L "$p" ]] || return 1
     out+=/$seg
@@ -281,17 +274,11 @@ trim() {
 path_problem() {
   local seg segs trimmed
   trim "$1"
-  [[ "$trimmed" != /* ]] || {
-    printf 'is absolute'
-    return 0
-  }
+  [[ "$trimmed" != /* ]] || { printf 'is absolute'; return 0; }
   IFS=/ read -ra segs <<<"$1"
   for seg in ${segs[@]+"${segs[@]}"}; do
     trim "$seg"
-    [[ "$trimmed" != .. ]] || {
-      printf "has a '..' segment"
-      return 0
-    }
+    [[ "$trimmed" != .. ]] || { printf "has a '..' segment"; return 0; }
   done
   [[ "$1" =~ ^[A-Za-z0-9._@+/\ -]*$ ]] && return 1
   printf 'is not a relative forward-slash path'
