@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.8.1] - 2026-11-30
+
+### Fixed
+
+- `audit-native-overlap generate` puts bare placeholders such as `<path>` in evidence, reasons and triggers into code spans, so `docs/native-surfaces.md` shows them instead of reading them as raw HTML; the options table escapes `$`.
+
 ## [11.8.0] - 2026-11-30
 
 ### Added

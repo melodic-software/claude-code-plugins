@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [10.17.3] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
 ## [10.17.2] - 2026-11-29
 
 ### Changed
