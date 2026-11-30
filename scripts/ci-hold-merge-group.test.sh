@@ -113,6 +113,7 @@ expect() {
   else
     printf 'merge:\n  lane-prs: native\n' >"$config/docs/conventions/pr-pipeline.yaml"
   fi
+  [[ -z "${STUB_BOT_HOLD:-}" ]] || printf '  untrusted-removal-bot-hold: %s\n' "$STUB_BOT_HOLD" >>"$config/docs/conventions/pr-pipeline.yaml"
   mkdir -p "$config/.github/scripts/pr-merge"
   printf '%s\n' "${STUB_ACTORS:-$ACTORS}" >"$TMP_ROOT/standards/components/trusted-actors/trusted-actors.json"
   if [[ -n "${STUB_MODULE_TEXT:-}" ]]; then
@@ -259,7 +260,24 @@ trust "an unreadable timeline fails closed after three reads" 1 4 "::error::coul
 STUB_TIMELINE_FAIL=''
 for event in "$(unlabeled "$UNTRUSTED" Bot 200)" "$(unlabeled "$UNTRUSTED" User 100 '{"slug":"x"}')" "$(unlabeled 'Untrusted' User 300)"; do
   STUB_TIMELINE="$event"
-  trust "a removal by a non-human holds: $event" 1 2 "(untrusted-provenance-removed-by-non-human)"
+  STUB_BOT_HOLD=true trust "with merge.untrusted-removal-bot-hold true, a removal by a non-human holds: $event" 1 2 \
+    "by someone not on the trusted-actor list or through an App (untrusted-provenance-removed-by-non-human)"
+done
+STUB_TIMELINE="$(unlabeled 'Untrusted' User 300)"
+for value in '' false yes; do
+  STUB_BOT_HOLD=$value trust "with the bot hold ${value:-absent}, an unlisted person's removal still holds" 1 2 \
+    "by someone not on the trusted-actor list (untrusted-provenance-removed-by-non-human)"
+done
+for event in "$(unlabeled "$UNTRUSTED" Bot 200)" "$(unlabeled "$UNTRUSTED" User 100 '{"slug":"x"}')"; do
+  STUB_TIMELINE="$event"
+  for value in '' false; do
+    STUB_BOT_HOLD=$value trust "with the bot hold ${value:-absent}, a bot's or an App's removal holds nothing and is logged: $event" 0 2 \
+      "bot removal holds are off (merge.untrusted-removal-bot-hold), so a bot or App removing a label naming untrusted work from issue #16 holds nothing."
+  done
+done
+STUB_TIMELINE="$(unlabeled "$UNTRUSTED" User 300 '{"slug":"x"}')"
+for value in '' true; do
+  STUB_BOT_HOLD=$value trust "with the bot hold ${value:-absent}, an unlisted person's removal through an App holds" 1 2 "(untrusted-provenance-removed-by-non-human)"
 done
 STUB_TIMELINE="$(unlabeled "$UNTRUSTED" User 100)
 $(unlabeled 'ci' Bot 200)"

@@ -2680,7 +2680,9 @@ carrying a hold label` reads the queued pull request's linked issue when an auto
 pull request. The linked issue is its closing issues here, or with none, the one issue its plain
 `Refs:` lines name, by the base's `refsIssue`. The step fails when that issue carries a label
 containing `untrusted` in any ASCII case (as `babysit_merge_policy._untrusted` matches it), or had
-one removed by anyone other than a person on the base's trusted-actor list, or through an App. A
+one removed by a person off the base's trusted-actor list. A removal by a bot, or by anyone
+through an App, holds too only when the base's `merge.untrusted-removal-bot-hold` is true; absent
+or false, the step logs it and holds nothing for it. A
 lanes App pull request that does not link exactly one issue here also fails, so dropping the link
 after arming does not skip the check, unless its files, read whole, are exactly the base's
 `merge.baseline-file` (`merge-holds.mjs` `baselineOnly`, owner decision Q152 (B)); another automation's pull
@@ -3811,7 +3813,8 @@ them on every `pull_request` run, contract-only runs included:
   and an unreadable one, a commit list shorter than the PR, or a full page of pushes fails closed.
   A draft is exempt. Restoring the App hold takes three steps: list `melodic-agent[bot]` again, set
   `merge.diff-check.path-holds` true and run `scripts/sync-hold-floor.py`, because ci-status's inline hold runs only while `path-holds` is
-  true.
+  true, a 3000-file list included. The formatter-only proof stands in for both lanes on a trust-gate
+  path only with a trusted approval of the head while `path-holds` is true; false, it needs none.
 - **A stopped lane does not hold ci-status.** A `pr-unblock/*` failure status is read only by
   `enable-auto-merge.mjs`, which does not arm the head. A stop that needs a session puts
   `needs-session` on the PR, including the review round cap, an uncertain finding and a disputed
