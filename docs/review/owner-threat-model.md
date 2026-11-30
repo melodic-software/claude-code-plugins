@@ -27,4 +27,5 @@ reads one. The owner's words, verbatim with date and source, are in
   [`resolve-config`](../../.github/actions/resolve-config/) under `.github/actions/`; the
   trusted-actor list's reader [`trusted-actors.mjs`](../../.github/scripts/lib/trusted-actors.mjs)
   and any copy of the list under `.github/standards/trusted-actors/`; `CODEOWNERS`; and
-  `.gitmodules`.
+  `.gitmodules` and any submodule (gitlink) entry, since a submodule brings outside code into the
+  tree.
