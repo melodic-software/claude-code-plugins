@@ -409,13 +409,9 @@ def rerun_rate_limited_review(
         if completed is None:
             report["reason"] = "job completion time unreadable"
             return report
-        annotations = json_array(
-            gh_json(
-                [
-                    "api",
-                    f"repos/{repo}/check-runs/{job_id}/annotations?per_page=100",
-                ]
-            )
+        annotations = fetch_paginated_api(
+            f"repos/{repo}/check-runs/{job_id}/annotations?per_page=100",
+            f"job {job_id} annotations",
         )
     except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
         report["reason"] = f"could not read the job: {type(exc).__name__}: {exc}"
@@ -4153,12 +4149,12 @@ def _diagnostic_lines(message: str) -> list[str]:
     return [line for line in lines if line] or [message]
 
 
-def _annotation_lines(repo: str, check_run: Any) -> list[str] | None:
-    annotations = json_array(
-        _verdict_read(f"repos/{repo}/check-runs/{check_run}/annotations?per_page=100")
+def _annotation_lines(repo: str, check_run: Any) -> list[str]:
+    annotations = fetch_paginated_api(
+        f"repos/{repo}/check-runs/{check_run}/annotations?per_page=100",
+        f"check run {check_run} annotations",
+        env_overrides=_verdict_read_env(),
     )
-    if len(annotations) >= 100:
-        return None
     return [
         line
         for a in map(json_object, annotations)
@@ -4226,9 +4222,7 @@ def _entry_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None:
             found.append(
                 {
                     "name": name,
-                    "lines": None
-                    if lines is None
-                    else [_failure_line(line, gate) for line in lines],
+                    "lines": [_failure_line(line, gate) for line in lines],
                 }
             )
     if run.get("status") == "completed":
@@ -4309,7 +4303,7 @@ def _red_on_main(
             and j.get("conclusion") not in PASSING_JOB_CONCLUSIONS
         ):
             lines = _annotation_lines(repo, j.get("id"))
-            if wanted and lines is not None and wanted <= set(lines):
+            if wanted and wanted <= set(lines):
                 return True
     return False
 
