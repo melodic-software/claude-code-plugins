@@ -71,6 +71,10 @@ export async function fileFindings({ items, scans, call, repository }) {
   for (const scan of scans) {
     const mine = items.filter((item) => item.label === scan.label);
     if (mine.length === 0) continue;
+    if (scan.room === 0) {
+      result.skipped.push(...mine.map((item) => ({ title: item.title, why: `the gate left \`${scan.label}\` no room this run` })));
+      continue;
+    }
     const { filed, skipped, missing } = await fileScan({ scan, items: mine, call, repository });
     result.filed.push(...filed);
     result.skipped.push(...skipped);

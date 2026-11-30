@@ -54,6 +54,15 @@ test("an item under a label no scan entry names is skipped and never filed", asy
   assert.deepEqual([posts, calls, result.skipped.map((entry) => entry.why)], [[], [], ["label `source: elsewhere` is no scan entry in lanes.maintenance-scan-architecture.scans"]]);
 });
 
+test("an entry the gate left no room files nothing, even when its recount would find room", async () => {
+  const { call, posts, calls } = forge();
+  const scans = [{ ...SCANS[0], room: 0 }, SCANS[1]];
+  const result = await fileFindings({ items: [item(1), finding(1)], scans, call, repository: "o/r" });
+  assert.deepEqual(posts.map((post) => post.labels), [[IMPROVEMENT]]);
+  assert.ok(!calls.some((entry) => String(entry).includes(encodeURIComponent(ARCHITECTURE))), "no read or write under the stopped entry's label");
+  assert.deepEqual(result.skipped.map((entry) => entry.why), ["the gate left `source: architecture-improve` no room this run"]);
+});
+
 test("filing stops at the room left under the cap, counted again at filing time past the page's pull requests", async () => {
   const { call, posts } = forge({ open: 4 });
   const result = await fileFindings({ items: [item(1), item(2), item(3)], scans: SCANS, call, repository: "o/r" });
