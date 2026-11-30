@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { FINDING_STANDS, MARKER_AUTHOR_ID, securitySignals, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
 import { FINDING_ANSWERED } from "./adjudicate-feedback.mjs";
 import { renderReply } from "./publish-feedback.mjs";
-import { judgeThread, resolveThreads } from "./resolve-threads.mjs";
+import { judgeThread, LANE_CLEARED_DEFAULT, laneClearedFrom, resolveThreads } from "./resolve-threads.mjs";
 
 const APP = 900;
 const CLAUDE = 41;
@@ -90,17 +90,17 @@ test("a thread the lane left open or a pr-verify note stays open even when outda
   assert.equal(judge(make([[CLAUDE, REVIEW]], { outdated: true, resolved: true })), "resolved");
 });
 
-function fakeApi({ author = { id: OWNER, type: "User" }, made = [], changed = new Set(), edits = {}, failing = new Set() } = {}) {
+function fakeApi({ author = { id: OWNER, type: "User" }, made = [], changed = new Set(), edits = {}, failing = new Set(), issueComments = [], heads = [HEAD] } = {}) {
   const calls = [];
   const threads = made.map(({ thread }) => thread);
   const rows = made.flatMap((m) => m.rows);
   return {
     calls,
-    getPull: async () => ({ user: author }),
+    getPull: async () => ({ user: author, head: { sha: heads.length > 1 ? heads.shift() : heads[0] } }),
     listThreads: async () => threads,
     listReviewComments: async () => rows,
     listReviews: async () => [{ id: 7, commit_id: HEAD, submitted_at: "2026-11-01T00:00:00Z", user: { id: CLAUDE } }],
-    listIssueComments: async () => [],
+    listIssueComments: async () => issueComments,
     readThread: async (id) => {
       const thread = threads.find((t) => t.id === id);
       const nodes = thread.comments.nodes.map((node, i) => {
@@ -167,4 +167,106 @@ test("a comment edited between the reads is judged again: rated CRITICAL or edit
   }
   const own = fakeApi({ made: made(), edits: { PRRT_e: [["This drops the error, as noted.", CLAUDE]] } });
   assert.deepEqual((await run(own)).resolved, ["PRRT_e", "PRRT_kept"]);
+});
+
+const REPO = "o/r";
+const OLD = "b".repeat(40);
+const LOOSENED = `**Critical (blocking): Fail a change that loosens a check.**\n\nThe PR body has no Loosened checks section.${laneFooter("claude-review")}`;
+const OWNER_REPLY = "Intended loosening, decided by the owner in session.";
+const clearedLine = (id) => `cleared: https://github.com/${REPO}/pull/12#discussion_r${id}`;
+const summary = ({ lane = "claude-review", sha = HEAD, findings = 0, lines = [], author = MARKER_AUTHOR_ID } = {}) => ({
+  user: { id: author },
+  body: [
+    `<!-- claude-lane-reviewed-head lane=${lane} sha=${sha} -->`,
+    `<!-- claude-lane-reviewed-base ref=main merge-base=${OLD} caller=.github/workflows/pr-review-hosted.yml -->`,
+    `**${lane}** reviewed \`${sha}\`: read 2 of 2 changed file(s); ${findings} finding(s), 0 as inline comments.`,
+    "",
+    ...lines,
+  ].join("\n"),
+});
+const loosened = (id = "PRRT_c", extra = [[OWNER, OWNER_REPLY]]) => make([[MARKER_AUTHOR_ID, LOOSENED], ...extra], { id });
+const runCleared = (api, laneCleared) => {
+  const lines = [];
+  return resolveThreads({ api, pr: 12, repository: REPO, appId: APP, reviewerId: CLAUDE, reviewerIds: [CODEX], trustedHumans: new Set([OWNER]), log: (line) => lines.push(line), ...(laneCleared && { laneCleared }) }).then((result) => ({ ...result, lines }));
+};
+
+test("a lane's cleared line at the current head resolves its CRITICAL thread, owner reply included, and logs it", async () => {
+  const made = loosened();
+  const api = fakeApi({ made: [made], issueComments: [summary({ lines: [clearedLine(made.rows[0].id)] })] });
+  const result = await runCleared(api);
+  assert.deepEqual(result.resolved, ["PRRT_c"]);
+  assert.ok(result.lines.includes(`PRRT_c: resolved (cleared: claude-review lists it cleared at ${HEAD})`), result.lines.join("\n"));
+  const bullet = loosened("PRRT_b", []);
+  assert.deepEqual((await runCleared(fakeApi({ made: [bullet], issueComments: [summary({ lines: [`- ${clearedLine(bullet.rows[0].id)}`] })] }))).resolved, ["PRRT_b"]);
+});
+
+test("a thread the lane still lists stays open: the summary at the head reports a finding", async () => {
+  const made = loosened();
+  const link = clearedLine(made.rows[0].id).slice("cleared: ".length);
+  const api = fakeApi({ made: [made], issueComments: [summary({ findings: 1, lines: [`already posted: ${link}`, clearedLine(made.rows[0].id)] })] });
+  assert.deepEqual((await runCleared(api)).resolved, []);
+  assert.deepEqual(api.calls, []);
+});
+
+test("a free-text cleared sentence with no cleared line stays open", async () => {
+  const made = loosened();
+  const link = clearedLine(made.rows[0].id).slice("cleared: ".length);
+  const api = fakeApi({ made: [made], issueComments: [summary({ lines: [`**Earlier blocking finding is now cleared.** The finding ([r${made.rows[0].id}](${link})) no longer applies.`, `The thread is cleared: ${link}`] })] });
+  const result = await runCleared(api);
+  assert.deepEqual(result.resolved, []);
+  assert.ok(result.lines.includes("PRRT_c: left open (not-bot-only)"), result.lines.join("\n"));
+});
+
+test("a finding whose reviewer text names a never-clear term stays open though cleared", async () => {
+  for (const reason of ["This writes the token to the log.", "It leaks the API secret.", "An account takeover follows.", "It moves runs to a billing plan.", "It raises the cost of every run."]) {
+    const made = make([[MARKER_AUTHOR_ID, `**Critical (blocking): ${reason}**${laneFooter("claude-review")}`]], { id: "PRRT_n" });
+    const api = fakeApi({ made: [made], issueComments: [summary({ lines: [clearedLine(made.rows[0].id)] })] });
+    assert.deepEqual((await runCleared(api)).resolved, [], reason);
+  }
+});
+
+test("a stale review stays open: the lane's newest summary names an older head", async () => {
+  const made = loosened();
+  const api = fakeApi({ made: [made], issueComments: [summary({ sha: OLD, lines: [clearedLine(made.rows[0].id)] })] });
+  assert.deepEqual((await runCleared(api)).resolved, []);
+  const later = loosened("PRRT_l");
+  const older = fakeApi({ made: [later], issueComments: [summary({ lines: [] }), summary({ sha: OLD, lines: [clearedLine(later.rows[0].id)] })] });
+  assert.deepEqual((await runCleared(older)).resolved, [], "a newer summary at an older head is still not the head's");
+});
+
+test("a cleared line in any comment but the lane's own summary resolves nothing", async () => {
+  for (const author of [OWNER, APP, null]) {
+    const made = loosened("PRRT_o");
+    const line = clearedLine(made.rows[0].id);
+    const comment = author === null ? { user: { id: MARKER_AUTHOR_ID }, body: `A note.\n${line}` } : summary({ author, lines: [line] });
+    const api = fakeApi({ made: [made], issueComments: [comment] });
+    assert.deepEqual((await runCleared(api)).resolved, [], String(author));
+  }
+});
+
+test("a cleared line from the other lane, a stranger's reply, or a strict config leaves the thread open", async () => {
+  const made = loosened();
+  assert.deepEqual((await runCleared(fakeApi({ made: [made], issueComments: [summary({ lane: "claude-security-review", lines: [clearedLine(made.rows[0].id)] })] }))).resolved, []);
+  const stranger = loosened("PRRT_s", [[STRANGER, "+1"]]);
+  assert.deepEqual((await runCleared(fakeApi({ made: [stranger], issueComments: [summary({ lines: [clearedLine(stranger.rows[0].id)] })] }))).resolved, []);
+  const strict = loosened("PRRT_x");
+  const api = fakeApi({ made: [strict], issueComments: [summary({ lines: [clearedLine(strict.rows[0].id)] })] });
+  assert.deepEqual((await runCleared(api, { resolve: false, neverClear: [] })).resolved, []);
+});
+
+test("the head moving before the resolve re-reads the summary and leaves the thread open", async () => {
+  const made = loosened();
+  const api = fakeApi({ made: [made], heads: [HEAD, OLD], issueComments: [summary({ lines: [clearedLine(made.rows[0].id)] })] });
+  const result = await runCleared(api);
+  assert.deepEqual(result.resolved, []);
+  assert.ok(result.lines.includes("PRRT_c: left open; it changed since it was read (not-bot-only)"), result.lines.join("\n"));
+});
+
+test("lane-cleared config: absent reads the default, resolve false turns it off, a malformed value throws", () => {
+  assert.deepEqual(laneClearedFrom(""), { resolve: true, neverClear: [...LANE_CLEARED_DEFAULT["never-clear"]] });
+  assert.equal(laneClearedFrom('{"resolve":false}').resolve, false);
+  assert.deepEqual(laneClearedFrom('{"never-clear":["token"]}').neverClear, ["token"]);
+  for (const bad of ['{"resolve":"yes"}', '{"never-clear":"token"}', '{"never-clear":["a|b"]}']) {
+    assert.throws(() => laneClearedFrom(bad), /malformed/, bad);
+  }
 });

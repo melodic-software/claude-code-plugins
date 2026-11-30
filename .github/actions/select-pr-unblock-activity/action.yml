@@ -116,6 +116,9 @@ outputs:
   resolve-only:
     description: Whether address-feedback only resolves stale fail notes.
     value: ${{ steps.upload-feedback.outcome == 'success' && steps.select-feedback.outputs.resolve-only == 'true' && 'true' || '' }}
+  cleared-only:
+    description: Whether address-feedback only runs resolve-feedback-threads, for a thread a review lane cleared at the head.
+    value: ${{ steps.current.outputs.stale != 'true' && steps.select-feedback.outputs.cleared-only == 'true' && 'true' || '' }}
   person-opened:
     description: Whether a listed person opened the PR (address-feedback).
     value: ${{ steps.select-feedback.outputs.person-opened }}
@@ -449,6 +452,7 @@ runs:
         VERIFY_PASS_HEAD: ${{ fromJSON(inputs.verify-heads || '{}').pass || '' }}
         VERIFY_SUPERSEDED_HEAD: ${{ fromJSON(inputs.verify-heads || '{}').superseded || '' }}
         VERIFY_EARLIER_FAIL_HEADS: ${{ fromJSON(inputs.verify-heads || '{}').earlierFail || '' }}
+        CLEARED_HEAD: ${{ fromJSON(inputs.verify-heads || '{}').cleared || '' }}
         DISPATCHER_RUN_ID: ${{ inputs.dispatcher-run-id }}
         STANDARDS_DIR: ${{ steps.standards.outputs.path }}
       run: bash .base/.github/scripts/pr-unblock/address-feedback-select.sh

@@ -444,6 +444,25 @@
           "items": { "type": "integer", "minimum": 1 },
           "default": [],
           "description": "Account ids, as GitHub records them for a comment's author, of review bots besides claude[bot] and the review lanes. A thread one of them opened is worked exactly as the reviewer bot's, and its later comments count as the reviewer bot's; a login is never matched."
+        },
+        "lane-cleared": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Whether resolve-feedback-threads resolves a review lane's thread that the same lane's summary at the current head names on a `cleared: <thread root link>` line. Contract: README.md, Review threads.",
+          "properties": {
+            "resolve": {
+              "type": "boolean",
+              "default": true,
+              "description": "false restores the stricter rule: a cleared line resolves nothing, and a CRITICAL or person-joined thread stays for the person."
+            },
+            "never-clear": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z -]{0,40}$" },
+              "default": ["token", "secret", "credential", "password", "account", "billing", "cost", "spend"],
+              "description": "Words that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively at a word start: a token or secret leak, an account compromise, billing or cost."
+            }
+          }
         }
       }
     },

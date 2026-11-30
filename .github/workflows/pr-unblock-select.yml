@@ -40,6 +40,8 @@ on:
         value: ${{ jobs.select.outputs.apply }}
       resolve-only:
         value: ${{ jobs.select.outputs.resolve-only }}
+      cleared-only:
+        value: ${{ jobs.select.outputs.cleared-only }}
       person-opened:
         value: ${{ jobs.select.outputs.person-opened }}
       pin-state:
@@ -69,6 +71,7 @@ jobs:
       merge-state: ${{ steps.select.outputs.merge-state }}
       apply: ${{ steps.select.outputs.apply }}
       resolve-only: ${{ steps.select.outputs.resolve-only }}
+      cleared-only: ${{ steps.select.outputs.cleared-only }}
       person-opened: ${{ steps.select.outputs.person-opened }}
       pin-state: ${{ steps.select.outputs.pin-state }}
       relock-state: ${{ steps.select.outputs.relock-state }}

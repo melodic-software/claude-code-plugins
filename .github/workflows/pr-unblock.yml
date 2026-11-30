@@ -40,6 +40,11 @@ on:
         required: false
         type: string
         default: ""
+      cleared-head:
+        description: address-feedback from pr-dispatch-feedback.yml only; the head whose review-lane summary clears an open thread, so the round runs only resolve-feedback-threads, which judges every thread itself.
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -507,8 +512,8 @@ jobs:
       pr-number: ${{ inputs.pr-number }}
       dispatcher-run-id: ${{ inputs.dispatcher-run-id }}
       verify-heads: >-
-        ${{ format('{{"pass":{0},"superseded":{1},"earlierFail":{2}}}',
-        toJSON(inputs.verify-pass-head), toJSON(inputs.verify-superseded-head), toJSON(inputs.verify-earlier-fail-heads)) }}
+        ${{ format('{{"pass":{0},"superseded":{1},"earlierFail":{2},"cleared":{3}}}',
+        toJSON(inputs.verify-pass-head), toJSON(inputs.verify-superseded-head), toJSON(inputs.verify-earlier-fail-heads), toJSON(inputs.cleared-head)) }}
 
   address-feedback-not-run:
     name: Address Feedback Not Run
@@ -1698,14 +1703,16 @@ jobs:
     name: Resolve Feedback Threads
     needs: [address-feedback-select, apply-feedback-patch, publish-feedback]
     if: >-
-      ${{ !cancelled() && needs.publish-feedback.result == 'success'
+      ${{ !cancelled()
       && needs.address-feedback-select.outputs.person-opened == 'true'
       && inputs.upstream-relay != 'true'
+      && (needs.address-feedback-select.outputs.cleared-only == 'true'
+      || needs.publish-feedback.result == 'success'
       && (needs.publish-feedback.outputs.skip-reason == ''
       || needs.publish-feedback.outputs.skip-reason == 'lane-stopped'
       || needs.publish-feedback.outputs.skip-reason == 'awaiting-human'
       || needs.publish-feedback.outputs.skip-reason == 'finding-stands'
-      || needs.publish-feedback.outputs.skip-reason == 'no-model-turn') }}
+      || needs.publish-feedback.outputs.skip-reason == 'no-model-turn')) }}
     permissions:
       actions: read
       contents: read
