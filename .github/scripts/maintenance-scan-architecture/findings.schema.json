@@ -9,10 +9,11 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["title", "body"],
+        "required": ["title", "body", "label"],
         "properties": {
           "title": { "type": "string", "minLength": 1, "maxLength": 120 },
-          "body": { "type": "string", "minLength": 1, "maxLength": 6000 }
+          "body": { "type": "string", "minLength": 1, "maxLength": 6000 },
+          "label": { "type": "string", "pattern": "^source: [^\\s,][^,]*$", "maxLength": 100 }
         }
       }
     }

@@ -478,8 +478,13 @@ lanes:
     stage: maintenance
     enabled: true
     every-days: 1
-    max-open: 5
-    open-label: "source: architecture-improve"
+    scans:
+      - label: "source: architecture-improve"
+        max-open: 5
+        select: 'the candidates find''s "Architecture candidates" step marks may be filed, `recommendation: Strong` with `signal-verified: true` under a `standard` or `strict` verification level'
+      - label: "source: improvement-find"
+        max-open: 5
+        select: "every other candidate, from any scan dimension, that find's unattended filing flow would file under `source: improvement-find`"
     slots:
       - activity: file-architecture-findings
   maintenance-audit-lane-runs:

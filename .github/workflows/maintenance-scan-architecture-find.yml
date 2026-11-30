@@ -11,8 +11,8 @@ on:
         description: The standards commit the gate downloaded.
         required: true
         type: string
-      room:
-        description: The room under the open-item cap, from the gate.
+      scans:
+        description: The gate's scan entries as JSON, each with its label, cap, room and selection rule.
         required: true
         type: string
     secrets:
@@ -95,7 +95,7 @@ jobs:
       job-id: find-candidates
       base-sha: ${{ inputs.base-sha }}
       standards-sha: ${{ inputs.standards-sha }}
-      room: ${{ inputs.room }}
+      scans: ${{ inputs.scans }}
       marker: ${{ needs.check-key-credit.outputs.marker }}
     secrets:
       credential: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
@@ -133,7 +133,7 @@ jobs:
       job-id: find-candidates-subscription
       base-sha: ${{ inputs.base-sha }}
       standards-sha: ${{ inputs.standards-sha }}
-      room: ${{ inputs.room }}
+      scans: ${{ inputs.scans }}
       reason: ${{ needs.find-candidates.outputs.next-reason || needs.check-key-credit.outputs.next-reason }}
       fallback-set: ${{ needs.find-candidates-handoff.outputs.fallback-set == 'true' }}
     secrets:
@@ -154,7 +154,7 @@ jobs:
       job-id: find-candidates-fallback
       base-sha: ${{ inputs.base-sha }}
       standards-sha: ${{ inputs.standards-sha }}
-      room: ${{ inputs.room }}
+      scans: ${{ inputs.scans }}
       reason: ${{ needs.find-candidates-subscription.outputs.next-reason }}
     secrets:
       credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
