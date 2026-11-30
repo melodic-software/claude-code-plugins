@@ -146,9 +146,15 @@ PIN_PULL="$(jq -c '.person.pull' "$FIXTURE")"
 PIN_TEXT="::error::#19855: its head is not e83b6b7873b64072614f5c8d2bdc03f96ef33bd6, the head the lanes App pinned when it armed auto-merge"
 pin_expect() {
   STUB_COMMENTS="$(jq -c '.person.comments' "$FIXTURE")" STUB_REVIEWS="${PIN_REVIEWS:-$(jq -c '.person.reviews' "$FIXTURE")}" \
-    STUB_EDITED="$(jq -c '.person.edited' "$FIXTURE")" GROUP_REF="$PIN_REF" expect "$@"
+  STUB_EDITED="$(jq -c '.person.edited' "$FIXTURE")" GROUP_REF="$PIN_REF" expect "$@"
 }
 SENDER_ID="$(jq -r '.appId' "$FIXTURE")"
+SENDER_ID="$SENDER_ID" pin_expect "with merge.pin-hold absent at the base, a pin naming another head holds nothing and says so" 0 "$PIN_PULL" "[]" \
+  "#19855: pin holds are off (merge.pin-hold), so nothing holds it for this: its head is not e83b6b78" "::error::"
+echo false >"$RULES/pin-hold"
+SENDER_ID="$SENDER_ID" pin_expect "with merge.pin-hold false at the base, the pin holds nothing" 0 "$PIN_PULL" "[]" \
+  "pin holds are off (merge.pin-hold)" "::error::"
+echo true >"$RULES/pin-hold"
 SENDER_ID="$SENDER_ID" pin_expect "a lanes App pin naming another head fails before the lanes, with ci-status's text" 1 "$PIN_PULL" "[]" \
   "$PIN_TEXT"
 if grep -qxF "api graphql -f query=query(\$id: ID!) { node(id: \$id) { ... on IssueComment { lastEditedAt } } } -f id=IC_kwDOTCGFQM8AAAABr9_sGQ" "$TMP_ROOT/log"; then
@@ -166,6 +172,7 @@ APPROVED_PULL="$(jq -c '.approval.commit_id as $h | .person.pull | .head.sha = $
 SENDER_ID="$SENDER_ID" PIN_REVIEWS="$(jq -c '.person.reviews + [.approval]' "$FIXTURE")" pin_expect "a person's approval of the queued head leaves the pin to ci-status" 0 \
   "$APPROVED_PULL" "[]" "no hold label, kill switch or lanes App pin holds it" "::error::"
 SENDER_ID="$SENDER_ID" pin_expect "without the approval, that head holds" 1 "$APPROVED_PULL" "[]" "its head is not e83b6b78"
+rm "$RULES/pin-hold"
 mkdir -p "$TMP_ROOT/prior"
 cp "$RULES/api-budget.bash" "$TMP_ROOT/prior/"
 echo "export { queueHolds } from \"$RULES/merge-holds.mjs\";" >"$TMP_ROOT/prior/merge-holds.mjs"

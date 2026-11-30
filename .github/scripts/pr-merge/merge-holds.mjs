@@ -193,6 +193,8 @@ export const UNPIN_RE = /^<!-- babysit-merge-unpin sha=([0-9a-f]{40}) -->$/;
 const APPROVAL_LIFTS = "an approving review of this head by a person on the trusted-actor list lifts it";
 const APPROVAL_CARRIES = `${APPROVAL_LIFTS}, and the approval carries over later merges that bring only the base's changes; then re-run ci-status`;
 
+const pinOffNote = (number, held) => `#${number}: pin holds are off (merge.pin-hold), so nothing holds it for this: ${escape(held)}.`;
+
 export function pinHold(items, head, { unpins = false } = {}) {
   const pin = newestPin(items, unpins);
   if (pin === undefined) {
@@ -454,17 +456,22 @@ export const REVIEW_FLOOR = Object.freeze(HOLD_PATH_CLASSES.filter(([, kind]) =>
 
 export const pathHold = (files, holdPaths, on = true) => pathHoldKind(files, holdPaths, on)?.reason ?? null;
 
-export const pathHoldsOf = (value) => ![undefined, null, false, "false"].includes(value);
+/** A hold switch is on only when it reads true; absent, unreadable or any other value is off. */
+export const switchOn = (value) => value === true || value === "true";
+export const pathHoldsOf = switchOn;
 
 export function readPathHolds(path) {
   try {
-    return pathHoldsOf(JSON.parse(readFileSync(path, "utf8"))?.merge?.["diff-check"]?.["path-holds"]);
+    return switchOn(JSON.parse(readFileSync(path, "utf8"))?.merge?.["diff-check"]?.["path-holds"]);
   } catch {
-    return true;
+    return false;
   }
 }
 
 export function pathHoldKind(files, holdPaths, on = true) {
+  if (on === false) {
+    return null;
+  }
   if (!Array.isArray(holdPaths)) {
     return { kind: "unread", reason: "the hold paths could not be read" };
   }
@@ -473,9 +480,6 @@ export function pathHoldKind(files, holdPaths, on = true) {
   }
   if (typeof posix.matchesGlob !== "function") {
     return { kind: "unread", reason: "this Node has no path.matchesGlob, so its hold paths cannot be checked" };
-  }
-  if (on === false) {
-    return null;
   }
   const globs = [...holdPaths, ...HOLD_PATH_FLOOR];
   const held = files.find((path) => globs.some((glob) => matchesHoldPath(path, glob)));
@@ -1315,12 +1319,21 @@ export function heldLabels(labels, holds) {
   return holds.filter((hold) => names.has(hold.toLowerCase()));
 }
 
+/** The tracker binding's `config.merge_hold_labels` joined to MERGE_HOLD_LABELS: the binding adds labels, never removes one. */
+export function mergeHoldLabels(tracker) {
+  const listed = tracker?.config?.merge_hold_labels;
+  const extra = Array.isArray(listed) ? listed.filter((label) => typeof label === "string" && label.trim()).map((label) => label.trim()) : [];
+  const known = new Set(MERGE_HOLD_LABELS.map((label) => label.toLowerCase()));
+  return [...MERGE_HOLD_LABELS, ...extra.filter((label) => !known.has(label.toLowerCase()))];
+}
+
 export function labelHolds(labels, tracker, number) {
   if (!Array.isArray(labels)) {
     throw new Error("the labels are not a list");
   }
   const gated = humanGatedLabel(tracker);
-  const held = new Set(heldLabels(labels, [...MERGE_HOLD_LABELS, gated]));
+  const listed = mergeHoldLabels(tracker);
+  const held = new Set(heldLabels(labels, [...listed, gated]));
   return [
     held.has(DO_NOT_MERGE) && `#${number} carries the '${DO_NOT_MERGE}' label; the merge queue removes it. Remove the label and re-queue to merge.`,
     held.has(gated) && `#${number} carries '${gated}'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.`,
@@ -1328,6 +1341,10 @@ export function labelHolds(labels, tracker, number) {
       `#${number} carries '${PR_VERIFY_FAILED_LABEL}': pr-verify failed its head, and a pr-verify pass removes the label, at a new commit or at the same head: once a trusted person edits the body, and only trusted people have edited it since the fail, that head is judged again, so a fail on the body or the issues it links needs only the body fixed, no new commit. The merge queue removes it; re-queue it once the label is off.`,
     held.has(OUTSIDE_ACTOR_LABEL) &&
       `#${number} carries '${OUTSIDE_ACTOR_LABEL}': someone outside the organization wrote on it, and only a person removes the label. Re-queue it once the label is off.`,
+    ...listed
+      .slice(MERGE_HOLD_LABELS.length)
+      .filter((label) => held.has(label) && label.toLowerCase() !== gated.toLowerCase())
+      .map((label) => `#${number} carries '${label}', a hold label of the tracker binding (config.merge_hold_labels); the merge queue removes it. Remove the label and re-queue to merge.`),
   ].filter(Boolean);
 }
 
@@ -1358,7 +1375,7 @@ export function queueHolds({ pull, tracker = null, lanes = {} } = {}) {
   return [...labelHolds(pull.labels, tracker, pull.number), switchHold(pull, lanes)].filter(Boolean);
 }
 
-export async function queuedPinHold({ pull, comments, reviews, appId } = {}, github) {
+export async function queuedPinHold({ pull, comments, reviews, appId, pinHolds = false, notes = null } = {}, github) {
   const head = pull?.head?.sha;
   if (!Number.isInteger(pull?.number) || !isSha(head) || !/^[1-9][0-9]*$/.test(String(appId)) || !Array.isArray(comments) || !Array.isArray(reviews)) {
     return null;
@@ -1372,7 +1389,14 @@ export async function queuedPinHold({ pull, comments, reviews, appId } = {}, git
   }
   const held = pinHold(items, head, { unpins: !lanes });
   const people = new Set(reviewed.filter(({ isUser }) => isUser).map(({ userId }) => userId));
-  return held === null || pathLifters(reviewed, people, head).length ? null : `#${pull.number}: ${held}.`;
+  if (held === null || pathLifters(reviewed, people, head).length) {
+    return null;
+  }
+  if (!switchOn(pinHolds)) {
+    notes?.push(pinOffNote(pull.number, held));
+    return null;
+  }
+  return `#${pull.number}: ${held}.`;
 }
 
 function pullAuthor(path) {
@@ -1454,9 +1478,16 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
     if (decision) {
       console.log(`#${number}: ${decision} records the owner's cost decision, which lifts its cost hold.`);
     }
-    const pathHolds = env.PATH_HOLDS !== "false";
+    const pathHolds = switchOn(env.PATH_HOLDS);
+    const pinHolds = switchOn(env.PIN_HOLDS);
+    const verifyLifters = switchOn(env.VERIFY_APPROVAL_LIFT) ? approved : [];
+    const unlifted = (reason) => {
+      if (approved.length && !verifyLifters.length) {
+        console.log(`#${number}: approval lifts are off (merge.verify-approval-lift), so ${approved.join(", ")}'s approval of this head lifts nothing: ${escape(reason)}.`);
+      }
+    };
     const skipped = pathHolds ? null : pathHoldKind(files, holdPaths);
-    if (skipped?.kind === "hold-path") {
+    if (skipped) {
       console.log(`#${number}: path holds are off (merge.diff-check.path-holds), so nothing holds it for this: ${escape(skipped.reason)}.`);
     }
     const held = pathHold(files, holdPaths, pathHolds);
@@ -1491,31 +1522,38 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
       } else if (unverified && records.length === 0 && refused) {
         unverified = `pr-verify's reader refuses this head's pass (${refused})`;
       }
-      const relinked = unverified || approved.length ? null : linkFile ? linkOf(linkFile, body, repo) : "its issue link could not be checked against its verifier pass";
+      const lift = verifyLifters.length ? `, or ${APPROVAL_LIFTS}` : "";
+      const relinked = unverified || verifyLifters.length ? null : linkFile ? linkOf(linkFile, body, repo) : "its issue link could not be checked against its verifier pass";
       if (!unverified && !relinked) {
         console.log(`#${number}: no verifier hold: pr-verify passed this head.`);
-      } else if (!unverified && approved.length === 0) {
-        verifier.push(`${relinked}; pr-verify does not judge this head again, so push a new head for it to judge, after which enable-auto-merge arms it again, or ${APPROVAL_LIFTS}, then re-queue`);
-      } else if (approved.length) {
-        console.log(`#${number}: no verifier hold: ${approved.join(", ")} approved this head, which lifts '${unverified}'.`);
+      } else if (!unverified && verifyLifters.length === 0) {
+        unlifted(relinked);
+        verifier.push(`${relinked}; pr-verify does not judge this head again, so push a new head for it to judge, after which enable-auto-merge arms it again${lift}, then re-queue`);
+      } else if (verifyLifters.length) {
+        console.log(`#${number}: no verifier hold: ${verifyLifters.join(", ")} approved this head, which lifts '${unverified}'.`);
       } else {
-        verifier.push(`${unverified}; wait for pr-verify to pass it, after which enable-auto-merge arms it again, or ${APPROVAL_LIFTS}, then re-queue`);
+        unlifted(unverified);
+        verifier.push(`${unverified}; wait for pr-verify to pass it, after which enable-auto-merge arms it again${lift}, then re-queue`);
       }
       const failed = evidenceHold(evidence, head);
       if (!failed) {
         const { refusal } = evidence;
         console.log(`#${number}: no pr-verify FAIL hold: ${refusal ? `the reader refuses this head only on its pass (${refusal})` : "the reader allows this head"}.`);
-      } else if (approved.length) {
-        console.log(`#${number}: no pr-verify FAIL hold: ${approved.join(", ")} approved this head, which lifts '${escape(failed)}'.`);
+      } else if (verifyLifters.length) {
+        console.log(`#${number}: no pr-verify FAIL hold: ${verifyLifters.join(", ")} approved this head, which lifts '${escape(failed)}'.`);
       } else {
-        verifier.push(`${failed}; push a new head for pr-verify to judge, after which enable-auto-merge arms it again, or ${APPROVAL_LIFTS}, then re-queue`);
+        unlifted(failed);
+        verifier.push(`${failed}; push a new head for pr-verify to judge, after which enable-auto-merge arms it again${lift}, then re-queue`);
       }
     }
     const unpinned = verdictsFile ? pinHold(await withPinEdit(github, items), head) : null;
     if (unpinned && approved.length) {
       console.log(`#${number}: no pin hold: ${approved.join(", ")} approved this head, which lifts '${escape(unpinned)}'.`);
     }
-    const pinHeld = unpinned !== null && approved.length === 0;
+    const pinHeld = unpinned !== null && approved.length === 0 && pinHolds;
+    if (unpinned !== null && approved.length === 0 && !pinHolds) {
+      console.log(pinOffNote(number, unpinned));
+    }
     for (const reason of reasons) {
       console.log(`::error::#${number}: ${escape(reason)}.`);
     }

@@ -87,6 +87,9 @@ export STUB_PULL STUB_ISSUE='' STUB_REVIEWS='' STUB_FILES='[["docs/guide.md"]]'
 export STUB_ACTORS="$ROOT/.github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json"
 export STUB_SAMPLES="$ROOT/scripts/fixtures/verify-pass-out"
 export STUB_CONFIG=$'merge:\n  diff-check:\n    denied-paths: [docs/held/**]\n    path-holds: true'
+LIFT_CONFIG="$STUB_CONFIG"$'\n  verify-approval-lift: true'
+PIN_CONFIG="$STUB_CONFIG"$'\n  pin-hold: true'
+LIFT_OFF="approval lifts are off (merge.verify-approval-lift), so kyle-sexton's approval of this head lifts nothing"
 KYLE_VETO="$(comment kyle User MEMBER 2026-10-23T10:00:00Z 'Please do not merge this yet.')"
 
 STUB_PULL="$(pull 'Closes #1')"
@@ -591,9 +594,13 @@ done
 STUB_EVIDENCE="$(evidence verify:spec-changed)" expect "in the merge queue, a stale pass holds until pr-verify judges the head again" 1 2 "#7: pr-verify's pass on this head is stale (verify:spec-changed)"
 STUB_EVIDENCE="$(evidence verify:untrusted-spec)" expect "in the merge queue, another pass refusal holds with no pass to judge" 1 2 "#7: pr-verify's reader refuses this head's pass (verify:untrusted-spec)"
 STUB_EVIDENCE="$(evidence verify:untrusted-spec)" STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$SHA")]" \
-  expect "in the merge queue, a trusted approval of the head lifts another pass refusal" 0 2 "no verifier hold: kyle-sexton approved this head"
+  expect "in the merge queue, with merge.verify-approval-lift absent, a trusted approval of the head lifts no pass refusal" 1 2 "$LIFT_OFF: pr-verify's reader refuses this head's pass (verify:untrusted-spec)"
+STUB_CONFIG="$LIFT_CONFIG" STUB_EVIDENCE="$(evidence verify:untrusted-spec)" STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$SHA")]" \
+  expect "in the merge queue, with merge.verify-approval-lift true, a trusted approval of the head lifts another pass refusal" 0 2 "no verifier hold: kyle-sexton approved this head"
 STUB_EVIDENCE="$(evidence verify:fail)" STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$SHA")]" \
-  expect "in the merge queue, a trusted approval of the head lifts the reader's FAIL hold" 0 2 "no pr-verify FAIL hold: kyle-sexton approved this head"
+  expect "in the merge queue, with merge.verify-approval-lift absent, a trusted approval of the head lifts no FAIL hold" 1 2 "$LIFT_OFF: pr-verify has not passed this head"
+STUB_CONFIG="$LIFT_CONFIG" STUB_EVIDENCE="$(evidence verify:fail)" STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$SHA")]" \
+  expect "in the merge queue, with merge.verify-approval-lift true, a trusted approval of the head lifts the reader's FAIL hold" 0 2 "no pr-verify FAIL hold: kyle-sexton approved this head"
 STUB_EVIDENCE="$(evidence verify:fail)" STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$OLD")]" \
   expect "in the merge queue, an approval of an earlier head lifts no FAIL hold" 1 2 "pr-verify's reader refuses this head (verify:fail: why)"
 STUB_EVIDENCE="$(jq -nc --arg head "$OLD" '{refusal: null, head: $head}')" expect "in the merge queue, a report for another head holds" 1 2 "its pr-verify FAILs could not be read"
@@ -602,8 +609,8 @@ STUB_READER_RC=1 expect "in the merge queue, a reader that fails fails closed" 1
 for refusal in verify:unreadable verify:too-old; do
   STUB_NO_LISTING=1 STUB_EVIDENCE="$(evidence "$refusal")" \
     expect "in the merge queue, the reader's $refusal before any listing holds" 1 2 "::error title=pr-verify hold::#7: pr-verify's reader refuses this head ($refusal: why)"
-  STUB_NO_LISTING=1 STUB_EVIDENCE="$(evidence "$refusal")" STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$SHA")]" \
-    expect "in the merge queue, a trusted approval of the head lifts the reader's $refusal before any listing" 0 2 "no pr-verify FAIL hold: kyle-sexton approved this head"
+  STUB_CONFIG="$LIFT_CONFIG" STUB_NO_LISTING=1 STUB_EVIDENCE="$(evidence "$refusal")" STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$SHA")]" \
+    expect "in the merge queue, with merge.verify-approval-lift true, a trusted approval of the head lifts the reader's $refusal before any listing" 0 2 "no pr-verify FAIL hold: kyle-sexton approved this head"
 done
 NO_PASS_FILE="::error::the verdict reader left no readable pass file for #7 at $SHA; re-run this run."
 for sent in none '"not json"' ".head = \"$OLD\"" '.verdicts = {}' 'del(.record)'; do
@@ -667,7 +674,8 @@ expect "in the merge queue, a record with no linked issues holds" 1 2 "its verif
 STUB_RECORD='' STUB_NO_RECORD=1
 expect "in the merge queue, a record the reader could not read holds" 1 2 "its verifier pass's record could not be read"
 STUB_NO_RECORD='' STUB_RECORD='.linked_issues[].number = 9' STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$SHA")]"
-expect "in the merge queue, a trusted approval of the head lifts a changed link" 0 2 "#7: no member veto and no hold path."
+expect "in the merge queue, with merge.verify-approval-lift absent, a trusted approval of the head lifts no changed link" 1 2 "$LIFT_OFF: its link changed since pr-verify passed it"
+STUB_CONFIG="$LIFT_CONFIG" expect "in the merge queue, with merge.verify-approval-lift true, a trusted approval of the head lifts a changed link" 0 2 "#7: no member veto and no hold path."
 STUB_RECORD='' STUB_REVIEWS=''
 STUB_ARTIFACTS="{\"pr-verify-7-$SHA-pass-notes\":[11]}"
 expect "in the merge queue, a pass-notes at the head passes" 0 2 "no verifier hold: pr-verify passed this head"
@@ -691,7 +699,8 @@ for bad in 16 17 13; do
   expect "in the merge queue, a pass from run $bad does not hide a pass-notes from a counted run" 0 2 "pr-verify passed this head"
 done
 STUB_ARTIFACTS='{}' STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$SHA")]"
-expect "in the merge queue, a trusted approval of the head lifts a missing pass" 0 2 "no verifier hold: kyle-sexton approved this head"
+expect "in the merge queue, with merge.verify-approval-lift absent, a trusted approval of the head lifts no missing pass" 1 2 "$LIFT_OFF: pr-verify has not passed this head"
+STUB_CONFIG="$LIFT_CONFIG" expect "in the merge queue, with merge.verify-approval-lift true, a trusted approval of the head lifts a missing pass" 0 2 "no verifier hold: kyle-sexton approved this head"
 STUB_REVIEWS="[$(approval kyle-sexton 153232337 APPROVED 2026-10-23T11:00:00Z "$OLD")]"
 expect "in the merge queue, an approval of an earlier head lifts nothing" 1 2 "pr-verify has not passed this head"
 STUB_REVIEWS=''
@@ -850,7 +859,9 @@ expect "in the merge queue, a member's comment saying not to merge does not fail
 STUB_ISSUE='' STUB_FILES='[["docs/held/x.md"]]'
 expect "in the merge queue, a hold path fails the group" 1 2 "it changes docs/held/x.md, a hold path"
 STUB_FILES='[["docs/guide.md"]]'
-STUB_ISSUE="[$(pin "$OLD"),$(unpin "$SHA")]" expect "in the merge queue, the lanes App's own pull request ignores a lanes App unpin and judges its older pin, whose edit time this stub cannot read, so it holds" 1 2 \
+STUB_ISSUE="[$(pin "$OLD"),$(unpin "$SHA")]" expect "in the merge queue, with merge.pin-hold absent, the lanes App's own pull request's older pin holds nothing and says so" 0 2 \
+  "#7: pin holds are off (merge.pin-hold), so nothing holds it for this: the lanes App's newest pin comment was edited, or its edit time did not read"
+STUB_CONFIG="$PIN_CONFIG" STUB_ISSUE="[$(pin "$OLD"),$(unpin "$SHA")]" expect "in the merge queue, with merge.pin-hold true, the lanes App's own pull request ignores a lanes App unpin and judges its older pin, whose edit time this stub cannot read, so it holds" 1 2 \
   "::error::#7: the lanes App's newest pin comment was edited, or its edit time did not read"
 export REF="refs/heads/main"
 expect "a merge-group ref with no pull request fails closed without a call" 1 0 "::error::cannot read a pull request number"

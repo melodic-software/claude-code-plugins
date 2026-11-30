@@ -686,6 +686,10 @@ jobs:
             if git show "$BASE_SHA:docs/conventions/work-items.yaml" >"$dir/work-items.yaml" 2>/dev/null; then
               yq -o=json -I=0 '.tracker' "$dir/work-items.yaml" >"$dir/tracker.json" || echo unreadable >"$dir/tracker.json"
             fi
+            # merge.pin-hold at the base: absent, false or unreadable is off.
+            if git show "$BASE_SHA:docs/conventions/pr-pipeline.yaml" >"$dir/pr-pipeline.yaml" 2>/dev/null; then
+              yq '.merge."pin-hold" // false' "$dir/pr-pipeline.yaml" >"$dir/pin-hold" 2>/dev/null || echo false >"$dir/pin-hold"
+            fi
             echo "ok=true" >>"$GITHUB_OUTPUT"
           else
             echo "::warning::the base commit '$BASE_SHA' could not be read; ci-status judges the holds."
@@ -728,10 +732,12 @@ jobs:
           fi
           tracker=null
           [ ! -s "$RULES/tracker.json" ] || tracker=$(cat "$RULES/tracker.json")
-          jq -n --slurpfile pull "$RUNNER_TEMP/queued-pull.json" --argjson tracker "$tracker" \
+          pin_holds=false
+          [ ! -s "$RULES/pin-hold" ] || pin_holds=$(cat "$RULES/pin-hold")
+          jq -n --slurpfile pull "$RUNNER_TEMP/queued-pull.json" --argjson tracker "$tracker" --arg pinHolds "$pin_holds" \
             --arg appId "${LANES_APP_SENDER_ID:-}" --arg disabled "${LANES_DISABLED:-}" --arg repoDisabled "${LANES_REPO_DISABLED:-}" \
             --argjson discussion "$discussion" --slurpfile comments "$RUNNER_TEMP/queued-comments.jsonl" --slurpfile reviews "$RUNNER_TEMP/queued-reviews.jsonl" \
-            '{pull: $pull[0], tracker: $tracker, lanes: {appId: $appId, disabled: $disabled, repoDisabled: $repoDisabled}}
+            '{pull: $pull[0], tracker: $tracker, pinHolds: $pinHolds, lanes: {appId: $appId, disabled: $disabled, repoDisabled: $repoDisabled}}
               + if $discussion then {comments: $comments, reviews: $reviews} else {} end' \
             >"$RUNNER_TEMP/queue-holds.json" || leave "the reads of #$pr do not parse"
           # A base module without queuedPinHold leaves the pin to ci-status.
@@ -743,7 +749,9 @@ jobs:
             const input = JSON.parse(readFileSync(process.argv[1], "utf8"));
             const github = async (method, path, body) =>
               JSON.parse(execFileSync("gh", ["api", "graphql", "-f", `query=${body.query}`, "-f", `id=${body.variables.id}`], { encoding: "utf8" }));
-            const pin = typeof queuedPinHold === "function" ? await queuedPinHold({ ...input, appId: input.lanes.appId }, github) : null;
+            const notes = [];
+            const pin = typeof queuedPinHold === "function" ? await queuedPinHold({ ...input, appId: input.lanes.appId, notes }, github) : null;
+            for (const note of notes) console.error(note.replaceAll(/[\r\n]/g, " "));
             for (const reason of [...queueHolds(input), pin].filter(Boolean)) console.log(reason.replaceAll(/[\r\n]/g, " "));' \
             "$RUNNER_TEMP/queue-holds.json" "$RULES/merge-holds.mjs") || leave "the base commit's merge-holds.mjs could not judge #$pr"
           if [ -z "$reasons" ]; then
@@ -5529,6 +5537,17 @@ jobs:
             exit 1
           }
           export PATH_HOLDS
+          # merge.pin-hold and merge.verify-approval-lift in the hold config:
+          # absent or false turns each off (merge-holds.mjs switchOn).
+          PIN_HOLDS=$(yq '.merge."pin-hold" // false' "$RUNNER_TEMP/pr-pipeline.yaml") || {
+            echo "::error::cannot read merge.pin-hold from $config in the hold config."
+            exit 1
+          }
+          VERIFY_APPROVAL_LIFT=$(yq '.merge."verify-approval-lift" // false' "$RUNNER_TEMP/pr-pipeline.yaml") || {
+            echo "::error::cannot read merge.verify-approval-lift from $config in the hold config."
+            exit 1
+          }
+          export PIN_HOLDS VERIFY_APPROVAL_LIFT
           # merge.baseline-file in the hold config: the one file the lanes App's
           # pull request may change alone with no pr-verify pass (merge-holds.mjs
           # baselineOnly). Absent or unreadable is empty, which takes none.
