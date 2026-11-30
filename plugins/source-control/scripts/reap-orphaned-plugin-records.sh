@@ -105,16 +105,21 @@ for raw in "${paths[@]}"; do
   esac
   printf '[%s/%s] %s\n' "$index" "$total" "$path"
 
+  parent="$(dirname -- "$path")"
+  top=""
+  if [[ ! -e "$path" && ! -L "$path" && ! -d "$parent" ]]; then
+    top="$parent"
+    while [[ ! -d "$(dirname -- "$top")" ]]; do top="$(dirname -- "$top")"; done
+    if ! mkerr="$(mkdir -p -- "$parent" 2>&1)"; then
+      fail_path "$path" "mkdir parents" "$(one_line "$mkerr")"
+      exit 1
+    fi
+    printf '  mkdir parents: created %s\n' "$top"
+  fi
+
   if ! mkerr="$(mkdir -- "$path" 2>&1)"; then
     detail="$(one_line "$mkerr")"
-    if [[ ! -e "$path" && ! -L "$path" ]]; then
-      parent="$(dirname -- "$path")"
-      if [[ ! -d "$parent" ]]; then
-        detail="$detail (parent directory $parent is missing; see #7461)"
-      fi
-    else
-      detail="$detail (the path exists, so it is not reaped)"
-    fi
+    [[ -e "$path" || -L "$path" ]] && detail="$detail (the path exists, so it is not reaped)"
     fail_path "$path" "mkdir" "$detail"
     exit 1
   fi
@@ -142,6 +147,18 @@ for raw in "${paths[@]}"; do
     exit 1
   fi
   printf '  rmdir: removed\n'
+  if [[ -n "$top" ]]; then
+    dir="$parent"
+    while :; do
+      if ! rmerr="$(rmdir -- "$dir" 2>&1)"; then
+        fail_path "$path" "rmdir parents" "$(one_line "$rmerr")"
+        exit 1
+      fi
+      [[ "$dir" == "$top" ]] && break
+      dir="$(dirname -- "$dir")"
+    done
+    printf '  rmdir parents: removed %s\n' "$top"
+  fi
   printf 'ok: [%s/%s] %s reaped\n' "$index" "$total" "$path"
 done
 

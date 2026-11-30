@@ -977,6 +977,14 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
 
+    if ((records)) &&
+      ! reap_out="$(bash "$scripts/reap-project-plugin-records.sh" --worktree-path "$path" 2>&1)"; then
+      relock "$path"
+      DETAIL["$path"]="its plugin records could not be reaped: $(printf '%s' "$reap_out" | tail -n 1)"
+      emit_record "$path" "$repo" "$branch" "$head" remove reap-failed kept
+      continue
+    fi
+
     gone_path="$path"
     if $on_windows; then
       gone_path="$path.reap-$$"
@@ -1010,7 +1018,7 @@ for repo in "${repo_list[@]}"; do
         printf '  kept branch %s: git refused to delete it\n' "$branch"
     fi
     printf '  removed %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
-    ((records)) && printf '    left %s project/local-scope plugin record(s); reap with reap-orphaned-plugin-records.sh\n' "$records"
+    ((records)) && printf '    reaped its %s project/local-scope plugin record(s)\n' "$records"
     removed=$((removed + 1))
     removed_kib=$((removed_kib + kib))
     emit_record "$path" "$repo" "$branch" "$head" remove landed "$outcome"
@@ -1020,6 +1028,37 @@ for repo in "${repo_list[@]}"; do
   $dry_run || git -C "$repo" worktree prune
   unset cand_branch cand_locked cand_reason cand_head stale_note
 done
+
+stale_records=()
+if [[ -f "$installed_plugins" && -r "$installed_plugins" ]] && command -v jq >/dev/null 2>&1; then
+  record_roots=()
+  for r in "${roots[@]}"; do [[ -d "$r" ]] && record_roots+=("$r"); done
+  for repo in "${repo_list[@]}"; do [[ -d "$repo/.claude/worktrees" ]] && record_roots+=("$repo/.claude/worktrees"); done
+  while IFS=$'\t' read -r p eligible; do
+    p="${p%$'\r'}"
+    [[ -n "$p" && ! -e "$p" && ! -L "$p" ]] || continue
+    under=false
+    for r in "${record_roots[@]}"; do [[ "$p" == "$r"/* ]] && under=true && break; done
+    $under || continue
+    if [[ "${eligible%$'\r'}" == true ]]; then
+      stale_records+=("$p")
+    else
+      printf '  stale plugin records kept for %s: a local-scope record or a plugin not installed at user scope\n' "$p"
+    fi
+  done < <(jq -r '(.plugins // {}) as $p
+    | [$p | to_entries[] | select(any(.value[]; .scope == "user")) | .key] as $user
+    | [$p | to_entries[] | .key as $id | .value[]
+        | select((.scope == "project" or .scope == "local") and (.projectPath | type == "string"))
+        | {path: .projectPath, ok: (.scope == "project" and ($user | index($id)) != null)}]
+    | group_by(.path)[] | [.[0].path, (all(.[]; .ok) | tostring)] | @tsv' "$installed_plugins" 2>/dev/null)
+fi
+if ((${#stale_records[@]})); then
+  if $dry_run; then
+    printf '  would reap stale plugin records for %s path(s)\n' "${#stale_records[@]}"
+  elif ! bash "$scripts/reap-orphaned-plugin-records.sh" "${stale_records[@]}" | sed 's/^/  /'; then
+    failed=$((failed + 1))
+  fi
+fi
 
 stale_work=""
 for repo in "${repo_list[@]}"; do

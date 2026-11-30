@@ -128,13 +128,15 @@ assert_eq "the failing path's directory is left in place" "yes" "$([[ -d "$D" ]]
 assert_eq "the path after the failure was never created" "no" "$([[ -e "$E" ]] && echo yes || echo no)"
 assert_not_contains "no uninstall ran for the path after the failure" "$(cat "$LOG")" "in $E"
 
+G="$ROOT_NATIVE/gone-a/gone-b/child"
+seed_state "$(jq -n --arg g "$G" '[{id:"p@m",scope:"project",projectPath:$g}]')"
 reset_log
-run "$ROOT_NATIVE/no-such-parent/child"
-assert_exit "a missing parent fails" 1 "$RC"
-assert_contains "the missing parent fails at mkdir" "$OUT" "failed at mkdir"
-assert_contains "the message points at #7461" "$OUT" "#7461"
-assert_eq "no reap ran for a missing parent" "" "$(cat "$LOG")"
-assert_eq "mkdir did not create the parent" "no" "$([[ -e "$ROOT_NATIVE/no-such-parent" ]] && echo yes || echo no)"
+run "$G"
+assert_exit "a path whose parents are gone reaps" 0 "$RC"
+assert_eq "the record under missing parents is gone" "0" "$(jq 'length' "$STATE")"
+assert_contains "the reap ran from inside the recreated path" "$(cat "$LOG")" "in $G"
+assert_eq "the created parents are removed afterwards" "no" "$([[ -e "$ROOT_NATIVE/gone-a" ]] && echo yes || echo no)"
+assert_eq "the existing ancestor is kept" "yes" "$([[ -d "$ROOT_NATIVE" ]] && echo yes || echo no)"
 
 F="$ROOT_NATIVE/dead-f"
 seed_state "$(jq -n --arg f "$F" '[{id:"p@m",scope:"project",projectPath:$f}]')"
