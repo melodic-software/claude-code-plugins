@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { bound, fakeActions, recordEntry } from "../lib/lane-binding.fixtures.mjs";
 import { LIMIT_DEFAULTS } from "../work-resolve-issue/limits.mjs";
 import { emptyRecord, parseRecord, serializeRecord } from "./dispatch-record.mjs";
-import { createGitHubApi, DEFERRAL_MARKER, dispatchFeedback, EARLIER_FAIL_READS, EARLIER_FAIL_WINDOW_MS, failureAnnotation, failureOutcome, FAILED_RUN_WINDOW_HOURS, IDLE_OWNER_WINDOW_HOURS, main, NO_ADOPTION, ownerAdoption, reviewRunAt, SWEEP_DECIDE_BUDGET_MS, SWEEP_HEAD_CAP, SWEEP_TICK_CAP, sweepReleased, trustedReviewRun, UNSENT_GRACE_MS } from "./feedback-dispatch.mjs";
+import { createGitHubApi, DEFERRAL_MARKER, dispatchCleared, dispatchFeedback, EARLIER_FAIL_READS, EARLIER_FAIL_WINDOW_MS, failureAnnotation, failureOutcome, FAILED_RUN_WINDOW_HOURS, IDLE_OWNER_WINDOW_HOURS, main, NO_ADOPTION, ownerAdoption, reviewRunAt, SWEEP_DECIDE_BUDGET_MS, SWEEP_HEAD_CAP, SWEEP_TICK_CAP, sweepReleased, trustedReviewRun, UNSENT_GRACE_MS } from "./feedback-dispatch.mjs";
 import { onReviewedHead, threadAuthors } from "./address-feedback.mjs";
 import { budgetedFetch } from "./request-budget.mjs";
 import { verifyReader } from "./verify-cap.mjs";
@@ -3994,4 +3994,40 @@ test("main falls back from a captured bot-rerun review event to a broker-accepte
   assert.deepEqual(noTrustedSibling.calls.dispatch, []);
   assert.equal(readFileSync(output2, "utf8"), "");
   assert.match(lines2.at(-1), /attempt 2.*triggering_actor github-actions\[bot\].*not a broker-accepted review run/);
+});
+
+const OWNER_PULL = pull({ user: { id: KYLE.databaseId, type: "User" } });
+const clearedSummary = (lines, { sha = HEAD, findings = 0, user = ACTIONS_BOT } = {}) => ({
+  user,
+  body: [`<!-- claude-lane-reviewed-head lane=claude-review sha=${sha} -->`, `**claude-review** reviewed \`${sha}\`: read 2 of 2 changed file(s); ${findings} finding(s), 0 as inline comments.`, "", ...lines].join("\n"),
+});
+const clearedLink = (id) => `cleared: https://github.com/${REPOSITORY}/pull/42#discussion_r${id}`;
+const rootThread = (id, isResolved = false) => ({ isResolved, comments: { nodes: [{ databaseId: id, author: ACTIONS_BOT_NODE }], pageInfo: { hasNextPage: false } } });
+const clearedDispatch = (api, overrides = {}) =>
+  dispatchCleared({ api, repository: REPOSITORY, runId: RUN_ID, upstream: api.upstream, appSenderId: APP_ID, trustedHumans: new Set([KYLE.databaseId]), log: () => {}, ...overrides });
+
+test("a review run whose lane clears an open thread on an owner PR sends a cleared-only round on main", async () => {
+  const api = fakeApi({ pulls: OWNER_PULL, comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77)] });
+  assert.deepEqual(await clearedDispatch(api), { number: 42, workflowRunId: "38779200001" });
+  assert.deepEqual(api.calls.dispatch, [{ workflow: "pr-unblock.yml", ref: "refs/heads/main", inputs: { "pr-number": "42", activity: "address-feedback", "dispatcher-run-id": RUN_ID, "cleared-head": HEAD } }]);
+});
+
+test("no cleared-only round without an open thread the lane's own summary at the head clears", async () => {
+  const cases = {
+    "a resolved thread": { comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77, true)] },
+    "another thread": { comments: [clearedSummary([clearedLink(78)])], threads: [rootThread(77)] },
+    "an older head": { comments: [clearedSummary([clearedLink(77)], { sha: OLD_HEAD })], threads: [rootThread(77)] },
+    "a summary with a finding": { comments: [clearedSummary([clearedLink(77)], { findings: 1 })], threads: [rootThread(77)] },
+    "another account's comment": { comments: [clearedSummary([clearedLink(77)], { user: { id: KYLE.databaseId } })], threads: [rootThread(77)] },
+    "a lanes App PR": { pulls: pull({}), comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77)] },
+    "a held PR": { pulls: pull({ user: { id: KYLE.databaseId, type: "User" }, labels: [{ name: "do-not-merge" }] }), comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77)] },
+    "a round still running": { comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77)], workflowRuns: [{ id: 9, status: "in_progress", display_title: TITLE_42 }] },
+  };
+  for (const [name, options] of Object.entries(cases)) {
+    const api = fakeApi({ pulls: OWNER_PULL, ...options });
+    assert.equal(await clearedDispatch(api), null, name);
+    assert.deepEqual(api.calls.dispatch, [], name);
+  }
+  const relay = fakeApi({ pulls: OWNER_PULL, comments: [clearedSummary([clearedLink(77)])], threads: [rootThread(77)], run: { path: ".github/workflows/pr-review-comment-relay.yml" } });
+  assert.equal(await clearedDispatch(relay), null, "an upstream that is not a review run");
 });

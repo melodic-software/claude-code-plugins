@@ -578,10 +578,16 @@ test("pr-unblock.yml: resolve-feedback-threads starts no job on a PR no listed p
       "needs.publish-feedback.result": "success",
       "needs.publish-feedback.outputs.skip-reason": "",
       "needs.address-feedback-select.outputs.person-opened": "true",
+      "needs.address-feedback-select.outputs.cleared-only": "",
       "inputs.upstream-relay": "",
       ...overrides,
     });
   assert.equal(runs(), true, "a person's PR on a review-completion round");
+  const clearedOnly = { "needs.publish-feedback.result": "skipped", "needs.address-feedback-select.outputs.cleared-only": "true" };
+  assert.equal(runs(clearedOnly), true, "a cleared-only round, with publish-feedback skipped");
+  assert.equal(runs({ ...clearedOnly, "needs.address-feedback-select.outputs.person-opened": "false" }), false, "a cleared-only round on a lanes App PR");
+  assert.equal(runs({ ...clearedOnly, "inputs.upstream-relay": "true" }), false, "a cleared-only round marked as a relay");
+  assert.equal(runs({ "needs.publish-feedback.result": "skipped" }), false, "no publish-feedback and no cleared-only");
   assert.equal(runs({ "needs.publish-feedback.outputs.skip-reason": "lane-stopped" }), true, "and on the reply script's own stop");
   assert.equal(runs({ "needs.address-feedback-select.outputs.person-opened": "false" }), false, "a lanes App PR");
   assert.equal(runs({ "needs.address-feedback-select.outputs.person-opened": "" }), false, "an unread author");

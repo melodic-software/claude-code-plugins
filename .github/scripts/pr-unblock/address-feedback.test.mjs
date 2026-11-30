@@ -2187,6 +2187,42 @@ test("main select with a pass head lists the stale fail-note threads for the rep
   await assert.rejects(main(["select"], env("bad-superseded", { VERIFY_SUPERSEDED_HEAD: "main" }), { plan: noPlan, api: api(threads), log: () => {} }), /VERIFY_SUPERSEDED_HEAD/);
 });
 
+test("main select with a cleared head writes no context and sends only resolve-feedback-threads, for a person's PR", async (t) => {
+  const dir = tempDir("address-feedback-");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const actors = join(dir, "actors.json");
+  writeFileSync(actors, JSON.stringify({ actors: [{ id: HUMAN, login: "kyle-sexton", kind: "human" }] }));
+  const pullFile = join(dir, "pull.json");
+  writeFileSync(pullFile, JSON.stringify({ number: 42, head: { sha: HEAD }, user: { id: HUMAN, type: "User" } }));
+  const env = (name, extra = {}) => ({
+    GITHUB_TOKEN: "t",
+    GITHUB_REPOSITORY: "o/r",
+    GITHUB_OUTPUT: join(dir, `${name}.out`),
+    PR_NUMBER: "42",
+    HEAD_SHA: HEAD,
+    APP_SENDER_ID: String(APP),
+    THREAD_FILE: join(dir, `${name}.json`),
+    RUN_FILE: join(dir, `${name}.run.json`),
+    TRUSTED_ACTORS: actors,
+    PULL_FILE: pullFile,
+    CLEARED_HEAD: HEAD,
+    DISPATCHER_RUN_ID: "5000",
+    ...extra,
+  });
+  const untouched = { listThreads: async () => assert.fail("a cleared-only select reads no thread") };
+  const out = (name) => (existsSync(join(dir, `${name}.out`)) ? readFileSync(join(dir, `${name}.out`), "utf8") : "");
+  await main(["select"], env("cleared"), { plan: noPlan, api: untouched, log: () => {} });
+  assert.equal(out("cleared"), "cleared-only=true\nperson-opened=true\n");
+  assert.equal(existsSync(join(dir, "cleared.json")), false);
+  await main(["select"], env("lane", { PULL_FILE: "" }), { plan: noPlan, api: untouched, log: () => {} });
+  assert.equal(out("lane"), "cleared-only=true\nperson-opened=false\n");
+  await main(["select"], env("moved", { CLEARED_HEAD: "c".repeat(40) }), { plan: noPlan, api: untouched, log: () => {} });
+  assert.equal(out("moved"), "");
+  await assert.rejects(main(["select"], env("human", { DISPATCHER_RUN_ID: "" }), { plan: noPlan, api: untouched, log: () => {} }), /dispatcher/);
+  await assert.rejects(main(["select"], env("bad", { CLEARED_HEAD: "main" }), { plan: noPlan, api: untouched, log: () => {} }), /CLEARED_HEAD/);
+  await assert.rejects(main(["select"], env("both", { VERIFY_PASS_HEAD: HEAD }), { plan: noPlan, api: untouched, log: () => {} }), /CLEARED_HEAD/);
+});
+
 async function passOnlyWithoutStale(t, api) {
   const dir = tempDir("address-feedback-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
