@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.6.6] - 2026-11-30
+
+### Changed
+
+- The merge guard no longer lets a trusted person's approval of the head lift a pr-verify FAIL unless the repository's `docs/conventions/pr-pipeline.yaml` sets `merge.verify-approval-lift: true`. While it is off, the refusal names the approval that would have lifted the FAIL.
+
 ## [5.6.5] - 2026-11-29
 
 ### Changed
