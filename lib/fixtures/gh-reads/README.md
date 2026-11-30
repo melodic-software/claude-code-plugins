@@ -1,8 +1,9 @@
 # gh-reads fixtures
 
 Real gh 2.106.0 answers that `lib/gh-reads.test.sh` replays. Each `.txt` is one `gh api -i` answer
-with headers cut to the ones gh-reads reads; each `.out` is gh's own stdout. All were read-only
-probes of the public `octocat/Hello-World` repository, which has three branches.
+with headers cut to the ones gh-reads reads. Each `.out` is gh's own stdout plus a final newline,
+which gh does not print; the test compares without trailing newlines. All were read-only probes of
+the public `octocat/Hello-World` repository, which has three branches.
 
 | Fixture | Probe |
 |---|---|
