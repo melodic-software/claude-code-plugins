@@ -14,7 +14,7 @@ import { answeredIds, anyListed, askedComments, fixRequesters, humanGatedLabelFr
 
 export { NO_ADOPTION, ownerAdoption, ownerAuthored };
 import { commentItems, gateSource, listLabelEvents, prHold, reviewReader } from "./gate-source.mjs";
-import { emptyRecord, isHandled, markHandled, readRecord, RUN_ID, startOf, writeRecord } from "./dispatch-record.mjs";
+import { emptyRecord, isHandled, markHandled, readRecord, RUN_ID, sendDispatch, startOf, writeRecord } from "./dispatch-record.mjs";
 import { anyHandles, KILL_SWITCH_STOP, LANE_STOP, laneStop, limitResetsAt, permanentlyHandles, staleStopHold, SWEEP_HEAD_CAP } from "./limit-stop.mjs";
 import { laneRecordStore } from "./lane-record-cache.mjs";
 import { clearable, clearedRoots, laneClearedFrom } from "./resolve-threads.mjs";
@@ -477,37 +477,26 @@ export async function dispatchFeedback({
   if (noThread && earlierFail.length === 0) {
     return skip(`#${number} has no unresolved review thread`);
   }
-  const request = {
-    workflow: settings.workflow,
-    ref: `refs/heads/${settings.base}`,
-    inputs: {
-      "pr-number": String(number),
-      activity: settings.activity,
-      "dispatcher-run-id": String(runId),
-      ...(passOnly ? { "verify-pass-head": head } : {}),
-      ...(passOnly && supersededAtHead === true ? { "verify-superseded-head": head } : {}),
-      ...(earlierFail.length > 0 ? { "verify-earlier-fail-heads": earlierFail.join(" ") } : {}),
-      ...(relayed ? { "upstream-relay": "true" } : {}),
-    },
+  const inputs = {
+    "pr-number": String(number),
+    activity: settings.activity,
+    "dispatcher-run-id": String(runId),
+    ...(passOnly ? { "verify-pass-head": head } : {}),
+    ...(passOnly && supersededAtHead === true ? { "verify-superseded-head": head } : {}),
+    ...(earlierFail.length > 0 ? { "verify-earlier-fail-heads": earlierFail.join(" ") } : {}),
+    ...(relayed ? { "upstream-relay": "true" } : {}),
   };
   const send = async () => {
-    let workflowRunId;
-    try {
-      ({ workflowRunId } = await api.dispatchWorkflow(request));
-    } catch (error) {
-      if (!connectionLost(error)) {
-        throw error;
-      }
-      const started = (await api.listRecentRuns(settings.workflow, isoSeconds(now - 60_000))).find((run) => holds(run, number));
-      log(`::warning::#${number}: the ${settings.workflow} dispatch got no answer (${errorLabel(error)}); ${started ? `run ${started.id} for it is listed, so it is not sent again` : "sending it once more"}`);
-      ({ workflowRunId } = started ? { workflowRunId: started.id } : await api.dispatchWorkflow(request));
-    }
-    const id = String(workflowRunId);
-    if (!RUN_ID.test(id)) {
-      throw new Error(`#${number}: dispatch returned no valid workflow_run_id`);
-    }
+    const id = await sendDispatch(api, log, {
+      workflow: settings.workflow,
+      base: settings.base,
+      node: { number, headRefOid: head },
+      inputs,
+      note: () => `, upstream run ${upstreamRunId}`,
+      findStarted: async () => (await api.listRecentRuns(settings.workflow, isoSeconds(now - 60_000))).find((run) => holds(run, number)),
+      throws: true,
+    });
     record.dispatched.set(head, { number, runId: id });
-    log(`dispatched #${number} head ${head} upstream run ${upstreamRunId} workflow_run_id=${id}`);
     return { number, workflowRunId: id };
   };
   return defer ? { number, send } : send();
@@ -560,16 +549,15 @@ export async function dispatchCleared({ api, repository, runId, upstream, appSen
     log(`skip: #${number}: ${settings.workflow} run ${active.id} for ${settings.activity} is not done yet; it resolves the cleared threads`);
     return null;
   }
-  const { workflowRunId } = await api.dispatchWorkflow({
+  const id = await sendDispatch(api, log, {
     workflow: settings.workflow,
-    ref: `refs/heads/${settings.base}`,
+    base: settings.base,
+    node: { number, headRefOid: head },
     inputs: { "pr-number": String(number), activity: settings.activity, "dispatcher-run-id": String(runId), "cleared-head": head },
+    note: () => `, to resolve ${open.length} cleared thread(s), upstream run ${upstream.id}`,
+    findStarted: activeRun(api, settings, number),
+    throws: true,
   });
-  const id = String(workflowRunId);
-  if (!RUN_ID.test(id)) {
-    throw new Error(`#${number}: dispatch returned no valid workflow_run_id`);
-  }
-  log(`dispatched #${number} head ${head} to resolve ${open.length} cleared thread(s), upstream run ${upstream.id} workflow_run_id=${id}`);
   return { number, workflowRunId: id };
 }
 
@@ -582,8 +570,10 @@ export const earlierFailNoted = (threads, head) =>
     return first?.author?.databaseId === MARKER_AUTHOR_ID && String(first.body ?? "").split("\n")[0].replace(/\r$/, "") === VERIFY_NOTE_MARKER && first.pullRequestReview?.commit?.oid !== head;
   });
 
-const LOST_CONNECTION = new Set(["ECONNRESET", "UND_ERR_SOCKET"]);
-const connectionLost = (error) => error?.name === "TypeError" && error.message === "fetch failed" && LOST_CONNECTION.has(error.cause?.code);
+const activeRun = (api, settings, number, now = Date.now()) => async () =>
+  (await api.listRecentRuns(settings.workflow, isoSeconds(now - 60_000))).find(
+    (run) => run.status !== "completed" && isPrUnblockTitle(run.display_title, settings.activity, number),
+  );
 
 export const SWEEP_TICK_CAP = 5;
 /**
@@ -777,16 +767,15 @@ async function sweepStale({ api, pull, repository, appSenderId, log, settings, r
     return null;
   }
   const send = async () => {
-    const { workflowRunId } = await api.dispatchWorkflow({
+    const id = await sendDispatch(api, log, {
       workflow: settings.workflow,
-      ref: `refs/heads/${settings.base}`,
+      base: settings.base,
+      node: { number, headRefOid: head },
       inputs: { "pr-number": String(number), activity: settings.activity, "dispatcher-run-id": String(rest.runId) },
+      note: () => `, to clear a stop with no thread left, upstream run ${upstream.id}`,
+      findStarted: activeRun(api, settings, number, rest.now ?? Date.now()),
+      throws: true,
     });
-    const id = String(workflowRunId);
-    if (!RUN_ID.test(id)) {
-      throw new Error(`#${number}: dispatch returned no valid workflow_run_id`);
-    }
-    log(`dispatched #${number} head ${head} to clear a stop with no thread left, upstream run ${upstream.id} workflow_run_id=${id}`);
     return { number, workflowRunId: id, upstreamRunId: upstream.id };
   };
   return rest.defer ? { number, send, upstreamRunId: upstream.id } : send();
