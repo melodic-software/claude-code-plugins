@@ -1,10 +1,15 @@
 {
-  "ignores": [
-    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
-    // https://code.claude.com/docs/en/plugin-evals
-    "au-checkable-rule-hands-to-codify/prompt.md",
-    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
-    // https://code.claude.com/docs/en/plugin-evals
-    "ra-mechanism-finding-hands-to-codify/prompt.md"
-  ]
+  "config": {
+    "MD033": {
+      "allowed_elements": [
+        "details",
+        "summary",
+        // reader: placeholder elements in eval prompts the agent under test reads verbatim; wrapping them changes the case:
+        // https://code.claude.com/docs/en/plugin-evals
+        "one",
+        "the"
+      ],
+      "table_allowed_elements": ["br"]
+    }
+  }
 }
