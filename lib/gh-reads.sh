@@ -3,9 +3,10 @@
 # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
 # The cool-down file contract is docs/adr/0143-share-one-cool-down-rule-and-file-contract-for-agent-side-github-reads.md.
 # shellcheck disable=SC2292 # [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
-[ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record) exit 0 ;; *) exec gh "$@" ;; esac }
+[ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --budget) exit 0 ;; *) exec gh "$@" ;; esac }
 set -u
 
+reads_version=3
 default_s=900 search_s=61 cap_s=3600 max_reset=999999999999
 all_pools='core graphql search code_search'
 
@@ -173,10 +174,18 @@ case ${1:-} in
     mode=record
     shift
     ;;
+  --budget)
+    mode=budget b_res=core
+    shift
+    [[ -n ${1:-} && $1 != --host ]] && b_res=$1 && shift
+    [[ ${1:-} == --host && -n ${2:-} ]] && GH_HOST=$2 && shift 2
+    [[ $# == 0 && $b_res =~ ^[a-z_]+$ ]] || { echo 'usage: gh-reads.sh --budget [resource] [--host H]' >&2 && exit 2; }
+    ;;
   *) ;;
 esac
 classify "$@"
 [[ $mode == run ]] && ! ((read)) && exec gh "$@"
+[[ $mode == budget ]] && read=1
 umask 077
 
 host=${GH_HOST:-github.com} hv=''
@@ -206,7 +215,7 @@ st=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}
 [[ -n $st ]] || bail "$@"
 st=$st/source-control
 mkdir -p "$st" 2>/dev/null && [[ -w $st ]] || bail "$@"
-log=$st/gh-calls.log cache=$st/gh-etag
+log=$st/gh-calls.log v1=$st/gh-calls.v1.log cache=$st/gh-etag
 tag=${GHX_TAG:-untagged}
 tag=${tag//[[:space:]]/_}
 if command -v sha1sum >/dev/null 2>&1; then
@@ -214,15 +223,37 @@ if command -v sha1sum >/dev/null 2>&1; then
 elif command -v shasum >/dev/null 2>&1; then
   key() { shasum -a 1 | cut -c1-40; }
 else key() { return 1; }; fi
-sfx=''
+sfx='' tk=-
 [[ $host == github.com ]] || sfx+=-$host
 tok="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-[[ -n $tok ]] && { k=$(printf '%s' "$tok" | key) && sfx+=-${k:0:12} || sfx+=-env; }
+if [[ -n $tok ]]; then
+  if k=$(printf '%s' "$tok" | key); then tk=${k:0:12}; else tk='env'; fi
+  sfx+=-$tk
+fi
 unset tok k
 
+if [[ $mode == budget ]]; then
+  now=$(date -u +%s)
+  awk -F'\t' -v h="$host" -v t="$tk" -v r="$b_res" -v now="$now" '
+    $1 !~ /^#/ && $12 == h && $13 == t && $7 == r && $8 ~ /^[0-9]+$/ {rem = $8; rst = $9; at = $1}
+    END {
+      if (rem == "") printf "%s remaining=unknown (no logged answer for %s %s)\n", r, h, t
+      else if (rst ~ /^[0-9]+$/ && rst + 0 <= now + 0) printf "%s remaining=unknown (window reset at %s; last %s at %s)\n", r, rst, rem, at
+      else printf "%s remaining=%s reset=%s at=%s\n", r, rem, rst, at
+    }' "$v1" 2>/dev/null || printf '%s remaining=unknown (no call log)\n' "$b_res"
+  exit 0
+fi
+
 logline() {
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$tag" "$kind" "${ep//[[:space:]]/ }" \
-    "$1" "$2" "${3:--}" "${4:--}" "${5:--}" "$6" >>"$log"
+  local -a f
+  local t e=${ep//[[:space:]]/ } i
+  t=$(date -u +%FT%TZ)
+  f=("$t" "$tag" "$kind" "$e" "$1" "$2" "${3:--}" "${4:--}" "${5:--}" "${6:--}")
+  [[ -s $v1 ]] || printf '#gh-calls v1\n' >>"$v1"
+  i=$(printf '%s\t' "${f[@]}" "$7" "$host")
+  printf '%s%s\n' "$i" "$tk" >>"$v1"
+  i=$(printf '%s\t' "${f[@]}")
+  printf '%s\n' "${i%$'\t'}" >>"$log"
 }
 
 now=$(date -u +%s)
@@ -244,7 +275,7 @@ for f in "${files[@]}"; do
   fi
 done
 if [[ -n $bad ]] || ((held > now)); then
-  logline cooldown-skip - - - - 0
+  logline cooldown-skip - - - - - 0
   if [[ -n $bad ]]; then
     printf 'gh-reads: GitHub rate limit cool-down file %s does not read as "<epoch> <tag>"; not called until it is fixed, removed or %ss old\n' "$bad" "$cap_s" >&2
   else
@@ -301,7 +332,7 @@ if [[ $mode == record ]]; then
   settle "$in_rc" "$ef"
   s=${status:-$( ((in_rc == 0)) && echo ok || echo "rc$in_rc")}
   ((latched && in_rc != 0)) && s+=$( ((server)) && echo -server-error || echo -ratelimited)
-  logline "$s" - "$res" "$used" "$reset" -
+  logline "$s" - "$res" "$remaining" "$reset" "$used" -
   exit 0
 fi
 
@@ -317,6 +348,17 @@ if [[ -z $(find "$st/.upkeep" -mmin -60 2>/dev/null) ]]; then
     fi
   fi
   [[ -f $log ]] && (($(wc -l <"$log") > 20000)) && tail -n 10000 "$log" >"$log.tmp$$" && mv "$log.tmp$$" "$log"
+  [[ -f $v1 ]] && (($(wc -l <"$v1") > 20000)) && { printf '#gh-calls v1\n' && tail -n 10000 "$v1"; } >"$v1.tmp$$" && mv "$v1.tmp$$" "$v1"
+  self=${BASH_SOURCE[0]%/*}
+  [[ $self == "${BASH_SOURCE[0]}" ]] && self=.
+  self=$(cd "$self" 2>/dev/null && pwd)/${BASH_SOURCE[0]##*/}
+  rec=''
+  { IFS= read -r rec <"$st/gh-reads.path"; } 2>/dev/null
+  rv=$(grep -m1 -oE '^reads_version=[0-9]+' "$rec" 2>/dev/null)
+  rv=${rv#reads_version=}
+  if [[ $rec != "$self" ]] && ((${rv:-0} < reads_version)); then
+    printf '%s\n' "$self" >"$st/gh-reads.path.tmp$$" && mv -f "$st/gh-reads.path.tmp$$" "$st/gh-reads.path"
+  fi
 fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-reads.XXXXXX") || exec gh "$@"
@@ -365,5 +407,5 @@ if [[ -z $status ]]; then
   if ((rc == 0)); then status=ok; else status=rc$rc; fi
 fi
 ((latched && rc != 0)) && status+=$( ((server)) && echo -server-error || echo -ratelimited)
-logline "$status" "$hit" "$res" "$used" "$reset" "$ms"
+logline "$status" "$hit" "$res" "$remaining" "$reset" "$used" "$ms"
 exit "$rc"
