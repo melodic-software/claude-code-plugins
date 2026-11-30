@@ -1830,6 +1830,11 @@ class RecordLift(unittest.TestCase):
     a referencing merge holding that content (or, when nothing was deleted, a
     green canary run there). Until then it holds."""
 
+    def setUp(self) -> None:
+        patcher = mock.patch.object(policy, "pin_holds", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def fake(self, body: str, lift: dict[str, Any], tip: str = FIX_MERGE) -> GhFake:
         gh = demotion_fake(self, body=body, state="OPEN", timelineItems={"nodes": []})
         gh.graphql["PolicyRecordLift"] = lift
@@ -1936,21 +1941,18 @@ class RecordLift(unittest.TestCase):
         self.fake(READ_BACK_BODY, lift_answer(pull=own))
         self.lifted(read_demotion(), "2026-10-12T10:00:00Z")
 
-    def test_with_pin_holds_off_a_read_back_record_lifts_with_no_pin(self) -> None:
+    def test_a_read_back_record_follows_the_pin_hold(self) -> None:
         own = merged_pull(5, [pin("9" * 40)], mergeCommit={"oid": "b" * 40})
-        self.fake(READ_BACK_BODY, lift_answer(pull=own))
-        self.assertTrue(read_demotion().active)
-        self.fake(READ_BACK_BODY, lift_answer(pull=own))
-        self.lifted(
-            policy.read_demotion(
-                REPO,
-                agent_identity=IDENTITY,
-                permission=HUMANS,
-                now=NOW,
-                pin_hold=False,
-            ),
-            "2026-10-12T10:00:00Z",
-        )
+        for held in (True, False):
+            with self.subTest(pin_hold=held):
+                self.fake(READ_BACK_BODY, lift_answer(pull=own))
+                with mock.patch.object(policy, "pin_holds", return_value=held) as read:
+                    result = read_demotion()
+                read.assert_called_once_with(REPO)
+                if held:
+                    self.assertTrue(result.active)
+                else:
+                    self.lifted(result, "2026-10-12T10:00:00Z")
 
     def test_a_read_back_record_lifts_on_a_rung_pin(self) -> None:
         for rung in ("C2", "C3"):

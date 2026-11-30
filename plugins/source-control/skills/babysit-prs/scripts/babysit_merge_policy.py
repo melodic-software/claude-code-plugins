@@ -2037,7 +2037,7 @@ class _GreenMain:
         self.carried: dict[str, str] = {}
         self.proven: dict[str, str] = {}
         self.first_listed: datetime | None = None
-        self.pin_hold: bool | Callable[[], bool] = True
+        self.pin_hold: bool | Callable[[], bool] = partial(pin_holds, f"{owner}/{name}")
 
     def holds_pins(self) -> bool:
         """`merge.pin-hold` for the read-back records, read once when a
@@ -2708,7 +2708,6 @@ def read_demotion(
     self_logins: Collection[str] = frozenset(),
     permission: Permission | None = None,
     now: datetime | None = None,
-    pin_hold: bool | Callable[[], bool] = True,
 ) -> Demotion:
     """Whether a demotion record holds the rung off.
 
@@ -2742,7 +2741,6 @@ def read_demotion(
     held: Demotion | None = None
     held_since: datetime | None = None
     green = _GreenMain(owner, name)
-    green.pin_hold = pin_hold
     green.carried = _carried_recoveries(repo)
     clock = now or datetime.now(UTC)
     complete = False
@@ -8093,11 +8091,7 @@ def assess(
             head = base_tip(owner, name, default)
         except PolicyReadError:
             pass
-    demotion = (
-        reuse.demotion
-        if reuse
-        else read_demotion(repo, **readers, pin_hold=config.pin_hold)
-    )
+    demotion = reuse.demotion if reuse else read_demotion(repo, **readers)
     details["demotion"] = {
         "active": demotion.active,
         "reason": demotion.reason,
@@ -8392,7 +8386,6 @@ def _read_demotion_as(
         agent_identity=identity,
         self_logins=self_logins,
         permission=permission_reader(repo),
-        pin_hold=partial(pin_holds, repo),
     )
 
 

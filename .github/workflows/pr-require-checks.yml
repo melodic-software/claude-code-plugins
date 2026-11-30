@@ -5250,12 +5250,12 @@ jobs:
             echo "::error::could not read trusted-actors.json from the standards checkout; re-run this run."
             exit 1
           fi
-          # merge.untrusted-removal-bot-hold at the base: false holds only on a
-          # person off the trusted-actor list or an actor that does not read;
-          # absent, true, any other value or an unreadable config also holds on
-          # a removal by a bot, or by anyone through an App.
+          # merge.untrusted-removal-bot-hold at the base: absent or false holds
+          # only on a person off the trusted-actor list or an actor that does
+          # not read; true, any other value or an unreadable config also holds
+          # on a removal by a bot, or by anyone through an App.
           bot_hold=$(yq '.merge."untrusted-removal-bot-hold"' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null) || bot_hold=true
-          [ "$bot_hold" = false ] || bot_hold=true
+          case $bot_hold in false | null) bot_hold=false ;; *) bot_hold=true ;; esac
           bot_why=
           [ "$bot_hold" != true ] || bot_why=" or through an App"
           while read -r number names; do

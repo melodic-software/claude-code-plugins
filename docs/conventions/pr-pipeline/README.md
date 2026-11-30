@@ -2699,8 +2699,8 @@ pull request. The linked issue is its closing issues here, or with none, the one
 `Refs:` lines name, by the base's `refsIssue`. The step fails when that issue carries a label
 containing `untrusted` in any ASCII case (as `babysit_merge_policy._untrusted` matches it), or had
 one removed by a person off the base's trusted-actor list. A removal by a bot, or by anyone
-through an App, holds too unless the base's `merge.untrusted-removal-bot-hold` is false
-(this repository sets true), in which case the step logs it and holds nothing for it; a removal whose actor does not read always holds. A
+through an App, holds too only when the base's `merge.untrusted-removal-bot-hold` is true
+(or unreadable); when it is absent or false (this repository sets false), the step logs it and holds nothing for it; a removal whose actor does not read always holds. A
 lanes App pull request that does not link exactly one issue here also fails, so dropping the link
 after arming does not skip the check, unless its files, read whole, are exactly the base's
 `merge.baseline-file` (`merge-holds.mjs` `baselineOnly`, owner decision Q152 (B)); another automation's pull

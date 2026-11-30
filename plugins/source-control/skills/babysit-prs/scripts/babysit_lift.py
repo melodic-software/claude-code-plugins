@@ -128,7 +128,6 @@ def close_lifted(repo: str, identity: str | None) -> int:
         permission=policy.permission_reader(repo),
     )
     green = policy._GreenMain(owner, name)
-    green.pin_hold = partial(policy.pin_holds, repo)
     label = postmerge._role_label(owner, name)
     closed = 0
     seen: set[int] = set()

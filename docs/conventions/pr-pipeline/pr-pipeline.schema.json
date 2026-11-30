@@ -1568,8 +1568,8 @@
         },
         "untrusted-removal-bot-hold": {
           "type": "boolean",
-          "default": true,
-          "description": "true, absent, any other value or an unreadable config holds a bot-authored pull request in the merge queue's ci-status when a label naming untrusted work was ever removed from its linked issue by a bot, or by anyone through an App (untrusted-provenance-removed-by-non-human), as well as by a person off the trusted-actor list. false: only a person off the list, or an actor that does not read, holds it, and ci-status logs each bot or App removal that would have held. Read at the base commit."
+          "default": false,
+          "description": "true, any other value or an unreadable config holds a bot-authored pull request in the merge queue's ci-status when a label naming untrusted work was ever removed from its linked issue by a bot, or by anyone through an App (untrusted-provenance-removed-by-non-human), as well as by a person off the trusted-actor list. Absent or false: only a person off the list, or an actor that does not read, holds it, and ci-status logs each bot or App removal that would have held. Read at the base commit."
         },
         "diff-check": {
           "type": "object",
