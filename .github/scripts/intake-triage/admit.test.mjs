@@ -19,10 +19,10 @@ import { tempDir } from "../../../lib/test-tmp.mjs";
 import { HUMAN_ID, STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
 import { statusEvents, statusReader, syntheticFrom } from "../../actions/resolve-config/read-status.mjs";
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
-import { ADMISSION_STATUS_READS, ADMIT_MARKER, AGENT_READY, confirmedOnly, DEFERRED, DEFERRED_AHEAD_READS, PAID_EVAL, deferredAhead, refineDue, RACE_WINDOW_MS, UNTRUSTED as UNTRUSTED_CLASS, admissionFacts, admissionSettled, admissionsAhead, admissionsSince, admit, authorAdmitted, chargeEditsOf, chargeHits, closedByTrusted, chargePattern, decide, deferralLapsed, doneReason, finishedParent, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING, loadRules, mergedRefsAfter, mergedRefsReader, noteUnrunnable, openPullsNaming, readSchedule, refsNames, reportCleared, judgedSince, refusalText, retriageText, revisionWraps, roomDeferred, titleWraps, unrunnableCriteria, unrunnableRulesOf, issueUnrunnableRules, untrustedHold, workCharges } from "./admit.mjs";
+import { ADMISSION_STATUS_READS, ADMIT_MARKER, AGENT_READY, confirmedOnly, DEFERRED, DEFERRED_AHEAD_READS, PAID_EVAL, deferredAhead, elaborateDue, RACE_WINDOW_MS, UNTRUSTED as UNTRUSTED_CLASS, admissionFacts, admissionSettled, admissionsAhead, admissionsSince, admit, authorAdmitted, chargeEditsOf, chargeHits, closedByTrusted, chargePattern, decide, deferralLapsed, doneReason, finishedParent, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING, loadRules, mergedRefsAfter, mergedRefsReader, noteUnrunnable, openPullsNaming, readSchedule, refsNames, reportCleared, judgedSince, refusalText, retriageText, revisionWraps, roomDeferred, titleWraps, unrunnableCriteria, unrunnableRulesOf, issueUnrunnableRules, untrustedHold, workCharges } from "./admit.mjs";
 import { readRouting } from "../../actions/check-born-triaged/check-born-triaged.mjs";
 import { TRACKER_BINDING_PATH } from "../pr-merge/merge-holds.mjs";
-import { agentDecisionBody, REFINE_MARKER, render, sizeSplitPending, validateOutput } from "./refine.mjs";
+import { agentDecisionBody, REFINE_MARKER, render, sizeSplitPending, validateOutput } from "./elaborate.mjs";
 import { AGENT_DECIDED, agentDecision, AGENT_UNSETTLED, noTrustedSpec } from "./admit.mjs";
 import { checkRun, VERDICT_MARKER } from "./apply-verdict.mjs";
 import { main as checkBlockers } from "../work-resolve-issue/check-blockers.mjs";
@@ -541,10 +541,10 @@ describe("decide", () => {
     });
   }
 
-  describe("intake's split refinement", () => {
+  describe("intake's split elaboration", () => {
     const issue = issueOf({ body: CANARY });
     const SPLIT = { exact: true, outcome: "Line 9 says 27 checks.", criteria: [], dependencies: [], related: [], questions: [], sources: [], split: [2], external: { state: "none", repo: "", class: "", what: "" } };
-    const splitRefinement = (body = CANARY, items = [2], extra = {}) => {
+    const splitElaboration = (body = CANARY, items = [2], extra = {}) => {
       const output = validateOutput({ ...SPLIT, split: items }, new Set(), { count: 3, items: items.map((n) => ({ n })) });
       return written(APP_ACTOR, { body: render(output, { body, checks: ["- [ ] a check"], retriage: true }), ...extra });
     };
@@ -556,23 +556,23 @@ describe("decide", () => {
       assert.match(result.reasons.join("; "), /item 2 \(a run on a host the lane is not/);
     };
 
-    test("admits the human's untouched body once the refinement lists the item a person runs", () => {
-      const spec = humanSpec(issue, [splitRefinement()]);
+    test("admits the human's untouched body once the elaboration lists the item a person runs", () => {
+      const spec = humanSpec(issue, [splitElaboration()]);
       assert.deepEqual(decide(facts({ issue, spec })), { verdict: "admit", reasons: [] });
       assert.equal(spec.body, CANARY, "the body is as its author wrote it");
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"]), [2]);
     });
 
     test("refuses the item again, parked, when the record does not stand", () => {
-      refused(humanSpec(issue, [splitRefinement(`${CANARY}\n- [ ] Added since.`)]));
-      refused(humanSpec(issue, [splitRefinement(undefined, undefined, { editor: APP_ACTOR })]));
-      refused(humanSpec(issue, [splitRefinement(), written(APP_ACTOR, { body: `${REFINE_MARKER}\n${bodyVersion(CANARY)}\nA newer one.` })]));
-      refused(humanSpec(issue, [written(USER(OUTSIDER), { body: splitRefinement().body })]));
+      refused(humanSpec(issue, [splitElaboration(`${CANARY}\n- [ ] Added since.`)]));
+      refused(humanSpec(issue, [splitElaboration(undefined, undefined, { editor: APP_ACTOR })]));
+      refused(humanSpec(issue, [splitElaboration(), written(APP_ACTOR, { body: `${REFINE_MARKER}\n${bodyVersion(CANARY)}\nA newer one.` })]));
+      refused(humanSpec(issue, [written(USER(OUTSIDER), { body: splitElaboration().body })]));
     });
 
     test("never drops a runnable criterion: the items must be exactly the ones the lane cannot perform", () => {
       for (const items of [[1], [2, 3], [1, 2]]) {
-        const result = decide(facts({ issue, spec: humanSpec(issue, [splitRefinement(undefined, items)]) }));
+        const result = decide(facts({ issue, spec: humanSpec(issue, [splitElaboration(undefined, items)]) }));
         assert.equal(result.verdict, "refuse", `items ${items}`);
         assert.equal(result.hold, undefined);
       }
@@ -581,7 +581,7 @@ describe("decide", () => {
     });
 
     test("a body another account last edited stays untrusted, the record with it", () => {
-      const spec = { ...written(USER(HUMAN), { body: CANARY, editor: APP_ACTOR }), comments: [splitRefinement()] };
+      const spec = { ...written(USER(HUMAN), { body: CANARY, editor: APP_ACTOR }), comments: [splitElaboration()] };
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"]), []);
       const result = decide(facts({ issue, spec }));
       assert.equal(result.verdict, "refuse");
@@ -589,19 +589,19 @@ describe("decide", () => {
     });
 
     test("a size split leaves the item a person runs out of its parts", () => {
-      const { lines } = splitTaskLines(humanSpec(issue, [splitRefinement()]), humans, RULES["task-list"], APP, HOSTS);
+      const { lines } = splitTaskLines(humanSpec(issue, [splitElaboration()]), humans, RULES["task-list"], APP, HOSTS);
       assert.deepEqual(lines, [CANARY.split("\n")[2], CANARY.split("\n")[4]]);
     });
 
     test("a size split keeps every item the lane can perform, whatever the record names", () => {
       const all = CANARY.split("\n").filter((row) => row.startsWith("- [ ]"));
       for (const items of [[1], [1, 2], [2, 3]]) {
-        const { lines } = splitTaskLines(humanSpec(issue, [splitRefinement(undefined, items)]), humans, RULES["task-list"], APP, HOSTS);
+        const { lines } = splitTaskLines(humanSpec(issue, [splitElaboration(undefined, items)]), humans, RULES["task-list"], APP, HOSTS);
         assert.deepEqual(lines, all, `items ${items}`);
       }
     });
 
-    test("a split row anywhere but the App's counted refinement excuses nothing", () => {
+    test("a split row anywhere but the App's counted elaboration excuses nothing", () => {
       const row = `${REFINE_MARKER}\n${bodyVersion(CANARY)}\n${splitItemsLine([2])}`;
       refused(humanSpec(issueOf({ body: `${CANARY}\n${splitItemsLine([2])}` }), []));
       refused({ ...written(USER(HUMAN), { body: `${row}\n${CANARY}` }), comments: [] });
@@ -610,7 +610,7 @@ describe("decide", () => {
 
     test("a record holds only under the configured web hosts: an item they make runnable stays the lane's", () => {
       const body = [CANARY.split("\n")[0], "", "- [ ] Line 3 says nineteen.", "- [ ] Confirm https://example.com/page says nineteen."].join("\n");
-      const spec = humanSpec(issueOf({ body }), [splitRefinement(body, [2])]);
+      const spec = humanSpec(issueOf({ body }), [splitElaboration(body, [2])]);
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"], []), [2]);
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"], ["example.com"]), []);
       assert.deepEqual(personChecks(spec, humans, APP, RULES["task-list"], "any"), []);
@@ -1670,9 +1670,9 @@ describe("decide", () => {
     assert.equal(result.verdict, "refuse");
   });
 
-  describe("criterion 7 and the lanes App's refinement comment", () => {
+  describe("criterion 7 and the lanes App's elaboration comment", () => {
     const thin = issueOf({ body: "Make the README skill count right." });
-    const refinement = (body = `${REFINE_MARKER}\n**Refinement.**\n\n- [ ] Line 3 says nineteen.`, extra = {}) => written(APP_ACTOR, { body, ...extra });
+    const elaboration = (body = `${REFINE_MARKER}\n**Refinement.**\n\n- [ ] Line 3 says nineteen.`, extra = {}) => written(APP_ACTOR, { body, ...extra });
     const NO_SPEC = /^no trusted-human acceptance criteria: /;
     const refused = (spec, issue = thin) => {
       const result = decide(facts({ issue, spec }));
@@ -1680,44 +1680,44 @@ describe("decide", () => {
       assert.match(result.reasons.join(), NO_SPEC);
     };
 
-    test("a thin issue a listed human filed is admitted on the App's newest unedited refinement comment", () => {
-      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [refinement()]) })), { verdict: "admit", reasons: [] });
-      refused(humanSpec(thin, [refinement(), refinement(`${REFINE_MARKER}\nNo criteria here.`)]));
-      assert.equal(decide(facts({ issue: thin, spec: humanSpec(thin, [refinement(`${REFINE_MARKER}\nNone.`), refinement()]) })).verdict, "admit");
+    test("a thin issue a listed human filed is admitted on the App's newest unedited elaboration comment", () => {
+      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [elaboration()]) })), { verdict: "admit", reasons: [] });
+      refused(humanSpec(thin, [elaboration(), elaboration(`${REFINE_MARKER}\nNo criteria here.`)]));
+      assert.equal(decide(facts({ issue: thin, spec: humanSpec(thin, [elaboration(`${REFINE_MARKER}\nNone.`), elaboration()]) })).verdict, "admit");
     });
 
-    test("an edited refinement, or one that is not the newest unedited, does not count", () => {
-      refused(humanSpec(thin, [refinement(undefined, { editor: APP_ACTOR })]));
-      refused(humanSpec(thin, [refinement(), refinement(undefined, { editor: APP_ACTOR })]));
+    test("an edited elaboration, or one that is not the newest unedited, does not count", () => {
+      refused(humanSpec(thin, [elaboration(undefined, { editor: APP_ACTOR })]));
+      refused(humanSpec(thin, [elaboration(), elaboration(undefined, { editor: APP_ACTOR })]));
     });
 
-    test("a refinement on an issue the App filed, or whose body someone else last edited, does not count", () => {
-      const appFiled = decide(facts({ issue: issueOf({ body: thin.body, user: { id: APP } }), spec: { ...written(APP_ACTOR, { body: thin.body }), comments: [refinement()] } }));
+    test("an elaboration on an issue the App filed, or whose body someone else last edited, does not count", () => {
+      const appFiled = decide(facts({ issue: issueOf({ body: thin.body, user: { id: APP } }), spec: { ...written(APP_ACTOR, { body: thin.body }), comments: [elaboration()] } }));
       assert.equal(appFiled.verdict, "refuse");
       assert.ok(appFiled.reasons.some((reason) => NO_SPEC.test(reason)), appFiled.reasons.join());
-      refused({ ...written(USER(HUMAN), { body: thin.body, editor: APP_ACTOR }), comments: [refinement()] });
+      refused({ ...written(USER(HUMAN), { body: thin.body, editor: APP_ACTOR }), comments: [elaboration()] });
     });
 
-    test("a refinement whose marker is not exactly the first text does not count", () => {
+    test("an elaboration whose marker is not exactly the first text does not count", () => {
       for (const body of [` ${REFINE_MARKER}\n- [ ] x`, `${REFINE_MARKER.toUpperCase()}\n- [ ] x`, `- [ ] x\n${REFINE_MARKER}`, `${ADMIT_MARKER}\n- [ ] x`]) {
-        refused(humanSpec(thin, [refinement(body)]));
+        refused(humanSpec(thin, [elaboration(body)]));
       }
     });
 
-    test("a marked comment by anyone but the lanes App does not count as a refinement", () => {
+    test("a marked comment by anyone but the lanes App does not count as an elaboration", () => {
       for (const author of [{ __typename: "Bot", databaseId: 41898282 }, USER(OUTSIDER), { __typename: "User", databaseId: APP }]) {
         refused(humanSpec(thin, [written(author, { body: `${REFINE_MARKER}\n- [ ] Line 3 says nineteen.` })]));
       }
-      const result = decide(facts({ issue: thin, appId: undefined, spec: humanSpec(thin, [refinement()]) }));
+      const result = decide(facts({ issue: thin, appId: undefined, spec: humanSpec(thin, [elaboration()]) }));
       assert.match(result.reasons.join(), NO_SPEC);
     });
 
     test("a listed human's comment carrying the confirmed criteria admits the thin issue", () => {
       const confirmed = written(USER(HUMAN), { body: "Confirmed:\n\n- [ ] Line 3 says nineteen." });
-      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [refinement(), confirmed]) })), { verdict: "admit", reasons: [] });
+      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [elaboration(), confirmed]) })), { verdict: "admit", reasons: [] });
     });
 
-    test("a rendered refinement a listed human posts as their own is still checked for pages outside the lane's web hosts", () => {
+    test("a rendered elaboration a listed human posts as their own is still checked for pages outside the lane's web hosts", () => {
       const output = { exact: true, outcome: "Match the spec.", criteria: ["The page at https://example.org/spec says nineteen."], dependencies: [], related: [], questions: [], sources: [], split: [], external: { state: "none", repo: "", class: "", what: "" } };
       const body = render(validateOutput(output, new Set()));
       assert.ok(!body.includes("https://"), "the rendered comment breaks the URL");
@@ -2365,7 +2365,7 @@ describe("admit", () => {
     }
   });
 
-  test("the Size Large wait comment admit() posts is the one refine.mjs splits on", async () => {
+  test("the Size Large wait comment admit() posts is the one elaborate.mjs splits on", async () => {
     const fake = fakeGitHub();
     const result = await admit({ ...goArgs(fake), verdict: { ...VERDICT, dimensions: { ...VERDICT.dimensions, size: "large" } } });
     assert.equal(result.outcome, "waiting");
@@ -2451,7 +2451,7 @@ describe("admit", () => {
     assert.match(done[1], /no trusted-human acceptance criteria/);
   });
 
-  test("a Windows-host done-when item stays out of the lane: status: confirmed, which refine splits from, and a recommended split, never agent-ready or a person", async () => {
+  test("a Windows-host done-when item stays out of the lane: status: confirmed, which elaborate splits from, and a recommended split, never agent-ready or a person", async () => {
     const fake = fakeGitHub({ issue: issueOf({ body: CANARY }) });
     const result = await go(fake);
     assert.equal(result.outcome, "refused");
@@ -2550,14 +2550,14 @@ describe("admit", () => {
     assert.match(writes(fake.calls).at(-1), /^PATCH \/repos\/o\/r\/issues\/comments\/31 /);
   });
 
-  test("a thin issue a listed human filed is admitted on the App's refinement alone or on a listed human's confirmed criteria", async () => {
+  test("a thin issue a listed human filed is admitted on the App's elaboration alone or on a listed human's confirmed criteria", async () => {
     const thin = issueOf({ body: "Make the README skill count right." });
-    const refinement = written(APP_ACTOR, { body: `${REFINE_MARKER}\n- [ ] Line 3 says nineteen.` });
-    const refined = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [refinement]) }));
-    assert.equal(refined.outcome, "admitted");
-    const edited = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [{ ...refinement, editor: APP_ACTOR, lastEditedAt: "2026-10-20T00:00:00Z" }]) }));
+    const elaboration = written(APP_ACTOR, { body: `${REFINE_MARKER}\n- [ ] Line 3 says nineteen.` });
+    const elaborated = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [elaboration]) }));
+    assert.equal(elaborated.outcome, "admitted");
+    const edited = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [{ ...elaboration, editor: APP_ACTOR, lastEditedAt: "2026-10-20T00:00:00Z" }]) }));
     assert.equal(edited.outcome, "refused");
-    const confirmed = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [refinement, written(USER(HUMAN), { body: "- [ ] Line 3 says nineteen." })]) }));
+    const confirmed = await go(fakeGitHub({ issue: thin, spec: humanSpec(thin, [elaboration, written(USER(HUMAN), { body: "- [ ] Line 3 says nineteen." })]) }));
     assert.equal(confirmed.outcome, "admitted");
   });
 
@@ -2908,7 +2908,7 @@ describe("admit() with the Work status field", () => {
 });
 
 
-describe("a merged Refs pull request after the newest decision or refinement", () => {
+describe("a merged Refs pull request after the newest decision or elaboration", () => {
   const node = ({ comments = [], pulls = [] } = {}) => ({
     createdAt: "2026-10-20T08:00:00Z",
     comments: { nodes: comments },
@@ -2916,17 +2916,17 @@ describe("a merged Refs pull request after the newest decision or refinement", (
   });
   const pull = (overrides = {}) => ({ number: 30, merged: true, mergedAt: "2026-10-27T15:54:34Z", body: "Refs: #7\n\n## Summary", repository: { nameWithOwner: "o/r" }, ...overrides });
   const comment = (author, body, createdAt) => ({ createdAt, body, lastEditedAt: null, author, editor: null });
-  const decision = (createdAt) => comment(USER(HUMAN), "**Decision recorded.** Build it as the refinement says.", createdAt);
-  const refinement = (createdAt) => comment(APP_ACTOR, `${REFINE_MARKER}\n**Refinement.**`, createdAt);
+  const decision = (createdAt) => comment(USER(HUMAN), "**Decision recorded.** Build it as the elaboration says.", createdAt);
+  const elaboration = (createdAt) => comment(APP_ACTOR, `${REFINE_MARKER}\n**Refinement.**`, createdAt);
   const after = (fields) => mergedRefsAfter(node(fields), 7, "o/r", humans, APP);
 
   test("one merged after the newest decision comment may have done the work", () => {
     assert.deepEqual(after({ comments: [decision("2026-10-25T21:47:04Z")], pulls: [pull()] }), [30]);
   });
 
-  test("one merged before the newest decision or refinement comment did not", () => {
+  test("one merged before the newest decision or elaboration comment did not", () => {
     assert.deepEqual(after({ comments: [decision("2026-10-28T09:00:00Z")], pulls: [pull()] }), []);
-    assert.deepEqual(after({ comments: [decision("2026-10-25T21:47:04Z"), refinement("2026-10-28T09:00:00Z")], pulls: [pull()] }), []);
+    assert.deepEqual(after({ comments: [decision("2026-10-25T21:47:04Z"), elaboration("2026-10-28T09:00:00Z")], pulls: [pull()] }), []);
   });
 
   test("with neither comment, one merged since the issue opened counts", () => {
@@ -3120,7 +3120,7 @@ describe("unrunnableCriteria", () => {
     ["an edit to a claude -p call", "The wrapper's `claude -p` call passes `--max-turns 30`."],
     ["an edit to a headless Claude Code step", "The headless Claude Code step in the workflow keeps its `--allowedTools` list."],
     ["a script posting its refusal as a comment on this issue", "The refusal is posted as a comment on this issue with the item numbers."],
-    ["a script recording in a comment on this issue", "refine.mjs records the split in a comment on this issue."],
+    ["a script recording in a comment on this issue", "elaborate.mjs records the split in a comment on this issue."],
     ["an option measure-invocation accepts", "`measure-invocation.sh` accepts a `--probes-dir` flag."],
     ["a README documenting measure-invocation", "`plugins/skill-quality/README.md` documents `measure-invocation.sh`."],
     ["an edit to measure-invocation with its test", "`measure-invocation.sh` handles an empty probe set, with a case in `measure-invocation.test.sh`."],
@@ -3131,7 +3131,7 @@ describe("unrunnableCriteria", () => {
     ["a result written as a code comment in a file", "The script's output is written as a comment in the generated file."],
     ["a doc that says work is split into sub-issues", "`SKILL.md` says a large issue is split into sub-issues."],
     ["a conditional follow-up issue (#9886)", "If the result contradicts the doc, a follow-up issue is filed for the wording."],
-    ["a script that splits into sub-issues", "Each oversized item is split into sub-issues by refine.mjs."],
+    ["a script that splits into sub-issues", "Each oversized item is split into sub-issues by elaborate.mjs."],
     ["an issue form", "The intake template is opened as an issue form with the new field."],
     ["a sub-issue closed by a PR (#10232)", "Every slice sub-issue is closed by a merged PR."],
     ["a script filing an issue (#10195)", "The detection script's test shows one unread release files one issue."],
@@ -3458,7 +3458,7 @@ describe("host-run work", () => {
       }
     });
 
-    test("an intake run's verdict parks it at status: confirmed for refine-select, as before", async () => {
+    test("an intake run's verdict parks it at status: confirmed for elaborate-select, as before", async () => {
       const issue = issueOf({ body: BORN });
       const result = decide(facts({ issue, verdict: FRESH }));
       assert.equal(result.verdict, "refuse");
@@ -3894,7 +3894,7 @@ describe("a Feature under a parent at needs-owner-decision", () => {
     split: [],
     external: { state: "none", repo: "", class: "", what: "" },
   });
-  const refinement = (exact) => ({
+  const elaboration = (exact) => ({
     id: 40,
     node_id: "IC_40",
     user: { id: APP },
@@ -3936,7 +3936,7 @@ describe("a Feature under a parent at needs-owner-decision", () => {
   const read = (fake, what) => fake.calls.some((call) => call.method === "GET" && call.path.startsWith(`/repos/o/r/issues/${PARENT}/${what}`));
   const refusedForParent = (result) => result.outcome === "refused" && result.reasons.some((reason) => /parent/.test(reason));
 
-  test("is admitted when the lanes App set the label and no refinement asks anything", async () => {
+  test("is admitted when the lanes App set the label and no elaboration asks anything", async () => {
     const fake = withParent();
     assert.equal((await go(fake)).outcome, "admitted");
     assert.ok(read(fake, "events"), "the parent's events were read");
@@ -3960,21 +3960,21 @@ describe("a Feature under a parent at needs-owner-decision", () => {
     assert.ok(refusedForParent(await admit(fieldRead(withParent({ events: appLabel })))));
   });
 
-  test("is refused when the parent's newest refinement is not exact and no decision followed it", async () => {
-    const fake = withParent({ comments: [refinement(false)] });
+  test("is refused when the parent's newest elaboration is not exact and no decision followed it", async () => {
+    const fake = withParent({ comments: [elaboration(false)] });
     assert.ok(refusedForParent(await go(fake)));
     assert.ok(read(fake, "comments"), "the parent's comments were read");
   });
 
-  test("is admitted once a listed human's Decision recorded comment follows that refinement", async () => {
-    const fake = withParent({ comments: [refinement(false), decision] });
+  test("is admitted once a listed human's Decision recorded comment follows that elaboration", async () => {
+    const fake = withParent({ comments: [elaboration(false), decision] });
     assert.equal((await go(fake)).outcome, "admitted");
   });
 
-  test("is refused when the only decision predates the newest not-exact refinement, and admitted under an exact one", async () => {
+  test("is refused when the only decision predates the newest not-exact elaboration, and admitted under an exact one", async () => {
     const earlier = { ...decision, created_at: "2026-10-20T00:00:00Z" };
-    assert.ok(refusedForParent(await go(withParent({ comments: [earlier, refinement(false)] }))));
-    assert.equal((await go(withParent({ comments: [refinement(true)] }))).outcome, "admitted");
+    assert.ok(refusedForParent(await go(withParent({ comments: [earlier, elaboration(false)] }))));
+    assert.equal((await go(withParent({ comments: [elaboration(true)] }))).outcome, "admitted");
   });
 
   const verdict = (flag) => ({
@@ -3986,16 +3986,16 @@ describe("a Feature under a parent at needs-owner-decision", () => {
     body: [VERDICT_MARKER, `The triage verdict left this issue at \`${NEEDS_DECISION}\`:`, "", `- flagged: ${flag}`].join("\n"),
   });
 
-  test("is refused when the lanes App's newest verdict on the parent flags security, with no refinement", async () => {
+  test("is refused when the lanes App's newest verdict on the parent flags security, with no elaboration", async () => {
     assert.ok(refusedForParent(await go(withParent({ comments: [verdict("security")] }))));
   });
 
-  test("is refused while the parent's intent verdict has no refinement and no later decision, and admitted after one", async () => {
+  test("is refused while the parent's intent verdict has no elaboration and no later decision, and admitted after one", async () => {
     assert.ok(refusedForParent(await go(withParent({ comments: [verdict("intent")] }))));
     assert.equal((await go(withParent({ comments: [verdict("intent"), decision] }))).outcome, "admitted");
   });
 
-  test("is admitted when the parent's only verdict holds nothing and no refinement exists", async () => {
+  test("is admitted when the parent's only verdict holds nothing and no elaboration exists", async () => {
     const holdsNothing = {
       ...verdict("intent"),
       body: [VERDICT_MARKER, "The latest triage verdict holds nothing: admission moved the issue to needs-decision; its comment says why."].join("\n"),
@@ -4017,10 +4017,10 @@ describe("a Feature under a parent at needs-owner-decision", () => {
 
 describe("attended", () => {
   const thin = issueOf({ body: "Point the docs domain at the new host." });
-  const refined = (line) =>
+  const elaborated = (line) =>
     written(APP_ACTOR, { body: `${REFINE_MARKER}\n**Refinement.**\n\n**Acceptance criteria**\n\n- [ ] Line 3 says nineteen.\n\n${line}\n` });
   const at = (comment, createdAt) => ({ ...comment, createdAt });
-  const manual = at(refined("External state: manual (dns: a CNAME for docs at the registrar)"), "2026-10-20T09:00:00Z");
+  const manual = at(elaborated("External state: manual (dns: a CNAME for docs at the registrar)"), "2026-10-20T09:00:00Z");
   const label = (event, actor, created_at = "2026-10-21T00:00:00Z") => ({ event, label: { name: "attended" }, actor: { id: actor }, created_at });
 
   test("an issue carrying attended is refused, parked at status: confirmed", async () => {
@@ -4032,7 +4032,7 @@ describe("attended", () => {
     assert.equal((await go(fake)).status, CONFIRMED);
   });
 
-  test("a refinement recording a manual external step is refused with attended added, and no decision asked", async () => {
+  test("an elaboration recording a manual external step is refused with attended added, and no decision asked", async () => {
     const decision = decide(facts({ issue: thin, spec: humanSpec(thin, [manual]) }));
     assert.equal(decision.verdict, "refuse");
     assert.equal(decision.attended, true);
@@ -4046,11 +4046,11 @@ describe("attended", () => {
 
   test("an iac or none external state routes nothing", () => {
     for (const line of ["External state: iac (melodic-software/github-iac)", "External state: none"]) {
-      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [at(refined(line), "2026-10-20T09:00:00Z")]) })), { verdict: "admit", reasons: [] }, line);
+      assert.deepEqual(decide(facts({ issue: thin, spec: humanSpec(thin, [at(elaborated(line), "2026-10-20T09:00:00Z")]) })), { verdict: "admit", reasons: [] }, line);
     }
   });
 
-  test("the line counts only in the counted refinement, not in a listed human's text", () => {
+  test("the line counts only in the counted elaboration, not in a listed human's text", () => {
     const body = `${BODY}\n\nExternal state: manual (dns: a CNAME)`;
     const issue = issueOf({ body });
     assert.deepEqual(decide(facts({ issue, spec: humanSpec(issue) })), { verdict: "admit", reasons: [] });
@@ -4065,7 +4065,7 @@ describe("attended", () => {
     assert.deepEqual(decide(facts({ events: [label("labeled", APP, "2026-10-20T10:00:00Z"), label("unlabeled", HUMAN)] })), { verdict: "admit", reasons: [] });
   });
 
-  test("a listed human's removal after the refinement settles its manual step; one before it does not", () => {
+  test("a listed human's removal after the elaboration settles its manual step; one before it does not", () => {
     const after = decide(facts({ issue: thin, spec: humanSpec(thin, [manual]), events: [label("labeled", APP, "2026-10-20T10:00:00Z"), label("unlabeled", HUMAN, "2026-10-21T00:00:00Z")] }));
     assert.deepEqual(after, { verdict: "admit", reasons: [] });
     const before = decide(facts({ issue: thin, spec: humanSpec(thin, [manual]), events: [label("unlabeled", HUMAN, "2026-10-19T00:00:00Z")] }));
@@ -4210,7 +4210,7 @@ describe("deferredAhead", () => {
   });
 });
 
-describe("a refine due on a first triage", () => {
+describe("an elaborate due on a first triage", () => {
   const NO_TASKS = "## Problem\n\nThe README says eighteen skills; it has nineteen.";
   const NO_SPEC =
     "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited";
@@ -4219,9 +4219,9 @@ describe("a refine due on a first triage", () => {
     const issue = issueOf({ body: NO_TASKS, ...extra });
     return facts({ issue, verdict: FRESH, spec: { ...humanSpec(issue, comments), commentCount: comments.length } });
   };
-  const refinement = { body: `${REFINE_MARKER}\n${bodyVersion(NO_TASKS)}\n**Refinement.**`, author: APP_ACTOR, editor: null, lastEditedAt: null };
+  const elaboration = { body: `${REFINE_MARKER}\n${bodyVersion(NO_TASKS)}\n**Refinement.**`, author: APP_ACTOR, editor: null, lastEditedAt: null };
 
-  test("a human-written body with no task list waits at status: ready for the refinement", () => {
+  test("a human-written body with no task list waits at status: ready for the elaboration", () => {
     const result = decide(thin());
     assert.equal(result.verdict, "wait");
     assert.deepEqual(result.pulls, []);
@@ -4229,8 +4229,8 @@ describe("a refine due on a first triage", () => {
     assert.ok(result.reasons[0].startsWith(NO_SPEC), result.reasons[0]);
   });
 
-  test("the same body refuses once refined, on the sweep, beside another refusal, or written by someone else", () => {
-    assert.deepEqual(decide(thin([refinement])), { verdict: "refuse", reasons: [NO_SPEC] });
+  test("the same body refuses once elaborated, on the sweep, beside another refusal, or written by someone else", () => {
+    assert.deepEqual(decide(thin([elaboration])), { verdict: "refuse", reasons: [NO_SPEC] });
     const sweep = thin();
     assert.deepEqual(decide({ ...sweep, verdict: VERDICT }), { verdict: "refuse", reasons: [NO_SPEC] });
     const duplicate = decide(thin([], { labels: [{ name: READY }, { name: "duplicate" }] }));
@@ -4240,13 +4240,13 @@ describe("a refine due on a first triage", () => {
     assert.equal(decide({ ...outsider, spec: { ...outsider.spec, author: USER(OUTSIDER) } }).verdict, "refuse");
   });
 
-  test("refineDue is false for a body with a task list, near the comment limit, or another task-list prefix", () => {
+  test("elaborateDue is false for a body with a task list, near the comment limit, or another task-list prefix", () => {
     const spec = (body, commentCount = 0) => ({ ...written(USER(HUMAN), { body }), comments: [], commentCount });
-    assert.equal(refineDue(spec(NO_TASKS), humans, APP, "- [ ] "), true);
-    assert.equal(refineDue(spec(`${NO_TASKS}\n\n- [ ] Line 3 says nineteen.`), humans, APP, "- [ ] "), false);
-    assert.equal(refineDue(spec(NO_TASKS, 98), humans, APP, "- [ ] "), true);
-    assert.equal(refineDue(spec(NO_TASKS, 99), humans, APP, "- [ ] "), false);
-    assert.equal(refineDue(spec(NO_TASKS), humans, APP, "* [ ] "), false);
+    assert.equal(elaborateDue(spec(NO_TASKS), humans, APP, "- [ ] "), true);
+    assert.equal(elaborateDue(spec(`${NO_TASKS}\n\n- [ ] Line 3 says nineteen.`), humans, APP, "- [ ] "), false);
+    assert.equal(elaborateDue(spec(NO_TASKS, 98), humans, APP, "- [ ] "), true);
+    assert.equal(elaborateDue(spec(NO_TASKS, 99), humans, APP, "- [ ] "), false);
+    assert.equal(elaborateDue(spec(NO_TASKS), humans, APP, "* [ ] "), false);
   });
 });
 
@@ -4417,15 +4417,15 @@ describe("agent decision", () => {
   );
   const node = (author, body, extra = {}) => ({ body, author, editor: null, lastEditedAt: null, ...extra });
   const openerBy = (author, body = thin.body, extra = {}) => node(author, agentDecisionBody(SETTLED, body), extra);
-  const refinement = node(APP_ACTOR, render(SETTLED, { body: thin.body, agent: true }));
+  const elaboration = node(APP_ACTOR, render(SETTLED, { body: thin.body, agent: true }));
   const ownerDecision = node(USER(HUMAN), "**Decision recorded.** Eighteen: one skill is retired.");
   const specWith = (comments) => humanSpec(thin, comments);
   const decideWith = (comments) => decide(facts({ issue: thin, spec: specWith(comments) }));
   const REFUSED = { verdict: "refuse", reasons: [AGENT_UNSETTLED], hold: true, reason: "intent" };
 
   test("the App's unedited opener for this body admits the issue and marks it agent-decided", () => {
-    assert.deepEqual(decideWith([openerBy(APP_ACTOR), refinement]), { verdict: "admit", reasons: [], agentDecided: true });
-    assert.equal(agentDecision(specWith([openerBy(APP_ACTOR), refinement]), APP, humans)?.body.split("\n")[0], "**Agent decision recorded.**");
+    assert.deepEqual(decideWith([openerBy(APP_ACTOR), elaboration]), { verdict: "admit", reasons: [], agentDecided: true });
+    assert.equal(agentDecision(specWith([openerBy(APP_ACTOR), elaboration]), APP, humans)?.body.split("\n")[0], "**Agent decision recorded.**");
   });
 
   for (const [name, opener] of [
@@ -4435,30 +4435,30 @@ describe("agent decision", () => {
     ["a stale body version", openerBy(APP_ACTOR, "The README is wrong in an older way.")],
   ]) {
     test(`the opener from ${name} is refused and the owner decides`, () => {
-      assert.equal(agentDecision(specWith([opener, refinement]), APP, humans), null);
-      assert.deepEqual(decideWith([opener, refinement]), REFUSED);
+      assert.equal(agentDecision(specWith([opener, elaboration]), APP, humans), null);
+      assert.deepEqual(decideWith([opener, elaboration]), REFUSED);
     });
   }
 
   test("a listed human's newer Decision recorded overrides the opener, and an older one does not", () => {
-    assert.equal(agentDecision(specWith([openerBy(APP_ACTOR), refinement, ownerDecision]), APP, humans), null);
+    assert.equal(agentDecision(specWith([openerBy(APP_ACTOR), elaboration, ownerDecision]), APP, humans), null);
     assert.deepEqual(
-      decideWith([openerBy(APP_ACTOR), refinement, ownerDecision]),
+      decideWith([openerBy(APP_ACTOR), elaboration, ownerDecision]),
       { verdict: "refuse", reasons: [noTrustedSpec("- [ ] ")], hold: true, reason: "intent" },
       "an override with no criteria of its own waits for the owner, not for a missing opener",
     );
     const withCriteria = node(USER(HUMAN), "**Decision recorded.** Eighteen.\n\n- [ ] `plugins/session-flow/README.md` line 3 says eighteen.");
-    assert.deepEqual(decideWith([openerBy(APP_ACTOR), refinement, withCriteria]), { verdict: "admit", reasons: [] }, "the owner's criteria admit it, not agent-decided");
-    assert.deepEqual(decideWith([openerBy(APP_ACTOR, "an older body"), refinement, withCriteria]), { verdict: "admit", reasons: [] }, "an override also supersedes a stale opener");
+    assert.deepEqual(decideWith([openerBy(APP_ACTOR), elaboration, withCriteria]), { verdict: "admit", reasons: [] }, "the owner's criteria admit it, not agent-decided");
+    assert.deepEqual(decideWith([openerBy(APP_ACTOR, "an older body"), elaboration, withCriteria]), { verdict: "admit", reasons: [] }, "an override also supersedes a stale opener");
     const hostOnly = node(APP_ACTOR, render({ ...SETTLED, criteria: ["Run `/machine-health:audit` on a Windows 11 host and confirm the report lists 27 check results."] }, { body: thin.body, agent: true }));
     assert.equal(decideWith([openerBy(APP_ACTOR), hostOnly]).verdict, "refuse", "the agent's own host-run criterion counts while its decision stands");
     assert.deepEqual(decideWith([openerBy(APP_ACTOR), hostOnly, withCriteria]), { verdict: "admit", reasons: [] }, "after an override the agent's criteria are not judged beside the owner's");
-    assert.deepEqual(decideWith([ownerDecision, openerBy(APP_ACTOR), refinement]), { verdict: "admit", reasons: [], agentDecided: true });
+    assert.deepEqual(decideWith([ownerDecision, openerBy(APP_ACTOR), elaboration]), { verdict: "admit", reasons: [], agentDecided: true });
     const outsider = node(USER(OUTSIDER), "**Decision recorded.** No.");
-    assert.deepEqual(decideWith([openerBy(APP_ACTOR), refinement, outsider]), { verdict: "admit", reasons: [], agentDecided: true }, "only a listed human overrides");
+    assert.deepEqual(decideWith([openerBy(APP_ACTOR), elaboration, outsider]), { verdict: "admit", reasons: [], agentDecided: true }, "only a listed human overrides");
   });
 
-  test("a refinement that asks the owner is never agent-decided, opener or not", () => {
+  test("an elaboration that asks the owner is never agent-decided, opener or not", () => {
     const asks = validateOutput({ ...SETTLED, criteria: SETTLED.criteria, questions: [{ ...SETTLED.questions[0], stop_reason: "design" }] }, new Set());
     const owned = node(APP_ACTOR, render(asks, { body: thin.body }));
     assert.equal(decideWith([openerBy(APP_ACTOR), owned]).agentDecided, undefined);
@@ -4467,21 +4467,21 @@ describe("agent decision", () => {
 
   const ADD = `POST /repos/o/r/issues/7/labels ${JSON.stringify({ labels: [AGENT_DECIDED] })}`;
   test("admission marks an issue admitted on the opener agent-decided, also when it defers it for room", async () => {
-    const admitted = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR), refinement]) });
+    const admitted = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR), elaboration]) });
     assert.equal((await go(admitted)).outcome, "admitted");
     assert.deepEqual(writes(admitted.calls).filter((call) => call === ADD), [ADD], "admitted: one label write");
     assert.equal(writes(admitted.calls).at(-1), STATUS(AGENT_READY));
-    const deferred = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR), refinement]) });
+    const deferred = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR), elaboration]) });
     assert.equal((await go(deferred, { status: { ...open, admission_open: false, admission_reason: "closed" } })).outcome, "deferred");
     assert.ok(writes(deferred.calls).includes(ADD), "deferred: the label travels with the deferral");
     assert.equal(writes(deferred.calls).at(-1), STATUS("deferred"));
-    const labeled = fakeGitHub({ issue: { ...thin, labels: [...thin.labels, { name: AGENT_DECIDED }] }, spec: specWith([openerBy(APP_ACTOR), refinement]) });
+    const labeled = fakeGitHub({ issue: { ...thin, labels: [...thin.labels, { name: AGENT_DECIDED }] }, spec: specWith([openerBy(APP_ACTOR), elaboration]) });
     assert.equal((await go(labeled)).outcome, "admitted");
     assert.ok(!writes(labeled.calls).includes(ADD), "already labeled: no second label write");
   });
 
   test("admission adds no agent-decided when it refuses the opener or admits on a person's criteria", async () => {
-    const stale = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR, "older body"), refinement]) });
+    const stale = fakeGitHub({ issue: thin, spec: specWith([openerBy(APP_ACTOR, "older body"), elaboration]) });
     assert.equal((await go(stale)).outcome, "refused");
     assert.ok(!writes(stale.calls).includes(ADD), "refused: no label");
     const plain = fakeGitHub();

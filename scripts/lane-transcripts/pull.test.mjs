@@ -138,7 +138,7 @@ test("a fresh pull exits 0 while pull-outcomes is stale, so a timer that chains 
 
 test("a failed pull still logs its gh call count", () => {
   const { privateText } = generate();
-  const deps = fakeDeps([], { failures: { "lane-transcript-refine-issue-1&per_page=100&page=1": 99 } });
+  const deps = fakeDeps([], { failures: { "lane-transcript-elaborate-issue-1&per_page=100&page=1": 99 } });
   const result = run(["pull", "--sink", sinkDir()], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps: { ...deps, ghAttempts: 2 } });
   assert.equal(result.code, 1);
   assert.match(result.out, new RegExp(`gh calls: ${RUN_WORKFLOWS.length + 2} of `));

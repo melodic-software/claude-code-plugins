@@ -52,7 +52,7 @@ REVIEW_SURFACE = (
 )
 PROMPT_TEXT = (
     "docs/conventions/work-items.md",
-    ".github/scripts/intake-triage/refine-schema.json",
+    ".github/scripts/intake-triage/elaborate-schema.json",
     ".github/scripts/plugin-eval/policy-probe-prompt.txt",
 )
 LANE_SCRIPTS = (
@@ -101,12 +101,12 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
         self.assertEqual(len(FLOOR.classes), 208)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "f52b45705f9689fbb26228f507b127a1ea8633e303394ddcc028e5d98693abfe",
+            "426bcd268a6b4d8b7c1a65da8cb2604560bedcd408135195e932e77f945f8007",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "7d6ee269b4760147b9f0ea0d63eb0fcd5556510c99b1c22169451a7e726d47cd",
+            FLOOR.high: "76140ed6c4b643bc8b21393b6a723b559a35fef767948253251a41a297824bd2",
             FLOOR.review: "76fe542bb48e36ab5899ccd3d7e5429f3dd3c37670a8047b546e320c18061be6",
             FLOOR.author_review: "2a46fb05fab0dedaa119e7174ac7daa14570b61d93740a1aee609a7ee1165c8e",
         }

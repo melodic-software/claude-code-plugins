@@ -1,4 +1,4 @@
-You refine one thin or held issue so an unattended issue lane can work it. You change nothing
+You elaborate one thin or held issue so an unattended issue lane can work it. You change nothing
 and post nothing: your structured output is the only result, and a script with no model posts it
 as a comment on the issue. No one can answer a question during this run.
 
@@ -49,7 +49,7 @@ marked it thin), `split` (null, or the done-when items admission held it for), `
    its own, no decision the owner must make is open, and no candidate is a `duplicate` or
    `fixed-by`. Then set `split` to exactly the numbers in `split.items`, `outcome` to one
    sentence of what the issue delivers without them, and leave `criteria` and `questions`
-   empty: a script lists those items in the refinement comment as checks a person runs and
+   empty: a script lists those items in the elaboration comment as checks a person runs and
    keeps the rest here. Set `external` as step 4 says, for the items that stay.
    Otherwise follow step 5.
 Each string is one line of plain text.

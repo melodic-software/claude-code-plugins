@@ -484,11 +484,11 @@ size-split sub-issue whose patch is over the scan job's cap, which a builder ses
 Admission does not read the paths an issue names: a resolve-issue run whose change needs a path
 the issue lane cannot push stops with `patch-protected-path`, which adds `host-run`
 (`stop-routes.json`); `needs-session` stays the queue for pull requests pr-unblock stops on. It maps a
-refinement's `External state: manual (...)` line to `attended`; a resolve-issue run that reaches
+elaboration's `External state: manual (...)` line to `attended`; a resolve-issue run that reaches
 such a step stops with the `manual-external` code, which routes to `attended`
 ([Attended work](../../conventions/pr-pipeline/README.md#attended-work)). An issue that mixes
 such items with items the lane can do also parks at `status: confirmed`, with no `host-run`, for
-refine.mjs to split in the same intake run; refused for that reason only by work-unblock's
+elaborate.mjs to split in the same intake run; refused for that reason only by work-unblock's
 admission, outside an intake run, it parks at Work status needs-triage, so the triage sweep sends it
 to intake first: no person answers a split. Every intake hold for a person
 (`needs-owner-decision`) names its owner reason in a `stop-reason lane=intake-triage` marker.

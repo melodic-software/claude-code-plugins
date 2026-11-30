@@ -6,30 +6,30 @@ import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/mod
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const TEXT = readFileSync(new URL("../../workflows/intake-triage.yml", import.meta.url), "utf8");
-const LEG_TEXT = readFileSync(new URL("../../workflows/intake-triage-refine-leg.yml", import.meta.url), "utf8");
+const LEG_TEXT = readFileSync(new URL("../../workflows/intake-triage-elaborate-leg.yml", import.meta.url), "utf8");
 const wf = workflowText(TEXT);
 const legWf = workflowText(LEG_TEXT);
 const S = await loadSelect(selectPin(TEXT, LEG_TEXT));
-const LEG_USES = "./.github/workflows/intake-triage-refine-leg.yml";
+const LEG_USES = "./.github/workflows/intake-triage-elaborate-leg.yml";
 
 const KEY = "INTAKE_CLAUDE_API_KEY";
 const TOKEN = "INTAKE_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const LEG_SECRET = { key: KEY, subscription: TOKEN, fallback: FALLBACK };
-const GATE = "refine-key-credit";
-const HANDOFF = "refine-issue-handoff";
-const LEGS = ["refine-issue", "refine-issue-subscription", "refine-issue-fallback"];
+const GATE = "elaborate-key-credit";
+const HANDOFF = "elaborate-issue-handoff";
+const LEGS = ["elaborate-issue", "elaborate-issue-subscription", "elaborate-issue-fallback"];
 const LEG_NAMES = ["key", "subscription", "fallback"];
 
-const PICKED = "!cancelled() && needs.refine-select.outputs.refine == 'true' && needs.refine-select.outputs.mode != 'size-decline'";
+const PICKED = "!cancelled() && needs.elaborate-select.outputs.elaborate == 'true' && needs.elaborate-select.outputs.mode != 'size-decline'";
 const OLD = {
   gate: `\${{ ${PICKED} }}`,
-  key: `\${{ ${PICKED} && needs.refine-key-credit.outputs.skip-key != 'true' }}`,
-  sub: `\${{ ${PICKED} && (needs.refine-issue.outputs.handoff == 'true' || needs.refine-issue.outputs.credential-present == 'false' || needs.refine-key-credit.outputs.skip-key == 'true') }}`,
-  fallback: `\${{ ${PICKED} && needs.refine-issue-subscription.outputs.fallback-ready == 'true' && (needs.refine-issue-subscription.outputs.handoff == 'true' || needs.refine-issue-subscription.outputs.credential-present == 'false') }}`,
+  key: `\${{ ${PICKED} && needs.elaborate-key-credit.outputs.skip-key != 'true' }}`,
+  sub: `\${{ ${PICKED} && (needs.elaborate-issue.outputs.handoff == 'true' || needs.elaborate-issue.outputs.credential-present == 'false' || needs.elaborate-key-credit.outputs.skip-key == 'true') }}`,
+  fallback: `\${{ ${PICKED} && needs.elaborate-issue-subscription.outputs.fallback-ready == 'true' && (needs.elaborate-issue-subscription.outputs.handoff == 'true' || needs.elaborate-issue-subscription.outputs.credential-present == 'false') }}`,
   skipRecord: "steps.credit.outputs.skip-key == 'true'",
-  subReason: "${{ needs.refine-issue.outputs.handoff-reason || needs.refine-issue.outputs.credential-present == 'false' && 'no-key' || needs.refine-key-credit.outputs.skip-key == 'true' && 'credit-stop' || '' }}",
-  fallbackReason: "${{ needs.refine-issue-subscription.outputs.handoff-reason || needs.refine-issue-subscription.outputs.credential-present == 'false' && 'no-key' || '' }}",
+  subReason: "${{ needs.elaborate-issue.outputs.handoff-reason || needs.elaborate-issue.outputs.credential-present == 'false' && 'no-key' || needs.elaborate-key-credit.outputs.skip-key == 'true' && 'credit-stop' || '' }}",
+  fallbackReason: "${{ needs.elaborate-issue-subscription.outputs.handoff-reason || needs.elaborate-issue-subscription.outputs.credential-present == 'false' && 'no-key' || '' }}",
 };
 
 const skipRecordIf = () => {
@@ -41,7 +41,7 @@ const skipRecordIf = () => {
 const legRan = (present, failAt) => present === "true" && failAt !== "before-run";
 const ran = (present, failAt, outcome) => (legRan(present, failAt) ? { handoff: outcome.handoff, "handoff-reason": outcome.reason } : { handoff: "", "handoff-reason": "" });
 const prefixed = (prefix, map) => Object.fromEntries(Object.entries(map).map(([k, v]) => [`${prefix}.${k}`, v]));
-const picked = (s) => ({ "needs.refine-select.outputs.refine": s.refine, "needs.refine-select.outputs.mode": s.mode });
+const picked = (s) => ({ "needs.elaborate-select.outputs.elaborate": s.elaborate, "needs.elaborate-select.outputs.mode": s.mode });
 
 function oldChain(s) {
   const ctx = picked(s);
@@ -51,7 +51,7 @@ function oldChain(s) {
     out.started.push(GATE);
     const skip = { ok: "false", skip: "true", failed: "" }[s.gate];
     out.skipRecord = runs(OLD.skipRecord, { "steps.credit.outputs.skip-key": skip });
-    ctx["needs.refine-key-credit.outputs.skip-key"] = skip;
+    ctx["needs.elaborate-key-credit.outputs.skip-key"] = skip;
   }
   if (runs(OLD.key, ctx)) {
     out.started.push(key);
@@ -172,8 +172,8 @@ function newChain(s) {
 }
 
 function* states() {
-  for (const refine of ["true", ""])
-    for (const mode of ["refine", "size-decline"])
+  for (const elaborate of ["true", ""])
+    for (const mode of ["elaborate", "size-decline"])
       for (const gate of ["ok", "skip", "failed"])
         for (const reached of [true, false])
           for (const key of [true, false])
@@ -182,10 +182,10 @@ function* states() {
                 for (const failAt of ["none", "before-run", "after-run"])
                   for (const keyOutcome of launcherOutcomes(S.handoffReason, "api-key", false))
                     for (const subOutcome of launcherOutcomes(S.handoffReason, "subscription", fallback))
-                      yield { refine, mode, gate, reached, key, sub, fallback, failAt, keyOutcome, subOutcome };
+                      yield { elaborate, mode, gate, reached, key, sub, fallback, failAt, keyOutcome, subOutcome };
 }
 
-test("each refine leg job calls the leg workflow, and only the handoff job reads the fallback token, as a presence check", () => {
+test("each elaborate leg job calls the leg workflow, and only the handoff job reads the fallback token, as a presence check", () => {
   for (const id of LEGS) {
     assert.match(wf.job(id), new RegExp(`\\n {4}uses: ${LEG_USES.replace(/[./]/g, "\\$&")} `), id);
     assert.doesNotMatch(wf.job(id), /secrets: inherit|\n {4}(runs-on|steps):/, id);
@@ -196,12 +196,12 @@ test("each refine leg job calls the leg workflow, and only the handoff job reads
   assert.equal(wf.jobIf(HANDOFF), wf.jobIf(LEGS[1]), "the handoff job runs exactly when the subscription call does");
   assert.doesNotMatch(LEG_TEXT, /secrets\.(?!credential\b)/, "the leg reads only the one secret its caller passes");
   assert.doesNotMatch(LEG_TEXT, /cancel-in-progress/, "a called workflow's concurrency group would carry the caller's name");
-  for (const name of ["next-leg", "next-reason", "refined"]) {
+  for (const name of ["next-leg", "next-reason", "elaborated"]) {
     assert.match(LEG_TEXT, new RegExp(`\\n {6}${name}:\\n {8}value: \\$\\{\\{ jobs\\.leg\\.outputs\\.${name} \\}\\}\\n`), `the leg passes ${name} up to its caller`);
   }
 });
 
-test("the refine chain starts the same legs with the same credential decisions as before select-model-credential", () => {
+test("the elaborate chain starts the same legs with the same credential decisions as before select-model-credential", () => {
   let count = 0;
   const started = new Set();
   for (const s of states()) {
@@ -218,13 +218,13 @@ test("the refine chain starts the same legs with the same credential decisions a
 });
 
 test("a step that fails after a handoff still starts the next leg, as the old job outputs did", () => {
-  const s = { refine: "true", mode: "refine", gate: "ok", reached: true, key: true, sub: true, fallback: true, failAt: "after-run", keyOutcome: { handoff: "true", reason: "credit-stop" }, subOutcome: { handoff: "true", reason: "limit-stop" } };
+  const s = { elaborate: "true", mode: "elaborate", gate: "ok", reached: true, key: true, sub: true, fallback: true, failAt: "after-run", keyOutcome: { handoff: "true", reason: "credit-stop" }, subOutcome: { handoff: "true", reason: "limit-stop" } };
   assert.deepEqual(newChain(s).started, [GATE, ...LEGS]);
   assert.deepEqual(newChain(s), oldChain(s));
 });
 
-test("each leg fails without a refinement exactly when its inline job did", () => {
-  const fail = legWf.stepNamed("leg", "Fail without a refinement").if;
+test("each leg fails without an elaboration exactly when its inline job did", () => {
+  const fail = legWf.stepNamed("leg", "Fail without an elaboration").if;
   const inline = {
     key: (c) => c["steps.prompt.outcome"] !== "skipped" && c["steps.upload.outcome"] !== "success" && c["steps.run.outputs.handoff"] !== "true",
     subscription: (c) => c["steps.context.outcome"] === "success" && c["steps.upload.outcome"] !== "success" && c["steps.run.outputs.handoff"] !== "true" && c["steps.credential.outputs.present"] !== "false",

@@ -10,8 +10,8 @@ import { createGitHub, GitHubError, paginate } from "../lib/github-client.mjs";
 import { loadTrustedList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { isDecisionComment, selectTrustedIssueComments } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { readMarker } from "../maintenance-monitor-signals/issues.mjs";
-import { ACTIONS_BOT_ID, ADMIT_MARKER, admissionParked, AGENT_DECISION, ATTENDED, authorAdmitted, carriesSplit, CONFIRMED, confirmedOnly, decisionStays, EXTERNAL_STATE, hasTrustedCriteria, HOST_RUN, REFINE_FOOTERS, REFINE_MARKER, refusalText, SPLIT_PENDING, splitItemsLine, unrunnableReason } from "./admit.mjs";
-import { bodyVersion, countedRefinement, loadRules, ownedLines, SCOPE_PREFIX, SPEC_COMMENTS, specOf, SPLIT_CHILD_MARKER, splitChildHeader, taskItems, taskText, unrunnableCriteria } from "./issue-spec.mjs";
+import { ACTIONS_BOT_ID, ADMIT_MARKER, admissionParked, AGENT_DECISION, ATTENDED, authorAdmitted, carriesSplit, CONFIRMED, confirmedOnly, decisionStays, EXTERNAL_STATE, hasTrustedCriteria, HOST_RUN, ELABORATION_FOOTERS, REFINE_MARKER, refusalText, SPLIT_PENDING, splitItemsLine, unrunnableReason } from "./admit.mjs";
+import { bodyVersion, countedElaboration, loadRules, ownedLines, SCOPE_PREFIX, SPEC_COMMENTS, specOf, SPLIT_CHILD_MARKER, splitChildHeader, taskItems, taskText, unrunnableCriteria } from "./issue-spec.mjs";
 import { partitionProblem, renderSplitRecord, SIZE_SPLIT_MARKER, splitDigest, splitRecord, splitTaskLines, subsetProblem } from "./size-split.mjs";
 import { knownFlags, LANES_APP_LOGIN, MARKER, typedFlags } from "./apply-verdict.mjs";
 import { AGENT_READY, NEEDS_DECISION, NEEDS_HUMAN, READY } from "../lib/lane-vocabulary.mjs";
@@ -45,16 +45,16 @@ const laneComment = (comments, startedAt) => {
   return lane.length === 1 && Date.parse(lane[0].updated_at) >= startedAt ? lane[0] : null;
 };
 
-export const isRefinement = (comment, appId) => byApp(comment, appId) && String(comment.body ?? "").startsWith(REFINE_MARKER);
+export const isElaboration = (comment, appId) => byApp(comment, appId) && String(comment.body ?? "").startsWith(REFINE_MARKER);
 
 export const overrideAt = (comments, appId, humans) => {
   const opener = comments.findLastIndex((comment) => byApp(comment, appId) && String(comment.body ?? "").split("\n")[0] === AGENT_DECISION);
   return opener < 0 ? -1 : comments.findLastIndex((comment, index) => index > opener && isDecisionComment({ comment, lastEditedAt: null, lastEditorId: null }, humans));
 };
 
-const refinedBody = (comments, appId, body, humans, splitRecorded = false) => {
+const elaboratedBody = (comments, appId, body, humans, splitRecorded = false) => {
   const after = overrideAt(comments, appId, humans);
-  return comments.some((comment, index) => index > after && isRefinement(comment, appId) && String(comment.body).split("\n")[1] === bodyVersion(body) && (!splitRecorded || carriesSplit(comment.body)));
+  return comments.some((comment, index) => index > after && isElaboration(comment, appId) && String(comment.body).split("\n")[1] === bodyVersion(body) && (!splitRecorded || carriesSplit(comment.body)));
 };
 const flagsOf = (laneBody, verdict) => {
   const found = String(laneBody ?? "")
@@ -271,20 +271,20 @@ export function unbuiltPart({ parts, order }, texts, absent, quoted) {
 async function postDecline({ github, base, appId, body, code, log }) {
   const head = `${declineMarker(code)}\n${bodyVersion(body)}\n`;
   if ((await paginate(github, `${base}/comments`)).some((item) => byApp(item, appId) && String(item.body ?? "").startsWith(head))) {
-    log(`refine: ${base} already says why it is not split (${code})`);
+    log(`elaborate: ${base} already says why it is not split (${code})`);
     return;
   }
   await github("POST", `${base}/comments`, {
     body: `${head}**Not split at intake (owner Q93).** This issue stays parked at \`status: ready\`: ${DECLINES[code]}. No person is asked to act and no hold label is added. The split settings are \`size-split\` in \`.github/actions/resolve-config/admission-rules.json\`.\n\n<sub>Automated by the lanes App, once per reason and body version.</sub>`,
   });
-  log(`refine: ${base} says why it is not split (${code})`);
+  log(`elaborate: ${base} says why it is not split (${code})`);
 }
 
 export async function applySizeDecline({ github, repository, number, appId, context, log = console.log }) {
   const base = `/repos/${repository}/issues/${number}`;
   const issue = await github("GET", base);
   if (!Object.hasOwn(DECLINES, context?.size_decline) || issue.pull_request || issue.state !== "open" || String(issue.body ?? "") !== context?.issue?.body) {
-    log(`refine: #${number} changed or closed since the decline was chosen; nothing written`);
+    log(`elaborate: #${number} changed or closed since the decline was chosen; nothing written`);
     return { outcome: "skipped" };
   }
   await postDecline({ github, base, appId, body: issue.body, code: context.size_decline, log });
@@ -310,9 +310,9 @@ async function selectSizeSplit({ github, repository, number, issue, comments, hu
   }
   const decline = (why) => {
     note(`#${number} stays parked for its size split: ${why}`);
-    return { refine: false, reason: `parked for its size split, not split: ${why}` };
+    return { elaborate: false, reason: `parked for its size split, not split: ${why}` };
   };
-  const visible = (code, why) => ({ ...decline(why), refine: true, context: { version: 1, size_decline: code, issue: issueContext(number, issue) } });
+  const visible = (code, why) => ({ ...decline(why), elaborate: true, context: { version: 1, size_decline: code, issue: issueContext(number, issue) } });
   const lane = laneComment(comments, startedAt);
   if (lane === null) {
     return decline("no single intake lane comment from this run");
@@ -334,7 +334,7 @@ async function selectSizeSplit({ github, repository, number, issue, comments, hu
   const { lines } = split;
   if (lines.length < 2) {
     const why = `its trusted text holds ${lines.length} task-list line(s), and a split needs at least 2`;
-    return refinedBody(comments, appId, issue.body, humans) ? visible("few-lines", why) : { thin: `fewer than 2 trusted task-list lines for its size split: ${why}` };
+    return elaboratedBody(comments, appId, issue.body, humans) ? visible("few-lines", why) : { thin: `fewer than 2 trusted task-list lines for its size split: ${why}` };
   }
   const { rules, held } = splitConfig();
   const texts = lines.map((line) => taskText(line, rules["task-list"]));
@@ -342,7 +342,7 @@ async function selectSizeSplit({ github, repository, number, issue, comments, hu
   const named = new Set(texts.flatMap((text) => namedUnits(text, quoted)));
   const absent = held ? [...named].filter((unit) => !held(unit)).sort() : [];
   return {
-    refine: true,
+    elaborate: true,
     reason: `Size large, waiting on its split into sub-issues; ${lines.length} trusted task-list lines`,
     context: {
       version: 1,
@@ -353,10 +353,10 @@ async function selectSizeSplit({ github, repository, number, issue, comments, hu
   };
 }
 
-export async function selectRefinement({ github, repository, number, humans, appId, startedAt, splitConfig, statusOf, verdict, note = () => {} }) {
+export async function selectElaboration({ github, repository, number, humans, appId, startedAt, splitConfig, statusOf, verdict, note = () => {} }) {
   const base = `/repos/${repository}/issues/${number}`;
   const issue = await github("GET", base);
-  const no = (reason) => ({ refine: false, reason });
+  const no = (reason) => ({ elaborate: false, reason });
   if (issue.pull_request || issue.state !== "open") {
     return no("not an open issue");
   }
@@ -378,8 +378,8 @@ export async function selectRefinement({ github, repository, number, humans, app
   }
   const { thin, reasons } = sized?.thin ? { thin: true, reasons: [sized.thin] } : isThin({ body: issue.body, laneBody: lane.body, verdict });
   const split = thin ? null : splitOf({ body: issue.body, laneBody: lane.body, verdict, labels, admission: admissionComment(comments, appId), ...splitConfig() });
-  if (refinedBody(comments, appId, issue.body, humans, split !== null)) {
-    return no("the lanes App already refined this body");
+  if (elaboratedBody(comments, appId, issue.body, humans, split !== null)) {
+    return no("the lanes App already elaborated this body");
   }
   if (!thin && split === null) {
     return no("not thin, and no done-when items to split off");
@@ -390,7 +390,7 @@ export async function selectRefinement({ github, repository, number, humans, app
   }
   const { kept } = await selectTrustedIssueComments({ github, repository, issueNumber: number, ids: humans });
   return {
-    refine: true,
+    elaborate: true,
     reason: split === null ? reasons.join("; ") : `held for done-when items ${split.items.map(({ n }) => n).join(", ")}, which a lane run cannot perform`,
     context: {
       version: 1,
@@ -433,7 +433,7 @@ function externalOf(value, classes) {
 export function validateOutput(output, known, split = null, classes = {}, monitor = []) {
   const keys = ["exact", "outcome", "criteria", "dependencies", "related", "questions", "sources", "split", "external"];
   if (output === null || typeof output !== "object" || Array.isArray(output) || Object.keys(output).sort().join() !== [...keys].sort().join()) {
-    throw new Error(`the refinement must hold exactly ${keys.join(", ")}`);
+    throw new Error(`the elaboration must hold exactly ${keys.join(", ")}`);
   }
   if (typeof output.exact !== "boolean" || !isText(output.outcome)) {
     throw new Error("`exact` must be a boolean and `outcome` a string");
@@ -461,7 +461,7 @@ export function validateOutput(output, known, split = null, classes = {}, monito
   const closing = exact ? related.filter((item) => item.relation !== "related") : [];
   if (exact && closing.length === 0) {
     if ((split === null && criteria.length === 0) || questions.length > 0 || output.outcome.trim() === "") {
-      throw new Error("an exact refinement states the outcome and its criteria, and asks nothing");
+      throw new Error("an exact elaboration states the outcome and its criteria, and asks nothing");
     }
   } else if (exact) {
     exact = false;
@@ -475,7 +475,7 @@ export function validateOutput(output, known, split = null, classes = {}, monito
     };
     questions = [close, ...questions].slice(0, LIMITS.questions);
   } else if (questions.length === 0) {
-    throw new Error("a refinement that is not exact asks at least one question");
+    throw new Error("an elaboration that is not exact asks at least one question");
   }
   if (!exact && !questions.every((item) => item.stop_reason === "none")) {
     criteria = [];
@@ -486,7 +486,7 @@ export function validateOutput(output, known, split = null, classes = {}, monito
       throw new Error("a split moves exactly the held done-when items, leaves the rest, and drafts no criteria");
     }
   } else if (moved.length > 0) {
-    throw new Error("only an exact refinement of a held issue moves done-when items");
+    throw new Error("only an exact elaboration of a held issue moves done-when items");
   }
   const external = exact || criteria.length > 0 ? externalOf(output.external, classes) : EXTERNAL_NONE;
   return { exact, outcome: output.outcome, criteria, dependencies, related, questions, sources, split: moved, external };
@@ -561,7 +561,7 @@ export function render(output, { body, checks = [], retriage = false, agent: ope
     parts.push("To answer, post a comment that starts with this line:", "", "```", DECISION_REPLY, "```", "");
   }
   parts.push(
-    agent ? REFINE_FOOTERS.agent : !output.exact ? REFINE_FOOTERS.questions : retriage ? REFINE_FOOTERS.retriage : REFINE_FOOTERS.confirm,
+    agent ? ELABORATION_FOOTERS.agent : !output.exact ? ELABORATION_FOOTERS.questions : retriage ? ELABORATION_FOOTERS.retriage : ELABORATION_FOOTERS.confirm,
   );
   return parts.join("\n");
 }
@@ -586,14 +586,14 @@ export function movedTexts(body, taskList, moved) {
     .map((n) => [lines[items[n - 1].line].trimStart(), ...items[n - 1].more.map((index) => lines[index])].join("\n"));
 }
 
-export async function applyRefinement({ github, repository, number, appId, humans, rules, output, context, setStatus, statusOf, log = console.log }) {
+export async function applyElaboration({ github, repository, number, appId, humans, rules, output, context, setStatus, statusOf, log = console.log }) {
   const base = `/repos/${repository}/issues/${number}`;
   const issue = await github("GET", base);
   const own = labelNames(issue);
   const labels = statusOf ? await statusOf(number, own) : own;
   const events = statusOf ? () => statusOf.events(number) : undefined;
   const skip = (why, redispatch = false) => {
-    log(`refine: #${number} ${why}; nothing written${redispatch ? ", triage asked again" : ""}`);
+    log(`elaborate: #${number} ${why}; nothing written${redispatch ? ", triage asked again" : ""}`);
     return { outcome: "skipped", redispatch };
   };
   const retriage = async () => {
@@ -610,8 +610,8 @@ export async function applyRefinement({ github, repository, number, appId, human
     return skip("changed while the model ran", true);
   }
   const comments = await paginate(github, `${base}/comments`);
-  if (refinedBody(comments, appId, issue.body, humans, output.split.length > 0)) {
-    return skip("is already refined");
+  if (elaboratedBody(comments, appId, issue.body, humans, output.split.length > 0)) {
+    return skip("is already elaborated");
   }
   if (output.split.length > 0) {
     if (splitStays(labels, comments, appId) !== null) {
@@ -622,7 +622,7 @@ export async function applyRefinement({ github, repository, number, appId, human
       return held;
     }
     await github("POST", `${base}/comments`, { body: render(output, { body: issue.body, checks: movedTexts(issue.body, rules["task-list"], output.split), retriage: true }) });
-    log(`refine: #${number} split; items ${output.split.join(", ")} listed as checks a person runs, ${CONFIRMED} lifted and triage asked again`);
+    log(`elaborate: #${number} split; items ${output.split.join(", ")} listed as checks a person runs, ${CONFIRMED} lifted and triage asked again`);
     return { outcome: "split", redispatch: true };
   }
   let agent = false;
@@ -638,23 +638,23 @@ export async function applyRefinement({ github, repository, number, appId, human
       return false;
     }
     const spec = await specOf(github, repository, number);
-    const refinement = { body: render(output, { body: issue.body, agent: true }), lastEditedAt: null, author: { __typename: "Bot", databaseId: appId } };
-    return spec.commentCount + 2 <= SPEC_COMMENTS && countedRefinement({ ...spec, comments: [...spec.comments, refinement] }, humans, appId) === refinement;
+    const elaboration = { body: render(output, { body: issue.body, agent: true }), lastEditedAt: null, author: { __typename: "Bot", databaseId: appId } };
+    return spec.commentCount + 2 <= SPEC_COMMENTS && countedElaboration({ ...spec, comments: [...spec.comments, elaboration] }, humans, appId) === elaboration;
   };
   const untrusted = async () => {
     const spec = await specOf(github, repository, number);
-    const refinement = { body: render(output, { body: issue.body, retriage: true, agent }), lastEditedAt: null, author: { __typename: "Bot", databaseId: appId } };
-    if (spec.commentCount < SPEC_COMMENTS && hasTrustedCriteria({ ...spec, comments: [...spec.comments, refinement] }, humans, rules["task-list"], appId)) {
+    const elaboration = { body: render(output, { body: issue.body, retriage: true, agent }), lastEditedAt: null, author: { __typename: "Bot", databaseId: appId } };
+    if (spec.commentCount < SPEC_COMMENTS && hasTrustedCriteria({ ...spec, comments: [...spec.comments, elaboration] }, humans, rules["task-list"], appId)) {
       return false;
     }
     await post();
-    log(`refine: #${number} is ${kind()}; no text admission counts holds a task list yet, so the labels stay and no triage is asked`);
+    log(`elaborate: #${number} is ${kind()}; no text admission counts holds a task list yet, so the labels stay and no triage is asked`);
     return true;
   };
   const settled = (redispatch) => ({ outcome: agent ? "agent-decided" : "exact", redispatch });
   const exactStays = async (why) => {
     await post();
-    log(`refine: #${number} is ${kind()}; ${why}`);
+    log(`elaborate: #${number} is ${kind()}; ${why}`);
     return settled(false);
   };
   const exactRetriage = async (why) => {
@@ -666,7 +666,7 @@ export async function applyRefinement({ github, repository, number, appId, human
       return held;
     }
     await post(true);
-    log(`refine: #${number} is ${kind()}; ${why}`);
+    log(`elaborate: #${number} is ${kind()}; ${why}`);
     return settled(true);
   };
   if (!output.exact) {
@@ -679,7 +679,7 @@ export async function applyRefinement({ github, repository, number, appId, human
         await setStatus(number, "needs-owner-decision");
       }
       await post();
-      log(`refine: #${number} is not exact; it waits at ${NEEDS_DECISION} with recommended answers`);
+      log(`elaborate: #${number} is not exact; it waits at ${NEEDS_DECISION} with recommended answers`);
       return { outcome: "needs-decision", redispatch: false };
     }
   }
@@ -746,7 +746,7 @@ async function blockOn({ github, repository, issue, blocker, log }) {
     if (!(error instanceof GitHubError && error.status === 422)) {
       throw error;
     }
-    log(`::warning title=refine::GitHub refused the edge #${issue.number} blocked by #${blocker.number}`);
+    log(`::warning title=elaborate::GitHub refused the edge #${issue.number} blocked by #${blocker.number}`);
     return false;
   }
 }
@@ -756,7 +756,7 @@ export async function applySizeSplit({ github, repository, number, appId, humans
   const issue = await github("GET", base);
   const settings = sizeSplitSettings(rules);
   const skip = async (why, code = null) => {
-    log(`refine: #${number} ${why}; nothing filed`);
+    log(`elaborate: #${number} ${why}; nothing filed`);
     note(`#${number} stays parked for its size split: ${why}`);
     if (code !== null) {
       await postDecline({ github, base, appId, body: issue.body, code, log });
@@ -799,7 +799,7 @@ export async function applySizeSplit({ github, repository, number, appId, humans
     if (record.items !== digest || problem !== null) {
       return skip("its split record no longer matches its trusted task-list lines");
     }
-    log(`refine: #${number} resumes the split its record holds`);
+    log(`elaborate: #${number} resumes the split its record holds`);
   } else {
     const shaped = output !== null && typeof output === "object" && !Array.isArray(output);
     const { groups = [], ...byLine } = shaped ? output : {};
@@ -823,7 +823,7 @@ export async function applySizeSplit({ github, repository, number, appId, humans
       const texts = lines.map((line) => taskText(line, rules["task-list"]));
       const unbuilt = unbuiltPart(output, texts, Array.isArray(absent) ? absent : [], quotedNames([issue.body, ...texts]));
       if (unbuilt !== null) {
-        log(`refine: #${number} part ${unbuilt.part} checks ${JSON.stringify(unbuilt.units)}`);
+        log(`elaborate: #${number} part ${unbuilt.part} checks ${JSON.stringify(unbuilt.units)}`);
         return skip(`part ${unbuilt.part} checks a file, plugin or unit that no part before it creates and the default branch does not hold`, "unbuilt");
       }
       record = { items: digest, parts: output.parts, order: output.order, filed: [] };
@@ -849,9 +849,9 @@ export async function applySizeSplit({ github, repository, number, appId, humans
         throw new Error("a sub-issue came back with no number or id");
       }
       if (child.type?.name !== type) {
-        log(`::warning title=refine::#${child.number} came back without Issue Type ${type}; admission refuses it until one is set`);
+        log(`::warning title=elaborate::#${child.number} came back without Issue Type ${type}; admission refuses it until one is set`);
       }
-      log(`refine: #${number} filed #${child.number} for part ${index + 1}`);
+      log(`elaborate: #${number} filed #${child.number} for part ${index + 1}`);
     }
     const lacking = routing.filter((name) => !labelNames(child).includes(name));
     if (lacking.length > 0) {
@@ -880,7 +880,7 @@ export async function applySizeSplit({ github, repository, number, appId, humans
   }
   for (const dependent of await paginate(github, `${base}/dependencies/blocking`)) {
     if (!here(dependent?.repository_url, repository) || dependent.pull_request || !Number.isInteger(dependent.number)) {
-      log(`refine: #${number} leaves a blocked item outside this repository's issues as is`);
+      log(`elaborate: #${number} leaves a blocked item outside this repository's issues as is`);
       continue;
     }
     let moved = true;
@@ -900,13 +900,13 @@ export async function applySizeSplit({ github, repository, number, appId, humans
   }
   if (lost > 0) {
     const why = `GitHub refused ${lost} blocked-by edge(s), so the split is left unfinished for the next triage to retry`;
-    log(`refine: #${number} ${why}`);
+    log(`elaborate: #${number} ${why}`);
     note(`#${number} stays parked for its size split: ${why}`);
     return { outcome: "incomplete", children: [] };
   }
   record.filed = children.map((child) => child.number);
   await github("PATCH", `/repos/${repository}/issues/comments/${commentId}`, { body: renderSplit(record) });
-  log(`refine: #${number} split into ${record.filed.map((child) => `#${child}`).join(", ")}`);
+  log(`elaborate: #${number} split into ${record.filed.map((child) => `#${child}`).join(", ")}`);
   return { outcome: "split", children: record.filed };
 }
 
@@ -915,8 +915,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const summary = (text) => (env.GITHUB_STEP_SUMMARY ? appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`) : console.log(text));
   try {
     if (env.KILL_SWITCH !== "proceed") {
-      console.log("refine: the kill switch did not answer proceed; nothing read or written");
-      writeOutputs({ refine: "false", redispatch: "false" });
+      console.log("elaborate: the kill switch did not answer proceed; nothing read or written");
+      writeOutputs({ elaborate: "false", redispatch: "false" });
     } else {
       if (!NUMBER.test(env.ISSUE_NUMBER ?? "")) {
         throw new Error(`ISSUE_NUMBER must be a positive number, not '${env.ISSUE_NUMBER}'`);
@@ -935,19 +935,19 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         const github = createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL });
         const held = baseHolds(env.BASE_PATH);
         const splitConfig = () => ({ rules: rules(), webHosts: issueLaneWebHostsFromBase(env), attended: attendedClassesFromBase(env), held });
-        const result = await selectRefinement({ github, repository, number, humans, appId, startedAt, splitConfig, statusOf: statusReader({ env, github, repository }), verdict: env.VERDICT, note: summary });
-        if (result.refine) {
+        const result = await selectElaboration({ github, repository, number, humans, appId, startedAt, splitConfig, statusOf: statusReader({ env, github, repository }), verdict: env.VERDICT, note: summary });
+        if (result.elaborate) {
           writeFileSync(env.CONTEXT_PATH, `${JSON.stringify(result.context, null, 2)}\n`);
         }
-        console.log(`refine: #${number} ${result.refine ? "is refined" : "is not refined"} (${result.reason})`);
-        writeOutputs({ refine: String(result.refine), mode: result.context?.size_split ? "size-split" : result.context?.size_decline ? "size-decline" : "refine" });
+        console.log(`elaborate: #${number} ${result.elaborate ? "is elaborated" : "is not elaborated"} (${result.reason})`);
+        writeOutputs({ elaborate: String(result.elaborate), mode: result.context?.size_split ? "size-split" : result.context?.size_decline ? "size-decline" : "elaborate" });
       } else if (process.argv[2] === "--apply") {
         const context = JSON.parse(readFileSync(env.CONTEXT_PATH, "utf8"));
         if (context?.issue?.number !== number) {
           throw new Error("the context is for another issue");
         }
         const github = createGitHub({ token: env.GH_TOKEN, apiUrl: env.GITHUB_API_URL });
-        const raw = () => JSON.parse(readFileSync(env.REFINEMENT_PATH, "utf8")).output;
+        const raw = () => JSON.parse(readFileSync(env.ELABORATION_PATH, "utf8")).output;
         if (context.size_decline) {
           await applySizeDecline({ github, repository, number, appId, context });
           writeOutputs({ redispatch: "false", children: "" });
@@ -961,7 +961,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
           const output = validateOutput(raw(), known, context.split ?? null, context.attended ?? {}, context.monitor_duplicates ?? []);
           const { set: setStatus } = await statusWriter({ env, github, repository });
           const statusOf = statusReader({ env, github, repository });
-          const result = await applyRefinement({ github, repository, number, appId, humans, rules: rules(), output, context, setStatus, statusOf });
+          const result = await applyElaboration({ github, repository, number, appId, humans, rules: rules(), output, context, setStatus, statusOf });
           writeOutputs({ redispatch: String(result.redispatch), children: "" });
         }
       } else {
@@ -969,7 +969,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       }
     }
   } catch (error) {
-    console.log(`::error title=refine::${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`);
+    console.log(`::error title=elaborate::${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`);
     process.exitCode = 1;
   }
 }

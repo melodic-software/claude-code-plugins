@@ -255,6 +255,17 @@ Distinct from the **queue**: the `agent-ready` issues admission let in, waiting 
 
 Avoid: approval, commitment point
 
+**elaborate**
+
+Intake's step that drafts the intended outcome, acceptance criteria and open questions for a thin
+issue, or lists the done-when items a lane run cannot do on a held one, and posts them as the lanes
+App's elaboration comment, progressive elaboration in the PMI sense
+([`elaborate.mjs`](../.github/scripts/intake-triage/elaborate.mjs)). Distinct from the `refine`
+**stage**, which `pr-refine` serves on pull requests. The comment keeps its stored
+`<!-- intake-triage refinement -->` marker.
+
+Avoid: refine (for intake)
+
 **`status: confirmed`**
 
 A work-item status with two meanings today, kept apart by context until the park states are
