@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.9.0] - 2026-11-30
+
+### Added
+
+- The shared GitHub read module carried in `lib/` takes its settings from the `github-access` concern (team, personal and `GHX_<KEY>` layers over the plugin defaults), lists them with `gh-reads.sh --config`, and can point every pool's cool-down at one file through `cooldown_file`.
+
 ## [11.8.2] - 2026-11-30
 
 ### Fixed
