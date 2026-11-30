@@ -201,6 +201,8 @@ cfg_ok() {
     bin) [[ -n $2 && $2 != *[$'\t\n']* ]] && type -P "$2" >/dev/null ;;
     state_dir) [[ $2 == /* ]] ;;
     cooldown_file) [[ -z $2 || $2 == /* ]] ;;
+    page_cap) [[ $2 =~ ^[1-9][0-9]{0,5}$ ]] ;;
+    cooldown_*) [[ $2 =~ ^[1-9][0-9]{0,8}$ ]] && { [[ ${3:-} == env ]] || ((10#$2 >= cfd[$1])); } ;;
     *) [[ $2 =~ ^[1-9][0-9]{0,8}$ ]] ;;
   esac
 }
@@ -220,7 +222,7 @@ cfg_file() {
     [[ -n $v && " $cfg_keys " == *" $k "* ]] || continue
     if [[ " read_wrapper bin state_dir cooldown_file " == *" $k "* ]]; then
       cfg_warn "$2: $k names a path or command, so only GHX_${k^^} in the environment sets it; ignored"
-    elif cfg_ok "$k" "$v"; then
+    elif cfg_ok "$k" "$v" "$1"; then
       cfg_set "$k" "$v" "$1" "$2"
     else
       cfg_warn "$2: $k: $v is not valid; using the default"
@@ -279,7 +281,7 @@ cfg_load() {
     [[ $k == read_wrapper && -z ${!s:-} ]] && s=SOURCE_CONTROL_GH
     v=${!s:-}
     [[ -n $v ]] || continue
-    if cfg_ok "$k" "$v"; then
+    if cfg_ok "$k" "$v" env; then
       cfg_set "$k" "$v" env "$s"
     else
       printf 'gh-reads: %s=%s is not a valid %s; using the default\n' "$s" "$v" "$k" >&2
@@ -491,6 +493,7 @@ if [[ -z $(find "$st/.upkeep" -mmin -60 2>/dev/null) ]]; then
     fi
   fi
   mx=${cv[log_max_lines]} keep=${cv[log_keep_lines]}
+  ((keep > mx)) && keep=$mx
   [[ -f $log ]] && (($(wc -l <"$log") > mx)) && tail -n "$keep" "$log" >"$log.tmp$$" && mv "$log.tmp$$" "$log"
   [[ -f $v1 ]] && (($(wc -l <"$v1") > mx)) && { printf '#gh-calls v1\n' && tail -n "$keep" "$v1"; } >"$v1.tmp$$" && mv "$v1.tmp$$" "$v1"
   rec=''

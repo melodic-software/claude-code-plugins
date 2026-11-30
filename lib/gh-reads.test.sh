@@ -662,6 +662,14 @@ assert_eq "config-env-only-paths: GHX_READ_WRAPPER sets it" "reads env GHX_READ_
   "$(GHX_READ_WRAPPER=reads cfg read_wrapper 2>/dev/null | cut -f2-4 | tr '\t' ' ')"
 
 cfg_reset
+printf 'cooldown_default_s: 1\ncooldown_search_s: 5\ncooldown_cap_s: 60\npage_cap: 9999999\n' >"$CONV/github-access.yaml"
+assert_eq "config-safety-floors: a settings file can lengthen cool-downs, never shorten them, and keeps page_cap to 6 digits" \
+  "900 default|61 default|3600 default|100 default" \
+  "$(cfg cooldown_default_s cooldown_search_s cooldown_cap_s page_cap 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
+assert_eq "config-safety-floors: the environment may still shorten one" "30 env" \
+  "$(GHX_COOLDOWN_DEFAULT_S=30 cfg cooldown_default_s 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
+
+cfg_reset
 assert_eq "config-invalid-dropped: a bin that cannot run drops to gh" "gh default" "$(GHX_BIN=/no/such/gh cfg bin 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
 
 cfg_reset
@@ -672,12 +680,12 @@ assert_eq "config-declined: a repository that declined a convention home reads n
 rm -f "$PROJ/AGENTS.md"
 
 cfg_reset
-printf 'page_cap: 7\ncooldown_default_s: 120\n' >"$CONV/github-access.yaml"
-printf 'page_cap: 9\ncooldown_search_s: 30\n' >"$CONV/github-access.local.yaml"
+printf 'page_cap: 7\ncooldown_default_s: 1200\n' >"$CONV/github-access.yaml"
+printf 'page_cap: 9\ncooldown_search_s: 120\n' >"$CONV/github-access.local.yaml"
 assert_eq "config-personal-wins: personal over team, key by key" \
   "page_cap 9 personal
-cooldown_default_s 120 team
-cooldown_search_s 30 personal" "$(cfg page_cap cooldown_default_s cooldown_search_s | cut -f1-3 | tr '\t' ' ')"
+cooldown_default_s 1200 team
+cooldown_search_s 120 personal" "$(cfg page_cap cooldown_default_s cooldown_search_s | cut -f1-3 | tr '\t' ' ')"
 assert_eq "config-personal-wins: the environment beats both" "page_cap 3 env GHX_PAGE_CAP" \
   "$(GHX_PAGE_CAP=3 cfg page_cap | tr '\t' ' ')"
 
@@ -693,7 +701,7 @@ err=$(GHX_COOLDOWN_CAP_S=-1 cfg cooldown_cap_s 2>&1 >/dev/null)
 assert_contains "config-invalid-dropped: an invalid environment value is named too" "$err" "GHX_COOLDOWN_CAP_S=-1 is not a valid cooldown_cap_s"
 
 cfg_reset
-printf 'cooldown_search_s: 30\n' >"$CONV/github-access.local.yaml"
+printf 'cooldown_search_s: 120\n' >"$CONV/github-access.local.yaml"
 out=$(GHX_COOLDOWN_FILE="$TEST_TMPDIR/hub-stop" cfg)
 assert_eq "config-provenance: every key is listed" 12 "$(wc -l <<<"$out" | tr -d ' ')"
 assert_eq "config-provenance: each line names its layer" \
