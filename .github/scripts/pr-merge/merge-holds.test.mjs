@@ -1,3 +1,4 @@
+// test-scope: docs/conventions/work-items.yaml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -352,9 +353,10 @@ test("costHold holds a cost path, case-folded, until a decision", () => {
 });
 
 const BASELINE = "docs/upstream/claude-code-native-surfaces.min.json";
-function ci(files, { reviews = [], body = "Closes #40", options, denied = [], head = HEAD, queue, pull, baselineFile = BASELINE } = {}) {
+const SWITCHES_ON = Object.freeze({ PATH_HOLDS: "true", PIN_HOLDS: "true", VERIFY_APPROVAL_LIFT: "true" });
+function ci(files, { reviews = [], body = "Closes #40", options, denied = [], head = HEAD, queue, pull, baselineFile = BASELINE, switches = SWITCHES_ON } = {}) {
   const dir = tempDir("merge-holds-");
-  const env = pull === undefined ? {} : { BABYSIT_VERIFY_PULL: join(dir, "pull"), LANES_APP_ID: "9", ...(baselineFile === null ? {} : { BASELINE_FILE: baselineFile }) };
+  const env = { ...switches, ...(pull === undefined ? {} : { BABYSIT_VERIFY_PULL: join(dir, "pull"), LANES_APP_ID: "9", ...(baselineFile === null ? {} : { BASELINE_FILE: baselineFile }) }) };
   if (pull !== undefined) {
     writeFileSync(join(dir, "pull"), JSON.stringify(pull));
   }
@@ -470,6 +472,36 @@ test("a held file name from the PR head cannot start its own workflow command li
   assert.equal(held.code, 1, held.out);
   assert.doesNotMatch(held.out, /^::error::forged/m);
   assert.ok(held.out.includes(".github/actions/resolve-config/a%25%0A::error::forged"), held.out);
+});
+
+test("with merge.diff-check.path-holds absent, unreadable or false, no path holds, an unread list included, and each skip is logged", async () => {
+  const path = ".github/scripts/pr-merge/who.mjs";
+  for (const switches of [{}, { PATH_HOLDS: "false" }, { PATH_HOLDS: "" }, { PATH_HOLDS: "yes" }]) {
+    const passed = await ci([{ filename: path, status: "modified" }], { switches });
+    assert.equal(passed.code, 0, `${JSON.stringify(switches)}: ${passed.out}`);
+    assert.ok(passed.out.includes(`#99: path holds are off (merge.diff-check.path-holds), so nothing holds it for this: it changes ${path}, a hold path.`), passed.out);
+  }
+  assert.equal(holdsModule.pathHoldKind(null, null, false), null, "an unread file and hold-path list hold nothing while off");
+  assert.equal(holdsModule.pathHoldKind([path], [], false), null);
+  assert.equal(holdsModule.pathHoldKind(null, [], true)?.kind, "unread", "on, an unread file list still holds");
+  for (const value of [undefined, null, false, "false", "", "yes", 1]) {
+    assert.equal(holdsModule.pathHoldsOf(value), false, String(value));
+  }
+  assert.equal(holdsModule.pathHoldsOf(true), true);
+  assert.equal(holdsModule.pathHoldsOf("true"), true);
+});
+
+test("readPathHolds is on only for a readable config whose path-holds is true", () => {
+  const dir = tempDir("merge-holds-config-");
+  const file = (name, text) => {
+    writeFileSync(join(dir, name), text);
+    return join(dir, name);
+  };
+  assert.equal(holdsModule.readPathHolds(file("on", JSON.stringify({ merge: { "diff-check": { "path-holds": true } } }))), true);
+  assert.equal(holdsModule.readPathHolds(file("off", JSON.stringify({ merge: { "diff-check": { "path-holds": false } } }))), false);
+  assert.equal(holdsModule.readPathHolds(file("absent", JSON.stringify({ merge: {} }))), false);
+  assert.equal(holdsModule.readPathHolds(file("broken", "{")), false);
+  assert.equal(holdsModule.readPathHolds(join(dir, "missing")), false);
 });
 
 test("ci-status holds each floor path with no configured glob, until a trusted person approves the head", async () => {
@@ -1252,6 +1284,31 @@ test("in the merge queue, a trusted approval of the head lifts a FAIL hold", asy
   assert.match(out, /^#99: no pr-verify FAIL hold: owner-person approved this head, which lifts 'pr-verify's reader refuses this head \(verify:repeated-fail: why\)'\.$/m);
 });
 
+test("with merge.verify-approval-lift off, a trusted approval of the head lifts no FAIL or verifier hold, and says so", async () => {
+  const switches = { PATH_HOLDS: "true", PIN_HOLDS: "true" };
+  const fail = { head: HEAD, refusal: "verify:fail", detail: "criterion 2 unmet" };
+  const held = await ci(["docs/a.md"], { reviews: [approve], queue: { verdicts: [QUEUE_PASS], link: QUEUE_LINK, evidence: fail }, switches });
+  assert.equal(held.code, 1, held.out);
+  assert.match(held.out, /^::error title=pr-verify hold::#99: pr-verify's reader refuses this head \(verify:fail: criterion 2 unmet\); push a new head for pr-verify to judge, after which enable-auto-merge arms it again, then re-queue\.$/m);
+  assert.match(held.out, /^#99: approval lifts are off \(merge\.verify-approval-lift\), so owner-person's approval of this head lifts nothing: pr-verify's reader refuses this head/m);
+  assert.doesNotMatch(held.out, /which lifts/);
+  const unverified = await ci(["docs/a.md"], { reviews: [approve], queue: { verdicts: [], link: QUEUE_LINK, evidence: { head: HEAD, refusal: null } }, switches });
+  assert.equal(unverified.code, 1, unverified.out);
+  assert.match(unverified.out, /^::error title=pr-verify hold::#99: pr-verify has not passed this head; wait for pr-verify to pass it, after which enable-auto-merge arms it again, then re-queue\.$/m);
+  const lifted = await ci(["docs/a.md"], { reviews: [approve], queue: { verdicts: [QUEUE_PASS], link: QUEUE_LINK, evidence: fail } });
+  assert.equal(lifted.code, 0, `on, the approval lifts as before: ${lifted.out}`);
+});
+
+test("with merge.pin-hold off, a lanes App pin that names another head holds nothing and is logged", async () => {
+  const pin = { id: 3, user: { login: "melodic-automation-lanes[bot]", id: 9, type: "Bot" }, created_at: "2026-10-23T09:00:00Z", body: `<!-- babysit-merge-pin sha=${"b".repeat(40)} -->` };
+  const queue = { verdicts: [QUEUE_PASS], link: QUEUE_LINK, evidence: { head: HEAD, refusal: null } };
+  const off = await ci(["docs/a.md"], { reviews: [pin], queue, switches: { PATH_HOLDS: "true", VERIFY_APPROVAL_LIFT: "true" } });
+  assert.equal(off.code, 0, off.out);
+  assert.match(off.out, /^#99: pin holds are off \(merge\.pin-hold\), so nothing holds it for this: /m);
+  const on = await ci(["docs/a.md"], { reviews: [pin], queue });
+  assert.equal(on.code, 1, on.out);
+});
+
 test("in the merge queue, an approval of another head lifts no FAIL hold", async () => {
   const { code, out } = await queued(report("verify:earlier-fail"), [{ ...approve, commit_id: OLD }]);
   assert.equal(code, 1, out);
@@ -1366,7 +1423,7 @@ async function lifting(world, { files = [HELD], reviews = [], queue = false } = 
   const log = console.log;
   console.log = (line) => lines.push(line);
   try {
-    const code = await main(argv, { env: { GITHUB_REPOSITORY: REPO, BASE_SHA: BASE }, github: world.github });
+    const code = await main(argv, { env: { GITHUB_REPOSITORY: REPO, BASE_SHA: BASE, ...SWITCHES_ON }, github: world.github });
     return { code, out: lines.join("\n") };
   } finally {
     console.log = log;
@@ -1906,11 +1963,11 @@ const PINNED_TEXT = "the head the lanes App pinned when it armed auto-merge, so 
 test("queuedPinHold: the lanes App's pull request queued past its pin holds with ci-status's #19830 text", async () => {
   const { pull, comments } = QUEUED_PIN.lanes;
   const calls = [];
-  const held = await holdsModule.queuedPinHold({ pull, comments: comments.slice(0, 1), reviews: [], appId: String(QUEUED_PIN.appId) }, editAnswer(calls));
+  const held = await holdsModule.queuedPinHold({ pull, comments: comments.slice(0, 1), reviews: [], pinHolds: true, appId: String(QUEUED_PIN.appId) }, editAnswer(calls));
   assert.ok(held?.startsWith(`#19830: its head is not c3db96d8be179bed4d690f5fac1de8951755f650, ${PINNED_TEXT}; `), held);
   assert.deepEqual(calls, [["POST", "/graphql", COMMENT_EDITED_QUERY, "IC_kwDOTCGFQM8AAAABr9LvWQ"]]);
   assert.equal(
-    await holdsModule.queuedPinHold({ pull, comments, reviews: [], appId: String(QUEUED_PIN.appId) }, editAnswer([])),
+    await holdsModule.queuedPinHold({ pull, comments, reviews: [], pinHolds: true, appId: String(QUEUED_PIN.appId) }, editAnswer([])),
     null,
     "the pin it merged under names its head",
   );
@@ -1918,7 +1975,7 @@ test("queuedPinHold: the lanes App's pull request queued past its pin holds with
 
 test("queuedPinHold: a person's pull request the lanes App pinned at another head holds with ci-status's #19855 text", async () => {
   const { pull, comments, reviews } = QUEUED_PIN.person;
-  const held = await holdsModule.queuedPinHold({ pull, comments, reviews, appId: String(QUEUED_PIN.appId) }, editAnswer([]));
+  const held = await holdsModule.queuedPinHold({ pull, comments, reviews, pinHolds: true, appId: String(QUEUED_PIN.appId) }, editAnswer([]));
   assert.ok(held?.startsWith(`#19855: its head is not e83b6b7873b64072614f5c8d2bdc03f96ef33bd6, ${PINNED_TEXT}; `), held);
   assert.ok(held.endsWith("."), held);
 });
@@ -1935,8 +1992,22 @@ test("queuedPinHold: any person's approval of the queued head leaves the pin to 
   const { approval } = QUEUED_PIN;
   const pull = { ...QUEUED_PIN.person.pull, head: { sha: approval.commit_id } };
   const appId = String(QUEUED_PIN.appId);
-  assert.ok((await holdsModule.queuedPinHold({ pull, comments, reviews, appId }, editAnswer([])))?.startsWith("#19855: its head is not e83b6b78"), "unapproved, it holds");
-  assert.equal(await holdsModule.queuedPinHold({ pull, comments, reviews: [...reviews, approval], appId }, editAnswer([])), null);
+  assert.ok((await holdsModule.queuedPinHold({ pull, comments, reviews, appId, pinHolds: true }, editAnswer([])))?.startsWith("#19855: its head is not e83b6b78"), "unapproved, it holds");
+  assert.equal(await holdsModule.queuedPinHold({ pull, comments, reviews: [...reviews, approval], appId, pinHolds: true }, editAnswer([])), null);
+});
+
+test("queuedPinHold: with merge.pin-hold off, a pin that would hold answers null and leaves a note", async () => {
+  const { pull, comments, reviews } = QUEUED_PIN.person;
+  const appId = String(QUEUED_PIN.appId);
+  for (const pinHolds of [undefined, false, "false", ""]) {
+    const notes = [];
+    assert.equal(await holdsModule.queuedPinHold({ pull, comments, reviews, appId, pinHolds, notes }, editAnswer([])), null, String(pinHolds));
+    assert.equal(notes.length, 1, String(pinHolds));
+    assert.ok(notes[0].startsWith("#19855: pin holds are off (merge.pin-hold), so nothing holds it for this: its head is not e83b6b78"), notes[0]);
+  }
+  const notes = [];
+  assert.equal(await holdsModule.queuedPinHold({ pull, comments: [], reviews, appId, notes }, editAnswer([])), null);
+  assert.deepEqual(notes, [], "no pin, no note");
 });
 
 test("queuedPinHold: no reads, no lanes App id, or no pin answer null and read nothing", async () => {
@@ -2158,4 +2229,21 @@ test("labelHolds holds a hold label whatever its case, as the arm and the guard 
   }
   assert.deepEqual(holdsModule.labelHolds(["Do-Not-Merge-Later", { name: null }, {}], tracker, 7), []);
   assert.deepEqual(holdsModule.heldLabels([{ name: "PR-Verify-Failed" }, "DO-NOT-MERGE"], holdsModule.MERGE_HOLD_LABELS), ["do-not-merge", "pr-verify-failed"]);
+});
+
+test("labelHolds adds the tracker binding's merge_hold_labels to the built-in three, which no binding removes", () => {
+  const tracker = { config: { merge_hold_labels: ["  On Hold ", "do-not-merge", "", 7] } };
+  assert.deepEqual(holdsModule.mergeHoldLabels(tracker), [...holdsModule.MERGE_HOLD_LABELS, "On Hold"]);
+  assert.deepEqual(holdsModule.mergeHoldLabels({ config: { merge_hold_labels: [] } }), [...holdsModule.MERGE_HOLD_LABELS]);
+  assert.deepEqual(holdsModule.mergeHoldLabels(null), [...holdsModule.MERGE_HOLD_LABELS]);
+  assert.deepEqual(holdsModule.labelHolds([{ name: "on hold" }], tracker, 7), [
+    "#7 carries 'On Hold', a hold label of the tracker binding (config.merge_hold_labels); the merge queue removes it. Remove the label and re-queue to merge.",
+  ]);
+  assert.equal(holdsModule.labelHolds([{ name: "do-not-merge" }], { config: { merge_hold_labels: ["other"] } }, 7).length, 1, "a binding that lists other labels still holds do-not-merge");
+  assert.deepEqual(holdsModule.labelHolds([{ name: "on hold" }], null, 7), [], "no binding, no extra label");
+});
+
+test("this repository's tracker binding lists the built-in merge hold labels", () => {
+  const binding = JSON.parse(holdsModule.trackerBindingText(new URL("../../../docs/conventions/work-items.yaml", import.meta.url).pathname));
+  assert.deepEqual(binding.config.merge_hold_labels, [...holdsModule.MERGE_HOLD_LABELS]);
 });
