@@ -19,7 +19,24 @@ export const baselineOnly = (author, files, appId, baselineFile) =>
   Array.isArray(files) &&
   files.length === 1 &&
   files[0] === baselineFile;
-export const DEPENDENCY_MANAGERS = Object.freeze(["dependabot", "dependabot-preview", "renovate", "renovate-bot"]);
+/**
+ * A pull request `merge.synced-copy` exempts: a Bot `apps` lists, from its
+ * `branch` in this repository. Check Plugins' managed-files guard runs its
+ * sync mode on such a pull request and fails it unless every file is what the
+ * standards sync manifest writes, so its content was reviewed at the source.
+ */
+export const syncedCopy = (pull, config) =>
+  pull?.user?.type === "Bot" &&
+  Array.isArray(config?.apps) &&
+  config.apps.includes(pull.user.id) &&
+  typeof config.branch === "string" &&
+  config.branch !== "" &&
+  pull.head?.ref === config.branch &&
+  typeof pull.head?.repo?.full_name === "string" &&
+  pull.head.repo.full_name === pull.base?.repo?.full_name;
+export const syncedCopyNote = (branch) =>
+  `a merge.synced-copy App's pull request from ${branch}, whose files the managed-files guard holds to the standards sync manifest, merges with no pr-verify verdict or merge-risk hold`;
+export const DEPENDENCY_MANAGERS =Object.freeze(["dependabot", "dependabot-preview", "renovate", "renovate-bot"]);
 export const isDependencyManager = (user) =>
   user?.type === "Bot" &&
   DEPENDENCY_MANAGERS.includes(String(user.login ?? "").toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, ""));
