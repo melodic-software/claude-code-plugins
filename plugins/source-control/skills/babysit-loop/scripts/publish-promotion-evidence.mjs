@@ -806,10 +806,11 @@ function publishedGeneratedAt(outDir) {
   }
 }
 
-const POLICY = fileURLToPath(new URL("../../babysit-prs/scripts/babysit_merge_policy.py", import.meta.url));
+const POLICY_DIR = fileURLToPath(new URL("../../babysit-prs/scripts/", import.meta.url));
+const PIN_HOLDS = "import sys; sys.path.insert(0, sys.argv[1]); import babysit_merge_policy as p; print(str(p.pin_holds(sys.argv[2])).lower())";
 
 export function pinHoldOf(repo, run = spawnSync) {
-  const read = run("python3", [POLICY, "pin-hold", "--repo", repo], { encoding: "utf8" });
+  const read = run("python3", ["-c", PIN_HOLDS, POLICY_DIR, repo], { encoding: "utf8" });
   return read.status === 0 && read.stdout.trim() === "true" ? "true" : "false";
 }
 

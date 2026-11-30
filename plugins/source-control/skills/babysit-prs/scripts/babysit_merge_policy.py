@@ -1548,7 +1548,7 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
 def pin_holds(repo: str) -> bool:
     """`merge.pin-hold` at the default branch head, the one reader every pin
     read-back follows (`babysit_postmerge.check`, `read_demotion`, the
-    promotion-evidence publisher through `pin-hold`): only true holds on a
+    promotion-evidence publisher's `pinHoldOf`): only true holds on a
     lane pin; absent, false, another value or an unreadable config is off."""
     try:
         return _default_branch_config(repo).pin_hold
@@ -8093,7 +8093,7 @@ def assess(
     demotion = (
         reuse.demotion
         if reuse
-        else read_demotion(repo, **readers, pin_hold=pin_holds(repo))
+        else read_demotion(repo, **readers, pin_hold=config.pin_hold)
     )
     details["demotion"] = {
         "active": demotion.active,
@@ -8740,9 +8740,3 @@ def lane_room(
 
 
 FLIGHT_COUNTED = ("identity-entry-queued:", "unverified-auto-merge:")
-
-
-if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1:3] != ["pin-hold", "--repo"]:
-        sys.exit("usage: babysit_merge_policy.py pin-hold --repo <owner/name>")
-    print("true" if pin_holds(sys.argv[3]) else "false")
