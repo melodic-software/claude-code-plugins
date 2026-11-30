@@ -1,0 +1,25 @@
+# Owner threat model
+
+This repository's owner threat model, as the code-review lane's "Owner threat model" criterion
+reads one. The owner's words are in
+[#20188](https://github.com/melodic-software/claude-code-plugins/issues/20188) and
+[When work stops for the owner](../contracts/loop-lane/README.md#when-work-stops-for-the-owner).
+
+- Friction holds: weakening, narrowing or removing one is no finding and sets no hold. They are a
+  path hold (a floor row, a hold-path entry, or the test or closure that decides which paths take
+  one), a trust-path hold, a person-approval hold, a bot-author hold, and a pin or repin ceremony:
+  [When work stops for the owner](../contracts/loop-lane/README.md#when-work-stops-for-the-owner),
+  section 10.
+- A hold on untrusted provenance or an untrusted spec is a security control the owner keeps, not a
+  friction hold, and is judged as any merge hold is:
+  [When work stops for the owner](../contracts/loop-lane/README.md#when-work-stops-for-the-owner),
+  "Trust holds".
+- Takeover set: a hold or hold path on these paths is never a friction hold. They guard a token, a
+  secret, the lane trigger or the kill switch:
+  [`check-trusted-trigger`](../../.github/actions/check-trusted-trigger/),
+  [`check-kill-switch`](../../.github/actions/check-kill-switch/),
+  [`request-lane-token`](../../.github/actions/request-lane-token/) and
+  [`resolve-config`](../../.github/actions/resolve-config/) under `.github/actions/`; the
+  trusted-actor list's reader [`trusted-actors.mjs`](../../.github/scripts/lib/trusted-actors.mjs)
+  and any copy of the list under `.github/standards/trusted-actors/`; `CODEOWNERS`; and
+  `.gitmodules`.

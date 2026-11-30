@@ -17,3 +17,4 @@ concern a change touches; each line names a rule, and its link states the rule i
 | [`linters.md`](linters.md) | a linter or formatter version, or its configuration |
 | [`tests.md`](tests.md) | a test whose fixture stands in for another program's output |
 | [`lane-output.md`](lane-output.md) | code a lane posts through: PR comments, check runs, step summaries, the live log |
+| [`owner-threat-model.md`](owner-threat-model.md) | a merge hold, a hold path or the hold floor |
