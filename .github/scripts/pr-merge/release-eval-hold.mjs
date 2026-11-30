@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-import { appendFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { devNull, tmpdir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createGitHub, paginate } from "../lib/github-client.mjs";
 import { loadTrustedList, trustedListPath } from "../lib/trusted-actors.mjs";
@@ -10,8 +13,18 @@ import { LANES_APP_LOGIN } from "./merge-holds.mjs";
 export const LABEL = "do-not-merge";
 export const RELEASES_PER_RUN = 5;
 export const EVAL_REASON = "eval";
+export const SPLIT_REASON = "eval-split";
+export const SPLIT_MARKER_FIELD = "split";
+export const SPLIT_RELEASE_ENV = "EVAL_SPLIT_RELEASE";
+export const SELECT_CASES = "plugins/evals/skills/plugin-eval/scripts/select-cases.py";
+export const SYMLINK_REASON = "split-head-has-symlink";
+const SYMLINK_MODE = "120000";
+const MODE_ONLY = "--format=%(objectmode)";
+const CHILD_OUTPUT_BYTES = 64 * 1024 * 1024;
+export const LOGGED_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const RECORD = /^<!-- eval-pair verdict=no-loss validity=VALID head=([0-9a-f]{40}) -->$/;
 const RUN = /^<!-- eval-pair-run id=([1-9][0-9]{0,19}) -->$/;
+const GRADED = /^<!-- eval-pair-cases names=([A-Za-z0-9._ -]*) -->$/;
 const COMPARE_TITLE = /^eval-compare pr=([1-9][0-9]{0,9}) head=([0-9a-f]{40})(?: target=plugins\/([A-Za-z0-9][A-Za-z0-9._-]*)\/?)?$/;
 const EVAL_TEXT = /^plugins\/([A-Za-z0-9._-]+)\/(?:skills|agents|context)\//;
 const PLUGIN_FILE = /^plugins\/([A-Za-z0-9._-]+)\//;
@@ -225,7 +238,50 @@ function ownsLabel(label, comment, humans) {
   return same && gap >= 0 && gap <= OWN_LABEL_WINDOW_MS;
 }
 
-export function decide({ pull, comments, events, humans, vouched = new Map(), cannotStart = null }) {
+/**
+ * The cases run `runId`'s record for `head` names as graded, or null when no
+ * record of that run names them or its records disagree. A case a compare
+ * run dropped, such as one whose grader needs a tool its arms lack, is not
+ * named, so it stays missing.
+ */
+export function gradedCases(comments, runId, head) {
+  const lists = (comments ?? [])
+    .filter((comment) => citedRun(comment) === runId && markers(comment.body, RECORD)[0] === head)
+    .map((comment) => markers(comment.body, GRADED));
+  if (lists.length === 0 || lists.some((list) => list.length !== 1) || new Set(lists.map(([names]) => names)).size !== 1) {
+    return null;
+  }
+  return lists[0][0].split(" ").filter(Boolean);
+}
+
+/**
+ * Whether `passRuns` ({ plugin, cases: the cases each graded }) cover the affected set: every case
+ * select-cases.py names for a plugin in `affected` (its JSON, keyed
+ * `plugins/<name>`) was graded by some passing run of that plugin, and each plugin
+ * in `plugins` or `affected` has a passing run. `missing` names each case left
+ * out as `<plugin>/<case>`, and each plugin with no passing run alone.
+ */
+export function splitCoverage({ affected, plugins, passRuns }) {
+  const named = Object.entries(affected).map(([key, entry]) => [key.replace(/^plugins\//, ""), Array.isArray(entry?.cases) ? entry.cases : []]);
+  const wanted = new Map([...plugins.map((plugin) => [plugin, []]), ...named.filter(([plugin, cases]) => cases.length > 0 || plugins.includes(plugin))]);
+  const missing = [];
+  for (const [plugin, cases] of [...wanted].sort(([a], [b]) => a.localeCompare(b))) {
+    const runs = passRuns.filter((run) => run.plugin === plugin);
+    if (runs.length === 0) {
+      missing.push(plugin);
+      continue;
+    }
+    const ran = new Set(runs.flatMap((run) => run.cases ?? []));
+    missing.push(...cases.filter((name) => !ran.has(name)).map((name) => `${plugin}/${name}`));
+  }
+  return { covered: missing.length === 0, missing };
+}
+
+/** Each `pr-hold` line, with its comment, of `comments`. */
+const holdLines = (comments) =>
+  comments.flatMap((comment) => [...ownLines(comment.body)].filter((line) => line.trimStart().startsWith(HOLD_PREFIX)).map((line) => ({ comment, line })));
+
+export function decide({ pull, comments, events, humans, vouched = new Map(), cannotStart = null, split = null, affected = null, splitRelease = true }) {
   const keep = (reason) => ({ release: false, reason });
   if (pull?.state !== "open") {
     return keep("not-open");
@@ -243,16 +299,17 @@ export function decide({ pull, comments, events, humans, vouched = new Map(), ca
   }
   const since = at(label);
   const recent = (comments ?? []).filter((comment) => at(comment) >= since);
-  const holds = recent.flatMap((comment) => [...ownLines(comment.body)].filter((line) => line.trimStart().startsWith(HOLD_PREFIX)).map((line) => ({ comment, line })));
+  const holds = holdLines(recent);
   if (holds.length === 0) {
     return keep("no-hold-reason");
   }
+  const allowed = splitRelease ? [EVAL_REASON, SPLIT_REASON] : [EVAL_REASON];
   for (const { comment, line } of holds) {
     const reason = HOLD.exec(line)?.[1];
     if (reason === undefined) {
       return keep("hold-reason-unknown");
     }
-    if (reason !== EVAL_REASON) {
+    if (!allowed.includes(reason)) {
       return keep(`hold-reason-${reason}`);
     }
     if (!byHuman(comment, humans) && !byLanesApp(comment)) {
@@ -261,6 +318,19 @@ export function decide({ pull, comments, events, humans, vouched = new Map(), ca
   }
   if (!holds.some(({ comment }) => ownsLabel(label, comment, humans))) {
     return keep("label-not-eval-owned");
+  }
+  if (holds.some(({ line }) => HOLD.exec(line)[1] === SPLIT_REASON)) {
+    if (split?.head !== head || !Array.isArray(split.runs) || split.runs.length === 0) {
+      return keep(split?.reason ?? "split-no-runs");
+    }
+    if (affected === null || affected === SYMLINK_REASON) {
+      return keep(affected ?? "split-coverage-unreadable");
+    }
+    if (!Object.values(affected).some((entry) => Array.isArray(entry?.cases) && entry.cases.length > 0)) {
+      return keep("split-coverage-empty");
+    }
+    const { covered, missing } = splitCoverage({ affected, plugins: split.plugins, passRuns: split.runs });
+    return covered ? { release: true, split, head } : { ...keep("split-coverage-missing"), missing };
   }
   const newest = newestRecord(recent, humans, vouched, pull.number);
   if (newest !== undefined && newest.heads[0] === head) {
@@ -272,13 +342,44 @@ export function decide({ pull, comments, events, humans, vouched = new Map(), ca
   return keep(newest === undefined ? "no-record" : "record-head-mismatch");
 }
 
+export const COMMENT_HEADING = "### pr-merge / release-eval-hold";
+
+/** A release comment in the lane output format (docs/contracts/loop-lane/lane-output-format.md), its compare runs collapsed. */
+const releaseComment = (marker, verdict, bullets, runs = []) =>
+  [
+    marker,
+    COMMENT_HEADING,
+    "",
+    verdict,
+    ...bullets.map((bullet) => `- ${bullet}`),
+    `- To hold again, add \`${LABEL}\` back with a new \`pr-hold\` reason line.`,
+    ...(runs.length === 0 ? [] : ["", `<details><summary>Compare runs (${runs.length})</summary>`, "", ...runs.map((run) => `- \`${run.plugin}\` ${run.html_url}`), "", "</details>"]),
+  ].join("\n");
+
 export const releasedComment = (head, record) =>
-  `${releasedMarker(head, record.id)}\nThe \`${LABEL}\` hold waited only on eval evidence (\`reason=${EVAL_REASON}\`), and a VALID no-loss eval-pair record for \`${head}\` was posted ${citedRun(record) === null ? "by a listed human" : `by compare run ${citedRun(record)}, read back as this pull request's`}: ${record.html_url}. pr-merge removed \`${LABEL}\`. To hold again, add the label back with a new \`pr-hold\` reason line.`;
+  releaseComment(releasedMarker(head, record.id), `Released: a VALID no-loss eval-pair record for \`${head}\` met the eval hold (\`reason=${EVAL_REASON}\`), so pr-merge removed \`${LABEL}\`.`, [
+    `Record: ${record.html_url}, posted ${citedRun(record) === null ? "by a listed human" : `by compare run ${citedRun(record)}, read back as this pull request's`}.`,
+  ]);
 
 export const cannotStartMarker = (head, { cause, runs }) => `<!-- eval-hold-released head=${head} cannot-start=${cause} run=${runs.map((run) => run.id).join(",")} -->`;
 
 export const cannotStartComment = (head, cannotStart) =>
-  `${cannotStartMarker(head, cannotStart)}\nThe \`${LABEL}\` hold waited only on eval evidence (\`reason=${EVAL_REASON}\`), and for every plugin whose skill, agent or context text this pull request changes (or, when it changes none, every plugin it changes), the newest compare run for \`${head}\`, read back as this pull request's, recorded that it cannot start (\`${cannotStart.cause}\`): ${cannotStart.runs.map((run) => `\`${run.plugin}\` ${run.html_url}`).join(", ")}. Such a pull request merges first: after it merges, its affected cases run in a suite run on the default branch, and a FAIL reverts it (docs/review/evals.md). pr-merge removed \`${LABEL}\`. To hold again, add the label back with a new \`pr-hold\` reason line.`;
+  releaseComment(
+    cannotStartMarker(head, cannotStart),
+    `Released: the newest compare run for \`${head}\` of each plugin this pull request's eval needs recorded that it cannot start (\`${cannotStart.cause}\`), so pr-merge removed \`${LABEL}\`.`,
+    ["This pull request merges first: after it merges, its affected cases run in a suite run on the default branch, and a FAIL reverts it (docs/review/evals.md)."],
+    cannotStart.runs,
+  );
+
+export const splitMarker = (head, { runs }) => `<!-- eval-hold-released head=${head} ${SPLIT_MARKER_FIELD}=${runs.map((run) => run.id).join(",")} -->`;
+
+export const splitComment = (head, split) =>
+  releaseComment(
+    splitMarker(head, split),
+    `Released: the compare runs for \`${head}\` since the label went on passed and together graded every affected case \`select-cases.py\` names, so pr-merge removed \`${LABEL}\` (\`reason=${SPLIT_REASON}\`).`,
+    [`No compare run at that head failed its \`${VERDICT_JOB}\`, is still going or was re-run, and each read back as this pull request's.`],
+    split.runs,
+  );
 
 /**
  * A reason to stop before the remaining reads, or null. A cited run is read
@@ -437,7 +538,7 @@ function compareRunLister(github, repo) {
   };
 }
 
-async function readAll(github, repo, number, humans, runsGitHub = github, listRuns = compareRunLister(runsGitHub, repo)) {
+async function readAll(github, repo, number, humans, runsGitHub, listRuns, { splitRelease, readAffected }) {
   const base = `/repos/${repo}/issues/${number}`;
   const comments = await paginate(github, `${base}/comments`);
   const early = mayRelease(comments, humans);
@@ -446,6 +547,12 @@ async function readAll(github, repo, number, humans, runsGitHub = github, listRu
   }
   const events = await paginate(github, `${base}/events`);
   const since = heldAt(events);
+  const splitHeld =
+    splitRelease &&
+    since !== null &&
+    holdLines(comments.filter((comment) => at(comment) >= since)).some(
+      ({ comment, line }) => HOLD.exec(line)?.[1] === SPLIT_REASON && (byHuman(comment, humans) || byLanesApp(comment)),
+    );
   const listed = since === null ? { runs: [], complete: false } : await listRuns(since);
   const named = listed.runs.filter((run) => namedPull(run) === number);
   if (early !== null && named.length === 0) {
@@ -458,8 +565,107 @@ async function readAll(github, repo, number, humans, runsGitHub = github, listRu
     console.log(`release-eval-hold: #${number} the compare runs since ${since} run past ${COMPARE_RUN_PAGES} pages; no cannot-start run counts`);
   }
   const plugins = listed.complete && named.length > 0 ? await readEvalPlugins(github, repo, number, pull?.changed_files) : null;
+  if (splitHeld) {
+    const split = plugins === null ? null : await readSplit(runsGitHub, repo, { number, named, vouched, comments, since, head: pull?.head?.sha, defaultBranch, plugins });
+    const affected = split?.runs?.length > 0 ? readAffected({ number, base: pull?.base?.sha, head: split.head }) : null;
+    return { pull, comments, events, vouched, split, affected };
+  }
   const cannotStart = plugins === null ? null : await readCannotStart(runsGitHub, repo, named, vouched, since, pull?.head?.sha, defaultBranch, plugins);
   return { pull, comments, events, vouched, cannotStart };
+}
+
+/**
+ * The passing compare runs at `head` since the hold, { head, plugins, runs:
+ * [{ plugin, cases, id, html_url }] }, or { reason } when a run at that head
+ * failed its verdict, is going or was re-run, or a passing run does not read
+ * back. A run a record already vouched for is not read again.
+ */
+async function readSplit(github, repo, { number, named, vouched, comments, since, head, defaultBranch, plugins }) {
+  if (!/^[0-9a-f]{40}$/.test(String(head)) || typeof defaultBranch !== "string") {
+    return null;
+  }
+  const atHead = named.filter((run) => COMPARE_TITLE.exec(String(run.display_title))?.[2] === head && createdAt(run) >= since);
+  const loss = await olderLoss(github, repo, atHead);
+  if (loss !== null) {
+    console.log(`release-eval-hold: #${number} split hold kept: ${loss}`);
+    return { head, reason: "split-run-unsettled" };
+  }
+  const passing = atHead.filter((run) => run.conclusion === "success" && /^[1-9][0-9]{0,19}$/.test(String(run.id)));
+  const unread = passing.filter((run) => vouched.get(String(run.id))?.head !== head);
+  if (unread.length > LOSS_READS) {
+    console.log(`release-eval-hold: #${number} ${unread.length} passing runs at ${head} to read back, past ${LOSS_READS}`);
+    return { head, reason: "split-runs-past-reads" };
+  }
+  const tip = unread.length === 0 ? null : await readTip(github, repo, defaultBranch);
+  const runs = [];
+  for (const run of passing) {
+    const vouch = unread.includes(run)
+      ? tip && (await readBack(github, repo, run, defaultBranch, tip, (jobs) => (recordJobRan(jobs) ? true : null), `did not run ${RECORD_JOB} to success`))
+      : runVouches(run, repo, defaultBranch);
+    if (!vouch || vouch.pr !== number || vouch.head !== head || vouch.plugin === null) {
+      return { head, reason: "split-run-unread" };
+    }
+    runs.push({ plugin: vouch.plugin, cases: gradedCases(comments, String(run.id), head), id: String(run.id), html_url: run.html_url });
+  }
+  return { head, plugins, runs };
+}
+
+/**
+ * Runs select-cases.py from this trusted checkout over the pull request's
+ * head and returns its JSON, SYMLINK_REASON when the checkout would hold a
+ * symlink, or null when any step fails. The head is checked out beside this
+ * checkout, and `--no-compare-refusals` keeps select-cases.py from running any
+ * file of it. A child runs as this process's user and can read its
+ * environment through /proc, so a stripped `env` is no isolation: a head with
+ * a symlink select-cases.py could follow is refused, and a failure logs only
+ * its step and exit, never the child's output.
+ */
+export function readAffected({ number, base, head, root = fileURLToPath(new URL("../../../", import.meta.url)) }) {
+  if (!/^[0-9a-f]{40}$/.test(String(base)) || !/^[0-9a-f]{40}$/.test(String(head))) {
+    return null;
+  }
+  const env = { PATH: process.env.PATH, HOME: process.env.HOME ?? tmpdir(), GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" };
+  let step = "fetch";
+  const run = (command, args) => execFileSync(command, args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000, maxBuffer: CHILD_OUTPUT_BYTES });
+  const ref = `refs/eval-split/${number}`;
+  const dir = mkdtempSync(join(tmpdir(), "eval-split-"));
+  try {
+    run("git", ["-C", root, "fetch", "--no-tags", "--quiet", "origin", `+refs/pull/${number}/head:${ref}`]);
+    if (run("git", ["-C", root, "rev-parse", ref]).trim() !== head) {
+      console.log(`release-eval-hold: #${number} head moved past ${head} before select-cases read it`);
+      return null;
+    }
+    step = "tree";
+    const modes = [run("git", ["-C", root, "ls-tree", "-z", MODE_ONLY, head]), run("git", ["-C", root, "ls-tree", "-r", "-z", MODE_ONLY, head, "--", "plugins"])].join("\0").split("\0");
+    if (modes.includes(SYMLINK_MODE)) {
+      return SYMLINK_REASON;
+    }
+    step = "checkout";
+    run("git", ["-C", root, "worktree", "add", "--quiet", "--no-checkout", "--detach", dir, head]);
+    run("git", ["-C", dir, "sparse-checkout", "set", "plugins"]);
+    run("git", ["-C", dir, "checkout", "--quiet", "--detach", head]);
+    step = "select-cases";
+    const out = run("python3", ["-I", join(root, SELECT_CASES), base, "--json", "--no-compare-refusals", "--repo", dir]);
+    step = "parse";
+    return JSON.parse(out);
+  } catch (error) {
+    console.log(`release-eval-hold: #${number} select-cases did not read: step=${step} exit=${error?.status ?? "none"} signal=${error?.signal ?? "none"}`);
+    return null;
+  } finally {
+    for (const args of [["worktree", "remove", "--force", dir], ["update-ref", "-d", ref]]) {
+      try {
+        run("git", ["-C", root, ...args]);
+      } catch {}
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** `missing` for a log line: each name whose every segment has the case-name shape, then a count of the rest. */
+export function loggedNames(missing) {
+  const shown = missing.filter((name) => name.split("/").every((segment) => LOGGED_NAME.test(segment)));
+  const rest = missing.length - shown.length;
+  return [...shown, ...(rest > 0 ? [`+${rest} unnamed`] : [])].join(" ");
 }
 
 async function readEvalPlugins(github, repo, number, changedFiles) {
@@ -621,7 +827,7 @@ async function stands(github, repo, number, head) {
   return pull?.state === "open" && pull.head?.sha === head && (pull.labels ?? []).some((label) => label?.name === LABEL);
 }
 
-export async function main({ env = process.env, github, runsGitHub, now = Date.now } = {}) {
+export async function main({ env = process.env, github, runsGitHub, now = Date.now, readAffected: affectedSource = readAffected } = {}) {
   const summary = (line) => {
     console.log(line);
     if (env.GITHUB_STEP_SUMMARY) {
@@ -649,6 +855,7 @@ export async function main({ env = process.env, github, runsGitHub, now = Date.n
     const counts = { kept: 0, failed: 0 };
     const released = [];
     const listRuns = compareRunLister(runsGitHub, repo);
+    const splitRelease = env[SPLIT_RELEASE_ENV] !== "false";
     for (const { number } of held) {
       if (released.length >= RELEASES_PER_RUN) {
         console.log(`release-eval-hold: #${number} kept: ${RELEASES_PER_RUN} released this run`);
@@ -656,15 +863,19 @@ export async function main({ env = process.env, github, runsGitHub, now = Date.n
         continue;
       }
       try {
-        const read = await readAll(github, repo, number, humans, runsGitHub, listRuns);
-        const result = read.early === undefined ? decide({ ...read, humans }) : { release: false, reason: read.early };
+        const read = await readAll(github, repo, number, humans, runsGitHub, listRuns, { splitRelease, readAffected: affectedSource });
+        const result = read.early === undefined ? decide({ ...read, humans, splitRelease }) : { release: false, reason: read.early };
         if (!result.release) {
-          console.log(`release-eval-hold: #${number} kept: ${result.reason}`);
+          console.log(`release-eval-hold: #${number} kept: ${result.reason}${result.missing ? ` (${loggedNames(result.missing)})` : ""}`);
           counts.kept += 1;
           continue;
         }
-        const { head, record, cannotStart } = result;
-        const marker = record ? releasedMarker(head, record.id) : cannotStartMarker(head, cannotStart);
+        const { head, record, cannotStart, split } = result;
+        const [marker, body] = record
+          ? [releasedMarker(head, record.id), releasedComment(head, record)]
+          : split
+            ? [splitMarker(head, split), splitComment(head, split)]
+            : [cannotStartMarker(head, cannotStart), cannotStartComment(head, cannotStart)];
         const since = heldAt(read.events);
         const explained = read.comments.some(
           (comment) => comment?.user?.login === bot && String(comment.created_at ?? "") >= since && [...ownLines(comment.body)].includes(marker),
@@ -676,7 +887,7 @@ export async function main({ env = process.env, github, runsGitHub, now = Date.n
             counts.kept += 1;
             continue;
           }
-          await github("POST", `${base}/comments`, { body: record ? releasedComment(head, record) : cannotStartComment(head, cannotStart) });
+          await github("POST", `${base}/comments`, { body });
         }
         if (!(await stands(github, repo, number, head))) {
           console.log(`release-eval-hold: #${number} kept: moved-before-removal`);
@@ -685,6 +896,10 @@ export async function main({ env = process.env, github, runsGitHub, now = Date.n
         }
         await github("DELETE", `${base}/labels/${LABEL}`);
         released.push(number);
+        if (split) {
+          console.log(`release-eval-hold: #${number} released head=${head} ${SPLIT_MARKER_FIELD}=${split.runs.map((run) => run.html_url).join(",")}`);
+          continue;
+        }
         if (!record) {
           console.log(`release-eval-hold: #${number} released head=${head} cannot-start=${cannotStart.cause} run=${cannotStart.runs.map((run) => run.html_url).join(",")}`);
           continue;

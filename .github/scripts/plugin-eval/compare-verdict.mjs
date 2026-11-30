@@ -40,6 +40,9 @@ const rescore = (graders, voided) => {
 
 export const recordLines = (head, runId) => [`<!-- eval-pair verdict=no-loss validity=VALID head=${head} -->`, `<!-- eval-pair-run id=${runId} -->`];
 
+/** The record line naming the cases a PASS graded, the coverage release-eval-hold.mjs reads for a split hold. */
+export const gradedLine = (cases) => `<!-- eval-pair-cases names=${cases.filter((c) => c.verdict === "PASS" && CASE_NAME.test(c.name)).map((c) => c.name).join(" ")} -->`;
+
 const valid = (validity) => /^verdict: VALID(?: |$)/.test(String(validity ?? "").trimEnd().split("\n").at(-1) ?? "");
 
 /**
@@ -166,7 +169,7 @@ export function comment(result, { base, head, runId, runUrl }) {
     `- Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
     `- Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
     `- Run: ${runUrl}`,
-    ...(result.verdict === "PASS" ? ["", ...recordLines(head, runId)] : []),
+    ...(result.verdict === "PASS" ? ["", ...recordLines(head, runId), gradedLine(result.cases)] : []),
     "",
     "<details><summary>Cases</summary>",
     "",
