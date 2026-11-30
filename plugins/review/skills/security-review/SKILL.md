@@ -410,7 +410,7 @@ manifest summary line then reads `manifest <field>: already posted, <link>`. Pos
 severity the bar gives it: a different problem on the same lines, a match marked `yes`, and a
 match on an entry with no line anchor (a summary finding is restated each round, with no link to
 the summary comment this review replaces).
-**Cleared findings:** a review that reports 0 findings gives each inline-thread entry it re-checked at the head and found no longer applies, at any severity, one summary line `cleared: <entry link>`, the link exactly as the file gives it, and writes none for an entry it did not re-check; the pr-unblock resolver (`.github/scripts/pr-unblock/resolve-threads.mjs`) resolves the thread a line names unless the finding's reason is one it never clears.
+**Cleared findings:** a review that reports 0 findings gives each inline-thread entry it re-checked at the head and found no longer applies, at any severity, one summary line `cleared: <entry link>`, the link exactly as the file gives it, and writes none for an entry it did not re-check; the line is for the pr-unblock resolver (`.github/scripts/pr-unblock/resolve-threads.mjs`) to act on.
 
 **After the first review.** When the prior-findings file says `blocking only: yes`, this lane
 already reviewed an earlier head of the pull request: post only CRITICAL and IMPORTANT findings, a
