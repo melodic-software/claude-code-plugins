@@ -1,0 +1,57 @@
+{
+  "total_count": 11,
+  "workflow_runs": [
+    {
+      "conclusion": "failure",
+      "created_at": "2026-11-30T09:23:30Z",
+      "event": "workflow_dispatch",
+      "id": 46390059644,
+      "name": "Maintenance Scan Architecture",
+      "path": ".github/workflows/maintenance-scan-architecture.yml",
+      "run_attempt": 1,
+      "run_started_at": "2026-11-30T09:23:30Z",
+      "status": "completed",
+      "updated_at": "2026-11-30T09:36:07Z",
+      "workflow_id": 432893411
+    },
+    {
+      "conclusion": "success",
+      "created_at": "2026-11-30T07:43:44Z",
+      "event": "schedule",
+      "id": 46375957724,
+      "name": "Maintenance Scan Architecture",
+      "path": ".github/workflows/maintenance-scan-architecture.yml",
+      "run_attempt": 1,
+      "run_started_at": "2026-11-30T07:43:44Z",
+      "status": "completed",
+      "updated_at": "2026-11-30T07:44:10Z",
+      "workflow_id": 432893411
+    },
+    {
+      "conclusion": "failure",
+      "created_at": "2026-11-30T03:54:31Z",
+      "event": "workflow_dispatch",
+      "id": 46349937615,
+      "name": "Maintenance Scan Architecture",
+      "path": ".github/workflows/maintenance-scan-architecture.yml",
+      "run_attempt": 1,
+      "run_started_at": "2026-11-30T03:54:31Z",
+      "status": "completed",
+      "updated_at": "2026-11-30T04:08:01Z",
+      "workflow_id": 432893411
+    },
+    {
+      "conclusion": "success",
+      "created_at": "2026-11-30T02:50:45Z",
+      "event": "workflow_dispatch",
+      "id": 46343368536,
+      "name": "Maintenance Scan Architecture",
+      "path": ".github/workflows/maintenance-scan-architecture.yml",
+      "run_attempt": 1,
+      "run_started_at": "2026-11-30T02:50:45Z",
+      "status": "completed",
+      "updated_at": "2026-11-30T03:03:14Z",
+      "workflow_id": 432893411
+    }
+  ]
+}
