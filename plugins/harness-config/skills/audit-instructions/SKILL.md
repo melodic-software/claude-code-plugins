@@ -13,9 +13,7 @@ metadata:
 
 ## Purpose
 
-Audit whether the instructions you have written for Claude Code are still earning their context cost
-against **current** model capability. As models improve, prior-model-era scar tissue accretes:
-workarounds for mistakes the model no longer makes, prescriptive step lists that now constrain more
+Audit whether the instructions you have written for Claude Code are still earning their context cost against **current** model capability. As models improve, prior-model-era scar tissue accretes: workarounds for mistakes the model no longer makes, prescriptive step lists that now constrain more
 than they help, bare prohibitions, and show-your-thinking directives. This skill sweeps the
 locally-owned instruction surfaces, cites each finding to current official prompting doctrine, tiers
 it by how confident the evidence can be, and packages proposed removals or rewrites as a human-gated

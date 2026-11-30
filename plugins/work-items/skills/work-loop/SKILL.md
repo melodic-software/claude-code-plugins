@@ -17,8 +17,7 @@ Arguments: `$ARGUMENTS`. Full form: `[<owner/repo>] [--drain|--standing] [--sing
 
 ## Shared tracker context
 
-The seam, operation routing, label taxonomy, canonical-role remapping, recurring schedule, and
-memory-tier write rule that every work-items skill relies on live in
+The seam, operation routing, label taxonomy, canonical-role remapping, recurring schedule, and memory-tier write rule that every work-items skill relies on live in
 [`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md)
 (and the references it links). Read it at the start of an invocation. Coordination goes through the
 seam; provider mechanics route through the bound adapter's operations reference; the core inlines no

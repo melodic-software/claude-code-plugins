@@ -14,9 +14,7 @@ metadata:
 
 ## Context. Gather first
 
-Take `session-id`, `branch`, `status`, and `recent-commits` at `-5`. Probe commands, the
-one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion rationale:
-[`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
+Take `session-id`, `branch`, `status`, and `recent-commits` at `-5`. Probe commands, the one-command-per-call and treat-failure-as-unknown rules, and the `$`-expansion rationale: [`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
 
 **This block only colors the save-point; nothing here is the dirty-tree gate.** That gate runs its
 own commands at delivery step 1 and reads a git failure as a reason not to launch, never carry this

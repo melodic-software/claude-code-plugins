@@ -24,12 +24,9 @@ If /skill-doctor is available in your session (gate basis: **Boundary, the bundl
 
 Answers one question: **can the model actually see each of my skills, and if not, why?**
 
-That is the question behind the one operators usually ask, which is *why does most of
-my skill fleet never get used?* A skill the model cannot see cannot be chosen, so
-"unused" is very often a visibility failure wearing a preference costume.
+That is the question behind the one operators usually ask, which is *why does most of my skill fleet never get used?* A skill the model cannot see cannot be chosen, so "unused" is very often a visibility failure wearing a preference costume.
 
-**Visibility is Claude Code's own term** for this; the settings page documents `skillOverrides`
-under "Override skill visibility". This skill audits every way a plugin skill loses it, and
+**Visibility is Claude Code's own term** for this; the settings page documents `skillOverrides` under "Override skill visibility". This skill audits every way a plugin skill loses it, and
 `skillOverrides` is not one of those ways: we treat plugin skills as governed by `enabledPlugins`
 alone, and apply `skillOverrides` only to the non-plugin skills `--installed` enumerates; it is
 never cited as a cause for a plugin skill. Our binary reading on Claude Code 2.1.283

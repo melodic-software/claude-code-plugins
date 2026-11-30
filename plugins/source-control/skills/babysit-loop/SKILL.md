@@ -19,9 +19,7 @@ Arguments: `$ARGUMENTS`
 
 ## Purpose
 
-Wrap the single-pass `/source-control:babysit-prs` mechanic in a self-paced loop over one
-repository's pull-request queue. This skill is the **merge lane** (babysit lane) of the loop-lane
-three-session topology: it advances PRs and owns merges within the autonomy ladder. It never
+Wrap the single-pass `/source-control:babysit-prs` mechanic in a self-paced loop over one repository's pull-request queue. This skill is the **merge lane** (babysit lane) of the loop-lane three-session topology: it advances PRs and owns merges within the autonomy ladder. It never
 claims backlog items or authors work-item PRs (the worker lane's authority) and never decides
 operator-owned questions (the attended queue's).
 
