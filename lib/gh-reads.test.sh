@@ -101,8 +101,8 @@ out=$(probe api repos/acme/app/pulls/7 2>&1)
 assert_exit "reads: a REST read succeeds" 0 "$?"
 assert_eq "reads: the read goes out with -i" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
 assert_eq "reads: the caller gets the body without the headers" "$BODY" "$out"
-assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, remaining and reset" \
-  "probe.sh rest repos/acme/app/pulls/7 200 store core 3278 1795975242" \
+assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, used and reset" \
+  "probe.sh rest repos/acme/app/pulls/7 200 store core 1722 1795975242" \
   "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9}' "$LOG")"
 assert_eq "reads: the state folder and cache entry are this account's only" \
   "$ST $ST/gh-etag" "$(find "$ST" "$ST/gh-etag" -maxdepth 0 -perm 700 | tr '\n' ' ' | sed 's/ $//')"
@@ -460,9 +460,10 @@ assert_eq "log-columns: caller, kind, path, status, cache, resource, remaining, 
   "$(awk -F'\t' '!/^#/ {print $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13; exit}' "$V1")"
 if [[ $(v1_field 1 11) =~ ^[0-9]+$ ]]; then ok "log-columns: ms is a number"; else bad "log-columns: ms is a number: got '$(v1_field 1 11)'"; fi
 assert_eq "v0-dual-write: the v0 file keeps the hub's ten columns" 10 "$(awk -F'\t' '{print NF; exit}' "$LOG")"
-assert_eq "v0-dual-write: time, caller, kind, path, status, cache, resource, remaining, reset, used" \
-  "probe.sh rest repos/acme/app/pulls/7 200 store core 3278 1795975242 1722" \
-  "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9, $10; exit}' "$LOG")"
+assert_eq "v0-dual-write: time, caller, kind, path, status, cache, resource, used, reset (hub limits-export.py order)" \
+  "probe.sh rest repos/acme/app/pulls/7 200 store core 1722 1795975242" \
+  "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9; exit}' "$LOG")"
+if [[ $(awk -F'\t' '{print $10; exit}' "$LOG") =~ ^[0-9]+$ ]]; then ok "v0-dual-write: ms is a number"; else bad "v0-dual-write: ms is a number"; fi
 
 fresh
 mkdir -p "$ST"
