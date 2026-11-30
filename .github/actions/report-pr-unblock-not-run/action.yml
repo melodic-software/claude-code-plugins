@@ -5,6 +5,9 @@ description: >
   run a model turn.
 
 inputs:
+  lane:
+    required: false
+    default: pr-unblock
   activity:
     required: true
   extra-activity:
@@ -48,7 +51,7 @@ runs:
       id: post
       uses: ./.base/.github/actions/report-check-run # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       with:
-        lane: pr-unblock
+        lane: ${{ inputs.lane }}
         activity: ${{ inputs.activity }}
         run-result: ${{ inputs.run-result }}
         not-run-reason: >-
@@ -66,7 +69,7 @@ runs:
       if: inputs.extra-activity != ''
       uses: ./.base/.github/actions/report-check-run # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
       with:
-        lane: pr-unblock
+        lane: ${{ inputs.lane }}
         activity: ${{ inputs.extra-activity }}
         run-result: ${{ inputs.run-result }}
         not-run-reason: >-

@@ -1172,7 +1172,7 @@ test("pr-unblock.yml: fix-ci is reported neutral when fix-ci-context skips, and 
     },
   };
   const options = { ...CI_FIX_DEFAULTS, appSenderId, restarts: 1 };
-  assert.equal(skipReason(node, options), "head's pr-unblock / fix-ci found no failing check on this base");
+  assert.equal(skipReason(node, options), "head's pr-unblock-fix-ci / fix-ci found no failing check on this base");
   assert.equal(skipReason(node, { ...options, baseAt: Date.parse("2026-10-22T11:00:00Z") }), "");
 });
 
@@ -6485,9 +6485,12 @@ test("pr-unblock.yml: the select job runs only base code with a read-only token 
   }
   assert.doesNotMatch(JSON.stringify(selectAction), /secrets\./);
   const slot = selectAction.runs.steps.find((s) => s.id === "slot");
+  const passedLane = evaluate(selectJob.steps.find((s) => s.id === "select").with.lane, {
+    "inputs.lane": select.with.lane ?? selectWf.on.workflow_call.inputs.lane.default,
+  });
   assert.deepEqual(
     [
-      slot.with.lane,
+      evaluate(slot.with.lane, { "inputs.lane": passedLane }),
       evaluate(slot.with.activity, { "inputs.activity": "address-feedback" }),
       evaluate(slot.with["prepare-supported"], { "inputs.activity": "address-feedback" }),
       evaluate(slot.with["applied-by-supported"], { "inputs.activity": "address-feedback" }),
