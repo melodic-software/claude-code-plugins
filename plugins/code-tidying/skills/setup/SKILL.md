@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Verify and scaffold the consuming repo's tracked focus area definitions at `.claude/tidy-areas/<area>.md`,

@@ -6,6 +6,8 @@ shell: bash
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Setup under the uniform setup contract (`docs/plugin-philosophy.md` "Setup is explicit and

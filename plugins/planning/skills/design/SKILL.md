@@ -8,6 +8,8 @@ metadata:
   summary: Resolve types, contracts, and module boundaries before planning
 ---
 
+# Design
+
 **Arguments.** `[library|module|data|integration|system] [status|thread <name>|discuss|terminology|handoff]`.
 e.g., /planning:design library, /planning:design module, /planning:design status, /planning:design discuss,
 /planning:design handoff

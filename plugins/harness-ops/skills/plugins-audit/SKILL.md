@@ -9,6 +9,8 @@ metadata:
   cadence: weekly
 ---
 
+# Plugins audit
+
 ## Variables
 
 Arguments: `$ARGUMENTS`

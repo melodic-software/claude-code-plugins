@@ -11,6 +11,8 @@ metadata:
   cadence: weekly
 ---
 
+# Observability
+
 **Arguments.** `[week|session|day|month|since:DATE|all|clean|latency|compare|items|hooks] [--write] [--days N]`. Full form: `[scope|action] [--write]`. Week (default), session, `session:<id>`, day, month, since:YYYY-MM-DD, all (any reporting scope takes --write), clean [--keep-days N] [--dry-run] [--hook-root REL] [--skill-usage-scope repo|user|data-dir], latency [--days N|--since YYYY-MM-DD] [--budget EVENT=MS] [--transcript PATH], compare `<session-a>` `<session-b>`, items [--session-map FILE], hooks [--enabled FILE] <transcript.jsonl>...
 
 ## Pre-computed context

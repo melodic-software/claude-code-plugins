@@ -10,6 +10,8 @@ metadata:
   summary: Ground an approach in how a Dometrain course teaches it, with lesson links
 ---
 
+# Grounding
+
 <!-- portability-scope: ecosystem=dometrain - R3 declared-ecosystem surface (Dometrain course catalog) -->
 
 ## Purpose

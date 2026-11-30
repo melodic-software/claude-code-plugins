@@ -9,6 +9,8 @@ metadata:
   summary: Find instructions current models no longer need across CLAUDE.md, AGENTS.md, rules, and skill bodies
 ---
 
+# Audit instructions
+
 ## Purpose
 
 Audit whether the instructions you have written for Claude Code are still earning their context cost

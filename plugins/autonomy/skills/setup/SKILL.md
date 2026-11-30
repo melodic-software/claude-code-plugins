@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Discovery phase of autonomy adoption. Maps the roles in

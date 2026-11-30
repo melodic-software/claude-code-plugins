@@ -20,6 +20,8 @@ metadata:
   summary: Report only what moved since the last placement audit
 ---
 
+# Delta
+
 **Arguments.** `[--since <ISO date>] [--noise-budget <n>] [--repo <repo> ...]`. Default: since the
 artifact's last run, in this checkout. `--repo` and the other target forms: "Over several
 repositories" below

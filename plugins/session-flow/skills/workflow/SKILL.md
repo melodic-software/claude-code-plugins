@@ -8,6 +8,8 @@ metadata:
   summary: Navigate the staged dev workflow and suggest the next stage
 ---
 
+# Workflow
+
 **Arguments.** `[steps|pre-pr|wrap-up|philosophy|spec-first|continue [auto]]`. e.g., /workflow, /workflow steps, /workflow pre-pr, /workflow wrap-up, /workflow philosophy, /workflow spec-first, /workflow continue, /workflow continue auto
 
 ## Purpose

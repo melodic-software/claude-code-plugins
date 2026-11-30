@@ -9,6 +9,8 @@ metadata:
   summary: Inspect, disable, or purge Claude Code's per-repo auto memory
 ---
 
+# Stateless
+
 **Arguments.** `[status|disable|purge] [--unattended]`. Default: status
 
 ## Auto-memory snapshot
@@ -16,8 +18,6 @@ metadata:
 ```!
 bash "${CLAUDE_PLUGIN_ROOT}/skills/stateless/scripts/scope-report.sh" || echo "(snapshot unavailable — run the scope-report script manually)"
 ```
-
-# Stateless
 
 Inspect and disable Claude Code **auto memory**, the store Claude writes for itself. Where it
 lives is read at

@@ -8,6 +8,8 @@ metadata:
   summary: Report surviving mutants on the diff or with --exercised, restoration verified, survivors classified
 ---
 
+# Audit
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

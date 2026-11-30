@@ -9,6 +9,8 @@ metadata:
   summary: Interview in rounds of ready questions until the task contract is locked
 ---
 
+# Interview
+
 **Arguments.** `[lock|scope|restate|share|document|product|lightning] [topic]` (`lightning` can also precede another action). e.g., /planning:interview, /planning:interview lightning `<topic>`, /planning:interview lock, /planning:interview scope, /planning:interview restate, /planning:interview share `<topic>`, /planning:interview document `<topic>` (a document another person fills in), /planning:interview product `<idea>`, /planning:interview `<topic>`
 
 ## Repository context. Gather first

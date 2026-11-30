@@ -7,6 +7,9 @@ metadata:
   workflow-stage: review
   summary: Batch-run simplification across changed files, or a whole repository, by ecosystem
 ---
+
+# Batch simplify
+
 ## Native step: simplify (bundled skill)
 
 When the bundled `simplify` skill resolves in this session, Phase 6 step 2 invokes it with each

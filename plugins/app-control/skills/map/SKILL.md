@@ -8,6 +8,8 @@ metadata:
   summary: Generate, prove and keep current a control skill /app-control:drive runs
 ---
 
+# Map
+
 **Arguments.** `[create [<app>]|check [<dir>]|refresh [<path>|<feature>] ["<lesson>"]] [--dir <path>] [--unattended]`.
 e.g. /app-control:map create storefront, /app-control:map check .claude/skills/control-storefront, or
 /app-control:map refresh --unattended

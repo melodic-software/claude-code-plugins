@@ -9,6 +9,8 @@ metadata:
   summary: Multi-persona agentic EventStorming workshop on a markdown or Miro board
 ---
 
+# Simulation
+
 **Arguments.** `<--simulate|--process-model|--design-level|--evaluate…> [domain|board] [--backend markdown|miro]`. Modes: --simulate|--process-model|--design-level|--evaluate|--retrospective|--induction|--value|--crc|--ux|--discover-bcs. Domain applies to --simulate, --retrospective, --induction, --ux; a board (a markdown board path or a Miro board URL) or bounded-context name applies to --process-model, --design-level; a board applies to --value, --crc, --discover-bcs; --evaluate takes none. `--backend` picks the board backend for any mode ("Board backend" below).
 
 ## Variables

@@ -8,6 +8,8 @@ metadata:
   summary: Start the app, drive real flows, capture evidence
 ---
 
+# Run e2e
+
 ## Purpose
 
 Autonomous live verification of a running application: choose the entry points a change touches,

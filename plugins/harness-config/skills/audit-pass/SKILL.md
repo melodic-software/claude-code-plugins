@@ -9,6 +9,8 @@ metadata:
   summary: Run one coordinated, resumable audit pass over a repo with a single human gate
 ---
 
+# Audit pass
+
 ## Purpose
 
 One bounded, ordered pass over a target repository's Claude Code **instruction** surface, coordinated

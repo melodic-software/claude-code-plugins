@@ -9,6 +9,8 @@ metadata:
   summary: Record, audit and prune architecture decisions in the repository's existing ADR convention
 ---
 
+# Adr
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

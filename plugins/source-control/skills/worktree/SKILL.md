@@ -8,6 +8,8 @@ metadata:
   summary: Create, inspect, and clean git worktrees for parallel sessions
 ---
 
+# Worktree
+
 **Arguments.** `[create|status|cleanup|audit|review] [args]`. e.g., /worktree create feat/my-feature, /worktree status, /worktree cleanup [`<path>`...] [--dry-run], /worktree audit, /worktree review
 
 ## Repository context. Gather first

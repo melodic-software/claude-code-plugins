@@ -10,6 +10,8 @@ metadata:
   summary: Fan review out across every reviewer surface into one ranked report
 ---
 
+# Fanout
+
 **Arguments.** `[run-everything|fix] [--yes] [--unattended]`. e.g., /review:fanout, /review:fanout run-everything, /review:fanout --unattended, /review:fanout fix, /review:fanout fix --yes
 
 ## Repository context. Gather first

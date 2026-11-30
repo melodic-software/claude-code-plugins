@@ -8,6 +8,8 @@ metadata:
   summary: Write a mid-session save-point for clear-and-resume
 ---
 
+# Handoff
+
 **Arguments.** `[file|prompt] [--unattended] [topic] [purpose...]`. e.g., /handoff, /handoff prompt, /handoff file phase-3 review the design with the team, /handoff prompt --unattended
 
 ## Context. Gather first

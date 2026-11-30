@@ -8,6 +8,8 @@ metadata:
   summary: Sweep source comments for TODO and FIXME markers, resolve or file each
 ---
 
+# Scan todos
+
 ## Variables
 
 Arguments: `$ARGUMENTS`, parsed as the flags below.

@@ -8,6 +8,8 @@ metadata:
   summary: Strip instructions to a bare baseline, log real stumbles, re-add only what evidence earns
 ---
 
+# Unhobble
+
 **Arguments.** `[snapshot|bare|observe|readd|watch|status|decide]`. Omit the phase for the guided full flow.
 `decide` is not a phase; see Decide.
 

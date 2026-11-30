@@ -8,6 +8,8 @@ metadata:
   summary: Cross-session audit of transcripts with routed, never-applied findings
 ---
 
+# Audit sessions
+
 **Arguments.** `[sweep|pr|trends…] [--scope machine|project] [--since <day>] [--until <day>] [--write-report]`. Full form: [sweep|sweep-only|excerpts-only|now|ticket|pr|correction|trends|resumed] [--unattended] and the options above. e.g., /audit-sessions, /audit-sessions sweep --since 2026-09-01, /audit-sessions --scope project --write-report, /audit-sessions now, /audit-sessions ticket --pattern 'PROJ-\d+', /audit-sessions pr --number 123 --repo 'owner/repo', /audit-sessions sweep-only --since 2026-09-01, /audit-sessions excerpts-only --scope machine --since 2026-09-01, /audit-sessions correction --since 2026-09-01, /audit-sessions trends, /audit-sessions resumed --cwd-prefix '/path/to/repo' --baseline '9.4.1' --candidate '9.4.2'
 
 ## Purpose

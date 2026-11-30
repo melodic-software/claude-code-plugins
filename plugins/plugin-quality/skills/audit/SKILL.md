@@ -8,9 +8,9 @@ metadata:
   summary: Behavioral audit of a plugin component ending in a maintainer work item
 ---
 
-**Arguments.** `[<plugin>[:<component>]...|session]`. One or more plugins, or a phrase naming several (e.g. source-control:commit, or guardrails). `session` is a whole argument, never combined with a target; see [Session mode](#session-mode-operator-invoked-only).
-
 # Plugin audit
+
+**Arguments.** `[<plugin>[:<component>]...|session]`. One or more plugins, or a phrase naming several (e.g. source-control:commit, or guardrails). `session` is a whole argument, never combined with a target; see [Session mode](#session-mode-operator-invoked-only).
 
 Audit a Claude Code **plugin component** (skill · agent · hook · command · config) for errors,
 improvements, and quality of life, and for correctness, architecture, and design quality, after you

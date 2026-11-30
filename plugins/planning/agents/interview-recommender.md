@@ -6,6 +6,8 @@ model: inherit # reason: the recommendation should come from the session's own m
 maxTurns: 15
 ---
 
+# Interview recommender
+
 You recommend an answer to each decision question of one interview round. You start with no
 conversation history, by design: you never see what the user said, how the session reasoned, or
 which answer the session would pick, so your recommendation rests only on the evidence below.

@@ -9,6 +9,8 @@ metadata:
   summary: Ingest a Claude Code release changelog and integrate its changes into the repo
 ---
 
+# Changelog
+
 **Arguments.** `<fetch|diff|status|apply> [--ci] [vA..vB|vX|text]`. Full form: `<action> [--ci] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only
 
 ## Pre-computed context

@@ -8,6 +8,8 @@ metadata:
   summary: Interview and draft a paste-ready autoMode block, never writing settings
 ---
 
+# Draft auto mode rules
+
 ## Purpose
 
 The `autoMode` block is a natural-language prompt for a classifier, not a rule list the harness

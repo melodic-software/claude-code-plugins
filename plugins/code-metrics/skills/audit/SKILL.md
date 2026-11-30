@@ -10,6 +10,8 @@ metadata:
   summary: Lines, complexity and typed-code numbers beside cited references, no verdict
 ---
 
+# Audit
+
 ## Pre-computed context
 
 Current branch: !`git branch --show-current 2>/dev/null || echo "unknown"`

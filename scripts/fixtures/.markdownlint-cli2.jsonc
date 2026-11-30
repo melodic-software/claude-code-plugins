@@ -1,0 +1,7 @@
+{
+  "config": {
+    // reader: gen-hook-event-registry.test.sh parses this copy of a section of the upstream hooks page, which opens with prose:
+    // https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/gen-hook-event-registry.test.sh
+    "MD041": false
+  }
+}

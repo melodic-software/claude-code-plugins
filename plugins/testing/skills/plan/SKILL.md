@@ -8,6 +8,8 @@ metadata:
   summary: Classify changes by required test type and coverage gaps
 ---
 
+# Plan
+
 ## Purpose
 
 Coverage-gap analysis: what needs testing, at what level, in what priority. Per-ecosystem test

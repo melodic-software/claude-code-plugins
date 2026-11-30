@@ -8,6 +8,8 @@ metadata:
   summary: Execute approved plans with TDD, incremental validation, and green commits
 ---
 
+# Implement
+
 **Arguments.** `[feature|fix|refactor|replace|config] [task]`. e.g., /implementation:implement, /implementation:implement feature, /implementation:implement fix login-bug, /implementation:implement refactor, /implementation:implement replace legacy-parser
 
 ## Repository context. Gather first

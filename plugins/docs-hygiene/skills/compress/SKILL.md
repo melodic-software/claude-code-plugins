@@ -8,6 +8,8 @@ metadata:
   summary: Tighten markdown by dropping flavor while preserving every directive
 ---
 
+# Compress
+
 ## Repository context. Gather first
 
 <!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->

@@ -8,6 +8,8 @@ metadata:
   summary: Break a plan into vertical-slice work items with dependencies
 ---
 
+# Decompose
+
 ## Variables
 
 Arguments: `$ARGUMENTS`, the source (see Usage).

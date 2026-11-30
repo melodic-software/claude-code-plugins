@@ -5,6 +5,8 @@ user-invocable: true
 disable-model-invocation: true
 ---
 
+# Setup
+
 ## Purpose
 
 Verify and configure the work-items plugin for the consuming repo. Setup owns three concerns: **bind

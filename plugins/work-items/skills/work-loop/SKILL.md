@@ -9,6 +9,8 @@ metadata:
   cadence: continuous
 ---
 
+# Work loop
+
 ## Variables
 
 Arguments: `$ARGUMENTS`. Full form: `[<owner/repo>] [--drain|--standing] [--single-pass] [--shard <i>/<n>] [--ordering oldest-first|newest-first] [--instance <id>] [--scope <label>]`.

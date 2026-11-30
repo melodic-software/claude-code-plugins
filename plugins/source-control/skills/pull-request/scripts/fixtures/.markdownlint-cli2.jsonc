@@ -1,0 +1,7 @@
+{
+  "config": {
+    // reader: media.test.sh edits this as a PR body, which opens with its `Closes #<n>` line, not a title:
+    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/pull-request/scripts/media.test.sh
+    "MD041": false
+  }
+}

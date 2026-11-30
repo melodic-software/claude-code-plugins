@@ -8,6 +8,8 @@ metadata:
   summary: Audit permission grants for portability and auto-mode durability
 ---
 
+# Audit permission grants
+
 **Arguments.** `[frontmatter|settings|plugins|all] [--unattended]`. default: all
 
 ## Purpose

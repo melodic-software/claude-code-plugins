@@ -22,9 +22,9 @@ metadata:
   summary: Move a repository's instruction content to AGENTS.md behind an operator gate
 ---
 
-**Arguments.** `[plan|apply|cutover-check|remove-shims] [path ...]`. Default: plan the repository at the current root
-
 # Migrate a repository to AGENTS.md
+
+**Arguments.** `[plan|apply|cutover-check|remove-shims] [path ...]`. Default: plan the repository at the current root
 
 ## Purpose
 

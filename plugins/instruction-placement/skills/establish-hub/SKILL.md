@@ -8,9 +8,9 @@ metadata:
   summary: Set up or check the hub repository where cross-repository sessions start
 ---
 
-**Arguments.** `[plan|apply]`. Default: `plan`, on the repository at the current root.
-
 # Establish a hub repository
+
+**Arguments.** `[plan|apply]`. Default: `plan`, on the repository at the current root.
 
 ## Purpose
 

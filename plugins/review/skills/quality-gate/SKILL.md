@@ -10,6 +10,8 @@ metadata:
   summary: Single-lens review checkpoint routed to the matching reviewer
 ---
 
+# Quality gate
+
 **Arguments.** `[self|code|code-design|architecture|security|spec|close-out|downstream|pr|criteria|slice…]`; the full set ends `slice|restatement]`. `spec` takes `[--spec <path|id>]`, `close-out` takes `[--container <id>] [--dry-run]`, and `slice` takes `<name>`. Every mode also takes the phase-boundary inputs `[--worktree <path>] [--base <sha>] [--quality-bar <prototype|internal|production>] [--report-only]` ("Shared inputs").
 
 ## Repository context. Gather first

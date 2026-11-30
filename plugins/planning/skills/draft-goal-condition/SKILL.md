@@ -8,6 +8,8 @@ metadata:
   summary: Pick the right autonomy lever and craft a /goal completion condition
 ---
 
+# Draft goal condition
+
 ## Variables
 
 Arguments: `$ARGUMENTS`. The natural-language intent for the autonomous run, plus any constraints

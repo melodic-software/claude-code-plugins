@@ -8,13 +8,13 @@ metadata:
   summary: Propose, create, check and refresh a repository's formal-area skills
 ---
 
+# Specify
+
 **Arguments.** `[create [<promise>]|check [<dir> ...]|refresh [<dir> ...] [--convert <dir>]] [--unattended]`.
 Each `<dir>` is a skill folder; `--unattended` applies to `create` and `refresh`. Quote a promise of
 more than one word.
 e.g. /formal-verification:specify, /formal-verification:specify create "a claimed item has one
 holder", /formal-verification:specify check, /formal-verification:specify refresh
-
-# Specify
 
 A test checks the cases that someone thought to write. Formal verification checks every case in a
 stated scope: every order of steps in a model, every input up to a bound, or every input. This skill
