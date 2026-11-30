@@ -183,9 +183,8 @@ statistics and grading are [`/evals:methodology`](../../plugins/evals/skills/met
   any other case with no before-score counts a FAIL as a loss. A PR that changes a case's graders,
   samples, fixtures or scaffold and no skill, agent or context text cannot make the skill worse, so
   a FAIL at or below the no-plugin arm in such a case is a defect already on main that the case
-  now shows: it keeps the PR and is fixed forward with an issue filed, never reverted (owner,
-  2026-11-30T14:45Z, "go w/ recommendations"; Basis:
-  [#20228](https://github.com/melodic-software/claude-code-plugins/pull/20228), run 46392456165).
+  now shows: it keeps the PR and is fixed forward with an issue filed, never reverted (owner
+  decision; Basis: [#20228](https://github.com/melodic-software/claude-code-plugins/pull/20228)).
   Any other FAIL is a gain that
   misses the threshold: it keeps the PR and is fixed forward, with an issue filed, since a revert
   would throw the gain away (owner standing direction; Basis:
