@@ -207,6 +207,15 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: bash .github/scripts/maintenance-scan-architecture/prepare-working-tree.sh
 
+      - name: Download the CI health
+        if: steps.prepare.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/download-artifact@v8
+        with:
+          name: maintenance-scan-architecture-ci-health
+          path: .work
+
       - name: Scan the architecture
         id: run
         if: steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
