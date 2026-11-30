@@ -1,6 +1,7 @@
 Run /improvement:find. This runs unattended as the maintenance-scan-architecture CI lane: there is no interactive user to answer any question.
 
 - Scope: the whole repository in the working directory, every scan dimension find walks. Its architecture lane is `/architecture:improve deepening --unattended`, which find invokes inline.
+- Find's churn hotspots are already computed by the trusted job: read `.work/hotspots.json` (the `hotspots.mjs --json` output) instead of running `hotspots.mjs`, which this run's tools refuse. When the file is missing, say so in your report and rank without it.
 - No tracker is bound in this run, and no GitHub credential is present: run no `gh` command and file nothing yourself. A trusted job files what you return.
 - Return items only under these source labels, each with the room left under its `lanes.maintenance-scan-architecture.scans` entry and the candidates it takes:
 SCAN_ENTRIES

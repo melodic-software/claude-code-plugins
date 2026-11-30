@@ -1,7 +1,7 @@
 // test-scope: plugins/architecture/** plugins/improvement/** .github/actions/resolve-config/package.json .github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json .github/scripts/maintenance-scan-architecture/model-tools.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -482,6 +482,35 @@ function repo() {
   const sha = git("rev-parse", "HEAD");
   return { dir, git, sha };
 }
+
+test("the prepare step writes find's churn hotspots to .work from the staged trusted script, and skips them when the script fails", () => {
+  const script = join(REPO_ROOT, ".github/scripts/maintenance-scan-architecture/prepare-working-tree.sh");
+  const prepare = (hotspotsBody) => {
+    const { dir, git } = repo();
+    writeFileSync(join(dir, "a.mjs"), "export {};\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "source");
+    git("checkout", "-q", "--detach");
+    const stage = tempDir("scan-stage-");
+    mkdirSync(join(stage, "plugins/improvement/skills/find/scripts"), { recursive: true });
+    writeFileSync(join(stage, "plugins/improvement/skills/find/scripts/hotspots.mjs"), hotspotsBody);
+    const env = { PATH: process.env.PATH, MODEL: "m", STAGE: stage, BRANCH: "main", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+    try {
+      const out = execFileSync("bash", [script], { cwd: dir, env, encoding: "utf8" });
+      return { out, file: join(dir, ".work/hotspots.json") };
+    } finally {
+      execFileSync("chmod", ["-R", "u+w", dir]);
+    }
+  };
+  const ok = prepare(`const i = process.argv.indexOf("--repo"); console.log(JSON.stringify({ repo: process.argv[i + 1], json: process.argv.includes("--json") }));\n`);
+  const written = JSON.parse(readFileSync(ok.file, "utf8"));
+  assert.equal(written.json, true, "the script runs with --json");
+  assert.ok(written.repo.length > 0 && !written.repo.includes(".."), "the script reads the prepared checkout");
+  assert.match(ok.out, /hotspots are in \.work\/hotspots\.json/);
+  const failed = prepare("process.exit(3);\n");
+  assert.equal(existsSync(failed.file), false, "a failed script leaves no partial file for the scan to read");
+  assert.match(failed.out, /hotspots were not computed/);
+});
 
 test("the prepared working tree is read-only but for .git and .work, so no command can rewrite the scanned source", () => {
   const { dir, git } = repo();
