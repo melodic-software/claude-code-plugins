@@ -11,6 +11,9 @@
 *.cmd   text eol=crlf
 *.bat   text eol=crlf
 
+# Captured HTTP responses keep their CRLF header lines.
+plugins/guardrails/hooks/fixtures/contents-include-*.txt  -text
+
 package-lock.json   linguist-generated
 packages.lock.json  linguist-generated
 *.lock              linguist-generated
