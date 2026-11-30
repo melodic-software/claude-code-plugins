@@ -25,6 +25,7 @@ command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export XDG_STATE_HOME="$TEST_TMPDIR/state"
+unset GHX_READ_WRAPPER SOURCE_CONTROL_GH
 RUNS="$XDG_STATE_HOME/worktree-reap/runs"
 
 OLD_TS=1700000000

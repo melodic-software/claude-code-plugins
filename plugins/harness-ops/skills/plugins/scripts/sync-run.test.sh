@@ -322,7 +322,7 @@ setup_case() {
 run_sync() {
   local case_dir="$1"
   shift
-  env -u CLAUDE_CODE_REMOTE \
+  env -u CLAUDE_CODE_REMOTE -u CLAUDE_PROJECT_DIR \
     FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
     FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
     FLEET_STATE_USER_SETTINGS="$case_dir/user_settings.json" \
@@ -559,8 +559,10 @@ write "$case_dir/installed_plugins.json" '{
 write "$case_dir/known_marketplaces.json" "{\"market1\": {\"source\": {\"source\": \"github\", \"repo\": \"e/m\"}, \"installLocation\": \"$case_dir/mkt\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
 write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "alpha"}, {"name": "beta", "source": "beta"}]}'
 write "$case_dir/user_settings.json" '{"enabledPlugins": {"alpha@market1": true}}'
+mkdir -p "$case_dir/.claude"
+write "$case_dir/.claude/settings.json" '{"enabledPlugins": {}}'
 setup_case "$case_dir"
-EXTRA_ENV=(CLAUDE_STUB_NEW_VERSION=0.2.0)
+EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NEW_VERSION=0.2.0)
 out=$(run_sync "$case_dir" --marketplace market1 --install-new ask --journal-root "$case_dir/journal")
 assert_eq "ask: the sweep still ran before the stop" "1" \
   "$(jq -r '.marketplaces[0].user_sweep.updated | length' <<<"$out")"
