@@ -656,6 +656,17 @@ assert_exit "identity-lookup failure keeps exit 3" 3 "$ident_rc"
 ident_out=$(PATH="$NOAUTH_BIN:$PATH" bash "$GATE" 654 --comments-json "$F" --extra-self lane-bot 2>/dev/null)
 assert_contains "identity-lookup failure with --extra-self is still unproven, not judged without the own login" \
   "$ident_out" "READINESS_UNPROVEN reason=identity-unresolved pr=654"
+APPTOKEN_BIN="$TEST_TMPDIR/bin-apptoken"
+mkdir -p "$APPTOKEN_BIN"
+cat >"$APPTOKEN_BIN/gh" <<'STUB'
+#!/usr/bin/env bash
+printf 'gh: Resource not accessible by integration (HTTP 403)\n' >&2
+exit 1
+STUB
+chmod +x "$APPTOKEN_BIN/gh"
+ident_out=$(PATH="$APPTOKEN_BIN:$PATH" bash "$GATE" 654 --comments-json "$F" --extra-self lane-bot 2>/dev/null)
+assert_not_contains "an App installation token, which cannot read /user, judges with --extra-self alone" \
+  "$ident_out" "reason=identity-unresolved"
 
 F=$(mkjson unp-ok '[
   {author:"claude[bot]", body:"### 1. [CRITICAL] a"},
