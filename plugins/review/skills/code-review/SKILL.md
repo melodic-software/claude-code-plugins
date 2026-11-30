@@ -260,7 +260,12 @@ Scope the review to files changed in this PR: read the diff from "Inputs"
 below, then review those files. Reading the PR context file, the matching rule
 files, the tests that would cover a criterion, the unchanged code a changed line
 calls, and a changed plugin's files when looking for what reads a new or changed
-`userConfig` key is in scope; do not explore other parts of the codebase.
+`userConfig` key is in scope; do not explore other parts of the codebase. Look
+for the code, tests and files under review only inside the checkout under
+review, the working directory: a file it lacks is unread, so report it as unread
+and never search for it elsewhere, such as above the checkout or around this
+skill's install directory. The `${CLAUDE_PLUGIN_ROOT}` files this skill names
+are read at the path it gives.
 
 Never restate the PR author's own claimed verification (e.g. a Test plan's
 described commands or output) as evidence you independently confirmed. Only
