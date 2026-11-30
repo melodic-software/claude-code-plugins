@@ -279,8 +279,7 @@ logline() {
   [[ -s $v1 ]] || printf '#gh-calls v1\n' >>"$v1"
   i=$(printf '%s\t' "${f[@]}" "$7" "$host")
   printf '%s%s\n' "$i" "$tk" >>"$v1"
-  i=$(printf '%s\t' "${f[@]}")
-  printf '%s\n' "${i%$'\t'}" >>"$log"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${f[@]:0:7}" "${f[9]}" "${f[8]}" "${7:--}" >>"$log"
 }
 
 holdcheck() {
