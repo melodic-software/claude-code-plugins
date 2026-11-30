@@ -16,7 +16,7 @@ git -C "$SRC" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 git -C "$SRC" fetch -q --no-tags --filter=blob:none origin "$BASE_SHA" "refs/heads/$REUSE_BRANCH:refs/lane"
 tip=$(git -C "$SRC" rev-parse --verify 'refs/lane^{commit}')
 git -C "$SRC" diff --no-ext-diff --no-textconv --no-color "$BASE_SHA...$tip" >"$DATA/diff.patch"
-bytes=$(stat -c %s "$DATA/diff.patch")
+bytes=$(wc -c <"$DATA/diff.patch")
 truncate -s '<1000000' "$DATA/diff.patch"
 jq -n --argjson issue "$ISSUE_NUMBER" --arg branch "$REUSE_BRANCH" --arg base "$BASE_SHA" --arg tip "$tip" \
   --argjson bytes "$bytes" '{issue: $issue, branch: $branch, base_sha: $base, tip_sha: $tip,
