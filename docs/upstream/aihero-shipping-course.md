@@ -379,7 +379,7 @@ condition) belongs to the invocation-reach tracked strand in
 - **C21 ADOPTED**: the one-skill-per-call authoring line — a step needing two skills is two
   Skill-tool calls, not one call naming two — landed at
   `plugins/playbooks/skills/skill-authoring/SKILL.md:180` and
-  `plugins/skill-quality/skills/check/SKILL.md:161`.
+  `plugins/skill-quality/skills/check/SKILL.md:163`.
 - **C22 ADOPTED**: the fleet audit of the invocation-reach invariant enumerated 57 skills
   carrying `disable-model-invocation: true` and found **zero** explicit "via the Skill tool"
   violations. A follow-up pass reworded operative slash-command instructions aimed at
@@ -396,7 +396,7 @@ condition) belongs to the invocation-reach tracked strand in
   it now fires when the talk turns to codebase terms, or when a `GLOSSARY.md` or an ADR is being written or changed. C23 holds
   for the glossary half. The ADR clause is a deliberate REJECT: `ubiquitous-language` owns no ADRs and
   leaves them to `/architecture:adr`
-  (`plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md:84-85`).
+  (`plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md:86-87`).
 
 ## Lane E (#2949)
 

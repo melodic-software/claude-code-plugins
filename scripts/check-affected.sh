@@ -162,6 +162,11 @@ std_config() {
   fi
 }
 
+org_config() {
+  local org
+  org="$(bash "$tools/lib/org-standards.sh" dir --root "$tools" 2>/dev/null)" && [[ -f "$org/$1" ]] && printf '%s\n' "$org/$1"
+}
+
 std_unread() {
   echo "$1: neither this tree nor the standards org layer has it (lib/org-standards.sh dir could not read the org layer)"
   return 1
@@ -258,7 +263,7 @@ while IFS= read -r f; do
 done <<<"$all_raw"
 
 md_config=""
-((${#md[@]} == 0)) || md_config="$(std_config .markdownlint-cli2.jsonc)"
+((${#md[@]} == 0)) || md_config="$(org_config .markdownlint-cli2.jsonc)"
 if ((${#md[@]} == 0)); then
   skip markdown "no changed .md"
 elif ! command -v markdownlint-cli2 >/dev/null 2>&1; then
@@ -273,7 +278,7 @@ elif ((foreign)); then
     while IFS= read -r f; do
       mkdir -p "$stage/${f%/*}" && cp "$tools/$f" "$stage/$f" || rc=2
     done < <(cd "$tools" && find . -name node_modules -prune -o -name .git -prune -o -name '.markdownlint*' -type f -print)
-    [[ -f "$stage/.markdownlint-cli2.jsonc" ]] || cp "$md_config" "$stage/.markdownlint-cli2.jsonc" || rc=2
+    cp "$md_config" "$stage/org.markdownlint-cli2.jsonc" || rc=2
     for f in ${changed[@]+"${changed[@]}"}; do
       case "${f##*/}" in
         .markdownlint-cli2.jsonc) kind=options ;;
@@ -296,11 +301,11 @@ elif ((foreign)); then
     for f in "${md[@]}"; do
       mkdir -p "$stage/$(dirname "$f")" && git show "HEAD:$f" >"$stage/$f" || rc=2
     done
-    ((rc)) || (cd "$stage" && markdownlint-cli2 --config .markdownlint-cli2.jsonc "${md[@]}") || rc=$?
+    ((rc)) || (cd "$stage" && markdownlint-cli2 --config org.markdownlint-cli2.jsonc "${md[@]}") || rc=$?
     rm -rf "$stage"
     return "$rc"
   }
-  run_check markdown "markdownlint-cli2 --config .markdownlint-cli2.jsonc ${md[*]}" markdown_staged
+  run_check markdown "markdownlint-cli2 --config org.markdownlint-cli2.jsonc ${md[*]}" markdown_staged
 else
   run_check markdown "markdownlint-cli2 --config $md_config ${md[*]}" \
     markdownlint-cli2 --config "$md_config" "${md[@]}"

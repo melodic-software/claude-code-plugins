@@ -765,8 +765,13 @@ check "a copy run elsewhere takes the typos exclusions from the checked tree's w
 git_test_config "$repo" reset -q --hard HEAD~1
 
 if command -v markdownlint-cli2 >/dev/null 2>&1; then
-  printf '{ "config": { "MD013": false } }\n' >"$tools/.markdownlint-cli2.jsonc"
+  mkdir -p "$tmp/standards" "$tools/lib"
+  cp "$SELF_DIR/../lib/org-standards.sh" "$tools/lib/"
+  printf '{ "config": { "MD013": false, "MD047": false } }\n' >"$tmp/standards/.markdownlint-cli2.jsonc"
+  printf '{ "overrides": [] }\n' >"$tools/.markdownlint-cli2.jsonc"
+  export STANDARDS_DIR="$tmp/standards"
   mkdir -p "$repo/docs"
+  printf '# No newline\n\nText.' >"$repo/docs/n.md"
   printf 'require("fs").writeFileSync(%s, "x");\nmodule.exports = {};\n' "'$tmp/md-payload'" \
     >"$repo/docs/.markdownlint-cli2.cjs"
   printf '# Title\n\nText.\n' >"$repo/docs/a.md"
@@ -776,6 +781,7 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
   ERR="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$tools/scripts/check-affected.sh" --base base 2>&1)" || RC=$?
   check "a copy run elsewhere never loads the checked tree's markdownlint config" \
     '[[ ! -e $tmp/md-payload && $ERR != *"SKIP markdown ("* ]]'
+  check "the standards config stays the base when this tree has its own root config" '[[ $ERR != *"MD047"* ]]'
   printf '# Title\nText.\n' >"$repo/docs/a.md"
   git_test_config "$repo" commit -q -am bad-md
   RC=0
@@ -831,6 +837,7 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
   check "a copy run elsewhere refuses a markdownlint config with extends" \
     '[[ $RC == 1 && $ERR == *"FAIL markdown"* && $ERR == *"SKIP markdown: config legacy/.markdownlint.json (refused:"*"extends"* ]]'
   git_test_config "$repo" reset -q --hard "$pre_md"
+  unset STANDARDS_DIR
 else
   ok "SKIP markdown copy cases (markdownlint-cli2 not installed)"
 fi
