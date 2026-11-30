@@ -4048,20 +4048,23 @@ jobs:
             [ -n "${STANDARDS_DIR:-}" ] || return 1
             printf '%s\n' "$STANDARDS_DIR/components/trusted-actors/trusted-actors.json"
           }
-          # verify_judged <verify-authors> <agent-identity> prints whether
-          # pr-verify judges the author of the pull request on stdin, by the
-          # hold config's merge-holds.mjs authorSkip, and fails when it cannot.
+          # verify_judged <verify-authors> <agent-identity> [<synced-copy-json>]
+          # prints whether pr-verify judges the pull request on stdin, by the
+          # hold config's merge-holds.mjs authorSkip and syncedCopy, and fails
+          # when it cannot.
           verify_judged() {
             local list
             list=$(trusted_list) || return 1
             # shellcheck disable=SC2016 # JavaScript, not shell
             node --input-type=module -e 'import { readFileSync } from "node:fs";
               import { pathToFileURL } from "node:url";
-              const [authors, identity, list, module] = process.argv.slice(1);
-              const { authorSkip } = await import(pathToFileURL(module).href);
+              const [authors, identity, list, module, synced] = process.argv.slice(1);
+              const { authorSkip, syncedCopy } = await import(pathToFileURL(module).href);
               const ids = JSON.parse(readFileSync(list, "utf8")).actors.map((actor) => actor.id);
-              console.log(authorSkip(JSON.parse(readFileSync(0, "utf8")).user, authors, identity, ids) === null);' \
-              "$1" "$2" "$list" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
+              const pull = JSON.parse(readFileSync(0, "utf8"));
+              const exempt = typeof syncedCopy === "function" && syncedCopy(pull, JSON.parse(synced || "{}"));
+              console.log(authorSkip(pull.user, authors, identity, ids) === null && !exempt);' \
+              "$1" "$2" "$list" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs" "${3:-}"
           }
           # baseline_only <user.json> <files.jsonl> <baseline-file> prints whether
           # the pull request by the author in user.json, whose files are the
@@ -5302,7 +5305,8 @@ jobs:
           if [ ! -d "${BASE_CONFIG:-}" ] ||
             ! authors=$(yq -er '.merge."verify-authors" // "lane"' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
             ! identity=$(yq -er '.merge."agent-identity" // ""' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
-            ! judged=$(verify_judged "$authors" "$identity" <<<"$pull") || [[ ! $judged =~ ^(true|false)$ ]]; then
+            ! synced=$(yq -o=json -I=0 '.merge."synced-copy" // {}' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
+            ! judged=$(verify_judged "$authors" "$identity" "$synced" <<<"$pull") || [[ ! $judged =~ ^(true|false)$ ]]; then
             echo "#$pr is not the lanes App's, and whether pr-verify judges its author is not read here; the verdict-read steps run."
             exit 0
           fi
@@ -5822,6 +5826,8 @@ jobs:
           AUTHOR_ID: ${{ github.event.pull_request.user.id }}
           AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
           AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: |
@@ -5844,8 +5850,10 @@ jobs:
           if [ ! -d "${BASE_CONFIG:-}" ] ||
             ! authors=$(yq -er '.merge."verify-authors" // "lane"' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
             ! identity=$(yq -er '.merge."agent-identity" // ""' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
-            ! judged=$(jq -n --argjson id "$AUTHOR_ID" --arg type "$AUTHOR_TYPE" --arg login "${AUTHOR_LOGIN:-}" '{user: {id: $id, type: $type, login: $login}}' |
-              verify_judged "$authors" "$identity") || [[ ! $judged =~ ^(true|false)$ ]]; then
+            ! synced=$(yq -o=json -I=0 '.merge."synced-copy" // {}' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
+            ! judged=$(jq -n --argjson id "$AUTHOR_ID" --arg type "$AUTHOR_TYPE" --arg login "${AUTHOR_LOGIN:-}" --arg ref "${HEAD_REF:-}" --arg head "${HEAD_REPO:-}" \
+              '{user: {id: $id, type: $type, login: $login}, head: {ref: $ref, repo: {full_name: $head}}, base: {repo: {full_name: env.GITHUB_REPOSITORY}}}' |
+              verify_judged "$authors" "$identity" "$synced") || [[ ! $judged =~ ^(true|false)$ ]]; then
             echo "::error::whether pr-verify judges this author could not be read from merge.verify-authors in the hold config and the trusted-actor list; no pr-verify status posted."
             exit 1
           fi

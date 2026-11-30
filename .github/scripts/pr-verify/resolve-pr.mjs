@@ -20,7 +20,7 @@ import { countRequests } from "../../actions/log-api-budget/rate-guard.mjs";
 import { PR_READS, prReads, titleRenamers } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { issuesSuffix, isVerdictName, NAME } from "./write-verdict.mjs";
 import { specSource } from "./spec-source.mjs";
-import { authorSkip, baselineOnly, DEPENDENCY_MANAGERS, isDependencyManager, loginKey, refsIssue, VERIFY_HOLD_STEP, VERIFY_STATES, verifyMissingLine, verifyNotPassedLine, visibleLines } from "../pr-merge/merge-holds.mjs";
+import { authorSkip, baselineOnly, syncedCopy, DEPENDENCY_MANAGERS, isDependencyManager, loginKey, refsIssue, VERIFY_HOLD_STEP, VERIFY_STATES, verifyMissingLine, verifyNotPassedLine, visibleLines } from "../pr-merge/merge-holds.mjs";
 import { GATE_ALIAS, gateEntries } from "../maintenance-reconcile-lost-runs/infra-failure.mjs";
 import { ACTIONS_BOT_ID, briefedIssue, carriesSplit, ownAgentIds, readSchedule, SOURCE_LABEL, sourceLabels, webHostsFrom } from "../intake-triage/admit.mjs";
 import { actionsBotOnly, baseAdmissionRules, DRIFT_TITLE, driftIssue, loadRules, ownAgentText, personChecks, refinementSpec, SPLIT_CHILD_MARKER, splitChildBody, splitScope, taskItems, trustedDriftSpec, vendoredDriftLead, vendoredRows } from "../intake-triage/issue-spec.mjs";
@@ -970,7 +970,7 @@ export async function linkedIssues(github, readRefs, repository, number, humans,
   };
 }
 
-export async function resolvePull({ github, readRefs = github, readLog, repository, upstreamRun: run, humans, base = "main", verifyAuthors = "lane", laneIdentity, laneAppId, baselineFile, taskList, webHosts, ownerIds: owners = [], specFromBodyApps = [], keepJobs, keepReads, rated, schedule = readSchedule(), upstreamPages: pages, trustedListChangedAt }) {
+export async function resolvePull({ github, readRefs = github, readLog, repository, upstreamRun: run, humans, base = "main", verifyAuthors = "lane", laneIdentity, laneAppId, baselineFile, syncedCopyConfig = {}, taskList, webHosts, ownerIds: owners = [], specFromBodyApps = [], keepJobs, keepReads, rated, schedule = readSchedule(), upstreamPages: pages, trustedListChangedAt }) {
   const skip = (reason) => ({ proceed: false, reason });
   if (!RUN_ID.test(String(run?.id))) {
     throw new Error("the upstream run id is not a run id");
@@ -1016,6 +1016,9 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
   const unjudged = authorSkip(pull.user, verifyAuthors, laneIdentity, owners);
   if (unjudged !== null) {
     return skip(unjudged);
+  }
+  if (syncedCopy(pull, syncedCopyConfig)) {
+    return skip("synced-copy");
   }
   if (run.conclusion === "failure" && !(await heldOnly(readLog, shape, pull.number, head))) {
     return skip("not-a-passing-run");
@@ -1129,6 +1132,16 @@ export async function resolvePull({ github, readRefs = github, readLog, reposito
 export function specFromBodyApps(text) {
   const ids = String(text ?? "").split(/\s+/).filter(Boolean);
   return ids.every((id) => /^[1-9][0-9]*$/.test(id)) ? ids.map(Number) : [];
+}
+
+/** `merge.synced-copy` from its JSON text, or none when it is absent or not an object. */
+export function syncedCopyFrom(text) {
+  try {
+    const value = JSON.parse(String(text ?? ""));
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
 }
 
 export const CARRY_MAX = 96_000;
@@ -1294,6 +1307,7 @@ export async function main(env = process.env, { github, fetchImpl, latch } = {})
     laneIdentity: env.LANE_IDENTITY,
     laneAppId: trusted.logins.get(`${loginKey(env.LANE_IDENTITY)}[bot]`),
     baselineFile: env.BASELINE_FILE,
+    syncedCopyConfig: syncedCopyFrom(env.SYNCED_COPY),
     taskList: loadRules(fileURLToPath(new URL("../../actions/resolve-config/admission-rules.json", import.meta.url)))["task-list"],
     webHosts: webHostsFrom(env.ISSUE_LANE_WEB_HOSTS),
     ownerIds: [...trusted.ids],
@@ -1336,6 +1350,7 @@ export async function main(env = process.env, { github, fetchImpl, latch } = {})
     "author-not-lane": "skipped: author not the lanes App",
     "author-not-lane-or-owner": "skipped: author neither the lanes App nor a trusted actor",
     "verify-authors-invalid": "skipped: verify-authors value is invalid",
+    "synced-copy": "skipped: a merge.synced-copy App's sync pull request",
   }[result.reason];
   if (summary && env.GITHUB_STEP_SUMMARY) {
     appendFileSync(env.GITHUB_STEP_SUMMARY, `${summary}\n`);

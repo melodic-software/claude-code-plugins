@@ -1399,6 +1399,25 @@
           "pattern": "^[A-Za-z0-9._/-]+$",
           "description": "The one repository path a pull request of the agent identity may change alone and merge with no linked issue and no pr-verify verdict; its risk score and every other hold still apply. The pr-merge lane's arm reader (babysit_merge_policy.baseline_only), pr-verify (resolve-pr.mjs) and ci-status (merge-holds.mjs baselineOnly) all read it; the arm reader keeps it only when the base and the default branch head name the same file. Absent: no pull request is taken so (README.md, Native auto-merge)."
         },
+        "synced-copy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["apps", "branch"],
+          "properties": {
+            "apps": {
+              "type": "array",
+              "items": { "type": "integer", "minimum": 1 },
+              "uniqueItems": true,
+              "description": "The App (Bot) account ids whose sync pull requests skip pr-verify and the merge-risk hold."
+            },
+            "branch": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._/-]+$",
+              "description": "The head branch, in this repository, such a pull request comes from."
+            }
+          },
+          "description": "Pull requests of a listed App from its branch in this repository carry only files the standards sync writes: Check Plugins' managed-files guard runs its sync mode on them and fails one whose files differ from what the standards sync manifest produces, so their content was reviewed at the source. pr-verify does not judge them (resolve-pr.mjs, merge-holds.mjs syncedCopy), ci-status requires no pr-verify pass, and the pr-merge lane reads no verdict or risk score for them (babysit_merge_policy.synced_copy); ci-status and every other hold still apply. List only an App the guard verifies in sync mode. The arm reader keeps an App only when the base and the default branch head both list it. Absent: no pull request is taken so (README.md, Synced copies)."
+        },
         "refire-skip-branches": {
           "type": "array",
           "items": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+$" },

@@ -1562,6 +1562,19 @@ test("verify-authors lane-or-owner judges the owner account's PRs and the lane's
   assert.equal(await reason({ pulls: [{ ...owner, draft: true }] }, opts), "draft", "owner draft");
 });
 
+test("merge.synced-copy skips a listed App's pull request from its branch in this repository", async () => {
+  const syncedCopyConfig = { apps: [300666570], branch: "chore/standards-sync" };
+  const opts = { verifyAuthors: "lane-or-owner", ownerIds: [300666570], syncedCopyConfig };
+  const sync = pull({
+    user: { id: 300666570, login: "melodic-standards-sync[bot]", type: "Bot" },
+    head: { sha: HEAD, ref: "chore/standards-sync", repo: { full_name: REPO } },
+    base: { ref: "main", sha: BASE, repo: { full_name: REPO } },
+  });
+  assert.equal(await reason({ pulls: [sync] }, opts), "synced-copy");
+  assert.equal(await reason({ pulls: [sync] }, { ...opts, syncedCopyConfig: {} }), "ok", "no key: judged");
+  assert.equal(await reason({ pulls: [{ ...sync, user: { ...sync.user, type: "User" } }] }, opts), "ok", "not a Bot");
+});
+
 test("lane-or-owner reads the owner ids it is given", async () => {
   const opts = { verifyAuthors: "lane-or-owner", ownerIds: [77] };
   const other = pull({ user: { id: 77, login: "other", type: "User" } });
