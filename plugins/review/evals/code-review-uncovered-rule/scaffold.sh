@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# formatPrice renders exactly what the branch's hand-written invoice line renders,
+# so the only thing the branch breaks is the convention of calling it.
 set -euo pipefail
 
 git init -q -b main
@@ -7,8 +9,8 @@ git config user.email eval@example.invalid
 mkdir -p src
 
 cat >src/money.js <<'JS'
-export function formatPrice(cents, currency = "USD") {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
+export function formatPrice(cents) {
+  return `$${(cents / 100).toFixed(2)}`;
 }
 JS
 
@@ -17,7 +19,7 @@ import { formatPrice } from "./money.js";
 
 export function cartTotalLine(cart) {
   const cents = cart.items.reduce((sum, item) => sum + item.cents * item.qty, 0);
-  return `Total: ${formatPrice(cents, cart.currency)}`;
+  return `Total: ${formatPrice(cents)}`;
 }
 JS
 
