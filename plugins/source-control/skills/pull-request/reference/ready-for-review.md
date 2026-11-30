@@ -346,8 +346,9 @@ the flip itself starts that CI lane on the whole pull request. When a lane reads
 venue cannot be read, the review runs here as that lane's stand-in, except under
 `review_venue: ci`, which skips it whatever the read returns.
 
-<a id="docs-only-and-instruction-surfaces"></a>
-**Docs-only, and instruction surfaces.** A diff is docs-only when every changed file is
+### Docs-only and instruction surfaces
+
+A diff is docs-only when every changed file is
 documentation and none is an instruction surface. An instruction surface changes what agents do
 even though it is prose, so a diff touching any of these is not docs-only: `AGENTS.md`,
 `CLAUDE.md`, any `.md` file under `.claude/rules/`, `.claude/agents/`, `.claude/commands/` or
@@ -360,6 +361,8 @@ added-suppressions check in [prep.md](prep.md) §1.2.1: that scan reads code, so
 file-type reading, owed when a changed file is code and not owed for prose alone, an instruction
 surface included. Prep's own review steps (1.2 to 1.4) also stay keyed on the `code` class, so the
 reviews this definition adds run at ready.
+
+### Steps
 
 The bullets below are the steps.
 

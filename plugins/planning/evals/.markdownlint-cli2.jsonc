@@ -1,0 +1,16 @@
+{
+  "config": {
+    "MD033": {
+      "allowed_elements": [
+        "details",
+        "summary",
+        // reader: placeholder elements in eval prompts and graders the agent or judge under test reads verbatim; editing them changes the case:
+        // https://code.claude.com/docs/en/plugin-evals
+        "N",
+        "one",
+        "timestamp"
+      ],
+      "table_allowed_elements": ["br"]
+    }
+  }
+}

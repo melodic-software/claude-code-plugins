@@ -1,0 +1,23 @@
+{
+  "config": {
+    "MD033": {
+      "allowed_elements": [
+        "details",
+        "summary",
+        // reader: placeholder elements of the fill-in templates a skill fills; the owner made template files recorded lint exceptions:
+        // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/skills/plan/context/plan-template.md
+        "test"
+      ],
+      "table_allowed_elements": [
+        "br",
+        // reader: the same placeholders inside table cells:
+        // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/skills/plan/context/plan-template.md
+        "N",
+        "est",
+        "files",
+        "one-line",
+        "whitelist"
+      ]
+    }
+  }
+}
