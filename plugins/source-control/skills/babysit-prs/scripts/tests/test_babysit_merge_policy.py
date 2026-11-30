@@ -6301,6 +6301,71 @@ class BaselineFile(unittest.TestCase):
                 self.assertEqual(policy.stricter_config(main, base).baseline_file, want)
 
 
+class SyncedCopy(unittest.TestCase):
+    """`merge.synced-copy` is read through the merge config reader, unset is
+    none, a non-id entry takes no App, and the stricter config keeps only the
+    Apps and the branch both sides name."""
+
+    BRANCH = "chore/standards-sync"
+
+    def config(self, apps: str) -> str:
+        return LANE_PIPELINE.replace(
+            "  diff-check:",
+            f"  synced-copy:\n    apps: {apps}\n    branch: {self.BRANCH}\n  diff-check:",
+        )
+
+    def test_the_configured_key_is_read(self) -> None:
+        config_fake(self, self.config("[300666570]"))
+        read = policy.read_config_at(REPO, SHA)
+        self.assertEqual(read.synced_copy_apps, (300666570,))
+        self.assertEqual(read.synced_copy_branch, self.BRANCH)
+
+    def test_unset_is_none(self) -> None:
+        config_fake(self, LANE_PIPELINE)
+        read = policy.read_config_at(REPO, SHA)
+        self.assertEqual(read.synced_copy_apps, ())
+        self.assertIsNone(read.synced_copy_branch)
+
+    def test_an_entry_that_is_no_id_takes_no_app(self) -> None:
+        config_fake(self, self.config("[300666570, sync-bot]"))
+        read = policy.read_config_at(REPO, SHA)
+        self.assertEqual(read.synced_copy_apps, ())
+        self.assertTrue(any("merge.synced-copy.apps" in note for note in read.notes))
+
+    def test_the_stricter_config_keeps_only_what_both_sides_name(self) -> None:
+        base = policy.PipelineConfig(
+            SHA,
+            "C2",
+            "pr-merge",
+            IDENTITY,
+            None,
+            (),
+            None,
+            synced_copy_apps=(7, 8),
+            synced_copy_branch=self.BRANCH,
+        )
+        for apps, branch, want_apps, want_branch in (
+            ((7, 8), self.BRANCH, (7, 8), self.BRANCH),
+            ((8,), self.BRANCH, (8,), self.BRANCH),
+            ((), self.BRANCH, (), self.BRANCH),
+            ((7, 8), None, (7, 8), None),
+            ((7, 8), "chore/other", (7, 8), None),
+        ):
+            with self.subTest(apps=apps, branch=branch):
+                main = dataclasses.replace(
+                    base,
+                    base_sha="b" * 40,
+                    synced_copy_apps=apps,
+                    synced_copy_branch=branch,
+                )
+                for merged in (
+                    policy.stricter_config(base, main),
+                    policy.stricter_config(main, base),
+                ):
+                    self.assertEqual(sorted(merged.synced_copy_apps), sorted(want_apps))
+                    self.assertEqual(merged.synced_copy_branch, want_branch)
+
+
 def refs_answer(*issues: dict[str, Any], pulls: tuple[int, ...] = ()) -> Any:
     """The PolicyRefsIssue answer: each issue node by number, a pull request
     for each number in `pulls`, and for any other number GitHub's NOT_FOUND

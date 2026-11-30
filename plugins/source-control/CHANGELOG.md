@@ -3,6 +3,28 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.15.0] - 2026-11-30
+
+### Added
+
+- merge standards-sync pull requests on ci-status alone
+
+## [17.14.0] - 2026-11-30
+
+### Added
+
+- Guarded pagination: `gh api --paginate [--slurp]` reads go one page at a time, along `Link` (REST) or `endCursor` (GraphQL), each page with its own conditional request and a cool-down check before it, and print gh's own output shape. More pages than `GHX_PAGE_CAP` (default 100) fail with nothing printed rather than part of the answer. With `--jq`, `--template` or `--silent`, gh's own `--paginate` runs behind the cool-down check and is recorded.
+
+### Fixed
+
+- `review-venue.sh` reads every page of a failed job's annotations, so a skipped-validation annotation past the first 100 is no longer missed.
+
+## [17.13.2] - 2026-11-30
+
+### Changed
+
+- `pull-request merge`'s readiness check no longer lets a trusted person's approval of the head lift a pr-verify FAIL unless the repository's `docs/conventions/pr-pipeline.yaml` sets `merge.verify-approval-lift: true`. While it is off, the refusal names the approval that would have lifted the FAIL.
+
 ## [17.13.1] - 2026-11-30
 
 ### Fixed

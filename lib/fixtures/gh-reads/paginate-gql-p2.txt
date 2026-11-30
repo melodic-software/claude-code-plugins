@@ -1,0 +1,11 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+Date: Mon, 30 Nov 2026 01:52:18 GMT
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4678
+X-Ratelimit-Reset: 1796004917
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 322
+
+{"data":{"repository":{"refs":{"nodes":[{"name":"test"}],"pageInfo":{"hasNextPage":false,"endCursor":"Mw"}}}}}

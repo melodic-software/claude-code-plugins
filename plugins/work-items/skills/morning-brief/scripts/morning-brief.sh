@@ -2264,7 +2264,7 @@ fetch_lane_annotations() {
     local ok=1
     while IFS=$'\t' read -r jid jname; do
       [[ -n "$jid" ]] || continue
-      gh_read "$WORK/lane.one" api "repos/$REPO/check-runs/$jid/annotations?per_page=100" || {
+      gh_read "$WORK/lane.one" api --paginate "repos/$REPO/check-runs/$jid/annotations?per_page=100" || {
         ok=0
         break
       }

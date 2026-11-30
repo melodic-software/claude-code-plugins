@@ -852,6 +852,8 @@ class PipelineConfig:
     issue_holds: tuple[str, ...] = ()
     issue_status: IssueStatusConfig | None = None
     baseline_file: str | None = None
+    synced_copy_apps: tuple[int, ...] = ()
+    synced_copy_branch: str | None = None
 
 
 HOLD_STATES = (
@@ -1053,6 +1055,8 @@ def read_config_at(
             ("red-main.confirm-wait-minutes", False),
             ("merge.lane-prs", False),
             ("merge.baseline-file", False),
+            ("merge.synced-copy.apps", True),
+            ("merge.synced-copy.branch", False),
             (ISSUE_HOLDS_KEY, True),
         ],
     )
@@ -1207,6 +1211,9 @@ def read_config_at(
     self_merging = app_ids(
         "adoption.self-merging-apps", "every App gets its reasons comment"
     )
+    synced_apps = app_ids(
+        "merge.synced-copy.apps", "no App's pull request skips pr-verify"
+    )
     quarantine_days = bounded(
         "merge.quarantine-days",
         r"[1-9][0-9]?",
@@ -1267,6 +1274,8 @@ def read_config_at(
         issue_holds=tuple(values[ISSUE_HOLDS_KEY]),
         issue_status=issue_status,
         baseline_file=scalar("merge.baseline-file") or None,
+        synced_copy_apps=synced_apps,
+        synced_copy_branch=scalar("merge.synced-copy.branch") or None,
     )
 
 
@@ -1350,6 +1359,12 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         issue_status=main.issue_status or base.issue_status,
         baseline_file=base.baseline_file
         if base.baseline_file == main.baseline_file
+        else None,
+        synced_copy_apps=tuple(
+            a for a in base.synced_copy_apps if a in main.synced_copy_apps
+        ),
+        synced_copy_branch=base.synced_copy_branch
+        if base.synced_copy_branch == main.synced_copy_branch
         else None,
     )
 
@@ -3367,6 +3382,25 @@ def baseline_only(
         and _login_key(user.get("login")) == _login_key(agent_identity)
         and paths is not None
         and list(paths) == [baseline_file]
+    )
+
+
+def synced_copy(pr: Mapping[str, Any], apps: Sequence[int], branch: str | None) -> bool:
+    """Whether the REST pull request `pr` is `merge.synced-copy`'s: a Bot the
+    `apps` list names, from its `branch` in this repository, which the
+    managed-files guard holds to the standards sync manifest (merge-holds.mjs
+    syncedCopy, which test_merge_holds_sync.py keeps equal)."""
+    user = json_object(pr.get("user"))
+    head = json_object(pr.get("head"))
+    head_repo = json_object(head.get("repo")).get("full_name")
+    base_repo = json_object(json_object(pr.get("base")).get("repo")).get("full_name")
+    return bool(
+        user.get("type") == "Bot"
+        and user.get("id") in apps
+        and branch
+        and head.get("ref") == branch
+        and isinstance(head_repo, str)
+        and head_repo == base_repo
     )
 
 

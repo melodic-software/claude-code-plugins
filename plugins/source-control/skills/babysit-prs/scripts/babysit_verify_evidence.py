@@ -1829,6 +1829,8 @@ class Reader:
     earlier_fail_supersede: str = merge_policy.LATEST_PASS
     agent_identity: str | None = None
     baseline_file: str | None = None
+    synced_copy_apps: tuple[int, ...] = ()
+    synced_copy_branch: str | None = None
     listing_max_age: timedelta | None = LISTING_MAX_AGE
     _any_age: bool = False
     _artifacts: list[dict[str, Any]] | None = None
@@ -5281,8 +5283,12 @@ class Reader:
             pr = merge_policy.pull_request(self.repo, number)
         except merge_policy.PolicyReadError:
             return UNREADABLE
-        if dependency_bot(pr.get("user")) or _native_baseline(
-            self.repo, pr, self.agent_identity, self.baseline_file
+        if (
+            dependency_bot(pr.get("user"))
+            or _native_baseline(self.repo, pr, self.agent_identity, self.baseline_file)
+            or merge_policy.synced_copy(
+                pr, self.synced_copy_apps, self.synced_copy_branch
+            )
         ):
             return None
         head = str(json_object(pr.get("head")).get("sha"))
@@ -7097,6 +7103,14 @@ def baseline_detail(baseline_file: str) -> str:
     return f"changes only {baseline_file} (merge.baseline-file): no issue link or verdict is read"
 
 
+def synced_copy_detail(branch: str) -> str:
+    return (
+        f"a merge.synced-copy App's pull request from {branch}, which the "
+        "managed-files guard holds to the standards sync manifest: no verdict "
+        "or risk score is read"
+    )
+
+
 def _link_shape(refusal: str | None) -> bool:
     return refusal is not None and (
         merge_policy.no_issue_here(refusal) or refusal.startswith("linked-issues:")
@@ -7155,10 +7169,18 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
             args.repo, json_object(pr), config.agent_identity, config.baseline_file
         )
     )
+    synced = merge_policy.synced_copy(
+        json_object(pr), config.synced_copy_apps, config.synced_copy_branch
+    )
     if native_baseline:
         link["ineligible"] = None
         evidence = Evidence(
             None, args.head, (), 0, baseline_detail(str(config.baseline_file))
+        )
+    elif synced:
+        link["ineligible"] = None
+        evidence = Evidence(
+            None, args.head, (), 0, synced_copy_detail(str(config.synced_copy_branch))
         )
     elif link.get("ineligible") is not None:
         refusal = Evidence(INELIGIBLE, args.head, (), 0, link["ineligible"])
@@ -7170,6 +7192,7 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
         and reader.saved
         and not args.shared_listing
         and not native_baseline
+        and not synced
     ):
         reader.refresh()
         evidence = reader.evidence(args.number, args.head, pr)
@@ -7179,6 +7202,8 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
         link["wholeReviewWanted"] = False
         if head != args.head:
             link["reviews"] = f"unreadable: the head is {head}, not {args.head}"
+        elif synced:
+            link["reviews"] = None
         else:
             rung = merge_policy.effective_rung(
                 config_rung=config.rung,

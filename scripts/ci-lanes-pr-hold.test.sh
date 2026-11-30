@@ -330,6 +330,11 @@ STUB_PULL="$(pull 'Closes #1' '{"id":49699333,"login":"dependabot[bot]","type":"
 STUB_CONFIG=$'merge:\n  verify-authors: any' author_run "a dependency manager's queued pull request is never judged, so the carry steps skip" false false
 STUB_PULL="$(pull 'Closes #1' '{"id":337859524,"login":"melodic-release[bot]","type":"Bot"}')"
 STUB_CONFIG="$OWNER_CONFIG" author_run "under lane-or-owner, a listed bot's queued pull request runs the carry steps" false true
+SYNCED_CONFIG="$OWNER_CONFIG"$'\n  synced-copy:\n    apps: [337859524]\n    branch: chore/standards-sync'
+STUB_PULL="$(pull 'Closes #1' '{"id":337859524,"login":"melodic-release[bot]","type":"Bot"}' |
+  jq -c '.head.ref = "chore/standards-sync" | .head.repo.full_name = "o/r" | .base.repo.full_name = "o/r"')"
+STUB_CONFIG="$SYNCED_CONFIG" author_run "a merge.synced-copy App's queued sync pull request is not judged, so the carry steps skip" false false
+STUB_CONFIG="$OWNER_CONFIG" author_run "the same pull request with merge.synced-copy unset runs the carry steps" false true
 STUB_PULL="$(pull 'Closes #1' '{"id":1,"login":"melodic-automation-lanes[bot]","type":"User"}')"
 author_run "a queued user account with the lanes App's login skips the carry steps" false false
 STUB_PULL='{}' author_run "an unreadable author leaves the carry steps running" '' ''
@@ -350,8 +355,8 @@ for gated in "$restore" "$carry"; do
   fi
 done
 # shellcheck disable=SC2016 # literal step text, not shell
-if grep -qF 'judged=$(verify_judged "$authors" "$identity" <<<"$pull")' "$TMP_ROOT/author.sh" &&
-  grep -qF 'judged=$(verify_judged "$authors" "$identity" <<<"$pull")' "$TMP_ROOT/body.sh"; then
+if grep -qF 'judged=$(verify_judged "$authors" "$identity" "$synced" <<<"$pull")' "$TMP_ROOT/author.sh" &&
+  grep -qF 'judged=$(verify_judged "$authors" "$identity" "$synced" <<<"$pull")' "$TMP_ROOT/body.sh"; then
   ok "the author step and the lanes-hold step judge the author by the same verify_judged"
 else
   fail "the author step or the lanes-hold step does not judge the author through verify_judged"

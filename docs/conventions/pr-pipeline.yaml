@@ -808,6 +808,9 @@ merge:
   full-run-cap-bypass: true
   lane-prs: native
   baseline-file: docs/upstream/claude-code-native-surfaces.min.json
+  synced-copy:
+    apps: [300666570]
+    branch: chore/standards-sync
   refire-skip-branches: [release/plugins]
   require-verifier-verdict: true
   max-in-flight: 11
