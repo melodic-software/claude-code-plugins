@@ -1501,6 +1501,16 @@
           "default": "lane",
           "description": "Whose pull requests pr-verify.yml judges. lane: only those the lanes App (agent-identity, a Bot account) opened; lane-or-owner: those and the owner account's (a User matched by account id), whose idle pull requests the pr-merge lane adopts; any: every author's. The resolver skips on any other value (README.md, Verifier verdict)."
         },
+        "pin-hold": {
+          "type": "boolean",
+          "default": false,
+          "description": "true holds a pull request in the merge queue and in ci-status when the lanes App's newest pin record names another head or was edited, until enable-auto-merge pins the head again or a trusted person approves it (merge-holds.mjs pinHold, queuedPinHold). Absent or false: no pin holds it, and ci-status logs each pin that would have held."
+        },
+        "verify-approval-lift": {
+          "type": "boolean",
+          "default": false,
+          "description": "true lets an approving review of the head by a person on the trusted-actor list lift ci-status's pr-verify holds on a lanes App pull request (no pass, a changed link, a reader FAIL) and the local merge guard's FAIL hold. Absent or false: a FAIL at the head holds until a new head, or a later pass on the same change, and ci-status and the guard log each approval that would have lifted one."
+        },
         "agent-identity": {
           "type": "string",
           "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\\[bot\\]$",

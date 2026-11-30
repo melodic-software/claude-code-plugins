@@ -34,6 +34,10 @@ tracker:
   provider: "github"
   config:
     lease_ttl_hours: 24
+    merge_hold_labels:
+      - do-not-merge
+      - pr-verify-failed
+      - "security: outside-actor"
     github:
       status_trust:
         trusted_actors: standards:melodic-software/standards:components/trusted-actors/trusted-actors.json
