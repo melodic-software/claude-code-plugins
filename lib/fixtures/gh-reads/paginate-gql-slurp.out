@@ -1,0 +1,1 @@
+[{"data":{"repository":{"refs":{"nodes":[{"name":"master"},{"name":"octocat-patch-1"}],"pageInfo":{"hasNextPage":true,"endCursor":"Mg"}}}}},{"data":{"repository":{"refs":{"nodes":[{"name":"test"}],"pageInfo":{"hasNextPage":false,"endCursor":"Mw"}}}}}]

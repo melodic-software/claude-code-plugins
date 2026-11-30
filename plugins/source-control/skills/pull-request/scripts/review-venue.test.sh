@@ -36,6 +36,9 @@ cat >"$STUB_DIR/gh" <<STUB_EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TEST_TMPDIR/calls"
 [[ "\$1" == api ]] || { echo "gh-stub: unrouted \$*" >&2; exit 1; }
+# gh's own --paginate merges REST array pages into one array; without it the stub answers one page of 100.
+pg=0
+[[ "\$2" == --paginate ]] && pg=1 && set -- "\$1" "\${@:3}"
 case "\$2" in
   */actions/runs/*/jobs\?*)
     id="\${2#*/actions/runs/}"; id="\${id%%/*}"
@@ -45,7 +48,7 @@ case "\$2" in
   */check-runs/*/annotations*)
     id="\${2#*/check-runs/}"; id="\${id%%/*}"
     [[ -f "$TEST_TMPDIR/ann-\$id.json" ]] || exit 1
-    cat "$TEST_TMPDIR/ann-\$id.json"
+    if ((pg)); then cat "$TEST_TMPDIR/ann-\$id.json"; else jq -c '.[:100]' "$TEST_TMPDIR/ann-\$id.json"; fi
     ;;
   */commits/*/check-runs\?*)
     page="\${2##*page=}"
@@ -189,6 +192,18 @@ out=$(run)
 assert_exit "a skipped-validation red is still a read" 0 "$?"
 assert_contains "a workflow-editing PR's red leaves the code lane healthy" "$out" "code-review ci healthy"
 assert_contains "a workflow-editing PR's red leaves the security lane healthy" "$out" "security-review ci healthy"
+
+reset
+page 1 "${BOTH_PAGE[@]}"
+wf 11 completed:failure:1::skipped-validation completed:success:3
+wf 22 completed:failure:1::skipped-validation completed:success:3
+for f in "$TEST_TMPDIR"/ann-*.json; do
+  jq -c '[range(100) | {annotation_level: "failure", message: "Process completed with exit code 1."}] + .[1:]' "$f" >"$TEST_TMPDIR/ann.tmp" &&
+    mv "$TEST_TMPDIR/ann.tmp" "$f"
+done
+out=$(run)
+assert_contains "a skipped-validation annotation at 101 of 101 is read (all pages)" "$out" "code-review ci healthy"
+assert_eq "the annotation read asks for every page" 2 "$(grep -c 'api --paginate .*/annotations' "$TEST_TMPDIR/calls")"
 
 reset
 page 1 "${BOTH_PAGE[@]}"

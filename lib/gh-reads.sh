@@ -6,7 +6,7 @@
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec gh "$@" ;; esac }
 set -u
 
-reads_version=3
+reads_version=4
 default_s=900 search_s=61 cap_s=3600 max_reset=999999999999
 all_pools='core graphql search code_search'
 
@@ -24,8 +24,9 @@ urlpool() {
 }
 
 classify() {
-  local xm='' fields=0 skip='' w pos=()
-  kind=other ep="${1:-} ${2:-}" url='' read=0 paginate=0 inc=0 q='' pools='core graphql'
+  local xm='' fields=0 skip='' w d pos=()
+  kind=other ep="${1:-} ${2:-}" url='' read=0 paginate=0 slurp=0 filt=0 inc=0 q='' pools='core graphql'
+  pa=(api) kp=(api)
   if [[ ${1:-} == api ]]; then
     for w in "${@:2}"; do
       if [[ -n $skip ]]; then
@@ -35,24 +36,32 @@ classify() {
           -i) inputq "$w" ;;
           *) ;;
         esac
+        pa+=("$w")
+        [[ $skip == -[fi] ]] || kp+=("$w")
         skip=''
         continue
       fi
+      d=0
       case $w in
         -X | --method) skip=-X ;;
-        -f | --raw-field | -F | --field) skip=-f fields=1 ;;
-        --input) skip=-i fields=1 ;;
-        -H | --header | -q | --jq | -t | --template | --cache | -p | --preview | --hostname) skip=x ;;
+        -f | --raw-field | -F | --field) skip=-f fields=1 d=1 ;;
+        --input) skip=-i fields=1 d=1 ;;
+        -q | --jq | -t | --template) skip=x filt=1 ;;
+        -H | --header | --cache | -p | --preview | --hostname) skip=x ;;
+        --jq=* | --template=* | -q?* | -t?* | --silent) filt=1 ;;
         --method=*) xm=${w#--method=} xm=${xm^^} ;;
         -X?*) xm=${w#-X} xm=${xm^^} ;;
-        --raw-field=* | --field=*) fields=1 && fieldq "${w#*=}" ;;
-        -f?* | -F?*) fields=1 && fieldq "${w:2}" ;;
-        --input=*) fields=1 && inputq "${w#--input=}" ;;
-        --paginate) paginate=1 ;;
+        --raw-field=* | --field=*) fields=1 d=1 && fieldq "${w#*=}" ;;
+        -f?* | -F?*) fields=1 d=1 && fieldq "${w:2}" ;;
+        --input=*) fields=1 d=1 && inputq "${w#--input=}" ;;
+        --paginate) paginate=1 d=2 ;;
+        --slurp) slurp=1 d=2 ;;
         -i | --include) inc=1 ;;
         -*) ;;
-        *) pos+=("$w") ;;
+        *) pos+=("$w") d=1 ;;
       esac
+      ((d < 2)) && pa+=("$w")
+      ((d == 0)) && kp+=("$w")
     done
     ep=${pos[0]:-?} url=${pos[0]:-}
     urlpool "$url"
@@ -78,7 +87,7 @@ classify() {
 }
 
 hdrs() {
-  IFS=$'\t' read -r status newtag res used reset ra remaining limit < <(tr -d '\r' | awk '
+  IFS=$'\t' read -r status newtag res used reset ra remaining limit nexturl < <(tr -d '\r' | awk '
     NR==1 {st=$2}
     tolower($1)=="etag:" {sub(/^[^:]*: */, ""); et=$0}
     tolower($1)=="x-ratelimit-resource:" {rs=$2}
@@ -87,12 +96,14 @@ hdrs() {
     tolower($1)=="retry-after:" {ra=$2}
     tolower($1)=="x-ratelimit-remaining:" {rm=$2}
     tolower($1)=="x-ratelimit-limit:" {lm=$2}
-    END {printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d(st), d(et), d(rs), d(us), d(rt), d(ra), d(rm), d(lm)}
+    tolower($1)=="link:" && match($0, /<[^<>]*>; *rel="next"/) {nx=substr($0, RSTART + 1); sub(/>.*/, "", nx)}
+    END {printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d(st), d(et), d(rs), d(us), d(rt), d(ra), d(rm), d(lm), d(nx)}
     function d(v) {return v == "" ? "-" : v}')
   [[ $status =~ ^[0-9]{3}$ ]] || status=''
   [[ $newtag =~ ^(W/)?\"[!#-~]+\"$ ]] || newtag=''
   [[ $res =~ ^[a-z_]+$ ]] || res=''
   [[ $used =~ ^[0-9]+$ ]] || used=''
+  [[ $nexturl =~ ^https?://[^/[:space:]]+/[!-~]+$ ]] || nexturl=''
   local v
   for v in reset ra remaining limit; do
     if [[ ${!v} =~ ^[0-9]{1,12}$ ]]; then printf -v "$v" '%d' "$((10#${!v}))"; else printf -v "$v" ''; fi
@@ -260,35 +271,37 @@ logline() {
   printf '%s\n' "${i%$'\t'}" >>"$log"
 }
 
+holdcheck() {
+  local held=0 heldf='' bad='' p f line u files=()
+  now=$(date -u +%s)
+  for p in $pools; do files+=("$st/cooldown-$p$sfx"); done
+  files+=("$st/cooldown$sfx")
+  for f in "${files[@]}"; do
+    [[ -e $f || -L $f ]] || continue
+    line=''
+    [[ -f $f && -r $f ]] && { IFS= read -r line <"$f" || :; }
+    line=${line%$'\r'}
+    if [[ $line =~ ^([0-9]{1,12})(\ .*)?$ ]]; then
+      u=$((10#${BASH_REMATCH[1]}))
+      [[ $f == "$st/cooldown$sfx" && $line == *\ *\ * ]] && continue
+      ((u > held)) && held=$u heldf=$f
+    elif [[ -z $(find "$f" -maxdepth 0 -mmin +$((cap_s / 60)) 2>/dev/null) ]]; then
+      bad=$f
+    fi
+  done
+  if [[ -n $bad ]] || ((held > now)); then
+    logline cooldown-skip - - - - - 0
+    if [[ -n $bad ]]; then
+      printf 'gh-reads: GitHub rate limit cool-down file %s does not read as "<epoch> <tag>"; not called until it is fixed, removed or %ss old\n' "$bad" "$cap_s" >&2
+    else
+      printf 'gh-reads: GitHub rate limit cool-down for %ss more (until epoch %s, %s); not called\n' "$((held - now))" "$held" "$heldf" >&2
+    fi
+    exit 75
+  fi
+}
 now=$(date -u +%s)
-held=0 heldf='' bad='' files=()
-for p in $pools; do files+=("$st/cooldown-$p$sfx"); done
-files+=("$st/cooldown$sfx")
-[[ $mode == record ]] && files=()
-for f in "${files[@]}"; do
-  [[ -e $f || -L $f ]] || continue
-  line=''
-  [[ -f $f && -r $f ]] && { IFS= read -r line <"$f" || :; }
-  line=${line%$'\r'}
-  if [[ $line =~ ^([0-9]{1,12})(\ .*)?$ ]]; then
-    u=$((10#${BASH_REMATCH[1]}))
-    [[ $f == "$st/cooldown$sfx" && $line == *\ *\ * ]] && continue
-    ((u > held)) && held=$u heldf=$f
-  elif [[ -z $(find "$f" -maxdepth 0 -mmin +$((cap_s / 60)) 2>/dev/null) ]]; then
-    bad=$f
-  fi
-done
-if [[ -n $bad ]] || ((held > now)); then
-  logline cooldown-skip - - - - - 0
-  if [[ -n $bad ]]; then
-    printf 'gh-reads: GitHub rate limit cool-down file %s does not read as "<epoch> <tag>"; not called until it is fixed, removed or %ss old\n' "$bad" "$cap_s" >&2
-  else
-    printf 'gh-reads: GitHub rate limit cool-down for %ss more (until epoch %s, %s); not called\n' "$((held - now))" "$held" "$heldf" >&2
-  fi
-  exit 75
-fi
+[[ $mode == record ]] || holdcheck
 [[ $mode == gate ]] && exit 0
-unset p f files line u held heldf bad
 
 settle() {
   local rc=$1 ef=$2 sl set='' secs='' d p ps f t line
@@ -367,49 +380,125 @@ fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-reads.XXXXXX") || exec gh "$@"
 trap 'rm -rf "$tmp"' EXIT
-args=("$@") cf='' parse=0
-if [[ ${1:-} == api && $paginate == 0 && ${ep%%\?*} != */logs ]]; then
-  parse=1
-  if ((! inc)); then
-    args=(api -i "${@:2}")
-    if [[ $kind == rest && $ep != rate_limit* && ${GHX_ETAG:-1} != 0 ]] && k=$(printf '%s\0' "$host" "$@" | key) && mkdir -p "$cache"; then
-      cf=$cache/$k
-      [[ -s $cf ]] && cp "$cf" "$tmp/c" 2>/dev/null && IFS= read -r etag <"$tmp/c" && [[ -n $etag ]] &&
-        args=(api -i -H "If-None-Match: $etag" "${@:2}")
-    fi
+parse=0 paged=0
+if [[ ${1:-} == api && ${ep%%\?*} != */logs ]]; then
+  if ((! paginate)); then
+    parse=1
+  elif ((! filt && ! inc)); then
+    parse=1 paged=1
   fi
 fi
 
-t0=${EPOCHREALTIME:-}
-gh "${args[@]}" >"$tmp/o" 2>"$tmp/e"
-rc=$?
-ms=-
-[[ -n $t0 ]] && ms=$(((${EPOCHREALTIME/[.,]/} - ${t0/[.,]/}) / 1000))
-status='' newtag='' res='' used='' reset='' ra='' remaining='' limit='' hit=- b=''
-n=''
-((parse)) && n=$(awk '/^\r?$/ {print NR; exit}' "$tmp/o")
-if [[ -n $n ]]; then
-  hdrs < <(head -n "$n" "$tmp/o")
-  tail -n +"$((n + 1))" "$tmp/o" >"$tmp/b"
-  b=$tmp/b
-  if [[ $status == 304 && -s $tmp/c ]]; then
-    tail -n +2 "$tmp/c" >"$tmp/b"
-    rc=0 hit=hit
-    : >"$tmp/e"
-    touch "$cf" 2>/dev/null
-  elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]]; then
-    { printf '%s\n' "$newtag" && cat "$tmp/b"; } >"$cf.tmp$$" && mv "$cf.tmp$$" "$cf" && hit=store
+fetch() {
+  local -a a=("$@")
+  local n='' etag k t0 s
+  cf='' hit=- b='' split=0
+  rm -f "$tmp/c"
+  if ((parse && ! inc)); then
+    a=(api -i "${@:2}")
+    if [[ $kind == rest && $ep != rate_limit* && ${GHX_ETAG:-1} != 0 ]] &&
+      k=$( (
+        ((! paged)) || printf 'page\0'
+        printf '%s\0' "$host" "$@"
+      ) | key) && mkdir -p "$cache"; then
+      cf=$cache/$k
+      [[ -s $cf ]] && cp "$cf" "$tmp/c" 2>/dev/null && IFS= read -r etag <"$tmp/c" && [[ -n $etag ]] &&
+        a=(api -i -H "If-None-Match: $etag" "${@:2}")
+    fi
   fi
-  if ((inc)); then cat "$tmp/o"; else cat "$tmp/b"; fi
+  t0=${EPOCHREALTIME:-}
+  gh "${a[@]}" >"$tmp/o" 2>"$tmp/e"
+  rc=$?
+  ms=-
+  [[ -n $t0 ]] && ms=$(((${EPOCHREALTIME/[.,]/} - ${t0/[.,]/}) / 1000))
+  status='' newtag='' res='' used='' reset='' ra='' remaining='' limit='' nexturl=''
+  ((parse)) && n=$(awk '/^\r?$/ {print NR; exit}' "$tmp/o")
+  if [[ -n $n ]]; then
+    split=1
+    hdrs < <(head -n "$n" "$tmp/o")
+    tail -n +"$((n + 1))" "$tmp/o" >"$tmp/b"
+    b=$tmp/b
+    if [[ $status == 304 && -s $tmp/c ]]; then
+      if ((paged)); then
+        { IFS= read -r _ && IFS= read -r nexturl; } <"$tmp/c"
+        tail -n +3 "$tmp/c" >"$tmp/b"
+      else tail -n +2 "$tmp/c" >"$tmp/b"; fi
+      rc=0 hit=hit
+      : >"$tmp/e"
+      touch "$cf" 2>/dev/null
+    elif [[ -n $cf && $rc == 0 && $status == 200 && -n $newtag ]]; then
+      { printf '%s\n' "$newtag" && { ((! paged)) || printf '%s\n' "$nexturl"; } && cat "$tmp/b"; } >"$cf.tmp$$" && mv "$cf.tmp$$" "$cf" && hit=store
+    fi
+  fi
+  latched=0 server=0
+  settle "$rc" "$tmp/e"
+  s=$status
+  [[ -n $s ]] || s=$( ((rc == 0)) && echo ok || echo "rc$rc")
+  ((latched && rc != 0)) && s+=$( ((server)) && echo -server-error || echo -ratelimited)
+  logline "$s" "$hit" "$res" "$remaining" "$reset" "$used" "$ms"
+}
+
+if ((! paged)); then
+  fetch "$@"
+  if ((split && ! inc)); then cat "$tmp/b"; else cat "$tmp/o"; fi
+  cat "$tmp/e" >&2
+  exit "$rc"
+fi
+
+# shellcheck disable=SC2016 # a jq program, expanded by jq
+curprog='first(.. | objects | select(has("pageInfo")) | .pageInfo) | select(.hasNextPage == true) | .endCursor | strings'
+cap=${GHX_PAGE_CAP:-100}
+[[ $cap =~ ^[1-9][0-9]{0,5}$ ]] || cap=100
+if [[ $kind == rest && " ${pa[*]}" != *per_page=* ]]; then
+  for i in "${!pa[@]}"; do
+    [[ ${pa[i]} == "$url" ]] && pa[i]+=$([[ $url == *\?* ]] && echo '&' || echo '?')per_page=100 && break
+  done
+fi
+cur=("${pa[@]}") pages=0
+while :; do
+  ((pages)) && holdcheck
+  fetch "${cur[@]}"
+  if ((rc != 0 || ! split)); then
+    ((split)) || cat "$tmp/o"
+    cat "$tmp/e" >&2
+    exit "$rc"
+  fi
+  pages=$((pages + 1))
+  mv "$tmp/b" "$tmp/p$pages"
+  nx=''
+  if [[ $kind == rest ]]; then
+    [[ -n $nexturl ]] && nx=$(sed -E 's#^https?://[^/]+/(api/v3/)?##' <<<"$nexturl") && cur=("${kp[@]}" "$nx") ep=$nx
+  else
+    nx=$(jq -r "$curprog" "$tmp/p$pages" 2>/dev/null) && [[ -n $nx ]] && cur=("${pa[@]}" -f "endCursor=$nx")
+  fi
+  [[ -n $nx ]] || break
+  if ((pages >= cap)); then
+    printf 'gh-reads: %s has more than %s pages (the page cap, GHX_PAGE_CAP); printed nothing rather than part of the answer\n' "$url" "$cap" >&2
+    exit 1
+  fi
+done
+
+arrays=1
+for ((i = 1; i <= pages; i++)); do
+  [[ $(head -c 1 "$tmp/p$i") == '[' && $(tail -c 1 "$tmp/p$i") == ']' ]] || arrays=0
+done
+if ((slurp)); then
+  printf '['
+  for ((i = 1; i <= pages; i++)); do
+    ((i > 1)) && printf ','
+    cat "$tmp/p$i"
+  done
+  printf ']'
+elif [[ $kind == rest ]] && ((arrays)); then
+  sep=''
+  printf '['
+  for ((i = 1; i <= pages; i++)); do
+    body=$(<"$tmp/p$i")
+    body=${body:1:${#body}-2}
+    [[ -n $body ]] && printf '%s%s' "$sep" "$body" && sep=,
+  done
+  printf ']'
 else
-  cat "$tmp/o"
+  for ((i = 1; i <= pages; i++)); do cat "$tmp/p$i"; done
 fi
-cat "$tmp/e" >&2
-latched=0 server=0
-settle "$rc" "$tmp/e"
-if [[ -z $status ]]; then
-  if ((rc == 0)); then status=ok; else status=rc$rc; fi
-fi
-((latched && rc != 0)) && status+=$( ((server)) && echo -server-error || echo -ratelimited)
-logline "$status" "$hit" "$res" "$remaining" "$reset" "$used" "$ms"
-exit "$rc"
+exit 0
