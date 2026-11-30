@@ -1190,6 +1190,64 @@ def test_base_snapshot_takes_paths_with_spaces_and_shell_metacharacters(
     assert not list(tmp_path.rglob("PWNED-*"))
 
 
+def _seed_repo(path, settings=None):
+    import subprocess
+
+    path.mkdir()
+    if settings is not None:
+        (path / ".claude").mkdir()
+        (path / ".claude" / "settings.json").write_text(
+            json.dumps(settings), encoding="utf-8"
+        )
+    (path / "kept.txt").write_text("kept\n", encoding="utf-8")
+    for args in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "seed"],
+    ):
+        subprocess.run(["git", "-C", str(path), *args], check=True)
+    return path
+
+
+def test_base_moves_enabled_plugins_out_of_project_settings(tmp_path):
+    plugins = {"a@m": True, "b@m": False}
+    repo = _seed_repo(tmp_path / "repo", {"enabledPlugins": plugins, "env": {"X": "1"}})
+    root = tmp_path / "root"
+    root.mkdir()
+    cfg = resume_eval.RunConfig(
+        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+    )
+    base = resume_eval.build_base(repo, root, cfg)
+    kept = json.loads((base / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert kept == {"env": {"X": "1"}}
+    assert cfg.enabled_plugins == plugins
+    again = resume_eval.RunConfig(
+        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+    )
+    assert resume_eval.build_base(repo, root, again) == base
+    assert again.enabled_plugins == plugins
+
+
+def test_base_from_before_the_move_is_refused(tmp_path):
+    root = tmp_path / "root"
+    (root / "base" / ".git").mkdir(parents=True)
+    cfg = resume_eval.RunConfig(
+        root=root, tmpdir=str(tmp_path), copies={}, codex_model="unused"
+    )
+    with pytest.raises(RuntimeError, match="fresh --root"):
+        resume_eval.build_base(tmp_path, root, cfg)
+
+
+def test_run_settings_carry_the_base_plugins_with_session_flow_off():
+    doc = resume_eval.run_settings(
+        None, [], {"a@m": True, "session-flow@melodic-software": True}
+    )
+    assert doc["enabledPlugins"] == {
+        "a@m": True,
+        "session-flow@melodic-software": False,
+    }
+
+
 def test_writer_tokens_count_the_whole_writer_run_past_its_writes():
     def call(msg_id, tokens, *blocks):
         usage = {key: tokens for key in resume_eval.TOKEN_KEYS}
