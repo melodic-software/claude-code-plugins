@@ -8913,6 +8913,18 @@ class TheStricterConfigEdges(unittest.TestCase):
         )
         self.assertEqual(cap, 1)
 
+    def test_every_field_is_combined_or_declared_base_kept(self) -> None:
+        main = dataclasses.replace(self.BASE, base_sha=MAIN_SHA)
+        with mock.patch.object(policy, "replace", wraps=dataclasses.replace) as combine:
+            policy.stricter_config(self.BASE, main)
+        combined = set(combine.call_args.kwargs)
+        kept = set(policy.BASE_KEPT_FIELDS)
+        self.assertEqual(combined & kept, set())
+        self.assertEqual(
+            combined | kept,
+            {f.name for f in dataclasses.fields(policy.PipelineConfig)},
+        )
+
     def test_an_exclude_pathspec_on_main_never_removes_a_base_path(self) -> None:
         base = dataclasses.replace(self.BASE, check_inputs=("scripts/a.txt",))
         for exclude in (

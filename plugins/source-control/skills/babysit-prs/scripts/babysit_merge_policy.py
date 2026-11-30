@@ -1307,12 +1307,25 @@ def _union(a: tuple[Any, ...], b: tuple[Any, ...]) -> tuple[Any, ...]:
     return a + tuple(x for x in b if x not in a)
 
 
+BASE_KEPT_FIELDS: dict[str, str] = {
+    "base_sha": "names the commit the base config was read at",
+    "agent_identity": "a mismatch raises or switches `authority` off instead",
+    "error": "a default branch head parse error raises before this merge",
+    "check_inputs": "main's additions go to `head_check_inputs` instead",
+    "risk_escalation_minutes": "timing only, so it tightens nothing",
+    "quarantine_days": "post-merge reads it per commit through `read_config_at`",
+    "confirm_wait_minutes": "read from the head's config or `read_config_at`",
+    "lane_prs": "post-merge reads it per commit through `read_config_at`",
+}
+
+
 def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfig:
     """The stricter of the config at the pull request's base and at the
     default branch head, per setting. GitHub never moves a base SHA as the
     default branch advances, so a tightening on main reaches open pull
     requests here, and a pull request still cannot drop its base's
-    declaration. The timing-only `risk_escalation_minutes` keeps the base's.
+    declaration. Each field in `BASE_KEPT_FIELDS` keeps the base's value
+    for the reason listed there; every other field is combined here.
     An identity set on one side only switches the lane off, as a different
     authority does; raises `StopReadError` when both are set and differ."""
     identities = {(c.agent_identity or "").strip().casefold() for c in (base, main)}
