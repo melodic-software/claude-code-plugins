@@ -82,7 +82,7 @@ const baseLanes = () => ({
 const push = (actor, sha, at) => ({ activity_type: "push", actor, after: sha, timestamp: at });
 const basePushes = () => [push(PERSON, HEAD, "2026-10-18T11:00:00Z"), push(PERSON, OLD, "2026-10-18T09:50:00Z"), { activity_type: "branch_creation", actor: PERSON, after: "e".repeat(40), timestamp: "2026-10-18T08:00:00Z" }];
 
-function world({ later = {}, timeline = baseTimeline(), threads = baseThreads(), lanes = baseLanes(), pushes = basePushes(), headFiles = [{ filename: "plugins/x/y.py" }], heldCompare = baseHeldCompare(), ownCompare = baseOwnCompare(), fixFiles = [{ filename: "plugins/x/y.py" }], mergeBase, listings = {} } = {}) {
+function world({ later = {}, timeline = baseTimeline(), reviews = [], threads = baseThreads(), lanes = baseLanes(), pushes = basePushes(), headFiles = [{ filename: "plugins/x/y.py" }], heldCompare = baseHeldCompare(), ownCompare = baseOwnCompare(), fixFiles = [{ filename: "plugins/x/y.py" }], mergeBase, listings = {} } = {}) {
   const calls = [];
   const seen = { pull: 0, timeline: 0 };
   const github = async (method, path, body) => {
@@ -127,6 +127,9 @@ function world({ later = {}, timeline = baseTimeline(), threads = baseThreads(),
     }
     if (method === "POST" && path === "/graphql") {
       return { data: { repository: { pullRequest: { reviewThreads: { nodes: threads, pageInfo: { hasNextPage: false } } } } } };
+    }
+    if (method === "GET" && route === `/repos/${REPO}/pulls/7/reviews`) {
+      return first ? reviews : [];
     }
     if (method === "GET" && /^\/repos\/[^/]+\/[^/]+\/pulls\/7\/(comments\?since=[^&]+|reviews)$/.test(route)) {
       return [];
@@ -246,6 +249,11 @@ test("the hold stays when the head changes a review caller, a person spoke, or t
   await assertKept(world({ timeline: [...baseTimeline(), commented(OWNER, "Wait on this.", "2026-10-18T11:40:00Z")] }), "kyle-sexton commented or reviewed after needs-human went on");
   const escalation = commented(APP, "<!-- work-items:escalation lane=pr-merge kind=escalated -->\n<!-- babysit-merge-risk -->\nHeld.", "2026-10-18T11:40:00Z");
   await assertKept(world({ timeline: [...baseTimeline(), escalation] }), "a lanes App comment since needs-human went on carries a marker");
+});
+
+test("a person's review after the label keeps a stale review hold with merge.escalation-freeze-on-comment off, as ci-status's recheck would", async () => {
+  const review = { id: 301, user: { login: OWNER.login, id: OWNER.id, type: "User" }, state: "COMMENTED", body: "Wait on this.", submitted_at: "2026-10-18T11:40:00Z" };
+  await assertKept(world({ reviews: [review] }), "kyle-sexton commented or reviewed after needs-human went on");
 });
 
 const LISTING = JSON.parse(readFileSync(new URL("./fixtures/contents-listing.json", import.meta.url), "utf8"));

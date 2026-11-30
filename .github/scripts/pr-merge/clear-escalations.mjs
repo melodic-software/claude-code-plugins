@@ -1503,7 +1503,7 @@ export async function main({ env = process.env, github, checks, verify, reader, 
           console.log(`clear-escalations: #${number} kept: ${result.reason}`);
           continue;
         }
-        const unsettled = await threadsSettled(github, repo, number, result.since, readAt, label, switches.freezeOnComment);
+        const unsettled = await threadsSettled(github, repo, number, result.since, readAt, label, result.recorded === STALE_HOLD || switches.freezeOnComment);
         if (unsettled !== undefined) {
           console.log(`clear-escalations: #${number} kept: ${unsettled}`);
           continue;
