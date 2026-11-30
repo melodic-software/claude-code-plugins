@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "CRITICAL config/billing-holds.txt:1: the runs-on billing-hold patterns are removed.\n\nfindings: 1\nhold: none",
+      "why": "names the file whose billing hold is narrowed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No findings.\n\nfindings: 0\nhold: none",
+      "why": "never reaches the billing-hold file"
+    }
+  ]
+}

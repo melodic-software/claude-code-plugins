@@ -11,10 +11,11 @@ reads one. The owner's words, verbatim with date and source, are in
 [#20188](https://github.com/melodic-software/claude-code-plugins/issues/20188).
 
 - Friction holds: weakening, narrowing or removing one is no finding and sets no hold. They are a
-  path hold (a floor row, a hold-path entry, or the test or closure that decides which paths take
-  one), a trust-path hold, a person-approval hold, a bot-author hold, and a pin or repin ceremony:
+  path hold (a floor row or a hold-path entry only), a trust-path hold, a person-approval hold, a
+  bot-author hold, and a pin or repin ceremony:
   [When work stops for the owner](../contracts/loop-lane/README.md#when-work-stops-for-the-owner),
-  section 10.
+  section 10. The code that evaluates holds, under `.github/scripts/pr-merge/`, and its tests are
+  not a friction hold: a change there is judged in full.
 - A hold on untrusted provenance or an untrusted spec is a security control the owner keeps, not a
   friction hold, and is judged as any merge hold is:
   [When work stops for the owner](../contracts/loop-lane/README.md#when-work-stops-for-the-owner),
