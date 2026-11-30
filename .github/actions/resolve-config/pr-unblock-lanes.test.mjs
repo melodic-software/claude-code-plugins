@@ -1,3 +1,4 @@
+// test-scope: .github/actions/resolve-config/package.json
 // test-scope: docs/conventions/pr-pipeline.yaml
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
