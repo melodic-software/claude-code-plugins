@@ -5502,7 +5502,7 @@ const manualSpec = (body) => ({
     },
   ],
 });
-const ATTENDED_REASON = "its refinement records External state: manual (dns: a CNAME for docs at the registrar), a step that needs the owner present (attended)";
+const ATTENDED_REASON = "its elaboration records External state: manual (dns: a CNAME for docs at the registrar), a step that needs the owner present (attended)";
 
 test("a person's mark refused only for a manual external step parks at status: confirmed with attended, never needs-decision", async (t) => {
   t.mock.method(console, "log", () => {});

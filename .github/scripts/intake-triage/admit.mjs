@@ -42,7 +42,7 @@ export const ELABORATION_FOOTERS = {
 export const AGENT_DECISION = "**Agent decision recorded.**";
 export const AGENT_DECIDED = "agent-decided";
 export const AGENT_UNSETTLED =
-  "its refinement's open questions were answered by an agent, but no lanes App `**Agent decision recorded.**` comment for this body stands: it must be the App's, unedited, name this body's version, and have no newer listed human's `**Decision recorded.**`";
+  "its elaboration's open questions were answered by an agent, but no lanes App `**Agent decision recorded.**` comment for this body stands: it must be the App's, unedited, name this body's version, and have no newer listed human's `**Decision recorded.**`";
 export const VERDICT_MARKER = "<!-- intake-triage verdict -->";
 export const VERDICT_HEADING = "### intake-triage / apply-verdict";
 export const VERDICT_CLEAR = "The latest triage verdict holds nothing: ";
@@ -245,7 +245,7 @@ export function mergedRefsReader({ github, repository, numbers = [], humans, app
 }
 
 export const doneReason = (pulls) =>
-  `merged pull request ${pulls.map((n) => `#${n}`).join(", ")} names it with \`Refs:\` after its newest decision or refinement comment, so its work may already be done: close the issue if it is, or post a comment whose first line is \`**Decision recorded.**\` saying what is left, which sends it back through intake`;
+  `merged pull request ${pulls.map((n) => `#${n}`).join(", ")} names it with \`Refs:\` after its newest decision or elaboration comment, so its work may already be done: close the issue if it is, or post a comment whose first line is \`**Decision recorded.**\` saying what is left, which sends it back through intake`;
 
 export async function openPullsFor(github, repository, number) {
   const [owner, name] = repository.split("/");
@@ -758,7 +758,7 @@ export function decide({ issue, verdict, rules, parent, blockers, trustedCloses,
   }
   const external = externalState(spec, humans, appId);
   if (external?.state === "manual" && !labels.includes(ATTENDED) && !liftedSince(events, humans, external.at)) {
-    refuse.push(`its refinement records External state: manual (${external.detail}), a step that needs the owner present (${ATTENDED})`);
+    refuse.push(`its elaboration records External state: manual (${external.detail}), a step that needs the owner present (${ATTENDED})`);
     attended = true;
   }
   for (const label of rules["refuse-labels"]) {
@@ -822,7 +822,7 @@ export function decide({ issue, verdict, rules, parent, blockers, trustedCloses,
   }
   const criteriaOnly = refuse.length === 1 && refuse[0] === noTrustedSpec(taskList);
   if (criteriaOnly && !hold && parked.length === 0 && wait.length === 0 && verdict.writtenAt !== undefined && !labels.includes("needs-human") && elaborateDue(spec, humans, appId, taskList)) {
-    return { verdict: "wait", reasons: [`${refuse[0]}; intake's refinement of this body is due and may supply them`], pulls: [] };
+    return { verdict: "wait", reasons: [`${refuse[0]}; intake's elaboration of this body is due and may supply them`], pulls: [] };
   }
   if (refuse.length === 1 && refuse[0] === BODY_EDITED && !hold && !attended && wait.length === 0 && parked.length === 0 && verdict.writtenAt === undefined) {
     return { verdict: "wait", reasons: refuse, pulls: [], retriage: [] };
@@ -1020,7 +1020,7 @@ export function elaborateDue(spec, humans, appId, taskList) {
 }
 
 export const noTrustedSpec = (taskList) =>
-  `no trusted-human acceptance criteria: a listed human must put the confirmed \`${taskList.trim()}\` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited`;
+  `no trusted-human acceptance criteria: a listed human must put the confirmed \`${taskList.trim()}\` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited`;
 
 export function briefedIssue(issue, appId) {
   const labels = issue?.labels;

@@ -174,7 +174,7 @@ export function sizeSplitSettings(rules) {
 export const SIZE_DECLINE_MARKER = "<!-- intake-triage size-split-decline -->";
 const DECLINES = {
   "not-human": "a listed human did not file it, and a split copies only a listed human's text",
-  "few-lines": "its trusted text holds fewer than 2 task-list lines, even with intake's refinement",
+  "few-lines": "its trusted text holds fewer than 2 task-list lines, even with intake's elaboration",
   "no-split": "no split into whole changes was found, either by task-list line or by the targets the lines name",
   "bad-split": "the proposed split of its task-list lines did not cover each line exactly once in 2 or more parts",
   "bad-subset": "the proposed target groups were not text copied from its task-list lines, each target named once and inside no other target",
@@ -468,7 +468,7 @@ export function validateOutput(output, known, split = null, classes = {}, monito
     criteria = [];
     moved = [];
     const close = {
-      question: `Should this issue close? The refinement found ${closing.map((item) => `#${item.number} (${item.relation})`).join(", ")}.`,
+      question: `Should this issue close? The elaboration found ${closing.map((item) => `#${item.number} (${item.relation})`).join(", ")}.`,
       recommended: "Close it if that change covers this issue; otherwise record what is still left to do.",
       basis: closing.map((item) => (item.note.trim() === "" ? `#${item.number}` : `#${item.number}: ${item.note}`)).join("; "),
       stop_reason: "intent",
@@ -530,7 +530,7 @@ export function titleLine(text) {
 export const DECISION_REPLY = "**Decision recorded.** <answer>";
 
 export function render(output, { body, checks = [], retriage = false, agent: opened = false } = {}) {
-  const parts = [REFINE_MARKER, ...(body === undefined ? [] : [bodyVersion(body)]), ...(output.split.length > 0 ? [splitItemsLine(output.split)] : []), "**Refinement.** A read-only run explored this repository, searched its issues and pull requests, and read the allowed docs to draft what follows. On an issue a listed human filed, it counts as the issue's spec once posted, while unedited; it is still model text, so check it.", ""];
+  const parts = [REFINE_MARKER, ...(body === undefined ? [] : [bodyVersion(body)]), ...(output.split.length > 0 ? [splitItemsLine(output.split)] : []), "**Elaboration.** A read-only run explored this repository, searched its issues and pull requests, and read the allowed docs to draft what follows. On an issue a listed human filed, it counts as the issue's spec once posted, while unedited; it is still model text, so check it.", ""];
   const section = (title, items) => {
     if (items.length > 0) {
       parts.push(`**${title}**`, "", ...items, "");

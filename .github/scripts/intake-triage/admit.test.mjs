@@ -92,7 +92,7 @@ describe("decide", () => {
   describe("trusted-human acceptance criteria", () => {
     const appIssue = issueOf({ user: { id: APP } });
     const NO_SPEC =
-      "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited";
+      "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited";
     const goAhead = written(USER(HUMAN), { body: "Go ahead." });
     const APP_FILED = "the lanes App filed it and it is not a trusted size-split sub-issue (splitChildBody), so a listed human files it as their own";
     const NOT_OWN = { ...RULES, "own-agents": { identities: [], "source-cap": 5 } };
@@ -176,7 +176,7 @@ describe("decide", () => {
     const sized = (size) => ({ ...VERDICT, dimensions: { ...VERDICT.dimensions, size } });
     const own = (overrides = {}) => facts({ issue: ownIssue(), spec: ownSpec(), sourceOpen: [7], ...overrides });
     const NO_SPEC =
-      "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited";
+      "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited";
     const EDITED = "its body was last edited by an account other than the own-agent identity that filed it, so it is no own-agent text and a listed human decides it";
     const NOT_ADMITTED_AUTHOR = "the author is neither a listed human nor the lanes App";
 
@@ -3648,7 +3648,7 @@ describe("size split sub-issues", () => {
     `${splitChildHeader(parent, 1, 2)}\n${lines.join("\n")}`;
   const childIssue = (body = childBody()) => issueOf({ user: { id: APP }, body });
   const NO_SPEC =
-    "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited";
+    "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited";
 
   const actorOf = (actor) => (actor ? { __typename: actor.type, databaseId: actor.id } : null);
   const commentOf = (c) => ({ databaseId: c.id, createdAt: c.created_at, updatedAt: c.updated_at, body: c.body, lastEditedAt: c.last_edited_at, author: actorOf(c.author), editor: actorOf(c.editor) });
@@ -4213,7 +4213,7 @@ describe("deferredAhead", () => {
 describe("an elaborate due on a first triage", () => {
   const NO_TASKS = "## Problem\n\nThe README says eighteen skills; it has nineteen.";
   const NO_SPEC =
-    "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest refinement comment must hold them unedited";
+    "no trusted-human acceptance criteria: a listed human must put the confirmed `- [ ]` criteria in the body or post them as their own comment, or, on an issue a listed human filed, intake's newest elaboration comment must hold them unedited";
   const FRESH = { ...VERDICT, writtenAt: "2026-10-20T09:00:00Z" };
   const thin = (comments = [], extra = {}) => {
     const issue = issueOf({ body: NO_TASKS, ...extra });
