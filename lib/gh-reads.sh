@@ -3,11 +3,11 @@
 # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
 # The cool-down file contract is docs/adr/0143-share-one-cool-down-rule-and-file-contract-for-agent-side-github-reads.md.
 # shellcheck disable=SC2292 # [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
-[ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec gh "$@" ;; esac }
+[ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --config) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec gh "$@" ;; esac }
 set -u
 
-reads_version=4
-default_s=900 search_s=61 cap_s=3600 max_reset=999999999999
+reads_version=5
+max_reset=999999999999
 all_pools='core graphql search code_search'
 
 fieldq() { [[ $1 == query=* ]] && q=${1#query=} && [[ $q == @* && -r ${q#@} ]] && q=$(head -c 400 -- "${q#@}"); }
@@ -177,9 +177,129 @@ decide() {
   return 0
 }
 [[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
+umask 077
+
+if command -v sha1sum >/dev/null 2>&1; then
+  key() { sha1sum | cut -c1-40; }
+elif command -v shasum >/dev/null 2>&1; then
+  key() { shasum -a 1 | cut -c1-40; }
+else key() { return 1; }; fi
+self=${BASH_SOURCE[0]%/*}
+[[ $self == "${BASH_SOURCE[0]}" ]] && self=.
+self=$(cd "$self" 2>/dev/null && pwd)/${BASH_SOURCE[0]##*/}
+
+cfg_keys='read_wrapper bin state_dir cooldown_file cooldown_default_s cooldown_search_s cooldown_cap_s page_cap log_max_lines log_keep_lines etag_max_age_min etag_max_mib'
+st=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}
+declare -A cv cl cs cfd=([read_wrapper]=gh [bin]=gh [state_dir]=${st:+$st/source-control} [cooldown_file]=''
+  [cooldown_default_s]=900 [cooldown_search_s]=61 [cooldown_cap_s]=3600 [page_cap]=100 [log_max_lines]=20000
+  [log_keep_lines]=10000 [etag_max_age_min]=1440 [etag_max_mib]=128)
+cfg_ok() {
+  case $1 in
+    read_wrapper) [[ -n $2 && $2 != *[$'\t\n']* ]] ;;
+    bin) [[ -n $2 && $2 != *[$'\t\n']* ]] && type -P "$2" >/dev/null ;;
+    state_dir) [[ $2 == /* ]] ;;
+    cooldown_file) [[ -z $2 || $2 == /* ]] ;;
+    *) [[ $2 =~ ^[1-9][0-9]{0,8}$ ]] ;;
+  esac
+}
+cfg_set() { cv[$1]=$2 cl[$1]=$3 cs[$1]=$4; }
+cfg_warn() {
+  printf 'gh-reads: %s\n' "$1" >&2
+  cw+="!$1"$'\n'
+}
+cfg_file() {
+  local recs k v
+  [[ -f $2 && -n $awkp ]] || return 0
+  if ! recs=$(LC_ALL=C awk -v STRICT=1 -f "$awkp" <"$2" 2>/dev/null); then
+    cfg_warn "$2 does not parse as YAML; its settings are ignored"
+    return 0
+  fi
+  while IFS=$'\t' read -r k v; do
+    [[ -n $v && " $cfg_keys " == *" $k "* ]] || continue
+    if [[ " read_wrapper bin state_dir cooldown_file " == *" $k "* ]]; then
+      cfg_warn "$2: $k names a path or command, so only GHX_${k^^} in the environment sets it; ignored"
+    elif cfg_ok "$k" "$v"; then
+      cfg_set "$k" "$v" "$1" "$2"
+    else
+      cfg_warn "$2: $k: $v is not valid; using the default"
+      cfg_set "$k" "${cfd[$k]}" default ''
+    fi
+  done <<<"$recs"
+}
+cfg_bits() {
+  local f fs=("$1/AGENTS.md" "$1/CLAUDE.md")
+  [[ $2 == - ]] || fs+=("$1/$2/github-access.yaml" "$1/$2/github-access.local.yaml")
+  cb=''
+  for f in "${fs[@]}"; do
+    if [[ -e $f ]]; then
+      cb+='1'
+      [[ -n $3 && $f -nt $3 ]] && return 1
+    else cb+='0'; fi
+  done
+  return 0
+}
+cfg_load() {
+  local root c='' sig bits home k v l s
+  cw=''
+  for k in $cfg_keys; do cfg_set "$k" "${cfd[$k]}" default ''; done
+  awkp=${self%/*}/yaml-subset.awk
+  [[ -r $awkp ]] || awkp=''
+  root=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}
+  if [[ -n $root && -d $root ]]; then
+    s=${GHX_STATE_DIR:-${cfd[state_dir]}}
+    [[ -n $s ]] && k=$(printf '%s' "$root" | key) && c=$s/gh-reads.config/$k
+    if [[ -n $c && -f $c && ! $self -nt $c ]] && { read -r sig bits home <"$c"; } 2>/dev/null &&
+      [[ $sig == "#v$reads_version" ]] && cfg_bits "$root" "$home" "$c" && [[ $cb == "$bits" ]]; then
+      while IFS=$'\x1f' read -r k v l s; do
+        if [[ $k == '!'* ]]; then printf 'gh-reads: %s\n' "${k#!}" >&2; else cfg_set "$k" "$v" "$l" "$s"; fi
+      done < <(tail -n +2 "$c")
+    else
+      home=docs/conventions
+      if [[ -r ${self%/*}/resolve-convention-home.sh ]]; then
+        s=$("$BASH" "${self%/*}/resolve-convention-home.sh" --root "$root" 2>/dev/null)
+        case $? in 0) home=$s ;; 4 | 5) home=- ;; *) ;; esac
+      fi
+      if [[ $home != - ]]; then
+        cfg_file team "$root/$home/github-access.yaml"
+        cfg_file personal "$root/$home/github-access.local.yaml"
+      fi
+      if [[ -n $c ]] && cfg_bits "$root" "$home" '' && mkdir -p "${c%/*}" 2>/dev/null; then
+        {
+          printf '#v%s %s %s\n' "$reads_version" "$cb" "$home"
+          printf '%s' "$cw"
+          for k in $cfg_keys; do printf '%s\x1f%s\x1f%s\x1f%s\n' "$k" "${cv[$k]}" "${cl[$k]}" "${cs[$k]}"; done
+        } >"$c.tmp$$" && mv -f "$c.tmp$$" "$c"
+      fi
+    fi
+  fi
+  for k in $cfg_keys; do
+    s=GHX_${k^^}
+    [[ $k == read_wrapper && -z ${!s:-} ]] && s=SOURCE_CONTROL_GH
+    v=${!s:-}
+    [[ -n $v ]] || continue
+    if cfg_ok "$k" "$v"; then
+      cfg_set "$k" "$v" env "$s"
+    else
+      printf 'gh-reads: %s=%s is not a valid %s; using the default\n' "$s" "$v" "$k" >&2
+      cfg_set "$k" "${cfd[$k]}" default ''
+    fi
+  done
+}
+cfg_load
+bin=${cv[bin]} st=${cv[state_dir]} cdf=${cv[cooldown_file]} default_s=${cv[cooldown_default_s]}
+search_s=${cv[cooldown_search_s]} cap_s=${cv[cooldown_cap_s]}
 
 mode=run
 case ${1:-} in
+  --config)
+    shift
+    ks=${*:-$cfg_keys}
+    for k in $ks; do
+      [[ " $cfg_keys " == *" $k "* ]] || { echo "usage: gh-reads.sh --config [key ...]; keys: $cfg_keys" >&2 && exit 2; }
+      printf '%s\t%s\t%s\t%s\n' "$k" "${cv[$k]}" "${cl[$k]}" "${cs[$k]}"
+    done
+    exit 0
+    ;;
   --gate)
     [[ ${2:-} == -- ]] || { echo 'usage: gh-reads.sh --gate -- <gh argv>' >&2 && exit 2; }
     mode=gate
@@ -205,9 +325,8 @@ case ${1:-} in
   *) ;;
 esac
 classify "$@"
-[[ $mode == run ]] && ! ((read)) && exec gh "$@"
+[[ $mode == run ]] && ! ((read)) && exec "$bin" "$@"
 [[ $mode == budget ]] && read=1
-umask 077
 
 host=${GH_HOST:-github.com} hv=''
 for w in "$@"; do
@@ -229,22 +348,15 @@ host=${host//[^a-z0-9.-]/_}
 unset hv w
 
 bail() {
-  [[ $mode == run ]] && exec gh "$@"
+  [[ $mode == run ]] && exec "$bin" "$@"
   [[ $mode == budget ]] && printf '%s remaining=unknown (no writable state folder)\n' "$b_res"
   exit 0
 }
-st=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}
 [[ -n $st ]] || bail "$@"
-st=$st/source-control
 mkdir -p "$st" 2>/dev/null && [[ -w $st ]] || bail "$@"
 log=$st/gh-calls.log v1=$st/gh-calls.v1.log cache=$st/gh-etag
 tag=${GHX_TAG:-untagged}
 tag=${tag//[[:space:]]/_}
-if command -v sha1sum >/dev/null 2>&1; then
-  key() { sha1sum | cut -c1-40; }
-elif command -v shasum >/dev/null 2>&1; then
-  key() { shasum -a 1 | cut -c1-40; }
-else key() { return 1; }; fi
 sfx='' tk=-
 [[ $host == github.com ]] || sfx+=-$host
 case $host in
@@ -256,6 +368,7 @@ if [[ -n $tok ]]; then
   sfx+=-$tk
 fi
 unset tok k
+[[ -z $sfx ]] || cdf=''
 
 if [[ $mode == budget ]]; then
   now=$(date -u +%s)
@@ -283,7 +396,7 @@ logline() {
 holdcheck() {
   local held=0 heldf='' bad='' p f line u files=()
   now=$(date -u +%s)
-  for p in $pools; do files+=("$st/cooldown-$p$sfx"); done
+  if [[ -n $cdf ]]; then files=("$cdf"); else for p in $pools; do files+=("$st/cooldown-$p$sfx"); done; fi
   files+=("$st/cooldown$sfx")
   for f in "${files[@]}"; do
     [[ -e $f || -L $f ]] || continue
@@ -334,8 +447,10 @@ settle() {
   ((server)) && line+=_server-error
   ps=$pool
   [[ $pool == '*' ]] && ps=$all_pools
+  [[ -n $cdf ]] && ps=cooldown_file
   for p in $ps legacy; do
     f=$st/cooldown-$p$sfx
+    [[ $p == cooldown_file ]] && f=$cdf
     [[ $p == legacy ]] && f=$st/cooldown$sfx line+=" ${pool/\*/all}"
     if [[ -L $f ]] && t=$(readlink "$f"); then
       [[ $t == /* ]] || t=${f%/*}/$t
@@ -365,19 +480,17 @@ fi
 if [[ -z $(find "$st/.upkeep" -mmin -60 2>/dev/null) ]]; then
   : >"$st/.upkeep"
   if [[ -d $cache ]]; then
-    find "$cache" -type f -mmin +1440 -exec rm -f {} + 2>/dev/null
+    find "$cache" -type f -mmin +"${cv[etag_max_age_min]}" -exec rm -f {} + 2>/dev/null
     kb=$(du -sk "$cache" 2>/dev/null | cut -f1)
-    if ((${kb:-0} > 131072)); then
+    if ((${kb:-0} > cv[etag_max_mib] * 1024)); then
       n=$(find "$cache" -type f | wc -l)
       # shellcheck disable=SC2012 # entry names are hex digests; ls -tr is the portable oldest-first listing
       (cd "$cache" && ls -1tr | head -n "$((n / 2))" | xargs rm -f --)
     fi
   fi
-  [[ -f $log ]] && (($(wc -l <"$log") > 20000)) && tail -n 10000 "$log" >"$log.tmp$$" && mv "$log.tmp$$" "$log"
-  [[ -f $v1 ]] && (($(wc -l <"$v1") > 20000)) && { printf '#gh-calls v1\n' && tail -n 10000 "$v1"; } >"$v1.tmp$$" && mv "$v1.tmp$$" "$v1"
-  self=${BASH_SOURCE[0]%/*}
-  [[ $self == "${BASH_SOURCE[0]}" ]] && self=.
-  self=$(cd "$self" 2>/dev/null && pwd)/${BASH_SOURCE[0]##*/}
+  mx=${cv[log_max_lines]} keep=${cv[log_keep_lines]}
+  [[ -f $log ]] && (($(wc -l <"$log") > mx)) && tail -n "$keep" "$log" >"$log.tmp$$" && mv "$log.tmp$$" "$log"
+  [[ -f $v1 ]] && (($(wc -l <"$v1") > mx)) && { printf '#gh-calls v1\n' && tail -n "$keep" "$v1"; } >"$v1.tmp$$" && mv "$v1.tmp$$" "$v1"
   rec=''
   { IFS= read -r rec <"$st/gh-reads.path"; } 2>/dev/null
   rv=$(grep -m1 -oE '^reads_version=[0-9]+' "$rec" 2>/dev/null)
@@ -387,7 +500,7 @@ if [[ -z $(find "$st/.upkeep" -mmin -60 2>/dev/null) ]]; then
   fi
 fi
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-reads.XXXXXX") || exec gh "$@"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-reads.XXXXXX") || exec "$bin" "$@"
 trap 'rm -rf "$tmp"' EXIT
 parse=0 paged=0
 if [[ ${1:-} == api && ${ep%%\?*} != */logs ]]; then
@@ -416,7 +529,7 @@ fetch() {
     fi
   fi
   t0=${EPOCHREALTIME:-}
-  gh "${a[@]}" >"$tmp/o" 2>"$tmp/e"
+  "$bin" "${a[@]}" >"$tmp/o" 2>"$tmp/e"
   rc=$?
   ms=-
   [[ -n $t0 ]] && ms=$(((${EPOCHREALTIME/[.,]/} - ${t0/[.,]/}) / 1000))
@@ -456,8 +569,7 @@ fi
 
 # shellcheck disable=SC2016 # a jq program, expanded by jq
 curprog='first(.. | objects | select(has("pageInfo")) | .pageInfo) | select(.hasNextPage == true) | .endCursor | strings'
-cap=${GHX_PAGE_CAP:-100}
-[[ $cap =~ ^[1-9][0-9]{0,5}$ ]] || cap=100
+cap=${cv[page_cap]}
 if [[ $kind == rest && " ${pa[*]}" != *per_page=* ]]; then
   for i in "${!pa[@]}"; do
     [[ ${pa[i]} == "$url" ]] && pa[i]+=$([[ $url == *\?* ]] && echo '&' || echo '?')per_page=100 && break
@@ -482,7 +594,7 @@ while :; do
   fi
   [[ -n $nx ]] || break
   if ((pages >= cap)); then
-    printf 'gh-reads: %s has more than %s pages (the page cap, GHX_PAGE_CAP); printed nothing rather than part of the answer\n' "$url" "$cap" >&2
+    printf 'gh-reads: %s has more than %s pages (the page cap, github-access key page_cap); printed nothing rather than part of the answer\n' "$url" "$cap" >&2
     exit 1
   fi
 done

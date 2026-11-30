@@ -40,7 +40,10 @@ CI: which answer latches, which pool it holds, until when, and when a hold is a 
    single `cooldown[-host][-token key]` file older copies read, as `<until epoch> <tag> <pool>`
    (`all` for every pool): older copies read the first field and hold every pool, and newer copies
    skip a line with that third field, since its pool file already holds it. A two-field line there,
-   from an older copy, holds every pool.
+   from an older copy, holds every pool. The `cooldown_file` setting (concern `github-access`, set
+   per machine) replaces the per-pool files with one file in the two-field format, so a host whose
+   other tools write the same file (the hub's `owner-token-stop`) shares one hold: there every pool
+   holds together, which (c) declines as the default.
 5. **ghx's entry.** `gh-reads.sh --gate -- <gh argv>` exits 0 or 75 without calling gh, for any
    command, writes included. `gh-reads.sh --record RC ERRFILE [HEADERSFILE] [BODYFILE] -- <gh argv>`
    applies the rule to an answer ghx already has: the argv gives the host and the pool, BODYFILE a
