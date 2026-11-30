@@ -4540,7 +4540,7 @@ def default_floor(
         repo,
         agent_identity=identity,
         self_logins=self_logins,
-        pin_hold=policy.pin_holds(repo),
+        pin_hold=partial(policy.pin_holds, repo),
     )
     floor = policy.merged_since_floor(repo, head, demotion)
     return floor, {

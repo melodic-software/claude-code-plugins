@@ -5250,11 +5250,11 @@ jobs:
             echo "::error::could not read trusted-actors.json from the standards checkout; re-run this run."
             exit 1
           fi
-          # merge.untrusted-removal-bot-hold at the base: absent or false holds
-          # only on a person off the trusted-actor list or an actor that does
-          # not read; true, any other value or an unreadable config also holds
-          # on a removal by a bot, or by anyone through an App.
-          bot_hold=$(yq '.merge."untrusted-removal-bot-hold" // false' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null) || bot_hold=true
+          # merge.untrusted-removal-bot-hold at the base: false holds only on a
+          # person off the trusted-actor list or an actor that does not read;
+          # absent, true, any other value or an unreadable config also holds on
+          # a removal by a bot, or by anyone through an App.
+          bot_hold=$(yq '.merge."untrusted-removal-bot-hold"' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null) || bot_hold=true
           [ "$bot_hold" = false ] || bot_hold=true
           bot_why=
           [ "$bot_hold" != true ] || bot_why=" or through an App"
@@ -5296,7 +5296,7 @@ jobs:
             fi
           done <<<"$issues"
           [ "$held" -eq 0 ] || exit 1
-          echo "#$pr: its linked issue carries no label naming untrusted work, and no such label was removed by a non-human."
+          echo "#$pr: its linked issue carries no label naming untrusted work, and no removal of one holds it."
       - name: Read whether the queued pull request is the lanes App's
         id: queued_author
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
@@ -6292,7 +6292,9 @@ jobs:
             if [ "$(grep -c . <<<"$files")" -lt "$(jq '.changed_files // 0' <<<"$pr")" ]; then
               echo "::notice::the pinned formatters reproduce $HEAD_SHA, but GitHub listed fewer files than #$PR_NUMBER changes, so its trust-gate paths cannot be checked; the review lanes decide."
             elif [ -z "$held" ]; then
-              echo "The pinned formatters reproduce $HEAD_SHA from its base byte for byte, and it changes no trust-gate path, so the review lanes are not required (formatter-only proof)."
+              unheld="it changes no trust-gate path"
+              [ "${#hold_patterns[@]}" -gt 0 ] || unheld="path holds are off (merge.diff-check.path-holds), so no trust-gate path it changes holds it"
+              echo "The pinned formatters reproduce $HEAD_SHA from its base byte for byte, and $unheld, so the review lanes are not required (formatter-only proof)."
               exit 0
             elif head_approver; then
               echo "The pinned formatters reproduce $HEAD_SHA from its base byte for byte, and $approver, a person on the trusted-actor list, approved it, which covers its trust-gate paths:${held//%/%25}; the review lanes are not required (formatter-only proof)."

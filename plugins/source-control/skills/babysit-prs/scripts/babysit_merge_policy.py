@@ -2037,7 +2037,14 @@ class _GreenMain:
         self.carried: dict[str, str] = {}
         self.proven: dict[str, str] = {}
         self.first_listed: datetime | None = None
-        self.pin_hold = True
+        self.pin_hold: bool | Callable[[], bool] = True
+
+    def holds_pins(self) -> bool:
+        """`merge.pin-hold` for the read-back records, read once when a
+        callable stands in for it."""
+        if callable(self.pin_hold):
+            self.pin_hold = self.pin_hold()
+        return self.pin_hold
 
     def _read(self, endpoint: str) -> Any:
         """One retry for no answer (a timeout included) or a 5xx, each read a
@@ -2613,7 +2620,7 @@ def _lift(
         number is not None
         and own.get("number") == number
         and json_object(own.get("mergeCommit")).get("oid") == sha
-        and _read_back_holds(own, identity, green.pin_hold)
+        and _read_back_holds(own, identity, green.holds_pins())
     ):
         return Lift(created, f"pull request #{number} reads back")
     if block:
@@ -2665,7 +2672,7 @@ def _lift(
             )
             or (
                 signal == "read-back"
-                and not _read_back_holds(pull, identity, green.pin_hold)
+                and not _read_back_holds(pull, identity, green.holds_pins())
             )
         ):
             continue
@@ -2701,7 +2708,7 @@ def read_demotion(
     self_logins: Collection[str] = frozenset(),
     permission: Permission | None = None,
     now: datetime | None = None,
-    pin_hold: bool = True,
+    pin_hold: bool | Callable[[], bool] = True,
 ) -> Demotion:
     """Whether a demotion record holds the rung off.
 
@@ -8385,7 +8392,7 @@ def _read_demotion_as(
         agent_identity=identity,
         self_logins=self_logins,
         permission=permission_reader(repo),
-        pin_hold=pin_holds(repo),
+        pin_hold=partial(pin_holds, repo),
     )
 
 

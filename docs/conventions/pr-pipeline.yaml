@@ -798,7 +798,7 @@ merge:
   agent-identity: melodic-automation-lanes[bot]
   trust-path-hold-apps:
     - trust-path-hold-off[bot]
-  untrusted-removal-bot-hold: false
+  untrusted-removal-bot-hold: true
   report-only: false
   full-run-cap-bypass: true
   lane-prs: native
