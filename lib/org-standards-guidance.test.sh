@@ -88,6 +88,20 @@ printf 'guidance_dir: guidance\n' >"$o/docs/conventions/standards.yaml"
 printf '# not an index\n' >"$o/guidance/README.md"
 assert_eq "guidance: a guidance README without the standards-contract key is no index: exit 5" "5" "$(STANDARDS_DIR="$o" code guidance --root "$tg")"
 
+o="$TEST_TMPDIR/linked-guidance"
+mkdir -p "$o/docs/conventions" "$o/notes"
+printf 'guidance_dir: guidance\n' >"$o/docs/conventions/standards.yaml"
+guidance_files "$o"
+printf '# Kept\n' >"$o/notes/kept.md"
+ln -s ../notes "$o/guidance/linked"
+ln -s "$OUTSIDE" "$o/guidance/away"
+ln -s "$SECRET" "$o/guidance/secret.md"
+printf '| linked.kept | x | linked/kept.md |\n| away.readme | x | away/README.md |\n| secret | x | secret.md |\n' >>"$o/guidance/README.md"
+assert_eq "guidance: a row through a symbolic link that stays inside the checkout prints the path it resolves to" \
+  "$(guidance_printed "$o")"$'\n'"| linked.kept | x | $o/notes/kept.md |" "$(cat "$(STANDARDS_DIR="$o" run guidance --root "$tg")")"
+assert_eq "guidance: a row that is, or passes through, a symbolic link out of the checkout is dropped and reported" "1|1" \
+  "$(STANDARDS_DIR="$o" errs guidance --root "$tg" | grep -c ':14: File away/README.md resolves outside its checkout; row dropped$')|$(STANDARDS_DIR="$o" errs guidance --root "$tg" | grep -c ':15: File secret.md resolves outside its checkout; row dropped$')"
+
 o="$TEST_TMPDIR/old-concern"
 mkdir -p "$o/.claude" "$o/std" "$o/docs/standards"
 printf 'standards_dir: std\nguidance_dir: std\n' >"$o/.claude/standards.yaml"
