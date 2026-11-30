@@ -397,8 +397,8 @@ logline() {
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${f[@]:0:7}" "${f[9]}" "${f[8]}" "${7:--}" >>"$log"
 }
 
-holdcheck() {
-  local held=0 heldf='' bad='' p f line u files=()
+cooldowncheck() {
+  local cool_until=0 cool_file='' bad='' p f line u files=()
   now=$(date -u +%s)
   if [[ -n $cdf ]]; then files=("$cdf"); else for p in $pools; do files+=("$st/cooldown-$p$sfx"); done; fi
   files+=("$st/cooldown$sfx")
@@ -410,23 +410,23 @@ holdcheck() {
     if [[ $line =~ ^([0-9]{1,12})(\ .*)?$ ]]; then
       u=$((10#${BASH_REMATCH[1]}))
       [[ $f == "$st/cooldown$sfx" && $line == *\ *\ * ]] && continue
-      ((u > held)) && held=$u heldf=$f
+      ((u > cool_until)) && cool_until=$u cool_file=$f
     elif [[ -z $(find "$f" -maxdepth 0 -mmin +$((cap_s / 60)) 2>/dev/null) ]]; then
       bad=$f
     fi
   done
-  if [[ -n $bad ]] || ((held > now)); then
+  if [[ -n $bad ]] || ((cool_until > now)); then
     logline cooldown-skip - - - - - 0
     if [[ -n $bad ]]; then
       printf 'gh-reads: GitHub rate limit cool-down file %s does not read as "<epoch> <tag>"; not called until it is fixed, removed or %ss old\n' "$bad" "$cap_s" >&2
     else
-      printf 'gh-reads: GitHub rate limit cool-down for %ss more (until epoch %s, %s); not called\n' "$((held - now))" "$held" "$heldf" >&2
+      printf 'gh-reads: GitHub rate limit cool-down for %ss more (until epoch %s, %s); not called\n' "$((cool_until - now))" "$cool_until" "$cool_file" >&2
     fi
     exit 75
   fi
 }
 now=$(date -u +%s)
-[[ $mode == record ]] || holdcheck
+[[ $mode == record ]] || cooldowncheck
 [[ $mode == gate ]] && exit 0
 
 settle() {
@@ -582,7 +582,7 @@ if [[ $kind == rest && " ${pa[*]}" != *per_page=* ]]; then
 fi
 cur=("${pa[@]}") pages=0
 while :; do
-  ((pages)) && holdcheck
+  ((pages)) && cooldowncheck
   fetch "${cur[@]}"
   if ((rc != 0 || ! split)); then
     ((split)) || cat "$tmp/o"
