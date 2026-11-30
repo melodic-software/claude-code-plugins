@@ -26,7 +26,7 @@ authors and dates from adapter "List item comments".
 - **No reply within the window.** No comment from the reporter is newer than the last triage note,
   and that note, or the item's creation when it has none, is more than `<n>` days old.
 
-List the candidates oldest first, one line each: number, title, days since the last triage note. Write the number as `#<n>`. An item a filter kept off goes on its own line below that list, naming the filter, and is left out of the list itself.
+List the candidates oldest first, one line each: number, title, days since the last triage note.
 
 ## Closing
 
