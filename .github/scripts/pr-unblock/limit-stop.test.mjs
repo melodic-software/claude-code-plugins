@@ -33,6 +33,12 @@ test("the record's stated reset is read; with none, it resets five hours after t
   assert.equal(limitResetsAt(posted(LIMIT)), ended + 5 * HOUR);
 });
 
+test("a limit stop under a per-activity lane's check name is read as one under the old name is", () => {
+  const perActivity = posted({ ...LIMIT_LINE, lane: "pr-unblock-resolve-conflicts" }, { name: "pr-unblock-resolve-conflicts / resolve-conflicts" });
+  assert.equal(limitResetsAt(perActivity), Date.parse("2026-10-17T13:00:00Z"));
+  assert.equal(limitResetsAt({ ...perActivity, name: "pr-unblock / resolve-conflicts" }), null, "a record whose lane the check name does not carry is no stop");
+});
+
 test("a stated reset is held between one hour and seven days after the run ended", () => {
   assert.equal(limitResetsAt(posted({ ...LIMIT, ...resets("2026-10-01T00:00:00Z") })), ended + HOUR);
   assert.equal(limitResetsAt(posted({ ...LIMIT, ...resets("2027-01-01T00:00:00Z") })), ended + 7 * 24 * HOUR);

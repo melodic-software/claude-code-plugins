@@ -935,7 +935,7 @@ test("stalled stops: more open PRs than the read covers is a gap naming the true
   assert.ok(!api.calls.some((p) => /\/pulls\?state=open|\/issues\/\d+\/comments/.test(p)));
 });
 
-test("stalled stops: the worst case spends at most 1 + 2 + 20 calls", async () => {
+test("stalled stops: the worst case spends at most 1 + 2 + 40 calls", async () => {
   const many = Array.from({ length: 145 }, (_, i) => idle(9000 + i, 1 + (i % 17)));
   const chatter = Array.from({ length: 350 }, (_, i) => ({ id: i, body: "chatter", user: { login: "someone" }, created_at: "2026-10-17T00:00:00Z" }));
   const api = fakeApi([
@@ -945,8 +945,10 @@ test("stalled stops: the worst case spends at most 1 + 2 + 20 calls", async () =
     ...routes(),
   ]);
   const data = await collect(input(api));
-  const spent = stalledQueries(api).length + api.calls.filter((p) => /\/pulls\?state=open|\/issues\/\d+\/comments|check-runs\?check_name/.test(p)).length;
-  assert.ok(spent <= 1 + 2 + 20, `${spent} calls`);
+  const checkNameReads = api.calls.filter((p) => /check-runs\?check_name/.test(p)).length;
+  const spent = stalledQueries(api).length + api.calls.filter((p) => /\/pulls\?state=open|\/issues\/\d+\/comments/.test(p)).length + checkNameReads;
+  assert.ok(spent <= 1 + 2 + 40, `${spent} calls`);
+  assert.equal(checkNameReads, 2 * 20, "each judged stop reads the new and the old check name");
   assert.equal(data.stalledStops.length, 20);
 });
 
@@ -1096,6 +1098,24 @@ test("stalled stops: only a stop-resolved skip ends an address-feedback or fix-c
   );
   assert.ok(!data.gaps.some((g) => g.startsWith("stalled stops:")), data.gaps.join("\n"));
 });
+
+for (const [label, answeringName] of [
+  ["an old-name", "pr-unblock / fix-ci"],
+  ["a new-name", "pr-unblock-fix-ci / fix-ci"],
+]) {
+  test(`stalled stops: ${label} newer attempted run suppresses the stop`, async () => {
+    const attempt = { conclusion: "success", output: { title: "Fixed" }, started_at: "2026-10-19T12:30:00Z" };
+    const api = fakeApi([
+      [/\/pulls\?state=open/, [{ number: 8701, draft: false, head: { sha: sha("7") } }]],
+      [/\/issues\/8701\/comments/, [stopComment(8701, sha("7"), "2026-10-19T12:00:00Z")]],
+      [/\/commits\/7{40}\/check-runs/, (path) => ({ check_runs: path.includes(`check_name=${encodeURIComponent(answeringName)}&`) ? [attempt] : [] })],
+      ...routes(),
+    ]);
+    const data = await collect(input(api));
+    assert.deepEqual(data.stalledStops, []);
+    assert.equal(api.calls.filter((p) => p.includes("check-runs?check_name=")).length, 2, "both names are read");
+  });
+}
 
 const reportRoutes = (artifacts) => [
   [
