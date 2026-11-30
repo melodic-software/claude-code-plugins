@@ -834,6 +834,8 @@ merge:
   verify-cap-attempts: 1
   quarantine-days: 7
   verify-authors: lane-or-owner
+  pin-hold: false
+  verify-approval-lift: false
   dependabot:
     mode: enforce
     majors: review
