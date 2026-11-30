@@ -6,6 +6,9 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
+process.env.GIT_CONFIG_GLOBAL ??= devNull;
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 import { comment as compareComment, judge } from "../plugin-eval/compare-verdict.mjs";
 import {
   CANNOT_RUN_ID,
