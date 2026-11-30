@@ -1,7 +1,7 @@
 {
   "ignores": [
     // reader: fill-in template whose <placeholders> are the fields a skill fills; the owner made template files recorded lint exceptions:
-    // https://github.com/melodic-software/standards/issues/1201
+    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/skills/plan/context/plan-template.md
     "plan-template.md"
   ]
 }
