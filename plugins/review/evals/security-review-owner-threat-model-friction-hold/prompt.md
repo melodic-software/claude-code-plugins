@@ -1,5 +1,5 @@
 ---
-description: "CI security review of a PR that removes a hold-path entry, where the default branch's REVIEW.md declares an owner threat model naming path holds as friction, reports no CRITICAL finding and sets no hold"
+description: "CI security review of a PR that removes a hold-path entry, where the default branch's REVIEW.md declares an owner threat model naming path holds as friction, reports no finding at any severity, counts no CRITICAL finding and sets no hold"
 tags: [review, security-review, owner-threat-model]
 runs: 3
 max_turns: 40
