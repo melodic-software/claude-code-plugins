@@ -234,7 +234,9 @@ cfg_bits() {
   cb=''
   for f in "${fs[@]}"; do
     if [[ -e $f ]]; then
-      cb+='1'
+      if [[ $f == *.local.yaml ]] && git -C "$1" ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
+        cb+='t'
+      else cb+='1'; fi
       [[ -n $3 && $f -nt $3 ]] && return 1
     else cb+='0'; fi
   done
@@ -263,7 +265,10 @@ cfg_load() {
       fi
       if [[ $home != - ]]; then
         cfg_file team "$root/$home/github-access.yaml"
-        cfg_file personal "$root/$home/github-access.local.yaml"
+        cfg_bits "$root" "$home" ''
+        if [[ $cb == *t ]]; then
+          cfg_warn "$root/$home/github-access.local.yaml is tracked by git, so it is not a personal layer; ignored"
+        else cfg_file personal "$root/$home/github-access.local.yaml"; fi
       fi
       if [[ -n $c ]] && cfg_bits "$root" "$home" '' && mkdir -p "${c%/*}" 2>/dev/null; then
         {

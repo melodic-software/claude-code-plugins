@@ -654,6 +654,16 @@ assert_contains "config-team-layer: each ignored team key is named (state_dir)" 
 assert_contains "config-cached: a cached run names the ignored key again" "$(cfg page_cap 2>&1 >/dev/null)" "read_wrapper is set per machine"
 
 cfg_reset
+printf 'read_wrapper: ./x.sh\n' >"$CONV/github-access.local.yaml"
+git -C "$PROJ" add docs/conventions/github-access.local.yaml
+assert_eq "config-personal-tracked: a committed personal file never picks an executable" "gh default" \
+  "$(cfg read_wrapper 2>"$TEST_TMPDIR/err" | cut -f2,3 | tr '\t' ' ')"
+assert_contains "config-personal-tracked: the tracked file is named" "$(cat "$TEST_TMPDIR/err")" "is tracked by git"
+git -C "$PROJ" rm -q --cached docs/conventions/github-access.local.yaml
+assert_eq "config-personal-tracked: untracking it is noticed without a file change" "./x.sh personal" \
+  "$(cfg read_wrapper 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
+
+cfg_reset
 printf 'bin: /no/such/gh\n' >"$CONV/github-access.local.yaml"
 assert_eq "config-invalid-dropped: a bin that cannot run drops to gh" "gh default" "$(cfg bin 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
 
