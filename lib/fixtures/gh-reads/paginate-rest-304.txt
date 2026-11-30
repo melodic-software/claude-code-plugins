@@ -1,0 +1,11 @@
+HTTP/2.0 304 Not Modified
+Cache-Control: private, max-age=60, s-maxage=60
+Date: Mon, 30 Nov 2026 01:54:21 GMT
+Etag: "626de9432eb05917cc80491657bd2349089b1d0aee5f9ff172410ba9ccd14193"
+X-Github-Api-Version-Selected: 2022-11-28
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 3693
+X-Ratelimit-Reset: 1796004108
+X-Ratelimit-Resource: core
+X-Ratelimit-Used: 1307
+

@@ -108,7 +108,7 @@ skipped_validation() {
   [[ -n "$ids" ]] || return 1
   for id in $ids; do
     [[ "$id" =~ ^[0-9]+$ ]] || die 2 "unexpected job id in run $1"
-    ann=$(gh api "repos/$REPO/check-runs/$id/annotations?per_page=100") || die 2 "cannot read the annotations of job $id"
+    ann=$(gh api --paginate "repos/$REPO/check-runs/$id/annotations?per_page=100") || die 2 "cannot read the annotations of job $id"
     hit=$(jq 'any(.[]?; .annotation_level == "failure" and (.message | test("^([a-z-]+: )?failure-class=skipped-validation(:|$)")))' <<<"$ann") ||
       die 2 "cannot parse the annotations of job $id"
     [[ "$hit" == true ]] || return 1
