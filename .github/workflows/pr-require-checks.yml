@@ -686,9 +686,12 @@ jobs:
             if git show "$BASE_SHA:docs/conventions/work-items.yaml" >"$dir/work-items.yaml" 2>/dev/null; then
               yq -o=json -I=0 '.tracker' "$dir/work-items.yaml" >"$dir/tracker.json" || echo unreadable >"$dir/tracker.json"
             fi
-            # merge.pin-hold at the base: absent, false or unreadable is off.
-            if git show "$BASE_SHA:docs/conventions/pr-pipeline.yaml" >"$dir/pr-pipeline.yaml" 2>/dev/null; then
-              yq '.merge."pin-hold" // false' "$dir/pr-pipeline.yaml" >"$dir/pin-hold" 2>/dev/null || echo false >"$dir/pin-hold"
+            # merge.pin-hold at the base, as the base's merge-holds.mjs decides
+            # it; a config or module that does not decide it leaves it off.
+            if git show "$BASE_SHA:docs/conventions/pr-pipeline.yaml" >"$dir/pr-pipeline.yaml" 2>/dev/null &&
+              yq -o=json -I=0 . "$dir/pr-pipeline.yaml" >"$dir/pr-pipeline.json" 2>/dev/null &&
+              node "$dir/merge-holds.mjs" switches "$dir/pr-pipeline.json" >"$dir/hold-switches.json" 2>/dev/null; then
+              jq -r '."merge.pin-hold" == true' "$dir/hold-switches.json" >"$dir/pin-hold" 2>/dev/null || echo false >"$dir/pin-hold"
             fi
             echo "ok=true" >>"$GITHUB_OUTPUT"
           else
@@ -5254,11 +5257,14 @@ jobs:
             echo "::error::could not read trusted-actors.json from the standards checkout; re-run this run."
             exit 1
           fi
-          # merge.untrusted-removal-bot-hold at the base: false holds only on a
-          # person off the trusted-actor list or an actor that does not read;
-          # absent, true, any other value or an unreadable config also holds on
-          # a removal by a bot, or by anyone through an App.
-          bot_hold=$(yq '.merge."untrusted-removal-bot-hold"' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null) || bot_hold=true
+          # merge.untrusted-removal-bot-hold at the base, as the base's
+          # merge-holds.mjs decides it: false holds only on a person off the
+          # trusted-actor list or an actor that does not read; on, or a config
+          # or module that does not decide it, also holds on a removal by a
+          # bot, or by anyone through an App.
+          bot_hold=$(yq -o=json -I=0 . "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null |
+            node "$BASE_CONFIG/.github/scripts/pr-merge/merge-holds.mjs" switches /dev/stdin 2>/dev/null |
+            jq -r '."merge.untrusted-removal-bot-hold"' 2>/dev/null) || bot_hold=true
           [ "$bot_hold" = false ] || bot_hold=true
           bot_why=
           [ "$bot_hold" != true ] || bot_why=" or through an App"
@@ -5543,24 +5549,22 @@ jobs:
             echo "::error::cannot read merge.diff-check.denied-paths from $config in the hold config."
             exit 1
           }
-          # merge.diff-check.path-holds in the hold config: absent or false
-          # turns the hold paths off (merge-holds.mjs pathHoldsOf).
-          PATH_HOLDS=$(yq '.merge."diff-check"."path-holds" // false' "$RUNNER_TEMP/pr-pipeline.yaml") || {
-            echo "::error::cannot read merge.diff-check.path-holds from $config in the hold config."
+          # merge.diff-check.path-holds, merge.pin-hold and
+          # merge.verify-approval-lift in the hold config, as its
+          # merge-holds.mjs decides them; a module that does not decide them
+          # leaves each off.
+          yq -o=json -I=0 . "$RUNNER_TEMP/pr-pipeline.yaml" >"$RUNNER_TEMP/pr-pipeline.json" || {
+            echo "::error::cannot read $config in the hold config."
             exit 1
           }
-          export PATH_HOLDS
-          # merge.pin-hold and merge.verify-approval-lift in the hold config:
-          # absent or false turns each off (merge-holds.mjs switchOn).
-          PIN_HOLDS=$(yq '.merge."pin-hold" // false' "$RUNNER_TEMP/pr-pipeline.yaml") || {
-            echo "::error::cannot read merge.pin-hold from $config in the hold config."
-            exit 1
-          }
-          VERIFY_APPROVAL_LIFT=$(yq '.merge."verify-approval-lift" // false' "$RUNNER_TEMP/pr-pipeline.yaml") || {
-            echo "::error::cannot read merge.verify-approval-lift from $config in the hold config."
-            exit 1
-          }
-          export PIN_HOLDS VERIFY_APPROVAL_LIFT
+          if ! switches=$(node "$RUNNER_TEMP/merge-holds.mjs" switches "$RUNNER_TEMP/pr-pipeline.json" 2>/dev/null) ||
+            ! jq -e 'type == "object"' <<<"$switches" >/dev/null 2>&1; then
+            switches='{}'
+          fi
+          PATH_HOLDS=$(jq -r '."merge.diff-check.path-holds" == true' <<<"$switches")
+          PIN_HOLDS=$(jq -r '."merge.pin-hold" == true' <<<"$switches")
+          VERIFY_APPROVAL_LIFT=$(jq -r '."merge.verify-approval-lift" == true' <<<"$switches")
+          export PATH_HOLDS PIN_HOLDS VERIFY_APPROVAL_LIFT
           # merge.baseline-file in the hold config: the one file the lanes App's
           # pull request may change alone with no pr-verify pass (merge-holds.mjs
           # baselineOnly). Absent or unreadable is empty, which takes none.

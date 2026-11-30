@@ -139,6 +139,28 @@ def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
     return (*MERGE_HOLD_LABELS, *(x for x in listed if x.casefold() not in known))
 
 
+HOLD_SWITCHES = {
+    "merge.diff-check.high-path-floor": False,
+    "merge.diff-check.path-holds": False,
+    "merge.pin-hold": False,
+}
+_YAML_BOOLEANS = {
+    "true": True,
+    "True": True,
+    "TRUE": True,
+    "false": False,
+    "False": False,
+    "FALSE": False,
+}
+
+
+def hold_switch(key: str, value: str | None) -> bool:
+    """merge-holds.mjs `switchOn` over its `HOLD_SWITCHES` row: on only when
+    `value` reads true, off only when it reads false, else
+    `HOLD_SWITCHES[key]`. hold-switches.test.mjs holds both tables equal."""
+    return _YAML_BOOLEANS.get(value or "", HOLD_SWITCHES[key])
+
+
 MAX_ADOPTION_IDLE_HOURS = 720
 TRUSTED_ACTORS_PATH = ".github/standards/trusted-actors/trusted-actors.json"
 STANDARDS_REPO_KEY = "standards_repository"
@@ -1111,9 +1133,15 @@ def read_config_at(
             notes.append(f"{key} {value!r} is not true or false")
         return value not in (None, "false")
 
-    high_path_floor = switch("merge.diff-check.high-path-floor")
-    path_holds = switch("merge.diff-check.path-holds")
-    pin_hold = switch("merge.pin-hold")
+    def hold(key: str) -> bool:
+        value = scalar(key)
+        if value is not None and value not in _YAML_BOOLEANS:
+            notes.append(f"{key} {value!r} is not true or false")
+        return hold_switch(key, value)
+
+    high_path_floor = hold("merge.diff-check.high-path-floor")
+    path_holds = hold("merge.diff-check.path-holds")
+    pin_hold = hold("merge.pin-hold")
     if scalar("merge.diff-check.c2-contradictions") not in (None, "false"):
         notes.append(
             "merge.diff-check.c2-contradictions is retired and has no effect:"
@@ -1574,12 +1602,12 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
 def pin_holds(repo: str) -> bool:
     """`merge.pin-hold` at the default branch head, the one reader every pin
     read-back follows (`babysit_postmerge.check`, `read_demotion`, the
-    promotion-evidence publisher's `pinHoldOf`): absent or false is off;
-    true, another value or an unreadable config holds on a lane pin."""
+    promotion-evidence publisher's `pinHoldOf`): `hold_switch`, so only true
+    holds on a lane pin, and an unreadable config is off."""
     try:
         return _default_branch_config(repo).pin_hold
     except (PolicyReadError, StopReadError):
-        return True
+        return HOLD_SWITCHES["merge.pin-hold"]
 
 
 def with_default_branch(
