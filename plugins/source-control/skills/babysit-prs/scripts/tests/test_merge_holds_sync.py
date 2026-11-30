@@ -570,11 +570,21 @@ class TheScrutinyListsNameTheFloor(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class TheHoldLabelsAreTheGates(unittest.TestCase):
-    def test_both_hold_the_same_labels(self) -> None:
-        module = ROOT / ".github/scripts/pr-merge/enable-auto-merge.mjs"
+    """`lib/merge-hold-labels.json` is the one hand-written list;
+    sync-hold-floor.py writes it into both modules (`--check` above)."""
+
+    def test_both_join_the_binding_the_same_way(self) -> None:
+        bindings = [
+            ["  On Hold ", "DO-NOT-MERGE", "", 7, "release-freeze"],
+            [],
+            None,
+            "not a list",
+        ]
         script = (
-            f"const {{ HOLD_LABELS }} = await import({json.dumps(module.as_uri())});"
-            "console.log(JSON.stringify(HOLD_LABELS));"
+            f"const m = await import({json.dumps(MODULE.as_uri())});"
+            f"const bindings = {json.dumps(bindings)};"
+            "console.log(JSON.stringify(bindings.map((listed) =>"
+            " m.mergeHoldLabels({ config: { merge_hold_labels: listed } }))));"
         )
         proc = subprocess.run(
             ["node", "--input-type=module", "-e", script],
@@ -582,13 +592,14 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
             text=True,
             check=True,
         )
-        self.assertEqual(json.loads(proc.stdout), list(policy.MERGE_HOLD_LABELS))
-
-    def test_the_merge_guard_holds_the_same_labels(self) -> None:
-        shared = json.loads(
-            (ROOT / "lib/merge-hold-labels.json").read_text(encoding="utf-8")
+        want = [
+            list(policy.merge_hold_labels(x if isinstance(x, list) else ()))
+            for x in bindings
+        ]
+        self.assertEqual(json.loads(proc.stdout), want)
+        self.assertEqual(
+            want[0], [*policy.MERGE_HOLD_LABELS, "On Hold", "release-freeze"]
         )
-        self.assertEqual(shared, list(policy.MERGE_HOLD_LABELS))
 
     def test_the_merge_queue_holds_the_same_labels_whatever_their_case(self) -> None:
         labels = [label.upper() for label in policy.MERGE_HOLD_LABELS]
