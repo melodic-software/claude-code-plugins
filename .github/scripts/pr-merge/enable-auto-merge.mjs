@@ -420,14 +420,14 @@ export function approvalLift(pull, detail, { bot, label, holdPaths, pathHolds = 
     return false;
   }
   const listed = pathHolds === false ? Array.isArray(detail.files) : pathHoldKind(detail.files, holdPaths)?.kind === "hold-path";
-  if (!Array.isArray(holdPaths) || detail.filesCapped === true || !listed) {
+  if ((pathHolds !== false && !Array.isArray(holdPaths)) || detail.filesCapped === true || !listed) {
     return false;
   }
   return costHold(detail.files, detail.costDecision) === null && (pathHolds === false || (Array.isArray(detail.lifters) && detail.lifters.length > 0));
 }
 
 const REFUSAL_LINES = (line) => line === ATTEND_QUEUE_MARKER || line === REFUSAL_MARKER || /^<!-- pr-merge-partial head=[0-9a-f]{40} -->$/.test(line);
-export function liftBlocker({ timeline, reviewComments = [], reviews = [], label, login, humans, head }) {
+export function liftBlocker({ timeline, reviewComments = [], reviews = [], label, login, humans, head, freezeOnComment = true }) {
   const { labeled, since } = labelHistory(timeline, label);
   const lifted = Math.max(
     -Infinity,
@@ -473,7 +473,15 @@ export function liftBlocker({ timeline, reviewComments = [], reviews = [], label
     ...reviewEntries({ comments: reviewComments, reviews: reviews.filter((review) => !approval(review.user, review.state)) }),
   ];
   const speaker = personSince(entries, since);
-  return speaker === undefined ? null : `${speaker.user?.login ?? "an account"} spoke or labeled after ${label} went on`;
+  if (speaker === undefined) {
+    return null;
+  }
+  const spoke = `${speaker.user?.login ?? "an account"} spoke or labeled after ${label} went on`;
+  if (freezeOnComment) {
+    return spoke;
+  }
+  console.log(`enable-auto-merge: ${escapeCommand(spoke)}, but merge.escalation-freeze-on-comment is off, so that keeps nothing`);
+  return null;
 }
 
 export async function liftBlocked(github, repo, number, options, check) {
@@ -764,7 +772,7 @@ export function trustedVerdictHold(evidence, head) {
 export const laneSourceReason = (paths) =>
   `it changes ${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ` and ${paths.length - 3} more` : ""}, a lane source pr-review-main reviews, and no reader decides whether pr-review-main's findings at a head are settled, so a person merges it`;
 
-export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, holds = HOLD_LABELS) {
+export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, holds = HOLD_LABELS, { pinHold = true, laneSourceHold = true } = {}) {
   const none = (reason) => ({ action: "none", reason });
   const queue = pull.isInMergeQueue === true ? "it is in the merge queue" : "its merge queue state did not read";
   if (pull.autoMergeRequest != null) {
@@ -778,10 +786,10 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
       return none("already armed; its comments could not be read, so its pin is not checked");
     }
     const moved = pinMoved(facts.comments, bot, pull.headRefOid, true);
-    if (moved !== null) {
+    if (moved !== null && pinHold) {
       return { action: "disarm", reason: moved };
     }
-    if (!pinned(facts.comments, bot, pull.headRefOid, undefined, true)) {
+    if (moved === null && !pinned(facts.comments, bot, pull.headRefOid, undefined, true)) {
       return none("already armed");
     }
     const held = trustedHoldReason(pull, humanGated, holds) ?? discussionUnread(facts.discussion) ?? trustedHoldReason({ ...pull, labels: facts.discussion?.labels }, humanGated, holds);
@@ -807,7 +815,7 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
           : !SHA.test(String(pull.headRefOid))
             ? "its head is not a commit SHA"
             : trustedHoldReason(pull, humanGated, holds);
-  const judged = held === null ? judgeUnheld(pull, humanGated, facts, bot, holds) : none(held);
+  const judged = held === null ? judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold) : none(held);
   if (judged.action !== "none") {
     return judged;
   }
@@ -821,6 +829,23 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
   return stale === null ? judged : { action: "unpin", reason: `${judged.reason}; ${stale}` };
 }
 
+/** What a trusted author's hold switch turned off would have held, for the log, or null. */
+export function trustedHoldsOff(pull, facts, bot, { pinHold = true, laneSourceHold = true } = {}) {
+  const off = [];
+  if (!laneSourceHold && pull.autoMergeRequest == null && Array.isArray(facts.laneSources) && facts.laneSources.length > 0) {
+    off.push(`lane-source holds are off (merge.lane-source-hold), so nothing holds it for this: ${laneSourceReason(facts.laneSources)}`);
+  }
+  const moved = !pinHold && pull.autoMergeRequest != null && Array.isArray(facts.comments) ? pinMoved(facts.comments, bot, pull.headRefOid, true) : null;
+  if (moved !== null) {
+    off.push(`pin holds are off (merge.pin-hold), so this does not disarm it: ${moved}`);
+  }
+  return off.length === 0 ? null : off.join("; ");
+}
+
+/** What the lanes App PR pin hold would have disarmed, for the log when merge.pin-hold is off, or null. */
+export const pinHoldOff = (pull, detail, bot, pinHold) =>
+  !pinHold && pull.autoMergeRequest != null && detail != null ? pinMoved(detail.comments?.nodes, bot, pull.headRefOid) : null;
+
 function stalePin(comments, bot, head) {
   const moved = pinMoved(comments, bot, head, true);
   if (moved !== null) {
@@ -830,7 +855,7 @@ function stalePin(comments, bot, head) {
   return pin === undefined || UNPIN_RE.test(firstLine(pin.body)) ? null : `its newest lanes App pin names ${head}, a head it stays unarmed at`;
 }
 
-function judgeUnheld(pull, humanGated, facts, bot, holds) {
+function judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold) {
   const none = (reason) => ({ action: "none", reason });
   if (!("files" in facts)) {
     return { action: "files", reason: "its changed files are not read yet" };
@@ -859,7 +884,7 @@ function judgeUnheld(pull, humanGated, facts, bot, holds) {
   if (!Array.isArray(facts.laneSources)) {
     return none("its lane-source paths could not be checked");
   }
-  if (facts.laneSources.length > 0) {
+  if (facts.laneSources.length > 0 && laneSourceHold) {
     return none(laneSourceReason(facts.laneSources));
   }
   if (!("verify" in facts)) {
@@ -946,7 +971,7 @@ export function unblockHold(stops, stood = false) {
       : `${named}, which clears when the lane runs again`;
 }
 
-export function decide(pull, { bot, humanGated, holdPaths = null, pathHolds = true, holds = HOLD_LABELS }, detail) {
+export function decide(pull, { bot, humanGated, holdPaths = null, pathHolds = true, pinHold = true, holds = HOLD_LABELS }, detail) {
   if (pull.author?.__typename !== "Bot" || pull.author.login !== bot) {
     return { action: "none", reason: "not the lanes App's" };
   }
@@ -976,11 +1001,11 @@ export function decide(pull, { bot, humanGated, holdPaths = null, pathHolds = tr
   if (relabeled !== null) {
     return { action: armed ? "disarm" : "none", reason: relabeled };
   }
-  const moved = armed ? pinMoved(detail.comments?.nodes, bot, pull.headRefOid) : null;
+  const moved = armed && pinHold ? pinMoved(detail.comments?.nodes, bot, pull.headRefOid) : null;
   if (moved !== null) {
     return { action: "disarm", reason: moved };
   }
-  if (holdPaths === null) {
+  if (holdPaths === null && pathHolds !== false) {
     return { action: armed ? "disarm" : "none", reason: "the hold paths could not be read" };
   }
   if (detail.filesCapped === true) {
@@ -1205,7 +1230,14 @@ export async function main({ env = process.env, github, actions, laneReads, veri
     const humanGated = humanGatedLabelFrom(trackerConfig);
     const holds = holdLabelsFrom(trackerConfig);
     const holdPaths = readHoldPaths(env.RESOLVED_CONFIG ?? "");
-    const pathHolds = readHoldSwitches(env.RESOLVED_CONFIG ?? "")["merge.diff-check.path-holds"];
+    const switches = readHoldSwitches(env.RESOLVED_CONFIG ?? "");
+    const pathHolds = switches["merge.diff-check.path-holds"];
+    const pinHold = switches["merge.pin-hold"];
+    const trustedSwitches = { pinHold, laneSourceHold: switches["merge.lane-source-hold"] };
+    const freezeOnComment = switches["merge.escalation-freeze-on-comment"];
+    if (holdPaths === null && pathHolds === false) {
+      console.log("enable-auto-merge: the hold paths did not read, but path holds are off (merge.diff-check.path-holds), so that holds nothing");
+    }
     let answer = null;
     const onResponse = (response) => {
       answer = { limited: classify({ url: response.url, status: response.status, headers: response.headers, body: null }).latched, text: response.clone().text().catch(() => "") };
@@ -1374,7 +1406,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
     let unexplainedArms = 0;
     const skippedArms = [];
     const unblockSkips = [];
-    if (holdPaths === null) {
+    if (holdPaths === null && pathHolds !== false) {
       console.log("::warning title=enable-auto-merge::the resolved config's hold paths did not read, so nothing is armed this run; the next run reads them again");
     }
     let sent = 0;
@@ -1532,7 +1564,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
       return graphed !== null ? { paths: graphed, capped: false } : changedFiles(github, `${repo[1]}/${repo[2]}`, pull.number);
     };
     const costOf = (pull, paths) => (costHold(paths, null) ? costDecision(github, repo[0], pull.number, pull.body, humans, pull.headRefOid, actions) : null);
-    const judging = { bot: slug, humanGated, holdPaths, pathHolds, holds };
+    const judging = { bot: slug, humanGated, holdPaths, pathHolds, pinHold, holds };
     trustedVerify ??= pythonVerify(env, { lane: false });
     laneSource ??= pythonLaneSource(env);
     const unpinRefused = async (pull) => {
@@ -1561,7 +1593,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
       if (pinKey !== null && rollups.has(pull.number) && prior?.reason === TRUSTED_PIN_READ && prior.head === pull.headRefOid && prior.key === pinKey(rollups.get(pull.number))) {
         facts.pinUnchanged = true;
       }
-      let { action, reason, pin, pinUnchanged } = decideTrusted(pull, humanGated, facts, slug, holds);
+      let { action, reason, pin, pinUnchanged } = decideTrusted(pull, humanGated, facts, slug, holds, trustedSwitches);
       while (TRUSTED_READS.includes(action)) {
         if (!reads) {
           ({ action, reason } = { action: "none", reason: READER_RUNS_ARM });
@@ -1609,7 +1641,11 @@ export async function main({ env = process.env, github, actions, laneReads, veri
             console.log(`enable-auto-merge: #${pull.number} trusted author: its ${action} read failed: ${describe(error)}`);
           }
         }
-        ({ action, reason, pin, pinUnchanged } = decideTrusted(pull, humanGated, facts, slug, holds));
+        ({ action, reason, pin, pinUnchanged } = decideTrusted(pull, humanGated, facts, slug, holds, trustedSwitches));
+      }
+      const offHold = trustedHoldsOff(pull, facts, slug, trustedSwitches);
+      if (offHold !== null) {
+        console.log(`enable-auto-merge: #${pull.number} trusted author: ${escapeCommand(offHold)}`);
       }
       if (action === "none" && pinKey !== null && stopped === null) {
         const mark = pinUnchanged ? null : Array.isArray(facts.comments) ? commentMark(facts.discussion?.comments) : null;
@@ -1810,7 +1846,7 @@ export async function main({ env = process.env, github, actions, laneReads, veri
               try {
                 const reads = laneReads ?? laneReader({ ARTIFACT_READ_TOKEN: env.BABYSIT_VERIFY_GH_TOKEN, GITHUB_REPOSITORY: repo[0], GITHUB_API_URL: env.GITHUB_API_URL });
                 const check = laneChecker({ pr: pull.number, ...reads });
-                kept = await liftBlocked(github, repo[0], pull.number, { label: humanGated, login: env.LANES_BOT_LOGIN, humans, head: pull.headRefOid }, check);
+                kept = await liftBlocked(github, repo[0], pull.number, { label: humanGated, login: env.LANES_BOT_LOGIN, humans, head: pull.headRefOid, freezeOnComment }, check);
                 if (kept === null && write) {
                   const fresh = await github("GET", `/repos/${repo[0]}/pulls/${pull.number}`);
                   kept = fresh?.head?.sha === pull.headRefOid ? null : `its head moved to ${fresh?.head?.sha ?? "an unread head"}`;
@@ -1841,6 +1877,10 @@ export async function main({ env = process.env, github, actions, laneReads, veri
           widen && (detail === null || unmarked)
             ? { action: "none", reason: labelHold, clears: undefined, comment: undefined, withdraw: undefined, partial: undefined, fold: null }
             : decide(judged, judging, detail));
+        const unpinned = pinHoldOff(pull, detail, slug, pinHold);
+        if (unpinned !== null) {
+          console.log(`enable-auto-merge: #${pull.number} pin holds are off (merge.pin-hold), so this does not disarm it: ${escapeCommand(unpinned)}`);
+        }
         if (detail && reason === unblockHold(detail.unblockStops)) {
           unblockSkips.push(`#${pull.number} ${action === "disarm" ? "disarmed" : "not queued"}: ${escapeCommand(reason)}`);
         }

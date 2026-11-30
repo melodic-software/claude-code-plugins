@@ -353,6 +353,31 @@ test("an edited pin disarms; a pin at the head, or no lanes pin, leaves the arm 
   }
 });
 
+function switchesOff(...keys) {
+  const config = JSON.parse(readFileSync(ENV.RESOLVED_CONFIG, "utf8"));
+  for (const key of keys) {
+    config.merge[key] = false;
+  }
+  const file = join(tempDir("trusted-arm-"), "resolved.json");
+  writeFileSync(file, JSON.stringify(config));
+  return { RESOLVED_CONFIG: file };
+}
+
+test("with merge.pin-hold false, a trusted pull request armed at X and pushed to Y stays armed, its hold labels and verdict still judged, and the run logs the pin", async () => {
+  const armed = { enabledAt: "2026-11-27T14:00:00Z" };
+  const result = await run([clean({ autoMergeRequest: armed, comments: [lanesComment(pinBody(OLD_HEAD))] })], { env: switchesOff("pin-hold") });
+  assert.equal(disarms(result).length, 0);
+  assert.ok(result.lines.some((line) => line.includes(`#500 trusted author: pin holds are off (merge.pin-hold), so this does not disarm it: its head moved from ${OLD_HEAD}`)), result.lines.join("\n"));
+  const held = await run([clean({ autoMergeRequest: armed, comments: [lanesComment(pinBody(OLD_HEAD))], labels: { totalCount: 1, nodes: [{ name: "do-not-merge" }] } })], { env: switchesOff("pin-hold") });
+  assert.equal(disarms(held).length, 1, "a hold label still disarms it");
+});
+
+test("with merge.lane-source-hold false, #19128's lane-source shape is armed and the run logs the lane source it skipped", async () => {
+  const result = await run([recorded("19128", { labels: { totalCount: 0, nodes: [] } })], { env: switchesOff("lane-source-hold") });
+  assert.equal(armedHeads(result), 1, result.lines.join("\n"));
+  assert.ok(result.lines.some((line) => /#19128 trusted author: lane-source holds are off \(merge\.lane-source-hold\), so nothing holds it for this: it changes .*\.claude\/skills/.test(line)), result.lines.join("\n"));
+});
+
 const unpinPosts = (result) => result.calls.filter(({ method, path, body }) => method === "POST" && path.endsWith("/issues/500/comments") && String(body).startsWith("<!-- babysit-merge-unpin "));
 const LANE_SOURCE_FILES = [".github/workflows/pr-merge.yml"];
 

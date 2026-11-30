@@ -46,6 +46,9 @@ const EXPECTED = {
   "merge.verify-approval-lift": { ...on, ...fallback(false) },
   "merge.diff-check.path-holds": { ...on, ...fallback(false) },
   "merge.diff-check.high-path-floor": { ...on, ...fallback(false) },
+  "merge.lane-source-hold": { ...on, ...fallback(false) },
+  "merge.escalation-freeze-on-comment": { ...on, ...fallback(false) },
+  "merge.escalation-trusted-push": { ...on, ...fallback(false) },
 };
 
 function configText(key, value) {
