@@ -395,9 +395,9 @@ def _census():
 
 
 def comment_line_numbers(path: str) -> set[int]:
-    try:
-        import pygments  # noqa: F401
-    except ImportError:
+    import importlib.util
+
+    if importlib.util.find_spec("pygments") is None:
         return set()
     try:
         census = _census()
