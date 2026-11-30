@@ -75,7 +75,7 @@ assert_exit "unset SOURCE_CONTROL_GH: the call reaches the gh on PATH" 97 "$?"
 out=$(SOURCE_CONTROL_GH="$TEST_TMPDIR/no-such-gh" PATH="$FAILING_PATH" probe call api user 2>&1)
 assert_exit "SOURCE_CONTROL_GH naming no command: the call falls back to the gh on PATH" 97 "$?"
 assert_eq "SOURCE_CONTROL_GH naming no command: one warning names the setting" \
-  "gh-reads: read_wrapper $TEST_TMPDIR/no-such-gh is not an executable command; using gh" "$out"
+  "gh-reads: SOURCE_CONTROL_GH=$TEST_TMPDIR/no-such-gh is not an executable command; using gh" "$out"
 
 PATH="$EMPTY_PATH" probe present
 assert_exit "no gh anywhere: gh_present fails though gh is a function" 1 "$?"
@@ -92,17 +92,19 @@ CONV="$CLAUDE_PROJECT_DIR/docs/conventions"
 mkdir -p "$CONV" "$TEST_TMPDIR/recording"
 git -C "$CLAUDE_PROJECT_DIR" init -q
 cp "$NAMED" "$TEST_TMPDIR/recording/gh"
+GHX_READ_WRAPPER=reads PATH="$TEST_TMPDIR/recording:$PATH" probe call api repos/acme/app >/dev/null 2>&1
+assert_eq "config-read-wrapper: GHX_READ_WRAPPER=reads routes reads through gh-reads" \
+  "api -i repos/acme/app" "$(cat "$TEST_TMPDIR/calls")"
 printf 'read_wrapper: reads\n' >"$CONV/github-access.local.yaml"
 PATH="$TEST_TMPDIR/recording:$PATH" probe call api repos/acme/app >/dev/null 2>&1
-assert_eq "config-read-wrapper: read_wrapper reads in the personal layer routes reads through gh-reads" \
-  "api -i repos/acme/app" "$(cat "$TEST_TMPDIR/calls")"
+assert_eq "config-read-wrapper: a file in the checkout never routes the seam" \
+  "api repos/acme/app" "$(cat "$TEST_TMPDIR/calls")"
 printf '#!%s\nprintf "named %%s\\n" "$*" >>"%s/calls"\n' "$BASH" "$TEST_TMPDIR" >"$TEST_TMPDIR/named2"
 chmod +x "$TEST_TMPDIR/named2"
-printf 'read_wrapper: %s\n' "$TEST_TMPDIR/named2" >"$CONV/github-access.local.yaml"
-PATH="$TEST_TMPDIR/recording:$PATH" probe call api user >/dev/null 2>&1
-assert_eq "config-read-wrapper: a path in the personal layer gets the arguments" "named api user" "$(cat "$TEST_TMPDIR/calls")"
-out=$(SOURCE_CONTROL_GH=gh PATH="$FAILING_PATH" probe call api user 2>&1)
-assert_exit "config-read-wrapper: SOURCE_CONTROL_GH=gh still opts out over the personal layer" 97 "$?"
+GHX_READ_WRAPPER="$TEST_TMPDIR/named2" PATH="$TEST_TMPDIR/recording:$PATH" probe call api user >/dev/null 2>&1
+assert_eq "config-read-wrapper: a path in GHX_READ_WRAPPER gets the arguments" "named api user" "$(cat "$TEST_TMPDIR/calls")"
+out=$(GHX_READ_WRAPPER=gh SOURCE_CONTROL_GH=reads PATH="$FAILING_PATH" probe call api user 2>&1)
+assert_exit "config-read-wrapper: GHX_READ_WRAPPER wins over the legacy SOURCE_CONTROL_GH" 97 "$?"
 rm -f "$CONV/github-access.local.yaml"
 
 out=$(env -u SOURCE_CONTROL_PR_EVENT_TYPES "$BASH" "$PROBE" "$SEAM" event-types)

@@ -649,23 +649,20 @@ assert_eq "config-team-layer: the team file sets page_cap" "page_cap	7	team	$CON
 assert_eq "config-team-layer: a committed file never picks an executable or the state folder" \
   "gh default|gh default|$STATE_HOME/source-control default" \
   "$(cfg bin read_wrapper state_dir 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
-assert_contains "config-team-layer: each ignored team key is named" "$err" "bin is set per machine"
-assert_contains "config-team-layer: each ignored team key is named (state_dir)" "$err" "state_dir is set per machine"
-assert_contains "config-cached: a cached run names the ignored key again" "$(cfg page_cap 2>&1 >/dev/null)" "read_wrapper is set per machine"
+assert_contains "config-team-layer: each ignored file key is named" "$err" "bin names a path or command"
+assert_contains "config-team-layer: each ignored file key is named (state_dir)" "$err" "state_dir names a path or command"
+assert_contains "config-cached: a cached run names the ignored key again" "$(cfg page_cap 2>&1 >/dev/null)" "read_wrapper names a path or command"
 
 cfg_reset
-printf 'read_wrapper: ./x.sh\n' >"$CONV/github-access.local.yaml"
-git -C "$PROJ" add docs/conventions/github-access.local.yaml
-assert_eq "config-personal-tracked: a committed personal file never picks an executable" "gh default" \
-  "$(cfg read_wrapper 2>"$TEST_TMPDIR/err" | cut -f2,3 | tr '\t' ' ')"
-assert_contains "config-personal-tracked: the tracked file is named" "$(cat "$TEST_TMPDIR/err")" "is tracked by git"
-git -C "$PROJ" rm -q --cached docs/conventions/github-access.local.yaml
-assert_eq "config-personal-tracked: untracking it is noticed without a file change" "./x.sh personal" \
-  "$(cfg read_wrapper 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
+printf 'read_wrapper: ./x.sh\nbin: %s\ncooldown_file: %s/.bashrc\n' "$BASH" "$TEST_TMPDIR" >"$CONV/github-access.local.yaml"
+assert_eq "config-env-only-paths: no file in the checkout, personal one included, picks a command or a path" \
+  "gh default|gh default| default" \
+  "$(cfg read_wrapper bin cooldown_file 2>/dev/null | awk -F'\t' '{printf "%s%s %s", s, $2, $3; s = "|"}')"
+assert_eq "config-env-only-paths: GHX_READ_WRAPPER sets it" "reads env GHX_READ_WRAPPER" \
+  "$(GHX_READ_WRAPPER=reads cfg read_wrapper 2>/dev/null | cut -f2-4 | tr '\t' ' ')"
 
 cfg_reset
-printf 'bin: /no/such/gh\n' >"$CONV/github-access.local.yaml"
-assert_eq "config-invalid-dropped: a bin that cannot run drops to gh" "gh default" "$(cfg bin 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
+assert_eq "config-invalid-dropped: a bin that cannot run drops to gh" "gh default" "$(GHX_BIN=/no/such/gh cfg bin 2>/dev/null | cut -f2,3 | tr '\t' ' ')"
 
 cfg_reset
 printf 'page_cap: 7\n' >"$CONV/github-access.yaml"
@@ -676,11 +673,11 @@ rm -f "$PROJ/AGENTS.md"
 
 cfg_reset
 printf 'page_cap: 7\ncooldown_default_s: 120\n' >"$CONV/github-access.yaml"
-printf 'page_cap: 9\nread_wrapper: reads\n' >"$CONV/github-access.local.yaml"
+printf 'page_cap: 9\ncooldown_search_s: 30\n' >"$CONV/github-access.local.yaml"
 assert_eq "config-personal-wins: personal over team, key by key" \
   "page_cap 9 personal
 cooldown_default_s 120 team
-read_wrapper reads personal" "$(cfg page_cap cooldown_default_s read_wrapper | cut -f1-3 | tr '\t' ' ')"
+cooldown_search_s 30 personal" "$(cfg page_cap cooldown_default_s cooldown_search_s | cut -f1-3 | tr '\t' ' ')"
 assert_eq "config-personal-wins: the environment beats both" "page_cap 3 env GHX_PAGE_CAP" \
   "$(GHX_PAGE_CAP=3 cfg page_cap | tr '\t' ' ')"
 
@@ -696,11 +693,11 @@ err=$(GHX_COOLDOWN_CAP_S=-1 cfg cooldown_cap_s 2>&1 >/dev/null)
 assert_contains "config-invalid-dropped: an invalid environment value is named too" "$err" "GHX_COOLDOWN_CAP_S=-1 is not a valid cooldown_cap_s"
 
 cfg_reset
-printf 'cooldown_file: %s\n' "$TEST_TMPDIR/hub-stop" >"$CONV/github-access.local.yaml"
-out=$(cfg)
+printf 'cooldown_search_s: 30\n' >"$CONV/github-access.local.yaml"
+out=$(GHX_COOLDOWN_FILE="$TEST_TMPDIR/hub-stop" cfg)
 assert_eq "config-provenance: every key is listed" 12 "$(wc -l <<<"$out" | tr -d ' ')"
 assert_eq "config-provenance: each line names its layer" \
-  "cooldown_file personal $CONV/github-access.local.yaml|cooldown_search_s default " \
+  "cooldown_file env GHX_COOLDOWN_FILE|cooldown_search_s personal $CONV/github-access.local.yaml" \
   "$(awk -F'\t' '$1 == "cooldown_file" || $1 == "cooldown_search_s" {printf "%s%s %s %s", s, $1, $3, $4; s = "|"}' <<<"$out")"
 assert_exit "config-provenance: an unknown key is a usage error" 2 "$(
   cfg no_such_key >/dev/null 2>&1

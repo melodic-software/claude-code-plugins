@@ -218,8 +218,8 @@ cfg_file() {
   fi
   while IFS=$'\t' read -r k v; do
     [[ -n $v && " $cfg_keys " == *" $k "* ]] || continue
-    if [[ $1 == team && " read_wrapper bin state_dir cooldown_file " == *" $k "* ]]; then
-      cfg_warn "$2: $k is set per machine (personal layer or GHX_${k^^}), never by the team file; ignored"
+    if [[ " read_wrapper bin state_dir cooldown_file " == *" $k "* ]]; then
+      cfg_warn "$2: $k names a path or command, so only GHX_${k^^} in the environment sets it; ignored"
     elif cfg_ok "$k" "$v"; then
       cfg_set "$k" "$v" "$1" "$2"
     else
@@ -234,9 +234,7 @@ cfg_bits() {
   cb=''
   for f in "${fs[@]}"; do
     if [[ -e $f ]]; then
-      if [[ $f == *.local.yaml ]] && git -C "$1" ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
-        cb+='t'
-      else cb+='1'; fi
+      cb+='1'
       [[ -n $3 && $f -nt $3 ]] && return 1
     else cb+='0'; fi
   done
@@ -265,10 +263,7 @@ cfg_load() {
       fi
       if [[ $home != - ]]; then
         cfg_file team "$root/$home/github-access.yaml"
-        cfg_bits "$root" "$home" ''
-        if [[ $cb == *t ]]; then
-          cfg_warn "$root/$home/github-access.local.yaml is tracked by git, so it is not a personal layer; ignored"
-        else cfg_file personal "$root/$home/github-access.local.yaml"; fi
+        cfg_file personal "$root/$home/github-access.local.yaml"
       fi
       if [[ -n $c ]] && cfg_bits "$root" "$home" '' && mkdir -p "${c%/*}" 2>/dev/null; then
         {
