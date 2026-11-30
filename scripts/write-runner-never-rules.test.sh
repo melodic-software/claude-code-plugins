@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-run-activity-write.yml .github/actions/resolve-config/activity-rules.json .github/actions/collect-base-activity/action.yml .github/scripts/merge-base/run-prepare.sh .github/scripts/apply-patch/apply-patch.mjs .github/actions/resolve-config/patch-rules.json scripts/ci-deps/package.json
+# test-scope: .github/workflows/pr-run-activity-write.yml .github/actions/resolve-config/activity-rules.json .github/actions/collect-base-activity/action.yml .github/scripts/merge-base/run-prepare.sh .github/scripts/apply-patch/apply-patch.mjs .github/actions/resolve-config/patch-rules.json scripts/ci-deps/package.json .github/scripts/pr-run-activity-read/write-reuse-summary-data.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -302,9 +302,11 @@ say(sBase.with?.ref === "${{ steps.tip.outputs.sha }}" && sBase.if === "steps.ti
   && ssteps.filter((s) => /actions\/checkout/.test(s.uses ?? "")).length === 1,
   "the summary job takes its code only from the default branch tip, without persisted credentials");
 const summaryData = sById("summary-data");
-say(summaryData.env?.GITHUB_TOKEN === "${{ github.token }}" && /GIT_CONFIG_GLOBAL=\/dev\/null/.test(summaryData.run ?? "")
-  && /--filter=blob:none/.test(summaryData.run ?? "")
-  && /diff --no-ext-diff --no-textconv/.test(summaryData.run ?? "") && !/checkout|worktree|npm |bash "\$SRC|node "\$SRC/.test(summaryData.run ?? ""),
+const SUMMARY_DATA = ".github/scripts/pr-run-activity-read/write-reuse-summary-data.sh";
+const summaryDataRun = summaryData.run === `bash .base/${SUMMARY_DATA}` ? readFileSync(SUMMARY_DATA, "utf8") : "";
+say(summaryData.env?.GITHUB_TOKEN === "${{ github.token }}" && /GIT_CONFIG_GLOBAL=\/dev\/null/.test(summaryDataRun)
+  && /--filter=blob:none/.test(summaryDataRun)
+  && /diff --no-ext-diff --no-textconv/.test(summaryDataRun) && !/checkout|worktree|npm |bash "\$SRC|node "\$SRC/.test(summaryDataRun),
   "the summary data step fetches the branch as objects with the read-only token and diffs it without running anything from it");
 // One launcher step per secret: the first call's pass on the API key, the
 // second call's on the OAuth token, the third call's on the fallback token.
