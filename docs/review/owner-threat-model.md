@@ -4,8 +4,8 @@ A token or secret that could leak, an account that could be compromised, and any
 bill the owner stay findings at full severity in every lane; nothing in this file narrows them. It
 narrows only ceremony that guards against the owner's own actors.
 
-This repository's owner threat model, as the code-review lane's "Owner threat model" criterion
-reads one. The owner's words, verbatim with date and source, are in
+This repository's owner threat model, as the code-review and security-review lanes' "Owner threat
+model" criteria read one. The owner's words, verbatim with date and source, are in
 [When work stops for the owner](../contracts/loop-lane/README.md#when-work-stops-for-the-owner)
 (standing direction sections 3 and 10) and on
 [#20188](https://github.com/melodic-software/claude-code-plugins/issues/20188).
