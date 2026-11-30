@@ -5,7 +5,7 @@
 # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
 # The cool-down file contract is docs/adr/0143-share-one-cool-down-rule-and-file-contract-for-agent-side-github-reads.md.
 # shellcheck disable=SC2292 # [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
-[ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --budget) exit 0 ;; *) exec gh "$@" ;; esac }
+[ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec gh "$@" ;; esac }
 set -u
 
 reads_version=3
@@ -211,6 +211,7 @@ unset hv w
 
 bail() {
   [[ $mode == run ]] && exec gh "$@"
+  [[ $mode == budget ]] && printf '%s remaining=unknown (no writable state folder)\n' "$b_res"
   exit 0
 }
 st=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}
@@ -227,7 +228,10 @@ elif command -v shasum >/dev/null 2>&1; then
 else key() { return 1; }; fi
 sfx='' tk=-
 [[ $host == github.com ]] || sfx+=-$host
-tok="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+case $host in
+  github.com | *.ghe.com | github.localhost) tok="${GH_TOKEN:-${GITHUB_TOKEN:-}}" ;;
+  *) tok="${GH_ENTERPRISE_TOKEN:-${GITHUB_ENTERPRISE_TOKEN:-}}" ;;
+esac
 if [[ -n $tok ]]; then
   if k=$(printf '%s' "$tok" | key); then tk=${k:0:12}; else tk='env'; fi
   sfx+=-$tk

@@ -11,7 +11,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=hook-test-helpers.sh
 source "$SCRIPT_DIR/hook-test-helpers.sh"
-unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN GH_HOST
+unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
 export SOURCE_CONTROL_GH=reads
 
 export FIXTURES="$SCRIPT_DIR/fixtures/gh-reads"
@@ -489,6 +489,13 @@ assert_contains "budget-per-token: another host has no logged answer" \
 RESET=$((now - 5)) probe api repos/acme/app/pulls/9 >/dev/null 2>&1
 assert_contains "budget-per-token: a window already reset is unknown" \
   "$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget 2>&1)" "window reset at $((now - 5))"
+RESET=$((now + 600)) GH_ENTERPRISE_TOKEN=ent-a probe api --hostname ghe.example.com repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_contains "budget-per-token: an enterprise host keys on GH_ENTERPRISE_TOKEN" \
+  "$(GH_ENTERPRISE_TOKEN=ent-b XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget core --host ghe.example.com 2>&1)" "remaining=unknown"
+assert_contains "budget-per-token: the same enterprise token finds its answer" \
+  "$(GH_ENTERPRISE_TOKEN=ent-a XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget core --host ghe.example.com 2>&1)" "core remaining=3278"
+assert_eq "budget-no-call: no writable state folder still answers" "core remaining=unknown (no writable state folder)" \
+  "$(HOME='' XDG_STATE_HOME='' "$BASH" "$READS" --budget 2>&1)"
 XDG_STATE_HOME="$STATE_HOME" "$BASH" "$READS" --budget core extra >/dev/null 2>&1
 assert_exit "budget-no-call: a stray argument is a usage error" 2 "$?"
 
@@ -504,6 +511,9 @@ printf '%s\n' "$TEST_TMPDIR/old/gh-reads.sh" >"$ST/gh-reads.path"
 rm -f "$ST/.upkeep"
 probe api repos/acme/app/pulls/7 >/dev/null 2>&1
 assert_eq "path-pointer-newest: an older copy leaves a newer one in the pointer" "$TEST_TMPDIR/old/gh-reads.sh" "$(cat "$ST/gh-reads.path")"
+rm -f "$TEST_TMPDIR/old/gh-reads.sh" "$ST/.upkeep"
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "path-pointer-newest: a recorded copy that is gone is replaced" "$READS" "$(cat "$ST/gh-reads.path")"
 
 fresh
 mkdir -p "$ST/gh-etag"
