@@ -119,11 +119,26 @@ LOOP_MERGE_RUNG = {
 UNTRUSTED_PROVENANCE_LABEL = "provenance: untrusted"
 
 OPT_IN_LABEL = "merge: agent-allowed"
+# BEGIN merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/merge-hold-labels.json
 MERGE_HOLD_LABELS = (
     "do-not-merge",
     "pr-verify-failed",
     "security: outside-actor",
 )
+# END merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
+
+
+def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
+    """`MERGE_HOLD_LABELS` joined to the tracker binding's
+    `config.merge_hold_labels` (`extra`), as merge-holds.mjs
+    `mergeHoldLabels` joins them: the binding adds labels, never removes one;
+    blank and non-string entries drop, and so does a built-in label in any
+    case."""
+    known = {label.casefold() for label in MERGE_HOLD_LABELS}
+    listed = (x.strip() for x in extra if isinstance(x, str) and x.strip())
+    return (*MERGE_HOLD_LABELS, *(x for x in listed if x.casefold() not in known))
+
+
 MAX_ADOPTION_IDLE_HOURS = 720
 TRUSTED_ACTORS_PATH = ".github/standards/trusted-actors/trusted-actors.json"
 STANDARDS_REPO_KEY = "standards_repository"
@@ -5520,6 +5535,7 @@ def adoption_refusal(
     now: datetime,
     queued_at_head: Callable[[], bool] = lambda: False,
     toggled_at_head: Callable[[], bool] = lambda: False,
+    hold_labels: Sequence[str] | None = MERGE_HOLD_LABELS,
 ) -> str | None:
     """Why the pr-merge lane does not adopt this REST pull request, or None
     when it does (owner decisions Q22 and 2026-10-22): not a draft; opened by
@@ -5529,8 +5545,8 @@ def adoption_refusal(
     raw `updated_at`, which any commenter moves: #9136), and its head
     commit's committer date, `head_committed()`,
     read last, both at least `idle_hours` old, an unreadable one not idle;
-    and no hold: a `MERGE_HOLD_LABELS` label or the resolved `human_gated`
-    role label. Fresh activity is excused
+    and no hold: one of `hold_labels` (`merge_hold_labels`; None when the
+    tracker binding did not read) or the resolved `human_gated` role label. Fresh activity is excused
     while `queued_at_head()` (`lane_queued_at_head`) or `toggled_at_head()`
     (`lane_toggled_at_head`), read only then and in that order: the lane's
     own enqueue, with nobody else speaking after its pin, and its whole-review
@@ -5546,12 +5562,14 @@ def adoption_refusal(
         return "idle-hours-invalid"
     if not human_gated:
         return "human-gated-label-unresolved"
+    if hold_labels is None:
+        return "merge-hold-labels-unresolved"
     labels = {
         str(json_object(label).get("name") or "").casefold()
         for label in json_array(pr.get("labels"))
     }
     held = next(
-        (h for h in (*MERGE_HOLD_LABELS, human_gated) if h.casefold() in labels), None
+        (h for h in (*hold_labels, human_gated) if h.casefold() in labels), None
     )
     if held:
         return f"hold-label:{held}"
@@ -5785,6 +5803,7 @@ def lane_eligibility(
     now: datetime | None = None,
     queued_at_head: Callable[[], bool] = lambda: False,
     adoption_human_ids: Collection[int] = (),
+    hold_labels: Sequence[str] | None = MERGE_HOLD_LABELS,
     ejected_enqueue: Callable[[], Any] = lambda: None,
     toggled_at_head: Callable[[], bool] = lambda: False,
     issue_holds: Collection[str] = (),
@@ -5793,7 +5812,7 @@ def lane_eligibility(
     """Whether the pr-merge lane may consider a pull request: not a fork or a
     dependency manager's, opened by the agent identity or adopted
     (`adoption_refusal`, with `adoption_idle_hours`, `adoption_owner_ids`,
-    the resolved `human_gated` label, `queued_at_head` and
+    the resolved `human_gated` label, `hold_labels`, `queued_at_head` and
     `toggled_at_head`; None or empty
     adopts nothing; a refusal only for not being idle is excused by
     `requeued_by_person` over `ejected_enqueue()` and `adoption_human_ids`),
@@ -5839,6 +5858,7 @@ def lane_eligibility(
                 now=now or datetime.now(UTC),
                 queued_at_head=queued_at_head,
                 toggled_at_head=toggled_at_head,
+                hold_labels=hold_labels,
             )
             if not_adopted == AUTHOR_NOT_OWNER:
                 return Eligibility(False, "not-lane-authored")
@@ -6744,15 +6764,20 @@ def entry_hold(
     queued: bool = True,
     authority: str | None = None,
 ) -> str | None:
-    """Why a queued entry of the agent identity must leave the queue (D3): the
-    `do-not-merge` or human-gated label, a human blocking comment, or the opt-in
+    """Why a queued entry of the agent identity must leave the queue (D3): a
+    merge-hold label (`hold_labels`) or the human-gated label, a human
+    blocking comment, or the opt-in
     label removed since the enqueue or put back by a non-human. An unreadable
     entry is a hold. Not `queued` (a pull request never enqueued, as the
     gate's capped close reads it), no queue event is needed and the opt-in
     label is not compared; a failed read still holds. The pr-merge lane's
     `authority` reads no comment: its arm path holds on labels alone, and a
     wider read would dequeue what the next run arms again."""
-    from babysit_merge import human_gated_label, merge_hold_label  # noqa: PLC0415
+    from babysit_merge import (  # noqa: PLC0415
+        hold_labels,
+        human_gated_label,
+        merge_hold_label,
+    )
     from babysit_postmerge import PostMergeReadError  # noqa: PLC0415
 
     owner, name = _split_repo(repo)
@@ -6770,7 +6795,9 @@ def entry_hold(
         events = json_array(json_object(pr.get("timelineItems")).get("nodes"))
         if labels is None or (queued and not events):
             return "unreadable"
-        if held_by := merge_hold_label(labels, human_gated=human_gated_label(repo)):
+        if held_by := merge_hold_label(
+            labels, human_gated=human_gated_label(repo), holds=hold_labels(repo)
+        ):
             return held_by
         if authority != PR_MERGE and (
             blockers := _human_blockers(owner, name, number, identity)
@@ -7945,6 +7972,7 @@ def assess(
     human_gated: str | None = None,
     stop_when_closed: bool = False,
     runs_unchanged: Callable[[SharedPostMerge, str], bool] | None = None,
+    hold_labels: Sequence[str] | None = MERGE_HOLD_LABELS,
 ) -> UnattendedPolicy:
     """The policy readers for one pull request, in the wiring order.
 
@@ -7990,6 +8018,7 @@ def assess(
     bound to another candidate (`SHARED_BINDING_REFUSALS`); it must not raise.
     `human_gated`, the tracker's resolved human-gated role label, holds an
     adopted pull request in the lane (`adoption_refusal`); None adopts none.
+    `hold_labels` (`merge_hold_labels`) hold it too; None adopts none.
     `promotion(window_start)` reads the promotion evidence with the newest
     demotion record's creation as the window restart; without it nothing is
     promoted. With `stop_when_closed`, a pull request the REST record reads
@@ -8276,6 +8305,7 @@ def assess(
             adoption_owner_ids=trusted[0],
             spec_from_body_ids=(*trusted[1], *config.spec_from_body_apps),
             human_gated=human_gated,
+            hold_labels=hold_labels,
             queued_at_head=lambda: lane_queued_at_head(
                 repo, number, base_ref, inputs["identity"], pr_head
             ),

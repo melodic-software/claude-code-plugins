@@ -3251,6 +3251,20 @@ def _role_label(
         return default
 
 
+def _merge_hold_labels(owner: str, name: str) -> tuple[str, ...]:
+    """`policy.MERGE_HOLD_LABELS` joined to the tracker binding's
+    `config.merge_hold_labels` on the default branch (`_role_label`'s read).
+    A failed read other than a 404 raises `PostMergeReadError`."""
+    try:
+        extra = tracker_binding.merge_hold_labels(
+            lambda path: _default_branch_text(owner, name, path),
+            policy.yaml_records,
+        )
+    except (policy.PolicyReadError, tracker_binding.BindingError) as exc:
+        raise PostMergeReadError(f"tracker binding: {exc}") from exc
+    return policy.merge_hold_labels(extra)
+
+
 def _default_branch_text(owner: str, name: str, path: str) -> str | None:
     """`path`'s text on the default branch, or None when it is absent (404).
     The read names no ref, so main's tip the step resolved

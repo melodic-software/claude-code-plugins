@@ -44,6 +44,19 @@ APPROVED_RULES = [
 QUEUE_RULES = [*APPROVED_RULES, {"type": "merge_queue", "parameters": {}}]
 
 
+_merge_hold_labels = mock.patch.object(
+    merge.postmerge, "_merge_hold_labels", return_value=merge.MERGE_HOLD_LABELS
+)
+
+
+def setUpModule() -> None:
+    _merge_hold_labels.start()
+
+
+def tearDownModule() -> None:
+    _merge_hold_labels.stop()
+
+
 def _proc(payload: Any = None, *, returncode: int = 0, stderr: str = "") -> mock.Mock:
     stdout = "" if payload is None else json.dumps(payload)
     return mock.Mock(returncode=returncode, stdout=stdout, stderr=stderr)

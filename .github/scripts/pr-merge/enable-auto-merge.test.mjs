@@ -20,6 +20,8 @@ import {
   decide,
   describe,
   holdReason,
+  holdLabelsFrom,
+  HOLD_LABELS,
   unblockHold,
   notConverging,
   stoodOpen,
@@ -608,6 +610,9 @@ test("pythonWholeReview runs the gate's script with the prior comment and drafts
     ["python3", ["w.py", "toggle", "--node-id", "PR_1", "--human-gated", "needs-human"], undefined],
     ["python3", ["w.py", "recover", "--repo", REPO, "--identity", "lanes[bot]", "--drafts", "/dev/stdin"], '[{"number":1}]'],
   ]);
+  spawned.length = 0;
+  whole.toggle({ id: "PR_1" }, "needs-human", [...HOLD_LABELS, "On Hold"]);
+  assert.deepEqual(spawned, [["python3", ["w.py", "toggle", "--node-id", "PR_1", "--human-gated", "needs-human", "--hold-label", "On Hold"], undefined]], "only the binding's labels are passed");
   assert.throws(() => pythonWholeReview({}, () => ({ status: 2, stdout: "", stderr: "boom" })).toggle({ id: "PR_1" }), /exited 2: boom/);
   assert.throws(() => pythonWholeReview({}, () => ({ status: 75, stdout: "", stderr: "" })).toggle({ id: "PR_1" }), ReaderRateLimited);
 });
@@ -1305,6 +1310,18 @@ test("the human-gated label comes from the tracker config", async () => {
   const config = fileURLToPath(new URL("./fixtures/enable-auto-merge-tracker.json", import.meta.url));
   const { writes } = await run([pull(1, { labels: labels("human-gated") }), pull(2, { labels: labels("needs-human") })], { TRACKER_CONFIG: config });
   assert.deepEqual(writes, [{ mutation: "arm", id: "PR_2", head: HEAD }]);
+});
+
+test("the arm holds on the tracker binding's merge_hold_labels as on the built-in ones, and only with that binding", async () => {
+  const config = fileURLToPath(new URL("./fixtures/enable-auto-merge-tracker-holds.json", import.meta.url));
+  const listed = await run([pull(1, { labels: labels("on hold") }), pull(2, { labels: labels("do-not-merge") }), pull(3)], { TRACKER_CONFIG: config });
+  assert.deepEqual(listed.writes, [{ mutation: "arm", id: "PR_3", head: HEAD }]);
+  const unbound = await run([pull(1, { labels: labels("on hold") }), pull(2, { labels: labels("do-not-merge") })]);
+  assert.deepEqual(unbound.writes, [{ mutation: "arm", id: "PR_1", head: HEAD }]);
+  assert.deepEqual(holdLabelsFrom(config), [...HOLD_LABELS, "On Hold"]);
+  assert.deepEqual(holdLabelsFrom("/nonexistent/work-items.yaml"), [...HOLD_LABELS]);
+  assert.equal(holdReason({ labels: labels("On Hold") }, "needs-human", holdLabelsFrom(config)), "it carries On Hold");
+  assert.equal(holdReason({ labels: labels("On Hold") }, "needs-human"), null);
 });
 
 test("an armed pull request that now holds is disarmed", async () => {
