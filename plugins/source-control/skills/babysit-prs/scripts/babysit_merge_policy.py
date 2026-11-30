@@ -832,6 +832,7 @@ class PipelineConfig:
     high_path_floor: bool = False
     floor_paths: FloorRows = ()
     path_holds: bool = False
+    pin_hold: bool = False
     max_changed_files: int | None = None
     max_in_flight: int = 1
     max_queue_ejections: int = 2
@@ -1030,6 +1031,7 @@ def read_config_at(
             ("merge.diff-check.max-changed-files", False),
             ("merge.diff-check.high-path-floor", False),
             ("merge.diff-check.path-holds", False),
+            ("merge.pin-hold", False),
             ("merge.diff-check.c2-contradictions", False),
             ("merge.diff-check.denied-paths", True),
             ("merge.report-only", False),
@@ -1092,6 +1094,11 @@ def read_config_at(
 
     high_path_floor = switch("merge.diff-check.high-path-floor")
     path_holds = switch("merge.diff-check.path-holds")
+    pin_hold = scalar("merge.pin-hold") == "true"
+    if scalar("merge.pin-hold") not in (None, "true", "false"):
+        notes.append(
+            f"merge.pin-hold {scalar('merge.pin-hold')!r} is not true or false; pin holds are off"
+        )
     if scalar("merge.diff-check.c2-contradictions") not in (None, "false"):
         notes.append(
             "merge.diff-check.c2-contradictions is retired and has no effect:"
@@ -1239,6 +1246,7 @@ def read_config_at(
         high_path_floor=high_path_floor,
         floor_paths=floor_paths,
         path_holds=path_holds,
+        pin_hold=pin_hold,
         max_changed_files=int(files) if files else None,
         max_in_flight=int(in_flight_cap) if in_flight_cap else 1,
         max_queue_ejections=int(ejections) if ejections else 2,
@@ -1321,6 +1329,7 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         high_path_floor=base.high_path_floor or main.high_path_floor,
         floor_paths=_union(base.floor_paths, main.floor_paths),
         path_holds=base.path_holds or main.path_holds,
+        pin_hold=base.pin_hold or main.pin_hold,
         max_changed_files=_cap(base.max_changed_files, main.max_changed_files),
         max_queue_ejections=min(base.max_queue_ejections, main.max_queue_ejections),
         queue_ejection_infra_causes=tuple(
@@ -1418,6 +1427,7 @@ def _cached_config(value: Any) -> PipelineConfig | None:
                     c.require_verifier_verdict,
                     c.high_path_floor,
                     c.path_holds,
+                    c.pin_hold,
                 )
             )
             and c.dependabot_mode in DEPENDABOT_MODES
@@ -1533,6 +1543,17 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
     run_cache.put(DEFAULT_BRANCH_CONFIG_SECTION, repo, asdict(config))
     run_cache.put(MAX_IN_FLIGHT_SECTION, repo, config.max_in_flight)
     return config
+
+
+def pin_holds(repo: str) -> bool:
+    """`merge.pin-hold` at the default branch head, the one reader every pin
+    read-back follows (`babysit_postmerge.check`, `read_demotion`, the
+    promotion-evidence publisher through `pin-hold`): only true holds on a
+    lane pin; absent, false, another value or an unreadable config is off."""
+    try:
+        return _default_branch_config(repo).pin_hold
+    except (PolicyReadError, StopReadError):
+        return False
 
 
 def with_default_branch(
@@ -2020,6 +2041,7 @@ class _GreenMain:
         self.carried: dict[str, str] = {}
         self.proven: dict[str, str] = {}
         self.first_listed: datetime | None = None
+        self.pin_hold = True
 
     def _read(self, endpoint: str) -> Any:
         """One retry for no answer (a timeout included) or a 5xx, each read a
@@ -2316,10 +2338,15 @@ def _save_recoveries(repo: str, proven: Mapping[str, str]) -> None:
         print(f"demotion recoveries not written: {type(exc).__name__}", file=sys.stderr)
 
 
-def _read_back_holds(pull: dict[str, Any], identity: str | None) -> bool:
+def _read_back_holds(
+    pull: dict[str, Any], identity: str | None, pin_hold: bool = True
+) -> bool:
     """Whether a merged pull request's read-back holds: the agent identity's
     newest pin comment, among its first 100 comments, is unedited, was
-    posted no later than the merge, and names the head that merged."""
+    posted no later than the merge, and names the head that merged. With
+    `pin_hold` false (`merge.pin-hold` off) any merged pull request reads back."""
+    if not pin_hold:
+        return bool(pull.get("merged"))
     comments = json_object(pull.get("comments"))
     if (
         not identity
@@ -2590,7 +2617,7 @@ def _lift(
         number is not None
         and own.get("number") == number
         and json_object(own.get("mergeCommit")).get("oid") == sha
-        and _read_back_holds(own, identity)
+        and _read_back_holds(own, identity, green.pin_hold)
     ):
         return Lift(created, f"pull request #{number} reads back")
     if block:
@@ -2640,7 +2667,10 @@ def _lift(
                     and actor_key(node.get("actor")) == identity.strip().casefold()
                 )
             )
-            or (signal == "read-back" and not _read_back_holds(pull, identity))
+            or (
+                signal == "read-back"
+                and not _read_back_holds(pull, identity, green.pin_hold)
+            )
         ):
             continue
         merges.append((_time(pull.get("mergedAt")), oid, pull.get("number")))
@@ -2675,6 +2705,7 @@ def read_demotion(
     self_logins: Collection[str] = frozenset(),
     permission: Permission | None = None,
     now: datetime | None = None,
+    pin_hold: bool = True,
 ) -> Demotion:
     """Whether a demotion record holds the rung off.
 
@@ -2708,6 +2739,7 @@ def read_demotion(
     held: Demotion | None = None
     held_since: datetime | None = None
     green = _GreenMain(owner, name)
+    green.pin_hold = pin_hold
     green.carried = _carried_recoveries(repo)
     clock = now or datetime.now(UTC)
     complete = False
@@ -8058,7 +8090,11 @@ def assess(
             head = base_tip(owner, name, default)
         except PolicyReadError:
             pass
-    demotion = reuse.demotion if reuse else read_demotion(repo, **readers)
+    demotion = (
+        reuse.demotion
+        if reuse
+        else read_demotion(repo, **readers, pin_hold=pin_holds(repo))
+    )
     details["demotion"] = {
         "active": demotion.active,
         "reason": demotion.reason,
@@ -8353,6 +8389,7 @@ def _read_demotion_as(
         agent_identity=identity,
         self_logins=self_logins,
         permission=permission_reader(repo),
+        pin_hold=pin_holds(repo),
     )
 
 
@@ -8703,3 +8740,9 @@ def lane_room(
 
 
 FLIGHT_COUNTED = ("identity-entry-queued:", "unverified-auto-merge:")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4 or sys.argv[1:3] != ["pin-hold", "--repo"]:
+        sys.exit("usage: babysit_merge_policy.py pin-hold --repo <owner/name>")
+    print("true" if pin_holds(sys.argv[3]) else "false")

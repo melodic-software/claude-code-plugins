@@ -1936,6 +1936,22 @@ class RecordLift(unittest.TestCase):
         self.fake(READ_BACK_BODY, lift_answer(pull=own))
         self.lifted(read_demotion(), "2026-10-12T10:00:00Z")
 
+    def test_with_pin_holds_off_a_read_back_record_lifts_with_no_pin(self) -> None:
+        own = merged_pull(5, [pin("9" * 40)], mergeCommit={"oid": "b" * 40})
+        self.fake(READ_BACK_BODY, lift_answer(pull=own))
+        self.assertTrue(read_demotion().active)
+        self.fake(READ_BACK_BODY, lift_answer(pull=own))
+        self.lifted(
+            policy.read_demotion(
+                REPO,
+                agent_identity=IDENTITY,
+                permission=HUMANS,
+                now=NOW,
+                pin_hold=False,
+            ),
+            "2026-10-12T10:00:00Z",
+        )
+
     def test_a_read_back_record_lifts_on_a_rung_pin(self) -> None:
         for rung in ("C2", "C3"):
             with self.subTest(rung):
@@ -5792,6 +5808,44 @@ class LaneConfig(unittest.TestCase):
         config = self.diff_check(["path-holds: maybe"])
         self.assertIs(config.path_holds, True)
         self.assertEqual(len(config.notes), 1)
+
+    def pin_hold(self, line: str) -> Any:
+        config_fake(
+            self, LANE_PIPELINE.replace("  diff-check:", f"{line}  diff-check:")
+        )
+        return policy.read_config_at(REPO, SHA)
+
+    def test_the_pin_hold_is_on_only_when_set_true(self) -> None:
+        for line, held, notes in (
+            ("", False, 0),
+            ("  pin-hold: false\n", False, 0),
+            ("  pin-hold: maybe\n", False, 1),
+            ("  pin-hold: true\n", True, 0),
+        ):
+            with self.subTest(line):
+                config = self.pin_hold(line)
+                self.assertIs(config.pin_hold, held)
+                self.assertEqual(len(config.notes), notes)
+
+    def test_either_side_setting_the_pin_hold_holds(self) -> None:
+        off = self.pin_hold("")
+        on = dataclasses.replace(off, pin_hold=True)
+        self.assertIs(policy.stricter_config(off, on).pin_hold, True)
+        self.assertIs(policy.stricter_config(on, off).pin_hold, True)
+        self.assertIs(policy.stricter_config(off, off).pin_hold, False)
+
+    def test_pin_holds_reads_the_default_branch_and_is_off_when_unreadable(
+        self,
+    ) -> None:
+        on = dataclasses.replace(self.pin_hold(""), pin_hold=True)
+        with mock.patch.object(policy, "_default_branch_config", return_value=on):
+            self.assertIs(policy.pin_holds(REPO), True)
+        for error in (policy.PolicyReadError("x"), policy.StopReadError("y", "z")):
+            with (
+                self.subTest(type(error).__name__),
+                mock.patch.object(policy, "_default_branch_config", side_effect=error),
+            ):
+                self.assertIs(policy.pin_holds(REPO), False)
 
     def test_an_unreadable_switch_is_on_and_a_bad_cap_is_off(self) -> None:
         config = self.diff_check(["high-path-floor: maybe"])

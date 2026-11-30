@@ -172,7 +172,8 @@ them merged autonomously (no human enqueued them, or a `--lane-login` identity m
 under which rung (the `rung=C2|C3` the lane's pin comment names at the merged head),
 reverts of those merges, the post-merge gate (the full and canary workflow runs on any later
 commit that contains the merge, the dispatch deadline and the pin read-back, read as
-`babysit-prs/scripts/babysit_postmerge.py` reads them, and the checks named by the required
+`babysit-prs/scripts/babysit_postmerge.py` reads them, the read-back only while the repository's
+`merge.pin-hold` is true (`--pin-hold true|false` overrides that read), and the checks named by the required
 `--gate-check` on the merge commit), and the missed-blocking label a human applied. No work-class
 label is read. A native auto-merge the pr-merge lane armed is credited by the pin it posted, like
 any other. An autonomous merge with no rung (no unedited lane pin at its head, a pin of the older

@@ -2992,6 +2992,7 @@ def check(
     settled: Callable[[AutoMerge], bool] | None = None,
     rejudge: Callable[[AutoMerge], bool] | None = None,
     stop_uncovered: bool = False,
+    pin_hold: bool = True,
 ) -> PostMergeVerdict:
     """Judge every auto-merge into `branch` since `merged_since`; with no
     `branch`, the repository's default branch, read once from the repos API.
@@ -3012,7 +3013,10 @@ def check(
     `stop_uncovered` raises `UncoveredMergeStop`, once the dispatch runs are
     listed and before any other run is, for a judged merge with no listed
     dispatch run created at or after it: `_judge` finds no `own` run for it, so the verdict
-    would be unreadable or need a dispatch."""
+    would be unreadable or need a dispatch.
+
+    `pin_hold` false (`merge.pin-hold` off, `policy.pin_holds`) reads no pin:
+    no merge fails or waits on the pin read-back."""
     if not agent_identity:
         return PostMergeVerdict(False, "agent-identity-unconfigured")
     if merged_since is None:
@@ -3047,7 +3051,7 @@ def check(
                 warnings.append(derived)
             elif derived is not None:
                 merges.append(derived)
-                if derived.by_identity:
+                if derived.by_identity and pin_hold:
                     if not native_auto_merge(pr, derived, identity, lane_prs_at):
                         pinned_merges.add(derived.number)
                     elif not json_object(pr.get("autoMerge")).get("nodes"):
@@ -4529,7 +4533,10 @@ def default_floor(
     _, head = policy._default_branch_head(repo)
     config = policy.newest_config_commit(repo, head)
     demotion = policy.read_demotion(
-        repo, agent_identity=identity, self_logins=self_logins
+        repo,
+        agent_identity=identity,
+        self_logins=self_logins,
+        pin_hold=policy.pin_holds(repo),
     )
     floor = policy.merged_since_floor(repo, head, demotion)
     return floor, {
@@ -4599,6 +4606,7 @@ def gate_reader(
             pinned_sha=(reader := pin_reader(repo, identity)),
             lane_merges_only=lane_merges_only,
             settled=reader.settled,
+            pin_hold=policy.pin_holds(repo),
         )
         return gate_from_report({**verdict.report(), "since": floor.isoformat()})
 
@@ -5492,6 +5500,7 @@ def main(argv: list[str] | None = None) -> int:
             settled=reader.settled,
             rejudge=anchor_needs(anchor) if anchored and out else None,
             stop_uncovered=args.stop_uncovered,
+            pin_hold=policy.pin_holds(args.repo),
         )
     except UncoveredMergeStop as stop:
         _print_json(
