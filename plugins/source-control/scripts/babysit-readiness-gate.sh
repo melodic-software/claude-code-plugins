@@ -168,12 +168,16 @@ else
   if [[ -n "$EXTRA_SELF_CSV" ]]; then
     IFS=',' read -r -a SELF_LOGINS <<<"$EXTRA_SELF_CSV"
   fi
-  if lookup="$(gh api user --jq .login 2>&1)" && personal_login="${lookup//$'\r'/}" && [[ -n "$personal_login" ]]; then
+  lookup_err="$(mktemp)"
+  if personal_login="$(gh api user --jq .login 2>"$lookup_err")" && personal_login="${personal_login//$'\r'/}" &&
+    [[ -n "$personal_login" ]]; then
     SELF_LOGINS+=("$personal_login")
-  elif [[ ${#SELF_LOGINS[@]} -eq 0 || "$lookup" != *"Resource not accessible by integration"* ]]; then
-    printf 'babysit-readiness-gate: cannot resolve self identity: the gh api user lookup returned no login (pass --self): %s\n' "$lookup" >&2
+  elif [[ ${#SELF_LOGINS[@]} -eq 0 ]] || ! grep -q 'Resource not accessible by integration' "$lookup_err"; then
+    printf 'babysit-readiness-gate: cannot resolve self identity: the gh api user lookup returned no login (pass --self): %s\n' "$(cat "$lookup_err")" >&2
+    rm -f "$lookup_err"
     unproven identity-unresolved 3
   fi
+  rm -f "$lookup_err"
 fi
 if [[ ${#SELF_LOGINS[@]} -eq 0 ]]; then
   printf 'babysit-readiness-gate: cannot resolve self identity: the gh api user lookup returned no login (pass --self or --extra-self)\n' >&2
