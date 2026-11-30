@@ -45,3 +45,6 @@ end_of_line = unset
 indent_size = unset
 insert_final_newline = unset
 trim_trailing_whitespace = unset
+
+[lib/fixtures/gh-reads/*.out]
+insert_final_newline = unset

@@ -541,7 +541,7 @@ assert_eq "upkeep: a log past 20000 lines keeps its newest 10000, then this call
 assert_eq "upkeep: the kept lines are the newest" 10002 "$(head -1 "$LOG")"
 
 REST_URL='repos/octocat/Hello-World/branches?per_page=2'
-REST_P2='repositories/1296269/branches?per_page=2&page=2'
+REST_P2='https://api.github.com/repositories/1296269/branches?per_page=2&page=2'
 # shellcheck disable=SC2016 # a GraphQL query; $endCursor is a GraphQL variable
 GQL_Q='query($endCursor:String){repository(owner:"octocat",name:"Hello-World"){refs(refPrefix:"refs/heads/",first:2,after:$endCursor){nodes{name} pageInfo{hasNextPage endCursor}}}}'
 pages() { fresh && echo pages >"$STUB/mode"; }
@@ -571,6 +571,19 @@ out=$(probe api graphql --paginate -f "query=$GQL_Q")
 assert_eq "paginate-cursor: page 2 sends the endCursor of page 1" \
   "$(printf 'api -i graphql -f query=%s\napi -i graphql -f query=%s -f endCursor=Mg' "$GQL_Q" "$GQL_Q")" "$(cat "$STUB/calls")"
 assert_eq "paginate-graphql-shape: the output equals real gh's --paginate output" "$(cat "$FIXTURES/paginate-gql.out")" "$out"
+
+pages
+out=$(probe api graphql --paginate -f "query=$GQL_Q" -F endCursor=null)
+assert_eq "paginate-cursor: a caller's starting cursor goes on page 1 and is replaced on page 2" \
+  "$(printf 'api -i graphql -f query=%s -F endCursor=null\napi -i graphql -f query=%s -f endCursor=Mg' "$GQL_Q" "$GQL_Q")" "$(cat "$STUB/calls")"
+
+pages
+NOJQ="$TEST_TMPDIR/nojq"
+mkdir -p "$NOJQ"
+for f in /usr/bin/* /bin/*; do [[ ${f##*/} == jq || -e $NOJQ/${f##*/} ]] || ln -s "$f" "$NOJQ/"; done
+out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB/bin:$NOJQ" "$BASH" "$PROBE" "$SEAM" api graphql --paginate -f "query=$GQL_Q")
+assert_eq "paginate-cursor without jq: GraphQL keeps gh's own --paginate rather than stop after page 1" \
+  "api graphql --paginate -f query=$GQL_Q" "$(cat "$STUB/calls")"
 
 pages
 probe api repos/octocat/Hello-World/branches --paginate >/dev/null

@@ -26,9 +26,9 @@ urlpool() {
 }
 
 classify() {
-  local xm='' fields=0 skip='' w d pos=()
+  local xm='' fields=0 skip='' w d c pos=()
   kind=other ep="${1:-} ${2:-}" url='' read=0 paginate=0 slurp=0 filt=0 inc=0 q='' pools='core graphql'
-  pa=(api) kp=(api)
+  pa=(api) kp=(api) pc=(api)
   if [[ ${1:-} == api ]]; then
     for w in "${@:2}"; do
       if [[ -n $skip ]]; then
@@ -40,10 +40,11 @@ classify() {
         esac
         pa+=("$w")
         [[ $skip == -[fi] ]] || kp+=("$w")
+        if [[ $skip == -f && $w == endCursor=* ]]; then unset 'pc[-1]'; else pc+=("$w"); fi
         skip=''
         continue
       fi
-      d=0
+      d=0 c=0
       case $w in
         -X | --method) skip=-X ;;
         -f | --raw-field | -F | --field) skip=-f fields=1 d=1 ;;
@@ -53,8 +54,16 @@ classify() {
         --jq=* | --template=* | -q?* | -t?* | --silent) filt=1 ;;
         --method=*) xm=${w#--method=} xm=${xm^^} ;;
         -X?*) xm=${w#-X} xm=${xm^^} ;;
-        --raw-field=* | --field=*) fields=1 d=1 && fieldq "${w#*=}" ;;
-        -f?* | -F?*) fields=1 d=1 && fieldq "${w:2}" ;;
+        --raw-field=* | --field=*)
+          fields=1 d=1
+          fieldq "${w#*=}"
+          [[ ${w#*=} == endCursor=* ]] && c=1
+          ;;
+        -f?* | -F?*)
+          fields=1 d=1
+          fieldq "${w:2}"
+          [[ ${w:2} == endCursor=* ]] && c=1
+          ;;
         --input=*) fields=1 d=1 && inputq "${w#--input=}" ;;
         --paginate) paginate=1 d=2 ;;
         --slurp) slurp=1 d=2 ;;
@@ -63,6 +72,7 @@ classify() {
         *) pos+=("$w") d=1 ;;
       esac
       ((d < 2)) && pa+=("$w")
+      ((d < 2 && ! c)) && pc+=("$w")
       ((d == 0)) && kp+=("$w")
     done
     ep=${pos[0]:-?} url=${pos[0]:-}
@@ -386,7 +396,7 @@ parse=0 paged=0
 if [[ ${1:-} == api && ${ep%%\?*} != */logs ]]; then
   if ((! paginate)); then
     parse=1
-  elif ((! filt && ! inc)); then
+  elif ((! filt && ! inc)) && { [[ $kind == rest ]] || command -v jq >/dev/null 2>&1; }; then
     parse=1 paged=1
   fi
 fi
@@ -469,9 +479,9 @@ while :; do
   mv "$tmp/b" "$tmp/p$pages"
   nx=''
   if [[ $kind == rest ]]; then
-    [[ -n $nexturl ]] && nx=$(sed -E 's#^https?://[^/]+/(api/v3/)?##' <<<"$nexturl") && cur=("${kp[@]}" "$nx") ep=$nx
+    [[ -n $nexturl ]] && nx=$nexturl && cur=("${kp[@]}" "$nx") ep=$nx
   else
-    nx=$(jq -r "$curprog" "$tmp/p$pages" 2>/dev/null) && [[ -n $nx ]] && cur=("${pa[@]}" -f "endCursor=$nx")
+    nx=$(jq -r "$curprog" "$tmp/p$pages" 2>/dev/null) && [[ -n $nx ]] && cur=("${pc[@]}" -f "endCursor=$nx")
   fi
   [[ -n $nx ]] || break
   if ((pages >= cap)); then
