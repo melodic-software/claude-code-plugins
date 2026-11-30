@@ -47,6 +47,18 @@ test("at runs: 3 a one-run drop passes and a two-run drop is a loss", () => {
   assert.equal(verdictOf(arm({ g1: 3 }), arm({ g1: 1 })), "LOSS");
 });
 
+test("a compare whose smaller arm ran under 3 times is VOID, never PASS", () => {
+  const one = judge({ before: arm({ g1: 1 }, { runs: 1 }), after: arm({ g1: 0 }, { runs: 1 }), beforeValidity: VALID, afterValidity: VALID });
+  assert.equal(one.verdict, "VOID", "runs: 1, 1/1 to 0/1");
+  assert.equal(one.cases[0].verdict, "VOID", "runs: 1 case");
+  assert.equal(verdictOf(arm({ g1: 1 }, { runs: 1 }), arm({ g1: 1 }, { runs: 1 })), "VOID", "runs: 1, no drop");
+  assert.equal(verdictOf(arm({ g1: 2 }, { runs: 2 }), arm({ g1: 1 }, { runs: 2 })), "VOID", "runs: 2, 2/2 to 1/2");
+  assert.equal(verdictOf(arm({ g1: 2 }, { runs: 2 }), arm({ g1: 2 }, { runs: 2 })), "VOID", "runs: 2, no drop");
+  assert.equal(verdictOf(arm({ g1: 5 }, { runs: 5 }), arm({ g1: 2 }, { runs: 2 })), "VOID", "runs: 5 before, 2 after");
+  assert.equal(verdictOf(arm({ g1: 3 }, { runs: 3 }), arm({ g1: 3 }, { runs: 3 })), "PASS", "runs: 3, no drop");
+  assert.equal(verdictOf(arm({ g1: 3 }, { runs: 3 }), arm({ g1: 1 }, { runs: 3 })), "LOSS", "runs: 3, 3/3 to 1/3");
+});
+
 test("a mean drop under two runs' worth spread across graders passes", () => {
   assert.equal(verdictOf(arm({ g1: 3, g2: 3 }), arm({ g1: 2, g2: 2 })), "PASS");
   assert.equal(verdictOf(arm({ g1: 3, g2: 3 }), arm({ g1: 1, g2: 1 })), "LOSS");

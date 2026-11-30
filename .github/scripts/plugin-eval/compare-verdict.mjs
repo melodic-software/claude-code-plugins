@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
  * run counts the arm with fewer runs sets it.
  */
 export const lossFloor = (beforeRuns, afterRuns) => 2 / Math.min(beforeRuns, afterRuns);
+const MIN_RUNS = 3;
 const SHA = /^[0-9a-f]{40}$/;
 const CASE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const ADVISORY = /grader ["'`]([^"'`\n]+)["'`] cannot pass with the granted tools/g;
@@ -96,6 +97,11 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
     cost += (sides.before?.cost ?? 0) + (sides.after?.cost ?? 0);
     if (!sides.before?.runs || !sides.after?.runs) {
       reasons.push(`a case ran on one arm only`);
+      cases.push({ name, verdict: "VOID", lost: [] });
+      continue;
+    }
+    if (Math.min(sides.before.runs, sides.after.runs) < MIN_RUNS) {
+      reasons.push(`a case ran fewer than ${MIN_RUNS} times on an arm, too few for the loss floor to show a loss`);
       cases.push({ name, verdict: "VOID", lost: [] });
       continue;
     }
