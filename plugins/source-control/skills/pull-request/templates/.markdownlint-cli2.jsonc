@@ -1,0 +1,7 @@
+{
+  "ignores": [
+    // reader: fill-in template whose <placeholders> are the fields a skill fills; the owner made template files recorded lint exceptions, <sub> included:
+    // https://github.com/melodic-software/standards/issues/1201
+    "evidence-comment.md"
+  ]
+}

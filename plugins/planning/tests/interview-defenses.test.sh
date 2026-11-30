@@ -194,7 +194,7 @@ pin "confirmation-gate exemption preserves STOP-on-gap" "$SKILL" \
   "its invocation confirms the rest (its STOP-on-gap rule still applies)"
 
 pin "loop.md carries the STOP-and-surface offer" "$LOOP" \
-  "STOP and surface: *\"Found gap: <X>. Want me to ask, or capture as assumption with recheck trigger?\"* Never fudge."
+  "STOP and surface: *\"Found gap: \`<X>\`. Want me to ask, or capture as assumption with recheck trigger?\"* Never fudge."
 
 pin "the register carve-out stays scoped to the absence of questions" "$SKILL" \
   "The carve-out is about the absence of questions, never about which action produced it"
@@ -382,7 +382,7 @@ pin_exact "the confirmation-gate paragraph is byte-identical to the pinned defen
 pin_exact "the fudge-prohibition bullet is byte-identical to the pinned defense" "$SKILL" \
   '- **Does not fudge gaps in `lock` mode**. If a true unknown surfaces during synthesis, STOP and surface it. Fall back to `auto` instead of guessing'
 pin_exact "loop.md's \`lock\` STOP-on-gap line is byte-identical to the pinned defense" "$LOOP" \
-  'When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, STOP and surface: *"Found gap: <X>. Want me to ask, or capture as assumption with recheck trigger?"* Never fudge.'
+  'When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, STOP and surface: *"Found gap: `<X>`. Want me to ask, or capture as assumption with recheck trigger?"* Never fudge.'
 
 echo
 echo "--- Case B: auto-detect auto-guard ---"

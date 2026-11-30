@@ -1,0 +1,13 @@
+{
+  "ignores": [
+    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
+    // https://code.claude.com/docs/en/plugin-evals
+    "ai-must-always-rule-hands-to-codify/prompt.md",
+    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
+    // https://code.claude.com/docs/en/plugin-evals
+    "dr-never-action-hands-to-codify/prompt.md",
+    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
+    // https://code.claude.com/docs/en/plugin-evals
+    "pp-missing-gate-hands-to-codify/prompt.md"
+  ]
+}

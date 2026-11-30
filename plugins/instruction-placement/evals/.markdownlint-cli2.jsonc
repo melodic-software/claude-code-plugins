@@ -1,0 +1,10 @@
+{
+  "ignores": [
+    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
+    // https://code.claude.com/docs/en/plugin-evals
+    "au-checkable-rule-hands-to-codify/prompt.md",
+    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
+    // https://code.claude.com/docs/en/plugin-evals
+    "ra-mechanism-finding-hands-to-codify/prompt.md"
+  ]
+}

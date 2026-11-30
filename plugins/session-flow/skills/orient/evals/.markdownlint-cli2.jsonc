@@ -1,0 +1,7 @@
+{
+  "ignores": [
+    // reader: eval fixture the agent under test reads verbatim; editing it changes the case:
+    // https://code.claude.com/docs/en/plugin-evals
+    "fixtures/**/handoffs/*.md"
+  ]
+}

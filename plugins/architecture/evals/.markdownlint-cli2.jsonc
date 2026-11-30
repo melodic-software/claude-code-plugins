@@ -1,0 +1,7 @@
+{
+  "ignores": [
+    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
+    // https://code.claude.com/docs/en/plugin-evals
+    "conventions-proposes-and-writes-nothing-without-yes/prompt.md"
+  ]
+}

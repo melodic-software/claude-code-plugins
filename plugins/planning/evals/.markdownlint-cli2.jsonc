@@ -1,0 +1,16 @@
+{
+  "ignores": [
+    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
+    // https://code.claude.com/docs/en/plugin-evals
+    "design-principle-hands-to-codify/prompt.md",
+    // reader: eval prompt the agent under test reads verbatim; wrapping its placeholders changes the case:
+    // https://code.claude.com/docs/en/plugin-evals
+    "interview-final-brief-changes-only/prompt.md",
+    // reader: eval grader the judge reads verbatim; editing it changes what the case measures:
+    // https://code.claude.com/docs/en/plugin-evals
+    "interview-final-brief-changes-only/graders/changes-only-restatement.md",
+    // reader: eval grader the judge reads verbatim; editing it changes what the case measures:
+    // https://code.claude.com/docs/en/plugin-evals
+    "interview-negative-recommendation-yes-accepts/graders/yes-accepts-recommendation.md"
+  ]
+}
