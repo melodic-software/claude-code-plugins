@@ -1771,6 +1771,22 @@ export async function main(argv, env, { api, actions, plan, readSpec: specReader
       log,
     });
   };
+  if (command === "select" && env.CLEARED_HEAD) {
+    if (!SHA.test(env.CLEARED_HEAD) || env.VERIFY_PASS_HEAD || env.VERIFY_EARLIER_FAIL_HEADS) {
+      throw new Error("CLEARED_HEAD is not a commit id, or comes with a pr-verify head");
+    }
+    if (!env.DISPATCHER_RUN_ID) {
+      throw new Error("only a dispatcher run sends a cleared head");
+    }
+    if (env.CLEARED_HEAD !== env.HEAD_SHA) {
+      log(`skip: the PR head ${env.HEAD_SHA} is not ${env.CLEARED_HEAD}, whose review cleared a thread`);
+      return 0;
+    }
+    const pull = pullFromFile(env.PULL_FILE, pr, env.HEAD_SHA);
+    output("person-opened", String(pull !== undefined && ownerPull(pull, trustedHumansFrom(env.TRUSTED_ACTORS))));
+    log(`cleared-only: head ${env.HEAD_SHA}; resolve-feedback-threads judges the threads`);
+    return 0;
+  }
   if (command === "select" && env.VERIFY_PASS_HEAD) {
     need(env, ["THREAD_FILE", "RUN_FILE"]);
     if (!SHA.test(env.VERIFY_PASS_HEAD)) {

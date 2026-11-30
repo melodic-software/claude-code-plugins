@@ -582,7 +582,24 @@ serves an adopted owner PR, posting its replies as the lanes App:
   (so asks the broker for no token) on a PR no listed person opened (the select job's
   `person-opened`) or on a round whose upstream is a relayed person's reply (the dispatch's
   `upstream-relay`), where it has no thread to resolve. A CRITICAL finding
-  and any thread a person wrote or joined stay open for the person.
+  and any thread a person wrote or joined stay open for the person, unless the finding's own lane
+  cleared it (`cleared`, [Review threads](#review-threads)).
+- Cleared: a review lane that finds at a later head that its earlier inline finding no longer
+  applies writes `cleared: <thread root link>` in its summary. The job resolves that thread when
+  the lane's newest summary comment (github-actions' own, with the lane's reviewed-head marker)
+  names the current head, read every changed file and reports `0 finding(s)`, and the thread's
+  root is that lane's bound inline comment. A cleared line anywhere else, or at another head,
+  resolves nothing. The rule runs before the person and CRITICAL rules above, so a CRITICAL
+  finding may clear, and replies from our own actors (people on the trusted-actor list, the lanes
+  App, the review bots) never block it; anyone else's reply does. It re-reads the summary and the
+  head just before the resolve, logs `resolved (cleared: <lane> lists it cleared at <head>)`, and
+  leaves open any thread whose reviewer text names a `never-clear` term. A review run that leaves
+  `pr-dispatch-feedback.yml` no round to send, on an owner PR with a thread this rule would resolve
+  (judged with the same `clearable` check and the resolved `lane-cleared`), sends an
+  `address-feedback` round with `cleared-head`. Its select step only checks the head and outputs
+  `person-opened`; `resolve-feedback-threads` runs when the select's head equals `cleared-head`,
+  and no other job does. The dispatcher and the round both run main's code (`workflow_run` and
+  `workflow_dispatch` on `refs/heads/main`).
 - No pass-only round goes to an owner PR: a person-opened PR gets no fail-note threads
   (`verify-notes.mjs`).
 
@@ -4737,6 +4754,8 @@ and `pr-dispatch-feedback.yml` read it from the base's `pr-pipeline.yaml`. Absen
 | Key | Default | Meaning |
 |---|---|---|
 | `reviewer-ids` | `[]` | Account ids of the extra review bots whose threads `address-feedback` works. |
+| `lane-cleared.resolve` | `true` | Whether `resolve-feedback-threads` resolves a thread its own review lane cleared at the current head (Resolve, Cleared, above). `false` restores the stricter rule: a cleared line resolves nothing, and a CRITICAL or person-joined thread stays for the person. |
+| `lane-cleared.never-clear` | `[token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend]` | Terms that keep a cleared thread open when any reviewer comment in it contains one, matched case-insensitively after any character that is not a letter or digit, so `GITHUB_TOKEN` matches `token`; a space in a term also matches `_` or `-`. A token or secret leak, an account compromise, billing or cost never auto-clears (owner direction: the security boundary is tokens, secrets, accounts and billing). Every other finding reason may clear. An empty list lets every reason clear. |
 
 ## Merge paths
 
