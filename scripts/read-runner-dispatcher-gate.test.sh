@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-run-activity-read.yml scripts/ci-deps/package.json
+# test-scope: .github/workflows/pr-run-activity-read.yml .github/workflows/pr-run-activity-write.yml scripts/ci-deps/package.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,8 +25,15 @@ const gate = steps.find((s) => s.id === "gate")?.with ?? {};
 say(gate["dispatcher-run-id"] === "${{ inputs.dispatcher-run-id }}", "the trigger gate receives the dispatcher-run-id input");
 say(gate["dispatcher-workflow"] === ".github/workflows/pr-unblock-dispatch.yml",
   "the gate trusts only a pr-unblock-dispatch.yml dispatcher run");
-say(gate["dispatched-workflow"] === "${{ inputs.lane == 'pr-refine' && '.github/workflows/pr-refine.yml' || '.github/workflows/pr-unblock.yml' }}",
-  "the gate admits a dispatcher-sent run only when it is pr-refine.yml for the pr-refine lane, else pr-unblock.yml");
+// Each lane named here is admitted as its own workflow file; any other lane,
+// such as work-resolve-issue, is checked against pr-unblock.yml. A bare
+// format of the lane would let every runner caller pass as its own dispatch.
+const dispatched = "${{ contains(fromJSON('[\"pr-refine\",\"pr-unblock\",\"pr-unblock-resolve-conflicts\",\"pr-unblock-address-feedback\",\"pr-unblock-review-dependency\",\"pr-unblock-fix-ci\",\"pr-unblock-sync-shared-copies\",\"pr-unblock-fix-test-scope\"]'), inputs.lane) && format('.github/workflows/{0}.yml', inputs.lane) || '.github/workflows/pr-unblock.yml' }}";
+const writeWf = YAML.parse(readFileSync(".github/workflows/pr-run-activity-write.yml", "utf8"));
+const writeGate = Object.values(writeWf.jobs).flatMap((job) => job.steps ?? []).find((s) => s.with?.["dispatched-workflow"] !== undefined)?.with ?? {};
+for (const [name, value] of [["read", gate["dispatched-workflow"]], ["write", writeGate["dispatched-workflow"]]]) {
+  say(value === dispatched, `the ${name} runner's gate admits a dispatcher-sent run only as the workflow file of one of the eight pr-refine and pr-unblock lanes, else pr-unblock.yml`);
+}
 // pr-dispatch-feedback.yml, started by workflow_run after a review lane,
 // vouches for address-feedback's model calls only: the gate gets it only with
 // the select job's feedback context, which only a review-threads call passes.

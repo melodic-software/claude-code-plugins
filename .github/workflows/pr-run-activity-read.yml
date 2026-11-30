@@ -582,7 +582,7 @@ jobs:
             && github.event.sender.login == 'github-actions[bot]'
             && inputs.dispatcher-run-id != ''
             && '.github/workflows/maintenance-reconcile-lost-runs.yml' || '' }}
-          dispatched-workflow: ${{ inputs.lane == 'pr-refine' && '.github/workflows/pr-refine.yml' || '.github/workflows/pr-unblock.yml' }}
+          dispatched-workflow: ${{ contains(fromJSON('["pr-refine","pr-unblock","pr-unblock-resolve-conflicts","pr-unblock-address-feedback","pr-unblock-review-dependency","pr-unblock-fix-ci","pr-unblock-sync-shared-copies","pr-unblock-fix-test-scope"]'), inputs.lane) && format('.github/workflows/{0}.yml', inputs.lane) || '.github/workflows/pr-unblock.yml' }}
           denied-actor-ids: ${{ inputs.issue-number != '' && !inputs.issue-verdict && vars.AUTOMATION_LANES_APP_SENDER_ID || '' }}
           bot-sender-ids: ${{ inputs.issue-verdict && format('41898282 {0}', vars.AUTOMATION_LANES_APP_SENDER_ID) || '' }}
           lanes-app-id: >-

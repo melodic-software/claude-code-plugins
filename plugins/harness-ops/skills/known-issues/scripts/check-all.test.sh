@@ -117,17 +117,17 @@ assert_contains "rate limit on row 2 → row 1 keeps its real state" "$(sed -n 2
 assert_eq "rate limit on row 2 → rows 2 and 3 are RATE_LIMITED" 2 "$(grep -c $'\tRATE_LIMITED$' "$RL2_FILE")"
 assert_contains "rate limit on row 2 → log names the row" "$(cat "$CASE_RL2/check-all-output/check-all.log")" "STOPPED: rate limited at row 2 of 3"
 
-CASE_HOLD="$TEST_TMPDIR/case-hold"
-make_case "$CASE_HOLD" $'1\texample-org/example-repo\topen\n2\texample-org/example-repo\topen\n3\texample-org/example-repo\topen\n' open
-mkdir -p "$CASE_HOLD/state/source-control"
-printf '%s test\n' "$(($(date -u +%s) + 600))" >"$CASE_HOLD/state/source-control/cooldown"
-(cd "$CASE_HOLD" && SOURCE_CONTROL_GH=reads XDG_STATE_HOME="$CASE_HOLD/state" CHECK_ALL_OUTPUT_DIR="$CASE_HOLD/check-all-output" \
-  PATH="$CASE_HOLD/path-stub:$PATH" bash "$SCRIPT") >/dev/null 2>&1
+CASE_COOL="$TEST_TMPDIR/case-cool-down"
+make_case "$CASE_COOL" $'1\texample-org/example-repo\topen\n2\texample-org/example-repo\topen\n3\texample-org/example-repo\topen\n' open
+mkdir -p "$CASE_COOL/state/source-control"
+printf '%s test\n' "$(($(date -u +%s) + 600))" >"$CASE_COOL/state/source-control/cooldown"
+(cd "$CASE_COOL" && SOURCE_CONTROL_GH=reads XDG_STATE_HOME="$CASE_COOL/state" CHECK_ALL_OUTPUT_DIR="$CASE_COOL/check-all-output" \
+  PATH="$CASE_COOL/path-stub:$PATH" bash "$SCRIPT") >/dev/null 2>&1
 RC=$?
-assert_exit "honors-hold: a held cool-down → exit 3" 3 "$RC"
-assert_eq "honors-hold: gh is called zero times" "absent" "$([[ -e "$CASE_HOLD/gh-calls" ]] && echo present || echo absent)"
-assert_eq "honors-hold: every row is RATE_LIMITED" 3 "$(grep -c $'\tRATE_LIMITED$' "$CASE_HOLD/check-all-output/check-all-results.tsv")"
-assert_contains "honors-hold: the seam's hold message reaches the log" "$(cat "$CASE_HOLD/check-all-output/check-all.log")" "gh-reads: GitHub rate limit cool-down"
+assert_exit "honors-cool-down: an active cool-down → exit 3" 3 "$RC"
+assert_eq "honors-cool-down: gh is called zero times" "absent" "$([[ -e "$CASE_COOL/gh-calls" ]] && echo present || echo absent)"
+assert_eq "honors-cool-down: every row is RATE_LIMITED" 3 "$(grep -c $'\tRATE_LIMITED$' "$CASE_COOL/check-all-output/check-all-results.tsv")"
+assert_contains "honors-cool-down: the seam's cool-down message reaches the log" "$(cat "$CASE_COOL/check-all-output/check-all.log")" "gh-reads: GitHub rate limit cool-down"
 
 CASE_B="$TEST_TMPDIR/case-b"
 make_case "$CASE_B" $'42\texample-org/example-repo\topen\n' closed

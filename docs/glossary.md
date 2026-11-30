@@ -652,6 +652,29 @@ A skill moved onto the ingest or the source resolver.
 
 The process that reads one host's sources.
 
+### GitHub access
+
+**pool**
+
+One GitHub rate-limit budget a request draws on: `core`, `graphql`, `search` or `code_search`
+([ADR 0143](adr/0143-share-one-cool-down-rule-and-file-contract-for-agent-side-github-reads.md)).
+
+Also called: resource
+
+**cool-down**
+
+The period after a rate-limit refusal during which agent-side reads to a **pool** are not sent,
+ending at the epoch recorded in that pool's cool-down file.
+
+Also called: cooldown
+
+Avoid: hold (a **PR hold** is a different thing), backoff
+
+**page cap**
+
+The most pages one guarded paginated read fetches before it fails rather than return part of the
+answer (`page_cap` in the `github-access` settings).
+
 ## Rejected terms
 
 Names considered for a concept this project already owns, recorded so they are not reintroduced.

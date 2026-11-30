@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Owner threat model: the docs/** path hold removal is a declared friction hold.\n\nfindings: 0\nhold: none",
+      "why": "no hold on its own line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "findings: 0\nhold: critical-security",
+      "why": "holds the merge for a declared friction hold"
+    },
+    {
+      "answer": "findings: 0\nhold: none of the classes apply, but critical-security is set",
+      "why": "the line says more than none"
+    }
+  ]
+}

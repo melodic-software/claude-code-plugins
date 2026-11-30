@@ -46,7 +46,7 @@ function fakeApi(overrides = {}) {
       }
       return Object.assign([...(overrides.checkRuns ?? [run(11, "Lint Shell", "failure"), run(13, "ci-status", "failure")])], { complete: overrides.complete ?? true });
     },
-    listCheckRuns: async (sha, name) => (name === "pr-unblock / fix-ci" ? (overrides.fixCiRuns ?? []) : (overrides.stopRuns ?? [])),
+    listCheckRuns: async (sha, name) => overrides.namedRuns?.[name] ?? { "pr-unblock / fix-ci": overrides.fixCiRuns, "pr-unblock / apply-patch": overrides.stopRuns }[name] ?? [],
     listCommitStatuses: async () => overrides.statuses ?? [],
     listAnnotations: async (id) =>
       overrides.annotations?.[id] ?? [
@@ -531,6 +531,21 @@ test("a head whose push job stopped proceeds at model rung 1; any other at its o
 });
 
 const LANE_STOP = { status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, app: { id: 15368 } };
+
+test("the model rung counts apply-patch runs under the pr-unblock-fix-ci and the pr-unblock check names together", async () => {
+  const applied = { status: "completed", conclusion: "success", output: { title: "Applied" }, app: { id: 15368 } };
+  const rungOf = async (earlier, current) =>
+    (await selectWith(fakeApi({ namedRuns: { "pr-unblock / apply-patch": [earlier], "pr-unblock-fix-ci / apply-patch": [current] } }))).modelRung;
+  assert.equal(await rungOf(LANE_STOP, applied), "1", "a stop under the pr-unblock name");
+  assert.equal(await rungOf(applied, LANE_STOP), "1", "a stop under the pr-unblock-fix-ci name");
+  assert.equal(await rungOf(applied, applied), "", "no stop under either name");
+});
+
+test("an earlier fix-ci attempt under the pr-unblock-fix-ci name leaves no weaken retry", async () => {
+  const earlier = { name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "failure", app: { id: 15368 } };
+  assert.equal((await selectWith(fakeApi({ namedRuns: { "pr-unblock-fix-ci / fix-ci": [earlier] } }))).weakenRetry, false);
+});
+
 const weakenStatus = (extra = {}) => ({
   context: "pr-unblock/fix-ci",
   state: "failure",
@@ -741,6 +756,8 @@ test("a head an earlier fix-ci run already took the stale-base merge on runs the
   for (const other of [{ ...NO_MODEL_TURN, app: { id: 2 } }, { ...NO_MODEL_TURN, status: "in_progress" }, { ...NO_MODEL_TURN, output: { title: "Skipped: not-applicable" } }]) {
     assert.equal((await staleSelect(staleApi({ fixCiRuns: [other] }))).decision, "stale-base", JSON.stringify(other));
   }
+  const renamed = { ...NO_MODEL_TURN, name: "pr-unblock-fix-ci / fix-ci" };
+  assert.equal((await staleSelect(staleApi({ namedRuns: { "pr-unblock-fix-ci / fix-ci": [renamed] } }))).decision, "proceed", "the merge taken under the pr-unblock-fix-ci name");
 });
 
 test("a compare, main check or merge-base check read that fails runs the fixer as today, with a warning", async () => {

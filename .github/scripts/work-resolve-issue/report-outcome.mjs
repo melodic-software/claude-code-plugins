@@ -14,7 +14,7 @@ import { markLaneHold } from "../lib/lane-hold-marker.mjs";
 import { LANES_APP_LOGIN, REFINE_MARKER } from "../lib/lane-vocabulary.mjs";
 import { personReasonLines } from "../lib/stop-reason.mjs";
 import { readRawTrustedActors } from "../lib/trusted-actors.mjs";
-import { DIFF, listedCommits, OUTSIDE_ACTOR_LABEL, trackerBindingText, UNTRUSTED_LABELS, visibleLines, wholeCommits, wholeCompare } from "../pr-merge/merge-holds.mjs";
+import { DIFF, holdSwitches, listedCommits, OUTSIDE_ACTOR_LABEL, trackerBindingText, UNTRUSTED_LABELS, visibleLines, wholeCommits, wholeCompare } from "../pr-merge/merge-holds.mjs";
 import { ATTENDED_LABEL, causeName, HOST_RUN_LABEL, leadingCode, runCode, securityWord, STOP_ROUTES, stopFault, stopReasonCode, stopRetries, stopRoute, stopWhy } from "./stop-routes.mjs";
 
 export { doneEvidence, REFINE_MARKER };
@@ -197,27 +197,27 @@ const stepList = (value) =>
     .slice(0, MAX_ITEMS)
     .map(({ activity, result }) => ({ activity: activity.slice(0, 40), result: result.slice(0, 20) }));
 
-function readDiffCheck(path) {
+function readConfig(path) {
   try {
-    return JSON.parse(readFileSync(path, "utf8"))?.merge?.["diff-check"];
+    return JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return undefined;
   }
 }
 
-function deniedPaths(diffCheck) {
-  const paths = diffCheck?.["denied-paths"];
+function deniedPaths(config) {
+  const paths = config?.merge?.["diff-check"]?.["denied-paths"];
   return Array.isArray(paths) && paths.every((glob) => typeof glob === "string") ? paths : null;
 }
 
 export function readHoldPaths(path) {
-  return deniedPaths(readDiffCheck(path));
+  return deniedPaths(readConfig(path));
 }
 
 export function heldPaths(path) {
-  const diffCheck = readDiffCheck(path);
-  const paths = deniedPaths(diffCheck);
-  return paths !== null && [undefined, null, false, "false"].includes(diffCheck?.["path-holds"]) ? [] : paths;
+  const config = readConfig(path);
+  const paths = deniedPaths(config);
+  return paths !== null && !holdSwitches(config)["merge.diff-check.path-holds"] ? [] : paths;
 }
 
 const ATTEMPT = /^[1-9][0-9]{0,4}$/;

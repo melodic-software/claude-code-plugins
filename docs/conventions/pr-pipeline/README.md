@@ -2156,12 +2156,15 @@ except six:
   `path-holds` (true holds a pull request for a changed path alone: the path floor, `denied-paths`
   and `review-path:` in the gate, enable-auto-merge's and ci-status's hold paths; absent or false
   holds none and the gate report lists each skipped hold as `risk.pathHoldsSkipped`),
-  `max-changed-files` and `max-changed-lines` (absent is no cap). Absent, unreadable or any value
-  but true turns `path-holds` off everywhere merge-holds.mjs reads it, an unreadable hold-path or
-  file list included. Two `merge` switches beside them are off when absent: `pin-hold` (true holds a
-  pull request whose lanes App pin names another head) and `verify-approval-lift` (true lets a
-  trusted approval of the head lift a pr-verify hold or FAIL); ci-status logs each hold or lift a
-  switch turned off. This repository sets
+  `max-changed-files` and `max-changed-lines` (absent is no cap). Path holds off leave an
+  unreadable hold-path or file list holding nothing too. Two `merge` switches beside them are off
+  when absent: `pin-hold` (true holds a pull request whose lanes App pin names another head) and
+  `verify-approval-lift` (true lets a trusted approval of the head lift a pr-verify hold or FAIL);
+  ci-status logs each hold or lift a switch turned off. Every gate reads these hold switches and
+  `untrusted-removal-bot-hold` by merge-holds.mjs `HOLD_SWITCHES`: only true is on and only false
+  is off, each written all lowercase, capitalized or all uppercase, quoted or not; absent,
+  unreadable or any other value takes the switch's default (true for
+  `untrusted-removal-bot-hold`, false for the rest). This repository sets
   `high-path-floor: false` (owner direction 2026-10-24) and `path-holds: false` (owner decision
   Q15, 2026-10-29, until open issues and pull requests reach zero); the non-author verifier verdict, both AI review lanes, `ci-status` and the post-merge revert breaker gate the rest. It
   leaves the rest off (owner decision,
@@ -2484,7 +2487,8 @@ a person wrote is ignored, and an edited one, or one whose edit time does not re
 disarms as an edited pin does. A pin posted after an unpin holds again. One a session armed, with
 no lanes App pin, is left armed.
 
-The pr-verify wake (`wake-pr-merge`), and the eval-release wake kept in step with it, wake pr-merge
+The pr-verify wake (`wake-pr-merge`) and the eval-release wake, through one script
+(`.github/scripts/pr-merge/wake-pr-merge.bash`), wake pr-merge
 for a lanes App pull request and for a trusted person's at its pass, the two the token broker mints
 that wake for, unless it is armed or labeled `do-not-merge`, or is a person's draft. The wake
 downloads the trusted-actor list only for a `User`'s pull request, and fails closed (warning and

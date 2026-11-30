@@ -301,6 +301,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/pr-merge/last-report.mjs", "gate"],
   [".github/scripts/pr-merge/rate-stop.bash", "gate"],
   [".github/scripts/pr-merge/retry-call.bash", "gate"],
+  [".github/scripts/pr-merge/wake-pr-merge.bash", "gate"],
   [".github/scripts/pr-merge/refire-refused.mjs", "gate"],
   [".github/scripts/pr-merge/rotation.mjs", "gate"],
   [".github/scripts/pr-merge/sweep-summary.mjs", "gate"],
@@ -456,16 +457,57 @@ export const REVIEW_FLOOR = Object.freeze(HOLD_PATH_CLASSES.filter(([, kind]) =>
 
 export const pathHold = (files, holdPaths, on = true) => pathHoldKind(files, holdPaths, on)?.reason ?? null;
 
-/** A hold switch is on only when it reads true; absent, unreadable or any other value is off. */
-export const switchOn = (value) => value === true || value === "true";
-export const pathHoldsOf = switchOn;
+/**
+ * Every pr-pipeline.yaml merge.* hold switch, with the value it takes when it
+ * is absent, unreadable or neither true nor false. babysit_merge_policy.py and
+ * merge-readiness.sh mirror this; hold-switches.test.mjs holds them to it.
+ */
+export const HOLD_SWITCHES = Object.freeze({
+  "merge.untrusted-removal-bot-hold": true,
+  "merge.pin-hold": false,
+  "merge.verify-approval-lift": false,
+  "merge.diff-check.path-holds": false,
+  "merge.diff-check.high-path-floor": false,
+});
 
-export function readPathHolds(path) {
-  try {
-    return switchOn(JSON.parse(readFileSync(path, "utf8"))?.merge?.["diff-check"]?.["path-holds"]);
-  } catch {
-    return false;
+const YAML_TRUE = new Set(["true", "True", "TRUE"]);
+const YAML_FALSE = new Set(["false", "False", "FALSE"]);
+/**
+ * A hold switch is on only when it reads true and off only when it reads false,
+ * as a boolean or as YAML's core spellings in a string. Quoted or not, the
+ * babysit and merge-guard readers see the same unquoted text.
+ */
+export const switchOn = (value, fallback = false) => {
+  if (value === true || YAML_TRUE.has(value)) {
+    return true;
   }
+  return value === false || YAML_FALSE.has(value) ? false : fallback;
+};
+
+/** Each HOLD_SWITCHES key's decided boolean in a parsed pr-pipeline.yaml. */
+export const holdSwitches = (config) =>
+  Object.fromEntries(
+    Object.entries(HOLD_SWITCHES).map(([key, fallback]) => [
+      key,
+      switchOn(key.split(".").reduce((at, part) => (at !== null && typeof at === "object" ? at[part] : undefined), config), fallback),
+    ]),
+  );
+
+export function readHoldSwitches(path) {
+  try {
+    return holdSwitches(JSON.parse(readFileSync(path, "utf8")));
+  } catch {
+    return holdSwitches(undefined);
+  }
+}
+
+export function switchesCli([configFile] = []) {
+  if (!configFile) {
+    console.error("usage: merge-holds.mjs switches <pr-pipeline-json-file>");
+    return 2;
+  }
+  console.log(JSON.stringify(readHoldSwitches(configFile)));
+  return 0;
 }
 
 export function pathHoldKind(files, holdPaths, on = true) {
@@ -1452,6 +1494,9 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
   }
   if (argv[0] === "verify-state") {
     return verifyStateCli(argv.slice(1));
+  }
+  if (argv[0] === "switches") {
+    return switchesCli(argv.slice(1));
   }
   const [number, bodyFile, discussionFile, filesFile, deniedFile, actorsFile, head, verdictsFile, linkFile, evidenceFile] = argv;
   try {
