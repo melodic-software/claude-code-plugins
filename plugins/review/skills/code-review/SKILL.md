@@ -235,7 +235,9 @@ prompt line that rates a removed or narrowed merge hold or hold path CRITICAL, w
 
 - Weakening, narrowing or removing a named friction hold is not a finding under any criterion
   here, "Loosened checks" included, and never sets `hold`. Name the removal in one summary line,
-  citing the declaration.
+  citing the declaration. For a declared friction hold only, this criterion is the single exception
+  to "Loosened checks" always applying and to "Settled points" clearing a loosened-check finding
+  only when the change is undone or a reason allows it.
 - A hold on untrusted provenance or an untrusted spec, and a hold or hold path on a file in the
   declared takeover set, is never a friction hold, whatever the declaration names: the rest of this
   skill judges it.
