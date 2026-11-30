@@ -2487,7 +2487,8 @@ a person wrote is ignored, and an edited one, or one whose edit time does not re
 disarms as an edited pin does. A pin posted after an unpin holds again. One a session armed, with
 no lanes App pin, is left armed.
 
-The pr-verify wake (`wake-pr-merge`), and the eval-release wake kept in step with it, wake pr-merge
+The pr-verify wake (`wake-pr-merge`) and the eval-release wake, through one script
+(`.github/scripts/pr-merge/wake-pr-merge.bash`), wake pr-merge
 for a lanes App pull request and for a trusted person's at its pass, the two the token broker mints
 that wake for, unless it is armed or labeled `do-not-merge`, or is a person's draft. The wake
 downloads the trusted-actor list only for a `User`'s pull request, and fails closed (warning and

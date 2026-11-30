@@ -990,6 +990,8 @@ merge:
         class: gate
       - glob: ".github/scripts/pr-merge/retry-call.bash"
         class: gate
+      - glob: ".github/scripts/pr-merge/wake-pr-merge.bash"
+        class: gate
       - glob: ".github/scripts/pr-merge/refire-refused.mjs"
         class: gate
       - glob: ".github/scripts/pr-merge/rotation.mjs"
