@@ -20,7 +20,7 @@ const seconds = (run) => (Date.parse(run.updated_at) - Date.parse(run.run_starte
 
 export function healthOf(workflow, { total_count: total, workflow_runs: runs }) {
   const row = { name: workflow.name, path: workflow.path, total_count: total, sample: runs.length };
-  if (runs.length === 0) return { ...row, gap: `no completed non-pull-request runs in the last ${WINDOW_DAYS} days` };
+  if (runs.length === 0) return { ...row, gap: `no completed runs in the last ${WINDOW_DAYS} days` };
   const byCreated = [...runs].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   const half = Math.floor(byCreated.length / 2);
   return {
@@ -44,7 +44,7 @@ export async function readHealth({ call, repository, now }) {
     rows.push(healthOf(workflow, runs));
   }
   return {
-    coverage: `sample: per workflow, its newest ${PER_PAGE} completed non-pull-request runs created since ${since}; window_used is the span of that sample, total_count the runs the window holds`,
+    coverage: `sample: per workflow, its newest ${PER_PAGE} completed runs created since ${since}; window_used is the span of that sample, total_count the runs the window holds`,
     generated_at: new Date(now).toISOString(),
     since,
     workflows: rows,

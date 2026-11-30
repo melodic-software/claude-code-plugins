@@ -43,10 +43,10 @@ test("a workflow's row holds the hand-computed metrics of the captured four-run 
 
 test("a workflow with no run in the window is a gap row, never a healthy one", () => {
   const row = healthOf(SCAN, { total_count: 0, workflow_runs: [] });
-  assert.deepEqual(row, { ...SCAN, total_count: 0, sample: 0, gap: "no completed non-pull-request runs in the last 14 days" });
+  assert.deepEqual(row, { ...SCAN, total_count: 0, sample: 0, gap: "no completed runs in the last 14 days" });
 });
 
-test("the reader lists the workflows once and reads each one's completed non-pull-request runs created in the last 14 days, never the timing endpoint", async () => {
+test("the reader lists the workflows once and reads each one's completed runs created in the last 14 days, never the timing endpoint", async () => {
   const [first] = WORKFLOWS.workflows;
   const fake = forge({ runsFor: (id) => (id === first.id ? WINDOW : { total_count: 0, workflow_runs: [] }) });
   const health = await readHealth({ call: fake.call, repository: "o/r", now: NOW });
@@ -58,7 +58,7 @@ test("the reader lists the workflows once and reads each one's completed non-pul
   assert.match(health.coverage, /^sample: /);
   assert.deepEqual(health.workflows.map((row) => [row.path, row.sample, row.gap ?? null]), [
     [first.path, 4, null],
-    ...WORKFLOWS.workflows.slice(1).map((workflow) => [workflow.path, 0, "no completed non-pull-request runs in the last 14 days"]),
+    ...WORKFLOWS.workflows.slice(1).map((workflow) => [workflow.path, 0, "no completed runs in the last 14 days"]),
   ]);
 });
 
