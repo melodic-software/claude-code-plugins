@@ -1209,7 +1209,10 @@ def _seed_repo(path, settings=None):
     return path
 
 
-def test_base_moves_enabled_plugins_out_of_project_settings(tmp_path):
+def test_base_moves_enabled_plugins_out_of_project_settings(tmp_path, monkeypatch):
+    for key in ("GIT_AUTHOR", "GIT_COMMITTER"):
+        monkeypatch.setenv(f"{key}_NAME", "eval")
+        monkeypatch.setenv(f"{key}_EMAIL", "eval@example.invalid")
     plugins = {"a@m": True, "b@m": False}
     repo = _seed_repo(tmp_path / "repo", {"enabledPlugins": plugins, "env": {"X": "1"}})
     root = tmp_path / "root"
