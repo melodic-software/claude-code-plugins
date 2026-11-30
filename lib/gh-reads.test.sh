@@ -11,7 +11,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=hook-test-helpers.sh
 source "$SCRIPT_DIR/hook-test-helpers.sh"
-unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN GH_HOST
+unset GHX_TAG GHX_ETAG GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
 export SOURCE_CONTROL_GH=reads
 
 export FIXTURES="$SCRIPT_DIR/fixtures/gh-reads"
@@ -101,8 +101,8 @@ out=$(probe api repos/acme/app/pulls/7 2>&1)
 assert_exit "reads: a REST read succeeds" 0 "$?"
 assert_eq "reads: the read goes out with -i" "api -i repos/acme/app/pulls/7" "$(cat "$STUB/calls")"
 assert_eq "reads: the caller gets the body without the headers" "$BODY" "$out"
-assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, used and reset" \
-  "probe.sh rest repos/acme/app/pulls/7 200 store core 1722 1795975242" \
+assert_eq "reads: one log line with tag, kind, endpoint, status, cache, resource, remaining and reset" \
+  "probe.sh rest repos/acme/app/pulls/7 200 store core 3278 1795975242" \
   "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9}' "$LOG")"
 assert_eq "reads: the state folder and cache entry are this account's only" \
   "$ST $ST/gh-etag" "$(find "$ST" "$ST/gh-etag" -maxdepth 0 -perm 700 | tr '\n' ' ' | sed 's/ $//')"
@@ -447,6 +447,73 @@ if [[ -r $VECTORS ]] && command -v jq >/dev/null; then
 else
   bad "vectors: $VECTORS or jq is missing"
 fi
+
+V1="$ST/gh-calls.v1.log"
+v1_field() { awk -F'\t' -v n="$1" -v c="$2" '!/^#/ && ++i == n {print $c}' "$V1"; }
+
+fresh
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "log-v1-name: the first line names the format" "#gh-calls v1" "$(head -1 "$V1")"
+assert_eq "log-columns: a v1 line has thirteen columns" 13 "$(awk -F'\t' '!/^#/ {print NF; exit}' "$V1")"
+assert_eq "log-columns: caller, kind, path, status, cache, resource, remaining, reset, used, host, tokenkey" \
+  "probe.sh rest repos/acme/app/pulls/7 200 store core 3278 1795975242 1722 github.com -" \
+  "$(awk -F'\t' '!/^#/ {print $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13; exit}' "$V1")"
+if [[ $(v1_field 1 11) =~ ^[0-9]+$ ]]; then ok "log-columns: ms is a number"; else bad "log-columns: ms is a number: got '$(v1_field 1 11)'"; fi
+assert_eq "v0-dual-write: the v0 file keeps the hub's ten columns" 10 "$(awk -F'\t' '{print NF; exit}' "$LOG")"
+assert_eq "v0-dual-write: time, caller, kind, path, status, cache, resource, remaining, reset, used" \
+  "probe.sh rest repos/acme/app/pulls/7 200 store core 3278 1795975242 1722" \
+  "$(awk -F'\t' '{print $2, $3, $4, $5, $6, $7, $8, $9, $10; exit}' "$LOG")"
+
+fresh
+mkdir -p "$ST"
+printf '2026-11-29T00:00:00Z\told-copy\trest\trepos/x\t200\t-\tcore\t1\t2\t3\n' >"$LOG"
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "mixed-copies: an older copy's line stays in the v0 file only" "1 1" \
+  "$(grep -c old-copy "$LOG") $(awk -F'\t' '!/^#/' "$V1" | wc -l | tr -d ' ')"
+
+fresh
+now=$(date -u +%s)
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+: >"$STUB/calls"
+RESET=$((now + 600)) probe api repos/acme/app/pulls/8 >/dev/null 2>&1
+: >"$STUB/calls"
+out=$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget 2>&1)
+assert_exit "budget-no-call: --budget exits 0" 0 "$?"
+assert_eq "budget-no-call: gh is not called" "" "$(cat "$STUB/calls")"
+assert_eq "budget-no-call: the last logged answer for this host and token" \
+  "core remaining=3278 reset=$((now + 600)) at=$(v1_field 2 1)" "$out"
+assert_contains "budget-per-token: another token has no logged answer" \
+  "$(GH_TOKEN=other-token XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget 2>&1)" "remaining=unknown"
+assert_contains "budget-per-token: another host has no logged answer" \
+  "$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget core --host ghe.example.com 2>&1)" "remaining=unknown (no logged answer for ghe.example.com -)"
+RESET=$((now - 5)) probe api repos/acme/app/pulls/9 >/dev/null 2>&1
+assert_contains "budget-per-token: a window already reset is unknown" \
+  "$(XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget 2>&1)" "window reset at $((now - 5))"
+RESET=$((now + 600)) GH_ENTERPRISE_TOKEN=ent-a probe api --hostname ghe.example.com repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_contains "budget-per-token: an enterprise host keys on GH_ENTERPRISE_TOKEN" \
+  "$(GH_ENTERPRISE_TOKEN=ent-b XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget core --host ghe.example.com 2>&1)" "remaining=unknown"
+assert_contains "budget-per-token: the same enterprise token finds its answer" \
+  "$(GH_ENTERPRISE_TOKEN=ent-a XDG_STATE_HOME="$STATE_HOME" PATH="$STUB_PATH" "$BASH" "$READS" --budget core --host ghe.example.com 2>&1)" "core remaining=3278"
+assert_eq "budget-no-call: no writable state folder still answers" "core remaining=unknown (no writable state folder)" \
+  "$(HOME='' XDG_STATE_HOME='' "$BASH" "$READS" --budget 2>&1)"
+XDG_STATE_HOME="$STATE_HOME" "$BASH" "$READS" --budget core extra >/dev/null 2>&1
+assert_exit "budget-no-call: a stray argument is a usage error" 2 "$?"
+
+fresh
+mkdir -p "$TEST_TMPDIR/old"
+printf '#!/usr/bin/env bash\nreads_version=1\n' >"$TEST_TMPDIR/old/gh-reads.sh"
+mkdir -p "$ST"
+printf '%s\n' "$TEST_TMPDIR/old/gh-reads.sh" >"$ST/gh-reads.path"
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "path-pointer-newest: a newer copy replaces an older one in the pointer" "$READS" "$(cat "$ST/gh-reads.path")"
+printf '#!/usr/bin/env bash\nreads_version=99\n' >"$TEST_TMPDIR/old/gh-reads.sh"
+printf '%s\n' "$TEST_TMPDIR/old/gh-reads.sh" >"$ST/gh-reads.path"
+rm -f "$ST/.upkeep"
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "path-pointer-newest: an older copy leaves a newer one in the pointer" "$TEST_TMPDIR/old/gh-reads.sh" "$(cat "$ST/gh-reads.path")"
+rm -f "$TEST_TMPDIR/old/gh-reads.sh" "$ST/.upkeep"
+probe api repos/acme/app/pulls/7 >/dev/null 2>&1
+assert_eq "path-pointer-newest: a recorded copy that is gone is replaced" "$READS" "$(cat "$ST/gh-reads.path")"
 
 fresh
 mkdir -p "$ST/gh-etag"
