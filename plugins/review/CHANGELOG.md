@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.2] - 2026-11-30
+
+### Fixed
+
+- `/review:code-review` reports a finding that breaks no stated criterion only when its failing input fails on the pull request head as it stands. A risk that would show only after some later change, such as code drifting from a convention no rule states, is not posted as a finding; the convention goes only on its `Uncovered rule:` line.
+
 ## [13.1.1] - 2026-11-30
 
 ### Fixed
