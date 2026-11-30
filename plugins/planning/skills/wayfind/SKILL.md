@@ -9,7 +9,7 @@ metadata:
   summary: Chart a too-big, foggy effort as a map of decision items worked one decision at a time
 ---
 
-**Arguments.** `[chart|work|<item link>] [topic|map] [item]`. e.g., /planning:wayfind chart <topic>, /planning:wayfind work, /planning:wayfind work <map> <item>, /planning:wayfind <item link>
+**Arguments.** `[chart|work|<item link>] [topic|map] [item]`. e.g., /planning:wayfind chart `<topic>`, /planning:wayfind work, /planning:wayfind work `<map>` `<item>`, /planning:wayfind `<item link>`
 
 ## Pre-computed context
 

@@ -95,7 +95,7 @@ needs the explicit argument as well. Resolve it highest first:
 
 1. `filing_posture` in `docs/conventions/work-items.yaml`: layer `work-items`.
 2. For one release, a `filing_posture` in this plugin's layers above (nearest-wins): layer
-   `bugs (deprecated)`, and print "filing_posture read from <file>, which is deprecated; move it
+   `bugs (deprecated)`, and print "filing_posture read from `<file>`, which is deprecated; move it
    to docs/conventions/work-items.yaml".
 3. The default, `manual-only`: layer `default`.
 

@@ -4,7 +4,7 @@ Worked detail for the migrate skill's "Check the mechanics quotes first" step.
 
 Where a shim, a nested `AGENTS.md` or a `.claude/rules/` file loads is priced by the surface table in
 [`../../../context/verified-mechanics.md`](../../../context/verified-mechanics.md), and each
-*(doc MS-<n>)* cell there rests on one sentence of a live docs page. The first command of every
+*(doc `MS-<n>`)* cell there rests on one sentence of a live docs page. The first command of every
 run, whichever argument it has, checks those sentences:
 
 ```bash
@@ -26,5 +26,5 @@ A proposed move relies on the records its destination's row of the surface table
 - **Quote the deciding sentence** of each record a move relies on, from the record's `quote`
   column, beside that move in the plan.
 - **Label what was not read.** A move that relies on an `unverified` or a drifted record is
-  labeled "unverified as of <date>", in the plan and at the apply gate. The date is the one the
+  labeled "unverified as of `<date>`", in the plan and at the apply gate. The date is the one the
   `unverified` line printed, or for a drifted record its `as_of` in the list.

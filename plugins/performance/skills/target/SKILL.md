@@ -162,7 +162,7 @@ On a re-scan after a MET result, look first for the next slow spot in the same j
   on an E3 or E4 candidate, or one this ranking says to instrument, until the named instrument has
   run.
 - No candidates yet and a whole-process sweep wanted: /performance:go-faster.
-- A check count growing with the repository: /toolchain:ratchet <the counter>.
+- A check count growing with the repository: /toolchain:ratchet `<the counter>`.
 
 ## Related
 

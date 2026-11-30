@@ -91,7 +91,7 @@ Every run, whatever the argument, starts with `"${CLAUDE_PLUGIN_ROOT}/scripts/qu
 Read [`reference/quote-check.md`](reference/quote-check.md) before running it: what it prints and
 how each result reaches the plan and the apply gate. In short: list each `drift` result at the top,
 quote the deciding sentence of each record a move relies on beside that move, and label a move
-relying on an `unverified` or drifted record "unverified as of <date>" in the plan and at the apply gate.
+relying on an `unverified` or drifted record "unverified as of `<date>`" in the plan and at the apply gate.
 
 ## Plan first
 

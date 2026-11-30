@@ -2284,8 +2284,8 @@ guide reverses it; the Sonnet 5 and Opus 4.8 literalism sections corroborate the
   downgraded. Not flagged: a document *about* the pattern, on the same audience test I8-b
   applies. This row is the canonical instance.
 - **Remediate:** for arm 1, normal conditional phrasing: "Use this tool when …". For arm 2, replace
-  the blanket default with the condition it was standing in for: "Use [tool] when <the condition
-  the default stood in for>." Verify per Deletion tiers (a consequential removal needs a
+  the blanket default with the condition it was standing in for: "Use [tool] when `<the condition
+  the default stood in for>`." Verify per Deletion tiers (a consequential removal needs a
   closed watch, an editorial one does not); watch for overtriggering receding, not just continued
   triggering.
 - **Source:** prompting best practices, "Tool usage" (dialing back aggressive trigger language, with

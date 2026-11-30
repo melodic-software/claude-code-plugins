@@ -39,7 +39,7 @@ discovers and deliberates only: execution always flows through the repo's normal
 Parse `$ARGUMENTS` and the invoking prompt for four independent narrowings; each defaults open:
 
 - **Target scope.** Bare invocation scans the whole repo across every dimension below. A targeted
-  ask, "improve <feature>", "improve <path>", "improve <concept>", narrows the scan: map the
+  ask, "improve `<feature>`", "improve `<path>`", "improve `<concept>`", narrows the scan: map the
   named feature/path/concept to its concrete surfaces (files, workflows, config, ops touchpoints)
   before gathering evidence, and gather evidence for those surfaces only. A concept with no
   resolvable surface is itself a finding (likely instrument-first, below).

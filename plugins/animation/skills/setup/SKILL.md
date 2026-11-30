@@ -44,7 +44,7 @@ Do not install anything, and do not change the `playwright_core` option.
 
 ## Next
 
-/animation:rotoscope <clip> <work dir>
+/animation:rotoscope `<clip>` `<work dir>`
 
 ## Gotchas
 

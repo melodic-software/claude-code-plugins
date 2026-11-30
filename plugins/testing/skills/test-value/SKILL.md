@@ -133,7 +133,7 @@ https://jestjs.io/docs/snapshot-testing.
 ## Next
 
 - The suite needs checking for the shapes in the taxonomy below: /testing:audit.
-- A folder of low-value tests needs rewriting or pruning: /testing:cleanup <folder>.
+- A folder of low-value tests needs rewriting or pruning: /testing:cleanup `<folder>`.
 
 ## Related
 

@@ -62,7 +62,7 @@ paths this skill names, with the `Read` tool; never Glob or Grep the plugin dire
      mod is running in this session. Absent → INFO "mods off in this session, or the status tool
      was refused by policy" (a refused registration leaves one debug-log line, "context-usage: the
      status tool could not register").
-   - Run `claude --version`. Older than 2.1.287 → FAIL "mods off: Claude Code <version> is older
+   - Run `claude --version`. Older than 2.1.287 → FAIL "mods off: Claude Code `<version>` is older
      than the 2.1.287 floor; older builds are unsupported". Remediation: update Claude Code.
    - A separate `claude plugin test` process never sees this session's settings (a
      `disableAllHooks` in this session's settings, `--bare`, worker crashes), so it may only say

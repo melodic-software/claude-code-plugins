@@ -89,7 +89,7 @@ or the preview file sent with a file-sending tool when one exists.
 
 ## Next
 
-/pixel-art:animate <the same spec> to give the sprite movement cycles.
+/pixel-art:animate `<the same spec>` to give the sprite movement cycles.
 
 ## Gotchas
 

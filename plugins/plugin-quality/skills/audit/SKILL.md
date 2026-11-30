@@ -233,7 +233,7 @@ The `auditor` returns: grounded findings (each with evidence + doc citation), bl
 the audit framing missed), candidate remediations ordered cheapest → most ambitious, and doc-worthy
 gotchas (usage-evidence lessons graded general vs situational; general = candidate doc additions). Every doc
 citation states the retrieval channel it came over (rung-1 `fetch-docs.sh` read (cached, validated
-<time>), or rung-2 `WebFetch`) plus a byte count or line number; a finding whose
+`<time>`), or rung-2 `WebFetch`) plus a byte count or line number; a finding whose
 citation omits **either** field is recorded as **unverified**, however confidently worded. "rung-1
 `fetch-docs.sh` read (cached, validated `<time>`), `<url>`" with no count and no line is a
 half-citation, not a grounded one.

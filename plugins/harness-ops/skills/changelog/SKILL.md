@@ -9,7 +9,7 @@ metadata:
   summary: Ingest a Claude Code release changelog and integrate its changes into the repo
 ---
 
-**Arguments.** `<fetch|diff|status|apply> [--ci] [vA..vB|vX|text]`. Full form: <action> [--ci] [vA..vB|vX|text]. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only
+**Arguments.** `<fetch|diff|status|apply> [--ci] [vA..vB|vX|text]`. Full form: `<action> [--ci] [vA..vB|vX|text]`. Actions: fetch (default on passive mention), diff, status, apply (explicit only). `--ci` applies to `apply` only
 
 ## Pre-computed context
 
@@ -55,7 +55,7 @@ One line in the repository's upstream ledger for Claude Code releases (default
 the repository has been read against. `status` reads that line; with no ledger it falls back to the
 highest version named in a Conventional Commits subject of the form
 `chore(<scope>): address Claude Code v<A>..<B> changelog`, and it never reads commit bodies, because
-a body's "verified against Claude Code v<X>" is a doc's recency stamp, not an apply.
+a body's "verified against Claude Code `v<X>`" is a doc's recency stamp, not an apply.
 
 A range wider than ten releases or 300 core items exceeds the replay cap. `diff` and `apply` then
 stop and recommend a docs-conformance recheck of the components against the current docs, followed

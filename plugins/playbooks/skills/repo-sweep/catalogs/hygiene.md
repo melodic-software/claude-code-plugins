@@ -64,7 +64,7 @@ needs tracked work in the step's `Scope decisions:` instead.
 ### tidy
 
 - skill: code-tidying:tidy
-- args: <area> | <area1>,<area2>,... | all
+- args: `<area>` | `<area1>`,`<area2>`,... | all
 - applies-when: repo has source code or prose that at least one tidy focus area covers
 - checked: false
 
@@ -288,7 +288,7 @@ file path.
 ### progressive-disclosure
 
 - skill: docs-hygiene:audit-progressive-disclosure
-- args: <instruction roots>
+- args: `<instruction roots>`
 - applies-when: repo has agent-instruction markdown
 - checked: true
 
@@ -326,7 +326,7 @@ Stay on the current branch. Do not create a branch or a pull request, and do not
 ### be-concise
 
 - skill: writing:be-concise
-- args: <human-facing markdown files> edit in place
+- args: `<human-facing markdown files>` edit in place
 - applies-when: repo has human-facing markdown such as READMEs or docs
 - checked: true
 
@@ -337,7 +337,7 @@ Name each human-facing file explicitly. Never pass agent-instruction files.
 ### compress
 
 - skill: docs-hygiene:compress
-- args: audit <markdown files>
+- args: audit `<markdown files>`
 - applies-when: repo has prose markdown the be-concise step did not cover
 - checked: false
 
@@ -406,7 +406,7 @@ default changes, or `all` stops widening the file list.
 ### evals-validate
 
 - skill: evals:validate
-- args: <eval suite paths>
+- args: `<eval suite paths>`
 - applies-when: repo has plugin eval suites
 - prime: false
 - checked: true

@@ -91,7 +91,7 @@ Don't write step-by-step scripts. Give Claude the information plus flexibility t
 
 Too prescriptive:
 > Step 1: Run git log to find the commit.
-> Step 2: Run git cherry-pick <hash>.
+> Step 2: Run git cherry-pick `<hash>`.
 > Step 3: If there are conflicts, run git status to list them...
 
 Better:

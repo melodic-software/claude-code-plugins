@@ -285,9 +285,9 @@ In refresh, a placed lesson is doc drift and ships with the pass's other correct
 
 ## Next
 
-- A seeded feature needs driving with evidence: /app-control:drive <app> <feature>.
+- A seeded feature needs driving with evidence: /app-control:drive `<app>` `<feature>`.
 - Create left a send step unproven and `config/defaults.json` is now committed:
-  /app-control:drive <app> <feature>.
+  /app-control:drive `<app>` `<feature>`.
 - The app changed after the control skill was written: /app-control:map refresh.
 
 ## Related

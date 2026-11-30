@@ -65,7 +65,7 @@ the install hints `check` printed. For the packages, report the repair command `
 
 ## Next
 
-/speech:narrate <script file>
+/speech:narrate `<script file>`
 
 ## Gotchas
 

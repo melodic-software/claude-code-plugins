@@ -1414,7 +1414,7 @@ Two consumer-visible default changes (lesson format, topic-workspace location). 
   userConfig (`off`, `on-request`, `always`, `above-threshold`) tunes how
   often a quiz is offered, never whether the merge is blocked. A
   `recall <query>` action answers "what did we do
-  on <ticket>" from a retained report library first, git/tracker
+  on `<ticket>`" from a retained report library first, git/tracker
   archaeology second. Reports are keyed on repo identity and stored under
   `${CLAUDE_PLUGIN_DATA}` (or the new `report_library_dir` userConfig),
   never in the consuming repo's tree.
