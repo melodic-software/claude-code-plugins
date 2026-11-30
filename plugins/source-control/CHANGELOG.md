@@ -3,6 +3,38 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.16.2] - 2026-11-30
+
+### Changed
+
+- Shared `gh-reads.sh` synced where this plugin carries it ([#20261](https://github.com/melodic-software/claude-code-plugins/pull/20261)): internal names say cool-down instead of hold; no behavior change. A correction to the previous entry: `page_cap` takes at most six digits in every layer, environment included; only the `cooldown_*` floors apply to settings files alone.
+
+## [17.16.1] - 2026-11-30
+
+### Fixed
+
+- A `github-access` settings file may only lengthen the cool-down settings (`cooldown_default_s`, `cooldown_search_s`, `cooldown_cap_s`) past their defaults and keeps `page_cap` to six digits, so a cloned repository cannot make reads retry sooner than the defaults allow; `GHX_<KEY>` in the environment may still set any value.
+- A `log_keep_lines` larger than `log_max_lines` no longer rewrites the call log every hour without trimming it.
+- `babysit-readiness-gate.sh` given `--extra-self` judges with those logins when the `gh api user` lookup is refused as `Resource not accessible by integration`, as it is on a GitHub App installation token; any other failed lookup still reports `READINESS_UNPROVEN reason=identity-unresolved`.
+
+## [17.16.0] - 2026-11-30
+
+### Added
+
+- The GitHub read module takes its settings from the `github-access` concern: `<home>/github-access.yaml` (team), `<home>/github-access.local.yaml` (personal) and `GHX_<KEY>` in the environment, over the plugin defaults. Keys: `read_wrapper`, `bin`, `state_dir`, `cooldown_file`, `cooldown_default_s`, `cooldown_search_s`, `cooldown_cap_s`, `page_cap`, `log_max_lines`, `log_keep_lines`, `etag_max_age_min`, `etag_max_mib`. `gh-reads.sh --config` lists each value with the layer that set it. An invalid value is named and drops to the default, `read_wrapper`, `bin`, `state_dir` and `cooldown_file` name a command or a path, so only `GHX_<KEY>` in the environment sets them and a settings file in the checkout cannot, and resolved values are cached until a layer file changes.
+- `cooldown_file` points every pool's cool-down at one file in the `<until epoch> <tag>` format, so a host whose other tools write that file shares one cool-down; it applies to github.com calls on the logged-in account only, never to another host or a `GH_TOKEN`.
+- `lib/gh.sh` takes `GHX_READ_WRAPPER` as the new name of `SOURCE_CONTROL_GH`; the default stays plain `gh`.
+
+### Fixed
+
+- `babysit-readiness-gate.sh` given `--extra-self` no longer judges a PR without the user's own login when the `gh api user` lookup fails: it reports `READINESS_UNPROVEN reason=identity-unresolved` (exit 3).
+
+## [17.15.5] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
 ## [17.15.4] - 2026-11-30
 
 ### Fixed

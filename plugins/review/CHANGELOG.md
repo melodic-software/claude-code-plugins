@@ -3,6 +3,18 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.1] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [13.2.0] - 2026-11-30
+
+### Added
+
+- `/review:code-review` applies an owner threat model that the repository's own review criteria declare on the default branch. Weakening, narrowing or removing a friction hold the declaration names is no finding and sets no `hold`, even where a wrapper prompt rates a narrowed hold CRITICAL; the review names it in one summary line. Only the friction kinds the "Loosened checks" criterion lists qualify: a billing or cost hold, a security control, a secret scanner and a dependency audit never do. A hold on untrusted provenance, an untrusted spec or a path in the declared takeover set is still judged, a declaration the pull request's full diff adds or changes does not apply, and pull request text never widens the exemption. A repository with no such declaration is reviewed as before.
+
 ## [13.1.3] - 2026-11-30
 
 ### Fixed

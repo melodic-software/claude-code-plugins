@@ -1,15 +1,16 @@
 # shellcheck shell=bash
-_gh_seam_reads=''
-_gh_seam_cmd="${SOURCE_CONTROL_GH:-gh}"
+_gh_seam_reads="${BASH_SOURCE[0]%/*}"
+[[ "$_gh_seam_reads" == "${BASH_SOURCE[0]}" ]] && _gh_seam_reads=.
+_gh_seam_reads="$(cd "$_gh_seam_reads" 2>/dev/null && pwd)/gh-reads.sh"
+[[ -r "$_gh_seam_reads" ]] || _gh_seam_reads=''
+_gh_seam_cmd="${GHX_READ_WRAPPER:-${SOURCE_CONTROL_GH:-gh}}"
 if [[ "$_gh_seam_cmd" == reads ]]; then
   _gh_seam_cmd=gh
-  _gh_seam_reads="${BASH_SOURCE[0]%/*}"
-  [[ "$_gh_seam_reads" == "${BASH_SOURCE[0]}" ]] && _gh_seam_reads=.
-  _gh_seam_reads="$(cd "$_gh_seam_reads" 2>/dev/null && pwd)/gh-reads.sh"
-  [[ -r "$_gh_seam_reads" ]] || _gh_seam_reads=''
+else
+  _gh_seam_reads=''
 fi
 if [[ "$_gh_seam_cmd" != gh ]] && ! type -P "$_gh_seam_cmd" >/dev/null 2>&1; then
-  printf 'gh-reads: SOURCE_CONTROL_GH=%s is not an executable command; using gh\n' "$_gh_seam_cmd" >&2
+  printf 'gh-reads: %s=%s is not an executable command; using gh\n' "$([[ -n ${GHX_READ_WRAPPER:-} ]] && echo GHX_READ_WRAPPER || echo SOURCE_CONTROL_GH)" "$_gh_seam_cmd" >&2
   _gh_seam_cmd=gh
 fi
 if [[ "$_gh_seam_cmd" == */* && "$_gh_seam_cmd" != /* ]]; then
