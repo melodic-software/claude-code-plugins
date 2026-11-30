@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.9.1] - 2026-11-30
+
+### Fixed
+
+- The shared GitHub read module's settings files may only lengthen its cool-downs and keep `page_cap` to six digits, and a `log_keep_lines` larger than `log_max_lines` no longer leaves the call log untrimmed.
+
 ## [11.9.0] - 2026-11-30
 
 ### Added
