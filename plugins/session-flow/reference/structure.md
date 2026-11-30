@@ -439,7 +439,7 @@ re-arms it without the user re-pasting a command
   prompt verbatim on exactly the next `<L>` indented lines (`lines` never inflects);
 - `- [cron] <expression> · recurring|once · since <UTC ISO> · prompt (<L> lines):`, then the
   prompt the same way;
-- `- [monitor] <description> · since <UTC ISO> · command: \`<cmd>\``;
+- `` - [monitor] <description> · since <UTC ISO> · command: `<cmd>` ``;
 - `- [off-thread] <kind> <name>: <state read this turn> · kept because <why>` for each subagent,
   background command, peer session or lane still open, or the single line
   `- Off-thread work: none recorded.`, which lets the resumed session skip reconcile.

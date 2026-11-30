@@ -1152,6 +1152,9 @@ for dir in yq-fails yq-missing; do
   STUB_PATH="$TMP_ROOT/$dir" expect "a trust-gate change with $dir is held" 1 "::error::could not read merge.trust-path-hold-apps"
   STUB_PATH="$TMP_ROOT/$dir" STUB_CHANGED=3000 SHARED_FILES="$(jq -cn '[range(3000) | {filename: "docs/f\(.).md"}]')" \
     expect "a 3000-file list with $dir is held" 1 "::error::could not read merge.trust-path-hold-apps"
+  STUB_PATH="$TMP_ROOT/$dir" STUB_CHANGED=3000 SHARED_FILES="$(jq -cn '[range(3000) | {filename: "docs/f\(.).md"}]')" BODY="$TMP_ROOT/body.live.sh" \
+    expect "with path-holds off a 3000-file list with $dir reads no App list" 0 "'$CODE_CHECK' passed" "merge.trust-path-hold-apps"
+  if grep -qE '/commits|/activity' "$TMP_ROOT/log"; then fail "with path-holds off a 3000-file list read commits or pushes"; else ok "with path-holds off a 3000-file list reads no commit or push"; fi
 done
 BASE_CONFIG='' expect "an unreadable base config is held" 1 "::error::could not read merge.trust-path-hold-apps from pr-pipeline.yaml in the hold config (the default branch's tip at run time, or the base commit for another base)"
 printf 'merge:\n  trust-path-hold-apps: melodic-agent[bot]\n' >"$TMP_ROOT/bare-config/docs/conventions/pr-pipeline.yaml"
@@ -1231,7 +1234,7 @@ proof() { BODY="$TMP_ROOT/body.live.sh" expect "$@"; }
 RUNS_CODE="$(runs)" RUNS_SEC="$(runs)" STUB_REVIEWS='[]'
 STUB_FILES="$(files plugins/x/a.sh plugins/x/b.py)" STUB_CHANGED=2 FORMATTER_PROOF=true PROOF_HEAD=$HEAD
 proof "a proven head that changes no trust-gate path needs no review lane" 0 \
-  "The pinned formatters reproduce $HEAD from its base byte for byte, and it changes no trust-gate path" "::error::"
+  "The pinned formatters reproduce $HEAD from its base byte for byte, and path holds are off (merge.diff-check.path-holds), so no trust-gate path it changes holds it" "::error::"
 if grep -q 'repos/o/r/actions/' "$TMP_ROOT/log"; then fail "a proven head's run read the review runs"; else ok "a proven head's run reads no review run"; fi
 if grep -q '/statuses' "$TMP_ROOT/log"; then fail "a proven head's run read or wrote a commit status"; else ok "a proven head's run neither reads nor writes a commit status"; fi
 FORMATTER_PROOF='' PROOF_HEAD=''
@@ -1241,15 +1244,20 @@ proof "a proof of another head leaves the lanes to decide" 1 "'$CODE_CHECK' is m
 PROOF_HEAD=$HEAD FORMATTER_PROOF=false
 proof "no proof leaves the lanes to decide" 1 "'$CODE_CHECK' is missing" "formatter-only proof"
 FORMATTER_PROOF=true STUB_FILES="$(files plugins/x/a.sh .github/workflows/pr-require-checks.yml)"
-proof "a proven head on a trust-gate path with no approval leaves the lanes to decide" 1 \
+proof "with path-holds off a proven head on a trust-gate path needs no approval and no review lane" 0 \
+  "The pinned formatters reproduce $HEAD from its base byte for byte, and path holds are off (merge.diff-check.path-holds), so no trust-gate path it changes holds it" "::error::"
+if grep -q '/reviews' "$TMP_ROOT/log"; then fail "with path-holds off the proof read reviews"; else ok "with path-holds off the proof reads no review"; fi
+expect "with path-holds on a proven head on a trust-gate path with no approval leaves the lanes to decide" 1 \
   "::notice::the pinned formatters reproduce $HEAD, but it changes trust-gate paths: .github/workflows/pr-require-checks.yml." "lanes are not required"
 STUB_REVIEWS="$(reviews "$(review 153232337 APPROVED)")"
-proof "a listed person's approval of a proven head covers its trust-gate paths" 0 \
+expect "with path-holds on a listed person's approval of a proven head covers its trust-gate paths" 0 \
   "u153232337, a person on the trusted-actor list, approved it, which covers its trust-gate paths: .github/workflows/pr-require-checks.yml" "::error::"
 STUB_REVIEWS="$(reviews "$(review 153232337 APPROVED "${HEAD//0/f}")")"
-proof "an approval of an older head does not cover a proven head's trust-gate paths" 1 "'$CODE_CHECK' is missing" "lanes are not required"
+expect "with path-holds on an approval of an older head does not cover a proven head's trust-gate paths" 1 "'$CODE_CHECK' is missing" "lanes are not required"
 STUB_REVIEWS="$(reviews "$(review 777 APPROVED)")"
-proof "an approval by an account not a listed person does not cover them" 1 "'$CODE_CHECK' is missing" "lanes are not required"
+expect "with path-holds on an approval by an account not a listed person does not cover them" 1 "'$CODE_CHECK' is missing" "lanes are not required"
+STUB_REVIEWS='[]' STUB_FILES="$(files plugins/x/a.sh)" STUB_CHANGED=1 expect "with path-holds on a proven head that changes no trust-gate path says so" 0 \
+  "The pinned formatters reproduce $HEAD from its base byte for byte, and it changes no trust-gate path, so" "::error::"
 STUB_REVIEWS='[]' STUB_FILES="$(files plugins/x/a.sh)" STUB_CHANGED=3
 proof "a proven head whose file list GitHub cut short leaves the lanes to decide" 1 \
   "::notice::the pinned formatters reproduce $HEAD, but GitHub listed fewer files than #77 changes" "lanes are not required"

@@ -7,7 +7,7 @@ shell: bash
 allowed-tools: ["Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/preflight.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/preflight.mjs\":*)"]
 ---
 
-**Arguments.** `<watch [<url>|<n>]|<url>|queue <url>...|queue list|transcript <url>|resume <slug>>`. Full form: watch <url> [--target <repo>] [--from <h:mm:ss>] [--to <h:mm:ss>] | watch [--target <repo>] | watch <n> [--target <repo>] | <url> | queue <url> [--from <h:mm:ss>] [--to <h:mm:ss>] | queue list | transcript <url> | resume <slice-slug>
+**Arguments.** `<watch [<url>|<n>]|<url>|queue <url>...|queue list|transcript <url>|resume <slug>>`. Full form: `watch <url> [--target <repo>] [--from <h:mm:ss>] [--to <h:mm:ss>] | watch [--target <repo>] | watch <n> [--target <repo>] | <url> | queue <url> [--from <h:mm:ss>] [--to <h:mm:ss>] | queue list | transcript <url> | resume <slice-slug>`
 
 ## Pre-computed context
 

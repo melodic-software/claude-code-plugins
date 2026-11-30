@@ -192,7 +192,7 @@ unavailable because the explainer-video plugin is not enabled. Never install it.
 
 ## Next
 
-- The reader wants to learn the topic over several sessions: /education:teach topic <subject>.
+- The reader wants to learn the topic over several sessions: /education:teach topic `<subject>`.
 - The topic was a completed change the reader must understand: /education:quiz-me.
 
 ## Related

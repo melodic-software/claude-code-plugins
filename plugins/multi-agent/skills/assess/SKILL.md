@@ -90,7 +90,7 @@ shape: <sections|race (<selection rule>)|mixed>
 
 ## Next
 
-- workflow: /multi-agent:route all session=<alias>.
+- workflow: /multi-agent:route all `session=<alias>`.
 - subagent or single: /session-flow:orchestrate.
 
 ## Gotchas

@@ -33,7 +33,7 @@ actionable context exists.
 | `clean <text>` | Review user's existing prompt, flag pitfalls, propose rewrite | [context/troubleshoot.md](context/troubleshoot.md) + [context/style.md](context/style.md) |
 | `research <topic>` | **On-the-fly external research**. Artist sonic profiles, current trends, niche genres, specific reference songs (BPM/key/instrumentation). Translates findings into Suno descriptors. | [context/research-recipes.md](context/research-recipes.md) |
 | `tags` | Show the full tag taxonomy (structural, vocal, instrument, mood, ending) | [context/lyrics.md](context/lyrics.md) |
-| `genre <name>` | Genre handler. 4 modes: load template (12 built-ins), research a niche genre, suggest genres for a vibe, or show a genre family tree | [templates/<name>.md](templates/) + [context/genre-taxonomy.md](context/genre-taxonomy.md) |
+| `genre <name>` | Genre handler. 4 modes: load template (12 built-ins), research a niche genre, suggest genres for a vibe, or show a genre family tree | [`templates/<name>.md`](templates/) + [context/genre-taxonomy.md](context/genre-taxonomy.md) |
 | `troubleshoot <symptom>` | Diagnose a specific failure (hallucinated lyrics, BPM ignored, vocal artifacts, exclusions failing, a section absorbed / missing, choppy over-paused delivery) | [context/troubleshoot.md](context/troubleshoot.md) |
 | `tips` | Community-validated lyric-side performance tricks (caps, vowel stretch, ellipses, parentheticals). MEDIUM confidence | [context/tips.md](context/tips.md) |
 | `power-tips` | Power-user techniques (tag order, genre fusion anchor/accent, stem-loop refinement, two-pass vocal isolation, persona-as-draft, punctuation cadence, describe-this-song, Custom Model tricks). **Confidence is per section, not per file**: genre fusion anchor/accent sits between LOW-MEDIUM and MEDIUM (three guides, one corroborating Reddit post. Corroboration, not consensus); tag-order front-loading is LOW-MEDIUM on one Reddit post, **for terse comma-separated prompts only** and unverified for the v5.5 conversational style this skill targets; middle-tag softening and bare-position weighting stay unsourced | [context/power-tips.md](context/power-tips.md) |
@@ -204,7 +204,7 @@ syntax example.
 **`genre <name>`**. Detect the mode from the arguments:
 
 1. **Template mode**. `<name>` matches one of the 12 built-in templates (pop, rock, hip-hop, trap,
-   edm, jazz, classical, folk, metal, ambient, lofi, rnb): read [templates/<name>.md](templates/)
+   edm, jazz, classical, folk, metal, ambient, lofi, rnb): read [`templates/<name>.md`](templates/)
    and present it.
 2. **Research mode**. `<name>` is a real genre with no template (e.g., `dungeon synth`,
    `witch house`, `gqom`, `phonk`, `slowcore`, `vaporwave`, `nu-disco`):

@@ -832,6 +832,7 @@ class PipelineConfig:
     high_path_floor: bool = False
     floor_paths: FloorRows = ()
     path_holds: bool = False
+    pin_hold: bool = False
     max_changed_files: int | None = None
     max_in_flight: int = 1
     max_queue_ejections: int = 2
@@ -851,6 +852,8 @@ class PipelineConfig:
     issue_holds: tuple[str, ...] = ()
     issue_status: IssueStatusConfig | None = None
     baseline_file: str | None = None
+    synced_copy_apps: tuple[int, ...] = ()
+    synced_copy_branch: str | None = None
 
 
 HOLD_STATES = (
@@ -1030,6 +1033,7 @@ def read_config_at(
             ("merge.diff-check.max-changed-files", False),
             ("merge.diff-check.high-path-floor", False),
             ("merge.diff-check.path-holds", False),
+            ("merge.pin-hold", False),
             ("merge.diff-check.c2-contradictions", False),
             ("merge.diff-check.denied-paths", True),
             ("merge.report-only", False),
@@ -1051,6 +1055,8 @@ def read_config_at(
             ("red-main.confirm-wait-minutes", False),
             ("merge.lane-prs", False),
             ("merge.baseline-file", False),
+            ("merge.synced-copy.apps", True),
+            ("merge.synced-copy.branch", False),
             (ISSUE_HOLDS_KEY, True),
         ],
     )
@@ -1092,6 +1098,7 @@ def read_config_at(
 
     high_path_floor = switch("merge.diff-check.high-path-floor")
     path_holds = switch("merge.diff-check.path-holds")
+    pin_hold = switch("merge.pin-hold")
     if scalar("merge.diff-check.c2-contradictions") not in (None, "false"):
         notes.append(
             "merge.diff-check.c2-contradictions is retired and has no effect:"
@@ -1204,6 +1211,9 @@ def read_config_at(
     self_merging = app_ids(
         "adoption.self-merging-apps", "every App gets its reasons comment"
     )
+    synced_apps = app_ids(
+        "merge.synced-copy.apps", "no App's pull request skips pr-verify"
+    )
     quarantine_days = bounded(
         "merge.quarantine-days",
         r"[1-9][0-9]?",
@@ -1239,6 +1249,7 @@ def read_config_at(
         high_path_floor=high_path_floor,
         floor_paths=floor_paths,
         path_holds=path_holds,
+        pin_hold=pin_hold,
         max_changed_files=int(files) if files else None,
         max_in_flight=int(in_flight_cap) if in_flight_cap else 1,
         max_queue_ejections=int(ejections) if ejections else 2,
@@ -1263,6 +1274,8 @@ def read_config_at(
         issue_holds=tuple(values[ISSUE_HOLDS_KEY]),
         issue_status=issue_status,
         baseline_file=scalar("merge.baseline-file") or None,
+        synced_copy_apps=synced_apps,
+        synced_copy_branch=scalar("merge.synced-copy.branch") or None,
     )
 
 
@@ -1321,6 +1334,7 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         high_path_floor=base.high_path_floor or main.high_path_floor,
         floor_paths=_union(base.floor_paths, main.floor_paths),
         path_holds=base.path_holds or main.path_holds,
+        pin_hold=base.pin_hold or main.pin_hold,
         max_changed_files=_cap(base.max_changed_files, main.max_changed_files),
         max_queue_ejections=min(base.max_queue_ejections, main.max_queue_ejections),
         queue_ejection_infra_causes=tuple(
@@ -1345,6 +1359,12 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
         issue_status=main.issue_status or base.issue_status,
         baseline_file=base.baseline_file
         if base.baseline_file == main.baseline_file
+        else None,
+        synced_copy_apps=tuple(
+            a for a in base.synced_copy_apps if a in main.synced_copy_apps
+        ),
+        synced_copy_branch=base.synced_copy_branch
+        if base.synced_copy_branch == main.synced_copy_branch
         else None,
     )
 
@@ -1418,6 +1438,7 @@ def _cached_config(value: Any) -> PipelineConfig | None:
                     c.require_verifier_verdict,
                     c.high_path_floor,
                     c.path_holds,
+                    c.pin_hold,
                 )
             )
             and c.dependabot_mode in DEPENDABOT_MODES
@@ -1533,6 +1554,17 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
     run_cache.put(DEFAULT_BRANCH_CONFIG_SECTION, repo, asdict(config))
     run_cache.put(MAX_IN_FLIGHT_SECTION, repo, config.max_in_flight)
     return config
+
+
+def pin_holds(repo: str) -> bool:
+    """`merge.pin-hold` at the default branch head, the one reader every pin
+    read-back follows (`babysit_postmerge.check`, `read_demotion`, the
+    promotion-evidence publisher's `pinHoldOf`): absent or false is off;
+    true, another value or an unreadable config holds on a lane pin."""
+    try:
+        return _default_branch_config(repo).pin_hold
+    except (PolicyReadError, StopReadError):
+        return True
 
 
 def with_default_branch(
@@ -2020,6 +2052,14 @@ class _GreenMain:
         self.carried: dict[str, str] = {}
         self.proven: dict[str, str] = {}
         self.first_listed: datetime | None = None
+        self.pin_hold: bool | Callable[[], bool] = partial(pin_holds, f"{owner}/{name}")
+
+    def holds_pins(self) -> bool:
+        """`merge.pin-hold` for the read-back records, read once when a
+        callable stands in for it."""
+        if callable(self.pin_hold):
+            self.pin_hold = self.pin_hold()
+        return self.pin_hold
 
     def _read(self, endpoint: str) -> Any:
         """One retry for no answer (a timeout included) or a 5xx, each read a
@@ -2316,10 +2356,15 @@ def _save_recoveries(repo: str, proven: Mapping[str, str]) -> None:
         print(f"demotion recoveries not written: {type(exc).__name__}", file=sys.stderr)
 
 
-def _read_back_holds(pull: dict[str, Any], identity: str | None) -> bool:
+def _read_back_holds(
+    pull: dict[str, Any], identity: str | None, pin_hold: bool = True
+) -> bool:
     """Whether a merged pull request's read-back holds: the agent identity's
     newest pin comment, among its first 100 comments, is unedited, was
-    posted no later than the merge, and names the head that merged."""
+    posted no later than the merge, and names the head that merged. With
+    `pin_hold` false (`merge.pin-hold` off) any merged pull request reads back."""
+    if not pin_hold:
+        return bool(pull.get("merged"))
     comments = json_object(pull.get("comments"))
     if (
         not identity
@@ -2590,7 +2635,7 @@ def _lift(
         number is not None
         and own.get("number") == number
         and json_object(own.get("mergeCommit")).get("oid") == sha
-        and _read_back_holds(own, identity)
+        and _read_back_holds(own, identity, green.holds_pins())
     ):
         return Lift(created, f"pull request #{number} reads back")
     if block:
@@ -2640,7 +2685,10 @@ def _lift(
                     and actor_key(node.get("actor")) == identity.strip().casefold()
                 )
             )
-            or (signal == "read-back" and not _read_back_holds(pull, identity))
+            or (
+                signal == "read-back"
+                and not _read_back_holds(pull, identity, green.holds_pins())
+            )
         ):
             continue
         merges.append((_time(pull.get("mergedAt")), oid, pull.get("number")))
@@ -3334,6 +3382,25 @@ def baseline_only(
         and _login_key(user.get("login")) == _login_key(agent_identity)
         and paths is not None
         and list(paths) == [baseline_file]
+    )
+
+
+def synced_copy(pr: Mapping[str, Any], apps: Sequence[int], branch: str | None) -> bool:
+    """Whether the REST pull request `pr` is `merge.synced-copy`'s: a Bot the
+    `apps` list names, from its `branch` in this repository, which the
+    managed-files guard holds to the standards sync manifest (merge-holds.mjs
+    syncedCopy, which test_merge_holds_sync.py keeps equal)."""
+    user = json_object(pr.get("user"))
+    head = json_object(pr.get("head"))
+    head_repo = json_object(head.get("repo")).get("full_name")
+    base_repo = json_object(json_object(pr.get("base")).get("repo")).get("full_name")
+    return bool(
+        user.get("type") == "Bot"
+        and user.get("id") in apps
+        and branch
+        and head.get("ref") == branch
+        and isinstance(head_repo, str)
+        and head_repo == base_repo
     )
 
 

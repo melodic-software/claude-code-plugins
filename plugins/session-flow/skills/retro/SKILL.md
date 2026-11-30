@@ -233,11 +233,11 @@ writing it into a brief: a `${…}` token in a spoke reaches the Bash tool unsub
 ## Next
 
 - A finding to turn into a check or an instruction line, a reviewer miss included:
-  /corrections:codify "<the mistake>".
+  /corrections:codify "`<the mistake>`".
 - Check whether what this retro found recurs across every session on the machine, or see the score
   history with delivery metrics: /session-flow:audit-sessions sweep, or
   /session-flow:audit-sessions trends.
-- Every stored session for one work item: /session-flow:audit-sessions ticket --pattern '<regex>'.
+- Every stored session for one work item: /session-flow:audit-sessions ticket --pattern '`<regex>`'.
   Session mode calls it when given `--pattern` ([context/session.md](context/session.md), "Ticket section").
 - The retro found a skill the session missed: /session-flow:recommend-skills.
 

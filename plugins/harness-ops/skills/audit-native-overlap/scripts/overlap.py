@@ -847,6 +847,43 @@ def _escape_cell(text: str) -> str:
     return _CELL_SPECIALS.sub(r"\\\1", _CELL_BREAKS.sub(" ", str(text))).strip()
 
 
+# A `<name>` placeholder and the non-space text joined to it; an autolink such
+# as <https://example.com> and an HTML comment are left alone.
+_NAME = r"<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>)[^\s<>!][^<>]*>"
+_PLACEHOLDER = re.compile(rf"(?:[^\s<]|{_NAME})*{_NAME}(?:[^\s<]|{_NAME})*")
+_CODE_SPAN = re.compile(r"(`[^`]*`)")
+_PAIRS = {"(": ")", "[": "]"}
+_CLOSERS = {")": "(", "]": "["}
+
+
+def _wrap_placeholder(match: re.Match[str]) -> str:
+    token, head, tail = match.group(0), "", ""
+    while True:
+        last, first = token[-1], token[0]
+        if last in ".,;:" or (
+            last in _CLOSERS and token.count(last) > token.count(_CLOSERS[last])
+        ):
+            token, tail = token[:-1], last + tail
+        elif first in _PAIRS and (
+            last == _PAIRS[first] or token.count(first) > token.count(_PAIRS[first])
+        ):
+            if last == _PAIRS[first]:
+                token, tail = token[:-1], last + tail
+            token, head = token[1:], head + first
+        else:
+            return f"{head}`{token}`{tail}"
+
+
+def _code_span_placeholders(text: str) -> str:
+    """Put each `<name>` placeholder outside a code span into one, since markdown
+    reads it bare as an HTML tag; trailing punctuation and enclosing or
+    unbalanced brackets stay outside the span."""
+    return "".join(
+        part if i % 2 else _PLACEHOLDER.sub(_wrap_placeholder, part)
+        for i, part in enumerate(_CODE_SPAN.split(str(text)))
+    )
+
+
 def _tally(values: Iterable[str]) -> str:
     return ", ".join(f"{k} {v}" for k, v in sorted(Counter(values).items())) or "none"
 
@@ -898,7 +935,10 @@ def render_block(
             lines.append(f"### `{native['name']}` → `{target}`")
             lines.append("")
             markers = ", ".join(native.get("markers") or []) or "none"
-            lines.append(f"- **Verdict:** `{row['verdict']}`: {row['reason']}")
+            lines.append(
+                f"- **Verdict:** `{row['verdict']}`: "
+                f"{_code_span_placeholders(row['reason'])}"
+            )
             lines.append(f"- **Integration:** `{row['integration']}`")
             lines.append(
                 f"- **Native surface:** `{native['name']}` ({noun}; markers: {markers})"
@@ -906,7 +946,9 @@ def render_block(
             lines.append(f"- **Our component:** `{target}` ({component['kind']})")
             lines.append("- **Evidence:**")
             for item in row["evidence"]:
-                if VERBATIM_LINE_RE.fullmatch(item):
+                verbatim = VERBATIM_LINE_RE.fullmatch(item)
+                item = _code_span_placeholders(item)
+                if verbatim:
                     item = "\n".join(
                         f"{part}{VERBATIM_MARKER}" if "—" in part else part
                         for part in item.split("\n")
@@ -914,12 +956,13 @@ def render_block(
                 lines.append(f"  - {item}")
             observation = row["observation"]
             lines.append(
-                f"- **Observation:** {observation['class']}: {observation['detail']} "
+                f"- **Observation:** {observation['class']}: "
+                f"{_code_span_placeholders(observation['detail'])} "
                 f"({observation['date']})"
             )
             recheck = row["recheck"]
             lines.append(
-                f"- **Recheck trigger:** {recheck['trigger']} "
+                f"- **Recheck trigger:** {_code_span_placeholders(recheck['trigger'])} "
                 f"(verified {recheck['verified']})"
             )
             baked = row["baked"]

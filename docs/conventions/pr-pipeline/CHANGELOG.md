@@ -1,5 +1,30 @@
 # Changelog for the PR pipeline convention
 
+## [14.15.1] - 2026-11-30
+
+### Changed
+
+- Every pr-unblock workflow dispatch goes through `sendDispatch` in `dispatch-record.mjs`, which owns the ref, the run-id check, the dispatch log line and the connection-lost retry. A dispatch whose connection broke (`ECONNRESET` or `UND_ERR_SOCKET`) before any answer is sent once more, unless the caller lists a run it already started; before, only the address-feedback round retried. The cleared-thread and stop-clear address-feedback dispatches now check for an unfinished run of that activity on the pull request first. The `fix-marker` dispatch in `refine-event-dispatch.mjs` uses it in place of its own copy. Their `dispatched` log lines now put the upstream run after the `workflow_run_id`.
+
+## [14.15.0] - 2026-11-30
+
+### Added
+
+- merge standards-sync pull requests on ci-status alone
+
+## [14.14.0] - 2026-11-30
+
+### Added
+
+- `lanes.<id>.scans` lists a lane's scan entries, each a source `label`, a `max-open` cap and a one-line `select` rule. `maintenance-scan-architecture` reads it: its one `/improvement:find` run now files `source: improvement-find` candidates from every scan dimension beside the verified `Strong` architecture candidates under `source: architecture-improve`, each entry capped at 5. Its gate counts each entry's open issues and stops `at-cap` only when no entry has room, the prompt offers only the entries with room, and each returned item names its entry's label. `File Findings` caps, dedupes and checks the label per entry, so a missing label stops only its own entry; the security-term drop and the trusted-shape drop still apply to every item. The lane block no longer sets a lane-level `max-open` or `open-label`.
+
+## [14.13.1] - 2026-11-30
+
+### Changed
+
+- `merge.pin-hold` and `merge.verify-approval-lift`, both off by default: ci-status and the merge queue's early check hold no pull request on the lanes App pin, and a trusted approval of the head lifts no pr-verify hold or FAIL, until the switch is true. ci-status logs each hold or lift a switch turned off.
+- `merge.diff-check.path-holds` absent, unreadable or any value but true is off everywhere merge-holds.mjs reads it, an unreadable hold-path or file list included. enable-auto-merge still refuses to arm a pull request whose file list did not read, since the cost hold reads that list.
+
 ## [14.13.0] - 2026-11-30
 
 ### Changed
@@ -5046,7 +5071,7 @@
 
 ### Fixed
 
-- ci-status fails a ready pull request whose review lane the kill switch stopped (`CLAUDE_LANES_DISABLED`, `CLAUDE_LANES_REPO_DISABLED`, or a lane's own `CLAUDE_REVIEW_DISABLED` or `CLAUDE_SECURITY_REVIEW_DISABLED`), naming the lane: "did not run on <head> (<run>): a kill switch was on when it started. Once it is off, re-run all jobs of <run>; ci-status re-runs when it finishes." Before, a stopped lane passed, so a head pushed while the switch was on could merge with no review. The kill switch pauses review and never waives it; the admin bypass stays the break-glass.
+- ci-status fails a ready pull request whose review lane the kill switch stopped (`CLAUDE_LANES_DISABLED`, `CLAUDE_LANES_REPO_DISABLED`, or a lane's own `CLAUDE_REVIEW_DISABLED` or `CLAUDE_SECURITY_REVIEW_DISABLED`), naming the lane: "did not run on `<head>` (`<run>`): a kill switch was on when it started. Once it is off, re-run all jobs of `<run>`; ci-status re-runs when it finishes." Before, a stopped lane passed, so a head pushed while the switch was on could merge with no review. The kill switch pauses review and never waives it; the admin bypass stays the break-glass.
 - ci-status reads only review runs from this repository's head. A fork's run on the same commit, even the newest, no longer decides a lane, and a pull request whose head is a fork fails as a fork before any run is read.
 
 ## [5.4.0] - 2026-10-24
@@ -6404,7 +6429,7 @@
   verified commit, and `issue.json` gains `resume`; a resumed run that reports `done` with no commit
   of its own opens no PR: the runner checks only the run's own branch, so it goes to a person naming
   the resumed branch. A run that exits non-zero on a funding stop
-  (`api_error_status` 400 with "regain access on <date>", or 401) leaves a `funding` marker, keeps
+  (`api_error_status` 400 with "regain access on `<date>`", or 401) leaves a `funding` marker, keeps
   `agent-ready`, counts toward `limits.limit-stops-per-issue` (not `turn-cap-restarts`), and work-unblock restarts it after
   the date; `lane.json` gains `failed`, `api-error-status` and `error-text`
   ([README, Models](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#models); [pr-run-activity.md, Issue mode](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/pr-run-activity.md#issue-mode)).

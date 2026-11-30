@@ -59,8 +59,8 @@ JSONL report that `preview` and `apply` refuse. The gates are unchanged:
 
 Every `KEEP` row needs a specific reason: who produced the entry and what still uses it. The
 validator always fails an empty reason. It fails a reason that is only a category phrase
-("tool-managed", "OS-owned", "managed by <tool>") unless the phrase names the tool ("managed by
-<tool>") and `evidence` shows that tool still references the entry.
+("tool-managed", "OS-owned", "managed by `<tool>`") unless the phrase names the tool ("managed by
+`<tool>`") and `evidence` shows that tool still references the entry.
 
 Rows stream to `<data-root>/inventory/inventory-<stamp>.jsonl` with no entry cap, beside a `.json`
 summary (`deep-inventory-report`; status `inventory-failed` and exit 5 when the validator rejects a
@@ -147,7 +147,7 @@ and `gh search prs`, `--state open`) for the target's absolute path, and reads t
 handoff save-points in `<memory_dir>/handoffs/` for it. The skill-frontmatter belt does not apply
 inside a subagent ([SKILL.md](../SKILL.md#1-create-a-read-only-snapshot)). It returns
 `{path, reason}` pairs: `path` absolute, `reason` naming the reference ("referenced by PR #123",
-"referenced by handoff <file>"). The parent writes them as
+"referenced by handoff `<file>`"). The parent writes them as
 `{"references": [{"path": "...", "reason": "..."}]}` to `<run-dir>/in-flight-refs.json` and passes
 `--in-flight-refs`; any other field, or a relative path, fails the scan. When `gh` is unavailable or
 not authenticated, scan without the flag and say in the report that open issues and PRs were not

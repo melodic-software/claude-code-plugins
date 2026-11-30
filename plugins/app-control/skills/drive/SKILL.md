@@ -324,7 +324,7 @@ write a `values:` value to any file.
 
 ## Related
 
-- Run surfaced driving lessons for control skill: /app-control:map refresh "<lesson>".
+- Run surfaced driving lessons for control skill: /app-control:map refresh "`<lesson>`".
 
 ## Gotchas
 

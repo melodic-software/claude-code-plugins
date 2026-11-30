@@ -96,7 +96,7 @@ is `prune`; anything else asks which action.
 ## Next
 
 - A term changed or a word moved to `Avoid:` and code still uses it:
-  /docs-hygiene:rename-references <old> to <new>.
+  /docs-hygiene:rename-references `<old>` to `<new>`.
 - `audit` found prune candidates: /domain-driven-design:ubiquitous-language prune.
 - The work goes on to a plan: /planning:plan.
 

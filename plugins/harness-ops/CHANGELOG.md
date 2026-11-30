@@ -3,6 +3,18 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.8.1] - 2026-11-30
+
+### Fixed
+
+- `audit-native-overlap generate` puts bare placeholders such as `<path>` in evidence, reasons and triggers into code spans, so `docs/native-surfaces.md` shows them instead of reading them as raw HTML; the options table escapes `$`.
+
+## [11.8.0] - 2026-11-30
+
+### Added
+
+- Guarded pagination: `gh api --paginate [--slurp]` reads go one page at a time, along `Link` (REST) or `endCursor` (GraphQL), each page with its own conditional request and a cool-down check before it, and print gh's own output shape. More pages than `GHX_PAGE_CAP` (default 100) fail with nothing printed rather than part of the answer. With `--jq`, `--template` or `--silent`, gh's own `--paginate` runs behind the cool-down check and is recorded.
+
 ## [11.7.1] - 2026-11-30
 
 ### Fixed
@@ -2260,7 +2272,7 @@ Internal simplification, no behavior change.
 - `lane-launcher.sh` takes `LANES_PLUGIN_TEST_TIMEOUT_S`, a bound for `claude plugin test` alone, so the hung-plugin-test case no longer races the `claude --version` probe on a slow runner. The production bound stays 20 s.
 
 - `/harness-ops:plugins` sync no longer drops an install that moved during the run just because the CLI said it was already current. For each such id the script compares the post-run snapshot with the pre-mutation one: a different version is reported as `Moved during this run:` (a backward one also under `Downgraded:`), feeds the self-update note and the monitor reload advisory, and is split out of the divergence attribution as "moved during this run, cause unattributed". A version that cannot be read stays a no-op and shows as `Not verified:`. The digest gains `moved_during_run[]` and `noop_unverified`.
-- The self-update note reads "<plugin> moved during this run", since this plugin's install can move through a concurrent update as well as the sweep.
+- The self-update note reads "`<plugin>` moved during this run", since this plugin's install can move through a concurrent update as well as the sweep.
 - The sync spec's Concurrency section no longer calls a concurrent move indistinguishable from a no-op, and the skill's report contract and sync-context load rule account for the new row.
 
 - `/harness-ops:plugins` no longer states a marketplace clone depth or the `11 of 74` unverifiable example. The cache-content check and its context records now say the clone is shallow and re-cloned on update, that only installs recorded at a commit inside the clone can be compared, and that most installs read unverifiable after a refresh.

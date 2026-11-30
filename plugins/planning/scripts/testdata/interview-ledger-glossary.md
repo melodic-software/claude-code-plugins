@@ -44,7 +44,7 @@ Glossary lookup (round 8): docs/terms.md holds none of: digest, highlight block,
 - Q5 | answered | round 2 | Highlight block: bold headline, then labeled bullets? | yes, as recommended: bold headline, then Owner/Due/Status/Link bullets (user, round 4) problem:: P1
 - Q6 | answered | round 2 | Ship the limit with a default of 5? | yes, default 5 (user, round 4) depends:: Q4
 - Q7 | answered | round 2 | Where is the limit set? | answered-from-evidence: an account setting with a team default. Basis: docs/settings.md:40-52 depends:: Q4
-- Q8 | answered | round 3 | Empty section: say why it is empty, on two labeled lines? | yes: Nothing new: <reason>, then Next check: <when> (user, round 4) problem:: P1
+- Q8 | answered | round 3 | Empty section: say why it is empty, on two labeled lines? | yes: Nothing new: `<reason>`, then Next check: `<when>` (user, round 4) problem:: P1
 - Q9 | answered | round 3 | Blank line before each summary label? | answered-from-evidence: yes. Basis: the round 2 sample shows labels run into the line above (user, round 3)
 - Q10 | answered | round 6 (added in round 4) | Which text styles (bold, italic, monospace, quote, strikethrough, color) to use, and for what? | yes: bold the item title and the headline, nothing else; monospace for ids, quote for excerpts, no italic or strikethrough, warnings in words, color never alone (user, round 7) problem:: P1
 - Q11 | answered | round 4 | How should the item details render? | yes: a short linked label at the end of each line, full links to the tracker; no References list; labels for meeting notes and other offline sources to be reworked (user, round 12) reopened:: round 10

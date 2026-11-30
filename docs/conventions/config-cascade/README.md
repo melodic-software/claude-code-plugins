@@ -11,7 +11,7 @@ Moved to [this section](../../contracts/config-cascade/README.md#boundary-this-c
 
 Moved to [this section](../../contracts/config-cascade/README.md#the-layers).
 
-### Location of the team layer: a docs convention file, or .claude/<name>
+### Location of the team layer: a docs convention file, or `.claude/<name>`
 
 Moved to [this section](../../contracts/config-cascade/README.md#location-of-the-team-layer-a-docs-convention-file-or-claudename).
 

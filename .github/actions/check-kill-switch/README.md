@@ -161,7 +161,7 @@ and fails on one it does not know.
 
 The step always exits 0. A stopped lane is an expected outcome, not a failure. A lane reports its
 stop through `stop-notice` rather than a step of its own. `{why}` reads "the GITHUB_TOKEN budget is
-low until <reset> (epoch seconds), which stops" on a budget stop, "the lane's lanes block stops" on
+low until `<reset>` (epoch seconds), which stops" on a budget stop, "the lane's lanes block stops" on
 `lane-off`, `at-cap` or `not-due`, and "the lanes kill switch stops" otherwise, so neither a budget
 nor a block stop is read as a switch. A lane keeps its own report step only where
 that step does more than print: pr-verify's fails the job at `Report the kill switch`, the step

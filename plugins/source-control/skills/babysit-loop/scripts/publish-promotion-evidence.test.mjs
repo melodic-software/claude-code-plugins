@@ -171,6 +171,10 @@ test("a lane-enqueued merge passes only when its unedited lane pin names headRef
   }
   const mismatch = withComments([pinComment(shaOf(0xbad), "C2")]);
   assert.deepEqual([gateOf(mismatch).total, mismatch.events], [0, gateEvents("2026-09-01T00:00:00Z", ...ALL)]);
+  for (const list of [[], [pinComment(shaOf(0xbad), "C2")]]) {
+    const off = run({ pulls: pulls(), workflowRuns: verifiedEach(pulls()), comments: { 1501: list } }, { pinHold: false });
+    assert.deepEqual([off.events, off.gateFailures], [[], []], "with merge.pin-hold off no pin read-back fails");
+  }
   const fresh = [pr(1502, "2026-10-04T22:00:00Z")];
   const pending = run({ pulls: fresh, workflowRuns: verifiedEach(fresh, 30), comments: { 1502: [] } });
   assert.deepEqual([gateOf(pending).total, pending.events], [0, []]);
@@ -761,6 +765,22 @@ test("an existing events file that is not a JSON array is refused", () => {
   const out = mkdtempSync(join(base, "out-"));
   writeFileSync(join(out, "evidence.json"), "{}");
   assert.throws(() => publish(out, [A], THROUGH), /refusing.*not a JSON array/);
+});
+
+test("--pin-hold takes true or false, and with none the policy reader decides, any failure holding", () => {
+  const cli = spawnSync(process.execPath, [join(HERE, "publish-promotion-evidence.mjs"), "--repo", REPO, "--since", SINCE, "--lane-login", LANE, "--gate-check", "g", "--pin-hold", "maybe"], { encoding: "utf8" });
+  assert.equal(cli.status, 2);
+  assert.match(cli.stderr, /--pin-hold is true or false/);
+  const calls = [];
+  const reader = (status, stdout) => (cmd, args) => (calls.push([cmd, ...args]), { status, stdout });
+  assert.equal(publisher.pinHoldOf(REPO, reader(0, "true\n")), "true");
+  assert.equal(calls[0][1], "-c");
+  assert.match(calls[0][2], /babysit_merge_policy as p; print\(str\(p\.pin_holds\(sys\.argv\[2\]\)\)\.lower\(\)\)$/);
+  assert.match(calls[0][3], /babysit-prs\/scripts\/$/);
+  assert.equal(calls[0][4], REPO);
+  assert.equal(publisher.pinHoldOf(REPO, reader(0, "false\n")), "false");
+  assert.equal(publisher.pinHoldOf(REPO, reader(1, "false\n")), "true");
+  assert.equal(publisher.pinHoldOf(REPO, reader(0, "")), "true");
 });
 
 test("the CLI exits 2 on missing required arguments", () => {

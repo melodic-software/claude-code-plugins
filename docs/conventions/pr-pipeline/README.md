@@ -222,29 +222,42 @@ gates and, through the eval leg's `lane-block` input, before each eval leg's mod
 cap at `max-open: 10` open `needs-human` items, the value of `wip.held-cap`; their `open-kind:
 all` counts pull requests as well as issues, since pr-unblock puts `needs-human` on the pull
 request it escalates (`open-kind` defaults to `issues`).
-`maintenance-scan-architecture` is on, with `max-open: 5` counting
-`source: architecture-improve`; its gate step requires a cap. Its gate job passes `lane`, `done-job: Scan` and the dispatch's `force` to
-check-kill-switch, which makes the `lane-off`, `at-cap` and `not-due` stops; its own step
-(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the gate's outputs, never the API,
-and stops a run as `reads-unconfined` unless it sets `READS_CONFINED=true` (it does only while
-every model leg sets run-claude-cli's `block-outside-reads`, a test enforces that) or `no-merges`
-when nothing merged to main since the last scan; `first-scan` means no such run exists. A dispatch's `force`
-input skips only `lane-off` and `not-due`; a schedule run never reads it. The key's credit read
-and the three model legs live in `maintenance-scan-architecture-find.yml`, a `workflow_call`
-reusable the lane's `find` job calls once with the three credential secrets by name; each leg is a
-call to `maintenance-scan-architecture-find-leg.yml` that passes only its own secret. The model legs run
+`maintenance-scan-architecture` is on. It runs `/improvement:find` once and files under each entry
+of its `scans` list, each a source `label`, a `max-open` cap and a one-line `select` rule naming the
+candidates the entry takes: `source: architecture-improve` takes find's verified `Strong`
+architecture candidates, and `source: improvement-find` takes every other candidate find's
+unattended filing would file, from any scan dimension; each caps at 5, find's
+`find_open_item_cap` default. Adding or removing an entry is a config edit. Its gate job passes
+`lane`, `done-job: Scan` and the dispatch's `force` to check-kill-switch, which makes the
+`lane-off` and `not-due` stops; the block sets no lane-level `max-open`. Its own step
+(`.github/scripts/maintenance-scan-architecture/gate.mjs`) reads the entries through
+`configFromBase`, fails without one, and stops a run as `reads-unconfined` unless it sets
+`READS_CONFINED=true` (it does only while every model leg sets run-claude-cli's
+`block-outside-reads`, a test enforces that) or `no-merges` when nothing merged to main since the
+last scan, before any API read of its own. It then counts each entry's open issues on the job's
+read-only `GITHUB_TOKEN` (an entry with `max-open: 0` is not read, and one whose count fails gets
+no room) and stops `at-cap` only when no entry has room; `first-scan` means no earlier scan exists.
+A dispatch's `force` input skips only `lane-off` and `not-due`; a schedule run never reads it. The
+gate's `scans` output carries each entry's label, cap, room and rule to the model legs, whose
+prompt offers only the entries with room, and to `File Findings`. The key's credit read and the
+three model legs live in `maintenance-scan-architecture-find.yml`, a `workflow_call` reusable the
+lane's `find` job calls once with the three credential secrets by name; each leg is a call to
+`maintenance-scan-architecture-find-leg.yml` that passes only its own secret. The model legs run
 sandboxed (`sandbox: "true"`), with the Bash commands and deny rules in
 `.github/scripts/maintenance-scan-architecture/model-tools.json`, and hold no write token: they
-return the candidates find may file, sealed for the `Scan` job, which drops any naming a security
-defect or shaped like an issue another script trusts (an `Upstream drift:` title, or an HTML
-comment marker in the body). `File Findings` runs only while the lane is on, so a forced run with
-the lane off files nothing. It files on a lanes App token the broker grants the lane's one slot,
-`file-architecture-findings` (`mutate-tracker`: `issues: write`), and revokes it whatever happens;
-its `GITHUB_TOKEN` holds only `contents: read` and `id-token: write`, and no model leg holds a lane
-token. Each issue carries exactly one `source: architecture-improve` label. As the lanes App's own
-filings, they start intake and admission takes them like any own-agent filing, up to
-`own-agents.source-cap` open at once; `own-agents.hold-sources` in `admission-rules.json` lists no
-source.
+return the candidates find may file, each tagged with its entry's label, sealed for the `Scan`
+job, which drops any naming a security defect or shaped like an issue another script trusts (an
+`Upstream drift:` title, or an HTML comment marker in the body), whatever its label. `File
+Findings` runs only while the lane is on, so a forced run with the lane off files nothing. It files
+on a lanes App token the broker grants the lane's one slot, `file-architecture-findings`
+(`mutate-tracker`: `issues: write`), and revokes it whatever happens; its `GITHUB_TOKEN` holds only
+`contents: read` and `id-token: write`, and no model leg holds a lane token. Per entry it counts
+the open issues again, skips a title an issue with the label already holds, and files up to the
+room left; an item under a label no entry names is skipped. A missing label files nothing under
+that entry, never creates the label, and fails the job after the other entries file. Each issue
+carries exactly one entry's label. As the lanes App's own filings, they start intake and admission
+takes them like any own-agent filing, up to `own-agents.source-cap` open at once;
+`own-agents.hold-sources` in `admission-rules.json` lists no source.
 
 `pr-unblock`'s dispatches come from `pr-unblock-dispatch.yml`, a scripted workflow with no model
 that runs on a push to `main`, half-hourly (five minutes after the lost-run reconciler's :04 and
@@ -2685,7 +2698,9 @@ carrying a hold label` reads the queued pull request's linked issue when an auto
 pull request. The linked issue is its closing issues here, or with none, the one issue its plain
 `Refs:` lines name, by the base's `refsIssue`. The step fails when that issue carries a label
 containing `untrusted` in any ASCII case (as `babysit_merge_policy._untrusted` matches it), or had
-one removed by anyone other than a person on the base's trusted-actor list, or through an App. A
+one removed by a person off the base's trusted-actor list. A removal by a bot, or by anyone
+through an App, holds too unless the base's `merge.untrusted-removal-bot-hold` is false
+(this repository sets true); when it is false, the step logs it and holds nothing for it; a removal whose actor does not read always holds. A
 lanes App pull request that does not link exactly one issue here also fails, so dropping the link
 after arming does not skip the check, unless its files, read whole, are exactly the base's
 `merge.baseline-file` (`merge-holds.mjs` `baselineOnly`, owner decision Q152 (B)); another automation's pull
@@ -2709,6 +2724,19 @@ A removal by a non-human cannot be lifted on that issue: both readers check ever
 issue's timeline, and the timeline keeps it, so a trusted person re-adding and then removing the
 label still holds. The way out is a new issue a person files for the work, and a new pull request
 linking it.
+
+### Synced copies
+
+A pull request from an App `merge.synced-copy.apps` lists, opened from `merge.synced-copy.branch` in
+this repository, merges on `ci-status` alone. pr-verify does not judge it
+(`merge-holds.mjs` `syncedCopy`), `ci-status` requires no pr-verify pass and no review lane for it,
+and the pr-merge lane reads no verdict or risk score for it (`babysit_merge_policy.synced_copy`).
+The content was reviewed once, where it is written: the `melodic-standards-sync[bot]` App opens
+`chore/standards-sync` from `melodic-software/standards`, and the managed-files guard in the
+required Check Plugins job runs its sync mode on that pull request, failing it unless its files are
+exactly what the standards sync manifest produces at standards `main`. The pr-merge lane keeps an
+App only when the base and the default branch head both list it. Deleting the key restores every
+hold.
 
 ### Dependabot pull requests
 
@@ -3822,7 +3850,8 @@ them on every `pull_request` run, contract-only runs included:
   and an unreadable one, a commit list shorter than the PR, or a full page of pushes fails closed.
   A draft is exempt. Restoring the App hold takes three steps: list `melodic-agent[bot]` again, set
   `merge.diff-check.path-holds` true and run `scripts/sync-hold-floor.py`, because ci-status's inline hold runs only while `path-holds` is
-  true.
+  true, a 3000-file list included. The formatter-only proof stands in for both lanes on a trust-gate
+  path only with a trusted approval of the head while `path-holds` is true; false, it needs none.
 - **A stopped lane does not hold ci-status.** A `pr-unblock/*` failure status is read only by
   `enable-auto-merge.mjs`, which does not arm the head. A stop that needs a session puts
   `needs-session` on the PR, including the review round cap, an uncertain finding and a disputed

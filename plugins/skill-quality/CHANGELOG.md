@@ -2103,7 +2103,7 @@ All notable changes to the `skill-quality` plugin are documented here. Format fo
 - **Check 3 (trigger-keyword preservation), move exception.** A quoted trigger phrase
   dropped from a skill's listing text but present verbatim in a SIBLING skill's
   `description`/`when_to_use` under the same skills root now WARNs ("moved to sibling
-  skill '<name>'") instead of failing, provided the sibling did NOT already carry the
+  skill '`<name>`'") instead of failing, provided the sibling did NOT already carry the
   phrase at the base ref (a phrase it carried all along is coincidental overlap, not a
   move, and still FAILs). Rationale: the check exists to catch listing coverage loss.
   A deliberate trigger partition (a phrase relocating to a new sibling skill in the

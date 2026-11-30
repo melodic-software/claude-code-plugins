@@ -102,7 +102,7 @@ what it cost before.
 
 ## Check the mechanics quotes first
 
-Each *(doc MS-<n>)* cell of the surface table in `verified-mechanics.md` rests on one sentence of a
+Each *(doc `MS-<n>`)* cell of the surface table in `verified-mechanics.md` rests on one sentence of a
 live docs page. Before the detector runs, check that those sentences are still there:
 
 ```bash
@@ -126,7 +126,7 @@ results into the artifact and the summary:
 - **Quote the deciding sentence.** Write each record a finding relies on into its `Mechanics`
   field as `MS-<n> <result>: "<quote>"`, the quote from the record's `quote` column.
 - **Label what was not read.** A finding that relies on an `unverified` or a drifted record is
-  labeled "unverified as of <date>", in the artifact and in the summary. The date is the one the
+  labeled "unverified as of `<date>`", in the artifact and in the summary. The date is the one the
   `unverified` line printed, or for a drifted record its `as_of` in the list. The label changes no
   rank; it shows the operator which proposals rest on a stored quote alone.
 

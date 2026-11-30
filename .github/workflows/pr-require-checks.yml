@@ -4056,20 +4056,24 @@ jobs:
             [ -n "${STANDARDS_DIR:-}" ] || return 1
             printf '%s\n' "$STANDARDS_DIR/components/trusted-actors/trusted-actors.json"
           }
-          # verify_judged <verify-authors> <agent-identity> prints whether
-          # pr-verify judges the author of the pull request on stdin, by the
-          # hold config's merge-holds.mjs authorSkip, and fails when it cannot.
+          # verify_judged <verify-authors> <agent-identity> [<synced-copy-json>]
+          # prints whether pr-verify judges the pull request on stdin (true or
+          # false, by the hold config's merge-holds.mjs authorSkip), or synced
+          # when merge.synced-copy exempts it (syncedCopy), and fails when it
+          # cannot.
           verify_judged() {
             local list
             list=$(trusted_list) || return 1
             # shellcheck disable=SC2016 # JavaScript, not shell
             node --input-type=module -e 'import { readFileSync } from "node:fs";
               import { pathToFileURL } from "node:url";
-              const [authors, identity, list, module] = process.argv.slice(1);
-              const { authorSkip } = await import(pathToFileURL(module).href);
+              const [authors, identity, list, module, synced] = process.argv.slice(1);
+              const { authorSkip, syncedCopy } = await import(pathToFileURL(module).href);
               const ids = JSON.parse(readFileSync(list, "utf8")).actors.map((actor) => actor.id);
-              console.log(authorSkip(JSON.parse(readFileSync(0, "utf8")).user, authors, identity, ids) === null);' \
-              "$1" "$2" "$list" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
+              const pull = JSON.parse(readFileSync(0, "utf8"));
+              const exempt = typeof syncedCopy === "function" && syncedCopy(pull, JSON.parse(synced || "{}"));
+              console.log(exempt ? "synced" : authorSkip(pull.user, authors, identity, ids) === null);' \
+              "$1" "$2" "$list" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs" "${3:-}"
           }
           # baseline_only <user.json> <files.jsonl> <baseline-file> prints whether
           # the pull request by the author in user.json, whose files are the
@@ -5164,9 +5168,10 @@ jobs:
           # issue (babysit_merge_policy._linked_issue: the closing issues here,
           # or with none, the one issue its plain `Refs:` lines name, by the
           # base's merge-holds.mjs refsIssue) carries no label naming untrusted
-          # work, and none was ever removed other than by a person on the base's
-          # trusted-actor list, not through an App (_untrusted,
-          # _untrusted_removed_by_non_human). The lanes App's pull request
+          # work, and none was ever removed by a person off the base's
+          # trusted-actor list (_untrusted, _untrusted_removed_by_non_human;
+          # a bot's or an App's removal holds too only with the base's
+          # merge.untrusted-removal-bot-hold true). The lanes App's pull request
           # must link exactly one issue here, as _linked_issue refuses
           # otherwise, so a link dropped after arming fails; another
           # automation's (Dependabot, standards-sync, a plugin release) that
@@ -5249,6 +5254,14 @@ jobs:
             echo "::error::could not read trusted-actors.json from the standards checkout; re-run this run."
             exit 1
           fi
+          # merge.untrusted-removal-bot-hold at the base: false holds only on a
+          # person off the trusted-actor list or an actor that does not read;
+          # absent, true, any other value or an unreadable config also holds on
+          # a removal by a bot, or by anyone through an App.
+          bot_hold=$(yq '.merge."untrusted-removal-bot-hold"' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null) || bot_hold=true
+          [ "$bot_hold" = false ] || bot_hold=true
+          bot_why=
+          [ "$bot_hold" != true ] || bot_why=" or through an App"
           while read -r number names; do
             if [ "$names" = null ]; then
               held=1
@@ -5272,18 +5285,22 @@ jobs:
               exit 1
             }
             rc=0
-            jq -se --argjson humans "$humans" 'any(.[]; (.label.name // "" | ascii_downcase | contains("untrusted"))
-              and (.actor.type != "User" or .performed_via_github_app != null or (.actor.id as $id | any($humans[]; . == $id) | not)))' <<<"$events" >/dev/null || rc=$?
+            jq -se --argjson humans "$humans" --argjson bots "$bot_hold" 'any(.[]; (.label.name // "" | ascii_downcase | contains("untrusted"))
+              and (if .actor.type == null then true elif .actor.type != "User" then $bots
+                else (.actor.id as $id | any($humans[]; . == $id) | not) or (.performed_via_github_app != null and $bots) end))' <<<"$events" >/dev/null || rc=$?
             if [ "$rc" -gt 1 ]; then
               held=1
               echo "::error::the label removals on issue #$number, which #$pr links, could not be matched (jq exit $rc); a person merges it."
             elif [ "$rc" -eq 0 ]; then
               held=1
-              echo "::error::a label naming untrusted work was removed from issue #$number, which #$pr links, by someone not on the trusted-actor list or through an App (untrusted-provenance-removed-by-non-human). No label change on that issue lifts it; a new issue a person files, and a new pull request linking it, does."
+              echo "::error::a label naming untrusted work was removed from issue #$number, which #$pr links, by someone not on the trusted-actor list${bot_why} (untrusted-provenance-removed-by-non-human). No label change on that issue lifts it; a new issue a person files, and a new pull request linking it, does."
+            elif [ "$bot_hold" != true ] && jq -se 'any(.[]; (.label.name // "" | ascii_downcase | contains("untrusted"))
+              and (.actor.type != "User" or .performed_via_github_app != null))' <<<"$events" >/dev/null 2>&1; then
+              echo "#$pr: bot removal holds are off (merge.untrusted-removal-bot-hold), so a bot or App removing a label naming untrusted work from issue #$number holds nothing."
             fi
           done <<<"$issues"
           [ "$held" -eq 0 ] || exit 1
-          echo "#$pr: its linked issue carries no label naming untrusted work, and no such label was removed by a non-human."
+          echo "#$pr: its linked issue carries no label naming untrusted work, and no removal of one holds it."
       - name: Read whether the queued pull request is the lanes App's
         id: queued_author
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
@@ -5310,8 +5327,14 @@ jobs:
           if [ ! -d "${BASE_CONFIG:-}" ] ||
             ! authors=$(yq -er '.merge."verify-authors" // "lane"' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
             ! identity=$(yq -er '.merge."agent-identity" // ""' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
-            ! judged=$(verify_judged "$authors" "$identity" <<<"$pull") || [[ ! $judged =~ ^(true|false)$ ]]; then
+            ! synced=$(yq -o=json -I=0 '.merge."synced-copy" // {}' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
+            ! judged=$(verify_judged "$authors" "$identity" "$synced" <<<"$pull") || [[ ! $judged =~ ^(true|false|synced)$ ]]; then
             echo "#$pr is not the lanes App's, and whether pr-verify judges its author is not read here; the verdict-read steps run."
+            exit 0
+          fi
+          if [ "$judged" = synced ]; then
+            echo "verify_judged=false" >>"$GITHUB_OUTPUT"
+            echo "#$pr is a merge.synced-copy App's sync pull request, which pr-verify does not judge; the carry steps are skipped."
             exit 0
           fi
           echo "verify_judged=$judged" >>"$GITHUB_OUTPUT"
@@ -5435,7 +5458,8 @@ jobs:
             judged=false
             if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
               if ! authors=$(yq -er '.merge."verify-authors" // "lane"' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
-                ! judged=$(verify_judged "$authors" "$identity" <<<"$pull") || [[ ! $judged =~ ^(true|false)$ ]]; then
+                ! synced=$(yq -o=json -I=0 '.merge."synced-copy" // {}' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
+                ! judged=$(verify_judged "$authors" "$identity" "$synced" <<<"$pull") || [[ ! $judged =~ ^(true|false|synced)$ ]]; then
                 echo "::error::cannot read whether pr-verify judges the author of #$pr from merge.verify-authors in the hold config and the standards checkout's trusted-actor list; re-run this run."
                 exit 1
               fi
@@ -5447,7 +5471,10 @@ jobs:
               echo "#$pr is not the lanes App's; pr-merge's gate or a person reads its holds."
               exit 0
             fi
-            if [ "$judged" = true ]; then
+            if [ "$judged" = synced ]; then
+              judged=false
+              echo "#$pr is a merge.synced-copy App's sync pull request, which pr-verify does not judge: only the lanes App pin and, once the lanes App armed it, the kill switch hold it."
+            elif [ "$judged" = true ]; then
               echo "#$pr is not the lanes App's, but pr-verify judges its author (merge.verify-authors: $authors): the lanes App pin, the kill switch once the lanes App armed it, and a pr-verify FAIL at its head hold it; hold paths stay the lanes App's."
             else
               echo "#$pr is not the lanes App's, and pr-verify does not judge its author (merge.verify-authors: $authors): only the lanes App pin and, once the lanes App armed it, the kill switch hold it."
@@ -5567,9 +5594,10 @@ jobs:
           # The lanes App's pull request reads its issue comments, which carry
           # the pin records, and its reviews, whose approvals lift a hold.
           # Another author's pull request reads only its reviews, each body
-          # blanked: an approval of the head still lifts its pin or FAIL hold.
-          # Reviews feed only that lift, so one whose
-          # author pr-verify does not judge reads them only under a pin hold.
+          # blanked: with merge.pin-hold or merge.verify-approval-lift true, an
+          # approval of the head lifts its pin or FAIL hold. Reviews feed only
+          # that lift and its off-switch log line, so one whose author pr-verify
+          # does not judge reads them only under a pin hold that is on.
           : >"$RUNNER_TEMP/discussion.jsonl"
           read_discussion() {
             local kind raw rows
@@ -5586,9 +5614,10 @@ jobs:
             rows_of='.[] | .body = ""'
             [ "$judged" != true ] || read_discussion "pulls/$pr/reviews" || exit 1
           fi
-          # Any other author's queued pull request holds on a lanes App pin
-          # that names another head (enable-auto-merge's trusted-author arm
-          # posts it, and GitHub keeps an arm through a writer's push); one
+          # Any other author's queued pull request holds, with merge.pin-hold
+          # true, on a lanes App pin that names another head (enable-auto-merge's
+          # trusted-author arm posts it, and GitHub keeps an arm through a
+          # writer's push); off, the step logs the pin that would have held. One
           # whose author pr-verify judges also holds on a FAIL class the
           # verdict reader reports for its head. A reader that does not judge
           # it, or any other refusal, leaves it to merge.
@@ -5611,7 +5640,7 @@ jobs:
               echo "::error::merge-holds.mjs in the hold config could not judge the lanes App pin of #$pr; re-run this run."
               exit 1
             }
-            if [ "$held" != null ] && [ "$judged" != true ]; then
+            if [ "$held" != null ] && [ "$judged" != true ] && [ "$PIN_HOLDS" = true ]; then
               read_discussion "pulls/$pr/reviews" || exit 1
             fi
             # shellcheck disable=SC2016 # JavaScript, not shell
@@ -5622,6 +5651,10 @@ jobs:
               const text = JSON.parse(held);
               if (text === null) {
                 console.log(`#${number}: no pin hold: the lanes App pinned no other head.`);
+                process.exit(0);
+              }
+              if (process.env.PIN_HOLDS !== "true") {
+                console.log(`#${number}: no pin hold: pin holds are off (merge.pin-hold), so nothing holds it for this: ${text.replaceAll(/[\r\n]/g, " ")}.`);
                 process.exit(0);
               }
               const items = readFileSync(discussion, "utf8").split("\n").filter((line) => line.trim()).map((line) => fromRest(JSON.parse(line)));
@@ -5674,9 +5707,13 @@ jobs:
               const items = readFileSync(discussion, "utf8").split("\n").filter((line) => line.trim()).map((line) => fromRest(JSON.parse(line)));
               const approved = pathLifters(items, humansOf(JSON.parse(readFileSync(actors, "utf8")).actors), head);
               const text = failed.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
-              console.log(approved.length
+              const lifts = process.env.VERIFY_APPROVAL_LIFT === "true";
+              if (approved.length && !lifts) {
+                console.log(`#${number}: approval lifts are off (merge.verify-approval-lift), so ${approved.join(", ")}'"'"'s approval of this head lifts nothing: ${failed.replaceAll(/[\r\n]/g, " ")}.`);
+              }
+              console.log(approved.length && lifts
                 ? `#${number}: no pr-verify FAIL hold: ${approved.join(", ")} approved this head, which lifts '"'"'${text}'"'"'.`
-                : `::error title=${VERIFIER_TITLE}::#${number}: ${text}; push a new head for pr-verify to judge, or an approving review of this head by a person on the trusted-actor list lifts it, then re-queue.`);' \
+                : `::error title=${VERIFIER_TITLE}::#${number}: ${text}; push a new head for pr-verify to judge${lifts ? ", or an approving review of this head by a person on the trusted-actor list lifts it" : ""}, then re-queue.`);' \
               "$RUNNER_TEMP/evidence.json" "$RUNNER_TEMP/discussion.jsonl" "$RUNNER_TEMP/trusted-actors.json" "$head" "$pr" "$RUNNER_TEMP/merge-holds.mjs") || {
               echo "::error::merge-holds.mjs in the hold config could not judge the pr-verify FAIL ($refusal) of #$pr; re-run this run."
               exit 1
@@ -5841,6 +5878,8 @@ jobs:
           AUTHOR_ID: ${{ github.event.pull_request.user.id }}
           AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
           AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: |
@@ -5863,17 +5902,23 @@ jobs:
           if [ ! -d "${BASE_CONFIG:-}" ] ||
             ! authors=$(yq -er '.merge."verify-authors" // "lane"' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
             ! identity=$(yq -er '.merge."agent-identity" // ""' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
-            ! judged=$(jq -n --argjson id "$AUTHOR_ID" --arg type "$AUTHOR_TYPE" --arg login "${AUTHOR_LOGIN:-}" '{user: {id: $id, type: $type, login: $login}}' |
-              verify_judged "$authors" "$identity") || [[ ! $judged =~ ^(true|false)$ ]]; then
+            ! synced=$(yq -o=json -I=0 '.merge."synced-copy" // {}' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml") ||
+            ! judged=$(jq -n --argjson id "$AUTHOR_ID" --arg type "$AUTHOR_TYPE" --arg login "${AUTHOR_LOGIN:-}" --arg ref "${HEAD_REF:-}" --arg head "${HEAD_REPO:-}" \
+              '{user: {id: $id, type: $type, login: $login}, head: {ref: $ref, repo: {full_name: $head}}, base: {repo: {full_name: env.GITHUB_REPOSITORY}}}' |
+              verify_judged "$authors" "$identity" "$synced") || [[ ! $judged =~ ^(true|false|synced)$ ]]; then
             echo "::error::whether pr-verify judges this author could not be read from merge.verify-authors in the hold config and the trusted-actor list; no pr-verify status posted."
             exit 1
+          fi
+          description="author not judged (merge.verify-authors: $authors)"
+          if [ "$judged" = synced ]; then
+            judged=false
+            description="synced copy (merge.synced-copy)"
           fi
           echo "judged=$judged" >>"$GITHUB_OUTPUT"
           if [ "$judged" = true ]; then
             echo "pr-verify judges this author (merge.verify-authors: $authors): pr-verify posts its pr-verify status."
             exit 0
           fi
-          description="author not judged (merge.verify-authors: $authors)"
           for attempt in 1 2 3; do
             if gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
               -f state=success -f context=pr-verify -f description="$description" \
@@ -6032,9 +6077,6 @@ jobs:
             done < <(tr '\t' '\n' <<<"$files" | grep .)
             shopt -u nocasematch
           }
-          # floor_paths: held_paths over the whole list for every author, which
-          # the generated guard keeps for Dependabot's id alone.
-          floor_paths() { local AUTHOR_ID=49699333; held_paths; }
           # head_approver: sets approver to a person on the trusted-actor list
           # whose newest non-comment review approves this head; reviews are
           # read live.
@@ -6174,8 +6216,10 @@ jobs:
           # author, each commit's author and committer (account or noreply
           # address) and each push to the head branch. GitHub lists at most
           # 3000 files, so a list that long may hide one.
+          # With path holds off the list is empty for this author, so no file,
+          # listed or hidden, is a trust-gate path and the hold reads nothing.
           held_paths
-          if [ -n "$held" ] || [ "$(grep -c . <<<"$files")" -ge 3000 ]; then
+          if [ -n "$held" ] || { [ "${#hold_patterns[@]}" -gt 0 ] && [ "$(grep -c . <<<"$files")" -ge 3000 ]; }; then
             conf=$BASE_CONFIG/docs/conventions/pr-pipeline.yaml
             apps='[]'
             # pipefail, and an empty list counts as unread: the step runs without
@@ -6256,21 +6300,23 @@ jobs:
             fi
           fi
           # THE FORMATTER-ONLY PROOF stands in for both lanes on this head
-          # (prove-formatting; row L438 of the owner-decisions record). A
-          # trust-gate path it touches still needs a person on the
-          # trusted-actor list to approve this head, whoever the author; the
-          # guard after the generated list keeps that list for Dependabot only,
-          # so the proof reads it under Dependabot's id. Without the approval,
-          # or with a file list GitHub cut short, the lanes decide as usual.
+          # (prove-formatting; row L438 of the owner-decisions record). With
+          # merge.diff-check.path-holds true, a trust-gate path it touches
+          # still needs a person on the trusted-actor list to approve this
+          # head; off, the generated guard empties the list and no path does.
+          # Without that approval, or with a file list GitHub cut short, the
+          # lanes decide as usual.
           # prove-formatting runs in this workflow run on every event, so the
           # proof is never read from a record another run could write.
           if [ "$FORMATTER_PROOF" = true ] && [ "$PROOF_HEAD" = "$HEAD_SHA" ]; then
-            floor_paths
+            held_paths
             pr=$(READER=pr_read read_api "#$PR_NUMBER" "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || exit 1
             if [ "$(grep -c . <<<"$files")" -lt "$(jq '.changed_files // 0' <<<"$pr")" ]; then
               echo "::notice::the pinned formatters reproduce $HEAD_SHA, but GitHub listed fewer files than #$PR_NUMBER changes, so its trust-gate paths cannot be checked; the review lanes decide."
             elif [ -z "$held" ]; then
-              echo "The pinned formatters reproduce $HEAD_SHA from its base byte for byte, and it changes no trust-gate path, so the review lanes are not required (formatter-only proof)."
+              unheld="it changes no trust-gate path"
+              [ "${#hold_patterns[@]}" -gt 0 ] || unheld="path holds are off (merge.diff-check.path-holds), so no trust-gate path it changes holds it"
+              echo "The pinned formatters reproduce $HEAD_SHA from its base byte for byte, and $unheld, so the review lanes are not required (formatter-only proof)."
               exit 0
             elif head_approver; then
               echo "The pinned formatters reproduce $HEAD_SHA from its base byte for byte, and $approver, a person on the trusted-actor list, approved it, which covers its trust-gate paths:${held//%/%25}; the review lanes are not required (formatter-only proof)."

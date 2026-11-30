@@ -89,7 +89,7 @@ Pass `--cuts` the `shots.json` path, never a retyped list.
 
 ## Next
 
-/animation:learn-style <work dir> <pack dir>
+/animation:learn-style `<work dir>` `<pack dir>`
 
 When the review shows the film is a different style than the pack, that is a new style study. Do
 not edit the pack's bands to make this film pass.

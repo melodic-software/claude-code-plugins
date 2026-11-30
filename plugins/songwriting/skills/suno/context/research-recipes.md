@@ -6,7 +6,7 @@ The `research` action does **on-the-fly external lookups** to fill gaps static s
 
 Trigger `research` when the user's intent involves any of:
 
-- **"Sound like <artist>"**: need that artist's sonic signature translated to Suno descriptors
+- **"Sound like `<artist>`"**: need that artist's sonic signature translated to Suno descriptors
 - **"Mix of X, Y, Z"** with non-obvious genres (one-off subgenres, regional styles)
 - **Reference a specific song** by title: need BPM, key, instrumentation, production characteristics
 - **Current trend** ("2026 hyperpop", "what's TikTok hip-hop sounding like right now")
@@ -109,7 +109,7 @@ no autotune, no electronic instruments
 
 - Confidence: HIGH on instrumentation + tempo (well-documented), MEDIUM on production "feel" (translates from descriptive language)
 - Caveat: never name the artist in Suno. Already stripped
-- Sources: Wikipedia <artist-page>, AllMusic <bio-url>, <search capability used> synthesis 2026
+- Sources: Wikipedia `<artist-page>`, AllMusic `<bio-url>`, `<search capability used>` synthesis 2026
 
 ## Worked example: "Mix of dream pop, modern pop, synthesizer, modern retro throwback"
 
