@@ -34,10 +34,31 @@ LINKED_ISSUE = 999
 LINKED_REF = f"owner/repo#{LINKED_ISSUE}"
 
 
-def role_label_stub(label: str = "needs-human") -> Any:
-    """A patcher for the tracker's role label reads: `label` for the
-    human-gated role an autonomous gate reads, each other role's default;
-    started per module so no test reads GitHub."""
+class _Patchers:
+    def __init__(self, *patchers: Any) -> None:
+        self.patchers = patchers
+
+    def start(self) -> None:
+        for patcher in self.patchers:
+            patcher.start()
+
+    def stop(self) -> None:
+        for patcher in self.patchers:
+            patcher.stop()
+
+    def __enter__(self) -> "_Patchers":
+        self.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.stop()
+
+
+def role_label_stub(label: str = "needs-human", holds: tuple[str, ...] = ()) -> Any:
+    """A patcher for the tracker binding's reads: `label` for the
+    human-gated role an autonomous gate reads, each other role's default,
+    and `holds` as its `config.merge_hold_labels`; started per module so no
+    test reads GitHub."""
 
     def read(
         owner: str,
@@ -49,7 +70,14 @@ def role_label_stub(label: str = "needs-human") -> Any:
     ) -> str:
         return label if role == "human-gated" else default
 
-    return mock.patch.object(postmerge, "_role_label", side_effect=read)
+    return _Patchers(
+        mock.patch.object(postmerge, "_role_label", side_effect=read),
+        mock.patch.object(
+            postmerge,
+            "_merge_hold_labels",
+            side_effect=lambda *_: merge.merge_policy.merge_hold_labels(holds),
+        ),
+    )
 
 
 _role_label = role_label_stub()
@@ -694,6 +722,31 @@ class PullRequestBodyHold(TierEvaluateHarness):
                         any("'do-not-merge' label" in b for b in result["blockers"]),
                         result["blockers"],
                     )
+
+    def test_a_tracker_binding_hold_label_blocks_with_and_without_the_tier(
+        self,
+    ) -> None:
+        labeled = _pr(labels=[{"name": "On Hold"}])
+        for tier in (TIER, None):
+            with self.subTest(tier=tier is not None):
+                self.assertTrue(self._evaluate(labeled, tier=tier)["ready"])
+                with role_label_stub(holds=("on hold",)):
+                    result = self._evaluate(labeled, tier=tier)
+                self.assertFalse(result["ready"])
+                self.assertTrue(
+                    any("'on hold' label" in b for b in result["blockers"]),
+                    result["blockers"],
+                )
+
+    def test_an_unreadable_tracker_binding_blocks(self) -> None:
+        failed = postmerge.PostMergeReadError("tracker binding: 502")
+        with mock.patch.object(postmerge, "_merge_hold_labels", side_effect=failed):
+            result = self._evaluate(_pr(), tier=None)
+        self.assertFalse(result["ready"])
+        self.assertTrue(
+            any("merge_hold_labels are unreadable" in b for b in result["blockers"]),
+            result["blockers"],
+        )
 
     def test_needs_human_label_does_not_block_an_attended_merge(self) -> None:
         result = self._evaluate(_pr(labels=[{"name": "needs-human"}]), tier=None)

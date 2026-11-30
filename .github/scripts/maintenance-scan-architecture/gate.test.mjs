@@ -1,7 +1,7 @@
 // test-scope: plugins/architecture/** plugins/improvement/** .github/actions/resolve-config/package.json .github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json .github/scripts/maintenance-scan-architecture/model-tools.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -482,6 +482,67 @@ function repo() {
   const sha = git("rev-parse", "HEAD");
   return { dir, git, sha };
 }
+
+test("the prepare step writes find's churn hotspots to .work from the staged trusted script, and skips them when the script fails", () => {
+  const script = join(REPO_ROOT, ".github/scripts/maintenance-scan-architecture/prepare-working-tree.sh");
+  const prepare = (hotspotsBody) => {
+    const { dir, git } = repo();
+    writeFileSync(join(dir, "a.mjs"), "export {};\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "source");
+    git("checkout", "-q", "--detach");
+    const stage = tempDir("scan-stage-");
+    mkdirSync(join(stage, "plugins/improvement/skills/find/scripts"), { recursive: true });
+    writeFileSync(join(stage, "plugins/improvement/skills/find/scripts/hotspots.mjs"), hotspotsBody);
+    const env = { PATH: process.env.PATH, MODEL: "m", STAGE: stage, BRANCH: "main", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+    try {
+      const out = execFileSync("bash", [script], { cwd: dir, env, encoding: "utf8" });
+      return { out, file: join(dir, ".work/hotspots.json") };
+    } finally {
+      execFileSync("chmod", ["-R", "u+w", dir]);
+    }
+  };
+  const ok = prepare(`const i = process.argv.indexOf("--repo"); console.log(JSON.stringify({ repo: process.argv[i + 1], json: process.argv.includes("--json") }));\n`);
+  const written = JSON.parse(readFileSync(ok.file, "utf8"));
+  assert.equal(written.json, true, "the script runs with --json");
+  assert.ok(written.repo.length > 0 && !written.repo.includes(".."), "the script reads the prepared checkout");
+  assert.match(ok.out, /hotspots are in \.work\/hotspots\.json/);
+  const failed = prepare("process.exit(3);\n");
+  assert.equal(existsSync(failed.file), false, "a failed script leaves no partial file for the scan to read");
+  assert.match(failed.out, /hotspots were not computed/);
+});
+
+test("the token-holding credit job reads the CI health once and uploads it; each leg downloads it into .work before the scan, with no token of its own", () => {
+  const credit = parse(FIND_TEXT).jobs["check-key-credit"];
+  assert.deepEqual(credit.permissions, { actions: "read", contents: "read" });
+  const base = credit.steps.find((step) => step.id === "base");
+  assert.deepEqual([base.with.path, base.with["persist-credentials"]], [".base", false]);
+  const read = credit.steps.find((step) => step.id === "ci-health");
+  assert.match(read.run, /^node \.base\/\.github\/scripts\/maintenance-scan-architecture\/ci-health\.mjs "\$RUNNER_TEMP\/ci-health\/ci-health\.json"$/);
+  assert.deepEqual([read.env.GITHUB_TOKEN, read.env.API_BUDGET_TOKEN, read["continue-on-error"]], ["${{ github.token }}", "github-token", true]);
+  const upload = credit.steps.find((step) => /actions\/upload-artifact@/.test(step.uses ?? ""));
+  assert.equal(upload.if, "steps.ci-health.outputs.written == 'true'", "a removed file uploads nothing");
+  assert.equal(upload.with.path, "${{ runner.temp }}/ci-health/ci-health.json");
+  const budget = credit.steps.at(-1);
+  assert.match(budget.uses, /\/actions\/log-api-budget\b/);
+  assert.match(budget.if, /^always\(\)/);
+
+  const { steps, permissions } = legJob();
+  assert.deepEqual(permissions, { contents: "read" }, "the leg that runs the model gains no grant");
+  const names = steps.map((step) => step.name);
+  const download = steps.find((step) => /actions\/download-artifact@/.test(step.uses ?? ""));
+  assert.deepEqual([download.with.name, download.with.path], [upload.with.name, ".work"]);
+  assert.equal(download.with["github-token"], undefined, "a same-run download needs no token");
+  assert.equal(download["continue-on-error"], true, "a missing file leaves the scan to record the gap");
+  assert.ok(names.indexOf("Prepare the working tree") < names.indexOf(download.name) && names.indexOf(download.name) < names.indexOf("Scan the architecture"));
+  assert.ok(!LEG_TEXT.includes("github.token"), "no leg step reads the job token");
+});
+
+test("the prompt sends the scan to the CI-health file and has it record a gap when the file is missing", () => {
+  const text = promptText(SCANS);
+  assert.match(text, /read `\.work\/ci-health\.json`/);
+  assert.match(text, /When the file is missing, record `gap: ci-health/);
+});
 
 test("the prepared working tree is read-only but for .git and .work, so no command can rewrite the scanned source", () => {
   const { dir, git } = repo();

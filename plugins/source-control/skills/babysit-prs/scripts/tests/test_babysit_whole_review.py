@@ -315,7 +315,12 @@ class RequestCommand(unittest.TestCase):
         argv = ["toggle", "--node-id", "PR_1", "--human-gated", "needs-human"]
         with mock.patch.object(wr, "toggle", return_value={"toggled": True}) as run:
             self.assertEqual(self.run_cli(argv), (0, {"toggled": True}))
-        run.assert_called_once_with("PR_1", human_gated="needs-human")
+        run.assert_called_once_with("PR_1", human_gated="needs-human", holds=[])
+        with mock.patch.object(wr, "toggle", return_value={"toggled": True}) as run:
+            self.run_cli([*argv, "--hold-label", "On Hold", "--hold-label", "freeze"])
+        run.assert_called_once_with(
+            "PR_1", human_gated="needs-human", holds=["On Hold", "freeze"]
+        )
         stranded = {"toggled": False, "error": "stranded-draft: mark-ready failed"}
         with mock.patch.object(wr, "toggle", return_value=stranded):
             self.assertEqual(self.run_cli(argv), (1, stranded))
@@ -500,7 +505,11 @@ def pr_state(
 
 class Toggle(unittest.TestCase):
     def run_toggle(
-        self, answers: list[int], state: Any = None, human_gated: str = "needs-human"
+        self,
+        answers: list[int],
+        state: Any = None,
+        human_gated: str = "needs-human",
+        holds: tuple[str, ...] = (),
     ) -> tuple[dict[str, Any], list[str]]:
         seen: list[str] = []
 
@@ -512,8 +521,19 @@ class Toggle(unittest.TestCase):
             return done({}, answers.pop(0))
 
         with mock.patch.object(wr, "gh_capture", side_effect=capture):
-            out = wr.toggle("PR_1", human_gated=human_gated, sleep=lambda s: None)
+            out = wr.toggle(
+                "PR_1", human_gated=human_gated, holds=holds, sleep=lambda s: None
+            )
         return out, [step for step in seen if step != "read"]
+
+    def test_a_binding_hold_label_holds_only_where_the_binding_lists_it(self) -> None:
+        state = pr_state(labels=("On Hold",))
+        out, writes = self.run_toggle([], state, holds=("on hold",))
+        self.assertEqual(out, {"toggled": False, "skipped": "hold-label"})
+        self.assertEqual(writes, [])
+        out, writes = self.run_toggle([0, 0], state)
+        self.assertEqual(out, {"toggled": True})
+        self.assertEqual(writes, ["draft", "ready"])
 
     def test_the_human_gated_label_set_since_the_listing_is_never_undone(self) -> None:
         cases = {

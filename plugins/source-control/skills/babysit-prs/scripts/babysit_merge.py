@@ -239,6 +239,7 @@ from babysit_util import (
 
 MERGE_HOLD_LABELS = merge_policy.MERGE_HOLD_LABELS
 HUMAN_GATED_SECTION = "human-gated-label"
+HOLD_LABELS_SECTION = "merge-hold-labels"
 
 
 def human_gated_label(repo: str) -> str:
@@ -256,13 +257,33 @@ def human_gated_label(repo: str) -> str:
     return label
 
 
-def merge_hold_label(labels: Iterable[Any], *, human_gated: str | None) -> str | None:
-    """The first hold label among `labels`, matched case-insensitively. An
-    autonomous merge passes the resolved `human_gated` label, which holds it
-    too: autonomous sessions must not resolve what carries it. An attended
-    merge, the person that label asks for, passes None."""
+def hold_labels(repo: str) -> tuple[str, ...]:
+    """The merge-hold labels for `repo`: `MERGE_HOLD_LABELS` and the tracker
+    binding's `config.merge_hold_labels` (`merge_policy.merge_hold_labels`).
+    Shared across a run's gate processes like `human_gated_label`; a failed
+    read other than a 404 raises `PostMergeReadError` and is never shared."""
+    cached = run_cache.get(HOLD_LABELS_SECTION, repo, run_cache.MAX_AGE)
+    if isinstance(cached, list):
+        return merge_policy.merge_hold_labels(cached)
+    owner, name = repo.split("/", 1)
+    labels = postmerge._merge_hold_labels(owner, name)
+    run_cache.put(HOLD_LABELS_SECTION, repo, list(labels))
+    return labels
+
+
+def merge_hold_label(
+    labels: Iterable[Any],
+    *,
+    human_gated: str | None,
+    holds: Iterable[str] = MERGE_HOLD_LABELS,
+) -> str | None:
+    """The first of `holds` (`hold_labels`) among `labels`, matched
+    case-insensitively. An autonomous merge passes the resolved `human_gated`
+    label, which holds it too: autonomous sessions must not resolve what
+    carries it. An attended merge, the person that label asks for, passes
+    None."""
     names = {str(name).casefold() for name in labels}
-    holds = (*MERGE_HOLD_LABELS, *((human_gated,) if human_gated else ()))
+    holds = (*holds, *((human_gated,) if human_gated else ()))
     return next((label for label in holds if label.casefold() in names), None)
 
 
@@ -1622,7 +1643,15 @@ def evaluate(
             f"the human-gated role label is unreadable ({exc}) -- an autonomous "
             "merge cannot tell which label holds it"
         )
-    if held_by := merge_hold_label(labels, human_gated=human_gated):
+    try:
+        holds = hold_labels(repo)
+    except postmerge.PostMergeReadError as exc:
+        holds = MERGE_HOLD_LABELS
+        blockers.append(
+            f"the tracker binding's merge_hold_labels are unreadable ({exc}) -- "
+            "the merge cannot tell which labels hold it"
+        )
+    if held_by := merge_hold_label(labels, human_gated=human_gated, holds=holds):
         blockers.append(
             f"PR carries the {held_by!r} label -- a human hold, report it and leave it"
         )
@@ -3540,15 +3569,21 @@ def assess_unattended(
         )
 
     human_gated = None
+    holds: tuple[str, ...] | None = None
     if authority == merge_policy.PR_MERGE:
         try:
             human_gated = human_gated_label(repo)
+        except postmerge.PostMergeReadError:
+            pass
+        try:
+            holds = hold_labels(repo)
         except postmerge.PostMergeReadError:
             pass
     policy = merge_policy.assess(
         repo,
         number,
         human_gated=human_gated,
+        hold_labels=holds,
         self_logins=self_logins,
         post_merge=post_merge,
         promotion=promotion,
@@ -4625,7 +4660,9 @@ def unattended_writes(
             if report["wholeReview"] == {"toggle": True}:
                 node_id = str(json_object(inputs.get("pr")).get("node_id") or "")
                 report["wholeReview"] = whole_review.toggle(
-                    node_id, human_gated=human_gated_label(repo)
+                    node_id,
+                    human_gated=human_gated_label(repo),
+                    holds=hold_labels(repo),
                 )
         except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
             report["errors"].append(f"reasons comment: {exc}")

@@ -21,6 +21,13 @@ fi
 mkdir .lane
 cp -R "${STAGE}/plugins" .lane/plugins
 mkdir .work
+hotspots="${STAGE}/plugins/improvement/skills/find/scripts/hotspots.mjs"
+if [[ -f "${hotspots}" ]] && node "${hotspots}" --repo "${PWD}" --json >.work/hotspots.json; then
+  echo "::notice::find's churn hotspots are in .work/hotspots.json for the scan"
+else
+  rm -f .work/hotspots.json
+  echo "::warning::find's churn hotspots were not computed, so the scan ranks without them"
+fi
 mkdir -p .claude/commands .claude/agents
 find . -mindepth 1 \( -path ./.git -o -path ./.work \) -prune -o ! -type l -exec chmod a-w {} +
 chmod -R a-w .git/hooks

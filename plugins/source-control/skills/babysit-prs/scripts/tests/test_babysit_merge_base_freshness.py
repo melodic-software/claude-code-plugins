@@ -29,6 +29,19 @@ UP_TO_DATE = {"status": "ahead", "ahead_by": 1, "behind_by": 0}
 BEHIND = {"status": "diverged", "ahead_by": 1, "behind_by": 3}
 
 
+_merge_hold_labels = mock.patch.object(
+    merge.postmerge, "_merge_hold_labels", return_value=merge.MERGE_HOLD_LABELS
+)
+
+
+def setUpModule() -> None:
+    _merge_hold_labels.start()
+
+
+def tearDownModule() -> None:
+    _merge_hold_labels.stop()
+
+
 def _status_checks(*, strict: bool) -> dict[str, Any]:
     return {
         "type": "required_status_checks",

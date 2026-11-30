@@ -18,10 +18,11 @@ cat >"$BIN/gh" <<'FAKE'
 fix="$FAKE_GH_DIR"
 [[ "${1-}" == api ]] || exit 3
 shift
-endpoint="" filter="" query="" cursor=""
+endpoint="" filter="" query="" cursor="" include=0
 while (($#)); do
   case "$1" in
   --jq | -q) filter="$2"; shift 2 ;;
+  -i | --include) include=1; shift ;;
   -f | -F | --raw-field | --field)
     [[ "$2" == query=* ]] && query="${2#query=}"
     [[ "$2" == c=* ]] && cursor="${2#c=}"
@@ -71,6 +72,10 @@ graphql)
     echo '{"artifacts":[]}' >"$fix/$f"
   fi
   ;;
+*/contents/docs/conventions/work-items.yaml)
+  [[ -f "$fix/contents_binding_error" ]] && { echo "gh: HTTP 500" >&2; exit 1; }
+  f=contents_work-items.yaml
+  ;;
 */contents/*)
   [[ -f "$fix/contents_error" ]] && { echo "gh: HTTP 500" >&2; exit 1; }
   f="contents_$(basename "${endpoint%%\?*}")"
@@ -96,9 +101,11 @@ esac
 page="$(sed -n 's/.*[?&]page=\([0-9]*\).*/\1/p' <<<"$endpoint")"
 [[ -n "$page" && -f "$fix/${f%.json}_page$page.json" ]] && f="${f%.json}_page$page.json"
 if [[ ! -f "$fix/$f" ]]; then
+  ((include)) && cat "${0%/*}/contents-include-404.txt"
   echo "gh: Not Found (HTTP 404)" >&2
   exit 1
 fi
+((include)) && cat "${0%/*}/contents-include-200-headers.txt"
 if [[ -n "$filter" ]]; then
   jq -r "$filter" "$fix/$f" || exit 1
 else
@@ -106,6 +113,8 @@ else
 fi
 FAKE
 chmod +x "$BIN/gh"
+# Captured gh api --include output, token scope headers dropped: https://cli.github.com/manual/gh_api
+cp "$HOOK_DIR/fixtures/contents-include-200-headers.txt" "$HOOK_DIR/fixtures/contents-include-404.txt" "$BIN/"
 
 scenario() {
   rm -rf "$FIX"
