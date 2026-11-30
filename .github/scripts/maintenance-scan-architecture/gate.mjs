@@ -91,7 +91,8 @@ export function promptText(scans) {
   const open = readScans(JSON.stringify(scans)).filter((scan) => scan.room > 0);
   if (open.length === 0) throw new Error("no scan entry has room, so there is nothing to prompt for");
   const entries = open.map((scan) => `  - \`${scan.label}\`: at most ${scan.room} item(s); ${scan.select}.`).join("\n");
-  return readFileSync(PROMPT_TEMPLATE, "utf8").replace("SCAN_ENTRIES", () => entries);
+  const runCap = open.reduce((sum, scan) => sum + scan.room, 0);
+  return readFileSync(PROMPT_TEMPLATE, "utf8").replace("SCAN_ENTRIES", () => entries).replace("RUN_CAP", String(runCap));
 }
 
 const MODEL_TOOLS = fileURLToPath(new URL("./model-tools.json", import.meta.url));
