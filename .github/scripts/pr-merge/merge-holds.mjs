@@ -1312,7 +1312,9 @@ export const UNTRUSTED_LABELS = Object.freeze([UNTRUSTED_LABEL]);
 
 export const PR_VERIFY_FAILED_LABEL = "pr-verify-failed";
 
-export const MERGE_HOLD_LABELS = Object.freeze([DO_NOT_MERGE, PR_VERIFY_FAILED_LABEL, OUTSIDE_ACTOR_LABEL]);
+// BEGIN merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/merge-hold-labels.json
+export const MERGE_HOLD_LABELS = Object.freeze(["do-not-merge", "pr-verify-failed", "security: outside-actor"]);
+// END merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
 export function heldLabels(labels, holds) {
   const names = new Set(labels.map((label) => String((typeof label === "string" ? label : label?.name) ?? "").toLowerCase()));
@@ -1326,6 +1328,8 @@ export function mergeHoldLabels(tracker) {
   const known = new Set(MERGE_HOLD_LABELS.map((label) => label.toLowerCase()));
   return [...MERGE_HOLD_LABELS, ...extra.filter((label) => !known.has(label.toLowerCase()))];
 }
+
+const NAMED_HOLDS = new Set([DO_NOT_MERGE, PR_VERIFY_FAILED_LABEL, OUTSIDE_ACTOR_LABEL]);
 
 export function labelHolds(labels, tracker, number) {
   if (!Array.isArray(labels)) {
@@ -1342,9 +1346,8 @@ export function labelHolds(labels, tracker, number) {
     held.has(OUTSIDE_ACTOR_LABEL) &&
       `#${number} carries '${OUTSIDE_ACTOR_LABEL}': someone outside the organization wrote on it, and only a person removes the label. Re-queue it once the label is off.`,
     ...listed
-      .slice(MERGE_HOLD_LABELS.length)
-      .filter((label) => held.has(label) && label.toLowerCase() !== gated.toLowerCase())
-      .map((label) => `#${number} carries '${label}', a hold label of the tracker binding (config.merge_hold_labels); the merge queue removes it. Remove the label and re-queue to merge.`),
+      .filter((label) => held.has(label) && !NAMED_HOLDS.has(label.toLowerCase()) && label.toLowerCase() !== gated.toLowerCase())
+      .map((label) => `#${number} carries '${label}', a hold label${MERGE_HOLD_LABELS.includes(label) ? "" : " of the tracker binding (config.merge_hold_labels)"}; the merge queue removes it. Remove the label and re-queue to merge.`),
   ].filter(Boolean);
 }
 

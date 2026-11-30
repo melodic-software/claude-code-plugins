@@ -4578,6 +4578,9 @@ _no_pages = mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_
 
 
 _role_label = mock.patch.object(postmerge, "_role_label", return_value="needs-human")
+_merge_hold_labels = mock.patch.object(
+    postmerge, "_merge_hold_labels", return_value=postmerge.policy.MERGE_HOLD_LABELS
+)
 
 
 _tip_reads = mock.patch.object(
@@ -4591,11 +4594,13 @@ def setUpModule() -> None:
     _no_sleep.start()
     _no_pages.start()
     _role_label.start()
+    _merge_hold_labels.start()
     _tip_reads.start()
 
 
 def tearDownModule() -> None:
     _tip_reads.stop()
+    _merge_hold_labels.stop()
     _role_label.stop()
     _no_pages.stop()
     _no_sleep.stop()

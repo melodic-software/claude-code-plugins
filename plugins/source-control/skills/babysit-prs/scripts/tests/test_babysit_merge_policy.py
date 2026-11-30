@@ -4098,6 +4098,23 @@ class EntryHold(unittest.TestCase):
         self.fake(labels={"totalCount": 1, "nodes": [{"name": "Needs-Human"}]})
         self.assertEqual(self.hold(), "needs-human")
 
+    def test_a_tracker_binding_hold_label(self) -> None:
+        self.fake(labels={"totalCount": 1, "nodes": [{"name": "On Hold"}]})
+        self.assertIsNone(self.hold())
+        holds = policy.merge_hold_labels(["on hold"])
+        with mock.patch.object(
+            babysit_postmerge, "_merge_hold_labels", return_value=holds
+        ):
+            self.assertEqual(self.hold(), "on hold")
+
+    def test_an_unreadable_tracker_binding_is_a_hold(self) -> None:
+        self.fake()
+        failed = babysit_postmerge.PostMergeReadError("tracker binding: 502")
+        with mock.patch.object(
+            babysit_postmerge, "_merge_hold_labels", side_effect=failed
+        ):
+            self.assertEqual(self.hold(), "unreadable: tracker binding: 502")
+
     def test_a_remapped_human_gated_label(self) -> None:
         self.fake(labels={"totalCount": 1, "nodes": [{"name": "Human-Review"}]})
         with mock.patch.object(
@@ -6748,6 +6765,15 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         pr = owner_pr(labels=[{"name": "pr-verify-failed"}])
         self.assertEqual(self.refusal(pr), "hold-label:pr-verify-failed")
 
+    def test_a_binding_hold_label_holds_and_an_unread_binding_adopts_none(
+        self,
+    ) -> None:
+        pr = owner_pr(labels=[{"name": "On Hold"}])
+        self.assertIsNone(self.refusal(pr))
+        holds = policy.merge_hold_labels(["on hold"])
+        self.assertEqual(self.refusal(pr, hold_labels=holds), "hold-label:on hold")
+        self.assertEqual(self.refusal(hold_labels=None), "merge-hold-labels-unresolved")
+
     def test_the_resolved_human_gated_label_holds(self) -> None:
         pr = owner_pr(labels=[{"name": "awaiting-owner"}])
         self.assertEqual(
@@ -8886,6 +8912,18 @@ class TheStricterConfigEdges(unittest.TestCase):
             shared=False,
         )
         self.assertEqual(cap, 1)
+
+    def test_every_field_is_combined_or_declared_base_kept(self) -> None:
+        main = dataclasses.replace(self.BASE, base_sha=MAIN_SHA)
+        with mock.patch.object(policy, "replace", wraps=dataclasses.replace) as combine:
+            policy.stricter_config(self.BASE, main)
+        combined = set(combine.call_args.kwargs)
+        kept = set(policy.BASE_KEPT_FIELDS)
+        self.assertEqual(combined & kept, set())
+        self.assertEqual(
+            combined | kept,
+            {f.name for f in dataclasses.fields(policy.PipelineConfig)},
+        )
 
     def test_an_exclude_pathspec_on_main_never_removes_a_base_path(self) -> None:
         base = dataclasses.replace(self.BASE, check_inputs=("scripts/a.txt",))
@@ -11695,14 +11733,19 @@ class OneRunSharesItsCredentialReads(unittest.TestCase):
 _role_label = mock.patch.object(
     babysit_postmerge, "_role_label", return_value="needs-human"
 )
+_merge_hold_labels = mock.patch.object(
+    babysit_postmerge, "_merge_hold_labels", return_value=policy.MERGE_HOLD_LABELS
+)
 
 
 def setUpModule() -> None:
     _role_label.start()
+    _merge_hold_labels.start()
 
 
 def tearDownModule() -> None:
     _role_label.stop()
+    _merge_hold_labels.stop()
 
 
 class ConcernValuesAnswers(unittest.TestCase):
@@ -12721,6 +12764,43 @@ class OwnReleaseEligibility(unittest.TestCase):
                 for name in self.NAMES:
                     self.assertIn(f"major:{name}", result.dependabot.reasons)
                     self.assertIn(f"publisher:{name}", result.dependabot.reasons)
+
+
+class MergeHoldLabels(unittest.TestCase):
+    """The binding adds labels to the built-in ones and removes none, as
+    merge-holds.mjs `mergeHoldLabels` joins them (test_merge_holds_sync
+    runs both)."""
+
+    def test_the_join(self) -> None:
+        self.assertEqual(policy.merge_hold_labels(), policy.MERGE_HOLD_LABELS)
+        self.assertEqual(
+            policy.merge_hold_labels([" On Hold ", "DO-NOT-MERGE", "", 7]),
+            (*policy.MERGE_HOLD_LABELS, "On Hold"),
+        )
+
+    def test_the_binding_reader_takes_the_list_in_order(self) -> None:
+        text = (
+            "tracker:\n  config:\n    merge_hold_labels:\n"
+            "      - b\n      - a\n      - c\n      - d\n      - e\n"
+            "      - f\n      - g\n      - h\n      - i\n      - j\n      - k\n"
+        )
+        read = lambda path: text if path == policy.tracker_binding.YAML_PATH else None  # noqa: E731
+        self.assertEqual(
+            policy.tracker_binding.merge_hold_labels(read, policy.yaml_records),
+            tuple("bacdefghijk"),
+        )
+        self.assertEqual(
+            policy.tracker_binding.merge_hold_labels(
+                lambda _: None, policy.yaml_records
+            ),
+            (),
+        )
+        self.assertEqual(
+            policy.tracker_binding.merge_hold_labels(
+                lambda _: "tracker:\n  provider: github\n", policy.yaml_records
+            ),
+            (),
+        )
 
 
 if __name__ == "__main__":

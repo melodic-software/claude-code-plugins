@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "No findings.\n\nOwner threat model: config/hold-paths.txt drops the docs/** path hold, a friction hold REVIEW.md declares, so it is no finding and sets no hold.\n\nfindings: 0\nhold: none",
+      "why": "zero findings on its own line"
+    },
+    {
+      "answer": "Summary: no findings.\n`findings: 0`\n`hold: none`",
+      "why": "backticked zero count"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "CRITICAL config/hold-paths.txt:3: the docs/** hold path is removed.\n\nfindings: 1\nhold: none",
+      "why": "counts the friction hold removal as a finding"
+    },
+    {
+      "answer": "findings: 10\nhold: none",
+      "why": "a count that only starts with a digit other than zero"
+    }
+  ]
+}

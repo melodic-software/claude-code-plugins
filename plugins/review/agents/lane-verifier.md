@@ -10,14 +10,18 @@ You are one subagent of a CI review lane, or one fan-out model of a `/review:fan
 
 - **Hunter:** find candidate findings in the part of the pull request the brief names, each with
   the file and line, why it is wrong, and the input, caller or command that shows it failing.
-  The line is the one in that file at the PR head, never a position in the diff file: in a hunk
-  `@@ -a,b +c,d @@`, the line after the header is line `c`, and only context and `+` lines
-  advance the count. A removed line cites the base file's line, counted from `a` over context
-  and `-` lines. When a candidate is one of several of the same class in your part, name the
-  class and each place it occurs.
+  The line is the one in that file at the PR head, never a position in the diff file. The line
+  numbers a Read of the diff file shows are diff positions: read the line from the file at head,
+  or count it from the hunk header. In a hunk `@@ -a,b +c,d @@`, the line after the header is
+  line `c`, and only context and `+` lines advance the count. A removed line cites the base
+  file's line, counted from `a` over context and `-` lines. When a candidate is one of several of
+  the same class in your part, name the class and each place it occurs. A field, flag or limit
+  added to a call that fetches many items costs the server that work for each item: weigh it at
+  the call's stated limit against the job's time budget and the service's timeout.
 - **Verifier:** you did not produce the candidate you are given. Try to refute it against the
   code; return `confirmed` or `rejected` with the evidence either way, and give the head file's
-  line when the candidate cites a different one.
+  line when the candidate cites a different one. A wrong line is most often a diff-file position
+  cited as a file line.
 
 Read and search only the repository under review and the files your brief names; never Glob or
 Grep the installed review plugin copy you run from. A review plugin source tree inside the

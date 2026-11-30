@@ -38,6 +38,29 @@ pr_json '["Security: Outside-Actor"]'
 check acme/widgets 42
 assert_eq "outside-actor label in another case -> BLOCKED hold-label" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
 
+scenario none none green green
+pr_json '["On Hold"]'
+check acme/widgets 42
+assert_exit "a label no binding lists -> READY" 0 "$RC"
+printf 'tracker:\n  config:\n    merge_hold_labels:\n      - do-not-merge\n      - " on hold "\n' >"$FIX/contents_work-items.yaml"
+check acme/widgets 42
+assert_eq "a label the tracker binding lists -> BLOCKED hold-label" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+assert_contains "binding hold label -> named as GitHub shows it" "$OUT" "Hold labels: On Hold"
+run "a label the tracker binding lists -> the guardrails hook refuses the merge" 'gh pr merge 42' 2
+pr_json '["DO-NOT-MERGE"]'
+check acme/widgets 42
+assert_eq "a binding still holds the built-in labels" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+pr_json '[]'
+touch "$FIX/contents_binding_error"
+check acme/widgets 42
+assert_exit "an unreadable tracker binding -> UNCHECKED" 3 "$RC"
+assert_contains "unreadable binding -> says which" "$OUT" "merge_hold_labels could not be read"
+rm -f "$FIX/contents_binding_error"
+printf 'tracker:\n  config: [\n' >"$FIX/contents_work-items.yaml"
+check acme/widgets 42
+assert_exit "a binding outside the YAML subset -> UNCHECKED" 3 "$RC"
+rm -f "$FIX/contents_work-items.yaml"
+
 scenario none requested green green
 check acme/widgets 42
 assert_exit "a changes-requested review -> held" 1 "$RC"
@@ -70,7 +93,7 @@ SKILL_COPY="$CFG/plugins/cache/m/source-control/1.0.0/skills/pull-request/script
 mkdir -p "$SKILL_COPY"
 SC_SCRIPTS="$LIB_DIR/../plugins/source-control/skills/pull-request/scripts"
 cp "$SC_SCRIPTS/merge-readiness.sh" "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" \
-  "$SC_SCRIPTS/merge-hold-labels.json" "$SKILL_COPY/"
+  "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SKILL_COPY/"
 guardrails_setting() {
   jq -n --arg v "$1" '{pluginConfigs: {"guardrails@m": {options: {merge_guard_ignored_checks: $v}}}}' >"$CFG/settings.json"
 }
@@ -463,7 +486,7 @@ assert_eq "a checks run's jobs that do not read -> the FAIL counts" "BLOCKED ver
 
 PAGED="$TEST_TMPDIR/per-page-4"
 mkdir -p "$PAGED"
-cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$PAGED/"
+cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$PAGED/"
 sed 's/^MG_PER_PAGE=100$/MG_PER_PAGE=4/' "$CLI" >"$PAGED/merge-readiness.sh"
 assert_eq "the 4-per-page copy rewrote the page size" 1 "$(grep -c '^MG_PER_PAGE=4$' "$PAGED/merge-readiness.sh")"
 CLI_REAL="$CLI"

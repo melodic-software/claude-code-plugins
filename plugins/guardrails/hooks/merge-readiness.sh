@@ -766,6 +766,30 @@ _mg_sup_annotation() {
       else empty end' <<<"$MG_OUT")" || return 1
 }
 
+# --include puts the status on stdout, so a 404 reads with no stderr file: https://cli.github.com/manual/gh_api
+_mg_binding_holds() {
+  local records
+  if ! _mg_api --include -H 'Accept: application/vnd.github.raw' "repos/$MG_REPO/contents/docs/conventions/work-items.yaml"; then
+    [[ "$MG_ERR" == *"HTTP 404"* || "${MG_OUT%%$'\n'*}" =~ ^HTTP/[0-9.]+\ 404 ]] && MG_OUT='[]' && return 0
+    return 1
+  fi
+  MG_OUT="${MG_OUT//$'\r'/}"
+  [[ "$MG_OUT" == HTTP/*$'\n\n'* ]] || {
+    MG_ERR="work-items.yaml came back without its headers"
+    return 1
+  }
+  records="$(LC_ALL=C awk -f "$_MG_DIR/yaml-subset.awk" <<<"${MG_OUT#*$'\n\n'}" 2>/dev/null)" || {
+    MG_ERR="work-items.yaml did not parse"
+    return 1
+  }
+  MG_OUT="$(jq -Rsc '[split("\n")[] | select(test("^tracker\\.config\\.merge_hold_labels\\.[0-9]+\t"))
+    | sub("^[^\t]*\t"; "") | gsub("^[[:space:]]+|[[:space:]]+$"; "") | select(. != "")]' <<<"$records")" ||
+    {
+      MG_ERR="its merge_hold_labels did not read"
+      return 1
+    }
+}
+
 merge_readiness::check() {
   _mg_notices=()
   # GitHub label names compare without case, and ci-status fails a merge group on each:
@@ -779,6 +803,8 @@ merge_readiness::check() {
     _mg_holdset="$(jq -c 'map(ascii_downcase)' "$_MG_DIR/merge-hold-labels.json" 2>/dev/null)" ||
       _mg_unchecked "the hold-label list $_MG_DIR/merge-hold-labels.json could not be read"
   fi
+  _mg_binding_holds || _mg_unchecked "the tracker binding's merge_hold_labels could not be read ($MG_ERR)"
+  _mg_holdset="$(jq -cn --argjson a "$_mg_holdset" --argjson b "$MG_OUT" '$a + $b')" || _mg_unchecked "the hold-label lists did not join"
 
   # shellcheck disable=SC2016
   _mg_api "repos/$MG_REPO/pulls/$MG_NUM" --jq "($_mg_holdset | map(ascii_downcase))"' as $h

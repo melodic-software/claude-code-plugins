@@ -56,6 +56,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timedelta
 from typing import Any
@@ -138,6 +139,15 @@ def py_runs(text: str) -> list[str]:
         *(quoted or bare for quoted, bare in PY_RUN.findall(text)),
         *(f"{dirs[var]}/{name}" for var, name in PY_VAR.findall(text) if var in dirs),
     ]
+
+
+FLOOR_EXEMPT_PYTHON = frozenset(
+    {"plugins/evals/skills/plugin-eval/scripts/select-cases.py"}
+)
+
+
+def floor_closure(files: list[str]) -> list[str]:
+    return [f for f in files if f not in FLOOR_EXEMPT_PYTHON]
 
 
 def python_closure(js_files: list[str]) -> list[str]:
@@ -433,8 +443,53 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
             with self.subTest(path):
                 self.assertIn(path, held)
 
+    def test_only_the_named_python_leaves_the_floor_closure(self) -> None:
+        closure = python_closure(import_closure(FLOOR_ENTRIES))
+        self.assertLessEqual(
+            FLOOR_EXEMPT_PYTHON,
+            set(closure),
+            "each named file is Python a floored script runs that takes no floor"
+            " row: the owner's decision recorded in docs/contracts/loop-lane/"
+            "README.md, 'When work stops for the owner', removes path holds"
+            " against our own actors",
+        )
+        exempt = "plugins/evals/skills/plugin-eval/scripts/select-cases.py"
+        unlisted = "plugins/evals/skills/plugin-eval/scripts/decide_release.py"
+        runner = ".github/scripts/pr-merge/fixture-runner.mjs"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            scripts = SCRIPTS.relative_to(ROOT)
+            for rel, text in (
+                (f"{scripts.as_posix()}/diff_risk.py", ""),
+                (exempt, "import json\n"),
+                (unlisted, "import json\n"),
+                (
+                    runner,
+                    f'run("python3", ["-I", "{exempt}"]);\n'
+                    f'run("python3", ["{unlisted}"]);\n',
+                ),
+            ):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8")
+            with mock.patch.multiple(
+                sys.modules[__name__], ROOT=root, SCRIPTS=root / scripts
+            ):
+                fixture_closure = python_closure([runner])
+        self.assertIn(unlisted, fixture_closure, "the closure reaches the new file")
+        kept = floor_closure(fixture_closure)
+        self.assertEqual(
+            [f for f in fixture_closure if f != exempt],
+            kept,
+            "only select-cases.py leaves",
+        )
+        self.assertEqual(
+            [unlisted],
+            [f for f in kept if not in_floor(f)],
+            "the new file has no floor row, so the floor check fails on it alone",
+        )
+
     def test_the_floor_holds_the_python_that_decides_the_holds(self) -> None:
-        files = python_closure(import_closure(FLOOR_ENTRIES))
+        files = floor_closure(python_closure(import_closure(FLOOR_ENTRIES)))
         scripts = SCRIPTS.relative_to(ROOT).as_posix()
         self.assertIn(f"{scripts}/babysit_verify_evidence.py", files)
         self.assertIn(f"{scripts}/babysit_merge.py", files)
@@ -443,7 +498,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         answer = module(files)
         for path, held in zip(files, answer["held"], strict=True):
             with self.subTest(path):
-                self.assertTrue(any(risk.glob_match(g, path) for g in FLOOR.all))
+                self.assertTrue(in_floor(path))
                 name = pathlib.PurePosixPath(path).name
                 gate = (
                     path in raised
@@ -570,11 +625,21 @@ class TheScrutinyListsNameTheFloor(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class TheHoldLabelsAreTheGates(unittest.TestCase):
-    def test_both_hold_the_same_labels(self) -> None:
-        module = ROOT / ".github/scripts/pr-merge/enable-auto-merge.mjs"
+    """`lib/merge-hold-labels.json` is the one hand-written list;
+    sync-hold-floor.py writes it into both modules (`--check` above)."""
+
+    def test_both_join_the_binding_the_same_way(self) -> None:
+        bindings = [
+            ["  On Hold ", "DO-NOT-MERGE", "", 7, "release-freeze"],
+            [],
+            None,
+            "not a list",
+        ]
         script = (
-            f"const {{ HOLD_LABELS }} = await import({json.dumps(module.as_uri())});"
-            "console.log(JSON.stringify(HOLD_LABELS));"
+            f"const m = await import({json.dumps(MODULE.as_uri())});"
+            f"const bindings = {json.dumps(bindings)};"
+            "console.log(JSON.stringify(bindings.map((listed) =>"
+            " m.mergeHoldLabels({ config: { merge_hold_labels: listed } }))));"
         )
         proc = subprocess.run(
             ["node", "--input-type=module", "-e", script],
@@ -582,13 +647,14 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
             text=True,
             check=True,
         )
-        self.assertEqual(json.loads(proc.stdout), list(policy.MERGE_HOLD_LABELS))
-
-    def test_the_merge_guard_holds_the_same_labels(self) -> None:
-        shared = json.loads(
-            (ROOT / "lib/merge-hold-labels.json").read_text(encoding="utf-8")
+        want = [
+            list(policy.merge_hold_labels(x if isinstance(x, list) else ()))
+            for x in bindings
+        ]
+        self.assertEqual(json.loads(proc.stdout), want)
+        self.assertEqual(
+            want[0], [*policy.MERGE_HOLD_LABELS, "On Hold", "release-freeze"]
         )
-        self.assertEqual(shared, list(policy.MERGE_HOLD_LABELS))
 
     def test_the_merge_queue_holds_the_same_labels_whatever_their_case(self) -> None:
         labels = [label.upper() for label in policy.MERGE_HOLD_LABELS]

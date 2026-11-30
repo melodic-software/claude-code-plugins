@@ -512,6 +512,38 @@ test("the prepare step writes find's churn hotspots to .work from the staged tru
   assert.match(failed.out, /hotspots were not computed/);
 });
 
+test("the token-holding credit job reads the CI health once and uploads it; each leg downloads it into .work before the scan, with no token of its own", () => {
+  const credit = parse(FIND_TEXT).jobs["check-key-credit"];
+  assert.deepEqual(credit.permissions, { actions: "read", contents: "read" });
+  const base = credit.steps.find((step) => step.id === "base");
+  assert.deepEqual([base.with.path, base.with["persist-credentials"]], [".base", false]);
+  const read = credit.steps.find((step) => step.id === "ci-health");
+  assert.match(read.run, /^node \.base\/\.github\/scripts\/maintenance-scan-architecture\/ci-health\.mjs "\$RUNNER_TEMP\/ci-health\/ci-health\.json"$/);
+  assert.deepEqual([read.env.GITHUB_TOKEN, read.env.API_BUDGET_TOKEN, read["continue-on-error"]], ["${{ github.token }}", "github-token", true]);
+  const upload = credit.steps.find((step) => /actions\/upload-artifact@/.test(step.uses ?? ""));
+  assert.equal(upload.if, "steps.ci-health.outputs.written == 'true'", "a removed file uploads nothing");
+  assert.equal(upload.with.path, "${{ runner.temp }}/ci-health/ci-health.json");
+  const budget = credit.steps.at(-1);
+  assert.match(budget.uses, /\/actions\/log-api-budget\b/);
+  assert.match(budget.if, /^always\(\)/);
+
+  const { steps, permissions } = legJob();
+  assert.deepEqual(permissions, { contents: "read" }, "the leg that runs the model gains no grant");
+  const names = steps.map((step) => step.name);
+  const download = steps.find((step) => /actions\/download-artifact@/.test(step.uses ?? ""));
+  assert.deepEqual([download.with.name, download.with.path], [upload.with.name, ".work"]);
+  assert.equal(download.with["github-token"], undefined, "a same-run download needs no token");
+  assert.equal(download["continue-on-error"], true, "a missing file leaves the scan to record the gap");
+  assert.ok(names.indexOf("Prepare the working tree") < names.indexOf(download.name) && names.indexOf(download.name) < names.indexOf("Scan the architecture"));
+  assert.ok(!LEG_TEXT.includes("github.token"), "no leg step reads the job token");
+});
+
+test("the prompt sends the scan to the CI-health file and has it record a gap when the file is missing", () => {
+  const text = promptText(SCANS);
+  assert.match(text, /read `\.work\/ci-health\.json`/);
+  assert.match(text, /When the file is missing, record `gap: ci-health/);
+});
+
 test("the prepared working tree is read-only but for .git and .work, so no command can rewrite the scanned source", () => {
   const { dir, git } = repo();
   mkdirSync(join(dir, "src"));

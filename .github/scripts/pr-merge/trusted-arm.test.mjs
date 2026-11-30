@@ -536,6 +536,15 @@ test("a trusted person's needs-human label holds even where the tracker's human-
   }
 });
 
+test("a trusted person's pull request holds on the tracker binding's merge_hold_labels, and arms without that binding", async () => {
+  const tracker = join(HERE, "fixtures/enable-auto-merge-tracker-holds.json");
+  const labeled = () => clean({ labels: { totalCount: 1, nodes: [{ name: "on hold" }] } });
+  const held = await run([labeled()], { env: { TRACKER_CONFIG: tracker } });
+  assert.equal(armedHeads(held), 0);
+  assert.match(leftLine(held, 500), /left: it carries On Hold/);
+  assert.equal(armedHeads(await run([labeled()])), 1, "no binding lists the label: it arms");
+});
+
 test("a verdict with no PASS or PASS-NOTES at the head, or verify:missing, refuses; PASS-NOTES alone arms", async () => {
   const none = await run([clean()], { verdicts: { 500: { ...pass(CLEAN_HEAD), atHead: [] } } });
   assert.equal(armedHeads(none), 0);

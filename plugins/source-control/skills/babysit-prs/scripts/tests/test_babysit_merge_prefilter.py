@@ -41,7 +41,9 @@ FREE_BODIES = (
 
 
 class HeldCandidatesNeverReachTheGate(unittest.TestCase):
-    def _run(self, candidates: list[dict]) -> tuple[list[dict], list[dict]]:
+    def _run(
+        self, candidates: list[dict], argv: list[str] | None = None
+    ) -> tuple[list[dict], list[dict]]:
         """Run the CLI as the workflow does, with every process and gh seam
         refusing, so any API call fails the test."""
         refuse = mock.Mock(side_effect=AssertionError("prefilter made a call"))
@@ -54,7 +56,7 @@ class HeldCandidatesNeverReachTheGate(unittest.TestCase):
             mock.patch.object(sys, "stdin", io.StringIO(json.dumps(candidates))),
             mock.patch.object(sys, "stdout", out),
         ):
-            self.assertEqual(prefilter.main([]), 0)
+            self.assertEqual(prefilter.main(argv or []), 0)
         refuse.assert_not_called()
         result = json.loads(out.getvalue())
         return result["candidates"], result["held"]
@@ -107,6 +109,14 @@ class HeldCandidatesNeverReachTheGate(unittest.TestCase):
         self.assertEqual(
             [(h["number"], h["reason"]) for h in held], [(8, "pr-verify-failed")]
         )
+
+    def test_a_binding_hold_label_drops_only_where_the_caller_passes_it(self) -> None:
+        candidates = [_candidate(1), _candidate(2, labels=["On Hold"])]
+        kept, held = self._run(candidates, ["--hold-label=on hold"])
+        self.assertEqual([c["number"] for c in kept], [1])
+        self.assertEqual([(h["number"], h["reason"]) for h in held], [(2, "on hold")])
+        kept, held = self._run(candidates)
+        self.assertEqual(([c["number"] for c in kept], held), ([1, 2], []))
 
     def test_no_candidates_stay_none(self) -> None:
         self.assertEqual(self._run([]), ([], []))
