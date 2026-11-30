@@ -5242,11 +5242,12 @@ jobs:
             echo "::error::could not read trusted-actors.json from the standards checkout; re-run this run."
             exit 1
           fi
-          # merge.untrusted-removal-bot-hold at the base: true also holds on a
-          # removal by a bot, or by anyone through an App; absent, false or
-          # unreadable holds only on a person off the trusted-actor list.
-          bot_hold=$(yq '.merge."untrusted-removal-bot-hold" // false' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null) || bot_hold=false
-          [ "$bot_hold" = true ] || bot_hold=false
+          # merge.untrusted-removal-bot-hold at the base: absent or false holds
+          # only on a person off the trusted-actor list or an actor that does
+          # not read; true, any other value or an unreadable config also holds
+          # on a removal by a bot, or by anyone through an App.
+          bot_hold=$(yq '.merge."untrusted-removal-bot-hold" // false' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null) || bot_hold=true
+          [ "$bot_hold" = false ] || bot_hold=true
           bot_why=
           [ "$bot_hold" != true ] || bot_why=" or through an App"
           while read -r number names; do
@@ -5273,7 +5274,7 @@ jobs:
             }
             rc=0
             jq -se --argjson humans "$humans" --argjson bots "$bot_hold" 'any(.[]; (.label.name // "" | ascii_downcase | contains("untrusted"))
-              and (if .actor.type != "User" then $bots
+              and (if .actor.type == null then true elif .actor.type != "User" then $bots
                 else (.actor.id as $id | any($humans[]; . == $id) | not) or (.performed_via_github_app != null and $bots) end))' <<<"$events" >/dev/null || rc=$?
             if [ "$rc" -gt 1 ]; then
               held=1

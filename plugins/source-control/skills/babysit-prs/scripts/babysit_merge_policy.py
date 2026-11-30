@@ -1094,11 +1094,7 @@ def read_config_at(
 
     high_path_floor = switch("merge.diff-check.high-path-floor")
     path_holds = switch("merge.diff-check.path-holds")
-    pin_hold = scalar("merge.pin-hold") == "true"
-    if scalar("merge.pin-hold") not in (None, "true", "false"):
-        notes.append(
-            f"merge.pin-hold {scalar('merge.pin-hold')!r} is not true or false; pin holds are off"
-        )
+    pin_hold = switch("merge.pin-hold")
     if scalar("merge.diff-check.c2-contradictions") not in (None, "false"):
         notes.append(
             "merge.diff-check.c2-contradictions is retired and has no effect:"
@@ -1548,12 +1544,12 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
 def pin_holds(repo: str) -> bool:
     """`merge.pin-hold` at the default branch head, the one reader every pin
     read-back follows (`babysit_postmerge.check`, `read_demotion`, the
-    promotion-evidence publisher's `pinHoldOf`): only true holds on a
-    lane pin; absent, false, another value or an unreadable config is off."""
+    promotion-evidence publisher's `pinHoldOf`): absent or false is off;
+    true, another value or an unreadable config holds on a lane pin."""
     try:
         return _default_branch_config(repo).pin_hold
     except (PolicyReadError, StopReadError):
-        return False
+        return True
 
 
 def with_default_branch(

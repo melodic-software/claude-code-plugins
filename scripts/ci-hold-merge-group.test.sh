@@ -264,7 +264,7 @@ for event in "$(unlabeled "$UNTRUSTED" Bot 200)" "$(unlabeled "$UNTRUSTED" User 
     "by someone not on the trusted-actor list or through an App (untrusted-provenance-removed-by-non-human)"
 done
 STUB_TIMELINE="$(unlabeled 'Untrusted' User 300)"
-for value in '' false yes; do
+for value in '' false; do
   STUB_BOT_HOLD=$value trust "with the bot hold ${value:-absent}, an unlisted person's removal still holds" 1 2 \
     "by someone not on the trusted-actor list (untrusted-provenance-removed-by-non-human)"
 done
@@ -275,6 +275,11 @@ for event in "$(unlabeled "$UNTRUSTED" Bot 200)" "$(unlabeled "$UNTRUSTED" User 
       "bot removal holds are off (merge.untrusted-removal-bot-hold), so a bot or App removing a label naming untrusted work from issue #16 holds nothing."
   done
 done
+STUB_TIMELINE="$(unlabeled "$UNTRUSTED" Bot 200)"
+STUB_BOT_HOLD=yes trust "with the bot hold set to another value, a bot's removal holds" 1 2 "(untrusted-provenance-removed-by-non-human)"
+STUB_BOT_HOLD=': [' trust "with an unreadable bot hold, a bot's removal holds" 1 2 "(untrusted-provenance-removed-by-non-human)"
+STUB_TIMELINE="$(jq -nc --arg name "$UNTRUSTED" '{event: "unlabeled", label: {name: $name}, actor: null, performed_via_github_app: null}')"
+trust "with the bot hold absent, a removal whose actor does not read holds" 1 2 "(untrusted-provenance-removed-by-non-human)"
 STUB_TIMELINE="$(unlabeled "$UNTRUSTED" User 300 '{"slug":"x"}')"
 for value in '' true; do
   STUB_BOT_HOLD=$value trust "with the bot hold ${value:-absent}, an unlisted person's removal through an App holds" 1 2 "(untrusted-provenance-removed-by-non-human)"

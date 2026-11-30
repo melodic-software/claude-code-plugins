@@ -811,7 +811,7 @@ const PIN_HOLDS = "import sys; sys.path.insert(0, sys.argv[1]); import babysit_m
 
 export function pinHoldOf(repo, run = spawnSync) {
   const read = run("python3", ["-c", PIN_HOLDS, POLICY_DIR, repo], { encoding: "utf8" });
-  return read.status === 0 && read.stdout.trim() === "true" ? "true" : "false";
+  return read.status === 0 && read.stdout.trim() === "false" ? "false" : "true";
 }
 
 function main() {

@@ -767,7 +767,7 @@ test("an existing events file that is not a JSON array is refused", () => {
   assert.throws(() => publish(out, [A], THROUGH), /refusing.*not a JSON array/);
 });
 
-test("--pin-hold takes true or false, and with none the policy reader decides, any failure off", () => {
+test("--pin-hold takes true or false, and with none the policy reader decides, any failure holding", () => {
   const cli = spawnSync(process.execPath, [join(HERE, "publish-promotion-evidence.mjs"), "--repo", REPO, "--since", SINCE, "--lane-login", LANE, "--gate-check", "g", "--pin-hold", "maybe"], { encoding: "utf8" });
   assert.equal(cli.status, 2);
   assert.match(cli.stderr, /--pin-hold is true or false/);
@@ -779,8 +779,8 @@ test("--pin-hold takes true or false, and with none the policy reader decides, a
   assert.match(calls[0][3], /babysit-prs\/scripts\/$/);
   assert.equal(calls[0][4], REPO);
   assert.equal(publisher.pinHoldOf(REPO, reader(0, "false\n")), "false");
-  assert.equal(publisher.pinHoldOf(REPO, reader(1, "true\n")), "false");
-  assert.equal(publisher.pinHoldOf(REPO, reader(0, "")), "false");
+  assert.equal(publisher.pinHoldOf(REPO, reader(1, "false\n")), "true");
+  assert.equal(publisher.pinHoldOf(REPO, reader(0, "")), "true");
 });
 
 test("the CLI exits 2 on missing required arguments", () => {
