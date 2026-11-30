@@ -39,8 +39,9 @@ no more lines of their run than the removed lines hold of the base run. A path t
 more than one diff, or whose hunks do not fit its text, pairs no line.
 
 With <keep-opening> (NUL-separated paths), each of those paths' opening comment block is not
-judged: the comment lines with no code after an optional line-1 shebang and any blank or
-set - lines, up to the first other line.
+judged: the comment lines with no code after an optional shebang (comment-census.py's
+shebang_lines: line 1, or each line a template branch can render first) and any blank
+or set - lines, up to the first other line.
 
 A path the comment reader fails on is named on stderr and not judged; the others still are.
 
@@ -170,13 +171,14 @@ def _lex(path: str, text: str):
 
 
 class _Line:
-    __slots__ = ("comment", "code", "covered", "doc")
+    __slots__ = ("comment", "code", "covered", "doc", "shebang")
 
     def __init__(self):
         self.comment = ""
         self.code = False
         self.covered = False
         self.doc = False
+        self.shebang = False
 
 
 def _layout(tokens, count: int) -> list[_Line]:
@@ -244,9 +246,10 @@ def _has_prose(line: _Line) -> bool:
     return bool(PROSE.search(line.comment))
 
 
-def _own_shape(n: int, text: str) -> bool:
+def _own_shape(n: int, line: _Line) -> bool:
+    text = line.comment
     return (
-        (n == 1 and text.startswith("#!"))
+        line.shebang
         or (n <= 2 and bool(COOKIE.match(text)))
         or bool(DIRECTIVE.search(text) or TRACKED.search(text))
         or IGNORE in text
@@ -255,7 +258,7 @@ def _own_shape(n: int, text: str) -> bool:
 
 
 def _in_paragraph(m: int, lines: list[_Line]) -> bool:
-    return _has_prose(lines[m]) and not _own_shape(m, lines[m].comment)
+    return _has_prose(lines[m]) and not _own_shape(m, lines[m])
 
 
 def _paragraph(n: int, run: list[int], lines: list[_Line]) -> list[int]:
@@ -325,6 +328,7 @@ def _passes(
     repo=None,
     adr_dir=ADR_DIR,
     max_lines=CLASS_C_MAX_LINES,
+    bodies=(1,),
 ) -> bool:
     ln = lines[n]
     text = ln.comment
@@ -335,7 +339,7 @@ def _passes(
     src = source[n - 1] if n - 1 < len(source) else ""
     nxt = source[n] if n < len(source) else ""
 
-    if n == 1 and text.startswith("#!"):
+    if ln.shebang:
         return True
     if n <= 2 and COOKIE.match(text):
         return True
@@ -365,7 +369,9 @@ def _passes(
         and _adr_pointer(text, path, repo, adr_dir)
     ):
         return True
-    if posture == "necessary" and n in _exit_doc(_header(lines, run_of, source), lines):
+    if posture == "necessary" and any(
+        n in _exit_doc(_header(lines, run_of, source, body), lines) for body in bodies
+    ):
         return True
     prev = lines[n - 1].comment if n > 1 else ""
     if IGNORE in prev or DISSOLVE in prev:
@@ -381,9 +387,8 @@ def _passes(
 
 
 def _header(
-    lines: list[_Line], run_of: dict[int, list[int]], source: list[str]
+    lines: list[_Line], run_of: dict[int, list[int]], source: list[str], start: int
 ) -> list[int]:
-    start = 2 if source and source[0].startswith("#!") else 1
     while start <= len(source) and not source[start - 1].strip():
         start += 1
     if start >= len(lines) or lines[start].code or not lines[start].covered:
@@ -392,14 +397,20 @@ def _header(
 
 
 def _opening(
-    lines: list[_Line], run_of: dict[int, list[int]], source: list[str]
+    lines: list[_Line], run_of: dict[int, list[int]], source: list[str], n: int
 ) -> set[int]:
-    n = 2 if source and source[0].startswith("#!") else 1
     while n <= len(source) and (
         not source[n - 1].strip() or SET_LINE.match(source[n - 1])
     ):
         n += 1
     return set() if n >= len(lines) or lines[n].code else set(run_of.get(n, []))
+
+
+def _shebangs(text: str, template: bool) -> list[int]:
+    """The line of each shebang comment-census.py's shebang_lines finds."""
+    return [
+        text.count("\n", 0, at) + 1 for at, _ in _CENSUS.shebang_lines(text, template)
+    ]
 
 
 def _hash_indent(comment: str) -> int:
@@ -623,17 +634,26 @@ def findings(
     lexer, tokens = _lex(path, text)
     if lexer is None:
         return None
-    source = text.split("\n")
+    template = lexer.options.get("template", False)
+    source = (_CENSUS.blank_actions(text) if template else text).split("\n")
     lines = _layout(tokens, len(source))
+    shebangs = [n for n in _shebangs(text, template) if n < len(lines)]
+    for n in shebangs:
+        lines[n].shebang = lines[n].comment.startswith("#!")
+    bodies = [n + 1 for n in shebangs] or [1]
     run_of = _runs(lines)
     block_of = _paragraphs(lines, run_of)
     span_of, base, base_runs = {}, [], {}
-    found = _base(source, hunks) if hunks else None
+    found = _base(text.split("\n"), hunks) if hunks else None
     if found:
         old, span_of = found
         base = _layout(_CENSUS.tokens("\n".join(old), lexer), len(old))
         base_runs = _runs(base)
-    opening = _opening(lines, run_of, source) if keep_opening else set()
+    opening = (
+        set().union(*(_opening(lines, run_of, source, body) for body in bodies))
+        if keep_opening
+        else set()
+    )
     candidates = []
     for first, last in added:
         for n in range(max(first, 1), min(last, len(lines) - 1) + 1):
@@ -660,6 +680,7 @@ def findings(
                 repo,
                 adr_dir,
                 max_lines,
+                bodies,
             ):
                 candidates.append(n)
     candidates = sorted(set(candidates))

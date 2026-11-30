@@ -3,6 +3,18 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.0] - 2026-11-30
+
+### Added
+
+- `code-review`, `security-review`: a review that reports 0 findings writes one `cleared: <thread root link>` summary line for each earlier inline finding it re-checked and found no longer applies, so the pr-unblock resolver can resolve that thread.
+
+## [13.0.11] - 2026-11-30
+
+### Changed
+
+- `scripts/org-standards.sh` resolves a checkout's physical path once per run and checks each index row against it without forking `realpath`, unless the row's path passes through a symbolic link. It also skips the per-row `awk` escape for plain ASCII text, so `guidance --cached` and `index --cached` no longer run `realpath` or `awk` for each row. A row that is, or passes through, a link out of its checkout is still dropped.
+
 ## [13.0.10] - 2026-11-29
 
 ### Changed

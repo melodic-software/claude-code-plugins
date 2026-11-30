@@ -2005,6 +2005,20 @@ test("review-threads: the broker's resolveGrant returns the same effect and gran
   }
 });
 
+test("review-threads: lane-cleared passes through when set, is absent otherwise, and the schema refuses a malformed value", () => {
+  assert.equal(run(fixture("valid.yaml"), { activity: "run-tests" })["review-threads"]["lane-cleared"], undefined);
+  const set = edited((doc) => {
+    doc["review-threads"] = { "lane-cleared": { resolve: false, "never-clear": ["token"] } };
+  });
+  assert.deepEqual(run(set, { activity: "run-tests" })["review-threads"]["lane-cleared"], { resolve: false, "never-clear": ["token"] });
+  for (const bad of [{ resolve: "yes" }, { "never-clear": ["a|b"] }, { other: true }]) {
+    const config = edited((doc) => {
+      doc["review-threads"] = { "lane-cleared": bad };
+    });
+    assertRejected(() => run(config, { activity: "run-tests" }), "invalid-config");
+  }
+});
+
 test("review-threads: the live config lists Codex's account id", () => {
   const live = parse(read("../../../docs/conventions/pr-pipeline.yaml"));
   assert.ok(live["review-threads"]["reviewer-ids"].includes(199175422));
