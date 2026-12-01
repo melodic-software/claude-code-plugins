@@ -19,8 +19,8 @@ Usage:
   --source      otel reads claude_code.skill_activated from the OTEL store ($CC_OTEL_STORE), hot
                 and cold tiers;
                 transcript reads Skill tool calls and typed slash commands from session
-                transcripts; auto (default) reads OTEL when it holds skill_activated rows,
-                else transcripts
+                transcripts; auto (default) reads OTEL when one of its skill_activated rows
+                names a skill rather than the custom_skill placeholder, else transcripts
   --config-dir  the Claude Code config directory whose projects/ holds the transcripts
                 (default $CLAUDE_CONFIG_DIR, else ~/.claude)
   --days N      transcript files modified in the last N days (default 90)
@@ -82,24 +82,24 @@ ORDER BY event_time;" 2>/dev/null | tr -d '\r' | jq -cR '
 transcript_events() {
   [[ -d "$config_dir/projects" ]] || return 1
   find "$config_dir/projects" -name '*.jsonl' -type f -mtime "-$days" \
-    -exec env LC_ALL=C grep -h -F -e '"name":"Skill"' -e '<command-name>' -- {} + 2>/dev/null |
+    -exec sh -c 'LC_ALL=C grep -h -F -e "\"name\":\"Skill\"" -e "<command-name>/" -- "$@" || [ "$?" -eq 1 ]' sh {} + 2>/dev/null |
     jq -cR '
       fromjson? | objects | . as $r
       | select(($r.timestamp | type) == "string")
       | if $r.type == "assistant" then
           ($r.message.content | if type == "array" then .[] else empty end
             | objects | select(.type == "tool_use" and .name == "Skill")
-            | .input.skill | strings | {skill: ., invocation_trigger: null})
+            | .input.skill | strings | ltrimstr("/") | {skill: ., invocation_trigger: null})
         elif $r.type == "user" then
           ($r.message.content | if type == "string" then . elif type == "array" then (map(.text? // "" | strings) | join("\n")) else "" end
-            | capture("<command-name>/?(?<s>[^<[:space:]]+)</command-name>")? | {skill: .s, invocation_trigger: "user-slash"})
+            | capture("<command-name>/(?<s>[^<[:space:]]+)</command-name>")? | {skill: .s, invocation_trigger: "user-slash"})
         else empty end
       | select(.skill != "")
       | {ts: $r.timestamp, skill, session_id: ($r.sessionId // null), invocation_trigger, source: "transcript"}'
 }
 
 if [[ "$source_sel" != transcript ]]; then
-  rows="$(otel_events)" && [[ -n "$rows" || "$source_sel" == otel ]] && {
+  rows="$(otel_events)" && { [[ "$source_sel" == otel ]] || { [[ -n "$rows" ]] && grep -qv '"skill":"custom_skill"' <<<"$rows"; }; } && {
     printf 'skill-events: read the OTEL store\n' >&2
     [[ -z "$rows" ]] || printf '%s\n' "$rows"
     exit 0
