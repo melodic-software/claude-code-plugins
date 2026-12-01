@@ -3228,6 +3228,43 @@
         "suggest_sentence": false
       },
       "budget_caveat": true
+    },
+    {
+      "native": {
+        "name": "claude-security",
+        "class": "marketplace-plugin",
+        "markers": []
+      },
+      "component": {
+        "plugin": "bugs",
+        "skill": "scan",
+        "kind": "skill"
+      },
+      "verdict": "complementary",
+      "integration": "route",
+      "reason": "Both hunt resting code, but for different defects. bugs:scan is a read-only hunt for general defects filed as intake; the official Claude Security plugin is the on-demand deep security scan of a repository, path or diff. bugs:scan keeps general defects and, for a verified security-relevant finding in resting code, recommends /claude-security:claude-security (if enabled) for that path, since /review:security-review is a pull request lane. It never starts the plugin itself.",
+      "evidence": [
+        "upstream docs list the Claude Security plugin as the 'On demand, deep scan' stage: a scan of a repository or diff with independently reviewed findings and patches (claude-security#how-the-plugin-fits-with-other-security-tools, read 2026-12-01)",
+        "review:security-review describes itself as the CI security lane for a GitHub PR (plugins/review/skills/security-review/SKILL.md description)",
+        "REPORT.md rows A7 and A8 of the native-surface review: route bugs:scan's security-relevant findings to claude-security (if enabled) for resting code",
+        "the plugin's scan workflow refuses a bare call and points at /claude-security (its skill listing in a Claude Code 2.1.333 session, 2026-12-01)"
+      ],
+      "observation": {
+        "class": "upstream-source",
+        "detail": "anthropics/claude-plugins-official plugins/claude-security at commit 0fbfda5a91f4adc311daca25acc99132f40f0b6e (version 0.13.1, the installed copy read 2026-12-01); skills/claude-security/SKILL.md description: 'scan the codebase (the whole repository or a scoped part of it), scan changes ...'",
+        "date": "2026-12-01"
+      },
+      "recheck": {
+        "trigger": "the plugin moves past the pinned commit with changes to skills/claude-security, is renamed, removed or absorbed into the CLI as a bundled surface, or review:security-review gains a resting-code mode",
+        "verified": "2026-12-01"
+      },
+      "baked": {
+        "description_phrase": false,
+        "boundary_section": true,
+        "native_step": false,
+        "suggest_sentence": false
+      },
+      "budget_caveat": false
     }
   ],
   "dismissals": [

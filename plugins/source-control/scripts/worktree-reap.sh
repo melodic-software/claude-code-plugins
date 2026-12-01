@@ -18,7 +18,10 @@ process holds a path in it; any lock is proven stale by worktree-claim.sh; no
 .worktreeinclude carried file differs from or is new relative to main; and
 worktree-held-files.sh finds no untracked or ignored file changed since the
 worktree was created (checked again just before removal). Held files, or a
-creation time it cannot read, send the worktree to review.
+creation time it cannot read, send the worktree to review. A repository adds
+folders whose files never hold with worktree_regenerable_folders in
+docs/conventions/source-control.yaml on its default branch; held-files and
+no-manifest rows record held_age_days, the newest held file's age.
 
 Options:
   --dry-run             Report what would be removed; remove nothing.
@@ -526,9 +529,12 @@ relock() {
 }
 
 held_check() {
-  local out rc=0 t0="${EPOCHREALTIME/[.,]/}"
-  out="$(bash "$scripts/worktree-held-files.sh" "$1" --main-root "$repo" 2>&1)" || rc=$?
+  local out rc=0 newest t0="${EPOCHREALTIME/[.,]/}"
+  out="$(bash "$scripts/worktree-held-files.sh" "$1" --main-root "$repo" ${regen_args[@]+"${regen_args[@]}"} --newest-ctime 2>&1)" || rc=$?
   phase_add held-files "$t0"
+  newest="$(printf '%s\n' "$out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
+  out="$(printf '%s\n' "$out" | grep -v '^# newest-ctime [0-9]*$')"
+  [[ "$rc" == 1 && -n "$newest" ]] && set_fact "$1" worktree-held-files held_age_days "$(((now - newest) / 86400))"
   if [[ -n "${FACT["$1|held_files_rc"]+x}" ]]; then
     FACT["$1|held_files_rc"]="$rc"
     set_fact "$1" worktree-held-files recheck_rc "$rc"
@@ -579,6 +585,14 @@ for repo in "${repo_list[@]}"; do
     continue
   fi
   cache_repo_ids "$repo"
+  regen_args=()
+  if [[ -n "$base" ]]; then
+    while IFS= read -r name; do
+      [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. ]] && regen_args+=(--regenerable "$name")
+    done < <(git -C "$repo" show "$base:docs/conventions/source-control.yaml" 2>/dev/null |
+      LC_ALL=C awk -v STRICT=1 -f "$SCRIPT_DIR/../lib/yaml-subset.awk" 2>/dev/null |
+      LC_ALL=C awk -F '\t' '$1 ~ /^worktree_regenerable_folders\.[0-9]+$/ { print substr($0, length($1) + 2) }')
+  fi
 
   declare -A gone=() own=()
   while IFS= read -r b; do
@@ -641,6 +655,11 @@ for repo in "${repo_list[@]}"; do
       continue
     fi
     if cache_hit "$path" "$head"; then
+      if [[ "$c_reason" == no-manifest ]]; then
+        c_detail="${DETAIL[$path]:-}"
+        held_check "$path"
+        DETAIL["$path"]="$c_detail"
+      fi
       emit_record "$path" "$repo" "$branch" "$head" "$c_verdict" "$c_reason" kept
       continue
     fi
@@ -732,6 +751,7 @@ for repo in "${repo_list[@]}"; do
     set_fact "$path" worktree-include carried_rc "$inc_rc"
     if ((inc_rc == 1)); then
       set_fact "$path" worktree-include carried_status "$(printf '%s\n' "$inc_out" | head -n 1 | cut -f1)"
+      [[ "${FACT["$path|carried_status"]}" == NO-MANIFEST ]] && held_check "$path"
       first_rel="$(printf '%s\n' "$inc_out" | head -n 1 | cut -f2)"
       DETAIL["$path"]="${first_rel:-carried file} differs from the main checkout"
     elif ((inc_rc != 0)); then

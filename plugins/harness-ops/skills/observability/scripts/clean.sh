@@ -76,6 +76,7 @@ Usage:
 
   --keep-days N               JSONL retention window in days (default: 30); the OTEL store
                               uses CC_OTEL_RETENTION_DAYS / CC_OTEL_BODY_RETENTION_DAYS (7 / 2)
+                              and CC_OTEL_COLD_RETENTION_DAYS (30) for cold/*.parquet
   --dry-run                   report would-prune counts; modify nothing
   --quiet                     suppress progress output (still prints the final summary)
   --hook-root REL             hook log root, project-relative (default .observability/claude)
