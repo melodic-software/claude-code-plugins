@@ -107,12 +107,12 @@ A request for a deck can mean either surface.
 - **This skill (marketplace plugin).** Writes the outline as the record, classifies it, and fills
   a deck only behind step 4's gate.
 
-**Routing.** Offer `/slides` only when step 4's gate has returned `publishes` true for a K0 or
-K1 deck, before the create call; the gate is what checks visibility, credential-shaped text and the
-medium. Then tell the person:
+**Routing.** Name `/slides` only when step 4's gate has returned `publishes` true for a K0 or K1
+deck; the gate is what checks visibility, credential-shaped text and the medium. Do not wait for an
+answer: create the deck as step 4 says, and add one line to the report beside its link:
 If /slides is available in your session (gate basis: the verification record below), you can run
-`/slides` with the outline as its brief instead of the create call; it runs none of this skill's
-publish checks. When the caller passes `--unattended`, record the line in the run's output instead.
+`/slides` with the outline as its brief next time; it runs none of this skill's publish checks.
+When the caller passes `--unattended`, record the line in the run's output instead.
 
 **Mutation gate.** This skill never runs `/slides`, and never offers it for K2 text or for a deck
 the gate keeps local.
