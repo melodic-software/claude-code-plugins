@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034 # worktree-reap.sh reads RECOVERY_REASON and the RECOVERY_* counters
+
+RECOVERY_CACHE_DIRS=(node_modules .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox .nox .cache .gradle .terraform)
+RECOVERY_REFS=0 RECOVERY_REFS_KIB=0 RECOVERY_ARCHIVES=0 RECOVERY_ARCHIVES_KIB=0
+RECOVERY_EXPIRED_REFS=0 RECOVERY_EXPIRED_ARCHIVES=0
+
+recovery_stamp() { TZ=UTC0 printf '%(%Y%m%dT%H%M%S)TZ' "$1"; }
+
+recovery_dir() {
+  if git -C "$1" check-ignore -q .work/reaped/MANIFEST.txt 2>/dev/null; then
+    printf '%s/.work/reaped' "$1"
+  else
+    local slug="${1#/}"
+    printf '%s/reaped/%s' "$2" "${slug//[^A-Za-z0-9._-]/-}"
+  fi
+}
+
+recovery_write() {
+  local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" stamp list tmp archive n entries kib pct excl=() name
+  stamp="$(recovery_stamp "$6")"
+  RECOVERY_REASON="recovery-failed"
+  for name in "${RECOVERY_CACHE_DIRS[@]}"; do excl+=(-x "$name"); done
+  mkdir -p -- "$dir" || return 1
+  tmp="$(mktemp -d)" || return 1
+  list="$tmp/list"
+  archive="$dir/$stamp-${branch//[^A-Za-z0-9._-]/-}.tar.gz"
+  if ! git -C "$wt" ls-files -o -z "${excl[@]}" >"$list" 2>/dev/null ||
+    ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
+      (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
+    ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$wt" --null -T "$list" 2>/dev/null ||
+    ! gzip -t -- "$archive" 2>/dev/null; then
+    rm -rf -- "$tmp" "$archive"
+    return 1
+  fi
+  n="$(tr -cd '\0' <"$list" | wc -c)"
+  entries="$(tar -tzf "$archive" 2>/dev/null | grep -c -v '/$')"
+  rm -rf -- "$tmp"
+  if ((entries != n + 1)); then
+    rm -f -- "$archive"
+    return 1
+  fi
+  kib="$(du -k -- "$archive" | cut -f1)"
+  pct="$(df -Pk -- "$dir" | awk 'NR==2 {sub("%", "", $5); print 100 - $5}')"
+  if ((kib > $7 * 1024)); then
+    RECOVERY_REASON="archive-too-large"
+  elif [[ ! "$pct" =~ ^[0-9]+$ ]] || ((pct < $8)); then
+    RECOVERY_REASON="low-disk"
+  elif git -C "$repo" update-ref "refs/reaped/$stamp/$branch" "$head" 2>/dev/null; then
+    RECOVERY_REASON=""
+    RECOVERY_ARCHIVE="$archive"
+    return 0
+  fi
+  rm -f -- "$archive"
+  return 1
+}
+
+recovery_expire() {
+  local ref_cut arch_cut ref stamp f
+  ref_cut="$(recovery_stamp "$(($3 - 90 * 86400))")"
+  arch_cut="$(recovery_stamp "$(($3 - 30 * 86400))")"
+  while IFS= read -r ref; do
+    stamp="${ref#refs/reaped/}"
+    stamp="${stamp%%/*}"
+    [[ "$stamp" < "$ref_cut" ]] && git -C "$1" update-ref -d "$ref" && RECOVERY_EXPIRED_REFS=$((RECOVERY_EXPIRED_REFS + 1))
+  done < <(git -C "$1" for-each-ref --format='%(refname)' refs/reaped/ 2>/dev/null)
+  for f in "$2"/*.tar.gz; do
+    [[ -f "$f" ]] || continue
+    stamp="${f##*/}"
+    [[ "${stamp:0:16}" < "$arch_cut" ]] && rm -f -- "$f" && RECOVERY_EXPIRED_ARCHIVES=$((RECOVERY_EXPIRED_ARCHIVES + 1))
+  done
+  return 0
+}
+
+recovery_count() {
+  local n kib f
+  n="$(git -C "$1" for-each-ref --format=x refs/reaped/ 2>/dev/null | grep -c x)"
+  RECOVERY_REFS=$((RECOVERY_REFS + n))
+  if ((n)); then
+    kib="$(git -C "$1" rev-list --disk-usage --objects --glob=refs/reaped --not --branches --remotes 2>/dev/null)"
+    [[ "$kib" =~ ^[0-9]+$ ]] && RECOVERY_REFS_KIB=$((RECOVERY_REFS_KIB + kib / 1024))
+  fi
+  for f in "$2"/*.tar.gz; do
+    [[ -f "$f" ]] || continue
+    kib="$(du -k -- "$f" | cut -f1)"
+    RECOVERY_ARCHIVES=$((RECOVERY_ARCHIVES + 1))
+    RECOVERY_ARCHIVES_KIB=$((RECOVERY_ARCHIVES_KIB + ${kib:-0}))
+  done
+}

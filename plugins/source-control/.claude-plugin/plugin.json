@@ -100,6 +100,27 @@
       "default": 48,
       "min": 1
     },
+    "worktree_held_release_days": {
+      "type": "number",
+      "title": "Held worktree release age (days)",
+      "description": "Days after the newest held file last changed before the daily reaper removes a held-files or no-manifest worktree, after archiving its files. Default 30.",
+      "default": 30,
+      "min": 1
+    },
+    "worktree_recovery_max_archive_mib": {
+      "type": "number",
+      "title": "Reaper recovery archive cap (MiB)",
+      "description": "Largest recovery archive the daily reaper writes before a removal; a larger one keeps the worktree with reason archive-too-large. Default 1024.",
+      "default": 1024,
+      "min": 1
+    },
+    "worktree_recovery_min_free_percent": {
+      "type": "number",
+      "title": "Reaper free-space floor (percent)",
+      "description": "Free space the recovery archive's disk must keep after writing; below it the daily reaper keeps the worktree with reason low-disk. Default 10.",
+      "default": 10,
+      "min": 1
+    },
     "leave_merged_worktree_to_reaper": {
       "type": "boolean",
       "title": "Merged worktrees left to the reaper",
