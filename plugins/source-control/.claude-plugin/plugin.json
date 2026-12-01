@@ -121,6 +121,20 @@
       "default": 10,
       "min": 1
     },
+    "worktree_review_cap": {
+      "type": "number",
+      "title": "Review lane judgments per run",
+      "description": "Most stranded or carried-edited review rows scripts/worktree-review-lane.sh judges in one run; the rest wait for the next run. Default 25.",
+      "default": 25,
+      "min": 1
+    },
+    "worktree_review_recheck_days": {
+      "type": "number",
+      "title": "Review lane keep recheck (days)",
+      "description": "Days a review lane keep verdict stands before the lane judges the worktree again; a change to the worktree re-judges it sooner. Default 14.",
+      "default": 14,
+      "min": 1
+    },
     "leave_merged_worktree_to_reaper": {
       "type": "boolean",
       "title": "Merged worktrees left to the reaper",
