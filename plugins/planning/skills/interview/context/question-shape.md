@@ -109,8 +109,8 @@ Context claim (SKILL.md "No undecided name, scope or design shown as settled"). 
 own source cells (`user, round <N>`); only what the user reads takes these labels. If removing a line would
 not change how a reasonable person decides, remove it; long material goes behind a link. Every
 lane carries the whole block, the terminal included; `basis` then names which of its sources the
-recommendation rests on. A question shown again (unanswered from last round, restated after async
-input) keeps its context, recommendation, basis and alternatives: never a condensed form unless
+recommendation rests on. A question shown again (unanswered from last round, or changed while its
+round waits) keeps its context, recommendation, basis and alternatives: never a condensed form unless
 the user asks for one or the summary covers answered items only.
 
 ## Plain names
