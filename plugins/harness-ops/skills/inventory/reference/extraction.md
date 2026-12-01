@@ -125,6 +125,17 @@ Two further shapes, both first seen in 2.1.284:
   `function h(t,r){ps({name:t.name,...})}` and the module calls `h(f)`, a parameter is followed to
   its argument only when the module names `h` in nothing but that declaration and that one call,
   and the body assigns no new value to the parameter before the registration.
+- **Wrapper called per skill.** The same helper called several times (`h(y);h(u);h({name:wb,...})`,
+  the slides, motion and whiteboard skills), or one taking a destructured name
+  (`function yr({name:e,...h},l){ps({name:e,...h,...})}` with `yr(id,e),yr(rd,e)`, ship-local and
+  steward), yields one skill per call: each call's argument in the descriptor's position is an
+  object literal or an identifier bound to one, and its `name` reads through up to three aliases
+  and a module import (`Ln=l4`, `l4="ship-local"`). One call that cannot be read, a reference to the
+  helper that is not a call (an export), or a reassigned parameter leaves the registration
+  unresolved, never a partial list.
+- **Factory call.** `ps(QMd(n))` with `QMd` returning `...,{name:"claude-api",...}`: the one object
+  literal with a `name` field at the top level of the factory's body is the descriptor. A module
+  that declares its own function of the registrar's name is not a registration.
 - **Loop over a literal table.** ``for(let{kind:e,description:n}of Qi)ps({name:`artifact-${e}`,...})``
   with `Qi=[{kind:"report",...},...]`. When the table binding is an array of object literals, each
   row is expanded into its own skill and `bundled_skill_notes.rosters_resolved` records the table
@@ -322,8 +333,10 @@ it `partial` too, unless section 12's following shows nothing changes it.
 
 The tool builder is a single-character minified name reused by unrelated modules, and some tools
 (`Monitor`, `Artifact`) are plain objects never passed to it. The shape is what holds: an object
-literal with top-level `name` and `maxResultSizeChars` (a value or a getter). `isMcp:!0` marks the
-MCP tool template and is skipped.
+literal with top-level `name` and `maxResultSizeChars` (a value or a getter), or with top-level
+`name` and a string `registryToolId`, for tools built by a builder that adds the result cap itself
+(`SearchPlugins`, `ListSkills`). `isMcp:!0` marks the MCP tool template and is skipped. A tool
+name is PascalCase, snake_case, or an MCP-style `<verb>__mcp__<server>` name.
 
 Tool-name constants sit megabytes ahead of use, and unrelated modules rebind the same identifiers
 in between (`no="SendMessage"`, then `no="column"`; `yh="SendUserFile"`, then

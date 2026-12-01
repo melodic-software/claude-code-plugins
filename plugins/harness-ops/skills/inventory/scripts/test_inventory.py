@@ -711,11 +711,102 @@ class TestNameLocality(unittest.TestCase):
         )
         self.assertNotIn("unresolved_dynamic_names", notes)
 
-    def test_a_helper_called_twice_or_exported_stays_unresolved(self) -> None:
-        for extra in ("h(g);", "export{h};"):
-            skills, notes = self._skills(self.HEAD + self._HELPER + extra)
-            self.assertEqual(skills, {}, extra)
-            self.assertEqual(notes["unresolved_dynamic_names"], ["t.name"], extra)
+    def test_a_helper_called_twice_registers_once_per_call(self) -> None:
+        skills, notes = self._skills(self.HEAD + self._HELPER + "h(g);")
+        self.assertEqual(sorted(skills), ["design", "slides"])
+        self.assertEqual(skills["design"]["description"], "Make a design")
+        self.assertNotIn("unresolved_dynamic_names", notes)
+
+    def test_a_helper_called_with_an_object_literal_resolves(self) -> None:
+        skills, _ = self._skills(
+            self.HEAD
+            + self._HELPER
+            + 'var wb="whiteboard";h({name:wb,description:"W"});'
+        )
+        self.assertEqual(sorted(skills), ["slides", "whiteboard"])
+        self.assertEqual(skills["whiteboard"]["description"], "W")
+
+    def test_an_exported_helper_stays_unresolved(self) -> None:
+        skills, notes = self._skills(self.HEAD + self._HELPER + "export{h};")
+        self.assertEqual(skills, {})
+        self.assertEqual(notes["unresolved_dynamic_names"], ["t.name"])
+
+    def test_a_helper_with_one_unreadable_call_stays_unresolved(self) -> None:
+        skills, notes = self._skills(self.HEAD + self._HELPER + "h(q());")
+        self.assertEqual(skills, {})
+        self.assertEqual(notes["unresolved_dynamic_names"], ["t.name"])
+
+    def test_a_destructured_name_parameter_resolves_through_an_alias(self) -> None:
+        src = (
+            self.HEAD
+            + 'var l4="ship-local",sE="steward";var Ln=l4,x=sE;'
+            + 'var id={name:Ln,description:"Ship it"},rd={name:x,description:"Watch"};'
+            + "function pGd(){let e={};yr(id,e),yr(rd,e)}"
+            + "function yr({name:e,reviews:n,...h},l){eo({name:e,...h,userInvocable:!0})}"
+        )
+        skills, notes = self._skills(src)
+        self.assertEqual(sorted(skills), ["ship-local", "steward"])
+        self.assertEqual(skills["steward"]["description"], "Watch")
+        self.assertNotIn("unresolved_dynamic_names", notes)
+
+    def test_a_registration_built_by_a_factory_resolves(self) -> None:
+        src = (
+            self.HEAD
+            + "function gGd(n){eo(QMd(n))}"
+            + "function QMd({disabled:n=!1}={}){let e=new Map;return f(),"
+            + '{name:"claude-api",description:"Build with the API",'
+            + "userInvocable:!0,isEnabled:()=>!n}}"
+        )
+        skills, notes = self._skills(src)
+        self.assertEqual(list(skills), ["claude-api"])
+        self.assertEqual(skills["claude-api"]["description"], "Build with the API")
+        self.assertEqual(notes["registrations_seen"], 1)
+
+    def test_a_spread_descriptor_carries_its_flags_under_the_wrappers(self) -> None:
+        src = (
+            self.HEAD
+            + 'var id={name:"private",aliases:["p"],disableModelInvocation:!0,'
+            + 'userInvocable:!1},rd={name:"shown",userInvocable:!1};'
+            + "function pGd(){yr(id),yr(rd)}"
+            + "function yr({name:e,...h}){eo({name:e,...h,userInvocable:!0})}"
+        )
+        skills, _ = self._skills(src)
+        self.assertTrue(skills["private"]["disable_model_invocation"])
+        self.assertFalse(skills["private"]["model_invocable"])
+        self.assertTrue(skills["private"]["user_invocable"])
+        self.assertEqual(skills["private"]["aliases"], ["p"])
+        self.assertTrue(skills["shown"]["model_invocable"])
+
+    def test_a_wrapper_that_does_not_spread_keeps_only_its_own_flags(self) -> None:
+        src = (
+            self.HEAD
+            + 'var id={name:"plain",disableModelInvocation:!0};'
+            + "function pGd(){yr(id)}"
+            + "function yr({name:e,...h}){eo({name:e,userInvocable:!0})}"
+        )
+        skills, _ = self._skills(src)
+        self.assertTrue(skills["plain"]["model_invocable"])
+
+    def test_a_factory_object_that_is_not_returned_stays_unresolved(self) -> None:
+        for body in (
+            'var ignored={name:"not-a-skill"};return actual',
+            'return f({name:"not-a-skill"})',
+            'let t={name:"not-a-skill"};return t.x',
+        ):
+            src = self.HEAD + "function gGd(){eo(QMd())}function QMd(){" + body + "}"
+            skills, notes = self._skills(src)
+            self.assertEqual(skills, {}, body)
+            self.assertEqual(notes["unresolved_dynamic_names"], ["QMd(...)"], body)
+
+    def test_a_factory_with_two_named_objects_stays_unresolved(self) -> None:
+        src = (
+            self.HEAD
+            + "function gGd(n){eo(QMd(n))}"
+            + 'function QMd(){return c?{name:"a",x:1}:{name:"b",x:2}}'
+        )
+        skills, notes = self._skills(src)
+        self.assertEqual(skills, {})
+        self.assertEqual(notes["unresolved_dynamic_names"], ["QMd(...)"])
 
     def test_a_helper_reassigning_its_parameter_stays_unresolved(self) -> None:
         src = self._HELPER.replace("function h(t,r){", "function h(t,r){t=g;")
@@ -1443,6 +1534,21 @@ class TestBuiltinTools(unittest.TestCase):
         )
         self.assertEqual(notes["factory_definitions"], 1)
         self.assertEqual(notes["templates_skipped"], 1)
+        self.assertNotIn("unresolved_names", notes)
+
+    def test_a_registry_tool_without_a_result_cap_is_found(self) -> None:
+        src = (
+            'var W3e="SearchPlugins",oUo="enable__mcp__claude-in-chrome";'
+            'Ee({name:W3e,registryToolId:"85006550",noun:"plugin",'
+            'description:"Search the catalog"});'
+            'y({name:oUo,registryToolId:"1234",whenToUse:"once"});'
+            'f({name:"Note",registryToolId:x});'
+        )
+        tools, notes = self._extract(src)
+        self.assertEqual(
+            sorted(tools), ["SearchPlugins", "enable__mcp__claude-in-chrome"]
+        )
+        self.assertEqual(tools["SearchPlugins"]["description"], "Search the catalog")
         self.assertNotIn("unresolved_names", notes)
 
     def test_pascal_case_binding_wins_over_a_nearer_snake_case_one(self) -> None:

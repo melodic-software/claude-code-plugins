@@ -63,6 +63,7 @@ CANARY_COMMANDS = ("help", "clear", "config", "resume", "status")
 
 KNOWN_REGISTRAR_EXPORTS = frozenset(
     {
+        "registerApprovalsPolicySkill",
         "registerBundledSkill",
         "registerBundledSkillSessionReset",
         "registerClaudeApiSkill",
@@ -70,13 +71,17 @@ KNOWN_REGISTRAR_EXPORTS = frozenset(
         "registerContinueInProjectsSkill",
         "registerCoworkSetupSkill",
         "registerLoopSkill",
+        "registerMotionSkill",
         "registerRunSkill",
         "registerRunSkillGeneratorSkill",
         "registerScheduleRemoteAgentsSkill",
+        "registerShipLocalSkill",
         "registerAgentProxyEnvFn",
         "registerDesignCanvasSkill",
         "registerSlidesSkill",
+        "registerWhiteboardSkill",
         "registerWorkflowAuthoringSkill",
+        "registerWorktreeHookCommand",
     }
 )
 
@@ -108,7 +113,9 @@ PLUGIN_LANE = "builtin_plugins"
 PLUGIN_CANARY = ("cc-plugin-sec-default", "cc-plugin-agents-md")
 
 AGENT_NAME_RE = r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*"
-TOOL_NAME_RE = r"[A-Z][A-Za-z0-9]*|[a-z][a-z0-9]*(?:_[a-z0-9]+)+"
+TOOL_NAME_RE = (
+    r"[A-Z][A-Za-z0-9]*|[a-z][a-z0-9]*(?:_[a-z0-9]+)+|[a-z]+__mcp__[A-Za-z0-9_-]+"
+)
 
 SHORT_VALUE_LOCALITY_BYTES = 4_096
 
@@ -2943,6 +2950,191 @@ def _resolve_descriptor_name(
     return (_unescape(lit.group(1)), open_i) if lit else None
 
 
+def _object_name(src: str, braces: BraceMap, open_i: int) -> str | None:
+    """The string a descriptor object's own `name` field holds: a literal, or
+    a constant read through `_binding_value`, which follows a module import,
+    across up to three aliases (`Ln=l4`, with `l4="ship-local"` imported)."""
+    close = braces.pairs.get(open_i)
+    if close is None:
+        return None
+    fields = _object_fields(src, braces, open_i)
+    if "name" not in fields:
+        return None
+    kind, text = _name_expr(src, fields, "name")
+    if kind == "literal":
+        return text
+    if kind != "ident" or not text:
+        return None
+    at = open_i
+    for _ in range(4):
+        try:
+            v = _binding_value(src, braces, text, at, window=SHORT_IDENT_LOCALITY_BYTES)
+        except (ValueError, IndexError, RecursionError):
+            return None
+        if v is None:
+            return None
+        if m := _CONST_VALUE_RE.match(src, v):
+            return _unescape(m.group(1))
+        alias = re.compile(_IDENT + r"(?=\s*[,;\n])").match(src, v)
+        if alias is None:
+            return None
+        text, at = alias.group(0), v
+    return None
+
+
+def _top_level_params(text: str) -> list[str]:
+    out, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            out.append(text[start:i].strip())
+            start = i + 1
+    out.append(text[start:].strip())
+    return out
+
+
+def _wrapper_registrations(
+    src: str, braces: BraceMap, ident: str, member: bool, at: int
+) -> list[tuple[str, int, bool]] | None:
+    """Registrations a wrapper makes for each of its callers.
+
+    A registrar call inside `function a(t){Mu({name:t.name,...})}` or
+    `function yr({name:e,...},l){Mu({name:e,...})}` takes its name from the
+    descriptor each caller passes. Every call of the wrapper in its module is
+    read: the argument in the descriptor's position is an object literal or
+    an identifier bound to one, and its `name` field is the skill's name. One
+    record per call. Any call that cannot be read, or the wrapper passed by
+    reference, leaves the whole registration unresolved, never a partial list.
+    The third item says whether the registration spreads the descriptor
+    (`...h` or `...t`), so the caller's own fields reach it.
+    """
+    body = _function_block(src, braces, at)
+    if body is None:
+        return None
+    head_lo = max(0, body[0] - 512)
+    head = re.compile(r"function\s+(" + _IDENT + r")\s*\(([^()]*)\)\s*\Z").search(
+        src[head_lo : body[0]]
+    )
+    if head is None:
+        return None
+    params = _top_level_params(head.group(2))
+    if member:
+        k = params.index(ident) if ident in params else -1
+    else:
+        named = re.compile(r"(?:^\{|,)\s*name\s*:\s*" + re.escape(ident) + r"\s*[,}=]")
+        k = next(
+            (i for i, p in enumerate(params) if p.startswith("{") and named.search(p)),
+            -1,
+        )
+    if k < 0 or re.search(
+        r"(?<![\w$.])" + re.escape(ident) + r"\s*[-+*/%&|^?]*=(?![=>])",
+        _mask_strings(src[body[0] : at]),
+    ):
+        return None
+    rest = ident if member else None
+    if not member:
+        tail = re.search(r"\.\.\.\s*(" + _IDENT + r")\s*\}\s*(?:=[^,]*)?$", params[k])
+        rest = tail.group(1) if tail else None
+    reg_open = src.find("{", at)
+    reg_close = braces.pairs.get(reg_open)
+    spread = bool(
+        rest
+        and reg_close is not None
+        and re.search(
+            r"\.\.\." + re.escape(rest) + r"(?![\w$])", src[reg_open:reg_close]
+        )
+    )
+    fn = head.group(1)
+    lo, hi = _chunk_span(src, at)
+    defined_at = head_lo + head.start(1)
+    calls = sorted(
+        lo + m.start()
+        for m in _name_re(fn).finditer(_mask_strings(src[lo:hi]))
+        if lo + m.start() != defined_at
+    )
+    out: list[tuple[str, int, bool]] = []
+    for call in calls:
+        if not src.startswith("(", call + len(fn)):
+            return None
+        try:
+            starts = _split_args(src, braces, call + len(fn) + 1)
+        except ValueError:
+            return None
+        if k >= len(starts):
+            return None
+        s = starts[k]
+        if not src.startswith("{", s):
+            arg = re.compile(_IDENT + r"(?=\s*[,)])").match(src, s)
+            if arg is None:
+                return None
+            try:
+                s = _binding_value(
+                    src, braces, arg.group(0), call, window=SHORT_IDENT_LOCALITY_BYTES
+                )
+            except (ValueError, IndexError, RecursionError):
+                return None
+            if s is None or not src.startswith("{", s):
+                return None
+        name = _object_name(src, braces, s)
+        if name is None or not _NAME_OK.fullmatch(name):
+            return None
+        out.append((name, s, spread))
+    return out or None
+
+
+def _factory_registration(
+    src: str, braces: BraceMap, factory: str, at: int
+) -> tuple[str, int] | None:
+    """The descriptor a registrar call such as `Mu(QMd(n))` receives: the one
+    object literal with a `name` field at the top level of the factory's body,
+    and only when it is the value the body returns: the last operand of a
+    top-level `return` (`return ...,{name:"claude-api",...}`). None otherwise."""
+    found = _function_body(src, braces, factory, at)
+    if found is None:
+        return None
+    body_open = found[0]
+    close = braces.pairs.get(body_open)
+    if close is None:
+        return None
+    objs = [
+        m.start()
+        for m in re.compile(r"\{name:").finditer(src, body_open + 1, close)
+        if braces.enclosing(m.start() - 1) == (body_open, close)
+    ]
+    if len(objs) != 1 or not _returned_last(src, braces, body_open, objs[0]):
+        return None
+    name = _object_name(src, braces, objs[0])
+    return (name, objs[0]) if name and _NAME_OK.fullmatch(name) else None
+
+
+def _returned_last(src: str, braces: BraceMap, body_open: int, obj: int) -> bool:
+    """Whether the object at `obj` is the last operand of a `return` statement
+    at the top level of the function body opened at `body_open`."""
+    stmt, depth, i = body_open + 1, 0, body_open + 1
+    while i < obj:
+        ch = src[i]
+        if ch in _QUOTES:
+            i = _read_literal(src, i, obj)[1]
+            continue
+        if ch == "{" and i in braces.pairs:
+            i = braces.pairs[i] + 1
+            continue
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        elif ch == ";" and depth == 0:
+            stmt = i + 1
+        i += 1
+    if depth != 0 or not re.match(r"\s*return\b", src[stmt:obj]):
+        return False
+    after = _skip_ws(src, braces.pairs[obj] + 1, len(src))
+    return src.startswith((";", "}"), after)
+
+
 _ROSTER_HEAD_RE = re.compile(
     r"for\(\s*(?:let|const|var)\s*\{(?P<pattern>[^{}]*)\}\s*of\s*(?P<table>"
     + _IDENT
@@ -3055,6 +3247,12 @@ def extract_bundled_skills(
     if not fn:
         notes["error"] = "registerBundledSkill export not found - build layout changed"
         return {}, notes
+    homes = [
+        lo
+        for lo, local in _export_index(src).get("registerBundledSkill", [])
+        if local == fn
+    ]
+    home = homes[0] if homes else 0
 
     calls: list[tuple[int, int, str, re.Match[str]]] = []
     unbounded = 0
@@ -3123,20 +3321,54 @@ def extract_bundled_skills(
             for rec in rows:
                 add(rec)
             continue
-        elif nm.group(3) is not None:
-            found = _resolve_descriptor_name(src, braces, nm.group(2), call_start)
+        else:
+            member = nm.group(3) is not None
+            if member:
+                found = _resolve_descriptor_name(src, braces, nm.group(2), call_start)
+            else:
+                ident_name = resolve_name_ident(
+                    src, braces, nm.group(2), call_start, index
+                )
+                found = None if ident_name is None else (ident_name, None)
             if found is None:
-                unresolved.append(f"{nm.group(2)}.name")
+                fanned = _wrapper_registrations(
+                    src, braces, nm.group(2), member, call_start
+                )
+                if fanned is None:
+                    unresolved.append(nm.group(2) + (".name" if member else ""))
+                    continue
+                resolved_calls += 1
+                for name, descriptor, spread in fanned:
+                    add(
+                        _skill_record(
+                            src, braces, name, open_i, descriptor, spread=spread
+                        )
+                    )
                 continue
             name, descriptor = found
-        else:
-            resolved = resolve_name_ident(src, braces, nm.group(2), call_start, index)
-            if resolved is None:
-                unresolved.append(nm.group(2))
-                continue
-            name = resolved
         resolved_calls += 1
         add(_skill_record(src, braces, name, open_i, descriptor))
+
+    for m in re.finditer(
+        r"(?<![\w$.])" + re.escape(fn) + r"\((" + _IDENT + r")\(", src
+    ):
+        lo, hi = _chunk_span(src, m.start())
+        if lo != home and re.search(
+            r"function\s+"
+            + re.escape(fn)
+            + r"\s*\(|(?<![\w$.])"
+            + re.escape(fn)
+            + r"\s*=(?![=>])",
+            src[lo:hi],
+        ):
+            continue
+        seen += 1
+        got = _factory_registration(src, braces, m.group(1), m.start())
+        if got is None:
+            unresolved.append(m.group(1) + "(...)")
+            continue
+        resolved_calls += 1
+        add(_skill_record(src, braces, got[0], got[1]))
 
     notes["registrations_seen"] = seen
     notes["resolved"] = resolved_calls
@@ -3163,15 +3395,24 @@ def _skill_record(
     open_i: int,
     descriptor: int | None = None,
     row: dict[str, str | None] | None = None,
+    *,
+    spread: bool = False,
 ) -> dict[str, Any]:
+    """One skill's record. With `spread`, the registration spreads the
+    descriptor at `descriptor` into itself, so the descriptor's aliases,
+    visibility and invocation fields apply wherever the registration's own
+    literal does not set them."""
     close = braces.pairs[open_i]
     body = src[open_i : close + 1]
+    carried = ""
+    if spread and descriptor is not None and descriptor in braces.pairs:
+        carried = src[descriptor : braces.pairs[descriptor] + 1]
     rec: dict[str, Any] = {
         "name": name,
         "source": "bundled-skill",
-        "aliases": _read_aliases(body),
-        "gated": "isEnabled" in body,
-        "hidden": "isHidden" in body,
+        "aliases": _read_aliases(body) or (_read_aliases(carried) if carried else []),
+        "gated": "isEnabled" in body or "isEnabled" in carried,
+        "hidden": "isHidden" in body or "isHidden" in carried,
     }
 
     def field_of(key: str) -> dict[str, Any] | None:
@@ -3194,7 +3435,16 @@ def _skill_record(
     if menu and menu["value"]:
         rec["menu_description"] = menu["value"]
     _apply_field(rec, "argument_hint", field_of("argumentHint"))
-    rec.update(read_invocation_fields(body))
+    fields = read_invocation_fields(carried) if carried else {}
+    own = read_invocation_fields(body)
+    flagged = [k for k in fields.get("flag_driven", []) if k not in own] + own.get(
+        "flag_driven", []
+    )
+    fields.update(own)
+    fields.pop("flag_driven", None)
+    if flagged:
+        fields["flag_driven"] = flagged
+    rec.update(fields)
     rec.update(skill_invocability(rec))
     return rec
 
@@ -3786,13 +4036,20 @@ def extract_builtin_tools(
     found: list[tuple[int, dict[str, tuple[str, int]]]] = []
     opens: set[int] = set()
     templates = 0
-    for m in re.finditer(r"[{,](?:get\s+)?maxResultSizeChars\b", src):
+    for m in re.finditer(
+        r"[{,](?:(?:get\s+)?maxResultSizeChars|registryToolId:\")", src
+    ):
         enc = braces.enclosing(m.start() + 1)
         if enc is None or enc[0] in opens:
             continue
         opens.add(enc[0])
         fields = _object_fields(src, braces, enc[0], methods=True)
-        if "maxResultSizeChars" not in fields or "name" not in fields:
+        anchor = (
+            "registryToolId"
+            if src.startswith("registryToolId", m.start() + 1)
+            else "maxResultSizeChars"
+        )
+        if anchor not in fields or "name" not in fields:
             continue
         if _literal_flag(src, fields, "isMcp", False):
             templates += 1
@@ -4966,10 +5223,11 @@ def check_integrity(
         )
 
     bundled = lanes["bundled_skills"]
-    found_registrars = set(re.findall(r"\b(register[A-Za-z]*)\s*:\(\)=>", src))
+    found_registrars = set(re.findall(r"\b(register[A-Z][A-Za-z]*)\s*:\(\)=>", src))
     found_registrars |= set(
         re.findall(
-            r"\b" + _IDENT + r" as (register[A-Za-z]*(?:Skill|Command|Agent))\b", src
+            r"\b" + _IDENT + r" as (register[A-Z][A-Za-z]*(?:Skill|Command|Agent))\b",
+            src,
         )
     )
     registrar_like = {
