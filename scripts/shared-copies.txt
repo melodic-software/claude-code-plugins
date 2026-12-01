@@ -1222,3 +1222,16 @@ lib/gh.sh plugins/harness-ops/lib/gh.sh
 lib/gh-reads.sh plugins/harness-ops/lib/gh-reads.sh
 lib/gh-reads.sh plugins/work-items/lib/gh-reads.sh
 lib/gh-run.mjs plugins/work-items/lib/gh-run.mjs
+lib/recommendation-basis.md plugins/architecture/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/code-tidying/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/debugging/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/developer-experience/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/discipline/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/github/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/harness-ops/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/naming/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/planning/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/session-flow/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/source-control/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/user-experience/context/recommendation-basis.md
+lib/recommendation-basis.md plugins/work-items/context/recommendation-basis.md

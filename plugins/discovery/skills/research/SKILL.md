@@ -292,7 +292,7 @@ Present research findings as, and if invoked standalone present them directly, w
 
 **Cite by link wherever you present findings.** This binds the parent after the verifier write-back, in the Summary, the Evidence table and any shorter recap in conversation. Each accepted claim carries its primary source and its counted corroborators as inline Markdown links, `[label](url)`, with the URL taken from the claim's `sources[].url` in the findings sidecar. A Tier 0 local probe has no URL, so it cites the artifact sidecar file that holds its command. A source name without its URL is not a citation.
 
-When dispatched work returns after you presented open questions and before the user answers, the next message that presents anything ends with every open item in full: `docs/contracts/async-round-presentation/README.md` in the marketplace.
+When dispatched work returns after you presented open questions and before the user answers, never re-send them: a return that changes one re-sends that question alone, in full, marked changed, and after the user's reply each question it left unanswered is restated in full: `docs/contracts/async-round-presentation/README.md` in the marketplace.
 
 ## Final step: persist artifact for handoff
 
