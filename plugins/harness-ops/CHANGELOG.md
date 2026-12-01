@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.9.5] - 2026-12-01
+
+### Fixed
+
+- `audit-skill-visibility` cites the threshold that applied when it withholds a usage verdict. When a skill was last used more than 30 days ago and the usage store spans less than 90 days, the withheld reason now names the 90-day dormant window, the skill, its use count and its last use, so the markdown report lists each such skill on its own line. Before, the reason cited the 30-day exposure floor even when the span was longer than 30 days, and read as if the skill was never used.
+
 ## [11.9.4] - 2026-11-30
 
 ### Fixed
