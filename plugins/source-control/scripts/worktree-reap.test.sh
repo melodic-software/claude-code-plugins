@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
