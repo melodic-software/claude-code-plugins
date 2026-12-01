@@ -100,8 +100,7 @@ the same semantics; `cc-otel.sql` coalesces both into the `source` column.
 **Use when:** "which tool calls were denied?", "why was this tool call blocked?", "how many
 permission denials this session?"
 
-**Do not:** search session transcripts or hook-events.jsonl. Those surfaces do not carry
-permission outcomes.
+**Do not:** search session transcripts. They do not carry permission outcomes.
 
 **Attribution caveat:** we treat `source='config'` as covering several deciding mechanisms,
 which are read live from the tool decision event pointer above (as of 2026-11-10; recheck when

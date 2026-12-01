@@ -1,5 +1,5 @@
 ---
-description: "Cross-session local telemetry stores (OTEL DuckDB, hook log, ccusage): token burn, cost, latency, session activity, usage; read-only except clean. If bundled explain-usage resolves in this session, prefer it for session tokens. Use when 'claude observability', 'which hooks fired', 'tokens per work item', compare two sessions, what a session did."
+description: "Cross-session local telemetry (OTEL DuckDB store, session transcripts, ccusage): token burn, cost, latency, session activity, usage; read-only except clean. If bundled explain-usage resolves in this session, prefer it for session tokens. Use when 'claude observability', 'which hooks fired', 'tokens per work item', compare two sessions, what a session did."
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/build-dashboard.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/build-dashboard.mjs\":*)"]
@@ -11,45 +11,35 @@ metadata:
   cadence: weekly
 ---
 
-**Arguments.** `[week|session|day|month|since:DATE|all|clean|latency|compare|items|hooks] [--write] [--days N]`. Full form: `[scope|action] [--write]`. Week (default), session, `session:<id>`, day, month, since:YYYY-MM-DD, all (any reporting scope takes --write), clean [--keep-days N] [--dry-run] [--hook-root REL] [--skill-usage-scope repo|user|data-dir], latency [--days N|--since YYYY-MM-DD] [--budget EVENT=MS] [--transcript PATH], compare `<session-a>` `<session-b>`, items [--session-map FILE], hooks [--enabled FILE] <transcript.jsonl>...
+**Arguments.** `[week|session|day|month|since:DATE|all|clean|latency|compare|items|hooks] [--write] [--days N]`. Full form: `[scope|action] [--write]`. Week (default), session, `session:<id>`, day, month, since:YYYY-MM-DD, all (any reporting scope takes --write), clean [--dry-run], latency [--days N|--since YYYY-MM-DD] [--budget EVENT=MS] [--transcript PATH], compare `<session-a>` `<session-b>`, items [--session-map FILE], hooks [--enabled FILE] <transcript.jsonl>...
 
 ## Pre-computed context
 
 ccusage availability: !`command -v npx >/dev/null 2>&1 && echo "npx present" || echo "npx MISSING"`
-session-telemetry, whose hooks write the hook log root and the skill-usage store (docs/contracts/session-telemetry-data in the marketplace repository): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/session-telemetry-state.mjs" 2>/dev/null || echo "session-telemetry state unknown: node did not run"`
-Hook event log, then the logging pipeline's six rows (default root, observed state only): !`bash "${CLAUDE_PLUGIN_ROOT}/skills/observability/scripts/probe-observability-state.sh" --hook-events 2>/dev/null || echo "event count unknown"; bash "${CLAUDE_PLUGIN_ROOT}/skills/observability/scripts/probe-observability-state.sh" --pipeline --observed 2>/dev/null || echo "pipeline unknown"`
-
-Those lines give each session-telemetry option as `option <key>=<value>`: the value its hooks last ran
-with, else its default. When they say session-telemetry is not enabled, say so at the top of the
-report, print the install and enable lines they give as they are, and carry on: every report below
-reads the records earlier sessions left, and the OTEL and ccusage sources do not depend on it.
-
-The hook-event probes carry no option and print no option tier. The section 2.6 re-run
-(data-sources.md), fed the option values above as flags, is the one place the options apply:
-run it before reading either probe's output into a report, and pass `--root` when
-`option session_event_log_dir` is not the default.
+This session: `${CLAUDE_SESSION_ID}`
 OTEL collector :4318: !`bash -c 'source "${CLAUDE_PLUGIN_ROOT}/skills/observability/otel/net-probe.sh" && port_status 4318' 2>/dev/null || echo unknown`
 OTEL store: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/observability/scripts/probe-observability-state.sh" --otel-store 2>/dev/null || echo "unknown"`
 
 The OTEL store lines are the three hot files (`<name>:<bytes>B` or `absent`), then `cold:<bytes>B (<n> files)`
 or `cold:absent`, then `last-prune:<UTC time> (<age>)` or `last-prune:never`, then `prune-task:<state>` for the
 Windows `ClaudeCodeOtelPrune` task. A report states hot size (sum of the three files), cold size and last-prune
-age, and flags `last-prune:never` or an age over about 2 days (`2d` or more): the scheduled prune is not firing.
-It also flags any `prune-task:` state other than `provisioned` or `n/a (not Windows)`. The states are listed
+age, and on Windows flags `last-prune:never` or an age over about 2 days (`2d` or more): the scheduled prune is
+not firing. Elsewhere no prune is scheduled, so the age only says when `clean` last ran. It also flags any
+`prune-task:` state other than `provisioned` or `n/a (not Windows)`. The states are listed
 in [context/operator-setup-retention.md](context/operator-setup-retention.md).
 
 ## Purpose
 
 **Single place to read Claude Code observability**, where to read telemetry, how the
 collector/dashboard/store fit together, cross-session trend reports, and what one session did
-(which hooks fired, what was blocked, the event timeline). **CC** shorthand = Claude Code CLI.
+(which hooks ran and how long, what was refused, the event timeline). **CC** shorthand = Claude Code CLI.
 See [context/operator-setup.md](context/operator-setup.md) "Naming". Progressive disclosure
 lives in `context/` (read on demand. Do not recap inline).
 
 **Read-only**, never writes user-visible state except a report file under
 `${CLAUDE_PLUGIN_DATA}/reports/` (when `--write` is passed). Honors
-[context/privacy.md](context/privacy.md). Turning the hook logging pipeline on or off, and
-placing its guard, is `/harness-ops:setup`'s job; this skill reports what is in effect.
+[context/privacy.md](context/privacy.md). It reads Claude Code's own OTEL export and the session
+transcripts every session writes; it turns nothing on.
 
 **Not `/harness-ops:known-issues`**. That skill tracks Anthropic product bugs and GitHub issues.
 This skill reads **your** captured telemetry and ops signals.
@@ -65,7 +55,7 @@ This skill reads **your** captured telemetry and ops signals.
 | [context/operator-setup-collector-daemon.md](context/operator-setup-collector-daemon.md) | Collector/Aspire service down or unhealthy, lifecycle repair |
 | [context/operator-setup-retention.md](context/operator-setup-retention.md) | Prune mechanics, retention knobs, scheduled prune task |
 | [context/operator-setup-emission-privacy.md](context/operator-setup-emission-privacy.md) | Emission tiers, content-capture keys, privacy toggle |
-| [context/data-sources.md](context/data-sources.md) | JSONL + ccusage jq (batch reports, the per-session report, toggles in effect) |
+| [context/data-sources.md](context/data-sources.md) | ccusage, the per-session report, transcript hook timing, report queries |
 | [context/output-format.md](context/output-format.md) | Rendering scope reports and the per-session report |
 | [context/privacy.md](context/privacy.md) | Before any user-visible output |
 
@@ -94,8 +84,8 @@ guessing. The `context/` files name these parts by option. Pointer: for how a sk
 
 | Scope | Window | Use case |
 |---|---|---|
-| `session` | the newest session file (by mtime) under the hook log root | what this session did, before `/clear` |
-| `session:<id>` | one named session file, `sessions/<id>.jsonl` | a session the timeline or another report named |
+| `session` | this session, `${CLAUDE_SESSION_ID}` | what this session did, before `/clear` |
+| `session:<id>` | one named session id | a session the timeline or another report named |
 | `day` | last 24 hours | end-of-day review |
 | `week` (**default**) | last 7 days | weekly retro complement |
 | `month` | last 30 days | trend evaluation |
@@ -104,10 +94,8 @@ guessing. The `context/` files name these parts by option. Pointer: for how a sk
 
 The two session scopes render the per-session skeleton in
 [context/output-format.md](context/output-format.md); every other scope renders the whole-root
-report. Optional tokens: `--write` (persist the report to a keyed path under
-`${CLAUDE_PLUGIN_DATA}/reports/` instead of stdout) and
-`--hook-root REL` (read a different hook log root for this run; the rendered option above is
-the default).
+report. Optional token: `--write` (persist the report to a keyed path under
+`${CLAUDE_PLUGIN_DATA}/reports/` instead of stdout).
 
 **`--write` resolves its path by running a command, never by composing one.** In the project
 being reported on:
@@ -120,8 +108,8 @@ It prints `${CLAUDE_PLUGIN_DATA}/reports/<state-key>/claude-observability-<date>
 the parent directory. Write there, and print that path on stdout. `<state-key>` is
 `lib/state-key.sh`'s `<repo-identity>/<worktree-discriminator>`, the scheme
 [`docs/contracts/plugin-data-report-keying/`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-data-report-keying/README.md)
-rule 1 defines. The key splits worktrees, which is what this report needs: its source is the hook
-event log inside the checkout, so two worktrees of one repository hold two different histories.
+rule 1 defines. The key splits worktrees, so a report written from one worktree never replaces
+another's.
 The script names any unkeyed leftover from the older `reports/claude-observability-<date>.md`
 layout on stderr. Repeat that path to the operator as a file they may delete, and never read it or
 compute from it: it carries no project segment, so nothing records which repository produced it.
@@ -149,7 +137,7 @@ builder. Node missing: the markdown report stands and the dashboard is not built
 
 | Action | Args | Effect |
 |---|---|---|
-| `clean` | `[--keep-days N]` (default 30) `[--dry-run]` `[--quiet]` `[--hook-root REL]` `[--skill-usage-scope repo\|user\|data-dir]` `[--skill-usage-dir REL]` `[--keep-skill-usage-days N]` (default 365) | Prune the hook log root (the shared file line by line, session files untouched for the window whole, stale `prune-pending/` sets regardless of the logging switch), the retired shared file while it exists, and the OTEL store. See [context/read-routing.md](context/read-routing.md) "Retention" and `scripts/clean.sh`. Skill-usage pruning is **opt-in**: inert unless `--skill-usage-scope` is passed, and `data-dir` requires an explicit `--skill-usage-dir` rather than trusting `CLAUDE_PLUGIN_DATA` |
+| `clean` | `[--dry-run]` `[--quiet]` | Prune the OTEL store by age. See [context/read-routing.md](context/read-routing.md) "Retention" and `scripts/clean.sh` |
 | `latency` | `[--days N \| --since YYYY-MM-DD]` (default `--days 7`) `[--budget EVENT=MS]`... `[--min-fires N]` (20) `[--min-sessions N]` (5, minimum 3) `[--transcript PATH]`... | Read-only. With no duckdb or no store and `--transcript` given, it reads that transcript instead through `hooks`' reader, whose event column is data under the `hooks` row's framing: lane `unknown`, Stop p50/p95 from the slowest hook per `stop_hook_summary` record with its budget, every other event labeled `sampled` with no budget flag and no slope. Per lane and hook event from `hook_execution_complete` in the hot OTEL store: p50/p95 against a p95 budget, and a within-session slope that flags latency growing across a session. Fires `clean` has compacted to the cold tier are not included; a window reaching past the oldest hot fire prints a warning. Exit 0 none flagged, 1 flagged, 2 cannot evaluate (no duckdb, no store, or no rows in the window); the exit-2 message names two routes: turning telemetry on per [context/operator-setup.md](context/operator-setup.md), and rerunning with `--transcript`. Takes about 60 s on a large store: run on demand or from a routine or loop, never a SessionStart hook. See `scripts/hook-latency.sh --help` |
 | `compare` | `<session-a> <session-b>` (two different `session.id` values, `^[A-Za-z0-9._-]+$`) | Read-only. One task run as two sessions, side by side from the hot OTEL store: `claude_code.token.usage` by type (`cacheCreation` its own column) split by model and effort (`unset` when the attribute is absent), per-type totals, and each session's `claude_code.cost.usage` reconciled against its `api_request` events with status `match`, `events short` or `events exceed metric`. The metric is the total of record. Costs are Claude Code's estimate: on a subscription they measure work, not a bill. Exit 0 rendered, 2 cannot evaluate: a session with no metric rows (aged to the cold tier, or `OTEL_METRICS_INCLUDE_SESSION_ID` off) or a non-delta metric ("cannot reconcile: cumulative metrics"). See `scripts/session-compare.sh --help` |
 | `items` | `[--session-map FILE]` | Read-only. Usage per work item from the hot OTEL store: tokens (`claude_code.token.usage` by type) and turns (`user_prompt` events, less those marked `delivery.mode` `mid_turn`: a message sent while a turn runs is not a new turn), with sessions and cloud sessions counted. The query groups by the `autonomy.work_item.url` attribute and `ccr_session_id`; the report sums each item and lists its cloud sessions. A row with no item URL joins through a `ccr.session.id` map: the pairs on rows that carry both, plus `FILE`, one `<ccr.session.id><TAB><item URL>` per line written by the dispatcher (a row's own URL wins). A cloud session the map ties to two items stays under `(no item)` and is named. It reads no cost metric or cost attribute, so no output carries a price. Exit 0 rendered, 2 cannot evaluate: no store, no token or `user_prompt` rows, a bad map line, or a non-delta token metric. See `scripts/item-rollup.sh --help` |
@@ -195,8 +183,8 @@ Action invocation: `/harness-ops:observability clean [flags]`.
 
 **`clean` requires explicit user confirmation** when invoked by the model. Show `--dry-run`
 output first unless the user already passed `--dry-run` or explicitly ordered cleanup. Routine
-retention is the `SessionEnd` hook's job while `session_event_log_enabled` is on; `clean` is the
-operator's explicit sweep.
+retention on Windows is the provisioned `ClaudeCodeOtelPrune` task's job; elsewhere `clean` is the
+only prune.
 
 ### Ad-hoc telemetry reads (no special action)
 
@@ -248,9 +236,8 @@ Read [context/data-sources.md](context/data-sources.md). Summary:
 | Source | Path | What it provides |
 |---|---|---|
 | ccusage | MCP or CLI | Token counts, cost USD, billing blocks |
-| Hook log root | `<session_event_log_dir>/` (`.observability/claude` by default, project-relative): `sessions/<session_id>.jsonl` and the shared `hook-events.jsonl` with its rotated `hook-events.jsonl.1`; present only once a producer wrote there | Hook duration, exit codes, what was blocked, the per-session event timeline |
-| Pipeline state | `scripts/probe-observability-state.sh --pipeline` (the pipeline rows of the "Hook event log" line above) | Toggles, retention, guard state, stale prune sets |
-| OTEL store | `$CC_OTEL_STORE/*.json` → DuckDB | Logs, metrics, spans. [context/otel-queries.md](context/otel-queries.md) |
+| OTEL store | `$CC_OTEL_STORE/*.json` → DuckDB | Logs, metrics, spans: hook totals per event, tool decisions and results, skills, the per-session event timeline. [context/otel-queries.md](context/otel-queries.md) |
+| Transcripts | `<config dir>/projects/*/<session_id>.jsonl` | Per-hook timing (the `hooks` action), and the fallback on a lane with no OTEL export |
 | Auto-memory | `~/.claude/.../memory/feedback_*.md` | User-correction patterns |
 | Git / GH | `git log`, `gh pr list` | Activity context |
 
@@ -258,13 +245,13 @@ Read [context/data-sources.md](context/data-sources.md). Summary:
 
 Compute the sections per [context/data-sources.md](context/data-sources.md), redact per
 [context/privacy.md](context/privacy.md), and render per
-[context/output-format.md](context/output-format.md). Every report ends with the "Toggles and
-retention in effect" section, the six probe lines verbatim.
+[context/output-format.md](context/output-format.md). Every report ends with the "OTEL store"
+section: the OTEL store lines above. With no OTEL store, the sections it feeds come from the
+transcripts and ccusage, and the report says which source each section read.
 
 ## Cross-references
 
 - `/harness-ops:known-issues`. CC product bugs (not telemetry reads)
-- `/harness-ops:setup`. Turns the hook logging pipeline on, places the guard, migrates the retired shared-file location
 
 ## Boundary, the bundled `explain-usage` skill
 
@@ -274,8 +261,8 @@ session feels expensive:
 - **`explain-usage` (bundled skill)**: we route a plain-language breakdown of the current
   session's tokens to it.
   The model and the person can both invoke it where it resolves.
-- **This skill (marketplace plugin).** Reads locally captured telemetry (the OTEL store, the hook
-  event log, ccusage) across sessions: trends, cost, hook latency, which hooks fired, and a
+- **This skill (marketplace plugin).** Reads locally captured telemetry (the OTEL store, session
+  transcripts, ccusage) across sessions: trends, cost, hook latency, which hooks fired, and a
   per-session timeline.
 
 **Routing.** When the bundled `explain-usage` skill resolves in this session, prefer it for a quick
@@ -301,7 +288,6 @@ Pointer: for where a `${…}` reference resolves, see
 
 ## Related
 
-- Configuring hook logging toggles and guards: /harness-ops:setup.
 - Tracking upstream Claude product bugs: /harness-ops:known-issues.
 - Diagnosing live session slowness: /harness-ops:audit-performance.
 - Checking skill visibility and starvation: /harness-ops:audit-skill-visibility.
@@ -309,11 +295,9 @@ Pointer: for where a `${…}` reference resolves, see
 ## Gotchas
 
 - Empty stores are normal on first run. Degrade gracefully
-- **The hook-logging options are session-telemetry's.** This skill cannot render them as `${user_config.*}`, which names only this plugin's options, so `${CLAUDE_PLUGIN_ROOT}/scripts/session-telemetry-state.mjs` prints them from session-telemetry's `options.json`; every pre-compute line ends in an `|| echo` fallback, since we treat one failed pre-compute line as aborting the whole invocation. The hook-event probe lines pass no option and print no option tier (`--observed`), so a manifest default never appears where an effective value belongs; the model hands the option values to the probe through its own Bash call, the one place the options apply. Pointer: for what a failed pre-compute line does, see <https://code.claude.com/docs/en/skills#when-an-injected-command-fails>.
-- **The pipeline line names two tiers.** `envelope:` counts rows the telemetry sink wrote for the audit hooks, across `sessions/*.jsonl` (rows marked `source: "envelope"`) and the whole shared `hook-events.jsonl` plus its rotated `hook-events.jsonl.1` (the legacy shape for a hook payload with no session id); those follow the per-hook audit toggles and never the event-log switch. `event log:` is the switch. `event log: off` beside a populated root is the normal state, not a contradiction
-- **`session_id` joins only per-session files**. Rows in `sessions/<id>.jsonl` carry the id; rows in the shared `hook-events.jsonl` do not, and are never attributed to a session (say "legacy rows, shared file, time proximity only"). OTEL rows join on `session_id`; `cwd` + `branch` + time proximity is the fallback for a producer that sends none. We treat `session_id` as present on every hook input, so a row without one comes from a producer that dropped it, never from the harness. Pointer: <https://code.claude.com/docs/en/hooks#common-input-fields>. As of: 2026-09-06, Claude Code 2.1.263. Recheck trigger: the common input fields drop `session_id`
-- **Per-hook duration per session covers producers that emit `data.session_id`** (session-telemetry's audit hooks and plugin-diagnostics' hook-failure audit). Other hooks appear in the whole-root tables only
-- **Row order is write order, not fire order**. Within one second, group by `prompt_id` or `tool_use_id`, not by adjacency. How an event's hooks are scheduled: the hook-handler-fields pointer in the `hooks` row above
+- **Every pre-compute line ends in an `|| echo` fallback**, since we treat one failed pre-compute line as aborting the whole invocation. Pointer: for what a failed pre-compute line does, see <https://code.claude.com/docs/en/skills#when-an-injected-command-fails>.
+- **OTEL rows join on `session_id`**; a transcript is one session's file, named by its id. Per-hook duration comes from transcripts only, sampled outside Stop: OTEL `hook_execution_complete` carries one total per event firing, not per hook
+- **Order OTEL events by `event_sequence`, not by time**. Within one second, group by `prompt_id` or `tool_use_id`, not by adjacency. How an event's hooks are scheduled: the hook-handler-fields pointer in the `hooks` row above
 - **Stop is a per-turn event, not a session boundary**. We treat Stop as firing once per turn, so a session with many turns emits many Stop rows, and `SessionEnd` as the session boundary. Aggregate per session on `SessionEnd`, never on Stop. Pointer: <https://code.claude.com/docs/en/hooks#hook-lifecycle>.
 - **`cc_spans` / `cc_traces`**. Views skip bind until `cc-traces.json` has content
 
@@ -321,6 +305,6 @@ Pointer: for where a `${…}` reference resolves, see
 
 - **Does not track GitHub bugs**. Invoke `/harness-ops:known-issues` via the Skill tool
 - **Does not modify code**. Read-only
-- **Does not configure the pipeline**. `/harness-ops:setup` owns the toggles and the guard
+- **Does not configure the pipeline**. Machine provisioning owns the OTEL export and Collector
 - **Does not replace built-in `/insights`** or your own retrospective workflow
 - **Does not write to memory** unless user explicitly saves
