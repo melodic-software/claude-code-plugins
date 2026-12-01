@@ -104,7 +104,7 @@ every run.
 | `/testing:cleanup` | the Cannot-fail-only mode's step 2 skeptic: `light` clears no row, so that mode deletes nothing |
 | `/testing:write` | the Handoff advisor checkpoint for a HIGH or CRITICAL suite; `strict` calls it for every suite |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |
-| `/implementation:implement` | the fresh-context verifier at each phase boundary (item 1 of the ritual) and the Step 5 advisor checkpoint; `strict` calls the advisor for every change |
+| `/implementation:implement` | the fresh-context verifier at each phase boundary (item 1 of the ritual) |
 | `/docs-hygiene:compress` | the semantic-diff subagent and its revert pass (Hard rules); `compare` is not governed |
 | `/docs-hygiene:audit-derivability` | the empirical spot-test and the keep-sample (Classification method) |
 | `/docs-hygiene:audit-noise` | the fresh-context verification pass over the merged verdicts |
