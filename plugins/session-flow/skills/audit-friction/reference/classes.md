@@ -25,12 +25,16 @@ A key is `kind[/cause][/hook][/reason][/reply]`:
 
 - `denied/classifier/<category>`: the auto-mode classifier's bracketed category, or `unexplained`.
 - `denied/hook/<plugin or label>/<first line>`: a PreToolUse hook block.
-- `denied/rule/<reason type>`: a permission rule denial; for one with no prompt host, see the
-  ask-rule entry in [the skill's Gotchas](../SKILL.md#gotchas).
+- `denied/rule/<reason type or code>`: a permission rule denial, keyed by the decision's
+  `reasonCode` (such as `bashMiss:no-rule-match`) when it has no reason type; for one with no
+  prompt host, see the ask-rule entry in [the skill's Gotchas](../SKILL.md#gotchas).
 - `denied/observer`: the session-flow observer refused the call (its tool error opens with the
   observer's flag line); judge each on whether the flag held, not as a permission rule.
-- `denied/user-rejected`: the person declined at a prompt.
-- `prompt-approved`: the person approved a permission prompt.
+- `denied/user-rejected`: the person declined at a prompt. A refusal Claude Code marks
+  `user-rejected` with decision source `config` showed no prompt, so it is keyed `denied/rule` or,
+  for a `hook:` reason code, `denied/hook`.
+- `prompt-approved`: the person approved a permission prompt; a call an allow rule matched
+  (`reasonType: rule`) is not one, whatever its `user_*` source.
 - `agent-ask/<reply>`, `handoff/<reply>`: what the person replied: `approve`, `correction`,
   `rejected` or `other`.
 - `user-command`, `correction`, `approve-reply`, `interrupt`.

@@ -46,9 +46,12 @@ Public interface:
 - `permission_event(record)` is the permission outcome a user record carries for one tool call, else
   None: `tool_use_id`, `outcome` (`denied` or `allowed`), the decision's `source` and `reason_type`,
   `denial_kind` (`toolDenialKind`) and, for a denial, `cause` (`classifier`, `hook`, `rule` or
-  `user-rejected`), `reason` (the classifier's bracketed category, `unexplained` when it gave none, or
-  the first line of a hook's message) and `hook` (the plugin a hook message names, else the leading
-  label of the message, else `unattributed`). A hook message's leading `[<command line>]` is dropped.
+  `user-rejected`), `reason` (the classifier's bracketed category, `unexplained` when it gave none,
+  the first line of a hook's message, or a rule's `reasonType`, else its `reasonCode`) and `hook`
+  (the plugin a hook message names, else the leading label of the message, else `unattributed`). A
+  `user-rejected` kind whose decision source is `config` was refused with no prompt shown, so its
+  cause is `rule`, or `hook` for a `hook:` reason code, never `user-rejected`. A hook message's
+  leading `[<command line>]` is dropped.
 - `permission_denials(record)` is the `permission_denials` list of a stream-json `result` record
   (headless output, not a session transcript): one dict per denial with `tool_name`, `tool_use_id`,
   `tool_input` (an object, `{}` when absent) and `reason_type` (`decision_reason_type`, or None);
@@ -458,8 +461,11 @@ def permission_event(record: dict) -> dict | None:
     if event["outcome"] == "allowed":
         return event
     text = tool_result_text(record)
-    cause, reason, hook = "rule", reason_type, None
-    if kind == "user-rejected" or text.startswith("User rejected"):
+    reason_code = _str(decision.get("reasonCode")) or ""
+    cause, reason, hook = "rule", reason_type or reason_code or None, None
+    if (kind == "user-rejected" and event["source"] != "config") or text.startswith(
+        "User rejected"
+    ):
         cause, reason = "user-rejected", None
     elif (
         reason_type == "classifier"
@@ -475,7 +481,11 @@ def permission_event(record: dict) -> dict | None:
             if UNEXPLAINED_RE.search(text)
             else None
         )
-    elif reason_type == "hook" or (reason_type is None and HOOK_ERROR_RE.search(text)):
+    elif (
+        reason_type == "hook"
+        or reason_code.startswith("hook:")
+        or (reason_type is None and HOOK_ERROR_RE.search(text))
+    ):
         cause = "hook"
         hook, reason = _hook_cause(text)
     event.update(cause=cause, reason=reason, hook=hook)

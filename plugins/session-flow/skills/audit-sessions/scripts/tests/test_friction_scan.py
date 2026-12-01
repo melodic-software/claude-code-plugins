@@ -146,6 +146,46 @@ def test_user_rejection_is_its_own_cause():
     assert denied_event(record)["cause"] == "user-rejected"
 
 
+@pytest.mark.parametrize(
+    ("reason_code", "text", "cause", "reason"),
+    [
+        (
+            "bashMiss:no-rule-match",
+            "Error: This Bash command contains multiple operations. The following parts require approval: git push",
+            "rule",
+            "bashMiss:no-rule-match",
+        ),
+        (
+            "hook:PreToolUse",
+            "Error: This command is not on the gate's read-only list.",
+            "hook",
+            "Error: This command is not on the gate's read-only list.",
+        ),
+    ],
+)
+def test_a_no_prompt_refusal_marked_user_rejected_is_not_a_person(
+    reason_code, text, cause, reason
+):
+    scan = friction_scan.FrictionScan("/w/repo")
+    scan.start_file("sub", "a")
+    scan.add(call("t1", "Bash", command="git push"))
+    scan.add(
+        denial_record(
+            text,
+            kind="user-rejected",
+            decision={
+                "decision": "reject",
+                "source": "config",
+                "reasonCode": reason_code,
+            },
+            use_id="t1",
+        )
+    )
+    (event,) = scan.events
+    assert (event["cause"], event["reason"]) == (cause, reason)
+    assert ("sub", "denied/user-rejected") not in scan.counts
+
+
 def test_a_prompt_the_person_approved_is_an_allowed_event():
     record = {
         "type": "user",
@@ -656,6 +696,7 @@ def test_conflict_command_match_stays_linear_on_long_option_runs(group):
     [
         ({"decision": "accept", "source": "user_temporary"}, ["prompt-approved"]),
         ({"decision": "accept", "source": "user_permanent", "reasonType": "rule"}, []),
+        ({"decision": "accept", "source": "user_temporary", "reasonType": "rule"}, []),
     ],
 )
 def test_an_allow_rule_match_is_not_an_approved_prompt(decision, kinds):
