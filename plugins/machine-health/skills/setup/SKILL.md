@@ -109,8 +109,8 @@ shipped catalog, no remediations approved), so an absent overlay or absent appro
    entry targets a real check: a shipped check id, or a custom check whose `script` path resolves
    under `<StateBase>`. FAIL a malformed entry, an entry targeting an unknown check id, or a custom
    entry for this host's OS whose `script` file is missing. A custom entry whose `os` excludes this
-   host's OS is INFO: the audit runs only this OS's checks, and an overlay shared across OSes
-   (dotfiles) may ship only this OS's scripts. Report which checks the overlay patches (disabled,
+   host's OS is INFO: the audit runs only this OS's checks, and an overlay synced to hosts of
+   several OSes may carry only this OS's scripts. Report which checks the overlay patches (disabled,
    deprecated, demoted) and any custom checks it registers, grouped by OS.
 3. **Remediation approvals** (`<StateBase>/state/approvals.json`). INFO when absent (no remediation
    is approved, the safe default; a bare audit mutates nothing). When present: validate against
