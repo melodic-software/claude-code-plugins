@@ -2523,6 +2523,34 @@ class HygieneTests(unittest.TestCase):
             self.assertNotIn("Documents/draft.tmp", entries)
             self.assertEqual(["Documents"], snapshot["truncated_paths"])
 
+    def test_nested_shell_folder_name_is_ordinary_content(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "target"
+            nested = root / "clone" / "skills" / "music"
+            nested.mkdir(parents=True)
+            (nested / "notes.md").write_text("plugin source", encoding="utf-8")
+            (root / "clone" / "Desktop").mkdir()
+
+            snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
+            entries = hygiene.entry_map(snapshot)
+
+            self.assertEqual([], entries["clone/skills/music"]["protected_reasons"])
+            self.assertEqual([], entries["clone/Desktop"]["protected_reasons"])
+            self.assertIn("clone/skills/music/notes.md", entries)
+            self.assertEqual([], snapshot["truncated_paths"])
+
+    def test_shell_folder_under_home_stays_protected_below_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            home = base / "home"
+            (home / "Music" / "album").mkdir(parents=True)
+            path = home / "Music" / "album" / "track.tmp"
+            with mock.patch.object(hygiene, "user_home", return_value=home):
+                reasons = hygiene.hard_protection(
+                    path, base, hygiene.baseline_protected_names()
+                )
+            self.assertIn("baseline-protected-name", reasons)
+
     def test_linked_worktree_marker_is_discovered_as_repository_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"

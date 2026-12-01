@@ -601,6 +601,32 @@ def has_protected_name(path: Path, exact_names: Iterable[str]) -> bool:
     )
 
 
+SHELL_FOLDER_NAMES = frozenset(
+    ("desktop", "documents", "downloads", "music", "pictures", "videos")
+)
+
+
+def _same_directory(left: Path, right: Path | None) -> bool:
+    if right is None:
+        return False
+    return os.path.normcase(os.path.abspath(left)) == os.path.normcase(
+        os.path.abspath(right)
+    )
+
+
+def has_placed_protected_name(
+    path: Path, exact_names: Iterable[str], target: Path
+) -> bool:
+    """`has_protected_name`, with shell-folder names protected only where one can live."""
+    if not has_protected_name(path, exact_names):
+        return False
+    if path.name.casefold() not in SHELL_FOLDER_NAMES:
+        return True
+    return _same_directory(path.parent, target) or _same_directory(
+        path.parent, user_home()
+    )
+
+
 def has_protected_path_component(path: Path, exact_names: Iterable[str]) -> bool:
     folded = _casefold_names(exact_names)
     return any(
@@ -868,7 +894,7 @@ def hard_protection(
                 reasons.append("target-is-mount-point")
         if current == target:
             break
-        if has_protected_name(current, folded_names):
+        if has_placed_protected_name(current, folded_names, target):
             reasons.append("baseline-protected-name")
         if current.name.casefold() in VCS_NAMES:
             reasons.append("vcs-metadata")
@@ -3400,8 +3426,8 @@ def evidence_adjusted_protections(
     current = path
     non_git_protected_name = False
     while is_within(current, target):
-        if current.name.casefold() != GIT_METADATA_NAME and has_protected_name(
-            current, exact_names
+        if current.name.casefold() != GIT_METADATA_NAME and has_placed_protected_name(
+            current, exact_names, target
         ):
             non_git_protected_name = True
             break
