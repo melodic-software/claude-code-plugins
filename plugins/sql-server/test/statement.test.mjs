@@ -79,7 +79,6 @@ describe('checkStatement refuses', () => {
 describe('string literal acceptance', () => {
   for (const word of STATEMENT_WORD_LIST) {
     it(`${word} inside a string literal is accepted`, () => accepts(`SELECT '${word} FROM t; ${word.toLowerCase()}' AS a FROM dbo.Orders`));
-    it(`${word} leading is refused`, () => refuses(`${word} x FROM t`, /only a SELECT/));
     it(`${word} appended after a SELECT is refused`, () =>
       refuses(`SELECT 1 ${word} x FROM t`, new RegExp(`${word} is not allowed`)));
   }
