@@ -137,8 +137,8 @@ Answer one verdict:
   abandoned work; publish only a change worth a person's review. The lane, not the judge, scans,
   pushes and opens the pull request as a draft labeled `do-not-merge`; it records a publish answer
   on work with no commit in 30 days as `release`, and keeps the row with reason
-  `publish-disabled`, `foreign-owner`, `scan-hit`, `scan-unavailable`, `push-failed` or
-  `pr-failed` when it cannot publish.
+  `publish-disabled`, `foreign-owner`, `scan-hit`, `scan-unavailable`, `label-missing`,
+  `push-failed` or `pr-failed` when it cannot publish.
 - `keep`, with one reason token:
   - `held-draft`: a plan, note, handoff or draft written in the worktree in the last 30 days.
   - `open-pr`: the branch has an open pull request.

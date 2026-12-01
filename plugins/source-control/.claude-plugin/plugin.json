@@ -144,7 +144,7 @@
     "worktree_review_publish_cap": {
       "type": "number",
       "title": "Review lane publishes per night",
-      "description": "Most draft PRs the review lane opens in 20 hours; a further publish answer leaves the worktree unjudged for the next run. Default 2.",
+      "description": "Most branches the review lane pushes for a draft PR in 20 hours, failed PR creations included; a further publish answer leaves the worktree unjudged for the next run. Default 2.",
       "default": 2,
       "min": 1
     },

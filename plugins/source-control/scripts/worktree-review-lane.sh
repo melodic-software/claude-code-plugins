@@ -28,15 +28,17 @@ A publish answer publishes the branch's unlanded commits as a held draft PR:
 - worktree_review_publish_owners empty (the default): keep publish-disabled;
 - origin is not a GitHub repository under one of those owners: keep
   foreign-owner;
-- worktree_review_publish_cap (2) publish verdicts already in the last 20
-  hours: no verdict, so the next run judges it again;
+- worktree_review_publish_cap (2) pushes already in the last 20 hours:
+  no verdict, so the next run judges it again;
 - gitleaks git (the plugin's pinned config, worktree allow comments and
-  ignore files disregarded) over <base>..HEAD finds a secret, or added lines
-  or commit messages hold a home-directory path: keep scan-hit; gitleaks
-  missing or failing: keep scan-unavailable;
-- otherwise lane-push.sh pushes the branch and gh pr create opens a draft
-  labeled do-not-merge, titled by the first unlanded commit's subject; the
-  verdict is publish with the PR URL, or keep push-failed or pr-failed.
+  ignore files disregarded) over <base>..<run HEAD> finds a secret, or any
+  commit's added lines or message hold a home-directory path: keep scan-hit;
+  gitleaks missing or failing: keep scan-unavailable;
+- origin has no do-not-merge label: keep label-missing, nothing pushed;
+- otherwise lane-push.sh pushes the scanned commit (never a later HEAD) and
+  gh pr create opens a draft labeled do-not-merge, titled by the first
+  unlanded commit's subject; the verdict is publish with the PR URL, or keep
+  push-failed, or keep pr-failed, which counts toward the publish cap.
 
 A judge answer outside the schema writes no verdict and the run goes on. A
 usage or rate-limit error, a timeout or any other judge error stops the run;
@@ -258,9 +260,9 @@ classify_error() {
 }
 unlanded() {
   if [[ -n "$base" ]]; then
-    git -C "$path" "$@" "$base..HEAD"
+    git -C "$path" "$@" "$base..$head"
   else
-    git -C "$path" "$@" HEAD --not --remotes
+    git -C "$path" "$@" "$head" --not --remotes
   fi
 }
 recent_publishes() {
@@ -271,14 +273,24 @@ recent_publishes() {
     printf 0
     return
   }
-  jq -s --argjson n "$now" '[.[] | select(.verdict == "publish" and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
+  jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
 }
 machine_data_hit() {
-  {
+  grep -qE '/(home|Users)/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[^\\]+' < <(
     unlanded log --format=%B
-    unlanded diff | grep '^+' | grep -v '^+++ '
-  } 2>/dev/null |
-    grep -qE '/(home|Users)/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[^\\]+'
+    unlanded log -p --format= | grep '^+' | grep -v '^+++ '
+  ) 2>/dev/null
+}
+pin_head() {
+  local objects
+  objects="$(git -C "$path" rev-parse --path-format=absolute --git-common-dir)/objects" &&
+    git init -q "$jdir/pin" && printf '%s\n' "$objects" >"$jdir/pin/.git/objects/info/alternates" &&
+    git -C "$jdir/pin" update-ref --no-deref HEAD "$head"
+}
+has_hold_label() {
+  local names
+  names="$(gh label list -R "$slug" --search do-not-merge --limit 100 --json name --jq '.[].name' 2>/dev/null)" &&
+    grep -qx do-not-merge <<<"$names"
 }
 scan() {
   local rc=0
@@ -289,7 +301,7 @@ scan() {
   mkdir -p "$jdir/no-ignore"
   (cd "$jdir/cwd" && run_with_timeout 600 "$gitleaks_bin" git --config "$gitleaks_toml" --ignore-gitleaks-allow \
     --gitleaks-ignore-path "$jdir/no-ignore" --exit-code 1 --redact --no-banner \
-    --report-format json --report-path "$jdir/gitleaks.json" "--log-opts=$base..HEAD" "$path" >"$jdir/gitleaks.out" 2>&1) || rc=$?
+    --report-format json --report-path "$jdir/gitleaks.json" "--log-opts=$base..$head" "$path" >"$jdir/gitleaks.out" 2>&1) || rc=$?
   if ((rc == 1)) && jq -e 'type == "array" and length > 0' "$jdir/gitleaks.json" >/dev/null 2>&1; then
     printf hit
   elif ((rc != 0)); then
@@ -346,8 +358,13 @@ publish() {
       return 0
       ;;
   esac
-  if ! gh_present || ! login="$(gh api user --jq .login 2>"$jdir/gh.err")" ||
-    ! bash "$push_bin" --login "$login" --repo "$slug" --branch "$branch" --dir "$path" >"$jdir/push.out" 2>&1; then
+  if ! gh_present || ! has_hold_label; then
+    keep_reason=label-missing
+    why="$slug has no do-not-merge label to hold the draft; nothing pushed"
+    return 0
+  fi
+  if ! login="$(gh api user --jq .login 2>"$jdir/gh.err")" || ! pin_head >"$jdir/push.out" 2>&1 ||
+    ! bash "$push_bin" --login "$login" --repo "$slug" --branch "$branch" --dir "$jdir/pin" >>"$jdir/push.out" 2>&1; then
     keep_reason=push-failed
     why="push failed: $(cat "$jdir/gh.err" "$jdir/push.out" 2>/dev/null | head -c 200 | tr '\n' ' ')"
     return 0
@@ -372,7 +389,7 @@ lane_verdict_expire "$state_dir" "$now" "$recheck_days"
 run_name="${run_file##*/}"
 printf '%s review lane: run %s, cap %s, recheck %s d\n' "$(date -Is)" "$run_name" "$cap" "$recheck_days"
 work="$(mktemp -d)"
-trap 'rm -rf -- "$work"' EXIT
+trap 'rm -rf -- "$work"; { flock -u 8; } 2>/dev/null' EXIT
 
 mapfile -t rows < <(
   jq -r 'select(.type == "worktree" and .verdict == "review" and (.reason == "stranded" or .reason == "carried-edited"))

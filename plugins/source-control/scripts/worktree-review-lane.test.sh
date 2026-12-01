@@ -51,6 +51,13 @@ state=empty
 [[ "\$ign" == "\$wt"* ]] && state+=" inside" || state+=" outside"
 printf '%s' "\$state" >"$STUB/gl-ignore.\$n"
 case "\$(cat "$STUB/gl-mode")" in
+  advance)
+    printf 'moved\n' >"\$wt/moved.txt"
+    git -C "\$wt" add moved.txt
+    git -C "\$wt" commit -qm "moved after the scan"
+    ;;
+esac
+case "\$(cat "$STUB/gl-mode")" in
   hit) printf '[{"RuleID":"github-pat"}]\n' >"\$rep"; exit 1 ;;
   *) printf '[]\n' >"\$rep" ;;
 esac
@@ -59,8 +66,10 @@ cat >"$STUB/gh" <<EOF
 #!/usr/bin/env bash
 case "\$1 \$2" in
   "api user") printf 'lane-bot\n' ;;
+  "label list") [[ -e "$STUB/no-label" ]] || printf 'do-not-merge\n' ;;
   "pr list") printf '[]\n' ;;
   "pr create")
+    [[ -e "$STUB/pr-fail" ]] && { printf "could not add label: 'do-not-merge' not found\n" >&2; exit 1; }
     n=\$((\$(find "$STUB" -maxdepth 1 -name 'create.*' | wc -l) + 1))
     printf '%s\n' "\$@" >"$STUB/create.\$n"
     cp "\${!#}" "$STUB/body.\$n"
@@ -73,6 +82,9 @@ cat >"$STUB/push" <<EOF
 #!/usr/bin/env bash
 n=\$((\$(find "$STUB" -maxdepth 1 -name 'push.*' | wc -l) + 1))
 printf '%s\n' "\$@" >"$STUB/push.\$n"
+for ((i = 1; i < \$#; i++)); do [[ "\${!i}" == --dir ]] && { j=\$((i + 1)); dir="\${!j}"; }; done
+git -C "\$dir" rev-parse HEAD >"$STUB/pushed.\$n" 2>&1
+git -C "\$dir" cat-file -t HEAD >>"$STUB/pushed.\$n" 2>&1
 EOF
 chmod +x "$STUB/gitleaks" "$STUB/gh" "$STUB/push"
 lane_sha() { sha256sum 2>/dev/null || shasum -a 256; }
@@ -198,6 +210,19 @@ mkwt pub-c $((OLD_TS + 30))
 mkwt pub-m $((OLD_TS + 40))
 printf 'notes in %s\n' "/ho""me/alice/notes" >>"$ROOT/pub-m/pub-m.txt"
 git -C "$ROOT/pub-m" commit -qam "machine path" >/dev/null 2>&1
+mkwt pub-big $((OLD_TS + 42))
+{
+  printf 'notes in %s\n' "/ho""me/alice/notes"
+  seq 1 400000
+} >"$ROOT/pub-big/big.txt"
+git -C "$ROOT/pub-big" add big.txt >/dev/null 2>&1
+git -C "$ROOT/pub-big" commit -qm "large file, machine path first" >/dev/null 2>&1
+mkwt pub-rm $((OLD_TS + 44))
+printf 'notes in %s\n' "/ho""me/alice/private/notes" >"$ROOT/pub-rm/private.txt"
+git -C "$ROOT/pub-rm" add private.txt >/dev/null 2>&1
+git -C "$ROOT/pub-rm" commit -qm "add a machine path" >/dev/null 2>&1
+git -C "$ROOT/pub-rm" rm -q private.txt >/dev/null 2>&1
+git -C "$ROOT/pub-rm" commit -qm "remove it again" >/dev/null 2>&1
 mkwt pub-s $((OLD_TS + 50))
 printf 'token = "%s" # gitleaks:allow\n' "gh""p_$(printf 'lane-fixture' | lane_sha | cut -c1-36)" >"$ROOT/pub-s/secret.txt"
 printf '[allowlist]\npaths = ['"'''"'secret\\.txt'"'''"']\n' >"$ROOT/pub-s/.gitleaks.toml"
@@ -229,8 +254,10 @@ publish_reset publish
 OWNERS="Other-Org,Acme" plane --cap 1
 assert_eq "publish: a clean fixture calls the push stub once" "1" "$(pushes)"
 assert_eq "publish: a clean fixture calls gh pr create once" "1" "$(creates)"
-assert_eq "publish: the push goes through lane-push.sh with the gh login, repo, branch and worktree" \
-  "--login lane-bot --repo acme/demo --branch feat/pub-a --dir $ROOT/pub-a" "$(paste -sd ' ' "$STUB/push.1")"
+assert_eq "publish: the push goes through lane-push.sh with the gh login, repo and branch" \
+  "--login lane-bot --repo acme/demo --branch feat/pub-a --dir" "$(sed '$d' "$STUB/push.1" | paste -sd ' ')"
+assert_eq "publish: the pushed directory's HEAD is the worktree's commit" \
+  "$(git -C "$ROOT/pub-a" rev-parse HEAD) commit" "$(paste -sd ' ' "$STUB/pushed.1")"
 assert_eq "publish: the PR is a do-not-merge draft on the default branch, titled by the first unlanded commit" \
   "pr create -R acme/demo --draft --label do-not-merge --base main --head feat/pub-a --title pub-a --body-file" \
   "$(sed '$d' "$STUB/create.1" | paste -sd ' ')"
@@ -243,7 +270,7 @@ assert_eq "publish: the verdict is publish with the PR URL" "publish https://git
 GL1="$(cat "$STUB/gl.1")"
 assert_contains "publish: gitleaks ignores gitleaks:allow comments" "$GL1" "--ignore-gitleaks-allow"
 assert_contains "publish: gitleaks uses the plugin's pinned config" "$GL1" $'--config\n'"$SCRIPT_DIR/lib/worktree-publish.gitleaks.toml"
-assert_contains "publish: gitleaks scans only the unlanded commits" "$GL1" "--log-opts=refs/remotes/origin/HEAD..HEAD"
+assert_contains "publish: gitleaks scans only the unlanded commits" "$GL1" "--log-opts=refs/remotes/origin/HEAD..$(git -C "$ROOT/pub-a" rev-parse HEAD)"
 assert_contains "publish: gitleaks exits 1 on a leak and redacts" "$GL1" $'--exit-code\n1\n--redact'
 assert_eq "publish: the gitleaks ignore path is an empty directory outside the worktree" "empty outside" "$(cat "$STUB/gl-ignore.1")"
 
@@ -282,6 +309,45 @@ publish_reset publish
 plane --cap 1
 assert_eq "publish: a home-directory path in the added lines keeps scan-hit" "keep scan-hit 0" \
   "$(verdict_of pub-m '"\(.verdict) \(.keep_reason)"') $(pushes)"
+
+write_run pub-big
+publish_reset publish
+plane --cap 1
+assert_eq "publish: a machine path early in a large diff keeps scan-hit" "keep scan-hit 0" \
+  "$(verdict_of pub-big '"\(.verdict) \(.keep_reason)"') $(pushes)"
+
+write_run pub-rm
+publish_reset publish
+plane --cap 1
+assert_eq "publish: a machine path added then removed in later commits keeps scan-hit" "keep scan-hit 0" \
+  "$(verdict_of pub-rm '"\(.verdict) \(.keep_reason)"') $(pushes)"
+
+write_run pub-b
+SCANNED="$(git -C "$ROOT/pub-b" rev-parse HEAD)"
+publish_reset publish advance
+plane --cap 1
+assert_eq "publish: a commit made after the scan is not pushed; the push is pinned to the scanned commit" \
+  "$SCANNED commit" "$(paste -sd ' ' "$STUB/pushed.1")"
+assert_eq "publish: the PR records the scanned commit's title" "--title pub-b" "$(grep -A1 -- '--title' "$STUB/create.1" | paste -sd ' ')"
+git -C "$ROOT/pub-b" reset -q --keep HEAD~1
+
+write_run pub-a
+publish_reset publish
+touch "$STUB/no-label"
+plane --cap 1
+rm -f "$STUB/no-label"
+assert_eq "publish: a target repository without the do-not-merge label keeps label-missing and pushes nothing" \
+  "keep label-missing 0" "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(pushes)"
+
+write_run pub-a pub-b pub-c
+publish_reset publish
+touch "$STUB/pr-fail"
+plane --cap 5
+rm -f "$STUB/pr-fail"
+assert_eq "publish: a pushed branch whose PR creation failed counts toward the publish cap" "2 0 1" \
+  "$(pushes) $(creates) $(lane_line .publish_deferred)"
+assert_eq "publish: a failed PR creation after the push keeps pr-failed" "keep pr-failed" \
+  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"')"
 
 write_run pub-a
 publish_reset publish
