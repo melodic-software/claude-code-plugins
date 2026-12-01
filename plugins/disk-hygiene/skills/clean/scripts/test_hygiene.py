@@ -2551,6 +2551,20 @@ class HygieneTests(unittest.TestCase):
                 )
             self.assertIn("baseline-protected-name", reasons)
 
+    def test_relocated_shell_folder_stays_protected_by_its_recorded_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            moved = base / "elsewhere" / "Docs"
+            moved.mkdir(parents=True)
+            recorded = frozenset({os.path.normcase(os.path.abspath(moved))})
+            with mock.patch.object(
+                hygiene, "known_shell_folder_paths", return_value=recorded
+            ):
+                reasons = hygiene.hard_protection(
+                    moved / "draft.md", base, hygiene.baseline_protected_names()
+                )
+            self.assertIn("baseline-protected-name", reasons)
+
     def test_linked_worktree_marker_is_discovered_as_repository_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"

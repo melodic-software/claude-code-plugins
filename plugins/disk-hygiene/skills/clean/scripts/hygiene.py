@@ -8,6 +8,7 @@ import base64
 import ctypes
 import datetime as dt
 import fnmatch
+import functools
 import hashlib
 import json
 import os
@@ -614,10 +615,46 @@ def _same_directory(left: Path, right: Path | None) -> bool:
     )
 
 
+_WINDOWS_SHELL_FOLDER_VALUES = (
+    "Desktop",
+    "Personal",
+    "{374DE290-123F-4565-9164-39C4925E467B}",
+    "My Music",
+    "My Pictures",
+    "My Video",
+)
+
+
+@functools.cache
+def known_shell_folder_paths() -> frozenset[str]:
+    """Where Windows records the user's shell folders, wherever they were moved."""
+    if sys.platform != "win32":
+        return frozenset()
+    import winreg
+
+    key_path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+    found: set[str] = set()
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+            for name in _WINDOWS_SHELL_FOLDER_VALUES:
+                try:
+                    value = winreg.QueryValueEx(key, name)[0]
+                except OSError:
+                    continue
+                if isinstance(value, str) and value:
+                    expanded = os.path.expandvars(value)
+                    found.add(os.path.normcase(os.path.abspath(expanded)))
+    except OSError:
+        return frozenset()
+    return frozenset(found)
+
+
 def has_placed_protected_name(
     path: Path, exact_names: Iterable[str], target: Path
 ) -> bool:
     """`has_protected_name`, with shell-folder names protected only where one can live."""
+    if os.path.normcase(os.path.abspath(path)) in known_shell_folder_paths():
+        return True
     if not has_protected_name(path, exact_names):
         return False
     if path.name.casefold() not in SHELL_FOLDER_NAMES:
