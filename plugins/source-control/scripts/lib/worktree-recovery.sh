@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # worktree-reap.sh reads RECOVERY_REASON and the RECOVERY_* counters
 
-RECOVERY_CACHE_DIRS=(node_modules .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox .nox .cache .gradle .terraform)
 RECOVERY_REFS=0 RECOVERY_REFS_KIB=0 RECOVERY_ARCHIVES=0 RECOVERY_ARCHIVES_KIB=0
 RECOVERY_EXPIRED_REFS=0 RECOVERY_EXPIRED_ARCHIVES=0
 
@@ -20,7 +19,7 @@ recovery_write() {
   local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" stamp list tmp archive n entries kib pct excl=() name id
   stamp="$(recovery_stamp "$6")"
   RECOVERY_REASON="recovery-failed"
-  for name in "${RECOVERY_CACHE_DIRS[@]}"; do excl+=(-x "$name"); done
+  for name in "${@:9}"; do excl+=(-x "$name"); done
   id="$(printf '%s' "$branch" | git hash-object --stdin)" || return 1
   archive="$dir/$stamp-${branch//[^A-Za-z0-9._-]/-}-${id:0:12}.tar.gz"
   [[ ! -e "$archive" ]] || return 1

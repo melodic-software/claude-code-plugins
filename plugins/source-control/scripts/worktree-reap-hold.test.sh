@@ -159,13 +159,13 @@ for b in feat/coll feat-coll; do
     git -C "$REPO_HOLD" push -q origin --delete "$b"
   } >/dev/null 2>&1
   touch -d "@$OLD_TS" "$wt/.git"
-  mkdir -p "$wt/dist"
-  printf '%s\n' "$b" >"$wt/dist/out.txt"
+  mkdir -p "$wt/.work"
+  printf '%s\n' "$b" >"$wt/.work/out.txt"
 done
-mkdir -p "$ROOT_AGE/wt-aged/.work" "$ROOT_AGE/wt-recent/.work" "$ROOT_AGE/wt-big/dist" "$ROOT_AGE/wt-dist/dist" "$ROOT_AGE/wt-dist/node_modules/x"
+mkdir -p "$ROOT_AGE/wt-aged/.work" "$ROOT_AGE/wt-recent/.work" "$ROOT_AGE/wt-big/.work" "$ROOT_AGE/wt-dist/dist" "$ROOT_AGE/wt-dist/node_modules/x"
 printf 'aged plan\n' >"$ROOT_AGE/wt-aged/.work/PLAN.md"
 printf 'recent plan\n' >"$ROOT_AGE/wt-recent/.work/PLAN.md"
-head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-big/dist/blob.bin"
+head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-big/.work/blob.bin"
 printf 'bundle\n' >"$ROOT_AGE/wt-dist/dist/app.js"
 printf 'dep\n' >"$ROOT_AGE/wt-dist/node_modules/x/index.js"
 AGED_HEAD="$(git -C "$ROOT_AGE/wt-aged" rev-parse HEAD)"
@@ -203,14 +203,14 @@ tar -xzf "$AGED_ARCHIVE" -C "$RESTORE"
 assert_eq "recovery: the archive restores the held file byte for byte" "aged plan" "$(cat "$RESTORE/.work/PLAN.md")"
 assert_contains "recovery: the manifest names the worktree's HEAD" "$(cat "$RESTORE/MANIFEST.txt")" "head	$AGED_HEAD"
 DIST_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-dist"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
-assert_eq "recovery: build output is archived and dependency caches are not" "dist/app.js" \
+assert_eq "recovery: regenerable folders, build output included, stay out of the archive" "" \
   "$(tar -tzf "$DIST_ARCHIVE" | grep -v MANIFEST.txt | paste -sd ' ')"
 assert_eq "recovery: a ref past 90 days is deleted" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x refs/reaped/20200101T000000Z/)"
 assert_dir_absent "recovery: an archive past 30 days is deleted" "$REPO_HOLD/.work/reaped/20200101T000000Z-old.tar.gz"
 COLL_A="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat_coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 COLL_B="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat-coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 assert_eq "recovery: branches that slug alike get separate archives" "feat/coll|feat-coll" \
-  "$(tar -xzOf "$COLL_A" dist/out.txt)|$(tar -xzOf "$COLL_B" dist/out.txt)"
+  "$(tar -xzOf "$COLL_A" .work/out.txt)|$(tar -xzOf "$COLL_B" .work/out.txt)"
 assert_eq "recovery: the run line counts refs, archives and expiries" "5 5 true" \
   "$(tail -n 1 "$RUN_AGE" | jq -r '.recovery | "\(.refs) \(.archives) \(.expired_refs >= 1 and .expired_archives >= 1)"')"
 

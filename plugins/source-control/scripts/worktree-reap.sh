@@ -27,7 +27,7 @@ removed as "remove aged".
 
 Recovery: before each removal the reap writes refs/reaped/<utc>/<branch> at the
 analyzed HEAD and <utc>-<branch>.tar.gz of every untracked and ignored file
-outside dependency caches, with MANIFEST.txt, to the main checkout's
+outside regenerable folders, with MANIFEST.txt, to the main checkout's
 .work/reaped/ when git ignores it there, else reaped/<repo> in the log's
 directory. An archive it cannot write and verify, one over
 worktree_recovery_max_archive_mib, or less than
@@ -618,6 +618,7 @@ for repo in "${repo_list[@]}"; do
       LC_ALL=C awk -v STRICT=1 -f "$SCRIPT_DIR/../lib/yaml-subset.awk" 2>/dev/null |
       LC_ALL=C awk -F '\t' '$1 ~ /^worktree_regenerable_folders\.[0-9]+$/ { print substr($0, length($1) + 2) }')
   fi
+  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable ${regen_args[@]+"${regen_args[@]}"})
 
   declare -A gone=() own=()
   while IFS= read -r b; do
@@ -874,7 +875,7 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" "${verdict%% *}" "${verdict#* }" kept
       continue
     fi
-    if ! recovery_write "$repo" "$path" "$branch" "$head" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent"; then
+    if ! recovery_write "$repo" "$path" "$branch" "$head" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent" "${regen_names[@]}"; then
       DETAIL["$path"]="no recovery archive under $recovery_dir"
       emit_record "$path" "$repo" "$branch" "$head" keep "$RECOVERY_REASON" kept
       continue
