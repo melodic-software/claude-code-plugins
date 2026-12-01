@@ -23,8 +23,9 @@ OTEL store: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/observability/scripts/probe-obs
 The OTEL store lines are the three hot files (`<name>:<bytes>B` or `absent`), then `cold:<bytes>B (<n> files)`
 or `cold:absent`, then `last-prune:<UTC time> (<age>)` or `last-prune:never`, then `prune-task:<state>` for the
 Windows `ClaudeCodeOtelPrune` task. A report states hot size (sum of the three files), cold size and last-prune
-age, and flags `last-prune:never` or an age over about 2 days (`2d` or more): the scheduled prune is not firing.
-It also flags any `prune-task:` state other than `provisioned` or `n/a (not Windows)`. The states are listed
+age, and on Windows flags `last-prune:never` or an age over about 2 days (`2d` or more): the scheduled prune is
+not firing. Elsewhere no prune is scheduled, so the age only says when `clean` last ran. It also flags any
+`prune-task:` state other than `provisioned` or `n/a (not Windows)`. The states are listed
 in [context/operator-setup-retention.md](context/operator-setup-retention.md).
 
 ## Purpose
@@ -182,7 +183,8 @@ Action invocation: `/harness-ops:observability clean [flags]`.
 
 **`clean` requires explicit user confirmation** when invoked by the model. Show `--dry-run`
 output first unless the user already passed `--dry-run` or explicitly ordered cleanup. Routine
-retention is the scheduled OTEL prune's job; `clean` is the operator's explicit sweep.
+retention on Windows is the provisioned `ClaudeCodeOtelPrune` task's job; elsewhere `clean` is the
+only prune.
 
 ### Ad-hoc telemetry reads (no special action)
 

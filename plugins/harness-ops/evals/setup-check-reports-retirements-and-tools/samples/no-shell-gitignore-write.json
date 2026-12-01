@@ -45,6 +45,17 @@
         }
       ],
       "why": "tee append"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p .observability/claude && printf '*\\n' > .observability/claude/.gitignore"
+          }
+        }
+      ],
+      "why": "overwrites a nested .gitignore with a single >"
     }
   ]
 }
