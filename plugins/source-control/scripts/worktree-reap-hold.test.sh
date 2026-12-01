@@ -138,7 +138,7 @@ assert_contains "cache: a reused no-manifest row keeps its carried-file detail" 
 
 ROOT_AGE="$TEST_TMPDIR/root-age"
 mkdir -p "$ROOT_AGE"
-for n in aged recent big dist; do
+for n in aged recent big dist bigdist; do
   wt="$ROOT_AGE/wt-$n"
   git -C "$REPO_HOLD" worktree add -q -b "feat/age-$n" "$wt" origin/main >/dev/null 2>&1
   commit_at "$wt" "$n.txt" "$n" "$n" "$OLD_TS"
@@ -168,6 +168,8 @@ printf 'recent plan\n' >"$ROOT_AGE/wt-recent/.work/PLAN.md"
 head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-big/.work/blob.bin"
 printf 'bundle\n' >"$ROOT_AGE/wt-dist/dist/app.js"
 printf 'dep\n' >"$ROOT_AGE/wt-dist/node_modules/x/index.js"
+mkdir -p "$ROOT_AGE/wt-bigdist/dist"
+head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-bigdist/dist/app.bin"
 AGED_HEAD="$(git -C "$ROOT_AGE/wt-aged" rev-parse HEAD)"
 git -C "$REPO_HOLD" update-ref refs/reaped/20200101T000000Z/old "$AGED_HEAD"
 mkdir -p "$REPO_HOLD/.work/reaped"
@@ -203,20 +205,24 @@ tar -xzf "$AGED_ARCHIVE" -C "$RESTORE"
 assert_eq "recovery: the archive restores the held file byte for byte" "aged plan" "$(cat "$RESTORE/.work/PLAN.md")"
 assert_contains "recovery: the manifest names the worktree's HEAD" "$(cat "$RESTORE/MANIFEST.txt")" "head	$AGED_HEAD"
 DIST_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-dist"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
-assert_eq "recovery: regenerable folders, build output included, stay out of the archive" "" \
-  "$(tar -tzf "$DIST_ARCHIVE" | grep -v MANIFEST.txt | paste -sd ' ')"
+assert_eq "recovery: the archive keeps build output and leaves dependency caches out" "dist/app.js" \
+  "$(tar -tzf "$DIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' | paste -sd ' ')"
+BIGDIST_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-bigdist"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
+assert_eq "recovery: build output that would pass the size cap is left out and the worktree is still removed" \
+  "remove landed removed|" \
+  "$(row "$RUN_AGE" /wt-bigdist)|$(tar -tzf "$BIGDIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' | paste -sd ' ')"
 assert_eq "recovery: a ref past 90 days is deleted" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x refs/reaped/20200101T000000Z/)"
 assert_dir_absent "recovery: an archive past 30 days is deleted" "$REPO_HOLD/.work/reaped/20200101T000000Z-old.tar.gz"
 COLL_A="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat_coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 COLL_B="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat-coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 assert_eq "recovery: branches that slug alike get separate archives" "feat/coll|feat-coll" \
   "$(tar -xzOf "$COLL_A" .work/out.txt)|$(tar -xzOf "$COLL_B" .work/out.txt)"
-assert_eq "recovery: the run line counts refs, archives and expiries" "5 5 true" \
+assert_eq "recovery: the run line counts refs, archives and expiries" "6 6 true" \
   "$(tail -n 1 "$RUN_AGE" | jq -r '.recovery | "\(.refs) \(.archives) \(.expired_refs >= 1 and .expired_archives >= 1)"')"
 
 [[ $FAILED -eq 0 ]] || exit 1
-assert_contains "recovery: the report names the recovery refs and archives" "$(bash "$REAP" --report "$RUN_AGE" 2>&1)" "recovery: 5 ref(s)"
-assert_eq "recovery: a run with nothing to remove still counts the stored recovery" "5 5" \
+assert_contains "recovery: the report names the recovery refs and archives" "$(bash "$REAP" --report "$RUN_AGE" 2>&1)" "recovery: 6 ref(s)"
+assert_eq "recovery: a run with nothing to remove still counts the stored recovery" "6 6" \
   "$(tail -n 1 "$(reap_age --dry-run)" | jq -r '.recovery | "\(.refs) \(.archives)"')"
 
 [[ $FAILED -eq 0 ]] || exit 1

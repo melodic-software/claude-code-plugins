@@ -27,10 +27,11 @@ removed as "remove aged".
 
 Recovery: before each removal the reap writes refs/reaped/<utc>/<branch> at the
 analyzed HEAD and <utc>-<branch>.tar.gz of every untracked and ignored file
-outside regenerable folders, with MANIFEST.txt, to the main checkout's
-.work/reaped/ when git ignores it there, else reaped/<repo> in the log's
-directory. An archive it cannot write and verify, one over
-worktree_recovery_max_archive_mib, or less than
+outside dependency caches, build output included, with MANIFEST.txt, to the
+main checkout's .work/reaped/ when git ignores it there, else reaped/<repo> in
+the log's directory. An archive over worktree_recovery_max_archive_mib is
+written again without build output. An archive it cannot write and verify, one
+still over worktree_recovery_max_archive_mib, or less than
 worktree_recovery_min_free_percent free space after writing keeps the worktree.
 Refs older than 90 days and archives older than 30 days are deleted at each
 repository's turn.
@@ -619,6 +620,7 @@ for repo in "${repo_list[@]}"; do
       LC_ALL=C awk -F '\t' '$1 ~ /^worktree_regenerable_folders\.[0-9]+$/ { print substr($0, length($1) + 2) }')
   fi
   mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable ${regen_args[@]+"${regen_args[@]}"})
+  ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
   declare -A gone=() own=()
   while IFS= read -r b; do

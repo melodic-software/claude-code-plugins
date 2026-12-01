@@ -3,6 +3,7 @@
 
 RECOVERY_REFS=0 RECOVERY_REFS_KIB=0 RECOVERY_ARCHIVES=0 RECOVERY_ARCHIVES_KIB=0
 RECOVERY_EXPIRED_REFS=0 RECOVERY_EXPIRED_ARCHIVES=0
+RECOVERY_BUILD_OUTPUT=()
 
 recovery_stamp() { TZ=UTC0 printf '%(%Y%m%dT%H%M%S)TZ' "$1"; }
 
@@ -15,18 +16,12 @@ recovery_dir() {
   fi
 }
 
-recovery_write() {
-  local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" stamp list tmp archive n entries kib pct excl=() name id
-  stamp="$(recovery_stamp "$6")"
-  RECOVERY_REASON="recovery-failed"
-  for name in "${@:9}"; do excl+=(-x "$name"); done
-  id="$(printf '%s' "$branch" | git hash-object --stdin)" || return 1
-  archive="$dir/$stamp-${branch//[^A-Za-z0-9._-]/-}-${id:0:12}.tar.gz"
-  [[ ! -e "$archive" ]] || return 1
-  mkdir -p -- "$dir" || return 1
+recovery_archive() {
+  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries excl=() name
+  for name in "${@:5}"; do excl+=(-x "$name"); done
   tmp="$(mktemp -d)" || return 1
   list="$tmp/list"
-  if ! git -C "$wt" ls-files -o -z "${excl[@]}" >"$list" 2>/dev/null ||
+  if ! git -C "$wt" ls-files -o -z ${excl[@]+"${excl[@]}"} >"$list" 2>/dev/null ||
     ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
       (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
     ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$wt" --null -T "$list" 2>/dev/null ||
@@ -37,11 +32,31 @@ recovery_write() {
   n="$(tr -cd '\0' <"$list" | wc -c)"
   entries="$(tar -tzf "$archive" 2>/dev/null | grep -c -v '/$')"
   rm -rf -- "$tmp"
-  if ((entries != n + 1)); then
+  ((entries == n + 1)) || {
     rm -f -- "$archive"
     return 1
-  fi
+  }
+}
+
+recovery_write() {
+  local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" stamp archive kib pct id name b keep=()
+  stamp="$(recovery_stamp "$6")"
+  RECOVERY_REASON="recovery-failed"
+  for name in "${@:9}"; do
+    for b in ${RECOVERY_BUILD_OUTPUT[@]+"${RECOVERY_BUILD_OUTPUT[@]}"}; do [[ "$name" == "$b" ]] && continue 2; done
+    keep+=("$name")
+  done
+  id="$(printf '%s' "$branch" | git hash-object --stdin)" || return 1
+  archive="$dir/$stamp-${branch//[^A-Za-z0-9._-]/-}-${id:0:12}.tar.gz"
+  [[ ! -e "$archive" ]] || return 1
+  mkdir -p -- "$dir" || return 1
+  recovery_archive "$wt" "$head" "$branch" "$archive" ${keep[@]+"${keep[@]}"} || return 1
   kib="$(du -k -- "$archive" | cut -f1)"
+  if ((kib > $7 * 1024 && ${#keep[@]} < $# - 8)); then
+    rm -f -- "$archive"
+    recovery_archive "$wt" "$head" "$branch" "$archive" "${@:9}" || return 1
+    kib="$(du -k -- "$archive" | cut -f1)"
+  fi
   pct="$(df -Pk -- "$dir" | awk 'NR==2 {sub("%", "", $5); print 100 - $5}')"
   if ((kib > $7 * 1024)); then
     RECOVERY_REASON="archive-too-large"
