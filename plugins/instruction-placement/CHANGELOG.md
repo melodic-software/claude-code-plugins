@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.9] - 2026-12-01
+
+### Fixed
+
+- `.gemini/` and the chezmoi source spellings `dot_codex/`, `dot_cursor/` and `dot_gemini/` count as another tool's tree, so an `AGENTS.md` under them is no longer reported `UNWIRED`, indexed, or planned for a Claude shim.
+
 ## [3.0.8] - 2026-11-30
 
 ### Fixed
