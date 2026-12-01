@@ -349,10 +349,10 @@ skill's own path when all of these hold:
   caller did not pass `--unattended`.
 
 Launch `Workflow({ name: "deep-research", args: "<the question>" })`, refining an underspecified
-question with the person first, and stop: write no slice and run no verifier. Otherwise run this
-skill's deep tier and name `/deep-research <question>` once in the report as the person's own line
-to run. A multi-topic ask always takes this skill's split. Under `--unattended` the run records
-that line in its output and dispatches.
+question with the person first, and stop: write no slice and run no verifier. Otherwise name
+`/deep-research <question>` as the person's own line to run, at the start before dispatching and
+again in the report, then run this skill's deep tier without waiting for an answer. A multi-topic
+ask always takes this skill's split.
 
 **Mutation gate.** This skill writes only its own research slice. A workflow report is not a
 graded `RESEARCH.md`, and this skill never writes one from it.
