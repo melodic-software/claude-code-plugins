@@ -149,6 +149,7 @@ def test_full_session_record(data_dir, multi):
     }
     assert rec["subagents"] == {
         "count": 1,
+        "workflow_agents": 0,
         "by_type": {"Explore": 1},
         "by_model": {"claude-haiku-4-5-20251001": 1},
         "by_depth": {"1": 1},
@@ -206,7 +207,10 @@ def test_full_session_record(data_dir, multi):
     assert rec["redaction"]["rules_skipped"] == 0
     assert rec["redaction"]["rules_loaded"] > 0
     assert rec["redaction"]["rules_version"]
-    assert set(rec["fingerprint"]) == {"main_size", "main_mtime_ns", "head_sha256", "sub_count", "sub_size", "sub_mtime_ns"}
+    assert set(rec["fingerprint"]) == {
+        "main_size", "main_mtime_ns", "head_sha256", "sub_count", "sub_size", "sub_mtime_ns",
+        "wf_count", "wf_size", "wf_mtime_ns",
+    }
     assert rec["fingerprint"]["sub_count"] == 1
 
     census = rec["census"]

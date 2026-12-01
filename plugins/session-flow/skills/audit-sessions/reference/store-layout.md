@@ -42,6 +42,13 @@ D/audit-sessions/
 - **Diagnostics.** Each collect run writes a `transcript-run.diagnostics/v1` record: per source its
   timing, files, bytes, counts, drift counts, peak memory, the limits applied and declared missing,
   and every gap with the `retry_argv` that re-collects exactly that source.
+- **Workflow agents.** A session's record reads its Workflow agents' transcripts
+  (`<session>/subagents/workflows/wf_*/agent-*.jsonl`) as side `sub`: their tokens, models, tools,
+  denials and friction events count with the subagents', and each friction event also carries
+  `workflow`, the `wf_*` directory name. `subagents.workflow_agents` counts them. They add no
+  `subagents.dispatches` row and no `by_type`, `by_model` or `by_depth` entry, since they have no
+  meta file and their records carry no timestamps, and `subagents.count` counts subagent files
+  only. The fingerprint's `wf_count`, `wf_size` and `wf_mtime_ns` cover their files.
 - **One JSON file per session, replaced atomically.** Re-collecting a session rewrites its file, so
   a repeated run never double-counts. Collect skips a session whose transcript fingerprint is
   unchanged, unless its record was written by a collector with another `collector_digest`, under
