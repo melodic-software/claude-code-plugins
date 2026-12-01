@@ -109,8 +109,8 @@ A request for a deck can mean either surface.
 
 **Routing.** After step 2, offer `/slides` only when all of these hold: the outline is K0 or K1,
 step 2 did not stop at the outline, its visibility is `PUBLIC` or `NONE`, and the outline holds
-nothing credential-shaped (a token, key, password or connection string). Then tell the person: If
-/slides is available in your session (gate basis: the verification record below), you can run
+nothing credential-shaped (a token, key, password or connection string). Then tell the person:
+If /slides is available in your session (gate basis: the verification record below), you can run
 `/slides` with the outline as its brief instead of steps 3 and 4; it runs none of this skill's
 publish checks. When the caller passes `--unattended`, record the line in the run's output instead.
 
