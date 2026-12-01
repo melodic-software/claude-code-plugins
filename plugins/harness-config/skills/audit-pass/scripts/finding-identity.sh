@@ -306,8 +306,11 @@ if not isinstance(check, str) or not check.strip():
 if not isinstance(claim, str) or not claim.strip():
     reject("identity.claim is required")
 # A claim is the check's canonical claim id plus bound parameters, never free
-# prose. Prose is a rendering of the claim, never the claim itself.
-if " " in claim.strip() or len(claim) > 200:
+# prose. Prose is a rendering of the claim, never the claim itself. Only the id,
+# before the first ":", is judged: a bound parameter may hold spaces, as in a
+# permission pattern like "missing-pattern:Bash(git push --force *)".
+claim_id = claim.strip().split(":", 1)[0]
+if not claim_id or any(c.isspace() for c in claim_id) or len(claim) > 200:
     reject("identity.claim looks like free prose rather than a claim id: %r" % claim)
 
 sites = identity.get("sites")

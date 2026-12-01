@@ -245,7 +245,8 @@ exits 4, and nothing is written:
 - `identity` is present and is an object. A finding record with `identity` absent or `null` is
   refused; there is no null identity a later reader could reconstruct.
 - `check` is present and non-empty; `claim` is present and matches a claim-id grammar rather than
-  free prose, which is 1.3 made mechanical.
+  free prose, which is 1.3 made mechanical: the id before the first `:` is non-empty with no
+  whitespace, and a bound parameter after it may hold spaces.
 - `sites` is a non-empty array of `(surface, anchor)` objects. **Three or more sites is a hard
   error**, because past two there is no relation the pairwise exemption could be about, only
   independently correctable occurrences the emitter was supposed to split.
