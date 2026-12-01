@@ -178,8 +178,8 @@ is new or more frequent: report those first.
 
 Both cut permission prompts, so "fix my prompts" can mean either.
 
-- **`fewer-permission-prompts` (bundled skill)**: writes an allowlist for common read-only calls
-  into project settings; what it scans and writes is in the pointer records.
+- **`fewer-permission-prompts` (bundled skill)**: the native allowlist fix; read what it scans and
+  what it writes in the pointer records before offering it.
 - **This skill (marketplace plugin)**: traces each prompt, denial and hand-off to its cause across
   sessions, and writes a decision brief; it edits no settings itself.
 
@@ -187,8 +187,8 @@ Both cut permission prompts, so "fix my prompts" can mean either.
 read-only allowlist part of the fix; this skill keeps the diagnosis, the other causes, and the
 re-measure.
 
-**Mutation gate.** `fewer-permission-prompts` writes project settings, so step 7 offers it after
-the person approves the brief and never runs it unattended. Pointers:
+**Mutation gate.** We treat `fewer-permission-prompts` as a settings edit: step 7 offers it only
+after the person approves the brief and never runs it unattended. Pointers:
 [reference/native-surfaces.md](reference/native-surfaces.md).
 
 ## Untrusted content
