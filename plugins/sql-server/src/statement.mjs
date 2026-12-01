@@ -111,6 +111,8 @@ const STATEMENT_WORDS = new Set([
   'WRITETEXT',
 ]);
 
+export const STATEMENT_WORD_LIST = Object.freeze([...STATEMENT_WORDS]);
+
 const REMOTE_REFUSALS = ['OPENROWSET', 'OPENQUERY', 'OPENDATASOURCE'].map((word) => [
   word,
   `${word} reaches outside the registered server`,

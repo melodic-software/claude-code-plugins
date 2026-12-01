@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkStatement, LOCK_HINTS, tokenize } from '../src/statement.mjs';
+import { checkStatement, LOCK_HINTS, STATEMENT_WORD_LIST, tokenize } from '../src/statement.mjs';
 
 const accepts = (sql) => assert.deepEqual(checkStatement(sql), { ok: true }, sql);
 const refuses = (sql, reason) => {
@@ -74,6 +74,33 @@ describe('checkStatement refuses', () => {
   });
   it('unbalanced parentheses', () => refuses('SELECT (1', /unbalanced/));
   it('a leading parenthesis', () => refuses('(SELECT 1)', /only a SELECT/));
+});
+
+describe('string literal acceptance', () => {
+  for (const word of STATEMENT_WORD_LIST) {
+    it(`${word} inside a string literal is accepted`, () => accepts(`SELECT '${word} FROM t; ${word.toLowerCase()}' AS a FROM dbo.Orders`));
+    it(`${word} leading is refused`, () => refuses(`${word} x FROM t`, /only a SELECT/));
+    it(`${word} appended after a SELECT is refused`, () =>
+      refuses(`SELECT 1 ${word} x FROM t`, new RegExp(`${word} is not allowed`)));
+  }
+
+  const accepted = [
+    ['a semicolon inside a literal', "SELECT 'a;b' AS x"],
+    ['a line-comment marker inside a literal', "SELECT 'a -- b' AS x FROM dbo.Orders"],
+    ['a block-comment opener inside a literal', "SELECT 'a /* b' AS x FROM dbo.Orders"],
+    ['a doubled quote mid-literal', "SELECT 'it''s; DROP' AS x"],
+    ['a literal ending in a doubled quote', "SELECT 'it''' AS x"],
+    ['an N-prefixed literal', "SELECT N'DELETE; x' AS x"],
+    ['a lowercase n-prefixed literal', "SELECT n'DELETE; x' AS x"],
+    ['an empty literal', "SELECT '' AS x"],
+  ];
+  for (const [name, sql] of accepted) {
+    it(`accepts ${name}`, () => accepts(sql));
+  }
+
+  it('refuses a bare word glued directly after a literal', () => {
+    refuses("SELECT 'a'DELETE FROM t", /DELETE is not allowed/);
+  });
 });
 
 describe('tokenize', () => {
