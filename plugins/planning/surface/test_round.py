@@ -5418,16 +5418,17 @@ class TestRecapFromTheLedger(unittest.TestCase):
     saves the rows as the first recap showed them beside the ledger, and lists the rows changed
     since that first recap under Changed after you first saw it.
 
-    ROWS by hand: Q2 has no answer, so it goes under Needs your eye; Q1 and Q3 carry no topic::
-    tag, so they go under Other; withdrawn Q4 is left out."""
+    ROWS by hand: Q2 has no answer, so it goes under Needs your eye; Q1 and Q3 are answered, so
+    they go under Decided, each named by its title (no topic:: tag) and its Q<N>; withdrawn Q4 is
+    left out."""
 
     FULL = [
         "**Needs your eye**",
-        "- Which runner image: no answer yet",
+        "- Q2 Which runner image: no answer yet",
         "",
-        "**Other**",
-        "- Share the cache: share it",
-        "- Keep the lock file: keep it",
+        "**Decided**",
+        "- Share the cache: share it (Q1)",
+        "- Keep the lock file: keep it (Q3)",
     ]
 
     ROWS = [
@@ -5480,6 +5481,18 @@ class TestRecapFromTheLedger(unittest.TestCase):
         self.assertEqual(sorted(rows), ["Q1", "Q2", "Q3", "Q4"])
         self.assertEqual(rows["Q3"], "answered: Keep the lock file? (keep it)")
 
+    def test_the_facts_count_line_names_the_ledger_path(self):
+        self.ledger.write_text(
+            self.ledger.read_text(encoding="utf-8")
+            + "\n## Self-answered facts\n\n"
+            + "- F1 | answered-from-evidence | runner image | slim | ci.md:3\n",
+            encoding="utf-8",
+        )
+        lines, _ = self.recap()
+        self.assertEqual(
+            lines[-1], f"- Self-answered facts: 1, listed in {self.ledger}"
+        )
+
     def test_a_missing_data_dir_reads_the_ledger_alone_too(self):
         lines, _ = self.recap("--dir", str(self.tmp / "no-such-dir"))
         self.assertEqual(lines, self.FULL)
@@ -5496,14 +5509,14 @@ class TestRecapFromTheLedger(unittest.TestCase):
         self.write_ledger(rows)
         want = [
             "**Needs your eye**",
-            "- Cache the test data: no answer yet",
+            "- Q5 Cache the test data: no answer yet",
             "",
-            "**Other**",
-            "- Share the cache: share it",
-            "- Keep the lock file: keep it",
+            "**Decided**",
+            "- Share the cache: share it (Q1)",
+            "- Keep the lock file: keep it (Q3)",
             "",
             "**Changed after you first saw it**",
-            "- Which runner image: the slim image",
+            "- Q2 Which runner image: the slim image (changed from no answer yet)",
         ]
         lines, _ = self.recap("--changed")
         self.assertEqual(lines, want)
@@ -6175,7 +6188,6 @@ HEADER = [
 ]
 Q10_KEPT = [
     "➡️ My recommendation: **yes, one entry per failed retry**. The log already takes one write per job, so a retry entry fits it (verified, `src/retry.ts:12`).",
-    "Second view: write only the final failure, to keep the log short.",
     "Departs from: Q4 (one write per job) because a retry adds a second write to a failed job.",
     "Flips if: the audit log starts dropping batched writes in production.",
     "Commits you to:",
@@ -6209,7 +6221,7 @@ MINIMAL = [
 STANDARD_DROPPED = [
     "> One write per job. Extra writes are batched and may be dropped under load.",
     "> Batches flush every five seconds.",
-    "Origin: drafted by the recommender from the audit guide",
+    "Origin: drafted from the audit guide",
     "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section",
     "Checked against: the no-new-store constraint",
 ]
@@ -6369,7 +6381,6 @@ class TestRoundShow(unittest.TestCase):
     def test_a_protected_line_under_a_dropped_field_is_kept(self):
         protected = [
             "*Flips if:* the guide changes its batching rule.",
-            "Second view (recommender): log both failures.",
             "- Commits you to: no second store",
             "Departs from: Q4 (one write per job), once more.",
             "Withheld: until the queue lookup returns.",
@@ -6378,15 +6389,25 @@ class TestRoundShow(unittest.TestCase):
         edits = (
             (
                 "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section",
-                protected[:2],
+                protected[:1],
             ),
-            ("- The store depends on the queue lookup.", protected[2:]),
+            ("- The store depends on the queue lookup.", protected[1:]),
         )
         for level in ("full", "standard", "minimal"):
             with self.subTest(level=level):
                 out = self.show_variant(level, *edits)
                 for line in protected:
                     self.assertIn(line, out)
+
+    def test_a_second_view_line_under_a_dropped_field_is_dropped(self):
+        basis = (
+            "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section"
+        )
+        second = "second view: log both failures."
+        departs = "Departs from: Q4 (one write per job), once more."
+        out = self.show_variant("standard", (basis, [second, departs]))
+        self.assertNotIn(second, out)
+        self.assertIn(departs, out)
 
     def test_a_source_with_no_link_prints_nothing_at_standard(self):
         out = self.show_variant(
@@ -6517,7 +6538,6 @@ LIGHTNING = [
     "retry entry fits it (verified, `src/retry.ts:12`) (or: a Log only the final failure, "
     "b Log nothing for retries)",
     "   Flips if: the audit log starts dropping batched writes in production.",
-    "   Second view: write only the final failure, to keep the log short.",
     "   Departs from: Q4 (one write per job) because a retry adds a second write to a failed job.",
     "   - one log entry per failed retry",
     "   - keeping the retry count in the entry",
@@ -6588,7 +6608,6 @@ class TestRoundShowLightning(unittest.TestCase):
     def test_lightning_keeps_every_protected_line(self):
         protected = [
             "*Flips if:* the guide changes its batching rule.",
-            "Second view (recommender): log both failures.",
             "- Commits you to: no second store",
             "Departs from: Q4 (one write per job), once more.",
             "Withheld: until the queue lookup returns.",
@@ -6599,8 +6618,8 @@ class TestRoundShowLightning(unittest.TestCase):
         )
         store = "- The store depends on the queue lookup.\n"
         text = ROUND_FULL.read_text(encoding="utf-8")
-        text = text.replace(basis, basis + "".join(x + "\n" for x in protected[:2]), 1)
-        text = text.replace(store, store + "".join(x + "\n" for x in protected[2:]), 1)
+        text = text.replace(basis, basis + "".join(x + "\n" for x in protected[:1]), 1)
+        text = text.replace(store, store + "".join(x + "\n" for x in protected[1:]), 1)
         out = self.show_edited(ROUND_FULL.read_text(encoding="utf-8"), text)
         hint = out.index('say "more Q<N>" for the full block.')
         shown = [x.strip() for x in out[:hint]]
@@ -6608,6 +6627,19 @@ class TestRoundShowLightning(unittest.TestCase):
             "Withheld: the queue lookup has not returned, so no store can be recommended yet."
         ]:
             self.assertIn(line, shown)
+
+    def test_lightning_shows_no_second_view_line(self):
+        basis = (
+            "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section\n"
+        )
+        out = self.show_edited(basis, basis + "second view: log both failures.\n")
+        shown = "\n".join(out)
+        self.assertNotIn("second view", shown.lower())
+        self.assertIn(
+            "   Departs from: Q4 (one write per job) because a retry adds a second write "
+            "to a failed job.",
+            out,
+        )
 
     def test_lightning_prints_a_commitment_written_on_its_label_line(self):
         out = self.show_edited(
@@ -7225,7 +7257,7 @@ class TestMeasures(unittest.TestCase):
         (self.rounds / "round-3.md").write_bytes(ROUND_FULL.read_bytes())
         self.assertEqual(
             self.measures("full"),
-            "rounds=1 median_lines=58 reopened=5 after_lookup=3\n",
+            "rounds=1 median_lines=57 reopened=5 after_lookup=3\n",
         )
         self.assertEqual(
             self.measures("minimal"),

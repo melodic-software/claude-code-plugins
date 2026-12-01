@@ -36,7 +36,7 @@ verbatim; `question_detail` does not apply. Each question prints as:
 - the answer line: a few-word bold answer, its basis after a dash (the `Evidence:` line), then the
   alternatives' letters and short labels, `(or: a <label>, b <label>)`, lettered from (a) as in
   the full block;
-- `Flips if:`, `Second view:` and `Departs from:` on their own indented lines, and each
+- `Flips if:` and `Departs from:` on their own indented lines, and each
   `Commits you to:` part on its own line with its own id;
 - a discovery or withheld question's own `No recommendation:`, `Your answer settles:` or
   `Withheld:` line in place of the answer line.

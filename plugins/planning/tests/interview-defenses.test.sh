@@ -209,8 +209,10 @@ pin "loop.md names a contradicted recommendation as superseded" "$LOOP" \
   "naming the superseded recommendation as superseded"
 pin "loop.md resolves an environment-answered open row" "$LOOP" \
   "Resolve it and STATE the answer"
-pin "loop.md restates every open row in full after out-of-band output" "$LOOP" \
-  "**Restate every open row in full.**"
+pin "loop.md re-sends only a changed question while a round waits" "$LOOP" \
+  "**A waiting round is never re-sent.**"
+pin "loop.md re-sends a changed question alone, in full, marked changed" "$LOOP" \
+  "re-sends that question alone, in full (Context, recommendation with \`Basis:\`, alternatives), marked changed"
 pin "loop.md refuses to hold the round for a pending dispatch" "$LOOP" \
   "**This does not hold the round.**"
 pin "loop.md floors the out-of-band restate on the next user reply" "$LOOP" \
@@ -307,12 +309,18 @@ pin "SKILL.md: a sweep that adds an open row returns the run to Step 2" "$SKILL"
   "Step 3 is reached when a sweep adds no \`open\` row"
 pin "SKILL.md: the confirmation restatement carries a recap generated from the register on disk" "$SKILL" \
   "generated from the register on disk, never from the transcript, so it survives a compaction"
-pin "SKILL.md: each recap line carries the question text, not only its id and resolution" "$SKILL" \
+pin "SKILL.md: the terminal recap is one outcome line per row with no question text" "$SKILL" \
+  "one line per row and no question text"
+pin "SKILL.md: a lane spoke's own surface may keep the one-line-per-Q<N> form" "$SKILL" \
   "shaped \`Q<N> <status>: <question text> (<resolution>)\`"
 pin "SKILL.md: the Step 4 cross-check names the nine Brief template headings it requires" "$SKILL" \
   "the Brief carries all nine template headings"
-pin "SKILL.md: the procedure check is cited by exit code, not by the model's account" "$SKILL" \
-  "cite its exit code and \`procedure=\` field as the evidence that the procedure ran, never your own account of it"
+pin "SKILL.md: the procedure check is read by exit code, not by the model's account" "$SKILL" \
+  "read its exit code and \`procedure=\` field as the evidence that the procedure ran, never your own account of it"
+pin "SKILL.md: the confirmation shows no Checks part" "$SKILL" \
+  "The confirmation shows no Checks part: a zero exit lets it go out"
+pin "SKILL.md: a correction re-sends only the changed question" "$SKILL" \
+  "A correction that changes a question already shown re-sends that question alone"
 pin "SKILL.md: a non-zero procedure exit halts the confirmation request" "$SKILL" \
   "A non-zero exit HALTS the confirmation request"
 pin "SKILL.md: Step 3 names the model-judgment items the procedure check does not verify" "$SKILL" \

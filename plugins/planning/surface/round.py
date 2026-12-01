@@ -2663,7 +2663,9 @@ def cmd_export_ledger(d, a):
         state = last_recap_path(a.ledger) if a.ledger else None
         saved = read_last_recap(state) if state and (a.changed or d is None) else None
         since = saved
-        recap, fits = exporters.confirmation_recap(d, TEXT_CAP, text, since)
+        recap, fits = exporters.confirmation_recap(
+            d, TEXT_CAP, text, since, ledger=a.ledger
+        )
         write_text(a.out, recap)
         print(f"wrote {a.out}")
         if not fits:
@@ -2868,7 +2870,6 @@ ROUND_LABELS = (
     "Gains",
     "Costs",
     "Evidence",
-    "Second view",
     "Departs from",
     "Flips if",
     "Commits you to",
@@ -2891,7 +2892,7 @@ QUESTION_LINE = re.compile(
 )
 PROTECTED = re.compile(
     r"^[^A-Za-z0-9]*(?:flips if|commits you to|withheld|discovery|no recommendation"
-    r"|your answer settles|second view|departs from)\b",
+    r"|your answer settles|departs from)\b",
     re.IGNORECASE,
 )
 LINK_FORMS = ("plain", "vscode", "file")
@@ -3045,7 +3046,7 @@ LIGHTNING_KEEP = (
     "Your answer settles",
     "Strong answer",
 )
-LIGHTNING_WARN = ("Flips if", "Second view", "Departs from")
+LIGHTNING_WARN = ("Flips if", "Departs from")
 ALT_ITEM = re.compile(r"^[ \t]*[-*+][ \t]+\(([a-z])\)[ \t]*(.*)$")
 BOLD_ANSWER = re.compile(
     r"^(?P<lead>.*?)My recommendation:[ \t]*(?P<bold>\*\*.+?\*\*)(?P<rest>.*)$"
@@ -3904,8 +3905,9 @@ def main(argv=None):
         help="write the confirmation gate's recap instead of the ledger. With a data dir (page "
         "lane): one line per live question, withdrawn rows collapsed into one line, long answers "
         "cut to fit the restate cap. Without one (terminal lane, --ledger alone): Needs your eye, "
-        "the rest grouped by topic, Changed after you first saw it, and Terms and ADRs, never "
-        "cut. Exit 1 when the recap exceeds the restate cap. With --ledger it saves its rows "
+        "Decided (one line per answered row, by topic, and one count line each for "
+        "self-answered facts and agent-decided rows), Deferred, Changed after you first saw it, "
+        "and Terms and ADRs, never cut. Exit 1 when the recap exceeds the restate cap. With --ledger it saves its rows "
         "beside the ledger (<ledger stem>.last-recap.json); a refused recap saves nothing",
     )
     s.add_argument(

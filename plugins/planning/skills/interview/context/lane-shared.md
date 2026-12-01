@@ -169,7 +169,7 @@ against `<plugin-root>/shared/schema/ops.schema.json` before any lands, and all 
 Each question follows [`question-shape.md`](question-shape.md) plus `purpose`, `format`,
 `answerScope`, `references`, an optional `for` and `major: true` on a major question (problem,
 intent, vision, goals, quality bar, or another consequential call), which a lightning card tags
-`(major)`; ids follow the `id` row there. A lightning card reads the Flips if, Second view and
+`(major)`; ids follow the `id` row there. A lightning card reads the Flips if and
 Departs from lines from `basis`, so write each as its own labeled line there. Pick each new id as the larger of
 `round.sh next-id`'s next id for the interview ledger and the highest `Q<N>` already in the session
 plus one, because the session can hold ids that moderators created. Ids the session ran ahead of

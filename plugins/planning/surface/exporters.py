@@ -1104,7 +1104,7 @@ def first_recap_state(saved, rows):
     return {**recap_state(rows), **(saved or {})}
 
 
-def confirmation_recap(d, cap, text=None, since=None):
+def confirmation_recap(d, cap, text=None, since=None, ledger=None):
     """(recap, fits): the confirmation gate's recap and whether it fits `cap` characters. With
     no data dir (the terminal lane) it is plain_recap of the ledger text, never cut. With one
     (the page lane, whose Brief reads its Decisions from this recap) it is one
@@ -1114,7 +1114,7 @@ def confirmation_recap(d, cap, text=None, since=None):
     question or answer changed since then, and closes with one `Unchanged since the last recap
     (N): <count> <status>, ...` line for the rest."""
     if d is None:
-        out = plain_recap(text, since)
+        out = plain_recap(text, since, ledger)
         return out, len(out) <= cap
     rows = recap_rows(d, text)
     state = recap_state(rows)
@@ -1243,66 +1243,150 @@ def section_body(text, name):
 
 def terms_and_adrs(text):
     """`<term>: <definition>` for each agreed Terminology matrix row, then `<decision>:
-    <outcome>` for each `## ADR outcomes` entry."""
+    <outcome>` for each `## ADR outcomes` entry, or one `ADRs: none recorded` line when no entry
+    carries a `record:` verdict."""
     out = []
     for line in section_body(text, "terminology matrix"):
         cells = [c.strip() for c in line.strip("|").split("|")]
         if line.startswith("|") and len(cells) >= 4 and cells[-1].lower() == "agreed":
             out.append(f"{cells[0]}: {cells[1]}")
+    adrs = []
     for line in section_body(text, "adr outcomes"):
         if not line.startswith("- "):
             continue
         left, sep, right = line[2:].partition(" | ")
         if not sep:
-            out.append(left)
+            adrs.append(left)
             continue
         named = re.search(r"\(([^()]*)\)", left)
         name = (
             named.group(1) if named else re.sub(r"\bQ[0-9]+\b[/,\s]*", "", left).strip()
         )
-        out.append(f"{name}: {right}" if name else right)
-    return out
+        adrs.append(f"{name}: {right}" if name else right)
+    if adrs and not any(": record: " in f": {x}" for x in adrs):
+        adrs = ["ADRs: none recorded"]
+    return out + adrs
 
 
-def fact_lines(text):
-    """`<question>: <answer>` for each `## Self-answered facts` row."""
-    out = []
-    for line in section_body(text, "self-answered facts"):
-        cells = [c.strip() for c in line.split("|")]
-        if re.match(r"^-\s+F[0-9]+$", cells[0]) and len(cells) >= 4:
-            out.append(f"{plain_title(cells[2])}: {cells[3]}")
-    return out
+def fact_count(text):
+    """How many `## Self-answered facts` rows the ledger holds."""
+    return sum(
+        bool(re.match(r"^-\s+F[0-9]+\s*\|", line))
+        for line in section_body(text, "self-answered facts")
+    )
 
 
-def plain_recap(text, since=None):
+DECIDED_BY_AGENT = re.compile(r"(?:^|[;\s])decided-by::? agent\b")
+AGENT_MARK = re.compile(r"[;\s]*\bdecided-by::? agent\b")
+TOPIC_WORDS = 8
+PROVENANCE = re.compile(
+    r"\s*\((?:[^()]*\bround [0-9]+\b|accepted with Q[0-9]+)[^()]*\)"
+)
+
+
+def title_words(title):
+    """The topic of a row with no tag: its title up to the first comma, colon or question mark
+    within TOPIC_WORDS words, else its first TOPIC_WORDS words."""
+    words = plain_title(title).split()[:TOPIC_WORDS]
+    for i, word in enumerate(words):
+        if word[-1] in ",:?":
+            return " ".join([*words[:i], word[:-1]])
+    return " ".join(words)
+
+
+def bare_answer(answer, n=None):
+    """An answer without who said it when, the user's quotes or a closing `(Q<N>)` naming its
+    own row: the confirmation shows the outcome only."""
+    text = (
+        PROVENANCE.sub("", answer)
+        .replace('"', "")
+        .replace("\u201c", "")
+        .replace("\u201d", "")
+    )
+    if n:
+        text = re.sub(rf"\s*\({n}\)$", "", text.rstrip())
+    return re.sub(r"\s+([;,.])", r"\1", re.sub(r"\s{2,}", " ", text)).strip()
+
+
+def first_seen_answer(saved, r):
+    """The answer in plain words that a saved recap_state line holds for row r: the text after
+    its current title, else, when the title changed, the line's trailing parenthesized group;
+    None when neither can be read, so no question text stands in for the answer."""
+    rest = saved.partition(": ")[2]
+    head = f"{r['title']} ("
+    if rest.startswith(head) and rest.endswith(")"):
+        was = rest[len(head) : -1]
+    else:
+        tail = re.search(r"\(((?:[^()]|\([^()]*\))*)\)$", rest)
+        if not tail:
+            return None
+        was = tail.group(1)
+    return bare_answer(decision_words(was), r["n"]) or NO_ANSWER
+
+
+def plain_recap(text, since=None, ledger=None):
     """The terminal lane's confirmation recap of a ledger, each part only when it has a line:
-    Needs your eye (unsettled, deferred, blocked, hedged and reopened rows, unconfirmed
-    commitments, the ledger's `## Captured assumptions`), the rest grouped under each row's
-    `topic::` (untagged rows and self-answered facts under Other), and Terms and ADRs. One
-    `<title>: <answer>` line per question, never cut: a commitment part (`(part of Q<N>)`)
-    and a row whose answer opens by citing Q<N> (`answered through Q<N>: ...`) join Q<N>'s
-    line, and withdrawn rows are left out. With `since` (first_recap_state's saved rows) a line
-    holding a row whose recap_state differs from its saved one moves to Changed after you
-    first saw it, after the grouped summary; each line appears in one part only."""
+    Needs your eye (open, blocked, hedged, reopened and user-reserved deferred rows, unconfirmed
+    commitments, then the ledger's `## Captured assumptions`), Decided (`<topic>: <answer>
+    (Q<N>)` per other answered row, then one count line each for self-answered facts and
+    `decided-by: agent` rows, naming `ledger`; an agent-decided row that is reopened, hedged,
+    holds an unconfirmed commitment or changed since the first recap keeps its own line),
+    Deferred (`<topic> -> <arbiter>`), Changed after you first saw it, and Terms and ADRs. A
+    row's topic is its `topic::` tag, else title_words of its title; no line holds its question
+    text, and bare_answer drops each answer's provenance and quotes. A commitment part
+    (`(part of Q<N>)`) and a row whose answer opens by citing Q<N> (`answered through Q<N>:
+    ...`) join Q<N>'s line, withdrawn rows are left out, and no answer is cut. With `since`
+    (first_recap_state's saved rows) a line holding a row whose recap_state differs from its
+    saved one moves to Changed after you first saw it, as `Q<N> <topic>: <now> (changed from
+    <was>)`, the clause left out when the saved line cannot be read. Each line appears in one
+    part only, and two rows with the same topic and answer keep a line each."""
     rows = recap_rows(None, text)
     by_n = {r["n"]: r for r in rows if r["status"] != "withdrawn"}
     was = {}
     for n, _, before, _ in reopened_entries(text or ""):
-        was[n] = decision_words(row_tags(before)[0].strip())
+        was[n] = bare_answer(decision_words(row_tags(before)[0].strip()), n)
     state = recap_state(rows)
-    lines = {
-        n: {"parts": [], "topic": None, "eye": False, "changed": False} for n in by_n
-    }
+    since = since or {}
+
+    def flagged(r):
+        """Whether row r needs your eye or changed since the first recap; an agent-decided
+        row joins the count line only when neither holds."""
+        body, tags = row_tags(r["resolution"])
+        body = split_lead(body)[1]
+        return bool(
+            "reopened" in tags
+            or r["n"] in was
+            or body.startswith(("hedged: ", "answer:: hedged: "))
+            or plain_answer(r, body)[1]
+            or (r["n"] in since and since[r["n"]] != state[r["n"]])
+        )
+
+    agent = 0
+    lines = {}
     for r in by_n.values():
+        if (
+            r["status"] == "answered"
+            and DECIDED_BY_AGENT.search(r["resolution"])
+            and not flagged(r)
+        ):
+            agent += 1
+            continue
+        lines[r["n"]] = {"n": r["n"], "parts": [], "topic": "", "eye": False}
+        lines[r["n"]].update(arbiter=None, changed=False, was=None)
+    for r in by_n.values():
+        if r["n"] not in lines:
+            continue
         body, tags = row_tags(r["resolution"])
         body = split_lead(body)[1]
         part = PART_OF.search(r["title"])
         cited = CITES.match(body)
         key = (part or cited) and (part or cited).group(1)
-        key = key if key in by_n and key != r["n"] else r["n"]
+        own = key not in lines or key == r["n"]
+        key = r["n"] if own else key
         answer, unconfirmed = plain_answer(
-            r, body[cited.end() :] if cited and key != r["n"] else body
+            r, body[cited.end() :] if cited and not own else body
         )
+        answer = bare_answer(AGENT_MARK.sub("", answer), key)
         unsettled = r["status"] in (*UNSETTLED, "discussing")
         reopened = "reopened" in tags or r["n"] in was
         if reopened:
@@ -1313,60 +1397,74 @@ def plain_recap(text, since=None):
                 else (" (answered again after a new finding)")
             )
         said = answer or (NO_ANSWER if unsettled else "")
-        if key == r["n"] or part:
-            said = (
-                f"{plain_title(r['title'])}: {said}"
-                if said
-                else plain_title(r["title"])
-            )
         line = lines[key]
-        if said and key == r["n"]:
+        if own:
             line["parts"].insert(0, said)
+            line["topic"] = tags.get("topic") or title_words(r["title"])
+            arbiter = ARBITER_TEXT.search(body)
+            if r["status"] == "deferred" and arbiter:
+                who = arbiter.group(1).strip()
+                line["arbiter"] = None if who == "USER-RESERVED" else who
+        elif part:
+            line["parts"].append(f"{title_words(r['title'])}: {said}" if said else "")
         elif said:
             line["parts"].append(said)
-        if tags.get("topic") and (key == r["n"] or not line["topic"]):
-            line["topic"] = tags["topic"]
         line["eye"] |= bool(
             unsettled
-            or r["status"] in ("deferred", "blocked")
+            or r["status"] == "blocked"
+            or (r["status"] == "deferred" and not line["arbiter"])
             or (body.startswith(("hedged: ", "answer:: hedged: ")))
             or reopened
             or unconfirmed
         )
-        line["changed"] |= r["n"] in (since or {}) and since[r["n"]] != state[r["n"]]
-    seen = set()
-
-    def fresh(said):
-        if said in seen:
-            return False
-        seen.add(said)
-        return True
-
-    joined = [
-        {**v, "said": "; ".join(v["parts"])} for v in lines.values() if v["parts"]
+        moved = r["n"] in since and since[r["n"]] != state[r["n"]]
+        line["changed"] |= moved
+        if moved and own:
+            line["was"] = first_seen_answer(since[r["n"]], r)
+    shown = []
+    for x in (x for x in lines.values() if x["topic"]):
+        said = "; ".join(p for p in x["parts"] if p)
+        x["said"] = f"{x['topic']}: {said}" if said else x["topic"]
+        shown.append(x)
+    changed = [
+        f"{x['n']} {x['said']}" + (f" (changed from {x['was']})" if x["was"] else "")
+        for x in shown
+        if x["changed"]
     ]
-    changed = [x["said"] for x in joined if x["changed"] and fresh(x["said"])]
-    eye = [
-        x["said"] for x in joined if x["eye"] and not x["changed"] and fresh(x["said"])
-    ]
+    eye = [f"{x['n']} {x['said']}" for x in shown if x["eye"] and not x["changed"]]
     eye += [
         x[2:] if x.startswith("- ") else x
         for x in section_body(text, "captured assumptions")
     ]
-    groups = {}
-    for x in joined:
-        if not (x["eye"] or x["changed"]) and fresh(x["said"]):
-            groups.setdefault(x["topic"] or "Other", []).append(x["said"])
-    groups["Other"] = [*groups.pop("Other", []), *fact_lines(text)]
-    blocks = [["**Needs your eye**", *eye]] if eye else []
-    blocks += [[f"**{t}**", *said] for t, said in groups.items() if said]
-    if changed:
-        blocks.append(["**Changed after you first saw it**", *changed])
-    terms = terms_and_adrs(text)
-    if terms:
-        blocks.append(["**Terms and ADRs**", *terms])
+    deferred = [
+        f"{x['topic']} -> {x['arbiter']}"
+        for x in shown
+        if x["arbiter"] and not (x["eye"] or x["changed"])
+    ]
+    decided = [
+        f"{x['said']} ({x['n']})"
+        for x in shown
+        if not (x["eye"] or x["changed"] or x["arbiter"])
+    ]
+    where = ledger or "the ledger"
+    facts = fact_count(text)
+    if facts:
+        decided.append(f"Self-answered facts: {facts}, listed in {where}")
+    if agent:
+        decided.append(f"Decided by the agent: {agent}, listed in {where}")
+    blocks = [
+        [label, *said]
+        for label, said in (
+            ("Needs your eye", eye),
+            ("Decided", decided),
+            ("Deferred", deferred),
+            ("Changed after you first saw it", changed),
+            ("Terms and ADRs", terms_and_adrs(text)),
+        )
+        if said
+    ]
     return "".join(
-        "\n".join([b[0], *(f"- {x}" for x in b[1:])]) + "\n\n" for b in blocks
+        "\n".join([f"**{b[0]}**", *(f"- {x}" for x in b[1:])]) + "\n\n" for b in blocks
     )[:-1]
 
 

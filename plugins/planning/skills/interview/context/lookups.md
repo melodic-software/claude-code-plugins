@@ -95,8 +95,8 @@ Hand each brief:
 - what to return: each fact with its source, a `file:line` or a URL read in that run.
 
 Never hand it the Brief to read as its scope, or a draft recommendation: the lookup finds facts,
-and the recommender ([`../../../agents/interview-recommender.md`](../../../agents/interview-recommender.md))
-draws the recommendation from them.
+and you draw the recommendation from them, checking each fact it rests on before the round goes
+out (SKILL.md Step 2).
 
 With no explore or research skill listed, the lookup is an inline read done before the round is
 sent, so no question waits for it.
@@ -111,9 +111,10 @@ checking) holds the same way. Ask every other question now: the hold never holds
 A held question takes no id and no register row while it waits: the round header's `Open:` line
 names it in plain words with what it waits on (`Open: the alert threshold, waiting on the
 principle map`; SKILL.md "The round header"), in every round until the lookup returns. It is not
-asked and gets no recommendation until then; then it is asked in full in the next message that
-presents questions, which opens the next round, in the place [`loop.md`](loop.md) "Rounds" item 2
-gives it, taking its `Q<N>` and its `open` row there, and leaves the `Open:` line.
+asked and gets no recommendation until then; then it is asked alone, in full, in the next message
+that presents questions, which opens the next round, taking its `Q<N>` and its `open` row there,
+and leaves the `Open:` line. That message re-sends none of the questions still waiting for the
+user's reply ([`loop.md`](loop.md) "Out-of-band drift").
 
 A recommendation is never shown before its facts are in. A draft recommendation with no fact to
 cite, or a consequential one whose `Basis:` fails the re-grounding check (SKILL.md Step 2,
