@@ -2426,6 +2426,25 @@ def decision_shaped(old):
     ) or bool(ALT.match(old))
 
 
+def append_register_rows(text, rows, where):
+    """`text` with `rows` (whole register lines) after the register's last row or gap line, or
+    under its heading when it has none; refuses a ledger with no register heading."""
+    lines = text.splitlines(keepends=True)
+    bare = [x.rstrip("\r\n") for x in lines]
+    heads, found = scan_register(bare)
+    if not heads:
+        refuse("no '## Open-question register' heading", where)
+    last = [i for i, _ in found] + [i for _, _, i, _ in gap_lines(text)]
+    at = max(last) + 1 if last else heads[0] + 1
+    if not last and at < len(bare) and not bare[at].strip():
+        at += 1
+    eol = "\r\n" if "\r\n" in text else "\n"
+    if at > 0 and not lines[at - 1].endswith(("\n", "\r")):
+        lines[at - 1] += eol
+    lines[at:at] = [r + eol for r in rows]
+    return "".join(lines)
+
+
 def supersede_row(text, qid, proposes, where):
     """`text` with the answered row `qid` set to superseded-by-plan, `proposal:: E(proposes);
     was <form>:: E(its answer)`, escaped as export_ledger escapes a superseded row. `was` keeps

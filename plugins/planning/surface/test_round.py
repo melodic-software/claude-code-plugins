@@ -7282,5 +7282,293 @@ class TestMeasures(unittest.TestCase):
         )
 
 
+class LedgerCase(unittest.TestCase):
+    """A temp dir holding a ledger with a register, and a runner for one round.py subcommand."""
+
+    HEAD = "# Interview ledger\n\n## Open-question register\n\n"
+    TAIL = "\n## Notes\n\nkept as written\n"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="iv-ledger-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.ledger = self.tmp / "interview-checklist.md"
+
+    def write(self, rows):
+        body = "".join(r + "\n" for r in rows)
+        self.ledger.write_text(self.HEAD + body + self.TAIL, encoding="utf-8")
+
+    def file(self, name, text):
+        path = self.tmp / name
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
+    def run_cmd(self, *args):
+        p = subprocess.run(
+            [sys.executable, str(ROUND), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        return p.returncode, p.stdout, p.stderr
+
+    def text(self):
+        return self.ledger.read_text(encoding="utf-8")
+
+    def rows(self):
+        return [line for line in self.text().splitlines() if line.startswith("- Q")]
+
+
+ROUND_TWO = """Round 2
+Scope check: 6 questions asked so far
+
+❓ Q3 (retry ceiling): **How many retries before a job fails?**
+
+Context:
+1. Jobs fail on the first network error today (src/jobs.ts:40)
+
+➡️ My recommendation: **Three retries**
+- Why: matches the sender's limit
+
+Commits you to:
+- Q4: backoff: doubling from one second
+
+Alternatives:
+- (a) One retry: gains speed; costs flaky failures (judgment; origin: new (ours))
+
+---
+
+❓ Q5 (users): **Who reads the failure report?**
+
+No recommendation: only you know who reads it
+Your answer settles: where the report goes
+
+Decided (say Q<N> to reopen):
+- Q6, log format: JSON lines (the collector parses JSON only, collector.md:12)
+"""
+
+
+class TestRegister(LedgerCase):
+    """register appends one row per new question, commitment part and decided line of a saved
+    round file, in the shapes the gate grades."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(
+            [
+                "- Q1 | answered | round 1 | Which store? | accepted: Postgres; topic:: store",
+                "- Q2 | answered | round 1 | Which schema? | accepted: one table; topic:: schema",
+            ]
+        )
+        self.round = self.file("round-2.md", ROUND_TWO)
+
+    def register(self, *extra):
+        return self.run_cmd(
+            "register", "--ledger", str(self.ledger), "--round", "2", *extra, self.round
+        )
+
+    def test_appends_question_part_and_decided_rows(self):
+        rc, out, err = self.register()
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(
+            self.rows()[2:],
+            [
+                "- Q3 | open | round 2 | How many retries before a job fails? | "
+                "topic:: retry ceiling",
+                "- Q4 | open | round 2 | (part of Q3) backoff | topic:: retry ceiling",
+                "- Q5 | open | round 2 | Who reads the failure report? | "
+                "kind:: discovery; topic:: users",
+                "- Q6 | answered | round 2 | log format | JSON lines (the collector parses "
+                "JSON only, collector.md:12); decided-by: agent; topic:: log format",
+            ],
+        )
+        self.assertTrue(self.text().endswith(self.TAIL))
+        self.assertIn("registered=6 open=3", out)
+
+    def test_a_decided_row_is_answered_by_the_agent_in_its_round(self):
+        self.register()
+        decided = [r for r in self.rows() if "decided-by" in r]
+        self.assertEqual(len(decided), 1)
+        self.assertRegex(
+            decided[0],
+            r"^- Q[0-9]+ \| answered \| round [0-9]+ \| .*decided-by: agent; topic:: ",
+        )
+
+    def test_a_re_asked_question_keeps_its_row(self):
+        self.register()
+        before = self.text()
+        rc, out, err = self.register()
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.text(), before)
+        self.assertIn("already registered: Q3, Q4, Q5, Q6", out)
+
+    def test_check_prints_rows_and_writes_nothing(self):
+        before = self.text()
+        rc, out, err = self.register("--check")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.text(), before)
+        self.assertIn("- Q3 | open | round 2 |", out)
+
+    def test_a_gap_below_the_new_ids_is_refused(self):
+        self.write(
+            [
+                "- Q1 | answered | round 1 | Which store? | accepted: Postgres; topic:: store"
+            ]
+        )
+        before = self.text()
+        rc, out, err = self.register()
+        self.assertNotEqual(rc, 0)
+        self.assertIn("Q2", err)
+        self.assertEqual(self.text(), before)
+
+    def test_a_question_without_a_topic_is_refused(self):
+        self.file("round-2.md", ROUND_TWO.replace("Q5 (users):", "Q5:"))
+        rc, out, err = self.register()
+        self.assertNotEqual(rc, 0)
+        self.assertIn("Q5", err)
+        self.assertIn("topic", err)
+
+
+class TestAnswer(LedgerCase):
+    """answer applies one reply's row changes from a file in one write, keeping each tag tail."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(
+            [
+                "- Q1 | open | round 1 | Which store? | kind:: discovery; topic:: store",
+                "- Q2 | open | round 1 | Which schema? | topic:: schema",
+                "- Q3 | open | round 1 | Which cache? | topic:: cache",
+            ]
+        )
+
+    def answer(self, rows):
+        path = self.file("answers.json", json.dumps({"rows": rows}))
+        return self.run_cmd("answer", "--ledger", str(self.ledger), "--file", path)
+
+    def test_answers_keep_the_tag_tail(self):
+        rc, out, err = self.answer(
+            [
+                {"q": "Q1", "status": "answered", "answer": "free-text: Postgres 16"},
+                {"q": "Q2", "status": "discussing"},
+                {
+                    "q": "Q3",
+                    "status": "withdrawn",
+                    "answer": "pruned by Q1 = Postgres 16",
+                },
+            ]
+        )
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(
+            self.rows(),
+            [
+                "- Q1 | answered | round 1 | Which store? | free-text: Postgres 16; "
+                "kind:: discovery; topic:: store",
+                "- Q2 | discussing | round 1 | Which schema? | topic:: schema",
+                "- Q3 | withdrawn | round 1 | Which cache? | pruned by Q1 = Postgres 16; "
+                "topic:: cache",
+            ],
+        )
+
+    def test_a_bad_row_refuses_the_whole_file(self):
+        before = self.text()
+        for rows in (
+            [
+                {"q": "Q1", "status": "answered", "answer": "x"},
+                {"q": "Q9", "status": "open"},
+            ],
+            [{"q": "Q1", "status": "maybe", "answer": "x"}],
+            [{"q": "Q1", "status": "answered", "answer": "  "}],
+            [{"q": "Q1", "status": "answered", "answer": "two\nlines"}],
+        ):
+            rc, out, err = self.answer(rows)
+            self.assertNotEqual(rc, 0, rows)
+            self.assertEqual(self.text(), before, rows)
+
+
+class TestFmt(LedgerCase):
+    """fmt fixes only the round-check failures a script can decide: emphasis, the header's Scope
+    check line, and a bare Q<N> the ledger names; everything else is left as written."""
+
+    CHECK = HERE.parent / "scripts" / "check-round-codes.sh"
+
+    def setUp(self):
+        super().setUp()
+        self.write(
+            [
+                "- Q1 | answered | round 1 | Which store? | accepted: Postgres; topic:: store",
+                "- Q2 | answered | round 1 | Which schema? | accepted: one table; topic:: schema",
+            ]
+        )
+
+    def fmt(self, path):
+        return self.run_cmd("fmt", "--ledger", str(self.ledger), "--round", "2", path)
+
+    def check(self, path):
+        p = subprocess.run(
+            [
+                shutil.which("bash") or "bash",
+                str(self.CHECK),
+                "--ledger",
+                str(self.ledger),
+                path,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        return p.returncode, p.stdout
+
+    def test_fixes_scope_check_emphasis_and_a_bare_q_code(self):
+        broken = ROUND_TWO.replace(
+            "Scope check: 6 questions asked so far\n", ""
+        ).replace(
+            "1. Jobs fail on the first network error today",
+            "1. Since Q1 settled it, jobs *always* fail on the first network error today",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 1, out)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        fixed = Path(path).read_text(encoding="utf-8")
+        self.assertIn("Round 2\nScope check: 6 questions asked so far\n", fixed)
+        self.assertIn("jobs always fail", fixed)
+        self.assertIn("Since Q1 (store) settled it", fixed)
+        self.assertRegex(out, r"fixed=3$")
+        rc, out = self.check(path)
+        self.assertEqual(rc, 0, out)
+
+    def test_a_second_scope_check_line_is_dropped(self):
+        path = self.file(
+            "round-2.md",
+            ROUND_TWO.replace(
+                "Scope check: 6 questions asked so far\n",
+                "Scope check: 6 questions asked so far\nScope check: 5 questions asked so far\n",
+            ),
+        )
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(Path(path).read_text(encoding="utf-8"), ROUND_TWO)
+
+    def test_a_clean_round_is_left_byte_identical(self):
+        path = self.file("round-2.md", ROUND_TWO)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(Path(path).read_text(encoding="utf-8"), ROUND_TWO)
+        self.assertRegex(out, r"fixed=0$")
+
+    def test_a_judgment_failure_is_left_for_the_author(self):
+        path = self.file(
+            "round-2.md",
+            ROUND_TWO.replace("➡️ My recommendation: **Three retries**\n", ""),
+        )
+        before = Path(path).read_text(encoding="utf-8")
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(Path(path).read_text(encoding="utf-8"), before)
+
+
 if __name__ == "__main__":
     unittest.main()
