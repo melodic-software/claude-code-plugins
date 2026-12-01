@@ -613,10 +613,10 @@
       },
       "verdict": "defer",
       "integration": "route",
-      "reason": "Deferred: the commands page now documents /design-sync as a bundled skill that publishes a repository's React design system to claude.ai as a Design System artifact, and no operator of this marketplace keeps work in claude.ai artifacts; visualize keeps its own rendering. Re-rule when an operator adopts design-system artifacts.",
+      "reason": "Deferred: the commands page now documents /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and no operator of this marketplace uses claude.ai/design; visualize keeps its own rendering. Re-rule when an operator adopts claude.ai/design design-system projects.",
       "evidence": [
         "binary extraction v2.1.251 (2026-08-31): design-sync registered with disableModelInvocation true; design-consent/design-revoke registered as hidden commands ('Grant/Revoke Claude agent access to your Design projects'); design-login flow strings present",
-        "docs and changelog through v2.1.251 carry none of the four names (checked 2026-08-31)",
+        "commands page, read 2026-11-30 against Claude Code 2.1.333: lists /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and /design-login (https://code.claude.com/docs/en/commands#all-commands); supersedes the 2026-08-31 reading that the docs named none of the four",
         "no claude.ai/design usage among this marketplace's operators (user-confirmed 2026-09-01)"
       ],
       "observation": {
@@ -626,7 +626,7 @@
       },
       "recheck": {
         "trigger": "a Claude Code release documents any of design-sync/design-consent/design-revoke/design-login, or an operator of this marketplace adopts claude.ai/design design-system projects",
-        "verified": "2026-09-01"
+        "verified": "2026-11-30"
       },
       "baked": {
         "description_phrase": false,
@@ -3095,7 +3095,8 @@
       "evidence": [
         "`ship-local` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)",
         "user-typed only: the skill text says \"Never call it yourself: only a line that the user types starts it\"",
-        "verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md"
+        "verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md",
+        "commands page, read 2026-11-30 against Claude Code 2.1.333: lists /ship as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)"
       ],
       "observation": {
         "class": "extraction",
@@ -3134,7 +3135,8 @@
       "evidence": [
         "`steward` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)",
         "user-typed only: the skill text says \"Never call it yourself: only a line that the user types starts it\"",
-        "verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md"
+        "verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md",
+        "commands page, read 2026-11-30 against Claude Code 2.1.333: lists /steward as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)"
       ],
       "observation": {
         "class": "extraction",

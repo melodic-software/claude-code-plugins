@@ -748,16 +748,16 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `design-sync` → `visualization:visualize`
 
-- **Verdict:** `defer`: Deferred: the commands page now documents /design-sync as a bundled skill that publishes a repository's React design system to claude.ai as a Design System artifact, and no operator of this marketplace keeps work in claude.ai artifacts; visualize keeps its own rendering. Re-rule when an operator adopts design-system artifacts.
+- **Verdict:** `defer`: Deferred: the commands page now documents /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and no operator of this marketplace uses claude.ai/design; visualize keeps its own rendering. Re-rule when an operator adopts claude.ai/design design-system projects.
 - **Integration:** `route`
 - **Native surface:** `design-sync` (bundled skill; markers: gated, model-invocation-disabled)
 - **Our component:** `visualization:visualize` (skill)
 - **Evidence:**
   - binary extraction v2.1.251 (2026-08-31): design-sync registered with disableModelInvocation true; design-consent/design-revoke registered as hidden commands ('Grant/Revoke Claude agent access to your Design projects'); design-login flow strings present
-  - docs and changelog through v2.1.251 carry none of the four names (checked 2026-08-31)
+  - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and /design-login (https://code.claude.com/docs/en/commands#all-commands); supersedes the 2026-08-31 reading that the docs named none of the four
   - no claude.ai/design usage among this marketplace's operators (user-confirmed 2026-09-01)
 - **Observation:** extraction: extracted from binary v2.1.251 at node_modules/@anthropic-ai/claude-code/bin/claude.exe (design-family registrations read from the bundle strings) (2026-08-31)
-- **Recheck trigger:** a Claude Code release documents any of design-sync/design-consent/design-revoke/design-login, or an operator of this marketplace adopts claude.ai/design design-system projects (verified 2026-09-01)
+- **Recheck trigger:** a Claude Code release documents any of design-sync/design-consent/design-revoke/design-login, or an operator of this marketplace adopts claude.ai/design design-system projects (verified 2026-11-30)
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
 
 ### `doc` → `docs-hygiene:write-for-humans`
@@ -982,6 +982,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `ship-local` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)
   - user-typed only: the skill text says "Never call it yourself: only a line that the user types starts it"
   - verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
+  - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /ship as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)
 - **Observation:** extraction: extracted from binary v2.1.332 on 2026-11-27 (feature-gated bundled-skill registrations) (2026-11-27)
 - **Recheck trigger:** a Claude Code release changes the `ship-local` roster entry, its `ship` alias or its feature gate, or the /steward and /ship trial issue records a result (verified 2026-11-27)
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
@@ -1029,6 +1030,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - `steward` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)
   - user-typed only: the skill text says "Never call it yourself: only a line that the user types starts it"
   - verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
+  - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /steward as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)
 - **Observation:** extraction: extracted from binary v2.1.332 on 2026-11-27 (feature-gated bundled-skill registrations) (2026-11-27)
 - **Recheck trigger:** a Claude Code release changes the `steward` roster entry, its `ship:steward` alias or its feature gate, or the /steward and /ship trial issue records a result (verified 2026-11-27)
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
