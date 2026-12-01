@@ -123,7 +123,7 @@ Resolve each key once, before the first `ensure-running`, through the layers in 
 | `shared_session.follow` | `true`, `false` | `true` | `follow` |
 | `shared_session.prototype_tiers` | a list of `screenshot`, `snapshot`, `live`, each at most once | `[screenshot, snapshot]` | `prototypeTiers` |
 | `questions_per_round` (SKILL.md "Round cap and citation links") | an integer, `1` or more | `4` | `roundCap`: the resolved value, `8` when it is larger |
-| `interview_style` | `standard`, `lightning` | `standard` | `style`; later changes go through the `set-style` op |
+| `question_detail` | `full`, `standard`, `lightning` | `standard` | `style`: `lightning` when it resolves to `lightning`, else `standard`; later changes go through the `set-style` op |
 | userConfig `shared_session_open_browser` | `true`, `false` | `true` | none: adds `--open` |
 | userConfig `tunnel_hostname` | a hostname, or empty | empty | none: `--tunnel-hostname` (a named tunnel) |
 | userConfig `tunnel_token_file` | an absolute path, or one starting with `~/` | empty | none: `--tunnel-token-file` |
@@ -146,7 +146,7 @@ against `<plugin-root>/shared/schema/ops.schema.json` before any lands, and all 
 |---|---|---|
 | `set-title`, `set-goal` | `title` / `goal` | Name the session and what it is for |
 | `set-intro` | `intro` | "Why you're here", as the owner confirmed it; empty removes it |
-| `set-style` | `style` (`standard`, `lightning`) | The session's style, resolved from `interview_style` and the owner's words in the session: `lightning` shows every question on every page as a short card each person can open to the full question; the owner also changes it from Settings, and guests never can |
+| `set-style` | `style` (`standard`, `lightning`) | The session's style, resolved from `question_detail` and the owner's words in the session: `lightning` shows every question on every page as a short card each person can open to the full question; the owner also changes it from Settings, and guests never can |
 | `set-repo` | `repo`, `commit` | The GitHub `owner/name` and the full commit SHA the facts were read at, a commit already pushed to GitHub, so `#N` and `path:line` in the page's text link; every guest sees the name. Send both again when the commit moves |
 | `open-round` | `questions` (1 to 8), `placements` | Close the round Claude is working on (or start round 1) and open the next |
 | `close-round` | `placements`, `reason` | Close the round without a new one (only placements, or the interview is done) |

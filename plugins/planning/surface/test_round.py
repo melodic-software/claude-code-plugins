@@ -6195,30 +6195,6 @@ Q10_KEPT = [
     "- one log entry per failed retry",
     "- keeping the retry count in the entry",
 ]
-MINIMAL = [
-    *HEADER,
-    "",
-    "❓ Q10: **Should a failed retry write to the audit log?**",
-    "",
-    *Q10_KEPT,
-    "",
-    'Alternatives: 2 (say "more Q10")',
-    "",
-    "---",
-    "",
-    "❓ Q11: **Who reads the retry entries?**",
-    "",
-    "Discovery: who reads the entries settles whether they need a dashboard.",
-    "",
-    "---",
-    "",
-    "❓ Q13: **Which store holds the entries?**",
-    "",
-    "Withheld: the queue lookup has not returned, so no store can be recommended yet.",
-    "Flips if: the lookup finds the queue already persists jobs.",
-    "",
-    "You can answer in any order. Is there something else that would change these recommendations?",
-]
 STANDARD_DROPPED = [
     "> One write per job. Extra writes are batched and may be dropped under load.",
     "> Batches flush every five seconds.",
@@ -6281,25 +6257,6 @@ NEW_STANDARD = [
     "",
     NEW_CLOSING,
 ]
-NEW_MINIMAL = [
-    *NEW_HEADER,
-    "",
-    "❓ Q14 (audit log): **Should a failed retry write to the audit log?**",
-    "",
-    *NEW_Q14_ANSWER,
-    "",
-    'Alternatives: 2 (say "more Q14")',
-    "",
-    "---",
-    "",
-    "❓ Q15 (readers): **Who reads the retry entries?**",
-    "",
-    *NEW_Q15_ANSWER,
-    "",
-    "---",
-    "",
-    NEW_CLOSING,
-]
 
 
 class TestRoundShow(unittest.TestCase):
@@ -6326,15 +6283,12 @@ class TestRoundShow(unittest.TestCase):
             "Source: [Audit log guide, Writes](https://example.com/audit#writes)", out
         )
 
-    def test_minimal_keeps_the_answer_lines_and_counts_the_alternatives(self):
-        self.assertEqual(self.show("minimal").decode("utf-8").splitlines(), MINIMAL)
-
     def test_no_level_hides_a_flips_if_or_commits_you_to_line(self):
         lines = ROUND_FULL.read_text(encoding="utf-8").splitlines()
         at = lines.index("Commits you to:")
         must = [x for x in lines if x.startswith("Flips if:")] + lines[at : at + 3]
         self.assertEqual(len(must), 5)
-        for level in ("full", "standard", "minimal"):
+        for level in ("full", "standard"):
             with self.subTest(level=level):
                 out = self.show(level).decode("utf-8").splitlines()
                 for line in must:
@@ -6345,8 +6299,9 @@ class TestRoundShow(unittest.TestCase):
             path = Path(tmp) / "round-3.md"
             path.write_bytes(ROUND_FULL.read_bytes().replace(b"\n", b"\r\n"))
             self.assertEqual(self.show("full", path), path.read_bytes())
-            out = self.show("minimal", path)
-            self.assertEqual(out, ("\r\n".join(MINIMAL) + "\r\n").encode("utf-8"))
+            out = self.show("standard", path)
+            lf = self.show("standard").decode("utf-8").splitlines()
+            self.assertEqual(out, ("\r\n".join(lf) + "\r\n").encode("utf-8"))
 
     def test_a_context_bullet_that_starts_with_a_label_word_is_not_a_label(self):
         bullets = [
@@ -6394,7 +6349,7 @@ class TestRoundShow(unittest.TestCase):
             ),
             ("- The store depends on the queue lookup.", protected[1:]),
         )
-        for level in ("full", "standard", "minimal"):
+        for level in ("full", "standard"):
             with self.subTest(level=level):
                 out = self.show_variant(level, *edits)
                 for line in protected:
@@ -6427,7 +6382,7 @@ class TestRoundShow(unittest.TestCase):
         anchor = (
             "Discovery: who reads the entries settles whether they need a dashboard."
         )
-        for level in ("standard", "minimal"):
+        for level in ("standard",):
             with self.subTest(level=level):
                 out = self.show_variant(level, (anchor, ["", inline]))
                 self.assertIn(inline, out)
@@ -6443,12 +6398,8 @@ class TestRoundShow(unittest.TestCase):
             self.show("standard", ROUND_NEW).decode("utf-8").splitlines(), NEW_STANDARD
         )
 
-    def test_minimal_of_the_new_layout_keeps_the_answer_bullets_and_the_discovery_pair(
-        self,
-    ):
-        self.assertEqual(
-            self.show("minimal", ROUND_NEW).decode("utf-8").splitlines(), NEW_MINIMAL
-        )
+    def test_minimal_reads_as_lightning(self):
+        self.assertEqual(self.show("minimal"), self.show("lightning"))
 
 
 def register(rows):
@@ -6933,7 +6884,7 @@ class TestHeldBackHeader(unittest.TestCase):
 
     def test_the_list_prints_as_the_next_round_and_later_lines(self):
         text = EXPOSING_ROUNDS[3]
-        for level in ("full", "standard", "minimal"):
+        for level in ("full", "standard"):
             with self.subTest(level=level):
                 self.assertTrue(
                     self.show(level, text).startswith(
@@ -7276,10 +7227,6 @@ class TestMeasures(unittest.TestCase):
         self.assertEqual(
             self.measures("full"),
             "rounds=1 median_lines=57 reopened=5 after_lookup=3\n",
-        )
-        self.assertEqual(
-            self.measures("minimal"),
-            f"rounds=1 median_lines={len(MINIMAL)} reopened=5 after_lookup=3\n",
         )
 
 

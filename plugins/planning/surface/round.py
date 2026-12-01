@@ -53,7 +53,7 @@ ops, and supersede and resolve read their text from a file.
                   `## Reopened answers`, and add `recheck:: Q<N>` to every row whose `depends::`
                   reaches it at any depth, printing each; --rechecked Q<N>... clears recheck::
                   from those rows. Needs no data dir; backs up and prints the verdict as supersede
-  show            print a saved round file at --level full (every line), standard, minimal or
+  show            print a saved round file at --level full (every line), standard or
                   lightning (each question as a condensed entry), its
                   citation labels per --links plain|vscode|file, its held-back block as the
                   Next round and Later: lines
@@ -3146,7 +3146,14 @@ def cmd_fmt(d, a):
     print("\n".join([*fixed, f"fixed={len(fixed)}"]))
 
 
-LEVELS = ("full", "standard", "minimal", "lightning")
+LEVELS = ("full", "standard", "lightning")
+
+
+def level_arg(value):
+    """`--level`: the removed `minimal` level reads as `lightning`."""
+    return "lightning" if value == "minimal" else value
+
+
 BULLET_LABELS = ("Why", "Gains", "Costs", "Evidence", "Flips if")
 ROUND_LABELS = (
     "My recommendation",
@@ -3196,7 +3203,6 @@ ROUND_FENCE = re.compile(
 DROPPED = {
     "full": (),
     "standard": ("Origin", "Basis", "Checked against"),
-    "minimal": ("Origin", "Basis", "Checked against", "Context", "Source"),
 }
 MD_LINK = re.compile(r"\[[^\]]*\]\([^)\s]+\)|<?https?://[^\s)>]+>?")
 ROUND_FILE = re.compile(r"^round-([1-9][0-9]*)\.md$")
@@ -3467,11 +3473,7 @@ def render_round(text, level, where="round file"):
                     items[-1] += " " + line.strip()
                 else:
                     items.append(line.rstrip("\r\n"))
-            if not items:
-                pass
-            elif level == "minimal":
-                seg = [f'Alternatives: {len(items)} (say "more {qid}"){eol}']
-            else:
+            if items:
                 seg = [seg[0], *(item + eol for item in items)]
         for line in seg:
             if not line.strip() and out and not out[-1].strip():
@@ -4246,7 +4248,13 @@ def main(argv=None):
         help="print a saved round file at a detail level, its held-back block as the Next "
         "round and Later: lines; full keeps every other line (no data dir needed)",
     )
-    s.add_argument("--level", required=True, choices=LEVELS, help="detail level")
+    s.add_argument(
+        "--level",
+        required=True,
+        type=level_arg,
+        choices=LEVELS,
+        help="detail level (minimal reads as lightning)",
+    )
     s.add_argument(
         "--links",
         choices=LINK_FORMS,
@@ -4290,7 +4298,13 @@ def main(argv=None):
         required=True,
         help="dir holding round-<N>.md",
     )
-    s.add_argument("--level", required=True, choices=LEVELS, help="detail level")
+    s.add_argument(
+        "--level",
+        required=True,
+        type=level_arg,
+        choices=LEVELS,
+        help="detail level (minimal reads as lightning)",
+    )
     s.set_defaults(fn=cmd_measures)
 
     s = sub.add_parser("import-ledger", help="seed an empty data dir from a ledger")

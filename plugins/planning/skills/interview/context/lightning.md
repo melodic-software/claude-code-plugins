@@ -6,15 +6,16 @@ confirmation still run. It changes how a round prints, never what is decided or 
 
 ## Turning it on and off
 
-- `interview_style` resolves once, before round 1, per
-  [`../../../reference/config.md`](../../../reference/config.md) "Convention-home keys", its user
-  layer named in SKILL.md "Lightning prints condensed entries": `standard` (the default) or
-  `lightning`.
+- It is the `lightning` value of `question_detail`, which resolves once, before round 1, per
+  [`../../../reference/config.md`](../../../reference/config.md) "Convention-home keys" (its user
+  layer named in SKILL.md "Save the full block; print it at the detail level"); `minimal` reads
+  as `lightning`, and so does `interview_style: lightning` in a `planning.yaml` that sets no
+  `question_detail` at the same or a higher layer.
 - `lightning` as the first argument word turns it on for the session; the words after it route as
   they would without it (`/planning:interview lightning share <topic>`).
 - Said mid-interview, "lightning", "go lightning" or "speed this up" turns it on and reprints the
-  current round condensed; "stop lightning" turns it off for the rest of the session, over a
-  `lightning` default too. Read a reply as the switch only when the phrase is the whole reply or
+  current round condensed; "stop lightning" turns it off (`question_detail: standard`) for the rest of the session,
+  over a `lightning` default too. Read a reply as the switch only when the phrase is the whole reply or
   opens it; a reply that discusses lightning is an answer.
 - Write the resolved style to the ledger's `## Style` section (`- lightning` or `- standard`, with
   the round it took effect) the moment it is set or switched. On resume the ledger's style wins
@@ -27,7 +28,7 @@ confirmation still run. It changes how a round prints, never what is decided or 
 The round file stays the full block for every question ("Save the full block; print it at the
 detail level"), so "more `Q<N>`", the round check and `/planning:audit-answers` read it unchanged.
 The round you send is `round.sh show --level lightning --links "<citation_links>"`, pasted
-verbatim; `question_detail` does not apply. Each question prints as:
+verbatim. Each question prints as:
 
 - its title line; tag a major question in the topic, `(<topic>, major)`: the problem, intent,
   vision, goals, quality bar and every consequential question
