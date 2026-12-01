@@ -733,35 +733,38 @@ test('the gate refuses a push on a finding with the plugin-voice note, and lets 
   ])
 })
 
-test('the gate check is told about the other calls in the held command\'s message, and forgets them at the next step', GATE, async ($, on) => {
+test('the gate check lists the calls made before the held command in its message with their outcomes, never a later one, and forgets them at the next step', GATE, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
   w.toolUses = [
     { name: 'Read', input: { file_path: '/repo/policies/merging.md' } },
     { name: 'Bash', input: { command: 'git push origin feat/x' } },
-    { name: 'Bash', input: { command: 'gh pr view 12\n  --json state' } },
+    { name: 'Bash', input: { command: 'gh pr view 12 --json state' } },
   ]
   await step($, 't1', 0)
+  let release = () => {}
+  w.toolResult = e =>
+    e.file_path === '/repo/AGENTS.md' ? { deny: 'denied by a rule' }
+    : e.command === 'npm test' ? { result: { stdout: '' }, isError: true, text: 'exit 1' }
+    : e.tool === 'Grep' ? new Promise<undefined>(r => (release = () => r(undefined)))
+    : undefined
+  await $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
+  await $.tool.call({ tool: 'Read', file_path: '/repo/AGENTS.md' })
+  await $.tool.call({ tool: 'Bash', command: 'npm test' })
+  const held = $.tool.call({ tool: 'Grep', pattern: 'merge' })
+  await settle()
   await push($)
-  expect(w.forks[0]).toContain('also called these tools')
-  expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md\n- Bash: gh pr view 12 --json state\n')
+  expect(w.forks[0]).toContain('count a call as that step only when it is marked (ok)')
+  expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n- Read: /repo/AGENTS.md (failed)\n- Bash: npm test (failed)\n- Grep: merge (pending)\n')
+  expect(w.forks[0]).not.toContain('gh pr view 12')
   expect(w.forks[0]).not.toContain('- Bash: git push origin feat/x')
-  w.toolUses = []
+  release()
+  await held
   await step($, 't1', 1)
   await push($)
   expect(w.forks[1]).toContain('git push origin feat/x')
-  expect(w.forks[1]).not.toContain('also called these tools')
-})
-
-test('before the step that made a held command returns, the gate check is told about the calls already made in it', GATE, async ($, on) => {
-  const w = world(on)
-  await start($)
-  await turn($, 't1')
-  await $.tool.call({ tool: 'Read', file_path: '/repo/AGENTS.md' })
-  await push($)
-  expect(w.forks[0]).toContain('- Read: /repo/AGENTS.md\n')
-  expect(w.forks[0]).not.toContain('- Bash: git push origin feat/x')
+  expect(w.forks[1]).not.toContain('the assistant also made these tool calls')
 })
 
 test('with observer_gate_refusals 2 an unchanged retry is refused once more', { options: { observer_gate_check: true, observer_gate_refusals: 2 } }, async ($, on) => {

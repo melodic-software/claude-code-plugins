@@ -67,20 +67,17 @@ Report a fault only when every one of these holds: you can quote the rule or dec
 
 export type PromptExtra = { autoSend?: boolean; kinds?: readonly OptionalKind[]; guidance?: string; repoGuidance?: string; guidanceMax?: number; fieldMax?: number; override?: string; heldCommand?: string; batch?: readonly string[] }
 
-export type Call = { name: string; input: unknown }
+export type BatchCall = { name: string; input: unknown; status: 'pending' | 'ok' | 'failed' }
 
 const ARG_KEYS = ['command', 'file_path', 'notebook_path', 'path', 'pattern', 'url', 'skill', 'query', 'description', 'prompt']
 
-export const callLine = ({ name, input }: Call, max = FIELD_MAX) => {
+const callLine = ({ name, input }: BatchCall, max = FIELD_MAX) => {
   const args = (input ?? {}) as Record<string, unknown>
   const key = ARG_KEYS.find(k => typeof args[k] === 'string')
   return cap(`${name}: ${key === undefined ? JSON.stringify(input ?? {}) : String(args[key])}`.replace(/\s+/g, ' '), max)
 }
 
-export const siblingsOf = (batch: readonly Call[], command: string) => {
-  const own = batch.findIndex(c => c.name === 'Bash' && String((c.input as { command?: unknown } | undefined)?.command ?? '').trim() === command)
-  return batch.filter((_, i) => i !== own).map(c => callLine(c))
-}
+export const batchLines = (calls: readonly BatchCall[]) => calls.map(c => `${callLine(c)} (${c.status})`)
 
 const guidanceBlock = (whose: string, text: string, max: number) => (text.trim() === '' ? '' : `\n${whose} guidance for these checks:\n${text.trim().slice(0, max)}\n`)
 
@@ -90,7 +87,7 @@ const heldBlock = (command: string | undefined, batch: readonly string[] = []) =
     : `\nThe assistant is about to run this command; report a fault only if running it now breaks a rule or decision:\n${command}\n` +
       (batch.length === 0
         ? ''
-        : `\nThe transcript you see ends before the assistant's latest message. In that message, beside this command, the assistant also called these tools; each ran or runs with it, so count each as done when a rule asks for a step before this command:\n${batch.map(l => `- ${l}`).join('\n')}\n`)
+        : `\nThe transcript you see ends before the assistant's latest message. In that message, before this command, the assistant also made these tool calls. When a rule asks for a step before this command, count a call as that step only when it is marked (ok); a (pending) call has not finished and a (failed) one was refused or errored, so neither counts:\n${batch.map(l => `- ${l}`).join('\n')}\n`)
 
 export const buildPrompt = (seen: readonly string[], disputed: readonly string[], open?: string, notRelevant: readonly string[] = [], unclear = false, extra: PromptExtra = {}) => `<system-reminder>
 You are a separate reviewer beside this session, not the assistant doing its work. ${extra.autoSend ? 'Your finding is sent to the assistant as a note, so report only what is worth its attention.' : 'The assistant keeps working and never sees your reply unless the person sends it.'} You have no tools and get one reply. Never repeat a secret, token, credential or personal detail, even one that appears above.

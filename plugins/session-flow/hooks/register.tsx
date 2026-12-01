@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { askedRow, band } from './observer-band.tsx'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.ts'
-import { about, buildPrompt, type Call, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, siblingsOf, summarize, type Trigger } from './observer-live.ts'
+import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
 import { accountScan, codify, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, hookRunsFrom, type Platform, type RuleRow, sessionCommand } from './observer-harness.ts'
 import { teamLayer } from './observer-team.ts'
 import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.ts'
@@ -22,7 +22,7 @@ let hs = harnessInitial()
 let opts: Options
 let me: Peer | undefined
 let notified: string[] = []
-let batch: { calls?: readonly Call[]; seen: readonly Call[] } = { seen: [] }
+let batch: BatchCall[] = []
 
 const list = async ($: EngineInterface, key: string) => {
   const v = await $.store.get(key)
@@ -203,7 +203,7 @@ const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver'
   await done(r.deny === undefined ? undefined : String(r.deny))
 }
 
-const gate = async ($: EngineInterface, command: string) => {
+const gate = async ($: EngineInterface, command: string, siblings: readonly BatchCall[]) => {
   const { effects } = await dispatch($, { kind: 'gate-requested', command, paused: (await $.store.get('paused')) === true })
   if (!effects.some(fx => fx.kind === 'gate-fork')) return undefined
   await syncSession($)
@@ -218,7 +218,7 @@ const gate = async ($: EngineInterface, command: string) => {
     fieldMax: opts.fieldMax,
     override: opts.checkPrompt,
     heldCommand: command,
-    batch: siblingsOf(batch.calls ?? batch.seen, command),
+    batch: batchLines(siblings),
   })
   const timeout = new Promise<'timeout'>(resolve => $.clock.after(opts.gateTimeoutMs, () => resolve('timeout')))
   const r = await Promise.race([$.model.fork({ prompt }), timeout]).catch(() => 'error' as const)
@@ -445,23 +445,26 @@ export const register: Register = (on, options) => {
     const main = e.agentId === undefined
     await run($, { kind: 'tool-called', main, name: e.tool })
     const command = (e as { command?: unknown }).command
-    if (main) batch = { ...batch, seen: [...batch.seen, { name: e.tool, input: e }] }
+    const own: BatchCall = { name: e.tool, input: e, status: 'pending' }
+    if (main) batch = [...batch, own]
     if (main && me !== undefined) await checkPeers($, e.tool, e as unknown as Record<string, unknown>).catch(() => undefined)
     if (main && e.tool === 'Bash' && typeof command === 'string') {
-      const deny = await gate($, command.trim())
-      if (deny !== undefined) return { deny }
+      const deny = await gate($, command.trim(), batch.filter(c => c !== own))
+      if (deny !== undefined) {
+        own.status = 'failed'
+        return { deny }
+      }
     }
-    return next(e)
+    const result = await next(e)
+    own.status = 'deny' in result || ('isError' in result && result.isError === true) ? 'failed' : 'ok'
+    return result
   }).catch(($, e, next) => next(e))
 
   on('turn.step', async function* ($, e, next) {
     await run($, { kind: 'step', main: e.agentId === undefined, turnId: e.turnId, index: e.index })
     if (e.agentId === undefined && opts.harnessCheck) await runHarness($, { kind: 'step', at: await $.clock.now() })
-    if (e.agentId !== undefined) return yield* next(e)
-    batch = { seen: [] }
-    const result = yield* next(e)
-    batch = { ...batch, calls: result.toolUses }
-    return result
+    if (e.agentId === undefined) batch = []
+    return yield* next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
