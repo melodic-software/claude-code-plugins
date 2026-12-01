@@ -13,14 +13,16 @@ source "$_HOOK_SELF/hook-utils.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
-PRP_EVENTS="com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
+PRP_EVENTS="${SOURCE_CONTROL_PR_EVENT_TYPES:-com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1}"
 PRP_EVENTS_HINT="wait with \`gh event listen --resource <pull request URL> --event $PRP_EVENTS\` and read the checks, labels and review threads after each event; pass the same \`--event\` list on every wait: each different event set opens another subscription, and each account has a limited number"
 
 if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
   hook::require jq "PreToolUse" guardrails "$INPUT"
   hook::jq_fields "$INPUT" '.tool_input.command' || exit 0
   PRP_LISTEN="${HOOK_JQ_FIELDS[0]}"
-  if [[ "$PRP_LISTEN" =~ (^|[^[:alnum:]_.-])gh[[:space:]]+event[[:space:]]+listen[[:space:]] && "$PRP_LISTEN" == */pull/* ]]; then
+  # shellcheck disable=SC2016  # matches the variable name as literal command text
+  if [[ "$PRP_LISTEN" =~ (^|[^[:alnum:]_.-])gh[[:space:]]+event[[:space:]]+listen[[:space:]] && "$PRP_LISTEN" == */pull/* &&
+    "$PRP_LISTEN" != *'$GH_PR_EVENT_TYPES'* && "$PRP_LISTEN" != *'${GH_PR_EVENT_TYPES}'* ]]; then
     PRP_GOT="$(grep -oE 'com\.github\.[A-Za-z0-9_.]+' <<<"$PRP_LISTEN" | sort -u | paste -sd, -)"
     PRP_WANT="$(tr ',' '\n' <<<"$PRP_EVENTS" | sort -u | paste -sd, -)"
     if [[ "$PRP_GOT" != "$PRP_WANT" ]]; then
@@ -28,7 +30,6 @@ if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
       exit 2
     fi
   fi
-  exit 0
 fi
 
 [[ "$INPUT" == *sleep* && "$INPUT" == *gh* ]] || exit 0

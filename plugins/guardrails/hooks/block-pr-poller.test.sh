@@ -113,6 +113,13 @@ deny_listen "gh event listen missing the check-suite event (background Bash)" --
 deny_listen "gh event listen with no event list (background Bash)" --payload "$(bg 'gh event listen --resource https://github.com/o/r/pull/7 --timeout 60m')"
 expect_both "foreground gh event listen missing the check-suite event" 2 \
   --command 'gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.review.submitted.v1'
+allow_bg "gh event listen on the shared event-set variable" 'gh event listen --resource https://github.com/o/r/pull/7 --event "$GH_PR_EVENT_TYPES"'
+deny_monitor "full-set listen beside a sleep-poll loop" "while true; do gh event listen --resource https://github.com/o/r/pull/7 --event $FULL_EVENTS --timeout 1m; gh pr checks 7; sleep 30; done"
+deny "poll loop whose description mentions a listen (background Bash)" --payload "$(jq -cn --arg c 'while true; do gh pr checks 7; sleep 30; done' '{tool_name:"Bash",tool_input:{command:$c,run_in_background:true,description:"gh event listen on https://github.com/o/r/pull/7"}}')"
+expect_both "an override event set is the one required" 0 --tool Monitor \
+  --command 'gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.state.changed.v1' \
+  -- SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.state.changed.v1
+deny_monitor "poll loop that only echoes a listen command" 'while true; do echo "next: event listen on https://github.com/o/r/pull/7"; gh pr checks 7; sleep 30; done'
 allow_bg "gh event listen on a resource that is not a pull request" 'gh event listen --resource https://github.com/o/r/issues/7 --event com.github.issue.closed.v1'
 allow_monitor "loop with no gh call" 'while true; do tail -n 1 build.log; sleep 5; done'
 allow_bg "loop with no gh call" 'until test -f done.flag; do sleep 1; done'
