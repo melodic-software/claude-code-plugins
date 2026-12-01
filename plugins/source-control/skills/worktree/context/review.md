@@ -16,7 +16,9 @@ in the same directory as its `reap.log` (or beside the log its `--log` flag name
 
 - One `{"type":"worktree",...}` line per examined worktree: `path`, `repo`, `branch`, `head`, the
   facts the reap collected (each with the script that owns it), `verdict` (`remove`, `keep` or
-  `review`) and `reason`.
+  `review`) and `reason`. A row whose `worktree-reap` facts hold `"cache":"hit"` reused the verdict
+  of an earlier run because its HEAD and index had not changed; `cached_from` names the run file
+  that holds its full facts.
 - One closing `{"type":"run",...}` line with run-level facts (phase wall times, bytes removed,
   memory peak).
 
@@ -65,6 +67,8 @@ is `owner`.
 | `carried-edited` (a carried file edited in the worktree) | The edit belongs in main and `sync-back` accepts it | `sync-back` |
 | `carried-edited`, main changed since the copy | `sync-back` exits 2 | `owner`: show both versions |
 | `no-manifest` (no `carried.index`, a copy differs from main) | Timestamp evidence, below | `owner` until the user answers |
+| `held-files` (untracked or ignored files changed since the worktree was created, outside regenerable folders) | `bash "<scripts-dir>/worktree-held-files.sh" '<path>' --main-root '<repo>'` lists them | `owner`: show the list |
+| `held-files-unreadable` (no creation time to compare against) | | `owner` |
 
 A `stranded` or `unknown-work` row whose pull request (Step 1) closed unmerged is `owner`: the user
 decides whether the work is abandoned.

@@ -3,8 +3,8 @@
 # -*- coding: utf-8 -*-
 """Per-event friction records for one session, built while session_record.py scans it.
 
-`FrictionScan` sees every record session_record.py reads, main transcript first, then each subagent, and
-keeps one event per friction moment:
+`FrictionScan` sees every record session_record.py reads, main transcript first, then each subagent,
+then each Workflow agent, and keeps one event per friction moment:
 
 - `denied`: a tool call refused by the classifier, a hook, a permission rule, the session-flow
   observer, or the person (`cause`); a stream-json `result` record's `permission_denials` count
@@ -19,6 +19,7 @@ keeps one event per friction moment:
 - `correction` and `approve-reply`: a short typed turn of that class that answered no detected ask.
 - `interrupt`: the person interrupted a turn.
 
+A Workflow agent's events carry side `sub` and `workflow`, its `wf_*` directory name.
 A `denied` or `prompt-approved` event carries the call's `tool_use_id`, and a session keeps one such
 event per call and kind: a repeated result record is skipped and counted in `duplicates_dropped`.
 
@@ -211,14 +212,15 @@ class FrictionScan:
         self.next_calls: dict[str, list[dict]] = {}
         self.side = "main"
         self.agent: str | None = None
+        self.workflow: str | None = None
         self.headless = False
         self.cwd = cwd_hint
         self.last_text: str | None = None
         self.perf = Counter(dict.fromkeys(PERF_COUNTS, 0))
         self.max_tool_wait_s = 0.0
 
-    def start_file(self, side: str, agent: str | None) -> None:
-        self.side, self.agent = side, agent
+    def start_file(self, side: str, agent: str | None, workflow: str | None = None) -> None:
+        self.side, self.agent, self.workflow = side, agent, workflow
         self.awaiting_next = []
 
     def _event(self, kind: str, ts: float | None, **fields) -> dict:
@@ -232,6 +234,7 @@ class FrictionScan:
             "agent": self.agent,
             "kind": kind,
             "no_prompt_host": self.headless,
+            **({"workflow": self.workflow} if self.workflow else {}),
             **fields,
         }
         self.counts[(self.side, event_key(event))] += 1

@@ -3,6 +3,25 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [11.9.5] - 2026-12-01
+
+### Fixed
+
+- `audit-skill-visibility` cites the threshold that applied when it withholds a usage verdict. When a skill was last used more than 30 days ago and the usage store spans less than 90 days, the withheld reason now names the 90-day dormant window, the skill, its use count and its last use, so the markdown report lists each such skill on its own line. Before, the reason cited the 30-day exposure floor even when the span was longer than 30 days, and read as if the skill was never used.
+
+## [11.9.4] - 2026-11-30
+
+### Fixed
+
+- The plugin sync report points every stale project or local-scope record at `/source-control:worktree audit (if enabled)`, which offers a gated reap for each path whose folder is gone, instead of saying nothing reaps local-scope records.
+- `converge`'s uninstall command for a linked worktree restores that worktree's tracked `.claude/settings.json` afterwards, so the uninstall no longer leaves the checkout dirty.
+
+## [11.9.3] - 2026-11-30
+
+### Changed
+
+- Shared `gh-reads.sh` synced where this plugin carries it: `gh api -i` reads are answered from its conditional-request cache too, with the 304's current rate-limit headers; no other change to this plugin.
+
 ## [11.9.2] - 2026-11-30
 
 ### Changed

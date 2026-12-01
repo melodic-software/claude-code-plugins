@@ -5,6 +5,13 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.1.5] - 2026-12-01
+
+### Fixed
+
+- The audit engine treats exec-form hooks that share a `command` but run different scripts through `args` as distinct, so it no longer reports them as `D/duplicate-hook`.
+- A `hooks/coverage.json` entry now matches an exec-form hook that names its script in `args`, so the audit no longer reports `manifest-hook-not-inventoried` for it and, while no suppression lever turns hooks off, lowers each baseline permission row that the hook covers to `info`.
+
 ## [7.1.4] - 2026-11-30
 
 ### Fixed

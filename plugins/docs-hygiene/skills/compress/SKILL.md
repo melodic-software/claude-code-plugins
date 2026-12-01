@@ -114,7 +114,7 @@ action's per-file diff would call every moved line and every intended cut a loss
 
 1. Check both paths are directories; stop on a missing one. Write nothing to either.
 2. Dispatch the read-only `docs-hygiene:compare-labeler` agent with `context/compare-prompt.md`,
-   never `general-purpose`, which can edit. The calling session never labels a difference: it may
+   never `general-purpose`. The calling session never labels a difference: it may
    have written the rewrite and would excuse its own cuts. The step is done when the return
    carries labeled rows and a `VERDICT:` line.
    Read that prompt at `${CLAUDE_SKILL_DIR}/context/compare-prompt.md`, by that exact path; never

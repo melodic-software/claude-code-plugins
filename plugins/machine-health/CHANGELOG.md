@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.29.5] - 2026-12-01
+
+### Fixed
+
+- `/machine-health:setup check` no longer FAILs a custom check registered for another OS when its script is absent on this host; such entries report as INFO, since the audit runs only this OS's checks and an overlay synced to hosts of several OSes may carry only this OS's scripts.
+
 ## [0.29.4] - 2026-11-30
 
 ### Fixed

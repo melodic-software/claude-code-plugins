@@ -3,6 +3,35 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.18.1] - 2026-12-01
+
+### Fixed
+
+- The daily worktree reaper no longer removes a worktree holding untracked or ignored files changed after the worktree was created, such as plans and notes under `.work/`. The new `worktree-held-files.sh` lists those files by status-change time (ctime) against the birth time of the worktree's admin directory, so a file copied in with its old modification time still counts. It skips regenerable and build-output folders (`node_modules`, `.venv`, caches, `bin`, `obj`, `dist`, `build`, `out`, `target`, `coverage` and the like), `.claude/settings.local.json`, files recorded in `carried.index`, and files identical to the main checkout's copy. Held files send the worktree to review as `held-files`, and an unreadable creation time sends it as `held-files-unreadable`. The reaper checks again just before each removal.
+
+## [17.18.0] - 2026-12-01
+
+### Changed
+
+- The daily worktree reaper caches a worktree's stranded, no-manifest, carried-edited, dirty or not-landed verdict in `verdict-cache.tsv`. While the worktree's HEAD, upstream state, index, `carried.index` and `.worktreeinclude` files stay unchanged (for a stranded or not-landed verdict, the repository's remote refs too), the next run reuses that verdict and skips the worktree's `git status` and carried-file scans, the reads that filled the page cache. A cached verdict expires 7 days after its full check, a removal is never decided from the cache, and `--no-cache` checks every worktree in full. The run record marks each reused row `"cache":"hit"` and names the run file holding its full facts in `cached_from`, and the report prints `cached verdicts: <n> of <total>`.
+
+## [17.17.1] - 2026-11-30
+
+### Fixed
+
+- The daily worktree reaper reaps a worktree's plugin install records before removing it, and keeps the worktree when that reap fails, instead of leaving the records behind.
+- After its removals, the reaper also reaps stale project records under a worktree root that is present, when every record at that path is project scope for a plugin installed at user scope; it reports the rest.
+- `reap-orphaned-plugin-records.sh` recreates missing parent folders for the reap and removes only the folders it created.
+- `/source-control:worktree audit` offers its gated reap for a stale record outside the worktree root too, once the person confirms the path.
+
+## [17.17.0] - 2026-11-30
+
+### Changed
+
+- Agent-side babysit reads go through the shared GitHub read module when `GHX_READ_WRAPPER` (or `SOURCE_CONTROL_GH`) is `reads`, as the shell scripts' reads do: they share its cool-down, conditional requests and call log, and its cool-down stops babysit as a rate limit. CI runs are unchanged.
+- babysit reads every page of a check run's annotations; the verdict diagnostics no longer report lines as unknown past 100 annotations.
+- The shared read module answers `gh api -i` reads from its conditional-request cache too, with the 304's current rate-limit headers.
+
 ## [17.16.3] - 2026-11-30
 
 ### Changed

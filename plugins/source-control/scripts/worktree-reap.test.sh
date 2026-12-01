@@ -164,12 +164,24 @@ GCFG="$TEST_TMPDIR/gitconfig"
 } >"$GCFG"
 
 WT1_PHYS="$(physical_dir "$ROOT1/wt-notrack-1")"
+ROOT1_PHYS="$(physical_dir "$ROOT1")"
 cat >"$CFG/plugins/installed_plugins.json" <<EOF
 {
   "plugins": {
     "source-control@melodic-software": [
       {"scope": "project", "projectPath": "$WT1_PHYS", "installPath": "/tmp/p1"},
       {"scope": "local", "projectPath": "$WT1_PHYS", "installPath": "/tmp/p2"}
+    ],
+    "kept@m": [
+      {"scope": "user", "installPath": "/tmp/p3"},
+      {"scope": "project", "projectPath": "$ROOT1_PHYS/gone-eligible", "installPath": "/tmp/p3"}
+    ],
+    "unheld@m": [
+      {"scope": "project", "projectPath": "$ROOT1_PHYS/gone-unheld", "installPath": "/tmp/p4"}
+    ],
+    "elsewhere@m": [
+      {"scope": "user", "installPath": "/tmp/p5"},
+      {"scope": "project", "projectPath": "$TEST_TMPDIR/no-root/gone", "installPath": "/tmp/p5"}
     ]
   }
 }
@@ -181,7 +193,7 @@ mkdir -p "$WRAP_SCRIPTS/lib" "$TEST_TMPDIR/lib"
 cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$WRAP_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/../lib/gh.sh" "$TEST_TMPDIR/lib/"
 cp -p "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" \
-  "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" "$WRAP_SCRIPTS/"
+  "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$WRAP_SCRIPTS/"
 cat >"$WRAP_SCRIPTS/worktree-claim.sh" <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == stale ]]; then
@@ -190,6 +202,15 @@ fi
 exec bash "$SCRIPT_DIR/worktree-claim.sh" "\$@"
 EOF
 chmod +x "$WRAP_SCRIPTS/worktree-claim.sh"
+REAP_LOG="$TEST_TMPDIR/reap-calls.log"
+: >"$REAP_LOG"
+for helper in reap-project-plugin-records.sh reap-orphaned-plugin-records.sh; do
+  cat >"$WRAP_SCRIPTS/$helper" <<EOF
+#!/usr/bin/env bash
+printf '%s %s\n' "$helper" "\$*" >>"$REAP_LOG"
+EOF
+  chmod +x "$WRAP_SCRIPTS/$helper"
+done
 
 : >"$STALE_LOG"
 OUT="$(
@@ -264,7 +285,12 @@ assert_dir_exists "live reap kept untracked-dirty worktree" "$ROOT1/wt-dirty"
 assert_dir_exists "live reap kept carried-file-diff worktree" "$ROOT1/wt-carried"
 assert_dir_exists "live reap kept reasonless-locked worktree" "$ROOT1/wt-reasonless"
 assert_contains "live reap reports 4 removed worktrees" "$OUT_LIVE" "removed 4 worktrees"
-assert_contains "live reap reports 2 project/local plugin records" "$OUT_LIVE" "left 2 project/local-scope plugin record(s)"
+assert_contains "live reap reaps the 2 project/local plugin records" "$OUT_LIVE" "reaped its 2 project/local-scope plugin record(s)"
+assert_contains "the records are reaped before the worktree goes" "$(cat "$REAP_LOG")" "reap-project-plugin-records.sh --worktree-path $WT1_PHYS"
+assert_contains "a stale record the next session start recreates is reaped" "$(cat "$REAP_LOG")" "reap-orphaned-plugin-records.sh --remove-on-failure $ROOT1_PHYS/gone-eligible"
+assert_not_contains "a plugin not held at user scope is not reaped" "$(cat "$REAP_LOG")" "gone-unheld"
+assert_contains "a plugin not held at user scope is reported" "$OUT_LIVE" "stale plugin records kept for $ROOT1_PHYS/gone-unheld"
+assert_not_contains "a path under no worktree root is left alone" "$(cat "$REAP_LOG")" "no-root"
 assert_eq "live reap: 1 batch call + 3 survivor pre-unlock re-checks = 4 calls (not 2*4=8)" \
   "4" "$(wc -l <"$STALE_LOG" | tr -d ' ')"
 
@@ -458,7 +484,7 @@ WEIRD_SCRIPTS="$TEST_TMPDIR/weird-scripts"
 mkdir -p "$WEIRD_SCRIPTS/lib"
 cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$WEIRD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
-  "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$WEIRD_SCRIPTS/"
+  "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$WEIRD_SCRIPTS/"
 cat >"$WEIRD_SCRIPTS/landed-work.sh" <<EOF
 #!/usr/bin/env bash
 bash "$SCRIPT_DIR/landed-work.sh" "\$@" | awk 'BEGIN { FS = OFS = "\t" } NR > 1 { \$14 = "weird" } { print }'
@@ -486,7 +512,7 @@ ODD_SCRIPTS="$TEST_TMPDIR/odd-scripts"
 mkdir -p "$ODD_SCRIPTS/lib"
 cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$ODD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
-  "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-claim.sh" "$ODD_SCRIPTS/"
+  "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$ODD_SCRIPTS/"
 printf '#!/usr/bin/env bash\nprintf '"'"'ODDSTATUS\\tx\\ty\\n'"'"'\nexit 1\n' >"$ODD_SCRIPTS/worktree-include.sh"
 RUN_ODD="$(WORKTREE_REAP_SCRIPTS="$ODD_SCRIPTS" run_reap --root "$ROOT_OK" --dry-run)"
 assert_eq "record: carried diff exit 1 with an unlisted status is keep carried-unreadable" \
@@ -543,7 +569,7 @@ RUN_WORK="$(run_reap --root "$ROOT_MISS" --dry-run)"
 STALE_WORK="$(tail -n 1 "$RUN_WORK" | jq -r '.stale_work[].path')"
 assert_contains "report: a .work item with no file modified in 30 days is listed" "$STALE_WORK" "/.work/old-item"
 assert_not_contains "report: a .work item with a fresh file is not listed" "$STALE_WORK" "fresh-item"
-assert_eq "report: the run line names every phase" "carried,fetch,landed-work,remove,stale" \
+assert_eq "report: the run line names every phase" "carried,fetch,held-files,landed-work,remove,stale" \
   "$(tail -n 1 "$RUN_WORK" | jq -r '.phases_ms | keys | join(",")')"
 assert_eq "report: phase times are integers" "true" \
   "$(tail -n 1 "$RUN_WORK" | jq '[.phases_ms[] | type == "number" and . == floor] | all')"
@@ -895,5 +921,150 @@ EOF
 else
   skip_case "no timeout or util-linux script for the terminal-stop case"
 fi
+
+CACHE_SCRIPTS="$TEST_TMPDIR/cache-scripts"
+LW_LOG="$TEST_TMPDIR/cache-landed-work.log"
+mkdir -p "$CACHE_SCRIPTS/lib"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$CACHE_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" \
+  "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$CACHE_SCRIPTS/"
+cat >"$CACHE_SCRIPTS/landed-work.sh" <<EOF
+#!/usr/bin/env bash
+for a in "\$@"; do [[ "\$a" == */wt-? ]] && printf '%s\n' "\${a##*/}" >>"$LW_LOG"; done
+exec bash "$SCRIPT_DIR/landed-work.sh" "\$@"
+EOF
+: >"$LW_LOG"
+IFS=$'\t' read -r REPO_CACHE _ORIGIN_CACHE <<<"$(mkrepo_with_origin)"
+ROOT_CACHE="$TEST_TMPDIR/root-cache"
+mkdir -p "$ROOT_CACHE"
+for n in a b c; do
+  git -C "$REPO_CACHE" worktree add -q --no-track -b "feat/cache-$n" "$ROOT_CACHE/wt-$n" origin/main >/dev/null 2>&1
+  [[ "$n" == c ]] || commit_at "$ROOT_CACHE/wt-$n" "$n.txt" "$n" "$n" "$OLD_TS"
+  touch -d "@$OLD_TS" "$ROOT_CACHE/wt-$n/.git"
+done
+printf 'staged\n' >"$ROOT_CACHE/wt-c/new.txt"
+git -C "$ROOT_CACHE/wt-c" add new.txt
+cache_rows() {
+  jq -rs '[.[] | select(.type == "worktree")] | sort_by(.path) | map("\(.path | split("/") | last)=\(.verdict) \(.reason) \(.facts["worktree-reap"].cache // "full")") | join(",")' "$1"
+}
+lw_seen() { sort "$LW_LOG" | tr '\n' ' '; }
+
+RUN_C1="$(WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS" run_reap --root "$ROOT_CACHE" --dry-run)"
+assert_eq "cache: the first run checks every worktree in full" \
+  "wt-a=review stranded full,wt-b=review stranded full,wt-c=keep dirty full" "$(cache_rows "$RUN_C1")"
+: >"$LW_LOG"
+RUN_C2="$(WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS" run_reap --root "$ROOT_CACHE" --dry-run)"
+assert_eq "cache: a second run over unchanged worktrees reuses every verdict" \
+  "wt-a=review stranded hit,wt-b=review stranded hit,wt-c=keep dirty hit" "$(cache_rows "$RUN_C2")"
+assert_eq "cache: a reused verdict runs no landed-work.sh" "" "$(lw_seen)"
+assert_eq "cache: the run line counts the reused verdicts" "3" "$(tail -n 1 "$RUN_C2" | jq -r .cached)"
+assert_eq "cache: a reused row names the run file that holds its full facts" "${RUN_C1##*/}" \
+  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-a"))) | .facts["worktree-reap"].cached_from' "$RUN_C2")"
+assert_contains "cache: the report names the reused verdicts" "$(bash "$REAP" --report "$RUN_C2" 2>&1)" "cached verdicts: 3 of 3"
+RUN_CFULL="$(WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS" run_reap --root "$ROOT_CACHE" --dry-run --no-cache)"
+assert_eq "cache: --no-cache reaches the verdicts the cache reused" \
+  "$(cache_rows "$RUN_C2" | sed 's/ hit/ full/g')" "$(cache_rows "$RUN_CFULL")"
+
+git -C "$ROOT_CACHE/wt-b" reset -q --soft origin/main
+git -C "$ROOT_CACHE/wt-c" rm -q --cached new.txt
+rm -f "$ROOT_CACHE/wt-c/new.txt"
+: >"$LW_LOG"
+RUN_C3="$(WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS" run_reap --root "$ROOT_CACHE" --dry-run)"
+assert_eq "cache: a moved HEAD or a changed index gets a fresh verdict; an unchanged worktree keeps its cached one" \
+  "wt-a=review stranded hit,wt-b=keep dirty full,wt-c=remove landed full" "$(cache_rows "$RUN_C3")"
+assert_eq "cache: landed-work.sh runs only for the changed worktrees" "wt-b wt-c " "$(lw_seen)"
+
+git -C "$ROOT_CACHE/wt-a" push -q origin HEAD:main >/dev/null 2>&1
+: >"$LW_LOG"
+RUN_C4="$(WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS" run_reap --root "$ROOT_CACHE" --dry-run)"
+assert_eq "cache: a stranded verdict is checked in full once the remote refs change" \
+  "wt-a=remove landed full,wt-b=keep dirty hit,wt-c=remove landed full" "$(cache_rows "$RUN_C4")"
+
+: >"$LW_LOG"
+CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS" \
+  WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$((NOW_TS + 8 * 86400))" \
+  bash "$REAP" --root "$ROOT_CACHE" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
+assert_eq "cache: a verdict older than 7 days is checked in full" \
+  "wt-b=keep dirty full" "$(cache_rows "$(latest_run)" | tr ',' '\n' | grep '^wt-b=')"
+
+IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD <<<"$(mkrepo_with_origin)"
+printf '.work/\nnode_modules/\n__pycache__/\ndist/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
+git -C "$REPO_HOLD" add .gitignore
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_HOLD" commit -qm ignore
+git -C "$REPO_HOLD" push -q origin main >/dev/null 2>&1
+printf 'same\n' >"$REPO_HOLD/settings.local"
+OLD_NOTE="$TEST_TMPDIR/old-note.md"
+printf 'old note\n' >"$OLD_NOTE"
+touch -d "@$OLD_TS" "$OLD_NOTE"
+ROOT_HOLD="$TEST_TMPDIR/root-hold"
+mkdir -p "$ROOT_HOLD"
+hold_wt() {
+  local n="$1" wt="$ROOT_HOLD/wt-$1"
+  git -C "$REPO_HOLD" worktree add -q -b "feat/hold-$n" "$wt" origin/main >/dev/null 2>&1
+  commit_at "$wt" "$n.txt" "$n" "$n" "$OLD_TS"
+  {
+    git -C "$wt" push -q -u origin "feat/hold-$n"
+    git -C "$wt" push -q origin "HEAD:refs/heads/keep-hold-$n"
+    git -C "$REPO_HOLD" push -q origin --delete "feat/hold-$n"
+  } >/dev/null 2>&1
+  touch -d "@$OLD_TS" "$wt/.git"
+}
+for n in plan cp regen same unread recheck; do hold_wt "$n"; done
+mkdir -p "$ROOT_HOLD/wt-plan/.work" "$ROOT_HOLD/wt-cp/.work" "$ROOT_HOLD/wt-regen/node_modules/x" \
+  "$ROOT_HOLD/wt-regen/pkg/__pycache__" "$ROOT_HOLD/wt-regen/dist" "$ROOT_HOLD/wt-regen/.claude" "$ROOT_HOLD/wt-recheck/.work"
+printf 'plan\n' >"$ROOT_HOLD/wt-plan/.work/PLAN.md"
+cp -p "$OLD_NOTE" "$ROOT_HOLD/wt-cp/.work/note.md"
+printf 'dep\n' >"$ROOT_HOLD/wt-regen/node_modules/x/index.js"
+printf 'pyc\n' >"$ROOT_HOLD/wt-regen/pkg/__pycache__/m.pyc"
+printf 'bundle\n' >"$ROOT_HOLD/wt-regen/dist/app.js"
+printf '{"permissions":{"allow":["Bash(ls)"]}}\n' >"$ROOT_HOLD/wt-regen/.claude/settings.local.json"
+printf 'same\n' >"$ROOT_HOLD/wt-same/settings.local"
+
+HELD="$SCRIPT_DIR/worktree-held-files.sh"
+assert_eq "held files: a plan written after creation is listed" ".work/PLAN.md" "$(bash "$HELD" "$ROOT_HOLD/wt-plan")"
+held_rc=0
+bash "$HELD" "$ROOT_HOLD/wt-regen" >/dev/null 2>&1 || held_rc=$?
+assert_eq "held files: regenerable folders hold nothing" "0" "$held_rc"
+held_rc=0
+bash "$HELD" "$REPO_HOLD" >/dev/null 2>&1 || held_rc=$?
+assert_eq "held files: a main checkout is a usage error" "2" "$held_rc"
+
+HOLD_SCRIPTS="$TEST_TMPDIR/hold-scripts"
+HOLD_COUNT="$TEST_TMPDIR/hold-count"
+mkdir -p "$HOLD_SCRIPTS/lib"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$HOLD_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/landed-work.sh" \
+  "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$HOLD_SCRIPTS/"
+cat >"$HOLD_SCRIPTS/worktree-held-files.sh" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+  */wt-unread) printf 'no birth time\n' >&2; exit 3 ;;
+  */wt-recheck)
+    printf x >>"$HOLD_COUNT"
+    [[ "\$(wc -c <"$HOLD_COUNT")" -le 1 ]] && exit 0
+    printf '.work/late.md\n'; exit 1 ;;
+esac
+exec bash "$SCRIPT_DIR/worktree-held-files.sh" "\$@"
+EOF
+
+: >"$HOLD_COUNT"
+RUN_HOLD="$(WORKTREE_REAP_SCRIPTS="$HOLD_SCRIPTS" run_reap --root "$ROOT_HOLD" --dry-run --no-cache)"
+assert_eq "hold: a plan written after creation sends the worktree to review" \
+  "review held-files kept" "$(row "$RUN_HOLD" /wt-plan)"
+assert_eq "hold: a file copied in with cp -p (old mtime) still holds the worktree" \
+  "review held-files kept" "$(row "$RUN_HOLD" /wt-cp)"
+assert_eq "hold: regenerable and build-output folders and settings.local.json do not hold the worktree" \
+  "remove landed would-remove" "$(row "$RUN_HOLD" /wt-regen)"
+assert_eq "hold: a file identical to the main checkout's does not hold the worktree" \
+  "remove landed would-remove" "$(row "$RUN_HOLD" /wt-same)"
+assert_eq "hold: an unreadable creation time sends the worktree to review" \
+  "review held-files-unreadable kept" "$(row "$RUN_HOLD" /wt-unread)"
+
+: >"$HOLD_COUNT"
+RUN_HOLD2="$(WORKTREE_REAP_SCRIPTS="$HOLD_SCRIPTS" run_reap --root "$ROOT_HOLD" --no-cache)"
+assert_eq "hold: a file written between the check and the removal keeps the worktree" \
+  "review held-files kept" "$(row "$RUN_HOLD2" /wt-recheck)"
+assert_dir_exists "hold: the rechecked worktree stays on disk" "$ROOT_HOLD/wt-recheck"
+assert_dir_exists "hold: a held worktree stays on disk" "$ROOT_HOLD/wt-plan"
 
 [[ $FAILED -eq 0 ]] || exit 1
