@@ -92,6 +92,22 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
         $e.PathIsAbsolute | Should -BeFalse
     }
 
+    It 'reads FromWebstore as <Expected> for <Browser> with update URL <Url>' -ForEach @(
+        @{ Browser = 'edge'; Url = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'; Expected = $true }
+        @{ Browser = 'edge'; Url = 'https://clients2.google.com/service/update2/crx'; Expected = $true }
+        @{ Browser = 'edge'; Url = 'https://updates.example.test/crx'; Expected = $false }
+        @{ Browser = 'edge'; Url = $null; Expected = $false }
+        @{ Browser = 'chrome'; Url = 'https://clients2.google.com/service/update2/crx'; Expected = $false }
+    ) {
+        Register-Profile
+        $manifest = @{ name = 'E' }
+        if ($Url) { $manifest['update_url'] = $Url }
+        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{
+                    eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{ location = 1; from_webstore = $false; manifest = $manifest }
+                } } }
+        (Get-ChromiumExtension -Browser $Browser -UserDataRoot $script:Root).Extensions[0].FromWebstore | Should -Be $Expected
+    }
+
     It 'maps location <Value> to <Kind>' -ForEach @(
         @{ Value = 4; Kind = 'unpacked' }
         @{ Value = 8; Kind = 'command-line' }
