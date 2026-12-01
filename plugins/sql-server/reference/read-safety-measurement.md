@@ -7,7 +7,7 @@ measurement and the defaults chosen from it.
 
 ## How to rerun
 
-On a Linux host with Docker and Node 22, from `plugins/sql-server`:
+On a Linux host with Docker and Node.js 22.20 or later, from `plugins/sql-server`:
 
 ```bash
 npm ci --ignore-scripts --no-audit --no-fund
