@@ -304,7 +304,7 @@ In order, the section carries:
 A `suggest` row addresses the person, not the model. The sentence shape is:
 
 ```text
-If /<name> is available in your session (<basis>), run it for <job>.
+If /<name> is available in your session (<basis>) and native suggestions are on (<config pointer>), run it for <job>.
 ```
 
 `<basis>` names the surface's own gate and links a same-file upstream-drift record for it (our
@@ -313,9 +313,17 @@ decision and a pointer to the section defining the gate). For
 `disableBundledSkills`; for every other bundled skill it names `disableBundledSkills` as well. Place the sentence at the start of the run when the
 surface covers everything the skill does, and at the end when coverage is partial. A
 model-disabled bundled skill is suggested as `/<name>` exactly as a built-in command is. The
-wording is "reserved for the person to run", never "cannot be invoked" as an absolute. An
-unattended run neither suggests nor attempts a surface reserved for the person: it drops the
-sentence.
+wording is "reserved for the person to run", never "cannot be invoked" as an absolute.
+
+**Who sees it.** A plugin that carries a suggest sentence declares a `native_suggestions` setting,
+`on` (the default) or `off`, resolved per key through the
+[config cascade](../config-cascade/README.md): the plugin's `userConfig` option, then the team
+`docs/conventions/<plugin>.yaml`, then the personal `docs/conventions/<plugin>.local.yaml`, the
+later layer winning; an invalid value is named with its file, key and value, and that layer is
+dropped. `<config pointer>` links where the plugin documents the key. `off` shows nothing. A run
+called with `--unattended` neither suggests nor attempts a surface reserved for the person: it
+writes one line in its output instead, `Withheld suggestion (unattended): /<name>`, and never asks.
+The setting covers suggest sentences only: route phrases and Native steps are unaffected.
 
 The suggest token `is available in your session (` differs from the route token `resolves in
 this session` by design: the route token is a condition the model observes in its listing, and

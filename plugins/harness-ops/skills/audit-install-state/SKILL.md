@@ -230,9 +230,9 @@ the findings were not cross-reviewed.
 
 Relay the sentence below to the user and do not run `/doctor` yourself: it is reserved for the person to run.
 
-If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above), run it for the quick health-and-fix pass this read-only inventory does not perform.
+If /doctor is available in your session (gate basis: **Boundary, the bundled `doctor` skill** above) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it for the quick health-and-fix pass this read-only inventory does not perform.
 
-**`--unattended`:** omit the suggestion and do not run `/doctor`.
+**`--unattended`:** omit the suggestion, write `Withheld suggestion (unattended): /doctor` in the output, and do not run `/doctor`.
 
 ## Next
 
