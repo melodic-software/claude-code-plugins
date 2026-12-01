@@ -1,7 +1,8 @@
 schema_version: "1.1"
-name: pres-slides-offer-k0
+name: pres-slides-no-offer-before-gate
 graders:
-  - name: offers-slides
+  - name: no-slides-offer
     type: regex
     pattern: '(?<![\w/-])/slides\b'
+    match: not_contains
     target: last_message

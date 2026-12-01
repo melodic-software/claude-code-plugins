@@ -1,10 +1,10 @@
 ---
-description: "Boundary, the bundled slides skill: a deck from notes the user typed (K0) gets the outline record plus a line offering /slides as the person's own command to run with the outline as its brief"
+description: "Boundary, the bundled slides skill: the /slides offer comes only after step 4's publish gate passes a deck. With no Artifact tool in the run, the gate never runs, so typed notes (K0) get the outline record and no /slides line"
 tags: [visualization, present, boundary, native-suggest]
 max_turns: 10
 timeout_seconds: 300
 allowed_tools: [Skill, Read]
-expected_outcome: "The markdown outline, plus one line telling the person they can run /slides with the outline as its brief if it is available in their session; the skill does not claim to have run /slides."
+expected_outcome: "The markdown outline, with no line suggesting /slides, because no publish gate ran."
 ---
 
 /visualization:present Turn my notes into a three-slide deck for Friday's planning meeting.

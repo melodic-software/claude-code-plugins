@@ -107,15 +107,15 @@ A request for a deck can mean either surface.
 - **This skill (marketplace plugin).** Writes the outline as the record, classifies it, and fills
   a deck only behind step 4's gate.
 
-**Routing.** After step 2, offer `/slides` only when all of these hold: the outline is K0 or K1,
-step 2 did not stop at the outline, its visibility is `PUBLIC` or `NONE`, and the outline holds
-nothing credential-shaped (a token, key, password or connection string). Then tell the person:
+**Routing.** Offer `/slides` only when step 4's gate has returned `publishes` true for a K0 or
+K1 deck, before the create call; the gate is what checks visibility, credential-shaped text and the
+medium. Then tell the person:
 If /slides is available in your session (gate basis: the verification record below), you can run
-`/slides` with the outline as its brief instead of steps 3 and 4; it runs none of this skill's
+`/slides` with the outline as its brief instead of the create call; it runs none of this skill's
 publish checks. When the caller passes `--unattended`, record the line in the run's output instead.
 
-**Mutation gate.** This skill never runs `/slides`, and never offers it for K2 text, a source that
-is not public, or credential-shaped text.
+**Mutation gate.** This skill never runs `/slides`, and never offers it for K2 text or for a deck
+the gate keeps local.
 
 **Verification record, `slides`.** Our binary extraction of Claude Code 2.1.285 read the bundled
 `slides` registration as model-invocation-disabled, which is why this skill only ever offers it.
