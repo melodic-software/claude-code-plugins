@@ -425,7 +425,6 @@ person asks it for patch files. The pointers behind these decisions are in
 
 - Verified local finding, interactive run: `/implementation:implement`.
 - Verified non-local finding: `/work-items:track add`.
-- Verified security-relevant finding in resting code: `/claude-security:claude-security`.
 - Verified security-relevant finding inside an open pull request's changes: `/review:security-review`.
 - A finding that needs root-causing before a fix: `/debugging:debug`.
 
