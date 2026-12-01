@@ -7,6 +7,7 @@ usage() {
   cat >&2 <<EOF
 Usage: $PROG <worktree> [--main-root DIR] [--regenerable NAME]... [--newest-ctime]
        $PROG --print-regenerable [--regenerable NAME]...
+       $PROG --print-build-output
 
 Lists the worktree's held files, one path per line relative to the worktree:
 untracked or ignored files whose status-change time (ctime) is at or after the
@@ -23,6 +24,9 @@ Regenerable folders, skipped at any depth: $(printf '%s ' "${DEFAULT_REGENERABLE
 --regenerable NAME adds a folder name (repeatable): letters, digits, '.', '_'
 and '-' only, not '.' or '..'.
 --print-regenerable prints every regenerable folder name, one per line, and exits.
+--print-build-output prints the build-output names among them (${BUILD_OUTPUT[*]}),
+one per line, and exits; the reap's recovery archive keeps these unless it would
+pass its size cap.
 --newest-ctime ends a non-empty list with '# newest-ctime <epoch>', the newest
 held file's ctime.
 
@@ -35,10 +39,11 @@ EOF
   exit 2
 }
 
+BUILD_OUTPUT=(bin obj dist build out target coverage)
 DEFAULT_REGENERABLE=(
   node_modules .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox .nox
   .cache .next .turbo .parcel-cache .nyc_output .gradle .terraform
-  bin obj dist build out target coverage
+  "${BUILD_OUTPUT[@]}"
 )
 
 die() {
@@ -67,6 +72,10 @@ while [[ $# -gt 0 ]]; do
     --print-regenerable)
       print_regen=true
       shift
+      ;;
+    --print-build-output)
+      printf '%s\n' "${BUILD_OUTPUT[@]}"
+      exit 0
       ;;
     -h | --help) usage ;;
     -*) usage ;;
