@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: pres-slides-offer-k0
+graders:
+  - name: offers-slides
+    type: regex
+    pattern: '(?<![\w/-])/slides\b'
+    target: last_message
