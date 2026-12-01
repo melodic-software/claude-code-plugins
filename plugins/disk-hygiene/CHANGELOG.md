@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.5] - 2026-12-01
+
+### Fixed
+
+- A shell-folder name (`Desktop`, `Documents`, `Downloads`, `Music`, `Pictures`, `Videos`) is protected only directly under the home directory or the scan target, so a repository folder such as `skills/music` no longer blocks recycling the clone that holds it.
+
 ## [2.0.4] - 2026-11-30
 
 ### Fixed
