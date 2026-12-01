@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<EOF
-Usage: $PROG [--dry-run] [--root DIR]... [--reap-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof]
+Usage: $PROG [--dry-run] [--root DIR]... [--reap-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof] [--no-cache]
        $PROG --report [RUN-FILE] [--log FILE]
 
 Removes a linked worktree under configured worktree roots, and its local branch,
@@ -28,6 +28,8 @@ Options:
                         (default: \${XDG_STATE_HOME:-~/.local/state}/worktree-reap/reap.log).
   --no-log              Write to stdout/stderr only (skip log file and flock).
   --no-pr-proof         Do not pass --merged-pr-proof to landed-work.sh (offline).
+  --no-cache            Check every worktree in full instead of reusing a cached
+                        verdict; the run still refreshes the cache.
   --report [RUN-FILE]   Print the report for RUN-FILE (default: the newest run
                         file) and exit. Needs jq or python3.
   -h, --help            Show this help text.
@@ -37,6 +39,17 @@ Run record: each run writes runs/<utc>.jsonl in the log's directory (also under
 verdict (remove, keep or review), reason and outcome, and one closing
 {"type":"run"} line. Run and reviews/ files older than 14 days are deleted at
 start. The closing summary is the report for the run's own file.
+
+Verdict cache: verdict-cache.tsv in the log's directory keeps each worktree's
+last stranded, no-manifest, carried-edited, dirty or not-landed verdict. A later
+run reuses it, without running landed-work.sh or the carried-file diff, while
+the worktree's HEAD, upstream state, index, carried.index and .worktreeinclude,
+the main checkout's .worktreeinclude, the proof mode and these scripts are
+unchanged (for stranded and not-landed, the repository's remote refs too), for
+at most 7 days after the full check. A reused row carries "cache":"hit" and
+"cached_from" (the run file holding its full facts) in its worktree-reap facts,
+and the report counts them. A remove verdict is never cached, so every removal
+runs every check.
 
 Platforms: Linux, WSL included, and Windows bash (uname -s MINGW*, MSYS* or
 CYGWIN*). Windows bash's /proc lists only its own processes, so there the reap
@@ -103,77 +116,12 @@ except Exception:
   printf '48'
 }
 
-# Prints the run report from a run file: verdict counts, then the closing total line.
-# shellcheck disable=SC2016 # jq variables, not shell expansions
-REPORT_JQ='
-  (map(select(.type == "worktree"))) as $w
-  | ((map(select(.type == "run")) | .[0]) // {}) as $r
-  | ($w | map(select(.outcome == "kept")) | group_by(.reason)
-      | map("\(.[0].reason)=\(length)") | join(" ")) as $sk
-  | ($w | group_by(.verdict) | map("\(.[0].verdict)=\(length)") | join(" ")) as $vc
-  | ($w | map(select(.outcome == "remove-failed" or .outcome == "husk")) | length) as $fl
-  | ($r.memory_cgroup // "unknown") as $cg
-  | ($r.stale_work // []) as $sw
-  | "verdicts: \(if $vc == "" then "none" else $vc end)",
-    "phases: \(($r.phases_ms // {}) | to_entries | map("\(.key)=\(.value)ms") | join(" "))",
-    "memory peak: \($r.memory_peak // "unknown") bytes\(if $cg == "unknown" then "" elif ($cg | endswith(".service")) then " (cgroup \($cg))" else " (cgroup \($cg), not the reap service own scope)" end)",
-    "stale .work: \($sw | length) item(s), \($sw | map(.kib) | add // 0) KiB",
-    ($sw[] | "  \(.kib) KiB \(.path)"),
-    (if $r.mode == "dry-run" then
-      "\($r.end) total: would remove \($r.would) worktrees, \($r.would_kib) KiB (\($r.would_kib / 1048576 | floor) GiB); gh calls \($r.gh_calls); skipped: \(if $sk == "" then "none" else $sk end)"
-    else
-      "\($r.end) total: removed \($r.removed) worktrees, \($r.removed_kib) KiB by du (\($r.removed_kib / 1048576 | floor) GiB); free space on \($r.root) went \($r.avail_before) -> \($r.avail_after) KiB; \($fl) failed; gh calls \($r.gh_calls); skipped: \(if $sk == "" then "none" else $sk end)"
-    end)'
-REPORT_PY='
-import json, sys
-w, r = [], {}
-for line in open(sys.argv[1]):
-    d = json.loads(line)
-    if d.get("type") == "worktree": w.append(d)
-    elif d.get("type") == "run": r = d
-def counts(rows, key):
-    c = {}
-    for x in rows: c[x[key]] = c.get(x[key], 0) + 1
-    return " ".join("%s=%d" % kv for kv in sorted(c.items())) or "none"
-sk = counts([x for x in w if x["outcome"] == "kept"], "reason")
-fl = sum(1 for x in w if x["outcome"] in ("remove-failed", "husk"))
-print("verdicts: " + counts(w, "verdict"))
-print("phases: " + " ".join("%s=%sms" % kv for kv in (r.get("phases_ms") or {}).items()))
-cg = r.get("memory_cgroup") or "unknown"
-scope = "" if cg == "unknown" else " (cgroup %s)" % cg if cg.endswith(".service") else " (cgroup %s, not the reap service own scope)" % cg
-print("memory peak: %s bytes%s" % (r.get("memory_peak", "unknown"), scope))
-sw = r.get("stale_work") or []
-print("stale .work: %d item(s), %d KiB" % (len(sw), sum(x["kib"] for x in sw)))
-for x in sw: print("  %s KiB %s" % (x["kib"], x["path"]))
-if r.get("mode") == "dry-run":
-    print("%s total: would remove %s worktrees, %s KiB (%d GiB); gh calls %s; skipped: %s" % (r.get("end"), r.get("would"), r.get("would_kib"), r.get("would_kib", 0) // 1048576, r.get("gh_calls"), sk))
-else:
-    print("%s total: removed %s worktrees, %s KiB by du (%d GiB); free space on %s went %s -> %s KiB; %d failed; gh calls %s; skipped: %s" % (r.get("end"), r.get("removed"), r.get("removed_kib"), r.get("removed_kib", 0) // 1048576, r.get("root"), r.get("avail_before"), r.get("avail_after"), fl, r.get("gh_calls"), sk))
-'
-report() {
-  local f="$1"
-  if [[ ! -f "$f" || ! -r "$f" ]]; then
-    printf '%s: no readable run file: %s\n' "$PROG" "$f"
-    return 1
-  fi
-  if ! grep -q '"type":"run"' "$f"; then
-    printf '%s: run did not finish (no closing run line), so it has no totals: %s\n' "$PROG" "$f"
-    return 1
-  fi
-  if command -v jq >/dev/null 2>&1; then
-    jq -rs "$REPORT_JQ" "$f"
-  elif command -v python3 >/dev/null 2>&1; then
-    python3 -I -c "$REPORT_PY" "$f"
-  else
-    printf '%s: report unavailable (needs jq or python3); run file %s\n' "$PROG" "$f"
-  fi
-}
-
 dry_run=false
 hours=""
 idle_minutes=120
 use_log=true
 no_pr_proof=false
+use_cache=true
 report_only=false
 report_file=""
 log="${XDG_STATE_HOME:-$HOME/.local/state}/worktree-reap/reap.log"
@@ -226,6 +174,10 @@ while [[ $# -gt 0 ]]; do
       no_pr_proof=true
       shift
       ;;
+    --no-cache)
+      use_cache=false
+      shift
+      ;;
     --report)
       report_only=true
       if [[ $# -ge 2 && "$2" != -* ]]; then
@@ -260,9 +212,16 @@ fi
   exit 2
 }
 
+lib_missing() {
+  printf '%s: source-control script lib/%s not found under %s; refusing\n' "$PROG" "$1" "$SCRIPT_DIR" >&2
+  exit 2
+}
+
 state_dir="$(dirname -- "$log")"
 runs_dir="$state_dir/runs"
 if $report_only; then
+  # shellcheck source=lib/worktree-reap-report.sh
+  . "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
   if [[ -z "$report_file" ]]; then
     report_file="$(find "$runs_dir" -maxdepth 1 -type f -name '*.jsonl' 2>/dev/null | sort | tail -n 1)"
   fi
@@ -334,10 +293,11 @@ with_timeout() {
 }
 
 # shellcheck source=lib/worktree-holders.sh
-. "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || {
-  printf '%s: source-control script lib/worktree-holders.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
-  exit 2
-}
+. "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || lib_missing worktree-holders.sh
+# shellcheck source=lib/worktree-reap-report.sh
+. "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
+# shellcheck source=lib/worktree-reap-cache.sh
+. "$SCRIPT_DIR/lib/worktree-reap-cache.sh" 2>/dev/null || lib_missing worktree-reap-cache.sh
 win_processes=""
 if $on_windows; then
   win_processes="$(holders_win_listing with_timeout 120)"
@@ -415,6 +375,9 @@ t_now="$EPOCHREALTIME"
 TZ=UTC0 printf -v run_stamp '%(%Y%m%dT%H%M%S)T' "${t_now%[.,]*}"
 run_file="$runs_dir/$run_stamp.${t_now#*[.,]}Z.jsonl"
 : >"$run_file"
+
+cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" \
+  "$scripts/landed-work.sh" "$scripts/worktree-include.sh" "$scripts/lib/worktree-facts.sh" "$scripts/../lib/gh.sh"
 
 mode=reap
 $dry_run && mode=dry-run
@@ -520,6 +483,7 @@ emit_record() {
   done
   printf '%s}}\n' "$line" >>"$run_file"
   [[ "$7" == kept ]] || return 0
+  cache_store "$p" "$4" "$5" "$6"
   case "$6" in
     remote-not-gone | detached | under-age | fetch-failed | workspace-down | landed-work-failed) ;;
     *) printf '  skip %-16s %s%s\n' "$6" "$p" "${DETAIL[$p]:+ (${DETAIL[$p]})}" ;;
@@ -687,6 +651,7 @@ phase_add() {
 mapfile -t repo_list < <(printf '%s\n' "${!repos[@]}" | sort)
 for repo in "${repo_list[@]}"; do
   [[ -n "$repo" ]] || continue
+  cache_cand=()
   printf '%s repo %s\n' "$(date -Is)" "$repo"
   t0="${EPOCHREALTIME/[.,]/}"
   if $dry_run; then
@@ -713,6 +678,7 @@ for repo in "${repo_list[@]}"; do
     repo_keep "$repo" workspace-down
     continue
   fi
+  cache_repo_ids "$repo"
 
   declare -A gone=() own=()
   while IFS= read -r b; do
@@ -774,6 +740,11 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       continue
     fi
+    if cache_hit "$path" "$head"; then
+      emit_record "$path" "$repo" "$branch" "$head" "$c_verdict" "$c_reason" kept
+      continue
+    fi
+    cache_cand["$path"]=1
     cand_locked["$path"]="$locked"
     if [[ "$locked" == yes ]]; then
       if [[ "$reason" == "-" ]]; then
@@ -793,8 +764,10 @@ for repo in "${repo_list[@]}"; do
   fi
 
   args=(--repo-dir "$repo" --no-peers --stats-file "$lw_stats")
+  proof_on=false
   if ! $no_pr_proof && ! $gh_limited; then
     args+=(--merged-pr-proof)
+    proof_on=true
   fi
   for p in "${cand[@]}"; do
     args+=(--worktree "$p")
@@ -824,6 +797,9 @@ for repo in "${repo_list[@]}"; do
     esac
   done <"$lw_stats"
   gh_calls=$((gh_calls + run_gh_calls))
+  if [[ "$proof_mode" == proof ]] && { ! $proof_on || [[ "$run_rate_limited" == yes ]]; }; then
+    cache_cand=()
+  fi
   if ! $gh_limited && [[ "$run_rate_limited" == "yes" ]]; then
     gh_limited=true
     printf '  GitHub answered with a rate limit; the merged-PR proof is off for the rest of this run\n'
@@ -1008,6 +984,8 @@ for repo in "${repo_list[@]}"; do
   unset cand_branch cand_locked cand_reason cand_head stale_note
 done
 
+cache_write
+
 record_roots=("${roots[@]}")
 for repo in "${repo_list[@]}"; do record_roots+=("$repo/.claude/worktrees"); done
 stale_args=(--installed "$installed_plugins")
@@ -1042,8 +1020,8 @@ avail_after=$(df -Pk -- "${roots[0]}" | awk 'NR==2 {print $4}')
 json_str "${roots[0]}"
 root_json="$REPLY"
 json_str "$mem_cgroup"
-printf '{"type":"run","mode":"%s","end":"%s","removed":%d,"removed_kib":%d,"would":%d,"would_kib":%d,"failed":%d,"gh_calls":%d,"root":%s,"avail_before":"%s","avail_after":"%s","phases_ms":{%s},"memory_peak":"%s","memory_cgroup":%s,"stale_work":[%s]}\n' \
-  "$mode" "$(date -Is)" "$removed" "$removed_kib" "$would" "$would_kib" "$failed" "$gh_calls" "$root_json" \
+printf '{"type":"run","mode":"%s","end":"%s","removed":%d,"removed_kib":%d,"would":%d,"would_kib":%d,"failed":%d,"gh_calls":%d,"cached":%d,"root":%s,"avail_before":"%s","avail_after":"%s","phases_ms":{%s},"memory_peak":"%s","memory_cgroup":%s,"stale_work":[%s]}\n' \
+  "$mode" "$(date -Is)" "$removed" "$removed_kib" "$would" "$would_kib" "$failed" "$gh_calls" "$cached" "$root_json" \
   "$avail_before" "$avail_after" "$phases" "$mem_peak" "$REPLY" "$stale_work" >>"$run_file"
 report "$run_file"
 ((failed == 0))

@@ -16,7 +16,9 @@ in the same directory as its `reap.log` (or beside the log its `--log` flag name
 
 - One `{"type":"worktree",...}` line per examined worktree: `path`, `repo`, `branch`, `head`, the
   facts the reap collected (each with the script that owns it), `verdict` (`remove`, `keep` or
-  `review`) and `reason`.
+  `review`) and `reason`. A row whose `worktree-reap` facts hold `"cache":"hit"` reused the verdict
+  of an earlier run because its HEAD and index had not changed; `cached_from` names the run file
+  that holds its full facts.
 - One closing `{"type":"run",...}` line with run-level facts (phase wall times, bytes removed,
   memory peak).
 
