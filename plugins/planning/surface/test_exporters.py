@@ -1735,9 +1735,11 @@ class TestBriefDecisionsOnce(SessionCase):
 
 class TestChangedRowsRecap(SessionCase):
     """confirmation_recap read from the ledger alone (the terminal lane) prints, in order, Needs
-    your eye, the summary grouped by each row's topic (untagged rows under Other), Changed after
-    you first saw it, and Terms and ADRs: one plain `<title>: <answer>` line per question, each
-    section only when it has a line, nothing cut. A data dir keeps the page's line per row."""
+    your eye, Decided, Deferred, Changed after you first saw it, and Terms and ADRs, each part
+    only when it has a line. A row's line names its topic (its topic:: tag, else its title's
+    first six words) and never its question text, carries Q<N> only where the user can change
+    the row, and self-answered facts and agent-decided rows are one count line each. A data dir
+    keeps the page's line per row."""
 
     LEDGER = (
         "# Interview ledger\n\n## Terminology matrix\n\n"
@@ -1765,11 +1767,23 @@ class TestChangedRowsRecap(SessionCase):
         "## Reopened answers\n\n"
         "- Q8 | round 3 | was: accepted: once | fact: ci.md:4 says retries are cheap\n"
     )
+    EYE = [
+        "Q3 Keep the lock file: keep it; your condition: if the build stays under ten "
+        "minutes",
+        "Q4 Who pays for storage: left for you to decide later",
+        "Q8 Runners: twice (changed from once after a new finding)",
+    ]
+    DECIDED = [
+        "Caching: share it; Cache size cap: 5 GB; evict after a week (Q1)",
+        "Runners: the slim image (Q2)",
+        "Publish the report: weekly (Q9)",
+    ]
     TERMS = [
         "head SHA: the commit the branch points at",
         "shared cache: record: other repositories read it",
         "every other decision: declined: easy to reverse",
     ]
+    REALISTIC = HERE / "tests" / "fixtures" / "realistic-ledger.md"
 
     @staticmethod
     def sections(recap):
@@ -1784,45 +1798,31 @@ class TestChangedRowsRecap(SessionCase):
         return out
 
     @staticmethod
-    def titles(lines):
-        return [x.split(": ", 1)[0] for x in lines]
+    def register(*rows):
+        return "# Interview ledger\n\n## Open-question register\n\n" + "".join(
+            r + "\n" for r in rows
+        )
 
-    def test_the_ledger_alone_prints_the_sections_in_order(self):
+    def test_the_ledger_alone_prints_the_parts_in_order(self):
         recap, fits = exporters.confirmation_recap(None, 20000, self.LEDGER)
         self.assertTrue(fits)
         got = self.sections(recap)
-        self.assertEqual(
-            list(got),
-            ["Needs your eye", "Caching", "Runners", "Other", "Terms and ADRs"],
-        )
-        eye = got["Needs your eye"]
-        self.assertEqual(
-            self.titles(eye),
-            ["Keep the lock file", "Who pays for storage", "Retry flaky steps"],
-        )
-        self.assertIn("if the build stays under ten minutes", eye[0])
-        self.assertTrue(eye[0].startswith("Keep the lock file: keep it"), eye[0])
-        self.assertEqual(
-            eye[2], "Retry flaky steps: twice (changed from once after a new finding)"
-        )
-        (caching,) = got["Caching"]
-        self.assertTrue(caching.startswith("Share the cache: share it; "), caching)
-        for part in ("Cache size cap: 5 GB", "evict after a week"):
-            self.assertIn(part, caching)
-        self.assertNotIn("Evict old entries", recap)
-        self.assertNotIn("Split the job", recap)
-        self.assertEqual(got["Runners"], ["Which runner image: the slim image"])
-        self.assertEqual(got["Other"], ["Publish the report: weekly"])
+        self.assertEqual(list(got), ["Needs your eye", "Decided", "Terms and ADRs"])
+        self.assertEqual(got["Needs your eye"], self.EYE)
+        self.assertEqual(got["Decided"], self.DECIDED)
         self.assertEqual(got["Terms and ADRs"], self.TERMS)
-        self.assertNotIn("tip", self.titles(got["Terms and ADRs"]))
         for word in (
             "::",
             "accepted",
             "hedged",
             "arbiter",
             "USER-RESERVED",
-            "Q1",
             "answered",
+            "Share the cache",
+            "Which runner image",
+            "Split the job",
+            "Checks",
+            "?",
         ):
             self.assertNotIn(word, recap)
 
@@ -1847,26 +1847,25 @@ class TestChangedRowsRecap(SessionCase):
             list(got),
             [
                 "Needs your eye",
-                "Caching",
-                "Other",
+                "Decided",
                 "Changed after you first saw it",
                 "Terms and ADRs",
             ],
         )
         changed = got["Changed after you first saw it"]
+        self.assertEqual(len(changed), 2, changed)
         self.assertEqual(
-            self.titles(changed), ["Which runner image", "Keep the lock file"]
+            changed[0], "Q2 Runners: the medium image (changed from the slim image)"
         )
-        self.assertEqual(changed[0], "Which runner image: the medium image")
-        self.assertIn("drop it", changed[1])
+        self.assertTrue(
+            changed[1].startswith("Q3 Keep the lock file: drop it"), changed
+        )
+        self.assertIn("(changed from keep it", changed[1])
+        self.assertEqual(got["Needs your eye"], self.EYE[1:])
         self.assertEqual(
-            self.titles(got["Needs your eye"]),
-            ["Who pays for storage", "Retry flaky steps"],
+            got["Decided"],
+            [self.DECIDED[0], self.DECIDED[2], "Name the job: ci (Q10)"],
         )
-        self.assertEqual(
-            self.titles(got["Other"]), ["Publish the report", "Name the job"]
-        )
-        self.assertNotIn("Unchanged", recap)
         said = [x for lines in got.values() for x in lines]
         self.assertEqual(len(said), len(set(said)), said)
 
@@ -1880,97 +1879,227 @@ class TestChangedRowsRecap(SessionCase):
         )
 
     def test_a_section_with_no_line_is_left_out(self):
-        ledger = (
-            "# Interview ledger\n\n## Open-question register\n\n"
-            "- Q1 | answered | round 1 | Share the cache? | answer:: accepted: share it\n"
+        ledger = self.register(
+            "- Q1 | answered | round 1 | Share the cache? | answer:: accepted: share it"
         )
         recap, _ = exporters.confirmation_recap(None, 20000, ledger)
-        self.assertEqual(recap, "**Other**\n- Share the cache: share it\n")
+        self.assertEqual(recap, "**Decided**\n- Share the cache: share it (Q1)\n")
+
+    def test_a_topic_is_the_tag_else_the_first_six_words_of_the_title(self):
+        title = "Should the nightly build keep its cache between separate runner pools?"
+        ledger = self.register(
+            f"- Q1 | answered | round 1 | {title} | accepted: keep it",
+            f"- Q2 | answered | round 1 | {title.replace('nightly', 'weekly')} | "
+            "accepted: drop it; topic:: weekly cache",
+        )
+        recap, _ = exporters.confirmation_recap(None, 20000, ledger)
+        self.assertEqual(
+            self.sections(recap)["Decided"],
+            [
+                "Should the nightly build keep its: keep it (Q1)",
+                "weekly cache: drop it (Q2)",
+            ],
+        )
+        self.assertNotIn("runner pools", recap)
+
+    def test_a_deferred_row_shows_its_arbiter(self):
+        ledger = self.register(
+            "- Q1 | deferred | round 1 | Which storage tier? | arbiter: the platform team; "
+            "topic:: storage tier",
+            "- Q2 | deferred | round 1 | Who pays? | arbiter: USER-RESERVED",
+        )
+        got = self.sections(exporters.confirmation_recap(None, 20000, ledger)[0])
+        self.assertEqual(list(got), ["Needs your eye", "Deferred"])
+        self.assertEqual(got["Deferred"], ["storage tier -> the platform team"])
+        self.assertEqual(
+            got["Needs your eye"], ["Q2 Who pays: left for you to decide later"]
+        )
+
+    def test_facts_and_agent_decided_rows_are_one_count_line_each(self):
+        ledger = (
+            self.register(
+                "- Q1 | answered | round 1 | Share the cache? | accepted: share it",
+                "- Q2 | answered | round 1 | Name the job? | ci; decided-by: agent",
+                "- Q3 | answered | round 1 | Name the queue? | builds; decided-by: agent",
+            )
+            + "\n## Self-answered facts\n\n"
+            + "- F1 | answered-from-evidence | runner image | slim | ci.md:3\n"
+            + "- F2 | answered-from-evidence | disk size | 40 GB | ci.md:9\n"
+        )
+        recap, _ = exporters.confirmation_recap(
+            None, 20000, ledger, ledger="/tmp/topic/interview-checklist.md"
+        )
+        self.assertEqual(
+            self.sections(recap)["Decided"],
+            [
+                "Share the cache: share it (Q1)",
+                "Self-answered facts: 2, listed in /tmp/topic/interview-checklist.md",
+                "Decided by the agent: 2, listed in /tmp/topic/interview-checklist.md",
+            ],
+        )
+        for hidden in ("runner image", "Name the job", "Name the queue", "Q2", "Q3"):
+            self.assertNotIn(hidden, recap)
+
+    def test_adr_outcomes_with_no_record_collapse_to_one_line(self):
+        ledger = (
+            self.register(
+                "- Q1 | answered | round 1 | Share the cache? | accepted: share it"
+            )
+            + "\n## ADR outcomes\n\n"
+            + "- Q1 (shared cache) | ADR candidate, not checked\n"
+            + "- every other decision | declined: easy to reverse\n"
+        )
+        got = self.sections(exporters.confirmation_recap(None, 20000, ledger)[0])
+        self.assertEqual(got["Terms and ADRs"], ["ADRs: none recorded"])
 
     def test_commitments_fold_into_their_line_and_an_unconfirmed_one_needs_your_eye(
         self,
     ):
-        ledger = (
-            "# Interview ledger\n\n## Open-question register\n\n"
+        ledger = self.register(
             "- Q1 | answered | round 1 | One writer? | answer:: accepted: yes; "
-            "commitments:: +admins only; +no network\n"
+            "commitments:: +admins only; +no network",
             "- Q2 | open | round 1 | Two writers? | answer:: accepted: no; "
-            "commitments:: +a lock; -a queue\n"
-            "- Q3 | open | round 1 | Which runner image? |\n\n"
-            "## Captured assumptions\n\n- Quality bar: production\n"
-        )
+            "commitments:: +a lock; -a queue",
+            "- Q3 | open | round 1 | Which runner image? |",
+        ) + ("\n## Captured assumptions\n\n- Quality bar: production\n")
         recap, _ = exporters.confirmation_recap(None, 20000, ledger)
         got = self.sections(recap)
-        self.assertEqual(list(got), ["Needs your eye", "Other"])
+        self.assertEqual(list(got), ["Needs your eye", "Decided"])
         eye = got["Needs your eye"]
-        self.assertEqual(
-            self.titles(eye), ["Two writers", "Which runner image", "Quality bar"]
-        )
-        self.assertTrue(eye[0].startswith("Two writers: no; "), eye[0])
+        self.assertEqual(len(eye), 3, eye)
+        self.assertTrue(eye[0].startswith("Q2 Two writers: no; "), eye[0])
         self.assertLess(eye[0].index("a lock"), eye[0].index("a queue"))
+        self.assertEqual(eye[1], "Q3 Which runner image: no answer yet")
         self.assertEqual(eye[2], "Quality bar: production")
-        (one,) = got["Other"]
+        (one,) = got["Decided"]
         self.assertTrue(one.startswith("One writer: yes; "), one)
+        self.assertTrue(one.endswith(" (Q1)"), one)
         self.assertLess(one.index("admins only"), one.index("no network"))
         self.assertNotIn("commitments", recap)
 
     def test_a_long_answer_is_never_cut_and_an_oversize_recap_says_so(self):
         long = " ".join(["Keep the build cache on the runner's local disk."] * 60)
-        ledger = (
-            "# Interview ledger\n\n## Open-question register\n\n"
-            f"- Q1 | answered | round 1 | Where is the cache? | answer:: accepted: {long}\n"
+        ledger = self.register(
+            f"- Q1 | answered | round 1 | Where is the cache? | answer:: accepted: {long}"
         )
         recap, fits = exporters.confirmation_recap(None, 20000, ledger)
-        self.assertIn(f"- Where is the cache: {long}\n", recap)
+        self.assertIn(f"- Where is the cache: {long} (Q1)\n", recap)
         self.assertNotIn("…", recap)
         self.assertTrue(fits)
         recap, fits = exporters.confirmation_recap(None, 1000, ledger)
         self.assertIn(long, recap)
         self.assertFalse(fits)
 
+    def test_a_ten_decision_recap_is_under_2500_characters(self):
+        rows = [
+            f"- Q{n} | answered | round {1 + n // 4} | Should step {n} of the release "
+            f"pipeline reuse the shared build cache across runner pools? | accepted: yes, "
+            f"step {n} reuses the shared cache, keyed on the lock file hash and the runner "
+            f"image tag, and falls back to a cold fetch when the key misses; topic:: step {n}"
+            for n in range(1, 11)
+        ]
+        recap, fits = exporters.confirmation_recap(None, 20000, self.register(*rows))
+        self.assertTrue(fits)
+        self.assertEqual(len(self.sections(recap)["Decided"]), 10)
+        self.assertLess(len(recap), 2500)
+
+    def test_a_realistic_ledger_recap_is_under_2500_characters(self):
+        text = self.REALISTIC.read_text(encoding="utf-8")
+        recap, _ = exporters.confirmation_recap(
+            None, 20000, text, ledger="interview-checklist.md"
+        )
+        self.assertLess(len(recap), 2500)
+        got = self.sections(recap)
+        self.assertEqual(
+            list(got),
+            ["Needs your eye", "Decided", "Deferred", "Terms and ADRs"],
+        )
+        self.assertEqual(
+            [x.split(":", 1)[0] for x in got["Needs your eye"]],
+            [
+                "Q7 Which team owns the cache dashboard",
+                "Q8 Report the hit rate per pipeline",
+                "Runner disks keep at least 20 GB free; revisit if a runner image grows past that.",
+            ],
+        )
+        self.assertIn(
+            "Self-answered facts: 58, listed in interview-checklist.md", got["Decided"]
+        )
+        self.assertEqual(
+            got["Deferred"],
+            ["Which storage tier holds the shared -> the platform team"],
+        )
+        self.assertEqual(
+            got["Terms and ADRs"],
+            [
+                "warm runner: a runner whose local disk still holds the previous job's cache",
+                "ADRs: none recorded",
+            ],
+        )
+
+    def test_a_state_saved_before_this_shape_shows_no_changed_line_for_an_unchanged_row(
+        self,
+    ):
+        ledger = self.register(
+            "- Q1 | answered | round 1 | Share the cache? | answer:: accepted: share it",
+            "- Q2 | open | round 1 | Which runner image? |",
+            "- Q3 | answered | round 2 | Keep the lock file? | keep it",
+        )
+        saved = {
+            "Q1": "answered: Share the cache? (accepted: share it)",
+            "Q2": "open: Which runner image? ()",
+            "Q3": "answered: Keep the lock file? (keep it)",
+        }
+        recap, _ = exporters.confirmation_recap(None, 20000, ledger, saved)
+        self.assertNotIn("Changed after you first saw it", recap)
+        moved = ledger.replace("Which runner image? |", "Which runner image? | slim")
+        recap, _ = exporters.confirmation_recap(None, 20000, moved, saved)
+        self.assertEqual(
+            self.sections(recap)["Changed after you first saw it"],
+            ["Q2 Which runner image: slim (changed from no answer yet)"],
+        )
+
     def test_a_real_ledger_reads_in_plain_words(self):
         text = SESSION_LEDGER.read_text(encoding="utf-8")
         recap, fits = exporters.confirmation_recap(None, 20000, text)
         self.assertTrue(fits)
-        lines = recap.splitlines()
+        got = self.sections(recap)
         self.assertEqual(
-            [x for x in lines if x.startswith("**")],
-            ["**Needs your eye**", "**Other**", "**Terms and ADRs**"],
+            list(got), ["Needs your eye", "Decided", "Deferred", "Terms and ADRs"]
+        )
+        self.assertEqual(
+            got["Deferred"],
+            ["Layout and template details the sweep -> /planning:design"],
         )
         self.assertNotIn("…", recap)
-        for marker in ("::", "answered", "accepted:", "withdrawn", "arbiter", "Q30"):
+        for marker in (
+            "::",
+            "answered through",
+            "accepted:",
+            "withdrawn",
+            "arbiter",
+            "Q30",
+        ):
             self.assertNotIn(marker, recap)
         rows = {
             f"Q{n}": (title, res)
             for n, _, _, title, res, _ in exporters.parse_register(text)
         }
-        q38_title = rows["Q38"][0].rstrip("?")
-        (q38,) = [x for x in lines if x.startswith(f"- {q38_title}: ")]
-        self.assertIn("/planning:design", q38)
-        q31_title, q31_answer = rows["Q31"]
-        q18_title, q18_answer = rows["Q18"]
-        (q31,) = [x for x in lines if x.startswith(f"- {q31_title.rstrip('?')}: ")]
+        q31_answer = rows["Q31"][1]
+        (q31,) = [x for x in got["Needs your eye"] if x.startswith("Q31 ")]
         self.assertIn(f": {q31_answer}; ", q31)
-        cited = q18_answer.removeprefix("answered through Q31: ")
-        self.assertNotEqual(cited, q18_answer)
+        cited = rows["Q18"][1].removeprefix("answered through Q31: ")
         self.assertGreater(q31.index(cited), q31.index(q31_answer))
-        self.assertNotIn(q18_title.rstrip("?"), recap)
+        self.assertNotIn("Q18", recap)
         self.assertIn(
-            "- Where is the limit set: an account setting with a team default. "
-            "Basis: docs/settings.md:40-52",
-            lines,
+            "Where is the limit set: an account setting with a team default. "
+            "Basis: docs/settings.md:40-52 (Q7)",
+            got["Decided"],
         )
-        self.assertIn(
-            '- Is there a per-section item limit today: No: "no limit on items per '
-            "section except the shared digest's\"",
-            lines,
-        )
-        self.assertIn(
-            "- every other decision: declined: layout rules with no trigger beyond "
-            "the weighed alternative",
-            lines,
-        )
-        said = [x for x in lines if x]
+        for n, (title, _) in rows.items():
+            if len(title.split()) > 6:
+                self.assertNotIn(title.rstrip("?"), recap, n)
+        said = [x for lines in got.values() for x in lines]
         self.assertEqual(len(said), len(set(said)), said)
 
     def test_a_page_answer_since_the_last_recap_is_the_changed_row(self):

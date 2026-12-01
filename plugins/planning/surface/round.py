@@ -2663,7 +2663,9 @@ def cmd_export_ledger(d, a):
         state = last_recap_path(a.ledger) if a.ledger else None
         saved = read_last_recap(state) if state and (a.changed or d is None) else None
         since = saved
-        recap, fits = exporters.confirmation_recap(d, TEXT_CAP, text, since)
+        recap, fits = exporters.confirmation_recap(
+            d, TEXT_CAP, text, since, ledger=a.ledger
+        )
         write_text(a.out, recap)
         print(f"wrote {a.out}")
         if not fits:
@@ -3903,8 +3905,9 @@ def main(argv=None):
         help="write the confirmation gate's recap instead of the ledger. With a data dir (page "
         "lane): one line per live question, withdrawn rows collapsed into one line, long answers "
         "cut to fit the restate cap. Without one (terminal lane, --ledger alone): Needs your eye, "
-        "the rest grouped by topic, Changed after you first saw it, and Terms and ADRs, never "
-        "cut. Exit 1 when the recap exceeds the restate cap. With --ledger it saves its rows "
+        "Decided (one line per answered row, by topic, and one count line each for "
+        "self-answered facts and agent-decided rows), Deferred, Changed after you first saw it, "
+        "and Terms and ADRs, never cut. Exit 1 when the recap exceeds the restate cap. With --ledger it saves its rows "
         "beside the ledger (<ledger stem>.last-recap.json); a refused recap saves nothing",
     )
     s.add_argument(

@@ -5418,16 +5418,17 @@ class TestRecapFromTheLedger(unittest.TestCase):
     saves the rows as the first recap showed them beside the ledger, and lists the rows changed
     since that first recap under Changed after you first saw it.
 
-    ROWS by hand: Q2 has no answer, so it goes under Needs your eye; Q1 and Q3 carry no topic::
-    tag, so they go under Other; withdrawn Q4 is left out."""
+    ROWS by hand: Q2 has no answer, so it goes under Needs your eye; Q1 and Q3 are answered, so
+    they go under Decided, each named by its title (no topic:: tag) and its Q<N>; withdrawn Q4 is
+    left out."""
 
     FULL = [
         "**Needs your eye**",
-        "- Which runner image: no answer yet",
+        "- Q2 Which runner image: no answer yet",
         "",
-        "**Other**",
-        "- Share the cache: share it",
-        "- Keep the lock file: keep it",
+        "**Decided**",
+        "- Share the cache: share it (Q1)",
+        "- Keep the lock file: keep it (Q3)",
     ]
 
     ROWS = [
@@ -5480,6 +5481,18 @@ class TestRecapFromTheLedger(unittest.TestCase):
         self.assertEqual(sorted(rows), ["Q1", "Q2", "Q3", "Q4"])
         self.assertEqual(rows["Q3"], "answered: Keep the lock file? (keep it)")
 
+    def test_the_facts_count_line_names_the_ledger_path(self):
+        self.ledger.write_text(
+            self.ledger.read_text(encoding="utf-8")
+            + "\n## Self-answered facts\n\n"
+            + "- F1 | answered-from-evidence | runner image | slim | ci.md:3\n",
+            encoding="utf-8",
+        )
+        lines, _ = self.recap()
+        self.assertEqual(
+            lines[-1], f"- Self-answered facts: 1, listed in {self.ledger}"
+        )
+
     def test_a_missing_data_dir_reads_the_ledger_alone_too(self):
         lines, _ = self.recap("--dir", str(self.tmp / "no-such-dir"))
         self.assertEqual(lines, self.FULL)
@@ -5496,14 +5509,14 @@ class TestRecapFromTheLedger(unittest.TestCase):
         self.write_ledger(rows)
         want = [
             "**Needs your eye**",
-            "- Cache the test data: no answer yet",
+            "- Q5 Cache the test data: no answer yet",
             "",
-            "**Other**",
-            "- Share the cache: share it",
-            "- Keep the lock file: keep it",
+            "**Decided**",
+            "- Share the cache: share it (Q1)",
+            "- Keep the lock file: keep it (Q3)",
             "",
             "**Changed after you first saw it**",
-            "- Which runner image: the slim image",
+            "- Q2 Which runner image: the slim image (changed from no answer yet)",
         ]
         lines, _ = self.recap("--changed")
         self.assertEqual(lines, want)
