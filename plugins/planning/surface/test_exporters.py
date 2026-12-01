@@ -1964,6 +1964,56 @@ class TestChangedRowsRecap(SessionCase):
         for hidden in ("runner image", "Name the job", "Name the queue", "Q2", "Q3"):
             self.assertNotIn(hidden, recap)
 
+    def test_rows_with_the_same_topic_and_answer_keep_a_line_each(self):
+        ledger = self.register(
+            "- Q1 | answered | round 1 | Cache build output? | accepted: yes; "
+            "topic:: caching",
+            "- Q2 | answered | round 1 | Cache dependencies? | accepted: yes; "
+            "topic:: caching",
+            "- Q3 | open | round 1 | Share the cache? | topic:: sharing",
+            "- Q4 | open | round 1 | Compress cache entries? | topic:: sharing",
+        )
+        got = self.sections(exporters.confirmation_recap(None, 20000, ledger)[0])
+        self.assertEqual(got["Decided"], ["caching: yes (Q1)", "caching: yes (Q2)"])
+        self.assertEqual(
+            got["Needs your eye"],
+            ["Q3 sharing: no answer yet", "Q4 sharing: no answer yet"],
+        )
+
+    def test_a_reopened_agent_decided_row_keeps_its_line_out_of_the_count(self):
+        ledger = self.register(
+            "- Q1 | answered | round 1 | Name the job? | ci; decided-by: agent; "
+            "reopened:: round 2",
+            "- Q2 | answered | round 1 | Name the queue? | builds; decided-by: agent",
+        )
+        recap, _ = exporters.confirmation_recap(None, 20000, ledger)
+        got = self.sections(recap)
+        (eye,) = got["Needs your eye"]
+        self.assertTrue(eye.startswith("Q1 Name the job: ci "), eye)
+        self.assertEqual(got["Decided"], ["Decided by the agent: 1, listed in the ledger"])
+        self.assertNotIn("decided-by", recap)
+        self.assertNotIn("Name the queue", recap)
+
+    def test_a_changed_title_shows_the_first_answer_not_the_old_question(self):
+        ledger = self.register(
+            "- Q1 | answered | round 1 | Share the cache? | accepted: share it",
+            "- Q2 | answered | round 1 | Which runner image for CI? | slim",
+        )
+        saved = {
+            "Q1": "answered: Share the cache? (accepted: share it)",
+            "Q2": "open: Which runner image? ()",
+        }
+        got = self.sections(exporters.confirmation_recap(None, 20000, ledger, saved)[0])
+        self.assertEqual(
+            got["Changed after you first saw it"],
+            ["Q2 Which runner image for CI: slim (changed from no answer yet)"],
+        )
+        saved["Q2"] = "open: Which runner image? (slim"
+        got = self.sections(exporters.confirmation_recap(None, 20000, ledger, saved)[0])
+        self.assertEqual(
+            got["Changed after you first saw it"], ["Q2 Which runner image for CI: slim"]
+        )
+
     def test_adr_outcomes_with_no_record_collapse_to_one_line(self):
         ledger = (
             self.register(

@@ -1277,6 +1277,7 @@ def fact_count(text):
 
 
 DECIDED_BY_AGENT = re.compile(r"(?:^|[;\s])decided-by::? agent\b")
+AGENT_MARK = re.compile(r"[;\s]*\bdecided-by::? agent\b")
 TOPIC_WORDS = 8
 PROVENANCE = re.compile(
     r"\s*\((?:[^()]*\bround [0-9]+\b|accepted with Q[0-9]+)[^()]*\)"
@@ -1308,10 +1309,18 @@ def bare_answer(answer, n=None):
 
 
 def first_seen_answer(saved, r):
-    """The answer in plain words that a saved recap_state line holds for row r."""
+    """The answer in plain words that a saved recap_state line holds for row r: the text after
+    its current title, else, when the title changed, the line's trailing parenthesised group;
+    None when neither can be read, so no question text stands in for the answer."""
     rest = saved.partition(": ")[2]
     head = f"{r['title']} ("
-    was = rest[len(head) : -1] if rest.startswith(head) and rest.endswith(")") else rest
+    if rest.startswith(head) and rest.endswith(")"):
+        was = rest[len(head) : -1]
+    else:
+        tail = re.search(r"\(((?:[^()]|\([^()]*\))*)\)$", rest)
+        if not tail:
+            return None
+        was = tail.group(1)
     return bare_answer(decision_words(was), r["n"]) or NO_ANSWER
 
 
@@ -1320,15 +1329,17 @@ def plain_recap(text, since=None, ledger=None):
     Needs your eye (open, blocked, hedged, reopened and user-reserved deferred rows, unconfirmed
     commitments, then the ledger's `## Captured assumptions`), Decided (`<topic>: <answer>
     (Q<N>)` per other answered row, then one count line each for self-answered facts and
-    `decided-by: agent` rows, naming `ledger`), Deferred (`<topic> -> <arbiter>`), Changed after
-    you first saw it, and Terms and ADRs. A row's topic is its `topic::` tag, else title_words
-    of its title; no line holds its question text, and bare_answer drops each answer's
-    provenance and quotes. A commitment part (`(part of Q<N>)`) and
-    a row whose answer opens by citing Q<N> (`answered through Q<N>: ...`) join Q<N>'s line,
-    withdrawn rows are left out, and no answer is cut. With `since` (first_recap_state's saved
-    rows) a line holding a row whose recap_state differs from its saved one moves to Changed
-    after you first saw it, as `Q<N> <topic>: <now> (changed from <was>)`; each line appears in
-    one part only."""
+    `decided-by: agent` rows, naming `ledger`; an agent-decided row that is reopened, hedged,
+    holds an unconfirmed commitment or changed since the first recap keeps its own line),
+    Deferred (`<topic> -> <arbiter>`), Changed after you first saw it, and Terms and ADRs. A
+    row's topic is its `topic::` tag, else title_words of its title; no line holds its question
+    text, and bare_answer drops each answer's provenance and quotes. A commitment part
+    (`(part of Q<N>)`) and a row whose answer opens by citing Q<N> (`answered through Q<N>:
+    ...`) join Q<N>'s line, withdrawn rows are left out, and no answer is cut. With `since`
+    (first_recap_state's saved rows) a line holding a row whose recap_state differs from its
+    saved one moves to Changed after you first saw it, as `Q<N> <topic>: <now> (changed from
+    <was>)`, the clause left out when the saved line cannot be read. Each line appears in one
+    part only, and two rows with the same topic and answer keep a line each."""
     rows = recap_rows(None, text)
     by_n = {r["n"]: r for r in rows if r["status"] != "withdrawn"}
     was = {}
@@ -1336,10 +1347,28 @@ def plain_recap(text, since=None, ledger=None):
         was[n] = bare_answer(decision_words(row_tags(before)[0].strip()), n)
     state = recap_state(rows)
     since = since or {}
+
+    def flagged(r):
+        """Whether row r needs your eye or changed since the first recap; an agent-decided
+        row joins the count line only when neither holds."""
+        body, tags = row_tags(r["resolution"])
+        body = split_lead(body)[1]
+        return bool(
+            "reopened" in tags
+            or r["n"] in was
+            or body.startswith(("hedged: ", "answer:: hedged: "))
+            or plain_answer(r, body)[1]
+            or (r["n"] in since and since[r["n"]] != state[r["n"]])
+        )
+
     agent = 0
     lines = {}
     for r in by_n.values():
-        if r["status"] == "answered" and DECIDED_BY_AGENT.search(r["resolution"]):
+        if (
+            r["status"] == "answered"
+            and DECIDED_BY_AGENT.search(r["resolution"])
+            and not flagged(r)
+        ):
             agent += 1
             continue
         lines[r["n"]] = {"n": r["n"], "parts": [], "topic": "", "eye": False}
@@ -1357,7 +1386,7 @@ def plain_recap(text, since=None, ledger=None):
         answer, unconfirmed = plain_answer(
             r, body[cited.end() :] if cited and not own else body
         )
-        answer = bare_answer(answer, key)
+        answer = bare_answer(AGENT_MARK.sub("", answer), key)
         unsettled = r["status"] in (*UNSETTLED, "discussing")
         reopened = "reopened" in tags or r["n"] in was
         if reopened:
@@ -1392,14 +1421,6 @@ def plain_recap(text, since=None, ledger=None):
         line["changed"] |= moved
         if moved and own:
             line["was"] = first_seen_answer(since[r["n"]], r)
-    seen = set()
-
-    def fresh(said):
-        if said in seen:
-            return False
-        seen.add(said)
-        return True
-
     shown = []
     for x in (x for x in lines.values() if x["topic"]):
         said = "; ".join(p for p in x["parts"] if p)
@@ -1408,13 +1429,9 @@ def plain_recap(text, since=None, ledger=None):
     changed = [
         f"{x['n']} {x['said']}" + (f" (changed from {x['was']})" if x["was"] else "")
         for x in shown
-        if x["changed"] and fresh(x["said"])
+        if x["changed"]
     ]
-    eye = [
-        f"{x['n']} {x['said']}"
-        for x in shown
-        if x["eye"] and not x["changed"] and fresh(x["said"])
-    ]
+    eye = [f"{x['n']} {x['said']}" for x in shown if x["eye"] and not x["changed"]]
     eye += [
         x[2:] if x.startswith("- ") else x
         for x in section_body(text, "captured assumptions")
@@ -1422,12 +1439,12 @@ def plain_recap(text, since=None, ledger=None):
     deferred = [
         f"{x['topic']} -> {x['arbiter']}"
         for x in shown
-        if x["arbiter"] and not (x["eye"] or x["changed"]) and fresh(x["said"])
+        if x["arbiter"] and not (x["eye"] or x["changed"])
     ]
     decided = [
         f"{x['said']} ({x['n']})"
         for x in shown
-        if not (x["eye"] or x["changed"] or x["arbiter"]) and fresh(x["said"])
+        if not (x["eye"] or x["changed"] or x["arbiter"])
     ]
     where = ledger or "the ledger"
     facts = fact_count(text)
