@@ -26,12 +26,12 @@
     "question_detail": {
       "type": "string",
       "title": "Interview question detail",
-      "description": "How much of each question /planning:interview prints: standard (default; hides Origin, Basis, Checked against and the source quote), full (the whole block) or minimal (answer lines and an alternatives count). The round file keeps the full block; a session request or planning.yaml overrides it.",
+      "description": "How much of each question /planning:interview prints: standard (default; hides Origin, Basis, Checked against and the source quote), full (the whole block) or lightning (condensed entries, up to 8 a round in one message). The round file keeps the full block.",
       "default": "standard",
       "options": [
         "full",
         "standard",
-        "minimal"
+        "lightning"
       ]
     },
     "ask_when": {
@@ -42,16 +42,6 @@
       "options": [
         "decision",
         "stop-list"
-      ]
-    },
-    "interview_style": {
-      "type": "string",
-      "title": "Interview style",
-      "description": "How /planning:interview prints its rounds: standard (default, the full question layout) or lightning (each question as a condensed entry, major questions tagged, every gate kept). Saying \"lightning\" or \"stop lightning\" in a session overrides it; a repository's planning.yaml overrides this value.",
-      "default": "standard",
-      "options": [
-        "standard",
-        "lightning"
       ]
     },
     "questions_per_round": {
