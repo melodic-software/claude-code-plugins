@@ -18,18 +18,35 @@ const median = (values) => {
 
 const seconds = (run) => (Date.parse(run.updated_at) - Date.parse(run.run_started_at)) / 1000;
 
-export function healthOf(workflow, { total_count: total, workflow_runs: runs }) {
-  const row = { name: workflow.name, path: workflow.path, total_count: total, sample: runs.length };
-  if (runs.length === 0) return { ...row, gap: `no completed runs in the last ${WINDOW_DAYS} days` };
+const countBy = (runs, key) => {
+  const counts = {};
+  for (const run of runs) counts[run[key]] = (counts[run[key]] ?? 0) + 1;
+  return counts;
+};
+
+function statsOf(runs) {
   const byCreated = [...runs].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   const half = Math.floor(byCreated.length / 2);
   return {
-    ...row,
+    sample: runs.length,
     window_used: `${byCreated[0].created_at}..${byCreated.at(-1).created_at}`,
     failure_ratio: runs.filter((run) => run.conclusion === "failure").length / runs.length,
+    conclusions: countBy(runs, "conclusion"),
     median_seconds: median(runs.map(seconds)),
     trend: half === 0 ? null : { older_median_seconds: median(byCreated.slice(0, half).map(seconds)), newer_median_seconds: median(byCreated.slice(-half).map(seconds)) },
     retried: runs.filter((run) => run.run_attempt > 1).length,
+  };
+}
+
+export function healthOf(workflow, { total_count: total, workflow_runs: runs }) {
+  const row = { name: workflow.name, path: workflow.path, total_count: total, sample: runs.length };
+  if (runs.length === 0) return { ...row, gap: `no completed runs in the last ${WINDOW_DAYS} days` };
+  const byEvent = Object.groupBy(runs, (run) => run.event);
+  return {
+    ...row,
+    ...statsOf(runs),
+    deliberate_stops: "unknown",
+    by_event: Object.fromEntries(Object.keys(byEvent).sort().map((event) => [event, statsOf(byEvent[event])])),
   };
 }
 
@@ -44,7 +61,7 @@ export async function readHealth({ call, repository, now }) {
     rows.push(healthOf(workflow, runs));
   }
   return {
-    coverage: `sample: per workflow, its newest ${PER_PAGE} completed runs created since ${since}; window_used is the span of that sample, total_count the runs the window holds`,
+    coverage: `sample: per workflow, its newest ${PER_PAGE} completed runs created since ${since}; window_used is the span of that sample, total_count the runs the window holds; by_event splits the sample by each run's event; deliberate_stops is unknown, since a run's listing carries its conclusion and not the step that ended it, so a by-design stop counts as a failure`,
     generated_at: new Date(now).toISOString(),
     since,
     workflows: rows,
