@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.20.0] - 2026-12-01
+
+### Added
+
+- The `session-end-release-claims` hook releases, at `SessionEnd`, every worktree lock whose reason names the ending session (`worktree-claim.sh release`, which unlocks only this session's own claim). A claim no longer outlives its session, so cleanup of a merged, clean worktree no longer needs a hand-run `git worktree unlock`. It scans the session's working repository and every repository with a worktree under a configured worktree root. A session that crashes or is killed fires no `SessionEnd`; the reaper's stale-lock proof still covers those.
+
 ## [17.19.1] - 2026-12-01
 
 ### Changed
