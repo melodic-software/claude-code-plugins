@@ -31,7 +31,7 @@ Not an envelope field, so no `schema_version` change (README "Versioning").
   several installs keep one, and skips the event when none is found. `@harness-ops` stays valid as an
   alias of it and resolves to the same launcher; a launcher in a harness-ops data directory is never
   run. The reference sink, its options and its records are session-telemetry's
-  ([session-telemetry data](../session-telemetry-data/README.md)).
+  (session-telemetry data, removed with the plugin).
 - Producers: `hook::emit_telemetry` in `lib/hook-utils.sh` and context-usage's mod.
 
 ## Data schemas, envelope unchanged at 1.1 - 2026-11-10
