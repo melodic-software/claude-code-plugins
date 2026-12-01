@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkWriteStatement } from '../src/statement.mjs';
+import { checkWriteStatement } from '../../../src/features/write/statement.mjs';
 
 const accepts = (sql, terminated = false) => assert.deepEqual(checkWriteStatement(sql), { ok: true, terminated }, sql);
 const refuses = (sql, reason) => {

@@ -115,15 +115,15 @@ sends; a **heuristic** holds only until the agent's SQL undoes or evades it.
 | Control | Label | In this release |
 |---|---|---|
 | Read-only principal (a login or Entra identity with read grants only) | guarantee | You create it |
-| Request timeout | guarantee | `src/executor.mjs` |
-| Streaming row cap with prompt cancel | guarantee | `src/executor.mjs` |
-| Transaction check after each call (`@@TRANCOUNT` above 0 discards the connection) | guarantee | `src/executor.mjs` |
-| Rollback guard before each call (`IF @@TRANCOUNT > 0 ROLLBACK`) | guarantee | `src/executor.mjs` |
-| Discard the connection after a timeout, cancel or error | guarantee | `src/executor.mjs` |
-| `SET XACT_ABORT ON` per call | heuristic | `src/executor.mjs` |
-| Pinned isolation (`READ COMMITTED`) per call | heuristic | `src/executor.mjs` |
-| `SET LOCK_TIMEOUT` per call | heuristic | `src/executor.mjs` |
-| Single-statement reject list | heuristic | `src/statement.mjs` |
+| Request timeout | guarantee | `src/kernel/session/session.mjs` |
+| Streaming row cap with prompt cancel | guarantee | `src/kernel/session/session.mjs` |
+| Transaction check after each call (`@@TRANCOUNT` above 0 discards the connection) | guarantee | `src/kernel/session/session.mjs` |
+| Rollback guard before each call (`IF @@TRANCOUNT > 0 ROLLBACK`) | guarantee | `src/kernel/session/session.mjs` |
+| Discard the connection after a timeout, cancel or error | guarantee | `src/kernel/session/session.mjs` |
+| `SET XACT_ABORT ON` per call | heuristic | `src/kernel/session/session.mjs` |
+| Pinned isolation (`READ COMMITTED`) per call | heuristic | `src/kernel/session/session.mjs` |
+| `SET LOCK_TIMEOUT` per call | heuristic | `src/kernel/session/session.mjs` |
+| Single-statement reject list | heuristic | `src/features/read/statement.mjs` |
 
 ### The executor
 
@@ -253,6 +253,13 @@ it through a fake `tedious` connection.
 ```bash
 npm test --prefix plugins/sql-server
 ```
+
+The source keeps one layout, which `scripts/check-boundaries.mjs` checks as part of the tests:
+`src/main.mjs` is the only module that picks adapters (`src/adapters/<port>/<kind>.mjs`) and
+combines the feature slices (`src/features/read`, `write`, `discovery`, each owning its tools, SQL
+and statement rules); a slice imports only itself and `src/kernel` (config, policy, session and
+the port definitions); the kernel imports no slice; and the config, policy and statement modules
+reach no Node.js built-in, package or adapter.
 
 ### Integration test
 

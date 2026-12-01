@@ -6,11 +6,14 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ConfigError, loadConfig } from '../src/config.mjs';
-import { main } from '../src/main.mjs';
-import { UsageError, bindRegistration, parseRegistrationArgs } from '../src/registration.mjs';
-import { ERROR_CODES, LEGACY_PROTOCOL_VERSION, PROTOCOL_VERSION, createServer, serveStdio } from '../src/server.mjs';
-import { REQUIRES_USER_INTERACTION, WRITE_NOT_OPTED_IN } from '../src/tools.mjs';
+import { loadConfig } from '../../src/adapters/config/file.mjs';
+import { ConfigError } from '../../src/kernel/config/model.mjs';
+import { bindRegistration } from '../../src/kernel/config/registration.mjs';
+import { WRITE_NOT_OPTED_IN } from '../../src/kernel/policy/refusals.mjs';
+import { REQUIRES_USER_INTERACTION } from '../../src/kernel/policy/tool-registry.mjs';
+import { createServer, main } from '../../src/main.mjs';
+import { UsageError, parseRegistrationArgs } from '../../src/mcp/launch-args.mjs';
+import { ERROR_CODES, LEGACY_PROTOCOL_VERSION, PROTOCOL_VERSION, serveStdio } from '../../src/mcp/server.mjs';
 
 const FIXED_TOOLS = ['query', 'list_objects', 'describe_object', 'preview_write', 'write'];
 const DATABASES = ['app', 'reporting'];
@@ -371,7 +374,7 @@ describe('serveStdio', () => {
 });
 
 describe('the registration', () => {
-  const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+  const fixture = (name) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
   const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-project-'));
   after(() => rmSync(projectDir, { recursive: true, force: true }));
 

@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline';
-import { TOOLS, TOOL_NAMES, ToolInputError, callTool } from './tools.mjs';
+import { ToolInputError } from '../kernel/policy/refusals.mjs';
 
 export const PROTOCOL_VERSION = '2026-07-28';
 export const LEGACY_PROTOCOL_VERSION = '2025-11-25';
@@ -45,13 +45,14 @@ const toolError = (message) => ({ content: [{ type: 'text', text: message }], is
 
 /**
  * @param {object} options
+ * @param {ReturnType<typeof import('../kernel/policy/tool-registry.mjs').createToolRegistry>} options.registry
  * @param {readonly string[]} options.databases The registration's allow-list; the first is the default.
- * @param {import('./tools.mjs').Executor} options.executor
- * @param {import('./tools.mjs').Executor} [options.writeExecutor] The write principal's executor; only a registration that opted in to writes has one.
+ * @param {import('../kernel/policy/tool-registry.mjs').Executor} options.executor
+ * @param {import('../kernel/policy/tool-registry.mjs').Executor} [options.writeExecutor] The write principal's executor; only a registration that opted in to writes has one.
  * @param {{ name: string, version: string }} [options.serverInfo]
  * @param {(line: string) => void} [options.log] Where an unexpected error is reported; never stdout.
  */
-export function createServer({ databases, executor, writeExecutor, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {} }) {
+export function createServer({ registry, databases, executor, writeExecutor, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {} }) {
   const binding = { databases: Object.freeze([...databases]), executor, writeExecutor };
 
   async function dispatch(method, params) {
@@ -86,14 +87,14 @@ export function createServer({ databases, executor, writeExecutor, serverInfo = 
       case 'ping':
         return complete({});
       case 'tools/list':
-        return complete({ tools: TOOLS });
+        return complete({ tools: registry.tools });
       case 'tools/call': {
         const { name } = params;
-        if (!TOOL_NAMES.includes(name)) {
+        if (!registry.has(name)) {
           throw new RpcError(ERROR_CODES.invalidParams, `Unknown tool: ${String(name)}`);
         }
         try {
-          return complete(toolResult(await callTool(binding, name, params.arguments)));
+          return complete(toolResult(await registry.call(binding, name, params.arguments)));
         } catch (error) {
           if (error instanceof ToolInputError) return complete(toolError(error.message));
           return complete(toolError(`the ${name} call failed: ${error instanceof Error ? error.message : String(error)}`));

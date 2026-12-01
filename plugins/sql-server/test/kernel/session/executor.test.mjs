@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { describe, it } from 'node:test';
-import { APP_NAME, TRANCOUNT_CHECK, createTediousExecutor, writeBatch } from '../src/executor.mjs';
+import { writeBatch } from '../../../src/features/write/tools.mjs';
+import { APP_NAME, TRANCOUNT_CHECK } from '../../../src/kernel/session/session.mjs';
+import { createTediousExecutor } from '../../../src/main.mjs';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

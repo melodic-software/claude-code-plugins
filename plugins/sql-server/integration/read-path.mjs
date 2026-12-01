@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { APP_NAME } from '../src/executor.mjs';
-import { checkStatement } from '../src/statement.mjs';
-import { REQUIRES_USER_INTERACTION, WRITE_NOT_OPTED_IN } from '../src/tools.mjs';
+import { checkStatement } from '../src/features/read/statement.mjs';
+import { WRITE_NOT_OPTED_IN } from '../src/kernel/policy/refusals.mjs';
+import { REQUIRES_USER_INTERACTION } from '../src/kernel/policy/tool-registry.mjs';
+import { APP_NAME } from '../src/kernel/session/session.mjs';
 import { OUT_OF_SCOPE_REFUSAL, fingerprintQuery, fixtureBatches, parseTarget } from './target.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));

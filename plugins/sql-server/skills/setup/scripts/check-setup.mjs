@@ -2,8 +2,9 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { ConfigError, loadConfig } from '../../../src/config.mjs';
-import { bindRegistration } from '../../../src/registration.mjs';
+import { loadConfig } from '../../../src/adapters/config/file.mjs';
+import { ConfigError } from '../../../src/kernel/config/model.mjs';
+import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const USAGE = 'usage: check-setup.mjs --config <path> [--environment <name>] [--data-dir <dir>]';

@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { APP_NAME, DEFAULT_LIMITS, IDLE_TIMEOUT_MS, POOL_MAX, createTediousExecutor } from '../src/executor.mjs';
+import { DEFAULT_LIMITS, IDLE_TIMEOUT_MS, POOL_MAX } from '../src/kernel/config/defaults.mjs';
+import { APP_NAME } from '../src/kernel/session/session.mjs';
+import { createTediousExecutor } from '../src/main.mjs';
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = fileURLToPath(import.meta.url);

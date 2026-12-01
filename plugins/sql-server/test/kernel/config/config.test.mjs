@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ConfigError, loadConfig } from '../src/config.mjs';
-import { compileSchema } from '../src/schema-validate.mjs';
+import { loadConfig } from '../../../src/adapters/config/file.mjs';
+import { ConfigError } from '../../../src/kernel/config/model.mjs';
+import { compileSchema } from '../../../src/kernel/config/schema-validate.mjs';
 
-const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+const fixture = (name) => fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url));
 const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-project-'));
 after(() => rmSync(projectDir, { recursive: true, force: true }));
 
