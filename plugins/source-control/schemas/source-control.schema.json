@@ -291,6 +291,13 @@
       "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
       "description": "First segments beyond the Conventional Commits types that a conventional-commits branch keeps as its type, such as claude, codex or dependabot, written as listed. One lowercase segment each; an invalid entry is skipped."
     },
+    "worktree_regenerable_folders": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$" },
+      "description": "Folder names, matched at any depth, whose files never hold a worktree in the daily worktree reap, beyond the plugin's generic regenerable and build-output names. Read from the default branch. An entry with any other character, or . or .., is skipped."
+    },
     "pre_ready": {
       "type": "array",
       "maxItems": 6,

@@ -1,103 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REAP="$SCRIPT_DIR/worktree-reap.sh"
-
-FAILED=0
-# shellcheck disable=SC2034
-CASE_NUM=0
-# shellcheck source=test-helpers.sh
-source "$SCRIPT_DIR/test-helpers.sh"
-
-is_windows=false
-case "$(uname -s 2>/dev/null || true)" in
-  MINGW* | MSYS* | CYGWIN*)
-    is_windows=true
-    export MSYS="winsymlinks:nativestrict${MSYS:+ $MSYS}"
-    ;;
-  *) ;;
-esac
-
-command -v git >/dev/null 2>&1 || skip_suite "git not available"
-command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
-
-TEST_TMPDIR="$(mktemp -d)"
-trap 'rm -rf "$TEST_TMPDIR"' EXIT
-export XDG_STATE_HOME="$TEST_TMPDIR/state"
-RUNS="$XDG_STATE_HOME/worktree-reap/runs"
-
-OLD_TS=1700000000
-NOW_TS=$((OLD_TS + 72 * 3600))
-
-latest_run() { find "$RUNS" -maxdepth 1 -type f -name '*.jsonl' 2>/dev/null | sort | tail -n 1; }
-row() {
-  jq -rs --arg p "${2#/}" '.[] | select(.type == "worktree" and (.path | endswith("/" + $p)))
-    | "\(.verdict) \(.reason) \(.outcome)"' "$1"
-}
-wt_lines() { jq -s '[.[] | select(.type == "worktree")] | length' "$1"; }
-lock_fd8() {
-  if command -v flock >/dev/null 2>&1; then
-    flock -n 8
-  else
-    perl -MFcntl=:flock -e 'open(my $fh, ">&=", 8) or exit 2; flock($fh, LOCK_EX | LOCK_NB) or exit 1'
-  fi
-}
-
-assert_dir_exists() {
-  local label="$1" path="$2"
-  if [[ -d "$path" ]]; then
-    pass "$label"
-  else
-    _fail_with "$label" "expected directory $path"
-  fi
-}
-
-assert_dir_absent() {
-  local label="$1" path="$2"
-  if [[ ! -e "$path" ]]; then
-    pass "$label"
-  else
-    _fail_with "$label" "expected absent, found $path"
-  fi
-}
-
-mkrepo_with_origin() {
-  local origin work
-  origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")"
-  work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")"
-  {
-    git init -q --bare -b main "$origin"
-    git init -q -b main "$work"
-    git -C "$work" config user.email t@t.t
-    git -C "$work" config user.name t
-    git -C "$work" config commit.gpgsign false
-    printf 'seed\n' >"$work/README.md"
-    git -C "$work" add README.md
-    GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
-      git -C "$work" commit -qm init
-    git -C "$work" remote add origin "$origin"
-    git -C "$work" push -q -u origin main
-    git -C "$work" remote set-head origin main
-  } >/dev/null 2>&1
-  printf '%s\t%s' "$work" "$origin"
-}
-
-commit_at() {
-  local dir="$1" file="$2" content="$3" msg="$4" ts="$5"
-  printf '%s\n' "$content" >"$dir/$file"
-  git -C "$dir" add "$file" >/dev/null 2>&1
-  GIT_AUTHOR_DATE="@$ts +0000" GIT_COMMITTER_DATE="@$ts +0000" \
-    git -C "$dir" commit -qm "$msg" >/dev/null 2>&1
-}
-
-PROC_OK="$TEST_TMPDIR/proc-ok"
-mkdir -p "$PROC_OK/9999/fd"
-ln -s /tmp "$PROC_OK/9999/cwd"
-
-CFG="$TEST_TMPDIR/claude-cfg"
-mkdir -p "$CFG/projects/-proj" "$CFG/sessions" "$CFG/plugins"
-HOST_NAME="reaphost"
+# shellcheck source=worktree-reap-test-fixtures.sh
+source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
 make_lock_reason() {
   HOSTNAME="$HOST_NAME" bash -c 'source "$1"; worktree_lock_reason worktree-create.sh "$2"' \
     _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$1"
@@ -439,17 +345,12 @@ assert_exit "directory .worktreeinclude guard exits 0" 0 "$?"
 assert_contains "directory .worktreeinclude keeps as carried-unreadable" "$OUT_CARRY" "carried-unreadable=1"
 assert_dir_exists "worktree with directory .worktreeinclude stays on disk" "$ROOT_CARRY/wt-carry-dir"
 
-run_reap() {
-  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --no-log --no-pr-proof "$@" >/dev/null 2>&1
-  latest_run
-}
-
 assert_eq "record: dry run writes one line per examined worktree (8)" "8" "$(wt_lines "$RUN_DRY")"
 assert_eq "record: dry run records 4 would-remove outcomes" "4" \
   "$(jq -s '[.[] | select(.outcome == "would-remove")] | length' "$RUN_DRY")"
 assert_eq "record: a carried worktree with no manifest is review" "review no-manifest kept" "$(row "$RUN_DRY" /wt-carried)"
+assert_eq "record: a no-manifest row records its held-file age" "number" \
+  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-carried"))) | .facts["worktree-held-files"].held_age_days | tonumber | type' "$RUN_DRY")"
 assert_eq "record: workspace-down records the repo's worktree" "keep workspace-down kept" "$(row "$RUN_DOWN" /wt-down)"
 assert_eq "record: a failed remove records its outcome" "remove landed remove-failed" "$(row "$RUN_ROLL" /wt-roll)"
 assert_eq "record: the run line closes the file" "run" "$(tail -n 1 "$RUN_DRY" | jq -r .type)"
@@ -986,85 +887,5 @@ CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_SCRIPTS="$CACHE_SCR
   bash "$REAP" --root "$ROOT_CACHE" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
 assert_eq "cache: a verdict older than 7 days is checked in full" \
   "wt-b=keep dirty full" "$(cache_rows "$(latest_run)" | tr ',' '\n' | grep '^wt-b=')"
-
-IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD <<<"$(mkrepo_with_origin)"
-printf '.work/\nnode_modules/\n__pycache__/\ndist/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
-git -C "$REPO_HOLD" add .gitignore
-GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_HOLD" commit -qm ignore
-git -C "$REPO_HOLD" push -q origin main >/dev/null 2>&1
-printf 'same\n' >"$REPO_HOLD/settings.local"
-OLD_NOTE="$TEST_TMPDIR/old-note.md"
-printf 'old note\n' >"$OLD_NOTE"
-touch -d "@$OLD_TS" "$OLD_NOTE"
-ROOT_HOLD="$TEST_TMPDIR/root-hold"
-mkdir -p "$ROOT_HOLD"
-hold_wt() {
-  local n="$1" wt="$ROOT_HOLD/wt-$1"
-  git -C "$REPO_HOLD" worktree add -q -b "feat/hold-$n" "$wt" origin/main >/dev/null 2>&1
-  commit_at "$wt" "$n.txt" "$n" "$n" "$OLD_TS"
-  {
-    git -C "$wt" push -q -u origin "feat/hold-$n"
-    git -C "$wt" push -q origin "HEAD:refs/heads/keep-hold-$n"
-    git -C "$REPO_HOLD" push -q origin --delete "feat/hold-$n"
-  } >/dev/null 2>&1
-  touch -d "@$OLD_TS" "$wt/.git"
-}
-for n in plan cp regen same unread recheck; do hold_wt "$n"; done
-mkdir -p "$ROOT_HOLD/wt-plan/.work" "$ROOT_HOLD/wt-cp/.work" "$ROOT_HOLD/wt-regen/node_modules/x" \
-  "$ROOT_HOLD/wt-regen/pkg/__pycache__" "$ROOT_HOLD/wt-regen/dist" "$ROOT_HOLD/wt-regen/.claude" "$ROOT_HOLD/wt-recheck/.work"
-printf 'plan\n' >"$ROOT_HOLD/wt-plan/.work/PLAN.md"
-cp -p "$OLD_NOTE" "$ROOT_HOLD/wt-cp/.work/note.md"
-printf 'dep\n' >"$ROOT_HOLD/wt-regen/node_modules/x/index.js"
-printf 'pyc\n' >"$ROOT_HOLD/wt-regen/pkg/__pycache__/m.pyc"
-printf 'bundle\n' >"$ROOT_HOLD/wt-regen/dist/app.js"
-printf '{"permissions":{"allow":["Bash(ls)"]}}\n' >"$ROOT_HOLD/wt-regen/.claude/settings.local.json"
-printf 'same\n' >"$ROOT_HOLD/wt-same/settings.local"
-
-HELD="$SCRIPT_DIR/worktree-held-files.sh"
-assert_eq "held files: a plan written after creation is listed" ".work/PLAN.md" "$(bash "$HELD" "$ROOT_HOLD/wt-plan")"
-held_rc=0
-bash "$HELD" "$ROOT_HOLD/wt-regen" >/dev/null 2>&1 || held_rc=$?
-assert_eq "held files: regenerable folders hold nothing" "0" "$held_rc"
-held_rc=0
-bash "$HELD" "$REPO_HOLD" >/dev/null 2>&1 || held_rc=$?
-assert_eq "held files: a main checkout is a usage error" "2" "$held_rc"
-
-HOLD_SCRIPTS="$TEST_TMPDIR/hold-scripts"
-HOLD_COUNT="$TEST_TMPDIR/hold-count"
-mkdir -p "$HOLD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$HOLD_SCRIPTS/lib/"
-cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/landed-work.sh" \
-  "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$HOLD_SCRIPTS/"
-cat >"$HOLD_SCRIPTS/worktree-held-files.sh" <<EOF
-#!/usr/bin/env bash
-case "\$1" in
-  */wt-unread) printf 'no birth time\n' >&2; exit 3 ;;
-  */wt-recheck)
-    printf x >>"$HOLD_COUNT"
-    [[ "\$(wc -c <"$HOLD_COUNT")" -le 1 ]] && exit 0
-    printf '.work/late.md\n'; exit 1 ;;
-esac
-exec bash "$SCRIPT_DIR/worktree-held-files.sh" "\$@"
-EOF
-
-: >"$HOLD_COUNT"
-RUN_HOLD="$(WORKTREE_REAP_SCRIPTS="$HOLD_SCRIPTS" run_reap --root "$ROOT_HOLD" --dry-run --no-cache)"
-assert_eq "hold: a plan written after creation sends the worktree to review" \
-  "review held-files kept" "$(row "$RUN_HOLD" /wt-plan)"
-assert_eq "hold: a file copied in with cp -p (old mtime) still holds the worktree" \
-  "review held-files kept" "$(row "$RUN_HOLD" /wt-cp)"
-assert_eq "hold: regenerable and build-output folders and settings.local.json do not hold the worktree" \
-  "remove landed would-remove" "$(row "$RUN_HOLD" /wt-regen)"
-assert_eq "hold: a file identical to the main checkout's does not hold the worktree" \
-  "remove landed would-remove" "$(row "$RUN_HOLD" /wt-same)"
-assert_eq "hold: an unreadable creation time sends the worktree to review" \
-  "review held-files-unreadable kept" "$(row "$RUN_HOLD" /wt-unread)"
-
-: >"$HOLD_COUNT"
-RUN_HOLD2="$(WORKTREE_REAP_SCRIPTS="$HOLD_SCRIPTS" run_reap --root "$ROOT_HOLD" --no-cache)"
-assert_eq "hold: a file written between the check and the removal keeps the worktree" \
-  "review held-files kept" "$(row "$RUN_HOLD2" /wt-recheck)"
-assert_dir_exists "hold: the rechecked worktree stays on disk" "$ROOT_HOLD/wt-recheck"
-assert_dir_exists "hold: a held worktree stays on disk" "$ROOT_HOLD/wt-plan"
 
 [[ $FAILED -eq 0 ]] || exit 1

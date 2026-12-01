@@ -5,7 +5,7 @@ PROG=${0##*/}
 
 usage() {
   cat >&2 <<EOF
-Usage: $PROG <worktree> [--main-root DIR] [--regenerable NAME]...
+Usage: $PROG <worktree> [--main-root DIR] [--regenerable NAME]... [--newest-ctime]
 
 Lists the worktree's held files, one path per line relative to the worktree:
 untracked or ignored files whose status-change time (ctime) is at or after the
@@ -19,7 +19,10 @@ ctime, not mtime: cp -p, rsync -a and tar keep a source's mtime, and none of
 them can set ctime.
 
 Regenerable folders, skipped at any depth: $(printf '%s ' "${DEFAULT_REGENERABLE[@]}")
---regenerable NAME adds a folder name (repeatable).
+--regenerable NAME adds a folder name (repeatable): letters, digits, '.', '_'
+and '-' only, not '.' or '..'.
+--newest-ctime ends a non-empty list with '# newest-ctime <epoch>', the newest
+held file's ctime.
 
 Exit status:
   0  no held file
@@ -41,7 +44,7 @@ die() {
   exit "${2:-3}"
 }
 
-wt="" main_root=""
+wt="" main_root="" newest_flag=false
 regenerable=("${DEFAULT_REGENERABLE[@]}")
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -51,9 +54,13 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --regenerable)
-      [[ $# -ge 2 && -n "$2" && "$2" != */* ]] || usage
+      [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9._-]+$ && "$2" != . && "$2" != .. ]] || usage
       regenerable+=("$2")
       shift 2
+      ;;
+    --newest-ctime)
+      newest_flag=true
+      shift
       ;;
     -h | --help) usage ;;
     -*) usage ;;
@@ -103,7 +110,7 @@ git -C "$wt" ls-files -o -z "${excl[@]}" >"$list" 2>/dev/null || die "git ls-fil
 (cd -- "$wt" && xargs -0 -r stat --printf '%Z\t%n\0' -- <"$list" >"$stats" 2>/dev/null) ||
   die "stat failed under $wt"
 
-held=0
+held=0 newest=0
 while IFS= read -r -d '' line; do
   ct="${line%%$'\t'*}"
   rel="${line#*$'\t'}"
@@ -115,5 +122,7 @@ while IFS= read -r -d '' line; do
   fi
   printf '%s\n' "$rel"
   held=1
+  ((ct > newest)) && newest=$ct
 done <"$stats"
+if $newest_flag && ((held)); then printf '# newest-ctime %s\n' "$newest"; fi
 exit "$held"
