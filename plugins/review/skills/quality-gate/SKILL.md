@@ -1,6 +1,6 @@
 ---
-description: "Single-lens review checkpoint (self, code, code-design, architecture, security, spec, close-out, downstream, pr, criteria, slice, restatement), delegated reviewer. Use when: 'review this', 'self-review', 'quality gate', written change matches spec/issue/plan, shipped container close-out review, what could break/blast radius, after implementation."
-argument-hint: "[self|code|code-design|architecture|security|spec|close-out|downstream|pr|criteria|slice…]"
+description: "When bundled code-review or security-review resolves in this session, self/code/security modes run it first. Single-lens review checkpoint (self, code, code-design, architecture, security, spec, close-out, downstream, pr, criteria, slice, restatement), delegated reviewer. Use when: 'review this', 'self-review', 'quality gate', written change matches spec/issue/plan, shipped container close-out review, what could break/blast radius, after implementation."
+argument-hint: "[self|code|code-design|architecture|security|spec|close-out|downstream|pr|criteria|slice…] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(git branch --show-current)", "Bash(git status --porcelain | head -20)", "Bash(git rev-parse:*)", "Bash(git merge-base:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git ls-files --others --exclude-standard)", "Bash(git ls-remote --symref origin)", "Bash(git ls-remote --symref origin:*)", "Bash(git fetch origin)", "Bash(git fetch origin:*)", "Bash(git remote get-url:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs\" --check:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/loosened-check-settings.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs --check:*)"]
@@ -10,7 +10,7 @@ metadata:
   summary: Single-lens review checkpoint routed to the matching reviewer
 ---
 
-**Arguments.** `[self|code|code-design|architecture|security|spec|close-out|downstream|pr|criteria|slice…]`; the full set ends `slice|restatement]`. `spec` takes `[--spec <path|id>]`, `close-out` takes `[--container <id>] [--dry-run]`, and `slice` takes `<name>`. Every mode also takes the phase-boundary inputs `[--worktree <path>] [--base <sha>] [--quality-bar <prototype|internal|production>] [--report-only]` ("Shared inputs").
+**Arguments.** `[self|code|code-design|architecture|security|spec|close-out|downstream|pr|criteria|slice…]`; the full set ends `slice|restatement]`. `spec` takes `[--spec <path|id>]`, `close-out` takes `[--container <id>] [--dry-run]`, and `slice` takes `<name>`. Every mode also takes the phase-boundary inputs `[--worktree <path>] [--base <sha>] [--quality-bar <prototype|internal|production>] [--report-only]` ("Shared inputs"). `--unattended` says no person drives the run, so no Native step runs.
 
 ## Repository context. Gather first
 
@@ -109,6 +109,56 @@ noise, not a verdict. Two modes add a gate of their own on top of this one: an e
 is an explicitly passed `--container` ref that does not resolve
 ([context/close-out.md](context/close-out.md) "Step 1").
 
+## Native step: code-review (bundled skill)
+
+In `self` and `code` modes, when the bundled `code-review` skill resolves in this session, Step 2
+invokes it as a first pass before the mode's own reviewer runs, then folds its findings into the
+same report. It never replaces that reviewer: the native pass does not ground in `REVIEW.md` or the
+standards index, and this skill's report-only contract and severity vocabulary still apply. One
+call per run, with an explicit effort level (`high`), never `max` or `ultra`, and never `--fix`,
+`--comment` or `--post`. Target: on a clean tree, the revision range `<review diff base>..HEAD`;
+with uncommitted changes, no target, and the result block says the native pass covered the
+skill's default scope. The decisions and their live pointers are in
+[reference/native-surfaces.md](reference/native-surfaces.md).
+
+**Identity check.** The name is in the skill listing; the description is advisory. A description
+that reads as a different surface is a likely user or project shadow: skip with a warning. A name
+listed with no description is invoked with the warning "identity confirmed by name alone".
+
+**Findings.** The native pass may finish in the background; wait for its findings before Step 3.
+Verify each against the diff like any delegated finding, merge duplicates with the reviewer's, and
+mark the survivors `native` in the Category column. A finding the reviewer also raised keeps the
+reviewer's severity.
+
+**Skip report.** When the step does not run, the state names why: `did not resolve in this
+session`, invocation refused (the reason, never retried), identity mismatch, or a phase-boundary
+input (`--worktree`, `--base`, `--report-only`), since those review a diff that is not the
+session's own branch.
+
+**Result block.** The Step 3 report opens with this block, whichever state the step ended in:
+
+```text
+Native step: code-review
+State: ran | did not resolve in this session | invocation refused (<reason>) | identity mismatch | skipped (phase-boundary input | unattended | mode)
+Target: <range> | default scope (uncommitted changes) | none
+Findings kept: <n> of <m>
+```
+
+**`--unattended`:** never invoke `code-review`; the mode's reviewer runs alone, and the result block
+records `State: skipped (unattended)`.
+
+## Native step: security-review (plugin-backed built-in)
+
+In `security` mode, when the plugin-backed `security-review` command resolves in this session,
+Step 2 runs it as a first pass over the session's own branch, then dispatches the
+`security-reviewer` agent as [context/security.md](context/security.md) says and folds both into
+one report. The command takes no target, so the step is skipped under any phase-boundary input.
+The identity check, the findings handling, the skip report and `--unattended` are those of the
+`code-review` step above; the result block reads `Native step: security-review`, with
+`Target: current branch` or `none`. A whole-repository or threat-model-depth scan is not this
+step's job: [context/security.md](context/security.md) "Deep-scan escalation" routes it to
+`/claude-security:claude-security` (if enabled).
+
 ## Step 1: Gather context
 
 1. **What changed?**. The repository context above + the review diff base
@@ -117,7 +167,8 @@ is an explicitly passed `--container` ref that does not resolve
 
 ## Step 2: Execute the review
 
-Follow the selected context file. Two hard rules:
+In `self`, `code` and `security` modes, start the matching Native step above first, then follow the
+selected context file. Two hard rules:
 
 - **Self mode never runs the checklist on the producing thread.** Dispatch a fresh-context read-only subagent; the thread that wrote the code rubber-stamps its own recap.
 - **Delegated modes synthesize, never substitute.** After the delegated reviewer returns, verify each finding against the actual diff (a subagent's report is synthesis, not evidence) before presenting.
@@ -163,6 +214,29 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
 `CLAUDE_PLUGIN_ROOT` to expand it from. Basis: the plugins reference,
 <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
 2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+
+## Boundary, the bundled `code-review` skill and the plugin-backed `security-review` command
+
+Two native Claude Code surfaces review the same change as `code`, `self` and `security` modes:
+
+- **`code-review` (bundled skill)**: a correctness pass over a diff, grounded in `CLAUDE.md`, with
+  flags that edit the working tree or post to a pull request.
+- **`security-review` (plugin-backed built-in)**: a security pass over the session's current
+  branch, with no target argument.
+- **This skill (marketplace plugin).** One lens per run, grounded in the project's standards and
+  `REVIEW.md`, report-only, with verified findings in one severity vocabulary.
+
+**Routing.** When either native surface resolves in this session, the matching Native step runs
+it first and this skill's reviewer still runs. A request for a review with no project grounding
+and no gate report can go to `/code-review` or `/security-review` directly. A whole-repository
+security scan goes to `/claude-security:claude-security` (if enabled).
+
+**Mutation gate.** The step passes no flag that edits or posts, so the gate stays report-only; a
+person who wants `--fix` or `--comment` runs `/code-review` themselves.
+
+**Availability is never assumed.** This section states what to do when a native surface resolves,
+never that it is present. The pointer records live in
+[reference/native-surfaces.md](reference/native-surfaces.md).
 
 ## Next
 
