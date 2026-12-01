@@ -281,18 +281,19 @@ switches environments within one session.
 - **A reload never adds an environment.** A config reload can change an allowed environment's
   values. Reaching a new environment still takes a registration a person makes, so #5940 S5's intent
   holds: the agent cannot widen what it may reach at runtime.
-- **Nine fixed tools.** The list becomes `describe_environments`, `query`, `list_objects`,
+- **Nine fixed tools.** Replacing the 2026-11-01 amendment's five-tool list, the list becomes `describe_environments`, `query`, `list_objects`,
   `describe_object`, `preview_write`, `write`, `script_dry_run`, `script_commit` and
   `apply_config` on every registration. `describe_environments` returns the allow-list with each
   environment's database patterns, read mode, write and script modes and effective limits.
   `tools/list` stays the same across calls and across reloads.
 - **Client-side gating per environment is optional.** A PreToolUse hook receives `tool_input` for
-  MCP tools, so a consumer may gate calls on `tool_input.environment`. Permission rules do not match
-  tool parameters, so they cannot.
+  MCP tools, so a consumer may gate calls on `tool_input.environment`, and a `--disallowedTools`
+  deny can match an MCP tool's top-level parameter by exact value. Either is a consumer choice,
+  never the server's control.
 
 Sources read on 2026-12-01: [Claude Code MCP](https://code.claude.com/docs/en/mcp),
 [Permissions](https://code.claude.com/docs/en/permissions),
-[Hooks: PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
+[Hooks](https://code.claude.com/docs/en/hooks).
 
 ## Amendment B (2026-12-01): read mode per environment
 
@@ -370,7 +371,8 @@ Amends the 2026-11-01 amendment.
 
 - **`--write` stays the ceiling.** Per-environment config only adds checks: `write.mode`,
   `write.maxRows` (refused before connecting), `write.confirmAbove` (a preview token required above
-  it), and an `expect` identity assertion. These apply when `write.mode` is set. A `write` block
+  it), and an `expect` identity assertion, required on every environment that sets `write.mode`.
+  These checks apply when `write.mode` is set. A `write` block
   without `write.mode` keeps the 2026-11-01 behavior, so existing configs keep working.
 - **The server bounds the rows a write touches** by adding `TOP (expectedRows+1)`. User-written
   `TOP` and `OUTPUT` stay refused. Optional before-images use a server-added `OUTPUT deleted.* INTO`.
@@ -379,14 +381,19 @@ Amends the 2026-11-01 amendment.
   user-written `OPTION`. They are unset by default.
 - **`acceptedClients` is a heuristic**, never a control.
 - **A no-prompt opt-out only for local writes.** A registration may launch with `--no-approval`
-  only when every write-enabled environment in its allow-list declares `local: true`. The opt-out
-  never removes the flag from `apply_config`.
-- **Where the flag holds, as probed.** On Claude Code 2.1.333, a tool carrying
-  `_meta["anthropic/requiresUserInteraction"]: true` raised a permission request in `default`,
-  `auto` and `bypassPermissions` modes even when an allow rule named it, and ran only after the
-  request was answered. Under `claude -p` it was refused in every mode tried, including with a
-  `PermissionRequest` hook that answered allow and with `--permission-prompt-tool`, which reports the
-  tool "not supported". An unflagged control tool ran in every context.
+  only when every write-enabled environment in its allow-list declares `local: true`; otherwise the
+  flag stays fixed on `write`, `script_dry_run` and `script_commit`. The opt-out never removes the
+  flag from `apply_config`, whose flag is fixed on every registration.
+- **Where the flag holds, as probed.** On Claude Code 2.1.333, with an allow rule naming every
+  probe tool:
+  - Through the SDK prompt channel (`claude -p --input-format stream-json --permission-prompt-tool
+    stdio`), a tool carrying `_meta["anthropic/requiresUserInteraction"]: true` raised a permission
+    request in `default`, `auto` and `bypassPermissions` modes and ran only after the request was
+    answered allow. The terminal interface itself was not driven.
+  - Under `claude -p` with no prompt handler it was refused in `default`, `auto` and `dontAsk`
+    modes, from a subagent, with a `PermissionRequest` hook that answered allow, and with
+    `--permission-prompt-tool` naming an MCP tool, which reports the flagged tool "not supported".
+  - An unflagged control tool ran in every context without a request.
 - **Hosts that answer the prompt automatically are unsupported for remote writes.** An SDK or IDE
   host receives the request through its own prompt handler, and a handler that approves every
   request approves writes. Remote write environments are supported only where a person answers the
