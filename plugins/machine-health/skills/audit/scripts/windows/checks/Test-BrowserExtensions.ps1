@@ -19,7 +19,8 @@ instructions. Read-only, unelevated.
 [CmdletBinding()]
 param(
     [switch]$Human,
-    [string[]]$MutedKeys = @()
+    [string[]]$MutedKeys = @(),
+    [string]$LogPath
 )
 
 Set-StrictMode -Version 3.0
@@ -65,14 +66,18 @@ function Get-ExtensionReason {
     param(
         [Parameter(Mandatory = $true)] $Record,
         [AllowEmptyCollection()] [string[]] $HighAttention = @(),
-        [Parameter(Mandatory = $true)] [bool] $ClaimedByPolicy
+        [Parameter(Mandatory = $true)] [bool] $ClaimedByPolicy,
+        [AllowNull()] [string] $StoreListing
     )
 
     $chromium = $Record.Browser -ne 'firefox'
     $component = $Record.LocationKind -eq 'component' -and (-not $chromium -or $Record.UnderBrowserInstall -eq $true)
+    $offStore = $Record.LocationKind -eq 'store' -and $Record.FromWebstore -eq $false
     $reasons = @(
         if ($Record.LocationKind -in $developerKinds) { "loaded as $($Record.LocationKind)" }
-        if ($Record.LocationKind -eq 'store' -and $Record.FromWebstore -eq $false) { 'not from the web store' }
+        if ($offStore -and -not $Record.StoreUpdateUrl) { 'not from the web store' }
+        if ($offStore -and $Record.StoreUpdateUrl -and $StoreListing -eq 'unlisted') { 'not from the web store: the store it names does not list it' }
+        if ($offStore -and $Record.StoreUpdateUrl -and $StoreListing -notin 'listed', 'unlisted') { 'not from the web store: the store it names could not confirm it' }
         if ($Record.Signed -eq $false) { 'not signed' }
         if ($Record.ForeignInstall -eq $true) { 'installed by another program' }
         if ($chromium -and $Record.LocationKind -in $relativePathKinds -and $Record.PathIsAbsolute -eq $true) { 'install path outside the profile' }
@@ -119,11 +124,19 @@ $CheckBody = {
         }
     }
 
+    $storeListing = @{}
+    $storeClaims = @($browserReads | ForEach-Object { $_.Extensions } | Where-Object { $_.StoreUpdateUrl })
+    foreach ($group in ($storeClaims | Group-Object -Property StoreUpdateUrl)) {
+        $listing = Get-StoreListing -UpdateUrl $group.Name -ExtId @($group.Group.ExtId) -LogPath $LogPath
+        foreach ($ext in $group.Group) { $storeListing["$($ext.Browser)|$($ext.ExtId)"] = $listing[$ext.ExtId] }
+    }
+
     $items = foreach ($read in $browserReads) {
         foreach ($ext in $read.Extensions) {
             $claim = "$($ext.Browser)|$($ext.ExtId)"
             $highAttention = @(Get-HighAttention -Record $ext)
-            $reasons = @(Get-ExtensionReason -Record $ext -HighAttention $highAttention -ClaimedByPolicy $claimedBy.ContainsKey($claim))
+            $reasons = @(Get-ExtensionReason -Record $ext -HighAttention $highAttention -ClaimedByPolicy $claimedBy.ContainsKey($claim) `
+                    -StoreListing $storeListing[$claim])
             $label = if ($ext.Name) { $ext.Name } else { $ext.ExtId }
             New-FindingItem -Kind 'ext' -Identity @($ext.Browser, $ext.ProfileDir, $ext.ExtId) -MutedKeys $MutedKeys `
                 -Severity ($reasons.Count -gt 0 ? 'WARN' : 'INFO') -Title "$label ($($ext.Browser), $($ext.ProfileDir))" -Fields @{
@@ -135,6 +148,7 @@ $CheckBody = {
                 location_code  = $ext.LocationCode
                 location_kind  = $ext.LocationKind
                 from_webstore  = $ext.FromWebstore
+                store_listing  = $storeListing[$claim]
                 enabled        = $ext.Enabled
                 high_attention = $highAttention
                 policy_hive    = $claimedBy[$claim]

@@ -100,6 +100,33 @@ Describe 'Test-BrowserExtensions' -Tag 'check' {
         @($item.high_attention).Count | Should -Be 0
     }
 
+    It 'reports an Edge extension that names a store as <Expected> when the store reads it <Listing>' -ForEach @(
+        @{ Listing = 'listed'; Expected = 'INFO'; Reason = $null }
+        @{ Listing = 'unlisted'; Expected = 'WARN'; Reason = 'not from the web store: the store it names does not list it' }
+        @{ Listing = 'unknown'; Expected = 'WARN'; Reason = 'not from the web store: the store it names could not confirm it' }
+    ) {
+        $url = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'
+        $ext = Get-TestExtension -Browser 'edge' -FromWebstore $false
+        $ext | Add-Member -NotePropertyName StoreUpdateUrl -NotePropertyValue $url -Force
+        Register-FakeRead -Edge @($ext)
+        $listing = $Listing
+        Mock Get-StoreListing { @{ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' = $listing } }
+
+        $r = Invoke-BrowserExtensionsAsObject
+
+        $r.detail.items[0].severity | Should -Be $Expected
+        $r.detail.items[0].store_listing | Should -Be $Listing
+        if ($Reason) { $r.detail.items[0].reasons | Should -Contain $Reason } else { @($r.detail.items[0].reasons).Count | Should -Be 0 }
+        Should -Invoke Get-StoreListing -Times 1 -Exactly -ParameterFilter { $UpdateUrl -eq $url }
+    }
+
+    It 'makes no store lookup when no extension names a store' {
+        Mock Get-StoreListing { throw 'should not be called' }
+        Register-FakeRead -Edge @(Get-TestExtension -Browser 'edge')
+        $null = Invoke-BrowserExtensionsAsObject
+        Should -Invoke Get-StoreListing -Times 0 -Exactly
+    }
+
     It 'flags <Case> as WARN' -ForEach @(
         @{ Case = 'an unpacked extension'; Ext = { Get-TestExtension -Kind 'unpacked' -FromWebstore $false -PathIsAbsolute $true } }
         @{ Case = 'a command-line extension'; Ext = { Get-TestExtension -Kind 'command-line' -FromWebstore $false } }
