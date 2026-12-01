@@ -120,6 +120,23 @@ Describe 'Test-BrowserExtensions' -Tag 'check' {
         Should -Invoke Get-StoreListing -Times 1 -Exactly -ParameterFilter { $UpdateUrl -eq $url }
     }
 
+    It 'judges each profile against the store its own manifest names' {
+        $edgeStore = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'
+        $chromeStore = 'https://clients2.google.com/service/update2/crx'
+        $a = Get-TestExtension -Browser 'edge' -FromWebstore $false
+        $a | Add-Member -NotePropertyName StoreUpdateUrl -NotePropertyValue $edgeStore -Force
+        $b = Get-TestExtension -Browser 'edge' -FromWebstore $false
+        $b.ProfileDir = 'Profile 1'
+        $b | Add-Member -NotePropertyName StoreUpdateUrl -NotePropertyValue $chromeStore -Force
+        Register-FakeRead -Edge @($a, $b)
+        Mock Get-StoreListing { @{ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' = $(if ($UpdateUrl -like '*edge*') { 'unlisted' } else { 'listed' }) } }
+
+        $items = (Invoke-BrowserExtensionsAsObject).detail.items
+
+        ($items | Where-Object profile -EQ 'Default').store_listing | Should -Be 'unlisted'
+        ($items | Where-Object profile -EQ 'Profile 1').store_listing | Should -Be 'listed'
+    }
+
     It 'makes no store lookup when no extension names a store' {
         Mock Get-StoreListing { throw 'should not be called' }
         Register-FakeRead -Edge @(Get-TestExtension -Browser 'edge')

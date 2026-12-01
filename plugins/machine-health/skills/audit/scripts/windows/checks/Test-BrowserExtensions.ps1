@@ -128,15 +128,16 @@ $CheckBody = {
     $storeClaims = @($browserReads | ForEach-Object { $_.Extensions } | Where-Object { $_.StoreUpdateUrl })
     foreach ($group in ($storeClaims | Group-Object -Property StoreUpdateUrl)) {
         $listing = Get-StoreListing -UpdateUrl $group.Name -ExtId @($group.Group.ExtId) -LogPath $LogPath
-        foreach ($ext in $group.Group) { $storeListing["$($ext.Browser)|$($ext.ExtId)"] = $listing[$ext.ExtId] }
+        foreach ($id in $listing.Keys) { $storeListing["$($group.Name)|$id"] = $listing[$id] }
     }
 
     $items = foreach ($read in $browserReads) {
         foreach ($ext in $read.Extensions) {
             $claim = "$($ext.Browser)|$($ext.ExtId)"
+            $listingState = if ($ext.StoreUpdateUrl) { $storeListing["$($ext.StoreUpdateUrl)|$($ext.ExtId)"] } else { $null }
             $highAttention = @(Get-HighAttention -Record $ext)
             $reasons = @(Get-ExtensionReason -Record $ext -HighAttention $highAttention -ClaimedByPolicy $claimedBy.ContainsKey($claim) `
-                    -StoreListing $storeListing[$claim])
+                    -StoreListing $listingState)
             $label = if ($ext.Name) { $ext.Name } else { $ext.ExtId }
             New-FindingItem -Kind 'ext' -Identity @($ext.Browser, $ext.ProfileDir, $ext.ExtId) -MutedKeys $MutedKeys `
                 -Severity ($reasons.Count -gt 0 ? 'WARN' : 'INFO') -Title "$label ($($ext.Browser), $($ext.ProfileDir))" -Fields @{
@@ -148,7 +149,7 @@ $CheckBody = {
                 location_code  = $ext.LocationCode
                 location_kind  = $ext.LocationKind
                 from_webstore  = $ext.FromWebstore
-                store_listing  = $storeListing[$claim]
+                store_listing  = $listingState
                 enabled        = $ext.Enabled
                 high_attention = $highAttention
                 policy_hive    = $claimedBy[$claim]
