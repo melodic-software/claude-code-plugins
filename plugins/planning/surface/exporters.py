@@ -1276,7 +1276,6 @@ def fact_count(text):
     )
 
 
-DECIDED_BY_AGENT = re.compile(r"(?:^|[;\s])decided-by::? agent\b")
 AGENT_MARK = re.compile(r"[;\s]*\bdecided-by::? agent\b")
 TOPIC_WORDS = 8
 PROVENANCE = re.compile(
@@ -1328,10 +1327,8 @@ def plain_recap(text, since=None, ledger=None):
     """The terminal lane's confirmation recap of a ledger, each part only when it has a line:
     Needs your eye (open, blocked, hedged, reopened and user-reserved deferred rows, unconfirmed
     commitments, then the ledger's `## Captured assumptions`), Decided (`<topic>: <answer>
-    (Q<N>)` per other answered row, then one count line each for self-answered facts and
-    `decided-by: agent` rows, naming `ledger`; an agent-decided row that is reopened, hedged,
-    holds an unconfirmed commitment or changed since the first recap keeps its own line),
-    Deferred (`<topic> -> <arbiter>`), Changed after you first saw it, and Terms and ADRs. A
+    (Q<N>)` per other answered row, `decided-by: agent` rows included, then one count line
+    for self-answered facts naming `ledger`), Deferred (`<topic> -> <arbiter>`), Changed after you first saw it, and Terms and ADRs. A
     row's topic is its `topic::` tag, else title_words of its title; no line holds its question
     text, and bare_answer drops each answer's provenance and quotes. A commitment part
     (`(part of Q<N>)`) and a row whose answer opens by citing Q<N> (`answered through Q<N>:
@@ -1348,34 +1345,11 @@ def plain_recap(text, since=None, ledger=None):
     state = recap_state(rows)
     since = since or {}
 
-    def flagged(r):
-        """Whether row r needs your eye or changed since the first recap; an agent-decided
-        row joins the count line only when neither holds."""
-        body, tags = row_tags(r["resolution"])
-        body = split_lead(body)[1]
-        return bool(
-            "reopened" in tags
-            or r["n"] in was
-            or body.startswith(("hedged: ", "answer:: hedged: "))
-            or plain_answer(r, body)[1]
-            or (r["n"] in since and since[r["n"]] != state[r["n"]])
-        )
-
-    agent = 0
     lines = {}
     for r in by_n.values():
-        if (
-            r["status"] == "answered"
-            and DECIDED_BY_AGENT.search(r["resolution"])
-            and not flagged(r)
-        ):
-            agent += 1
-            continue
         lines[r["n"]] = {"n": r["n"], "parts": [], "topic": "", "eye": False}
         lines[r["n"]].update(arbiter=None, changed=False, was=None)
     for r in by_n.values():
-        if r["n"] not in lines:
-            continue
         body, tags = row_tags(r["resolution"])
         body = split_lead(body)[1]
         part = PART_OF.search(r["title"])
@@ -1450,8 +1424,6 @@ def plain_recap(text, since=None, ledger=None):
     facts = fact_count(text)
     if facts:
         decided.append(f"Self-answered facts: {facts}, listed in {where}")
-    if agent:
-        decided.append(f"Decided by the agent: {agent}, listed in {where}")
     blocks = [
         [label, *said]
         for label, said in (

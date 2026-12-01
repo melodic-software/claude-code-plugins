@@ -1939,7 +1939,7 @@ class TestChangedRowsRecap(SessionCase):
             got["Needs your eye"], ["Q2 Who pays: left for you to decide later"]
         )
 
-    def test_facts_and_agent_decided_rows_are_one_count_line_each(self):
+    def test_facts_are_one_count_line_and_agent_decided_rows_a_line_each(self):
         ledger = (
             self.register(
                 "- Q1 | answered | round 1 | Share the cache? | accepted: share it",
@@ -1957,11 +1957,12 @@ class TestChangedRowsRecap(SessionCase):
             self.sections(recap)["Decided"],
             [
                 "Share the cache: share it (Q1)",
+                "Name the job: ci (Q2)",
+                "Name the queue: builds (Q3)",
                 "Self-answered facts: 2, listed in /tmp/topic/interview-checklist.md",
-                "Decided by the agent: 2, listed in /tmp/topic/interview-checklist.md",
             ],
         )
-        for hidden in ("runner image", "Name the job", "Name the queue", "Q2", "Q3"):
+        for hidden in ("runner image", "decided-by", "Decided by the agent"):
             self.assertNotIn(hidden, recap)
 
     def test_rows_with_the_same_topic_and_answer_keep_a_line_each(self):
@@ -1980,7 +1981,7 @@ class TestChangedRowsRecap(SessionCase):
             ["Q3 sharing: no answer yet", "Q4 sharing: no answer yet"],
         )
 
-    def test_a_reopened_agent_decided_row_keeps_its_line_out_of_the_count(self):
+    def test_a_reopened_agent_decided_row_needs_your_eye_and_the_rest_are_decided(self):
         ledger = self.register(
             "- Q1 | answered | round 1 | Name the job? | ci; decided-by: agent; "
             "reopened:: round 2",
@@ -1990,9 +1991,8 @@ class TestChangedRowsRecap(SessionCase):
         got = self.sections(recap)
         (eye,) = got["Needs your eye"]
         self.assertTrue(eye.startswith("Q1 Name the job: ci "), eye)
-        self.assertEqual(got["Decided"], ["Decided by the agent: 1, listed in the ledger"])
+        self.assertEqual(got["Decided"], ["Name the queue: builds (Q2)"])
         self.assertNotIn("decided-by", recap)
-        self.assertNotIn("Name the queue", recap)
 
     def test_a_changed_title_shows_the_first_answer_not_the_old_question(self):
         ledger = self.register(
@@ -2011,7 +2011,8 @@ class TestChangedRowsRecap(SessionCase):
         saved["Q2"] = "open: Which runner image? (slim"
         got = self.sections(exporters.confirmation_recap(None, 20000, ledger, saved)[0])
         self.assertEqual(
-            got["Changed after you first saw it"], ["Q2 Which runner image for CI: slim"]
+            got["Changed after you first saw it"],
+            ["Q2 Which runner image for CI: slim"],
         )
 
     def test_adr_outcomes_with_no_record_collapse_to_one_line(self):
@@ -2071,6 +2072,23 @@ class TestChangedRowsRecap(SessionCase):
             f"step {n} reuses the shared cache, keyed on the lock file hash and the runner "
             f"image tag, and falls back to a cold fetch when the key misses; topic:: step {n}"
             for n in range(1, 11)
+        ]
+        recap, fits = exporters.confirmation_recap(None, 20000, self.register(*rows))
+        self.assertTrue(fits)
+        self.assertEqual(len(self.sections(recap)["Decided"]), 10)
+        self.assertLess(len(recap), 2500)
+
+    def test_a_ten_decision_recap_with_eight_agent_rows_is_under_2500_characters(self):
+        fact = "(the build cache already keys on the lock file hash, ci/cache.yml:14)"
+        rows = [
+            f"- Q{n} | answered | round 1 | Should step {n} of the release pipeline "
+            f"reuse the shared build cache? | yes, step {n} reuses it {fact}; "
+            f"decided-by: agent; topic:: step {n} cache"
+            for n in range(1, 9)
+        ] + [
+            f"- Q{n} | answered | round 1 | Should step {n} publish its artifacts? | "
+            f"accepted: yes; topic:: step {n} publish"
+            for n in (9, 10)
         ]
         recap, fits = exporters.confirmation_recap(None, 20000, self.register(*rows))
         self.assertTrue(fits)

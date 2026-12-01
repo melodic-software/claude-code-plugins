@@ -77,6 +77,26 @@ round named.md \
   '➡️ My recommendation: no; the alert threshold stays as it is (verified, src/retry.ts:12).'
 run "a round that names every code passes" 0 named.md 'bare=0 status=ok'
 
+round decided.md \
+  'Round 2' \
+  'Scope check: 2 of 27 questions registered' \
+  '' \
+  '❓ Q15 (paging): **Should a failed retry page the on-call?**' \
+  '' \
+  'Context:' \
+  '1. Each lane (one parallel builder session) retries alone (`src/retry.ts:12`).' \
+  '' \
+  '➡️ My recommendation: **no; a lane retries silently.**' \
+  'Basis: verified, `src/retry.ts:12`' \
+  '- Why: retries are silent today (`src/retry.ts:12`).' \
+  '' \
+  'Alternatives:' \
+  '- (a) Page on every failure: gains fast response; costs noisy nights (judgment).' \
+  '' \
+  'Decided (say Q<N> to reopen):' \
+  '- Q14, retry budget: three tries (the client gives up after three, `src/retry.ts:9`)'
+run "a Decided block of comma-form lines after the asked questions passes" 0 decided.md 'bare=0 status=ok'
+
 round bare.md \
   'Q15: Should a failed retry page the on-call?' \
   'Context: this follows Q14 and each lane retries alone.' \
