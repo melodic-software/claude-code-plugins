@@ -106,6 +106,12 @@
       "description": "When /source-control:pull-request merges a PR whose branch is checked out in a linked worktree, it leaves that worktree and branch for scripts/worktree-reap.sh to remove instead of deleting the branch itself. Off by default: the merge deletes the branch.",
       "default": false
     },
+    "monitor_poll_background_gate_enabled": {
+      "type": "boolean",
+      "title": "Monitor-poll-background-gate hook",
+      "description": "Blocks a Bash call that starts the pull-request skill's monitor-poll.sh with run_in_background and no --once, pointing at the Monitor tool. On by default. A foreground call, a --once call, and a --snapshot or --verdict run pass.",
+      "default": true
+    },
     "worktree_add_containment_gate_enabled": {
       "type": "boolean",
       "title": "Worktree-add-containment-gate hook",
