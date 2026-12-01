@@ -11,9 +11,16 @@
       "detect": {
         "any": [
           "node"
-        ]
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "v([0-9.]+)",
+          "min": "22.20.0"
+        }
       },
-      "degrade": "Without node, the MCP server cannot start and /sql-server:setup cannot run its check or install scripts.",
+      "degrade": "Without node 22.20.0 or newer, the MCP server cannot start and /sql-server:setup cannot run its check or install scripts.",
       "install": {
         "docs": "https://nodejs.org/en/download",
         "brew": "node",

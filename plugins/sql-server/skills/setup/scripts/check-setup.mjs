@@ -25,6 +25,15 @@ export const installedVersion = (serverDir) => {
 export const missingDependencies = (serverDir) =>
   DEPENDENCIES.filter((name) => !existsSync(join(serverDir, 'node_modules', ...name.split('/'), 'package.json')));
 
+const versionParts = (text) => /(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(text).slice(1, 4).map((part) => Number(part ?? 0));
+
+export function meetsNodeFloor(version, engines) {
+  const have = versionParts(version);
+  const floor = versionParts(engines);
+  const differs = have.findIndex((part, i) => part !== floor[i]);
+  return differs === -1 || have[differs] > floor[differs];
+}
+
 function credentialVariables(auth) {
   return auth.type === 'sql-login' ? [auth.user.env, auth.password.env] : [];
 }
@@ -57,9 +66,7 @@ export function checkSetup({
   const row = (status, item, detail) => rows.push({ status, item, detail });
 
   const engines = readJson(join(PLUGIN_ROOT, 'package.json')).engines.node;
-  const minimum = Number(/\d+/.exec(engines)[0]);
-  const major = Number(process.versions.node.split('.')[0]);
-  row(major >= minimum ? 'PASS' : 'FAIL', 'node', `${process.versions.node}; the server needs ${engines}`);
+  row(meetsNodeFloor(process.versions.node, engines) ? 'PASS' : 'FAIL', 'node', `${process.versions.node}; the server needs ${engines}`);
 
   let config;
   try {

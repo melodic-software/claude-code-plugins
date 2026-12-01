@@ -245,8 +245,10 @@ variables or Entra identity.
 
 ## Tests
 
-The unit tests need Node.js 22 or later and no database or installed dependencies: the executor's
-tests drive it through a fake `tedious` connection.
+The server, its setup scripts and its tests need Node.js 22.20 or later (`engines` in
+`package.json`); CI runs the tests on the version the repository's `.node-version` pins, on Linux
+and Windows. The unit tests need no database or installed dependencies: the executor's tests drive
+it through a fake `tedious` connection.
 
 ```bash
 npm test --prefix plugins/sql-server
