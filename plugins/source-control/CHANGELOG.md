@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.18.0] - 2026-12-01
+
+### Changed
+
+- The daily worktree reaper caches a worktree's stranded, no-manifest, carried-edited, dirty or not-landed verdict in `verdict-cache.tsv`. While the worktree's HEAD, upstream state, index, `carried.index` and `.worktreeinclude` files stay unchanged (for a stranded or not-landed verdict, the repository's remote refs too), the next run reuses that verdict and skips the worktree's `git status` and carried-file scans, the reads that filled the page cache. A cached verdict expires 7 days after its full check, a removal is never decided from the cache, and `--no-cache` checks every worktree in full. The run record marks each reused row `"cache":"hit"` and names the run file holding its full facts in `cached_from`, and the report prints `cached verdicts: <n> of <total>`.
+
 ## [17.17.1] - 2026-11-30
 
 ### Fixed
