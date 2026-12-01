@@ -275,6 +275,55 @@ def test_collect_writes_the_log_beside_the_record_and_not_inside_it(tmp_path):
     ]
 
 
+def collect_once(root: Path, data_dir: Path) -> dict:
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(PLUGIN_SCRIPTS / "collect.py"),
+            "collect",
+            *LOCK,
+            "--data-dir",
+            str(data_dir),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        env=config_env(root),
+    )
+    return envelope(result)["data"]
+
+
+def test_a_failed_log_write_leaves_the_session_to_be_read_again(tmp_path):
+    root, data_dir = tmp_path / "projects", tmp_path / "data"
+    write_session(
+        root,
+        "sess-f",
+        [
+            call("t1", "git push", "2026-11-20T10:00:01Z"),
+            outcome(
+                "t1",
+                "2026-11-20T10:00:02Z",
+                decision={"decision": "accept", "source": "user_temporary"},
+            ),
+        ],
+    )
+    store = data_dir / "audit-sessions" / "store" / "v2" / "local"
+    blocker = store / "permissions" / "sess-f.json"
+    blocker.mkdir(parents=True)
+    first = collect_once(root, data_dir)
+    assert (first["ingested"], [f["session_id"] for f in first["failed"]]) == (
+        0,
+        ["sess-f"],
+    )
+    assert list(store.glob("p-*/sess-f.json")) == []
+    blocker.rmdir()
+    second = collect_once(root, data_dir)
+    assert (second["ingested"], second["failed"]) == (1, [])
+    assert len(list(store.glob("p-*/sess-f.json"))) == 1
+    assert blocker.is_file()
+
+
 def stored(path: Path, end: float) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(end))

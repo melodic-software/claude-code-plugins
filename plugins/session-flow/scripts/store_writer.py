@@ -32,6 +32,8 @@ class StoreWriter:
     """`transcript_run.run`'s consumer: each source's records and history prompts under `store/<source>/`.
 
     A record is stamped with its source's provenance from that source's `hello` and status `present`.
+    Its permission log is written first; when that write fails the record is not written either, so
+    its fingerprint stays unstored and the next collect reads the session again.
     A `carried_over` record from an old store (`v1` maps each source to the old store its reader
     was sent) is stamped the same way with status `carried-over` and `carried_from`, once per
     (source, session): one the source already holds is counted, not written again. A source's
@@ -121,14 +123,15 @@ class StoreWriter:
                     "provenance": origin,
                     "events": log,
                 }
-                self._write(
+                if not self._write(
                     self.store
                     / entry.name
                     / "permissions"
                     / f"{message['session_id']}.json",
                     json.dumps(payload, separators=(",", ":"), sort_keys=True) + "\n",
                     message["session_id"],
-                )
+                ):
+                    return
             if self._write(target, record, message["session_id"]):
                 self.held(entry.name)[target] = _summary(record)
                 self.ingested += 1
