@@ -135,6 +135,19 @@
       "default": 14,
       "min": 1
     },
+    "worktree_review_publish_owners": {
+      "type": "string",
+      "title": "Review lane publish owners",
+      "description": "GitHub owners (users or orgs) whose repositories the review lane may push a worktree's unlanded commits to and open a held draft PR in, after a clean secret scan. Empty (default): publishing is off and such worktrees are kept with reason publish-disabled.",
+      "multiple": true
+    },
+    "worktree_review_publish_cap": {
+      "type": "number",
+      "title": "Review lane publishes per night",
+      "description": "Most draft PRs the review lane opens in 20 hours; a further publish answer leaves the worktree unjudged for the next run. Default 2.",
+      "default": 2,
+      "min": 1
+    },
     "leave_merged_worktree_to_reaper": {
       "type": "boolean",
       "title": "Merged worktrees left to the reaper",

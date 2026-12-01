@@ -680,8 +680,9 @@ anything (`plugins/source-control/scripts/worktree-review-lane.sh`).
 
 **lane verdict**
 
-The **review lane**'s answer for one worktree, `release` or `keep` with a reason, stored with the
-worktree's state key; only a `release` whose key still matches lets the reap remove the worktree
+The **review lane**'s answer for one worktree, `release`, `keep` with a reason, or `publish` (its
+unlanded commits pushed to a held draft pull request), stored with the worktree's state key; only a
+`release` whose key still matches lets the reap remove the worktree
 ([Lane verdicts](../plugins/source-control/skills/worktree/context/review.md#lane-verdicts)).
 
 Avoid: review verdict (the reap's own `verdict` field)

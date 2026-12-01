@@ -22,11 +22,28 @@ contents. A changed key, a keep older than worktree_review_recheck_days (14)
 or a release older than 30 days is judged again. The reap removes a row only
 on a release whose key still matches; this script removes nothing.
 
+A publish answer publishes the branch's unlanded commits as a held draft PR:
+- newest unlanded commit older than 30 days: recorded as release (the rubric
+  reserves publish for live work), still subject to the evidence rule;
+- worktree_review_publish_owners empty (the default): keep publish-disabled;
+- origin is not a GitHub repository under one of those owners: keep
+  foreign-owner;
+- worktree_review_publish_cap (2) publish verdicts already in the last 20
+  hours: no verdict, so the next run judges it again;
+- gitleaks git (the plugin's pinned config, worktree allow comments and
+  ignore files disregarded) over <base>..HEAD finds a secret, or added lines
+  or commit messages hold a home-directory path: keep scan-hit; gitleaks
+  missing or failing: keep scan-unavailable;
+- otherwise lane-push.sh pushes the branch and gh pr create opens a draft
+  labeled do-not-merge, titled by the first unlanded commit's subject; the
+  verdict is publish with the PR URL, or keep push-failed or pr-failed.
+
 A judge answer outside the schema writes no verdict and the run goes on. A
 usage or rate-limit error, a timeout or any other judge error stops the run;
 the rest stay unjudged until the next run. The run file gains one
-{"type":"lane"} line: counts judged, by verdict, skipped and errors by class,
-stopped_on, and the store's keep verdicts by reason.
+{"type":"lane"} line: counts judged, by verdict, published, publish_deferred,
+skipped and errors by class, stopped_on, and the store's keep verdicts by
+reason.
 
 Options:
   --cap N        Most judge calls this run (default: worktree_review_cap, 25).
@@ -35,11 +52,15 @@ Options:
   --run FILE     Run file to read (default: the newest under runs/).
   -h, --help     Show this help text.
 
-Needs jq. Exit status: 0 finished or stopped on a usage limit; 1 stopped on
-another judge error; 2 bad arguments or a missing dependency.
+Needs jq; publishing also needs gitleaks and gh. Exit status: 0 finished or
+stopped on a usage limit; 1 stopped on another judge error; 2 bad arguments
+or a missing dependency.
 
 Environment seams:
   WORKTREE_REVIEW_JUDGE   Judge executable (default: claude).
+  WORKTREE_REVIEW_GITLEAKS  gitleaks executable (default: gitleaks).
+  WORKTREE_REVIEW_PUSH    Push script (default: lane-push.sh beside this one).
+  SOURCE_CONTROL_GH       gh executable (lib/gh.sh).
   WORKTREE_REAP_SCRIPTS   Override the source-control scripts directory.
   WORKTREE_REAP_NOW       Override current epoch seconds (testing).
 EOF
@@ -94,6 +115,8 @@ command -v jq >/dev/null 2>&1 || {
   exit 2
 }
 recheck_days="$(resolve_option worktree_review_recheck_days 14)"
+publish_cap="$(resolve_option worktree_review_publish_cap 2)"
+publish_owners="$(resolve_owner_list worktree_review_publish_owners)"
 now="${WORKTREE_REAP_NOW:-$(date +%s)}"
 [[ "$now" =~ ^[0-9]+$ ]] || {
   printf '%s: WORKTREE_REAP_NOW must be epoch seconds\n' "$PROG" >&2
@@ -101,6 +124,9 @@ now="${WORKTREE_REAP_NOW:-$(date +%s)}"
 }
 scripts="${WORKTREE_REAP_SCRIPTS:-$SCRIPT_DIR}"
 judge_bin="${WORKTREE_REVIEW_JUDGE:-claude}"
+gitleaks_bin="${WORKTREE_REVIEW_GITLEAKS:-gitleaks}"
+push_bin="${WORKTREE_REVIEW_PUSH:-$scripts/lane-push.sh}"
+gitleaks_toml="$SCRIPT_DIR/lib/worktree-publish.gitleaks.toml"
 rubric="$(awk '/^## Lane verdicts$/ { f = 1 } f' "$SCRIPT_DIR/../skills/worktree/context/review.md" 2>/dev/null)"
 [[ -n "$rubric" ]] || {
   printf '%s: no "## Lane verdicts" rubric in skills/worktree/context/review.md; refusing\n' "$PROG" >&2
@@ -152,12 +178,12 @@ run_with_timeout() {
   return "$rc"
 }
 
-SCHEMA='{"type":"object","additionalProperties":false,"required":["verdict","keep_reason","why","evidence"],"properties":{"verdict":{"type":"string","enum":["release","keep"]},"keep_reason":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,39}$"},"why":{"type":"string","maxLength":400},"evidence":{"type":"array","maxItems":20,"items":{"type":"string","maxLength":400}}}}'
+SCHEMA='{"type":"object","additionalProperties":false,"required":["verdict","keep_reason","why","evidence"],"properties":{"verdict":{"type":"string","enum":["release","keep","publish"]},"keep_reason":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,39}$"},"why":{"type":"string","maxLength":400},"evidence":{"type":"array","maxItems":20,"items":{"type":"string","maxLength":400}}}}'
 VALID='type == "object" and (.verdict | IN("release", "keep", "publish"))
   and (.keep_reason | type == "string" and test("^[a-z][a-z0-9-]{0,39}$"))
   and (.why | type == "string") and (.evidence | type == "array" and length <= 20 and all(type == "string"))'
 
-judged=0 released=0 kept=0 invalid=0 stopped="" lane_rc=0
+judged=0 released=0 kept=0 published=0 deferred=0 invalid=0 stopped="" lane_rc=0
 declare -A SKIPPED=() ERRORS=()
 skip() {
   SKIPPED[$1]=$((${SKIPPED[$1]:-0} + 1))
@@ -181,7 +207,7 @@ in_progress() {
   done
   return 1
 }
-pr_state() {
+origin_slug() {
   local url slug
   url="$(git -C "$repo" remote get-url origin 2>/dev/null)" || url=""
   case "$url" in
@@ -192,7 +218,12 @@ pr_state() {
   esac
   slug="${slug%/}"
   slug="${slug%.git}"
-  if [[ ! "$slug" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+  [[ "$slug" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] && printf '%s' "$slug"
+}
+pr_state() {
+  local slug
+  slug="$(origin_slug)"
+  if [[ -z "$slug" ]]; then
     printf 'unavailable: origin is not a GitHub repository\n'
   elif ! gh_present; then
     printf 'unavailable: gh is not installed\n'
@@ -224,6 +255,117 @@ classify_error() {
   else
     printf error
   fi
+}
+unlanded() {
+  if [[ -n "$base" ]]; then
+    git -C "$path" "$@" "$base..HEAD"
+  else
+    git -C "$path" "$@" HEAD --not --remotes
+  fi
+}
+recent_publishes() {
+  shopt -s nullglob
+  local files=("$state_dir"/verdicts/*.json)
+  shopt -u nullglob
+  ((${#files[@]})) || {
+    printf 0
+    return
+  }
+  jq -s --argjson n "$now" '[.[] | select(.verdict == "publish" and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
+}
+machine_data_hit() {
+  {
+    unlanded log --format=%B
+    unlanded diff | grep '^+' | grep -v '^+++ '
+  } 2>/dev/null |
+    grep -qE '/(home|Users)/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[^\\]+'
+}
+scan() {
+  local rc=0
+  if [[ -z "$base" ]] || ! command -v "$gitleaks_bin" >/dev/null 2>&1; then
+    printf unavailable
+    return
+  fi
+  mkdir -p "$jdir/no-ignore"
+  (cd "$jdir/cwd" && run_with_timeout 600 "$gitleaks_bin" git --config "$gitleaks_toml" --ignore-gitleaks-allow \
+    --gitleaks-ignore-path "$jdir/no-ignore" --exit-code 1 --redact --no-banner \
+    --report-format json --report-path "$jdir/gitleaks.json" "--log-opts=$base..HEAD" "$path" >"$jdir/gitleaks.out" 2>&1) || rc=$?
+  if ((rc == 1)) && jq -e 'type == "array" and length > 0' "$jdir/gitleaks.json" >/dev/null 2>&1; then
+    printf hit
+  elif ((rc != 0)); then
+    printf unavailable
+  elif machine_data_hit; then
+    printf hit
+  else
+    printf clean
+  fi
+}
+write_body() {
+  printf 'No related issue: recovered unlanded work\n\n## Summary\n\n'
+  printf 'The nightly worktree review lane found commits on %s that no remote held, in the worktree %s, and judged them a distinct change.\n\n' \
+    "\`$branch\`" "\`${path/#"$HOME"/\~}\`"
+  printf '## Why a held draft\n\n'
+  printf '%s\n\n' "The lane releases abandoned work (already on the base branch, superseded, duplicated, scratch, or no commit in 30 days) to the reap, which keeps a recovery ref of its commits; it publishes only a distinct unlanded change with a commit in the last 30 days. The \`do-not-merge\` label holds this draft until someone takes it over."
+  printf '## Commits\n\n'
+  unlanded log --reverse --format='- %h %s' | head -n 50
+}
+publish() {
+  local newest slug owner login out base_branch
+  newest="$(unlanded log -1 --format=%ct)"
+  if [[ ! "$newest" =~ ^[0-9]+$ ]] || ((now - newest > LANE_RELEASE_DAYS * 86400)); then
+    verdict=release keep_reason=""
+    why="publish needs a commit in the last $LANE_RELEASE_DAYS days; recorded as release. $why"
+    return 0
+  fi
+  verdict=keep
+  if [[ -z "$publish_owners" ]]; then
+    keep_reason=publish-disabled
+    return 0
+  fi
+  slug="$(origin_slug)"
+  owner="${slug%%/*}"
+  if [[ -z "$slug" || " $publish_owners " != *" ${owner,,} "* ]]; then
+    keep_reason=foreign-owner
+    return 0
+  fi
+  if (($(recent_publishes) >= publish_cap)); then
+    deferred=$((deferred + 1))
+    printf '  publish cap %s reached; %s stays unjudged\n' "$publish_cap" "$path"
+    return 1
+  fi
+  case "$(scan)" in
+    clean) ;;
+    hit)
+      keep_reason=scan-hit
+      why="publish scan found a secret or machine path; nothing pushed"
+      return 0
+      ;;
+    *)
+      keep_reason=scan-unavailable
+      why="gitleaks missing or failed: $(head -c 200 "$jdir/gitleaks.out" 2>/dev/null | tr '\n' ' ')"
+      return 0
+      ;;
+  esac
+  if ! gh_present || ! login="$(gh api user --jq .login 2>"$jdir/gh.err")" ||
+    ! bash "$push_bin" --login "$login" --repo "$slug" --branch "$branch" --dir "$path" >"$jdir/push.out" 2>&1; then
+    keep_reason=push-failed
+    why="push failed: $(cat "$jdir/gh.err" "$jdir/push.out" 2>/dev/null | head -c 200 | tr '\n' ' ')"
+    return 0
+  fi
+  write_body >"$jdir/body"
+  base_branch="$(git -C "$repo" rev-parse --abbrev-ref "$base")"
+  out="$(cd "$jdir/cwd" && gh pr create -R "$slug" --draft --label do-not-merge \
+    --base "${base_branch#origin/}" --head "$branch" \
+    --title "$(unlanded log --reverse --format=%s | head -n 1)" --body-file "$jdir/body" 2>&1)"
+  pr_url="$(printf '%s\n' "$out" | grep -oE 'https://github\.com/[^ ]+/pull/[0-9]+' | tail -n 1)"
+  if [[ -z "$pr_url" ]]; then
+    keep_reason=pr-failed
+    why="pushed; gh pr create failed: $(head -c 200 <<<"$out" | tr '\n' ' ')"
+    return 0
+  fi
+  verdict=publish keep_reason=""
+  why="published as a held draft: $pr_url"
+  published=$((published + 1))
 }
 
 lane_verdict_expire "$state_dir" "$now" "$recheck_days"
@@ -316,22 +458,29 @@ for line in "${rows[@]}"; do
   fi
   verdict="$(jq -r .verdict <<<"$answer")"
   keep_reason="$(jq -r .keep_reason <<<"$answer")"
-  if [[ "$verdict" == publish ]]; then
-    verdict=keep keep_reason=publish-pending
-  elif [[ "$verdict" == release ]]; then
+  why="$(jq -r '.why[0:400]' <<<"$answer")"
+  pr_url=""
+  if [[ "$verdict" == publish ]] && ! publish; then
+    continue
+  fi
+  if [[ "$verdict" == release ]]; then
     keep_reason=""
     jq -e '.evidence | length > 0' <<<"$answer" >/dev/null || verdict=keep keep_reason=uncited
   fi
   if ! lane_verdict_put "$vfile" "$LANE_KEY" "$verdict" "$now" "$path" "$head" "$reason" "$keep_reason" \
-    "$(jq -r '.why[0:400]' <<<"$answer")" "$(jq -c '[.evidence[] | .[0:400]]' <<<"$answer")" "$run_name"; then
+    "${why:0:400}" "$(jq -c '[.evidence[] | .[0:400]]' <<<"$answer")" "$run_name" "$pr_url"; then
     ERRORS[write]=$((${ERRORS[write]:-0} + 1))
     stopped="write"
     lane_rc=1
     printf '  could not write the verdict file %s\n' "$vfile"
     break
   fi
-  if [[ "$verdict" == release ]]; then released=$((released + 1)); else kept=$((kept + 1)); fi
-  printf '  judged %-7s %s%s\n' "$verdict" "$path" "${keep_reason:+ ($keep_reason)}"
+  case "$verdict" in
+    release) released=$((released + 1)) ;;
+    keep) kept=$((kept + 1)) ;;
+    *) ;;
+  esac
+  printf '  judged %-7s %s%s%s\n' "$verdict" "$path" "${keep_reason:+ ($keep_reason)}" "${pr_url:+ $pr_url}"
 done
 
 keeps="$(
@@ -341,8 +490,8 @@ keeps="$(
     jq -cs '[.[] | select(.verdict == "keep")] | group_by(.keep_reason) | map({(.[0].keep_reason): length}) | add // {}' "${files[@]}" 2>/dev/null
   fi
 )"
-printf '{"type":"lane","end":"%s","judged":%d,"release":%d,"keep":%d,"schema_invalid":%d,"skipped":%s,"errors":%s,"stopped_on":"%s","keeps":%s}\n' \
-  "$(date -Is)" "$judged" "$released" "$kept" "$invalid" "$(counts_json SKIPPED)" "$(counts_json ERRORS)" "$stopped" "${keeps:-null}" >>"$run_file"
-printf '%s review lane: judged %d (release %d, keep %d, outside the schema %d)%s\n' \
-  "$(date -Is)" "$judged" "$released" "$kept" "$invalid" "${stopped:+; stopped on $stopped}"
+printf '{"type":"lane","end":"%s","judged":%d,"release":%d,"keep":%d,"published":%d,"publish_deferred":%d,"schema_invalid":%d,"skipped":%s,"errors":%s,"stopped_on":"%s","keeps":%s}\n' \
+  "$(date -Is)" "$judged" "$released" "$kept" "$published" "$deferred" "$invalid" "$(counts_json SKIPPED)" "$(counts_json ERRORS)" "$stopped" "${keeps:-null}" >>"$run_file"
+printf '%s review lane: judged %d (release %d, keep %d, published %d, publish deferred %d, outside the schema %d)%s\n' \
+  "$(date -Is)" "$judged" "$released" "$kept" "$published" "$deferred" "$invalid" "${stopped:+; stopped on $stopped}"
 exit "$lane_rc"

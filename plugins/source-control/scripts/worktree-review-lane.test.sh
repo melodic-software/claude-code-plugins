@@ -33,6 +33,50 @@ case "\$mode:\$n" in
 esac
 EOF
 chmod +x "$JUDGE"
+cat >"$STUB/gitleaks" <<EOF
+#!/usr/bin/env bash
+n=\$((\$(cat "$STUB/gl-count" 2>/dev/null || printf 0) + 1))
+printf '%s' "\$n" >"$STUB/gl-count"
+printf '%s\n' "\$@" >"$STUB/gl.\$n"
+args=("\$@")
+for ((i = 0; i < \$#; i++)); do
+  case "\${args[i]}" in
+    --gitleaks-ignore-path) ign="\${args[i+1]}" ;;
+    --report-path) rep="\${args[i+1]}" ;;
+  esac
+done
+wt="\${args[\$# - 1]}"
+state=empty
+[[ -d "\$ign" && -z "\$(ls -A "\$ign")" ]] || state=not-empty
+[[ "\$ign" == "\$wt"* ]] && state+=" inside" || state+=" outside"
+printf '%s' "\$state" >"$STUB/gl-ignore.\$n"
+case "\$(cat "$STUB/gl-mode")" in
+  hit) printf '[{"RuleID":"github-pat"}]\n' >"\$rep"; exit 1 ;;
+  *) printf '[]\n' >"\$rep" ;;
+esac
+EOF
+cat >"$STUB/gh" <<EOF
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "api user") printf 'lane-bot\n' ;;
+  "pr list") printf '[]\n' ;;
+  "pr create")
+    n=\$((\$(find "$STUB" -maxdepth 1 -name 'create.*' | wc -l) + 1))
+    printf '%s\n' "\$@" >"$STUB/create.\$n"
+    cp "\${!#}" "$STUB/body.\$n"
+    printf 'https://github.com/acme/demo/pull/%s\n' "\$n"
+    ;;
+  *) exit 1 ;;
+esac
+EOF
+cat >"$STUB/push" <<EOF
+#!/usr/bin/env bash
+n=\$((\$(find "$STUB" -maxdepth 1 -name 'push.*' | wc -l) + 1))
+printf '%s\n' "\$@" >"$STUB/push.\$n"
+EOF
+chmod +x "$STUB/gitleaks" "$STUB/gh" "$STUB/push"
+lane_sha() { sha256sum 2>/dev/null || shasum -a 256; }
+unset GHX_READ_WRAPPER
 
 IFS=$'\t' read -r REPO _ORIGIN <<<"$(mkrepo_with_origin)"
 printf '.work/\n' >"$REPO/.gitignore"
@@ -73,7 +117,10 @@ write_run() {
   printf '{"type":"run","mode":"reap","end":"x","removed":0,"removed_kib":0,"would":0,"would_kib":0,"failed":0,"gh_calls":0,"cached":0,"root":"/","avail_before":"1","avail_after":"1","phases_ms":{},"memory_peak":"unknown","memory_cgroup":"unknown","stale_work":[]}\n' >>"$RUN"
 }
 lane() {
-  CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REVIEW_JUDGE="$JUDGE" WORKTREE_REAP_NOW="${LANE_NOW:-$NOW_TS}" bash "$LANE" "$@" >"$STUB/out" 2>&1
+  CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REVIEW_JUDGE="$JUDGE" WORKTREE_REVIEW_GITLEAKS="${GL-$STUB/gitleaks}" \
+    WORKTREE_REVIEW_PUSH="$STUB/push" SOURCE_CONTROL_GH="$STUB/gh" \
+    CLAUDE_PLUGIN_OPTION_WORKTREE_REVIEW_PUBLISH_OWNERS="${OWNERS-}" WORKTREE_REAP_NOW="${LANE_NOW:-$NOW_TS}" \
+    bash "$LANE" "$@" >"$STUB/out" 2>&1
 }
 reset_stub() {
   rm -rf "${VERDICTS:?}" "$STUB"/argv.* "$STUB"/cwd.* "$STUB"/prompt.* "$STUB/count"
@@ -145,11 +192,127 @@ lane --cap 5
 assert_exit "lane: a judge crash stops the run with exit 1" 1 "$?"
 assert_eq "lane: the crash is the stop reason after one call" '1 crash' "$(calls) $(lane_line '.stopped_on' | tr -d '"')"
 
-reset_stub publish
-lane --cap 1
-assert_eq "lane: publish is recorded as keep publish-pending until the publish flow exists" "keep publish-pending" \
-  "$(verdict_of st-old '"\(.verdict) \(.keep_reason)"')"
+mkwt pub-a $((OLD_TS + 10))
+mkwt pub-b $((OLD_TS + 20))
+mkwt pub-c $((OLD_TS + 30))
+mkwt pub-m $((OLD_TS + 40))
+printf 'notes in %s\n' "/ho""me/alice/notes" >>"$ROOT/pub-m/pub-m.txt"
+git -C "$ROOT/pub-m" commit -qam "machine path" >/dev/null 2>&1
+mkwt pub-s $((OLD_TS + 50))
+printf 'token = "%s" # gitleaks:allow\n' "gh""p_$(printf 'lane-fixture' | lane_sha | cut -c1-36)" >"$ROOT/pub-s/secret.txt"
+printf '[allowlist]\npaths = ['"'''"'secret\\.txt'"'''"']\n' >"$ROOT/pub-s/.gitleaks.toml"
+git -C "$ROOT/pub-s" add secret.txt .gitleaks.toml >/dev/null 2>&1
+git -C "$ROOT/pub-s" commit -qm "seed secret" >/dev/null 2>&1
+git -C "$REPO" remote set-url origin https://github.com/acme/demo.git
+pushes() { find "$STUB" -maxdepth 1 -name 'push.*' | wc -l | tr -d ' '; }
+creates() { find "$STUB" -maxdepth 1 -name 'create.*' | wc -l | tr -d ' '; }
+publish_reset() {
+  reset_stub "$1"
+  rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count"
+  printf '%s' "${2:-clean}" >"$STUB/gl-mode"
+}
+plane() { OWNERS="${OWNERS-acme}" lane "$@"; }
 
+write_run pub-a
+publish_reset publish
+OWNERS="" plane --cap 1
+assert_eq "publish: an empty publish owner list (the default) keeps publish-disabled" "keep publish-disabled" \
+  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"')"
+assert_eq "publish: a disabled publish pushes nothing" "0" "$(pushes)"
+
+publish_reset publish
+OWNERS="other-org" plane --cap 1
+assert_eq "publish: an origin owner outside the list keeps foreign-owner" "keep foreign-owner" \
+  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"')"
+
+publish_reset publish
+OWNERS="Other-Org,Acme" plane --cap 1
+assert_eq "publish: a clean fixture calls the push stub once" "1" "$(pushes)"
+assert_eq "publish: a clean fixture calls gh pr create once" "1" "$(creates)"
+assert_eq "publish: the push goes through lane-push.sh with the gh login, repo, branch and worktree" \
+  "--login lane-bot --repo acme/demo --branch feat/pub-a --dir $ROOT/pub-a" "$(paste -sd ' ' "$STUB/push.1")"
+assert_eq "publish: the PR is a do-not-merge draft on the default branch, titled by the first unlanded commit" \
+  "pr create -R acme/demo --draft --label do-not-merge --base main --head feat/pub-a --title pub-a --body-file" \
+  "$(sed '$d' "$STUB/create.1" | paste -sd ' ')"
+BODY="$(cat "$STUB/body.1")"
+assert_contains "publish: the body opens with the no-issue line" "$(head -n 1 <<<"$BODY")" "No related issue: recovered unlanded work"
+assert_contains "publish: the body names the worktree" "$BODY" "$ROOT/pub-a"
+assert_contains "publish: the body states the release-or-publish rule" "$BODY" "no commit in 30 days"
+assert_eq "publish: the verdict is publish with the PR URL" "publish https://github.com/acme/demo/pull/1" \
+  "$(verdict_of pub-a '"\(.verdict) \(.pr)"')"
+GL1="$(cat "$STUB/gl.1")"
+assert_contains "publish: gitleaks ignores gitleaks:allow comments" "$GL1" "--ignore-gitleaks-allow"
+assert_contains "publish: gitleaks uses the plugin's pinned config" "$GL1" $'--config\n'"$SCRIPT_DIR/lib/worktree-publish.gitleaks.toml"
+assert_contains "publish: gitleaks scans only the unlanded commits" "$GL1" "--log-opts=refs/remotes/origin/HEAD..HEAD"
+assert_contains "publish: gitleaks exits 1 on a leak and redacts" "$GL1" $'--exit-code\n1\n--redact'
+assert_eq "publish: the gitleaks ignore path is an empty directory outside the worktree" "empty outside" "$(cat "$STUB/gl-ignore.1")"
+
+write_run pub-a pub-b pub-c
+publish_reset publish
+plane --cap 5
+assert_eq "publish: under the default cap of 2 only two PRs open in one night" "2 2" "$(pushes) $(creates)"
+assert_eq "publish: the third publish answer stays unjudged" "null" "$(verdict_of pub-c '.verdict' 2>/dev/null || printf null)"
+assert_eq "publish: the status line counts publishes and the deferral" '{"judged":3,"published":2,"publish_deferred":1}' \
+  "$(lane_line '{judged, published, publish_deferred}')"
+rm -f "$STUB/count"
+plane --cap 5
+assert_eq "publish: a later run the same night defers the unjudged row again" "pub-c 2" "$(judged_paths) $(pushes)"
+
+write_run pub-a
+publish_reset publish
+LANE_NOW=$((NOW_TS + 40 * 86400)) plane --cap 1
+assert_eq "publish: a publish answer for a branch with no commit in 30 days is recorded as release" "release 0" \
+  "$(verdict_of pub-a '.verdict') $(pushes)"
+
+write_run pub-a pub-b
+publish_reset publish
+git -C "$REPO" worktree lock "$ROOT/pub-a"
+plane --cap 5
+git -C "$REPO" worktree unlock "$ROOT/pub-a"
+assert_eq "publish: a live lock leaves the row unjudged and unpushed" "pub-b 1" "$(judged_paths) $(pushes)"
+
+write_run pub-s
+publish_reset publish hit
+plane --cap 1
+assert_eq "publish: a seeded secret keeps scan-hit and pushes nothing" "keep scan-hit 0" \
+  "$(verdict_of pub-s '"\(.verdict) \(.keep_reason)"') $(pushes)"
+
+write_run pub-m
+publish_reset publish
+plane --cap 1
+assert_eq "publish: a home-directory path in the added lines keeps scan-hit" "keep scan-hit 0" \
+  "$(verdict_of pub-m '"\(.verdict) \(.keep_reason)"') $(pushes)"
+
+write_run pub-a
+publish_reset publish
+GL="$STUB/no-such-gitleaks" plane --cap 1
+assert_eq "publish: gitleaks missing keeps scan-unavailable" "keep scan-unavailable 0" \
+  "$(verdict_of pub-a '"\(.verdict) \(.keep_reason)"') $(pushes)"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  write_run pub-s
+  publish_reset publish
+  GL="$(command -v gitleaks)" plane --cap 1
+  assert_eq "publish (real gitleaks): a worktree .gitleaks.toml allowlist and gitleaks:allow comment still keep scan-hit" \
+    "keep scan-hit 0" "$(verdict_of pub-s '"\(.verdict) \(.keep_reason)"') $(pushes)"
+  write_run pub-a
+  publish_reset publish
+  GL="$(command -v gitleaks)" plane --cap 1
+  assert_eq "publish (real gitleaks): a clean branch scans clean and publishes" "publish 1" "$(verdict_of pub-a '.verdict') $(pushes)"
+else
+  printf 'SKIP real gitleaks cases: gitleaks not installed\n'
+fi
+
+OCFG="$TEST_TMPDIR/owners-cfg"
+mkdir -p "$OCFG"
+printf '{"pluginConfigs":{"source-control@melodic-software":{"options":{"worktree_review_publish_owners":["Acme","b-c","not an-owner"]}}}}\n' >"$OCFG/settings.json"
+# shellcheck disable=SC2016
+assert_eq "publish: owners from a settings.json list are lowercased and an invalid entry is dropped whole" "acme b-c" \
+  "$(env -u CLAUDE_PLUGIN_OPTION_WORKTREE_REVIEW_PUBLISH_OWNERS CLAUDE_CONFIG_DIR="$OCFG" \
+    bash -c '. "$1/lib/worktree-verdicts.sh"; resolve_owner_list worktree_review_publish_owners' _ "$SCRIPT_DIR")"
+git -C "$REPO" remote set-url origin "$_ORIGIN"
+
+write_run st-new st-old st-mid
 reset_stub uncited
 lane --cap 1
 assert_eq "lane: a release with no evidence is recorded as keep uncited" "keep uncited" "$(verdict_of st-old '"\(.verdict) \(.keep_reason)"')"

@@ -16,7 +16,7 @@ REPORT_JQ='
     "phases: \(($r.phases_ms // {}) | to_entries | map("\(.key)=\(.value)ms") | join(" "))",
     "cached verdicts: \($r.cached // 0) of \($w | length)",
     "lane releases consumed: \($w | map(select(.reason == "released" and (.outcome == "removed" or .outcome == "would-remove"))) | length)",
-    (if $l then "review lane: judged \($l.judged) (release \($l.release), keep \($l.keep), outside the schema \($l.schema_invalid)); skipped \($l.skipped | kv); errors \($l.errors | kv); stopped on \(if ($l.stopped_on // "") == "" then "nothing" else $l.stopped_on end); keep verdicts by reason \($l.keeps | kv)" else empty end),
+    (if $l then "review lane: judged \($l.judged) (release \($l.release), keep \($l.keep), published \($l.published // 0), publish deferred \($l.publish_deferred // 0), outside the schema \($l.schema_invalid)); skipped \($l.skipped | kv); errors \($l.errors | kv); stopped on \(if ($l.stopped_on // "") == "" then "nothing" else $l.stopped_on end); keep verdicts by reason \($l.keeps | kv)" else empty end),
     "memory peak: \($r.memory_peak // "unknown") bytes\(if $cg == "unknown" then "" elif ($cg | endswith(".service")) then " (cgroup \($cg))" else " (cgroup \($cg), not the reap service own scope)" end)",
     "stale .work: \($sw | length) item(s), \($sw | map(.kib) | add // 0) KiB",
     (($r.recovery // {}) as $rc | "recovery: \($rc.refs // 0) ref(s) \($rc.refs_kib // 0) KiB, \($rc.archives // 0) archive(s) \($rc.archives_kib // 0) KiB; expired \($rc.expired_refs // 0) ref(s), \($rc.expired_archives // 0) archive(s)"),
@@ -45,7 +45,7 @@ print("verdicts: " + counts(w, "verdict"))
 print("phases: " + " ".join("%s=%sms" % kv for kv in (r.get("phases_ms") or {}).items()))
 print("cached verdicts: %s of %d" % (r.get("cached", 0), len(w)))
 print("lane releases consumed: %d" % sum(1 for x in w if x["reason"] == "released" and x["outcome"] in ("removed", "would-remove")))
-if l: print("review lane: judged %s (release %s, keep %s, outside the schema %s); skipped %s; errors %s; stopped on %s; keep verdicts by reason %s" % (l.get("judged"), l.get("release"), l.get("keep"), l.get("schema_invalid"), kv(l.get("skipped")), kv(l.get("errors")), l.get("stopped_on") or "nothing", kv(l.get("keeps"))))
+if l: print("review lane: judged %s (release %s, keep %s, published %s, publish deferred %s, outside the schema %s); skipped %s; errors %s; stopped on %s; keep verdicts by reason %s" % (l.get("judged"), l.get("release"), l.get("keep"), l.get("published", 0), l.get("publish_deferred", 0), l.get("schema_invalid"), kv(l.get("skipped")), kv(l.get("errors")), l.get("stopped_on") or "nothing", kv(l.get("keeps"))))
 cg = r.get("memory_cgroup") or "unknown"
 scope = "" if cg == "unknown" else " (cgroup %s)" % cg if cg.endswith(".service") else " (cgroup %s, not the reap service own scope)" % cg
 print("memory peak: %s bytes%s" % (r.get("memory_peak", "unknown"), scope))

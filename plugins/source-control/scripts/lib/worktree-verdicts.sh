@@ -42,6 +42,24 @@ except Exception:
   printf '%s' "$2"
 }
 
+resolve_owner_list() {
+  local key="$1" env="CLAUDE_PLUGIN_OPTION_${1^^}" raw="" settings tok out=""
+  raw="${!env:-}"
+  # shellcheck disable=SC2016
+  [[ "$raw" == *'${'* ]] && raw=""
+  settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+  if [[ -z "$raw" && -r "$settings" ]] && command -v jq >/dev/null 2>&1; then
+    raw="$(jq -r --arg k "$key" '
+      (.pluginConfigs["source-control@melodic-software"].options[$k]
+       // .pluginConfigs["source-control"].options[$k] // empty)
+      | if type == "array" then map(tostring | gsub("[[:space:],]"; "!")) | join(",") else tostring end' "$settings" 2>/dev/null)" || raw=""
+  fi
+  while IFS= read -r tok; do
+    [[ "$tok" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] && out+="${out:+ }${tok,,}"
+  done < <(printf '%s\n' "${raw//[][\"]/}" | tr ', \t' '\n')
+  printf '%s' "$out"
+}
+
 json_str() {
   local s="$1" out="" c i hex
   s="${s//\\/\\\\}"
@@ -155,7 +173,12 @@ lane_verdict_put() {
   json_str "$9"
   line+=",\"why\":$REPLY,\"evidence\":${10}"
   json_str "${11}"
-  line+=",\"run\":$REPLY}"
+  line+=",\"run\":$REPLY"
+  if [[ -n "${12:-}" ]]; then
+    json_str "${12}"
+    line+=",\"pr\":$REPLY"
+  fi
+  line+="}"
   mkdir -p -- "${file%/*}" || return 1
   if ! printf '%s\n' "$line" >"$tmp" || ! mv -f -- "$tmp" "$file"; then
     rm -f -- "$tmp"
