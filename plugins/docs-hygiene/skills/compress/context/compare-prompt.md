@@ -6,7 +6,7 @@ Prompt body and return contract for the `compare` action. Private to this skill;
 ## Dispatch shape
 
 Spawn one read-only `docs-hygiene:compare-labeler` agent (Read, Grep, Glob) via the `Agent`
-tool; never substitute `general-purpose`, which can edit. Pass the prompt body below with
+tool; never substitute `general-purpose`. Pass the prompt body below with
 `{ORIG_DIR}`, `{NEW_DIR}` and `{REASONS}` (a path, or `none`) substituted. The calling session
 never labels a difference itself, least of all its own cuts.
 
