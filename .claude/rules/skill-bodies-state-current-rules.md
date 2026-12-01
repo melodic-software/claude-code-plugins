@@ -7,6 +7,9 @@ paths:
 
 # Skill bodies state current rules
 
+Writing or reviewing skill and agent text: also follow the
+[skills and agents review rules](../../docs/review/skills-and-agents.md).
+
 A skill or agent body never restates a volatile upstream specific, quoted or paraphrased. Volatile
 means an upstream page, issue or release can change it without our edit: product or tool behavior
 given as our reason ("because WebFetch returns a summary", "the artifact stays private until

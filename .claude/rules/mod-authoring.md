@@ -13,3 +13,5 @@ upstream mods pages (as of Claude Code 2.1.288, rechecked on each pin bump) and 
 they do not state, such as appending to the `context` a `tool.call` hook's `next` returned.
 [ADR 0052](../../docs/adr/0052-adopt-claude-code-mods.md) records when to choose a mod and how it
 is packaged.
+
+Writing or reviewing any hook: also follow the [hooks review rules](../../docs/review/hooks.md).
