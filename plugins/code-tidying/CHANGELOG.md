@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.7.2] - 2026-12-01
+
+### Fixed
+
+- `tidy` waits for a PR's checks through `/source-control:pull-request monitor`, or a background poll of `gh pr checks` at 90 s or longer, instead of `gh pr checks --watch`, which blocks the foreground.
+
 ## [2.7.1] - 2026-11-30
 
 ### Fixed
