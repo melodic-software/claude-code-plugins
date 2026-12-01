@@ -229,6 +229,138 @@ assert_eq "recovery: branches that slug alike get separate archives" "feat/coll|
 assert_eq "recovery: the run line counts refs, archives and expiries" "7 7 true" \
   "$(tail -n 1 "$RUN_AGE" | jq -r '.recovery | "\(.refs) \(.archives) \(.expired_refs >= 1 and .expired_archives >= 1)"')"
 
+IFS=$'\t' read -r REPO_REL _ORIGIN_REL <<<"$(mkrepo_with_origin)"
+printf '.work/\n' >"$REPO_REL/.gitignore"
+git -C "$REPO_REL" add .gitignore
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_REL" commit -qm ignore
+git -C "$REPO_REL" push -q origin main >/dev/null 2>&1
+ROOT_REL="$TEST_TMPDIR/root-rel"
+mkdir -p "$ROOT_REL"
+for n in rel touched edited; do
+  git -C "$REPO_REL" worktree add -q --no-track -b "feat/rel-$n" "$ROOT_REL/wt-$n" origin/main >/dev/null 2>&1
+  commit_at "$ROOT_REL/wt-$n" "$n.txt" "$n" "$n" "$OLD_TS"
+  touch -d "@$OLD_TS" "$ROOT_REL/wt-$n/.git"
+  mkdir -p "$ROOT_REL/wt-$n/.work"
+  printf 'scratch\n' >"$ROOT_REL/wt-$n/.work/build.log"
+done
+REL_HEAD="$(git -C "$ROOT_REL/wt-rel" rev-parse HEAD)"
+JUDGE_REL="$TEST_TMPDIR/judge-release"
+cat >"$JUDGE_REL" <<EOF2
+#!/usr/bin/env bash
+cat >/dev/null
+jq -c . "$SCRIPT_DIR/fixtures/worktree-review-lane/judge-result-release.json"
+EOF2
+chmod +x "$JUDGE_REL"
+rel_row() { jq -rs --arg p "$2" '.[] | select(.type == "worktree" and (.path | endswith("/" + $p))) | "\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].cache // "full")"' "$1"; }
+reap_rel() { run_reap --root "$ROOT_REL" "$@"; }
+reap_rel --dry-run >/dev/null
+RUN_REL0="$(reap_rel --dry-run)"
+assert_eq "release: before any verdict a stranded row is review, from the cache on a second run" \
+  "review stranded kept hit" "$(rel_row "$RUN_REL0" wt-rel)"
+CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REVIEW_JUDGE="$JUDGE_REL" WORKTREE_REAP_NOW="$NOW_TS" \
+  bash "$SCRIPT_DIR/worktree-review-lane.sh" --cap 5 >/dev/null 2>&1
+assert_eq "release: the lane wrote a release verdict for each stranded row" "3" \
+  "$(grep -l '"verdict":"release"' "$XDG_STATE_HOME"/worktree-reap/verdicts/*.json | wc -l | tr -d ' ')"
+printf 'scratch, rebuilt later\n' >"$ROOT_REL/wt-touched/.work/build.log"
+printf 'edited\n' >>"$ROOT_REL/wt-edited/edited.txt"
+RUN_REL="$(reap_rel)"
+assert_eq "release: a cached review row with a release verdict is checked in full and removed as released" \
+  "remove released removed full" "$(rel_row "$RUN_REL" wt-rel)"
+assert_dir_absent "release: the released worktree is gone" "$ROOT_REL/wt-rel"
+assert_eq "release: the removal wrote the recovery ref at the released HEAD" "$REL_HEAD" \
+  "$(git -C "$REPO_REL" rev-parse -q --verify "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-rel"))) | .facts["worktree-reap"].recovery_ref' "$RUN_REL")")"
+assert_eq "release: a held file changed after the verdict keeps the row in review" \
+  "review stranded kept full" "$(rel_row "$RUN_REL" wt-touched)"
+assert_eq "release: a tracked edit after the verdict keeps the row in review" \
+  "review stranded kept full" "$(rel_row "$RUN_REL" wt-edited)"
+assert_dir_exists "release: the worktree held back from its stale release stays on disk" "$ROOT_REL/wt-touched"
+assert_eq "release: the consumed verdict file is deleted with the worktree" "2" \
+  "$(find "$XDG_STATE_HOME/worktree-reap/verdicts" -name '*.json' | wc -l | tr -d ' ')"
+assert_contains "release: the report counts the consumed release" "$(bash "$REAP" --report "$RUN_REL" 2>&1)" "lane releases consumed: 1"
+
+git -C "$ROOT_REL/wt-edited" restore edited.txt
+mkdir -p "$ROOT_REL/wt-edited/node_modules"
+printf 'dep\n' >"$ROOT_REL/wt-edited/node_modules/dep.js"
+RUN_DIRTY="$(reap_rel --dry-run --no-cache)"
+assert_eq "release: a matching release on a stranded row with an untracked file still leaves it in review" "review stranded kept yes" \
+  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-edited"))) | "\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].release)"' "$RUN_DIRTY")"
+
+lane_judge() {
+  CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REVIEW_JUDGE="$JUDGE_REL" WORKTREE_REAP_NOW="$NOW_TS" \
+    bash "$SCRIPT_DIR/worktree-review-lane.sh" --cap 5 >/dev/null 2>&1
+}
+ROOT_REV="$TEST_TMPDIR/root-rev"
+mkdir -p "$ROOT_REV"
+for n in gone revoked; do
+  git -C "$REPO_REL" worktree add -q --no-track -b "feat/rev-$n" "$ROOT_REV/wt-$n" origin/main >/dev/null 2>&1
+  commit_at "$ROOT_REV/wt-$n" "$n.txt" "$n" "$n" "$OLD_TS"
+  touch -d "@$OLD_TS" "$ROOT_REV/wt-$n/.git"
+done
+REV_SCRIPTS="$TEST_TMPDIR/rev-scripts"
+REV_COUNT="$TEST_TMPDIR/rev-count"
+mkdir -p "$REV_SCRIPTS" "$REV_COUNT"
+cp -pR "$HOLD_SCRIPTS"/. "$REV_SCRIPTS/"
+cat >"$REV_SCRIPTS/worktree-held-files.sh" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+  */wt-gone | */wt-revoked)
+    printf x >>"$REV_COUNT/\${1##*/}"
+    if [[ "\$(wc -c <"$REV_COUNT/\${1##*/}")" -eq 2 ]]; then
+      f="$XDG_STATE_HOME/worktree-reap/verdicts/\$(printf '%s' "\$1" | sha256sum | cut -d ' ' -f 1).json"
+      case "\$1" in
+        */wt-gone) rm -f -- "\$f" ;;
+        *) sed 's/"verdict":"release"/"verdict":"keep"/' "\$f" >"\$f.tmp" && mv -- "\$f.tmp" "\$f" ;;
+      esac
+    fi
+    ;;
+  */wt-late)
+    printf x >>"$REV_COUNT/wt-late"
+    [[ "\$(wc -c <"$REV_COUNT/wt-late")" -eq 2 ]] && printf 'late edit\n' >"\$1/app.env"
+    ;;
+esac
+exec bash "$SCRIPT_DIR/worktree-held-files.sh" "\$@"
+EOF
+run_reap --root "$ROOT_REV" --dry-run --no-cache >/dev/null
+lane_judge
+RUN_REV="$(WORKTREE_REAP_SCRIPTS="$REV_SCRIPTS" run_reap --root "$ROOT_REV" --no-cache)"
+assert_eq "release: a verdict file deleted between the analysis and the removal keeps the row in review" \
+  "review stranded kept" "$(row "$RUN_REV" /wt-gone)"
+assert_eq "release: a verdict rewritten as keep between the analysis and the removal keeps the row in review" \
+  "review stranded kept" "$(row "$RUN_REV" /wt-revoked)"
+assert_dir_exists "release: the worktree whose verdict file was deleted mid-run stays on disk" "$ROOT_REV/wt-gone"
+assert_dir_exists "release: the worktree whose verdict became keep mid-run stays on disk" "$ROOT_REV/wt-revoked"
+assert_eq "release: the revoke stub ran at the removal-time recheck" "0 keep" \
+  "$(cat "$XDG_STATE_HOME"/worktree-reap/verdicts/*.json | jq -rs '"\([.[] | select(.path | endswith("/wt-gone"))] | length) \(.[] | select(.path | endswith("/wt-revoked")) | .verdict)"')"
+
+IFS=$'\t' read -r REPO_CAR _ORIGIN_CAR <<<"$(mkrepo_with_origin)"
+printf '*.env\n.work/\n' >"$REPO_CAR/.gitignore"
+printf '*.env' >"$REPO_CAR/.worktreeinclude"
+git -C "$REPO_CAR" add .gitignore .worktreeinclude
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_CAR" commit -qm include
+git -C "$REPO_CAR" push -q origin main >/dev/null 2>&1
+printf 'main-env\n' >"$REPO_CAR/app.env"
+ROOT_CAR="$TEST_TMPDIR/root-car"
+mkdir -p "$ROOT_CAR"
+for n in kept edited late; do
+  git -C "$REPO_CAR" worktree add -q --no-track -b "feat/car-$n" "$ROOT_CAR/wt-$n" origin/main >/dev/null 2>&1
+  bash "$SCRIPT_DIR/worktree-include.sh" copy --from "$REPO_CAR" --to "$ROOT_CAR/wt-$n" >/dev/null 2>&1
+  commit_at "$ROOT_CAR/wt-$n" "$n.txt" "$n" "$n" "$OLD_TS"
+  touch -d "@$OLD_TS" "$ROOT_CAR/wt-$n/.git"
+  [[ "$n" == late ]] || printf 'worktree-env\n' >"$ROOT_CAR/wt-$n/app.env"
+done
+run_reap --root "$ROOT_CAR" --dry-run --no-cache >/dev/null
+lane_judge
+printf 'worktree-env, edited again\n' >"$ROOT_CAR/wt-edited/app.env"
+RUN_CAR="$(WORKTREE_REAP_SCRIPTS="$REV_SCRIPTS" run_reap --root "$ROOT_CAR" --no-cache)"
+assert_eq "release: a released row whose already-modified carried file is untouched is removed as released" \
+  "remove released removed" "$(row "$RUN_CAR" /wt-kept)"
+assert_eq "release: editing an already-modified carried file after the verdict keeps the row in review" \
+  "review stranded kept stale" "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-edited"))) | "\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].release)"' "$RUN_CAR")"
+assert_eq "release: the carried edit survives on disk" "worktree-env, edited again" "$(cat "$ROOT_CAR/wt-edited/app.env")"
+assert_eq "release: a carried file first edited between the analysis and the removal keeps the row in review" \
+  "review stranded kept" "$(row "$RUN_CAR" /wt-late)"
+assert_eq "release: the late carried edit survives on disk" "late edit" "$(cat "$ROOT_CAR/wt-late/app.env" 2>/dev/null)"
+
 [[ $FAILED -eq 0 ]] || exit 1
 assert_contains "recovery: the report names the recovery refs and archives" "$(bash "$REAP" --report "$RUN_AGE" 2>&1)" "recovery: 7 ref(s)"
 assert_eq "recovery: a run with nothing to remove still counts the stored recovery" "7 7" \

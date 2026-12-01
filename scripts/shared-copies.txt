@@ -1132,10 +1132,6 @@ lib/prerequisites.sh plugins/formal-verification/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/formal-verification/lib/prerequisites.ps1
 lib/config-cascade.mjs plugins/formal-verification/lib/config-cascade.mjs
 lib/yaml-subset.mjs plugins/formal-verification/lib/yaml-subset.mjs
-# The session-telemetry recorder owns the hook event record and the skill-usage store paths;
-# harness-ops' readers resolve the same paths through these copies.
-plugins/session-telemetry/hooks/session-log-lib.sh plugins/harness-ops/hooks/session-log-lib.sh
-plugins/session-telemetry/hooks/harness-ops-paths.sh plugins/harness-ops/hooks/harness-ops-paths.sh
 lib/enabled-plugin-roots.mjs plugins/plugin-diagnostics/lib/enabled-plugin-roots.mjs
 lib/enabled-plugin-roots.mjs plugins/harness-ops/lib/enabled-plugin-roots.mjs
 lib/lane-instance-collision-check.md plugins/source-control/skills/babysit-loop/reference/lane-instance-collision-check.md

@@ -885,6 +885,14 @@ round ctx-term-defined.md "${CLUSTER_Q1[@]}" \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "the same mention passes once Q2's own Context defines the term" 0 empty-ledger.md ctx-term-defined.md 'bare=0 status=ok structure=0$'
 
+cp "$TMP/ledger.md" "$TMP/ledger.before" && cp "$TMP/no-scope.md" "$TMP/no-scope.before"
+bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/no-scope.md" >/dev/null 2>&1
+if cmp -s "$TMP/ledger.md" "$TMP/ledger.before" && cmp -s "$TMP/no-scope.md" "$TMP/no-scope.before"; then
+  pass "a failing run leaves the round and the ledger byte-identical (the gate is read-only)"
+else
+  fail "a failing run changed the round or the ledger it read"
+fi
+
 if [[ "$fails" -gt 0 ]]; then
   printf '%d failure(s)\n' "$fails" >&2
   exit 1

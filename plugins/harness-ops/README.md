@@ -3,7 +3,7 @@
 ## Contents
 
 - [Skills](#skills)
-- [Session telemetry](#session-telemetry)
+- [Telemetry sources](#telemetry-sources)
 - [Run a session clean](#run-a-session-clean)
 - [Install](#install)
 - [How the skills adapt to your repo](#how-the-skills-adapt-to-your-repo)
@@ -27,8 +27,8 @@ upstream has shipped. The plugins skill keeps your own plugin fleet current,
 and lanes launches and manages your loop lanes as background sessions; the
 operator morning view that reads their telemetry is `/work-items:morning-brief`. A
 re-runnable `setup` action settles where the known-issues registry lives.
-Observability also reads the per-hook execution telemetry Claude Code's native
-OTEL cannot see, which the session-telemetry plugin records.
+Observability reads Claude Code's native OTEL export, and session transcripts
+for per-hook timing and on a lane with no OTEL export.
 
 ## Skills
 
@@ -40,7 +40,7 @@ OTEL cannot see, which the session-telemetry plugin records.
 | `/harness-ops:audit-plugin-landscape` | On-demand, read-only report on installed plugins and known marketplaces: the date of the last upstream commit touching each source path (batched `gh api`), flagged when 60+ days old, archived, moved or renamed, or missing its source path; overlapping plugins grouped across marketplaces with the one to keep named; current alternatives with evidence links; and an adopt, adapt or drop recommendation per plugin. Files no issues and changes no installed state. |
 | `/harness-ops:audit-mod-posture` | Read-only inventory of the mods this Claude Code can run: installed mods (found by `modules` in `hooks/hooks.json`, their hooks and mods API calls read by `claude plugin validate` without loading them) and built-in mods (from an `/harness-ops:inventory` report, with whether each can be turned off), plus whether the built-in guard is seated on this machine. Scores M1-M5: guard not seated, mods hooking tool calls, mods hooking prompts or stored history, and mods reaching files and processes outside deny rules. Prints names only, never settings or env values. On demand; no hook. |
 | `/harness-ops:audit-performance` | Read-only slowness-diagnostic capture, run at the moment the machine or a session feels slow, before restarting or deleting anything. One timed engine pass separates four documented suspects: accumulated install-tree state, version regression, component bloat, and the fan-out layer, plus on Windows a kernel-object census that names the host-level Token-object leak beneath all four. Each suspect's evidence and verdict routing is documented in the skill. Phase timings count as evidence in their own right; content reads are allowlisted to four non-secret config files (`settings.json`, `.last-cleanup`, `hooks.json`, `installed_plugins.json`), so `~/.claude.json` and `history.jsonl` stay stat-only. Reports and routes; never mutates, never elevates, and never executes a discovered hook or statusline command. |
-| `/harness-ops:observability` | Reads locally captured Claude Code telemetry, OTEL DuckDB store, machine-owned collector, optional Aspire dashboard, hook-event JSONL, ccusage, and renders cross-session trend reports (`session`/`day`/`week`/`month`/`since:`/`all` scopes). Read-only except the explicit `clean` action, which prunes the JSONL log and OTEL store by age. |
+| `/harness-ops:observability` | Reads locally captured Claude Code telemetry, OTEL DuckDB store, machine-owned collector, optional Aspire dashboard, session transcripts, ccusage, and renders cross-session trend reports (`session`/`day`/`week`/`month`/`since:`/`all` scopes). Read-only except the explicit `clean` action, which prunes the OTEL store by age. |
 | `/harness-ops:known-issues` | Searches known Claude product GitHub bugs before you build on a feature, checks service health and model quality, and maintains a persistent registry of tracked issues (what they block, workarounds, follow-ups when fixed). Actions: `status` (default), `search`, `check-all`, `scan`, `list`, `quality`, `create`. |
 | `/harness-ops:changelog` | Ingests Claude Code changelog entries and integrates them into the current repo: `fetch` (read-only display), `diff` (decision rows by owner surface and action lens over a release range, no edits), `status` (the read marker from the repo's Claude Code ledger, the default range to the newest release, and the replay cap), and `apply` (executes the decisions in scope one PR per owner plugin, hands larger ones off as work items, then runs a native-surface drift pass that files work items for new overlap candidates, fired store triggers, and a degraded or broken inventory; explicit user intent only). |
 | `/harness-ops:behavior-probes` | Runs live probes of Claude Code platform behavior (permission rules, auto mode, hooks, worktrees, subagent caps, sandbox) as data-driven cases, each negative case with a paired positive control, and gives each a pass, fail or inconclusive verdict stamped with the Claude Code version. `--dry-run` (the default) runs every scaffold against a fake `claude` and costs nothing; a live run is opt-in and capped per case and per suite. `recheck` lists the cases a changelog range touches. Outcomes are recorded in the skill's `records.md`. |
@@ -50,17 +50,16 @@ OTEL cannot see, which the session-telemetry plugin records.
 | `/harness-ops:control-claude-code` | The control skill `/app-control:drive` reads to run Claude Code's terminal UI with one plugin loaded and record screenshots, video and stream-json logs of its mods, skills, hooks, commands and permission dialog. Its driver launches `claude` restricted, with API-key and cloud-provider variables cleared, and Ready refuses a session whose `apiKeySource` is not `none`; under `--unattended` it keeps the one CI credential `credentials.ci` names, with the subprocess scrub on, and Ready accepts that credential's source. Screenshots and videos are redrawn from the masked screen, with the account, working directory and usage lines hidden, and each gets a `<path>.txt` text sidecar; Launch starts one session per changed plugin. Runs attended or unattended on the session it launches and never attaches to another; Claude Desktop is never driven, and is covered only through `claude plugin test`. User-invoked. |
 | `/harness-ops:prerequisites` | Read-only report of the external tools the enabled plugin fleet declares, and which of them are missing on this machine. Never installs. |
 | `/harness-ops:machine-profile` | Discovers this machine's facts and identity domains (each tree's git include, `gh` directory and verdicts), stores them as a re-runnable profile that records the observation behind every value, and reports drift between the stored profile and the host now. Actions: `profile` (default), `diff`, `explain <key>`, `apply --option <key>`. Read-only unless the operator confirms a write: `record --confirm` writes the profile document, and `apply --confirm` prints what to hand to each setup and writes nothing. Never installs and never reapplies a stored value on its own. Design: [machine-profile-design](https://github.com/melodic-software/claude-code-plugins/blob/038c2ae22c23f60500b339fd2f66e4569ecbe2fd/docs/specs/machine-profile-design.md). |
-| `/harness-ops:setup` | `check` reports the effective known-issues-registry, skill-usage-log and hook-log-root destinations, their defaults, path containment, the hook log root's self-ignoring guard, and retired conventions (`retirements.yaml`), and prints the guidance for routing personal option changes through Claude Code's plugin configuration prompt; `apply` writes exactly one file, the guard inside the hook log root, and runs the gated retirement cleanup. |
+| `/harness-ops:setup` | `check` reports the effective known-issues-registry destination, its default and path containment, and retired conventions (`retirements.yaml`), and prints the guidance for routing personal option changes through Claude Code's plugin configuration prompt; `apply` runs the gated retirement cleanup. |
 | `/harness-ops:inventory` | Lists every Claude Code surface this machine can invoke: built-in commands, subagents, tools, bundled skills and workflows, and installed plugin components. `/harness-ops:audit-mod-posture` reads its report for built-in mods; the on-disk audit is `/harness-ops:audit-install-state`. |
 
-## Session telemetry
+## Telemetry sources
 
-The `*-audit` hooks, the telemetry sink and the per-session hook event log that observability,
-audit-skill-visibility and setup read are the `session-telemetry` plugin's; the hook-failure audit and
-the session-start prerequisite notices are the `plugin-diagnostics` plugin's. harness-ops does not
-depend on either: each reading skill says when session-telemetry is not enabled, prints the commands
-that turn it on, and reports what earlier sessions recorded. Where the records live:
-[session telemetry data](../../docs/contracts/session-telemetry-data/README.md).
+observability and audit-skill-visibility read Claude Code's own OTEL export when the machine
+captures it (see observability's operator setup), and session transcripts otherwise: every
+session writes one, so a lane with no OTEL export still gets a report. harness-ops ships no
+telemetry hooks. The hook-failure audit and the session-start prerequisite notices are the
+`plugin-diagnostics` plugin's.
 
 `plugin-diagnostics` is on by default for a new install only. If you installed harness-ops before
 these hooks moved out of it, updating the marketplace does not install plugin-diagnostics (ADR 0109,
@@ -102,12 +101,10 @@ your own repository's context:
 - **Observability data locations.** The OTEL store defaults to
   `<project-root>/.claude/observability/otel` and is overridable via the
   `CC_OTEL_STORE` env var (retention windows via `CC_OTEL_RETENTION_DAYS` /
-  `CC_OTEL_BODY_RETENTION_DAYS` / `CC_OTEL_COLD_RETENTION_DAYS`). The hook-event JSONL source is read from
-  the hook log root (`<project-root>/.observability/claude` by default, the
-  `session_event_log_dir` option moves it): `sessions/<session_id>.jsonl`
-  when the per-session event log is on or the sink is wired, and the shared
-  `hook-events.jsonl` (rotated to `.1` at the size cap) for envelopes without
-  a session id; every source degrades gracefully when absent.
+  `CC_OTEL_BODY_RETENTION_DAYS` / `CC_OTEL_COLD_RETENTION_DAYS`). Session
+  transcripts are read from `<config dir>/projects/`, where the config directory
+  is `CLAUDE_CONFIG_DIR`, else `~/.claude`; every source degrades gracefully
+  when absent.
 - **Persistent state** defaults to the plugin's own per-machine data directory
   (`${CLAUDE_PLUGIN_DATA}`): the known-issues registry
   (`registry.json`), `check-all` output, `--write` observability reports, and
@@ -135,7 +132,7 @@ OS-specific code is one function, `probe_pid()`, with a POSIX body (`os.kill(pid
 body (`OpenProcess`); a probe that cannot run reports `unverified`, never `dead`.
 
 Core flows need only `git`, `jq`, `gh` (authenticated), `python3`, and `node` (resolving the
-known-issues registry directory, and whether session-telemetry is enabled).
+known-issues registry directory).
 Optional: `duckdb` for OTEL store queries and `npx` for ccusage. The machine-level
 `otelcol-contrib` service and Aspire dashboard Compose stack are provisioned separately; the
 plugin observes them but does not start them. Every skill reports missing optional tooling

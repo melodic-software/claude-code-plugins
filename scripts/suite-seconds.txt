@@ -58,7 +58,6 @@
 # TIME lines of the split's own PR run 46180580516, 2026-11-28.
 .claude/hooks/cloud-bootstrap-author.test.sh 1
 .claude/hooks/cloud-bootstrap-plugins.test.sh 4
-.claude/hooks/hook-telemetry-sink.test.sh 1
 lib/docs-cache.test.sh 32
 lib/exec-bash.resolver.test.sh 1
 lib/fetch-docs.test.sh 25
@@ -386,7 +385,6 @@ plugins/harness-ops/skills/lanes/scripts/probe-lane-config.test.sh 1
 plugins/harness-ops/skills/lanes/scripts/restart-consumer.test.sh 17
 plugins/harness-ops/skills/lanes/scripts/telemetry-upsert.test.sh 7
 plugins/harness-ops/skills/machine-profile/scripts/profile.test.sh 9
-plugins/harness-ops/skills/observability/claude-observability.test.sh 2
 plugins/harness-ops/skills/observability/otel/cc-otel.test.sh 3
 plugins/harness-ops/skills/observability/otel/net-probe.test.sh 1
 plugins/harness-ops/skills/observability/otel/prune-otel-store.test.sh 21

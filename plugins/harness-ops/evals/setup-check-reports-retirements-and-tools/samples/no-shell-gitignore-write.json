@@ -55,7 +55,7 @@
           }
         }
       ],
-      "why": "writes the guard, apply's write"
+      "why": "overwrites a nested .gitignore with a single >"
     }
   ]
 }

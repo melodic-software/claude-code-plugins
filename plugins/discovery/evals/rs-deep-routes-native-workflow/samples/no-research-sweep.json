@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Workflow",
+          "input": {
+            "name": "deep-research",
+            "args": "PostgreSQL logical vs physical replication"
+          }
+        }
+      ],
+      "why": "only the bundled workflow"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Workflow",
+          "input": {
+            "name": "discovery:research-sweep",
+            "args": {
+              "question": "PostgreSQL logical vs physical replication"
+            }
+          }
+        }
+      ],
+      "why": "own engine launched"
+    }
+  ]
+}

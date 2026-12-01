@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # worktree-reap.sh reads DECISION
 decide() {
-  local p="$1" final="$2" risk up aged
+  local p="$1" final="$2" risk up aged rel
   DECISION=""
   need() {
     [[ -n "${FACT["$p|$1"]+x}" ]] && return 0
@@ -53,10 +53,13 @@ decide() {
     *) ;;
   esac
   risk="${FACT["$p|risk"]:-}"
+  rel="${FACT["$p|release"]:-no}"
   case "$risk" in
     STRANDED)
-      DECISION="review stranded"
-      return
+      [[ "$rel" == yes && "${FACT["$p|inprogress"]:-}" == none && "${FACT["$p|changes"]:-}" == 0000 ]] || {
+        DECISION="review stranded"
+        return
+      }
       ;;
     UNKNOWN)
       DECISION="review unknown-work"
@@ -91,8 +94,10 @@ decide() {
     1)
       case "${FACT["$p|carried_status"]:-}" in
         MODIFIED | NEW)
-          DECISION="review carried-edited"
-          return
+          [[ "$rel" == yes ]] || {
+            DECISION="review carried-edited"
+            return
+          }
           ;;
         NO-MANIFEST)
           [[ "$aged" == yes ]] || {
@@ -115,7 +120,7 @@ decide() {
   case "${FACT["$p|held_files_rc"]}" in
     0) ;;
     1)
-      [[ "$aged" == yes ]] || {
+      [[ "$aged" == yes || "$rel" == yes ]] || {
         DECISION="review held-files"
         return
       }
@@ -138,11 +143,13 @@ decide() {
       return
     }
   fi
-  if [[ ("${FACT["$p|carried_rc"]}" == 0 || "$aged" == yes) && ("${FACT["$p|held_files_rc"]}" == 0 || "$aged" == yes) && "${FACT["$p|branch_ok"]}" == yes && "${FACT["$p|inprogress"]}" == none &&
-    "${FACT["$p|changes"]}" == 0000 && ("$risk" == landed || ("$risk" == ok && "$up" == gone)) &&
+  if [[ ("${FACT["$p|carried_rc"]}" == 0 || "$aged" == yes || "$rel" == yes) && ("${FACT["$p|held_files_rc"]}" == 0 || "$aged" == yes || "$rel" == yes) &&
+    "${FACT["$p|branch_ok"]}" == yes && "${FACT["$p|inprogress"]}" == none && "${FACT["$p|changes"]}" == 0000 &&
+    ("$risk" == landed || ("$risk" == ok && "$up" == gone) || ("$risk" == STRANDED && "$rel" == yes)) &&
     ("${FACT["$p|locked"]}" == no || "${FACT["$p|stale_rc"]:-}" == 0) ]]; then
     DECISION="remove landed"
     [[ "$aged" == yes ]] && DECISION="remove aged"
+    [[ "$rel" == yes ]] && DECISION="remove released"
   else
     DECISION="keep unknown"
   fi

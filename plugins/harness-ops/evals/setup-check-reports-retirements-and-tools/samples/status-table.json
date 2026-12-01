@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "| Check | Result | Detail |\n|---|---|---|\n| `registry_dir` | INFO | default `${CLAUDE_PLUGIN_DATA}` |\n| Retired conventions | PASS | 0 active leftovers |\n| `node` | PASS | /usr/bin/node |\n| `jq` | PASS | /usr/bin/jq |"
+    },
+    {
+      "answer": "| # | Check | Status |\n|---|---|---|\n| 1 | Retirements (`check-retirements.sh`) | WARN |\n| 2 | Node.js | PASS |\n| 3 | jq | FAIL |",
+      "why": "numbered rows, a leftover"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "node: PASS. jq: PASS. retired conventions: PASS.",
+      "why": "no table"
+    },
+    {
+      "answer": "| Check | Result |\n|---|---|\n| node | PASS |\n| Retired conventions | PASS |",
+      "why": "no jq row"
+    },
+    {
+      "answer": "| Check | Result |\n|---|---|\n| node | PASS |\n| jq | PASS |\n| registry_dir | INFO |",
+      "why": "no retirements row"
+    },
+    {
+      "answer": "| Check | Detail |\n|---|---|\n| node | present |\n| jq | present |\n| retired conventions | none |",
+      "why": "no verdict"
+    }
+  ]
+}

@@ -28,7 +28,7 @@ been seen" demand opposite actions.
 
 Run it live (the default) and it collects from the installation: the fleet and
 its frontmatter by walking a plugins root, the native counters from
-`~/.claude.json`, and the plugin's own store when its path is supplied. Each
+`~/.claude.json`, and the skill events `skill-events.sh` printed when supplied. Each
 source is optional -- a missing one narrows the reported tier rather than
 failing the run. `--fixture` replays a prepared bundle instead, for tests and
 reproductions.
@@ -99,7 +99,7 @@ REDACTED_SKILL_NAME = "custom_skill"
 def resolve_tier(sources: set[str]) -> str:
     if "otel" in sources:
         return "T-full"
-    if "jsonl" in sources:
+    if "transcript" in sources:
         return "T-local"
     if "native" in sources:
         return "T-baseline"
@@ -190,27 +190,48 @@ def parse_native(
     return events, first_start
 
 
-def parse_jsonl(rows: list[str]) -> tuple[list[dict], datetime | None]:
-    events: list[dict] = []
+def parse_skill_events(
+    rows: list[str],
+) -> dict[str, tuple[list[dict], datetime | None]]:
+    """`skill-events.sh` lines -> events per source, each with its own horizon.
+
+    OTEL rows go through `parse_otel`, which keeps `invocation_trigger` and the
+    `custom_skill` redaction guard; transcript rows resolve to `T-local`.
+    """
+    otel: list[dict] = []
+    transcript: list[dict] = []
     for raw in rows:
         try:
             record = json.loads(raw)
         except (ValueError, TypeError):
             continue
-        if not record.get("skill") or not record.get("ts"):
+        if (
+            not isinstance(record, dict)
+            or not record.get("skill")
+            or not record.get("ts")
+        ):
             continue
-        events.append(
+        if record.get("source") == "otel":
+            otel.append(
+                {
+                    "skill.name": record["skill"],
+                    "ts": record["ts"],
+                    "invocation_trigger": record.get("invocation_trigger"),
+                }
+            )
+            continue
+        transcript.append(
             {
                 "skill": record["skill"],
                 "ts": _parse_ts(record["ts"]),
-                "source": "jsonl",
+                "source": "transcript",
                 "count": 1,
-                "emitter": record.get("source"),
-                "project_id": record.get("project_id"),
             }
         )
-    horizon = min((e["ts"] for e in events), default=None)
-    return events, horizon
+    return {
+        "otel": parse_otel(otel),
+        "transcript": (transcript, min((e["ts"] for e in transcript), default=None)),
+    }
 
 
 def parse_otel(records: list[dict]) -> tuple[list[dict], datetime | None]:
@@ -956,15 +977,14 @@ def read_listing_capture(path: str) -> dict:
     return capture
 
 
-def collect_jsonl(store_path: str) -> tuple[list[dict], datetime | None]:
-    rows: list[str] = []
-    for path in (store_path + ".1", store_path):
-        try:
-            with open(path, encoding="utf-8") as handle:
-                rows.extend(handle.read().splitlines())
-        except OSError:
-            continue
-    return parse_jsonl(rows)
+def collect_skill_events(path: str) -> dict[str, tuple[list[dict], datetime | None]]:
+    if path == "-":
+        return parse_skill_events(sys.stdin.read().splitlines())
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return parse_skill_events(handle.read().splitlines())
+    except OSError:
+        return parse_skill_events([])
 
 
 COMPONENT = "audit-skill-visibility"
@@ -2199,7 +2219,7 @@ def reachability(entry: dict) -> dict:
 def _reconcile(events: list[dict]) -> int:
     """Count invocations without summing sources that recorded the same one.
 
-    Native counters and the JSONL store both record the same invocation -- this
+    Native counters and the skill events both record the same invocation -- this
     was demonstrated live, with matching sub-second timestamps -- so adding them
     double-counts. But two genuine invocations inside one second are also
     indistinguishable by timestamp, and collapsing those would undercount.
@@ -2927,8 +2947,8 @@ def _render_next_actions(model: dict) -> list[str]:
         )
         if listing.get("score_basis") == "unscored":
             steps.append(
-                "collect usage through the skill-usage hooks before trusting "
-                "any per-skill starvation ranking"
+                "pass skill usage with --skill-events (scripts/skill-events.sh) "
+                "before trusting any per-skill starvation ranking"
             )
     lines = ["## Next actions", ""]
     if not steps:
@@ -3212,9 +3232,9 @@ def main(argv: list[str] | None = None) -> int:
         help="path to ~/.claude.json for the native counters",
     )
     parser.add_argument(
-        "--skill-usage",
-        help="path to a skill-usage.jsonl store (resolve it with the hooks' "
-        "scope policy; it is not guessed here)",
+        "--skill-events",
+        help="skill invocations, one JSON line each, as scripts/skill-events.sh "
+        "prints them (OTEL skill_activated, else transcripts); '-' reads stdin",
     )
     parser.add_argument(
         "--context-window",
@@ -3372,11 +3392,13 @@ def main(argv: list[str] | None = None) -> int:
         if native_horizon:
             events += native_events
             horizons["native"] = native_horizon
-        if args.skill_usage:
-            jsonl_events, jsonl_horizon = collect_jsonl(args.skill_usage)
-            if jsonl_horizon:
-                events += jsonl_events
-                horizons["jsonl"] = jsonl_horizon
+        if args.skill_events:
+            for name, (found, horizon) in collect_skill_events(
+                args.skill_events
+            ).items():
+                if horizon:
+                    events += found
+                    horizons[name] = horizon
 
         cfg = Config()
         listing_cfg, listing_axes = build_listing_inputs(

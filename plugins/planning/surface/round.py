@@ -2857,6 +2857,295 @@ def cmd_next_id(d, a):
     print("\n".join([*(f"Q{top + k}" for k in range(1, a.count + 1)), *scope]))
 
 
+QUESTION_TOPIC = re.compile(r"Q[0-9]+ \(([^()]*)\):")
+DECIDED_HEAD = re.compile(r"^[^A-Za-z0-9]*Decided\b[^:]*:\s*$")
+DECIDED_LINE = re.compile(r"^[ \t]*[-*+][ \t]+(Q[0-9]+),[ \t]+([^:]+?):[ \t]+(.+?)\s*$")
+PART_LINE = re.compile(r"^[ \t]*[-*+][ \t]+(Q[0-9]+):[ \t]+([^:]+?)(?::[ \t].*)?\s*$")
+ROW_STATUSES = ("open", "discussing", "answered", "deferred", "withdrawn", "blocked")
+RETIRED = ("answered", "deferred", "withdrawn", "blocked")
+
+
+def cell_text(s, what, where, title=False):
+    """`s` as one register cell, refusing an empty or multi-line value. A title goes through
+    exporters.clean, as the page export writes titles, since the register parser splits on every
+    `|`; a resolution keeps its text with `|` escaped."""
+    s = s.strip()
+    if not s or "\n" in s or "\r" in s:
+        sys.exit(f"refused: {what} must be one non-empty line, in {where}")
+    return exporters.clean(s) if title else s.replace("|", "\\|")
+
+
+def topic_text(s, what, where):
+    """A `topic::` tag value: a cleaned title cell the tag grammar reads back whole."""
+    s = cell_text(s, what, where, title=True)
+    if not re.fullmatch(exporters.TOPIC, s):
+        sys.exit(f"refused: {what} {s!r} cannot hold `;` or a backslash, in {where}")
+    return s
+
+
+def round_entries(text, where):
+    """[(qid, round-file line, register title, tag tail, status, answer)] for each question,
+    commitment part and decided line of a saved round file, in file order. A question with no
+    `(<topic>)` is refused: every register row carries `topic::`."""
+    out, fence, cur, label, decided = [], None, None, None, False
+    for no, line in enumerate(text.splitlines(), 1):
+        fence, fenced = fence_step(fence, line)
+        if fenced:
+            continue
+        if DECIDED_HEAD.match(line):
+            decided, cur, label = True, None, None
+            continue
+        if decided:
+            m = DECIDED_LINE.match(line)
+            if m:
+                qid, topic, answer = m.groups()
+                topic = topic_text(topic, f"{qid} topic", where)
+                res = f"{cell_text(answer, f'{qid} answer', where)}; decided-by: agent"
+                out.append((qid, no, topic, f"topic:: {topic}", "answered", res))
+                continue
+            if not line.strip():
+                continue
+            decided = False
+        m = QUESTION_LINE.match(line)
+        if m and not LIST_ITEM.match(line):
+            qid = m.group(1)
+            topic = QUESTION_TOPIC.search(line)
+            if not topic or not topic.group(1).strip():
+                sys.exit(
+                    f"refused: {qid} (line {no}) names no (<topic>) in its title, in {where}"
+                )
+            topic = topic_text(topic.group(1), f"{qid} topic", where)
+            title = re.sub(r"\*\*|__", "", line[m.end() :])
+            cur = [
+                qid,
+                no,
+                cell_text(title, f"{qid} title", where, title=True),
+                f"topic:: {topic}",
+                topic,
+            ]
+            out.append(cur)
+            label = None
+            continue
+        if cur is None:
+            continue
+        lm = ROUND_LABEL.match(line)
+        if lm:
+            label = lm.group(1)
+            if label in ("Discovery", "No recommendation"):
+                cur[3] = f"kind:: discovery; {cur[3]}"
+            continue
+        pm = PART_LINE.match(line) if label == "Commits you to" else None
+        if pm:
+            part = cell_text(pm.group(2), f"{pm.group(1)} part", where, title=True)
+            out.append(
+                (pm.group(1), no, f"(part of {cur[0]}) {part}", f"topic:: {cur[4]}")
+            )
+    return [
+        (*e[:4], "open", "") if isinstance(e, list) or len(e) == 4 else e for e in out
+    ]
+
+
+def cmd_register(d, a):
+    if a.round < 1:
+        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    entries = round_entries(read_input(a.round_file, "round file"), a.round_file)
+    text = read_input(a.ledger, "ledger", newline="")
+    exporters.check_ledger(text, a.ledger)
+    have = {f"Q{n}" for n, *_ in exporters.parse_register(text)}
+    old = [e[0] for e in entries if e[0] in have]
+    new = sorted((e for e in entries if e[0] not in have), key=lambda e: int(e[0][1:]))
+    if old:
+        print(f"already registered: {', '.join(old)}")
+    if not new:
+        print("nothing to register")
+        return
+    top = exporters.highest_id(text)
+    want = [f"Q{top + k}" for k in range(1, len(new) + 1)]
+    got = [e[0] for e in new]
+    if got != want:
+        sys.exit(
+            f"refused: new ids {', '.join(got)} do not continue the register from Q{top} "
+            f"(expected {', '.join(want)}); take ids from next-id, in {a.round_file}"
+        )
+    rows = [
+        f"- {q} | {status} | round {a.round} | {title} | "
+        + exporters.join_tags(res, tail)
+        for q, _, title, tail, status, res in new
+    ]
+    if a.check:
+        print("\n".join(rows))
+        return
+    a.qid = ", ".join(got)
+    edit_ledger(
+        a, lambda text, where: exporters.append_register_rows(text, rows, where)
+    )
+
+
+def cmd_answer(d, a):
+    doc = read_input(a.file, "answer file", as_json=True)
+    rows = doc.get("rows") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not rows:
+        sys.exit(f'refused: {a.file} holds no {{"rows": [...]}} list')
+    changes = []
+    for r in rows:
+        if not isinstance(r, dict) or not exporters.QN.match(str(r.get("q", ""))):
+            sys.exit(f"refused: a row without a Q<N> `q`: {r!r}, in {a.file}")
+        status, answer = r.get("status"), r.get("answer")
+        if status not in ROW_STATUSES:
+            sys.exit(
+                f"refused: {r['q']} status {status!r} is not one of {', '.join(ROW_STATUSES)}"
+            )
+        if answer is not None:
+            answer = cell_text(str(answer), f"{r['q']} answer", a.file)
+        elif status in RETIRED:
+            sys.exit(f"refused: {r['q']} is {status} with no answer, in {a.file}")
+        changes.append((r["q"], status, answer))
+
+    def edit(text, where):
+        for qid, status, answer in changes:
+
+            def change(_, res, status=status, answer=answer):
+                if answer is None:
+                    return status, res
+                lead, _ = exporters.split_lead(res)
+                return status, lead + answer
+
+            text = exporters.edit_row(text, qid, where, change)
+        return text
+
+    a.qid = ", ".join(q for q, _, _ in changes)
+    edit_ledger(a, edit)
+
+
+ROUND_CHECK = HERE.parent / "scripts" / "check-round-codes.sh"
+ROUND_FIX = re.compile(r"^(bare|emphasis|missing)=([0-9]+)(?::(\S+))?$")
+SCOPE_LINE = re.compile(r"^[^ -~]*[ \t]*(?:\*\*|__)?Scope check(?:\*\*|__)?:")
+EMPHASIS_SKIP = re.compile(r"(`[^`]*`|[^ \t()`]*[/.][^ \t()`]*:[0-9][0-9,-]*)")
+BOLD = re.compile(r"\*\*(.+?)\*\*|(?<![A-Za-z0-9_])__(?=[^ _])(.+?)__")
+ITALIC = re.compile(
+    r"(?<![*A-Za-z0-9])\*([^ *](?:[^*]*[^ *])?)\*(?![*A-Za-z0-9])"
+    r"|(?<![A-Za-z0-9_])_([^ _](?:[^_]*[^ _])?)_(?![A-Za-z0-9_])"
+    r"|~~(.*?)~~"
+)
+
+
+def plain_emphasis(line, keep_bold):
+    """`line` with the emphasis check-round-codes.sh fails removed outside inline code and
+    `path:line` citations, which the check skips too."""
+    parts = EMPHASIS_SKIP.split(line)
+    for i in range(0, len(parts), 2):
+        s = parts[i]
+        if not keep_bold:
+            s = BOLD.sub(lambda m: m.group(1) or m.group(2), s)
+        s = ITALIC.sub(lambda m: next(g for g in m.groups() if g is not None), s)
+        parts[i] = s.replace("~~", "")
+    return "".join(parts)
+
+
+def cmd_fmt(d, a):
+    if a.round < 1:
+        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    path = Path(a.round_file)
+    text = read_input(path, "round file", newline="")
+    ledger = read_input(a.ledger, "ledger")
+    args = [
+        "--ledger",
+        str(a.ledger),
+        *(["--pacing", a.pacing] if a.pacing else []),
+        str(path),
+    ]
+    try:
+        r = subprocess.run(
+            [shutil.which("bash") or "bash", str(ROUND_CHECK), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError as e:
+        sys.exit(f"check-round-codes.sh did not run: {e}")
+    if r.returncode == 2:
+        sys.exit(r.stderr.strip() or "check-round-codes.sh exit 2")
+    eol = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines()
+    topics = {
+        q: tail[len("topic:: ") :]
+        for q, _, _, tail, *_ in round_entries(text, a.round_file)
+        if tail.startswith("topic:: ")
+    }
+    for n, _, _, _, res, _ in exporters.parse_register(ledger):
+        tail = exporters.split_tags(res)[1]
+        m = re.search(r"(?:^|; )topic:: ([^;]+)", tail)
+        if m:
+            topics.setdefault(f"Q{n}", m.group(1).strip())
+    fixed, scope = [], None
+    for out in r.stdout.splitlines():
+        m = ROUND_FIX.match(out.strip())
+        if not m:
+            continue
+        kind, no, what = m.group(1), int(m.group(2)), m.group(3)
+        if (
+            kind == "bare"
+            and what
+            and exporters.QN.match(what)
+            and what in topics
+            and no <= len(lines)
+        ):
+            code = re.compile(rf"\b{what}\b(?! \(|[:,(])")
+            new = code.sub(f"{what} ({topics[what]})", lines[no - 1], count=1)
+            if new != lines[no - 1]:
+                lines[no - 1] = new
+                fixed.append(f"fixed={no}:bare:{what}")
+        elif kind == "emphasis" and no <= len(lines):
+            line = lines[no - 1]
+            keep = bool(
+                QUESTION_LINE.match(line) and not LIST_ITEM.match(line)
+            ) or bool(
+                re.match(
+                    r"^[^ -~]*[ \t]*(?:\*\*|__)?(?:My recommendation|Withheld|Discovery"
+                    r"|Strong answer|No recommendation)(?:\*\*|__)?:",
+                    line,
+                )
+            )
+            new = plain_emphasis(line, keep)
+            if new != line:
+                lines[no - 1] = new
+                fixed.append(f"fixed={no}:emphasis")
+        elif kind == "missing" and what in ("scope-check", "single-scope-check"):
+            scope = what
+    if scope:
+        first = next(
+            (
+                i
+                for i, line in enumerate(lines)
+                if QUESTION_LINE.match(line) and not LIST_ITEM.match(line)
+            ),
+            len(lines),
+        )
+        at = [i for i in range(first) if SCOPE_LINE.match(lines[i])]
+        if scope == "single-scope-check" and len(at) > 1:
+            for i in reversed(at[1:]):
+                del lines[i]
+                fixed.append(f"fixed={i + 1}:scope-check:duplicate")
+        elif scope == "scope-check" and not at:
+            new = sum(
+                1
+                for e in round_entries(text, a.round_file)
+                if e[0] not in {f"Q{n}" for n, *_ in exporters.parse_register(ledger)}
+            )
+            count = len(exporters.parse_register(ledger)) + new
+            heads = [i for i in range(first) if lines[i].strip()]
+            keep = 2 if a.pacing == "single" else 1
+            pos = heads[min(keep, len(heads)) - 1] + 1 if heads else 0
+            lines.insert(pos, f"Scope check: {count} questions asked so far")
+            fixed.append(f"fixed={pos + 1}:scope-check")
+    if fixed:
+        replace_text(
+            path, eol.join(lines) + (eol if text.endswith(("\n", "\r")) else ""), "fmt"
+        )
+    print("\n".join([*fixed, f"fixed={len(fixed)}"]))
+
+
 LEVELS = ("full", "standard", "minimal", "lightning")
 BULLET_LABELS = ("Why", "Gains", "Costs", "Evidence", "Flips if")
 ROUND_LABELS = (
@@ -4091,6 +4380,53 @@ def main(argv=None):
     s.set_defaults(fn=cmd_reopen)
 
     s = sub.add_parser(
+        "register",
+        help="append a saved round file's new questions, commitment parts and decided lines "
+        "to a ledger's register: open rows, and answered rows marked decided-by: agent "
+        "(no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument("--round", type=int, required=True, help="the round the file shows")
+    s.add_argument(
+        "--check",
+        action="store_true",
+        help="print the rows it would append and write nothing",
+    )
+    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
+    s.set_defaults(fn=cmd_register)
+
+    s = sub.add_parser(
+        "answer",
+        help="apply one reply's register changes from a file in one write, keeping each row's "
+        "tag tail (no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument(
+        "--file",
+        required=True,
+        help='{"rows": [{"q": "Q3", "status": "answered", "answer": "<resolution>"}]}; status '
+        f"one of {', '.join(ROW_STATUSES)}; answer required for a retired status",
+    )
+    s.set_defaults(fn=cmd_answer)
+
+    s = sub.add_parser(
+        "fmt",
+        help="fix the round-check failures a script can decide (emphasis, the header's Scope "
+        "check line, a bare Q<N> the ledger or round names) in place; prints fixed=<line>:<what> "
+        "and fixed=<n> (no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument("--round", type=int, required=True, help="the round the file shows")
+    s.add_argument(
+        "--pacing", choices=("round", "single"), help="as check-round-codes.sh --pacing"
+    )
+    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
+    s.set_defaults(fn=cmd_fmt)
+
+    s = sub.add_parser(
         "ensure-running",
         help="start the server for the data dir or reuse it; prints the URL",
     )
@@ -4158,6 +4494,9 @@ def main(argv=None):
         cmd_supersede,
         cmd_resolve,
         cmd_reopen,
+        cmd_register,
+        cmd_answer,
+        cmd_fmt,
         cmd_show,
         cmd_scope_check,
         cmd_measures,
