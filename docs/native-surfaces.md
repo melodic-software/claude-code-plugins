@@ -19,9 +19,9 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
 | Built-in CLI commands | 26 | 25 | route 4, suggest 22 | complementary 25, defer 1 |
-| Bundled skills | 32 | 24 | route 21, suggest 9, wrap 2 | complementary 25, defer 7 |
+| Bundled skills | 33 | 25 | route 21, suggest 9, wrap 3 | complementary 26, defer 7 |
 | Bundled workflows | 1 | 1 | suggest 1 | complementary 1 |
-| Plugin-backed built-ins | 5 | 3 | route 5 | complementary 4, defer 1 |
+| Plugin-backed built-ins | 6 | 4 | route 5, wrap 1 | complementary 5, defer 1 |
 | Built-in subagents | 3 | 2 | route 3 | complementary 3 |
 | Built-in tools | 7 | 7 | route 7 | complementary 7 |
 | Session-provided skills (observation-only) | 1 | 0 | route 1 | defer 1 |
@@ -672,6 +672,22 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
+### `code-review` → `review:quality-gate`
+
+- **Verdict:** `complementary`: Both review the session's diff, but they ground differently. The bundled skill is a correctness pass grounded in CLAUDE.md that fans out its own agents; quality-gate's self and code modes ground in the project's standards and REVIEW.md, stay report-only, and verify every finding into one severity vocabulary. The owner's ruling (Q11/H1, 2026-11-30) is that the native pass runs first in those modes, so quality-gate wraps it as a Native step and keeps its own reviewer; neither replaces the other.
+- **Integration:** `wrap`
+- **Native surface:** `code-review` (bundled skill; markers: none)
+- **Our component:** `review:quality-gate` (skill)
+- **Evidence:**
+  - `code-review` present in the v2.1.333 extraction as bundled-skill, aliases: review, user- and model-invocable
+  - native description: Review the current diff, or a PR number/branch/path target, for correctness bugs ... Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review
+  - the bundled review reads CLAUDE.md and not REVIEW.md (code-review-local#what-the-review-reads-and-edits, read 2026-12-01)
+  - owner ruling Q11/H1 in the native-surface review interview, 2026-11-30
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release lets the bundled `code-review` skill read `REVIEW.md` or a standards index, makes a bare run edit or post, or drops its target argument (verified 2026-12-01)
+- **Baked:** description phrase yes · Boundary section yes · Native step yes · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
 ### `commit` → `source-control:commit`
 
 - **Verdict:** `complementary`: Ours resolves the repo's commit convention (layered source-control config, project convention, Conventional Commits default) and stages surgically, never `git add -A`; the bundled skill is a generic commit workflow the model is told to use whenever it is about to commit. Both create commits, so the Boundary names which one a session takes. Ruled 2026-09-29 by operator direction on the orchestrator's recommendation.
@@ -1142,6 +1158,22 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Observation:** extraction: extracted from binary v2.1.287 on 2026-10-01 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals; `claude-test` read in the builtin_plugins lane) (2026-10-01)
 - **Recheck trigger:** an extraction reads the `tengu_mellow_hollerith` gate default as true, drops the gate from `cc-plugin-claude-test`, or stops reporting the `claude-test` skill in the builtin_plugins lane (verified 2026-10-01)
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
+
+### `security-review` → `review:quality-gate`
+
+- **Verdict:** `complementary`: The plugin-backed command is a single security pass over the session's current branch with no target; quality-gate's security mode dispatches a diff-scoped security-reviewer grounded in the project's standards and folds P1-P5 findings into the gate's report. Running the native pass first adds an independent second reading at no routing cost; the mode keeps its reviewer and skips the native pass whenever the diff under review is not the session's own branch.
+- **Integration:** `wrap`
+- **Native surface:** `security-review` (plugin-backed built-in; markers: none)
+- **Our component:** `review:quality-gate` (skill)
+- **Evidence:**
+  - the v2.1.333 extraction's `plugin_backed` map reports {"security-review": "security-review"}
+  - REPORT.md row D4 of the native-surface review: quality-gate security mode can run /security-review as its first pass
+  - the command takes no target argument (the `/security-review` row of commands#all-commands, read 2026-12-01)
+  - invocation mode (2026-12-01, Claude Code 2.1.333): the session's skill listing carries `security-review` with its description, so the Skill tool reaches it; it takes no argument
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
+- **Recheck trigger:** an extraction stops reporting `security-review` under `plugin_backed`, or the command gains a target argument (verified 2026-12-01)
+- **Baked:** description phrase yes · Boundary section yes · Native step yes · suggest sentence no
+- **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
 ### `security-review` → `review:security-review`
 
