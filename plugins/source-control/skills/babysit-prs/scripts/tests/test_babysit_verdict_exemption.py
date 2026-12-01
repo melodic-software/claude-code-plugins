@@ -6,15 +6,17 @@ the dequeue judge (`Reader.queued_hold`) and the `evidence` command that
 enable-auto-merge.mjs and ci-status run. A dependency manager's pull request,
 a `merge.synced-copy` App's sync and the lanes App's change to
 `merge.baseline-file` alone need none on any path; any other pull request
-needs one on every path.
+needs one on every path, the lanes App's change to one other file included.
 
 `TABLE` maps (pull request kind, path) to what the path says. The gate still
-scores every diff but a synced copy's.
+scores every diff but a synced copy's. With the `merge.baseline-file` and
+`merge.synced-copy` keys unset, every path reads a verdict for those kinds too.
 """
 
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import json
 import pathlib
@@ -45,9 +47,16 @@ CONFIG = policy.PipelineConfig(
     synced_copy_apps=(SYNC_APP,),
     synced_copy_branch=SYNC_BRANCH,
 )  # fmt: skip
+UNSET = dataclasses.replace(
+    CONFIG, baseline_file=None, synced_copy_apps=(), synced_copy_branch=None
+)
 MISSING = ve.Evidence("verify:missing", HEAD, (), 0)
+PASSING = ve.Evidence(None, HEAD, (), 0)
 LANES_USER = {"login": IDENTITY, "type": "Bot", "id": 200}
 ORDINARY = "ordinary"
+OTHER_FILE = "one-other-file"
+OTHER_PATH = "docs/a.md"
+JUDGED = frozenset({ORDINARY, OTHER_FILE})
 SCORED = "scored"
 
 
@@ -77,6 +86,7 @@ PULLS = {
         {"login": "standards-sync[bot]", "type": "Bot", "id": SYNC_APP}, ref=SYNC_BRANCH
     ),
     ORDINARY: pull(LANES_USER),
+    OTHER_FILE: pull(LANES_USER, changed_files=1),
 }
 DEPENDENCY_MANAGERS = ("dependabot[bot]", "renovate[bot]")
 DETAILS = {
@@ -86,13 +96,20 @@ DETAILS = {
 }
 
 
-def the_gate(pr: dict[str, Any]) -> str | None:
+def changed(kind: str) -> tuple[tuple[mock.Mock, ...], bool]:
+    """What `changed_files` reads for `kind`: `OTHER_PATH` for `OTHER_FILE`,
+    else the baseline file alone."""
+    path = OTHER_PATH if kind == OTHER_FILE else BASELINE
+    return (mock.Mock(path=path, previous_path=None),), True
+
+
+def the_gate(pr: dict[str, Any], config: policy.PipelineConfig) -> str | None:
     """The gate's refusal; for a pull request it does not score, the risk
     reason and the verify detail; `SCORED` once it scores the diff."""
     inputs = {
         "eligibility": policy.Eligibility(True, None, "C2"),
         "pr": pr,
-        "config": CONFIG,
+        "config": config,
         "authority": policy.PR_MERGE,
         "branch": "main",
         "identity": IDENTITY,
@@ -109,21 +126,23 @@ def the_gate(pr: dict[str, Any]) -> str | None:
     return f"{scored.details['risk']['reason']}; {scored.details['verify']['detail']}"
 
 
-def the_queue(pr: dict[str, Any]) -> str | None:
+def the_queue(pr: dict[str, Any], config: policy.PipelineConfig) -> str | None:
     """The dequeue judge's hold."""
-    reader = ve.configured_reader(REPO, "main", CONFIG)
+    reader = ve.configured_reader(REPO, "main", config)
     with mock.patch.object(policy, "pull_request", return_value=pr):
         return reader.queued_hold(NUMBER)
 
 
-def the_evidence_command(pr: dict[str, Any]) -> str | None:
+def the_evidence_command(
+    pr: dict[str, Any], config: policy.PipelineConfig
+) -> str | None:
     """The `evidence` command's refusal, else the detail it reports."""
     out = io.StringIO()
     argv = ["evidence", "--lane-reviews", "--rung", "C2", "--repo", REPO]
     argv += ["--base-sha", BASE, str(NUMBER), HEAD]
     with (
-        mock.patch.object(policy, "config_at", return_value=CONFIG),
-        mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
+        mock.patch.object(policy, "config_at", return_value=config),
+        mock.patch.object(policy, "with_default_branch", return_value=config),
         mock.patch.object(policy, "pull_request", return_value=pr),
         mock.patch.object(ve, "lane_risk_refusal", return_value=None),
         contextlib.redirect_stdout(out),
@@ -133,7 +152,7 @@ def the_evidence_command(pr: dict[str, Any]) -> str | None:
     return report["refusal"] or report["detail"]
 
 
-PATHS: dict[str, Callable[[dict[str, Any]], str | None]] = {
+PATHS: dict[str, Callable[[dict[str, Any], policy.PipelineConfig], str | None]] = {
     "gate": the_gate,
     "queue": the_queue,
     "evidence": the_evidence_command,
@@ -153,21 +172,23 @@ TABLE: dict[tuple[str, str], str | None] = {
     (ORDINARY, "gate"): "verify:missing",
     (ORDINARY, "queue"): "verify:missing",
     (ORDINARY, "evidence"): "verify:missing",
+    (OTHER_FILE, "gate"): "verify:missing",
+    (OTHER_FILE, "queue"): "verify:missing",
+    (OTHER_FILE, "evidence"): "verify:missing",
 }
 
 
 class EveryPathAsksOneExemption(unittest.TestCase):
     def test_each_kind_on_each_path(self) -> None:
         self.assertEqual(set(TABLE), {(kind, path) for kind in PULLS for path in PATHS})
-        baseline_files = ((mock.Mock(path=BASELINE, previous_path=None),), True)
         for (kind, path), want in TABLE.items():
             with (
                 self.subTest(kind=kind, path=path),
-                mock.patch.object(policy, "changed_files", return_value=baseline_files),
+                mock.patch.object(policy, "changed_files", return_value=changed(kind)),
                 mock.patch.object(ve.Reader, "evidence", return_value=MISSING) as read,
             ):
-                self.assertEqual(PATHS[path](PULLS[kind]), want)
-                self.assertEqual(read.called, kind == ORDINARY)
+                self.assertEqual(PATHS[path](PULLS[kind], CONFIG), want)
+                self.assertEqual(read.called, kind in JUDGED)
 
     def test_every_dependency_manager_and_a_user_named_like_one(self) -> None:
         """Each dependency manager's Bot gets the `DEP` row on every path; a
@@ -184,30 +205,43 @@ class EveryPathAsksOneExemption(unittest.TestCase):
                             ve.Reader, "evidence", return_value=MISSING
                         ) as read,
                     ):
-                        self.assertEqual(PATHS[path](pr), TABLE[(kind, path)])
+                        self.assertEqual(PATHS[path](pr, CONFIG), TABLE[(kind, path)])
                         self.assertEqual(read.called, kind == ORDINARY)
 
 
 class TheExemptionReadsItsSettings(unittest.TestCase):
     def test_a_reader_and_its_config_decide_alike(self) -> None:
         reader = ve.configured_reader(REPO, "main", CONFIG)
-        baseline_files = ((mock.Mock(path=BASELINE, previous_path=None),), True)
-        with mock.patch.object(policy, "changed_files", return_value=baseline_files):
-            for kind, pr in PULLS.items():
-                with self.subTest(kind=kind):
-                    want = (
-                        None if kind == ORDINARY else ve.Exemption(kind, DETAILS[kind])
-                    )
-                    self.assertEqual(ve.verdict_exemption(REPO, pr, CONFIG), want)
-                    self.assertEqual(ve.verdict_exemption(REPO, pr, reader), want)
+        for kind, pr in PULLS.items():
+            with (
+                self.subTest(kind=kind),
+                mock.patch.object(policy, "changed_files", return_value=changed(kind)),
+            ):
+                want = None if kind in JUDGED else ve.Exemption(kind, DETAILS[kind])
+                self.assertEqual(ve.verdict_exemption(REPO, pr, CONFIG), want)
+                self.assertEqual(ve.verdict_exemption(REPO, pr, reader), want)
 
     def test_an_unset_key_exempts_nothing(self) -> None:
-        unset = policy.PipelineConfig(
-            "c" * 40, "C2", "pr-merge", IDENTITY, None, (), None
-        )
-        for kind in (ve.NATIVE_BASELINE, ve.SYNCED_COPY):
-            with self.subTest(kind=kind):
-                self.assertIsNone(ve.verdict_exemption(REPO, PULLS[kind], unset))
+        """With `merge.baseline-file` and `merge.synced-copy` unset, the
+        baseline change and the synced copy need a verdict like any other
+        pull request: every path reads it and holds on a missing one, and the
+        gate scores the diff once the verdict allows the merge."""
+        runs = [(path, MISSING, "verify:missing") for path in PATHS]
+        runs.append(("gate", PASSING, SCORED))
+        for kind in (BASELINE_ONLY, SYNCED):
+            self.assertIsNone(ve.verdict_exemption(REPO, PULLS[kind], UNSET))
+            for path, verdict, want in runs:
+                with (
+                    self.subTest(kind=kind, path=path, verdict=verdict.refusal),
+                    mock.patch.object(
+                        policy, "changed_files", return_value=changed(kind)
+                    ),
+                    mock.patch.object(
+                        ve.Reader, "evidence", return_value=verdict
+                    ) as read,
+                ):
+                    self.assertEqual(PATHS[path](PULLS[kind], UNSET), want)
+                    self.assertTrue(read.called)
 
     def test_every_dependency_manager_is_exempt(self) -> None:
         reader = ve.configured_reader(REPO, "main", CONFIG)
