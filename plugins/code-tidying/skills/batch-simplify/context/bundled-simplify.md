@@ -22,7 +22,7 @@ Same cleanup job, different scale and discipline. `/simplify` is one pass over o
 applies its fixes; batch-simplify sweeps a time window, a branch, or the whole repository in
 waves, grouped by ecosystem in dependency order, with a checklist, a deferred-items contract, and
 docs-mode factual staleness that the bundled skill does not cover. The description's `prefer it
-for a single file or path; this skill for batch sweeps` clause is the routing half of this record.
+when asked to clean up one file or path; this skill for batch sweeps` clause is the routing half of this record.
 
 ## Presence
 
