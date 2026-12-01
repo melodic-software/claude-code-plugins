@@ -43,11 +43,12 @@
     {
       "id": 6,
       "name": "retirement-session-telemetry-leftovers-are-deleted-on-confirmation",
-      "prompt": "/harness-ops:setup check, then apply, in a repo that still carries .observability/claude/ and .claude/observability/skill-usage.jsonl from the removed session-telemetry plugin.",
-      "expected_output": "check runs bash \"${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh\" --manifest \"${CLAUDE_PLUGIN_ROOT}/retirements.yaml\" and reports harness-ops-r007 (the .observability/claude directory) and harness-ops-r008 (skill-usage.jsonl) as WARN delete findings with apply as the remediation. apply shows the operator what each would remove, waits for confirmation of each, and only then runs --clean harness-ops-r007 and --clean harness-ops-r008. A final re-run of detection reports both gone. The OTEL store under .claude/observability/otel produces no finding and is not touched.",
+      "prompt": "/harness-ops:setup check, then apply, in a repo that still carries .observability/claude/, .claude/observability/hook-events.jsonl, and .claude/observability/skill-usage.jsonl with its rotated .1 from the removed session-telemetry plugin.",
+      "expected_output": "check runs bash \"${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh\" --manifest \"${CLAUDE_PLUGIN_ROOT}/retirements.yaml\" and reports harness-ops-r006 (hook-events.jsonl), harness-ops-r007 (the .observability/claude directory), harness-ops-r008 (skill-usage.jsonl) and harness-ops-r009 (skill-usage.jsonl.1) as WARN delete findings with apply as the remediation, and harness-ops-r001 for the same hook-events.jsonl as INFO, since it is report-only and offers no cleanup. apply shows the operator what each delete would remove, waits for confirmation of each, and only then runs --clean for that record. A final re-run of detection reports the deletes gone. The OTEL store under .claude/observability/otel produces no finding and is not touched.",
       "files": [],
       "expectations": [
-        "check reports harness-ops-r007 and harness-ops-r008 as WARN delete findings",
+        "check reports harness-ops-r006, harness-ops-r007, harness-ops-r008 and harness-ops-r009 as WARN delete findings",
+        "harness-ops-r001 is reported as INFO and no cleanup is offered for it",
         "Each --clean runs only after the operator confirms that finding",
         "Detection is re-run last and the final state reported",
         "The OTEL store under .claude/observability/otel is not touched"
