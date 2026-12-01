@@ -757,7 +757,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /design-sync as a bundled skill that publishes a repository's React design system to claude.ai, and /design-login (https://code.claude.com/docs/en/commands#all-commands); supersedes the 2026-08-31 reading that the docs named none of the four
   - no claude.ai/design usage among this marketplace's operators (user-confirmed 2026-09-01)
 - **Observation:** extraction: extracted from binary v2.1.251 at node_modules/@anthropic-ai/claude-code/bin/claude.exe (design-family registrations read from the bundle strings) (2026-08-31)
-- **Recheck trigger:** a Claude Code release documents any of design-sync/design-consent/design-revoke/design-login, or an operator of this marketplace adopts claude.ai/design design-system projects (verified 2026-11-30)
+- **Recheck trigger:** an operator of this marketplace adopts claude.ai/design design-system projects, or a Claude Code release removes or renames design-sync (verified 2026-11-30)
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
 
 ### `doc` → `docs-hygiene:write-for-humans`

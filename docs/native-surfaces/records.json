@@ -625,7 +625,7 @@
         "date": "2026-08-31"
       },
       "recheck": {
-        "trigger": "a Claude Code release documents any of design-sync/design-consent/design-revoke/design-login, or an operator of this marketplace adopts claude.ai/design design-system projects",
+        "trigger": "an operator of this marketplace adopts claude.ai/design design-system projects, or a Claude Code release removes or renames design-sync",
         "verified": "2026-11-30"
       },
       "baked": {
