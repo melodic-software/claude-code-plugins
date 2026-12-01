@@ -19,7 +19,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 | Lane | Rows | Baked | Integration | Verdicts |
 |---|---|---|---|---|
 | Built-in CLI commands | 26 | 25 | route 4, suggest 22 | complementary 25, defer 1 |
-| Bundled skills | 33 | 25 | route 21, suggest 9, wrap 3 | complementary 26, defer 7 |
+| Bundled skills | 34 | 26 | route 22, suggest 9, wrap 3 | complementary 27, defer 7 |
 | Bundled workflows | 1 | 1 | suggest 1 | complementary 1 |
 | Plugin-backed built-ins | 6 | 4 | route 5, wrap 1 | complementary 5, defer 1 |
 | Built-in subagents | 3 | 2 | route 3 | complementary 3 |
@@ -917,6 +917,21 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Recheck trigger:** a Claude Code release renames or removes the bundled `fewer-permission-prompts` skill, changes what it writes, or changes its invocability (verified 2026-09-29)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
+
+### `fewer-permission-prompts` → `session-flow:audit-friction`
+
+- **Verdict:** `complementary`: Both reduce permission prompts, at different depths. The bundled skill scans transcripts for common read-only calls and writes an allowlist into project settings; audit-friction traces every prompt, denial and hand-off to its cause across sessions and writes a decision brief without editing settings. Step 7 hands the read-only allowlist part of the fix to the bundled skill instead of drafting those allow rules into its user-run script, and keeps the other causes and the re-measure (owner ruling A2, 2026-11-30).
+- **Integration:** `route`
+- **Native surface:** `fewer-permission-prompts` (bundled skill; markers: none)
+- **Our component:** `session-flow:audit-friction` (skill)
+- **Evidence:**
+  - `fewer-permission-prompts` present in the v2.1.333 extraction as bundled-skill, model- and user-invocable
+  - the `/fewer-permission-prompts` row of commands#all-commands: scans transcripts for common read-only Bash and MCP tool calls and adds a prioritized allowlist to project `.claude/settings.json` (read 2026-12-01)
+  - audit-friction step 7 already named `/fewer-permission-prompts` for allowlist fixes while its first bullet scripted every blocked settings edit (plugins/session-flow/skills/audit-friction/SKILL.md, step 7)
+  - REPORT.md row A2 of the native-surface review
+- **Observation:** extraction: extracted from binary v2.1.333 on 2026-12-01 (the /harness-ops:inventory extraction of the installed native build; integrity degraded: the bundled_skills and builtin_plugins lanes are floors, plugin_backed ok) (2026-12-01)
+- **Recheck trigger:** a Claude Code release renames or removes the bundled `fewer-permission-prompts` skill, changes which settings file it writes, or widens it past read-only calls (verified 2026-12-01)
+- **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence no
 
 ### `pr` → `source-control:pull-request`
 
