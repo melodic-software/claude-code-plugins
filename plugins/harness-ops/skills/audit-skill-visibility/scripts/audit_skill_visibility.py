@@ -196,7 +196,7 @@ def parse_skill_events(
     """`skill-events.sh` lines -> events per source, each with its own horizon.
 
     OTEL rows go through `parse_otel`, which keeps `invocation_trigger` and the
-    `custom_skill` redaction guard; transcript rows count as the local tier.
+    `custom_skill` redaction guard; transcript rows resolve to `T-local`.
     """
     otel: list[dict] = []
     transcript: list[dict] = []
