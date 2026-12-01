@@ -113,15 +113,11 @@ A token counts as a path only if it **resolves** to an existing file or director
 
 `repo <area>` is deliberately **not** accepted; use a path. Rationale in [context/reference.md](context/reference.md) "Why narrowing is a path, not a focus area".
 
-### One path and nothing else: hand off to `simplify`
-
-When the whole argument is one path (no scope token, no flag, no second path) and the bundled
-`simplify` skill resolves in this session, invoke it with that path as its target and stop: one
-target is its job, not a batch sweep's. The identity check of the Native step applies first; on a
-mismatch, or when `simplify` does not resolve, run the default `48h` scope narrowed to the path as
-before. Under `--unattended` this rule never fires. Report one line, `Handed off: /simplify
-<path>`, so the reader knows no batch ran. A person who wants the batch over that path names a
-scope: `48h <path>`.
+A path alone still runs the default `48h` scope over it; this skill never hands a path to the
+bundled `simplify` skill on its own. We keep that because what `simplify` reviews under a path
+target is not pinned down (the pointer records in
+[context/bundled-simplify.md](context/bundled-simplify.md#decision-records)), so a hand-off could
+widen a recent-changes sweep into a rewrite of every file under the path.
 
 ### Over several repositories
 
@@ -334,8 +330,7 @@ conflated whenever the request is "run simplify":
   and a docs mode for factual staleness.
 
 **Routing.** When the bundled `simplify` skill resolves in this session, prefer it for a single
-file, a single path or one diff; an invocation of this skill with one path and nothing else hands
-off to it ("One path and nothing else"). Prefer this skill when the scope is a window of sessions,
+file, a single path or one diff, when that is what the person asks for. Prefer this skill when the scope is a window of sessions,
 a whole branch, or a repository, or when the passes need grouping and tracking.
 
 **Mutation gate.** Both edit the working tree. Each group gets one mutating pass, `simplify`

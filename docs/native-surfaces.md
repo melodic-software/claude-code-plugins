@@ -1005,7 +1005,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `simplify` → `code-tidying:batch-simplify`
 
-- **Verdict:** `complementary`: Scale is the whole difference. The bundled skill handles one target; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description sends a single file or path to the native surface, and an invocation with one path and nothing else hands that path to `simplify` (owner ruling A5, 2026-11-30).
+- **Verdict:** `complementary`: Scale is the whole difference. The bundled skill handles one target; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description sends a single file or path to the native surface, but a path passed to batch-simplify stays a 48h sweep over that path: what the native skill reviews under a path target is not documented, so an automatic hand-off could widen the sweep.
 - **Integration:** `wrap`
 - **Native surface:** `simplify` (bundled skill; markers: none)
 - **Our component:** `code-tidying:batch-simplify` (skill)
@@ -1015,9 +1015,9 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - our description carries `prefer it for a single file or path; this skill for batch sweeps`
   - seeded rationale: same cleanup job at batch scale across many files
   - invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [`<target>`] argument so a wrap scopes it per file set
-  - the `/simplify [target]` row of commands#all-commands takes a path or PR reference as its target (read 2026-12-01)
+  - the `/simplify [target]` row of commands#all-commands says it takes a path or PR reference and does not say whether a path limits it to changed code (read 2026-12-01); the 2.1.333 prompt adds only a `Review target:` line ahead of its changed-code instructions
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
-- **Recheck trigger:** a Claude Code release gives the bundled `simplify` skill a time-window argument form, a repository mode, or ecosystem grouping (the multi-file half of this trigger fired by 2026-09-11: the skill accepts a path or PR reference target, so the remaining distinction is the sweep discipline, recorded in the skill's context/bundled-simplify.md) (verified 2026-12-01)
+- **Recheck trigger:** a Claude Code release gives the bundled `simplify` skill a time-window argument form, a repository mode, or ecosystem grouping, or documents what a path target reviews (the multi-file half of this trigger fired by 2026-09-11: the skill accepts a path or PR reference target, so the remaining distinction is the sweep discipline, recorded in the skill's context/bundled-simplify.md) (verified 2026-12-01)
 - **Baked:** description phrase yes · Boundary section yes · Native step yes · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
