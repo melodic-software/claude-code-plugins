@@ -762,6 +762,42 @@ class TestNameLocality(unittest.TestCase):
         self.assertEqual(skills["claude-api"]["description"], "Build with the API")
         self.assertEqual(notes["registrations_seen"], 1)
 
+    def test_a_spread_descriptor_carries_its_flags_under_the_wrappers(self) -> None:
+        src = (
+            self.HEAD
+            + 'var id={name:"private",aliases:["p"],disableModelInvocation:!0,'
+            + 'userInvocable:!1},rd={name:"shown",userInvocable:!1};'
+            + "function pGd(){yr(id),yr(rd)}"
+            + "function yr({name:e,...h}){eo({name:e,...h,userInvocable:!0})}"
+        )
+        skills, _ = self._skills(src)
+        self.assertTrue(skills["private"]["disable_model_invocation"])
+        self.assertFalse(skills["private"]["model_invocable"])
+        self.assertTrue(skills["private"]["user_invocable"])
+        self.assertEqual(skills["private"]["aliases"], ["p"])
+        self.assertTrue(skills["shown"]["model_invocable"])
+
+    def test_a_wrapper_that_does_not_spread_keeps_only_its_own_flags(self) -> None:
+        src = (
+            self.HEAD
+            + 'var id={name:"plain",disableModelInvocation:!0};'
+            + "function pGd(){yr(id)}"
+            + "function yr({name:e,...h}){eo({name:e,userInvocable:!0})}"
+        )
+        skills, _ = self._skills(src)
+        self.assertTrue(skills["plain"]["model_invocable"])
+
+    def test_a_factory_object_that_is_not_returned_stays_unresolved(self) -> None:
+        for body in (
+            'var ignored={name:"not-a-skill"};return actual',
+            'return f({name:"not-a-skill"})',
+            'let t={name:"not-a-skill"};return t.x',
+        ):
+            src = self.HEAD + "function gGd(){eo(QMd())}function QMd(){" + body + "}"
+            skills, notes = self._skills(src)
+            self.assertEqual(skills, {}, body)
+            self.assertEqual(notes["unresolved_dynamic_names"], ["QMd(...)"], body)
+
     def test_a_factory_with_two_named_objects_stays_unresolved(self) -> None:
         src = (
             self.HEAD

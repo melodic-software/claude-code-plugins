@@ -2998,7 +2998,7 @@ def _top_level_params(text: str) -> list[str]:
 
 def _wrapper_registrations(
     src: str, braces: BraceMap, ident: str, member: bool, at: int
-) -> list[tuple[str, int]] | None:
+) -> list[tuple[str, int, bool]] | None:
     """Registrations a wrapper makes for each of its callers.
 
     A registrar call inside `function a(t){Mu({name:t.name,...})}` or
@@ -3008,6 +3008,8 @@ def _wrapper_registrations(
     an identifier bound to one, and its `name` field is the skill's name. One
     record per call. Any call that cannot be read, or the wrapper passed by
     reference, leaves the whole registration unresolved, never a partial list.
+    The third item says whether the registration spreads the descriptor
+    (`...h` or `...t`), so the caller's own fields reach it.
     """
     body = _function_block(src, braces, at)
     if body is None:
@@ -3032,6 +3034,19 @@ def _wrapper_registrations(
         _mask_strings(src[body[0] : at]),
     ):
         return None
+    rest = ident if member else None
+    if not member:
+        tail = re.search(r"\.\.\.\s*(" + _IDENT + r")\s*\}\s*(?:=[^,]*)?$", params[k])
+        rest = tail.group(1) if tail else None
+    reg_open = src.find("{", at)
+    reg_close = braces.pairs.get(reg_open)
+    spread = bool(
+        rest
+        and reg_close is not None
+        and re.search(
+            r"\.\.\." + re.escape(rest) + r"(?![\w$])", src[reg_open:reg_close]
+        )
+    )
     fn = head.group(1)
     lo, hi = _chunk_span(src, at)
     defined_at = head_lo + head.start(1)
@@ -3040,7 +3055,7 @@ def _wrapper_registrations(
         for m in _name_re(fn).finditer(_mask_strings(src[lo:hi]))
         if lo + m.start() != defined_at
     )
-    out: list[tuple[str, int]] = []
+    out: list[tuple[str, int, bool]] = []
     for call in calls:
         if not src.startswith("(", call + len(fn)):
             return None
@@ -3066,7 +3081,7 @@ def _wrapper_registrations(
         name = _object_name(src, braces, s)
         if name is None or not _NAME_OK.fullmatch(name):
             return None
-        out.append((name, s))
+        out.append((name, s, spread))
     return out or None
 
 
@@ -3074,8 +3089,9 @@ def _factory_registration(
     src: str, braces: BraceMap, factory: str, at: int
 ) -> tuple[str, int] | None:
     """The descriptor a registrar call such as `Mu(QMd(n))` receives: the one
-    object literal with a `name` field at the top level of the factory's body
-    (`return ...,{name:"claude-api",...}`). None when there is not exactly one."""
+    object literal with a `name` field at the top level of the factory's body,
+    and only when it is the value the body returns: the last operand of a
+    top-level `return` (`return ...,{name:"claude-api",...}`). None otherwise."""
     found = _function_body(src, braces, factory, at)
     if found is None:
         return None
@@ -3088,10 +3104,35 @@ def _factory_registration(
         for m in re.compile(r"\{name:").finditer(src, body_open + 1, close)
         if braces.enclosing(m.start() - 1) == (body_open, close)
     ]
-    if len(objs) != 1:
+    if len(objs) != 1 or not _returned_last(src, braces, body_open, objs[0]):
         return None
     name = _object_name(src, braces, objs[0])
     return (name, objs[0]) if name and _NAME_OK.fullmatch(name) else None
+
+
+def _returned_last(src: str, braces: BraceMap, body_open: int, obj: int) -> bool:
+    """Whether the object at `obj` is the last operand of a `return` statement
+    at the top level of the function body opened at `body_open`."""
+    stmt, depth, i = body_open + 1, 0, body_open + 1
+    while i < obj:
+        ch = src[i]
+        if ch in _QUOTES:
+            i = _read_literal(src, i, obj)[1]
+            continue
+        if ch == "{" and i in braces.pairs:
+            i = braces.pairs[i] + 1
+            continue
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        elif ch == ";" and depth == 0:
+            stmt = i + 1
+        i += 1
+    if depth != 0 or not re.match(r"\s*return\b", src[stmt:obj]):
+        return False
+    after = _skip_ws(src, braces.pairs[obj] + 1, len(src))
+    return src.startswith((";", "}"), after)
 
 
 _ROSTER_HEAD_RE = re.compile(
@@ -3297,8 +3338,12 @@ def extract_bundled_skills(
                     unresolved.append(nm.group(2) + (".name" if member else ""))
                     continue
                 resolved_calls += 1
-                for name, descriptor in fanned:
-                    add(_skill_record(src, braces, name, open_i, descriptor))
+                for name, descriptor, spread in fanned:
+                    add(
+                        _skill_record(
+                            src, braces, name, open_i, descriptor, spread=spread
+                        )
+                    )
                 continue
             name, descriptor = found
         resolved_calls += 1
@@ -3350,15 +3395,24 @@ def _skill_record(
     open_i: int,
     descriptor: int | None = None,
     row: dict[str, str | None] | None = None,
+    *,
+    spread: bool = False,
 ) -> dict[str, Any]:
+    """One skill's record. With `spread`, the registration spreads the
+    descriptor at `descriptor` into itself, so the descriptor's aliases,
+    visibility and invocation fields apply wherever the registration's own
+    literal does not set them."""
     close = braces.pairs[open_i]
     body = src[open_i : close + 1]
+    carried = ""
+    if spread and descriptor is not None and descriptor in braces.pairs:
+        carried = src[descriptor : braces.pairs[descriptor] + 1]
     rec: dict[str, Any] = {
         "name": name,
         "source": "bundled-skill",
-        "aliases": _read_aliases(body),
-        "gated": "isEnabled" in body,
-        "hidden": "isHidden" in body,
+        "aliases": _read_aliases(body) or (_read_aliases(carried) if carried else []),
+        "gated": "isEnabled" in body or "isEnabled" in carried,
+        "hidden": "isHidden" in body or "isHidden" in carried,
     }
 
     def field_of(key: str) -> dict[str, Any] | None:
@@ -3381,7 +3435,16 @@ def _skill_record(
     if menu and menu["value"]:
         rec["menu_description"] = menu["value"]
     _apply_field(rec, "argument_hint", field_of("argumentHint"))
-    rec.update(read_invocation_fields(body))
+    fields = read_invocation_fields(carried) if carried else {}
+    own = read_invocation_fields(body)
+    flagged = [k for k in fields.get("flag_driven", []) if k not in own] + own.get(
+        "flag_driven", []
+    )
+    fields.update(own)
+    fields.pop("flag_driven", None)
+    if flagged:
+        fields["flag_driven"] = flagged
+    rec.update(fields)
     rec.update(skill_invocability(rec))
     return rec
 
