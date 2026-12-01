@@ -5,7 +5,7 @@ export const PROTOCOL_VERSION = '2026-07-28';
 export const LEGACY_PROTOCOL_VERSION = '2025-11-25';
 const SUPPORTED_VERSIONS = Object.freeze([PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION]);
 
-export const CAPABILITIES = Object.freeze({ tools: Object.freeze({ listChanged: false }) });
+const CAPABILITIES = Object.freeze({ tools: Object.freeze({ listChanged: false }) });
 
 const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
 const META_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities';

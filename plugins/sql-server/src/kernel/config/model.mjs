@@ -1,6 +1,6 @@
 import { compileSchema } from './schema-validate.mjs';
 
-export const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 1;
 
 export class ConfigError extends Error {
   constructor(message) {

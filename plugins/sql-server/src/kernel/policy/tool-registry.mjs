@@ -70,7 +70,7 @@ function checkArguments(tool, args) {
   return given;
 }
 
-export function resolveDatabase(databases, requested) {
+function resolveDatabase(databases, requested) {
   if (requested === undefined) return databases[0];
   if (!databases.includes(requested)) {
     throw new ToolInputError(

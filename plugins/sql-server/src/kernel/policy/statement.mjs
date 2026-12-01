@@ -1,4 +1,4 @@
-export class TokenizeError extends Error {
+class TokenizeError extends Error {
   constructor(message) {
     super(message);
     this.name = 'TokenizeError';

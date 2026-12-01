@@ -1,4 +1,5 @@
-// Run with --experimental-vm-modules: vm.SourceTextModule, which lists each module's static imports, needs it.
+// Run with --experimental-vm-modules: vm.SourceTextModule, which lists each module's static imports, needs it
+// (https://nodejs.org/api/vm.html#class-vmsourcetextmodule).
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

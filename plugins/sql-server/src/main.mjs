@@ -29,7 +29,7 @@ const DRIVERS = Object.freeze({ tedious: tediousDriver });
 const SECRET_PROVIDERS = Object.freeze({ env: createEnvSecretProvider });
 const IDENTITY_PROVIDERS = Object.freeze({ 'sql-login': createSqlLoginIdentity, 'entra-default': createEntraDefaultIdentity });
 
-export const TOOL_REGISTRY = createToolRegistry([...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS]);
+const TOOL_REGISTRY = createToolRegistry([...READ_TOOLS, ...DISCOVERY_TOOLS, ...WRITE_TOOLS]);
 
 /** @param {Omit<Parameters<typeof createMcpServer>[0], 'registry'>} options */
 export const createServer = (options) => createMcpServer({ registry: TOOL_REGISTRY, ...options });

@@ -7,7 +7,7 @@ export class UsageError extends Error {
   }
 }
 
-export const USAGE = 'usage: sql-server --config <path> --environment <name> [--write]';
+const USAGE = 'usage: sql-server --config <path> --environment <name> [--write]';
 
 export function parseRegistrationArgs(argv) {
   let values;
