@@ -161,6 +161,12 @@ bash "$PUSH_BRANCH" --dir "$wc" >/dev/null 2>&1
 check "dir-nontri: merge ref preserved (not rewritten by -u)" "$(branch_config "$wc" merge)" "refs/heads/main"
 check "dir-nontri: origin received the branch" "$(has_branch "$WORKDIR/dir-nontri/origin")" "yes"
 
+wc=$(make_clone dir-tri-pushdefault fork)
+git -C "$wc" config remote.pushDefault fork
+bash "$PUSH_BRANCH" --dir "$wc" >/dev/null 2>&1
+check "dir pushDefault-tri: branch.remote NOT clobbered (stays unset)" "$(branch_config "$wc" remote)" "UNSET"
+check "dir pushDefault-tri: fork received the branch" "$(has_branch "$WORKDIR/dir-tri-pushdefault/fork")" "yes"
+
 wc=$(make_clone nontri)
 git -C "$wc" config "branch.${BRANCH}.remote" origin
 git -C "$wc" config "branch.${BRANCH}.merge" refs/heads/main
